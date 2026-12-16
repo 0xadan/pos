@@ -19,6 +19,7 @@ Environment=POS_EAN=__POS_EAN__
 Environment=POS_LLM=__POS_LLM__
 Environment=POS_TERMINAL=__POS_TERMINAL__
 Environment=POS_LOG_FORMATO=__POS_LOG_FORMATO__
+Environment=POS_ARCA=__POS_ARCA__
 ExecStart=__POS_LINK_ACTUAL__/pos-server
 Restart=always
 RestartSec=3

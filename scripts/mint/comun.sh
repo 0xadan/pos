@@ -47,6 +47,56 @@ pos_exportar_entorno() {
 		POS_INTERFAZ POS_SERVICIO POS_ROLLBACK_TIMEOUT_SEG
 }
 
+# Modos de ARCA que acepta el backend (POS_ARCA, ADR 0037). El instalador nunca
+# elige produccion por su cuenta (T-PC6-17).
+pos_validar_modo_arca() {
+	local modo="${1:-}"
+	case "$modo" in
+		homologacion|produccion|falso) return 0 ;;
+	esac
+	pos_error "Modo de ARCA inválido: '$modo'. Tiene que ser homologacion, produccion o falso."
+	return 1
+}
+
+# Imprime el POS_ARCA fijado en una unidad systemd instalada (vacío si no hay).
+pos_modo_arca_de_unidad() {
+	local unidad="$1"
+	[[ -f "$unidad" ]] || return 0
+	sed -n 's/^[[:space:]]*Environment=POS_ARCA=\(.*\)$/\1/p' "$unidad" | tail -n 1 | tr -d '[:space:]"'
+}
+
+# Elige el modo de ARCA para el servicio y lo deja en POS_ARCA_ELEGIDO.
+# Orden: POS_ARCA del entorno, el de la unidad ya instalada, la pregunta (solo con
+# terminal; Enter = homologacion) y, sin terminal, homologacion con aviso.
+pos_elegir_modo_arca() {
+	local unidad="$1"
+	local anterior elegido respuesta
+	anterior="$(pos_modo_arca_de_unidad "$unidad")"
+	if [[ -n "${POS_ARCA:-}" ]]; then
+		elegido="$POS_ARCA"
+	elif [[ -n "$anterior" ]]; then
+		elegido="$anterior"
+	elif [[ -t 0 ]]; then
+		printf '[pos] Modo de ARCA del servicio (homologacion, produccion o falso).
+' >&2
+		printf '[pos] Para facturar de verdad escribí produccion completo. [homologacion]: ' >&2
+		respuesta=""
+		IFS= read -r respuesta || true
+		respuesta="$(printf '%s' "$respuesta" | tr -d '[:space:]')"
+		elegido="${respuesta:-homologacion}"
+	else
+		elegido="homologacion"
+		pos_aviso "No elegiste el modo de ARCA: queda homologacion (facturas de prueba). Para producción: POS_ARCA=produccion scripts/instalar.sh"
+	fi
+	pos_validar_modo_arca "$elegido" || return 1
+	if [[ -n "$anterior" && "$anterior" != "$elegido" ]]; then
+		pos_info "Modo de ARCA: antes $anterior, ahora $elegido."
+	else
+		pos_info "Modo de ARCA: $elegido."
+	fi
+	POS_ARCA_ELEGIDO="$elegido"
+}
+
 # Ejecuta un comando como el usuario del servicio pasando solo variables POS_*
 # no sensibles (nunca secretos ni frases).
 pos_correr_como_servicio() {

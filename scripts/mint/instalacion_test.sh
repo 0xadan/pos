@@ -457,6 +457,7 @@ preparar_entorno() {
 	export POS_TERMINAL="falso"
 	export POS_LOG_FORMATO="json"
 	export POS_BINARIO="$BIN_N"
+	unset POS_ARCA
 }
 
 exigir_scripts() {
@@ -513,6 +514,8 @@ test_instalar_idempotente_sistema() {
 	grep -q 'User=pos' "$svc"
 	grep -q '127.0.0.1:7070' "$svc"
 	grep -q 'Restart=always' "$svc"
+	# T-PC6-17: sin POS_ARCA ni terminal, el modo queda fijado en homologacion.
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc"
 	grep -q 'systemctl enable' "$STUB_LOG"
 
 	# NTP y zona horaria Argentina
@@ -633,7 +636,10 @@ JSON
 	local p_a
 	p_a="$(puerto_libre)"
 	preparar_entorno "$base_a" "$p_a" 1
-	bash "$RAIZ/scripts/instalar.sh"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	local svc_a="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	local suma_svc_a
+	suma_svc_a="$(sha256sum "$svc_a")"
 	correr_pty 30 "$base_a/pa.log" "$pasos_pa" -- bash "$RAIZ/scripts/primer-arranque.sh"
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	local vid_a
@@ -647,6 +653,9 @@ JSON
 	esperar_salud "$POS_DIRECCION" "0.2.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid_a" 113000
 	[[ "$(find "$POS_DIR_BACKUPS" -name '*.posbkp' | wc -l)" -ge 2 ]]
+	# T-PC6-17 (A6): actualizar no regenera la unidad ni cambia el modo de ARCA.
+	[[ "$(sha256sum "$svc_a")" == "$suma_svc_a" ]] || { echo "actualizar.sh cambió pos.service" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=falso' "$svc_a"
 	systemctl stop pos.service
 
 	# b) CP-33: N+1 falla al arrancar tras intentar migración SQL -> rollback a N
@@ -654,7 +663,10 @@ JSON
 	local p_b
 	p_b="$(puerto_libre)"
 	preparar_entorno "$base_b" "$p_b" 1
-	bash "$RAIZ/scripts/instalar.sh"
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	local svc_b="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	local suma_svc_b
+	suma_svc_b="$(sha256sum "$svc_b")"
 	correr_pty 30 "$base_b/pa.log" "$pasos_pa" -- bash "$RAIZ/scripts/primer-arranque.sh"
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	local vid_b
@@ -698,6 +710,9 @@ ROTO
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$POS_DIR_RELEASES/0.1.0")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0"
 	verificar_venta_http "$POS_DIRECCION" "$PIN_PRUEBA" "$vid_b" 113000
+	# T-PC6-17 (A6): el rollback tampoco toca la unidad ni el modo de ARCA.
+	[[ "$(sha256sum "$svc_b")" == "$suma_svc_b" ]] || { echo "el rollback cambió pos.service" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=falso' "$svc_b"
 
 	python3 - "$POS_DIR_DATOS/pos.db" "$PIN_PRUEBA" "$FRASE_PRUEBA" <<'PY'
 import sqlite3, sys
@@ -798,6 +813,95 @@ PY
 	systemctl stop pos.service
 }
 
+# RNF-14 RF-09 T-PC6-17: el instalador fija POS_ARCA en la unidad sin elegir
+# producción por su cuenta, lo conserva al reinstalar, corta con un valor inválido
+# antes de tocar nada y revisa NUT avisando sin frenar. Nunca arranca el servidor
+# (STUB_SYSTEMCTL_REAL_POS=0) y produccion va solo en línea, sin export.
+test_instalar_modo_arca_y_ups() {
+	exigir_scripts scripts/instalar.sh scripts/mint/comun.sh scripts/mint/pos.service scripts/mint/verificar-ups.sh
+
+	local base="$TMP/t5"
+	preparar_entorno "$base" 7070 0
+	local svc="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	local salida rc
+
+	# A4: valor inválido en un sistema limpio -> corta sin crear nada.
+	rc=0
+	salida="$(POS_ARCA=prod bash "$RAIZ/scripts/instalar.sh" 2>&1)" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "A4: POS_ARCA=prod debió cortar" >&2; return 1; }
+	grep -q "homologacion, produccion o falso" <<<"$salida" || { echo "A4: falta el mensaje: $salida" >&2; return 1; }
+	[[ ! -e "$svc" ]] || { echo "A4: se creó la unidad" >&2; return 1; }
+	[[ ! -e "$POS_DIR_DATOS" ]] || { echo "A4: se creó $POS_DIR_DATOS" >&2; return 1; }
+	[[ ! -f "$STUB_STATE/users/pos" ]] || { echo "A4: se creó el usuario pos" >&2; return 1; }
+
+	# A3 + A7: sin variable, sin terminal ni unidad -> homologacion con aviso; sin NUT avisa y termina 0.
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)" || { echo "A3/A7: la instalación sin NUT no debió frenar: $salida" >&2; return 1; }
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc"
+	[[ "$(grep -c '^Environment=POS_ARCA=' "$svc")" == "1" ]] || { echo "más de una línea POS_ARCA" >&2; return 1; }
+	grep -q "No elegiste el modo de ARCA: queda homologacion" <<<"$salida" || { echo "A3: falta el aviso: $salida" >&2; return 1; }
+	grep -q "UPS: no encontré" <<<"$salida" || { echo "A7: falta el aviso de NUT: $salida" >&2; return 1; }
+	grep -q "Configurá NUT" <<<"$salida" || { echo "A7: falta el aviso del instalador: $salida" >&2; return 1; }
+	grep -q "Instalación lista" <<<"$salida" || { echo "A7: no terminó la instalación: $salida" >&2; return 1; }
+
+	# A1: POS_ARCA explícito queda tal cual (y se informa el cambio).
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -qx 'Environment=POS_ARCA=falso' "$svc"
+	grep -q "antes homologacion, ahora falso" <<<"$salida" || { echo "A1: falta el cambio: $salida" >&2; return 1; }
+
+	# A5: con la unidad en produccion, reinstalar sin variable la conserva.
+	POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+	grep -qx 'Environment=POS_ARCA=produccion' "$svc"
+	bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
+	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: reinstalar perdió produccion" >&2; return 1; }
+
+	# A9: unidad con un modo inválido editado a mano -> corta sin tocar la unidad.
+	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=prod/' "$svc"
+	local suma
+	suma="$(sha256sum "$svc")"
+	rc=0
+	bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1 || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "A9: una unidad con POS_ARCA=prod debió cortar" >&2; return 1; }
+	[[ "$(sha256sum "$svc")" == "$suma" ]] || { echo "A9: se tocó la unidad" >&2; return 1; }
+
+	# A2: la pregunta, con terminal y sin unidad previa.
+	local base_p="$TMP/t5p"
+	preparar_entorno "$base_p" 7070 0
+	local svc_p="$POS_DIR_SISTEMA/systemd/system/pos.service"
+	correr_pty 30 "$base_p/vacia.log" '[["\\[homologacion\\]:", ""]]' -- bash "$RAIZ/scripts/instalar.sh"
+	grep -qx 'Environment=POS_ARCA=homologacion' "$svc_p" || { echo "A2: Enter vacío no dio homologacion" >&2; return 1; }
+	rm -f "$svc_p"
+	correr_pty 30 "$base_p/prod.log" '[["\\[homologacion\\]:", "produccion"]]' -- bash "$RAIZ/scripts/instalar.sh"
+	grep -qx 'Environment=POS_ARCA=produccion' "$svc_p" || { echo "A2: produccion escrito no quedó" >&2; return 1; }
+	rm -f "$svc_p"
+	rc=0
+	correr_pty 30 "$base_p/mala.log" '[["\\[homologacion\\]:", "x"]]' -- bash "$RAIZ/scripts/instalar.sh" || rc=$?
+	[[ "$rc" -ne 0 ]] || { echo "A2: una respuesta inválida debió cortar" >&2; return 1; }
+	[[ ! -e "$svc_p" ]] || { echo "A2: respuesta inválida creó la unidad" >&2; return 1; }
+
+	# A7: NUT en MODE=none avisa.
+	mkdir -p "$POS_DIR_SISTEMA/nut"
+	printf 'MODE=none\n' >"$POS_DIR_SISTEMA/nut/nut.conf"
+	rc=0
+	salida="$(bash "$RAIZ/scripts/mint/verificar-ups.sh" 2>&1)" || rc=$?
+	[[ "$rc" == "3" ]] && grep -q "MODE=none" <<<"$salida" || { echo "A7: MODE=none rc=$rc: $salida" >&2; return 1; }
+
+	# A8: NUT configurado -> sin aviso en la instalación.
+	printf '# NUT\nMODE="standalone"\n' >"$POS_DIR_SISTEMA/nut/nut.conf"
+	printf '# MONITOR comentado no cuenta\n#MONITOR viejo@localhost 1 x y primary\nSHUTDOWNCMD "/sbin/shutdown -h +0"\n' >"$POS_DIR_SISTEMA/nut/upsmon.conf"
+	rc=0
+	salida="$(bash "$RAIZ/scripts/mint/verificar-ups.sh" 2>&1)" || rc=$?
+	[[ "$rc" == "3" ]] && grep -q "MONITOR" <<<"$salida" || { echo "A8: MONITOR comentado rc=$rc: $salida" >&2; return 1; }
+	printf 'MONITOR ups@localhost 1 upsmon clave-upsmon-xyz primary\n' >>"$POS_DIR_SISTEMA/nut/upsmon.conf"
+	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -q "UPS: NUT configurado (MODE=standalone)" <<<"$salida" || { echo "A8: falta el OK de NUT: $salida" >&2; return 1; }
+	if grep -q "Configurá NUT" <<<"$salida"; then echo "A8: avisó con NUT configurado" >&2; return 1; fi
+	if grep -q "clave-upsmon-xyz" <<<"$salida"; then echo "A8: la salida muestra la clave de upsmon" >&2; return 1; fi
+	printf 'MODE=standalone\nMONITOR ups@localhost 1 upsmon clave-upsmon-xyz primary\n' >"$POS_DIR_SISTEMA/nut/upsmon.conf"
+	rc=0
+	salida="$(bash "$RAIZ/scripts/mint/verificar-ups.sh" 2>&1)" || rc=$?
+	[[ "$rc" == "3" ]] && grep -q "SHUTDOWNCMD" <<<"$salida" || { echo "A8: sin SHUTDOWNCMD rc=$rc: $salida" >&2; return 1; }
+}
+
 correr_bloque() {
 	local nombre="$1"
 	local rc=0
@@ -815,8 +919,11 @@ correr_bloque() {
 	fi
 }
 
+# Sin terminal: el instalador no pregunta el modo de ARCA salvo en las pruebas con PTY.
+exec </dev/null
 compilar_binarios
 correr_bloque test_instalar_idempotente_sistema
+correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
