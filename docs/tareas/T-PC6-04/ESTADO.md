@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | F3 docs (ADR 0071, propuesta 0046, ideas, CHANGELOG, FRONTEND-PENDIENTE) → F4 revisores |
+| Fase actual | F5 — verificación |
+| Próximo paso | make test-e2e entera de nuevo (la 1.ª tuvo gestion-diseno-c en rojo, ya corregida) → 05-verificacion.md → Parada 2 (Dueño delegado) → integrar |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con cambios del abogado del diablo) |
 | Commit base | 2c4fe028235dafd919e4f6106a18465036e62a72 |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c1, motor claude) |
 | Riesgo | alto (migración y confirmación de la venta) |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores previstos | revisor-alcance, revisor-datos, verificador |
+| Revisores | alcance, datos, pruebas, dinero, pagos, seguridad (ronda 1); verificador |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -31,3 +31,6 @@
 | 2026-12-16 | Dueño delegado (fable) + abogado del diablo (fable) | F2 | Parada 1: vuelta 1 APROBADO / abogado CAMBIOS (7); vuelta 2 APROBADO. |
 | 2026-12-16 | qa-pruebas + dev-backend | F3 | Tandas 1–2 en verde (dominio, migración 0052_stock_opcional, flag editable). Pruebas de tandas 3–4 en rojo. |
 | 2026-12-16 | Claude Code (motor `claude`, carril c1, retoma) | F3 | Tandas 3–4 en verde (go test ./... y make lint); ajustadas TestCatalogo_Columnas y TestEsquema_TablasStrict a la migración 0052_stock_opcional. |
+| 2026-12-16 | revisores F4 (alcance, datos, pruebas, dinero, pagos, seguridad) | F4 | Ronda 1 sin bloqueantes; 4 importantes resueltos (sin Dueño no frena la venta; pack con precio propio en integración). 04-revision.md. |
+| 2026-12-16 | documentador | F6 | ADR 0071, propuesta 0046, ideas, CHANGELOG, FRONTEND-PENDIENTE, 06-cierre.md. |
+| 2026-12-16 | verificador | F5 | make test y lint OK; e2e: gestion-diseno-c en rojo (flag ya no es de solo lectura) → spec ajustada al contrato (usa balanza_serie_enabled); 4 specs intermitentes pasan solas. |

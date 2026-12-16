@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-04: **control de stock opcional, con historial de movimientos** (solo por dentro; la pantalla llega después). Con el control apagado, que es como viene, nada cambia: la venta no descuenta ni bloquea.
+  - Con el control prendido, cada producto (o categoría) que lo tenga marcado descuenta su stock al cobrar, lo repone si devolvés lo vendido y lo suma al cargar una compra o una boleta. Lo pesable descuenta en kilos.
+  - La venta nunca se frena por stock: el saldo puede quedar en negativo y el cobro sigue igual, también si cobrás con QR, transferencia o tarjeta ya aprobada.
+  - Solo el Dueño corrige el stock a mano, con un motivo, y solo si la sesión está verificada con su PIN (el ajuste no pide el PIN otra vez). Si el stock cambió mientras lo editabas, te avisa para que revises y vuelvas a probar.
+  - Solo el Dueño puede prender o apagar el control de un producto o de una categoría. Apagarlo deja el stock como está y deja de moverlo; prenderlo no recalcula nada.
+  - El interruptor general de stock en Configuración ya se puede cambiar sin reiniciar el programa (pide el PIN).
+  - El mapa de productos muestra cuánta plata tenés parada en los productos Inmovilizados que controlan stock (stock por costo). Si el costo es estimado, lo marca.
+  - Cada movimiento queda guardado, con quién lo hizo y el saldo antes y después. Ver `docs/decisiones/0071-stock-opcional-movimientos.md`.
 - T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
   - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
   - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.

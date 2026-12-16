@@ -212,6 +212,20 @@ func TestStock_DescuentaAlConfirmarEfectivo_RF19(t *testing.T) {
 	if ms := e.stockMovs(gaseosa.ID, "VENTA"); len(ms) != 1 || ms[0].delta != -36000 {
 		t.Errorf("pack = %+v; quiero -36000", ms)
 	}
+	// Pack con precio propio: la línea guarda 2 packs con unidades_por_pack = 6 y descuenta 2 × 6 = 12 unidades.
+	precioPack := dinero.Centavos(500_000)
+	if _, err := e.cat.AgregarCodigo(conCaja(t), gaseosa.ID, "7790001000105",
+		catdominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: &precioPack}); err != nil {
+		t.Fatal(err)
+	}
+	v = e.escanear("7790001000105", 2)
+	res = e.stockEfectivo(v.TotalFinalCentavos)
+	if it := res.Venta.Items[0]; it.CantidadMilesimas != 2000 || it.UnidadesPorPack != 6 {
+		t.Fatalf("línea de pack con precio = cantidad %d, pack %d; quiero 2000 y 6", it.CantidadMilesimas, it.UnidadesPorPack)
+	}
+	if ms := e.stockMovs(gaseosa.ID, "VENTA"); len(ms) != 2 || ms[1].delta != -12000 || ms[1].anterior != -36000 || ms[1].nuevo != -48000 {
+		t.Errorf("pack con precio = %+v; quiero -12000 (2 packs × 6)", ms)
+	}
 	// Pesable: 250 g de jamón a $12.000/kg = $3.000.
 	v = e.stockPesableImporte(jamon.ID, 300_000)
 	e.stockEfectivo(v.TotalFinalCentavos)

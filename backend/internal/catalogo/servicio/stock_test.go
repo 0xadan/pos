@@ -29,6 +29,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 )
@@ -436,6 +437,38 @@ func TestStock_CompraSalteaConAviso_RF19(t *testing.T) {
 	c := e.comprar(pedido("c-1", prov, porUnidad(y.ID, 5000, 320000)))
 	if c.ID == 0 || e.saldo(y.ID) != dinero.Milesimas(cerca) || len(e.movimientos(y.ID)) != 1 {
 		t.Errorf("la compra no quedó limpia: saldo %d, %d mov.", e.saldo(y.ID), len(e.movimientos(y.ID)))
+	}
+	if !bytes.Contains(buf.Bytes(), []byte("level=WARN")) {
+		t.Errorf("falta el Warn de la línea salteada. Log: %s", buf.String())
+	}
+}
+
+// RF-19 @PC-6 (F4, revisores de datos y pagos): una venta que confirma el poller (sin operador) cuando no hay un
+// Dueño activo no falla por el stock: la línea se saltea con un aviso y la transacción sigue.
+func TestStock_SinUsuarioNoFrenaLaVenta_RF19(t *testing.T) {
+	var buf bytes.Buffer
+	previo := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previo) })
+
+	e := nuevoEntorno(t, true)
+	e.global(true)
+	y := e.yerbaConCosto()
+	e.marcarControl(y.ID)
+	if _, err := e.base.Escritor().ExecContext(t.Context(),
+		"UPDATE usuario SET deleted_at = '2026-12-01T12:00:00.000Z' WHERE rol = 'DUENO'"); err != nil {
+		t.Fatal(err)
+	}
+	err := e.base.EnTransaccion(context.Background(), func(tx db.Ejecutor) error {
+		return e.svc.MoverStockTx(context.Background(), tx, []servicio.LineaMovimientoStock{
+			{ProductoID: y.ID, ItemVentaID: 999, Delta: -1000},
+		})
+	})
+	if err != nil {
+		t.Fatalf("sin Dueño la confirmación falló: %v", err)
+	}
+	if got := e.saldo(y.ID); got != 0 || len(e.movimientos(y.ID)) != 0 {
+		t.Errorf("sin usuario movió el stock: saldo %d, %d mov.", got, len(e.movimientos(y.ID)))
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("level=WARN")) {
 		t.Errorf("falta el Warn de la línea salteada. Log: %s", buf.String())

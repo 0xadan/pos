@@ -1,0 +1,41 @@
+# Cierre — T-PC6-04 Stock opcional
+
+Estado del documento: **borrador**. Se escribió en paralelo a la revisión (F4); antes del cierre hay que juntar los hallazgos en `04-revision.md` y la verificación en `05-verificacion.md`.
+
+## Qué se hizo
+- Backend del stock opcional (RF-19, RN-05), en modo `backend`: la pantalla queda diferida en `docs/tareas/FRONTEND-PENDIENTE.md`.
+- Migración `0052_stock_opcional` (provisoria; la renumera `carril.sh integrar`): columnas de control y de saldo en producto y categoría, tabla `movimiento_stock` de solo agregado, saldo que solo mueve un movimiento (triggers).
+- Con el control apagado (por defecto) nada cambia. Con el control prendido, la venta, la devolución (repone lo que descontó) y la compra (suma) mueven stock en la misma transacción. Nunca bloquean.
+- Ajuste manual de stock (`POST /api/productos/{id}/stock/ajuste`): solo Dueño verificado, con motivo y clave de solicitud, sin PIN ni `LOG_AUDITORIA`.
+- `controla_stock` de producto y categoría: solo el Dueño verificado puede cambiarlo, sin PIN.
+- `stock_control_global` pasa a editable al instante (amplía el §4 del ADR 0025).
+- Búsqueda de caja (`Alt+S`) y mapa de productos con stock y capital parado en Inmovilizado.
+- Pruebas en Go: dominio, migración, servicio, HTTP, permisos y servidor (tabla, SQLite temporal y HTTP). `go test ./...` y `make lint` en verde según la bitácora de F3.
+- Documentación: ADR `0071-stock-opcional-movimientos`, propuesta `0046-movimiento-stock-7-2` (pendiente del Dueño), dos ideas en `docs/ideas.md`, entrada en CHANGELOG, entrada en `FRONTEND-PENDIENTE.md` y filas en los índices de ADR y propuestas.
+- CLAUDE.md: sin cambios (la regla de registros de solo agregado ya cubre `movimiento_stock`; el stock no es parte del stack).
+
+## Qué quedó fuera
+- Pantalla (`Alt+S` en la búsqueda, casilla y ajuste en producto y categoría, interruptor en Configuración, columna en el mapa): en `FRONTEND-PENDIENTE.md`, después de `modo: diseno` y la aprobación.
+- Bloqueo por falta de stock (RN-05 lo veda).
+- Mínimos y máximos (ADR 0064); lotes y vencimientos (T-PC6-05).
+- `AJUSTE_STOCK` con PIN y auditoría en RN-21: `docs/ideas.md`.
+- Consulta del historial de movimientos: `docs/ideas.md`.
+- Stock por el asistente (RN-24 lo veda) y explotar combos en componentes (el maestro no lo pide).
+- Aprobación de la propuesta 0046 (`MOVIMIENTO_STOCK` en 7.2): pendiente del Dueño, sin aplicar al maestro.
+
+## Entrada de CHANGELOG
+```markdown
+- T-PC6-04: **control de stock opcional, con historial de movimientos** (solo por dentro; la pantalla llega después). Con el control apagado, que es como viene, nada cambia: la venta no descuenta ni bloquea.
+```
+(La entrada completa, en rioplatense, ya está en `CHANGELOG.md`, en «Sin publicar → Agregado».)
+
+## Mensaje de commit propuesto
+```text
+T-PC6-04: stock opcional con historial de movimientos
+```
+
+## Pasos [Persona]
+- (ninguno)
+
+## Aprobación
+- Dueño aprobó: pendiente · Commit: pendiente

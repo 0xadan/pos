@@ -88,10 +88,11 @@ test.describe('gestión, carril C: Configuración', () => {
     const op = page.getByRole('region', { name: 'Opciones', exact: true })
     await expect(op.getByRole('heading', { name: 'Se pueden cambiar' })).toBeVisible()
     await expect(op.getByRole('heading', { name: 'Solo lectura · se cambian en su etapa' })).toBeVisible()
-    const stock = op.getByTestId('flag-stock_control_global')
-    await expect(stock).toContainText(/desde PC-\d/)
-    await expect(stock).toContainText(/Sí|No/)
-    await expect(stock.locator('input')).toHaveCount(0)
+    // stock_control_global pasó a editable al instante (T-PC6-04); su interruptor es pantalla diferida.
+    const balanza = op.getByTestId('flag-balanza_serie_enabled')
+    await expect(balanza).toContainText(/desde PC-\d/)
+    await expect(balanza).toContainText(/Sí|No/)
+    await expect(balanza.locator('input')).toHaveCount(0)
     expect(await alto(op.getByTestId('flag-fiado_enabled'))).toBeGreaterThanOrEqual(44)
   })
 

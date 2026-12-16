@@ -70,21 +70,25 @@ type LineaMovimientoStock struct {
 }
 
 // quienMueve es el usuario y el dispositivo que quedan en el movimiento: el operador (o el Dueño si no hay) y la
-// sesión (nil si no hay). No falla por falta de sesión: un movimiento nunca frena una operación.
-func (s *Servicio) quienMueve(ctx context.Context, tx db.Ejecutor) (Actor, error) {
-	var a Actor
-	if d, ok := sesion.DispositivoDe(ctx); ok {
+// sesión (nil si no hay). No falla por falta de sesión ni de Dueño: un movimiento nunca frena una operación; sin
+// usuario a quien atribuirlo (ok=false), las líneas se saltean con un aviso.
+func (s *Servicio) quienMueve(ctx context.Context, tx db.Ejecutor) (a Actor, ok bool, err error) {
+	if d, hay := sesion.DispositivoDe(ctx); hay {
 		a.DispositivoID = d.ID
 	}
 	if a.UsuarioID = operador.ID(ctx, 0); a.UsuarioID != 0 {
-		return a, nil
+		return a, true, nil
 	}
 	u, _, err := s.repo.Dueno(ctx, tx)
+	if errors.Is(err, ErrSinDueno) {
+		slog.Warn("stock: no hay usuario a quien atribuir el movimiento; se saltea")
+		return a, false, nil
+	}
 	if err != nil {
-		return a, fmt.Errorf("stock: usuario del movimiento: %w", err)
+		return a, false, fmt.Errorf("stock: usuario del movimiento: %w", err)
 	}
 	a.UsuarioID = u
-	return a, nil
+	return a, true, nil
 }
 
 // mover inserta un movimiento (el saldo anterior es el vigente, que el trigger de la base verifica). Si el saldo
@@ -149,7 +153,8 @@ func (s *Servicio) MoverStockTx(ctx context.Context, tx db.Ejecutor, lineas []Li
 			continue
 		}
 		if !resuelto {
-			if quien, err = s.quienMueve(ctx, tx); err != nil {
+			var hay bool
+			if quien, hay, err = s.quienMueve(ctx, tx); err != nil || !hay {
 				return err
 			}
 			resuelto = true
@@ -193,7 +198,8 @@ func (s *Servicio) ReponerDevolucionTx(ctx context.Context, tx db.Ejecutor, devo
 			continue
 		}
 		if !resuelto {
-			if quien, err = s.quienMueve(ctx, tx); err != nil {
+			var hay bool
+			if quien, hay, err = s.quienMueve(ctx, tx); err != nil || !hay {
 				return err
 			}
 			resuelto = true
@@ -215,19 +221,27 @@ func (s *Servicio) sumarCompraStockTx(ctx context.Context, tx db.Ejecutor, quien
 	}
 	var orden []int64
 	total := map[int64]dinero.Milesimas{}
+	descartado := map[int64]bool{}
 	for _, it := range items {
 		if _, ok := total[it.ProductoID]; !ok {
 			orden = append(orden, it.ProductoID)
 		}
+		if descartado[it.ProductoID] {
+			continue
+		}
 		suma, ok := dominio.NuevoSaldo(total[it.ProductoID], it.Cantidad)
 		if !ok {
+			// El producto entero se saltea (nunca se suma una compra a medias).
 			slog.Warn("stock: la compra de un producto sale del tope y se saltea", "producto_id", it.ProductoID)
-			total[it.ProductoID] = 0
+			descartado[it.ProductoID] = true
 			continue
 		}
 		total[it.ProductoID] = suma
 	}
 	for _, id := range orden {
+		if descartado[id] {
+			continue
+		}
 		ya, err := s.repo.ExisteMovimientoCompra(ctx, tx, compraID, id)
 		if err != nil {
 			return err
