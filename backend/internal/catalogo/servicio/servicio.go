@@ -228,6 +228,17 @@ type Repositorio interface {
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
 	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
+
+	// Listas de precios de corredores (T-PC6-01, RF-17). Solo agregado.
+	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
+	LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor, clave string) (c dominio.CargaLista, hash string, ok bool, err error)
+	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
+	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
+	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
+	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
+	// ListarUltimasCotizaciones trae, de proveedores y productos activos, la última cotización de cada
+	// (producto, proveedor) por vigencia_desde e id, ordenada por nombre de producto e id.
+	ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f FiltroComparacion) ([]FilaCotizacion, error)
 }
 
 // CandidatoAumento es un producto que entra en la selección del aumento
