@@ -151,6 +151,7 @@ type Pago struct {
 	Cuotas               *int
 	Lote                 *string
 	Cupon                *string
+	ClaveSolicitud       *string // clave por envío de un cobro de cuenta (ADR 0062); solo se escribe en el INSERT
 	CreatedAt            time.Time
 }
 
@@ -286,6 +287,8 @@ type PedidoCobroCC struct {
 	Receptor *ReceptorCC
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
 	PIN registro.Secreto
+	// ClaveSolicitud identifica el envío (ADR 0062): repetirla devuelve el primer cobro. nil = sin protección.
+	ClaveSolicitud *string
 }
 
 // ResultadoValidacionCobroCC son los importes verificados de un cobro CC.
@@ -305,6 +308,8 @@ type ResultadoCobroCC struct {
 	EfectivoRecibidoCentavos dinero.Centavos
 	SaldoAnteriorCentavos    dinero.Centavos
 	SaldoActualCentavos      dinero.Centavos
+	// Repetido: la clave ya estaba y este es el primer cobro; no se escribió nada (ADR 0062).
+	Repetido bool
 }
 
 func textoOpcional(s *string) *string {
@@ -439,6 +444,54 @@ func SuperaLimite(saldoActual, limite, cargo dinero.Centavos) bool {
 		return false
 	}
 	return cargo > limite-saldoActual
+}
+
+// maxClaveSolicitud es el largo máximo de la clave por envío de un cobro de cuenta.
+const maxClaveSolicitud = 100
+
+// ValidarClaveSolicitud exige una clave de 1 a 100 caracteres ASCII visibles (un UUID). nil vale: sin clave (ADR 0062).
+func ValidarClaveSolicitud(clave *string) error {
+	if clave == nil {
+		return nil
+	}
+	valida := len(*clave) >= 1 && len(*clave) <= maxClaveSolicitud
+	for i := 0; valida && i < len(*clave); i++ {
+		valida = (*clave)[i] > ' ' && (*clave)[i] <= '~'
+	}
+	if !valida {
+		return DatosInvalidos("La clave de la solicitud no es válida.")
+	}
+	return nil
+}
+
+func igualOpcional[T comparable](a, b *T) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
+// EsMismoCobroCC dice si el pedido repite el cobro ya guardado (ADR 0062). Compara valores normalizados: textos sin
+// espacios en los extremos, medio vacío = EFECTIVO y recibido ausente = monto. El receptor se compara solo si el primer
+// cobro lo guardó: cuando no hacía falta se ignoró y no quedó con qué comparar. El PIN no se compara.
+func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC) bool {
+	medio := p.Medio
+	if medio == "" {
+		medio = "EFECTIVO"
+	}
+	recibido := p.MontoCentavos
+	if p.EfectivoRecibidoCentavos != nil {
+		recibido = *p.EfectivoRecibidoCentavos
+	}
+	pago, mov := primero.Pago, primero.Movimiento
+	if mov.ClienteID != clienteID || pago.Medio != medio || pago.MontoCentavos != p.MontoCentavos ||
+		primero.EfectivoRecibidoCentavos != recibido || !igualOpcional(pago.CuentaCobroID, p.CuentaCobroID) ||
+		!igualOpcional(textoOpcional(mov.Nota), textoOpcional(p.Nota)) {
+		return false
+	}
+	if medio == "TARJETA" && (!igualOpcional(textoOpcional(pago.MarcaTarjeta), textoOpcional(p.MarcaTarjeta)) ||
+		!igualOpcional(pago.Cuotas, p.Cuotas) || !igualOpcional(textoOpcional(pago.Lote), textoOpcional(p.Lote)) ||
+		!igualOpcional(textoOpcional(pago.Cupon), textoOpcional(p.Cupon))) {
+		return false
+	}
+	return mov.Receptor == nil || igualOpcional(mov.Receptor, p.Receptor)
 }
 
 // ValidarCobroCC valida el abono, efectivo recibido opcional y nota, y calcula

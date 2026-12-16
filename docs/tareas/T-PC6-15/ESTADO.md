@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | pruebas rojas, migración 0046, servicio y HTTP; después F4 |
+| Fase actual | F4 — revisión |
+| Próximo paso | consolidar revisores en 04-revision.md; después make test, lint y e2e entera |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c659 |
 | Etapa | PC-6 |
@@ -25,3 +25,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F0–F2 | Inicio, análisis y plan |
+| 2026-12-15 | Claude Code (motor claude), carril c4 | F3 | Servicio, migración 0046, HTTP, ADR 0062 y propuesta 0040 |

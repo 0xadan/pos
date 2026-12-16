@@ -451,12 +451,13 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 		aprobadoManual = 1
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO pago
-		(venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at, intento_cobro_id, id_externo, comision_real_centavos)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at, intento_cobro_id, id_externo, comision_real_centavos, clave_solicitud)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID, int64Ptr(p.CuentaCobroID),
 		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, aprobadoManual, int64Ptr(p.AutorizadoPor),
 		textoPtr(p.MarcaTarjeta), textoPtr(p.Ultimos4), intPtr(p.Cuotas), textoPtr(p.Lote), textoPtr(p.Cupon),
-		db.Fecha(p.CreatedAt), int64Ptr(p.IntentoCobroID), textoPtr(p.IDExterno), centavosPtr(p.ComisionRealCentavos))
+		db.Fecha(p.CreatedAt), int64Ptr(p.IntentoCobroID), textoPtr(p.IDExterno), centavosPtr(p.ComisionRealCentavos),
+		textoPtr(p.ClaveSolicitud))
 	if err != nil {
 		m := err.Error()
 		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&
@@ -471,6 +472,64 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 // InsertarPagoCC inserta un registro de pago vinculado a un movimiento CC (solo agregado).
 func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
 	return insertarPago(ctx, q, p)
+}
+
+// CobroCCPorClave lee el cobro de cuenta guardado con esa clave de envío (ADR 0062). El saldo anterior es la suma de los
+// movimientos del cliente previos a ese pago: movimiento_cc es de solo agregado y sus id son crecientes.
+func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error) {
+	var (
+		r                              dominio.ResultadoCobroCC
+		turno, cuenta, autorizo        sql.NullInt64
+		cuotas, rTipo, rCond           sql.NullInt64
+		idExterno, marca, lote, cupon  sql.NullString
+		nota, rNro                     sql.NullString
+		tipo, fecha, movCreado, creado string
+		monto, vuelto, manual          int64
+		movMonto, facturado, anterior  int64
+	)
+	p, m := &r.Pago, &r.Movimiento
+	err := q.QueryRowContext(ctx, `SELECT
+		p.id, p.turno_id, p.cuenta_cobro_id, p.medio, p.monto_centavos, p.vuelto_centavos, p.estado, p.aprobado_manual,
+		p.autorizado_por, p.id_externo, p.marca_tarjeta, p.cuotas, p.lote, p.cupon, p.created_at,
+		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
+		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
+		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0)
+		FROM pago p
+		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
+		WHERE p.clave_solicitud = ?`, clave).Scan(
+		&p.ID, &p.TurnoID, &cuenta, &p.Medio, &monto, &vuelto, &p.Estado, &manual,
+		&autorizo, &idExterno, &marca, &cuotas, &lote, &cupon, &creado,
+		&m.ID, &m.ClienteID, &turno, &m.UsuarioID, &tipo, &movMonto, &facturado, &nota, &fecha, &movCreado,
+		&rTipo, &rNro, &rCond, &anterior)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.ResultadoCobroCC{}, false, nil
+	}
+	if err != nil {
+		return dominio.ResultadoCobroCC{}, false, fmt.Errorf("leer el cobro de cuenta por clave: %w", err)
+	}
+	movID := m.ID
+	p.MovimientoCCID, p.CuentaCobroID, p.AutorizadoPor = &movID, int64Nulo(cuenta), int64Nulo(autorizo)
+	p.MontoCentavos, p.VueltoCentavos, p.AprobadoManual = dinero.Centavos(monto), dinero.Centavos(vuelto), manual == 1
+	p.IDExterno, p.MarcaTarjeta, p.Cuotas = textoNulo(idExterno), textoNulo(marca), intNulo(cuotas)
+	p.Lote, p.Cupon, p.ClaveSolicitud = textoNulo(lote), textoNulo(cupon), &clave
+	m.TurnoID, m.Tipo, m.MontoCentavos = int64Nulo(turno), dominio.TipoMovimientoCC(tipo), dinero.Centavos(movMonto)
+	m.Facturado, m.Nota = facturado == 1, textoNulo(nota)
+	if rTipo.Valid {
+		m.Receptor = &dominio.ReceptorCC{DocTipo: int(rTipo.Int64), DocNro: rNro.String, CondicionIVA: int(rCond.Int64)}
+	}
+	if p.CreatedAt, err = db.LeerFecha(creado); err != nil {
+		return dominio.ResultadoCobroCC{}, false, fmt.Errorf("pago %d created_at: %w", p.ID, err)
+	}
+	if m.FechaHora, err = db.LeerFecha(fecha); err != nil {
+		return dominio.ResultadoCobroCC{}, false, fmt.Errorf("movimiento %d fecha_hora: %w", m.ID, err)
+	}
+	if m.CreatedAt, err = db.LeerFecha(movCreado); err != nil {
+		return dominio.ResultadoCobroCC{}, false, fmt.Errorf("movimiento %d created_at: %w", m.ID, err)
+	}
+	r.EfectivoRecibidoCentavos = p.MontoCentavos + p.VueltoCentavos
+	r.SaldoAnteriorCentavos = dinero.Centavos(anterior)
+	r.SaldoActualCentavos = r.SaldoAnteriorCentavos + m.MontoCentavos
+	return r, true, nil
 }
 
 // InsertarPagoVenta inserta un registro de pago vinculado a una venta (solo agregado).
