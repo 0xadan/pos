@@ -122,6 +122,10 @@ type ProductoTicket struct {
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos
 	GramosEtiquetaMilesimas *dinero.Milesimas
+
+	// T-PC6-04 (RF-19): stock opcional. StockMilesimas vale solo si ControlaStockEfectivo.
+	ControlaStockEfectivo bool
+	StockMilesimas        dinero.Milesimas
 }
 
 // ItemVenta es una línea de ITEM_VENTA (7.2) con datos congelados al vender (RN-17).

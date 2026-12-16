@@ -3,6 +3,7 @@ package dominio
 import (
 	"encoding/base64"
 	"errors"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"time"
 
@@ -16,11 +17,7 @@ const URLBaseQR = "https://www.afip.gob.ar/fe/qr/?p="
 var ErrQRIncompleto = errors.New("fiscal: el comprobante no tiene los datos para el QR")
 
 func zonaBuenosAires() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
+	return reloj.ZonaAR()
 }
 
 // URLQR arma (con importe mayor a 0) la URL del QR de ARCA (JSON v1) del comprobante autorizado. Puro y sin float: el importe sale de

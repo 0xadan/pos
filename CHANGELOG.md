@@ -4,6 +4,53 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-04: **control de stock opcional, con historial de movimientos** (solo por dentro; la pantalla llega después). Con el control apagado, que es como viene, nada cambia: la venta no descuenta ni bloquea.
+  - Con el control prendido, cada producto (o categoría) que lo tenga marcado descuenta su stock al cobrar, lo repone si devolvés lo vendido y lo suma al cargar una compra o una boleta. Lo pesable descuenta en kilos.
+  - La venta nunca se frena por stock: el saldo puede quedar en negativo y el cobro sigue igual, también si cobrás con QR, transferencia o tarjeta ya aprobada.
+  - Solo el Dueño corrige el stock a mano, con un motivo, y solo si la sesión está verificada con su PIN (el ajuste no pide el PIN otra vez). Si el stock cambió mientras lo editabas, te avisa para que revises y vuelvas a probar.
+  - Solo el Dueño puede prender o apagar el control de un producto o de una categoría. Apagarlo deja el stock como está y deja de moverlo; prenderlo no recalcula nada.
+  - El interruptor general de stock en Configuración ya se puede cambiar sin reiniciar el programa (pide el PIN).
+  - El mapa de productos muestra cuánta plata tenés parada en los productos Inmovilizados que controlan stock (stock por costo). Si el costo es estimado, lo marca.
+  - Cada movimiento queda guardado, con quién lo hizo y el saldo antes y después. Ver `docs/decisiones/0071-stock-opcional-movimientos.md`.
+- T-PC6-09: **el asistente te deja cosas preparadas, sin aplicarlas** (solo por dentro; la pantalla llega después, así que por ahora se usa con la API). Solo lo ves vos.
+  - Le podés pedir que te deje en borrador: etiquetas en la cola de `Alt+E`, una oferta, el texto de un cartel, un pedido de reposición y una compra a revisar.
+  - Adjuntás la foto de una boleta al mensaje, elegís el proveedor y pedís «cargala». La compra queda a revisar durante 24 horas; pasado ese plazo hay que leer la boleta de nuevo. Nada cambia hasta que la confirmes en su pantalla, con el PIN y la auditoría de siempre.
+  - Una oferta que arma el asistente entra en borrador: no se activa sola, y si queda debajo del margen mínimo no se guarda.
+  - Un pedido de reposición tampoco se envía: queda en borrador para que lo revises. Si ya tenías uno armado para ese proveedor, te lo muestra en vez de crear otro.
+  - Hay topes para que no se desborde: hasta 20 productos por pedido al asistente, una oferta y una boleta por pedido; por día, hasta 100 etiquetas, 5 ofertas y 5 pedidos de reposición (se cambian en `config/ia.json`).
+  - La foto de la boleta va solo al lector de boletas, nunca al asistente que conversa, y cuenta en el tope diario de boletas.
+  - Sin internet no se crea nada y la caja sigue cobrando. Ver `docs/decisiones/0073-asistente-borradores.md`.
+- T-PC6-12: **diagnóstico de la PC para la puesta en marcha** (es un comando de consola; no hay pantalla).
+  - Corrés `sudo -u pos pos-server diagnostico` en la PC del local y te muestra un informe de 13 renglones: impresora, regla de udev, grupos, CUPS, carpetas y permisos, reloj y zona horaria, espacio libre, velocidad de escritura en disco, memoria del programa, velocidad de búsqueda y de la caja, último backup, UPS y modo de ARCA.
+  - Cada renglón sale con una marca: ✅ OK (todo bien), ❌ FALLA (hay que arreglarlo; dice qué hacer, por ejemplo «Corré el instalador») y ⚠ AVISO (no frena, pero conviene mirarlo, por ejemplo un backup de hace más de 48 horas, una UPS sin configurar o el modo de ARCA en simulado).
+  - Para la memoria, la búsqueda y la caja, el diagnóstico arma por sí solo una carga de prueba con 4.000 productos y un ticket de 50 ítems, en una carpeta temporal que se borra al final. No toca tus datos ni tu base, no usa internet y no imprime nada.
+  - Con `sudo -u pos pos-server diagnostico imprimir` además imprime una página de prueba en la impresora.
+  - Códigos de salida: 0 si no hay ❌ (los ⚠ no cuentan), 1 si hay al menos un ❌, 2 si el comando se usó mal o la configuración no se puede leer.
+  - Los límites (por ejemplo, 250 ms para escribir 1 MiB y 100 MiB de memoria) se van a revisar en la PC real antes de darlo por bueno. Ver `docs/decisiones/0070-diagnostico-puesta-en-marcha.md`.
+- T-PC6-05: **vencimientos y precios desactualizados** (solo por dentro; la pantalla llega después).
+  - Cada producto puede llevar una nota corta de vencimiento (por ejemplo «vence 20/1, 6 unidades», hasta 120 letras). Se carga desde la ficha, no pide PIN y no cambia el precio ni la fecha del precio. Dejándola vacía se borra. La pueden cargar el Cajero y el Dueño.
+  - El Dueño puede pedir la lista de productos cuyo precio no se toca hace más de X días, con el más viejo primero y el total de productos afectados. Solo entran los productos normales y pesables activos; los de precio libre no. Cuenta desde el último cambio de precio: cambiarlo a mano, por porcentaje, con la importación de StarPOS o por kilo lo saca de la lista. Cambiar el costo o categorizar no lo saca. Los productos importados de StarPOS cuentan desde su alta hasta que se les cambie el precio.
+  - X es el valor `precio_desactualizado_dias` (30 por defecto). Ahora se cambia desde Configuración con tu PIN, aplica al instante y queda anotado en la auditoría.
+  - **Aviso:** `precio_desactualizado_dias` tiene que estar entre 1 y 365. Si el archivo de configuración (en producción, `/var/lib/pos/config/features.json`) tiene otro número, el programa no arranca y te dice cuál es. Revisalo antes de actualizar.
+  - Ver `docs/tareas/T-PC6-05/02-plan.md`.
+- T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
+  - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
+  - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.
+  - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
+  - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
+  - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
+- T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
+  - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
+  - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.
+  - Te avisa si un pago vence hoy o mañana (advertencia) o si ya venció (grave). El aviso es solo para vos: el Cajero no lo ve.
+  - Al cargar una compra, a mano o desde una boleta, podés elegir un pedido enviado a ese proveedor. Después ves qué faltó, qué llegó de menos, qué llegó de más y qué no habías pedido. Si llegan varias partes, se suman todas. Solo compara: no cambia precios ni costos.
+  - Un pedido se cierra a mano como recibido o anulado. Si ya tiene compras cargadas, solo se puede marcar como recibido.
+  - Si cargás dos veces el mismo pago o la misma compra por un doble toque o un corte, el sistema devuelve la carga ya hecha y no la duplica.
+  - Funciona sin internet. Ver `docs/decisiones/0069-agenda-proveedores-pagos-pendientes.md`.
+- T-PC6-11: **pruebas de fallas y aviso del backup del Cierre Z cortado** (no cambia cómo se usa la caja).
+  - Si el programa se corta justo al cerrar la caja (Cierre Z) antes de guardar el backup, al volver a abrir avisa que ese backup no se hizo. Al restaurar un backup en una PC nueva ese aviso no sale por error.
+  - Se agregaron pruebas automáticas que cortan el programa de golpe (como un corte de luz) a mitad de una venta, con un cobro QR o Point abierto y durante la impresión. Después revisan que no queden ventas a medias, cobros duplicados ni tickets perdidos.
+  - También simulan disco lleno, base bloqueada, reloj corrido y la restauración de un backup del Cierre Z en una carpeta vacía, comparando los totales con los del original. Corren dentro de `make test`, sin internet ni impresora real.
 - T-PC6-01: **listas de corredores con IA** (solo por dentro; la pantalla llega después). Subís la lista de un corredor en PDF, JPG o PNG (hasta 10 MB), elegís el proveedor y la IA la lee: el sistema cruza cada producto con tu catálogo por código y por nombre, y te muestra una revisión. Las líneas dudosas (poca confianza, producto sin identificar, pack raro, precio muy distinto del actual, producto repetido) vienen sin tildar, y las que no se pueden tildar quedan bloqueadas. Leer no cambia nada. Al confirmar, elegís la fecha de vigencia de la lista y queda guardada como **cotización** del proveedor: **no cambia los costos, los precios de venta ni las etiquetas**; para eso siguen valiendo la compra y la boleta. Cada lista queda guardada, así que podés volver a subir una lista nueva y la más nueva es la que cuenta. La comparación te dice, por producto, qué proveedor tiene el costo unitario más bajo (divide por el pack, así un bulto de 6 y una caja de 12 se comparan bien), cuánto difieren y de cuándo es cada cotización. Solo lo puede usar el Dueño. La comparación funciona sin internet y sin IA; la lectura necesita IA y, si no hay, avisa y la caja sigue igual. Hay un tope de 30 lecturas de listas por día (en `config/ia.json`). Los archivos se guardan en la carpeta `listas/` y **no entran en el backup**. Ver `docs/decisiones/0067-listas-corredores-ia.md`.
 - T-PC6-17: **el instalador deja fijo el modo de ARCA y revisa la UPS** (sin pantalla; se ve al instalar).
   - Te pregunta con qué ARCA trabaja el programa: homologación (facturas de prueba, lo que queda si apretás Enter) o producción. Producción solo queda si lo escribís completo o si instalás con `POS_ARCA=produccion`; nunca lo elige solo. Sin pantalla para preguntar, queda homologación y te avisa.
@@ -62,6 +109,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
+  - **«Quitar fondo» es solo tuyo.** Si entra un Cajero, le sale «Esto lo puede hacer solo el Dueño.» y no se manda nada a Google. Tiene un tope diario de fondos quitados, 30 por defecto, que cambiás en `config/ia.json` (`foto_quitar_fondo_por_dia`, entre 1 y 500). Al llegar al tope, el sistema dice «Llegaste al tope de fondos quitados de hoy. Probá mañana.». Cuenta cada pedido que sale a Google, también si Google falla; los rechazos previos (sin foto, o la foto ya no tiene fondo) no cuentan.
+  - **Conciliación del contador:** ahora marca también un pago con más de un comprobante vigente (`doble_comprobante`) y un comprobante de otro CUIT que la cuenta del pago (`cuit_distinto`). Un pago digital sin cuenta ni comprobante ya no arma un CSV vacío en el paquete del mes, y el tope que se muestra es el del mes que consultás.
+  - **Costo estimado redondeado hacia arriba:** el costo estimado de la rentabilidad redondea hacia arriba al centavo, igual que el piso de las ofertas. En el borde, la rentabilidad puede mostrar hasta 1 centavo más de costo estimado por línea. El «Resultado» de una oferta ahora coincide con el simulador en si cumple el piso o no.
+  - **Backup en Drive:** si Drive no informa la huella del archivo, se pide de nuevo; si sigue sin llegar, la subida queda rechazada y no se da por buena.
+  - **«Más vendidos»** se recalcula cada hora, aunque no cambie el turno.
+  - **Cartel y publicación** muestran el mismo último día de la oferta, también cuando termina a medianoche.
+  - Limpieza interna y pruebas nuevas sobre lo que ya funcionaba (auditorías de PC-3, PC-4 y PC-5); qué quedó afuera está en `docs/tareas/AUDITORIA-PC-*.md`.
 - Auditoría PC-4 (H2): la prueba de los cien comprobantes con cortes de red ya no depende de la velocidad de la máquina, y hay un comando nuevo `make test-race` para la revisión lenta de carreras. No cambia la caja.
 - Auditoría PC-4 (H15): la prueba de restaurar y volver atrás armaba un archivo auxiliar de la base con un tamaño imposible y fallaba tras el arreglo de H1; ahora usa uno realista. No cambia la caja.
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.

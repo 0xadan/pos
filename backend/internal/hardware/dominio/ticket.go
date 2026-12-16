@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"fmt"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"strings"
 	"time"
@@ -14,13 +15,7 @@ import (
 // lineasDescripcion es el máximo de renglones de la descripción de un ítem.
 const lineasDescripcion = 2
 
-var locBuenosAires = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var locBuenosAires = reloj.ZonaAR()
 
 // DatosTicket es lo que lleva el ticket no fiscal de una venta confirmada.
 // RF-04 11.1.

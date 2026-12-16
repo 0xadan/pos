@@ -198,6 +198,11 @@ func (s *Servicio) CrearCategoria(ctx context.Context, d dominio.DatosCategoria)
 		if rep {
 			return dominio.ErrNombreRepetido
 		}
+		marca, err := resolverMarca(ctx, false, d.ControlaStock)
+		if err != nil {
+			return err
+		}
+		d.ControlaStock = &marca
 		id, err := s.repo.InsertarCategoria(ctx, tx, d, s.ahora())
 		if err != nil {
 			return err
@@ -243,6 +248,11 @@ func (s *Servicio) ModificarCategoria(ctx context.Context, id int64, d dominio.D
 				return err
 			}
 		}
+		marca, err := resolverMarca(ctx, actual.ControlaStock, d.ControlaStock)
+		if err != nil {
+			return err
+		}
+		d.ControlaStock = &marca
 		if err := s.repo.ActualizarCategoria(ctx, tx, id, d, s.ahora()); err != nil {
 			return err
 		}

@@ -1,4 +1,4 @@
-// Package herramientas son las 11 funciones de lectura del asistente IA
+// Package herramientas son las 12 funciones de lectura y las 4 de borrador del asistente IA
 // (RF-82, RN-24). Cada una habla con un servicio de otro módulo a través de una
 // interfaz angosta con métodos de solo lectura y devuelve un DTO de lista
 // blanca: nunca el tipo del dominio, así un campo nuevo del servicio no llega
@@ -32,13 +32,7 @@ const (
 	sinProducto    = "Sin producto / varios"
 )
 
-var zona = func() *time.Location {
-	l, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return l
-}()
+var zona = reloj.ZonaAR()
 
 // herramienta es una función de lectura declarada con una función.
 type herramienta struct {
@@ -66,14 +60,20 @@ type Dependencias struct {
 	Cobros   Cobros
 	Turnos   Turnos
 	Reloj    reloj.Reloj
+	// Borradores del asistente (RF-83, T-PC6-09).
+	Etiquetas       Etiquetador
+	OfertasBorrador OfertasBorrador
+	Reposiciones    Reposiciones
+	Boletas         LectorBoletas
 }
 
-// Todas devuelve las 11 funciones, siempre declaradas, en orden estable.
+// Todas devuelve las 16 funciones (12 de lectura y 4 de borrador), siempre declaradas, en orden estable.
 func Todas(d Dependencias) []dominio.Herramienta {
 	return []dominio.Herramienta{
 		ventasResumen(d), productosMasVendidos(d), buscarProducto(d), historialPrecioCosto(d),
 		etiquetasPendientes(d), ofertasVigentes(d), cobrosRecibidos(d), cajaTurnoActual(d),
-		rentabilidad(d), comprasResumen(d), compararCostos(d),
+		rentabilidad(d), comprasResumen(d), compararCostos(d), armarCartel(d),
+		encolarEtiquetas(d), proponerOferta(d), cargarBoleta(d), armarReposicion(d),
 	}
 }
 

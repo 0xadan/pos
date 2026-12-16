@@ -28,6 +28,7 @@ type productoEntrada struct {
 	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
 	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
 	MargenEstimadoPB    *int64  `json:"margen_estimado_pb"`
+	ControlaStock       *bool   `json:"controla_stock"`
 }
 
 // camposProducto: campo → admite null.
@@ -67,6 +68,7 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		PrecioVentaCentavos: convertir[dinero.Centavos](e.PrecioVentaCentavos),
 		PrecioKgCentavos:    convertir[dinero.Centavos](e.PrecioKgCentavos),
 		MargenEstimadoPB:    convertir[dinero.PuntosBasicos](e.MargenEstimadoPB),
+		ControlaStock:       e.ControlaStock,
 	}
 }
 
@@ -91,30 +93,44 @@ type productoSalida struct {
 	UpdatedAt           string  `json:"updated_at"`
 	DeletedAt           *string `json:"deleted_at"`
 	FotoURL             *string `json:"foto_url"`
+	// Stock opcional (RF-19): la marca propia, si el control rige hoy y el saldo (null si no rige).
+	ControlaStock         bool    `json:"controla_stock"`
+	ControlaStockEfectivo bool    `json:"controla_stock_efectivo"`
+	StockMilesimas        *int64  `json:"stock_milesimas"`
+	NotaVencimiento       *string `json:"nota_vencimiento"`
 }
 
 func salidaProducto(p dominio.Producto) productoSalida {
+	var stock *int64
+	if p.ControlaStockEfectivo {
+		v := int64(p.StockMilesimas)
+		stock = &v
+	}
 	return productoSalida{
-		ID:                  p.ID,
-		Referencia:          p.Referencia,
-		Nombre:              p.Nombre,
-		Marca:               p.Marca,
-		CategoriaID:         p.CategoriaID,
-		ProveedorID:         p.ProveedorID,
-		Tipo:                string(p.Tipo),
-		CodigoGenerico:      p.CodigoGenerico,
-		PLU:                 p.PLU,
-		CostoCentavos:       int64(p.CostoCentavos),
-		CostoReal:           p.CostoReal,
-		PrecioVentaCentavos: plano(p.PrecioVentaCentavos),
-		PrecioKgCentavos:    plano(p.PrecioKgCentavos),
-		MargenEstimadoPB:    plano(p.MargenEstimadoPB),
-		PrecioActualizadoEn: fecha(p.PrecioActualizadoEn),
-		Activo:              p.Activo,
-		CreatedAt:           fecha(p.CreatedAt),
-		UpdatedAt:           fecha(p.UpdatedAt),
-		DeletedAt:           fechaNula(p.DeletedAt),
-		FotoURL:             dominio.URLFoto(p.ID, p.FotoPath),
+		ControlaStock:         p.ControlaStock,
+		ControlaStockEfectivo: p.ControlaStockEfectivo,
+		StockMilesimas:        stock,
+		ID:                    p.ID,
+		Referencia:            p.Referencia,
+		Nombre:                p.Nombre,
+		Marca:                 p.Marca,
+		CategoriaID:           p.CategoriaID,
+		ProveedorID:           p.ProveedorID,
+		Tipo:                  string(p.Tipo),
+		CodigoGenerico:        p.CodigoGenerico,
+		PLU:                   p.PLU,
+		CostoCentavos:         int64(p.CostoCentavos),
+		CostoReal:             p.CostoReal,
+		PrecioVentaCentavos:   plano(p.PrecioVentaCentavos),
+		PrecioKgCentavos:      plano(p.PrecioKgCentavos),
+		MargenEstimadoPB:      plano(p.MargenEstimadoPB),
+		PrecioActualizadoEn:   fecha(p.PrecioActualizadoEn),
+		Activo:                p.Activo,
+		CreatedAt:             fecha(p.CreatedAt),
+		UpdatedAt:             fecha(p.UpdatedAt),
+		DeletedAt:             fechaNula(p.DeletedAt),
+		FotoURL:               dominio.URLFoto(p.ID, p.FotoPath),
+		NotaVencimiento:       p.NotaVencimiento,
 	}
 }
 
@@ -218,7 +234,7 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto) {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock") {
 		return
 	}
 	p, err := m.svc.CrearProducto(r.Context(), e.datos())
@@ -235,7 +251,7 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto) {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock") {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())

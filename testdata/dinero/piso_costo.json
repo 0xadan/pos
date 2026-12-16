@@ -1,0 +1,107 @@
+{
+  "costo_estimado": [
+    {
+      "nombre": "borde: 1000 ctvs con 3333 pb sube a 751",
+      "precio_centavos": 1000,
+      "margen_pb": 3333,
+      "costo_esperado_centavos": 751
+    },
+    {
+      "nombre": "exacto 13000 con 3000 pb",
+      "precio_centavos": 1300000,
+      "margen_pb": 3000,
+      "costo_esperado_centavos": 1000000
+    },
+    {
+      "nombre": "margen 0 devuelve el precio",
+      "precio_centavos": 12345,
+      "margen_pb": 0,
+      "costo_esperado_centavos": 12345
+    },
+    {
+      "nombre": "mitad exacta 3 con 10000 pb sube a 2",
+      "precio_centavos": 3,
+      "margen_pb": 10000,
+      "costo_esperado_centavos": 2
+    },
+    {
+      "nombre": "10 con 3000 pb: 7,69 sube a 8",
+      "precio_centavos": 10,
+      "margen_pb": 3000,
+      "costo_esperado_centavos": 8
+    },
+    {
+      "nombre": "1 con 3000 pb: 0,77 sube a 1",
+      "precio_centavos": 1,
+      "margen_pb": 3000,
+      "costo_esperado_centavos": 1
+    },
+    {
+      "nombre": "margen 250 %",
+      "precio_centavos": 3500000,
+      "margen_pb": 25000,
+      "costo_esperado_centavos": 1000000
+    },
+    {
+      "nombre": "cero",
+      "precio_centavos": 0,
+      "margen_pb": 3000,
+      "costo_esperado_centavos": 0
+    }
+  ],
+  "margen_requerido": [
+    {
+      "nombre": "20 % de 751 sube a 151",
+      "costo_centavos": 751,
+      "margen_minimo_pb": 2000,
+      "esperado_centavos": 151
+    },
+    {
+      "nombre": "exacto 20 % de 1000",
+      "costo_centavos": 1000,
+      "margen_minimo_pb": 2000,
+      "esperado_centavos": 200
+    },
+    {
+      "nombre": "piso 0",
+      "costo_centavos": 999,
+      "margen_minimo_pb": 0,
+      "esperado_centavos": 0
+    },
+    {
+      "nombre": "1 ctv a 1 pb sube a 1",
+      "costo_centavos": 1,
+      "margen_minimo_pb": 1,
+      "esperado_centavos": 1
+    }
+  ],
+  "piso": [
+    {
+      "nombre": "borde 1000/3333 con piso 33 %: cumple",
+      "precio_centavos": 1000,
+      "margen_pb": 3333,
+      "margen_minimo_pb": 3300,
+      "costo_esperado_centavos": 751,
+      "requerido_esperado_centavos": 248,
+      "cumple": true
+    },
+    {
+      "nombre": "borde 1000/3333 con piso 33,2 %: no cumple (con costo 750 cumpliría)",
+      "precio_centavos": 1000,
+      "margen_pb": 3333,
+      "margen_minimo_pb": 3320,
+      "costo_esperado_centavos": 751,
+      "requerido_esperado_centavos": 250,
+      "cumple": false
+    },
+    {
+      "nombre": "exacto 13000/3000 con piso 30 %",
+      "precio_centavos": 1300000,
+      "margen_pb": 3000,
+      "margen_minimo_pb": 3000,
+      "costo_esperado_centavos": 1000000,
+      "requerido_esperado_centavos": 300000,
+      "cumple": true
+    }
+  ]
+}

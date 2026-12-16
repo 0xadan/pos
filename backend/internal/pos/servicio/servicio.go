@@ -25,10 +25,10 @@ const (
 	AccionTicketCancelado      = "TICKET_CANCELADO"
 	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
 	AccionTicketReimpreso      = "TICKET_REIMPRESO"
-	AccionDescuentoManual      = "DESCUENTO_MANUAL"
+	AccionDescuentoManual      = dominio.AuditoriaDescuentoManual
 	AccionRecargoManual        = "RECARGO_MANUAL"
-	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
-	AccionCajonAbierto         = "CAJON_ABIERTO"
+	AccionDevolucionRegistrada = dominio.AuditoriaDevolucionRegistrada
+	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
@@ -362,6 +362,7 @@ type Servicio struct {
 	cobros          RegistradorCobros
 	devoluciones    RegistradorDevoluciones
 	pagos           Pagos
+	stock           Stock // RF-19: nil = no mueve stock
 	pin             VerificadorPIN
 	outbox          PublicadorOutbox
 	reloj           reloj.Reloj
@@ -452,6 +453,12 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 		impresionModo:    impresionModo,
 		impresionDefault: impresionDefault,
 	}
+}
+
+// ConStock configura el puerto Stock (RF-19). Sin puerto, ni las ventas ni las devoluciones mueven stock.
+func (s *Servicio) ConStock(st Stock) *Servicio {
+	s.stock = st
+	return s
 }
 
 // ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.

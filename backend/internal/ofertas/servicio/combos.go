@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
 )
 
 // Combos sugeridos y resultado de ofertas (RF-85 a y b, RN-25): todo se deriva al leer, sin red ni IA.
@@ -114,13 +115,7 @@ const avisoCostoEstimado = "El costo es estimado: cargá el costo real antes de 
 var errSinVentas = errors.New("ofertas: combos sugeridos sin el puerto Ventas")
 
 // zonaLocal es America/Argentina/Buenos_Aires.
-var zonaLocal = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var zonaLocal = reloj.ZonaAR()
 
 // rangoAnalisis va del inicio del día local de hace 89 días al inicio de mañana.
 func rangoAnalisis(ahora time.Time) (desde, hasta time.Time, dia time.Time) {
@@ -390,7 +385,7 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 			}
 		}
 		return nil
-	})
+	}, nil)
 }
 
 // ResultadoOferta es el resultado de una oferta: avisos, ventas y margen (RF-85 b).

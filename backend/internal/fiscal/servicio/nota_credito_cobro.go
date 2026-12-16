@@ -62,12 +62,9 @@ func (s *Servicio) evaluarNCCobro(ctx context.Context, q db.Ejecutor, cobroID in
 		return d, 0, errNCPorDevolucion
 	case !d.TieneFactura:
 		return d, 0, errCobroSinFactura
-	case dominio.EstadoComprobante(d.Estado) == dominio.RechazadaARCA || d.NCRechazadas > 0:
-		return d, 0, ErrComprobanteRechazado
-	case dominio.EstadoComprobante(d.Estado) == dominio.PendienteCAE:
-		return d, 0, ErrComprobantePendiente
-	case d.NCPendientes > 0:
-		return d, 0, ErrNCPendiente
+	}
+	if err := dominio.BloqueoNC([]dominio.EstadoComprobante{dominio.EstadoComprobante(d.Estado)}, d.NCRechazadas, d.NCPendientes); err != nil {
+		return d, 0, err
 	}
 	monto := pedido
 	if monto == 0 {

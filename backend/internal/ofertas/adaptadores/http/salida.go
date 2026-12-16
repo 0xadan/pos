@@ -36,6 +36,7 @@ type ofertaSalida struct {
 	Tipo              string           `json:"tipo"`
 	Estado            string           `json:"estado"`
 	Origen            string           `json:"origen"`
+	AsistentePasoID   *int64           `json:"asistente_paso_id"`
 	PrecioCentavos    *int64           `json:"precio_centavos"`
 	CantidadMinima    *int64           `json:"cantidad_minima"`
 	DescuentoCentavos *int64           `json:"descuento_centavos"`
@@ -81,7 +82,7 @@ func aSalida(o servicio.Oferta) ofertaSalida {
 			CantidadMilesimas: int64(it.CantidadMilesimas), Rol: string(it.Rol)})
 	}
 	return ofertaSalida{
-		ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), Estado: string(o.Estado), Origen: o.Origen,
+		ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), Estado: string(o.Estado), Origen: o.Origen, AsistentePasoID: o.AsistentePasoID,
 		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
 		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
 		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),

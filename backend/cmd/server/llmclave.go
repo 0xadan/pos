@@ -69,6 +69,7 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		Almacen:      iasqlite.NuevoAlmacenClave(cif),
 		Catalogo:     catalogo,
 		Fotos:        fotos,
+		UsosFondo:    iasqlite.NuevoUsosFondo(ini.base),
 		LLM:          puerto,
 		Autorizador:  ini.usuarios,
 		Config:       cfgIA,
@@ -99,9 +100,9 @@ func clienteGemini(cfgIA ia.Config, logger *slog.Logger) *gemini.Cliente {
 }
 
 // armarAsistente arma el asistente de consultas (RF-82, RN-24) con las funciones
-// de lectura sobre los servicios ya armados. POS_LLM=falso usa el modelo falso
+// de lectura y de borrador sobre los servicios ya armados. POS_LLM=falso usa el modelo falso
 // (sin red); con otro valor, Gemini por el endpoint Interactions de ia.json.
-func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilitado, iaHabilitada bool, dep herramientas.Dependencias, logger *slog.Logger) (*ia.Asistente, error) {
+func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilitado, iaHabilitada bool, dep herramientas.Dependencias, boletas *ia.Servicio, logger *slog.Logger) (*ia.Asistente, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -125,6 +126,7 @@ func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilit
 		Conversador:         conv,
 		Catalogo:            catalogo,
 		Verificador:         ini.usuarios,
+		Boletas:             boletas, // RF-83: foto adjunta
 		AsistenteHabilitado: asistenteHabilitado,
 		IAHabilitada:        iaHabilitada,
 		Config:              cfgIA,

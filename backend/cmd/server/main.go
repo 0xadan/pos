@@ -76,10 +76,12 @@ import (
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/diagnostico/adaptadores/linux"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -127,7 +129,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
+const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon] | diagnostico [imprimir] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -149,6 +151,11 @@ func main() {
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
 		err = runPruebaImpresora(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoDiagnostico:
+		if codigo := runDiagnostico(ctx, os.Getenv, os.Args[2:], linux.Nuevo(), cargaSintetica{}, reloj.Sistema{}, os.Stdout, os.Stderr); codigo != 0 {
+			parar()
+			os.Exit(codigo)
+		}
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoHomologacion:
 		// Único lugar que arma los clientes reales de homologación para el subcomando (ADR 0049).
 		err = runHomologacion(ctx, os.Args[2:], os.Getenv, os.Stdout, os.Stderr,
@@ -395,10 +402,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
 	difusor := tiemporeal.NuevoDifusor()
 	limiteMP := pagos.NuevoControlLimiteMP()
+	ventanaQR := configQR(features).Ventana
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
-		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: configQR(features).Ventana.Antes, Despues: configQR(features).Ventana.Despues}).
+		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
@@ -485,6 +493,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	vigentes := flags.NuevoVigente(features)
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
+	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
+	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
+	svcCatalogo.FijarDiasPrecioDesactualizado(func() int { return vigentes.Actual().PrecioDesactualizadoDias }) // T-PC6-05 (RF-45)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
 	impresora, rutaImpresora := impresoraDe(cfg)
@@ -536,6 +548,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
 		return err
 	}
+	// Un Z cuyo proceso murió antes de registrar su backup queda FALLIDO (avisa); no frena el arranque.
+	if err := svcBackups.AnotarZSinBackup(ctx); err != nil {
+		logger.Error("no se pudo anotar el Z sin backup", "error", err)
+	}
 	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
 	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
 		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
@@ -574,8 +590,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario sigue siendo
-	// el Dueño; el dispositivo de la auditoría sale de la sesión.
+	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
+	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
@@ -592,7 +608,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
-			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{}}, logger)
+			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{},
+			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA}, // T-PC6-09, RF-83
+		svcIA, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err
@@ -601,6 +619,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
 		usuarios.Rutas(ini.usuarios, logger),
+		auditoria.Rutas(ini.auditoria, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),

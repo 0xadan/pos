@@ -10,7 +10,6 @@ package servicio
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,7 +34,7 @@ var (
 	ErrSinCliente     = errors.New("backups: falta el client_id y el client_secret de Google")
 	ErrSinConexion    = errors.New("backups: no hay una conexion en curso")
 	ErrNoReintentable = errors.New("backups: solo se reintenta una subida en ERROR")
-	ErrNoExiste       = errors.New("backups: no existe")
+	ErrNoExiste       = dominio.ErrBackupNoExiste
 	ErrSinDispositivo = errors.New("pedido sin dispositivo de sesion")
 )
 
@@ -48,9 +47,9 @@ const (
 
 // Estados de backup.estado.
 const (
-	BackupCreado   = "CREADO"
-	BackupFallido  = "FALLIDO"
-	BackupSinFrase = "SIN_FRASE"
+	BackupCreado   = dominio.BackupCreado
+	BackupFallido  = dominio.BackupFallido
+	BackupSinFrase = dominio.BackupSinFrase
 )
 
 // Codigos cortos de backup.error.
@@ -73,6 +72,7 @@ type Repositorio interface {
 	ListarBackups(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.Backup, error)
 	ObtenerSubida(ctx context.Context, q db.Ejecutor, backupID int64) (dominio.Subida, error)
 	ReintentarSubida(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) (bool, error)
+	UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error)
 
 	// Cola de subida (subidor.go).
 	ObtenerBackup(ctx context.Context, q db.Ejecutor, id int64) (dominio.Backup, error)
@@ -204,7 +204,7 @@ func (s *Servicio) RegistrarBackup(ctx context.Context, turnoID int64, ruta stri
 		}
 		b.Estado, b.Archivo, b.TamanoBytes, b.SHA256 = BackupCreado, filepath.Base(ruta), tam, sha
 	}
-	if errCrear != nil {
+	if errCrear != nil && !errors.Is(errCrear, errCorteZ) {
 		s.d.Logger.Warn("backup: no se pudo crear el backup local", "turno", turnoID, "error", ErrorFalloCrear)
 	}
 
@@ -286,7 +286,7 @@ func (s *Servicio) Listar(ctx context.Context, limite int) ([]Backup, error) {
 func (s *Servicio) Reintentar(ctx context.Context, backupID int64) error {
 	err := s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		sub, err := s.d.Repo.ObtenerSubida(ctx, tx, backupID)
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, ErrNoExiste) {
 			return ErrNoExiste
 		}
 		if err != nil {

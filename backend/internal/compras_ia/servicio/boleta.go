@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -15,6 +16,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -45,14 +47,6 @@ const (
 	milesimasPorUnidad   = 1000
 	avisoFotoNoArchivada = "La compra quedó guardada, pero la foto no se pudo archivar."
 )
-
-var zonaBoletas = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
 
 // ProductoBoleta es el producto con el que cruzó una línea.
 type ProductoBoleta struct {
@@ -142,6 +136,8 @@ type PedidoCompraBoleta struct {
 	AceptarNumeroRepetido bool
 	Lineas                []LineaConfirmada
 	ArchivoPath           string
+	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil = ninguno.
+	PedidoID *int64
 }
 
 // ItemCompraBoleta es un ítem guardado de la compra.
@@ -163,6 +159,7 @@ type CompraBoleta struct {
 	TotalCentavos     dinero.Centavos
 	Origen            string
 	ArchivoPath       *string
+	PedidoID          *int64
 	CreatedAt         time.Time
 	Items             []ItemCompraBoleta
 }
@@ -213,6 +210,24 @@ type PedidoLectura struct {
 	Funcion       string
 	Modelo        string
 	FechaHora     time.Time
+	// AdjuntoID es el adjunto del asistente de donde sale la foto (T-PC6-09); 0 = lectura manual.
+	AdjuntoID int64
+}
+
+// RevisionLectura es la revisión guardada de una lectura del asistente (lectura_boleta_revision).
+type RevisionLectura struct {
+	LecturaID   int64
+	Token       string
+	ProveedorID int64
+	SHA256      string
+	FechaHora   time.Time
+	LineasJSON  string
+}
+
+// AdjuntoLectura es el adjunto de un pedido del asistente.
+type AdjuntoLectura struct {
+	ID          int64
+	ProveedorID int64
 }
 
 // LecturaRegistrada es un pedido ya guardado.
@@ -233,6 +248,12 @@ type RegistroLecturas interface {
 	PorToken(ctx context.Context, token string) (LecturaRegistrada, bool, error)
 	// TokensPorSHA devuelve los tokens de las lecturas de esa imagen.
 	TokensPorSHA(ctx context.Context, sha string) ([]string, error)
+	// GuardarRevision guarda las líneas leídas (solo agregado) para abrir la compra a revisar (T-PC6-09).
+	GuardarRevision(ctx context.Context, lecturaID int64, lineasJSON string, ahora time.Time) error
+	// LeerRevision: ok es false si la lectura no tiene revisión guardada.
+	LeerRevision(ctx context.Context, lecturaID int64) (RevisionLectura, bool, error)
+	// AdjuntoDeMensaje devuelve el adjunto del pedido del asistente, si lo hay.
+	AdjuntoDeMensaje(ctx context.Context, mensajeID int64) (AdjuntoLectura, bool, error)
 }
 
 // LineaLeida es una línea de la boleta ya validada, cruzada y revisada.
@@ -246,6 +267,9 @@ type LineaLeida struct {
 
 // ResultadoLectura es lo que devuelve LeerBoleta.
 type ResultadoLectura struct {
+	// LecturaID y LeidaEn: el registro de la lectura (T-PC6-09).
+	LecturaID   int64
+	LeidaEn     time.Time
 	Token       string
 	ProveedorID int64
 	Lineas      []LineaLeida
@@ -278,6 +302,12 @@ func tokenNuevo() string {
 // costos, precios ni auditoría: solo registra el pedido y guarda la foto pendiente. Una lectura a
 // la vez, con plazo propio y sin reintento.
 func (s *Servicio) LeerBoleta(ctx context.Context, proveedorID int64, foto []byte) (ResultadoLectura, error) {
+	return s.leerBoleta(ctx, proveedorID, foto, 0)
+}
+
+// leerBoleta es LeerBoleta con el adjunto del asistente (0 = lectura manual). Con adjunto guarda además la
+// revisión para poder abrir la compra a revisar después (24 h).
+func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byte, adjuntoID int64) (ResultadoLectura, error) {
 	if s.d.Boletas == nil || s.d.Lecturas == nil || s.d.ArchivoBoletas == nil {
 		return ResultadoLectura{}, dominio.ErrIADesactivada
 	}
@@ -318,13 +348,13 @@ func (s *Servicio) LeerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	}
 
 	// RN-24: el pedido queda registrado antes de llamar a la IA, con o sin error después.
-	local := ahora.In(zonaBoletas)
-	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, zonaBoletas)
+	local := ahora.In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
 	token := tokenNuevo()
 	lecturaID, usadas, err := s.d.Lecturas.RegistrarPedido(ctx, PedidoLectura{
 		Token: token, ProveedorID: proveedorID, UsuarioID: operador.ID(ctx, s.d.DuenoID), DispositivoID: disp.ID,
-		SHA256: sha, Funcion: funcionLeerBoleta, Modelo: s.d.Config.Modelo, FechaHora: ahora,
+		SHA256: sha, Funcion: funcionLeerBoleta, Modelo: s.d.Config.Modelo, FechaHora: ahora, AdjuntoID: adjuntoID,
 	}, desde.UTC(), hasta.UTC(), s.d.Config.BoletaLecturasPorDia)
 	if err != nil {
 		return ResultadoLectura{}, err
@@ -357,13 +387,23 @@ func (s *Servicio) LeerBoleta(ctx context.Context, proveedorID int64, foto []byt
 		return ResultadoLectura{}, fmt.Errorf("guardar la foto de la boleta: %w", err)
 	}
 	resultado(resultadoOK, len(lineas), lectura.Descartadas)
+	if adjuntoID > 0 {
+		b, err := json.Marshal(revisionGuardada{Lineas: lineas, Descartadas: lectura.Descartadas})
+		if err == nil {
+			err = s.d.Lecturas.GuardarRevision(context.WithoutCancel(ctx), lecturaID, string(b), s.d.Reloj.Ahora())
+		}
+		if err != nil {
+			s.d.Logger.Error("ia: no se pudo guardar la revisión de la boleta", "lectura_id", lecturaID)
+			return ResultadoLectura{}, fmt.Errorf("guardar la revisión de la boleta: %w", err)
+		}
+	}
 	s.d.Logger.Info("ia: boleta leída", "lineas", len(lineas), "descartadas", lectura.Descartadas)
 	restantes := s.d.Config.BoletaLecturasPorDia - usadas
 	if restantes < 0 {
 		restantes = 0
 	}
 	return ResultadoLectura{
-		Token: token, ProveedorID: proveedorID, Lineas: lineas, Descartadas: lectura.Descartadas,
+		LecturaID: lecturaID, LeidaEn: ahora.UTC(), Token: token, ProveedorID: proveedorID, Lineas: lineas, Descartadas: lectura.Descartadas,
 		YaCargada: yaCargada, LecturasRestantesHoy: restantes,
 	}, nil
 }
@@ -575,6 +615,7 @@ type PedidoConfirmacion struct {
 	AceptarNumeroRepetido bool
 	AceptarBoletaRepetida bool
 	Lineas                []LineaConfirmada
+	PedidoID              *int64
 }
 
 // ResultadoConfirmacion es la compra registrada. Nueva es false si la clave ya se había usado.
@@ -629,7 +670,7 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 	compra, nueva, alertas, err := s.d.Boletas.RegistrarCompra(ctx, PedidoCompraBoleta{
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
-		Lineas: p.Lineas, ArchivoPath: final,
+		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID,
 	})
 	if err != nil {
 		return ResultadoConfirmacion{}, err
@@ -641,3 +682,111 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 	}
 	return r, nil
 }
+
+// revisionGuardada es lo que se guarda en lectura_boleta_revision.
+type revisionGuardada struct {
+	Lineas      []LineaLeida `json:"lineas"`
+	Descartadas int          `json:"descartadas"`
+}
+
+// ComprobarFotoBoleta controla la foto y el proveedor de un adjunto del asistente, sin leer nada: tamaño
+// (ErrBoletaMuyGrande), formato JPG o PNG (ErrBoletaInvalida) y proveedor activo. Devuelve el mime y el SHA-256.
+func (s *Servicio) ComprobarFotoBoleta(ctx context.Context, proveedorID int64, foto []byte) (mime, sha string, err error) {
+	if s.d.Boletas == nil || s.d.Lecturas == nil || s.d.ArchivoBoletas == nil {
+		return "", "", dominio.ErrIADesactivada
+	}
+	if len(foto) > MaxBoletaBytes {
+		return "", "", dominio.ErrBoletaMuyGrande
+	}
+	_, mime, ok := formatoImagen(foto)
+	if !ok {
+		return "", "", dominio.ErrBoletaInvalida
+	}
+	if proveedorID < 1 {
+		return "", "", &dominio.ErrorCompra{Codigo: "datos_invalidos", Mensaje: "Elegí el proveedor."}
+	}
+	if err := s.d.Boletas.ProveedorActivo(ctx, proveedorID); err != nil {
+		return "", "", err
+	}
+	suma := sha256.Sum256(foto)
+	return mime, hex.EncodeToString(suma[:]), nil
+}
+
+// LeerBoletaAsistente lee la foto adjunta al pedido (mensaje) del asistente: cuenta en el tope diario de
+// lecturas, registra la lectura antes de llamar al lector, guarda la foto pendiente 24 h y la revisión
+// (RF-83, RN-24). El proveedor sale del adjunto; la foto es la del pedido en curso y nunca va al modelo.
+func (s *Servicio) LeerBoletaAsistente(ctx context.Context, mensajeID int64, foto []byte) (ResultadoLectura, error) {
+	if s.d.Lecturas == nil {
+		return ResultadoLectura{}, dominio.ErrIADesactivada
+	}
+	adj, ok, err := s.d.Lecturas.AdjuntoDeMensaje(ctx, mensajeID)
+	if err != nil {
+		return ResultadoLectura{}, err
+	}
+	if !ok {
+		return ResultadoLectura{}, dominio.ErrBorradorSinAdjunto
+	}
+	return s.leerBoleta(ctx, adj.ProveedorID, foto, adj.ID)
+}
+
+// LecturaPendiente es una compra a revisar: la lectura del asistente que se puede abrir y confirmar.
+type LecturaPendiente struct {
+	LecturaID   int64
+	Token       string
+	ProveedorID int64
+	Lineas      []LineaLeida
+	Descartadas int
+	YaCargada   *int64
+	LeidaEn     time.Time
+	VenceEn     time.Time
+}
+
+// ErrBoletaYaCargadaCompra avisa que la lectura ya se cargó como compra (409 boleta_ya_cargada).
+type ErrBoletaYaCargadaCompra struct{ CompraID int64 }
+
+func (e *ErrBoletaYaCargadaCompra) Error() string { return "esa boleta ya se cargó como compra" }
+
+// LecturaPendiente reabre una lectura del asistente por su id: dominio.ErrBoletaNoExiste si no hay,
+// *ErrBoletaYaCargadaCompra si ya se cargó y dominio.ErrBoletaVencida pasadas las 24 horas.
+func (s *Servicio) LecturaPendiente(ctx context.Context, id int64) (LecturaPendiente, error) {
+	if s.d.Boletas == nil || s.d.Lecturas == nil || s.d.ArchivoBoletas == nil {
+		return LecturaPendiente{}, dominio.ErrIADesactivada
+	}
+	rev, ok, err := s.d.Lecturas.LeerRevision(ctx, id)
+	if err != nil {
+		return LecturaPendiente{}, err
+	}
+	if !ok {
+		return LecturaPendiente{}, dominio.ErrBoletaNoExiste
+	}
+	if compra, hay, err := s.compraDeToken(ctx, rev.Token); err != nil {
+		return LecturaPendiente{}, err
+	} else if hay {
+		return LecturaPendiente{}, &ErrBoletaYaCargadaCompra{CompraID: compra}
+	}
+	vence := rev.FechaHora.Add(VigenciaPendiente)
+	if s.d.Reloj.Ahora().After(vence) {
+		return LecturaPendiente{}, dominio.ErrBoletaVencida
+	}
+	ubic, _, err := s.d.ArchivoBoletas.Ubicar(rev.Token)
+	if err != nil || ubic == FotoSinArchivo {
+		return LecturaPendiente{}, dominio.ErrBoletaVencida
+	}
+	var g revisionGuardada
+	if err := json.Unmarshal([]byte(rev.LineasJSON), &g); err != nil {
+		return LecturaPendiente{}, fmt.Errorf("leer la revisión guardada de la boleta: %w", err)
+	}
+	if g.Lineas == nil {
+		g.Lineas = []LineaLeida{}
+	}
+	yaCargada, err := s.compraDeImagen(ctx, rev.SHA256, rev.Token)
+	if err != nil {
+		return LecturaPendiente{}, err
+	}
+	return LecturaPendiente{LecturaID: rev.LecturaID, Token: rev.Token, ProveedorID: rev.ProveedorID, Lineas: g.Lineas,
+		Descartadas: g.Descartadas, YaCargada: yaCargada, LeidaEn: rev.FechaHora, VenceEn: vence}, nil
+}
+
+// MinRestanteBoleta es lo que tiene que quedar del plazo del pedido para leer una boleta: el plazo de la
+// lectura (45 s) más 15 s de margen.
+const MinRestanteBoleta = PlazoLeerBoleta + 15*time.Second

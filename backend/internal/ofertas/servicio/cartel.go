@@ -2,11 +2,10 @@ package servicio
 
 import (
 	"context"
-	"fmt"
-	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
 	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/shared/reloj"
 )
 
 // ConComercio fija el nombre del comercio que encabeza el cartel (RF-16).
@@ -22,9 +21,5 @@ func (s *Servicio) Cartel(ctx context.Context, id int64) (dominio.Cartel, error)
 	if err != nil {
 		return dominio.Cartel{}, err
 	}
-	zona, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return dominio.Cartel{}, fmt.Errorf("cartel: zona horaria: %w", err)
-	}
-	return dominio.ArmarCartel(o.Oferta, s.comercio, zona)
+	return dominio.ArmarCartel(o.Oferta, s.comercio, reloj.ZonaAR())
 }

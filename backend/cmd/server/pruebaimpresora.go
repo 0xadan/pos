@@ -80,39 +80,27 @@ func runPruebaImpresora(ctx context.Context, getenv func(string) string, lector 
 		fmt.Fprintf(stderr, "Configuración inválida: %v\n", err)
 		return err
 	}
+	if !cajon {
+		ruta, columnas, err := enviarPaginaPrueba(ctx, cfg, stderr)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Página de prueba enviada a %s (%d columnas). Si la regla sale cortada, cambiá columnas en impresora.json.\n",
+			ruta, columnas)
+		return nil
+	}
+
 	cfgImp, err := hwservicio.CargarConfigImpresora(filepath.Join(cfg.DirConfig, "impresora.json"))
 	if err != nil {
 		fmt.Fprintf(stderr, "impresora.json inválido: %v\n", err)
 		return err
 	}
-
-	var datos []byte
-	if cajon {
-		datos, err = hwdominio.PulsoCajon(cfgImp.CajonPin)
-	} else {
-		var comercio hwdominio.Comercio
-		comercio, err = hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
-		if err != nil {
-			fmt.Fprintf(stderr, "comercio.json inválido: %v\n", err)
-			return err
-		}
-		datos, err = hwdominio.PaginaPrueba(comercio, cfgImp.Columnas)
-	}
+	datos, err := hwdominio.PulsoCajon(cfgImp.CajonPin)
 	if err != nil {
 		fmt.Fprintf(stderr, "No se pudo armar la prueba: %v\n", err)
 		return err
 	}
-
 	imp, ruta := impresoraDe(cfg)
-	if !cajon {
-		if err := imp.Enviar(ctx, datos); err != nil {
-			fmt.Fprintln(stderr, mensajeFallaImpresora(ruta, err))
-			return err
-		}
-		fmt.Fprintf(stdout, "Página de prueba enviada a %s (%d columnas). Si la regla sale cortada, cambiá columnas en impresora.json.\n",
-			ruta, cfgImp.Columnas)
-		return nil
-	}
 
 	aut, cerrar, err := autorizarCajon(ctx, cfg, lector, stderr)
 	if err != nil {
@@ -138,6 +126,33 @@ func runPruebaImpresora(ctx context.Context, getenv func(string) string, lector 
 	fmt.Fprintf(stdout, "Pulso del cajón enviado a %s (pin %d). Si no abrió, probá con cajon_pin %d en impresora.json.\n",
 		ruta, cfgImp.CajonPin, otroPin(cfgImp.CajonPin))
 	return nil
+}
+
+// enviarPaginaPrueba arma y manda la página de prueba (sin pulso, sin PIN, sin
+// base). Los motivos de falla van a stderr; devuelve la ruta de la impresora y
+// las columnas usadas. Lo reutiliza el diagnóstico (T-PC6-12).
+func enviarPaginaPrueba(ctx context.Context, cfg config.Config, stderr io.Writer) (string, int, error) {
+	cfgImp, err := hwservicio.CargarConfigImpresora(filepath.Join(cfg.DirConfig, "impresora.json"))
+	if err != nil {
+		fmt.Fprintf(stderr, "impresora.json inválido: %v\n", err)
+		return "", 0, err
+	}
+	comercio, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
+	if err != nil {
+		fmt.Fprintf(stderr, "comercio.json inválido: %v\n", err)
+		return "", 0, err
+	}
+	datos, err := hwdominio.PaginaPrueba(comercio, cfgImp.Columnas)
+	if err != nil {
+		fmt.Fprintf(stderr, "No se pudo armar la prueba: %v\n", err)
+		return "", 0, err
+	}
+	imp, ruta := impresoraDe(cfg)
+	if err := imp.Enviar(ctx, datos); err != nil {
+		fmt.Fprintln(stderr, mensajeFallaImpresora(ruta, err))
+		return ruta, 0, err
+	}
+	return ruta, cfgImp.Columnas, nil
 }
 
 // autorizacionCajon es un PIN del Dueño aceptado para abrir el cajón.

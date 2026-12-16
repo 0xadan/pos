@@ -112,6 +112,9 @@ type productoMapaSalida struct {
 	TicketPromedioCentavos int64  `json:"ticket_promedio_centavos"`
 	GananciaTipo           string `json:"ganancia_tipo"`
 	ComisionTipo           string `json:"comision_tipo"`
+	// RF-22, T-PC6-04: capital parado de los Inmovilizados con control de stock (null sin dato) y si es estimado (RN-17).
+	CapitalParadoCentavos *int64 `json:"capital_parado_centavos"`
+	CapitalEstimado       bool   `json:"capital_estimado"`
 }
 
 func (m *manejador) mapaProductos(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +132,7 @@ func (m *manejador) mapaProductos(w http.ResponseWriter, r *http.Request) {
 		imp := dominio.ImportesRentabilidad{GananciaEstimada: p.GananciaEstimada, ComisionEstimada: p.ComisionEstimada, TuvoPagosDigitales: p.ConPagosDigitales}
 		productos = append(productos, productoMapaSalida{p.ProductoID, p.Nombre, string(p.Categoria), p.Tickets,
 			int64(p.MontoCentavos), int64(p.NetaCentavos), int64(p.MargenNetoPB), int64(p.TicketPromedioCentavos),
-			tipoGanancia(imp), tipoComision(imp)})
+			tipoGanancia(imp), tipoComision(imp), centavosPtr(p.CapitalParadoCentavos), p.CapitalEstimado})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
 		"dias": res.Dias, "desde": res.Desde, "hasta": res.Hasta, "ticket_promedio_centavos": res.TicketPromedioCentavos,

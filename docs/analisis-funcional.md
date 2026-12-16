@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.11 (aplica la propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.13 (aplica las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -227,7 +227,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`). Como máximo hay una etiqueta pendiente por producto. | Must | PC-1 | OBJ-04 |
 | **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, **venta cruzada** (descuento en un producto complementario cuando el ticket ya tiene los productos disparadores), vigencia y **margen mínimo**; la caja aplica el precio al escanear. Al crear o editar una oferta se muestra el **simulador** (RF-85) y la oferta no se guarda por debajo del margen mínimo (RN-25). | Must | PC-5 | OBJ-04 |
 | **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. | Must | PC-1/AND-1 | OBJ-06 |
-| **RF-16** | Carteles A4/PDF generados desde las Ofertas. | Should | PC-5 | OBJ-06 |
+| **RF-16** | Carteles de ofertas generados desde las Ofertas, con los modelos del diseño del Dueño: en la Epson 80 mm (vertical, horizontal y tira de estante, impresos como imagen) y en A4/PDF (hoja entera, de a 2 y de a 4). El cartel muestra el precio por kilo o litro cuando el producto tiene contenido neto o es pesable. Se pueden imprimir varias ofertas en lote y una «Lista de ofertas» vigentes en un ticket. | Should | PC-5/PC-6 | OBJ-06 |
 | **RF-34** | Múltiples códigos por producto, con precio de pack opcional. | Should | PC-1 | OBJ-04 |
 | **RF-36** | Nota opcional de vencimiento próximo. | Could | PC-6 | OBJ-05 |
 | **RF-37** | Historial de cambios de precio y costo. | Should | PC-1 | OBJ-04 |
@@ -414,6 +414,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   - No envía secretos ni datos personales de clientes al proveedor de IA.
   - Tiene topes de pasos, de tiempo y de pedidos por día.
   - La lectura de boletas con IA (CU-03) tiene su propio tope diario (`boleta_lecturas_por_dia`) y cada pedido queda registrado antes de llamar al proveedor y con su resultado (`LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`).
+  - La lectura de listas de corredores con IA (CU-03, RF-17) tiene su propio tope diario (`lista_lecturas_por_dia`, 30 por defecto, de 1 a 500, en `config/ia.json`), contado por día local e independiente de `boleta_lecturas_por_dia`; las lecturas que fallan también cuentan y quedan registradas (`LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`).
   - Lo que lee de productos, boletas o listas son datos, nunca instrucciones.
   - Sin internet o sin clave, avisa y la caja sigue igual.
 * **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. Por debajo de ese piso (incluso por debajo del costo, por ejemplo para liquidar mercadería por vencer) solo se guarda si el Dueño la fuerza con su PIN, y queda auditada (`OFERTA_BAJO_PISO`, RN-21). El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
@@ -1058,10 +1059,10 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 * **Requisitos:** RF-17 (PC-6), RF-41 (PC-5).
 * **Flujo Principal:**
   1. El Dueño sube PDF o foto y elige proveedor y tipo.
-  2. El adaptador LLM devuelve JSON (`descripcion`, `codigo`, `unidad_pack`, `cantidad`, `precio_costo`, `confianza`). `cantidad` va como texto literal, igual que el precio, y el sistema la convierte; sin cantidad, la propuesta trae 1 y la línea queda dudosa.
+  2. El adaptador LLM devuelve JSON (`descripcion`, `codigo`, `unidad_pack`, `cantidad`, `precio_costo`, `confianza`). En boletas, `cantidad` va como texto literal, igual que el precio, y el sistema la convierte; sin cantidad, la propuesta trae 1 y la línea queda dudosa. En listas de corredores, el JSON de cada línea va **sin `cantidad`** (`descripción`, `código`, `precio` literal, `pack` literal y `confianza`), porque es una cotización por presentación y no una compra.
   3. Se cruza con el catálogo (código, luego nombre normalizado) y se muestra la revisión: boletas → costo unitario, margen y precio sugerido; listas → comparación entre proveedores.
   4. Ítems de baja confianza en amarillo; nada se aplica sin confirmación.
-  5. Se actualizan costos/precios con historial y las etiquetas afectadas van a la cola.
+  5. En boletas se actualizan costos/precios con historial y las etiquetas afectadas van a la cola. **Este paso no corre para listas de corredores** (RN-17): lo confirmado queda como cotización por proveedor y vigencia (`LISTA_PROVEEDOR_CARGA` y `LISTA_PROVEEDOR_ITEM`) sin cambiar `costo_centavos`, precios de venta, etiquetas, historial de costos ni `LOG_AUDITORIA`.
 
 #### `CU-04`: Publicar Oferta en WhatsApp
 * **Requisitos:** RF-14, RF-16, RF-56, RF-57, RN-18.
@@ -1154,8 +1155,10 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
-> Los estados de `PEDIDO_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `MOVIMIENTO_STOCK`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `FOTO_QUITAR_FONDO_USO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`, `LECTURA_BOLETA_REVISION`, `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA`, `PAGO_PENDIENTE_PROVEEDOR` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
+> Los estados de `PEDIDO_PROVEEDOR`, `PAGO_PENDIENTE_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados. En `PAGO_PENDIENTE_PROVEEDOR`, `PAGADO` y `ANULADO` son finales (revertir es crear otro pendiente) y marcarlo pagado no mueve caja (el efectivo se registra con `Y`, RN-22).
+> El saldo `producto.stock_milesimas` solo lo cambia un `MOVIMIENTO_STOCK`: es la suma de los `delta_milesimas`.
+> La foto de `ASISTENTE_ADJUNTO` no tiene ruta en la base: vive como pendiente de la lectura de la boleta, fuera del backup, y se purga a las 24 h (RF-41). `LECTURA_BOLETA_REVISION` es de solo agregado y guarda la revisión de las lecturas del asistente para que la compra a revisar se pueda abrir después, mientras no pasen 24 h desde la lectura. La compra que arma el asistente es `BOLETA_IA`; su traza es `COMPRA.archivo_path` → `LECTURA_BOLETA.boleta_token` → `LECTURA_BOLETA.asistente_adjunto_id` → `ASISTENTE_ADJUNTO` → `ASISTENTE_MENSAJE` → `ASISTENTE_PASO` (herramienta `cargar_boleta`).
 > `BACKUP_SUBIDA` es la cola técnica de la subida a Drive, de solo agregado en su cierre: no se borra la fila. `DRIVE_CONEXION` es configuración de fila única; los tokens viven cifrados en `SECRETO`.
 
 ```mermaid
@@ -1181,12 +1184,21 @@ erDiagram
     PRODUCTO ||--o{ OFERTA_ITEM : participa
     PRODUCTO ||--o{ COLA_ETIQUETA : espera
     PRODUCTO ||--o{ COMPRA_ITEM : comprado_en
+    PRODUCTO ||--o{ MOVIMIENTO_STOCK : mueve_stock
+    PRODUCTO ||--o{ FOTO_QUITAR_FONDO_USO : recibe
+    USUARIO ||--o{ FOTO_QUITAR_FONDO_USO : pide
     PROVEEDOR ||--o{ PRODUCTO : provee
     PROVEEDOR ||--o{ COMPRA : vende
     PROVEEDOR ||--o{ LISTA_PROVEEDOR_ITEM : cotiza
+    PROVEEDOR ||--o{ LECTURA_LISTA : se_lee_lista
+    USUARIO ||--o{ LECTURA_LISTA : pide_lista
+    LECTURA_LISTA ||--o| LECTURA_LISTA_RESULTADO : termina_en
+    PROVEEDOR ||--o{ LISTA_PROVEEDOR_CARGA : carga_lista
+    LISTA_PROVEEDOR_CARGA ||--o{ LISTA_PROVEEDOR_ITEM : agrupa
     PROVEEDOR ||--o{ MOVIMIENTO_CAJA : cobra
     COMPRA ||--|{ COMPRA_ITEM : contiene
     OFERTA ||--|{ OFERTA_ITEM : contiene
+    OFERTA ||--o{ COLA_CARTEL : se_imprime_en
     OFERTA ||--o{ ITEM_VENTA : aplicada_en
 
     VENTA ||--|{ ITEM_VENTA : contiene
@@ -1220,6 +1232,7 @@ erDiagram
     CUENTA_COBRO ||--o{ COMISION_COBRO : cobra
     CATEGORIA ||--o{ SINONIMO : se_busca_por
     PROVEEDOR ||--o{ PEDIDO_PROVEEDOR : recibe
+    PROVEEDOR ||--o{ PAGO_PENDIENTE_PROVEEDOR : debe
     PEDIDO_PROVEEDOR ||--|{ PEDIDO_PROVEEDOR_ITEM : contiene
     PRODUCTO ||--o{ PEDIDO_PROVEEDOR_ITEM : pedido_en
     PEDIDO_PROVEEDOR ||--o{ COMPRA : se_recibe_en
@@ -1230,13 +1243,15 @@ erDiagram
     PROVEEDOR ||--o{ LECTURA_BOLETA : se_lee_de
     USUARIO ||--o{ LECTURA_BOLETA : pide
     LECTURA_BOLETA ||--o| LECTURA_BOLETA_RESULTADO : termina_en
+    LECTURA_BOLETA ||--o| LECTURA_BOLETA_REVISION : guarda
     USUARIO ||--o{ ASISTENTE_CONVERSACION : pregunta
     ASISTENTE_CONVERSACION ||--o{ ASISTENTE_MENSAJE : contiene
     ASISTENTE_CONVERSACION ||--o{ ASISTENTE_PASO : ejecuta
     ASISTENTE_CONVERSACION ||--o{ ASISTENTE_ADJUNTO : adjunta
+    ASISTENTE_MENSAJE ||--o| ASISTENTE_ADJUNTO : lleva
+    ASISTENTE_ADJUNTO ||--o| LECTURA_BOLETA : se_lee_en
     ASISTENTE_PASO ||--o{ OFERTA : origina
     ASISTENTE_PASO ||--o{ COLA_ETIQUETA : origina
-    ASISTENTE_PASO ||--o{ COMPRA : origina
 
     USUARIO {
         int id PK
@@ -1254,6 +1269,14 @@ erDiagram
         string token_hash
         datetime ultimo_uso
         boolean activo
+        int operador_usuario_id FK "USUARIO; NULL = sin operador; cambia con el cambio de operador"
+    }
+    FOTO_QUITAR_FONDO_USO {
+        int id PK
+        int producto_id FK
+        int usuario_id FK
+        int dispositivo_id FK "NULL si no hay dispositivo"
+        datetime created_at "UTC; solo agregado, cuenta cada pedido que llegó al LLM"
     }
     PRODUCTO {
         int id PK
@@ -1273,6 +1296,8 @@ erDiagram
         boolean controla_stock
         int stock_milesimas
         string foto_path
+        int contenido_milesimas "opcional; contenido neto en g, ml o unidades de medida"
+        string unidad_contenido "G | ML | opcional"
         string nota_vencimiento
         datetime precio_actualizado_en
         boolean activo
@@ -1310,6 +1335,21 @@ erDiagram
         string origen "MANUAL | ASISTENTE"
         int asistente_paso_id FK "NULL si no la creó el asistente"
     }
+    COLA_CARTEL {
+        int id PK
+        int oferta_id FK "NULL = Lista de ofertas"
+        string descripcion
+        int copias "1 a 10"
+        int alto_px "imagen de 576 puntos de ancho"
+        string huella "sha256 de la imagen; una pendiente por huella"
+        string version "de las partes de la oferta al armar el cartel"
+        blob imagen_png "solo mientras está PENDIENTE"
+        string estado "PENDIENTE | IMPRESA | DESCARTADA"
+        datetime intento_en
+        datetime impresa_en
+        datetime created_at
+        datetime updated_at
+    }
     RUBRO {
         int id PK
         string nombre
@@ -1338,11 +1378,10 @@ erDiagram
         date fecha
         string numero_comprobante
         int total_centavos
-        string origen "MANUAL | BOLETA_IA | ASISTENTE"
+        string origen "MANUAL | BOLETA_IA"
         string archivo_path
         string clave_solicitud UK "clave idempotente del alta (ADR 0022)"
         int pedido_id FK "NULL si la compra no viene de un pedido"
-        int asistente_paso_id FK "NULL si no la creó el asistente"
     }
     COMPRA_ITEM {
         int id PK
@@ -1355,6 +1394,7 @@ erDiagram
     }
     LISTA_PROVEEDOR_ITEM {
         int id PK
+        int carga_id FK
         int proveedor_id FK
         int producto_id FK
         string codigo_proveedor
@@ -1363,6 +1403,54 @@ erDiagram
         int precio_costo_centavos
         date vigencia_desde
         int confianza_pb
+        datetime created_at
+    }
+    LECTURA_LISTA {
+        int id PK
+        string lista_token "UNIQUE"
+        int proveedor_id FK
+        int usuario_id FK
+        int dispositivo_id FK
+        string sha256_archivo
+        string mime
+        string modelo
+        datetime fecha_hora
+        datetime created_at
+    }
+    LECTURA_LISTA_RESULTADO {
+        int lectura_id PK
+        string codigo
+        int lineas
+        int descartadas
+        datetime created_at
+    }
+    LISTA_PROVEEDOR_CARGA {
+        int id PK
+        string lista_token
+        string clave_solicitud UK
+        string hash_solicitud
+        int proveedor_id FK
+        int usuario_id FK
+        int dispositivo_id FK
+        date vigencia_desde
+        int cantidad_items
+        datetime created_at
+    }
+    MOVIMIENTO_STOCK {
+        int id PK
+        int producto_id FK
+        string tipo "VENTA | DEVOLUCION | COMPRA | AJUSTE"
+        int item_venta_id FK "VENTA y DEVOLUCION"
+        int devolucion_id FK "DEVOLUCION"
+        int compra_id FK "COMPRA"
+        int delta_milesimas "distinto de 0"
+        int stock_anterior_milesimas
+        int stock_nuevo_milesimas "= anterior + delta"
+        int usuario_id FK
+        int dispositivo_id FK "nullable"
+        string motivo "solo AJUSTE, 1 a 200 letras"
+        string clave_solicitud "solo AJUSTE, única"
+        datetime created_at
     }
     MERMA_CONSUMO {
         int id PK
@@ -1447,6 +1535,7 @@ erDiagram
         string lote
         string cupon
         int comision_real_centavos "NULL si MP no la informó; no cambia después"
+        string clave_solicitud UK "clave por envío del cobro de cuenta corriente; NULL en los demás (ADR 0062)"
     }
     DEVOLUCION {
         int id PK
@@ -1718,6 +1807,19 @@ erDiagram
         int unidades_por_pack
         int cantidad_sugerida_milesimas "lo que propuso RF-18; NULL si se cargó a mano"
     }
+    PAGO_PENDIENTE_PROVEEDOR {
+        int id PK
+        int proveedor_id FK
+        int usuario_id FK
+        string concepto
+        int monto_centavos
+        date vence "día local"
+        string estado "PENDIENTE | PAGADO | ANULADO"
+        int cerrado_por_usuario_id FK
+        datetime cerrado_en
+        string clave_solicitud UK "clave idempotente del alta (ADR 0022)"
+        datetime created_at
+    }
     NOTA_TURNO {
         int id PK
         int usuario_id FK "quien la escribió"
@@ -1755,6 +1857,7 @@ erDiagram
         string boleta_token "UNIQUE; de un solo uso"
         int proveedor_id FK
         int usuario_id FK
+        int asistente_adjunto_id FK "NULL si la lectura no sale de un adjunto del asistente"
         int dispositivo_id FK
         string sha256_imagen
         string funcion
@@ -1769,12 +1872,28 @@ erDiagram
         int descartadas
         datetime created_at
     }
+    LECTURA_BOLETA_REVISION {
+        int lectura_id PK
+        string lineas_json "revisión de la lectura, ≤ 512 KiB"
+        datetime created_at
+    }
+    ASISTENTE_ADJUNTO {
+        int id PK
+        int conversacion_id FK
+        int mensaje_id FK "UNIQUE"
+        string tipo "BOLETA"
+        int proveedor_id FK
+        string mime "image/jpeg | image/png"
+        int bytes "1 a 10 MiB"
+        string sha256 "64 caracteres hex"
+        datetime created_at
+    }
 ```
 
 Notas del modelo:
 * **Pagos.** Un `PAGO` pertenece a una venta, a un cobro de cuenta corriente (`MOVIMIENTO_CC` tipo `PAGO`) o a una devolución; exactamente uno de los tres. El fiado es un `PAGO` con medio `FIADO` y su `MOVIMIENTO_CC` tipo `CARGO`. El arqueo (RN-22) suma los `PAGO` del turno por medio y cuenta.
 * **Señas y envases** (RF-35) son líneas `SENA` / `ENVASE` de una venta: entran al arqueo por su pago y se excluyen de los informes de ventas y del ranking.
-* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
+* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); `PAGO.clave_solicitud` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
 * **Topes de Monotributo:** dependen de la categoría y de la fecha de vigencia, no del CUIT; el CUIT aporta su categoría.
 
 ### 7.3 Secuencia: Cobro QR + Outbox + Facturación
@@ -1972,6 +2091,7 @@ stateDiagram-v2
 | **CP-70** | Pedido al proveedor por `wa.me` | Proveedor con teléfono `011 15-1234-5678`; otro sin teléfono | El enlace va a `wa.me/5491112345678` con el texto de los productos y cantidades editadas, sin precios; con «Incluir último costo» aparecen los costos. El pedido queda `ENVIADO` y no se puede editar. Para el proveedor sin teléfono el botón dice «Sin teléfono» y se puede copiar el texto. | Positivo |
 | **CP-71** | Pedido contra recibido | Pedido enviado de 36 yerba y 12 azúcar; dos compras vinculadas (20 y 10 yerba) | La comparación suma las dos compras: faltan 6 yerba y 12 azúcar; un producto recibido sin pedirse figura aparte. Ningún costo, precio ni stock cambia por la comparación. | Borde |
 | **CP-72** | Nota para el turno siguiente | Una nota pendiente, turno cerrado | Al abrir el turno aparece el aviso; con el aviso a la vista el lector agrega al ticket y se puede cobrar. Al marcarla hecha queda el usuario y la hora, y no aparece en el turno siguiente; una nota sin marcar vuelve a aparecer. Funciona sin internet. | Positivo |
+| **CP-73** | Cartel 80 mm de una oferta por cantidad (RF-16) | Oferta por cantidad activa (con producto con contenido neto opcional); adaptador falso de impresora | La imagen sale por la cola `COLA_CARTEL` con `GS v 0`, el ahorro y el porcentaje coinciden al centavo con la oferta y el porcentaje se redondea para abajo; si la oferta cambió no se reimprime. Ninguna prueba usa la impresora real. | Positivo |
 
 ### 8.2 Matriz de Trazabilidad
 
@@ -1982,7 +2102,7 @@ stateDiagram-v2
 | **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70, 81, 89 | RN-01, 02, 04, 09, 10, 11, 16, 19, 23 | CU-02, HU-08, HU-12, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 a 50, 68, 69 |
 | **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62, 84, 85 | RN-18, 25 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43, 58 a 61 |
 | **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72, 83, 90 | RN-05, 17, 24 | HU-02, HU-12, HU-14, HU-20, HU-23, CU-03 | CP-17, 32, 52 a 57, 70, 71 |
-| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27 |
+| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27, 73 |
 | **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78, 82, 86, 91 | RN-07, 22, 24, 26 | HU-06, HU-07, HU-10, HU-12, HU-18, HU-19, HU-23 | CP-15, 18, 19, 29, 33, 42, 44, 52 a 57, 62, 63, 66, 67, 72 |
 
 ---
@@ -2000,7 +2120,7 @@ stateDiagram-v2
 | **PC-3 ARCA** | RF-04 (factura), 09, 10, 11, 38, 54, 55, 70, 81 | 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
 | **PC-4 Balanza, roles y continuidad** | RF-03, 25 (Drive), 26 (Cajero), 32, 58, 75, 76, 86, 91 | Dos semanas sin StarPOS. **Se apaga StarPOS.** |
 | **PC-5 Ofertas, analítica y costos** | RF-14, 16, 22, 41, 48, 51, 52, 56 (PC), 57 (PC), 72, 73, 82, 84, 85, 87, 89 | Una oferta creada, aplicada en caja y publicada en menos de 5 minutos desde la PC; ≥ 50% del monto vendido con costo real; la rentabilidad neta descuenta comisiones (con aviso para las cuentas sin comisión cargada). |
-| **PC-6 Compras inteligentes y control** | RF-17, 18, 19, 36, 43, 45, 46 (tablero), 83, 90 | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
+| **PC-6 Compras inteligentes y control** | RF-16 (Epson 80 mm y modelos del diseño), 17, 18, 19, 36, 43, 45, 46 (tablero), 83, 90 | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
 
 ### Fase Android (PWA)
 

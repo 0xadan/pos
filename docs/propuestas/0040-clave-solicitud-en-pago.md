@@ -1,6 +1,6 @@
 # Propuesta 0040 — Clave por envío en `PAGO` (7.2)
 
-- Estado: pendiente de aprobación del Dueño
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-15 (ADR 0062)
 - Sección del documento maestro: 7.2 (entidad `PAGO` y lista de unicidad); RF-21
 

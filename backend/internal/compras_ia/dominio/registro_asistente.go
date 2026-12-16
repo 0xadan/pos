@@ -61,3 +61,16 @@ type ConversacionCompleta struct {
 	CreadoEn time.Time
 	Mensajes []MensajeConPasos
 }
+
+// AdjuntoAsistente es la foto de boleta adjunta a un pedido del Dueño (asistente_adjunto, solo
+// agregado). Los bytes no se guardan acá: viven como foto pendiente de la lectura.
+type AdjuntoAsistente struct {
+	ID             int64
+	ConversacionID int64
+	MensajeID      int64
+	ProveedorID    int64
+	Mime           string
+	Bytes          int
+	SHA256         string
+	CreadoEn       time.Time
+}

@@ -97,6 +97,11 @@ func (s *Servicio) MapaProductos(ctx context.Context, dias int) (ResultadoMapa, 
 	if err != nil {
 		return ResultadoMapa{}, err
 	}
+	if s.stock == nil || !s.stock.ControlGlobal() {
+		for i := range prods {
+			prods[i].ControlaStock = false
+		}
+	}
 	cfg := s.cfgMapa
 	if cfg == (dominio.ConfigRentabilidad{}) {
 		cfg = dominio.ConfigRentabilidadPorDefecto()

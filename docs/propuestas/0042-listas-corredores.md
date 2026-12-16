@@ -1,6 +1,6 @@
 # Propuesta 0042 — Listas de corredores con IA: CU-03 sin `cantidad`, paso 5 que no corre para listas y tablas de soporte
 
-- Estado: pendiente de aprobación del Dueño
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-01 (ADR 0067)
 - Sección del documento maestro: CU-03 (JSON de la lectura y paso 5), 7.2 (modelo de datos) y RN-24 (tope de lecturas)
 

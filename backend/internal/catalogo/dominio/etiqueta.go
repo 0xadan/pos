@@ -44,6 +44,9 @@ type Etiqueta struct {
 	Pesable                bool
 	PrecioCentavos         *dinero.Centavos
 	PrecioAnteriorCentavos *dinero.Centavos
+	// T-PC6-09: quién la encoló. Origen es MANUAL o ASISTENTE; AsistentePasoID solo con ASISTENTE.
+	Origen          string
+	AsistentePasoID *int64
 }
 
 // SinPrecioAnteriorSiNoCorresponde deja el precio anterior solo cuando la

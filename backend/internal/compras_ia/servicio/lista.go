@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -245,8 +246,8 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	}
 
 	// RN-24: el pedido queda registrado antes de llamar a la IA, con o sin error después.
-	local := ahora.In(zonaBoletas)
-	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, zonaBoletas)
+	local := ahora.In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
 	lecturaID, usadas, err := s.d.LecturasLista.RegistrarPedido(ctx, PedidoLecturaLista{
 		Token: token, ProveedorID: proveedorID, UsuarioID: operador.ID(ctx, s.d.DuenoID), DispositivoID: disp.ID,

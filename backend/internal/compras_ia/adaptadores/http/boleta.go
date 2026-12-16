@@ -8,6 +8,7 @@ import (
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
@@ -24,6 +25,7 @@ const (
 	msjBoletaVencida    = "Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo."
 	msjBoletaIAApagada  = "La IA está desactivada. Cargá la compra a mano."
 	msjBoletaIASinNet   = "No se pudo conectar con la IA. Probá más tarde o cargala a mano."
+	msjBoletaYaCargada  = "Esa boleta ya se cargó como compra."
 	msjBoletaRepetida   = "Esa misma foto ya se cargó como compra. Confirmá si es otra compra."
 	formatoFechaCompras = "2006-01-02T15:04:05.000Z07:00"
 )
@@ -176,6 +178,45 @@ func (m *manejador) leerBoleta(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
+type lecturaPendienteJSON struct {
+	lecturaJSON
+	LecturaID int64  `json:"lectura_id"`
+	LeidaEn   string `json:"leida_en"`
+	VenceEn   string `json:"vence_en"`
+}
+
+// lecturaBoleta: GET /api/compras/boleta/lecturas/{id} reabre una compra a revisar dejada por el
+// asistente (RF-83, HU-23): igual a /leer más lectura_id, leida_en y vence_en (24 horas).
+func (m *manejador) lecturaBoleta(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		servidor.ResponderError(w, http.StatusNotFound, "boleta_no_existe", msjBoletaNoExiste)
+		return
+	}
+	res, err := m.svc.LecturaPendiente(r.Context(), id)
+	if err != nil {
+		if ya, ok := errors.AsType[*servicio.ErrBoletaYaCargadaCompra](err); ok {
+			servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+				"codigo": "boleta_ya_cargada", "mensaje": msjBoletaYaCargada, "compra_id": ya.CompraID}})
+			return
+		}
+		m.responderErrorBoleta(w, err)
+		return
+	}
+	out := lecturaPendienteJSON{
+		lecturaJSON: lecturaJSON{BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
+			Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas))},
+		LecturaID: res.LecturaID, LeidaEn: db.Fecha(res.LeidaEn), VenceEn: db.Fecha(res.VenceEn),
+	}
+	if res.YaCargada != nil {
+		out.YaCargada = &yaCargadaJSON{CompraID: *res.YaCargada}
+	}
+	for _, l := range res.Lineas {
+		out.Lineas = append(out.Lineas, aLineaLeidaJSON(l))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
 type lineaConfirmarEntrada struct {
 	ProductoID      int64            `json:"producto_id"`
 	Modo            string           `json:"modo"`
@@ -195,6 +236,7 @@ type confirmarEntrada struct {
 	AceptarNumeroRepetido bool                    `json:"aceptar_numero_repetido"`
 	AceptarBoletaRepetida bool                    `json:"aceptar_boleta_repetida"`
 	Lineas                []lineaConfirmarEntrada `json:"lineas"`
+	PedidoID              *int64                  `json:"pedido_id"`
 }
 
 type itemCompraJSON struct {
@@ -214,6 +256,7 @@ type compraConfirmadaJSON struct {
 	TotalCentavos     int64            `json:"total_centavos"`
 	Origen            string           `json:"origen"`
 	ArchivoPath       *string          `json:"archivo_path"`
+	PedidoID          *int64           `json:"pedido_id"`
 	CreatedAt         string           `json:"created_at"`
 	Items             []itemCompraJSON `json:"items,omitempty"`
 	AlertasCosto      []revisionJSON   `json:"alertas_costo"`
@@ -237,7 +280,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	res, err := m.svc.ConfirmarBoleta(r.Context(), servicio.PedidoConfirmacion{
 		ClaveSolicitud: e.ClaveSolicitud, BoletaToken: e.BoletaToken, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
-		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas,
+		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas, PedidoID: e.PedidoID,
 	})
 	if err != nil {
 		m.responderErrorBoleta(w, err)
@@ -246,7 +289,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	c := res.Compra
 	out := compraConfirmadaJSON{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha, NumeroComprobante: c.NumeroComprobante,
-		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath,
+		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath, PedidoID: c.PedidoID,
 		CreatedAt: c.CreatedAt.UTC().Format(formatoFechaCompras), AlertasCosto: make([]revisionJSON, 0, len(res.Alertas)),
 	}
 	for _, it := range c.Items {
@@ -270,7 +313,8 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 // estadoCompra es el estado HTTP de un error de la compra o del proveedor.
 func estadoCompra(codigo string) int {
 	switch codigo {
-	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada":
+	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada", "solicitud_repetida",
+		"pedido_no_enviado", "pedido_cerrado", "pedido_otro_proveedor":
 		return http.StatusConflict
 	case "no_existe":
 		return http.StatusNotFound

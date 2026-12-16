@@ -54,6 +54,8 @@ var (
 	ErrBoletaVencida  = errors.New("pasaron más de 24 horas desde que se leyó la boleta")
 	ErrBoletaRepetida = errors.New("esa misma foto ya se cargó como compra")
 	ErrTopeLecturas   = errors.New("se llegó al tope de lecturas de boletas de hoy")
+	// ErrTopeQuitarFondo: se llegó al tope diario de «Quitar fondo» (RF-56).
+	ErrTopeQuitarFondo = errors.New("se llegó al tope de fondos quitados de hoy")
 	// ErrBoletaMuyGrande: la foto pasa de 10 MiB.
 	ErrBoletaMuyGrande = errors.New("la foto de la boleta es muy pesada")
 )
@@ -80,3 +82,21 @@ type ErrorCompra struct {
 }
 
 func (e *ErrorCompra) Error() string { return e.Codigo + ": " + e.Mensaje }
+
+// Borradores del asistente (RF-83, RN-24, T-PC6-09). Un error de una función BORRADOR solo llega al
+// modelo si es un *ErrorAlModelo: el resto (errores de base, del lector, del catálogo) vuelve como el
+// genérico, así nunca viaja texto leído de una boleta.
+type ErrorAlModelo struct{ Mensaje string }
+
+func (e *ErrorAlModelo) Error() string { return e.Mensaje }
+
+// Lista cerrada de errores de dominio que el modelo puede ver. Los mensajes son fijos.
+var (
+	ErrBorradorSinAdjunto = &ErrorAlModelo{"No hay ninguna foto adjunta en este pedido."}
+	ErrBorradorSinTiempo  = &ErrorAlModelo{"No alcanza el tiempo para leer la boleta. Probá de nuevo en otro pedido."}
+	ErrBorradorTopePedido = &ErrorAlModelo{"Ya hice ese borrador en este pedido."}
+	ErrBorradorTopeDia    = &ErrorAlModelo{"Por hoy ya no armo más de esos borradores."}
+	ErrBorradorSinItems   = &ErrorAlModelo{"No hay productos para reponer de ese proveedor."}
+	ErrBorradorCupoBoleta = &ErrorAlModelo{"Hoy ya no puedo leer más boletas."}
+	ErrBorradorVigencia   = &ErrorAlModelo{"La vigencia tiene que empezar hoy o después y durar hasta 92 días."}
+)

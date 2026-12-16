@@ -16,22 +16,11 @@ import (
 	"time"
 )
 
-// compilarSinTag compila ./cmd/server como make build (sin -tags e2e).
+// compilarSinTag devuelve el binario de make build (sin -tags e2e), compilado una sola vez por corrida
+// (binario_compartido_test.go, T-PC6-11).
 func compilarSinTag(t *testing.T) string {
 	t.Helper()
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("no hay go en el PATH para compilar el binario")
-	}
-	bin := filepath.Join(t.TempDir(), "pos-server")
-	ctx, cancelar := context.WithTimeout(t.Context(), 3*time.Minute)
-	defer cancelar()
-	cmd := exec.CommandContext(ctx, goBin, "build", "-trimpath", "-o", bin, ".")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build sin tags: %v\n%s", err, out)
-	}
-	return bin
+	return binarioCompartido(t)
 }
 
 func TestE2ESemilla_NoExisteSinTag(t *testing.T) {

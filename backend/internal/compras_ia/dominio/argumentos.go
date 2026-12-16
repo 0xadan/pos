@@ -20,6 +20,10 @@ func (a Argumentos) Fecha(n string) string { return a.Texto(n) }
 // Entero devuelve un argumento entero y si vino.
 func (a Argumentos) Entero(n string) (int64, bool) { v, ok := a[n].(int64); return v, ok }
 
+// ListaEnteros devuelve un argumento de lista de enteros en el orden recibido
+// (nil si no vino).
+func (a Argumentos) ListaEnteros(n string) []int64 { l, _ := a[n].([]int64); return l }
+
 func invalido(f string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrArgumentosInvalidos, fmt.Sprintf(f, a...))
 }
@@ -57,6 +61,28 @@ func ValidarArgumentos(d Declaracion, crudo map[string]any) (Argumentos, error) 
 				return nil, invalido("%s fuera de %d a %d", p.Nombre, p.Min, p.Max)
 			}
 			out[p.Nombre] = n
+		case TipoListaEnteros:
+			l, ok := v.([]any)
+			if !ok {
+				return nil, invalido("%s tiene que ser una lista de enteros", p.Nombre)
+			}
+			if int64(len(l)) < p.Min || int64(len(l)) > p.Max {
+				return nil, invalido("%s tiene que tener de %d a %d elementos", p.Nombre, p.Min, p.Max)
+			}
+			vistos := make(map[int64]struct{}, len(l))
+			nums := make([]int64, 0, len(l))
+			for _, e := range l {
+				n, ok := e.(int64)
+				if !ok || n <= 0 {
+					return nil, invalido("%s tiene que tener enteros positivos", p.Nombre)
+				}
+				if _, rep := vistos[n]; rep {
+					return nil, invalido("%s tiene elementos repetidos", p.Nombre)
+				}
+				vistos[n] = struct{}{}
+				nums = append(nums, n)
+			}
+			out[p.Nombre] = nums
 		case TipoFecha:
 			s, ok := v.(string)
 			if !ok {

@@ -106,6 +106,8 @@ func TestMigracion0010(t *testing.T) {
 				{"impresa_en", "TEXT", 0, 0},
 				{"created_at", "TEXT", 1, 0},
 				{"updated_at", "TEXT", 1, 0},
+				{"origen", "TEXT", 1, 0},               // 0052
+				{"asistente_paso_id", "INTEGER", 0, 0}, // 0052
 			},
 		}
 		for tabla, quiero := range esperadas {

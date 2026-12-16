@@ -1,6 +1,6 @@
 # Propuesta 0045 — Tabla `COLA_CARTEL` para los carteles de ofertas en la Epson
 
-- Estado: propuesta
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.12)
 - Detectada en: T-PC6-18 (plan, Parada 1; Dueño delegado: «redactarla antes de F3 para aplicarla junto con 0043»)
 - Sección del documento maestro: 7.2 (diagrama y entidades), historial de decisiones
 

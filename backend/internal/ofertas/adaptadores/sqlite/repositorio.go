@@ -25,7 +25,7 @@ var _ servicio.Repositorio = (*Repositorio)(nil)
 func NuevoRepositorio(base *db.Base) *Repositorio { return &Repositorio{base: base} }
 
 const columnas = `id, titulo, tipo, estado, origen, precio_centavos, cantidad_minima, descuento_centavos,
-	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at`
+	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id`
 
 func nulo(n int64) any {
 	if n == 0 {
@@ -100,10 +100,20 @@ func (r *Repositorio) ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor,
 	return nil
 }
 
-// CambiarEstado pasa la oferta de estado (los triggers cuidan las transiciones).
-func (r *Repositorio) CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, estado servicio.Estado, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE oferta SET estado = ?, updated_at = ? WHERE id = ?`, string(estado), db.Fecha(ahora), id)
-	return err
+// CambiarEstado pasa la oferta de desde a hacia (los triggers cuidan las transiciones).
+// Si ya no está en desde, no toca nada y devuelve transicion_invalida (PC-5 H10).
+func (r *Repositorio) CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, desde, hacia servicio.Estado, ahora time.Time) error {
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET estado = ?, updated_at = ? WHERE id = ? AND estado = ?`,
+		string(hacia), db.Fecha(ahora), id, string(desde))
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Esa oferta ya cambió de estado.")
+	}
+	return nil
 }
 
 type escaneable interface{ Scan(dest ...any) error }
@@ -115,15 +125,20 @@ func leer(f escaneable) (servicio.Guardada, error) {
 		precio, cant, descC, descPB sql.NullInt64
 		margen                      int64
 		desde, hasta, creada, modif string
+		paso                        sql.NullInt64
 	)
 	if err := f.Scan(&g.ID, &g.Titulo, &tipo, &estado, &g.Origen, &precio, &cant, &descC, &descPB, &margen,
-		&desde, &hasta, &creada, &modif); err != nil {
+		&desde, &hasta, &creada, &modif, &paso); err != nil {
 		return g, err
 	}
 	g.Tipo, g.Estado = dominio.TipoOferta(tipo), servicio.Estado(estado)
 	g.PrecioCentavos, g.CantidadMinima = dinero.Centavos(precio.Int64), cant.Int64
 	g.DescuentoCentavos, g.DescuentoPB = dinero.Centavos(descC.Int64), dinero.PuntosBasicos(descPB.Int64)
 	g.MargenMinimoPB = dinero.PuntosBasicos(margen)
+	if paso.Valid {
+		v := paso.Int64
+		g.AsistentePasoID = &v
+	}
 	var err error
 	for _, c := range []struct {
 		texto string
@@ -315,4 +330,16 @@ func (r *Repositorio) ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID 
 	var mostrados, aceptados int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(aceptado), 0) FROM oferta_aviso WHERE oferta_id = ?`, ofertaID).Scan(&mostrados, &aceptados)
 	return mostrados, aceptados, err
+}
+
+// FijarPasoAsistente guarda el paso del asistente (una sola vez; lo exige un trigger).
+func (r *Repositorio) FijarPasoAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error {
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET asistente_paso_id = ? WHERE id = ? AND origen = 'ASISTENTE'`, pasoID, id)
+	if err != nil {
+		return fmt.Errorf("guardar el paso del asistente en la oferta %d: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("guardar el paso del asistente en la oferta %d: filas afectadas %d, error %v", id, n, err)
+	}
+	return nil
 }

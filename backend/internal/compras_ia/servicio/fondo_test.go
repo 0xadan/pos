@@ -74,6 +74,7 @@ func nuevoEntornoFondo(t *testing.T, ajustar func(*servicio.Deps)) *entornoFondo
 		IAHabilitada: true,
 		DuenoID:      e.dueno,
 		Logger:       slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		UsosFondo:    sqlite.NuevoUsosFondo(e.base),
 	}
 	if ajustar != nil {
 		ajustar(&d)

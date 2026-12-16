@@ -295,6 +295,8 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		"POST /api/catalogo/importar/starpos", "POST /api/proveedores",
 		// T-PC5-09 (RN-24, RF-72): leer boletas con IA, confirmarlas y revisar costos son del Dueño.
 		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
+		// T-PC6-13 (RF-56): quitar el fondo con IA es del Dueño; subir la foto sigue permitida.
+		"POST /api/productos/{id}/foto/quitar-fondo",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)
@@ -311,6 +313,36 @@ func TestVedadas_ReposicionYPedidos(t *testing.T) {
 	for _, p := range rutas {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero y no permitida", p)
+		}
+	}
+}
+
+// RN-21 (T-PC6-03, RF-43, RF-90): la agenda de proveedores (comparación y cierre del pedido, pagos
+// pendientes y sus avisos) es solo del Dueño.
+func TestVedadas_AgendaProveedores(t *testing.T) {
+	rutas := []string{
+		"GET /api/pedidos/{id}/comparacion", "POST /api/pedidos/{id}/recibido", "POST /api/pedidos/{id}/anular",
+		"GET /api/pagos-pendientes", "POST /api/pagos-pendientes", "GET /api/pagos-pendientes/{id}",
+		"POST /api/pagos-pendientes/{id}/pagado", "POST /api/pagos-pendientes/{id}/anular", "GET /api/pagos-pendientes/avisos",
+	}
+	for _, p := range rutas {
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero y no permitida", p)
+		}
+	}
+}
+
+// RF-19 RN-21 @PC-6 (T-PC6-04): el ajuste manual de stock es del Dueño y está vedado al Cajero; las rutas de
+// producto y categoría siguen permitidas (el 403 de controla_stock lo da el servicio, no este filtro).
+func TestVedadas_AjusteStock(t *testing.T) {
+	const ajuste = "POST /api/productos/{id}/stock/ajuste"
+	if !permisos.Vedadas[ajuste] || permisos.Permitidas[ajuste] {
+		t.Errorf("%s tiene que estar vedada al Cajero", ajuste)
+	}
+	for _, p := range []string{"POST /api/productos", "PUT /api/productos/{id}", "POST /api/categorias", "PUT /api/categorias/{id}",
+		"GET /api/productos/{id}", "GET /api/categorias"} {
+		if permisos.Vedadas[p] {
+			t.Errorf("%s no se veda: el Cajero sigue usándola", p)
 		}
 	}
 }

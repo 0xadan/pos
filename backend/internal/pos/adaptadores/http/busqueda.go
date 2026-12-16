@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -23,6 +24,17 @@ type filaBusquedaSalida struct {
 	PrecioPackCentavos  *int64  `json:"precio_pack_centavos"`
 	RubroNombre         string  `json:"rubro_nombre"`
 	CategoriaNombre     string  `json:"categoria_nombre"`
+	// Alt+S (RF-19): el saldo solo si el control de stock rige para el producto.
+	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
+	StockMilesimas        *int64 `json:"stock_milesimas"`
+}
+
+func stockVisible(efectivo bool, saldo dinero.Milesimas) *int64 {
+	if !efectivo {
+		return nil
+	}
+	v := int64(saldo)
+	return &v
 }
 
 type respuestaBusqueda struct {
@@ -59,21 +71,23 @@ func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 	out := respuestaBusqueda{Resultados: make([]filaBusquedaSalida, 0, len(res.Filas)), HayMas: res.HayMas}
 	for _, f := range res.Filas {
 		out.Resultados = append(out.Resultados, filaBusquedaSalida{
-			ProductoID:          f.ProductoID,
-			Nombre:              f.Nombre,
-			Marca:               f.Marca,
-			Tipo:                f.Tipo,
-			PrecioVentaCentavos: centavosPtr(f.PrecioVentaCentavos),
-			PrecioKgCentavos:    centavosPtr(f.PrecioKgCentavos),
-			CodigoGenerico:      f.CodigoGenerico,
-			PLU:                 f.PLU,
-			Referencia:          f.Referencia,
-			Codigo:              f.Codigo,
-			CodigoExacto:        f.CodigoExacto,
-			UnidadesPorPack:     f.UnidadesPorPack,
-			PrecioPackCentavos:  centavosPtr(f.PrecioPackCentavos),
-			RubroNombre:         f.RubroNombre,
-			CategoriaNombre:     f.CategoriaNombre,
+			ProductoID:            f.ProductoID,
+			Nombre:                f.Nombre,
+			Marca:                 f.Marca,
+			Tipo:                  f.Tipo,
+			PrecioVentaCentavos:   centavosPtr(f.PrecioVentaCentavos),
+			PrecioKgCentavos:      centavosPtr(f.PrecioKgCentavos),
+			CodigoGenerico:        f.CodigoGenerico,
+			PLU:                   f.PLU,
+			Referencia:            f.Referencia,
+			Codigo:                f.Codigo,
+			CodigoExacto:          f.CodigoExacto,
+			UnidadesPorPack:       f.UnidadesPorPack,
+			PrecioPackCentavos:    centavosPtr(f.PrecioPackCentavos),
+			RubroNombre:           f.RubroNombre,
+			CategoriaNombre:       f.CategoriaNombre,
+			ControlaStockEfectivo: f.ControlaStockEfectivo,
+			StockMilesimas:        stockVisible(f.ControlaStockEfectivo, f.StockMilesimas),
 		})
 	}
 	return out
@@ -84,6 +98,9 @@ type consultorSalida struct {
 	Codigo             string `json:"codigo"`
 	UnidadesPorPack    int64  `json:"unidades_por_pack"`
 	PrecioPackCentavos *int64 `json:"precio_pack_centavos"`
+	// Alt+S (RF-19).
+	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
+	StockMilesimas        *int64 `json:"stock_milesimas"`
 }
 
 type respuestaConsultor struct {
@@ -116,8 +133,10 @@ func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
 			RubroNombre:         prod.RubroNombre,
 			CategoriaNombre:     prod.CategoriaNombre,
 		},
-		Codigo:             codigo,
-		UnidadesPorPack:    unidades,
-		PrecioPackCentavos: centavosPtr(prod.PrecioPackCentavos),
+		Codigo:                codigo,
+		UnidadesPorPack:       unidades,
+		PrecioPackCentavos:    centavosPtr(prod.PrecioPackCentavos),
+		ControlaStockEfectivo: prod.ControlaStockEfectivo,
+		StockMilesimas:        stockVisible(prod.ControlaStockEfectivo, prod.StockMilesimas),
 	}})
 }

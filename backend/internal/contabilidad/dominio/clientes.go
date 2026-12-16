@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"strings"
 	"time"
@@ -18,15 +19,7 @@ const (
 	maxNotaMovCC       = 500
 )
 
-var locBuenosAires = cargarLocBA()
-
-func cargarLocBA() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}
+var locBuenosAires = reloj.ZonaAR()
 
 // EstadoDeuda indica la situación del saldo frente al límite de fiado (RF-71).
 type EstadoDeuda string

@@ -8,7 +8,19 @@
   "modelo_imagen": "gemini-nano-banana-3",
   "boleta_confianza_minima": 80,
   "boleta_lecturas_por_dia": 30,
+  "foto_quitar_fondo_por_dia": 30,
   "lista_confianza_minima": 80,
   "lista_lecturas_por_dia": 30,
-  "asistente": { "cupo_diario": 30 }
+  "asistente": {
+    "cupo_diario": 30,
+    "borradores": {
+      "etiquetas_por_pedido": 20,
+      "ofertas_por_pedido": 1,
+      "boletas_por_pedido": 1,
+      "reposiciones_por_pedido": 1,
+      "etiquetas_por_dia": 100,
+      "ofertas_por_dia": 5,
+      "reposiciones_por_dia": 5
+    }
+  }
 }

@@ -16,7 +16,9 @@ import (
 
 const columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
-	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path`
+	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
+	controla_stock, stock_milesimas,
+	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0)`
 
 func texto(s *string) any {
 	if s == nil {
@@ -53,11 +55,12 @@ func columnasProductoPrefijo(prefijo string) string {
 		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
-		"created_at", "updated_at", "deleted_at", "foto_path",
+		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
 	}
+	cols = append(cols, "COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = "+prefijo+"categoria_id), 0)")
 	return strings.Join(cols, ", ")
 }
 
@@ -67,19 +70,20 @@ func leerProducto(f escaneable) (dominio.Producto, error) {
 
 func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error) {
 	var (
-		p                         dominio.Producto
-		ref, marca, gen           sql.NullString
-		plu, precio, precioKg, mg sql.NullInt64
-		proveedor                 sql.NullInt64
-		tipo                      string
-		costo, costoReal, activo  int64
-		actualizado, creado, modi string
-		baja, foto                sql.NullString
+		p                           dominio.Producto
+		ref, marca, gen             sql.NullString
+		plu, precio, precioKg, mg   sql.NullInt64
+		proveedor                   sql.NullInt64
+		tipo                        string
+		costo, costoReal, activo    int64
+		actualizado, creado, modi   string
+		baja, foto, nota            sql.NullString
+		marcaStock, stock, catMarca int64
 	)
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &catMarca,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -98,6 +102,10 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.MargenEstimadoPB = enteroNulo[dinero.PuntosBasicos](mg)
 	p.Activo = activo == 1
 	p.FotoPath = textoNulo(foto)
+	p.ControlaStock = marcaStock == 1
+	p.StockMilesimas = dinero.Milesimas(stock)
+	p.CategoriaControlaStock = catMarca == 1
+	p.NotaVencimiento = textoNulo(nota)
 	var err error
 	if p.PrecioActualizadoEn, err = db.LeerFecha(actualizado); err != nil {
 		return p, err
@@ -272,6 +280,17 @@ func (*Repositorio) BuscarRepetidos(ctx context.Context, q db.Ejecutor, d domini
 	return u, nil
 }
 
+// marcaStock es controla_stock de un alta: nil = 0.
+func marcaStock(b *bool) int64 { return bit(b != nil && *b) }
+
+// marcaStockNula es controla_stock de una modificación: nil = conserva (COALESCE en la consulta).
+func marcaStockNula(b *bool) any {
+	if b == nil {
+		return nil
+	}
+	return bit(*b)
+}
+
 func bit(b bool) int64 {
 	if b {
 		return 1
@@ -283,13 +302,13 @@ func bit(b bool) int64 {
 func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO producto (referencia, nombre, marca, categoria_id, proveedor_id,
 		tipo, codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
-		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at, controla_stock)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), bit(p.Activo), db.Fecha(p.CreatedAt), db.Fecha(p.UpdatedAt),
-		fechaNula(p.DeletedAt))
+		fechaNula(p.DeletedAt), marcaStock(p.DatosProducto.ControlaStock))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -301,11 +320,11 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 	return unaFila(q.ExecContext(ctx, `UPDATE producto SET referencia = ?, nombre = ?, marca = ?,
 		categoria_id = ?, proveedor_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
 		precio_venta_centavos = ?, precio_kg_centavos = ?, margen_estimado_pb = ?,
-		precio_actualizado_en = ?, updated_at = ? WHERE id = ?`,
+		precio_actualizado_en = ?, updated_at = ?, controla_stock = COALESCE(?, controla_stock) WHERE id = ?`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
-		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), p.ID))
+		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), marcaStockNula(p.DatosProducto.ControlaStock), p.ID))
 }
 
 // FijarBajaProducto da de baja (baja no nil) o reactiva (nil).
@@ -464,4 +483,57 @@ func (*Repositorio) FijarFoto(ctx context.Context, q db.Ejecutor, id int64, ante
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// FijarNotaVencimiento guarda la nota de vencimiento (nil = sin nota) y marca
+// updated_at (sincronización por diferencias, RF-24); no toca precios ni la
+// fecha del precio (RF-36).
+func (*Repositorio) FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error {
+	return unaFila(q.ExecContext(ctx, "UPDATE producto SET nota_vencimiento = ?, updated_at = ? WHERE id = ?", texto(nota), db.Fecha(ahora), id))
+}
+
+const condicionDesactualizados = `FROM producto p
+	JOIN categoria c ON c.id = p.categoria_id
+	JOIN rubro r ON r.id = c.rubro_id
+	WHERE p.activo = 1 AND p.tipo IN ('NORMAL','PESABLE') AND p.precio_actualizado_en < ?`
+
+// ListarDesactualizados devuelve los productos activos vendibles cuyo precio se
+// actualizó antes de desde: el más viejo primero (RF-45).
+func (*Repositorio) ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]servicio.ProductoDesactualizado, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.id, p.nombre, p.marca, p.referencia, p.tipo, p.categoria_id, c.nombre, r.nombre,
+		p.precio_venta_centavos, p.precio_kg_centavos, p.precio_actualizado_en `+condicionDesactualizados+`
+		ORDER BY p.precio_actualizado_en, p.id LIMIT ? OFFSET ?`, db.Fecha(desde), limite, offset)
+	if err != nil {
+		return nil, fmt.Errorf("listar desactualizados: %w", err)
+	}
+	defer filas.Close()
+	out := []servicio.ProductoDesactualizado{}
+	for filas.Next() {
+		var (
+			d             servicio.ProductoDesactualizado
+			marca, ref    sql.NullString
+			tipo, actualz string
+			precio, kg    sql.NullInt64
+		)
+		if err := filas.Scan(&d.ProductoID, &d.Nombre, &marca, &ref, &tipo, &d.CategoriaID, &d.CategoriaNombre,
+			&d.RubroNombre, &precio, &kg, &actualz); err != nil {
+			return nil, fmt.Errorf("leer desactualizado: %w", err)
+		}
+		d.Marca, d.Referencia = textoNulo(marca), textoNulo(ref)
+		d.Tipo = dominio.Tipo(tipo)
+		d.PrecioVentaCentavos = enteroNulo[dinero.Centavos](precio)
+		d.PrecioKgCentavos = enteroNulo[dinero.Centavos](kg)
+		if d.PrecioActualizadoEn, err = db.LeerFecha(actualz); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, filas.Err()
+}
+
+// ContarDesactualizados cuenta todos los desactualizados (sin paginar).
+func (*Repositorio) ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT count(*) "+condicionDesactualizados, db.Fecha(desde)).Scan(&n)
+	return n, err
 }

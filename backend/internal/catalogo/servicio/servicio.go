@@ -122,6 +122,12 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
+	// no toca precios ni precio_actualizado_en.
+	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error
+	// ListarDesactualizados: activos NORMAL/PESABLE con precio_actualizado_en < desde, el más viejo primero.
+	ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]ProductoDesactualizado, error)
+	ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error)
 	BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
@@ -209,6 +215,8 @@ type Repositorio interface {
 	LeerEtiquetaPendiente(ctx context.Context, q db.Ejecutor, productoID int64) (dominio.Etiqueta, bool, error)
 	InsertarEtiqueta(ctx context.Context, q db.Ejecutor, productoID int64, motivo dominio.MotivoEtiqueta, ahora time.Time) (int64, error)
 	ActualizarMotivoEtiqueta(ctx context.Context, q db.Ejecutor, id int64, motivo dominio.MotivoEtiqueta, ahora time.Time) error
+	// MarcarEtiquetaAsistente fija origen ASISTENTE y el paso del asistente (T-PC6-09).
+	MarcarEtiquetaAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error
 	CerrarEtiqueta(ctx context.Context, q db.Ejecutor, id int64, estado dominio.EstadoEtiqueta, impresaEn *time.Time, ahora time.Time) (bool, error)
 	ListarEtiquetas(ctx context.Context, q db.Ejecutor, estado dominio.EstadoEtiqueta) ([]dominio.Etiqueta, error)
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.
@@ -228,6 +236,32 @@ type Repositorio interface {
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
 	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
+
+	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
+	// LeerEstadoPedido: proveedor y estado de un pedido, sin renglones; dominio.ErrNoExiste si no está.
+	LeerEstadoPedido(ctx context.Context, q db.Ejecutor, id int64) (int64, dominio.EstadoPedido, error)
+	ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error)
+	// CerrarPedido pasa un ENVIADO a RECIBIDO o ANULADO; false si ya no es ENVIADO.
+	CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, destino dominio.EstadoPedido, ahora time.Time) (bool, error)
+	// ComprasDePedido: compras vinculadas al pedido (sin ítems), por id.
+	ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error)
+	// RecibidoDePedido: ítems de las compras vinculadas, en el orden en que se cargaron.
+	RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CantidadProducto, error)
+	InsertarPago(ctx context.Context, q db.Ejecutor, n NuevoPago) (int64, error)
+	LeerPago(ctx context.Context, q db.Ejecutor, id int64) (PagoFila, error)
+	LeerPagoPorClave(ctx context.Context, q db.Ejecutor, clave string) (PagoFila, bool, error)
+	// ListarPagos: PENDIENTE por vence, id; los finales por cerrado_en, id descendente. Limite 0 = todos.
+	ListarPagos(ctx context.Context, q db.Ejecutor, f FiltroPagos) ([]PagoFila, error)
+	// CerrarPago pasa un PENDIENTE a PAGADO o ANULADO; false si ya no es PENDIENTE.
+	CerrarPago(ctx context.Context, q db.Ejecutor, id int64, destino string, usuarioID int64, ahora time.Time) (bool, error)
+	// Stock opcional (T-PC6-04, RF-19). movimiento_stock es de solo agregado; el saldo lo fija la base.
+	// LeerControlStock da dominio.ErrNoExiste. LeerAjusteStock busca el AJUSTE de esa clave.
+	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
+	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
+	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
+	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
+	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)
 
 	// Listas de precios de corredores (T-PC6-01, RF-17). Solo agregado.
 	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
@@ -299,6 +333,11 @@ type Servicio struct {
 
 	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
 	comercio atomic.Pointer[string]
+
+	// RF-19: lectura en vivo del interruptor stock_control_global.
+	stockGlobalFn atomic.Pointer[func() bool]
+	// RF-45: días (X) sin cambio de precio para figurar como desactualizado; se lee en cada consulta.
+	diasDesact func() int
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
@@ -336,8 +375,8 @@ func (s *Servicio) ConfigImportador() dominio.ConfigImportador {
 // error de armado (una ruta que no pasó por sesion.Exigir): sale como 500.
 var ErrSinDispositivo = errors.New("pedido sin dispositivo de sesión")
 
-// Actor es quien hace un cambio auditado. El usuario sigue siendo el Dueño
-// (usuarios y U llegan en PC-4); el dispositivo sale de la sesión
+// Actor es quien hace un cambio auditado. El usuario es el operador del
+// contexto (Dueño o Cajero; sin operador, el Dueño); el dispositivo sale de la sesión
 // (T-PC1-08, reemplaza el criterio 21 de T-PC1-05).
 type Actor struct {
 	UsuarioID     int64

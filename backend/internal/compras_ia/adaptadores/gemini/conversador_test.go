@@ -256,3 +256,68 @@ func TestConversador_ContextoCancelado(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+// RF-83, ADR 0059: una lista de enteros se declara como array de integer y el
+// modelo la manda como array; los elementos enteros llegan como int64 dentro de
+// []any (lo que acepta dominio.ValidarArgumentos) y un decimal no pasa por entero.
+func TestConversador_ListaEnteros(t *testing.T) {
+	decl := dominio.Declaracion{Nombre: "productos_mas_vendidos", Descripcion: "borrador", Clase: dominio.ClaseBorrador,
+		Parametros: []dominio.Parametro{{Nombre: "producto_ids", Tipo: dominio.TipoListaEnteros, Obligatorio: true, Min: 1, Max: 20}}}
+	pedido := pedidoTurno()
+	pedido.Herramientas = []dominio.Declaracion{decl}
+
+	t.Run("esquema", func(t *testing.T) {
+		p := nuevoProveedor(t, responder(200, respuestaTexto("completed", "Hola")))
+		if _, err := p.cliente(t).Turno(t.Context(), claveSecreta(), pedido); err != nil {
+			t.Fatal(err)
+		}
+		var c struct {
+			Tools []struct {
+				Parameters struct {
+					Properties map[string]struct {
+						Type  string `json:"type"`
+						Items struct {
+							Type string `json:"type"`
+						} `json:"items"`
+					} `json:"properties"`
+					Required []string `json:"required"`
+				} `json:"parameters"`
+			} `json:"tools"`
+		}
+		if err := json.Unmarshal(p.unPedido(t).cuerpo, &c); err != nil || len(c.Tools) != 1 {
+			t.Fatalf("cuerpo: %v", err)
+		}
+		pr := c.Tools[0].Parameters.Properties["producto_ids"]
+		if pr.Type != "array" || pr.Items.Type != "integer" || len(c.Tools[0].Parameters.Required) != 1 {
+			t.Errorf("producto_ids = %+v; quiero array de integer obligatorio", pr)
+		}
+	})
+
+	t.Run("decodifica enteros", func(t *testing.T) {
+		p := nuevoProveedor(t, responder(200, respuestaLlamada(`{"producto_ids":[3,5,9]}`)))
+		r, err := p.cliente(t).Turno(t.Context(), claveSecreta(), pedido)
+		if err != nil || len(r.Llamadas) != 1 {
+			t.Fatalf("Turno = %+v, %v", r, err)
+		}
+		args, err := dominio.ValidarArgumentos(decl, r.Llamadas[0].Argumentos)
+		if err != nil {
+			t.Fatalf("ValidarArgumentos = %v; la lista decodificada tiene que ser válida", err)
+		}
+		if got := args.ListaEnteros("producto_ids"); len(got) != 3 || got[0] != 3 || got[1] != 5 || got[2] != 9 {
+			t.Errorf("producto_ids = %v; quiero [3 5 9] en ese orden", got)
+		}
+	})
+
+	t.Run("decimal o texto no pasan", func(t *testing.T) {
+		for _, malo := range []string{`{"producto_ids":[3,2.5]}`, `{"producto_ids":["3"]}`, `{"producto_ids":[3,3]}`, `{"producto_ids":[0]}`, `{"producto_ids":3}`} {
+			p := nuevoProveedor(t, responder(200, respuestaLlamada(malo)))
+			r, err := p.cliente(t).Turno(t.Context(), claveSecreta(), pedido)
+			if err != nil || len(r.Llamadas) != 1 {
+				t.Fatalf("%s: Turno = %+v, %v", malo, r, err)
+			}
+			if _, err := dominio.ValidarArgumentos(decl, r.Llamadas[0].Argumentos); !errors.Is(err, dominio.ErrArgumentosInvalidos) {
+				t.Errorf("%s: ValidarArgumentos = %v; quiero ErrArgumentosInvalidos", malo, err)
+			}
+		}
+	})
+}

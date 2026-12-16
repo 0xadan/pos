@@ -42,6 +42,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 		mux.HandleFunc("POST /api/productos/{id}/foto/quitar-fondo", m.quitarFondo)
 		mux.HandleFunc("POST /api/compras/boleta/leer", m.leerBoleta)
 		mux.HandleFunc("POST /api/compras/boleta/confirmar", m.confirmarBoleta)
+		mux.HandleFunc("GET /api/compras/boleta/lecturas/{id}", m.lecturaBoleta)
 		mux.HandleFunc("POST /api/compras/listas/leer", m.leerLista)
 		mux.HandleFunc("POST /api/compras/listas/confirmar", m.confirmarLista)
 	}

@@ -175,41 +175,9 @@ func (c *Cliente) SugerirCategorias(ctx context.Context, clave registro.Secreto,
 		c.logger.Error("ia: no se pudo armar el pedido")
 		return nil, dominio.ErrLLMNoDisponible
 	}
-	// io.NopCloser: sin GetBody, net/http no reintenta el POST por su cuenta.
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
+	crudo, err := c.enviar(ctx, clave, cuerpo, maxRespuesta)
 	if err != nil {
-		c.logger.Error("ia: endpoint inválido")
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	req.ContentLength = int64(len(cuerpo))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Api-Revision", c.cfg.APIRevision)
-	req.Header.Set("x-goog-api-key", string(clave))
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		// El error de red puede citar la URL; no se registra el detalle.
-		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	defer resp.Body.Close()
-	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, maxRespuesta+1))
-
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if errLeer != nil {
-		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if len(crudo) > maxRespuesta {
-		return nil, dominio.ErrLLMRespuestaInvalida
+		return nil, err
 	}
 	return leerRespuesta(crudo)
 }
@@ -301,4 +269,48 @@ func leerRespuesta(crudo []byte) ([]dominio.SugerenciaCruda, error) {
 		})
 	}
 	return sug, nil
+}
+
+// enviar es el único camino a Gemini (PC-5 H6): un POST sin reintento, con la clave solo en la
+// cabecera x-goog-api-key, sin redirecciones y con tope de lectura de max bytes. Los errores no
+// llevan ni la URL ni el cuerpo: ErrLLMClaveRechazada, ErrLLMNoDisponible o, si la respuesta
+// pasa de max, ErrLLMRespuestaInvalida.
+func (c *Cliente) enviar(ctx context.Context, clave registro.Secreto, cuerpo []byte, max int) ([]byte, error) {
+	// io.NopCloser: sin GetBody, net/http no reintenta el POST por su cuenta.
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
+	if err != nil {
+		c.logger.Error("ia: endpoint inválido")
+		return nil, dominio.ErrLLMNoDisponible
+	}
+	req.ContentLength = int64(len(cuerpo))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Api-Revision", c.cfg.APIRevision)
+	req.Header.Set("x-goog-api-key", string(clave))
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// El error de red puede citar la URL; no se registra el detalle.
+		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
+		return nil, dominio.ErrLLMNoDisponible
+	}
+	defer resp.Body.Close()
+	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, int64(max)+1))
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, dominio.ErrLLMClaveRechazada
+	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
+		return nil, dominio.ErrLLMClaveRechazada
+	case resp.StatusCode < 200 || resp.StatusCode > 299:
+		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
+		return nil, dominio.ErrLLMNoDisponible
+	}
+	if errLeer != nil {
+		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
+		return nil, dominio.ErrLLMNoDisponible
+	}
+	if len(crudo) > max {
+		return nil, dominio.ErrLLMRespuestaInvalida
+	}
+	return crudo, nil
 }
