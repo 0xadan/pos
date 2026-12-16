@@ -8,6 +8,8 @@
 - `frase_distinta` pasó a `frase_ignorada`, sin comparar la frase (aprobado por el delegado): `cierre-z` la puede usar el Cajero y la comparación le servía para probar frases.
 - `BackupCierreZ` reemplaza el bloque que estaba suelto en `main.go`.
 - **Fuera de la tarea, necesario para integrar:** `motores_test.py::test_bloquea_ediciones_prohibidas` fallaba en cualquier carril, también en `main`: el repositorio de prueba se crea dentro de `$TMPDIR`, donde el freno deja escribir. La prueba usa ahora un `TMPDIR` propio. El freno no cambió.
+- Las pruebas de `crear-backup` y `restaurar-backup` quedaron en `cmd/server/frase_backup_test.go`, no en `actualizacion_test.go`.
+- El ADR 0063 cambia «nunca se guarda»: se ajustaron `CLAUDE.md`, `AGENTS.md`, la skill `seguridad-secretos` y el rol `revisor-seguridad`, con sus copias generadas.
 
 ## Comandos
 `make lint` verde. `make test`: Go 99 paquetes ok, Vitest 3669, kit 71 (después de corregir la prueba del kit).

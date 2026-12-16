@@ -58,6 +58,8 @@ func (s *Servicio) CargarFrase(ctx context.Context, pin, frase, confirmacion reg
 	if err != nil {
 		return err
 	}
+	s.muFrase.Lock()
+	defer s.muFrase.Unlock()
 	return GuardarFrase(ctx, s.d.Base, s.d.Reloj, s.d.Auditoria, s.d.Frase, frase,
 		Autoria{UsuarioID: usuario, AutorizadoPor: a.AutorizadoPor, DispositivoID: disp.ID})
 }
@@ -92,8 +94,12 @@ func GuardarFrase(ctx context.Context, base *db.Base, r reloj.Reloj, aud *audito
 // BackupCierreZ crea y anota el backup de un Z ya confirmado (RN-07). Con la frase cargada usa su clave y no
 // hace falta nada mas; si ademas escribieron una frase, se ignora (manda la cargada, que esta confirmada) y
 // devuelve fraseIgnorada. No se comparan: el Cajero cierra turnos y no tiene que poder probar frases. Sin frase cargada usa la escrita, sin guardarla; sin ninguna queda SIN_FRASE. El error es
-// solo informativo: el Z ya esta cerrado y la fila de backup deja el rastro.
+// solo informativo: el Z ya esta cerrado y la fila de backup deja el rastro. No se corta si la pantalla se
+// desconecta: el Z ya se confirmo y no hay otro momento para su backup.
 func (s *Servicio) BackupCierreZ(ctx context.Context, turnoID int64, frase registro.Secreto) (fraseIgnorada bool, err error) {
+	ctx = context.WithoutCancel(ctx)
+	s.muFrase.Lock()
+	defer s.muFrase.Unlock()
 	cf, _, hay, err := s.d.Frase.Leer(ctx, s.d.Base.Lector())
 	fraseIgnorada = frase != "" && (hay || errors.Is(err, dominio.ErrFraseIlegible))
 	if err == nil && !hay && frase != "" {
@@ -108,7 +114,7 @@ func (s *Servicio) BackupCierreZ(ctx context.Context, turnoID int64, frase regis
 	} else if cf != nil {
 		s.d.Logger.Info("backup del Cierre Z creado", "turno_id", turnoID)
 	}
-	if errAnotar := s.RegistrarBackup(context.WithoutCancel(ctx), turnoID, ruta, err, err == nil && cf == nil); errAnotar != nil {
+	if errAnotar := s.RegistrarBackup(ctx, turnoID, ruta, err, err == nil && cf == nil); errAnotar != nil {
 		s.d.Logger.Error("backup del Cierre Z: no se pudo anotar", "turno_id", turnoID, "error", errAnotar)
 		return fraseIgnorada, errors.Join(err, fmt.Errorf("anotar el backup: %w", errAnotar))
 	}

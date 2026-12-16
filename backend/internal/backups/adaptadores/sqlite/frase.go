@@ -52,7 +52,7 @@ func (f *Frase) Leer(ctx context.Context, q db.Ejecutor) (*cifrado.ClaveFrase, t
 	if err != nil {
 		return nil, time.Time{}, false, fmt.Errorf("%w: %w", dominio.ErrFraseIlegible, err)
 	}
-	cuando, err := time.Parse(time.RFC3339, fecha)
+	cuando, err := db.LeerFecha(fecha)
 	if err != nil {
 		return nil, time.Time{}, false, fmt.Errorf("fecha de la clave de la frase: %w", err)
 	}

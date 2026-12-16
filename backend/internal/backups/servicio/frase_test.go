@@ -20,6 +20,7 @@ import (
 	"pos/backend/internal/backups/dominio"
 	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/cifrado"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
 )
@@ -188,6 +189,81 @@ func TestBackupCierreZ_Falla(t *testing.T) {
 			t.Errorf("estado = %q; quiero FALLIDO", e.estadoBackup(7))
 		}
 	})
+}
+
+// almacenCaido simula una base que no responde: no es lo mismo que una clave ilegible.
+type almacenCaido struct{ servicio.AlmacenFrase }
+
+var errBase = errors.New("base bloqueada")
+
+func (almacenCaido) Leer(context.Context, db.Ejecutor) (*cifrado.ClaveFrase, time.Time, bool, error) {
+	return nil, time.Time{}, false, errBase
+}
+
+// RN-07: si no se sabe si hay una frase cargada, el Z no usa la escrita y la pantalla no dice «sin cargar».
+func TestBackupCierreZ_FallaDeLaBase(t *testing.T) {
+	e := nuevoEntorno(t)
+	d := e.deps(nil)
+	d.Frase = almacenCaido{}
+	d.CrearPaquete = func(context.Context, *cifrado.ClaveFrase, int64) (string, error) {
+		t.Error("creó un paquete sin saber qué frase rige")
+		return "", nil
+	}
+	svc := servicio.Nuevo(d)
+	e.turno(7)
+	if ignorada, err := svc.BackupCierreZ(conCaja(t), 7, fraseB); !errors.Is(err, errBase) || ignorada {
+		t.Errorf("BackupCierreZ = %v, %v; quiero false y el error de la base", ignorada, err)
+	}
+	if e.estadoBackup(7) != servicio.BackupFallido {
+		t.Errorf("estado = %q; quiero FALLIDO", e.estadoBackup(7))
+	}
+	if _, err := svc.EstadoFrase(conCaja(t)); !errors.Is(err, errBase) {
+		t.Errorf("EstadoFrase = %v; quiero el error de la base", err)
+	}
+}
+
+// RN-07: con el Z ya confirmado, que se corte el pedido no deja el día sin backup.
+func TestBackupCierreZ_PedidoCortado(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.cargar(fraseA)
+	e.turno(7)
+	ctx, cortar := context.WithCancel(conCaja(t))
+	cortar()
+	if _, err := e.svc.BackupCierreZ(ctx, 7, ""); err != nil || e.estadoBackup(7) != servicio.BackupCreado {
+		t.Errorf("con el pedido cortado: err = %v, estado = %q; quiero CREADO", err, e.estadoBackup(7))
+	}
+}
+
+// RNF-11: cambiar la frase mientras se crea un backup espera: la copia lleva la misma clave con que se cifró.
+func TestBackupCierreZ_CambiarLaFraseEsperaAlBackup(t *testing.T) {
+	e := nuevoEntorno(t)
+	d := e.deps(nil)
+	var svc *servicio.Servicio
+	cambio := make(chan error, 1)
+	d.CrearPaquete = func(ctx context.Context, cf *cifrado.ClaveFrase, turno int64) (string, error) {
+		go func() { cambio <- svc.CargarFrase(conCaja(t), pinBueno, fraseB, fraseB) }()
+		select {
+		case err := <-cambio:
+			t.Errorf("la frase cambió (%v) en medio del backup", err)
+			cambio <- err
+		case <-time.After(time.Second):
+		}
+		return e.crearPaquete(ctx, cf, turno)
+	}
+	svc = servicio.Nuevo(d)
+	if err := svc.CargarFrase(conCaja(t), pinBueno, fraseA, fraseA); err != nil {
+		t.Fatal(err)
+	}
+	e.turno(7)
+	if _, err := svc.BackupCierreZ(conCaja(t), 7, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-cambio; err != nil {
+		t.Fatalf("el cambio de frase no se hizo después del backup: %v", err)
+	}
+	if n := len(e.ajustes()); n != 2 {
+		t.Errorf("cambios auditados = %d; quiero 2", n)
+	}
 }
 
 // RN-21: cargar y cambiar quedan auditados; el backup viejo abre con la frase vieja y el nuevo con la nueva.

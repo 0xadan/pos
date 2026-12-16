@@ -150,6 +150,8 @@ type Servicio struct {
 	carpetaOK string           // carpeta creada o confirmada en esta vida del proceso
 	despertar chan struct{}
 
+	muFrase sync.Mutex // cambiar la frase y crear un backup no se cruzan: la copia lleva la clave con que se cifro
+
 	sondeos sync.WaitGroup // sondeos automaticos en marcha (Detener los espera)
 }
 

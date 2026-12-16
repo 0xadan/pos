@@ -145,14 +145,18 @@ func (e *entorno) nuevoServicio(aud *auditoria.Servicio) *servicio.Servicio {
 	if aud == nil {
 		aud = auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...)
 	}
-	return servicio.Nuevo(servicio.Deps{
+	return servicio.Nuevo(e.deps(aud))
+}
+
+func (e *entorno) deps(aud *auditoria.Servicio) servicio.Deps {
+	return servicio.Deps{
 		Base: e.base, Reloj: e.reloj, Auditoria: aud, Autorizador: e.aut,
 		Repo: bsqlite.NuevoRepositorio(), Secretos: bsqlite.NuevoSecretos(e.cifrador),
 		Auth: e.drv, Archivos: e.drv, DirBackups: e.dirBackups, DuenoID: e.dueno,
 		Logger:     slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		AzarPermil: func() int { return 500 }, // sin jitter: esperas exactas
 		Frase:      bsqlite.NuevoFrase(e.cifrador), CrearPaquete: e.crearPaquete,
-	})
+	}
 }
 
 func (e *entorno) exec(q string, args ...any) int64 {
