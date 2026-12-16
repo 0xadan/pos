@@ -307,7 +307,7 @@ func TestMigracionStock_UpdatesDeProductoNoTocanStock(t *testing.T) {
 	debeAndar(t, f.b, "UPDATE producto SET controla_stock = 1 WHERE id = ?", f.prod)
 	f.debeMover(t, "COMPRA", 36000, "")
 	for nombre, q := range map[string]string{
-		"modificar": `UPDATE producto SET referencia = 'R1', nombre = 'Coca 2.25', marca = 'Coca', categoria_id = categoria_id,
+		"modificar": `UPDATE producto SET referencia = '9001', nombre = 'Coca 2.25', marca = 'Coca', categoria_id = categoria_id,
 			proveedor_id = NULL, tipo = 'NORMAL', codigo_generico = NULL, plu = NULL, costo_centavos = 95000, costo_real = 1,
 			precio_venta_centavos = 160000, precio_kg_centavos = NULL, margen_estimado_pb = NULL,
 			precio_actualizado_en = '2026-11-30T12:00:00.000Z', updated_at = '2026-11-30T12:00:00.000Z' WHERE id = ?`,
