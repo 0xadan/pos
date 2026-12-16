@@ -1,4 +1,4 @@
-// RF-82, RN-24: las 11 funciones de lectura del asistente solo dejan salir datos
+// RF-82, RF-83, RN-24: las 16 funciones (12 de lectura y 4 de borrador) del asistente solo dejan salir datos
 // de lista blanca (T-PC5-10, tanda 3).
 package herramientas_test
 
@@ -274,8 +274,8 @@ var prohibidos = []string{
 // RN-24: lista blanca de datos; arqueo ciego (RN-22); sin clientes ni fiado.
 func TestHerramientas_ListaBlanca(t *testing.T) {
 	e := nuevoEntorno()
-	if n := len(herramientas.Todas(e.dep)); n != 11 {
-		t.Fatalf("hay %d herramientas; quiero 11", n)
+	if n := len(herramientas.Todas(e.dep)); n != 16 { // RF-83: 12 de lectura + 4 de borrador
+		t.Fatalf("hay %d herramientas; quiero 16", n)
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -294,16 +294,26 @@ func TestHerramientas_ListaBlanca(t *testing.T) {
 	}
 }
 
-// RN-24: las 11 son de lectura, con nombres distintos y declaradas siempre.
+// RN-24, RF-83: son 16, con nombres distintos y declaradas siempre; solo las 4 de la
+// lista fija son de clase BORRADOR y el resto es de lectura.
 func TestHerramientas_Declaraciones(t *testing.T) {
 	hs := herramientas.Todas(nuevoEntorno().dep)
 	vistos := map[string]bool{}
+	borradores := 0
 	for _, h := range hs {
 		d := h.Declaracion()
-		if d.Clase != dominio.ClaseLectura || d.Descripcion == "" || vistos[d.Nombre] {
+		esBorrador := slices.Contains(dominio.NombresBorrador, d.Nombre)
+		clase := dominio.ClaseLectura
+		if esBorrador {
+			clase, borradores = dominio.ClaseBorrador, borradores+1
+		}
+		if d.Clase != clase || d.Descripcion == "" || vistos[d.Nombre] {
 			t.Errorf("declaración inválida: %+v", d)
 		}
 		vistos[d.Nombre] = true
+	}
+	if len(hs) != 16 || borradores != 4 {
+		t.Errorf("hay %d funciones y %d de borrador; quiero 16 y 4", len(hs), borradores)
 	}
 	for _, c := range casos {
 		if !vistos[c.nombre] {
@@ -312,6 +322,43 @@ func TestHerramientas_Declaraciones(t *testing.T) {
 	}
 	if _, err := dominio.NuevoCatalogoAsistente(hs...); err != nil {
 		t.Error(err)
+	}
+}
+
+// RN-24, CP-53, RF-83: ninguna de las 16 funciones toca precios de venta, costos, stock, compras aplicadas,
+// cobro, cajón, impresión, ARCA, envío de pedidos ni configuración: ni en su nombre ni en sus argumentos.
+func TestHerramientas_SinFuncionesProhibidas(t *testing.T) {
+	esperadas := []string{
+		"ventas_resumen", "productos_mas_vendidos", "buscar_producto", "historial_precio_costo", "etiquetas_pendientes",
+		"ofertas_vigentes", "cobros_recibidos", "caja_turno_actual", "rentabilidad", "compras_resumen", "comparar_costos",
+		"armar_cartel", "encolar_etiquetas", "proponer_oferta", "cargar_boleta", "armar_reposicion",
+	}
+	prohibidoEnNombre := []string{"cambiar", "modificar", "actualizar", "aplicar", "activar", "confirmar", "cobrar", "imprimir",
+		"cajon", "facturar", "arca", "enviar", "borrar", "eliminar", "anular", "stock", "configur", "pin", "clave", "aumento"}
+	prohibidoEnArgumento := []string{"costo", "stock", "pin", "clave", "cuit", "token", "forzar", "estado", "origen", "margen"}
+	hs := herramientas.Todas(nuevoEntorno().dep)
+	var nombres []string
+	for _, h := range hs {
+		d := h.Declaracion()
+		nombres = append(nombres, d.Nombre)
+		for _, p := range prohibidoEnNombre {
+			if strings.Contains(d.Nombre, p) {
+				t.Errorf("la función %s contiene %q", d.Nombre, p)
+			}
+		}
+		for _, par := range d.Parametros {
+			for _, p := range prohibidoEnArgumento {
+				if strings.Contains(par.Nombre, p) {
+					t.Errorf("%s: el argumento %s contiene %q (el modelo no puede mandarlo)", d.Nombre, par.Nombre, p)
+				}
+			}
+		}
+	}
+	slices.Sort(nombres)
+	quiero := slices.Clone(esperadas)
+	slices.Sort(quiero)
+	if !slices.Equal(nombres, quiero) {
+		t.Errorf("funciones = %v; quiero exactamente %v", nombres, quiero)
 	}
 }
 
@@ -325,6 +372,11 @@ func TestHerramientas_SoloMetodosDeLectura(t *testing.T) {
 		"Ofertas":  {"Ofertas"},
 		"Cobros":   {"ListarCobrosRecibidos"},
 		"Turnos":   {"TurnoAbierto"},
+		// RF-83 (T-PC6-09): las interfaces de los borradores; cada método crea solo un borrador (con gancho) o lee.
+		"Etiquetador":     {"EncolarEtiquetasAsistente"},
+		"OfertasBorrador": {"CrearBorradorAsistente", "Cartel"},
+		"Reposiciones":    {"Reposicion", "CrearPedidoAsistente", "Proveedores"},
+		"LectorBoletas":   {"LeerBoletaAsistente"},
 	}
 	entradas, err := os.ReadDir(".")
 	if err != nil {

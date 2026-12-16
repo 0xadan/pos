@@ -4,8 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -157,8 +159,8 @@ func TestAPI_Asistente_CajeroYDuenoSinVerificar403(t *testing.T) {
 	if err := json.Unmarshal(b, &est); err != nil {
 		t.Fatalf("estado %s: %v", b, err)
 	}
-	if !est.Disponible || est.Motivo != nil || est.UsadosHoy != 0 || est.MaxPasos != 6 || est.Plazo != 90 || est.Cupo != 30 || len(est.Herr) != 11 {
-		t.Errorf("estado = %s; quiero disponible, sin uso, 6 pasos, 90 s, cupo 30 y 11 funciones", b)
+	if !est.Disponible || est.Motivo != nil || est.UsadosHoy != 0 || est.MaxPasos != 6 || est.Plazo != 90 || est.Cupo != 30 || len(est.Herr) != 16 {
+		t.Errorf("estado = %s; quiero disponible, sin uso, 6 pasos, 90 s, cupo 30 y 16 funciones", b)
 	}
 	if s, b := c.pedir("GET", "/api/asistente/conversaciones", nil, nil); s != http.StatusOK || !strings.Contains(string(b), `"conversaciones":[]`) {
 		t.Errorf("los 403 dejaron conversaciones: %d %s", s, b)
@@ -354,5 +356,50 @@ func TestAPI_Asistente_SinInternetLaCajaCobra(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("el pedido cancelado no terminó")
+	}
+}
+
+// CP-56, RF-83, RN-24: el Cajero no puede mandar una foto al asistente (403 sin_permiso) y no queda
+// ni conversación ni adjunto; el Dueño sin verificar tampoco (403 dueno_sin_verificar).
+func TestAPI_Asistente_ConFotoCajero403(t *testing.T) {
+	c := arrancarAsistente(t, true, true)
+	foto := append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, bytes.Repeat([]byte{1}, 64)...)
+	enviar := func() (int, []byte) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		_ = mw.WriteField("texto", "Cargá esta boleta")
+		_ = mw.WriteField("proveedor_id", "1")
+		fw, _ := mw.CreateFormFile("foto", "boleta.jpg")
+		_, _ = fw.Write(foto)
+		_ = mw.Close()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+c.addr+"/api/asistente/mensajes", &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		for k, v := range c.origin {
+			req.Header.Set(k, v)
+		}
+		c.ponerCookie(req)
+		resp, err := c.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.Bytes()
+	}
+	if s, b := enviar(); s != http.StatusForbidden || codigoDe(b) != "dueno_sin_verificar" {
+		t.Errorf("Dueño sin verificar = %d %s; quiero 403 dueno_sin_verificar", s, b)
+	}
+	dueno := c.duenoID()
+	c.cajeroEnCaja()
+	if s, b := enviar(); s != http.StatusForbidden || codigoDe(b) != "sin_permiso" {
+		t.Errorf("Cajero = %d %s; quiero 403 sin_permiso", s, b)
+	}
+	c.verificarComo(dueno)
+	if s, b := c.pedir("GET", "/api/asistente/conversaciones", nil, nil); s != http.StatusOK || !strings.Contains(string(b), `"conversaciones":[]`) {
+		t.Errorf("los 403 dejaron conversaciones: %d %s", s, b)
 	}
 }
