@@ -29,12 +29,5 @@ Base: `Reposicion`, `Pedidos`, `PedidoEnviado` (T-PC6-02, sin aprobar), `CompraN
 8. «Recibido» y «Anular pedido» van en la línea de estado del pedido y en la cabecera de la sección; en la compra guardada «Anular pedido» siempre está deshabilitado (el pedido ya tiene esa compra). Los dos piden confirmación.
 9. Sin internet la agenda anda igual (todo es local); «sin red» se dibujó como sin conexión con el sistema. Combinaciones nuevas: lista abierta del desplegable (campo + sombra de desplegable de la guía 1.3); fila de grupo con dos botones.
 
-## Preguntas
-1. ¿El aviso también en el panel del Dueño (T-PC6-05/06, sin dibujar) o en la caja cuando opera el Dueño? Sugerencia: panel sí, caja no.
-2. El texto del aviso viene del contrato sin punto final («Venció el pago a …: $150.000 (…)»). Sugerencia: que la pantalla le agregue el punto.
-3. «Compras» ya muestra «A pagar $28.300» y «A pagar/✓ Pagada» por compra (lienzo), que no salen de los pagos pendientes. ¿Conviven? Sugerencia: sí por ahora; unificarlos es otra tarea.
-4. «Anular pedido» deshabilitado no dice por qué. Sugerencia: dejarlo así; el 409 ya trae «Ese pedido ya tiene compras: marcalo como recibido.».
-5. «Armar pedido» desde la agenda sin nada sugerido: ¿abre un borrador vacío? Sugerencia: sí, con el buscador de T-PC6-02.
-6. ¿Preseleccionar el pedido si el proveedor tiene uno solo enviado? Sugerencia: no, porque después no se cambia.
-7. Textos míos, ¿van?: «Anotar pago», «Pagos cerrados», «Sin pedidos ni pagos.», «Todavía no hay proveedores.», «Todavía no hay pagos cerrados.», «Si fue un error, anotá otro pago.», «No saca plata de la caja: el efectivo va con «Pago a proveedor» (Y).», «Después de guardar no se puede cambiar.», «Sin pedidos enviados», «Quedan 2 productos con faltantes.», «Sin conexión con el sistema.».
-8. Con alertas de costo y comparación juntas la compra guardada no entra en 768: se desplaza la página. ¿Va? Sugerencia: sí.
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador: El aviso de pagos va en Compras y en el panel «Control»; en la caja no. El aviso lleva punto final. «A pagar» de Compras convive con los pagos pendientes; unificarlos es otra tarea. «Anular pedido» apagado no lleva motivo (el 409 ya lo trae). «Armar pedido» sin sugerido abre un borrador vacío con buscador. El pedido no se preselecciona, ni con uno solo. La compra guardada se desplaza en 768. Los textos propios quedan aprobados.

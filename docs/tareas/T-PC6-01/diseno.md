@@ -29,11 +29,5 @@ Base: `Boleta*` (T-PC5-09, aprobados: subir, leyendo, revisión, editar línea, 
 9. Tope, IA desactivada y sin clave: aviso ámbar sin botón y «Leer lista» deshabilitado. 503 y archivo inválido: aviso rojo, y se reintenta con el mismo «Leer lista».
 10. Combinaciones nuevas: fila de tabla con varias líneas por producto; aviso azul de una línea (`ListasHayMas`).
 
-## Preguntas
-1. ¿Entrada por Proveedores (decisión 1)? Alternativa: cuarto secundario en Compras (entra justo, queda apretado). Sugerencia: Proveedores.
-2. ¿Hace falta «Sacar con la webcam» como en boletas? Sugerencia: no; las listas llegan en PDF.
-3. `pack_invalido` también cubre un pack fuera de 1 a 9999 y solo dibujé «Un pesable no va por pack.». Sugerencia: sumar «El pack no es válido.» para ese caso.
-4. La API no da la fecha de carga de `ya_cargada` ni hay historial: el aviso no tiene botón. ¿Alcanza? Sugerencia: sí.
-5. Tras guardar no se puede filtrar la comparación por lo recién guardado (el lote de `producto_id` es interno). Sugerencia: dejarlo así.
-6. ¿Una cotización vieja se marca distinto? El contrato no fija antigüedad máxima. Sugerencia: no, solo la fecha.
-7. Textos míos, ¿van?: «Hay más productos. Buscá por nombre para verlos.», «Todavía no hay listas.», «Ninguna cotización de «oreo».», «3 cotizaciones guardadas.», «Es una cotización. No cambia costos ni precios.», «Este archivo ya se guardó como lista.», «Puede tardar un minuto.», «Leer lista manda el archivo a Google.», «PDF, JPG o PNG de hasta 10 MB.».
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador: Entrada por Compras › Proveedores, con el botón «Listas de corredores». Sin webcam: las listas llegan en PDF. Se suma «El pack no es válido.» para un pack fuera de 1 a 9999. «Esta lista ya se guardó.» va sin botón (no hay historial). Una cotización vieja no se marca distinto: solo la fecha. Los textos propios marcados quedan aprobados.

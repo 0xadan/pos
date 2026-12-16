@@ -10,7 +10,7 @@
 | Marcas | ninguna (va antes de T-PC6-08) |
 | Modo | backend (nivel 4; F0–F2 carril c3 motor agy; desde Parada 1 carril c4 motor claude) |
 | Riesgo | alto (toca `shared/dinero`, cobro `pos`/`pagos`, `fiscal`, migración nueva y `permisos`/`gemini`/`slog`; §6) |
-| Diseño | para aprobar (5 artboards, ../pos-rediseno/bocetos/T-PC6-13/) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 5 artboards, ../pos-rediseno/bocetos/T-PC6-13/ |
 | Revisores | alcance, datos, dinero, pagos, fiscal, seguridad, pruebas (9 mutaciones); + seguridad y datos sobre T-PC5-05/07 (PC-5 H3) |
 
 ## Preguntas abiertas

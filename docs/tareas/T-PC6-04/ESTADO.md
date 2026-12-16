@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c1, motor claude) |
 | Riesgo | alto (migración y confirmación de la venta) |
-| Diseño | para aprobar (24 artboards, ../pos-rediseno/bocetos/T-PC6-04/) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 24 artboards, ../pos-rediseno/bocetos/T-PC6-04/ |
 | Revisores | alcance, datos, pruebas, dinero, pagos, seguridad (ronda 1); verificador; Dueño delegado (cierre) |
 
 ## Preguntas abiertas

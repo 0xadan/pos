@@ -29,11 +29,5 @@ Base: `Compras` y `CompraNueva` (lienzo), `ComprasLeerBoleta` (T-PC5-09), `Resum
 8. Historial: chips «Todos · Borradores · Enviados»; `RECIBIDO` y `ANULADO` quedan para T-PC6-03.
 9. Combinaciones nuevas: fila de grupo dentro de una tabla; cantidad con «−» y «+».
 
-## Preguntas
-1. Sin teléfono, ¿quién marca el pedido como enviado? Sugerencia: el botón «Marcar como enviado» (texto mío). Alternativa: que «Copiar texto» ya lo deje enviado.
-2. ¿Guardado solo en el borrador (decisión 4)? Sugerencia: sí.
-3. ¿«+» y «−» de a un pack? Sugerencia: sí; el número exacto se escribe.
-4. ¿Puede haber dos borradores del mismo proveedor? El contrato no lo impide. Sugerencia: la pantalla ofrece «Editar pedido» y no crea otro.
-5. «El producto está dado de baja.» no dice cuál. Sugerencia: dejarlo; al recargar, la fila ya no viene sugerida.
-6. Textos míos, ¿van?: «Sin ventas en estos 7 días.», «Todavía no hay pedidos.», «Después de enviarlo no se puede editar.», «¿Descartar el pedido?» / «No se puede deshacer.», «Ventas de los últimos».
-7. Productos «Sin proveedor»: ¿hace falta un acceso para asignarles proveedor? Sugerencia: no; se asigna al cargar la compra.
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador: Sin teléfono, «Marcar como enviado» deja el pedido enviado. El borrador se guarda solo; «+» y «−» mueven de a un pack. Un solo borrador por proveedor: la pantalla ofrece «Editar pedido». «El producto está dado de baja.» queda sin nombrarlo. «Enviar pedido» en la cabecera y «Enviar por WhatsApp» en el modal. Sin acceso para asignar proveedor a «Sin proveedor». Los textos propios quedan aprobados.

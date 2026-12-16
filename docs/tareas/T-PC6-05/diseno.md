@@ -28,11 +28,10 @@ Base: `Conciliacion` (ítem propio en Gestión, segmentado con contador, tabla c
 ## Textos del contrato o de la entrada (tal cual)
 «La nota de vencimiento puede tener hasta 120 letras.» (contrato) · «No hay productos con el precio sin tocar hace más de 30 días.» (entrada, con punto final) · «Guardado.» y «Guardar · PIN» (app actual).
 
-## Preguntas
-1. ¿El ítem se llama «Control»? Ya existe el modal «Informe de control» en «Caja y cierres». Sugerencia: «Control», y más adelante sumar ese informe como tercera pestaña.
-2. HU-15 dice «abro el panel y veo» las dos cosas; con pestañas se ve una por vez y el total de la otra. Sugerencia: alcanza.
-3. Con 4.000 productos el total puede ser de cientos. ¿Contador también en la navegación? Sugerencia: no.
-4. ¿Nota con botón propio o que la guarde el «Guardar» de la ficha? Sugerencia: botón propio.
-5. Rótulo del campo: la app hoy dice «Días para precio desactualizado». Sugerencia: el del boceto, con el rango como «Velocidad del lector».
-6. «Queda registrado con PIN» lo cubre «Guardar · PIN»; ¿hace falta además un texto? Sugerencia: no.
-7. Textos míos, ¿van?: «Más de 30 días sin cambio», «Cambiar días», «Cambiar precio», «Sin cambio», «No se pudieron cargar los precios.», «Guardar nota», «Borrar nota», «✓ Guardada», «Se aplica al instante.», «Guardar los cambios» (PIN).
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador:
+- El panel se llama «Control», con las pestañas «Auditoría» y «Precios desactualizados».
+- El menú no lleva contador.
+- La nota de vencimiento tiene su propio botón.
+- Rótulo del campo de días: «Precio desactualizado (días, de 1 a 365)».
+- Sin texto extra sobre el PIN: alcanza «Guardar · PIN».

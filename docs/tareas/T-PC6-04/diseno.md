@@ -28,10 +28,12 @@ Bocetos en `../pos-rediseno/bocetos/T-PC6-04/project/<Nombre>.dc.html`; PNG en `
 - Del contrato, tal cual: «Escribí el motivo del ajuste.», «El stock nuevo es igual al actual.», «El stock cambió mientras lo editabas. Revisalo y probá de nuevo.». De la entrada: «Controlar stock», «Ajustar stock», «Control de stock», «Capital parado». Del lienzo: lo demás de cada base («Guardado.», «≈ Estimada»…).
 - Míos: «Stock», «Stock 12 unidades», «Stock actual», «Stock nuevo», «Stock nuevo en gramos», «Motivo», «Ajustar a 24 unidades», «Lo controla la categoría.», «Guardar los cambios», «Sí»/«No».
 
-## Preguntas
-1. Con el control apagado, ¿se esconde todo lo de stock (decisión 2) o las casillas se ven igual para ir marcando? Sugerencia: esconder.
-2. Caja: ¿el stock se ve al apretar «Stock»/`Alt+S` (como dice el maestro) o siempre en el elegido? Sugerencia: al apretar.
-3. Stock negativo: ¿insignia neutra o ámbar? Sugerencia: neutra (la entrada pide «sin alarma»).
-4. ¿El consultor de precios (`V`) también muestra el stock? El contrato trae el dato; el maestro solo lo pide en la búsqueda. Sugerencia: no.
-5. Leyenda del mapa: hoy dice «≈ Estimada» (por la neta); el capital es «estimado». Sugerencia: dejarla.
-6. ¿Ajustar a un stock negativo desde la pantalla? El contrato lo admite. Sugerencia: no.
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador:
+- Con el control global apagado se esconde todo lo de stock.
+- En la caja el stock se ve al apretar «Stock» o Alt+S.
+- El stock negativo va con insignia neutra.
+- El consultor (V) no muestra stock.
+- La leyenda «≈ Estimada» del mapa queda.
+- No se ajusta a un stock negativo desde la pantalla.
+- Los botones del pie de categorías bajan a una segunda línea.

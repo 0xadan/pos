@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4) |
 | Riesgo | alto (cobros, migración) |
-| Diseño | para aprobar (8 artboards, ../pos-rediseno/bocetos/T-PC6-15/) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 8 artboards, ../pos-rediseno/bocetos/T-PC6-15/ |
 | Revisores | alcance, datos, pagos, dinero, fiscal, pruebas (2 rondas, 0 importantes) |
 | Cierre | APROBADO (Dueño delegado, 2026-12-15) |
 

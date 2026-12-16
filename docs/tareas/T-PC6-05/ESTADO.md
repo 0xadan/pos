@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend · nivel 4 (Hasta el límite), carril c2, motor claude |
 | Riesgo | alto (migración) |
-| Diseño | para aprobar (14 artboards, ../pos-rediseno/bocetos/T-PC6-05/) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 14 artboards, ../pos-rediseno/bocetos/T-PC6-05/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas (8 mutaciones), verificador; Dueño delegado + abogado del diablo |
 
 ## Preguntas abiertas

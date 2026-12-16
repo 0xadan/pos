@@ -1,6 +1,6 @@
 # Diseño — T-PC6-09 Asistente IA: borradores
 
-Bocetos en `../pos-rediseno/bocetos/T-PC6-09/project/<Nombre>.dc.html`; PNG en `../pos-rediseno/bocetos/T-PC6-09/render/<Nombre>.png` (1366×768). Generador: `gen/gen.py` (carga las piezas de `T-PC5-10/gen/gen.py`, no las copia). Render: `make lienzo FRONTEND=/home/arod/Projects/pos/frontend LIENZO=../pos-rediseno/bocetos/T-PC6-09 PANTALLAS="…"`. **Para aprobar: solo el Dueño** (25 artboards; nada aprobado todavía).
+Bocetos en `../pos-rediseno/bocetos/T-PC6-09/project/<Nombre>.dc.html`; PNG en `../pos-rediseno/bocetos/T-PC6-09/render/<Nombre>.png` (1366×768). Generador: `gen/gen.py` (carga las piezas de `T-PC5-10/gen/gen.py`, no las copia). Render: `make lienzo FRONTEND=/home/arod/Projects/pos/frontend LIENZO=../pos-rediseno/bocetos/T-PC6-09 PANTALLAS="…"`. **Aprobado por el Dueño el 2026-12-16** (25 artboards), con las decisiones de abajo ya aplicadas.
 
 | Artboard | Estado |
 | :--- | :--- |
@@ -29,12 +29,10 @@ Base: `Asistente*` (T-PC5-10), `BoletaRevision` / `BoletaVencida` / `BoletaError
 8. **Marca «La armó el asistente»:** texto en la segunda línea de la fila (etiquetas y ofertas) e insignia neutra junto a «Borrador» en el editor. Las etiquetas del asistente no tienen precio anterior: sale solo el precio.
 9. **«Ver imagen»** abre `PublicarBorrador`; **«Cartel»** abre el cartel de T-PC5-03; **«Revisar oferta»** abre el editor; **«Ver en etiquetas»** abre `Alt+E`; **«Ver pedido»** abre `PedidoBorrador`. El Cajero no ve nada de esto (sin botón «Asistente»; 403).
 
-## Preguntas
-1. Nombres cortos de las funciones nuevas: «Poner etiquetas», «Armar oferta», «Cartel», «Leer boleta», «Armar pedido». ¿Van? Sugerencia: sí.
-2. ¿Solo subir archivo, o también «Sacar con la webcam» (modal de T-PC5-04)? Sugerencia: solo archivo por ahora.
-3. «Ver imagen» en un borrador (la lista de ofertas no ofrece «Publicar» a los borradores). Sugerencia: dejarlo; es lo que pide RF-83.
-4. 409 «Esa boleta ya se cargó como compra.» en rojo, como `BoletaErrorYaCargada`. ¿O en azul, que no es un error? Sugerencia: rojo, igual al aprobado.
-5. Ejemplos del vacío: ¿cambio dos por pedidos de borrador («Armá el pedido de…», «Poné las etiquetas de…»)? Sugerencia: sí; dibujé los cuatro aprobados.
-6. «Usó N consultas» también cuenta los borradores. Sugerencia: dejar el texto aprobado.
-7. **Backend:** `GET /api/asistente/conversaciones/{id}` no trae `adjunto` ni `borradores`; al reabrir una conversación las tarjetas habría que armarlas desde `pasos[].resultado`. Sugerencia: que el historial los traiga (corrección antes de programar). El plan nombra un estado `ERROR` de la respuesta que el dominio no tiene: no lo dibujé.
-8. «Productos con precio nuevo. Elegí cuáles imprimir…» (`Etiquetas`) ya no vale para las del asistente. Sugerencia: sacar la línea (§4).
+## Decisiones del Dueño (2026-12-16)
+1. Nombres cortos de las funciones nuevas: «Poner etiquetas», «Armar oferta», «Cartel», «Leer boleta», «Armar pedido».
+2. Adjuntar: solo subir archivo (sin webcam). «Ver imagen» queda en la tarjeta de la oferta.
+3. «Esa boleta ya se cargó como compra.» va en rojo, como `BoletaErrorYaCargada`. «Usó N consultas» no cambia.
+4. Ejemplos del vacío: «¿Qué fue lo más vendido esta semana?», «¿Cuánto vendí ayer?», «Poné las etiquetas de las gaseosas» y «Armá el pedido de Distribuidora Sur» (aplicado; el tercero se acortó para que entre en un renglón).
+5. `EtiquetasAsistente` sale sin la línea «Productos con precio nuevo. Elegí cuáles imprimir para la góndola.» (aplicado).
+6. **Backend, antes de programar:** `GET /api/asistente/conversaciones/{id}` no trae `adjunto` ni `borradores`; lo anota el coordinador. El plan nombra un estado `ERROR` de la respuesta que el dominio no tiene: no se dibujó.

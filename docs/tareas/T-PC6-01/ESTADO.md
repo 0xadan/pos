@@ -11,7 +11,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, autonomia.json) |
 | Riesgo | alto |
-| Diseño | para aprobar (29 artboards, ../pos-rediseno/bocetos/T-PC6-01/) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 29 artboards, ../pos-rediseno/bocetos/T-PC6-01/ |
 | Revisores | alcance, datos, dinero, seguridad, pruebas (2 rondas, 14 mutaciones), rendimiento; verificador; Dueño delegado (plan y cierre) y abogado del diablo (plan) |
 
 ## Preguntas abiertas

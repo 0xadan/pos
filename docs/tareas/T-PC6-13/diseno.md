@@ -1,6 +1,6 @@
 # Diseño — T-PC6-13 Pendientes menores: dos variaciones
 
-5 bocetos en `../pos-rediseno/bocetos/T-PC6-13/project/<Nombre>.dc.html`; PNG en `…/render/` (1366×768). Generador: `gen/gen.py` (ejecuta los de T-PC5-04 y T-PC5-08 sin que guarden nada y cambia solo lo nuevo). Render: `make lienzo FRONTEND=/home/arod/Projects/pos/frontend LIENZO=../pos-rediseno/bocetos/T-PC6-13 PANTALLAS="ProductoFotoCajero ProductoFotoSinPermiso ProductoFotoTope ConciliacionNuevasFilas ConciliacionNuevasFilasTodos"`. **Para aprobar** (pantallas secundarias: Dueño o Dueño delegado).
+5 bocetos en `../pos-rediseno/bocetos/T-PC6-13/project/<Nombre>.dc.html`; PNG en `…/render/` (1366×768). Generador: `gen/gen.py` (ejecuta los de T-PC5-04 y T-PC5-08 sin que guarden nada y cambia solo lo nuevo). Render: `make lienzo FRONTEND=/home/arod/Projects/pos/frontend LIENZO=../pos-rediseno/bocetos/T-PC6-13 PANTALLAS="ProductoFotoCajero ProductoFotoSinPermiso ProductoFotoTope ConciliacionNuevasFilas ConciliacionNuevasFilasTodos"`. **Aprobado por el Dueño (2026-12-16) con los ajustes de abajo, ya aplicados.**
 
 | Artboard | Estado | Base aprobada |
 | :--- | :--- | :--- |
@@ -13,7 +13,8 @@
 Guía: 3.1 (deshabilitado con el motivo, peligro secundario), 3.4 (tabla con botones por fila), 3.9 (aviso de una línea y de dos líneas). Sin patrones nuevos.
 
 ## Textos
-- Contrato (`02-plan.md` → «Contrato de la API»), tal cual: «Esto lo puede hacer solo el Dueño.», «Llegaste al tope de fondos quitados de hoy. Probá mañana.», «El pago tiene más de un comprobante vigente.», «El comprobante pertenece a otro CUIT que la cuenta del pago.».
+- Contrato (`02-plan.md` → «Contrato de la API»), tal cual: «Esto lo puede hacer solo el Dueño.», «Llegaste al tope de fondos quitados de hoy. Probá mañana.».
+- Cambiados respecto del contrato (decisión del Dueño): `doble_comprobante` se muestra «Pago con dos facturas» (el contrato dice «El pago tiene más de un comprobante vigente.») y `cuit_distinto`, «Factura de otro CUIT» («El comprobante pertenece a otro CUIT que la cuenta del pago.»); la pantalla los pone por `tipo`.
 - Ya aprobados: «Revisar», «Venta 0379», «Subir foto», «Sacar con la webcam», «Quitar fondo», «Quitar foto», «Sesión: Ana (Cajero)». Propios: ninguno.
 
 ## Decisiones
@@ -21,9 +22,9 @@ Guía: 3.1 (deshabilitado con el motivo, peligro secundario), 3.4 (tabla con bot
 2. **Resto de la ficha del Cajero** como T-PC4-02 (decisión 6): sin «Compras» en el menú y sin historial de precios. Costo, «Calcular con el margen de la categoría» y «Dar de baja» quedaron como en la base: no son de esta tarea.
 3. **403:** aviso rojo de una línea arriba de la ficha, como los demás errores de la foto. Solo se ve si el operador cambió con la ficha abierta; después el botón ya no está.
 4. **Tope del día:** aviso ámbar en el lugar de la línea de Google (decisión del Dueño) y «Quitar fondo» apagado hasta volver a abrir la ficha. No reintenta solo.
-5. **Conciliación:** las dos filas usan el texto del contrato como título, «Venta 0000» debajo y «Revisar ›», que lleva a comprobantes. Mismo patrón que las demás.
+5. **Conciliación:** las dos filas llevan un título corto como las otras siete, «Venta 0000» debajo y «Revisar ›», que lleva a comprobantes. Mismo patrón que las demás.
 
-## Preguntas
-1. Los dos textos nuevos son frases con punto y los otros siete son títulos cortos («Pago sin factura»). Con «Todos», el de otro CUIT se corta con «…» (`ConciliacionNuevasFilasTodos`). Sugiero «Pago con dos facturas» y «Factura de otro CUIT» (cambia un texto del contrato).
-2. El contrato no trae los números de los comprobantes ni el otro CUIT: la fila no los muestra. Si hacen falta, hay que pedirlos al backend. Sugiero dejarlo así.
-3. ¿La ficha del Cajero muestra el costo? Hoy la pantalla no distingue; no lo toqué. Sugiero resolverlo con T-PC4-02.
+## Decisiones del Dueño (2026-12-16)
+1. Los títulos son «Pago con dos facturas» y «Factura de otro CUIT»; con «Todos» ya no se cortan.
+2. La fila no muestra los números de los comprobantes ni el otro CUIT (el contrato no los trae).
+3. Si la ficha del Cajero muestra el costo queda para T-PC4-02.

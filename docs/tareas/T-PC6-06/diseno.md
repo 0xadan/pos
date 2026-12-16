@@ -32,8 +32,5 @@ Base: `Conciliacion` (ítem propio en Gestión, segmentado, tabla con botón por
 ## Textos del contrato o de la entrada (tal cual)
 «La fecha desde no puede ser posterior a la fecha hasta.» (contrato) · «No hay acciones en ese período.» (entrada, con punto final) · «Ana», «Dueño», «Caja PC» y el detalle `motivo: Vencido`, `monto_centavos: 120000` (ejemplo del contrato; las demás claves son las reales de `devolucion.go`).
 
-## Preguntas
-1. Detalle tal cual llega: se ven códigos como «VENTA» y «EFECTIVO», y «Total: No». ¿Alcanza o querés un detalle escrito por acción? Sugerencia: alcanza por ahora; lo otro son unas 45 plantillas.
-2. ¿Los rótulos propuestos van? «Cajón sin venta» repite el del informe de control.
-3. ¿Hace falta la columna «Dispositivo» mientras haya una sola caja? La entrada la pide; quedó.
-4. Textos míos, ¿van?: «Auditoría», «Autorizó», «Detalle», «Ver más», «Todas», «Todos», «De baja», «No se pudo cargar la auditoría.».
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador: El detalle se muestra tal cual llega. La columna «Dispositivo» queda. Los rótulos de acciones propuestos quedan aprobados. El Cajero no ve «Control».
