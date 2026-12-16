@@ -122,8 +122,9 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
-	// FijarNotaVencimiento guarda la nota (nil = sin nota); no toca el resto del producto.
-	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string) error
+	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
+	// no toca precios ni precio_actualizado_en.
+	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error
 	// ListarDesactualizados: activos NORMAL/PESABLE con precio_actualizado_en < desde, el más viejo primero.
 	ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]ProductoDesactualizado, error)
 	ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error)

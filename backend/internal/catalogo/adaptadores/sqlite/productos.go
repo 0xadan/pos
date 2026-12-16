@@ -467,10 +467,11 @@ func (*Repositorio) FijarFoto(ctx context.Context, q db.Ejecutor, id int64, ante
 	return n == 1, err
 }
 
-// FijarNotaVencimiento guarda la nota de vencimiento (nil = sin nota) sin tocar
-// nada más del producto (RF-36).
-func (*Repositorio) FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string) error {
-	return unaFila(q.ExecContext(ctx, "UPDATE producto SET nota_vencimiento = ? WHERE id = ?", texto(nota), id))
+// FijarNotaVencimiento guarda la nota de vencimiento (nil = sin nota) y marca
+// updated_at (sincronización por diferencias, RF-24); no toca precios ni la
+// fecha del precio (RF-36).
+func (*Repositorio) FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error {
+	return unaFila(q.ExecContext(ctx, "UPDATE producto SET nota_vencimiento = ?, updated_at = ? WHERE id = ?", texto(nota), db.Fecha(ahora), id))
 }
 
 const condicionDesactualizados = `FROM producto p

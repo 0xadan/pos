@@ -20,6 +20,7 @@
 package servicio_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -315,6 +316,10 @@ func TestNotaVencimiento_GuardarYBorrar(t *testing.T) {
 	if n := len(e.historial(p.ID)); n != 0 {
 		t.Errorf("historial = %d filas; la nota no es un precio", n)
 	}
+	// RF-24: la nota marca updated_at para la sincronización por diferencias.
+	if got := e.leer(p.ID); !got.UpdatedAt.Equal(inicio.Add(2 * unDia)) {
+		t.Errorf("updated_at = %v; quiero %v (la nota marca el cambio)", got.UpdatedAt, inicio.Add(2*unDia))
+	}
 
 	// PUT completo (datosDe no trae la nota), con y sin cambio de precio.
 	e.reloj.Avanzar(unDia)
@@ -372,4 +377,36 @@ func TestNotaVencimiento_GuardarYBorrar(t *testing.T) {
 	e.cambiarNota(p.ID, ptr(strings.Repeat("ñ", 120)))
 	_, err = e.svc.CambiarNotaVencimiento(conCaja(t), 9999, ptr("Vence 1/1"))
 	quiereCodigo(t, err, "no_existe")
+}
+
+// RF-45: el servicio valida desde y limite por su cuenta (no solo el handler HTTP).
+func TestDesactualizados_ValidaPaginado(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.conX(30)
+	for _, c := range []struct{ desde, limite int }{{0, 0}, {-1, 10}, {0, -1}} {
+		_, err := e.svc.PreciosDesactualizados(conCaja(t), c.desde, c.limite)
+		var de *dominio.Error
+		if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos || de.Mensaje != "Ese número no es válido." {
+			t.Errorf("desde=%d limite=%d: err = %v; quiero datos_invalidos «Ese número no es válido.»", c.desde, c.limite, err)
+		}
+	}
+}
+
+// RF-45: sin función o con X no positivo, el servicio usa 30 días (el valor de config/features.json).
+func TestDesactualizados_XPorDefecto(t *testing.T) {
+	for _, f := range []func() int{nil, func() int { return 0 }, func() int { return -5 }} {
+		e := nuevoEntorno(t, true)
+		if f != nil {
+			e.svc.FijarDiasPrecioDesactualizado(f)
+		}
+		e.arroz()
+		e.reloj.Avanzar(30 * unDia)
+		if l := e.lista(0, 100); l.Dias != 30 || l.Total != 0 {
+			t.Errorf("a los 30 días exactos: %+v; quiero Dias 30 y vacía", l)
+		}
+		e.reloj.Avanzar(time.Millisecond)
+		if l := e.lista(0, 100); l.Dias != 30 || l.Total != 1 {
+			t.Errorf("a los 30 días + 1 ms: %+v; quiero Dias 30 y 1 producto", l)
+		}
+	}
 }

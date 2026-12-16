@@ -88,7 +88,7 @@ func (s *Servicio) CambiarNotaVencimiento(ctx context.Context, id int64, nota *s
 		if _, err := s.repo.LeerProducto(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := s.repo.FijarNotaVencimiento(ctx, tx, id, n); err != nil {
+		if err := s.repo.FijarNotaVencimiento(ctx, tx, id, n, s.ahora()); err != nil {
 			return err
 		}
 		p, err = s.repo.LeerProducto(ctx, tx, id)
