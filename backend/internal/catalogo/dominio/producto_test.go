@@ -6,6 +6,7 @@
 package dominio_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -331,4 +332,73 @@ func TestValidarProducto_TopeMaximoImportes(t *testing.T) {
 			quiereCodigo(t, err, "datos_invalidos")
 		})
 	}
+}
+
+// RF-36, 7.2 (PRODUCTO.nota_vencimiento): texto libre de 1 a 120 letras.
+// Se recorta; vacío o solo espacios = sin nota (nil); sin caracteres de control.
+func TestValidarNotaVencimiento(t *testing.T) {
+	_ = dominio.Producto{}.NotaVencimiento // campo *string en la entidad
+	var _ *string = dominio.Producto{}.NotaVencimiento
+
+	ok := []struct {
+		nombre, entra string
+		quiero        *string
+	}{
+		{"nota normal", "Vence 20/1, 6 unidades", ptr("Vence 20/1, 6 unidades")},
+		{"se recorta", "  vence 20/1  ", ptr("vence 20/1")},
+		{"vacía borra", "", nil},
+		{"solo espacios borra", "   \t ", nil},
+		{"120 runas con acentos", strings.Repeat("é", 120), ptr(strings.Repeat("é", 120))},
+		{"1 letra", "x", ptr("x")},
+	}
+	for _, c := range ok {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarNotaVencimiento(&c.entra)
+			if err != nil {
+				t.Fatalf("error inesperado: %v", err)
+			}
+			switch {
+			case c.quiero == nil && got != nil:
+				t.Errorf("got %q; quiero nil", *got)
+			case c.quiero != nil && (got == nil || *got != *c.quiero):
+				t.Errorf("got %v; quiero %q", got, *c.quiero)
+			}
+		})
+	}
+	t.Run("nil entra, nil sale", func(t *testing.T) {
+		got, err := dominio.ValidarNotaVencimiento(nil)
+		if err != nil || got != nil {
+			t.Errorf("= %v, %v; quiero nil, nil", got, err)
+		}
+	})
+
+	mal := map[string]string{
+		"121 runas":      strings.Repeat("é", 121),
+		"salto de línea": "Vence 20/1\nsegunda línea",
+		"nulo":           "Vence\x00 20/1",
+		"tabulación":     "Vence\t20/1",
+	}
+	for nombre, entra := range mal {
+		t.Run("inválida "+nombre, func(t *testing.T) {
+			got, err := dominio.ValidarNotaVencimiento(&entra)
+			if err == nil {
+				t.Fatalf("aceptó %q", entra)
+			}
+			if got != nil {
+				t.Errorf("devolvió %q junto con el error", *got)
+			}
+			var e *dominio.Error
+			if !errors.As(err, &e) || e.Codigo != dominio.CodigoDatosInvalidos {
+				t.Errorf("error = %v; quiero código datos_invalidos", err)
+			}
+		})
+	}
+	t.Run("mensaje del largo", func(t *testing.T) {
+		largo := strings.Repeat("a", 121)
+		_, err := dominio.ValidarNotaVencimiento(&largo)
+		var e *dominio.Error
+		if !errors.As(err, &e) || e.Mensaje != "La nota de vencimiento puede tener hasta 120 letras." {
+			t.Errorf("error = %v", err)
+		}
+	})
 }
