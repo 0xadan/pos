@@ -15,6 +15,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Notas para el diseño: estados (vacío, sin red, error), textos, lo que el Dueño ve.
 ```
 
+- Cambio de diseño aprobado por el Dueño (2026-12-15): el modal de PIN (`components/configuracion/ModalPIN.svelte` y sus usos, `motivo: { para, que }`) pasa a una sola línea con mayúscula («Descuento al ticket», «Datos del cliente»); se saca el «Para…». Se aplica en todas las pantallas al programar en `modo: frontend` (guía Mostrador §3.7).
+
 ## T-PC4-03 — Backup a Google Drive
 - Pantalla o sección: sección «Backup en Google Drive» dentro de Configuración (`components/configuracion/BackupDrive.svelte`, montada en `views/Configuracion.svelte`).
 - Rutas: `GET /api/backups`, `POST /api/backups/{id}/reintentar`, `GET /api/backups/drive`, `POST /api/backups/drive/conectar`, `POST /api/backups/drive/conectar/cancelar`, `POST /api/backups/drive/desconectar`.
