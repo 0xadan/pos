@@ -328,10 +328,14 @@ func (*Repositorio) LimpiarCarpeta(ctx context.Context, q db.Ejecutor, ahora tim
 func (*Repositorio) UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error) {
 	var id int64
 	var fila sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT t.id, COALESCE(b.id, (SELECT a.id FROM log_auditoria a
-		WHERE a.accion = 'RESTAURAR_BACKUP' AND a.fecha_hora >= t.cierre LIMIT 1))
-		FROM caja_turno t LEFT JOIN backup b ON b.turno_id = t.id
-		WHERE t.estado = 'CERRADO' ORDER BY t.cierre DESC, t.id DESC LIMIT 1`).Scan(&id, &fila)
+	// Primero el ultimo turno cerrado y recien despues su backup y la auditoria: con la
+	// subconsulta en la lista de columnas, SQLite la evaluaba por cada turno cerrado antes de
+	// ordenar (RENDIMIENTO-PC-6, I4: 1.000 turnos sin fila tardaban mas de 10 s al arrancar).
+	err := q.QueryRowContext(ctx, `WITH ultimo AS (SELECT id, cierre FROM caja_turno
+		WHERE estado = 'CERRADO' ORDER BY cierre DESC, id DESC LIMIT 1)
+		SELECT u.id, COALESCE((SELECT b.id FROM backup b WHERE b.turno_id = u.id LIMIT 1),
+			(SELECT a.id FROM log_auditoria a WHERE a.accion = 'RESTAURAR_BACKUP' AND a.fecha_hora >= u.cierre LIMIT 1))
+		FROM ultimo u`).Scan(&id, &fila)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
