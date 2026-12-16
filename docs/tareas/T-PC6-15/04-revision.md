@@ -17,3 +17,8 @@ Revisores: alcance, datos, pagos, dinero, fiscal, pruebas
 Mutaciones (revisor-pruebas): 6, 0 vivas. No mutó la migración; `pago_clave_solicitud_test.go` prueba el trigger y, con el trigger afuera, el índice único.
 
 Fuera de la tarea: `motores_test.py` fallaba dentro de un carril también en `605c659`. Se le dio un `TMPDIR` propio a la prueba; el freno no se tocó.
+
+## Ronda 2 (sobre 574fc71): 0 bloqueantes, 0 importantes
+- fiscal: el arreglo del hallazgo 1 cierra el caso y no toca el reintento idéntico; la prueba falla si se revierte. Menor: `sinTope` usa la configuración del momento del reintento (el tope no cambia con el proceso en marcha): sin cambio.
+
+Revisores: alcance, datos, pagos, dinero, fiscal, pruebas
