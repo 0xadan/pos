@@ -191,6 +191,9 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 				return err
 			}
 		}
+		if err := s.sumarCompraStockTx(ctx, tx, quien, id, items); err != nil {
+			return err
+		}
 		nueva = true
 		c, err = s.repo.LeerCompra(ctx, tx, id)
 		return err

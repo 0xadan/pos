@@ -26,22 +26,29 @@ func Nuevo(svc *catservicio.Servicio) *Adaptador {
 	return &Adaptador{svc: svc}
 }
 
-func aProductoTicket(pv catservicio.ProductoParaVenta) dominio.ProductoTicket {
+func aProductoTicket(pv catservicio.ProductoParaVenta, stockGlobal bool) dominio.ProductoTicket {
+	efectivo := catdominio.ControlaStockEfectivo(stockGlobal, pv.Producto.ControlaStock, pv.Producto.CategoriaControlaStock, pv.Producto.Tipo)
+	var saldo dinero.Milesimas
+	if efectivo {
+		saldo = pv.Producto.StockMilesimas
+	}
 	return dominio.ProductoTicket{
-		ProductoID:          pv.Producto.ID,
-		RubroID:             pv.RubroID,
-		RubroNombre:         pv.RubroNombre,
-		CategoriaNombre:     pv.CategoriaNombre,
-		Nombre:              pv.Producto.Nombre,
-		Tipo:                string(pv.Producto.Tipo),
-		CodigoGenerico:      pv.Producto.CodigoGenerico,
-		PLU:                 pv.Producto.PLU,
-		PrecioVentaCentavos: pv.Producto.PrecioVentaCentavos,
-		PrecioKgCentavos:    pv.Producto.PrecioKgCentavos,
-		CostoCentavos:       pv.Producto.CostoCentavos,
-		CostoReal:           pv.Producto.CostoReal,
-		UnidadesPorPack:     pv.UnidadesPorPack,
-		PrecioPackCentavos:  pv.PrecioPackCentavos,
+		ControlaStockEfectivo: efectivo,
+		StockMilesimas:        saldo,
+		ProductoID:            pv.Producto.ID,
+		RubroID:               pv.RubroID,
+		RubroNombre:           pv.RubroNombre,
+		CategoriaNombre:       pv.CategoriaNombre,
+		Nombre:                pv.Producto.Nombre,
+		Tipo:                  string(pv.Producto.Tipo),
+		CodigoGenerico:        pv.Producto.CodigoGenerico,
+		PLU:                   pv.Producto.PLU,
+		PrecioVentaCentavos:   pv.Producto.PrecioVentaCentavos,
+		PrecioKgCentavos:      pv.Producto.PrecioKgCentavos,
+		CostoCentavos:         pv.Producto.CostoCentavos,
+		CostoReal:             pv.Producto.CostoReal,
+		UnidadesPorPack:       pv.UnidadesPorPack,
+		PrecioPackCentavos:    pv.PrecioPackCentavos,
 	}
 }
 
@@ -90,7 +97,7 @@ func (a *Adaptador) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecuto
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // BuscarActivoPorReferencia busca un producto activo por referencia.
@@ -102,7 +109,7 @@ func (a *Adaptador) BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // BuscarActivoPorGenerico busca un producto activo por código genérico (01–09).
@@ -114,7 +121,7 @@ func (a *Adaptador) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, 
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // BuscarActivoPorPLU busca un producto activo por PLU (100–399).
@@ -126,7 +133,7 @@ func (a *Adaptador) BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu i
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // BuscarActivoPorID busca un producto activo por ID.
@@ -138,7 +145,7 @@ func (a *Adaptador) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // BuscarActivoPackPorID busca un producto activo por ID en su forma de pack.
@@ -150,7 +157,7 @@ func (a *Adaptador) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id
 	if !ok {
 		return dominio.ProductoTicket{}, false, nil
 	}
-	return aProductoTicket(pv), true, nil
+	return aProductoTicket(pv, a.svc.StockGlobal()), true, nil
 }
 
 // ListarProductosPanel lista los genéricos y pesables activos del catálogo para armar el panel lateral.
@@ -222,21 +229,23 @@ func (a *Adaptador) BuscarProductos(ctx context.Context, q db.Ejecutor, f domini
 	out := dominio.ResultadoBusqueda{Filas: make([]dominio.FilaBusqueda, 0, len(r.Filas)), HayMas: r.HayMas}
 	for _, fl := range r.Filas {
 		out.Filas = append(out.Filas, dominio.FilaBusqueda{
-			ProductoID:          fl.ProductoID,
-			Nombre:              fl.Nombre,
-			Marca:               fl.Marca,
-			Tipo:                string(fl.Tipo),
-			PrecioVentaCentavos: fl.PrecioVentaCentavos,
-			PrecioKgCentavos:    fl.PrecioKgCentavos,
-			CodigoGenerico:      fl.CodigoGenerico,
-			PLU:                 fl.PLU,
-			Referencia:          fl.Referencia,
-			Codigo:              fl.Codigo,
-			CodigoExacto:        fl.CodigoExacto,
-			UnidadesPorPack:     fl.UnidadesPorPack,
-			PrecioPackCentavos:  fl.PrecioPackCentavos,
-			RubroNombre:         fl.RubroNombre,
-			CategoriaNombre:     fl.CategoriaNombre,
+			ControlaStockEfectivo: fl.ControlaStockEfectivo,
+			StockMilesimas:        fl.StockMilesimas,
+			ProductoID:            fl.ProductoID,
+			Nombre:                fl.Nombre,
+			Marca:                 fl.Marca,
+			Tipo:                  string(fl.Tipo),
+			PrecioVentaCentavos:   fl.PrecioVentaCentavos,
+			PrecioKgCentavos:      fl.PrecioKgCentavos,
+			CodigoGenerico:        fl.CodigoGenerico,
+			PLU:                   fl.PLU,
+			Referencia:            fl.Referencia,
+			Codigo:                fl.Codigo,
+			CodigoExacto:          fl.CodigoExacto,
+			UnidadesPorPack:       fl.UnidadesPorPack,
+			PrecioPackCentavos:    fl.PrecioPackCentavos,
+			RubroNombre:           fl.RubroNombre,
+			CategoriaNombre:       fl.CategoriaNombre,
 		})
 	}
 	return out, nil

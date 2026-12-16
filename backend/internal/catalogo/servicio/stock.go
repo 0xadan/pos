@@ -1,0 +1,323 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/sesion"
+)
+
+// Stock opcional (RF-19, RN-05, T-PC6-04). El saldo vive en producto.stock_milesimas y solo lo mueve un movimiento
+// de movimiento_stock (de solo agregado); nada de esto bloquea una venta, una devolución ni una compra.
+
+// ControlStock es lo que hace falta para decidir y encadenar un movimiento de un producto.
+type ControlStock struct {
+	Activo         bool
+	Tipo           dominio.Tipo
+	Marca          bool
+	MarcaCategoria bool
+	Saldo          dinero.Milesimas
+}
+
+// ConStockGlobal fija cómo se lee el interruptor stock_control_global en cada movimiento y lectura (sin reinicio).
+// Sin función, el control global está apagado. Se llama al armar.
+func (s *Servicio) ConStockGlobal(f func() bool) { s.stockGlobalFn.Store(&f) }
+
+// StockGlobal dice si el interruptor global del control de stock está prendido.
+func (s *Servicio) StockGlobal() bool {
+	if f := s.stockGlobalFn.Load(); f != nil && *f != nil {
+		return (*f)()
+	}
+	return false
+}
+
+// completarStock calcula si el control del producto es efectivo; el saldo se informa solo en ese caso.
+func (s *Servicio) completarStock(p dominio.Producto) dominio.Producto {
+	p.ControlaStockEfectivo = dominio.ControlaStockEfectivo(s.StockGlobal(), p.ControlaStock, p.CategoriaControlaStock, p.Tipo)
+	return p
+}
+
+// resolverMarca decide el valor de controla_stock de un producto o categoría: nil o igual al actual lo conserva; un
+// valor distinto lo cambia solo el Dueño verificado (sin PIN). Sin operador en el contexto (workers, importador) pasa.
+func resolverMarca(ctx context.Context, actual bool, pedido *bool) (bool, error) {
+	if pedido == nil || *pedido == actual {
+		return actual, nil
+	}
+	if op, ok := operador.De(ctx); ok {
+		if op.Rol != operador.RolDueno {
+			return actual, dominio.ErrControlStockSoloDueno
+		}
+		if !op.DuenoVerificado {
+			return actual, dominio.ErrControlStockSinVerificar
+		}
+	}
+	return *pedido, nil
+}
+
+// LineaMovimientoStock es una línea de venta, devolución o compra que mueve stock de un producto.
+type LineaMovimientoStock struct {
+	ProductoID  int64
+	ItemVentaID int64
+	// Delta es negativo al vender y positivo al devolver o comprar.
+	Delta dinero.Milesimas
+}
+
+// quienMueve es el usuario y el dispositivo que quedan en el movimiento: el operador (o el Dueño si no hay) y la
+// sesión (nil si no hay). No falla por falta de sesión: un movimiento nunca frena una operación.
+func (s *Servicio) quienMueve(ctx context.Context, tx db.Ejecutor) (Actor, error) {
+	var a Actor
+	if d, ok := sesion.DispositivoDe(ctx); ok {
+		a.DispositivoID = d.ID
+	}
+	if a.UsuarioID = operador.ID(ctx, 0); a.UsuarioID != 0 {
+		return a, nil
+	}
+	u, _, err := s.repo.Dueno(ctx, tx)
+	if err != nil {
+		return a, fmt.Errorf("stock: usuario del movimiento: %w", err)
+	}
+	a.UsuarioID = u
+	return a, nil
+}
+
+// mover inserta un movimiento (el saldo anterior es el vigente, que el trigger de la base verifica). Si el saldo
+// nuevo no se puede calcular o sale del tope de la base, la línea se saltea con un aviso (nunca aborta).
+func (s *Servicio) mover(ctx context.Context, tx db.Ejecutor, quien Actor, tipo string, ctl ControlStock,
+	m dominio.MovimientoStock) error {
+	if m.DeltaMilesimas == 0 {
+		return nil
+	}
+	nuevo, ok := dominio.NuevoSaldo(ctl.Saldo, m.DeltaMilesimas)
+	if !ok {
+		slog.Warn("stock: la línea sale del tope y se saltea", "tipo", tipo, "producto_id", m.ProductoID,
+			"saldo_milesimas", int64(ctl.Saldo), "delta_milesimas", int64(m.DeltaMilesimas))
+		return nil
+	}
+	m.Tipo, m.StockAnteriorMilesimas, m.StockNuevoMilesimas = tipo, ctl.Saldo, nuevo
+	m.UsuarioID = quien.UsuarioID
+	if quien.DispositivoID != 0 {
+		d := quien.DispositivoID
+		m.DispositivoID = &d
+	}
+	m.CreatedAt = s.ahora()
+	if _, err := s.repo.InsertarMovimientoStock(ctx, tx, m); err != nil {
+		return fmt.Errorf("stock: insertar movimiento: %w", err)
+	}
+	return nil
+}
+
+// leerControl lee el control del producto; ok=false si no existe (la línea se saltea).
+func (s *Servicio) leerControl(ctx context.Context, tx db.Ejecutor, productoID int64) (ControlStock, bool, error) {
+	ctl, err := s.repo.LeerControlStock(ctx, tx, productoID)
+	if errors.Is(err, dominio.ErrNoExiste) {
+		slog.Warn("stock: producto inexistente, se saltea", "producto_id", productoID)
+		return ctl, false, nil
+	}
+	return ctl, err == nil, err
+}
+
+// MoverStockTx descuenta la venta: un movimiento VENTA por línea (idempotente por ítem), solo de los productos con
+// control efectivo, dentro de la transacción de quien llama. Nunca falla por stock.
+func (s *Servicio) MoverStockTx(ctx context.Context, tx db.Ejecutor, lineas []LineaMovimientoStock) error {
+	if !s.StockGlobal() || len(lineas) == 0 {
+		return nil
+	}
+	var (
+		quien    Actor
+		resuelto bool
+	)
+	for _, l := range lineas {
+		ya, err := s.repo.ExisteMovimientoVenta(ctx, tx, l.ItemVentaID)
+		if err != nil {
+			return err
+		}
+		if ya {
+			continue
+		}
+		ctl, ok, err := s.leerControl(ctx, tx, l.ProductoID)
+		if err != nil {
+			return err
+		}
+		if !ok || !dominio.ControlaStockEfectivo(true, ctl.Marca, ctl.MarcaCategoria, ctl.Tipo) {
+			continue
+		}
+		if !resuelto {
+			if quien, err = s.quienMueve(ctx, tx); err != nil {
+				return err
+			}
+			resuelto = true
+		}
+		item := l.ItemVentaID
+		if err := s.mover(ctx, tx, quien, dominio.MovStockVenta, ctl,
+			dominio.MovimientoStock{ProductoID: l.ProductoID, ItemVentaID: &item, DeltaMilesimas: l.Delta}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReponerDevolucionTx repone lo devuelto: un movimiento DEVOLUCION por ítem (idempotente por devolución e ítem),
+// solo si ese ítem tuvo su movimiento VENTA, aunque hoy el control esté apagado. Nunca falla por stock.
+func (s *Servicio) ReponerDevolucionTx(ctx context.Context, tx db.Ejecutor, devolucionID int64, lineas []LineaMovimientoStock) error {
+	var (
+		quien    Actor
+		resuelto bool
+	)
+	for _, l := range lineas {
+		hubo, err := s.repo.ExisteMovimientoVenta(ctx, tx, l.ItemVentaID)
+		if err != nil {
+			return err
+		}
+		if !hubo {
+			continue
+		}
+		ya, err := s.repo.ExisteMovimientoDevolucion(ctx, tx, devolucionID, l.ItemVentaID)
+		if err != nil {
+			return err
+		}
+		if ya {
+			continue
+		}
+		ctl, ok, err := s.leerControl(ctx, tx, l.ProductoID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		if !resuelto {
+			if quien, err = s.quienMueve(ctx, tx); err != nil {
+				return err
+			}
+			resuelto = true
+		}
+		item, dev := l.ItemVentaID, devolucionID
+		if err := s.mover(ctx, tx, quien, dominio.MovStockDevolucion, ctl,
+			dominio.MovimientoStock{ProductoID: l.ProductoID, ItemVentaID: &item, DevolucionID: &dev, DeltaMilesimas: l.Delta}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sumarCompraStockTx suma lo comprado: un movimiento COMPRA por producto (las líneas repetidas se juntan), solo con
+// control efectivo. La cantidad ya viene en unidades (packs × unidades por pack): no se multiplica de nuevo.
+func (s *Servicio) sumarCompraStockTx(ctx context.Context, tx db.Ejecutor, quien Actor, compraID int64, items []dominio.ItemCompra) error {
+	if !s.StockGlobal() {
+		return nil
+	}
+	var orden []int64
+	total := map[int64]dinero.Milesimas{}
+	for _, it := range items {
+		if _, ok := total[it.ProductoID]; !ok {
+			orden = append(orden, it.ProductoID)
+		}
+		suma, ok := dominio.NuevoSaldo(total[it.ProductoID], it.Cantidad)
+		if !ok {
+			slog.Warn("stock: la compra de un producto sale del tope y se saltea", "producto_id", it.ProductoID)
+			total[it.ProductoID] = 0
+			continue
+		}
+		total[it.ProductoID] = suma
+	}
+	for _, id := range orden {
+		ya, err := s.repo.ExisteMovimientoCompra(ctx, tx, compraID, id)
+		if err != nil {
+			return err
+		}
+		if ya {
+			continue
+		}
+		ctl, ok, err := s.leerControl(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !ok || !dominio.ControlaStockEfectivo(true, ctl.Marca, ctl.MarcaCategoria, ctl.Tipo) {
+			continue
+		}
+		c := compraID
+		if err := s.mover(ctx, tx, quien, dominio.MovStockCompra, ctl,
+			dominio.MovimientoStock{ProductoID: id, CompraID: &c, DeltaMilesimas: total[id]}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PedidoAjusteStock es la corrección manual del stock de un producto (solo el Dueño verificado).
+type PedidoAjusteStock struct {
+	ClaveSolicitud         string
+	StockAnteriorMilesimas dinero.Milesimas
+	StockNuevoMilesimas    dinero.Milesimas
+	Motivo                 string
+}
+
+// AjustarStock corrige el saldo con un movimiento AJUSTE (usuario, dispositivo, motivo, anterior y nuevo quedan en
+// el registro; RN-21 no lo lista: sin PIN ni LOG_AUDITORIA). nuevo es false si la clave ya se había usado con los
+// mismos datos (devuelve el primero).
+func (s *Servicio) AjustarStock(ctx context.Context, productoID int64, p PedidoAjusteStock) (m dominio.MovimientoStock, nuevo bool, err error) {
+	if op, ok := operador.De(ctx); !ok || op.Rol != operador.RolDueno || !op.DuenoVerificado {
+		return m, false, dominio.ErrDuenoSinVerificar
+	}
+	p.Motivo = strings.TrimSpace(p.Motivo)
+	if p.ClaveSolicitud == "" {
+		return m, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		quien, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		previo, ok, err := s.repo.LeerAjusteStock(ctx, tx, p.ClaveSolicitud)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if previo.ProductoID != productoID || previo.StockAnteriorMilesimas != p.StockAnteriorMilesimas ||
+				previo.StockNuevoMilesimas != p.StockNuevoMilesimas || previo.Motivo != p.Motivo {
+				return dominio.ErrSolicitudRepetida
+			}
+			m = previo
+			return nil
+		}
+		ctl, err := s.repo.LeerControlStock(ctx, tx, productoID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case !ctl.Activo:
+			return dominio.ErrProductoDeBaja
+		case !dominio.ControlaStockEfectivo(s.StockGlobal(), ctl.Marca, ctl.MarcaCategoria, ctl.Tipo):
+			return dominio.ErrStockNoControlado
+		case ctl.Saldo != p.StockAnteriorMilesimas:
+			return dominio.ErrStockCambio
+		}
+		if err := dominio.ValidarAjusteStock(ctl.Saldo, p.StockNuevoMilesimas, p.Motivo); err != nil {
+			return err
+		}
+		disp := quien.DispositivoID
+		m = dominio.MovimientoStock{
+			ProductoID: productoID, Tipo: dominio.MovStockAjuste,
+			DeltaMilesimas:         p.StockNuevoMilesimas - ctl.Saldo,
+			StockAnteriorMilesimas: ctl.Saldo, StockNuevoMilesimas: p.StockNuevoMilesimas,
+			UsuarioID: quien.UsuarioID, DispositivoID: &disp,
+			Motivo: p.Motivo, ClaveSolicitud: p.ClaveSolicitud, CreatedAt: s.ahora(),
+		}
+		if m.ID, err = s.repo.InsertarMovimientoStock(ctx, tx, m); err != nil {
+			return err
+		}
+		nuevo = true
+		return nil
+	})
+	if err != nil {
+		return dominio.MovimientoStock{}, false, fmt.Errorf("ajustar stock del producto %d: %w", productoID, err)
+	}
+	return m, nuevo, nil
+}

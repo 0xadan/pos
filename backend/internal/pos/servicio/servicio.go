@@ -362,6 +362,7 @@ type Servicio struct {
 	cobros          RegistradorCobros
 	devoluciones    RegistradorDevoluciones
 	pagos           Pagos
+	stock           Stock // RF-19: nil = no mueve stock
 	pin             VerificadorPIN
 	outbox          PublicadorOutbox
 	reloj           reloj.Reloj
@@ -452,6 +453,12 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 		impresionModo:    impresionModo,
 		impresionDefault: impresionDefault,
 	}
+}
+
+// ConStock configura el puerto Stock (RF-19). Sin puerto, ni las ventas ni las devoluciones mueven stock.
+func (s *Servicio) ConStock(st Stock) *Servicio {
+	s.stock = st
+	return s
 }
 
 // ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.

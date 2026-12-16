@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — implementación |
-| Próximo paso | F3 tandas de 02-plan.md «Tandas de F3» (qa-pruebas → dev-backend) |
+| Próximo paso | F3 docs (ADR 0071, propuesta 0046, ideas, CHANGELOG, FRONTEND-PENDIENTE) → F4 revisores |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con cambios del abogado del diablo) |
 | Commit base | 2c4fe028235dafd919e4f6106a18465036e62a72 |
 | Etapa | PC-6 |
@@ -29,3 +29,5 @@
 | 2026-12-16 | Dueño delegado (fable) | F1 | Elegir: APROBADO, opciones conservadoras (ver Decisiones). |
 | 2026-12-16 | arquitecto | F2 | 02-plan.md (migración 0052_stock_opcional provisoria, ADR 0071, propuesta 0046). Riesgo alto. |
 | 2026-12-16 | Dueño delegado (fable) + abogado del diablo (fable) | F2 | Parada 1: vuelta 1 APROBADO / abogado CAMBIOS (7); vuelta 2 APROBADO. |
+| 2026-12-16 | qa-pruebas + dev-backend | F3 | Tandas 1–2 en verde (dominio, migración 0052_stock_opcional, flag editable). Pruebas de tandas 3–4 en rojo. |
+| 2026-12-16 | Claude Code (motor `claude`, carril c1, retoma) | F3 | Tandas 3–4 en verde (go test ./... y make lint); ajustadas TestCatalogo_Columnas y TestEsquema_TablasStrict a la migración 0052_stock_opcional. |

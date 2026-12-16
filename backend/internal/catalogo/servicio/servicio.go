@@ -246,6 +246,15 @@ type Repositorio interface {
 	ListarPagos(ctx context.Context, q db.Ejecutor, f FiltroPagos) ([]PagoFila, error)
 	// CerrarPago pasa un PENDIENTE a PAGADO o ANULADO; false si ya no es PENDIENTE.
 	CerrarPago(ctx context.Context, q db.Ejecutor, id int64, destino string, usuarioID int64, ahora time.Time) (bool, error)
+	// Stock opcional (T-PC6-04, RF-19). movimiento_stock es de solo agregado; el saldo lo fija la base.
+	// LeerControlStock da dominio.ErrNoExiste. LeerAjusteStock busca el AJUSTE de esa clave.
+	LeerControlStock(ctx context.Context, q db.Ejecutor, productoID int64) (ControlStock, error)
+	InsertarMovimientoStock(ctx context.Context, q db.Ejecutor, m dominio.MovimientoStock) (int64, error)
+	LeerAjusteStock(ctx context.Context, q db.Ejecutor, clave string) (dominio.MovimientoStock, bool, error)
+	ExisteMovimientoVenta(ctx context.Context, q db.Ejecutor, itemVentaID int64) (bool, error)
+	ExisteMovimientoDevolucion(ctx context.Context, q db.Ejecutor, devolucionID, itemVentaID int64) (bool, error)
+	ExisteMovimientoCompra(ctx context.Context, q db.Ejecutor, compraID, productoID int64) (bool, error)
+
 	// Listas de precios de corredores (T-PC6-01, RF-17). Solo agregado.
 	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
 	LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor, clave string) (c dominio.CargaLista, hash string, ok bool, err error)
@@ -316,6 +325,9 @@ type Servicio struct {
 
 	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
 	comercio atomic.Pointer[string]
+
+	// RF-19: lectura en vivo del interruptor stock_control_global.
+	stockGlobalFn atomic.Pointer[func() bool]
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado

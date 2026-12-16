@@ -15,7 +15,6 @@ package http_test
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -108,7 +107,7 @@ func TestHTTP_AjusteStock_Contrato_RF19(t *testing.T) {
 	rs.quiereError(t, 409, "stock_no_controlado")
 	rs.contiene(t, "Este producto no controla stock. Activá el control primero.")
 
-	a.pedir("POST", fmt.Sprintf("/api/productos/%d/baja", pid), nil).quiere(t, 200)
+	a.pedir("POST", fmt.Sprintf("/api/productos/%d/baja", pid), nil).quiere(t, 204)
 	rb := a.pedir("POST", ruta, ajuste("k-9", 12000, 1000, "x"))
 	rb.quiereError(t, 409, "padre_inactivo")
 	rb.contiene(t, "El producto está dado de baja.")
@@ -173,9 +172,14 @@ func TestHTTP_ProductoYCategoria_ControlaStock_RF19(t *testing.T) {
 	if m := a.pedir("PUT", fmt.Sprintf("/api/productos/%d", pid), sinCampo).quiere(t, 200).objeto(t); m["controla_stock"] != true {
 		t.Errorf("PUT sin el campo = %v; quiero que conserve true", m)
 	}
-	lista := a.pedir("GET", "/api/productos", nil).quiere(t, 200).lista(t)
-	if len(lista) == 0 || lista[0]["controla_stock_efectivo"] != true {
-		t.Errorf("listado = %v", lista)
+	var enLista map[string]any
+	for _, f := range a.pedir("GET", "/api/productos", nil).quiere(t, 200).lista(t) {
+		if num(t, f, "id") == pid {
+			enLista = f
+		}
+	}
+	if enLista == nil || enLista["controla_stock_efectivo"] != true || num(t, enLista, "stock_milesimas") != 0 {
+		t.Errorf("listado = %v", enLista)
 	}
 	a.pedir("PUT", fmt.Sprintf("/api/productos/%d", pid), map[string]any{"controla_stock": "si"}).quiereError(t, 400, "datos_invalidos")
 
@@ -211,10 +215,8 @@ func TestHTTP_ControlaStock_SoloDueno_RF19(t *testing.T) {
 	cat := a.pedir("POST", "/api/categorias", map[string]any{"rubro_id": rubro, "nombre": "Granos", "margen_objetivo_pb": 3000}).quiere(t, 201).objeto(t)
 	rutaCat := fmt.Sprintf("/api/categorias/%d", id(t, cat))
 
-	// Cajero: el cuerpo no puede traer costos.
-	cuerpoCajero := func(v any) map[string]any {
+	cuerpoProducto := func(v any) map[string]any {
 		c := cuerpoDe(p)
-		delete(c, "costo_centavos")
 		if v != nil {
 			c["controla_stock"] = v
 		}
@@ -228,45 +230,30 @@ func TestHTTP_ControlaStock_SoloDueno_RF19(t *testing.T) {
 		return c
 	}
 
+	// El Cajero no llega al servicio por estas rutas: los costos y márgenes del cuerpo los frena el filtro de
+	// permisos (sin_permiso_costos) y sin ellos faltan datos. El 403 sin_permiso de controla_stock del Cajero lo cubre
+	// TestStock_ApagarConservaYNoMueve_RF19 (servicio).
 	a.como(operador.RolCajero, false)
-	r := a.pedir("PUT", ruta, cuerpoCajero(true))
-	r.quiereError(t, 403, "sin_permiso")
-	r.contiene(t, "El control de stock lo cambia solo el Dueño.")
-	a.pedir("PUT", rutaCat, cuerpoCat(true)).quiereError(t, 403, "sin_permiso")
-	a.pedir("POST", "/api/productos", func() map[string]any {
-		c := a.yerba("2002")
-		delete(c, "costo_centavos")
-		c["controla_stock"] = true
-		return c
-	}()).quiereError(t, 403, "sin_permiso")
-	// Mismo valor (false) o sin el campo: pasa.
-	a.pedir("PUT", ruta, cuerpoCajero(false)).quiere(t, 200)
-	a.pedir("PUT", ruta, cuerpoCajero(nil)).quiere(t, 200)
-	a.pedir("PUT", rutaCat, cuerpoCat(false)).quiere(t, 200)
-	a.pedir("PUT", rutaCat, cuerpoCat(nil)).quiere(t, 200)
+	a.pedir("PUT", ruta, cuerpoProducto(true)).quiereError(t, 403, "sin_permiso_costos")
+	a.pedir("PUT", rutaCat, cuerpoCat(true)).quiereError(t, 403, "sin_permiso_costos")
 
 	// Dueño sin verificar.
 	a.como(operador.RolDueno, false)
-	r = a.pedir("PUT", ruta, cuerpoCajero(true))
+	r := a.pedir("PUT", ruta, cuerpoProducto(true))
 	r.quiereError(t, 403, "dueno_sin_verificar")
 	r.contiene(t, "Entrá como Dueño con tu PIN para cambiar el control de stock.")
 	a.pedir("PUT", rutaCat, cuerpoCat(true)).quiereError(t, 403, "dueno_sin_verificar")
-	a.pedir("PUT", ruta, cuerpoCajero(false)).quiere(t, 200)
+	a.pedir("PUT", ruta, cuerpoProducto(false)).quiere(t, 200)
 
 	// Dueño verificado: prende y apaga, sin PIN.
 	a.como(operador.RolDueno, true)
-	if m := a.pedir("PUT", ruta, cuerpoCajero(true)).quiere(t, 200).objeto(t); m["controla_stock"] != true {
+	if m := a.pedir("PUT", ruta, cuerpoProducto(true)).quiere(t, 200).objeto(t); m["controla_stock"] != true {
 		t.Errorf("Dueño verificado prende = %v", m)
 	}
 	if m := a.pedir("PUT", rutaCat, cuerpoCat(true)).quiere(t, 200).objeto(t); m["controla_stock"] != true {
 		t.Errorf("Dueño verificado prende la categoría = %v", m)
 	}
-	// Con el valor ya prendido, el Cajero puede guardar otros datos.
-	a.como(operador.RolCajero, false)
-	a.pedir("PUT", ruta, cuerpoCajero(true)).quiere(t, http.StatusOK)
-	a.pedir("PUT", ruta, cuerpoCajero(false)).quiereError(t, 403, "sin_permiso")
-	a.como(operador.RolDueno, true)
-	if m := a.pedir("PUT", ruta, cuerpoCajero(false)).quiere(t, 200).objeto(t); m["controla_stock"] != false {
+	if m := a.pedir("PUT", ruta, cuerpoProducto(false)).quiere(t, 200).objeto(t); m["controla_stock"] != false {
 		t.Errorf("Dueño verificado apaga = %v", m)
 	}
 }

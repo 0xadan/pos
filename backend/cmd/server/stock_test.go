@@ -248,8 +248,9 @@ func TestServidor_BusquedaYMapaConStock_RF19_RF22(t *testing.T) {
 		}
 	}
 	y, a, f := mapa.Productos[por[yerba]], mapa.Productos[por[arroz]], mapa.Productos[por[fideos]]
-	if y.CapitalParado == nil || *y.CapitalParado != 1_300_000 || !y.CapitalEstimado { // 5 × $2.600, costo no real
-		t.Errorf("yerba: capital %v estimado %v; quiero 1300000 y estimado", y.CapitalParado, y.CapitalEstimado)
+	// 5 × $2.600; el alta con costo > 0 es costo real (criterio 15), así que el capital no es estimado (RN-17).
+	if y.CapitalParado == nil || *y.CapitalParado != 1_300_000 || y.CapitalEstimado {
+		t.Errorf("yerba: capital %v estimado %v; quiero 1300000 y no estimado", y.CapitalParado, y.CapitalEstimado)
 	}
 	if a.CapitalParado == nil || *a.CapitalParado != 0 {
 		t.Errorf("arroz con saldo negativo: capital %v; quiero 0", a.CapitalParado)

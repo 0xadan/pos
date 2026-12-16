@@ -373,6 +373,9 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	}
 	// Sin revalidar receptor, rubros ni caché (dec. 18): el pago aprobado siempre confirma. Si algún día entra un
 	// tramo efectivo/fiado acá, habría que validar también el tope de la C.
+	if err := s.descontarStock(ctx, tx, v); err != nil {
+		return err
+	}
 	_, err = s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 		VentaID:        v.ID,
 		NumeroTicket:   v.NumeroTicket,

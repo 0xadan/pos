@@ -45,6 +45,8 @@ type DatosProducto struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	MargenEstimadoPB    *dinero.PuntosBasicos
+	// ControlaStock es la marca propia de stock (RF-19, T-PC6-04): nil = conserva (alta: false).
+	ControlaStock *bool
 }
 
 // Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
@@ -59,6 +61,14 @@ type Producto struct {
 	DeletedAt           *time.Time
 	// FotoPath es el nombre del archivo de la foto en la carpeta de fotos (RF-56); nil = sin foto.
 	FotoPath *string
+
+	// Stock opcional (RF-19, RN-05, T-PC6-04). ControlaStock es la marca propia leída de la base (tapa a
+	// DatosProducto.ControlaStock, que es el pedido de escritura). StockMilesimas es el saldo guardado;
+	// CategoriaControlaStock, la marca de su categoría; ControlaStockEfectivo lo calcula el servicio con el global.
+	ControlaStock          bool
+	StockMilesimas         dinero.Milesimas
+	CategoriaControlaStock bool
+	ControlaStockEfectivo  bool
 }
 
 // Precios devuelve los importes del producto que llevan historial.

@@ -62,6 +62,8 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/baja", m.bajaProducto)
 		mux.HandleFunc("POST /api/productos/{id}/reactivar", m.reactivarProducto)
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
+		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
+		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
 
 		// T-PC5-11: sinónimos de búsqueda (RF-87).
 		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
@@ -149,7 +151,7 @@ func estadoDe(codigo string) int {
 		return http.StatusNotFound
 	case dominio.ErrPINFormato.Codigo:
 		return http.StatusBadRequest
-	case dominio.ErrPINIncorrecto.Codigo:
+	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo:
 		return http.StatusForbidden
 	case dominio.CodigoArchivoMuyGrande:
 		return http.StatusRequestEntityTooLarge

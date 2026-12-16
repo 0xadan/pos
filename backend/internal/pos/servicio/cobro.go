@@ -519,6 +519,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
+		if err := s.descontarStock(ctx, tx, v); err != nil {
+			return err
+		}
 		if _, err := s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 			VentaID:        v.ID,
 			NumeroTicket:   v.NumeroTicket,

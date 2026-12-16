@@ -3,6 +3,7 @@ package dominio
 import (
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
@@ -60,4 +61,22 @@ func ValidarAjusteStock(anterior, nuevo dinero.Milesimas, motivo string) error {
 		return DatosInvalidos("El stock nuevo es igual al actual.")
 	}
 	return nil
+}
+
+// MovimientoStock es un renglón del registro de stock (movimiento_stock, solo agregado).
+type MovimientoStock struct {
+	ID                     int64
+	ProductoID             int64
+	Tipo                   string
+	ItemVentaID            *int64
+	DevolucionID           *int64
+	CompraID               *int64
+	DeltaMilesimas         dinero.Milesimas
+	StockAnteriorMilesimas dinero.Milesimas
+	StockNuevoMilesimas    dinero.Milesimas
+	UsuarioID              int64
+	DispositivoID          *int64
+	Motivo                 string
+	ClaveSolicitud         string
+	CreatedAt              time.Time
 }

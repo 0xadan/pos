@@ -40,6 +40,9 @@ type FilaBusqueda struct {
 	PrecioPackCentavos  *dinero.Centavos
 	RubroNombre         string
 	CategoriaNombre     string
+	// T-PC6-04 (RF-19): stock opcional. StockMilesimas vale solo si ControlaStockEfectivo.
+	ControlaStockEfectivo bool
+	StockMilesimas        dinero.Milesimas
 }
 
 // ResultadoBusqueda son las filas (nunca nil) y si había más que el tope.
