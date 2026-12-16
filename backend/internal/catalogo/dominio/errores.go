@@ -36,6 +36,9 @@ var (
 	ErrBoletaYaCargada        = &Error{"boleta_ya_cargada", "Esa boleta ya se cargó como compra."}
 	ErrPINIncorrecto          = &Error{"pin_incorrecto", "PIN incorrecto."}
 	ErrPINFormato             = &Error{"pin_formato", "El PIN tiene que tener de 4 a 8 números."}
+	// Pedidos al proveedor (T-PC6-02, RF-90).
+	ErrPedidoNoEditable = &Error{"pedido_no_editable", "Ese pedido ya se envió y no se puede editar."}
+	ErrPedidoYaEnviado  = &Error{"pedido_ya_enviado", "Ese pedido ya fue enviado."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}

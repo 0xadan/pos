@@ -8,7 +8,7 @@
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c2) |
 | Riesgo | normal (tabla nueva de solo agregado, costos en centavos; sin cobros ni fiscal) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 11 artboards, ../pos-rediseno/bocetos/T-PC5-07/ |
 | Revisores | ninguno (sin subagentes). Si el Dueño quiere revisión: `/pos:revisar` |
 
 ## Decisiones tomadas (Dueño delegado)

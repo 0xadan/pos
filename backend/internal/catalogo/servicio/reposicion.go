@@ -1,0 +1,359 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// Lista de reposición y pedidos al proveedor (T-PC6-02, RF-18, RF-90, CP-70, ADR 0064).
+// Todo corre en la base local: sin internet. Sin PIN ni auditoría (propuesta 0028, RN-21); el
+// permiso «solo Dueño» lo aplica shared/permisos.
+
+// FiltroReposicion es la ventana [Desde, Hasta) en UTC y, opcional, un proveedor.
+type FiltroReposicion struct {
+	Desde       time.Time
+	Hasta       time.Time
+	ProveedorID int64
+}
+
+// FilaReposicion es un producto de la lista con su proveedor (nil = «Sin proveedor»).
+type FilaReposicion struct {
+	dominio.ItemReposicion
+	ProveedorID       *int64
+	ProveedorNombre   string
+	ProveedorActivo   bool
+	ProveedorTelefono *string
+}
+
+// FiltroPedidos filtra el historial. Los ceros son «sin filtro»; DesdeID es exclusivo (se pide
+// de id menor, orden id DESC).
+type FiltroPedidos struct {
+	Estado      dominio.EstadoPedido
+	ProveedorID int64
+	DesdeID     int64
+	Limite      int
+}
+
+// ItemPedidoNuevo es un renglón listo para guardar, con el nombre del producto de ese momento.
+type ItemPedidoNuevo struct {
+	ProductoID      int64
+	Descripcion     string
+	Cantidad        dinero.Milesimas
+	UnidadesPorPack int64
+	Sugerida        *dinero.Milesimas
+}
+
+// PedidoVista es un pedido con el texto de WhatsApp. En BORRADOR el texto se arma al momento
+// (con los costos de hoy); desde ENVIADO es el guardado y los costos no se informan.
+type PedidoVista struct {
+	dominio.Pedido
+	TextoVistaPrevia   string
+	TotalCostoEstimado *dinero.Centavos
+}
+
+// FijarComercio fija el nombre de fantasía del encabezado del pedido (comercio.json, RF-90). Se
+// llama al armar y al guardar la configuración.
+func (s *Servicio) FijarComercio(nombreFantasia string) { s.comercio.Store(&nombreFantasia) }
+
+func (s *Servicio) nombreComercio() string {
+	if p := s.comercio.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// ventanaReposicion devuelve [desde, hasta) en UTC de los últimos dias días locales, hoy incluido.
+func ventanaReposicion(ahora time.Time, dias int) (desde, hasta time.Time, desdeFecha, hastaFecha string) {
+	hoy := ahora.In(zonaCompras)
+	medianoche := time.Date(hoy.Year(), hoy.Month(), hoy.Day(), 0, 0, 0, 0, zonaCompras)
+	ini := medianoche.AddDate(0, 0, -(dias - 1))
+	fin := medianoche.AddDate(0, 0, 1)
+	return ini.UTC(), fin.UTC(), ini.Format(time.DateOnly), medianoche.Format(time.DateOnly)
+}
+
+// Reposicion arma la lista sugerida de los últimos dias días (0 = 7; 1 a 90), agrupada por
+// proveedor y con «Sin proveedor» aparte. Con proveedorID, solo ese proveedor y sin_proveedor vacío.
+func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) (dominio.Reposicion, error) {
+	if dias == 0 {
+		dias = dominio.DiasReposicionPorDefecto
+	}
+	if dias < 1 || dias > dominio.DiasReposicionMaximo {
+		return dominio.Reposicion{}, dominio.DatosInvalidos("Elegí entre 1 y 90 días.")
+	}
+	q := s.base.Lector()
+	if proveedorID > 0 {
+		if _, err := s.repo.LeerProveedor(ctx, q, proveedorID); err != nil {
+			return dominio.Reposicion{}, err
+		}
+	}
+	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
+	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID})
+	if err != nil {
+		return dominio.Reposicion{}, err
+	}
+	rep := dominio.Reposicion{Dias: dias, DesdeFecha: df, HastaFecha: hf,
+		Grupos: []dominio.GrupoReposicion{}, SinProveedor: []dominio.ItemReposicion{}}
+	indice := map[int64]int{}
+	for _, f := range filas {
+		it := f.ItemReposicion
+		it.CantidadSugerida = it.Vendido
+		if it.Tipo == dominio.TipoPesable || it.UnidadesPorPack < 1 {
+			it.UnidadesPorPack = 1
+		}
+		if f.ProveedorID == nil {
+			rep.SinProveedor = append(rep.SinProveedor, it)
+			continue
+		}
+		i, ok := indice[*f.ProveedorID]
+		if !ok {
+			i = len(rep.Grupos)
+			indice[*f.ProveedorID] = i
+			rep.Grupos = append(rep.Grupos, dominio.GrupoReposicion{ProveedorID: *f.ProveedorID,
+				ProveedorNombre: f.ProveedorNombre, Activo: f.ProveedorActivo, Telefono: f.ProveedorTelefono})
+		}
+		rep.Grupos[i].Items = append(rep.Grupos[i].Items, it)
+	}
+	sort.SliceStable(rep.Grupos, func(a, b int) bool {
+		x, y := strings.ToLower(rep.Grupos[a].ProveedorNombre), strings.ToLower(rep.Grupos[b].ProveedorNombre)
+		if x != y {
+			return x < y
+		}
+		return rep.Grupos[a].ProveedorID < rep.Grupos[b].ProveedorID
+	})
+	return rep, nil
+}
+
+// Pedidos lista el historial de pedidos (id DESC), sin renglones.
+func (s *Servicio) Pedidos(ctx context.Context, f FiltroPedidos) ([]dominio.ResumenPedido, error) {
+	if f.Estado != "" && !f.Estado.Valido() {
+		return nil, dominio.DatosInvalidos("Elegí un estado válido.")
+	}
+	if f.Limite == 0 {
+		f.Limite = 100
+	}
+	if f.Limite < 1 || f.Limite > 500 || f.DesdeID < 0 || f.ProveedorID < 0 {
+		return nil, dominio.DatosInvalidos("Ese número no es válido.")
+	}
+	return s.repo.ListarPedidos(ctx, s.base.Lector(), f)
+}
+
+// Pedido devuelve un pedido con su texto.
+func (s *Servicio) Pedido(ctx context.Context, id int64) (PedidoVista, error) {
+	p, err := s.repo.LeerPedido(ctx, s.base.Lector(), id)
+	if err != nil {
+		return PedidoVista{}, err
+	}
+	return s.vistaPedido(p, false)
+}
+
+// vistaPedido arma el texto y los totales. En BORRADOR usa los costos de hoy; con estricto, un total
+// que no entra es un error (al guardar o enviar), y sin estricto (al leer) se omiten los costos.
+// Desde ENVIADO el texto es el guardado y no se informa ningún costo (inmutable).
+func (s *Servicio) vistaPedido(p dominio.Pedido, estricto bool) (PedidoVista, error) {
+	v := PedidoVista{Pedido: p}
+	if p.Estado != dominio.PedidoBorrador {
+		for i := range v.Items {
+			v.Items[i].UltimoCosto = nil
+		}
+		if p.TextoEnviado != nil {
+			v.TextoVistaPrevia = *p.TextoEnviado
+		}
+		return v, nil
+	}
+	texto, total, err := s.textoBorrador(p, p.IncluyeCostos, s.ahora())
+	if err != nil {
+		if estricto {
+			return PedidoVista{}, err
+		}
+		texto, total, err = s.textoBorrador(p, false, s.ahora())
+		if err != nil {
+			return PedidoVista{}, err
+		}
+	}
+	v.TextoVistaPrevia, v.TotalCostoEstimado = texto, total
+	return v, nil
+}
+
+func (s *Servicio) textoBorrador(p dominio.Pedido, incluyeCostos bool, ahora time.Time) (string, *dinero.Centavos, error) {
+	lineas := make([]dominio.LineaTexto, 0, len(p.Items))
+	for _, it := range p.Items {
+		l := dominio.LineaTexto{Nombre: it.Descripcion, Tipo: it.Tipo, Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack}
+		if it.UltimoCosto != nil {
+			l.UltimoCosto = *it.UltimoCosto
+		}
+		lineas = append(lineas, l)
+	}
+	return dominio.TextoPedido(s.nombreComercio(), ahora.In(zonaCompras), incluyeCostos, lineas)
+}
+
+// armarItemsPedido valida el pedido contra el catálogo: proveedor y productos activos, tipos y rangos.
+func (s *Servicio) armarItemsPedido(ctx context.Context, q db.Ejecutor, d dominio.DatosPedido) ([]ItemPedidoNuevo, error) {
+	if err := dominio.ValidarPedido(d); err != nil {
+		return nil, err
+	}
+	prov, err := s.repo.LeerProveedor(ctx, q, d.ProveedorID)
+	if err != nil {
+		return nil, err
+	}
+	if !prov.Activo {
+		return nil, dominio.ErrProveedorDeBaja
+	}
+	items := make([]ItemPedidoNuevo, 0, len(d.Items))
+	for _, it := range d.Items {
+		prod, err := s.repo.LeerProducto(ctx, q, it.ProductoID)
+		if errors.Is(err, dominio.ErrNoExiste) {
+			return nil, dominio.DatosInvalidos("Ese producto no existe.")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !prod.Activo {
+			return nil, dominio.ErrProductoDeBaja
+		}
+		if err := dominio.ValidarItemPedido(prod.Tipo, it); err != nil {
+			return nil, err
+		}
+		items = append(items, ItemPedidoNuevo{ProductoID: it.ProductoID, Descripcion: prod.Nombre,
+			Cantidad: it.Cantidad, UnidadesPorPack: it.UnidadesPorPack, Sugerida: it.Sugerida})
+	}
+	return items, nil
+}
+
+// CrearPedido guarda un borrador de pedido al proveedor (RF-90).
+func (s *Servicio) CrearPedido(ctx context.Context, d dominio.DatosPedido) (PedidoVista, error) {
+	var v PedidoVista
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		act, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		items, err := s.armarItemsPedido(ctx, tx, d)
+		if err != nil {
+			return err
+		}
+		id, err := s.repo.InsertarPedido(ctx, tx, d.ProveedorID, act.UsuarioID, d.IncluyeCostos, items, s.ahora())
+		if err != nil {
+			return err
+		}
+		v, err = s.leerVistaEstricta(ctx, tx, id)
+		return err
+	})
+	return v, err
+}
+
+func (s *Servicio) leerVistaEstricta(ctx context.Context, q db.Ejecutor, id int64) (PedidoVista, error) {
+	p, err := s.repo.LeerPedido(ctx, q, id)
+	if err != nil {
+		return PedidoVista{}, err
+	}
+	return s.vistaPedido(p, true)
+}
+
+// ModificarPedido reemplaza por completo un borrador. El proveedor no cambia.
+func (s *Servicio) ModificarPedido(ctx context.Context, id int64, d dominio.DatosPedido) (PedidoVista, error) {
+	var v PedidoVista
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.actor(ctx, tx); err != nil {
+			return err
+		}
+		actual, err := s.repo.LeerPedido(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if actual.Estado != dominio.PedidoBorrador {
+			return dominio.ErrPedidoNoEditable
+		}
+		if d.ProveedorID != actual.ProveedorID {
+			return dominio.DatosInvalidos("El proveedor del pedido no se puede cambiar.")
+		}
+		items, err := s.armarItemsPedido(ctx, tx, d)
+		if err != nil {
+			return err
+		}
+		ok, err := s.repo.ReemplazarBorrador(ctx, tx, id, d.IncluyeCostos, items, s.ahora())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrPedidoNoEditable
+		}
+		v, err = s.leerVistaEstricta(ctx, tx, id)
+		return err
+	})
+	return v, err
+}
+
+// DescartarPedido borra un borrador (único estado con borrado físico).
+func (s *Servicio) DescartarPedido(ctx context.Context, id int64) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.actor(ctx, tx); err != nil {
+			return err
+		}
+		actual, err := s.repo.LeerPedido(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if actual.Estado != dominio.PedidoBorrador {
+			return dominio.ErrPedidoNoEditable
+		}
+		ok, err := s.repo.DescartarBorrador(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrPedidoNoEditable
+		}
+		return nil
+	})
+}
+
+// EnviarPedido congela el texto, la fecha y el usuario y pasa el pedido a ENVIADO. Sin teléfono válido
+// pasa igual (el texto queda para copiar: CP-70). Con incluyeCostos distinto de nil cambia la marca del borrador.
+func (s *Servicio) EnviarPedido(ctx context.Context, id int64, incluyeCostos *bool) (PedidoVista, error) {
+	var v PedidoVista
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		act, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		p, err := s.repo.LeerPedido(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if p.Estado != dominio.PedidoBorrador {
+			return dominio.ErrPedidoYaEnviado
+		}
+		prov, err := s.repo.LeerProveedor(ctx, tx, p.ProveedorID)
+		if err != nil {
+			return err
+		}
+		if !prov.Activo {
+			return dominio.ErrProveedorDeBaja
+		}
+		if incluyeCostos != nil {
+			p.IncluyeCostos = *incluyeCostos
+		}
+		ahora := s.ahora()
+		texto, _, err := s.textoBorrador(p, p.IncluyeCostos, ahora)
+		if err != nil {
+			return err
+		}
+		ok, err := s.repo.MarcarEnviado(ctx, tx, id, act.UsuarioID, p.IncluyeCostos, texto, ahora)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrPedidoYaEnviado
+		}
+		v, err = s.leerVistaEstricta(ctx, tx, id)
+		return err
+	})
+	return v, err
+}

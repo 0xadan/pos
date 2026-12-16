@@ -308,6 +308,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	defer cerrarBase()
 
+	// Entorno de ARCA: un modo incompatible con la base corta el arranque (T-PC6-16).
+	if err := verificarEntornoARCA(ctx, base, modoARCA, logger); err != nil {
+		registrarNoArranca(logger, err)
+		return err
+	}
+
 	// Outbox: los servicios publican en esta cola; los manejadores se
 	// registran más abajo, antes de RecuperarHuerfanos y del worker.
 	cola := outbox.Nuevo(base, reloj.Sistema{}, logger)
@@ -315,6 +321,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
+	svcCatalogo.FijarComercio(comercio.NombreFantasia) // T-PC6-02: encabezado del pedido al proveedor (RF-90)
 	logger.Info("consulta EAN", "modo", cfg.EAN)
 	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
 	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
@@ -325,6 +332,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
 	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
 	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
+	// Archivos de listas de corredores (RF-17, T-PC6-01): <POS_DIR_DATOS>/listas/, 0700, fuera del backup.
+	discoListas := boletasdisco.ParaServicio(boletasdisco.NuevoListas(cfg.DirDatos))
 	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
 
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
@@ -334,12 +343,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
-		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, logger)
+		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, lectorcat.NuevoLista(svcCatalogo), discoListas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err
 	}
 	svcIA.PurgarBoletas(ctx) // fotos leídas hace más de 24 horas y sin compra
+	svcIA.PurgarListas(ctx)  // archivos de listas leídos hace más de 24 horas y sin guardar
 
 	// Contabilidad (T-PC1-09, T-PC1-10, T-PC1-15): turno de caja, Más usados y
 	// clientes / cuenta corriente (ADR 0011, 10.5). Con mas_usados inválido no

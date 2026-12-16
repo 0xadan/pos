@@ -35,7 +35,7 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 		vigentes.Fijar(f)
 		return nil
 	})
-	comercio, err := seccionComercio(modHardware)
+	comercio, err := seccionComercio(modHardware, svcCatalogo)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRec
 	}, err
 }
 
-func seccionComercio(modHardware *hardware.Modulo) (configuracion.Seccion, error) {
+func seccionComercio(modHardware *hardware.Modulo, svcCatalogo *catalogo.Servicio) (configuracion.Seccion, error) {
 	porDefecto, err := hwservicio.SerializarComercio(hwdominio.Comercio{})
 	return configuracion.Seccion{
 		Nombre:     "comercio",
@@ -97,7 +97,11 @@ func seccionComercio(modHardware *hardware.Modulo) (configuracion.Seccion, error
 			if err != nil {
 				return err
 			}
-			return modHardware.FijarComercio(c)
+			if err := modHardware.FijarComercio(c); err != nil {
+				return err
+			}
+			svcCatalogo.FijarComercio(c.NombreFantasia) // encabezado del pedido al proveedor (RF-90)
+			return nil
 		},
 	}, err
 }
