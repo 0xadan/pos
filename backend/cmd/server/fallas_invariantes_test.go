@@ -186,6 +186,13 @@ func verificarInvariantes(t *testing.T, rutaDB string, opciones ...opcionInv) {
 		t.Errorf("hay %d intento(s) Aprobado(s) de ventas que no están confirmadas ni esperando el resto; quiero 0", n)
 	}
 
+	// F4 RN-10: a lo sumo una emisión fiscal sin procesar por comprobante (un reenvío de contingencia, ADR 0045, puede
+	// publicar otra después de procesada la primera; dos vivas a la vez serían un doble envío del mismo número).
+	if n := contarSQL(t, d, `SELECT count(*) FROM (SELECT json_extract(payload_json, '$.comprobante_id') AS c FROM outbox
+		WHERE evento = 'ComprobanteEmisionPedida' AND estado <> 'PROCESADO' GROUP BY c HAVING count(*) > 1)`); n != 0 {
+		t.Errorf("hay %d comprobante(s) con más de una emisión fiscal sin procesar; quiero 0", n)
+	}
+
 	// A lo sumo una venta EnCurso por dispositivo.
 	if n := contarSQL(t, d, `SELECT count(*) FROM (SELECT dispositivo_id FROM venta WHERE estado = 'EnCurso' GROUP BY dispositivo_id HAVING count(*) > 1)`); n != 0 {
 		t.Errorf("hay %d dispositivo(s) con más de una venta EnCurso", n)
@@ -216,14 +223,14 @@ func verificarInvariantes(t *testing.T, rutaDB string, opciones ...opcionInv) {
 
 	if drenado {
 		// F3: la exclusión de la emisión fiscal vale solo para PENDIENTE; un EN_PROCESO de cualquier evento es un huérfano.
-		// Un reintento de la emisión pasa por EN_PROCESO un instante: se muestrea hasta 10 s. Un huérfano no sale solo.
+		// Un reintento de la emisión pasa por EN_PROCESO un instante: se muestrea hasta 20 s (PlazoEmision es 9 s). Un huérfano no sale solo.
 		n := contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO'`)
-		for fin := time.Now().Add(10 * time.Second); n != 0 && time.Now().Before(fin); {
+		for fin := time.Now().Add(20 * time.Second); n != 0 && time.Now().Before(fin); {
 			time.Sleep(25 * time.Millisecond)
 			n = contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO'`)
 		}
 		if n != 0 {
-			t.Errorf("eventos EN_PROCESO después del drenaje = %d (10 s de muestreo); quiero 0", n)
+			t.Errorf("eventos EN_PROCESO después del drenaje = %d (20 s de muestreo); quiero 0", n)
 		}
 		if n := contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'PENDIENTE' AND evento <> 'ComprobanteEmisionPedida'`); n != 0 {
 			t.Errorf("eventos PENDIENTE (fuera de la emisión fiscal) después del drenaje = %d; quiero 0", n)

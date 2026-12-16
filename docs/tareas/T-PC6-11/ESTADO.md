@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — ronda 1 de correcciones (A1, P1–P3, F1–F4, S1–S2, T1–T4, D2–D4) |
-| Próximo paso | terminar correcciones de 04-revision.md, make test + lint, re-revisión dirigida (ronda 2) |
+| Fase actual | F6 — cierre (CHANGELOG, ideas, 06-cierre.md) |
+| Próximo paso | Dueño aprueba el commit; el orquestador tilda la tarea en el plan |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, tercera consulta; abogado del diablo resuelto) |
 | Commit base | 8d94901ed223086891aa03515c2de5eb42fb7451 |
 | Etapa | PC-6 |
@@ -28,3 +28,4 @@
 | 2026-12-15 | analista-requisitos, arquitecto | F1–F2 | 01-analisis.md y 02-plan.md |
 | 2026-12-15 | Dueño delegado + abogado del diablo (fable) | F2 | Parada 1: vuelta 1 CAMBIOS (10 puntos), vuelta 2 CAMBIOS (Z sin backup), tercera consulta APROBADO |
 | 2026-12-16 | qa-pruebas ×2, dev-backend | F3 | tanda 1 pruebas (rojo solo Z sin backup), tanda 2 AnotarZSinBackup; make test y make lint verdes |
+| 2026-12-16 | documentador | F6 | CHANGELOG, docs/ideas.md (2 ideas), 06-cierre.md; sin pantalla ni ADR |

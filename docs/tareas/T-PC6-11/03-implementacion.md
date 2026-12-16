@@ -85,3 +85,4 @@ Solo `*_test.go` (`fiscal/servicio/fallas_corte_test.go`, `pos/servicio/fallas_c
 - Los «rojo esperado / no compila» de la tanda 1 (`TestAnotarZSinBackup`, `TestFallas_CorteEntreZYBackup`) quedaron en verde con la tanda 2 y la ronda 1.
 - Matriz fiscal §4: se suma la ventana «CAE emitido por ARCA, proceso muerto antes de guardar (Intentos=0)» → `TestFallas_CorteFiscal_CAEEmitidoProcesoMuertoSinGuardar_RN10`; la ventana 2 ahora exige consultar antes de solicitar.
 - Límite conocido (D1): `AnotarZSinBackup` mira solo el último Z cerrado; un Z viejo sin fila seguido de un Z con backup queda sin anotar (alcance del plan, vuelta 2).
+- Límite: el 200 en efectivo para Point tras el SIGKILL se acepta porque el TerminalPoint falso vive en memoria y tras reiniciar informa la orden como «expired» (falso/point.go, Consultar con o == nil); MP real la recordaría.
