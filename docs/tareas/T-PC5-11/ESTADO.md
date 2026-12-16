@@ -8,7 +8,7 @@
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | medio (migración nueva, orden de resultados de la caja; sin dinero) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 15 artboards, ../pos-rediseno/bocetos/T-PC5-11/ |
 | Revisores | ninguno (sin subagentes; pruebas propias y lint). Si el Dueño quiere revisión: `/pos:revisar`; después: revisión tardía H3 de PC-5: revisor-datos y -pruebas (sin importantes; menores H18); rendimiento en RENDIMIENTO-PC-5 |
 
 ## Qué quedó
