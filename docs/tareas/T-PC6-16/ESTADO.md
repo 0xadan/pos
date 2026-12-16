@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | Tandas 1 (dominio) y 2 (integración): qa-pruebas → dev-backend |
+| Fase actual | F4 — revisión |
+| Próximo paso | Revisores alcance, datos, fiscal, seguridad, pruebas sobre el diff desde el commit base |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, 2 vueltas; abogado del diablo: VentaConfirmada pendiente cuenta como no virgen) |
 | Commit base | 724fa2b39a11261136b710857cad0b70b0c5dd25 |
 | Etapa | PC-6 |
@@ -26,3 +26,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan por el orquestador (modo B), con el código a la vista |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F2 | Dueño delegado APROBADO (ronda 2) tras CAMBIOS del abogado del diablo |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F3 | Dos tandas en verde; make test y make lint en verde |

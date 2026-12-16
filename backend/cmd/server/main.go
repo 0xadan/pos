@@ -308,6 +308,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	defer cerrarBase()
 
+	// Entorno de ARCA: un modo incompatible con la base corta el arranque (T-PC6-16).
+	if err := verificarEntornoARCA(ctx, base, modoARCA, logger); err != nil {
+		registrarNoArranca(logger, err)
+		return err
+	}
+
 	// Outbox: los servicios publican en esta cola; los manejadores se
 	// registran más abajo, antes de RecuperarHuerfanos y del worker.
 	cola := outbox.Nuevo(base, reloj.Sistema{}, logger)
