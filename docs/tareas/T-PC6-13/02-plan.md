@@ -92,3 +92,22 @@ Ninguna otra ruta, cuerpo, respuesta ni evento de WebSocket cambia respecto de s
 
 ## Riesgos
 - **Alto (§6):** toca `shared/dinero`, cobro (`pos`/`pagos`), `fiscal`, migración y `permisos`/`gemini`/`slog`. Mitigación: tandas separadas (T1 puro/migración/fiscal → T2 servicios/HTTP/contratos), particiones sin cambios lógicos y vector compartido en `testdata/dinero/`.
+
+## Ajustes de la Parada 1 (ronda 1: Dueño delegado `CAMBIOS` + abogado del diablo)
+Mandan sobre lo de arriba cuando chocan.
+
+**Huecos decididos (Dueño delegado):** 1a (`foto_quitar_fondo_por_dia`, defecto 30, 1–500); 2a (tabla solo agregado `foto_quitar_fondo_uso`); 3a (cuentan los pedidos que llegan al LLM; `429 tope_quitar_fondo`); 4a (solo `Vedadas`, sin PIN); 5a (se conserva ADR 0031; `CLAUDE.md` «Red» solo aclara el texto).
+
+**Recortes:**
+- PC-2 H3 (`iniciarIntegrado`): **descartado** con motivo en la auditoría (reescribe candados de cobro sin corregir un error; riesgo de regresión).
+- PC-2 H8: **guarda, no UUID.** El camino de `cobro.go` que arma la clave sin `INTENTO_COBRO` rechaza toda terminal que no sea Manual (o la falsa); prueba de la guarda y prueba de que `UNIQUE(cuenta, lote, cupón)` sigue frenando el doble registro. Se borra `TestCobro_ManualUUIDDistintosEIntegrado`.
+- Particiones: `contingencia.go`, `rentabilidad.go` y `boleta.go` **descartadas** (< 800 líneas, criterio del auditor). `importador.go`, `clientes.go` y `ticket.go` **descartadas en esta tarea** (motivo: hay hasta 4 carriles tocando el backend a la vez y un movimiento puro de 1.000 líneas es el peor caso de conflicto; no corrige ningún error); quedan anotadas en la auditoría para después de la corrida. `main.go` solo recibe `cargarJSON[T]`.
+- Propuesta `PPPP`: solo `foto_quitar_fondo_uso` y `dispositivo.operador_usuario_id` (lo demás ya está en el maestro por 0036/0038).
+
+**Precisiones:**
+- PC-5 H4 (Dueño delegado, opción conservadora del abogado del diablo): el costo estimado unificado (`dinero.CostoEstimado`) redondea **hacia arriba**, como hoy el piso; así ninguna oferta que hoy pide PIN deja de pedirlo. La rentabilidad adopta ese criterio (puede subir 1 centavo el costo estimado en el borde: anotado en CHANGELOG). Vector compartido con el caso de borde (precio 1000, 3333 pb → 751) y prueba de que `cumple_piso` coincide entre simulador y resultado. `MargenRequerido` ya redondea hacia arriba en los dos lados.
+- PC-5 H19a/b: «Precisión» en ADR 0056 #3 con el lugar de `doble_comprobante` y `cuit_distinto` en la prioridad (una inconsistencia por pago); prueba de que CP-68 sigue dando exactamente cinco.
+- Migración: trigger `venta_receptor_forma_insert` con la misma condición que `venta_receptor_forma` de 0021 (sin editar 0021); prueba: INSERT sin receptor pasa, con receptor válido pasa, incompleto aborta; además corren los inserts de `fiscaltest`. Número con `reservar.py`.
+- Tope de «Quitar fondo»: contar e insertar el uso en **una transacción de escritura corta, confirmada antes** de llamar a Gemini; prueba `-race` con dos productos distintos y tope 1 → exactamente un 200 y un 429. El `429 tope_quitar_fondo` no pasa por la espera de 429 de Mercado Pago.
+- `CambiarEstado` de ofertas con `desde`: `RowsAffected == 0` → `transicion_invalida` (409), se deshace la transacción entera (cero filas `OFERTA_BAJO_PISO`); la prueba lo afirma.
+- `ZonaAR()` en conciliación conserva el respaldo `FixedZone(-3)`; prueba del borde `03:00:00Z` sobre `Mes` y el día.
