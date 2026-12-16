@@ -255,3 +255,39 @@ Errores con la forma de siempre `{ "codigo", "mensaje" }`. Stock en milésimas (
   - Tarjetas por tipo: `ETIQUETAS` («Ver en etiquetas»; si `ya_estaban` no vacío, aclarar que esos ya estaban pendientes); `OFERTA` («Revisar oferta» para activar, «Cartel» (PDF) y la imagen 1080×1350 de CU-04; la oferta queda en borrador y, si está bajo el piso, activar pide PIN); `COMPRA_A_REVISAR` (arriba); `PEDIDO` («Ver pedido»; con `ya_habia` decir que ya había uno armado para ese proveedor).
   - Topes: «Ya hice ese borrador en este pedido.» y «Por hoy ya no armo más de esos borradores.» aparecen como paso `ERROR` en la respuesta, no como fallo de la conversación.
   - Estados: vacío, sin red (el pedido queda `SIN_CONEXION` y no se creó nada; la caja no se entera), cupo diario agotado, error con reintento. Operable con mouse y táctil (ADR 0028).
+
+## T-PC6-18 — Carteles de ofertas con los modelos del Dueño
+- Pantalla o sección: modal «Cartel» de una oferta (molde en SVG con los modelos del lienzo: Epson 80 mm vertical, horizontal y tira; A4 de 1, 2 o 4 por hoja); lote «Imprimir carteles» desde la lista de ofertas; «Lista de ofertas» (imagen de las vigentes); carteles pendientes dentro de `Alt+E`, junto con las etiquetas; ficha de producto con «Contenido neto». Contrato completo en `docs/tareas/T-PC6-18/02-plan.md` → «Contrato de la API» y «Pantalla diferida»; decisiones en `docs/decisiones/0068-carteles-como-imagen.md`.
+- Rutas (todas solo del Dueño; el Cajero recibe 403 `sin_permiso`; sin PIN):
+  - `GET /api/ofertas/{id}/cartel`: `Partes` de la oferta en cualquier estado.
+  - `GET /api/ofertas/carteles?ids=1,2,3` (1..20 ids) o `GET /api/ofertas/carteles?vigentes=1` (hasta 200, por vencimiento).
+  - `POST /api/carteles/imprimir?copias=1&oferta_id=5&version=…`: cuerpo PNG crudo (`image/png`), no JSON. Sin `oferta_id` es la lista de vigentes, con la `version` de la lista.
+  - `GET /api/carteles?estado=PENDIENTE|IMPRESA|DESCARTADA` (por defecto PENDIENTE; por orden de alta).
+  - `POST /api/carteles/{id}/imprimir` (recalcula la versión; sin cuerpo).
+  - `POST /api/carteles/{id}/descartar` (204).
+  - `POST /api/carteles/pdf`: JSON `{por_hoja: 1|2|4, imagenes: [{png: "<base64>", oferta_id: n|null, version}]}`.
+  - Productos: `GET/POST/PUT /api/productos…` suman `contenido_milesimas` (int o null; 1 = 1 g o 1 ml) y `unidad_contenido` (`"G"`, `"ML"` o null). Opcionales: en PUT, si no vienen, se conservan.
+- Forma de `Partes`: `oferta_id`, `version` (16 hex), `tipo`, `estado`, `vigente_ahora`, `titulo`, `banda` («OFERTA», «LLEVANDO N», «COMBO», «PROMO»), `comercio`, `productos: [{producto_id, nombre, cantidad_milesimas, pesable, presentacion, codigo_barras}]`, `precio_centavos`, `antes_centavos`, `ahorro_centavos`, `porcentaje` (entero, para abajo), `cada_una_centavos`, `condicion`, `descuento_centavos` y `descuento_pb` (solo CRUZADA), `precio_unidad: {unidad: "KG"|"L", por_unidad_centavos, por_100_centavos, llevando}`, `vigencia: {desde, hasta (UTC RFC 3339), dias, solo_hoy, texto}`, `modelos: {vertical, horizontal, tira, a4}`. Lo que no aplica va en `null`.
+- Forma de `Cartel` (nunca lleva la imagen): `{id, oferta_id|null, version, descripcion, copias, alto_px, estado, puede_haber_salido, impresa_en|null, created_at, mensaje?}`.
+- Reglas de la imagen: Epson, PNG de exactamente 576 px de ancho, alto de 1 a 4000 px, ≤ 1 MiB; copias de 1 a 10. PDF: 1 cartel → 2480 × 3508 px (si la imagen es apaisada, 3508 × 2480 y se gira); 2 → 2480 × 1754; 4 → 1240 × 1754; cada PNG ≤ 1 MiB, cuerpo ≤ 28 MiB, de 1 a 20 carteles.
+- Versión: la pantalla manda la `version` de la `Partes` (o de la lista) con la que armó la imagen. Si la oferta cambió, el backend responde 409 `cartel_desactualizado` y solo se puede descartar.
+- Errores (`{codigo, mensaje}`):
+  - Comunes a imprimir, reintentar y PDF: 409 `cartel_desactualizado` «La oferta cambió. Armá el cartel de nuevo.»; 409 `oferta_no_imprimible` «Esa oferta no está activa o ya venció.».
+  - `GET …/cartel`: 400 `datos_invalidos` «El id no es válido.»; 404 `no_existe` «Esa oferta no existe.».
+  - `GET …/carteles`: 400 «Elegí entre 1 y 20 ofertas.» / «Pedí ids o vigentes, no los dos.»; 404 «La oferta 7 no existe.» (con el número que falte).
+  - `GET /api/carteles`: 400 «Ese estado de cartel no existe.».
+  - Imprimir: 400 `imagen_invalida` «La imagen no es un PNG válido.» / «El cartel para la Epson tiene que medir 576 puntos de ancho.» / «El cartel es demasiado largo.»; 413 `imagen_muy_grande` «La imagen pesa demasiado.»; 400 `datos_invalidos` «Las copias van de 1 a 10.» / «Falta la versión del cartel.»; 404 `no_existe`; 409 `cartel_en_cola` «Ese cartel ya está en la cola.»; 409 `cola_llena` «Hay 20 carteles en la cola. Imprimí o descartá alguno.».
+  - Imprimir: 201 con `Cartel` IMPRESA; o PENDIENTE con `mensaje` «La impresora no responde. El cartel quedó en la cola.»; 200 con el `Cartel` ya existente si la misma imagen sigue PENDIENTE con las mismas copias, o si se imprimió hace menos de 10 s (no reimprime).
+  - `POST /api/carteles/{id}/imprimir` y `/descartar`: 404 «Ese cartel no existe.»; 409 `cartel_no_pendiente` «Ese cartel ya no está en la cola.».
+  - PDF: 400 «Elegí 1, 2 o 4 carteles por hoja.» / «Mandá entre 1 y 20 carteles.»; 400 `imagen_invalida` «El cartel 3 no mide lo que pide la hoja (2480 × 1754).»; 400 `datos_invalidos` «Falta la versión del cartel 3.» (mensaje propio de este PDF); 400 `imagen_invalida` «El cartel 3 no es un PNG válido.» (mensaje propio de este PDF); 413 `imagen_muy_grande`.
+  - Productos (400 `datos_invalidos`): «Cargá el contenido y su unidad, o ninguno.», «El contenido neto va solo en productos por unidad.», «Sacá el contenido neto antes de pasarlo a pesable.», «El contenido neto no es válido.».
+- Teclas: ninguna nueva. Los carteles van dentro de `Alt+E`; la ayuda `H` no cambia.
+- Falta probar en pantalla: CP-73 (un cartel de cantidad sale por la cola con `GS v 0`) de punta a punta con Playwright y `POS_IMPRESORA=falso`; conversión a 1 bit en Vitest (umbral, alfa sobre blanco, 576 px); el aviso de `salteadas` en el lote.
+- Notas para el diseño:
+  - Molde: los componentes salen de los artboards del lienzo; la letra condensada es un archivo OFL incluido en el frontend (sin internet). Conversión a 1 bit en el navegador: 576 px para la Epson y 300 dpi para A4.
+  - Modelos: en 80 mm, `CRUZADA` no tiene modelo (cuenta en `salteadas`, y el lote lo avisa); en A4 la CRUZADA muestra la condición. Una oferta sin modelo para un tamaño no ofrece ese tamaño.
+  - Doble clic: un clic en «Imprimir» de un cartel ya impreso hace menos de 10 s no reimprime. Pasados 10 s, otro clic reimprime (es la forma de sacar otra copia).
+  - `puede_haber_salido: true`: avisar antes de reintentar (puede salir papel repetido; no cambia ninguna plata).
+  - Estados: cola vacía, cola llena (20), la impresora no responde (el cartel queda en la cola con su mensaje), error con reintento. Operable con mouse y táctil (ADR 0028).
+  - `GET /api/ofertas/{id}/cartel.pdf` y `ArmarCartel` (del PDF de texto de ADR 0061) no se tocan en T-PC6-18; se retiran con esta pantalla (T-PC5-03).
+- Pendiente de la pantalla: [Persona] la primera impresión real del cartel en la TM-T20II (la hace el Dueño).
