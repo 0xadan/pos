@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend |
 | Riesgo | normal |
-| Diseño | no aplica (modo backend) |
+| Diseño | aprobado (Dueño, 2026-12-15) — 13 artboards en ../pos-rediseno/bocetos/T-PC4-04/ |
 | Revisores previstos | revisor-alcance, revisor-datos, revisor-pruebas, verificador |
 
 ## Preguntas abiertas

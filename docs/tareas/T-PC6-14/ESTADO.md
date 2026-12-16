@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4) |
 | Riesgo | alto (cripto y secretos) |
-| Diseño | sin diseño (Cierre: solo el Dueño) |
+| Diseño | para aprobar (14 artboards, ../pos-rediseno/bocetos/T-PC6-14/) |
 | Revisores | alcance, seguridad, datos, pruebas (cierre: Dueño delegado APROBADO) |
 
 ## Preguntas abiertas

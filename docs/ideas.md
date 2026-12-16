@@ -86,4 +86,13 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | **R1 de PC-5 (diferido con condición):** la primera búsqueda de cada turno recalcula «más vendidos» (T-PC5-11) y tarda 44–46 ms en 1 núcleo (presupuesto 50 ms; las siguientes, 6 ms). Si en la PC del local pasa de 40 ms, calcularlo al abrir el turno en segundo plano (une con H18) antes de instalar | RENDIMIENTO-PC-5 M2 | Dueño delegado |
 | 2026-12-15 | **R2 de PC-5 (diferido con condición):** índices `pago(created_at)`, `comprobante_fiscal(fecha_cbte)` y `cobro_recibido(fecha_pago)` para la conciliación (320 → 170 ms con 3 años). Migración si en el local pasa de 2 s | RENDIMIENTO-PC-5 M1, AUDITORIA-PC-5 H17 | Dueño delegado |
 | 2026-12-15 | **Menores H4–H13, H17–H20 y H22 de PC-5:** sumarlos a la tarea «menores PC-3+PC-4» (detalle en `AUDITORIA-PC-5.md`) | AUDITORIA-PC-5 | Pendiente del Dueño |
+| 2026-12-15 | Mostrar en «Backup» qué cuenta de Google está conectada (pide un permiso más de Google y un cambio de backend) | T-PC4-03 (diseño) | Dueño |
+| 2026-12-15 | Subir a mano a Drive un backup de un Z hecho sin Drive conectado (hoy queda «Solo en esta PC») | T-PC4-03 (diseño) | Dueño |
+| 2026-12-15 | «Guardar imagen» en Publicar cuando el portapapeles no deja copiar la imagen (CU-04 lo prevé para el celular) | T-PC5-02 (diseño) | Dueño |
+| 2026-12-15 | Logo del comercio en las piezas de Publicar (CU-04 dice «con logo»; hoy va el nombre de fantasía) | T-PC5-02 (diseño) | Dueño |
+| 2026-12-16 | «Volver a la anterior» en el antes/después de «Quitar fondo» (se puede con las rutas de hoy, volviendo a subir la foto anterior) | T-PC5-04 (diseño) | Dueño |
+| 2026-12-16 | Cartel «Escalera por cantidad» (Llevando 1/2/3 o más): la oferta tiene un solo escalón | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Cartel «Producto nuevo» (no es oferta): con las etiquetas de góndola | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Marcar qué ofertas tienen cartel colgado y avisar al terminar «Sacá el cartel de …» | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Etiquetas de góndola (RF-15) con el estilo de imagen de `Etq80Horizontal`, por el camino de ADR 0068 | T-PC5-03 (diseño) | Dueño |
 | 2026-12-15 | Límite del freno de producción (ADR 0066): las ventas en efectivo o fiado de prueba que no se facturaron, y los cobros recibidos de prueba marcados «No es venta», no frenan el paso a producción; se podrían facturar a mano con `C` o reabriendo el cobro. Ampliar el freno a esos datos | T-PC6-16 | Fuera de alcance (alcance nuevo); el runbook pide instalación nueva |

@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | alto (migración, dinero) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 17 artboards, ../pos-rediseno/bocetos/T-PC5-06/ |
 | Revisores | revisor-pruebas (con dinero), revisor-datos; Dueño delegado en el cierre |
 
 ## Preguntas abiertas
