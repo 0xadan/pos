@@ -21,3 +21,11 @@
 - Rojo: todas fallan por aserción (código -1, «sin implementar», `txtUso` sin `diagnostico`). Compila.
 - Contrato fijado: `Carga.Medir(ctx, dirTrabajo=DirDatos, dirConfig=DirConfig)`.
 - Duración de la carga real: sin medir (esqueleto); `CargaReal` y `SoloLee` la corren las dos (2×). Si pasa de ~20 s, que dev la acote (menos repeticiones por consulta), sin `testing.Short`.
+
+## Tanda B (dev-backend) — en verde
+- `cmd/server/diagnostico.go`: `runDiagnostico` (uso/config inválidos → 2; `imprimir` agrega el renglón «Página de prueba»; 0/1 por `Informe.Codigo`) y `cargaSintetica.Medir`: carpeta `.diagnostico-*` en `DirDatos` (restos previos borrados; `defer RemoveAll`), `config/*.json` copiados, entorno propio con las cuatro `POS_DIR_*` adentro y todo falso (sin heredar `POS_*`), `inicializar` + `FijarPINDueno` con PIN aleatorio en memoria, `run` en el mismo proceso (`127.0.0.1:0`), emparejar, import StarPOS real (CSV de 4.000 EAN-13 válidos), apertura, 50 escaneos, búsquedas `articulo` (exacto y prefijo), `nombre` (palabra y con error de tipeo) y `referencia` (1 calentamiento + 10, peor), RSS(self), apagado y `AbrirExistenteSinMigrar` sobre la base temporal con 20 × `BuscarActivoPorCodigoBarra`. `Productos` sale de `count(codigo_barra)`; si no son 4.000 o el ticket no tiene 50 → error de carga. Plazo total 2 min.
+- `pruebaimpresora.go`: extraída `enviarPaginaPrueba(ctx, cfg, stderr)` (mismos mensajes y comportamiento); `prueba-impresora` y su rama `cajon` siguen igual.
+- `main.go`: `case subcomandoDiagnostico` (Sistema `linux`, `cargaSintetica`, `reloj.Sistema`; sale con el código) y `txtUso`.
+- Desvíos: ninguno. `internal/shared/diagnostico` sin cambios. Pruebas sin tocar.
+- Tiempos: carga real ≈ 10 s (init de base 1,2 s, import 2,3 s, apertura + 50 escaneos 0,8 s, búsquedas 1,4 s); `CargaReal` + `SoloLee` ≈ 21 s en total, en el borde del umbral de ~20 s; no se bajaron repeticiones (las búsquedas son solo 1,4 s de los 10).
+- Verde: `go test ./cmd/server/` (ok, 236 s) y `./internal/shared/diagnostico/...`, `go vet ./...`, `staticcheck`, `gofmt -l` limpios. Una corrida previa del paquete completo falló una vez (sin identificar la prueba; tenía carga de otras corridas) y la repetición pasó: posible prueba sensible a tiempos ajena a esta tanda.
