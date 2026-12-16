@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c3, motor claude) |
 | Riesgo | normal |
-| Diseño | sin diseño (pantalla pendiente) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 11 artboards, ../pos-rediseno/bocetos/T-PC6-06/ |
 | Revisores previstos | revisaron: revisor-alcance, revisor-datos, revisor-seguridad; verificador |
 
 ## Preguntas abiertas

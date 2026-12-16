@@ -31,10 +31,5 @@ Bocetos en `../pos-rediseno/bocetos/T-PC6-15/project/<Nombre>.dc.html`; PNG en `
 ## Textos del contrato (tal cual)
 - «Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente.» (409; primera frase de título, segunda de detalle). «PIN incorrecto.» (backend y lienzo).
 
-## Preguntas para el Dueño
-1. ¿«Ver cuenta» abre la ficha del cliente en Gestión y deja el ticket abierto en la caja? Sugerencia: sí.
-2. Tras un 409, ¿cuándo se puede volver a cobrarle? Sugerencia: recién después de tocar «Ver cuenta»; si cierra con ✕, al reabrir ve el mismo aviso.
-3. ¿Hace falta «Descartar» en incierto (por ejemplo, si devolvió la plata)? Sugerencia: no; reintentar es la única salida segura.
-4. Línea del PIN: «Reintentar cobro de $12.500». ¿O «Cobro de cuenta de $12.500», igual que la primera vez?
-5. «No se cobró dos veces.» en el 200: ¿se queda o alcanza con el título?
-6. El contrato no trae el vuelto ni el «recibido» en el aviso de incierto: no los puse. ¿Los querés ver ahí?
+## Decisiones del Dueño (2026-12-16)
+Aprobado con las sugerencias del diseñador: Sin «Descartar» en el cobro dudoso: reintentar es la única salida. La línea del PIN dice «Reintentar cobro de $12.500». Tras el 409, se vuelve a cobrar recién después de «Ver cuenta» (abre la ficha y deja el ticket abierto). «No se cobró dos veces.» queda. El aviso de duda no muestra recibido ni vuelto. El resultado va en recuadros y WhatsApp pasa al pie.

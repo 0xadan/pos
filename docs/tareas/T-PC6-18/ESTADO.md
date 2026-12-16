@@ -11,7 +11,7 @@
 | Marcas | Propuestas 0043 y 0045 aplicadas al maestro (v3.12). [Persona]: primera impresión real del cartel (con T-PC5-03) |
 | Modo | backend (nivel 4, autonomia.json) |
 | Riesgo | alto (migración e importes en `shared/dinero`) |
-| Diseño | no aplica (modo backend; la pantalla es T-PC5-03) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 18 artboards, ../pos-rediseno/bocetos/T-PC6-18/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-pruebas, revisor-seguridad |
 
 ## Preguntas abiertas
