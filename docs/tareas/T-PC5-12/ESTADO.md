@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c1) |
 | Riesgo | alto (dinero: piso de margen y descuentos) |
-| Diseño | no aplica (modo backend: pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 16 artboards, ../pos-rediseno/bocetos/T-PC5-12/ |
 | Revisores | dinero, datos, pruebas, alcance; 1 ronda |
 
 ## Preguntas abiertas
