@@ -5,7 +5,6 @@
   import type { PanelLateral, ProductoPanel } from '../lib/panel'
   import { clasesRubro } from '../lib/rubros'
   import { teclaDe, type MapaTeclas } from '../teclado/mapa'
-  import type { Snippet } from 'svelte'
   import BotonProducto from './caja/BotonProducto.svelte'
 
   const ACCIONES_PESTANA = [
@@ -27,7 +26,6 @@
     onSeleccionarPestana,
     onElegirProducto,
     onReintentar,
-    pie,
   }: {
     datos: PanelLateral | null
     mapa?: MapaTeclas | null
@@ -39,8 +37,6 @@
     onSeleccionarPestana: (indice: number) => void
     onElegirProducto: (producto: ProductoPanel) => void
     onReintentar?: () => void
-    /** Franja al pie del panel (lienzo Main: pagos que no pasaron por la caja). */
-    pie?: Snippet
   } = $props()
 
   function atajoPestana(indice: number, fallback: string | null): string | null {
@@ -136,5 +132,4 @@
       {/if}
     </div>
   {/if}
-  {#if pie}{@render pie()}{/if}
 </aside>

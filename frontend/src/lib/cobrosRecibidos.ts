@@ -319,3 +319,11 @@ export function contarCobrosPendientes(
 export function textoCobrosNuevos(n: number): string {
   return n === 1 ? '1 nuevo' : `${n} nuevos`
 }
+
+/**
+ * Estado visual del botón «Pagos que no pasaron por la caja» (T-DIS-07, D11): iluminado mientras hay cobros
+ * resaltados (los 15 s de RESALTE_MS); después, reposo con la píldora «N nuevos» si quedan pendientes.
+ */
+export function estadoBotonCobros(_pendientes: number, resaltados: number): 'reposo' | 'iluminado' {
+  return resaltados > 0 ? 'iluminado' : 'reposo'
+}

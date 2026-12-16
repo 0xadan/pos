@@ -210,8 +210,8 @@
             class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] border-b border-superficie-2 text-[1.0625em] {pasos
               ? 'min-h-[4.2em] grid-cols-[minmax(0,1fr)_auto_5em] px-[1em] py-[0.35em]'
               : seleccionado
-                ? 'grid-cols-[3em_minmax(0,1fr)_6em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
-                : 'grid-cols-[3em_minmax(0,1fr)_6em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
+                ? 'grid-cols-[3em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
+                : 'grid-cols-[3em_minmax(0,1fr)_7em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
               ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
               : 'hover:bg-suave'}"
             onmousedown={sinFoco}

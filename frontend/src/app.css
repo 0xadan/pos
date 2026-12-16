@@ -78,6 +78,8 @@ textarea {
   --color-info-fondo: #e4ecfa;
   --color-info-borde: #9db6e3;
   --color-info-texto: #163a7a;
+  /* Texto del botón de cobros recibidos iluminado (lienzo Main). */
+  --color-info-fuerte: #173c7d;
   --color-exito-fondo: #e3f2ea;
   --color-exito-borde: #8cc8ae;
   --color-exito-texto: #0a5640;
@@ -88,6 +90,13 @@ textarea {
   --color-error-borde: #e3a39e;
   --color-error-texto: #7e1a15;
   --color-error-halo: #f2c9c5;
+  /* Campo Código en Búsqueda: fondo crema y halo ámbar (lienzo CajaBusqueda). */
+  --color-busqueda-fondo: #fff8ec;
+  --color-aviso-halo: #f5d9a8;
+  /* Subtítulo del panel de teclas sobre `marca`. */
+  --color-marca-suave: #bdb4a1;
+  /* Borde de los botones sobre la cabecera `marca`. */
+  --color-marca-borde: rgba(255, 255, 255, 0.32);
   --color-violeta-fondo: #eee9f8;
   --color-tecla-fondo: #ffe27a;
   --color-tecla-borde: #b08a00;

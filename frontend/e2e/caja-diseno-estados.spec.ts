@@ -379,7 +379,8 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
 test('teclas: Alt pinta el botón amarillo y el panel centrado lista las acciones del lienzo', async ({ page }) => {
   await prepararCaja(page)
   const boton = page.getByTestId('boton-teclas')
-  expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
+  // T-DIS-07 tanda 3: sobre la cabecera `marca` el botón es transparente con borde claro (antes blanco).
+  expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   await page.keyboard.down('Alt')
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()

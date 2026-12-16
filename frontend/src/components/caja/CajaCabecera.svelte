@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Cabecera de la caja (T-DIS-02, tanda 1): título y modo, resumen del turno, avisos de red y
+  // Cabecera de la caja (T-DIS-02, tanda 1; T-DIS-07 tanda 3: `marca`): título y modo, resumen del turno, avisos de red y
   // facturación, botón «Teclas» y los menús «Caja y cierres» y «Gestión». Ningún control toma el
   // foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import type { ComponentProps } from 'svelte'
@@ -51,10 +51,10 @@
   const sinFoco = (ev: Event): void => ev.preventDefault()
 </script>
 
-<!-- El lienzo mide 3,25 em más el borde (53 px). -->
-<header class="relative flex h-[calc(3.25em+1px)] shrink-0 items-center gap-[0.75em] border-b border-borde bg-superficie px-[0.75em]">
+<!-- Cabecera `marca` de 3,75 em (lienzo Almacén). -->
+<header class="relative flex h-[3.75em] shrink-0 items-center gap-[0.75em] bg-marca px-[1em] text-white">
   <div class="flex min-w-0 items-center gap-[0.6em]">
-    <h1 class="text-[1.25em] font-bold tracking-[-0.01em] text-tinta">Caja</h1>
+    <h1 class="text-[1.25em] font-bold tracking-[-0.01em]">Caja</h1>
     <IndicadorModo {modo} />
     <!-- El lienzo no los dibuja: quedan para lectores de pantalla (T-DIS-05, decisión 1). -->
     {#if nombre}<span class="sr-only">{nombre}</span>{/if}
@@ -69,15 +69,15 @@
       tabindex="-1"
       data-testid="boton-teclas"
       aria-pressed={teclasFijas}
+      aria-label="Ver teclas"
       title="Ver teclas (mantené Alt)"
-      class="flex size-[2.75em] items-center justify-center rounded-[8px] border border-borde text-tinta hover:brightness-95 {teclasVisibles
-        ? 'bg-tecla-fondo'
-        : 'bg-superficie'}"
+      class="flex size-[2.75em] min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border {teclasVisibles
+        ? 'border-tecla-borde bg-tecla-fondo text-tinta'
+        : 'border-marca-borde bg-transparent text-white hover:bg-white/10'}"
       onmousedown={sinFoco}
       onclick={onAlternarTeclas}
     >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg>
-      <span class="sr-only">Teclas</span>
     </button>
     <MenuCaja
       etiqueta="Caja y cierres"

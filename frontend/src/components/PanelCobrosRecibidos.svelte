@@ -91,13 +91,13 @@
   data-testid="panel-cobros-recibidos"
   aria-label="Cobros recibidos"
 >
-  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
-    <h2 class="text-base font-bold text-slate-900">Cobros recibidos</h2>
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borde pb-2.5">
+    <h2 class="text-base font-bold text-tinta">Cobros recibidos</h2>
     <div class="flex items-center gap-2">
       {#if onActualizar}
         <button
           type="button"
-          class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          class="rounded-lg border border-borde-fuerte px-2.5 py-1 text-xs font-semibold text-tinta-suave hover:bg-superficie-2 disabled:opacity-50"
           tabindex="-1"
           disabled={actualizando}
           onmousedown={evitarFoco}
@@ -111,7 +111,7 @@
       {/if}
       <a
         href="#/cobros-recibidos"
-        class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
+        class="rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:bg-marca-oscuro"
         tabindex="-1"
         data-testid="ver-todos-cobros"
       >
@@ -122,7 +122,7 @@
 
   <div class="mt-2.5">
     <select
-      class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-800"
+      class="w-full rounded-lg border border-borde-fuerte bg-white px-2.5 py-1.5 text-sm font-medium text-tinta"
       aria-label="Filtrar cobros por cuenta"
       data-testid="filtro-cuenta-cobros"
       tabindex="-1"
@@ -153,7 +153,7 @@
 
   {#if sinConexion}
     <div
-      class="mt-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+      class="mt-2.5 rounded-lg border border-aviso-borde bg-aviso-fondo px-3 py-2 text-xs font-semibold text-aviso-texto"
       role="status"
       data-testid="aviso-cobros-offline"
     >
@@ -162,23 +162,23 @@
   {/if}
 
   {#if tokenRechazado}
-    <div class="mt-2.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900" role="alert">
+    <div class="mt-2.5 rounded-lg border border-error-borde bg-error-fondo px-3 py-2 text-xs font-semibold text-error-texto" role="alert">
       Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración.
     </div>
   {/if}
 
   {#if error}
-    <p class="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">{error}</p>
+    <p class="mt-2.5 rounded-lg bg-error-fondo px-3 py-2 text-xs font-medium text-error-texto" role="alert">{error}</p>
   {/if}
 
   {#if errorAccion}
-    <p class="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
+    <p class="mt-2.5 rounded-lg bg-error-fondo px-3 py-2 text-sm font-medium text-error-texto" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
   {/if}
 
   {#if cargando && visibles.length === 0}
-    <p class="py-5 text-center text-sm text-slate-500">Cargando cobros…</p>
+    <p class="py-5 text-center text-sm text-tinta-2">Cargando cobros…</p>
   {:else if visibles.length === 0}
-    <p class="mt-3 rounded-lg bg-slate-50 px-3 py-4 text-center text-sm text-slate-500">
+    <p class="mt-3 rounded-lg bg-suave px-3 py-4 text-center text-sm text-tinta-2">
       Todavía no hay cobros recibidos.
     </p>
   {:else}
@@ -189,31 +189,31 @@
           data-testid="cobro-recibido-item"
           data-resaltado={resaltado ? 'true' : 'false'}
           class="rounded-lg border px-3 py-2 transition {resaltado
-            ? 'border-emerald-400 bg-emerald-50 ring-2 ring-emerald-300'
-            : 'border-slate-200 bg-slate-50'}"
+            ? 'border-exito-borde bg-exito-fondo ring-2 ring-exito-borde'
+            : 'border-borde bg-suave'}"
         >
           <div class="flex items-baseline justify-between gap-2">
-            <span class="text-base font-extrabold text-slate-900" data-testid="cobro-monto">
+            <span class="text-base font-extrabold text-tinta" data-testid="cobro-monto">
               {formatearPantalla(c.montoCentavos)}
             </span>
-            <span class="text-xs font-medium text-slate-500">{horaBA(c.fechaPago)}</span>
+            <span class="text-xs font-medium text-tinta-2">{horaBA(c.fechaPago)}</span>
           </div>
           <div class="mt-1 flex flex-wrap items-center justify-between gap-1.5">
             <span
-              class="rounded bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-900"
+              class="rounded bg-info-fondo px-2 py-0.5 text-xs font-bold text-info-texto"
               data-testid="cobro-cuenta"
             >
               {c.cuentaNombre}
             </span>
-            <span class="text-xs text-slate-600">{etiquetaTipoCobro(c.tipo)}</span>
+            <span class="text-xs text-tinta-2">{etiquetaTipoCobro(c.tipo)}</span>
             {#if c.estado !== 'Recibido'}
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">
+              <span class="rounded bg-aviso-fondo px-1.5 py-0.5 text-xs font-semibold text-aviso-texto">
                 {etiquetaEstadoCobro(c.estado)}
               </span>
             {/if}
           </div>
           {#if etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-            <p class="mt-1 text-xs font-semibold text-slate-700" data-testid="cobro-vinculo">
+            <p class="mt-1 text-xs font-semibold text-tinta-suave" data-testid="cobro-vinculo">
               {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
             </p>
           {/if}
@@ -223,7 +223,7 @@
               <div class="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  class="min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                  class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
                   tabindex="-1"
                   data-testid="boton-facturar-cobro"
                   disabled={ocupado || !a.facturar}
@@ -234,7 +234,7 @@
                 </button>
                 <button
                   type="button"
-                  class="min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                  class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
                   tabindex="-1"
                   data-testid="boton-no-es-venta"
                   disabled={ocupado || !a.noEsVenta}
@@ -246,7 +246,7 @@
               </div>
             {/if}
             {#if a.aviso}
-              <p class="mt-1 text-xs text-slate-600" data-testid="cobro-aviso">{a.aviso}</p>
+              <p class="mt-1 text-xs text-tinta-2" data-testid="cobro-aviso">{a.aviso}</p>
             {/if}
           {/if}
         </li>

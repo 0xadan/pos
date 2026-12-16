@@ -782,8 +782,9 @@
   {/if}
 
   <!-- Con el turno abierto el aviso va dentro de la columna del ticket, bajo el campo (lienzo, T-DIS-05). -->
-  {#snippet avisos()}
+  {#snippet avisos(sinMargen: boolean)}
     <CajaAvisos
+      {sinMargen}
       modalAbierto={modales.abierto}
       codigoInexistente={ticket.estado.codigoInexistente}
       avisosImpresora={impresora.estado.avisos}
@@ -802,7 +803,7 @@
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
   {/snippet}
-  {#if turno.estado.carga !== 'abierto'}{@render avisos()}{/if}
+  {#if turno.estado.carga !== 'abierto'}{@render avisos(false)}{/if}
 
   {#if turno.estado.carga === 'abierto' && turno.estado.turno}
     {@const venta = ticket.estado.venta}
@@ -824,6 +825,7 @@
         onReintentar={() => void panel.cargar()}
         mostrarCobros={tieneCobrosMonitoreados}
         {cobrosPendientes}
+        cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
         cobrosDeshabilitado={modales.abierto}
         onAbrirCobros={modales.abrirCobrosRecibidos}
       >
@@ -835,8 +837,8 @@
             class="relative col-start-1 row-start-1 flex min-h-[4em] min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] bg-superficie px-[1em] {busquedaAbierta
               ? 'invisible'
               : ''} {ticket.estado.codigoInexistente !== null
-              ? 'border-error shadow-[0_0_0_4px_#f2c9c5]'
-              : 'border-foco shadow-[0_0_0_4px_#c9d8f2]'}"
+              ? 'border-error shadow-[0_0_0_4px_var(--color-error-halo)]'
+              : 'border-foco shadow-[0_0_0_4px_var(--color-foco-halo)]'}"
             data-testid="campo-codigo-caja"
             data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
           >
@@ -897,7 +899,7 @@
           </p>
         {/if}
 
-        {@render avisos()}
+        {@render avisos(true)}
         {/snippet}
       </CajaColumnaProductos>
 

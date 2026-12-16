@@ -4,9 +4,9 @@
   // pasaron por la caja. Solo arma el lugar: ningún control toma el foco (RN-15).
   import type { Snippet } from 'svelte'
   import type { PanelLateral, ProductoPanel } from '../../lib/panel'
-  import { textoCobrosNuevos } from '../../lib/cobrosRecibidos'
   import type { MapaTeclas } from '../../teclado/mapa'
   import PanelGenericos from '../PanelGenericos.svelte'
+  import BotonCobrosRecibidos from './BotonCobrosRecibidos.svelte'
 
   let {
     datos,
@@ -17,6 +17,7 @@
     enviando = false,
     mostrarCobros,
     cobrosPendientes,
+    cobrosResaltados = 0,
     cobrosDeshabilitado,
     onSeleccionarPestana,
     onElegirProducto,
@@ -32,6 +33,8 @@
     enviando?: boolean
     mostrarCobros: boolean
     cobrosPendientes: number
+    /** Cobros resaltados (los 15 s de RESALTE_MS): iluminan el botón. */
+    cobrosResaltados?: number
     cobrosDeshabilitado: boolean
     onSeleccionarPestana: (indice: number) => void
     onElegirProducto: (producto: ProductoPanel) => void
@@ -40,23 +43,6 @@
     cabecera: Snippet
   } = $props()
 </script>
-
-{#snippet pieCobros()}
-  <button
-    type="button"
-    tabindex="-1"
-    class="mt-[0.75em] flex h-[3em] min-h-[44px] shrink-0 items-center justify-between gap-[0.75em] rounded-[10px] border border-borde bg-superficie px-[0.9em] text-[0.9375em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-    data-testid="boton-cobros-recibidos"
-    disabled={cobrosDeshabilitado}
-    onmousedown={(ev) => ev.preventDefault()}
-    onclick={onAbrirCobros}
-  >
-    <span>Cobros recibidos sin venta</span>
-    {#if cobrosPendientes > 0}
-      <span class="rounded-full bg-info-fondo px-[0.55em] py-[0.1em] text-[0.85em] leading-[normal] text-info-texto tabular-nums" data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cobrosPendientes)}</span>
-    {/if}
-  </button>
-{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-col gap-[0.85em]">
   {@render cabecera()}
@@ -70,6 +56,8 @@
     {onSeleccionarPestana}
     {onElegirProducto}
     {onReintentar}
-    pie={mostrarCobros ? pieCobros : undefined}
   />
+  {#if mostrarCobros}
+    <BotonCobrosRecibidos pendientes={cobrosPendientes} resaltados={cobrosResaltados} deshabilitado={cobrosDeshabilitado} onAbrir={onAbrirCobros} />
+  {/if}
 </div>

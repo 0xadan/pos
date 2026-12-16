@@ -11,7 +11,7 @@
 
 {#if cantidad > 0}
   <a
-    class="flex h-[2.75em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-aviso-borde bg-aviso-fondo px-[0.8em] text-[0.875em] font-semibold text-aviso-texto hover:brightness-95"
+    class="flex h-[3.15em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-aviso-borde bg-aviso-fondo px-[0.8em] text-[0.875em] font-semibold text-aviso-texto hover:brightness-95"
     href="#/facturacion-pendiente"
     tabindex="-1"
     data-testid="indicador-facturacion"

@@ -815,3 +815,6 @@ export async function cancelarPinGestion(page: Page): Promise<void> {
   await ventanaPin(page).getByTestId('ventana-pin-cerrar').click()
   await expect(ventanaPin(page)).toHaveCount(0)
 }
+
+/** T-DIS-07 (D8): rótulo del botón de cobros recibidos en la caja (la ventana y Gestión conservan «Cobros recibidos»). */
+export const TXT_BOTON_COBROS = 'Pagos que no pasaron por la caja'

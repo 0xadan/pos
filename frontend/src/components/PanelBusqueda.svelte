@@ -82,7 +82,7 @@
 <section class="pointer-events-none relative z-20 col-span-2 col-start-1 row-start-1 grid grid-cols-subgrid" data-testid="panel-busqueda">
   <h2 class="sr-only">{titulo}</h2>
   <div
-    class="pointer-events-auto flex min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] border-aviso bg-[#fff8ec] px-[1em] shadow-[0_0_0_4px_#f5d9a8]"
+    class="pointer-events-auto flex min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] border-aviso bg-busqueda-fondo px-[1em] shadow-[0_0_0_4px_var(--color-aviso-halo)]"
     data-testid="campo-busqueda-caja"
   >
     <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">{rotulo}</span>

@@ -7,9 +7,9 @@
   let { modo }: { modo: ModoTeclado } = $props()
 
   const texto = $derived(modo === 'escaneo' ? 'ESCANEO' : modo === 'busqueda' ? 'BÚSQUEDA' : 'MODAL')
-  // Diseño: Escaneo en azul claro, Búsqueda en ámbar sólido. Relleno e ícono en em de la píldora y el
+  // Diseño Almacén: Escaneo blanco sobre la cabecera `marca`, Búsqueda en ámbar sólido. Relleno e ícono en em de la píldora y el
   // texto a 0,8 em, como el lienzo (relevamiento completo).
-  const color = $derived(modo === 'busqueda' ? 'bg-aviso text-white' : 'bg-info-fondo text-info-texto')
+  const color = $derived(modo === 'busqueda' ? 'bg-aviso text-white' : 'bg-superficie text-marca')
 </script>
 
 <span

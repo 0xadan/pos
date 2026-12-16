@@ -14,6 +14,7 @@
 
   let {
     modalAbierto,
+    sinMargen = false,
     codigoInexistente,
     avisosImpresora,
     qrPagados,
@@ -31,6 +32,8 @@
     onCerrarAvisoCaja,
   }: {
     modalAbierto: boolean
+    /** Dentro de la columna de productos el hueco lo da el `gap` (lienzo CajaError: 14 px). */
+    sinMargen?: boolean
     codigoInexistente: string | null
     avisosImpresora: Record<ObjetoImpresora, AvisoImp | null>
     qrPagados: PagoSinCobrar[]
@@ -108,14 +111,14 @@
 
 {#if actual !== null}
   <div
-    class="mt-[0.75em] flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
+    class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
     data-testid="banda-avisos"
   >
     {#if actual === 'codigo'}
       <!-- Lienzo CajaError (T-DIS-05): aviso rojo bajo el campo, dentro de la columna del ticket. Alto fijo de 3,25 em más el borde
            como el render del lienzo; el ✕ de 2,75 em cabe justo (relevamiento completo). -->
       <div
-        class="flex h-[calc(3.25em+2px)] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
+        class="flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
         role="alert"
         data-testid="aviso-codigo-inexistente"
       >

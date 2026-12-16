@@ -45,7 +45,7 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
-  teclearHumano, TITULO_COBRO,} from './ayudas'
+  teclearHumano, TITULO_COBRO, TXT_BOTON_COBROS,} from './ayudas'
 
 const codigo = (page: Page) => page.locator('#campo-codigo')
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
@@ -348,8 +348,9 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     const boton = page.getByTestId('boton-cobros-recibidos')
     await expect(boton).toBeVisible()
     await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
-    await expect(boton).toHaveAccessibleName(/^Cobros recibidos sin venta/)
-    await expect(page.getByTestId('panel-lateral').getByTestId('boton-cobros-recibidos')).toBeVisible()
+    await expect(boton).toHaveAccessibleName(new RegExp(`^${TXT_BOTON_COBROS}`))
+    // T-DIS-07 tanda 3: el pie va bajo el panel, en la misma columna (no dentro del panel).
+    await expect(page.getByTestId('panel-lateral').locator('xpath=..').getByTestId('boton-cobros-recibidos')).toBeVisible()
 
     await boton.click()
     const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })

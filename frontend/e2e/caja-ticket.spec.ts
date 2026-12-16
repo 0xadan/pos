@@ -253,7 +253,8 @@ test('ticket: ↑/↓, Supr y persistencia tras recarga de página (RF-05)', asy
 
   // Supr sobre Coca-Cola x2 → x1.
   await page.keyboard.press('Delete')
-  await expect(items.nth(0).getByTestId('item-cantidad')).toHaveText('')
+  // Tanda 2: el renglón elegido de un común muestra el número entre − y + (con 1, «1»).
+  await expect(items.nth(0).getByTestId('item-cantidad')).toHaveText('1')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
   // ↓ baja a Pan y Supr lo borra.

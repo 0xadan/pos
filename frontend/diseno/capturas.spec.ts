@@ -382,3 +382,78 @@ test('38 nueva compra', async ({ page }) => {
   await page.waitForTimeout(800)
   await foto(page, 'compra-nueva', 'Carga manual de una compra', true)
 })
+
+// ---------------------------------------------------------------- T-DIS-07 tanda 3 (estados de la caja en estilo Almacén)
+// Dibujos CajaError, CajaBusqueda, CajaMas, CajaTeclas, CajaSinRed y Main (pie de cobros iluminado). Ticket de 5 ítems.
+
+test('39 error de codigo almacen', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await escanearConLector(page, '7790000000001')
+  await expect(page.getByTestId('aviso-codigo-inexistente')).toBeVisible()
+  await foto(page, 'caja-error-codigo', 'Código inexistente (Almacén): banda roja claro bajo el campo, ✕ y «Crear producto»')
+})
+
+test('40 busqueda campo almacen', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await page.getByTestId('boton-buscar-nombre').click()
+  await expect(page.getByTestId('panel-busqueda')).toBeVisible()
+  await page.getByTestId('panel-busqueda').getByLabel('Buscar').fill('coca')
+  await expect(page.getByTestId('resultado-busqueda').first()).toBeVisible()
+  await foto(page, 'caja-busqueda-campo', 'Búsqueda por nombre (Almacén): campo crema con borde ámbar, chip BÚSQUEDA y lista flotante')
+})
+
+test('41 menu mas almacen', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await page.getByTestId('boton-mas').click()
+  await expect(page.getByTestId('menu-mas')).toBeVisible()
+  await foto(page, 'caja-mas', 'Menú Más (Almacén): recargo, descuento (pide PIN), seña, envase, cancelar ticket en rojo')
+})
+
+test('42 teclas almacen', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await page.keyboard.down('Alt')
+  await expect(page.getByTestId('teclas-visibles')).toBeVisible()
+  await foto(page, 'caja-teclas', 'Panel de teclas (Almacén): verde marca centrado, teclas amarillas, botón Teclas amarillo')
+  await page.keyboard.up('Alt')
+})
+
+test('43 sin conexion almacen', async ({ page }) => {
+  let cortado = false
+  const abiertas: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    if (cortado) {
+      void ws.close({ code: 1011, reason: 'corte para la captura' })
+      return
+    }
+    ws.connectToServer()
+    abiertas.push(ws)
+  })
+  await cajaLista(page)
+  await ticketConItems(page)
+  cortado = true
+  for (const ws of abiertas.splice(0)) await ws.close({ code: 1011, reason: 'corte para la captura' })
+  await expect(page.getByText(TXT_SIN_CONEXION)).toBeVisible()
+  await foto(page, 'caja-sin-conexion', 'Sin conexión (Almacén): cartel rojo lleno en la cabecera, la caja sigue con el ticket')
+})
+
+test('44 cobros iluminado almacen', async ({ page }) => {
+  test.setTimeout(90_000)
+  const uid = String(Date.now())
+  await cajaLista(page)
+  await ticketConItems(page)
+  const id = await cuentaManual(page)
+  await post(page, `/api/cuentas-cobro/${id}/mp`, { token: `TEST-usuario-${uid}-inicial`, pin: PIN_E2E })
+  await page.request.put(`/api/cuentas-cobro/${id}/cobros`, { headers: ORIGEN_HDR, data: { ver_cobros: true, sonido_cobros: false, pin: PIN_E2E } })
+  await page.reload()
+  await esperarConectada(page)
+  await post(page, `/api/cuentas-cobro/${id}/mp`, { token: `TEST-usuario-${uid}-recibidos-1`, pin: PIN_E2E })
+  await post(page, '/api/cobros-recibidos/actualizar', {})
+  await expect(page.getByTestId('contador-cobros-recibidos')).toBeVisible()
+  await foto(page, 'caja-cobros-iluminado', 'Pie «Pagos que no pasaron por la caja» iluminado (borde azul, fondo info, N nuevos) al llegar un cobro')
+  await expect(page.getByTestId('boton-cobros-recibidos')).toHaveCSS('background-color', 'rgb(255, 255, 255)', { timeout: 25_000 })
+  await foto(page, 'caja-cobros-reposo', 'Mismo pie pasados 15 s: reposo blanco con la píldora «N nuevos»')
+})

@@ -134,9 +134,9 @@
     tabindex="-1"
     aria-haspopup="true"
     aria-expanded={abierto}
-    class="flex h-[2.75em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-borde px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2 {abierto
-      ? 'bg-superficie-2'
-      : 'bg-superficie'}"
+    class="flex h-[3.15em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-marca-borde px-[0.9em] text-[0.875em] font-semibold text-white hover:bg-white/10 {abierto
+      ? 'bg-white/15'
+      : 'bg-transparent'}"
     onmousedown={sinFoco}
     onclick={onAlternar}
   >
