@@ -16,6 +16,7 @@ const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 async function vender(page: Page): Promise<void> {
   await escanearConLector(page, EAN)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.200')
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   for (const tecla of [' ', 'Alt+1', 'j', 'Enter']) {
     await page.waitForTimeout(MS_HUMANO)
@@ -52,6 +53,7 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
   await limpiarTicketSiExiste(page)
   await asegurarProducto(page, { nombre: 'Fideos Conc', precioCentavos: 120_000, codigos: [{ codigo: EAN }] })
   await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await esperarConectada(page)
   await vender(page)
   const v = await ultimaVenta(page)

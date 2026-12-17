@@ -8,16 +8,21 @@ export interface PedidoConsulta {
   dia: string | null
 }
 
+/** Un pedido que la caja no tomó en este tiempo (turno sin cargar, otro modal) se descarta: no abre Alt+T más tarde sin querer. */
+export const VIGENCIA_MS = 10_000
+
 let pedido: PedidoConsulta | null = null
+let pedidoEn = 0
 
 /** Deja el pedido (uno nuevo pisa al anterior). */
 export function pedir(p: PedidoConsulta): void {
   pedido = p
+  pedidoEn = Date.now()
 }
 
-/** Devuelve el pedido y lo vacía: se toma una sola vez. */
+/** Devuelve el pedido vigente y lo vacía: se toma una sola vez. */
 export function tomar(): PedidoConsulta | null {
   const p = pedido
   pedido = null
-  return p
+  return p !== null && Date.now() - pedidoEn <= VIGENCIA_MS ? p : null
 }
