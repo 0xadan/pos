@@ -96,7 +96,7 @@ describe('hashAlVolver (Esc)', () => {
 })
 
 describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
-  it('13 secciones en el orden de los bocetos, la primera es Comercio', () => {
+  it('14 secciones en el orden de los bocetos, la primera es Comercio', () => {
     expect(SECCIONES_CONFIGURACION.map((s) => s.texto)).toEqual([
       'Comercio',
       'Impresora',
@@ -105,6 +105,7 @@ describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
       'Genéricos',
       'Balanza',
       'PIN del Dueño',
+      'Usuarios',
       'Cuentas de cobro',
       'Cobros recibidos',
       'Facturación',
@@ -112,7 +113,7 @@ describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
       'Backup',
       'Opciones',
     ])
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(13)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(14)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 

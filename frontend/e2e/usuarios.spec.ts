@@ -1,0 +1,244 @@
+// T-PC4-02 tanda 4 (RN-21, RF-32, HU-03 @PC-4): sección «Usuarios» de Configuración (solo con el Dueño verificado)
+// y Configuración con un Cajero operando (ConfigCajero). El backend se comparte entre specs: NUNCA se le erra el PIN
+// al Dueño; los cajeros tienen nombre al azar y se dan de baja al final; cada prueba deja el operador en el Dueño sin
+// verificar.
+//
+// Contrato de pantalla que asume la spec (tanda 4):
+//   - Sección «Usuarios» (#/configuracion/usuarios, región «Usuarios») después de «PIN del Dueño», solo con el Dueño
+//     verificado. Filas [data-testid="usuario-fila"] (el Dueño sin acciones; cada cajero con «Cambiar PIN» y «Dar de
+//     baja»). Botón «+ Nuevo cajero».
+//   - Alta: role="dialog" «Nuevo cajero» con «Nombre», «PIN del cajero», «Repetí el PIN» y «Crear cajero» (deshabilitado
+//     hasta tener un nombre y de 4 a 8 números). 409: «✕ Ya hay un cajero con ese nombre.» bajo Nombre. «Repetí el
+//     PIN» distinto: «Los PIN no coinciden.» sin llamar a la API.
+//   - Cambio de PIN: dialog «Cambiar el PIN de <nombre>» con «PIN nuevo», «Repetí el PIN nuevo» y «Guardar PIN».
+//   - Baja: dialog «¿Dar de baja a <nombre>?» con «Dar de baja». Con el Dueño verificado no se pinta la ventana del PIN.
+//   - Con un Cajero: la barra sin «Compras» y con «Sesión: <nombre> (Cajero)»; sin las secciones Usuarios,
+//     Facturación ni Tope anual, y sin pedir GET /api/cuits ni /api/fiscal/cuits.
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+test.use({ actionTimeout: 15_000 })
+
+const PIN_CAJERO = '4321'
+const PIN_NUEVO = '5678'
+const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+
+function letrasAlAzar(n: number): string {
+  const abc = 'abcdefghijklmnopqrstuvwxyz'
+  let s = ''
+  for (let i = 0; i < n; i++) s += abc[Math.floor(Math.random() * abc.length)]
+  return s
+}
+
+interface Cajero {
+  id: number
+  nombre: string
+}
+
+async function usuarios(page: Page): Promise<Array<{ id: number; nombre: string; rol: string }>> {
+  const r = await page.request.get('/api/usuarios')
+  return ((await r.json()) as { usuarios: Array<{ id: number; nombre: string; rol: string }> }).usuarios
+}
+
+async function crearCajero(page: Page): Promise<Cajero> {
+  const nombre = `Cajero${letrasAlAzar(8)}`
+  const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
+  expect(r.status(), await r.text()).toBe(201)
+  const { usuario } = (await r.json()) as { usuario: Cajero }
+  return { id: usuario.id, nombre: usuario.nombre }
+}
+
+async function bajaPorNombre(page: Page, nombre: string): Promise<void> {
+  for (const u of await usuarios(page)) if (u.nombre === nombre) await page.request.post(`/api/usuarios/${u.id}/baja`, con({ pin: PIN_E2E }))
+}
+
+async function operarComo(page: Page, id: number, pin: string): Promise<void> {
+  const r = await page.request.post('/api/operador', con({ usuario_id: id, pin }))
+  expect(r.status(), await r.text()).toBe(200)
+}
+
+async function idDueno(page: Page): Promise<number> {
+  return (await usuarios(page)).find((u) => u.rol === 'DUENO')!.id
+}
+
+/** Deja al Dueño sin verificar (PIN correcto) para no ensuciar otras specs. */
+async function restaurarDueno(page: Page): Promise<void> {
+  await operarComo(page, await idDueno(page), PIN_E2E)
+  const s = await page.request.post('/api/operador/salir', con({}))
+  expect(((await s.json()) as { operador: { dueno_verificado: boolean } }).operador.dueno_verificado).toBe(false)
+}
+
+async function prepararCaja(page: Page): Promise<void> {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await restaurarDueno(page)
+}
+
+async function recargar(page: Page): Promise<void> {
+  await page.reload()
+  await expect(tituloCaja(page)).toBeVisible()
+  await esperarConectada(page)
+  await esperarLetra(page)
+}
+
+test.afterEach(async ({ page }) => {
+  await restaurarDueno(page).catch(() => undefined)
+})
+
+const region = (page: Page): Locator => page.getByRole('region', { name: 'Usuarios', exact: true })
+const fila = (page: Page, nombre: string): Locator => region(page).getByTestId('usuario-fila').filter({ hasText: nombre })
+
+async function abrirUsuarios(page: Page): Promise<void> {
+  await irAConfiguracion(page, 'usuarios')
+  await expect(region(page)).toBeVisible()
+}
+
+async function llenarAlta(modal: Locator, nombre: string, pin: string, repetido = pin): Promise<void> {
+  await modal.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await modal.getByLabel('PIN del cajero', { exact: true }).fill(pin)
+  await modal.getByLabel('Repetí el PIN', { exact: true }).fill(repetido)
+}
+
+// @PC-4 RN-21, HU-03: con el Dueño verificado, alta, nombre repetido (409), cambio de PIN y baja de un cajero.
+test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un cajero con el Dueño verificado', async ({ page }) => {
+  await prepararCaja(page)
+  const nombre = `Cajero${letrasAlAzar(8)}`
+  try {
+    await operarComo(page, await idDueno(page), PIN_E2E)
+    await recargar(page)
+    await abrirUsuarios(page)
+    await expect(fila(page, 'Dueño')).toBeVisible()
+    await expect(fila(page, 'Dueño').getByRole('button')).toHaveCount(0)
+
+    // Alta.
+    await region(page).getByRole('button', { name: '+ Nuevo cajero', exact: true }).click()
+    const alta = page.getByRole('dialog', { name: 'Nuevo cajero', exact: true })
+    await expect(alta).toBeVisible()
+    const crear = alta.getByRole('button', { name: 'Crear cajero', exact: true })
+    await expect(crear).toBeDisabled()
+    await llenarAlta(alta, nombre, PIN_CAJERO)
+    await expect(crear).toBeEnabled()
+    await crear.click()
+    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect(alta).toHaveCount(0)
+    await expect(fila(page, nombre)).toBeVisible()
+    await expect(fila(page, nombre)).toContainText('Cajero')
+    expect((await usuarios(page)).filter((u) => u.nombre === nombre)).toHaveLength(1)
+
+    // Nombre repetido: 409 con el texto del dibujo, bajo Nombre, y el modal queda abierto.
+    await region(page).getByRole('button', { name: '+ Nuevo cajero', exact: true }).click()
+    await llenarAlta(alta, nombre, PIN_CAJERO)
+    await alta.getByRole('button', { name: 'Crear cajero', exact: true }).click()
+    await expect(alta.getByRole('alert').filter({ hasText: '✕ Ya hay un cajero con ese nombre.' })).toBeVisible()
+    await expect(alta.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+    await alta.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await expect(alta).toHaveCount(0)
+
+    // Cambio de PIN: entra con el PIN nuevo.
+    await fila(page, nombre).getByRole('button', { name: 'Cambiar PIN', exact: true }).click()
+    const cambio = page.getByRole('dialog', { name: `Cambiar el PIN de ${nombre}`, exact: true })
+    await expect(cambio).toBeVisible()
+    await cambio.getByLabel('PIN nuevo', { exact: true }).fill(PIN_NUEVO)
+    await cambio.getByLabel('Repetí el PIN nuevo', { exact: true }).fill(PIN_NUEVO)
+    await cambio.getByRole('button', { name: 'Guardar PIN', exact: true }).click()
+    await expect(cambio).toHaveCount(0)
+    const id = (await usuarios(page)).find((u) => u.nombre === nombre)!.id
+    await operarComo(page, id, PIN_NUEVO)
+    await operarComo(page, await idDueno(page), PIN_E2E)
+
+    // Baja: la fila desaparece y el cajero ya no figura.
+    await fila(page, nombre).getByRole('button', { name: 'Dar de baja', exact: true }).click()
+    const baja = page.getByRole('dialog', { name: `¿Dar de baja a ${nombre}?`, exact: true })
+    await expect(baja).toBeVisible()
+    await expect(baja).toContainText(`${nombre} no va a poder entrar más.`)
+    await expect(baja).toContainText('Lo que vendió queda guardado.')
+    await baja.getByRole('button', { name: 'Dar de baja', exact: true }).click()
+    await expect(baja).toHaveCount(0)
+    await expect(fila(page, nombre)).toHaveCount(0)
+    expect((await usuarios(page)).some((u) => u.nombre === nombre)).toBe(false)
+  } finally {
+    await bajaPorNombre(page, nombre)
+  }
+})
+
+// @PC-4 RN-21: el Dueño sin verificar no ve «Usuarios» (entra con U y su PIN).
+test('usuarios: @PC-4 RN-21 el Dueño sin verificar no ve la sección Usuarios', async ({ page }) => {
+  await prepararCaja(page)
+  await irAConfiguracion(page)
+  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'PIN del Dueño', exact: true })).toBeVisible()
+  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Usuarios', exact: true })).toHaveCount(0)
+})
+
+// @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Sesión: Ana (Cajero)», sin Usuarios, Facturación ni Tope anual.
+test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page }) => {
+  await prepararCaja(page)
+  const cajero = await crearCajero(page)
+  const pedidos: string[] = []
+  try {
+    await operarComo(page, cajero.id, PIN_CAJERO)
+    await recargar(page)
+    page.on('request', (r) => pedidos.push(new URL(r.url()).pathname))
+    await irAConfiguracion(page)
+    await expect(page.getByTestId('barra-gestion')).toContainText(`Sesión: ${cajero.nombre} (Cajero)`)
+    await expect(page.getByTestId('nav-gestion-compras')).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-configuracion')).toBeVisible()
+    const links = seccionesConfiguracion(page).getByRole('link')
+    await expect(links.first()).toBeVisible()
+    for (const vedada of ['Usuarios', 'Facturación', 'Tope anual']) {
+      await expect(seccionesConfiguracion(page).getByRole('link', { name: vedada, exact: true })).toHaveCount(0)
+    }
+    await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Comercio', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Datos del comercio', exact: true })).toBeVisible()
+    // Cuentas de cobro y Genéricos cargan sin 403 (no se voltea la pantalla).
+    await irASeccionConfiguracion(page, 'genericos')
+    await expect(page.getByRole('region', { name: 'Genéricos', exact: true })).toBeVisible()
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    await expect(page.getByRole('region', { name: 'Cuentas de cobro', exact: true })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(pedidos).not.toContain('/api/cuits')
+    expect(pedidos).not.toContain('/api/fiscal/cuits')
+    // Una ruta vedada a mano cae en Comercio.
+    await page.goto('/#/configuracion/facturacion')
+    await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
+  } finally {
+    await restaurarDueno(page).catch(() => undefined)
+    await bajaPorNombre(page, cajero.nombre)
+  }
+})
+
+// @PC-4 RN-21: «Repetí el PIN» distinto no llama a la API.
+test('usuarios: @PC-4 RN-21 PIN distinto en «Repetí el PIN» no llama a la API', async ({ page }) => {
+  await prepararCaja(page)
+  const nombre = `Cajero${letrasAlAzar(8)}`
+  const cajero = await crearCajero(page)
+  const llamadas: string[] = []
+  try {
+    await operarComo(page, await idDueno(page), PIN_E2E)
+    await recargar(page)
+    await abrirUsuarios(page)
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/api\/usuarios/.test(r.url())) llamadas.push(r.url())
+    })
+
+    await region(page).getByRole('button', { name: '+ Nuevo cajero', exact: true }).click()
+    const alta = page.getByRole('dialog', { name: 'Nuevo cajero', exact: true })
+    await llenarAlta(alta, nombre, PIN_CAJERO, '9999')
+    await alta.getByRole('button', { name: 'Crear cajero', exact: true }).click()
+    await expect(alta.getByRole('alert').filter({ hasText: 'Los PIN no coinciden.' })).toBeVisible()
+    await alta.getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+    await fila(page, cajero.nombre).getByRole('button', { name: 'Cambiar PIN', exact: true }).click()
+    const cambio = page.getByRole('dialog', { name: `Cambiar el PIN de ${cajero.nombre}`, exact: true })
+    await cambio.getByLabel('PIN nuevo', { exact: true }).fill(PIN_NUEVO)
+    await cambio.getByLabel('Repetí el PIN nuevo', { exact: true }).fill('1111')
+    await cambio.getByRole('button', { name: 'Guardar PIN', exact: true }).click()
+    await expect(cambio.getByRole('alert').filter({ hasText: 'Los PIN no coinciden.' })).toBeVisible()
+
+    expect(llamadas).toEqual([])
+    expect((await usuarios(page)).some((u) => u.nombre === nombre)).toBe(false)
+  } finally {
+    await bajaPorNombre(page, cajero.nombre)
+    await bajaPorNombre(page, nombre)
+  }
+})

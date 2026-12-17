@@ -123,10 +123,10 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
 })
 
 describe('SubNavegacion (Configuración)', () => {
-  it('las 13 secciones como enlaces, la activa marcada', () => {
+  it('las 14 secciones como enlaces, la activa marcada', () => {
     const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
     const h = render(SubNavegacion, { props: { items, activa: 'impresora' } }).body
-    expect([...h.matchAll(/<a /g)]).toHaveLength(13)
+    expect([...h.matchAll(/<a /g)]).toHaveLength(14)
     expect(h).toMatch(/<a[^>]*href="#\/configuracion\/impresora"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/impresora"/)
     expect(h).toContain('aria-label="Secciones"')
   })
