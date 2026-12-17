@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — esperando zona pantalla-ofertas (tanda A hecha) |
-| Próximo paso | Cuando T-PC5-01 suelte `pantalla-ofertas`: `git merge main` en la rama, tomar la zona, Tanda B (botón «Publicar» en filas Vigente y cabecera de la ficha que abre `components/publicar/ModalPublicar.svelte` con `ofertaId`/`onCerrar`; `e2e/publicar.spec.ts` HU-11/HU-22 y avisos; comparación lado a lado contra almacen/ Publicar*/Pieza*), F4 (alcance, caja, dinero, seguridad, disenador C), F5 completo (make test, lint, e2e), F6, F7. |
+| Fase actual | F4 — revisión de la pantalla |
+| Próximo paso | F4 (alcance, caja, dinero, seguridad, disenador C), F5, F6, F7. Antes: cuando T-PC5-01 suelte `pantalla-ofertas`: `git merge main` en la rama, tomar la zona, Tanda B (botón «Publicar» en filas Vigente y cabecera de la ficha que abre `components/publicar/ModalPublicar.svelte` con `ofertaId`/`onCerrar`; `e2e/publicar.spec.ts` HU-11/HU-22 y avisos; comparación lado a lado contra almacen/ Publicar*/Pieza*), F4 (alcance, caja, dinero, seguridad, disenador C), F5 completo (make test, lint, e2e), F6, F7. |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15); plan de pantalla: sí (Dueño delegado, 2026-12-17) |
 | Commit base | pantalla: 6eedd0a1; backend: 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
@@ -41,3 +41,5 @@
 | 2026-12-17 | qa-pruebas | F3 | Pruebas rojas tanda A: Go (3 pruebas al texto nuevo) y Vitest (65 en 6 archivos + fixture). |
 | 2026-12-17 | dev-backend + dev-frontend | F3 | Tanda A en verde: `texto_propuesto` = «¡Oferta! <título>\n<vigencia>»; lib/publicacionApi.ts, lib/publicar/* (pieza como lista de operaciones, lienzo, portapapeles, control del modal) y components/publicar/ModalPublicar.svelte. make test-frontend verde (Vitest 4159, eslint y svelte-check 0). Sin probar en navegador: lienzo, portapapeles y WhatsApp (e2e de la tanda B); medir textos largos y «Ahorrás» con Inter real en la captura. |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Zona `pantalla-ofertas` tomada por T-PC5-01 (salida 3) → `cola.py esperar-zona`. |
+| 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | T-PC5-01 integrada: `git merge main` sin conflictos, zona `pantalla-ofertas` tomada. |
+| 2026-12-17 | dev-frontend | F3 | Tanda B: «Publicar» en filas Vigente (ListaOfertas) y en la cabecera de la ficha activa; `e2e/publicar.spec.ts` 5/5; make test-frontend verde (Vitest 4283). Commit 2ed4a1eb. |
