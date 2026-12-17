@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tandas 1 y 2 |
-| Próximo paso | tandas 1 (rentabilidad) y 2 (comisiones); la 3 (menú de caja) espera la zona caja (T-PC5-01) |
+| Fase actual | F3 — tanda 2 (comisiones) implementada; falta e2e en verde |
+| Próximo paso | correr `make test-e2e SPEC="e2e/comisiones.spec.ts"` hasta verde y commitear; la tanda 3 (menú de caja) espera la zona caja (T-PC5-01) |
 | Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) |
 | Commit base | 14243c6 |
 | Etapa | PC-5 |
@@ -30,3 +30,4 @@
 | 2026-12-15 | carril c3 | F3–F7 | Implementado (dominio, SQL, servicio, HTTP, config, ADR 0055); revisión ronda 1 aplicada; make test y make lint verdes |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F2 | Retomada en modo frontend. Zonas tomadas: pantalla-configuracion, pantalla-rentabilidad; caja la tiene T-PC5-01 (tanda 3 espera). Plan de pantalla escrito (arquitecto) |
 | 2026-12-17 | Claude Code (carril c4) | F2–F3 | Plan de pantalla APROBADO (Dueño delegado); plan v2 con el abogado del diablo. Tanda 0 verde: texto «La comisión va de 0 % a 100 %.» (go test ./internal/pagos/... ok); zona cobro tomada para eso |
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 2 retomada de una sesión cortada: ModalComisiones, comisiones(.ts/Api), botón en CuentasCobro; make test-frontend verde (161 archivos, 4211 pruebas). e2e: 11/12 verdes; el del lector usaba «04» (< 4 caracteres, LARGO_MINIMO_LECTURA): pasa a «0412» |
