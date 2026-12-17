@@ -36,3 +36,7 @@ T-PC4-07: antigüedad del fiado y saldo vencido (backend)
 
 ## Aprobación
 - Dueño aprobó: pendiente · Commit: pendiente
+
+## Pantalla (2026-12-17)
+Cerrada. Lista de deudores con tramos 0–30 / 31–60 / más de 60, «Vencido», filtros y orden; plazo de pago en la ficha y en Opciones; insignia «! Tiene $X vencidos» en `W` y en la banda del cliente de la caja (RF-86, HU-07 @PC-4, CP-62, CP-63). Tildada en el plan.
+Commit: `T-PC4-07: cierre de la pantalla de antigüedad del fiado`
