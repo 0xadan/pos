@@ -1,0 +1,293 @@
+{
+  "_fuente": "Forma exacta de una lectura: las claves de una línea y de una revisión son las que fija TestAPIBoleta_FormaDeClaves_RF72 (backend/cmd/server/boletas_test.go, constantes quieroLinea y quieroRevision), RF-72, HU-12. Las 7 líneas son las del dibujo BoletaRevision (almacen/project/BoletaRevision.dc.html).",
+  "lectura": {
+    "boleta_token": "tok-boleta-0123",
+    "proveedor_id": 7,
+    "lineas": [
+      {
+        "indice": 0,
+        "descripcion": "YERBA PLAYADITO 1KG",
+        "codigo": "7790387000123",
+        "precio_texto": "3.300",
+        "cantidad_texto": "12",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": 330000,
+        "cantidad_milesimas": 12000,
+        "confianza": 95,
+        "dudosa": false,
+        "tildable": true,
+        "motivos": [],
+        "producto": {
+          "id": 11,
+          "nombre": "Yerba Mate Playadito 1 kg",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "modo": "UNIDAD",
+          "cantidad_milesimas": 12000,
+          "costo_unitario_centavos": 330000,
+          "packs": 0,
+          "unidades_por_pack": 1,
+          "costo_pack_centavos": 0
+        },
+        "revision": {
+          "producto_id": 11,
+          "costo_anterior_centavos": 330000,
+          "costo_nuevo_centavos": 330000,
+          "suba_pb": null,
+          "variacion_pb": 0,
+          "variacion_grande": false,
+          "factor_sospechoso": false,
+          "alerta_costo": false,
+          "margen_actual_pb": 2500,
+          "margen_objetivo_pb": 3000,
+          "margen_bajo": false,
+          "precio_vigente_centavos": 400000,
+          "precio_sugerido_centavos": 440000
+        }
+      },
+      {
+        "indice": 1,
+        "descripcion": "COCA COLA 2.25 X8",
+        "codigo": "7790895000997",
+        "precio_texto": "9.600",
+        "cantidad_texto": "2",
+        "pack_texto": "x8",
+        "unidad_pack": 8,
+        "precio_costo_centavos": 960000,
+        "cantidad_milesimas": 2000,
+        "confianza": 92,
+        "dudosa": false,
+        "tildable": true,
+        "motivos": [],
+        "producto": {
+          "id": 12,
+          "nombre": "Coca-Cola 2,25 L",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "modo": "PACK",
+          "cantidad_milesimas": 16000,
+          "costo_unitario_centavos": 120000,
+          "packs": 2,
+          "unidades_por_pack": 8,
+          "costo_pack_centavos": 960000
+        },
+        "revision": {
+          "producto_id": 12,
+          "costo_anterior_centavos": 120000,
+          "costo_nuevo_centavos": 120000,
+          "suba_pb": null,
+          "variacion_pb": 0,
+          "variacion_grande": false,
+          "factor_sospechoso": false,
+          "alerta_costo": false,
+          "margen_actual_pb": null,
+          "margen_objetivo_pb": 3000,
+          "margen_bajo": false,
+          "precio_vigente_centavos": null,
+          "precio_sugerido_centavos": null
+        }
+      },
+      {
+        "indice": 2,
+        "descripcion": "ACEITE NATURA 1.5L",
+        "codigo": "7790272001005",
+        "precio_texto": "1.150",
+        "cantidad_texto": "6",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": 115000,
+        "cantidad_milesimas": 6000,
+        "confianza": 90,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "variacion_grande"
+        ],
+        "producto": {
+          "id": 13,
+          "nombre": "Aceite Natura 1,5 L",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "modo": "UNIDAD",
+          "cantidad_milesimas": 6000,
+          "costo_unitario_centavos": 115000,
+          "packs": 0,
+          "unidades_por_pack": 1,
+          "costo_pack_centavos": 0
+        },
+        "revision": {
+          "producto_id": 13,
+          "costo_anterior_centavos": 100000,
+          "costo_nuevo_centavos": 115000,
+          "suba_pb": 1500,
+          "variacion_pb": 1500,
+          "variacion_grande": true,
+          "factor_sospechoso": false,
+          "alerta_costo": true,
+          "margen_actual_pb": 1500,
+          "margen_objetivo_pb": 3000,
+          "margen_bajo": false,
+          "precio_vigente_centavos": 130000,
+          "precio_sugerido_centavos": 150000
+        }
+      },
+      {
+        "indice": 3,
+        "descripcion": "FIDEOS MATARAZZO 500",
+        "codigo": "7790070410122",
+        "precio_texto": "95O,OO",
+        "cantidad_texto": "10",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": null,
+        "cantidad_milesimas": 10000,
+        "confianza": 70,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "confianza_baja",
+          "sin_costo"
+        ],
+        "producto": {
+          "id": 14,
+          "nombre": "Fideos Matarazzo 500 g",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": null,
+        "revision": null
+      },
+      {
+        "indice": 4,
+        "descripcion": "GALLETITAS OREO 118",
+        "codigo": null,
+        "precio_texto": "9.360",
+        "cantidad_texto": "1",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": 936000,
+        "cantidad_milesimas": 1000,
+        "confianza": 85,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "ambiguo"
+        ],
+        "producto": null,
+        "candidatos": [
+          {
+            "id": 15,
+            "nombre": "Galletitas Oreo 118 g"
+          },
+          {
+            "id": 16,
+            "nombre": "Galletitas Oreo 354 g"
+          }
+        ],
+        "propuesta": {
+          "modo": "UNIDAD",
+          "cantidad_milesimas": 1000,
+          "costo_unitario_centavos": 936000,
+          "packs": 0,
+          "unidades_por_pack": 1,
+          "costo_pack_centavos": 0
+        },
+        "revision": null
+      },
+      {
+        "indice": 5,
+        "descripcion": "QUESO CREMOSO X KG",
+        "codigo": null,
+        "precio_texto": "6.200",
+        "cantidad_texto": "5 kg",
+        "pack_texto": "x4",
+        "unidad_pack": 4,
+        "precio_costo_centavos": 620000,
+        "cantidad_milesimas": 5000,
+        "confianza": 88,
+        "dudosa": true,
+        "tildable": false,
+        "motivos": [
+          "pack_invalido"
+        ],
+        "producto": {
+          "id": 17,
+          "nombre": "Queso cremoso",
+          "tipo": "PESABLE",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "modo": "PACK",
+          "cantidad_milesimas": 5000,
+          "costo_unitario_centavos": 620000,
+          "packs": 5,
+          "unidades_por_pack": 4,
+          "costo_pack_centavos": 2480000
+        },
+        "revision": null
+      },
+      {
+        "indice": 6,
+        "descripcion": "YERBA PLAYADITO 1 KG",
+        "codigo": "7790387000123",
+        "precio_texto": "3.300",
+        "cantidad_texto": "2",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": 330000,
+        "cantidad_milesimas": 2000,
+        "confianza": 90,
+        "dudosa": true,
+        "tildable": false,
+        "motivos": [
+          "repetido"
+        ],
+        "producto": {
+          "id": 11,
+          "nombre": "Yerba Mate Playadito 1 kg",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "modo": "UNIDAD",
+          "cantidad_milesimas": 2000,
+          "costo_unitario_centavos": 330000,
+          "packs": 0,
+          "unidades_por_pack": 1,
+          "costo_pack_centavos": 0
+        },
+        "revision": {
+          "producto_id": 11,
+          "costo_anterior_centavos": 330000,
+          "costo_nuevo_centavos": 330000,
+          "suba_pb": null,
+          "variacion_pb": 0,
+          "variacion_grande": false,
+          "factor_sospechoso": false,
+          "alerta_costo": false,
+          "margen_actual_pb": null,
+          "margen_objetivo_pb": 3000,
+          "margen_bajo": false,
+          "precio_vigente_centavos": null,
+          "precio_sugerido_centavos": null
+        }
+      }
+    ],
+    "descartadas": 0,
+    "ya_cargada": null,
+    "lecturas_restantes_hoy": 27
+  }
+}

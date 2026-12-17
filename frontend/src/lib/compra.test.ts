@@ -190,6 +190,24 @@ describe('destinoLectura (RN-15)', () => {
   ] as const)('%s alta=%s confirmación=%s → %s', (pestana, altaAbierta, confirmacionAbierta, destino) => {
     expect(destinoLectura({ pestana, altaAbierta, confirmacionAbierta })).toBe(destino)
   })
+
+  // T-PC5-09, tanda 1: en #/compras/boleta no hay campo de código; solo «Elegir producto» y «+ Nuevo producto» reciben la lectura.
+  it.each([
+    [false, false, 'ignorar'],
+    [true, false, 'buscar_boleta'],
+    [false, true, 'alta_producto'],
+    [true, true, 'alta_producto'],
+  ] as const)('boleta elegirProducto=%s alta=%s → %s', (elegirProductoAbierto, altaAbierta, destino) => {
+    expect(destinoLectura({ pestana: 'boleta', altaAbierta, confirmacionAbierta: false, elegirProductoAbierto })).toBe(destino)
+  })
+
+  it('boleta sin el dato de «Elegir producto» ignora la lectura', () => {
+    expect(destinoLectura({ pestana: 'boleta', altaAbierta: false, confirmacionAbierta: false })).toBe('ignorar')
+  })
+
+  it('fuera de boleta, «Elegir producto» no cambia nada', () => {
+    expect(destinoLectura({ pestana: 'nueva', altaAbierta: false, confirmacionAbierta: false, elegirProductoAbierto: true })).toBe('codigo_compra')
+  })
 })
 
 // RF-65: con la misma clave el backend devuelve la compra anterior; hay que

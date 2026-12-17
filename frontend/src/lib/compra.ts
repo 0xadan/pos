@@ -180,13 +180,20 @@ export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
   })
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'proveedores'
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras
   altaAbierta: boolean
   confirmacionAbierta: boolean
-}): 'codigo_compra' | 'alta_producto' | 'ignorar' {
+  /** Solo en `boleta`: el modal «Elegir producto» (T-PC5-09). */
+  elegirProductoAbierto?: boolean
+}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'ignorar' {
+  // En «Leer boleta» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto» reciben la lectura.
+  if (e.pestana === 'boleta') {
+    if (e.altaAbierta) return 'alta_producto'
+    return e.elegirProductoAbierto === true ? 'buscar_boleta' : 'ignorar'
+  }
   if (e.pestana !== 'nueva' || e.confirmacionAbierta) return 'ignorar'
   return e.altaAbierta ? 'alta_producto' : 'codigo_compra'
 }

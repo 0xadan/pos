@@ -7,10 +7,12 @@
   import ListaCompras from '../components/compras/ListaCompras.svelte'
   import Proveedores from '../components/compras/Proveedores.svelte'
   import DetalleCompra from '../components/compras/DetalleCompra.svelte'
+  import LeerBoleta from '../components/compras/LeerBoleta.svelte'
   import { mensajeError } from '../components/compras/errores'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
+  import { crearClienteBoleta } from '../lib/boletaApi'
   import { crearClienteCompras } from '../lib/comprasApi'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
@@ -26,6 +28,7 @@
   import { instalarLector } from '../teclado/lectorDom'
 
   const comprasApi = crearClienteCompras(api)
+  const boletaApi = crearClienteBoleta(api)
   const productosApi = crearClienteProductos(api)
   const proveedoresApi = crearClienteProveedores(api)
   const eanApi = crearClienteEAN(api)
@@ -36,7 +39,7 @@
 
   // T-DIS-06: subpantallas con miga (#/compras/nueva, #/compras/proveedores, #/compras/<id>) en vez de pestañas.
   const compraId = $derived(compraIdDeRuta(ruta.partes))
-  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'proveedores'] as const, 'compras'))
+  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'boleta', 'proveedores'] as const, 'compras'))
   let modalAbierto = $state(false)
   let proveedores = $state<FichaProveedor[]>([])
   let categorias = $state<Categoria[]>([])
@@ -56,11 +59,11 @@
     }
   }
 
-  // Al entrar a «Nueva compra» (botón o ruta) se refrescan proveedores y categorías, como antes.
+  // Al entrar a «Nueva compra» o «Leer boleta» (botón o ruta) se refrescan proveedores y categorías, como antes.
   let pestanaPrevia: PestanaCompras | null = null
   $effect(() => {
     const p = pestana
-    if (p === 'nueva' && pestanaPrevia !== null && pestanaPrevia !== 'nueva') void cargarListas()
+    if ((p === 'nueva' || p === 'boleta') && pestanaPrevia !== null && pestanaPrevia !== p) void cargarListas()
     pestanaPrevia = p
   })
 
@@ -72,6 +75,7 @@
     })
     if (destino === 'codigo_compra') form?.recibirLectura(codigo)
     else if (destino === 'alta_producto') form?.recibirLecturaAlta(codigo)
+    // «buscar_boleta» llega con «Elegir producto» (tanda 2); en lo demás de #/compras/boleta se ignora (RN-15).
     else audio.error()
   }
 
@@ -110,6 +114,8 @@
     alGuardar={reiniciarCompra}
     alAbrirAlta={() => void cargarListas()}
   />
+{:else if pestana === 'boleta'}
+  <LeerBoleta proveedores={activos} {boletaApi} />
 {:else}
   <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
 {/if}

@@ -26,10 +26,44 @@ export interface FiltroCompras {
   proveedorId?: number | null
 }
 
+/** Revisión del costo de un producto (RF-72, HU-20). `variacionPb` va con signo; la pantalla no calcula porcentajes. */
+export interface RevisionCosto {
+  productoId: number
+  costoAnteriorCentavos: number
+  costoNuevoCentavos: number
+  /** Solo en las subas; null en las bajadas. */
+  subaPb: number | null
+  /** Con signo (10000 = 100%); 0 si no cambia; null si el costo anterior o el nuevo es 0. */
+  variacionPb: number | null
+  variacionGrande: boolean
+  factorSospechoso: boolean
+  alertaCosto: boolean
+  margenActualPb: number | null
+  margenObjetivoPb: number
+  margenBajo: boolean
+  precioVigenteCentavos: number | null
+  precioSugeridoCentavos: number | null
+}
+
+export interface LineaRevision {
+  productoId: number
+  costoUnitarioCentavos: number
+}
+
+export interface RespuestaRevision {
+  umbralPb: number
+  multiploCentavos: number
+  revisiones: RevisionCosto[]
+}
+
+/** Compra recién guardada, con las alertas de costo que calculó el backend. */
+export type CompraGuardada = Compra & { alertasCosto: RevisionCosto[] }
+
 export interface ClienteCompras {
   listar(f?: FiltroCompras): Promise<Compra[]>
   ver(id: number): Promise<Compra>
-  registrar(pedido: Record<string, unknown>): Promise<Compra>
+  registrar(pedido: Record<string, unknown>): Promise<CompraGuardada>
+  revisarCostos(lineas: LineaRevision[]): Promise<RespuestaRevision>
 }
 
 function invalido(): ErrorApi {
@@ -51,6 +85,40 @@ function texto(v: unknown): string {
   return v
 }
 
+function logico(v: unknown): boolean {
+  if (typeof v !== 'boolean') throw invalido()
+  return v
+}
+
+function enteroONulo(v: unknown): number | null {
+  return v === null ? null : entero(v)
+}
+
+/** Mapeo estricto de una revisión de costo (compras y boleta): un tipo inválido da ErrorApi genérico. */
+export function mapearRevision(v: unknown): RevisionCosto {
+  const o = obj(v)
+  return {
+    productoId: entero(o.producto_id),
+    costoAnteriorCentavos: entero(o.costo_anterior_centavos),
+    costoNuevoCentavos: entero(o.costo_nuevo_centavos),
+    subaPb: enteroONulo(o.suba_pb),
+    variacionPb: enteroONulo(o.variacion_pb),
+    variacionGrande: logico(o.variacion_grande),
+    factorSospechoso: logico(o.factor_sospechoso),
+    alertaCosto: logico(o.alerta_costo),
+    margenActualPb: enteroONulo(o.margen_actual_pb),
+    margenObjetivoPb: entero(o.margen_objetivo_pb),
+    margenBajo: logico(o.margen_bajo),
+    precioVigenteCentavos: enteroONulo(o.precio_vigente_centavos),
+    precioSugeridoCentavos: enteroONulo(o.precio_sugerido_centavos),
+  }
+}
+
+export function mapearAlertas(v: unknown): RevisionCosto[] {
+  if (!Array.isArray(v)) throw invalido()
+  return v.map(mapearRevision)
+}
+
 function mapearItem(v: unknown): ItemCompra {
   const o = obj(v)
   return {
@@ -62,7 +130,8 @@ function mapearItem(v: unknown): ItemCompra {
   }
 }
 
-function mapear(v: unknown): Compra {
+/** Mapeo estricto de una compra; exportado para el cliente de la boleta (misma forma). */
+export function mapearCompra(v: unknown): Compra {
   const o = obj(v)
   const items = o.items ?? []
   if (!Array.isArray(items)) throw invalido()
@@ -75,6 +144,8 @@ function mapear(v: unknown): Compra {
     items: items.map(mapearItem),
   }
 }
+
+const mapear = mapearCompra
 
 export function crearClienteCompras(api: Api): ClienteCompras {
   return {
@@ -92,7 +163,13 @@ export function crearClienteCompras(api: Api): ClienteCompras {
       return mapear(await api.pedir<unknown>('GET', `/api/compras/${id}`))
     },
     async registrar(pedido) {
-      return mapear(await api.pedir<unknown>('POST', '/api/compras', pedido))
+      const r = await api.pedir<unknown>('POST', '/api/compras', pedido)
+      return { ...mapear(r), alertasCosto: mapearAlertas(obj(r).alertas_costo) }
+    },
+    async revisarCostos(lineas) {
+      const cuerpo = { lineas: lineas.map((l) => ({ producto_id: l.productoId, costo_unitario_centavos: l.costoUnitarioCentavos })) }
+      const o = obj(await api.pedir<unknown>('POST', '/api/compras/revisar-costos', cuerpo))
+      return { umbralPb: entero(o.umbral_pb), multiploCentavos: entero(o.multiplo_centavos), revisiones: mapearAlertas(o.revisiones) }
     },
   }
 }
