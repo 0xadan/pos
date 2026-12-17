@@ -42,4 +42,4 @@
 | 2026-12-17 | Claude Code (carril c4) | F3 | Tanda 2 verde: e2e/comisiones.spec.ts 11 pasan, 1 de capturas saltada (corre con el comparador); el tono de error son 2 osciladores (`OSC_POR_SONIDO`) |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Zona caja tomada; main traído; tanda 3: ítem «Rentabilidad» en Caja y cierres (Vitest 4438 verdes), e2e/rentabilidad.spec.ts 12 verdes + 1 de capturas; specs de caja/menú 63/63; «≈ » con espacio corregido |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F4–F6 | Revisores alcance, dinero, pruebas, caja, disenador (2 rondas): correcciones aplicadas; make test (Go 105, Vitest 4526, kit 77) y lint verdes; e2e entera 602 pasan, 3 fallas ajenas que pasan solas (18/18) |
-| 2026-12-17 | Dueño delegado (fable) | F7 | Cierre APROBADO (2 correcciones de documentación aplicadas); tilde en el plan |
+| 2026-12-17 | Dueño delegado (fable) | F7 | Cierre APROBADO (2 correcciones de documentación aplicadas); revisor-pagos P12 corregido y re-aprobado; tilde en el plan |
