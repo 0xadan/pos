@@ -204,6 +204,48 @@ func TestSinonimos_Validaciones_RF87(t *testing.T) {
 	}
 }
 
+// RF-87 (diseño aprobado por el Dueño, 2026-12-16): textos exactos que muestra la
+// pantalla de sinónimos debajo de los campos.
+func TestSinonimos_MensajesPantalla_RF87(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	ctx := conCaja(t)
+	cat, err := e.svc.CrearCategoria(ctx, dominio.DatosCategoria{RubroID: e.rubro("Fiambrería"), Nombre: "Embutidos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fiambreria := cat.ID
+	if err := e.svc.BajaCategoria(ctx, fiambreria); err != nil {
+		t.Fatal(err)
+	}
+	casos := []struct {
+		nombre, codigo, mensaje string
+		d                       dominio.DatosSinonimo
+	}{
+		{"dos palabras en la palabra", "datos_invalidos", "Va una sola palabra.",
+			dominio.DatosSinonimo{Termino: "agua mineral", Tipo: dominio.SinonimoPalabra, Equivalente: "soda"}},
+		{"dos palabras en el equivalente", "datos_invalidos", "Va una sola palabra.",
+			dominio.DatosSinonimo{Termino: "cloro", Tipo: dominio.SinonimoPalabra, Equivalente: "agua lavandina"}},
+		{"falta la palabra", "datos_invalidos", "Falta la palabra.",
+			dominio.DatosSinonimo{Termino: " ", Tipo: dominio.SinonimoPalabra, Equivalente: "soda"}},
+		{"falta el equivalente", "datos_invalidos", "Falta la palabra equivalente.",
+			dominio.DatosSinonimo{Termino: "soda", Tipo: dominio.SinonimoPalabra}},
+		{"categoría dada de baja", "padre_inactivo", "Esa categoría está dada de baja.",
+			dominio.DatosSinonimo{Termino: "fiambre", Tipo: dominio.SinonimoCategoria, CategoriaID: fiambreria}},
+		{"categoría que no existe", "no_existe", "Esa categoría ya no existe.",
+			dominio.DatosSinonimo{Termino: "fiambre", Tipo: dominio.SinonimoCategoria, CategoriaID: fiambreria + 9999}},
+	}
+	for _, c := range casos {
+		_, err := e.svc.CrearSinonimo(ctx, c.d)
+		var de *dominio.Error
+		if !errors.As(err, &de) || de.Codigo != c.codigo || de.Mensaje != c.mensaje {
+			t.Errorf("%s: quería %s «%s», dio %v", c.nombre, c.codigo, c.mensaje, err)
+		}
+	}
+	if _, err := e.svc.FijarSinonimoActivo(ctx, 999, true); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("sinónimo inexistente: %v", err)
+	}
+}
+
 // RF-87: los más vendidos se recalculan al abrir la caja (cambia el turno), solo
 // cuentan los últimos días y un ticket cuenta una vez por producto.
 func TestMasVendidos_RecalculaPorTurno_RF87(t *testing.T) {
