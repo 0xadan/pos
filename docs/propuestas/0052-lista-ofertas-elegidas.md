@@ -1,6 +1,6 @@
 # Propuesta 0052 — «Lista de ofertas» de las ofertas elegidas (7.2 `COLA_CARTEL`, RF-16)
 
-- Estado: propuesta (para el Dueño)
+- Estado: rechazada; el Dueño eligió la alternativa B (2026-12-17): se saca el botón «Lista de ofertas» de la barra de selección
 - Detectada en: T-PC5-03, plan de pantalla (Parada 1, 1.ª vuelta del Dueño delegado, 2026-12-17)
 - Sección del documento maestro: 7.2 (entidad `COLA_CARTEL`); RF-16 (sección 3)
 

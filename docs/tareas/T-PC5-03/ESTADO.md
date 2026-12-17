@@ -3,20 +3,21 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — esperando zona pantalla-ofertas (tandas 1 y 2 hechas) |
-| Próximo paso | Tanda 3 (integración en Ofertas) cuando T-PC5-01 esté en main y la zona pantalla-ofertas quede libre (hoy la tiene T-PC5-01); retomar con merge de main en la rama, `reservar.py zona tomar pantalla-ofertas T-PC5-03`, y seguir 02-plan-pantalla.md Tanda 3. Detalle de lo hecho en 03-pantalla.md. Propuesta 0052 sigue sin respuesta |
+| Próximo paso | Tanda 3 (integración en Ofertas) cuando T-PC5-01 esté en main y la zona pantalla-ofertas quede libre (hoy la tiene T-PC5-01); retomar con merge de main en la rama, `reservar.py zona tomar pantalla-ofertas T-PC5-03`, y seguir 02-plan-pantalla.md Tanda 3. Detalle de lo hecho en 03-pantalla.md. Propuesta 0052 resuelta por el Dueño: B (sin el botón de la barra) |
 | Plan aprobado | backend: sí (Dueño delegado, 2026-12-15); pantalla: sí (Dueño delegado, 2.ª vuelta, 2026-12-17; punto «Lista de las elegidas» en PARAR → propuesta 0052) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
 | Modo | frontend (nivel 4, carril c2); backend cerrado en modo backend |
-| Riesgo | medio (pantalla + Partes con precio por producto; alto si 0052 sale por A) |
+| Riesgo | medio (pantalla + Partes con precio por producto; 0052 salió por B) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 15 artboards, ../pos-rediseno/bocetos/T-PC5-03/; todos los formatos, ADR 0068 |
 | Revisores | revisor-alcance, revisor-dinero, revisor-pruebas (5 mutaciones), verificador; Dueño delegado en Paradas 1 y 2 |
 
 ## Preguntas abiertas
-- Propuesta 0052 (para el Dueño): «Lista de ofertas» de las elegidas. A: columna con los ids en `COLA_CARTEL` + migración (riesgo alto). B: sacar ese botón de la barra (cambia el diseño aprobado). La tarea no cierra hasta la respuesta; tandas 1–3 siguen sin ese botón.
+- Ninguna (la propuesta 0052 se resolvió: ver «Decisiones tomadas en la tarea»).
 
 ## Decisiones tomadas en la tarea
+- (Dueño, 2026-12-17) Propuesta 0052 → **alternativa B**: se saca el botón «Lista de ofertas» de la barra de selección; queda solo el de la cabecera (todas las vigentes). Sin migración ni cambio al maestro; el riesgo vuelve a medio. Las elegidas se siguen imprimiendo como carteles en lote. La tarea ya puede cerrar sin esperar más respuestas.
 - Huecos con la opción conservadora (a confirmar por el Dueño delegado en F2): PDF propio con la biblioteca estándar (sin dependencias nuevas, con ADR), una oferta por página A4 vertical, sin foto ni logo, encabezado con el nombre de `config/comercio.json`, se genera aunque la oferta no esté vigente, sin PIN ni auditoría.
 
 ## Bitácora
