@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla: F3 tanda 1 (operador y U) |
-| Próximo paso | Tanda 1: qa-pruebas escribe pruebas, dev-frontend implementa |
+| Fase actual | Pantalla: F3 tanda 2 (cajero en la caja) |
+| Próximo paso | Tanda 2 (dev-frontend, pruebas b57f0d55) y comparación de la tanda 1 |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
@@ -32,6 +32,8 @@
 | 2026-12-15 | carril c1 | F3 | `make test`: todo verde salvo 3 que no son de la tarea: `TestRunCreaYMigraLaBase` y `TestRunApagadoOrdenado` (quedó `pos.db-wal`; fallan también en main, intermitentes) y `TestCien_CortesOutboxCeroDuplicados` (27 s contra 20 s, carga de la máquina). Avisar al Dueño en la nota. |
 
 | 2026-12-17 | Claude Code (motor claude, carril c1, modo frontend) | F0–F2 | Rama `tarea/T-PC4-02` desde main `ff03550e`. Zonas `caja` y `config-atajos` tomadas; `pantalla-configuracion` la tiene T-PC4-03 (va última). Plan de pantalla escrito por arquitecto en 02-plan.md. |
+| 2026-12-17 | carril c1 | F3 | Pruebas tanda 1 (49287ece, en rojo). Lanzados dev-frontend tanda 1 y qa tandas 2–3 en paralelo. Zonas tomadas: caja, config-atajos, cobro, pantalla-productos. |
+| 2026-12-17 | carril c1 | F3 | Tanda 1 hecha (153b820e): e2e operador 5/5, Vitest de la tanda en verde. Pruebas tandas 2–3 en b57f0d55 (rojas a propósito). Capturas tanda 1 en $TMPDIR/capturas-t1. |
 
 ## Notas del entorno
 - `/tmp` (tmpfs de 7,3 GB) se llenó (`/tmp/mut-pc3-11-r2`, 4,3 GB de una revisión vieja; el kit bloquea `rm -rf`). Se trabajó con `TMPDIR=GOTMPDIR=/home/arod/.cache/tmp-c1`. Para el Dueño: borrar a mano `/tmp/mut-pc3-11-r2`.
