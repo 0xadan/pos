@@ -110,7 +110,7 @@ Mandan sobre lo de arriba cuando chocan.
 Parada 1: APROBADO (Dueño delegado, vuelta 2, 2026-12-15).
 
 ## Plan de pantalla (modo frontend, 2026-12-17)
-Estado: v1. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`) con las decisiones de `diseno.md` y las del Dueño (2026-12-16). **No se toca el backend.** El `403 sin_permiso` (`permisos.Vedadas`) y el `429 tope_quitar_fondo` («Llegaste al tope de fondos quitados de hoy. Probá mañana.», `compras_ia/adaptadores/http/fondo.go`) ya están en main (T-PC6-13). Sin teclas nuevas ni cambios en `H`. **Riesgo: no alto** (sin dinero, cobros, fiscal ni migraciones).
+Estado: **aprobado** (Dueño delegado, 2026-12-17, vuelta 1). Condiciones: el precio del panel nunca se trunca (si no entra, parte en dos renglones, sin «…»; el e2e lo comprueba en 1366 y 1920); diferencias 1 y 5 anotadas en `ESTADO.md`; otra diferencia del panel de caja que no sea de datos va al Dueño. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`) con las decisiones de `diseno.md` y las del Dueño (2026-12-16). **No se toca el backend.** El `403 sin_permiso` (`permisos.Vedadas`) y el `429 tope_quitar_fondo` («Llegaste al tope de fondos quitados de hoy. Probá mañana.», `compras_ia/adaptadores/http/fondo.go`) ya están en main (T-PC6-13). Sin teclas nuevas ni cambios en `H`. **Riesgo: no alto** (sin dinero, cobros, fiscal ni migraciones).
 
 Restricciones del código:
 - (a) `api.pedir` solo manda JSON: se le suma aceptar un `Blob` (cuerpo crudo con su `Content-Type`); lo demás no cambia.
