@@ -122,3 +122,18 @@ export function motivoPin(cuenta: string, medio: MedioComision, cuotas: number |
   const que = medio === 'TARJETA' ? textoMedio(medio, cuotas).replace('Tarjeta · ', 'Tarjeta, ') : textoMedio(medio, cuotas)
   return { para: '', que: `Guardar ${textoPb(pb)} para ${que} en ${cuenta} desde ${cuando}.` }
 }
+
+/** Tras un error de red o 5xx al guardar: la fila nueva (id que no estaba antes) igual a la pedida, si el backend
+ *  llegó a guardarla. Cuotas null y 1 son lo mismo. Sin esto, reintentar a ciegas duplicaría la comisión. */
+export function filaGuardadaDe(
+  idsAntes: ReadonlySet<number>,
+  despues: { vigentes: readonly Comision[]; historial: readonly Comision[] },
+  nuevo: { medio: MedioComision; cuotas: number | null; comisionPb: number },
+): Comision | null {
+  const q = (c: number | null): number => c ?? 1
+  for (const f of [...despues.vigentes, ...despues.historial]) {
+    if (idsAntes.has(f.id)) continue
+    if (f.medio === nuevo.medio && q(f.cuotas) === q(nuevo.cuotas) && f.comisionPb === nuevo.comisionPb) return f
+  }
+  return null
+}

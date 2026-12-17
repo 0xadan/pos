@@ -13,7 +13,7 @@ Modo backend, riesgo alto. Revisores: `revisor-pruebas` (con revisión de dinero
 
 ## Pantalla (modo frontend, 2026-12-17)
 
-Revisores: alcance, dinero, pruebas, caja, disenador
+Revisores: alcance, dinero, pruebas, caja, disenador, pagos
 
 | # | Revisor | Severidad | Hallazgo | Resolución |
 | :--- | :--- | :--- | :--- | :--- |
@@ -28,3 +28,5 @@ Revisores: alcance, dinero, pruebas, caja, disenador
 | P9 | disenador (ronda 1) | IMPORTANTE ×10 | Filas 61 px, franja 45 px, círculo de error 64 px, fechas 158 px, tabla de Comisiones compacta, campos 56 px, Cuotas y Comisión en dos columnas, vacío vertical, foco inicial en Comisión, capturas en el estado del dibujo; prueba del lector inestable | Corregido (props opcionales apagadas por defecto en `PildorasPeriodo`, `TablaGestion`, `FilaGestion`, `EstadoVacio`); e2e del lector determinista (6/6 con `--repeat-each=6`) |
 | P10 | disenador (ronda 2) | MENOR | Ícono del vacío de Comisiones; orden del fixture «Por producto» distinto del backend (neta descendente) | Corregido (`icono="rayas"`; fixture en el orden del backend) |
 | P11 | disenador (ronda 2) | MENOR | Foco en Comisión en las capturas de `Comisiones`/`Historial`, anillo de foco del marco en `ComisionesErrorFecha`, columnas de Historial corridas 7–10 px y «Cargada» en gris, fechas 6 px a la derecha; en `CuentasCobroComisiones` la línea bajo el título, «Comercio» resaltado, «Probar» ausente en cuentas manuales y el marco viejo de Gestión | Listado como diferencias para el Dueño en `ESTADO.md` (lo de Configuración es de la pantalla existente, fuera de esta tarea) |
+| P12 | pagos | IMPORTANTE | Tras un error de red o 5xx al guardar, si el GET de control también fallaba, el botón seguía activo y un segundo clic mandaba el POST a ciegas (sin clave idempotente: fila y auditoría duplicadas); si el GET mostraba la fila, el formulario no se limpiaba | Corregido: guardar exige la lista cargada; `filaGuardadaDe` reconoce la fila nueva igual y la da por guardada (también al «Reintentar»); 400/403/404/409 son rechazos seguros sin GET. Vitest 4 casos; e2e 2 casos (POST que se guarda y se corta; con y sin GET caído), `comisiones.spec.ts` 13/13 |
+| P13 | pagos | MENOR | Tras un guardado ok con el GET caído saltaba a «Historial» | Corregido en la misma tanda (queda en error de carga) |

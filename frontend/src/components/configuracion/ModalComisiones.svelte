@@ -11,6 +11,7 @@
     campoDeError,
     cuotasParaEnviar,
     entradaComisionPermitida,
+    filaGuardadaDe,
     fechaCorta,
     fechaHoraCorta,
     medioInicial,
@@ -70,7 +71,8 @@
 
   const vigentes = $derived(ordenarVigentes(datos.vigentes))
   const historial = $derived(ordenarHistorial(datos.historial))
-  const puedeGuardar = $derived(valorTxt.trim() !== '' && !enviando)
+  // Sin la lista cargada no se guarda: tras un error incierto, recién con el GET ok se sabe si la fila ya está (RN-26).
+  const puedeGuardar = $derived(valorTxt.trim() !== '' && !enviando && carga === 'ok')
 
   const COL_VIGENTES = 'grid-cols-[1fr_6.875em_8.125em]'
   const COL_HISTORIAL = 'grid-cols-[1fr_5.625em_6.875em_6.5em]'
@@ -85,9 +87,23 @@
     }
   }
 
+  // Alta con resultado incierto (red o 5xx sin poder mirar la lista): al cargar la lista se resuelve.
+  let incierta: { idsAntes: Set<number>; nuevo: { medio: MedioComision; cuotas: number | null; comisionPb: number } } | null = null
+
   async function cargar(): Promise<void> {
     carga = 'cargando'
-    if (!(await pedir())) carga = 'error'
+    if (!(await pedir())) {
+      carga = 'error'
+      return
+    }
+    if (incierta) {
+      const ya = filaGuardadaDe(incierta.idsAntes, datos, incierta.nuevo)
+      incierta = null
+      if (ya) {
+        errores = {}
+        await quedoGuardada(ya.id, true)
+      }
+    }
   }
 
   onMount(() => {
@@ -123,6 +139,22 @@
     errores = { ...errores, [campo]: mensaje }
   }
 
+  // 400, 403, 404 y 409: el backend rechazó el alta sin guardar nada; reintentar no duplica.
+  const RECHAZO_SEGURO = new Set([400, 403, 404, 409])
+
+  async function quedoGuardada(idNuevo: number, yaListada = false): Promise<void> {
+    cuotasTxt = ''
+    valorTxt = ''
+    desde = ''
+    hecho = 'Comisión guardada.'
+    if (!yaListada && !(await pedir())) {
+      carga = 'error'
+      return
+    }
+    // Una fecha futura no rige hoy: se ve en el historial.
+    if (!datos.vigentes.some((f: Comision) => f.id === idNuevo)) vista = 'historial'
+  }
+
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     if (!puedeGuardar) return
@@ -134,6 +166,7 @@
     const q = cuotasParaEnviar(medio, cuotasTxt)
     if (q.tipo === 'error') return ponerError('cuotas', q.mensaje)
     const nuevo = { medio, cuotas: q.cuotas, comisionPb: c.pb, vigenteDesde: desde === '' ? null : desde }
+    const idsAntes = new Set([...datos.vigentes, ...datos.historial].map((f) => f.id))
     let idNuevo = 0
     enviando = true
     try {
@@ -144,20 +177,22 @@
         motivoPin(cuenta.nombre, nuevo.medio, nuevo.cuotas, nuevo.comisionPb, nuevo.vigenteDesde),
       )
       if (!guardada) return
-      cuotasTxt = ''
-      valorTxt = ''
-      desde = ''
-      hecho = 'Comisión guardada.'
-      await pedir()
-      // Una fecha futura no rige hoy: se ve en el historial.
-      if (!datos.vigentes.some((f: Comision) => f.id === idNuevo)) vista = 'historial'
+      await quedoGuardada(idNuevo)
     } catch (e) {
       const mensaje = mensajeDe(e)
-      if (e instanceof ErrorApi && e.estado === 400) ponerError(campoDeError(mensaje), mensaje)
+      if (e instanceof ErrorApi && RECHAZO_SEGURO.has(e.estado)) ponerError(campoDeError(mensaje), mensaje)
       else {
-        // Red o 500: la fila puede haberse guardado; se vuelve a mirar antes de dejar reintentar.
-        await pedir()
-        ponerError(campoDeError(mensaje), mensaje)
+        // Red o 5xx: la fila puede haberse guardado. Se mira la lista antes de dejar reintentar; si no se puede
+        // mirar, el guardado queda apagado hasta que «Reintentar» la cargue (nunca un POST a ciegas).
+        if (!(await pedir())) {
+          carga = 'error'
+          incierta = { idsAntes, nuevo }
+          ponerError('general', mensaje)
+        } else {
+          const ya = filaGuardadaDe(idsAntes, datos, nuevo)
+          if (ya) await quedoGuardada(ya.id, true)
+          else ponerError(campoDeError(mensaje), mensaje)
+        }
       }
     } finally {
       enviando = false

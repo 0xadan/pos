@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   campoDeError,
+  filaGuardadaDe,
   cuotasParaEnviar,
   entradaComisionPermitida,
   fechaCorta,
@@ -119,5 +120,29 @@ describe('motivoPin (condición 2)', () => {
   it('dice cuenta, medio, porcentaje y fecha', () => {
     expect(motivoPin('Almacén MP', 'QR', null, 99, null)).toEqual({ para: '', que: 'Guardar 0,99 % para QR en Almacén MP desde hoy.' })
     expect(motivoPin('Almacén MP', 'TARJETA', 6, 2250, '2026-12-05').que).toBe('Guardar 22,5 % para Tarjeta, 6 cuotas en Almacén MP desde 05/12/2026.')
+  })
+})
+
+// RN-26, RN-21: tras un error de red el alta no se reintenta a ciegas; se mira la lista primero (revisión de pagos, ronda 2).
+describe('filaGuardadaDe', () => {
+  const fila = (id: number, medio: Comision['medio'], cuotas: number | null, comisionPb: number): Comision => ({
+    id, medio, cuotas, comisionPb, vigenteDesde: '2026-12-17T03:00:00Z', usuarioId: 1, createdAt: '2026-12-17T15:00:00Z',
+  })
+  const antes = new Set([1, 2])
+  const nuevo = { medio: 'QR' as const, cuotas: null, comisionPb: 99 }
+  it('encuentra la fila nueva igual a la pedida (en vigentes o historial)', () => {
+    expect(filaGuardadaDe(antes, { vigentes: [fila(1, 'QR', null, 99), fila(3, 'QR', null, 99)], historial: [] }, nuevo)?.id).toBe(3)
+    expect(filaGuardadaDe(antes, { vigentes: [], historial: [fila(4, 'QR', null, 99)] }, nuevo)?.id).toBe(4)
+  })
+  it('una fila vieja igual no cuenta', () => {
+    expect(filaGuardadaDe(antes, { vigentes: [fila(1, 'QR', null, 99)], historial: [fila(2, 'QR', null, 99)] }, nuevo)).toBeNull()
+  })
+  it('otro medio, otras cuotas u otro valor no cuentan', () => {
+    expect(filaGuardadaDe(antes, { vigentes: [fila(5, 'TARJETA', null, 99)], historial: [] }, nuevo)).toBeNull()
+    expect(filaGuardadaDe(antes, { vigentes: [fila(6, 'QR', null, 98)], historial: [] }, nuevo)).toBeNull()
+    expect(filaGuardadaDe(antes, { vigentes: [fila(7, 'TARJETA', 3, 99)], historial: [] }, { medio: 'TARJETA', cuotas: 6, comisionPb: 99 })).toBeNull()
+  })
+  it('cuotas null y 1 son lo mismo (Tarjeta · 1 pago)', () => {
+    expect(filaGuardadaDe(antes, { vigentes: [fila(8, 'TARJETA', 1, 150)], historial: [] }, { medio: 'TARJETA', cuotas: null, comisionPb: 150 })?.id).toBe(8)
   })
 })

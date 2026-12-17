@@ -142,6 +142,66 @@ test('alta de QR con 0,99: manda 99 pb, pide el PIN con su motivo y se ve en Vig
   }
 })
 
+// RN-26 RN-21: el POST llega al backend (guarda) pero la respuesta se pierde; no se reintenta a ciegas.
+async function altaIncierta(page: Page, id: number, abortarSiguienteGet: boolean): Promise<void> {
+  let pendienteGet = false
+  await page.route(`**/api/cuentas-cobro/${id}/comisiones`, async (route) => {
+    const m = route.request().method()
+    if (m === 'POST') {
+      await route.fetch()
+      pendienteGet = abortarSiguienteGet
+      return route.abort()
+    }
+    if (m === 'GET' && pendienteGet) {
+      pendienteGet = false
+      return route.abort()
+    }
+    return route.fallback()
+  })
+}
+
+test('alta incierta (RN-26 RN-21): el POST guarda pero se corta la respuesta; se ve «Comisión guardada.» y hay una sola fila', async ({ page }) => {
+  await abrirEmparejada(page)
+  const c = await crearCuenta(page)
+  try {
+    const modal = await abrirModal(page, c)
+    await altaIncierta(page, c.id, false)
+    await modal.getByTestId('comision-medio-QR').click()
+    await modal.getByTestId('comision-valor').fill('0,99')
+    await modal.getByTestId('comisiones-guardar').click()
+    await ingresarPin(page)
+    await expect(modal.getByText('Comisión guardada.')).toBeVisible()
+    await expect(modal.getByTestId('comision-valor')).toHaveValue('')
+    const lista = await listaApi(page, c.id)
+    expect(lista.historial).toHaveLength(1)
+    expect(lista.historial[0]).toMatchObject({ medio: 'QR', comision_pb: 99 })
+  } finally {
+    await darDeBaja(page, c.id)
+  }
+})
+
+test('alta incierta (RN-26 RN-21): si el GET siguiente también falla, guardar queda apagado y «Reintentar» resuelve igual', async ({ page }) => {
+  await abrirEmparejada(page)
+  const c = await crearCuenta(page)
+  try {
+    const modal = await abrirModal(page, c)
+    await altaIncierta(page, c.id, true)
+    await modal.getByTestId('comision-medio-QR').click()
+    await modal.getByTestId('comision-valor').fill('0,99')
+    await modal.getByTestId('comisiones-guardar').click()
+    await ingresarPin(page)
+    await expect(modal.getByTestId('comisiones-carga-error')).toBeVisible()
+    await expect(modal.getByTestId('comisiones-guardar')).toBeDisabled()
+    await modal.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(modal.getByText('Comisión guardada.')).toBeVisible()
+    await expect(modal.getByTestId('comisiones-vigentes').getByTestId('comision-fila')).toHaveCount(1)
+    await expect(modal.getByTestId('comision-valor')).toHaveValue('')
+    expect((await listaApi(page, c.id)).historial).toHaveLength(1)
+  } finally {
+    await darDeBaja(page, c.id)
+  }
+})
+
 test('Tarjeta: 6 cuotas con 22,5 y sin cuotas con 3,25', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)

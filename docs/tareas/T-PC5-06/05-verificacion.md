@@ -15,3 +15,4 @@
 - Specs de la tarea: `rentabilidad.spec.ts` + `comisiones.spec.ts` 23 pasan (2 de capturas saltadas); con `CAPTURAS_DIR` 25/25 y 17 capturas; prueba del lector con foco en fecha 6/6 con `--repeat-each=6`. Specs del menú y de `PildorasPeriodo` (`caja-diseno*`, `control-diseno`, `notas-diseno`, `operador-cajero`, `informe-control`, `informe-ventas`) 63/63.
 - Trazabilidad: HU-12 @PC-5 «La rentabilidad neta descuenta la comisión» y «Mapa de productos», CP-66, CP-67, RN-15 y ADR 0028 citados en Vitest y e2e (`trazabilidad.py`: 7/7).
 - Comparación lado a lado: 2 rondas del disenador, pares en `../pos-rediseno/T-PC5-06/pares/`; diferencias restantes en `ESTADO.md`.
+- Ronda de pagos (P12): `make test-frontend` 181 archivos / 4530 pruebas, svelte-check 0/0; `comisiones.spec.ts` 13 (12 pasan + 1 de capturas saltada).
