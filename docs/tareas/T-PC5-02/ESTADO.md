@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión de la pantalla |
-| Próximo paso | F4 (alcance, caja, dinero, seguridad, disenador C), F5, F6, F7. Antes: cuando T-PC5-01 suelte `pantalla-ofertas`: `git merge main` en la rama, tomar la zona, Tanda B (botón «Publicar» en filas Vigente y cabecera de la ficha que abre `components/publicar/ModalPublicar.svelte` con `ofertaId`/`onCerrar`; `e2e/publicar.spec.ts` HU-11/HU-22 y avisos; comparación lado a lado contra almacen/ Publicar*/Pieza*), F4 (alcance, caja, dinero, seguridad, disenador C), F5 completo (make test, lint, e2e), F6, F7. |
+| Fase actual | F7 — cerrada |
+| Próximo paso | ninguno |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15); plan de pantalla: sí (Dueño delegado, 2026-12-17) |
 | Commit base | pantalla: 6eedd0a1; backend: 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | frontend (nivel 4, carril c1); backend cerrado en modo backend |
+| Modo | frontend (nivel 4, carril c1) |
 | Riesgo | normal |
 | Diseño | aprobado (Dueño, 2026-12-15) — 18 artboards en ../pos-rediseno/bocetos/T-PC5-02/ |
-| Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad (1 ronda, 0 bloqueantes, 0 importantes), verificador |
+| Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad (1 ronda, 0 bloqueantes, 0 importantes), verificador; pantalla: alcance, caja, dinero, seguridad, disenador (2 rondas, 1 bloqueante y 6 importantes corregidos), verificador |
 
 ## Preguntas abiertas
 - Motivo B: la parte de backend (datos para dibujar, texto propuesto, registrar `publicada_en`) lee y escribe la oferta de T-PC5-01, que todavía no tiene código ni migración reservada. Opciones: (a) esperar a T-PC5-01 y seguir (la que tomo); (b) inventar un esquema propio (descartada: chocaría con su migración).
@@ -43,3 +43,6 @@
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Zona `pantalla-ofertas` tomada por T-PC5-01 (salida 3) → `cola.py esperar-zona`. |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | T-PC5-01 integrada: `git merge main` sin conflictos, zona `pantalla-ofertas` tomada. |
 | 2026-12-17 | dev-frontend | F3 | Tanda B: «Publicar» en filas Vigente (ListaOfertas) y en la cabecera de la ficha activa; `e2e/publicar.spec.ts` 5/5; make test-frontend verde (Vitest 4283). Commit 2ed4a1eb. |
+| 2026-12-17 | revisores (alcance, caja, dinero, seguridad, disenador) | F4 | Pantalla, ronda 1: 1 bloqueante (el lector no sonaba error con el modal de la lista) y 6 importantes, corregidos en 3a49c1ed. Ronda 2 de disenador: aprobado con 2 menores, corregidos a mano (ver 04-revision.md). |
+| 2026-12-17 | verificador | F5 | make test verde (Go 105 paquetes ok, kit 77, Vitest 4289); make lint verde; make test-e2e suite entera 575 pasadas, sin fallas reales; trazabilidad 4/4. |
+| 2026-12-17 | documentador | F6 | CHANGELOG, «Programada» en FRONTEND-PENDIENTE, plan tildado y 06-cierre.md. Sin teclas nuevas. |
