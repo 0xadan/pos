@@ -13,8 +13,10 @@
     onElegir?: () => void
     testid?: string
     etiqueta?: string
+    /** Atributos `data-*` extra de la fila (`{ 'data-tipo': 'rechazado' }`), para las pruebas. */
+    datos?: Record<string, string>
   }
-  let { columnas, children, elegida = false, resaltada = false, onElegir, testid, etiqueta }: Props = $props()
+  let { columnas, children, elegida = false, resaltada = false, onElegir, testid, etiqueta, datos }: Props = $props()
 
   function alTeclear(ev: KeyboardEvent): void {
     if (onElegir && (ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) {
@@ -30,6 +32,7 @@
   aria-label={etiqueta}
   tabindex={onElegir ? 0 : undefined}
   data-testid={testid}
+  {...datos}
   class="grid {columnas} min-h-[3.5625em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] text-[1em] transition-colors duration-[120ms] {elegida
     ? 'bg-seleccion shadow-[inset_0.25em_0_0_var(--color-foco)]'
     : resaltada
