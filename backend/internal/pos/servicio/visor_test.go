@@ -9,6 +9,11 @@ package servicio_test
 import (
 	"reflect"
 	"testing"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 )
 
 func (e *entornoQR) conVisor(activo bool) {
@@ -41,7 +46,7 @@ func TestVisor_MuestraItemsTotalYCobroQR(t *testing.T) {
 		t.Fatalf("avisos ticket_visor = %d; quiero 1", len(av))
 	}
 	// Nada de cuenta, mensajes, cliente, costos ni ids.
-	quiero := []string{"cobro_qr", "estado", "items", "total_centavos"}
+	quiero := []string{"cobro_qr", "descuento_centavos", "estado", "items", "recargo_centavos", "total_centavos"}
 	if got := claves(av[0]); !reflect.DeepEqual(got, quiero) {
 		t.Fatalf("claves = %v; quiero %v", got, quiero)
 	}
@@ -93,5 +98,69 @@ func TestVisor_PagoQRConfirmadoLimpiaElVisor(t *testing.T) {
 	}
 	if u := av[len(av)-1]; u["estado"] != "vacio" || u["total_centavos"] != float64(0) {
 		t.Fatalf("último aviso = %v; quiero vacío", u)
+	}
+}
+
+// RF-52 (T-PC5-05, pantalla): las líneas AJUSTE no van como filas ni con su descripción (pueden traer
+// texto del cajero): se suman en descuento_centavos (≤ 0) y recargo_centavos (≥ 0). Las líneas
+// suprimidas (cantidad 0) no se muestran y un ajuste anulado no suma. Σ filas + descuento + recargo = total.
+func TestVisor_AjustesSumadosSinLineasInternas(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	e.conVisor(true)
+	e.prepararProducto("Yerba", 1_000_000, "7790001000011")
+	e.prepararProducto("Fideos", 200_000, "7790001000028")
+	e.escanear("7791111111111", 1)
+	e.escanear("7790001000011", 1)
+	v := e.escanear("7790001000028", 1)
+	var fideos int64
+	for _, it := range v.Items {
+		if it.Descripcion == "Fideos" {
+			fideos = it.ID
+		}
+	}
+	if _, err := e.pos.SuprimirItem(conCaja(t), fideos); err != nil {
+		t.Fatalf("suprimir Fideos: %v", err)
+	}
+	ajustar := func(tipo dominio.TipoAjuste, valor int64, desc string) dominio.Venta {
+		t.Helper()
+		v, err := e.pos.AgregarAjuste(conCaja(t), servicio.AgregarAjustePedido{
+			Tipo: tipo, Modo: dominio.ModoImporte, Valor: valor, Descripcion: desc, PIN: registro.Secreto(pinDuenoPrueba),
+		})
+		if err != nil {
+			t.Fatalf("ajuste %s: %v", tipo, err)
+		}
+		return v
+	}
+	ajustar(dominio.AjusteDescuento, 50_000, "cliente amigo")
+	ajustar(dominio.AjusteRecargo, 30_000, "nota interna")
+	v = ajustar(dominio.AjusteDescuento, 20_000, "anulado")
+	anulado := v.Items[len(v.Items)-1]
+	if anulado.Tipo != dominio.ItemAjuste {
+		t.Fatalf("última línea = %+v; quiero el ajuste", anulado)
+	}
+	if _, err := e.pos.SuprimirItem(conCaja(t), anulado.ID); err != nil {
+		t.Fatalf("anular ajuste: %v", err)
+	}
+
+	vista, err := e.pos.VistaVisor(conCaja(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vista.Items) != 2 || vista.Items[0].Descripcion != "Aceite" || vista.Items[1].Descripcion != "Yerba" {
+		t.Fatalf("items = %+v; quiero Aceite y Yerba (sin Fideos suprimido ni ajustes)", vista.Items)
+	}
+	if vista.DescuentoCentavos != -50_000 || vista.RecargoCentavos != 30_000 {
+		t.Fatalf("descuento = %d, recargo = %d; quiero -50000 y 30000", vista.DescuentoCentavos, vista.RecargoCentavos)
+	}
+	quiero := dinero.Centavos(totalQR + 1_000_000 - 50_000 + 30_000)
+	if vista.TotalCentavos != quiero {
+		t.Fatalf("total = %d; quiero %d", vista.TotalCentavos, quiero)
+	}
+	suma := vista.DescuentoCentavos + vista.RecargoCentavos
+	for _, it := range vista.Items {
+		suma += it.ImporteCentavos
+	}
+	if suma != vista.TotalCentavos {
+		t.Fatalf("Σ filas + ajustes = %d; total = %d", suma, vista.TotalCentavos)
 	}
 }
