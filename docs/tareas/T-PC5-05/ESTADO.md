@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 2 (e2e) |
-| Próximo paso | e2e `visor-cliente.spec.ts`, después F4 |
+| Fase actual | F4 — revisión |
+| Próximo paso | revisores F4 + comparación del disenador; después suites completas y cierre |
 | Plan aprobado | sí (Dueño delegado, 2026-12-17, sin cambios; 4 observaciones anotadas) |
 | Commit base | 6eedd0a1 |
 | Etapa | PC-5 |
@@ -25,3 +25,4 @@
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F1-F2 | Retomada en modo frontend; zona pantalla-visor-cliente; plan de pantalla APROBADO (Dueño delegado) |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Tanda 0 (backend): descuento/recargo aparte, sin líneas internas; Go verde (TestVisor 5/5) |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Tanda 1 (pantalla): vista, store, lib y Vitest; make test-frontend verde (4102) |
+| 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Tanda 2: e2e `visor-cliente.spec.ts` 3/3; flag encendido en la config del backend e2e (`servidor.sh`), apagado simulado con 404 |
