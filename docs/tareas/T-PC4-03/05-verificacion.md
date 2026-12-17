@@ -82,3 +82,5 @@ Verificado sobre HEAD `c9902188` (rama `tarea/T-PC4-03`, base `main` `03963a7`) 
 - ⏳ [Persona] pendiente: cliente TV de Google Cloud y conexión con cuenta real (`persona.md`).
 
 **Veredicto parte (b):** LISTO PARA CERRAR la parte (b), con la deuda de la 1.ª corrida e2e (3 specs intermitentes sin diagnosticar, parte 2 sin informe completo). Ningún reintento falló.
+
+- Complemento (orquestador, 2026-12-17): `make test-e2e SPEC="e2e/gestion-marco.spec.ts"` (spec tocada por el menú de 13 secciones) → 6 pasadas. Las 3 fallas de la 1.ª corrida completa son de specs que esta tarea no toca (`modales-diseno-d`, `transferencia-automatica`, `cobro-qr-serie`), pasan al reintento y coinciden con la intermitencia de 3 partes en paralelo ya anotada en `docs/ideas.md`.
