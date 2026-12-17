@@ -6,7 +6,7 @@
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
 import type { ResultadoExportacionPLU } from './balanza'
-import { fotoUrlPropia } from './fotosApi'
+import { fotoUrlPropia } from './fotoUrl'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 

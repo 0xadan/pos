@@ -2,6 +2,7 @@
 // copiar la actual como data: (el «Antes» del modal: la CSP solo deja 'self' y data: en <img>, y GET …/foto ignora
 // ?v=, así que se copia antes de pedir el cambio). Sin reintentos: el backend decide y sus errores llegan como ErrorApi.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { fotoUrlPropia } from './fotoUrl'
 
 export interface FotoGuardada {
   fotoUrl: string
@@ -16,11 +17,6 @@ export interface ClienteFotos {
   quitar(id: number): Promise<void>
   /** La foto como `data:` (null si no se pudo leer o la ruta no es propia). */
   copiarComoDataURL(fotoUrl: string): Promise<string | null>
-}
-
-/** Solo rutas propias de la foto: `/api/productos/<id>/foto` con o sin `?v=…`. Cualquier otra cosa es null. */
-export function fotoUrlPropia(v: unknown): string | null {
-  return typeof v === 'string' && /^\/api\/productos\/[1-9][0-9]*\/foto(\?v=[A-Za-z0-9]+)?$/.test(v) ? v : null
 }
 
 function invalido(): ErrorApi {

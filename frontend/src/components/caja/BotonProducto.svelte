@@ -44,14 +44,14 @@
   {#if conFotos}
     <span class="flex items-center gap-[0.4em]">
       {#if fotoVisible !== null}
-        <span data-testid="boton-foto" class="box-border block h-[2.5em] w-[2.5em] flex-none overflow-hidden rounded-[8px] border border-borde bg-white text-[1.12em]">
-          <img src={fotoVisible} alt="" draggable="false" class="block h-full w-full object-cover" onerror={() => (fallo = fotoVisible)} />
+        <span data-testid="boton-foto" class="box-border block h-[2.5em] w-[2.5em] flex-none overflow-hidden rounded-[8px] border border-borde bg-white text-[1.12em] min-[1600px]:h-[2.25em] min-[1600px]:w-[2.25em]">
+          <img src={fotoVisible} alt="" draggable="false" decoding="async" class="block h-full w-full object-cover" onerror={() => (fallo = fotoVisible)} />
         </span>
       {:else}
-        <span data-testid="boton-foto-hueco" class="box-border block h-[2.5em] w-[2.5em] flex-none rounded-[8px] border border-borde bg-fondo text-[1.12em]"></span>
+        <span data-testid="boton-foto-hueco" class="box-border block h-[2.5em] w-[2.5em] flex-none rounded-[8px] bg-fondo text-[1.12em] min-[1600px]:h-[2.25em] min-[1600px]:w-[2.25em]"></span>
       {/if}
       <span class="flex min-w-0 flex-1 flex-col gap-[0.1em]">
-        <span data-testid="boton-nombre" class="text-[1.12em] font-bold leading-[1.15] text-tinta">{producto.nombre}</span>
+        <span data-testid="boton-nombre" class="break-words font-bold leading-[1.15] text-tinta">{producto.nombre}</span>
         {#if codigo !== null}
           <span data-testid="boton-plu" class="text-[0.8em] leading-[1.15] tabular-nums text-tinta-2">{codigo}</span>
         {/if}

@@ -16,6 +16,7 @@ const PESABLES = [
   { nombre: `Mortadela ${SUF}`, plu: 381, foto: true },
   { nombre: `Queso de máquina ${SUF}`, plu: 382, foto: true },
   { nombre: `Salamín ${SUF}`, plu: 383, foto: false },
+  { nombre: `Queso cremoso de campo estacionado extra largo ${SUF}`, plu: 384, foto: true },
 ]
 const ids = new Map<number, number>()
 const con = { Origin: ORIGEN }
@@ -102,10 +103,10 @@ test.afterAll(async ({ browser }) => {
   }
 })
 
-test('prepara los pesables, dos con foto y uno sin foto', async ({ page }) => {
+test('prepara los pesables, tres con foto y uno sin foto', async ({ page }) => {
   await abrirEmparejada(page)
   await crearPesables(page)
-  expect(ids.size).toBe(3)
+  expect(ids.size).toBe(4)
 })
 
 for (const [ancho, alto, captura] of [
@@ -118,13 +119,13 @@ for (const [ancho, alto, captura] of [
     await page.getByRole('tab', { name: /Fiambrería/ }).click()
     await expect(page.getByRole('tab', { name: /Fiambrería/ })).toHaveAttribute('aria-selected', 'true')
     const mia = botonDe(page, SUF)
-    await expect(mia).toHaveCount(3)
+    await expect(mia).toHaveCount(4)
 
     // Todos los botones de la pestaña (también los de otros pesables) con la misma altura.
     const todos = panelPestana(page).getByTestId('boton-panel')
     const hs = await alturas(todos)
     expect(new Set(hs).size).toBe(1)
-    expect(hs[0]).toBeGreaterThan(80)
+    expect(hs[0]).toBeGreaterThan(100)
 
     const conFoto = botonDe(page, PESABLES[0].nombre)
     const sinFoto = botonDe(page, PESABLES[2].nombre)
@@ -138,11 +139,12 @@ for (const [ancho, alto, captura] of [
     const mini = (await conFoto.getByTestId('boton-foto').boundingBox())!
     expect(Math.abs(hueco.width - mini.width)).toBeLessThan(1)
     expect(Math.abs(hueco.height - mini.height)).toBeLessThan(1)
-    // Como el dibujo Almacén: 2,5em con letra de 1,12em = 2,8 veces la letra del botón (44,8 px en 1366).
+    // Como el dibujo Almacén: letra de 1,12em y 2,5em (1366: 44,8 px) o 2,25em (1920: 50,4 px).
     const letra = await conFoto.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    expect(mini.width / letra).toBeGreaterThan(2.7)
-    expect(mini.width / letra).toBeLessThan(2.9)
+    expect(mini.width / letra).toBeGreaterThan(ancho === 1920 ? 2.4 : 2.7)
+    expect(mini.width / letra).toBeLessThan(ancho === 1920 ? 2.7 : 2.9)
     if (ancho === 1366) expect(Math.abs(mini.width - 44.8)).toBeLessThan(2)
+    if (ancho === 1920) expect(Math.abs(mini.width - 50.4)).toBeLessThan(2)
 
     // PLU debajo del nombre y a la derecha de la miniatura.
     for (const b of [conFoto, sinFoto]) {
@@ -154,6 +156,17 @@ for (const [ancho, alto, captura] of [
     await expect(sinFoto.getByTestId('boton-plu')).toHaveText('383')
 
     await precioSinTruncar(mia)
+
+    // Un nombre largo (3 renglones) queda dentro del botón: nada se sale y el precio sigue entero.
+    const largo = botonDe(page, PESABLES[3].nombre)
+    const cb = (await largo.boundingBox())!
+    for (const t of ['boton-foto', 'boton-nombre', 'boton-plu', 'boton-pie']) {
+      const c = (await largo.getByTestId(t).boundingBox())!
+      expect(c.x).toBeGreaterThanOrEqual(cb.x)
+      expect(c.x + c.width).toBeLessThanOrEqual(cb.x + cb.width + 0.5)
+      expect(c.y).toBeGreaterThanOrEqual(cb.y)
+      expect(c.y + c.height).toBeLessThanOrEqual(cb.y + cb.height + 0.5)
+    }
     await cap(page, captura)
 
     // RN-15: el botón no toma el foco y el clic abre el recuadro de pesable sin tono de error.

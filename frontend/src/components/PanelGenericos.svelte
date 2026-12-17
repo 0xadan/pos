@@ -122,7 +122,7 @@
         </p>
       {:else}
         <div
-          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'auto-rows-[6.2em]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
+          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'auto-rows-[7.8em]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
         >
           {#each productosActivos as prod (prod.productoId)}
             <BotonProducto
