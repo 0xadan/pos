@@ -9,7 +9,7 @@
 </script>
 
 <div
-  class="grid min-h-[3em] grid-cols-[2.25em_minmax(0,1fr)_8em] items-center gap-[0.75em] border-b border-[#ede6d8] py-[0.25em] pr-[1em] pl-[0.5em] text-[1.5em] {estirada ? 'flex-1' : ''} {ultimo ? 'bg-destacado font-bold' : ''}"
+  class="grid min-h-[3em] grid-cols-[2.25em_minmax(0,1fr)_8em] items-center gap-[0.75em] border-b border-superficie-2 py-[0.25em] pr-[1em] pl-[0.5em] text-[1.5em] {estirada ? 'flex-1' : ''} {ultimo ? 'bg-destacado font-bold' : ''}"
   data-testid="visor-fila"
   data-ultimo={ultimo}
 >

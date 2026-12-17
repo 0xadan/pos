@@ -54,6 +54,15 @@ describe('store del visor (RF-52)', () => {
     expect(v.estado.pagadoCentavos).toBeNull()
   })
 
+  it('Aprobado por una parte (pago mixto): sin «gracias», se quita el aviso y queda el total', () => {
+    const { v } = armar()
+    v.alMensajeWS({ tipo: 'ticket_visor', datos: { ...JSON_EN_CURSO, estado: 'esperando_pago', cobro_qr: qr('EsperandoPago', 50_000) } })
+    v.alMensajeWS({ tipo: 'cobro_visor', datos: qr('Aprobado', 50_000) })
+    expect(v.estado.pagadoCentavos).toBeNull()
+    expect(v.estado.ticket.cobroQR).toBeNull()
+    expect(v.estado.ticket.totalCentavos).toBe(110_000)
+  })
+
   it('«gracias» sobrevive al ticket_visor vacío y se va con uno con ítems', () => {
     const { v } = armar()
     v.alMensajeWS({ tipo: 'cobro_visor', datos: qr('Aprobado') })

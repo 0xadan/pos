@@ -69,9 +69,14 @@ export function crearVisor(leer: () => Promise<RespuestaVisor>) {
       if (q === null) return
       versionWS++
       if (q.estado === 'Aprobado') {
-        quitarGracias()
-        estado.pagadoCentavos = q.montoCentavos
-        temporizadorGracias = setTimeout(quitarGracias, GRACIAS_MS)
+        // «¡Gracias!» solo si el QR pagó todo (o el ticket ya quedó vacío): con una parte de un pago
+        // mixto la venta sigue abierta y el total queda a la vista.
+        const total = estado.ticket.totalCentavos
+        if (total === 0 || q.montoCentavos >= total) {
+          quitarGracias()
+          estado.pagadoCentavos = q.montoCentavos
+          temporizadorGracias = setTimeout(quitarGracias, GRACIAS_MS)
+        }
         estado.ticket = { ...estado.ticket, cobroQR: null }
       } else {
         // Vencido, Cancelado y Rechazado quitan el aviso; Creado, EsperandoPago y Timeout lo ponen.

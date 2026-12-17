@@ -38,7 +38,7 @@
 <svelte:window bind:innerWidth={anchoVentana} />
 
 <div
-  class="caja relative box-border flex h-screen w-screen cursor-default gap-[0.75em] overflow-hidden bg-fondo p-[0.75em] text-tinta"
+  class="caja relative box-border flex h-screen w-screen cursor-default gap-[0.75em] overflow-hidden bg-fondo p-[0.75em] leading-[normal] text-tinta"
   data-testid="visor-cliente"
 >
   {#if est.sinConexion}
