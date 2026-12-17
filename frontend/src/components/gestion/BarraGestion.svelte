@@ -59,14 +59,13 @@
       href={item.href}
       aria-current={item.id === activa ? 'page' : undefined}
       data-testid="nav-gestion-{item.id}"
-      class="flex min-h-[3.125em] items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
+      class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
         ? 'bg-superficie font-bold text-marca'
         : 'font-semibold text-white hover:bg-marca-oscuro'}"
     >
       <svg class="size-[1.25em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
         ><path d={ICONOS[item.id]}></path></svg
-      >
-      <span class="min-w-0 flex-1 leading-[1.15]">{item.texto}</span>
+      ><span class="min-w-0 flex-1 leading-[1.15]">{item.texto}</span>
       {#if item.contador && n !== null}
         <span
           data-testid="contador-nav-{item.id}"
