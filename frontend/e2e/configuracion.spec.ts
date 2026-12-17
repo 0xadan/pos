@@ -45,6 +45,7 @@ import {
   esperarConectada,
   irAConfiguracion as irAConfiguracionGestion,
   irASeccionConfiguracion,
+  RUTA_GESTION,
   seccionDeRegion,
   LABEL_PIN,
   NOMBRE_ACEPTAR_PIN,
@@ -368,5 +369,59 @@ test('configuracion: redondeo de precios desde la pantalla', async ({ page }) =>
       data: { huella: f.huella, pin: PIN_E2E, valores: { ...f.valores, redondeo_precio_multiplo_centavos: original } },
     })
     expect(r.status()).toBe(200)
+  }
+})
+
+// T-PC4-07, tanda 3. RF-86, HU-07 @PC-4 (dibujo ConfigOpcionesPlazo): el plazo general del fiado se cambia en
+// Opciones con PIN, se aplica al instante (sin aviso de reinicio) y la ficha de un cliente sin plazo propio lo
+// muestra como «45 (general)». Fuera de rango: error bajo el campo y no se pide el PIN.
+test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({ page }) => {
+  await abrirEmparejada(page)
+  const original = (await seccion(page, 'flags')).valores.fiado_plazo_dias
+  const nombre = `Plazo General ${Date.now().toString(36).slice(-5)}`
+  const alta = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: { nombre, telefono: null, doc_nro: null, limite_centavos: 0, saldo_inicial_centavos: 0 },
+  })
+  expect(alta.status(), await alta.text()).toBe(201)
+  const clienteId = ((await alta.json()) as { cliente: { id: number } }).cliente.id
+  await irAConfiguracion(page, 'Opciones')
+  const op = region(page, 'Opciones')
+  const bloque = op.getByTestId('flag-fiado_plazo_dias')
+  const campo = bloque.getByLabel('Plazo de pago del fiado (días)', { exact: true })
+  const guardado = async () => (await seccion(page, 'flags')).valores.fiado_plazo_dias
+  try {
+    await expect(campo).toHaveValue(String(original))
+    for (const malo of ['0', '366', '1,5', 'abc']) {
+      await campo.fill(malo)
+      await op.getByRole('button', { name: 'Guardar' }).click()
+      await expect(bloque.getByRole('alert')).toHaveText('✕ El plazo de pago tiene que estar entre 1 y 365 días.')
+      await expect(campo).toHaveAttribute('aria-invalid', 'true')
+      await expect(dialogoPin(page)).toHaveCount(0)
+    }
+    expect(await guardado()).toBe(original)
+
+    await campo.fill('45')
+    await expect(bloque.getByRole('alert')).toHaveCount(0)
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect.poll(guardado).toBe(45)
+    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByText(/reinici/i)).toHaveCount(0)
+
+    // La ficha de un cliente sin plazo propio muestra el general nuevo.
+    await page.goto(`/${RUTA_GESTION.cliente(clienteId)}`)
+    await page.getByRole('button', { name: 'Editar', exact: true }).click()
+    const modal = page.getByRole('dialog', { name: 'Editar cliente' })
+    await expect(modal.getByLabel('Plazo de pago (días)')).toHaveAttribute('placeholder', '45 (general)')
+  } finally {
+    const f = await seccion(page, 'flags')
+    const r = await page.request.put('/api/configuracion/flags', {
+      headers: { Origin: ORIGEN },
+      data: { huella: f.huella, pin: PIN_E2E, valores: { ...f.valores, fiado_plazo_dias: original } },
+    })
+    expect(r.status()).toBe(200)
+    await page.request.post(`/api/clientes/${clienteId}/baja`, { headers: { Origin: ORIGEN } })
   }
 })
