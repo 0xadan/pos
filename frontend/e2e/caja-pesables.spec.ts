@@ -555,7 +555,13 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
     await page.reload()
     const panel = page.getByTestId('panel-lateral')
     await expect(panel).toBeVisible()
-    await page.keyboard.press('Alt+2')
+    // Tras el reload el panel se ve antes de que la caja escuche las teclas: en el CI
+    // (más lento) el primer Alt+2 se perdía. Se repite hasta que la pestaña queda elegida.
+    const fiambreria = panel.getByRole('tab').nth(1)
+    await expect(async () => {
+      await page.keyboard.press('Alt+2')
+      await expect(fiambreria).toHaveAttribute('aria-selected', 'true', { timeout: 1000 })
+    }).toPass()
 
     const btnSinPrecio = panel.getByRole('tabpanel').getByRole('button', { name: /Queso sin precio/ })
     await expect(btnSinPrecio).toContainText('108')
