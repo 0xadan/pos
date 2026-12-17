@@ -181,6 +181,49 @@ for (const [ancho, alto, captura] of [
   })
 }
 
+test('con 10 pesables en 1366×768 las filas se comprimen parejas entre 6,2em y 7,8em y se llega a todas', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await abrirCaja(page)
+  const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
+  const fiam = cats.find((c) => c.nombre === 'Fiambrería')!
+  const nuevos: number[] = []
+  for (let i = 0; i < 7; i++) {
+    const r = await page.request.post('/api/productos', {
+      headers: con,
+      data: {
+        referencia: null, nombre: `Fiambre ${SUF}${i}`, marca: null, categoria_id: fiam.id, proveedor_id: null, tipo: 'PESABLE',
+        codigo_generico: null, plu: 370 + i, costo_centavos: 600_000, precio_venta_centavos: null, precio_kg_centavos: 1_200_000,
+        margen_estimado_pb: null,
+      },
+    })
+    expect(r.status(), await r.text()).toBe(201)
+    nuevos.push(((await r.json()) as { id: number }).id)
+  }
+  try {
+    await page.reload()
+    await expect(page.getByTestId('panel-lateral')).toBeVisible()
+    await page.getByRole('tab', { name: /Fiambrería/ }).click()
+    const todos = panelPestana(page).getByTestId('boton-panel')
+    expect(await todos.count()).toBeGreaterThanOrEqual(10)
+    const hs = await alturas(todos)
+    expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1)
+    const letra = await todos.first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expect(hs[0]).toBeGreaterThanOrEqual(6.2 * letra - 1)
+    expect(hs[0]).toBeLessThanOrEqual(7.8 * letra + 1)
+    // Se llega a la última fila: el panel hace scroll si hace falta y no queda cortada.
+    const ultimo = todos.last()
+    await ultimo.scrollIntoViewIfNeeded()
+    const area = (await panelPestana(page).boundingBox())!
+    const cu = (await ultimo.boundingBox())!
+    expect(cu.y).toBeGreaterThanOrEqual(area.y - 1)
+    expect(cu.y + cu.height).toBeLessThanOrEqual(area.y + area.height + 1)
+    await precioSinTruncar(todos)
+    await cap(page, 'CajaPesablesFoto10')
+  } finally {
+    for (const id of nuevos) await page.request.post(`/api/productos/${id}/baja`, { headers: con })
+  }
+})
+
 test('una pestaña sin ninguna foto queda como hoy', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await abrirCaja(page)

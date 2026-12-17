@@ -52,7 +52,8 @@
     return datos.categorias[pestanaActiva - 1]?.productos ?? []
   })
 
-  // Con alguna foto en la pestaña, todos los botones van de la misma altura (dibujo CajaPesablesFoto).
+  // Con alguna foto en la pestaña, todos los botones van de la misma altura (dibujo CajaPesablesFoto):
+  // filas de 6,2em a 7,8em que se comprimen con el alto de la pestaña y, pasado el mínimo, hacen scroll como sin fotos.
   const conFotos = $derived(pestanaConFotos(productosActivos))
 
   function evitarFoco(ev: Event): void {
@@ -122,7 +123,7 @@
         </p>
       {:else}
         <div
-          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'auto-rows-[7.8em]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
+          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'h-full auto-rows-[minmax(6.2em,7.8em)]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
         >
           {#each productosActivos as prod (prod.productoId)}
             <BotonProducto
