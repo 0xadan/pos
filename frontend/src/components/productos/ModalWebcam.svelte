@@ -84,7 +84,7 @@
 >
   {#if estado === 'sin_camara'}
     <div class="flex min-h-0 flex-1 flex-col items-center justify-center rounded-[0.875em] bg-fondo" data-testid="webcam-sin-camara">
-      <span aria-hidden="true" class="mb-[0.75em] flex size-[4em] items-center justify-center rounded-full bg-aviso text-[1.875em] font-black text-white">!</span>
+      <span aria-hidden="true" class="mb-[0.4em] flex size-[2.1333em] items-center justify-center rounded-full bg-aviso text-[1.875em] font-black text-white">!</span>
       <p class="m-0 mb-[1.25em] text-[1.5em] font-bold">No se encontró la cámara</p>
       <div class="flex gap-[0.75em]">
         <button type="button" class="boton-fila !h-[3.2em] !rounded-[0.6667em] !px-[1.2em] !text-[0.9375em]" onclick={() => void abrir()}>Reintentar</button>
