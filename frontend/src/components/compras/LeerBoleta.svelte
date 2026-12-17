@@ -2,23 +2,53 @@
   // Subpantalla «Compras › Leer boleta» (RF-72, RF-41, CU-03; dibujos Almacén ComprasLeerBoleta, BoletaSubir,
   // BoletaLista, BoletaLeyendo y BoletaError*). Elegís el proveedor y la foto; «Leer boleta» manda la foto a Google
   // (una sola vez: cada lectura cuenta para el tope diario) y la boleta queda en el store, que es dueño del pedido.
-  // La revisión y el guardado llegan en las tandas 2 y 3. Lo que devuelve la IA es texto (RN-24): se muestra siempre como texto.
-  // Plan T-PC5-09, tanda 1.
+  // Al leer pasa a la revisión (tanda 2: `RevisionBoleta`, «Elegir producto» y «Editar línea»); el guardado llega en la
+  // tanda 3. Lo que devuelve la IA es texto (RN-24): se muestra siempre como texto. Plan T-PC5-09, tandas 1 y 2.
   import { onMount } from 'svelte'
+  import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
-  import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, textoRestantes, validarFotoLocal } from '../../lib/boletaVista'
+  import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
+  import type { CamposLinea } from '../../lib/compra'
+  import type { ClienteCompras } from '../../lib/comprasApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import type { ClienteEAN } from '../../lib/ean'
+  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import { hrefGestion } from '../../lib/gestion'
+  import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import type { FichaProveedor } from '../../lib/proveedores'
-  import { boletaEnCurso, descartarBoleta, errorDeFotoLocal, leerBoleta, limpiarErrorDeLectura } from '../../stores/boleta.svelte'
+  import {
+    boletaEnCurso,
+    descartarBoleta,
+    elegirProductoBoleta,
+    errorDeFotoLocal,
+    leerBoleta,
+    limpiarErrorDeLectura,
+    listoBoleta,
+    reintentarRevision,
+  } from '../../stores/boleta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
+  import ModalEditarLineaBoleta from './ModalEditarLineaBoleta.svelte'
+  import ModalElegirProducto from './ModalElegirProducto.svelte'
+  import RevisionBoleta from './RevisionBoleta.svelte'
 
   interface Props {
     proveedores: FichaProveedor[]
+    categorias: Categoria[]
     boletaApi: ClienteBoleta
+    comprasApi: ClienteCompras
+    productosApi: ClienteProductos
+    eanApi: ClienteEAN
+    etiquetasApi: ClienteEtiquetas
+    alAbrirAlta: () => void
   }
-  let { proveedores, boletaApi }: Props = $props()
+  let { proveedores, categorias, boletaApi, comprasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta }: Props = $props()
+
+  // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
+  let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
+  let eligiendo = $state<number | null>(null)
+  let modalElegir = $state<ReturnType<typeof ModalElegirProducto>>()
 
   let entrada = $state<HTMLInputElement>()
   let cargaFoto = 0
@@ -60,19 +90,64 @@
     b.proveedorId = v === '' ? null : Number(v)
   }
 
+  export function elegirProductoAbierto(): boolean {
+    return eligiendo !== null
+  }
+
+  export function altaAbierta(): boolean {
+    return modalElegir?.altaAbierta() ?? false
+  }
+
+  /** La lectura del lector llena el buscador de «Elegir producto» (RN-15). */
+  export function recibirLectura(codigo: string): void {
+    modalElegir?.recibirLectura(codigo)
+  }
+
+  export function recibirLecturaAlta(codigo: string): void {
+    modalElegir?.recibirLecturaAlta(codigo)
+  }
+
+  function abrirEditar(i: number): void {
+    const e = b.estado
+    if (e === null) return
+    editando = { i, campos: abrirEdicion(e, i) }
+  }
+
+  function listoEditar(c: CamposLinea): string | null {
+    if (editando === null) return null
+    const r = listoBoleta(editando.i, c, comprasApi)
+    if (!r.ok) return r.error
+    editando = null
+    return null
+  }
+
   function leerOtra(): void {
     const proveedor = b.proveedorId
+    editando = null
+    eligiendo = null
     descartarBoleta()
     b.proveedorId = proveedor
   }
 </script>
 
-<CabeceraGestion titulo="Leer boleta" miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Leer boleta' }]}>
+<CabeceraGestion
+  titulo={b.estado !== null ? 'Revisar boleta' : 'Leer boleta'}
+  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Leer boleta' }]}
+>
   {#snippet acciones()}
-    {#if !b.leyendo}
-      <a class="boton-gestion" href={hrefGestion('compras')}>Volver a la lista</a>
-    {/if}
-    {#if b.lectura === null}
+    {#if b.estado !== null}
+      <button type="button" class="boton-gestion" data-testid="leer-otra" onclick={leerOtra}>Leer otra</button>
+      <!-- Tanda 2: todavía no manda nada; «Guardar compra» llega en la tanda 3. -->
+      <button
+        type="button"
+        class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
+        data-testid="guardar-boleta"
+        disabled={contarTildadas(b.estado) === 0}>Guardar compra · {formatearPantalla(totalTildadas(b.estado))}</button
+      >
+    {:else}
+      {#if !b.leyendo}
+        <a class="boton-gestion" href={hrefGestion('compras')}>Volver a la lista</a>
+      {/if}
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
@@ -80,8 +155,6 @@
         disabled={!puedeLeer}
         onclick={() => void leerBoleta(boletaApi)}>{b.leyendo ? 'Leyendo…' : 'Leer boleta'}</button
       >
-    {:else}
-      <button type="button" class="boton-gestion-primario bg-marca" data-testid="leer-otra" onclick={leerOtra}>Leer otra</button>
     {/if}
   {/snippet}
 </CabeceraGestion>
@@ -102,11 +175,18 @@
     <div class="text-[1.5em] font-bold">Leyendo la boleta…</div>
     <div class="text-tinta-suave">Puede tardar 45 segundos.</div>
   </div>
-{:else if b.lectura !== null}
-  <!-- Provisorio de la tanda 1: la revisión de las líneas llega en la tanda 2. -->
-  <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="boleta-leida">
-    <div class="text-[1.5em] font-bold">Boleta leída</div>
-    <div class="text-tinta-suave">{b.lectura.lineas.length === 1 ? '1 renglón' : `${b.lectura.lineas.length} renglones`} para revisar. {textoRestantes(b.lectura.lecturasRestantesHoy)}</div>
+{:else if b.estado !== null && b.lectura !== null}
+  <div inert={editando !== null || eligiendo !== null} class="contents">
+    <RevisionBoleta
+      estado={b.estado}
+      {proveedores}
+      descartadas={b.lectura.descartadas}
+      yaCargada={b.lectura.yaCargada}
+      lecturasRestantes={b.lectura.lecturasRestantesHoy}
+      alElegir={(i) => (eligiendo = i)}
+      alEditar={abrirEditar}
+      alReintentar={(i) => void reintentarRevision(i, comprasApi)}
+    />
   </div>
 {:else}
   <div class="flex min-h-0 flex-1 gap-[1em]">
@@ -144,4 +224,41 @@
       {/if}
     </div>
   </div>
+{/if}
+
+{#if b.estado !== null && editando !== null}
+  {@const l = b.estado.lineas[editando.i]}
+  <ModalEditarLineaBoleta
+    descripcion={l.leida.descripcion}
+    textosLeidos={[l.leida.cantidadTexto, l.leida.packTexto, l.leida.precioTexto].filter((t): t is string => t !== null && t !== '').map((t) => `«${t}»`)}
+    producto={l.producto}
+    camposIniciales={editando.campos}
+    cubierto={eligiendo !== null}
+    alCambiarProducto={() => (eligiendo = editando?.i ?? null)}
+    alListo={listoEditar}
+    alCerrar={() => (editando = null)}
+  />
+{/if}
+
+{#if b.estado !== null && eligiendo !== null}
+  {@const i = eligiendo}
+  {@const l = b.estado.lineas[i]}
+  <ModalElegirProducto
+    bind:this={modalElegir}
+    leido={l.leida.descripcion}
+    codigo={l.leida.codigo}
+    candidatos={l.leida.candidatos}
+    proveedores={proveedores}
+    {categorias}
+    {productosApi}
+    {eanApi}
+    {etiquetasApi}
+    {alAbrirAlta}
+    alElegir={(p) => {
+      // Primero se asigna (`i` sale de `eligiendo`) y después se cierra.
+      void elegirProductoBoleta(i, p, comprasApi)
+      eligiendo = null
+    }}
+    alCerrar={() => (eligiendo = null)}
+  />
 {/if}

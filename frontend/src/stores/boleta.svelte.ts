@@ -5,6 +5,19 @@
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import type { ClienteBoleta, Lectura } from '../lib/boletaApi'
 import { claseErrorLectura } from '../lib/boletaVista'
+import {
+  aplicarRevision,
+  elegirProducto,
+  estadoInicial,
+  iniciarRevision,
+  lineaARevisar,
+  listoLinea,
+  type EstadoBoleta,
+  type ProductoBoleta,
+} from '../lib/boleta'
+import type { CamposLinea } from '../lib/compra'
+import type { ClienteCompras } from '../lib/comprasApi'
+import { hoyAR } from '../components/compras/fecha'
 
 export interface FotoBoleta {
   blob: Blob
@@ -23,13 +36,15 @@ export interface BoletaEnCurso {
   foto: FotoBoleta | null
   leyendo: boolean
   lectura: Lectura | null
+  /** La revisión de las líneas (tanda 2); nace con la lectura y se descarta con ella. */
+  estado: EstadoBoleta | null
   /** UUID de la lectura vigente; se reusa en todo reintento de confirmar. */
   claveSolicitud: string | null
   error: ErrorLectura | null
 }
 
 function vacia(): BoletaEnCurso {
-  return { proveedorId: null, foto: null, leyendo: false, lectura: null, claveSolicitud: null, error: null }
+  return { proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null }
 }
 
 export const boletaEnCurso = $state<BoletaEnCurso>(vacia())
@@ -61,11 +76,14 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   b.leyendo = true
   b.error = null
   b.lectura = null
+  b.estado = null
   b.claveSolicitud = null
   try {
     const l = await cliente.leer(b.proveedorId, b.foto.blob)
+    const clave = crypto.randomUUID()
     b.lectura = l
-    b.claveSolicitud = crypto.randomUUID()
+    b.claveSolicitud = clave
+    b.estado = estadoInicial(l, hoyAR(), clave)
   } catch (e) {
     const err = e instanceof ErrorApi ? { codigo: e.codigo, mensaje: e.message } : { codigo: 'error_interno', mensaje: MENSAJE_GENERICO }
     b.error = err
@@ -73,4 +91,48 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   } finally {
     b.leyendo = false
   }
+}
+
+/**
+ * Pide la revisión de costo de una línea (AdD 3). La respuesta solo se aplica si sigue siendo el último pedido de
+ * la línea; si falla, la línea queda en «fallo» (no se puede tildar hasta «Reintentar»).
+ */
+async function pedirRevision(i: number, pedido: number | null, compras: ClienteCompras): Promise<void> {
+  const e = boletaEnCurso.estado
+  if (e === null || pedido === null) return
+  const cuerpo = lineaARevisar(e, i)
+  if (cuerpo === null) return
+  try {
+    const r = await compras.revisarCostos([cuerpo])
+    const rev = r.revisiones.find((x) => x.productoId === cuerpo.productoId) ?? null
+    aplicarRevision(e, i, pedido, rev)
+  } catch {
+    aplicarRevision(e, i, pedido, null)
+  }
+}
+
+export function elegirProductoBoleta(i: number, p: ProductoBoleta, compras: ClienteCompras): Promise<void> {
+  const e = boletaEnCurso.estado
+  if (e === null) return Promise.resolve()
+  return pedirRevision(i, elegirProducto(e, i, p), compras)
+}
+
+/** «Listo» de «Editar línea». Valida de inmediato; la revisión llega después (`revision`). */
+export function listoBoleta(
+  i: number,
+  campos: CamposLinea,
+  compras: ClienteCompras,
+): { ok: true; revision: Promise<void> } | { ok: false; error: string } {
+  const e = boletaEnCurso.estado
+  if (e === null) return { ok: false, error: 'No hay boleta para editar.' }
+  const r = listoLinea(e, i, campos)
+  if (!r.ok) return r
+  return { ok: true, revision: pedirRevision(i, r.pedido, compras) }
+}
+
+/** «Reintentar» después de una revisión fallida: un pedido nuevo para la misma línea. */
+export function reintentarRevision(i: number, compras: ClienteCompras): Promise<void> {
+  const e = boletaEnCurso.estado
+  if (e === null) return Promise.resolve()
+  return pedirRevision(i, iniciarRevision(e, i), compras)
 }

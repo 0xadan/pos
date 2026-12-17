@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla (tanda 0 backend en curso) |
+| Fase actual | F3 — pantalla (tanda 2 en curso) |
 | Próximo paso | tanda 0 (variacion_pb) → tandas 1–4 en zona pantalla-compras; tanda 5 (CP-60) espera T-PC5-01; tanda 6 (webcam) espera T-PC5-04 |
 | Plan aprobado | sí (Dueño delegado, Parada 1); plan de pantalla v3 aprobado (Dueño delegado, 2 vueltas; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
@@ -41,3 +41,16 @@
 | 2026-12-15 | Claude Code (carril c2) | F7 | integrar dio código 5: hueco de migraciones 0042/0043 (otras tareas); bloqueada hasta que lleguen |
 | 2026-12-17 | Claude Code (carril c2, motor claude) | F2 | Retomada en modo frontend; CI de main en verde; zona pantalla-compras tomada; rama tarea/T-PC5-09 nueva desde main |
 | 2026-12-17 | Claude Code (carril c2) | F2 | Plan de pantalla v3 aprobado (Dueño delegado: v1 APROBADO con precisiones, v2 CAMBIOS 3 puntos chicos, v3 aplicada); abogado del diablo 10 puntos aplicados |
+| 2026-12-17 | Claude Code (carril c2) | F3 | Tanda 0 (variacion_pb) verde y commit 39050920; tanda 1 verde (Vitest 4142, e2e 20/20) commit ba259535; comparación de la tanda 1 lanzada |
+
+## Diferencias con el lienzo (fuera de esta tarea, marco de gestión global)
+- Título de `CabeceraGestion` 26 px/−0,01em contra 28 px/−0,02em del dibujo (todo arranca 4 px más arriba).
+- «+ Cargar compra» (`.boton-gestion-primario`) en `tinta`; el dibujo lo pide en `marca`.
+- La lista de Compras tiene «Otro rango» y «Compras del mes», que el dibujo no tiene.
+- La ✕ de `AvisoGestion` queda 4 px a la izquierda (padding del dibujo `4px 4px 4px 12px`); componente compartido.
+
+## Pendiente de la comparación de la tanda 1 (aplicar tras la tanda 2)
+1. Rehacer capturas con animaciones apagadas; si el botón deshabilitado sigue mezclando `marca` y `superficie-2`, corregir `disabled:` en `LeerBoleta.svelte`.
+2. `BoletaLeyendo`: círculo «…» de 64×64 (hoy 112), letra 28/900.
+3. «Leer boleta manda la foto a Google.» en 14 px `tinta-2` (hoy 15 px `.nota-gestion`).
+4. `BoletaErrorFoto`: conservar el proveedor elegido queda como diferencia deliberada (el dibujo muestra «Elegí uno»).

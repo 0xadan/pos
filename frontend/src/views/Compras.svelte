@@ -45,6 +45,7 @@
   let categorias = $state<Categoria[]>([])
   let errorGeneral = $state<string | null>(null)
   let form = $state<ReturnType<typeof FormCompra>>()
+  let boleta = $state<ReturnType<typeof LeerBoleta>>()
 
   const activos = $derived(proveedores.filter((p) => p.activo))
 
@@ -70,12 +71,16 @@
   function alLeer(codigo: string): void {
     const destino = destinoLectura({
       pestana,
-      altaAbierta: form?.altaAbierta() ?? false,
+      altaAbierta: pestana === 'boleta' ? (boleta?.altaAbierta() ?? false) : (form?.altaAbierta() ?? false),
       confirmacionAbierta: form?.confirmacionAbierta() ?? false,
+      elegirProductoAbierto: boleta?.elegirProductoAbierto() ?? false,
     })
     if (destino === 'codigo_compra') form?.recibirLectura(codigo)
-    else if (destino === 'alta_producto') form?.recibirLecturaAlta(codigo)
-    // «buscar_boleta» llega con «Elegir producto» (tanda 2); en lo demás de #/compras/boleta se ignora (RN-15).
+    else if (destino === 'alta_producto') {
+      if (pestana === 'boleta') boleta?.recibirLecturaAlta(codigo)
+      else form?.recibirLecturaAlta(codigo)
+    } else if (destino === 'buscar_boleta') boleta?.recibirLectura(codigo)
+    // En lo demás de #/compras/boleta (subir, leyendo, revisión, «Editar línea») se ignora (RN-15).
     else audio.error()
   }
 
@@ -115,7 +120,17 @@
     alAbrirAlta={() => void cargarListas()}
   />
 {:else if pestana === 'boleta'}
-  <LeerBoleta proveedores={activos} {boletaApi} />
+  <LeerBoleta
+    bind:this={boleta}
+    proveedores={activos}
+    {categorias}
+    {boletaApi}
+    {comprasApi}
+    {productosApi}
+    {eanApi}
+    {etiquetasApi}
+    alAbrirAlta={() => void cargarListas()}
+  />
 {:else}
   <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
 {/if}
