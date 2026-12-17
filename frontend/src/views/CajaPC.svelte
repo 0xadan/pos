@@ -43,6 +43,8 @@
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
+  import ModalAvisos from '../components/salud/ModalAvisos.svelte'
+  import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -358,6 +360,11 @@
     void cobrosRecibidos.cargar()
   })
 
+  // T-PC4-04: los avisos de salud se piden cada vez que el turno pasa a uno abierto (al cargar o al abrir con F).
+  $effect(() => {
+    saludCaja.alCambiarTurno(turno.estado.carga === 'abierto' ? (turno.estado.turno?.id ?? null) : null)
+  })
+
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
   $effect(() => {
@@ -502,6 +509,7 @@
       case 'pin': return ventanaPin.cancelar()
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
+      case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
@@ -529,6 +537,7 @@
       case 'pin': return await ventanaPinRef?.confirmar()
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
+      case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -690,7 +699,7 @@
     {
       titulo: 'Otros',
       items: [
-        { id: 'reimprimir-cierres', texto: 'Reimprimir cierre', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+        { id: 'reimprimir-cierres', texto: 'Cierres', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
         { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
         { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
@@ -841,6 +850,9 @@
       avisoCaja={avisoActivo}
       sinPermiso={operador.estado.sinPermiso}
       nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      avisosSalud={saludCaja.avisos}
+      onVerAvisosSalud={() => modales.abrirAvisosSalud()}
+      onCerrarSalud={() => { saludCaja.descartar(); enfocarCampo() }}
       onHechaNota={(id) => void notasTurno.marcar(id)}
       onVerNotas={() => modales.abrirNotas()}
       onCerrarNota={() => notasTurno.cerrarBanda()}
@@ -1340,6 +1352,10 @@
 
 {#if modales.notasAbierto}
   <ModalNotas bind:this={modalNotasRef} onCerrar={modales.cerrarNotas} />
+{/if}
+
+{#if modales.avisosSaludAbierto}
+  <ModalAvisos avisos={saludCaja.avisos} onCerrar={modales.cerrarAvisosSalud} />
 {/if}
 
 {#if modales.etiquetasAbierto}

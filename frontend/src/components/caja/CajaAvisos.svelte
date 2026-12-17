@@ -7,6 +7,9 @@
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import AvisoTope from '../AvisoTope.svelte'
   import AvisoNota from './AvisoNota.svelte'
+  import LineaAviso from '../salud/LineaAviso.svelte'
+  import { principal, textoVerLos } from '../../lib/salud'
+  import type { Aviso } from '../../lib/saludApi'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
@@ -29,6 +32,9 @@
     avisoCaja,
     sinPermiso = false,
     nota = null,
+    avisosSalud = [],
+    onVerAvisosSalud,
+    onCerrarSalud,
     onCambiarOperador,
     onCerrarSinPermiso,
     onCrearProducto,
@@ -58,6 +64,10 @@
     sinPermiso?: boolean
     /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
     nota?: { notas: NotaTurno[]; error: string | null } | null
+    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño). */
+    avisosSalud?: readonly Aviso[]
+    onVerAvisosSalud?: () => void
+    onCerrarSalud?: () => void
     onCambiarOperador?: () => void
     onCerrarSinPermiso?: () => void
     onCrearProducto: () => void
@@ -129,10 +139,17 @@
     const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
+  const saludPrincipal = $derived(actual === null ? principal(avisosSalud) : null)
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
-{#if actual !== null}
+{#if saludPrincipal}
+  <!-- Banda de salud (T-PC4-04, CajaAvisoAdvertencia/Grave/Varios): el mismo lugar del aviso de una línea; con varios, el
+       primero (el más grave) y «Ver los N». Solo aparece sin otro candidato; al resolverse el otro, vuelve. -->
+  <div class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col" data-testid="aviso-salud">
+    <LineaAviso alto="caja" aviso={saludPrincipal} verLos={textoVerLos(avisosSalud.length)} onVerLos={() => onVerAvisosSalud?.()} onCerrar={() => onCerrarSalud?.()} />
+  </div>
+{:else if actual !== null}
   <div
     class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
     data-testid="banda-avisos"

@@ -12,8 +12,8 @@
     onVerLos?: () => void
     /** Con función, dibuja la ✕ que cierra la línea. */
     onCerrar?: () => void
-    /** 'banda' (52 px, con botones) o 'lista' (56 px, dentro de un modal). */
-    alto?: 'banda' | 'lista'
+    /** 'banda' (52 px, con botones), 'caja' (3,25 em más el borde, como los demás avisos de la caja) o 'lista' (56 px, dentro de un modal). */
+    alto?: 'banda' | 'caja' | 'lista'
   }
   const { aviso, verLos = null, onVerLos, onCerrar, alto = 'banda' }: Props = $props()
 
@@ -25,7 +25,7 @@
   data-testid="linea-aviso"
   data-nivel={aviso.nivel}
   data-codigo={aviso.codigo}
-  class="box-border flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border {alto === 'banda'
+  class="{alto === 'caja' ? 'box-content' : 'box-border'} flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border {alto !== 'lista'
     ? 'h-[3.25em] pr-[0.5em] pl-[0.75em]'
     : 'h-[3.5em] pr-[1em] pl-[0.75em]'} {grave
     ? 'border-error-borde bg-error-fondo text-error-texto'

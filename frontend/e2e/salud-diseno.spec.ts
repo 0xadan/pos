@@ -153,3 +153,65 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await page.keyboard.press('Escape')
   await asegurarTurnoAbierto(page)
 })
+
+// T-PC4-04 (tanda 3): la banda de la caja. CajaAvisoAdvertencia(1920), CajaAvisoGrave, CajaAvisosVarios(1920), AvisosLista.
+const GRAVE = { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último backup no se pudo crear.', datos: {} }
+const ADVERTENCIA = { codigo: 'BACKUP_NO_SUBIDO', nivel: 'advertencia', texto: 'El último backup no se subió a Drive.', datos: {} }
+const DISCO = { codigo: 'DISCO_CASI_LLENO', nivel: 'advertencia', texto: 'Queda poco espacio en el disco (7,5 % libre).', datos: {} }
+
+test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como los dibujos', async ({ page }) => {
+  test.setTimeout(120_000)
+  await abrirEmparejada(page, { saludReal: true })
+  let avisos: unknown[] = [ADVERTENCIA]
+  await page.route('**/api/salud/avisos', (r) => r.fulfill({ json: { avisos } }))
+  await asegurarTurnoAbierto(page)
+
+  async function recargar(ancho: number, alto: number): Promise<void> {
+    await page.setViewportSize({ width: ancho, height: alto })
+    await page.reload()
+    await expect(page.getByLabel('Código')).toBeFocused()
+    await expect(page.getByTestId('aviso-salud')).toBeVisible()
+  }
+  /** La banda mide como el dibujo (770×54 a 1366; a 1920 la letra es de 20 px y mide 67) y sale de una sola línea. */
+  async function banda(alto = 54): Promise<void> {
+    const b = (await page.getByTestId('linea-aviso').boundingBox())!
+    expect(Math.round(b.height)).toBe(alto)
+    expect(await page.getByTestId('linea-aviso-texto').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+
+  avisos = [ADVERTENCIA]
+  await recargar(1366, 768)
+  await expect(page.getByTestId('linea-aviso-ver')).toHaveCount(0)
+  await expect(page.getByTestId('linea-aviso-cerrar')).toBeVisible()
+  const b1 = (await page.getByTestId('linea-aviso').boundingBox())!
+  expect([Math.round(b1.x), Math.round(b1.y), Math.round(b1.width)]).toEqual([16, 154, 770])
+  await banda()
+  await foto(page, 'CajaAvisoAdvertencia')
+  await recargar(1920, 1080)
+  await banda(67)
+  await foto(page, 'CajaAvisoAdvertencia1920')
+
+  avisos = [GRAVE]
+  await recargar(1366, 768)
+  await expect(page.getByTestId('linea-aviso')).toHaveAttribute('data-nivel', 'grave')
+  await banda()
+  await foto(page, 'CajaAvisoGrave')
+
+  avisos = [GRAVE, DISCO]
+  await recargar(1366, 768)
+  await expect(page.getByTestId('linea-aviso-ver')).toHaveText('Ver los 2')
+  await banda()
+  await foto(page, 'CajaAvisosVarios')
+  await recargar(1920, 1080)
+  await banda(67)
+  await foto(page, 'CajaAvisosVarios1920')
+
+  await recargar(1366, 768)
+  await page.getByTestId('linea-aviso-ver').click()
+  const lista = page.getByRole('dialog', { name: 'Avisos' })
+  await expect(lista.getByTestId('linea-aviso')).toHaveCount(2)
+  await medidas(lista, 363, 154, 640, 460)
+  await foto(page, 'AvisosLista')
+  await page.keyboard.press('Escape')
+  await expect(lista).toHaveCount(0)
+})

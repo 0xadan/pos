@@ -44,6 +44,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let cobrosRecibidosAbierto = $state(false)
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
+  let avisosSaludAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -75,6 +76,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
     notas: notasAbierto,
+    avisosSalud: avisosSaludAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -191,6 +193,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-04: lista de avisos de salud («Ver los N» de la banda). Abre solo sin otro modal.
+  function abrirAvisosSalud(): void {
+    if (abierto) return
+    avisoCaja = null
+    avisosSaludAbierto = true
+  }
+
+  function cerrarAvisosSalud(): void {
+    avisosSaludAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -219,6 +233,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
+    get avisosSaludAbierto() { return avisosSaludAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -248,6 +263,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarOperador,
     abrirNotas,
     cerrarNotas,
+    abrirAvisosSalud,
+    cerrarAvisosSalud,
   }
 }
 
