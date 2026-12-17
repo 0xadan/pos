@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend], integrada en main |
-| Próximo paso | Ninguno en modo backend. La pantalla (aviso al abrir el turno y lista de notas) espera en `docs/tareas/FRONTEND-PENDIENTE.md` (modo diseno → aprobación del Dueño → modo frontend). |
+| Fase actual | F2 — plan de pantalla (modo frontend) |
+| Próximo paso | Plan de pantalla `02b-plan-pantalla.md` → Dueño delegado → F3 tandas. Zona `caja` tomada. |
 | Plan aprobado | sí (Dueño delegado, motivo A, 2026-12-15) |
 | Cierre aprobado | sí (Dueño delegado, 2026-12-15: APROBADO) |
 | Commit base | 3eea72a |
 | Etapa | PC-4 |
-| Modo | backend |
+| Modo | backend (API) · frontend nivel 4, delegado (pantalla) |
 | Riesgo | normal |
 | Diseño | aprobado (Dueño, 2026-12-15; me delegó las preguntas abiertas) — 16 artboards en ../pos-rediseno/bocetos/T-PC4-08/ |
 
@@ -20,3 +20,4 @@ Cualquier operador deja y marca notas sin PIN; sin auditoría extra (la fila gua
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c2) | F0-F7 | Implementado con lint y make test verdes; integración frenada por el hueco 0036 |
 | 2026-12-15 | Claude Code (carril c1) | F4-F7 | Merge de main (0036), make test y lint verdes, revisión alcance y datos (solo menores), CHANGELOG ordenado, cierre APROBADO por el Dueño delegado; integrada |
+| 2026-12-17 | Claude Code (motor claude, carril c1, modo frontend) | F0–F2 | Rama `tarea/T-PC4-08` desde main `3d5dfe6f`. Zona `caja` tomada. Arquitecto escribe el plan de pantalla. |
