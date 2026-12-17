@@ -55,8 +55,8 @@ const COMERCIO = 'Almacén La Esquina'
 const armar = (p: Publicacion, formato: Formato, plantilla: Plantilla) => armarPieza({ publicacion: p, comercio: COMERCIO }, formato, plantilla, medir)
 const textos = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'texto' ? [o] : []))
 const fotos = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'foto' ? [o] : []))
-/** Cantidad de «+»: cada uno son dos barras blancas de 52×12 (radio 6), una acostada y una de pie. */
-const mases = (ops: Operacion[]) => ops.filter((o) => o.tipo === 'rect' && o.radio === 6 && o.color.toUpperCase() === '#FFFFFF' && Math.max(o.ancho, o.alto) === 52 && Math.min(o.ancho, o.alto) === 12).length / 2
+/** Cantidad de «+»: cada uno son dos barras blancas de 64×12 (trazo de 52 con puntas redondas) escaladas con el círculo, una acostada y una de pie. */
+const mases = (ops: Operacion[]) => ops.filter((o) => o.tipo === 'rect' && o.color.toUpperCase() === '#FFFFFF' && o.radio === Math.min(o.ancho, o.alto) / 2 && Math.max(o.ancho, o.alto) / Math.min(o.ancho, o.alto) >= 4).length / 2
 const hayTexto = (ops: Operacion[], t: string) => textos(ops).some((o) => o.texto === t)
 const colores = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'rect' || o.tipo === 'circulo' ? [o.color.toUpperCase()] : []))
 

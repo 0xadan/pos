@@ -24,3 +24,39 @@ Ronda 1 (diff `91ca488..94c8752`). Revisores: revisor-alcance, revisor-datos, re
 | 10 | seguridad | `errSinPublicacion` → 500 genérico; validar ruta de foto | `m.fallo` responde 500 genérico; la ruta de foto no cambió en esta tarea. |
 
 Sin pendientes abiertos. No hace falta ronda 2.
+
+---
+
+# Revisión de la pantalla (modo frontend, 2026-12-17)
+
+Ronda 1 (diff `git diff main HEAD` tras la tanda B, 2ed4a1eb). Revisores: revisor-alcance, revisor-caja, revisor-dinero, revisor-seguridad, disenador (trabajo C, `comparacion.md`).
+
+| Revisor | Bloqueantes | Importantes | Menores |
+| :--- | :--- | :--- | :--- |
+| alcance | 0 | 0 | 2 |
+| caja | 1 | 2 | 3 |
+| dinero | 0 | 1 | 2 |
+| seguridad | 0 | 0 | 2 (más 3 constataciones) |
+| disenador | 0 | 3 | 5 |
+
+| # | Revisor | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- |
+| 1 | caja (BLOQUEANTE) | RN-15: con el modal abierto desde la lista, la lectura del lector no sonaba error | Corregido (3a49c1ed): `ListaOfertas.leer()` y llamada desde `Ofertas.svelte`; e2e en lista y ficha. |
+| 2 | dinero (IMPORTANTE) | Pesable con oferta PRECIO: título «250 g de …» con el precio por kg | Corregido: título solo con el nombre y «por kg» bajo el precio; pruebas Vitest. |
+| 3 | caja (IMPORTANTE) | Hex sueltos en `IconoPlantilla.svelte` | Corregido: `currentColor` con tokens. |
+| 4 | caja (IMPORTANTE) | Cargando sin indicador | Corregido: «Cargando…» con `role="status"`. |
+| 5 | disenador (IMPORTANTE) | Con aviso, la vista previa se salía del panel | Corregido; ronda 2: 304×380 igual al dibujo. |
+| 6 | disenador (IMPORTANTE) | Botones de plantilla 59,5 px (dibujo 56) | Corregido; ronda 2 OK. |
+| 7 | disenador (IMPORTANTE) | PiezaSinFotoPosteo: 3 renglones y sin título | Corregido; ronda 2 OK. |
+| 8 | disenador (menores) | «+» del combo, tachado de «Antes», tabular-nums en la insignia | Corregidos; ronda 2: «+» a 64 px y escalado con el círculo, píldora «Ahorrás» vuelta al ancho del dibujo (corregido a mano tras la ronda 2). |
+| 9 | caja, seguridad (menores) | `role="img"` en el canvas, `role="link"` en el enlace deshabilitado, `foto_url` solo relativa (canvas contaminado) | Corregidos. |
+| 10 | alcance (menor) | Sin e2e del «Publicar» de la ficha | Corregido: caso nuevo en `publicar.spec.ts`. |
+| 11 | disenador | «Copiar imagen» en finalizada a veces no pasaba a «✓ Imagen copiada» | Copiar espera el dibujo vigente (`dibujoTerminado`); e2e lo comprueba. |
+| 12 | seguridad (menor) | «Abrir WhatsApp Web» marca publicada aunque no se haya copiado | Se acepta: es lo que pide el plan (al copiar **o** abrir WhatsApp Web). |
+| 13 | alcance (menor) | Ejemplo viejo de `texto_propuesto` en 02-plan.md l.62 | Se acepta: la l.130 ya dice que lo reemplaza. |
+| 14 | disenador (menor) | `pr` de «Reintentar» en `AvisoGestion` (compartido) | Se acepta: componente compartido, 4 px. |
+| 15 | disenador (pregunta) | El dibujo de Combo dice «… a $6.900» en el texto | No se toca: corrección pedida por el Dueño (texto sin repetir la oferta). |
+
+Ronda 2 (disenador sobre 3a49c1ed): APROBADO con 2 menores, corregidos a mano (ver fila 8).
+
+Revisores: alcance, caja, dinero, seguridad, disenador

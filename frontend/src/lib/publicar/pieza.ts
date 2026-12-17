@@ -125,7 +125,7 @@ function precioYBanda(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, 
     const anchoAntes = medir(antes, 56, 700)
     ops.push({ tipo: 'tachado', x: 1016 - anchoAntes, y: 1070 + bajo - 17, ancho: anchoAntes, color: pal.tinta })
     const rotulo = `Ahorrás ${formatearPantalla(ahorrado)}`
-    const ancho = Math.ceil(medir(rotulo, 36, 800)) + 34
+    const ancho = 34 + 21 * rotulo.length // ancho del dibujo (Almacén), no el de la letra
     ops.push({ tipo: 'rect', x: 1016 - ancho, y: 1092 + bajo, ancho, alto: 62, color: pal.pildora, radio: 31 })
     texto(ops, { texto: rotulo, x: 1016 - ancho / 2, y: 1136 + bajo, tam: 36, color: pal.pildoraTexto, peso: 800, alinear: 'middle' })
   }
@@ -185,10 +185,13 @@ function combo(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, medir: 
   const rm = Math.max(Math.round(r * 0.25), 24)
   for (let i = 0; i < items.length - 1; i++) {
     const cx = inicio + r + i * (2 * r + HUECO) + r + HUECO / 2
-    ops.push({ tipo: 'circulo', cx, cy, r: Math.min(54, rm), color: pal.mas })
-    // «+» como dos barras blancas de 52×12 con radio 6 (la vertical es la misma, de pie).
-    ops.push({ tipo: 'rect', x: cx - 26, y: cy - 6, ancho: 52, alto: 12, color: '#FFFFFF', radio: 6 })
-    ops.push({ tipo: 'rect', x: cx - 6, y: cy - 26, ancho: 12, alto: 52, color: '#FFFFFF', radio: 6 })
+    const rc = Math.min(54, rm)
+    ops.push({ tipo: 'circulo', cx, cy, r: rc, color: pal.mas })
+    // «+» como dos barras blancas de 64×12 (trazo de 52 con puntas redondas), escaladas con el círculo.
+    const e = rc / 54
+    const largo = Math.round(64 * e), grueso = Math.max(Math.round(12 * e), 4)
+    ops.push({ tipo: 'rect', x: cx - largo / 2, y: cy - grueso / 2, ancho: largo, alto: grueso, color: '#FFFFFF', radio: grueso / 2 })
+    ops.push({ tipo: 'rect', x: cx - grueso / 2, y: cy - largo / 2, ancho: grueso, alto: largo, color: '#FFFFFF', radio: grueso / 2 })
   }
 }
 
