@@ -18,9 +18,11 @@ import {
 } from './gestion'
 
 describe('NAV_GESTION', () => {
-  it('orden del lienzo, con los contadores de Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
+  // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
+  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
     expect(NAV_GESTION.map((i) => i.texto)).toEqual([
       'Productos',
+      'Ofertas',
       'Clientes',
       'Compras',
       'Cobros recibidos',
@@ -29,6 +31,7 @@ describe('NAV_GESTION', () => {
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
       '#/productos',
+      '#/ofertas',
       '#/clientes',
       '#/compras',
       '#/cobros-recibidos',
@@ -37,11 +40,12 @@ describe('NAV_GESTION', () => {
     ])
     expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
     expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
-    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(2)
+    expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
+    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(3)
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
   })
 
-  it('reconoce las seis pantallas de gestión y nada más', () => {
+  it('reconoce las siete pantallas de gestión y nada más', () => {
     for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
   })

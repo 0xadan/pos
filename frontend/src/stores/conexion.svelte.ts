@@ -6,6 +6,7 @@ import { cobroQR } from './cobroQR.svelte'
 import { cobrosRecibidos } from './cobrosRecibidos.svelte'
 import { impresora } from './impresora.svelte'
 import { marcarNoEmparejado, pedirSesion, sesion } from './sesion.svelte'
+import { visor } from './visor.svelte'
 
 export const conexion = $state<{ estado: EstadoConexion }>({ estado: 'conectando' })
 
@@ -33,6 +34,7 @@ export function conectar(): void {
       // Mientras reintenta después de un corte se sigue mostrando "Sin conexión".
       if (e === 'conectando' && conexion.estado === 'sin_conexion') return
       conexion.estado = e
+      visor.alCambiarConexion(e) // visor del cliente (T-PC5-05): corte de 5 s y GET al volver
       if (e === 'no_emparejado') {
         desconectar()
         marcarNoEmparejado()
@@ -43,6 +45,7 @@ export function conectar(): void {
       if (m.tipo === 'configuracion_cambiada') avisos.configuracion++
       cobroQR.alMensajeWS(m)
       cobrosRecibidos.alMensajeWS(m)
+      visor.alMensajeWS(m)
       impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null)
     },
   })

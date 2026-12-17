@@ -19,6 +19,7 @@ import {
   type ResultadoCobroTicket,
   type VentaTicket,
 } from '../lib/ticket'
+import { esAjusteOferta, ordenarTicket } from '../lib/lineaTicket'
 import type { EstadoConexion } from '../lib/ws'
 import { parsearEntradaCodigo } from '../teclado/caja'
 import { clientePanel } from './panel.svelte'
@@ -70,7 +71,7 @@ export interface EstadoTicket {
   crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
   consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
   agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
-  agregarProductoPanel(productoId: number): Promise<boolean>
+  agregarProductoPanel(productoId: number, multiplicador?: number): Promise<boolean>
   asignarCliente(clienteId: number | null): Promise<boolean>
   refrescarSiCliente(clienteId: number): Promise<void>
   rechazarMultiplicadorPesable(): void
@@ -84,11 +85,15 @@ export interface EstadoTicket {
 }
 
 function seleccionPorDefecto(v: VentaTicket | null): number | null {
-  if (v === null || v.items.length === 0) return null
-  if (v.ultimoItemId !== null && v.items.some((i) => i.id === v.ultimoItemId)) {
+  const orden = ordenarTicket(v?.items ?? [])
+  if (v === null || orden.length === 0) return null
+  // El último agregado nunca es el ajuste de una oferta (AD-7).
+  const visibles = orden.filter((i) => !esAjusteOferta(i))
+  if (visibles.length === 0) return orden[orden.length - 1].id
+  if (v.ultimoItemId !== null && visibles.some((i) => i.id === v.ultimoItemId)) {
     return v.ultimoItemId
   }
-  return v.items[v.items.length - 1].id
+  return visibles[visibles.length - 1].id
 }
 
 export function crearEstadoTicket(
@@ -212,7 +217,7 @@ export function crearEstadoTicket(
     },
 
     moverSeleccion(delta) {
-      const items = estado.venta?.items ?? []
+      const items = ordenarTicket(estado.venta?.items ?? [])
       if (items.length === 0) return
       const idx = items.findIndex((i) => i.id === estado.itemSeleccionadoId)
       if (idx === -1) {
@@ -327,7 +332,7 @@ export function crearEstadoTicket(
     async suprimirSeleccionado() {
       if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
       const itemId = estado.itemSeleccionadoId
-      const idxPrevio = estado.venta.items.findIndex((i) => i.id === itemId)
+      const idxPrevio = ordenarTicket(estado.venta.items).findIndex((i) => i.id === itemId)
       if (idxPrevio === -1) return
 
       estado.enviando = true
@@ -336,13 +341,14 @@ export function crearEstadoTicket(
         const v = await cliente.suprimirItem(itemId)
         lectura++
         estado.venta = v
-        if (v.items.length === 0) {
+        const orden = ordenarTicket(v.items)
+        if (orden.length === 0) {
           estado.itemSeleccionadoId = null
-        } else if (v.items.some((i) => i.id === itemId)) {
+        } else if (orden.some((i) => i.id === itemId)) {
           estado.itemSeleccionadoId = itemId
         } else {
-          const vecino = Math.min(idxPrevio, v.items.length - 1)
-          estado.itemSeleccionadoId = v.items[vecino].id
+          const vecino = Math.min(idxPrevio, orden.length - 1)
+          estado.itemSeleccionadoId = orden[vecino].id
         }
       } catch (e) {
         audio.error()
@@ -463,9 +469,9 @@ export function crearEstadoTicket(
       }
     },
 
-    async agregarProductoPanel(productoId) {
+    async agregarProductoPanel(productoId, multiplicador) {
       if (estado.enviando) return false
-      const mult = estado.multiplicador
+      const mult = multiplicador ?? estado.multiplicador
       estado.enviando = true
       estado.error = null
       estado.aviso = null
@@ -475,7 +481,7 @@ export function crearEstadoTicket(
         lectura++
         estado.venta = v
         fijarPorDefecto(v)
-        estado.multiplicador = 1
+        if (multiplicador === undefined) estado.multiplicador = 1
         estado.error = null
         return true
       } catch (e) {
