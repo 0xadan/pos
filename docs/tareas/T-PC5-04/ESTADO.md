@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — esperando zona caja (tanda 1 hecha) |
-| Próximo paso | tomar zona caja y hacer la tanda 2 (panel de pesables con foto, plan de pantalla); después F4 (alcance, caja, pruebas, disenador con los 16 dibujos), verificación completa, CHANGELOG y cierre |
+| Fase actual | F4 — revisión (tandas 1 y 2 hechas) |
+| Próximo paso | F4 (alcance, caja, pruebas, disenador), F5 (make test, lint, e2e de specs afectadas), CHANGELOG y cierre |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, vuelta 2 con C1–C9); plan de pantalla sí (Dueño delegado, 2026-12-17, vuelta 1) |
 | Commit base | 7924ead |
 | Etapa | PC-5 |
@@ -43,3 +43,4 @@
 | 2026-12-17 | Claude Code (carril c4) | F2 | Plan de pantalla APROBADO (Dueño delegado, vuelta 1, 3 condiciones). Zona pantalla-productos tomada; caja la tiene T-PC5-01 |
 
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 1 verde: Vitest 4146, e2e fotos 10/10 y specs de ficha 62/62; comparación 2 rondas OK. Zona caja la tiene T-PC5-01: se espera |
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | main traído (conflicto en AvisoGestion resuelto: `resto` + `testidTexto`); zona caja tomada; tanda 2 (panel con fotos) verde: Vitest 4288, e2e caja-pesables-foto + caja-pesables + caja-diseno* 63/63 |
