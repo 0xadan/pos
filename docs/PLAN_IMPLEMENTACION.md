@@ -203,7 +203,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-5 — Ofertas, analítica y costos
 
-- [ ] **T-PC5-01 Ofertas en caja.** *(cerrada salvo [Frontend]: backend listo, falta el ABM de ofertas y la tarjeta de venta cruzada en la caja)* Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
+- [x] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
 - [ ] **T-PC5-02 Diseñador de imagen.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla «Publicar» de Ofertas)* Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
