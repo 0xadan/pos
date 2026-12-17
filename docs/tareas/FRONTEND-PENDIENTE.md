@@ -105,6 +105,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: CP-17 (dudosas en amarillo), HU-20 «Subió 15 %», HU-12 márgenes, CP-60 aviso de ofertas bajo piso (Playwright).
 - Notas para el diseño: dudosas en amarillo y sin tildar; `tildable:false` bloqueado con su motivo; el texto leído al lado del número convertido; elegir candidato; editar cantidad/costo/pack; aviso «ya cargada»; chip «Subió X %», variación grande, margen bajo y precio sugerido (botón a la ruta de precio existente); lecturas restantes hoy.
 - **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** cada revisión de costo suma la variación con signo en puntos básicos (hoy `suba_pb` es `null` en las bajadas), para mostrar «Bajó 22%» sin calcular porcentajes en la pantalla.
+- **Programada** (2026-12-17, T-PC5-09 pantalla): `LeerBoleta`, `RevisionBoleta`, `ModalElegirProducto`, `ModalEditarLineaBoleta`, `ModalBoletaRepetida`, `AlertasCosto`, `AvisoOfertasBajoPiso` en `components/compras/`; `lib/boleta*.ts`, `lib/costoVista.ts`, `stores/boleta.svelte.ts`; e2e `compras-boleta.spec.ts`, `compras-alertas.spec.ts` y `compras.spec.ts`.
 ## T-PC5-07 — Mermas y consumo interno
 - Pantalla o sección: sección «Mermas y consumo» del Dueño (analítica): formulario «Dar de baja» (buscar producto, tipo, cantidad, motivo) y listado por período con totales.
 - Rutas: `POST /api/mermas`, `GET /api/mermas?desde=&hasta=`. Solo Dueño (vedadas al Cajero). Contrato y mensajes exactos en `docs/tareas/T-PC5-07/02-plan.md`.

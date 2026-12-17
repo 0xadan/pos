@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | tanda 0 (variacion_pb) → tandas 1–4 en zona pantalla-compras; tanda 5 (CP-60) espera T-PC5-01; tanda 6 (webcam) espera T-PC5-04 |
+| Fase actual | F7 — cerrada |
+| Próximo paso | (ninguno: pantalla cerrada, tildada e integrada) |
 | Plan aprobado | sí (Dueño delegado, Parada 1); plan de pantalla v3 aprobado (Dueño delegado, 2 vueltas; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
@@ -63,3 +63,4 @@
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tandas 2, 3 y 4 verdes (Vitest 4234; e2e compras-boleta 26, compras-alertas 3, compras 9); comparaciones t1–t4 con correcciones aplicadas; main mergeado (T-PC5-01 ya está) → tanda 5 (CP-60) y 2 e2e rojas al correr juntas en curso |
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tanda 5 (CP-60) y 6 (webcam, T-PC5-04 ya en main) verdes: Vitest 4547, e2e 3 specs 42/42; 2 e2e rojas eran ids fijos del fixture chocando con productos de otras specs (corregido en la spec); comparación t5 con 2 arreglos de FormCompra aplicados |
 | 2026-12-17 | Claude Code (carril c2) | F4 | Revisión de pantalla, 1 ronda: 3 importantes corregidos (2 pruebas, desvío Buscador anotado); Vitest 4552 |
+| 2026-12-17 | Claude Code (carril c2, motor claude) | F5–F6 | make lint verde; make test verde (Go, Vitest 4552, kit 77) con 1 intermitente ajena en la 2.ª corrida; e2e entera 623/623 (708 s); guardarraíles 0; documentación hecha |
