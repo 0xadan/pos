@@ -56,3 +56,20 @@ Rojo confirmado: `pnpm exec vitest run` de los 3 archivos da 9 fallas (`./cruzad
 
 **Contrato de código asumido (el plan no da nombres; confirmarlo al implementar)**: `crearClienteCruzada(api)`, `claveAviso(ventaId, ofertaId)` = `"v:o"`, `tarjetaVisible(aviso, ventaId, mostradas: ReadonlySet<string>, cerradas: ReadonlySet<string>, cobroAbierto)`, `debeMarcarMostrado(aviso, ventaId, mostradas)`, `crearConsultaAviso(pedir)` → `consultar()` devuelve `{vigente, aviso}` (falla = sin aviso vigente). Está escrito en la cabecera de `cruzadaCaja.test.ts`.
 **Huecos**: el AD-3 (PLU ≠ `producto_id` → búsqueda) y los «dos ofertas/F3-Q con memoria por venta» no tienen e2e (no hay forma estable de forzar un PLU repetido); queda un caso Vitest de memoria por venta en `tarjetaVisible`. Las e2e arman productos y PLU propios (`200 + …`).
+
+## Pantalla — tanda 3: implementación (caja con ofertas)
+Resultado: Vitest 157 archivos / 4169 pruebas, eslint y svelte-check limpios (`make test-frontend`). e2e: 30/30 (`caja-ofertas` 7, `caja-ticket` 4, `caja-pesables` 7, `caja-diseno-ticket-almacen` 5, `ajustes-devoluciones` 7).
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `src/lib/ticket.ts` | `ofertaId` en `ItemTicket` y `oferta_id` en el JSON. |
+| `src/lib/lineaTicket.ts` | `esAjusteOferta`, `ordenarTicket` (ajuste pegado a su línea; descarta cantidad 0, AD-8) y `controlesLinea` → `'ninguno'` para el ajuste de oferta. |
+| `src/lib/cruzadaCaja.ts` (N) | Cliente del aviso, `claveAviso`, `tarjetaVisible`, `debeMarcarMostrado`, `crearConsultaAviso`, `multiplicadorComplemento`, con los nombres de la cabecera de la prueba. |
+| `src/components/caja/TarjetaCruzada.svelte` (N) | Tarjeta azul (info), «Agregar» de 56 px y ✕, sin foco. |
+| `src/components/caja/CajaTicket.svelte` | Itera `ordenarTicket`; fila de ajuste de oferta (`data-oferta="true"`, sin cantidad ni insignia ni Quitar, «− $700»); el último agregado nunca es el ajuste. |
+| `src/components/caja/CajaColumnaProductos.svelte` | Snippet `cruzada` arriba de «Pagos que no pasaron por la caja». |
+| `src/views/CajaPC.svelte` | Efecto del aviso (por venta, firma de ítems, estado y cobro), `mostrado` una vez, ✕, «Agregar» con bloqueo al primer toque (AD-2); NORMAL con multiplicador; PESABLE con `consultarCodigo(plu)` y chequeo de `producto_id` (AD-3), si no coincide o no hay PLU de 3 cifras abre la búsqueda. |
+| `src/stores/ticket.svelte.ts` | `agregarProductoPanel(id, multiplicador?)`; selección (flechas, Supr, por defecto) con el orden de `ordenarTicket` y por id (AD-7). |
+| `src/stores/entradaCaja.svelte.ts`, `src/components/ModalPesable.svelte` | `gramosIniciales?`: el recuadro arranca «Por peso» con esos gramos (se aplica en `onMount`). |
+
+Desvíos: ninguno de pantalla. Ajustes a pruebas: ninguno. Notas: un PLU fuera de 100–399 (no tecleable) manda a la búsqueda; si el aviso falla o un `mostrado` falla, la caja sigue sin tarjeta/sin error. `ModalDevolucion` sin cambios (solo probado).

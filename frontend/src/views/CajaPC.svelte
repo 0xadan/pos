@@ -75,7 +75,7 @@
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
-  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
+  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -94,6 +94,18 @@
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
+  import TarjetaCruzada from '../components/caja/TarjetaCruzada.svelte'
+  import {
+    claveAviso,
+    crearClienteCruzada,
+    crearConsultaAviso,
+    debeMarcarMostrado,
+    multiplicadorComplemento,
+    tarjetaVisible,
+    type AvisoCruzada,
+  } from '../lib/cruzadaCaja'
+  import { esCodigoPLU } from '../teclado/caja'
+  import { untrack } from 'svelte'
 
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
 
@@ -442,6 +454,95 @@
     if (turno.estado.carga !== 'abierto' || modales.abierto) return
     if (busquedaAbierta) panelBusqueda?.enfocar()
     else campoCodigo?.focus()
+  }
+
+  // Venta cruzada (RF-84, T-PC5-01): el backend dice si hay aviso; la tarjeta no suena y no toma el foco.
+  const cruzadaApi = crearClienteCruzada(api)
+  const consultaAviso = crearConsultaAviso(() => cruzadaApi.aviso())
+  let avisoCruzada = $state<AvisoCruzada | null>(null)
+  let mostradasCruzada = $state<ReadonlySet<string>>(new Set())
+  let cerradasCruzada = $state<ReadonlySet<string>>(new Set())
+  let cruzadaBloqueada = $state(false)
+  let generacionCruzada = 0
+  const cobroOcupado = $derived(cobro.abierto || esperaQR !== null)
+  const tarjetaCruzada = $derived.by(() => {
+    const v = ticket.estado.venta
+    return v !== null && tarjetaVisible(avisoCruzada, v.id, mostradasCruzada, cerradasCruzada, cobroOcupado) ? avisoCruzada : null
+  })
+  $effect(() => {
+    const v = ticket.estado.venta
+    const firma = v ? v.items.map((i) => `${i.id}:${i.cantidadMilesimas}`).join(',') : ''
+    const activa = v !== null && v.estado === 'EnCurso' && v.items.length > 0 && !cobroOcupado
+    void firma
+    const mia = ++generacionCruzada
+    if (!activa || v === null) {
+      avisoCruzada = null
+      return
+    }
+    const ventaId = v.id
+    void consultaAviso.consultar().then(({ vigente, aviso }) => {
+      if (!vigente || mia !== generacionCruzada) return
+      avisoCruzada = aviso
+      untrack(() => {
+        if (!debeMarcarMostrado(aviso, ventaId, mostradasCruzada) || aviso === null) return
+        mostradasCruzada = new Set([...mostradasCruzada, claveAviso(ventaId, aviso.ofertaId)])
+        void cruzadaApi.mostrado(aviso.ofertaId).catch(() => {})
+      })
+    })
+  })
+  function cerrarCruzada(): void {
+    const v = ticket.estado.venta
+    if (v === null || avisoCruzada === null) return
+    cerradasCruzada = new Set([...cerradasCruzada, claveAviso(v.id, avisoCruzada.ofertaId)])
+  }
+  function errorCruzada(e: unknown): void {
+    ticket.estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+  }
+  // «Agregar»: al primer toque la tarjeta se oculta y queda bloqueada (AD-2).
+  async function agregarCruzada(): Promise<void> {
+    const v = ticket.estado.venta
+    const a = avisoCruzada
+    if (v === null || a === null || cruzadaBloqueada || ticket.estado.enviando) return
+    cruzadaBloqueada = true
+    cerrarCruzada()
+    try {
+      try {
+        await cruzadaApi.aceptado(a.ofertaId)
+      } catch (e) {
+        errorCruzada(e)
+        return
+      }
+      const c = a.complemento
+      if (c.tipo === 'NORMAL') {
+        let mult: number
+        try {
+          mult = multiplicadorComplemento(c.cantidadMilesimas)
+        } catch {
+          abrirBusquedaCruzada()
+          return
+        }
+        await ticket.agregarProductoPanel(c.productoId, mult)
+        return
+      }
+      // PESABLE (AD-3): se confirma que el PLU es del producto del aviso; si no, va la búsqueda.
+      if (c.plu === null || !esCodigoPLU(String(c.plu))) {
+        abrirBusquedaCruzada()
+        return
+      }
+      const res = await ticket.consultarCodigo(String(c.plu))
+      if (res.tipo === 'pesable' && res.producto.productoId === c.productoId) {
+        if (!entrada.rechazarPesableSinPrecio(res.producto.precioKgCentavos)) entrada.abrirPesable({ ...res.producto, gramosIniciales: c.cantidadMilesimas })
+      } else {
+        ticket.estado.error = null
+        abrirBusquedaCruzada()
+      }
+    } finally {
+      cruzadaBloqueada = false
+      enfocarCampo()
+    }
+  }
+  function abrirBusquedaCruzada(): void {
+    if (!busquedaAbierta) buscador.abrir('articulo')
   }
 
   // T-DIS-02: el botón de «En espera» hace lo mismo que F3 (con ítems) o que Q (ticket vacío con tickets en espera).
@@ -985,6 +1086,11 @@
         {/if}
 
         {@render avisos(true)}
+        {/snippet}
+        {#snippet cruzada()}
+          {#if tarjetaCruzada !== null}
+            <TarjetaCruzada texto={tarjetaCruzada.texto} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
+          {/if}
         {/snippet}
       </CajaColumnaProductos>
 
