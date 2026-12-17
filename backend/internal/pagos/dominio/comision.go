@@ -54,7 +54,7 @@ func ValidarComision(d DatosComision) (DatosComision, error) {
 		}
 	}
 	if d.ComisionPB < 0 || d.ComisionPB > 10_000 {
-		return d, DatosInvalidos("La comisión va de 0 a 10.000 puntos básicos (0 % a 100 %).")
+		return d, DatosInvalidos("La comisión va de 0 % a 100 %.")
 	}
 	return d, nil
 }

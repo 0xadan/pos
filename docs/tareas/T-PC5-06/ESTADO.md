@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan de pantalla (modo frontend) en aprobación |
-| Próximo paso | veredicto del Dueño delegado sobre el plan de pantalla; después tanda 0 (texto de la comisión) y tanda 1 |
-| Plan aprobado | sí (Dueño delegado: CAMBIOS aplicados 2026-12-15; abogado del diablo: 6 objeciones incorporadas) |
+| Fase actual | F3 — tandas 1 y 2 |
+| Próximo paso | tandas 1 (rentabilidad) y 2 (comisiones); la 3 (menú de caja) espera la zona caja (T-PC5-01) |
+| Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) |
 | Commit base | 14243c6 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
@@ -16,6 +16,9 @@
 ## Preguntas abiertas
 - (ninguna)
 
+## Diferencias con el lienzo
+- `Rentabilidad` (almacén) es la vitrina «B · Rentabilidad» (lista con barras, sin tabla): se programa como sus hermanos (`RentabilidadRubro`, `RentabilidadAvisos`) y las decisiones 2 y 4 (Dueño delegado). Para que lo vea el Dueño.
+
 ## Decisiones tomadas en la tarea
 - (ninguna)
 
@@ -26,3 +29,4 @@
 | 2026-12-15 | carril c3 | F1–F2 | 01-analisis.md y 02-plan.md aprobados con cambios (PIN+auditoría RN-21, costo por margen, devolución proporcional, vigencia retroactiva inicial). Bloqueada: el runner no admite huecos y 0039 (T-PC5-01) y 0040 (CIERRE-PC-4-H4) no están en main. |
 | 2026-12-15 | carril c3 | F3–F7 | Implementado (dominio, SQL, servicio, HTTP, config, ADR 0055); revisión ronda 1 aplicada; make test y make lint verdes |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F2 | Retomada en modo frontend. Zonas tomadas: pantalla-configuracion, pantalla-rentabilidad; caja la tiene T-PC5-01 (tanda 3 espera). Plan de pantalla escrito (arquitecto) |
+| 2026-12-17 | Claude Code (carril c4) | F2–F3 | Plan de pantalla APROBADO (Dueño delegado); plan v2 con el abogado del diablo. Tanda 0 verde: texto «La comisión va de 0 % a 100 %.» (go test ./internal/pagos/... ok); zona cobro tomada para eso |

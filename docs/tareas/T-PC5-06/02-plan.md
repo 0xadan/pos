@@ -329,3 +329,22 @@ El «≈» es un `<span aria-label="estimada">` (decisión 3).
 - **Al cierre:** `make test`, `make lint` y `make test-e2e` completo.
 - Comparación lado a lado de los 17 dibujos; los pares quedan en `../pos-rediseno/T-PC5-06/`.
 - **Revisores:** revisor-alcance, revisor-dinero (formato y conversión % ↔ pb), revisor-pruebas, revisor-caja (tanda 3, sección 1 de `diseno-mostrador`), disenador (trabajo C) y verificador. Al final, el Dueño delegado (riesgo alto).
+
+### Plan v2: veredicto y abogado del diablo (2026-12-17)
+**Dueño delegado: APROBADO** (dudas 1–7 resueltas como propone el plan: se sigue a los hermanos de `Rentabilidad`, `conMes` apagado por defecto, «− » U+2212, día 1 = «Hoy», «Rige desde» vacío = `null`). Condición: en `rentabilidad.spec.ts` la comisión nueva de CP-67 se manda con `vigente_desde: null`.
+
+**Abogado del diablo (18 objeciones), triage:**
+- Se aplican como condiciones de implementación:
+  - (2) El `motivoPin` del alta dice cuenta, medio, porcentaje y fecha: «Guardar 0,99 % para QR en Almacén MP desde hoy.» (o «desde el dd/mm/aaaa»), para que un «99» por «0,99» se vea antes del PIN.
+  - (4) Tras un error que no es 400 ni de PIN (red, 500), el modal vuelve a pedir el `GET` antes de dejar reintentar: si la fila ya se guardó, aparece en la lista.
+  - (5) `409 pin_requerido` abre `ModalPIN` (igual que el primer guardado sin Dueño verificado), no queda como renglón rojo.
+  - (6)(7)(8) Lector (RN-15): una ráfaga nunca envía el `POST` ni activa un botón; en Comisiones el campo se restaura con la instantánea; con `ModalPIN` abierto la ráfaga se ignora con error y no sale ningún pedido; en Rentabilidad una ráfaga con el foco en una fecha o en «Cargar comisiones» no cambia el período ni navega. Pruebas: Vitest del filtro y e2e con código corto («04») y con foco en la fecha.
+  - (9) Filtro: «,5», «,» y «.» se rechazan (la regla pasa a `^\d{1,3}([.,]\d{0,2})?$` o vacío); «5,» da 500; «0,9» da 90; «0,09» da 9; los espacios al pegar se recortan antes de filtrar.
+  - (11) Una fila con fecha futura no está en `vigentes` (el backend lista lo que rige hoy): tras guardarla el modal pasa a «Historial», donde se ve con su «Rige desde».
+  - (12) `pasoBarraNeta` con máximo ≤ 0 da 0 pasos (sin dividir por cero); prueba.
+  - (13) Todo importe y cantidad negativos pasan por `importeConSigno` / el mismo «− »; `ninguna` con comisión ≠ 0 muestra el importe sin «≈» (nunca se oculta dinero); prueba.
+  - (16) Claves de `each` por índice + id; `data-producto-id` solo si hay id; `filasGrupo` desempata por nombre y después por índice.
+  - (17) La e2e verifica el rango pedido (`desde` = día 1 del mes), no la píldora apretada.
+  - (18) `rotuloPeriodo` cubre `'mes'` (prueba) y `svelte-check` sobre las tres pantallas que usan el componente.
+- Ya resueltas en el backend: (3) con filas previas, una fecha de hoy rige desde ahora (`servicio/comisiones.go`); (10) `CuotasEfectivas` unifica `null` y 1.
+- No se aplican (diseño aprobado por el Dueño): (1) y (14) marcas — decisiones 3 y 7 de `diseno.md`; (15) rótulo «Ganancia neta» — decisión 5 del Dueño.
