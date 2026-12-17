@@ -26,9 +26,9 @@
   const primera = $derived(notas[0] ?? null)
   const sinFoco = (ev: Event): void => ev.preventDefault()
   const claseBoton =
-    'min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit'
+    'h-[max(44px,2.75em)] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit'
   const claseCerrar =
-    'flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit'
+    'flex size-[max(44px,2.1875em)] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit'
 </script>
 
 {#if primera}

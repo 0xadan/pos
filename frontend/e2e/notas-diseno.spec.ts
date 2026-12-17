@@ -106,6 +106,7 @@ async function preparar(page: Page, e: Escena): Promise<{ fallar: { valor: boole
 }
 
 async function cap(page: Page, nombre: string): Promise<void> {
+  await page.mouse.move(0, 0)
   await page.waitForTimeout(250)
   await page.screenshot({ path: `${CARPETA}/${nombre}.png` })
 }

@@ -140,7 +140,7 @@
             <p class="mt-[0.1429em] text-[0.875em] text-tinta-2 tabular-nums">{pieNota({ ...n, hecha: false }, new Date())}</p>
           </div>
           {#if n.hecha}
-            <span class="insignia insignia-exito mr-[0.5714em] flex-none tabular-nums">{pieNota(n, new Date())}</span>
+            <span class="mr-[0.5714em] inline-flex h-6 flex-none items-center rounded-[8px] bg-exito-fondo px-[10px] text-[14px] leading-none font-bold whitespace-nowrap text-exito-texto tabular-nums">{pieNota(n, new Date())}</span>
           {:else}
             <button type="button" tabindex="-1" class="boton-secundario flex-none" onmousedown={sinFoco} onclick={() => void notasTurno.marcar(n.id)}>Hecha</button>
           {/if}
