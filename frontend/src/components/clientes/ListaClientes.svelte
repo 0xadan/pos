@@ -235,13 +235,15 @@
         <span role="cell" data-testid="deudor-vencido" class="celda-gestion text-right tabular-nums">
           {#if venc !== null}<Insignia tono="aviso" texto={venc} />{:else}<span class="text-tinta-3">—</span>{/if}
         </span>
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <span role="cell" class="flex justify-end" onclick={(ev) => ev.stopPropagation()}>
+        <span role="cell" class="flex justify-end">
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <span class="flex" onclick={(ev) => ev.stopPropagation()}>
           {#if wa !== null}
             <a class="boton-fila" href={wa} target="_blank" rel="noopener noreferrer" onclick={abrirWhatsApp} onauxclick={abrirWhatsApp}>Enviar WhatsApp</a>
           {:else}
             <button type="button" class="boton-fila" disabled>Sin teléfono</button>
           {/if}
+          </span>
         </span>
       </FilaGestion>
     {/each}
