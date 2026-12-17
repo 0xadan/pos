@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — esperando zona caja (la tiene T-PC5-01); tandas 0, 1 y 2 hechas |
-| Próximo paso | tanda 3 (ítem «Rentabilidad» en el menú de caja + e2e/rentabilidad.spec.ts) en cuanto se suelte la zona caja; después F4 (revisores), F5 (make test, lint, e2e completo), comparación lado a lado y cierre |
+| Fase actual | F4 — revisión de la pantalla (tandas 0–3 hechas) |
+| Próximo paso | aplicar hallazgos de F4 (alcance, dinero, pruebas, caja, disenador), F5 (make test, lint, e2e TODAS), F6 y cierre con el Dueño delegado |
 | Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) |
 | Commit base | 14243c6 |
 | Etapa | PC-5 |
@@ -17,6 +17,7 @@
 - (ninguna)
 
 ## Diferencias con el lienzo
+- Con el foco en un campo de fecha, una ráfaga del lector hace que Chromium dispare `change` por tecla: salen GET de rentabilidad intermedios (solo lectura) y el período vuelve solo al final; no se filtra en `PildorasPeriodo` (compartido).
 - `Rentabilidad` (almacén) es la vitrina «B · Rentabilidad» (lista con barras, sin tabla): se programa como sus hermanos (`RentabilidadRubro`, `RentabilidadAvisos`) y las decisiones 2 y 4 (Dueño delegado). Para que lo vea el Dueño.
 
 ## Decisiones tomadas en la tarea
@@ -32,3 +33,4 @@
 | 2026-12-17 | Claude Code (carril c4) | F2–F3 | Plan de pantalla APROBADO (Dueño delegado); plan v2 con el abogado del diablo. Tanda 0 verde: texto «La comisión va de 0 % a 100 %.» (go test ./internal/pagos/... ok); zona cobro tomada para eso |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 2 retomada de una sesión cortada: ModalComisiones, comisiones(.ts/Api), botón en CuentasCobro; make test-frontend verde (161 archivos, 4211 pruebas). e2e: 11/12 verdes; el del lector usaba «04» (< 4 caracteres, LARGO_MINIMO_LECTURA): pasa a «0412» |
 | 2026-12-17 | Claude Code (carril c4) | F3 | Tanda 2 verde: e2e/comisiones.spec.ts 11 pasan, 1 de capturas saltada (corre con el comparador); el tono de error son 2 osciladores (`OSC_POR_SONIDO`) |
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Zona caja tomada; main traído; tanda 3: ítem «Rentabilidad» en Caja y cierres (Vitest 4438 verdes), e2e/rentabilidad.spec.ts 12 verdes + 1 de capturas; specs de caja/menú 63/63; «≈ » con espacio corregido |
