@@ -384,9 +384,9 @@ test('ofertas: RN-21 AD-12 el Cajero no ve Ofertas y sus rutas vuelven a la caja
 // HU-11 @PC-5 «La oferta se aplica en caja» (CP-26, RF-14, RF-85 b) — dibujo OfertaCantidad: «2 Yogures Tregar 900ml a $3.500»
 // con el buscador, el simulador en vivo ($600, 20,6 %, precio mínimo seguro $3.335 con costo $1.450 c/u) y «Guardar y activar».
 test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «Guardar y activar»', async ({ page }) => {
+  await abrirEmparejada(page)
   const yogur = await producto(page, 'Yogur Tregar 900ml', 210_000, 145_000)
   const titulo = `2 Yogures Tregar 900ml a $3.500 ${SUF}`
-  await abrirEmparejada(page)
   await abrirNueva(page)
   await page.getByTestId('oferta-titulo').fill(titulo)
   await page.getByTestId('oferta-tipo-CANTIDAD').click()
@@ -420,9 +420,9 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
 
 // AD-1 (candado en vuelo): un doble clic en guardar manda un solo POST.
 test('ofertas: AD-1 doble clic en «Guardar borrador» manda un solo POST y crea una sola oferta', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Galletitas Doble Clic', 100_000, 50_000)
   const titulo = `Borrador doble clic ${SUF}`
-  await abrirEmparejada(page)
   await abrirNueva(page)
   const posts = await conteoPosts(page, /\/api\/ofertas$/)
   await page.getByTestId('oferta-titulo').fill(titulo)
@@ -439,9 +439,9 @@ test('ofertas: AD-1 doble clic en «Guardar borrador» manda un solo POST y crea
 // AD-1: tras perder la respuesta de un alta (sin_conexion), antes de reintentar se vuelve a buscar: si el borrador quedó
 // creado, se abre ese y no se duplica.
 test('ofertas: AD-1 si se pierde la respuesta de un alta, el reintento no duplica la oferta', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Galletitas Respuesta Perdida', 100_000, 50_000)
   const titulo = `Alta sin respuesta ${SUF}`
-  await abrirEmparejada(page)
   await abrirNueva(page)
   await page.getByTestId('oferta-titulo').fill(titulo)
   await page.getByTestId('oferta-tipo-PRECIO').click()
@@ -468,11 +468,11 @@ test('ofertas: AD-1 si se pierde la respuesta de un alta, el reintento no duplic
 // «No se guarda una oferta por debajo del piso» (HU-11 @PC-5, CP-58, RN-25, RN-21, AD-4, AD-10) — OfertaCruzada, OfertaBajoPiso,
 // OfertaPin: cruzada hamburguesa + pan con $500 (máximo seguro $420).
 test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» fuerza; $420 guarda sin PIN', async ({ page }) => {
+  await abrirEmparejada(page)
   const hamburguesa = await producto(page, 'Hamburguesa Piso', 170_000, 120_000)
   const pan = await producto(page, 'Pan Piso', 102_000, 80_000)
   const titulo = `Hamburguesa + pan con $500 ${SUF}`
   const titulo420 = `Hamburguesa + pan con $420 ${SUF}`
-  await abrirEmparejada(page)
   await abrirNueva(page)
   await page.getByTestId('oferta-titulo').fill(titulo)
   await page.getByTestId('oferta-tipo-CRUZADA').click()
@@ -551,6 +551,7 @@ async function abrirNuevaDesdeFicha(page: Page): Promise<void> {
 // AD-5 (H4): «Guardar y activar» de un borrador: si el PUT pasa y /activar falla, la ficha dice «Se guardó como borrador; no se
 // activó.» y el reintento hace solo /activar (no repite el PUT).
 test('ofertas: AD-5 si /activar falla tras guardar el borrador, avisa y el reintento no repite el PUT', async ({ page }) => {
+  await abrirEmparejada(page)
   const a = await producto(page, 'Alfajor Activar', 100_000, 50_000)
   const b = await producto(page, 'Leche Activar', 100_000, 50_000)
   const titulo = `Borrador a activar ${SUF}`
@@ -564,7 +565,6 @@ test('ofertas: AD-5 si /activar falla tras guardar el borrador, avisa y el reint
       { producto_id: b.id, cantidad_milesimas: 1000, rol: 'COMPLEMENTO' },
     ],
   })
-  await abrirEmparejada(page)
   let puts = 0
   let activar = 0
   await page.route(new RegExp(`/api/ofertas/${oferta.id}$`), (r) => {
@@ -596,11 +596,11 @@ test('ofertas: AD-5 si /activar falla tras guardar el borrador, avisa y el reint
 
 // AD-4 (sin solapes), dibujo OfertaSolapada: el mensaje del backend va tal cual arriba y no se guarda.
 test('ofertas: AD-4 una oferta con el mismo producto y fechas superpuestas muestra el 409 tal cual y no se guarda', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Fideos Solape', 100_000, 50_000)
   const tituloA = `Fideos a $900 ${SUF}`
   const tituloB = `Fideos a $950 ${SUF}`
   const a = await crearOferta(page, { titulo: tituloA, tipo: 'PRECIO', precio_centavos: 90_000, items: [{ producto_id: p.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
-  await abrirEmparejada(page)
   try {
     await abrirNueva(page)
     await page.getByTestId('oferta-titulo').fill(tituloB)
@@ -620,10 +620,10 @@ test('ofertas: AD-4 una oferta con el mismo producto y fechas superpuestas muest
 // HU-11 (dibujos OfertaTerminar y OfertaTerminada), AD-6: «Terminar oferta» pide confirmación sin PIN; el foco inicial va a «Cancelar»;
 // después todo queda apagado y solo queda «Volver a la lista».
 test('ofertas: HU-11 AD-6 terminar pide confirmación con el foco en «Cancelar» y deja la ficha en solo lectura', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Arroz Terminar', 100_000, 50_000)
   const titulo = `Arroz a $900 ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'PRECIO', precio_centavos: 90_000, items: [{ producto_id: p.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
-  await abrirEmparejada(page)
   try {
     await irAFicha(page, o.id)
     await expect(page.getByTestId('oferta-guardar')).toBeVisible()
@@ -657,10 +657,10 @@ test('ofertas: HU-11 AD-6 terminar pide confirmación con el foco en «Cancelar�
 
 // AD-5, H2, O3 (dibujo OfertaConVentas), backend real: después de una venta con la oferta solo cambian el título y el fin.
 test('ofertas: AD-5 O3 con ventas solo se editan el título y el fin (venta real por API)', async ({ page }) => {
+  await abrirEmparejada(page)
   const yogur = await producto(page, 'Yogur Con Ventas', 190_000, 110_000)
   const titulo = `2 Yogures con ventas ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'CANTIDAD', cantidad_minima: 2, precio_centavos: 350_000, items: [{ producto_id: yogur.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
-  await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await limpiarTicketSiExiste(page)
   try {
@@ -693,11 +693,11 @@ test('ofertas: AD-5 O3 con ventas solo se editan el título y el fin (venta real
 // (Con page.route porque la condición de carrera no se arma con el backend real; la cobertura real está en la prueba anterior y en
 // TestDevolucion_ConAjusteDeOferta.)
 test('ofertas: AD-5 un 409 oferta_con_ventas va tal cual y la ficha pasa al modo «con ventas»', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Harina Con Ventas', 100_000, 50_000)
   const titulo = `Harina a $900 ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'PRECIO', precio_centavos: 90_000, items: [{ producto_id: p.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
   const MSG = 'Esa oferta ya tuvo ventas: solo se puede cambiar el título y el fin.'
-  await abrirEmparejada(page)
   await page.route(new RegExp(`/api/ofertas/${o.id}/resultado$`), (r) => r.fulfill({ json: { ventas_asociadas: 0 } }))
   await page.route(new RegExp(`/api/ofertas/${o.id}$`), (r) =>
     r.request().method() === 'PUT' ? r.fulfill({ status: 409, json: { error: { codigo: 'oferta_con_ventas', mensaje: MSG } } }) : r.fallback(),
@@ -718,10 +718,10 @@ test('ofertas: AD-5 un 409 oferta_con_ventas va tal cual y la ficha pasa al modo
 // CP-60, RN-25 (dibujo OfertaPrecioAlerta), O3 backend real: sube el costo por una compra (RF-65); la oferta sigue vigente y
 // aparecen el aviso, el contador, el filtro y la tarjeta ámbar del simulador.
 test('ofertas: CP-60 una compra que sube el costo deja la oferta vigente y la marca bajo el piso', async ({ page }) => {
+  await abrirEmparejada(page)
   const p = await producto(page, 'Fideos Alerta', 110_000, 60_000)
   const titulo = `Fideos a $1.000 ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'PRECIO', precio_centavos: 100_000, items: [{ producto_id: p.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
-  await abrirEmparejada(page)
   try {
     await subirCosto(page, p.id, 95_000) // piso 15 % sobre costo: 1.092,50 > $1.000
     await irALista(page)
@@ -744,12 +744,12 @@ test('ofertas: CP-60 una compra que sube el costo deja la oferta vigente y la ma
 // RN-15, AD-6: con el buscador abierto la lectura llena su campo y elige el producto; en cualquier otro campo se deshace con
 // sonido de error y el Enter nunca envía; con «¿Terminar la oferta?» abierto no confirma nada.
 test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro campo o en el modal de terminar se ignora', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
   const p = await producto(page, 'Gaseosa Lector', 100_000, 50_000)
   const q = await producto(page, 'Jugo Lector', 100_000, 50_000)
   const titulo = `Jugo a $900 ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'PRECIO', precio_centavos: 90_000, items: [{ producto_id: q.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
-  await contarTonosError(page)
-  await abrirEmparejada(page)
   try {
     await abrirNueva(page)
     const posts = await conteoPosts(page, /\/api\/ofertas(\/.*)?$/)
@@ -766,7 +766,7 @@ test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro
     await page.getByTestId('oferta-precio').focus()
     await escanearConLector(page, p.ean)
     await expect(page.getByTestId('oferta-precio')).toHaveValue('900')
-    expect(await tonosError(page)).toBe(antes + 1)
+    expect(await tonosError(page)).toBe(antes + 2) // un tono de error = 2 osciladores
     expect(posts.n(), 'el Enter de la ráfaga no envía el formulario').toBe(0)
 
     // 3) con «¿Terminar la oferta?» abierto: nada cambia y no se manda /finalizar.
@@ -777,7 +777,7 @@ test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro
     const antes2 = await tonosError(page)
     await escanearConLector(page, q.ean)
     await expect(modal).toBeVisible()
-    expect(await tonosError(page)).toBe(antes2 + 1)
+    expect(await tonosError(page)).toBe(antes2 + 2)
     expect(posts.n(), 'sin pedidos con la ráfaga').toBe(0)
     expect((await listarOfertas(page)).find((x) => x.id === o.id)?.estado).toBe('ACTIVA')
   } finally {

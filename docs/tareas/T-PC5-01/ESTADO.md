@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla, tandas 1 y 2 implementadas (Vitest verde); falta e2e ofertas y tanda 3 |
-| Próximo paso | F3 tandas 1→2→3 (02-plan.md «Plan de pantalla» + «Cambios de la Parada 1»), comparación con almacen/, F4–F7 |
+| Fase actual | F3 — pantalla, tanda 3 (caja): pruebas y código |
+| Próximo paso | Tanda 3 (02-plan.md «Tanda 3» + AD-2, AD-3, AD-7, AD-8): qa-pruebas → dev-frontend; después comparación con almacen/, F4–F7 |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15); pantalla: sí (Dueño delegado, 2026-12-17, con O1–O5; abogado del diablo AD-1…AD-12 aplicados) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -49,3 +49,4 @@
 - Informes de los 4 revisores recibidos: lista completa de F4 ronda 1 = este bloque. Siguiente: ronda de corrección (dev-backend + qa), luego F5.
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-01 desde main 6eedd0a1; zonas pantalla-ofertas y caja tomadas; arquitecto escribe el plan de pantalla |
 | 2026-12-17 | arquitecto + Dueño delegado + abogado del diablo (fable) | F2 | Plan de pantalla (3 tandas). Delegado APROBADO con O1–O5; abogado CAMBIOS AD-1…AD-12, aplicados en 02-plan.md «Cambios de la Parada 1» |
+| 2026-12-17 | Claude Code (carril c3, motor claude) | F3 tandas 1 y 2 | Retomada tras corte: código de lista y ficha sin commitear; make test-frontend verde (156 archivos, 4137 pruebas); e2e ofertas + gestion-marco 21/21 tras corregir la spec (emparejar antes de crear datos; tono de error = 2 osciladores) |
