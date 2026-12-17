@@ -41,6 +41,8 @@
     onkeydown?: (ev: KeyboardEvent) => void
     onfocusin?: (ev: FocusEvent) => void
     onfocusout?: (ev: FocusEvent) => void
+    /** Algo chico a la izquierda de la ✕ (p. ej. el cupo del Asistente); sin él la cabecera no cambia. */
+    cabeceraExtra?: Snippet
   }
   let {
     titulo,
@@ -61,6 +63,7 @@
     onkeydown,
     onfocusin,
     onfocusout,
+    cabeceraExtra,
   }: Props = $props()
 
   const teclas = crearTeclasVisibles()
@@ -91,6 +94,7 @@
     <header class="flex h-[calc(4.5em+1px)] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
       <h2 id={idTitulo} class="text-[1.375em] leading-[normal] font-bold">{titulo}</h2>
       <div class="flex items-center gap-[0.5em]">
+      {#if cabeceraExtra}{@render cabeceraExtra()}{/if}
       <kbd>Esc</kbd>
       <button
         type="button"

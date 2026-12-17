@@ -1,0 +1,130 @@
+<script lang="ts">
+  // Asistente de consultas (RF-82, RN-24, HU-23; T-PC5-10). Solo Dueño. 1240×700 con el historial a la izquierda y
+  // la conversación a la derecha, el campo «Consulta» en el pie y el cupo en la cabecera. Toda regla la valida el
+  // backend; acá solo se dibuja lo que informa `crearAsistente`. Modo MODAL 'ignorar' (lo maneja la caja): una
+  // ráfaga del lector no escribe en el campo. Cerrar el modal no cancela la consulta. Diseño: docs/tareas/T-PC5-10/diseno.md.
+  import { onMount } from 'svelte'
+  import { textoCupo } from '../../lib/asistente'
+  import { crearClienteAsistente } from '../../lib/asistenteApi'
+  import { crearAsistente, type EstadoVista } from '../../lib/asistenteVista'
+  import { api } from '../../stores/sesion.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
+  import AvisoPie from './AvisoPie.svelte'
+  import Conversacion from './Conversacion.svelte'
+  import ListaHistorial from './ListaHistorial.svelte'
+  import PanelNoDisponible from './PanelNoDisponible.svelte'
+  import PiePregunta from './PiePregunta.svelte'
+
+  interface Props {
+    onCerrar: () => void
+    /** «Ir a Configuración»: lleva a la sección donde se enciende la IA. */
+    onIrAConfiguracion: () => void
+  }
+  let { onCerrar, onIrAConfiguracion }: Props = $props()
+
+  let dialogo: HTMLDivElement | undefined = $state()
+  let campo: HTMLInputElement | undefined = $state()
+  let e = $state<EstadoVista>({
+    fase: 'cargando',
+    noDisponible: null,
+    historial: [],
+    siguienteAntesDeId: null,
+    cargandoMas: false,
+    elegida: null,
+    cargandoConversacion: false,
+    mensajes: [],
+    pendiente: null,
+    aviso: null,
+    bordeRojo: false,
+    texto: '',
+    cupo: null,
+    cupoCerrado: false,
+  })
+
+  const ctl = crearAsistente({ cliente: crearClienteAsistente(api), alCambiar: (nuevo) => (e = nuevo) })
+
+  const responde = $derived(e.fase === 'respondiendo')
+  const verCupo = $derived(e.noDisponible === null && e.cupo !== null && !e.cupoCerrado && e.fase !== 'cargando')
+  const textoDeCupo = $derived(e.cupo ? textoCupo(e.cupo.usados, e.cupo.total) : '')
+  const sinDatosDeUsuario = $derived(e.noDisponible?.motivo === 'sin_verificar')
+
+  /** Enter (lo reparte la caja): con el foco en un botón del modal, lo activa; en el campo (o sin foco), envía. */
+  export function confirmar(): void {
+    const activo = document.activeElement
+    if (activo instanceof HTMLButtonElement && dialogo?.contains(activo)) {
+      activo.click()
+      return
+    }
+    void ctl.enviar()
+  }
+
+  onMount(() => {
+    const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialogo?.focus()
+    void ctl.iniciar().then(() => campo?.focus())
+    return () => {
+      ctl.destruir()
+      if (previo?.isConnected && document.activeElement === document.body) previo.focus()
+    }
+  })
+</script>
+
+{#snippet cupo()}
+  {#if verCupo}
+    <span class="text-[0.875em] tabular-nums text-tinta-2" data-testid="asistente-cupo">{textoDeCupo}</span>
+  {/if}
+{/snippet}
+
+<MarcoModal
+  titulo="Asistente"
+  idTitulo="titulo-asistente"
+  testid="asistente"
+  tamano="h-[43.75em] max-w-[77.5em]"
+  claseCuerpo="flex min-h-0 flex-1"
+  bind:dialogo
+  {onCerrar}
+  cabeceraExtra={cupo}
+>
+  {#if !sinDatosDeUsuario}
+    <ListaHistorial
+      historial={e.historial}
+      elegida={e.elegida}
+      hayMas={e.siguienteAntesDeId !== null}
+      cargandoMas={e.cargandoMas}
+      bloqueada={responde || e.fase === 'cargando'}
+      onElegir={(id) => void ctl.elegir(id)}
+      onNueva={() => ctl.nuevaConsulta()}
+      onMas={() => void ctl.cargarMas()}
+    />
+  {/if}
+  <div class="flex min-w-0 flex-1 flex-col">
+    {#if e.noDisponible}
+      <div class="flex min-h-0 flex-1 flex-col p-[1.5em]">
+        <PanelNoDisponible motivo={e.noDisponible.motivo} texto={e.noDisponible.texto} onIrAConfiguracion={onIrAConfiguracion} />
+      </div>
+    {:else}
+      <Conversacion
+        mensajes={e.mensajes}
+        pendiente={e.pendiente}
+        cargando={e.fase === 'cargando' || e.cargandoConversacion}
+        vacio={e.elegida === null}
+        sinHistorial={e.historial.length === 0}
+        ejemplosActivos={!responde && !e.cupoCerrado}
+        onEjemplo={(t) => ctl.usarEjemplo(t)}
+      />
+      {#if e.aviso}
+        <div class="flex shrink-0 flex-col px-[1.5em] pb-[0.75em]"><AvisoPie aviso={e.aviso} /></div>
+      {/if}
+      <PiePregunta
+        bind:campo
+        texto={e.texto}
+        respondiendo={responde}
+        apagado={e.cupoCerrado || e.fase === 'cargando'}
+        bordeRojo={e.bordeRojo}
+        onTexto={(t) => ctl.escribir(t)}
+        onEnviar={() => void ctl.enviar()}
+        onCancelar={() => void ctl.cancelar()}
+      />
+    {/if}
+  </div>
+</MarcoModal>
