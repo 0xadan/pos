@@ -84,7 +84,7 @@ describe('CabeceraGestion', () => {
 
 describe('Compartidos de gestión (integración T-DIS-06)', () => {
   it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
-    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0 } } }).body
     const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(activo).toContain('Facturación pendiente')
     expect(activo).not.toContain('truncate')

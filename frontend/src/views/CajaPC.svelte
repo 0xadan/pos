@@ -731,6 +731,8 @@
       items: [
         { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
         { id: 'productos', texto: 'Productos', href: '#/productos' },
+        // T-PC5-01 (RN-21): Ofertas está vedada al Cajero; sin tecla (decisión 1 del Dueño).
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'ofertas', texto: 'Ofertas', href: '#/ofertas' }]),
         // RN-21: Compras y proveedores están vedados al Cajero.
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).

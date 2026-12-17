@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla, tanda 1 (lista y marco) |
+| Fase actual | F3 — pantalla, tandas 1 y 2 implementadas (Vitest verde); falta e2e ofertas y tanda 3 |
 | Próximo paso | F3 tandas 1→2→3 (02-plan.md «Plan de pantalla» + «Cambios de la Parada 1»), comparación con almacen/, F4–F7 |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15); pantalla: sí (Dueño delegado, 2026-12-17, con O1–O5; abogado del diablo AD-1…AD-12 aplicados) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |

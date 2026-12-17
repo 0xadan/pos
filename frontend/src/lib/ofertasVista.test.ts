@@ -73,7 +73,7 @@ function evaluacion(p: Partial<EvaluacionOferta> = {}): EvaluacionOferta {
 
 // Día en Buenos Aires (UTC−3 fijo): desde 00:00 = 03:00Z; hasta 23:59:59.999 = 02:59:59.999Z del día siguiente.
 const desde = (dia: string) => `2026-12-${dia}T03:00:00.000Z`
-const hasta = (dia: number) => `2026-12-${String(dia + 1).padStart(2, '0')}T02:59:59.999Z`
+const hasta = (dia: number) => new Date(Date.UTC(2026, 11, dia + 1, 2, 59, 59, 999)).toISOString() // dia 31 → 2027-01-01
 
 function oferta(p: Partial<Oferta> & { id: number; titulo: string }): Oferta {
   return {

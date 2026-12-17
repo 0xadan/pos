@@ -15,8 +15,10 @@
     accion?: Snippet
     onCerrar?: () => void
     testid?: string
+    /** `data-testid` del texto solo (sin el símbolo), para afirmar el mensaje tal cual. */
+    testidTexto?: string
   }
-  let { tono, texto, titulo, accion, onCerrar, testid }: Props = $props()
+  let { tono, texto, titulo, accion, onCerrar, testid, testidTexto }: Props = $props()
 
   const CLASE: Record<TonoAviso, string> = {
     info: 'border-info-borde bg-info-fondo text-info-texto',
@@ -36,7 +38,7 @@
 >
   <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full font-black text-white {CIRCULO[tono]}">{SIMBOLO[tono]}</span>
   <div class="min-w-0 flex-1">
-    {#if titulo}<div class="font-bold">{titulo}</div><div class="text-[0.875em]">{texto}</div>{:else}<b class="text-[0.9375em] font-bold">{texto}</b>{/if}
+    {#if titulo}<div class="font-bold">{titulo}</div><div class="text-[0.875em]">{texto}</div>{:else}<b class="text-[0.9375em] font-bold" data-testid={testidTexto}>{texto}</b>{/if}
   </div>
   {#if accion}{@render accion()}{/if}
   {#if onCerrar}
