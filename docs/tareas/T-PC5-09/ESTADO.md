@@ -2,17 +2,17 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | integrar con carril.sh integrar tarea/T-PC5-09 cuando lleguen a main las migraciones 0042 (T-PC5-11) y 0043 (T-PC5-07); todo lo demás está listo y verificado (rama ya con main adentro) |
+| Fase actual | F2 — plan de pantalla (modo frontend) |
+| Próximo paso | plan de pantalla (arquitecto) → Parada 1 (Dueño delegado + abogado del diablo) → tanda 0 backend (variación con signo) |
 | Plan aprobado | sí (Dueño delegado, Parada 1) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4) |
+| Modo | frontend (nivel 4) |
 | Riesgo | alto (costos y precios sugeridos, datos hostiles del LLM, clave de IA, archivos, migración) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 22 artboards, ../pos-rediseno/bocetos/T-PC5-09/ |
 | Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas |
-| Reservas | ADR 0057, migración 0044, propuesta 0038 |
+| Reservas | ADR 0057, migración 0044, propuesta 0038; zona pantalla-compras (2026-12-17) |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -39,3 +39,4 @@
 | 2026-12-15 | arquitecto | F2 | Plan ajustado por la Parada 1 (Dueño delegado + abogado del diablo a–i); aprobado (Dueño delegado) |
 | 2026-12-15 | Claude Code (carril c2) | F5-F7 | make test y lint en verde; cerrada salvo [Frontend] |
 | 2026-12-15 | Claude Code (carril c2) | F7 | integrar dio código 5: hueco de migraciones 0042/0043 (otras tareas); bloqueada hasta que lleguen |
+| 2026-12-17 | Claude Code (carril c2, motor claude) | F2 | Retomada en modo frontend; CI de main en verde; zona pantalla-compras tomada; rama tarea/T-PC5-09 nueva desde main |
