@@ -72,6 +72,8 @@ describe('cliente de backups (RF-25)', () => {
     const { backups, llamada } = armar(202, ESTADO.conexion)
     await backups.conectar(PIN)
     expect(llamada().cuerpo).toEqual({ pin: PIN })
+    expect(llamada().cuerpo).not.toHaveProperty('client_id')
+    expect(llamada().cuerpo).not.toHaveProperty('client_secret')
   })
 
   it('conectar: el error trae su código y el mensaje del backend', async () => {

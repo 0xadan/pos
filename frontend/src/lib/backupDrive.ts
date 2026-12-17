@@ -1,5 +1,6 @@
 // Sección Backup de Configuración (T-PC4-03 parte b; RF-25, RN-07, CP-19): lógica pura, sin DOM.
 // Textos de docs/tareas/T-PC4-03/diseno.md (decisiones 5 a 7 y del Dueño). Fechas en Buenos Aires.
+import { ErrorApi, MENSAJE_GENERICO } from './api'
 import type { Backup, ConexionDrive, EstadoDrive } from './backupsApi'
 
 export type TonoBackup = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
@@ -124,4 +125,20 @@ export const SONDEO_LISTA_MS = 5000
 export function partirAviso(mensaje: string): { negrita: string; resto: string } {
   const i = mensaje.indexOf('. ')
   return i < 0 ? { negrita: mensaje, resto: '' } : { negrita: mensaje.slice(0, i + 1), resto: mensaje.slice(i + 2) }
+}
+
+export const TEXTO_FALTAN_DATOS = 'Pegá el ID y el secreto de cliente de Google.'
+
+/** Códigos de conectar que van debajo de los campos de Google (si están a la vista). */
+export function esErrorDeDatos(e: unknown): boolean {
+  return e instanceof ErrorApi && (e.codigo === 'cliente_rechazado' || e.codigo === 'datos_invalidos')
+}
+
+/**
+ * Texto de un error al conectar: el del contrato, salvo `datos_invalidos`, que trae «client_id» y «client_secret»
+ * (jerga) y se dice con los nombres de la pantalla.
+ */
+export function textoErrorConectar(e: unknown): string {
+  if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
+  return e.codigo === 'datos_invalidos' ? TEXTO_FALTAN_DATOS : e.message
 }

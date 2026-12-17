@@ -6,12 +6,13 @@
   // estado: se leen de los campos al enviar y se vacían al recibir el código. La lista se vuelve a pedir cada 5 s
   // (API local) solo mientras hay filas por subir o subiendo y la sección está a la vista.
   import { onMount } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
   import {
     MOTIVO_PIN_CONECTAR,
     MOTIVO_PIN_DESCONECTAR,
     SONDEO_LISTA_MS,
     TEXTO_NO_CARGA,
+    esErrorDeDatos,
+    textoErrorConectar,
     debeSondearLista,
     fechaHoraFila,
     insigniaBackup,
@@ -20,7 +21,6 @@
     tarjetaDrive,
   } from '../../lib/backupDrive'
   import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive } from '../../lib/backupsApi'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import BackupEsperando from './BackupEsperando.svelte'
@@ -43,6 +43,8 @@
   let vista = true
 
   const SEPARADOR = ' · '
+  // Dibujo BackupDatosRechazados: relleno 14 y el borde rojo por dentro (el campo sigue midiendo 52).
+  const CLASE_CAMPO_GOOGLE = 'campo-gestion px-[0.8235em] aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-error)]'
   const conFormulario = $derived(drive?.estado === 'DESCONECTADA' && (!drive.tieneCliente || cambiarDatos))
   const tarjeta = $derived(drive ? tarjetaDrive(drive.estado) : null)
   const partes = $derived(partirAviso(aviso))
@@ -93,12 +95,13 @@
       }, MOTIVO_PIN_CONECTAR)
       if (!hecho || r.conexion === null) return
       if (campoId) campoId.value = ''
-      if (campoSecreto) campoSecreto.value = ''
       esperando = r.conexion
     } catch (e) {
-      if (conFormulario && e instanceof ErrorApi && (e.codigo === 'cliente_rechazado' || e.codigo === 'datos_invalidos')) errorDatos = e.message
-      else aviso = mensajeDe(e)
+      if (conFormulario && esErrorDeDatos(e)) errorDatos = textoErrorConectar(e)
+      else aviso = textoErrorConectar(e)
     } finally {
+      // El secreto no queda en la pantalla: se vacía siempre (conectó, falló o se canceló el PIN).
+      if (campoSecreto) campoSecreto.value = ''
       ocupado = false
     }
   }
@@ -174,11 +177,15 @@
   {/snippet}
   {#snippet avisos()}
     {#if noCarga}
-      <AvisoGestion tono="error" texto={TEXTO_NO_CARGA} testid="backup-no-carga">
-        {#snippet accion()}
-          <button type="button" class="boton-fila border-current font-bold text-current" disabled={ocupado} onclick={() => void reintentarCarga()}>Reintentar</button>
-        {/snippet}
-      </AvisoGestion>
+      <div
+        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
+        role="alert"
+        data-testid="backup-no-carga"
+      >
+        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
+        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{TEXTO_NO_CARGA}</b>
+        <button type="button" class="boton-fila border-current font-bold text-current" disabled={ocupado} onclick={() => void reintentarCarga()}>Reintentar</button>
+      </div>
     {:else if aviso}
       <div
         class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
@@ -205,7 +212,7 @@
             <input
               bind:this={campoId}
               id="backup-client-id"
-              class="campo-gestion"
+              class="{CLASE_CAMPO_GOOGLE} text-ellipsis"
               type="text"
               autocomplete="off"
               spellcheck="false"
@@ -217,7 +224,7 @@
             <input
               bind:this={campoSecreto}
               id="backup-client-secret"
-              class="campo-gestion"
+              class={CLASE_CAMPO_GOOGLE}
               type="password"
               autocomplete="off"
               aria-invalid={errorDatos ? 'true' : undefined}

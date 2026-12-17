@@ -74,7 +74,7 @@
 </script>
 
 {#snippet pie()}
-  <button type="button" class="boton-secundario" disabled={cancelando} onclick={() => void cancelar()}>Cancelar</button>
+  <button type="button" class="boton-secundario px-[1.125em]" disabled={cancelando} onclick={() => void cancelar()}>Cancelar</button>
   {#if !caducado}
     <button type="button" class={BOTON_PIE} disabled>Esperando que autorices…</button>
   {/if}

@@ -1,5 +1,6 @@
 // T-PC4-03 (b). RF-25 RN-07 CP-19 @PC-4 HU-06: lógica pura de la sección Backup (diseno.md, decisiones 5 a 7).
 import { describe, expect, it } from 'vitest'
+import { ErrorApi } from './api'
 import type { Backup, ConexionDrive, EstadoSubida, SubidaBackup } from './backupsApi'
 import {
   MOTIVOS_SUBIDA,
@@ -9,6 +10,8 @@ import {
   insigniaBackup,
   motivoSubida,
   partirAviso,
+  esErrorDeDatos,
+  textoErrorConectar,
   segundaLinea,
   tamanoMB,
   tarjetaDrive,
@@ -203,5 +206,30 @@ describe('partirAviso (aviso de una línea: la primera oración en negrita)', ()
   })
   it('una sola oración: toda en negrita', () => {
     expect(partirAviso('Revisá los datos.')).toEqual({ negrita: 'Revisá los datos.', resto: '' })
+  })
+})
+
+describe('textoErrorConectar (revisión F4: sin jerga)', () => {
+  it('datos_invalidos: «Pegá el ID y el secreto de cliente de Google.» (nunca client_id / client_secret)', () => {
+    const t = textoErrorConectar(new ErrorApi('datos_invalidos', 'Pegá el client_id y el client_secret de Google.', 400))
+    expect(t).toBe('Pegá el ID y el secreto de cliente de Google.')
+    expect(t).not.toMatch(/client_/)
+  })
+  it.each([
+    ['cliente_rechazado', 'Google no aceptó esos datos. Revisalos.', 400],
+    ['sin_internet', 'No hay internet. Probá de nuevo.', 503],
+    ['limite', 'Google pide esperar un rato. Probá más tarde.', 429],
+    ['google_no_responde', 'Google no responde. Probá más tarde.', 502],
+  ] as const)('%s: el texto del contrato', (codigo, mensaje, estado) => {
+    expect(textoErrorConectar(new ErrorApi(codigo, mensaje, estado))).toBe(mensaje)
+  })
+  it('un error que no es de la API: el genérico', () => {
+    expect(textoErrorConectar(new Error('x'))).toBe('Algo falló. Probá de nuevo.')
+  })
+  it('esErrorDeDatos: solo cliente_rechazado y datos_invalidos', () => {
+    expect(esErrorDeDatos(new ErrorApi('cliente_rechazado', 'm', 400))).toBe(true)
+    expect(esErrorDeDatos(new ErrorApi('datos_invalidos', 'm', 400))).toBe(true)
+    expect(esErrorDeDatos(new ErrorApi('sin_internet', 'm', 503))).toBe(false)
+    expect(esErrorDeDatos(new Error('x'))).toBe(false)
   })
 })

@@ -4,7 +4,7 @@
 // Los estados que el falso no produce desde la interfaz se simulan con page.route sobre la respuesta de la API (tipadas con
 // backupsApi.ts), sin ganchos de prueba en el backend. La cola sin red y la subida al volver ya están probadas en Go
 // (TestZ_SinInternet_Offline_CP19, TestSubidor_VuelveInternet_Sube_CP19).
-// Con CAPTURAS_BACKUP=<carpeta>, la última prueba guarda los 11 estados a 1366×768 con el nombre de su dibujo.
+// Con CAPTURAS_BACKUP=<carpeta> (y CAPTURAS_SOLO=<Nombre,…> para algunos), la última prueba guarda los 11 estados a 1366×768 con el nombre de su dibujo.
 // La spec deja Drive desconectado y un turno abierto (las specs comparten el backend).
 import { expect, test, type Page, type Route } from '@playwright/test'
 import type { BackupJSON, ConexionDriveJSON, EstadoDriveJSON, ListaBackupsJSON, SubidaJSON } from '../src/lib/backupsApi'
@@ -23,6 +23,8 @@ test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1366, height: 768 } })
 
 const CAPTURAS = process.env.CAPTURAS_BACKUP ?? ''
+/** Opcional: solo esos dibujos (separados por coma). */
+const CAPTURAS_SOLO = (process.env.CAPTURAS_SOLO ?? '').split(',').filter((x) => x !== '')
 const BOTON_CONECTAR = 'Conectar Google Drive · PIN'
 const BOTON_DESCONECTAR = 'Desconectar · PIN'
 const ID_CLIENTE = '123456789012-ab3cd4ef5gh6.apps.googleusercontent.com'
@@ -165,7 +167,7 @@ async function reentrar(page: Page): Promise<void> {
 }
 
 async function capturar(page: Page, nombre: string, conFoco = false): Promise<void> {
-  if (!CAPTURAS) return
+  if (!CAPTURAS || (CAPTURAS_SOLO.length > 0 && !CAPTURAS_SOLO.includes(nombre))) return
   if (!conFoco) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.screenshot({ path: `${CAPTURAS}/${nombre}.png` })
 }
@@ -292,6 +294,14 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await page.getByTestId('backup-aviso').getByRole('button', { name: 'Cerrar aviso' }).click()
     await expect(page.getByTestId('backup-aviso')).toHaveCount(0)
 
+    // datos_invalidos (con los datos guardados): aviso sin jerga, nunca «client_id».
+    sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Pegá el client_id y el client_secret de Google.' } } }
+    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await pinConMouse(page, PIN_E2E)
+    await expect(page.getByTestId('backup-aviso')).toHaveText(/Pegá el ID y el secreto de cliente de Google\./)
+    await expect(s).not.toContainText('client_')
+    await page.getByTestId('backup-aviso').getByRole('button', { name: 'Cerrar aviso' }).click()
+
     // cliente_rechazado: los dos campos en rojo y el texto del contrato debajo.
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: false, conexion: null }
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'cliente_rechazado', mensaje: 'Google no aceptó esos datos. Revisalos.' } } }
@@ -303,6 +313,20 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(s.getByRole('alert')).toHaveText('✕ Google no aceptó esos datos. Revisalos.')
     await expect(s.getByLabel('ID de cliente de Google')).toHaveAttribute('aria-invalid', 'true')
     await expect(s.getByLabel('Secreto de cliente')).toHaveAttribute('aria-invalid', 'true')
+    // El secreto no queda en la pantalla después de un error.
+    await expect(s.getByLabel('Secreto de cliente')).toHaveValue('')
+    await expect(s.getByLabel('ID de cliente de Google')).toHaveValue(ID_CLIENTE)
+
+    // datos_invalidos bajo los campos, con el texto sin jerga; cancelar el PIN también vacía el secreto.
+    sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Pegá el client_id y el client_secret de Google.' } } }
+    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await pinConMouse(page, PIN_E2E)
+    await expect(s.getByRole('alert')).toHaveText('✕ Pegá el ID y el secreto de cliente de Google.')
+    await s.getByLabel('Secreto de cliente').fill('otro')
+    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await ventanaPin(page).getByTestId('ventana-pin-cerrar').click()
+    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect(s.getByLabel('Secreto de cliente')).toHaveValue('')
 
     // No carga: «No se pudo cargar el backup.» + Reintentar.
     sim.drive = 'falla'
