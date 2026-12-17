@@ -1,0 +1,101 @@
+// RN-21, CP-20, HU-03 (@PC-4), RF-32, T-PC4-02 tanda 2: la ventanita del PIN del Dueño con un Cajero operando.
+// Con el Dueño verificado el PIN no se pide: la ventanita arranca en modo directo, manda `pin: ""` y solo se
+// muestra si vuelve 409 `pin_requerido`. En las ventanas de la caja la acción va en UNA línea (dibujos
+// PinDuenoCajero y PinDuenoCobroManual); las de gestión siguen con `para` y `que`.
+//
+// Contrato que asumen estas pruebas (frontend/src/lib/ventanaPin.ts; stores/ventanaPin.svelte.ts suma
+// `linea?: string` a PedidoPin y VentanaPin.svelte la pinta sola en [data-testid="ventana-pin-linea"]):
+//   export function pinDirecto(op: { rol: 'DUENO' | 'CAJERO' | null; duenoVerificado: boolean } | null): boolean
+//   export function pinRequeridoDe(mensaje: string): { errorPin: string; requerido: true }
+//   export function esPinRequerido(r: ResultadoPin): boolean         // r trae requerido: true
+//   export type ArranquePin = 'terminado' | 'ventana'
+//   export async function arrancarPin(
+//     enviar: (pin: string) => Promise<ResultadoPin>, directo: boolean, alPinRequerido: () => Promise<void>,
+//   ): Promise<ArranquePin>
+//   export const LINEA_PIN: { ajuste; cajon; sena; envase }          // textos de una línea
+//   export function lineaPinDevolucion(centavos: number): string
+//   export function lineaPinCobroManual(centavos: number): string
+import { describe, expect, it, vi } from 'vitest'
+import {
+  LINEA_PIN,
+  arrancarPin,
+  esPinRequerido,
+  lineaPinCobroManual,
+  lineaPinDevolucion,
+  pinDirecto,
+  pinRequeridoDe,
+} from './ventanaPin'
+
+describe('pinDirecto (RN-21: el Dueño verificado no ve la ventana)', () => {
+  it.each([
+    [{ rol: 'DUENO', duenoVerificado: true }, true],
+    [{ rol: 'DUENO', duenoVerificado: false }, false],
+    [{ rol: 'CAJERO', duenoVerificado: false }, false],
+    // Nunca se confía en un «verificado» de un Cajero.
+    [{ rol: 'CAJERO', duenoVerificado: true }, false],
+    [{ rol: null, duenoVerificado: true }, false],
+    [null, false],
+  ] as const)('%j → %s', (op, esperado) => {
+    expect(pinDirecto(op)).toBe(esperado)
+  })
+})
+
+describe('arrancarPin (modo directo)', () => {
+  it('sin Dueño verificado muestra la ventana y no manda nada', async () => {
+    const enviar = vi.fn(async () => ({ listo: true as const }))
+    const alReq = vi.fn(async () => undefined)
+    expect(await arrancarPin(enviar, false, alReq)).toBe('ventana')
+    expect(enviar).not.toHaveBeenCalled()
+    expect(alReq).not.toHaveBeenCalled()
+  })
+  it('verificado: manda pin vacío y, si salió bien, termina sin mostrar nada', async () => {
+    const enviar = vi.fn(async () => ({ listo: true as const }))
+    const alReq = vi.fn(async () => undefined)
+    expect(await arrancarPin(enviar, true, alReq)).toBe('terminado')
+    expect(enviar).toHaveBeenCalledExactlyOnceWith('')
+    expect(alReq).not.toHaveBeenCalled()
+  })
+  it('verificado pero vuelve pin_requerido: refresca el operador una vez y muestra la ventana', async () => {
+    const enviar = vi.fn(async () => pinRequeridoDe('Ingresá el PIN del Dueño.'))
+    const alReq = vi.fn(async () => undefined)
+    expect(await arrancarPin(enviar, true, alReq)).toBe('ventana')
+    expect(enviar).toHaveBeenCalledTimes(1)
+    expect(alReq).toHaveBeenCalledTimes(1)
+  })
+  it('verificado y otro error de PIN (bloqueado): muestra la ventana sin refrescar', async () => {
+    const enviar = vi.fn(async () => ({ errorPin: 'Demasiados intentos.', bloqueado: true as const }))
+    const alReq = vi.fn(async () => undefined)
+    expect(await arrancarPin(enviar, true, alReq)).toBe('ventana')
+    expect(alReq).not.toHaveBeenCalled()
+  })
+})
+
+describe('pinRequeridoDe y esPinRequerido', () => {
+  it('marca el resultado con requerido y conserva el mensaje del backend', () => {
+    const r = pinRequeridoDe('Ingresá el PIN del Dueño para confirmar el cobro a mano.')
+    expect(r).toEqual({ errorPin: 'Ingresá el PIN del Dueño para confirmar el cobro a mano.', requerido: true })
+    expect(esPinRequerido(r)).toBe(true)
+  })
+  it('un PIN incorrecto o un listo no son pin_requerido', () => {
+    expect(esPinRequerido({ errorPin: 'PIN incorrecto.' })).toBe(false)
+    expect(esPinRequerido({ listo: true })).toBe(false)
+  })
+})
+
+describe('línea única de la caja (dibujos PinDuenoCajero y PinDuenoCobroManual)', () => {
+  it('textos fijos', () => {
+    expect(LINEA_PIN).toEqual({
+      ajuste: 'Descuento al ticket',
+      cajon: 'Abrir el cajón',
+      sena: 'Devolver la seña',
+      envase: 'Devolver el envase',
+    })
+  })
+  it('cobro a mano con el importe del dibujo ($1.250,50) y sin decimales cuando son pesos justos', () => {
+    expect(lineaPinCobroManual(125_050)).toBe('Cobro a mano de $1.250,50')
+    expect(lineaPinCobroManual(4_500_00)).toBe('Cobro a mano de $4.500')
+  })
+  it('devolución con el importe', () => {
+    expect(lineaPinDevolucion(4_500_00)).toBe('Devolver $4.500')
+  })
+})

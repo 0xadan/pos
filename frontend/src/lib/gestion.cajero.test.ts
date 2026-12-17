@@ -1,0 +1,31 @@
+// RN-21, RF-32, T-PC4-02 tanda 3: la barra y el menú «Gestión» del Cajero no traen «Compras» (las rutas de
+// compras y proveedores están vedadas, 403 sin_permiso). El Dueño (verificado o no) y el estado sin cargar ven todo.
+//
+// Contrato (frontend/src/lib/gestion.ts):
+//   export type RolGestion = 'DUENO' | 'CAJERO' | null          // null = el operador todavía no cargó
+//   export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[]   // NAV_GESTION sin 'compras' para CAJERO
+//   export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean // 'compras' con Cajero → false
+import { describe, expect, it } from 'vitest'
+import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
+
+describe('navGestionPara', () => {
+  it('Cajero: sin Compras y con el resto en el mismo orden', () => {
+    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion'])
+  })
+  it('Dueño y sin cargar: la barra completa', () => {
+    expect(navGestionPara('DUENO')).toEqual(NAV_GESTION)
+    expect(navGestionPara(null)).toEqual(NAV_GESTION)
+  })
+})
+
+describe('pantallaPermitida', () => {
+  it('el Cajero no entra a compras (ni a #/compras/…) y sí al resto', () => {
+    expect(pantallaPermitida('compras', 'CAJERO')).toBe(false)
+    for (const p of ['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion']) {
+      expect(pantallaPermitida(p, 'CAJERO')).toBe(true)
+    }
+  })
+  it('el Dueño entra a todo', () => {
+    for (const i of NAV_GESTION) expect(pantallaPermitida(i.id, 'DUENO')).toBe(true)
+  })
+})

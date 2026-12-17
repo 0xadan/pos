@@ -534,6 +534,11 @@ export const PIN_PARA_CAJON = { para: 'Para', que: 'abrir el cajón' }
 export const PIN_PARA_DESCUENTO = { para: 'Para hacer un', que: 'descuento al ticket' }
 export const PIN_PARA_SENA = { para: 'Para devolver', que: 'la seña' }
 export const PIN_PARA_ENVASE = { para: 'Para devolver', que: 'el envase' }
+/** T-PC4-02: las ventanas de la CAJA pintan una sola línea [data-testid="ventana-pin-linea"] (dibujos PinDueno*). */
+export const LINEA_PIN_CAJON = 'Abrir el cajón'
+export const LINEA_PIN_DESCUENTO = 'Descuento al ticket'
+export const LINEA_PIN_SENA = 'Devolver la seña'
+export const LINEA_PIN_ENVASE = 'Devolver el envase'
 /** «Para devolver» / «$4.500» (Devolución; el importe sale del modal). */
 export const PIN_PARA_DEVOLUCION = { para: 'Para devolver' }
 

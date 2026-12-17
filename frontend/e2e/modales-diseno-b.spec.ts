@@ -21,7 +21,7 @@ import {
   ORIGEN,
   PESTANAS_AJUSTE,
   PESTANAS_MOVIMIENTO,
-  PIN_PARA_CAJON,
+  LINEA_PIN_CAJON,
   TITULO_AJUSTE,
   TITULO_MOVIMIENTO,
   TITULO_PAGO_PROVEEDOR,
@@ -204,8 +204,7 @@ test('abrir cajón: G abre la ventanita del PIN del lienzo', async ({ page }) =>
   await tecla(page, 'g')
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
-  await expect(v.getByText(PIN_PARA_CAJON.para, { exact: true })).toBeVisible()
-  await expect(v.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_CAJON.que)
+  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.locator('[data-lleno]')).toHaveCount(4)
   await v.getByTestId('ventana-pin-teclado').locator('[data-tecla="1"]').click()
   await expect(v.locator('[data-lleno="true"]')).toHaveCount(1)
