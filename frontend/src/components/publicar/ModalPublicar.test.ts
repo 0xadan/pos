@@ -1,0 +1,19 @@
+// RF-57 HU-11 @PC-5 T-PC5-02: vista inicial del modal «Publicar» (Vitest corre en node: HTML de svelte/server).
+// Lo que depende del navegador (canvas, portapapeles, enlace) va en Playwright (e2e/publicar.spec.ts).
+import { render } from 'svelte/server'
+import { describe, expect, it } from 'vitest'
+import ModalPublicar from './ModalPublicar.svelte'
+
+describe('ModalPublicar al abrir (cargando)', () => {
+  const { body } = render(ModalPublicar, { props: { ofertaId: 1, onCerrar: () => {} } })
+  it('título «Publicar», cuerpo vacío y las tres acciones apagadas', () => {
+    expect(body).toContain('>Publicar<')
+    expect(body).not.toContain('publicar-canvas')
+    for (const t of ['Copiar imagen', 'Copiar texto']) {
+      const m = new RegExp(`<button[^>]*disabled[^>]*>${t}</button>`)
+      expect(body).toMatch(m)
+    }
+    expect(body).toMatch(/aria-disabled="true"[^>]*>Abrir WhatsApp Web/)
+    expect(body).not.toContain('web.whatsapp.com')
+  })
+})

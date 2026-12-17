@@ -5,31 +5,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"pos/backend/internal/shared/dinero"
 )
 
 // TextoPropuesto arma el texto de la oferta por plantilla fija, sin IA (RF-57, RF-73):
-// título, descripción según el tipo y vigencia, en tres líneas.
+// título y vigencia, en dos líneas.
 func TextoPropuesto(o Oferta, loc *time.Location) string {
-	precio := dinero.FormatearPantalla(o.PrecioCentavos)
-	var desc string
-	switch o.Tipo {
-	case TipoPrecio:
-		desc = nombreItem(o.Items, 0) + " a " + precio + "."
-	case TipoCantidad:
-		desc = strconv.FormatInt(o.CantidadMinima, 10) + " " + nombreItem(o.Items, 0) + " por " + precio + "."
-	case TipoCombo:
-		desc = strings.Join(textosItems(o.Items, ""), " + ") + " por " + precio + "."
-	case TipoCruzada:
-		menos := dinero.FormatearPantalla(o.DescuentoCentavos)
-		if o.DescuentoPB != 0 {
-			menos = FormatearPorcentaje(o.DescuentoPB)
-		}
-		desc = "Llevando " + strings.Join(textosItems(o.Items, RolDisparador), " + ") + ", " +
-			strings.Join(textosItems(o.Items, RolComplemento), " + ") + " con " + menos + " menos."
-	}
-	return "¡Oferta! " + o.Titulo + "\n" + desc + "\n" + TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc)
+	return "¡Oferta! " + o.Titulo + "\n" + TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc)
 }
 
 // TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms.
@@ -40,34 +21,6 @@ func TextoVigencia(desde, hasta time.Time, loc *time.Location) string {
 		return "Válido solo el " + d.Format("02/01") + "."
 	}
 	return "Válido del " + d.Format("02/01") + " al " + h.Format("02/01") + "."
-}
-
-func nombreItem(items []ItemOferta, i int) string {
-	if i >= len(items) {
-		return ""
-	}
-	return items[i].Nombre
-}
-
-// textosItems describe los ítems del rol dado ("" = todos).
-func textosItems(items []ItemOferta, rol Rol) []string {
-	var out []string
-	for _, it := range items {
-		if rol == "" || it.Rol == rol {
-			out = append(out, textoItem(it))
-		}
-	}
-	return out
-}
-
-func textoItem(it ItemOferta) string {
-	if it.TipoProducto == TipoProductoPesable {
-		return textoPesable(it)
-	}
-	if it.CantidadMilesimas == 1000 {
-		return it.Nombre
-	}
-	return decimal(int64(it.CantidadMilesimas)) + " " + it.Nombre
 }
 
 // decimal escribe n milésimas con coma y sin ceros finales.
