@@ -206,7 +206,7 @@
           testid="comisiones-vigentes"
           vacia={carga === 'ok' && vigentes.length === 0}
         >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." vertical />{/snippet}
+          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." icono="rayas" vertical />{/snippet}
           {#each vigentes as f, i (`${i}-${f.id}`)}
             <FilaGestion columnas={COL_VIGENTES} compacta testid="comision-fila">
               <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>
@@ -225,7 +225,7 @@
           testid="comisiones-historial"
           vacia={carga === 'ok' && historial.length === 0}
         >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." vertical />{/snippet}
+          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." icono="rayas" vertical />{/snippet}
           {#each historial as f, i (`${i}-${f.id}`)}
             <FilaGestion columnas={COL_HISTORIAL} compacta testid="comision-fila">
               <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>

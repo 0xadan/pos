@@ -4,9 +4,9 @@
   "hasta": "2026-12-17",
   "totales": { "monto_centavos": 184520000, "costo_centavos": 141330000, "ganancia_centavos": 43190000, "comision_centavos": 1955000, "neta_centavos": 41235000 },
   "productos": [
-    { "producto_id": 12, "nombre": "Yerba 1 kg", "cantidad_milesimas": 42000, "unidad": "u", "monto_centavos": 1000000, "costo_centavos": 700000, "ganancia_centavos": 300000, "comision_centavos": 9900, "neta_centavos": 290100, "ganancia_tipo": "real", "comision_tipo": "estimada" },
     { "producto_id": 7, "nombre": "Queso cremoso", "cantidad_milesimas": 18450, "unidad": "kg", "monto_centavos": 6840000, "costo_centavos": 4900000, "ganancia_centavos": 1940000, "comision_centavos": 120000, "neta_centavos": 1820000, "ganancia_tipo": "estimada", "comision_tipo": "real" },
     { "producto_id": 9, "nombre": "Jamón cocido", "cantidad_milesimas": 9200, "unidad": "kg", "monto_centavos": 5124000, "costo_centavos": 3700000, "ganancia_centavos": 1424000, "comision_centavos": 0, "neta_centavos": 1424000, "ganancia_tipo": "real", "comision_tipo": "ninguna" },
+    { "producto_id": 12, "nombre": "Yerba 1 kg", "cantidad_milesimas": 42000, "unidad": "u", "monto_centavos": 1000000, "costo_centavos": 700000, "ganancia_centavos": 300000, "comision_centavos": 9900, "neta_centavos": 290100, "ganancia_tipo": "real", "comision_tipo": "estimada" },
     { "producto_id": null, "nombre": "Genérico", "cantidad_milesimas": 0, "unidad": "", "monto_centavos": 50000, "costo_centavos": 54430, "ganancia_centavos": -4430, "comision_centavos": 0, "neta_centavos": -4430, "ganancia_tipo": "real", "comision_tipo": "ninguna" }
   ],
   "rubros": [

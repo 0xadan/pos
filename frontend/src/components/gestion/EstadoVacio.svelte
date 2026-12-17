@@ -9,7 +9,7 @@
     texto: string
     ayuda?: string
     /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros) o 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto). */
-    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'etiqueta'
+    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'etiqueta' | 'rayas'
     /** El vacío va en su propia tarjeta (blanca, borde, radio 12) que ocupa el lugar de la lista. */
     tarjeta?: boolean
     children?: Snippet
@@ -50,7 +50,7 @@
           width="18"
           height="13"
           rx="2"
-        ></rect><path d="M3 10h18M7 15h4"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
+        ></rect><path d="M3 10h18M7 15h4"></path>{:else if icono === 'rayas'}<path d="M4 7h16M4 12h16M4 17h16"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
     </svg>
     {texto}
   </p>

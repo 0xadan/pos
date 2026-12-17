@@ -19,7 +19,7 @@ describe('rentabilidadApi', () => {
     expect(pedir.mock.calls[0].slice(0, 2)).toEqual(['GET', '/api/informes/rentabilidad?desde=2026-12-01&hasta=2026-12-17'])
     expect(r.desde).toBe('2026-12-01')
     expect(r.totales).toEqual({ montoCentavos: 184520000, costoCentavos: 141330000, gananciaCentavos: 43190000, comisionCentavos: 1955000, netaCentavos: 41235000 })
-    expect(r.productos[0]).toEqual({
+    expect(r.productos[2]).toEqual({
       productoId: 12, nombre: 'Yerba 1 kg', cantidadMilesimas: 42000, unidad: 'u',
       montoCentavos: 1000000, costoCentavos: 700000, gananciaCentavos: 300000, comisionCentavos: 9900, netaCentavos: 290100,
       gananciaTipo: 'real', comisionTipo: 'estimada',

@@ -48,7 +48,7 @@ describe('importeConSigno', () => {
 describe('celdas (CP-66, HU-12 «La rentabilidad neta descuenta la comisión»)', () => {
   it('Yerba 1 kg: Ganancia «$3.000» sin ≈, Comisión «$99» estimada y Neta «$2.901»', async () => {
     const inf = await informe()
-    const f = filasProductos(inf)[0]
+    const f = filasProductos(inf)[2]
     expect(f.nombre).toBe('Yerba 1 kg')
     expect(f.ganancia).toEqual({ texto: '$3.000', estimada: false })
     expect(f.comision).toEqual({ texto: '$99', estimada: true })
