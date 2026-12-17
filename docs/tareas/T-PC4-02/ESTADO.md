@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla: F3 — esperando zona pantalla-configuracion (tanda 4) |
-| Próximo paso | Cuando T-PC4-03 suelte `pantalla-configuracion`: tanda 4 (Configuración: sección Usuarios, modales, ConfigCajero; specs usuarios.spec.ts, configuracion.spec.ts, gestion-marco.spec.ts). Ojo: `lib/configuracionApi.ts` `generico()` hace `entero(undefined)` si falta `margen_estimado_pb` (el backend se lo saca al Cajero): tolerarlo como en productosApi. Después: comparación lado a lado (operador-diseno.spec.ts), F4, cierre con make test/lint/test-e2e completos. |
+| Fase actual | Pantalla: F4 — comparación lado a lado y revisión |
+| Próximo paso | operador-diseno.spec.ts (capturas) y comparación con el disenador; F4 revisores (alcance, caja, seguridad, pruebas); F5 make test/lint/test-e2e completos; cierre con Dueño delegado e integrar. |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
@@ -35,6 +35,7 @@
 | 2026-12-17 | carril c1 | F3 | Pruebas tanda 1 (49287ece, en rojo). Lanzados dev-frontend tanda 1 y qa tandas 2–3 en paralelo. Zonas tomadas: caja, config-atajos, cobro, pantalla-productos. |
 | 2026-12-17 | carril c1 | F3 | Tanda 1 hecha (153b820e): e2e operador 5/5, Vitest de la tanda en verde. Pruebas tandas 2–3 en b57f0d55 (rojas a propósito). Capturas tanda 1 en $TMPDIR/capturas-t1. |
 | 2026-12-17 | Claude Code (motor claude, carril c1) | F3 | Tandas 2 y 3 hechas (cambios de la sesión cortada + correcciones): operador-cajero.spec 8/8, operador/ajustes-devoluciones/marco-modal/modales-diseno-b/gestion-marco en verde; make test-frontend 3837/3837. Corregido: la ficha del Cajero fallaba porque el backend le saca `costo_centavos`/`costo_real`/`margen_objetivo_pb` y `productosApi` los exigía (prueba nueva en productosApi.test.ts); el historial de precios se pide solo con el rol Dueño ya cargado (al recargar en la ficha daba 403). Zona `pantalla-configuracion` la tiene T-PC4-03: queda esperando. |
+| 2026-12-17 | Claude Code (motor claude, carril c1) | F3 | Main (con T-PC4-03) mergeado; zona `pantalla-configuracion` tomada. Tanda 4 hecha (e76e7dc7 pruebas, 0b7a56a2): Usuarios, modales, ConfigCajero; `generico()` tolera falta de margen. Corrección e5158ac0: `ModalPIN` directo con el Dueño verificado (plan §2) y Genéricos de solo lectura para el Cajero (no pisa el margen con 0). make test-frontend 3909 verde; specs usuarios/configuracion/gestion-marco/backup-drive/operador/operador-cajero 34 ok, 1 salteada (ajena). |
 
 ## Notas del entorno
 - `/tmp` (tmpfs de 7,3 GB) se llenó (`/tmp/mut-pc3-11-r2`, 4,3 GB de una revisión vieja; el kit bloquea `rm -rf`). Se trabajó con `TMPDIR=GOTMPDIR=/home/arod/.cache/tmp-c1`. Para el Dueño: borrar a mano `/tmp/mut-pc3-11-r2`.
