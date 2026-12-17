@@ -1,11 +1,12 @@
 <script lang="ts">
   // Configuración (#/configuracion/<sección>, sin tecla): cada cambio pide el PIN del
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
-  // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones,
+  // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones (13 con «Backup», T-PC4-03),
   // una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
   // Carril C: cada sección como su boceto (SeccionConfig); alta y edición de cuentas en el modal CuentaEditar.
   import { onMount, tick } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
+  import BackupDrive from '../components/configuracion/BackupDrive.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
@@ -28,6 +29,7 @@
   import { hrefSeccionConfiguracion, SECCIONES_CONFIGURACION, seccionConfiguracionDe } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import { crearClienteBackups } from '../lib/backupsApi'
   import { crearClienteCobrosRecibidos } from '../lib/cobrosRecibidos'
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
@@ -50,6 +52,7 @@
   const cobrosApi = crearClienteCobrosRecibidos(api)
   const facturacionApi = crearClienteCobrosFacturacion(api)
   const fiscalApi = crearClienteFiscal(api)
+  const backupsApi = crearClienteBackups(api)
   const audio = crearAudioWeb()
 
   let config = $state<Configuracion | null>(null)
@@ -255,6 +258,8 @@
             <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} {abrirRubros} />
           {:else if seccion === 'tope-anual'}
             <TopeAnual {pedirPin} />
+          {:else if seccion === 'backup'}
+            <BackupDrive backups={backupsApi} {pedirPin} />
           {:else}
             <Flags flags={config.flags} guardar={guardarSeccion} />
           {/if}

@@ -6,7 +6,7 @@
 //   - El menú «Gestión» de la caja suma Cobros recibidos y Facturación pendiente (decisión 4).
 //   - Las pestañas de Productos y Compras son subrutas (#/productos/aumento, #/compras/proveedores…); Esc fuera de un
 //     campo y sin modal vuelve de la subruta a la lista y de la lista a la caja.
-//   - Configuración: 12 secciones en la sub-navegación «Secciones», una por vez; entra por Comercio y la sección
+//   - Configuración: 13 secciones en la sub-navegación «Secciones», una por vez; entra por Comercio y la sección
 //     queda en la ruta (#/configuracion/impresora sobrevive a una recarga).
 //   - El PIN de gestión es la ventanita de la caja (dialog «PIN del Dueño», teclado en pantalla, «Aceptar»): PIN
 //     incorrecto deja la ventanita abierta con role="alert" y no guarda; ✕ y Esc cancelan sin guardar. El envío
@@ -123,7 +123,7 @@ test.describe('gestión: marco y navegación', () => {
 })
 
 test.describe('gestión: Configuración por secciones', () => {
-  test('12 secciones, una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
+  test('13 secciones, una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)

@@ -8,6 +8,7 @@ import {
   fechaHoraFila,
   insigniaBackup,
   motivoSubida,
+  partirAviso,
   segundaLinea,
   tamanoMB,
   tarjetaDrive,
@@ -192,5 +193,15 @@ describe('tarjetaDrive', () => {
   })
   it('REAUTORIZAR: «! Hay que volver a conectar»', () => {
     expect(tarjetaDrive('REAUTORIZAR')).toEqual({ insignia: { tono: 'aviso', texto: '! Hay que volver a conectar' }, subtitulo: '' })
+  })
+})
+
+describe('partirAviso (aviso de una línea: la primera oración en negrita)', () => {
+  it('separa la primera oración', () => {
+    expect(partirAviso('No hay internet. Probá de nuevo.')).toEqual({ negrita: 'No hay internet.', resto: 'Probá de nuevo.' })
+    expect(partirAviso('Google no responde. Probá más tarde.')).toEqual({ negrita: 'Google no responde.', resto: 'Probá más tarde.' })
+  })
+  it('una sola oración: toda en negrita', () => {
+    expect(partirAviso('Revisá los datos.')).toEqual({ negrita: 'Revisá los datos.', resto: '' })
   })
 })
