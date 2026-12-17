@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión de la pantalla (tandas 0–3 hechas) |
-| Próximo paso | aplicar hallazgos de F4 (alcance, dinero, pruebas, caja, disenador), F5 (make test, lint, e2e TODAS), F6 y cierre con el Dueño delegado |
-| Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) |
+| Fase actual | F7 — cerrada |
+| Próximo paso | ninguno |
+| Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) · Cierre de pantalla: APROBADO (Dueño delegado, 2026-12-17) |
 | Commit base | 14243c6 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | frontend (nivel 4, carril c4); backend hecho en modo backend (carril c3) |
-| Riesgo | alto (migración, dinero) |
+| Modo | frontend (nivel 4, carril c4, motor claude); backend hecho en modo backend (carril c3) |
+| Riesgo | alto (migración y dinero en el backend; la pantalla muestra dinero) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 17 artboards, ../pos-rediseno/bocetos/T-PC5-06/ |
-| Revisores | revisor-pruebas (con dinero), revisor-datos; Dueño delegado en el cierre |
+| Revisores | backend: pruebas, datos · pantalla: alcance, dinero, pruebas (6 mutaciones), caja, disenador (2 rondas); Dueño delegado en el cierre |
 
 ## Diferencias para el Dueño (pantalla)
 - Artboard `Rentabilidad` (vitrina «B · Rentabilidad», panel verde y lista con barras) choca con sus 5 hermanos y las decisiones 2 y 4: se programó como los hermanos.
@@ -41,3 +41,5 @@
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 2 retomada de una sesión cortada: ModalComisiones, comisiones(.ts/Api), botón en CuentasCobro; make test-frontend verde (161 archivos, 4211 pruebas). e2e: 11/12 verdes; el del lector usaba «04» (< 4 caracteres, LARGO_MINIMO_LECTURA): pasa a «0412» |
 | 2026-12-17 | Claude Code (carril c4) | F3 | Tanda 2 verde: e2e/comisiones.spec.ts 11 pasan, 1 de capturas saltada (corre con el comparador); el tono de error son 2 osciladores (`OSC_POR_SONIDO`) |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Zona caja tomada; main traído; tanda 3: ítem «Rentabilidad» en Caja y cierres (Vitest 4438 verdes), e2e/rentabilidad.spec.ts 12 verdes + 1 de capturas; specs de caja/menú 63/63; «≈ » con espacio corregido |
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F4–F6 | Revisores alcance, dinero, pruebas, caja, disenador (2 rondas): correcciones aplicadas; make test (Go 105, Vitest 4526, kit 77) y lint verdes; e2e entera 602 pasan, 3 fallas ajenas que pasan solas (18/18) |
+| 2026-12-17 | Dueño delegado (fable) | F7 | Cierre APROBADO (2 correcciones de documentación aplicadas); tilde en el plan |
