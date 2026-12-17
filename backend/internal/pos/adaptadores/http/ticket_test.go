@@ -83,6 +83,7 @@ type api struct {
 	base *db.Base
 	cat  *catservicio.Servicio
 	cont *contservicio.Servicio
+	pos  *posservicio.Servicio
 }
 
 func nuevaAPI(t *testing.T, abrirTurno bool) *api {
@@ -110,7 +111,7 @@ func nuevaAPI(t *testing.T, abrirTurno bool) *api {
 	posSvc := posservicio.Nuevo(b, possqlite.NuevoRepositorio(b), poscont.Nuevo(cont), poscat.Nuevo(cat), r, aud, true)
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, nil))
 	h := servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, nil), nil)
-	a := &api{t: t, h: h, base: b, cat: cat, cont: cont}
+	a := &api{t: t, h: h, base: b, cat: cat, cont: cont, pos: posSvc}
 	if abrirTurno {
 		ctx := sesion.ConDispositivo(t.Context(), cajaPC)
 		if _, err := cont.AbrirTurno(ctx, 2_000_000); err != nil {

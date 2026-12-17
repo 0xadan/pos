@@ -94,7 +94,7 @@ func (s *Servicio) ListarMermas(ctx context.Context, desde, hasta string) ([]dom
 		k := clave{m.ProductoID, m.Tipo}
 		a := acum[k]
 		if a == nil {
-			a = &dominio.MermaProducto{ProductoID: m.ProductoID, Producto: m.Producto, Tipo: m.Tipo}
+			a = &dominio.MermaProducto{ProductoID: m.ProductoID, Producto: m.Producto, Pesable: m.Pesable, Tipo: m.Tipo}
 			acum[k] = a
 		}
 		a.Cantidad += m.Cantidad

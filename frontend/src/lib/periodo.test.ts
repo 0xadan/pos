@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { hoyLocal } from './fecha'
-import { fechaEnAR, PERIODOS_RAPIDOS, periodoElegido, rangoDe, restarDias, rotuloPeriodo } from './periodo'
+import { fechaEnAR, PERIODOS_MES, PERIODOS_RAPIDOS, periodoElegido, periodoElegidoMes, rangoDe, rangoMes, restarDias, rotuloPeriodo } from './periodo'
 
 describe('fechaEnAR', () => {
   it('usa la hora de Buenos Aires (UTC−3), no la de la máquina', () => {
@@ -73,5 +73,50 @@ describe('hoyLocal y PildorasPeriodo', () => {
     const fuente = readFileSync(new URL('../components/marco/PildorasPeriodo.svelte', import.meta.url), 'utf8')
     expect(fuente).toMatch(/hoy = hoyLocal\(\)/)
     expect(fuente).not.toMatch(/new Date\(|getDate\(|toISOString\(/)
+  })
+})
+
+// T-PC5-07 (RF-51): píldoras «Este mes» / «Mes pasado» de Mermas y consumo.
+describe('períodos por mes (RF-51)', () => {
+  it('las píldoras son Este mes y Mes pasado', () => {
+    expect(PERIODOS_MES).toEqual([
+      { id: 'mes', nombre: 'Este mes' },
+      { id: 'mes_pasado', nombre: 'Mes pasado' },
+    ])
+  })
+
+  it('este mes: del 1 a hoy; mes pasado: del 1 al último día', () => {
+    expect(rangoMes('mes', '2026-12-17')).toEqual({ desde: '2026-12-01', hasta: '2026-12-17' })
+    expect(rangoMes('mes_pasado', '2026-12-17')).toEqual({ desde: '2026-11-01', hasta: '2026-11-30' })
+  })
+
+  it('el día 1: este mes es un solo día y el pasado sigue completo', () => {
+    expect(rangoMes('mes', '2026-12-01')).toEqual({ desde: '2026-12-01', hasta: '2026-12-01' })
+    expect(rangoMes('mes_pasado', '2026-12-01')).toEqual({ desde: '2026-11-01', hasta: '2026-11-30' })
+  })
+
+  it('enero: el mes pasado es diciembre del año anterior', () => {
+    expect(rangoMes('mes_pasado', '2027-01-05')).toEqual({ desde: '2026-12-01', hasta: '2026-12-31' })
+  })
+
+  it('bisiesto: marzo de 2028 mira febrero de 29 días; 2027 de 28', () => {
+    expect(rangoMes('mes_pasado', '2028-03-10')).toEqual({ desde: '2028-02-01', hasta: '2028-02-29' })
+    expect(rangoMes('mes_pasado', '2027-03-10')).toEqual({ desde: '2027-02-01', hasta: '2027-02-28' })
+  })
+
+  it('periodoElegidoMes reconoce las dos píldoras y «otro» para el resto', () => {
+    const hoy = '2026-12-17'
+    expect(periodoElegidoMes('2026-12-01', '2026-12-17', hoy)).toBe('mes')
+    expect(periodoElegidoMes('2026-11-01', '2026-11-30', hoy)).toBe('mes_pasado')
+    expect(periodoElegidoMes('2026-12-01', '2026-12-16', hoy)).toBe('otro')
+    expect(periodoElegidoMes('', '', hoy)).toBe('otro')
+  })
+
+  it('el día 1 de un mes, «Este mes» gana (primera que coincide)', () => {
+    expect(periodoElegidoMes('2026-12-01', '2026-12-01', '2026-12-01')).toBe('mes')
+  })
+
+  it('lo de los días no cambia', () => {
+    expect(periodoElegido('2026-12-17', '2026-12-17', '2026-12-17')).toBe('hoy')
   })
 })

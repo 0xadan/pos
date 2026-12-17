@@ -4,7 +4,16 @@
   // fecha que tenía FiltroPeriodo, con los mismos id `{id}-desde` / `{id}-hasta`). Fechas en hora de Buenos
   // Aires (lib/periodo.ts). Reemplazó a FiltroPeriodo.svelte (borrado al integrar T-DIS-04).
   import { hoyLocal } from '../../lib/fecha'
-  import { periodoElegido, PERIODOS_RAPIDOS, rangoDe, type PeriodoRapido } from '../../lib/periodo'
+  import {
+    periodoElegido,
+    periodoElegidoMes,
+    PERIODOS_MES,
+    PERIODOS_RAPIDOS,
+    rangoDe,
+    rangoMes,
+    type PeriodoMes,
+    type PeriodoRapido,
+  } from '../../lib/periodo'
   import Pildoras from './Pildoras.svelte'
 
   interface Props {
@@ -14,16 +23,19 @@
     onCambio?: () => void
     /** Hoy en AAAA-MM-DD (Buenos Aires); se inyecta solo en pruebas. */
     hoy?: string
+    /** 'dias' (Hoy / Ayer / Esta semana, por defecto) o 'meses' (Este mes / Mes pasado, Mermas y consumo). */
+    variante?: 'dias' | 'meses'
   }
-  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal() }: Props = $props()
+  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), variante = 'dias' }: Props = $props()
 
-  const elegido = $derived(periodoElegido(desde, hasta, hoy))
+  const opciones = $derived<readonly { id: string; nombre: string }[]>(variante === 'meses' ? PERIODOS_MES : PERIODOS_RAPIDOS)
+  const elegido = $derived<string>(variante === 'meses' ? periodoElegidoMes(desde, hasta, hoy) : periodoElegido(desde, hasta, hoy))
   // «Otro rango» abierto a mano, o porque el rango no es ninguna píldora.
   let rangoAbierto = $state(false)
   const verRango = $derived(rangoAbierto || elegido === 'otro')
 
-  function elegir(p: PeriodoRapido): void {
-    const r = rangoDe(p, hoy)
+  function elegir(p: string): void {
+    const r = variante === 'meses' ? rangoMes(p as PeriodoMes, hoy) : rangoDe(p as PeriodoRapido, hoy)
     rangoAbierto = false
     if (r.desde === desde && r.hasta === hasta) return
     desde = r.desde
@@ -37,7 +49,7 @@
 
 <div class="flex flex-wrap items-end gap-[0.5em]" data-testid="{id}-periodo">
   <Pildoras
-    opciones={PERIODOS_RAPIDOS}
+    {opciones}
     elegido={elegido === 'otro' || rangoAbierto ? null : elegido}
     onElegir={elegir}
     etiqueta="Período"

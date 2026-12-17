@@ -43,7 +43,7 @@ func (*Repositorio) InsertarMerma(ctx context.Context, q db.Ejecutor, m dominio.
 }
 
 const selectMerma = `SELECT m.id, m.producto_id, p.nombre, m.usuario_id, u.nombre, m.tipo, m.cantidad_milesimas,
-	m.costo_unitario_centavos, m.costo_real, m.motivo, m.fecha_hora
+	m.costo_unitario_centavos, m.costo_real, m.motivo, m.fecha_hora, p.tipo = 'PESABLE'
 	FROM merma_consumo m JOIN producto p ON p.id = m.producto_id JOIN usuario u ON u.id = m.usuario_id`
 
 func leerMerma(sc interface{ Scan(...any) error }) (dominio.MermaConsumo, error) {
@@ -51,11 +51,13 @@ func leerMerma(sc interface{ Scan(...any) error }) (dominio.MermaConsumo, error)
 		m           dominio.MermaConsumo
 		tipo, fecha string
 		real        int
+		pesable     bool
 	)
 	if err := sc.Scan(&m.ID, &m.ProductoID, &m.Producto, &m.UsuarioID, &m.Usuario, &tipo, &m.Cantidad,
-		&m.CostoUnitario, &real, &m.Motivo, &fecha); err != nil {
+		&m.CostoUnitario, &real, &m.Motivo, &fecha, &pesable); err != nil {
 		return m, err
 	}
+	m.Pesable = pesable
 	m.Tipo, m.CostoReal = dominio.TipoMerma(tipo), real == 1
 	var err error
 	if m.FechaHora, err = db.LeerFecha(fecha); err != nil {

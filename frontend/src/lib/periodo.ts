@@ -62,3 +62,29 @@ export function rotuloPeriodo(p: Periodo): string {
   if (p === 'semana') return 'esta semana'
   return 'en el período'
 }
+
+// Mermas y consumo (T-PC5-07, RF-51): períodos por mes. «Este mes» va del 1 a hoy; «Mes pasado», el mes anterior
+// completo (enero mira diciembre del año anterior; febrero bisiesto sale de restar un día al 1.º).
+export type PeriodoMes = 'mes' | 'mes_pasado'
+
+export const PERIODOS_MES: readonly { id: PeriodoMes; nombre: string }[] = [
+  { id: 'mes', nombre: 'Este mes' },
+  { id: 'mes_pasado', nombre: 'Mes pasado' },
+]
+
+/** Rango de una píldora de mes, con `hoy` en AAAA-MM-DD (Buenos Aires). */
+export function rangoMes(p: PeriodoMes, hoy: string): { desde: string; hasta: string } {
+  const primero = `${hoy.slice(0, 7)}-01`
+  if (p === 'mes') return { desde: primero, hasta: hoy }
+  const ultimoDelPasado = restarDias(primero, 1)
+  return { desde: `${ultimoDelPasado.slice(0, 7)}-01`, hasta: ultimoDelPasado }
+}
+
+/** Qué píldora de mes corresponde a `desde`–`hasta` (la primera que coincide); 'otro' si ninguna. */
+export function periodoElegidoMes(desde: string, hasta: string, hoy: string): PeriodoMes | 'otro' {
+  for (const { id } of PERIODOS_MES) {
+    const r = rangoMes(id, hoy)
+    if (r.desde === desde && r.hasta === hasta) return id
+  }
+  return 'otro'
+}

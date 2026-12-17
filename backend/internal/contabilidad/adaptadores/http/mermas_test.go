@@ -169,3 +169,45 @@ func TestMermas_SoloAgregado(t *testing.T) {
 		t.Error("DELETE debería fallar")
 	}
 }
+
+// RF-51: cada baja y cada fila del resumen dicen si el producto es pesable (la pantalla elige kg o unidades).
+func TestMermas_Pesable(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	jamon := a.productoMerma("Jamón cocido", "PESABLE", 40000, 1)
+
+	var c1, c2 struct {
+		Pesable bool  `json:"pesable"`
+		Cant    int64 `json:"cantidad_milesimas"`
+	}
+	_ = json.Unmarshal(a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":3000,"motivo":"x"}`, leche)).quiere(t, 201).cuerpo, &c1)
+	_ = json.Unmarshal(a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":350,"motivo":"x"}`, jamon)).quiere(t, 201).cuerpo, &c2)
+	if c1.Pesable || c1.Cant != 3000 || !c2.Pesable || c2.Cant != 350 {
+		t.Fatalf("201: %+v %+v", c1, c2)
+	}
+	var l struct {
+		Mermas []struct {
+			Producto string `json:"producto"`
+			Pesable  bool   `json:"pesable"`
+		} `json:"mermas"`
+		PorProducto []struct {
+			Producto string `json:"producto"`
+			Pesable  bool   `json:"pesable"`
+			Cant     int64  `json:"cantidad_milesimas"`
+		} `json:"por_producto"`
+	}
+	_ = json.Unmarshal(a.get("/api/mermas").quiere(t, 200).cuerpo, &l)
+	if len(l.Mermas) != 2 || len(l.PorProducto) != 2 {
+		t.Fatalf("listas: %+v", l)
+	}
+	for _, m := range l.Mermas {
+		if m.Pesable != (m.Producto == "Jamón cocido") {
+			t.Fatalf("merma %+v", m)
+		}
+	}
+	for _, p := range l.PorProducto {
+		if p.Pesable != (p.Producto == "Jamón cocido") {
+			t.Fatalf("por_producto %+v", p)
+		}
+	}
+}
