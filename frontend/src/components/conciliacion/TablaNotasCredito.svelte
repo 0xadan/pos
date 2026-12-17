@@ -14,7 +14,7 @@
 
 <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Notas de Crédito" vacia={filas.length === 0} testid="tabla-nc">
   {#snippet vacio()}
-    <EstadoVacio texto="No hubo Notas de Crédito en el mes." testid="nc-vacio" />
+    <EstadoVacio icono="check" texto="No hubo Notas de Crédito en el mes." testid="nc-vacio" />
   {/snippet}
   {#each filas as n (n.comprobanteId)}
     <FilaGestion columnas={COLUMNAS} testid="fila-nc">

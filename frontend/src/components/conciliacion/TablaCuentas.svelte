@@ -16,7 +16,7 @@
 
 <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Última consulta" vacia={filas.length === 0} testid="tabla-cuentas">
   {#snippet vacio()}
-    <EstadoVacio texto="Ninguna cuenta mira los cobros recibidos." testid="cuentas-vacio" />
+    <EstadoVacio texto="Ninguna cuenta mira los cobros recibidos." icono="ninguno" testid="cuentas-vacio" />
   {/snippet}
   {#each filas as c (c.cuentaId)}
     {@const e = estadoConsulta(c)}

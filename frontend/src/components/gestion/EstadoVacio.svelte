@@ -8,8 +8,8 @@
   interface Props {
     texto: string
     ayuda?: string
-    /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros) o 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto). */
-    icono?: 'lista' | 'check' | 'tarjeta' | 'persona'
+    /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros), 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto) o 'ninguno' (solo la frase: un estado de configuración, no un resultado; ConciliacionCuentasVacia). */
+    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'ninguno'
     /** El vacío va en su propia tarjeta (blanca, borde, radio 12) que ocupa el lugar de la lista. */
     tarjeta?: boolean
     children?: Snippet
@@ -32,6 +32,7 @@
     <p class="m-0 text-[1.0588em]" data-testid="vacio-titulo">{texto}</p>
   {:else}
   <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em]" data-testid="vacio-titulo">
+    {#if icono !== 'ninguno'}
     <svg
       class="size-[1.5556em] shrink-0 text-tinta-3"
       viewBox="0 0 24 24"
@@ -50,6 +51,7 @@
           rx="2"
         ></rect><path d="M3 10h18M7 15h4"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
     </svg>
+    {/if}
     {texto}
   </p>
   {/if}

@@ -15,7 +15,7 @@
 
 <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Facturado en otro mes" vacia={filas.length === 0} testid="tabla-otro-mes">
   {#snippet vacio()}
-    <EstadoVacio texto="Nada facturado en otro mes." testid="otro-mes-vacio" />
+    <EstadoVacio icono="check" texto="Nada facturado en otro mes." testid="otro-mes-vacio" />
   {/snippet}
   {#each filas as f, n (n)}
     <FilaGestion columnas={COLUMNAS} testid="fila-otro-mes">

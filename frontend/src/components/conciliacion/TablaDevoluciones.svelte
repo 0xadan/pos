@@ -25,7 +25,7 @@
 
 <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Devoluciones" vacia={filas.length === 0} testid="tabla-devoluciones">
   {#snippet vacio()}
-    <EstadoVacio texto="No hubo devoluciones en el mes." testid="devoluciones-vacio" />
+    <EstadoVacio icono="check" texto="No hubo devoluciones en el mes." testid="devoluciones-vacio" />
   {/snippet}
   {#each filas as d (d.id)}
     {@const e = estadoDevolucion(d)}
