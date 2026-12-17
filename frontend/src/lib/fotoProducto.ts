@@ -72,3 +72,10 @@ export function efectoError(codigo: string): 'sinFondo' | 'tope' | null {
   if (codigo === 'tope_quitar_fondo') return 'tope'
   return null
 }
+
+/** Parte un mensaje en la primera oración (en negrita) y el resto, cortando en el primer «. ». */
+export function partirAviso(texto: string): { fuerte: string; resto: string } {
+  const i = texto.indexOf('. ')
+  if (i < 0) return { fuerte: texto, resto: '' }
+  return { fuerte: texto.slice(0, i + 1), resto: texto.slice(i + 2).trim() }
+}

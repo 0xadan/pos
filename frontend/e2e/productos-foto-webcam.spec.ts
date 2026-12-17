@@ -20,6 +20,7 @@ let productoId = 0
 
 async function cap(page: Page, nombre: string): Promise<void> {
   if (CARPETA === '') return
+  await page.mouse.move(0, 0)
   await page.evaluate(async () => document.fonts.ready)
   await page.waitForTimeout(400)
   await page.screenshot({ path: `${CARPETA}/${nombre}.png` })

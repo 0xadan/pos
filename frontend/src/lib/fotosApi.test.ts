@@ -85,7 +85,7 @@ describe('fotosApi: cada error del contrato llega como ErrorApi con su código y
     ['502 ia_clave_rechazada', 502, 'ia_clave_rechazada', 'La IA rechazó la clave. Revisala en Configuración.', 'quitarFondo'],
     ['502 ia_respuesta_invalida', 502, 'ia_respuesta_invalida', 'La IA contestó algo que no se entendió. Probá de nuevo.', 'quitarFondo'],
     ['503', 503, 'ia_no_disponible', 'No se pudo conectar con la IA. Probá más tarde.', 'quitarFondo'],
-    ['403', 403, 'sin_permiso', 'Solo el Dueño puede hacer esto.', 'quitarFondo'],
+    ['403', 403, 'sin_permiso', 'Esto lo puede hacer solo el Dueño.', 'quitarFondo'],
     ['429', 429, 'tope_quitar_fondo', 'Llegaste al tope de fondos quitados de hoy. Probá mañana.', 'quitarFondo'],
   ]
   it.each(CASOS)('%s', async (_n, estado, codigo, mensaje, accion) => {

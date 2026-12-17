@@ -32,7 +32,7 @@
   import { operador } from '../../stores/operador.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
-  import type { AvisoFoto } from '../../lib/fotoProducto'
+  import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
 
   interface Props {
     productoId: number | null
@@ -281,7 +281,8 @@
     <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
   {/if}
   {#if avisoFoto}
-    <AvisoGestion tono={avisoFoto.tono} texto={avisoFoto.texto} testid="foto-aviso" onCerrar={() => (avisoFoto = null)} />
+    {@const partes = partirAviso(avisoFoto.texto)}
+    <AvisoGestion tono={avisoFoto.tono} texto={partes.fuerte} resto={partes.resto} testid="foto-aviso" onCerrar={() => (avisoFoto = null)} />
   {/if}
 {/snippet}
 

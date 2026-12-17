@@ -21,6 +21,7 @@ let cajeroId = 0
 
 async function cap(page: Page, nombre: string): Promise<void> {
   if (CARPETA === '') return
+  await page.mouse.move(0, 0)
   await page.evaluate(async () => document.fonts.ready)
   await page.waitForTimeout(300)
   await page.screenshot({ path: `${CARPETA}/${nombre}.png` })
@@ -223,10 +224,10 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
   await expect(page.getByTestId('foto-quitar-fondo')).toBeEnabled()
   await expect(page.getByTestId('foto-tope')).toHaveCount(0)
   await page.route('**/api/productos/*/foto/quitar-fondo', (r) =>
-    r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify(err('sin_permiso', 'Solo el Dueño puede hacer esto.')) }),
+    r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify(err('sin_permiso', 'Esto lo puede hacer solo el Dueño.')) }),
   )
   await page.getByTestId('foto-quitar-fondo').click()
-  await expect(aviso(page)).toHaveText(/Solo el Dueño puede hacer esto\./)
+  await expect(aviso(page)).toHaveText(/Esto lo puede hacer solo el Dueño\./)
   await expect(aviso(page)).toHaveAttribute('data-tono', 'error')
 })
 
@@ -257,11 +258,11 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
 
   await page.route('**/api/productos/*/foto', (r) =>
     r.request().method() === 'POST'
-      ? r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify(err('sin_permiso', 'Solo el Dueño puede hacer esto.')) })
+      ? r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify(err('sin_permiso', 'Esto lo puede hacer solo el Dueño.')) })
       : r.fallback(),
   )
   await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'otra.png', 'image/png'))
-  await expect(aviso(page)).toHaveText(/Solo el Dueño puede hacer esto\./)
+  await expect(aviso(page)).toHaveText(/Esto lo puede hacer solo el Dueño\./)
   await cap(page, 'ProductoFotoSinPermiso')
 })
 

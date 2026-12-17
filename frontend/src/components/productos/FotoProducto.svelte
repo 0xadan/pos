@@ -133,11 +133,11 @@
   }
 </script>
 
-<section class="flex w-[18.75em] shrink-0 flex-col gap-[0.5em] rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" aria-labelledby="titulo-foto" data-testid="foto-producto">
-  <h2 id="titulo-foto" class="etiqueta-campo">Foto</h2>
+<section class="flex w-[18.75em] shrink-0 flex-col gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" aria-labelledby="titulo-foto" data-testid="foto-producto">
+  <h2 id="titulo-foto" class="etiqueta-campo !-mb-[0.4615em]">Foto</h2>
   {#if mostrarImagen}
     <img
-      class="h-[9.375em] w-full rounded-[0.5em] bg-superficie-2 object-contain"
+      class="h-[9.375em] w-full rounded-[0.75em] {sinFondo ? 'border border-borde bg-superficie object-contain' : 'object-cover'}"
       src={fotoUrl}
       alt="Foto del producto"
       draggable="false"
@@ -145,7 +145,7 @@
       onerror={() => (urlRota = fotoUrl)}
     />
   {:else}
-    <div class="flex h-[9.375em] w-full flex-col items-center justify-center gap-[0.5em] rounded-[0.5em] bg-fondo text-tinta-2" data-testid="foto-vacia">
+    <div class="flex h-[9.375em] w-full flex-col items-center justify-center gap-[0.5em] rounded-[0.75em] bg-fondo text-tinta-2" data-testid="foto-vacia">
       <svg aria-hidden="true" class="size-[1.5em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m21 15-4.5-4.5L6 21" />
       </svg>
@@ -154,12 +154,13 @@
   {/if}
 
   {#if est.espera}
-    <div class="flex items-center gap-[0.75em] rounded-[0.5em] border border-info-borde bg-info-fondo px-[0.75em] py-[0.5em] text-info-texto" role="status" data-testid="foto-esperando">
-      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-info-fuerte pb-[0.2em] font-black text-white">…</span>
-      <div class="min-w-0 text-[0.875em]"><div class="font-bold">Quitando el fondo…</div><div>Puede tardar 45 segundos.</div></div>
+    <div class="flex items-center gap-[0.625em] rounded-[0.75em] border border-info-borde bg-info-fondo px-[0.75em] py-[0.625em] text-info-texto" role="status" data-testid="foto-esperando">
+      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-foco pb-[0.2em] font-black text-white">…</span>
+      <div class="min-w-0 text-[0.875em]"><div class="text-[1.0714em] font-bold">Quitando el fondo…</div><div>Puede tardar 45 segundos.</div></div>
     </div>
   {/if}
 
+  <div class="flex flex-col gap-[0.5em]">
   <button type="button" class="boton-fila w-full" disabled={est.subir.deshabilitado} data-testid="foto-subir" onclick={elegirArchivo}>Subir foto</button>
   <button type="button" class="boton-fila w-full" disabled={est.webcam.deshabilitado} data-testid="foto-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la webcam</button>
   {#if est.quitarFondo.visible || est.quitar.visible}
@@ -178,11 +179,12 @@
       {/if}
     </div>
   {/if}
+  </div>
   {#if est.lineaGoogle}
     <p class="m-0 text-[0.875em] text-tinta-2" data-testid="foto-aviso-google">{TEXTO_LINEA_GOOGLE}</p>
   {/if}
   {#if est.avisoTope}
-    <div class="flex items-center gap-[0.75em] rounded-[0.5em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-aviso-texto" role="status" data-testid="foto-tope">
+    <div class="flex items-start gap-[0.625em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.625em] text-aviso-texto" role="status" data-testid="foto-tope">
       <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
       <p class="m-0 min-w-0 text-[0.875em]"><b>{TEXTO_TOPE_FONDO}</b> {TEXTO_TOPE_FONDO_DETALLE}</p>
     </div>

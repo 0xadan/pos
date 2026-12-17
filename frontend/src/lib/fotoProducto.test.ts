@@ -2,7 +2,7 @@
 // deshabilitados, qué línea va debajo) y los avisos de error.
 import { describe, expect, it } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
-import { avisoDeErrorFoto, efectoError, estadoTarjetaFoto, type EntradaTarjetaFoto } from './fotoProducto'
+import { avisoDeErrorFoto, efectoError, partirAviso, estadoTarjetaFoto, type EntradaTarjetaFoto } from './fotoProducto'
 
 const FOTO = '/api/productos/12/foto?v=ab12'
 const base: EntradaTarjetaFoto = { fotoUrl: FOTO, esDueno: true, esperando: false, sinFondo: false, tope: false }
@@ -101,5 +101,16 @@ describe('efectoError', () => {
     expect(efectoError('tope_quitar_fondo')).toBe('tope')
     expect(efectoError('ia_no_disponible')).toBeNull()
     expect(efectoError('quitando_fondo')).toBeNull()
+  })
+})
+
+describe('partirAviso', () => {
+  it('la primera oración va en negrita y el resto aparte', () => {
+    expect(partirAviso('No se pudo conectar con la IA. Probá más tarde.')).toEqual({ fuerte: 'No se pudo conectar con la IA.', resto: 'Probá más tarde.' })
+    expect(partirAviso('La foto pesa más de 5 MB. Elegí una más liviana.')).toEqual({ fuerte: 'La foto pesa más de 5 MB.', resto: 'Elegí una más liviana.' })
+  })
+  it('una sola oración queda entera; sin punto final también', () => {
+    expect(partirAviso('Esto lo puede hacer solo el Dueño.')).toEqual({ fuerte: 'Esto lo puede hacer solo el Dueño.', resto: '' })
+    expect(partirAviso('Sin conexión con el sistema')).toEqual({ fuerte: 'Sin conexión con el sistema', resto: '' })
   })
 })

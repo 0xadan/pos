@@ -23,7 +23,7 @@
 <svelte:window onkeydown={alTeclear} />
 
 <MarcoModal titulo="¿Quitar la foto?" idTitulo="titulo-quitar-foto" {onCerrar} ariaCerrar="Cancelar" tamano="h-[28.75em] max-w-[40em]" testid="modal-quitar-foto" claseCuerpo="flex items-center justify-center px-[1.5em] py-[1.25em]">
-  <img class="h-full max-h-[16.25em] w-[21.75em] max-w-full rounded-[0.75em] bg-superficie-2 object-contain" src={fotoUrl} alt="Foto a quitar" draggable="false" />
+  <img class="h-[16.25em] w-[21.6875em] max-w-full rounded-[0.75em] object-cover" src={fotoUrl} alt="Foto a quitar" draggable="false" />
   {#snippet pie()}
     <button type="button" class="boton-peligro !h-[3.3333em]" onclick={onConfirmar}>Quitar foto</button>
   {/snippet}

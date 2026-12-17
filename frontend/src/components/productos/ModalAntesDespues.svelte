@@ -26,11 +26,11 @@
   <div class="grid min-h-0 flex-1 grid-cols-2 gap-[1em]">
     <div class="flex min-h-0 min-w-0 flex-col">
       <span class="etiqueta-campo">Antes</span>
-      <img class="min-h-0 w-full flex-1 rounded-[0.5em] bg-superficie-2 object-contain" src={antes} alt="Foto con fondo" draggable="false" data-testid="foto-antes" />
+      <img class="min-h-0 w-full flex-1 rounded-[0.75em] object-cover" src={antes} alt="Foto con fondo" draggable="false" data-testid="foto-antes" />
     </div>
     <div class="flex min-h-0 min-w-0 flex-col">
       <span class="etiqueta-campo">Después</span>
-      <img class="min-h-0 w-full flex-1 rounded-[0.5em] border border-borde bg-white object-contain" src={despues} alt="Foto sin fondo" draggable="false" data-testid="foto-despues" />
+      <img class="min-h-0 w-full flex-1 rounded-[0.75em] border border-borde bg-white object-contain" src={despues} alt="Foto sin fondo" draggable="false" data-testid="foto-despues" />
     </div>
   </div>
   {#snippet pie()}

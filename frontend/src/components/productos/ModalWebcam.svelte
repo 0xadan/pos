@@ -83,22 +83,22 @@
   claseCuerpo="flex flex-col px-[1.5em] py-[1.25em]"
 >
   {#if estado === 'sin_camara'}
-    <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.75em] rounded-[0.75em] bg-fondo" data-testid="webcam-sin-camara">
-      <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-aviso text-[1.5em] font-black text-white">!</span>
-      <p class="m-0 text-[1.375em] font-bold">No se encontró la cámara</p>
+    <div class="flex min-h-0 flex-1 flex-col items-center justify-center rounded-[0.875em] bg-fondo" data-testid="webcam-sin-camara">
+      <span aria-hidden="true" class="mb-[0.75em] flex size-[4em] items-center justify-center rounded-full bg-aviso text-[1.875em] font-black text-white">!</span>
+      <p class="m-0 mb-[1.25em] text-[1.5em] font-bold">No se encontró la cámara</p>
       <div class="flex gap-[0.75em]">
-        <button type="button" class="boton-fila" onclick={() => void abrir()}>Reintentar</button>
-        <button type="button" class="boton-fila" onclick={onSubirArchivo}>Subir foto</button>
+        <button type="button" class="boton-fila !h-[3.2em] !rounded-[0.6667em] !px-[1.2em] !text-[0.9375em]" onclick={() => void abrir()}>Reintentar</button>
+        <button type="button" class="boton-fila !h-[3.2em] !rounded-[0.6667em] !px-[1.2em] !text-[0.9375em]" onclick={onSubirArchivo}>Subir foto</button>
       </div>
     </div>
   {:else}
-    <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[0.75em] bg-marca" aria-busy={estado === 'abriendo'}>
+    <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[0.875em] bg-marca" aria-busy={estado === 'abriendo'}>
       {#if estado === 'lista'}
         <video bind:this={video} class="aspect-[4/3] h-full object-cover" autoplay muted playsinline aria-label="Vista de la cámara"></video>
       {/if}
     </div>
   {/if}
   {#snippet pie()}
-    <button type="button" class="boton-primario" disabled={estado !== 'lista' || sacando} data-testid="webcam-sacar" onclick={() => void sacar()}>Sacar</button>
+    <button type="button" class="boton-primario disabled:!bg-superficie-2 disabled:!text-tinta-3 disabled:!opacity-100" disabled={estado !== 'lista' || sacando} data-testid="webcam-sacar" onclick={() => void sacar()}>Sacar</button>
   {/snippet}
 </MarcoModal>
