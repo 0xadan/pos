@@ -69,6 +69,25 @@ export function urlWhatsAppSaldo(
   return urlWhatsApp(telefono, texto)
 }
 
+/** CP-63: recordatorio de saldo; con vencido > 0 suma «Tu cuenta tiene $X vencidos.». */
+export function urlWhatsAppRecordatorio(
+  telefono: string | null | undefined,
+  nombre: string,
+  saldoCentavos: number,
+  vencidoCentavos: number | null | undefined,
+): string | null {
+  exigirEnteroSeguro(saldoCentavos, 'saldoCentavos')
+  if (vencidoCentavos === null || vencidoCentavos === undefined || vencidoCentavos === 0) {
+    return urlWhatsAppSaldo(telefono, nombre, saldoCentavos)
+  }
+  exigirEnteroSeguro(vencidoCentavos, 'vencidoCentavos')
+  if (vencidoCentavos < 0) return urlWhatsAppSaldo(telefono, nombre, saldoCentavos)
+  const texto =
+    `Hola ${nombre.trim()}, te recordamos tu saldo actual en cuenta corriente: ${formatearPantalla(saldoCentavos)}. ` +
+    `Tu cuenta tiene ${formatearPantalla(vencidoCentavos)} vencidos.`
+  return urlWhatsApp(telefono, texto)
+}
+
 export function urlWhatsAppPago(
   telefono: string | null | undefined,
   nombre: string,

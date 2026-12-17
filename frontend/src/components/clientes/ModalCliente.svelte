@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
+  import { indicacionPlazo, MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -13,11 +14,13 @@
     /** null: alta. */
     cliente: Cliente | null
     clientesApi: ClienteClientesApi
+    /** Plazo general en días, para la indicación del campo vacío (null: no se sabe). */
+    plazoGeneralDias?: number | null
     /** Se guardó, se dio de baja o se reactivó. */
     alGuardar: () => void
     alCerrar: () => void
   }
-  let { cliente, clientesApi, alGuardar, alCerrar }: Props = $props()
+  let { cliente, clientesApi, plazoGeneralDias = null, alGuardar, alCerrar }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   const editando = cliente
@@ -25,6 +28,8 @@
   let telefono = $state(editando?.telefono ?? '')
   let docNro = $state(editando?.docNro ?? '')
   let limite = $state(editando ? centavosAEntrada(editando.limiteCentavos) : '')
+  let plazo = $state(editando?.plazoDias != null ? String(editando.plazoDias) : '')
+  let errorPlazo = $state<string | null>(null)
   let saldoInicial = $state('')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
@@ -43,7 +48,9 @@
       await accion()
       alGuardar()
     } catch (e) {
-      error = mensaje(e)
+      const m = mensaje(e)
+      if (m === MENSAJE_PLAZO) errorPlazo = m
+      else error = m
     } finally {
       ocupado = false
     }
@@ -60,6 +67,7 @@
   function guardar(ev?: SubmitEvent): void {
     ev?.preventDefault()
     error = null
+    errorPlazo = null
     const n = nombre.trim()
     if (n === '') {
       error = 'Ingresá el nombre del cliente.'
@@ -74,6 +82,11 @@
       }
       limiteCentavos = l
     }
+    const pz = parsearPlazo(plazo)
+    if (!pz.ok) {
+      errorPlazo = pz.error
+      return
+    }
     let saldoInicialCentavos = 0
     if (editando === null && saldoInicial.trim() !== '') {
       const s = parsearCentavos(sinComaFinal(saldoInicial))
@@ -87,8 +100,8 @@
     const doc = docNro.trim() === '' ? null : docNro.trim()
     void ejecutar(() =>
       editando === null
-        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, limiteCentavos, saldoInicialCentavos })
-        : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos }),
+        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, limiteCentavos, saldoInicialCentavos, plazoDias: pz.valor })
+        : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos, plazoDias: pz.valor }),
     )
   }
 
@@ -138,6 +151,23 @@
         <label class="etiqueta-campo" for="cli-saldo-inicial">Saldo inicial</label>
         <input id="cli-saldo-inicial" value={formatearEntrada(saldoInicial)} oninput={(ev) => (saldoInicial = monto(ev))} class="{CAMPO} text-right" type="text" inputmode="decimal" autocomplete="off" placeholder="0" />
       </div>
+    {/if}
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="cli-plazo">Plazo de pago (días)</label>
+      <input
+        id="cli-plazo"
+        bind:value={plazo}
+        class="{CAMPO} text-right {errorPlazo ? 'border-error!' : ''}"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder={indicacionPlazo(plazoGeneralDias)}
+        aria-invalid={errorPlazo ? 'true' : undefined}
+        aria-describedby={errorPlazo ? 'cli-plazo-error' : undefined}
+      />
+    </div>
+    {#if errorPlazo}
+      <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="col-span-2 -mt-[0.375em] text-[0.875em] font-semibold text-error">✕ {errorPlazo}</p>
     {/if}
   </form>
   {#if error}

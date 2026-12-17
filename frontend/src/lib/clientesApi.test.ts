@@ -48,6 +48,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
 import { crearClienteClientesApi } from './clientesApi'
 import { crearClienteTicket } from './ticket'
+import fixtureAntiguedad from './fixtures/clienteAntiguedad.json'
 
 const CLIENTE_JSON = {
   id: 7,
@@ -347,5 +348,98 @@ describe('clientesApi: obtenerFeatures con modos de impresión (RF-47)', () => {
 
     const eDef = await capturar(api.obtenerFeatures())
     expect(eDef.codigo).toBe('error_interno')
+  })
+})
+
+// RF-86, CP-62, HU-07 @PC-4 (T-PC4-07, tanda 1): antigüedad y plazo del cliente, rutas de deudores y plazo en el PUT.
+describe('clientesApi: antigüedad y plazo (RF-86, CP-62)', () => {
+  const ANT = fixtureAntiguedad.cliente
+
+  it('mapea la forma exacta del backend: 300000 / 300000 / 0, vencido 300000, 40 días, plazo null y efectivo 30', async () => {
+    const f = fetchFalso(respuesta(200, { cliente: ANT }))
+    const c = await clientesApi(f).obtener(7)
+    expect(c.saldoCentavos).toBe(600_000)
+    expect(c.plazoDias).toBeNull()
+    expect(c.plazoEfectivoDias).toBe(30)
+    expect(c.antiguedad).toEqual({
+      tramo0a30Centavos: 300_000,
+      tramo31a60Centavos: 300_000,
+      tramoMas60Centavos: 0,
+      vencidoCentavos: 300_000,
+      diasDeudaMasVieja: 40,
+      deudaMasViejaDesde: '2026-11-01T12:00:00.000Z',
+    })
+  })
+
+  it('con plazo propio 45 lo trae en plazoDias', async () => {
+    const f = fetchFalso(respuesta(200, { cliente: { ...ANT, plazo_dias: 45, plazo_efectivo_dias: 45 } }))
+    const c = await clientesApi(f).obtener(7)
+    expect(c.plazoDias).toBe(45)
+    expect(c.plazoEfectivoDias).toBe(45)
+  })
+
+  it('antigüedad inválida (b): sin el objeto, sin un campo o con tramos que no suman el saldo da null', async () => {
+    const { antiguedad: _quitada, ...sinAnt } = ANT
+    const { dias_deuda_mas_vieja: _d, ...sinDias } = ANT.antiguedad
+    const casos = [
+      sinAnt,
+      { ...ANT, antiguedad: sinDias },
+      { ...ANT, antiguedad: { ...ANT.antiguedad, tramo_mas_60_centavos: 1 } },
+      { ...ANT, antiguedad: { ...ANT.antiguedad, vencido_centavos: -1 } },
+      { ...ANT, antiguedad: { ...ANT.antiguedad, vencido_centavos: 600_001 } },
+    ]
+    for (const cuerpo of casos) {
+      const c = await clientesApi(fetchFalso(respuesta(200, { cliente: cuerpo }))).obtener(7)
+      expect(c.antiguedad).toBeNull()
+    }
+  })
+
+  it('listarDeudores() y listarDeudores(0) piden exactamente la ruta de hoy', async () => {
+    const f = fetchFalso(respuesta(200, { deudores: [] }), respuesta(200, { deudores: [] }))
+    const api = clientesApi(f)
+    await api.listarDeudores()
+    await api.listarDeudores(0)
+    expect(f.mock.calls[0][0]).toBe('/api/clientes/deudores')
+    expect(f.mock.calls[1][0]).toBe('/api/clientes/deudores')
+  })
+
+  it('listarDeudores(31, antiguedad) y (0, saldo) arman min_dias y orden', async () => {
+    const f = fetchFalso(respuesta(200, { deudores: [] }), respuesta(200, { deudores: [] }))
+    const api = clientesApi(f)
+    await api.listarDeudores(31, 'antiguedad')
+    await api.listarDeudores(0, 'saldo')
+    expect(f.mock.calls[0][0]).toBe('/api/clientes/deudores?min_dias=31&orden=antiguedad')
+    expect(f.mock.calls[1][0]).toBe('/api/clientes/deudores?orden=saldo')
+  })
+
+  it('actualizar: sin plazoDias no manda la clave; null manda plazo_dias null; 45 manda 45', async () => {
+    const f = fetchFalso(respuesta(200, { cliente: ANT }), respuesta(200, { cliente: ANT }), respuesta(200, { cliente: ANT }))
+    const api = clientesApi(f)
+    const base = { nombre: 'Juan Pérez', limiteCentavos: 2_000_000 }
+    await api.actualizar(7, base)
+    await api.actualizar(7, { ...base, plazoDias: null })
+    await api.actualizar(7, { ...base, plazoDias: 45 })
+    const cuerpo = (i: number) => JSON.parse(String(f.mock.calls[i][1]?.body)) as Record<string, unknown>
+    expect('plazo_dias' in cuerpo(0)).toBe(false)
+    expect(cuerpo(1).plazo_dias).toBeNull()
+    expect(cuerpo(2).plazo_dias).toBe(45)
+  })
+
+  it('crear con plazoDias 60 manda plazo_dias 60', async () => {
+    const f = fetchFalso(respuesta(201, { cliente: ANT }))
+    await clientesApi(f).crear({ nombre: 'Juan Pérez', limiteCentavos: 0, plazoDias: 60 })
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body)).plazo_dias).toBe(60)
+  })
+
+  it('plazo 0 y 366 tiran el error sin pedir (actualizar y crear)', async () => {
+    const f = fetchFalso()
+    const api = clientesApi(f)
+    for (const plazoDias of [0, 366]) {
+      const e1 = await capturar(api.actualizar(7, { nombre: 'Juan', limiteCentavos: 0, plazoDias }))
+      expect(e1.message).toBe('El plazo de pago tiene que estar entre 1 y 365 días.')
+      const e2 = await capturar(api.crear({ nombre: 'Juan', limiteCentavos: 0, plazoDias }))
+      expect(e2.message).toBe('El plazo de pago tiene que estar entre 1 y 365 días.')
+    }
+    expect(f).not.toHaveBeenCalled()
   })
 })

@@ -22,6 +22,21 @@ export interface Cliente {
   createdAt: string
   updatedAt: string
   deletedAt: string | null
+  /** RF-86: plazo propio en días (null = usa el general). */
+  plazoDias: number | null
+  /** RF-86: plazo que rige hoy (propio o general). */
+  plazoEfectivoDias: number | null
+  /** RF-86, CP-62: null si el backend no la manda o no es coherente con el saldo. */
+  antiguedad: Antiguedad | null
+}
+
+export interface Antiguedad {
+  tramo0a30Centavos: number
+  tramo31a60Centavos: number
+  tramoMas60Centavos: number
+  vencidoCentavos: number
+  diasDeudaMasVieja: number
+  deudaMasViejaDesde: string
 }
 
 export interface MovimientoCC {
@@ -96,6 +111,8 @@ export interface PedidoCrearCliente {
   docNro?: string | null
   limiteCentavos: number
   saldoInicialCentavos?: number
+  /** Ausente no se manda; null = plazo general; 1 a 365. */
+  plazoDias?: number | null
 }
 
 export interface PedidoActualizarCliente {
@@ -103,6 +120,7 @@ export interface PedidoActualizarCliente {
   telefono?: string | null
   docNro?: string | null
   limiteCentavos: number
+  plazoDias?: number | null
 }
 
 export interface PedidoCobroCC {
@@ -138,7 +156,7 @@ export interface ClienteClientesApi {
   darDeBaja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
   listarMovimientos(id: number): Promise<ResultadoMovimientosCliente>
-  listarDeudores(minDias?: number): Promise<Deudor[]>
+  listarDeudores(minDias?: number, orden?: 'saldo' | 'antiguedad'): Promise<Deudor[]>
   registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
 }
 
@@ -154,6 +172,9 @@ interface ClienteJSON {
   created_at: string
   updated_at: string
   deleted_at: string | null
+  plazo_dias?: number | null
+  plazo_efectivo_dias?: number | null
+  antiguedad?: Record<string, unknown> | null
 }
 
 interface MovimientoCCJSON {
@@ -209,6 +230,39 @@ interface CobroCCJSON {
   saldo_actual_centavos: number
 }
 
+const MSG_PLAZO = 'El plazo de pago tiene que estar entre 1 y 365 días.'
+
+function entero(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v)
+}
+
+/** Antigüedad coherente con el saldo; si no, null (nunca «al día» con ceros inventados). */
+function mapearAntiguedad(a: Record<string, unknown> | null | undefined, saldo: number): Antiguedad | null {
+  if (a === null || a === undefined || typeof a !== 'object') return null
+  const t0 = a.tramo_0_30_centavos
+  const t31 = a.tramo_31_60_centavos
+  const t61 = a.tramo_mas_60_centavos
+  const venc = a.vencido_centavos
+  const dias = a.dias_deuda_mas_vieja
+  const desde = a.deuda_mas_vieja_desde
+  if (!entero(t0) || !entero(t31) || !entero(t61) || !entero(venc) || !entero(dias)) return null
+  if (typeof desde !== 'string' && desde !== null && desde !== undefined) return null
+  if (saldo > 0 && (t0 + t31 + t61 !== saldo || venc < 0 || venc > saldo)) return null
+  return {
+    tramo0a30Centavos: t0,
+    tramo31a60Centavos: t31,
+    tramoMas60Centavos: t61,
+    vencidoCentavos: venc,
+    diasDeudaMasVieja: dias,
+    deudaMasViejaDesde: typeof desde === 'string' ? desde : '',
+  }
+}
+
+function validarPlazo(p: number | null | undefined): void {
+  if (p === undefined || p === null) return
+  exigirEnteroEnRango(p, 1, 365, MSG_PLAZO)
+}
+
 function mapearCliente(c: ClienteJSON): Cliente {
   return {
     id: c.id,
@@ -222,6 +276,9 @@ function mapearCliente(c: ClienteJSON): Cliente {
     createdAt: c.created_at,
     updatedAt: c.updated_at,
     deletedAt: c.deleted_at,
+    plazoDias: c.plazo_dias ?? null,
+    plazoEfectivoDias: c.plazo_efectivo_dias ?? null,
+    antiguedad: mapearAntiguedad(c.antiguedad, c.saldo_centavos),
   }
 }
 
@@ -357,9 +414,11 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       const base = validarDatosBase(p)
       const saldoInicial = p.saldoInicialCentavos ?? 0
       exigirEnteroEnRango(saldoInicial, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá un saldo inicial válido.')
+      validarPlazo(p.plazoDias)
       const r = await api.pedir<{ cliente: ClienteJSON }>('POST', '/api/clientes', {
         ...base,
         saldo_inicial_centavos: saldoInicial,
+        ...(p.plazoDias !== undefined ? { plazo_dias: p.plazoDias } : {}),
       })
       return mapearCliente(r.cliente)
     },
@@ -367,7 +426,9 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
     async actualizar(id, p) {
       exigirId(id)
       const base = validarDatosBase(p)
-      const r = await api.pedir<{ cliente: ClienteJSON }>('PUT', `/api/clientes/${id}`, base)
+      validarPlazo(p.plazoDias)
+      const cuerpo = p.plazoDias !== undefined ? { ...base, plazo_dias: p.plazoDias } : base
+      const r = await api.pedir<{ cliente: ClienteJSON }>('PUT', `/api/clientes/${id}`, cuerpo)
       return mapearCliente(r.cliente)
     },
 
@@ -393,9 +454,13 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       }
     },
 
-    async listarDeudores(minDias = 0) {
+    async listarDeudores(minDias = 0, orden) {
       exigirEnteroEnRango(minDias, 0, 100_000, 'Los días mínimos no son válidos.')
-      const ruta = minDias > 0 ? `/api/clientes/deudores?min_dias=${minDias}` : '/api/clientes/deudores'
+      const params = new URLSearchParams()
+      if (minDias > 0) params.set('min_dias', String(minDias))
+      if (orden !== undefined) params.set('orden', orden)
+      const qs = params.toString()
+      const ruta = qs === '' ? '/api/clientes/deudores' : `/api/clientes/deudores?${qs}`
       const r = await api.pedir<{ deudores: DeudorJSON[] }>('GET', ruta)
       return r.deudores.map((d) => ({
         cliente: mapearCliente(d.cliente),

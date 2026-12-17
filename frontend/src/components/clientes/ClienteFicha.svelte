@@ -8,7 +8,7 @@
   import { columnasMovimiento, fechaHoraCorta, tarjetasCuenta, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
-  import { urlWhatsAppPago, urlWhatsAppSaldo } from '../../lib/whatsapp'
+  import { urlWhatsAppPago, urlWhatsAppRecordatorio } from '../../lib/whatsapp'
   import { turno } from '../../stores/turno.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -37,10 +37,11 @@
   let cobrando = $state(false)
   let ultimoCobro = $state<ResultadoCobroCC | null>(null)
 
+  const plazoGeneralDias = $derived(cliente !== null && cliente.plazoDias === null ? cliente.plazoEfectivoDias : null)
   const tarjetas = $derived(cliente ? tarjetasCuenta(cliente) : [])
   const turnoAbierto = $derived(turno.estado.carga === 'abierto')
   const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
-  const urlSaldo = $derived(cliente && debe ? urlWhatsAppSaldo(cliente.telefono, cliente.nombre, cliente.saldoCentavos) : null)
+  const urlSaldo = $derived(cliente && debe ? urlWhatsAppRecordatorio(cliente.telefono, cliente.nombre, cliente.saldoCentavos, cliente.antiguedad?.vencidoCentavos) : null)
   // Lienzo ClienteFicha: solo «Clientes › Movimientos de la cuenta» (relevamiento completo 43); el teléfono y el
   // DNI/CUIT se ven y se cambian en «Editar», como el lienzo, que no los muestra en la cuenta.
   const miga = [{ texto: 'Clientes', href: hrefGestion('clientes') }, { texto: 'Movimientos de la cuenta' }]
@@ -52,8 +53,9 @@
 
   async function cargar(): Promise<void> {
     try {
-      const r = await clientesApi.listarMovimientos(id)
-      cliente = r.cliente
+      // El cliente sale de GET /api/clientes/{id} (con antigüedad y plazo); los movimientos, de su propia ruta.
+      const [r, c] = await Promise.all([clientesApi.listarMovimientos(id), clientesApi.obtener(id)])
+      cliente = c
       movimientos = r.movimientos
       error = null
     } catch (e) {
@@ -147,6 +149,7 @@
   <ModalCliente
     {cliente}
     {clientesApi}
+    {plazoGeneralDias}
     alGuardar={() => {
       editando = false
       void cargar()

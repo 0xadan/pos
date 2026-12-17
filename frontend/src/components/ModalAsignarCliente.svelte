@@ -8,6 +8,7 @@
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
+  import { textoAvisoVencido } from '../lib/clientesVista'
   import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado } from '../lib/iniciales'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
@@ -319,6 +320,7 @@
             {#each clientes as c, i (c.id)}
               {@const marcada = i === seleccion}
               {@const ins = insigniaCliente(c)}
+              {@const vencido = textoAvisoVencido(c.antiguedad, c.saldoCentavos)}
               <div
                 data-testid="cliente-opcion"
                 role="option"
@@ -348,6 +350,9 @@
                   </span>
                   <span class="text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{textoLimiteFiado(c.limiteCentavos)}</span>
                 </span>
+                {#if vencido !== null}
+                  <span data-testid="insignia-vencido" class="shrink-0 rounded-[0.5333em] bg-aviso-fondo px-[0.8em] py-[0.4em] text-[0.9375em] font-bold tabular-nums text-aviso-texto">{vencido}</span>
+                {/if}
                 <span class="shrink-0 rounded-[0.5333em] px-[0.8em] py-[0.4em] text-[0.9375em] font-bold tabular-nums {CLASE_INSIGNIA[ins.tono]}"
                   >{ins.texto}</span
                 >
