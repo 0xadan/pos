@@ -7,7 +7,7 @@
 //   - F2: «Declarar»; Z: «Seguir» → «Cierre del turno» con «Ventas por medio», «Efectivo en el cajón» («Debería haber»),
 //     Declarado, Diferencia («Faltan $300»), «Solo imprimir (cierre X)» (solo imprime, decisión 9) y «Cerrar turno (cierre Z)».
 //   - X aparte (arqueo ciego, maestro §10): las tarjetas sin «Debería haber», «Imprimir», nota «No cierra el turno.».
-//   - F6: filas tipo Espera con «Reimprimir» por fila.
+//   - F6: «Cierres», filas tipo Espera con «Enviar resumen» y «Reimprimir» por fila (T-PC4-04).
 //   - Informe: segmentado Por día / Por medio / Por producto / Por rubro, píldoras Hoy / Ayer / Esta semana + «Otro rango»,
 //     «Vendido hoy», «Ventas», «Ticket promedio» (de la API), barras sin style=, «Descargar CSV» e «Imprimir».
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -40,6 +40,7 @@ import {
   elegirOtroRango,
   escanearConLector,
   tonosError,
+  terminarZ,
   esperarConectada,
   limpiarTicketSiExiste,
 } from './ayudas'
@@ -260,7 +261,7 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z')).toEqual([])
 
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z').map((p) => (p.cuerpo as { contado_efectivo_centavos: number }).contado_efectivo_centavos)).toEqual([
     contado,

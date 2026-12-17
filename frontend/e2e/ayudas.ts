@@ -67,16 +67,26 @@ export function tituloCaja(page: Page): Locator {
   return page.getByRole('heading', { name: 'Caja', exact: true })
 }
 
-export async function emparejar(page: Page, pin = PIN_E2E): Promise<void> {
+export interface OpcionesEmparejar {
+  /**
+   * T-PC4-04: por defecto `GET /api/salud/avisos` responde `{avisos: []}`, porque la semilla trae un certificado que
+   * vence en 29 días y todo backend e2e tendría el aviso `CERTIFICADO_POR_VENCER` (ensucia el Z y la banda de las demás
+   * specs). Con `saludReal: true` no se intercepta: es el backend real el que contesta.
+   */
+  saludReal?: boolean
+}
+
+export async function emparejar(page: Page, pin = PIN_E2E, opciones: OpcionesEmparejar = {}): Promise<void> {
+  if (!opciones.saludReal) await page.route('**/api/salud/avisos', (ruta) => ruta.fulfill({ json: { avisos: [] } }))
   await page.getByLabel('PIN').fill(pin)
   await page.getByRole('button', { name: 'Emparejar' }).click()
 }
 
 /** Abre la interfaz sin sesión, empareja y espera la caja conectada. */
-export async function abrirEmparejada(page: Page): Promise<void> {
+export async function abrirEmparejada(page: Page, opciones: OpcionesEmparejar = {}): Promise<void> {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
-  await emparejar(page)
+  await emparejar(page, PIN_E2E, opciones)
   await expect(tituloCaja(page)).toBeVisible()
   await esperarConectada(page)
   await esperarLetra(page)
@@ -649,7 +659,7 @@ export const BOTON_CERRAR_TURNO = 'Cerrar turno (cierre Z)'
 export const BOTON_SOLO_IMPRIMIR_X = 'Solo imprimir (cierre X)'
 export const TITULO_CIERRE_X = 'Cierre X'
 export const BOTON_IMPRIMIR = 'Imprimir'
-export const TITULO_REIMPRIMIR_CIERRE = 'Reimprimir cierre'
+export const TITULO_REIMPRIMIR_CIERRE = 'Cierres'
 export const TITULO_INFORME = 'Informe de ventas'
 export const PESTANAS_INFORME = ['Por día', 'Por medio', 'Por producto', 'Por rubro'] as const
 export const BOTON_DESCARGAR_CSV = 'Descargar CSV'
@@ -818,3 +828,13 @@ export async function cancelarPinGestion(page: Page): Promise<void> {
 
 /** T-DIS-07 (D8): rótulo del botón de cobros recibidos en la caja (la ventana y Gestión conservan «Cobros recibidos»). */
 export const TXT_BOTON_COBROS = 'Pagos que no pasaron por la caja'
+
+/**
+ * T-PC4-04: el Cierre Z ya no cierra el modal solo: queda en «Turno cerrado» hasta «Listo» (RF-20, RF-58).
+ * Espera ese estado y toca «Listo»; el modal se va y la caja recarga el turno.
+ */
+export async function terminarZ(z: Locator): Promise<void> {
+  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+  await z.getByRole('button', { name: 'Listo', exact: true }).click()
+  await expect(z).toHaveCount(0)
+}
