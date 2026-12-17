@@ -31,6 +31,7 @@
   import ModalCobro from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
+  import * as consultaPedida from '../stores/consultaPedida.svelte'
   import ModalConsultarVentas from '../components/ModalConsultarVentas.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalDeclaracion from '../components/ModalDeclaracion.svelte'
@@ -380,6 +381,20 @@
   // No sonar ni interrumpir con avisos de cobros recibidos mientras hay un cobro abierto (CP-51).
   $effect(() => {
     cobrosRecibidos.fijarModalCobroAbierto(cobro.abierto || esperaQR !== null)
+  })
+
+  // T-PC5-08 (RF-89): la Conciliación pide «Consultar ventas» con una venta; se abre apenas hay turno (abierto o
+  // sin turno, como Alt+T) y ningún otro modal.
+  let ventaPedida = $state<{ ventaId: number; dia: string } | null>(null)
+  $effect(() => {
+    if (!conOSinTurno || modales.abierto) return
+    const p = consultaPedida.tomar()
+    if (p === null) return
+    ventaPedida = p.ventaId !== null && p.dia !== null ? { ventaId: p.ventaId, dia: p.dia } : null
+    modales.abrirModalConsultarVentas()
+  })
+  $effect(() => {
+    if (!modales.consultarVentasAbierto) ventaPedida = null
   })
 
   // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
@@ -855,6 +870,8 @@
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
         { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
         { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
+        // T-PC5-08 (RF-89): la Conciliación del mes es solo del Dueño.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' }]),
         { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
       ],
     },
@@ -1462,6 +1479,7 @@
 {#if modales.consultarVentasAbierto}
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
+    ventaInicial={ventaPedida ?? undefined}
     teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
     onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
     onCerrar={modales.cerrarModalConsultarVentas}

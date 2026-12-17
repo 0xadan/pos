@@ -31,6 +31,7 @@
   } from '../lib/conciliacionVista'
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
+  import { pedir } from '../stores/consultaPedida.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -130,7 +131,7 @@
   }
 
   function ir(destino: DestinoAccion): void {
-    // TODO(T-PC5-08 tanda 3): con `{ caja }` abrir Alt+T con esa venta (consultaPedida); por ahora solo vuelve a la caja.
+    if (typeof destino !== 'string') pedir({ ventaId: destino.caja?.ventaId ?? null, dia: destino.caja?.dia ?? null })
     irA(typeof destino === 'string' ? destino : '#/')
   }
 
