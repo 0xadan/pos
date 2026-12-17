@@ -188,6 +188,13 @@
     "observable": "venta:cerrada",
     "modo": "ESCANEO"
   },
+  "cambiar_usuario": {
+    "accion": "cambiar_usuario",
+    "tecla": "U",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-operador",
+    "modo": "ESCANEO"
+  },
   "reimprimir_ultimo": {
     "accion": "reimprimir_ultimo",
     "tecla": "P",
