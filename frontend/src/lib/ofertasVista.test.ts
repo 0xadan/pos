@@ -222,6 +222,13 @@ describe('parsearPb (AD-9: porcentajes por texto, sin float)', () => {
     expect(parsearPb('')).toBeNull()
     expect(parsearPb('8,')).toBeNull()
   })
+  it('AD-9: más de 5 dígitos enteros es error y «00,5» cuenta como 0,5', () => {
+    expect(parsearPb('100000')).toBeNull()
+    expect(parsearPb('123456,5')).toBeNull()
+    expect(parsearPb('99999')).toBe(9_999_900)
+    expect(parsearPb('00,5')).toBe(50)
+    expect(parsearPb('0,05')).toBe(5)
+  })
 })
 
 // --- Formulario ---

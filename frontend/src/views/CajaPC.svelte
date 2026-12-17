@@ -7,6 +7,7 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
+  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { onDestroy, onMount, tick } from 'svelte'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
   import CajaAvisos from '../components/caja/CajaAvisos.svelte'
@@ -1082,9 +1083,7 @@
         </div>
 
         {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
-          <p class="rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
-            {ticket.estado.error}
-          </p>
+          <AvisoGestion tono="error" texto={ticket.estado.error} testid="aviso-ticket-error" />
         {/if}
 
         {@render avisos(true)}

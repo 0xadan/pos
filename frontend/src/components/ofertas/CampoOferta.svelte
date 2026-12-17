@@ -2,6 +2,8 @@
   // Campo de la ficha de oferta (T-PC5-01 tanda 2): rótulo, recuadro de gestión de 52 px y, si hace falta, «$» adelante o
   // «%» / «g» atrás. Texto plano: el importe y el porcentaje se entienden con `parsearCentavos` y `parsearPb`; lo que no se
   // entiende lo dice el backend al guardar. Apagado (`disabled`) con el fondo gris del lienzo OfertaConVentas.
+  import { entradaCanonica, importeVisible } from '../../lib/formProducto'
+
   interface Props {
     id: string
     etiqueta?: string
@@ -13,12 +15,31 @@
     tipo?: 'texto' | 'fecha'
     inputmode?: 'decimal' | 'numeric' | 'text'
     grande?: boolean
+    /** Importe en pesos: fuera del foco se ve con miles («3.990»); con el foco se edita sin miles (como CampoConUnidad). */
+    importe?: boolean
     /** Sin rótulo y sin recuadro propio: el campo de cantidad de una fila de producto. */
     derecha?: boolean
     /** Mensaje de error del campo: lo marca con aria-invalid y lo muestra debajo. */
     error?: string | null
   }
-  let { id, etiqueta, valor = $bindable(), testid, prefijo, sufijo, disabled = false, tipo = 'texto', inputmode = 'decimal', grande = false, derecha = false, error = null }: Props = $props()
+  let { id, etiqueta, valor = $bindable(), testid, prefijo, sufijo, disabled = false, tipo = 'texto', inputmode = 'decimal', grande = false, importe = false, derecha = false, error = null }: Props = $props()
+
+  let editando = $state(false)
+  const visible = $derived.by(() => {
+    if (!importe || editando) return valor
+    const e = entradaCanonica(valor)
+    return e === null ? valor : importeVisible(e)
+  })
+  function alEnfocar(): void {
+    const e = importe ? entradaCanonica(valor) : null
+    if (e !== null && e !== valor) valor = e
+    editando = true
+  }
+  function alSalir(): void {
+    const e = importe ? entradaCanonica(valor) : null
+    if (e !== null) valor = e
+    editando = false
+  }
 </script>
 
 <div class="min-w-0">
@@ -32,7 +53,10 @@
         {id}
         class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 outline-none {derecha ? 'text-right' : ''}"
         type="text"
-        bind:value={valor}
+        value={visible}
+        oninput={(ev) => (valor = ev.currentTarget.value)}
+        onfocus={alEnfocar}
+        onblur={alSalir}
         {disabled}
         {inputmode}
         aria-invalid={error ? 'true' : undefined}

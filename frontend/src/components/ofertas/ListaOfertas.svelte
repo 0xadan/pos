@@ -77,7 +77,7 @@
     {/snippet}
   </AvisoGestion>
 {:else if cargado}
-  {#if nPiso > 0}
+  {#if nPiso > 0 && chipVisible !== 'bajo-piso'}
     <AvisoGestion tono="aviso" texto={textoAvisoPiso(nPiso)} testid="ofertas-aviso-piso">
       {#snippet accion()}
         <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="ofertas-aviso-ver" onclick={() => (chip = 'bajo-piso')}>Ver</button>

@@ -33,7 +33,7 @@
 
 {#snippet fila(it: ItemForm, i: number, conCantidad: boolean, cambiable: boolean)}
   <div class="flex items-center gap-[0.75em]" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
-    <div class="flex min-h-[3.25em] min-w-0 flex-1 items-center justify-between gap-[0.75em] rounded-[0.75em] bg-superficie-2 px-[1em] {deshabilitado ? 'text-tinta-3' : ''}">
+    <div class="flex min-h-[3.5em] min-w-0 flex-1 items-center justify-between gap-[0.75em] rounded-[0.75em] bg-superficie-2 px-[1em] {deshabilitado ? 'text-tinta-3' : ''}">
       <span class="truncate text-[1.0625em]">{nombreDe(it)}</span>
       <span class="shrink-0 text-[0.875em] text-tinta-2">{info[it.productoId]?.precio ?? ''}</span>
     </div>
@@ -52,10 +52,10 @@
     {/if}
     {#if cambiable}
       {#if !deshabilitado}
-        <button type="button" class="boton-fila h-[3.25em]" data-testid="oferta-cambiar-producto" data-rol={it.rol} onclick={() => onAgregar(it.rol)}>Cambiar</button>
+        <button type="button" class="boton-fila h-[3.5em]" data-testid="oferta-cambiar-producto" data-rol={it.rol} onclick={() => onAgregar(it.rol)}>Cambiar</button>
       {/if}
     {:else if !deshabilitado}
-      <button type="button" class="boton-fila h-[3.25em] w-[3.25em] shrink-0 !px-0" aria-label="Quitar {nombreDe(it)}" data-testid="oferta-producto-quitar" onclick={() => onQuitar(i)}>✕</button>
+      <button type="button" class="boton-fila h-[3.5em] w-[3.5em] shrink-0 !px-0" aria-label="Quitar {nombreDe(it)}" data-testid="oferta-producto-quitar" onclick={() => onQuitar(i)}>✕</button>
     {/if}
   </div>
 {/snippet}

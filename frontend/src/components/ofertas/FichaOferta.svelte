@@ -469,11 +469,11 @@
           <CampoOferta id="oferta-cantidad-minima" etiqueta="Cantidad" bind:valor={form.cantidadMinima} testid="oferta-cantidad-minima" error={errorDe('cantidadMinima')} inputmode="numeric" disabled={congelado} />
         {/if}
         {#if form.tipo === 'CRUZADA'}
-          <CampoOferta id="oferta-descuento-pesos" etiqueta="Descuento en $" bind:valor={form.descuentoPesos} testid="oferta-descuento-pesos" error={errorDe('descuentoPesos')} prefijo="$" disabled={congelado} />
+          <CampoOferta id="oferta-descuento-pesos" etiqueta="Descuento en $" bind:valor={form.descuentoPesos} testid="oferta-descuento-pesos" error={errorDe('descuentoPesos')} prefijo="$" importe disabled={congelado} />
           <CampoOferta id="oferta-descuento-pct" etiqueta="Descuento en %" bind:valor={form.descuentoPct} testid="oferta-descuento-pct" error={errorDe('descuentoPct')} sufijo="%" disabled={congelado} />
           <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
         {:else}
-          <CampoOferta id="oferta-precio" etiqueta="Precio de la oferta" bind:valor={form.precio} testid="oferta-precio" error={errorDe('precio')} prefijo="$" disabled={congelado} />
+          <CampoOferta id="oferta-precio" etiqueta="Precio de la oferta" bind:valor={form.precio} testid="oferta-precio" error={errorDe('precio')} prefijo="$" importe grande disabled={congelado} />
           {#if form.tipo !== 'CANTIDAD'}
             <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
           {/if}

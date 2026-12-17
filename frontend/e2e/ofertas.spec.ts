@@ -397,7 +397,7 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
 
   await expect(page.getByTestId('sim-margen')).toContainText('$600')
   await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'false')
-  await expect(page.getByTestId('sim-margen-pct')).toContainText('20,6 %')
+  await expect(page.getByTestId('sim-margen-pct')).toContainText('20,68 %')
   await expect(page.getByTestId('sim-seguro')).toContainText('$3.335')
   await expect(page.getByTestId('sim-costo')).toHaveAttribute('data-estimado', 'false')
   await test.info().attach('OfertaCantidad', { body: await page.screenshot(), contentType: 'image/png' })

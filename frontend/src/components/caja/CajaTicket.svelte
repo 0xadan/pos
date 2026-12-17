@@ -190,7 +190,7 @@
           </div>
         </li>
       {:else}
-        {#each filas as it (it.id)}
+        {#each filas as it, idx (it.id)}
           {#if esAjusteOferta(it)}
             <!-- Lienzo CajaOferta: el ajuste de la oferta, una fila baja pegada a su línea; sin cantidad, sin ✕ ni «Quitar». -->
             <li
@@ -217,6 +217,7 @@
           {@const seleccionado = it.id === seleccionadoId}
           {@const ultimo = it.id === ultimoId}
           {@const detalle = detalleLinea(it)}
+          {@const sigueAjuste = idx + 1 < filas.length && esAjusteOferta(filas[idx + 1])}
           {@const pasos = seleccionado && controlesLinea(it) === 'pasos'}
           <li
             data-testid="ticket-item"
@@ -226,7 +227,7 @@
             role="option"
             aria-selected={seleccionado}
             tabindex="-1"
-            class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] border-b border-superficie-2 text-[1.0625em] {pasos
+            class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] {sigueAjuste ? '' : 'border-b border-superficie-2'} text-[1.0625em] {pasos
               ? 'min-h-[4.2em] grid-cols-[minmax(0,1fr)_auto_5em] px-[1em] py-[0.35em]'
               : seleccionado
                 ? 'grid-cols-[3em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'

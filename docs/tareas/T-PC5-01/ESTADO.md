@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — pantalla: comparación con el dibujo y revisión (ronda 1) |
-| Próximo paso | Leer informes de disenador (trabajo C) y revisores (alcance, caja, dinero, pruebas); corregir; F5 make test/lint/test-e2e completo; F6 docs; F7 delegado e integrar |
+| Fase actual | F4 — pantalla: corrección de la ronda 1 |
+| Próximo paso | Corrección ronda 1: parte 1 hecha (deb4ff76); en curso dev-frontend (8 IMPORTANTES del diseñador + menores de caja) y qa-pruebas (AD-7 store, AD-1/AD-5, parsearPb). Luego F5 make test/lint/test-e2e completo; F6 docs; F7 delegado e integrar |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15); pantalla: sí (Dueño delegado, 2026-12-17, con O1–O5; abogado del diablo AD-1…AD-12 aplicados) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -58,3 +58,4 @@
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F3 tandas 1 y 2 | Retomada tras corte: código de lista y ficha sin commitear; make test-frontend verde (156 archivos, 4137 pruebas); e2e ofertas + gestion-marco 21/21 tras corregir la spec (emparejar antes de crear datos; tono de error = 2 osciladores) |
 | 2026-12-17 | qa-pruebas + dev-frontend | F3 tanda 3 | Caja con ofertas y venta cruzada (c28753e4 pruebas, 3a05cea2 código): make test-frontend 157 archivos / 4169 pruebas verde; e2e caja-ofertas 7, caja-ticket 4, caja-pesables 7, caja-diseno-ticket-almacen 5, ajustes-devoluciones 7 = 30/30 |
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F4 pantalla | Retomada: lanzados revisor-alcance, revisor-caja, revisor-dinero, revisor-pruebas y disenador (trabajo C) sobre 6eedd0a1..HEAD |
+| 2026-12-17 | Claude Code (carril c3, motor claude) | F4 pantalla | Retomada tras corte: correcciones sin commitear (camposInvalidos, textoMargenPb a 2 decimales, AD-8 solo AJUSTE, H3 con nombre, ✕ 56 px, lector en lista sin sonido) → test-frontend 157/4174 verde, commit deb4ff76; lanzados dev-frontend y qa-pruebas para el resto |

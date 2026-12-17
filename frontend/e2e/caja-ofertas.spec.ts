@@ -296,6 +296,31 @@ test('venta cruzada: la tarjeta con el texto del backend, un solo «mostrado», 
   }
 })
 
+// AD-3 (H3): si el PLU del complemento devuelve otro producto_id, no se abre el recuadro del pesable: va la búsqueda con el nombre.
+test('venta cruzada: AD-3 un PLU que devuelve otro producto no abre el recuadro de pesable y abre la búsqueda', async ({ page }) => {
+  await prepararCaja(page)
+  const d = await armarCruzadaPesable(page)
+  await contarAvisos(page)
+  await page.route(/\/api\/caja\/ticket\/codigo\/\d+$/, async (ruta) => {
+    const real = await ruta.fetch()
+    const cuerpo = (await real.json()) as { producto_id?: number; producto?: { producto_id: number } }
+    if (cuerpo.producto_id !== undefined) cuerpo.producto_id += 99_999
+    if (cuerpo.producto !== undefined) cuerpo.producto.producto_id += 99_999
+    await ruta.fulfill({ response: real, json: cuerpo })
+  })
+  try {
+    await llenarDisparadores(page, d)
+    await expect(tarjeta(page)).toBeVisible()
+    await page.getByTestId('cruzada-agregar').click()
+    await expect(page.getByTestId('panel-busqueda')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Buscar' })).toHaveValue(d.cheddar.nombre)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    await terminarOfertas(page, [d.id])
+    await limpiarTicketSiExiste(page)
+  }
+})
+
 // HU-11, RF-84: ✕ la cierra y no vuelve (ni con otro escaneo ni recargando); con el cobro abierto no se ve; con un
 // cliente asignado sigue en el panel de productos (CajaCruzadaConCliente).
 test('venta cruzada: ✕ no vuelve, no se ve con el cobro abierto y convive con el cliente', async ({ page }) => {
