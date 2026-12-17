@@ -26,7 +26,7 @@ func it(nombre string, cant int64, rol dominio.Rol, tipo string) dominio.ItemOfe
 	return dominio.ItemOferta{Nombre: nombre, CantidadMilesimas: dinero.Milesimas(cant), Rol: rol, TipoProducto: tipo}
 }
 
-// RF-57 RF-73 HU-11 HU-22 «Fiambre/yogur por importe»: un texto por tipo, tres líneas.
+// RF-57 RF-73 HU-11 HU-22 «Fiambre/yogur por importe»: el texto ya no depende del tipo: dos líneas.
 func TestTextoPropuesto(t *testing.T) {
 	const vig = "Válido del 18/12 al 20/12."
 	norm, pes := dominio.TipoProductoNormal, dominio.TipoProductoPesable
@@ -37,36 +37,36 @@ func TestTextoPropuesto(t *testing.T) {
 	}{
 		{"PRECIO", dominio.Oferta{Titulo: "Hamburguesa en oferta", Tipo: dominio.TipoPrecio, PrecioCentavos: 150000,
 			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Hamburguesa en oferta\nHamburguesa a $1.500.\n" + vig},
+			"¡Oferta! Hamburguesa en oferta\n" + vig},
 		{"CANTIDAD ejemplo HU-11", dominio.Oferta{Titulo: "2 Yogures Tregar 900ml a $3.500", Tipo: dominio.TipoCantidad,
 			CantidadMinima: 2, PrecioCentavos: 350000,
 			Items: []dominio.ItemOferta{it("Tregar Yogur Bebible 900ml", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! 2 Yogures Tregar 900ml a $3.500\n2 Tregar Yogur Bebible 900ml por $3.500.\n" + vig},
+			"¡Oferta! 2 Yogures Tregar 900ml a $3.500\n" + vig},
 		{"COMBO 2 ítems", dominio.Oferta{Titulo: "Combo hamburguesa", Tipo: dominio.TipoCombo, PrecioCentavos: 230000,
 			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm), it("Pan", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Combo hamburguesa\nHamburguesa + Pan por $2.300.\n" + vig},
+			"¡Oferta! Combo hamburguesa\n" + vig},
 		{"COMBO 3 ítems con cantidad mayor a 1 y decimal", dominio.Oferta{Titulo: "Merienda", Tipo: dominio.TipoCombo, PrecioCentavos: 450000,
 			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm), it("Pan lactal", 2000, dominio.RolItem, norm),
 				it("Yogur frutilla", 1500, dominio.RolItem, norm)}},
-			"¡Oferta! Merienda\nHamburguesa + 2 Pan lactal + 1,5 Yogur frutilla por $4.500.\n" + vig},
+			"¡Oferta! Merienda\n" + vig},
 		{"CRUZADA en pesos, complemento pesable 100 g", dominio.Oferta{Titulo: "Hamburguesa + cheddar", Tipo: dominio.TipoCruzada,
 			DescuentoCentavos: 30000,
 			Items:             []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolDisparador, norm), it("Cheddar", 100, dominio.RolComplemento, pes)}},
-			"¡Oferta! Hamburguesa + cheddar\nLlevando Hamburguesa, 100 g de Cheddar con $300 menos.\n" + vig},
+			"¡Oferta! Hamburguesa + cheddar\n" + vig},
 		{"CRUZADA en %, dos disparadores y complemento 1,5 kg", dominio.Oferta{Titulo: "Hamburguesas y pan", Tipo: dominio.TipoCruzada,
 			DescuentoPB: 1250,
 			Items: []dominio.ItemOferta{it("Hamburguesa", 2000, dominio.RolDisparador, norm), it("Pan", 1000, dominio.RolDisparador, norm),
 				it("Cheddar", 1500, dominio.RolComplemento, pes)}},
-			"¡Oferta! Hamburguesas y pan\nLlevando 2 Hamburguesa + Pan, 1,5 kg de Cheddar con 12,5 % menos.\n" + vig},
+			"¡Oferta! Hamburguesas y pan\n" + vig},
 		{"CRUZADA 15 % entero y 1 kg justo", dominio.Oferta{Titulo: "Queso", Tipo: dominio.TipoCruzada, DescuentoPB: 1500,
 			Items: []dominio.ItemOferta{it("Pan", 1000, dominio.RolDisparador, norm), it("Cheddar", 1000, dominio.RolComplemento, pes)}},
-			"¡Oferta! Queso\nLlevando Pan, 1 kg de Cheddar con 15 % menos.\n" + vig},
+			"¡Oferta! Queso\n" + vig},
 		{"precio con centavos", dominio.Oferta{Titulo: "Especial", Tipo: dominio.TipoPrecio, PrecioCentavos: 125050,
 			Items: []dominio.ItemOferta{it("Queso en barra", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Especial\nQueso en barra a $1.250,50.\n" + vig},
+			"¡Oferta! Especial\n" + vig},
 		{"producto dado de baja", dominio.Oferta{Titulo: "Viejo", Tipo: dominio.TipoPrecio, PrecioCentavos: 100000,
 			Items: []dominio.ItemOferta{it("Producto dado de baja", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Viejo\nProducto dado de baja a $1.000.\n" + vig},
+			"¡Oferta! Viejo\n" + vig},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

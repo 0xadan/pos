@@ -42,6 +42,7 @@
   import Segmentado from '../marco/Segmentado.svelte'
   import BuscarProductoOferta from './BuscarProductoOferta.svelte'
   import CampoOferta from './CampoOferta.svelte'
+  import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
   import Simulador from './Simulador.svelte'
@@ -73,6 +74,7 @@
   let forzado = $state(forzadoInicial())
   let pinAbierto = $state(false)
   let terminarAbierto = $state(false)
+  let publicarAbierto = $state(false)
   let buscandoRol = $state<string | null>(null)
   let buscar = $state<ReturnType<typeof BuscarProductoOferta>>()
   // Sin reactividad: marcas para las reglas de arriba.
@@ -446,11 +448,16 @@
         <button type="button" class="boton-gestion" disabled={enVuelo} data-testid="oferta-guardar-borrador" onclick={() => void guardar('borrador')}>Guardar borrador</button>
         <button type="button" class="boton-gestion-primario" disabled={enVuelo} data-testid="oferta-guardar-activar" onclick={() => void guardar('activar')}>Guardar y activar</button>
       {:else if modo === 'activa' || modo === 'con-ventas'}
+        <button type="button" class="boton-gestion" data-testid="oferta-publicar-ficha" onclick={() => (publicarAbierto = true)}>Publicar</button>
         <button type="button" class="boton-gestion border-error-borde text-error" disabled={enVuelo} data-testid="oferta-terminar" onclick={() => (terminarAbierto = true)}>Terminar oferta</button>
         <button type="button" class="boton-gestion-primario" disabled={enVuelo} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</button>
       {/if}
     {/snippet}
   </CabeceraGestion>
+
+  {#if publicarAbierto && oferta !== null}
+    <ModalPublicar ofertaId={oferta.id} onCerrar={() => (publicarAbierto = false)} />
+  {/if}
 
   {#if errorGuardar !== null}
     <AvisoGestion tono="error" texto={errorGuardar} testid="oferta-error-caja" testidTexto="oferta-error" onCerrar={() => (errorGuardar = null)} />

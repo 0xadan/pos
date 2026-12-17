@@ -205,11 +205,11 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 - [x] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
-- [ ] **T-PC5-02 Diseñador de imagen.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla «Publicar» de Ofertas)* Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
+- [x] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** *(cerrada salvo [Frontend]: backend listo, falta el botón «Cartel A4» en Ofertas)* Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
-- [ ] **T-PC5-04 Fotos de productos desde la PC.** *(cerrada salvo [Frontend]: backend listo, falta la foto en la ficha del producto)* Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
+- [x] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
 - [x] **T-PC5-05 Visor cliente.** Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.

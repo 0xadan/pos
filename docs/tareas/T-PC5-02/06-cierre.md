@@ -35,3 +35,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Aprobación
 - Dueño delegado aprobó el cierre (2026-12-15) · Commit: el de cierre en `tarea/T-PC5-02`, integrado con `carril.sh integrar`
+
+## Pantalla (modo frontend, carril c1, 2026-12-17)
+- Botón «Publicar» en Ofertas (filas vigentes y ficha activa) abre `components/publicar/ModalPublicar.svelte`: formato Posteo 1080×1350 o Estado 1080×1920; cuatro plantillas (Oferta única, Combo, Grilla, Fin de semana); vista previa dibujada en el lienzo; texto editable que arranca con `texto_propuesto` («¡Oferta! <título>» y la vigencia); «Copiar imagen», «Copiar texto», «Abrir WhatsApp Web» y «Publicada el dd/mm hh:mm» (hora de Buenos Aires).
+- Diferencias deliberadas del Dueño delegado: colores fijos de la pieza en `lib/publicar/paleta.ts` (es la imagen exportada, no la interfaz); nombre en el círculo cuando el producto no tiene foto; combo de 3 o más con el círculo achicado; «No se pudo copiar el texto.» si falla el portapapeles; POST fallido sin aviso ni insignia; «Cargando» sin dibujo.
+- Avisos: oferta en borrador o no vigente («Esta oferta no está vigente.»); una oferta terminada no se marca como publicada (409 `oferta_finalizada`); sin internet solo falla «Abrir WhatsApp Web».
+- Revisión de la pantalla: 2 rondas (alcance, caja, dinero, seguridad, disenador); 1 bloqueante (lector con el modal de la lista) y 6 importantes corregidos. Detalle en `04-revision.md`.
+- Verificación (`05-verificacion.md`): `make test` verde (Go 105 paquetes, kit 77, Vitest 4289); `make lint` verde; `make test-e2e` suite entera 575 pasadas; trazabilidad 4/4 (HU-11 y HU-22 en `e2e/publicar.spec.ts`).
+- Sin teclas nuevas. Documento maestro sin cambios.
+- Pasos [Persona] (pantalla): al instalar, probar en Tauri que el portapapeles lleva la imagen PNG y que «Abrir WhatsApp Web» abre el navegador. `navigator.onLine` no detecta una LAN sin salida a internet.
+
+### Mensaje de commit
+`T-PC5-02: pantalla Publicar de Ofertas (diseñador de imagen)`
