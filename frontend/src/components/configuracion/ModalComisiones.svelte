@@ -92,7 +92,7 @@
 
   onMount(() => {
     void cargar()
-    dialogo?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+    dialogo?.querySelector<HTMLElement>('#comision-valor')?.focus()
   })
 
   function elegirMedio(m: MedioComision): void {
@@ -199,14 +199,16 @@
       {:else if vista === 'vigentes'}
         <TablaGestion
           columnas={COL_VIGENTES}
+          compacta
+          separacion="gap-[0.75em]"
           encabezados={[{ texto: 'Medio' }, { texto: 'Comisión', alinear: 'derecha' }, { texto: 'Desde', alinear: 'derecha' }]}
           etiqueta="Comisiones vigentes"
           testid="comisiones-vigentes"
           vacia={carga === 'ok' && vigentes.length === 0}
         >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." />{/snippet}
+          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." vertical />{/snippet}
           {#each vigentes as f, i (`${i}-${f.id}`)}
-            <FilaGestion columnas={COL_VIGENTES} testid="comision-fila">
+            <FilaGestion columnas={COL_VIGENTES} compacta testid="comision-fila">
               <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>
               <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoPb(f.comisionPb)}</span>
               <span role="cell" class="celda-gestion text-right tabular-nums">{fechaCorta(f.vigenteDesde)}</span>
@@ -216,14 +218,16 @@
       {:else}
         <TablaGestion
           columnas={COL_HISTORIAL}
+          compacta
+          separacion="gap-[0.75em]"
           encabezados={[{ texto: 'Medio' }, { texto: 'Comisión', alinear: 'derecha' }, { texto: 'Rige desde', alinear: 'derecha' }, { texto: 'Cargada', alinear: 'derecha' }]}
           etiqueta="Historial de comisiones"
           testid="comisiones-historial"
           vacia={carga === 'ok' && historial.length === 0}
         >
-          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." />{/snippet}
+          {#snippet vacio()}<EstadoVacio texto="Todavía no hay comisiones." vertical />{/snippet}
           {#each historial as f, i (`${i}-${f.id}`)}
-            <FilaGestion columnas={COL_HISTORIAL} testid="comision-fila">
+            <FilaGestion columnas={COL_HISTORIAL} compacta testid="comision-fila">
               <span role="cell" class="celda-gestion font-semibold">{textoMedio(f.medio, f.cuotas)}</span>
               <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoPb(f.comisionPb)}</span>
               <span role="cell" class="celda-gestion text-right tabular-nums">{fechaCorta(f.vigenteDesde)}</span>
@@ -242,12 +246,13 @@
           <Chips opciones={MEDIOS} elegido={medio} onElegir={elegirMedio} etiqueta="Medio" testid="comision-medio" />
           {@render error('medio', 'comision-medio-error')}
         </div>
+        <div class="grid gap-[0.875em] {medio === 'TARJETA' ? 'grid-cols-2' : ''}">
         {#if medio === 'TARJETA'}
-          <div>
+          <div class="min-w-0">
             <label class="etiqueta-campo" for="comision-cuotas">Cuotas</label>
             <input
               id="comision-cuotas"
-              class="campo-gestion tabular-nums"
+              class="campo-gestion h-[3.2941em] tabular-nums"
               inputmode="numeric"
               autocomplete="off"
               placeholder="1 pago"
@@ -260,12 +265,12 @@
             {@render error('cuotas', 'comision-cuotas-error')}
           </div>
         {/if}
-        <div>
+        <div class="min-w-0">
           <label class="etiqueta-campo" for="comision-valor">Comisión</label>
           <div class="relative">
             <input
               id="comision-valor"
-              class="campo-gestion pr-[2.5em] tabular-nums"
+              class="campo-gestion h-[3.2941em] pr-[2.5em] tabular-nums"
               inputmode="decimal"
               autocomplete="off"
               value={valorTxt}
@@ -278,13 +283,14 @@
           </div>
           {@render error('comision', 'comision-comision-error')}
         </div>
+        </div>
         <div>
           <label class="etiqueta-campo" for="comision-desde">Rige desde</label>
           <div class="relative">
             <input
               id="comision-desde"
               type="date"
-              class="campo-gestion tabular-nums"
+              class="campo-gestion h-[3.2941em] tabular-nums"
               min="2000-01-01"
               max="2099-12-31"
               bind:value={desde}

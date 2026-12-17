@@ -18,8 +18,10 @@
     conMes?: boolean
     /** Error del rango (400 del backend): «✕ …» bajo los campos, que quedan con borde de error. */
     error?: string
+    /** Ancho de los campos Desde/Hasta (clase literal de Tailwind); sin esto, el de siempre (Rentabilidad: 158 px). */
+    anchoFecha?: string
   }
-  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), conMes = false, error = '' }: Props = $props()
+  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), conMes = false, error = '', anchoFecha = '' }: Props = $props()
 
   const opciones = $derived(conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS)
   const elegido = $derived(periodoElegido(desde, hasta, hoy, opciones))
@@ -37,7 +39,7 @@
   }
 
   const claseFecha = $derived(
-    `h-[3em] rounded-[0.625em] border bg-white px-[0.75em] text-[1em] text-tinta ${error ? 'border-2 border-error' : 'border-borde-fuerte'}`,
+    `h-[3em] ${anchoFecha} rounded-[0.625em] border bg-white px-[0.75em] text-[1em] text-tinta ${error ? 'border-2 border-error' : 'border-borde-fuerte'}`,
   )
 </script>
 

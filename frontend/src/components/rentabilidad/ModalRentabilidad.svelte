@@ -131,7 +131,7 @@
     {#if vista === 'mapa'}
       <Pildoras opciones={DIAS_MAPA} elegido={dias} onElegir={elegirDias} etiqueta="Días del mapa" testid="mapa-dias" />
     {:else}
-      <PildorasPeriodo id="rent" bind:desde bind:hasta {hoy} conMes error={errorFecha} onCambio={cargar} />
+      <PildorasPeriodo id="rent" bind:desde bind:hasta {hoy} conMes anchoFecha="w-[9.875em]" error={errorFecha} onCambio={cargar} />
     {/if}
     {#if hayMarca}
       <div class="ml-auto self-center text-[0.875em] text-tinta-2" data-testid="rent-leyenda-estimada">≈ Estimada</div>

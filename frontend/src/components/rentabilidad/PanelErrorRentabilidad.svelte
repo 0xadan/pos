@@ -14,7 +14,7 @@
   role="alert"
   data-testid={testid}
 >
-  <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white">✕</span>
+  <span aria-hidden="true" class="flex size-[2.1333em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white">✕</span>
   <p class="mt-[0.1667em] text-[1.5em] font-bold">{mensaje}</p>
   <button
     type="button"

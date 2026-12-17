@@ -41,7 +41,7 @@
       ? ['Producto', 'Cantidad', 'Vendido', 'Ganancia', 'Comisión', 'Neta']
       : ['Rubro', 'Vendido', 'Ganancia', 'Comisión', 'Neta'],
   )
-  const FILA = 'relative grid min-h-[3.25em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
+  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
   const CELDA = 'truncate tabular-nums text-right'
 </script>
 
@@ -116,7 +116,7 @@
       </div>
       {#if otras.length > 0}
         <div
-          class="flex min-h-[2.75em] shrink-0 items-center gap-[1em] border-t border-borde bg-suave px-[0.875em] text-[0.9375em]"
+          class="flex min-h-[2.8125em] shrink-0 items-center gap-[1em] border-t border-borde bg-suave px-[0.875em] text-[0.9375em]"
           data-testid="rent-otras-comisiones"
         >
           <span class="text-[0.8667em] font-bold tracking-[0.04em] text-tinta-2 uppercase">Otras comisiones</span>

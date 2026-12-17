@@ -24,7 +24,7 @@
   // Columnas del dibujo (px ÷ 16): 1fr·110·140·140·110.
   const GRILLA = 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em]'
   const CABECERA = ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen']
-  const FILA = 'relative grid min-h-[3.25em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
+  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
   const CELDA = 'truncate tabular-nums text-right'
 </script>
 

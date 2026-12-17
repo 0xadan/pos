@@ -14,8 +14,10 @@
     tarjeta?: boolean
     children?: Snippet
     testid?: string
+    /** El ícono va arriba de la frase (RentabilidadVacia, ComisionesVacia), no a la izquierda. */
+    vertical?: boolean
   }
-  let { texto, ayuda, icono = 'lista', tarjeta = false, children, testid }: Props = $props()
+  let { texto, ayuda, icono = 'lista', tarjeta = false, children, testid, vertical = false }: Props = $props()
 </script>
 
 <div
@@ -31,7 +33,7 @@
     >
     <p class="m-0 text-[1.0588em]" data-testid="vacio-titulo">{texto}</p>
   {:else}
-  <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em]" data-testid="vacio-titulo">
+  <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em] {vertical ? 'flex-col' : ''}" data-testid="vacio-titulo">
     <svg
       class="size-[1.5556em] shrink-0 text-tinta-3"
       viewBox="0 0 24 24"

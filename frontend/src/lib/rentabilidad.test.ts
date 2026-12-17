@@ -118,6 +118,10 @@ describe('hayEstimadas, barras y tarjetas', () => {
     expect(pasoBarraNeta(500, 0)).toBe(0)
     expect(pasoBarraNeta(500, -10)).toBe(0)
   })
+  it('pasoBarraNeta: neta 0 y máximo 0 dan 0 pasos (nunca NaN)', () => {
+    expect(pasoBarraNeta(0, 0)).toBe(0)
+    expect(Number.isNaN(pasoBarraNeta(0, 0))).toBe(false)
+  })
   it('maxNetaPositiva ignora negativas', () => {
     expect(maxNetaPositiva([{ netaCentavos: -5 }, { netaCentavos: 7 }, { netaCentavos: 3 }])).toBe(7)
     expect(maxNetaPositiva([{ netaCentavos: -5 }])).toBe(0)
@@ -196,6 +200,13 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     expect(f[0].neta.estimada).toBe(false)
     expect(f[1].neta).toEqual({ texto: '$40.320', estimada: true })
     expect(hayEstimadasMapa((await mapa()).productos)).toBe(true)
+  })
+  it('hayEstimadasMapa: un único estimado SIN_CLASIFICAR no cuenta y todo real da false', async () => {
+    const base = (await mapa()).productos[0]
+    const real = { ...base, categoria: 'ESTRELLA' as const, gananciaTipo: 'real' as const }
+    expect(hayEstimadasMapa([{ ...real, categoria: 'SIN_CLASIFICAR', gananciaTipo: 'estimada' }])).toBe(false)
+    expect(hayEstimadasMapa([real, { ...real, productoId: 99 }])).toBe(false)
+    expect(hayEstimadasMapa([])).toBe(false)
   })
   it('el Inmovilizado sin ventas da Tickets 0 y Margen «—»', async () => {
     const f = filasGrupo((await mapa()).productos, 'INMOVILIZADO')

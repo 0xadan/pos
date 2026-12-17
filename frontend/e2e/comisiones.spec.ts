@@ -19,6 +19,7 @@ import {
   ingresarPin,
   irAGestion,
   irASeccionConfiguracion,
+  LABEL_PIN,
   tonosError,
   ventanaPin,
 } from './ayudas'
@@ -325,10 +326,10 @@ test('el Cajero no ve «Comisiones»', async ({ page }) => {
   }
 })
 
-// Capturas de los dibujos (solo si se pide con CAPTURAS_COMISIONES=<carpeta>): datos del dibujo con page.route.
+// Capturas de los dibujos (solo si se pide con CAPTURAS_DIR=<carpeta>; CAPTURAS_COMISIONES sigue valiendo como alias): datos del dibujo con page.route.
 test('capturas de Comisiones', async ({ page }) => {
-  const carpeta = process.env.CAPTURAS_COMISIONES
-  test.skip(!carpeta, 'sin CAPTURAS_COMISIONES')
+  const carpeta = process.env.CAPTURAS_DIR ?? process.env.CAPTURAS_COMISIONES
+  test.skip(!carpeta, 'sin CAPTURAS_DIR')
   mkdirSync(carpeta!, { recursive: true })
   await page.setViewportSize({ width: 1366, height: 768 })
   await abrirEmparejada(page)
@@ -338,30 +339,67 @@ test('capturas de Comisiones', async ({ page }) => {
   let lista: { vigentes: unknown[]; historial: unknown[] } = { vigentes, historial: [...vigentes, f(5, 'QR', null, 80, '2026-10-01T03:00:00Z', '2026-09-30T13:05:00Z')] }
   await page.route(`**/api/cuentas-cobro/${c.id}/comisiones`, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: lista }) : route.continue()))
   try {
-    const modal = await abrirModal(page, c)
+    await irAGestion(page, 'Configuración')
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toBeVisible()
+    await page.mouse.move(2, 2)
+    await page.screenshot({ path: `${carpeta}/CuentasCobroComisiones.png` })
+    await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
+    const modal = page.getByRole('dialog', { name: `Comisiones · ${c.nombre}` })
+    await expect(modal).toBeVisible()
+    const fuera = () => page.mouse.move(2, 2)
     await expect(modal.getByTestId('comision-fila')).toHaveCount(4)
     await modal.getByTestId('comision-medio-QR').click()
+    await fuera()
     await page.screenshot({ path: `${carpeta}/Comisiones.png` })
     await modal.getByTestId('comisiones-vista-historial').click()
+    await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesHistorial.png` })
     await modal.getByTestId('comisiones-vista-vigentes').click()
     await modal.getByTestId('comision-medio-TARJETA').click()
     await modal.getByTestId('comision-cuotas').fill('6')
     await modal.getByTestId('comision-valor').fill('22,5')
+    await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesTarjeta.png` })
+    // ComisionesError: «QR» (sin Cuotas), 150 % y el mouse fuera del botón.
+    await modal.getByTestId('comision-medio-QR').click()
     await modal.getByTestId('comision-valor').fill('150')
     await modal.getByTestId('comisiones-guardar').click()
+    await expect(modal.getByTestId('comision-comision-error')).toBeVisible()
+    await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesError.png` })
+    // ComisionesErrorFecha: el backend rechaza la fecha (respuesta simulada).
+    const patronPost = `**/api/cuentas-cobro/${c.id}/comisiones`
+    await page.route(patronPost, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'fecha_invalida', mensaje: 'Ya hay una comisión cargada: la nueva rige desde hoy o más adelante.' } }) })
+        : route.fallback(),
+    )
+    await modal.getByTestId('comision-medio-TARJETA').click()
+    await modal.getByTestId('comision-cuotas').fill('3')
+    await modal.getByTestId('comision-valor').fill('14,5')
+    await modal.getByTestId('comision-desde').fill('2026-11-01')
+    await modal.getByTestId('comisiones-guardar').click()
+    await ingresarPin(page)
+    await expect(modal.getByTestId('comision-fecha-error')).toBeVisible()
+    await fuera()
+    await page.screenshot({ path: `${carpeta}/ComisionesErrorFecha.png` })
+    await page.unroute(patronPost)
+    // ComisionesPin: la ventanita con dos puntos llenos.
     await modal.getByTestId('comision-medio-QR').click()
     await modal.getByTestId('comision-valor').fill('0,99')
+    await modal.getByTestId('comision-desde').fill('')
     await modal.getByTestId('comisiones-guardar').click()
     await expect(ventanaPin(page)).toBeVisible()
+    await ventanaPin(page).getByLabel(LABEL_PIN).fill('12')
+    await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesPin.png` })
     await page.getByTestId('ventana-pin-cerrar').click()
     lista = { vigentes: [], historial: [] }
     await page.keyboard.press('Escape')
     await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
     await expect(page.getByText('Todavía no hay comisiones.')).toBeVisible()
+    await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesVacia.png` })
     writeFileSync(`${carpeta}/LEEME-comisiones.txt`, 'Capturas de la tanda 2 de T-PC5-06 (e2e/comisiones.spec.ts).\n')
   } finally {

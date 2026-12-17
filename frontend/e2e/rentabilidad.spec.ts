@@ -271,10 +271,21 @@ test('RN-15 RF-22: el lector se ignora con tono de error, el ticket no cambia, e
   await escanearConLector(page, EAN_COCA) // 13 caracteres: pasa LARGO_MINIMO_LECTURA (4)
   await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
   await expect(modal).toBeVisible()
-  await expect(desde).toHaveValue('2026-12-01')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-  // El campo de fecha de Chromium dispara `change` con cada tecla de la ráfaga: el pedido final restaura el período.
+  // El campo de fecha de Chromium dispara `change` con cada tecla de la ráfaga: esperamos a que termine (el último
+  // pedido restaura el período y no quedan pedidos en vuelo) y recién ahí comprobamos el estado final.
   await expect.poll(() => pedidos.at(-1) ?? '').toContain(`desde=2026-12-01&hasta=${hoy()}`)
+  let largo = -1
+  await expect
+    .poll(async () => {
+      const estable = pedidos.length === largo
+      largo = pedidos.length
+      await page.waitForTimeout(300)
+      return estable && pedidos.length === largo
+    })
+    .toBe(true)
+  await expect(desde).toHaveValue('2026-12-01')
+  await expect(modal.locator('#rent-hasta')).toHaveValue(hoy())
   await expect(modal.getByTestId('rent-error')).toHaveCount(0)
 })
 
@@ -415,12 +426,20 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   modal = await recargar()
   await expect(modal.getByTestId('rent-aviso').first()).toBeVisible()
   await foto('RentabilidadAvisos')
+  informe = { ...base, avisos: [] }
+  modal = await recargar()
   await modal.getByTestId('rent-vista-rubro').click()
   await expect(modal.getByTestId('rent-fila').first()).toBeVisible()
+  await expect(modal.getByTestId('rent-aviso')).toHaveCount(0)
   await foto('RentabilidadRubro')
-  informe = { ...base, productos: [], rubros: [], avisos: [] }
+  // Vacía en «Hoy»: sin ventas, las cuatro tarjetas en $0.
+  const ceros = { monto_centavos: 0, costo_centavos: 0, ganancia_centavos: 0, comision_centavos: 0, neta_centavos: 0 }
+  informe = { ...base, productos: [], rubros: [], avisos: [], totales: ceros, comisiones_aparte: { cuenta_corriente_centavos: 0, cobros_recibidos_centavos: 0, ventas_sin_productos_centavos: 0 } }
   modal = await recargar()
+  await modal.getByTestId('rent-periodo-pildora-hoy').click()
   await expect(modal.getByTestId('rent-vacio')).toBeVisible()
+  for (const t of ['neta', 'vendido', 'ganancia', 'comisiones']) await expect(modal.getByTestId(`rent-tarjeta-${t}-cifra`)).toHaveText('$0')
+  await page.mouse.move(2, 2)
   await foto('RentabilidadVacia')
   rotoRent = true
   modal = await recargar()
@@ -431,6 +450,8 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   modal = await recargar()
   await elegirOtroRango(modal, 'rent', '2025-10-01', '2026-12-12')
   await expect(modal.getByTestId('rent-error')).toBeVisible()
+  await modal.locator('#rent-hasta').blur()
+  await page.mouse.move(2, 2)
   await foto('RentabilidadFecha')
 
   modal = await recargar()
