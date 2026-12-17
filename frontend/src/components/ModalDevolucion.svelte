@@ -377,7 +377,8 @@
 
   {#if error}
     <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.625em] text-error-texto" role="alert">
-      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error text-[0.9375em] font-black text-white">✕</span>
+      <!-- El ✕ va como contenido CSS: no entra en el texto del aviso (los lectores de pantalla y las pruebas leen solo el mensaje). -->
+      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error text-[0.9375em] font-black text-white before:content-['✕']"></span>
       <b class="text-[0.9375em]">{error}</b>
     </div>
   {/if}
