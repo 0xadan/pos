@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tandas 0, 1 y 2 hechas; tanda 3 espera la zona caja |
+| Fase actual | F3 — esperando zona caja (la tiene T-PC5-01); tandas 0, 1 y 2 hechas |
 | Próximo paso | tanda 3 (ítem «Rentabilidad» en el menú de caja + e2e/rentabilidad.spec.ts) en cuanto se suelte la zona caja; después F4 (revisores), F5 (make test, lint, e2e completo), comparación lado a lado y cierre |
 | Plan aprobado | sí (backend: Dueño delegado 2026-12-15) · plan de pantalla: APROBADO (Dueño delegado 2026-12-17; abogado del diablo: 13 de 18 objeciones como condiciones, ver plan v2) |
 | Commit base | 14243c6 |
