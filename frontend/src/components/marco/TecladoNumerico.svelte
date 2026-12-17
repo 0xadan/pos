@@ -40,7 +40,7 @@
     },
     pin: {
       grilla: 'grid min-h-0 w-full flex-1 grid-cols-3 grid-rows-4 gap-[0.5em]',
-      tecla: 'flex min-h-[2.75em] items-center justify-center rounded-[0.75em] border border-borde bg-suave font-bold text-tinta hover:bg-superficie-2 disabled:opacity-60',
+      tecla: 'flex min-h-[2.75em] items-center justify-center rounded-[0.75em] border border-borde bg-suave font-bold text-tinta hover:bg-superficie-2 disabled:border-superficie-2 disabled:bg-superficie-2 disabled:text-tinta-3',
       texto: 'text-[1.75em] tabular-nums',
     },
   } as const
@@ -51,7 +51,7 @@
   {#each teclas as tecla, i (i)}
     {#if tecla === ''}
       <!-- El lienzo PIN dibuja el hueco como una tecla vacía; los demás teclados lo dejan en blanco. -->
-      <span aria-hidden="true" class={variante === 'pin' ? 'rounded-[0.75em] border border-borde bg-suave' : ''}></span>
+      <span aria-hidden="true" class={variante === 'pin' ? (deshabilitado ? 'rounded-[0.75em] bg-superficie-2' : 'rounded-[0.75em] border border-borde bg-suave') : ''}></span>
     {:else}
       <button
         type="button"

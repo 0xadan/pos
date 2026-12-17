@@ -17,7 +17,7 @@ export const ACCIONES_DESPACHABLES: readonly AccionDespachable[] = [
   'abrir_ingreso', 'abrir_pago_proveedor', 'abrir_declaracion', 'abrir_cierre_x', 'abrir_cierre_z',
   'avisar_ticket_en_curso', 'abrir_reimprimir_cierre', 'cierre_anterior', 'cierre_siguiente',
   'proveedor_anterior', 'proveedor_siguiente', 'abrir_recargo', 'abrir_descuento', 'abrir_cajon',
-  'abrir_consultar_ventas', 'abrir_etiquetas', 'alternar_factura', 'abrir_informe_ventas',
+  'abrir_consultar_ventas', 'abrir_etiquetas', 'alternar_factura', 'abrir_operador', 'abrir_informe_ventas',
   'descartar_etiqueta', 'no_disponible',
 ]
 

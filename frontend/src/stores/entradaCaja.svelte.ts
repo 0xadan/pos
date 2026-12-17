@@ -16,6 +16,7 @@ import {
   validarImporteGenerico,
 } from '../lib/entradaCajaPuro'
 import type { ModalesCaja } from './modalesCaja.svelte'
+import { operador } from './operador.svelte'
 import { clienteTicket, ticket } from './ticket.svelte'
 
 export interface PesablePendiente {
@@ -218,7 +219,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       categoriaId: rapidoCategoriaId,
       marca: rapidoMarca,
       costo: rapidoCosto,
-    })
+    }, operador.estado.rol === 'DUENO')
     if (!v.ok) {
       rapidoError = v.mensaje
       return

@@ -46,7 +46,8 @@ export interface PedidoAltaRapida {
   costoCentavos: number
 }
 
-export function validarAltaRapida(f: FormAltaRapida): { ok: true; pedido: PedidoAltaRapida } | { ok: false; mensaje: string } {
+/** `conCosto` false (Cajero, RN-21): el costo no se carga y viaja 0. */
+export function validarAltaRapida(f: FormAltaRapida, conCosto = true): { ok: true; pedido: PedidoAltaRapida } | { ok: false; mensaje: string } {
   const codigo = f.codigo.trim()
   if (codigo === '') return { ok: false, mensaje: 'Ingresá un código válido.' }
   const nombre = f.nombre.trim()
@@ -55,7 +56,7 @@ export function validarAltaRapida(f: FormAltaRapida): { ok: true; pedido: Pedido
   if (precioCentavos === null || precioCentavos <= 0) return { ok: false, mensaje: 'Ingresá un precio mayor a $0.' }
   if (f.categoriaId === null) return { ok: false, mensaje: 'Elegí una categoría.' }
   let costoCentavos = 0
-  if (f.costo.trim() !== '') {
+  if (conCosto && f.costo.trim() !== '') {
     const c = parsearCentavos(f.costo)
     if (c === null) return { ok: false, mensaje: 'Ingresá un costo válido.' }
     costoCentavos = c

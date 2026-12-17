@@ -6,6 +6,7 @@
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import AvisoTope from '../AvisoTope.svelte'
+  import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
   import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
@@ -24,6 +25,9 @@
     turnoId,
     mensajeReimpresion,
     avisoCaja,
+    sinPermiso = false,
+    onCambiarOperador,
+    onCerrarSinPermiso,
     onCrearProducto,
     onDescartarCodigo,
     onCerrarImpresora,
@@ -43,6 +47,10 @@
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
     avisoCaja: string | null
+    /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
+    sinPermiso?: boolean
+    onCambiarOperador?: () => void
+    onCerrarSinPermiso?: () => void
     onCrearProducto: () => void
     onDescartarCodigo: () => void
     onCerrarImpresora: (objeto: ObjetoImpresora) => void
@@ -89,7 +97,7 @@
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
-    if (avisoCaja) l.push({ tipo: 'informativo' })
+    if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
@@ -174,6 +182,31 @@
         role="status"
         data-testid="mensaje-reimpresion"
       >{mensajeReimpresion.texto}</div>
+    {:else if actual === 'informativo' && sinPermiso}
+      <!-- Dibujo CajaSinPermiso: la misma banda roja del código inexistente, con «Cambiar operador» y ✕. -->
+      <div
+        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto before:flex before:size-[1.75em] before:flex-none before:items-center before:justify-center before:rounded-full before:bg-error before:font-black before:text-white before:content-['✕']"
+        role="alert"
+        data-testid="aviso-sin-permiso"
+      ><span class="min-w-0 flex-1 text-[0.9375em]"><b>{TEXTO_SIN_PERMISO}</b></span>
+        <button
+          type="button"
+          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
+          tabindex="-1"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onCambiarOperador}
+        >
+          Cambiar operador
+        </button>
+        <button
+          type="button"
+          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
+          tabindex="-1"
+          aria-label="Cerrar aviso"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onCerrarSinPermiso}
+        >✕</button>
+      </div>
     {:else if actual === 'informativo' && avisoCaja}
       <div role="alert" data-testid="aviso-caja">
         <button

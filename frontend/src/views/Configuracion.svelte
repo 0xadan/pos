@@ -3,8 +3,9 @@
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
   // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones (13 con «Backup», T-PC4-03),
   // una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
+  // T-PC4-02 tanda 4: «Usuarios» (solo con el Dueño verificado) y, con un Cajero, sin Usuarios, Facturación ni Tope anual.
   // Carril C: cada sección como su boceto (SeccionConfig); alta y edición de cuentas en el modal CuentaEditar.
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import BackupDrive from '../components/configuracion/BackupDrive.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
@@ -23,10 +24,14 @@
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import PinDueno from '../components/configuracion/PinDueno.svelte'
   import TopeAnual from '../components/configuracion/TopeAnual.svelte'
+  import UsuarioAlta from '../components/configuracion/UsuarioAlta.svelte'
+  import UsuarioBaja from '../components/configuracion/UsuarioBaja.svelte'
+  import UsuarioCambioPin from '../components/configuracion/UsuarioCambioPin.svelte'
+  import Usuarios from '../components/configuracion/Usuarios.svelte'
   import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
-  import { hrefSeccionConfiguracion, SECCIONES_CONFIGURACION, seccionConfiguracionDe } from '../lib/gestion'
+  import { hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteBackups } from '../lib/backupsApi'
@@ -36,7 +41,9 @@
   import { crearClienteFiscal, type ListaFiscal } from '../lib/fiscalApi'
   import { crearClienteMP } from '../lib/cuentasMP'
   import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
+  import { crearClienteOperador, type UsuarioLista } from '../lib/operadorApi'
   import { crearClienteProductos } from '../lib/productosApi'
+  import { operador } from '../stores/operador.svelte'
   import { ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -53,6 +60,7 @@
   const facturacionApi = crearClienteCobrosFacturacion(api)
   const fiscalApi = crearClienteFiscal(api)
   const backupsApi = crearClienteBackups(api)
+  const operadorApi = crearClienteOperador(api)
   const audio = crearAudioWeb()
 
   let config = $state<Configuracion | null>(null)
@@ -75,20 +83,56 @@
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     motivo?: MotivoPin
   } | null>(null)
-  const seccion = $derived(seccionConfiguracionDe(ruta.partes))
-  const itemsSecciones = SECCIONES_CONFIGURACION.map((x) => ({ ...x, href: hrefSeccionConfiguracion(x.id) }))
+  // RN-21: el Cajero no ve «Usuarios», «Facturación» ni «Tope anual»; «Usuarios» pide al Dueño verificado.
+  const seccion = $derived(seccionConfiguracionPermitida(ruta.partes, operador.operador))
+  const itemsSecciones = $derived(seccionesConfiguracionPara(operador.operador).map((x) => ({ ...x, href: hrefSeccionConfiguracion(x.id) })))
+  const esCajero = $derived(operador.estado.rol === 'CAJERO')
+  // Usuarios (T-PC4-02 tanda 4): la lista y los modales de alta, cambio de PIN y baja, fuera del fondo inerte.
+  let usuarios = $state<UsuarioLista[] | null>(null)
+  let errorUsuarios = $state(false)
+  let enUsuario = $state<{ tipo: 'alta' | 'pin' | 'baja'; usuario: UsuarioLista | null; origen: HTMLElement } | null>(null)
   // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
   let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
-  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null)
+  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
 
   async function recargar(): Promise<void> {
     config = await cliente.obtener()
   }
 
+  // Con un Cajero, `GET /api/cuits` y `/api/fiscal/cuits` dan 403 y voltearían la pantalla: no se piden (RN-21).
   async function recargarCuentas(): Promise<void> {
+    if (esCajero) {
+      cuentas = await cuentasApi.listar({ incluirBajas: true })
+      cuits = []
+      fiscal = { entorno: '', cuits: [] }
+      return
+    }
     ;[cuits, cuentas, fiscal] = await Promise.all([admin.listarCuits(), cuentasApi.listar({ incluirBajas: true }), fiscalApi.listar()])
+  }
+
+  async function cargarUsuarios(): Promise<void> {
+    errorUsuarios = false
+    try {
+      usuarios = await operadorApi.listarUsuarios()
+    } catch {
+      errorUsuarios = true
+    }
+  }
+
+  function abrirUsuario(tipo: 'alta' | 'pin' | 'baja', usuario: UsuarioLista | null, origen: HTMLElement): void {
+    avisoLector = ''
+    enUsuario = { tipo, usuario, origen }
+  }
+
+  // Si el origen ya no está (la fila se fue con la baja), el foco vuelve a «+ Nuevo cajero».
+  async function cerrarUsuario(): Promise<void> {
+    const origen = enUsuario?.origen
+    enUsuario = null
+    await tick()
+    if (origen?.isConnected) return origen.focus()
+    ;[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '+ Nuevo cajero')?.focus()
   }
 
   const pedirPin: PedirPin = (accion, motivo) =>
@@ -197,9 +241,28 @@
     )
   }
 
+  // La lista de usuarios se pide al mostrar la sección con el Dueño verificado.
+  $effect(() => {
+    if (seccion === 'usuarios' && operador.duenoVerificado) untrack(() => void cargarUsuarios())
+  })
+
+  // Si cambia el operador con la pantalla abierta (U), las cuentas se piden otra vez según el rol nuevo.
+  let operadorVisto = operador.estado.usuarioId
+  $effect(() => {
+    const id = operador.estado.usuarioId
+    if (id === operadorVisto) return
+    operadorVisto = id
+    untrack(() => void recargarCuentas().catch((e: unknown) => (errorGeneral = mensajeDe(e))))
+  })
+
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
-    void Promise.all([recargar(), recargarCuentas()]).catch((e: unknown) => (errorGeneral = mensajeDe(e)))
+    void (async () => {
+      // El rol decide qué se pide: espera al operador si todavía no cargó.
+      if (operador.estado.carga === 'cargando') await operador.cargar()
+      operadorVisto = operador.estado.usuarioId
+      await Promise.all([recargar(), recargarCuentas()])
+    })().catch((e: unknown) => (errorGeneral = mensajeDe(e)))
     return instalarLector<Record<string, string> | undefined>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       contexto: () => editorAtajos?.instantanea(),
@@ -241,13 +304,22 @@
               />
             {/if}
           {:else if seccion === 'genericos'}
-            <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
+            <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} soloLectura={esCajero} />
           {:else if seccion === 'balanza'}
             {#if config.balanza}
               <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
             {/if}
           {:else if seccion === 'pin'}
             <PinDueno {cliente} />
+          {:else if seccion === 'usuarios'}
+            <Usuarios
+              {usuarios}
+              error={errorUsuarios}
+              reintentar={() => void cargarUsuarios()}
+              abrirAlta={(o) => abrirUsuario('alta', null, o)}
+              abrirCambioPin={(u, o) => abrirUsuario('pin', u, o)}
+              abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
+            />
           {:else if seccion === 'cuentas-de-cobro'}
             <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} />
           {:else if seccion === 'cobros-recibidos'}
@@ -317,6 +389,32 @@
       aviso={pedido === null ? avisoLector : ''}
       onCerrar={() => void cerrarFiscal()}
     />
+  </div>
+{/if}
+
+{#if enUsuario}
+  <div inert={pedido !== null}>
+    {#if enUsuario.tipo === 'alta'}
+      <UsuarioAlta cliente={operadorApi} {pedirPin} alCrear={cargarUsuarios} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarUsuario()} />
+    {:else if enUsuario.usuario && enUsuario.tipo === 'pin'}
+      <UsuarioCambioPin
+        cliente={operadorApi}
+        usuario={enUsuario.usuario}
+        {pedirPin}
+        alGuardar={cargarUsuarios}
+        aviso={pedido === null ? avisoLector : ''}
+        onCerrar={() => void cerrarUsuario()}
+      />
+    {:else if enUsuario.usuario}
+      <UsuarioBaja
+        cliente={operadorApi}
+        usuario={enUsuario.usuario}
+        {pedirPin}
+        alDarDeBaja={cargarUsuarios}
+        aviso={pedido === null ? avisoLector : ''}
+        onCerrar={() => void cerrarUsuario()}
+      />
+    {/if}
   </div>
 {/if}
 

@@ -41,6 +41,7 @@
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
+  import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -69,11 +70,13 @@
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
+  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -109,6 +112,7 @@
   // T-PC3-09: recordatorio de recategorización (solo lectura; si falla, no se muestra y la caja sigue).
   let resumenTope = $state<ResumenTope | null>(null)
   onMount(() => {
+    operador.cerrarSinPermiso()
     void crearClienteTope(api).resumen().then((r) => (resumenTope = r), () => {})
   })
   // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
@@ -167,6 +171,8 @@
     | undefined = $state()
   // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
+  // «Cambiar operador» (U; T-PC4-02): lista y PIN del elegido; Esc no cierra mientras espera la respuesta.
+  let modalOperadorRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
   const devolucionesApi = crearClienteDevoluciones(api)
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
 
@@ -482,6 +488,7 @@
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'pin': return ventanaPin.cancelar()
+      case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
@@ -507,6 +514,7 @@
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
+      case 'operador': return await modalOperadorRef?.confirmar()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -527,7 +535,19 @@
     }
   }
 
+  // «Salir» del Dueño verificado (RF-32): sin PIN; el foco vuelve a Código.
+  const teclaOperadorTexto = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cambiar_usuario') ?? 'U') : 'U')
+  async function salirOperador(): Promise<void> {
+    try {
+      await operador.salir()
+    } catch (e) {
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+    enfocarCampo()
+  }
+
   function cerrarAvisoActivo(): void {
+    operador.cerrarSinPermiso()
     modales.avisoCaja = null
     ticket.cerrarAviso()
     enfocarCampo()
@@ -591,6 +611,7 @@
     abrir_cajon: () => modales.abrirModalCajon(),
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
+    abrir_operador: () => modales.abrirOperador(),
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -660,13 +681,14 @@
       ],
     },
   ])
-  const gruposGestion: GrupoMenuCaja[] = [
+  const gruposGestion: GrupoMenuCaja[] = $derived([
     {
       titulo: 'Gestión',
       items: [
         { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
         { id: 'productos', texto: 'Productos', href: '#/productos' },
-        { id: 'compras', texto: 'Compras', href: '#/compras' },
+        // RN-21: Compras y proveedores están vedados al Cajero.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
         { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
         { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
@@ -681,7 +703,7 @@
         { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
       ],
     },
-  ]
+  ])
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -761,6 +783,10 @@
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
   {gruposGestion}
+  operador={operador.operador}
+  teclaOperador={teclaOperadorTexto}
+  onCambiarOperador={() => modales.abrirOperador()}
+  onSalirOperador={salirOperador}
   onAlternarTeclas={() => teclasVisibles.alternar()}
   onMenuCerrado={enfocarCampo}
 />
@@ -795,6 +821,9 @@
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
+      sinPermiso={operador.estado.sinPermiso}
+      onCambiarOperador={() => modales.abrirOperador()}
+      onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
@@ -893,7 +922,7 @@
           {/if}
         </div>
 
-        {#if ticket.estado.error && !modales.abierto}
+        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
           <p class="rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
             {ticket.estado.error}
           </p>
@@ -1045,6 +1074,7 @@
     bind:marca={entrada.rapidoMarca}
     bind:costoTexto={entrada.rapidoCosto}
     multiplicador={ticket.estado.multiplicador}
+    conCosto={operador.estado.rol === 'DUENO'}
     categorias={entrada.categorias}
     cargandoCategorias={entrada.cargandoCategorias}
     error={entrada.rapidoError}
@@ -1281,15 +1311,20 @@
   <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
 {/if}
 
+{#if modales.operadorAbierto}
+  <ModalOperador bind:this={modalOperadorRef} onCerrar={modales.cerrarOperador} />
+{/if}
+
 {#if modales.etiquetasAbierto}
   <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={modales.cerrarModalEtiquetas} />
 {/if}
 
 <!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->
-{#if ventanaPin.pedido}
+{#if ventanaPin.pedido && !ventanaPin.oculta}
   <VentanaPin
     bind:this={ventanaPinRef}
     pedido={ventanaPin.pedido}
+    errorInicial={ventanaPin.errorDirecto}
     enviando={ventanaPin.enviando}
     onEnviandoChange={(v) => ventanaPin.fijarEnviando(v)}
     onTerminar={() => ventanaPin.terminar()}

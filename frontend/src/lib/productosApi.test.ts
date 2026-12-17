@@ -452,3 +452,26 @@ describe('exportarPLU (10.4)', () => {
     await expect(productos(f).exportarPLU()).rejects.toBeInstanceOf(ErrorApi)
   })
 })
+
+// RN-21, T-PC4-02: con un Cajero operando el backend saca las claves de costo y margen de la respuesta.
+describe('productosApi: respuesta sin costos (Cajero, RN-21)', () => {
+  it('ver y listarCategorias aceptan la respuesta sin costo ni margen', async () => {
+    const sinCostos: Record<string, unknown> = { ...PRODUCTO_JSON }
+    delete sinCostos.costo_centavos
+    delete sinCostos.costo_real
+    delete sinCostos.margen_estimado_pb
+    const f = fetchFalso(
+      respuesta(200, sinCostos),
+      respuesta(200, [{ id: 3, rubro_id: 1, nombre: 'Bebidas', activo: true, created_at: 'x', updated_at: 'x', deleted_at: null }]),
+    )
+    const c = productos(f)
+    const p = await c.ver(12)
+    expect(p).toEqual({ ...PRODUCTO, costoCentavos: 0, costoReal: false, margenEstimadoPb: null })
+    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 0, activo: true }])
+  })
+
+  it('un costo presente pero inválido sigue siendo un error', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, costo_centavos: 'x' }))
+    await expect(productos(f).ver(12)).rejects.toThrow()
+  })
+})

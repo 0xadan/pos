@@ -122,22 +122,25 @@ test.describe('gestión: marco y navegación', () => {
   })
 })
 
+// «Usuarios» solo se ve con el Dueño verificado (T-PC4-02; lo cubre usuarios.spec.ts).
+const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios')
+
 test.describe('gestión: Configuración por secciones', () => {
-  test('13 secciones, una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
+  test('13 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)
-    await expect(nav.getByRole('link')).toHaveText(SECCIONES_CONFIGURACION.map((s) => s.texto))
+    await expect(nav.getByRole('link')).toHaveText(SECCIONES_VISIBLES.map((s) => s.texto))
     await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
     await expect(page.getByRole('region', { name: 'Datos del comercio', exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Impresora', exact: true })).toHaveCount(0)
 
-    for (const s of SECCIONES_CONFIGURACION) {
+    for (const s of SECCIONES_VISIBLES) {
       await irASeccionConfiguracion(page, s.id)
       await expect(page).toHaveURL(new RegExp(`#/configuracion/${s.id}$`))
       // Balanza y Cobros recibidos dependen de la configuración del backend e2e (ambas vienen cargadas).
       await expect(page.getByRole('region', { name: s.region, exact: true })).toBeVisible()
-      for (const otra of SECCIONES_CONFIGURACION.filter((x) => x.region !== s.region && x.region !== 'PIN del Dueño')) {
+      for (const otra of SECCIONES_VISIBLES.filter((x) => x.region !== s.region && x.region !== 'PIN del Dueño')) {
         await expect(page.getByRole('region', { name: otra.region, exact: true })).toHaveCount(0)
       }
     }
