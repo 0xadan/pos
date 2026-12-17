@@ -261,8 +261,8 @@
       {@const ins = insigniaSaldo(c)}
       {@const wa = c.saldoCentavos > 0 ? urlWhatsAppRecordatorio(c.telefono, c.nombre, c.saldoCentavos, c.antiguedad?.vencidoCentavos) : null}
       <FilaGestion columnas={COLUMNAS} testid="cliente-fila" etiqueta={c.nombre} onElegir={() => abrir(c.id)}>
-        <span role="cell" class="celda-gestion">{c.nombre}</span>
-        <span role="cell" class="celda-gestion">{c.telefono ?? '—'}</span>
+        <span role="cell" class="celda-gestion font-semibold">{c.nombre}</span>
+        <span role="cell" class="celda-gestion text-tinta-2">{c.telefono ?? '—'}</span>
         <span role="cell" class="celda-gestion text-right">{textoLimite(c.limiteCentavos)}</span>
         <!-- «Debe $… · pasó el límite» no entra en 170: baja a dos renglones en vez de cortarse. -->
         <span role="cell" class="celda-gestion py-[0.375em] whitespace-normal [&_.insignia]:whitespace-normal [&_.insignia]:leading-[1.3]"

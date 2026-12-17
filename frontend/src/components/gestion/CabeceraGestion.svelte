@@ -1,6 +1,6 @@
 <script lang="ts">
   // Cabecera de una pantalla de gestión (guía §2.1; lienzo Productos, ClienteFicha): fila de 48 mínimo con el
-  // `h1` 26/800 y, debajo, el subtítulo de 15 px (cantidad «4.012 productos») o la miga («Productos › Ficha»,
+  // `h1` 28/800 y, debajo, el subtítulo de 15 px (cantidad «4.012 productos») o la miga («Productos › Ficha»,
   // con enlace en los pasos anteriores). Las acciones van a la derecha (`.boton-gestion`, la primaria última).
   import type { Snippet } from 'svelte'
 
@@ -27,11 +27,11 @@
   <div class="min-w-0 flex-1 leading-[normal]">
     {#if insignia}
       <div class="flex min-w-0 items-center gap-[0.75em]">
-        <h1 id={idTitulo} class="m-0 truncate text-[1.625em] font-extrabold tracking-[-0.01em]">{titulo}</h1>
+        <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
         {@render insignia()}
       </div>
     {:else}
-      <h1 id={idTitulo} class="m-0 truncate text-[1.625em] font-extrabold tracking-[-0.01em]">{titulo}</h1>
+      <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
     {/if}
     {#if miga && miga.length > 0}
       <nav aria-label="Miga" class="nota-gestion" data-testid="miga-gestion">
