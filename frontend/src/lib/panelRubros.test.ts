@@ -11,7 +11,7 @@ import type { CategoriaPanel, PanelLateral, ProductoPanel } from './panel'
 import { agruparPorRubro } from './panelRubros'
 
 function prod(id: number, nombre: string, rubroId: number, rubroNombre: string, categoriaId: number): ProductoPanel {
-  return { posicion: null, productoId: id, nombre, tipo: 'NORMAL', codigoGenerico: null, plu: null, precioVentaCentavos: 100, precioKgCentavos: null, categoriaId, categoriaNombre: `cat${categoriaId}`, rubroId, rubroNombre, activo: true }
+  return { posicion: null, productoId: id, nombre, tipo: 'NORMAL', codigoGenerico: null, plu: null, precioVentaCentavos: 100, precioKgCentavos: null, categoriaId, categoriaNombre: `cat${categoriaId}`, rubroId, rubroNombre, activo: true, fotoUrl: null }
 }
 function cat(categoriaId: number, nombre: string, rubroId: number, rubroNombre: string, atajo: string | null, productos: ProductoPanel[]): CategoriaPanel {
   return { categoriaId, categoriaNombre: nombre, rubroId, rubroNombre, atajo, productos }

@@ -15,6 +15,8 @@ export interface ItemTicket {
   id: number
   productoId: number | null
   itemAjustadoId?: number | null
+  /** Oferta que dio este ítem o su ajuste (RF-84); null sin oferta. */
+  ofertaId?: number | null
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
@@ -246,6 +248,7 @@ interface ItemVentaJSON {
   id: number
   producto_id: number | null
   item_ajustado_id?: number | null
+  oferta_id?: number | null
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
@@ -355,6 +358,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
     importeCentavos: it.importe_centavos,
   }
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
+  if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
   return item
 }
 

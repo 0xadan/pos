@@ -46,7 +46,7 @@ func (e *entorno) conPublicacion(fotos fotosFalsas) *servicio.Servicio {
 	return e.svc.ConPublicacion(ofsqlite.NuevoRepositorio(e.base), fotos)
 }
 
-const textoYogures = "¡Oferta! 2 Yogures Tregar 900ml a $3.500\n2 Tregar Yogur Bebible 900ml por $3.500.\nVálido del 18/12 al 20/12."
+const textoYogures = "¡Oferta! 2 Yogures Tregar 900ml a $3.500\nVálido del 18/12 al 20/12."
 
 // RF-57 RF-73 HU-11 HU-22: BORRADOR, ACTIVA y FINALIZADA se leen; ítems con foto_url del falso o nil.
 func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
@@ -102,7 +102,7 @@ func TestPublicacion_DatosEnCadaEstado(t *testing.T) {
 	if err != nil || a.Estado != servicio.EstadoActiva || !a.Vigente || a.PrecioNormalCentavos != 272000 || a.PrecioOfertaCentavos != 242000 {
 		t.Fatalf("Publicacion(ACTIVA) = %+v, %v", a, err)
 	}
-	if !strings.HasPrefix(a.TextoPropuesto, "¡Oferta! Hamburguesa + pan\nLlevando Hamburguesa, Pan con $300 menos.\nVálido del 14/12 al 30/12.") {
+	if !strings.HasPrefix(a.TextoPropuesto, "¡Oferta! Hamburguesa + pan\nVálido del 14/12 al 30/12.") {
 		t.Errorf("TextoPropuesto ACTIVA = %q", a.TextoPropuesto)
 	}
 

@@ -7,6 +7,7 @@
   import { detalleCuenta, insigniaCuenta } from '../../lib/configuracionVista'
   import type { crearAdminCuentas, CuentaCobro } from '../../lib/cuentasApi'
   import { textosAvisos, type crearClienteMP } from '../../lib/cuentasMP'
+  import { operador } from '../../stores/operador.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, GUARDADO, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
@@ -19,6 +20,7 @@
     pedirPin,
     mp,
     abrirCuenta,
+    abrirComisiones,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuentas: CuentaCobro[]
@@ -27,6 +29,8 @@
     mp: ReturnType<typeof crearClienteMP>
     /** Abre el alta (null) o la edición de una cuenta. */
     abrirCuenta: (id: number | null, origen: HTMLElement) => void
+    /** Abre las comisiones de una cuenta activa (RN-26); el Cajero no las ve: la ruta es del Dueño. */
+    abrirComisiones: (id: number, origen: HTMLElement) => void
   } = $props()
 
   let estado = $state('')
@@ -34,6 +38,7 @@
   let probando = $state<number | null>(null)
   let pruebas = $state<Record<number, 'ok' | 'fallo'>>({})
 
+  const esCajero = $derived(operador.estado.rol === 'CAJERO')
   const ordenadas = $derived([...cuentas.filter((c) => c.activo), ...cuentas.filter((c) => !c.activo)])
 
   async function conPin(accion: (pin: string) => Promise<unknown>): Promise<void> {
@@ -85,6 +90,9 @@
         <Insignia tono={ins.tono} texto={ins.texto} testid="insignia-cuenta" />
         {#if c.activo && c.tieneToken}
           <button type="button" class={CLASE_BOTON_SUAVE} disabled={probando !== null} onclick={() => void probar(c)}>{probando === c.id ? 'Probando…' : 'Probar'}</button>
+        {/if}
+        {#if c.activo && !esCajero}
+          <button type="button" class={CLASE_BOTON_SUAVE} data-testid="cuenta-comisiones-{c.id}" onclick={(ev) => abrirComisiones(c.id, ev.currentTarget)}>Comisiones</button>
         {/if}
         {#if !c.activo}
           {#if c.tieneToken}

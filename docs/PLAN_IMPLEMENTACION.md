@@ -181,6 +181,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* comparación lado a lado contra el lienzo o el boceto aprobado sin diferencias abiertas salvo las deliberadas de `ESTADO.md`, `make test` y `make test-e2e` en verde (solo cambian selectores), controles ≥ 44 px.
 
 - [x] **T-DIS-07 Estilo «Almacén»: caja.** Aplicar el estilo Almacén (ADR 0076, `docs/diseno/GUIA-ALMACEN.md`) a los tokens de `app.css` (con `marca` y colores por rubro), la letra Inter incluida en la app y la caja: cabecera `marca`, productos en 3 columnas con filtros por rubro a la izquierda, ticket a la derecha con Cobrar abajo, último ítem más grande sin color, − cantidad + en el renglón elegido y el botón de cobros recibidos al pie que se ilumina (decisión del Dueño, 2026-12-16). Sin cambiar el comportamiento. Va antes de las pantallas de PC-4 a PC-6.
+- [ ] **T-DIS-08 Estilo «Almacén»: marco de gestión.** Pasar al estilo Almacén (ADR 0076, `docs/diseno/GUIA-ALMACEN.md` §4) lo que comparten todas las pantallas de gestión: menú lateral en `marca` con el ítem activo en blanco, cabecera y título, botón «+ Nuevo» y botones de la barra, subnavegación y pestañas, chips, insignias, tablas, filas y tarjetas de lista (nombre e importe en negrita, el resto en `tinta-2`), estados vacíos y avisos (`frontend/src/components/gestion/`, `components/marco/` y las vistas de `views/` solo en lo que es marco). Se compara contra los dibujos de `../pos-rediseno/almacen/project/` (Productos, Clientes, Compras, Configuración, Cobros recibidos…), no contra los bocetos Mostrador. Revisar además que las pantallas de PC-4 y PC-5 ya hechas queden bien con el marco nuevo (capturas antes y después). Sin cambiar el comportamiento ni el contenido propio de cada pantalla; la caja ya quedó en T-DIS-07. Una sola tarea con la zona `pantalla-gestion` (decisión del Dueño, 2026-12-17). Depende de T-DIS-07. Va antes de las pantallas de PC-5 y PC-6 que todavía no empezaron.
   *Acepta:* comparación lado a lado contra los dibujos de `../pos-rediseno/almacen/` sin diferencias abiertas salvo las deliberadas de `ESTADO.md`, `make test` y `make test-e2e` en verde (solo cambian selectores), controles ≥ 44 px, peso de la letra medido.
 
 ### PC-4 — Balanza, roles y continuidad
@@ -203,17 +204,17 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-5 — Ofertas, analítica y costos
 
-- [ ] **T-PC5-01 Ofertas en caja.** *(cerrada salvo [Frontend]: backend listo, falta el ABM de ofertas y la tarjeta de venta cruzada en la caja)* Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
+- [x] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
-- [ ] **T-PC5-02 Diseñador de imagen.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla «Publicar» de Ofertas)* Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
+- [x] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** *(cerrada salvo [Frontend]: backend listo, falta el botón «Cartel A4» en Ofertas)* Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
-- [ ] **T-PC5-04 Fotos de productos desde la PC.** *(cerrada salvo [Frontend]: backend listo, falta la foto en la ficha del producto)* Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
+- [x] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
-- [ ] **T-PC5-05 Visor cliente.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla `/visor-cliente`)* Segunda pantalla por WebSocket (RF-52).
+- [x] **T-PC5-05 Visor cliente.** Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.
-- [ ] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de rentabilidad y mapa)* Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
+- [x] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
   *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
 - [ ] **T-PC5-10 Asistente IA: consultas.** *(cerrada salvo [Frontend]: backend listo, falta el modal «Asistente»)* Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
   *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.

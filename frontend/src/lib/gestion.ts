@@ -4,10 +4,10 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'configuracion'
 
-/** Contador de la barra lateral: 'cobros' (azul, novedades) o 'facturacion' (ámbar, pendientes). */
-export type ContadorNav = 'cobros' | 'facturacion'
+/** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion' o 'ofertas' (ámbar: pendientes / bajo el piso). */
+export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas'
 
 export interface ItemNavGestion {
   id: PantallaGestion
@@ -20,6 +20,7 @@ export const TEXTO_VOLVER_CAJA = 'Volver a la caja'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'productos', texto: 'Productos', href: '#/productos' },
+  { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', contador: 'ofertas' },
   { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
   { id: 'compras', texto: 'Compras', href: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', contador: 'cobros' },
@@ -143,14 +144,14 @@ export function hrefSeccionConfiguracion(id: SeccionConfiguracion): string {
 /** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
-/** Pantallas que el Cajero no ve (RN-21): Compras y la Conciliación del mes (RF-89, solo el Dueño). */
-const SOLO_DUENO = new Set<string>(['compras', 'conciliacion'])
+/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
+const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion']
 
-/** Barra de gestión sin «Compras» ni «Conciliación» para el Cajero (RN-21). */
+/** Barra de gestión sin «Compras», «Ofertas» ni «Conciliación» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
-  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !SOLO_DUENO.has(i.id)) : NAV_GESTION
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
 }
 
 export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
-  return !(rol === 'CAJERO' && SOLO_DUENO.has(pantalla))
+  return !(rol === 'CAJERO' && VEDADAS_AL_CAJERO.includes(pantalla))
 }

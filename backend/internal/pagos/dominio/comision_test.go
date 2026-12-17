@@ -26,8 +26,8 @@ func TestValidarComision(t *testing.T) {
 		{"cuotas con QR", dominio.DatosComision{Medio: "QR", Cuotas: cuotasPtr(2)}, "Las cuotas solo van con Tarjeta."},
 		{"cuotas 0", dominio.DatosComision{Medio: "TARJETA", Cuotas: cuotasPtr(0)}, "Las cuotas van de 1 a 99."},
 		{"cuotas 100", dominio.DatosComision{Medio: "TARJETA", Cuotas: cuotasPtr(100)}, "Las cuotas van de 1 a 99."},
-		{"pb negativo", dominio.DatosComision{Medio: "QR", ComisionPB: -1}, "La comisión va de 0 a 10.000 puntos básicos (0 % a 100 %)."},
-		{"pb 10001", dominio.DatosComision{Medio: "QR", ComisionPB: 10001}, "La comisión va de 0 a 10.000 puntos básicos (0 % a 100 %)."},
+		{"pb negativo", dominio.DatosComision{Medio: "QR", ComisionPB: -1}, "La comisión va de 0 % a 100 %."},
+		{"pb 10001", dominio.DatosComision{Medio: "QR", ComisionPB: 10001}, "La comisión va de 0 % a 100 %."},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

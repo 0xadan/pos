@@ -1,6 +1,7 @@
 // Cliente HTTP del panel lateral y consulta de códigos 01–09 / PLU 100–399
 // (RF-28, RF-29, RF-59, RF-63, RN-20, RNF-12, HU-02). Plan T-PC1-12.
 import { ErrorApi, type Api } from './api'
+import { fotoUrlPropia } from './fotoUrl'
 
 export type TipoProductoPanel = 'NORMAL' | 'PRECIO_LIBRE' | 'PESABLE'
 
@@ -18,6 +19,8 @@ export interface ProductoPanel {
   rubroId: number
   rubroNombre: string
   activo: boolean
+  /** Ruta propia de la foto (RF-56) o null si no tiene. */
+  fotoUrl: string | null
 }
 
 export interface CategoriaPanel {
@@ -67,6 +70,7 @@ interface ProductoPanelJSON {
   rubro_id: number
   rubro_nombre: string
   activo: boolean
+  foto_url?: unknown
 }
 
 interface CategoriaPanelJSON {
@@ -118,6 +122,7 @@ function mapearProductoPanel(p: ProductoPanelJSON): ProductoPanel {
     rubroId: p.rubro_id,
     rubroNombre: p.rubro_nombre,
     activo: p.activo,
+    fotoUrl: fotoUrlPropia(p.foto_url),
   }
 }
 
