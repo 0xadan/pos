@@ -245,6 +245,10 @@ test('04b caja main almacen', async ({ page }) => {
     for (const p of pesables) if (!json.mas_usados.some((m) => m.producto_id === p.producto_id)) json.mas_usados.push(p)
     await route.fulfill({ status: resp.status(), contentType: 'application/json', body: JSON.stringify(json) })
   })
+  // Dos facturas sin resolver, para el chip de facturación pendiente de la cabecera.
+  await page.route('**/api/fiscal/pendientes', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alertas: 2, comprobantes: [], eventos: [], omitidos: [] }) }),
+  )
   await page.reload()
   await esperarConectada(page)
   // Con el turno ya cargado (si no, salta «Abrí la caja con F antes de escanear.» y tapa la cabecera).
@@ -255,12 +259,20 @@ test('04b caja main almacen', async ({ page }) => {
   await page.waitForTimeout(200)
   await page.keyboard.press('F3')
   await expect(page.getByTestId('boton-espera')).toContainText('1')
+  // Un pesable (250 g de Jamón cocido → «0,250») antes de los demás ítems.
+  await page.getByTestId('boton-panel').filter({ hasText: 'Jamón cocido' }).first().click()
+  const gramos = page.getByRole('dialog').first().getByLabel('Gramos')
+  await gramos.pressSequentially('250', { delay: 80 })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await ticketConItems(page)
   await page.keyboard.press('ArrowUp')
   await expect(page.getByTestId('boton-cobros-recibidos')).toBeVisible()
+  await expect(page.getByTestId('indicador-facturacion')).toBeVisible()
   await expect(page.getByText('Abrí la caja con F')).toHaveCount(0)
   await foto(page, 'caja-main', 'Caja armada (Almacén): productos a la izquierda con píldoras por rubro, ticket a la derecha, un renglón elegido, «En espera 1» y el pie de pagos')
   await page.unroute('**/api/caja/panel')
+  await page.unroute('**/api/fiscal/pendientes')
 })
 
 test('05 producto inexistente', async ({ page }) => {
@@ -288,7 +300,8 @@ test('06 cobro', async ({ page }) => {
   for (const [t, nombre, descripcion] of MEDIOS) {
     if (!(await page.getByRole('dialog').first().isVisible())) await tecla(page, 'Space')
     await page.waitForTimeout(150)
-    await page.keyboard.press(t)
+    // Alt+número elige el medio (con el modal abierto el dígito solo entraría como monto en Efectivo).
+    await page.keyboard.press(`Alt+${t}`)
     await page.waitForTimeout(300)
     if (t === '1') await page.keyboard.press('F8')
     await foto(page, `modal-cobro-${nombre}`, descripcion)

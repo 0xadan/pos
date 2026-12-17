@@ -9,7 +9,7 @@
   aria-label="Teclas"
   class="pointer-events-none fixed box-content bottom-[7em] left-1/2 z-30 w-[44em] max-w-[calc(100vw-1.5em)] -translate-x-1/2 rounded-[14px] bg-marca px-[1.25em] py-[1em] text-white shadow-[0_8px_24px_rgba(32,37,31,0.35)]"
 >
-  <div class="mb-[0.75em] flex items-baseline justify-between gap-4">
+  <div class="mb-[0.75em] flex items-baseline justify-between gap-4 leading-[normal]">
     <span class="font-extrabold">Teclas de la caja</span>
     <span class="text-[0.8125em] text-marca-suave">Las amarillas son las de cada botón · soltá Alt para cerrar · H: ayuda completa</span>
   </div>

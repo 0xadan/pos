@@ -17,6 +17,6 @@
     data-testid="indicador-facturacion"
   >
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4M12 17v.5"></path></svg>
-    Facturación pendiente ({cantidad})
+    {cantidad} sin facturar
   </a>
 {/if}

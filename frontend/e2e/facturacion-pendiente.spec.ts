@@ -3,7 +3,7 @@
 // El WSFE falso rechaza (código 10015) el comprobante cuyo documento es 11111111; con otro número lo autoriza.
 //
 // Contrato de pantalla (#/facturacion-pendiente, views/FacturacionPendiente.svelte):
-//   - Caja: enlace [data-testid="indicador-facturacion"] "Facturación pendiente (N)" solo si hay alertas; no toma el foco.
+//   - Caja: enlace [data-testid="indicador-facturacion"] "N sin facturar" (dibujo Main de Almacén) solo si hay alertas; no toma el foco.
 //   - Alt+T: enlace [data-testid="ir-facturacion-pendiente"] "Facturación pendiente".
 //   - Pantalla: h1 "Facturación pendiente"; tarjeta [data-testid="comprobante-pendiente-{id}"] con [motivo-{id}] y botones
 //     [reenviar-{id}] / [destrabar-{id}] / [reintentar-{id}] (alto >= 44 px); [ver-detalle-{id}] despliega [rechazo-{id}]
@@ -126,7 +126,7 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   // Caja: el indicador aparece (tras el refresco) y no impide seguir vendiendo (CP-10).
   await page.goto('/#/')
   const indicador = page.getByTestId('indicador-facturacion')
-  await expect(indicador).toHaveText(/Facturación pendiente \(\d+\)/, { timeout: 70_000 })
+  await expect(indicador).toHaveText(/^\s*\d+ sin facturar$/, { timeout: 70_000 })
   expect(await alto(indicador)).toBeGreaterThanOrEqual(44)
   await escanearConLector(page, EAN_A)
   await expect(page.getByTestId('ticket-total')).toHaveText('$10.000.000')

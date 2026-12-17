@@ -72,7 +72,7 @@
       aria-label="Ver teclas"
       title="Ver teclas (mantené Alt)"
       class="flex size-[2.75em] min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border {teclasVisibles
-        ? 'border-tecla-borde bg-tecla-fondo text-tinta'
+        ? 'border-borde bg-tecla-fondo text-tinta'
         : 'border-marca-borde bg-transparent text-white hover:bg-white/10'}"
       onmousedown={sinFoco}
       onclick={onAlternarTeclas}

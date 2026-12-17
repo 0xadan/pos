@@ -53,7 +53,7 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
       nota = sinOpcion ? 'Sin cuenta' : null
     } else if (m.medio === 'FIADO') {
       sinOpcion = !e.fiadoEnabled
-      nota = !e.fiadoEnabled ? '(Deshabilitado)' : e.cliente ? e.cliente.nombre : '(Sin cliente asignado)'
+      nota = !e.fiadoEnabled ? '(Deshabilitado)' : e.cliente ? e.cliente.nombre : 'Sin cliente'
     }
     const conTramo = mixto && enTramos.has(m.medio)
     return {

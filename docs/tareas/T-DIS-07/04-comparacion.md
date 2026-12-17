@@ -78,3 +78,47 @@ Cartel rojo de 44 px igual. Texto y falta del aviso ámbar «Se puede seguir ven
 Marco (1040×688, radio 20), cabecera, medios, teclado y pie: iguales.
 
 Verificado sin hallazgos: colores de `marca`, `cobrar`, tintes de rubro y bordes; radios 16/12/píldora de la caja; tamaños y pesos de letra de la caja; ancho del ticket; pie de pagos en sus dos estados.
+
+## Segunda vuelta (t5)
+
+## disenador — T-DIS-07
+Veredicto: CAMBIOS REQUERIDOS (menores; ninguno bloqueante)
+
+App: `../pos-rediseno/t-dis-07/t5/` (commit 4746dd9c). Medido píxel a píxel a 1366×768; `Caja1920` a 1920×1080. No se cuentan las decisiones y diferencias deliberadas de `ESTADO.md`.
+
+| # | Estado | Medición en t5 (dibujo → app) |
+|---|---|---|
+| G1 | cerrado | Los 13 modales en Inter; importes en 800. Marcos idénticos en tamaño y posición; paletas iguales (lo que difiere es estado: fila elegida, botón apagado) |
+| G2 | cerrado | `04-caja-main` sin aviso, con «En espera 1» y pie de pagos (1366 en reposo; 1920 «3 nuevos») |
+| M1, M2 | cerrado | Número siempre, sin «×» (decisión del Dueño) |
+| M3 | cerrado | Segundo renglón a 18–19 px del tope del nombre en los dos (±1) |
+| M4 | cerrado | Línea punteada y=528; importe del Total y=541–588 en los dos |
+| M5 | cerrado | «Importe libre» y=314 → 313; código y=232 → 231 (±1) |
+| M6 | **abierto** | Pie del pesable 167 → 162 px: en la app el «1» sale angosto (cifras proporcionales); en el dibujo son tabulares (`.num`) |
+| E1 | cerrado | Banda roja 54 px (y=154–207) en los dos |
+| B1 | cerrado | «Buscar» blanco en modo Búsqueda |
+| T1 | ancho cerrado, alto **abierto** | Ancho 744 igual (x=312–1053). Alto: empieza en y=472 → 468 (4 px más alto, en el renglón del título) |
+| T2 | cerrado | «Espacio» amarilla `#FFE27A` |
+| T3 | cerrado | Teclas de los filtros 19 px (y=168–186) |
+| T5 | cerrado | «Supr» visible sobre el − |
+| C1 | cerrado | Recibido 37 px, vuelto 45, botón final 25–26, como el dibujo |
+| C2 | cerrado | «Cobrar $15.700» con un espacio |
+| C3 | cerrado | Billetes, Justo y Borrar con la misma curva de esquina que el dibujo (radio 10) |
+
+Pantallas: `CajaVacia`, `Caja1920`, `CajaError`, `CajaBusqueda`, `CajaMas`, `CajaSinRed` y pie de pagos (44, 44b): sin diferencias fuera de las deliberadas.
+
+Hallazgos nuevos:
+- [IMPORTANTE] Capturas `06c`, `06d`, `06e` y `06f`: muestran el panel de Efectivo con «$2», «$3», «$4», «$5» y «Falta efectivo» (la captura aprieta el dígito y el cobro lo toma como monto; ya pasaba en t4). `CobroQR` y `CobroFiado` quedan **sin comparar**. Regla: 02-plan.md «Capturas» (mismo estado que el dibujo). Propuesta: elegir el medio con Alt+3 / Alt+5 o con clic y rehacerlas.
+- [MENOR] N1. Columna Cant. del ticket: el número termina en x=861 → 873 y el nombre arranca en x=875 → 888 (12–13 px a la derecha; en 1920, ~15). Sale de ensanchar la columna de 3 a 3,75 em para «99,999». Para el Dueño: aceptarla y anotarla como deliberada, o volver a 3 em y achicar solo la cifra larga.
+- [MENOR] M6 y alto de T1 (tabla). Propuesta: cifras tabulares en el pie del botón de pesable; revisar el interlineado del título del panel de teclas.
+- [MENOR] Sin captura en t5: chip «2 sin facturar», cantidad de un pesable en el ticket («0,250» en negrita y «· 0,250 KG» en el encabezado) y el aviso flotante rojo en Inter. No se pudieron medir.
+- [MENOR] Billetes del cobro: «$1.000» 61 → 64 px (la app usa cifras tabulares donde el dibujo no). Botón Teclas encendido: borde `#DCD3C1` → `#B08A00`.
+
+C5 y chip:
+- «Sin cuenta» (Transferencia): **del dato de la captura** (no hay cuenta de transferencia cargada; el medio sale apagado, estado que el dibujo no tiene).
+- «(Sin cliente asignado)» (Fiado): **para el Dueño**. El dibujo tampoco tiene cliente y no lleva nota. Si se queda, unificar con la otra (las dos sin paréntesis).
+- Chip «2 sin facturar»: **del dato de la captura** (solo aparece con facturación pendiente). El plan pedía ese dato en `04-caja-main`: falta.
+
+Fuera de color y letra (para el Dueño, no cuentan en el veredicto): `CobroCuenta` cierra con «$12.500 ✓» y el dibujo con «Cobrar $12.500 ✓», además suma «Efectivo recibido», «Vuelto» y nota; `PIN` dice «Para / abrir el cajón» en dos renglones y el dibujo una sola línea en negrita; `Ajuste` suma «Todo el ticket / Solo la línea»; `Ayuda` trae más teclas; «Falta efectivo» sale en verde.
+
+Verificado sin hallazgos: cabecera, campo, filtros, botones de producto, ticket (filas 59 y 71 px, − y +, último en negrita), Total, acciones, Cobrar, menú Más, panel de teclas (ancho y colores), cartel sin red, banda de error, modo Búsqueda, modal de cobro en efectivo y letra y color de 11 modales.

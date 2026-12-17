@@ -98,9 +98,9 @@ describe('listaMedios: deshabilitado y nota como texto (ADR 0028, nunca solo col
     const i = de(con({ fiadoEnabled: false, cliente: { nombre: 'María Gómez' } }), 'medio-fiado')
     expect(i).toMatchObject({ deshabilitado: true, nota: '(Deshabilitado)' })
   })
-  it('fiado habilitado sin cliente: sigue tocable (el aviso lo da el modal) y dice «(Sin cliente asignado)»', () => {
+  it('fiado habilitado sin cliente: sigue tocable (el aviso lo da el modal) y dice «Sin cliente»', () => {
     const i = de(con({ fiadoEnabled: true, cliente: null }), 'medio-fiado')
-    expect(i).toMatchObject({ deshabilitado: false, nota: '(Sin cliente asignado)' })
+    expect(i).toMatchObject({ deshabilitado: false, nota: 'Sin cliente' })
   })
   it('fiado con cliente: la nota es el nombre del cliente', () => {
     expect(de(con({ cliente: { nombre: 'María Gómez' } }), 'medio-fiado').nota).toBe('María Gómez')
@@ -112,7 +112,7 @@ describe('listaMedios: enviando bloquea todo (RN-15, nada se toca mientras se co
     const l = listaMedios(con({ enviando: true, cuentas: { TRANSFERENCIA: 0, QR: 1, TARJETA: 1 } }))
     expect(l.every((i) => i.deshabilitado)).toBe(true)
     expect(l.find((i) => i.testid === 'medio-transferencia')?.nota).toBe('Sin cuenta')
-    expect(l.find((i) => i.testid === 'medio-fiado')?.nota).toBe('(Sin cliente asignado)')
+    expect(l.find((i) => i.testid === 'medio-fiado')?.nota).toBe('Sin cliente')
   })
   it('con enviando el medio elegido sigue marcado como elegido', () => {
     const l = listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO'], enviando: true }))

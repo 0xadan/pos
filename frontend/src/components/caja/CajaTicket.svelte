@@ -140,7 +140,7 @@
   {/if}
 
   <!-- Una sola fila de encabezado, como el diseño: «Cant. · N artículos · kg · Importe». -->
-  <div class="grid shrink-0 grid-cols-[4em_minmax(0,1fr)_7.4em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[1.33em] pl-[0.5em] text-[0.8em] leading-[normal] font-bold uppercase tracking-[0.04em] text-tinta-2">
+  <div class="grid shrink-0 grid-cols-[3em_minmax(0,1fr)_7.4em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[1.33em] pl-[0.5em] text-[0.8em] leading-[normal] font-bold uppercase tracking-[0.04em] text-tinta-2">
     <span class="text-right" aria-hidden="true">Cant.</span>
     <span class="flex min-w-0 items-center gap-[0.75em]">
       <span class="truncate" data-testid="ticket-cabecera">{items.length === 0 ? 'Ticket nuevo' : textoResumenArticulos(items)}</span>
@@ -210,8 +210,8 @@
             class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] border-b border-superficie-2 text-[1.0625em] {pasos
               ? 'min-h-[4.2em] grid-cols-[minmax(0,1fr)_auto_5em] px-[1em] py-[0.35em]'
               : seleccionado
-                ? 'grid-cols-[3.75em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
-                : 'grid-cols-[3.75em_minmax(0,1fr)_7em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
+                ? 'grid-cols-[3em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
+                : 'grid-cols-[3em_minmax(0,1fr)_7em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
               ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
               : 'hover:bg-suave'}"
             onmousedown={sinFoco}
@@ -219,7 +219,8 @@
             onkeydown={() => {}}
           >
             {#if !pasos}
-              <span data-testid="item-cantidad" class="text-right font-medium text-tinta-2 tabular-nums">{cantidadVisible(it)}</span>
+              {@const cant = cantidadVisible(it)}
+              <span data-testid="item-cantidad" class="text-right font-medium text-tinta-2 tabular-nums {cant.length > 5 ? 'text-[0.8em] tracking-[-0.02em]' : ''}">{cant}</span>
             {/if}
             <span class="min-w-0 {ultimo ? 'text-[1.15em]' : ''}">
               <span data-testid="item-nombre" class="block truncate leading-[normal]">
