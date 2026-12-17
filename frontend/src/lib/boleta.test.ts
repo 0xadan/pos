@@ -44,6 +44,7 @@ import {
 } from './boleta'
 import type { Compra, RevisionCosto } from './comprasApi'
 import { armarLinea } from './compra'
+import { MAX_IMPORTE_CENTAVOS } from './dinero'
 
 async function lecturaFija(): Promise<Lectura> {
   const api = crearApi({ fetch: (async () => new Response(JSON.stringify(fixture.lectura), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch })
@@ -561,5 +562,40 @@ describe('esLaMismaConfirmacion (idempotencia, RF-72)', () => {
     const otroCosto = compra()
     otroCosto.items[0] = { ...otroCosto.items[0], costoUnitarioCentavos: 1 }
     expect(esLaMismaConfirmacion(r.pedido, otroCosto)).toBe(false)
+  })
+})
+
+describe('esLaMismaConfirmacion con otro unidades_por_pack (RF-72, HU-20)', () => {
+  it('misma cantidad y mismo costo unitario pero otro unidades_por_pack no es la misma confirmación', async () => {
+    const e = estadoInicial(await lecturaFija(), '2026-12-17', 'c')
+    const r = pedidoConfirmarBoleta(e)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const compra = (u: number): Compra => ({
+      id: 5, proveedorId: 7, fecha: '2026-12-17', numeroComprobante: null, totalCentavos: 58800,
+      items: [
+        { productoId: 11, descripcion: 'Yerba', cantidadMilesimas: 12000, unidadesPorPack: 1, costoUnitarioCentavos: 330000 },
+        { productoId: 12, descripcion: 'Coca', cantidadMilesimas: 16000, unidadesPorPack: u, costoUnitarioCentavos: 120000 },
+      ],
+    })
+    expect(esLaMismaConfirmacion(r.pedido, compra(8))).toBe(true)
+    expect(esLaMismaConfirmacion(r.pedido, compra(1))).toBe(false)
+  })
+})
+
+describe('pedidoConfirmarBoleta: tope del total (RF-72, HU-20)', () => {
+  async function conTotal(costoCentavos: number) {
+    const e = estadoInicial(await lecturaFija(), '2026-12-17', 'c')
+    e.lineas.forEach((l, i) => {
+      l.tildada = i === 0
+    })
+    e.lineas[0].propuesta = { modo: 'UNIDAD', cantidadMilesimas: 1000, costoUnitarioCentavos: costoCentavos, packs: 0, unidadesPorPack: 1, costoPackCentavos: costoCentavos }
+    return pedidoConfirmarBoleta(e)
+  }
+  it('un total igual a MAX_IMPORTE_CENTAVOS pasa', async () => {
+    expect((await conTotal(MAX_IMPORTE_CENTAVOS)).ok).toBe(true)
+  })
+  it('un total de tope + 1 da «El total es demasiado grande.»', async () => {
+    expect(await conTotal(MAX_IMPORTE_CENTAVOS + 1)).toEqual({ ok: false, error: 'El total es demasiado grande.' })
   })
 })

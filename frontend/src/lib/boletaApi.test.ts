@@ -150,3 +150,14 @@ describe('confirmar (RF-72)', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('leer sin permiso (RN-21, RF-41, HU-20)', () => {
+  it('un 403 sin_permiso llega como ErrorApi con su código y no se reintenta', async () => {
+    const { fetch, cliente } = clienteCon(() => json(403, { error: { codigo: 'sin_permiso', mensaje: 'No tenés permiso.' } }))
+    const e = await cliente.leer(7, foto()).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('sin_permiso')
+    expect((e as ErrorApi).estado).toBe(403)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})

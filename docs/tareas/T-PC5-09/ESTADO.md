@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
+| Fase actual | F5 — verificación |
 | Próximo paso | tanda 0 (variacion_pb) → tandas 1–4 en zona pantalla-compras; tanda 5 (CP-60) espera T-PC5-01; tanda 6 (webcam) espera T-PC5-04 |
 | Plan aprobado | sí (Dueño delegado, Parada 1); plan de pantalla v3 aprobado (Dueño delegado, 2 vueltas; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
@@ -11,7 +11,7 @@
 | Modo | frontend (nivel 4) |
 | Riesgo | alto (costos y precios sugeridos, datos hostiles del LLM, clave de IA, archivos, migración) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 22 artboards, ../pos-rediseno/bocetos/T-PC5-09/ |
-| Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas |
+| Revisores | backend: alcance, dinero, datos, seguridad, pruebas; pantalla: alcance, dinero, seguridad, pruebas (12 mutaciones), caja, disenador |
 | Reservas | ADR 0057, migración 0044, propuesta 0038; zona pantalla-compras (2026-12-17) |
 
 ## Preguntas abiertas
@@ -43,6 +43,9 @@
 | 2026-12-17 | Claude Code (carril c2) | F2 | Plan de pantalla v3 aprobado (Dueño delegado: v1 APROBADO con precisiones, v2 CAMBIOS 3 puntos chicos, v3 aplicada); abogado del diablo 10 puntos aplicados |
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tanda 0 (variacion_pb) verde y commit 39050920; tanda 1 verde (Vitest 4142, e2e 20/20) commit ba259535; comparación de la tanda 1 lanzada |
 
+## Desvíos del plan
+- `components/gestion/Buscador.svelte` (compartido) sumó la prop opcional `grande` (por defecto `false`) para el buscador de 64 px de `BoletaElegirProducto` (revisor-alcance: aceptado y anotado).
+
 ## Diferencias con el lienzo (fuera de esta tarea, marco de gestión global)
 - «Cambiar precio» (`.boton-fila`, compartido) 136 px contra 133 del dibujo (padding 16 contra 14).
 - (menores, se dejan) CompraNuevaAlertas: «$8.400/kg» en la columna de costo del pesable y columnas de `CompraNueva` (120/150/150/44) que no coinciden con `CompraNuevaAlertas` (1fr 100 140 120 44): los dos dibujos difieren; detalle con «288 (packs de 12)».
@@ -59,3 +62,4 @@
 4. `BoletaErrorFoto`: conservar el proveedor elegido queda como diferencia deliberada (el dibujo muestra «Elegí uno»).
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tandas 2, 3 y 4 verdes (Vitest 4234; e2e compras-boleta 26, compras-alertas 3, compras 9); comparaciones t1–t4 con correcciones aplicadas; main mergeado (T-PC5-01 ya está) → tanda 5 (CP-60) y 2 e2e rojas al correr juntas en curso |
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tanda 5 (CP-60) y 6 (webcam, T-PC5-04 ya en main) verdes: Vitest 4547, e2e 3 specs 42/42; 2 e2e rojas eran ids fijos del fixture chocando con productos de otras specs (corregido en la spec); comparación t5 con 2 arreglos de FormCompra aplicados |
+| 2026-12-17 | Claude Code (carril c2) | F4 | Revisión de pantalla, 1 ronda: 3 importantes corregidos (2 pruebas, desvío Buscador anotado); Vitest 4552 |

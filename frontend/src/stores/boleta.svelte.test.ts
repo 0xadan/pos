@@ -196,6 +196,22 @@ describe('confirmar la boleta (tanda 3)', () => {
     expect(compraGuardada.actual?.id).toBe(90)
   })
 
+  // RF-72, HU-20: un 5xx también deja la confirmación incierta; el reintento arma las tarjetas con las revisiones.
+  it('un 500 y luego un 200 de repetición (alertas_costo vacío) arma las tarjetas con las revisiones del store', async () => {
+    await conLectura()
+    tildar(boletaEnCurso.estado!, 2)
+    let n = 0
+    const cliente = clienteCon(async (p) => {
+      if (++n === 1) throw new ErrorApi('error_interno', 'Algo falló.', 500)
+      return compraDe(p)
+    })
+    await confirmarBoleta(cliente)
+    expect(boletaEnCurso.confirmacionIncierta).toBe(true)
+    await confirmarBoleta(cliente)
+    expect(compraGuardada.actual?.alertasNoDisponibles).toBe(false)
+    expect(compraGuardada.actual?.alertasCosto.map((a) => [a.productoId, a.variacionPb])).toEqual([[13, 1500]])
+  })
+
   it('un 200 de repetición (alertas_costo vacío) arma las tarjetas con las revisiones del store', async () => {
     await conLectura()
     tildar(boletaEnCurso.estado!, 2) // el aceite: 100000 → 115000, alerta de costo
