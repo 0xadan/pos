@@ -144,3 +144,108 @@ revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-pruebas (ri
   - guardar los tramos: es un dato derivado que envejece;
   - cambiar el orden por defecto de deudores: rompe `Alt+W`;
   - clasificar por tipo: contradice RN-01 con `SALDO_INICIAL` negativo.
+
+## Plan de pantalla (modo frontend, 2026-12-17)
+Estado: v2, con los cambios del Dueño delegado (1–3) y del abogado del diablo (a–h). Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/`). No se toca backend: todo sale del contrato de arriba. No hay teclas nuevas ni cambios en `H`. El dinero va en centavos enteros y se formatea solo con `formatearPantalla` (`lib/dinero`).
+
+**Hueco del contrato (sin tocar backend):** el `cliente` del ticket (`clienteVentaSalida` en `pos`) no trae `antiguedad`. La banda de la caja la pide con `GET /api/clientes/{id}`, que es local (tanda 2).
+
+**Antigüedad inválida (b):** el mapeador deja `antiguedad: null` en dos casos: si el JSON no la trae o si le falta un campo entero, y si con saldo > 0 los tramos no suman `saldo_centavos` (o el vencido es negativo o mayor que el saldo). Con `null` no se muestra ninguna insignia de vencido, los tramos y «Vencido» muestran «—» y el WhatsApp usa el texto del saldo. Nunca se muestra como «al día» con ceros.
+
+### Tanda 1: zona `pantalla-clientes`, más `ModalAsignarCliente` (fuera de `components/caja/`)
+| Archivo | Cambio |
+| :--- | :--- |
+| `src/lib/clientesApi.ts` | `Cliente` suma `plazoDias: number\|null`, `plazoEfectivoDias: number\|null` y `antiguedad: Antiguedad\|null`, donde `Antiguedad` = `{ tramo0a30Centavos, tramo31a60Centavos, tramoMas60Centavos, vencidoCentavos, diasDeudaMasVieja, deudaMasViejaDesde }`, con la regla (b). `listarDeudores(minDias = 0, orden?: 'saldo'\|'antiguedad')`: sin `orden`, pide la misma ruta que hoy. `crear` y `actualizar` suman `plazoDias?`: ausente no se manda, `null` = general, un número tiene que estar entre 1 y 365; si no, tira `ErrorApi` «El plazo de pago tiene que estar entre 1 y 365 días.» sin pedir. |
+| `src/lib/clientesVista.ts` | Funciones puras: `celdaTramo(c)` («—» con 0 o sin antigüedad), `insigniaVencidoFila(a)` («! $3.000» o null), `textoAvisoVencido(a, saldoCentavos?)` («! Tiene $3.000 vencidos»; null con 0, sin antigüedad o si el vencido supera el saldo dado), `textoVacioDeudores(minDias, texto)`, `parsearPlazo(texto)`, `indicacionPlazo(general)` («30 (general)», o «General» sin dato), `plazoGeneral(clientes)`. Se borra `textoDiasDeuda` y su prueba. El grep (f) da solo `ListaClientes.svelte:180` y `clientesVista.test.ts`: ni `ModalCobroCC` ni nada de `Alt+W` lo usa. |
+| `src/lib/whatsapp.ts` | `urlWhatsAppRecordatorio(tel, nombre, saldo, vencido\|null)`, texto aprobado por el Dueño delegado tal cual. Con vencido > 0: «Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.» Con 0 o `null`: el texto de `urlWhatsAppSaldo`. Sin teléfono, `null`. |
+| `src/components/clientes/ListaClientes.svelte` | **«Con deuda»** según `Deudores`. La tabla es Cliente · Saldo · 0–30 días · 31–60 días · Más de 60 · Vencido · botón (anchos del `.dc.html`). La fila abre la cuenta (`FilaGestion onElegir`). El enlace de WhatsApp hace `stopPropagation` y `blur()` al clic (h), para que no conserve el foco. La segunda fila tiene «Más de 30 días» y «Más de 60 días» (`aria-pressed`, excluyentes, `min_dias` 31 y 61) y los `Chips` «Más vieja primero» (por defecto, `antiguedad`) y «Mayor saldo primero» (`saldo`). Salen «Solo 7 días o más», «Antigüedad», «Último movimiento» y «Ver movimientos». Si falla la lista: `AvisoGestion` rojo «No se pudieron cargar los deudores.» con «Reintentar», en lugar de la tabla, y tarjetas «—». **«Todos»** (~l.204): «Enviar saldo» pasa a usar `urlWhatsAppRecordatorio` con `antiguedad?.vencidoCentavos` (1). **Tarjetas (e):** `resumen-*` sale siempre de `GET /api/clientes` sin filtros (los activos, como hoy) y nunca de la lista de deudores filtrada, por búsqueda o por días. La única excepción es el error de deudores, donde muestran «—». |
+| `src/components/clientes/ModalCliente.svelte` | Campo «Plazo de pago (días)» (`cli-plazo`, alineado a la derecha, `inputmode=numeric`): es el quinto al editar y el sexto en el alta. Al editar arranca con `plazoDias` (45 → «45»), y guardar sin tocarlo manda `plazo_dias: 45` (g). Vacío muestra «30 (general)» y manda `null`. El error va bajo el campo: «✕ El plazo de pago tiene que estar entre 1 y 365 días.» (2), con borde `error`, `aria-invalid` y `aria-describedby`. El 400 del backend con ese texto va al mismo lugar. |
+| `src/components/clientes/ClienteFicha.svelte` | `urlSaldo` (~l.43) pasa a usar `urlWhatsAppRecordatorio` con `cliente.antiguedad?.vencidoCentavos` (1). Pasa `plazoGeneralDias` al modal. Sigue sin tramos (decisión 7). |
+| `src/components/ModalAsignarCliente.svelte` | Insignia ámbar «! Tiene $3.000 vencidos» (`insignia-vencido`) a la izquierda de «Debe $6.000» (`ClienteVencido`). No suena y no cambia la selección ni la asignación. |
+
+Se reutilizan: `CabeceraGestion`, `TarjetaResumen`, `Buscador`, `Chips`, `TablaGestion`, `FilaGestion`, `Insignia` (tono `aviso`), `EstadoVacio` (`check`), `AvisoGestion`, `MarcoModal`, `.boton-fila`, `.campo-chico` y `.etiqueta-campo`. Solo tokens.
+
+`data-testid` nuevos:
+- en cada `deudor-fila`: `deudor-saldo`, `deudor-tramo-0-30`, `deudor-tramo-31-60`, `deudor-tramo-mas-60` y `deudor-vencido`;
+- filtros y orden: `filtro-mas-30-dias`, `filtro-mas-60-dias` y `orden-deudores` (los `Chips` dan `orden-deudores-antiguedad` y `orden-deudores-saldo`);
+- `deudores-error`, `cli-plazo-error` e `insignia-vencido`.
+
+Se conservan `tabla-deudores`, `deudor-fila`, `clientes-vacio`, `resumen-*` y `cliente-opcion`.
+
+**Pruebas que fallan primero (tanda 1):**
+- `src/lib/clientesApi.test.ts`:
+  - **Forma exacta (c).** Fixture copiado de la salida que afirma `TestHTTP_ClienteAntiguedadYPlazo` (`backend/internal/contabilidad/adaptadores/http/clientes_test.go`, l. 466–498: los valores de CP-62 y la lista de claves `tramo_0_30_centavos`, `tramo_31_60_centavos`, `tramo_mas_60_centavos`, `vencido_centavos`, `dias_deuda_mas_vieja`, `deuda_mas_vieja_desde`, `plazo_dias` y `plazo_efectivo_dias`; structs `antiguedadJSON` y `clienteAntJSON`, l. 422–437). Se escribe en `src/lib/fixtures/clienteAntiguedad.json`, con `saldo_centavos` 600000, `plazo_dias` null y `plazo_efectivo_dias` 30. El fixture cita la prueba Go.
+  - Ese fixture se mapea a 300000 / 300000 / 0 / 300000, 40 días y la fecha.
+  - **Datos inválidos (b).** Sin `antiguedad`, o con tramos 300000 / 300000 / 1, da `antiguedad: null`.
+  - **Rutas (f).** `listarDeudores()` y `listarDeudores(0)` piden exactamente `/api/clientes/deudores`, la URL de hoy y la de `Alt+W`. `listarDeudores(31, 'antiguedad')` pide `/api/clientes/deudores?min_dias=31&orden=antiguedad`.
+  - **Plazo en `actualizar`.** Sin `plazoDias` no manda la clave; con `null` manda `"plazo_dias": null`; con 45 manda 45. Con 0 y 366 tira el error sin pedir.
+- `src/lib/whatsapp.test.ts` (CP-63): con `'11 4444-2020'`, `'Juan Pérez'`, 600000 y 300000 da `https://wa.me/5491144442020?text=` más el texto exacto. Con vencido 0 o `null` da lo mismo que `urlWhatsAppSaldo`. Sin teléfono da `null`. Con 1.5 tira `RangeError`.
+- `src/lib/clientesVista.test.ts` (HU-07 @PC-4, CP-62):
+  - la fila de Juan da `$6.000`, `$3.000`, `$3.000`, `—` y `! $3.000`; sin antigüedad, cuatro «—»;
+  - `textoAvisoVencido(300000)` da «! Tiene $3.000 vencidos»; con 0, con `null` o con el vencido mayor que el saldo dado, da null;
+  - los vacíos dan «Nadie debe nada.», «Nadie debe hace más de 30 días.», «Nadie debe hace más de 60 días.» y, con texto, «Ningún deudor coincide con la búsqueda.»;
+  - `parsearPlazo`: «» da null y «45» da 45; «0», «366», «1,5» y «abc» dan error;
+  - `indicacionPlazo(30)` da «30 (general)».
+- `e2e/clientes-vencido.spec.ts` (nuevo). Usa `page.route` para lo que el backend de e2e no puede armar (deudas de hace 40 a 70 días):
+  1. **`Deudores` (1366) y `Deudores1920`.** Están los 6 deudores del dibujo, en ese orden. Juan tiene los valores de CP-62 y Carlos el botón «Sin teléfono» deshabilitado. El `href` de Juan, decodificado, es el texto exacto, con `target=_blank` y `rel` con `noopener`. No sale ningún pedido ni ventana a `wa.me` sin clic, y el pedido de la lista lleva `orden=antiguedad`. Después del clic, el foco no queda en el enlace (h). Se saca captura para el comparador.
+  2. **`DeudoresFiltro`.** «Más de 30 días» pide `min_dias=31&orden=antiguedad`; «Mayor saldo primero» pide `orden=saldo`; «Más de 60 días» apaga el de 30 y pide `min_dias=61`. **(e):** las tarjetas no cambian al filtrar ni al buscar, y coinciden con la suma de `GET /api/clientes` (como `resumenAPI` de `gestion-diseno-b`).
+  3. **`DeudoresVacia` y `DeudoresVaciaFiltro`.** Con `[]` se ven «Nadie debe nada.» y «Nadie debe hace más de 60 días.», con los encabezados visibles; las tarjetas siguen con los valores sin filtrar.
+  4. **`DeudoresError`.** Con un 500 se ven el aviso y las tarjetas «—». Sacando la ruta, «Reintentar» muestra las filas.
+  5. **Backend real.** Un cliente con deuda de hoy tiene `0–30 días` = saldo y Vencido «—»; la fila abre `#/clientes/<id>`. **(1):** se parcha `antiguedad` de Juan en `GET /api/clientes` y en `GET /api/clientes/{id}`; en «Todos», «Enviar saldo» y, en la ficha, «Enviar saldo por WhatsApp» tienen el `href` con «Tu cuenta tiene $3.000 vencidos.».
+  6. **`ClienteEditarPlazo` y `ClienteEditarPlazoError`** (backend real):
+     - Editar muestra «30 (general)».
+     - Con 45, `GET /api/clientes/{id}` da `plazo_dias` 45.
+     - Al reabrir se ve «45»; guardar sin tocar nada manda `plazo_dias: 45`, verificado con `waitForRequest` sobre el cuerpo del `PUT` (g).
+     - Vaciar el campo da `null`.
+     - Con 400 se ve «✕ El plazo de pago…» bajo el campo y no sale ningún `PUT`.
+     - El alta con 60 da `plazo_dias` 60.
+  7. **`ClienteVencido`** (HU-07 «Aviso…», CP-63). Cliente real con límite $20.000 y saldo $6.000, con `antiguedad` parchada en `GET /api/clientes?q=` (`route.fetch` y vencido 300000). Se ven `insignia-vencido` «! Tiene $3.000 vencidos» y «Debe $6.000». Enter asigna, el modal se cierra y `tonosError` da 0.
+- **Specs existentes que se ajustan.** En `e2e/gestion-diseno-b.spec.ts` (l. 91–103) y en `e2e/caja-clientes.spec.ts` (l. 359–378, solo la lista de deudores):
+  - `filtro-siete-dias` pasa a `filtro-mas-30-dias`, que con deudas de hoy deja 0 filas, como antes;
+  - «Ver movimientos» pasa a un clic en la fila;
+  - sale la aserción de «Hoy».
+- **Fuera de alcance (h):** en la lista de deudores no se agrega nada para el lector. La lista no tiene campo de código y queda como el resto de gestión.
+
+### Tanda 2: zona `caja` (espera a T-PC4-02)
+- **`src/views/CajaPC.svelte` y `src/lib/vencidoCaja.ts`** (lógica pura, a):
+  - Con `venta.cliente`, pide `clientesApi.obtener(id)` en cuatro momentos: al cambiar el `id`, al cambiar `saldoCentavos`, al abrir el cobro y al retomar una venta en espera (Q).
+  - Descarta las respuestas viejas. Si el pedido falla, no muestra la insignia y no bloquea.
+  - Pasa `vencidoCentavos` a `CajaTicket` solo si no es `null` y no supera el `saldoCentavos` del ticket (a). Si lo supera, oculta la insignia.
+- **`src/components/caja/CajaTicket.svelte`** (banda, ~l. 100), como `CajaClienteVencido`:
+  - «Cliente: Juan Pérez» y «Cambiar».
+  - La insignia «Debe $6.000» (`aviso-deuda-cliente`) conserva `data-estado-deuda`. Con el límite superado, va la roja de `insigniaCliente`.
+  - Debajo va «! Tiene $3.000 vencidos» (`aviso-vencido-cliente`). Queda hasta cobrar, no se cierra y no suena.
+- **Vitest: `src/lib/vencidoCaja.test.ts`.**
+  - Vuelve a pedir en los cuatro disparadores y no lo hace sin ellos.
+  - Con error da null.
+  - Una respuesta vieja se descarta.
+  - Con un vencido mayor que el saldo del ticket no hay insignia.
+- **e2e: `e2e/caja-cliente-vencido.spec.ts`** (HU-07 «Aviso…», CP-63). Parcha solo `GET /api/clientes/{id}` (a): sobre la respuesta real, vencido 300000.
+  1. Cliente con límite $20.000 y saldo $6.000. Con `W`, la banda muestra las dos insignias.
+  2. Un genérico de importe libre por $2.000, cobrado con «Fiado» (`abrirCobroFiado`), no abre el diálogo de PIN. La venta se confirma y `tonosError` da 0.
+  3. **(d), CP-63 con PIN.** Otro ticket, con el mismo cliente y el saldo que da el backend, lleva un genérico de importe libre por $15.000. Se ve la insignia y, al confirmar el fiado, aparece `cobro-pin`, como en `caracterizacion-rafaga.spec.ts` l. 123–140. Se puede con el backend de e2e porque el límite es real y solo se parcha el vencido. Si el genérico no está en el backend de e2e, se crea por API con PIN (`ingresarPin`), y lo backend sigue en `TestCobroFiado_ConVencido_CP63`.
+  4. La insignia sigue después de F3 y Q.
+  5. Un cliente sin vencido no muestra `aviso-vencido-cliente`.
+- **Specs existentes.** Se revisan las aserciones de `aviso-deuda-cliente` en `caja-clientes.spec.ts` (l. 204–308).
+
+### Tanda 3: zona `pantalla-configuracion` (espera a T-PC4-03)
+- **`src/components/configuracion/Flags.svelte`.** Campo «Plazo de pago del fiado (días)» (`flag-fiado_plazo_dias`, id `flag-plazo-fiado`), en una tercera fila a la izquierda (`ConfigOpcionesPlazo`).
+  - Acepta enteros de 1 a 365. Si no, muestra «✕ El plazo de pago tiene que estar entre 1 y 365 días.» bajo el campo (2).
+  - Se manda en `PUT /api/configuracion/flags` con «Guardar · PIN». Sin aviso de reinicio.
+- **Vitest: `src/components/configuracion/Flags.test.ts`** (nuevo, `svelte/server`). Con el catálogo editable y el valor 30, se ven la etiqueta exacta y `value="30"`.
+- **e2e: `e2e/configuracion.spec.ts`** (un caso más):
+  - 45 con PIN: `GET /api/configuracion` da 45, y la ficha de un cliente sin plazo propio muestra «45 (general)».
+  - 0 da el error con «✕» y no guarda.
+  - Al final se vuelve a 30.
+
+### Diferencias deliberadas contra el dibujo
+1. Las insignias del menú lateral, «Sesión» y los números de las tarjetas dependen de la base. No se fuerzan, salvo en las capturas con `page.route`.
+2. En un alta sin clientes activos que usen el plazo general, la indicación dice «General» y no «30 (general)». No hay una ruta para el Cajero que dé el plazo general sin PIN.
+3. En la caja, la insignia de vencido aparece recién cuando llega `GET /api/clientes/{id}`, porque el ticket no trae la antigüedad.
+4. Si la antigüedad es inválida (b), se ven «—» donde el dibujo tiene montos: es un estado que no está dibujado.
+5. Lo que encuentre el comparador (`disenador`, trabajo C) se corrige o se lista en `ESTADO.md`, en «Diferencias con el lienzo».
+
+### Verificación por tanda y revisores
+- En cada tanda: `make test-frontend` y `make test-e2e SPEC="<specs tocadas>"`. Al cierre: `make test`, `make lint` y `make test-e2e` completo.
+- Comparación lado a lado de los 11 dibujos. Los pares quedan en `../pos-rediseno/T-PC4-07/`.
+- Revisores: revisor-alcance, revisor-caja (sección 1 de `diseno-mostrador` en todo el diff visible), revisor-pruebas, disenador (trabajo C) y verificador.
