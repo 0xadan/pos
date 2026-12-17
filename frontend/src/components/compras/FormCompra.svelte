@@ -318,7 +318,7 @@
   const nombreProveedor = $derived(proveedores.find((p) => p.id === borrador.proveedorId)?.nombre ?? '')
   // Lienzo CompraNueva: 1fr/120/150/150, más la ✕ de 44 para quitar la línea (6.5 [CONSERVAR]).
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_2.75em]'
-  const CHIP_ALERTA = 'inline-flex flex-none rounded-[0.5714em] bg-aviso-fondo px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold whitespace-nowrap text-aviso-texto tabular-nums'
+  const CHIP_ALERTA = 'inline-flex flex-none rounded-[0.5714em] bg-aviso-fondo px-[0.7143em] py-[0.2857em] text-[1em] leading-[normal] font-bold whitespace-nowrap text-aviso-texto tabular-nums'
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
     { id: 'PACK', nombre: 'Por pack' },
@@ -516,7 +516,7 @@
         <span role="cell" class="flex justify-end">
           <button
             type="button"
-            class="size-[3.1429em] cursor-pointer rounded-[0.5714em] border-0 bg-error-fondo p-0 text-[1.1429em] text-error-texto"
+            class="size-[2.75em] self-center cursor-pointer rounded-[0.5714em] border-0 bg-error-fondo p-0 text-[1em] text-error-texto"
             aria-label="Quitar {l.descripcion}"
             onclick={() => (borrador = quitarLinea(borrador, l.productoId))}>✕</button
           >

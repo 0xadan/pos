@@ -35,6 +35,7 @@
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
+  import ModalWebcam from '../productos/ModalWebcam.svelte'
   import ModalEditarLineaBoleta from './ModalEditarLineaBoleta.svelte'
   import ModalBoletaRepetida from './ModalBoletaRepetida.svelte'
   import ModalElegirProducto from './ModalElegirProducto.svelte'
@@ -60,6 +61,7 @@
 
   let entrada = $state<HTMLInputElement>()
   let cargaFoto = 0
+  let webcamAbierta = $state(false)
 
   const b = boletaEnCurso
   const clase = $derived(b.error === null ? null : claseErrorLectura(b.error.codigo))
@@ -89,6 +91,11 @@
     const f = campo.files?.[0]
     campo.value = '' // el mismo archivo se puede volver a elegir
     if (f === undefined) return
+    ponerFoto(f, f.name)
+  }
+
+  // Misma ruta para «Subir foto» y «Sacar con la webcam»: valida tipo y tamaño y arma la vista previa con `data:`.
+  function ponerFoto(f: Blob, nombre: string): void {
     const falla = validarFotoLocal(f)
     if (falla !== null) {
       errorDeFotoLocal(falla === MENSAJE_FOTO_PESADA ? 'boleta_muy_grande' : 'boleta_invalida', falla)
@@ -98,13 +105,23 @@
     const lector = new FileReader()
     lector.onload = () => {
       if (mia !== cargaFoto || typeof lector.result !== 'string') return
-      b.foto = { blob: f, nombre: f.name, vista: lector.result }
+      b.foto = { blob: f, nombre, vista: lector.result }
       if (!bloqueado) b.error = null
     }
     lector.onerror = () => {
       if (mia === cargaFoto) errorDeFotoLocal('boleta_invalida', MENSAJE_FOTO_INVALIDA)
     }
     lector.readAsDataURL(f)
+  }
+
+  function desdeWebcam(foto: Blob): void {
+    webcamAbierta = false
+    ponerFoto(foto, 'boleta.jpg')
+  }
+
+  function webcamASelector(): void {
+    webcamAbierta = false
+    entrada?.click()
   }
 
   function elegirProveedor(v: string): void {
@@ -251,6 +268,7 @@
         <span class="etiqueta-campo">Foto de la boleta</span>
         <div class="flex flex-col gap-[0.5em]">
           <button type="button" class="boton-gestion w-full" data-testid="boleta-subir-foto" onclick={() => entrada?.click()}>Subir foto</button>
+          <button type="button" class="boton-gestion w-full" data-testid="boleta-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la webcam</button>
         </div>
         <input bind:this={entrada} type="file" class="hidden" accept="image/jpeg,image/png" tabindex="-1" aria-label="Foto de la boleta" data-testid="boleta-foto-input" onchange={elegirArchivo} />
       </div>
@@ -322,4 +340,8 @@
 
 {#if b.estado !== null && aviso?.tipo === 'boleta_repetida'}
   <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto')} />
+{/if}
+
+{#if webcamAbierta}
+  <ModalWebcam onCapturar={desdeWebcam} onSubirArchivo={webcamASelector} onCerrar={() => (webcamAbierta = false)} />
 {/if}

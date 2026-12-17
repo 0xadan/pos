@@ -83,6 +83,11 @@ async function elegirProveedor(page: Page, nombre: string): Promise<void> {
 }
 
 const PROVEEDOR = 'Distribuidora Boleta E2E'
+test.use({
+  permissions: ['camera'],
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+})
+
 const leer = (page: Page) => page.getByTestId('leer-boleta')
 
 function errorJSON(estado: number, codigo: string, mensaje: string) {
@@ -145,6 +150,7 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   await expect(leer(page)).toBeEnabled()
   await captura(page, 'BoletaLista')
 
+  await expect(page.getByTestId('boleta-webcam')).toHaveText('Sacar con la webcam')
   // «Subir foto» abre el selector de archivos.
   const selector = page.waitForEvent('filechooser')
   await page.getByTestId('boleta-subir-foto').click()
@@ -153,6 +159,40 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   // «Volver a la lista».
   await page.getByRole('link', { name: 'Volver a la lista' }).click()
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
+})
+
+// Tanda 6: «Sacar con la webcam» (cámara falsa de Chromium; no lee: no gasta lecturas).
+test('RF-72, RF-56: «Sacar con la webcam» deja la foto lista y habilita «Leer boleta»; sin cámara, el modal ofrece «Subir foto»', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    ;(window as unknown as { __sinCamara: boolean }).__sinCamara = false
+    navigator.mediaDevices.getUserMedia = (c?: MediaStreamConstraints) =>
+      (window as unknown as { __sinCamara: boolean }).__sinCamara ? Promise.reject(new DOMException('no hay', 'NotFoundError')) : original(c)
+  })
+  await abrirEmparejada(page)
+  await page.goto('/#/compras/boleta')
+  await elegirProveedor(page, PROVEEDOR)
+  await expect(leer(page)).toBeDisabled()
+  await page.getByTestId('boleta-webcam').click()
+  const modal = page.getByTestId('modal-webcam')
+  await expect.poll(() => modal.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
+  await page.getByTestId('webcam-sacar').click()
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('boleta-foto-vista')).toBeVisible()
+  expect(await page.getByTestId('boleta-foto-vista').getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/)
+  await expect(leer(page)).toBeEnabled()
+
+  // Sin cámara: el panel de T-PC5-04 y «Subir foto» abre el selector.
+  await page.evaluate(() => {
+    ;(window as unknown as { __sinCamara: boolean }).__sinCamara = true
+  })
+  await page.getByTestId('boleta-webcam').click()
+  const panel = page.getByTestId('webcam-sin-camara')
+  await expect(panel).toContainText('No se encontró la cámara')
+  const elegir = page.waitForEvent('filechooser')
+  await panel.getByRole('button', { name: 'Subir foto' }).click()
+  await elegir
+  await expect(modal).toHaveCount(0)
 })
 
 // 2. BoletaLeyendo: la respuesta se demora con page.route (sin lectura real).
