@@ -2,16 +2,17 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión de la pantalla (comparación con dibujos, alcance, caja, seguridad) |
+| Fase actual | F7 — cerrada salvo [Persona] (pantalla hecha y verificada; falta la app de Google Cloud, `persona.md`) |
 | Diseño | aprobado (Dueño, 2026-12-15) — 11 artboards en ../pos-rediseno/bocetos/T-PC4-03/ |
-| Próximo paso | Corregir hallazgos de F4 (máx. 2 rondas), F5 completo (`make test`, `make lint`, `make test-e2e`), Dueño delegado de cierre, tilde e integrar. |
+| Próximo paso | [Persona] del Dueño según `persona.md`; después, tildar la tarea en el plan. |
 | Modo | nivel 4, modo frontend, carril c2, motor claude |
 | Rama | `tarea/T-PC4-03`; zona `pantalla-configuracion` tomada |
 | Plan aprobado | pantalla: sí (Dueño delegado, 2026-12-17, 2.ª vuelta) · backend: sí (Dueño, 2026-12-12): partición en (a) backend y (b) frontend+cierre; (b) espera a T-DIS-01; commits por ruta; sin make test-e2e mientras la otra sesión pueda correrlo |
 | Commit base | 157d58be4ac56675759a8f17281df1e1d5868717 |
 | Etapa | PC-4 |
 | Marcas | posible [Persona]: crear la app de Google Cloud (modo producción, drive.file) y autorizar la cuenta / [Bloquea]: ninguna declarada en el plan |
-| Revisores previstos | revisor-alcance, revisor-seguridad, revisor-datos, revisor-pruebas, verificador |
+| Revisores | parte a: alcance, seguridad, datos, pruebas · parte b: alcance, caja, seguridad, comparación de diseño (disenador fable), verificador |
+| Riesgo | parte b: normal (solo pantalla, sin backend) |
 
 ## Preguntas abiertas
 - Árbol sucio por T-DIS-01 (tanda 3 sin commitear: ModalCobro, cobro/, lib/) y T-PC4-02 sin empezar. No hay dependencia declarada; se hace commit solo de los archivos de esta tarea.
@@ -31,3 +32,5 @@
 | 2026-12-14 | Claude Code | — | Modo «backend primero» (decisión del Dueño): la tarea queda `cerrada salvo [Frontend]`; cuenta como hecha para la cola en modo backend. |
 | 2026-12-17 | Claude Code (autónomo, carril c2, motor claude) | F2 | Modo frontend: plan de pantalla `02b-plan-pantalla.md`. Dueño delegado: CAMBIOS (5: fila SIN_FRASE, frase en e2e, Pendiente→Subido con page.route tipado, recarga de la lista, sin validación local del ID) aplicados |
 | 2026-12-17 | Claude Code (carril c2) | F2-F3 | Plan de pantalla APROBADO (Dueño delegado). F3: a8c6c1a5 (lib, 55 Vitest nuevas), 7305a047 (sección, modal, menú, e2e 5/5); make test-frontend 3777 verde |
+
+| 2026-12-17 | Claude Code (carril c2, motor claude) | F4-F7 | F4 ronda 1 (1 IMPORTANTE de caja, corregido), F5: make test (Go 105 ok, Vitest 3784), make lint ok, e2e 458/3/2 (3 intermitentes ajenas, verdes al reintento). Cierre salvo [Persona] |
