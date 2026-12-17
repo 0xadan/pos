@@ -109,7 +109,8 @@
 //   export function crearClienteTicket(api: Api): ClienteTicket
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { AVISO_COBRO_EN_CURSO, AVISO_FALTA_COBRAR, avisoReaperturaFallida, cobroHabilitado, crearClienteTicket } from './ticket'
+import { AVISO_COBRO_EN_CURSO, AVISO_FALTA_COBRAR, avisoReaperturaFallida, cobroHabilitado, crearClienteTicket, mapearVenta } from './ticket'
+import fixtureTicketOferta from './fixtures/ticketOferta.json'
 
 const VENTA_JSON = {
   id: 10,
@@ -744,5 +745,36 @@ describe('avisoReaperturaFallida (T-PC2-07, H6)', () => {
     const v = (await cliente(fetchFalso(respuesta(200, { venta: VENTA_JSON }))).obtener())!
     const conParcial = { ...v, pagosParciales: [{ pasadoManual: false }] } as unknown as typeof v
     expect(avisoReaperturaFallida(conParcial)).toBe(AVISO_COBRO_EN_CURSO)
+  })
+})
+
+// RF-84 RN-25 CP-26 @PC-5 HU-11 «La oferta se aplica en caja» (T-PC5-01, tanda 3): el ítem del ticket trae `oferta_id` y el
+// ajuste de la oferta trae el mismo `oferta_id` más `item_ajustado_id`. Fixture con la forma real del backend
+// (`TestEscenarioOfertaSeAplicaEnCaja`, `ventaHTTP`): 2 yogures de $1.900 con ajuste de −$300, total $3.500.
+describe('mapearVenta con ofertas (T-PC5-01 tanda 3)', () => {
+  const venta = mapearVenta(fixtureTicketOferta.venta as unknown as Parameters<typeof mapearVenta>[0])
+  const item = (id: number) => venta.items.find((i) => i.id === id)
+
+  // CP-26 RF-84
+  it('mapea ofertaId en la línea y en su ajuste, y el importe del ajuste en centavos', () => {
+    expect(item(1)?.ofertaId).toBe(9)
+    expect(item(2)?.ofertaId).toBe(9)
+    expect(item(2)?.tipo).toBe('AJUSTE')
+    expect(item(2)?.itemAjustadoId).toBe(1)
+    expect(item(2)?.importeCentavos).toBe(-30_000)
+    expect(venta.totalFinalCentavos).toBe(350_000)
+    expect(venta.ajustesCentavos).toBe(-30_000)
+  })
+
+  // RF-84: un ítem sin oferta no inventa ofertaId
+  it('un ítem sin oferta queda sin ofertaId', () => {
+    expect(item(3)?.ofertaId ?? null).toBeNull()
+  })
+
+  // AD-8: el ajuste de oferta anulado (cantidad 0) no sale entre los ítems que se dibujan; si el mapeo lo conserva, lo
+  // saca ordenarTicket (lineaTicket.test.ts). Acá se afirma que el vivo y el anulado se distinguen por la cantidad.
+  it('el ajuste anulado trae cantidad 0 y se distingue del vivo', () => {
+    expect(item(4)?.cantidadMilesimas ?? 0).toBe(0)
+    expect(item(2)?.cantidadMilesimas).toBeGreaterThan(0)
   })
 })

@@ -14,7 +14,7 @@ skills: [frontend-svelte, teclado-lector, dinero-centavos, diseno-mostrador]
 
 ## Cómo trabajás
 1. Leé `frontend-svelte` y `diseno-mostrador` (todo lo visible sigue el diseño de Claude Design: tokens, componentes, lienzo) y, si la tarea toca teclas o el lector, `teclado-lector`.
-2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (la suite entera la corre el verificador en F5). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
+2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (en F5 el verificador corre las de `scripts/agentes/specs_afectadas.py`; si tu tanda afecta una spec que el script no puede deducir, nombrala en `03-implementacion.md` como `e2e/<archivo>.spec.ts` y entra sola). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
 3. Anotá desvíos en `03-implementacion.md`.
 
 ## Lectura acotada (para no gastar contexto)

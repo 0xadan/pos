@@ -13,6 +13,8 @@
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { conexion } from '../../stores/conexion.svelte'
   import { facturacionPendiente } from '../../stores/facturacionPendiente.svelte'
+  import { operador } from '../../stores/operador.svelte'
+  import { ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { irA, ruta } from '../../stores/ruta.svelte'
   import IndicadorConexion from '../IndicadorConexion.svelte'
   import BarraGestion from './BarraGestion.svelte'
@@ -22,12 +24,18 @@
   const contadores = $derived({
     cobros: contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas),
     facturacion: facturacionPendiente.alertas,
+    ofertas: ofertasAlertas.cantidad,
   })
 
   onMount(() => {
     // La pantalla de Cobros recibidos ya los carga; las demás los piden una vez para el contador.
     if (activa !== 'cobros-recibidos') void cobrosRecibidos.cargar()
     return facturacionPendiente.observar()
+  })
+
+  // Ofertas bajo el piso (CP-60): solo el Dueño (la ruta es vedada al Cajero); si falla, queda en 0 sin aviso.
+  $effect(() => {
+    if (operador.estado.rol === 'DUENO') void ofertasAlertas.cargar()
   })
 
   function esCampo(el: Element | null): boolean {
