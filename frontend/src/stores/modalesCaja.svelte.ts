@@ -39,6 +39,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let modalAjuste = $state<TipoAjuste | null>(null)
   let informeAbierto = $state(false)
   let informeControlAbierto = $state(false)
+  let rentabilidadAbierto = $state(false)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
@@ -74,6 +75,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
     informeControl: informeControlAbierto,
+    rentabilidad: rentabilidadAbierto,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
@@ -160,6 +162,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC5-06: Rentabilidad (RF-22, RN-26).
+  function abrirRentabilidad(): void {
+    if (abierto) return
+    avisoCaja = null
+    rentabilidadAbierto = true
+  }
+
+  function cerrarRentabilidad(): void {
+    rentabilidadAbierto = false
+    deps.enfocarCampo()
+  }
+
   function abrirModalEtiquetas(): void {
     if (abierto) return
     avisoCaja = null
@@ -241,6 +255,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set modalAjuste(v: TipoAjuste | null) { modalAjuste = v },
     get informeAbierto() { return informeAbierto },
     get informeControlAbierto() { return informeControlAbierto },
+    get rentabilidadAbierto() { return rentabilidadAbierto },
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
@@ -272,6 +287,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalInforme,
     abrirInformeControl,
     cerrarInformeControl,
+    abrirRentabilidad,
+    cerrarRentabilidad,
     abrirModalEtiquetas,
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,

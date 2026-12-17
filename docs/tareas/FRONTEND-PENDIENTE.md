@@ -140,6 +140,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
 - Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
 - **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** el error de la comisión fuera de rango dice «La comisión va de 0 % a 100 %.» (hoy habla de puntos básicos). La píldora «Este mes» se suma al componente de período compartido.
+- **Programada** (2026-12-17, T-PC5-06 pantalla): `components/rentabilidad/` (`ModalRentabilidad`, `CuerpoRentabilidad`, `CuerpoMapa`, `AvisosRentabilidad`, `CeldaImporte`, `PanelErrorRentabilidad`), `ModalComisiones` y botón en `CuentasCobro`, «Este mes» en `PildorasPeriodo` (`conMes`), ítem en `CajaPC` (bandera `rentabilidad`); `lib/rentabilidad*.ts`, `lib/comisiones*.ts`; e2e `rentabilidad.spec.ts`, `comisiones.spec.ts`. Salvo: con foco en una fecha la ráfaga del lector dispara GET intermedios (solo lectura).
 
 
 ## T-PC5-10 — Asistente IA de consultas
