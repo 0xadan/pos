@@ -2,6 +2,8 @@
 // «Sesión», qué ve cada rol y la hora de un bloqueo de PIN. El backend decide los permisos; esto solo evita
 // mostrar lo que daría 403 y prepara los textos del dibujo.
 
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+
 export type RolOperador = 'DUENO' | 'CAJERO'
 
 export interface Operador {
@@ -46,4 +48,20 @@ export function puedeVer(op: Operador, que: Visible): boolean {
 /** «Repetí el PIN»: iguales y de 4 a 8 números. */
 export function pinsIguales(a: string, b: string): boolean {
   return a === b && /^\d{4,8}$/.test(a)
+}
+
+export const TEXTO_SIN_PERMISO = 'Solo el Dueño puede hacer esto.'
+
+/** 403 `sin_permiso` (no `sin_permiso_costos` ni un PIN malo): el aviso rojo de la caja. */
+export function esSinPermiso(e: unknown): boolean {
+  return e instanceof ErrorApi && e.estado === 403 && e.codigo === 'sin_permiso'
+}
+
+/** Texto de un error del operador: el del dibujo para `sin_permiso` y `nombre_repetido`; el resto, el del contrato. */
+export function textoErrorOperador(e: unknown): string {
+  if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
+  if (e.codigo === 'sin_conexion') return MENSAJE_SIN_CONEXION
+  if (e.codigo === 'sin_permiso') return TEXTO_SIN_PERMISO
+  if (e.codigo === 'nombre_repetido') return 'Ya hay un cajero con ese nombre.'
+  return e.message
 }

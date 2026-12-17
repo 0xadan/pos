@@ -5,7 +5,7 @@
   import { onMount } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import MarcoGestion from './components/gestion/MarcoGestion.svelte'
-  import { esPantallaGestion } from './lib/gestion'
+  import { esPantallaGestion, pantallaPermitida } from './lib/gestion'
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
@@ -19,7 +19,7 @@
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { operador } from './stores/operador.svelte'
   import { panel } from './stores/panel.svelte'
-  import { ruta, seguirRuta } from './stores/ruta.svelte'
+  import { irA, ruta, seguirRuta } from './stores/ruta.svelte'
   import { cargarSesion, sesion } from './stores/sesion.svelte'
   import { ticket } from './stores/ticket.svelte'
   import { turno } from './stores/turno.svelte'
@@ -52,6 +52,11 @@
 
   // Carga el ticket solo con turno abierto (RF-20, evita 409) y lo recarga al
   // reconectar WebSocket mientras el turno sigue abierto (RF-05). T-PC1-10.
+  // RN-21: un Cajero no entra a Compras (daría 403): vuelve a la caja.
+  $effect(() => {
+    if (!pantallaPermitida(ruta.actual, operador.estado.rol)) irA('#/')
+  })
+
   $effect(() => {
     ticket.alCambiarEstadoTurno(turno.estado.carga)
     panel.alCambiarEstadoTurno(turno.estado.carga)

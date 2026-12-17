@@ -157,8 +157,8 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
 
     // D: descuento del 10 % sobre el ticket con la Coca.
     await escanearConLector(page, EAN_COCA)
+    await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
     const totalAntes = await totalTicketAPI(page)
-    expect(totalAntes).toBeGreaterThan(0)
     const modalAjuste = await abrirDescuento(page)
     await expect(linea(page)).toHaveText('Descuento al ticket')
     await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveCount(0)
@@ -181,7 +181,9 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
     // Anulación de una venta en efectivo desde Alt+T.
     await limpiarTicketSiExiste(page)
     await escanearConLector(page, EAN_COCA)
-    const cobro = await page.request.post('/api/caja/ticket/cobrar', con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: await totalTicketAPI(page) }], imprimir: false }))
+    await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
+    const totalVenta = await totalTicketAPI(page)
+    const cobro = await page.request.post('/api/caja/ticket/cobrar', con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: totalVenta, efectivo_recibido_centavos: totalVenta }], imprimir: false }))
     expect(cobro.status(), await cobro.text()).toBe(200)
     await page.reload()
     await esperarConectada(page)
@@ -216,6 +218,7 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await expect(page.getByTestId('indicador-operador')).toContainText('✓ Verificado')
 
   await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
   const totalAntes = await totalTicketAPI(page)
   const modalAjuste = await abrirDescuento(page)
   await expect(modalAjuste).toHaveCount(0)
@@ -407,6 +410,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByLabel('Costo', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Guardar' }).first()).toBeVisible()
 
+    await page.goto('/#/')
     await recargarComo(page, cajero)
     await page.goto(`/#/productos/${id}`)
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
@@ -415,6 +419,15 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByRole('button', { name: 'Calcular con el margen de la categoría' })).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Guardar/ })).toHaveCount(0)
+    // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
+    const historial: string[] = []
+    page.on('request', (r) => { if (r.url().includes('/historial')) historial.push(r.url()) })
+    await page.reload()
+    await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
+    await esperarConectada(page)
+    await expect(page.getByLabel('Costo', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Algo falló. Probá de nuevo.')).toHaveCount(0)
+    expect(historial).toEqual([])
   } finally {
     await restaurarDueno(page)
     await bajaCajero(page, cajero)

@@ -3,6 +3,8 @@
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
 // nunca se desestructura. La decisión de qué modal manda está en lib/modalesCaja (tabla).
 import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
+import { LINEA_PIN } from '../lib/ventanaPin'
 import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
@@ -103,6 +105,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     ventanaPin.pedir({
       para: 'Para',
       que: 'abrir el cajón',
+      linea: LINEA_PIN.cajon,
+      alErrorDirecto: (e) => avisarTicketEnCurso(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO),
       enviar: async (pin) => {
         await deps.abrirCajon(pin)
         alAbrirCajon()

@@ -4,7 +4,9 @@
   // en Facturación pendiente; con 0 no se ve) y, al pie, el indicador de conexión y «Sesión: Dueño». Solo
   // presentación: los números llegan por props (MarcoGestion los saca de los stores).
   import type { Snippet } from 'svelte'
-  import { NAV_GESTION, TEXTO_SESION, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
+  import { textoSesion } from '../../lib/operador'
+  import { operador } from '../../stores/operador.svelte'
+  import { navGestionPara, TEXTO_SESION, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
 
   interface Props {
     activa: PantallaGestion
@@ -13,6 +15,10 @@
     pie?: Snippet
   }
   let { activa, contadores, pie }: Props = $props()
+
+  // RN-21: el Cajero no ve «Compras» y la sesión lleva su nombre.
+  const items = $derived(navGestionPara(operador.estado.rol))
+  const sesion = $derived(operador.operador?.rol === 'CAJERO' ? textoSesion(operador.operador) : TEXTO_SESION)
 
   const CLASE_CONTADOR: Record<ContadorNav, string> = {
     cobros: 'bg-info-fondo text-info-texto',
@@ -34,7 +40,7 @@
       ><path d="M19 12H5M11 6l-6 6 6 6"></path></svg
     >{TEXTO_VOLVER_CAJA}</a
   >
-  {#each NAV_GESTION as item (item.id)}
+  {#each items as item (item.id)}
     {@const n = item.contador ? textoContador(contadores[item.contador]) : null}
     <a
       href={item.href}
@@ -55,5 +61,5 @@
   {/each}
   <div class="flex-1"></div>
   {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
-  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-tinta-2">{TEXTO_SESION}</div>
+  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-tinta-2">{sesion}</div>
 </nav>

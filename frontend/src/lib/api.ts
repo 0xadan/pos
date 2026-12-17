@@ -61,7 +61,7 @@ function segundosDeEspera(res: Response): number | undefined {
   return Number(v.trim())
 }
 
-export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void }): Api {
+export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void }): Api {
   return {
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
@@ -99,6 +99,7 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
       const e = jsonValido ? errorDelCuerpo(datos) : null
       if (e === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
       if (res.status === 401 && e.codigo === 'sin_sesion') op.alSinSesion?.()
+      if (res.status === 403 && e.codigo === 'sin_permiso') op.alSinPermiso?.()
       const espera = res.status === 429 ? segundosDeEspera(res) : undefined
       if (espera !== undefined) op.alBloqueoPin?.(espera)
       throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos), espera)

@@ -29,6 +29,7 @@
   import Segmentado from '../marco/Segmentado.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
 
   interface Props {
@@ -102,6 +103,10 @@
   let campoCosto = $state<HTMLInputElement>()
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
 
+  // RN-21: la ficha del Cajero es de solo lectura y sin costos ni márgenes (POST/PUT exigen costo: no podría guardar).
+  const soloLectura = $derived(variante === 'pagina' && operador.estado.rol === 'CAJERO')
+  // El historial se pide solo con el Dueño ya cargado: al recargar en la ficha el rol todavía es null y el GET daría 403.
+  const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
   const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
   const margenCategoria = $derived(categorias.find((c) => c.id === campos.categoriaId)?.margenObjetivoPb ?? null)
@@ -488,19 +493,23 @@
   </div>
 
   <div class="grid grid-cols-3 gap-[0.875em]">
-    <CampoGestion etiqueta={campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'} para="prod-costo">
-      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" importe />
-    </CampoGestion>
-    {#if campos.tipo === 'NORMAL'}
-      <CampoGestion etiqueta="Margen" para="prod-margen-categoria">
-        <input
-          id="prod-margen-categoria"
-          class="campo-gestion num bg-fondo text-tinta-2"
-          readonly
-          tabindex="-1"
-          value={margenCategoria === null ? '—' : `${pbAEntrada(margenCategoria)} %`}
-        />
+    {#if !soloLectura}
+      <CampoGestion etiqueta={campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'} para="prod-costo">
+        <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" importe />
       </CampoGestion>
+    {/if}
+    {#if campos.tipo === 'NORMAL'}
+      {#if !soloLectura}
+        <CampoGestion etiqueta="Margen" para="prod-margen-categoria">
+          <input
+            id="prod-margen-categoria"
+            class="campo-gestion num bg-fondo text-tinta-2"
+            readonly
+            tabindex="-1"
+            value={margenCategoria === null ? '—' : `${pbAEntrada(margenCategoria)} %`}
+          />
+        </CampoGestion>
+      {/if}
       <CampoGestion etiqueta="Precio de venta" para="prod-precio">
         <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande importe />
       </CampoGestion>
@@ -515,13 +524,15 @@
       <CampoGestion etiqueta="Código genérico (01 a 09)" para="prod-generico">
         <input id="prod-generico" bind:value={campos.codigoGenerico} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
       </CampoGestion>
-      <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
-        <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" />
-      </CampoGestion>
+      {#if !soloLectura}
+        <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
+          <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" />
+        </CampoGestion>
+      {/if}
     {/if}
   </div>
 
-  {#if campos.tipo !== 'PRECIO_LIBRE'}
+  {#if campos.tipo !== 'PRECIO_LIBRE' && !soloLectura}
     <div class="flex flex-wrap items-center gap-[0.75em]">
       <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
       {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
@@ -547,7 +558,9 @@
       {#if id !== null && producto !== null}
         <button type="button" class="boton-gestion" disabled={imprimiendo} onclick={() => void imprimirEtiqueta()}>Imprimir etiqueta</button>
       {/if}
-      <button type="submit" form="form-producto" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+      {#if !soloLectura}
+        <button type="submit" form="form-producto" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+      {/if}
     {/snippet}
   </CabeceraGestion>
   {@render aviso()}
@@ -558,14 +571,16 @@
       aria-labelledby="titulo-producto"
       onsubmit={(ev) => void guardar(ev)}
     >
-      {@render campos_()}
-      {#if id !== null && producto !== null}
+      <fieldset disabled={soloLectura} class="contents">
+        {@render campos_()}
+      </fieldset>
+      {#if id !== null && producto !== null && !soloLectura}
         <div class="mt-auto flex pt-[0.25em]">
           <button type="button" class="boton-fila-peligro" onclick={() => void cambiarActivo()}>{producto.activo ? 'Dar de baja' : 'Reactivar'}</button>
         </div>
       {/if}
     </form>
-    {#if id !== null}
+    {#if id !== null && puedeVerHistorial}
       <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
     {/if}
   </div>

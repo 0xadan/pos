@@ -51,9 +51,11 @@
     etiquetaCampo = 'PIN del Dueño',
     secundario,
     bloqueadoHasta: bloqueadoInicial = null,
-    formatoAlmacen = false,
+    formatoAlmacen: formatoAlmacenProp = false,
   }: Props = $props()
 
+  // Las ventanas de la caja (una línea) llevan los textos de los dibujos PinDuenoMalo y PinDuenoBloqueado.
+  const formatoAlmacen = $derived(formatoAlmacenProp || !!pedido.linea)
   const audio = crearAudioWeb()
   let campo: HTMLInputElement | undefined = $state()
   let pin = $state('')
@@ -165,8 +167,12 @@
   claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
   <div class="text-center leading-[normal]">
-    {#if pedido.para}<div class="nota-modal">{pedido.para}</div>{/if}
-    <div class="text-[1.25em] font-bold" data-testid="ventana-pin-que">{pedido.que}</div>
+    {#if pedido.linea}
+      <div class="text-[1.25em] font-bold tabular-nums" data-testid="ventana-pin-linea">{pedido.linea}</div>
+    {:else}
+      {#if pedido.para}<div class="nota-modal">{pedido.para}</div>{/if}
+      <div class="text-[1.25em] font-bold" data-testid="ventana-pin-que">{pedido.que}</div>
+    {/if}
   </div>
 
   <div class="relative flex justify-center gap-[1em] py-[0.5em]">

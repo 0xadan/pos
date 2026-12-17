@@ -16,7 +16,10 @@
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { esCobroManualSinPin } from '../lib/cobroCajaPuro'
+  import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
   import { api } from '../stores/sesion.svelte'
+  import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import MarcoCobro from './cobro/MarcoCobro.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
@@ -341,8 +344,10 @@
     enviando = true
     onEnviandoChange?.(true)
     error = null
-    try {
-      const res = await clientesApi.registrarPago(deudorSeleccionado.cliente.id, {
+    const clienteId = deudorSeleccionado.cliente.id
+    const monto = montoCentavos
+    const pedirPago = (pin?: string) => clientesApi.registrarPago(clienteId, {
+        ...(pin !== undefined ? { pin } : {}),
         montoCentavos,
         efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,
         nota: textoNota.trim() === '' ? null : textoNota.trim(),
@@ -353,12 +358,34 @@
           ? { marcaTarjeta: textoMarca.trim(), cuotas, lote: textoLote.trim(), cupon: textoCupon.trim() }
           : {}),
       })
+    try {
+      const res = await pedirPago()
       await onCobrado(res)
       // Todos los medios muestran el resumen (el efectivo con el vuelto); Enter o Cerrar lo cierran.
       resultado = res
     } catch (e) {
       audio.error()
-      if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
+      if (esCobroManualSinPin(e)) {
+        // RF-77, RN-21: el Cajero no cobra a mano solo; el mismo pedido sale con el PIN del Dueño (nunca a ciegas).
+        ventanaPin.pedir({
+          para: '',
+          que: '',
+          linea: lineaPinCobroManual(monto),
+          enviar: async (pin) => {
+            try {
+              const res = await pedirPago(pin)
+              await onCobrado(res)
+              resultado = res
+              return { listo: true }
+            } catch (e2) {
+              if (e2 instanceof ErrorApi && esErrorDePin(e2.codigo)) return resultadoErrorPin(e2.codigo, e2.message)
+              audio.error()
+              error = mensajeError(e2)
+              return { listo: true }
+            }
+          },
+        })
+      } else if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
         faltaReceptor = true
         error = 'Pedí DNI, CUIT o CUIL del cliente.'
       } else {

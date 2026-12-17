@@ -1,6 +1,7 @@
 // Ventanita del PIN del Dueño (T-DIS-04 tanda 0, decisión 3; RN-21, ADR 0006). Puro, sin DOM.
 // El PIN admite de 4 a 8 dígitos (`ValidarFormatoPIN` del backend); se confirma con «Aceptar» o Enter:
 // nunca se envía solo. La validación es del backend: acá solo se junta y se manda.
+import { formatearPantalla } from './dinero'
 import type { TeclaPin } from './tecladoNumerico'
 
 export const PIN_MIN = 4
@@ -39,4 +40,56 @@ export function pinListo(pin: string): boolean {
 export function puntosPin(pin: string): boolean[] {
   const total = Math.max(PIN_MIN, pin.length)
   return Array.from({ length: total }, (_, i) => i < pin.length)
+}
+
+/** ¿El Dueño está verificado? Entonces la ventanita no se pinta: se manda `pin: ""` (RN-21). */
+export function pinDirecto(op: { rol: 'DUENO' | 'CAJERO' | null; duenoVerificado: boolean } | null): boolean {
+  return op !== null && op.rol === 'DUENO' && op.duenoVerificado
+}
+
+/** Como `errorPinDe`, pero marca `pin_requerido` para que el modo directo (Dueño verificado) refresque el operador. */
+export function resultadoErrorPin(codigo: string, mensaje: string): { errorPin: string; bloqueado?: true; requerido?: true } {
+  return codigo === 'pin_requerido' ? pinRequeridoDe(mensaje) : errorPinDe(codigo, mensaje)
+}
+
+export type ResultadoPinBase = { listo: true } | { errorPin: string; bloqueado?: true; bloqueadoHasta?: Date; requerido?: true }
+
+/** El backend pidió el PIN aunque se creía verificado. */
+export function pinRequeridoDe(mensaje: string): { errorPin: string; requerido: true } {
+  return { errorPin: mensaje, requerido: true }
+}
+
+export function esPinRequerido(r: ResultadoPinBase): boolean {
+  return 'errorPin' in r && r.requerido === true
+}
+
+export type ArranquePin = 'terminado' | 'ventana'
+
+/** Modo directo: manda `''`; si el backend pide el PIN, refresca el operador una vez y muestra la ventanita. */
+export async function arrancarPin(
+  enviar: (pin: string) => Promise<ResultadoPinBase>,
+  directo: boolean,
+  alPinRequerido: () => Promise<void>,
+): Promise<ArranquePin> {
+  if (!directo) return 'ventana'
+  const r = await enviar('')
+  if ('listo' in r) return 'terminado'
+  if (esPinRequerido(r)) await alPinRequerido()
+  return 'ventana'
+}
+
+/** Línea única de las ventanas de la caja (dibujos PinDuenoCajero y PinDuenoCobroManual). */
+export const LINEA_PIN = {
+  ajuste: 'Descuento al ticket',
+  cajon: 'Abrir el cajón',
+  sena: 'Devolver la seña',
+  envase: 'Devolver el envase',
+} as const
+
+export function lineaPinDevolucion(centavos: number): string {
+  return `Devolver ${formatearPantalla(centavos)}`
+}
+
+export function lineaPinCobroManual(centavos: number): string {
+  return `Cobro a mano de ${formatearPantalla(centavos)}`
 }

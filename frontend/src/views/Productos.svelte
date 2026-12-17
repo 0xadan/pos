@@ -25,6 +25,7 @@
   import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
   import { textoBotonEtiquetas, textoCantidadProductos } from '../lib/productosVista'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
+  import { operador } from '../stores/operador.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -58,6 +59,8 @@
   let total = $state<number | null>(null)
   let pendientesEtiquetas = $state(0)
   let exportando = $state(false)
+  /** RN-21: el Cajero ve los productos sin Aumento masivo ni alta (la ficha es de solo lectura). */
+  const soloLectura = $derived(operador.estado.rol === 'CAJERO')
   let codigoNuevo = $state('')
   /** Recién creado: la ruta pasa de «nuevo» a su id sin rearmar la ficha (se ve «Producto guardado.»). */
   let recienCreado = $state<number | null>(null)
@@ -151,9 +154,9 @@
         ]}
         testid="productos-mas"
       />
-      <a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>
+      {#if !soloLectura}<a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>{/if}
       <a class="boton-gestion" href={hrefGestion('productos', 'etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
-      <a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>
+      {#if !soloLectura}<a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>{/if}
     {/snippet}
   </CabeceraGestion>
   <ExportarPLU bind:this={exportar} {productosApi} bind:enVuelo={exportando} />

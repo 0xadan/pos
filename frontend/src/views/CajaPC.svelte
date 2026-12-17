@@ -112,6 +112,7 @@
   // T-PC3-09: recordatorio de recategorización (solo lectura; si falla, no se muestra y la caja sigue).
   let resumenTope = $state<ResumenTope | null>(null)
   onMount(() => {
+    operador.cerrarSinPermiso()
     void crearClienteTope(api).resumen().then((r) => (resumenTope = r), () => {})
   })
   // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
@@ -546,6 +547,7 @@
   }
 
   function cerrarAvisoActivo(): void {
+    operador.cerrarSinPermiso()
     modales.avisoCaja = null
     ticket.cerrarAviso()
     enfocarCampo()
@@ -679,13 +681,14 @@
       ],
     },
   ])
-  const gruposGestion: GrupoMenuCaja[] = [
+  const gruposGestion: GrupoMenuCaja[] = $derived([
     {
       titulo: 'Gestión',
       items: [
         { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
         { id: 'productos', texto: 'Productos', href: '#/productos' },
-        { id: 'compras', texto: 'Compras', href: '#/compras' },
+        // RN-21: Compras y proveedores están vedados al Cajero.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
         { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
         { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
@@ -700,7 +703,7 @@
         { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
       ],
     },
-  ]
+  ])
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -818,6 +821,9 @@
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
+      sinPermiso={operador.estado.sinPermiso}
+      onCambiarOperador={() => modales.abrirOperador()}
+      onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
@@ -1068,6 +1074,7 @@
     bind:marca={entrada.rapidoMarca}
     bind:costoTexto={entrada.rapidoCosto}
     multiplicador={ticket.estado.multiplicador}
+    conCosto={operador.estado.rol !== 'CAJERO'}
     categorias={entrada.categorias}
     cargandoCategorias={entrada.cargandoCategorias}
     error={entrada.rapidoError}
@@ -1313,7 +1320,7 @@
 {/if}
 
 <!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->
-{#if ventanaPin.pedido}
+{#if ventanaPin.pedido && !ventanaPin.oculta}
   <VentanaPin
     bind:this={ventanaPinRef}
     pedido={ventanaPin.pedido}

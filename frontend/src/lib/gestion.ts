@@ -105,3 +105,15 @@ export function seccionConfiguracionDe(partes: readonly string[]): SeccionConfig
 export function hrefSeccionConfiguracion(id: SeccionConfiguracion): string {
   return hrefGestion('configuracion', id)
 }
+
+/** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
+export type RolGestion = 'DUENO' | 'CAJERO' | null
+
+/** Barra de gestión sin «Compras» para el Cajero (RN-21). */
+export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => i.id !== 'compras') : NAV_GESTION
+}
+
+export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
+  return !(rol === 'CAJERO' && pantalla === 'compras')
+}

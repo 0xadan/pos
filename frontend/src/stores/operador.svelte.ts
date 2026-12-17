@@ -16,6 +16,8 @@ export interface DatosOperador {
   duenoVerificado: boolean
   carga: CargaOperador
   bloqueoPinHasta: Date | null
+  /** 403 `sin_permiso` reciente: la caja muestra el aviso rojo (RN-21). */
+  sinPermiso: boolean
 }
 
 export interface EstadoOperador {
@@ -30,10 +32,12 @@ export interface EstadoOperador {
   salir(): Promise<void>
   alPinRequerido(): Promise<void>
   fijarBloqueo(hastaMs: number): void
+  avisarSinPermiso(): void
+  cerrarSinPermiso(): void
 }
 
 export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
-  const estado = $state<DatosOperador>({ usuarioId: null, nombre: '', rol: null, duenoVerificado: false, carga: 'cargando', bloqueoPinHasta: null })
+  const estado = $state<DatosOperador>({ usuarioId: null, nombre: '', rol: null, duenoVerificado: false, carga: 'cargando', bloqueoPinHasta: null, sinPermiso: false })
   // Solo la última lectura pedida se aplica.
   let lectura = 0
   let conexionPrevia: EstadoConexion | null = null
@@ -83,6 +87,7 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
       const o = await cliente.cambiar(usuarioId, pin)
       lectura++
       aplicar(o)
+      estado.sinPermiso = false
     },
     async salir() {
       const o = await cliente.salir()
@@ -91,6 +96,12 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
     },
     async alPinRequerido() {
       if (duenoVerificado) await cargar()
+    },
+    avisarSinPermiso() {
+      estado.sinPermiso = true
+    },
+    cerrarSinPermiso() {
+      estado.sinPermiso = false
     },
     fijarBloqueo(hastaMs) {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- valor guardado, no se muta
@@ -102,4 +113,5 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
 /** Instancia de la app, con la api de la sesión. */
 export const operador = crearEstadoOperador(crearClienteOperador(api))
 enganches.alBloqueoPin = (seg) => operador.fijarBloqueo(Date.now() + seg * 1000)
+enganches.alSinPermiso = () => operador.avisarSinPermiso()
 
