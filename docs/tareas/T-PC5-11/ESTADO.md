@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla (modo frontend) |
-| Próximo paso | tandas 0 y 1 (sin zona); después tanda 2 (pantalla-productos) y 3 (pantalla-configuracion) |
+| Fase actual | F3 — esperando zona pantalla-productos (tandas 0 y 1 hechas) |
+| Próximo paso | tomar `pantalla-productos` (T-PC5-04) → tanda 2: vista `sinonimos` en `views/Productos.svelte` + «Más» + e2e `e2e/sinonimos.spec.ts` (testids en `Sinonimos.svelte`: `sinonimo-<término>`, `sinonimo-alternar-<término>`, `sinonimo-tipo-PALABRA/CATEGORIA`, `sinonimo-termino`, `sinonimo-equivalente`, `sinonimo-categoria`, `sinonimo-ambos`, `sinonimo-agregar`, `sinonimo-error`); después `pantalla-configuracion` (T-PC5-06) → tanda 3 (Flags.svelte). Después comparación con disenador contra almacen/ (las medidas de la tanda 1 se tomaron a ojo de los PNG: revisar con el HTML) |
 | Commit base | 79da1fffdd64bb65ff66bc7d89aacb2ead08ceea |
 | Plan de pantalla | aprobado (Dueño delegado, 2026-12-17, sin cambios; 4 observaciones a aplicar en la e2e: orden con coincidencia exacta, sentido inverso y categoría en caja, reactivar si ya existe, textos locales iguales a los del backend) |
 | Plan aprobado | sí (decisión conservadora del carril, sin subagentes; ver `02-plan.md`) |
@@ -27,3 +27,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-17 | Claude Code (carril c2, motor claude) | F2 | Retomada en modo frontend. CI de main corriendo (salida 3). Zonas pantalla-productos (T-PC5-04) y pantalla-configuracion (T-PC5-06) ocupadas: tandas 2 y 3 esperan. Plan de pantalla APROBADO (Dueño delegado) |
+| 2026-12-17 | Claude Code (carril c2, motor claude) | F3 | Tanda 0 (backend: «Va una sola palabra.», «Esa categoría está dada de baja.», «Esa categoría ya no existe.»; go test ./internal/catalogo/... verde). Tanda 1 (dev-frontend: sinonimosApi, sinonimosVista, components/sinonimos/Sinonimos.svelte; 42 pruebas nuevas; make test-frontend verde, Vitest 4121). CI de main verde. Zonas ocupadas: se espera pantalla-productos |
