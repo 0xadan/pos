@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — esperando zona pantalla-ofertas (tandas 1 y 2 hechas) |
-| Próximo paso | Tanda 3 (integración en Ofertas) cuando T-PC5-01 esté en main y la zona pantalla-ofertas quede libre (hoy la tiene T-PC5-02); retomar con merge de main en la rama, `reservar.py zona tomar pantalla-ofertas T-PC5-03`, y seguir 02-plan-pantalla.md Tanda 3. Detalle de lo hecho en 03-pantalla.md. Propuesta 0052 sigue sin respuesta |
+| Próximo paso | Tanda 3 (integración en Ofertas) cuando T-PC5-01 esté en main y la zona pantalla-ofertas quede libre (hoy la tiene T-PC5-01); retomar con merge de main en la rama, `reservar.py zona tomar pantalla-ofertas T-PC5-03`, y seguir 02-plan-pantalla.md Tanda 3. Detalle de lo hecho en 03-pantalla.md. Propuesta 0052 sigue sin respuesta |
 | Plan aprobado | backend: sí (Dueño delegado, 2026-12-15); pantalla: sí (Dueño delegado, 2.ª vuelta, 2026-12-17; punto «Lista de las elegidas» en PARAR → propuesta 0052) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -33,4 +33,4 @@
 | 2026-12-17 | Dueño delegado | F2 | 1.ª vuelta CAMBIOS (fiambrería con precio por kilo, Serif Italic, prueba RN-15 y Esc/Alt+V, lista de elegidas en PARAR → propuesta 0052); 2.ª vuelta APROBADO |
 | 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F3 | Retomada tras corte: Tanda 2 terminada (retiro de cartel.pdf, precio normal e importe por producto en Partes y en Version); go test de ofertas, compras_ia y permisos en verde |
 | 2026-12-17 | Claude Code (motor claude, carril c2) | F3 | e2e carteles-raster.spec.ts 4/4 en Chromium con la CSP del backend: la letra en data URL anda, no se toca la CSP. Tres dev-frontend en paralelo: moldes 80 horizontal/tira, moldes A4/fiambre/lista, modal + modelos + estado |
-| 2026-12-17 | Claude Code (motor claude, carril c2) | F3 | Tanda 1 completa: moldes, modal, lote, lista, modelos y estado; make test-frontend verde (Vitest 4201, eslint, svelte-check 0). Diferencias con el lienzo en 03-pantalla.md. Zona pantalla-ofertas ocupada (T-PC5-02) y T-PC5-01 sin integrar: queda esperando |
+| 2026-12-17 | Claude Code (motor claude, carril c2) | F3 | Tanda 1 completa: moldes, modal, lote, lista, modelos y estado; make test-frontend verde (Vitest 4201, eslint, svelte-check 0). Diferencias con el lienzo en 03-pantalla.md. Zona pantalla-ofertas ocupada (T-PC5-01) y T-PC5-01 sin integrar: queda esperando |
