@@ -61,10 +61,10 @@ describe('modalesCaja contra modalesCaja.json, una bandera sola (T-DIS-01 F1)', 
     expect(hayModalSinConsultor(e)).toBe(f.sinConsultor)
     expect(tipoModalCaja(e)).toBe(f.tipoModal)
     const esc = modalActivo(e, 'cancelar')
-    expect(esc === null ? null : ORDEN_CANCELAR.indexOf(esc) + 1).toBe(f.cancelar)
+    expect(esc === null ? null : ORDEN_CANCELAR.indexOf(esc as Bandera) + 1).toBe(f.cancelar)
     if (f.cancelar !== null) expect(esc).toBe(f.bandera)
     const enter = modalActivo(e, 'confirmar')
-    expect(enter === null ? null : ORDEN_CONFIRMAR.indexOf(enter) + 1).toBe(f.confirmar)
+    expect(enter === null ? null : ORDEN_CONFIRMAR.indexOf(enter as Bandera) + 1).toBe(f.confirmar)
     if (f.confirmar !== null) expect(enter).toBe(f.bandera)
   })
 

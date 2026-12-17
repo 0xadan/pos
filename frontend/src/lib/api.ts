@@ -10,12 +10,15 @@ export class ErrorApi extends Error {
   readonly estado: number
   /** Campos extra del error (por ejemplo `arca` y `propio` en un conflicto fiscal); vacío si no hay. */
   readonly detalle: Readonly<Record<string, unknown>>
-  constructor(codigo: string, mensaje: string, estado: number, detalle: Record<string, unknown> = {}) {
+  /** Segundos del `Retry-After` de un 429 (bloqueo de PIN, RN-21); ausente si no vino. */
+  readonly reintentarEnSeg?: number
+  constructor(codigo: string, mensaje: string, estado: number, detalle: Record<string, unknown> = {}, reintentarEnSeg?: number) {
     super(mensaje)
     this.detalle = detalle
     this.name = 'ErrorApi'
     this.codigo = codigo
     this.estado = estado
+    if (reintentarEnSeg !== undefined) this.reintentarEnSeg = reintentarEnSeg
   }
 }
 
@@ -51,7 +54,14 @@ function extrasDelError(v: unknown): Record<string, unknown> {
   return extras
 }
 
-export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api {
+/** `Retry-After` en segundos enteros (solo la forma numérica); undefined si falta o no sirve. */
+function segundosDeEspera(res: Response): number | undefined {
+  const v = res.headers.get('Retry-After')
+  if (v === null || !/^\d+$/.test(v.trim())) return undefined
+  return Number(v.trim())
+}
+
+export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; alBloqueoPin?: (segundos: number) => void; alSinPermiso?: () => void }): Api {
   return {
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
@@ -89,7 +99,10 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }):
       const e = jsonValido ? errorDelCuerpo(datos) : null
       if (e === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
       if (res.status === 401 && e.codigo === 'sin_sesion') op.alSinSesion?.()
-      throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos))
+      if (res.status === 403 && e.codigo === 'sin_permiso') op.alSinPermiso?.()
+      const espera = res.status === 429 ? segundosDeEspera(res) : undefined
+      if (espera !== undefined) op.alBloqueoPin?.(espera)
+      throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos), espera)
     },
   }
 }

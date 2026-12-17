@@ -187,7 +187,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 - [x] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).
   *Acepta:* escenario `@PC-4` de HU-02.
-- [ ] **T-PC4-02 Usuarios Cajero, roles y cambio de operador.** Permisos de Cajero, bloqueo tras 5 PIN fallidos, `U` (RF-26 parte PC-4, RF-32).
+- [x] **T-PC4-02 Usuarios Cajero, roles y cambio de operador.** Permisos de Cajero, bloqueo tras 5 PIN fallidos, `U` (RF-26 parte PC-4, RF-32).
   *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.
 - [ ] **T-PC4-03 Backup a Google Drive.** Subida con cola offline, alcance `drive.file` (RF-25).
   *Acepta:* CP-19 y escenario `@PC-4` de HU-06.
@@ -197,7 +197,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
 - [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
-- [ ] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
+- [x] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
   *Acepta:* escenario «Nota para el turno siguiente» de HU-06 (CP-72).
 > **T-PC4-06 (dos semanas sin StarPOS) pasó a «Validación física final»** (decisión del Dueño, 2026-12-15): no se programa, se hace en el local con la app completa.
 

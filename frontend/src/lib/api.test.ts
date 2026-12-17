@@ -151,3 +151,41 @@ describe('api: errores', () => {
     expect(e.message).toBe(MENSAJE_GENERICO)
   })
 })
+
+// T-PC4-02 tanda 1, RN-21 (bloqueo de PIN, supuesto 3), HU-03: el 429 pin_bloqueado trae Retry-After (segundos).
+// ErrorApi.reintentarEnSeg lo expone y `alBloqueoPin(seg)` avisa a la sesión para armar «Bloqueado hasta HH:MM».
+describe('crearApi: 429 con Retry-After (T-PC4-02)', () => {
+  const BLOQUEADO = { error: { codigo: 'pin_bloqueado', mensaje: 'Demasiados intentos. Probá de nuevo en 5 min.' } }
+  const conEncabezado = (valor?: string) =>
+    new Response(JSON.stringify(BLOQUEADO), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', ...(valor === undefined ? {} : { 'Retry-After': valor }) },
+    })
+
+  it('reintentarEnSeg trae los segundos del encabezado y avisa a alBloqueoPin', async () => {
+    const alBloqueoPin = vi.fn()
+    const api = crearApi({ fetch: fetchFalso(conEncabezado('300')) as unknown as typeof fetch, alBloqueoPin } as Parameters<typeof crearApi>[0])
+    const e = await capturar(api.pedir('POST', '/api/operador', { usuario_id: 2, pin: '1234' }))
+    expect(e).toMatchObject({ codigo: 'pin_bloqueado', estado: 429, reintentarEnSeg: 300 })
+    expect(alBloqueoPin).toHaveBeenCalledTimes(1)
+    expect(alBloqueoPin).toHaveBeenCalledWith(300)
+  })
+  it('sin encabezado Retry-After no inventa segundos ni avisa', async () => {
+    const alBloqueoPin = vi.fn()
+    const api = crearApi({ fetch: fetchFalso(conEncabezado()) as unknown as typeof fetch, alBloqueoPin } as Parameters<typeof crearApi>[0])
+    const e = await capturar(api.pedir('POST', '/api/operador', { usuario_id: 2, pin: '1234' }))
+    expect(e.codigo).toBe('pin_bloqueado')
+    expect((e as unknown as { reintentarEnSeg?: number }).reintentarEnSeg).toBeUndefined()
+    expect(alBloqueoPin).not.toHaveBeenCalled()
+  })
+  it('un 403 pin_incorrecto no trae reintentarEnSeg y no avisa', async () => {
+    const alBloqueoPin = vi.fn()
+    const api = crearApi({
+      fetch: fetchFalso(respuesta(403, { error: { codigo: 'pin_incorrecto', mensaje: 'PIN incorrecto.' } })) as unknown as typeof fetch,
+      alBloqueoPin,
+    } as Parameters<typeof crearApi>[0])
+    const e = await capturar(api.pedir('POST', '/api/operador', { usuario_id: 2, pin: '0000' }))
+    expect((e as unknown as { reintentarEnSeg?: number }).reintentarEnSeg).toBeUndefined()
+    expect(alBloqueoPin).not.toHaveBeenCalled()
+  })
+})

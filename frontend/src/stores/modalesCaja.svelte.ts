@@ -3,6 +3,8 @@
 // Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
 // nunca se desestructura. La decisión de qué modal manda está en lib/modalesCaja (tabla).
 import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
+import { LINEA_PIN } from '../lib/ventanaPin'
 import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
@@ -40,6 +42,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
   let cobrosRecibidosAbierto = $state(false)
+  let operadorAbierto = $state(false)
+  let notasAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -69,6 +73,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     informe: informeAbierto,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
+    operador: operadorAbierto,
+    notas: notasAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -101,6 +107,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     ventanaPin.pedir({
       para: 'Para',
       que: 'abrir el cajón',
+      linea: LINEA_PIN.cajon,
+      alErrorDirecto: (e) => avisarTicketEnCurso(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO),
       enviar: async (pin) => {
         await deps.abrirCajon(pin)
         alAbrirCajon()
@@ -159,6 +167,30 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-02: «Cambiar operador» (U o el indicador de la cabecera). Abre solo sin otro modal; el ticket no se toca.
+  function abrirOperador(): void {
+    if (abierto) return
+    avisoCaja = null
+    operadorAbierto = true
+  }
+
+  function cerrarOperador(): void {
+    operadorAbierto = false
+    deps.enfocarCampo()
+  }
+
+  // T-PC4-08: «Notas» (menú, «Ver las N» o el botón «N notas»). Abre solo sin otro modal.
+  function abrirNotas(): void {
+    if (abierto) return
+    avisoCaja = null
+    notasAbierto = true
+  }
+
+  function cerrarNotas(): void {
+    notasAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -185,6 +217,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
     get etiquetasAbierto() { return etiquetasAbierto },
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
+    get operadorAbierto() { return operadorAbierto },
+    get notasAbierto() { return notasAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -210,6 +244,10 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,
     cerrarCobrosRecibidos,
+    abrirOperador,
+    cerrarOperador,
+    abrirNotas,
+    cerrarNotas,
   }
 }
 

@@ -199,8 +199,9 @@ function mapearProducto(v: unknown): Producto {
     tipo: uno(o.tipo, TIPOS),
     codigoGenerico: textoONulo(o.codigo_generico),
     plu: enteroONulo(o.plu),
-    costoCentavos: entero(o.costo_centavos),
-    costoReal: booleano(o.costo_real),
+    // RN-21: con un Cajero operando el backend saca el costo y el margen; sin la clave, 0 / false / null.
+    costoCentavos: o.costo_centavos === undefined ? 0 : entero(o.costo_centavos),
+    costoReal: o.costo_real === undefined ? false : booleano(o.costo_real),
     precioVentaCentavos: enteroONulo(o.precio_venta_centavos),
     precioKgCentavos: enteroONulo(o.precio_kg_centavos),
     margenEstimadoPb: enteroONulo(o.margen_estimado_pb),
@@ -250,7 +251,7 @@ function mapearCategoria(v: unknown): Categoria {
     id: entero(o.id),
     rubroId: entero(o.rubro_id),
     nombre: texto(o.nombre),
-    margenObjetivoPb: entero(o.margen_objetivo_pb),
+    margenObjetivoPb: o.margen_objetivo_pb === undefined ? 0 : entero(o.margen_objetivo_pb),
     activo: booleano(o.activo),
   }
 }

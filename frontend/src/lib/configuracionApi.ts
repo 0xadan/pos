@@ -84,7 +84,8 @@ function generico(v: unknown): Generico {
     codigo: texto(o.codigo),
     nombre: texto(o.nombre),
     categoriaId: entero(o.categoria_id),
-    margenEstimadoPb: o.margen_estimado_pb === null ? 0 : entero(o.margen_estimado_pb),
+    // Con un Cajero el backend saca el margen (RN-21): ausente o nulo = 0.
+    margenEstimadoPb: o.margen_estimado_pb == null ? 0 : entero(o.margen_estimado_pb),
   }
 }
 

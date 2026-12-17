@@ -41,6 +41,8 @@
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
+  import ModalOperador from '../components/caja/ModalOperador.svelte'
+  import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -69,11 +71,15 @@
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
+  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { operador } from '../stores/operador.svelte'
+  import { notasTurno } from '../stores/notasTurno.svelte'
+  import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -109,6 +115,7 @@
   // T-PC3-09: recordatorio de recategorización (solo lectura; si falla, no se muestra y la caja sigue).
   let resumenTope = $state<ResumenTope | null>(null)
   onMount(() => {
+    operador.cerrarSinPermiso()
     void crearClienteTope(api).resumen().then((r) => (resumenTope = r), () => {})
   })
   // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
@@ -167,6 +174,15 @@
     | undefined = $state()
   // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
+  // «Cambiar operador» (U; T-PC4-02): lista y PIN del elegido; Esc no cierra mientras espera la respuesta.
+  let modalOperadorRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
+  // «Notas» (T-PC4-08; RF-91): lista y «Nueva nota» son un solo modal para la caja (bandera `notas`).
+  let modalNotasRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
+  // Banda o botón, nunca los dos: con cliente asignado o la ✕ de este turno, la nota va al botón de la cabecera.
+  const notasBanda = $derived(notasTurno.notasDeLaBanda)
+  const vistaNotas = $derived(
+    presentacion({ hayBanda: notasBanda.length > 0, cerradaConX: notasTurno.cerradaConX, conCliente: !!ticket.estado.venta?.cliente }),
+  )
   const devolucionesApi = crearClienteDevoluciones(api)
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
 
@@ -256,7 +272,7 @@
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
       modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones ||
-      ventanaPin.enviando,
+      ventanaPin.enviando || notasTurno.estado.guardando,
   )
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
@@ -297,7 +313,8 @@
   }
 
   onMount(() => {
-    void turno.cargar()
+    // Las pendientes (banda y cuenta del menú) se piden con el turno ya conocido; la apertura trae las suyas.
+    void turno.cargar().then(() => notasTurno.cargar('pendientes'))
     void teclado.cargar()
     cargarFeatures()
     cobro.cargarCuentasCobro()
@@ -351,6 +368,7 @@
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
       cobro.leerCobroQR()
+      if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
     conexionPrevia = e
   })
@@ -482,6 +500,8 @@
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'pin': return ventanaPin.cancelar()
+      case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
+      case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
@@ -507,6 +527,8 @@
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
+      case 'operador': return await modalOperadorRef?.confirmar()
+      case 'notas': return await modalNotasRef?.confirmar()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -527,7 +549,19 @@
     }
   }
 
+  // «Salir» del Dueño verificado (RF-32): sin PIN; el foco vuelve a Código.
+  const teclaOperadorTexto = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cambiar_usuario') ?? 'U') : 'U')
+  async function salirOperador(): Promise<void> {
+    try {
+      await operador.salir()
+    } catch (e) {
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+    enfocarCampo()
+  }
+
   function cerrarAvisoActivo(): void {
+    operador.cerrarSinPermiso()
     modales.avisoCaja = null
     ticket.cerrarAviso()
     enfocarCampo()
@@ -591,6 +625,7 @@
     abrir_cajon: () => modales.abrirModalCajon(),
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
+    abrir_operador: () => modales.abrirOperador(),
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -648,6 +683,8 @@
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
+        // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
+        { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
       ],
     },
     {
@@ -660,13 +697,14 @@
       ],
     },
   ])
-  const gruposGestion: GrupoMenuCaja[] = [
+  const gruposGestion: GrupoMenuCaja[] = $derived([
     {
       titulo: 'Gestión',
       items: [
         { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
         { id: 'productos', texto: 'Productos', href: '#/productos' },
-        { id: 'compras', texto: 'Compras', href: '#/compras' },
+        // RN-21: Compras y proveedores están vedados al Cajero.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
         { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
         { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
@@ -681,7 +719,7 @@
         { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
       ],
     },
-  ]
+  ])
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -761,6 +799,12 @@
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
   {gruposGestion}
+  operador={operador.operador}
+  teclaOperador={teclaOperadorTexto}
+  notas={vistaNotas === 'boton' ? notasBanda.length : 0}
+  onAbrirNotas={() => modales.abrirNotas()}
+  onCambiarOperador={() => modales.abrirOperador()}
+  onSalirOperador={salirOperador}
   onAlternarTeclas={() => teclasVisibles.alternar()}
   onMenuCerrado={enfocarCampo}
 />
@@ -795,6 +839,14 @@
       turnoId={turno.estado.turno?.id ?? null}
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
+      sinPermiso={operador.estado.sinPermiso}
+      nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      onHechaNota={(id) => void notasTurno.marcar(id)}
+      onVerNotas={() => modales.abrirNotas()}
+      onCerrarNota={() => notasTurno.cerrarBanda()}
+      onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
+      onCambiarOperador={() => modales.abrirOperador()}
+      onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
@@ -893,7 +945,7 @@
           {/if}
         </div>
 
-        {#if ticket.estado.error && !modales.abierto}
+        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
           <p class="rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
             {ticket.estado.error}
           </p>
@@ -1045,6 +1097,7 @@
     bind:marca={entrada.rapidoMarca}
     bind:costoTexto={entrada.rapidoCosto}
     multiplicador={ticket.estado.multiplicador}
+    conCosto={operador.estado.rol === 'DUENO'}
     categorias={entrada.categorias}
     cargandoCategorias={entrada.cargandoCategorias}
     error={entrada.rapidoError}
@@ -1281,15 +1334,24 @@
   <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
 {/if}
 
+{#if modales.operadorAbierto}
+  <ModalOperador bind:this={modalOperadorRef} onCerrar={modales.cerrarOperador} />
+{/if}
+
+{#if modales.notasAbierto}
+  <ModalNotas bind:this={modalNotasRef} onCerrar={modales.cerrarNotas} />
+{/if}
+
 {#if modales.etiquetasAbierto}
   <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={modales.cerrarModalEtiquetas} />
 {/if}
 
 <!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->
-{#if ventanaPin.pedido}
+{#if ventanaPin.pedido && !ventanaPin.oculta}
   <VentanaPin
     bind:this={ventanaPinRef}
     pedido={ventanaPin.pedido}
+    errorInicial={ventanaPin.errorDirecto}
     enviando={ventanaPin.enviando}
     onEnviandoChange={(v) => ventanaPin.fijarEnviando(v)}
     onTerminar={() => ventanaPin.terminar()}

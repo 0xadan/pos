@@ -25,6 +25,7 @@
   import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
   import { textoBotonEtiquetas, textoCantidadProductos } from '../lib/productosVista'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
+  import { operador } from '../stores/operador.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -40,8 +41,12 @@
   type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias'
 
   const parte = $derived(ruta.partes[0])
+  /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
+  const soloLectura = $derived(operador.estado.rol !== 'DUENO')
+  /** Ya cargó y no es el Dueño: las rutas #/productos/nuevo y /aumento vuelven a la lista. */
+  const sinAlta = $derived(soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento'))
   const vista = $derived<Vista>(
-    parte === undefined
+    parte === undefined || sinAlta
       ? 'lista'
       : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias'
         ? parte
@@ -92,6 +97,10 @@
       // El contador es informativo: si falla, queda el último.
     }
   }
+
+  $effect(() => {
+    if (sinAlta) irA(hrefGestion('productos'))
+  })
 
   function aLaLista(): void {
     irA(hrefGestion('productos'))
@@ -151,9 +160,9 @@
         ]}
         testid="productos-mas"
       />
-      <a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>
+      {#if !soloLectura}<a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>{/if}
       <a class="boton-gestion" href={hrefGestion('productos', 'etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
-      <a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>
+      {#if !soloLectura}<a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>{/if}
     {/snippet}
   </CabeceraGestion>
   <ExportarPLU bind:this={exportar} {productosApi} bind:enVuelo={exportando} />

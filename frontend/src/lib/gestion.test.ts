@@ -14,7 +14,6 @@ import {
   SECCIONES_CONFIGURACION,
   seccionConfiguracionDe,
   textoContador,
-  TEXTO_SESION,
   TEXTO_VOLVER_CAJA,
 } from './gestion'
 
@@ -40,7 +39,6 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
     expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(2)
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
-    expect(TEXTO_SESION).toBe('Sesión: Dueño')
   })
 
   it('reconoce las seis pantallas de gestión y nada más', () => {
@@ -96,7 +94,7 @@ describe('hashAlVolver (Esc)', () => {
 })
 
 describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
-  it('12 secciones en el orden de los bocetos, la primera es Comercio', () => {
+  it('14 secciones en el orden de los bocetos, la primera es Comercio', () => {
     expect(SECCIONES_CONFIGURACION.map((s) => s.texto)).toEqual([
       'Comercio',
       'Impresora',
@@ -105,13 +103,15 @@ describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
       'Genéricos',
       'Balanza',
       'PIN del Dueño',
+      'Usuarios',
       'Cuentas de cobro',
       'Cobros recibidos',
       'Facturación',
       'Tope anual',
+      'Backup',
       'Opciones',
     ])
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(12)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(14)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 
