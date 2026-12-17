@@ -144,7 +144,7 @@
           aria-selected={resaltada}
           tabindex="-1"
           class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[0.75em] rounded-[0.75em] border pl-[1.25em] pr-[0.75em] {resaltada
-            ? 'border-foco bg-seleccion ring-1 ring-foco'
+            ? 'border-2 border-foco bg-seleccion pl-[calc(1.25em-1px)] pr-[calc(0.75em-1px)]'
             : 'border-borde bg-suave'}"
           onclick={() => (seleccion = i)}
           onkeydown={() => {}}

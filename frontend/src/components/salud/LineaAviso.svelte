@@ -42,7 +42,7 @@
       type="button"
       tabindex="-1"
       data-testid="linea-aviso-ver"
-      class="h-[3.1429em] flex-none rounded-[0.5714em] border border-current bg-white px-[1em] text-[0.875em] font-bold text-inherit hover:bg-suave"
+      class="h-[max(44px,2.75em)] flex-none rounded-[0.5714em] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit hover:bg-suave"
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onVerLos?.()}>{verLos}</button
     >
@@ -53,7 +53,7 @@
       tabindex="-1"
       aria-label="Cerrar aviso"
       data-testid="linea-aviso-cerrar"
-      class="flex h-[2.75em] w-[2.75em] flex-none items-center justify-center rounded-[0.5em] text-[1.25em] text-inherit hover:bg-white/60"
+      class="flex size-[max(44px,2.75em)] flex-none items-center justify-center rounded-[0.5em] text-[1.1em] text-inherit hover:bg-white/60"
       onmousedown={(ev) => ev.preventDefault()}
       onclick={onCerrar}>✕</button
     >

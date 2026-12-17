@@ -4,6 +4,7 @@
   // «Abrir WhatsApp» es un enlace (wa.me, sin teléfono) con aspecto de botón negro: nunca se abre solo. Mientras carga o si
   // falla, los dos botones quedan apagados; el error dice solo «No se pudo armar el resumen» + «Reintentar».
   import { onMount } from 'svelte'
+  import { crearAudioWeb } from '../../lib/audio'
   import { crearClienteSalud, type ResumenDiario } from '../../lib/saludApi'
   import { api } from '../../stores/sesion.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -18,6 +19,7 @@
   const MS_COPIADO = 2000
 
   const salud = crearClienteSalud(api)
+  const audio = crearAudioWeb()
   let dialogo: HTMLDivElement | undefined = $state()
   let resumen = $state<ResumenDiario | null>(null)
   let cargando = $state(true)
@@ -44,6 +46,8 @@
     try {
       await navigator.clipboard.writeText(resumen.texto)
     } catch {
+      // El diseño no dibuja un texto para esto: solo el sonido de error (el botón no cambia).
+      audio.error()
       return
     }
     copiado = true
@@ -116,9 +120,9 @@
           ? 'border border-borde bg-white font-semibold text-tinta hover:bg-fondo'
           : `${APAGADO} font-semibold`}"
       onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar'}</button
+      onclick={() => void copiar()}>{#if copiado}✓ Copiado{:else}Copiar{/if}</button
     >
-    {#if listo && resumen}
+    {#if listo && resumen && resumen.urlWhatsapp !== ''}
       <a
         href={resumen.urlWhatsapp}
         target="_blank"
