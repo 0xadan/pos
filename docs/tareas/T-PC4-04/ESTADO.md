@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F5 pantalla — verificación en verde; esperando el veredicto de cierre del Dueño delegado |
-| Próximo paso | Cierre por el Dueño delegado; si APROBADO, F7 e integrar. (antes: F4 (alcance, pruebas, dinero, caja + comparador fable contra almacen/), F5 completo, F6, F7 |
+| Próximo paso | Cierre por el Dueño delegado; si APROBADO, F7 e integrar |
 | Plan aprobado | backend: sí (Dueño delegado, 2026-12-14). Pantalla: sí (Dueño delegado, 2026-12-17, `02-plan-pantalla.md`, con 4 observaciones) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e |
 | Etapa | PC-4 |
