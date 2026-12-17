@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan de pantalla (modo frontend) |
+| Fase actual | F3 — tanda A (sin zona) |
 | Próximo paso | Plan de pantalla → Parada 1 (Dueño delegado) → Tanda A (sin zona) → esperar zona `pantalla-ofertas` (T-PC5-01) → Tanda B |
-| Plan aprobado | sí (Dueño delegado, 2026-12-15) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-15); plan de pantalla: sí (Dueño delegado, 2026-12-17) |
 | Commit base | pantalla: 6eedd0a1; backend: 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
 | Marcas | ninguna |
@@ -17,6 +17,7 @@
 - Motivo B: la parte de backend (datos para dibujar, texto propuesto, registrar `publicada_en`) lee y escribe la oferta de T-PC5-01, que todavía no tiene código ni migración reservada. Opciones: (a) esperar a T-PC5-01 y seguir (la que tomo); (b) inventar un esquema propio (descartada: chocaría con su migración).
 
 ## Decisiones tomadas en la tarea
+- (Dueño delegado, 2026-12-17) Diferencias deliberadas para el Dueño: colores fijos de la pieza en `lib/publicar/paleta.ts` (excepción a «solo tokens»: es la imagen exportada); combo/grilla con producto sin foto → nombre en el círculo; combo de 3+ en fila con círculo achicado; «No se pudo copiar el texto.», POST fallido sin aviso ni insignia y «cargando» sin dibujo. Resto en 02-plan.md → «Elecciones del Dueño delegado».
 - (Dueño delegado) Hueco 4: se puede marcar como publicada una oferta en BORRADOR o ACTIVA; FINALIZADA → 409 `oferta_finalizada` (trigger de 0039). Notas F3: probar BORRADOR explícito (estado y updated_at intactos); el aviso de BORRADOR/no vigente va a FRONTEND-PENDIENTE como sujeto a diseño.
 - Huecos del análisis con la opción conservadora (a confirmar por el Dueño delegado en F2): texto por plantilla sin IA (la IA es T-PC6-09); `imagen_path` NULL (la imagen se dibuja en el frontend y no se sube); se registra la publicación con un POST explícito, sin PIN; logo de `config/comercio.json` o sin logo.
 
@@ -35,3 +36,5 @@
 | 2026-12-15 | documentador | F6 | CHANGELOG, marca en el plan y 06-cierre.md. |
 | 2026-12-15 | Dueño delegado | Parada 2 | APROBADO (corrió las 6 pruebas de la tarea). |
 | 2026-12-17 | Claude Code (carril c1, autónomo, motor claude) | F0→F2 | Modo frontend. Diseño aprobado; comparar contra ../pos-rediseno/almacen/project/Publicar*/Pieza*. Zona `pantalla-ofertas` la tiene T-PC5-01 (c3): plan en dos tandas. |
+| 2026-12-17 | arquitecto | F2 | Plan de pantalla en dos tandas (A sin zona, con el modal en components/publicar/; B botones en Ofertas + e2e). |
+| 2026-12-17 | Dueño delegado | Parada 1 | APROBADO con dos notas (ruta de comparación, diferencias en ESTADO), aplicadas. |

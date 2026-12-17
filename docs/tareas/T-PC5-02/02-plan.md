@@ -102,7 +102,7 @@ revisor-alcance, verificador, revisor-datos (UPDATE sobre `oferta`, repositorio)
 - Descartado: agregar `publicada_en` a `columnas`/`leer()` (toca código compartido con T-PC5-03); migración nueva o trigger editado (prohibido y no necesario); puerto de comercio (la ruta de configuración ya lo da).
 
 ## Plan de pantalla (modo frontend)
-Estado: **borrador** (2026-12-17). Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/`), con las decisiones de `diseno.md`. Sin dependencias nuevas ni teclas (ayuda `H` sin cambios). Dinero en centavos enteros, formateado solo con `formatearPantalla` (`lib/dinero`). Todo con mouse y táctil (ADR 0028). La propuesta 0051 (v3.14) no cambia nada de RF-57/RF-73.
+Estado: **aprobado** (Dueño delegado, 2026-12-17; modal adelantado a la tanda A en `components/publicar/`). Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/`), con las decisiones de `diseno.md`. Sin dependencias nuevas ni teclas (ayuda `H` sin cambios). Dinero en centavos enteros, formateado solo con `formatearPantalla` (`lib/dinero`). Todo con mouse y táctil (ADR 0028). La propuesta 0051 (v3.14) no cambia nada de RF-57/RF-73.
 
 ### Estados → dibujo
 | Estado | Dibujo |
@@ -156,7 +156,7 @@ Estado: **borrador** (2026-12-17). Manda el dibujo Almacén del mismo nombre (`.
 4. Avisos: oferta finalizada por API antes de abrir → «Esta oferta ya terminó.», copiar anda y no sale insignia (`PublicarFinalizada`); finalizarla con el modal abierto → el POST da 409 y se ve el mismo aviso; `page.route` con `vigente: false` → «Esta oferta no está vigente.» (`PublicarBorrador`); `clipboard.write` que rechaza → «No se pudo copiar la imagen.» y no sale POST (`PublicarSinPortapapeles`); `navigator.onLine = false` + evento `offline` → aviso y botón deshabilitado, copiar sigue (`PublicarSinInternet`); 500 en el GET → «No se pudo cargar la oferta.», «Reintentar» lo carga (`PublicarNoCarga`).
 5. Cajero: sin «Publicar» (la ruta da 403, ya probado en Go).
 
-**Comparación de diseño:** capturas 1366×768 de los 9 `Publicar*` y PNG exportados de las 9 `Pieza*` (Posteo y Estado de cada plantilla, sin foto), al lado de su dibujo en `../pos-rediseno/T-PC5-02/`; comparador `disenador` (trabajo C).
+**Comparación de diseño:** capturas 1366×768 de los 9 `Publicar*` y PNG exportados de las 9 `Pieza*` (Posteo y Estado de cada plantilla, sin foto), al lado de su dibujo en `../pos-rediseno/almacen/project/` (renders en `almacen/render/`); comparador `disenador` (trabajo C).
 
 ### Diferencias dibujo ↔ contrato, para decidir
 1. Las piezas dibujan ilustraciones; la app pone la foto real (o la pieza sin foto). Recomiendo aceptar.
@@ -180,3 +180,6 @@ revisor-alcance, revisor-caja (todo diff visible de `frontend/src/`: tokens y la
 
 ### Fuera de alcance
 Texto con IA (T-PC6-09); Web Share y CP-27 (AND-3); «Guardar imagen» y logo (a ideas); fotos y quitar fondo (T-PC5-04); carteles (T-PC5-03); la lista y la ficha de Ofertas (T-PC5-01, salvo los dos botones).
+
+### Elecciones del Dueño delegado (2026-12-17)
+1 foto real; 2 pieza sin punto final, texto editable tal cual; 3 nombre de la API tal cual; 4 nombre en el círculo/tarjeta (captura para el Dueño); 5 Grilla 4 primeros, Combo en fila con círculo achicado y nombres con `ajustarTexto`, sin recortar (captura de 3+ para el Dueño); 6 manda el dibujo Almacén (bordó y naranja); 7 «No se pudo copiar el texto.» con el aviso de error de SinPortapapeles; POST que falla por red: sin aviso y sin insignia; cargando: cuerpo vacío y pie deshabilitado; 8 botón solo en filas Vigente.
