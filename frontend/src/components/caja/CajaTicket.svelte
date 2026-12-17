@@ -16,6 +16,7 @@
     enviando,
     teclaCliente,
     teclaBorrar,
+    vencidoCliente = null,
     onCambiarCliente,
     onSeleccionarItem,
     onQuitarItem,
@@ -31,6 +32,8 @@
     enviando: boolean
     teclaCliente: string
     teclaBorrar: string
+    /** Saldo vencido del cliente (T-PC4-07), ya filtrado: null = sin aviso. */
+    vencidoCliente?: number | null
     onCambiarCliente: () => void
     onSeleccionarItem: (id: number) => void
     /** Quita la fila entera (el botón de cada fila). */
@@ -115,24 +118,18 @@
           Cambiar <kbd>{teclaCliente}</kbd>
         </button>
       </div>
-      {#if cli.saldoCentavos > 0}
-        <div
-          class="mt-[0.4em] rounded-[8px] border px-[0.75em] py-[0.4em] text-[0.9375em] font-semibold {cli.estadoDeuda === 'limite_superado'
-            ? 'border-error-borde bg-error-fondo text-error-texto'
-            : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-          data-testid="aviso-deuda-cliente"
-          data-estado-deuda={cli.estadoDeuda}
-        >
-          {#if cli.estadoDeuda === 'limite_superado'}
-            Límite de fiado superado · Deuda actual: {formatearPantalla(cli.saldoCentavos)}
-            {#if cli.limiteCentavos > 0}
-              (límite {formatearPantalla(cli.limiteCentavos)})
-            {/if}
-          {:else}
-            Deuda en cuenta corriente: {formatearPantalla(cli.saldoCentavos)}
-            {#if cli.limiteCentavos > 0}
-              (límite {formatearPantalla(cli.limiteCentavos)})
-            {/if}
+      {#if cli.saldoCentavos > 0 || (vencidoCliente ?? 0) > 0}
+        <div class="mt-[0.4em] flex flex-wrap items-center gap-[0.5em]">
+          {#if cli.saldoCentavos > 0}
+            <span
+              class="insignia {cli.estadoDeuda === 'limite_superado' ? 'insignia-error' : 'insignia-aviso'}"
+              data-testid="aviso-deuda-cliente"
+              data-estado-deuda={cli.estadoDeuda}
+              >Debe {formatearPantalla(cli.saldoCentavos)}{cli.estadoDeuda === 'limite_superado' ? ' · pasó el límite' : ''}</span
+            >
+          {/if}
+          {#if vencidoCliente !== null && vencidoCliente > 0}
+            <span class="insignia insignia-aviso" data-testid="aviso-vencido-cliente">! Tiene {formatearPantalla(vencidoCliente)} vencidos</span>
           {/if}
         </div>
       {/if}

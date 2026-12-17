@@ -61,7 +61,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
   test('CajaClienteVencido: con W la banda muestra «Debe $6.000» y «! Tiene $3.000 vencidos»', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await preparar(page)
-    const nombre = `Juan Pérez ${SUF}`
+    const nombre = `Cliente Aviso ${SUF}`
     const id = await crearCliente(page, nombre, 2_000_000, 600_000)
     await parchar(page, id, 300_000)
     await asignarConW(page, nombre)
