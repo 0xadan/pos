@@ -14,9 +14,9 @@ function fuente(peso: number, tam: number): string {
 /** Medidor sobre un canvas fuera de pantalla (mismas fuentes que el dibujo). */
 export function crearMedidor(): Medir {
   const ctx = document.createElement('canvas').getContext('2d')
-  return (t, tam) => {
+  return (t, tam, peso = 800) => {
     if (!ctx) return t.length * tam * 0.55
-    ctx.font = fuente(800, tam)
+    ctx.font = fuente(peso, tam)
     return ctx.measureText(t).width
   }
 }

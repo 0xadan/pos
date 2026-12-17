@@ -78,6 +78,13 @@ describe('publicacionApi (RF-57, RF-73)', () => {
     expect(llamada(0)).toEqual({ url: '/api/ofertas/1/publicacion', metodo: 'GET' })
   })
 
+  it('obtener: una foto que no es del mismo origen se trata como sin foto (no contamina el canvas)', async () => {
+    for (const url of ['https://otro.com/f.png', '//otro.com/f.png', 'foto.png']) {
+      const { c } = armar(respuesta(200, { ...JSON_API, items: [{ ...JSON_API.items[0], foto_url: url }] }))
+      expect((await c.obtener(1)).items[0].fotoUrl, url).toBeNull()
+    }
+  })
+
   it('obtener: conserva los null de precio_*, cantidad, descuento, foto_url y publicada_en; con fecha la pasa tal cual', async () => {
     const crudo = {
       ...JSON_API,

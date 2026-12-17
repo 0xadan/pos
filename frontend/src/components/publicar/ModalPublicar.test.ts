@@ -13,7 +13,10 @@ describe('ModalPublicar al abrir (cargando)', () => {
       const m = new RegExp(`<button[^>]*disabled[^>]*>${t}</button>`)
       expect(body).toMatch(m)
     }
-    expect(body).toMatch(/aria-disabled="true"[^>]*>Abrir WhatsApp Web/)
+    expect(body).toMatch(/role="link" aria-disabled="true"[^>]*>Abrir WhatsApp Web/)
     expect(body).not.toContain('web.whatsapp.com')
+  })
+  it('muestra «Cargando…» como estado', () => {
+    expect(body).toMatch(/role="status"[^>]*>Cargando…</)
   })
 })

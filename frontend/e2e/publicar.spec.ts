@@ -5,7 +5,7 @@
 // internet (WhatsApp Web se atiende con un stub). Los productos llevan el sufijo SUF para no chocar con otras specs.
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, esperarConectada, esperarLetra, irAGestion, tituloCaja } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, contarTonosError, escanearConLector, esperarConectada, esperarLetra, irAGestion, tituloCaja, tonosError } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -241,6 +241,8 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
     await abrirModal(page, o1.titulo)
     await expect(page.getByTestId('publicar-aviso')).toContainText('Esta oferta ya terminó.')
     await esperarLienzo(page)
+    await page.getByTestId('publicar-copiar-imagen').click()
+    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('✓ Imagen copiada')
     await page.getByTestId('publicar-copiar-texto').click()
     await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('✓ Texto copiado')
     await expect(page.getByTestId('publicar-publicada')).toHaveCount(0)
@@ -323,6 +325,34 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
   } finally {
     await terminar(page, o1.id)
     await terminar(page, o2.id)
+  }
+})
+
+// Se abre desde la cabecera de la ficha y, con el modal abierto, el lector se ignora con sonido de error (RN-15), tanto en la ficha como en la lista.
+test('publicar: abre desde la ficha y el lector se ignora con error en la ficha y en la lista (RN-15)', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  const o = await yogures(page, 'Lector')
+  try {
+    await irALista(page)
+    await abrirModal(page, o.titulo)
+    await esperarLienzo(page)
+    const antesLista = await tonosError(page)
+    await escanearConLector(page, '7791234567890')
+    expect(await tonosError(page)).toBe(antesLista + 2) // un tono de error = 2 osciladores
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
+    await page.getByTestId('modal-publicar-cerrar').click()
+
+    await page.evaluate((id) => (location.hash = `#/ofertas/${id}`), o.id)
+    await page.getByTestId('oferta-publicar-ficha').click()
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
+    await esperarLienzo(page)
+    const antesFicha = await tonosError(page)
+    await escanearConLector(page, '7791234567890')
+    expect(await tonosError(page)).toBe(antesFicha + 2)
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
+  } finally {
+    await terminar(page, o.id)
   }
 })
 

@@ -1,6 +1,7 @@
 // Achica la letra hasta que el texto entre en 2 líneas (diseno.md decisión 7). `medir` se inyecta: en la
 // pantalla es el canvas; en Vitest, uno falso. Al tamaño mínimo, lo que sobra se corta con «…».
-export type Medir = (texto: string, tam: number) => number
+/** `peso` (por defecto 800) es el de la letra con que se pinta el texto. */
+export type Medir = (texto: string, tam: number, peso?: number) => number
 
 export interface TextoAjustado {
   tam: number
@@ -34,17 +35,17 @@ function repartir(palabras: string[], ancho: number, tam: number, medir: Medir, 
   return lineas.length <= maxLineas ? lineas : null
 }
 
-export function ajustarTexto(texto: string, anchoMax: number, tamMax: number, tamMin: number, medir: Medir): TextoAjustado {
+export function ajustarTexto(texto: string, anchoMax: number, tamMax: number, tamMin: number, medir: Medir, maxLineas = 2): TextoAjustado {
   const palabras = texto.split(/\s+/).filter((p) => p !== '')
   for (let tam = tamMax; tam >= tamMin; tam--) {
-    const lineas = repartir(palabras, anchoMax, tam, medir, 2)
+    const lineas = repartir(palabras, anchoMax, tam, medir, maxLineas)
     if (lineas) return { tam, lineas }
   }
   // Al mínimo y sin lugar: primera línea completa tanto como entre; la segunda lleva el resto con «…».
   const tam = tamMin
   const lineas: string[] = []
   let i = 0
-  for (let n = 0; n < 2 && i < palabras.length; n++) {
+  for (let n = 0; n < maxLineas && i < palabras.length; n++) {
     let actual = ''
     while (i < palabras.length) {
       const prueba = actual === '' ? palabras[i] : `${actual} ${palabras[i]}`

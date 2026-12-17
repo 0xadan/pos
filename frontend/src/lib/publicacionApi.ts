@@ -67,6 +67,11 @@ function uno<T extends string>(v: unknown, validos: readonly T[]): T {
   return t as T
 }
 
+/** Solo rutas del mismo origen («/…», no «//…»): una foto ajena contaminaría el canvas; se trata como sin foto. */
+function urlRelativaONula(u: string | null): string | null {
+  return u !== null && u.startsWith('/') && !u.startsWith('//') ? u : null
+}
+
 function item(v: unknown): ItemPublicacion {
   const o = objeto(v)
   return {
@@ -75,7 +80,7 @@ function item(v: unknown): ItemPublicacion {
     tipoProducto: uno(o.tipo_producto, ['NORMAL', 'PESABLE'] as const),
     cantidadMilesimas: entero(o.cantidad_milesimas),
     rol: uno(o.rol, ['ITEM', 'DISPARADOR', 'COMPLEMENTO'] as const),
-    fotoUrl: textoONulo(o.foto_url),
+    fotoUrl: urlRelativaONula(textoONulo(o.foto_url)),
   }
 }
 

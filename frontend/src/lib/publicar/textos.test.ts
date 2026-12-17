@@ -45,11 +45,11 @@ describe('tituloPieza (HU-11, decisión 6)', () => {
   it('PRECIO de un ítem: el nombre solo', () => {
     expect(tituloPieza(pub({ tipo: 'PRECIO', cantidadMinima: null, items: [item('Hamburguesa')] }))).toBe('Hamburguesa')
   })
-  it('PRECIO pesable: «250 g de X», «1,5 kg de X» y «1 kg de X»', () => {
+  it('PRECIO pesable: solo el nombre (el precio es por kg, no por la cantidad cargada)', () => {
     const p = (m: number) => pub({ tipo: 'PRECIO', cantidadMinima: null, items: [item('Salame Milán', m, 'PESABLE')] })
-    expect(tituloPieza(p(250))).toBe('250 g de Salame Milán')
-    expect(tituloPieza(p(1500))).toBe('1,5 kg de Salame Milán')
-    expect(tituloPieza(p(1000))).toBe('1 kg de Salame Milán')
+    expect(tituloPieza(p(250))).toBe('Salame Milán')
+    expect(tituloPieza(p(1500))).toBe('Salame Milán')
+    expect(tituloPieza(p(1000))).toBe('Salame Milán')
   })
   it('varios ítems: el título de la oferta', () => {
     const p = pub({ tipo: 'COMBO', titulo: 'Combo hamburguesa', cantidadMinima: null, items: [item('Hamburguesa'), item('Pan')] })

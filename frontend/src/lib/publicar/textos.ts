@@ -28,7 +28,8 @@ export function tituloPieza(p: Publicacion): string {
   if (p.items.length !== 1) return p.titulo
   const it = p.items[0]
   if (p.tipo === 'CANTIDAD' && p.cantidadMinima !== null) return `${p.cantidadMinima} ${it.nombre}`
-  if (p.tipo === 'PRECIO') return it.tipoProducto === 'PESABLE' ? rotuloItem(it) : it.nombre
+  // PRECIO: el precio es por kg si es pesable (el rótulo «por kg» va junto al precio), no por la cantidad cargada.
+  if (p.tipo === 'PRECIO') return it.nombre
   return rotuloItem(it)
 }
 

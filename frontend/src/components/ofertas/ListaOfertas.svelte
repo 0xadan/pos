@@ -3,6 +3,7 @@
   // HU-11, RF-14, RN-25, CP-60). Aviso ámbar fijo con las ofertas bajo el margen mínimo, chips, tabla en el orden del
   // backend y «Editar» (o «Ver» si terminó). «Publicar» en las filas Vigente (T-PC5-02); sin «Cartel» (T-PC5-03). Sin lector (RN-15).
   import { onMount } from 'svelte'
+  import { crearAudioWeb } from '../../lib/audio'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
   import { estadoVisible, filtrar, marca, subtitulo, textoAvisoPiso, textoMargenPb, type ChipOfertas } from '../../lib/ofertasVista'
@@ -26,6 +27,12 @@
   let ahora = $state(new Date())
   let lectura = 0
   let publicando = $state<number | null>(null)
+  const audio = crearAudioWeb()
+
+  /** Lectura del lector (RN-15): con el modal «Publicar» abierto se ignora con sonido de error; sin modal, no hace nada. */
+  export function leer(_codigo: string): void {
+    if (publicando !== null) audio.error()
+  }
 
   const ids = $derived(ofertasAlertas.ids)
   const nPiso = $derived(ofertasAlertas.cantidad)

@@ -55,6 +55,8 @@ const COMERCIO = 'Almacén La Esquina'
 const armar = (p: Publicacion, formato: Formato, plantilla: Plantilla) => armarPieza({ publicacion: p, comercio: COMERCIO }, formato, plantilla, medir)
 const textos = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'texto' ? [o] : []))
 const fotos = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'foto' ? [o] : []))
+/** Cantidad de «+»: cada uno son dos barras blancas de 52×12 (radio 6), una acostada y una de pie. */
+const mases = (ops: Operacion[]) => ops.filter((o) => o.tipo === 'rect' && o.radio === 6 && o.color.toUpperCase() === '#FFFFFF' && Math.max(o.ancho, o.alto) === 52 && Math.min(o.ancho, o.alto) === 12).length / 2
 const hayTexto = (ops: Operacion[], t: string) => textos(ops).some((o) => o.texto === t)
 const colores = (ops: Operacion[]) => ops.flatMap((o) => (o.tipo === 'rect' || o.tipo === 'circulo' ? [o.color.toUpperCase()] : []))
 
@@ -143,6 +145,28 @@ describe('Sin foto (decisión 4)', () => {
       expect(textos(pz.operaciones).some((o) => o.tam >= 70 && o.texto.includes('Alfajor')), f).toBe(true)
     }
   })
+  it('un solo ítem sin foto: el nombre va solo en el disco, sin título repetido sobre el precio', () => {
+    const pz = armar(sinFoto, 'posteo', 'unica')
+    expect(textos(pz.operaciones).filter((o) => o.texto.includes('Alfajor'))).toHaveLength(1)
+  })
+  it('un nombre largo sin foto usa hasta 3 renglones dentro del disco', () => {
+    const largo = pub({ tipo: 'PRECIO', cantidadMinima: null, items: [item('Alfajor Triple Chocolate Blanco Relleno Dulce de Leche Cubierto', null)] })
+    const filas = textos(armar(largo, 'posteo', 'unica').operaciones).filter((o) => o.tam >= 44 && o.peso === 900 && o.texto !== '$3.500' && !o.texto.startsWith('$'))
+    expect(filas.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('Oferta PRECIO de un pesable (precio por kg)', () => {
+  const pes = pub({ tipo: 'PRECIO', cantidadMinima: null, items: [{ ...item('Salame Milán', '/api/productos/2/foto?v=1', 250), tipoProducto: 'PESABLE' }] })
+  it('rotula «por kg» y el título es solo el nombre', () => {
+    const pz = armar(pes, 'posteo', 'unica')
+    expect(hayTexto(pz.operaciones, 'por kg')).toBe(true)
+    expect(hayTexto(pz.operaciones, 'Salame Milán')).toBe(true)
+    expect(textos(pz.operaciones).some((o) => o.texto.includes('250 g'))).toBe(false)
+  })
+  it('un producto normal no lleva «por kg»', () => {
+    expect(hayTexto(armar(pub({ tipo: 'PRECIO', cantidadMinima: null }), 'posteo', 'unica').operaciones, 'por kg')).toBe(false)
+  })
 })
 
 describe('Combo (decisión 5)', () => {
@@ -150,7 +174,7 @@ describe('Combo (decisión 5)', () => {
     const pz = armar(COMBO, 'posteo', 'combo')
     expect([pz.ancho, pz.alto]).toEqual([1080, 1350])
     for (const it of COMBO.items) expect(hayTexto(pz.operaciones, rotuloItem(it))).toBe(true)
-    expect(textos(pz.operaciones).filter((o) => o.texto === '+')).toHaveLength(1)
+    expect(mases(pz.operaciones)).toBe(1)
     expect(fotos(pz.operaciones)).toHaveLength(2)
     expect(hayTexto(pz.operaciones, '$2.300')).toBe(true)
   })
@@ -162,7 +186,7 @@ describe('Combo (decisión 5)', () => {
   })
   it('3 productos: dos «+»', () => {
     const p = pub({ ...COMBO, items: [...COMBO.items, item('Queso', '/api/productos/4/foto?v=1')] })
-    expect(textos(armar(p, 'posteo', 'combo').operaciones).filter((o) => o.texto === '+')).toHaveLength(2)
+    expect(mases(armar(p, 'posteo', 'combo').operaciones)).toBe(2)
   })
 })
 
@@ -197,7 +221,7 @@ describe('Fin de semana (decisión 6: bordó y naranja)', () => {
     expect([pz.ancho, pz.alto]).toEqual([1080, 1920])
     expect(hayTexto(pz.operaciones, 'FIN DE SEMANA')).toBe(true)
     expect(colores(pz.operaciones)).toContain('#6E1B34')
-    expect(textos(pz.operaciones).filter((o) => o.texto === '+')).toHaveLength(1)
+    expect(mases(pz.operaciones)).toBe(1)
   })
   it('las otras plantillas no llevan el rótulo ni el bordó', () => {
     const pz = armar(pub(), 'posteo', 'unica')

@@ -75,6 +75,7 @@
     },
     copiarImagen: async () => {
       if (!canvas) return false
+      await dibujoTerminado()
       const blob = await aPng(canvas)
       return blob !== null && (await copiarImagen(blob))
     },
@@ -90,6 +91,15 @@
 
   // Pinta la pieza al cargar y cuando cambia formato, plantilla o comercio; descarta un dibujo viejo si llega tarde.
   let vuelta = 0
+  let dibujo: Promise<unknown> = Promise.resolve()
+  /** Espera a que termine el dibujo vigente: copiar antes sacaría una imagen a medio pintar. */
+  async function dibujoTerminado(): Promise<void> {
+    let v: number
+    do {
+      v = vuelta
+      await dibujo
+    } while (v !== vuelta)
+  }
   $effect(() => {
     const p = publicacion
     const c = canvas
@@ -99,7 +109,7 @@
     if (!p || !c) return
     const mia = ++vuelta
     untrack(() => {
-      void dibujarPieza(c, { publicacion: p, comercio: com }, f, pl, () => mia === vuelta).catch(() => {})
+      dibujo = dibujarPieza(c, { publicacion: p, comercio: com }, f, pl, () => mia === vuelta).catch(() => {})
     })
   })
 
@@ -168,6 +178,10 @@
     </AvisoGestion>
   {/if}
 
+  {#if estado.carga === 'cargando'}
+    <p role="status" data-testid="publicar-cargando" class="m-0 py-[2em] text-center text-[1.0625em] text-tinta-2">Cargando…</p>
+  {/if}
+
   {#if lista && publicacion}
     <div class="flex min-h-0 flex-1 gap-[1.5em]">
       <div class="flex w-[17.5em] shrink-0 flex-col gap-[0.375em]">
@@ -185,7 +199,7 @@
               disabled={!o.habilitada}
               aria-pressed={elegida}
               data-testid="publicar-plantilla-{o.id}"
-              class="flex h-[3.5em] shrink-0 items-center gap-[0.875em] rounded-[0.75em] px-[0.875em] text-left text-[1.0625em] font-bold {!o.habilitada
+              class="flex h-[3.2941em] shrink-0 items-center gap-[0.8235em] rounded-[0.7059em] px-[0.8235em] text-left text-[1.0625em] font-bold {!o.habilitada
                 ? 'bg-superficie-2 text-tinta-3'
                 : elegida
                   ? 'border-[2.5px] border-foco bg-seleccion text-tinta'
@@ -199,14 +213,16 @@
         </div>
       </div>
 
-      <div class="flex min-w-0 flex-1 items-center justify-center rounded-[0.875em] bg-superficie-2">
+      <div class="flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-[0.875em] bg-superficie-2">
+        <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
         <canvas
           bind:this={canvas}
           width="1080"
           height="1350"
+          role="img"
           aria-label="Vista previa"
           data-testid="publicar-canvas"
-          class="block h-[27.5em] w-auto rounded-[0.625em] {formato === 'posteo' ? 'aspect-[1080/1350]' : 'aspect-[1080/1920]'}"
+          class="block h-[27.5em] max-h-[calc(100%-3.25em)] w-auto rounded-[0.625em] {formato === 'posteo' ? 'aspect-[1080/1350]' : 'aspect-[1080/1920]'}"
         ></canvas>
       </div>
 
@@ -223,7 +239,7 @@
   {/if}
 
   {#snippet pie()}
-    {#if publicada}<Insignia tono="exito" texto={`✓ ${textoPublicada(publicada)}`} testid="publicar-publicada" />{/if}
+    {#if publicada}<span class="tabular-nums"><Insignia tono="exito" texto={`✓ ${textoPublicada(publicada)}`} testid="publicar-publicada" /></span>{/if}
     <div class="flex-1"></div>
     <button
       type="button"
@@ -257,7 +273,7 @@
         onclick={() => void control.abrirWhatsApp()}>Abrir WhatsApp Web</a
       >
     {:else}
-      <span aria-disabled="true" data-testid="publicar-whatsapp" class="boton-primario border-0 bg-superficie-2 text-tinta-3 opacity-100">Abrir WhatsApp Web</span>
+      <span role="link" aria-disabled="true" data-testid="publicar-whatsapp" class="boton-primario border-0 bg-superficie-2 text-tinta-3 opacity-100">Abrir WhatsApp Web</span>
     {/if}
   {/snippet}
 </MarcoModal>

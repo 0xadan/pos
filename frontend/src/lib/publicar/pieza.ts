@@ -92,17 +92,19 @@ function cabecera(ops: Operacion[], d: DatosPieza, pal: Paleta, plantilla: Plant
   texto(ops, { texto: sello.texto, x: sello.x + sello.ancho / 2, y: 102 + f.cabecera, tam: sello.tam, color: pal.selloTexto, peso: 900, alinear: 'middle', rotar })
 }
 
-function precioYBanda(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, medir: Medir): void {
+function precioYBanda(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, medir: Medir, conTitulo: boolean): void {
   const p = d.publicacion
   const bajo = f.bajo
   ops.push({ tipo: 'curva', y: 840 + bajo, y1: 840 + bajo, control: 760 + bajo, abajo: f.alto, ancho: ANCHO, color: pal.onda })
 
   const ahorrado = ahorro(p)
   // Título (decisión 6), hasta 2 líneas; con 2 se sube un poco para no pisar el precio.
-  const titulo = ajustarTexto(tituloPieza(p), ANCHO - 2 * MARGEN, 58, 36, medir)
-  const paso = Math.round(titulo.tam * 0.98)
-  const y0 = 924 + bajo - (titulo.lineas.length - 1) * 24
-  titulo.lineas.forEach((l, i) => texto(ops, { texto: l, x: MARGEN, y: y0 + i * paso, tam: titulo.tam, color: pal.tinta, peso: 800, alinear: 'start' }))
+  if (conTitulo) {
+    const titulo = ajustarTexto(tituloPieza(p), ANCHO - 2 * MARGEN, 58, 36, medir)
+    const paso = Math.round(titulo.tam * 0.98)
+    const y0 = 924 + bajo - (titulo.lineas.length - 1) * 24
+    titulo.lineas.forEach((l, i) => texto(ops, { texto: l, x: MARGEN, y: y0 + i * paso, tam: titulo.tam, color: pal.tinta, peso: 800, alinear: 'start' }))
+  }
 
   const precio = formatearPantalla(p.precioOfertaCentavos)
   const anchoPrecio = ahorrado === null ? 940 : 660
@@ -110,13 +112,20 @@ function precioYBanda(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, 
   while (tam > 100 && medir(precio, tam) > anchoPrecio) tam -= 2
   texto(ops, { texto: precio, x: 52, y: 1120 + bajo, tam, color: pal.tinta, peso: 900, alinear: 'start', espaciado: -8 })
 
+  // Oferta PRECIO de un pesable: el precio es por kg, no por la cantidad cargada (el backend lo evalúa con 1 kg).
+  const unico = p.items.length === 1 ? p.items[0] : undefined
+  if (p.tipo === 'PRECIO' && unico?.tipoProducto === 'PESABLE') {
+    texto(ops, { texto: 'por kg', x: MARGEN, y: 1176 + bajo, tam: 40, color: pal.tinta, peso: 800, alinear: 'start' })
+  }
+
   if (ahorrado !== null) {
     const antes = formatearPantalla(p.precioNormalCentavos)
     texto(ops, { texto: 'Antes', x: 1016, y: 1016 + bajo, tam: 38, color: pal.tinta, peso: 600, alinear: 'end' })
     texto(ops, { texto: antes, x: 1016, y: 1070 + bajo, tam: 56, color: pal.tinta, peso: 700, alinear: 'end' })
-    ops.push({ tipo: 'tachado', x: 1016 - medir(antes, 56), y: 1070 + bajo - 17, ancho: medir(antes, 56), color: pal.tinta })
+    const anchoAntes = medir(antes, 56, 700)
+    ops.push({ tipo: 'tachado', x: 1016 - anchoAntes, y: 1070 + bajo - 17, ancho: anchoAntes, color: pal.tinta })
     const rotulo = `Ahorrás ${formatearPantalla(ahorrado)}`
-    const ancho = 34 + 21 * rotulo.length
+    const ancho = Math.ceil(medir(rotulo, 36, 800)) + 34
     ops.push({ tipo: 'rect', x: 1016 - ancho, y: 1092 + bajo, ancho, alto: 62, color: pal.pildora, radio: 31 })
     texto(ops, { texto: rotulo, x: 1016 - ancho / 2, y: 1136 + bajo, tam: 36, color: pal.pildoraTexto, peso: 800, alinear: 'middle' })
   }
@@ -135,8 +144,8 @@ function foto(ops: Operacion[], it: ItemPublicacion, x: number, y: number, ancho
 }
 
 /** Sin foto: el nombre va grande dentro del disco (decisión 4). */
-function nombreEnDisco(ops: Operacion[], nombre: string, cx: number, cy: number, anchoMax: number, tamMax: number, tamMin: number, medir: Medir): void {
-  const a = ajustarTexto(nombre, anchoMax, tamMax, tamMin, medir)
+function nombreEnDisco(ops: Operacion[], nombre: string, cx: number, cy: number, anchoMax: number, tamMax: number, tamMin: number, medir: Medir, maxLineas = 2): void {
+  const a = ajustarTexto(nombre, anchoMax, tamMax, tamMin, medir, maxLineas)
   const paso = Math.round(a.tam * 1.18)
   a.lineas.forEach((l, i) => texto(ops, { texto: l, x: cx, y: cy + Math.round(a.tam * 0.28) + (i - (a.lineas.length - 1) / 2) * paso, tam: a.tam, color: TINTA, peso: 900, alinear: 'middle' }))
 }
@@ -149,7 +158,7 @@ function unica(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, medir: 
   const sinFoto = it === undefined || it.fotoUrl === null
   ops.push({ tipo: 'circulo', cx, cy, r: sinFoto ? r + 5 : r, color: pal.disco })
   if (sinFoto) {
-    nombreEnDisco(ops, it === undefined ? d.publicacion.titulo : tituloPieza(d.publicacion), cx, cy, 2 * r - 120, 78, 44, medir)
+    nombreEnDisco(ops, it === undefined ? d.publicacion.titulo : tituloPieza(d.publicacion), cx, cy, 2 * r - 40, 78, 44, medir, 3)
     return
   }
   const lado = Math.round(r * 1.7)
@@ -177,7 +186,9 @@ function combo(ops: Operacion[], d: DatosPieza, pal: Paleta, f: Desvios, medir: 
   for (let i = 0; i < items.length - 1; i++) {
     const cx = inicio + r + i * (2 * r + HUECO) + r + HUECO / 2
     ops.push({ tipo: 'circulo', cx, cy, r: Math.min(54, rm), color: pal.mas })
-    texto(ops, { texto: '+', x: cx, y: cy + Math.round(Math.min(54, rm) * 0.5), tam: Math.round(Math.min(54, rm) * 1.5), color: '#FFFFFF', peso: 900, alinear: 'middle' })
+    // «+» como dos barras blancas de 52×12 con radio 6 (la vertical es la misma, de pie).
+    ops.push({ tipo: 'rect', x: cx - 26, y: cy - 6, ancho: 52, alto: 12, color: '#FFFFFF', radio: 6 })
+    ops.push({ tipo: 'rect', x: cx - 6, y: cy - 26, ancho: 12, alto: 52, color: '#FFFFFF', radio: 6 })
   }
 }
 
@@ -209,6 +220,10 @@ export function armarPieza(datos: DatosPieza, formato: Formato, plantilla: Plant
   if (plantilla === 'grilla') grilla(ops, datos, pal, f, medir)
   else if (plantilla === 'combo' || (plantilla === 'finde' && varios)) combo(ops, datos, pal, f, medir)
   else unica(ops, datos, pal, f, medir)
-  precioYBanda(ops, datos, pal, f, medir)
+  const unicaLayout = plantilla !== 'grilla' && !(plantilla === 'combo' || (plantilla === 'finde' && varios))
+  const it = datos.publicacion.items[0]
+  const sinFoto = unicaLayout && (it === undefined || it.fotoUrl === null)
+  // Sin foto el nombre ya es lo grande del disco: no se repite como título sobre el precio.
+  precioYBanda(ops, datos, pal, f, medir, !sinFoto)
   return { ancho: ANCHO, alto: f.alto, operaciones: ops }
 }
