@@ -22,7 +22,7 @@ interface CuitApi {
 }
 interface ConciliacionApi {
   cuits: CuitApi[]
-  inconsistencias: Array<{ tipo: string; cuit: string; monto_centavos: number; acciones: string[] }>
+  inconsistencias: Array<{ tipo: string; cuit: string; cobro_recibido_id: number | null; monto_centavos: number; acciones: string[] }>
 }
 
 async function leerConciliacion(page: Page): Promise<ConciliacionApi> {
@@ -53,9 +53,18 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
       const c = (await leerConciliacion(page)).cuits.find((x) => x.cuit === CUIT_FACTURABLE)
       expect(c?.facturado_centavos ?? 0).toBeGreaterThanOrEqual(350_000)
     }).toPass({ timeout: 25_000 })
+    // Otras specs del mismo backend pueden seguir emitiendo: se espera a que la conciliación deje de moverse.
+    let previa = ''
+    await expect(async () => {
+      const ahora = JSON.stringify(await leerConciliacion(page))
+      const quieta = ahora === previa
+      previa = ahora
+      await page.waitForTimeout(800)
+      expect(quieta).toBe(true)
+    }).toPass({ timeout: 25_000, intervals: [0] })
     const api = await leerConciliacion(page)
     const cuitApi = api.cuits.find((x) => x.cuit === CUIT_FACTURABLE)!
-    const sinFactura = api.inconsistencias.find((i) => i.cuit === CUIT_FACTURABLE && i.tipo === 'cobro_sin_factura')
+    const sinFactura = api.inconsistencias.find((i) => i.cuit === CUIT_FACTURABLE && i.tipo === 'cobro_sin_factura' && mios.some((m) => m.id === i.cobro_recibido_id))
     expect(sinFactura, JSON.stringify(api.inconsistencias)).toBeTruthy()
 
     // HU-12: la tarjeta muestra lo que calcula el backend.
@@ -99,6 +108,23 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     const lineaCuit = resumen.split(/\r?\n/).find((l) => l.includes(CUIT_FACTURABLE))
     expect(lineaCuit, resumen).toBeTruthy()
     expect(lineaCuit).toContain(String(cuitApi.facturado_centavos / 100))
+
+    // HU-12 (tanda 2): «Facturar ›» abre Cobros recibidos en ese cobro, resaltado y sin ejecutar nada.
+    const antes = await (await page.request.get('/api/cobros-recibidos')).json()
+    const propia = page.getByTestId('fila-inconsistencia').nth(api.inconsistencias.indexOf(sinFactura!))
+    await propia.getByTestId('accion-facturar').click()
+    await expect(page).toHaveURL(/\/#\/cobros-recibidos\/\d+$/)
+    expect(page.url().endsWith(`/#/cobros-recibidos/${sinFactura!.cobro_recibido_id}`)).toBe(true)
+    const elegida = page.locator('[data-testid="fila-cobro-recibido"][data-elegida="true"]')
+    await expect(elegida).toHaveCount(1)
+    await expect(elegida).toContainText(formatearPantalla(sinFactura!.monto_centavos))
+    await expect(elegida).toBeInViewport()
+    expect(await (await page.request.get('/api/cobros-recibidos')).json()).toEqual(antes)
+    await page.locator('body').click({ position: { x: 700, y: 20 } })
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/\/#\/cobros-recibidos$/)
+    await expect(page.locator('[data-elegida="true"]')).toHaveCount(0)
+    await page.goto(`/#/conciliacion/${MES}`)
 
     // Esc desde la pantalla vuelve a la caja.
     await page.locator('body').click({ position: { x: 700, y: 20 } })
