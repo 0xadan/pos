@@ -82,6 +82,15 @@ export function hastaDelBloqueo(reintentarEnSeg: number | undefined, respaldo: D
 }
 
 /**
+ * Hasta cuándo queda bloqueada la ventanita tras un error de PIN que llegó por el pedido del modal que la abrió (el
+ * 429 sin `hasta`): el que viene con el error o, si falta, el respaldo del operador (`alBloqueoPin` de la API).
+ */
+export function hastaTrasErrorPin(bloqueado: boolean, hasta: Date | null, respaldo: Date | null, ahora: number): Date | null {
+  if (!bloqueado) return null
+  return hasta ?? hastaDelBloqueo(undefined, respaldo, ahora)
+}
+
+/**
  * Modo directo: manda `''`. Ante CUALQUIER error de PIN refresca el operador (el «verificado» ya no vale) y muestra la
  * ventanita; si el error no es `pin_requerido` (bloqueado, formato…), `alErrorPin` recibe el mensaje para mostrarlo.
  */

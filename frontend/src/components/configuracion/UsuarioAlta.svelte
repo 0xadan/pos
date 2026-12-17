@@ -84,7 +84,7 @@
     <CampoGestion etiqueta="Nombre" para="usuario-alta-nombre" error={errorNombre}>
       <input
         id="usuario-alta-nombre"
-        class="campo-gestion mt-[0.3529em] px-[0.8235em]"
+        class="campo-gestion h-[3.2941em] px-[0.8235em]"
         autocomplete="off"
         maxlength="40"
         bind:value={nombre}
@@ -96,7 +96,7 @@
       <CampoGestion etiqueta="PIN del cajero" para="usuario-alta-pin">
         <input
           id="usuario-alta-pin"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] tracking-[0.3em]"
+          class="campo-gestion h-[2.5455em] px-[0.8235em] text-[1.375em] tracking-[6px]"
           type="password"
           inputmode="numeric"
           autocomplete="off"
@@ -112,7 +112,7 @@
       <CampoGestion etiqueta="Repetí el PIN" para="usuario-alta-repetido">
         <input
           id="usuario-alta-repetido"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] tracking-[0.3em]"
+          class="campo-gestion h-[2.5455em] px-[0.8235em] text-[1.375em] tracking-[6px]"
           type="password"
           inputmode="numeric"
           autocomplete="off"

@@ -12,7 +12,7 @@
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { TECLAS_PIN, type TeclaPin } from '../../lib/tecladoNumerico'
   import { horaBloqueo } from '../../lib/operador'
-  import { aplicarTeclaPin, errorPinDe, esErrorDePin, hastaDelBloqueo, pinDesdeTexto, pinListo, puntosPin, type ErrorPinInicial } from '../../lib/ventanaPin'
+  import { aplicarTeclaPin, errorPinDe, esErrorDePin, hastaDelBloqueo, hastaTrasErrorPin, pinDesdeTexto, pinListo, puntosPin, type ErrorPinInicial } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
@@ -115,8 +115,12 @@
 
   function fallar(texto: string, bloquear = false, hastaBloqueo: Date | null = null): void {
     audio.error()
-    error = texto
-    if (bloquear) bloqueadoLocal = true
+    error = bloquear && formatoAlmacen ? 'Demasiados intentos.' : texto
+    if (bloquear) {
+      bloqueadoLocal = true
+      // El 429 llega por el pedido del modal que abrió la ventana (sin `hasta`): se usa el respaldo del operador.
+      hastaBloqueo = hastaTrasErrorPin(true, hastaBloqueo, operador.estado.bloqueoPinHasta, Date.now())
+    }
     if (hastaBloqueo !== null) hastaLocal = hastaBloqueo
     pin = ''
     campo?.focus()
@@ -151,7 +155,7 @@
       onEnviandoChange(false)
       if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
         const r = errorPinDe(e.codigo, e.message)
-        fallar(formatoAlmacen && r.bloqueado ? 'Demasiados intentos.' : r.errorPin, r.bloqueado === true, r.bloqueado ? hastaDelBloqueo(e.reintentarEnSeg, operador.estado.bloqueoPinHasta, Date.now()) : null)
+        fallar(r.errorPin, r.bloqueado === true, r.bloqueado ? hastaDelBloqueo(e.reintentarEnSeg, operador.estado.bloqueoPinHasta, Date.now()) : null)
       } else fallar(mensaje(e))
     } finally {
       ocupado = false
@@ -237,7 +241,7 @@
     <button
       type="button"
       tabindex="-1"
-      class="boton-primario {secundario ? 'min-w-0 flex-1 !px-[0.6em]' : 'w-full'} {bloqueado && formatoAlmacen ? '!bg-superficie-2 !px-[0.6667em] !text-[1.125em] !text-tinta-3 !opacity-100' : ''}"
+      class="boton-primario {secundario ? 'min-w-0 flex-1 !px-[0.6em]' : 'w-full'} {bloqueado && formatoAlmacen ? '!bg-superficie-2 !h-[3.3333em] !px-[0.6667em] !text-[1.125em] !text-tinta-3 !opacity-100' : ''}"
       data-testid="ventana-pin-aceptar"
       disabled={enviando || bloqueado}
       onmousedown={(ev) => ev.preventDefault()}

@@ -8,8 +8,8 @@
   interface Props {
     texto: string
     ayuda?: string
-    /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden) o 'tarjeta' (cobros). */
-    icono?: 'lista' | 'check' | 'tarjeta'
+    /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros) o 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto). */
+    icono?: 'lista' | 'check' | 'tarjeta' | 'persona'
     /** El vacío va en su propia tarjeta (blanca, borde, radio 12) que ocupa el lugar de la lista. */
     tarjeta?: boolean
     children?: Snippet
@@ -24,6 +24,13 @@
     : ''}"
   data-testid={testid}
 >
+  {#if icono === 'persona'}
+    <!-- UsuariosVacia: ícono de 28 arriba de la frase de 18, separación 10. -->
+    <svg class="size-[1.6471em] shrink-0 text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+      ><circle cx="10" cy="8" r="4"></circle><path d="M2 20c0-3.5 3.6-6 8-6 1.5 0 2.9.3 4.1.8M19 14v6M16 17h6"></path></svg
+    >
+    <p class="m-0 text-[1.0588em]" data-testid="vacio-titulo">{texto}</p>
+  {:else}
   <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em]" data-testid="vacio-titulo">
     <svg
       class="size-[1.5556em] shrink-0 text-tinta-3"
@@ -45,6 +52,7 @@
     </svg>
     {texto}
   </p>
+  {/if}
   {#if ayuda}<p class="m-0 text-[0.9375em]">{ayuda}</p>{/if}
   {#if children}{@render children()}{/if}
 </div>

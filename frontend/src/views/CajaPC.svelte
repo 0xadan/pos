@@ -922,7 +922,7 @@
           {/if}
         </div>
 
-        {#if ticket.estado.error && !modales.abierto}
+        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
           <p class="rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
             {ticket.estado.error}
           </p>

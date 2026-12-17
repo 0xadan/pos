@@ -76,7 +76,7 @@
       <CampoGestion etiqueta="PIN nuevo" para="usuario-pin-nuevo">
         <input
           id="usuario-pin-nuevo"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] tracking-[0.3em]"
+          class="campo-gestion h-[2.5455em] px-[0.8235em] text-[1.375em] tracking-[6px]"
           type="password"
           inputmode="numeric"
           autocomplete="off"
@@ -92,7 +92,7 @@
       <CampoGestion etiqueta="Repetí el PIN nuevo" para="usuario-pin-repetido">
         <input
           id="usuario-pin-repetido"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] tracking-[0.3em]"
+          class="campo-gestion h-[2.5455em] px-[0.8235em] text-[1.375em] tracking-[6px]"
           type="password"
           inputmode="numeric"
           autocomplete="off"

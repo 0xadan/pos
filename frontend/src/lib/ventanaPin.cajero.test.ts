@@ -24,6 +24,7 @@ import {
   lineaPinDevolucion,
   pinDirecto,
   hastaDelBloqueo,
+  hastaTrasErrorPin,
   pinRequeridoDe,
 } from './ventanaPin'
 
@@ -122,5 +123,19 @@ describe('hastaDelBloqueo (429 con o sin Retry-After)', () => {
   it('sin Retry-After y respaldo vencido o ausente: null', () => {
     expect(hastaDelBloqueo(undefined, new Date(AHORA - 1), AHORA)).toBeNull()
     expect(hastaDelBloqueo(undefined, null, AHORA)).toBeNull()
+  })
+})
+
+describe('hastaTrasErrorPin (429 del PIN del Dueño que llega por el pedido del modal, T-PC4-02)', () => {
+  const AHORA_ = Date.UTC(2026, 11, 17, 15, 0, 0)
+  it('sin `hasta` usa el respaldo guardado por la API (ahora + Retry-After)', () => {
+    const respaldo = new Date(AHORA_ + 300_000)
+    expect(hastaTrasErrorPin(true, null, respaldo, AHORA_)).toBe(respaldo)
+  })
+  it('con `hasta` lo respeta; sin bloqueo o sin respaldo vigente, null', () => {
+    const d = new Date(AHORA_ + 1000)
+    expect(hastaTrasErrorPin(true, d, null, AHORA_)).toBe(d)
+    expect(hastaTrasErrorPin(false, null, d, AHORA_)).toBeNull()
+    expect(hastaTrasErrorPin(true, null, new Date(AHORA_ - 1), AHORA_)).toBeNull()
   })
 })

@@ -36,18 +36,27 @@
     return hasta.getTime() > Date.now() ? `! Bloqueado hasta ${horaBloqueo(hasta)}` : null
   }
 
-  const CLASE_FILA = 'flex min-h-[4.8125em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.75em]'
+  const CLASE_FILA = 'flex min-h-[4.875em] shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.75em]'
 </script>
 
 <SeccionConfig titulo="Usuarios">
-  {#snippet accion()}
-    <button type="button" class="{CLASE_BOTON} h-[3em]" onclick={(ev) => abrirAlta(ev.currentTarget)}>+ Nuevo cajero</button>
+  {#snippet avisos()}
+    {#if error}
+      <div
+        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
+        role="alert"
+        data-testid="usuarios-error"
+      >
+        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
+        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">No se pudieron cargar los usuarios.</b>
+        <button type="button" class="boton-fila border-current font-bold text-current" onclick={reintentar}>Reintentar</button>
+      </div>
+    {/if}
   {/snippet}
-  {#if error}
-    <EstadoVacio texto="No se pudieron cargar los usuarios." tarjeta testid="usuarios-error">
-      <button type="button" class={CLASE_BOTON_SUAVE} onclick={reintentar}>Reintentar</button>
-    </EstadoVacio>
-  {:else if usuarios !== null}
+  {#snippet accion()}
+    <button type="button" class="{CLASE_BOTON} h-[3.2em] bg-marca hover:bg-marca-oscuro disabled:bg-superficie-2 disabled:text-tinta-3" disabled={error} onclick={(ev) => abrirAlta(ev.currentTarget)}>+ Nuevo cajero</button>
+  {/snippet}
+  {#if usuarios !== null && !error}
     {#if dueno}
       <div class={CLASE_FILA} data-testid="usuario-fila">
         <span class="min-w-0 flex-1 text-[1.125em] font-bold">{dueno.nombre}</span>
@@ -66,7 +75,7 @@
       </div>
     {/each}
     {#if cajeros.length === 0}
-      <EstadoVacio texto="Todavía no hay cajeros." testid="usuarios-vacio" />
+      <EstadoVacio texto="Todavía no hay cajeros." icono="persona" tarjeta testid="usuarios-vacio" />
     {/if}
   {/if}
 </SeccionConfig>
