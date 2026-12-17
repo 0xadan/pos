@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (pantalla-productos) |
-| Próximo paso | tanda 1; la tanda 2 espera la zona caja (la tiene T-PC5-01) |
+| Fase actual | F3 — esperando zona caja (tanda 1 hecha) |
+| Próximo paso | tomar zona caja y hacer la tanda 2 (panel de pesables con foto, plan de pantalla); después F4 (alcance, caja, pruebas, disenador con los 16 dibujos), verificación completa, CHANGELOG y cierre |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, vuelta 2 con C1–C9); plan de pantalla sí (Dueño delegado, 2026-12-17, vuelta 1) |
 | Commit base | 7924ead |
 | Etapa | PC-5 |
@@ -16,6 +16,13 @@
 ## Diferencias con el lienzo (deliberadas, para el Dueño)
 - Dif. 1: en `ProductoFotoCajero`/`ProductoFotoSinPermiso` el Cajero sigue viendo la ficha de solo lectura (T-PC4-02); solo la tarjeta Foto es operable.
 - Dif. 5: en 1920 el precio del panel va en un renglón como el dibujo Almacén (la decisión 5 pedía dos); nunca se trunca.
+
+## Notas de la tanda 1
+- Capturas: `CAPTURAS_DIR` con ruta **absoluta** (`/home/arod/Projects/pos-rediseno/T-PC5-04/app`); con relativa se resuelve desde `frontend/`. Pares en `../pos-rediseno/T-PC5-04/pares/`.
+- Comparación tanda 1: ronda 1 con 12 correcciones aplicadas; ronda 2 con 1 (círculo sin cámara) aplicada. OK salvo datos (el falso no quita el fondo).
+- Decidido con el dibujo: `ModalQuitarFoto` sin «Cancelar» (solo ✕); foto con fondo `object-cover`, sin fondo `object-contain` sobre blanco con borde; 403 con el mensaje del backend tal cual.
+- `AvisoGestion.svelte` suma la prop opcional `resto` (negrita solo en la primera oración); sin `resto`, igual que antes.
+- Falta el CHANGELOG (al cierre).
 
 ## Preguntas abiertas
 - (ninguna)
@@ -34,3 +41,4 @@
 | 2026-12-15 | carril c3 | F3–F7 | Implementación, revisión (3 revisores, 1 ronda), docs; integrada |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-04 desde main 6eedd0a1; arquitecto arma el plan de pantalla |
 | 2026-12-17 | Claude Code (carril c4) | F2 | Plan de pantalla APROBADO (Dueño delegado, vuelta 1, 3 condiciones). Zona pantalla-productos tomada; caja la tiene T-PC5-01 |
+\n| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 1 verde: Vitest 4146, e2e fotos 10/10 y specs de ficha 62/62; comparación 2 rondas OK. Zona caja la tiene T-PC5-01: se espera |\n
