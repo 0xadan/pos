@@ -5,6 +5,7 @@
   import type { PanelLateral, ProductoPanel } from '../lib/panel'
   import { clasesRubro } from '../lib/rubros'
   import { teclaDe, type MapaTeclas } from '../teclado/mapa'
+  import { pestanaConFotos } from '../lib/panelFotos'
   import BotonProducto from './caja/BotonProducto.svelte'
 
   const ACCIONES_PESTANA = [
@@ -22,7 +23,6 @@
     error = null,
     pestanaActiva = 0,
     enviando = false,
-    fotosPorProducto,
     onSeleccionarPestana,
     onElegirProducto,
     onReintentar,
@@ -33,7 +33,6 @@
     error?: string | null
     pestanaActiva?: number
     enviando?: boolean
-    fotosPorProducto?: ReadonlyMap<number, string>
     onSeleccionarPestana: (indice: number) => void
     onElegirProducto: (producto: ProductoPanel) => void
     onReintentar?: () => void
@@ -52,6 +51,9 @@
     if (pestanaActiva === 0) return datos.masUsados
     return datos.categorias[pestanaActiva - 1]?.productos ?? []
   })
+
+  // Con alguna foto en la pestaña, todos los botones van de la misma altura (dibujo CajaPesablesFoto).
+  const conFotos = $derived(pestanaConFotos(productosActivos))
 
   function evitarFoco(ev: Event): void {
     ev.preventDefault()
@@ -119,11 +121,13 @@
           Todavía no hay productos en esta pestaña.
         </p>
       {:else}
-        <div class="grid grid-cols-[repeat(3,minmax(0,1fr))] auto-rows-[minmax(4.5em,7.8em)] content-start gap-[0.75em]">
+        <div
+          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'auto-rows-[6.2em]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
+        >
           {#each productosActivos as prod (prod.productoId)}
             <BotonProducto
               producto={prod}
-              foto={fotosPorProducto?.get(prod.productoId) ?? null}
+              {conFotos}
               deshabilitado={!prod.activo || enviando}
               onElegir={onElegirProducto}
             />

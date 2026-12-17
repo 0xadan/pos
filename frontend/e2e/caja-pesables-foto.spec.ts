@@ -115,7 +115,7 @@ for (const [ancho, alto, captura] of [
   test(`pestaña con fotos a ${ancho}×${alto}: alturas iguales, PLU debajo, hueco, clic sin error y precio entero`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: alto })
     await abrirCaja(page)
-    await page.keyboard.press('Alt+2')
+    await page.getByRole('tab', { name: /Fiambrería/ }).click()
     await expect(page.getByRole('tab', { name: /Fiambrería/ })).toHaveAttribute('aria-selected', 'true')
     const mia = botonDe(page, SUF)
     await expect(mia).toHaveCount(3)
@@ -138,8 +138,11 @@ for (const [ancho, alto, captura] of [
     const mini = (await conFoto.getByTestId('boton-foto').boundingBox())!
     expect(Math.abs(hueco.width - mini.width)).toBeLessThan(1)
     expect(Math.abs(hueco.height - mini.height)).toBeLessThan(1)
-    expect(mini.width).toBeGreaterThan(34)
-    expect(mini.width).toBeLessThan(50)
+    // Como el dibujo Almacén: 2,5em con letra de 1,12em = 2,8 veces la letra del botón (44,8 px en 1366).
+    const letra = await conFoto.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expect(mini.width / letra).toBeGreaterThan(2.7)
+    expect(mini.width / letra).toBeLessThan(2.9)
+    if (ancho === 1366) expect(Math.abs(mini.width - 44.8)).toBeLessThan(2)
 
     // PLU debajo del nombre y a la derecha de la miniatura.
     for (const b of [conFoto, sinFoto]) {
@@ -168,7 +171,7 @@ for (const [ancho, alto, captura] of [
 test('una pestaña sin ninguna foto queda como hoy', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await abrirCaja(page)
-  await page.keyboard.press('Alt+5')
+  await page.getByRole('tab', { name: /Almacén/ }).click()
   await expect(page.getByRole('tab', { name: /Almacén/ })).toHaveAttribute('aria-selected', 'true')
   const botones = panelPestana(page).getByTestId('boton-panel')
   expect(await botones.count()).toBeGreaterThan(0)

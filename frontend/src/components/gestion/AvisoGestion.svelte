@@ -40,6 +40,7 @@
 >
   <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full font-black text-white {CIRCULO[tono]}">{SIMBOLO[tono]}</span>
   <div class="min-w-0 flex-1">
+    <!-- eslint-disable-next-line svelte/no-useless-mustaches -->
     {#if titulo}<div class="font-bold">{titulo}</div><div class="text-[0.875em]">{texto}</div>{:else if resto}<span class="text-[0.9375em]"><b class="font-bold" data-testid={testidTexto}>{texto}</b>{' '}{resto}</span>{:else}<b class="text-[0.9375em] font-bold" data-testid={testidTexto}>{texto}</b>{/if}
   </div>
   {#if accion}{@render accion()}{/if}
