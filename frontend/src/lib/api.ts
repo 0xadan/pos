@@ -1,6 +1,6 @@
 // Cliente HTTP de la interfaz (RNF-04, ADR 0003). Siempre al mismo origen,
 // con la cookie de sesión (HttpOnly) que pone el backend. Los errores traen
-// el mensaje del backend, que ya está en castellano. T-PC1-08 (a).
+// el mensaje del backend, que ya está en castellano. T-PC1-08 (a). Un Blob va como cuerpo crudo (T-PC5-04).
 
 export const MENSAJE_SIN_CONEXION = 'Sin conexión con el sistema.'
 export const MENSAJE_GENERICO = 'Algo falló. Probá de nuevo.'
@@ -66,7 +66,11 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
       const init: RequestInit = { method: metodo, credentials: 'same-origin', headers: { Accept: 'application/json' } }
-      if (cuerpo !== undefined) {
+      if (cuerpo instanceof Blob) {
+        // Cuerpo crudo (la foto del producto, RF-56): va tal cual, con su propio tipo.
+        init.headers = { Accept: 'application/json', 'Content-Type': cuerpo.type || 'application/octet-stream' }
+        init.body = cuerpo
+      } else if (cuerpo !== undefined) {
         init.headers = { Accept: 'application/json', 'Content-Type': 'application/json' }
         init.body = JSON.stringify(cuerpo)
       }

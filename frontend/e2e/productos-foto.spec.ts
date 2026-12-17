@@ -26,8 +26,9 @@ async function cap(page: Page, nombre: string): Promise<void> {
   await page.screenshot({ path: `${CARPETA}/${nombre}.png` })
 }
 
-async function entrar(page: Page): Promise<void> {
+async function entrar(page: Page, antes?: () => Promise<void>): Promise<void> {
   await abrirEmparejada(page)
+  await antes?.()
   await page.goto(`/#/productos/${productoId}`)
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
@@ -188,8 +189,7 @@ test('productos-foto: 413 y WebP reales', async ({ page }) => {
 
 // RF-56: 503 y 429 (un solo pedido) y 403, simulados; el tope queda ámbar y sin reintentar solo.
 test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
-  await subirPorApi(page)
-  await entrar(page)
+  await entrar(page, () => subirPorApi(page))
 
   await page.route('**/api/productos/*/foto/quitar-fondo', (r) =>
     r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify(err('ia_no_disponible', 'No se pudo conectar con la IA. Probá más tarde.')) }),
