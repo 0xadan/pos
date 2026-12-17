@@ -253,12 +253,12 @@
   {#each productos as p (p.id)}
     <FilaGestion columnas={COLUMNAS} etiqueta={p.nombre} testid="producto-fila" onElegir={() => alAbrir(p.id)}>
       <span role="cell" class="celda-gestion num text-tinta-2">{codigoDeFila(p)}</span>
-      <span role="cell" class="celda-gestion font-semibold {p.activo ? '' : 'text-tinta-2'}">
+      <span role="cell" class="celda-gestion text-[1.0625em] font-semibold {p.activo ? '' : 'text-tinta-2'}">
         {p.nombre}{#if p.marca}<span class="text-tinta-2">&nbsp;· {p.marca}</span>{/if}
         {#if !p.activo}<span class="insignia insignia-neutra ml-[0.5em]">De baja</span>{/if}
       </span>
       <span role="cell" class="celda-gestion"><ChipRubro nombre={rubroDeCategoria(p.categoriaId, categorias, rubros)} /></span>
-      <span role="cell" class="celda-gestion num text-right {p.tipo === 'PRECIO_LIBRE' ? 'text-tinta-2' : 'font-extrabold'}">{precioDeFila(p)}</span>
+      <span role="cell" class="celda-gestion num text-right {p.tipo === 'PRECIO_LIBRE' ? 'text-tinta-2' : 'text-[1.1875em] font-extrabold'}">{precioDeFila(p)}</span>
       <span role="cell" class="celda-gestion text-tinta-2">{textoPrecioCambiado(p.precioActualizadoEn, ahora)}</span>
     </FilaGestion>
   {/each}

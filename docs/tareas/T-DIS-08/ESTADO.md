@@ -25,3 +25,8 @@
 | Fecha | Herramienta | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-17 | Claude Code (c1) | F3 | Marco, íconos, chips de rubro; test-frontend verde |
+
+## Revisión F4 (2026-12-17)
+- revisor-alcance y revisor-caja: sin bloqueantes ni importantes. Disenador: marco coincide; abiertas menores en Productos (columna «Cambiado» a la derecha y posición vertical del buscador: contenido propio, quedan para la tarea de pantalla); sin datos sembrados no se compararon contadores, insignias y botones de fila (pendiente para las tareas de pantalla de PC-5/PC-6, que los muestran con datos).
+- Deliberadas extra: título de Productos 28 (el dibujo 30); paso de la barra 52.
+- e2e completo: fallos de lector/tiempos (ajustes-devoluciones, caja-balanza, caja-busqueda, salud, modales-diseno-d, facturacion-pendiente) pasaron al repetirlos solos; los de gestion-marco se corrigieron.
