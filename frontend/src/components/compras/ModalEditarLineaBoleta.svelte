@@ -77,11 +77,11 @@
       {/if}
     </div>
 
-    <div class="flex shrink-0 flex-col gap-[0.375em]">
+    <div class="flex shrink-0 flex-col gap-[0.3529em]">
       <span class="etiqueta-campo">Producto</span>
       <div class="flex items-center gap-[0.5em]">
         <span class="flex h-[3.0588em] min-w-0 flex-1 items-center truncate rounded-[0.5882em] bg-fondo px-[0.8235em] text-[1.0625em]" data-testid="editar-producto">{producto?.nombre ?? 'Sin producto'}</span>
-        <button type="button" class="boton-gestion h-[3.0588em] shrink-0" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</button>
+        <button type="button" class="boton-gestion h-[3.0588em] shrink-0 rounded-[0.5882em] px-[0.9412em] text-[0.8824em] font-semibold" data-testid="editar-cambiar-producto" onclick={alCambiarProducto}>{producto === null ? 'Elegir' : 'Cambiar'}</button>
       </div>
     </div>
 

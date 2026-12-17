@@ -133,7 +133,7 @@
     return () => clearTimeout(temporizador)
   })
 
-  const CLASE_OPCION = 'flex h-[3.5em] w-full shrink-0 items-center rounded-[0.75em] border border-borde bg-suave px-[1em] text-left text-[1.0625em] font-semibold text-tinta hover:bg-seleccion'
+  const CLASE_OPCION = 'flex h-[3.2941em] w-full shrink-0 items-center rounded-[0.75em] border border-borde bg-suave px-[1em] text-left text-[1em] font-semibold text-tinta'
 </script>
 
 <svelte:window onkeydown={alTeclear} />
@@ -151,7 +151,7 @@
       void buscar()
     }}
   >
-    <Buscador bind:valor={busqueda} bind:campo etiqueta="Buscar producto" indicacion="Nombre o código" testid="buscar-producto-boleta" oninput={alEscribir} />
+    <Buscador bind:valor={busqueda} bind:campo grande etiqueta="Buscar producto" indicacion="Nombre o código" testid="buscar-producto-boleta" oninput={alEscribir} />
   </form>
 
   {#if error !== null}
@@ -159,29 +159,44 @@
   {/if}
 
   {#if resultados !== null}
-    <div class="shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Resultados</div>
-    <div class="flex min-h-0 flex-col gap-[0.375em] overflow-y-auto" role="listbox" aria-label="Productos encontrados">
+    <div class="-mb-[0.3529em] shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Resultados</div>
+    <div class="flex min-h-0 flex-col gap-[0.3529em] overflow-y-auto" role="listbox" aria-label="Productos encontrados">
       {#each resultados as p (p.id)}
         <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="resultado-opcion" onclick={() => asignar(p)}>{p.nombre}</button>
       {:else}
         <p class="m-0 text-tinta-2" data-testid="elegir-sin-resultados">No encontramos ese producto.</p>
       {/each}
+      <button
+        type="button"
+        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
+        data-testid="boleta-nuevo-producto"
+        onclick={abrirAlta}>+ Nuevo producto</button
+      >
     </div>
   {:else if candidatos.length > 0}
-    <div class="shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Parecidos</div>
-    <div class="flex min-h-0 flex-col gap-[0.375em] overflow-y-auto" role="listbox" aria-label="Productos parecidos">
+    <div class="-mb-[0.3529em] shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Parecidos</div>
+    <div class="flex min-h-0 flex-col gap-[0.3529em] overflow-y-auto" role="listbox" aria-label="Productos parecidos">
       {#each candidatos as c (c.id)}
         <button type="button" role="option" aria-selected="false" class={CLASE_OPCION} data-testid="candidato-opcion" onclick={() => void elegirCandidato(c)}>{c.nombre}</button>
       {/each}
+      <button
+        type="button"
+        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
+        data-testid="boleta-nuevo-producto"
+        onclick={abrirAlta}>+ Nuevo producto</button
+      >
+    </div>
+  {:else}
+    <div class="flex min-h-0 flex-col gap-[0.375em]">
+      <button
+        type="button"
+        class="flex h-[3.2941em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie text-[0.9412em] font-semibold text-tinta-suave hover:bg-suave"
+        data-testid="boleta-nuevo-producto"
+        onclick={abrirAlta}>+ Nuevo producto</button
+      >
     </div>
   {/if}
 
-  <button
-    type="button"
-    class="flex h-[3.5em] w-full shrink-0 items-center justify-center rounded-[0.75em] border border-dashed border-borde-fuerte bg-superficie font-semibold text-tinta-suave hover:bg-suave"
-    data-testid="boleta-nuevo-producto"
-    onclick={abrirAlta}>+ Nuevo producto</button
-  >
 </MarcoModal>
 
 {#if codigoAlta !== null}

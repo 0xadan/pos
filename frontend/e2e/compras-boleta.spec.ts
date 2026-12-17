@@ -318,7 +318,7 @@ test('RF-72, CP-17: lectura real con el backend (POS_LLM=falso) manda la foto cr
 const LECTURA_DIBUJO = (cambios: Record<string, unknown> = {}): Record<string, unknown> => ({ ...LECTURA_FIJA, ...cambios })
 
 async function leerConRoute(page: Page, lectura: Record<string, unknown>): Promise<void> {
-  await page.route('**/api/compras/boleta/leer*', (route) => route.fulfill({ json: lectura }))
+  await page.route('**/api/compras/boleta/leer*', (route) => route.fulfill({ json: { ...lectura, proveedor_id: Number(new URL(route.request().url()).searchParams.get('proveedor_id')) } }))
   await irALeerBoleta(page)
   await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
@@ -366,6 +366,7 @@ const CAPTURAS = process.env.POS_CAPTURAS_T3 ?? process.env.POS_CAPTURAS_T2 ?? '
 async function captura(page: Page, nombre: string): Promise<void> {
   if (CAPTURAS === '') return
   await page.setViewportSize({ width: 1366, height: 768 })
+  await page.mouse.move(0, 0)
   await page.screenshot({ path: `${CAPTURAS}/${nombre}.png`, animations: 'disabled' })
 }
 
@@ -373,8 +374,6 @@ async function captura(page: Page, nombre: string): Promise<void> {
 test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y los totales', async ({ page }) => {
   await abrirEmparejada(page)
   await leerConRoute(page, LECTURA_DIBUJO({ descartadas: 2, lecturas_restantes_hoy: 27 }))
-  await captura(page, 'BoletaRevision')
-
   const filas = page.getByTestId('boleta-linea')
   await expect(filas).toHaveCount(7)
   await expect(filas.evaluateAll((els) => els.map((e) => e.getAttribute('data-estado')))).resolves.toEqual(['buena', 'buena', 'dudosa', 'dudosa', 'dudosa', 'bloqueada', 'bloqueada'])
@@ -411,6 +410,9 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(page.getByTestId('boleta-descartadas')).toContainText('2 renglones no se pudieron leer.')
   await expect(page.getByTestId('boleta-descartadas')).toHaveAttribute('data-tono', 'aviso')
   await captura(page, 'BoletaDescartadas')
+  await page.getByRole('button', { name: 'Cerrar aviso' }).click()
+  await expect(page.getByTestId('boleta-descartadas')).toHaveCount(0)
+  await captura(page, 'BoletaRevision')
 
   // Tildar una dudosa a mano suma al total y al contador; destildarla lo saca.
   await filas.nth(2).getByTestId('boleta-tildar').check()
@@ -428,10 +430,11 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
 test('RF-72: con ya_cargada y un solo renglón sin leer se ven los avisos de BoletaYaCargada', async ({ page }) => {
   await abrirEmparejada(page)
   await leerConRoute(page, LECTURA_DIBUJO({ descartadas: 1, ya_cargada: { compra_id: 41 }, lecturas_restantes_hoy: 1 }))
-  await captura(page, 'BoletaYaCargada')
   await expect(page.getByTestId('boleta-descartadas')).toContainText('1 renglón no se pudo leer.')
   await expect(page.getByTestId('boleta-restantes')).toHaveText('Queda 1 lectura hoy.')
   await expect(page.getByTestId('boleta-ya-cargada')).toContainText('Esta foto ya se cargó como compra.')
+  await page.getByTestId('boleta-descartadas').getByRole('button', { name: 'Cerrar aviso' }).click()
+  await captura(page, 'BoletaYaCargada')
   await expect(page.getByTestId('boleta-ver-compra')).toHaveAttribute('href', '#/compras/41')
 })
 

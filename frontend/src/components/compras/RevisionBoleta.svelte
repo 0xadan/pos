@@ -39,7 +39,7 @@
   let verYaCargada = $state(true)
 
   // Dibujo BoletaRevision: 24 · 1fr · 1,3fr · 96 · 120 · 96 · 76, separación 12, relleno 5 × 18.
-  const COLUMNAS = 'grid-cols-[1.5em_minmax(0,1fr)_minmax(0,1.3fr)_6em_8.5em_6em_4.75em]'
+  const COLUMNAS = 'grid-cols-[1.5em_minmax(0,1fr)_minmax(0,1.3fr)_6em_7.5em_6em_4.75em]'
   const BOTON_FILA = 'boton-fila shrink-0 whitespace-nowrap'
 
   const total = $derived(totalTildadas(estado))
@@ -139,7 +139,7 @@
   <div role="rowgroup" class="sticky top-0 z-[1]">
     <div role="row" class="grid {COLUMNAS} gap-[0.75em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]">
       {#each [{ t: '' }, { t: 'Leído' }, { t: 'Producto' }, { t: 'Cantidad', d: true }, { t: 'Costo unitario', d: true }, { t: 'Subtotal', d: true }, { t: '' }] as c, k (k)}
-        <span role="columnheader" class="celda-gestion text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {c.d ? 'text-right' : ''}">{c.t}</span>
+        <span role="columnheader" class="celda-gestion overflow-visible whitespace-nowrap text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {c.d ? 'text-right' : ''}">{c.t}</span>
       {/each}
     </div>
   </div>
@@ -159,7 +159,7 @@
         <span role="cell">
           <input
             type="checkbox"
-            class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : ''}"
+            class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
             aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
             aria-describedby={fila === 'bloqueada' && motivo !== null ? `boleta-motivo-${i}` : undefined}
             data-testid="boleta-tildar"
@@ -195,7 +195,7 @@
               </span>
             {/if}
             {#if motivo !== null}
-              <span id="boleta-motivo-{i}" class="truncate text-[0.875em] font-bold text-aviso-texto" data-testid="boleta-motivo">! {motivo}</span>
+              <span id="boleta-motivo-{i}" class="text-[0.875em] font-bold whitespace-nowrap text-aviso-texto" data-testid="boleta-motivo">! {motivo}</span>
             {/if}
           {/if}
         </span>
