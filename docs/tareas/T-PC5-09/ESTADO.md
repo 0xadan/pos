@@ -64,3 +64,4 @@
 | 2026-12-17 | Claude Code (carril c2) | F3 | Tanda 5 (CP-60) y 6 (webcam, T-PC5-04 ya en main) verdes: Vitest 4547, e2e 3 specs 42/42; 2 e2e rojas eran ids fijos del fixture chocando con productos de otras specs (corregido en la spec); comparación t5 con 2 arreglos de FormCompra aplicados |
 | 2026-12-17 | Claude Code (carril c2) | F4 | Revisión de pantalla, 1 ronda: 3 importantes corregidos (2 pruebas, desvío Buscador anotado); Vitest 4552 |
 | 2026-12-17 | Claude Code (carril c2, motor claude) | F5–F6 | make lint verde; make test verde (Go, Vitest 4552, kit 77) con 1 intermitente ajena en la 2.ª corrida; e2e entera 623/623 (708 s); guardarraíles 0; documentación hecha |
+| 2026-12-17 | Claude Code (carril c2, motor claude) | F7 | Cierre APROBADO (Dueño delegado; comprobó Vitest 84/84 y el filtro de pedidoConfirmarBoleta); integrando |

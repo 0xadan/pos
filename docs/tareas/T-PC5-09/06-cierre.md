@@ -25,5 +25,5 @@ dudosas en amarillo, elegir producto, editar línea y guardar. Alertas de
 costo al guardar la boleta y en la compra a mano, aviso de ofertas bajo
 el piso. Revisión de costo con variacion_pb con signo.
 
-Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
