@@ -7,10 +7,10 @@
 
 /** Qué devuelve `enviar`: listo (se cierra la ventanita) o un error de PIN (queda abierta y se borra lo escrito). */
 /** `bloqueado`: el backend respondió `pin_bloqueado`; la ventanita no deja reintentar (solo cerrar). */
-export type ResultadoPin = { listo: true } | { errorPin: string; bloqueado?: true }
+export type ResultadoPin = { listo: true } | { errorPin: string; bloqueado?: true; bloqueadoHasta?: Date }
 
 export interface PedidoPin {
-  /** Renglón chico del lienzo: «Para hacer un», «Para», «Para devolver». */
+  /** Renglón chico del lienzo: «Para hacer un», «Para», «Para devolver». Vacío: no se dibuja (T-PC4-02). */
   para: string
   /** Renglón en negrita: «descuento al ticket», «abrir el cajón», «$4.500». */
   que: string

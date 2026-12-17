@@ -40,6 +40,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
   let cobrosRecibidosAbierto = $state(false)
+  let operadorAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -69,6 +70,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     informe: informeAbierto,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
+    operador: operadorAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -159,6 +161,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-02: «Cambiar operador» (U o el indicador de la cabecera). Abre solo sin otro modal; el ticket no se toca.
+  function abrirOperador(): void {
+    if (abierto) return
+    avisoCaja = null
+    operadorAbierto = true
+  }
+
+  function cerrarOperador(): void {
+    operadorAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -185,6 +199,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
     get etiquetasAbierto() { return etiquetasAbierto },
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
+    get operadorAbierto() { return operadorAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -210,6 +225,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,
     cerrarCobrosRecibidos,
+    abrirOperador,
+    cerrarOperador,
   }
 }
 

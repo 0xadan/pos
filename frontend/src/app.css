@@ -97,6 +97,8 @@ textarea {
   --color-marca-suave: #bdb4a1;
   /* Borde de los botones sobre la cabecera `marca`. */
   --color-marca-borde: rgba(255, 255, 255, 0.32);
+  /* Texto secundario sobre la cabecera `marca` (rol del operador; dibujos CajaOperador*). */
+  --color-marca-claro: #cfe0d8;
   --color-violeta-fondo: #eee9f8;
   --color-tecla-fondo: #ffe27a;
   --color-tecla-borde: #b08a00;

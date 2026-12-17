@@ -41,6 +41,7 @@
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
+  import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -69,11 +70,13 @@
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
+  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -167,6 +170,8 @@
     | undefined = $state()
   // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
+  // «Cambiar operador» (U; T-PC4-02): lista y PIN del elegido; Esc no cierra mientras espera la respuesta.
+  let modalOperadorRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
   const devolucionesApi = crearClienteDevoluciones(api)
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
 
@@ -482,6 +487,7 @@
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'pin': return ventanaPin.cancelar()
+      case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
@@ -507,6 +513,7 @@
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
+      case 'operador': return await modalOperadorRef?.confirmar()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -525,6 +532,17 @@
       case 'pesable': return modalPesableRef?.confirmar()
       case 'rapido': return await entrada.confirmarProductoRapido()
     }
+  }
+
+  // «Salir» del Dueño verificado (RF-32): sin PIN; el foco vuelve a Código.
+  const teclaOperadorTexto = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cambiar_usuario') ?? 'U') : 'U')
+  async function salirOperador(): Promise<void> {
+    try {
+      await operador.salir()
+    } catch (e) {
+      modales.avisoCaja = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+    enfocarCampo()
   }
 
   function cerrarAvisoActivo(): void {
@@ -591,6 +609,7 @@
     abrir_cajon: () => modales.abrirModalCajon(),
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
+    abrir_operador: () => modales.abrirOperador(),
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -761,6 +780,10 @@
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
   {gruposGestion}
+  operador={operador.operador}
+  teclaOperador={teclaOperadorTexto}
+  onCambiarOperador={() => modales.abrirOperador()}
+  onSalirOperador={salirOperador}
   onAlternarTeclas={() => teclasVisibles.alternar()}
   onMenuCerrado={enfocarCampo}
 />
@@ -1279,6 +1302,10 @@
 
 {#if modales.informeAbierto}
   <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
+{/if}
+
+{#if modales.operadorAbierto}
+  <ModalOperador bind:this={modalOperadorRef} onCerrar={modales.cerrarOperador} />
 {/if}
 
 {#if modales.etiquetasAbierto}

@@ -38,7 +38,14 @@ function aplicar(r: RespuestaSesion): void {
   }
 }
 
-export const api = crearApi({ fetch: globalThis.fetch.bind(globalThis), alSinSesion: marcarNoEmparejado })
+/** Enganche del 429 con `Retry-After` (RN-21): lo conecta stores/operador.svelte.ts sin ciclo de imports. */
+export const enganches: { alBloqueoPin?: (segundos: number) => void } = {}
+
+export const api = crearApi({
+  fetch: globalThis.fetch.bind(globalThis),
+  alSinSesion: marcarNoEmparejado,
+  alBloqueoPin: (seg) => enganches.alBloqueoPin?.(seg),
+})
 
 export function pedirSesion(): Promise<RespuestaSesion> {
   return api.pedir<RespuestaSesion>('GET', '/api/sesion')

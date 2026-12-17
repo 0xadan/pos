@@ -17,6 +17,7 @@
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
+  import { operador } from './stores/operador.svelte'
   import { panel } from './stores/panel.svelte'
   import { ruta, seguirRuta } from './stores/ruta.svelte'
   import { cargarSesion, sesion } from './stores/sesion.svelte'
@@ -32,6 +33,15 @@
     if (sesion.estado !== 'emparejado') return
     conectar()
     return () => desconectar()
+  })
+
+  // Operador de la caja (RF-32): al quedar emparejada y en cada reconexión (un reinicio del backend borra el
+  // «verificado»). T-PC4-02.
+  $effect(() => {
+    if (sesion.estado === 'emparejado') void operador.cargar()
+  })
+  $effect(() => {
+    operador.alCambiarConexion(conexion.estado)
   })
 
   // Al volver la conexión en vivo se relee el turno (otra pantalla pudo
