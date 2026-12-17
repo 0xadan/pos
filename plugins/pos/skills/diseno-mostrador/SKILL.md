@@ -19,6 +19,7 @@ Fuentes: ADR 0028, `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` (§4, reglas que el d
 - **Textos** en rioplatense, cortos; si el lienzo trae un texto, se usa ese.
 
 ## 2. Si la pantalla o el estado tiene artboard en el lienzo
+**Pantallas con boceto aprobado (`../pos-rediseno/bocetos/<ID>/`):** se compara contra el dibujo del mismo nombre en `../pos-rediseno/almacen/project/` (el mismo estado ya en Almacén), no contra el boceto de Mostrador; el boceto solo vale si no hay dibujo en `almacen/` (`.agents/ORQUESTADOR.md` §12.3).
 1. Ver qué hay: `make lienzo` lista los artboards (`Configuracion`, `Informe`, `Clientes`, `CobrosRecibidos`, `Cobro*`, `Caja*`…).
 2. Renderizarlos: `make lienzo PANTALLAS="Configuracion Informe" SALIDA=<scratchpad>/lienzo`.
 3. Capturar la app **en el mismo estado y resolución** (Playwright contra el backend e2e o `make capturas-diseno`; las dos con el candado e2e).

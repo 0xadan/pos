@@ -70,6 +70,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 - `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso`, `POS_MP=falso` y `POS_DRIVE=falso`: en desarrollo y en e2e no se consulta Open Food Facts, Mercado Pago ni Google Drive). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
 - `make test`: pruebas unitarias y de integración (Go + Vitest + pruebas del kit de agentes). Tiene que pasar antes de cerrar una tarea. Las de Go usan temporales en memoria (`scripts/agentes/tmp-rapido.sh`; `POS_TMP_DISCO=1` los deja en disco).
+- `make test-frontend`: solo Vitest, eslint y svelte-check. En las tandas de pantalla reemplaza a `make test`, que junto con `make lint` y `make test-e2e` completo se corre una vez, al cierre de la tarea (decisión del Dueño, 2026-12-17; `.agents/ORQUESTADOR.md` F3).
 - `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. Nunca corren dos a la vez: un candado compartido entre worktrees (`scripts/agentes/candado.sh`) hace esperar a la segunda (igual con `make dev`).
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
 - `make build`: binario + frontend compilado en `dist/`.
