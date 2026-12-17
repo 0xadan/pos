@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla, tanda 3 (caja): pruebas y código |
-| Próximo paso | Tanda 3 (02-plan.md «Tanda 3» + AD-2, AD-3, AD-7, AD-8): qa-pruebas → dev-frontend; después comparación con almacen/, F4–F7 |
+| Fase actual | F4 — pantalla: comparación con el dibujo y revisión (ronda 1) |
+| Próximo paso | Leer informes de disenador (trabajo C) y revisores (alcance, caja, dinero, pruebas); corregir; F5 make test/lint/test-e2e completo; F6 docs; F7 delegado e integrar |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15); pantalla: sí (Dueño delegado, 2026-12-17, con O1–O5; abogado del diablo AD-1…AD-12 aplicados) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -50,3 +50,4 @@
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-01 desde main 6eedd0a1; zonas pantalla-ofertas y caja tomadas; arquitecto escribe el plan de pantalla |
 | 2026-12-17 | arquitecto + Dueño delegado + abogado del diablo (fable) | F2 | Plan de pantalla (3 tandas). Delegado APROBADO con O1–O5; abogado CAMBIOS AD-1…AD-12, aplicados en 02-plan.md «Cambios de la Parada 1» |
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F3 tandas 1 y 2 | Retomada tras corte: código de lista y ficha sin commitear; make test-frontend verde (156 archivos, 4137 pruebas); e2e ofertas + gestion-marco 21/21 tras corregir la spec (emparejar antes de crear datos; tono de error = 2 osciladores) |
+| 2026-12-17 | qa-pruebas + dev-frontend | F3 tanda 3 | Caja con ofertas y venta cruzada (c28753e4 pruebas, 3a05cea2 código): make test-frontend 157 archivos / 4169 pruebas verde; e2e caja-ofertas 7, caja-ticket 4, caja-pesables 7, caja-diseno-ticket-almacen 5, ajustes-devoluciones 7 = 30/30 |
