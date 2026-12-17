@@ -26,7 +26,7 @@
 
   // Como el lienzo: 56 px de alto (los da la grilla), 18 px, «Justo» verde claro y «Borrar» gris.
   const claseBoton =
-    'flex h-full items-center justify-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.5em] text-[1.125em] font-bold text-tinta hover:bg-fondo disabled:opacity-60'
+    'flex h-full items-center justify-center gap-[0.5em] rounded-[0.5556em] border border-borde bg-white px-[0.5em] text-[1.125em] font-bold text-tinta hover:bg-fondo disabled:opacity-60'
   const billetes = $derived([
     { accion: 'billete_1000', texto: '$1.000', tecla: teclas.billete1000, clase: claseBoton },
     { accion: 'billete_2000', texto: '$2.000', tecla: teclas.billete2000, clase: claseBoton },

@@ -118,7 +118,7 @@
       <!-- Lienzo CajaError (T-DIS-05): aviso rojo bajo el campo, dentro de la columna del ticket. Alto fijo de 3,25 em más el borde
            como el render del lienzo; el ✕ de 2,75 em cabe justo (relevamiento completo). -->
       <div
-        class="flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
+        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
         role="alert"
         data-testid="aviso-codigo-inexistente"
       >

@@ -5,10 +5,11 @@ import { cantidadVisible, controlesLinea, detalleLinea, puedeSumar } from './lin
 const base = { tipo: 'PRODUCTO', cantidadMilesimas: 1000, unidadesPorPack: 1, precioUnitarioCentavos: 110_000, productoId: 7 } as const
 
 describe('lineaTicket', () => {
-  it('cantidad: «3×» solo si es más de uno', () => {
-    expect(cantidadVisible(base)).toBe('')
-    expect(cantidadVisible({ ...base, cantidadMilesimas: 3000 })).toBe('3×')
-    expect(cantidadVisible({ ...base, tipo: 'PESABLE', cantidadMilesimas: 250 })).toBe('')
+  it('cantidad: siempre el número, sin «×»; pesables en kilos con 3 decimales', () => {
+    expect(cantidadVisible(base)).toBe('1')
+    expect(cantidadVisible({ ...base, cantidadMilesimas: 3000 })).toBe('3')
+    expect(cantidadVisible({ ...base, tipo: 'PESABLE', cantidadMilesimas: 250 })).toBe('0,250')
+    expect(cantidadVisible({ ...base, tipo: 'PESABLE', cantidadMilesimas: 1500 })).toBe('1,500')
   })
   it('detalle: solo cuando aporta', () => {
     expect(detalleLinea(base)).toBe('')

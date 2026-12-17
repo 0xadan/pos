@@ -125,6 +125,31 @@ async function cuentaManual(page: Page, nombre = 'Mercado Pago Adán'): Promise<
   return c.cuenta?.id ?? c.id!
 }
 
+// Cuenta de Mercado Pago que ve cobros (aparece el pie «Pagos que no pasaron por la caja»). Una por resolución:
+// la del 1366 ya tiene cobros y no admite otra cuenta de Mercado Pago.
+async function cuentaQueVeCobros(page: Page): Promise<number> {
+  const ancho = page.viewportSize()?.width ?? 0
+  // Cuenta aparte de la de la captura 44 (esa necesita cambiar de token para que le lleguen cobros).
+  const id = await cuentaManual(page, ancho >= 1600 ? 'Mercado Pago Pie 1920' : 'Mercado Pago Pie')
+  // Si la cuenta ya quedó conectada por otra captura, no se vuelve a conectar (no admite cambiar de cuenta de MP).
+  await page.request.post(`/api/cuentas-cobro/${id}/mp`, { headers: ORIGEN_HDR, data: { token: `TEST-usuario-${Date.now()}-inicial`, pin: PIN_E2E } })
+  await page.request.put(`/api/cuentas-cobro/${id}/cobros`, { headers: ORIGEN_HDR, data: { ver_cobros: true, sonido_cobros: false, pin: PIN_E2E } })
+  return id
+}
+
+// Deja la caja sin tickets en espera (la resolución anterior puede haber dejado uno): los retoma y los descarta.
+async function vaciarEspera(page: Page): Promise<void> {
+  const r = (await (await page.request.get('/api/caja/espera')).json()) as { tickets?: Array<{ id: number }> }
+  for (const t of r.tickets ?? []) {
+    await limpiarTicketSiExiste(page)
+    await post(page, `/api/caja/espera/${t.id}/retomar`, {})
+  }
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await esperarConectada(page)
+  await page.getByLabel('Código').focus()
+}
+
 async function vender(page: Page, ean: string, pagos: unknown[]): Promise<void> {
   await post(page, '/api/caja/ticket/escanear', { codigo: ean, origen: 'teclado', multiplicador: 1, importe_centavos: null })
   await post(page, '/api/caja/ticket/cobrar', { pagos, imprimir: false })
@@ -208,6 +233,8 @@ test('04 caja con ticket', async ({ page }) => {
 // Los pesables nuevos se inyectan en la respuesta del panel (el snapshot de Más usados se fija al abrir el turno).
 test('04b caja main almacen', async ({ page }) => {
   await cajaLista(page)
+  await vaciarEspera(page)
+  await cuentaQueVeCobros(page)
   await asegurarProducto(page, PRODUCTO_JAMON)
   await asegurarProducto(page, { nombre: 'Queso cremoso', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 102, precioKgCentavos: 980_000 })
   await asegurarProducto(page, { nombre: 'Salame milán', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 103, precioKgCentavos: 1_550_000 })
@@ -220,9 +247,19 @@ test('04b caja main almacen', async ({ page }) => {
   })
   await page.reload()
   await esperarConectada(page)
+  // Con el turno ya cargado (si no, salta «Abrí la caja con F antes de escanear.» y tapa la cabecera).
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await page.getByLabel('Código').focus()
+  // Un ticket en espera (cabecera «En espera 1») y después el ticket de la captura.
+  await escanearConLector(page, EAN_COCA)
+  await page.waitForTimeout(200)
+  await page.keyboard.press('F3')
+  await expect(page.getByTestId('boton-espera')).toContainText('1')
   await ticketConItems(page)
   await page.keyboard.press('ArrowUp')
-  await foto(page, 'caja-main', 'Caja armada (Almacén): productos a la izquierda con píldoras por rubro, ticket a la derecha, un renglón elegido')
+  await expect(page.getByTestId('boton-cobros-recibidos')).toBeVisible()
+  await expect(page.getByText('Abrí la caja con F')).toHaveCount(0)
+  await foto(page, 'caja-main', 'Caja armada (Almacén): productos a la izquierda con píldoras por rubro, ticket a la derecha, un renglón elegido, «En espera 1» y el pie de pagos')
   await page.unroute('**/api/caja/panel')
 })
 
@@ -415,6 +452,8 @@ test('41 menu mas almacen', async ({ page }) => {
 test('42 teclas almacen', async ({ page }) => {
   await cajaLista(page)
   await ticketConItems(page)
+  await page.keyboard.press('ArrowUp') // renglón elegido: se ve «Supr» sobre el −
+  await expect(page.getByTestId('item-restar')).toBeVisible()
   await page.keyboard.down('Alt')
   await expect(page.getByTestId('teclas-visibles')).toBeVisible()
   await foto(page, 'caja-teclas', 'Panel de teclas (Almacén): verde marca centrado, teclas amarillas, botón Teclas amarillo')

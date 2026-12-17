@@ -25,7 +25,7 @@
   })
 </script>
 
-<div class="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
+<div class="pointer-events-none fixed inset-x-0 top-4 font-caja z-50 flex justify-center px-4">
   <p
     class="rounded-lg bg-error px-5 py-3 text-lg font-semibold text-white shadow-xl"
     role="status"

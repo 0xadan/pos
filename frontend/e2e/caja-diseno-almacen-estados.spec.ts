@@ -176,7 +176,7 @@ test('cabecera: marca, chip de modo blanco, Teclas solo ícono y menús transpar
   await expect(modo).toHaveText('ESCANEO')
 })
 
-// CajaError: banda rojo claro de 3,25 em con borde y texto rojos; sus botones ≥ 44 px; el campo Código con halo rojo.
+// CajaError: banda rojo claro de 3,25 em más el borde (54 px, como el dibujo) con borde y texto rojos; sus botones ≥ 44 px; el campo Código con halo rojo.
 test('error de código: banda del lienzo (fondo, borde, alto y botones ≥ 44 px)', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
@@ -186,7 +186,7 @@ test('error de código: banda del lienzo (fondo, borde, alto y botones ≥ 44 px
   expect(await css(aviso, 'background-color')).toBe('rgb(251, 231, 229)')
   expect(await css(aviso, 'border-top-color')).toBe('rgb(227, 163, 158)')
   expect(await css(aviso, 'color')).toBe('rgb(126, 26, 21)')
-  expect(Math.round((await aviso.boundingBox())!.height)).toBe(52)
+  expect(Math.round((await aviso.boundingBox())!.height)).toBe(54)
   for (const b of await aviso.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const campo = page.getByTestId('campo-codigo-caja')
   await expect(campo).toHaveAttribute('data-error', 'true')

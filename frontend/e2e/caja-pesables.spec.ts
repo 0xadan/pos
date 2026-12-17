@@ -396,7 +396,7 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
 
   await expect(page.getByTestId('ticket-item')).toHaveCount(2)
   await expect(page.getByTestId('ticket-item').nth(1)).toContainText('Pan')
-  await expect(page.getByTestId('ticket-item').nth(1)).toContainText('2×')
+  await expect(page.getByTestId('ticket-item').nth(1).getByTestId('item-cantidad')).toHaveText('2')
   await expect(page.getByTestId('ticket-item').nth(1)).toContainText('$3.000')
   await expect(page.getByTestId('ticket-total')).toHaveText('$7.500')
   await expect(campoCodigo).toBeFocused()
@@ -471,7 +471,9 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     // T-DIS-07 D1: las píldoras son rubros, no categorías. Más usados (Alt+1), Fiambrería (Alt+2), Panadería (Alt+3),
     // Verdulería (Alt+4) y Almacén (Alt+5); «Bebidas y Copetín» y «Rotisería» (categorías del rubro Almacén) van dentro de Almacén.
     const tabs = panel.getByRole('tab')
+    // Hay más categorías (siete píldoras de categoría) que rubros: se ven 5 píldoras, no 7.
     await expect(tabs).toHaveCount(5)
+    await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
     await expect(tabs.nth(0)).toContainText('Más usados')
     await expect(tabs.nth(0)).toContainText('Alt+1')
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -497,7 +499,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await btnHielo.click()
     await expect(page.getByTestId('ticket-item')).toHaveCount(1)
     await expect(page.getByTestId('ticket-item').first()).toContainText('Hielo 2 kg')
-    await expect(page.getByTestId('ticket-item').first()).toContainText('2×')
+    await expect(page.getByTestId('ticket-item').first().getByTestId('item-cantidad')).toHaveText('2')
     await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
     await expect(campoCodigo).toBeFocused()
 
@@ -510,6 +512,8 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await tabs.nth(2).click()
     await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
     await tabs.nth(4).click()
+    await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'false')
 
     // En modo Búsqueda, Alt+2 no cambia la pestaña activa.
     await page.keyboard.press('m')

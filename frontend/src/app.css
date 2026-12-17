@@ -138,6 +138,8 @@ textarea {
 .caja {
   --caja-base: 16px;
   font-size: var(--caja-base);
+  /* Inter también en los modales y portales, que se montan fuera del marco de la pantalla (T-DIS-07, G1). */
+  font-family: var(--font-caja);
 }
 @media (min-width: 1600px) {
   .caja {
@@ -163,6 +165,7 @@ textarea {
   font-family: var(--font-caja-mono);
   font-size: 0.8em;
   font-weight: 600;
+  line-height: normal;
 }
 
 /* Campos sin los controles nativos (T-DIS-05): número sin flechitas y datalist sin su indicador. */

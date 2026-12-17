@@ -29,5 +29,5 @@
 >
   <span class="text-[1.85em] font-extrabold">Cobrar</span>
   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
-  <kbd class="bg-cobrar-oscuro! text-white! border-cobrar-oscuro!">{teclaCobrar}</kbd>
+  <kbd>{teclaCobrar}</kbd>
 </button>

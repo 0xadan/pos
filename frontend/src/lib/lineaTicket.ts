@@ -5,11 +5,10 @@ import type { ItemTicket } from './ticket'
 
 type LineaMinima = Pick<ItemTicket, 'tipo' | 'cantidadMilesimas' | 'unidadesPorPack' | 'precioUnitarioCentavos' | 'productoId'>
 
-/** Columna de cantidad: «3×» solo si es más de uno; con uno (y en pesables) queda vacía. */
+/** Columna de cantidad como el dibujo: siempre el número («1», «3»); en pesables, kilos con tres decimales y coma («0,250»). Sin «×». */
 export function cantidadVisible(it: LineaMinima): string {
-  if (it.tipo === 'PESABLE') return ''
-  const n = formatearCantidadEntera(it.cantidadMilesimas)
-  return n === '1' ? '' : `${n}×`
+  if (it.tipo === 'PESABLE') return formatearKg(it.cantidadMilesimas).replace(/ kg$/, '')
+  return formatearCantidadEntera(it.cantidadMilesimas)
 }
 
 /** Segunda línea, solo cuando aporta. */

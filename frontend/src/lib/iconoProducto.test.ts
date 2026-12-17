@@ -55,3 +55,14 @@ describe('iconoDe: pesables por rubro, rubro, tipo y reserva', () => {
     expect(iconoDe({ nombre: '', tipo: 'NORMAL', codigoGenerico: null, rubroNombre: '' })).toBe('etiqueta')
   })
 })
+
+describe('iconoDe: sin código genérico no hay ícono del genérico', () => {
+  it('precio libre sin código llamado «Pan» o «Huevos» no se lleva el ícono del genérico', () => {
+    expect(iconoDe({ nombre: 'Pan', tipo: 'PRECIO_LIBRE', codigoGenerico: null, rubroNombre: 'Otros' })).toBe('etiqueta')
+    expect(iconoDe({ nombre: 'Huevos', tipo: 'PRECIO_LIBRE', codigoGenerico: null, rubroNombre: 'Otros' })).toBe('etiqueta')
+  })
+  it('producto común «Pan» con código genérico null tampoco: va por su rubro', () => {
+    expect(iconoDe({ nombre: 'Pan', tipo: 'NORMAL', codigoGenerico: null, rubroNombre: 'Otros' })).toBe('etiqueta')
+    expect(iconoDe({ nombre: 'Pan', tipo: 'NORMAL', codigoGenerico: null, rubroNombre: 'Almacén' })).toBe('almacen')
+  })
+})

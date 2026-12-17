@@ -74,7 +74,7 @@ test('ticket Almacén: − y + del común usan /sumar y /supr; − con 1 quita l
   await codigo(page).focus()
   const filas = page.getByTestId('ticket-item')
   const coca = filas.first()
-  await expect(coca.getByTestId('item-cantidad')).toHaveText('2×')
+  await expect(coca.getByTestId('item-cantidad')).toHaveText('2')
   await expect(page.getByTestId('item-restar')).toHaveCount(0)
   await coca.click()
   await expect(coca.getByTestId('item-restar')).toBeVisible()

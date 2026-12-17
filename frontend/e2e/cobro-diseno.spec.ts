@@ -674,6 +674,17 @@ test('cobro (lienzo): abre con Efectivo elegido, el foco en Recibido y el pie «
   await expect(verde).toHaveAccessibleName(`Cobrar ${total}`)
   await expect(verde.locator('svg')).toHaveCount(1)
   await expect(verde).toBeEnabled()
+  // Texto del botón final como el lienzo: «Cobrar $X», con un solo espacio (sin la tecla, que está oculta).
+  await expect(verde.getByTestId('cobro-total')).toHaveText(total)
+  expect(((await verde.innerText()) ?? '').replace(/\s+/g, ' ').trim()).toBe(`Cobrar ${total}`)
+  // G1 (ADR 0076): el modal (portal fuera de la caja) usa Inter, y los importes van en 800.
+  const letra = async (l: Locator) => l.evaluate((e) => ({ f: getComputedStyle(e).fontFamily, w: getComputedStyle(e).fontWeight }))
+  expect((await letra(d)).f).toContain('Inter')
+  expect((await letra(d.getByLabel(LABEL_RECIBIDO))).f).toContain('Inter')
+  expect((await letra(d.getByLabel(LABEL_RECIBIDO))).w).toBe('800')
+  expect((await letra(d.getByTestId('cobro-vuelto'))).w).toBe('800')
+  expect((await letra(verde)).f).toContain('Inter')
+  expect((await letra(verde)).w).toBe('800')
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
   await limpiarTicketSiExiste(page)

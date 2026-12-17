@@ -53,11 +53,13 @@
 >
   {#if enviando}
     <span>Confirmando…</span>
+    <kbd>Enter</kbd>
+    <span data-testid="cobro-total" class="tabular-nums">{total}</span>
   {:else}
-    <span>{simple ? 'Cobrar' : etiqueta}</span>
+    <!-- Una sola frase con un espacio, como el lienzo («Cobrar $23.200»); la tecla queda a la derecha. -->
+    <span>{simple ? 'Cobrar' : etiqueta} <span data-testid="cobro-total" class="tabular-nums">{total}</span></span>
+    <kbd>Enter</kbd>
   {/if}
-  <kbd>Enter</kbd>
-  <span data-testid="cobro-total" class="tabular-nums">{total}</span>
   {#if !enviando}
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>
   {/if}

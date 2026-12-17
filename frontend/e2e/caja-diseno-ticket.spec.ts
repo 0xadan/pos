@@ -166,7 +166,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
 })
 
 // T-DIS-05 (relevamiento 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.9): el ticket como el lienzo.
-test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Último» ni precio unitario, último sin fondo amarillo', async ({ page }) => {
+test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni precio unitario, último sin fondo amarillo', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, EAN_COCA)
@@ -174,7 +174,7 @@ test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Últi
   await codigo(page).focus()
   const filas = page.getByTestId('ticket-item')
   await expect(filas).toHaveCount(1)
-  await expect(filas.first().getByTestId('item-cantidad')).toHaveText('2×')
+  await expect(filas.first().getByTestId('item-cantidad')).toHaveText('2')
   await expect(filas.first()).toContainText('$1.500 c/u')
   await expect(page.getByText('Último', { exact: true })).toHaveCount(0)
   await expect(filas.first()).not.toContainText('x2')
@@ -198,8 +198,8 @@ test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Últi
   await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
   // Una sola fila de encabezado, con el contador en lugar de «Artículo».
   await expect(page.getByTestId('ticket-cabecera')).toContainText('2 artículos · 0,250 kg')
-  // Pesable: sin cantidad en la columna; el detalle lleva kg × precio.
-  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('')
+  // Pesable: cantidad en kilos (0,250); el detalle lleva kg × precio.
+  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250')
   await expect(filas.nth(1)).toContainText('0,250 kg × $10.000/kg')
   await limpiarTicketSiExiste(page)
 })

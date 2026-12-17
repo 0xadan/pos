@@ -71,3 +71,17 @@ describe('agruparPorRubro', () => {
     expect(r.categorias[0].productos.map((p) => p.productoId)).toEqual([1, 2])
   })
 })
+
+describe('agruparPorRubro: categorías sin rubro válido', () => {
+  const sola = (c: CategoriaPanel): PanelLateral => ({ turnoId: 1, masUsados: [], categorias: [c] })
+  it('rubroId 0 con nombre no vacío no forma píldora', () => {
+    expect(agruparPorRubro(sola(cat(1, 'A', 0, 'Almacén', null, [prod(1, 'x', 0, 'Almacén', 1)]))).categorias).toEqual([])
+  })
+  it('rubroId > 0 con nombre vacío o de solo espacios no forma píldora', () => {
+    expect(agruparPorRubro(sola(cat(1, 'A', 4, '', null, [prod(1, 'x', 4, '', 1)]))).categorias).toEqual([])
+    expect(agruparPorRubro(sola(cat(1, 'A', 4, '   ', null, [prod(1, 'x', 4, '   ', 1)]))).categorias).toEqual([])
+  })
+  it('rubroId negativo no forma píldora', () => {
+    expect(agruparPorRubro(sola(cat(1, 'A', -1, 'Almacén', null, [prod(1, 'x', -1, 'Almacén', 1)]))).categorias).toEqual([])
+  })
+})

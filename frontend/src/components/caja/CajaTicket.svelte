@@ -210,8 +210,8 @@
             class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] border-b border-superficie-2 text-[1.0625em] {pasos
               ? 'min-h-[4.2em] grid-cols-[minmax(0,1fr)_auto_5em] px-[1em] py-[0.35em]'
               : seleccionado
-                ? 'grid-cols-[3em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
-                : 'grid-cols-[3em_minmax(0,1fr)_7em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
+                ? 'grid-cols-[3.75em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
+                : 'grid-cols-[3.75em_minmax(0,1fr)_7em] py-[0.35em] pr-[1em] pl-[0.5em]'} {ultimo ? 'font-bold' : ''} {seleccionado
               ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
               : 'hover:bg-suave'}"
             onmousedown={sinFoco}
@@ -222,7 +222,7 @@
               <span data-testid="item-cantidad" class="text-right font-medium text-tinta-2 tabular-nums">{cantidadVisible(it)}</span>
             {/if}
             <span class="min-w-0 {ultimo ? 'text-[1.15em]' : ''}">
-              <span data-testid="item-nombre" class="block truncate">
+              <span data-testid="item-nombre" class="block truncate leading-[normal]">
                 {it.descripcion}
                 {#if it.tipo === 'AJUSTE'}
                   <span class="ml-1.5 rounded bg-superficie-2 px-1.5 py-0.5 text-xs font-semibold text-tinta-2">AJUSTE</span>
@@ -302,7 +302,7 @@
   </div>
 
   <!-- Tarjeta del Total (lienzo Main): línea punteada y el importe enorme; «Falta cobrar» chico (D7). -->
-  <div class="flex shrink-0 flex-col justify-center border-t-2 border-dashed border-borde px-[1.25em] {hayParcial ? 'min-h-[6em] gap-[0.2em] py-[0.5em]' : 'h-[4.5em]'}" data-testid="ticket-total-tarjeta">
+  <div class="flex shrink-0 flex-col justify-center border-t-2 border-dashed border-borde px-[1.25em] {hayParcial ? 'min-h-[6em] gap-[0.2em] py-[0.5em]' : 'h-[4.625em]'}" data-testid="ticket-total-tarjeta">
     {#if hayParcial}
       <div class="flex items-baseline justify-between text-[1.0625em] font-semibold text-tinta-2">
         <span>Falta cobrar</span>

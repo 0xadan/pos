@@ -871,7 +871,7 @@
           </div>
           <button
             type="button"
-            class="col-start-2 row-start-1 flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1.1em] font-semibold text-tinta hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-40"
+            class="col-start-2 row-start-1 flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1.1em] font-semibold text-tinta {busquedaAbierta ? '' : 'hover:bg-superficie-2'} disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="boton-buscar-nombre"
             tabindex="-1"
             disabled={modales.abierto || ops.operandoEspera}

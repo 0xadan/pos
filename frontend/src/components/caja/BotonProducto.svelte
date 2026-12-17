@@ -47,10 +47,10 @@
     </span>
     <span class="min-w-0 text-[1.12em] leading-[1.15] font-bold text-tinta">{producto.nombre}</span>
     {#if codigo !== null}
-      <span class="ml-auto text-[0.8em] tabular-nums text-tinta-2">{codigo}</span>
+      <span class="ml-auto text-[0.8em] leading-[normal] tabular-nums text-tinta-2">{codigo}</span>
     {/if}
   </span>
-  <span class="text-[0.8em] tabular-nums {claseDePie}">
+  <span class="text-[0.8em] leading-[normal] tabular-nums {claseDePie}">
     {pie}
     {#if !producto.activo}<span class="block font-medium text-tinta-3">Dado de baja</span>{/if}
   </span>

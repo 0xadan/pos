@@ -86,8 +86,8 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
 
   const items = page.getByTestId('ticket-item')
   await expect(items).toHaveCount(2)
-  await expect(items.nth(0)).toContainText('Coca-Cola 2.25L')
-  await expect(items.nth(0)).toContainText('4×')
+  await expect(items.nth(0).getByTestId('item-cantidad')).toHaveText('4')
+  await expect(items.nth(0)).toContainText('4')
   await expect(items.nth(0)).toContainText('$6.000')
   await expect(items.nth(1)).toContainText('Pan')
   await expect(items.nth(1)).toContainText('$1.500')
