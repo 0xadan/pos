@@ -134,14 +134,15 @@ revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, 
 Estado: aprobado (Dueño delegado)
 
 ## Plan de pantalla (modo frontend, 2026-12-17)
-Estado: v1, para el Dueño delegado. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/<Nombre>.png`); los bocetos Mostrador de `../pos-rediseno/bocetos/T-PC5-09/` solo sirven de respaldo. Son 22 artboards: `ComprasLeerBoleta`, `BoletaSubir`, `BoletaLista`, `BoletaLeyendo`, `BoletaErrorFoto`, `BoletaErrorTope`, `BoletaErrorIADesactivada`, `BoletaErrorSinClave`, `BoletaErrorSinConexion`, `BoletaRevision`, `BoletaDescartadas`, `BoletaElegirProducto`, `BoletaEditarLinea`, `BoletaYaCargada`, `BoletaRepetida`, `BoletaVencida`, `BoletaErrorYaCargada`, `BoletaGuardada`, `BoletaGuardadaAvisoFoto`, `BoletaGuardadaSinAlertas`, `CompraNuevaAlertas` y `CompraGuardadaAlertas`.
+Estado: v2, **aprobado (Dueño delegado, Parada 1)** con sus precisiones (2), (3), (4) y (10) y los puntos 1 a 10 del abogado del diablo. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/<Nombre>.png`); los bocetos Mostrador de `../pos-rediseno/bocetos/T-PC5-09/` solo sirven de respaldo. Son 22 artboards: `ComprasLeerBoleta`, `BoletaSubir`, `BoletaLista`, `BoletaLeyendo`, `BoletaErrorFoto`, `BoletaErrorTope`, `BoletaErrorIADesactivada`, `BoletaErrorSinClave`, `BoletaErrorSinConexion`, `BoletaRevision`, `BoletaDescartadas`, `BoletaElegirProducto`, `BoletaEditarLinea`, `BoletaYaCargada`, `BoletaRepetida`, `BoletaVencida`, `BoletaErrorYaCargada`, `BoletaGuardada`, `BoletaGuardadaAvisoFoto`, `BoletaGuardadaSinAlertas`, `CompraNuevaAlertas` y `CompraGuardadaAlertas`.
 
 Quedan fuera los de `almacen/` con «Pedido» o «Asistente» en el nombre (T-PC6-02, T-PC6-09) y `CostoImpuestosBoleta`, `CostoConImpuestos` y `CostoYaFinal`. Esos tres son de T-PC6-20, costo con impuestos (RF-92, propuesta 0050): están en `almacen/nuevas/` (`gen/nuevas.py`) y no figuran en `bocetos/T-PC5-09/` ni en el `diseno.md` aprobado.
 
 **Reglas que valen para todas las tandas:**
 - Sin teclas nuevas: no se tocan `config/atajos.json` ni la ayuda `H` (decisión del Dueño 6).
 - Dinero en centavos enteros. Se formatea solo con `formatearPantalla`, `formatearCantidadEntera` y `centavosAEntrada` (`lib/dinero`), y los importes salen de `importeLinea` y `costoUnitarioDePack`.
-- **La pantalla no calcula porcentajes.** «Subió X%» y «Bajó X%» salen de `variacion_pb` (tanda 0), con `textoPorcentajePB` (`lib/topeVista`) aplicado al valor absoluto: 1500 da «15%» y 1505 da «15,05%».
+- **La pantalla no calcula porcentajes.** «Subió X%» y «Bajó X%» salen de `variacion_pb` (tanda 0), con `textoPorcentajePB` (`lib/topeVista`) aplicado al valor absoluto: 1500 da «15%» y 1505 da «15,05%». HU-20 (1000→1150) da literal «Subió 15%».
+- **Datos del LLM = texto (RN-24, CP-54).** Prohibido `{@html}` en `components/compras/`. Lo controla una prueba de Vitest (`src/components/compras/sinHtml.test.ts`), que lee los `.svelte` de la carpeta y falla si encuentra `{@html`.
 - Zona: `pantalla-compras`. No se editan archivos de `components/productos/`, `components/ofertas/`, `components/caja/` ni `components/configuracion/`. `FormProducto`, `ModalWebcam`, `Segmentado`, `MarcoModal` y `Buscador` solo se importan.
 
 **Lector (RN-15) en `#/compras/boleta`.** No hay campo de código salvo el buscador de «Elegir producto»:
@@ -156,7 +157,11 @@ Quedan fuera los de `almacen/` con «Pedido» o «Asistente» en el nombre (T-PC
 - `guardando` bloquea el botón mientras hay un pedido en vuelo.
 - No hay reintentos automáticos, ni al leer ni al confirmar. Leer cuenta para el tope y nunca se repite solo.
 - Un 200 de repetición se compara con lo enviado (`esLaMismaConfirmacion`). Si no coincide, se muestra el aviso de `BoletaErrorYaCargada`, con «Ver compra» que lleva a esa compra, y no se navega.
-- Solo se mandan líneas tildadas, con producto, con propuesta completa y que no estén bloqueadas. `pedidoConfirmarBoleta` lo vuelve a filtrar aunque el estado diga otra cosa, y nunca manda `pedido_id`.
+- Solo se mandan líneas tildadas, con producto, con propuesta completa, con la revisión al día y que no estén bloqueadas. `pedidoConfirmarBoleta` lo vuelve a filtrar aunque el estado diga otra cosa, y nunca manda `pedido_id`.
+- **Las aceptaciones se reinician:**
+  - `aceptarNumeroRepetido` vuelve a `false` al cambiar el proveedor, el número o la fecha;
+  - `aceptarBoletaRepetida` vuelve a `false` al cambiar la lectura (leer otra, leer de nuevo o descartar).
+  - Entre reintentos sin esos cambios, las dos se conservan.
 
 ### Tanda 0: backend, variación con signo (FRONTEND-PENDIENTE, decisión del Dueño 7)
 Campo nuevo `variacion_pb` (entero con signo, truncado hacia cero). Vale 0 si el costo no cambia y `null` si el anterior o el nuevo es 0. `suba_pb` no cambia: sigue `null` en las bajadas.
@@ -176,7 +181,7 @@ Verificación: `go test` de `catalogo/...`, `compras_ia/...` y `cmd/server -run 
 ### Tanda 1: entrada, subir, leer y errores
 | Archivo | Cambio |
 | :--- | :--- |
-| `src/lib/api.ts` | Un `Blob` va como cuerpo crudo con su `Content-Type`. **El hunk es copia byte a byte del de T-PC5-04** (`git diff main...tarea/T-PC5-04 -- frontend/src/lib/api.ts`), para que el merge no tenga conflicto. Si T-PC5-04 ya está en `main`, no se toca. `api.test.ts` no se toca: la prueba va en `boletaApi.test.ts`. |
+| `src/lib/api.ts` | Un `Blob` va como cuerpo crudo con su `Content-Type`. **El hunk es copia byte a byte del de T-PC5-04, con los comentarios incluidos** (cabecera «Un Blob va como cuerpo crudo (T-PC5-04).» y «Cuerpo crudo (la foto del producto, RF-56)…») (`git diff main...tarea/T-PC5-04 -- frontend/src/lib/api.ts`), para que el merge no tenga conflicto. Si T-PC5-04 ya está en `main`, no se toca. `api.test.ts` no se toca: la prueba va en `boletaApi.test.ts`. |
 | `src/lib/comprasApi.ts` | `RevisionCosto` (todas las claves, con `variacionPb`) y `mapearRevision` (exportado), con validación estricta como `mapear`. `registrar` devuelve `CompraGuardada = Compra & { alertasCosto }`. Suma `revisarCostos(lineas)`. |
 | `src/lib/boletaApi.ts` (nuevo) | `leer(proveedorId, foto: Blob)`, que pide `POST /api/compras/boleta/leer?proveedor_id=N`, y `confirmar(pedido)`. Mapeo estricto de `LineaLeida`, `propuesta`, `candidatos`, `ya_cargada`, `lecturas_restantes_hoy` y `descartadas`; un tipo inválido da `ErrorApi` genérico. `confirmar` devuelve `CompraGuardada & { avisoFoto, nueva }`. |
 | `src/lib/boletaVista.ts` (nuevo) | Textos puros: `textoMotivo`, `motivoPrincipal`, `textoVariacion(pb)` («Subió 15%», «Bajó 22%» o null con 0/null), `textoLeido` («2 · x8», «5 kg · x4»), `textoDescartadas(n)` («1 renglón no se pudo leer.» / «2 renglones no se pudieron leer.»), `textoRestantes(n)` («Quedan 27 lecturas hoy.» / «Queda 1 lectura hoy.»), `textoTildadas` («2 de 7 tildadas»). Más `claseErrorLectura(codigo)` y `validarFotoLocal(file)`. |
@@ -211,9 +216,13 @@ Detalle de `LeerBoleta.svelte`:
   - `claseErrorLectura` para los 11 códigos;
   - `validarFotoLocal` con GIF, con 10 MiB + 1 y con un PNG válido.
 - `src/lib/compra.test.ts`: `destinoLectura` en `boleta`.
-- `e2e/compras-boleta.spec.ts` (nuevo, parte 1). Backend real, con `POS_LLM=falso`. En `beforeAll` se carga la clave de la IA con `PUT /api/ia/clave` y PIN; en `afterAll` se borra (`/api/ia/clave/borrar`). Así no queda clave para otras specs.
+- `e2e/compras-boleta.spec.ts` (nuevo, parte 1). Backend real, con `POS_LLM=falso`, y reglas para toda la spec:
+  - **Clave de la IA (10).** En `beforeAll` se carga con `PUT /api/ia/clave` y PIN; en `afterAll` se borra (`/api/ia/clave/borrar`), para que no quede clave para otras specs. La clave es el literal constante `'clave-falsa-e2e-no-es-real'`: nunca sale de una variable de entorno.
+  - **Ninguna otra spec depende de `ia_sin_clave` (9).** El `grep` en `e2e/` y `src/` solo encuentra `src/lib/api.test.ts`, que es unitaria y no toca el backend. No hay estados iniciales que fijar.
+  - **Tope (10, AdD 8).** Se usa el de siempre (30 por día): no se sube ni se cambia la configuración. La spec hace **10 lecturas reales como máximo**, contadas en un comentario por paso. Todo lo que no necesita el backend real (espera, errores, estados del dibujo, datos hostiles) usa `page.route` con `route.fulfill`, sin `route.fetch`.
+  - **Foto única (AdD 8).** Cada prueba usa un PNG distinto: `pngUnico(n)` cambia un byte de un chunk auxiliar. La excepción es la prueba de foto repetida, que reusa a propósito el PNG de la compra ya guardada. Así, el hash de una prueba no da `ya_cargada` en otra.
   1. **`ComprasLeerBoleta`, `BoletaSubir` y `BoletaLista`.** Botón en la lista; «Leer boleta» deshabilitado sin foto o sin proveedor.
-  2. **`BoletaLeyendo`.** `page.route` demora la respuesta real (`route.fetch` + espera). Se ve la espera y el botón deshabilitado; un segundo clic no manda un segundo `POST` (se cuentan los pedidos).
+  2. **`BoletaLeyendo`.** `page.route` demora una respuesta armada con el fixture (sin lectura real). Se ve la espera y el botón deshabilitado; un segundo clic no manda un segundo `POST` (se cuentan los pedidos).
   3. **Los cinco errores.** Con `page.route` (409, 429, 503 y 400) se ven el texto exacto, el tono, «Cargar a mano» cuando corresponde y «Leer boleta» deshabilitado en los ámbar.
   4. **GIF local.** Se ve el error y no sale ningún `POST`.
 - La foto de prueba es un PNG chico que se arma en la spec con un `Buffer`. No hay archivos binarios nuevos.
@@ -230,10 +239,23 @@ Detalle de `LeerBoleta.svelte`:
 `lib/boleta.ts` tiene estas funciones:
 - `estadoInicial(lectura, hoy, clave)`. Solo arranca tildada una línea que no es dudosa, es tildable y tiene producto y propuesta: **las dudosas nunca se pretildan** (CP-17).
 - `bloqueada(estado, i)`. Una línea está bloqueada si viene con `tildable:false` y nadie la corrigió. Después de editarla, se vuelve a evaluar: está bloqueada si es pesable por pack o si otra línea tiene el mismo producto.
-- `puedeTildar`: no bloqueada, con producto y con propuesta completa.
+- `estadoRevision(linea)`: `al_dia`, `pendiente` o `fallo`. Pasa a `pendiente` al pedir `revisarCostos` y vuelve a `al_dia` o `fallo` solo con la respuesta del pedido más reciente de esa línea. Cada línea lleva un contador de pedidos y las respuestas viejas se descartan (AdD 3).
+- `puedeTildar`: no bloqueada, con producto, con propuesta completa y con la revisión `al_dia`. Con `pendiente` o `fallo` la línea no se puede tildar y se destilda si estaba tildada.
 - `tildar`: rechaza las bloqueadas.
-- `motivosVigentes`: saca los motivos resueltos. `sin_cruce`, `ambiguo` y `codigo_sin_nombre` se resuelven al elegir producto. `sin_costo`, `sin_cantidad`, `pack_invalido`, `confianza_baja` y `factor_sospechoso` se resuelven con «Listo» en Editar. `repetido` se resuelve sin duplicado. `variacion_grande` sale de la revisión vigente.
-- `elegirProducto`: destilda la línea. `editarLinea` toma la `LineaBorrador` de `armarLinea` y destilda la línea.
+- `motivosVigentes(estado, i)` (AdD 4). Sale de esta tabla y nada más:
+  | Motivo | Está vigente mientras… |
+  | :--- | :--- |
+  | `sin_cruce`, `ambiguo`, `codigo_sin_nombre` | el Dueño no eligió un producto (`elegirProducto`) |
+  | `sin_costo` / `sin_cantidad` | la propuesta no tiene costo o cantidad |
+  | `pack_invalido` | el producto es PESABLE y el modo es `PACK` |
+  | `repetido` | otra línea tiene el mismo `producto_id` |
+  | `variacion_grande` / `factor_sospechoso` | **siempre según la revisión vigente** (la última `al_dia`): ni «Listo» ni ninguna otra acción los borra; desaparecen solo si una revisión nueva los trae en `false` |
+  | `confianza_baja` | `editadaDeVerdad` es falso |
+
+  `editadaDeVerdad` se pone en verdadero solo con un «Listo» cuyo resultado (modo, cantidad, costo, packs, unidades por pack) **difiere** de la propuesta leída, o con un `elegirProducto` que cambie el producto. Un «Listo» sin cambios no cambia nada.
+- `abrirEdicion(linea)` (AdD 5). Con `pack_invalido` vigente, abre en «Por unidad» con cantidad y costo vacíos. En los demás casos, abre con la propuesta (`centavosAEntrada`).
+- `elegirProducto(estado, i, producto)` (AdD 6). Destilda la línea y vuelve a validar la propuesta con `armarLinea(producto, campos de la propuesta)` contra el tipo del producto elegido. Si `armarLinea` falla (por ejemplo, PACK sobre un pesable, o un precio libre), la propuesta queda incompleta (`propuesta: null`), la línea no se puede tildar y el motivo es el error de `armarLinea`, a corregir con Editar. Después pide `revisarCostos`.
+- `editarLinea`. Toma la `LineaBorrador` de `armarLinea`, destilda la línea y pide `revisarCostos`.
 - `totalTildadas` y `contarTildadas`.
 - `pedidoConfirmarBoleta(estado, { aceptarNumeroRepetido, aceptarBoletaRepetida })`. Tiene las validaciones de `pedidoCompra` («Elegí el proveedor.», «Poné la fecha.») y, sin tildadas, «Tildá al menos un producto.». Ver la decisión 3.
 - `esLaMismaConfirmacion`.
@@ -251,7 +273,7 @@ Detalle de `LeerBoleta.svelte`:
 - Con `descartadas > 0`, el aviso ámbar «N renglones no se pudieron leer.» (`boleta-descartadas`). Con `ya_cargada`, el aviso «Esta foto ya se cargó como compra.» con «Ver compra» (`boleta-ya-cargada`, href `#/compras/<compra_id>`).
 - En la revisión no hay precio sugerido ni «Cambiar precio» (decisión de diseño 8).
 
-**Revisión al editar.** Después de «Listo» o de elegir un producto, se pide `revisarCostos` para esa línea y se reemplaza su `revision`, para que el chip no quede viejo. Si el pedido falla, la línea queda sin chip; no bloquea.
+**Revisión al editar (AdD 3).** Después de «Listo» o de elegir un producto, se pide `revisarCostos` para esa línea y se reemplaza su `revision`, para que el chip no quede viejo. Mientras el pedido está pendiente, la casilla queda deshabilitada. Si falla, la línea muestra «No se pudo comparar el costo. Reintentá.» (`boleta-revision-fallo`) con el botón «Reintentar» (`boleta-revision-reintentar`) y no se puede tildar hasta que vuelva una respuesta. Las respuestas viejas se descartan por línea.
 
 **Pruebas que fallan primero (tanda 2):**
 - `src/lib/boleta.test.ts` (CP-17, RF-41):
@@ -259,14 +281,18 @@ Detalle de `LeerBoleta.svelte`:
   - `tildar` no tilda una bloqueada;
   - un pesable con pack sigue bloqueado y pasa a «Por unidad» al desbloquearse;
   - el repetido se desbloquea al cambiarle el producto;
-  - `motivosVigentes` después de cada corrección;
+  - `motivosVigentes` con la tabla completa: un «Listo» sin cambios conserva `confianza_baja`, `factor_sospechoso` y `variacion_grande`; un «Listo» con otro costo borra `confianza_baja`, pero `factor_sospechoso` se queda hasta que una revisión nueva lo traiga en `false` (AdD 4);
+  - con `pack_invalido`, `abrirEdicion` da modo `UNIDAD` con cantidad y costo vacíos (AdD 5);
+  - `elegirProducto` de un pesable sobre una propuesta PACK deja la propuesta en null y `puedeTildar` en false; con un NORMAL la conserva (AdD 6);
+  - con la revisión `pendiente` o `fallo`, `puedeTildar` da false y se destilda la línea; una respuesta vieja que llega después de una nueva se ignora (AdD 3);
   - `totalTildadas` = suma de `importeLinea` de las tildadas (39600 + 19200 = 58800);
   - **`pedidoConfirmarBoleta` nunca manda una línea sin tildar ni una `tildable:false` sin corregir, aunque se fuerce `tildada: true` en el estado**;
   - el modo `PACK` manda `packs`, `unidades_por_pack` y `costo_pack_centavos`;
-  - el pedido no tiene `pedido_id` y la clave es la del estado.
+  - el pedido no tiene `pedido_id` y la clave es la del estado;
+  - `aceptarNumeroRepetido` vuelve a false al cambiar el proveedor, el número o la fecha, y `aceptarBoletaRepetida` al cambiar la lectura; sin cambios, se conservan (AdD 7).
 - `e2e/compras-boleta.spec.ts` (parte 2):
-  5. **CP-17 con el backend real** (lectura fija del falso). La línea de «Jamón cocido» (confianza 60) tiene `data-estado="dudosa"`, fondo ámbar y casilla sin tildar. Ninguna dudosa arranca tildada. Leer no cambia ningún costo (`productoAPI`).
-  6. **`BoletaRevision` y `BoletaDescartadas`.** Con `page.route` sobre la respuesta real (`route.fetch` y se reemplazan `lineas` por las 7 del dibujo; token y clave reales), se ven:
+  5. **CP-17 con el backend real** (lectura fija del falso; lectura real 1). La línea de «Jamón cocido» (confianza 60) tiene `data-estado="dudosa"`, fondo ámbar y casilla sin tildar. Ninguna dudosa arranca tildada. Leer no cambia ningún costo (`productoAPI`).
+  6. **`BoletaRevision` y `BoletaDescartadas`.** Con `page.route` (`route.fulfill` del fixture de las 7 líneas del dibujo, con `lecturas_restantes_hoy: 27` fijo, sin lectura real) se ven:
      - los 7 estados y sus motivos;
      - las bloqueadas deshabilitadas;
      - «Subió 15%» y «Antes $1.000» en el aceite;
@@ -276,13 +302,15 @@ Detalle de `LeerBoleta.svelte`:
   8. **«+ Nuevo producto».** Abre el alta con el código leído y, al crear, el producto queda asignado.
   9. **`BoletaEditarLinea`.** El queso pasa de pack a «Por unidad» y deja de estar bloqueado. La Coca con 2 packs × 8 a $9.600 da «Cada unidad: $1.200». Un costo inválido muestra el texto de `armarLinea`. Después de «Listo» sale un `POST /api/compras/revisar-costos`.
   10. **`BoletaYaCargada`** (se arma en la tanda 3, cuando ya hay compra).
+  10b. **Datos hostiles (CP-54, RN-24; AdD 10).** Con `page.route`, una línea trae `descripcion` y `precio_texto` = `'<img src=x onerror=window.__xss=1>'`. Se ven como texto literal en la fila (`toHaveText`), no hay ningún `img` dentro de `revision-boleta` y `window.__xss` queda `undefined`.
+  10c. **Revisión que falla (AdD 3).** `page.route` devuelve un 500 en `revisar-costos`: se ve «No se pudo comparar el costo. Reintentá.», la casilla está deshabilitada y «Reintentar», ya sin la ruta, la habilita.
 
 ### Tanda 3: guardar y alertas de la boleta
 | Archivo | Cambio |
 | :--- | :--- |
 | `src/components/compras/LeerBoleta.svelte` | «Guardar compra» hace `confirmar` (`guardando`, clave estable). Cada respuesta tiene su manejo; el detalle va abajo. |
 | `src/components/compras/ModalBoletaRepetida.svelte` (nuevo) | `BoletaRepetida`: `MarcoModal` «Foto repetida» con el mensaje del backend, «Volver» y «Guardar igual». No muestra la compra anterior (decisión del Dueño 5). |
-| `src/stores/compra.svelte.ts` | `compraGuardada`: datos de un solo uso, que `DetalleCompra` consume al montar si coincide el id. Guarda `{ id, origen: 'boleta' \| 'mano', alertasCosto, avisoFoto, pesables: productoId[] }`. Las alertas no se guardan en el backend (decisión 3 del plan). |
+| `src/stores/compra.svelte.ts` | `compraGuardada`, con `{ id, origen: 'boleta' \| 'mano', alertasCosto, avisoFoto, pesables: productoId[], alertasNoDisponibles: boolean }`. `DetalleCompra` lo muestra mientras el id coincida (AdD 1). Se limpia solo con «Volver a la lista» (o la miga «Compras»), con «Leer otra boleta» o «Cargar otra», o al guardar otra compra. Ir a «Cambiar precio» y volver a `#/compras/<id>` conserva las alertas. Las alertas no se guardan en el backend (decisión 3 del plan). |
 | `src/components/compras/AlertasCosto.svelte` (nuevo) | «Alertas de costo» (`alertas-costo`), con una tarjeta por alerta (`alerta-costo`). El detalle va abajo. |
 | `src/lib/costoVista.ts` (nuevo) | `alertaVisible(rev)` (`alerta_costo \|\| margen_bajo`, con costo nuevo > 0), `detalleAlerta(rev, pesable)` y `textoPreciosVistaPrevia(rev, pesable)` («Precio $1.300 · Sugerido $1.500»). Sin precio o sin sugerido, se omite esa parte. |
 | `src/components/compras/DetalleCompra.svelte` | Si hay `compraGuardada` para ese id, se ve lo del detalle de abajo. Sin esos datos, el detalle queda como hoy. |
@@ -290,6 +318,7 @@ Detalle de `LeerBoleta.svelte`:
 
 Respuestas de `confirmar` en `LeerBoleta.svelte`:
 - **201 o 200 iguales:** se guarda `compraGuardada`, se descarta la boleta y se navega a `#/compras/<id>`.
+- **Un 200 de repetición trae `alertas_costo: []` (AdD 2).** Las alertas se arman con `alertasDesdeRevisiones` (`lib/costoVista.ts`) a partir de las revisiones vigentes del store de la boleta: las de las líneas enviadas que cumplen `alertaVisible`. Si a alguna línea enviada le falta una revisión `al_dia`, no se muestran tarjetas sueltas: va `alertasNoDisponibles: true` y el detalle muestra el aviso ámbar «No se pudieron mostrar las alertas de costo.» (`alertas-no-disponibles`). En la compra a mano se hace lo mismo con las revisiones de la vista previa.
 - **200 distinto:** aviso de `BoletaErrorYaCargada` con «Ver compra».
 - **409 `numero_repetido`:** reusa `ModalNumeroRepetido`, y «Guardar igual» manda `aceptar_numero_repetido: true`.
 - **409 `boleta_repetida`:** abre `ModalBoletaRepetida`, y «Guardar igual» manda `aceptar_boleta_repetida: true`. Se mantiene la otra aceptación.
@@ -315,17 +344,19 @@ Con `compraGuardada`, `DetalleCompra.svelte` muestra:
   - `alertaVisible`: alerta, margen bajo, ninguna, y costo nuevo 0 da false;
   - `detalleAlerta` con y sin precio o sugerido, y pesable con «/kg»;
   - con el fixture de alerta 100000→115000, `textoVariacion` da «Subió 15%».
-- `src/lib/boleta.test.ts` (suma): `esLaMismaConfirmacion`, y las dos aceptaciones se conservan entre reintentos.
-- `e2e/compras-boleta.spec.ts` (parte 3). Con el backend real, la lectura se reescribe con `route.fetch` para que apunte a **productos propios de la spec**, con nombres «… Boleta E2E», y no toque el catálogo de otras specs. Confirmar es real.
+- `src/lib/boleta.test.ts` (suma): `esLaMismaConfirmacion`; las dos aceptaciones se conservan entre reintentos sin cambios.
+- `src/lib/costoVista.test.ts` (suma): `alertasDesdeRevisiones`. Con todas las revisiones `al_dia` da las tarjetas; con una faltante da `alertasNoDisponibles` (AdD 2).
+- `src/stores/compra.svelte.test.ts` (nuevo): `compraGuardada` sobrevive a otra ruta y vuelve con el mismo id; se limpia con «Volver a la lista» y al guardar otra (AdD 1).
+- `e2e/compras-boleta.spec.ts` (parte 3). Con el backend real, la lectura se reescribe con `route.fetch` para que apunte a **productos propios de la spec**, con nombres «… Boleta E2E», y no toque el catálogo de otras specs. Confirmar es real. Las lecturas reales de los pasos 11 a 17 son las 2 a 6 (en total, como máximo 10).
   11. **HU-12 y RF-72: `BoletaGuardada`.** Se tildan las buenas y una dudosa, y se guarda. El cuerpo del `POST /api/compras/boleta/confirmar` (`waitForRequest`) trae **solo** los `producto_id` tildados, con `clave_solicitud` y `boleta_token` de la lectura. Se navega a `#/compras/<id>` con «Compra guardada.».
-     - Las tarjetas de alerta tienen «Subió 15,05%», que coincide con los fideos de `TestAPIBoleta`, y «! Margen bajo» en la yerba. «Cambiar precio» lleva a `#/productos/<id>`.
+     - Las tarjetas de alerta tienen «Subió 15,05%», que coincide con los fideos de `TestAPIBoleta`, y «! Margen bajo» en la yerba. «Cambiar precio» lleva a `#/productos/<id>`. **AdD 1:** al volver con «Atrás» del navegador a `#/compras/<id>`, las tarjetas siguen ahí; con «Volver a la lista» y volviendo a entrar a la compra, ya no están.
      - Los costos cambiaron (`productoAPI`) y el precio de venta no.
   12. **`BoletaGuardadaSinAlertas`.** Líneas sin alerta: no se ve `alertas-costo`.
   13. **`BoletaYaCargada` y `BoletaRepetida`.** Se relee la misma foto (real): sale «Esta foto ya se cargó como compra.» y «Ver compra». Guardar devuelve un 409 real, se ve el modal y «Volver» no manda nada. «Guardar igual» manda `aceptar_boleta_repetida: true` con la misma clave y hay 2 compras.
   14. **Doble envío.** Un `dblclick` en «Guardar compra» manda un solo `POST` y deja una sola compra.
-  15. **Reintento.** `page.route` deja pasar el primer `confirmar` al backend (`route.fetch`) y corta la respuesta (`route.abort`). Se ve el error y la revisión sigue. «Guardar compra» de nuevo manda la **misma** `clave_solicitud`, da 200 y navega. Hay una sola compra.
+  15. **Reintento.** `page.route` deja pasar el primer `confirmar` al backend (`route.fetch`) y corta la respuesta (`route.abort`). Se ve el error y la revisión sigue. «Guardar compra» de nuevo manda la **misma** `clave_solicitud`, da 200 (con `alertas_costo: []`) y navega. Hay una sola compra y **se ve la tarjeta de alerta de los fideos**, armada con las revisiones del store (AdD 2).
   16. **`BoletaVencida` y `BoletaErrorYaCargada`.** `page.route` devuelve 410 y 409: se ven los textos, el botón y Guardar deshabilitado.
-  17. **`BoletaGuardadaAvisoFoto`.** `route.fetch` sobre el `confirmar` real, más `aviso_foto`: se ve el aviso ámbar en lugar del de éxito.
+  17. **`BoletaGuardadaAvisoFoto`.** `route.fulfill` con una respuesta armada a partir de la del paso 11, más `aviso_foto`: se ve el aviso ámbar en lugar del de éxito.
 
 ### Tanda 4: compra a mano con alertas
 | Archivo | Cambio |
@@ -342,6 +373,7 @@ Con `compraGuardada`, `DetalleCompra.svelte` muestra:
 - **`e2e/compras.spec.ts` (se ajusta).** Las pruebas que esperaban seguir en el formulario después de «Compra guardada.» (l. 137, 205 y 220) ahora lo ven en el detalle; `volverALista` (por la miga) sigue sirviendo. El doble clic (l. 204) sigue dando una sola compra y el conflicto (l. 320–335) no cambia.
 
 ### Tanda 5: aviso de ofertas bajo el piso (CP-60). Espera a que T-PC5-01 esté en `main`
+- **Si T-PC5-01 no llegó a `main` (Dueño delegado, 2):** se integran las tandas 0 a 4 y la tarea queda «cerrada salvo [Frontend]», sin tilde. Las tandas 5 y 6 se anotan en `FRONTEND-PENDIENTE.md` y faltan en los dibujos (diferencia 8).
 - **Por qué espera.** T-PC5-01 (zona `pantalla-ofertas`, en F4) crea `lib/ofertasApi.ts`, `stores/ofertasAlertas.svelte.ts`, la ruta `#/ofertas` y `hrefGestion('ofertas')`. Hacerlo antes sería duplicar ese cliente o apuntar a una ruta que hoy cae en la caja.
 - **`src/components/compras/AvisoOfertasBajoPiso.svelte` (nuevo).** Al montar, llama a `ofertasAlertas.cargar()`, que también refresca el contador de la barra. Con `cantidad > 0` muestra el aviso ámbar «! 1 oferta está bajo el piso.» o «N ofertas están bajo el piso.» (`aviso-ofertas-bajo-piso`) con «Ver ofertas» (`hrefGestion('ofertas')`). Si falla, no muestra nada. Dice «está» y no «quedó» (decisión de diseño 7).
 - **`DetalleCompra.svelte`.** Lo monta solo con `compraGuardada`, sea boleta o compra a mano.
@@ -364,15 +396,16 @@ Se conservan `compra-detalle`, `compra-detalle-linea`, `compra-detalle-total`, `
 1. **`ComprasLeerBoleta`:** la tarjeta «A pagar» y la columna «Estado» («✓ Pagada», «A pagar») no existen en `main` y no son de esta tarea. Solo se suma el botón.
 2. **«Sacar con la webcam»** no se ve hasta la tanda 6 (depende de T-PC5-04, que todavía no está en `main`). Se anota en `FRONTEND-PENDIENTE.md`.
 3. **La vista previa de la foto** es un `data:` URL por la CSP. Se ve igual.
-4. **Las alertas y el aviso de foto** se ven solo al llegar desde «Guardar»: si se recarga o se entra después, el detalle queda como hoy, porque las alertas no se guardan (decisión 3). Fuera de ese momento, el detalle tampoco suma «kg» a los pesables.
-5. **El porcentaje con decimales** («Subió 15,05%») cuando el backend no da un entero. Los dibujos usan enteros.
+4. **Las alertas y el aviso de foto** se ven desde «Guardar» y mientras se vuelva a la misma compra sin pasar por la lista (AdD 1). Si se recarga la página o se entra desde la lista, el detalle queda como hoy, porque las alertas no se guardan (decisión 3). Fuera de ese momento, el detalle tampoco suma «kg» a los pesables.
+5. **El porcentaje con decimales** («Subió 15,05%») cuando `variacion_pb` no es múltiplo de 100, como los fideos de la lectura fija. Los dibujos usan enteros; HU-20 da «Subió 15%».
 6. **Estados sin dibujo propio**, que reusan el patrón más cercano:
    - `leyendo_boleta` y los proveedores (`BoletaErrorFoto` sin limpiar la foto);
    - `boleta_no_existe` (`BoletaVencida`);
    - un 200 con otros datos (`BoletaErrorYaCargada`);
    - «Queda 1 lectura hoy.» y «1 renglón no se pudo leer.» (plurales).
 7. Las insignias de la barra lateral, «Sesión» y las cifras de las tarjetas dependen de la base: no se fuerzan, salvo en las capturas con `page.route`.
-8. Lo que encuentre el comparador (`disenador`, trabajo C) se corrige o se lista en `ESTADO.md` → «Diferencias con el lienzo».
+8. **Falta el aviso de ofertas** («! 1 oferta está bajo el piso.» con «Ver ofertas») en `BoletaGuardada` y `CompraGuardadaAlertas`, mientras la tanda 5 espere a T-PC5-01 (precisión 2 del Dueño delegado).
+9. Lo que encuentre el comparador (`disenador`, trabajo C) se corrige o se lista en `ESTADO.md` → «Diferencias con el lienzo».
 
 ### Verificación por tanda y revisores
 - **Tanda 0:** `go test` de los paquetes tocados y `make lint`.
