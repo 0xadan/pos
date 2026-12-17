@@ -250,7 +250,7 @@ test('ofertas: HU-11 CP-60 la lista muestra el aviso de piso, el contador, las m
   ])
   const fila = (id: number) => page.locator(`[data-testid="oferta-fila"][data-id="${id}"]`)
   await expect(fila(1).getByTestId('oferta-margen')).toHaveText('20,6 %')
-  await expect(fila(2).getByTestId('oferta-margen')).toHaveText('17,3 %')
+  await expect(fila(2).getByTestId('oferta-margen')).toHaveText('17,34 %')
   await expect(fila(3).getByTestId('oferta-margen')).toHaveText('10 %')
   // Marcas: «! Bajo el piso» gana sobre «Costo estimado»; los fideos están en alertas.
   await expect(fila(3).getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'bajo-piso')
@@ -768,6 +768,13 @@ test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro
     await expect(page.getByTestId('oferta-precio')).toHaveValue('900')
     expect(await tonosError(page)).toBe(antes + 2) // un tono de error = 2 osciladores
     expect(posts.n(), 'el Enter de la ráfaga no envía el formulario').toBe(0)
+
+    // 2b) con el foco en el título: la ráfaga + Enter deja el valor intacto y no manda ningún pedido.
+    await page.getByTestId('oferta-titulo').fill('Título intacto')
+    await page.getByTestId('oferta-titulo').focus()
+    await escanearConLector(page, p.ean)
+    await expect(page.getByTestId('oferta-titulo')).toHaveValue('Título intacto')
+    expect(posts.n(), 'la ráfaga en el título no envía nada').toBe(0)
 
     // 3) con «¿Terminar la oferta?» abierto: nada cambia y no se manda /finalizar.
     await irAFicha(page, o.id)

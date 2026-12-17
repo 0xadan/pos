@@ -15,8 +15,10 @@
     grande?: boolean
     /** Sin rótulo y sin recuadro propio: el campo de cantidad de una fila de producto. */
     derecha?: boolean
+    /** Mensaje de error del campo: lo marca con aria-invalid y lo muestra debajo. */
+    error?: string | null
   }
-  let { id, etiqueta, valor = $bindable(), testid, prefijo, sufijo, disabled = false, tipo = 'texto', inputmode = 'decimal', grande = false, derecha = false }: Props = $props()
+  let { id, etiqueta, valor = $bindable(), testid, prefijo, sufijo, disabled = false, tipo = 'texto', inputmode = 'decimal', grande = false, derecha = false, error = null }: Props = $props()
 </script>
 
 <div class="min-w-0">
@@ -33,10 +35,12 @@
         bind:value={valor}
         {disabled}
         {inputmode}
+        aria-invalid={error ? 'true' : undefined}
         autocomplete="off"
         data-testid={testid}
       />
       {#if sufijo}<span aria-hidden="true" class="num pl-[0.25em]">{sufijo}</span>{/if}
     </div>
+    {#if error}<p class="mt-1 text-[0.875em] font-semibold text-error" data-testid="{testid}-error">{error}</p>{/if}
   {/if}
 </div>

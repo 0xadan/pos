@@ -28,7 +28,7 @@
     tabindex="-1"
     data-testid="cruzada-agregar"
     disabled={bloqueada}
-    class="h-[3.5em] min-h-[56px] flex-none rounded-[10px] border border-current bg-white px-[1em] text-[0.875em] font-bold hover:brightness-95 disabled:opacity-60"
+    class="h-[3.5em] min-h-[56px] flex-none rounded-[10px] border border-current bg-superficie px-[1em] text-[0.875em] font-bold hover:brightness-95 disabled:opacity-60"
     onmousedown={sinFoco}
     onclick={onAgregar}>Agregar</button
   >
@@ -37,7 +37,7 @@
     tabindex="-1"
     data-testid="cruzada-cerrar"
     aria-label="Cerrar la oferta"
-    class="size-[2.75em] min-h-[48px] min-w-[48px] flex-none rounded-[8px] border-0 bg-transparent text-[1.1em] hover:bg-white/50"
+    class="size-[2.75em] min-h-[56px] min-w-[56px] flex-none rounded-[8px] border-0 bg-transparent text-[1.1em] hover:bg-superficie/50"
     onmousedown={sinFoco}
     onclick={onCerrar}>✕</button
   >

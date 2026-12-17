@@ -38,9 +38,9 @@ export function esAjusteOferta(it: Pick<ItemTicket, 'tipo' | 'ofertaId'>): boole
   return it.tipo === 'AJUSTE' && it.ofertaId != null
 }
 
-/** Orden de dibujo: cada ajuste de oferta pegado debajo de su línea; el resto conserva su orden. Descarta cantidad 0 (AD-8). */
+/** Orden de dibujo: cada ajuste de oferta pegado debajo de su línea; el resto conserva su orden. Descarta el AJUSTE anulado, de cantidad 0 (AD-8). */
 export function ordenarTicket(items: readonly ItemTicket[]): ItemTicket[] {
-  const vivos = items.filter((i) => i.cantidadMilesimas !== 0)
+  const vivos = items.filter((i) => !(i.tipo === 'AJUSTE' && i.cantidadMilesimas === 0))
   const ids = new Set(vivos.map((i) => i.id))
   const porLinea = new Map<number, ItemTicket[]>()
   const movidos = new Set<number>()

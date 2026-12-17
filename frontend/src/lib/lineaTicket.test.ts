@@ -90,6 +90,12 @@ describe('ordenarTicket (RF-84, AD-7)', () => {
   })
 })
 
+describe('ordenarTicket: AD-8 solo para el AJUSTE anulado', () => {
+  it('un ítem que no es AJUSTE con cantidad 0 se sigue dibujando', () => {
+    expect(ids(ordenarTicket([it_(1, { cantidadMilesimas: 0 }), it_(2, { tipo: 'AJUSTE', cantidadMilesimas: 0, productoId: null })]))).toEqual([1])
+  })
+})
+
 describe('controlesLinea de un ajuste de oferta (CP-59)', () => {
   // CP-59: sin ✕ ni «Quitar»: el descuento se quita solo al sacar el producto que lo da
   it('da «ninguno» para el ajuste de oferta y deja «quitar» para el del cajero', () => {

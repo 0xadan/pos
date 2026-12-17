@@ -18,3 +18,14 @@ Diff `6eedd0a1..HEAD` (solo `frontend/` y docs). Sin bloqueantes.
 ### revisor-dinero
 - IMPORTANTE: `cuerpoOferta` omite en silencio un porcentaje/importe/cantidad inválido (el backend usaría el margen por defecto). Validar antes de guardar y de simular.
 - MENOR: `textoMargenPb` trunca a un decimal; guard `seguro > precioNormal`; signo del AJUSTE en `CajaTicket`.
+
+### disenador (trabajo C, 23 pares en ../pos-rediseno/T-PC5-01/)
+- IMPORTANTE, marco compartido (fuera de esta tarea, a «Diferencias con el lienzo»): menú lateral verde `marca` con íconos; botón primario `marca` en vez de `tinta` (`app.css:380`). Cambia todas las pantallas de gestión: va con el pase de estilo Almacén del marco.
+- IMPORTANTE, de esta tarea: aviso ámbar con el filtro «bajo el piso» puesto; porcentaje del margen abajo en el simulador; precio de la ficha sin miles y chico; rótulo de la última fila sin evaluación según tipo; simulador conserva valores con un 409 solapada; ajuste pegado a su producto (sin borde entre los dos); rechazo neto ≤ 0 con el bloque de `CajaAvisos`; error de devolución con oferta debajo de la lista con borde e ícono.
+- MENOR: alto de filas, `border-current` en «Guardar igual · PIN», botones 52 px en productos, ✕ del aviso de solapada, tarjeta de cruzada no crece a 1920, captura de `OfertaTerminada` (combo) y del chip.
+- Deliberadas nuevas: «Cancelar» en «¿Terminar la oferta?» (AD-6); chips «Motivo» de la devolución (otra tarea); fechas con selector nativo.
+
+### revisor-pruebas (8 mutaciones Vitest, 2 sobrevivieron)
+- IMPORTANTE: AD-7 sin prueba del store (`ticket.svelte.test.ts`): sobrevivieron M2 (`seleccionPorDefecto` sin excluir AJUSTE) y M6 (`suprimirSeleccionado` vuelve a la fila 0).
+- IMPORTANTE: AD-1/AD-5 solo en e2e; AD-5 tiene que contar 1 PUT y 2 `/activar`.
+- MENOR: AD-3 con `producto_id` distinto sin prueba; `parsearPb` con más de 5 dígitos y «00,5».

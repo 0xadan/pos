@@ -518,7 +518,7 @@
         try {
           mult = multiplicadorComplemento(c.cantidadMilesimas)
         } catch {
-          abrirBusquedaCruzada()
+          abrirBusquedaCruzada(c.nombre)
           return
         }
         await ticket.agregarProductoPanel(c.productoId, mult)
@@ -526,7 +526,7 @@
       }
       // PESABLE (AD-3): se confirma que el PLU es del producto del aviso; si no, va la búsqueda.
       if (c.plu === null || !esCodigoPLU(String(c.plu))) {
-        abrirBusquedaCruzada()
+        abrirBusquedaCruzada(c.nombre)
         return
       }
       const res = await ticket.consultarCodigo(String(c.plu))
@@ -534,15 +534,17 @@
         if (!entrada.rechazarPesableSinPrecio(res.producto.precioKgCentavos)) entrada.abrirPesable({ ...res.producto, gramosIniciales: c.cantidadMilesimas })
       } else {
         ticket.estado.error = null
-        abrirBusquedaCruzada()
+        abrirBusquedaCruzada(c.nombre)
       }
     } finally {
       cruzadaBloqueada = false
       enfocarCampo()
     }
   }
-  function abrirBusquedaCruzada(): void {
+  // H3: la búsqueda se abre con el nombre del complemento ya escrito (y buscado).
+  function abrirBusquedaCruzada(texto: string): void {
     if (!busquedaAbierta) buscador.abrir('articulo')
+    buscador.escribir(texto)
   }
 
   // T-DIS-02: el botón de «En espera» hace lo mismo que F3 (con ítems) o que Q (ticket vacío con tickets en espera).

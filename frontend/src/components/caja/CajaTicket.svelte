@@ -211,7 +211,7 @@
             >
               <span aria-hidden="true"></span>
               <span data-testid="item-nombre" class="block min-w-0 truncate leading-[normal]">{it.descripcion}</span>
-              <span class="text-right font-bold tabular-nums">− {formatearPantalla(Math.abs(it.importeCentavos))}</span>
+              <span class="text-right font-bold tabular-nums">{it.importeCentavos < 0 ? '− ' : ''}{formatearPantalla(Math.abs(it.importeCentavos))}</span>
             </li>
           {:else}
           {@const seleccionado = it.id === seleccionadoId}

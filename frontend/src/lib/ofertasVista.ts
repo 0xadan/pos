@@ -49,14 +49,16 @@ export function subtitulo(o: Oferta): string {
   return `${TEXTO_TIPO[o.tipo]} · ${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
 }
 
-/** Porcentaje desde pb, truncado a un decimal con enteros: 2060 → «20,6 %», 1000 → «10 %», −50 → «−0,5 %». */
+/** Porcentaje desde pb con enteros: 2060 → «20,6 %», 1000 → «10 %», 825 → «8,25 %», −5 → «−0,05 %». */
 export function textoMargenPb(pb: number | null): string {
   if (pb === null) return '—'
   const abs = Math.abs(pb)
   const entero = Math.floor(abs / 100)
-  const decimal = Math.floor((abs % 100) / 10)
-  const signo = pb < 0 && (entero > 0 || decimal > 0) ? '−' : ''
-  return `${signo}${entero}${decimal > 0 ? `,${decimal}` : ''} %`
+  const resto = abs % 100
+  const signo = pb < 0 && abs > 0 ? '−' : ''
+  // Dos decimales solo si el segundo no es 0 (825 → «8,25»); si no, uno o ninguno.
+  const dec = resto === 0 ? '' : resto % 10 === 0 ? `,${resto / 10}` : `,${String(resto).padStart(2, '0')}`
+  return `${signo}${entero}${dec} %`
 }
 
 export function marca(o: Oferta, idsAlerta: readonly number[]): MarcaOferta | null {
@@ -204,6 +206,33 @@ function milesimasDe(i: ItemForm): number | null {
   return i.tipoProducto === 'PESABLE' ? n : n * 1000
 }
 
+export type CampoForm = 'cantidadMinima' | 'precio' | 'descuentoPesos' | 'descuentoPct' | 'margenMinimo' | 'cantidadItem'
+export interface CampoInvalido {
+  campo: CampoForm
+  mensaje: string
+}
+
+const cantidadMinimaValida = (t: string): boolean => /^\s*\d{1,6}\s*$/.test(t)
+
+/** Cada campo NO vacío que el backend no entendería: nada se omite en silencio. El margen vacío sí (usa el por defecto). */
+export function camposInvalidos(f: FormOferta): CampoInvalido[] {
+  const r: CampoInvalido[] = []
+  const lleno = (t: string) => t.trim() !== ''
+  if (f.tipo === 'CANTIDAD' && lleno(f.cantidadMinima) && !cantidadMinimaValida(f.cantidadMinima)) {
+    r.push({ campo: 'cantidadMinima', mensaje: 'Revisá la cantidad: solo números enteros.' })
+  }
+  if (f.tipo !== 'CRUZADA') {
+    if (lleno(f.precio) && parsearCentavos(f.precio) === null) r.push({ campo: 'precio', mensaje: 'Revisá el precio: hasta 2 decimales.' })
+  } else {
+    if (lleno(f.descuentoPesos) && parsearCentavos(f.descuentoPesos) === null) r.push({ campo: 'descuentoPesos', mensaje: 'Revisá el descuento en $: hasta 2 decimales.' })
+    if (lleno(f.descuentoPct) && parsearPb(f.descuentoPct) === null) r.push({ campo: 'descuentoPct', mensaje: 'Revisá el descuento en %: hasta 2 decimales.' })
+  }
+  if (lleno(f.margenMinimo) && parsearPb(f.margenMinimo) === null) r.push({ campo: 'margenMinimo', mensaje: 'Revisá el margen mínimo: hasta 2 decimales.' })
+  const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD'
+  if (!unAlaVez && f.items.some((i) => milesimasDe(i) === null)) r.push({ campo: 'cantidadItem', mensaje: 'Revisá las cantidades: enteras y de 1 en adelante.' })
+  return r
+}
+
 export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
   const unAlaVez = f.tipo === 'PRECIO' || f.tipo === 'CANTIDAD'
   const items = f.items.map((i) => ({
@@ -241,6 +270,7 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
 export function listoParaSimular(f: FormOferta): boolean {
   if (f.titulo.trim() === '' || f.desde === '' || f.hasta === '') return false
   if (f.items.some((i) => milesimasDe(i) === null)) return false
+  if (camposInvalidos(f).length > 0) return false
   const por = (rol: string) => f.items.filter((i) => i.rol === rol).length
   switch (f.tipo) {
     case 'PRECIO':
@@ -265,10 +295,13 @@ export interface FilaSimulador {
 
 export function filasSimulador(ev: EvaluacionOferta, tipo: TipoOferta): { filas: FilaSimulador[]; pie: string | null } {
   const seguro = ev.descuentoMaximoSeguroCentavos
+  // Misma cuenta que el backend usa en el 409 (backend/internal/ofertas/servicio/ofertas.go:203): un seguro mayor al
+  // precio normal no da un piso con sentido y se muestra «—».
+  const piso = ev.precioNormalCentavos - seguro
   const ultima: FilaSimulador =
     tipo === 'CRUZADA'
       ? { rotulo: 'Descuento máximo seguro', valor: seguro > 0 ? formatearPantalla(seguro) : '—' }
-      : { rotulo: 'Precio mínimo seguro', valor: seguro > 0 ? formatearPantalla(ev.precioNormalCentavos - seguro) : '—' }
+      : { rotulo: 'Precio mínimo seguro', valor: seguro > 0 && piso >= 0 ? formatearPantalla(piso) : '—' }
   return {
     filas: [
       { rotulo: 'Precio normal', valor: formatearPantalla(ev.precioNormalCentavos) },

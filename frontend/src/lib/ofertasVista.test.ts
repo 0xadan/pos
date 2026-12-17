@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest'
 import type { EvaluacionOferta, ItemOferta, Oferta } from './ofertasApi'
 import {
   cuerpoForzado,
+  camposInvalidos,
   cuerpoOferta,
   estadoVisible,
   filasSimulador,
@@ -135,18 +136,21 @@ describe('estadoVisible y subtitulo (dibujo Ofertas)', () => {
 
 describe('textoMargenPb', () => {
   // RNF-12: pb enteros, un decimal truncado con enteros (sin float).
-  it('2060 → «20,6 %», 1734 → «17,3 %», 1000 → «10 %», null → «—»', () => {
+  it('2060 → «20,6 %», 1734 → «17,34 %», 1000 → «10 %», null → «—»', () => {
     expect(textoMargenPb(2060)).toBe('20,6 %')
-    expect(textoMargenPb(1734)).toBe('17,3 %')
+    expect(textoMargenPb(1734)).toBe('17,34 %')
+    expect(textoMargenPb(825)).toBe('8,25 %')
+    expect(textoMargenPb(2065)).toBe('20,65 %')
     expect(textoMargenPb(1000)).toBe('10 %')
     expect(textoMargenPb(1820)).toBe('18,2 %')
     expect(textoMargenPb(2100)).toBe('21 %')
     expect(textoMargenPb(null)).toBe('—')
   })
   // AD-9: negativos (margen bajo costo) con signo menos, sin romper el truncado.
-  it('negativos: −50 → «−0,5 %»; −1666 → «−16,6 %»; 0 → «0 %»', () => {
+  it('negativos: −50 → «−0,5 %»; −5 → «−0,05 %»; −1666 → «−16,66 %»; 0 → «0 %»', () => {
     expect(textoMargenPb(-50)).toBe('−0,5 %')
-    expect(textoMargenPb(-1666)).toBe('−16,6 %')
+    expect(textoMargenPb(-5)).toBe('−0,05 %')
+    expect(textoMargenPb(-1666)).toBe('−16,66 %')
     expect(textoMargenPb(0)).toBe('0 %')
   })
 })
@@ -351,7 +355,35 @@ describe('listoParaSimular', () => {
   })
 })
 
+describe('camposInvalidos (dinero: nada se omite en silencio)', () => {
+  const ok = formCon({ tipo: 'CRUZADA', titulo: 'x', descuentoPesos: '420', hasta: '2026-12-31', margenMinimo: '8', items: [item(3, '1', 'DISPARADOR'), item(4, '1', 'COMPLEMENTO')] })
+  it('un formulario sano no tiene inválidos; el margen vacío se puede omitir', () => {
+    expect(camposInvalidos(ok)).toEqual([])
+    expect(camposInvalidos({ ...ok, margenMinimo: '' })).toEqual([])
+  })
+  it('margen «8,255» y «abc» se marcan y frenan el simulador', () => {
+    for (const m of ['8,255', 'abc']) {
+      const f = { ...ok, margenMinimo: m }
+      expect(camposInvalidos(f).map((c) => c.campo)).toEqual(['margenMinimo'])
+      expect(listoParaSimular(f)).toBe(false)
+    }
+    expect(camposInvalidos({ ...ok, margenMinimo: '8,255' })[0].mensaje).toBe('Revisá el margen mínimo: hasta 2 decimales.')
+  })
+  it('descuentos de la cruzada, cantidad mínima y cantidades de ítem inválidos', () => {
+    expect(camposInvalidos({ ...ok, descuentoPesos: '4x' }).map((c) => c.campo)).toEqual(['descuentoPesos'])
+    expect(camposInvalidos({ ...ok, descuentoPct: '1,234' }).map((c) => c.campo)).toEqual(['descuentoPct'])
+    const cant = formCon({ tipo: 'CANTIDAD', titulo: 'x', cantidadMinima: 'dos', precio: '3500', hasta: '2026-12-31', items: [item(9, '1', 'ITEM')] })
+    expect(camposInvalidos(cant).map((c) => c.campo)).toEqual(['cantidadMinima'])
+    const combo = formCon({ tipo: 'COMBO', titulo: 'x', precio: '100', hasta: '2026-12-31', items: [item(1, '0', 'ITEM'), item(2, '1', 'ITEM')] })
+    expect(camposInvalidos(combo).map((c) => c.campo)).toEqual(['cantidadItem'])
+  })
+})
+
 describe('filasSimulador', () => {
+  it('seguro mayor al precio normal (mismo cálculo que el 409 del backend) → «—»', () => {
+    const base = { precioNormalCentavos: 10_000, precioOfertaCentavos: 9_000, costoTotalCentavos: 5_000, costoEstimado: false, margenSinOfertaCentavos: 5_000, margenRequeridoCentavos: 500, descuentoMaximoSeguroCentavos: 20_000, ventasExtraCada100: null } as unknown as EvaluacionOferta
+    expect(filasSimulador(base, 'PRECIO').filas.at(-1)?.valor).toBe('—')
+  })
   const ev = (fixture.oferta.evaluacion as Record<string, unknown>)
   const evFixture: EvaluacionOferta = {
     precioNormalCentavos: Number(ev.precio_normal_centavos),

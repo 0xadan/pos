@@ -2,18 +2,16 @@
   // Ofertas del Dueño (T-PC5-01 tandas 1 y 2; HU-11, RF-14, RN-25, RN-21, RN-15). Subrutas: '#/ofertas' (lista),
   // '#/ofertas/nueva' y '#/ofertas/<id>' (ficha). Vedada al Cajero (RN-21): sin el Dueño cargado no se monta nada, así que
   // no se pide la API de ofertas (AD-12); si la sesión pasa a Cajero con la ficha abierta, se desmonta. Lector (RN-15): solo
-  // llena el buscador de productos de la ficha; en cualquier otro lado se ignora con sonido de error.
+  // llena el buscador de productos de la ficha; en cualquier otro lado se ignora.
   import { onMount } from 'svelte'
   import FichaOferta from '../components/ofertas/FichaOferta.svelte'
   import ListaOfertas from '../components/ofertas/ListaOfertas.svelte'
-  import { crearAudioWeb } from '../lib/audio'
   import { operador } from '../stores/operador.svelte'
   import { ruta } from '../stores/ruta.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
 
-  const audio = crearAudioWeb()
   let ficha = $state<ReturnType<typeof FichaOferta>>()
 
   // Dueño cargado; si el operador no se pudo leer (sin conexión), se deja pasar y el backend decide.
@@ -34,7 +32,7 @@
       contexto: () => null,
       alLeer: (codigo) => {
         if (sub.tipo === 'ficha' && ficha) ficha.leer(codigo)
-        else audio.error()
+        // En la lista no se hace nada con el lector (plan).
       },
     })
   })

@@ -14,6 +14,7 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { EvaluacionOferta, Oferta, TipoOferta } from '../../lib/ofertasApi'
   import {
+    camposInvalidos,
     cuerpoForzado,
     cuerpoOferta,
     estadoVisible,
@@ -325,8 +326,23 @@
     errorGuardar = mensajeDe(e)
   }
 
+  // Un campo escrito que el backend no entendería no se omite en silencio: no se envía nada y se marca el campo.
+  let intentoInvalido = $state(false)
+  const invalidos = $derived(intentoInvalido ? camposInvalidos(form) : [])
+  const errorDe = (c: string): string | null => invalidos.find((x) => x.campo === c)?.mensaje ?? null
+  $effect(() => {
+    if (intentoInvalido && camposInvalidos(form).length === 0) intentoInvalido = false
+  })
+
   async function guardar(destino: Destino): Promise<void> {
     if (enVuelo) return
+    const malos = camposInvalidos(form)
+    if (malos.length > 0) {
+      intentoInvalido = true
+      ok = false
+      errorGuardar = malos[0].mensaje
+      return
+    }
     enVuelo = true
     errorGuardar = null
     ok = false
@@ -450,16 +466,16 @@
 
       <div class="grid grid-cols-3 gap-[1em]">
         {#if form.tipo === 'CANTIDAD'}
-          <CampoOferta id="oferta-cantidad-minima" etiqueta="Cantidad" bind:valor={form.cantidadMinima} testid="oferta-cantidad-minima" inputmode="numeric" disabled={congelado} />
+          <CampoOferta id="oferta-cantidad-minima" etiqueta="Cantidad" bind:valor={form.cantidadMinima} testid="oferta-cantidad-minima" error={errorDe('cantidadMinima')} inputmode="numeric" disabled={congelado} />
         {/if}
         {#if form.tipo === 'CRUZADA'}
-          <CampoOferta id="oferta-descuento-pesos" etiqueta="Descuento en $" bind:valor={form.descuentoPesos} testid="oferta-descuento-pesos" prefijo="$" disabled={congelado} />
-          <CampoOferta id="oferta-descuento-pct" etiqueta="Descuento en %" bind:valor={form.descuentoPct} testid="oferta-descuento-pct" sufijo="%" disabled={congelado} />
-          <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" sufijo="%" disabled={congelado} />
+          <CampoOferta id="oferta-descuento-pesos" etiqueta="Descuento en $" bind:valor={form.descuentoPesos} testid="oferta-descuento-pesos" error={errorDe('descuentoPesos')} prefijo="$" disabled={congelado} />
+          <CampoOferta id="oferta-descuento-pct" etiqueta="Descuento en %" bind:valor={form.descuentoPct} testid="oferta-descuento-pct" error={errorDe('descuentoPct')} sufijo="%" disabled={congelado} />
+          <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
         {:else}
-          <CampoOferta id="oferta-precio" etiqueta="Precio de la oferta" bind:valor={form.precio} testid="oferta-precio" prefijo="$" disabled={congelado} />
+          <CampoOferta id="oferta-precio" etiqueta="Precio de la oferta" bind:valor={form.precio} testid="oferta-precio" error={errorDe('precio')} prefijo="$" disabled={congelado} />
           {#if form.tipo !== 'CANTIDAD'}
-            <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" sufijo="%" disabled={congelado} />
+            <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
           {/if}
         {/if}
       </div>
@@ -467,7 +483,7 @@
         <CampoOferta id="oferta-desde" etiqueta="Desde" bind:valor={form.desde} testid="oferta-desde" tipo="fecha" disabled={congelado} />
         <CampoOferta id="oferta-hasta" etiqueta="Hasta" bind:valor={form.hasta} testid="oferta-hasta" tipo="fecha" disabled={soloLectura} />
         {#if form.tipo === 'CANTIDAD'}
-          <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" sufijo="%" disabled={congelado} />
+          <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
         {/if}
       </div>
     </section>
