@@ -11,3 +11,9 @@ export function pasoBarra(monto: number, total: number): number {
   // monto * 2 * PASOS_BARRA cabe en un entero seguro para importes de hasta 10^10 centavos.
   return Math.floor((monto * 2 * PASOS_BARRA + total) / (2 * total))
 }
+
+/** Escala fija del ancho de las barras (0 a PASOS_BARRA, de a 5 %): clases literales para que Tailwind las vea. */
+export const ANCHOS_BARRA: readonly string[] = [
+  'w-0', 'w-[5%]', 'w-[10%]', 'w-[15%]', 'w-[20%]', 'w-[25%]', 'w-[30%]', 'w-[35%]', 'w-[40%]', 'w-[45%]', 'w-[50%]',
+  'w-[55%]', 'w-[60%]', 'w-[65%]', 'w-[70%]', 'w-[75%]', 'w-[80%]', 'w-[85%]', 'w-[90%]', 'w-[95%]', 'w-full',
+]

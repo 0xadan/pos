@@ -48,6 +48,8 @@
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalInformeControl from '../components/ModalInformeControl.svelte'
+  import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
+  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import VentanaPin from '../components/marco/VentanaPin.svelte'
@@ -197,6 +199,7 @@
   let modalAjusteRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -631,6 +634,7 @@
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informeControl': return modales.cerrarInformeControl()
+      case 'rentabilidad': return modales.cerrarRentabilidad()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -652,6 +656,12 @@
     }
   }
 
+  // T-PC5-06: «Cargar comisiones» del aviso de Rentabilidad cierra el modal y lleva a Configuración › Cuentas de cobro.
+  function cargarComisionesDesdeRentabilidad(): void {
+    modales.cerrarRentabilidad()
+    window.location.hash = hrefSeccionConfiguracion('cuentas-de-cobro')
+  }
+
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
@@ -660,6 +670,7 @@
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informeControl': return await modalInformeControlRef?.confirmar()
+      case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -824,6 +835,8 @@
         { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
         // T-PC4-05 (RF-76, HU-19): sin tecla; solo Dueño (RN-21: la ruta está vedada al Cajero).
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
+        // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
         { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
       ],
@@ -1477,6 +1490,14 @@
 
 {#if modales.informeControlAbierto}
   <ModalInformeControl bind:this={modalInformeControlRef} onCerrar={modales.cerrarInformeControl} />
+{/if}
+
+{#if modales.rentabilidadAbierto}
+  <ModalRentabilidad
+    bind:this={modalRentabilidadRef}
+    onCerrar={modales.cerrarRentabilidad}
+    onCargarComisiones={cargarComisionesDesdeRentabilidad}
+  />
 {/if}
 
 {#if modales.operadorAbierto}
