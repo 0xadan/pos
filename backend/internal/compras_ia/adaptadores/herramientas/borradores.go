@@ -237,7 +237,7 @@ func proponerOferta(d Dependencias) dominio.Herramienta {
 
 func armarCartel(d Dependencias) dominio.Herramienta {
 	return nueva(dominio.HerrArmarCartel,
-		"Arma los textos del cartel de una oferta (cualquier estado) . No escribe nada.",
+		"Arma los textos del cartel de una oferta (cualquier estado). No escribe nada.",
 		[]dominio.Parametro{{Nombre: "oferta_id", Descripcion: "id de la oferta", Tipo: dominio.TipoEntero, Obligatorio: true, Min: 1, Max: 1 << 53}},
 		func(ctx context.Context, a dominio.Argumentos) (dominio.Resultado, error) {
 			id, _ := a.Entero("oferta_id")

@@ -314,11 +314,6 @@ func TestPartesCartel_VersionCambia(t *testing.T) {
 		"título":           func(e *dominio.EntradaPartes) { e.Oferta.Titulo = "otro" },
 		"comercio":         func(e *dominio.EntradaPartes) { e.Comercio = "Otro comercio" },
 	}
-	cambios["precio normal de un producto del combo"] = func(e *dominio.EntradaPartes) {
-		otro := itemP(2, "Salsa", 50000, 1000)
-		e.Oferta.Items = append(e.Oferta.Items, otro)
-		e.Oferta.Items[1].PrecioNormalCentavos = 50100
-	}
 	vistas := map[string]string{}
 	for nombre, cambiar := range cambios {
 		e := base()
@@ -334,6 +329,19 @@ func TestPartesCartel_VersionCambia(t *testing.T) {
 			t.Errorf("%s y %s dieron la misma versión", nombre, otro)
 		}
 		vistas[p.Version] = nombre
+	}
+	// T-PC5-03 (decisión 11b): el precio normal y el importe de cada producto entran en la versión
+	// por sí solos (en un combo cambian sin tocar el resto de las partes impresas).
+	for nombre, cambiar := range map[string]func(*dominio.ProductoCartel){
+		"precio normal del producto": func(p *dominio.ProductoCartel) { p.PrecioNormalCentavos++ },
+		"importe del producto":       func(p *dominio.ProductoCartel) { p.ImporteCentavos++ },
+	} {
+		p := armar(t, base())
+		p.Productos = append([]dominio.ProductoCartel(nil), p.Productos...)
+		cambiar(&p.Productos[0])
+		if dominio.Version(p) == v0 {
+			t.Errorf("%s: la versión no cambió", nombre)
+		}
 	}
 	// El instante «ahora» no entra en la versión (solo cambia vigente_ahora).
 	e := base()

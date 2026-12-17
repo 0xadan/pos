@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (piezas propias, zona pantalla-carteles) |
-| Próximo paso | Tanda 1 de 02-plan-pantalla.md; después Tanda 2 (backend); Tanda 3 espera zona pantalla-ofertas (T-PC5-01) y la respuesta a la propuesta 0052 |
+| Fase actual | F3 — tanda 1 (piezas propias) a medias; tanda 2 (backend) hecha |
+| Próximo paso | Terminar Tanda 1: Molde80Horizontal, MoldeTira, MoldeA4, MoldeFiambre, MoldeLista, cartelesModelos.ts, cartelesModal.ts, ModalCartel y compañía (hechos: api, raster, letras, textos, EAN, Molde80Vertical, e2e carteles-raster); Tanda 3 espera zona pantalla-ofertas (T-PC5-01) y la propuesta 0052 |
 | Plan aprobado | backend: sí (Dueño delegado, 2026-12-15); pantalla: sí (Dueño delegado, 2.ª vuelta, 2026-12-17; punto «Lista de las elegidas» en PARAR → propuesta 0052) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -31,3 +31,4 @@
 | 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F0 | Retomada en modo frontend desde main 6eedd0a; zona pantalla-carteles tomada. La vista Ofertas no existe todavía: la hace T-PC5-01 (c3, en F2) |
 | 2026-12-17 | Claude Code (motor claude, arquitecto) | F2 | 02-plan-pantalla.md: 3 tandas (piezas propias; backend: retiro de cartel.pdf + precio por producto en Partes; integración en Ofertas tras T-PC5-01). Letra Liberation 2.1.5 OFL |
 | 2026-12-17 | Dueño delegado | F2 | 1.ª vuelta CAMBIOS (fiambrería con precio por kilo, Serif Italic, prueba RN-15 y Esc/Alt+V, lista de elegidas en PARAR → propuesta 0052); 2.ª vuelta APROBADO |
+| 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F3 | Retomada tras corte: Tanda 2 terminada (retiro de cartel.pdf, precio normal e importe por producto en Partes y en Version); go test de ofertas, compras_ia y permisos en verde |
