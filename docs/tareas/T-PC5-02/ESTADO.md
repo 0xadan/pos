@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla «Publicar» de Ofertas cuando el Dueño pase a `modo: diseno` / `frontend` (ver FRONTEND-PENDIENTE.md) |
+| Fase actual | F2 — plan de pantalla (modo frontend) |
+| Próximo paso | Plan de pantalla → Parada 1 (Dueño delegado) → Tanda A (sin zona) → esperar zona `pantalla-ofertas` (T-PC5-01) → Tanda B |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
-| Commit base | 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
+| Commit base | pantalla: 6eedd0a1; backend: 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c1) |
+| Modo | frontend (nivel 4, carril c1); backend cerrado en modo backend |
 | Riesgo | normal |
 | Diseño | aprobado (Dueño, 2026-12-15) — 18 artboards en ../pos-rediseno/bocetos/T-PC5-02/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad (1 ronda, 0 bloqueantes, 0 importantes), verificador |
@@ -34,3 +34,4 @@
 | 2026-12-15 | verificador | F5 | make test (Go 96 ok, Vitest 3669) y make lint verdes; trazabilidad 4/4. |
 | 2026-12-15 | documentador | F6 | CHANGELOG, marca en el plan y 06-cierre.md. |
 | 2026-12-15 | Dueño delegado | Parada 2 | APROBADO (corrió las 6 pruebas de la tarea). |
+| 2026-12-17 | Claude Code (carril c1, autónomo, motor claude) | F0→F2 | Modo frontend. Diseño aprobado; comparar contra ../pos-rediseno/almacen/project/Publicar*/Pieza*. Zona `pantalla-ofertas` la tiene T-PC5-01 (c3): plan en dos tandas. |
