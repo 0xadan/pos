@@ -1,6 +1,8 @@
 // T-DIS-05 tanda 2: textos de la línea del ticket como el diseño (RF-60).
 import { describe, expect, it } from 'vitest'
-import { cantidadVisible, controlesLinea, detalleLinea, puedeSumar } from './lineaTicket'
+import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, ordenarTicket, puedeSumar } from './lineaTicket'
+import { mapearVenta, type ItemTicket } from './ticket'
+import fixtureTicketOferta from './fixtures/ticketOferta.json'
 
 const base = { tipo: 'PRODUCTO', cantidadMilesimas: 1000, unidadesPorPack: 1, precioUnitarioCentavos: 110_000, productoId: 7 } as const
 
@@ -30,5 +32,69 @@ describe('lineaTicket', () => {
     for (const tipo of ['PESABLE', 'AJUSTE', 'SENA', 'ENVASE'] as const) expect(controlesLinea({ ...base, tipo }), tipo).toBe('quitar')
     expect(controlesLinea({ ...base, tipo: 'GENERICO', productoId: null })).toBe('quitar')
     expect(controlesLinea({ ...base, productoId: null })).toBe('quitar')
+  })
+})
+
+// RF-84 RN-25 CP-26 CP-59 @PC-5 HU-11 (T-PC5-01, tanda 3 y AD-7/AD-8 de la Parada 1): el ajuste de una oferta va pegado
+// debajo de su línea, no se quita a mano y el ajuste anulado (cantidad 0) no se dibuja.
+function it_(id: number, extra: Partial<ItemTicket> = {}): ItemTicket {
+  return { id, productoId: id, tipo: 'PRODUCTO', descripcion: `ítem ${id}`, cantidadMilesimas: 1000, unidadesPorPack: 1, precioUnitarioCentavos: 100_000, importeCentavos: 100_000, ...extra }
+}
+const ajusteOferta = (id: number, de: number, ofertaId = 9): ItemTicket =>
+  it_(id, { tipo: 'AJUSTE', productoId: null, itemAjustadoId: de, ofertaId, importeCentavos: -30_000, precioUnitarioCentavos: -30_000 })
+const ajusteCajero = (id: number, de: number): ItemTicket =>
+  it_(id, { tipo: 'AJUSTE', productoId: null, itemAjustadoId: de, ofertaId: null, importeCentavos: -10_000, precioUnitarioCentavos: -10_000 })
+const ids = (xs: ItemTicket[]): number[] => xs.map((x) => x.id)
+
+describe('esAjusteOferta (RF-84)', () => {
+  it('solo es de oferta el AJUSTE con ofertaId', () => {
+    expect(esAjusteOferta(ajusteOferta(2, 1))).toBe(true)
+    expect(esAjusteOferta(ajusteCajero(2, 1))).toBe(false)
+    expect(esAjusteOferta(it_(1, { ofertaId: 9 }))).toBe(false) // la línea con oferta no es un ajuste
+    expect(esAjusteOferta(it_(1))).toBe(false)
+  })
+})
+
+describe('ordenarTicket (RF-84, AD-7)', () => {
+  // CP-26: el ajuste sube debajo de su línea aunque haya filas en el medio
+  it('sube el ajuste de oferta debajo de su línea aunque haya filas en el medio', () => {
+    const items = [it_(1), it_(3), it_(4), ajusteOferta(5, 1)]
+    expect(ids(ordenarTicket(items))).toEqual([1, 5, 3, 4])
+  })
+  it('sin ajustes de oferta conserva el orden y no muta la entrada', () => {
+    const items = [it_(1), it_(2), it_(3)]
+    const copia = ids(items)
+    expect(ids(ordenarTicket(items))).toEqual([1, 2, 3])
+    expect(ids(items)).toEqual(copia)
+  })
+  // RF-27: los ajustes del cajero no se mueven
+  it('no mueve los ajustes del cajero', () => {
+    const items = [it_(1), it_(2), ajusteCajero(3, 1), ajusteOferta(4, 2)]
+    expect(ids(ordenarTicket(items))).toEqual([1, 2, 4, 3])
+  })
+  it('dos ofertas: cada ajuste queda bajo su propia línea', () => {
+    const items = [it_(1), it_(2), it_(3), ajusteOferta(4, 2, 10), ajusteOferta(5, 1, 9)]
+    expect(ids(ordenarTicket(items))).toEqual([1, 5, 2, 4, 3])
+  })
+  // AD-7: el ajuste de oferta ya no es el último de la lista, pero tampoco el «último agregado» (RF-68)
+  it('un ajuste de oferta cuya línea no está queda al final sin perderse', () => {
+    expect(ids(ordenarTicket([it_(1), ajusteOferta(2, 99)]))).toEqual([1, 2])
+  })
+  // AD-8: el ajuste anulado (cantidad 0) no se dibuja
+  it('descarta los ajustes con cantidad 0 (fixture del backend con un ajuste anulado)', () => {
+    const venta = mapearVenta(fixtureTicketOferta.venta as unknown as Parameters<typeof mapearVenta>[0])
+    expect(venta.items.map((i) => i.id)).toContain(4) // el mapeo conserva lo que manda la API
+    const dibujados = ordenarTicket(venta.items)
+    expect(ids(dibujados)).toEqual([1, 2, 3])
+    expect(dibujados.some((i) => i.cantidadMilesimas === 0)).toBe(false)
+  })
+})
+
+describe('controlesLinea de un ajuste de oferta (CP-59)', () => {
+  // CP-59: sin ✕ ni «Quitar»: el descuento se quita solo al sacar el producto que lo da
+  it('da «ninguno» para el ajuste de oferta y deja «quitar» para el del cajero', () => {
+    expect(controlesLinea(ajusteOferta(2, 1))).toBe('ninguno')
+    expect(controlesLinea(ajusteCajero(2, 1))).toBe('quitar')
+    expect(controlesLinea(it_(1, { ofertaId: 9 }))).toBe('pasos') // la línea con oferta sigue con «− cantidad +»
   })
 })
