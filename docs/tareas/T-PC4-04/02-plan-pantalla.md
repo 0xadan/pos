@@ -1,6 +1,6 @@
 # Plan de la pantalla — T-PC4-04 Resumen diario y avisos de salud (modo frontend)
 
-Estado: **borrador** · Riesgo: normal · Diseño: aprobado por el Dueño (2026-12-15, `diseno.md`; sus decisiones mandan).
+Estado: **aprobado (Dueño delegado, 2026-12-17)** · Riesgo: normal · Diseño: aprobado por el Dueño (2026-12-15, `diseno.md`; sus decisiones mandan).
 Comparación: dibujos de `../pos-rediseno/almacen/project/` del mismo nombre (`make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="…"`).
 Fuera de alcance: `CierreZCerradoDrive`, `…NoCreado`, `…SinFrase*`, `…Copia`, `CierreZSinFrase` (T-PC6-14) y `CajaAvisoTrasNotas` (T-PC4-08).
 El diseño (caja y cierre) ya lo aprobó el Dueño; el plan y el cierre de esta tarea de código los aprueba el Dueño delegado contra ese diseño (§12.3). Sin teclas nuevas, sin cambios en `atajos.json` ni en la ayuda `H`.
@@ -78,3 +78,10 @@ Archivos de la zona que se tocan, y solo estos:
 
 ## Revisores previstos
 revisor-alcance, revisor-pruebas, revisor-dinero (tanda 1: texto de la diferencia), verificador; comparación lado a lado contra cada dibujo de `almacen/` (skill `diseno-mostrador`).
+
+## Aprobación
+Plan aprobado por el Dueño delegado (2026-12-17), con estas observaciones incorporadas:
+1. En (b), con backend real y sin `route`, abrir también la previa del Z del turno nuevo y comprobar la línea «El último backup no se pudo crear.».
+2. `ResumenError` muestra solo el texto dibujado («No se pudo armar el resumen»); el mensaje del backend de los 400/404 no se pinta.
+3. La spec del resumen afirma también el renglón «Tope anual por CUIT:».
+4. Si con `backups` en `0500` el Z no deja el backup `FALLIDO` o no cierra: PARAR y preguntar, sin cambiar el backend.
