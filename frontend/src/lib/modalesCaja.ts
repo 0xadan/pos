@@ -32,11 +32,12 @@ export const BANDERAS_MODAL = [
   'etiquetas',
   'cobrosRecibidos',
   'operador',
+  'notas',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
-// `operador` (T-PC4-02) es opcional: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
-export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador'>, boolean> & { operador?: boolean }
+// `operador` (T-PC4-02) y `notas` (T-PC4-08) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
+export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas'>, boolean> & { operador?: boolean; notas?: boolean }
 
 interface FilaModal {
   bandera: BanderaModal
@@ -57,6 +58,8 @@ const TABLA: readonly FilaModal[] = [
   { bandera: 'pin', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   // T-PC4-02: «Cambiar operador» (U; RF-32, HU-03). Lista y PIN del elegido en el mismo modal: la lectura se ignora (RN-15).
   { bandera: 'operador', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // T-PC4-08: modales «Notas» y «Nueva nota» (RF-91). La lectura se ignora con error (RN-15).
+  { bandera: 'notas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'etiquetas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
   { bandera: 'informe', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'ajuste', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },

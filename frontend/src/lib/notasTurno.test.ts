@@ -32,6 +32,7 @@ import {
   presentacion,
   puedeDejar,
   recortarAlTope,
+  unaLinea,
   verLasN,
   type NotaTurno,
 } from './notasTurno'
@@ -147,4 +148,12 @@ describe('textos', () => {
     [3, '3 pendientes'],
   ])('pendientesMenu(%i)', (n, t) => expect(pendientesMenu(n)).toBe(t))
   it('claveCierre', () => expect(claveCierre(214)).toBe('pos.notas.cerradas.turno=214'))
+})
+
+describe('unaLinea (decisión c): saltos de línea a espacios', () => {
+  it.each([
+    ['a\nb', 'a b'],
+    ['a\r\nb', 'a b'],
+    ['sin saltos', 'sin saltos'],
+  ])('%j → %j', (t, e) => expect(unaLinea(t)).toBe(e))
 })

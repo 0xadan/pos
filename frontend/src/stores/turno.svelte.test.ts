@@ -143,11 +143,11 @@ describe('turno store: abrir', () => {
   })
 
   it('mientras espera, enviando y un segundo abrir no manda otro POST', async () => {
-    let soltar: (t: Turno) => void = () => {}
+    let soltar: (t: AperturaTurno) => void = () => {}
     const c = clienteFalso({
       obtener: [null],
       abrir: () =>
-        new Promise<Turno>((r) => {
+        new Promise<AperturaTurno>((r) => {
           soltar = r
         }),
     })
@@ -157,7 +157,7 @@ describe('turno store: abrir', () => {
     expect(s.estado.enviando).toBe(true)
     const p2 = s.abrir(2_000_000)
     expect(c.abrir).toHaveBeenCalledTimes(1)
-    soltar(TURNO)
+    soltar({ turno: TURNO, notasPendientes: [] })
     await Promise.all([p1, p2])
     expect(c.abrir).toHaveBeenCalledTimes(1)
     expect(s.estado.enviando).toBe(false)

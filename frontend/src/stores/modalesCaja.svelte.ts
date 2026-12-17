@@ -43,6 +43,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let etiquetasAbierto = $state(false)
   let cobrosRecibidosAbierto = $state(false)
   let operadorAbierto = $state(false)
+  let notasAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -73,6 +74,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
+    notas: notasAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -177,6 +179,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-08: «Notas» (menú, «Ver las N» o el botón «N notas»). Abre solo sin otro modal.
+  function abrirNotas(): void {
+    if (abierto) return
+    avisoCaja = null
+    notasAbierto = true
+  }
+
+  function cerrarNotas(): void {
+    notasAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -204,6 +218,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get etiquetasAbierto() { return etiquetasAbierto },
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operadorAbierto() { return operadorAbierto },
+    get notasAbierto() { return notasAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -231,6 +246,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarCobrosRecibidos,
     abrirOperador,
     cerrarOperador,
+    abrirNotas,
+    cerrarNotas,
   }
 }
 
