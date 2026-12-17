@@ -6,7 +6,7 @@
   import { formatearCantidadEntera, formatearPantalla } from '../../lib/dinero'
   import { type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoResumenArticulos } from '../../lib/ticketResumen'
-  import { cantidadVisible, controlesLinea, detalleLinea } from '../../lib/lineaTicket'
+  import { cantidadVisible, controlesLinea, detalleLinea, esAjusteOferta, ordenarTicket } from '../../lib/lineaTicket'
   import { textoUltimaVenta, type DatosUltimaVenta } from '../../lib/ultimaVenta'
 
   let {
@@ -52,8 +52,12 @@
   // El último ítem agregado (o el último de la lista) va más grande y en negrita (RF-68), sin color.
   const ultimoId = $derived.by(() => {
     if (!venta || venta.items.length === 0) return null
-    return (venta.items.find((i) => i.id === venta.ultimoItemId) ?? venta.items[venta.items.length - 1]).id
+    // El «último agregado» nunca es el ajuste de una oferta (AD-7).
+    const propios = ordenarTicket(venta.items).filter((i) => !esAjusteOferta(i))
+    if (propios.length === 0) return null
+    return (propios.find((i) => i.id === venta.ultimoItemId) ?? propios[propios.length - 1]).id
   })
+  const filas = $derived(ordenarTicket(items))
 
   const hayParcial = $derived(
     venta !== null && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true) && (venta.restanteCentavos ?? 0) > 0,
@@ -152,7 +156,7 @@
   <!-- De arriba hacia abajo (pedido del Dueño, aparte del lienzo, que usa column-reverse). -->
   <div bind:this={desplazable} class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="ticket-desplazable">
     <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0 {items.length === 0 ? 'flex flex-1 flex-col' : ''}" data-testid="ticket-lista">
-      {#if items.length === 0}
+      {#if filas.length === 0}
         <!-- Lienzo CajaVacia (T-DIS-05): tarjeta verde con el vuelto y, debajo, el ícono con la invitación. -->
         <li class="flex flex-1 flex-col items-center justify-center gap-[1.25em] p-[1em] text-tinta-2" role="presentation" data-testid="ticket-vacio">
           {#if textoUltima}
@@ -186,10 +190,34 @@
           </div>
         </li>
       {:else}
-        {#each items as it (it.id)}
+        {#each filas as it, idx (it.id)}
+          {#if esAjusteOferta(it)}
+            <!-- Lienzo CajaOferta: el ajuste de la oferta, una fila baja pegada a su línea; sin cantidad, sin ✕ ni «Quitar». -->
+            <li
+              data-testid="ticket-item"
+              data-tipo={it.tipo}
+              data-oferta="true"
+              data-seleccionado={it.id === seleccionadoId ? 'true' : 'false'}
+              data-ultimo="false"
+              role="option"
+              aria-selected={it.id === seleccionadoId}
+              tabindex="-1"
+              class="grid min-h-[2.6em] cursor-pointer grid-cols-[3em_minmax(0,1fr)_7em] items-center gap-x-[0.75em] border-b border-superficie-2 pr-[1em] pb-[0.35em] pl-[0.5em] text-[1.0625em] {it.id === seleccionadoId
+                ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
+                : 'hover:bg-suave'}"
+              onmousedown={sinFoco}
+              onclick={() => onSeleccionarItem(it.id)}
+              onkeydown={() => {}}
+            >
+              <span aria-hidden="true"></span>
+              <span data-testid="item-nombre" class="block min-w-0 truncate leading-[normal]">{it.descripcion}</span>
+              <span class="text-right font-bold tabular-nums">{it.importeCentavos < 0 ? '− ' : ''}{formatearPantalla(Math.abs(it.importeCentavos))}</span>
+            </li>
+          {:else}
           {@const seleccionado = it.id === seleccionadoId}
           {@const ultimo = it.id === ultimoId}
           {@const detalle = detalleLinea(it)}
+          {@const sigueAjuste = idx + 1 < filas.length && esAjusteOferta(filas[idx + 1])}
           {@const pasos = seleccionado && controlesLinea(it) === 'pasos'}
           <li
             data-testid="ticket-item"
@@ -199,7 +227,7 @@
             role="option"
             aria-selected={seleccionado}
             tabindex="-1"
-            class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] border-b border-superficie-2 text-[1.0625em] {pasos
+            class="grid min-h-[3.5em] cursor-pointer items-center gap-x-[0.75em] {sigueAjuste ? '' : 'border-b border-superficie-2'} text-[1.0625em] {pasos
               ? 'min-h-[4.2em] grid-cols-[minmax(0,1fr)_auto_5em] px-[1em] py-[0.35em]'
               : seleccionado
                 ? 'grid-cols-[3em_minmax(0,1fr)_7em_auto] py-[0.35em] pr-[1em] pl-[0.5em]'
@@ -289,6 +317,7 @@
               </button>
             {/if}
           </li>
+          {/if}
         {/each}
       {/if}
     </ul>

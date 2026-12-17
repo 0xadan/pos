@@ -39,3 +39,12 @@ T-PC5-01: ofertas en caja (backend)
 ## Aprobación
 - Dueño aprobó: pendiente · Commit: pendiente
 - Para el Dueño: confirmar AD-2 (devolución de la oferta completa; en CRUZADA hay que devolver todas las líneas de los productos) y AD-4 (sin solapes, una oferta por línea). Son restricciones conservadoras del Dueño delegado; ideas para relajarlas en `docs/ideas.md`.
+
+## Pantalla (modo frontend, carril c3, 2026-12-17)
+- Gestión → «Ofertas» (solo el Dueño): lista con filtros, margen, marcas «! Bajo el piso» y «Costo estimado», aviso ámbar de piso; ficha de alta y edición para los 4 tipos con productos (el lector llena el buscador), fechas, margen mínimo, simulador, «Guardar igual · PIN», modo «con ventas» (título y fin) y «¿Terminar la oferta?».
+- Caja: renglón de descuento pegado debajo de su producto y sin ✕ (CP-59); tarjeta de venta cruzada con «Agregar» y ✕ (RF-84; registra mostrado/aceptado); rechazo de neto ≤ 0 con el aviso de la caja; devolución con `oferta_incompleta` (AD-2).
+- Sin tecla nueva. Quedan para el Dueño: «Precio de oferta» en la línea (falta `oferta_tipo` en el ítem, H1/O1), doble `OFERTA_BAJO_PISO` al activar un borrador forzado (H4/O4), textos sin dibujo (AD-11), y el marco compartido de gestión en estilo Almacén (menú verde, botón primario `marca`).
+- La tarea queda tildada en el plan.
+
+### Mensaje de commit
+`T-PC5-01: pantalla de Ofertas y ofertas en la caja`

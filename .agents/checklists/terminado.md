@@ -13,7 +13,7 @@ Cada punto con evidencia (archivo, prueba o salida de comando). "N/A" con motivo
 - [ ] En tareas de riesgo alto: `revisor-pruebas` sin mutaciones sobrevivientes en dinero, idempotencia o fiscal.
 - [ ] `make test` en verde.
 - [ ] `make lint` en verde.
-- [ ] `make test-e2e` en verde si toca la caja (desde T-PC1-08).
+- [ ] `make test-e2e` en verde si toca la caja (desde T-PC1-08); en una tarea de pantalla, las specs de `scripts/agentes/specs_afectadas.py` (o la suite entera si dice `TODAS`).
 - [ ] Ninguna prueba usa ARCA producción, credenciales reales de MP ni la impresora real.
 
 ## Reglas

@@ -24,6 +24,7 @@
   const CLASE_CONTADOR: Record<ContadorNav, string> = {
     cobros: 'bg-info-fondo text-info-texto',
     facturacion: 'bg-aviso-fondo text-aviso-texto',
+    ofertas: 'bg-aviso-fondo text-aviso-texto',
   }
 </script>
 

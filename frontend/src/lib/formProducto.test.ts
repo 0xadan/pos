@@ -185,6 +185,7 @@ describe('margen y vuelta desde el producto', () => {
       createdAt: '',
       updatedAt: '',
       deletedAt: null,
+      fotoUrl: null,
     }
     expect(camposDesdeProducto(p)).toMatchObject({ costo: '125,05', precioKg: '12000', plu: '101', precio: '', marca: '' })
   })
