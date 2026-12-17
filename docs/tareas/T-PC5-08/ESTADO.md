@@ -18,8 +18,8 @@
 - Un cobro recibido con factura `AnuladaConNC` se toma como resuelto. Sin período de gracia para pagos recién cobrados.
 - Rutas vedadas al Cajero, sin PIN (no cambian nada).
 
-## Honesto
-No hubo revisores ni Dueño delegado como subagente. Si el Dueño quiere revisión, correr `/pos:revisar` (sobre todo `revisor-dinero` y `revisor-datos`). 
+## Honesto (cierre del backend, 2026-12-16; la pantalla sí tuvo revisores y Dueño delegado, ver 04-revision.md)
+El backend se cerró sin revisores ni Dueño delegado como subagente. Si el Dueño quiere revisión, correr `/pos:revisar` (sobre todo `revisor-dinero` y `revisor-datos`). 
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
