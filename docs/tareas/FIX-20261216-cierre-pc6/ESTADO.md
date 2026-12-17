@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-6 (modo backend)
 
-Fase actual: cerrada — Dueño delegado APROBADO; tag `backend-pc-6` sobre el merge de `cierre/PC-6` con el CI en verde
+Fase actual: cerrada — Dueño delegado APROBADO; tag `backend-pc-6` puesto el 2026-12-17 sobre `6e58bf9a` (merge de `cierre/PC-6`, CI verde run 49843467343); `cola.py terminar CIERRE-PC-6` hecho
 Motor: claude · Carril: c1
 
 ## Hecho (iteración 1, carril c1, 2026-12-16)
@@ -21,3 +21,4 @@ Motor: claude · Carril: c1
 7. ✅ **Iteración 6** (c1, claude): rama `cierre/PC-6`. `make test-e2e` entera en `b14bd603`: 179 + 133 + 151 = 463, 0 fallas, 567 s. `make test` ✅ (5 min 23 s; Go 105, Vitest 3669) y `make lint` ✅. `ci-verde.sh` → **rojo** (run 49830657357: `cobros-recibidos.spec.ts:255` y `consultar-ventas-factura.spec.ts:107`, carreras de prueba que salen solo en el CI en serie). Corregido en `corregir/pc-6-6` (registro `FIX-20261216-ci-e2e-pc6`, revisor pruebas + alcance, delegado APROBADO), integrado `1915a209`. Borrador de `CIERRE-PC-6.md` y T-PC6-15 destildada (H3) en `cierre/PC-6`.
 8. **Próximo**: `scripts/agentes/ci-verde.sh` sobre main (≥ `1915a209`; con salida 3, volver a llamar). Verde → Dueño delegado (cierre) sobre `CIERRE-PC-6.md`, anotar su veredicto, integrar `cierre/PC-6` con `carril.sh integrar`, `ci-verde.sh` sobre ese merge si hace falta, tag `backend-pc-6` en el principal y `cola.py terminar CIERRE-PC-6`. Rojo → otro `corregir`.
 9. ✅ CI en verde sobre `1915a209` (run 49837589214). Dueño delegado: **APROBADO** el cierre (ver `CIERRE-PC-6.md`). Se integra `cierre/PC-6`, se espera el CI de ese merge y se pone el tag `backend-pc-6`; `cola.py terminar CIERRE-PC-6`.
+10. ✅ **Iteración 7** (2026-12-17, c1, claude): la iteración anterior integró `cierre/PC-6` (`6e58bf9a`) pero no puso el tag ni terminó la unidad. `ci-verde.sh 6e58bf9a` → verde (run 49843467343). Tag `backend-pc-6` puesto en el principal sobre `6e58bf9a`; `cola.py terminar CIERRE-PC-6`. Aviso para el Dueño: el CI de `74af3394` (posterior al cierre: maestro v3.14 y estilo Almacén) está en rojo por `TestRunApagadoOrdenado` (cmd/server, el «quedó pos.db-wal» conocido) y `caja-modos.spec.ts:607`; no es del backend de PC-6. Nada más pendiente en esta unidad.
