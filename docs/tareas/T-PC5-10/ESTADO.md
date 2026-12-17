@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 (pantalla) — plan de pantalla escrito, falta aprobación |
-| Próximo paso | Aprobar `02-plan-pantalla.md` y programar la tanda 0 (backend); confirmar con el Dueño si los costos pueden salir a Gemini (ADR 0058) |
-| Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
+| Fase actual | F3 (pantalla) — tandas 0 a 4 en curso |
+| Próximo paso | Tandas 0 a 4; la 5 (zona `caja`) cuando `reservar.py zona tomar caja T-PC5-10` dé 0 |
+| Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) · Plan aprobado: sí (Dueño delegado, vuelta 2) para `02-plan-pantalla.md` |
 | Commit base | 5b02f987b1aa8db152252e1ce189b668ea657e07 |
 | Etapa | PC-5 |
 | Marcas | ninguna (pantalla diferida: [Frontend]) |
@@ -20,6 +20,9 @@
 ## Decisiones tomadas en la tarea (Dueño delegado)
 - Cupo diario en ia.json (30), 6 pasos y 90 s fijos; Interactions stateless store:false; solo Dueño verificado; sin llave enviar_costos (costos van, RN-24 no los veda); doble flag; texto y resultados recortados guardados; respuesta síncrona sin WebSocket; pasos en la respuesta. Ajustes 1–9 en 02-plan.md.
 - ADR 0058: anotar que el filtro de 7+ dígitos rechaza también un EAN-13 pegado; el total por medio sale, el efectivo esperado y el fondo nunca.
+
+## Diferencias con el lienzo (deliberadas)
+- «Ir a Configuración» abre `#/configuracion/opciones` (Configuración no tiene sección de la IA; sin casilla `asistente_enabled` ni formulario de clave). Anotado en `docs/ideas.md`, pendiente del Dueño.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |

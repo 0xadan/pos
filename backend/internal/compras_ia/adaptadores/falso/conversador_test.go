@@ -90,3 +90,34 @@ func TestConversadorFalso_ErrorYBloqueo(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// RF-82, T-PC5-10 tanda 0: con un resultado, el falso arma una frase legible, sin JSON ni Markdown.
+func TestFalso_FraseLegible(t *testing.T) {
+	c := falso.NuevoConversador()
+	json := `{"desde":"2026-12-10","hasta":"2026-12-16","productos":[` +
+		`{"producto":"Coca-Cola 2,25 L","cantidad":"48 u.","monto":"$72.000","monto_centavos":7200000},` +
+		`{"producto":"Yerba 1 kg","cantidad":"30 u.","monto":"$45.000","monto_centavos":4500000}]}`
+	r := turno(t, c, dueno("lo más vendido"), dominio.Entrada{Tipo: dominio.EntradaResultado, CallID: "x", Nombre: dominio.HerrProductosMasVendidos, JSON: []byte(json)})
+	for _, no := range []string{"{", `"`, "Esto encontré", "*", "centavos"} {
+		if strings.Contains(r.Texto, no) {
+			t.Errorf("la frase %q contiene %q", r.Texto, no)
+		}
+	}
+	for _, si := range []string{"10/12", "16/12", "1. Coca-Cola 2,25 L, 48 u., $72.000", "2. Yerba 1 kg, 30 u., $45.000"} {
+		if !strings.Contains(r.Texto, si) {
+			t.Errorf("la frase %q no contiene %q", r.Texto, si)
+		}
+	}
+}
+
+func TestFalso_SinResultadoLegible(t *testing.T) {
+	c := falso.NuevoConversador()
+	r := turno(t, c, dueno("rentabilidad"), dominio.Entrada{Tipo: dominio.EntradaResultado, CallID: "x", Nombre: dominio.HerrRentabilidad, JSON: []byte(`{"filas":[{"a":1},{"a":2}]}`)})
+	if r.Texto != "Encontré 2 resultados. Mirá los datos que usé." {
+		t.Errorf("texto = %q", r.Texto)
+	}
+	r = turno(t, falso.NuevoConversador(), dueno("rentabilidad"), dominio.Entrada{Tipo: dominio.EntradaResultado, CallID: "x", Nombre: dominio.HerrRentabilidad, JSON: []byte(`no es json`)})
+	if r.Texto != "Listo. Mirá los datos que usé." {
+		t.Errorf("texto = %q", r.Texto)
+	}
+}

@@ -109,3 +109,10 @@ El modal entra en la tabla de `lib/modalesCaja.ts` como `ignorar`: la ráfaga de
 - Una respuesta del modelo con `**` literal (si la instrucción falla) se vería tal cual: se acepta (decisión 7 del Dueño).
 - HU-23 depende del falso legible (tanda 0) y de que haya ventas en los 7 días: el e2e crea las suyas.
 - El contrato trae más funciones que las 11 del diseño (T-PC6-09): se muestran con su nombre real, sin nombre corto.
+
+## Cambios de la vuelta 2 (Dueño delegado: CAMBIOS aplicados)
+1. **Flag en el e2e:** `asistente_enabled` es `AplicaReinicio`; se enciende en `frontend/e2e/servidor.sh` con el mismo `sed` + `grep -q` que `visor_cliente_enabled`. No hay `PUT /api/configuracion/flags` ni restauración. Como `servidor.sh` es núcleo del e2e, `specs_afectadas.py` dará `TODAS`.
+2. **Clave de la IA:** verificado en la tanda 0: `PUT /api/ia/clave` rige sin reiniciar (la clave se lee de la base en cada consulta; `cmd/server/asistente_test.go` la carga con PUT y consulta sin reiniciar). El e2e la carga por la API con un valor falso literal y la borra en `afterAll`; nunca una clave real.
+3. **CP-55:** con `page.route` devolviendo `SIN_CONEXION` (el falso no sale a la red, por lo que la caída real de Gemini la cubre `cmd/server/asistente_test.go`). La diferencia queda escrita en `03-implementacion.md`. El caso 3 cobra de verdad una venta en efectivo con el modal cerrado y comprueba que queda confirmada.
+4. **`MarcoModal`:** `cabeceraExtra` es prop opcional; sin ella no cambia nada visual en los demás modales.
+5. **«Ir a Configuración»:** `hrefSeccionConfiguracion('opciones')`. No se agrega casilla `asistente_enabled` ni formulario de clave (idea en `docs/ideas.md`; diferencia deliberada en `ESTADO.md`).
