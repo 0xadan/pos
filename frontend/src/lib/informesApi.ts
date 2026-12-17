@@ -1,5 +1,5 @@
-// Cliente HTTP del informe de ventas (Alt+Z; RF-64, CP-42, HU-19). Los importes
-// vienen calculados del backend: acá no se recalcula nada. T-PC1-22.
+// Cliente HTTP del informe de ventas (Alt+Z; RF-64, CP-42, HU-19) y del informe de control (RF-76, HU-19,
+// T-PC4-05). Los importes vienen calculados del backend: acá no se recalcula nada. T-PC1-22.
 import type { Api } from './api'
 
 export type VistaInforme = 'dia' | 'medio' | 'producto' | 'rubro'
@@ -58,6 +58,72 @@ interface InformeJSON extends TotalesJSON {
   rubros: Array<{ rubro_id: number | null; nombre: string; monto_centavos: number }>
 }
 
+export type TipoEventoControl = 'CAJON_SIN_VENTA' | 'ANULACION' | 'DESCUENTO'
+
+/** Informe de control (RF-76): cajón sin venta, anulaciones y descuentos manuales. Montos siempre ≥ 0. */
+export interface InformeControl {
+  cajones: number
+  anulaciones: number
+  descuentos: number
+  anuladoCentavos: number
+  descontadoCentavos: number
+  usuarios: Array<{
+    usuario: string
+    cajones: number
+    anulaciones: number
+    descuentos: number
+    anuladoCentavos: number
+    descontadoCentavos: number
+  }>
+  /** En el orden de la API (del más viejo al más nuevo). */
+  eventos: Array<{
+    id: number
+    /** ISO con -03:00, tal como lo manda el backend. */
+    fechaHora: string
+    tipo: TipoEventoControl
+    usuario: string
+    autorizante: string
+    motivo: string
+    detalle: string
+    ventaId: number | null
+    /** 0 en el cajón sin venta. */
+    montoCentavos: number
+  }>
+}
+
+interface ResumenControlJSON {
+  cajones: number
+  anulaciones: number
+  descuentos: number
+  anulado_centavos: number
+  descontado_centavos: number
+}
+
+interface InformeControlJSON extends ResumenControlJSON {
+  usuarios: Array<ResumenControlJSON & { usuario: string }>
+  eventos: Array<{
+    id: number
+    fecha_hora: string
+    tipo: TipoEventoControl
+    usuario: string
+    autorizante: string
+    motivo: string
+    detalle: string
+    venta_id: number | null
+    monto_centavos: number
+  }>
+}
+
+function resumenControl(r: ResumenControlJSON) {
+  return {
+    cajones: r.cajones,
+    anulaciones: r.anulaciones,
+    descuentos: r.descuentos,
+    anuladoCentavos: r.anulado_centavos,
+    descontadoCentavos: r.descontado_centavos,
+  }
+}
+
 function totales(t: TotalesJSON) {
   return {
     tickets: t.tickets,
@@ -92,6 +158,31 @@ export function crearClienteInformes(api: Api) {
     /** Imprime la vista del período (POST /api/informes/ventas/imprimir, T-DIS-04). 409 no_disponible si la impresora falla. */
     async imprimir(vista: VistaInforme, { desde, hasta }: Periodo): Promise<void> {
       await api.pedir<{ impreso: boolean }>('POST', '/api/informes/ventas/imprimir', { desde, hasta, vista })
+    },
+
+    /** GET /api/informes/control (RF-76, solo Dueño). */
+    async control({ desde, hasta }: Periodo): Promise<InformeControl> {
+      const q = new URLSearchParams({ desde, hasta })
+      const r = await api.pedir<InformeControlJSON>('GET', `/api/informes/control?${q}`)
+      return {
+        ...resumenControl(r),
+        usuarios: r.usuarios.map((u) => ({ usuario: u.usuario, ...resumenControl(u) })),
+        eventos: r.eventos.map((e) => ({
+          id: e.id,
+          fechaHora: e.fecha_hora,
+          tipo: e.tipo,
+          usuario: e.usuario,
+          autorizante: e.autorizante,
+          motivo: e.motivo,
+          detalle: e.detalle,
+          ventaId: e.venta_id,
+          montoCentavos: e.monto_centavos,
+        })),
+      }
+    },
+
+    urlCsvControl({ desde, hasta }: Periodo): string {
+      return `/api/informes/control.csv?${new URLSearchParams({ desde, hasta })}`
     },
 
     urlCsv(vista: VistaInforme, { desde, hasta }: Periodo): string {
