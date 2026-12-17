@@ -359,6 +359,13 @@
   // «Guardar igual · PIN»: el mismo pedido con `forzar_bajo_piso` y el PIN, armado del formulario vigente (AD-4).
   function pedirPin(): void {
     if (enVuelo) return
+    // Igual que guardar: un campo escrito que no se entiende frena antes de pedir el PIN (no se omite en silencio).
+    const malos = camposInvalidos(form)
+    if (malos.length > 0) {
+      intentoInvalido = true
+      errorGuardar = malos[0].mensaje
+      return
+    }
     forzado = forzadoPedir(forzado)
     pinAbierto = true
   }
