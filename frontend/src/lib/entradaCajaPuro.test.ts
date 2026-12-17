@@ -83,6 +83,12 @@ describe('entradaCajaPuro (T-DIS-01 4c)', () => {
     costo: '',
   }
 
+  // RN-21 (revisión F4): sin costo habilitado (Cajero o sin cargar) el costo es 0 aunque el campo tenga texto.
+  it('validarAltaRapida sin conCosto: ignora el texto del costo', () => {
+    expect(validarAltaRapida({ ...base, costo: '1800,50' }, false)).toMatchObject({ ok: true, pedido: { costoCentavos: 0 } })
+    expect(validarAltaRapida({ ...base, costo: 'abc' }, false)).toMatchObject({ ok: true, pedido: { costoCentavos: 0 } })
+  })
+
   // RF-12 "alta rápida desde el ticket"
   it('validarAltaRapida: pedido completo en centavos, con trim', () => {
     expect(validarAltaRapida(base)).toEqual({

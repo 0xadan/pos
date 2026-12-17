@@ -67,9 +67,9 @@ import {
   teclearHumano,
   ingresarPin,
   LABEL_PIN,
-  PIN_PARA_CAJON,
-  PIN_PARA_DESCUENTO,
-  PIN_PARA_ENVASE,
+  LINEA_PIN_CAJON,
+  LINEA_PIN_DESCUENTO,
+  LINEA_PIN_ENVASE,
   BOTON_APLICAR_DESCUENTO,
   BOTON_APLICAR_RECARGO,
   LABEL_CUANTO,
@@ -240,7 +240,7 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalDesc.getByTestId('ajuste-nuevo-total')).toHaveText('Nuevo total $5.250')
   await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   const v = ventanaPin(page)
-  await expect(v.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_DESCUENTO.que)
+  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_DESCUENTO)
   // T-DIS-04 F4: un error que no es del PIN (acá, el total cambió) cierra la ventanita y se ve en el modal, con lo
   // tecleado intacto, como Devolución y Seña.
   await page.route('**/api/caja/ticket/ajustes', (r) =>
@@ -426,7 +426,7 @@ test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ p
   await page.keyboard.press('g')
   const modalG = ventanaPin(page)
   await expect(modalG).toBeVisible()
-  await expect(modalG.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_CAJON.que)
+  await expect(modalG.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
 
   await ingresarPin(page, '0000')
@@ -498,7 +498,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000 · PIN')
   await page.keyboard.press('Enter')
   const vPin = ventanaPin(page)
-  await expect(vPin.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_ENVASE.que)
+  await expect(vPin.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_ENVASE)
   // PIN incorrecto: queda en la ventanita; no se devuelve nada.
   await ingresarPin(page, '0000')
   await expect(vPin.getByRole('alert')).toBeVisible()

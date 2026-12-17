@@ -4,6 +4,7 @@
 // recarga (otra pantalla abrió). La apertura no se manda dos veces mientras
 // espera. Importar este módulo no hace pedidos. T-PC1-09.
 import { ErrorApi } from '../lib/api'
+import type { NotaTurno } from '../lib/notasTurnoApi'
 import { crearClienteTurno, type ClienteTurno, type Turno } from '../lib/turno'
 import type { EstadoConexion } from '../lib/ws'
 import { api } from './sesion.svelte'
@@ -14,7 +15,7 @@ export interface EstadoTurno {
   readonly estado: { carga: CargaTurno; turno: Turno | null; enviando: boolean }
   cargar(): Promise<void>
   alCambiarConexion(e: EstadoConexion): void
-  abrir(fondoFijoCentavos: number): Promise<void>
+  abrir(fondoFijoCentavos: number): Promise<NotaTurno[]>
 }
 
 export function crearEstadoTurno(cliente: ClienteTurno): EstadoTurno {
@@ -26,7 +27,7 @@ export function crearEstadoTurno(cliente: ClienteTurno): EstadoTurno {
   // Solo la última lectura pedida se aplica (dos GET cruzados no se pisan).
   let lectura = 0
   let conexionPrevia: EstadoConexion | null = null
-  let enCurso: Promise<void> | null = null
+  let enCurso: Promise<NotaTurno[]> | null = null
 
   function aplicar(t: Turno | null): void {
     estado.turno = t
@@ -43,11 +44,12 @@ export function crearEstadoTurno(cliente: ClienteTurno): EstadoTurno {
     }
   }
 
-  async function enviar(fondo: number): Promise<void> {
+  async function enviar(fondo: number): Promise<NotaTurno[]> {
     try {
-      const t = await cliente.abrir(fondo)
+      const a = await cliente.abrir(fondo)
       lectura++ // una lectura vieja en vuelo no pisa el turno recién abierto
-      aplicar(t)
+      aplicar(a.turno)
+      return a.notasPendientes
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'turno_abierto') await cargar()
       throw e

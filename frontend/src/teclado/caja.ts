@@ -73,6 +73,7 @@ export type AccionCaja =
   | 'abrir_consultar_ventas'
   | 'abrir_etiquetas'
   | 'alternar_factura'
+  | 'abrir_operador'
   | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'
@@ -394,6 +395,10 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   // sin turno. Solo desde Escaneo (en Búsqueda y en el cobro no es acción). T-PC1-20.
   if (acc === 'etiquetas') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_etiquetas' : 'ninguna'
+  }
+  // RF-32, HU-03: U abre «Cambiar operador»; no toca el ticket y anda con o sin turno. T-PC4-02.
+  if (acc === 'cambiar_usuario') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_operador' : 'ninguna'
   }
   // RF-64: el informe (Alt+Z) no toca el ticket; anda con o sin turno. T-PC1-22.
   if (acc === 'reportes') {

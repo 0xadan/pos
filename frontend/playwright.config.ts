@@ -16,12 +16,19 @@ process.env.POS_E2E_TMP ??= mkdtempSync(join(tmpdir(), 'pos-e2e.'))
 // POS_E2E_PUERTO: lo fija e2e/paralelo.sh, un puerto por parte (por defecto 7171).
 const ORIGEN = `http://127.0.0.1:${process.env.POS_E2E_PUERTO ?? 7171}`
 
+// Tope de cada corrida (cada parte de e2e/paralelo.sh es una corrida aparte): si una
+// prueba se cuelga, Playwright corta todo y la corrida falla en vez de tener tomado
+// el candado e2e de todos los carriles (el 2026-12-17 una parte quedó 8 h colgada).
+// POS_E2E_TOPE_MIN lo cambia; 0 = sin tope.
+const TOPE_MIN = Number(process.env.POS_E2E_TOPE_MIN ?? 30)
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  globalTimeout: TOPE_MIN * 60_000,
   reporter: [['list']],
   use: {
     baseURL: ORIGEN,

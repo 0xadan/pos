@@ -6,7 +6,9 @@ import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { cuentasParaMedio, mensajeErrorFiscal } from '../lib/cobro'
 import { botonesDe, crearClienteCobroQR, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
-import { accionCobro, crearCandidatasVistas, crearDedupeMarca } from '../lib/cobroCajaPuro'
+import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
+import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
+import { ventanaPin } from './ventanaPin.svelte'
 import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
 import { avisoReaperturaFallida, puedeAbrirCobro, type PedidoCobrar } from '../lib/ticket'
 import type { PasoCobro } from '../components/ModalCobro.svelte'
@@ -148,9 +150,37 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     ticket.limpiarEntrada()
   }
 
+  /** RF-77, RN-21: el cobro a mano del Cajero pide el PIN del Dueño; se reenvía el MISMO pedido con `pin`. */
+  function cobrarConPin(pedido: PedidoCobrar): Promise<Awaited<ReturnType<typeof ticket.cobrar>>> {
+    ticket.estado.error = null
+    ticket.estado.codigoError = null
+    return new Promise((resolver) => {
+      const abierta = ventanaPin.pedir({
+        para: '',
+        que: '',
+        linea: lineaPinCobroManual(montoCobroManual(pedido.pagos)),
+        enviar: async (pin) => {
+          const r = await ticket.cobrar(pedidoConPin(pedido, pin))
+          const codigo = ticket.estado.codigoError
+          if (r === null && codigo !== null && esErrorDePin(codigo)) {
+            const texto = ticket.estado.error ?? ''
+            ticket.estado.error = null
+            ticket.estado.codigoError = null
+            return resultadoErrorPin(codigo, texto)
+          }
+          resolver(r)
+          return { listo: true }
+        },
+        alCancelar: () => resolver(null),
+      })
+      if (!abierta) resolver(null)
+    })
+  }
+
   async function alConfirmarCobro(pedido: PedidoCobrar): Promise<boolean> {
     const totalPrevio = ticket.estado.venta?.totalFinalCentavos ?? 0
-    const res = await ticket.cobrar(pedido)
+    let res = await ticket.cobrar(pedido)
+    if (res === null && ticket.estado.codigoError === 'pin_requerido') res = await cobrarConPin(pedido)
     if (res === null) return false
     deps.fijarVentaAviso({
       numeroTicket: res.venta.numeroTicket,

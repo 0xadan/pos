@@ -23,7 +23,7 @@
   import Pildoras from './marco/Pildoras.svelte'
   import Segmentado from './marco/Segmentado.svelte'
   import TecladoNumerico from './marco/TecladoNumerico.svelte'
-  import { errorPinDe, esErrorDePin } from '../lib/ventanaPin'
+  import { LINEA_PIN, esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
 
   let {
     tipoInicial,
@@ -196,6 +196,7 @@
     ventanaPin.pedir({
       para: 'Para hacer un',
       que: 'descuento al ticket',
+      linea: LINEA_PIN.ajuste,
       enviar: async (pin) => {
         await onConfirmar({ ...pedido, pin })
         if (!montado) return { listo: true }
@@ -204,7 +205,7 @@
         const codigo = codigoErrorExterno
         const dePin = codigo !== null && esErrorDePin(codigo)
         onLimpiarError?.()
-        if (dePin) return errorPinDe(codigo, err)
+        if (dePin) return resultadoErrorPin(codigo, err)
         errorLocal = err
         return { listo: true }
       },

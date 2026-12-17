@@ -134,6 +134,8 @@ export interface PedidoCobroCC {
   cuotas?: number | null
   lote?: string | null
   cupon?: string | null
+  /** T-PC4-02 (RN-21): PIN del Dueño para el cobro digital a mano con un Cajero; vacío = Dueño verificado. */
+  pin?: string
   /** T-PC3-12 (RN-09, RN-11): receptor de la factura; solo con medio digital. */
   receptor?: ReceptorCobro
 }
@@ -520,6 +522,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         }
         if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       }
+      if (p.pin !== undefined) cuerpo.pin = p.pin
       const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo)
       return {
         cliente: mapearCliente(r.cliente),

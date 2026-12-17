@@ -429,8 +429,10 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('alternar_factura')).toContainText('Factura')
   await expect(fila('alternar_factura')).not.toContainText('Desde PC-3')
   // T-DIS-04 carril D: texto corto del catálogo, etapa futura «· PC-x» y deshabilitada; filas con el mismo corto unidas.
-  await expect(fila('cambiar_usuario')).toContainText('Cambiar usuario · PC-4')
-  await expect(fila('cambiar_usuario')).toHaveAttribute('aria-disabled', 'true')
+  // T-PC4-02 (cambio a propósito): U (cambiar operador) ya está habilitada; la tecla futura de ejemplo pasa a Stock (PC-6).
+  await expect(fila('cambiar_usuario')).toContainText('Cambiar usuario')
+  await expect(fila('cambiar_usuario')).not.toContainText('PC-4')
+  await expect(fila('cambiar_usuario')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(fila('stock_articulo')).toContainText('Stock · PC-6')
   await expect(fila('stock_articulo')).toHaveAttribute('aria-disabled', 'true')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
@@ -479,10 +481,15 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await page.keyboard.press('Alt+v')
   await expect(ayuda).toHaveCount(0)
 
-  // U (cambiar usuario, PC-4) todavía no existe (C ya está desde T-PC3-04).
+  // Alt+S (stock, PC-6) todavía no existe (U ya está desde T-PC4-02, C desde T-PC3-04).
   await pausaHumana(page)
-  await page.keyboard.press('u')
+  // Alt+S es de Búsqueda: se abre con A.
+  await page.keyboard.press('a')
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await page.keyboard.press('Alt+S')
   await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(indicador(page)).toHaveText('ESCANEO')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 })

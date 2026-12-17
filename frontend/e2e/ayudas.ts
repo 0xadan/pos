@@ -534,6 +534,11 @@ export const PIN_PARA_CAJON = { para: 'Para', que: 'abrir el cajón' }
 export const PIN_PARA_DESCUENTO = { para: 'Para hacer un', que: 'descuento al ticket' }
 export const PIN_PARA_SENA = { para: 'Para devolver', que: 'la seña' }
 export const PIN_PARA_ENVASE = { para: 'Para devolver', que: 'el envase' }
+/** T-PC4-02: las ventanas de la CAJA pintan una sola línea [data-testid="ventana-pin-linea"] (dibujos PinDueno*). */
+export const LINEA_PIN_CAJON = 'Abrir el cajón'
+export const LINEA_PIN_DESCUENTO = 'Descuento al ticket'
+export const LINEA_PIN_SENA = 'Devolver la seña'
+export const LINEA_PIN_ENVASE = 'Devolver el envase'
 /** «Para devolver» / «$4.500» (Devolución; el importe sale del modal). */
 export const PIN_PARA_DEVOLUCION = { para: 'Para devolver' }
 
@@ -732,14 +737,16 @@ export type SeccionConfiguracionE2E =
   | 'genericos'
   | 'balanza'
   | 'pin'
+  | 'usuarios'
   | 'cuentas-de-cobro'
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'backup'
   | 'opciones'
 
 /**
- * Las 12 secciones de Configuración (decisión 3), en el orden del menú. `region`: nombre accesible de la región
+ * Las 14 secciones de Configuración (decisión 3 y T-PC4-02), en el orden del menú; «Usuarios» solo la ve el Dueño verificado. `region`: nombre accesible de la región
  * que muestra HOY esa sección (el carril C puede cambiarlo; si lo cambia, actualiza esta tabla en serie).
  */
 export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
@@ -750,10 +757,12 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
   { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
   { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
+  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
   { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
+  { id: 'backup', texto: 'Backup', region: 'Backup' },
   { id: 'opciones', texto: 'Opciones', region: 'Opciones' },
 ]
 
@@ -818,3 +827,28 @@ export async function cancelarPinGestion(page: Page): Promise<void> {
 
 /** T-DIS-07 (D8): rótulo del botón de cobros recibidos en la caja (la ventana y Gestión conservan «Cobros recibidos»). */
 export const TXT_BOTON_COBROS = 'Pagos que no pasaron por la caja'
+
+// --- Turno por API (T-PC4-08: compartido con caja-cierre.spec.ts y notas-turno.spec.ts) ---
+
+export async function turnoAbiertoId(page: Page): Promise<number | null> {
+  const r = await page.request.get('/api/caja/turno')
+  expect(r.status()).toBe(200)
+  const data = (await r.json()) as { turno: null | { id: number } }
+  return data.turno?.id ?? null
+}
+
+/** Cierra por API el turno abierto (si hay) con el contado igual al esperado. */
+export async function cerrarTurnoPorAPI(page: Page): Promise<void> {
+  if ((await turnoAbiertoId(page)) === null) return
+  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: 0 },
+  })
+  expect(pv.status(), await pv.text()).toBe(200)
+  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  const z = await page.request.post('/api/caja/turno/cierre-z', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
+  })
+  expect(z.status(), await z.text()).toBe(200)
+}

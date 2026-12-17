@@ -258,9 +258,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
   return {
     async abrirCajon(pin) {
       const limpio = pin.trim()
-      if (limpio === '') {
-        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para abrir el cajón.', 0)
-      }
+      // T-PC4-02: vacío = Dueño verificado; si el backend lo exige contesta 409 pin_requerido.
       return api.pedir<{ abierto: boolean }>('POST', '/api/caja/cajon/abrir', { pin: limpio })
     },
 
@@ -356,9 +354,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         throw new ErrorApi('datos_invalidos', 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', 0)
       }
       const pin = p.pin.trim()
-      if (pin === '') {
-        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para registrar la devolución.', 0)
-      }
+      // T-PC4-02: pin vacío = Dueño verificado; si el backend lo exige contesta 409 pin_requerido.
       if (!p.total && p.items.length === 0) {
         throw new ErrorApi('datos_invalidos', 'Elegí al menos un ítem para devolver.', 0)
       }
@@ -388,9 +384,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         throw new ErrorApi('datos_invalidos', 'Ingresá un motivo de hasta 500 caracteres.', 0)
       }
       const pin = p.pin.trim()
-      if (pin === '') {
-        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para devolver la seña o envase.', 0)
-      }
+      // T-PC4-02: pin vacío = Dueño verificado; si el backend lo exige contesta 409 pin_requerido.
       const r = await api.pedir<RespuestaDevolucionJSON>('POST', '/api/caja/senas-envases/devolucion', {
         tipo: p.tipo,
         monto_centavos: p.montoCentavos,

@@ -1,0 +1,122 @@
+// Operador de esta caja (RF-32, RN-21, HU-03; T-PC4-02 tanda 1). El backend es la fuente de verdad: se pide al
+// quedar emparejada y en cada reconexión del WS (un reinicio borra el «verificado»); cambiar y salir se
+// refrescan con la respuesta. Dar el PIN para D, G o una devolución no verifica al Dueño (supuesto 10): después
+// de una acción con PIN no se refresca. Importar este módulo no hace pedidos.
+import type { Operador, RolOperador } from '../lib/operador'
+import { crearClienteOperador, type ClienteOperador } from '../lib/operadorApi'
+import type { EstadoConexion } from '../lib/ws'
+import { api, enganches } from './sesion.svelte'
+
+export type CargaOperador = 'cargando' | 'listo' | 'error'
+
+export interface DatosOperador {
+  usuarioId: number | null
+  nombre: string
+  rol: RolOperador | null
+  duenoVerificado: boolean
+  carga: CargaOperador
+  bloqueoPinHasta: Date | null
+  /** 403 `sin_permiso` reciente: la caja muestra el aviso rojo (RN-21). */
+  sinPermiso: boolean
+}
+
+export interface EstadoOperador {
+  readonly estado: DatosOperador
+  /** null mientras no cargó. */
+  readonly operador: Operador | null
+  /** rol DUENO y verificado. */
+  readonly duenoVerificado: boolean
+  cargar(): Promise<void>
+  alCambiarConexion(e: EstadoConexion): void
+  cambiar(usuarioId: number, pin: string): Promise<void>
+  salir(): Promise<void>
+  alPinRequerido(): Promise<void>
+  fijarBloqueo(hastaMs: number): void
+  avisarSinPermiso(): void
+  cerrarSinPermiso(): void
+}
+
+export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
+  const estado = $state<DatosOperador>({ usuarioId: null, nombre: '', rol: null, duenoVerificado: false, carga: 'cargando', bloqueoPinHasta: null, sinPermiso: false })
+  // Solo la última lectura pedida se aplica.
+  let lectura = 0
+  let conexionPrevia: EstadoConexion | null = null
+
+  const operador = $derived<Operador | null>(
+    estado.usuarioId !== null && estado.rol !== null
+      ? { usuarioId: estado.usuarioId, nombre: estado.nombre, rol: estado.rol, duenoVerificado: estado.duenoVerificado }
+      : null,
+  )
+  const duenoVerificado = $derived(estado.rol === 'DUENO' && estado.duenoVerificado)
+
+  function aplicar(o: Operador): void {
+    estado.usuarioId = o.usuarioId
+    estado.nombre = o.nombre
+    estado.rol = o.rol
+    estado.duenoVerificado = o.duenoVerificado
+    estado.carga = 'listo'
+  }
+
+  async function cargar(): Promise<void> {
+    const mia = ++lectura
+    try {
+      const o = await cliente.obtener()
+      if (mia === lectura) aplicar(o)
+    } catch {
+      if (mia === lectura) {
+        estado.carga = 'error'
+        // Sin poder confirmarlo no se sigue creyendo verificado (RN-21).
+        estado.duenoVerificado = false
+      }
+    }
+  }
+
+  return {
+    get estado() {
+      return estado
+    },
+    get operador() {
+      return operador
+    },
+    get duenoVerificado() {
+      return duenoVerificado
+    },
+    cargar,
+    alCambiarConexion(e) {
+      const previa = conexionPrevia
+      conexionPrevia = e
+      if (e !== 'conectado') estado.duenoVerificado = false
+      else if (previa !== 'conectado') void cargar()
+    },
+    async cambiar(usuarioId, pin) {
+      const o = await cliente.cambiar(usuarioId, pin)
+      lectura++
+      aplicar(o)
+      estado.sinPermiso = false
+    },
+    async salir() {
+      const o = await cliente.salir()
+      lectura++
+      aplicar(o)
+    },
+    async alPinRequerido() {
+      if (duenoVerificado) await cargar()
+    },
+    avisarSinPermiso() {
+      estado.sinPermiso = true
+    },
+    cerrarSinPermiso() {
+      estado.sinPermiso = false
+    },
+    fijarBloqueo(hastaMs) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- valor guardado, no se muta
+      estado.bloqueoPinHasta = new Date(hastaMs)
+    },
+  }
+}
+
+/** Instancia de la app, con la api de la sesión. */
+export const operador = crearEstadoOperador(crearClienteOperador(api))
+enganches.alBloqueoPin = (seg) => operador.fijarBloqueo(Date.now() + seg * 1000)
+enganches.alSinPermiso = () => operador.avisarSinPermiso()
+

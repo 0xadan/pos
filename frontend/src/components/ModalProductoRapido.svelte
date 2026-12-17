@@ -30,6 +30,7 @@
     marca = $bindable(''),
     costoTexto = $bindable(''),
     multiplicador = 1,
+    conCosto = true,
     categorias,
     cargandoCategorias = false,
     error,
@@ -44,6 +45,8 @@
     categoriaId: number | null
     marca: string
     costoTexto: string
+    /** false con un Cajero (RN-21): no se carga costo (viaja 0). */
+    conCosto?: boolean
     multiplicador?: number
     categorias: ReadonlyArray<CategoriaActiva>
     cargandoCategorias?: boolean
@@ -213,6 +216,7 @@
         {/if}
       </select>
     </div>
+    {#if conCosto}
     <div class="flex flex-col">
       <label class="etiqueta-campo" for="rapido-costo">Costo (opcional)</label>
       <input
@@ -228,6 +232,7 @@
         spellcheck="false"
       />
     </div>
+    {/if}
   </div>
 
   {#if avisoEAN || atribucionOFF}
