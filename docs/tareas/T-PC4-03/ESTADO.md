@@ -2,9 +2,11 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada salvo [Frontend] (backend hecho y verificado; la pantalla está en `docs/tareas/FRONTEND-PENDIENTE.md`) y [Persona] (app de Google Cloud) |
+| Fase actual | F2 — plan de pantalla (`02b-plan-pantalla.md`) en revisión del Dueño delegado (modo frontend) |
 | Diseño | aprobado (Dueño, 2026-12-15) — 11 artboards en ../pos-rediseno/bocetos/T-PC4-03/ |
-| Próximo paso | Cuando el Dueño abra la fase de frontend: `BackupDrive.svelte` en Configuración con el diseño de Claude Design, Vitest, e2e con `POS_DRIVE=falso`, revisores caja/alcance, cierre y tilde. |
+| Próximo paso | Con el plan aprobado: tanda 1 (lib + Vitest), tanda 2 (sección, modal, menú, e2e, comparación contra `almacen/render/Backup*.png`), F4, F5 completo, cierre y tilde. |
+| Modo | nivel 4, modo frontend, carril c2, motor claude |
+| Rama | `tarea/T-PC4-03`; zona `pantalla-configuracion` tomada |
 | Plan aprobado | sí (Dueño, 2026-12-12): partición en (a) backend y (b) frontend+cierre; (b) espera a T-DIS-01; commits por ruta; sin make test-e2e mientras la otra sesión pueda correrlo |
 | Commit base | 157d58be4ac56675759a8f17281df1e1d5868717 |
 | Etapa | PC-4 |
@@ -27,3 +29,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3-F6 | Parte (a) backend: 3 commits (453ca2e, 1db97a7, 9241821), revisión 2 rondas sin bloqueantes, make test y make lint verdes, doc (ADR 0051, propuesta 0036, persona.md, CHANGELOG, CLAUDE.md). Parte (b) bloqueada por dependencia con T-DIS-01 (acordado con el Dueño). Sin tildar en el plan |
 | 2026-12-14 | Claude Code | — | T-DIS-01 está tildada: la parte (b) ya no espera. No toca la caja (Configuración); puede ir en un carril propio mientras sigue T-DIS-05. |
 | 2026-12-14 | Claude Code | — | Modo «backend primero» (decisión del Dueño): la tarea queda `cerrada salvo [Frontend]`; cuenta como hecha para la cola en modo backend. |
+| 2026-12-17 | Claude Code (autónomo, carril c2, motor claude) | F2 | Modo frontend: plan de pantalla `02b-plan-pantalla.md`. Dueño delegado: CAMBIOS (5: fila SIN_FRASE, frase en e2e, Pendiente→Subido con page.route tipado, recarga de la lista, sin validación local del ID) aplicados |
