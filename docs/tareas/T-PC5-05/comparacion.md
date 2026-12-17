@@ -35,3 +35,10 @@ Después de corregir: revisar que `ALTO_FILA_EM = 4.5` siga dando 9 y 11 filas (
 - Renglones «Descuento −$1.000» / «Recargo $500» arriba de «Total» (1,5em, 600, `tinta-2`): acordes al panel (`app/ExtraDescuento.png`).
 - «El visor del cliente está apagado.» en el molde de Sin conexión (`app/ExtraApagado.png`).
 - Extra sin artboard: 1280×720 con QR por una parte entra completo, 8 filas (`app/Extra1280.png`).
+
+## Ronda 2 (2026-12-17, commit fb79af40)
+Mismo montaje, 10 pares recapturados (los PNG de `comparacion/app/` son los nuevos). **Veredicto: OK.**
+- **B1 corregido:** posiciones verticales y altos iguales al dibujo en los 10 (cabecera 43,4 / 53 px; fila 72 / 90 px; «Total» 39 / 49 px; recuadro de Pagado 381 px; «Reconectando…» 39 px).
+- **Lista larga:** 9 filas en 1366×768 (77,6 px cada una, igual al dibujo) y 11 en 1920×1080 (90,5 px). En 1280×720 entran 9.
+- **M1 corregido** (`border-superficie-2`), sin cambio visible.
+- Queda solo lo ya listado como menor: anchos de texto por Inter vs. Adwaita Sans (M3; hasta 2,9 px en «$12.300» a 120 px y «¡Gracias!») y el «✓» más fino (M2).

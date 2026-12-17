@@ -10,6 +10,7 @@
     capacidadFilas,
     contarArticulos,
     filasVisibles,
+    hayTicketVisible,
     textoArticulos,
     textoDescuento,
     textoPagaste,
@@ -32,7 +33,8 @@
   const filas = $derived(filasVisibles(est.ticket.items, capacidad))
   const estirar = $derived(est.ticket.items.length >= capacidad)
   const aviso = $derived(avisoQR(est.ticket))
-  const hayTicket = $derived(est.ticket.estado !== 'vacio' || est.ticket.items.length > 0)
+  // Una venta abierta sin ítems (por ejemplo, después de quitarlos todos) se ve como el visor vacío.
+  const hayTicket = $derived(hayTicketVisible(est.ticket))
 </script>
 
 <svelte:window bind:innerWidth={anchoVentana} />

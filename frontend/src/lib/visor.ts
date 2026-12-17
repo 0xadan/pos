@@ -136,6 +136,11 @@ export function qrEnEspera(estado: string): boolean {
   return QR_EN_ESPERA.has(estado)
 }
 
+/** Hay algo que mostrar del ticket: ítems, un importe (solo ajustes) o un cobro QR; si no, «¡Bienvenido!». */
+export function hayTicketVisible(t: VisorTicket): boolean {
+  return t.items.length > 0 || t.totalCentavos !== 0 || t.cobroQR !== null
+}
+
 /** Cuántas filas enteras entran en `alturaPx` con la letra base de `basePx`; al menos 1. */
 export function capacidadFilas(alturaPx: number, basePx: number): number {
   if (!(alturaPx > 0) || !(basePx > 0)) return 1

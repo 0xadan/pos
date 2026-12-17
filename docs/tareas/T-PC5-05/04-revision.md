@@ -47,4 +47,16 @@ Mutaciones (en copias en `$TMPDIR`, borradas con `scripts/agentes/borrar-tmp.sh`
 - MENOR — `backend/internal/pos/servicio/visor.go:79-83`: descuento/recargo sumados sin control de desborde propio (solo con ajustes absurdos; `RecalcularTotales` ya controla la suma neta).
 - Verificado: todo `Centavos`/`Milesimas` int64, sin float ni redondeo propio; el visor usa los mismos criterios que `RecalcularTotales` (`dominio/ticket.go:715`), así que Σ filas + descuento + recargo = total; formato con `formatearPantalla` (BigInt).
 
+## Comparación con el diseño (`pos:disenador`)
+
+Ver `comparacion.md`. B1 (interlineado: la raíz heredaba `line-height: 1.5`) → corregido con `leading-[normal]`; M1 → corregido; M2 (✓ más fino) y M3 (Inter frente a Adwaita en el dibujo) quedan como menores.
+
+## Resolución (ronda 1, commit fb79af40)
+
+- IMPORTANTE caja 1 (hex suelto en `FilaVisor.svelte`) → **corregido**: `border-superficie-2`.
+- IMPORTANTE caja 2 («¡Gracias!» con un QR que paga solo una parte) → **corregido**: `stores/visor.svelte.ts` muestra «¡Gracias!» solo si el monto aprobado cubre el total o el ticket ya quedó vacío; si no, solo se quita el aviso del QR. Prueba nueva en `visor.svelte.test.ts` («Aprobado por una parte…»).
+- IMPORTANTE pruebas 3 (mutación `<= 0` → `< 0` sobrevive en `visor.go:73`) → **sin cambio, con motivo**: `TicketEnCurso` lee los ítems con `iv.cantidad_milesimas > 0` (`pos/adaptadores/sqlite/repositorio.go:282`), así que una línea suprimida nunca llega al servicio; la guarda es defensiva y la prueba de integración ya afirma que el ítem suprimido no aparece (`visor_test.go:150`). Por eso la mutación es equivalente.
+- MENORES: el flag encendido en `servidor.sh` queda anotado en `FRONTEND-PENDIENTE.md`; los demás (reintento del GET, bordes de Vitest, literal en Go, `pesable bool`, desborde teórico) quedan como están: no cambian lo que ve el cliente.
+- Verificación tras la ronda: `make test-frontend` (Vitest 4103), e2e `visor-cliente.spec.ts` 3/3.
+
 Revisores: alcance, caja, pruebas, dinero

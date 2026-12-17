@@ -6,6 +6,7 @@ import {
   contarArticulos,
   detalleFila,
   filasVisibles,
+  hayTicketVisible,
   qrDeJSON,
   textoArticulos,
   textoDescuento,
@@ -103,5 +104,20 @@ describe('ticketDeJSON', () => {
     expect(ticketDeJSON(null)).toEqual(TICKET_VACIO)
     expect(ticketDeJSON({ estado: 'otro', items: 'x', total_centavos: 1.5 })).toEqual(TICKET_VACIO)
     expect(qrDeJSON(5)).toBeNull()
+  })
+})
+
+describe('hayTicketVisible (RF-52)', () => {
+  it('venta abierta sin ítems ni importe: se ve el «¡Bienvenido!»', () => {
+    expect(hayTicketVisible({ ...TICKET_VACIO, estado: 'en_curso' })).toBe(false)
+    expect(hayTicketVisible(TICKET_VACIO)).toBe(false)
+  })
+  it('con ítems, con importe o con un cobro QR, se ve el ticket', () => {
+    const leche = { descripcion: 'Leche', cantidadMilesimas: 1000, precioUnitarioCentavos: 110_000, importeCentavos: 110_000 }
+    expect(hayTicketVisible({ ...TICKET_VACIO, estado: 'en_curso', items: [leche], totalCentavos: 110_000 })).toBe(true)
+    expect(hayTicketVisible({ ...TICKET_VACIO, estado: 'en_curso', totalCentavos: 5_000, recargoCentavos: 5_000 })).toBe(true)
+    expect(
+      hayTicketVisible({ ...TICKET_VACIO, estado: 'esperando_pago', cobroQR: { ventaId: 1, montoCentavos: 0, estado: 'Creado', venceEn: '' } }),
+    ).toBe(true)
   })
 })
