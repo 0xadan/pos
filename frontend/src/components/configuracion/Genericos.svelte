@@ -17,10 +17,13 @@
     cliente,
     categorias: listarCategorias,
     pedirPin,
+    soloLectura = false,
   }: {
     cliente: ClienteConfiguracion
     categorias: () => Promise<Categoria[]>
     pedirPin: PedirPin
+    /** Con un Cajero (RN-21): el backend le saca el margen, así que no se edita ni se guarda nada (no pisar el real con 0). */
+    soloLectura?: boolean
   } = $props()
 
   // Tabla del boceto ConfigGenericos: código, nombre, categoría, margen y los dos botones de la fila.
@@ -125,7 +128,7 @@
 
 {#snippet categoria(f: Fila, id: string | undefined, alto: string)}
   <span class="relative block min-w-0">
-    <select {id} class="campo-gestion {alto} appearance-none pr-[2.2em]" aria-label={id ? undefined : 'Categoría'} bind:value={f.categoriaId}>
+    <select {id} disabled={soloLectura} class="campo-gestion {alto} appearance-none pr-[2.2em]" aria-label={id ? undefined : 'Categoría'} bind:value={f.categoriaId}>
       <option value={0}>Elegí…</option>
       {#each categorias as c (c.id)}
         <option value={c.id}>{c.nombre}</option>
@@ -157,23 +160,27 @@
   </span>
 {/snippet}
 
-<SeccionConfig titulo="Genéricos" descripcion="Los botones de importe libre del panel de la caja. Los cambios piden el PIN del Dueño.">
+<SeccionConfig titulo="Genéricos" descripcion={soloLectura ? 'Los botones de importe libre del panel de la caja.' : 'Los botones de importe libre del panel de la caja. Los cambios piden el PIN del Dueño.'}>
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
   <TablaGestion columnas={COLUMNAS} separacion="gap-[0.75em]" encabezados={ENCABEZADOS} etiqueta="Genéricos" llenar={false} testid="tabla-genericos">
     {#each filas as f (f.codigo)}
       <div role="row" class="grid {COLUMNAS} min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
         <span role="cell" class="text-[1em] font-bold">{f.codigo}</span>
-        <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.5882em] px-[0.8235em]" aria-label="Nombre" bind:value={f.nombre} /></span>
+        <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.5882em] px-[0.8235em]" aria-label="Nombre" disabled={soloLectura} bind:value={f.nombre} /></span>
         <span role="cell" class="min-w-0">{@render categoria(f, undefined, 'h-[2.5882em]')}</span>
-        <span role="cell" class="min-w-0">{@render margen(f, undefined, 'h-[2.5882em]', undefined, true)}</span>
+        <span role="cell" class="min-w-0">
+          {#if soloLectura}<span class="px-[0.8235em] text-tinta-2">—</span>{:else}{@render margen(f, undefined, 'h-[2.5882em]', undefined, true)}{/if}
+        </span>
         <span role="cell" class="flex justify-end gap-[0.5em]">
-          <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardar(f)}>Guardar</button>
-          <button type="button" class="boton-fila-peligro" onclick={() => void baja(f.codigo)}>Dar de baja</button>
+          {#if !soloLectura}
+            <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardar(f)}>Guardar</button>
+            <button type="button" class="boton-fila-peligro" onclick={() => void baja(f.codigo)}>Dar de baja</button>
+          {/if}
         </span>
       </div>
     {/each}
   </TablaGestion>
-  {#if libres.length > 0}
+  {#if libres.length > 0 && !soloLectura}
     <div class="{CLASE_SECCION} shrink-0 gap-[0.625em] px-[1.125em] py-[1em]" role="group" aria-labelledby="titulo-nuevo-generico">
       <h3 id="titulo-nuevo-generico" class="etiqueta-campo m-0">Nuevo genérico</h3>
       <div class="grid grid-cols-[6em_minmax(0,1fr)_12.375em_7.5em_auto] items-end gap-[0.75em]">

@@ -12,10 +12,13 @@
 //     PIN» distinto: «Los PIN no coinciden.» sin llamar a la API.
 //   - Cambio de PIN: dialog «Cambiar el PIN de <nombre>» con «PIN nuevo», «Repetí el PIN nuevo» y «Guardar PIN».
 //   - Baja: dialog «¿Dar de baja a <nombre>?» con «Dar de baja». Con el Dueño verificado no se pinta la ventana del PIN.
+//   - PIN directo (RN-21): con el Dueño verificado, guardar en Configuración no pinta la ventana del PIN (va `pin: ""`);
+//     si el backend contesta `pin_requerido` (se salió por otro lado) el operador se refresca y la ventana aparece.
+//   - Con un Cajero, «Genéricos» es de solo lectura: sin «Guardar», «Dar de baja» ni «Nuevo genérico», y campos deshabilitados.
 //   - Con un Cajero: la barra sin «Compras» y con «Sesión: <nombre> (Cajero)»; sin las secciones Usuarios,
 //     Facturación ni Tope anual, y sin pedir GET /api/cuits ni /api/fiscal/cuits.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, ingresarPin, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -196,6 +199,14 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     await expect(page.getByRole('region', { name: 'Cuentas de cobro', exact: true })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
+    // Genéricos de solo lectura: no se puede pisar el margen que el backend le oculta al Cajero.
+    await irASeccionConfiguracion(page, 'genericos')
+    const genericos = page.getByRole('region', { name: 'Genéricos', exact: true })
+    await expect(genericos.getByTestId('generico-01')).toBeVisible()
+    await expect(genericos.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0)
+    await expect(genericos.getByRole('button', { name: 'Dar de baja', exact: true })).toHaveCount(0)
+    await expect(genericos.getByText('Nuevo genérico', { exact: true })).toHaveCount(0)
+    await expect(genericos.getByTestId('generico-01').getByLabel('Nombre')).toBeDisabled()
     expect(pedidos).not.toContain('/api/cuits')
     expect(pedidos).not.toContain('/api/fiscal/cuits')
     // Una ruta vedada a mano cae en Comercio.
@@ -240,5 +251,42 @@ test('usuarios: @PC-4 RN-21 PIN distinto en «Repetí el PIN» no llama a la API
   } finally {
     await bajaPorNombre(page, cajero.nombre)
     await bajaPorNombre(page, nombre)
+  }
+})
+
+// @PC-4 RN-21: con el Dueño verificado, guardar en Configuración no muestra la ventana del PIN; si deja de estar
+// verificado (backend), pide el PIN y se completa con el correcto. Nunca se le erra el PIN al Dueño.
+test('usuarios: @PC-4 RN-21 Dueño verificado guarda en Configuración sin ventana del PIN y, sin verificar, la ventana vuelve', async ({ page }) => {
+  await prepararCaja(page)
+  const config = async () =>
+    ((await (await page.request.get('/api/configuracion')).json()) as { comercio: { valores: { nombre_fantasia: string } } }).comercio.valores.nombre_fantasia
+  const original = await config()
+  try {
+    await operarComo(page, await idDueno(page), PIN_E2E)
+    await recargar(page)
+    await irAConfiguracion(page, 'comercio')
+    const reg = page.getByRole('region', { name: 'Datos del comercio', exact: true })
+    const campo = reg.getByLabel('Nombre de fantasía')
+    await campo.fill(`${original} directo`)
+    await reg.getByRole('button', { name: /Guardar/ }).click()
+    await expect(reg.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await expect(ventanaPin(page)).toHaveCount(0)
+    expect(await config()).toBe(`${original} directo`)
+
+    // «Salir» por otro lado: la pantalla todavía se cree verificada; el backend pide el PIN y aparece la ventana.
+    const s = await page.request.post('/api/operador/salir', con({}))
+    expect(s.status()).toBe(200)
+    await campo.fill(original)
+    await reg.getByRole('button', { name: /Guardar/ }).click()
+    await expect(ventanaPin(page)).toBeVisible()
+    await ingresarPin(page, PIN_E2E)
+    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect.poll(config).toBe(original)
+  } finally {
+    const r = await page.request.get('/api/configuracion')
+    const c = ((await r.json()) as { comercio: { huella: string; valores: Record<string, unknown> } }).comercio
+    if (c.valores.nombre_fantasia !== original) {
+      await page.request.put('/api/configuracion/comercio', con({ huella: c.huella, valores: { ...c.valores, nombre_fantasia: original }, pin: PIN_E2E }))
+    }
   }
 })

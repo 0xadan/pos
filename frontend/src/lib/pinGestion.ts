@@ -27,3 +27,23 @@ export async function ejecutarConPin(accion: (pin: string) => Promise<unknown>, 
     return { tipo: 'error', error: e }
   }
 }
+
+export type ArranqueDirecto = { tipo: 'terminado' } | { tipo: 'ventana' } | { tipo: 'error'; error: unknown }
+
+/**
+ * Dueño verificado (RN-21): corre la acción con `pin: ""` sin pintar la ventanita. Si el backend contesta
+ * `pin_requerido` refresca el operador y pasa a la ventana; otro error de PIN, también a la ventana; cualquier otro
+ * error vuelve a la pantalla que lo pidió.
+ */
+export async function arrancarDirectoGestion(accion: (pin: string) => Promise<unknown>, alPinRequerido: () => Promise<void>): Promise<ArranqueDirecto> {
+  try {
+    await accion('')
+    return { tipo: 'terminado' }
+  } catch (e) {
+    if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+      if (e.codigo === 'pin_requerido') await alPinRequerido()
+      return { tipo: 'ventana' }
+    }
+    return { tipo: 'error', error: e }
+  }
+}

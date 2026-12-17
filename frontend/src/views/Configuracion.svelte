@@ -157,21 +157,6 @@
       }
     })
 
-  // Usuarios: con el Dueño verificado no se pide el PIN (va vacío); si el backend igual lo pide (`pin_requerido`),
-  // se refresca el operador y recién entonces aparece la ventanita (RN-21).
-  const pedirPinUsuarios: PedirPin = async (accion, motivo) => {
-    if (operador.duenoVerificado) {
-      try {
-        await accion('')
-        return true
-      } catch (e) {
-        if (!(e instanceof ErrorApi && e.codigo === 'pin_requerido')) throw e
-        await operador.alPinRequerido()
-      }
-    }
-    return pedirPin(accion, motivo)
-  }
-
   function abrirMP(id: number, origen: HTMLElement): void {
     avisoLector = ''
     enMP = { id, origen }
@@ -319,7 +304,7 @@
               />
             {/if}
           {:else if seccion === 'genericos'}
-            <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
+            <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} soloLectura={esCajero} />
           {:else if seccion === 'balanza'}
             {#if config.balanza}
               <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
@@ -410,12 +395,12 @@
 {#if enUsuario}
   <div inert={pedido !== null}>
     {#if enUsuario.tipo === 'alta'}
-      <UsuarioAlta cliente={operadorApi} pedirPin={pedirPinUsuarios} alCrear={cargarUsuarios} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarUsuario()} />
+      <UsuarioAlta cliente={operadorApi} {pedirPin} alCrear={cargarUsuarios} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarUsuario()} />
     {:else if enUsuario.usuario && enUsuario.tipo === 'pin'}
       <UsuarioCambioPin
         cliente={operadorApi}
         usuario={enUsuario.usuario}
-        pedirPin={pedirPinUsuarios}
+        {pedirPin}
         alGuardar={cargarUsuarios}
         aviso={pedido === null ? avisoLector : ''}
         onCerrar={() => void cerrarUsuario()}
@@ -424,7 +409,7 @@
       <UsuarioBaja
         cliente={operadorApi}
         usuario={enUsuario.usuario}
-        pedirPin={pedirPinUsuarios}
+        {pedirPin}
         alDarDeBaja={cargarUsuarios}
         aviso={pedido === null ? avisoLector : ''}
         onCerrar={() => void cerrarUsuario()}

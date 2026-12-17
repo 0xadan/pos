@@ -4,9 +4,14 @@
   // (marco/VentanaPin + TecladoNumerico, lienzo PIN 440×640). El PIN viaja en el MISMO pedido de la pantalla
   // (`accion`): la validación y la auditoría siguen en el backend. Error de PIN: queda abierta con el mensaje;
   // otro error: se cierra y lo recibe la pantalla. Enter acepta; Esc, Alt+V o ✕ cancelan (no mientras envía).
+  // Dueño verificado (RN-21, plan §2): arranca en modo directo, sin pintarse, con `accion('')`; si vuelve `pin_requerido`
+  // refresca el operador y recién ahí muestra la ventana. (La sección «PIN del Dueño» no pasa por acá.)
   // La lectura del lector la deshace la guarda de ráfaga de la ventanita; la pantalla avisa con `aviso`.
-  import { ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
+  import { onMount } from 'svelte'
+  import { arrancarDirectoGestion, ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
+  import { pinDirecto } from '../../lib/ventanaPin'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import VentanaPin from '../marco/VentanaPin.svelte'
 
@@ -24,6 +29,8 @@
   } = $props()
 
   let enviando = $state(false)
+  // Modo directo: hay pedido pero la ventanita no se pinta.
+  let oculta = $state(pinDirecto(operador.operador))
   let ventana: { confirmar(): Promise<void> } | undefined = $state()
   // Error que no es de PIN: la ventanita se cierra y la pantalla lo recibe en `alTerminar`.
   let errorPendiente: { error: unknown } | null = null
@@ -44,6 +51,20 @@
     },
   }
 
+  onMount(() => {
+    if (!oculta) return
+    enviando = true
+    void arrancarDirectoGestion(accion, () => operador.alPinRequerido()).then((r) => {
+      enviando = false
+      if (terminado) return
+      if (r.tipo === 'ventana') oculta = false
+      else {
+        if (r.tipo === 'error') errorPendiente = { error: r.error }
+        terminar()
+      }
+    })
+  })
+
   function terminar(): void {
     if (terminado) return
     terminado = true
@@ -59,7 +80,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (teclaUsada(ev) || ev.isComposing) return
+    if (oculta || teclaUsada(ev) || ev.isComposing) return
     if (ev.key === 'Enter') {
       ev.preventDefault()
       void ventana?.confirmar()
@@ -72,12 +93,14 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<VentanaPin
-  bind:this={ventana}
-  {pedido}
-  {enviando}
-  {aviso}
-  onEnviandoChange={(v) => (enviando = v)}
-  onTerminar={terminar}
-  onCancelar={cancelar}
-/>
+{#if !oculta}
+  <VentanaPin
+    bind:this={ventana}
+    {pedido}
+    {enviando}
+    {aviso}
+    onEnviandoChange={(v) => (enviando = v)}
+    onTerminar={terminar}
+    onCancelar={cancelar}
+  />
+{/if}
