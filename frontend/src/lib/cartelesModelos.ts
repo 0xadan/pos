@@ -130,7 +130,8 @@ export const ANCHO_EPSON = 576
 export const ALTO_MAXIMO_EPSON = 4000
 export const MENSAJE_LARGO = 'El cartel es demasiado largo.'
 
-export type Destino = { tipo: 'epson'; anchoMm: number; altoMm: number } | { tipo: 'a4'; porHoja: PorHoja; orientacion: Orientacion }
+/** `sinGirar`: la lista de ofertas es una tira que crece hacia abajo; aunque quede más ancha que alta (pocas ofertas), sale derecha. */
+export type Destino = { tipo: 'epson'; anchoMm: number; altoMm: number; sinGirar?: boolean } | { tipo: 'a4'; porHoja: PorHoja; orientacion: Orientacion }
 
 export interface TamanoDestino {
   /** Tamaño final de la imagen que se manda. */
@@ -163,7 +164,7 @@ export function tamanoDestino(d: Destino): TamanoDestino {
   }
   const w = Math.round(d.anchoMm * PUNTOS_POR_MM)
   const h = Math.round(d.altoMm * PUNTOS_POR_MM)
-  const girar = w > h
+  const girar = w > h && d.sinGirar !== true
   const ancho = girar ? h : w
   const alto = girar ? w : h
   return { ancho, alto, girar, dibujoAncho: w, dibujoAlto: h, recortar: false, error: alto > ALTO_MAXIMO_EPSON ? MENSAJE_LARGO : null }

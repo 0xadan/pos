@@ -1,14 +1,21 @@
 <script lang="ts">
   // Lista de ofertas del Dueño (T-PC5-01 tanda 1; lienzos Ofertas, OfertasBajoPiso, OfertasVacia, OfertasError;
   // HU-11, RF-14, RN-25, CP-60). Aviso ámbar fijo con las ofertas bajo el margen mínimo, chips, tabla en el orden del
-  // backend y «Editar» (o «Ver» si terminó). «Publicar» en las filas Vigente (T-PC5-02); sin «Cartel» (T-PC5-03). Sin lector (RN-15).
+  // backend y «Editar» (o «Ver» si terminó). «Publicar» en las filas Vigente (T-PC5-02); «Cartel» por fila, casillas y barra azul de carteles, solo del Dueño (T-PC5-03, RF-16). Sin lector (RN-15).
   import { onMount } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
+  import { crearClienteCarteles } from '../../lib/cartelesApi'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
+  import { alternar, conservar, enOrdenDeLista, textoElegidas } from '../../lib/ofertasSeleccion'
   import { estadoVisible, filtrar, marca, subtitulo, textoAvisoPiso, textoMargenPb, type ChipOfertas } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import ModalCartel from '../carteles/ModalCartel.svelte'
+  import ModalCartelesLote from '../carteles/ModalCartelesLote.svelte'
+  import ModalListaOfertas from '../carteles/ModalListaOfertas.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -19,6 +26,8 @@
   import TablaGestion from '../gestion/TablaGestion.svelte'
 
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5em_9.5em_11em_11em]'
+  // Dueño: columna de casillas de 44 px y un botón más («Cartel») en la última.
+  const COLUMNAS_DUENO = 'grid-cols-[2.75em_minmax(0,1fr)_5em_9.5em_11em_17em]'
 
   let ofertas = $state<Oferta[]>([])
   let cargado = $state(false)
@@ -27,11 +36,17 @@
   let ahora = $state(new Date())
   let lectura = 0
   let publicando = $state<number | null>(null)
+  let cartelDe = $state<number | null>(null)
+  let enLote = $state(false)
+  let listaAbierta = $state(false)
+  let elegidas = $state<number[]>([])
+  const carteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
   const audio = crearAudioWeb()
 
   /** Lectura del lector (RN-15): con el modal «Publicar» abierto se ignora con sonido de error; sin modal, no hace nada. */
   export function leer(_codigo: string): void {
-    if (publicando !== null) audio.error()
+    if (publicando !== null || cartelDe !== null || enLote || listaAbierta) audio.error()
   }
 
   const ids = $derived(ofertasAlertas.ids)
@@ -39,6 +54,7 @@
   // El chip «Bajo el piso» solo existe con alertas: si se van, vuelve a «Todas».
   const chipVisible = $derived<ChipOfertas>(chip === 'bajo-piso' && nPiso === 0 ? 'todas' : chip)
   const visibles = $derived(filtrar(ofertas, chipVisible, ids, ahora))
+  const columnas = $derived(esDueno ? COLUMNAS_DUENO : COLUMNAS)
   const opciones = $derived<readonly { id: ChipOfertas; texto: string }[]>([
     { id: 'todas', texto: 'Todas' },
     { id: 'activas', texto: 'Activas' },
@@ -54,6 +70,7 @@
       const l = await clienteOfertas.listar()
       if (mia !== lectura) return
       ofertas = l
+      elegidas = conservar(elegidas, l.map((o) => o.id))
       ahora = new Date()
       cargado = true
     } catch {
@@ -75,6 +92,9 @@
 
 <CabeceraGestion titulo="Ofertas">
   {#snippet acciones()}
+    {#if esDueno}
+      <button type="button" class="boton-gestion" data-testid="lista-de-ofertas" onclick={() => (listaAbierta = true)}>Lista de ofertas</button>
+    {/if}
     <a class="boton-gestion-primario" href={hrefGestion('ofertas', 'nueva')} data-testid="nueva-oferta">+ Nueva oferta</a>
   {/snippet}
 </CabeceraGestion>
@@ -96,16 +116,37 @@
 
   <Chips {opciones} elegido={chipVisible} onElegir={(c) => (chip = c)} etiqueta="Filtrar ofertas" testid="filtro-ofertas" />
 
+  {#if esDueno && elegidas.length > 0}
+    <AvisoGestion tono="info" texto={textoElegidas(elegidas.length)} testid="ofertas-barra-seleccion" testidTexto="ofertas-elegidas" onCerrar={() => (elegidas = [])}>
+      {#snippet accion()}
+        <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="imprimir-carteles" onclick={() => (enLote = true)}>Imprimir carteles</button>
+      {/snippet}
+    </AvisoGestion>
+  {/if}
+
   <TablaGestion
-    columnas={COLUMNAS}
-    encabezados={[{ texto: 'Oferta' }, { texto: 'Margen', alinear: 'derecha' }, { texto: '' }, { texto: 'Estado' }, { texto: '' }]}
+    {columnas}
+    encabezados={[...(esDueno ? [{ texto: '' }] : []), { texto: 'Oferta' }, { texto: 'Margen', alinear: 'derecha' as const }, { texto: '' }, { texto: 'Estado' }, { texto: '' }]}
     etiqueta="Ofertas"
     testid="tabla-ofertas"
     vacia={visibles.length === 0}
   >
     {#each visibles as o (o.id)}
       {@const m = marca(o, ids)}
-      <FilaGestion columnas={COLUMNAS} testid="oferta-fila" etiqueta={o.titulo} datos={{ 'data-id': String(o.id), 'data-estado': o.estado }} onElegir={() => irA(hrefGestion('ofertas', o.id))}>
+      <FilaGestion {columnas} elegida={esDueno && elegidas.includes(o.id)} testid="oferta-fila" etiqueta={o.titulo} datos={{ 'data-id': String(o.id), 'data-estado': o.estado }} onElegir={() => irA(hrefGestion('ofertas', o.id))}>
+        {#if esDueno}
+          <span role="cell" class="celda-gestion flex items-center justify-center">
+            <input
+              type="checkbox"
+              class="size-[1.5em] cursor-pointer accent-tinta"
+              aria-label={`Elegir ${o.titulo}`}
+              data-testid="oferta-casilla"
+              checked={elegidas.includes(o.id)}
+              onclick={(ev) => ev.stopPropagation()}
+              onchange={() => (elegidas = alternar(elegidas, o.id))}
+            />
+          </span>
+        {/if}
         <span role="cell" class="celda-gestion min-w-0 leading-[normal]">
           <span class="block truncate font-semibold">{o.titulo}</span>
           <span class="nota-gestion block truncate">{subtitulo(o)}</span>
@@ -125,6 +166,17 @@
                 ev.stopPropagation()
                 publicando = o.id
               }}>Publicar</button
+            >
+          {/if}
+          {#if esDueno}
+            <button
+              type="button"
+              class="boton-fila"
+              data-testid="oferta-cartel"
+              onclick={(ev) => {
+                ev.stopPropagation()
+                cartelDe = o.id
+              }}>Cartel</button
             >
           {/if}
           <a
@@ -148,4 +200,14 @@
 
 {#if publicando !== null}
   <ModalPublicar ofertaId={publicando} onCerrar={() => (publicando = null)} />
+{/if}
+
+{#if cartelDe !== null}
+  <ModalCartel api={carteles} ofertaId={cartelDe} alCerrar={() => (cartelDe = null)} />
+{/if}
+{#if enLote}
+  <ModalCartelesLote api={carteles} ids={enOrdenDeLista(elegidas, ofertas.map((o) => o.id))} alCerrar={() => (enLote = false)} />
+{/if}
+{#if listaAbierta}
+  <ModalListaOfertas api={carteles} alCerrar={() => (listaAbierta = false)} />
 {/if}

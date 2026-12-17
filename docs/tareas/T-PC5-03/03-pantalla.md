@@ -30,3 +30,9 @@
 ## Huecos para F4/F5
 - `svgAPng` (cadena SVG → PNG con letras) solo se prueba en el e2e de la sonda; falta un e2e del modal entero (Tanda 3).
 - En A4 de a 2 y de a 4 la línea de corte cae en el borde del recorte: puede colarse un pixel gris (ver en la impresión real, [Persona]).
+
+## Tanda 3 — integración en Ofertas (hecha, 2026-12-17)
+- `ListaOfertas`: «Cartel» por fila, columna de casillas de 44 px, barra azul (`AvisoGestion` info: «N elegidas», «Imprimir carteles», ✕ suelta la selección; sin «Lista de ofertas», propuesta 0052 B), «Lista de ofertas» en la cabecera. `FichaOferta`: «Cartel» en la cabecera y «Imprimir cartel» en el aviso «✓ Oferta guardada.» (solo oferta ACTIVA). Todo solo con `rol === 'DUENO'`. `lib/ofertasSeleccion.ts` (tope 20 del lote).
+- Bug corregido en `ModalListaOfertas`: con pocas ofertas la tira quedaba más ancha que alta y se giraba (el backend rechazaba: no medía 576). `tamanoDestino` suma `sinGirar` para la lista.
+- e2e `carteles.spec.ts` (10 pruebas). El combo de fiambrería con pesables no se puede armar por API (solo van en CRUZADA): la prueba arma el combo con productos por unidad y completa las `Partes` con `page.route`.
+- Diferencias con el lienzo: el aviso conserva el texto «✓ Oferta guardada.» de T-PC5-01 (no se cambió para no romper sus pruebas); «1 elegida» en singular; el «AHORRÁS $500» se ve en el modelo «Estrella» (el primero, «Precio gigante», no lo lleva). Capturas 1366×768: se adjuntan al informe de Playwright (`captura(...)`); la comparación lado a lado queda para el diseñador.

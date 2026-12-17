@@ -31,7 +31,7 @@
 
   const lista = $derived(carga.estado === 'listo' ? carga.lista.carteles : [])
   const vacia = $derived(carga.estado === 'listo' && lista.length === 0)
-  const tamano = $derived(medidas === null ? null : tamanoDestino({ tipo: 'epson', ...medidas }))
+  const tamano = $derived(medidas === null ? null : tamanoDestino({ tipo: 'epson', ...medidas, sinGirar: true }))
   const habilitado = $derived(carga.estado === 'listo' && !vacia && !ocupado && !apagado && tamano !== null && tamano.error === null)
 
   async function cargar(): Promise<void> {

@@ -62,6 +62,9 @@ describe('tamanoDestino', () => {
   it('Góndola 150 × 72 sale girada → 576 × 1200 (se dibuja a 1200 × 576)', () => {
     expect(epson(150, 72)).toMatchObject({ ancho: 576, alto: 1200, girar: true, dibujoAncho: 1200, dibujoAlto: 576 })
   })
+  it('RF-16 la lista de ofertas con pocas ofertas (72 × 50) sale derecha: 576 de ancho', () => {
+    expect(tamanoDestino({ tipo: 'epson', anchoMm: 72, altoMm: 50, sinGirar: true })).toMatchObject({ ancho: 576, alto: 400, girar: false })
+  })
   it('tira 180 × 72 → 576 × 1440', () => {
     expect(epson(180, 72)).toMatchObject({ ancho: 576, alto: 1440, girar: true })
   })
