@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] (cierre aprobado por el Dueño delegado, 2026-12-15) |
-| Próximo paso | Nada: pantalla en FRONTEND-PENDIENTE.md |
+| Fase actual | Pantalla: F2 — plan de pantalla escrito, esperando al Dueño delegado |
+| Próximo paso | Parada 1 del plan de pantalla (Dueño delegado) y después F3 tanda 1 |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
 | Marcas | ninguna |
-| Modo | backend (autonomía nivel 2: el plan lo aprueba el Dueño) |
+| Modo | backend (autonomía nivel 2) para la API; frontend (nivel 4, delegado) para la pantalla |
 | Riesgo | (se anota al terminar F2) |
 | Revisores previstos | revisor-alcance, verificador, revisor-seguridad, revisor-datos |
 | Diseño | aprobado (Dueño, 2026-12-15) — 22 artboards en ../pos-rediseno/bocetos/T-PC4-02/, con los textos acortados |
@@ -29,6 +29,8 @@
 | 2026-12-15 | carril c1 | F4 | Lanzados revisores (alcance, seguridad, datos, pagos, pruebas) en paralelo; resultados pendientes. |
 | 2026-12-15 | carril c1 | F4 | Llegaron alcance, datos, pagos, seguridad (falta pruebas). Corregido: filtro de costos sin distinguir mayúsculas (bloqueante, con prueba), reimpresión con operador, `pago.autorizado_por` en cobro de cuenta digital, `operador.ID` con 0. Pendiente: pruebas de reimpresión/pago, resultado de revisor-pruebas, 04-revision.md, 03-implementacion.md. Riesgo aceptado a documentar en ADR 0052: bloqueo de PIN por sujeto (Cajero/Dueño) permite bloquear al Dueño desde `U`/emparejar y multiplica intentos por Cajero. |
 | 2026-12-15 | carril c1 | F3 | `make test`: todo verde salvo 3 que no son de la tarea: `TestRunCreaYMigraLaBase` y `TestRunApagadoOrdenado` (quedó `pos.db-wal`; fallan también en main, intermitentes) y `TestCien_CortesOutboxCeroDuplicados` (27 s contra 20 s, carga de la máquina). Avisar al Dueño en la nota. |
+
+| 2026-12-17 | Claude Code (motor claude, carril c1, modo frontend) | F0–F2 | Rama `tarea/T-PC4-02` desde main `ff03550e`. Zonas `caja` y `config-atajos` tomadas; `pantalla-configuracion` la tiene T-PC4-03 (va última). Plan de pantalla escrito por arquitecto en 02-plan.md. |
 
 ## Notas del entorno
 - `/tmp` (tmpfs de 7,3 GB) se llenó (`/tmp/mut-pc3-11-r2`, 4,3 GB de una revisión vieja; el kit bloquea `rm -rf`). Se trabajó con `TMPDIR=GOTMPDIR=/home/arod/.cache/tmp-c1`. Para el Dueño: borrar a mano `/tmp/mut-pc3-11-r2`.

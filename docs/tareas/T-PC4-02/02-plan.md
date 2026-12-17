@@ -237,3 +237,104 @@ Se corre `make test-e2e` entera en F5 (cambian contratos de rutas existentes).
   - PIN sin elegir usuario: obliga a probar el hash de todos.
   - Levantar el trigger de la venta: es una tabla de registro.
   - Desbloqueo manual: más superficie sin necesidad.
+
+## Plan de pantalla (modo frontend, 2026-12-17)
+Alcance: la entrada de `FRONTEND-PENDIENTE.md` y nada más. Fuente de rutas, errores y mensajes: «Contrato de la API» (arriba). Se compara contra `../pos-rediseno/almacen/project/<Nombre>.dc.html` (están los 22 artboards de `diseno.md`, también `CajaSinPermiso`, `PinDueno*` y `ConfigCajero`); el boceto de Mostrador no hace falta. No se toca `backend/` ni `config/atajos.json`.
+
+### 1. Qué se ve (artboard ↔ estado, textos del dibujo)
+| Artboard | Estado | Textos |
+| :--- | :--- | :--- |
+| `CajaOperadorCajero`(+`1920`) | Cabecera, a la izquierda junto al modo: indicador táctil | «Ana» · «Cajero» · `kbd U` (solo con teclas a la vista) |
+| `CajaOperadorDueno` | Dueño sin verificar | «Dueño» · «pide PIN» · `U` |
+| `CajaOperadorDuenoVerificado`(+`1920`) | Dueño verificado | «Dueño» · «✓ Verificado» · `U` · botón «Salir» |
+| `CajaSinPermiso` | 403 `sin_permiso` en la caja: aviso rojo de una línea | «Solo el Dueño puede hacer esto.», botón «Cambiar operador» y ✕ |
+| `OperadorLista` | Modal «Cambiar operador» 640×460, sin pie; tocar una fila lleva al PIN | Inicial + nombre; «Cajero» en los cajeros; «Operando ahora»; «! Bloqueado hasta 15:05» |
+| `OperadorPin` / `OperadorPinMalo` / `OperadorBloqueado` | PIN del elegido / 403 / 429 | «PIN de Lucas», «Elegir otro», «Aceptar»; «✕ PIN incorrecto.» con los puntos vacíos; ámbar «Demasiados intentos.», teclado deshabilitado y botón «Bloqueado hasta 15:05» |
+| `PinDuenoCajero` / `PinDuenoCobroManual` | PIN del Dueño con un Cajero operando | Una sola línea: «Descuento al ticket» / «Cobro a mano de $1.250,50» |
+| `PinDuenoMalo` / `PinDuenoBloqueado` | 403 / 429 en esa ventana | Iguales a `OperadorPinMalo` / `OperadorBloqueado`, sin «Elegir otro» |
+| `Usuarios` | Sección después de «PIN del Dueño», solo con el Dueño verificado | «Usuarios», «+ Nuevo cajero»; fila «Dueño» sin acciones; cada cajero con «Cambiar PIN», «Dar de baja» y, si corresponde, «! Bloqueado hasta HH:MM» |
+| `UsuariosVacia` / `UsuariosError` | Sin cajeros / falla `GET` | «Todavía no hay cajeros.» / «No se pudieron cargar los usuarios.» + «Reintentar» |
+| `UsuariosAlta` / `UsuariosAltaError` | Modal 760×520 | «Nuevo cajero», «Nombre», «PIN del cajero», «Repetí el PIN», «De 4 a 8 números.», «Crear cajero»; 409: «✕ Ya hay un cajero con ese nombre.» bajo Nombre |
+| `UsuariosCambioPin` | Modal 640×460 | «Cambiar el PIN de Marta», «PIN nuevo», «Repetí el PIN nuevo», «De 4 a 8 números.», «Guardar PIN» |
+| `UsuariosBaja` | Modal 640×460 | «¿Dar de baja a Lucas?», «Lucas no va a poder entrar más.», «Lo que vendió queda guardado.», botón rojo lleno «Dar de baja» |
+| `ConfigCajero` | Configuración con un Cajero | La barra sin «Compras» y con «Sesión: Ana (Cajero)»; sin las secciones «Usuarios», «Facturación» ni «Tope anual» |
+
+Otros errores, con el texto del contrato: 400 `pin_formato`, 400 `nombre_invalido`, 404 `no_existe`, 409 `es_dueno`, 403 `sin_permiso_costos` y sin conexión (`MENSAJE_SIN_CONEXION`). Van en la línea de error del modal que corresponda.
+
+### 2. Estado del operador
+- `stores/operador.svelte.ts` (nuevo) guarda `{usuarioId, nombre, rol, duenoVerificado, carga}` y `bloqueoPinHasta: Date|null`. `lib/operadorApi.ts` (nuevo) tiene `obtener`, `cambiar(usuarioId, pin)`, `salir`, `listarUsuarios`, `crear`, `baja` y `cambiarPin`.
+- **Cuándo se carga** `GET /api/operador`: al quedar `emparejado` (App.svelte, junto al WS) y en cada reconexión del WS, porque un reinicio del backend borra el «verificado». Además se refresca con la respuesta de `POST /api/operador` y de `/salir`, que devuelven el mismo cuerpo del `GET`, y ante un `409 pin_requerido` que llegó con `duenoVerificado=true`. Dar el PIN para `D` no verifica al Dueño (supuesto 10), así que después de una acción con PIN no se refresca.
+- **«Dueño verificado»** = `rol==='DUENO' && duenoVerificado`. Con eso no se muestra la ventana del PIN: `VentanaPin` arranca en modo directo, sin pintarse, y llama `pedido.enviar('')`. Si vuelve `pin_requerido`, refresca el operador y recién entonces se muestra. Así queda resuelto en un solo lugar para la caja (store `ventanaPin`) y para la gestión (`ModalPIN` monta la misma `VentanaPin`). Excepción: «PIN del Dueño» en Configuración (`SiemprePIN`) siempre muestra la ventana.
+- **Retry-After:** `lib/api.ts` agrega `reintentarEnSeg` a `ErrorApi` cuando hay un 429 y llama `op.alBloqueoPin?.(seg)`. La instancia de `sesion.svelte.ts` lo conecta con `operador.fijarBloqueo(ahora + seg)`. `lib/operador.ts` (puro) arma `horaBloqueo(Date) → 'HH:MM'` en America/Argentina/Buenos_Aires. Vale para el 429 y para `bloqueado_hasta` de la lista.
+- `lib/operador.ts` también define `textoIndicador(op)`, `textoSesion(op)` («Sesión: Dueño» / «Sesión: Ana (Cajero)»), `puedeVer(op, que)` para `compras`, `aumento`, `historial`, `costos`, `usuarios`, `facturacion` y `tope-anual`, y `pinsIguales`.
+
+### 3. Flujo U (RF-32, HU-03, RN-15)
+- `U` (modo Escaneo, `cambiar_usuario`) o el indicador de la cabecera abren `components/caja/ModalOperador.svelte`. Paso 1: la lista (`GET /api/usuarios`), con la fila del operador actual marcada «Operando ahora». Paso 2: `VentanaPin` con título «Cambiar operador», línea «PIN de <nombre>» y el botón secundario «Elegir otro», que vuelve a la lista. Una fila bloqueada abre el paso 2 ya bloqueado, con la hora de `bloqueado_hasta`.
+- Aceptar llama `POST /api/operador {usuario_id, pin}`. 200: se cierra, se actualiza el store y la cabecera, y el foco vuelve a Código. 403: «✕ PIN incorrecto.» y los puntos se vacían. 429: «Demasiados intentos.» y «Bloqueado hasta HH:MM». 400: el mensaje del contrato.
+- El ticket y la espera no se tocan (el backend los conserva). Después, `Q` muestra el ticket en espera.
+- Bandera nueva `operador` en `lib/modalesCaja.ts`: `bloqueo:'modal'`, `tipo:'ignorar'`, Esc cierra. El modo de teclado pasa a Modal; una lectura del lector se ignora con sonido de error (RN-15) y el campo PIN conserva la guarda de ráfaga de `VentanaPin`. Ningún control de la cabecera toma el foco (`tabindex=-1` y `mousedown` con `preventDefault`, igual que «Teclas»).
+- «Salir» (solo con el Dueño verificado) llama `POST /api/operador/salir` y refresca el store, sin PIN.
+
+### 4. Cajero operando
+- **PIN del Dueño:** D, G, devolución o anulación (`ModalDevolucion`) y seña o envase ya abren `ventanaPin`. Cambia la línea: pasa a una sola, como el dibujo («Descuento al ticket», «Abrir el cajón», «Devolver la seña», etc.). Ver la decisión abierta 3.
+- **Cobro manual:** `stores/cobroCaja.svelte.ts`, ante un `409 pin_requerido` de `/api/caja/ticket/cobrar`, abre `ventanaPin` con «Cobro a mano de $X» (la suma de los tramos digitales en modo Manual) y reenvía el mismo pedido con `pin` (`PedidoCobrar.pin?`, en `lib/ticket.ts`). Lo mismo hace `ModalCobroCC` con `/api/clientes/{id}/pagos` (`lib/clientesApi.ts` suma `pin?`).
+- **403 `sin_permiso`** en la caja: `CajaAvisos` muestra el aviso de `CajaSinPermiso`, con «Cambiar operador» (abre U) y ✕.
+- **Menús:** «Gestión» de la caja y `BarraGestion` sin «Compras». En Productos, sin «Aumento masivo». En la ficha, sin Costo, Margen, «Calcular con el margen de la categoría» ni «Historial de precios». En Configuración, sin «Usuarios», «Facturación» ni «Tope anual», y `recargar()` no pide `GET /api/cuits` ni `GET /api/fiscal/cuits` (con un Cajero darían 403 y voltearían la pantalla). Importar no tiene pantalla hoy: no hay nada que ocultar.
+- **Alta rápida (CP-02):** `ModalProductoRapido` sin el campo de costo para el Cajero, y manda `costo_centavos: 0`. Un `403 sin_permiso_costos` muestra su mensaje en la línea de error.
+
+### 5. Sección Usuarios (Configuración, solo con el Dueño verificado)
+`components/configuracion/Usuarios.svelte` reúne la lista, el estado vacío y el error con «Reintentar». Los modales son `UsuarioAlta.svelte`, `UsuarioCambioPin.svelte` y `UsuarioBaja.svelte`. Las llamadas mandan `pin: ""` (Dueño verificado). Si igual vuelve `pin_requerido`, se pasa por `pedirPin`, que reintenta con la ventana.
+- En el alta y en el cambio de PIN, «Repetí el PIN» se valida en pantalla (`pinsIguales`): si no coincide, «Los PIN no coinciden.» sin llamar a la API, y «Crear cajero» o «Guardar PIN» siguen deshabilitados hasta tener de 4 a 8 números.
+- La baja va con `POST …/baja`. Con 204 se recarga la lista.
+
+### 6. Teclas
+`teclado/acciones.ts` suma `cambiar_usuario`. `teclado/caja.ts` y `despachoCaja.ts` suman la acción `abrir_operador`, solo en Escaneo y sin modal. La ayuda H la muestra habilitada, porque sale del mapa. `config/atajos.json` no cambia (`U` ya está). Se actualizan las pruebas que esperaban «Desde PC-4» (`mapa.test.ts` y `facturaC.test.ts`).
+
+### 7. Archivos por zona (§11)
+- **`caja`:** `lib/api.ts`, `stores/sesion.svelte.ts`, `lib/operador.ts`(+test), `lib/operadorApi.ts`(+test), `stores/operador.svelte.ts`(+test), `App.svelte` (carga), `views/CajaPC.svelte`, `components/caja/{CajaCabecera,CajaAvisos,ModalOperador(nuevo),IndicadorOperador(nuevo)}.svelte`, `lib/modalesCaja.ts`, `stores/modalesCaja.svelte.ts`, `stores/ventanaPin.svelte.ts`, `lib/ventanaPin.ts`, `components/marco/VentanaPin.svelte`, `components/{ModalAjuste,ModalDevolucion,ModalSenaEnvase,ModalCobroCC,ModalProductoRapido}.svelte`, `lib/clientesApi.ts`, `teclado/{acciones,caja,despachoCaja}.ts`.
+- **`cobro`:** `stores/cobroCaja.svelte.ts` y `lib/ticket.ts` (campo `pin`). `ModalCobro` no cambia.
+- **`config-atajos`:** la ayuda H, solo a través de `acciones.ts`.
+- **Marco de gestión** (sin zona propia, se comparte): `components/gestion/BarraGestion.svelte`.
+- **`pantalla-productos`:** `views/Productos.svelte`, `components/productos/{FormProducto,HistorialPrecio}.svelte`.
+- **`pantalla-configuracion`** (la tiene otra tarea, va última): `views/Configuracion.svelte`, `lib/gestion.ts` (sección `usuarios` y secciones según el rol), `components/configuracion/{Usuarios,UsuarioAlta,UsuarioCambioPin,UsuarioBaja}.svelte` (nuevos) y `ModalPIN.svelte` (si hace falta pasarle el título).
+- e2e: `e2e/ayudas.ts` (`PIN_PARA_*` a una línea), `e2e/operador.spec.ts`, `e2e/usuarios.spec.ts` y `e2e/operador-diseno.spec.ts` (nuevos). CHANGELOG.
+
+### 8. Tandas de F3 (por tanda: `make test-frontend` y solo las specs tocadas)
+1. **Operador y U** (`caja`, `config-atajos`): api, operador (lib, api y store), App, cabecera e indicador, `ModalOperador`, `VentanaPin` (título, «Elegir otro», bloqueo con hora), modales y teclado. Specs: `operador.spec.ts` (bloques U).
+2. **Cajero en la caja** (`caja`, `cobro`): `ventanaPin` en directo, la línea única, el cobro manual, `ModalCobroCC`, `sin_permiso`, el alta rápida y el menú Gestión. Specs: `operador.spec.ts`, `ajustes-devoluciones.spec.ts`, `marco-modal.spec.ts` y `modales-diseno-b.spec.ts` (por `PIN_PARA_*`).
+3. **Gestión** (marco, `pantalla-productos`): `BarraGestion` y Productos (ficha y Aumento). Specs: `gestion-marco.spec.ts` y las de productos que miren la ficha.
+4. **Configuración** (`pantalla-configuracion`, **última y separada**: se toma cuando se suelte): `lib/gestion.ts`, `Configuracion.svelte`, sección y modales de Usuarios, y `ConfigCajero`. Specs: `usuarios.spec.ts`, `configuracion.spec.ts` y `gestion-marco.spec.ts`.
+Cierre: `make test`, `make lint` y `make test-e2e` entera, porque toca la caja.
+
+### 9. Plan de pruebas
+**Vitest:**
+- `lib/operador.test.ts`: `horaBloqueo` (ahora + Retry-After, zona Buenos Aires, redondeo, cambio de día), `textoIndicador` y `textoSesion` por rol y verificado, `puedeVer` por rol (RN-21) y `pinsIguales` con 4 a 8 números.
+- `stores/operador.svelte.test.ts`: carga, `cambiar` y `salir` refrescan; `pin_requerido` refresca; `fijarBloqueo`.
+- `lib/api.test.ts`: `reintentarEnSeg` en el 429.
+- `lib/ventanaPin.test.ts` y `stores/ventanaPin`: modo directo con verificado y paso a la ventana con `pin_requerido`.
+- `lib/modalesCaja.test.ts`: bandera `operador` (lector ignorado, RN-15).
+- `teclado/{caja,mapa,despachoCaja.cobertura}.test.ts`: U → `abrir_operador` solo en Escaneo, y la fila de la ayuda habilitada.
+
+**Playwright `e2e/operador.spec.ts`** (crea cajeros por API con nombre al azar y los da de baja al final; el backend se comparte, así que **nunca** se le erra el PIN al Dueño: el bloqueo se prueba con un cajero):
+- `HU-03 @PC-4 cambiar operador sin perder el ticket (RF-32)`: 4 ítems, F3, U, cajero, PIN, Q y se ve el mismo ticket.
+- `HU-03 @PC-4 acción sensible bloqueada para Cajero / CP-20 (RN-21)`: con el cajero, D, G y la devolución abren la ventana del PIN del Dueño y se completan.
+- `RN-21 Dueño verificado no ve la ventana del PIN`: U Dueño, después D y G sin ventana; «Salir» y vuelve a pedirla.
+- `RN-21 bloqueo con la espera`: 5 PIN malos para un cajero → «Bloqueado hasta HH:MM» (hora calculada) y la fila bloqueada en la lista.
+- `RF-77 cobro a mano del Cajero pide PIN del Dueño`.
+- `RN-15 lector ignorado en Cambiar operador`.
+- `sin_permiso` en la caja con «Cambiar operador».
+
+**`e2e/usuarios.spec.ts`:**
+- `RN-21 alta, nombre repetido, cambio de PIN y baja de un cajero` con el Dueño verificado.
+- `ConfigCajero`: secciones y barra según el rol.
+- `PIN distinto en «Repetí el PIN»`.
+
+### 10. Comparación lado a lado (1366×768; 1920×1080 donde hay dibujo `1920`)
+`e2e/operador-diseno.spec.ts` captura cada par. Lista, vacía y error se arman con `page.route` sobre `GET /api/usuarios` (Ana, Lucas, Marta bloqueada) y con `page.clock` en 15:00. Los pares son caja con Cajero (1366 y 1920) ↔ `CajaOperadorCajero`(+`1920`); Dueño ↔ `CajaOperadorDueno`; verificado (1366 y 1920) ↔ `CajaOperadorDuenoVerificado`(+`1920`), y uno por cada artboard de `OperadorLista`, `OperadorPin`, `OperadorPinMalo`, `OperadorBloqueado`, `PinDuenoCajero`, `PinDuenoCobroManual`, `PinDuenoMalo`, `PinDuenoBloqueado`, `CajaSinPermiso`, `Usuarios`, `UsuariosVacia`, `UsuariosError`, `UsuariosAlta`, `UsuariosAltaError`, `UsuariosCambioPin`, `UsuariosBaja` y `ConfigCajero`. En `Usuarios`, «Ofertas», «Conciliación» y «Control» de la barra son de otras tareas: no cuentan. La ficha de producto del Cajero no tiene lienzo: se imita `FormProducto` sin esos campos.
+
+### 11. Decisiones abiertas (opción conservadora recomendada)
+1. ¿El Dueño **sin verificar** ve «Usuarios»? **No** (diseño, pregunta 1): entra con U y su PIN.
+2. ¿«Facturación pendiente» se oculta al Cajero? **No**: el contrato no la veda y `ConfigCajero` la dibuja.
+3. La línea única del PIN («Descuento al ticket») solo en las ventanas de la **caja**, que son las de los dibujos de esta tarea. Las de gestión siguen en dos renglones (diferencia ya listada en T-DIS-07).
+4. Ficha de producto con un Cajero: `POST`/`PUT /api/productos` exigen `costo_centavos`, así que el backend no le deja guardar. **Queda de solo lectura**: sin «Guardar», sin «Nuevo producto» y sin los campos de costo. El alta rápida de la caja sigue igual. No tiene lienzo.
+5. Textos del dibujo contra los del backend: `sin_permiso` (dibujo «Solo el Dueño puede hacer esto.», backend «Esto lo puede hacer solo el Dueño.») y `nombre_repetido` (dibujo «Ya hay un cajero con ese nombre.», backend «Ya hay un usuario activo con ese nombre.»). **La pantalla usa el texto del dibujo** según el código. Se le avisa al Dueño; el backend no se toca.
