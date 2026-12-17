@@ -22,6 +22,7 @@ import {
   tonosError,
   ventanaPin,
 } from './ayudas'
+import { OSC_POR_SONIDO } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -274,7 +275,7 @@ test('lector (RN-15): una ráfaga con el foco en Comisión suena el error, deja 
     await valor.focus()
     const antes = await tonosError(page)
     await escanearConLector(page, '0412') // el lector necesita 4 caracteres (LARGO_MINIMO_LECTURA)
-    await expect.poll(() => tonosError(page)).toBe(antes + 1)
+    await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
     await expect(valor).toHaveValue('1,5')
     await expect(ventanaPin(page)).toHaveCount(0)
     expect(cuerpos).toHaveLength(0)
