@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla: F2 — plan de pantalla escrito, esperando al Dueño delegado |
-| Próximo paso | Parada 1 del plan de pantalla (Dueño delegado) y después F3 tanda 1 |
+| Fase actual | Pantalla: F3 tanda 1 (operador y U) |
+| Próximo paso | Tanda 1: qa-pruebas escribe pruebas, dev-frontend implementa |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
@@ -17,6 +17,7 @@
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
+- (Dueño delegado, 2026-12-17) Plan de pantalla APROBADO. Elecciones: Dueño sin verificar no ve «Usuarios»; «Facturación pendiente» visible al Cajero; línea única del PIN solo en ventanas de caja; ficha de producto de solo lectura para el Cajero (POST/PUT exigen costo); textos de `sin_permiso` y `nombre_repetido` los del dibujo (por código). Precisiones F3: (a) Playwright con Cajero para tanda 3 (sin Compras, sin Aumento, ficha sin costo/margen/historial/Guardar, alta rápida sin costo); (b) e2e CP-20 verifica que la acción se completó con PIN del Dueño; (c) otros códigos con texto del contrato; (d) decisiones 4 y 5 como diferencias deliberadas en el cierre.
 - (Dueño) Plan aprobado con los supuestos 1 a 15 tal como están. La sección «Plan de pruebas» de 02-plan.md estaba vacía: qa-pruebas la completa al empezar F3, antes de implementar.
 
 ## Bitácora
