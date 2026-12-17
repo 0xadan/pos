@@ -2,8 +2,10 @@
   // Subpantalla «Compras › Leer boleta» (RF-72, RF-41, CU-03; dibujos Almacén ComprasLeerBoleta, BoletaSubir,
   // BoletaLista, BoletaLeyendo y BoletaError*). Elegís el proveedor y la foto; «Leer boleta» manda la foto a Google
   // (una sola vez: cada lectura cuenta para el tope diario) y la boleta queda en el store, que es dueño del pedido.
-  // Al leer pasa a la revisión (tanda 2: `RevisionBoleta`, «Elegir producto» y «Editar línea»); el guardado llega en la
-  // tanda 3. Lo que devuelve la IA es texto (RN-24): se muestra siempre como texto. Plan T-PC5-09, tandas 1 y 2.
+  // Al leer pasa a la revisión (tanda 2: `RevisionBoleta`, «Elegir producto» y «Editar línea») y «Guardar compra»
+  // confirma (tanda 3): un solo pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su
+  // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
+  // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
   import { onMount } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
@@ -18,6 +20,9 @@
   import type { FichaProveedor } from '../../lib/proveedores'
   import {
     boletaEnCurso,
+    cerrarAvisoGuardar,
+    confirmarBoleta,
+    consumirGuardada,
     descartarBoleta,
     elegirProductoBoleta,
     errorDeFotoLocal,
@@ -26,11 +31,14 @@
     listoBoleta,
     reintentarRevision,
   } from '../../stores/boleta.svelte'
+  import { irA } from '../../stores/ruta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
   import ModalEditarLineaBoleta from './ModalEditarLineaBoleta.svelte'
+  import ModalBoletaRepetida from './ModalBoletaRepetida.svelte'
   import ModalElegirProducto from './ModalElegirProducto.svelte'
+  import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
   import RevisionBoleta from './RevisionBoleta.svelte'
 
   interface Props {
@@ -58,9 +66,22 @@
   const bloqueado = $derived(clase?.bloquea === true)
   const puedeLeer = $derived(b.proveedorId !== null && b.foto !== null && !b.leyendo && !bloqueado)
 
+  const aviso = $derived(b.avisoGuardar)
+  // Con la boleta vencida o ya cargada no hay nada que guardar: hay que leerla de nuevo o ir a Compras.
+  const guardarBloqueado = $derived(aviso !== null && (aviso.tipo === 'vencida' || aviso.tipo === 'ya_cargada' || aviso.tipo === 'distinta'))
+  const modalAbierto = $derived(aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida'))
+  const nombreProveedor = $derived(proveedores.find((p) => p.id === b.estado?.proveedorId)?.nombre ?? '')
+
   onMount(() => {
     // El bloqueo de un tope o de una IA apagada dura «hasta salir de la pantalla».
     limpiarErrorDeLectura()
+  })
+
+  // La compra ya se guardó: se navega a ella (si la pantalla no estaba, se ve al volver).
+  $effect(() => {
+    if (b.guardadaId === null) return
+    const id = consumirGuardada()
+    if (id !== null) irA(hrefGestion('compras', id))
   })
 
   function elegirArchivo(ev: Event): void {
@@ -136,13 +157,14 @@
 >
   {#snippet acciones()}
     {#if b.estado !== null}
-      <button type="button" class="boton-gestion" data-testid="leer-otra" onclick={leerOtra}>Leer otra</button>
-      <!-- Tanda 2: todavía no manda nada; «Guardar compra» llega en la tanda 3. -->
+      <button type="button" class="boton-gestion" data-testid="leer-otra" disabled={b.guardando} onclick={leerOtra}>Leer otra</button>
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
         data-testid="guardar-boleta"
-        disabled={contarTildadas(b.estado) === 0}>Guardar compra · {formatearPantalla(totalTildadas(b.estado))}</button
+        disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0}
+        onclick={() => void confirmarBoleta(boletaApi)}
+        >{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</button
       >
     {:else}
       {#if !b.leyendo}
@@ -169,14 +191,39 @@
   </AvisoGestion>
 {/if}
 
+{#if aviso !== null && b.estado !== null && !b.leyendo}
+  {#if aviso.tipo === 'vencida'}
+    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
+      {#snippet accion()}
+        <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-leer-de-nuevo" onclick={leerOtra}>Leer de nuevo</button>
+      {/snippet}
+    </AvisoGestion>
+  {:else if aviso.tipo === 'ya_cargada'}
+    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
+      {#snippet accion()}
+        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ir-a-compras" href={hrefGestion('compras')}>Ir a Compras</a>
+      {/snippet}
+    </AvisoGestion>
+  {:else if aviso.tipo === 'distinta'}
+    {@const compraId = aviso.compraId}
+    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
+      {#snippet accion()}
+        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra-guardada" href={hrefGestion('compras', compraId)}>Ver compra</a>
+      {/snippet}
+    </AvisoGestion>
+  {:else if aviso.tipo === 'error'}
+    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar" onCerrar={cerrarAvisoGuardar} />
+  {/if}
+{/if}
+
 {#if b.leyendo}
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie leading-[normal]" role="status" data-testid="boleta-leyendo">
-    <span aria-hidden="true" class="flex size-[2.2857em] items-center justify-center rounded-full bg-info-fondo text-[1.75em] font-black text-foco">…</span>
+    <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-info-fondo font-black text-foco"><span class="text-[1.75em] leading-none">…</span></span>
     <div class="text-[1.5em] font-bold">Leyendo la boleta…</div>
     <div class="text-tinta-suave">Puede tardar 45 segundos.</div>
   </div>
 {:else if b.estado !== null && b.lectura !== null}
-  <div inert={editando !== null || eligiendo !== null} class="contents">
+  <div inert={editando !== null || eligiendo !== null || modalAbierto} class="contents">
     <RevisionBoleta
       estado={b.estado}
       {proveedores}
@@ -207,7 +254,7 @@
         </div>
         <input bind:this={entrada} type="file" class="hidden" accept="image/jpeg,image/png" tabindex="-1" aria-label="Foto de la boleta" data-testid="boleta-foto-input" onchange={elegirArchivo} />
       </div>
-      <div class="nota-gestion">Leer boleta manda la foto a Google.</div>
+      <div class="text-[0.875em] leading-[normal] text-tinta-2">Leer boleta manda la foto a Google.</div>
     </div>
     <div class="flex min-w-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie p-[1.25em]">
       {#if b.foto !== null}
@@ -261,4 +308,18 @@
     }}
     alCerrar={() => (eligiendo = null)}
   />
+{/if}
+
+{#if b.estado !== null && aviso?.tipo === 'numero_repetido'}
+  <ModalNumeroRepetido
+    mensaje={aviso.mensaje}
+    proveedor={nombreProveedor}
+    numero={b.estado.numero}
+    alVolver={cerrarAvisoGuardar}
+    alGuardarIgual={() => void confirmarBoleta(boletaApi, 'numero')}
+  />
+{/if}
+
+{#if b.estado !== null && aviso?.tipo === 'boleta_repetida'}
+  <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto')} />
 {/if}

@@ -124,6 +124,7 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   await expect(page.getByTestId('boleta-sin-foto')).toHaveText('Sin foto')
   await expect(leer(page)).toBeDisabled()
   await expect(page.getByTestId('boleta-aviso')).toHaveCount(0)
+  await captura(page, 'BoletaSubir')
 
   // Solo proveedor: sigue deshabilitado.
   await elegirProveedor(page, PROVEEDOR)
@@ -135,6 +136,7 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   expect(await page.getByTestId('boleta-foto-vista').getAttribute('src')).toMatch(/^data:image\/png;base64,/)
   await expect(page.getByTestId('boleta-sin-foto')).toHaveCount(0)
   await expect(leer(page)).toBeEnabled()
+  await captura(page, 'BoletaLista')
 
   // «Subir foto» abre el selector de archivos.
   const selector = page.waitForEvent('filechooser')
@@ -164,6 +166,7 @@ test('RF-72: mientras lee, se ve la espera y un segundo clic no manda otro pedid
 
   await expect(page.getByTestId('boleta-leyendo')).toContainText('Leyendo la boleta…')
   await expect(page.getByTestId('boleta-leyendo')).toContainText('Puede tardar 45 segundos.')
+  await captura(page, 'BoletaLeyendo')
   await expect(leer(page)).toHaveText('Leyendo…')
   await expect(leer(page)).toBeDisabled()
   await leer(page).click({ force: true })
@@ -359,11 +362,11 @@ async function revisionSimulada(page: Page, contar?: { pedidos: number }): Promi
   })
 }
 
-const CAPTURAS = process.env.POS_CAPTURAS_T2 ?? ''
+const CAPTURAS = process.env.POS_CAPTURAS_T3 ?? process.env.POS_CAPTURAS_T2 ?? ''
 async function captura(page: Page, nombre: string): Promise<void> {
   if (CAPTURAS === '') return
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.screenshot({ path: `${CAPTURAS}/${nombre}.png` })
+  await page.screenshot({ path: `${CAPTURAS}/${nombre}.png`, animations: 'disabled' })
 }
 
 // 6. BoletaRevision y BoletaDescartadas.
@@ -615,4 +618,381 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
   await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
   await fila.getByTestId('boleta-tildar').check()
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('2 de 7 tildadas')
+})
+
+// ───────────────────────────── Parte 3: guardar y alertas (tanda 3) ─────────────────────────────
+// Lecturas reales de esta parte: 11 (1), 12 (1), 13 (2), 14 (1) y 15 (1). Con la 1 de arriba son 7 de las 10 permitidas.
+// Confirmar es real. La lectura se reescribe con route.fetch para que apunte a productos propios de la spec («… Boleta E2E»),
+// con costos conocidos, y no toque el catálogo de otras specs.
+
+interface Propio {
+  id: number
+  nombre: string
+  tipo: 'NORMAL' | 'PESABLE'
+  categoria_id: number
+}
+interface PropiosBoleta {
+  yerba: Propio
+  fideos: Propio
+  jamon: Propio
+}
+
+/** Crea un producto con costo conocido (o reusa el que ya tiene ese nombre). */
+async function productoPropio(page: Page, nombre: string, tipo: 'NORMAL' | 'PESABLE', precio: number, costo: number, plu: number | null): Promise<Propio> {
+  const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
+  const cat = cats.find((c) => c.nombre === 'General')
+  if (!cat) throw new Error('falta la categoría General')
+  const r = await page.request.post('/api/productos', {
+    headers: { Origin: ORIGEN },
+    data: {
+      referencia: null,
+      nombre,
+      marca: null,
+      categoria_id: cat.id,
+      proveedor_id: null,
+      tipo,
+      codigo_generico: null,
+      plu,
+      costo_centavos: costo,
+      precio_venta_centavos: tipo === 'NORMAL' ? precio : null,
+      precio_kg_centavos: tipo === 'PESABLE' ? precio : null,
+      margen_estimado_pb: null,
+    },
+  })
+  if (r.status() === 201) return { id: ((await r.json()) as { id: number }).id, nombre, tipo, categoria_id: cat.id }
+  const lista = (await (await page.request.get(`/api/productos?tipo=${tipo}`)).json()) as Array<{ id: number; nombre: string }>
+  const ya = lista.find((x) => x.nombre === nombre)
+  if (!ya) throw new Error(`no se pudo crear ${nombre}: ${r.status()} ${await r.text()}`)
+  return { id: ya.id, nombre, tipo, categoria_id: cat.id }
+}
+
+/** Los tres productos de la lectura fija del falso, con los costos de TestAPIBoleta: yerba $260 (margen bajo con el pack nuevo), fideos $1.000 (+15,05 %), jamón $8.000/kg. */
+async function propiosDeBoleta(page: Page, tag: number): Promise<PropiosBoleta> {
+  return {
+    yerba: await productoPropio(page, `Yerba Playadito 1 kg Boleta E2E ${tag}`, 'NORMAL', 30_000, 26_000, null),
+    fideos: await productoPropio(page, `Fideos Matarazzo 500 g Boleta E2E ${tag}`, 'NORMAL', 200_000, 100_000, null),
+    jamon: await productoPropio(page, `Jamón cocido Boleta E2E ${tag}`, 'PESABLE', 1_200_000, 800_000, 360 + tag),
+  }
+}
+
+async function crearProveedor(page: Page, nombre: string): Promise<number> {
+  await crearProveedorAPI(page, nombre)
+  const lista = (await (await page.request.get('/api/proveedores')).json()) as Array<{ id: number; nombre: string }>
+  const p = lista.find((x) => x.nombre === nombre)
+  if (!p) throw new Error(`falta el proveedor ${nombre}`)
+  return p.id
+}
+
+async function comprasDe(page: Page, proveedorId: number): Promise<Array<{ id: number; total_centavos: number }>> {
+  const r = await page.request.get(`/api/compras?proveedor_id=${proveedorId}`)
+  expect(r.status()).toBe(200)
+  return (await r.json()) as Array<{ id: number; total_centavos: number }>
+}
+
+async function productoAPI(page: Page, id: number): Promise<{ costo_centavos: number; precio_venta_centavos: number | null; precio_kg_centavos: number | null }> {
+  const r = await page.request.get(`/api/productos/${id}`)
+  expect(r.status()).toBe(200)
+  return (await r.json()) as { costo_centavos: number; precio_venta_centavos: number | null; precio_kg_centavos: number | null }
+}
+
+async function revisionReal(page: Page, productoId: number, costo: number): Promise<Record<string, unknown>> {
+  const r = await page.request.post('/api/compras/revisar-costos', { headers: { Origin: ORIGEN }, data: { lineas: [{ producto_id: productoId, costo_unitario_centavos: costo }] } })
+  expect(r.status(), await r.text()).toBe(200)
+  return ((await r.json()) as { revisiones: Array<Record<string, unknown>> }).revisiones[0]
+}
+
+/**
+ * Lectura real (POS_LLM=falso) reescrita para que apunte a los productos propios: el token, la foto y el conteo del tope son
+ * los del backend; el cruce, la propuesta y la revisión se arman acá con los productos y costos de la spec.
+ */
+async function leerRealConPropios(page: Page, propios: PropiosBoleta, proveedor: string, foto = fotoNueva()): Promise<void> {
+  const { yerba, fideos, jamon } = propios
+  await page.route('**/api/compras/boleta/leer*', async (route: Route) => {
+    const real = await route.fetch()
+    const j = (await real.json()) as { lineas: Array<Record<string, unknown>> }
+    const armado: Array<[Propio, Record<string, unknown>]> = [
+      [yerba, { modo: 'PACK', cantidad_milesimas: 288_000, costo_unitario_centavos: 26_667, packs: 24, unidades_por_pack: 12, costo_pack_centavos: 320_000 }],
+      [fideos, { modo: 'UNIDAD', cantidad_milesimas: 12_000, costo_unitario_centavos: 115_050, packs: 0, unidades_por_pack: 1, costo_pack_centavos: 0 }],
+      [jamon, { modo: 'UNIDAD', cantidad_milesimas: 2_350, costo_unitario_centavos: 800_000, packs: 0, unidades_por_pack: 1, costo_pack_centavos: 0 }],
+    ]
+    for (let i = 0; i < 3; i++) {
+      const [p, propuesta] = armado[i]
+      const l = j.lineas[i]
+      const revision = await revisionReal(page, p.id, propuesta.costo_unitario_centavos as number)
+      const motivos = [
+        ...(((l.confianza as number | null) ?? 100) < 70 ? ['confianza_baja'] : []),
+        ...(revision.variacion_grande === true ? ['variacion_grande'] : []),
+      ]
+      Object.assign(l, {
+        producto: { id: p.id, nombre: p.nombre, tipo: p.tipo, categoria_id: p.categoria_id },
+        candidatos: [],
+        propuesta,
+        revision,
+        motivos,
+        dudosa: motivos.length > 0,
+        tildable: true,
+      })
+    }
+    await route.fulfill({ response: real, json: j })
+  })
+  await irALeerBoleta(page)
+  await elegirProveedor(page, proveedor)
+  await page.getByTestId('boleta-foto-input').setInputFiles(foto)
+  await leer(page).click()
+  await expect(page.getByTestId('revision-boleta')).toBeVisible()
+  await expect(page.getByTestId('boleta-linea')).toHaveCount(3)
+}
+
+const fila = (page: Page, texto: string) => page.getByTestId('boleta-linea').filter({ hasText: texto })
+const tildarFila = (page: Page, texto: string) => fila(page, texto).getByTestId('boleta-tildar').check()
+const guardarBoleta = (page: Page) => page.getByTestId('guardar-boleta')
+const esConfirmar = (r: { url(): string; method(): string }) => r.url().includes('/api/compras/boleta/confirmar') && r.method() === 'POST'
+
+// 11. HU-12, RF-72: BoletaGuardada.
+test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al volver de «Cambiar precio»', async ({ page }) => {
+  await abrirEmparejada(page)
+  const prov = await crearProveedor(page, 'Distribuidora Boleta Guardar E2E')
+  const propios = await propiosDeBoleta(page, 1)
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta Guardar E2E')
+
+  // Las buenas arrancan tildadas, las dudosas no; se tilda una dudosa (los fideos) y el jamón queda afuera.
+  await expect(fila(page, 'Yerba').getByTestId('boleta-tildar')).toBeChecked()
+  await expect(fila(page, 'Jamón').getByTestId('boleta-tildar')).not.toBeChecked()
+  await tildarFila(page, 'FIDEOS')
+  await captura(page, 'BoletaRevisionGuardar')
+
+  const pedido = page.waitForRequest(esConfirmar)
+  await guardarBoleta(page).click()
+  const cuerpo = (await pedido).postDataJSON() as Record<string, unknown>
+  const lineas = cuerpo.lineas as Array<{ producto_id: number }>
+  expect(lineas.map((l) => l.producto_id).sort()).toEqual([propios.yerba.id, propios.fideos.id].sort())
+  expect(cuerpo.clave_solicitud).toMatch(/^[0-9a-f-]{36}$/)
+  expect(typeof cuerpo.boleta_token).toBe('string')
+  expect(cuerpo).not.toHaveProperty('pedido_id')
+
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  await expect(page.getByTestId('compra-guardada-aviso')).toContainText('Compra guardada.')
+  const compras = await comprasDe(page, prov)
+  expect(compras).toHaveLength(1)
+  const detalle = page.url().split('/').pop()
+  expect(detalle).toBe(String(compras[0].id))
+
+  // Alertas: los fideos subieron 15,05 % y la yerba quedó con margen bajo.
+  const alertas = page.getByTestId('alerta-costo')
+  await expect(alertas).toHaveCount(2)
+  const fideos = alertas.filter({ hasText: 'Fideos' })
+  await expect(fideos.getByTestId('alerta-variacion')).toHaveText('Subió 15,05%')
+  await expect(fideos.getByTestId('alerta-detalle')).toContainText('Costo $1.150,50 · antes $1.000')
+  await expect(alertas.filter({ hasText: 'Yerba' }).getByTestId('alerta-margen-bajo')).toHaveText('! Margen bajo')
+  await captura(page, 'BoletaGuardada')
+
+  // HU-12: los costos cambiaron y el precio de venta, no.
+  expect(await productoAPI(page, propios.yerba.id)).toMatchObject({ costo_centavos: 26_667, precio_venta_centavos: 30_000 })
+  expect(await productoAPI(page, propios.fideos.id)).toMatchObject({ costo_centavos: 115_050, precio_venta_centavos: 200_000 })
+  expect((await productoAPI(page, propios.jamon.id)).costo_centavos).toBe(800_000)
+
+  // AdD 1: «Cambiar precio» lleva a la ficha; volver con «Atrás» conserva las tarjetas.
+  await fideos.getByTestId('alerta-cambiar-precio').click()
+  await expect(page).toHaveURL(new RegExp(`#/productos/${propios.fideos.id}$`))
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`#/compras/${compras[0].id}$`))
+  await expect(page.getByTestId('alerta-costo')).toHaveCount(2)
+
+  // «Volver a la lista» las pierde: al entrar de nuevo a la compra, no están.
+  await page.getByRole('link', { name: 'Volver a la lista' }).click()
+  await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
+  await page.getByTestId('compra-fila').filter({ hasText: 'Distribuidora Boleta Guardar E2E' }).first().click()
+  await expect(page.getByTestId('compra-detalle')).toBeVisible()
+  await expect(page.getByTestId('alertas-costo')).toHaveCount(0)
+  await expect(page.getByTestId('compra-guardada-aviso')).toHaveCount(0)
+})
+
+// 12. BoletaGuardadaSinAlertas.
+test('HU-12: una compra sin alertas no muestra «Alertas de costo» y el pesable lleva «kg»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await crearProveedor(page, 'Distribuidora Boleta SinAlertas E2E')
+  const propios = await propiosDeBoleta(page, 2)
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta SinAlertas E2E')
+  // Solo el jamón (dudosa por confianza): mismo costo, margen sano, sin alerta.
+  await fila(page, 'Yerba').getByTestId('boleta-tildar').uncheck()
+  await tildarFila(page, 'Jamón')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('1 de 3 tildadas')
+  await guardarBoleta(page).click()
+
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  await expect(page.getByTestId('compra-guardada-aviso')).toBeVisible()
+  await expect(page.getByTestId('alertas-costo')).toHaveCount(0)
+  await expect(page.getByTestId('alertas-no-disponibles')).toHaveCount(0)
+  await expect(page.getByTestId('compra-detalle-linea')).toContainText('kg')
+  await captura(page, 'BoletaGuardadaSinAlertas')
+})
+
+// 13. BoletaYaCargada y BoletaRepetida: la misma foto otra vez (lecturas reales 4 y 5).
+test('RF-72: la misma foto avisa «ya se cargó», el 409 abre «Foto repetida» y «Guardar igual» manda la aceptación con la misma clave', async ({ page }) => {
+  await abrirEmparejada(page)
+  const prov = await crearProveedor(page, 'Distribuidora Boleta Repetida E2E')
+  const propios = await propiosDeBoleta(page, 3)
+  const foto = fotoNueva()
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta Repetida E2E', foto)
+  await tildarFila(page, 'Jamón')
+  await guardarBoleta(page).click()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  expect(await comprasDe(page, prov)).toHaveLength(1)
+  const compraId = Number(page.url().split('/').pop())
+
+  // La misma foto otra vez (la excepción a «un PNG por prueba»).
+  await page.unroute('**/api/compras/boleta/leer*')
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta Repetida E2E', foto)
+  await expect(page.getByTestId('boleta-ya-cargada')).toContainText('Esta foto ya se cargó como compra.')
+  await expect(page.getByTestId('boleta-ver-compra')).toHaveAttribute('href', `#/compras/${compraId}`)
+  await tildarFila(page, 'Jamón')
+
+  const pedidos: Array<Record<string, unknown>> = []
+  page.on('request', (r) => {
+    if (esConfirmar(r)) pedidos.push(r.postDataJSON() as Record<string, unknown>)
+  })
+  await guardarBoleta(page).click()
+  const modal = page.getByRole('dialog', { name: 'Foto repetida' })
+  await expect(modal).toContainText('Esa misma foto ya se cargó como compra. Confirmá si es otra compra.')
+  await expect(modal.getByRole('button', { name: 'Volver', exact: true })).toBeFocused()
+  await captura(page, 'BoletaRepetida')
+  expect(pedidos).toHaveLength(1)
+  expect(pedidos[0].aceptar_boleta_repetida).toBe(false)
+
+  // «Volver» no manda nada y la revisión sigue.
+  await modal.getByRole('button', { name: 'Volver', exact: true }).click()
+  await expect(modal).toHaveCount(0)
+  await page.waitForTimeout(150)
+  expect(pedidos).toHaveLength(1)
+  await expect(page.getByTestId('revision-boleta')).toBeVisible()
+  expect(await comprasDe(page, prov)).toHaveLength(1)
+
+  // «Guardar igual»: misma clave, con aceptar_boleta_repetida.
+  await guardarBoleta(page).click()
+  await modal.getByRole('button', { name: 'Guardar igual' }).click()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  expect(pedidos).toHaveLength(3)
+  expect(pedidos[2].aceptar_boleta_repetida).toBe(true)
+  expect(pedidos[2].clave_solicitud).toBe(pedidos[0].clave_solicitud)
+  expect(pedidos[2].boleta_token).toBe(pedidos[0].boleta_token)
+  expect(await comprasDe(page, prov)).toHaveLength(2)
+})
+
+// 14. Doble envío (lectura real 6).
+test('RF-72: un doble clic en «Guardar compra» manda un solo pedido y deja una sola compra', async ({ page }) => {
+  await abrirEmparejada(page)
+  const prov = await crearProveedor(page, 'Distribuidora Boleta Doble E2E')
+  const propios = await propiosDeBoleta(page, 4)
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta Doble E2E')
+  await tildarFila(page, 'Jamón')
+  let pedidos = 0
+  page.on('request', (r) => {
+    if (esConfirmar(r)) pedidos++
+  })
+  await guardarBoleta(page).dblclick()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  await page.waitForTimeout(200)
+  expect(pedidos).toBe(1)
+  expect(await comprasDe(page, prov)).toHaveLength(1)
+})
+
+// 15. Reintento tras perder la respuesta (lectura real 7): misma clave y alertas desde las revisiones del store (AdD 2).
+test('RF-72, AdD 2: si la respuesta se pierde, el reintento usa la misma clave y se ve la tarjeta de los fideos', async ({ page }) => {
+  await abrirEmparejada(page)
+  const prov = await crearProveedor(page, 'Distribuidora Boleta Reintento E2E')
+  const propios = await propiosDeBoleta(page, 5)
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta Reintento E2E')
+  await tildarFila(page, 'FIDEOS')
+
+  const claves: string[] = []
+  let perdida = false
+  await page.route('**/api/compras/boleta/confirmar', async (route) => {
+    claves.push((route.request().postDataJSON() as { clave_solicitud: string }).clave_solicitud)
+    if (perdida) return route.fallback()
+    perdida = true
+    await route.fetch() // el backend la guarda
+    await route.abort() // y la respuesta no llega
+  })
+  await guardarBoleta(page).click()
+  await expect(page.getByTestId('boleta-aviso-guardar')).toContainText('Sin conexión con el sistema.')
+  await expect(page.getByTestId('revision-boleta')).toBeVisible()
+  await expect(guardarBoleta(page)).toBeEnabled()
+  expect(await comprasDe(page, prov)).toHaveLength(1)
+
+  await guardarBoleta(page).click()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  expect(claves).toHaveLength(2)
+  expect(claves[1]).toBe(claves[0])
+  expect(await comprasDe(page, prov)).toHaveLength(1)
+  // El 200 de repetición no trae alertas: las tarjetas salen de las revisiones del store.
+  const fideos = page.getByTestId('alerta-costo').filter({ hasText: 'Fideos' })
+  await expect(fideos.getByTestId('alerta-variacion')).toHaveText('Subió 15,05%')
+  await expect(page.getByTestId('alertas-no-disponibles')).toHaveCount(0)
+})
+
+// 16. BoletaVencida y BoletaErrorYaCargada (sin lectura real: route.fulfill).
+test('RF-72: una boleta vencida avisa con «Leer de nuevo» y deja «Guardar» deshabilitado', async ({ page }) => {
+  await abrirEmparejada(page)
+  await leerConRoute(page, LECTURA_DIBUJO())
+  await page.route('**/api/compras/boleta/confirmar', (route) =>
+    route.fulfill(errorJSON(410, 'boleta_vencida', 'Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo.')),
+  )
+  await guardarBoleta(page).click()
+  const aviso = page.getByTestId('boleta-aviso-guardar')
+  await expect(aviso).toContainText('Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo.')
+  await expect(aviso).toHaveAttribute('data-tono', 'error')
+  await expect(guardarBoleta(page)).toBeDisabled()
+  await captura(page, 'BoletaVencida')
+  await page.getByTestId('boleta-leer-de-nuevo').click()
+  await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
+  await expect(page.getByLabel('Proveedor', { exact: true })).toBeVisible()
+})
+
+test('RF-72: una boleta que ya se cargó avisa con «Ir a Compras» y deja «Guardar» deshabilitado', async ({ page }) => {
+  await abrirEmparejada(page)
+  await leerConRoute(page, LECTURA_DIBUJO())
+  await page.route('**/api/compras/boleta/confirmar', (route) => route.fulfill(errorJSON(409, 'boleta_ya_cargada', 'Esa boleta ya se cargó como compra.')))
+  await guardarBoleta(page).click()
+  const aviso = page.getByTestId('boleta-aviso-guardar')
+  await expect(aviso).toContainText('Esa boleta ya se cargó como compra.')
+  await expect(aviso).toHaveAttribute('data-tono', 'error')
+  await expect(page.getByTestId('boleta-ir-a-compras')).toHaveAttribute('href', '#/compras')
+  await expect(guardarBoleta(page)).toBeDisabled()
+  await captura(page, 'BoletaErrorYaCargada')
+})
+
+// 17. BoletaGuardadaAvisoFoto (sin lectura real: la compra y su respuesta se arman acá).
+test('RF-72: si la foto no se pudo archivar, se ve el aviso ámbar en lugar del de éxito (y «Subió 15%» de HU-20)', async ({ page }) => {
+  await abrirEmparejada(page)
+  await leerConRoute(page, LECTURA_DIBUJO())
+  await tildarFila(page, 'ACEITE')
+  const AVISO = 'La compra quedó guardada, pero la foto no se pudo archivar.'
+  let compra: Record<string, unknown> | null = null
+  await page.route('**/api/compras/boleta/confirmar', (route) => {
+    const p = route.request().postDataJSON() as { proveedor_id: number; fecha: string; lineas: Array<Record<string, number | string>> }
+    const nombres: Record<number, string> = { 11: 'Yerba Mate Playadito 1 kg', 12: 'Coca-Cola 2,25 L', 13: 'Aceite Natura 1,5 L' }
+    const items = p.lineas.map((l) => {
+      const pack = l.modo === 'PACK'
+      const u = pack ? (l.unidades_por_pack as number) : 1
+      return {
+        producto_id: l.producto_id,
+        descripcion: nombres[l.producto_id as number],
+        cantidad_milesimas: pack ? (l.packs as number) * u * 1000 : l.cantidad_milesimas,
+        unidades_por_pack: u,
+        costo_unitario_centavos: pack ? Math.round((l.costo_pack_centavos as number) / u) : l.costo_unitario_centavos,
+      }
+    })
+    const aceite = (LECTURA_FIJA.lineas as Array<{ revision: unknown }>)[2].revision
+    compra = { id: 9001, proveedor_id: p.proveedor_id, fecha: p.fecha, numero_comprobante: null, total_centavos: 8_970_000, items, origen: 'BOLETA_IA', alertas_costo: [aceite], aviso_foto: AVISO }
+    return route.fulfill({ status: 201, json: compra })
+  })
+  await page.route('**/api/compras/9001', (route) => (compra === null ? route.fallback() : route.fulfill({ json: compra })))
+  await guardarBoleta(page).click()
+  await expect(page).toHaveURL(/#\/compras\/9001$/)
+  await expect(page.getByTestId('aviso-foto')).toContainText(AVISO)
+  await expect(page.getByTestId('aviso-foto')).toHaveAttribute('data-tono', 'aviso')
+  await expect(page.getByTestId('compra-guardada-aviso')).toHaveCount(0)
+  await expect(page.getByTestId('alerta-costo').getByTestId('alerta-variacion')).toHaveText('Subió 15%')
+  await expect(page.getByTestId('leer-otra-boleta')).toBeVisible()
+  await captura(page, 'BoletaGuardadaAvisoFoto')
 })

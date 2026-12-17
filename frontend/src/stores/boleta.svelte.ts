@@ -4,20 +4,27 @@
 // (el token es de un solo uso). Plan T-PC5-09, tanda 1.
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import type { ClienteBoleta, Lectura } from '../lib/boletaApi'
+import { alertasDesdeRevisiones } from '../lib/costoVista'
 import { claseErrorLectura } from '../lib/boletaVista'
 import {
+  aceptarBoletaRepetida,
+  aceptarNumeroRepetido,
   aplicarRevision,
   elegirProducto,
+  esLaMismaConfirmacion,
   estadoInicial,
   iniciarRevision,
   lineaARevisar,
+  lineasEnviables,
   listoLinea,
+  pedidoConfirmarBoleta,
   type EstadoBoleta,
   type ProductoBoleta,
 } from '../lib/boleta'
 import type { CamposLinea } from '../lib/compra'
 import type { ClienteCompras } from '../lib/comprasApi'
 import { hoyAR } from '../components/compras/fecha'
+import { recordarCompraGuardada } from './compra.svelte'
 
 export interface FotoBoleta {
   blob: Blob
@@ -31,6 +38,20 @@ export interface ErrorLectura {
   mensaje: string
 }
 
+/** Lo que se ve cuando guardar no salió bien (tanda 3). Cada tipo tiene su aviso o su modal. */
+export type AvisoGuardar =
+  | { tipo: 'numero_repetido'; mensaje: string }
+  | { tipo: 'boleta_repetida'; mensaje: string }
+  /** 410 `boleta_vencida` o 404 `boleta_no_existe`: hay que leerla de nuevo. */
+  | { tipo: 'vencida'; mensaje: string }
+  /** 409 `boleta_ya_cargada`: el token es de un solo uso y ya se usó. */
+  | { tipo: 'ya_cargada'; mensaje: string }
+  /** Un 200 de repetición con otros datos que los enviados. */
+  | { tipo: 'distinta'; mensaje: string; compraId: number }
+  | { tipo: 'error'; mensaje: string }
+
+export const MENSAJE_COMPRA_DISTINTA = 'Esa boleta ya se cargó con otros datos. Revisala en Compras.'
+
 export interface BoletaEnCurso {
   proveedorId: number | null
   foto: FotoBoleta | null
@@ -41,17 +62,27 @@ export interface BoletaEnCurso {
   /** UUID de la lectura vigente; se reusa en todo reintento de confirmar. */
   claveSolicitud: string | null
   error: ErrorLectura | null
+  /** Hay un `confirmar` en vuelo: bloquea el botón y la descarga de la boleta. */
+  guardando: boolean
+  avisoGuardar: AvisoGuardar | null
+  /** Un intento terminó sin respuesta (sin conexión o 5xx): el siguiente 200 puede ser una repetición. */
+  confirmacionIncierta: boolean
+  /** La compra ya se guardó y falta navegar a ella (si la pantalla no estaba, se ve al volver). */
+  guardadaId: number | null
 }
 
 function vacia(): BoletaEnCurso {
-  return { proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null }
+  return {
+    proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null,
+    guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null,
+  }
 }
 
 export const boletaEnCurso = $state<BoletaEnCurso>(vacia())
 
 /** Descarta todo (leer otra, salir sin guardar). No toca un pedido en vuelo: ese termina y se ve al volver. */
 export function descartarBoleta(): void {
-  if (boletaEnCurso.leyendo) return
+  if (boletaEnCurso.leyendo || boletaEnCurso.guardando) return
   Object.assign(boletaEnCurso, vacia())
 }
 
@@ -78,6 +109,8 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   b.lectura = null
   b.estado = null
   b.claveSolicitud = null
+  b.avisoGuardar = null
+  b.confirmacionIncierta = false
   try {
     const l = await cliente.leer(b.proveedorId, b.foto.blob)
     const clave = crypto.randomUUID()
@@ -135,4 +168,88 @@ export function reintentarRevision(i: number, compras: ClienteCompras): Promise<
   const e = boletaEnCurso.estado
   if (e === null) return Promise.resolve()
   return pedirRevision(i, iniciarRevision(e, i), compras)
+}
+
+/**
+ * Guarda la compra (RF-72, CU-03). Un solo pedido en vuelo (`guardando`) y nunca se repite solo. La clave de la
+ * lectura no cambia en ningún reintento: con otra, el backend contestaría `boleta_ya_cargada` (el token es de un solo
+ * uso). `aceptar` marca la confirmación de «Guardar igual» (número repetido o foto repetida); se conserva entre
+ * reintentos y se reinicia en `lib/boleta` (AdD 7).
+ *
+ * Un 200 de repetición trae `alertas_costo: []` (AdD 2): si un intento anterior terminó sin respuesta, las tarjetas
+ * se arman con las revisiones vigentes de las líneas enviadas; si a alguna le falta, va `alertasNoDisponibles`.
+ */
+export async function confirmarBoleta(cliente: ClienteBoleta, aceptar?: 'numero' | 'foto'): Promise<void> {
+  const b = boletaEnCurso
+  const e = b.estado
+  if (b.guardando || e === null || b.leyendo) return
+  if (aceptar === 'numero') aceptarNumeroRepetido(e)
+  if (aceptar === 'foto') aceptarBoletaRepetida(e)
+  const p = pedidoConfirmarBoleta(e)
+  if (!p.ok) {
+    b.avisoGuardar = { tipo: 'error', mensaje: p.error }
+    return
+  }
+  // Lo que se necesita para armar la compra guardada, tomado al mandar (la pantalla puede cambiar mientras tanto).
+  const enviadas = lineasEnviables(e)
+  const revisiones = enviadas.map((l) => l.revision)
+  const pesables = enviadas.filter((l) => l.producto?.tipo === 'PESABLE').map((l) => l.producto!.id)
+  b.guardando = true
+  b.avisoGuardar = null
+  try {
+    const r = await cliente.confirmar(p.pedido)
+    if (!esLaMismaConfirmacion(p.pedido, r)) {
+      b.avisoGuardar = { tipo: 'distinta', mensaje: MENSAJE_COMPRA_DISTINTA, compraId: r.id }
+      return
+    }
+    let alertasCosto = r.alertasCosto
+    let alertasNoDisponibles = false
+    if (alertasCosto.length === 0 && b.confirmacionIncierta) {
+      const d = alertasDesdeRevisiones(revisiones)
+      alertasCosto = d.alertas
+      alertasNoDisponibles = d.noDisponibles
+    }
+    recordarCompraGuardada({ id: r.id, origen: 'boleta', alertasCosto, avisoFoto: r.avisoFoto, pesables, alertasNoDisponibles })
+    b.guardando = false
+    descartarBoleta()
+    b.guardadaId = r.id
+  } catch (err) {
+    if (!(err instanceof ErrorApi)) {
+      b.confirmacionIncierta = true
+      b.avisoGuardar = { tipo: 'error', mensaje: MENSAJE_GENERICO }
+    } else {
+      if (err.codigo === 'sin_conexion' || err.estado >= 500) b.confirmacionIncierta = true
+      b.avisoGuardar = avisoDeError(err)
+    }
+  } finally {
+    b.guardando = false
+  }
+}
+
+function avisoDeError(e: ErrorApi): AvisoGuardar {
+  switch (e.codigo) {
+    case 'numero_repetido':
+      return { tipo: 'numero_repetido', mensaje: e.message }
+    case 'boleta_repetida':
+      return { tipo: 'boleta_repetida', mensaje: e.message }
+    case 'boleta_vencida':
+    case 'boleta_no_existe':
+      return { tipo: 'vencida', mensaje: e.message }
+    case 'boleta_ya_cargada':
+      return { tipo: 'ya_cargada', mensaje: e.message }
+    default:
+      return { tipo: 'error', mensaje: e.message }
+  }
+}
+
+/** Una vuelta de «Volver» del modal: la aceptación no se manda y el aviso se cierra. */
+export function cerrarAvisoGuardar(): void {
+  boletaEnCurso.avisoGuardar = null
+}
+
+/** Devuelve el id de la compra guardada que falta mostrar (una sola vez) o null. */
+export function consumirGuardada(): number | null {
+  const id = boletaEnCurso.guardadaId
+  boletaEnCurso.guardadaId = null
+  return id
 }

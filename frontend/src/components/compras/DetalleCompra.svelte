@@ -2,17 +2,22 @@
   // Detalle de una compra (RF-65; T-DIS-06 carril B, boceto CompraDetalle): subpantalla #/compras/<id> con el
   // proveedor de título, miga «Compras › fecha · factura», la tabla de líneas y el total abajo. Los importes de cada
   // línea son vista previa con la misma aritmética entera que el backend; el total es el que guardó el backend.
+  // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
+  // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
   import { onMount } from 'svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import { subtituloDetalle } from '../../lib/comprasVista'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
+  import { alertaVisible } from '../../lib/costoVista'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
+  import { compraGuardada, olvidarCompraGuardada } from '../../stores/compra.svelte'
   import { mensajeError } from './errores'
+  import AlertasCosto from './AlertasCosto.svelte'
 
   interface Props {
     id: number
@@ -27,6 +32,18 @@
   let compra = $state<Compra | null>(null)
   let error = $state<string | null>(null)
 
+  // Solo si es la compra recién guardada; sin esos datos el detalle queda como siempre.
+  const guardada = $derived(compraGuardada.actual?.id === id ? compraGuardada.actual : null)
+  const alertas = $derived(guardada?.alertasCosto.filter(alertaVisible) ?? [])
+  let cerrarExito = $state(false)
+  let cerrarFoto = $state(false)
+  let cerrarSinAlertas = $state(false)
+
+  function cantidadDe(productoId: number, milesimas: number): string {
+    const t = formatearCantidadEntera(milesimas)
+    return guardada?.pesables.includes(productoId) === true && !t.endsWith('kg') ? `${t} kg` : t
+  }
+
   const proveedor = $derived(compra ? (proveedores.find((p) => p.id === compra?.proveedorId)?.nombre ?? 'Compra') : 'Compra')
 
   onMount(() => {
@@ -39,9 +56,29 @@
 
 <CabeceraGestion titulo={proveedor} miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: compra ? subtituloDetalle(compra) : 'Detalle' }]}>
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras')}>Volver a la lista</a>
+    {#if guardada !== null}
+      {#if guardada.origen === 'boleta'}
+        <a class="boton-gestion" data-testid="leer-otra-boleta" href={hrefGestion('compras', 'boleta')} onclick={olvidarCompraGuardada}>Leer otra boleta</a>
+      {:else}
+        <a class="boton-gestion" data-testid="cargar-otra" href={hrefGestion('compras', 'nueva')} onclick={olvidarCompraGuardada}>Cargar otra</a>
+      {/if}
+    {/if}
+    <a class="boton-gestion" href={hrefGestion('compras')} onclick={olvidarCompraGuardada}>Volver a la lista</a>
   {/snippet}
 </CabeceraGestion>
+
+{#if guardada !== null}
+  {#if guardada.avisoFoto !== null && guardada.avisoFoto !== ''}
+    {#if !cerrarFoto}
+      <AvisoGestion tono="aviso" texto={guardada.avisoFoto} testid="aviso-foto" onCerrar={() => (cerrarFoto = true)} />
+    {/if}
+  {:else if !cerrarExito}
+    <AvisoGestion tono="exito" texto="Compra guardada." testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
+  {/if}
+  {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
+    <AvisoGestion tono="aviso" texto="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} />
+  {/if}
+{/if}
 
 {#if error}
   <AvisoGestion tono="error" texto={error} />
@@ -49,6 +86,13 @@
 
 {#if compra}
   <div class="flex min-h-0 flex-1 flex-col gap-[1em]" data-testid="compra-detalle">
+    {#if alertas.length > 0}
+      <AlertasCosto
+        {alertas}
+        nombreDe={(pid) => compra?.items.find((i) => i.productoId === pid)?.descripcion ?? 'Producto'}
+        pesables={guardada?.pesables ?? []}
+      />
+    {/if}
     <TablaGestion
       columnas={COLUMNAS}
       encabezados={[{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' }, { texto: 'Costo unitario', alinear: 'derecha' }, { texto: 'Importe', alinear: 'derecha' }]}
@@ -58,7 +102,7 @@
         <FilaGestion columnas={COLUMNAS} testid="compra-detalle-linea">
           <span role="cell" class="celda-gestion">{it.descripcion}</span>
           <span role="cell" class="celda-gestion text-right"
-            >{formatearCantidadEntera(it.cantidadMilesimas)}{it.unidadesPorPack > 1 ? ` (packs de ${it.unidadesPorPack})` : ''}</span
+            >{cantidadDe(it.productoId, it.cantidadMilesimas)}{it.unidadesPorPack > 1 ? ` (packs de ${it.unidadesPorPack})` : ''}</span
           >
           <span role="cell" class="celda-gestion text-right">{formatearPantalla(it.costoUnitarioCentavos)}</span>
           <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas))}</span>

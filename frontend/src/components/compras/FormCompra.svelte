@@ -2,13 +2,16 @@
   // Cargar compra (RF-65, CP-32, RN-15; T-DIS-06 carril B, lienzo CompraNueva y bocetos CompraCodigoInexistente,
   // CompraNuevoProducto y CompraNumeroRepetido). Sin la casilla «Actualizar el costo»: RF-65 lo actualiza siempre (6.7). El borrador vive en stores/compra para
   // no perderse al cambiar de pestaña ni al salir a la caja. Los importes son vista previa: el backend
-  // calcula al guardar. Plan T-PC1-21, tanda C.
+  // calcula al guardar. Plan T-PC1-21, tanda C. T-PC5-09, tanda 4 (CompraNuevaAlertas, CompraGuardadaAlertas): vista
+  // previa de las alertas de costo por línea (`revisar-costos`, sin «Cambiar precio») y, al guardar, la compra
+  // guardada con sus alertas en el detalle.
   import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import {
     agregarLinea,
     armarLinea,
     esLaMismaCompra,
+    lineasRevision,
     pedidoCompra,
     quitarLinea,
     totalBorrador,
@@ -16,13 +19,17 @@
     type CamposLinea,
     type LineaBorrador,
   } from '../../lib/compra'
-  import type { ClienteCompras } from '../../lib/comprasApi'
+  import { textoVariacion } from '../../lib/boletaVista'
+  import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
+  import { alertaVisible, alertasDesdeRevisiones, textoPreciosVistaPrevia } from '../../lib/costoVista'
   import { costoUnitarioDePack, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import { hrefGestion } from '../../lib/gestion'
+  import { recordarCompraGuardada } from '../../stores/compra.svelte'
+  import { irA } from '../../stores/ruta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import Buscador from '../gestion/Buscador.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -78,8 +85,12 @@
   // Producto creado en el alta cuyo código falló: se elige al cerrar.
   let creado: Producto | null = null
   let error = $state<string | null>(null)
-  let ok = $state<string | null>(null)
   let consulta = 0
+  // Vista previa de las alertas de costo (HU-20): la revisión de cada producto de las líneas, por `producto_id`.
+  let revisiones = $state<Record<number, RevisionCosto>>({})
+  let pedidoRevision = 0
+  // Un intento de guardar terminó sin respuesta: el próximo 200 puede ser la repetición de ese envío (AdD 2).
+  let envioIncierto = false
 
   let campoBusqueda = $state<HTMLInputElement>()
   let campoCantidad = $state<HTMLInputElement>()
@@ -91,6 +102,25 @@
     const costo = parsearCentavos(campos.costo)
     const unidades = /^[0-9]{1,4}$/.test(campos.unidadesPorPack.trim()) ? Number(campos.unidadesPorPack.trim()) : 0
     return costo === null || unidades < 2 ? null : costoUnitarioDePack(costo, unidades)
+  })
+
+  // Cuando cambian las líneas (productos o costos) se pide la revisión; las respuestas viejas se descartan y, si
+  // falla, no se muestra nada (el backend vuelve a calcular las alertas al guardar).
+  $effect(() => {
+    const cuerpo = lineasRevision(borrador)
+    const mia = ++pedidoRevision
+    if (cuerpo === null) {
+      revisiones = {}
+      return
+    }
+    comprasApi.revisarCostos(cuerpo).then(
+      (r) => {
+        if (mia === pedidoRevision) revisiones = Object.fromEntries(r.revisiones.map((x) => [x.productoId, x]))
+      },
+      () => {
+        if (mia === pedidoRevision) revisiones = {}
+      },
+    )
   })
 
   $effect(() => {
@@ -117,7 +147,6 @@
     if (t === '') return
     const mia = ++consulta
     error = null
-    ok = null
     codigoDesconocido = null
     sinResultados = false
     resultados = []
@@ -212,7 +241,6 @@
   async function guardar(aceptarRepetido = false): Promise<void> {
     if (guardando) return
     error = null
-    ok = null
     repetido = null
     conflicto = false
     const p = pedidoCompra(borrador, aceptarRepetido)
@@ -223,16 +251,33 @@
     guardando = true
     try {
       const enviado = $state.snapshot(borrador)
+      const vistaPrevia = $state.snapshot(revisiones)
       const c = await comprasApi.registrar(p.pedido)
       // Comparar antes de reiniciar: si es otra, no se pierde nada.
       if (!esLaMismaCompra(enviado, c)) {
         conflicto = true
         return
       }
+      // Un 200 de repetición trae `alertas_costo: []`: con un envío anterior sin respuesta, se arman con la vista previa.
+      let alertasCosto = c.alertasCosto
+      let alertasNoDisponibles = false
+      if (alertasCosto.length === 0 && envioIncierto) {
+        const d = alertasDesdeRevisiones(enviado.lineas.map((l) => vistaPrevia[l.productoId] ?? null))
+        alertasCosto = d.alertas
+        alertasNoDisponibles = d.noDisponibles
+      }
+      recordarCompraGuardada({
+        id: c.id,
+        origen: 'mano',
+        alertasCosto,
+        avisoFoto: null,
+        pesables: enviado.lineas.filter((l) => l.pesable === true).map((l) => l.productoId),
+        alertasNoDisponibles,
+      })
       limpiar()
-      ok = 'Compra guardada.'
-      await enfocarBusqueda()
+      irA(hrefGestion('compras', c.id))
     } catch (e) {
+      if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion' || e.estado >= 500) envioIncierto = true
       if (e instanceof ErrorApi && e.codigo === 'numero_repetido') {
         repetido = e.message
       } else error = mensajeError(e)
@@ -251,6 +296,7 @@
 
   async function guardarComoNueva(): Promise<void> {
     borrador.claveSolicitud = crypto.randomUUID()
+    envioIncierto = false
     await guardar()
   }
 
@@ -272,6 +318,7 @@
   const nombreProveedor = $derived(proveedores.find((p) => p.id === borrador.proveedorId)?.nombre ?? '')
   // Lienzo CompraNueva: 1fr/120/150/150, más la ✕ de 44 para quitar la línea (6.5 [CONSERVAR]).
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_2.75em]'
+  const CHIP_ALERTA = 'inline-flex flex-none rounded-[0.5714em] bg-aviso-fondo px-[0.7143em] py-[0.2857em] font-bold whitespace-nowrap text-aviso-texto tabular-nums'
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
     { id: 'PACK', nombre: 'Por pack' },
@@ -307,9 +354,6 @@
   {/if}
   {#if error}
     <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
-  {/if}
-  {#if ok}
-    <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
   {/if}
 
   <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
@@ -445,7 +489,27 @@
   >
     {#each borrador.lineas as l (l.productoId)}
       <FilaGestion columnas={COLUMNAS} testid="compra-linea">
-        <span role="cell" class="celda-gestion">{l.descripcion}</span>
+        {@const rev = revisiones[l.productoId]}
+        {#if rev !== undefined && alertaVisible(rev)}
+          {@const variacion = rev.alertaCosto ? textoVariacion(rev.variacionPb) : null}
+          {@const precios = textoPreciosVistaPrevia(rev, l.pesable === true)}
+          <span role="cell" class="flex min-w-0 flex-col gap-[0.25em] py-[0.125em]">
+            <span class="truncate">{l.descripcion}</span>
+            <span class="flex min-w-0 items-center gap-[0.5em] text-[0.875em] text-tinta-2">
+              {#if variacion !== null}
+                <span class={CHIP_ALERTA} data-testid="linea-alerta-variacion">{variacion}</span>
+              {/if}
+              {#if rev.margenBajo}
+                <span class={CHIP_ALERTA} data-testid="linea-margen-bajo">! Margen bajo</span>
+              {/if}
+              {#if precios !== null}
+                <span class="truncate tabular-nums" data-testid="linea-precios">{precios}</span>
+              {/if}
+            </span>
+          </span>
+        {:else}
+          <span role="cell" class="celda-gestion">{l.descripcion}</span>
+        {/if}
         <span role="cell" class="celda-gestion text-right">{detalleLinea(l)}</span>
         <span role="cell" class="celda-gestion text-right">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
         <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</span>

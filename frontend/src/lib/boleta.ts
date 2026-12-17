@@ -297,6 +297,11 @@ function importeDe(l: LineaEstado): number {
   return l.propuesta === null ? 0 : importeLinea(l.propuesta.costoUnitarioCentavos, l.propuesta.cantidadMilesimas)
 }
 
+/** Las líneas que entran al pedido de confirmar (las mismas que cuenta el total). */
+export function lineasEnviables(e: EstadoBoleta): LineaEstado[] {
+  return e.lineas.filter((_, i) => enviable(e, i))
+}
+
 export function contarTildadas(e: EstadoBoleta): number {
   return e.lineas.filter((_, i) => enviable(e, i)).length
 }

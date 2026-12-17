@@ -38,6 +38,7 @@ import {
   type LineaBorrador,
   type ProductoCompra,
   esLaMismaCompra,
+  lineasRevision,
 } from './compra'
 
 const YERBA: ProductoCompra = { id: 1, nombre: 'Yerba 1 kg', tipo: 'NORMAL', activo: true }
@@ -263,5 +264,29 @@ describe('esLaMismaCompra (RF-65)', () => {
     ['unidades por pack', { items: [item(1, 1000, 2000, 12), item(2, 2000, 500)] }],
   ])('distinta: %s', (_nombre, cambio) => {
     expect(esLaMismaCompra(borrador, { ...compra, ...cambio })).toBe(false)
+  })
+})
+
+// RF-72, HU-20 (T-PC5-09, tanda 4): cuerpo de `revisar-costos` para la vista previa de la compra a mano.
+describe('lineasRevision', () => {
+  const lineaUnidad: LineaBorrador = {
+    productoId: 5, descripcion: 'A', modo: 'UNIDAD', cantidadMilesimas: 2000, costoUnitarioCentavos: 115000, unidadesPorPack: 1, packs: null, costoPackCentavos: null,
+  }
+  const lineaPack: LineaBorrador = {
+    productoId: 6, descripcion: 'B', modo: 'PACK', cantidadMilesimas: 16000, costoUnitarioCentavos: 120000, unidadesPorPack: 8, packs: 2, costoPackCentavos: 960000,
+  }
+  it('PACK usa el costo unitario y no el del pack', () => {
+    const b: Borrador = { ...borradorVacio('k', '2026-12-17'), lineas: [lineaUnidad, lineaPack] }
+    expect(lineasRevision(b)).toEqual([
+      { productoId: 5, costoUnitarioCentavos: 115000 },
+      { productoId: 6, costoUnitarioCentavos: 120000 },
+    ])
+  })
+  it('sin líneas no se pide nada', () => {
+    expect(lineasRevision(borradorVacio('k', '2026-12-17'))).toBeNull()
+  })
+  it('con más de 200 líneas no se pide (el backend acepta de 1 a 200)', () => {
+    const b: Borrador = { ...borradorVacio('k', '2026-12-17'), lineas: Array.from({ length: 201 }, (_, i) => ({ ...lineaUnidad, productoId: i + 1 })) }
+    expect(lineasRevision(b)).toBeNull()
   })
 })

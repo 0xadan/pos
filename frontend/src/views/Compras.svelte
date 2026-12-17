@@ -18,7 +18,7 @@
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
-  import { compraEnCurso, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
+  import { compraEnCurso, olvidarCompraGuardada, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
   import { compraIdDeRuta } from '../lib/comprasVista'
   import { pestanaDe } from '../lib/gestion'
   import { ruta } from '../stores/ruta.svelte'
@@ -40,6 +40,11 @@
   // T-DIS-06: subpantallas con miga (#/compras/nueva, #/compras/proveedores, #/compras/<id>) en vez de pestañas.
   const compraId = $derived(compraIdDeRuta(ruta.partes))
   const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'boleta', 'proveedores'] as const, 'compras'))
+  // Las alertas de la compra recién guardada se conservan mientras se vuelva a ella; con la lista (o cualquier otra
+  // subpantalla de Compras) se pierden (AdD 1). Salir a «Cambiar precio» no pasa por acá: no limpia nada.
+  $effect(() => {
+    if (compraId === null) olvidarCompraGuardada()
+  })
   let modalAbierto = $state(false)
   let proveedores = $state<FichaProveedor[]>([])
   let categorias = $state<Categoria[]>([])
