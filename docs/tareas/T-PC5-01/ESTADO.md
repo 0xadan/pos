@@ -2,17 +2,22 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Ninguno (pantalla de ofertas en FRONTEND-PENDIENTE.md) |
-| Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
-| Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
+| Fase actual | F3 — pantalla, tanda 1 (lista y marco) |
+| Próximo paso | F3 tandas 1→2→3 (02-plan.md «Plan de pantalla» + «Cambios de la Parada 1»), comparación con almacen/, F4–F7 |
+| Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15); pantalla: sí (Dueño delegado, 2026-12-17, con O1–O5; abogado del diablo AD-1…AD-12 aplicados) |
+| Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c2) |
+| Modo | frontend (nivel 4, carril c3); backend cerrado en modo backend (carril c2) |
 | Riesgo | alto (dinero en la línea de venta + migración) |
-| Diseño | aprobado (Dueño, 2026-12-15) — 23 artboards en ../pos-rediseno/bocetos/T-PC5-01/ |
+| Diseño | aprobado (Dueño, 2026-12-15) — 23 artboards en ../pos-rediseno/bocetos/T-PC5-01/; referencia para programar y comparar: ../pos-rediseno/almacen/project/ (estilo Almacén, mismo nombre) |
 | Revisores (reales) | alcance, datos, dinero, pruebas, seguridad; 1 ronda |
 | Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-pruebas, revisor-seguridad |
+
+## Diferencias con el lienzo
+- H1: la línea de una oferta de precio no dice «Precio de oferta» (el ítem del ticket no trae el tipo de oferta); corrección sugerida: `oferta_tipo` en el ítem. Decisión 9 pendiente.
+- Sin «Publicar» (T-PC5-02) ni «Cartel» (T-PC5-03).
+- Textos sin dibujo: «N ofertas quedaron bajo el margen mínimo.» y «Ninguna oferta en este filtro.» (aprobados por el delegado; el Dueño puede reabrirlos).
 
 ## Preguntas abiertas
 - (ninguna)
@@ -42,3 +47,5 @@
 - Pruebas (5 mutaciones, 2 sobrevivieron): IMPORTANTE agregar prueba de borde «precio de oferta == precio normal del conjunto» para CANTIDAD/COMBO (pos/dominio/ofertas.go ~244, `deseadoCantidadCombo`, `<=`) y para PRECIO (~123, `convieneUnidad`, `<`): no se aplica ni genera AJUSTE de $0. MENOR: CP-60 sin prueba HTTP/cmd/server; no se mutaron autorizarPiso, auditarPiso ni la rama Cruzada del descuento máximo seguro.
 - Dinero (sin bloqueantes): IMPORTANTE una CRUZADA vencida/finalizada puede volver a dar descuento (pos/dominio/ofertas.go:379-397, deseadoCruzada 296-373; pos/servicio/ofertas.go:44-52 `ofertasDelTicket` cuenta ítems con OfertaID aun con cantidad 0): si `!o.Vigente`, AplicarOfertas solo conserva ajustes existentes (no crea ni agranda) y «presente» = cantidad > 0; agregar prueba (quitar y re-escanear disparador con la cruzada ya vencida). MENOR: `CantidadMinima*1000` sin tope (desborde int64; validar tope en Validar); ventas_extra negativo si M0 ≤ 0 (→ NoAlcanza); simulador de CRUZADA con varios complementos descuenta sobre la suma pero caja solo al primero (conservador; anotar en ADR); AD-2 en CRUZADA exige devolver todas las líneas de los productos aunque alguna no sea de la oferta (más estricto, seguro; anotar en ADR); neto ≤ 0 bloquea el escaneo siguiente (AD-3): confirmar mensaje claro (FRONTEND-PENDIENTE).
 - Informes de los 4 revisores recibidos: lista completa de F4 ronda 1 = este bloque. Siguiente: ronda de corrección (dev-backend + qa), luego F5.
+| 2026-12-17 | Claude Code (carril c3, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-01 desde main 6eedd0a1; zonas pantalla-ofertas y caja tomadas; arquitecto escribe el plan de pantalla |
+| 2026-12-17 | arquitecto + Dueño delegado + abogado del diablo (fable) | F2 | Plan de pantalla (3 tandas). Delegado APROBADO con O1–O5; abogado CAMBIOS AD-1…AD-12, aplicados en 02-plan.md «Cambios de la Parada 1» |
