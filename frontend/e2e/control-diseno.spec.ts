@@ -81,6 +81,9 @@ test('capturas: ControlCsv', async ({ page }) => {
 
 test('capturas: ControlVacio', async ({ page }) => {
   const m = await preparar(page, VACIO)
+  // El dibujo es «Hoy» sin eventos.
+  await m.getByRole('radio', { name: 'Hoy', exact: true }).click()
+  await expect(m.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
   await expect(m.getByTestId('control-vacio')).toBeVisible()
   await foto(page, 'ControlVacio')
 })

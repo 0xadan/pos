@@ -114,6 +114,11 @@ export function sinEventos(inf: InformeControl): boolean {
   return inf.eventos.length === 0
 }
 
+/** URL de «Descargar CSV» con el período en pantalla, o null (botón apagado) si carga, falta una fecha, hubo error o no hay eventos. */
+export function urlCsvControl(estado: EstadoControl, urlDe: (p: Periodo) => string): string | null {
+  return estado.tipo === 'listo' && !sinEventos(estado.informe) ? urlDe(estado.periodo) : null
+}
+
 /**
  * Carga del informe con un único error para todo (403 `sin_permiso`, 500, sin conexión…). Descarta respuestas
  * de un pedido viejo; `reintentar` repite el último período.

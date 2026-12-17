@@ -105,7 +105,9 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
   expect(cajon[4]).toBe('—')
   const anul = celdas.find((c) => c[1] === 'Anulación' && c[4] === MOTIVO)
   expect(anul, 'anulación con el motivo de la devolución').toBeTruthy()
-  expect(celdas.map((c) => c[0].slice(0, 5))).toEqual(mas.map((e) => `${e.fecha_hora.slice(8, 10)}/${e.fecha_hora.slice(5, 7)}`))
+  // La API viene del más viejo al más nuevo; la pantalla la invierte (fecha y hora completas).
+  expect(api.eventos.map((e) => e.fecha_hora)).toEqual([...api.eventos.map((e) => e.fecha_hora)].sort())
+  expect(celdas.map((c) => c[0])).toEqual(mas.map((e) => `${e.fecha_hora.slice(8, 10)}/${e.fecha_hora.slice(5, 7)} ${e.fecha_hora.slice(11, 16)}`))
 
   // Por usuario.
   await m.getByRole('tab', { name: 'Por usuario' }).click()
@@ -149,8 +151,14 @@ test('informe de control: HU-19 período sin eventos y error con reintento', asy
   await expect(m.getByTestId('control-error')).toContainText('No se pudo cargar el informe.')
   await expect(m.getByTestId('control-csv')).toBeDisabled()
   await page.unroute('**/api/informes/control?*')
-  await m.getByTestId('control-reintentar').click()
+  // Enter sobre «Reintentar» pide una sola vez (la caja corta el click nativo y lo reparte a confirmar()).
+  let pedidos = 0
+  page.on('request', (r) => { if (/\/api\/informes\/control\?/.test(r.url())) pedidos++ })
+  await m.getByTestId('control-reintentar').focus()
+  await page.keyboard.press('Enter')
   await expect(m.getByTestId('control-error')).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(pedidos).toBe(1)
   await expect(m.getByTestId('control-tarjeta-cajones-cantidad')).toHaveText(/^\d+$/)
   const api = await controlAPI(page, hoy(), hoy())
   await expect(m.getByTestId('control-evento')).toHaveCount(api.eventos.length)

@@ -34,7 +34,8 @@
   const CABECERA_USUARIOS = ['Usuario', 'Cajón sin venta', 'Anulaciones', 'Anulado', 'Descuentos', 'Descontado']
   const cabecera = $derived(vista === 'eventos' ? CABECERA_EVENTOS : CABECERA_USUARIOS)
 
-  const FILA = 'grid min-h-[3.25em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em]'
+  // 52 px de fila más 1 de borde, como el dibujo.
+  const FILA = 'grid min-h-[3.3125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em]'
   const CELDA = 'truncate tabular-nums'
 </script>
 

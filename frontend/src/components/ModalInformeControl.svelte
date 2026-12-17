@@ -6,7 +6,7 @@
   // Modo MODAL 'ignorar' (lo maneja la caja). Diseño: docs/tareas/T-PC4-05/diseno.md.
   import { onMount } from 'svelte'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
-  import { crearCargaControl, crearMarcaDescarga, sinEventos, VISTAS_CONTROL, type EstadoControl, type VistaControl } from '../lib/informeControl'
+  import { crearCargaControl, crearMarcaDescarga, urlCsvControl, VISTAS_CONTROL, type EstadoControl, type VistaControl } from '../lib/informeControl'
   import { crearClienteInformes } from '../lib/informesApi'
   import { api } from '../stores/sesion.svelte'
   import BotonCsvControl from './control/BotonCsvControl.svelte'
@@ -37,9 +37,7 @@
   const marca = crearMarcaDescarga((d) => (descargado = d))
 
   // El CSV sale con el período en pantalla; apagado sin eventos, con error o cargando.
-  const urlCsv = $derived(
-    estado.tipo === 'listo' && !sinEventos(estado.informe) ? informes.urlCsvControl(estado.periodo) : null,
-  )
+  const urlCsv = $derived(urlCsvControl(estado, (p) => informes.urlCsvControl(p)))
 
   function cargar(): void {
     marca.limpiar()
@@ -54,7 +52,8 @@
     vista = vista === 'eventos' ? 'usuarios' : 'eventos'
   }
 
-  /** Enter (lo reparte la caja): sobre «Descargar CSV» descarga; si no, vuelve a cargar (también con error). */
+  /** Enter (lo reparte la caja, que no deja pasar el click nativo): sobre «Descargar CSV» descarga; si no, vuelve a
+   *  cargar (también con error y con el foco en «Reintentar»: un solo pedido, lo prueba el e2e). */
   export async function confirmar(): Promise<void> {
     if (enlaceCsv && document.activeElement === enlaceCsv) {
       enlaceCsv.click()

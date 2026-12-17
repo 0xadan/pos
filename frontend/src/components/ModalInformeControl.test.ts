@@ -5,7 +5,7 @@
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'
-import { crearCargaControl, crearMarcaDescarga, fechaHoraCorta, type EstadoControl } from '../lib/informeControl'
+import { crearCargaControl, crearMarcaDescarga, fechaHoraCorta, urlCsvControl, type EstadoControl } from '../lib/informeControl'
 import type { InformeControl } from '../lib/informesApi'
 import BotonCsvControl from './control/BotonCsvControl.svelte'
 import CuerpoControl from './control/CuerpoControl.svelte'
@@ -149,6 +149,16 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
 })
 
 describe('Informe de control: CSV (RF-76)', () => {
+  // RF-76: el CSV sale solo con el informe cargado y con eventos, con el período en pantalla.
+  it('urlCsvControl: URL solo listo y con eventos; apagado vacío, error, cargando e incompleto', () => {
+    const urlDe = (p: { desde: string; hasta: string }) => `/api/informes/control.csv?desde=${p.desde}&hasta=${p.hasta}`
+    expect(urlCsvControl(listo(SEMANA), urlDe)).toBe('/api/informes/control.csv?desde=2026-12-07&hasta=2026-12-13')
+    expect(urlCsvControl(listo(VACIO), urlDe)).toBeNull()
+    expect(urlCsvControl({ tipo: 'error' }, urlDe)).toBeNull()
+    expect(urlCsvControl({ tipo: 'cargando' }, urlDe)).toBeNull()
+    expect(urlCsvControl({ tipo: 'incompleto' }, urlDe)).toBeNull()
+  })
+
   it('con URL es un enlace con download; sin URL, botón apagado', () => {
     // RF-76
     const url = '/api/informes/control.csv?desde=2026-12-07&hasta=2026-12-13'
