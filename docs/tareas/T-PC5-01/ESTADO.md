@@ -19,6 +19,12 @@
 - Sin «Publicar» (T-PC5-02) ni «Cartel» (T-PC5-03).
 - Textos sin dibujo: «N ofertas quedaron bajo el margen mínimo.» y «Ninguna oferta en este filtro.» (aprobados por el delegado; el Dueño puede reabrirlos).
 
+## Para el Dueño (pantalla)
+- H1/O1: la línea de una oferta de precio no dice «Precio de oferta»: el ítem del ticket no trae el tipo de oferta. Corrección de backend sugerida: `oferta_tipo` en el ítem (anotado en FRONTEND-PENDIENTE).
+- H4/O4: activar un borrador forzado bajo el piso manda el mismo PIN en el `PUT` y en `/activar`: quedan dos `OFERTA_BAJO_PISO` en la auditoría.
+- AD-11: textos sin dibujo aprobados por el delegado: «N ofertas quedaron bajo el margen mínimo.» y «Ninguna oferta en este filtro.» (podés reabrirlos).
+- AD-10: «Precio mínimo seguro» = precio normal − descuento máximo seguro, la misma cuenta que usa el backend en el mensaje del 409 (`ofertas/servicio/ofertas.go:203`).
+
 ## Preguntas abiertas
 - (ninguna)
 
