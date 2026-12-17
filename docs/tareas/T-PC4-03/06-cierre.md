@@ -5,7 +5,7 @@ La pantalla queda hecha. La tarea no se tilda en el plan: sigue pendiente el pas
 ## Qué se hizo
 - Sección «Backup» en Configuración, antes de «Opciones» (61da2662 plan, a8c6c1a5 lógica y cliente, 7305a047 sección y e2e, e8703d4c ronda 1).
 - 11 estados comparados contra los dibujos de Almacén (`04b-comparacion.md`); diferencias para el Dueño en `04-revision.md` (b6).
-- Pruebas: Vitest 3784 (55 + 8 nuevas de backups), `configuracion-backup-drive.spec.ts` 4/4 (+1 de capturas, omitida sin variable), Go 105 paquetes, lint limpio; e2e completa 458/3/2 con 3 intermitentes ajenas que pasan al reintento (`05-verificacion.md`).
+- Pruebas: Vitest 3784 (62 nuevas de backups: 55 + 7), `configuracion-backup-drive.spec.ts` 4/4 (+1 de capturas, omitida sin variable), Go 105 paquetes, lint limpio; e2e completa 458/3/2 con 3 intermitentes ajenas que pasan al reintento (`05-verificacion.md`).
 - Sin teclas nuevas, sin cambios en backend ni en el maestro. CHANGELOG (parte b) y `FRONTEND-PENDIENTE.md` marcado como programado.
 
 ## Para el Dueño

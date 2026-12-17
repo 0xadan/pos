@@ -31,3 +31,5 @@ Lo que coincide en los 11 estados (medido): cabecera `h2` (490,101) y primaria 2
 2. Mismo archivo, los dos `input.campo-gestion`: relleno horizontal 14 px (`px-[0.8235em]`) para que el texto arranque en x=524; y con `aria-invalid` la sombra hacia adentro (`inset 0 0 0 1px var(--color-error)`) para que el campo mida 399×52. Si se cambia en `app.css` (`.campo-gestion[aria-invalid='true']`) afecta a las demás pantallas: mejor acá.
 3. `frontend/src/components/configuracion/BackupEsperando.svelte`, botón «Cancelar»: relleno 0 18 (`px-[1.125em]`) → 108×56.
 4. `BackupDrive.svelte`, aviso «No se pudo cargar el backup.»: relleno derecho de 4 px (hoy `AvisoGestion` deja 8): usar el mismo marco del aviso `backup-aviso` (`pr-[0.25em]`) o darle a `AvisoGestion` una variante.
+
+**Ronda 1 aplicada** (e8703d4c): las 5 correcciones de «Corregir» quedaron en `BackupDrive.svelte` y `BackupEsperando.svelte`; lo de «Para el Dueño» está en `04-revision.md` (b6).
