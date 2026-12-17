@@ -15,6 +15,7 @@ import {
   TITULO_DECLARACION,
   abrirEmparejada,
   asegurarTurnoAbierto,
+  cerrarTurnoPorAPI,
   terminarZ,
 } from './ayudas'
 
@@ -77,6 +78,8 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await abrirEmparejada(page, { saludReal: true })
   await page.route('**/api/salud/avisos', (r) => r.fulfill({ json: { avisos: AVISOS } }))
   await page.route('**/api/caja/cierres/*/resumen-diario', (r) => r.fulfill({ json: RESUMEN }))
+  // Turno nuevo: con las ventas de otras specs del mismo backend la previa crece y las medidas dejan de ser las del dibujo.
+  await cerrarTurnoPorAPI(page)
   await asegurarTurnoAbierto(page)
   await page.reload()
   await expect(page.getByLabel('Código')).toBeFocused()
