@@ -12,7 +12,9 @@ Con `visor_cliente_enabled` encendido (apagado por defecto, `config/features.jso
 | HTTP | `GET /api/visor/ticket` | — | `200` `VisorTicket` (ver abajo) | `404 visor_apagado` «El visor del cliente está apagado.» | Cajero y Dueño (`Permitidas`) |
 | WebSocket | `ticket_visor` | — | Mismo `VisorTicket` | — | Solo con el flag encendido |
 
-**`VisorTicket`:** `estado` (`vacio` | `en_curso` | `esperando_pago`), `items` (lista; vacía si no hay ticket), `total_centavos`, `cobro_qr` (`null` o `{venta_id, monto_centavos, estado, vence_en}`).
+**`VisorTicket`:** `estado` (`vacio` | `en_curso` | `esperando_pago`), `items` (lista; vacía si no hay ticket), `total_centavos`, `descuento_centavos` (≤ 0) y `recargo_centavos` (≥ 0) (T-PC5-05 pantalla: suma de las líneas `AJUSTE` activas —descuentos, ofertas, recargos y el recargo de cuotas— sin descripción; Σ `items.importe_centavos` + descuento + recargo = `total_centavos`), `cobro_qr` (`null` o `{venta_id, monto_centavos, estado, vence_en}`).
+
+`items` no trae las líneas `AJUSTE` ni las suprimidas (cantidad 0); `SENA` y `ENVASE` van como filas con su descripción.
 
 **`VisorItem`:** `descripcion`, `cantidad_milesimas`, `precio_unitario_centavos`, `importe_centavos`. Sin ids, costos ni marcas internas.
 
