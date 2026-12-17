@@ -8,6 +8,7 @@
   import IndicadorConexion from '../IndicadorConexion.svelte'
   import IndicadorFacturacion from '../IndicadorFacturacion.svelte'
   import IndicadorModo from '../IndicadorModo.svelte'
+  import BotonNotas from './BotonNotas.svelte'
   import CajaResumenTurno from './CajaResumenTurno.svelte'
   import IndicadorOperador from './IndicadorOperador.svelte'
   import MenuCaja, { type GrupoMenuCaja } from './MenuCaja.svelte'
@@ -23,6 +24,8 @@
     gruposGestion,
     operador = null,
     teclaOperador = 'U',
+    notas = 0,
+    onAbrirNotas,
     onCambiarOperador,
     onSalirOperador,
     onAlternarTeclas,
@@ -42,6 +45,9 @@
     /** Quién opera (RF-32); null mientras no cargó: no se dibuja el indicador. */
     operador?: Operador | null
     teclaOperador?: string
+    /** Notas del turno que van en el botón azul (T-PC4-08); 0 = sin botón (la nota está en la banda o no hay). */
+    notas?: number
+    onAbrirNotas?: () => void
     onCambiarOperador: () => void
     onSalirOperador: () => void
     onAlternarTeclas: () => void
@@ -77,6 +83,7 @@
   <div class="flex-1"></div>
   <div class="flex items-center gap-[0.4em]">
     <IndicadorConexion estado={conexion} />
+    {#if notas > 0}<BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />{/if}
     <IndicadorFacturacion />
     <button
       type="button"

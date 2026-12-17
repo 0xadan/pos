@@ -125,7 +125,7 @@ async function restaurarDueno(page: Page): Promise<void> {
 }
 
 async function crearClienteAPI(page: Page, nombre: string): Promise<void> {
-  const r = await page.request.post('/api/clientes', con({ nombre, telefono: null, doc_nro: null, limite_centavos: 1_000_000, saldo_inicial_centavos: 0 }))
+  const r = await page.request.post('/api/clientes', con({ nombre, telefono: null, doc_nro: null, limite_centavos: 1_000_000, saldo_inicial_centavos: 0, pin: PIN_E2E })) // opera el Cajero: el límite pide PIN (RN-21)
   expect(r.status(), await r.text()).toBe(201)
 }
 
@@ -268,6 +268,7 @@ test('notas: con la banda a la vista se escanea y se cobra, y la banda sigue (CP
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(cobro).toBeVisible()
   await elegirMedio(page, 'EFECTIVO')
+  await cobro.getByRole('button', { name: /^Justo/ }).click() // sin el recibido el cobro no confirma («Ingresá el efectivo recibido.»)
   await cobro.getByTestId('boton-confirmar-cobro').click()
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
@@ -410,7 +411,8 @@ test('notas: el lector con «Notas» abierto se ignora con tono de error y no ca
   await expect(m).toHaveCount(0)
   await expect(campoCodigo(page)).toBeFocused()
   const t = await page.request.get('/api/caja/ticket')
-  expect(((await t.json()) as { venta: unknown }).venta).toBeNull()
+  // Puede quedar la venta vacía de un cliente asignado antes (limpiarTicketSiExiste no la borra): lo que cuenta es que no hay ítems.
+  expect(((await t.json()) as { venta: { items: unknown[] } | null }).venta?.items ?? []).toHaveLength(0)
 })
 
 // 9. Errores simulados sobre la respuesta de la API.
@@ -472,7 +474,11 @@ test('notas: 409 nota_ya_hecha (la marcó otra pantalla) → sale sin error', as
   await cargarCaja(page)
   await abrirTurnoDesdeMenu(page)
   await expect(banda(page)).toContainText(vieja.texto)
-  await page.route(/\/api\/notas-turno\/\d+\/hecha$/, (r) => json(r, 409, errorApi('nota_ya_hecha', 'Ya estaba hecha.')))
+  // La otra pantalla la marcó de verdad (el pedido llega al backend) y a esta le toca el 409.
+  await page.route(/\/api\/notas-turno\/\d+\/hecha$/, async (r) => {
+    await r.fetch()
+    return json(r, 409, errorApi('nota_ya_hecha', 'Ya estaba hecha.'))
+  })
   await banda(page).getByRole('button', { name: 'Hecha' }).click()
   await expect(banda(page)).toHaveCount(0)
   await expect(page.getByRole('alert').filter({ hasText: 'No se pudo marcar' })).toHaveCount(0)
