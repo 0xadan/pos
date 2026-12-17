@@ -25,3 +25,11 @@ CORREGIR: miniatura 2,25em en 1920; nombre a 1em; hueco sin borde; filas estirad
 
 ## Ronda 1
 Todo lo anterior se manda corregir (salvo la espera de 2,5 s, aceptada).
+
+## Resolución
+- Ronda 1 (5cd83910): miniatura 2,5em/2,25em (desde 1600 px), nombre 1em/700, hueco sin borde, filas 7,8em parejas, cifras tabulares, `decoding="async"`, nombre largo contenido (e2e), `fotoUrlPropia` a `lib/fotoUrl.ts` con casos negativos (mutación viva muerta), capturas sacadas del repo.
+- Ronda 2 (02844dbf): con fotos las filas son `minmax(6.2em, 7.8em)` parejas y se comprimen con muchos pesables (e2e con 10 pesables en 1366). Comparador: OK.
+- Aceptado: espera fija de 2,5 s para probar que el 429 no se reintenta.
+- Sin bloqueantes ni importantes abiertos.
+
+Revisores: alcance, caja, pruebas, disenador
