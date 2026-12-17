@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | integrar con carril.sh; luego la pantalla (FRONTEND-PENDIENTE) |
+| Fase actual | F2 — plan de pantalla (modo frontend) |
+| Próximo paso | aprobar el plan de pantalla (Dueño delegado) y tomar zonas pantalla-productos y caja |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, vuelta 2 con C1–C9) |
 | Commit base | 7924ead |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c3) |
+| Modo | frontend (nivel 4, carril c4); backend hecho en modo backend (carril c3) |
 | Riesgo | alto (migración) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 13 artboards, ../pos-rediseno/bocetos/T-PC5-04/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-seguridad (revisor-pruebas pendiente para el cierre de etapa) |
@@ -28,3 +28,4 @@
 | 2026-12-15 | analista-requisitos + investigador-apis | F1 | 01-analisis.md; hueco 4 (modelo de imagen) resuelto por la investigación |
 | 2026-12-15 | arquitecto + Dueño delegado + abogado del diablo | F2 | Plan aprobado en la vuelta 2 (C1–C9). Riesgo alto |
 | 2026-12-15 | carril c3 | F3–F7 | Implementación, revisión (3 revisores, 1 ronda), docs; integrada |
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-04 desde main 6eedd0a1; arquitecto arma el plan de pantalla |
