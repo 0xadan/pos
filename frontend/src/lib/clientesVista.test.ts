@@ -1,18 +1,25 @@
 // T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente (lienzo Clientes y ClienteFicha,
 // boceto ClientesDeudores). RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
 import { describe, expect, it } from 'vitest'
-import type { Cliente, Deudor, MovimientoCC } from './clientesApi'
+import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
+import { formatearPantalla } from './dinero'
 import {
+  celdaTramo,
   clienteIdDeRuta,
   columnasMovimiento,
   fechaHoraCorta,
   filtrarDeudores,
+  indicacionPlazo,
   insigniaSaldo,
+  insigniaVencidoFila,
   numeroTicket,
+  parsearPlazo,
+  plazoGeneral,
   resumenClientes,
   tarjetasCuenta,
-  textoDiasDeuda,
+  textoAvisoVencido,
   textoLimite,
+  textoVacioDeudores,
   textoMovimiento,
 } from './clientesVista'
 
@@ -29,6 +36,9 @@ function cliente(p: Partial<Cliente>): Cliente {
     createdAt: '',
     updatedAt: '',
     deletedAt: null,
+    plazoDias: null,
+    plazoEfectivoDias: 30,
+    antiguedad: null,
     ...p,
   }
 }
@@ -171,11 +181,6 @@ describe('deudores (boceto ClientesDeudores)', () => {
     expect(filtrarDeudores(lista, '30111').map((x) => x.cliente.nombre)).toEqual(['Rosa Pérez'])
     expect(filtrarDeudores(lista, '  ')).toHaveLength(2)
   })
-  it('antigüedad', () => {
-    expect(textoDiasDeuda(0)).toBe('Hoy')
-    expect(textoDiasDeuda(1)).toBe('1 día')
-    expect(textoDiasDeuda(12)).toBe('12 días')
-  })
 })
 
 describe('clienteIdDeRuta (#/clientes/<id>)', () => {
@@ -186,4 +191,71 @@ describe('clienteIdDeRuta (#/clientes/<id>)', () => {
     [['abc'], null],
     [['12x'], null],
   ])('%j → %s', (partes, id) => expect(clienteIdDeRuta(partes as string[])).toBe(id))
+})
+
+// HU-07 @PC-4, CP-62, RF-86 (T-PC4-07): antigüedad y plazo en la lista de deudores, el aviso y el modal.
+describe('antigüedad de la deuda (CP-62)', () => {
+  const ant = (t0: number, t31: number, t61: number, vencido: number): Antiguedad => ({
+    tramo0a30Centavos: t0,
+    tramo31a60Centavos: t31,
+    tramoMas60Centavos: t61,
+    vencidoCentavos: vencido,
+    diasDeudaMasVieja: 40,
+    deudaMasViejaDesde: '2026-11-01T12:00:00.000Z',
+  })
+  const juan = cliente({ nombre: 'Juan Pérez', saldoCentavos: 600_000, antiguedad: ant(300_000, 300_000, 0, 300_000) })
+
+  it('la fila de Juan da $6.000, $3.000, $3.000, —, ! $3.000', () => {
+    const a = juan.antiguedad as Antiguedad
+    expect(formatearPantalla(juan.saldoCentavos)).toBe('$6.000')
+    expect(celdaTramo(a.tramo0a30Centavos)).toBe('$3.000')
+    expect(celdaTramo(a.tramo31a60Centavos)).toBe('$3.000')
+    expect(celdaTramo(a.tramoMas60Centavos)).toBe('—')
+    expect(insigniaVencidoFila(a)).toBe('! $3.000')
+  })
+  it('sin antigüedad (null) las celdas dan —, —, — y no hay insignia', () => {
+    expect(celdaTramo(null)).toBe('—')
+    expect(insigniaVencidoFila(null)).toBeNull()
+  })
+  it('vencido 0 no tiene insignia', () => {
+    expect(insigniaVencidoFila(ant(600_000, 0, 0, 0))).toBeNull()
+  })
+
+  it('textoAvisoVencido: «! Tiene $3.000 vencidos»; null con 0, sin antigüedad o con vencido mayor que el saldo dado', () => {
+    expect(textoAvisoVencido(ant(300_000, 300_000, 0, 300_000))).toBe('! Tiene $3.000 vencidos')
+    expect(textoAvisoVencido(ant(300_000, 300_000, 0, 300_000), 600_000)).toBe('! Tiene $3.000 vencidos')
+    expect(textoAvisoVencido(ant(600_000, 0, 0, 0))).toBeNull()
+    expect(textoAvisoVencido(null)).toBeNull()
+    expect(textoAvisoVencido(ant(300_000, 300_000, 0, 600_000), 600_000)).toBe('! Tiene $6.000 vencidos')
+    expect(textoAvisoVencido(ant(300_000, 300_000, 0, 300_000), 200_000)).toBeNull()
+  })
+
+  it('textos de lista vacía', () => {
+    expect(textoVacioDeudores(0, '')).toBe('Nadie debe nada.')
+    expect(textoVacioDeudores(31, '')).toBe('Nadie debe hace más de 30 días.')
+    expect(textoVacioDeudores(61, '')).toBe('Nadie debe hace más de 60 días.')
+    expect(textoVacioDeudores(0, 'zzz')).toBe('Ningún deudor coincide con la búsqueda.')
+  })
+})
+
+describe('plazo de pago (RF-86)', () => {
+  it('parsearPlazo: vacío es null y 45 es 45', () => {
+    expect(parsearPlazo('')).toEqual({ ok: true, valor: null })
+    expect(parsearPlazo('  ')).toEqual({ ok: true, valor: null })
+    expect(parsearPlazo('45')).toEqual({ ok: true, valor: 45 })
+    expect(parsearPlazo('1')).toEqual({ ok: true, valor: 1 })
+    expect(parsearPlazo('365')).toEqual({ ok: true, valor: 365 })
+  })
+  it.each(['0', '366', '1,5', 'abc', '-3'])('parsearPlazo(%s) da el error del rango', (txt) => {
+    expect(parsearPlazo(txt)).toEqual({ ok: false, error: 'El plazo de pago tiene que estar entre 1 y 365 días.' })
+  })
+  it('indicacionPlazo: «30 (general)» y «General» sin dato', () => {
+    expect(indicacionPlazo(30)).toBe('30 (general)')
+    expect(indicacionPlazo(null)).toBe('General')
+  })
+  it('plazoGeneral toma el plazo efectivo de un cliente sin plazo propio; null si no hay', () => {
+    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 }), cliente({ plazoDias: null, plazoEfectivoDias: 30 })])).toBe(30)
+    expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 })])).toBeNull()
+    expect(plazoGeneral([])).toBeNull()
+  })
 })

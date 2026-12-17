@@ -16,6 +16,7 @@
     enviando,
     teclaCliente,
     teclaBorrar,
+    vencidoCliente = null,
     onCambiarCliente,
     onSeleccionarItem,
     onQuitarItem,
@@ -31,6 +32,8 @@
     enviando: boolean
     teclaCliente: string
     teclaBorrar: string
+    /** Saldo vencido del cliente (T-PC4-07), ya filtrado: null = sin aviso. */
+    vencidoCliente?: number | null
     onCambiarCliente: () => void
     onSeleccionarItem: (id: number) => void
     /** Quita la fila entera (el botón de cada fila). */
@@ -99,42 +102,31 @@
 <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] border border-borde bg-superficie">
   {#if venta?.cliente}
     {@const cli = venta.cliente}
-    <div class="shrink-0 border-b border-borde bg-suave px-[0.9em] py-[0.5em]" data-testid="cliente-ticket">
-      <div class="flex flex-wrap items-center justify-between gap-[0.5em]">
-        <div class="min-w-0 truncate">
-          <span class="text-[0.85em] font-medium text-tinta-2">Cliente:</span>
-          <span class="ml-1 text-[1.0625em] font-bold text-tinta">{cli.nombre}</span>
-        </div>
-        <button
-          type="button"
-          class="min-h-[44px] rounded-[8px] border border-borde bg-superficie px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2"
-          tabindex="-1"
-          onmousedown={sinFoco}
-          onclick={onCambiarCliente}
-        >
-          Cambiar <kbd>{teclaCliente}</kbd>
-        </button>
-      </div>
+    <div
+      class="flex min-h-[3.75em] shrink-0 flex-wrap items-center gap-x-[0.6em] gap-y-[0.3em] border-b border-borde bg-suave py-[0.4em] pr-[0.5em] pl-[0.9em]"
+      data-testid="cliente-ticket"
+    >
+      <span class="text-[0.875em] font-normal text-tinta-2">Cliente:</span>
+      <span class="min-w-0 flex-none text-[1.0625em] font-bold whitespace-nowrap text-tinta">{cli.nombre}</span>
+      <button
+        type="button"
+        class="order-1 ml-auto flex h-[3.15em] flex-none items-center gap-[0.45em] rounded-[8px] border border-borde bg-superficie px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2"
+        tabindex="-1"
+        onmousedown={sinFoco}
+        onclick={onCambiarCliente}
+      >
+        Cambiar <kbd>{teclaCliente}</kbd>
+      </button>
       {#if cli.saldoCentavos > 0}
-        <div
-          class="mt-[0.4em] rounded-[8px] border px-[0.75em] py-[0.4em] text-[0.9375em] font-semibold {cli.estadoDeuda === 'limite_superado'
-            ? 'border-error-borde bg-error-fondo text-error-texto'
-            : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
+        <span
+          class="insignia order-2 {cli.estadoDeuda === 'limite_superado' ? 'insignia-error' : 'insignia-aviso'}"
           data-testid="aviso-deuda-cliente"
           data-estado-deuda={cli.estadoDeuda}
+          >Debe {formatearPantalla(cli.saldoCentavos)}{cli.estadoDeuda === 'limite_superado' ? ' · pasó el límite' : ''}</span
         >
-          {#if cli.estadoDeuda === 'limite_superado'}
-            Límite de fiado superado · Deuda actual: {formatearPantalla(cli.saldoCentavos)}
-            {#if cli.limiteCentavos > 0}
-              (límite {formatearPantalla(cli.limiteCentavos)})
-            {/if}
-          {:else}
-            Deuda en cuenta corriente: {formatearPantalla(cli.saldoCentavos)}
-            {#if cli.limiteCentavos > 0}
-              (límite {formatearPantalla(cli.limiteCentavos)})
-            {/if}
-          {/if}
-        </div>
+      {/if}
+      {#if vencidoCliente !== null && vencidoCliente > 0}
+        <span class="insignia insignia-aviso order-2" data-testid="aviso-vencido-cliente">! Tiene {formatearPantalla(vencidoCliente)} vencidos</span>
       {/if}
     </div>
   {/if}

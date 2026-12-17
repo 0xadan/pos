@@ -6,6 +6,7 @@
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
+  import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import AvisoReinicio from './AvisoReinicio.svelte'
@@ -41,6 +42,7 @@
     precio_desactualizado_dias: 'Días para precio desactualizado',
     pendiente_cae_alerta_horas: 'Aviso de CAE pendiente (horas)',
     cert_arca_alerta_dias: 'Aviso de vencimiento del certificado (días)',
+    fiado_plazo_dias: 'Plazo de pago del fiado (días)',
   }
 
   const filas = $derived(flags.catalogo.filter((f) => !f.clave.startsWith('impresion_')))
@@ -71,12 +73,15 @@
       umbral: String(v.lector_umbral_ms),
       cantidad: String(mas.cantidad),
       dias: String(mas.dias),
+      plazo: v.fiado_plazo_dias === undefined ? '' : String(v.fiado_plazo_dias),
     }
   }
 
   let b = $state(untrack(inicial))
   let estado = $state('')
   let error = $state('')
+  // T-PC4-07 (RF-86, ConfigOpcionesPlazo): el error de rango va bajo su campo, no arriba.
+  let errorPlazo = $state('')
 
   function enteroDe(t: string): number | null {
     return /^\d{1,6}$/.test(t.trim()) ? Number(t.trim()) : null
@@ -85,6 +90,7 @@
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
+    errorPlazo = ''
     const redondeo = parsearCentavos(b.redondeo)
     // El rango se exige solo si se cambia, igual que en el backend.
     const guardado = inicial().umbral
@@ -106,6 +112,12 @@
       error = 'Revisá los números.'
       return
     }
+    // Vacío no vale: el plazo general es obligatorio (1 a 365).
+    const plazo = editables.has('fiado_plazo_dias') ? parsearPlazo(b.plazo) : null
+    if (plazo !== null && (!plazo.ok || plazo.valor === null)) {
+      errorPlazo = MENSAJE_PLAZO
+      return
+    }
     const terminalesBase = Array.isArray(flags.valores.terminales)
       ? (flags.valores.terminales as string[]).filter((t) => t !== 'mp_point')
       : ['manual']
@@ -122,6 +134,7 @@
         redondeo_precio_multiplo_centavos: redondeo,
         lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
+        ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
       })
       if (estado !== '') b = inicial()
     } catch (e) {
@@ -177,8 +190,28 @@
           {@render campo('mas_usados', 'flag-mas-dias', 'Más usados: días', 'numeric', () => b.dias, (v) => (b.dias = v))}
         </div>
       {/if}
+      {#if editables.has('fiado_plazo_dias')}
+        <div data-testid="flag-fiado_plazo_dias">
+          <CampoGestion etiqueta={NOMBRES.fiado_plazo_dias} para="flag-plazo-fiado" error={errorPlazo || undefined}>
+            <input
+              id="flag-plazo-fiado"
+              class="campo-gestion h-[2.8235em]"
+              inputmode="numeric"
+              autocomplete="off"
+              value={b.plazo}
+              oninput={(ev) => {
+                b.plazo = ev.currentTarget.value
+                errorPlazo = ''
+              }}
+              aria-invalid={errorPlazo ? 'true' : undefined}
+              aria-describedby={errorPlazo ? 'flag-plazo-fiado-error' : undefined}
+              data-clave="fiado_plazo_dias"
+            />
+          </CampoGestion>
+        </div>
+      {/if}
     </div>
-    <div class="mt-[0.5em] grid grid-cols-3 items-start gap-[0.25em]">
+    <div class="grid grid-cols-3 items-start gap-[0.25em]">
       {@render casilla('fiado_enabled')}
       {@render casilla('ia_module_enabled')}
       {@render casilla('agrupar_escaneos')}

@@ -54,6 +54,7 @@
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
+  import { crearVencidoCaja } from '../lib/vencidoCaja'
   import { cerrarMenusCaja, menusCaja } from '../lib/menusCaja.svelte'
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
@@ -107,6 +108,18 @@
 
   // Clientes y cuenta corriente (T-PC1-15: W asignar cliente, Alt+W cobro CC).
   const clientesApi = crearClienteClientesApi(api)
+  // T-PC4-07: saldo vencido del cliente de la venta (el ticket no trae la antigüedad); solo avisa.
+  let vencidoCliente = $state<number | null>(null)
+  const vencidoCaja = crearVencidoCaja({ obtener: (id) => clientesApi.obtener(id), alCambiar: (v) => (vencidoCliente = v) })
+  $effect(() => {
+    const v = ticket.estado.venta
+    vencidoCaja.actualizar({
+      clienteId: v?.cliente?.id ?? null,
+      saldoCentavos: v?.cliente?.saldoCentavos ?? 0,
+      cobroAbierto: cobro.abierto,
+      ventaId: v?.id ?? null,
+    })
+  })
   let fiadoHabilitado = $state(true)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
@@ -982,6 +995,7 @@
             enviando={ticket.estado.enviando}
             {teclaCliente}
             {teclaBorrar}
+            {vencidoCliente}
             onCambiarCliente={ops.abrirModalCliente}
             onSeleccionarItem={(id) => {
               ticket.seleccionarItem(id)

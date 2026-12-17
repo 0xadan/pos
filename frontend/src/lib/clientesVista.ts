@@ -1,7 +1,7 @@
 // Presentación de Clientes y de la cuenta del cliente (T-DIS-06 carril B; lienzo Clientes y ClienteFicha, boceto
 // ClientesDeudores). Puro, sin DOM. RF-21, RF-44, RF-71, RN-22. Los importes y el saldo corrido los calcula el
 // backend (centavos enteros); acá solo se suman para las tarjetas de resumen y se les da formato.
-import type { Cliente, Deudor, MovimientoCC } from './clientesApi'
+import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
 import { insigniaCliente } from './iniciales'
 
@@ -133,10 +133,52 @@ export function filtrarDeudores(deudores: readonly Deudor[], texto: string): Deu
   return deudores.filter((d) => [d.cliente.nombre, d.cliente.telefono ?? '', d.cliente.docNro ?? ''].some((v) => normalizar(v).includes(q)))
 }
 
-/** Antigüedad de la deuda. */
-export function textoDiasDeuda(dias: number): string {
-  if (dias <= 0) return 'Hoy'
-  return dias === 1 ? '1 día' : `${dias} días`
+/** Celda de un tramo de antigüedad: «—» con 0 o sin antigüedad (CP-62). */
+export function celdaTramo(centavos: number | null): string {
+  return centavos === null || centavos <= 0 ? '—' : formatearPantalla(centavos)
+}
+
+/** Insignia de la fila: «! $3.000»; null con vencido 0 o sin antigüedad. */
+export function insigniaVencidoFila(a: Antiguedad | null): string | null {
+  return a !== null && a.vencidoCentavos > 0 ? `! ${formatearPantalla(a.vencidoCentavos)}` : null
+}
+
+/** Aviso del modal de asignar cliente: «! Tiene $3.000 vencidos»; null si no corresponde. */
+export function textoAvisoVencido(a: Antiguedad | null, saldoCentavos?: number): string | null {
+  if (a === null || a.vencidoCentavos <= 0) return null
+  if (saldoCentavos !== undefined && a.vencidoCentavos > saldoCentavos) return null
+  return `! Tiene ${formatearPantalla(a.vencidoCentavos)} vencidos`
+}
+
+/** Texto de la lista de deudores vacía. */
+export function textoVacioDeudores(minDias: number, texto: string): string {
+  if (texto.trim() !== '') return 'Ningún deudor coincide con la búsqueda.'
+  if (minDias >= 61) return 'Nadie debe hace más de 60 días.'
+  if (minDias >= 31) return 'Nadie debe hace más de 30 días.'
+  return 'Nadie debe nada.'
+}
+
+export const MENSAJE_PLAZO = 'El plazo de pago tiene que estar entre 1 y 365 días.'
+
+/** Plazo de pago del modal: vacío = general (null); entero de 1 a 365. */
+export function parsearPlazo(texto: string): { ok: true; valor: number | null } | { ok: false; error: string } {
+  const t = texto.trim()
+  if (t === '') return { ok: true, valor: null }
+  if (!/^[0-9]+$/.test(t)) return { ok: false, error: MENSAJE_PLAZO }
+  const n = Number(t)
+  if (n < 1 || n > 365) return { ok: false, error: MENSAJE_PLAZO }
+  return { ok: true, valor: n }
+}
+
+/** Indicación del campo vacío: «30 (general)», o «General» sin dato. */
+export function indicacionPlazo(general: number | null): string {
+  return general === null ? 'General' : `${general} (general)`
+}
+
+/** Plazo general: el efectivo del primer cliente sin plazo propio; null si no hay. */
+export function plazoGeneral(clientes: readonly Cliente[]): number | null {
+  const c = clientes.find((x) => x.plazoDias === null && x.plazoEfectivoDias !== null)
+  return c?.plazoEfectivoDias ?? null
 }
 
 /** Id del cliente de la subruta `#/clientes/<id>`; null si es la lista. */

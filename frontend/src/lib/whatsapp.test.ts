@@ -18,7 +18,7 @@
 //     saldoActualCentavos: number,
 //   ): string | null
 import { describe, expect, it } from 'vitest'
-import { normalizarTelefonoAR, urlWhatsAppFactura, urlWhatsAppPago, urlWhatsAppSaldo } from './whatsapp'
+import { normalizarTelefonoAR, urlWhatsAppFactura, urlWhatsAppPago, urlWhatsAppRecordatorio, urlWhatsAppSaldo } from './whatsapp'
 
 // RF-44, RF-71, 1.5 [S9]: normalización de números locales/AR a prefijo 549.
 describe('whatsapp: normalizarTelefonoAR', () => {
@@ -121,5 +121,32 @@ describe('whatsapp: urlWhatsAppFactura', () => {
 
   it('un importe que no es entero seguro es un error', () => {
     expect(() => urlWhatsAppFactura('11 5555-1234', { ...DATOS, montoCentavos: 100.5 })).toThrow()
+  })
+})
+
+// CP-63, RF-86, HU-07 @PC-4 (T-PC4-07): recordatorio de saldo con vencido.
+describe('whatsapp: urlWhatsAppRecordatorio (CP-63)', () => {
+  const TEL = '11 4444-2020'
+  it('con vencido > 0 agrega «Tu cuenta tiene $3.000 vencidos.»', () => {
+    const texto =
+      'Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.'
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 300_000)).toBe(
+      `https://wa.me/5491144442020?text=${encodeURIComponent(texto)}`,
+    )
+  })
+  it('con vencido 0 o null da lo mismo que urlWhatsAppSaldo', () => {
+    const base = urlWhatsAppSaldo(TEL, 'Juan Pérez', 600_000)
+    expect(base).not.toBeNull()
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 0)).toBe(base)
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, null)).toBe(base)
+  })
+  it('con vencido negativo da el texto de saldo', () => {
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, -1)).toBe(urlWhatsAppSaldo(TEL, 'Juan Pérez', 600_000))
+  })
+  it('sin teléfono da null', () => {
+    expect(urlWhatsAppRecordatorio(null, 'Juan Pérez', 600_000, 300_000)).toBeNull()
+  })
+  it('un importe con decimales tira RangeError', () => {
+    expect(() => urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 1.5)).toThrow(RangeError)
   })
 })

@@ -191,7 +191,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.
 - [ ] **T-PC4-03 Backup a Google Drive.** Subida con cola offline, alcance `drive.file` (RF-25).
   *Acepta:* CP-19 y escenario `@PC-4` de HU-06.
-- [ ] **T-PC4-07 Antigüedad del fiado y saldo vencido.** Plazo de pago general y por cliente, tramos de 0 a 30, 31 a 60 y más de 60 días, lista de deudores por antigüedad y aviso al asignar con `W` (RF-86).
+- [x] **T-PC4-07 Antigüedad del fiado y saldo vencido.** Plazo de pago general y por cliente, tramos de 0 a 30, 31 a 60 y más de 60 días, lista de deudores por antigüedad y aviso al asignar con `W` (RF-86).
   *Acepta:* CP-62, CP-63 y los escenarios `@PC-4` de HU-07.
 - [x] **T-PC4-04 Resumen diario y avisos de salud.** RF-58 y RF-75.
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.

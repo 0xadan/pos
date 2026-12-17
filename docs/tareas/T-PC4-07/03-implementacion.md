@@ -38,3 +38,48 @@ Confirmado el rojo de migraciones, HTTP y `cmd/server` (corren y fallan por aser
 - Desvíos: ninguno de diseño. `ResumenClienteEn` (puerto de pos) no calcula antigüedad (no está en el plan).
 - Arreglos mínimos a pruebas (errores de armado, sin debilitar nada): `migrations/clientes_cc_pagos_test.go` suma la columna `plazo_dias` a `cliente` (10 columnas); `pos/servicio/cobro_vencido_test.go` convierte `monto` a `dinero.Centavos` (no compilaba); `sqlite/clientes_test.go` abre un turno para los CARGO/PAGO (CHECK de `movimiento_cc` exige `turno_id`).
 - Resultado: `make test` y `make lint` en verde.
+
+## Modo frontend — tanda 1: pruebas rojas
+Archivos (solo pruebas y datos de prueba; sin código de `src/`):
+- `frontend/src/lib/fixtures/clienteAntiguedad.json` (copiado de `TestHTTP_ClienteAntiguedadYPlazo`, CP-62).
+- `frontend/src/lib/clientesApi.test.ts` (+8 casos), `whatsapp.test.ts` (+4, CP-63) y `clientesVista.test.ts` (+12; se saca la prueba de `textoDiasDeuda`; el fixture `cliente()` suma `plazoDias`, `plazoEfectivoDias` y `antiguedad`).
+- `frontend/e2e/clientes-vencido.spec.ts` (8 casos: Deudores 1366/1920, Filtro, Vacía, Error, backend real con (1), plazo y ClienteVencido).
+- Ajustes: `gestion-diseno-b.spec.ts` y `caja-clientes.spec.ts` (`filtro-mas-30-dias`, clic en la fila, sin «Hoy»).
+
+Rojo confirmado (`pnpm vitest run` de los tres archivos): 24 fallos nuevos por el motivo correcto: `plazoDias`/`antiguedad` `undefined`, ruta sin `&orden=`, `plazo 0/366` sin error previo, y `urlWhatsAppRecordatorio`, `celdaTramo`, `insigniaVencidoFila`, `textoAvisoVencido`, `textoVacioDeudores`, `parsearPlazo`, `indicacionPlazo` y `plazoGeneral` que no existen. El e2e compila (`playwright test --list`: 8 tests); no se corrió.
+
+Contratos que las pruebas fijan donde el plan no daba la firma (dev puede pedir cambiarlos):
+- `celdaTramo(centavos: number | null): string`; `insigniaVencidoFila(a: Antiguedad | null)`; `textoAvisoVencido(a: Antiguedad | null, saldo?)`.
+- `parsearPlazo(txt)` devuelve `{ ok: true, valor: number | null } | { ok: false, error: string }`.
+- `indicacionPlazo(null)` = «General»; `plazoGeneral(clientes)` = plazo efectivo del primer cliente sin plazo propio, o `null`.
+- `Antiguedad` se exporta de `clientesApi.ts`. El campo «Plazo de pago (días)» usa `placeholder="30 (general)"`.
+
+## Modo frontend — tanda 1: verde
+Código: `clientesApi.ts`, `clientesVista.ts`, `whatsapp.ts`, `ListaClientes.svelte`, `ModalCliente.svelte`, `ClienteFicha.svelte`, `ModalAsignarCliente.svelte`. No se tocó `backend/`, `CajaPC`, `components/caja/` ni configuración. Las pruebas rojas no se cambiaron.
+
+- `make test-frontend`: 127 archivos y 3746 pruebas en verde; eslint y svelte-check con 0 errores y 0 avisos.
+- `make test-e2e SPEC="e2e/clientes-vencido.spec.ts e2e/gestion-diseno-b.spec.ts e2e/caja-clientes.spec.ts"`: 17 de 17 en verde (8 de `clientes-vencido`).
+- Capturas (1366×768, y Deudores también a 1920×1080) en `$TMPDIR/capturas-t1/`, sacadas con una spec temporal que ya se borró.
+
+Desvíos del plan:
+1. `ClienteFicha` pide `clientesApi.obtener(id)` junto con `listarMovimientos(id)` y toma el cliente del primero: la spec parcha `GET /api/clientes/{id}` y no la ruta de movimientos. El plan no lo decía.
+2. Los filtros «Más de 30 días» y «Más de 60 días» son botones con `aria-pressed` propios (como el chip de 7 días que había); el orden usa `Chips` (`role=radio`), no `aria-pressed`.
+3. `mapearAntiguedad` también da `null` si falta `dias_deuda_mas_vieja` o si algún tramo no es entero seguro. Con saldo ≤ 0 no exige que los tramos sumen.
+4. Si el JSON no trae `plazo_dias` ni `plazo_efectivo_dias` (fixtures viejos), el mapeador deja `null`.
+5. En las capturas de Deudores, las tarjetas muestran los números de la base de e2e, no los del dibujo (diferencia 1 del plan).
+6. Ruta del error de plazo: debajo de la grilla, en las dos columnas (como `ClienteEditarPlazoError`).
+7. Pendiente para el comparador (`disenador`): el modal de cliente usa los tamaños de campo de `campo-chico` y no los 56 px del dibujo de plazo.
+Correcciones de la comparación (tanda 1): nombre del deudor 17 px/600, teléfono 14 px/700, «—» de los tramos en `tinta-3`, «Reintentar» en `error-texto` con borde currentColor y borde de 2 px en el plazo con error (el alto de 56 px ya era el de los demás campos).
+Capturas rehechas con `animations: 'disabled'`, mouse fuera, tarjetas mockeadas ($44.071,50 / 6 / 48, solo en las capturas), DeudoresFiltro con 30 días + mayor saldo (Rosa, María, Juan, Carlos) y DeudoresError sin filtro de días.
+Verde otra vez: 3746 pruebas de Vitest y 17 e2e de las tres specs; la spec temporal de capturas se borró.
+
+## Modo frontend — tanda 3: plazo del fiado en Opciones (zona `pantalla-configuracion`, 2026-12-17, carril c3)
+- Rojo primero: `src/components/configuracion/Flags.test.ts` (nuevo, 4 casos; 2 fallaban sin el campo) y un caso nuevo en `e2e/configuracion.spec.ts` (rangos 0, 366, «1,5» y «abc» con el error bajo el campo y sin PIN; 45 con PIN, `GET /api/configuracion` da 45, sin aviso de reinicio, la ficha de un cliente sin plazo propio muestra «45 (general)»; al final vuelve al valor original).
+- Código: `Flags.svelte` suma «Plazo de pago del fiado (días)» (`flag-fiado_plazo_dias`, id `flag-plazo-fiado`) en la tercera fila, a la izquierda, con `CampoGestion` (error «✕ El plazo de pago tiene que estar entre 1 y 365 días.» bajo el campo, `aria-invalid`, `aria-describedby`). Reusa `parsearPlazo` y `MENSAJE_PLAZO` de `clientesVista`; vacío también es error (el general es obligatorio). Se manda con el resto de los flags en «Guardar · PIN» solo si el catálogo lo trae editable.
+- Comparación contra `almacen/render/ConfigOpcionesPlazo.png` (captura propia a 1366×768, `$TMPDIR`): igual en el contenido. Corregido: el `mt-[0.5em]` de la fila de casillas (8 px de más; el dibujo no lo tiene). Queda la diferencia ya listada del marco de gestión (barra lateral y botón «Guardar · PIN» en Mostrador).
+- Verde: `make test-frontend` 147 archivos / 4022 pruebas, eslint y svelte-check 0/0; `make test-e2e SPEC="e2e/configuracion.spec.ts"` 7/7 y `e2e/gestion-diseno-c.spec.ts` 8/8.
+
+## Tanda 2: zona `caja` (aviso de vencido en la banda del cliente)
+- Archivos: `frontend/src/lib/vencidoCaja.ts` (+ `.test.ts`, 5 pruebas), `frontend/src/views/CajaPC.svelte` (cableado con `$effect`), `frontend/src/components/caja/CajaTicket.svelte` (insignias `aviso-deuda-cliente` «Debe $X» y `aviso-vencido-cliente`), `frontend/e2e/caja-cliente-vencido.spec.ts` (5 casos; el primero saca la captura).
+- Pruebas: Vitest 4073/4073 (154 archivos); e2e `caja-cliente-vencido` + `caja-clientes` + `clientes-vencido` = 18/18.
+- Desvíos: los casos 2 y 3 usan una Coca-Cola en vez de un genérico de importe libre (límite $10.000 con saldo $9.000 para que pida PIN). El spec nuevo usa nombres sin «Juan»/«María» para no pisar las filas que busca `caja-clientes.spec.ts`. `aviso-deuda-cliente` pasó del recuadro «Deuda en cuenta corriente: … (límite …)» a la insignia «Debe $X» (con «· pasó el límite» en rojo), como dice el plan; las aserciones existentes siguen en verde.

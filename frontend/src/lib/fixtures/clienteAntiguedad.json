@@ -1,0 +1,26 @@
+{
+  "_fuente": "Copiado de lo que afirma TestHTTP_ClienteAntiguedadYPlazo (backend/internal/contabilidad/adaptadores/http/clientes_test.go, l. 466-498; structs antiguedadJSON y clienteAntJSON, l. 422-437): CP-62, RF-86, HU-07. Juan Pérez debe 10000 (hace 70 días) + 5000 (hace 40) + 3000 (hace 5) - 12000 pagados.",
+  "cliente": {
+    "id": 7,
+    "nombre": "Juan Pérez",
+    "telefono": "11 4444-2020",
+    "doc_nro": null,
+    "limite_centavos": 2000000,
+    "saldo_centavos": 600000,
+    "estado_deuda": "dentro_limite",
+    "activo": true,
+    "created_at": "2026-12-02T00:30:00.000Z",
+    "updated_at": "2026-12-02T00:30:00.000Z",
+    "deleted_at": null,
+    "plazo_dias": null,
+    "plazo_efectivo_dias": 30,
+    "antiguedad": {
+      "tramo_0_30_centavos": 300000,
+      "tramo_31_60_centavos": 300000,
+      "tramo_mas_60_centavos": 0,
+      "vencido_centavos": 300000,
+      "dias_deuda_mas_vieja": 40,
+      "deuda_mas_vieja_desde": "2026-11-01T12:00:00.000Z"
+    }
+  }
+}

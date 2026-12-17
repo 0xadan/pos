@@ -359,7 +359,6 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   const filasDeudores = page.getByTestId('deudor-fila')
   await expect(filasDeudores.first()).toContainText('María Límite')
   await expect(filasDeudores.first()).toContainText('$20.000')
-  await expect(filasDeudores.first()).toContainText(/Hoy|0 d/)
 
   const filaDeudorJuan = filasDeudores.filter({ hasText: 'Juan Pérez' }).first()
   await expect(filaDeudorJuan.locator('a[href^="https://wa.me/5491155551234"]')).toBeVisible()
@@ -368,14 +367,14 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   const btnSinTel = filaDeudorCarlos.getByRole('button', { name: 'Sin teléfono' })
   await expect(btnSinTel).toBeDisabled()
 
-  // Filtro >= 7 días oculta deudas creadas hoy.
-  await page.getByTestId('filtro-siete-dias').click()
+  // T-PC4-07: «Más de 30 días» (min_dias 31) oculta deudas creadas hoy.
+  await page.getByTestId('filtro-mas-30-dias').click()
   await expect(filasDeudores).toHaveCount(0)
-  await page.getByTestId('filtro-siete-dias').click()
+  await page.getByTestId('filtro-mas-30-dias').click()
   await expect(filasDeudores.filter({ hasText: 'Carlos SinTel' })).toHaveCount(1)
 
   // Movimientos de Juan Pérez en hora America/Argentina/Buenos_Aires (el pago en la columna Pago).
-  await filaDeudorJuan.getByRole('button', { name: 'Ver movimientos' }).click()
+  await filaDeudorJuan.click() // T-PC4-07: la fila abre la cuenta
   await expect(page.getByRole('heading', { name: 'Juan Pérez', level: 1 })).toBeVisible()
   const movs = page.getByTestId('movimiento-fila')
   await expect(movs).toHaveCount(2)

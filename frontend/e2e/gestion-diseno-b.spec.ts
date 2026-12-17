@@ -6,7 +6,7 @@
 // Contrato de pantalla:
 //   - #/clientes: h1 «Clientes», «+ Nuevo cliente» (modal «Nuevo cliente»), tarjetas resumen-deuda / resumen-con-deuda /
 //     resumen-clientes, buscador «Buscar clientes», chips filtro-clientes-(todos|deuda|bajas) y, con deuda,
-//     filtro-siete-dias. Filas cliente-fila (la fila abre la cuenta) o deudor-fila.
+//     filtro-mas-30-dias. Filas cliente-fila (la fila abre la cuenta) o deudor-fila.
 //   - #/clientes/<id>: h1 con el nombre, miga «Clientes › Movimientos de la cuenta», «Editar» (modal «Editar cliente»
 //     con «Dar de baja» / «Reactivar»), «Enviar saldo por WhatsApp», «Cobrar $…» (modal «Cobro de cuenta corriente»,
 //     campo «Paga ahora», «Efectivo recibido», confirmar cobro-cuenta-confirmar), tarjetas-cuenta y movimiento-fila.
@@ -89,18 +89,17 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     // Con deuda: la lista de deudores con antigüedad; sin teléfono, botón deshabilitado.
     await page.getByTestId('filtro-clientes-deuda').click()
     const deudorCarlos = page.getByTestId('deudor-fila').filter({ hasText: carlos })
-    await expect(deudorCarlos).toContainText('Hoy')
     await expect(deudorCarlos.getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
     await expect(page.getByTestId('deudor-fila').filter({ hasText: maria }).getByRole('link', { name: 'Enviar WhatsApp' })).toBeVisible()
-    await page.getByTestId('filtro-siete-dias').click()
+    await page.getByTestId('filtro-mas-30-dias').click()
     await expect(page.getByTestId('deudor-fila').filter({ hasText: SUF })).toHaveCount(0)
-    await page.getByTestId('filtro-siete-dias').click()
+    await page.getByTestId('filtro-mas-30-dias').click()
     await page.getByLabel('Buscar clientes').fill(`Rosa Límite ${SUF}`)
     await expect(page.getByTestId('deudor-fila')).toHaveCount(1)
     await page.getByLabel('Buscar clientes').fill('')
 
     // «Ver movimientos» abre la cuenta.
-    await deudorCarlos.getByRole('button', { name: 'Ver movimientos' }).click()
+    await deudorCarlos.click() // T-PC4-07: la fila abre la cuenta (sin botón «Ver movimientos»)
     await expect(page.getByRole('heading', { name: carlos, level: 1 })).toBeVisible()
     await expect(page.getByTestId('miga-gestion')).toHaveText(/^\s*Clientes\s*›\s*Movimientos de la cuenta\s*$/)
   })
