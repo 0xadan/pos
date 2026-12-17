@@ -388,6 +388,9 @@ func (s *Servicio) vaciar(ctx context.Context) {
 	for ctx.Err() == nil {
 		hizo, err := s.ProcesarSiguiente(ctx)
 		if err != nil {
+			if ctx.Err() != nil {
+				return // apagado: la subida cortada vuelve a PENDIENTE al arrancar (RecuperarSubiendo)
+			}
 			s.d.Logger.Error("drive: el subidor fallo", "motivo", motivo(err))
 			return
 		}
