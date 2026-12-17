@@ -25,7 +25,7 @@ export interface PedidoPin {
   alErrorDirecto?: (e: unknown) => void
 }
 
-import { arrancarPin, pinDirecto, type ArranquePin } from '../lib/ventanaPin'
+import { arrancarPin, pinDirecto, type ArranquePin, type ErrorPinInicial } from '../lib/ventanaPin'
 import { operador } from './operador.svelte'
 
 function crearVentanaPin() {
@@ -33,6 +33,8 @@ function crearVentanaPin() {
   let enviando = $state(false)
   /** Modo directo (Dueño verificado): hay pedido pero la ventanita no se pinta. */
   let oculta = $state(false)
+  /** Error de PIN con que abre la ventanita tras el modo directo (bloqueado, formato…); null = abre vacía. */
+  let errorDirecto = $state.raw<ErrorPinInicial | null>(null)
 
   // RN-21: con el Dueño verificado el PIN no se pide: se manda `pin: ""` y solo se muestra la ventanita si el
   // backend contesta `pin_requerido` (después de refrescar el operador).
@@ -40,7 +42,7 @@ function crearVentanaPin() {
     enviando = true
     let r: ArranquePin
     try {
-      r = await arrancarPin((pin) => p.enviar(pin), true, () => operador.alPinRequerido())
+      r = await arrancarPin((pin) => p.enviar(pin), true, () => operador.alPinRequerido(), (e) => (errorDirecto = e))
     } catch (e) {
       if (pedido === p) {
         pedido = null
@@ -76,10 +78,14 @@ function crearVentanaPin() {
     get oculta(): boolean {
       return oculta
     },
+    get errorDirecto(): ErrorPinInicial | null {
+      return errorDirecto
+    },
     /** Abre la ventanita (si ya hay una abierta, no hace nada y devuelve false). */
     pedir(p: PedidoPin): boolean {
       if (pedido !== null) return false
       enviando = false
+      errorDirecto = null
       pedido = p
       if (pinDirecto(operador.operador)) {
         oculta = true

@@ -17,7 +17,6 @@ export interface ItemNavGestion {
 }
 
 export const TEXTO_VOLVER_CAJA = 'Volver a la caja'
-export const TEXTO_SESION = 'Sesión: Dueño'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'productos', texto: 'Productos', href: '#/productos' },

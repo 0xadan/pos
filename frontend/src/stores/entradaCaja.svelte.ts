@@ -219,7 +219,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       categoriaId: rapidoCategoriaId,
       marca: rapidoMarca,
       costo: rapidoCosto,
-    }, operador.estado.rol !== 'CAJERO')
+    }, operador.estado.rol === 'DUENO')
     if (!v.ok) {
       rapidoError = v.mensaje
       return

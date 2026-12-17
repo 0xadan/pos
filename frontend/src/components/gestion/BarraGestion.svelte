@@ -6,7 +6,7 @@
   import type { Snippet } from 'svelte'
   import { textoSesion } from '../../lib/operador'
   import { operador } from '../../stores/operador.svelte'
-  import { navGestionPara, TEXTO_SESION, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
+  import { navGestionPara, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
 
   interface Props {
     activa: PantallaGestion
@@ -16,9 +16,10 @@
   }
   let { activa, contadores, pie }: Props = $props()
 
-  // RN-21: el Cajero no ve «Compras» y la sesión lleva su nombre.
+  // RN-21: el Cajero no ve «Compras»; la sesión sale de lib/operador (textoSesion).
   const items = $derived(navGestionPara(operador.estado.rol))
-  const sesion = $derived(operador.operador?.rol === 'CAJERO' ? textoSesion(operador.operador) : TEXTO_SESION)
+  // Sin cargar el operador (todavía) se ve la sesión por defecto.
+  const sesion = $derived(operador.operador ? textoSesion(operador.operador) : 'Sesión: Dueño')
 
   const CLASE_CONTADOR: Record<ContadorNav, string> = {
     cobros: 'bg-info-fondo text-info-texto',

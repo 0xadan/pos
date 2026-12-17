@@ -57,11 +57,14 @@ describe('arrancarDirectoGestion', () => {
     expect(refrescar).toHaveBeenCalledTimes(1)
   })
 
-  it('otro error de PIN: ventana sin refrescar; cualquier otro error vuelve a la pantalla', async () => {
-    const refrescar = vi.fn()
+  // Revisión F4 ronda 1: cualquier error de PIN refresca el operador; si no es pin_requerido, la ventana abre con el mensaje.
+  it('pin_bloqueado: refresca y la ventana abre con ese mensaje; otro error vuelve a la pantalla', async () => {
+    const refrescar = vi.fn().mockResolvedValue(undefined)
+    const alError = vi.fn()
     const bloqueado = vi.fn().mockRejectedValue(new ErrorApi('pin_bloqueado', 'Demasiados intentos.', 429))
-    expect(await arrancarDirectoGestion(bloqueado, refrescar)).toEqual({ tipo: 'ventana' })
-    expect(refrescar).not.toHaveBeenCalled()
+    expect(await arrancarDirectoGestion(bloqueado, refrescar, alError)).toEqual({ tipo: 'ventana' })
+    expect(refrescar).toHaveBeenCalledTimes(1)
+    expect(alError).toHaveBeenCalledWith({ mensaje: 'Demasiados intentos.', bloqueado: true, hasta: null })
     const e = new ErrorApi('configuracion_cambiada', 'Alguien cambió la configuración.', 409)
     expect(await arrancarDirectoGestion(vi.fn().mockRejectedValue(e), refrescar)).toEqual({ tipo: 'error', error: e })
   })

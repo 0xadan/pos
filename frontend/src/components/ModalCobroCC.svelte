@@ -367,7 +367,7 @@
       audio.error()
       if (esCobroManualSinPin(e)) {
         // RF-77, RN-21: el Cajero no cobra a mano solo; el mismo pedido sale con el PIN del Dueño (nunca a ciegas).
-        ventanaPin.pedir({
+        const abierta = ventanaPin.pedir({
           para: '',
           que: '',
           linea: lineaPinCobroManual(monto),
@@ -385,6 +385,8 @@
             }
           },
         })
+        // Ya hay otra ventanita del PIN abierta: no queda en silencio, se avisa que falta el PIN del Dueño.
+        if (!abierta) error = mensajeError(e)
       } else if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
         faltaReceptor = true
         error = 'Pedí DNI, CUIT o CUIL del cliente.'

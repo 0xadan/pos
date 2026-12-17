@@ -202,6 +202,7 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
   it('de otra etapa → «Desde PC-x»', () => {
     const filas = filasAyuda(ATAJOS, IMPLEMENTADAS)
     expect(filas.find((x) => x.accion === 'alternar_factura')).toMatchObject({ disponible: false, nota: 'Desde PC-3' })
+    // Con este conjunto de prueba (sin U); con ACCIONES_IMPLEMENTADAS, U ya está habilitada (teclado/operador.test.ts).
     expect(filas.find((x) => x.accion === 'cambiar_usuario')).toMatchObject({ disponible: false, nota: 'Desde PC-4' })
     expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: false, nota: 'Desde PC-6' })
   })

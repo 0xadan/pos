@@ -103,8 +103,8 @@
   let campoCosto = $state<HTMLInputElement>()
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
 
-  // RN-21: la ficha del Cajero es de solo lectura y sin costos ni márgenes (POST/PUT exigen costo: no podría guardar).
-  const soloLectura = $derived(variante === 'pagina' && operador.estado.rol === 'CAJERO')
+  // RN-21: la ficha del Cajero (o sin cargar el operador) es de solo lectura y sin costos ni márgenes (POST/PUT exigen costo: no podría guardar).
+  const soloLectura = $derived(variante === 'pagina' && operador.estado.rol !== 'DUENO')
   // El historial se pide solo con el Dueño ya cargado: al recargar en la ficha el rol todavía es null y el GET daría 403.
   const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
   const costoCentavos = $derived(centavosDeCampo(campos.costo))

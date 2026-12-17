@@ -9,7 +9,7 @@
   // La lectura del lector la deshace la guarda de ráfaga de la ventanita; la pantalla avisa con `aviso`.
   import { onMount } from 'svelte'
   import { arrancarDirectoGestion, ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
-  import { pinDirecto } from '../../lib/ventanaPin'
+  import { pinDirecto, type ErrorPinInicial } from '../../lib/ventanaPin'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
@@ -31,6 +31,7 @@
   let enviando = $state(false)
   // Modo directo: hay pedido pero la ventanita no se pinta.
   let oculta = $state(pinDirecto(operador.operador))
+  let errorInicial = $state.raw<ErrorPinInicial | null>(null)
   let ventana: { confirmar(): Promise<void> } | undefined = $state()
   // Error que no es de PIN: la ventanita se cierra y la pantalla lo recibe en `alTerminar`.
   let errorPendiente: { error: unknown } | null = null
@@ -54,7 +55,7 @@
   onMount(() => {
     if (!oculta) return
     enviando = true
-    void arrancarDirectoGestion(accion, () => operador.alPinRequerido()).then((r) => {
+    void arrancarDirectoGestion(accion, () => operador.alPinRequerido(), (e) => (errorInicial = e)).then((r) => {
       enviando = false
       if (terminado) return
       if (r.tipo === 'ventana') oculta = false
@@ -99,6 +100,7 @@
     {pedido}
     {enviando}
     {aviso}
+    {errorInicial}
     onEnviandoChange={(v) => (enviando = v)}
     onTerminar={terminar}
     onCancelar={cancelar}

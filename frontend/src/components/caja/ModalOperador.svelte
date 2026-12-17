@@ -84,9 +84,10 @@
     return enviando
   }
 
-  /** Enter: en la lista elige la fila resaltada; en el PIN lo acepta. */
+  /** Enter: en la lista elige la fila resaltada (con la lista en error, reintenta); en el PIN lo acepta. */
   export async function confirmar(): Promise<void> {
     if (elegido !== null) return await pinRef?.confirmar()
+    if (errorLista !== null) return await cargar()
     const u = usuarios?.[resaltada]
     if (u) elegir(u)
   }

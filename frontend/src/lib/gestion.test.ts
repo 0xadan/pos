@@ -14,7 +14,6 @@ import {
   SECCIONES_CONFIGURACION,
   seccionConfiguracionDe,
   textoContador,
-  TEXTO_SESION,
   TEXTO_VOLVER_CAJA,
 } from './gestion'
 
@@ -40,7 +39,6 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
     expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(2)
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
-    expect(TEXTO_SESION).toBe('Sesión: Dueño')
   })
 
   it('reconoce las seis pantallas de gestión y nada más', () => {

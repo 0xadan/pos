@@ -41,8 +41,12 @@
   type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias'
 
   const parte = $derived(ruta.partes[0])
+  /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
+  const soloLectura = $derived(operador.estado.rol !== 'DUENO')
+  /** Ya cargó y no es el Dueño: las rutas #/productos/nuevo y /aumento vuelven a la lista. */
+  const sinAlta = $derived(soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento'))
   const vista = $derived<Vista>(
-    parte === undefined
+    parte === undefined || sinAlta
       ? 'lista'
       : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias'
         ? parte
@@ -59,8 +63,6 @@
   let total = $state<number | null>(null)
   let pendientesEtiquetas = $state(0)
   let exportando = $state(false)
-  /** RN-21: el Cajero ve los productos sin Aumento masivo ni alta (la ficha es de solo lectura). */
-  const soloLectura = $derived(operador.estado.rol === 'CAJERO')
   let codigoNuevo = $state('')
   /** Recién creado: la ruta pasa de «nuevo» a su id sin rearmar la ficha (se ve «Producto guardado.»). */
   let recienCreado = $state<number | null>(null)
@@ -95,6 +97,10 @@
       // El contador es informativo: si falla, queda el último.
     }
   }
+
+  $effect(() => {
+    if (sinAlta) irA(hrefGestion('productos'))
+  })
 
   function aLaLista(): void {
     irA(hrefGestion('productos'))

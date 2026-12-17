@@ -143,3 +143,24 @@ describe('operador store: bloqueo de PIN con la hora (RN-21, supuesto 3)', () =>
     expect(e.estado.bloqueoPinHasta).toEqual(new Date(hasta))
   })
 })
+
+// Revisión F4 ronda 1: si no se puede confirmar el «verificado», se apaga (Usuarios y el modo directo, hasta recargar).
+describe('operador store: «verificado» no sobrevive a un fallo (RN-21)', () => {
+  it('cargar() que falla apaga duenoVerificado', async () => {
+    const e = crearEstadoOperador(clienteFalso({ obtener: [DUENO_OK, new ErrorApi('sin_conexion', 'Sin conexión', 0)] }))
+    await e.cargar()
+    expect(e.duenoVerificado).toBe(true)
+    await e.cargar()
+    expect(e.estado.carga).toBe('error')
+    expect(e.duenoVerificado).toBe(false)
+  })
+  it('pasar a sin_conexion apaga duenoVerificado; al reconectar se vuelve a pedir', async () => {
+    const e = crearEstadoOperador(clienteFalso({ obtener: [DUENO_OK] }))
+    e.alCambiarConexion('conectado')
+    await vi.waitFor(() => expect(e.duenoVerificado).toBe(true))
+    e.alCambiarConexion('sin_conexion')
+    expect(e.duenoVerificado).toBe(false)
+    e.alCambiarConexion('conectado')
+    await vi.waitFor(() => expect(e.duenoVerificado).toBe(true))
+  })
+})

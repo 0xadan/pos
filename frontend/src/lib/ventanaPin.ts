@@ -65,16 +65,37 @@ export function esPinRequerido(r: ResultadoPinBase): boolean {
 
 export type ArranquePin = 'terminado' | 'ventana'
 
-/** Modo directo: manda `''`; si el backend pide el PIN, refresca el operador una vez y muestra la ventanita. */
+/** Error de PIN que la ventanita muestra al abrirse tras el modo directo (no arranca vacía). */
+export interface ErrorPinInicial {
+  mensaje: string
+  bloqueado?: boolean
+  hasta?: Date | null
+}
+
+/**
+ * Hasta cuándo dura un bloqueo de PIN (429): ahora + Retry-After; sin el encabezado, el respaldo guardado
+ * (`operador.estado.bloqueoPinHasta`) si todavía no pasó; si no, null.
+ */
+export function hastaDelBloqueo(reintentarEnSeg: number | undefined, respaldo: Date | null, ahora: number): Date | null {
+  if (reintentarEnSeg) return new Date(ahora + reintentarEnSeg * 1000)
+  return respaldo !== null && respaldo.getTime() > ahora ? respaldo : null
+}
+
+/**
+ * Modo directo: manda `''`. Ante CUALQUIER error de PIN refresca el operador (el «verificado» ya no vale) y muestra la
+ * ventanita; si el error no es `pin_requerido` (bloqueado, formato…), `alErrorPin` recibe el mensaje para mostrarlo.
+ */
 export async function arrancarPin(
   enviar: (pin: string) => Promise<ResultadoPinBase>,
   directo: boolean,
   alPinRequerido: () => Promise<void>,
+  alErrorPin?: (e: ErrorPinInicial) => void,
 ): Promise<ArranquePin> {
   if (!directo) return 'ventana'
   const r = await enviar('')
   if ('listo' in r) return 'terminado'
-  if (esPinRequerido(r)) await alPinRequerido()
+  await alPinRequerido()
+  if (!esPinRequerido(r)) alErrorPin?.({ mensaje: r.errorPin, bloqueado: r.bloqueado === true, hasta: r.bloqueadoHasta ?? null })
   return 'ventana'
 }
 

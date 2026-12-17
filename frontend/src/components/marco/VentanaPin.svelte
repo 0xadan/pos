@@ -6,13 +6,14 @@
   // foco (así anda el teclado físico, `getByLabel('PIN del Dueño')` y la guarda de ráfaga). Nada se envía solo:
   // «Aceptar» o Enter (Enter llega por teclado/caja.ts → `confirmar`). Esc / ✕ cierran solo la ventanita.
   // Con `pin_bloqueado` quedan el mensaje y la ✕: «Aceptar», el teclado y el campo se deshabilitan.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { TECLAS_PIN, type TeclaPin } from '../../lib/tecladoNumerico'
   import { horaBloqueo } from '../../lib/operador'
-  import { aplicarTeclaPin, errorPinDe, esErrorDePin, pinDesdeTexto, pinListo, puntosPin } from '../../lib/ventanaPin'
+  import { aplicarTeclaPin, errorPinDe, esErrorDePin, hastaDelBloqueo, pinDesdeTexto, pinListo, puntosPin, type ErrorPinInicial } from '../../lib/ventanaPin'
+  import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import MarcoModal from './MarcoModal.svelte'
@@ -39,6 +40,8 @@
     bloqueadoHasta?: Date | null
     /** Textos y avisos del dibujo Almacén: «✕ PIN incorrecto.» y el aviso ámbar «Demasiados intentos.» con la hora. */
     formatoAlmacen?: boolean
+    /** Error con que abre tras el modo directo (Dueño verificado que igual recibió un error de PIN): no abre vacía. */
+    errorInicial?: ErrorPinInicial | null
   }
   let {
     pedido,
@@ -52,6 +55,7 @@
     secundario,
     bloqueadoHasta: bloqueadoInicial = null,
     formatoAlmacen: formatoAlmacenProp = false,
+    errorInicial = null,
   }: Props = $props()
 
   // Las ventanas de la caja (una línea) llevan los textos de los dibujos PinDuenoMalo y PinDuenoBloqueado.
@@ -59,10 +63,10 @@
   const audio = crearAudioWeb()
   let campo: HTMLInputElement | undefined = $state()
   let pin = $state('')
-  let error = $state<string | null>(null)
+  let error = $state<string | null>(untrack(() => errorInicial?.mensaje ?? null))
   /** `pin_bloqueado`: queda el mensaje y solo se puede cerrar (RN-21; revisión F4 de T-DIS-06). */
-  let bloqueadoLocal = $state(false)
-  let hastaLocal = $state<Date | null>(null)
+  let bloqueadoLocal = $state(untrack(() => errorInicial?.bloqueado === true))
+  let hastaLocal = $state<Date | null>(untrack(() => errorInicial?.hasta ?? null))
   const hasta = $derived(hastaLocal ?? bloqueadoInicial)
   const bloqueado = $derived(bloqueadoLocal || hasta !== null)
   const puntos = $derived(puntosPin(pin))
@@ -147,7 +151,7 @@
       onEnviandoChange(false)
       if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
         const r = errorPinDe(e.codigo, e.message)
-        fallar(formatoAlmacen && r.bloqueado ? 'Demasiados intentos.' : r.errorPin, r.bloqueado === true, r.bloqueado && e.reintentarEnSeg ? new Date(Date.now() + e.reintentarEnSeg * 1000) : null)
+        fallar(formatoAlmacen && r.bloqueado ? 'Demasiados intentos.' : r.errorPin, r.bloqueado === true, r.bloqueado ? hastaDelBloqueo(e.reintentarEnSeg, operador.estado.bloqueoPinHasta, Date.now()) : null)
       } else fallar(mensaje(e))
     } finally {
       ocupado = false

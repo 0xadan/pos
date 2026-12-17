@@ -63,7 +63,11 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
       const o = await cliente.obtener()
       if (mia === lectura) aplicar(o)
     } catch {
-      if (mia === lectura) estado.carga = 'error'
+      if (mia === lectura) {
+        estado.carga = 'error'
+        // Sin poder confirmarlo no se sigue creyendo verificado (RN-21).
+        estado.duenoVerificado = false
+      }
     }
   }
 
@@ -81,7 +85,8 @@ export function crearEstadoOperador(cliente: ClienteOperador): EstadoOperador {
     alCambiarConexion(e) {
       const previa = conexionPrevia
       conexionPrevia = e
-      if (e === 'conectado' && previa !== 'conectado') void cargar()
+      if (e !== 'conectado') estado.duenoVerificado = false
+      else if (previa !== 'conectado') void cargar()
     },
     async cambiar(usuarioId, pin) {
       const o = await cliente.cambiar(usuarioId, pin)

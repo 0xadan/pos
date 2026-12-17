@@ -1074,7 +1074,7 @@
     bind:marca={entrada.rapidoMarca}
     bind:costoTexto={entrada.rapidoCosto}
     multiplicador={ticket.estado.multiplicador}
-    conCosto={operador.estado.rol !== 'CAJERO'}
+    conCosto={operador.estado.rol === 'DUENO'}
     categorias={entrada.categorias}
     cargandoCategorias={entrada.cargandoCategorias}
     error={entrada.rapidoError}
@@ -1324,6 +1324,7 @@
   <VentanaPin
     bind:this={ventanaPinRef}
     pedido={ventanaPin.pedido}
+    errorInicial={ventanaPin.errorDirecto}
     enviando={ventanaPin.enviando}
     onEnviandoChange={(v) => ventanaPin.fijarEnviando(v)}
     onTerminar={() => ventanaPin.terminar()}

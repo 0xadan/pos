@@ -23,6 +23,7 @@ import {
   lineaPinCobroManual,
   lineaPinDevolucion,
   pinDirecto,
+  hastaDelBloqueo,
   pinRequeridoDe,
 } from './ventanaPin'
 
@@ -62,11 +63,20 @@ describe('arrancarPin (modo directo)', () => {
     expect(enviar).toHaveBeenCalledTimes(1)
     expect(alReq).toHaveBeenCalledTimes(1)
   })
-  it('verificado y otro error de PIN (bloqueado): muestra la ventana sin refrescar', async () => {
+  // Revisión F4 ronda 1: cualquier error de PIN con "" refresca el operador; si no es pin_requerido, la ventana
+  // abre mostrando ese mensaje (no vacía).
+  it('verificado y otro error de PIN (bloqueado): refresca el operador y abre la ventana con ese mensaje', async () => {
     const enviar = vi.fn(async () => ({ errorPin: 'Demasiados intentos.', bloqueado: true as const }))
     const alReq = vi.fn(async () => undefined)
-    expect(await arrancarPin(enviar, true, alReq)).toBe('ventana')
-    expect(alReq).not.toHaveBeenCalled()
+    const alError = vi.fn()
+    expect(await arrancarPin(enviar, true, alReq, alError)).toBe('ventana')
+    expect(alReq).toHaveBeenCalledTimes(1)
+    expect(alError).toHaveBeenCalledWith({ mensaje: 'Demasiados intentos.', bloqueado: true, hasta: null })
+  })
+  it('pin_requerido refresca pero no trae mensaje (la ventana abre normal)', async () => {
+    const alError = vi.fn()
+    await arrancarPin(async () => pinRequeridoDe('Ingresá el PIN del Dueño.'), true, async () => undefined, alError)
+    expect(alError).not.toHaveBeenCalled()
   })
 })
 
@@ -97,5 +107,20 @@ describe('línea única de la caja (dibujos PinDuenoCajero y PinDuenoCobroManual
   })
   it('devolución con el importe', () => {
     expect(lineaPinDevolucion(4_500_00)).toBe('Devolver $4.500')
+  })
+})
+
+describe('hastaDelBloqueo (429 con o sin Retry-After)', () => {
+  const AHORA = Date.UTC(2026, 11, 17, 15, 0, 0)
+  it('con Retry-After: ahora + segundos', () => {
+    expect(hastaDelBloqueo(300, null, AHORA)).toEqual(new Date(AHORA + 300_000))
+  })
+  it('sin Retry-After: el respaldo guardado si todavía no pasó', () => {
+    const futuro = new Date(AHORA + 60_000)
+    expect(hastaDelBloqueo(undefined, futuro, AHORA)).toBe(futuro)
+  })
+  it('sin Retry-After y respaldo vencido o ausente: null', () => {
+    expect(hastaDelBloqueo(undefined, new Date(AHORA - 1), AHORA)).toBeNull()
+    expect(hastaDelBloqueo(undefined, null, AHORA)).toBeNull()
   })
 })
