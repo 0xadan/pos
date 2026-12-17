@@ -13,6 +13,7 @@
   import { instalarLector } from '../teclado/lectorDom'
 
   let ficha = $state<ReturnType<typeof FichaOferta>>()
+  let lista = $state<ReturnType<typeof ListaOfertas>>()
 
   // Dueño cargado; si el operador no se pudo leer (sin conexión), se deja pasar y el backend decide.
   const habilitada = $derived(operador.estado.rol === 'DUENO' || (operador.estado.rol === null && operador.estado.carga === 'error'))
@@ -32,7 +33,7 @@
       contexto: () => null,
       alLeer: (codigo) => {
         if (sub.tipo === 'ficha' && ficha) ficha.leer(codigo)
-        // En la lista no se hace nada con el lector (plan).
+        else if (sub.tipo === 'lista' && lista) lista.leer(codigo) // sin modal no hace nada; con «Publicar» abierto, error
       },
     })
   })
@@ -40,7 +41,7 @@
 
 {#if habilitada}
   {#if sub.tipo === 'lista'}
-    <ListaOfertas />
+    <ListaOfertas bind:this={lista} />
   {:else}
     <FichaOferta bind:this={ficha} id={sub.id} />
   {/if}

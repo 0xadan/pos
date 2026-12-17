@@ -1,13 +1,15 @@
 <script lang="ts">
   // Lista de ofertas del Dueño (T-PC5-01 tanda 1; lienzos Ofertas, OfertasBajoPiso, OfertasVacia, OfertasError;
   // HU-11, RF-14, RN-25, CP-60). Aviso ámbar fijo con las ofertas bajo el margen mínimo, chips, tabla en el orden del
-  // backend y «Editar» (o «Ver» si terminó). Sin «Publicar» ni «Cartel» (T-PC5-02 y T-PC5-03). Sin lector (RN-15).
+  // backend y «Editar» (o «Ver» si terminó). «Publicar» en las filas Vigente (T-PC5-02); sin «Cartel» (T-PC5-03). Sin lector (RN-15).
   import { onMount } from 'svelte'
+  import { crearAudioWeb } from '../../lib/audio'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
   import { estadoVisible, filtrar, marca, subtitulo, textoAvisoPiso, textoMargenPb, type ChipOfertas } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { irA } from '../../stores/ruta.svelte'
+  import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Chips from '../gestion/Chips.svelte'
@@ -16,7 +18,7 @@
   import Insignia from '../gestion/Insignia.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5em_9.5em_11em_6em]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5em_9.5em_11em_11em]'
 
   let ofertas = $state<Oferta[]>([])
   let cargado = $state(false)
@@ -24,6 +26,13 @@
   let chip = $state<ChipOfertas>('todas')
   let ahora = $state(new Date())
   let lectura = 0
+  let publicando = $state<number | null>(null)
+  const audio = crearAudioWeb()
+
+  /** Lectura del lector (RN-15): con el modal «Publicar» abierto se ignora con sonido de error; sin modal, no hace nada. */
+  export function leer(_codigo: string): void {
+    if (publicando !== null) audio.error()
+  }
 
   const ids = $derived(ofertasAlertas.ids)
   const nPiso = $derived(ofertasAlertas.cantidad)
@@ -106,7 +115,18 @@
           {#if m !== null}<span data-testid="oferta-marca" data-marca={m}><Insignia tono={m === 'bajo-piso' ? 'aviso' : 'neutra'} texto={m === 'bajo-piso' ? '! Bajo el piso' : 'Costo estimado'} /></span>{/if}
         </span>
         <span role="cell" class="celda-gestion"><Insignia tono={tonoEstado(o)} texto={estadoVisible(o, ahora)} testid="oferta-estado" /></span>
-        <span role="cell" class="celda-gestion flex justify-end">
+        <span role="cell" class="celda-gestion flex justify-end gap-2">
+          {#if estadoVisible(o, ahora) === '✓ Vigente'}
+            <button
+              type="button"
+              class="boton-fila"
+              data-testid="oferta-publicar"
+              onclick={(ev) => {
+                ev.stopPropagation()
+                publicando = o.id
+              }}>Publicar</button
+            >
+          {/if}
           <a
             class="boton-fila"
             href={hrefGestion('ofertas', o.id)}
@@ -124,4 +144,8 @@
       {/if}
     {/snippet}
   </TablaGestion>
+{/if}
+
+{#if publicando !== null}
+  <ModalPublicar ofertaId={publicando} onCerrar={() => (publicando = null)} />
 {/if}
