@@ -41,4 +41,5 @@
 | 2026-12-15 | carril c3 | F3–F7 | Implementación, revisión (3 revisores, 1 ronda), docs; integrada |
 | 2026-12-17 | Claude Code (carril c4, motor claude) | F2 | Retomada en modo frontend; rama tarea/T-PC5-04 desde main 6eedd0a1; arquitecto arma el plan de pantalla |
 | 2026-12-17 | Claude Code (carril c4) | F2 | Plan de pantalla APROBADO (Dueño delegado, vuelta 1, 3 condiciones). Zona pantalla-productos tomada; caja la tiene T-PC5-01 |
-\n| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 1 verde: Vitest 4146, e2e fotos 10/10 y specs de ficha 62/62; comparación 2 rondas OK. Zona caja la tiene T-PC5-01: se espera |\n
+
+| 2026-12-17 | Claude Code (carril c4, motor claude) | F3 | Tanda 1 verde: Vitest 4146, e2e fotos 10/10 y specs de ficha 62/62; comparación 2 rondas OK. Zona caja la tiene T-PC5-01: se espera |
