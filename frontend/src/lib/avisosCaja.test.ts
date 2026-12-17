@@ -3,7 +3,7 @@
 //
 // Contrato (función pura, sin DOM ni stores) que asumen estas pruebas:
 //
-//   export type TipoAviso = 'qr' | 'codigo' | 'impresora' | 'tope' | 'reimpresion' | 'informativo'
+//   export type TipoAviso = 'qr' | 'codigo' | 'impresora' | 'tope' | 'reimpresion' | 'informativo' | 'nota'  // T-PC4-08: 'nota' último
 //   export const PRIORIDAD_AVISOS: readonly TipoAviso[]
 //     // de mayor a menor: QR > error de código > impresora > tope > reimpresión > informativos
 //   export function prioridadAviso(tipo: TipoAviso): number          // 0 = la más alta
@@ -17,8 +17,8 @@ import { PRIORIDAD_AVISOS, avisoPrioritario, ordenarAvisos, prioridadAviso, type
 const aviso = (tipo: TipoAviso, id: string = tipo) => ({ tipo, id })
 
 describe('avisosCaja: prioridad de la banda', () => {
-  it('el orden es QR > error de código > impresora > tope > reimpresión > informativos', () => {
-    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo'])
+  it('el orden es QR > error de código > impresora > tope > reimpresión > informativos > nota (T-PC4-08, RF-91)', () => {
+    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo', 'nota'])
   })
 
   it('prioridadAviso: 0 es la más alta y crece en el orden de la lista', () => {
@@ -54,5 +54,15 @@ describe('avisosCaja: prioridad de la banda', () => {
 
   it('dos del mismo tipo: gana el primero que llegó', () => {
     expect(avisoPrioritario([aviso('impresora', 'ticket'), aviso('impresora', 'cajon')])?.id).toBe('ticket')
+  })
+})
+
+describe('avisosCaja: la nota del turno es la última (T-PC4-08, RF-91 CP-72)', () => {
+  it.each(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo'] as const)('%s tapa a la nota en cualquier orden', (tipo) => {
+    expect(avisoPrioritario([aviso('nota'), aviso(tipo)])?.tipo).toBe(tipo)
+    expect(avisoPrioritario([aviso(tipo), aviso('nota')])?.tipo).toBe(tipo)
+  })
+  it('sola, la nota se muestra', () => {
+    expect(avisoPrioritario([aviso('nota')])?.tipo).toBe('nota')
   })
 })
