@@ -193,7 +193,7 @@
     "tecla": "U",
     "preparacion": "ninguna",
     "observable": "dialogo:titulo-operador",
-    "modo": "ESCANEO"
+    "modo": "MODAL"
   },
   "reimprimir_ultimo": {
     "accion": "reimprimir_ultimo",
