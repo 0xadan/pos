@@ -31,6 +31,8 @@
   import CodigosProducto from './CodigosProducto.svelte'
   import { operador } from '../../stores/operador.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
+  import FotoProducto from './FotoProducto.svelte'
+  import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
 
   interface Props {
     productoId: number | null
@@ -96,6 +98,8 @@
   let ok = $state<string | null>(null)
   let sugerencia = $state<string | null>(null)
   let versionHistorial = $state(0)
+  /** Aviso de la tarjeta «Foto» (RF-56): error o info, arriba de la ficha, con ✕. */
+  let avisoFoto = $state<AvisoFoto | null>(null)
   let consulta = 0
 
   let campoCodigo = $state<HTMLInputElement>()
@@ -275,6 +279,10 @@
   {/if}
   {#if ok}
     <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
+  {/if}
+  {#if avisoFoto}
+    {@const partes = partirAviso(avisoFoto.texto)}
+    <AvisoGestion tono={avisoFoto.tono} texto={partes.fuerte} resto={partes.resto} testid="foto-aviso" onCerrar={() => (avisoFoto = null)} />
   {/if}
 {/snippet}
 
@@ -580,8 +588,26 @@
         </div>
       {/if}
     </form>
-    {#if id !== null && puedeVerHistorial}
-      <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
+    {#if id !== null && (producto !== null || puedeVerHistorial)}
+      <!-- Columna de 300 px: la tarjeta Foto (también para el Cajero, fuera del fieldset de solo lectura) y el historial. -->
+      <div class="flex min-h-0 w-[18.75em] shrink-0 flex-col gap-[1em] self-stretch">
+        {#if producto !== null}
+          <FotoProducto
+            productoId={id}
+            fotoUrl={producto.fotoUrl}
+            esDueno={operador.estado.rol === 'DUENO'}
+            alCambiar={(u) => {
+              if (producto) producto = { ...producto, fotoUrl: u }
+            }}
+            alAviso={(a) => (avisoFoto = a)}
+          />
+        {/if}
+        {#if puedeVerHistorial}
+          <div class="flex min-h-0 flex-1 flex-col [&>section]:min-h-0 [&>section]:flex-1">
+            <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 {:else}
