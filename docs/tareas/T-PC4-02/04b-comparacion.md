@@ -35,3 +35,13 @@ Coincide al píxel: indicador (44 de alto, borde, «Salir» 55×44), `OperadorLi
 - Ícono de borrar del teclado del PIN (relleno contra contorno): es de `TecladoNumerico`, compartido.
 - `ConfigCajero`: la descripción bajo «Datos del comercio» y el primario negro vienen de T-DIS-06 (compartido), no de esta tarea.
 - «Cambiar operador» del aviso queda en 44 (regla táctil) contra 39 del dibujo.
+
+## Ronda 2 — Veredicto: COINCIDE salvo 4 detalles menores (aceptados)
+Capturas `capturas-pc4-02-r2/` tras 9b4f0965. Ocho de las 9 correcciones al píxel (4: `PinDuenoBloqueado` con «Bloqueado hasta 15:05» y 60; 5: hueco `#EDE6D8` sin borde; 6: alta verde de 48, filas 78 y separación 12, que era la del dibujo; 2, 7, 8, 9 iguales). Sin regresiones: 10 estados idénticos a la ronda 1.
+
+| Estado | Lo que queda | Gravedad |
+| :--- | :--- | :--- |
+| `CajaOperadorDuenoVerificado` (+`1920`) | Insignia 25 contra 24 de alto (31 contra 29); «✓» más chico (letra) | menor, aceptado |
+| `UsuariosAltaError` | Borde rojo 1 px hacia afuera (58 contra 56) | menor, aceptado |
+| `UsuariosAlta`, `UsuariosAltaError`, `UsuariosCambioPin` | Puntos del PIN 4 px a la derecha | menor, aceptado |
+| `CajaSinPermiso` | «Cambiar operador» 149 contra 137 de ancho | menor, aceptado |
