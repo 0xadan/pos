@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan de pantalla (modo frontend) |
-| Próximo paso | plan de pantalla (arquitecto) → Parada 1 (Dueño delegado + abogado del diablo) → tanda 0 backend (variación con signo) |
-| Plan aprobado | sí (Dueño delegado, Parada 1) |
+| Fase actual | F3 — pantalla (tanda 0 backend en curso) |
+| Próximo paso | tanda 0 (variacion_pb) → tandas 1–4 en zona pantalla-compras; tanda 5 (CP-60) espera T-PC5-01; tanda 6 (webcam) espera T-PC5-04 |
+| Plan aprobado | sí (Dueño delegado, Parada 1); plan de pantalla v3 aprobado (Dueño delegado, 2 vueltas; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
@@ -40,3 +40,4 @@
 | 2026-12-15 | Claude Code (carril c2) | F5-F7 | make test y lint en verde; cerrada salvo [Frontend] |
 | 2026-12-15 | Claude Code (carril c2) | F7 | integrar dio código 5: hueco de migraciones 0042/0043 (otras tareas); bloqueada hasta que lleguen |
 | 2026-12-17 | Claude Code (carril c2, motor claude) | F2 | Retomada en modo frontend; CI de main en verde; zona pantalla-compras tomada; rama tarea/T-PC5-09 nueva desde main |
+| 2026-12-17 | Claude Code (carril c2) | F2 | Plan de pantalla v3 aprobado (Dueño delegado: v1 APROBADO con precisiones, v2 CAMBIOS 3 puntos chicos, v3 aplicada); abogado del diablo 10 puntos aplicados |

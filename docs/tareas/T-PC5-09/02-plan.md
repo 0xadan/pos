@@ -134,7 +134,7 @@ revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, 
 Estado: aprobado (Dueño delegado)
 
 ## Plan de pantalla (modo frontend, 2026-12-17)
-Estado: v2, **aprobado (Dueño delegado, Parada 1)** con sus precisiones (2), (3), (4) y (10) y los puntos 1 a 10 del abogado del diablo. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/<Nombre>.png`); los bocetos Mostrador de `../pos-rediseno/bocetos/T-PC5-09/` solo sirven de respaldo. Son 22 artboards: `ComprasLeerBoleta`, `BoletaSubir`, `BoletaLista`, `BoletaLeyendo`, `BoletaErrorFoto`, `BoletaErrorTope`, `BoletaErrorIADesactivada`, `BoletaErrorSinClave`, `BoletaErrorSinConexion`, `BoletaRevision`, `BoletaDescartadas`, `BoletaElegirProducto`, `BoletaEditarLinea`, `BoletaYaCargada`, `BoletaRepetida`, `BoletaVencida`, `BoletaErrorYaCargada`, `BoletaGuardada`, `BoletaGuardadaAvisoFoto`, `BoletaGuardadaSinAlertas`, `CompraNuevaAlertas` y `CompraGuardadaAlertas`.
+Estado: v3, **aprobado (Dueño delegado, 2 vueltas)**. Vuelta 1: las precisiones (2), (3), (4) y (10) y los puntos 1 a 10 del abogado del diablo. Vuelta 2: `unidad_distinta`, los textos nuevos anotados en la diferencia 6 y `abrirEdicion` con `propuesta: null`. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`, renders en `almacen/render/<Nombre>.png`); los bocetos Mostrador de `../pos-rediseno/bocetos/T-PC5-09/` solo sirven de respaldo. Son 22 artboards: `ComprasLeerBoleta`, `BoletaSubir`, `BoletaLista`, `BoletaLeyendo`, `BoletaErrorFoto`, `BoletaErrorTope`, `BoletaErrorIADesactivada`, `BoletaErrorSinClave`, `BoletaErrorSinConexion`, `BoletaRevision`, `BoletaDescartadas`, `BoletaElegirProducto`, `BoletaEditarLinea`, `BoletaYaCargada`, `BoletaRepetida`, `BoletaVencida`, `BoletaErrorYaCargada`, `BoletaGuardada`, `BoletaGuardadaAvisoFoto`, `BoletaGuardadaSinAlertas`, `CompraNuevaAlertas` y `CompraGuardadaAlertas`.
 
 Quedan fuera los de `almacen/` con «Pedido» o «Asistente» en el nombre (T-PC6-02, T-PC6-09) y `CostoImpuestosBoleta`, `CostoConImpuestos` y `CostoYaFinal`. Esos tres son de T-PC6-20, costo con impuestos (RF-92, propuesta 0050): están en `almacen/nuevas/` (`gen/nuevas.py`) y no figuran en `bocetos/T-PC5-09/` ni en el `diseno.md` aprobado.
 
@@ -184,7 +184,7 @@ Verificación: `go test` de `catalogo/...`, `compras_ia/...` y `cmd/server -run 
 | `src/lib/api.ts` | Un `Blob` va como cuerpo crudo con su `Content-Type`. **El hunk es copia byte a byte del de T-PC5-04, con los comentarios incluidos** (cabecera «Un Blob va como cuerpo crudo (T-PC5-04).» y «Cuerpo crudo (la foto del producto, RF-56)…») (`git diff main...tarea/T-PC5-04 -- frontend/src/lib/api.ts`), para que el merge no tenga conflicto. Si T-PC5-04 ya está en `main`, no se toca. `api.test.ts` no se toca: la prueba va en `boletaApi.test.ts`. |
 | `src/lib/comprasApi.ts` | `RevisionCosto` (todas las claves, con `variacionPb`) y `mapearRevision` (exportado), con validación estricta como `mapear`. `registrar` devuelve `CompraGuardada = Compra & { alertasCosto }`. Suma `revisarCostos(lineas)`. |
 | `src/lib/boletaApi.ts` (nuevo) | `leer(proveedorId, foto: Blob)`, que pide `POST /api/compras/boleta/leer?proveedor_id=N`, y `confirmar(pedido)`. Mapeo estricto de `LineaLeida`, `propuesta`, `candidatos`, `ya_cargada`, `lecturas_restantes_hoy` y `descartadas`; un tipo inválido da `ErrorApi` genérico. `confirmar` devuelve `CompraGuardada & { avisoFoto, nueva }`. |
-| `src/lib/boletaVista.ts` (nuevo) | Textos puros: `textoMotivo`, `motivoPrincipal`, `textoVariacion(pb)` («Subió 15%», «Bajó 22%» o null con 0/null), `textoLeido` («2 · x8», «5 kg · x4»), `textoDescartadas(n)` («1 renglón no se pudo leer.» / «2 renglones no se pudieron leer.»), `textoRestantes(n)` («Quedan 27 lecturas hoy.» / «Queda 1 lectura hoy.»), `textoTildadas` («2 de 7 tildadas»). Más `claseErrorLectura(codigo)` y `validarFotoLocal(file)`. |
+| `src/lib/boletaVista.ts` (nuevo) | Textos puros: `textoMotivo` (los 11 códigos del contrato: los 8 del diseño, más `factor_sospechoso` «Revisá si es por pack.», `variacion_grande` (sin texto: va el chip) y `unidad_distinta` «La unidad no coincide con el producto.»), `motivoPrincipal`, `textoVariacion(pb)` («Subió 15%», «Bajó 22%» o null con 0/null), `textoLeido` («2 · x8», «5 kg · x4»), `textoDescartadas(n)` («1 renglón no se pudo leer.» / «2 renglones no se pudieron leer.»), `textoRestantes(n)` («Quedan 27 lecturas hoy.» / «Queda 1 lectura hoy.»), `textoTildadas` («2 de 7 tildadas»). Más `claseErrorLectura(codigo)` y `validarFotoLocal(file)`. |
 | `src/stores/boleta.svelte.ts` (nuevo) | Boleta en curso en el módulo, como `compraEnCurso`: proveedor, fecha, número, lectura, estado de líneas, `claveSolicitud` y error de lectura. Es dueño del pedido en vuelo: si la persona sale y vuelve, ve el resultado, porque la lectura ya contó para el tope. `descartarBoleta()`. |
 | `src/components/compras/LeerBoleta.svelte` (nuevo) | Subpágina «Compras › Leer boleta» (`BoletaSubir`, `BoletaLista`, `BoletaLeyendo` y los errores), más el detalle de la foto de abajo. |
 | `src/components/compras/ListaCompras.svelte` | Secundario «Leer boleta» (`ir-leer-boleta`, href `#/compras/boleta`) entre «Proveedores» y «+ Cargar compra» (`ComprasLeerBoleta`). |
@@ -209,7 +209,7 @@ Detalle de `LeerBoleta.svelte`:
   - que `leer` manda el `Blob` crudo, con `Content-Type: image/png`, a `?proveedor_id=7`;
   - que `fetch` se llama una sola vez y sin reintento, también ante un 503.
 - `src/lib/boletaVista.test.ts`:
-  - los 9 motivos con su texto;
+  - `textoMotivo` cubre los 11 códigos del contrato con su texto, incluido `unidad_distinta` «La unidad no coincide con el producto.», y `variacion_grande` da null;
   - el orden de `motivoPrincipal`;
   - `textoVariacion(1500)` da «Subió 15%», `(-2200)` da «Bajó 22%», `(1505)` da «Subió 15,05%» y `(0)` y `(null)` dan null;
   - los plurales;
@@ -250,10 +250,11 @@ Detalle de `LeerBoleta.svelte`:
   | `pack_invalido` | el producto es PESABLE y el modo es `PACK` |
   | `repetido` | otra línea tiene el mismo `producto_id` |
   | `variacion_grande` / `factor_sospechoso` | **siempre según la revisión vigente** (la última `al_dia`): ni «Listo» ni ninguna otra acción los borra; desaparecen solo si una revisión nueva los trae en `false` |
+  | `unidad_distinta` | no hubo un «Listo» válido de `armarLinea` ni un `elegirProducto` que cambiara el producto |
   | `confianza_baja` | `editadaDeVerdad` es falso |
 
   `editadaDeVerdad` se pone en verdadero solo con un «Listo» cuyo resultado (modo, cantidad, costo, packs, unidades por pack) **difiere** de la propuesta leída, o con un `elegirProducto` que cambie el producto. Un «Listo» sin cambios no cambia nada.
-- `abrirEdicion(linea)` (AdD 5). Con `pack_invalido` vigente, abre en «Por unidad» con cantidad y costo vacíos. En los demás casos, abre con la propuesta (`centavosAEntrada`).
+- `abrirEdicion(linea)` (AdD 5). Con `pack_invalido` vigente o con `propuesta: null`, abre en «Por unidad» con cantidad y costo vacíos. En los demás casos, abre con la propuesta (`centavosAEntrada`).
 - `elegirProducto(estado, i, producto)` (AdD 6). Destilda la línea y vuelve a validar la propuesta con `armarLinea(producto, campos de la propuesta)` contra el tipo del producto elegido. Si `armarLinea` falla (por ejemplo, PACK sobre un pesable, o un precio libre), la propuesta queda incompleta (`propuesta: null`), la línea no se puede tildar y el motivo es el error de `armarLinea`, a corregir con Editar. Después pide `revisarCostos`.
 - `editarLinea`. Toma la `LineaBorrador` de `armarLinea`, destilda la línea y pide `revisarCostos`.
 - `totalTildadas` y `contarTildadas`.
@@ -282,7 +283,8 @@ Detalle de `LeerBoleta.svelte`:
   - un pesable con pack sigue bloqueado y pasa a «Por unidad» al desbloquearse;
   - el repetido se desbloquea al cambiarle el producto;
   - `motivosVigentes` con la tabla completa: un «Listo» sin cambios conserva `confianza_baja`, `factor_sospechoso` y `variacion_grande`; un «Listo» con otro costo borra `confianza_baja`, pero `factor_sospechoso` se queda hasta que una revisión nueva lo traiga en `false` (AdD 4);
-  - con `pack_invalido`, `abrirEdicion` da modo `UNIDAD` con cantidad y costo vacíos (AdD 5);
+  - con `pack_invalido`, y también con `propuesta: null`, `abrirEdicion` da modo `UNIDAD` con cantidad y costo vacíos (AdD 5);
+  - `unidad_distinta` sigue vigente después de un «Listo» que `armarLinea` rechaza, y se va con un «Listo» válido o con `elegirProducto` de otro producto;
   - `elegirProducto` de un pesable sobre una propuesta PACK deja la propuesta en null y `puedeTildar` en false; con un NORMAL la conserva (AdD 6);
   - con la revisión `pendiente` o `fallo`, `puedeTildar` da false y se destilda la línea; una respuesta vieja que llega después de una nueva se ignora (AdD 3);
   - `totalTildadas` = suma de `importeLinea` de las tildadas (39600 + 19200 = 58800);
@@ -402,7 +404,11 @@ Se conservan `compra-detalle`, `compra-detalle-linea`, `compra-detalle-total`, `
    - `leyendo_boleta` y los proveedores (`BoletaErrorFoto` sin limpiar la foto);
    - `boleta_no_existe` (`BoletaVencida`);
    - un 200 con otros datos (`BoletaErrorYaCargada`);
-   - «Queda 1 lectura hoy.» y «1 renglón no se pudo leer.» (plurales).
+   - «Queda 1 lectura hoy.» y «1 renglón no se pudo leer.» (plurales);
+   - el motivo `unidad_distinta`, «La unidad no coincide con el producto.», en la fila dudosa, como los otros motivos;
+   - «No se pudo comparar el costo. Reintentá.» con el botón «Reintentar», en la fila y con el aviso ámbar;
+   - «No se pudieron mostrar las alertas de costo.», con el aviso ámbar en el detalle;
+   - el error de `armarLinea` mostrado como motivo de la fila, después de `elegirProducto` (AdD 6).
 7. Las insignias de la barra lateral, «Sesión» y las cifras de las tarjetas dependen de la base: no se fuerzan, salvo en las capturas con `page.route`.
 8. **Falta el aviso de ofertas** («! 1 oferta está bajo el piso.» con «Ver ofertas») en `BoletaGuardada` y `CompraGuardadaAlertas`, mientras la tanda 5 espere a T-PC5-01 (precisión 2 del Dueño delegado).
 9. Lo que encuentre el comparador (`disenador`, trabajo C) se corrige o se lista en `ESTADO.md` → «Diferencias con el lienzo».
