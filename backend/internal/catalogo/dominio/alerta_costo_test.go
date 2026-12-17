@@ -151,3 +151,30 @@ func TestRevisarCosto_SugeridoDesborda(t *testing.T) {
 		t.Errorf("PrecioSugerido = %d con margen desbordado; quiero nil", *r.PrecioSugerido)
 	}
 }
+
+// RF-72: variacion_pb con signo, truncada hacia cero; nil sin base o con costo nuevo 0.
+func TestRevisarCosto_VariacionConSigno(t *testing.T) {
+	casos := []struct {
+		nombre          string
+		ant, nuevo      dinero.Centavos
+		variacion, suba *dinero.PuntosBasicos
+	}{
+		{"suba", 100000, 115000, ppb(1500), ppb(1500)},
+		{"baja", 100000, 78000, ppb(-2200), nil},
+		{"baja truncada", 3, 2, ppb(-3333), nil},
+		{"igual", 100000, 100000, ppb(0), nil},
+		{"anterior 0", 0, 100, nil, nil},
+		{"nuevo 0", 100, 0, nil, nil},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			r := dominio.RevisarCosto(c.ant, c.nuevo, 1000, nil, 3000, 100)
+			if !igualPB(r.VariacionPB, c.variacion) {
+				t.Errorf("VariacionPB = %v; quiero %v", r.VariacionPB, c.variacion)
+			}
+			if !igualPB(r.SubaPB, c.suba) {
+				t.Errorf("SubaPB = %v; quiero %v", r.SubaPB, c.suba)
+			}
+		})
+	}
+}

@@ -46,7 +46,7 @@ func TestAPICompras_AlertasCosto(t *testing.T) {
 	}
 	r := alertas[0].(map[string]any)
 	if num(t, r, "producto_id") != yerba || num(t, r, "costo_anterior_centavos") != 100000 ||
-		num(t, r, "costo_nuevo_centavos") != 115000 || num(t, r, "suba_pb") != 1500 || r["alerta_costo"] != true ||
+		num(t, r, "costo_nuevo_centavos") != 115000 || num(t, r, "suba_pb") != 1500 || num(t, r, "variacion_pb") != 1500 || r["alerta_costo"] != true ||
 		num(t, r, "precio_sugerido_centavos") != 149500 || num(t, r, "precio_vigente_centavos") != 450000 ||
 		num(t, r, "margen_objetivo_pb") != 3000 || r["margen_bajo"] != false {
 		t.Errorf("alerta = %v", r)
@@ -85,7 +85,7 @@ func TestAPICompras_RevisarCostos(t *testing.T) {
 		t.Fatalf("revisiones = %v", r["revisiones"])
 	}
 	rv := revs[0].(map[string]any)
-	if num(t, rv, "producto_id") != yerba || num(t, rv, "suba_pb") != 1500 || rv["alerta_costo"] != true ||
+	if num(t, rv, "producto_id") != yerba || num(t, rv, "suba_pb") != 1500 || num(t, rv, "variacion_pb") != 1500 || rv["alerta_costo"] != true ||
 		num(t, rv, "precio_sugerido_centavos") != 149500 {
 		t.Errorf("revisión = %v", rv)
 	}
@@ -115,4 +115,20 @@ func TestAPICompras_RevisarCostos_Errores(t *testing.T) {
 	}
 	pedir(muchas...).quiereError(t, 400, "datos_invalidos")
 	a.pedir("POST", "/api/compras/revisar-costos", `{"lineas": [], "otro": 1}`).quiereError(t, 400, "datos_invalidos")
+}
+
+// RF-72: una bajada trae variacion_pb negativa y suba_pb null.
+func TestAPICompras_RevisarCostos_Bajada(t *testing.T) {
+	a, _, yerba := apiConAlertas(t)
+	r := a.pedir("POST", "/api/compras/revisar-costos", map[string]any{"lineas": []map[string]any{
+		{"producto_id": yerba, "costo_unitario_centavos": 78000},
+	}}).quiere(t, 200).objeto(t)
+	revs, _ := r["revisiones"].([]any)
+	if len(revs) != 1 {
+		t.Fatalf("revisiones = %v", r["revisiones"])
+	}
+	rv := revs[0].(map[string]any)
+	if num(t, rv, "variacion_pb") != -2200 || rv["suba_pb"] != nil {
+		t.Errorf("revisión = %v; quiero variacion_pb -2200 y suba_pb null", rv)
+	}
 }

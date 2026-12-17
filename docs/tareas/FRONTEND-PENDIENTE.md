@@ -105,6 +105,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: CP-17 (dudosas en amarillo), HU-20 «Subió 15 %», HU-12 márgenes, CP-60 aviso de ofertas bajo piso (Playwright).
 - Notas para el diseño: dudosas en amarillo y sin tildar; `tildable:false` bloqueado con su motivo; el texto leído al lado del número convertido; elegir candidato; editar cantidad/costo/pack; aviso «ya cargada»; chip «Subió X %», variación grande, margen bajo y precio sugerido (botón a la ruta de precio existente); lecturas restantes hoy.
 - **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** cada revisión de costo suma la variación con signo en puntos básicos (hoy `suba_pb` es `null` en las bajadas), para mostrar «Bajó 22%» sin calcular porcentajes en la pantalla.
+- **Programada** (2026-12-17, T-PC5-09 pantalla): `LeerBoleta`, `RevisionBoleta`, `ModalElegirProducto`, `ModalEditarLineaBoleta`, `ModalBoletaRepetida`, `AlertasCosto`, `AvisoOfertasBajoPiso` en `components/compras/`; `lib/boleta*.ts`, `lib/costoVista.ts`, `stores/boleta.svelte.ts`; e2e `compras-boleta.spec.ts`, `compras-alertas.spec.ts` y `compras.spec.ts`.
 ## T-PC5-07 — Mermas y consumo interno
 - Pantalla o sección: sección «Mermas y consumo» del Dueño (analítica): formulario «Dar de baja» (buscar producto, tipo, cantidad, motivo) y listado por período con totales.
 - Rutas: `POST /api/mermas`, `GET /api/mermas?desde=&hasta=`. Solo Dueño (vedadas al Cajero). Contrato y mensajes exactos en `docs/tareas/T-PC5-07/02-plan.md`.
@@ -139,6 +140,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
 - Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
 - **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** el error de la comisión fuera de rango dice «La comisión va de 0 % a 100 %.» (hoy habla de puntos básicos). La píldora «Este mes» se suma al componente de período compartido.
+- **Programada** (2026-12-17, T-PC5-06 pantalla): `components/rentabilidad/` (`ModalRentabilidad`, `CuerpoRentabilidad`, `CuerpoMapa`, `AvisosRentabilidad`, `CeldaImporte`, `PanelErrorRentabilidad`), `ModalComisiones` y botón en `CuentasCobro`, «Este mes» en `PildorasPeriodo` (`conMes`), ítem en `CajaPC` (bandera `rentabilidad`); `lib/rentabilidad*.ts`, `lib/comisiones*.ts`; e2e `rentabilidad.spec.ts`, `comisiones.spec.ts`. Salvo: con foco en una fecha la ráfaga del lector dispara GET intermedios (solo lectura).
 
 
 ## T-PC5-10 — Asistente IA de consultas

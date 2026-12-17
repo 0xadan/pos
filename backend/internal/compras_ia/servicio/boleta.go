@@ -100,6 +100,7 @@ type RevisionCosto struct {
 	CostoAnterior    dinero.Centavos
 	CostoNuevo       dinero.Centavos
 	SubaPB           *dinero.PuntosBasicos
+	VariacionPB      *dinero.PuntosBasicos
 	VariacionGrande  bool
 	FactorSospechoso bool
 	AlertaCosto      bool

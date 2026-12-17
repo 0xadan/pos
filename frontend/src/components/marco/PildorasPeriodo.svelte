@@ -4,7 +4,7 @@
   // fecha que tenía FiltroPeriodo, con los mismos id `{id}-desde` / `{id}-hasta`). Fechas en hora de Buenos
   // Aires (lib/periodo.ts). Reemplazó a FiltroPeriodo.svelte (borrado al integrar T-DIS-04).
   import { hoyLocal } from '../../lib/fecha'
-  import { periodoElegido, PERIODOS_RAPIDOS, rangoDe, type PeriodoRapido } from '../../lib/periodo'
+  import { periodoElegido, PERIODOS_CON_MES, PERIODOS_RAPIDOS, rangoDe, type PeriodoRapido } from '../../lib/periodo'
   import Pildoras from './Pildoras.svelte'
 
   interface Props {
@@ -14,10 +14,17 @@
     onCambio?: () => void
     /** Hoy en AAAA-MM-DD (Buenos Aires); se inyecta solo en pruebas. */
     hoy?: string
+    /** Suma «Este mes» (solo Rentabilidad, T-PC5-06). */
+    conMes?: boolean
+    /** Error del rango (400 del backend): «✕ …» bajo los campos, que quedan con borde de error. */
+    error?: string
+    /** Ancho de los campos Desde/Hasta (clase literal de Tailwind); sin esto, el de siempre (Rentabilidad: 158 px). */
+    anchoFecha?: string
   }
-  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal() }: Props = $props()
+  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), conMes = false, error = '', anchoFecha = '' }: Props = $props()
 
-  const elegido = $derived(periodoElegido(desde, hasta, hoy))
+  const opciones = $derived(conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS)
+  const elegido = $derived(periodoElegido(desde, hasta, hoy, opciones))
   // «Otro rango» abierto a mano, o porque el rango no es ninguna píldora.
   let rangoAbierto = $state(false)
   const verRango = $derived(rangoAbierto || elegido === 'otro')
@@ -31,13 +38,15 @@
     onCambio?.()
   }
 
-  const claseFecha =
-    'h-[3em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em] text-[1em] text-tinta'
+  const claseFecha = $derived(
+    `h-[3em] ${anchoFecha} rounded-[0.625em] border bg-white px-[0.75em] text-[1em] text-tinta ${error ? 'border-2 border-error' : 'border-borde-fuerte'}`,
+  )
 </script>
 
+<div class="flex flex-col gap-[0.375em]">
 <div class="flex flex-wrap items-end gap-[0.5em]" data-testid="{id}-periodo">
   <Pildoras
-    opciones={PERIODOS_RAPIDOS}
+    {opciones}
     elegido={elegido === 'otro' || rangoAbierto ? null : elegido}
     onElegir={elegir}
     etiqueta="Período"
@@ -56,12 +65,16 @@
     <div class="flex items-end gap-[0.5em]">
       <div>
         <label class="etiqueta-campo" for="{id}-desde">Desde</label>
-        <input id="{id}-desde" data-periodo type="date" class={claseFecha} bind:value={desde} onchange={onCambio} />
+        <input id="{id}-desde" data-periodo type="date" class={claseFecha} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} bind:value={desde} onchange={onCambio} />
       </div>
       <div>
         <label class="etiqueta-campo" for="{id}-hasta">Hasta</label>
-        <input id="{id}-hasta" data-periodo type="date" class={claseFecha} bind:value={hasta} onchange={onCambio} />
+        <input id="{id}-hasta" data-periodo type="date" class={claseFecha} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} bind:value={hasta} onchange={onCambio} />
       </div>
     </div>
+  {/if}
+</div>
+  {#if error}
+    <div id="{id}-error" role="alert" class="text-[0.875em] font-semibold text-error" data-testid="{id}-error">✕ {error}</div>
   {/if}
 </div>
