@@ -52,6 +52,9 @@ grep -q '"redondeo_precio_multiplo_centavos": *0\b' "$tmp/config/features.json"
 # a que termine sin tocar el archivo de configuración real.
 sed -i 's/"transferencia_ventana": *{[^}]*}/"transferencia_ventana": { "antes_min": 0, "despues_min": 1 }/' "$tmp/config/features.json"
 grep -q '"despues_min": 1 }' "$tmp/config/features.json"
+# T-PC4-04: el disco de la PC de desarrollo no tiene que sumar un aviso (umbral mínimo de salud.json).
+sed -i 's/\("disco_libre_min_pb": *\)[0-9]*/\11/' "$tmp/config/salud.json"
+grep -q '"disco_libre_min_pb": *1\b' "$tmp/config/salud.json"
 export POS_DIR_CONFIG="$tmp/config"
 export POS_DIRECCION="127.0.0.1:${POS_E2E_PUERTO:-7171}"
 export POS_LOG_FORMATO=texto

@@ -82,14 +82,14 @@ func AvisoBackup(b *EstadoBackup) *Aviso {
 	}
 	switch b.Estado {
 	case BackupFallido:
-		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear",
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	case BackupSinFrase:
-		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se hizo: faltó la frase del Dueño",
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "Falta cargar la frase del backup.",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	}
 	if b.noSubido() {
-		return &Aviso{CodigoBackupNoSubido, NivelAdvertencia, "El último backup no se subió a Drive",
+		return &Aviso{CodigoBackupNoSubido, NivelAdvertencia, "El último backup no se subió a Drive.",
 			map[string]any{"turno_id": b.TurnoID}}
 	}
 	return nil
@@ -159,7 +159,7 @@ func AvisoDisco(libre, total uint64, minPB int) *Aviso {
 		return nil
 	}
 	return &Aviso{CodigoDiscoCasiLleno, NivelAdvertencia,
-		fmt.Sprintf("Queda poco espacio en el disco (%s libre)", PorcentajeTexto(int(pb))),
+		fmt.Sprintf("Queda poco espacio en el disco (%s libre).", PorcentajeTexto(int(pb))),
 		map[string]any{"libre_pb": int(pb), "libre_bytes": libre, "total_bytes": total}}
 }
 
@@ -180,7 +180,7 @@ func AvisoCertificado(cuit, razon string, vence, ahora time.Time) *Aviso {
 	venceStr := vence.UTC().Format(formatoFecha)
 	if !vence.After(ahora) {
 		return &Aviso{CodigoCertificadoVencido, NivelGrave,
-			fmt.Sprintf("El certificado de ARCA de %s está vencido", razon),
+			fmt.Sprintf("El certificado de ARCA de %s está vencido.", razon),
 			map[string]any{"cuit": cuit, "vence": venceStr}}
 	}
 	v, a := vence.In(zonaBuenosAires), ahora.In(zonaBuenosAires)
@@ -198,18 +198,18 @@ func AvisoCertificado(cuit, razon string, vence, ahora time.Time) *Aviso {
 		cuando = "vence en 1 día"
 	}
 	return &Aviso{CodigoCertificadoPorVencer, NivelAdvertencia,
-		fmt.Sprintf("El certificado de ARCA de %s %s", razon, cuando),
+		fmt.Sprintf("El certificado de ARCA de %s %s.", razon, cuando),
 		map[string]any{"cuit": cuit, "vence": venceStr, "dias": dias}}
 }
 
-// AvisoPendienteCAE avisa si hay comprobantes sin CAE hace más de 24 h.
+// AvisoPendienteCAE avisa si hay facturas trabadas (sin CAE) hace más de 24 h.
 func AvisoPendienteCAE(cantidad int) *Aviso {
 	if cantidad <= 0 {
 		return nil
 	}
-	texto := fmt.Sprintf("Hay %d comprobantes sin CAE hace más de 24 h", cantidad)
+	texto := fmt.Sprintf("Hay %d facturas trabadas hace más de 24 h.", cantidad)
 	if cantidad == 1 {
-		texto = "Hay 1 comprobante sin CAE hace más de 24 h"
+		texto = "Hay 1 factura trabada hace más de 24 h."
 	}
 	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
 }
@@ -316,14 +316,14 @@ func TextoResumen(d DatosResumen) string {
 	for _, v := range d.VentasPorMedio {
 		b.WriteString("- " + etiquetaMedio(v.Medio) + ": " + dinero.FormatearPantalla(v.MontoCentavos) + "\n")
 	}
-	veredicto := "sin diferencia"
 	switch {
 	case d.DiferenciaCentavos > 0:
-		veredicto = "sobrante"
+		b.WriteString("Diferencia de caja: Sobran " + dinero.FormatearPantalla(d.DiferenciaCentavos) + "\n")
 	case d.DiferenciaCentavos < 0:
-		veredicto = "faltante"
+		b.WriteString("Diferencia de caja: Faltan " + dinero.FormatearPantalla(-d.DiferenciaCentavos) + "\n")
+	default:
+		b.WriteString("Diferencia de caja: Sin diferencia\n")
 	}
-	b.WriteString("Diferencia de caja: " + dinero.FormatearPantalla(d.DiferenciaCentavos) + " (" + veredicto + ")\n")
 	if len(d.Topes) > 0 {
 		b.WriteString("Tope anual por CUIT:\n")
 	}
@@ -332,10 +332,23 @@ func TextoResumen(d DatosResumen) string {
 		if t.PorcentajePB != nil {
 			pct = PorcentajeTexto(*t.PorcentajePB)
 		}
-		b.WriteString("- " + t.RazonSocial + " (" + t.CUIT + "): " + pct + "\n")
+		b.WriteString("- " + t.RazonSocial + " (" + cuitConGuiones(t.CUIT) + "): " + pct + "\n")
 	}
 	b.WriteString("Backup: " + d.TextoBackup)
 	return b.String()
+}
+
+// cuitConGuiones muestra 11 dígitos como 27-30000002-4; cualquier otro valor queda tal cual.
+func cuitConGuiones(c string) string {
+	if len(c) != 11 {
+		return c
+	}
+	for i := 0; i < len(c); i++ {
+		if c[i] < '0' || c[i] > '9' {
+			return c
+		}
+	}
+	return c[:2] + "-" + c[2:10] + "-" + c[10:]
 }
 
 // EnlaceWhatsApp arma https://wa.me/?text=<texto>, sin teléfono: codificación porcentual de los bytes UTF-8
