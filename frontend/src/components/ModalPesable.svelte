@@ -45,6 +45,7 @@
       plu: number | null
       precioKgCentavos: number
       rubroNombre: string
+      gramosIniciales?: number
     }
     error?: string | null
     enviando?: boolean
@@ -86,6 +87,9 @@
   const campoActivo = (): HTMLInputElement | undefined => (pestana === 'peso' ? campoGramos : campoImporte)
 
   onMount(() => {
+    // Complemento de una venta cruzada (RF-84): arranca «Por peso» con los gramos del aviso.
+    const inicial = producto.gramosIniciales
+    if (inicial !== undefined && inicial > 0) textoGramos = String(inicial)
     campoGramos?.focus()
   })
 

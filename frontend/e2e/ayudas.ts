@@ -708,11 +708,12 @@ export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'configuracion'
+export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'configuracion'
 
-/** Las seis pantallas, en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
+/** Las siete pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
+  { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
@@ -728,6 +729,9 @@ export const RUTA_GESTION = {
   productosEtiquetas: '#/productos/etiquetas',
   productosNuevo: '#/productos/nuevo',
   producto: (id: number | string): string => `#/productos/${id}`,
+  ofertas: '#/ofertas',
+  ofertasNueva: '#/ofertas/nueva',
+  oferta: (id: number | string): string => `#/ofertas/${id}`,
   clientes: '#/clientes',
   cliente: (id: number | string): string => `#/clientes/${id}`,
   compras: '#/compras',

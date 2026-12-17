@@ -1,0 +1,202 @@
+// Cliente HTTP de ofertas del Dueño (RF-14, RF-85, RN-25, CP-58, CP-60). Importes en centavos, cantidades en
+// milésimas y porcentajes en puntos básicos, todo entero seguro (RNF-12): un valor que no lo es se rechaza, no se
+// redondea. Sin reintentos: lo repite la persona. Plan T-PC5-01, tanda 1.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+
+export type TipoOferta = 'PRECIO' | 'CANTIDAD' | 'COMBO' | 'CRUZADA'
+export type EstadoOferta = 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'
+export type RolItemOferta = 'ITEM' | 'DISPARADOR' | 'COMPLEMENTO'
+
+export interface EvaluacionOferta {
+  precioNormalCentavos: number
+  precioOfertaCentavos: number
+  descuentoCentavos: number
+  costoTotalCentavos: number
+  costoEstimado: boolean
+  margenCentavos: number
+  margenPb: number | null
+  margenSinOfertaCentavos: number
+  margenRequeridoCentavos: number
+  cumplePiso: boolean
+  descuentoMaximoSeguroCentavos: number
+  ventasExtraCada100: number | null
+  noAlcanza: boolean
+}
+
+export interface ItemOferta {
+  productoId: number
+  nombre: string
+  tipoProducto: 'NORMAL' | 'PESABLE'
+  cantidadMilesimas: number
+  rol: RolItemOferta
+}
+
+export interface Oferta {
+  id: number
+  titulo: string
+  tipo: TipoOferta
+  estado: EstadoOferta
+  origen: string
+  precioCentavos: number | null
+  cantidadMinima: number | null
+  descuentoCentavos: number | null
+  descuentoPb: number | null
+  margenMinimoPb: number
+  vigenciaDesde: string
+  vigenciaHasta: string
+  vigente: boolean
+  items: ItemOferta[]
+  evaluacion: EvaluacionOferta
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AlertaOferta {
+  ofertaId: number
+  titulo: string
+  evaluacion: EvaluacionOferta
+}
+
+/** Cuerpo del contrato (snake_case; lo arma `cuerpoOferta` de ofertasVista). */
+export type CuerpoOferta = Record<string, unknown>
+
+export interface ClienteOfertasApi {
+  listar(estado?: string): Promise<Oferta[]>
+  obtener(id: number): Promise<Oferta>
+  crear(cuerpo: CuerpoOferta): Promise<Oferta>
+  modificar(id: number, cuerpo: CuerpoOferta): Promise<Oferta>
+  /** Con `forzar` manda `forzar_bajo_piso` y el PIN; el PIN nunca se guarda. */
+  activar(id: number, forzar?: { pin: string }): Promise<Oferta>
+  finalizar(id: number): Promise<Oferta>
+  simular(cuerpo: CuerpoOferta): Promise<EvaluacionOferta>
+  alertas(): Promise<AlertaOferta[]>
+  /** H2: ventas que usaron la oferta (GET /api/ofertas/{id}/resultado). */
+  ventasAsociadas(id: number): Promise<number>
+}
+
+function invalido(): ErrorApi {
+  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
+}
+
+function obj(v: unknown): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
+  return v as Record<string, unknown>
+}
+
+function entero(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
+  return v
+}
+
+function enteroONulo(v: unknown): number | null {
+  return v === null || v === undefined ? null : entero(v)
+}
+
+function texto(v: unknown): string {
+  if (typeof v !== 'string') throw invalido()
+  return v
+}
+
+function booleano(v: unknown): boolean {
+  if (typeof v !== 'boolean') throw invalido()
+  return v
+}
+
+function lista(v: unknown): unknown[] {
+  if (!Array.isArray(v)) throw invalido()
+  return v
+}
+
+export function mapearEvaluacion(v: unknown): EvaluacionOferta {
+  const o = obj(v)
+  return {
+    precioNormalCentavos: entero(o.precio_normal_centavos),
+    precioOfertaCentavos: entero(o.precio_oferta_centavos),
+    descuentoCentavos: entero(o.descuento_centavos),
+    costoTotalCentavos: entero(o.costo_total_centavos),
+    costoEstimado: booleano(o.costo_estimado),
+    margenCentavos: entero(o.margen_centavos),
+    margenPb: enteroONulo(o.margen_pb),
+    margenSinOfertaCentavos: entero(o.margen_sin_oferta_centavos),
+    margenRequeridoCentavos: entero(o.margen_requerido_centavos),
+    cumplePiso: booleano(o.cumple_piso),
+    descuentoMaximoSeguroCentavos: entero(o.descuento_maximo_seguro_centavos),
+    ventasExtraCada100: enteroONulo(o.ventas_extra_cada_100),
+    noAlcanza: booleano(o.no_alcanza),
+  }
+}
+
+function mapearItem(v: unknown): ItemOferta {
+  const o = obj(v)
+  const tipo = texto(o.tipo_producto)
+  const rol = texto(o.rol)
+  if (tipo !== 'NORMAL' && tipo !== 'PESABLE') throw invalido()
+  if (rol !== 'ITEM' && rol !== 'DISPARADOR' && rol !== 'COMPLEMENTO') throw invalido()
+  return { productoId: entero(o.producto_id), nombre: texto(o.nombre), tipoProducto: tipo, cantidadMilesimas: entero(o.cantidad_milesimas), rol }
+}
+
+export function mapearOferta(v: unknown): Oferta {
+  const o = obj(v)
+  const tipo = texto(o.tipo)
+  const estado = texto(o.estado)
+  if (tipo !== 'PRECIO' && tipo !== 'CANTIDAD' && tipo !== 'COMBO' && tipo !== 'CRUZADA') throw invalido()
+  if (estado !== 'BORRADOR' && estado !== 'ACTIVA' && estado !== 'FINALIZADA') throw invalido()
+  return {
+    id: entero(o.id),
+    titulo: texto(o.titulo),
+    tipo,
+    estado,
+    origen: texto(o.origen),
+    precioCentavos: enteroONulo(o.precio_centavos),
+    cantidadMinima: enteroONulo(o.cantidad_minima),
+    descuentoCentavos: enteroONulo(o.descuento_centavos),
+    descuentoPb: enteroONulo(o.descuento_pb),
+    margenMinimoPb: entero(o.margen_minimo_pb),
+    vigenciaDesde: texto(o.vigencia_desde),
+    vigenciaHasta: texto(o.vigencia_hasta),
+    vigente: booleano(o.vigente),
+    items: lista(o.items ?? []).map(mapearItem),
+    evaluacion: mapearEvaluacion(o.evaluacion),
+    createdAt: texto(o.created_at),
+    updatedAt: texto(o.updated_at),
+  }
+}
+
+export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
+  return {
+    async listar(estado) {
+      const q = estado === undefined ? '' : `?estado=${encodeURIComponent(estado)}`
+      const r = obj(await api.pedir<unknown>('GET', `/api/ofertas${q}`))
+      return lista(r.ofertas ?? []).map(mapearOferta)
+    },
+    async obtener(id) {
+      return mapearOferta(await api.pedir<unknown>('GET', `/api/ofertas/${id}`))
+    },
+    async crear(cuerpo) {
+      return mapearOferta(obj(await api.pedir<unknown>('POST', '/api/ofertas', cuerpo)).oferta)
+    },
+    async modificar(id, cuerpo) {
+      return mapearOferta(obj(await api.pedir<unknown>('PUT', `/api/ofertas/${id}`, cuerpo)).oferta)
+    },
+    async activar(id, forzar) {
+      const cuerpo = forzar === undefined ? {} : { forzar_bajo_piso: true, pin: forzar.pin }
+      return mapearOferta(obj(await api.pedir<unknown>('POST', `/api/ofertas/${id}/activar`, cuerpo)).oferta)
+    },
+    async finalizar(id) {
+      return mapearOferta(obj(await api.pedir<unknown>('POST', `/api/ofertas/${id}/finalizar`, {})).oferta)
+    },
+    async simular(cuerpo) {
+      return mapearEvaluacion(obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo)).evaluacion)
+    },
+    async alertas() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/ofertas/alertas'))
+      return lista(r.alertas ?? []).map((a) => {
+        const o = obj(a)
+        return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), evaluacion: mapearEvaluacion(o.evaluacion) }
+      })
+    },
+    async ventasAsociadas(id) {
+      return entero(obj(await api.pedir<unknown>('GET', `/api/ofertas/${id}/resultado`)).ventas_asociadas)
+    },
+  }
+}

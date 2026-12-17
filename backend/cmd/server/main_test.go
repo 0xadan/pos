@@ -115,11 +115,24 @@ type ejecucion struct {
 func arrancar(t *testing.T, env map[string]string) ejecucion {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
 	stderr := &bufferSeguro{}
 	listo := make(chan string, 1)
 	fin := make(chan error, 1)
-	go func() { fin <- run(ctx, entorno(env), stderr, func(a string) { listo <- a }) }()
+	terminado := make(chan struct{})
+	go func() {
+		defer close(terminado)
+		fin <- run(ctx, entorno(env), stderr, func(a string) { listo <- a })
+	}()
+	// Al terminar la prueba, apagar y esperar a run antes de que TempDir borre la
+	// carpeta: si no, el servidor sigue escribiendo (pos.db-wal) y RemoveAll falla.
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-terminado:
+		case <-time.After(15 * time.Second):
+			t.Error("run no terminó 15 s después de cancelar el contexto (limpieza)")
+		}
+	})
 
 	select {
 	case addr := <-listo:
