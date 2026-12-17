@@ -24,6 +24,7 @@
     onReintentar,
     onAbrirCobros,
     cabecera,
+    cruzada,
   }: {
     datos: PanelLateral | null
     mapa?: MapaTeclas | null
@@ -41,6 +42,8 @@
     onReintentar: () => void
     onAbrirCobros: () => void
     cabecera: Snippet
+    /** Tarjeta de venta cruzada (RF-84), fija arriba de «Pagos que no pasaron por la caja». */
+    cruzada?: Snippet
   } = $props()
 </script>
 
@@ -57,6 +60,7 @@
     {onElegirProducto}
     {onReintentar}
   />
+  {#if cruzada}{@render cruzada()}{/if}
   {#if mostrarCobros}
     <BotonCobrosRecibidos pendientes={cobrosPendientes} resaltados={cobrosResaltados} deshabilitado={cobrosDeshabilitado} onAbrir={onAbrirCobros} />
   {/if}

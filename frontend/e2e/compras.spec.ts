@@ -78,6 +78,13 @@ async function volverALista(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 }
 
+/** Al guardar se navega al detalle de la compra (T-PC5-09, tanda 4) y ahí se ve el aviso de éxito. */
+async function compraGuardadaVisible(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  await expect(page.getByTestId('compra-guardada-aviso')).toContainText('Compra guardada.')
+  await expect(page.getByTestId('compra-detalle')).toBeVisible()
+}
+
 async function irACompras(page: Page): Promise<void> {
   await page.goto('/#/compras')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
@@ -134,7 +141,7 @@ test('CP-32: compra con pack y pesable actualiza costo e historial y no toca el 
   await expect(page.getByTestId('compra-linea')).toHaveCount(2)
   await expect(page.getByTestId('compra-total')).toContainText('$45.200')
   await page.getByRole('button', { name: 'Guardar compra' }).click()
-  await expect(page.getByText('Compra guardada.')).toBeVisible()
+  await compraGuardadaVisible(page)
 
   expect(await productoAPI(page, aceite)).toMatchObject({ costo_centavos: 110_000, precio_venta_centavos: 200_000 })
   expect((await productoAPI(page, queso)).costo_centavos).toBe(800_000)
@@ -202,7 +209,7 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
 
   await cargar()
   await page.getByRole('button', { name: 'Guardar compra' }).dblclick()
-  await expect(page.getByText('Compra guardada.')).toBeVisible()
+  await compraGuardadaVisible(page)
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 
   await volverALista(page)
@@ -217,7 +224,7 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
 
   await page.getByRole('button', { name: 'Guardar compra' }).click()
   await aviso.getByRole('button', { name: 'Guardar igual' }).click()
-  await expect(page.getByText('Compra guardada.')).toBeVisible()
+  await compraGuardadaVisible(page)
   expect(await comprasAPI(page, prov)).toHaveLength(2)
 })
 
@@ -329,7 +336,7 @@ test('clave repetida con otros datos: avisa y no borra las líneas', async ({ pa
   await expect(page.getByText('Esa compra ya estaba guardada con otros datos. Revisala en Compras.')).toBeVisible()
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
   await expect(page.getByLabel('Factura (opcional)')).toHaveValue('D-2')
-  await expect(page.getByText('Compra guardada.')).toHaveCount(0)
+  await expect(page.getByTestId('compra-guardada-aviso')).toHaveCount(0)
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 })
 

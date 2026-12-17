@@ -93,7 +93,7 @@ func TestComisiones_HTTP(t *testing.T) {
 		{`{"medio":"EFECTIVO","comision_pb":1,"pin":"%s"}`, "Elegí Transferencia, QR o Tarjeta."},
 		{`{"medio":"QR","cuotas":2,"comision_pb":1,"pin":"%s"}`, "Las cuotas solo van con Tarjeta."},
 		{`{"medio":"TARJETA","cuotas":100,"comision_pb":1,"pin":"%s"}`, "Las cuotas van de 1 a 99."},
-		{`{"medio":"QR","comision_pb":10001,"pin":"%s"}`, "La comisión va de 0 a 10.000 puntos básicos (0 % a 100 %)."},
+		{`{"medio":"QR","comision_pb":10001,"pin":"%s"}`, "La comisión va de 0 % a 100 %."},
 		{`{"medio":"QR","comision_pb":10,"vigente_desde":"ayer","pin":"%s"}`, "Esa fecha no es válida."},
 		{`{"medio":"QR","comision_pb":10,"vigente_desde":"2026-12-06","pin":"%s"}`, "Ya hay una comisión cargada: la nueva rige desde hoy o más adelante."},
 	}

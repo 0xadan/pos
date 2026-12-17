@@ -9,13 +9,15 @@
     texto: string
     ayuda?: string
     /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros) o 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto). */
-    icono?: 'lista' | 'check' | 'tarjeta' | 'persona'
+    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'etiqueta' | 'rayas'
     /** El vacío va en su propia tarjeta (blanca, borde, radio 12) que ocupa el lugar de la lista. */
     tarjeta?: boolean
     children?: Snippet
     testid?: string
+    /** El ícono va arriba de la frase (RentabilidadVacia, ComisionesVacia), no a la izquierda. */
+    vertical?: boolean
   }
-  let { texto, ayuda, icono = 'lista', tarjeta = false, children, testid }: Props = $props()
+  let { texto, ayuda, icono = 'lista', tarjeta = false, children, testid, vertical = false }: Props = $props()
 </script>
 
 <div
@@ -31,7 +33,7 @@
     >
     <p class="m-0 text-[1.0588em]" data-testid="vacio-titulo">{texto}</p>
   {:else}
-  <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em]" data-testid="vacio-titulo">
+  <p class="m-0 flex items-center gap-[0.5556em] text-[1.125em] {vertical ? 'flex-col' : ''}" data-testid="vacio-titulo">
     <svg
       class="size-[1.5556em] shrink-0 text-tinta-3"
       viewBox="0 0 24 24"
@@ -42,13 +44,13 @@
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      {#if icono === 'check'}<circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path>{:else if icono === 'tarjeta'}<rect
+      {#if icono === 'check'}<circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path>{:else if icono === 'etiqueta'}<path d="M3 12V3h9l9 9-9 9z"></path><circle cx="8" cy="8" r="1.5"></circle>{:else if icono === 'tarjeta'}<rect
           x="3"
           y="6"
           width="18"
           height="13"
           rx="2"
-        ></rect><path d="M3 10h18M7 15h4"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
+        ></rect><path d="M3 10h18M7 15h4"></path>{:else if icono === 'rayas'}<path d="M4 7h16M4 12h16M4 17h16"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
     </svg>
     {texto}
   </p>

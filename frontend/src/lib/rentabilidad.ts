@@ -1,0 +1,296 @@
+// Rentabilidad y mapa de productos (RF-22, RN-26, HU-12; T-PC5-06 tanda 1): lógica pura de la pantalla. Los importes
+// llegan en centavos enteros del backend y se muestran solo con `formatearPantalla` (lib/dinero); los porcentajes
+// llegan en puntos básicos y se pasan a texto con aritmética entera. Nada se recalcula acá.
+import { ErrorApi } from './api'
+import { pasoBarra } from './barras'
+import { formatearPantalla } from './dinero'
+import type { CategoriaMapa, InformeRentabilidad, MapaProductos, ProductoMapa, TipoImporte } from './rentabilidadApi'
+
+export const SIN_DATO = '—'
+export const MENSAJE_ERROR_RENTABILIDAD = 'No se pudo cargar el informe.'
+export const MENSAJE_VACIO_RENTABILIDAD = 'Sin ventas en el período.'
+export const MENSAJE_VACIO_GRUPO = 'Sin productos en este grupo.'
+
+export type VistaRentabilidad = 'producto' | 'rubro' | 'mapa'
+export const VISTAS_RENTABILIDAD: ReadonlyArray<{ id: VistaRentabilidad; nombre: string }> = [
+  { id: 'producto', nombre: 'Por producto' },
+  { id: 'rubro', nombre: 'Por rubro' },
+  { id: 'mapa', nombre: 'Mapa de productos' },
+]
+export const DIAS_MAPA: ReadonlyArray<{ id: '30' | '60'; nombre: string }> = [
+  { id: '30', nombre: '30 días' },
+  { id: '60', nombre: '60 días' },
+]
+
+/** «$3.000»; los negativos van con «− » (U+2212) como lib/cierre, nunca con «-». */
+export function importeConSigno(centavos: number): string {
+  return centavos < 0 ? `− ${formatearPantalla(-centavos)}` : formatearPantalla(centavos)
+}
+
+/** 99 → «0,99 %», 80 → «0,8 %», 1500 → «15 %», −150 → «− 1,5 %». Exacto, sin float y sin ceros de más. */
+export function textoPorcentajePb(pb: number): string {
+  if (!Number.isSafeInteger(pb)) throw new RangeError(`puntos básicos no enteros: ${pb}`)
+  const abs = Math.abs(pb)
+  const enteros = Math.floor(abs / 100)
+  const resto = String(abs % 100).padStart(2, '0').replace(/0+$/, '')
+  const cuerpo = `${enteros}${resto === '' ? '' : `,${resto}`} %`
+  return pb < 0 ? `− ${cuerpo}` : cuerpo
+}
+
+export interface Celda {
+  texto: string
+  /** La marca «≈» va delante (un `<span aria-label="estimada">`). */
+  estimada: boolean
+}
+
+export function celdaGanancia(f: { gananciaCentavos: number; gananciaTipo: TipoImporte }): Celda {
+  return { texto: importeConSigno(f.gananciaCentavos), estimada: f.gananciaTipo === 'estimada' }
+}
+
+/** Real sin marca, estimada con «≈»; ninguna da «—» (pero si trajera un importe, se muestra sin marca). */
+export function celdaComision(f: { comisionCentavos: number; comisionTipo: TipoImporte }): Celda {
+  if (f.comisionTipo === 'ninguna' && f.comisionCentavos === 0) return { texto: SIN_DATO, estimada: false }
+  return { texto: importeConSigno(f.comisionCentavos), estimada: f.comisionTipo === 'estimada' }
+}
+
+/** «42» (u), «18,45 kg», «9,2 kg» (kg, sin ceros de más); sin unidad, «—». */
+export function textoCantidad(milesimas: number, unidad: string): string {
+  if (!Number.isSafeInteger(milesimas)) throw new RangeError(`milésimas no enteras: ${milesimas}`)
+  if (unidad !== 'u' && unidad !== 'kg') return SIN_DATO
+  const abs = Math.abs(milesimas)
+  const resto = String(abs % 1000).padStart(3, '0').replace(/0+$/, '')
+  const cuerpo = `${Math.floor(abs / 1000)}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
+  return milesimas < 0 ? `− ${cuerpo}` : cuerpo
+}
+
+export interface OtraComision {
+  id: 'cuenta_corriente' | 'cobros_recibidos' | 'ventas_sin_productos'
+  rotulo: string
+  texto: string
+}
+
+/** Franja «Otras comisiones»: solo las partes distintas de cero (decisión 4). */
+export function otrasComisiones(a: InformeRentabilidad['comisionesAparte']): OtraComision[] {
+  const partes: Array<[OtraComision['id'], string, number]> = [
+    ['cuenta_corriente', 'Cuenta corriente', a.cuentaCorrienteCentavos],
+    ['cobros_recibidos', 'Cobros recibidos', a.cobrosRecibidosCentavos],
+    ['ventas_sin_productos', 'Ventas sin productos', a.ventasSinProductosCentavos],
+  ]
+  return partes.filter(([, , c]) => c !== 0).map(([id, rotulo, c]) => ({ id, rotulo, texto: importeConSigno(c) }))
+}
+
+/** Paso 0..20 de la barra: la mayor neta llena; una neta ≤ 0 o un máximo ≤ 0 dejan la barra vacía. */
+export function pasoBarraNeta(neta: number, maxNeta: number): number {
+  if (neta <= 0 || maxNeta <= 0) return 0
+  return pasoBarra(neta, maxNeta)
+}
+
+/** La mayor neta positiva de las filas (0 si no hay). */
+export function maxNetaPositiva(filas: ReadonlyArray<{ netaCentavos: number }>): number {
+  return filas.reduce((m, f) => (f.netaCentavos > m ? f.netaCentavos : m), 0)
+}
+
+export interface TarjetaRentabilidad {
+  id: 'neta' | 'vendido' | 'ganancia' | 'comisiones'
+  rotulo: string
+  cifra: string
+}
+
+/** Las cuatro tarjetas, la neta primero; «—» sin informe (cargando, error o fecha inválida). */
+export function tarjetasRentabilidad(inf: InformeRentabilidad | null): TarjetaRentabilidad[] {
+  const t = inf?.totales
+  const c = (v: number | undefined): string => (v === undefined ? SIN_DATO : importeConSigno(v))
+  return [
+    { id: 'neta', rotulo: 'Ganancia neta', cifra: c(t?.netaCentavos) },
+    { id: 'vendido', rotulo: 'Vendido', cifra: c(t?.montoCentavos) },
+    { id: 'ganancia', rotulo: 'Ganancia', cifra: c(t?.gananciaCentavos) },
+    { id: 'comisiones', rotulo: 'Comisiones', cifra: c(t?.comisionCentavos) },
+  ]
+}
+
+export interface FilaRentabilidadVista {
+  /** Posición en la lista (la clave del `each` es índice + id). */
+  indice: number
+  /** `producto_id` o `rubro_id`; null si no tiene (no se ponen `data-` en ese caso). */
+  id: number | null
+  nombre: string
+  cantidad: string
+  vendido: string
+  ganancia: Celda
+  comision: Celda
+  neta: string
+  paso: number
+}
+
+export function filasProductos(inf: InformeRentabilidad): FilaRentabilidadVista[] {
+  const max = maxNetaPositiva(inf.productos)
+  return inf.productos.map((p, indice) => ({
+    indice,
+    id: p.productoId,
+    nombre: p.nombre,
+    cantidad: textoCantidad(p.cantidadMilesimas, p.unidad),
+    vendido: importeConSigno(p.montoCentavos),
+    ganancia: celdaGanancia(p),
+    comision: celdaComision(p),
+    neta: importeConSigno(p.netaCentavos),
+    paso: pasoBarraNeta(p.netaCentavos, max),
+  }))
+}
+
+export function filasRubros(inf: InformeRentabilidad): FilaRentabilidadVista[] {
+  const max = maxNetaPositiva(inf.rubros)
+  return inf.rubros.map((p, indice) => ({
+    indice,
+    id: p.rubroId,
+    nombre: p.nombre,
+    cantidad: SIN_DATO,
+    vendido: importeConSigno(p.montoCentavos),
+    ganancia: celdaGanancia(p),
+    comision: celdaComision(p),
+    neta: importeConSigno(p.netaCentavos),
+    paso: pasoBarraNeta(p.netaCentavos, max),
+  }))
+}
+
+/** ¿Hay algún «≈» en las filas? Decide si se ve la leyenda «≈ Estimada». */
+export function hayEstimadas(filas: ReadonlyArray<{ ganancia: Celda; comision: Celda }>): boolean {
+  return filas.some((f) => f.ganancia.estimada || f.comision.estimada)
+}
+
+/** En el mapa la neta lleva «≈» solo si la ganancia es estimada (decisión 7). */
+export function hayEstimadasMapa(productos: readonly ProductoMapa[]): boolean {
+  return productos.some((p) => p.categoria !== 'SIN_CLASIFICAR' && p.gananciaTipo === 'estimada')
+}
+
+// ---- Mapa de productos (RF-22) ----
+
+export type GrupoMapa = Exclude<CategoriaMapa, 'SIN_CLASIFICAR'>
+
+/** Los cuatro grupos en el orden de RF-22, con las frases aprobadas por el Dueño. */
+export const GRUPOS_MAPA: ReadonlyArray<{ id: GrupoMapa; nombre: string; frases: readonly [string, string] }> = [
+  { id: 'ESTRELLA', nombre: 'Estrella', frases: ['Se vende mucho y deja.', 'Que no falte.'] },
+  { id: 'GANCHO', nombre: 'Gancho', frases: ['Trae gente y deja poco.', 'Cuidá el precio.'] },
+  { id: 'INMOVILIZADO', nombre: 'Inmovilizado', frases: ['Casi no se vende.', 'No repongas.'] },
+  { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Da pérdida.', 'Revisá precio y costo.'] },
+]
+
+export function gruposMapa(productos: readonly ProductoMapa[]) {
+  return GRUPOS_MAPA.map((g) => ({ ...g, cantidad: productos.filter((p) => p.categoria === g.id).length }))
+}
+
+/** Margen exacto; con monto ≤ 0 no hay margen que mostrar. */
+export function textoMargen(pb: number, montoCentavos: number): string {
+  return montoCentavos <= 0 ? SIN_DATO : textoPorcentajePb(pb)
+}
+
+export interface FilaMapaVista {
+  indice: number
+  id: number
+  nombre: string
+  tickets: string
+  vendido: string
+  neta: Celda
+  margen: string
+  paso: number
+}
+
+export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): FilaMapaVista {
+  return {
+    indice,
+    id: p.productoId,
+    nombre: p.nombre,
+    tickets: String(p.tickets),
+    vendido: importeConSigno(p.montoCentavos),
+    neta: { texto: importeConSigno(p.netaCentavos), estimada: p.gananciaTipo === 'estimada' },
+    margen: textoMargen(p.margenNetoPb, p.montoCentavos),
+    paso: pasoBarraNeta(p.netaCentavos, maxNeta),
+  }
+}
+
+/** Filas de un grupo: más tickets primero; empata por id, nombre y posición (siempre el mismo orden). */
+export function filasGrupo(productos: readonly ProductoMapa[], cat: GrupoMapa): FilaMapaVista[] {
+  const del = productos
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => p.categoria === cat)
+    .sort((a, b) => b.p.tickets - a.p.tickets || a.p.productoId - b.p.productoId || a.p.nombre.localeCompare(b.p.nombre, 'es') || a.i - b.i)
+  const max = maxNetaPositiva(del.map(({ p }) => p))
+  return del.map(({ p }, k) => filaMapa(p, k, max))
+}
+
+// ---- Cargas ----
+
+export type EstadoRentabilidad =
+  | { tipo: 'cargando' }
+  | { tipo: 'incompleto' }
+  | { tipo: 'error' }
+  | { tipo: 'fecha'; mensaje: string }
+  | { tipo: 'listo'; informe: InformeRentabilidad; periodo: { desde: string; hasta: string } }
+
+export type EstadoMapa =
+  | { tipo: 'cargando' }
+  | { tipo: 'error' }
+  | { tipo: 'fecha'; mensaje: string }
+  | { tipo: 'listo'; mapa: MapaProductos; dias: 30 | 60 }
+
+/** 400 `datos_invalidos` con el texto del backend; todo lo demás (403, 500, sin conexión), un único error. */
+function fallo(e: unknown): { tipo: 'fecha'; mensaje: string } | { tipo: 'error' } {
+  if (e instanceof ErrorApi && e.estado === 400 && e.codigo === 'datos_invalidos') return { tipo: 'fecha', mensaje: e.message }
+  return { tipo: 'error' }
+}
+
+/** Carga con descarte de respuestas viejas; `reintentar` repite el último pedido; un período incompleto no pide. */
+export function crearCargaRentabilidad(opciones: {
+  pedir: (p: { desde: string; hasta: string }) => Promise<InformeRentabilidad>
+  alCambiar: (e: EstadoRentabilidad) => void
+  completo: (p: { desde: string; hasta: string }) => boolean
+}) {
+  let pedido = 0
+  let ultimo: { desde: string; hasta: string } | null = null
+
+  async function cargar(p: { desde: string; hasta: string }): Promise<void> {
+    const n = ++pedido
+    ultimo = p
+    if (!opciones.completo(p)) {
+      opciones.alCambiar({ tipo: 'incompleto' })
+      return
+    }
+    opciones.alCambiar({ tipo: 'cargando' })
+    try {
+      const informe = await opciones.pedir(p)
+      if (n === pedido) opciones.alCambiar({ tipo: 'listo', informe, periodo: p })
+    } catch (e) {
+      if (n === pedido) opciones.alCambiar(fallo(e))
+    }
+  }
+
+  return {
+    cargar,
+    async reintentar(): Promise<void> {
+      if (ultimo !== null) await cargar(ultimo)
+    },
+  }
+}
+
+export function crearCargaMapa(opciones: { pedir: (dias: 30 | 60) => Promise<MapaProductos>; alCambiar: (e: EstadoMapa) => void }) {
+  let pedido = 0
+  let ultimo: 30 | 60 | null = null
+
+  async function cargar(dias: 30 | 60): Promise<void> {
+    const n = ++pedido
+    ultimo = dias
+    opciones.alCambiar({ tipo: 'cargando' })
+    try {
+      const mapa = await opciones.pedir(dias)
+      if (n === pedido) opciones.alCambiar({ tipo: 'listo', mapa, dias })
+    } catch (e) {
+      if (n === pedido) opciones.alCambiar(fallo(e))
+    }
+  }
+
+  return {
+    cargar,
+    async reintentar(): Promise<void> {
+      if (ultimo !== null) await cargar(ultimo)
+    },
+  }
+}

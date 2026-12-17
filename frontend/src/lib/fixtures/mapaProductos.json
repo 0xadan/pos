@@ -1,0 +1,18 @@
+{
+  "_fuente": "Forma de GET /api/informes/mapa-productos: backend/internal/pos/adaptadores/http/rentabilidad.go (l. 104-150; productoMapaSalida) y umbrales de dominio/mapa_productos.go (l. 41-45). Un producto por categoría, uno SIN_CLASIFICAR y un Inmovilizado sin ventas.",
+  "dias": 30,
+  "desde": "2026-11-17",
+  "hasta": "2026-12-17",
+  "ticket_promedio_centavos": 450000,
+  "umbrales": { "margen_alto_pb": 2500, "margen_bajo_pb": 1500, "gancho_ticket_factor_pb": 10000, "frecuencia_corte_pb": 5000, "inmovilizado_alta_dias": 30 },
+  "productos": [
+    { "producto_id": 7, "nombre": "Queso cremoso", "categoria": "ESTRELLA", "tickets": 212, "monto_centavos": 68400000, "neta_centavos": 19836000, "margen_neto_pb": 2900, "ticket_promedio_centavos": 322641, "ganancia_tipo": "real", "comision_tipo": "real", "capital_parado_centavos": null, "capital_estimado": false },
+    { "producto_id": 9, "nombre": "Aceitunas verdes sueltas", "categoria": "ESTRELLA", "tickets": 96, "monto_centavos": 11520000, "neta_centavos": 4032000, "margen_neto_pb": 3500, "ticket_promedio_centavos": 120000, "ganancia_tipo": "estimada", "comision_tipo": "estimada", "capital_parado_centavos": null, "capital_estimado": false },
+    { "producto_id": 12, "nombre": "Gaseosa cola 2,25 L", "categoria": "GANCHO", "tickets": 150, "monto_centavos": 9000000, "neta_centavos": 1100000, "margen_neto_pb": 1222, "ticket_promedio_centavos": 60000, "ganancia_tipo": "real", "comision_tipo": "ninguna", "capital_parado_centavos": null, "capital_estimado": false },
+    { "producto_id": 20, "nombre": "Sal fina 500 g", "categoria": "INMOVILIZADO", "tickets": 0, "monto_centavos": 0, "neta_centavos": 0, "margen_neto_pb": 0, "ticket_promedio_centavos": 0, "ganancia_tipo": "real", "comision_tipo": "ninguna", "capital_parado_centavos": 250000, "capital_estimado": true },
+    { "producto_id": 21, "nombre": "Mermelada de durazno", "categoria": "INMOVILIZADO", "tickets": 2, "monto_centavos": 300000, "neta_centavos": 60000, "margen_neto_pb": 2000, "ticket_promedio_centavos": 150000, "ganancia_tipo": "real", "comision_tipo": "ninguna", "capital_parado_centavos": null, "capital_estimado": false },
+    { "producto_id": 30, "nombre": "Pan lactal", "categoria": "A_REVISAR", "tickets": 35, "monto_centavos": 295000, "neta_centavos": -4425, "margen_neto_pb": -150, "ticket_promedio_centavos": 8428, "ganancia_tipo": "real", "comision_tipo": "real", "capital_parado_centavos": null, "capital_estimado": false },
+    { "producto_id": 40, "nombre": "Producto nuevo", "categoria": "SIN_CLASIFICAR", "tickets": 1, "monto_centavos": 100000, "neta_centavos": 20000, "margen_neto_pb": 2000, "ticket_promedio_centavos": 100000, "ganancia_tipo": "real", "comision_tipo": "ninguna", "capital_parado_centavos": null, "capital_estimado": false }
+  ],
+  "avisos": []
+}

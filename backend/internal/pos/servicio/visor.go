@@ -31,6 +31,11 @@ type VisorTicket struct {
 	Estado        string          `json:"estado"`
 	Items         []VisorItem     `json:"items"`
 	TotalCentavos dinero.Centavos `json:"total_centavos"`
+	// DescuentoCentavos (≤ 0) y RecargoCentavos (≥ 0) suman las líneas AJUSTE activas (descuentos,
+	// ofertas, recargos y el recargo de cuotas), sin su descripción interna, para que el visor muestre
+	// «Descuento −$500» arriba del total: Σ items.importe + descuento + recargo = total.
+	DescuentoCentavos dinero.Centavos `json:"descuento_centavos"`
+	RecargoCentavos   dinero.Centavos `json:"recargo_centavos"`
 	// CobroQR es el cobro con QR abierto; el visor muestra «Escaneá el QR de la caja».
 	CobroQR *VisorQR `json:"cobro_qr"`
 }
@@ -63,7 +68,21 @@ func (s *Servicio) VistaVisor(ctx context.Context) (VisorTicket, error) {
 	if v.Estado == dominio.VentaEsperandoPago {
 		out.Estado = VisorEsperandoPago
 	}
+	// Las líneas suprimidas (cantidad 0) no se muestran; las AJUSTE van sumadas, sin descripción
+	// (pueden traer texto del cajero). SENA y ENVASE quedan como filas con su descripción.
 	for _, it := range v.Items {
+		if it.CantidadMilesimas <= 0 {
+			continue
+		}
+		if it.Tipo == dominio.ItemAjuste {
+			// RecalcularTotales ya sumó estas líneas con control de desborde.
+			if it.ImporteCentavos < 0 {
+				out.DescuentoCentavos += it.ImporteCentavos
+			} else {
+				out.RecargoCentavos += it.ImporteCentavos
+			}
+			continue
+		}
 		out.Items = append(out.Items, VisorItem{it.Descripcion, it.CantidadMilesimas, it.PrecioUnitarioCentavos, it.ImporteCentavos})
 	}
 	i, err := s.intentoActual(ctx)

@@ -145,6 +145,7 @@ type RevisionCostoSalida struct {
 	CostoAnterior    int64  `json:"costo_anterior_centavos"`
 	CostoNuevo       int64  `json:"costo_nuevo_centavos"`
 	SubaPB           *int64 `json:"suba_pb"`
+	VariacionPB      *int64 `json:"variacion_pb"`
 	VariacionGrande  bool   `json:"variacion_grande"`
 	FactorSospechoso bool   `json:"factor_sospechoso"`
 	AlertaCosto      bool   `json:"alerta_costo"`
@@ -167,7 +168,7 @@ func entero[T ~int64](v *T) *int64 {
 func SalidaRevisionCosto(r dominio.RevisionCosto) RevisionCostoSalida {
 	return RevisionCostoSalida{
 		ProductoID: r.ProductoID, CostoAnterior: int64(r.CostoAnterior), CostoNuevo: int64(r.CostoNuevo),
-		SubaPB: entero(r.SubaPB), VariacionGrande: r.VariacionGrande, FactorSospechoso: r.FactorSospechoso,
+		SubaPB: entero(r.SubaPB), VariacionPB: entero(r.VariacionPB), VariacionGrande: r.VariacionGrande, FactorSospechoso: r.FactorSospechoso,
 		AlertaCosto: r.AlertaCosto, MargenActualPB: entero(r.MargenActualPB), MargenObjetivoPB: int64(r.MargenObjetivoPB),
 		MargenBajo: r.MargenBajo, PrecioVigente: entero(r.PrecioVigente), PrecioSugerido: entero(r.PrecioSugerido),
 	}

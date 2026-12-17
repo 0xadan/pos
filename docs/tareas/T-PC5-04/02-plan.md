@@ -108,3 +108,58 @@ Mandan sobre lo de arriba cuando chocan.
 - ADR: un PNG subido con algún píxel transparente cuenta como «ya sin fondo»; `DELETE` deja el archivo en disco.
 
 Parada 1: APROBADO (Dueño delegado, vuelta 2, 2026-12-15).
+
+## Plan de pantalla (modo frontend, 2026-12-17)
+Estado: **aprobado** (Dueño delegado, 2026-12-17, vuelta 1). Condiciones: el precio del panel nunca se trunca (si no entra, parte en dos renglones, sin «…»; el e2e lo comprueba en 1366 y 1920); diferencias 1 y 5 anotadas en `ESTADO.md`; otra diferencia del panel de caja que no sea de datos va al Dueño. Manda el dibujo Almacén del mismo nombre (`../pos-rediseno/almacen/project/<Nombre>.dc.html`) con las decisiones de `diseno.md` y las del Dueño (2026-12-16). **No se toca el backend.** El `403 sin_permiso` (`permisos.Vedadas`) y el `429 tope_quitar_fondo` («Llegaste al tope de fondos quitados de hoy. Probá mañana.», `compras_ia/adaptadores/http/fondo.go`) ya están en main (T-PC6-13). Sin teclas nuevas ni cambios en `H`. **Riesgo: no alto** (sin dinero, cobros, fiscal ni migraciones).
+
+Restricciones del código:
+- (a) `api.pedir` solo manda JSON: se le suma aceptar un `Blob` (cuerpo crudo con su `Content-Type`); lo demás no cambia.
+- (b) La CSP dice `img-src 'self' data:`: nada de `blob:` en `<img>`; el `<video>` usa `srcObject`.
+- (c) `GET …/foto` ignora `?v=`: el «Antes» se copia como `data:` **antes** de pedir quitar fondo.
+- (d) La API no dice si la foto ya no tiene fondo (decisión 3 del Dueño): «✓ Sin fondo» se fija tras un 200 de quitar fondo o un `409 ya_sin_fondo` y se pierde al salir de la ficha.
+
+### Tanda 1: zona `pantalla-productos` (más `lib/api.ts`, aditivo)
+| Archivo | Cambio |
+| :--- | :--- |
+| `src/lib/api.ts` | `cuerpo instanceof Blob` → `body` crudo y `Content-Type = cuerpo.type \|\| 'application/octet-stream'`. |
+| `src/lib/productosApi.ts` | `Producto.fotoUrl: string \| null` (`foto_url`; si no es una ruta propia `/api/productos/<id>/foto…`, `null`). |
+| `src/lib/fotosApi.ts` (nuevo) | `subir(id, blob)`, `quitarFondo(id)` → `{fotoUrl, formato, ancho, alto}`; `quitar(id)` (`DELETE`); `copiarComoDataURL(fotoUrl)` → `data:` o `null`. |
+| `src/lib/fotoProducto.ts` (nuevo, puro) | `estadoTarjetaFoto({fotoUrl, esDueno, esperando, sinFondo, tope})`: botones visibles/deshabilitados, línea de Google o aviso de tope. `avisoDeErrorFoto(e)` → `{tono, texto}` (`ya_sin_fondo`/`quitando_fondo` en `info`, el resto `error` con el mensaje del backend tal cual; sin conexión y genérico con los mensajes existentes). `efectoError(codigo)` → `sinFondo` / `tope`. |
+| `src/lib/webcam.ts` (nuevo) | `abrirCamara()` → `{stream}` o `{error:'sin_camara'}` (sin `mediaDevices`, `NotFoundError`, `NotAllowedError`, `NotReadableError`); `capturarJPEG(video)` → `toBlob('image/jpeg', 0.9)`; `detener(stream)`. |
+| `src/components/productos/FotoProducto.svelte` (nuevo) | Tarjeta «Foto» (300 px, arriba del historial): miniatura o «Sin foto»; «Subir foto» (`accept=".jpg,.png"`), «Sacar con la webcam»; con foto, «Quitar fondo» (solo Dueño) y «Quitar foto» (peligro secundario) + línea «Quitar fondo manda la foto a Google.»; espera azul «Quitando el fondo…» / «Puede tardar 45 segundos.» con los 4 botones deshabilitados; «✓ Sin fondo»; tope ámbar en lugar de la línea, sin reintentar solo; `<img>` con error → «Sin foto». Botones de 44 px. |
+| `src/components/productos/ModalWebcam.svelte` (nuevo) | 640×460, vista 4:3, «Sacar» sube y cierra; sin cámara: panel «!» «No se encontró la cámara» con «Reintentar» y «Subir foto». Al cerrar siempre `detener`. |
+| `src/components/productos/ModalAntesDespues.svelte` (nuevo) | «Fondo quitado», «Antes»/«Después», «Listo». Sin «Antes» (`null`) no se abre. |
+| `src/components/productos/ModalQuitarFoto.svelte` (nuevo) | «¿Quitar la foto?» con la foto, Cancelar y «Quitar foto» rojo lleno. |
+| `src/components/productos/FormProducto.svelte` | Solo en la ficha (`id !== null`): columna de 300 px con `FotoProducto` arriba y `HistorialPrecio` abajo; `FotoProducto` fuera del `fieldset disabled` del Cajero; aviso con `AvisoGestion` arriba con ✕; actualiza `producto.fotoUrl`. Alta y modal de caja sin cambios. |
+
+`data-testid`: `foto-producto`, `foto-miniatura`, `foto-vacia`, `foto-subir`, `foto-archivo`, `foto-webcam`, `foto-quitar-fondo`, `foto-quitar`, `foto-aviso-google`, `foto-esperando`, `foto-tope`, `foto-aviso`, `modal-webcam`, `webcam-sacar`, `webcam-sin-camara`, `modal-antes-despues`, `foto-antes`, `foto-despues`, `modal-quitar-foto`. Lector (RN-15): con los modales abiertos `hayOtroDialogo()` de `Productos.svelte` ya ignora la lectura con sonido de error.
+
+Pruebas que fallan primero (todas con `// RF-56`):
+- Vitest: `api.test.ts` (Blob crudo, sin tipo → octet-stream, objeto igual que hoy); `fotosApi.test.ts` (rutas, 200, cada error del contrato como `ErrorApi`: 413, 400 ×2, 500, 409 ×6, 502 ×2, 503, 403, 429; `copiarComoDataURL`); `fotoProducto.test.ts` (tabla de estados y `avisoDeErrorFoto` con texto exacto y tono); `webcam.test.ts`; `productosApi.test.ts` (`fotoUrl`).
+- `e2e/productos-foto.spec.ts` (backend real, `POS_LLM=falso`): vacía → subir PNG; quitar fondo (clave cargada por API con PIN y borrada al final; `page.route` demorando 1 s para ver la espera) → antes/después → «✓ Sin fondo»; recargar y 409 `ya_sin_fondo`; quitar foto (cancelar y confirmar); 413 y WebP reales; 503, 429 (un solo pedido) y 403 con `page.route`; Cajero sin «Quitar fondo»; capturas 1366×768; limpia sus fotos.
+- `e2e/productos-foto-webcam.spec.ts`: Chromium con cámara falsa (`launchOptions` en el archivo, sin tocar `playwright.config.ts`): «Sacar» sube un JPEG; `getUserMedia` rechazado → `webcam-sin-camara`, «Reintentar» y «Subir foto».
+
+### Tanda 2: zona `caja` (`lib/panel.ts`, `components/caja/BotonProducto.svelte`, `components/PanelGenericos.svelte`)
+- `lib/panel.ts`: `ProductoPanel.fotoUrl` con la misma regla. `lib/panelFotos.ts` (nuevo, puro): `pestanaConFotos(productos)` por pestaña (incluida «Más usados»).
+- `PanelGenericos.svelte`: sale la prop sin uso `fotosPorProducto`; pasa `conFotos`; con fotos, filas de altura fija del dibujo; sin fotos, como hoy.
+- `BotonProducto.svelte`: con `conFotos`, miniatura de 40 px a la izquierda y PLU debajo del nombre; sin foto, hueco con fondo `fondo`; `<img>` con error → hueco; `alt=""`, `draggable=false`, el botón sigue con `tabindex=-1` y `mousedown` sin foco (RN-15). Sin `conFotos`, idéntico a hoy.
+- Vitest: `panel.test.ts`, `panelFotos.test.ts`, `BotonProducto` con `svelte/server` (con foto, hueco, sin `conFotos` = HTML de hoy).
+- `e2e/caja-pesables-foto.spec.ts` (RF-56, RF-63): alturas iguales, PLU debajo, hueco, clic abre el recuadro de pesable sin tono de error, pestaña sin fotos como hoy; capturas `CajaPesablesFoto` y `CajaPesablesFoto1920`; borra sus fotos. `caja-pesables` y `caja-diseno*` se corren sin cambios.
+
+### Diferencias deliberadas contra el dibujo
+1. `ProductoFotoCajero`/`SinPermiso` muestran «Guardar» y «Dar de baja» al Cajero: se mantiene la ficha de solo lectura del Cajero (T-PC4-02); solo la tarjeta Foto es operable.
+2. Menú lateral, insignias y fotos de ejemplo dependen de los datos.
+3. Tras recargar, «Quitar fondo» vuelve a habilitarse hasta que el 409 lo marca (restricción d).
+4. Foto faltante en disco: «Sin foto» o hueco (no dibujado).
+5. Precio en 1920: manda el dibujo Almacén (un renglón sin cortar).
+6. Lo que encuentre el comparador se corrige o se anota en `ESTADO.md`.
+
+### Riesgos
+- `getUserMedia` en Tauri (WebKitGTK) puede negar la cámara: queda el panel «sin cámara» con «Subir foto». No bloquea el cierre.
+- El «Antes» en `data:` ocupa hasta ~7 MB mientras el modal está abierto.
+
+### Verificación por tanda y revisores
+- Por tanda: `make test-frontend` y `make test-e2e SPEC="<specs tocadas>"`. Al cierre: `make test`, `make lint` y `make test-e2e` completo.
+- Comparación lado a lado de los 16 dibujos (14 `ProductoFoto*`, 2 `CajaPesablesFoto*`).
+- Zonas: tanda 1 `pantalla-productos`, tanda 2 `caja`.
+- Revisores: alcance, caja, pruebas, disenador (comparación), verificador.

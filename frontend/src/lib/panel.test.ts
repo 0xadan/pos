@@ -236,6 +236,7 @@ describe('panel API: GET /api/caja/panel', () => {
           rubroId: 3,
           rubroNombre: 'Panadería',
           activo: true,
+          fotoUrl: null,
         },
         {
           posicion: 2,
@@ -251,6 +252,7 @@ describe('panel API: GET /api/caja/panel', () => {
           rubroId: 2,
           rubroNombre: 'Fiambrería',
           activo: true,
+          fotoUrl: null,
         },
         {
           posicion: 3,
@@ -266,6 +268,7 @@ describe('panel API: GET /api/caja/panel', () => {
           rubroId: 1,
           rubroNombre: 'Almacén',
           activo: true,
+          fotoUrl: null,
         },
         {
           posicion: 4,
@@ -281,6 +284,7 @@ describe('panel API: GET /api/caja/panel', () => {
           rubroId: 2,
           rubroNombre: 'Fiambrería',
           activo: false,
+          fotoUrl: null,
         },
       ],
       categorias: [
@@ -305,6 +309,7 @@ describe('panel API: GET /api/caja/panel', () => {
               rubroId: 2,
               rubroNombre: 'Fiambrería',
               activo: true,
+              fotoUrl: null,
             },
             {
               posicion: null,
@@ -320,6 +325,7 @@ describe('panel API: GET /api/caja/panel', () => {
               rubroId: 2,
               rubroNombre: 'Fiambrería',
               activo: true,
+              fotoUrl: null,
             },
           ],
         },
@@ -344,6 +350,7 @@ describe('panel API: GET /api/caja/panel', () => {
               rubroId: 1,
               rubroNombre: 'Almacén',
               activo: true,
+              fotoUrl: null,
             },
           ],
         },
@@ -456,5 +463,34 @@ describe('panel API: GET /api/caja/ticket/codigo/{codigo}', () => {
       expect(e.codigo).toBe('datos_invalidos')
     }
     expect(fNoLlamar).not.toHaveBeenCalled()
+  })
+})
+
+// RF-56, RF-63: foto_url de cada botón del panel (solo rutas propias; si no, null).
+describe('panel API: foto_url de los botones', () => {
+  const base = PANEL_JSON.mas_usados[0]
+  function conFoto(valor: unknown): ReturnType<typeof fetchFalso> {
+    return fetchFalso(respuesta(200, { ...PANEL_JSON, mas_usados: [{ ...base, foto_url: valor }], categorias: [] }))
+  }
+
+  it('acepta la ruta propia con y sin ?v=', async () => {
+    const a = await cliente(conFoto('/api/productos/2/foto')).obtener()
+    expect(a.masUsados[0].fotoUrl).toBe('/api/productos/2/foto')
+    const b = await cliente(conFoto('/api/productos/2/foto?v=ab12')).obtener()
+    expect(b.masUsados[0].fotoUrl).toBe('/api/productos/2/foto?v=ab12')
+  })
+
+  it.each([undefined, null, '', 'https://ejemplo.com/a.png', '//ejemplo.com/api/productos/2/foto', '/api/productos/x/foto', 'data:image/png;base64,AA', 7])(
+    'cualquier otra cosa (%s) es null',
+    async (valor) => {
+      const r = await cliente(conFoto(valor)).obtener()
+      expect(r.masUsados[0].fotoUrl).toBeNull()
+    },
+  )
+
+  it('también en las categorías', async () => {
+    const cat = { ...PANEL_JSON.categorias[0], productos: [{ ...PANEL_JSON.categorias[0].productos[0], foto_url: '/api/productos/1/foto?v=z9' }] }
+    const r = await cliente(fetchFalso(respuesta(200, { ...PANEL_JSON, categorias: [cat] }))).obtener()
+    expect(r.categorias[0].productos[0].fotoUrl).toBe('/api/productos/1/foto?v=z9')
   })
 })

@@ -1,0 +1,29 @@
+{
+  "_origen": "Salida de GET /api/ofertas/{id}/publicacion que afirma TestRun_PublicacionOferta (backend/cmd/server/ofertas_publicacion_test.go): oferta BORRADOR de HU-11.",
+  "oferta_id": 1,
+  "titulo": "2 Yogures Tregar 900ml a $3.500",
+  "tipo": "CANTIDAD",
+  "estado": "BORRADOR",
+  "vigente": false,
+  "precio_centavos": 350000,
+  "cantidad_minima": 2,
+  "descuento_centavos": null,
+  "descuento_pb": null,
+  "precio_normal_centavos": 380000,
+  "precio_oferta_centavos": 350000,
+  "vigencia_desde": "2030-12-18T03:00:00.000Z",
+  "vigencia_hasta": "2030-12-21T02:59:59.999Z",
+  "vigencia_texto": "Válido del 18/12 al 20/12.",
+  "publicada_en": null,
+  "items": [
+    {
+      "producto_id": 1,
+      "nombre": "Tregar Yogur Bebible 900ml",
+      "tipo_producto": "NORMAL",
+      "cantidad_milesimas": 1000,
+      "rol": "ITEM",
+      "foto_url": "/api/productos/1/foto?v=1"
+    }
+  ],
+  "texto_propuesto": "¡Oferta! 2 Yogures Tregar 900ml a $3.500\nVálido del 18/12 al 20/12."
+}

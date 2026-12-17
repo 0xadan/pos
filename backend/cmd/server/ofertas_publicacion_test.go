@@ -115,7 +115,7 @@ func TestRun_PublicacionOferta(t *testing.T) {
 		p.VigenciaTexto != "Válido del 18/12 al 20/12." || p.PublicadaEn != nil {
 		t.Errorf("vigencia/publicada_en = %s", b)
 	}
-	if p.TextoPropuesto != "¡Oferta! 2 Yogures Tregar 900ml a $3.500\n2 Tregar Yogur Bebible 900ml por $3.500.\nVálido del 18/12 al 20/12." {
+	if p.TextoPropuesto != "¡Oferta! 2 Yogures Tregar 900ml a $3.500\nVálido del 18/12 al 20/12." {
 		t.Errorf("texto_propuesto = %q", p.TextoPropuesto)
 	}
 	if len(p.Items) != 1 || p.Items[0].ProductoID != yogur || p.Items[0].CantidadMilesimas != 1000 || p.Items[0].Rol != "ITEM" ||

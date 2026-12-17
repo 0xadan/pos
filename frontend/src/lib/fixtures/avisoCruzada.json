@@ -1,0 +1,17 @@
+{
+  "_fuente": "Forma de avisoSalida (backend/internal/pos/adaptadores/http/ofertas.go l. 10-25) con los valores de TestEscenarioCruzadaConPiso (backend/cmd/server/ofertas_test.go l. 263-300): oferta cruzada, 4 hamburguesas + pan, complemento PESABLE de 100 g con PLU 101 y $300 menos, sin mostrar.",
+  "aviso": {
+    "oferta_id": 21,
+    "titulo": "Hamburguesa + pan: 100 g de cheddar con $300 menos",
+    "texto": "Con 4 hamburguesas y pan, 100 g de cheddar con $300 menos.",
+    "descuento_centavos": 30000,
+    "ya_mostrado": false,
+    "complemento": {
+      "producto_id": 33,
+      "nombre": "Cheddar",
+      "tipo": "PESABLE",
+      "plu": 101,
+      "cantidad_milesimas": 100
+    }
+  }
+}
