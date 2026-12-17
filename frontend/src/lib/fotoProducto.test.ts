@@ -1,0 +1,105 @@
+// RF-56 (T-PC5-04, tanda 1): lógica pura de la tarjeta «Foto» de la ficha (qué botones se ven, cuáles quedan
+// deshabilitados, qué línea va debajo) y los avisos de error.
+import { describe, expect, it } from 'vitest'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
+import { avisoDeErrorFoto, efectoError, estadoTarjetaFoto, type EntradaTarjetaFoto } from './fotoProducto'
+
+const FOTO = '/api/productos/12/foto?v=ab12'
+const base: EntradaTarjetaFoto = { fotoUrl: FOTO, esDueno: true, esperando: false, sinFondo: false, tope: false }
+const con = (c: Partial<EntradaTarjetaFoto>): EntradaTarjetaFoto => ({ ...base, ...c })
+
+describe('estadoTarjetaFoto', () => {
+  it('sin foto: solo subir y webcam; sin Quitar fondo, Quitar foto ni línea de Google', () => {
+    const e = estadoTarjetaFoto(con({ fotoUrl: null }))
+    expect(e.tieneFoto).toBe(false)
+    expect(e.subir).toEqual({ visible: true, deshabilitado: false })
+    expect(e.webcam).toEqual({ visible: true, deshabilitado: false })
+    expect(e.quitarFondo.visible).toBe(false)
+    expect(e.quitar.visible).toBe(false)
+    expect(e.lineaGoogle).toBe(false)
+    expect(e.avisoTope).toBe(false)
+  })
+
+  it('con foto, Dueño: los cuatro botones habilitados y la línea de Google', () => {
+    const e = estadoTarjetaFoto(base)
+    expect(e.tieneFoto).toBe(true)
+    expect(e.quitarFondo).toEqual({ visible: true, deshabilitado: false, texto: 'Quitar fondo' })
+    expect(e.quitar).toEqual({ visible: true, deshabilitado: false })
+    expect(e.lineaGoogle).toBe(true)
+    expect(e.espera).toBe(false)
+  })
+
+  it('con foto, Cajero: sin Quitar fondo ni línea de Google ni aviso de tope', () => {
+    const e = estadoTarjetaFoto(con({ esDueno: false, tope: true }))
+    expect(e.quitarFondo.visible).toBe(false)
+    expect(e.lineaGoogle).toBe(false)
+    expect(e.avisoTope).toBe(false)
+    expect(e.subir.visible && e.webcam.visible && e.quitar.visible).toBe(true)
+  })
+
+  it('esperando: los cuatro botones deshabilitados, fila de espera y sin línea de Google', () => {
+    const e = estadoTarjetaFoto(con({ esperando: true }))
+    expect(e.espera).toBe(true)
+    expect(e.subir.deshabilitado && e.webcam.deshabilitado && e.quitarFondo.deshabilitado && e.quitar.deshabilitado).toBe(true)
+    expect(e.lineaGoogle).toBe(false)
+  })
+
+  it('ya sin fondo: «✓ Sin fondo» deshabilitado y se va la línea de Google', () => {
+    const e = estadoTarjetaFoto(con({ sinFondo: true }))
+    expect(e.quitarFondo).toEqual({ visible: true, deshabilitado: true, texto: '✓ Sin fondo' })
+    expect(e.lineaGoogle).toBe(false)
+    expect(e.quitar.deshabilitado).toBe(false)
+  })
+
+  it('tope: Quitar fondo deshabilitado y el aviso ámbar ocupa el lugar de la línea', () => {
+    const e = estadoTarjetaFoto(con({ tope: true }))
+    expect(e.quitarFondo).toEqual({ visible: true, deshabilitado: true, texto: 'Quitar fondo' })
+    expect(e.avisoTope).toBe(true)
+    expect(e.lineaGoogle).toBe(false)
+  })
+})
+
+function api(codigo: string, mensaje: string, estado: number): ErrorApi {
+  return new ErrorApi(codigo, mensaje, estado)
+}
+
+describe('avisoDeErrorFoto', () => {
+  it.each([
+    ['ya_sin_fondo', 'Esta foto ya no tiene fondo.', 409],
+    ['quitando_fondo', 'Ya se está quitando el fondo de esta foto.', 409],
+  ])('%s va en tono info con el mensaje del backend', (codigo, mensaje, estado) => {
+    expect(avisoDeErrorFoto(api(codigo, mensaje, estado))).toEqual({ tono: 'info', texto: mensaje })
+  })
+
+  it.each([
+    ['foto_muy_grande', 'La foto pesa más de 5 MB. Elegí una más liviana.', 413],
+    ['foto_invalida', 'La imagen no se pudo leer. Usá una foto JPG o PNG.', 400],
+    ['foto_dimensiones', 'La foto es muy grande: hasta 4096 píxeles por lado.', 400],
+    ['foto_no_guardada', 'No se pudo guardar la foto. Probá de nuevo.', 500],
+    ['ia_no_disponible', 'No se pudo conectar con la IA. Probá más tarde.', 503],
+    ['ia_clave_rechazada', 'La IA rechazó la clave. Revisala en Configuración.', 502],
+    ['foto_cambio', 'La foto cambió mientras se quitaba el fondo. Probá de nuevo.', 409],
+    ['sin_permiso', 'Solo el Dueño puede hacer esto.', 403],
+  ])('%s va en tono error con el mensaje del backend tal cual', (codigo, mensaje, estado) => {
+    expect(avisoDeErrorFoto(api(codigo, mensaje, estado))).toEqual({ tono: 'error', texto: mensaje })
+  })
+
+  it('el tope no va en el aviso de arriba: lo muestra la tarjeta', () => {
+    expect(avisoDeErrorFoto(api('tope_quitar_fondo', 'Llegaste al tope de fondos quitados de hoy. Probá mañana.', 429))).toBeNull()
+  })
+
+  it('sin conexión y errores que no son de la API usan los mensajes de siempre', () => {
+    expect(avisoDeErrorFoto(api('sin_conexion', 'lo que sea', 0))).toEqual({ tono: 'error', texto: MENSAJE_SIN_CONEXION })
+    expect(avisoDeErrorFoto(new Error('raro'))).toEqual({ tono: 'error', texto: MENSAJE_GENERICO })
+    expect(avisoDeErrorFoto('x')).toEqual({ tono: 'error', texto: MENSAJE_GENERICO })
+  })
+})
+
+describe('efectoError', () => {
+  it('ya_sin_fondo marca sinFondo; tope_quitar_fondo marca tope; el resto, nada', () => {
+    expect(efectoError('ya_sin_fondo')).toBe('sinFondo')
+    expect(efectoError('tope_quitar_fondo')).toBe('tope')
+    expect(efectoError('ia_no_disponible')).toBeNull()
+    expect(efectoError('quitando_fondo')).toBeNull()
+  })
+})
