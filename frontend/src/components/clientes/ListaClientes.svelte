@@ -200,7 +200,7 @@
 {#if filtro === 'deuda' && errorDeudores}
   <AvisoGestion tono="error" texto={MENSAJE_ERROR_DEUDORES} testid="deudores-error">
     {#snippet accion()}
-      <button type="button" class="boton-fila border-current! bg-superficie font-bold" onclick={() => void cargar()}>Reintentar</button>
+      <button type="button" class="boton-fila border-current! bg-superficie font-bold text-error-texto!" onclick={() => void cargar()}>Reintentar</button>
     {/snippet}
   </AvisoGestion>
 {:else if filtro === 'deuda'}
@@ -225,13 +225,13 @@
       {@const wa = urlWhatsAppRecordatorio(d.cliente.telefono, d.cliente.nombre, d.cliente.saldoCentavos, a?.vencidoCentavos)}
       <FilaGestion columnas={COLUMNAS_DEUDA} testid="deudor-fila" etiqueta={d.cliente.nombre} onElegir={() => abrir(d.cliente.id)}>
         <span role="cell" class="celda-gestion flex min-h-[4em] flex-col justify-center leading-[1.3]">
-          <span class="block truncate font-semibold">{d.cliente.nombre}</span>
-          {#if d.cliente.telefono}<span class="block truncate text-[0.875em] text-tinta-2">{d.cliente.telefono}</span>{/if}
+          <span class="block truncate text-[1.0625em] font-semibold">{d.cliente.nombre}</span>
+          {#if d.cliente.telefono}<span class="block truncate text-[0.875em] font-bold text-tinta-2">{d.cliente.telefono}</span>{/if}
         </span>
         <span role="cell" data-testid="deudor-saldo" class="celda-gestion text-right text-[1.125em] font-extrabold tabular-nums">{formatearPantalla(d.cliente.saldoCentavos)}</span>
-        <span role="cell" data-testid="deudor-tramo-0-30" class="celda-gestion text-right tabular-nums">{celdaTramo(a?.tramo0a30Centavos ?? null)}</span>
-        <span role="cell" data-testid="deudor-tramo-31-60" class="celda-gestion text-right tabular-nums">{celdaTramo(a?.tramo31a60Centavos ?? null)}</span>
-        <span role="cell" data-testid="deudor-tramo-mas-60" class="celda-gestion text-right tabular-nums">{celdaTramo(a?.tramoMas60Centavos ?? null)}</span>
+        <span role="cell" data-testid="deudor-tramo-0-30" class="celda-gestion text-right tabular-nums{celdaTramo(a?.tramo0a30Centavos ?? null) === '—' ? ' text-tinta-3' : ''}">{celdaTramo(a?.tramo0a30Centavos ?? null)}</span>
+        <span role="cell" data-testid="deudor-tramo-31-60" class="celda-gestion text-right tabular-nums{celdaTramo(a?.tramo31a60Centavos ?? null) === '—' ? ' text-tinta-3' : ''}">{celdaTramo(a?.tramo31a60Centavos ?? null)}</span>
+        <span role="cell" data-testid="deudor-tramo-mas-60" class="celda-gestion text-right tabular-nums{celdaTramo(a?.tramoMas60Centavos ?? null) === '—' ? ' text-tinta-3' : ''}">{celdaTramo(a?.tramoMas60Centavos ?? null)}</span>
         <span role="cell" data-testid="deudor-vencido" class="celda-gestion text-right tabular-nums">
           {#if venc !== null}<Insignia tono="aviso" texto={venc} />{:else}<span class="text-tinta-3">—</span>{/if}
         </span>

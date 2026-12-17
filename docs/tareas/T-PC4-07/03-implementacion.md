@@ -69,3 +69,6 @@ Desvíos del plan:
 5. En las capturas de Deudores, las tarjetas muestran los números de la base de e2e, no los del dibujo (diferencia 1 del plan).
 6. Ruta del error de plazo: debajo de la grilla, en las dos columnas (como `ClienteEditarPlazoError`).
 7. Pendiente para el comparador (`disenador`): el modal de cliente usa los tamaños de campo de `campo-chico` y no los 56 px del dibujo de plazo.
+Correcciones de la comparación (tanda 1): nombre del deudor 17 px/600, teléfono 14 px/700, «—» de los tramos en `tinta-3`, «Reintentar» en `error-texto` con borde currentColor y borde de 2 px en el plazo con error (el alto de 56 px ya era el de los demás campos).
+Capturas rehechas con `animations: 'disabled'`, mouse fuera, tarjetas mockeadas ($44.071,50 / 6 / 48, solo en las capturas), DeudoresFiltro con 30 días + mayor saldo (Rosa, María, Juan, Carlos) y DeudoresError sin filtro de días.
+Verde otra vez: 3746 pruebas de Vitest y 17 e2e de las tres specs; la spec temporal de capturas se borró.

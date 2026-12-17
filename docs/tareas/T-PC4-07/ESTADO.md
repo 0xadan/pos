@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (clientes) |
-| Próximo paso | Tanda 1: pruebas rojas (qa-pruebas) y luego dev-frontend |
+| Fase actual | F3 — tanda 1 hecha; esperando zona caja (T-PC4-02) |
+| Próximo paso | Tanda 2 (insignia en la banda del cliente, zona caja) y tanda 3 (plazo en Opciones, zona pantalla-configuracion, hoy de T-PC4-03): pruebas rojas con qa-pruebas según 02-plan.md «Plan de pantalla», dev-frontend, comparación de CajaClienteVencido y ConfigOpcionesPlazo; después F4 completa, F5 (make test, lint, test-e2e) y cierre |
 | Plan aprobado | sí (Dueño delegado, vuelta 2; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e |
 | Etapa | PC-4 |
@@ -14,7 +14,7 @@
 | Revisores previstos | revisor-alcance, revisor-caja, revisor-pruebas, disenador (trabajo C, comparación), verificador |
 
 ## Preguntas abiertas
-- (ninguna)
+- Diferencia fuera de alcance (nota en «Para el Dueño»): el marco de gestión (BarraGestion, CabeceraGestion, .boton-gestion-primario, AvisoGestion) sigue en Mostrador; es compartido y no lo toca esta tarea.
 
 ## Decisiones tomadas en la tarea
 - Texto wa.me del recordatorio con vencido aprobado (Dueño delegado): «Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.»
@@ -27,3 +27,5 @@
 | 2026-12-15 | Claude Code (carril c1) | F3-F7 | Pruebas, backend, revisión (1 ronda), docs, make test/lint verdes; integrada |
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F2 | Retomada en modo frontend; zona pantalla-clientes tomada; caja (T-PC4-02) y pantalla-configuracion (T-PC4-03) ocupadas: tandas 2 y 3 esperan |
 | 2026-12-17 | Claude Code (carril c3) | F2 | Plan de pantalla aprobado (Dueño delegado, CAMBIOS → 3 puntos aplicados, aprobado sin otra vuelta; texto wa.me aprobado). Abogado del diablo: 8 puntos aplicados (plan v2) |
+| 2026-12-17 | Claude Code (carril c3) | F3 | Tanda 1 verde: Vitest 3746, e2e de 3 specs 17/17. Comparación (disenador, fable) contra almacen/: 6 correcciones aplicadas. Capturas en $TMPDIR (se pierden; rehacer en la comparación final) |
+| 2026-12-17 | Claude Code (carril c3) | F3 | Espera zona caja (T-PC4-02); después necesita pantalla-configuracion (T-PC4-03) |

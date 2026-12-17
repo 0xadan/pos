@@ -157,7 +157,7 @@
       <input
         id="cli-plazo"
         bind:value={plazo}
-        class="{CAMPO} text-right {errorPlazo ? 'border-error!' : ''}"
+        class="{CAMPO} text-right {errorPlazo ? 'border-2! border-error!' : ''}"
         type="text"
         inputmode="numeric"
         autocomplete="off"
