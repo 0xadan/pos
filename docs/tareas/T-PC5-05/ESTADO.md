@@ -4,7 +4,7 @@
 | :--- | :--- |
 | Fase actual | F7 — cerrada |
 | Próximo paso | — (integrar a main) |
-| Plan aprobado | sí (Dueño delegado, 2026-12-17, sin cambios; 4 observaciones anotadas) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-17, sin cambios; 4 observaciones anotadas) · Cierre: APROBADO (Dueño delegado, 2026-12-17) |
 | Commit base | 6eedd0a1 |
 | Etapa | PC-5 |
 | Modo | frontend (nivel 4, carril c1, motor claude) |
@@ -30,3 +30,4 @@
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Tanda 1 (pantalla): vista, store, lib y Vitest; make test-frontend verde (4102) |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Tanda 2: e2e `visor-cliente.spec.ts` 3/3; flag encendido en la config del backend e2e (`servidor.sh`), apagado simulado con 404 |
 | 2026-12-17 | Claude Code (carril c1, motor claude) | F4-F5 | Revisores (alcance, caja, pruebas, dinero) + disenador; ronda 1 corregida; e2e completo 546/546 |
+| 2026-12-17 | Dueño delegado (fable) | F7 | Cierre APROBADO, sin cambios; tilde en el plan |
