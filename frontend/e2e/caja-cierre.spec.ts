@@ -81,6 +81,8 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  cerrarTurnoPorAPI,
+  turnoAbiertoId,
   esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,
   FRASE_BACKUP_E2E, LABEL_FRASE_BACKUP, TITULO_ARQUEO, TITULO_CIERRE_Z, TITULO_DECLARACION,
   BOTON_NUEVO_PROVEEDOR, LABEL_FONDO_FIJO, LABEL_IMPORTE, TITULO_ABRIR_TURNO, TITULO_MOVIMIENTO, TITULO_PAGO_PROVEEDOR, TITULO_REIMPRIMIR_CIERRE,
@@ -196,29 +198,6 @@ async function limpiarEstadoCaja(page: Page): Promise<void> {
     await limpiarTicketSiExiste(page)
     await page.request.post('/api/caja/ticket/cliente', { headers: { Origin: ORIGEN }, data: { cliente_id: null } })
   }
-}
-
-async function turnoAbiertoId(page: Page): Promise<number | null> {
-  const r = await page.request.get('/api/caja/turno')
-  expect(r.status()).toBe(200)
-  const data = (await r.json()) as { turno: null | { id: number } }
-  return data.turno?.id ?? null
-}
-
-/** Cierra por API el turno abierto (si hay) con el contado igual al esperado. */
-async function cerrarTurnoPorAPI(page: Page): Promise<void> {
-  if ((await turnoAbiertoId(page)) === null) return
-  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
-    headers: { Origin: ORIGEN },
-    data: { contado_efectivo_centavos: 0 },
-  })
-  expect(pv.status(), await pv.text()).toBe(200)
-  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
-  const z = await page.request.post(RUTA_CIERRE_Z, {
-    headers: { Origin: ORIGEN },
-    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
-  })
-  expect(z.status(), await z.text()).toBe(200)
 }
 
 /** Cierra el turno que haya y abre uno nuevo con `fondoCentavos`; caja lista en Escaneo. */

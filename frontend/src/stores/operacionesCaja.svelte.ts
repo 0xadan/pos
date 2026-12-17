@@ -25,6 +25,7 @@ import type { CobroCaja } from './cobroCaja.svelte'
 import type { EntradaCaja } from './entradaCaja.svelte'
 import { espera } from './espera.svelte'
 import type { ModalesCaja } from './modalesCaja.svelte'
+import { notasTurno } from './notasTurno.svelte'
 import { ticket } from './ticket.svelte'
 import { turno } from './turno.svelte'
 
@@ -85,7 +86,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
     errorFondo = null
     try {
-      await turno.abrir(v.centavos)
+      notasTurno.alAbrirTurno(await turno.abrir(v.centavos))
       modales.fondoAbierto = false
     } catch (e) {
       const r = resolverErrorFondo(e)

@@ -1,11 +1,13 @@
 <script lang="ts">
   // Banda única de avisos de la caja (T-DIS-02, tanda 3). Muestra solo el aviso de mayor prioridad
-  // (QR > error de código > impresora > tope > reimpresión > informativos, lib/avisosCaja); los demás
+  // (QR > error de código > impresora > tope > reimpresión > informativos > nota del turno, lib/avisosCaja); los demás
   // quedan pendientes y aparecen apenas se resuelve o se cierra el prioritario. Los data-testid y los
   // textos son los de siempre. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import AvisoTope from '../AvisoTope.svelte'
+  import AvisoNota from './AvisoNota.svelte'
+  import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
@@ -26,6 +28,7 @@
     mensajeReimpresion,
     avisoCaja,
     sinPermiso = false,
+    nota = null,
     onCambiarOperador,
     onCerrarSinPermiso,
     onCrearProducto,
@@ -34,6 +37,10 @@
     onEntendidoQR,
     onCerrarNoCobrado,
     onCerrarAvisoCaja,
+    onHechaNota,
+    onVerNotas,
+    onCerrarNota,
+    onCerrarErrorNota,
   }: {
     modalAbierto: boolean
     /** Dentro de la columna de productos el hueco lo da el `gap` (lienzo CajaError: 14 px). */
@@ -49,6 +56,8 @@
     avisoCaja: string | null
     /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
     sinPermiso?: boolean
+    /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
+    nota?: { notas: NotaTurno[]; error: string | null } | null
     onCambiarOperador?: () => void
     onCerrarSinPermiso?: () => void
     onCrearProducto: () => void
@@ -57,6 +66,10 @@
     onEntendidoQR: (intentoId: number) => void
     onCerrarNoCobrado: () => void
     onCerrarAvisoCaja: () => void
+    onHechaNota?: (id: number) => void
+    onVerNotas?: () => void
+    onCerrarNota?: () => void
+    onCerrarErrorNota?: () => void
   } = $props()
 
   // Recordatorio de tope (RF-70): se descarta con «Entendido» por turno y vencimiento; no se muestra hasta
@@ -98,6 +111,7 @@
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
     if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
+    if (nota && nota.notas.length > 0) l.push({ tipo: 'nota' })
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
@@ -109,6 +123,7 @@
     tope: 'tope',
     reimpresion: 'reimpresión',
     informativo: 'informativo',
+    nota: 'nota del turno',
   }
   const textoOcultos = $derived.by(() => {
     const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
@@ -218,6 +233,15 @@
           {avisoCaja} <span class="text-base font-normal">Cerrar (Esc)</span>
         </button>
       </div>
+    {:else if actual === 'nota' && nota}
+      <AvisoNota
+        notas={nota.notas}
+        error={nota.error}
+        onHecha={(id) => onHechaNota?.(id)}
+        onVerTodas={() => onVerNotas?.()}
+        onCerrar={() => onCerrarNota?.()}
+        onCerrarError={() => onCerrarErrorNota?.()}
+      />
     {/if}
     {#if ocultos > 0}
       <p class="self-end rounded-full bg-marca px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>

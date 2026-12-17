@@ -197,7 +197,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
 - [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
-- [ ] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
+- [x] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
   *Acepta:* escenario «Nota para el turno siguiente» de HU-06 (CP-72).
 > **T-PC4-06 (dos semanas sin StarPOS) pasó a «Validación física final»** (decisión del Dueño, 2026-12-15): no se programa, se hace en el local con la app completa.
 

@@ -42,6 +42,7 @@
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import ModalOperador from '../components/caja/ModalOperador.svelte'
+  import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -77,6 +78,8 @@
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
+  import { notasTurno } from '../stores/notasTurno.svelte'
+  import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -173,6 +176,13 @@
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
   // «Cambiar operador» (U; T-PC4-02): lista y PIN del elegido; Esc no cierra mientras espera la respuesta.
   let modalOperadorRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
+  // «Notas» (T-PC4-08; RF-91): lista y «Nueva nota» son un solo modal para la caja (bandera `notas`).
+  let modalNotasRef: { confirmar(): Promise<void>; volver(): boolean } | undefined = $state()
+  // Banda o botón, nunca los dos: con cliente asignado o la ✕ de este turno, la nota va al botón de la cabecera.
+  const notasBanda = $derived(notasTurno.notasDeLaBanda)
+  const vistaNotas = $derived(
+    presentacion({ hayBanda: notasBanda.length > 0, cerradaConX: notasTurno.cerradaConX, conCliente: !!ticket.estado.venta?.cliente }),
+  )
   const devolucionesApi = crearClienteDevoluciones(api)
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
 
@@ -262,7 +272,7 @@
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
       modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones ||
-      ventanaPin.enviando,
+      ventanaPin.enviando || notasTurno.estado.guardando,
   )
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
@@ -303,7 +313,8 @@
   }
 
   onMount(() => {
-    void turno.cargar()
+    // Las pendientes (banda y cuenta del menú) se piden con el turno ya conocido; la apertura trae las suyas.
+    void turno.cargar().then(() => notasTurno.cargar('pendientes'))
     void teclado.cargar()
     cargarFeatures()
     cobro.cargarCuentasCobro()
@@ -357,6 +368,7 @@
       if (!cobro.cuentasCargadas) cobro.cargarCuentasCobro()
       void cobrosRecibidos.cargar()
       cobro.leerCobroQR()
+      if (!modales.notasAbierto) void notasTurno.cargar('pendientes')
     }
     conexionPrevia = e
   })
@@ -489,6 +501,7 @@
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'pin': return ventanaPin.cancelar()
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
+      case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
@@ -515,6 +528,7 @@
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
       case 'operador': return await modalOperadorRef?.confirmar()
+      case 'notas': return await modalNotasRef?.confirmar()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -669,6 +683,8 @@
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
+        // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
+        { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
       ],
     },
     {
@@ -785,6 +801,8 @@
   {gruposGestion}
   operador={operador.operador}
   teclaOperador={teclaOperadorTexto}
+  notas={vistaNotas === 'boton' ? notasBanda.length : 0}
+  onAbrirNotas={() => modales.abrirNotas()}
   onCambiarOperador={() => modales.abrirOperador()}
   onSalirOperador={salirOperador}
   onAlternarTeclas={() => teclasVisibles.alternar()}
@@ -822,6 +840,11 @@
       mensajeReimpresion={impresora.estado.mensaje}
       avisoCaja={avisoActivo}
       sinPermiso={operador.estado.sinPermiso}
+      nota={vistaNotas === 'banda' ? { notas: notasBanda, error: notasTurno.estado.errorMarcar } : null}
+      onHechaNota={(id) => void notasTurno.marcar(id)}
+      onVerNotas={() => modales.abrirNotas()}
+      onCerrarNota={() => notasTurno.cerrarBanda()}
+      onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
       onCambiarOperador={() => modales.abrirOperador()}
       onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCrearProducto={entrada.abrirModalRapido}
@@ -1313,6 +1336,10 @@
 
 {#if modales.operadorAbierto}
   <ModalOperador bind:this={modalOperadorRef} onCerrar={modales.cerrarOperador} />
+{/if}
+
+{#if modales.notasAbierto}
+  <ModalNotas bind:this={modalNotasRef} onCerrar={modales.cerrarNotas} />
 {/if}
 
 {#if modales.etiquetasAbierto}

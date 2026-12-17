@@ -355,7 +355,7 @@ test('campo: placeholder y botón «Buscar» del lienzo; Buscar abre el desplega
 })
 
 // Lienzo CajaMas / CajaCierres: «pide PIN» donde corresponde, Cancelar ticket en rojo, grupos y textos cortos,
-// «Fondo fijo» en Turno.
+// «Fondo fijo» en Turno; «Notas» en Turno desde T-PC4-08 (lienzo CajaCierresNotas, sin pendientes no lleva contador).
 test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del lienzo', async ({ page }) => {
   await prepararCaja(page)
   await page.getByTestId('boton-mas').click()
@@ -368,7 +368,7 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Reimprimir cierre', 'Informe de ventas', 'Etiquetas', 'Ayuda']
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Notas', 'Reimprimir cierre', 'Informe de ventas', 'Etiquetas', 'Ayuda']
   expect(textos).toEqual(esperados)
   for (const g of ['Dinero de la caja', 'Ventas', 'Turno', 'Otros']) await expect(menu).toContainText(g)
   await page.keyboard.press('Escape')
