@@ -37,7 +37,11 @@
       o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2)) }))
       o.push(T(69, 49, d.precio.centavos, 7, { a: 'end' }), L(61, 51, 69, 51, 0.6), T(69, 84, d.unidad, 3.4, { a: 'end' }))
     }
-    o.push(L(3, 86, 69, 86, 0.6), ...ean(medio - 11.9, 88.5, d.codigo, 0.25, 7, 1.9), ...pie(VW, h, d.vigenciaMayus))
+    o.push(L(3, 86, 69, 86, 0.6))
+    // Con precio por kilo o litro, va debajo de la raya y las barras se achican para dejarle lugar.
+    if (d.ppu) o.push(T(medio, 90, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 91.5, d.codigo, 0.25, 5.5, 1.7))
+    else o.push(...ean(medio - 11.9, 88.5, d.codigo, 0.25, 7, 1.9))
+    o.push(...pie(VW, h, d.vigenciaMayus))
     return { h, els: o }
   }
 
@@ -102,9 +106,11 @@
     if (d.antesTexto) o.push(...tach(medio, 58, `Antes ${d.antesTexto}`, 3.4, true, 'middle'))
     if (d.precio) o.push(...precioCentrado(medio, 80, d.precio.entero, d.precio.centavos, 22, 62))
     if (d.ahorroTexto) o.push(...badge(medio, 89, `${TEXTOS_CARTEL.ahorras.toUpperCase()} ${d.ahorroTexto}`, 3.8, 1.6, true, 'middle').els)
-    o.push(...ean(medio - 11.9, 93, d.codigo, 0.25, 7, 1.9), ...pie(VW, h, TEXTOS_CARTEL.hastaAgotarMayus))
-    if (d.ppu) o.push(T(medio, 91.6 + 0, '', 1))
-    return { h, els: o.filter((e) => !(e.k === 't' && e.txt === '')) }
+    // Con precio por kilo o litro, va debajo del ahorro y las barras bajan y se achican.
+    if (d.ppu) o.push(T(medio, 94, d.ppu, 2.6, { b: false, a: 'middle', maxw: 66 }), ...ean(medio - 11.9, 96, d.codigo, 0.25, 5.5, 1.7))
+    else o.push(...ean(medio - 11.9, 93, d.codigo, 0.25, 7, 1.9))
+    o.push(...pie(VW, h, TEXTOS_CARTEL.hastaAgotarMayus))
+    return { h, els: o }
   }
 
   // Sin código de la estrella central: un círculo de respaldo no hace falta.

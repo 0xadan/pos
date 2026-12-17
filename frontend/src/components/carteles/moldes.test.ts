@@ -58,6 +58,7 @@ const COMBO: Partes = {
   precio_unidad: null,
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function svg(c: Component<any>, props: Record<string, unknown>): string {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return render(c as any, { props }).body
