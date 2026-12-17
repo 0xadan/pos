@@ -23,6 +23,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Backup del Cierre Z en Drive» y CP-19, con Playwright `configuracion-backup-drive.spec.ts` (`POS_DRIVE=falso`): conectar con PIN, ver el código y la URL, «Conectada», Z con frase y backup «Subido», Z sin red y backup «Pendiente».
 - Notas para el diseño: estados Desconectada, Esperando autorización (código grande y URL), Conectada, y error; cada backup con su estado (Pendiente, Subiendo, Subido, Falló) y el botón Reintentar. Conectar y desconectar piden PIN.
+- **Programada** (2026-12-17, T-PC4-03 parte b): `BackupDrive.svelte` y `BackupEsperando.svelte`; e2e `configuracion-backup-drive.spec.ts` (los estados que el falso no produce, con `page.route`).
 
 ## T-PC4-02 — Usuarios Cajero, roles y cambio de operador
 - Pantalla o sección: modal «Cambiar operador» (tecla U) en la caja; indicador del operador activo (nombre, rol y «Dueño verificado»); sección «Usuarios» en Configuración (alta, baja y cambio de PIN de Cajeros).

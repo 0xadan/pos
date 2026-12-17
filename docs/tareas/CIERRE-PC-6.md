@@ -12,6 +12,8 @@
 
 Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño real.
 
+Tag `backend-pc-6` puesto el 2026-12-17 sobre `6e58bf9a` (merge de `cierre/PC-6`, CI verde run 49843467343).
+
 ## Criterio de la sección 9 (PC-6)
 «Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: versión PC completa.»
 - ✅ Lo automatizable: las tareas T-PC6-01 a 06 y 09 a 18 están cerradas (las de pantalla, `cerrada salvo [Frontend]`), con sus escenarios `@PC-6` en pruebas de Go. La lista de reposición (T-PC6-02, RF-18/RF-90) se genera por API en 67–99 ms (7 días) y 111–163 ms (30 días) con 4.000 productos y 3 años de historia (`RENDIMIENTO-PC-6.md`).

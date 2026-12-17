@@ -741,10 +741,11 @@ export type SeccionConfiguracionE2E =
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'backup'
   | 'opciones'
 
 /**
- * Las 12 secciones de Configuración (decisión 3), en el orden del menú. `region`: nombre accesible de la región
+ * Las 13 secciones de Configuración (decisión 3), en el orden del menú. `region`: nombre accesible de la región
  * que muestra HOY esa sección (el carril C puede cambiarlo; si lo cambia, actualiza esta tabla en serie).
  */
 export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
@@ -759,6 +760,7 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
   { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
+  { id: 'backup', texto: 'Backup', region: 'Backup' },
   { id: 'opciones', texto: 'Opciones', region: 'Opciones' },
 ]
 

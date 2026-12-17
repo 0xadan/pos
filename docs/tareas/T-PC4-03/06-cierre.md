@@ -1,3 +1,20 @@
+# Cierre — T-PC4-03 (parte b, pantalla) — cerrada salvo [Persona]
+
+La pantalla queda hecha. La tarea no se tilda en el plan: sigue pendiente el paso [Persona] (crear la app de Google Cloud y autorizar la cuenta real, `persona.md`).
+
+## Qué se hizo
+- Sección «Backup» en Configuración, antes de «Opciones» (61da2662 plan, a8c6c1a5 lógica y cliente, 7305a047 sección y e2e, e8703d4c ronda 1).
+- 11 estados comparados contra los dibujos de Almacén (`04b-comparacion.md`); diferencias para el Dueño en `04-revision.md` (b6).
+- Pruebas: Vitest 3784 (62 nuevas de backups: 55 + 7), `configuracion-backup-drive.spec.ts` 4/4 (+1 de capturas, omitida sin variable), Go 105 paquetes, lint limpio; e2e completa 458/3/2 con 3 intermitentes ajenas que pasan al reintento (`05-verificacion.md`).
+- Sin teclas nuevas, sin cambios en backend ni en el maestro. CHANGELOG (parte b) y `FRONTEND-PENDIENTE.md` marcado como programado.
+
+## Para el Dueño
+- Fila de backup sin frase («✕ Sin backup» + «Turno N») y aviso de código vencido: no tenían dibujo; se resolvieron sin texto nuevo.
+- Tras «Google no aceptó esos datos» el secreto se borra del campo (seguridad); el dibujo lo mostraba con puntos.
+
+## Mensaje de commit
+T-PC4-03: cierre de la pantalla de Backup en Google Drive
+
 # Cierre — T-PC4-03 (parte a, backend) — PARCIAL
 
 La tarea sigue abierta: falta la parte (b) (pantalla de Configuración, e2e y aviso de RF-75). Esta parte no tilda la tarea en el plan.

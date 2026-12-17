@@ -61,7 +61,7 @@ export function pestanaDe<T extends string>(partes: readonly string[], validas: 
   return p !== undefined && (validas as readonly string[]).includes(p) ? (p as T) : porDefecto
 }
 
-// --- Configuración en 12 secciones (decisión 3; guía §9). Una por vez, con menú lateral. ---
+// --- Configuración en 13 secciones (decisión 3; guía §9; «Backup» de T-PC4-03 antes de «Opciones»). Una por vez, con menú lateral. ---
 
 export type SeccionConfiguracion =
   | 'comercio'
@@ -75,6 +75,7 @@ export type SeccionConfiguracion =
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'backup'
   | 'opciones'
 
 export const SECCIONES_CONFIGURACION: readonly { id: SeccionConfiguracion; texto: string }[] = [
@@ -89,6 +90,7 @@ export const SECCIONES_CONFIGURACION: readonly { id: SeccionConfiguracion; texto
   { id: 'cobros-recibidos', texto: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación' },
   { id: 'tope-anual', texto: 'Tope anual' },
+  { id: 'backup', texto: 'Backup' },
   { id: 'opciones', texto: 'Opciones' },
 ]
 
