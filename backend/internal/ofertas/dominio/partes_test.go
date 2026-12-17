@@ -50,6 +50,42 @@ func ent(v int64) *int64 { return &v }
 
 func igualEnt(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
 
+// RF-16 T-PC5-03 (decisión 11b): cada producto trae su precio normal y su importe (precio × cantidad,
+// mitad lejos de cero), también en CRUZADA y PRECIO.
+func TestPartesCartel_PrecioPorProducto(t *testing.T) {
+	pesable := func(precio int64, gramos dinero.Milesimas) dominio.ItemOferta {
+		it := itemP(1, "Jamón", precio, gramos)
+		it.TipoProducto = dominio.TipoProductoPesable
+		return it
+	}
+	casos := []struct {
+		nombre          string
+		o               dominio.Oferta
+		precio, importe int64
+	}{
+		{"pesable 100 g", dominio.Oferta{Tipo: dominio.TipoCombo, PrecioCentavos: 100000, Items: []dominio.ItemOferta{pesable(1200000, 100)}}, 1200000, 120000},
+		{"pesable 123 g redondea", dominio.Oferta{Tipo: dominio.TipoCombo, PrecioCentavos: 100000, Items: []dominio.ItemOferta{pesable(1234567, 123)}}, 1234567, 151852},
+		{"unidad x2", dominio.Oferta{Tipo: dominio.TipoPrecio, PrecioCentavos: 100000, Items: []dominio.ItemOferta{itemP(1, "Yerba", 150000, 2000)}}, 150000, 300000},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			p := armar(t, entrada(t, c.o))
+			if g := p.Productos[0]; g.PrecioNormalCentavos != c.precio || g.ImporteCentavos != c.importe {
+				t.Errorf("precio %d e importe %d; quiero %d y %d", g.PrecioNormalCentavos, g.ImporteCentavos, c.precio, c.importe)
+			}
+		})
+	}
+	t.Run("CRUZADA", func(t *testing.T) {
+		disp, comp := itemP(1, "Fideos", 100000, 1000), itemP(2, "Salsa", 50000, 3000)
+		disp.Rol, comp.Rol = dominio.RolDisparador, dominio.RolComplemento
+		p := armar(t, entrada(t, dominio.Oferta{Tipo: dominio.TipoCruzada, DescuentoPB: 1500, Items: []dominio.ItemOferta{disp, comp}}))
+		if p.Productos[0].PrecioNormalCentavos != 100000 || p.Productos[0].ImporteCentavos != 100000 ||
+			p.Productos[1].PrecioNormalCentavos != 50000 || p.Productos[1].ImporteCentavos != 150000 {
+			t.Errorf("productos = %+v", p.Productos)
+		}
+	})
+}
+
 // RF-16 CP-73: antes, ahorro, porcentaje (para abajo) y cada una de los cuatro tipos.
 func TestPartesCartel_CuatroTipos(t *testing.T) {
 	casos := []struct {
@@ -277,6 +313,11 @@ func TestPartesCartel_VersionCambia(t *testing.T) {
 		"cantidad":         func(e *dominio.EntradaPartes) { e.Oferta.Items[0].CantidadMilesimas = 2000 },
 		"título":           func(e *dominio.EntradaPartes) { e.Oferta.Titulo = "otro" },
 		"comercio":         func(e *dominio.EntradaPartes) { e.Comercio = "Otro comercio" },
+	}
+	cambios["precio normal de un producto del combo"] = func(e *dominio.EntradaPartes) {
+		otro := itemP(2, "Salsa", 50000, 1000)
+		e.Oferta.Items = append(e.Oferta.Items, otro)
+		e.Oferta.Items[1].PrecioNormalCentavos = 50100
 	}
 	vistas := map[string]string{}
 	for nombre, cambiar := range cambios {

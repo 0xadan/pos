@@ -20,7 +20,6 @@ var rutasABMOfertas = []string{
 	"POST /api/ofertas/{id}/finalizar",
 	"POST /api/ofertas/simular",
 	"GET /api/ofertas/alertas",
-	"GET /api/ofertas/{id}/cartel.pdf", // RF-16 T-PC5-03
 }
 
 var rutasAvisoCaja = []string{

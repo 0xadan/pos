@@ -330,7 +330,7 @@ func TestBorradores_OfertaSolapadaNoDuplica(t *testing.T) {
 	}
 }
 
-// RF-83: armar_cartel es de lectura: devuelve los textos y la ruta del PDF, sin escribir.
+// RF-83: armar_cartel es de lectura: devuelve los textos, sin escribir.
 func TestBorradores_Cartel(t *testing.T) {
 	b := nuevoBorradores(t, nil)
 	b.pedir("Oferta de yerba", llamada(dominio.FuncProponerOferta, argsOferta(b.prov, "Yerba de la semana", b.yerba.ID, 400000)), fin("Listo."))
@@ -338,7 +338,7 @@ func TestBorradores_Cartel(t *testing.T) {
 	pasos, audit := b.cuenta("asistente_paso"), b.cuenta("log_auditoria")
 	r := b.pedir("Armame el cartel", llamada("armar_cartel", map[string]any{"oferta_id": ofertaID}), fin("Acá está."))
 	if len(r.Pasos) != 1 || r.Pasos[0].Estado != dominio.PasoOK ||
-		!strings.Contains(r.Pasos[0].ResultadoJSON, fmt.Sprintf("/api/ofertas/%d/cartel.pdf", ofertaID)) {
+		strings.Contains(r.Pasos[0].ResultadoJSON, "cartel.pdf") || strings.Contains(r.Pasos[0].ResultadoJSON, `"pdf"`) {
 		t.Fatalf("pasos = %+v", r.Pasos)
 	}
 	if len(r.Borradores) != 0 || b.cuenta("oferta") != 1 || b.cuenta("log_auditoria") != audit || b.cuenta("asistente_paso") != pasos+1 {
