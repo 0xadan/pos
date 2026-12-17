@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla «Asistente» (FRONTEND-PENDIENTE.md) cuando el Dueño lo diga; confirmar con el Dueño si los costos pueden salir a Gemini (ADR 0058) |
+| Fase actual | F2 (pantalla) — plan de pantalla escrito, falta aprobación |
+| Próximo paso | Aprobar `02-plan-pantalla.md` y programar la tanda 0 (backend); confirmar con el Dueño si los costos pueden salir a Gemini (ADR 0058) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 5b02f987b1aa8db152252e1ce189b668ea657e07 |
 | Etapa | PC-5 |
@@ -25,3 +25,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c3) | F0–F2 | Análisis, plan, abogado del diablo y aprobación del delegado en 2 vueltas |
+| 2026-12-17 | Claude Code (carril c1, modo frontend) | F2 pantalla | Plan de pantalla escrito (`02-plan-pantalla.md`); zona `pantalla-asistente` tomada; tanda 0 de backend necesaria (falso legible y texto plano no están hechos); la zona `caja` se toma solo en la tanda final |
