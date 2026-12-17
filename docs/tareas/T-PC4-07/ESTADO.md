@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tandas 1 y 3 hechas; esperando zona caja (la tiene T-PC4-04) |
-| Próximo paso | Tomar zona caja (`reservar.py zona tomar caja T-PC4-07`) y hacer la tanda 2 (insignia «! Tiene $X vencidos» en la banda del cliente, `vencidoCaja.ts`, `caja-cliente-vencido.spec.ts`) según 02-plan.md «Plan de pantalla»; comparar CajaClienteVencido contra almacen/; después F4 completa (alcance, caja, pruebas, comparación), F5 (make test, lint, test-e2e entera) y cierre. Zonas pantalla-clientes y pantalla-configuracion ya tomadas |
+| Fase actual | F4 — tandas 1, 2 y 3 hechas; revisión en curso |
+| Próximo paso | F4 (alcance, caja, pruebas, comparación disenador); F5 (make test, lint, test-e2e entera); F6 docs y CHANGELOG; cierre delegado e integrar |
 | Plan aprobado | sí (Dueño delegado, vuelta 2; abogado del diablo: 10 cambios aplicados) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e |
 | Etapa | PC-4 |
@@ -30,3 +30,4 @@
 | 2026-12-17 | Claude Code (carril c3) | F3 | Tanda 1 verde: Vitest 3746, e2e de 3 specs 17/17. Comparación (disenador, fable) contra almacen/: 6 correcciones aplicadas. Capturas en $TMPDIR (se pierden; rehacer en la comparación final) |
 | 2026-12-17 | Claude Code (carril c3) | F3 | Espera zona caja (T-PC4-02); después necesita pantalla-configuracion (T-PC4-03) |
 | 2026-12-17 | Claude Code (carril c3, motor claude) | F3 | Main traído a la rama. Tanda 3 (plazo en Opciones) verde: Vitest 4022, e2e configuracion 7/7 y gestion-diseno-c 8/8; comparación ConfigOpcionesPlazo con 1 corrección. Zona caja la tiene T-PC4-04: se espera |
+| 2026-12-17 | Claude Code (carril c3, motor claude) | F3 | Zona caja tomada; main traído. Tanda 2 verde: Vitest 4073, e2e 18/18 (caja-cliente-vencido, caja-clientes, clientes-vencido) |
