@@ -47,6 +47,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
 - Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».
+- **Programada** (2026-12-17, T-PC4-05 pantalla): `ModalInformeControl`, `control/CuerpoControl`, `control/BotonCsvControl`, menú «Caja y cierres» → «Informe de control» (oculto al Cajero); e2e `informe-control.spec.ts`, `control-diseno.spec.ts`.
 
 ## T-PC4-08 — Notas para el turno siguiente
 - Pantalla o sección: aviso al abrir el turno (no bloquea; con el aviso a la vista el lector y el cobro siguen andando), con un botón «Hecha» por nota; alta de notas (campo de hasta 200 caracteres) y lista de notas hechas.

@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 pantalla — revisión en curso (tanda 2 hecha, e2fab323) |
-| Próximo paso | juntar hallazgos de alcance, caja, pruebas y la comparación (`04-revision.md`, `04b-comparacion.md`), corregir, F5 (`make test`, `make lint`, `make test-e2e` entera), Dueño delegado de cierre e integrar |
+| Fase actual | F7 — cerrada (pantalla; cierre APROBADO por el Dueño delegado, 2026-12-17) |
+| Próximo paso | Nada. |
 | Plan aprobado | sí (Dueño delegado, 2026-12-14) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e (backend); ff03550e (pantalla) |
 | Etapa | PC-4 |
 | Marcas | ninguna |
-| Modo | frontend (nivel 4) |
+| Modo | backend (API) · frontend nivel 4, delegado (pantalla) |
 | Riesgo | normal (solo lectura de LOG_AUDITORIA; sin dinero nuevo ni outbox) |
 | Diseño | aprobado (Dueño, 2026-12-15) — 5 artboards en ../pos-rediseno/bocetos/T-PC4-05/ |
-| Revisores previstos | revisor-alcance, revisor-datos, revisor-pruebas, verificador |
+| Revisores | API: alcance, datos, pruebas · Pantalla: alcance, caja, pruebas (3 mutaciones, 1 sobrevivía → corregida), comparación de diseño (1 ronda) |
 
 ## Pantalla (modo frontend)
 - Plan de pantalla aprobado por el Dueño delegado (2026-12-17) tras CAMBIOS: ocultar la opción al Cajero queda para T-PC4-02 (anotado en FRONTEND-PENDIENTE); sin sonido al fallar la carga; error del e2e con `page.route`.
@@ -37,3 +37,4 @@
 | 2026-12-17 | Claude Code, motor claude (carril c4) | F2 pantalla | Plan de pantalla; Dueño delegado: CAMBIOS → APROBADO |
 | 2026-12-17 | Claude Code, motor claude (carril c4) | F3 tanda 1 | Cliente API, modal y Vitest; queda esperando la zona `caja` (T-PC4-02) |
 | 2026-12-17 | Claude Code, motor claude (carril c4) | F3 tanda 2 | Zona `caja` tomada; merge de main; menú, e2e y capturas; F4 lanzada |
+| 2026-12-17 | Claude Code, motor claude (carril c4) | F4–F7 pantalla | Revisión sin bloqueantes (correcciones en 5e899130); make test y lint verdes; e2e entera 528/529 + repetición de modales-diseno-d 7/7; cierre APROBADO por el Dueño delegado; tildada e integración con `carril.sh integrar` |
