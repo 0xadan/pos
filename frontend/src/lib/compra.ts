@@ -1,7 +1,7 @@
 // Borrador de una compra a proveedor (RF-65, CP-32) y destino de una lectura en
 // #/compras (RN-15). Lógica pura; el backend valida y calcula igual.
 // Plan T-PC1-21, tanda C.
-import type { Compra } from './comprasApi'
+import type { Compra, LineaRevision } from './comprasApi'
 import { MAX_IMPORTE_CENTAVOS, costoUnitarioDePack, importeLinea, parsearCantidadMilesimas, parsearCentavos } from './dinero'
 
 export type ModoCompra = 'UNIDAD' | 'PACK'
@@ -180,13 +180,29 @@ export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
   })
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'proveedores'
+/**
+ * Cuerpo de `POST /api/compras/revisar-costos` para la vista previa (HU-20): de 1 a 200 líneas, cada una con su
+ * costo unitario (en PACK, el unitario, no el del pack). Sin líneas, o con más de las que acepta, no se pide.
+ */
+export function lineasRevision(b: Borrador): LineaRevision[] | null {
+  if (b.lineas.length === 0 || b.lineas.length > 200) return null
+  return b.lineas.map((l) => ({ productoId: l.productoId, costoUnitarioCentavos: l.costoUnitarioCentavos }))
+}
+
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras
   altaAbierta: boolean
   confirmacionAbierta: boolean
-}): 'codigo_compra' | 'alta_producto' | 'ignorar' {
+  /** Solo en `boleta`: el modal «Elegir producto» (T-PC5-09). */
+  elegirProductoAbierto?: boolean
+}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'ignorar' {
+  // En «Leer boleta» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto» reciben la lectura.
+  if (e.pestana === 'boleta') {
+    if (e.altaAbierta) return 'alta_producto'
+    return e.elegirProductoAbierto === true ? 'buscar_boleta' : 'ignorar'
+  }
   if (e.pestana !== 'nueva' || e.confirmacionAbierta) return 'ignorar'
   return e.altaAbierta ? 'alta_producto' : 'codigo_compra'
 }

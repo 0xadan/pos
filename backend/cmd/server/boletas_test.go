@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,6 +82,7 @@ type revisionAPI struct {
 	CostoAnterior   int64  `json:"costo_anterior_centavos"`
 	CostoNuevo      int64  `json:"costo_nuevo_centavos"`
 	SubaPB          *int64 `json:"suba_pb"`
+	VariacionPB     *int64 `json:"variacion_pb"`
 	VariacionGrande bool   `json:"variacion_grande"`
 	AlertaCosto     bool   `json:"alerta_costo"`
 	MargenBajo      bool   `json:"margen_bajo"`
@@ -212,6 +214,9 @@ func TestAPIBoleta(t *testing.T) {
 	if f.Producto == nil || f.Producto.ID != fideos || f.Revision == nil || !f.Revision.AlertaCosto || !f.Dudosa {
 		t.Errorf("fideos = %+v; quiero alerta y dudosa por variación grande", f)
 	}
+	if f.Revision == nil || f.Revision.VariacionPB == nil || *f.Revision.VariacionPB != 1505 {
+		t.Errorf("fideos revision = %+v; quiero variacion_pb 1505 (RF-72)", f.Revision)
+	}
 	if j.Producto == nil || j.Producto.ID != jamon || !j.Dudosa {
 		t.Errorf("jamón = %+v; quiero dudosa por confianza baja", j)
 	}
@@ -245,7 +250,7 @@ func TestAPIBoleta(t *testing.T) {
 	for _, a := range comp.Alertas {
 		switch a.ProductoID {
 		case fideos:
-			alertaFideos = a.AlertaCosto && a.SubaPB != nil && *a.SubaPB == 1505 && a.PrecioSugerido != nil
+			alertaFideos = a.AlertaCosto && a.SubaPB != nil && *a.SubaPB == 1505 && a.VariacionPB != nil && *a.VariacionPB == 1505 && a.PrecioSugerido != nil
 		case yerba:
 			margenYerba = a.MargenBajo && !a.AlertaCosto
 		}
@@ -487,5 +492,47 @@ func TestBoletaConfirmada_ConPedido_RF90(t *testing.T) {
 		if s, b := c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": otro}); s != http.StatusConflict || codigoDe(b) != "solicitud_repetida" {
 			t.Errorf("misma clave con pedido %v = %d %s; quiero 409 solicitud_repetida", otro, s, b)
 		}
+	}
+}
+
+// RF-72: forma exacta de la lectura; la copia el fixture de Vitest de la tanda 1.
+func TestAPIBoleta_FormaDeClaves_RF72(t *testing.T) {
+	c := arrancarBoleta(t, "")
+	c.cargarClaveIA()
+	c.producto("Fideos Matarazzo 500 g", "NORMAL", 200_000, 100_000, "", 0)
+	s, b := c.leer(fotoBoleta, c.provID())
+	if s != http.StatusOK {
+		t.Fatalf("leer = %d %s", s, b)
+	}
+	var l struct {
+		Lineas []map[string]json.RawMessage `json:"lineas"`
+	}
+	if err := json.Unmarshal(b, &l); err != nil {
+		t.Fatal(err)
+	}
+	claves := func(m map[string]json.RawMessage) string {
+		var ks []string
+		for k := range m {
+			ks = append(ks, k)
+		}
+		sort.Strings(ks)
+		return strings.Join(ks, ",")
+	}
+	const quieroLinea = "candidatos,cantidad_milesimas,cantidad_texto,codigo,confianza,descripcion,dudosa,indice,motivos,pack_texto,precio_costo_centavos,precio_texto,producto,propuesta,revision,tildable,unidad_pack"
+	const quieroRevision = "alerta_costo,costo_anterior_centavos,costo_nuevo_centavos,factor_sospechoso,margen_actual_pb,margen_bajo,margen_objetivo_pb,precio_sugerido_centavos,precio_vigente_centavos,producto_id,suba_pb,variacion_grande,variacion_pb"
+	var rev map[string]json.RawMessage
+	for _, ln := range l.Lineas {
+		if got := claves(ln); got != quieroLinea {
+			t.Errorf("claves de la línea = %s; quiero %s", got, quieroLinea)
+		}
+		if r := ln["revision"]; string(r) != "null" && rev == nil {
+			_ = json.Unmarshal(r, &rev)
+		}
+	}
+	if rev == nil {
+		t.Fatal("ninguna línea trae revision")
+	}
+	if got := claves(rev); got != quieroRevision {
+		t.Errorf("claves de la revision = %s; quiero %s", got, quieroRevision)
 	}
 }
