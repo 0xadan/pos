@@ -62,3 +62,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0049 | La etiqueta de un producto nuevo va sola a la cola (RF-13) | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
 | 0050 | Costo con impuestos: sumar IVA y otros, o usar el precio final | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
 | 0051 | Modelos de etiqueta de góndola diseñados por el Dueño (subir un SVG) (RF-15) | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
+| 0052 | «Lista de ofertas» de las elegidas: guardar qué ofertas lleva la lista en `COLA_CARTEL` (7.2, RF-16) | para el Dueño | T-PC5-03 |

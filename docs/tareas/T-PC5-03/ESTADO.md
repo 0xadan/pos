@@ -2,19 +2,19 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan de pantalla (modo frontend) |
-| Próximo paso | Plan de pantalla (02-plan-pantalla.md) → Parada 1 (Dueño delegado) → F3 tanda 1 (zona pantalla-carteles) |
-| Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-15) |
+| Fase actual | F3 — tanda 1 (piezas propias, zona pantalla-carteles) |
+| Próximo paso | Tanda 1 de 02-plan-pantalla.md; después Tanda 2 (backend); Tanda 3 espera zona pantalla-ofertas (T-PC5-01) y la respuesta a la propuesta 0052 |
+| Plan aprobado | backend: sí (Dueño delegado, 2026-12-15); pantalla: sí (Dueño delegado, 2.ª vuelta, 2026-12-17; punto «Lista de las elegidas» en PARAR → propuesta 0052) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
 | Modo | frontend (nivel 4, carril c2); backend cerrado en modo backend |
-| Riesgo | bajo (no toca cobros, fiscal ni datos) |
+| Riesgo | medio (pantalla + Partes con precio por producto; alto si 0052 sale por A) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 15 artboards, ../pos-rediseno/bocetos/T-PC5-03/; todos los formatos, ADR 0068 |
 | Revisores | revisor-alcance, revisor-dinero, revisor-pruebas (5 mutaciones), verificador; Dueño delegado en Paradas 1 y 2 |
 
 ## Preguntas abiertas
-- Ninguna (el motivo B se resolvió al integrarse T-PC5-01).
+- Propuesta 0052 (para el Dueño): «Lista de ofertas» de las elegidas. A: columna con los ids en `COLA_CARTEL` + migración (riesgo alto). B: sacar ese botón de la barra (cambia el diseño aprobado). La tarea no cierra hasta la respuesta; tandas 1–3 siguen sin ese botón.
 
 ## Decisiones tomadas en la tarea
 - Huecos con la opción conservadora (a confirmar por el Dueño delegado en F2): PDF propio con la biblioteca estándar (sin dependencias nuevas, con ADR), una oferta por página A4 vertical, sin foto ni logo, encabezado con el nombre de `config/comercio.json`, se genera aunque la oferta no esté vigente, sin PIN ni auditoría.
@@ -29,3 +29,5 @@
 | 2026-12-15 | Claude Code (carril c2, autónomo) | F3–F5 | Pruebas primero, implementación, revisión (1 importante corregido), verificación: make test y make lint verdes. |
 | 2026-12-15 | Dueño delegado | F7 | Cierre APROBADO; cerrada salvo [Frontend]. |
 | 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F0 | Retomada en modo frontend desde main 6eedd0a; zona pantalla-carteles tomada. La vista Ofertas no existe todavía: la hace T-PC5-01 (c3, en F2) |
+| 2026-12-17 | Claude Code (motor claude, arquitecto) | F2 | 02-plan-pantalla.md: 3 tandas (piezas propias; backend: retiro de cartel.pdf + precio por producto en Partes; integración en Ofertas tras T-PC5-01). Letra Liberation 2.1.5 OFL |
+| 2026-12-17 | Dueño delegado | F2 | 1.ª vuelta CAMBIOS (fiambrería con precio por kilo, Serif Italic, prueba RN-15 y Esc/Alt+V, lista de elegidas en PARAR → propuesta 0052); 2.ª vuelta APROBADO |
