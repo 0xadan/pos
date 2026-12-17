@@ -827,3 +827,28 @@ export async function cancelarPinGestion(page: Page): Promise<void> {
 
 /** T-DIS-07 (D8): rótulo del botón de cobros recibidos en la caja (la ventana y Gestión conservan «Cobros recibidos»). */
 export const TXT_BOTON_COBROS = 'Pagos que no pasaron por la caja'
+
+// --- Turno por API (T-PC4-08: compartido con caja-cierre.spec.ts y notas-turno.spec.ts) ---
+
+export async function turnoAbiertoId(page: Page): Promise<number | null> {
+  const r = await page.request.get('/api/caja/turno')
+  expect(r.status()).toBe(200)
+  const data = (await r.json()) as { turno: null | { id: number } }
+  return data.turno?.id ?? null
+}
+
+/** Cierra por API el turno abierto (si hay) con el contado igual al esperado. */
+export async function cerrarTurnoPorAPI(page: Page): Promise<void> {
+  if ((await turnoAbiertoId(page)) === null) return
+  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: 0 },
+  })
+  expect(pv.status(), await pv.text()).toBe(200)
+  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  const z = await page.request.post('/api/caja/turno/cierre-z', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
+  })
+  expect(z.status(), await z.text()).toBe(200)
+}
