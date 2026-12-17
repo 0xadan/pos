@@ -167,7 +167,7 @@
 </CabeceraGestion>
 
 {#if error?.tipo === 'mes'}
-  <AvisoGestion tono="error" texto={error.mensaje} testid="conciliacion-aviso" />
+  <AvisoGestion tono="error" texto={error.mensaje} testid="conciliacion-aviso" onCerrar={() => irA(hashDe(mesPorDefecto(new Date())))} />
 {:else if errorPaquete}
   <AvisoGestion tono="error" texto={TEXTO_ERROR_PAQUETE} testid="conciliacion-aviso" onCerrar={() => (errorPaquete = false)} />
 {/if}
@@ -175,7 +175,7 @@
 <div class="flex shrink-0 items-center gap-[1em]">
   <div class="w-[13.75em] shrink-0">
     <Desplegable valor={mesInvalido || !mesValido(mesRuta) ? '' : mesRuta} etiqueta="Mes" testid="conciliacion-mes" invalido={mesInvalido} onchange={elegirMes}>
-      {#if mesInvalido || !mesValido(mesRuta)}<option value="" disabled>Elegí un mes</option>{/if}
+      {#if mesInvalido || !mesValido(mesRuta)}<option value="" disabled class="text-tinta-3">Elegí un mes</option>{/if}
       {#each opcionesDeMes as o (o.id)}<option value={o.id}>{o.texto}</option>{/each}
     </Desplegable>
   </div>
@@ -192,14 +192,14 @@
 
 {#if error?.tipo === 'carga'}
   <div role="alert" class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-superficie-2 text-center leading-[normal]" data-testid="conciliacion-error">
-    <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white">✕</span>
+    <span aria-hidden="true" class="flex size-[64px] items-center justify-center rounded-full bg-error text-[30px] font-black text-white">✕</span>
     <div class="mt-[0.1667em] text-[1.5em] font-bold">{TEXTO_ERROR_CARGA}</div>
-    <button type="button" class="boton-fila mt-[0.75em]" data-testid="conciliacion-reintentar" onclick={() => reintento++}>Reintentar</button>
+    <button type="button" class="boton-gestion mt-[0.75em]" data-testid="conciliacion-reintentar" onclick={() => reintento++}>Reintentar</button>
   </div>
 {:else if error?.tipo === 'mes'}
   <div class="min-h-0 flex-1 rounded-[0.75em] border border-borde bg-superficie" data-testid="conciliacion-vacia-mes"></div>
 {:else if datos}
-  <div class="flex shrink-0 flex-col gap-[0.625em]">
+  <div class={`flex shrink-0 flex-col ${plegar ? 'gap-[0.5em]' : 'gap-[0.625em]'}`}>
     {#each datos.cuits as c (c.cuit)}
       <TarjetaCuit totales={c} mes={datos.mes} paraRevisar={paraRevisar(c.cuit)} plegada={plegar} />
     {/each}

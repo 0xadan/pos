@@ -44,8 +44,8 @@ const SIN = inc('sin_comprobante', A, '2026-11-18', 1_320_000, 412, { acciones: 
 const DESC = inc('descartado', A, '2026-11-21', 610_000, 398, { acciones: ['facturar'], pantalla: 'contingencia' })
 const NC_VENCIDA = inc('pendiente_vencido', A, '2026-11-24', 280_000, 370, { nota_credito: true })
 const NC_RECHAZADA = inc('rechazado', A, '2026-11-27', 450_000, 377, { nota_credito: true })
-const DOBLE = inc('doble_comprobante', A, '2026-11-20', 700_000, 415, { pantalla: 'comprobantes', comprobantes: [80, 81] })
-const OTRO_CUIT = inc('cuit_distinto', B, '2026-11-22', 900_000, 420, { pantalla: 'comprobantes' })
+const DOBLE = inc('doble_comprobante', A, '2026-11-12', 740_000, 379, { pantalla: 'comprobantes', comprobantes: [80, 81] })
+const OTRO_CUIT = inc('cuit_distinto', B, '2026-11-13', 390_000, 416, { pantalla: 'comprobantes' })
 
 const NC_LISTA = [
   { comprobante_id: 90, cuit: A, fecha_comprobante: '2026-11-09', numero: '0003-00000012', factura_asociada: '0003-00000431', monto_centavos: 450_000 },
@@ -165,32 +165,49 @@ test('ConciliacionCuit: el chip pide &cuit=, se va la columna CUIT y están las 
 })
 
 test('ConciliacionNuevasFilas y ConciliacionNuevasFilasTodos: doble factura y factura de otro CUIT', async ({ page }) => {
+  const otroCuitA = { ...OTRO_CUIT, cuit: A, fecha: '2026-11-25' }
+  const dev6 = dev(6, 349, '2026-11-27T12:15:00Z', B, 150_000, 150_000, true, 1, 'con_cae')
   await preparar(page, (c) =>
     c === null
-      ? base('2026-11', { inconsistencias: [COBRO, DOBLE, OTRO_CUIT, SIN] })
-      : base('2026-11', { cuit: A, cuits: [CUIT_A], inconsistencias: [DOBLE, OTRO_CUIT] }),
+      ? base('2026-11', {
+          inconsistencias: [COBRO, RECHAZADO, DOBLE, OTRO_CUIT, DEV, OTRO, SIN, DESC, NC_RECHAZADA],
+          facturado_en_otro_mes: OTRO_MES, notas_credito: NC_LISTA, devoluciones: [...DEVOLUCIONES, dev6],
+        })
+      : base('2026-11', {
+          cuit: A, cuits: [CUIT_A], inconsistencias: [COBRO, DOBLE, OTRO, SIN, otroCuitA, NC_RECHAZADA],
+          facturado_en_otro_mes: OTRO_MES, notas_credito: NC_LISTA, devoluciones: [...DEVOLUCIONES.filter((d) => d.cuit === A), dev6],
+        }),
   )
   await irA(page, '/2026-11')
   await expect(filas(page).filter({ hasText: 'Pago con dos facturas' }).getByTestId('accion-revisar')).toContainText('Revisar')
   await expect(filas(page).filter({ hasText: 'Factura de otro CUIT' }).getByTestId('accion-revisar')).toBeVisible()
   await foto(page, 'ConciliacionNuevasFilasTodos')
   await page.getByTestId('conciliacion-cuits-' + A).click()
-  await expect(filas(page)).toHaveCount(2)
+  await expect(filas(page)).toHaveCount(6)
   await foto(page, 'ConciliacionNuevasFilas')
 })
 
 test('ConciliacionBien y ConciliacionVacia: nada para revisar', async ({ page }) => {
+  let conMovimientos = true
   await preparar(page, (_c, mes) =>
     mes === '2026-10'
-      ? base('2026-10', { cuits: [cuit(A, 'Almacén La Esquina', 119_640_000, 0, 3_100_000, 116_540_000, tope(5800, 591_600_000)), cuit(B, 'Verdulería La Esquina', 68_890_000, 0, 0, 68_890_000, tope(2700, 275_400_000))] })
+      ? base('2026-10', {
+          cuits: [cuit(A, 'Almacén La Esquina', 119_640_000, 820_000, 3_100_000, 116_540_000, tope(5800, 591_600_000)), cuit(B, 'Verdulería La Esquina', 68_890_000, 0, 0, 68_890_000, tope(2700, 275_400_000))],
+          ...(conMovimientos ? { notas_credito: [NC_LISTA[0]], devoluciones: DEVOLUCIONES.slice(0, 2) } : {}),
+        })
       : base(mes, { cuits: [cuit(A, 'Almacén La Esquina', 0, 0, 0, 0, tope(0, 0)), cuit(B, 'Verdulería La Esquina', 0, 0, 0, 0, tope(0, 0))] }),
   )
   await irA(page, '/2026-10')
   await expect(page.getByTestId('revisar-vacio')).toContainText('Nada para revisar.')
   await expect(page.getByTestId('pestana-revisar')).toHaveText('Para revisar')
-  await expect(page.getByTestId('pestana-nc')).toHaveText('Notas de Crédito')
+  await expect(page.getByTestId('pestana-nc')).toHaveText('Notas de Crédito · 1')
+  await expect(page.getByTestId('pestana-devoluciones')).toHaveText('Devoluciones · 2')
   await expect(tarjeta(page, A).getByTestId('cuit-insignia')).toHaveText('✓ Todo bien')
+  await expect(tarjeta(page, A).getByTestId('cuit-nc')).toHaveText('NC − $8.200')
   await foto(page, 'ConciliacionBien')
+  conMovimientos = false
+  await page.reload()
+  await expect(page.getByTestId('pestana-nc')).toHaveText('Notas de Crédito')
   await page.getByTestId('pestana-otro-mes').click()
   await expect(page.getByTestId('otro-mes-vacio')).toContainText('Nada facturado en otro mes.')
   await foto(page, 'ConciliacionOtroMesVacio')
@@ -228,10 +245,11 @@ test('ConciliacionTope y ConciliacionSinTope: 96 %, 84 % y sin tope', async ({ p
   await foto(page, 'ConciliacionTope')
   // CUIT inactivo con movimientos: sin tope en la respuesta.
   await page.route('**/api/fiscal/conciliacion?*', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(base('2026-11', { cuits: [CUIT_A, { ...CUIT_B, tope: null }, { ...c3, tope: null }], inconsistencias: [COBRO] })) }),
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(base('2026-11', { cuits: [CUIT_A, { ...CUIT_B, tope: tope(null, 0) }, { ...c3, tope: null }], inconsistencias: [COBRO, RECHAZADO, VENCIDO, DEV, OTRO] })) }),
   )
   await page.reload()
-  await expect(tarjeta(page, B).getByTestId('cuit-tope')).toContainText('—')
+  await expect(tarjeta(page, B).getByTestId('cuit-tope')).toContainText('Falta cargar el tope')
+  await expect(tarjeta(page, C).getByTestId('cuit-tope')).toContainText('—')
   await foto(page, 'ConciliacionSinTope')
 })
 
