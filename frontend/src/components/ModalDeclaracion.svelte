@@ -8,6 +8,9 @@
   // Z → «Cierre del turno» como el lienzo: tarjetas, Declarado, Diferencia, conciliación de lotes, «Solo imprimir
   // (cierre X)» (solo imprime) y «Cerrar turno (cierre Z)» con la frase del backup. Esc vuelve al conteo. Si el
   // esperado cambió (409 esperado_cambio), se pide la previa de nuevo. Modo MODAL (el lector se ignora).
+  // T-PC4-04: la previa del Z trae una línea con el aviso de salud más grave («Ver los N» abre la lista encima, el cierre
+  // no crece) y, al cerrar, el modal queda abierto en «Turno cerrado» (760×520) con «Enviar resumen» y «Listo»; recién
+  // «Listo», la ✕, Esc o Enter avisan a la caja (onCerrado). El resultado no muestra avisos (decisión 5 del Dueño).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -17,10 +20,15 @@
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearClienteEspera } from '../lib/espera'
   import { crearGuardaRafaga } from '../lib/rafaga'
+  import { principal, textoVerLos } from '../lib/salud'
+  import { crearClienteSalud, type Aviso } from '../lib/saludApi'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ResumenCierre from './ResumenCierre.svelte'
+  import LineaAviso from './salud/LineaAviso.svelte'
+  import ModalAvisos from './salud/ModalAvisos.svelte'
+  import ModalResumen from './salud/ModalResumen.svelte'
 
   let {
     modo,
@@ -36,14 +44,16 @@
 
   const caja = crearClienteCaja(api)
   const espera = crearClienteEspera(api)
+  const salud = crearClienteSalud(api)
   const audio = crearAudioWeb()
 
   // Tamaños del lienzo (px ÷ 16). El conteo mide 860 × 736: el lienzo es de 680 con 6 filas y la decisión 7 suma
   // tres ($5.000, $200 y $100); con filas de 46 px entra sin scroll en 1366 × 768.
   const TAMANO_CONTEO = 'h-[46em] max-w-[53.75em]'
   const TAMANO_RESUMEN = 'h-[41.25em] max-w-[61.25em]'
+  const TAMANO_CERRADO = 'h-[32.5em] max-w-[47.5em]'
 
-  type Paso = 'conteo' | 'resumen'
+  type Paso = 'conteo' | 'resumen' | 'cerrado'
   let paso = $state<Paso>('conteo')
   let dialogo: HTMLDivElement | undefined = $state()
   let textos = $state<TextosConteo>({})
@@ -55,6 +65,11 @@
   let aviso = $state<string | null>(null)
   let fraseBackup = $state('')
   let enEspera = $state(0)
+  let avisosSalud = $state<Aviso[]>([])
+  let resultado = $state<ResultadoCierreZ | null>(null)
+  /** Modal que se abre encima: la lista de avisos o el resumen del turno recién cerrado. */
+  let hijo = $state<'avisos' | 'resumen' | null>(null)
+  let avisado = false
   let ultimaFila = 0
 
   // RN-15: una ráfaga del lector en el conteo, un lote o la frase se deshace (como Movimiento). Su Enter no llega a
@@ -75,6 +90,8 @@
   const titulo = $derived(
     paso === 'conteo' ? 'Contá el efectivo del cajón' : modo === 'cierre_z' ? 'Cierre del turno' : 'Resultado del arqueo',
   )
+  const verLos = $derived(textoVerLos(avisosSalud.length))
+  const avisoPrincipal = $derived(principal(avisosSalud))
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
   const avisoEspera = $derived(modo === 'cierre_z' ? textoTicketsEnEspera(enEspera) : null)
 
@@ -174,7 +191,10 @@
       lotesEstado = siguiente
       contado = c
       paso = 'resumen'
-      if (modo === 'cierre_z') void contarEspera()
+      if (modo === 'cierre_z') {
+        void contarEspera()
+        void cargarAvisos()
+      }
       focoPendiente = true
       return true
     } catch (e) {
@@ -191,6 +211,23 @@
     } catch {
       enEspera = 0
     }
+  }
+
+  /** Avisos de salud de la previa del Z (el mismo cálculo del backend). Si falla, no se muestra la línea. */
+  async function cargarAvisos(): Promise<void> {
+    try {
+      avisosSalud = await salud.avisos()
+    } catch {
+      avisosSalud = []
+    }
+  }
+
+  /** Avisa a la caja una sola vez (recarga el turno, aviso de tickets en espera) y la caja cierra este modal. */
+  function listo(): void {
+    if (avisado || resultado === null) return
+    avisado = true
+    hijo = null
+    onCerrado?.(resultado)
   }
 
   async function declarar(): Promise<void> {
@@ -270,7 +307,9 @@
     aviso = null
     try {
       const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote(), fraseBackup)
-      onCerrado?.(r)
+      resultado = r
+      paso = 'cerrado'
+      hijo = null
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'esperado_cambio') {
         // La caja cambió mientras se contaba: se vuelve a mostrar el resumen.
@@ -316,7 +355,11 @@
   }
 
   export async function confirmar(): Promise<void> {
-    if (enviando) return
+    if (enviando || hijo !== null) return
+    if (paso === 'cerrado') {
+      listo()
+      return
+    }
     if (paso === 'conteo') {
       const i = filaActiva()
       if (i !== null && i < FILAS_CONTEO.length - 1) {
@@ -343,6 +386,14 @@
 
   /** Esc / Alt+V en el resumen del Z vuelve al conteo con lo escrito; en lo demás, cierra. */
   export function volver(): boolean {
+    if (hijo !== null) {
+      hijo = null
+      return true
+    }
+    if (paso === 'cerrado') {
+      listo()
+      return true
+    }
     if (enviando || paso !== 'resumen' || modo !== 'cierre_z') return false
     paso = 'conteo'
     error = null
@@ -357,9 +408,9 @@
 <MarcoModal
   {titulo}
   {idTitulo}
-  tamano={paso === 'conteo' ? TAMANO_CONTEO : TAMANO_RESUMEN}
+  tamano={paso === 'conteo' ? TAMANO_CONTEO : paso === 'cerrado' ? TAMANO_CERRADO : TAMANO_RESUMEN}
   bind:dialogo
-  {onCerrar}
+  onCerrar={paso === 'cerrado' ? listo : onCerrar}
   cerrarDeshabilitado={enviando}
   claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
   alinearPie={paso === 'resumen' && modo === 'cierre_z' ? 'libre' : 'fin'}
@@ -412,9 +463,23 @@
         <span class="text-[2em] font-extrabold tabular-nums" data-testid="conteo-contado">{formatearPantalla(conteo.totalCentavos)}</span>
       </div>
     </div>
+  {:else if paso === 'cerrado' && resultado}
+    <div
+      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-fondo text-center"
+      data-testid="cierre-cerrado"
+    >
+      <span aria-hidden="true" class="flex h-[2.1333em] w-[2.1333em] items-center justify-center rounded-full bg-exito text-[1.875em] font-black text-white">✓</span>
+      <div class="mt-[0.1667em] text-[1.5em] font-bold">Turno cerrado</div>
+      <div class="tabular-nums text-tinta-suave" data-testid="cierre-cerrado-detalle">
+        Cierre Z Nº {resultado.turnoId} · {textoDiferenciaLienzo(resultado.diferenciaCentavos)}
+      </div>
+    </div>
   {:else if previa}
     {@const tipo = tipoDiferencia(previa.diferenciaCentavos)}
-    <ResumenCierre resumen={previa.resumen} esperadoCentavos={previa.esperadoEfectivoCentavos} mostrarLotes={modo !== 'cierre_z'}>
+    {#if modo === 'cierre_z' && avisoPrincipal}
+      <LineaAviso aviso={avisoPrincipal} {verLos} onVerLos={() => (hijo = 'avisos')} />
+    {/if}
+    <ResumenCierre resumen={previa.resumen} compacto={modo === 'cierre_z' && avisoPrincipal !== null} esperadoCentavos={previa.esperadoEfectivoCentavos} mostrarLotes={modo !== 'cierre_z'}>
       {#snippet extra()}
         {#if modo === 'cierre_z' && (previa?.resumen.lotesTarjeta?.length ?? 0) > 0}
           <section class="shrink-0 rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]" data-testid="conciliacion-lotes" aria-label="Conciliación de lotes de tarjeta">
@@ -517,6 +582,11 @@
       <button type="button" class="boton-primario" tabindex="-1" disabled={enviando} onclick={() => void declarar()}>
         {enviando ? 'Enviando…' : modo === 'cierre_z' ? 'Seguir' : 'Declarar'}
       </button>
+    {:else if paso === 'cerrado'}
+      <button type="button" class="boton-secundario" tabindex="-1" data-testid="cierre-enviar-resumen" onmousedown={(ev) => ev.preventDefault()} onclick={() => (hijo = 'resumen')}>
+        Enviar resumen
+      </button>
+      <button type="button" class="boton-primario" tabindex="-1" data-testid="cierre-listo" onclick={listo}>Listo</button>
     {:else if modo === 'declaracion'}
       <button type="button" class="boton-primario" tabindex="-1" onclick={onCerrar}>Listo</button>
     {:else}
@@ -547,3 +617,9 @@
     {/if}
   {/snippet}
 </MarcoModal>
+
+{#if hijo === 'avisos'}
+  <ModalAvisos avisos={avisosSalud} ariaCerrar="Volver al cierre" onCerrar={() => (hijo = null)} />
+{:else if hijo === 'resumen' && resultado}
+  <ModalResumen turnoId={resultado.turnoId} onCerrar={() => (hijo = null)} />
+{/if}

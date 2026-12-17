@@ -1,0 +1,54 @@
+// RF-75 (avisos de salud en la caja y el Cierre Z), RF-58; @PC-4 HU-19. Decisiones del Dueño 1–3 de T-PC4-04:
+// «facturas trabadas» no va en la banda ni cuenta en «Ver los N»; una línea con el más grave (el primero de la API).
+import { describe, expect, it } from 'vitest'
+import { avisosParaCaja, claveDescarteSalud, iconoNivel, principal, textoVerLos } from './salud'
+import type { Aviso } from './saludApi'
+
+const av = (codigo: string, nivel: Aviso['nivel'] = 'advertencia'): Aviso => ({ codigo, nivel, texto: `texto ${codigo}`, datos: {} })
+
+describe('avisosParaCaja', () => {
+  it('saca PENDIENTE_CAE y conserva el orden de la API', () => {
+    const r = avisosParaCaja([av('BACKUP_NO_CREADO', 'grave'), av('PENDIENTE_CAE'), av('DISCO_CASI_LLENO')])
+    expect(r.map((a) => a.codigo)).toEqual(['BACKUP_NO_CREADO', 'DISCO_CASI_LLENO'])
+  })
+  it('no muta la entrada y devuelve [] si solo hay facturas trabadas', () => {
+    const entrada = [av('PENDIENTE_CAE')]
+    expect(avisosParaCaja(entrada)).toEqual([])
+    expect(entrada).toHaveLength(1)
+  })
+})
+
+describe('principal', () => {
+  it('es el primero de la lista (el más grave según la API) o null', () => {
+    expect(principal([av('A', 'grave'), av('B')])?.codigo).toBe('A')
+    expect(principal([])).toBeNull()
+  })
+})
+
+describe('textoVerLos', () => {
+  it('«Ver los N» desde 2 avisos; con 1 o ninguno no hay botón', () => {
+    expect(textoVerLos(2)).toBe('Ver los 2')
+    expect(textoVerLos(3)).toBe('Ver los 3')
+    expect(textoVerLos(1)).toBeNull()
+    expect(textoVerLos(0)).toBeNull()
+  })
+  it('en la caja el N no cuenta las facturas trabadas', () => {
+    const paraCaja = avisosParaCaja([av('BACKUP_NO_CREADO', 'grave'), av('PENDIENTE_CAE'), av('CERTIFICADO_POR_VENCER')])
+    expect(textoVerLos(paraCaja.length)).toBe('Ver los 2')
+    expect(textoVerLos(avisosParaCaja([av('DISCO_CASI_LLENO'), av('PENDIENTE_CAE')]).length)).toBeNull()
+  })
+})
+
+describe('claveDescarteSalud', () => {
+  it('es por turno: vuelve en el próximo', () => {
+    expect(claveDescarteSalud(7)).toBe('pos.salud.descarte.7')
+    expect(claveDescarteSalud(7)).not.toBe(claveDescarteSalud(8))
+  })
+})
+
+describe('iconoNivel', () => {
+  it('«!» para advertencia y «✕» para grave', () => {
+    expect(iconoNivel('advertencia')).toBe('!')
+    expect(iconoNivel('grave')).toBe('✕')
+  })
+})
