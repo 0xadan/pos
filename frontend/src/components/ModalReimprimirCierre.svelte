@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Reimprimir cierre (F6; supuesto 6): los últimos 10 Cierres Z, el más
+  // Cierres (F6; supuesto 6; antes «Reimprimir cierre»): los últimos 10 Cierres Z, el más
   // reciente primero. ↑/↓ eligen, Enter reimprime (sale con «REIMPRESIÓN»),
-  // Esc / Alt+V cierran. Anda sin turno abierto. Modo MODAL (el lector se
+  // Esc / Alt+V cierran. T-PC4-04: «Enviar resumen» en cada fila (RF-58) abre el resumen del turno encima; con él
+  // abierto, Esc lo cierra a él primero y Enter no reimprime. Anda sin turno abierto. Modo MODAL (el lector se
   // ignora). Plan T-PC1-18, tanda 3. T-DIS-04 (relevamiento §20.2): marco tipo
   // Espera (780 de ancho, sin pie) con filas de 80 px y «Reimprimir» por fila.
   import { onMount } from 'svelte'
@@ -11,6 +12,7 @@
   import { textoDiferenciaLienzo, tipoDiferencia } from '../lib/cierre'
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
+  import ModalResumen from './salud/ModalResumen.svelte'
 
   let {
     onReimpreso,
@@ -42,6 +44,8 @@
   let cargando = $state(true)
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  /** Turno cuyo resumen está abierto encima, o null. */
+  let resumenDe = $state<number | null>(null)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -78,13 +82,20 @@
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 
+  /** Esc / Alt+V: con el resumen abierto, cierra solo ese. */
+  export function volver(): boolean {
+    if (resumenDe === null) return false
+    resumenDe = null
+    return true
+  }
+
   export function moverSeleccion(delta: -1 | 1): void {
-    if (cierres.length === 0) return
+    if (cierres.length === 0 || resumenDe !== null) return
     seleccion = Math.max(0, Math.min(cierres.length - 1, seleccion + delta))
   }
 
   export async function confirmar(): Promise<void> {
-    if (enviando || cargando) return
+    if (enviando || cargando || resumenDe !== null) return
     const c = cierres[seleccion]
     if (c === undefined) {
       audio.error()
@@ -108,7 +119,7 @@
 </script>
 
 <MarcoModal
-  titulo="Reimprimir cierre"
+  titulo="Cierres"
   idTitulo="titulo-reimprimir-cierre"
   tamano="h-[27em] max-w-[48.75em]"
   bind:dialogo
@@ -132,15 +143,15 @@
           role="option"
           aria-selected={resaltada}
           tabindex="-1"
-          class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] border pl-[1.25em] pr-[0.75em] {resaltada
-            ? 'border-foco bg-seleccion ring-1 ring-foco'
+          class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[0.75em] rounded-[0.75em] border pl-[1.25em] pr-[0.75em] {resaltada
+            ? 'border-2 border-foco bg-seleccion pl-[calc(1.25em-1px)] pr-[calc(0.75em-1px)]'
             : 'border-borde bg-suave'}"
           onclick={() => (seleccion = i)}
           onkeydown={() => {}}
         >
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[1.125em] font-bold">Cierre Z Nº {c.turnoId} · {fechaHora.format(new Date(c.cierre))}</p>
-            <p class="flex items-center gap-[0.5em] text-[0.875em] text-tinta-2">
+            <p class="truncate text-[1.125em] font-bold tabular-nums">Cierre Z Nº {c.turnoId} · {fechaHora.format(new Date(c.cierre))}</p>
+            <p class="flex items-center gap-[0.5em] text-[0.875em] tabular-nums text-tinta-2">
               <span>Abrió {fechaHora.format(new Date(c.apertura))}</span>
               <span>·</span>
               <span
@@ -150,6 +161,18 @@
               >
             </p>
           </div>
+          <button
+            type="button"
+            tabindex="-1"
+            class="boton-secundario shrink-0"
+            data-testid="cierre-enviar-resumen"
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={(ev) => {
+              ev.stopPropagation()
+              seleccion = i
+              resumenDe = c.turnoId
+            }}>Enviar resumen</button
+          >
           <button
             type="button"
             tabindex="-1"
@@ -167,3 +190,7 @@
     </ul>
   {/if}
 </MarcoModal>
+
+{#if resumenDe !== null}
+  <ModalResumen turnoId={resumenDe} onCerrar={() => (resumenDe = null)} />
+{/if}

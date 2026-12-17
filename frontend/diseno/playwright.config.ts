@@ -19,6 +19,8 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 120_000,
+  // Mismo tope que make test-e2e (playwright.config.ts): una captura colgada no traba el candado e2e.
+  globalTimeout: Number(process.env.POS_E2E_TOPE_MIN ?? 30) * 60_000,
   reporter: [['list']],
   use: { baseURL: ORIGEN, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' },
   projects: [

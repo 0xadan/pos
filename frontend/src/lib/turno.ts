@@ -3,6 +3,7 @@
 // repite a ciegas. T-PC1-09.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import { mapearNota, type NotaTurno, type NotaTurnoJSON } from './notasTurnoApi'
 
 export interface Turno {
   id: number
@@ -14,9 +15,15 @@ export interface Turno {
   dispositivo: { id: number; nombre: string }
 }
 
+/** Apertura: el turno y las notas pendientes que dejó el turno anterior (RF-91). */
+export interface AperturaTurno {
+  turno: Turno
+  notasPendientes: NotaTurno[]
+}
+
 export interface ClienteTurno {
   obtener(): Promise<Turno | null>
-  abrir(fondoFijoCentavos: number): Promise<Turno>
+  abrir(fondoFijoCentavos: number): Promise<AperturaTurno>
 }
 
 interface TurnoJSON {
@@ -30,6 +37,7 @@ interface TurnoJSON {
 
 interface RespuestaTurno {
   turno: TurnoJSON | null
+  notas_pendientes?: NotaTurnoJSON[] | null
 }
 
 const MENSAJE_FONDO = 'El fondo fijo tiene que ser un importe entre $0 y $100.000.000.'
@@ -59,7 +67,7 @@ export function crearClienteTurno(api: Api): ClienteTurno {
         fondo_fijo_centavos: fondoFijoCentavos,
       })
       if (r.turno === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
-      return mapear(r.turno)
+      return { turno: mapear(r.turno), notasPendientes: (r.notas_pendientes ?? []).map(mapearNota) }
     },
   }
 }

@@ -157,8 +157,9 @@ test.describe('modales como el lienzo — carril D', () => {
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
     await d.getByTestId('btn-confirmar-devolucion').click()
     const vp = ventanaPin(page)
-    await expect(vp).toContainText('Para devolver')
-    await expect(vp).toContainText('$1.500')
+    // T-PC4-02 (cambio a propósito): la ventana del PIN va en una sola línea, sin «Para…».
+    await expect(vp).toContainText('Devolver $1.500')
+    await expect(vp).not.toContainText('Para devolver')
     await ingresarPin(page)
     const cuerpo = (await post).postDataJSON() as { motivo: string; total: boolean; items: unknown[] }
     expect(cuerpo).toMatchObject({ motivo: 'Se equivocó', total: false })
@@ -313,8 +314,12 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m).toBeVisible()
     for (const t of TEMAS_AYUDA) await expect(m.getByRole('heading', { name: t, exact: true })).toBeVisible()
     const usuario = m.locator('[data-testid="ayuda-fila"][data-accion="cambiar_usuario"]')
-    await expect(usuario).toHaveText(/Cambiar usuario · PC-4\s*U/)
-    await expect(usuario).toHaveAttribute('aria-disabled', 'true')
+    // T-PC4-02 (cambio a propósito): U habilitada; la deshabilitada de ejemplo es Stock (Alt+S, PC-6).
+    await expect(usuario).toHaveText(/Cambiar usuario\s*U/)
+    await expect(usuario).not.toHaveAttribute('aria-disabled', 'true')
+    const stock = m.locator('[data-testid="ayuda-fila"][data-accion="stock_articulo"]')
+    await expect(stock).toHaveText(/Stock · PC-6\s*Alt\+S/)
+    await expect(stock).toHaveAttribute('aria-disabled', 'true')
     await expect(m.locator('[data-testid="ayuda-fila"][data-acciones="linea_anterior linea_siguiente"]')).toContainText('↑ ↓')
     await expect(m.locator('[data-testid="ayuda-fila"][data-accion="cobrar"]')).toHaveText(/Cobrar\s*Espacio/)
     await expect(m.getByTestId('ayuda-fija')).toHaveCount(8)

@@ -159,7 +159,7 @@ func TestAvisos_PendienteCAE(t *testing.T) {
 	s := nuevaSalud(t)
 	s.fis.pend = 4
 	av, err := s.svc.Avisos(conCaja(t))
-	if err != nil || len(av) != 1 || av[0].Texto != "Hay 4 comprobantes sin CAE hace más de 24 h" {
+	if err != nil || len(av) != 1 || av[0].Texto != "Hay 4 facturas trabadas hace más de 24 h." {
 		t.Fatalf("Avisos = %+v, %v", av, err)
 	}
 }
@@ -284,7 +284,7 @@ func TestResumenDiario_TurnoCerrado(t *testing.T) {
 	if r.Backup.Estado != "SUBIDO" || r.Backup.Texto == "" {
 		t.Errorf("backup = %+v; quiero SUBIDO con texto", r.Backup)
 	}
-	for _, parte := range []string{"80,5 %", "Doña Rosa", "sin tope cargado", "faltante", "Subido"} {
+	for _, parte := range []string{"80,5 %", "Doña Rosa", "sin tope cargado", "Diferencia de caja: Faltan $500", "(20-11111111-2)", "Subido"} {
 		if !strings.Contains(r.Texto, parte) {
 			t.Errorf("el texto no contiene %q:\n%s", parte, r.Texto)
 		}

@@ -3,11 +3,14 @@
   // facturación, botón «Teclas» y los menús «Caja y cierres» y «Gestión». Ningún control toma el
   // foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import type { ComponentProps } from 'svelte'
+  import type { Operador } from '../../lib/operador'
   import type { Turno } from '../../lib/turno'
   import IndicadorConexion from '../IndicadorConexion.svelte'
   import IndicadorFacturacion from '../IndicadorFacturacion.svelte'
   import IndicadorModo from '../IndicadorModo.svelte'
+  import BotonNotas from './BotonNotas.svelte'
   import CajaResumenTurno from './CajaResumenTurno.svelte'
+  import IndicadorOperador from './IndicadorOperador.svelte'
   import MenuCaja, { type GrupoMenuCaja } from './MenuCaja.svelte'
 
   let {
@@ -19,6 +22,12 @@
     teclasVisibles,
     gruposCaja,
     gruposGestion,
+    operador = null,
+    teclaOperador = 'U',
+    notas = 0,
+    onAbrirNotas,
+    onCambiarOperador,
+    onSalirOperador,
     onAlternarTeclas,
     onMenuCerrado,
   }: {
@@ -33,6 +42,14 @@
     teclasVisibles: boolean
     gruposCaja: GrupoMenuCaja[]
     gruposGestion: GrupoMenuCaja[]
+    /** Quién opera (RF-32); null mientras no cargó: no se dibuja el indicador. */
+    operador?: Operador | null
+    teclaOperador?: string
+    /** Notas del turno que van en el botón azul (T-PC4-08); 0 = sin botón (la nota está en la banda o no hay). */
+    notas?: number
+    onAbrirNotas?: () => void
+    onCambiarOperador: () => void
+    onSalirOperador: () => void
     onAlternarTeclas: () => void
     /** Se cerró un menú por Esc o por tocar afuera: devolver el foco a Código. */
     onMenuCerrado: () => void
@@ -56,6 +73,9 @@
   <div class="flex min-w-0 items-center gap-[0.6em]">
     <h1 class="text-[1.25em] font-bold tracking-[-0.01em]">Caja</h1>
     <IndicadorModo {modo} />
+    {#if operador}
+      <IndicadorOperador {operador} tecla={teclaOperador} onCambiar={onCambiarOperador} onSalir={onSalirOperador} />
+    {/if}
     <!-- El lienzo no los dibuja: quedan para lectores de pantalla (T-DIS-05, decisión 1). -->
     {#if nombre}<span class="sr-only">{nombre}</span>{/if}
     {#if turno}<CajaResumenTurno {turno} />{/if}
@@ -63,6 +83,7 @@
   <div class="flex-1"></div>
   <div class="flex items-center gap-[0.4em]">
     <IndicadorConexion estado={conexion} />
+    {#if notas > 0}<BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />{/if}
     <IndicadorFacturacion />
     <button
       type="button"

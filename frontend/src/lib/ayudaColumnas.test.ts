@@ -38,7 +38,10 @@ describe('columnasAyuda con el catálogo real', () => {
   })
   it('las de etapas posteriores, en gris con su etapa', () => {
     const otros = cols[3].filas
-    expect(otros.find((f) => f.acciones[0] === 'cambiar_usuario')).toMatchObject({ texto: 'Cambiar usuario · PC-4', disponible: false })
+    // T-PC4-02 (cambio a propósito): cambiar_usuario (U) ya está habilitada y no lleva «· PC-4».
+    const fU = cols.flatMap((c) => c.filas).find((f) => f.acciones[0] === 'cambiar_usuario')
+    expect(fU).toMatchObject({ disponible: true })
+    expect(fU?.texto).not.toContain('PC-4')
     expect(otros.find((f) => f.acciones[0] === 'stock_articulo')).toMatchObject({ texto: 'Stock · PC-6', disponible: false })
   })
   it('las teclas fijas también están, con texto corto', () => {

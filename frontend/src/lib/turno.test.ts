@@ -18,7 +18,8 @@
 //   }
 //   export interface ClienteTurno {
 //     obtener(): Promise<Turno | null>
-//     abrir(fondoFijoCentavos: number): Promise<Turno>  // entero 0..MAX o rechaza sin pedir
+//     abrir(fondoFijoCentavos: number): Promise<AperturaTurno>  // entero 0..MAX o rechaza sin pedir
+//   // T-PC4-08 (RF-91): AperturaTurno = { turno: Turno; notasPendientes: NotaTurno[] }, de `notas_pendientes` (ausente → []).
 //   }
 //   export function crearClienteTurno(api: Api): ClienteTurno   // Api de ./api
 import { describe, expect, it, vi } from 'vitest'
@@ -89,7 +90,7 @@ describe('turno: GET nulo y abierto', () => {
 describe('turno: POST manda {"fondo_fijo_centavos":2000000} entero', () => {
   it('cuerpo literal y turno mapeado', async () => {
     const f = fetchFalso(respuesta(201, { turno: TURNO_JSON }))
-    expect(await cliente(f).abrir(2_000_000)).toEqual(TURNO)
+    expect(await cliente(f).abrir(2_000_000)).toEqual({ turno: TURNO, notasPendientes: [] })
     expect(f).toHaveBeenCalledTimes(1)
     const [url, init] = f.mock.calls[0]
     expect(url).toBe('/api/caja/turno/apertura')
@@ -139,5 +140,30 @@ describe('turno: errores con código y mensaje del backend', () => {
     const e = await capturar(cliente(f).abrir(2_000_000))
     expect(e.codigo).toBe('sin_conexion')
     expect(f).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('turno: la apertura trae las notas pendientes (RF-91 CP-72, T-PC4-08)', () => {
+  it('notas_pendientes se mapea a notasPendientes en camelCase y en el orden recibido', async () => {
+    const nota = {
+      id: 7,
+      texto: 'Controlar vencimiento de lácteos',
+      creada_por: 'Dueño',
+      creada_en: '2026-12-17T00:05:00Z',
+      hecha: false,
+      hecha_por: null,
+      hecha_en: null,
+    }
+    const f = fetchFalso(respuesta(201, { turno: TURNO_JSON, notas_pendientes: [nota, { ...nota, id: 9, texto: 'Otra' }] }))
+    const r = await cliente(f).abrir(2_000_000)
+    expect(r.turno).toEqual(TURNO)
+    expect(r.notasPendientes.map((n) => [n.id, n.creadaPor, n.hechaPor, n.hechaEn])).toEqual([
+      [7, 'Dueño', null, null],
+      [9, 'Dueño', null, null],
+    ])
+  })
+  it('notas_pendientes null o ausente → []', async () => {
+    const f = fetchFalso(respuesta(201, { turno: TURNO_JSON, notas_pendientes: null }))
+    expect((await cliente(f).abrir(0)).notasPendientes).toEqual([])
   })
 })

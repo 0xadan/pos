@@ -14,7 +14,7 @@ import {
   NOMBRE_ACEPTAR_PIN,
   NOMBRE_CERRAR_MODAL,
   PIN_E2E,
-  PIN_PARA_CAJON,
+  LINEA_PIN_CAJON,
   abrirEmparejada,
   asegurarTurnoAbierto,
   contarTonosError,
@@ -52,8 +52,7 @@ test('ventanita de PIN 1366: como el lienzo (440 × 640, textos, puntos, teclado
   expect(Math.abs(caja.height - 640)).toBeLessThanOrEqual(2)
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
 
-  await expect(v.getByText(PIN_PARA_CAJON.para, { exact: true })).toBeVisible()
-  await expect(v.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_CAJON.que)
+  await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
 
   // Teclado: 11 teclas (la vacía no es botón), en el orden del lienzo; cada una ≥ 44 px.

@@ -1,11 +1,17 @@
 <script lang="ts">
   // Banda única de avisos de la caja (T-DIS-02, tanda 3). Muestra solo el aviso de mayor prioridad
-  // (QR > error de código > impresora > tope > reimpresión > informativos, lib/avisosCaja); los demás
+  // (QR > error de código > impresora > tope > reimpresión > informativos > nota del turno, lib/avisosCaja); los demás
   // quedan pendientes y aparecen apenas se resuelve o se cierra el prioritario. Los data-testid y los
   // textos son los de siempre. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import AvisoTope from '../AvisoTope.svelte'
+  import AvisoNota from './AvisoNota.svelte'
+  import LineaAviso from '../salud/LineaAviso.svelte'
+  import { principal, textoVerLos } from '../../lib/salud'
+  import type { Aviso } from '../../lib/saludApi'
+  import type { NotaTurno } from '../../lib/notasTurno'
+  import { TEXTO_SIN_PERMISO } from '../../lib/operador'
   import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
   import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
@@ -24,12 +30,23 @@
     turnoId,
     mensajeReimpresion,
     avisoCaja,
+    sinPermiso = false,
+    nota = null,
+    avisosSalud = [],
+    onVerAvisosSalud,
+    onCerrarSalud,
+    onCambiarOperador,
+    onCerrarSinPermiso,
     onCrearProducto,
     onDescartarCodigo,
     onCerrarImpresora,
     onEntendidoQR,
     onCerrarNoCobrado,
     onCerrarAvisoCaja,
+    onHechaNota,
+    onVerNotas,
+    onCerrarNota,
+    onCerrarErrorNota,
   }: {
     modalAbierto: boolean
     /** Dentro de la columna de productos el hueco lo da el `gap` (lienzo CajaError: 14 px). */
@@ -43,12 +60,26 @@
     turnoId: number | null
     mensajeReimpresion: { texto: string; error: boolean } | null
     avisoCaja: string | null
+    /** 403 `sin_permiso` (RN-21): aviso rojo del dibujo CajaSinPermiso. */
+    sinPermiso?: boolean
+    /** Nota para el turno (T-PC4-08): solo cuando se presenta como banda; la última en prioridad. */
+    nota?: { notas: NotaTurno[]; error: string | null } | null
+    /** Avisos de salud (RF-75; T-PC4-04): la banda solo se dibuja si no hay otro candidato (decisión 4 del Dueño). */
+    avisosSalud?: readonly Aviso[]
+    onVerAvisosSalud?: () => void
+    onCerrarSalud?: () => void
+    onCambiarOperador?: () => void
+    onCerrarSinPermiso?: () => void
     onCrearProducto: () => void
     onDescartarCodigo: () => void
     onCerrarImpresora: (objeto: ObjetoImpresora) => void
     onEntendidoQR: (intentoId: number) => void
     onCerrarNoCobrado: () => void
     onCerrarAvisoCaja: () => void
+    onHechaNota?: (id: number) => void
+    onVerNotas?: () => void
+    onCerrarNota?: () => void
+    onCerrarErrorNota?: () => void
   } = $props()
 
   // Recordatorio de tope (RF-70): se descarta con «Entendido» por turno y vencimiento; no se muestra hasta
@@ -89,7 +120,8 @@
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
-    if (avisoCaja) l.push({ tipo: 'informativo' })
+    if (avisoCaja || sinPermiso) l.push({ tipo: 'informativo' })
+    if (nota && nota.notas.length > 0) l.push({ tipo: 'nota' })
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
@@ -101,15 +133,23 @@
     tope: 'tope',
     reimpresion: 'reimpresión',
     informativo: 'informativo',
+    nota: 'nota del turno',
   }
   const textoOcultos = $derived.by(() => {
     const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
   })
+  const saludPrincipal = $derived(actual === null ? principal(avisosSalud) : null)
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
-{#if actual !== null}
+{#if saludPrincipal}
+  <!-- Banda de salud (T-PC4-04, CajaAvisoAdvertencia/Grave/Varios): el mismo lugar del aviso de una línea; con varios, el
+       primero (el más grave) y «Ver los N». Solo aparece sin otro candidato; al resolverse el otro, vuelve. -->
+  <div class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col" data-testid="aviso-salud">
+    <LineaAviso alto="caja" aviso={saludPrincipal} verLos={textoVerLos(avisosSalud.length)} onVerLos={() => onVerAvisosSalud?.()} onCerrar={() => onCerrarSalud?.()} />
+  </div>
+{:else if actual !== null}
   <div
     class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
     data-testid="banda-avisos"
@@ -174,6 +214,31 @@
         role="status"
         data-testid="mensaje-reimpresion"
       >{mensajeReimpresion.texto}</div>
+    {:else if actual === 'informativo' && sinPermiso}
+      <!-- Dibujo CajaSinPermiso: la misma banda roja del código inexistente, con «Cambiar operador» y ✕. -->
+      <div
+        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto before:flex before:size-[1.75em] before:flex-none before:items-center before:justify-center before:rounded-full before:bg-error before:font-black before:text-white before:content-['✕']"
+        role="alert"
+        data-testid="aviso-sin-permiso"
+      ><span class="min-w-0 flex-1 text-[0.9375em]"><b>{TEXTO_SIN_PERMISO}</b></span>
+        <button
+          type="button"
+          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
+          tabindex="-1"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onCambiarOperador}
+        >
+          Cambiar operador
+        </button>
+        <button
+          type="button"
+          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
+          tabindex="-1"
+          aria-label="Cerrar aviso"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onCerrarSinPermiso}
+        >✕</button>
+      </div>
     {:else if actual === 'informativo' && avisoCaja}
       <div role="alert" data-testid="aviso-caja">
         <button
@@ -185,6 +250,15 @@
           {avisoCaja} <span class="text-base font-normal">Cerrar (Esc)</span>
         </button>
       </div>
+    {:else if actual === 'nota' && nota}
+      <AvisoNota
+        notas={nota.notas}
+        error={nota.error}
+        onHecha={(id) => onHechaNota?.(id)}
+        onVerTodas={() => onVerNotas?.()}
+        onCerrar={() => onCerrarNota?.()}
+        onCerrarError={() => onCerrarErrorNota?.()}
+      />
     {/if}
     {#if ocultos > 0}
       <p class="self-end rounded-full bg-marca px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>

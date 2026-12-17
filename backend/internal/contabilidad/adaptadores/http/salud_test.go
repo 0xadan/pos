@@ -107,7 +107,7 @@ func TestRutaAvisos(t *testing.T) {
 		r := a.get("/api/salud/avisos").quiere(t, http.StatusOK)
 		av := avisosDe(t, decodificarMapa(t, r.cuerpo))
 		if len(av) != 2 || av[0]["codigo"] != "BACKUP_NO_SUBIDO" || av[0]["nivel"] != "advertencia" ||
-			av[0]["texto"] != "El último backup no se subió a Drive" || av[1]["codigo"] != "PENDIENTE_CAE" {
+			av[0]["texto"] != "El último backup no se subió a Drive." || av[1]["codigo"] != "PENDIENTE_CAE" {
 			t.Fatalf("avisos = %s", r.cuerpo)
 		}
 		if d, _ := av[0]["datos"].(map[string]any); num(t, d, "turno_id") != 4 {

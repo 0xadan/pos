@@ -12,7 +12,7 @@
 //     readonly estado: { carga: CargaTurno; turno: Turno | null; enviando: boolean }  // $state
 //     cargar(): Promise<void>                 // GET; sin conexión → carga 'error' (no tira)
 //     alCambiarConexion(e: EstadoConexion): void  // al pasar a 'conectado' (desde otro estado) → cargar()
-//     abrir(fondoFijoCentavos: number): Promise<void>
+//     abrir(fondoFijoCentavos: number): Promise<NotaTurno[]>  // T-PC4-08: devuelve las notasPendientes de la apertura (RF-91)
 //       // éxito → carga 'abierto' con el turno; ErrorApi turno_abierto → cargar() y
 //       // vuelve a tirar el error (para mostrar «La caja ya está abierta.»);
 //       // otros errores se tiran sin recargar. Mientras espera, enviando = true
@@ -22,7 +22,7 @@
 //   // y la instancia de la app (cliente real con la api de sesion.svelte.ts).
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'
-import type { ClienteTurno, Turno } from '../lib/turno'
+import type { AperturaTurno, ClienteTurno, Turno } from '../lib/turno'
 import { crearEstadoTurno } from './turno.svelte'
 
 const TURNO: Turno = {
@@ -34,7 +34,7 @@ const TURNO: Turno = {
   dispositivo: { id: 1, nombre: 'Caja PC' },
 }
 
-function clienteFalso(op: { obtener?: Array<Turno | null | Error>; abrir?: () => Promise<Turno> } = {}) {
+function clienteFalso(op: { obtener?: Array<Turno | null | Error>; abrir?: () => Promise<AperturaTurno> } = {}) {
   const respuestas = [...(op.obtener ?? [])]
   return {
     obtener: vi.fn(async (): Promise<Turno | null> => {
@@ -43,7 +43,7 @@ function clienteFalso(op: { obtener?: Array<Turno | null | Error>; abrir?: () =>
       if (r instanceof Error) throw r
       return r
     }),
-    abrir: vi.fn(op.abrir ?? (async () => TURNO)),
+    abrir: vi.fn(op.abrir ?? (async () => ({ turno: TURNO, notasPendientes: [] }))),
   } satisfies ClienteTurno
 }
 
@@ -102,7 +102,7 @@ describe('turno store: abrir', () => {
     const c = clienteFalso({ obtener: [null] })
     const s = crearEstadoTurno(c)
     await s.cargar()
-    await s.abrir(2_000_000)
+    expect(await s.abrir(2_000_000)).toEqual([])
     expect(c.abrir).toHaveBeenCalledWith(2_000_000)
     expect(s.estado.carga).toBe('abierto')
     expect(s.estado.turno).toEqual(TURNO)
@@ -143,11 +143,11 @@ describe('turno store: abrir', () => {
   })
 
   it('mientras espera, enviando y un segundo abrir no manda otro POST', async () => {
-    let soltar: (t: Turno) => void = () => {}
+    let soltar: (t: AperturaTurno) => void = () => {}
     const c = clienteFalso({
       obtener: [null],
       abrir: () =>
-        new Promise<Turno>((r) => {
+        new Promise<AperturaTurno>((r) => {
           soltar = r
         }),
     })
@@ -157,10 +157,21 @@ describe('turno store: abrir', () => {
     expect(s.estado.enviando).toBe(true)
     const p2 = s.abrir(2_000_000)
     expect(c.abrir).toHaveBeenCalledTimes(1)
-    soltar(TURNO)
+    soltar({ turno: TURNO, notasPendientes: [] })
     await Promise.all([p1, p2])
     expect(c.abrir).toHaveBeenCalledTimes(1)
     expect(s.estado.enviando).toBe(false)
     expect(s.estado.carga).toBe('abierto')
+  })
+})
+
+describe('turno store: abrir devuelve las notas pendientes (RF-91 CP-72, T-PC4-08)', () => {
+  it('las notas de la apertura salen de abrir() y el turno queda abierto', async () => {
+    const n = { id: 7, texto: 'x', creadaPor: 'Dueño', creadaEn: '2026-12-17T00:05:00Z', hecha: false, hechaPor: null, hechaEn: null }
+    const c = clienteFalso({ obtener: [null], abrir: async () => ({ turno: TURNO, notasPendientes: [n] }) })
+    const s = crearEstadoTurno(c)
+    await s.cargar()
+    expect(await s.abrir(2_000_000)).toEqual([n])
+    expect(s.estado.turno).toEqual(TURNO)
   })
 })

@@ -23,6 +23,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Backup del Cierre Z en Drive» y CP-19, con Playwright `configuracion-backup-drive.spec.ts` (`POS_DRIVE=falso`): conectar con PIN, ver el código y la URL, «Conectada», Z con frase y backup «Subido», Z sin red y backup «Pendiente».
 - Notas para el diseño: estados Desconectada, Esperando autorización (código grande y URL), Conectada, y error; cada backup con su estado (Pendiente, Subiendo, Subido, Falló) y el botón Reintentar. Conectar y desconectar piden PIN.
+- **Programada** (2026-12-17, T-PC4-03 parte b): `BackupDrive.svelte` y `BackupEsperando.svelte`; e2e `configuracion-backup-drive.spec.ts` (los estados que el falso no produce, con `page.route`).
 
 ## T-PC4-02 — Usuarios Cajero, roles y cambio de operador
 - Pantalla o sección: modal «Cambiar operador» (tecla U) en la caja; indicador del operador activo (nombre, rol y «Dueño verificado»); sección «Usuarios» en Configuración (alta, baja y cambio de PIN de Cajeros).
@@ -30,6 +31,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: habilitar `cambiar_usuario` = `U` en `config/atajos.json` y en la ayuda `H`.
 - Falta probar en pantalla: HU-03 @PC-4 «Cambiar operador sin perder el ticket» (U, PIN y después Q) y «Acción sensible bloqueada para Cajero» (modal de PIN en D, G y anulación); CP-20; que con el Dueño verificado no aparezca el modal de PIN; el mensaje de bloqueo con la espera.
 - Notas para el diseño: ocultar a los Cajeros los menús vedados (Compras, Fiscal, Importar, Aumento, historial, Informe de control de T-PC4-05); el formulario de producto del Cajero no manda costo ni margen (el alta rápida manda costo 0 o nada); estados de error 403, 429 y pin_requerido; el selector de usuario muestra «bloqueado hasta HH:MM».
+- Notas para el diseño: ocultar a los Cajeros los menús vedados (Compras, Fiscal, Importar, Aumento, historial); el formulario de producto del Cajero no manda costo ni margen (el alta rápida manda costo 0 o nada); estados de error 403, 429 y pin_requerido; el selector de usuario muestra «bloqueado hasta HH:MM».
+- **Programada** (2026-12-17, T-PC4-02 pantalla): `IndicadorOperador`, `ModalOperador`, `VentanaPin` (línea única, bloqueo), `Usuarios`/`UsuarioAlta`/`UsuarioCambioPin`/`UsuarioBaja`; e2e `operador.spec.ts`, `operador-cajero.spec.ts`, `usuarios.spec.ts`, `operador-diseno.spec.ts`.
 ## T-PC4-04 — Resumen diario y avisos de salud
 - Pantalla o sección: banda de avisos en la caja (al abrir el turno), lista de avisos en la previa y el resultado del Cierre Z, botón «Enviar resumen» tras el Z y en la lista de cierres (F6).
 - Rutas: `GET /api/salud/avisos`, `POST /api/caja/turno/cierre-z/previa` y `POST /api/caja/turno/cierre-z` (campo `avisos`), `GET /api/caja/cierres/{id}/resumen-diario`.
@@ -37,6 +40,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
 - Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
 - Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: textos de `contabilidad/dominio/salud.go` con punto final y sin jerga — «Hay 3 facturas trabadas hace más de 24 h.» (hoy «comprobantes sin CAE»), «Falta cargar la frase del backup.» (hoy «El último backup no se hizo: faltó la frase del Dueño», obsoleto con ADR 0063; ver si T-PC6-14 ya lo cambió); en el resumen diario, CUIT con guiones y la diferencia como «Faltan $300» / «Sobran $150». La caja no muestra en la banda el aviso `PENDIENTE_CAE` (ya está el chip «N sin facturar»); el Cierre Z sí.
+- **Programada** (2026-12-17, T-PC4-04 pantalla): `LineaAviso`, `ModalAvisos`, `ModalResumen`, banda en `CajaAvisos` (`saludCaja`), paso «Turno cerrado» en `ModalDeclaracion`, «Cierres» con «Enviar resumen»; e2e `salud.spec.ts`, `salud-diseno.spec.ts`. Corrección de textos del backend hecha.
 
 ## T-PC4-05 — Informe de aperturas de cajón y anulaciones
 - Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
@@ -51,6 +55,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-06 «Nota para el turno siguiente» y CP-72 (Playwright): nota «Controlar vencimiento de lácteos», abrir el turno con `F`, ver el aviso, escanear y cobrar con el aviso a la vista, marcarla hecha y que no vuelva.
 - Notas para el diseño: contador de pendientes; cada nota con quién y cuándo la dejó; las hechas muestran quién y cuándo. Contrato completo en `docs/tareas/T-PC4-08/02-plan.md`.
+- **Programada** (2026-12-17, T-PC4-08 pantalla): `AvisoNota`, `BotonNotas`, `ModalNotas`, `ModalNotaNueva`, menú Turno → «Notas»; e2e `notas-turno.spec.ts`, `notas-diseno.spec.ts`.
 
 ## T-PC4-07 — Antigüedad del fiado y saldo vencido
 - Pantalla o sección: lista de deudores de clientes (columnas por tramo y marca «Vencido»), aviso al asignar con `W` (`ModalAsignarCliente`), campo «Plazo de pago (días)» en la ficha del cliente y etiqueta de `fiado_plazo_dias` en `Flags.svelte`.

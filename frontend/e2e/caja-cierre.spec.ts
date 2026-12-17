@@ -81,9 +81,12 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  cerrarTurnoPorAPI,
+  turnoAbiertoId,
   esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,
   FRASE_BACKUP_E2E, LABEL_FRASE_BACKUP, TITULO_ARQUEO, TITULO_CIERRE_Z, TITULO_DECLARACION,
   BOTON_NUEVO_PROVEEDOR, LABEL_FONDO_FIJO, LABEL_IMPORTE, TITULO_ABRIR_TURNO, TITULO_MOVIMIENTO, TITULO_PAGO_PROVEEDOR, TITULO_REIMPRIMIR_CIERRE,
+  terminarZ, NOMBRE_CERRAR_MODAL,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -196,29 +199,6 @@ async function limpiarEstadoCaja(page: Page): Promise<void> {
     await limpiarTicketSiExiste(page)
     await page.request.post('/api/caja/ticket/cliente', { headers: { Origin: ORIGEN }, data: { cliente_id: null } })
   }
-}
-
-async function turnoAbiertoId(page: Page): Promise<number | null> {
-  const r = await page.request.get('/api/caja/turno')
-  expect(r.status()).toBe(200)
-  const data = (await r.json()) as { turno: null | { id: number } }
-  return data.turno?.id ?? null
-}
-
-/** Cierra por API el turno abierto (si hay) con el contado igual al esperado. */
-async function cerrarTurnoPorAPI(page: Page): Promise<void> {
-  if ((await turnoAbiertoId(page)) === null) return
-  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
-    headers: { Origin: ORIGEN },
-    data: { contado_efectivo_centavos: 0 },
-  })
-  expect(pv.status(), await pv.text()).toBe(200)
-  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
-  const z = await page.request.post(RUTA_CIERRE_Z, {
-    headers: { Origin: ORIGEN },
-    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
-  })
-  expect(z.status(), await z.text()).toBe(200)
 }
 
 /** Cierra el turno que haya y abre uno nuevo con `fondoCentavos`; caja lista en Escaneo. */
@@ -500,7 +480,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   const bytesZ = await impresoraQuieta(page)
   await page.keyboard.press('Enter')
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   expect(await turnoAbiertoId(page)).toBeNull()
   const impresoZ = await esperarImpreso(page, bytesZ, cierreZN(turno))
@@ -563,7 +543,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(await turnoAbiertoId(page)).toBe(turno)
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
@@ -574,6 +554,32 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(l.status()).toBe(200)
   const ultimo = ((await l.json()) as Array<{ turno_id: number; diferencia_centavos: number }>)[0]
   expect(ultimo).toMatchObject({ turno_id: turno, diferencia_centavos: -20_000 })
+})
+
+// T-PC4-04 (RF-20, RF-58; decisiones 4 y 5 del Dueño): después del Z el modal queda en «Turno cerrado» («Cierre Z Nº N ·
+// diferencia») sin avisos; «Listo», la ✕, Esc y Enter vuelven a la caja sin turno. El turno recién cerrado figura en «Cierres» (F6).
+test('cierre: el Z queda en «Turno cerrado» y Listo, la ✕, Esc y Enter vuelven a la caja', async ({ page }) => {
+  await prepararCaja(page)
+  for (const salida of ['listo', 'cerrar', 'Escape', 'Enter'] as const) {
+    const turno = await turnoNuevo(page, 2_000_000)
+    const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+    const z = await declarar(page, conteoZ, '19700', TITULO_Z)
+    await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+    await page.keyboard.press('Enter')
+    await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+    await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Z Nº ${turno} · Faltan $300`)
+    await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
+    const caja = await z.boundingBox()
+    expect([caja?.width, caja?.height]).toEqual([760, 520])
+    // Todavía no le avisó a la caja: sin turno en el backend, pero la pantalla sigue en el modal.
+    expect(await turnoAbiertoId(page)).toBeNull()
+    await expect(z.getByRole('button', { name: 'Enviar resumen' })).toBeVisible()
+    if (salida === 'listo') await z.getByRole('button', { name: 'Listo', exact: true }).click()
+    else if (salida === 'cerrar') await z.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+    else await page.keyboard.press(salida)
+    await expect(z).toHaveCount(0)
+    await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  }
 })
 
 // CP-45 RF-20: un ticket en espera (F3) pasa al turno siguiente: el Z avisa
@@ -597,7 +603,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await expect(z.getByTestId('cierre-aviso-espera')).toHaveText(TXT_UN_TICKET_EN_ESPERA)
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText(TXT_UN_TICKET_EN_ESPERA)).toBeVisible()
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
 
@@ -698,7 +704,7 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
 
   // La frase sigue escrita: Enter confirma con el esperado nuevo.
   await page.keyboard.press('Enter')
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000, frase_backup: FRASE_BACKUP_E2E },
@@ -724,7 +730,7 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   const posts = capturarPosts(page)
   const bytes0 = await impresoraQuieta(page)
 
-  const f6 = await abrirConTecla(page, 'F6', 'Reimprimir cierre')
+  const f6 = await abrirConTecla(page, 'F6', TITULO_REIMPRIMIR_CIERRE)
   const filas = f6.getByTestId('cierre-fila')
   await expect(filas).toHaveCount(Math.min(cierres.length, 10))
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
@@ -901,7 +907,7 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
-  await expect(z).toHaveCount(0)
+  await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
 
   await pausaHumana(page)
@@ -1116,7 +1122,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
       ]),
     )
 
-    await expect(modalZ).toHaveCount(0)
+    await terminarZ(modalZ)
     await expect(page.getByText('Sin turno abierto')).toBeVisible()
   } finally {
     await bajarCuentaCierreAPI(page, cuentaQRId)

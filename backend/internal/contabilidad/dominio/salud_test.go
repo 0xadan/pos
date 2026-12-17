@@ -89,9 +89,9 @@ func TestAvisoBackup(t *testing.T) {
 	}
 	t.Run("textos del plan", func(t *testing.T) {
 		quiero := map[string]*dominio.EstadoBackup{
-			"El último backup no se subió a Drive":                  {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
-			"El último backup no se pudo crear":                     {TurnoID: 1, Estado: "FALLIDO"},
-			"El último backup no se hizo: faltó la frase del Dueño": {TurnoID: 1, Estado: "SIN_FRASE"},
+			"El último backup no se subió a Drive.": {TurnoID: 1, Estado: "CREADO", EstadoSubida: "ERROR"},
+			"El último backup no se pudo crear.":    {TurnoID: 1, Estado: "FALLIDO"},
+			"Falta cargar la frase del backup.":     {TurnoID: 1, Estado: "SIN_FRASE"},
 		}
 		for texto, b := range quiero {
 			if a := dominio.AvisoBackup(b); a == nil || a.Texto != texto {
@@ -131,8 +131,8 @@ func TestAvisoDisco(t *testing.T) {
 		})
 	}
 	a := dominio.AvisoDisco(75_000_000, total, 1000)
-	if a == nil || a.Texto != "Queda poco espacio en el disco (7,5 % libre)" {
-		t.Errorf("texto = %+v; quiero «Queda poco espacio en el disco (7,5 %% libre)»", a)
+	if a == nil || a.Texto != "Queda poco espacio en el disco (7,5 % libre)." {
+		t.Errorf("texto = %+v; quiero «Queda poco espacio en el disco (7,5 %% libre).»", a)
 	}
 	if a != nil && (a.Datos["libre_pb"] != 750 || a.Datos["libre_bytes"] != uint64(75_000_000) || a.Datos["total_bytes"] != uint64(total)) {
 		t.Errorf("datos = %v", a.Datos)
@@ -175,7 +175,7 @@ func TestAvisoCertificado(t *testing.T) {
 		})
 	}
 	if a := dominio.AvisoCertificado("20111111112", "Don Pepe", dias(10), ahora); a == nil ||
-		a.Texto != "El certificado de ARCA de Don Pepe vence en 10 días" || a.Datos["dias"] != 10 {
+		a.Texto != "El certificado de ARCA de Don Pepe vence en 10 días." || a.Datos["dias"] != 10 {
 		t.Errorf("por vencer = %+v; quiero «…vence en 10 días» con datos.dias 10", a)
 	}
 }
@@ -187,8 +187,42 @@ func TestAvisoPendienteCAE(t *testing.T) {
 	}
 	a := dominio.AvisoPendienteCAE(3)
 	if a == nil || a.Codigo != dominio.CodigoPendienteCAE || a.Nivel != dominio.NivelAdvertencia ||
-		a.Texto != "Hay 3 comprobantes sin CAE hace más de 24 h" || a.Datos["cantidad"] != 3 {
+		a.Texto != "Hay 3 facturas trabadas hace más de 24 h." || a.Datos["cantidad"] != 3 {
 		t.Errorf("con 3 = %+v", a)
+	}
+}
+
+// RF-75: singular y textos con punto final, sin jerga.
+func TestAvisosTextosNuevos(t *testing.T) {
+	if a := dominio.AvisoPendienteCAE(1); a == nil || a.Texto != "Hay 1 factura trabada hace más de 24 h." {
+		t.Errorf("con 1 = %+v", a)
+	}
+	if a := dominio.AvisoBackup(&dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}); a == nil ||
+		a.Texto != "Falta cargar la frase del backup." || a.Codigo != dominio.CodigoBackupNoCreado {
+		t.Errorf("SIN_FRASE = %+v", a)
+	}
+	ahora := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)
+	quiero := map[time.Time]string{
+		ahora.Add(-time.Hour):     "El certificado de ARCA de Don Pepe está vencido.",
+		ahora.Add(2 * time.Hour):  "El certificado de ARCA de Don Pepe vence hoy.",
+		ahora.Add(26 * time.Hour): "El certificado de ARCA de Don Pepe vence en 1 día.",
+	}
+	for vence, texto := range quiero {
+		if a := dominio.AvisoCertificado("20111111112", "Don Pepe", vence, ahora); a == nil || a.Texto != texto {
+			t.Errorf("certificado %v = %+v; quiero %q", vence, a, texto)
+		}
+	}
+}
+
+// RF-58: el CUIT del resumen lleva guiones solo con 11 dígitos; otro largo queda tal cual.
+func TestTextoResumen_CUITConGuiones(t *testing.T) {
+	d := dominio.DatosResumen{Cierre: time.Date(2026, 12, 15, 0, 5, 0, 0, time.UTC),
+		Topes: []dominio.TopeCUIT{{CUIT: "123", RazonSocial: "Corto"}, {CUIT: "2730000002X", RazonSocial: "Letra"}}}
+	txt := dominio.TextoResumen(d)
+	for _, p := range []string{"Corto (123)", "Letra (2730000002X)"} {
+		if !strings.Contains(txt, p) {
+			t.Errorf("falta %q:\n%s", p, txt)
+		}
 	}
 }
 
@@ -262,9 +296,9 @@ func TestTextoResumen(t *testing.T) {
 		dif    int64
 		quiero string
 	}{
-		{"sobrante", 50_000, "Diferencia de caja: $500 (sobrante)"},
-		{"faltante", -50_000, "Diferencia de caja: -$500 (faltante)"},
-		{"sin diferencia", 0, "Diferencia de caja: $0 (sin diferencia)"},
+		{"sobrante", 50_000, "Diferencia de caja: Sobran $500"},
+		{"faltante", -50_000, "Diferencia de caja: Faltan $500"},
+		{"sin diferencia", 0, "Diferencia de caja: Sin diferencia"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -275,8 +309,8 @@ func TestTextoResumen(t *testing.T) {
 				"Resumen del cierre Z del 14/12/2026 21:05", // hora de Buenos Aires
 				"$120.000", "$45.000,50", // importes con FormatearPantalla
 				c.quiero,
-				"Don Pepe", "80,5 %", // CP-09
-				"Doña Rosa", "sin tope cargado",
+				"Don Pepe (20-11111111-2)", "80,5 %", // CP-09; RF-58 CUIT con guiones
+				"Doña Rosa (27-22222222-3)", "sin tope cargado",
 				"Subido a Drive",
 			} {
 				if !strings.Contains(txt, parte) {

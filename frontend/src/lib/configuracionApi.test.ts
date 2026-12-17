@@ -146,6 +146,13 @@ describe('configuracionApi: genéricos (RF-59, RN-20)', () => {
     expect(llamada(3)).toEqual({ url: '/api/configuracion/genericos/02/baja', metodo: 'POST', cuerpo: { pin: '7391' } })
   })
 
+  // T-PC4-02: con un Cajero el backend saca margen_estimado_pb (ClavesCosto): se tolera y queda en 0.
+  it('sin margen_estimado_pb (Cajero) → 0, sin error', async () => {
+    const { margen_estimado_pb: _, ...sinMargen } = GENERICO_JSON
+    const { c } = armar(respuesta(200, [sinMargen]))
+    expect(await c.genericos()).toEqual([{ ...GENERICO, margenEstimadoPb: 0 }])
+  })
+
   it('margen no entero → ErrorApi (puntos básicos)', async () => {
     const { c } = armar(respuesta(200, [{ ...GENERICO_JSON, margen_estimado_pb: 35.5 }]))
     await expect(c.genericos()).rejects.toBeInstanceOf(ErrorApi)

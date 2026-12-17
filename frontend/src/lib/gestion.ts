@@ -2,6 +2,8 @@
 // Puro, sin DOM: barra lateral (orden del lienzo), subrutas que reemplazan las pestañas, las 12 secciones de
 // Configuración y adónde vuelve «Esc». Los textos son los del lienzo.
 
+import { puedeVer, type Operador, type Visible } from './operador'
+
 export type PantallaGestion = 'productos' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'configuracion'
 
 /** Contador de la barra lateral: 'cobros' (azul, novedades) o 'facturacion' (ámbar, pendientes). */
@@ -15,7 +17,6 @@ export interface ItemNavGestion {
 }
 
 export const TEXTO_VOLVER_CAJA = 'Volver a la caja'
-export const TEXTO_SESION = 'Sesión: Dueño'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'productos', texto: 'Productos', href: '#/productos' },
@@ -61,7 +62,7 @@ export function pestanaDe<T extends string>(partes: readonly string[], validas: 
   return p !== undefined && (validas as readonly string[]).includes(p) ? (p as T) : porDefecto
 }
 
-// --- Configuración en 12 secciones (decisión 3; guía §9). Una por vez, con menú lateral. ---
+// --- Configuración en 14 secciones (decisión 3; guía §9; «Usuarios» de T-PC4-02 después de «PIN del Dueño»; «Backup» de T-PC4-03 antes de «Opciones»). Una por vez, con menú lateral. ---
 
 export type SeccionConfiguracion =
   | 'comercio'
@@ -71,10 +72,12 @@ export type SeccionConfiguracion =
   | 'genericos'
   | 'balanza'
   | 'pin'
+  | 'usuarios'
   | 'cuentas-de-cobro'
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'backup'
   | 'opciones'
 
 export const SECCIONES_CONFIGURACION: readonly { id: SeccionConfiguracion; texto: string }[] = [
@@ -85,10 +88,12 @@ export const SECCIONES_CONFIGURACION: readonly { id: SeccionConfiguracion; texto
   { id: 'genericos', texto: 'Genéricos' },
   { id: 'balanza', texto: 'Balanza' },
   { id: 'pin', texto: 'PIN del Dueño' },
+  { id: 'usuarios', texto: 'Usuarios' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación' },
   { id: 'tope-anual', texto: 'Tope anual' },
+  { id: 'backup', texto: 'Backup' },
   { id: 'opciones', texto: 'Opciones' },
 ]
 
@@ -102,6 +107,46 @@ export function seccionConfiguracionDe(partes: readonly string[]): SeccionConfig
   )
 }
 
+const VISIBLE_DE: Partial<Record<SeccionConfiguracion, Visible>> = {
+  usuarios: 'usuarios',
+  facturacion: 'facturacion',
+  'tope-anual': 'tope-anual',
+}
+
+/**
+ * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios», «Facturación» ni «Tope anual»; «Usuarios» pide
+ * además al Dueño verificado. Sin cargar (null) se ve todo menos «Usuarios»; el backend igual valida.
+ */
+export function seccionesConfiguracionPara(op: Operador | null): readonly { id: SeccionConfiguracion; texto: string }[] {
+  return SECCIONES_CONFIGURACION.filter((s) => {
+    const que = VISIBLE_DE[s.id]
+    if (que === undefined) return true
+    if (op === null) return s.id !== 'usuarios'
+    return puedeVer(op, que)
+  })
+}
+
+/** Como `seccionConfiguracionDe`, pero una sección que el rol no ve entra por Comercio. */
+export function seccionConfiguracionPermitida(partes: readonly string[], op: Operador | null): SeccionConfiguracion {
+  return pestanaDe(
+    partes,
+    seccionesConfiguracionPara(op).map((s) => s.id),
+    SECCION_CONFIGURACION_INICIAL,
+  )
+}
+
 export function hrefSeccionConfiguracion(id: SeccionConfiguracion): string {
   return hrefGestion('configuracion', id)
+}
+
+/** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
+export type RolGestion = 'DUENO' | 'CAJERO' | null
+
+/** Barra de gestión sin «Compras» para el Cajero (RN-21). */
+export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => i.id !== 'compras') : NAV_GESTION
+}
+
+export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
+  return !(rol === 'CAJERO' && pantalla === 'compras')
 }
