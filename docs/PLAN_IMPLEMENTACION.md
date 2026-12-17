@@ -209,7 +209,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** *(cerrada salvo [Frontend]: backend listo, falta el botón «Cartel A4» en Ofertas)* Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
-- [ ] **T-PC5-04 Fotos de productos desde la PC.** *(cerrada salvo [Frontend]: backend listo, falta la foto en la ficha del producto)* Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
+- [x] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
 - [x] **T-PC5-05 Visor cliente.** Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.

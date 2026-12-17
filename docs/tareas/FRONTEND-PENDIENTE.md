@@ -72,6 +72,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: subir desde archivo y desde webcam y ver el resultado con el fondo quitado (adaptador falso, `POS_LLM=falso`); mensajes de error del contrato.
 - Solo Dueño (T-PC6-13): ocultar o deshabilitar «Quitar fondo» para el Cajero (la API responde `403 sin_permiso`, «Esto lo puede hacer solo el Dueño.»). Con el tope diario cumplido responde `429 tope_quitar_fondo`, «Llegaste al tope de fondos quitados de hoy. Probá mañana.»: mostrar ese aviso y no reintentar solo.
 - Notas para el diseño: contrato y mensajes exactos en `docs/tareas/T-PC5-04/02-plan.md`; sin foto, el botón queda como hoy.
+- **Programada** (2026-12-17, T-PC5-04 pantalla): ficha `components/productos/FotoProducto.svelte`, `ModalWebcam`, `ModalAntesDespues`, `ModalQuitarFoto` en `FormProducto.svelte`; `lib/fotosApi.ts`, `lib/fotoProducto.ts`, `lib/fotoUrl.ts`, `lib/webcam.ts`, `api.pedir` con cuerpo `Blob`; caja `BotonProducto.svelte`, `PanelGenericos.svelte`, `lib/panelFotos.ts`; e2e `productos-foto.spec.ts`, `productos-foto-webcam.spec.ts`, `caja-pesables-foto.spec.ts`. Salvo: «✓ Sin fondo» se pierde al salir de la ficha (la API no lo dice; vuelve con el 409); la webcam en Tauri (WebKitGTK) no se probó.
 
 
 ## T-PC5-01 — Ofertas en caja

@@ -40,6 +40,7 @@ function producto(parcial: Partial<ProductoPanel> & { productoId: number; nombre
     rubroId: 2,
     rubroNombre: 'Fiambrería',
     activo: true,
+    fotoUrl: null,
     ...parcial,
   }
 }
