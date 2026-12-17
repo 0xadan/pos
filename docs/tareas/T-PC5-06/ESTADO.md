@@ -13,6 +13,13 @@
 | Diseño | aprobado (Dueño, 2026-12-16) — 17 artboards, ../pos-rediseno/bocetos/T-PC5-06/ |
 | Revisores | revisor-pruebas (con dinero), revisor-datos; Dueño delegado en el cierre |
 
+## Diferencias para el Dueño (pantalla)
+- Artboard `Rentabilidad` (vitrina «B · Rentabilidad», panel verde y lista con barras) choca con sus 5 hermanos y las decisiones 2 y 4: se programó como los hermanos.
+- Negativos con «− » (U+2212); margen exacto hasta 2 decimales; leyenda «≈ Estimada» solo si hay algún «≈».
+- Ícono de calendario nativo de Chromium en las fechas; PIN compartido (tecla borrar rellena, texto «Guardar 0,99 % para QR en … desde hoy.», condición 2 del plan).
+- Menores de la ronda 2 del comparador: foco en Comisión en Comisiones/Historial, anillo del marco en `ComisionesErrorFecha`, columnas de Historial 7–10 px corridas y «Cargada» en gris, fechas 6 px a la derecha.
+- Configuración › Cuentas de cobro (pantalla existente): línea bajo el título, «Comercio» resaltado, sin «Probar» en cuentas manuales y el marco viejo de Gestión.
+
 ## Preguntas abiertas
 - (ninguna)
 
