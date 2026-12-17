@@ -22,6 +22,7 @@ const CAPTURAS = process.env.POS_CAPTURAS_T3 ?? ''
 async function captura(page: Page, nombre: string): Promise<void> {
   if (CAPTURAS === '') return
   await page.setViewportSize({ width: 1366, height: 768 })
+  await page.mouse.move(0, 0)
   await page.screenshot({ path: `${CAPTURAS}/${nombre}.png`, animations: 'disabled' })
 }
 
@@ -164,6 +165,67 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   await page.getByTestId('cargar-otra').click()
   await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
   await expect(page.getByTestId('compra-linea')).toHaveCount(0)
+})
+
+
+// --- CP-60 (tanda 5): una oferta por API que cumple el piso con el costo de hoy y deja de cumplirlo con el de la compra ---
+function diaBA(offsetDias: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(Date.now() + offsetDias * 86_400_000))
+}
+function instanteBA(offsetDias: number, fin: boolean): string {
+  const [a, m, d] = diaBA(offsetDias + (fin ? 1 : 0)).split('-').map(Number)
+  return fin ? new Date(Date.UTC(a, m - 1, d, 2, 59, 59, 999)).toISOString() : new Date(Date.UTC(a, m - 1, d, 3, 0, 0, 0)).toISOString()
+}
+/** «2 a $2.500» de un producto de costo $1.000 (piso 15 % sobre el costo: $2.300). Con costo $1.150,50 el piso pasa de $2.500. */
+async function ofertaDosPor(page: Page, titulo: string, productoId: number): Promise<number> {
+  const r = await page.request.post('/api/ofertas', {
+    headers: { Origin: ORIGEN },
+    data: {
+      titulo,
+      tipo: 'CANTIDAD',
+      cantidad_minima: 2,
+      precio_centavos: 250_000,
+      vigencia_desde: instanteBA(-1, false),
+      vigencia_hasta: instanteBA(30, true),
+      items: [{ producto_id: productoId, cantidad_milesimas: 1000, rol: 'ITEM' }],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { oferta: { id: number } }).oferta.id
+}
+async function terminarOferta(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/ofertas/${id}/finalizar`, { headers: { Origin: ORIGEN }, data: {} })
+}
+async function cantidadBajoPiso(page: Page): Promise<number> {
+  const r = await page.request.get('/api/ofertas/alertas')
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { alertas: unknown[] }).alertas.length
+}
+function textoBajoPiso(n: number): string {
+  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+}
+
+// CP-60, RN-25: la compra a mano que sube el costo deja una oferta bajo el piso y la pantalla lo avisa.
+test('CP-60, RN-25: tras guardar la compra a mano se avisa que una oferta está bajo el piso, con «Ver ofertas»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await crearProveedor(page, 'Distribuidora Alertas Piso E2E')
+  const fideos = await producto(page, 'Fideos Alertas Piso E2E', 'NORMAL', 200_000, 100_000, null)
+  const oferta = await ofertaDosPor(page, `2 Fideos a $2.500 Compra Piso ${Date.now()}`, fideos)
+  try {
+    await nuevaCompra(page, 'Distribuidora Alertas Piso E2E')
+    await lineaPorNombre(page, 'Fideos Alertas Piso E2E', '6', '1150,50')
+    await page.getByTestId('guardar-compra').click()
+    await expect(page).toHaveURL(/#\/compras\/\d+$/)
+    const aviso = page.getByTestId('aviso-ofertas-bajo-piso')
+    await expect(aviso).toBeVisible()
+    await expect(aviso).toContainText(textoBajoPiso(await cantidadBajoPiso(page)))
+    await expect(aviso.getByTestId('aviso-ofertas-ver')).toHaveAttribute('href', '#/ofertas')
+    await captura(page, 'CompraGuardadaConAviso')
+    await aviso.getByTestId('aviso-ofertas-ver').click()
+    await expect(page).toHaveURL(/#\/ofertas$/)
+  } finally {
+    await terminarOferta(page, oferta)
+  }
 })
 
 // 3. Sin suba, sin chips.

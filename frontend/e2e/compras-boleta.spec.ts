@@ -29,7 +29,14 @@ const MENSAJE_TOPE = 'Llegaste al tope de lecturas de hoy. Cargá la compra a ma
 const MENSAJE_FOTO = 'Esa imagen no se puede leer. Subí una foto JPG o PNG.'
 
 /** Fixture de las 7 líneas del dibujo (el mismo que usa Vitest). */
-const LECTURA_FIJA = JSON.parse(readFileSync('src/lib/fixtures/boletaLectura.json', 'utf8')).lectura as Record<string, unknown>
+// Los ids del fixture (11 a 17) se corren lejos de los reales: el backend es compartido con otras specs y un producto
+// recién creado puede tomar el 11 y chocar como «repetido» con la línea 7 del dibujo.
+const DESPLAZAMIENTO_IDS = 9_000_000
+const LECTURA_FIJA = (() => {
+  const lectura = JSON.parse(readFileSync('src/lib/fixtures/boletaLectura.json', 'utf8')).lectura as { lineas: Array<{ producto: { id: number } | null }> }
+  for (const l of lectura.lineas) if (l.producto !== null) l.producto.id += DESPLAZAMIENTO_IDS
+  return lectura as unknown as Record<string, unknown>
+})()
 
 /** PNG de 1 × 1 que se arma acá; `n` cambia un byte de un chunk auxiliar, así cada foto tiene su propio hash. */
 function pngUnico(n: number): Buffer {
@@ -554,7 +561,7 @@ test('RF-72: «Editar línea» pasa el queso a «Por unidad», calcula «Cada un
   const revision = page.waitForRequest('**/api/compras/revisar-costos')
   await modal.getByTestId('editar-listo').click()
   const cuerpo = (await revision).postDataJSON() as { lineas: Array<{ producto_id: number; costo_unitario_centavos: number }> }
-  expect(cuerpo.lineas).toEqual([{ producto_id: 12, costo_unitario_centavos: 125000 }])
+  expect(cuerpo.lineas).toEqual([{ producto_id: 12 + DESPLAZAMIENTO_IDS, costo_unitario_centavos: 125000 }])
   await expect(modal).toHaveCount(0)
   await expect(filas.nth(1).getByTestId('boleta-costo')).toHaveText('$1.250')
   await expect(filas.nth(1).getByTestId('boleta-subtotal')).toHaveText('$20.000')
@@ -810,6 +817,84 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   await expect(page.getByTestId('compra-guardada-aviso')).toHaveCount(0)
 })
 
+
+// --- CP-60 (tanda 5): una oferta por API que cumple el piso con el costo de hoy y deja de cumplirlo con el de la compra ---
+function diaBA(offsetDias: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(Date.now() + offsetDias * 86_400_000))
+}
+function instanteBA(offsetDias: number, fin: boolean): string {
+  const [a, m, d] = diaBA(offsetDias + (fin ? 1 : 0)).split('-').map(Number)
+  return fin ? new Date(Date.UTC(a, m - 1, d, 2, 59, 59, 999)).toISOString() : new Date(Date.UTC(a, m - 1, d, 3, 0, 0, 0)).toISOString()
+}
+/** «2 a $2.500» de un producto de costo $1.000 (piso 15 % sobre el costo: $2.300). Con costo $1.150,50 el piso pasa de $2.500. */
+async function ofertaDosPor(page: Page, titulo: string, productoId: number): Promise<number> {
+  const r = await page.request.post('/api/ofertas', {
+    headers: { Origin: ORIGEN },
+    data: {
+      titulo,
+      tipo: 'CANTIDAD',
+      cantidad_minima: 2,
+      precio_centavos: 250_000,
+      vigencia_desde: instanteBA(-1, false),
+      vigencia_hasta: instanteBA(30, true),
+      items: [{ producto_id: productoId, cantidad_milesimas: 1000, rol: 'ITEM' }],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { oferta: { id: number } }).oferta.id
+}
+async function terminarOferta(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/ofertas/${id}/finalizar`, { headers: { Origin: ORIGEN }, data: {} })
+}
+async function cantidadBajoPiso(page: Page): Promise<number> {
+  const r = await page.request.get('/api/ofertas/alertas')
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { alertas: unknown[] }).alertas.length
+}
+function textoBajoPiso(n: number): string {
+  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+}
+
+// 11b. CP-60, RN-25: la compra sube el costo de los fideos y una oferta que cumplía el piso queda bajo el piso (aviso «está»).
+test('CP-60, RN-25: tras guardar la boleta se avisa que una oferta está bajo el piso, con «Ver ofertas»', async ({ page }) => {
+  await abrirEmparejada(page)
+  await crearProveedor(page, 'Distribuidora Boleta Piso E2E')
+  const propios = await propiosDeBoleta(page, 3)
+  const titulo = `2 Fideos a $2.500 Boleta Piso ${Date.now()}`
+  const oferta = await ofertaDosPor(page, titulo, propios.fideos.id)
+  try {
+    await leerRealConPropios(page, propios, 'Distribuidora Boleta Piso E2E')
+    await tildarFila(page, 'FIDEOS')
+    await guardarBoleta(page).click()
+    await expect(page).toHaveURL(/#\/compras\/\d+$/)
+    const aviso = page.getByTestId('aviso-ofertas-bajo-piso')
+    await expect(aviso).toBeVisible()
+    await expect(aviso).toHaveAttribute('data-tono', 'aviso')
+    await expect(aviso).toContainText(textoBajoPiso(await cantidadBajoPiso(page)))
+    await expect(aviso.getByTestId('aviso-ofertas-ver')).toHaveText('Ver ofertas')
+    await expect(aviso.getByTestId('aviso-ofertas-ver')).toHaveAttribute('href', '#/ofertas')
+    await captura(page, 'BoletaGuardadaConAviso')
+    await aviso.getByTestId('aviso-ofertas-ver').click()
+    await expect(page).toHaveURL(/#\/ofertas$/)
+    await expect(page.getByRole('heading', { name: 'Ofertas', level: 1 })).toBeVisible()
+  } finally {
+    await terminarOferta(page, oferta)
+  }
+})
+
+// CP-60: si falla el pedido de alertas, el aviso no se muestra y la compra guardada se ve igual.
+test('CP-60: si falla el pedido de alertas de ofertas, no hay aviso y el detalle sigue igual', async ({ page }) => {
+  await abrirEmparejada(page)
+  await crearProveedor(page, 'Distribuidora Boleta PisoFalla E2E')
+  const propios = await propiosDeBoleta(page, 4)
+  await page.route('**/api/ofertas/alertas', (r) => r.fulfill({ status: 500, json: { error: 'x' } }))
+  await leerRealConPropios(page, propios, 'Distribuidora Boleta PisoFalla E2E')
+  await guardarBoleta(page).click()
+  await expect(page.getByTestId('compra-guardada-aviso')).toBeVisible()
+  await expect(page.getByTestId('compra-detalle')).toBeVisible()
+  await expect(page.getByTestId('aviso-ofertas-bajo-piso')).toHaveCount(0)
+})
+
 // 12. BoletaGuardadaSinAlertas.
 test('HU-12: una compra sin alertas no muestra «Alertas de costo» y el pesable lleva «kg»', async ({ page }) => {
   await abrirEmparejada(page)
@@ -973,7 +1058,7 @@ test('RF-72: si la foto no se pudo archivar, se ve el aviso ámbar en lugar del 
   let compra: Record<string, unknown> | null = null
   await page.route('**/api/compras/boleta/confirmar', (route) => {
     const p = route.request().postDataJSON() as { proveedor_id: number; fecha: string; lineas: Array<Record<string, number | string>> }
-    const nombres: Record<number, string> = { 11: 'Yerba Mate Playadito 1 kg', 12: 'Coca-Cola 2,25 L', 13: 'Aceite Natura 1,5 L' }
+    const nombres: Record<number, string> = { [11 + DESPLAZAMIENTO_IDS]: 'Yerba Mate Playadito 1 kg', [12 + DESPLAZAMIENTO_IDS]: 'Coca-Cola 2,25 L', [13 + DESPLAZAMIENTO_IDS]: 'Aceite Natura 1,5 L' }
     const items = p.lineas.map((l) => {
       const pack = l.modo === 'PACK'
       const u = pack ? (l.unidades_por_pack as number) : 1

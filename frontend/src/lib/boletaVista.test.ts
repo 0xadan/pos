@@ -21,6 +21,7 @@ import {
   textoDescartadas,
   textoLeido,
   textoMotivo,
+  textoOfertasBajoPiso,
   textoRestantes,
   textoTildadas,
   textoVariacion,
@@ -117,6 +118,10 @@ describe('textos de la lectura', () => {
   it('plurales de descartadas', () => {
     expect(textoDescartadas(1)).toBe('1 renglón no se pudo leer.')
     expect(textoDescartadas(2)).toBe('2 renglones no se pudieron leer.')
+  })
+  it('plurales de ofertas bajo el piso (CP-60): «está», no «quedó»', () => {
+    expect(textoOfertasBajoPiso(1)).toBe('1 oferta está bajo el piso.')
+    expect(textoOfertasBajoPiso(3)).toBe('3 ofertas están bajo el piso.')
   })
   it('plurales de lecturas restantes', () => {
     expect(textoRestantes(27)).toBe('Quedan 27 lecturas hoy.')

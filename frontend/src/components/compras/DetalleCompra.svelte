@@ -18,6 +18,7 @@
   import { compraGuardada, olvidarCompraGuardada } from '../../stores/compra.svelte'
   import { mensajeError } from './errores'
   import AlertasCosto from './AlertasCosto.svelte'
+  import AvisoOfertasBajoPiso from './AvisoOfertasBajoPiso.svelte'
 
   interface Props {
     id: number
@@ -75,6 +76,7 @@
   {:else if !cerrarExito}
     <AvisoGestion tono="exito" texto="Compra guardada." testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
   {/if}
+  <AvisoOfertasBajoPiso />
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
     <AvisoGestion tono="aviso" texto="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} />
   {/if}

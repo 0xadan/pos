@@ -74,6 +74,10 @@ export function textoRestantes(n: number): string {
   return n === 1 ? 'Queda 1 lectura hoy.' : `Quedan ${n} lecturas hoy.`
 }
 
+export function textoOfertasBajoPiso(n: number): string {
+  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+}
+
 export function textoTildadas(tildadas: number, total: number): string {
   return `${tildadas} de ${total} tildadas`
 }
