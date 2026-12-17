@@ -38,12 +38,14 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let modalCaja = $state<ModalCaja | null>(null)
   let modalAjuste = $state<TipoAjuste | null>(null)
   let informeAbierto = $state(false)
+  let informeControlAbierto = $state(false)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
   let cobrosRecibidosAbierto = $state(false)
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
+  let avisosSaludAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -71,10 +73,12 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     consultarVentas: consultarVentasAbierto,
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
+    informeControl: informeControlAbierto,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
     notas: notasAbierto,
+    avisosSalud: avisosSaludAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -144,6 +148,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-05: Informe de control (RF-76).
+  function abrirInformeControl(): void {
+    if (abierto) return
+    avisoCaja = null
+    informeControlAbierto = true
+  }
+
+  function cerrarInformeControl(): void {
+    informeControlAbierto = false
+    deps.enfocarCampo()
+  }
+
   function abrirModalEtiquetas(): void {
     if (abierto) return
     avisoCaja = null
@@ -191,6 +207,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC4-04: lista de avisos de salud («Ver los N» de la banda). Abre solo sin otro modal.
+  function abrirAvisosSalud(): void {
+    if (abierto) return
+    avisoCaja = null
+    avisosSaludAbierto = true
+  }
+
+  function cerrarAvisosSalud(): void {
+    avisosSaludAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -212,6 +240,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get modalAjuste() { return modalAjuste },
     set modalAjuste(v: TipoAjuste | null) { modalAjuste = v },
     get informeAbierto() { return informeAbierto },
+    get informeControlAbierto() { return informeControlAbierto },
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
@@ -219,6 +248,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
+    get avisosSaludAbierto() { return avisosSaludAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -240,6 +270,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalConsultarVentas,
     abrirModalInforme,
     cerrarModalInforme,
+    abrirInformeControl,
+    cerrarInformeControl,
     abrirModalEtiquetas,
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,
@@ -248,6 +280,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarOperador,
     abrirNotas,
     cerrarNotas,
+    abrirAvisosSalud,
+    cerrarAvisosSalud,
   }
 }
 

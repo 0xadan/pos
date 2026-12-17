@@ -16,6 +16,7 @@
     resumen,
     esperadoCentavos = null,
     mostrarLotes = true,
+    compacto = false,
     entre,
     extra,
   }: {
@@ -24,6 +25,8 @@
     esperadoCentavos?: number | null
     /** El Z muestra los lotes en la conciliación: acá no se repiten. */
     mostrarLotes?: boolean
+    /** Hay otra línea arriba (el aviso de salud del Z): las tarjetas miden lo que ocupan, sin el alto mínimo del lienzo. */
+    compacto?: boolean
     /** Entre las tarjetas y los bloques de detalle (Declarado / Diferencia y la nota del modal). */
     entre?: Snippet
     /** Bloque propio del modal entre los de detalle (la conciliación de lotes del Z). */
@@ -92,7 +95,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-[0.875em]" data-testid="resumen-cierre">
-  <div class="grid shrink-0 grid-cols-2 gap-[1em] {hayBloques ? '' : 'min-h-[20.5em]'}">
+  <div class="grid shrink-0 grid-cols-2 gap-[1em] {hayBloques || compacto ? '' : 'min-h-[20.5em]'}">
     <section class={claseTarjeta} aria-label="Ventas por medio">
       <h3 class={claseTitulo}>Ventas por medio</h3>
       {#each medios as v (v.medio)}
@@ -128,7 +131,7 @@
 
   {@render entre?.()}
 
-  <p class="shrink-0 text-[0.875em] text-tinta-2" data-testid="cierre-turno-datos">
+  <p class="shrink-0 text-[0.875em] text-tinta-2 {compacto ? 'leading-[1.05]' : ''}" data-testid="cierre-turno-datos">
     Abrió {fechaHora.format(new Date(resumen.apertura))} · Hasta {fechaHora.format(new Date(resumen.hasta))} · {resumen.operador}
   </p>
 

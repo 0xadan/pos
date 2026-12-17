@@ -193,9 +193,9 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-19 y escenario `@PC-4` de HU-06.
 - [ ] **T-PC4-07 Antigüedad del fiado y saldo vencido.** Plazo de pago general y por cliente, tramos de 0 a 30, 31 a 60 y más de 60 días, lista de deudores por antigüedad y aviso al asignar con `W` (RF-86).
   *Acepta:* CP-62, CP-63 y los escenarios `@PC-4` de HU-07.
-- [ ] **T-PC4-04 Resumen diario y avisos de salud.** RF-58 y RF-75.
+- [x] **T-PC4-04 Resumen diario y avisos de salud.** RF-58 y RF-75.
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
-- [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
+- [x] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
 - [x] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
   *Acepta:* escenario «Nota para el turno siguiente» de HU-06 (CP-72).

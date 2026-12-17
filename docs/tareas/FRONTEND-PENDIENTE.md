@@ -30,7 +30,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Rutas: `GET/POST /api/operador`, `POST /api/operador/salir` (botón «Salir» del Dueño), `GET/POST /api/usuarios`, `POST /api/usuarios/{id}/baja`, `POST /api/usuarios/{id}/pin`; `pin` opcional en `/api/clientes/{id}/pagos` y `/api/caja/ticket/cobrar`.
 - Teclas: habilitar `cambiar_usuario` = `U` en `config/atajos.json` y en la ayuda `H`.
 - Falta probar en pantalla: HU-03 @PC-4 «Cambiar operador sin perder el ticket» (U, PIN y después Q) y «Acción sensible bloqueada para Cajero» (modal de PIN en D, G y anulación); CP-20; que con el Dueño verificado no aparezca el modal de PIN; el mensaje de bloqueo con la espera.
-- Notas para el diseño: ocultar a los Cajeros los menús vedados (Compras, Fiscal, Importar, Aumento, historial); el formulario de producto del Cajero no manda costo ni margen (el alta rápida manda costo 0 o nada); estados de error 403, 429 y pin_requerido; el selector de usuario muestra «bloqueado hasta HH:MM».
+- Notas para el diseño: ocultar a los Cajeros los menús vedados (Compras, Fiscal, Importar, Aumento, historial, Informe de control de T-PC4-05); el formulario de producto del Cajero no manda costo ni margen (el alta rápida manda costo 0 o nada); estados de error 403, 429 y pin_requerido; el selector de usuario muestra «bloqueado hasta HH:MM».
 - **Programada** (2026-12-17, T-PC4-02 pantalla): `IndicadorOperador`, `ModalOperador`, `VentanaPin` (línea única, bloqueo), `Usuarios`/`UsuarioAlta`/`UsuarioCambioPin`/`UsuarioBaja`; e2e `operador.spec.ts`, `operador-cajero.spec.ts`, `usuarios.spec.ts`, `operador-diseno.spec.ts`.
 ## T-PC4-04 — Resumen diario y avisos de salud
 - Pantalla o sección: banda de avisos en la caja (al abrir el turno), lista de avisos en la previa y el resultado del Cierre Z, botón «Enviar resumen» tras el Z y en la lista de cierres (F6).
@@ -39,6 +39,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
 - Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
 - Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: textos de `contabilidad/dominio/salud.go` con punto final y sin jerga — «Hay 3 facturas trabadas hace más de 24 h.» (hoy «comprobantes sin CAE»), «Falta cargar la frase del backup.» (hoy «El último backup no se hizo: faltó la frase del Dueño», obsoleto con ADR 0063; ver si T-PC6-14 ya lo cambió); en el resumen diario, CUIT con guiones y la diferencia como «Faltan $300» / «Sobran $150». La caja no muestra en la banda el aviso `PENDIENTE_CAE` (ya está el chip «N sin facturar»); el Cierre Z sí.
+- **Programada** (2026-12-17, T-PC4-04 pantalla): `LineaAviso`, `ModalAvisos`, `ModalResumen`, banda en `CajaAvisos` (`saludCaja`), paso «Turno cerrado» en `ModalDeclaracion`, «Cierres» con «Enviar resumen»; e2e `salud.spec.ts`, `salud-diseno.spec.ts`. Corrección de textos del backend hecha.
 
 ## T-PC4-05 — Informe de aperturas de cajón y anulaciones
 - Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
@@ -46,6 +47,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
 - Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».
+- **Programada** (2026-12-17, T-PC4-05 pantalla): `ModalInformeControl`, `control/CuerpoControl`, `control/BotonCsvControl`, menú «Caja y cierres» → «Informe de control» (oculto al Cajero); e2e `informe-control.spec.ts`, `control-diseno.spec.ts`.
 
 ## T-PC4-08 — Notas para el turno siguiente
 - Pantalla o sección: aviso al abrir el turno (no bloquea; con el aviso a la vista el lector y el cobro siguen andando), con un botón «Hecha» por nota; alta de notas (campo de hasta 200 caracteres) y lista de notas hechas.

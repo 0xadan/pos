@@ -368,7 +368,7 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Notas', 'Reimprimir cierre', 'Informe de ventas', 'Etiquetas', 'Ayuda']
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Notas', 'Cierres', 'Informe de ventas', 'Informe de control', 'Etiquetas', 'Ayuda']
   expect(textos).toEqual(esperados)
   for (const g of ['Dinero de la caja', 'Ventas', 'Turno', 'Otros']) await expect(menu).toContainText(g)
   await page.keyboard.press('Escape')

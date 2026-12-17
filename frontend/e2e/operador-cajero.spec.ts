@@ -369,7 +369,7 @@ test('operador-cajero: RN-21 403 sin_permiso muestra el aviso de una línea y «
 // --- Tanda 3: Gestión con un Cajero (RN-21; decisión 4 del Dueño delegado: ficha de solo lectura) ---
 
 // RN-21: «Gestión» de la caja y la barra de Gestión sin «Compras»; Productos sin «Aumento masivo» ni «+ Nuevo producto».
-test('operador-cajero: RN-21 Gestión del Cajero sin Compras, sin Aumento masivo y sin Nuevo producto', async ({ page }) => {
+test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de control, sin Aumento masivo y sin Nuevo producto', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
   try {
@@ -380,6 +380,11 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras, sin Aumento masivo
     await expect(menu.getByRole('link', { name: 'Clientes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Configuración' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Compras' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.
+    await page.getByRole('button', { name: 'Caja y cierres' }).click()
+    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    await expect(page.getByTestId('menu-item-informe-control')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     await page.goto('/#/productos')

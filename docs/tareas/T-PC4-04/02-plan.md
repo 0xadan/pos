@@ -64,12 +64,12 @@ Todas bajo `sesion.Exigir` y `ProtegerOrigen`; errores `{"error":{"codigo","mens
 
 | Código | Nivel | Texto | `datos` |
 | :--- | :--- | :--- | :--- |
-| `BACKUP_NO_SUBIDO` | advertencia | «El último backup no se subió a Drive» | `{ "turno_id" }` |
-| `BACKUP_NO_CREADO` | grave | «El último backup no se pudo crear» / «El último backup no se hizo: faltó la frase del Dueño» | `{ "turno_id", "estado" }` |
-| `DISCO_CASI_LLENO` | advertencia | «Queda poco espacio en el disco (7,5 % libre)» | `{ "libre_pb", "libre_bytes", "total_bytes" }` |
-| `CERTIFICADO_POR_VENCER` | advertencia | «El certificado de ARCA de <razón social> vence en N días» | `{ "cuit", "vence", "dias" }` |
-| `CERTIFICADO_VENCIDO` | grave | «El certificado de ARCA de <razón social> está vencido» | `{ "cuit", "vence" }` |
-| `PENDIENTE_CAE` | advertencia | «Hay N comprobantes sin CAE hace más de 24 h» | `{ "cantidad" }` |
+| `BACKUP_NO_SUBIDO` | advertencia | «El último backup no se subió a Drive.» | `{ "turno_id" }` |
+| `BACKUP_NO_CREADO` | grave | «El último backup no se pudo crear.» / «Falta cargar la frase del backup.» (`SIN_FRASE`) | `{ "turno_id", "estado" }` |
+| `DISCO_CASI_LLENO` | advertencia | «Queda poco espacio en el disco (7,5 % libre).» | `{ "libre_pb", "libre_bytes", "total_bytes" }` |
+| `CERTIFICADO_POR_VENCER` | advertencia | «El certificado de ARCA de <razón social> vence en N días.» (también «vence en 1 día.» y «vence hoy.») | `{ "cuit", "vence", "dias" }` |
+| `CERTIFICADO_VENCIDO` | grave | «El certificado de ARCA de <razón social> está vencido.» | `{ "cuit", "vence" }` |
+| `PENDIENTE_CAE` | advertencia | «Hay N facturas trabadas hace más de 24 h.» (con 1: «Hay 1 factura trabada hace más de 24 h.») | `{ "cantidad" }` |
 
 Orden: graves primero, después por código.
 
@@ -90,7 +90,7 @@ Respuesta del resumen:
   "texto": "Resumen del cierre Z del 14/12/2026 21:05\n…",
   "url_whatsapp": "https://wa.me/?text=…" }
 ```
-`backup.estado` sigue la misma regla que el aviso: `NO_SUBIDO` = `ERROR`, `PENDIENTE` con intentos ≥ 1, o `REAUTORIZAR` con subida sin terminar; `PENDIENTE` = `PENDIENTE` con 0 intentos o `SUBIENDO`; `LOCAL` = creado sin cola de Drive. El texto lista medios con la etiqueta del impreso del Z, «Diferencia de caja: $ X (sobrante/faltante/sin diferencia)», un renglón por CUIT y el renglón del backup. Fecha en hora de Buenos Aires.
+`backup.estado` sigue la misma regla que el aviso: `NO_SUBIDO` = `ERROR`, `PENDIENTE` con intentos ≥ 1, o `REAUTORIZAR` con subida sin terminar; `PENDIENTE` = `PENDIENTE` con 0 intentos o `SUBIENDO`; `LOCAL` = creado sin cola de Drive. El texto lista medios con la etiqueta del impreso del Z, «Diferencia de caja: Faltan $300» / «Sobran $150» / «Sin diferencia» (importe absoluto), un renglón por CUIT (con guiones: 27-30000002-4) y el renglón del backup. Fecha en hora de Buenos Aires.
 - Eventos de WebSocket: ninguno.
 
 ## Pantalla diferida (solo en modo backend)

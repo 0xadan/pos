@@ -53,6 +53,43 @@ describe('informesApi (RF-64, CP-42, HU-19)', () => {
   })
 })
 
+describe('informesApi: informe de control (RF-76, HU-19, T-PC4-05)', () => {
+  // RF-76
+  it('pide el período y pasa la respuesta a camelCase, en el orden de la API', async () => {
+    const { pedir, api } = falsa({
+      cajones: 1,
+      anulaciones: 1,
+      descuentos: 0,
+      anulado_centavos: 480_000,
+      descontado_centavos: 0,
+      usuarios: [{ usuario: 'Marta', cajones: 1, anulaciones: 1, descuentos: 0, anulado_centavos: 480_000, descontado_centavos: 0 }],
+      eventos: [
+        { id: 7, fecha_hora: '2026-12-11T10:30:00-03:00', tipo: 'ANULACION', usuario: 'Marta', autorizante: '', motivo: 'Se cobró dos veces', detalle: 'Ticket 15', venta_id: 15, monto_centavos: 480_000 },
+        { id: 9, fecha_hora: '2026-12-12T13:41:00-03:00', tipo: 'CAJON_SIN_VENTA', usuario: 'Marta', autorizante: 'Dueño', motivo: '', detalle: '', venta_id: null, monto_centavos: 0 },
+      ],
+    })
+    const inf = await crearClienteInformes(api).control(PERIODO)
+    expect(pedir.mock.calls[0].slice(0, 2)).toEqual(['GET', '/api/informes/control?desde=2026-12-01&hasta=2026-12-07'])
+    expect(inf).toEqual({
+      cajones: 1,
+      anulaciones: 1,
+      descuentos: 0,
+      anuladoCentavos: 480_000,
+      descontadoCentavos: 0,
+      usuarios: [{ usuario: 'Marta', cajones: 1, anulaciones: 1, descuentos: 0, anuladoCentavos: 480_000, descontadoCentavos: 0 }],
+      eventos: [
+        { id: 7, fechaHora: '2026-12-11T10:30:00-03:00', tipo: 'ANULACION', usuario: 'Marta', autorizante: '', motivo: 'Se cobró dos veces', detalle: 'Ticket 15', ventaId: 15, montoCentavos: 480_000 },
+        { id: 9, fechaHora: '2026-12-12T13:41:00-03:00', tipo: 'CAJON_SIN_VENTA', usuario: 'Marta', autorizante: 'Dueño', motivo: '', detalle: '', ventaId: null, montoCentavos: 0 },
+      ],
+    })
+  })
+
+  // RF-76
+  it('URL del CSV del control (mismo origen, sin vista)', () => {
+    expect(crearClienteInformes(falsa({}).api).urlCsvControl(PERIODO)).toBe('/api/informes/control.csv?desde=2026-12-01&hasta=2026-12-07')
+  })
+})
+
 describe('devolucionesApi: consultar y reimprimir (RF-47)', () => {
   it('lista con período y número de ticket', async () => {
     const { pedir, api } = falsa({ ventas: [] })

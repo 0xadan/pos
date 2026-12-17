@@ -33,11 +33,13 @@ export const BANDERAS_MODAL = [
   'cobrosRecibidos',
   'operador',
   'notas',
+  'avisosSalud',
+  'informeControl',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
-// `operador` (T-PC4-02) y `notas` (T-PC4-08) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
-export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas'>, boolean> & { operador?: boolean; notas?: boolean }
+// `operador` (T-PC4-02), `notas` (T-PC4-08), `avisosSalud` (T-PC4-04) e `informeControl` (T-PC4-05) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
+export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'informeControl'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; informeControl?: boolean }
 
 interface FilaModal {
   bandera: BanderaModal
@@ -60,7 +62,11 @@ const TABLA: readonly FilaModal[] = [
   { bandera: 'operador', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   // T-PC4-08: modales «Notas» y «Nueva nota» (RF-91). La lectura se ignora con error (RN-15).
   { bandera: 'notas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // T-PC4-04: lista «Ver los N» de la banda de salud (RF-75). La lectura se ignora con error (RN-15).
+  { bandera: 'avisosSalud', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'etiquetas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
+  // T-PC4-05: «Informe de control» (RF-76, HU-19). La lectura se ignora con error (RN-15).
+  { bandera: 'informeControl', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'informe', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'ajuste', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'consultarVentas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
