@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda A (sin zona) |
-| Próximo paso | Plan de pantalla → Parada 1 (Dueño delegado) → Tanda A (sin zona) → esperar zona `pantalla-ofertas` (T-PC5-01) → Tanda B |
+| Fase actual | F3 — esperando zona pantalla-ofertas (tanda A hecha) |
+| Próximo paso | Cuando T-PC5-01 suelte `pantalla-ofertas`: `git merge main` en la rama, tomar la zona, Tanda B (botón «Publicar» en filas Vigente y cabecera de la ficha que abre `components/publicar/ModalPublicar.svelte` con `ofertaId`/`onCerrar`; `e2e/publicar.spec.ts` HU-11/HU-22 y avisos; comparación lado a lado contra almacen/ Publicar*/Pieza*), F4 (alcance, caja, dinero, seguridad, disenador C), F5 completo (make test, lint, e2e), F6, F7. |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15); plan de pantalla: sí (Dueño delegado, 2026-12-17) |
 | Commit base | pantalla: 6eedd0a1; backend: 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
@@ -38,3 +38,6 @@
 | 2026-12-17 | Claude Code (carril c1, autónomo, motor claude) | F0→F2 | Modo frontend. Diseño aprobado; comparar contra ../pos-rediseno/almacen/project/Publicar*/Pieza*. Zona `pantalla-ofertas` la tiene T-PC5-01 (c3): plan en dos tandas. |
 | 2026-12-17 | arquitecto | F2 | Plan de pantalla en dos tandas (A sin zona, con el modal en components/publicar/; B botones en Ofertas + e2e). |
 | 2026-12-17 | Dueño delegado | Parada 1 | APROBADO con dos notas (ruta de comparación, diferencias en ESTADO), aplicadas. |
+| 2026-12-17 | qa-pruebas | F3 | Pruebas rojas tanda A: Go (3 pruebas al texto nuevo) y Vitest (65 en 6 archivos + fixture). |
+| 2026-12-17 | dev-backend + dev-frontend | F3 | Tanda A en verde: `texto_propuesto` = «¡Oferta! <título>\n<vigencia>»; lib/publicacionApi.ts, lib/publicar/* (pieza como lista de operaciones, lienzo, portapapeles, control del modal) y components/publicar/ModalPublicar.svelte. make test-frontend verde (Vitest 4159, eslint y svelte-check 0). Sin probar en navegador: lienzo, portapapeles y WhatsApp (e2e de la tanda B); medir textos largos y «Ahorrás» con Inter real en la captura. |
+| 2026-12-17 | Claude Code (carril c1, motor claude) | F3 | Zona `pantalla-ofertas` tomada por T-PC5-01 (salida 3) → `cola.py esperar-zona`. |
