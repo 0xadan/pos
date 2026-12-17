@@ -16,14 +16,23 @@
     /** Miga de una subpantalla: «Productos › Ficha». */
     miga?: readonly PasoMiga[]
     acciones?: Snippet
+    /** Insignia de estado junto al título («Editar oferta» ✓ Vigente). */
+    insignia?: Snippet
     idTitulo?: string
   }
-  let { titulo, subtitulo, miga, acciones, idTitulo }: Props = $props()
+  let { titulo, subtitulo, miga, acciones, insignia, idTitulo }: Props = $props()
 </script>
 
 <header class="flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
   <div class="min-w-0 flex-1 leading-[normal]">
-    <h1 id={idTitulo} class="m-0 truncate text-[1.625em] font-extrabold tracking-[-0.01em]">{titulo}</h1>
+    {#if insignia}
+      <div class="flex min-w-0 items-center gap-[0.75em]">
+        <h1 id={idTitulo} class="m-0 truncate text-[1.625em] font-extrabold tracking-[-0.01em]">{titulo}</h1>
+        {@render insignia()}
+      </div>
+    {:else}
+      <h1 id={idTitulo} class="m-0 truncate text-[1.625em] font-extrabold tracking-[-0.01em]">{titulo}</h1>
+    {/if}
     {#if miga && miga.length > 0}
       <nav aria-label="Miga" class="nota-gestion" data-testid="miga-gestion">
         {#each miga as paso, i (i)}

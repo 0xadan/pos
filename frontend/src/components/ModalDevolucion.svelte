@@ -296,9 +296,6 @@
   onkeydown={(ev) => guardaRafaga.alTeclear(ev)}
 >
   <p class="text-tinta-suave">Elegí cuántas unidades vuelven de cada producto.</p>
-  {#if error}
-    <p class="rounded-[0.75em] bg-error-fondo px-[1em] py-[0.625em] font-semibold text-error-texto" role="alert">{error}</p>
-  {/if}
   {#if textoAviso}
     <div data-testid="aviso-facturas" class="flex flex-wrap items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="status">
       <span>! {textoAviso}</span>
@@ -377,6 +374,14 @@
       </div>
     {/each}
   </div>
+
+  {#if error}
+    <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.625em] text-error-texto" role="alert">
+      <!-- El ✕ va como contenido CSS: no entra en el texto del aviso (los lectores de pantalla y las pruebas leen solo el mensaje). -->
+      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error text-[0.9375em] font-black text-white before:content-['✕']"></span>
+      <b class="text-[0.9375em]">{error}</b>
+    </div>
+  {/if}
 
   <div class="num flex shrink-0 flex-col gap-[0.25em] rounded-[0.75em] bg-fondo px-[1.125em] py-[0.875em]" data-testid="devolucion-resumen">
     {#each renglones as r, i (i)}

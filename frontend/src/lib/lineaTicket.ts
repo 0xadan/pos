@@ -28,6 +28,34 @@ export function puedeSumar(it: LineaMinima): boolean {
 }
 
 /** T-DIS-07 (D5): el renglón elegido lleva «− cantidad +» en comunes y packs, y «Quitar» en el resto. */
-export function controlesLinea(it: LineaMinima): 'pasos' | 'quitar' {
+export function controlesLinea(it: LineaMinima & Pick<ItemTicket, 'ofertaId'>): 'pasos' | 'quitar' | 'ninguno' {
+  if (esAjusteOferta(it)) return 'ninguno'
   return puedeSumar(it) ? 'pasos' : 'quitar'
+}
+
+/** El ajuste que una oferta pone sobre su línea (RF-84): no se quita a mano. */
+export function esAjusteOferta(it: Pick<ItemTicket, 'tipo' | 'ofertaId'>): boolean {
+  return it.tipo === 'AJUSTE' && it.ofertaId != null
+}
+
+/** Orden de dibujo: cada ajuste de oferta pegado debajo de su línea; el resto conserva su orden. Descarta el AJUSTE anulado, de cantidad 0 (AD-8). */
+export function ordenarTicket(items: readonly ItemTicket[]): ItemTicket[] {
+  const vivos = items.filter((i) => !(i.tipo === 'AJUSTE' && i.cantidadMilesimas === 0))
+  const ids = new Set(vivos.map((i) => i.id))
+  const porLinea = new Map<number, ItemTicket[]>()
+  const movidos = new Set<number>()
+  for (const it of vivos) {
+    if (esAjusteOferta(it) && it.itemAjustadoId != null && ids.has(it.itemAjustadoId)) {
+      const l = porLinea.get(it.itemAjustadoId) ?? []
+      l.push(it)
+      porLinea.set(it.itemAjustadoId, l)
+      movidos.add(it.id)
+    }
+  }
+  const salida: ItemTicket[] = []
+  for (const it of vivos) {
+    if (movidos.has(it.id)) continue
+    salida.push(it, ...(porLinea.get(it.id) ?? []))
+  }
+  return salida
 }

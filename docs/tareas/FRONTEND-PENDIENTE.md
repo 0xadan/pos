@@ -85,6 +85,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
   - 409 `oferta_solapada`: «<producto> ya está en la oferta "<título>" en esas fechas. Terminala o cambiá las fechas.»; 409 `oferta_con_ventas`: «Esa oferta ya tuvo ventas: terminala y creá una nueva.»; 409 `oferta_finalizada`: «Esa oferta ya terminó: no se puede editar.»
   - 409 `aviso_no_corresponde`: «Ese aviso ya no corresponde.»; 404 `sin_ticket`: «No hay un ticket abierto.»
 - Falta probar en pantalla: `@PC-5` HU-11 «La oferta se aplica en caja», «Venta cruzada con piso de margen» y «No se guarda una oferta por debajo del piso»; CP-26, CP-59 y CP-61 (Playwright).
+- **Programada** (2026-12-17, T-PC5-01 pantalla): `views/Ofertas.svelte`, `ofertas/ListaOfertas`, `FichaOferta`, `ProductosOferta`, `Simulador`, `CampoOferta`, `ConfirmarTerminar`; caja `TarjetaCruzada` y renglón de ajuste en `CajaTicket`; error `oferta_incompleta` en `ModalDevolucion`; e2e `ofertas.spec.ts`, `caja-ofertas.spec.ts`. Salvo: la línea de una oferta de precio no dice «Precio de oferta» (decisión 9 del Dueño no cumplida del todo: el ítem del ticket no trae el tipo de oferta; corrección de backend sugerida: `oferta_tipo` en el ítem). Sin «Publicar» (T-PC5-02) ni «Cartel» (T-PC5-03).
 - Notas para el diseño: estados de la oferta (borrador, activa, vigente o vencida, finalizada); el simulador muestra margen en $ y %, costo real o estimado y «ventas extra cada 100»; la tarjeta de cruzada se cierra y no vuelve; «costo estimado» y «bajo el piso» como marcas visibles en la lista; las ofertas con ventas solo dejan editar título y fin de vigencia (el formulario lo explica).
 ## T-PC5-05 — Visor cliente
 - Pantalla o sección: pantalla nueva `/visor-cliente` (`views/VisorCliente.svelte`), segunda pantalla de solo lectura, sin teclado ni controles; usa la sesión del navegador de la caja (misma cookie).
@@ -156,13 +157,14 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 
 
 ## T-PC5-03 — Carteles de ofertas (A4/PDF y Epson 80 mm)
-- Pantalla o sección: botón «Cartel» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
+- Pantalla o sección: botón «Cartel» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño. Suma el botón «Cartel» en las filas vigentes y en la ficha activa de la pantalla de Ofertas (decisión 5 de T-PC5-01).
 - Rutas: `GET /api/ofertas/{id}/cartel.pdf` (abre el PDF inline para ver e imprimir). Contrato en `docs/tareas/T-PC5-03/02-plan.md` → «Contrato de la API».
 - Teclas: ninguna (si el Dueño quiere una, se define con la pantalla en `config/atajos.json`).
 - Falta probar en pantalla: aceptación de RF-16 (sin escenario ni CP propio; Playwright: abrir el cartel de una oferta desde la lista y ver que la respuesta es `application/pdf`). En Tauri, verificar si el webview muestra el PDF o hay que abrirlo con el visor del sistema.
 - Notas para el diseño: el cartel sale para cualquier estado (borrador, activa, terminada), así que el botón va siempre habilitado. Estados: cargando, error (`no_existe`: «Esa oferta no existe.»; `error_interno`: «Algo falló. Probá de nuevo.») y sin comercio (el cartel sale sin encabezado). El texto del cartel no se puede editar desde la pantalla.
 - **Antes de programar (decisión del Dueño, 2026-12-16):** esta pantalla espera a T-PC6-18 (propuesta 0043, ADR 0068): carteles con los modelos del Dueño en Epson 80 mm (vertical, horizontal, tira) y A4 (1, 2 o 4 por hoja), datos del cartel calculados en el backend (`GET /api/ofertas/{id}/cartel`), molde dibujado en la pantalla y salida como imagen por la cola de la Epson o en PDF. Reemplaza el PDF de texto de ADR 0061. Análisis: `docs/tareas/T-PC5-03/carteles-analisis.md`.
 ## T-PC5-02 — Diseñador de imagen
+- Suma el botón «Publicar» en las filas vigentes y en la ficha activa de la pantalla de Ofertas (decisión 5 de T-PC5-01).
 - Pantalla o sección: «Publicar» dentro de Ofertas (solo Dueño): selector de formato Posteo 1080×1350 / Estado 1080×1920 (RF-73) y de plantilla (oferta única, combo, grilla, fin de semana), vista previa en canvas con el nombre del comercio (`nombre_fantasia` de `GET /api/configuracion`), foto sin fondo o plantilla sin foto, precio y `vigencia_texto`; texto editable que arranca con `texto_propuesto`; botones «Copiar imagen», «Copiar texto» y «Abrir WhatsApp Web» (`https://web.whatsapp.com`, lo abre el navegador o Tauri, nunca el backend). Al copiar o abrir WhatsApp Web llama a `POST …/publicada` y muestra «Publicada el dd/mm hh:mm» (Buenos Aires).
 - Rutas: `GET /api/ofertas/{id}/publicacion`, `POST /api/ofertas/{id}/publicada`, `GET /api/productos/{id}/foto` (existente), `GET /api/configuracion` (existente).
 - Teclas: ninguna.
