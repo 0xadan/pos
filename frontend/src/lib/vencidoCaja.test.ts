@@ -1,7 +1,7 @@
 // T-PC4-07, tanda 2: aviso de saldo vencido en la banda del cliente de la caja. HU-07 @PC-4, RF-86, CP-63.
 import { describe, expect, it } from 'vitest'
 import type { Antiguedad, Cliente } from './clientesApi'
-import { crearVencidoCaja, type EntradaVencidoCaja } from './vencidoCaja'
+import { crearVencidoCaja, vencidoVisible, type EntradaVencidoCaja } from './vencidoCaja'
 
 function ant(vencido: number): Antiguedad {
   return { tramo0a30Centavos: 0, tramo31a60Centavos: 0, tramoMas60Centavos: 0, vencidoCentavos: vencido, diasDeudaMasVieja: 40, deudaMasViejaDesde: '2026-11-01T12:00:00.000Z' }
@@ -96,5 +96,50 @@ describe('vencidoCaja (CP-63)', () => {
     d.c.actualizar(base)
     await vacio()
     expect(d.vistos.at(-1)).toBeNull()
+  })
+
+  it('cambia el cliente con el pedido pendiente: el vencido del anterior se limpia ya', async () => {
+    const { c, vistos } = armar([cli(300_000), new Promise<Cliente>(() => {})])
+    c.actualizar(base)
+    await vacio()
+    expect(vistos.at(-1)).toBe(300_000)
+    c.actualizar({ ...base, clienteId: 8 })
+    expect(vistos.at(-1)).toBeNull()
+  })
+
+  it('cambia la venta (Q): se limpia ya; el saldo o abrir el cobro no parpadean', async () => {
+    const { c, vistos } = armar([cli(300_000), new Promise<Cliente>(() => {})])
+    c.actualizar(base)
+    await vacio()
+    c.actualizar({ ...base, saldoCentavos: 700_000 })
+    c.actualizar({ ...base, saldoCentavos: 700_000, cobroAbierto: true })
+    expect(vistos).toEqual([null, 300_000])
+    c.actualizar({ ...base, saldoCentavos: 700_000, cobroAbierto: true, ventaId: 2 })
+    expect(vistos.at(-1)).toBeNull()
+  })
+
+  it('descarta la respuesta vieja aunque rechace', async () => {
+    let rechazar!: (e: Error) => void
+    const lenta = new Promise<Cliente>((_, rej) => (rechazar = rej))
+    const { c, vistos } = armar([lenta, cli(100_000)])
+    c.actualizar(base)
+    c.actualizar({ ...base, saldoCentavos: 700_000 })
+    await vacio()
+    expect(vistos.at(-1)).toBe(100_000)
+    rechazar(new Error('x'))
+    await vacio()
+    expect(vistos.at(-1)).toBe(100_000)
+  })
+})
+
+describe('vencidoVisible', () => {
+  it('con vencido == saldo se muestra, con el valor exacto', () => {
+    expect(vencidoVisible(600_000, 600_000)).toBe(600_000)
+  })
+  it('un centavo más que el saldo, cero o negativo: null', () => {
+    expect(vencidoVisible(600_001, 600_000)).toBeNull()
+    expect(vencidoVisible(0, 600_000)).toBeNull()
+    expect(vencidoVisible(-1, 600_000)).toBeNull()
+    expect(vencidoVisible(null, 600_000)).toBeNull()
   })
 })

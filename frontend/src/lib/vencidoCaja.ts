@@ -55,6 +55,8 @@ export function crearVencidoCaja(o: {
       }
       const abrio = e.cobroAbierto && !(p?.cobroAbierto ?? false)
       if (p === null || p.clienteId !== e.clienteId || p.saldoCentavos !== e.saldoCentavos || p.ventaId !== e.ventaId || abrio) {
+        // Otro cliente u otra venta: el vencido anterior no se muestra mientras llega la respuesta.
+        if (p === null || p.clienteId !== e.clienteId || p.ventaId !== e.ventaId) o.alCambiar(null)
         pedir({ ...e, clienteId: e.clienteId })
       }
     },

@@ -140,6 +140,9 @@ describe('whatsapp: urlWhatsAppRecordatorio (CP-63)', () => {
     expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, 0)).toBe(base)
     expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, null)).toBe(base)
   })
+  it('con vencido negativo da el texto de saldo', () => {
+    expect(urlWhatsAppRecordatorio(TEL, 'Juan Pérez', 600_000, -1)).toBe(urlWhatsAppSaldo(TEL, 'Juan Pérez', 600_000))
+  })
   it('sin teléfono da null', () => {
     expect(urlWhatsAppRecordatorio(null, 'Juan Pérez', 600_000, 300_000)).toBeNull()
   })

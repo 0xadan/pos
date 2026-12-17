@@ -226,6 +226,7 @@ describe('antigüedad de la deuda (CP-62)', () => {
     expect(textoAvisoVencido(ant(300_000, 300_000, 0, 300_000), 600_000)).toBe('! Tiene $3.000 vencidos')
     expect(textoAvisoVencido(ant(600_000, 0, 0, 0))).toBeNull()
     expect(textoAvisoVencido(null)).toBeNull()
+    expect(textoAvisoVencido(ant(300_000, 300_000, 0, 600_000), 600_000)).toBe('! Tiene $6.000 vencidos')
     expect(textoAvisoVencido(ant(300_000, 300_000, 0, 300_000), 200_000)).toBeNull()
   })
 

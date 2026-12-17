@@ -71,7 +71,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await expect(banda.getByTestId('aviso-vencido-cliente')).toHaveText('! Tiene $3.000 vencidos')
     expect(await tonosError(page)).toBe(0)
     const dir = `${process.env.TMPDIR ?? '/tmp'}/capturas`
-    await page.screenshot({ path: `${dir}/CajaClienteVencido.png` })
+    await page.screenshot({ path: `${dir}/CajaClienteVencido-r1.png` })
     await limpiar(page)
   })
 
