@@ -533,6 +533,9 @@ test('combos: estados del Resultado con page.route (Parcial, Final, BajoPiso, Si
     await irAFicha(page, id)
     await expect(page.getByTestId('res-error-texto')).toHaveText('Algo falló. Probá de nuevo.')
     await captura(page, 'OfertaResultadoError')
+    // Condición 2 (falla cerrado): sin saber si tuvo ventas, la ficha vigente no deja guardar.
+    await expect(page.getByTestId('oferta-guardar')).toBeDisabled()
+    await expect(page.getByText('No pudimos ver si ya tuvo ventas. Probá de nuevo.')).toBeVisible()
     expect(n).toBe(1)
     await page.getByTestId('res-reintentar').click()
     await expect(page.getByTestId('res-rotulo')).toHaveText('Va dejando')
