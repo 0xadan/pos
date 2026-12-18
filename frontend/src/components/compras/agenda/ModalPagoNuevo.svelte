@@ -138,7 +138,7 @@
           bind:this={campoConcepto}
           bind:value={concepto}
           oninput={limpiar}
-          class="campo-chico px-[0.9em]"
+          class="campo-chico px-[0.9em] {errorConcepto ? 'border-error!' : ''}"
           type="text"
           maxlength={120}
           autocomplete="off"
@@ -165,7 +165,7 @@
           id="pago-vence"
           bind:value={vence}
           oninput={limpiar}
-          class="campo-chico px-[0.9em] [&::-webkit-calendar-picker-indicator]:hidden"
+          class="campo-chico px-[0.9em] [&::-webkit-calendar-picker-indicator]:hidden {errorVence ? 'border-error!' : ''}"
           type="date"
           aria-invalid={errorVence ? 'true' : undefined}
           data-testid="pago-vence"

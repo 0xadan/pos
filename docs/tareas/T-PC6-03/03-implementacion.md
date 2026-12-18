@@ -51,3 +51,11 @@ Contrato que fijan (sin pruebas de servicio aparte: el plan las cubre por HTTP; 
 
 ## Desvío (F4, ronda 1)
 - Texto del aviso: el plan escribía el importe como «$ 150.000,00»; se usa `dinero.FormatearPantalla` («$150.000»), el formato de pantalla de todo el POS (sin «,00» y sin espacio). La prueba HTTP verifica el prefijo y que contenga `150.000`. No cambia el contrato JSON (`monto_centavos` sigue en centavos).
+
+## Pantalla (modo frontend, 2026-12-18)
+- Tanda 1 (lógica): `agendaApi`, `agendaVista`, `pagosAvisos`, `pedidoId` en compra/boleta/comprasApi, contador `pagos`.
+- Tanda 2: `Agenda`, `ModalPagoNuevo`, `ModalConfirmarPago`, `PagosCerrados`, `AvisosPagos`, `PedidoNuevo`, botón «Agenda», rutas, avisos en Compras y Control.
+- Tanda 3: `ComparacionPedido`, `ModalCerrarPedido`, `PedidoEnviado`/`PedidoPantalla` (4 estados, 409), chips y insignias en `PedidosLista`.
+- Tanda 4: `SelectorPedido` en `FormCompra` y `RevisionBoleta`, sección «Pedido contra lo recibido» en `DetalleCompra`; cableado en `Compras.svelte` y `LeerBoleta`.
+- e2e `compras-agenda.spec.ts` (5 casos) y caso del Cajero en `operador-cajero.spec.ts`; se ajustaron `compras-reposicion` (el estado enviado ahora incluye los botones) y `compras-boleta` (`pedido_id: null`).
+- Límite conocido: en `DetalleCompra` el pesable se marca solo en la compra recién guardada; al abrir una compra vieja una cantidad pesable puede verse como unidades (anotado en `docs/ideas.md`).

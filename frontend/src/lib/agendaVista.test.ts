@@ -70,6 +70,7 @@ describe('textoAviso (RF-43)', () => {
   it('agrega el punto final una sola vez', () => {
     expect(textoAviso({ texto: 'Vence mañana el pago a Sur: $ 150.000,00 (Factura)' })).toBe('Vence mañana el pago a Sur: $ 150.000,00 (Factura).')
     expect(textoAviso({ texto: 'Ya tiene punto.' })).toBe('Ya tiene punto.')
+    expect(textoAviso({ texto: '  Venció el pago a Sur  ' })).toBe('Venció el pago a Sur.')
   })
 })
 
@@ -83,6 +84,20 @@ describe('armarAgenda', () => {
     expect(g.map((x) => x.proveedor.id)).toEqual([2, 3, 1])
     expect(g[1].pedidos.map((p) => p.id)).toEqual([10, 20])
     expect(g[1].pagos.map((p) => p.id)).toEqual([4, 5])
+  })
+
+  it('un pedido sin envío se ordena por su creación; a igual instante, por id', () => {
+    const g = armarAgenda(
+      [ficha(1)],
+      [
+        resumen(3, 1, { enviadoEn: null, createdAt: '2026-12-16T09:00:00Z' }),
+        resumen(2, 1, { enviadoEn: '2026-12-16T10:00:00Z' }),
+        resumen(1, 1, { enviadoEn: '2026-12-16T10:00:00Z' }),
+        resumen(4, 1, { enviadoEn: '2026-12-15T10:00:00Z' }),
+      ],
+      [],
+    )
+    expect(g[0].pedidos.map((p) => p.id)).toEqual([4, 3, 1, 2])
   })
 
   it('los dados de baja solo aparecen si tienen algo abierto', () => {

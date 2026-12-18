@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — pantalla (modo frontend) |
-| Próximo paso | Tandas 1–4 de pantalla commiteadas (de3f04d2, 354d42f1); e2e compras-agenda.spec.ts en escritura (qa-pruebas). Falta: e2e en verde, specs afectadas, comparación lado a lado (diseno-comparacion.md), F4 revisores (alcance, pruebas, dinero, caja, disenador), F5, F6 (CHANGELOG, ideas.md), F7. Límite conocido: DetalleCompra marca pesable solo en la compra recién guardada. Plan de pantalla APROBADO por el Dueño delegado (notas: sumar operador-cajero.spec.ts; 409 padre_inactivo sin reintento; spec compara contra `texto` del aviso; anotar diferencia «Usuario» en diseno-comparacion.md e idea en docs/ideas.md). |
+| Fase actual | F7 — cerrada |
+| Próximo paso | (ninguno) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c1, motor claude) |
-| Riesgo | alto (migración sobre compra, importes, estados del pedido) |
+| Modo | frontend (nivel 4, carril c3, motor claude) |
+| Riesgo | normal en pantalla (importes solo mostrados) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 33 artboards, ../pos-rediseno/bocetos/T-PC6-03/ |
-| Revisores | alcance, datos, dinero, seguridad, pruebas, rendimiento; verificador |
+| Revisores | alcance, caja, pruebas, disenador (pantalla); backend: alcance, datos, dinero, seguridad, pruebas, rendimiento |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -35,3 +35,4 @@
 | 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Bloqueada: `espera T-PC6-02` (botón «Agenda» en su cabecera, «Armar pedido» con su `reposicionApi`, pantalla del pedido). Se agregó «Depende de T-PC6-02.» al plan. |
 | 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Segunda vuelta: la cola la ofreció de nuevo porque «Depende de T-PC6-02» solo estaba en esta rama. Bloqueada con `espera T-PC6-02` (la pantalla de T-PC6-02 sigue en c3, sin integrar). |
 | 2026-12-18 | Claude Code (motor `claude`, carril c3, autónomo) | Pantalla F1–F2 | T-PC6-02 ya en main. 02-plan-pantalla.md (arquitecto) y Parada 1: APROBADO (Dueño delegado). |
+| 2026-12-18 | Claude Code (motor `claude`, carril c3, autónomo) | Pantalla F3–F7 | Tandas 2–4, e2e, comparación de diseño, F4 (alcance, caja, pruebas), F5 verde. Cierre. |
