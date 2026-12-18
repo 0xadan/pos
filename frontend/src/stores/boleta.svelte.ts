@@ -2,6 +2,7 @@
 // la persona sale de la pantalla y vuelve ve el resultado (la lectura ya contó para el tope de lecturas). La
 // `claveSolicitud` nace con cada lectura y no se regenera nunca: con otra clave, confirmar da `boleta_ya_cargada`
 // (el token es de un solo uso). Plan T-PC5-09, tanda 1.
+import { esErrorDePedidoElegido } from '../lib/agendaVista'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import type { ClienteBoleta, Lectura } from '../lib/boletaApi'
 import { alertasDesdeRevisiones } from '../lib/costoVista'
@@ -69,12 +70,14 @@ export interface BoletaEnCurso {
   confirmacionIncierta: boolean
   /** La compra ya se guardó y falta navegar a ella (si la pantalla no estaba, se ve al volver). */
   guardadaId: number | null
+  /** Sube cuando el backend rechaza el pedido elegido: el selector recarga y vuelve a «Sin pedido». */
+  fallaPedido: number
 }
 
 function vacia(): BoletaEnCurso {
   return {
     proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null,
-    guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null,
+    guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null, fallaPedido: 0,
   }
 }
 
@@ -220,6 +223,7 @@ export async function confirmarBoleta(cliente: ClienteBoleta, aceptar?: 'numero'
     } else {
       if (err.codigo === 'sin_conexion' || err.estado >= 500) b.confirmacionIncierta = true
       b.avisoGuardar = avisoDeError(err)
+      if (esErrorDePedidoElegido(err.codigo, err.estado)) b.fallaPedido++
     }
   } finally {
     b.guardando = false

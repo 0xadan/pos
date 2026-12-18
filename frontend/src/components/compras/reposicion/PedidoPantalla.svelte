@@ -7,6 +7,8 @@
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import type { ClienteReposicion, Pedido } from '../../../lib/reposicionApi'
+  import { clienteAgenda } from '../../../stores/pagosAvisos.svelte'
+  import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { accionError } from '../../../lib/reposicionVista'
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
@@ -19,8 +21,9 @@
     id: number
     reposicionApi: ClienteReposicion
     productosApi: ClienteProductos
+    agendaApi?: ClienteAgenda
   }
-  let { id, reposicionApi, productosApi }: Props = $props()
+  let { id, reposicionApi, productosApi, agendaApi = clienteAgenda }: Props = $props()
 
   let pedido = $state<Pedido | null>(null)
   let aviso = $state<string | null>(null)
@@ -57,6 +60,16 @@
     }
   }
 
+  /** Tras cerrar el pedido (`p`) o ante un 409 (`p` null: se vuelve a pedir), con el aviso ámbar si lo hay. */
+  async function recargarCerrado(p: Pedido | null, mensaje: string | null): Promise<void> {
+    if (p !== null) {
+      pedido = p
+      aviso = mensaje
+      return
+    }
+    await recargarEnviado(mensaje ?? '')
+  }
+
   onMount(() => void cargar())
 </script>
 
@@ -73,7 +86,7 @@
     alYaEnviado={(m) => void recargarEnviado(m)}
   />
 {:else if pedido}
-  <PedidoEnviado {pedido} {aviso} />
+  <PedidoEnviado {pedido} {aviso} {agendaApi} alRecargar={(p, m) => void recargarCerrado(p, m)} />
 {:else if noExiste || falla}
   <CabeceraGestion titulo="Pedido" miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }]}>
     {#snippet acciones()}

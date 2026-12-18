@@ -21,10 +21,14 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import SelectorPedido from './SelectorPedido.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
 
   interface Props {
     estado: EstadoBoleta
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
+    fallaPedido?: number
     proveedores: FichaProveedor[]
     descartadas: number
     yaCargada: { compraId: number } | null
@@ -33,7 +37,7 @@
     alEditar: (i: number) => void
     alReintentar: (i: number) => void
   }
-  let { estado, proveedores, descartadas, yaCargada, lecturasRestantes, alElegir, alEditar, alReintentar }: Props = $props()
+  let { estado, reposicionApi, fallaPedido = 0, proveedores, descartadas, yaCargada, lecturasRestantes, alElegir, alEditar, alReintentar }: Props = $props()
 
   let verDescartadas = $state(true)
   let verYaCargada = $state(true)
@@ -90,7 +94,7 @@
   <AvisoGestion tono="aviso" texto={textoDescartadas(descartadas)} testid="boleta-descartadas" onCerrar={() => (verDescartadas = false)} />
 {/if}
 
-<div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+<div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr_1.2fr] gap-[0.875em]">
   <div class="flex min-w-0 flex-col">
     <label class="etiqueta-campo" for="boleta-revision-proveedor">Proveedor</label>
     <Desplegable
@@ -133,6 +137,7 @@
       }}
     />
   </div>
+  <SelectorPedido id="boleta-revision-pedido" proveedorId={estado.proveedorId} bind:valor={estado.pedidoId} {reposicionApi} recargar={fallaPedido} />
 </div>
 
 <div role="table" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="flex min-h-0 flex-1 flex-col overflow-auto rounded-[0.75em] border border-borde bg-superficie">

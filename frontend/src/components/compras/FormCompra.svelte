@@ -7,6 +7,9 @@
   // guardada con sus alertas en el detalle.
   import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../../lib/api'
+  import { esErrorDePedidoElegido } from '../../lib/agendaVista'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import SelectorPedido from './SelectorPedido.svelte'
   import {
     agregarLinea,
     armarLinea,
@@ -49,6 +52,7 @@
     proveedores: Proveedor[]
     categorias: Categoria[]
     comprasApi: ClienteCompras
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
     etiquetasApi: ClienteEtiquetas
@@ -62,6 +66,7 @@
     proveedores,
     categorias,
     comprasApi,
+    reposicionApi,
     productosApi,
     eanApi,
     etiquetasApi,
@@ -85,6 +90,8 @@
   // Producto creado en el alta cuyo código falló: se elige al cerrar.
   let creado: Producto | null = null
   let error = $state<string | null>(null)
+  // Sube cuando el backend rechaza el pedido elegido: el selector recarga y vuelve a «Sin pedido».
+  let fallaPedido = $state(0)
   let consulta = 0
   // Vista previa de las alertas de costo (HU-20): la revisión de cada producto de las líneas, por `producto_id`.
   let revisiones = $state<Record<number, RevisionCosto>>({})
@@ -280,6 +287,9 @@
       if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion' || e.estado >= 500) envioIncierto = true
       if (e instanceof ErrorApi && e.codigo === 'numero_repetido') {
         repetido = e.message
+      } else if (e instanceof ErrorApi && esErrorDePedidoElegido(e.codigo, e.estado)) {
+        error = e.message
+        fallaPedido++
       } else error = mensajeError(e)
     } finally {
       guardando = false
@@ -356,7 +366,7 @@
     <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
   {/if}
 
-  <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+  <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr_1.2fr] gap-[0.875em]">
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="compra-proveedor">Proveedor</label>
       <Desplegable
@@ -391,6 +401,7 @@
         }}
       />
     </div>
+    <SelectorPedido proveedorId={borrador.proveedorId} bind:valor={borrador.pedidoId} {reposicionApi} recargar={fallaPedido} />
   </div>
 
   <form
