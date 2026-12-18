@@ -80,7 +80,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Códigos de salida: 0 si no hay ❌ (los ⚠ no cuentan), 1 si hay al menos un ❌, 2 si el comando se usó mal o la configuración no se puede leer.
   - Los límites (por ejemplo, 250 ms para escribir 1 MiB y 100 MiB de memoria) se van a revisar en la PC real antes de darlo por bueno. Ver `docs/decisiones/0070-diagnostico-puesta-en-marcha.md`.
 - T-PC6-05: **vencimientos y precios desactualizados** (por dentro y ahora también en pantalla).
-  - Pantalla nueva **Control** en Gestión (solo el Dueño): la lista «Más de X días sin cambio» con producto, categoría, precio y días, «Cambiar precio ›» que abre la ficha, «Ver más» y «Cambiar días». El Cajero no la ve. Por ahora no tiene la pestaña «Auditoría» (llega con T-PC6-06).
+  - Pantalla nueva **Control** en Gestión (solo el Dueño): la lista «Más de X días sin cambio» con producto, categoría, precio y días, «Cambiar precio ›» que abre la ficha, «Ver más» y «Cambiar días». El Cajero no la ve.
   - La ficha del producto tiene la nota de vencimiento (contador «n / 120», «Guardar nota» / «Borrar nota»), con una marca ámbar en la ficha y una segunda línea en el listado.
   - En Configuración, «Precio desactualizado (días, de 1 a 365)» se edita con tu PIN y aplica al instante.
   - Cada producto puede llevar una nota corta de vencimiento (por ejemplo «vence 20/1, 6 unidades», hasta 120 letras). Se carga desde la ficha, no pide PIN y no cambia el precio ni la fecha del precio. Dejándola vacía se borra. La pueden cargar el Cajero y el Dueño.
@@ -88,6 +88,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - X es el valor `precio_desactualizado_dias` (30 por defecto). Ahora se cambia desde Configuración con tu PIN, aplica al instante y queda anotado en la auditoría.
   - **Aviso:** `precio_desactualizado_dias` tiene que estar entre 1 y 365. Si el archivo de configuración (en producción, `/var/lib/pos/config/features.json`) tiene otro número, el programa no arranca y te dice cuál es. Revisalo antes de actualizar.
   - Ver `docs/tareas/T-PC6-05/02-plan.md`.
+- Pantalla **Auditoría** en Control (la pestaña que abre, solo el Dueño): tabla de lo que pasó en la caja con fecha, acción, quién la hizo, quién la autorizó y el dispositivo; detalle desplegable, filtros por día, rango, acción y usuario, y «Ver más». Si no hay acciones lo dice, y si falla ofrece «Reintentar». Las dos pestañas de Control miden lo mismo.
 - T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
   - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
   - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.

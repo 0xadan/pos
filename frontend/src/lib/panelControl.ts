@@ -1,11 +1,14 @@
 // Textos y reglas del panel Control (RF-45, HU-15 @PC-6; dibujos Almacén ControlPrecios*). Puro: sin DOM ni red.
-// Las pestañas van por datos: hoy solo «Precios desactualizados»; «Auditoría» la suma T-PC6-06.
+// Las pestañas van por datos: «Auditoría» (la que abre, T-PC6-06) y «Precios desactualizados».
 import { formatearPantalla } from './dinero'
 import type { TipoFila } from './preciosDesactualizadosApi'
 
-export type PestanaControl = 'precios'
+export type PestanaControl = 'auditoria' | 'precios'
 
-export const PESTANAS_CONTROL: readonly { id: PestanaControl; texto: string }[] = [{ id: 'precios', texto: 'Precios desactualizados' }]
+export const PESTANAS_CONTROL: readonly { id: PestanaControl; texto: string }[] = [
+  { id: 'auditoria', texto: 'Auditoría' },
+  { id: 'precios', texto: 'Precios desactualizados' },
+]
 
 export const TEXTO_ERROR_PRECIOS = 'No se pudieron cargar los precios.'
 
@@ -14,7 +17,7 @@ export const FILAS_POR_PEDIDO = 100
 
 /** «Precios desactualizados · 14»; sin total (todavía no cargó) o con 0, el nombre solo. */
 export function nombrePestana(total: number | null): string {
-  const base = PESTANAS_CONTROL[0].texto
+  const base = 'Precios desactualizados'
   return total !== null && total > 0 ? `${base} · ${total}` : base
 }
 
