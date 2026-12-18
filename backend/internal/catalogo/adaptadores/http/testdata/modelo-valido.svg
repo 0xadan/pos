@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 200" width="576" height="200">
+  <rect x="0" y="0" width="576" height="200" fill="white"/>
+  <text x="10" y="40" font-family="Liberation Sans" font-size="28" fill="black">{{nombre}}</text>
+  <text x="10" y="120" font-family="Liberation Sans" font-size="64" font-weight="bold" fill="black">{{precio}}</text>
+  <text x="400" y="30" font-family="Liberation Sans" font-size="16" fill="black">{{antes}}</text>
+  <rect id="codigo_barras" x="300" y="130" width="260" height="60" fill="none"/>
+</svg>

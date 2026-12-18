@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 1 próxima) |
-| Próximo paso | F3 tanda 1 (dominio): qa-pruebas + dev-backend; ADR 0077, migración 0059 (provisoria) |
+| Fase actual | F3 — implementación (tandas 1-2 backend hechas; tanda 3 pantalla próxima) |
+| Próximo paso | F3 tanda 3 (selector en ColaEtiquetas) y 4 (modales de modelos); después ADR 0077 (reservado), CHANGELOG, CLAUDE.md Hardware, F4 |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-18; abogado del diablo aplicado) |
 | Commit base | 96f3c7203c58fef6bfcaa9655be714e5122512b5 |
 | Etapa | PC-6 |
@@ -18,6 +18,9 @@
 
 ## Decisiones tomadas en la tarea
 - (ninguna)
+
+## Hecho
+- Tandas 1-2 (backend): dominio, validador SVG, migración 0059 (provisoria), repo, servicio, HTTP, permisos, golden `testdata/escpos/etiqueta-modelo.bin`. Pruebas de catalogo, hardware, permisos y migraciones en verde (2026-12-18).
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |

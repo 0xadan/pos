@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 200" width="576" height="200">
+  <text x="10" y="40" font-family="Liberation Sans" font-size="28" fill="black">{{nombre}}</text>
+  <text x="10" y="120" font-family="Liberation Sans" font-size="64" fill="black">{{precio}}</text>
+  <image x="0" y="0" width="50" height="50" href="http://ejemplo.com/logo.png"/>
+</svg>

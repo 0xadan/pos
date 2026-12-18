@@ -14,7 +14,8 @@ import (
 	"pos/backend/migrations"
 )
 
-// migracionesSin copia las migraciones embebidas menos las que terminan en sufijo.
+// migracionesSin copia las migraciones embebidas menos las que terminan en sufijo y las
+// posteriores a ella (si no, quedaría un hueco en la numeración).
 func migracionesSin(t *testing.T, sufijo string) fs.FS {
 	t.Helper()
 	m := fstest.MapFS{}
@@ -22,10 +23,18 @@ func migracionesSin(t *testing.T, sufijo string) fs.FS {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quitadas := 0
+	quitadas, corte := 0, ""
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), sufijo) {
+			corte = e.Name()
+		}
+	}
 	for _, e := range ents {
 		if strings.HasSuffix(e.Name(), sufijo) {
 			quitadas++
+			continue
+		}
+		if corte != "" && e.Name() > corte {
 			continue
 		}
 		b, err := fs.ReadFile(migrations.Archivos, e.Name())

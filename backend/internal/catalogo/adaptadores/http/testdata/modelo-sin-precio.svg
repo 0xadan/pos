@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 200" width="576" height="200">
+  <text x="10" y="40" font-family="Liberation Sans" font-size="28" fill="black">{{nombre}}</text>
+</svg>
