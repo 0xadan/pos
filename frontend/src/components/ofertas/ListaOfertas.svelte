@@ -92,10 +92,10 @@
 
 <CabeceraGestion titulo="Ofertas">
   {#snippet acciones()}
+    <a class="boton-gestion" href={hrefGestion('ofertas', 'combos')} data-testid="ofertas-combos">Combos sugeridos</a>
     {#if esDueno}
       <button type="button" class="boton-gestion" data-testid="lista-de-ofertas" onclick={() => (listaAbierta = true)}>Lista de ofertas</button>
     {/if}
-    <a class="boton-gestion" href={hrefGestion('ofertas', 'combos')} data-testid="ofertas-combos">Combos sugeridos</a>
     <a class="boton-gestion-primario" href={hrefGestion('ofertas', 'nueva')} data-testid="nueva-oferta">+ Nueva oferta</a>
   {/snippet}
 </CabeceraGestion>

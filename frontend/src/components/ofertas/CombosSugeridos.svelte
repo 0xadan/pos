@@ -172,8 +172,8 @@
           {@const accion = accionSugerencia(s, mapaCreadas)}
           {@const chapas = insignias(s, mapaCreadas)}
           <FilaGestion columnas={COLUMNAS} testid="combo-fila" etiqueta={s.titulo} datos={{ 'data-clave': clave }}>
-            <span role="cell" class="celda-gestion flex min-w-0 flex-col items-start gap-[0.125em] leading-[1.3]">
-              <span class="font-semibold" data-testid="combo-titulo">{s.titulo}</span>
+            <span role="cell" class="celda-gestion flex min-h-[3.9375em] min-w-0 flex-col items-start justify-center gap-[0.125em] py-[0.5em] leading-[1.3]">
+              <span class="whitespace-normal font-semibold" data-testid="combo-titulo">{s.titulo}</span>
               {#if chapas.length > 0}
                 <span class="mt-[0.125em] flex flex-wrap gap-[0.375em]">
                   {#each chapas as c (c.texto)}<Insignia tono={c.tono} texto={c.texto} testid="combo-insignia" />{/each}

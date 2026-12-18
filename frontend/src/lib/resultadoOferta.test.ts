@@ -75,6 +75,11 @@ describe('resultadoOferta: sin ventas y comisión (condiciones 1, 3 y 8)', () =>
     const x = v(mapearResultado(j))
     expect(x.cifra).toBe('− $50')
   })
+  it('0 ventas y solo la neta distinta de 0: panel completo (condición 1)', () => {
+    const j = JSON.parse(JSON.stringify(fixture.sinVentas))
+    j.conjunto.neta_centavos = 100
+    expect(vistaResultado(mapearResultado(j))).not.toEqual({ sinVentas: true })
+  })
   it('comisión estimada: «≈» en la cifra, insignia y marca en el renglón', () => {
     const x = v(R('estimada'))
     expect(x.cifra).toBe('≈ $1.800')

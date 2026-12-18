@@ -31,7 +31,7 @@
       {/if}
     </div>
   {:else if vista && 'sinVentas' in vista && vista.sinVentas}
-    <EstadoVacio texto={MENSAJE_SIN_VENTAS} icono="rayas" testid="res-vacio" />
+    <div class="rounded-[0.75em] bg-suave px-[1.125em] py-[0.875em] text-[1em] text-tinta" data-testid="res-vacio">{MENSAJE_SIN_VENTAS}</div>
   {:else if vista && !('sinVentas' in vista && vista.sinVentas)}
     <div
       class="rounded-[0.75em] px-[1.125em] py-[0.875em] {vista.bajoPiso ? 'bg-aviso-fondo text-aviso-texto' : 'bg-suave'}"
