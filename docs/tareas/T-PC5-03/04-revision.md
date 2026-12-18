@@ -33,5 +33,7 @@ Revisores: alcance, caja (ambos solo lectura) + comparación del diseñador (`co
 
 Nota (Dueño delegado): la Tanda 2 de backend (precio e importe por producto en `Partes`) no volvió a pasar por revisor-dinero ni revisor-pruebas; el delegado leyó el diff (`dinero.ImporteLinea`, `int64`) y no encontró error.
 
-Revisores: alcance, dinero, pruebas, caja
+Ronda 2 bis (antes de integrar): seguridad (sin hallazgos), dinero (sin hallazgos; 3 MENOR de formato, sin cambio), pruebas (6 mutaciones: 4 muertas, 1 sin compilar, 1 sobrevivió → IMPORTANTE `instalarLetrasPagina` sin prueba: corregido con 2 pruebas en `cartelesLetras.test.ts`; al repetir la mutación mueren).
+
+Revisores: alcance, dinero, pruebas, caja, seguridad
 Sin bloqueantes ni importantes abiertos.

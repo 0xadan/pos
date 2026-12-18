@@ -52,3 +52,51 @@ describe('letrasUsadas', () => {
     expect(await fontFacesParaSvg('<svg><text>x</text></svg>', async () => 'x')).toBe('')
   })
 })
+
+describe('instalarLetrasPagina', () => {
+  // RF-16: la vista previa espera a que las cinco letras carguen y, tras un fallo, vuelve a intentar.
+  async function conFalsos(falla: boolean) {
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const agregadas: unknown[] = []
+    const cargadas: string[] = []
+    let fallos = falla ? 1 : 0
+    class CaraFalsa {
+      constructor(
+        public familia: string,
+        public fuente: string,
+        public opts: Record<string, string>,
+      ) {}
+      async load() {
+        if (fallos > 0) {
+          fallos--
+          throw new Error('no cargó')
+        }
+        cargadas.push(this.familia)
+      }
+    }
+    const buscadas: string[] = []
+    vi.stubGlobal('FontFace', CaraFalsa)
+    vi.stubGlobal('document', { fonts: { add: (c: unknown) => agregadas.push(c), load: async (q: string) => void buscadas.push(q) } })
+    const m = await import('./cartelesLetras')
+    return { m, agregadas, cargadas, buscadas, vi }
+  }
+
+  it('agrega las cinco caras, espera a que carguen y las pide por familia', async () => {
+    const { m, agregadas, cargadas, buscadas, vi } = await conFalsos(false)
+    await m.instalarLetrasPagina()
+    await m.instalarLetrasPagina()
+    expect(agregadas).toHaveLength(5)
+    expect(cargadas).toHaveLength(5)
+    expect(buscadas).toHaveLength(5)
+    vi.unstubAllGlobals()
+  })
+
+  it('si una letra no carga, falla y el próximo intento vuelve a empezar', async () => {
+    const { m, agregadas, vi } = await conFalsos(true)
+    await expect(m.instalarLetrasPagina()).rejects.toThrow('no cargó')
+    await m.instalarLetrasPagina()
+    expect(agregadas.length).toBeGreaterThanOrEqual(5)
+    vi.unstubAllGlobals()
+  })
+})
