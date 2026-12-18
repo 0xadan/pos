@@ -302,7 +302,7 @@
 
   // Al entrar a «Backup» el Dueño trae el estado de la frase (RNF-04).
   $effect(() => {
-    if (seccion === 'backup' && !esCajero) untrack(() => void cargarFrase())
+    if (seccion === 'backup' && operador.estado.rol === 'DUENO') untrack(() => void cargarFrase())
   })
 
   onMount(() => {
@@ -384,7 +384,7 @@
             <BackupDrive
               backups={backupsApi}
               {pedirPin}
-              frase={esCajero ? undefined : { estado: fraseEstado, noCarga: fraseNoCarga, abrir: abrirFrase, reintentar: () => void cargarFrase() }}
+              frase={operador.estado.rol !== 'DUENO' ? undefined : { estado: fraseEstado, noCarga: fraseNoCarga, abrir: abrirFrase, reintentar: () => void cargarFrase() }}
             />
           {:else}
             <Flags flags={config.flags} guardar={guardarSeccion} />

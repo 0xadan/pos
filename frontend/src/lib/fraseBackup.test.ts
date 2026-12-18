@@ -33,12 +33,13 @@ describe('errorDeFrase', () => {
 
 describe('tarjetaFrase', () => {
   it('sin cargar: insignia roja y «Cargar frase»', () => {
-    expect(tarjetaFrase({ cargada: false, cargadaEn: null })).toEqual({ insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase' })
+    expect(tarjetaFrase({ cargada: false, cargadaEn: null })).toEqual({ insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase', detalle: '' })
   })
   it('cargada: insignia verde con fecha en Buenos Aires y «Cambiar»', () => {
     expect(tarjetaFrase({ cargada: true, cargadaEn: '2026-12-15T02:00:00Z' })).toEqual({
-      insignia: { tono: 'exito', texto: '✓ Cargada el 14/12/2026' },
+      insignia: { tono: 'exito', texto: '✓ Cargada' },
       boton: 'Cambiar',
+      detalle: 'Cargada el 14/12/2026',
     })
   })
   it('fechaCargada: dd/mm/aaaa', () => {

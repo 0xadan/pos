@@ -107,7 +107,8 @@ test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «C
   await expect(m).toHaveCount(0)
   expect(s.pedidos).toEqual([{ pin: PIN_E2E, frase: FRASE, confirmacion: FRASE }])
 
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada el 15/12/2026')
+  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada')
+  await expect(page.getByTestId('backup-frase-fecha')).toHaveText('Cargada el 15/12/2026')
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   await expect(tarjeta(page).getByRole('button', { name: 'Cambiar', exact: true })).toBeVisible()
   await captura(page, 'FraseCargada')
@@ -121,7 +122,8 @@ test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «C
 test('frase: @PC-6 RNF-04 cambiar la frase avisa de la anterior, pide el PIN y manda la nueva', async ({ page }) => {
   const s = await simular(page, true)
   await abrirBackup(page)
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada el 15/12/2026')
+  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada')
+  await expect(page.getByTestId('backup-frase-fecha')).toHaveText('Cargada el 15/12/2026')
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   await tarjeta(page).getByRole('button', { name: 'Cambiar', exact: true }).click()
   const m = modal(page, 'Cambiar frase')

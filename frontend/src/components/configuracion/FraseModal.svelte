@@ -39,7 +39,7 @@
   const titulo = $derived(cambiar ? 'Cambiar frase' : 'Cargar frase')
   const boton = $derived(cambiar ? 'Cambiar frase · PIN' : 'Cargar frase · PIN')
   const motivo = $derived(cambiar ? MOTIVO_PIN_CAMBIAR_FRASE : MOTIVO_PIN_CARGAR_FRASE)
-  const tipo = $derived(ver ? 'text' : 'password')
+  const tipo = $derived(ver && !pidiendoPin ? 'text' : 'password')
 
   onMount(() => {
     dialogo?.querySelector<HTMLInputElement>('input')?.focus()
@@ -107,7 +107,7 @@
       <CampoGestion etiqueta={cambiar ? 'Frase nueva' : 'Frase'} para="frase-backup-frase" error={error?.campo === 'frase' ? error.texto : ''}>
         <input
           id="frase-backup-frase"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-error)]"
+          class="campo-gestion mt-[0.375em] h-[3.5em] px-[0.8235em] aria-[invalid=true]:[box-shadow:inset_0_0_0_1px_var(--color-error)]!"
           type={tipo}
           autocomplete="off"
           spellcheck="false"
@@ -120,7 +120,7 @@
       <CampoGestion etiqueta="Repetila" para="frase-backup-repetida" error={error?.campo === 'repetida' ? error.texto : ''}>
         <input
           id="frase-backup-repetida"
-          class="campo-gestion mt-[0.3529em] px-[0.8235em] aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-error)]"
+          class="campo-gestion mt-[0.375em] h-[3.5em] px-[0.8235em] aria-[invalid=true]:[box-shadow:inset_0_0_0_1px_var(--color-error)]!"
           type={tipo}
           autocomplete="off"
           spellcheck="false"
@@ -133,7 +133,7 @@
       <label class="flex min-h-[2.75em] items-center gap-[0.75em] text-[1em]">
         <input type="checkbox" class="m-0 size-[1.5em] flex-none accent-tinta" bind:checked={ver} />Ver la frase
       </label>
-      <p class="m-0 rounded-[0.5em] bg-fondo px-[0.875em] py-[0.5em] text-[0.9375em] text-tinta-2" data-testid="frase-nota">{NOTA_ANOTALA}</p>
+      <p class="m-0 rounded-[0.75em] bg-fondo px-[0.875em] py-[0.75em] text-[0.9375em] text-tinta-2" data-testid="frase-nota">{NOTA_ANOTALA}</p>
       {#if errorGeneral || (aviso && !pidiendoPin)}
         <p class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {errorGeneral || aviso}</p>
       {/if}

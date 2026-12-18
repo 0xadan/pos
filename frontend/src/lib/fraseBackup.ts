@@ -48,8 +48,8 @@ export function fechaCargada(iso: string): string {
   return formatoFecha.format(new Date(iso))
 }
 
-export function tarjetaFrase(e: EstadoFrase): { insignia: InsigniaBackup; boton: string } {
-  if (!e.cargada) return { insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase' }
-  const cuando = e.cargadaEn === null ? '' : ` el ${fechaCargada(e.cargadaEn)}`
-  return { insignia: { tono: 'exito', texto: `✓ Cargada${cuando}` }, boton: 'Cambiar' }
+export function tarjetaFrase(e: EstadoFrase): { insignia: InsigniaBackup; boton: string; detalle: string } {
+  if (!e.cargada) return { insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase', detalle: '' }
+  const detalle = e.cargadaEn === null ? '' : `Cargada el ${fechaCargada(e.cargadaEn)}`
+  return { insignia: { tono: 'exito', texto: '✓ Cargada' }, boton: 'Cambiar', detalle }
 }

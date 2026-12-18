@@ -243,6 +243,7 @@
     window.location.hash = hrefSeccionConfiguracion('backup')
   }
 
+  /** Avisa una sola vez a la caja que el turno cerró y suelta el hijo abierto. */
   function listo(): void {
     if (avisado || resultado === null) return
     avisado = true
@@ -411,7 +412,7 @@
   onCerrar={paso === 'cerrado' ? listo : onCerrar}
   cerrarDeshabilitado={enviando}
   claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
-  alinearPie={paso === 'resumen' && modo === 'cierre_z' ? 'libre' : 'fin'}
+  alinearPie="fin"
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   {#if error}
@@ -476,7 +477,7 @@
       </div>
       {#if renglonBackup}
         <div
-          class="tabular-nums {renglonBackup.ambar ? 'font-semibold text-aviso-texto' : 'text-tinta-suave'}"
+          class="mt-[0.25em] text-[0.9375em] tabular-nums {renglonBackup.ambar ? 'font-semibold text-aviso-texto' : 'text-[#50564D]'}"
           data-testid="cierre-cerrado-backup"
           data-estado={resultado.backup?.estado}
         >

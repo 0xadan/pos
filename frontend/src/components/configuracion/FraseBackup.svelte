@@ -1,7 +1,7 @@
 <script lang="ts">
   // Tarjeta «Frase del backup» (T-PC6-14 tanda 1; RNF-04, CP-44; dibujos FraseSinCargar y FraseCargada): segunda tarjeta
-  // de «Backup», con la forma de la de Google Drive. Sin cargar: «✕ Sin cargar» y «Cargar frase»; cargada: «✓ Cargada el
-  // dd/mm/aaaa» y «Cambiar». El estado lo trae Configuración (el modal y el PIN van afuera del fondo inerte, como los demás).
+  // de «Backup», con la forma de la de Google Drive. Sin cargar: «✕ Sin cargar» y «Cargar frase»; cargada: «✓ Cargada»
+  // con «Cargada el dd/mm/aaaa» bajo el título y «Cambiar». El estado lo trae Configuración (el modal y el PIN van afuera del fondo inerte, como los demás).
   import type { EstadoFrase } from '../../lib/backupsApi'
   import { tarjetaFrase } from '../../lib/fraseBackup'
   import Insignia from '../gestion/Insignia.svelte'
@@ -17,7 +17,12 @@
   data-testid="backup-frase"
   data-cargada={estado.cargada}
 >
-  <div class="min-w-0 flex-1 text-[1.125em] font-bold">Frase del backup</div>
+  <div class="min-w-0 flex-1">
+    <div class="text-[1.125em] font-bold">Frase del backup</div>
+    {#if tarjeta.detalle}
+      <div class="mt-[0.25em] text-[0.875em] text-tinta-suave" data-testid="backup-frase-fecha">{tarjeta.detalle}</div>
+    {/if}
+  </div>
   <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="backup-frase-estado" />
   <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrir(ev.currentTarget)}>{tarjeta.boton}</button>
 </div>
