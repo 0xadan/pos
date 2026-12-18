@@ -18,9 +18,11 @@
     acciones?: Snippet
     /** Insignia de estado junto al título («Editar oferta» ✓ Vigente). */
     insignia?: Snippet
+    /** Insignia en el renglón de la miga, a la derecha de «Productos › Ficha». */
+    insigniaMiga?: Snippet
     idTitulo?: string
   }
-  let { titulo, subtitulo, miga, acciones, insignia, idTitulo }: Props = $props()
+  let { titulo, subtitulo, miga, acciones, insignia, insigniaMiga, idTitulo }: Props = $props()
 </script>
 
 <header class="flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
@@ -34,13 +36,16 @@
       <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
     {/if}
     {#if miga && miga.length > 0}
-      <nav aria-label="Miga" class="nota-gestion" data-testid="miga-gestion">
+      <div class="flex min-w-0 items-center gap-[0.75em]">
+      <nav aria-label="Miga" class="nota-gestion shrink-0" data-testid="miga-gestion">
         {#each miga as paso, i (i)}
           {#if i > 0}<span aria-hidden="true">&nbsp;›</span>{/if}
           {#if paso.href && i < miga.length - 1}<a href={paso.href} class="text-tinta-2 underline-offset-2 hover:underline">{paso.texto}</a
             >{:else}<span aria-current={i === miga.length - 1 ? 'page' : undefined}>{paso.texto}</span>{/if}
         {/each}
       </nav>
+      {#if insigniaMiga}{@render insigniaMiga()}{/if}
+      </div>
     {:else if subtitulo}
       <div class="nota-gestion" data-testid="subtitulo-gestion">{subtitulo}</div>
     {/if}
