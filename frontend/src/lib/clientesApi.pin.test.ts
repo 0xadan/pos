@@ -35,20 +35,20 @@ const PAGO = { montoCentavos: 125_050, medio: 'TRANSFERENCIA' as const, cuentaCo
 describe('registrarPago con pin', () => {
   it('manda el pin del Dueño en el mismo pedido', async () => {
     const { f, api } = clienteCon(respuesta(200, PAGO_JSON))
-    await api.registrarPago(7, { ...PAGO, pin: '1234' })
+    await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO, pin: '1234' })
     expect(f.mock.calls[0][0]).toBe('/api/clientes/7/pagos')
     expect(cuerpoDe(f, 0)).toMatchObject({ monto_centavos: 125_050, pin: '1234' })
   })
   it('pin vacío (Dueño verificado) viaja vacío; sin pin no hay clave', async () => {
     const { f, api } = clienteCon(respuesta(200, PAGO_JSON), respuesta(200, PAGO_JSON))
-    await api.registrarPago(7, { ...PAGO, pin: '' })
-    await api.registrarPago(7, PAGO)
+    await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO, pin: '' })
+    await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO })
     expect(cuerpoDe(f, 0).pin).toBe('')
     expect('pin' in cuerpoDe(f, 1)).toBe(false)
   })
   it('409 pin_requerido llega como ErrorApi con el texto del backend (el cobro no se reintenta solo)', async () => {
     const { f, api } = clienteCon(respuesta(409, { error: { codigo: 'pin_requerido', mensaje: 'Ingresá el PIN del Dueño para confirmar el cobro a mano.' } }))
-    const e = await api.registrarPago(7, PAGO).catch((x: unknown) => x)
+    const e = await api.registrarPago(7, { claveSolicitud: 'k-1', ...PAGO }).catch((x: unknown) => x)
     expect(e).toBeInstanceOf(ErrorApi)
     expect(e).toMatchObject({ codigo: 'pin_requerido', estado: 409, message: 'Ingresá el PIN del Dueño para confirmar el cobro a mano.' })
     expect(f).toHaveBeenCalledTimes(1)

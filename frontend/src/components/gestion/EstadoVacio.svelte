@@ -9,7 +9,7 @@
     texto: string
     ayuda?: string
     /** 'lista' (renglones), 'check' (tilde en círculo: todo en orden), 'tarjeta' (cobros), 'persona' (persona con «+», UsuariosVacia: el ícono va arriba del texto), 'etiqueta', 'rayas', 'lupa' o 'ninguno' (solo la frase: un estado de configuración, no un resultado; ConciliacionCuentasVacia). */
-    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'etiqueta' | 'rayas' | 'lupa' | 'ninguno'
+    icono?: 'lista' | 'check' | 'tarjeta' | 'persona' | 'etiqueta' | 'rayas' | 'lupa' | 'documento' | 'ninguno'
     /** El vacío va en su propia tarjeta (blanca, borde, radio 12) que ocupa el lugar de la lista. */
     tarjeta?: boolean
     children?: Snippet
@@ -51,7 +51,7 @@
           width="18"
           height="13"
           rx="2"
-        ></rect><path d="M3 10h18M7 15h4"></path>{:else if icono === 'lupa'}<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>{:else if icono === 'rayas'}<path d="M4 7h16M4 12h16M4 17h16"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
+        ></rect><path d="M3 10h18M7 15h4"></path>{:else if icono === 'lupa'}<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>{:else if icono === 'documento'}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5M9 13h6M9 17h6"></path>{:else if icono === 'rayas'}<path d="M4 7h16M4 12h16M4 17h16"></path>{:else}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>{/if}
     </svg>
     {/if}
     {texto}

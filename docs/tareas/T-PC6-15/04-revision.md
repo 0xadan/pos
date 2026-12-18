@@ -22,3 +22,22 @@ Fuera de la tarea: `motores_test.py` fallaba dentro de un carril también en `60
 - fiscal: el arreglo del hallazgo 1 cierra el caso y no toca el reintento idéntico; la prueba falla si se revierte. Menor: `sinTope` usa la configuración del momento del reintento (el tope no cambia con el proceso en marcha): sin cambio.
 
 Revisores: alcance, datos, pagos, dinero, fiscal, pruebas
+
+## Pantalla (modo frontend, 2026-12-18)
+Revisores: alcance, caja, pagos, seguridad, pruebas
+
+Ronda 1 (sobre cd586c04): 0 bloqueantes, 1 importante.
+| # | Sev. | Revisor | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | IMPORTANTE | pruebas | Mutación viva: borrar el pendiente ante 429 o `pin_*` al revisar no la mataba ninguna prueba | Corregido: 3 pruebas (`429`, `pin_requerido`, `pin_incorrecto` al revisar dejan «incierto» con el pendiente) |
+| 2 | MENOR | alcance | `FRONTEND-PENDIENTE.md` seguía con la condición de cierre abierta y sin el riesgo del Cierre Z | Corregido |
+| 3 | MENOR | caja | La ficha no ignoraba el Enter de una ráfaga del lector (RN-15) | Corregido: `esDeRafaga` en `ModalCobroCuenta` |
+| 4 | MENOR | pagos, alcance | `clasificarError` ignoraba `primerEnvio`; una validación local tras un incierto borraba la clave | Corregido: tras un incierto sigue incierto |
+| 5 | MENOR | pagos, seguridad | Clave en memoria no atada al cliente; ✕ en «Revisando»; pendiente sin vencimiento; sin tope de largo en `nombre`/`nota` | Sin cambio: sin duplicado posible (el servidor no vio esa clave o es idempotente); anotado |
+| 6 | MENOR | alcance | e2e de `onCobrado` roto y de rechazo + recarga solo en Vitest | Sin cambio: cubierto en Vitest |
+
+La e2e entera encontró un error real que ningún revisor vio: con un Cajero y medio digital, la ventanita del PIN no recibía el Enter porque el modal seguía «cobrando» y la caja frenaba el teclado. Corregido (`enviandoRed`, con 2 pruebas) y `operador-cajero` quedó en verde.
+
+Mutaciones (revisor-pruebas): 6, 1 viva (la del hallazgo 1, ya cubierta).
+
+Revisores: alcance, caja, pagos, seguridad, pruebas

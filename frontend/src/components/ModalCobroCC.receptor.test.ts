@@ -79,7 +79,7 @@ describe('clientesApi: aptitud del cobro de cuenta y receptor', () => {
   it('registrarPago envía el receptor en snake_case solo si se pasa', async () => {
     const f = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => respuesta(201, COBRO_JSON))
     const api = apiCon(f)
-    const base = { montoCentavos: 500_000, medio: 'QR' as const, cuentaCobroId: 1 }
+    const base = { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'QR' as const, cuentaCobroId: 1 }
     await api.registrarPago(7, { ...base, receptor: { docTipo: 96, docNro: '30123456', condicionIva: 5 } })
     await api.registrarPago(7, base)
     const cuerpo = (i: number) => JSON.parse(String(f.mock.calls[i][1]?.body))
@@ -89,13 +89,13 @@ describe('clientesApi: aptitud del cobro de cuenta y receptor', () => {
 
   it('el efectivo nunca manda receptor aunque se pase', async () => {
     const f = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => respuesta(201, COBRO_JSON))
-    await apiCon(f).registrarPago(7, { montoCentavos: 500_000, receptor: { docTipo: 96, docNro: '30123456', condicionIva: 5 } })
+    await apiCon(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 500_000, receptor: { docTipo: 96, docNro: '30123456', condicionIva: 5 } })
     expect('receptor' in JSON.parse(String(f.mock.calls[0][1]?.body))).toBe(false)
   })
 
   it('falta_receptor llega como ErrorApi con el código (el modal reacciona al código, no al texto)', async () => {
     const f = vi.fn(async () => respuesta(400, { error: { codigo: 'falta_receptor', mensaje: 'Pedí DNI, CUIT o CUIL.' } }))
-    const e = await apiCon(f).registrarPago(7, { montoCentavos: 500_000, medio: 'QR', cuentaCobroId: 1 }).catch((x) => x)
+    const e = await apiCon(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'QR', cuentaCobroId: 1 }).catch((x) => x)
     expect(e).toBeInstanceOf(ErrorApi)
     expect(e.codigo).toBe(CODIGO_FALTA_RECEPTOR)
     expect(e.estado).toBe(400)

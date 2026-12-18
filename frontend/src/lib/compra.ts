@@ -189,13 +189,13 @@ export function lineasRevision(b: Borrador): LineaRevision[] | null {
   return b.lineas.map((l) => ({ productoId: l.productoId, costoUnitarioCentavos: l.costoUnitarioCentavos }))
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'reposicion'
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'listas' | 'reposicion'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras
   altaAbierta: boolean
   confirmacionAbierta: boolean
-  /** Solo en `boleta`: el modal «Elegir producto» (T-PC5-09). */
+  /** Solo en `boleta` y `listas`: el modal «Elegir producto» (T-PC5-09, T-PC6-01). */
   elegirProductoAbierto?: boolean
   /** Solo en `reposicion`: hay un pedido en borrador abierto (T-PC6-02). */
   borradorAbierto?: boolean
@@ -207,8 +207,9 @@ export function destinoLectura(e: {
     const modal = e.modalAbierto === true || e.altaAbierta || e.confirmacionAbierta
     return e.borradorAbierto === true && !modal ? 'buscar_pedido' : 'ignorar'
   }
-  // En «Leer boleta» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto» reciben la lectura.
-  if (e.pestana === 'boleta') {
+  // En «Leer boleta» y «Subir lista» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto»
+  // reciben la lectura. La comparación de listas no tiene ningún campo de código: se ignora (RN-15).
+  if (e.pestana === 'boleta' || e.pestana === 'listas') {
     if (e.altaAbierta) return 'alta_producto'
     return e.elegirProductoAbierto === true ? 'buscar_boleta' : 'ignorar'
   }

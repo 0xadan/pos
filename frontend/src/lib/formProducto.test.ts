@@ -24,6 +24,8 @@ describe('datosDesdeCampos', () => {
         precioVentaCentavos: 123_456,
         precioKgCentavos: null,
         margenEstimadoPb: null,
+        contenidoMilesimas: null,
+        unidadContenido: null,
       },
     })
   })
@@ -186,7 +188,50 @@ describe('margen y vuelta desde el producto', () => {
       updatedAt: '',
       deletedAt: null,
       fotoUrl: null,
+      contenidoMilesimas: null,
+      unidadContenido: null,
     }
     expect(camposDesdeProducto(p)).toMatchObject({ costo: '125,05', precioKg: '12000', plu: '101', precio: '', marca: '' })
+  })
+})
+
+// RF-16, ADR 0068 (T-PC6-18): contenido neto de la ficha (1 = 1 g o 1 ml, enteros).
+describe('contenido neto', () => {
+  const NORMAL = { ...BASE, costo: '800', precio: '2600' }
+
+  it('400 g por unidad: se manda en gramos', () => {
+    const r = datosDesdeCampos({ ...NORMAL, contenido: '400', unidadContenido: 'G' })
+    expect(r.ok && r.datos).toMatchObject({ contenidoMilesimas: 400, unidadContenido: 'G' })
+  })
+
+  it('Ml: «2.250» con miles son 2250 ml', () => {
+    const r = datosDesdeCampos({ ...NORMAL, contenido: '2.250', unidadContenido: 'ML' })
+    expect(r.ok && r.datos).toMatchObject({ contenidoMilesimas: 2250, unidadContenido: 'ML' })
+  })
+
+  it('Vacio: sin número manda null/null aunque haya unidad', () => {
+    const r = datosDesdeCampos({ ...NORMAL, contenido: '  ', unidadContenido: 'ML' })
+    expect(r.ok && r.datos).toMatchObject({ contenidoMilesimas: null, unidadContenido: null })
+  })
+
+  it('pesable y precio libre mandan null/null aunque el campo tenga algo', () => {
+    const kg = datosDesdeCampos({ ...BASE, tipo: 'PESABLE', precioKg: '1000', plu: '101', contenido: '400', unidadContenido: 'G' })
+    expect(kg.ok && kg.datos).toMatchObject({ contenidoMilesimas: null, unidadContenido: null })
+    const libre = datosDesdeCampos({ ...BASE, tipo: 'PRECIO_LIBRE', codigoGenerico: '01', margen: '30', contenido: '400', unidadContenido: 'G' })
+    expect(libre.ok && libre.datos).toMatchObject({ contenidoMilesimas: null, unidadContenido: null })
+  })
+
+  it('texto que no es un entero → error del campo', () => {
+    for (const t of ['abc', '1,5', '12.5', '-3']) {
+      const r = datosDesdeCampos({ ...NORMAL, contenido: t, unidadContenido: 'G' })
+      expect(r).toEqual({ ok: false, error: 'El contenido neto no es válido.', campo: 'contenido' })
+    }
+  })
+
+  it('camposDesdeProducto: 400 g, 2.250 ml y sin dato (g por defecto)', () => {
+    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: null, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: false, precioVentaCentavos: 100, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null } as const
+    expect(camposDesdeProducto({ ...base, contenidoMilesimas: 400, unidadContenido: 'G' })).toMatchObject({ contenido: '400', unidadContenido: 'G' })
+    expect(camposDesdeProducto({ ...base, contenidoMilesimas: 2250, unidadContenido: 'ML' })).toMatchObject({ contenido: '2.250', unidadContenido: 'ML' })
+    expect(camposDesdeProducto({ ...base, contenidoMilesimas: null, unidadContenido: null })).toMatchObject({ contenido: '', unidadContenido: 'G' })
   })
 })

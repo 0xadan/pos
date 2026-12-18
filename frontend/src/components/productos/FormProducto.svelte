@@ -17,7 +17,7 @@
   import { centavosAEntrada } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
-  import { CAMPOS_VACIOS, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, pbAEntrada, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
   import type { Categoria, ClienteProductos, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import { rubroDeCategoria } from '../../lib/productosVista'
@@ -95,6 +95,8 @@
   let existenteId = $state<number | null>(null)
   let guardando = $state(false)
   let error = $state<string | null>(null)
+  /** Error del campo «Contenido neto» (RF-16): el del cliente o el 400 del contrato. */
+  let errorContenido = $state<string | null>(null)
   let ok = $state<string | null>(null)
   let sugerencia = $state<string | null>(null)
   let versionHistorial = $state(0)
@@ -113,7 +115,6 @@
   const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
   const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
-  const margenCategoria = $derived(categorias.find((c) => c.id === campos.categoriaId)?.margenObjetivoPb ?? null)
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
   let imprimiendo = $state(false)
   const puedeSugerir = $derived(
@@ -193,10 +194,12 @@
     ev.stopPropagation()
     if (guardando) return
     error = null
+    errorContenido = null
     ok = null
     const r = datosDesdeCampos(campos)
     if (!r.ok) {
-      error = r.error
+      if (r.campo === 'contenido') errorContenido = r.error
+      else error = r.error
       return
     }
     guardando = true
@@ -223,7 +226,10 @@
       }
       versionHistorial++
     } catch (e) {
-      error = mensajeError(e)
+      const m = mensajeError(e)
+      // El 400 del contrato sobre el contenido va en su campo (artboard ProductoContenidoNetoError).
+      if (m === MENSAJE_CONTENIDO_INVALIDO) errorContenido = m
+      else error = m
     } finally {
       guardando = false
     }
@@ -507,20 +513,39 @@
       </CampoGestion>
     {/if}
     {#if campos.tipo === 'NORMAL'}
-      {#if !soloLectura}
-        <CampoGestion etiqueta="Margen" para="prod-margen-categoria">
-          <input
-            id="prod-margen-categoria"
-            class="campo-gestion num bg-fondo text-tinta-2"
-            readonly
-            tabindex="-1"
-            value={margenCategoria === null ? '—' : `${pbAEntrada(margenCategoria)} %`}
-          />
-        </CampoGestion>
-      {/if}
       <CampoGestion etiqueta="Precio de venta" para="prod-precio">
         <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande importe />
       </CampoGestion>
+      {#if !soloLectura}
+        <!-- RF-16: contenido neto para el precio por kg/l del cartel; unidad en desplegable (g por defecto). -->
+        <CampoGestion
+          etiqueta="Contenido neto (opcional)"
+          para="prod-contenido"
+          error={errorContenido ?? undefined}
+          ayuda={campos.unidadContenido === 'ML' ? 'Para el precio por litro del cartel.' : 'Para el precio por kilo del cartel.'}
+        >
+          <div class="flex gap-[0.5em]">
+            <input
+              id="prod-contenido"
+              bind:value={campos.contenido}
+              oninput={() => (errorContenido = null)}
+              class="campo-gestion num min-w-0 flex-1 text-right"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="9"
+              aria-invalid={errorContenido ? 'true' : undefined}
+              aria-describedby={errorContenido ? 'prod-contenido-error' : 'prod-contenido-ayuda'}
+            />
+            <div class="w-[5.75em] flex-none">
+              <Desplegable id="prod-contenido-unidad" etiqueta="Unidad del contenido neto" bind:valor={campos.unidadContenido}>
+                <option value="G">g</option>
+                <option value="ML">ml</option>
+              </Desplegable>
+            </div>
+          </div>
+        </CampoGestion>
+      {/if}
     {:else if campos.tipo === 'PESABLE'}
       <CampoGestion etiqueta="Precio por kg" para="prod-preciokg">
         <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} prefijo="$" grande importe />

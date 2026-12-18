@@ -114,6 +114,8 @@ const PRODUCTO = {
   updatedAt: '2026-12-06T13:00:00.000Z',
   deletedAt: null,
   fotoUrl: null,
+  contenidoMilesimas: null,
+  unidadContenido: null,
 }
 
 const DATOS: DatosProducto = {
@@ -129,6 +131,8 @@ const DATOS: DatosProducto = {
   precioVentaCentavos: 120_000,
   precioKgCentavos: null,
   margenEstimadoPb: null,
+  contenidoMilesimas: null,
+  unidadContenido: null,
 }
 
 const BEBIDAS_10: PedidoAumento = {
@@ -213,9 +217,34 @@ describe('productosApi: ABM, historial y códigos (RF-12, CP-13)', () => {
         precio_venta_centavos: 120_000,
         precio_kg_centavos: null,
         margen_estimado_pb: null,
+        contenido_milesimas: null,
+        unidad_contenido: null,
       },
     })
     expect(p).toEqual(PRODUCTO)
+  })
+
+  // RF-16, ADR 0068 (T-PC6-18): contenido neto (1 = 1 g o 1 ml) en el mapeo y en el cuerpo.
+  it('RF-16: mapea el contenido neto y lo manda en POST y PUT', async () => {
+    const f = fetchFalso(
+      respuesta(200, { ...PRODUCTO_JSON, contenido_milesimas: 400, unidad_contenido: 'G' }),
+      respuesta(200, { ...PRODUCTO_JSON, contenido_milesimas: 2250, unidad_contenido: 'ML' }),
+      respuesta(200, PRODUCTO_JSON),
+    )
+    const c = productos(f)
+    const p = await c.ver(12)
+    expect(p.contenidoMilesimas).toBe(400)
+    expect(p.unidadContenido).toBe('G')
+    const m = await c.modificar(12, { ...DATOS, contenidoMilesimas: 2250, unidadContenido: 'ML' })
+    expect(llamada(f, 1).cuerpo).toMatchObject({ contenido_milesimas: 2250, unidad_contenido: 'ML' })
+    expect(m.unidadContenido).toBe('ML')
+    // Sin las claves (backend viejo o Cajero): null/null.
+    expect((await c.ver(12)).contenidoMilesimas).toBeNull()
+  })
+
+  it('RF-16: una unidad que no es G ni ML es una respuesta inválida', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, contenido_milesimas: 5, unidad_contenido: 'KG' }))
+    await expect(productos(f).ver(12)).rejects.toBeInstanceOf(ErrorApi)
   })
 
   it('ver, modificar, baja y reactivar usan sus rutas', async () => {

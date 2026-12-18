@@ -28,8 +28,10 @@
     alElegir: (p: ProductoBoleta) => void
     alCerrar: () => void
     alAbrirAlta: () => void
+    /** A dónde vuelve «✕» y el alta: «Volver a la boleta» (por defecto) o «Volver a la lista» (T-PC6-01). */
+    textoVolver?: string
   }
-  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, etiquetasApi, alElegir, alCerrar, alAbrirAlta }: Props = $props()
+  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, etiquetasApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta' }: Props = $props()
 
   const ESPERA_MS = 250
 
@@ -138,7 +140,7 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Elegir producto" onCerrar={alCerrar} tamano="h-[35em] max-w-[47.5em]" ariaCerrar="Volver a la boleta" testid="modal-elegir-producto">
+<MarcoModal titulo="Elegir producto" onCerrar={alCerrar} tamano="h-[35em] max-w-[47.5em]" ariaCerrar={textoVolver} testid="modal-elegir-producto">
   <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
     <span class="text-[0.9375em] text-tinta-2">Leído</span>
     <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="elegir-leido">{leido}</span>
@@ -211,7 +213,7 @@
     {productosApi}
     {eanApi}
     {etiquetasApi}
-    textoVolver="Volver a la boleta"
+    {textoVolver}
     alCrear={alCrearEnAlta}
     alAbrir={(id) =>
       void productosApi.ver(id).then(asignar, (e) => {

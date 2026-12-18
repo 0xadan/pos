@@ -38,3 +38,6 @@ T-PC6-01: IA de listas de corredores
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
+
+## Pantalla (2026-12-18)
+Mensaje de commit: `T-PC6-01: pantalla «Listas de corredores» (cierre)`. Compras › Proveedores › «Listas de corredores»: comparación de costos por proveedor (anda sin internet ni IA), subir y leer una lista, revisar con las dudosas sin tildar y guardar como cotización (no cambia costos ni precios). Diferencias menores con el dibujo anotadas en `03-implementacion.md`.
