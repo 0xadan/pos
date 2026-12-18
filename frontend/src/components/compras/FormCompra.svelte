@@ -366,7 +366,7 @@
     <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
   {/if}
 
-  <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr_1.2fr] gap-[0.875em]">
+  <div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="compra-proveedor">Proveedor</label>
       <Desplegable

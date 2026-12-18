@@ -116,19 +116,20 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Anotar pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[41.25em] max-w-[53.75em]" ariaCerrar="Cerrar" testid="modal-pago-nuevo">
+<MarcoModal titulo="Anotar pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[40em] max-w-[51.25em]" ariaCerrar="Cerrar" testid="modal-pago-nuevo">
+  {#if repetido}
+    <!-- El aviso va arriba, a todo el ancho del modal (dibujo PagoNuevoRepetido). -->
+    <div class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo py-[0.1875em] pr-[0.5em] pl-[0.75em] text-aviso-texto" role="alert" data-testid="pago-repetido">
+      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
+      <b class="min-w-0 flex-1 text-[0.9375em]">{repetido}</b>
+      <button type="button" class="boton-fila border-current! font-bold text-inherit!" disabled={enviando} data-testid="pago-cargar-igual" onclick={() => void anotar(true)}>Cargar igual</button>
+    </div>
+  {/if}
   <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      {#if repetido}
-        <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.375em] text-aviso-texto" role="alert" data-testid="pago-repetido">
-          <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
-          <b class="min-w-0 flex-1 text-[0.9375em]">{repetido}</b>
-          <button type="button" class="boton-fila" disabled={enviando} data-testid="pago-cargar-igual" onclick={() => void anotar(true)}>Cargar igual</button>
-        </div>
-      {/if}
-      <div class="flex flex-col">
-        <span class="etiqueta-campo">Para</span>
-        <span class="text-[1.125em] font-bold" data-testid="pago-proveedor">{proveedor.nombre}</span>
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
+      <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
+        <span class="text-[0.9375em] text-tinta-2">Para</span>
+        <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold" data-testid="pago-proveedor">{proveedor.nombre}</span>
       </div>
       <div class="flex flex-col">
         <label class="etiqueta-campo" for="pago-concepto">Concepto</label>
@@ -164,7 +165,7 @@
           id="pago-vence"
           bind:value={vence}
           oninput={limpiar}
-          class="campo-chico px-[0.9em]"
+          class="campo-chico px-[0.9em] [&::-webkit-calendar-picker-indicator]:hidden"
           type="date"
           aria-invalid={errorVence ? 'true' : undefined}
           data-testid="pago-vence"

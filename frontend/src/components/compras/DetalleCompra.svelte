@@ -9,7 +9,6 @@
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../lib/agendaApi'
   import { accionErrorPedido, diaMesDeInstante, textoFaltantes } from '../../lib/agendaVista'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
-  import { fechaFila } from '../../lib/reposicionVista'
   import type { TipoReposicion } from '../../lib/reposicionApi'
   import Insignia from '../gestion/Insignia.svelte'
   import ComparacionPedido from './reposicion/ComparacionPedido.svelte'
@@ -149,17 +148,16 @@
       />
     {/if}
     {#if compra.pedidoId !== null}
-      <section class="flex shrink-0 flex-col gap-[0.75em] leading-[normal]" data-testid="compra-pedido-seccion" aria-label="Pedido contra lo recibido">
+      <section class="flex shrink-0 flex-col gap-[0.625em] leading-[normal]" data-testid="compra-pedido-seccion" aria-label="Pedido contra lo recibido">
         {#if avisoPedido}
           <AvisoGestion tono="aviso" texto={avisoPedido} testid="compra-pedido-aviso" onCerrar={() => (avisoPedido = null)} />
         {/if}
         {#if comparacion}
           {@const cmp = comparacion}
-          <div class="flex items-center gap-[0.75em]">
-            <h2 class="m-0 text-[1.125em] font-bold">Pedido del {diaMesDeInstante(cmp.enviadoEn ?? '')} contra lo recibido</h2>
+          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
+            <h2 class="etiqueta-campo m-0">Pedido del {diaMesDeInstante(cmp.enviadoEn ?? '')} contra lo recibido</h2>
             {#if cmp.estado === 'RECIBIDO'}
               <Insignia tono="exito" texto="✓ Recibido" testid="compra-pedido-estado" />
-              <span class="tabular-nums">{cmp.cerradoEn ? fechaFila({ enviadoEn: cmp.cerradoEn, createdAt: cmp.cerradoEn }) : ''}</span>
             {:else if cmp.estado === 'ANULADO'}
               <Insignia tono="neutra" texto="Anulado" testid="compra-pedido-estado" />
             {:else}
@@ -168,18 +166,21 @@
             <span class="flex-1"></span>
             {#if cmp.estado === 'ENVIADO'}
               <!-- Anular el pedido con compras no se puede (409 pedido_con_compras): siempre deshabilitado. -->
-              <button type="button" class="boton-gestion" disabled data-testid="compra-pedido-anular">Anular pedido</button>
-              <button type="button" class="boton-gestion" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</button>
+              <button type="button" class="boton-fila-peligro" disabled data-testid="compra-pedido-anular">Anular pedido</button>
+              <button type="button" class="boton-fila" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</button>
             {/if}
           </div>
           <ComparacionPedido comparacion={cmp} {tipos} />
         {:else if falloComparacion}
-          <div class="flex items-center gap-[0.75em]" data-testid="compra-pedido-no-carga">
-            <h2 class="m-0 text-[1.125em] font-bold">Pedido contra lo recibido</h2>
-            <span class="text-tinta-2">Algo falló. Probá de nuevo.</span>
-            <span class="flex-1"></span>
-            <button type="button" class="boton-gestion" data-testid="compra-pedido-reintentar" onclick={() => compra?.pedidoId != null && void cargarComparacion(compra.pedidoId)}>Reintentar</button>
+          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
+            <h2 class="etiqueta-campo m-0">Pedido contra lo recibido</h2>
           </div>
+          <!-- Aviso de error con «Reintentar» (dibujo CompraGuardadaPedidoNoCarga). -->
+          <AvisoGestion tono="error" texto="Algo falló. Probá de nuevo." testid="compra-pedido-no-carga">
+            {#snippet accion()}
+              <button type="button" class="boton-fila border-current! font-bold text-inherit!" data-testid="compra-pedido-reintentar" onclick={() => compra?.pedidoId != null && void cargarComparacion(compra.pedidoId)}>Reintentar</button>
+            {/snippet}
+          </AvisoGestion>
         {/if}
       </section>
     {/if}

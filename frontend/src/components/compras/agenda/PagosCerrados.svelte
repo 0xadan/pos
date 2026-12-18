@@ -31,7 +31,7 @@
     { id: 'Pagados', texto: 'Pagados' },
     { id: 'Anulados', texto: 'Anulados' },
   ]
-  const COLUMNAS = 'grid-cols-[8.5em_minmax(0,1fr)_minmax(0,1fr)_8em_8em_8em]'
+  const COLUMNAS = 'grid-cols-[7.5em_minmax(0,1fr)_minmax(0,1.1fr)_7.5em_7.5em_6.875em]'
 
   let chip = $state<Chip>('Todos')
   let proveedorId = $state('')
@@ -98,7 +98,7 @@
 {#if error}
   <AvisoGestion tono="error" texto={error} testid="cerrados-error">
     {#snippet accion()}
-      <button type="button" class="boton-fila" onclick={() => void cargar()}>Reintentar</button>
+      <button type="button" class="boton-fila border-current! font-bold text-inherit!" onclick={() => void cargar()}>Reintentar</button>
     {/snippet}
   </AvisoGestion>
 {/if}
@@ -113,9 +113,9 @@
   {#each pagos as p (p.id)}
     <FilaGestion columnas={COLUMNAS} testid="cerrado-fila" etiqueta="Pago a {p.proveedorNombre}: {p.concepto}">
       <span role="cell" class="celda-gestion tabular-nums">{cerrado(p)}</span>
-      <span role="cell" class="celda-gestion truncate font-bold">{p.proveedorNombre}</span>
+      <span role="cell" class="celda-gestion truncate text-[1.0625em] font-bold">{p.proveedorNombre}</span>
       <span role="cell" class="celda-gestion truncate">{p.concepto}</span>
-      <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{formatearPantalla(p.montoCentavos)}</span>
+      <span role="cell" class="celda-gestion text-right text-[1.125em] font-extrabold tabular-nums">{formatearPantalla(p.montoCentavos)}</span>
       <span role="cell" class="celda-gestion">
         {#if p.estado === 'PAGADO'}<Insignia tono="exito" texto="✓ Pagado" />{:else}<Insignia tono="neutra" texto="Anulado" />{/if}
       </span>

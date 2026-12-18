@@ -16,7 +16,7 @@
   }
   let { comparacion, tipos = new Map() }: Props = $props()
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5.625em_6.25em_9em]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6.875em_6.875em_10.625em]'
 
   function tipoDe(r: RenglonComparacion): TipoReposicion {
     return tipos.get(r.productoId) ?? 'NORMAL'

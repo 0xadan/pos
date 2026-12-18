@@ -67,6 +67,6 @@
     {/if}
   </Desplegable>
   {#if !deshabilitado}
-    <span class="mt-[0.375em] text-[0.8125em] text-tinta-suave">Después de guardar no se puede cambiar.</span>
+    <span class="mt-[0.375em] text-[0.875em] text-tinta-2">Después de guardar no se puede cambiar.</span>
   {/if}
 </div>

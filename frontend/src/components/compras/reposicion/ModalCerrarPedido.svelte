@@ -32,7 +32,7 @@
   testid={modo === 'recibir' ? 'modal-recibir-pedido' : 'modal-anular-pedido'}
 >
   <div class="text-[1.25em] font-bold">No se puede deshacer.</div>
-  {#if modo === 'recibir' && faltantes}<div class="mt-[0.5em] text-[1.0625em]" data-testid="recibir-faltantes">{faltantes}</div>{/if}
+  {#if modo === 'recibir' && faltantes}<div class="text-tinta-suave" data-testid="recibir-faltantes">{faltantes}</div>{/if}
 
   {#snippet pie()}
     {#if modo === 'recibir'}

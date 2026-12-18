@@ -31,21 +31,24 @@
   titulo={variante === 'pagado' ? '¿Marcar como pagado?' : '¿Anular el pago?'}
   onCerrar={alCerrar}
   cerrarDeshabilitado={ocupado}
-  tamano="h-[33.75em] max-w-[40em]"
+  tamano="h-[28.75em] max-w-[40em]"
   ariaCerrar="Cerrar"
   testid={variante === 'pagado' ? 'modal-pago-pagado' : 'modal-pago-anular'}
 >
-  <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-    <div class="min-w-0 flex-1">
-      <div class="truncate font-bold" data-testid="pago-confirmar-proveedor">{pago.proveedorNombre}</div>
+  <div class="flex shrink-0 items-center gap-[1em] rounded-[0.75em] bg-fondo px-[1.125em] py-[1em]">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.125em]">
+      <div class="truncate text-[1.25em] font-bold" data-testid="pago-confirmar-proveedor">{pago.proveedorNombre}</div>
       <div class="truncate text-[0.9375em] text-tinta-2" data-testid="pago-confirmar-detalle">{textoDetallePago(pago)}</div>
     </div>
-    <span class="text-[1.25em] font-bold tabular-nums">{formatearPantalla(pago.montoCentavos)}</span>
+    <span class="text-[1.75em] font-extrabold tabular-nums">{formatearPantalla(pago.montoCentavos)}</span>
   </div>
-  <p class="m-0 text-[1.25em] font-bold">No se puede deshacer.</p>
-  <p class="m-0 text-tinta-2">Si fue un error, anotá otro pago.</p>
+  <div>
+    <p class="m-0 text-[1.25em] font-bold">No se puede deshacer.</p>
+    <p class="m-0 mt-[0.25em] text-tinta-suave">Si fue un error, anotá otro pago.</p>
+  </div>
   {#if variante === 'pagado'}
-    <p class="nota-modal">No saca plata de la caja: el efectivo va con «Pago a proveedor» (Y).</p>
+    <!-- Recuadro al pie del cuerpo (dibujo PagoPagado). -->
+    <p class="m-0 mt-auto shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.75em] text-[0.9375em]">No saca plata de la caja: el efectivo va con «Pago a proveedor» (Y).</p>
   {/if}
   {#if error}<p class="m-0 text-[0.9375em] font-semibold text-error" role="alert" data-testid="pago-confirmar-error">{error}</p>{/if}
 

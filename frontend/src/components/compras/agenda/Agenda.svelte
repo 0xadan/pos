@@ -32,7 +32,7 @@
   }
   let { agendaApi, reposicionApi, proveedores }: Props = $props()
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5em_8em_9.5em_13em]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5.625em_8.125em_9.375em_11.875em]'
 
   let pedidos = $state<ResumenPedido[]>([])
   let pagos = $state<PagoPendiente[]>([])
@@ -143,7 +143,7 @@
 {#if falloCarga}
   <AvisoGestion tono="error" texto={falloCarga} testid="agenda-no-carga">
     {#snippet accion()}
-      <button type="button" class="boton-fila" onclick={() => void cargar()}>Reintentar</button>
+      <button type="button" class="boton-fila border-current! font-bold text-inherit!" onclick={() => void cargar()}>Reintentar</button>
     {/snippet}
   </AvisoGestion>
 {/if}

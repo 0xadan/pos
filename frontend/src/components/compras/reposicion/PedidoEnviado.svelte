@@ -150,7 +150,7 @@
   </AvisoGestion>
 {/if}
 
-<div class="flex shrink-0 items-center gap-[0.75em] leading-[normal]" data-testid="pedido-enviado-estado">
+<div class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] leading-[normal]" data-testid="pedido-enviado-estado">
   {#if pedido.estado === 'RECIBIDO'}
     <Insignia tono="exito" texto="✓ Recibido" testid="pedido-insignia-estado" />
     <span class="text-[1.0625em] tabular-nums">{fechaCierre}</span>
@@ -159,12 +159,12 @@
     <span class="text-[1.0625em] tabular-nums">{fechaCierre}</span>
   {:else}
     <Insignia tono="exito" texto="✓ Enviado" testid="pedido-insignia-estado" />
-    <span class="text-[1.0625em] tabular-nums">{fechaEnvio} · {pedido.usuarioNombre}</span>
+    <span class="tabular-nums">{fechaEnvio} · {pedido.usuarioNombre}</span>
   {/if}
   <span class="flex-1"></span>
   {#if pedido.estado === 'ENVIADO'}
-    <button type="button" class="boton-gestion" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular pedido</button>
-    <button type="button" class="boton-gestion" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Recibido</button>
+    <button type="button" class="boton-fila-peligro" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular pedido</button>
+    <button type="button" class="boton-fila" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Recibido</button>
   {/if}
 </div>
 
@@ -188,21 +188,24 @@
       {/each}
     </TablaGestion>
   {/if}
-  <section class="flex w-[21.125em] shrink-0 flex-col gap-[0.75em] overflow-hidden rounded-[0.75em] border border-borde bg-superficie p-[1.25em]" aria-label="Texto enviado">
+  <div class="flex w-[21.125em] shrink-0 flex-col gap-[1em]">
     {#if comparacion && conCompras}
-      <div class="flex shrink-0 flex-col gap-[0.5em]" data-testid="pedido-compras">
+      <!-- Tarjeta propia, arriba de «Texto enviado» (dibujo PedidoEnviadoConCompras): renglones de 44 con línea. -->
+      <section class="flex max-h-[50%] shrink-0 flex-col gap-[0.375em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie px-[1.25em] pt-[1.25em] pb-[0.75em] leading-[normal]" aria-label="Compras" data-testid="pedido-compras">
         <h2 class="etiqueta-campo m-0">Compras</h2>
         {#each comparacion.compras as c (c.id)}
-          <div class="flex items-baseline justify-between gap-[0.75em] tabular-nums" data-testid="pedido-compra">
-            <span>{textoCompraPedido(c)}</span>
+          <div class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] border-b border-superficie-2 tabular-nums" data-testid="pedido-compra">
+            <span class="min-w-0 flex-1 truncate">{textoCompraPedido(c)}</span>
             <span class="font-bold">{formatearPantalla(c.totalCentavos)}</span>
           </div>
         {/each}
-      </div>
+      </section>
     {/if}
-    <h2 class="etiqueta-campo m-0">Texto enviado</h2>
-    <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.625em] bg-fondo px-[1.125em] py-[1em] leading-[1.5] whitespace-pre-line" data-testid="pedido-texto-enviado">{texto}</div>
-  </section>
+    <section class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-hidden rounded-[0.75em] border border-borde bg-superficie p-[1.25em]" aria-label="Texto enviado">
+      <h2 class="etiqueta-campo m-0">Texto enviado</h2>
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.625em] bg-fondo px-[1.125em] py-[1em] leading-[1.5] whitespace-pre-line" data-testid="pedido-texto-enviado">{texto}</div>
+    </section>
+  </div>
 </div>
 
 {#if modal}

@@ -8,10 +8,15 @@
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
 </script>
 
+{#if pagosAvisos.avisos.length > 0}
+<!-- Los avisos van juntos, separados por 8 (dibujo ComprasAvisoPagos), no por el espacio entre secciones. -->
+<div class="flex shrink-0 flex-col gap-[0.5em]">
 {#each pagosAvisos.avisos as a (a.datos.pagoPendienteId)}
   <AvisoGestion tono={a.nivel === 'grave' ? 'error' : 'aviso'} texto={textoAviso(a)} testid="aviso-pago" testidTexto="aviso-pago-texto">
     {#snippet accion()}
-      <a class="boton-fila border-current! bg-superficie font-bold" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver agenda</a>
+      <a class="boton-fila border-current! bg-superficie font-bold text-inherit!" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver agenda</a>
     {/snippet}
   </AvisoGestion>
 {/each}
+</div>
+{/if}
