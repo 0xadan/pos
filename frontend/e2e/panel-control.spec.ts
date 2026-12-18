@@ -1,7 +1,7 @@
 // T-PC6-05 pantalla, tandas 1 y 3. RF-45, HU-15 @PC-6 (parte de precio), RN-21: el panel Control del Dueño con la
 // pestaña «Precios desactualizados». La lista se simula con page.route (el backend de e2e no tiene reloj falso: la
 // prueba con 45 y 10 días reales ya está en Go, TestDesactualizados_HU15_Arroz45Dias); el vacío, el Cajero sin Control
-// y el cambio de X con PIN van contra el backend real. Auditoría (la otra pestaña) la suma T-PC6-06.
+// y el cambio de X con PIN van contra el backend real. Auditoría (la otra pestaña, la que abre) tiene su spec: auditoria.spec.ts.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada } from './ayudas'
 
@@ -34,6 +34,7 @@ async function simular(page: Page, responder: (desde: number) => object | 500): 
 async function abrirControl(page: Page): Promise<void> {
   await page.goto('/#/control')
   await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.getByTestId('pestana-control-precios').click() // abre en «Auditoría» (T-PC6-06)
 }
 
 test('HU-15: Arroz con 45 días sale en la lista, el total va en la pestaña y «Cambiar precio» abre la ficha', async ({ page }) => {

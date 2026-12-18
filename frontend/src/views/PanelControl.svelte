@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Panel Control del Dueño (#/control; RF-45, HU-15 @PC-6; dibujos Almacén ControlPrecios*). Hoy una sola pestaña,
-  // «Precios desactualizados» (la de Auditoría la suma T-PC6-06). Solo lee: «Cambiar precio ›» abre la ficha del
+  // Panel Control del Dueño (#/control; RF-45, RF-46, HU-15 @PC-6; dibujos Almacén ControlPrecios* y Auditoria*). Dos
+  // pestañas: «Auditoría» (abre por defecto) y «Precios desactualizados». Solo lee: «Cambiar precio ›» abre la ficha del
   // producto y «Cambiar días» lleva a Configuración › Opciones. El lector se ignora con sonido de error (RN-15).
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
@@ -8,6 +8,7 @@
   import AvisosPagos from '../components/compras/agenda/AvisosPagos.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import PanelAuditoria from '../components/auditoria/PanelAuditoria.svelte'
   import TablaPrecios from '../components/panelcontrol/TablaPrecios.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { FILAS_POR_PEDIDO, nombrePestana, PESTANAS_CONTROL, TEXTO_ERROR_PRECIOS, textoSobreTabla, type PestanaControl } from '../lib/panelControl'
@@ -25,7 +26,7 @@
   const cliente = crearClientePrecios(api)
   const vigencia = crearVigencia()
 
-  let pestana = $state<PestanaControl>('precios')
+  let pestana = $state<PestanaControl>('auditoria')
   let filas = $state<ProductoDesactualizado[]>([])
   let total = $state<number | null>(null)
   let dias = $state(0)
@@ -68,7 +69,7 @@
     }
   }
 
-  const pestanas = $derived(PESTANAS_CONTROL.map((p) => ({ id: p.id, nombre: nombrePestana(total) })))
+  const pestanas = $derived(PESTANAS_CONTROL.map((p) => ({ id: p.id, nombre: p.id === 'precios' ? nombrePestana(total) : p.texto })))
 
   onMount(() => {
     void cargar()
@@ -94,7 +95,9 @@
 
 <PestanasConciliacion opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Control" testid="pestana-control" />
 
-{#if error}
+{#if pestana === 'auditoria'}
+  <PanelAuditoria alError={() => audio.error()} />
+{:else if error}
   <AvisoGestion tono="error" texto={TEXTO_ERROR_PRECIOS} testid="control-error">
     {#snippet accion()}
       <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" data-testid="control-reintentar" onclick={() => void cargar()}>Reintentar</button>

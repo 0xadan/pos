@@ -50,6 +50,7 @@ async function simular(page: Page, c: object | 500): Promise<void> {
   await abrirEmparejada(page)
   await page.goto('/#/control')
   await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.getByTestId('pestana-control-precios').click()
 }
 
 test('ControlPrecios', async ({ page }) => {
