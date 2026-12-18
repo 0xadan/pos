@@ -397,14 +397,11 @@ test('teclas: Alt pinta el botón amarillo y el panel centrado lista las accione
 })
 
 // Lienzo (barra de acciones): sin íconos y sin fila de enlaces bajo la barra; los enlaces de prueba van a Gestión.
-test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas están en Gestión', async ({ page }) => {
+test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; no hay enlaces de prueba', async ({ page }) => {
   await prepararCaja(page)
   for (const id of ['boton-asignar-cliente', 'boton-factura', 'boton-espera', 'boton-mas']) {
     await expect(page.getByTestId(id).locator('svg')).toHaveCount(0)
   }
   await expect(page.getByRole('link', { name: 'Prueba de memoria' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de memoria' })).toBeVisible()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de teclas' })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: 'Prueba de teclas' })).toHaveCount(0)
 })

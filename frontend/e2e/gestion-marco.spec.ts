@@ -58,6 +58,10 @@ test.describe('gestión: marco y navegación', () => {
     expect(Math.round(volver!.height)).toBe(56)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
     expect(Math.round(item!.height)).toBe(48)
+    // RNF-10 (T-DIS-15): ítems de 44 px o más y todo entra sin desplazar la lista a 1366 × 768.
+    expect(item!.height).toBeGreaterThanOrEqual(44)
+    const desborda = await page.getByTestId('lista-gestion').evaluate((el) => el.scrollHeight > el.clientHeight)
+    expect(desborda).toBe(false)
 
     for (const p of PANTALLAS_GESTION) {
       await irAPantallaGestion(page, p.id)

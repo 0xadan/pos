@@ -2,6 +2,7 @@
 // ('#/productos/aumento', '#/configuracion/impresora'; T-DIS-06 tanda 0, lib/gestion.ts) y las pantallas
 // de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
 import { partesDeHash } from '../lib/gestion'
+import { guardarUltimaGestion } from '../lib/ultimaGestion'
 
 export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
@@ -19,6 +20,7 @@ export const ruta = $state<{ actual: Ruta; partes: string[] }>({ actual: rutaDe(
 export function seguirRuta(): () => void {
   const alCambiar = () => {
     ruta.actual = rutaDe(location.hash)
+    guardarUltimaGestion(ruta.actual)
     const partes = partesDeHash(location.hash).partes
     if (partes.join('/') !== ruta.partes.join('/')) ruta.partes = partes
   }

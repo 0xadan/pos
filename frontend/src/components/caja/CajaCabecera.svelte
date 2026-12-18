@@ -1,6 +1,6 @@
 <script lang="ts">
   // Cabecera de la caja (T-DIS-02, tanda 1; T-DIS-07 tanda 3: `marca`): título y modo, resumen del turno, avisos de red y
-  // facturación, botón «Teclas» y los menús «Caja y cierres» y «Gestión». Ningún control toma el
+  // facturación, botón «Teclas» y el menú «Caja y cierres» y el botón «Gestión» (entra directo a la última pantalla). Ningún control toma el
   // foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import type { ComponentProps } from 'svelte'
   import type { Operador } from '../../lib/operador'
@@ -21,7 +21,6 @@
     teclasFijas,
     teclasVisibles,
     gruposCaja,
-    gruposGestion,
     operador = null,
     teclaOperador = 'U',
     notas = 0,
@@ -29,6 +28,7 @@
     onCambiarOperador,
     onSalirOperador,
     onAlternarTeclas,
+    onIrAGestion,
     onMenuCerrado,
   }: {
     nombre: string
@@ -41,7 +41,6 @@
     /** Teclas a la vista (fijas o con Alt): el botón se pinta amarillo, como el lienzo. */
     teclasVisibles: boolean
     gruposCaja: GrupoMenuCaja[]
-    gruposGestion: GrupoMenuCaja[]
     /** Quién opera (RF-32); null mientras no cargó: no se dibuja el indicador. */
     operador?: Operador | null
     teclaOperador?: string
@@ -51,14 +50,16 @@
     onCambiarOperador: () => void
     onSalirOperador: () => void
     onAlternarTeclas: () => void
+    /** Entra directo a la última pantalla de Gestión visitada (T-DIS-15). */
+    onIrAGestion: () => void
     /** Se cerró un menú por Esc o por tocar afuera: devolver el foco a Código. */
     onMenuCerrado: () => void
   } = $props()
 
-  let menu = $state<'caja' | 'gestion' | null>(null)
+  let menu = $state<'caja' | null>(null)
 
-  function alternar(cual: 'caja' | 'gestion'): void {
-    menu = menu === cual ? null : cual
+  function alternar(): void {
+    menu = menu === 'caja' ? null : 'caja'
     if (menu === null) onMenuCerrado()
   }
   function cerrar(devolverFoco: boolean): void {
@@ -106,17 +107,19 @@
       testid="menu-caja-y-cierres"
       grupos={gruposCaja}
       abierto={menu === 'caja'}
-      onAlternar={() => alternar('caja')}
+      onAlternar={alternar}
       onCerrar={cerrar}
     />
-    <MenuCaja
-      etiqueta="Gestión"
-      icono="cuadros"
-      testid="menu-gestion"
-      grupos={gruposGestion}
-      abierto={menu === 'gestion'}
-      onAlternar={() => alternar('gestion')}
-      onCerrar={cerrar}
-    />
+    <button
+      type="button"
+      tabindex="-1"
+      data-testid="boton-gestion"
+      class="flex h-[3.15em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-marca-borde bg-transparent px-[0.9em] text-[0.875em] font-semibold text-white hover:bg-white/10"
+      onmousedown={sinFoco}
+      onclick={onIrAGestion}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+      Gestión
+    </button>
   </div>
 </header>

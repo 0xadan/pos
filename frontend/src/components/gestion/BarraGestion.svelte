@@ -50,19 +50,22 @@
   <a
     href="#/"
     data-testid="volver-a-la-caja"
-    class="mb-[0.7059em] flex h-[3.2941em] items-center gap-[0.5882em] rounded-[0.7059em] bg-cobrar px-[0.8235em] text-[1.0625em] font-bold text-white no-underline transition-colors duration-[120ms] hover:bg-cobrar-oscuro"
+    class="mb-[0.7059em] flex h-[3.2941em] shrink-0 items-center gap-[0.5882em] rounded-[0.7059em] bg-cobrar px-[0.8235em] text-[1.0625em] font-bold text-white no-underline transition-colors duration-[120ms] hover:bg-cobrar-oscuro"
   >
     <svg class="size-[1.1765em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
       ><path d="M19 12H5M11 6l-6 6 6 6"></path></svg
     >{TEXTO_VOLVER_CAJA}</a
   >
+  <!-- Los ítems miden 48 px (RNF-10: 44 mínimo táctil). Si no entran en alto, se desplaza solo esta lista: «Volver a la
+       caja» y la sesión quedan fijas. -->
+  <div data-testid="lista-gestion" class="flex min-h-0 flex-1 flex-col gap-[0.25em] overflow-y-auto">
   {#each items as item (item.id)}
     {@const n = item.contador ? textoContador(contadores[item.contador]) : null}
     <a
       href={item.href}
       aria-current={item.id === activa ? 'page' : undefined}
       data-testid="nav-gestion-{item.id}"
-      class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
+      class="flex min-h-[3em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
         ? 'bg-superficie font-bold text-marca'
         : 'font-semibold text-white hover:bg-marca-oscuro'}"
     >
@@ -77,7 +80,7 @@
       {/if}
     </a>
   {/each}
-  <div class="flex-1"></div>
-  {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
-  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-marca-claro">{sesion}</div>
+  </div>
+  {#if pie}<div class="flex shrink-0 px-[0.875em]">{@render pie()}</div>{/if}
+  <div class="shrink-0 px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-marca-claro">{sesion}</div>
 </nav>

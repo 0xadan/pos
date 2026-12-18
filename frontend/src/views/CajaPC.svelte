@@ -90,13 +90,17 @@
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
+  import { pagosAvisos } from '../stores/pagosAvisos.svelte'
+  import { irA } from '../stores/ruta.svelte'
+  import { hashEntradaGestion } from '../lib/ultimaGestion'
   import { notasTurno } from '../stores/notasTurno.svelte'
   import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
-  import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
+  import { instalarFocoCaja } from '../teclado/focoCajaDom'
+import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
@@ -371,6 +375,11 @@
       void panel.cargar()
       void espera.cargar()
     }
+    // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
+    const desinstalarFoco = instalarFocoCaja({
+      activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
+      enfocar: () => enfocarCampo(),
+    })
     const desinstalarLector = instalarLector<DestinoLectura>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
@@ -381,8 +390,15 @@
     })
     return () => {
       desinstalarLector()
+      desinstalarFoco()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
+  })
+
+  // Pagos a proveedores por vencer (RF-43) en la pantalla sin turno: los carga el Dueño una vez (el Cajero no pide la
+  // ruta: daría 403); si ya están (los cargó la Gestión), no se piden de nuevo.
+  $effect(() => {
+    if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
   // Un modal que se abre cierra los menús desplegados.
@@ -908,33 +924,6 @@
       ],
     },
   ])
-  const gruposGestion: GrupoMenuCaja[] = $derived([
-    {
-      titulo: 'Gestión',
-      items: [
-        { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
-        { id: 'productos', texto: 'Productos', href: '#/productos' },
-        // T-PC5-01 (RN-21): Ofertas está vedada al Cajero; sin tecla (decisión 1 del Dueño).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'ofertas', texto: 'Ofertas', href: '#/ofertas' }]),
-        // RN-21: Compras y proveedores están vedados al Cajero.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
-        // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
-        { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
-        { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
-        // T-PC5-08 (RF-89): la Conciliación del mes es solo del Dueño.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' }]),
-        { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
-      ],
-    },
-    // Salieron de la pantalla de caja (T-DIS-05: el lienzo no tiene la fila de enlaces bajo la barra).
-    {
-      titulo: 'Ayuda',
-      items: [
-        { id: 'prueba-ram', texto: 'Prueba de memoria', href: '#/prueba-ram' },
-        { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
-      ],
-    },
-  ])
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -1013,7 +1002,7 @@
   teclasFijas={teclasVisibles.estado.fijo}
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
-  {gruposGestion}
+  onIrAGestion={() => irA(hashEntradaGestion(operador.estado.rol))}
   operador={operador.operador}
   teclaOperador={teclaOperadorTexto}
   notas={vistaNotas === 'boton' ? notasBanda.length : 0}

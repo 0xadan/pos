@@ -56,10 +56,17 @@ export async function esperarConectada(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', 'conectado')
 }
 
-/** Abre un enlace del menú «Gestión» de la cabecera de la caja (T-DIS-02, tanda 1). */
+/**
+ * Entra a Gestión con el botón de la cabecera de la caja (T-DIS-15: va directo a la última pantalla visitada, por
+ * defecto Productos, sin panel) y toca `nombre` en la barra lateral. El enlace puede traer el contador pegado.
+ */
 export async function irAGestion(page: Page, nombre: string): Promise<void> {
   await page.getByRole('button', { name: 'Gestión' }).click()
-  await page.getByTestId('menu-gestion').getByRole('link', { name: nombre, exact: true }).click()
+  const barra = page.getByRole('navigation', { name: 'Gestión', exact: true })
+  await expect(barra).toBeVisible()
+  const enlace = barra.getByRole('link', { name: new RegExp(`^${nombre}`) })
+  await enlace.click()
+  await expect(enlace).toHaveAttribute('aria-current', 'page')
 }
 
 /** Título de la vista de caja (con o sin turno abierto). T-PC1-09. */

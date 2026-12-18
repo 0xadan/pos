@@ -367,9 +367,8 @@ test('ofertas: RN-21 AD-12 el Cajero no ve Ofertas y sus rutas vuelven a la caja
     })
 
     await page.getByRole('button', { name: 'Gestión' }).click()
-    await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Productos' })).toBeVisible()
-    await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Ofertas' })).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
+    await expect(page.getByTestId('nav-gestion-ofertas')).toHaveCount(0)
     await page.goto('/#/productos')
     await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
     await expect(page.getByTestId('nav-gestion-ofertas')).toHaveCount(0)

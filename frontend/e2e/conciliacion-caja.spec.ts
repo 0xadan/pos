@@ -102,14 +102,15 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
   expect(posts).toEqual([])
 })
 
-test('RN-21: el menú de la caja trae «Conciliación» para el Dueño y no para el Cajero', async ({ page }) => {
+test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no para el Cajero', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/')
   await esperarConectada(page)
   const dueno = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
   const duenoId = dueno.usuarios.find((u) => u.rol === 'DUENO')!.id
   await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Conciliación' })).toBeVisible()
+  await expect(page.getByTestId('nav-gestion-conciliacion')).toBeVisible()
+  await page.goto('/#/')
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
@@ -119,8 +120,8 @@ test('RN-21: el menú de la caja trae «Conciliación» para el Dueño y no para
     await page.reload()
     await esperarConectada(page)
     await page.getByRole('button', { name: 'Gestión' }).click()
-    await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Facturación pendiente' })).toBeVisible()
-    await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Conciliación' })).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
+    await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: duenoId, pin: PIN_E2E }))
     await page.request.post('/api/operador/salir', con({}))
