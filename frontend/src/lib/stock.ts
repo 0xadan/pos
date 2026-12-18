@@ -111,3 +111,10 @@ export function validarAjuste(d: DatosAjuste): ValidacionAjuste {
   if (errores.stock !== undefined || errores.motivo !== undefined || nuevo === null) return { ok: false, errores }
   return { ok: true, stockNuevoMilesimas: nuevo, motivo }
 }
+
+/** Tecla del teclado en pantalla sobre el «Stock nuevo»: dígitos y «00» agregan, «⌫» borra (sin coma: enteros o gramos). */
+export function aplicarTeclaStock(entrada: string, tecla: string): string {
+  if (tecla === '⌫') return entradaStock(entrada.slice(0, -1))
+  if (!/^(\d|00)$/.test(tecla)) return entrada
+  return entradaStock(entrada + tecla)
+}

@@ -6,6 +6,7 @@
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearDiasMasVendidos, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
+  import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
@@ -66,6 +67,7 @@
     const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       fiado_enabled: v.fiado_enabled as boolean,
+      stock_control_global: v.stock_control_global === true,
       agrupar_escaneos: v.agrupar_escaneos as boolean,
       ia_module_enabled: v.ia_module_enabled as boolean,
       mp_integracion_enabled: v.mp_integracion_enabled as boolean,
@@ -138,6 +140,7 @@
     try {
       estado = await guardar('flags', {
         fiado_enabled: b.fiado_enabled,
+        ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
         agrupar_escaneos: b.agrupar_escaneos,
         ia_module_enabled: b.ia_module_enabled,
         mp_integracion_enabled: b.mp_integracion_enabled,
@@ -149,14 +152,18 @@
         ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       })
-      if (estado !== '') b = inicial()
+      if (estado !== '') {
+        b = inicial()
+        // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
+        void stockGlobal.releer()
+      }
     } catch (e) {
       error = mensajeDe(e)
     }
   }
 </script>
 
-{#snippet casilla(clave: 'fiado_enabled' | 'agrupar_escaneos' | 'ia_module_enabled' | 'mp_integracion_enabled')}
+{#snippet casilla(clave: 'fiado_enabled' | 'stock_control_global' | 'agrupar_escaneos' | 'ia_module_enabled' | 'mp_integracion_enabled')}
   {#if editables.has(clave)}
     <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-{clave}">
       <input type="checkbox" class={CASILLA} bind:checked={b[clave]} />
@@ -246,6 +253,7 @@
     </div>
     <div class="grid grid-cols-3 items-start gap-[0.25em]">
       {@render casilla('fiado_enabled')}
+      {@render casilla('stock_control_global')}
       {@render casilla('ia_module_enabled')}
       {@render casilla('agrupar_escaneos')}
       {@render casilla('mp_integracion_enabled')}

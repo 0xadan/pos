@@ -33,6 +33,10 @@
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
+  import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
+  import { stockGlobal } from '../../stores/stockGlobal.svelte'
+  import FilaStock from './FilaStock.svelte'
+  import ModalAjustarStock from './ModalAjustarStock.svelte'
 
   interface Props {
     productoId: number | null
@@ -103,6 +107,9 @@
   /** Aviso de la tarjeta «Foto» (RF-56): error o info, arriba de la ficha, con ✕. */
   let avisoFoto = $state<AvisoFoto | null>(null)
   let consulta = 0
+  /** Casilla «Controlar stock» (RF-19): sale del producto guardado y viaja solo si el Dueño verificado la cambió. */
+  let controlaMarca = $state(false)
+  let ajustandoStock = $state(false)
 
   let campoCodigo = $state<HTMLInputElement>()
   let campoNombre = $state<HTMLInputElement>()
@@ -115,6 +122,11 @@
   const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
   const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
+  const vistaStock = $derived(
+    variante === 'pagina'
+      ? vistaFilaStock({ global: stockGlobal.activo, producto, categorias, duenoVerificado: operador.duenoVerificado })
+      : vistaFilaStock({ global: false, producto: null, categorias, duenoVerificado: false }),
+  )
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
   let imprimiendo = $state(false)
   const puedeSugerir = $derived(
@@ -130,6 +142,7 @@
     try {
       const p = await productosApi.ver(pid)
       producto = p
+      controlaMarca = p.controlaStock
       campos = camposDesdeProducto(p)
     } catch (e) {
       error = mensajeError(e)
@@ -203,6 +216,9 @@
       return
     }
     guardando = true
+    // RN-21: solo el Dueño verificado manda `controla_stock`, y solo si cambió la casilla (en el alta no hay casilla).
+    const marca = controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, controlaMarca, producto?.controlaStock ?? false)
+    if (marca !== undefined) r.datos.controlaStock = marca
     try {
       if (id === null) {
         const p = await productosApi.crear(r.datos)
@@ -221,6 +237,7 @@
         alCrear?.(p, error === null)
       } else {
         producto = await productosApi.modificar(id, r.datos)
+        controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         ok = 'Cambios guardados.'
       }
@@ -232,6 +249,18 @@
       else error = m
     } finally {
       guardando = false
+    }
+  }
+
+  /** Tras ajustar el stock: se relee el producto sin tocar lo que se esté editando. */
+  async function stockAjustado(): Promise<void> {
+    ajustandoStock = false
+    if (id === null) return
+    try {
+      const p = await productosApi.ver(id)
+      if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo }
+    } catch (e) {
+      error = mensajeError(e)
     }
   }
 
@@ -270,6 +299,7 @@
   }
 
   onMount(() => {
+    void stockGlobal.cargar()
     if (id !== null) void cargar(id)
     else {
       campoCodigo?.focus()
@@ -572,6 +602,10 @@
     </div>
   {/if}
 
+  {#if variante === 'pagina'}
+    <FilaStock vista={vistaStock} controla={controlaMarca} onControla={(v) => (controlaMarca = v)} onAjustar={() => (ajustandoStock = true)} />
+  {/if}
+
   {#if variante === 'pagina' && id !== null && campos.tipo === 'PESABLE'}
     <CodigosProducto bind:this={codigos} productoId={id} {productosApi} />
   {/if}
@@ -635,6 +669,21 @@
       </div>
     {/if}
   </div>
+  {#if ajustandoStock && id !== null && producto !== null}
+    <ModalAjustarStock
+      productoId={id}
+      nombre={producto.nombre}
+      pesable={producto.tipo === 'PESABLE'}
+      stockActualMilesimas={producto.stockMilesimas ?? 0}
+      releerStock={async () => {
+        const p = await productosApi.ver(id!)
+        if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas }
+        return p.stockMilesimas ?? 0
+      }}
+      onCerrar={() => (ajustandoStock = false)}
+      onHecho={() => void stockAjustado()}
+    />
+  {/if}
 {:else}
   <MarcoModal
     titulo="Nuevo producto"

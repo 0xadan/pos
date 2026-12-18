@@ -122,6 +122,11 @@
 
   // Modos de teclado (T-PC1-11). La búsqueda vive en stores/busqueda.svelte.ts (T-PC1-13).
   const busquedaAbierta = $derived(buscador.estado.tipo !== null)
+  // «Stock» de la búsqueda (RF-19): dura hasta cerrarla.
+  let verStock = $state(false)
+  $effect(() => {
+    if (!busquedaAbierta) verStock = false
+  })
   let panelBusqueda: { enfocar(): void } | undefined = $state()
   const esperaAbierta = $derived(espera.estado.abierto)
 
@@ -750,6 +755,12 @@
   }
 
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
+  // RF-19: alterna la insignia del elegido; sin control en el elegido no hace nada.
+  function alternarStock(): void {
+    const f = buscador.estado.resultados[buscador.estado.seleccion]
+    if (f?.controlaStockEfectivo) verStock = !verStock
+  }
+
   const despachar = crearDespachoCaja({
     abrir_modal: () => ops.abrirModalFondo(),
     cancelar: () => cancelarModalActivo(),
@@ -808,7 +819,7 @@
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
     abrir_operador: () => modales.abrirOperador(),
-    ver_stock: () => {}, // T-PC6-04 tanda 1: solo se emite; la tanda 2 lo conecta a la búsqueda
+    ver_stock: alternarStock,
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -1139,6 +1150,8 @@
               estado={buscador.estado}
               onEscribir={(texto) => buscador.escribir(texto)}
               onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
+              {verStock}
+              onAlternarStock={alternarStock}
             />
           {/if}
         </div>
