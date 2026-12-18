@@ -32,7 +32,8 @@ describe('BarraGestion', () => {
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
     expect(activos).toHaveLength(1)
     expect(activos[0][0]).toContain('href="#/clientes"')
-    expect(activos[0][0]).toContain('bg-tinta')
+    expect(activos[0][0]).toContain('bg-superficie')
+    expect(activos[0][0]).toContain('text-marca')
   })
 
   // T-PC5-01, CP-60: el contador de Ofertas es ámbar, como Facturación pendiente.

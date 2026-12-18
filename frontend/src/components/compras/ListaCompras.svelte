@@ -73,6 +73,7 @@
 <CabeceraGestion titulo="Compras">
   {#snippet acciones()}
     <a class="boton-gestion" href={hrefGestion('compras', 'proveedores')}>Proveedores</a>
+    <a class="boton-gestion" href={hrefGestion('compras', 'boleta')} data-testid="ir-leer-boleta">Leer boleta</a>
     <a class="boton-gestion-primario" href={hrefGestion('compras', 'nueva')}>+ Cargar compra</a>
   {/snippet}
 </CabeceraGestion>
@@ -113,10 +114,10 @@
 >
   {#each visibles as c (c.id)}
     <FilaGestion columnas={COLUMNAS} testid="compra-fila" etiqueta="Compra de {nombre(c.proveedorId)}" onElegir={() => irA(hrefGestion('compras', c.id))}>
-      <span role="cell" class="celda-gestion">{fechaDiaMes(c.fecha, hoy)}</span>
-      <span role="cell" class="celda-gestion">{nombre(c.proveedorId)}</span>
-      <span role="cell" class="celda-gestion">{c.numeroComprobante ?? '—'}</span>
-      <span role="cell" class="celda-gestion text-right">{formatearPantalla(c.totalCentavos)}</span>
+      <span role="cell" class="celda-gestion text-tinta-2">{fechaDiaMes(c.fecha, hoy)}</span>
+      <span role="cell" class="celda-gestion font-semibold">{nombre(c.proveedorId)}</span>
+      <span role="cell" class="celda-gestion text-tinta-2">{c.numeroComprobante ?? '—'}</span>
+      <span role="cell" class="celda-gestion text-right font-extrabold">{formatearPantalla(c.totalCentavos)}</span>
     </FilaGestion>
   {/each}
   {#snippet vacio()}

@@ -374,10 +374,10 @@ textarea {
     white-space: nowrap;
     transition: background-color 120ms;
   }
-  /* Primario: negro, 700, sin borde (uno por pantalla, el último). */
+  /* Primario: verde `marca` (Almacén), 700, sin borde (uno por pantalla, el último). */
   .boton-gestion-primario {
     border: 0;
-    background: var(--color-tinta);
+    background: var(--color-marca);
     color: #fff;
     font-weight: 700;
   }
@@ -435,7 +435,7 @@ textarea {
     border-color: var(--color-borde-fuerte);
   }
   .boton-gestion-primario:hover:not(:disabled) {
-    background: #000;
+    background: var(--color-marca-oscuro);
   }
   .boton-gestion-cobrar:hover:not(:disabled) {
     background: var(--color-cobrar-oscuro);
