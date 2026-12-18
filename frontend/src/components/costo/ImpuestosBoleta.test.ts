@@ -148,10 +148,10 @@ describe('ModalProveedor: «Cómo pasa los precios» (RF-92)', () => {
   })
 })
 
-// Sin DOM en Vitest: se comprueba que Esc de este modal va en captura y corta la propagación, como ModalCostoImpuestos
-// (si no, también cerraría la compra o la revisión de abajo); el cierre real va en e2e.
+// Sin DOM en Vitest: se comprueba que Esc de este modal va en captura y corta la propagación (si no, también cerraría
+// la compra o la revisión de abajo); el cierre real va en e2e. «Costo de …» ya no es un modal (T-DIS-13).
 describe('Esc de los modales de impuestos (RF-92)', () => {
-  it.each(['ModalImpuestosBoleta', 'ModalCostoImpuestos'])('%s escucha Esc en captura y frena la propagación', (nombre) => {
+  it.each(['ModalImpuestosBoleta'])('%s escucha Esc en captura y frena la propagación', (nombre) => {
     const src = readFileSync(`src/components/costo/${nombre}.svelte`, 'utf8')
     expect(src).toContain('onkeydowncapture={alTeclear}')
     expect(src).toContain('ev.stopImmediatePropagation()')

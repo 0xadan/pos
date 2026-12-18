@@ -95,6 +95,8 @@ func (m *manejador) aplicarAumento(w http.ResponseWriter, r *http.Request) {
 type precioSugeridoEntrada struct {
 	CostoCentavos int64 `json:"costo_centavos"`
 	CategoriaID   int64 `json:"categoria_id"`
+	// MargenPB es el margen propio (opcional, T-DIS-13): si viene, gana sobre el de la categoría.
+	MargenPB *int64 `json:"margen_pb"`
 }
 
 type precioSugeridoSalida struct {
@@ -103,14 +105,19 @@ type precioSugeridoSalida struct {
 	MultiploCentavos int64 `json:"multiplo_centavos"`
 }
 
-// precioSugerido calcula costo + margen de la categoría (RF-40, decisión 9).
+// precioSugerido calcula costo + margen propio o de la categoría (RF-40, decisión 9).
 func (m *manejador) precioSugerido(w http.ResponseWriter, r *http.Request) {
 	var e precioSugeridoEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	s, err := m.svc.PrecioSugerido(r.Context(), dinero.Centavos(e.CostoCentavos), e.CategoriaID)
+	var margen *dinero.PuntosBasicos
+	if e.MargenPB != nil {
+		pb := dinero.PuntosBasicos(*e.MargenPB)
+		margen = &pb
+	}
+	s, err := m.svc.PrecioSugerido(r.Context(), dinero.Centavos(e.CostoCentavos), e.CategoriaID, margen)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

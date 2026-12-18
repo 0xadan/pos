@@ -177,11 +177,33 @@ test.describe('gestión, carril A: Productos', () => {
     await page.getByLabel('Precio pack ($, opcional)').fill('25000')
     await page.getByRole('button', { name: 'Agregar', exact: true }).click()
     await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100024 · pack ×6 · $25.000' })).toBeVisible()
-    await page.getByRole('button', { name: 'Quitar código 7798006100024' }).click()
+    // T-DIS-13 (RF-12): «Cambiar» abre los mismos campos con los valores del código; guarda el nuevo y quita el viejo.
+    await page.getByRole('button', { name: 'Cambiar código 7798006100024' }).click()
+    const campoCambio = page.getByLabel('Cambiar 7798006100024 por')
+    await expect(campoCambio).toHaveValue('7798006100024')
+    await expect(page.getByLabel('Unidades')).toHaveValue('6')
+    await expect(page.getByLabel('Precio pack ($, opcional)')).toHaveValue('25000')
+    await campoCambio.fill('7798006100031')
+    await page.getByTestId('codigo-guardar').click()
+    await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100031 · pack ×6 · $25.000' })).toBeVisible()
+    await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100024' })).toHaveCount(0)
+    // El código de otro producto: el error de hoy y el código queda como estaba.
+    await page.getByRole('button', { name: 'Cambiar código 7798006100031' }).click()
+    await page.getByLabel('Cambiar 7798006100031 por').fill('7798006100017')
+    await page.getByTestId('codigo-guardar').click()
+    await expect(page.getByTestId('codigos-producto').getByRole('alert')).toBeVisible()
+    await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100031' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancelar' }).click()
+    await page.getByRole('button', { name: 'Quitar código 7798006100031' }).click()
     const modal = page.getByRole('dialog', { name: 'Quitar código' })
     await modal.getByRole('button', { name: 'Quitar código' }).click()
     await expect(modal).toHaveCount(0)
-    await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100024' })).toHaveCount(0)
+    await expect(page.getByTestId('codigo-chip').filter({ hasText: '7798006100031' })).toHaveCount(0)
+
+    // T-DIS-13 (mejora 3): «Guardar» queda a la vista aunque el contenido se desplace hasta el final (1366×768).
+    await page.getByTestId('contenido-gestion').evaluate((m) => m.scrollTo(0, m.scrollHeight))
+    await page.locator('#form-producto').evaluate((f) => f.scrollTo(0, f.scrollHeight))
+    await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeInViewport()
 
     // «Imprimir etiqueta»: a la cola y a la impresora falsa.
     await page.getByRole('button', { name: 'Imprimir etiqueta' }).click()

@@ -3,9 +3,12 @@
   // de 44 con ✕ y «+ Agregar código» punteado, que despliega los tres campos de hoy (código, unidades del pack y
   // precio del pack opcional). El pack se lee en el chip («7790… · pack ×6 · $8.500»). Quitar pide confirmar en
   // un modal (no confirm() del navegador). La lectura del lector llena «Agregar código» (RN-15). RF-12.
+  // T-DIS-13: «Cambiar» en cada chip abre los mismos campos con los valores del código; guardar agrega el nuevo y
+  // recién después quita el viejo (lib/cambiarCodigo), y la lectura del lector llena el campo abierto.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { parsearCentavos, parsearMultiplicador } from '../../lib/dinero'
+  import { cambiarCodigo } from '../../lib/cambiarCodigo'
+  import { centavosAEntrada, parsearCentavos, parsearMultiplicador } from '../../lib/dinero'
   import type { ClienteProductos, CodigoBarra } from '../../lib/productosApi'
   import { textoPrecioPack } from '../../lib/productosVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
@@ -25,6 +28,8 @@
   let error = $state<string | null>(null)
   let trabajando = $state(false)
   let aQuitar = $state<string | null>(null)
+  /** Código que se está cambiando; null = «Agregar código». */
+  let cambiando = $state<string | null>(null)
   let campoNuevo = $state<HTMLInputElement>()
 
   // El modal toma el foco al abrirse: así Esc lo cierra (MarcoModal no enfoca solo).
@@ -52,6 +57,36 @@
     campoNuevo?.focus()
   }
 
+  function abrirAgregar(): void {
+    if (cambiando !== null) {
+      cambiando = null
+      nuevo = ''
+      unidades = '1'
+      precioPack = ''
+    }
+    error = null
+    void abrir()
+  }
+
+  /** «Cambiar»: los mismos campos, con los valores actuales del código. */
+  function abrirCambio(c: CodigoBarra): void {
+    cambiando = c.codigo
+    nuevo = c.codigo
+    unidades = String(c.unidadesPorPack)
+    precioPack = c.precioPackCentavos === null ? '' : centavosAEntrada(c.precioPackCentavos)
+    error = null
+    void abrir().then(() => campoNuevo?.select())
+  }
+
+  function cerrarForm(): void {
+    abierto = false
+    cambiando = null
+    nuevo = ''
+    unidades = '1'
+    precioPack = ''
+  }
+
+  /** La lectura del lector llena el campo abierto (agregar o cambiar); si no hay ninguno, abre «Agregar código». */
   export function recibirLectura(codigo: string): void {
     nuevo = codigo
     void abrir()
@@ -79,11 +114,22 @@
     trabajando = true
     error = null
     try {
-      await productosApi.agregarCodigo(productoId, { codigo: c, unidadesPorPack: u, precioPackCentavos: pp })
-      nuevo = ''
-      unidades = '1'
-      precioPack = ''
-      abierto = false
+      if (cambiando !== null) {
+        const r = await cambiarCodigo(productosApi, productoId, cambiando, { codigo: c, unidadesPorPack: u, precioPackCentavos: pp })
+        // Si falló el agregado nada cambió y el formulario queda abierto para corregir; si falló el quitar, el
+        // código nuevo ya está: se cierra y se avisa.
+        if (!r.ok) {
+          error = r.error
+          if (r.etapa === 'quitar') {
+            cerrarForm()
+            await cargar()
+          }
+          return
+        }
+      } else {
+        await productosApi.agregarCodigo(productoId, { codigo: c, unidadesPorPack: u, precioPackCentavos: pp })
+      }
+      cerrarForm()
       await cargar()
     } catch (e) {
       error = mensajeError(e)
@@ -122,6 +168,13 @@
         {textoPrecioPack(c)}
         <button
           type="button"
+          aria-label="Cambiar código {c.codigo}"
+          data-testid="codigo-cambiar"
+          class="ml-[0.25em] h-[2.75em] rounded-full px-[0.75em] text-[0.875em] font-semibold text-info-texto underline-offset-2 hover:underline"
+          onclick={() => abrirCambio(c)}>Cambiar</button
+        >
+        <button
+          type="button"
           aria-label="Quitar código {c.codigo}"
           class="flex size-[2.75em] items-center justify-center rounded-full"
           onclick={() => (aQuitar = c.codigo)}
@@ -133,7 +186,7 @@
     {/each}
     {#if !abierto}
       <li>
-        <button type="button" class="boton-agregar h-[2.9333em] rounded-full text-[0.9375em]" onclick={() => void abrir()}>+ Agregar código</button>
+        <button type="button" class="boton-agregar h-[2.9333em] rounded-full text-[0.9375em]" onclick={abrirAgregar}>+ Agregar código</button>
       </li>
     {/if}
   </ul>
@@ -142,7 +195,7 @@
   {/if}
   {#if abierto}
     <form class="mt-[0.875em] grid grid-cols-[minmax(0,1fr)_7em_minmax(0,1fr)_auto] items-end gap-[0.875em]" onsubmit={(ev) => void agregar(ev)}>
-      <CampoGestion etiqueta="Agregar código" para="cod-nuevo">
+      <CampoGestion etiqueta={cambiando === null ? 'Agregar código' : `Cambiar ${cambiando} por`} para="cod-nuevo">
         <input id="cod-nuevo" bind:this={campoNuevo} bind:value={nuevo} class="campo-gestion num" type="text" autocomplete="off" spellcheck="false" />
       </CampoGestion>
       <CampoGestion etiqueta="Unidades" para="cod-unidades">
@@ -152,8 +205,8 @@
         <input id="cod-pack" bind:value={precioPack} class="campo-gestion num text-right" type="text" inputmode="decimal" autocomplete="off" />
       </CampoGestion>
       <div class="flex gap-[0.5em]">
-        <button type="button" class="boton-gestion h-[3.4667em]" onclick={() => (abierto = false)}>Cancelar</button>
-        <button type="submit" class="boton-gestion h-[3.4667em]" disabled={trabajando}>Agregar</button>
+        <button type="button" class="boton-gestion h-[3.4667em]" onclick={cerrarForm}>Cancelar</button>
+        <button type="submit" class="boton-gestion h-[3.4667em]" data-testid="codigo-guardar" disabled={trabajando}>{cambiando === null ? 'Agregar' : 'Guardar'}</button>
       </div>
     </form>
   {/if}

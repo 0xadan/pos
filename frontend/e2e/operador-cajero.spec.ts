@@ -12,7 +12,7 @@
 //     el botón «Cambiar operador» (abre la lista de U) y ✕ (nombre accesible «Cerrar aviso»).
 //   - Gestión con un Cajero: el menú «Gestión» de la caja y la barra [data-testid="nav-gestion-*"] sin «Compras»;
 //     Productos sin «Aumento masivo» ni «+ Nuevo producto»; la ficha (#/productos/<id>) de solo lectura: sin
-//     Costo, Margen, «Calcular con el margen de la categoría», «Historial de precios» ni «Guardar».
+//     Costo, Margen, «Margen %» y «Calcular», «Historial de precios» ni «Guardar».
 //   - Alta rápida (modal «Producto nuevo») del Cajero: sin el campo «Costo (opcional)»; manda costo_centavos 0.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -434,7 +434,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
     await expect(page.getByLabel('Costo', { exact: true })).toHaveCount(0)
     await expect(page.getByText('Margen', { exact: false })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Calcular con el margen de la categoría' })).toHaveCount(0)
+    await expect(page.getByTestId('calcular-precio')).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Guardar(?! nota)/ })).toHaveCount(0)
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.

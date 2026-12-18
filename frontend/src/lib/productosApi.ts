@@ -158,6 +158,8 @@ export interface ClienteProductos {
   codigos(id: number): Promise<CodigoBarra[]>
   agregarCodigo(id: number, c: NuevoCodigo): Promise<CodigoBarra>
   quitarCodigo(codigo: string): Promise<void>
+  /** Cambia el pack de un código que ya es del producto (PUT /api/codigos/{codigo}); el texto del código no cambia. */
+  modificarCodigo(codigo: string, productoId: number, pack: { unidadesPorPack: number; precioPackCentavos: number | null }): Promise<CodigoBarra>
   listarRubros(incluirBajas?: boolean): Promise<Rubro[]>
   listarCategorias(incluirBajas?: boolean): Promise<Categoria[]>
   crearRubro(nombre: string): Promise<Rubro>
@@ -166,7 +168,8 @@ export interface ClienteProductos {
   modificarCategoria(id: number, d: DatosCategoria): Promise<Categoria>
   previsualizarAumento(p: PedidoAumento): Promise<VistaAumento>
   aplicarAumento(p: PedidoAumento, huella: string): Promise<{ cambiados: number }>
-  precioSugerido(costoCentavos: number, categoriaId: number): Promise<PrecioSugerido>
+  /** Costo + margen (RF-40): margenPb propio si viene (gana sobre el de la categoría); si no, el de la categoría. */
+  precioSugerido(costoCentavos: number, categoriaId: number | null, margenPb?: number | null): Promise<PrecioSugerido>
   /** Exporta los PLU de los pesables al archivo de la balanza (10.4). */
   exportarPLU(): Promise<ResultadoExportacionPLU>
   /** Total con los mismos filtros que listar, sin límite (contador de gestión, T-DIS-06). */
@@ -431,6 +434,16 @@ export function crearClienteProductos(api: Api): ClienteProductos {
       await api.pedir<void>('DELETE', `/api/codigos/${encodeURIComponent(codigo)}`)
     },
 
+    async modificarCodigo(codigo, productoId, pack) {
+      exigirId(productoId)
+      const r = await api.pedir<unknown>('PUT', `/api/codigos/${encodeURIComponent(codigo)}`, {
+        producto_id: productoId,
+        unidades_por_pack: pack.unidadesPorPack,
+        precio_pack_centavos: pack.precioPackCentavos,
+      })
+      return mapearCodigo(r)
+    },
+
     async listarRubros(incluirBajas) {
       return lista(await api.pedir<unknown>('GET', conBajas('/api/rubros', incluirBajas))).map(mapearRubro)
     },
@@ -472,11 +485,12 @@ export function crearClienteProductos(api: Api): ClienteProductos {
       return { cambiados: entero(o.cambiados) }
     },
 
-    async precioSugerido(costoCentavos, categoriaId) {
+    async precioSugerido(costoCentavos, categoriaId, margenPb) {
       const o = obj(
         await api.pedir<unknown>('POST', '/api/catalogo/precio-sugerido', {
           costo_centavos: costoCentavos,
-          categoria_id: categoriaId,
+          categoria_id: categoriaId ?? 0,
+          ...(margenPb === null || margenPb === undefined ? {} : { margen_pb: margenPb }),
         }),
       )
       return {

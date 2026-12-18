@@ -144,33 +144,47 @@ func huellaAumento(p dominio.PedidoAumento, multiplo dinero.Centavos, filas []Fi
 }
 
 // SugerenciaPrecio es el precio calculado desde el costo con el margen de la
-// categoría (RF-40, decisión 9).
+// categoría o el que escribió el Dueño (RF-40, decisión 9; T-DIS-13).
 type SugerenciaPrecio struct {
 	PrecioCentavos   dinero.Centavos
 	MargenPB         dinero.PuntosBasicos
 	MultiploCentavos dinero.Centavos
 }
 
-// PrecioSugerido devuelve costo + margen objetivo de la categoría, redondeado
-// hacia arriba al múltiplo. Solo sugiere: el precio se guarda como lo deje el
-// usuario. RF-40.
-func (s *Servicio) PrecioSugerido(ctx context.Context, costo dinero.Centavos, categoriaID int64) (SugerenciaPrecio, error) {
+// MargenSugeridoMaxPB es el margen propio más alto que acepta PrecioSugerido
+// (1.000 %, en puntos básicos).
+const MargenSugeridoMaxPB dinero.PuntosBasicos = 100_000
+
+// PrecioSugerido devuelve costo + margen (recargo sobre el costo), redondeado
+// hacia arriba al múltiplo. El margen es el propio si viene (gana sobre el de
+// la categoría, que entonces no se lee) o el objetivo de la categoría. Solo
+// sugiere: el precio se guarda como lo deje el usuario. RF-40.
+func (s *Servicio) PrecioSugerido(ctx context.Context, costo dinero.Centavos, categoriaID int64, margen *dinero.PuntosBasicos) (SugerenciaPrecio, error) {
 	if costo <= 0 || costo > dinero.MaxImporteCentavos {
 		return SugerenciaPrecio{}, dominio.DatosInvalidos("El costo tiene que ser mayor que cero.")
 	}
-	c, err := s.repo.LeerCategoria(ctx, s.base.Lector(), categoriaID)
-	if errors.Is(err, dominio.ErrNoExiste) {
-		return SugerenciaPrecio{}, dominio.DatosInvalidos("Esa categoría no existe.")
+	var m dinero.PuntosBasicos
+	if margen != nil {
+		if *margen < 0 || *margen > MargenSugeridoMaxPB {
+			return SugerenciaPrecio{}, dominio.DatosInvalidos("El margen va de 0 a 1000 %.")
+		}
+		m = *margen
+	} else {
+		c, err := s.repo.LeerCategoria(ctx, s.base.Lector(), categoriaID)
+		if errors.Is(err, dominio.ErrNoExiste) {
+			return SugerenciaPrecio{}, dominio.DatosInvalidos("Esa categoría no existe.")
+		}
+		if err != nil {
+			return SugerenciaPrecio{}, err
+		}
+		m = c.MargenObjetivoPB
 	}
-	if err != nil {
-		return SugerenciaPrecio{}, err
-	}
-	precio, err := dominio.PrecioDesdeCosto(costo, c.MargenObjetivoPB, s.multiplo)
+	precio, err := dominio.PrecioDesdeCosto(costo, m, s.multiplo)
 	if errors.Is(err, dinero.ErrDesborde) || (err == nil && precio > dinero.MaxImporteCentavos) {
 		return SugerenciaPrecio{}, dominio.DatosInvalidos("Con ese costo el precio pasa el máximo.")
 	}
 	if err != nil {
 		return SugerenciaPrecio{}, err
 	}
-	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: c.MargenObjetivoPB, MultiploCentavos: s.multiplo}, nil
+	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: m, MultiploCentavos: s.multiplo}, nil
 }
