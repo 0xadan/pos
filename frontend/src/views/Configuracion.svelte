@@ -48,6 +48,7 @@
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
   import { crearClienteFiscal, type ListaFiscal } from '../lib/fiscalApi'
+  import { crearClienteIA } from '../lib/iaApi'
   import { crearClienteComisiones } from '../lib/comisionesApi'
   import { crearClienteMP } from '../lib/cuentasMP'
   import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
@@ -71,6 +72,7 @@
   const facturacionApi = crearClienteCobrosFacturacion(api)
   const fiscalApi = crearClienteFiscal(api)
   const backupsApi = crearClienteBackups(api)
+  const iaApi = crearClienteIA(api)
   const operadorApi = crearClienteOperador(api)
   const audio = crearAudioWeb()
 
@@ -349,7 +351,7 @@
           {:else if seccion === 'impresion'}
             <Impresion flags={config.flags} guardar={guardarSeccion} />
           {:else if seccion === 'caja-y-teclas'}
-            <FlagsCaja flags={config.flags} guardar={guardarSeccion} />
+            <!-- T-DIS-16: el título de la sección (Atajos) arriba; las llaves de «Lector y búsqueda», debajo. -->
             {#if teclado.estado.config}
               <div class="flex min-h-[26em] flex-1 flex-col">
                 <Atajos
@@ -363,6 +365,7 @@
                 />
               </div>
             {/if}
+            <FlagsCaja flags={config.flags} guardar={guardarSeccion} />
           {:else if seccion === 'genericos'}
             <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} soloLectura={esCajero} />
           {:else if seccion === 'fiado'}
@@ -385,10 +388,11 @@
               abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
             />
           {:else if seccion === 'cuentas-de-cobro'}
-            <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
+            <!-- T-DIS-16: «Cuentas de cobro» arriba; «Cobro con Mercado Pago», debajo. -->
             <div class="flex min-h-[26em] flex-1 flex-col">
               <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} {abrirComisiones} />
             </div>
+            <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
           {:else if seccion === 'cobros-recibidos'}
             {#if config.cobros_recibidos}
               <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
@@ -404,7 +408,8 @@
               frase={operador.estado.rol !== 'DUENO' ? undefined : { estado: fraseEstado, noCarga: fraseNoCarga, abrir: abrirFrase, reintentar: () => void cargarFrase() }}
             />
           {:else if seccion === 'asistente-e-ia'}
-            <AsistenteIA flags={config.flags} guardar={guardarSeccion} />
+            <!-- T-DIS-16 (ADR 0079): la clave de la IA, solo con el Dueño (RN-21). -->
+            <AsistenteIA flags={config.flags} guardar={guardarSeccion} clave={operador.estado.rol === 'DUENO' ? { ia: iaApi, pedirPin } : undefined} />
           {:else}
             <Diagnostico />
           {/if}
