@@ -3,7 +3,7 @@
 // Contrato (frontend/src/lib/gestion.ts):
 //   SeccionConfiguracion suma 'usuarios' (texto «Usuarios», entre 'pin' y 'cuentas-de-cobro').
 //   export function seccionesConfiguracionPara(op: Operador | null): readonly { id; texto }[]
-//     Dueño verificado: las 14. Dueño sin verificar y sin cargar (null): sin 'usuarios'. Cajero: sin 'usuarios',
+//     Dueño verificado: las 17. Dueño sin verificar y sin cargar (null): sin 'usuarios'. Cajero: sin 'usuarios',
 //     'facturacion' ni 'tope-anual'.
 //   export function seccionConfiguracionPermitida(partes: readonly string[], op: Operador | null): SeccionConfiguracion
 //     Como seccionConfiguracionDe, pero una sección que el rol no ve cae en 'comercio'.
@@ -22,11 +22,11 @@ describe('seccionesConfiguracionPara', () => {
     const i = SECCIONES_CONFIGURACION.findIndex((s) => s.id === 'usuarios')
     expect(SECCIONES_CONFIGURACION[i].texto).toBe('Usuarios')
     expect(SECCIONES_CONFIGURACION[i - 1].id).toBe('pin')
-    expect(SECCIONES_CONFIGURACION[i + 1].id).toBe('cuentas-de-cobro')
-    expect(SECCIONES_CONFIGURACION).toHaveLength(14)
+    expect(SECCIONES_CONFIGURACION[i + 1].id).toBe('backup')
+    expect(SECCIONES_CONFIGURACION).toHaveLength(17)
   })
 
-  it('Dueño verificado: las 14', () => {
+  it('Dueño verificado: las 17', () => {
     expect(seccionesConfiguracionPara(DUENO_VERIFICADO)).toEqual(SECCIONES_CONFIGURACION)
   })
 
@@ -40,7 +40,7 @@ describe('seccionesConfiguracionPara', () => {
     const v = ids(CAJERO)
     for (const s of ['usuarios', 'facturacion', 'tope-anual']) expect(v).not.toContain(s)
     expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion', 'tope-anual'].includes(s)))
-    expect(v).toHaveLength(11)
+    expect(v).toHaveLength(14)
   })
 })
 
@@ -49,6 +49,12 @@ describe('seccionConfiguracionPermitida', () => {
     expect(seccionConfiguracionPermitida(['facturacion'], CAJERO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['usuarios'], DUENO)).toBe('comercio')
     expect(seccionConfiguracionPermitida(['no-existe'], DUENO_VERIFICADO)).toBe('comercio')
+  })
+  it('el enlace viejo «opciones» entra por Caja y teclas, también para el Cajero', () => {
+    expect(seccionConfiguracionPermitida(['opciones'], CAJERO)).toBe('caja-y-teclas')
+  })
+  it('las secciones nuevas las ve también el Cajero (lo que veía en Opciones)', () => {
+    for (const s of ['fiado', 'precios-y-stock', 'asistente-e-ia', 'diagnostico']) expect(ids(CAJERO)).toContain(s)
   })
   it('una permitida se respeta', () => {
     expect(seccionConfiguracionPermitida(['usuarios'], DUENO_VERIFICADO)).toBe('usuarios')

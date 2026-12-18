@@ -126,7 +126,7 @@ test.describe('gestión: marco y navegación', () => {
 const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios')
 
 test.describe('gestión: Configuración por secciones', () => {
-  test('13 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
+  test('16 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)

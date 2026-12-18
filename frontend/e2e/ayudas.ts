@@ -762,37 +762,44 @@ export type SeccionConfiguracionE2E =
   | 'comercio'
   | 'impresora'
   | 'impresion'
+  | 'balanza'
   | 'caja-y-teclas'
   | 'genericos'
-  | 'balanza'
-  | 'pin'
-  | 'usuarios'
+  | 'fiado'
+  | 'precios-y-stock'
   | 'cuentas-de-cobro'
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'pin'
+  | 'usuarios'
   | 'backup'
-  | 'opciones'
+  | 'asistente-e-ia'
+  | 'diagnostico'
 
 /**
- * Las 14 secciones de Configuración (decisión 3 y T-PC4-02), en el orden del menú; «Usuarios» solo la ve el Dueño verificado. `region`: nombre accesible de la región
- * que muestra HOY esa sección (el carril C puede cambiarlo; si lo cambia, actualiza esta tabla en serie).
+ * Las 17 secciones de Configuración (T-DIS-10: cuatro grupos, «Opciones» repartida), en el orden del menú; «Usuarios» solo la ve el Dueño verificado.
+ * `region`: nombre accesible de la región que muestra HOY esa sección. Las llaves de «Caja y teclas» y «Cuentas de cobro» van en tarjetas
+ * (`flags-caja`, `flags-cobros`) dentro de esas secciones.
  */
 export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
   { id: 'comercio', texto: 'Comercio', region: 'Datos del comercio' },
   { id: 'impresora', texto: 'Impresora', region: 'Impresora' },
   { id: 'impresion', texto: 'Impresión', region: 'Impresión' },
+  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
-  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
-  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
-  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
+  { id: 'fiado', texto: 'Fiado', region: 'Fiado' },
+  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Precios y stock' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
   { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
+  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
+  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
   { id: 'backup', texto: 'Backup', region: 'Backup' },
-  { id: 'opciones', texto: 'Opciones', region: 'Opciones' },
+  { id: 'asistente-e-ia', texto: 'Asistente e IA', region: 'Asistente e IA' },
+  { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },
 ]
 
 /** Barra lateral de gestión. */
