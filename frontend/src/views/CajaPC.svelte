@@ -50,6 +50,7 @@
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalInformeControl from '../components/ModalInformeControl.svelte'
   import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
+  import ModalAsistente from '../components/asistente/ModalAsistente.svelte'
   import { hrefSeccionConfiguracion } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -201,6 +202,7 @@
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalAsistenteRef: { confirmar(): void | Promise<void> } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -650,6 +652,7 @@
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informeControl': return modales.cerrarInformeControl()
       case 'rentabilidad': return modales.cerrarRentabilidad()
+      case 'asistente': return modales.cerrarAsistente()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -677,6 +680,12 @@
     window.location.hash = hrefSeccionConfiguracion('cuentas-de-cobro')
   }
 
+  // T-PC5-10: «Ir a Configuración» del Asistente cierra el modal y lleva a Opciones (no hay sección de la IA; ver ESTADO.md).
+  function irAConfiguracionDesdeAsistente(): void {
+    modales.cerrarAsistente()
+    window.location.hash = hrefSeccionConfiguracion('opciones')
+  }
+
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
@@ -686,6 +695,7 @@
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informeControl': return await modalInformeControlRef?.confirmar()
       case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
+      case 'asistente': return await modalAsistenteRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -852,6 +862,8 @@
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
         // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
+        // T-PC5-10 (RF-82, RN-24, HU-23): sin tecla; solo Dueño; no necesita turno.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'asistente', texto: 'Asistente', deshabilitado: false, onElegir: () => modales.abrirAsistente() }]),
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
         { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
       ],
@@ -1516,6 +1528,10 @@
     onCerrar={modales.cerrarRentabilidad}
     onCargarComisiones={cargarComisionesDesdeRentabilidad}
   />
+{/if}
+
+{#if modales.asistenteAbierto}
+  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}

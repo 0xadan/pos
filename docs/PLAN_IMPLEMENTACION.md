@@ -216,7 +216,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-16.
 - [x] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
   *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
-- [ ] **T-PC5-10 Asistente IA: consultas.** *(cerrada salvo [Frontend]: backend listo, falta el modal «Asistente»)* Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
+- [x] **T-PC5-10 Asistente IA: consultas.** Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
   *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.
 - [ ] **T-PC5-11 Búsqueda tolerante y sinónimos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de sinónimos)* RF-87.
   *Acepta:* CP-64, CP-65 y los escenarios `@PC-5` de HU-01.
