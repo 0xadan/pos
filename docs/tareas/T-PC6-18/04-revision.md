@@ -1,6 +1,6 @@
 # Revisión — T-PC6-18 Carteles de ofertas con los modelos del Dueño
 
-Revisores: alcance, datos, dinero, pruebas, seguridad
+Revisores: alcance, datos, dinero, pruebas, seguridad, caja, disenador
 
 Ronda 1 (2026-12-16), sobre `git diff $(git merge-base HEAD main)..7e8fcbc` (más el reintento de una oferta vencida, que ahora devuelve `oferta_no_imprimible` como dice el contrato). Sin BLOQUEANTES. Dos IMPORTANTES (dinero y pruebas), corregidos en la ronda 1 de correcciones.
 
@@ -35,3 +35,8 @@ Ronda 1 (2026-12-16), sobre `git diff $(git merge-base HEAD main)..7e8fcbc` (má
 - MENOR: el PDF lee el cuerpo antes de validar `por_hoja`. → **Aceptado** (acotado a 28 MiB y 15 s).
 - MENOR: prueba de bomba de descompresión. → Ya cubierta: `TestRaster_*` rechaza por `DecodeConfig` antes de `png.Decode`.
 - MENOR: fallo de lectura no de tamaño se informa como PNG inválido. → **Aceptado** (no filtra detalles).
+
+## Pantalla (modo frontend, 2026-12-18)
+- revisor-alcance: sin bloqueantes. MENORES aceptados: «ayer HH:MM» en la hora de la fila (viene del dibujo de Impresos) y vacíos «No hay carteles impresos/descartados.»; Vacia y Error comparten prueba (los dos estados verificados en ella).
+- revisor-caja: sin bloqueantes. MEDIO: Enter sobre un botón de «Carteles» no hacía nada. → **Corregido**: `confirmar()` activa el botón enfocado; prueba `Enter sobre «Descartar»`. BAJO: foco al pasar a «Carteles» queda en la pestaña elegida (sin cambio).
+- disenador (`comparacion.md`): 9 diferencias; 7 corregidas, 2 menores aceptadas, 3 para el Dueño.

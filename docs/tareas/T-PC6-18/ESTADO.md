@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] y [Persona] |
-| Próximo paso | [Frontend] pantalla en T-PC5-03 (FRONTEND-PENDIENTE.md); [Persona] primera impresión real en la TM-T20II |
+| Fase actual | F7 — cerrada salvo [Persona] |
+| Próximo paso | [Persona] primera impresión real en la TM-T20II |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-16; abogado del diablo: 11 hallazgos aplicados en «Cambios de la Parada 1»; 6 precisiones de la 2.ª vuelta aplicadas) |
 | Números | propuesta 0045 (reservada); ADR 0068 (ya existe, se completa en F6); migración provisoria 0055 (`0055_carteles_contenido_neto`); CP nuevo de 0043 = CP-73 |
 | Commit base | 0efa0f42ac69b6e72869ded7ebf68facea5f47ca |
 | Etapa | PC-6 |
 | Marcas | Propuestas 0043 y 0045 aplicadas al maestro (v3.12). [Persona]: primera impresión real del cartel (con T-PC5-03) |
-| Modo | backend (nivel 4, autonomia.json) |
+| Modo | backend, y frontend para la pantalla (nivel 4, autonomia.json) |
 | Riesgo | alto (migración e importes en `shared/dinero`) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 18 artboards, ../pos-rediseno/bocetos/T-PC6-18/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-pruebas, revisor-seguridad |
@@ -38,3 +38,4 @@
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F5 | make test (105 Go, 3669 Vitest, 71 Python), make lint, make test-e2e entera 463 OK, guardarraíles 0/0, trazabilidad 1/1 |
 | 2026-12-16 | Claude Code (`claude`, `documentador`) | F6 | CHANGELOG, ADR 0068, CLAUDE.md, skill escpos, ideas, FRONTEND-PENDIENTE, 06-cierre |
 | 2026-12-16 | Claude Code (`claude`, Dueño delegado) | F7 | Parada 2: APROBADO; mensajes extra del PDF aceptados. Cierre `salvo [Frontend]` y `[Persona]`, sin tildar |
+| 2026-12-18 | Claude Code (`claude`, carril `c2`) | F3–F7 pantalla | Retomada: ficha con contenido neto y cola de Alt+E; revisores alcance y caja, disenador (7 de 9 corregidos); e2e 25/25 + 20/20; Dueño delegado: ver cierre |

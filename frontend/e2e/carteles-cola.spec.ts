@@ -279,6 +279,19 @@ test('Lector: con la pestaña Carteles la lectura se ignora con error y Enter y 
   for (const e of (await (await page.request.get('/api/etiquetas?estado=PENDIENTE')).json()) as Array<{ id: number }>) await page.request.post(`/api/etiquetas/${e.id}/descartar`, con({}))
 })
 
+// RF-16: con el foco en un botón de «Carteles», Enter lo activa como el espacio.
+test('Enter sobre «Descartar» de un cartel lo descarta', async ({ page }) => {
+  const { llamadas } = await simular(page, { PENDIENTE: [cartel(1, 'Fideos Matarazzo', 2)], IMPRESA: [], DESCARTADA: [] })
+  await abrirCaja(page)
+  await abrirAltE(page)
+  await irACarteles(page)
+  await filas(page).nth(0).getByTestId('cartel-descartar').focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => llamadas).toEqual(['descartar:1'])
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+})
+
 // RN-21: el Cajero ve la cola de etiquetas de siempre, sin pestañas ni título nuevo; GET /api/carteles le da 403.
 test('Cajero: sin pestañas ni título nuevo', async ({ page }) => {
   await abrirEmparejada(page)

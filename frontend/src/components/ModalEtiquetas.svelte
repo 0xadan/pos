@@ -52,7 +52,12 @@
   }
 
   export async function confirmar(): Promise<void> {
-    if (!enEtiquetas) return
+    if (!enEtiquetas) {
+      // En «Carteles» Enter activa el botón enfocado (pestaña, chip, Reintentar, Descartar), como el espacio.
+      const f = document.activeElement
+      if (f instanceof HTMLButtonElement && !f.disabled) f.click()
+      return
+    }
     await cola?.confirmarEnter()
     cola?.enfocarCampo()
   }
@@ -86,10 +91,30 @@
   })
 </script>
 
+  {#snippet pieEtiquetas()}
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-secundario"
+      disabled={ocupada || nTildadas === 0}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void cola?.quitarTildadas().then(() => cola?.enfocarCampo())}>Quitar de la lista</button
+    >
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-primario"
+      disabled={ocupada || nTildadas === 0}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void cola?.imprimirTildadas().then(() => cola?.enfocarCampo())}>{textoImprimirEtiquetas(nTildadas)}</button
+    >
+{/snippet}
+
 <MarcoModal
   titulo={esDueno ? 'Etiquetas y carteles' : 'Etiquetas pendientes'}
   idTitulo="titulo-etiquetas"
   {onCerrar}
+  pie={enEtiquetas ? pieEtiquetas : undefined}
   tamano={esDueno ? 'h-[38.75em] max-w-[51.25em]' : 'h-[35em] max-w-[51.25em]'}
   testid="modal-etiquetas"
 >
@@ -104,24 +129,4 @@
       <ColaCarteles {cartelesApi} alCambiar={(n) => (nCarteles = n)} />
     </div>
   {/if}
-  {#snippet pie()}
-    {#if enEtiquetas}
-      <button
-        type="button"
-        tabindex="-1"
-        class="boton-secundario"
-        disabled={ocupada || nTildadas === 0}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={() => void cola?.quitarTildadas().then(() => cola?.enfocarCampo())}>Quitar de la lista</button
-      >
-      <button
-        type="button"
-        tabindex="-1"
-        class="boton-primario"
-        disabled={ocupada || nTildadas === 0}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={() => void cola?.imprimirTildadas().then(() => cola?.enfocarCampo())}>{textoImprimirEtiquetas(nTildadas)}</button
-      >
-    {/if}
-  {/snippet}
 </MarcoModal>

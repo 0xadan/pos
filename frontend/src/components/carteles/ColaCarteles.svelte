@@ -118,24 +118,24 @@
   <Chips {opciones} elegido={estado} onElegir={(e) => void elegir(e)} etiqueta="Estado de los carteles" testid="carteles-estado" />
 
   {#if aviso}
-    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] font-bold text-aviso-texto" role="alert" data-testid="carteles-aviso">
+    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-[0.9375em] font-bold text-aviso-texto" role="alert" data-testid="carteles-aviso">
       <span class="flex h-[1.75em] w-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso text-[0.9375em] text-white" aria-hidden="true">!</span>
       <span class="flex-1">{aviso}</span>
       <button type="button" class="flex h-[2.5em] w-[2.5em] items-center justify-center rounded-[0.5em] text-[1.25em]" aria-label="Cerrar aviso" onclick={() => (aviso = null)}>×</button>
     </div>
   {/if}
   {#if errorCarga}
-    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.375em] font-bold text-error-texto" role="alert" data-testid="carteles-error">
+    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.375em] text-[0.9375em] font-bold text-error-texto" role="alert" data-testid="carteles-error">
       <span class="flex h-[1.75em] w-[1.75em] shrink-0 items-center justify-center rounded-full bg-error text-[0.8125em] text-white" aria-hidden="true">✕</span>
       <span class="flex-1">{MENSAJE_COLA_ERROR}</span>
-      <button type="button" class="h-[2.75em] rounded-[0.5em] border border-error-texto bg-white px-[0.875em] text-[0.875em] font-bold text-error-texto" onclick={() => void recargar()}>Reintentar</button>
+      <button type="button" class="h-[2.75rem] rounded-[0.5em] border border-error-texto bg-white px-[0.875em] text-[0.875em] font-bold text-error-texto" onclick={() => void recargar()}>Reintentar</button>
     </div>
   {/if}
 
   <ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde bg-white" aria-label="Carteles">
     {#each carteles as c (c.id)}
       {@const acc = accionesFila(c, errores[c.id]?.codigo ?? null)}
-      <li class="flex items-center gap-[0.5em] border-b border-superficie-2 px-[1em] py-[0.625em]" data-testid="cartel-fila" data-estado={c.estado}>
+      <li class="flex min-h-[4.75em] items-center gap-[0.75em] border-b border-superficie-2 px-[1em] py-[0.625em]" data-testid="cartel-fila" data-estado={c.estado}>
         <div class="min-w-0 flex-1">
           <p class="m-0 truncate text-[1.0625em] leading-[1.3]">{c.descripcion}</p>
           <p class="m-0 text-[0.875em] text-tinta-2">{textoDetalleFila(c)}</p>
@@ -143,13 +143,13 @@
             <p class="m-0 text-[0.875em] font-bold text-aviso-texto" data-testid="cartel-pudo-salir">! {AVISO_PUDO_SALIR}</p>
           {/if}
           {#if errores[c.id]}
-            <p class="m-0 text-[0.875em] font-bold text-error-texto" role="alert" data-testid="cartel-error">✕ {errores[c.id].mensaje}</p>
+            <p class="m-0 text-[0.875em] font-bold text-error" role="alert" data-testid="cartel-error">✕ {errores[c.id].mensaje}</p>
           {/if}
         </div>
         {#if c.estado === 'IMPRESA'}
-          <span class="rounded-[0.5em] bg-exito-fondo px-[0.625em] py-[0.25em] text-[0.875em] font-bold text-exito-texto">✓ Impreso</span>
+          <span class="inline-flex items-center gap-[0.375em] rounded-[0.5em] bg-exito-fondo px-[0.75em] py-[0.25em] text-[0.9375em] font-bold text-exito-texto"><span aria-hidden="true">✓</span> Impreso</span>
         {:else if c.estado === 'DESCARTADA'}
-          <span class="rounded-[0.5em] bg-superficie-2 px-[0.625em] py-[0.25em] text-[0.875em] font-bold text-tinta-suave">Descartado</span>
+          <span class="rounded-[0.5em] bg-superficie-2 px-[0.75em] py-[0.25em] text-[0.9375em] font-bold text-tinta-suave">Descartado</span>
         {:else}
           {#if acc.reintentar}
             <button type="button" class="boton-secundario font-bold" disabled={trabajando !== null} data-testid="cartel-reintentar" onclick={() => void reintentar(c)}>Reintentar</button>
