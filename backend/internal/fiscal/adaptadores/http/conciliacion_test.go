@@ -3,8 +3,9 @@
 // Contrato (importes *_centavos; solo lectura de la base local; errores {"error":{"codigo","mensaje"}}):
 //
 //	GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=11 dígitos] -> 200 {"mes","cuit","aclaracion_tope","cuits":[...],
-//	    "inconsistencias":[{"tipo","cuit","fecha","detalle","monto_centavos","monto_comprobante_centavos","acciones":[...],"pantalla",...ids}],
-//	    "facturado_en_otro_mes":[],"notas_credito":[],"devoluciones":[],"ultima_consulta_cuentas":[]}  (listas nunca null)
+//	    "inconsistencias":[{"tipo","cuit","fecha","detalle","monto_centavos","monto_comprobante_centavos","acciones":[...],"pantalla",...ids,"venta_numero"?}],
+//	    "facturado_en_otro_mes":[],"notas_credito":[],"devoluciones":[{"id","venta_id","venta_numero","cuit","fecha_hora","monto_centavos",
+//	    "digital_devuelto_centavos","pago_facturado","notas_credito","nota_credito_estado":null|"con_cae"|"en_tramite"|"trabada"}],"ultima_consulta_cuentas":[]}  (listas nunca null)
 //	GET /api/fiscal/exportacion/comprobantes?mes=&cuit= -> 200 text/csv ; GET /api/fiscal/exportacion/paquete?mes=[&cuit=] -> 200 application/zip
 //	Errores: 400 datos_invalidos (mes o CUIT mal formados, o CSV sin CUIT), 401 sin sesión.
 package http_test
@@ -120,5 +121,75 @@ func TestConciliacion_HTTP_NCTrabada(t *testing.T) {
 		if _, ok := i["nota_credito"]; ok && i["comprobante_id"] != float64(nc) {
 			t.Errorf("nota_credito en una inconsistencia que no es de NC: %v", i)
 		}
+	}
+}
+
+// HU-12 RF-89 (T-PC5-08, tanda 0): cada devolución trae "nota_credito_estado" (null sin NC; "trabada" con la NC rechazada) y
+// "venta_numero" (el ticket); la inconsistencia con venta trae "venta_numero" y la de un cobro recibido no.
+func TestConciliacion_HTTP_DevolucionEstadoNC(t *testing.T) {
+	a := nuevaAPIConc(t)
+	f := a.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 120_000})
+	a.Facturar(f, 1)
+	var venta, ticket int64
+	if err := a.Base.Lector().QueryRowContext(t.Context(), `SELECT v.id, v.numero_ticket FROM comprobante_fiscal c JOIN venta v ON v.id = c.venta_id WHERE c.id = ?`, f).Scan(&venta, &ticket); err != nil || ticket == 0 {
+		t.Fatalf("venta del comprobante: %d, %v", ticket, err)
+	}
+	fh := "2026-12-10T15:00:00.000Z"
+	nuevaDev := func(monto int64) int64 {
+		a.SQL(`INSERT INTO devolucion (venta_id, tipo, usuario_id, motivo, total, monto_centavos, fecha_hora, created_at)
+			VALUES (?, 'VENTA', ?, 'Devuelve', 0, ?, ?, ?)`, venta, a.Dueno, monto, fh, fh)
+		var id int64
+		a.Base.Lector().QueryRowContext(t.Context(), `SELECT max(id) FROM devolucion`).Scan(&id)
+		return id
+	}
+	sinNC := nuevaDev(10_000)
+	conNC := nuevaDev(50_000)
+	nc := a.NuevaNC(f, 50_000)
+	a.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
+	a.SQL(`INSERT INTO devolucion_nc (devolucion_id, comprobante_id, nota_credito_id, monto_centavos, created_at) VALUES (?, ?, ?, 50000, ?)`, conNC, f, nc, fh)
+	a.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at)
+		VALUES (?, 'mp:9', 70000, ?, 'TRANSFERENCIA_CVU', 'ARevisar', ?)`, a.CuentaCobro(fiscaltest.CuitA), fh, fh)
+
+	r := a.get("/api/fiscal/conciliacion?mes=2026-12").quiere(t, http.StatusOK)
+	var out struct {
+		Inconsistencias []map[string]any `json:"inconsistencias"`
+		Devoluciones    []map[string]any `json:"devoluciones"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &out); err != nil {
+		t.Fatalf("JSON %s: %v", r.cuerpo, err)
+	}
+	if len(out.Devoluciones) != 2 {
+		t.Fatalf("devoluciones = %s; quiero 2", r.cuerpo)
+	}
+	for _, d := range out.Devoluciones {
+		est, ok := d["nota_credito_estado"]
+		if !ok {
+			t.Fatalf("falta la clave nota_credito_estado: %v", d)
+		}
+		quiero := any(nil)
+		if d["id"] == float64(conNC) {
+			quiero = "trabada"
+		}
+		if d["id"] != float64(sinNC) && d["id"] != float64(conNC) || est != quiero || d["venta_numero"] != float64(ticket) {
+			t.Errorf("devolución %v: estado %v, venta_numero %v; quiero %v y %d", d["id"], est, d["venta_numero"], quiero, ticket)
+		}
+	}
+	vistas := 0
+	for _, i := range out.Inconsistencias {
+		switch {
+		case i["tipo"] == "cobro_sin_factura":
+			vistas++
+			if _, ok := i["venta_numero"]; ok {
+				t.Errorf("venta_numero en un cobro recibido: %v", i)
+			}
+		case i["venta_id"] == float64(venta):
+			vistas++
+			if i["venta_numero"] != float64(ticket) {
+				t.Errorf("venta_numero = %v; quiero %d: %v", i["venta_numero"], ticket, i)
+			}
+		}
+	}
+	if vistas < 2 {
+		t.Errorf("inconsistencias = %s; quiero la de un cobro y alguna con venta", r.cuerpo)
 	}
 }

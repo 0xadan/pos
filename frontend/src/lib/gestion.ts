@@ -4,7 +4,7 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'configuracion'
 
 /** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion' o 'ofertas' (ámbar: pendientes / bajo el piso). */
 export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas'
@@ -25,6 +25,7 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'compras', texto: 'Compras', href: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', contador: 'cobros' },
   { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente', contador: 'facturacion' },
+  { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' },
   { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
 ]
 
@@ -53,7 +54,7 @@ export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string |
 
 /** Adónde vuelve «Esc»: de una subpantalla a su lista; de la lista (o de Configuración) a la caja. */
 export function hashAlVolver(pantalla: PantallaGestion, partes: readonly string[]): string {
-  if (pantalla !== 'configuracion' && partes.length > 0) return hrefGestion(pantalla)
+  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && partes.length > 0) return hrefGestion(pantalla)
   return '#/'
 }
 
@@ -143,10 +144,10 @@ export function hrefSeccionConfiguracion(id: SeccionConfiguracion): string {
 /** Rol del operador para la gestión; null = todavía no cargó (se ve todo, el backend igual valida). */
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
-/** Pantallas vedadas al Cajero (RN-21): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas']
+/** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
+const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion']
 
-/** Barra de gestión sin «Compras» ni «Ofertas» para el Cajero (RN-21). */
+/** Barra de gestión sin «Compras», «Ofertas» ni «Conciliación» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
   return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
 }

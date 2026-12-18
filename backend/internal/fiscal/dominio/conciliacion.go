@@ -134,6 +134,11 @@ type DevolucionConc struct {
 	Monto, DigitalDevuelto dinero.Centavos
 	Facturada              bool // algún pago digital devuelto tenía comprobante con CAE
 	NotasDeCredito         int
+	// NCs: las Notas de Crédito de la devolución (con su estado y su alta); de ellas sale EstadoNC.
+	NCs []ComprobanteConc
+	// EstadoNC lo completa Conciliar: "" sin NC, o "con_cae", "en_tramite" o "trabada" (gana la peor).
+	EstadoNC    string
+	VentaNumero int64 // numero_ticket de la venta; lo completa Conciliar
 	// Tramos: lo devuelto por cada medio digital, juzgado contra las facturas de los pagos de ese medio (H15 de PC-5).
 	Tramos []TramoDevolucion
 }
@@ -187,6 +192,8 @@ type EntradaConciliacion struct {
 	Consultas    []ConsultaCuenta
 	// NCSinCAE: las NC nacidas en el mes que siguen PendienteCAE o RechazadaARCA (H16 de PC-5).
 	NCSinCAE []NCConc
+	// NumerosVenta: numero_ticket por id de venta, de las ventas que nombran las inconsistencias y las devoluciones.
+	NumerosVenta map[int64]int64
 }
 
 // NCConc es una Nota de Crédito con la devolución que la originó (0 si anula un cobro recibido, ADR 0048).
@@ -198,6 +205,7 @@ type NCConc struct {
 // Referencia dice de qué nace una inconsistencia.
 type Referencia struct {
 	PagoID, VentaID, CobroRecibidoID, ComprobanteID, DevolucionID int64
+	VentaNumero                                                   int64 // numero_ticket de VentaID (0 sin venta)
 }
 
 // Inconsistencia es un caso para revisar, con la acción sugerida y la pantalla que ya existe para resolverlo.
@@ -261,6 +269,28 @@ func conCAEEstado(estado string) bool {
 func pendienteVencido(c ComprobanteConc, ahora time.Time) bool {
 	t, err := time.Parse("2006-01-02T15:04:05.000Z", c.Creado)
 	return err == nil && c.Estado == "PendienteCAE" && ahora.Sub(t) > HorasPendienteVencido*time.Hour
+}
+
+// estadoNCDevolucion resume las NC de una devolución (RF-89, HU-12): "" sin NC; si hay varias gana la peor,
+// trabada (RechazadaARCA, o PendienteCAE de más de 24 h) > en_tramite (PendienteCAE) > con_cae (con CAE).
+func estadoNCDevolucion(ncs []ComprobanteConc, ahora time.Time) string {
+	rango := map[string]int{"": 0, "con_cae": 1, "en_tramite": 2, "trabada": 3}
+	peor := ""
+	for _, n := range ncs {
+		e := ""
+		switch {
+		case n.Estado == string(RechazadaARCA) || pendienteVencido(n, ahora):
+			e = "trabada"
+		case n.Estado == string(PendienteCAE):
+			e = "en_tramite"
+		case n.ConCAE():
+			e = "con_cae"
+		}
+		if rango[e] > rango[peor] {
+			peor = e
+		}
+	}
+	return peor
 }
 
 // juzgar devuelve la inconsistencia de un origen (pago o cobro) según su comprobante, o nil. esperado es lo que tiene que
@@ -332,7 +362,7 @@ func juzgar(inc Inconsistencia, esperado dinero.Centavos, cs []ComprobanteConc, 
 // Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
 func Conciliar(e EntradaConciliacion) Resultado {
 	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
-		Devoluciones: e.Devoluciones, Consultas: e.Consultas}
+		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas}
 	tot := map[string]*TotalesCuit{}
 	de := func(cuit string) *TotalesCuit {
 		if tot[cuit] == nil {
@@ -349,6 +379,10 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		porCobro[c.CobroRecibidoID] = append(porCobro[c.CobroRecibidoID], c)
 	}
 	ahora := e.Ahora.UTC()
+	for i := range r.Devoluciones {
+		r.Devoluciones[i].EstadoNC = estadoNCDevolucion(r.Devoluciones[i].NCs, ahora)
+		r.Devoluciones[i].VentaNumero = e.NumerosVenta[r.Devoluciones[i].VentaID]
+	}
 
 	for _, p := range e.Pagos {
 		if !esDigital(p.Medio) {
@@ -441,6 +475,10 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			continue
 		}
 		r.Inconsistencias = append(r.Inconsistencias, inc)
+	}
+
+	for i := range r.Inconsistencias {
+		r.Inconsistencias[i].Ref.VentaNumero = e.NumerosVenta[r.Inconsistencias[i].Ref.VentaID]
 	}
 
 	for _, c := range e.ConCAE {
