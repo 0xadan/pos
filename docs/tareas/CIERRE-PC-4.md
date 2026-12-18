@@ -25,3 +25,26 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 
 ## Confirmación del Dueño delegado
 **VEREDICTO: APROBADO** (Dueño delegado, 2026-12-15). Corrió H1, H15 y H2 en el cierre, verificó la migración 0040 en `main` y el historial del maestro (solo propuestas aprobadas, v3.9). R1, R2 e I-menores diferidos con condición en `docs/ideas.md`. Tag `backend-pc-4` sobre el commit de este cierre. Falta el OK del Dueño real.
+
+
+---
+
+# Cierre completo de PC-4 con pantallas (2026-12-18)
+
+## En corto
+- Las pantallas de PC-4 ya están programadas: el cierre se rehízo entero (auditoría, cajero simulado, rendimiento, `make test`, `make lint` y la e2e entera).
+- Quedó corregido el único hallazgo importante de la auditoría (H16): un Cajero que cambia el límite de fiado de un cliente ve ahora la ventana del PIN del Dueño.
+- Falta decidir tuyo: el panel «PIN del Dueño» del cobro con fiado sobre el límite no tiene teclado en pantalla (solo se puede con teclado físico). Es pantalla de cobro, y el diseño del cobro lo aprobás vos.
+- **Sin tag `etapa-pc-4`:** el CI de GitHub no arranca por facturación de la cuenta (no es código); por tu orden no se pone el tag sin CI. Con el CI andando: `git tag -a etapa-pc-4 -m "Cierre de PC-4"` sobre el commit de este cierre.
+- Siguen tuyos los pasos [Persona]: T-PC4-03 (app de Google Cloud), T-PC4-06 (dos semanas sin StarPOS) y T-PC3-10.
+
+## Resultado
+- Trazabilidad PC-4: 19/19 RF/RN cubiertos. Tareas: 6/7 tildadas (T-PC4-03 `cerrada salvo [Persona]`).
+- `make test` ✅ (Go, Vitest, instalación y kit de agentes) y `make lint` ✅ (svelte-check 1390 archivos, 0 errores y 0 avisos), `make test-frontend` ✅ tras el arreglo.
+- `make test-e2e` entera: 1ª corrida 575 pasan y 2 fallan (`publicar.spec.ts:232` y `caja-pesables-foto.spec.ts:116`, intermitentes ya anotadas); cada una pasa sola (6/6 y 5/5). Con el arreglo de H16 se sumó una spec (`operador-cajero` 9/9).
+- Auditoría (`AUDITORIA-PC-4.md`, H16–H22): 0 bloqueantes; H16 importante corregido; H20 corregido en los ADR 0051/0052; H17–H19, H21 y H22 menores quedan anotados. Dos decisiones del Dueño siguen abiertas (H22: avisos de salud a mitad del turno y un Z sin Drive).
+- Cajero simulado: 0 bloqueantes. Importante: PIN del cobro sin teclado en pantalla (ADR 0028) → al Dueño (cobro). Menores: la cancelación de ticket no entra en el informe de control (¿es lo querido?), texto «El descuento pide el PIN del Dueño» con el Dueño ya verificado, sin aviso con una etiqueta de balanza de $99.999, y sin teclado en pantalla en el conteo de billetes.
+- Rendimiento (`RENDIMIENTO-PC-4.md`): sin bloqueantes; escaneo 7,5 ms, búsqueda 15 ms, arranque ~100 ms, reposo 32 MB. R1 cerrado (13 ms). R2 (`ListarDeudores`) sigue sin paginar: 51 ms con 8.000 filas, 484 ms con 100.000: sigue diferido con su condición. N1: pico de 72 MB al emparejar con el PIN (Argon2id), bajo 100 MB.
+
+## Confirmación del Dueño delegado
+(pendiente: ver más abajo)

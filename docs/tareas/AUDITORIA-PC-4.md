@@ -80,3 +80,7 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 1 IMPORTANTE · 6 MENOR)
 3. **H22 (a, b)** Decisión del Dueño: avisos de salud a mitad del turno y Z sin Drive. *Chico.*
 4. **H19** Fechas en `lib/fecha.ts`, códigos de PIN únicos y vector `wa.me` compartido. *Chico.*
 5. **H18 + H20 + H22 (d)** Código muerto, estados de los ADR, «Almacén» en CLAUDE.md y nombres de las variables de captura. *Chico.*
+
+### Cajero simulado en el cierre (2026-12-18)
+- IMPORTANTE (diferido al Dueño, es pantalla de cobro): el panel `cobro-pin` del fiado sobre el límite no tiene teclado numérico en pantalla (ADR 0028); el cambio de operador sí. Hay que dibujarlo con el diseño del cobro.
+- MENOR: cancelar un ticket con artículos no figura en el informe de control (se audita como `TICKET_CANCELADO`); texto «El descuento pide el PIN del Dueño» con el Dueño verificado; etiqueta de balanza con importe 99999 sin aviso; conteo de billetes sin teclado en pantalla.
