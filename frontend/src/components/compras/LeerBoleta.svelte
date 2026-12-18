@@ -6,7 +6,7 @@
   // confirma (tanda 3): un solo pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su
   // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
   // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
   import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
@@ -84,7 +84,9 @@
 
   // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.
   $effect(() => {
-    if (lecturaId !== null) void abrirLectura(boletaApi, lecturaId)
+    const id = lecturaId
+    // Solo depende de la ruta: al guardar, el store se vacía y no tiene que volver a pedir la lectura.
+    if (id !== null) untrack(() => void abrirLectura(boletaApi, id))
   })
 
   // La compra ya se guardó: se navega a ella (si la pantalla no estaba, se ve al volver).

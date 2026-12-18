@@ -216,8 +216,11 @@
           onchange={() => alternar(e.id)}
           onfocus={() => (enFoco = e.id)}
         />
-        <span class="min-w-0 flex-1 truncate text-[1.0625em]">{nombreEtiqueta(e)}{#if variante === 'gestion' && e.precioAnteriorCentavos == null}<span class="text-[0.8824em] text-tinta-2">&nbsp;· {textoMotivo(e.motivo)}</span>{/if}</span>
-        {#if e.precioAnteriorCentavos != null}
+        <span class="flex min-w-0 flex-1 flex-col text-[1.0625em] leading-[normal]">
+          <span class="truncate">{nombreEtiqueta(e)}{#if variante === 'gestion' && e.precioAnteriorCentavos == null}<span class="text-[0.8824em] text-tinta-2">&nbsp;· {textoMotivo(e.motivo)}</span>{/if}</span>
+          {#if e.origen === 'ASISTENTE'}<span class="truncate text-[0.8235em] text-tinta-2" data-testid="etiqueta-armada-asistente">La armó el asistente</span>{/if}
+        </span>
+        {#if e.precioAnteriorCentavos != null && e.origen !== 'ASISTENTE'}
           <span class="num text-[0.875em] text-tinta-2 line-through">{formatearPantalla(e.precioAnteriorCentavos)}</span>
         {/if}
         <span class="num w-[5.5556em] shrink-0 text-right text-[1.125em] font-bold">
