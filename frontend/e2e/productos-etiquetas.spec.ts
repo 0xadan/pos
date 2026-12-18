@@ -333,7 +333,7 @@ test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y E
   // RF-13, CP-74: dar de alta la Soda dejó su etiqueta pendiente; se descarta para probar
   // que la lectura la agrega a la cola (si ya estuviera pendiente, no sumaría una fila).
   for (const e of (await etiquetasPendientesAPI(page)).filter((x) => x.nombre === SODA.nombre)) {
-    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`)).status()).toBe(204)
+    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
   }
   const antes = await etiquetasPendientesAPI(page)
   expect(antes.length).toBeGreaterThanOrEqual(2) // las del aumento
