@@ -3,7 +3,7 @@
   // la conversación a la derecha, el campo «Consulta» en el pie y el cupo en la cabecera. Toda regla la valida el
   // backend; acá solo se dibuja lo que informa `crearAsistente`. Modo MODAL 'ignorar' (lo maneja la caja): una
   // ráfaga del lector no escribe en el campo. Cerrar el modal no cancela la consulta. Diseño: docs/tareas/T-PC5-10/diseno.md.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { textoCupo } from '../../lib/asistente'
   import { crearClienteAsistente } from '../../lib/asistenteApi'
   import { crearClienteBoleta } from '../../lib/boletaApi'
@@ -90,6 +90,11 @@
   const verCupo = $derived(e.noDisponible === null && e.cupo !== null && !e.cupoCerrado && e.fase !== 'cargando')
   const textoDeCupo = $derived(e.cupo ? textoCupo(e.cupo.usados, e.cupo.total) : '')
   const sinDatosDeUsuario = $derived(e.noDisponible?.motivo === 'sin_verificar')
+
+  /** Al cerrar «Ver imagen» o «Cartel» el foco vuelve al asistente: sin foco, Enter enviaría la pregunta. */
+  function volverAlDialogo(): void {
+    void tick().then(() => dialogo?.focus())
+  }
 
   /** Enter (lo reparte la caja): con el foco en un botón del modal, lo activa; en el campo (o sin foco), envía. */
   export function confirmar(): void {
@@ -190,8 +195,8 @@
 </MarcoModal>
 
 {#if publicandoDe !== null}
-  <ModalPublicar ofertaId={publicandoDe} onCerrar={() => (publicandoDe = null)} />
+  <ModalPublicar ofertaId={publicandoDe} onCerrar={() => { publicandoDe = null; volverAlDialogo() }} />
 {/if}
 {#if cartelDe !== null}
-  <ModalCartel api={carteles} ofertaId={cartelDe} alCerrar={() => (cartelDe = null)} />
+  <ModalCartel api={carteles} ofertaId={cartelDe} alCerrar={() => { cartelDe = null; volverAlDialogo() }} />
 {/if}

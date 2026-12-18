@@ -270,6 +270,10 @@ describe('TarjetasBorrador (RF-83, tanda 3)', () => {
     expect(texto(h)).toContain('Distribuidora Sur')
     expect(h).not.toMatch(/<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-revisar-compra"/)
   })
+  it('compra sin respuesta de la consulta (red o error): el botón queda activo y la revisión resuelve', () => {
+    const h = render(TarjetaCompra, { props: { borrador: todos[2] as never, proveedor: 'Distribuidora Sur', onRevisarCompra: noop, onVerCompra: noop, onLeerBoleta: noop, onComprobar: noop } }).body
+    expect(h).not.toMatch(/<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-revisar-compra"/)
+  })
   it('pedido que ya había: la aclaración', () => {
     const h = render(TarjetaPedido, { props: { borrador: { tipo: 'PEDIDO', pasoId: 4, pedidoId: 12, yaHabia: true }, onVerPedido: noop } }).body
     expect(texto(h)).toContain('Ya había uno armado')

@@ -43,3 +43,11 @@ Pruebas de mutación (riesgo alto, `04-revision.md`): 6 mutaciones, 0 sobrevivie
 
 ## Veredicto
 **LISTO PARA CERRAR**. Falta solo la parada de cierre del Dueño delegado (Parada 2), según `ESTADO.md`.
+
+
+## Pantalla (modo frontend, 2026-12-18)
+- `make test-frontend` (Vitest 5675 en 240 archivos, eslint, svelte-check): verde.
+- `make test` (Go + Vitest + Python 77) y `make lint`: verdes.
+- `make test-e2e` de las specs afectadas (`asistente-borradores`, `asistente`, `asistente-diseno`, `compras-boleta`, `compras`, `productos-etiquetas`, `ofertas`, `caja-ofertas`, `gestion-revision`): 84 pasaron, 1 salteada. `asistente-borradores` + `asistente` repetidas después de las últimas correcciones: 10/10 (una corrida intermedia mostró 1 falla suelta de `asistente.spec.ts` que no se repitió en dos corridas siguientes).
+- HU-23 @PC-6 de punta a punta (adjuntar, «Cargala», «A revisar», revisar, guardar, «✓ Cargada», «Ver compra»), CP-54 visual, marcas «La armó el asistente» y CP-56.
+- Comparación con el lienzo: no se sacaron capturas de la app en esta corrida; el revisor de caja y el de alcance contrastaron los componentes con `diseno.md` y los 25 artboards (`../pos-rediseno/bocetos/T-PC6-09/render/`). Desvíos conocidos en `06-cierre.md`.

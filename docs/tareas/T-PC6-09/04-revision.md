@@ -1,6 +1,6 @@
 # Revisión — T-PC6-09 Asistente IA: borradores
 
-Revisores: alcance, datos, seguridad, dinero, pruebas
+Revisores: alcance, datos, seguridad, dinero, pruebas, caja
 
 Ronda 1 (2026-12-16), sobre `git diff 56f8e61..c62c5fd`. Sin BLOQUEANTES. Dos IMPORTANTES, corregidos en la ronda 1 de correcciones.
 
@@ -35,3 +35,18 @@ Ronda 1 (2026-12-16), sobre `git diff 56f8e61..c62c5fd`. Sin BLOQUEANTES. Dos IM
 ## revisor-pruebas (riesgo alto)
 - 6 mutaciones, 0 sobrevivientes: tope por pedido, error genérico con texto hostil, solape sin BORRADOR, `ForzarBajoPiso=true`, etiqueta sin marca de asistente, oferta sin `asistente_paso_id`.
 - MENOR: atomicidad probada con un borrador falso. → **Corregido**: prueba de rollback con servicio real (ver datos).
+
+
+## Pantalla (modo frontend, 2026-12-18)
+### revisor-alcance
+- Sin BLOQUEANTES. Tandas 1 a 5 y la spec según `02b-plan-pantalla.md`; sin teclas nuevas; maestro sin tocar.
+- IMPORTANTE: `CajaPC.svelte` trae `onIr` (`irDesdeAsistente`) y un `volver()` del modal en lugar de «1 prop». → **Anotado** en `ESTADO.md`: lo pide el modal sobre modal (Esc cierra primero «Ver imagen» o «Cartel»).
+- IMPORTANTE: `ESTADO.md` desactualizado. → **Corregido**.
+- MENOR: la marca de la ficha de oferta sin `.first()`. → la spec pasa (la lista ya no está montada).
+### revisor-caja
+- Sin BLOQUEANTES.
+- IMPORTANTE: tarjeta «A revisar» muerta si la consulta de la lectura falla por red o 5xx. → **Corregido**: sin respuesta el botón queda activo (la revisión maneja 404, 410 y 409) y prueba de componente.
+- MENOR: al cerrar «Ver imagen» o «Cartel» el foco quedaba en el body y Enter enviaba la pregunta. → **Corregido** (`volverAlDialogo`).
+- MENOR: `abrirLectura` tira lo editado de otra lectura y vuelve en silencio con `leyendo` activo; una consulta por tarjeta al abrir el historial; altura del pie al aparecer la tira. → **Aceptados** (borde, un pedido a la vez, cosmético).
+- MENOR: el aviso «Cargada» va en rojo con la insignia verde. → **Deliberado**: el dibujo `AsistenteBorradorCompraYaCargada` lo muestra así (aviso de que no se vuelve a cargar).
+- Bug propio hallado por la e2e: al guardar, el store se vaciaba y el `$effect` de la subruta reabría la lectura (409). → **Corregido** con `untrack`; lo cubre HU-23.

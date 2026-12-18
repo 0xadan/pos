@@ -22,7 +22,8 @@
 
   onMount(() => onComprobar(borrador.lecturaId))
 
-  const abierta = $derived(estado?.tipo === 'revisando')
+  // Sin respuesta de la consulta (red o error) la compra se puede abrir igual: la revisión maneja 404, 410 y 409 por su cuenta.
+  const abierta = $derived(estado === undefined || estado.tipo === 'revisando')
   const vence = $derived(estado?.tipo === 'revisando' ? textoVenceEn(estado.venceEn) : estado === undefined ? textoVenceEn(borrador.venceEn) : '')
   const sub = $derived([proveedor, vence].filter((x) => x !== '').join(' · '))
   const botonAviso = 'h-[2.75em] shrink-0 rounded-[0.5em] border border-error-borde bg-white px-[0.875em] font-semibold whitespace-nowrap text-error-texto hover:bg-error-fondo'
