@@ -39,7 +39,7 @@
     mas_usados: 'Más usados',
     pin_intentos_max: 'Intentos de PIN',
     alerta_costo_pb: 'Aviso de cambio de costo',
-    precio_desactualizado_dias: 'Días para precio desactualizado',
+    precio_desactualizado_dias: 'Precio desactualizado (días, de 1 a 365)',
     pendiente_cae_alerta_horas: 'Aviso de CAE pendiente (horas)',
     cert_arca_alerta_dias: 'Aviso de vencimiento del certificado (días)',
     fiado_plazo_dias: 'Plazo de pago del fiado (días)',
@@ -77,6 +77,7 @@
       dias: String(mas.dias),
       busqueda_tolerante: busq.tolerante,
       busqueda_dias: String(busq.dias_mas_vendidos),
+      precio_dias: v.precio_desactualizado_dias === undefined ? '' : String(v.precio_desactualizado_dias),
       plazo: v.fiado_plazo_dias === undefined ? '' : String(v.fiado_plazo_dias),
     }
   }
@@ -88,6 +89,8 @@
   let errorPlazo = $state('')
   // T-PC5-11 (RF-87, ConfigOpcionesBusquedaError): el error de rango va bajo su campo.
   let errorBusqueda = $state('')
+  // T-PC6-05 (RF-45, HU-15, ConfigOpcionesPrecioError): ídem para los días de precio desactualizado.
+  let errorPrecio = $state('')
 
   function enteroDe(t: string): number | null {
     return /^\d{1,6}$/.test(t.trim()) ? Number(t.trim()) : null
@@ -98,6 +101,7 @@
     error = ''
     errorPlazo = ''
     errorBusqueda = ''
+    errorPrecio = ''
     const redondeo = parsearCentavos(b.redondeo)
     // El rango se exige solo si se cambia, igual que en el backend.
     const guardado = inicial().umbral
@@ -125,6 +129,11 @@
       errorPlazo = MENSAJE_PLAZO
       return
     }
+    const diasPrecio = editables.has('precio_desactualizado_dias') ? parsearDiasMasVendidos(b.precio_dias) : null
+    if (editables.has('precio_desactualizado_dias') && diasPrecio === null) {
+      errorPrecio = MENSAJE_DIAS_MAS_VENDIDOS
+      return
+    }
     const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
     if (editables.has('busqueda') && diasBusqueda === null) {
       errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
@@ -147,6 +156,7 @@
         lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
         ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
+        ...(diasPrecio !== null ? { precio_desactualizado_dias: diasPrecio } : {}),
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       })
       if (estado !== '') b = inicial()
@@ -219,6 +229,26 @@
               aria-invalid={errorPlazo ? 'true' : undefined}
               aria-describedby={errorPlazo ? 'flag-plazo-fiado-error' : undefined}
               data-clave="fiado_plazo_dias"
+            />
+          </CampoGestion>
+        </div>
+      {/if}
+      {#if editables.has('precio_desactualizado_dias')}
+        <div data-testid="flag-precio_desactualizado_dias">
+          <CampoGestion etiqueta={NOMBRES.precio_desactualizado_dias} para="flag-precio-dias" error={errorPrecio || undefined} ayuda="Se aplica al instante.">
+            <input
+              id="flag-precio-dias"
+              class="campo-gestion h-[2.8235em]"
+              inputmode="numeric"
+              autocomplete="off"
+              value={b.precio_dias}
+              oninput={(ev) => {
+                b.precio_dias = ev.currentTarget.value
+                errorPrecio = ''
+              }}
+              aria-invalid={errorPrecio ? 'true' : undefined}
+              aria-describedby={errorPrecio ? 'flag-precio-dias-error' : undefined}
+              data-clave="precio_desactualizado_dias"
             />
           </CampoGestion>
         </div>

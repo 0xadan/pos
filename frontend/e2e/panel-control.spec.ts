@@ -94,6 +94,38 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
   await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados')
 })
 
+// RF-45, HU-15: X se cambia en Opciones con PIN y Control muestra el X nuevo (backend real).
+test('HU-15: tras guardar X=7 con PIN en Opciones, Control dice 7 días', async ({ page }) => {
+  await abrirEmparejada(page)
+  const leer = async () => {
+    const r = await page.request.get('/api/configuracion/flags')
+    return (await r.json()) as { huella: string; valores: Record<string, unknown> }
+  }
+  const original = (await leer()).valores.precio_desactualizado_dias
+  try {
+    await page.goto('/#/configuracion/opciones')
+    const op = page.getByRole('region', { name: 'Opciones', exact: true })
+    const campo = op.getByLabel('Precio desactualizado (días, de 1 a 365)')
+    await campo.fill('0')
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await expect(op.getByRole('alert')).toContainText('Tiene que estar entre 1 y 365 días.')
+    await campo.fill('7')
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
+    await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+    await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
+    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await abrirControl(page)
+    await expect(page.getByTestId('precios-vacio')).toContainText('más de 7 días')
+  } finally {
+    const f = await leer()
+    await page.request.put('/api/configuracion/flags', {
+      headers: { Origin: ORIGEN },
+      data: { huella: f.huella, pin: PIN_E2E, valores: { ...f.valores, precio_desactualizado_dias: original } },
+    })
+  }
+})
+
 // --- El Cajero no ve Control (RN-21) ---
 
 async function crearCajero(page: Page): Promise<{ id: number; nombre: string }> {

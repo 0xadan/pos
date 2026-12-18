@@ -24,6 +24,7 @@ const VALORES = {
   mas_usados: { cantidad: 16, dias: 7 },
   fiado_plazo_dias: 30,
   busqueda: { tolerante: true, dias_mas_vendidos: 30 },
+  precio_desactualizado_dias: 30,
 }
 
 function flags(editables: string[], valores: Record<string, unknown> = VALORES): Configuracion['flags'] {
@@ -90,5 +91,24 @@ describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
     for (const [t, v] of [['1', 1], ['365', 365], [' 30 ', 30], ['0', null], ['366', null], ['', null], ['1,5', null], ['-3', null], ['abc', null]] as const) {
       expect(parsearDiasMasVendidos(t), t).toBe(v)
     }
+  })
+})
+
+describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', () => {
+  it('muestra el rótulo exacto, la ayuda y el valor guardado', () => {
+    const h = html(flags(['precio_desactualizado_dias'], { ...VALORES, precio_desactualizado_dias: 45 }))
+    const bloque = h.match(/data-testid="flag-precio_desactualizado_dias"[\s\S]*?<\/div>/)
+    expect(bloque, h).not.toBeNull()
+    expect(bloque![0]).toContain('Precio desactualizado (días, de 1 a 365)')
+    expect(bloque![0]).toContain('Se aplica al instante.')
+    const campo = h.match(/<input[^>]*id="flag-precio-dias"[^>]*>/)
+    expect(campo, h).not.toBeNull()
+    expect(campo![0]).toContain('value="45"')
+    expect(campo![0]).toContain('inputmode="numeric"')
+    expect(h).not.toContain('Días para precio desactualizado')
+  })
+
+  it('no dibuja el campo si no es editable', () => {
+    expect(html(flags(['fiado_enabled']))).not.toContain('id="flag-precio-dias"')
   })
 })

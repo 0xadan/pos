@@ -20,7 +20,7 @@ function prod(p: Partial<Producto>): Producto {
     id: 1, referencia: null, nombre: 'X', marca: null, categoriaId: 1, proveedorId: null, tipo: 'NORMAL',
     codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: true, precioVentaCentavos: 450_000,
     precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '2026-12-14T15:00:00Z', activo: true,
-    createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, contenidoMilesimas: null, unidadContenido: null, codigoPrincipal: '7790387000123', ...p,
+    createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, contenidoMilesimas: null, unidadContenido: null, notaVencimiento: null, codigoPrincipal: '7790387000123', ...p,
   }
 }
 

@@ -190,6 +190,7 @@ describe('margen y vuelta desde el producto', () => {
       fotoUrl: null,
       contenidoMilesimas: null,
       unidadContenido: null,
+      notaVencimiento: null,
     }
     expect(camposDesdeProducto(p)).toMatchObject({ costo: '125,05', precioKg: '12000', plu: '101', precio: '', marca: '' })
   })
@@ -229,7 +230,7 @@ describe('contenido neto', () => {
   })
 
   it('camposDesdeProducto: 400 g, 2.250 ml y sin dato (g por defecto)', () => {
-    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: null, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: false, precioVentaCentavos: 100, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null } as const
+    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: null, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: false, precioVentaCentavos: 100, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, notaVencimiento: null } as const
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 400, unidadContenido: 'G' })).toMatchObject({ contenido: '400', unidadContenido: 'G' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 2250, unidadContenido: 'ML' })).toMatchObject({ contenido: '2.250', unidadContenido: 'ML' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: null, unidadContenido: null })).toMatchObject({ contenido: '', unidadContenido: 'G' })
