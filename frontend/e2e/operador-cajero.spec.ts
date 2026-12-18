@@ -395,6 +395,12 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await expect(barra.getByTestId('nav-gestion-clientes')).toBeVisible()
     await expect(barra.getByTestId('nav-gestion-configuracion')).toBeVisible()
     await expect(barra.getByTestId('nav-gestion-compras')).toHaveCount(0)
+    // T-PC6-02 (RN-21): Reposición y pedidos son solo del Dueño; la API da 403 sin_permiso.
+    for (const ruta of ['/api/reposicion', '/api/pedidos']) {
+      const r = await page.request.get(ruta)
+      expect(r.status(), ruta).toBe(403)
+      expect(((await r.json()) as { error: { codigo: string } }).error.codigo).toBe('sin_permiso')
+    }
     await expect(page.getByRole('link', { name: 'Aumento masivo' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: '+ Nuevo producto' })).toHaveCount(0)
   } finally {

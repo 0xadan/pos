@@ -246,6 +246,11 @@ describe('pedido, crear, guardar, descartar y enviar', () => {
     expect(p.items[1]).toMatchObject({ tipo: 'PESABLE', cantidadSugeridaMilesimas: null, ultimoCostoCentavos: null })
   })
 
+  it('pedido(id) sin costos trae el total en null', async () => {
+    const { cliente } = clienteCon(() => json(200, { ...pedido, total_costo_estimado_centavos: null }))
+    expect((await cliente.pedido(11)).totalCostoEstimadoCentavos).toBeNull()
+  })
+
   it('crear manda POST con el cuerpo en snake_case y devuelve el pedido', async () => {
     const { cliente, fetch } = clienteCon(() => json(201, pedido))
     const p = await cliente.crear(cuerpo)

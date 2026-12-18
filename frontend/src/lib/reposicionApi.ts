@@ -66,7 +66,8 @@ export interface Pedido {
   textoVistaPrevia: string
   textoEnviado: string | null
   urlWhatsapp: string | null
-  totalCostoEstimadoCentavos: number
+  /** null cuando el pedido no lleva costos (el backend no lo calcula). */
+  totalCostoEstimadoCentavos: number | null
   enviadoEn: string | null
   cerradoEn: string | null
   createdAt: string
@@ -244,7 +245,7 @@ function mapearPedido(v: unknown): Pedido {
     textoVistaPrevia: texto(o.texto_vista_previa),
     textoEnviado: textoONulo(o.texto_enviado),
     urlWhatsapp: textoONulo(o.url_whatsapp),
-    totalCostoEstimadoCentavos: entero(o.total_costo_estimado_centavos),
+    totalCostoEstimadoCentavos: enteroONulo(o.total_costo_estimado_centavos),
     enviadoEn: textoONulo(o.enviado_en),
     cerradoEn: textoONulo(o.cerrado_en),
     createdAt: texto(o.created_at),
