@@ -52,3 +52,4 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 
 ## Confirmación del Dueño delegado
 
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-18, ronda 2, `23bc7b37`). Corrió `TestDevolucion_ConAjusteDeOferta` (CRUZADA: pan o hamburguesa solos dan 409 `oferta_incompleta`), la trazabilidad (45/45) y los guardarraíles (0 errores). Sin tag `etapa-pc-5` hasta tener CI en verde (facturación de GitHub). Falta el OK del Dueño sobre caja, cobro y ofertas (`PARA-EL-DUENO.md`) y los pasos [Persona] de T-PC5-03 y Tauri.
