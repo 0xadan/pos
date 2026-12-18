@@ -31,3 +31,4 @@
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Duodécima vez: T-PC6-06 (pantalla) sigue en c2 (b8496485, 07:22) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F0 | Decimotercera vez: T-PC6-06 (pantalla) sigue en c2 (rama tarea/T-PC6-06-pantalla, b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F3–F5 | T-PC6-06 ya en main; merge; trazabilidad PC-1..6, make test y lint verdes; e2e entera: 2 fallas de aislamiento entre specs (asistente-borradores deja yerba y proveedor «Distri…»), corregidas en las specs; e2e entera 853/0. Docs 01, 05, 06 |
+| 2026-12-18 | Claude Code (motor claude, carril c3) | F7 | Ya integrada (6db29cce). La cola la seguía ofreciendo: la marqué terminada y bloqueada «OK del Dueño…» para que no vuelva. Sin código |
