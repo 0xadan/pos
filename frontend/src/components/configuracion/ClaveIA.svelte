@@ -129,7 +129,7 @@
           id="ia-clave-campo"
           class="campo-gestion mt-[0.3529em] h-[2.8235em]"
           type="password"
-          autocomplete="off"
+          autocomplete="new-password"
           autocapitalize="off"
           spellcheck="false"
           bind:value={texto}
