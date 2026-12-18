@@ -52,7 +52,7 @@ import {
 } from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
-const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
+const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.'
 
 const banda = (page: Page) => page.getByTestId('banda-avisos')
 const codigoCampo = (page: Page) => page.locator('#campo-codigo')
@@ -194,8 +194,9 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await prepararCaja(page)
   await expect(page.getByTestId('ticket-vacio')).toBeVisible()
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
-  // Lienzo (CajaVacia): «Ticket nuevo» en el encabezado y el ícono con «Escaneá un producto…».
-  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Ticket nuevo')
+  // Lienzo (CajaVacia): encabezado con rótulos (sin resumen) y el ícono con «Escaneá un producto…».
+  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Producto')
+  await expect(page.getByTestId('ticket-resumen')).toHaveCount(0)
   await expect(page.getByTestId('ticket-vacio')).toContainText(TXT_ESCANEA_EMPEZAR)
   await expect(page.getByTestId('ticket-vacio')).not.toContainText('Todavía no hay ítems')
 

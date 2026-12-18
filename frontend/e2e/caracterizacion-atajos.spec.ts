@@ -9,7 +9,7 @@
 //     items:N | factura:on | recibido:<valor> | venta:cerrada | impresora:crece | sin-dialogos.
 // Al terminar cada acción se cierra con Esc (si abrió algo) y se verifica el foco en Código (F7).
 // RN-15 RF-27 F3 F7 @PC-1 HU-01 T-DIS-01. Los diálogos solo se abren; ninguno se confirma, salvo
-// el cobro en efectivo (P) y la reimpresión (P), que usan la impresora falsa.
+// el cobro en efectivo (P) y la reimpresión (Alt+P), que usan la impresora falsa.
 import { expect, test, type Page } from '@playwright/test'
 import {
   CUIT_FACTURABLE,

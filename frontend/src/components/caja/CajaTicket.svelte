@@ -24,7 +24,7 @@
     onRestarItem,
     ultimaVenta = null,
     onReimprimirUltima = () => {},
-    teclaReimprimir = 'P',
+    teclaReimprimir = 'Alt+P',
   }: {
     items: ItemTicket[]
     venta: VentaTicket | null
@@ -135,11 +135,11 @@
     </div>
   {/if}
 
-  <!-- Una sola fila de encabezado, como el diseño: «Cant. · N artículos · kg · Importe». -->
+  <!-- Encabezado con los rótulos de columna; el resumen «N artículos · kg» está al pie, junto al Total (propuesta 0059, RF-68). -->
   <div class="grid shrink-0 grid-cols-[3em_minmax(0,1fr)_7.4em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[1.33em] pl-[0.5em] text-[0.8em] leading-[normal] font-bold uppercase tracking-[0.04em] text-tinta-2">
     <span class="text-right" aria-hidden="true">Cant.</span>
     <span class="flex min-w-0 items-center gap-[0.75em]">
-      <span class="truncate" data-testid="ticket-cabecera">{items.length === 0 ? 'Ticket nuevo' : textoResumenArticulos(items)}</span>
+      <span class="truncate" data-testid="ticket-cabecera">Producto</span>
       {#if venta?.facturarManual === true}
         <span
           class="rounded-full bg-violeta-fondo px-[0.75em] py-[0.15em] text-[0.8125em] font-bold normal-case tracking-normal text-factura"
@@ -332,7 +332,12 @@
       </div>
     {/if}
     <div class="flex items-center justify-between">
-      <span class="text-[1.25em] font-bold">Total</span>
+      <span class="flex flex-col">
+        <span class="text-[1.25em] font-bold">Total</span>
+        {#if items.length > 0}
+          <span class="text-[0.8125em] leading-[1.2] font-normal text-tinta-2" data-testid="ticket-resumen">{textoResumenArticulos(items)}</span>
+        {/if}
+      </span>
       <span class="{hayParcial ? 'text-[2em]' : 'text-[3.25em]'} leading-none font-extrabold tracking-[-0.03em] tabular-nums" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
     </div>
   </div>

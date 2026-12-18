@@ -151,6 +151,11 @@ test('cobro: un medio sin cuenta queda deshabilitado con su nota escrita', async
   const trans = d.getByTestId('medio-transferencia')
   await expect(trans).toBeDisabled()
   await expect(trans).toContainText('Sin cuenta')
+  // T-DIS-11 (propuesta 0059): tocarlo (el botón es aria-disabled, no disabled) o Alt+3 avisan qué falta y dónde se agrega.
+  await trans.click({ force: true })
+  await expect(d.getByText('No hay una cuenta de Transferencia cargada. Se agrega en Configuración › Cuentas de cobro.')).toBeVisible()
+  await page.keyboard.press('Alt+3')
+  await expect(d.getByText('No hay una cuenta de QR cargada. Se agrega en Configuración › Cuentas de cobro.')).toBeVisible()
   await page.keyboard.press('Escape')
   await limpiarTicketSiExiste(page)
 })

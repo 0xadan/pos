@@ -33,7 +33,8 @@
       data-testid={it.testid}
       tabindex="-1"
       aria-pressed={it.elegido}
-      disabled={it.deshabilitado}
+      disabled={it.deshabilitado && !it.avisaAlTocar}
+      aria-disabled={it.avisaAlTocar ? 'true' : undefined}
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onTocar(it.medio)}
       class="flex h-[3.2942em] items-center gap-[0.706em] rounded-[0.706em] border px-[0.8235em] text-left text-[1.0625em] font-semibold disabled:cursor-default {it.elegido

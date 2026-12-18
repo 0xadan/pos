@@ -641,7 +641,7 @@ func TestManejadores_Idempotencia(t *testing.T) {
 // primera falla, "descartado" al rendirse, "ok" en el próximo envío que
 // funcione después de una falla. Sin fallas, sin avisos.
 func TestAvisos(t *testing.T) {
-	const msjTicket = "No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir."
+	const msjTicket = "No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir."
 	const msjCajon = "No se pudo abrir el cajón. Revisá la impresora."
 	casos := []struct {
 		nombre  string

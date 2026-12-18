@@ -77,7 +77,7 @@ var catalogo = []Accion{
 	{"consultar_ventas", ModoEscaneo, "Consultar ventas (reimprimir, anular, NC)", "PC-1", "Alt+T", TemaOtros, "Consultar ventas"},
 	{"reportes", ModoEscaneo, "Reportes y exportaciones", "PC-1", "Alt+Z", TemaOtros, "Informe"},
 	{"ingreso_valores", ModoEscaneo, "Ingreso de valores", "PC-1", "Alt+I", TemaTurnoDinero, "Ingreso"},
-	{"reimprimir_ultimo", ModoEscaneo, "Reimprimir último ticket", "PC-1", "P", TemaOtros, "Reimprimir último"},
+	{"reimprimir_ultimo", ModoEscaneo, "Reimprimir último ticket", "PC-1", "Alt+P", TemaOtros, "Reimprimir último"},
 	{"consultar_precio", ModoEscaneo, "Consultar precio sin sumar", "PC-1", "V", TemaOtros, "Consultar precio"},
 	{"cambiar_usuario", ModoEscaneo, "Cambiar usuario", "PC-4", "U", TemaOtros, "Cambiar usuario"},
 	{"ayuda", ModoEscaneo, "Ayuda con el mapa de teclas", "PC-1", "H", TemaOtros, "Ayuda"},

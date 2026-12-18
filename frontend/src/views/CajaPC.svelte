@@ -69,6 +69,7 @@
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonesDe } from '../lib/cobroQR'
+  import { textoSinCuenta } from '../lib/cobro'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
@@ -91,6 +92,8 @@
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
   import { notasTurno } from '../stores/notasTurno.svelte'
+  import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
+  import { pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
@@ -116,6 +119,7 @@
   import { untrack } from 'svelte'
 
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
+  const TXT_FIADO_APAGADO = 'El pago fiado no está habilitado.'
 
   // Estado del ticket en curso (T-PC1-10): el campo Código y sus refs viven acá (bind:this).
   let campoCodigo: HTMLInputElement | undefined = $state()
@@ -307,6 +311,7 @@
     billete20000: teclaMapa('billete_20000', 'F8'),
     justo: teclaMapa('justo', 'J'),
     confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
+    asignarCliente: teclaMapa('asignar_cliente', 'W'),
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -839,6 +844,11 @@
       if (cobro.abierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else modales.avisoCaja = TXT_NO_DISPONIBLE
     },
+    // Alt+2…5 en el cobro sin cuenta (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
+    sin_cuenta_transferencia: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TRANSFERENCIA')),
+    sin_cuenta_qr: () => modalCobroRef?.mostrarAviso(textoSinCuenta('QR')),
+    sin_cuenta_tarjeta: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TARJETA')),
+    fiado_apagado: () => modalCobroRef?.mostrarAviso(TXT_FIADO_APAGADO),
   })
 
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
@@ -859,7 +869,7 @@
       titulo: 'Ventas',
       items: [
         { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir último', tecla: teclaMapa('reimprimir_ultimo', 'P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
+        { id: 'reimprimir-ultimo', texto: 'Reimprimir último', tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
         ...(fiadoHabilitado
           ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
           : []),
@@ -945,7 +955,7 @@
     { tecla: teclaMapa('cierre_z', 'Z'), accion: 'Cierre Z' },
     { tecla: teclaMapa('declaracion_caja', 'F2'), accion: 'Declaración' },
     { tecla: teclaMapa('abrir_cajon', 'G'), accion: 'Abrir cajón' },
-    { tecla: teclaMapa('reimprimir_ultimo', 'P'), accion: 'Reimprimir último' },
+    { tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), accion: 'Reimprimir último' },
     { tecla: teclaMapa('consultar_precio', 'V'), accion: 'Consultar precio' },
     { tecla: teclaCobroCC, accion: 'Cobro de cuenta' },
     { tecla: teclaConsultarVentas, accion: 'Consultar ventas' },
@@ -1206,7 +1216,7 @@
             }}
             ultimaVenta={modales.ultimaVentaAviso}
             onReimprimirUltima={() => void impresora.reimprimirUltimo()}
-            teclaReimprimir={teclaMapa('reimprimir_ultimo', 'P')}
+            teclaReimprimir={teclaMapa('reimprimir_ultimo', 'Alt+P')}
           />
         </div>
 
@@ -1243,6 +1253,10 @@
       error={cobrosRecibidos.estado.error}
       onAbrirTurno={ops.abrirModalFondo}
       onActualizar={() => void cobrosRecibidos.actualizar()}
+      notasPendientes={notasTurno.estado.pendientes.length}
+      facturasPendientes={facturacionPendiente.alertas}
+      pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
+      onAbrirNotas={() => modales.abrirNotas()}
     />
   {:else if turno.estado.carga === 'error'}
     <div class="mt-10 text-center">
@@ -1533,7 +1547,7 @@
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
     ventaInicial={ventaPedida ?? undefined}
-    teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
+    teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'Alt+P') : 'Alt+P'}
     onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
     onCerrar={modales.cerrarModalConsultarVentas}
   />

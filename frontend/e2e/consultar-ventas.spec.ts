@@ -81,7 +81,7 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   let desde = leerImpresoraFalsa().length
   await filas.first().focus()
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('p')
+  await page.keyboard.press('Alt+p')
   await expect(modal.getByRole('status')).toHaveText(`Reimpresión del ticket Nº ${numero} enviada.`)
   expect(posts).toEqual([`/api/ventas/${id}/reimprimir`])
   await expect
@@ -105,7 +105,7 @@ test('consultar ventas: RF-47 filtra por período y número y reimprime con bot�
   // P fuera de un campo de texto reimprime la venta elegida.
   await modal.focus()
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('p')
+  await page.keyboard.press('Alt+p')
   await expect.poll(() => posts.length).toBe(3)
   expect(posts[2]).toBe(`/api/ventas/${id}/reimprimir`)
 
