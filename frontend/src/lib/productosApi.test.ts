@@ -116,6 +116,9 @@ const PRODUCTO = {
   fotoUrl: null,
   contenidoMilesimas: null,
   unidadContenido: null,
+  controlaStock: false,
+  controlaStockEfectivo: false,
+  stockMilesimas: null,
 }
 
 const DATOS: DatosProducto = {
@@ -362,7 +365,7 @@ describe('productosApi: rubros y categorías para los filtros', () => {
     )
     const c = productos(f)
     expect(await c.listarRubros()).toEqual([{ id: 1, nombre: 'Almacén', activo: true }])
-    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500, activo: true }])
+    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500, activo: true, controlaStock: false }])
     expect(llamada(f, 0)).toMatchObject({ url: '/api/rubros', metodo: 'GET' })
     expect(llamada(f, 1)).toMatchObject({ url: '/api/categorias', metodo: 'GET' })
   })
@@ -498,7 +501,7 @@ describe('productosApi: respuesta sin costos (Cajero, RN-21)', () => {
     const c = productos(f)
     const p = await c.ver(12)
     expect(p).toEqual({ ...PRODUCTO, costoCentavos: 0, costoReal: false, margenEstimadoPb: null })
-    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 0, activo: true }])
+    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 0, activo: true, controlaStock: false }])
   })
 
   it('un costo presente pero inválido sigue siendo un error', async () => {
@@ -529,4 +532,52 @@ describe('productosApi: foto_url (RF-56)', () => {
       expect((await productos(f).ver(12)).fotoUrl).toBeNull()
     },
   )
+})
+
+// RF-19, RN-05 (T-PC6-04): campos de stock del producto y de la categoría; `controla_stock` solo lo manda quien lo tiene.
+describe('productosApi: stock (RF-19, RN-05)', () => {
+  it('mapea la marca, el control efectivo y el saldo (negativo posible)', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, controla_stock: true, controla_stock_efectivo: true, stock_milesimas: -3_000 }))
+    expect(await productos(f).ver(12)).toMatchObject({ controlaStock: true, controlaStockEfectivo: true, stockMilesimas: -3_000 })
+  })
+
+  it('sin control efectivo el saldo es null; un backend sin campos da false/false/null', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, controla_stock: true, controla_stock_efectivo: false, stock_milesimas: null }), respuesta(200, PRODUCTO_JSON))
+    const c = productos(f)
+    expect(await c.ver(12)).toMatchObject({ controlaStock: true, controlaStockEfectivo: false, stockMilesimas: null })
+    expect(await c.ver(12)).toMatchObject({ controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null })
+  })
+
+  it('dato hostil: saldo no entero o marca no booleana → ErrorApi', async () => {
+    const f = fetchFalso(
+      respuesta(200, { ...PRODUCTO_JSON, controla_stock_efectivo: true, stock_milesimas: 1.5 }),
+      respuesta(200, { ...PRODUCTO_JSON, controla_stock: 'si' }),
+      respuesta(200, { ...PRODUCTO_JSON, stock_milesimas: '3000' }),
+    )
+    const c = productos(f)
+    for (let i = 0; i < 3; i++) await expect(c.ver(12)).rejects.toBeInstanceOf(ErrorApi)
+  })
+
+  it('el POST y el PUT mandan controla_stock solo si está definido (el Cajero no lo manda)', async () => {
+    const f = fetchFalso(respuesta(201, PRODUCTO_JSON), respuesta(200, PRODUCTO_JSON), respuesta(200, PRODUCTO_JSON))
+    const c = productos(f)
+    await c.crear({ ...DATOS, controlaStock: true })
+    await c.modificar(12, { ...DATOS, controlaStock: false })
+    await c.modificar(12, DATOS)
+    expect(llamada(f, 0).cuerpo.controla_stock).toBe(true)
+    expect(llamada(f, 1).cuerpo.controla_stock).toBe(false)
+    expect('controla_stock' in llamada(f, 2).cuerpo).toBe(false)
+  })
+
+  it('categorías: lee controla_stock y lo manda solo si está definido', async () => {
+    const CAT = { id: 3, rubro_id: 1, nombre: 'Bebidas', margen_objetivo_pb: 3_500, activo: true, controla_stock: true }
+    const f = fetchFalso(respuesta(200, [CAT]), respuesta(201, CAT), respuesta(200, CAT), respuesta(200, { ...CAT, controla_stock: 1 }))
+    const c = productos(f)
+    expect((await c.listarCategorias())[0].controlaStock).toBe(true)
+    await c.crearCategoria({ rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500, controlaStock: true })
+    await c.modificarCategoria(3, { rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500 })
+    expect(llamada(f, 1).cuerpo.controla_stock).toBe(true)
+    expect('controla_stock' in llamada(f, 2).cuerpo).toBe(false)
+    await expect(c.modificarCategoria(3, { rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500 })).rejects.toBeInstanceOf(ErrorApi)
+  })
 })

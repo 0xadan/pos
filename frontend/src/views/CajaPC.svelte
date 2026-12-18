@@ -808,6 +808,7 @@
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
     abrir_operador: () => modales.abrirOperador(),
+    ver_stock: () => {}, // T-PC6-04 tanda 1: solo se emite; la tanda 2 lo conecta a la búsqueda
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),

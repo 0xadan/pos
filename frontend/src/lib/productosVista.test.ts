@@ -20,7 +20,7 @@ function prod(p: Partial<Producto>): Producto {
     id: 1, referencia: null, nombre: 'X', marca: null, categoriaId: 1, proveedorId: null, tipo: 'NORMAL',
     codigoGenerico: null, plu: null, costoCentavos: 0, costoReal: true, precioVentaCentavos: 450_000,
     precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '2026-12-14T15:00:00Z', activo: true,
-    createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, contenidoMilesimas: null, unidadContenido: null, codigoPrincipal: '7790387000123', ...p,
+    createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, contenidoMilesimas: null, unidadContenido: null, codigoPrincipal: '7790387000123', controlaStock: false, controlaStockEfectivo: false, stockMilesimas: null, ...p,
   }
 }
 
@@ -89,7 +89,7 @@ describe('precio cambiado (1.7): días de calendario en Buenos Aires', () => {
 describe('ficha (2.5, 2.7)', () => {
   it('rubro fijo de la categoría elegida', () => {
     const rubros = [{ id: 1, nombre: 'Almacén', activo: true }]
-    const cats = [{ id: 7, rubroId: 1, nombre: 'Infusiones', margenObjetivoPb: 3500, activo: true }]
+    const cats = [{ id: 7, rubroId: 1, nombre: 'Infusiones', margenObjetivoPb: 3500, activo: true, controlaStock: false }]
     expect(rubroDeCategoria(7, cats, rubros)).toBe('Almacén')
     expect(rubroDeCategoria(null, cats, rubros)).toBe('')
     expect(rubroDeCategoria(9, cats, rubros)).toBe('')

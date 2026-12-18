@@ -42,7 +42,10 @@ describe('columnasAyuda con el catálogo real', () => {
     const fU = cols.flatMap((c) => c.filas).find((f) => f.acciones[0] === 'cambiar_usuario')
     expect(fU).toMatchObject({ disponible: true })
     expect(fU?.texto).not.toContain('PC-4')
-    expect(otros.find((f) => f.acciones[0] === 'stock_articulo')).toMatchObject({ texto: 'Stock · PC-6', disponible: false })
+    // T-PC6-04 (cambio a propósito, RF-19): stock_articulo (Alt+S) ya está habilitada, sin «PC-6».
+    const fS = otros.find((f) => f.acciones[0] === 'stock_articulo')
+    expect(fS).toMatchObject({ disponible: true })
+    expect(fS?.texto).not.toContain('PC-6')
   })
   it('las teclas fijas también están, con texto corto', () => {
     const fijas = cols.flatMap((c) => c.filas.filter((f) => f.fija).map((f) => `${f.tecla}=${f.texto}`))

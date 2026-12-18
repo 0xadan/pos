@@ -299,5 +299,12 @@
     "preparacion": "ticket_con_item",
     "observable": "factura:on",
     "modo": "ESCANEO"
+  },
+  "stock_articulo": {
+    "accion": "stock_articulo",
+    "tecla": "Alt+S",
+    "preparacion": "ninguna",
+    "observable": "busqueda",
+    "modo": "BÚSQUEDA"
   }
 }

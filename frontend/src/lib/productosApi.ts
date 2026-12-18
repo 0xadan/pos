@@ -39,12 +39,29 @@ export interface Producto {
   unidadContenido: UnidadContenido | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
+  /** Marca propia de «Controlar stock» (RF-19). Sin la clave (backend viejo) = false. */
+  controlaStock: boolean
+  /** Si el stock se controla de verdad (marca propia o de la categoría, con el control global prendido; RN-05). */
+  controlaStockEfectivo: boolean
+  /** Saldo en milésimas (1000 = 1 unidad o 1 kg); null si no se controla. Puede ser negativo. */
+  stockMilesimas: number | null
 }
 
+/** `controlaStock` es opcional: solo lo manda el Dueño verificado; sin él el PUT conserva (RF-19, RN-05). */
 export type DatosProducto = Omit<
   Producto,
-  'id' | 'costoReal' | 'precioActualizadoEn' | 'activo' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'fotoUrl'
->
+  | 'id'
+  | 'costoReal'
+  | 'precioActualizadoEn'
+  | 'activo'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'deletedAt'
+  | 'fotoUrl'
+  | 'controlaStock'
+  | 'controlaStockEfectivo'
+  | 'stockMilesimas'
+> & { controlaStock?: boolean }
 
 export interface FiltroProductos {
   texto?: string
@@ -100,12 +117,16 @@ export interface Categoria {
   nombre: string
   margenObjetivoPb: number
   activo: boolean
+  /** Marca de «Controlar stock» de la categoría (RF-19). Sin la clave = false. */
+  controlaStock: boolean
 }
 
 export interface DatosCategoria {
   rubroId: number
   nombre: string
   margenObjetivoPb: number
+  /** Opcional: solo el Dueño verificado lo manda (si no, el PUT conserva y no cae un 403). */
+  controlaStock?: boolean
 }
 
 export interface VistaAumento {
@@ -222,6 +243,9 @@ function mapearProducto(v: unknown): Producto {
     fotoUrl: fotoUrlPropia(o.foto_url),
     contenidoMilesimas: enteroONulo(o.contenido_milesimas),
     unidadContenido: o.unidad_contenido == null ? null : uno(o.unidad_contenido, UNIDADES),
+    controlaStock: o.controla_stock === undefined ? false : booleano(o.controla_stock),
+    controlaStockEfectivo: o.controla_stock_efectivo === undefined ? false : booleano(o.controla_stock_efectivo),
+    stockMilesimas: enteroONulo(o.stock_milesimas),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
   }
 }
@@ -265,6 +289,7 @@ function mapearCategoria(v: unknown): Categoria {
     nombre: texto(o.nombre),
     margenObjetivoPb: o.margen_objetivo_pb === undefined ? 0 : entero(o.margen_objetivo_pb),
     activo: booleano(o.activo),
+    controlaStock: o.controla_stock === undefined ? false : booleano(o.controla_stock),
   }
 }
 
@@ -301,11 +326,17 @@ function cuerpoProducto(d: DatosProducto): Obj {
     margen_estimado_pb: d.margenEstimadoPb,
     contenido_milesimas: d.contenidoMilesimas,
     unidad_contenido: d.unidadContenido,
+    ...(d.controlaStock === undefined ? {} : { controla_stock: d.controlaStock }),
   }
 }
 
 function cuerpoCategoria(d: DatosCategoria): Obj {
-  return { rubro_id: d.rubroId, nombre: d.nombre.trim(), margen_objetivo_pb: d.margenObjetivoPb }
+  return {
+    rubro_id: d.rubroId,
+    nombre: d.nombre.trim(),
+    margen_objetivo_pb: d.margenObjetivoPb,
+    ...(d.controlaStock === undefined ? {} : { controla_stock: d.controlaStock }),
+  }
 }
 
 function paramsProductos(f?: FiltroProductos): string {

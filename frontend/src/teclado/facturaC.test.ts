@@ -73,6 +73,7 @@ describe('ayuda H: alternar_factura habilitada', () => {
   it('las teclas de otras etapas siguen deshabilitadas', () => {
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     // T-PC4-02 (cambio a propósito): cambiar_usuario (U) ya está habilitada, no dice «Desde PC-4».
-    expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: false, nota: 'Desde PC-6' })
+    // T-PC6-04 (cambio a propósito): stock_articulo (Alt+S) ya está habilitada, sin «Desde PC-6» (RF-19).
+    expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: true, nota: null })
   })
 })

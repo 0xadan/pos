@@ -9,8 +9,8 @@ import type { Sinonimo } from '../../lib/sinonimosApi'
 
 const RUBROS: Rubro[] = [{ id: 1, nombre: 'Fiambrería', activo: true }]
 const CATS: Categoria[] = [
-  { id: 4, rubroId: 1, nombre: 'Fiambrería', margenObjetivoPb: 0, activo: true },
-  { id: 5, rubroId: 1, nombre: 'Baja', margenObjetivoPb: 0, activo: false },
+  { id: 4, rubroId: 1, nombre: 'Fiambrería', margenObjetivoPb: 0, activo: true, controlaStock: false },
+  { id: 5, rubroId: 1, nombre: 'Baja', margenObjetivoPb: 0, activo: false, controlaStock: false },
 ]
 const S = (p: Partial<Sinonimo>): Sinonimo => ({ id: 1, termino: 'cloro', tipo: 'PALABRA', equivalente: 'lavandina', categoriaId: null, categoriaNombre: null, ambosSentidos: true, activo: true, ...p })
 

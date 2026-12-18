@@ -58,6 +58,10 @@ export interface ProductoMapa {
   ticketPromedioCentavos: number
   gananciaTipo: TipoImporte
   comisionTipo: TipoImporte
+  /** RF-22, RN-17: stock × costo del Inmovilizado, en centavos; null sin control de stock efectivo. */
+  capitalParadoCentavos: number | null
+  /** El costo del capital parado es estimado (se muestra «≈»). */
+  capitalEstimado: boolean
 }
 
 export interface MapaProductos {
@@ -115,6 +119,8 @@ interface MapaJSON {
     ticket_promedio_centavos: number
     ganancia_tipo: string
     comision_tipo: string
+    capital_parado_centavos?: number | null
+    capital_estimado?: boolean
   }>
   avisos: AvisoJSON[]
 }
@@ -125,6 +131,10 @@ function entero(n: unknown, campo: string): number {
 }
 function enteroONulo(n: unknown, campo: string): number | null {
   return n === null || n === undefined ? null : entero(n, campo)
+}
+function booleano(b: unknown, campo: string): boolean {
+  if (typeof b !== 'boolean') throw new Error(`${campo}: no es booleano`)
+  return b
 }
 function tipo(t: string, campo: string): TipoImporte {
   if (t !== 'real' && t !== 'estimada' && t !== 'ninguna') throw new Error(`${campo}: tipo desconocido`)
@@ -213,6 +223,8 @@ export function crearClienteRentabilidad(api: Api) {
             ticketPromedioCentavos: entero(p.ticket_promedio_centavos, 'ticket_promedio_centavos'),
             gananciaTipo: tipo(p.ganancia_tipo, 'ganancia_tipo'),
             comisionTipo: tipo(p.comision_tipo, 'comision_tipo'),
+            capitalParadoCentavos: enteroONulo(p.capital_parado_centavos, 'capital_parado_centavos'),
+            capitalEstimado: p.capital_estimado === undefined ? false : booleano(p.capital_estimado, 'capital_estimado'),
           }
         }),
         avisos: avisos(r.avisos),

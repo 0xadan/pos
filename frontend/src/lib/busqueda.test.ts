@@ -187,6 +187,8 @@ describe('busqueda API: buscar', () => {
           precioPackCentavos: null,
           rubroNombre: 'Almacén',
           categoriaNombre: 'General',
+          controlaStockEfectivo: false,
+          stockMilesimas: null,
         },
         {
           productoId: 11,
@@ -204,6 +206,8 @@ describe('busqueda API: buscar', () => {
           precioPackCentavos: null,
           rubroNombre: 'Fiambrería',
           categoriaNombre: 'Fiambrería',
+          controlaStockEfectivo: false,
+          stockMilesimas: null,
         },
         {
           productoId: 30,
@@ -221,6 +225,8 @@ describe('busqueda API: buscar', () => {
           precioPackCentavos: 500_000,
           rubroNombre: 'Almacén',
           categoriaNombre: 'General',
+          controlaStockEfectivo: false,
+          stockMilesimas: null,
         },
       ],
       hayMas: true,
@@ -431,5 +437,39 @@ describe('busqueda API: consultarNombre', () => {
     const e = await capturar(cliente(f).consultarNombre('   '))
     expect(e.codigo).toBe('datos_invalidos')
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+// RF-19, RN-05, RN-15 (T-PC6-04): el stock de Alt+S viene en la fila solo con control efectivo.
+describe('busqueda: stock del resultado (RF-19, RN-05)', () => {
+  const FILA = {
+    producto_id: 1, nombre: 'Yerba', marca: null, tipo: 'NORMAL', precio_venta_centavos: 100000, precio_kg_centavos: null,
+    codigo_generico: null, plu: null, referencia: null, codigo: '7790', codigo_exacto: true, unidades_por_pack: 1,
+    precio_pack_centavos: null, rubro_nombre: 'Almacén', categoria_nombre: 'Yerbas',
+  }
+  const buscar = async (fila: Record<string, unknown>) => {
+    const f = fetchFalso(respuesta(200, { resultados: [{ ...FILA, ...fila }], hay_mas: false }))
+    return (await cliente(f).buscar('nombre', 'yerba')).resultados[0]
+  }
+
+  it('con control efectivo trae el saldo, negativo incluido', async () => {
+    expect(await buscar({ controla_stock_efectivo: true, stock_milesimas: 12_000 })).toMatchObject({ controlaStockEfectivo: true, stockMilesimas: 12_000 })
+    expect(await buscar({ controla_stock_efectivo: true, stock_milesimas: -2_500 })).toMatchObject({ controlaStockEfectivo: true, stockMilesimas: -2_500 })
+  })
+
+  it('sin control o sin los campos: no hay stock', async () => {
+    expect(await buscar({ controla_stock_efectivo: false, stock_milesimas: null })).toMatchObject({ controlaStockEfectivo: false, stockMilesimas: null })
+    expect(await buscar({})).toMatchObject({ controlaStockEfectivo: false, stockMilesimas: null })
+  })
+
+  it('dato hostil: saldo no entero o control sin saldo = sin stock (no inventa)', async () => {
+    expect(await buscar({ controla_stock_efectivo: true, stock_milesimas: 1.5 })).toMatchObject({ controlaStockEfectivo: false, stockMilesimas: null })
+    expect(await buscar({ controla_stock_efectivo: true, stock_milesimas: '3' })).toMatchObject({ controlaStockEfectivo: false, stockMilesimas: null })
+    expect(await buscar({ controla_stock_efectivo: 'true', stock_milesimas: 3000 })).toMatchObject({ controlaStockEfectivo: false, stockMilesimas: null })
+  })
+
+  it('el consultor por nombre usa la misma forma', async () => {
+    const f = fetchFalso(respuesta(200, { resultados: [{ ...FILA, controla_stock_efectivo: true, stock_milesimas: 0 }], hay_mas: false }))
+    expect((await cliente(f).consultarNombre('yerba')).resultados[0]).toMatchObject({ controlaStockEfectivo: true, stockMilesimas: 0 })
   })
 })
