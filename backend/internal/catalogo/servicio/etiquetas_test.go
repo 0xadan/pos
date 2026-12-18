@@ -43,6 +43,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/raster"
 )
 
 // impresoraFalsa es el puerto ImpresoraEtiquetas de las pruebas: guarda lo
@@ -79,6 +80,9 @@ func (f *impresoraFalsa) ImprimirEtiqueta(_ context.Context, d dominio.DatosEtiq
 	f.impresas = append(f.impresas, d)
 	return nil
 }
+
+// ImprimirImagen cumple el puerto de T-PC6-21 (etiquetas con modelo); estas pruebas no lo usan.
+func (f *impresoraFalsa) ImprimirImagen(context.Context, *raster.Mapa) error { return nil }
 
 func (f *impresoraFalsa) copia() []dominio.DatosEtiqueta {
 	f.mu.Lock()

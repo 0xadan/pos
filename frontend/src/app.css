@@ -133,6 +133,7 @@ textarea {
 
   --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
   --shadow-modal: 0 1px 2px rgb(27 29 31 / 0.12), 0 12px 32px rgb(27 29 31 / 0.25);
+  --shadow-papel: 0 1px 4px rgb(32 37 31 / 0.3);
 }
 
 /* Escala de la caja: dimensiones en em sobre esta base (16 px en 1366,

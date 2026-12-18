@@ -6,8 +6,12 @@
   import { onMount, tick } from 'svelte'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { textoImprimirEtiquetas, type ClienteEtiquetas } from '../../lib/etiquetasApi'
+  import { crearClienteModelosEtiqueta } from '../../lib/modelosEtiquetaApi'
+  import { api } from '../../stores/sesion.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import ColaEtiquetas from './ColaEtiquetas.svelte'
+  import ModelosEtiqueta from './ModelosEtiqueta.svelte'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
@@ -16,13 +20,22 @@
   }
   let { etiquetasApi, onCerrar, alCambiar }: Props = $props()
 
+  const modelosApi = crearClienteModelosEtiqueta(api)
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
   let cola = $state<ReturnType<typeof ColaEtiquetas>>()
   let nTildadas = $state(0)
   let ocupada = $state(false)
+  // «Modelos» (RF-15, T-PC6-21; solo el Dueño): sus modales van encima; la lectura se ignora con error (lo decide
+  // Productos: hay otro diálogo abierto) y Esc cierra de a un modal.
+  let modelosAbierto = $state(false)
+  let modelosRef = $state<ReturnType<typeof ModelosEtiqueta>>()
 
-  export async function agregarCodigo(c: string): Promise<void> {
+  /** Devuelve false si la lectura se ignoró (con «Modelos» abierto): Productos hace sonar el error (RN-15). */
+  export async function agregarCodigo(c: string): Promise<boolean> {
+    if (modelosAbierto) return false
     await cola?.agregarCodigo(c)
     cola?.enfocarCampo()
+    return true
   }
 
   // Esc o la tecla de volver (Alt+V), como los demás modales; si otro oyente ya la usó, no cierra.
@@ -30,8 +43,15 @@
     if (teclaUsada(ev) || ev.repeat) return
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
-      onCerrar()
+      if (modelosAbierto) modelosRef?.volver()
+      else onCerrar()
     }
+  }
+
+  function cerrarModelos(): void {
+    modelosAbierto = false
+    void cola?.recargarModelos()
+    void tick().then(() => cola?.enfocarCampo())
   }
 
   onMount(() => {
@@ -49,7 +69,7 @@
   tamano="h-[35em] max-w-[51.25em]"
   testid="modal-etiquetas-gestion"
 >
-  <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
+  <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} onModelos={() => (modelosAbierto = true)} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
   {#snippet pie()}
     <button type="button" class="boton-secundario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.quitarTildadas()}>Quitar de la lista</button>
     <button type="button" class="boton-primario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.imprimirTildadas()}
@@ -57,3 +77,6 @@
     >
   {/snippet}
 </MarcoModal>
+{#if esDueno && modelosAbierto}
+  <ModelosEtiqueta bind:this={modelosRef} {modelosApi} onVolver={cerrarModelos} />
+{/if}

@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/raster"
 )
 
 const rutaEtiquetas = "/api/etiquetas"
@@ -42,6 +43,9 @@ func (f *impresoraEtiquetasFalsa) ImprimirEtiqueta(_ context.Context, d dominio.
 	f.impresas = append(f.impresas, d)
 	return nil
 }
+
+// ImprimirImagen cumple el puerto de T-PC6-21 (etiquetas con modelo); estas pruebas no lo usan.
+func (f *impresoraEtiquetasFalsa) ImprimirImagen(context.Context, *raster.Mapa) error { return nil }
 
 func apiEtiquetas(t *testing.T) (*api, *impresoraEtiquetasFalsa) {
 	t.Helper()

@@ -81,3 +81,16 @@ func (e *ImpresoraEtiquetas) ImprimirCartel(ctx context.Context, r *raster.Mapa)
 	}
 	return nil
 }
+
+// ImprimirEtiquetaImagen manda UNA etiqueta con modelo del Dueño como imagen (GS v 0): un solo
+// Enviar, sin pulso de cajón ni reintento. Devuelve el error de Enviar envuelto. RF-15, T-PC6-21.
+func (e *ImpresoraEtiquetas) ImprimirEtiquetaImagen(ctx context.Context, r *raster.Mapa) error {
+	b, err := dominio.ImpresoImagen(r)
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir etiqueta con modelo: %w", err)
+	}
+	return nil
+}

@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/usuarios"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -117,6 +118,18 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/etiquetas", m.encolarEtiqueta)
 		mux.HandleFunc("POST /api/etiquetas/{id}/descartar", m.descartarEtiqueta)
 		mux.HandleFunc("POST /api/etiquetas/imprimir", m.imprimirEtiquetas)
+		// T-PC6-21: modelos de etiqueta del Dueño (RF-15, CP-76).
+		mux.HandleFunc("GET /api/etiquetas/modelos", m.listarModelos)
+		mux.HandleFunc("GET /api/etiquetas/modelos/{id}", m.verModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos/validar", m.validarModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos", m.subirModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos/prueba", m.pruebaSVG)
+		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/predeterminado", m.predeterminarModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/baja", m.bajaModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/prueba", m.pruebaModelo)
+		mux.HandleFunc("GET /api/etiquetas/datos", m.datosEtiquetas)
+		mux.HandleFunc("POST /api/etiquetas/imprimir-modelo", m.imprimirConModelo)
+		mux.HandleFunc("GET /api/productos/{id}/etiqueta", m.datosEtiquetaProducto)
 
 		// T-PC4-01: exportación de PLU a la balanza (10.4).
 		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)
@@ -157,11 +170,16 @@ func estadoDe(codigo string) int {
 		return http.StatusBadRequest
 	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo:
 		return http.StatusForbidden
-	case dominio.CodigoArchivoMuyGrande:
+	case dominio.CodigoArchivoMuyGrande, dominio.ErrModeloMuyGrande.Codigo, dominio.ErrImagenMuyGrande.Codigo:
 		return http.StatusRequestEntityTooLarge
+	case dominio.ErrImagenInvalida.Codigo, dominio.ErrModeloClasico.Codigo:
+		return http.StatusBadRequest
 	case dominio.CodigoExportacionPLUFallida:
 		return http.StatusServiceUnavailable
 	default:
+		if strings.HasPrefix(codigo, "svg_") {
+			return http.StatusBadRequest
+		}
 		return http.StatusConflict
 	}
 }

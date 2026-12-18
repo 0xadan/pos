@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/hardware/adaptadores/falso"
 	hwdom "pos/backend/internal/hardware/dominio"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	"pos/backend/internal/shared/raster"
 )
 
 // RF-15: traduce todos los campos y devuelve el error de la impresora.
@@ -42,5 +43,23 @@ func TestEtiquetas_ImprimeConHardware(t *testing.T) {
 	imp.FallarProximos(fmt.Errorf("%w: sin papel", hwservicio.ErrNoEnviado))
 	if err := a.ImprimirEtiqueta(t.Context(), d); !errors.Is(err, hwservicio.ErrNoEnviado) {
 		t.Errorf("err = %v; quiero ErrNoEnviado", err)
+	}
+}
+
+// RF-15 (T-PC6-21): ImprimirImagen manda la imagen por la impresora, sin pulso.
+func TestEtiquetas_ImprimirImagen(t *testing.T) {
+	imp := falso.NuevaImpresora("")
+	hw, err := hwservicio.NuevaImpresoraEtiquetas(imp, hwdom.ConfigImpresora{Columnas: 42, CajonPin: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := impresora.NuevasEtiquetas(hw)
+	m := &raster.Mapa{Ancho: 576, Alto: 10, Datos: bytes.Repeat([]byte{0xA5}, 720)}
+	if err := a.ImprimirImagen(t.Context(), m); err != nil {
+		t.Fatal(err)
+	}
+	envios := imp.Envios()
+	if len(envios) != 1 || bytes.Contains(envios[0], []byte{0x1B, 0x70}) {
+		t.Fatalf("envíos = %d; quiero 1 sin pulso", len(envios))
 	}
 }
