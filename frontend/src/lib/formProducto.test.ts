@@ -1,7 +1,7 @@
 // RF-12 RF-40 CP-13: textos del formulario de producto ↔ DatosProducto en
 // centavos y puntos básicos enteros (sin float). Plan T-PC1-20, tanda C.
 import { describe, expect, it } from 'vitest'
-import { CAMPOS_VACIOS, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
+import { CAMPOS_VACIOS, camposDesdeProducto, costoCampoDesdeFinal, puedeSumarImpuestos, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
 import type { Producto } from './productosApi'
 
 const BASE = { ...CAMPOS_VACIOS, nombre: ' Galletitas ', categoriaId: 3 }
@@ -234,5 +234,44 @@ describe('contenido neto', () => {
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 400, unidadContenido: 'G' })).toMatchObject({ contenido: '400', unidadContenido: 'G' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: 2250, unidadContenido: 'ML' })).toMatchObject({ contenido: '2.250', unidadContenido: 'ML' })
     expect(camposDesdeProducto({ ...base, contenidoMilesimas: null, unidadContenido: null })).toMatchObject({ contenido: '', unidadContenido: 'G' })
+  })
+})
+
+// RF-92 CP-75 (T-PC6-20, tanda 4a): el costo final de «Sumar impuestos» alimenta costo_centavos; el Cajero no ve el selector.
+//
+// Contrato nuevo (frontend/src/lib/formProducto.ts):
+//   puedeSumarImpuestos(rol: RolOperador | null): boolean   // true solo con DUENO (RN-21: costos solo del Dueño)
+//   costoCampoDesdeFinal(finalCentavos: number): string     // entrada canónica del campo Costo: 148800 → «1488»
+describe('costo con impuestos en el formulario (RF-92)', () => {
+  it('Cajero (y sin rol) no ve el selector ni «Sumar impuestos»; el Dueño sí', () => {
+    expect(puedeSumarImpuestos('CAJERO')).toBe(false)
+    expect(puedeSumarImpuestos(null)).toBe(false)
+    expect(puedeSumarImpuestos('DUENO')).toBe(true)
+  })
+
+  it('CP-75: «Usar $1.488» → el campo Costo queda en 1488 y costo_centavos = 148.800', () => {
+    const costo = costoCampoDesdeFinal(148_800)
+    expect(costo).toBe('1488')
+    expect(datosDesdeCampos({ ...BASE, costo, precio: '2000' })).toMatchObject({ ok: true, datos: { costoCentavos: 148_800 } })
+  })
+
+  it('centavos sueltos y cero: 136200 → «1362», 6100 → «61», 61 → «0,61», 0 → «0»', () => {
+    expect(costoCampoDesdeFinal(136_200)).toBe('1362')
+    expect(costoCampoDesdeFinal(6_100)).toBe('61')
+    expect(costoCampoDesdeFinal(61)).toBe('0,61')
+    expect(costoCampoDesdeFinal(0)).toBe('0')
+  })
+
+  it('ida y vuelta: el costo final aplicado vuelve igual a centavos (sin float ni pérdida)', () => {
+    for (const c of [1, 61, 99, 100, 148_800, 10_000_000_000]) {
+      expect(centavosDeCampo(costoCampoDesdeFinal(c))).toBe(c)
+    }
+  })
+
+  it('un producto existente conserva su costo final al abrirlo: no se le suma nada solo', () => {
+    const base = { id: 1, referencia: null, nombre: 'x', marca: null, categoriaId: 2, proveedorId: 7, tipo: 'NORMAL', codigoGenerico: null, plu: null, costoCentavos: 148_800, costoReal: false, precioVentaCentavos: 200_000, precioKgCentavos: null, margenEstimadoPb: null, precioActualizadoEn: '', activo: true, createdAt: '', updatedAt: '', deletedAt: null, fotoUrl: null, notaVencimiento: null, contenidoMilesimas: null, unidadContenido: null } as const
+    const c = camposDesdeProducto(base)
+    expect(c.costo).toBe('1488')
+    expect(datosDesdeCampos(c)).toMatchObject({ ok: true, datos: { costoCentavos: 148_800 } })
   })
 })

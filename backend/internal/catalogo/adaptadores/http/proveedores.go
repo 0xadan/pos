@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -16,17 +17,35 @@ type proveedorEntrada struct {
 	Contacto   *string `json:"contacto"`
 	DiasVisita *string `json:"dias_visita"`
 	Notas      *string `json:"notas"`
+	// RF-92: los tres juntos o ninguno (opcionales en POST y PUT).
+	CostoSinImpuestos *bool  `json:"costo_sin_impuestos"`
+	IVAPB             *int64 `json:"iva_pb"`
+	OtrosImpuestosPB  *int64 `json:"otros_impuestos_pb"`
 }
 
 var camposProveedor = map[string]bool{
 	"nombre": false, "cuit": true, "telefono": true, "contacto": true, "dias_visita": true, "notas": true,
 }
 
-func (e proveedorEntrada) datos() dominio.DatosProveedor {
-	return dominio.DatosProveedor{
+// camposImpuestos son los opcionales de POST y PUT de proveedor (RF-92).
+var camposImpuestos = []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb"}
+
+// datos arma los datos del proveedor; false con la respuesta ya escrita si
+// vino solo una parte de la preferencia de impuestos.
+func (e proveedorEntrada) datos(w http.ResponseWriter) (dominio.DatosProveedor, bool) {
+	d := dominio.DatosProveedor{
 		Nombre: e.Nombre, CUIT: e.CUIT, Telefono: e.Telefono, Contacto: e.Contacto,
 		DiasVisita: e.DiasVisita, Notas: e.Notas,
 	}
+	if e.CostoSinImpuestos != nil || e.IVAPB != nil || e.OtrosImpuestosPB != nil {
+		if e.CostoSinImpuestos == nil || e.IVAPB == nil || e.OtrosImpuestosPB == nil {
+			invalido(w, "Mandá los tres datos de impuestos juntos.")
+			return d, false
+		}
+		d.Impuestos = &dominio.PreferenciaImpuestos{CostoSinImpuestos: *e.CostoSinImpuestos,
+			IVAPB: dinero.PuntosBasicos(*e.IVAPB), OtrosPB: dinero.PuntosBasicos(*e.OtrosImpuestosPB)}
+	}
+	return d, true
 }
 
 type proveedorSalida struct {
@@ -41,10 +60,19 @@ type proveedorSalida struct {
 	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
 	DeletedAt  *string `json:"deleted_at"`
+
+	CostoSinImpuestos bool  `json:"costo_sin_impuestos"`
+	IVAPB             int64 `json:"iva_pb"`
+	OtrosImpuestosPB  int64 `json:"otros_impuestos_pb"`
 }
 
 func salidaProveedor(p dominio.Proveedor) proveedorSalida {
+	pref := dominio.PreferenciaPorDefecto()
+	if p.Impuestos != nil {
+		pref = *p.Impuestos
+	}
 	return proveedorSalida{
+		CostoSinImpuestos: pref.CostoSinImpuestos, IVAPB: int64(pref.IVAPB), OtrosImpuestosPB: int64(pref.OtrosPB),
 		ID: p.ID, Nombre: p.Nombre, CUIT: p.CUIT, Telefono: p.Telefono, Contacto: p.Contacto,
 		DiasVisita: p.DiasVisita, Notas: p.Notas, Activo: p.Activo,
 		CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt), DeletedAt: fechaNula(p.DeletedAt),
@@ -83,10 +111,14 @@ func (m *manejador) verProveedor(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) crearProveedor(w http.ResponseWriter, r *http.Request) {
 	var e proveedorEntrada
-	if !leerCompleto(w, r, &e, camposProveedor) {
+	if !leerCompleto(w, r, &e, camposProveedor, camposImpuestos...) {
 		return
 	}
-	p, err := m.svc.CrearProveedor(r.Context(), e.datos())
+	d, ok := e.datos(w)
+	if !ok {
+		return
+	}
+	p, err := m.svc.CrearProveedor(r.Context(), d)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -100,10 +132,14 @@ func (m *manejador) modificarProveedor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e proveedorEntrada
-	if !leerCompleto(w, r, &e, camposProveedor) {
+	if !leerCompleto(w, r, &e, camposProveedor, camposImpuestos...) {
 		return
 	}
-	p, err := m.svc.ModificarProveedor(r.Context(), id, e.datos())
+	d, ok := e.datos(w)
+	if !ok {
+		return
+	}
+	p, err := m.svc.ModificarProveedor(r.Context(), id, d)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

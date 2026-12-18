@@ -16,7 +16,7 @@
   }
   let { id, datos, proveedoresApi, alGuardar, alCerrar }: Props = $props()
 
-  const CAMPOS: Array<{ clave: keyof DatosProveedor; texto: string; largo: number }> = [
+  const CAMPOS: Array<{ clave: Exclude<keyof DatosProveedor, 'impuestos'>; texto: string; largo: number }> = [
     { clave: 'nombre', texto: 'Nombre', largo: 100 },
     { clave: 'cuit', texto: 'CUIT (opcional)', largo: 13 },
     { clave: 'telefono', texto: 'Teléfono (opcional)', largo: 40 },
