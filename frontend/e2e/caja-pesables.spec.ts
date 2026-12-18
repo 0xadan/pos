@@ -182,7 +182,7 @@ test.afterAll(async ({ browser }) => {
   try {
     await abrirEmparejada(page)
     await limpiarTicketSiExiste(page)
-    await darDeBajaPLUs(page, [101, 108, 109, 310, 350])
+    await darDeBajaPLUs(page, [101, 108, 109, 310, 357])
   } finally {
     await page.close()
   }
@@ -417,7 +417,8 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
   await asegurarCategoriaAlmacen(page, 'Bebidas y Copetín')
   await asegurarCategoriaAlmacen(page, 'Rotisería')
   const aceitunasId = await asegurarPesable(page, 'Aceitunas', 310, 650_000, 'Bebidas y Copetín')
-  const polloId = await asegurarPesable(page, 'Pollo arrollado', 350, 900_000, 'Rotisería')
+  // PLU 357 y no 350: compras.spec.ts usa el 350 para «Queso Compras E2E» y, en la misma parte de la e2e, asegurarPesable devolvía ese producto.
+  const polloId = await asegurarPesable(page, 'Pollo arrollado', 357, 900_000, 'Rotisería')
 
   // El snapshot de Más usados se fija al abrir el turno (antes de estos productos).
   // Enriquecemos la respuesta real del backend en este test para ejercitar NORMAL sin código + inactivo en Alt+1.
@@ -508,7 +509,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await expect(campoCodigo).toBeFocused()
     await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('310')
-    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('350')
+    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('357')
     await tabs.nth(2).click()
     await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
     await tabs.nth(4).click()
