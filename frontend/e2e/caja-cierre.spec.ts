@@ -424,7 +424,7 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
 
   // Elegir de la lista: filtro + Enter.
   const y2 = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
-  await y2.getByLabel('Buscar proveedor').fill('Distri')
+  await y2.getByLabel('Buscar proveedor').fill('Distribuidora Sur')
   const fila = y2.getByTestId('proveedor-fila').filter({ hasText: PROVEEDOR_HU20 })
   await expect(fila).toHaveCount(1)
   await expect(y2.getByTestId('proveedor-fila').first()).toHaveAttribute('aria-selected', 'true')
@@ -935,7 +935,7 @@ test('cierre: sin peticiones externas', async ({ page }) => {
   await expect(i).toHaveCount(0)
 
   const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
-  await y.getByLabel('Buscar proveedor').fill('Distri')
+  await y.getByLabel('Buscar proveedor').fill('Distribuidora Sur')
   await page.keyboard.press('Enter')
   await expect(y.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
   await y.getByLabel(LABEL_IMPORTE).fill('3000')

@@ -273,7 +273,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-75.
 - [ ] **T-PC6-21 Modelos de etiqueta del Dueño.** Subir, probar, elegir y eliminar modelos SVG, impresos como imagen (RF-15, propuesta 0051). Necesita ADR propio y migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-76.
-- [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.**
+- [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.** Depende de T-PC6-06 (pantalla del tablero de auditoría).
   *Acepta:* criterio de PC-6 (doc sección 9).
 
 ---

@@ -38,6 +38,8 @@ function pngUnico(): Buffer {
 }
 const foto = () => ({ name: 'boleta.png', mimeType: 'image/png', buffer: pngUnico() })
 
+let productoYerbaId = 0
+
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage()
   try {
@@ -47,7 +49,7 @@ test.beforeAll(async ({ browser }) => {
     const p = await page.request.post('/api/proveedores', con({ nombre: PROVEEDOR, cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null }))
     expect([201, 409], await p.text()).toContain(p.status())
     // La primera línea del lector falso (código 7790387000013, pack x12) cae en este producto, con un costo (la mitad del precio) igual al leído, así no hay variación que frene el guardado.
-    await asegurarProducto(page, { nombre: 'Yerba Playadito 1 kg', precioCentavos: 53_334, codigos: [{ codigo: '7790387000013', unidadesPorPack: 12 }] })
+    productoYerbaId = await asegurarProducto(page, { nombre: 'Yerba Playadito 1 kg', precioCentavos: 53_334, codigos: [{ codigo: '7790387000013', unidadesPorPack: 12 }] })
   } finally {
     await page.close()
   }
@@ -57,6 +59,9 @@ test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
   try {
     await abrirEmparejada(page)
+    // La base de la parte se comparte: caja-busqueda cuenta las yerbas de la semilla, así que este producto se da de baja al terminar.
+    if (productoYerbaId > 0) expect((await page.request.post(`/api/productos/${productoYerbaId}/baja`, { headers: { Origin: ORIGEN } })).status()).toBeLessThan(300)
+
     const r = await page.request.post('/api/ia/clave/borrar', con({ pin: PIN_E2E }))
     expect(r.status(), await r.text()).toBe(204)
   } finally {
