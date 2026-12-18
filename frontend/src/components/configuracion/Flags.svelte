@@ -249,16 +249,16 @@
       {@render casilla('ia_module_enabled')}
       {@render casilla('agrupar_escaneos')}
       {@render casilla('mp_integracion_enabled')}
-      {#if editables.has('busqueda')}
-        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-busqueda">
-          <input type="checkbox" class={CASILLA} bind:checked={b.busqueda_tolerante} />
-          {NOMBRES.busqueda}
-        </label>
-      {/if}
       {#if editables.has('terminales')}
         <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-terminales">
           <input type="checkbox" class={CASILLA} bind:checked={b.terminales_mp_point} />
           {NOMBRES.terminales}: Mercado Pago Point
+        </label>
+      {/if}
+      {#if editables.has('busqueda')}
+        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-busqueda">
+          <input type="checkbox" class={CASILLA} bind:checked={b.busqueda_tolerante} />
+          {NOMBRES.busqueda}
         </label>
       {/if}
     </div>
