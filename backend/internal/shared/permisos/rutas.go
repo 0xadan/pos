@@ -84,7 +84,6 @@ var Vedadas = map[string]bool{
 	"GET /api/ofertas/sugerencias":                      true,
 	"POST /api/ofertas/sugerencias/aceptar":             true,
 	"GET /api/ofertas/{id}/resultado":                   true,
-	"GET /api/ofertas/{id}/cartel.pdf":                  true,
 	"GET /api/ofertas/{id}/cartel":                      true, // RF-16, T-PC6-18: partes del cartel
 	"GET /api/ofertas/carteles":                         true, // RF-16, T-PC6-18: lote por ids o vigentes
 	"POST /api/carteles/imprimir":                       true, // RF-16, T-PC6-18: cartel a la Epson por la cola

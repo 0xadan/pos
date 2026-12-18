@@ -22,9 +22,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"pos/backend/internal/shared/pdf"
-	"pos/backend/internal/shared/pdf/pdfprueba"
 )
 
 const formatoFecha = "2006-01-02T15:04:05.000Z"
@@ -570,58 +567,17 @@ func TestCombos_CajeroSinPermiso(t *testing.T) {
 	}
 }
 
-// RF-16 RN-21 @PC-5 HU-02 T-PC5-03 (tanda 4) "Cartel A4": GET /api/ofertas/{id}/cartel.pdf contra el servidor real.
-// Dueño: 200 application/pdf con Content-Disposition inline y Cache-Control no-store; errores en JSON; Cajero 403.
-func TestCartel_HTTP(t *testing.T) {
+// RF-16 ADR 0061 @PC-5 T-PC5-03: el PDF de texto de una oferta se retiró; la ruta ya no existe.
+func TestCartelPDFRetirado(t *testing.T) {
 	c := arrancarOfertas(t)
 	yogur := c.producto("Tregar Yogur Bebible 900ml", "NORMAL", 190_000, 110_000, "7795200000011", 0)
-	// BORRADOR (no activa): el cartel sale igual, en cualquier estado.
 	s, b := c.post("/api/ofertas", ofertaBody("2 Yogures a $3.500", "CANTIDAD", []itemOf{{yogur, 1000, "ITEM"}},
 		map[string]any{"precio_centavos": 350_000, "cantidad_minima": 2, "estado": "BORRADOR"}))
 	if s != http.StatusCreated {
 		t.Fatalf("POST /api/ofertas = %d %s", s, b)
 	}
 	id := idDe(t, b, "oferta")
-
-	s, h, pdfBytes := c.pedirBinario("GET", fmt.Sprintf("/api/ofertas/%d/cartel.pdf", id), nil)
-	if s != http.StatusOK {
-		t.Fatalf("cartel = %d %s", s, pdfBytes)
-	}
-	if got := h.Get("Content-Type"); got != "application/pdf" {
-		t.Errorf("Content-Type = %q", got)
-	}
-	if got, quiero := h.Get("Content-Disposition"), fmt.Sprintf(`inline; filename="cartel-oferta-%d.pdf"`, id); got != quiero {
-		t.Errorf("Content-Disposition = %q; quiero %q", got, quiero)
-	}
-	if got := h.Get("Cache-Control"); got != "no-store" {
-		t.Errorf("Cache-Control = %q", got)
-	}
-	if err := pdfprueba.Validar(pdfBytes); err != nil {
-		t.Fatalf("PDF inválido: %v", err)
-	}
-	ts, err := pdfprueba.Textos(pdfBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var todo strings.Builder
-	for _, x := range ts {
-		todo.WriteString(pdf.Decodificar(x.Cadena) + "\n")
-	}
-	for _, quiero := range []string{"2 Yogures a $3.500", "Tregar Yogur Bebible 900ml", "2 x $3.500", "Del "} {
-		if !strings.Contains(todo.String(), quiero) {
-			t.Errorf("el cartel no tiene %q; textos: %q", quiero, todo.String())
-		}
-	}
-
-	if s, b := c.get("/api/ofertas/99999/cartel.pdf"); s != http.StatusNotFound || codigoDe(b) != "no_existe" {
-		t.Errorf("inexistente = %d %s; quiero 404 no_existe", s, b)
-	}
-	if s, b := c.get("/api/ofertas/abc/cartel.pdf"); s != http.StatusBadRequest || codigoDe(b) != "datos_invalidos" {
-		t.Errorf("id inválido = %d %s; quiero 400 datos_invalidos", s, b)
-	}
-
-	c.cajeroEnCaja()
-	if s, b := c.pedir("GET", fmt.Sprintf("/api/ofertas/%d/cartel.pdf", id), nil, c.origin); s != http.StatusForbidden || codigoDe(b) != "sin_permiso" {
-		t.Errorf("Cajero = %d %s; quiero 403 sin_permiso", s, b)
+	if s, b := c.get(fmt.Sprintf("/api/ofertas/%d/cartel.pdf", id)); s != http.StatusNotFound {
+		t.Errorf("cartel.pdf = %d %s; quiero 404", s, b)
 	}
 }

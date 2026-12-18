@@ -24,6 +24,7 @@ Opción B.
 6. **Sin dependencias nuevas en Go.** La letra OFL es un archivo nuevo del frontend y se anota en `CLAUDE.md` con su versión.
 
 ### Versión de las partes
+- (T-PC5-03, pantalla) Cada producto de `Partes` suma `precio_normal_centavos` (por kilo si es pesable, por unidad si no) e `importe_centavos` (`dinero.ImporteLinea` en Go) para la línea de fiambrería «$ 12.000 el kilo · 100 g = $ 1.200»; los dos entran en `version`. Al actualizar, los carteles PENDIENTE de antes quedan desactualizados y solo se descartan. Letra: Liberation 2.1.5 (OFL), archivos en `frontend/src/components/carteles/letras/`; licencia en `docs/licencias/liberation-OFL.txt`. Las letras se cargan con `FontFace` (la CSP no permite `<style>` en línea) y dentro del SVG como data URL.
 - `version` = sha256 (primeros 16 caracteres hex) de: importes, ids de productos, nombres y presentación de cada producto, código de barras, estado, vigencia y `updated_at` de la oferta. Cambiar un nombre también cambia la versión.
 - La lista de «Lista de ofertas» (`?vigentes=1`) lleva la versión de la lista: sha256 de las versiones de las vigentes, en orden.
 - Imprimir, reintentar y el PDF exigen la versión que mandó la pantalla y la recalculan: si no coincide, 409 `cartel_desactualizado` («La oferta cambió. Armá el cartel de nuevo.»). Así la imagen nunca sale con datos viejos.

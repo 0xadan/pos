@@ -9,6 +9,7 @@
   import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { crearClienteCarteles } from '../../lib/cartelesApi'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
@@ -34,6 +35,7 @@
   import { crearClienteProductos, type Producto } from '../../lib/productosApi'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { irA } from '../../stores/ruta.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -43,6 +45,7 @@
   import BuscarProductoOferta from './BuscarProductoOferta.svelte'
   import CampoOferta from './CampoOferta.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
+  import ModalCartel from '../carteles/ModalCartel.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
   import Simulador from './Simulador.svelte'
@@ -71,6 +74,9 @@
   let enVuelo = $state(false)
   let errorGuardar = $state<string | null>(null)
   let ok = $state(false)
+  let cartelAbierto = $state(false)
+  const carteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
   let forzado = $state(forzadoInicial())
   let pinAbierto = $state(false)
   let terminarAbierto = $state(false)
@@ -415,6 +421,7 @@
 
   /** Lectura del lector (RN-15). Con el buscador abierto llena su campo; en cualquier otro lado se ignora con sonido de error. */
   export function leer(codigo: string): void {
+    if (cartelAbierto) return audio.error() // RN-15: el modal de cartel no tiene campo de código
     if (pinAbierto) return // la ventanita del PIN la deshace y avisa ella
     if (buscandoRol !== null && !terminarAbierto && buscar) {
       buscar.recibirLectura(codigo)
@@ -444,6 +451,9 @@
     {/snippet}
     {#snippet acciones()}
       <a class="boton-gestion" href={hrefGestion('ofertas')} data-testid="oferta-volver">Volver a la lista</a>
+      {#if esDueno && oferta !== null}
+        <button type="button" class="boton-gestion" data-testid="oferta-cartel-ficha" onclick={() => (cartelAbierto = true)}>Cartel</button>
+      {/if}
       {#if modo === 'nueva' || modo === 'borrador'}
         <button type="button" class="boton-gestion" disabled={enVuelo} data-testid="oferta-guardar-borrador" onclick={() => void guardar('borrador')}>Guardar borrador</button>
         <button type="button" class="boton-gestion-primario" disabled={enVuelo} data-testid="oferta-guardar-activar" onclick={() => void guardar('activar')}>Guardar y activar</button>
@@ -459,11 +469,21 @@
     <ModalPublicar ofertaId={oferta.id} onCerrar={() => (publicarAbierto = false)} />
   {/if}
 
+  {#if cartelAbierto && oferta !== null}
+    <ModalCartel api={carteles} ofertaId={oferta.id} alCerrar={() => (cartelAbierto = false)} />
+  {/if}
+
   {#if errorGuardar !== null}
     <AvisoGestion tono="error" texto={errorGuardar} testid="oferta-error-caja" testidTexto="oferta-error" onCerrar={() => (errorGuardar = null)} />
   {/if}
   {#if ok}
-    <AvisoGestion tono="exito" texto="✓ Oferta guardada." testidTexto="oferta-ok" />
+    <AvisoGestion tono="exito" texto="✓ Oferta guardada." testidTexto="oferta-ok" onCerrar={() => (ok = false)}>
+      {#snippet accion()}
+        {#if esDueno && oferta !== null && modo !== 'terminada' && oferta.estado === 'ACTIVA'}
+          <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="oferta-imprimir-cartel" onclick={() => (cartelAbierto = true)}>Imprimir cartel</button>
+        {/if}
+      {/snippet}
+    </AvisoGestion>
   {/if}
 
   <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_19.875em] gap-[1em]">
