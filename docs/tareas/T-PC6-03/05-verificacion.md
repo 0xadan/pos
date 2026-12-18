@@ -66,8 +66,9 @@ La prueba automatizada ya lo cubre; no es requisito para cerrar.
 ## Verificación de la pantalla (modo frontend, 2026-12-18)
 - `make test`: exit 0 — Vitest 5660 (242 archivos), Go 104 paquetes ok, kit de agentes en verde.
 - `make lint`: eslint y svelte-check 0 errores, 0 avisos.
-- `make test-e2e` (suite entera, antes de la corrección de diseño): 265 pasaron, 17 salteadas, 2 fallas propias (estado enviado con botones; `pedido_id: null` en la boleta), corregidas en las specs.
+- `make test-e2e` (corrida completa de las 3 partes, antes de la corrección de diseño; una parte quedó con 265 pasadas y 17 salteadas): 2 fallas propias (estado enviado con botones; `pedido_id: null` en la boleta), corregidas en las specs.
 - Tras la comparación de diseño (cambios de clases en `components/compras/`): `make test-e2e` de `compras-agenda`, `compras-reposicion`, `compras`, `compras-boleta`, `compras-alertas`, `operador-cajero` y `panel-control`: 72/72.
 - `compras-agenda.spec.ts` 5/5 (HU-14, CP-71, RF-43, pagos, pedido) y caso del Cajero en `operador-cajero.spec.ts`.
 - Comparación lado a lado: `diseno-comparacion.md` (27 pares; bugs corregidos; menores de piezas compartidas listados).
+- Dueño delegado: corrió las 18 specs de `specs_afectadas.py` → 148 pasaron, 0 fallas. La suite entera queda para el CI al integrar.
 Veredicto: LISTO PARA CERRAR.
