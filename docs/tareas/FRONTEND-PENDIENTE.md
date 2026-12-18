@@ -188,6 +188,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 409 `pedido_no_editable` («Ese pedido ya se envió y no se puede editar.»), 409 `pedido_ya_enviado` («Ese pedido ya fue enviado.»: recargar con `GET /api/pedidos/{id}`), 409 `padre_inactivo` (proveedor o producto dado de baja), 400 «Elegí entre 1 y 90 días.».
 - Falta probar en pantalla: HU-14 `@PC-6` «Reposición por rotación» y «Pedido al proveedor desde la reposición», y CP-70 (Playwright: lista 24/12, editar a 36, enviar y ver el enlace `wa.me/5491112345678`; proveedor sin teléfono con «Copiar texto»).
 - Notas para el diseño: un pedido `ENVIADO` es de solo lectura y no muestra costos; el proveedor de un borrador no se cambia (se descarta y se arma otro). WhatsApp lo abre el navegador o Tauri, nunca el backend. Operable con mouse y táctil (ADR 0028).
+- **Pantalla hecha (2026-12-18, modo frontend)**: secundario «Reposición» dentro de Compras (`#/compras/reposicion`), probada en `e2e/compras-reposicion.spec.ts`; comparación en `docs/tareas/T-PC6-02/comparacion.md`.
 ## T-PC6-15 — Cobro de cuenta corriente sin pagos dobles
 - Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
 - Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.

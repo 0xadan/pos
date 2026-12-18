@@ -251,7 +251,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* cada hallazgo corregido con su prueba o descartado con el motivo anotado en la auditoría; «Quitar fondo» da 403 al Cajero y rechaza el uso que pasa el tope diario.
 - [x] **T-PC6-01 IA de listas de corredores.** RF-17.
   *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
-- [ ] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
+- [x] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
   *Acepta:* escenario de HU-14.
 - [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90). Depende de T-PC6-02.
   *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
