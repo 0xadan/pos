@@ -34,7 +34,7 @@ Al cargar un costo en la ficha, en el alta o en una compra (manual o boleta leí
 ### Tanda 2 — migración y repositorio
 | Archivo | Nuevo/Modif. | Para qué |
 | :--- | :--- | :--- |
-| `backend/migrations/0057_proveedor_impuestos.sql` (número provisorio) | nuevo | Tres `ALTER TABLE proveedor ADD COLUMN` (7.2, nombres iguales): `costo_sin_impuestos INTEGER NOT NULL DEFAULT 0 CHECK (costo_sin_impuestos IN (0, 1))`, `iva_pb INTEGER NOT NULL DEFAULT 2100 CHECK (iva_pb IN (0, 1050, 2100))`, `otros_impuestos_pb INTEGER NOT NULL DEFAULT 0 CHECK (otros_impuestos_pb BETWEEN 0 AND 10000)`. Solo hacia adelante; las filas existentes quedan en «precio final». |
+| `backend/migrations/0058_proveedor_impuestos.sql` (número provisorio) | nuevo | Tres `ALTER TABLE proveedor ADD COLUMN` (7.2, nombres iguales): `costo_sin_impuestos INTEGER NOT NULL DEFAULT 0 CHECK (costo_sin_impuestos IN (0, 1))`, `iva_pb INTEGER NOT NULL DEFAULT 2100 CHECK (iva_pb IN (0, 1050, 2100))`, `otros_impuestos_pb INTEGER NOT NULL DEFAULT 0 CHECK (otros_impuestos_pb BETWEEN 0 AND 10000)`. Solo hacia adelante; las filas existentes quedan en «precio final». |
 | `backend/migrations/proveedor_impuestos_test.go` | nuevo | Columnas, valores por defecto en filas previas, CHECK. |
 | `backend/internal/catalogo/adaptadores/sqlite/proveedores.go` | modif. | `columnasProveedor` y `leerProveedor` con las tres columnas; `InsertarProveedor` escribe la preferencia (o los valores por defecto); `ActualizarProveedor` las escribe solo si vienen; `ActualizarImpuestosProveedor` (UPDATE de las tres + `updated_at`). |
 | `backend/internal/catalogo/servicio/servicio.go` | modif. | Interfaz del repositorio: `ActualizarImpuestosProveedor`. |
@@ -66,7 +66,7 @@ Al cargar un costo en la ficha, en el alta o en una compra (manual o boleta leí
 ## Diseño
 - Módulos: `shared/dinero` (cálculo) y `catalogo` (validación, proveedor, API). `compras_ia` no cambia: la boleta ya manda el costo final a `POST /api/compras`.
 - Puertos y adaptadores: ninguno nuevo (sin sistemas externos). Funciona sin internet: todo es local.
-- Datos: migración `0057_proveedor_impuestos.sql` (provisoria; se reserva al aprobar con `scripts/agentes/reservar.py numero migracion T-PC6-20` y el definitivo lo pone `carril.sh integrar`). Columnas de 7.2 sin agregados; no requiere ADR. `PRODUCTO`, `COMPRA`, `HISTORIAL_PRECIO` sin cambios: `costo_centavos` sigue siendo el final.
+- Datos: migración `0058_proveedor_impuestos.sql` (provisoria; se reserva al aprobar con `scripts/agentes/reservar.py numero migracion T-PC6-20` y el definitivo lo pone `carril.sh integrar`). Columnas de 7.2 sin agregados; no requiere ADR. `PRODUCTO`, `COMPRA`, `HISTORIAL_PRECIO` sin cambios: `costo_centavos` sigue siendo el final.
 - Estados (7.4): ninguno.
 - Outbox: ninguno. Idempotencia: el cálculo no escribe; `PUT …/impuestos` es idempotente por naturaleza; las compras conservan su `clave_solicitud` de hoy.
 - Auditoría: igual que hoy para el proveedor (sin acción nueva en RN-21).

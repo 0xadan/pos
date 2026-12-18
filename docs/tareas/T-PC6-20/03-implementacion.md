@@ -6,7 +6,7 @@
 - `proveedor.go`: `DatosProveedor.Impuestos *PreferenciaImpuestos`, validado si viene.
 
 ## Tanda 2 — migración y repositorio
-- `migrations/0057_proveedor_impuestos.sql` (número reservado): tres `ALTER TABLE ADD COLUMN` con CHECK.
+- `migrations/0058_proveedor_impuestos.sql` (número reservado): tres `ALTER TABLE ADD COLUMN` con CHECK.
 - `sqlite/proveedores.go`: lee siempre la preferencia; el alta escribe la que viene o la de por defecto; `ActualizarProveedor` la escribe solo si viene; `ActualizarImpuestosProveedor`.
 - Servicio: `GuardarImpuestosProveedor` (una transacción, 404 si no existe, sin auditoría), `CostosConImpuestos` (1 a 200, «Línea N: …», sin tocar la base).
 - Revisión de `INSERT`/`SELECT *` sobre `proveedor`: solo escribe el repositorio de catálogo; contabilidad lee solo `nombre`; no hay semillas, importador ni restauración que inserten proveedores.

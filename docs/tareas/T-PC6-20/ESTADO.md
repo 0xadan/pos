@@ -23,5 +23,5 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-18 | Claude Code (carril c2) | F0 | Inicio; CI de main corriendo (salida 3) |
-| 2026-12-18 | Claude Code (carril c2) | F3 | Tandas 1-3 (Go, migración 0057, `make test` verde) y 4a (ficha, modal «Costo de…», Vitest 5509 + lint verdes). Zona pantalla-productos tomada; pantalla-compras la tiene T-PC6-02 → esperar-zona |
+| 2026-12-18 | Claude Code (carril c2) | F3 | Tandas 1-3 (Go, migración 0058, `make test` verde) y 4a (ficha, modal «Costo de…», Vitest 5509 + lint verdes). Zona pantalla-productos tomada; pantalla-compras la tiene T-PC6-02 → esperar-zona |
 | 2026-12-18 | Claude Code (carril c2) | F3 | Tanda 4b (compra, boleta leída y proveedor): `make test-frontend` verde (245 archivos, 5688 pruebas). e2e escrita, sin correr |

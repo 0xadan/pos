@@ -91,7 +91,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"telefono", "TEXT", 0, 0},
 			{"contacto", "TEXT", 0, 0},
 			{"dias_visita", "TEXT", 0, 0},
-			{"costo_sin_impuestos", "INTEGER", 1, 0}, // migración 0057_proveedor_impuestos (RF-92)
+			{"costo_sin_impuestos", "INTEGER", 1, 0}, // migración 0058_proveedor_impuestos (RF-92)
 			{"iva_pb", "INTEGER", 1, 0},
 			{"otros_impuestos_pb", "INTEGER", 1, 0},
 			{"notas", "TEXT", 0, 0},

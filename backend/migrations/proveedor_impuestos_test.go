@@ -1,5 +1,5 @@
 // RF-92 CP-75, 7.2 (T-PC6-20, tanda 2; migración provisoria
-// 0057_proveedor_impuestos.sql, el número puede cambiar por eso no está en los
+// 0058_proveedor_impuestos.sql, el número puede cambiar por eso no está en los
 // nombres): PROVEEDOR.costo_sin_impuestos, iva_pb y otros_impuestos_pb.
 package migrations_test
 
