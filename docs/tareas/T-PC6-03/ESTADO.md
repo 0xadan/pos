@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla (modo frontend): espera T-PC6-02 (la Agenda cuelga de su pantalla de Reposición y Pedidos). Al integrarse, retomar con flujo `retomar`, plan de pantalla sobre el diseño aprobado. |
+| Próximo paso | Pantalla (modo frontend): espera T-PC6-02 (su pantalla Reposición y Pedidos la tiene el carril c3, aún no integrada; la Agenda cuelga de ella). Al integrarse, retomar con flujo `retomar`, plan de pantalla sobre el diseño aprobado. |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
@@ -33,3 +33,4 @@
 | 2026-12-16 | Claude Code (carril c1) | F6 | CHANGELOG, ADR 0069, propuesta 0044, FRONTEND-PENDIENTE, idea y 06-cierre.md. |
 | 2026-12-16 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra con carril.sh. |
 | 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Bloqueada: `espera T-PC6-02` (botón «Agenda» en su cabecera, «Armar pedido» con su `reposicionApi`, pantalla del pedido). Se agregó «Depende de T-PC6-02.» al plan. |
+| 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Segunda vuelta: la cola la ofreció de nuevo porque «Depende de T-PC6-02» solo estaba en esta rama. Bloqueada con `espera T-PC6-02` (la pantalla de T-PC6-02 sigue en c3, sin integrar). |
