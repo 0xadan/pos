@@ -269,7 +269,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
           : json(r, { error: { codigo: 'vencido', mensaje: 'Pasaron más de 5 días: hay que destrabarla con el PIN.' } }, 409)
       })
       await irA(page, '#/facturacion-pendiente', 'Facturación pendiente')
-      await expect(page.getByTestId('aviso-pv')).toContainText('Facturas que todavía no tienen CAE.')
+      await expect(page.getByTestId('subtitulo-gestion')).toContainText('Facturas de pagos digitales que ARCA todavía no aprobó.')
 
       const t1 = page.getByTestId('comprobante-pendiente-1')
       await expect(t1).toHaveAttribute('data-estado', 'aviso')
