@@ -275,7 +275,7 @@ test('cobro-cuenta-clave: ficha, doble toque y corte con un solo pago', async ({
   const cobro = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
   await expect(cobro).toBeVisible()
   await cobro.getByLabel('Paga ahora').fill('2000')
-  await cobro.getByTestId('cobro-cuenta-confirmar').click({ clickCount: 2, force: true })
+  await cobro.getByTestId('cobro-cc-confirmar').click({ clickCount: 2, force: true })
   await expect(panel(cobro)).toHaveAttribute('data-estado', 'incierto')
   expect(await pagosDe(page, id)).toBe(1)
   await cobro.getByTestId('cobro-cc-reintentar').click()

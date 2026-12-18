@@ -105,10 +105,11 @@ test.afterAll(async ({ browser }) => {
   }
 })
 
-test('RF-17: la entrada «Listas de corredores» está en Compras › Proveedores y abre la comparación', async ({ page }) => {
+test('RF-17: la entrada «Listas de corredores» está en Compras (y en Proveedores) y abre la comparación', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.goto('/#/compras/proveedores')
-  await page.getByTestId('ir-listas-corredores').click()
+  await page.goto('/#/compras')
+  await page.getByTestId('ir-listas-corredores-compras').click()
+  await expect(page.getByTestId('miga-gestion')).toContainText('Compras › Listas de corredores')
   await expect(page.getByRole('heading', { name: 'Listas de corredores', level: 1 })).toBeVisible()
   await expect(page.getByTestId('subir-lista')).toHaveAttribute('href', '#/compras/listas/subir')
   await page.getByTestId('subir-lista').click()
@@ -467,8 +468,8 @@ test('RF-17, RN-21: el Cajero no ve «Listas de corredores» ni entra a la ruta'
     await esperarConectada(page)
     await esperarLetra(page)
     await page.getByRole('button', { name: 'Gestión' }).click()
-    await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Compras' })).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('barra-gestion')).toBeVisible()
+    await expect(page.getByTestId('nav-gestion-compras')).toHaveCount(0)
     await page.goto('/#/compras/proveedores')
     await expect(tituloCaja(page)).toBeVisible()
     await expect(page.getByTestId('ir-listas-corredores')).toHaveCount(0)

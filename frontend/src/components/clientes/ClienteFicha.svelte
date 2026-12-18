@@ -1,12 +1,13 @@
 <script lang="ts">
   // Cuenta del cliente (T-DIS-06 carril B; lienzo ClienteFicha): subpantalla #/clientes/<id> con miga, tarjetas
   // Debe / Límite / Le quedan, y los movimientos con el saldo corrido y el nº de ticket que calcula el backend
-  // (`saldo_despues_centavos`, `venta_numero_ticket`). «Cobrar $…» abre el cobro en efectivo; WhatsApp es secundario
+  // (`saldo_despues_centavos`, `venta_numero_ticket`). «Cobrar $…» abre el cobro de cuenta de la caja (todos los medios); WhatsApp es secundario
   // (el verde es solo de cobrar). RF-21, RF-44, RF-71, RN-22, Sección 11.
   import { onMount } from 'svelte'
   import type { Cliente, ClienteClientesApi, MovimientoCC, ResultadoCobroCC } from '../../lib/clientesApi'
   import { columnasMovimiento, fechaHoraCorta, tarjetasCuenta, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
+  import { MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { hrefGestion } from '../../lib/gestion'
   import { urlWhatsAppPago, urlWhatsAppRecordatorio } from '../../lib/whatsapp'
   import { turno } from '../../stores/turno.svelte'
@@ -35,6 +36,7 @@
   let error = $state<string | null>(null)
   let editando = $state(false)
   let cobrando = $state(false)
+  let avisoTurno = $state<string | null>(null)
   let ultimoCobro = $state<ResultadoCobroCC | null>(null)
 
   const plazoGeneralDias = $derived(cliente !== null && cliente.plazoDias === null ? cliente.plazoEfectivoDias : null)
@@ -65,6 +67,23 @@
     }
   }
 
+  /** «Cobrar $…»: abre el mismo modal de la caja (Alt+W) con este cliente; sin turno avisa y no abre (RF-21, RN-22). */
+  async function abrirCobro(): Promise<void> {
+    if (turno.estado.carga === 'cargando') return
+    // Otra pantalla pudo cerrar el turno desde que se abrió la ficha: se relee antes de abrir el cobro.
+    await turno.cargar()
+    if (turno.estado.carga === 'error') {
+      avisoTurno = 'No se pudo consultar el turno. Probá de nuevo.'
+      return
+    }
+    if (!turnoAbierto) {
+      avisoTurno = MENSAJE_SIN_TURNO_COBRO
+      return
+    }
+    avisoTurno = null
+    cobrando = true
+  }
+
   // El modal sigue abierto con el resultado (T-PC6-15); «Cerrar» lo cierra. La cuenta se relee ya.
   function alCobrar(r: ResultadoCobroCC): void {
     ultimoCobro = r
@@ -85,7 +104,7 @@
         <a class="boton-gestion" href={urlSaldo} target="_blank" rel="noopener noreferrer">Enviar saldo por WhatsApp</a>
       {/if}
       {#if cliente.activo && debe}
-        <button type="button" class="boton-gestion-cobrar" disabled={!turnoAbierto} data-testid="cobrar-cuenta" onclick={() => (cobrando = true)}
+        <button type="button" class="boton-gestion-cobrar" data-testid="cobrar-cuenta" onclick={() => void abrirCobro()}
           >Cobrar {formatearPantalla(cliente.saldoCentavos)}</button
         >
       {/if}
@@ -95,6 +114,9 @@
 
 {#if error}
   <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+{/if}
+{#if avisoTurno}
+  <AvisoGestion tono="aviso" texto={avisoTurno} onCerrar={() => (avisoTurno = null)} testid="aviso-sin-turno" />
 {/if}
 {#if ultimoCobro}
   <AvisoGestion
@@ -113,8 +135,8 @@
 {/if}
 {#if cliente && !cliente.activo}
   <AvisoGestion tono="info" texto="Este cliente está dado de baja. Para volver a usarlo, tocá Editar y Reactivar." />
-{:else if cliente && debe && !turnoAbierto && turno.estado.carga !== 'cargando'}
-  <AvisoGestion tono="info" texto="Abrí un turno de caja para cobrar en efectivo." />
+{:else if cliente && debe && turno.estado.carga === 'sin_turno'}
+  <AvisoGestion tono="info" texto="Para cobrarle, primero abrí el turno en la caja." />
 {/if}
 
 {#if tarjetas.length > 0}
@@ -160,7 +182,6 @@
 {#if cobrando && cliente}
   <ModalCobroCuenta
     {cliente}
-    {clientesApi}
     {alCobrar}
     alCerrar={() => (cobrando = false)}
     alVerCuenta={() => {

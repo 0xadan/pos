@@ -8,39 +8,30 @@
   import { ruta } from '../stores/ruta.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
+  import FilaCobroRecibido from '../components/cobros/FilaCobroRecibido.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import Chips from '../components/gestion/Chips.svelte'
   import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
-  import FilaGestion from '../components/gestion/FilaGestion.svelte'
-  import Insignia from '../components/gestion/Insignia.svelte'
   import TablaGestion from '../components/gestion/TablaGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
     crearClienteCobrosFacturacion,
-    etiquetaFiscalCobro,
-    etiquetaMotivoARevisar,
     leerTopeConsumidorFinal,
-    type CobroConFactura,
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
   import { esErrorDePin } from '../lib/ventanaPin'
   import {
-    etiquetaTipoCobro,
-    etiquetaVinculoCobro,
+    cobroComoFactura,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
-    type CobroRecibido,
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
     cobroPedido,
     contarARevisar,
-    fechaCortaBA,
     filtrarCobrosVista,
-    insigniaCobro,
-    lineaOperacion,
     opcionesFiltroEstado,
     textoCambioParcial,
     type AccionFacturacionGlobal,
@@ -91,17 +82,6 @@
   })
   let errorAccion = $state('')
   let ocupado = $state(false)
-
-  function comoFactura(c: CobroRecibido): CobroConFactura {
-    return {
-      id: c.id,
-      estado: c.estado,
-      pagoId: c.pagoId,
-      comprobante: c.comprobante ?? null,
-      motivoARevisar: c.motivoARevisar ?? null,
-      montoCentavos: c.montoCentavos,
-    }
-  }
 
   function rubroDeCuenta(id: number): number | null {
     return cobrosRecibidos.estado.cuentas.find((x) => x.cuentaCobroId === id)?.rubroId ?? null
@@ -352,61 +332,21 @@
     {/if}
   {/snippet}
   {#each filas as c (c.id)}
-    {@const f = comoFactura(c)}
-    {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
-    {@const fiscal = etiquetaFiscalCobro(f)}
-    {@const fecha = fechaCortaBA(c.fechaPago, ahora)}
-    {@const ins = insigniaCobro(c)}
-    {@const vinculo = etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-    <FilaGestion columnas={COLUMNAS} resaltada={cobrosRecibidos.estado.resaltados.includes(c.id) || c.id === pedido} datos={c.id === pedido ? { 'data-elegida': 'true' } : undefined} testid="fila-cobro-recibido">
-      <span role="cell" class="celda-gestion">{fecha.dia} <span class="text-tinta-2">{fecha.hora}</span></span>
-      <span role="cell" class="celda-gestion">{c.cuentaNombre}</span>
-      <span role="cell" class="min-w-0 py-[0.75em] leading-[normal]">
-        <span class="celda-gestion block">{etiquetaTipoCobro(c.tipo)}</span>
-        <!-- «Op. … · COELSA ···1234» entero: pasa a un segundo renglón en vez de cortarse (relevamiento completo 53). -->
-        <span class="block min-w-0 text-[0.875em] break-words text-tinta-2 tabular-nums" data-testid="cobro-operacion">{lineaOperacion(c)}</span>
-      </span>
-      <span role="cell" class="celda-gestion text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
-      <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.25em] leading-[normal]">
-        <Insignia tono={ins.tono} texto={ins.texto} />
-        {#if vinculo}<span class="text-[0.875em] font-semibold text-tinta-2" data-testid="cobro-vinculo">{vinculo}</span>{/if}
-      </span>
-      <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.375em] py-[0.75em]">
-        {#if c.estado === 'ARevisar' && c.motivoARevisar}
-          <span class="text-[0.875em] leading-[1.3] text-aviso-texto" data-testid="cobro-motivo-revisar">! {etiquetaMotivoARevisar(c.motivoARevisar)}</span>
-        {/if}
-        {#if fiscal}
-          <span class="text-[0.875em] leading-[1.3] text-tinta tabular-nums" data-testid="cobro-factura-estado">{fiscal}</span>
-        {/if}
-        {#if a.aviso}
-          <span class="text-[0.875em] leading-[1.3] text-tinta-2" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
-        {/if}
-        {#if a.facturar || a.noEsVenta || a.volverARevisar || a.notaCredito}
-          <span class="flex flex-wrap gap-[0.5em]">
-            {#if a.facturar}
-              <button type="button" class="boton-fila" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.facturar(c.id))}>
-                Facturar
-              </button>
-            {/if}
-            {#if a.noEsVenta}
-              <button type="button" class="boton-fila" data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.noEsVenta(c.id))}>
-                No es venta
-              </button>
-            {/if}
-            {#if a.volverARevisar}
-              <button type="button" class="boton-fila" data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.volverARevisar(c.id))}>
-                Volver a revisar
-              </button>
-            {/if}
-            {#if a.notaCredito}
-              <button type="button" class="boton-fila" data-testid="boton-nc-cobro" disabled={ocupado} onclick={() => (ncPara = c.id)}>
-                Nota de crédito · PIN
-              </button>
-            {/if}
-          </span>
-        {/if}
-      </span>
-    </FilaGestion>
+    {@const a = accionesCobro(cobroComoFactura(c), { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
+    <FilaCobroRecibido
+      variante="pantalla"
+      cobro={c}
+      acciones={a}
+      columnas={COLUMNAS}
+      {ahora}
+      {ocupado}
+      resaltado={cobrosRecibidos.estado.resaltados.includes(c.id)}
+      elegida={c.id === pedido}
+      onFacturar={(id) => void ejecutar(() => facturacion.facturar(id))}
+      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
+      onVolverARevisar={(id) => void ejecutar(() => facturacion.volverARevisar(id))}
+      onNotaCredito={(id) => (ncPara = id)}
+    />
   {/each}
 </TablaGestion>
 

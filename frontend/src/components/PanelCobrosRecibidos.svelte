@@ -2,9 +2,6 @@
   // Panel de cobros recibidos sin venta en Caja (RF-80, RN-23, RNF-03, CP-51).
   // Usa tabindex="-1" en sus controles para no robar foco del escaneo (RN-15).
   import {
-    etiquetaEstadoCobro,
-    etiquetaTipoCobro,
-    etiquetaVinculoCobro,
     filtrarCobrosPanel,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
@@ -12,7 +9,7 @@
     type EstadoCuentaCobros,
   } from '../lib/cobrosRecibidos'
   import type { AccionesCobro } from '../lib/cobrosFacturacion'
-  import { formatearPantalla } from '../lib/dinero'
+  import FilaCobroRecibido from './cobros/FilaCobroRecibido.svelte'
 
   let {
     cobros,
@@ -184,72 +181,15 @@
   {:else}
     <ul class="mt-3 space-y-2">
       {#each visibles as c (c.id)}
-        {@const resaltado = resaltados.includes(c.id)}
-        <li
-          data-testid="cobro-recibido-item"
-          data-resaltado={resaltado ? 'true' : 'false'}
-          class="rounded-lg border px-3 py-2 transition {resaltado
-            ? 'border-exito-borde bg-exito-fondo ring-2 ring-exito-borde'
-            : 'border-borde bg-suave'}"
-        >
-          <div class="flex items-baseline justify-between gap-2">
-            <span class="text-base font-extrabold text-tinta" data-testid="cobro-monto">
-              {formatearPantalla(c.montoCentavos)}
-            </span>
-            <span class="text-xs font-medium text-tinta-2">{horaBA(c.fechaPago)}</span>
-          </div>
-          <div class="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-            <span
-              class="rounded bg-info-fondo px-2 py-0.5 text-xs font-bold text-info-texto"
-              data-testid="cobro-cuenta"
-            >
-              {c.cuentaNombre}
-            </span>
-            <span class="text-xs text-tinta-2">{etiquetaTipoCobro(c.tipo)}</span>
-            {#if c.estado !== 'Recibido'}
-              <span class="rounded bg-aviso-fondo px-1.5 py-0.5 text-xs font-semibold text-aviso-texto">
-                {etiquetaEstadoCobro(c.estado)}
-              </span>
-            {/if}
-          </div>
-          {#if etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-            <p class="mt-1 text-xs font-semibold text-tinta-suave" data-testid="cobro-vinculo">
-              {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-            </p>
-          {/if}
-          {#if accionesDe}
-            {@const a = accionesDe(c)}
-            {#if a.facturar || a.noEsVenta}
-              <div class="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-                  tabindex="-1"
-                  data-testid="boton-facturar-cobro"
-                  disabled={ocupado || !a.facturar}
-                  onmousedown={evitarFoco}
-                  onclick={() => onFacturar?.(c.id)}
-                >
-                  Facturar
-                </button>
-                <button
-                  type="button"
-                  class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-                  tabindex="-1"
-                  data-testid="boton-no-es-venta"
-                  disabled={ocupado || !a.noEsVenta}
-                  onmousedown={evitarFoco}
-                  onclick={() => onNoEsVenta?.(c.id)}
-                >
-                  No es venta
-                </button>
-              </div>
-            {/if}
-            {#if a.aviso}
-              <p class="mt-1 text-xs text-tinta-2" data-testid="cobro-aviso">{a.aviso}</p>
-            {/if}
-          {/if}
-        </li>
+        <FilaCobroRecibido
+          variante="caja"
+          cobro={c}
+          acciones={accionesDe?.(c)}
+          resaltado={resaltados.includes(c.id)}
+          {ocupado}
+          {onFacturar}
+          {onNoEsVenta}
+        />
       {/each}
     </ul>
   {/if}

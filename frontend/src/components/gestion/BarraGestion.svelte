@@ -1,12 +1,12 @@
 <script lang="ts">
   // Barra lateral de gestión (T-DIS-06 tanda 0; lienzo Productos/Configuracion, guía §2.1): 248 px, «Volver a la
-  // caja» verde arriba, las seis pantallas en el orden del lienzo con su contador (azul en Cobros recibidos, ámbar
+  // caja» verde arriba, las pantallas en tres grupos con rótulo (propuesta 0055) con su contador (azul en Cobros recibidos, ámbar
   // en Facturación pendiente; con 0 no se ve) y, al pie, el indicador de conexión y «Sesión: Dueño». Solo
   // presentación: los números llegan por props (MarcoGestion los saca de los stores).
   import type { Snippet } from 'svelte'
   import { textoSesion } from '../../lib/operador'
   import { operador } from '../../stores/operador.svelte'
-  import { navGestionPara, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
+  import { gruposNavGestionPara, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
 
   interface Props {
     activa: PantallaGestion
@@ -17,7 +17,7 @@
   let { activa, contadores, pie }: Props = $props()
 
   // RN-21: el Cajero no ve «Compras»; la sesión sale de lib/operador (textoSesion).
-  const items = $derived(navGestionPara(operador.estado.rol))
+  const grupos = $derived(gruposNavGestionPara(operador.estado.rol))
   // Sin cargar el operador (todavía) se ve la sesión por defecto.
   const sesion = $derived(operador.operador ? textoSesion(operador.operador) : 'Sesión: Dueño')
 
@@ -30,6 +30,8 @@
     'cobros-recibidos': 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
     'facturacion-pendiente': 'M6 2h9l4 4v16H6zM9 11h7M9 15h7',
     conciliacion: 'M17 3l4 4-4 4M21 7H3M7 21l-4-4 4-4M3 17h18',
+    informes: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
+    asistente: 'M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12zM8 11h.01M12 11h.01M16 11h.01',
     control: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
     configuracion: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   }
@@ -50,19 +52,27 @@
   <a
     href="#/"
     data-testid="volver-a-la-caja"
-    class="mb-[0.7059em] flex h-[3.2941em] items-center gap-[0.5882em] rounded-[0.7059em] bg-cobrar px-[0.8235em] text-[1.0625em] font-bold text-white no-underline transition-colors duration-[120ms] hover:bg-cobrar-oscuro"
+    class="mb-[0.3em] flex h-[2.8235em] shrink-0 items-center gap-[0.5882em] rounded-[0.7059em] bg-cobrar px-[0.8235em] text-[1.0625em] font-bold text-white no-underline transition-colors duration-[120ms] hover:bg-cobrar-oscuro"
   >
     <svg class="size-[1.1765em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
       ><path d="M19 12H5M11 6l-6 6 6 6"></path></svg
     >{TEXTO_VOLVER_CAJA}</a
   >
-  {#each items as item (item.id)}
+  <!-- Los ítems miden 44 px (RNF-10, mínimo táctil). Si no entran en alto, se desplaza solo esta lista: «Volver a la
+       caja» y la sesión quedan fijas. -->
+  <div data-testid="lista-gestion" class="flex min-h-0 flex-1 flex-col gap-[0.125em] overflow-y-auto">
+  {#each grupos as grupo (grupo.id)}
+  <div
+    data-testid="grupo-nav-{grupo.id}"
+    class="shrink-0 px-[0.875em] pt-[0.375em] pb-[0.0625em] text-[0.75em] leading-[1.2] font-bold tracking-[0.08em] text-marca-claro uppercase"
+  >{grupo.rotulo}</div>
+  {#each grupo.items as item (item.id)}
     {@const n = item.contador ? textoContador(contadores[item.contador]) : null}
     <a
       href={item.href}
       aria-current={item.id === activa ? 'page' : undefined}
       data-testid="nav-gestion-{item.id}"
-      class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
+      class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
         ? 'bg-superficie font-bold text-marca'
         : 'font-semibold text-white hover:bg-marca-oscuro'}"
     >
@@ -77,7 +87,8 @@
       {/if}
     </a>
   {/each}
-  <div class="flex-1"></div>
-  {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
-  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-marca-claro">{sesion}</div>
+  {/each}
+  </div>
+  {#if pie}<div class="flex shrink-0 px-[0.875em]">{@render pie()}</div>{/if}
+  <div class="shrink-0 px-[1em] py-[0.5em] text-[0.875em] leading-[normal] text-marca-claro">{sesion}</div>
 </nav>

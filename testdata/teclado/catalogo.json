@@ -219,7 +219,7 @@
     },
     {
       "accion": "reimprimir_ultimo",
-      "tecla": "P",
+      "tecla": "Alt+P",
       "modo": "escaneo",
       "descripcion": "Reimprimir último ticket",
       "etapa": "PC-1",

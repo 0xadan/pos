@@ -8,11 +8,15 @@
   // T-PC6-18 (RF-16, ADR 0068): para el Dueño el modal se llama «Etiquetas y carteles» (620 de alto) y suma la
   // pestaña «Carteles» (ColaCarteles). Enter, Supr y el lector valen solo en «Etiquetas»; en «Carteles» una lectura
   // se ignora con sonido de error (RN-15). El Cajero ve la cola de etiquetas de siempre.
+  // T-DIS-12 (propuesta 0058): es el único modal de la cola. `variante="caja"` (Alt+E: la caja le pasa la lectura, Enter,
+  // Supr y Esc) o `variante="gestion"` («Etiquetas · N» de Productos: Productos le pasa la lectura y el modal cierra con
+  // Esc o Alt+V). En las dos el Dueño ve «Etiquetas y carteles».
   import { onMount, tick } from 'svelte'
-  import { crearClienteEtiquetas, textoImprimirEtiquetas } from '../lib/etiquetasApi'
+  import { crearClienteEtiquetas, textoImprimirEtiquetas, type ClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteCarteles } from '../lib/cartelesApi'
   import { crearClienteModelosEtiqueta } from '../lib/modelosEtiquetaApi'
   import { textoPestana } from '../lib/colaCarteles'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../lib/volver'
   import { api } from '../stores/sesion.svelte'
   import { operador } from '../stores/operador.svelte'
   import ColaCarteles from './carteles/ColaCarteles.svelte'
@@ -21,9 +25,19 @@
   import ColaEtiquetas from './productos/ColaEtiquetas.svelte'
   import ModelosEtiqueta from './productos/ModelosEtiqueta.svelte'
 
-  let { onCerrar }: { onCerrar: () => void } = $props()
+  interface Props {
+    onCerrar: () => void
+    variante?: 'caja' | 'gestion'
+    /** Cliente de etiquetas (Productos pasa el suyo); sin él se arma uno con la API de la sesión. */
+    etiquetasApi?: ClienteEtiquetas
+    /** Cantidad de etiquetas pendientes cada vez que cambia la cola (Productos la muestra en «Etiquetas · N»). */
+    alCambiar?: (pendientes: number) => void
+  }
+  let { onCerrar, variante = 'caja', etiquetasApi: etiquetasApiProp, alCambiar }: Props = $props()
 
-  const etiquetasApi = crearClienteEtiquetas(api)
+  const esCaja = $derived(variante === 'caja')
+  // svelte-ignore state_referenced_locally
+  const etiquetasApi = etiquetasApiProp ?? crearClienteEtiquetas(api)
   const modelosApi = crearClienteModelosEtiqueta(api)
   let cola:
     | {
@@ -84,6 +98,16 @@
     return modelosAbierto ? (modelosRef?.volver() ?? false) : false
   }
 
+  // Esc o Alt+V en «gestion», como los demás modales; si otro oyente ya la usó, no cierra. En la caja las maneja ella.
+  function alTeclear(ev: KeyboardEvent): void {
+    if (esCaja || teclaUsada(ev) || ev.repeat) return
+    if (esTeclaVolver(ev)) {
+      usarTecla(ev)
+      if (modelosAbierto) modelosRef?.volver()
+      else onCerrar()
+    }
+  }
+
   function cerrarModelos(): void {
     modelosAbierto = false
     void cola?.recargarModelos()
@@ -117,35 +141,38 @@
   {#snippet pieEtiquetas()}
     <button
       type="button"
-      tabindex="-1"
+      tabindex={esCaja ? -1 : undefined}
       class="boton-secundario"
       disabled={ocupada || nTildadas === 0}
-      onmousedown={(ev) => ev.preventDefault()}
+      onmousedown={(ev) => esCaja && ev.preventDefault()}
       onclick={() => void cola?.quitarTildadas().then(() => cola?.enfocarCampo())}>Quitar de la lista</button
     >
     <button
       type="button"
-      tabindex="-1"
+      tabindex={esCaja ? -1 : undefined}
       class="boton-primario"
       disabled={ocupada || nTildadas === 0}
-      onmousedown={(ev) => ev.preventDefault()}
+      onmousedown={(ev) => esCaja && ev.preventDefault()}
       onclick={() => void cola?.imprimirTildadas().then(() => cola?.enfocarCampo())}>{textoImprimirEtiquetas(nTildadas)}</button
     >
 {/snippet}
 
+<svelte:window onkeydown={alTeclear} />
+
 <MarcoModal
   titulo={esDueno ? 'Etiquetas y carteles' : 'Etiquetas pendientes'}
-  idTitulo="titulo-etiquetas"
+  idTitulo={esCaja ? 'titulo-etiquetas' : 'titulo-etiquetas-gestion'}
   {onCerrar}
+  ariaCerrar={esCaja ? undefined : 'Cerrar'}
   pie={enEtiquetas ? pieEtiquetas : undefined}
   tamano={esDueno ? 'h-[38.75em] max-w-[51.25em]' : 'h-[35em] max-w-[51.25em]'}
-  testid="modal-etiquetas"
+  testid={esCaja ? 'modal-etiquetas' : 'modal-etiquetas-gestion'}
 >
   {#if esDueno}
     <Segmentado opciones={pestanas} elegido={pestana} etiqueta="Etiquetas o carteles" testid="pestanas-etiquetas" onElegir={elegirPestana} />
   {/if}
   <div class={enEtiquetas ? 'contents' : 'hidden'}>
-    <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} onModelos={() => (modelosAbierto = true)} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
+    <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} onModelos={() => (modelosAbierto = true)} {variante} bind:nTildadas bind:ocupada alCambiar={(n) => { nEtiquetas = n; alCambiar?.(n) }} />
   </div>
   {#if esDueno}
     <div class={enEtiquetas ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>

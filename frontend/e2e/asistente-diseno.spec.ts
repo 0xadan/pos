@@ -161,27 +161,26 @@ test('capturas del Asistente (24 estados del dibujo)', async ({ page }) => {
     await page.screenshot({ path: `${carpeta}/${n}.png` })
   }
   const abrir = async (): Promise<Locator> => {
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await page.getByTestId('menu-item-asistente').click()
-    const m = page.getByRole('dialog', { name: 'Asistente' })
+    await page.goto('#/asistente')
+    const m = page.getByRole('region', { name: 'Asistente', exact: true })
     await expect(m).toBeVisible()
     await expect(m.getByTestId('asistente-vacio').or(m.getByTestId('asistente-nodisponible'))).toBeVisible()
     return m
   }
   const cerrar = async () => {
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Asistente' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Asistente', exact: true })).toHaveCount(0)
   }
   const preguntar = async (m: Locator, q: string) => {
     await m.getByTestId('asistente-campo').fill(q)
     await m.getByTestId('asistente-enviar').click()
   }
 
-  // Menú «Caja y cierres» con «Asistente».
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await expect(page.getByTestId('menu-item-asistente')).toBeVisible()
+  // Gestión (T-DIS-15: el botón entra directo) con «Asistente» en la barra; se vuelve a la caja.
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  await expect(page.getByTestId('nav-gestion-asistente')).toBeVisible()
   await foto('CajaCierresAsistente')
-  await page.keyboard.press('Escape')
+  await page.getByTestId('volver-a-la-caja').click()
 
   // Vacío, escribiendo.
   let m = await abrir()

@@ -136,9 +136,8 @@ async function vender(page: Page, codigo: string, medio: { efectivo: true } | { 
 }
 
 async function abrirRentabilidad(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-rentabilidad').click()
-  const m = page.getByRole('dialog', { name: 'Rentabilidad' })
+  await page.goto('#/informes/rentabilidad')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
   await expect(m).toBeVisible()
   return m
 }

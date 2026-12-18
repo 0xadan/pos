@@ -6,7 +6,7 @@
 //   export interface Operador { usuarioId: number; nombre: string; rol: RolOperador; duenoVerificado: boolean }
 //   export function horaBloqueo(hasta: Date): string          // 'HH:MM' en America/Argentina/Buenos_Aires
 //   export function textoIndicador(op: Operador): { nombre: string; estado: string }
-//        // Cajero: 'Cajero'; Dueño sin verificar: 'pide PIN'; Dueño verificado: '✓ Verificado'
+//        // Cajero: 'Cajero'; Dueño sin verificar: 'sin verificar'; Dueño verificado: '✓'
 //   export function textoSesion(op: Operador): string          // 'Sesión: Dueño' / 'Sesión: Ana (Cajero)'
 //   export type Visible = 'compras' | 'aumento' | 'historial' | 'costos' | 'usuarios' | 'facturacion' | 'tope-anual'
 //   export function puedeVer(op: Operador, que: Visible): boolean
@@ -44,11 +44,11 @@ describe('textoIndicador y textoSesion (HU-03; dibujos CajaOperador*)', () => {
   it('Cajero: nombre y «Cajero»', () => {
     expect(textoIndicador(ANA)).toEqual({ nombre: 'Ana', estado: 'Cajero' })
   })
-  it('Dueño sin verificar: «pide PIN»', () => {
-    expect(textoIndicador(DUENO)).toEqual({ nombre: 'Dueño', estado: 'pide PIN' })
+  it('Dueño sin verificar: «sin verificar»', () => {
+    expect(textoIndicador(DUENO)).toEqual({ nombre: 'Dueño', estado: 'sin verificar' })
   })
-  it('Dueño verificado: «✓ Verificado»', () => {
-    expect(textoIndicador(DUENO_OK)).toEqual({ nombre: 'Dueño', estado: '✓ Verificado' })
+  it('Dueño verificado: «Dueño ✓»', () => {
+    expect(textoIndicador(DUENO_OK)).toEqual({ nombre: 'Dueño', estado: '✓' })
   })
   it('sesión de Configuración', () => {
     expect(textoSesion(DUENO)).toBe('Sesión: Dueño')

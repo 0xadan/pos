@@ -9,14 +9,14 @@
 //   - CajaPC: enlace «Configuración» (href="#/configuracion"). La vista tiene
 //     título «Configuración» y enlace «Volver a la caja» (barra lateral); una sección por vez con la
 //     sub-navegación «Secciones» (T-DIS-06, decisión 3; ayudas `irAConfiguracion` y `seccionDeRegion`).
-//   - Cada parte es una región (<section aria-label>): «Opciones»,
+//   - Cada parte es una región (<section aria-label>): «Fiado», «Precios y stock»,
 //     «Impresión», «Atajos», «Genéricos», «CUITs», «Cuentas de cobro».
 //   - Resultado de guardar: role="status" en la región, «Guardado.» o «No hay
 //     cambios para guardar.» (sin pedir PIN).
 //   - PIN: ventanita «PIN del Dueño» de la caja (T-DIS-06): campo «PIN del Dueño», «Aceptar» y ✕.
 //     PIN incorrecto: la ventanita sigue, con role="alert".
 //   - Impresión: chips «Modo de impresión» (Preguntar|Siempre|Nunca, role="radio"), «Guardar · PIN» (T-DIS-06).
-//   - Opciones: data-testid="flag-<clave>" por flag (impresion_* van en
+//   - Fiado, Precios y stock, Caja y teclas, Cuentas de cobro y Asistente e IA: data-testid="flag-<clave>" por flag (impresion_* van en
 //     Impresión); los no editables, en «Solo lectura» con su etapa y sin campo. «Guardar · PIN».
 //   - Cuentas de cobro: «+ Conectar cuenta» abre «Nueva cuenta de cobro»; «Editar» abre «Cuenta: <nombre>» (T-DIS-06).
 //   - Atajos: data-testid="atajo-<accion>" con un campo de texto (solo
@@ -71,7 +71,14 @@ async function seccion(page: Page, nombre: string): Promise<SeccionE2E> {
 
 // T-DIS-06: una sección por vez; se entra a la que muestra la región.
 async function irAConfiguracion(page: Page, regionNombre: string): Promise<void> {
-  await irAConfiguracionGestion(page, seccionDeRegion(regionNombre))
+  // Vale el nombre de la región o el id de la sección (las secciones nuevas de T-DIS-10 se piden por id).
+  let seccion: string
+  try {
+    seccion = seccionDeRegion(regionNombre)
+  } catch {
+    seccion = regionNombre
+  }
+  await irAConfiguracionGestion(page, seccion)
 }
 
 const region = (page: Page, nombre: string) => page.getByRole('region', { name: nombre, exact: true })
@@ -188,18 +195,20 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 // cambios no pide PIN.
 test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambios sin PIN', async ({ page }) => {
   await abrirEmparejada(page)
-  await irAConfiguracion(page, 'Opciones')
-  const op = region(page, 'Opciones')
-  for (const [clave, etapa] of [
-    ['transferencia_ventana', 'PC-2'],
-    ['politica_facturacion', 'PC-3'],
-    ['balanza_serie_enabled', 'PC-4'],
+  // T-DIS-10: «Opciones» se repartió; cada llave de solo lectura está en la sección de su tema.
+  for (const [seccion, clave, etapa] of [
+    ['cuentas-de-cobro', 'transferencia_ventana', 'PC-2'],
+    ['cuentas-de-cobro', 'politica_facturacion', 'PC-3'],
+    ['balanza', 'balanza_serie_enabled', 'PC-4'],
   ]) {
-    const fila = op.getByTestId(`flag-${clave}`)
+    await irAConfiguracionGestion(page, seccion)
+    const fila = page.getByTestId(`flag-${clave}`)
     await expect(fila).toContainText(etapa)
     // T-DIS-06 (boceto ConfigOpciones): solo lectura, el valor como texto y sin campo.
     await expect(fila.locator('input, select, textarea')).toHaveCount(0)
   }
+  await irAConfiguracionGestion(page, 'fiado')
+  const op = region(page, 'Fiado')
   await expect(op.getByTestId('flag-fiado_enabled').getByRole('checkbox')).toBeEnabled()
   await guardarSinCambios(page, op)
 })
@@ -336,8 +345,8 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
   await abrirEmparejada(page)
   const original = (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
-  await irAConfiguracion(page, 'Opciones')
-  const op = region(page, 'Opciones')
+  await irAConfiguracion(page, 'precios-y-stock')
+  const op = region(page, 'Precios y stock')
   const campo = op.getByTestId('flag-redondeo_precio_multiplo_centavos').getByRole('textbox')
   const guardado = async () => (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
   const guardar = async (texto: string, centavos: number) => {
@@ -373,7 +382,7 @@ test('configuracion: redondeo de precios desde la pantalla', async ({ page }) =>
 })
 
 // T-PC4-07, tanda 3. RF-86, HU-07 @PC-4 (dibujo ConfigOpcionesPlazo): el plazo general del fiado se cambia en
-// Opciones con PIN, se aplica al instante (sin aviso de reinicio) y la ficha de un cliente sin plazo propio lo
+// «Fiado» con PIN, se aplica al instante (sin aviso de reinicio) y la ficha de un cliente sin plazo propio lo
 // muestra como «45 (general)». Fuera de rango: error bajo el campo y no se pide el PIN.
 test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({ page }) => {
   await abrirEmparejada(page)
@@ -385,8 +394,8 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
   })
   expect(alta.status(), await alta.text()).toBe(201)
   const clienteId = ((await alta.json()) as { cliente: { id: number } }).cliente.id
-  await irAConfiguracion(page, 'Opciones')
-  const op = region(page, 'Opciones')
+  await irAConfiguracion(page, 'fiado')
+  const op = region(page, 'Fiado')
   const bloque = op.getByTestId('flag-fiado_plazo_dias')
   const campo = bloque.getByLabel('Plazo de pago del fiado (días)', { exact: true })
   const guardado = async () => (await seccion(page, 'flags')).valores.fiado_plazo_dias

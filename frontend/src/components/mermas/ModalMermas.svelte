@@ -13,11 +13,14 @@
   import { api } from '../../stores/sesion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
+  import MarcoPagina from '../marco/MarcoPagina.svelte'
   import PildorasPeriodo from '../marco/PildorasPeriodo.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
   import CuerpoMermas from './CuerpoMermas.svelte'
 
   interface Props {
+    /** En una pantalla de Gestión (T-DIS-09): sin velo ni ✕, como tarjeta de página. */
+    enPagina?: boolean
     onCerrar: () => void
     /** «+ Dar de baja»: la caja abre el formulario por encima y deja este listado montado. */
     onDarDeBaja: () => void
@@ -28,7 +31,7 @@
     /** Cliente de la API; solo se inyecta en pruebas. */
     cliente?: ReturnType<typeof crearClienteMermas>
   }
-  let { onCerrar, onDarDeBaja, destacadoId = null, onHecha, cliente = crearClienteMermas(api) }: Props = $props()
+  let { onCerrar, onDarDeBaja, destacadoId = null, onHecha, cliente = crearClienteMermas(api), enPagina = false }: Props = $props()
 
   let dialogo: HTMLDivElement | undefined = $state()
   let botonBaja: HTMLButtonElement | undefined = $state()
@@ -101,9 +104,11 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
+
+  const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
 
-<MarcoModal
+<Marco
   titulo="Mermas y consumo"
   idTitulo="titulo-mermas"
   testid="mermas-modal"
@@ -131,4 +136,4 @@
       onclick={onDarDeBaja}>+ Dar de baja</button
     >
   {/snippet}
-</MarcoModal>
+</Marco>

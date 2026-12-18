@@ -53,9 +53,8 @@ async function preparar(page: Page, cuerpo: object | 500): Promise<Locator> {
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await limpiarTicketSiExiste(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-informe-control').click()
-  const m = page.getByRole('dialog', { name: 'Informe de control' })
+  await page.goto('#/informes/control')
+  const m = page.getByRole('region', { name: 'Informe de control' })
   await expect(m).toBeVisible()
   await m.getByRole('radio', { name: 'Esta semana' }).click()
   return m

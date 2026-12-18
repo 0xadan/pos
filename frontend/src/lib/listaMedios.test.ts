@@ -163,3 +163,22 @@ describe('accionAlTocarMedio', () => {
     },
   )
 })
+
+// T-DIS-11 (propuesta 0059): un medio sin cuenta o con el fiado apagado se ve deshabilitado pero tocarlo avisa qué falta.
+describe('listaMedios: avisaAlTocar (propuesta 0059)', () => {
+  it('sin cuenta o fiado apagado avisan al tocar; el resto no', () => {
+    const e = con({ cuentas: { TRANSFERENCIA: 0, QR: 1, TARJETA: 0 }, fiadoEnabled: false })
+    expect(de(e, 'medio-transferencia').avisaAlTocar).toBe(true)
+    expect(de(e, 'medio-tarjeta').avisaAlTocar).toBe(true)
+    expect(de(e, 'medio-fiado').avisaAlTocar).toBe(true)
+    expect(de(e, 'medio-qr').avisaAlTocar).toBe(false)
+    expect(de(e, 'medio-efectivo').avisaAlTocar).toBe(false)
+  })
+
+  it('enviando, en el PIN o en un cobro mixto no avisa: queda bloqueado', () => {
+    const cuentas = { TRANSFERENCIA: 0, QR: 1, TARJETA: 1 }
+    expect(de(con({ cuentas, enviando: true }), 'medio-transferencia').avisaAlTocar).toBe(false)
+    expect(de(con({ cuentas, paso: 'pin', medios: ['EFECTIVO'] }), 'medio-transferencia').avisaAlTocar).toBe(false)
+    expect(de(con({ cuentas, paso: 'efectivo', medios: ['EFECTIVO', 'QR'] }), 'medio-transferencia').avisaAlTocar).toBe(false)
+  })
+})

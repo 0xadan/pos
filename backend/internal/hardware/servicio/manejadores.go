@@ -516,7 +516,7 @@ func mensaje(objeto, estado string, p pedido) string {
 		if p.DesdeConsulta {
 			return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y reimprimilo desde Alt+T."
 		}
-		return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y apretá P para reimprimir."
+		return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y apretá Alt+P para reimprimir."
 	}
 }
 

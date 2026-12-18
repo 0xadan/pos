@@ -196,8 +196,8 @@ test('ráfaga: Consultar ventas conserva el PIN del Dueño', async ({ page }) =>
   await expect(ventanaPin(page)).toBeVisible()
 })
 
-// P reimprime la venta elegida fuera de un campo de texto y no dentro de uno (RF-47).
-test('ráfaga: P en Consultar ventas reimprime fuera de un campo y no dentro de uno', async ({ page }) => {
+// Alt+P reimprime la venta elegida fuera de un campo de texto y no dentro de uno (RF-47).
+test('ráfaga: Alt+P en Consultar ventas reimprime fuera de un campo y no dentro de uno', async ({ page }) => {
   const modal = await abrirVenta(page)
   const posts = capturarPosts(page)
   const ruta = `/api/ventas/${ventaId}/reimprimir`
@@ -209,7 +209,7 @@ test('ráfaga: P en Consultar ventas reimprime fuera de un campo y no dentro de 
 
   const desde = leerImpresoraFalsa().length
   await modal.focus()
-  await tecla(page, 'p')
+  await tecla(page, 'Alt+p')
   await expect.poll(() => postsA(posts, ruta).length).toBe(1)
   await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)
 })

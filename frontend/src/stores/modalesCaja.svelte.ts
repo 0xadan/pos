@@ -38,13 +38,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let modalCaja = $state<ModalCaja | null>(null)
   let modalAjuste = $state<TipoAjuste | null>(null)
   let informeAbierto = $state(false)
-  let informeControlAbierto = $state(false)
-  let rentabilidadAbierto = $state(false)
-  let asistenteAbierto = $state(false)
-  // T-PC5-07: el listado de mermas queda montado debajo del formulario «Dar de baja» (conserva período y vista).
-  let mermasAbierto = $state(false)
-  let mermaBajaAbierta = $state(false)
-  let mermasDestacado = $state<number | null>(null)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
@@ -79,12 +72,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     consultarVentas: consultarVentasAbierto,
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
-    informeControl: informeControlAbierto,
-    rentabilidad: rentabilidadAbierto,
-    asistente: asistenteAbierto,
-    // Con el formulario encima, el listado no cuenta: la lectura es del campo de código del formulario.
-    mermas: mermasAbierto && !mermaBajaAbierta,
-    mermaBaja: mermaBajaAbierta,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
@@ -156,74 +143,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
 
   function cerrarModalInforme(): void {
     informeAbierto = false
-    deps.enfocarCampo()
-  }
-
-  // T-PC4-05: Informe de control (RF-76).
-  function abrirInformeControl(): void {
-    if (abierto) return
-    avisoCaja = null
-    informeControlAbierto = true
-  }
-
-  function cerrarInformeControl(): void {
-    informeControlAbierto = false
-    deps.enfocarCampo()
-  }
-
-  // T-PC5-06: Rentabilidad (RF-22, RN-26).
-  function abrirRentabilidad(): void {
-    if (abierto) return
-    avisoCaja = null
-    rentabilidadAbierto = true
-  }
-
-  function cerrarRentabilidad(): void {
-    rentabilidadAbierto = false
-    deps.enfocarCampo()
-  }
-
-  // T-PC5-07: Mermas y consumo (RF-51, CP-15). «Dar de baja» se abre encima del listado; al registrar o volver, el
-  // listado sigue ahí (con la fila nueva destacada si hubo baja).
-  function abrirMermas(): void {
-    if (abierto) return
-    avisoCaja = null
-    mermasAbierto = true
-    mermaBajaAbierta = false
-    mermasDestacado = null
-  }
-
-  function cerrarMermas(): void {
-    mermasAbierto = false
-    mermaBajaAbierta = false
-    mermasDestacado = null
-    deps.enfocarCampo()
-  }
-
-  function abrirMermaBaja(): void {
-    if (!mermasAbierto || mermaBajaAbierta) return
-    mermasDestacado = null
-    mermaBajaAbierta = true
-  }
-
-  function volverAlListado(destacadoId: number | null = null): void {
-    mermaBajaAbierta = false
-    mermasDestacado = destacadoId
-  }
-
-  function soltarMermasDestacado(): void {
-    mermasDestacado = null
-  }
-
-  // T-PC5-10: Asistente de consultas (RF-82, RN-24).
-  function abrirAsistente(): void {
-    if (abierto) return
-    avisoCaja = null
-    asistenteAbierto = true
-  }
-
-  function cerrarAsistente(): void {
-    asistenteAbierto = false
     deps.enfocarCampo()
   }
 
@@ -307,12 +226,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get modalAjuste() { return modalAjuste },
     set modalAjuste(v: TipoAjuste | null) { modalAjuste = v },
     get informeAbierto() { return informeAbierto },
-    get informeControlAbierto() { return informeControlAbierto },
-    get rentabilidadAbierto() { return rentabilidadAbierto },
-    get asistenteAbierto() { return asistenteAbierto },
-    get mermasAbierto() { return mermasAbierto },
-    get mermaBajaAbierta() { return mermaBajaAbierta },
-    get mermasDestacado() { return mermasDestacado },
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
@@ -342,17 +255,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalConsultarVentas,
     abrirModalInforme,
     cerrarModalInforme,
-    abrirInformeControl,
-    cerrarInformeControl,
-    abrirRentabilidad,
-    cerrarRentabilidad,
-    abrirAsistente,
-    cerrarAsistente,
-    abrirMermas,
-    cerrarMermas,
-    abrirMermaBaja,
-    volverAlListado,
-    soltarMermasDestacado,
     abrirModalEtiquetas,
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,

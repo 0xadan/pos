@@ -4,8 +4,12 @@
   // categoría, rubro, marca y proveedor (1.4, no se pierde ninguno) y la tabla Código / Producto / Rubro /
   // Precio / Precio cambiado (1.7). La fila entera abre la ficha (1.10). La lista llega de a 500 (desde_id):
   // «Mostrar más» pide la siguiente. El total sale de GET /api/productos/total. RF-12, RF-13.
+  // Con texto (y chip Todos o Pesables, sin Filtros ni código leído) busca como la caja (RF-87; T-DIS-17):
+  // tolerante a errores, con sinónimos y por más vendidos, hasta 50 resultados y sin «Mostrar más».
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import type { ClienteBusqueda } from '../../lib/busqueda'
+  import { filasDeBusqueda, rubrosDeBusqueda, usaBusquedaCaja } from '../../lib/productosBusqueda'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
   import {
     CHIPS_LISTA,
@@ -29,6 +33,8 @@
 
   interface Props {
     productosApi: ClienteProductos
+    /** Búsqueda de la caja (sin turno). Sin ella, la lista busca por su cuenta. */
+    busquedaApi?: Pick<ClienteBusqueda, 'consultarNombre'>
     rubros: Rubro[]
     categorias: Categoria[]
     proveedores: Proveedor[]
@@ -37,7 +43,7 @@
     /** Total con los filtros de ahora (contador bajo el título); null si no se pudo contar. */
     alContar?: (total: number | null) => void
   }
-  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar }: Props = $props()
+  let { productosApi, busquedaApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar }: Props = $props()
 
   // 150 / 1fr / 130 / 130 / 140 px del lienzo, sobre 16 px.
   const COLUMNAS = 'grid-cols-[9.375em_minmax(0,1fr)_8.125em_8.125em_8.75em]'
@@ -66,6 +72,10 @@
   let codigoLeido = $state<string | null>(null)
   let campoBuscar = $state<HTMLInputElement>()
   let pedido = 0
+  /** La búsqueda de la caja devolvió el tope: hay más que lo que se ve. */
+  let truncada = $state(false)
+  /** Rubro de cada fila cuando vienen de la búsqueda de la caja (no traen la categoría). */
+  let rubrosBusqueda = $state(new Map<number, string>())
 
   const filtrosActivos = $derived([categoriaId, rubroId, proveedorId].filter((v) => v !== '').length + (marca.trim() !== '' ? 1 : 0))
   const ahora = new Date()
@@ -124,6 +134,12 @@
     const mio = ++pedido
     cargando = true
     const { api: f, soloBajas } = filtro()
+    if (busquedaApi !== undefined && usaBusquedaCaja(texto, chip, filtrosActivos, codigoLeido !== null)) {
+      await recargarComoCaja(mio, f)
+      return
+    }
+    truncada = false
+    rubrosBusqueda = new Map()
     void contar(f, soloBajas).then((n) => {
       if (mio === pedido) alContar?.(n)
     })
@@ -134,6 +150,29 @@
       ultimoId = r.ultimo
       hayMas = r.mas
       error = null
+    } catch (e) {
+      if (mio !== pedido) return
+      error = mensajeError(e)
+    } finally {
+      if (mio === pedido) cargando = false
+    }
+  }
+
+  /** Misma búsqueda que la caja; la ficha completa (fecha de precio, nota) sale de la lista común, en una sola consulta. */
+  async function recargarComoCaja(mio: number, f: FiltroProductos): Promise<void> {
+    try {
+      const [r, completos] = await Promise.all([
+        (busquedaApi as Pick<ClienteBusqueda, 'consultarNombre'>).consultarNombre(texto),
+        productosApi.listar(f).catch(() => [] as Producto[]),
+      ])
+      if (mio !== pedido) return
+      productos = filasDeBusqueda(r.resultados, completos, chip === 'pesables')
+      rubrosBusqueda = rubrosDeBusqueda(r.resultados)
+      truncada = r.hayMas
+      ultimoId = null
+      hayMas = false
+      error = null
+      alContar?.(r.hayMas ? null : productos.length)
     } catch (e) {
       if (mio !== pedido) return
       error = mensajeError(e)
@@ -258,11 +297,14 @@
         {#if !p.activo}<span class="insignia insignia-neutra ml-[0.5em]">De baja</span>{/if}
         {#if p.notaVencimiento}<span class="block truncate text-[0.875em] font-semibold text-aviso-texto" data-testid="nota-vencimiento-fila">! {p.notaVencimiento}</span>{/if}
       </span>
-      <span role="cell" class="celda-gestion"><ChipRubro nombre={rubroDeCategoria(p.categoriaId, categorias, rubros)} /></span>
+      <span role="cell" class="celda-gestion"><ChipRubro nombre={rubrosBusqueda.get(p.id) ?? rubroDeCategoria(p.categoriaId, categorias, rubros)} /></span>
       <span role="cell" class="celda-gestion num text-right {p.tipo === 'PRECIO_LIBRE' ? 'text-tinta-2' : 'text-[1.1875em] font-extrabold'}">{precioDeFila(p)}</span>
       <span role="cell" class="celda-gestion text-tinta-2">{textoPrecioCambiado(p.precioActualizadoEn, ahora)}</span>
     </FilaGestion>
   {/each}
+  {#if truncada}
+    <p class="p-[0.75em] text-center text-tinta-2" data-testid="busqueda-truncada">Hay más resultados: escribí más letras para acotar.</p>
+  {/if}
   {#if hayMas}
     <div class="flex justify-center p-[0.75em]">
       <button type="button" class="boton-agregar" disabled={cargando} onclick={() => void mostrarMas()}>Mostrar más</button>

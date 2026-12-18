@@ -14,6 +14,7 @@
   import { api } from '../../stores/sesion.svelte'
   import ModalCartel from '../carteles/ModalCartel.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
+  import MarcoPagina from '../marco/MarcoPagina.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import AvisoPie from './AvisoPie.svelte'
   import Conversacion from './Conversacion.svelte'
@@ -22,6 +23,8 @@
   import PiePregunta from './PiePregunta.svelte'
 
   interface Props {
+    /** En una pantalla de Gestión (T-DIS-09): sin velo ni ✕, como tarjeta de página. */
+    enPagina?: boolean
     onCerrar: () => void
     /** «Ir a Configuración»: lleva a la sección donde se enciende la IA. */
     onIrAConfiguracion: () => void
@@ -30,7 +33,7 @@
     /** Un botón de tarjeta que va a otra pantalla (`#/compras/…`, `#/ofertas/<id>`): cierra el asistente y navega. */
     onIr?: (hash: string) => void
   }
-  let { onCerrar, onIrAConfiguracion, onVerEtiquetas = () => {}, onIr = () => {} }: Props = $props()
+  let { onCerrar, onIrAConfiguracion, onVerEtiquetas = () => {}, onIr = () => {}, enPagina = false }: Props = $props()
 
   // «Ver imagen» y «Cartel» de una tarjeta de oferta se abren encima del asistente, sin salir (RF-83).
   let publicandoDe = $state<number | null>(null)
@@ -124,6 +127,8 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
+
+  const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
 
 {#snippet cupo()}
@@ -132,7 +137,7 @@
   {/if}
 {/snippet}
 
-<MarcoModal
+<Marco
   titulo="Asistente"
   idTitulo="titulo-asistente"
   testid="asistente"
@@ -192,7 +197,7 @@
       />
     {/if}
   </div>
-</MarcoModal>
+</Marco>
 
 {#if publicandoDe !== null}
   <ModalPublicar ofertaId={publicandoDe} onCerrar={() => { publicandoDe = null; volverAlDialogo() }} />

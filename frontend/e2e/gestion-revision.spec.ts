@@ -117,7 +117,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     await abrirEmparejada(page)
     await asegurarProducto(page, { nombre: `AltV ${SUF}`, marca: `MarcaAltV${SUF}`, precioCentavos: 100_000 })
     await page.goto(`/${RUTA_GESTION.productosEtiquetas}`)
-    const etiquetas = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
+    const etiquetas = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
     await expect(etiquetas).toBeVisible()
     await page.keyboard.press('Alt+v')
     await expect(etiquetas).toHaveCount(0)

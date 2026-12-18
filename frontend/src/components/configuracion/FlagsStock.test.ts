@@ -1,7 +1,9 @@
 // T-PC6-04, tanda 4 (RF-19, RN-05; boceto ConfigOpcionesStock): «Control de stock» pasa a «Se pueden cambiar».
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
-import Flags from './Flags.svelte'
+import PreciosStock from './PreciosStock.svelte'
+import FlagsSoloLectura from './FlagsSoloLectura.svelte'
+import { soloLecturaDe } from './flagsComun'
 import type { Configuracion, FlagCatalogo } from '../../lib/configuracionApi'
 
 const VALORES = {
@@ -28,7 +30,10 @@ function flags(editable: boolean, valor = true): Configuracion['flags'] {
   }))
   return { huella: 'h1', pendienteReinicio: false, valores: { ...VALORES, stock_control_global: valor }, catalogo }
 }
-const html = (f: Configuracion['flags']) => render(Flags, { props: { flags: f, guardar: vi.fn() } }).body
+// T-DIS-10: la casilla vive en «Precios y stock»; lo de solo lectura lo dibuja FlagsSoloLectura.
+const html = (f: Configuracion['flags']) =>
+  render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body +
+  render(FlagsSoloLectura, { props: { flags: f, claves: soloLecturaDe(f, 'precios-y-stock') } }).body
 
 describe('Flags: control de stock (RF-19, RN-05)', () => {
   it('editable: casilla «Control de stock» marcada, fuera de «Solo lectura»', () => {

@@ -13,13 +13,14 @@
   import ExportarPLU from '../components/productos/ExportarPLU.svelte'
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
-  import ModalEtiquetas from '../components/productos/ModalEtiquetas.svelte'
+  import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
   import Sinonimos from '../components/sinonimos/Sinonimos.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { TEXTO_BOTON_EXPORTAR_PLU } from '../lib/balanza'
+  import { crearClienteBusqueda } from '../lib/busqueda'
   import { crearClienteConfiguracion } from '../lib/configuracionApi'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
@@ -39,6 +40,7 @@
   const eanApi = crearClienteEAN(api)
   const etiquetasApi = crearClienteEtiquetas(api)
   const proveedoresApi = crearClienteProveedores(api)
+  const busquedaApi = crearClienteBusqueda(api)
   const sinonimosApi = crearClienteSinonimos(api)
   const audio = crearAudioWeb()
 
@@ -192,6 +194,7 @@
   <ListaProductos
     bind:this={lista}
     {productosApi}
+    {busquedaApi}
     {rubros}
     {categorias}
     {proveedores}
@@ -200,7 +203,7 @@
     alContar={(n) => (total = n)}
   />
   {#if vista === 'etiquetas'}
-    <ModalEtiquetas bind:this={cola} {etiquetasApi} onCerrar={aLaLista} alCambiar={(n) => (pendientesEtiquetas = n)} />
+    <ModalEtiquetas bind:this={cola} variante="gestion" {etiquetasApi} onCerrar={aLaLista} alCambiar={(n) => (pendientesEtiquetas = n)} />
   {/if}
 {:else if vista === 'nuevo' || vista === 'ficha'}
   {#if errorGeneral}

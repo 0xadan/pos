@@ -48,12 +48,6 @@
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
-  import ModalInformeControl from '../components/ModalInformeControl.svelte'
-  import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
-  import ModalMermas from '../components/mermas/ModalMermas.svelte'
-  import ModalMermaBaja from '../components/mermas/ModalMermaBaja.svelte'
-  import ModalAsistente from '../components/asistente/ModalAsistente.svelte'
-  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import VentanaPin from '../components/marco/VentanaPin.svelte'
@@ -69,6 +63,7 @@
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonesDe } from '../lib/cobroQR'
+  import { textoSinCuenta } from '../lib/cobro'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
@@ -90,13 +85,18 @@
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
+  import { pagosAvisos } from '../stores/pagosAvisos.svelte'
+  import { irA } from '../stores/ruta.svelte'
+  import { hashEntradaGestion } from '../lib/ultimaGestion'
   import { notasTurno } from '../stores/notasTurno.svelte'
+  import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
-  import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
+  import { instalarFocoCaja } from '../teclado/focoCajaDom'
+import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
@@ -116,6 +116,7 @@
   import { untrack } from 'svelte'
 
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
+  const TXT_FIADO_APAGADO = 'El pago fiado no está habilitado.'
 
   // Estado del ticket en curso (T-PC1-10): el campo Código y sus refs viven acá (bind:this).
   let campoCodigo: HTMLInputElement | undefined = $state()
@@ -208,11 +209,6 @@
   let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void; volver?(): boolean } | undefined = $state()
   let modalAjusteRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalMermasRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalMermaBajaRef: { confirmar(): Promise<void>; volver(): void; elegirPorCodigo(codigo: string): Promise<boolean> } | undefined = $state()
-  let modalAsistenteRef: { confirmar(): void | Promise<void>; volver(): boolean } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -307,6 +303,7 @@
     billete20000: teclaMapa('billete_20000', 'F8'),
     justo: teclaMapa('justo', 'J'),
     confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
+    asignarCliente: teclaMapa('asignar_cliente', 'W'),
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -371,6 +368,11 @@
       void panel.cargar()
       void espera.cargar()
     }
+    // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
+    const desinstalarFoco = instalarFocoCaja({
+      activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
+      enfocar: () => enfocarCampo(),
+    })
     const desinstalarLector = instalarLector<DestinoLectura>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
@@ -381,8 +383,15 @@
     })
     return () => {
       desinstalarLector()
+      desinstalarFoco()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
+  })
+
+  // Pagos a proveedores por vencer (RF-43) en la pantalla sin turno: los carga el Dueño una vez (el Cajero no pide la
+  // ruta: daría 403); si ya están (los cargó la Gestión), no se piden de nuevo.
+  $effect(() => {
+    if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
   // Un modal que se abre cierra los menús desplegados.
@@ -637,11 +646,6 @@
       void modalEtiquetasRef?.agregarCodigo(dec.codigo).then((ok) => {
         if (!ok) audio.error()
       })
-    } else if (dec.tipo === 'mermaBaja') {
-      // Mermas › Dar de baja: la lectura elige el producto (o la etiqueta de balanza, su peso); si no sirve, suena el error.
-      void modalMermaBajaRef?.elegirPorCodigo(dec.codigo).then((ok) => {
-        if (!ok) audio.error()
-      })
     } else if (dec.tipo === 'rapido') {
       entrada.rapidoCodigo = dec.codigo
       entrada.rapidoError = null
@@ -668,11 +672,6 @@
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
-      case 'informeControl': return modales.cerrarInformeControl()
-      case 'rentabilidad': return modales.cerrarRentabilidad()
-      case 'asistente': return modalAsistenteRef?.volver() ? undefined : modales.cerrarAsistente()
-      case 'mermaBaja': return modalMermaBajaRef?.volver()
-      case 'mermas': return modales.cerrarMermas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -694,24 +693,6 @@
     }
   }
 
-  // T-PC5-06: «Cargar comisiones» del aviso de Rentabilidad cierra el modal y lleva a Configuración › Cuentas de cobro.
-  function cargarComisionesDesdeRentabilidad(): void {
-    modales.cerrarRentabilidad()
-    window.location.hash = hrefSeccionConfiguracion('cuentas-de-cobro')
-  }
-
-  // T-PC5-10: «Ir a Configuración» del Asistente cierra el modal y lleva a Opciones (no hay sección de la IA; ver ESTADO.md).
-  function irAConfiguracionDesdeAsistente(): void {
-    modales.cerrarAsistente()
-    window.location.hash = hrefSeccionConfiguracion('opciones')
-  }
-
-  // T-PC6-09: un botón de tarjeta del Asistente cierra el modal y va a la pantalla donde se revisa (compras, ofertas).
-  function irDesdeAsistente(hash: string): void {
-    modales.cerrarAsistente()
-    window.location.hash = hash
-  }
-
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
@@ -719,11 +700,6 @@
       case 'notas': return await modalNotasRef?.confirmar()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
-      case 'informeControl': return await modalInformeControlRef?.confirmar()
-      case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
-      case 'asistente': return await modalAsistenteRef?.confirmar()
-      case 'mermaBaja': return await modalMermaBajaRef?.confirmar()
-      case 'mermas': return await modalMermasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -839,6 +815,11 @@
       if (cobro.abierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else modales.avisoCaja = TXT_NO_DISPONIBLE
     },
+    // Alt+2…5 en el cobro sin cuenta (o con el fiado apagado): el aviso dice qué falta; sin enlace (propuesta 0059).
+    sin_cuenta_transferencia: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TRANSFERENCIA')),
+    sin_cuenta_qr: () => modalCobroRef?.mostrarAviso(textoSinCuenta('QR')),
+    sin_cuenta_tarjeta: () => modalCobroRef?.mostrarAviso(textoSinCuenta('TARJETA')),
+    fiado_apagado: () => modalCobroRef?.mostrarAviso(TXT_FIADO_APAGADO),
   })
 
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
@@ -859,11 +840,13 @@
       titulo: 'Ventas',
       items: [
         { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir último', tecla: teclaMapa('reimprimir_ultimo', 'P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
+        { id: 'reimprimir-ultimo', texto: 'Reimprimir último', tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
         ...(fiadoHabilitado
           ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
           : []),
         { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
+        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
+        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
       ],
     },
     {
@@ -886,52 +869,9 @@
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
+        { id: 'reimprimir-cierres', texto: 'Cierres anteriores', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
         // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
         { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
-      ],
-    },
-    {
-      titulo: 'Otros',
-      items: [
-        { id: 'reimprimir-cierres', texto: 'Cierres', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
-        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
-        // T-PC4-05 (RF-76, HU-19): sin tecla; solo Dueño (RN-21: la ruta está vedada al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
-        // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
-        // T-PC5-07 (RF-51, CP-15): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'mermas', texto: 'Mermas y consumo', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirMermas() }]),
-        // T-PC5-10 (RF-82, RN-24, HU-23): sin tecla; solo Dueño; no necesita turno.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'asistente', texto: 'Asistente', deshabilitado: false, onElegir: () => modales.abrirAsistente() }]),
-        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
-        { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
-      ],
-    },
-  ])
-  const gruposGestion: GrupoMenuCaja[] = $derived([
-    {
-      titulo: 'Gestión',
-      items: [
-        { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
-        { id: 'productos', texto: 'Productos', href: '#/productos' },
-        // T-PC5-01 (RN-21): Ofertas está vedada al Cajero; sin tecla (decisión 1 del Dueño).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'ofertas', texto: 'Ofertas', href: '#/ofertas' }]),
-        // RN-21: Compras y proveedores están vedados al Cajero.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
-        // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
-        { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
-        { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
-        // T-PC5-08 (RF-89): la Conciliación del mes es solo del Dueño.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' }]),
-        { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
-      ],
-    },
-    // Salieron de la pantalla de caja (T-DIS-05: el lienzo no tiene la fila de enlaces bajo la barra).
-    {
-      titulo: 'Ayuda',
-      items: [
-        { id: 'prueba-ram', texto: 'Prueba de memoria', href: '#/prueba-ram' },
-        { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
       ],
     },
   ])
@@ -945,7 +885,7 @@
     { tecla: teclaMapa('cierre_z', 'Z'), accion: 'Cierre Z' },
     { tecla: teclaMapa('declaracion_caja', 'F2'), accion: 'Declaración' },
     { tecla: teclaMapa('abrir_cajon', 'G'), accion: 'Abrir cajón' },
-    { tecla: teclaMapa('reimprimir_ultimo', 'P'), accion: 'Reimprimir último' },
+    { tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), accion: 'Reimprimir último' },
     { tecla: teclaMapa('consultar_precio', 'V'), accion: 'Consultar precio' },
     { tecla: teclaCobroCC, accion: 'Cobro de cuenta' },
     { tecla: teclaConsultarVentas, accion: 'Consultar ventas' },
@@ -1013,7 +953,7 @@
   teclasFijas={teclasVisibles.estado.fijo}
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
-  {gruposGestion}
+  onIrAGestion={() => irA(hashEntradaGestion(operador.estado.rol))}
   operador={operador.operador}
   teclaOperador={teclaOperadorTexto}
   notas={vistaNotas === 'boton' ? notasBanda.length : 0}
@@ -1206,7 +1146,7 @@
             }}
             ultimaVenta={modales.ultimaVentaAviso}
             onReimprimirUltima={() => void impresora.reimprimirUltimo()}
-            teclaReimprimir={teclaMapa('reimprimir_ultimo', 'P')}
+            teclaReimprimir={teclaMapa('reimprimir_ultimo', 'Alt+P')}
           />
         </div>
 
@@ -1243,6 +1183,10 @@
       error={cobrosRecibidos.estado.error}
       onAbrirTurno={ops.abrirModalFondo}
       onActualizar={() => void cobrosRecibidos.actualizar()}
+      notasPendientes={notasTurno.estado.pendientes.length}
+      facturasPendientes={facturacionPendiente.alertas}
+      pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
+      onAbrirNotas={() => modales.abrirNotas()}
     />
   {:else if turno.estado.carga === 'error'}
     <div class="mt-10 text-center">
@@ -1533,7 +1477,7 @@
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
     ventaInicial={ventaPedida ?? undefined}
-    teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
+    teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'Alt+P') : 'Alt+P'}
     onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
     onCerrar={modales.cerrarModalConsultarVentas}
   />
@@ -1557,36 +1501,6 @@
 
 {#if modales.informeAbierto}
   <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
-{/if}
-
-{#if modales.informeControlAbierto}
-  <ModalInformeControl bind:this={modalInformeControlRef} onCerrar={modales.cerrarInformeControl} />
-{/if}
-
-{#if modales.rentabilidadAbierto}
-  <ModalRentabilidad
-    bind:this={modalRentabilidadRef}
-    onCerrar={modales.cerrarRentabilidad}
-    onCargarComisiones={cargarComisionesDesdeRentabilidad}
-  />
-{/if}
-
-{#if modales.mermasAbierto}
-  <ModalMermas
-    bind:this={modalMermasRef}
-    onCerrar={modales.cerrarMermas}
-    onDarDeBaja={modales.abrirMermaBaja}
-    destacadoId={modales.mermasDestacado}
-    onHecha={modales.soltarMermasDestacado}
-  />
-{/if}
-
-{#if modales.mermaBajaAbierta}
-  <ModalMermaBaja bind:this={modalMermaBajaRef} onVolver={() => modales.volverAlListado()} onHecha={(baja) => modales.volverAlListado(baja.id)} />
-{/if}
-
-{#if modales.asistenteAbierto}
-  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} onVerEtiquetas={() => { modales.cerrarAsistente(); modales.abrirModalEtiquetas() }} onIr={irDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}

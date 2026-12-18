@@ -82,18 +82,18 @@ test.describe('gestión, carril C: Configuración', () => {
     await expect(ventanaPin(page)).toHaveCount(0)
   })
 
-  test('Opciones: «Se pueden cambiar» y «Solo lectura» con Sí/No y su etapa (RNF-10)', async ({ page }) => {
+  test('Balanza y Fiado: «Solo lectura» con Sí/No y su etapa, y las casillas de 44 (RNF-10, T-DIS-10)', async ({ page }) => {
     await abrirEmparejada(page)
-    await irAConfiguracion(page, 'opciones')
-    const op = page.getByRole('region', { name: 'Opciones', exact: true })
-    await expect(op.getByRole('heading', { name: 'Se pueden cambiar' })).toBeVisible()
+    await irAConfiguracion(page, 'balanza')
+    const op = page.getByTestId('seccion-configuracion')
     await expect(op.getByRole('heading', { name: 'Solo lectura · se cambian en su etapa' })).toBeVisible()
     // stock_control_global pasó a editable al instante (T-PC6-04); su interruptor es pantalla diferida.
     const balanza = op.getByTestId('flag-balanza_serie_enabled')
     await expect(balanza).toContainText(/desde PC-\d/)
     await expect(balanza).toContainText(/Sí|No/)
     await expect(balanza.locator('input')).toHaveCount(0)
-    expect(await alto(op.getByTestId('flag-fiado_enabled'))).toBeGreaterThanOrEqual(44)
+    await irAConfiguracion(page, 'fiado')
+    expect(await alto(page.getByTestId('flag-fiado_enabled'))).toBeGreaterThanOrEqual(44)
   })
 
   test('Caja y teclas: tabla de 3 columnas, la tecla como kbd de 44 y «Apretá una tecla…» al esperar (RF-27)', async ({ page }) => {

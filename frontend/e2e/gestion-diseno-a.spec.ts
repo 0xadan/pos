@@ -88,7 +88,7 @@ test.describe('gestión, carril A: Productos', () => {
     await chips.getByRole('radio', { name: 'Pesables' }).click()
     await expect(page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })).toBeVisible()
     await expect(page.getByTestId('producto-fila').filter({ hasText: YERBA.nombre })).toHaveCount(0)
-    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await total(page, '?tipo=PESABLE&texto=DisA'))} productos?$`))
+    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await page.getByTestId('producto-fila').count())} productos?$`)) // T-DIS-17: con texto busca como la caja; el contador es lo que se ve
 
     await chips.getByRole('radio', { name: 'Todos' }).click()
     await filaYerba.click()
@@ -274,7 +274,9 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(boton).toHaveText(`Etiquetas · ${pendientes}`)
     await boton.click()
     await expect(page).toHaveURL(/#\/productos\/etiquetas$/)
-    const modal = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
+    const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
+    // T-DIS-12 (propuesta 0058): desde Productos el Dueño también ve la pestaña «Carteles».
+    await expect(modal.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Carteles/ })).toBeVisible()
     await expect(modal.getByRole('listitem').filter({ hasText: YERBA.nombre }).first()).toContainText('Agregada a mano')
     await expect(modal.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()
     await page.keyboard.press('Escape')
