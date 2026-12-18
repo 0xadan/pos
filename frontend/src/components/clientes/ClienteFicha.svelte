@@ -68,8 +68,14 @@
   }
 
   /** «Cobrar $…»: abre el mismo modal de la caja (Alt+W) con este cliente; sin turno avisa y no abre (RF-21, RN-22). */
-  function abrirCobro(): void {
+  async function abrirCobro(): Promise<void> {
     if (turno.estado.carga === 'cargando') return
+    // Otra pantalla pudo cerrar el turno desde que se abrió la ficha: se relee antes de abrir el cobro.
+    await turno.cargar()
+    if (turno.estado.carga === 'error') {
+      avisoTurno = 'No se pudo consultar el turno. Probá de nuevo.'
+      return
+    }
     if (!turnoAbierto) {
       avisoTurno = MENSAJE_SIN_TURNO_COBRO
       return
@@ -98,7 +104,7 @@
         <a class="boton-gestion" href={urlSaldo} target="_blank" rel="noopener noreferrer">Enviar saldo por WhatsApp</a>
       {/if}
       {#if cliente.activo && debe}
-        <button type="button" class="boton-gestion-cobrar" data-testid="cobrar-cuenta" onclick={abrirCobro}
+        <button type="button" class="boton-gestion-cobrar" data-testid="cobrar-cuenta" onclick={() => void abrirCobro()}
           >Cobrar {formatearPantalla(cliente.saldoCentavos)}</button
         >
       {/if}
@@ -129,8 +135,8 @@
 {/if}
 {#if cliente && !cliente.activo}
   <AvisoGestion tono="info" texto="Este cliente está dado de baja. Para volver a usarlo, tocá Editar y Reactivar." />
-{:else if cliente && debe && !turnoAbierto && turno.estado.carga !== 'cargando'}
-  <AvisoGestion tono="info" texto="Abrí un turno de caja para cobrar en efectivo." />
+{:else if cliente && debe && turno.estado.carga === 'sin_turno'}
+  <AvisoGestion tono="info" texto="Para cobrarle, primero abrí el turno en la caja." />
 {/if}
 
 {#if tarjetas.length > 0}

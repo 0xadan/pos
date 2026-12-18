@@ -48,7 +48,7 @@ describe('ModalCobroCuenta (ficha) = ModalCobroCC con el cliente fijo', () => {
 describe('ClienteFicha: «Cobrar» sin turno', () => {
   it('avisa «Abrí el turno para cobrar.» y no abre el modal', () => {
     expect(MENSAJE_SIN_TURNO_COBRO).toBe('Abrí el turno para cobrar.')
-    expect(clienteFicha).toContain('onclick={abrirCobro}')
+    expect(clienteFicha).toContain('onclick={() => void abrirCobro()}')
     expect(clienteFicha).toMatch(/if \(!turnoAbierto\) \{\s*avisoTurno = MENSAJE_SIN_TURNO_COBRO\s*return\s*\}/)
   })
 })
