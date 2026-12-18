@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1 corregida; ronda 2 de pruebas en curso) |
-| Próximo paso | F5: make test, make lint, e2e de specs afectadas (specs_afectadas.py), 05-verificacion.md; luego 04-revision.md (Revisores: alcance, datos, seguridad, caja, pruebas), Dueño delegado, 06-cierre, integrar |
+| Fase actual | F6 — cierre (esperando veredicto del Dueño delegado) |
+| Próximo paso | Veredicto de cierre, tildar plan, bitácora, integrar |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-18; abogado del diablo aplicado) |
 | Commit base | 96f3c7203c58fef6bfcaa9655be714e5122512b5 |
 | Etapa | PC-6 |
