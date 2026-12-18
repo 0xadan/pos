@@ -385,6 +385,7 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await page.getByRole('button', { name: 'Caja y cierres' }).click()
     await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
     await expect(page.getByTestId('menu-item-informe-control')).toHaveCount(0)
+    await expect(page.getByTestId('menu-item-mermas')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     await page.goto('/#/productos')

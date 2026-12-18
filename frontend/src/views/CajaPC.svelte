@@ -50,6 +50,8 @@
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalInformeControl from '../components/ModalInformeControl.svelte'
   import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
+  import ModalMermas from '../components/mermas/ModalMermas.svelte'
+  import ModalMermaBaja from '../components/mermas/ModalMermaBaja.svelte'
   import ModalAsistente from '../components/asistente/ModalAsistente.svelte'
   import { hrefSeccionConfiguracion } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
@@ -202,6 +204,8 @@
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalMermasRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalMermaBajaRef: { confirmar(): Promise<void>; volver(): void; elegirPorCodigo(codigo: string): Promise<boolean> } | undefined = $state()
   let modalAsistenteRef: { confirmar(): void | Promise<void> } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
@@ -624,6 +628,11 @@
     } else if (dec.tipo === 'etiquetas') {
       // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
       void modalEtiquetasRef?.agregarCodigo(dec.codigo)
+    } else if (dec.tipo === 'mermaBaja') {
+      // Mermas › Dar de baja: la lectura elige el producto (o la etiqueta de balanza, su peso); si no sirve, suena el error.
+      void modalMermaBajaRef?.elegirPorCodigo(dec.codigo).then((ok) => {
+        if (!ok) audio.error()
+      })
     } else if (dec.tipo === 'rapido') {
       entrada.rapidoCodigo = dec.codigo
       entrada.rapidoError = null
@@ -653,6 +662,8 @@
       case 'informeControl': return modales.cerrarInformeControl()
       case 'rentabilidad': return modales.cerrarRentabilidad()
       case 'asistente': return modales.cerrarAsistente()
+      case 'mermaBaja': return modalMermaBajaRef?.volver()
+      case 'mermas': return modales.cerrarMermas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -696,6 +707,8 @@
       case 'informeControl': return await modalInformeControlRef?.confirmar()
       case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
       case 'asistente': return await modalAsistenteRef?.confirmar()
+      case 'mermaBaja': return await modalMermaBajaRef?.confirmar()
+      case 'mermas': return await modalMermasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -862,6 +875,8 @@
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
         // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
+        // T-PC5-07 (RF-51, CP-15): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'mermas', texto: 'Mermas y consumo', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirMermas() }]),
         // T-PC5-10 (RF-82, RN-24, HU-23): sin tecla; solo Dueño; no necesita turno.
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'asistente', texto: 'Asistente', deshabilitado: false, onElegir: () => modales.abrirAsistente() }]),
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
@@ -1528,6 +1543,20 @@
     onCerrar={modales.cerrarRentabilidad}
     onCargarComisiones={cargarComisionesDesdeRentabilidad}
   />
+{/if}
+
+{#if modales.mermasAbierto}
+  <ModalMermas
+    bind:this={modalMermasRef}
+    onCerrar={modales.cerrarMermas}
+    onDarDeBaja={modales.abrirMermaBaja}
+    destacadoId={modales.mermasDestacado}
+    onHecha={modales.soltarMermasDestacado}
+  />
+{/if}
+
+{#if modales.mermaBajaAbierta}
+  <ModalMermaBaja bind:this={modalMermaBajaRef} onVolver={() => modales.volverAlListado()} onHecha={(baja) => modales.volverAlListado(baja.id)} />
 {/if}
 
 {#if modales.asistenteAbierto}
