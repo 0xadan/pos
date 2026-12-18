@@ -1,6 +1,6 @@
 # 0053 — Fotos de productos y quitar fondo con IA
 
-- Estado: aceptada (2026-12-15); backend en T-PC5-04, pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`)
+- Estado: aceptada (2026-12-15); backend en T-PC5-04, pantalla programada (T-PC5-04, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`)
 - Tarea: T-PC5-04
 - Requisitos: RF-56, RF-63 (foto opcional en el botón de pesables)
 

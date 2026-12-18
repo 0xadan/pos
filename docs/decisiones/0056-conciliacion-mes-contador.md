@@ -1,6 +1,6 @@
 # 0056 — Conciliación del mes y paquete para el contador
 
-- Estado: aceptada (2026-12-15; decisión conservadora del carril, sin ampliar el maestro). Backend en T-PC5-08; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Estado: aceptada (2026-12-15; decisión conservadora del carril, sin ampliar el maestro). Backend en T-PC5-08; pantalla programada (T-PC5-08, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`).
 - Tarea: T-PC5-08
 - Requisitos: RF-48, RF-89, RN-01, RN-02, RN-04, RN-19, RN-23; CP-68, CP-69; escenario `@PC-5` de HU-12.
 
