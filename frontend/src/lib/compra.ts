@@ -189,7 +189,7 @@ export function lineasRevision(b: Borrador): LineaRevision[] | null {
   return b.lineas.map((l) => ({ productoId: l.productoId, costoUnitarioCentavos: l.costoUnitarioCentavos }))
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores'
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'reposicion'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras
@@ -197,7 +197,16 @@ export function destinoLectura(e: {
   confirmacionAbierta: boolean
   /** Solo en `boleta`: el modal «Elegir producto» (T-PC5-09). */
   elegirProductoAbierto?: boolean
-}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'ignorar' {
+  /** Solo en `reposicion`: hay un pedido en borrador abierto (T-PC6-02). */
+  borradorAbierto?: boolean
+  /** Solo en `reposicion`: un modal (enviar, descartar) está abierto. */
+  modalAbierto?: boolean
+}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'buscar_pedido' | 'ignorar' {
+  // En «Reposición» solo el buscador del borrador abierto recibe la lectura; la lista y los modales la ignoran.
+  if (e.pestana === 'reposicion') {
+    const modal = e.modalAbierto === true || e.altaAbierta || e.confirmacionAbierta
+    return e.borradorAbierto === true && !modal ? 'buscar_pedido' : 'ignorar'
+  }
   // En «Leer boleta» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto» reciben la lectura.
   if (e.pestana === 'boleta') {
     if (e.altaAbierta) return 'alta_producto'
