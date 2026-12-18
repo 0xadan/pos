@@ -6,7 +6,7 @@
 | Próximo paso | Cuando T-PC6-06 (pantalla) esté en main: `git merge main`; correr `trazabilidad.py` de PC-1 a PC-6, `make test`, `make lint`, `make test-e2e` entera; recorrer RF de la fase PC y escenarios `@PC-1`…`@PC-6`; dejar `docs/tareas/T-PC6-08/` (01 a 06) y cierre con el Dueño delegado |
 | Plan aprobado | no |
 | Etapa | PC-6 |
-| Modo | frontend (nivel 4, carril c2, motor claude) |
+| Modo | frontend (nivel 4, carril c1 (antes c2), motor claude) |
 | Riesgo | normal (solo verificación) |
 
 ## Por qué espera
