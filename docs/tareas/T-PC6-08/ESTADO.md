@@ -20,3 +20,4 @@
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | La cola me la dio de nuevo, pero T-PC6-06 (pantalla) sigue en curso en el carril c2 y no está en main; vuelvo a bloquear con `espera T-PC6-06` |
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Otra vez: T-PC6-06 sigue en el carril c2. CI de main (run 50274636714, 3dd82dbc) en rojo por facturación de GitHub (los jobs no arrancaron, sin pasos): no es de código; nota al Dueño. Vuelvo a bloquear con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Tercera vez: T-PC6-06 (pantalla) sigue en curso en c2 (último commit b8496485, tanda 2). Es la única pantalla sin programar. Bloqueo de nuevo con espera T-PC6-06 |
+| 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Cuarta vez: T-PC6-06 (pantalla) sigue activa en c2 (último commit b8496485, tanda 2) y no está en main. Sin código. Bloqueo con espera T-PC6-06; la cola me la devuelve sola cuando llegue a main |
