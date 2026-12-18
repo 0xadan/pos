@@ -62,3 +62,12 @@ Riesgo normal (solo pantalla, sin PIN ni secretos). Revisores: alcance, caja (le
 
 ## Decisiones mínimas no dibujadas (a confirmar por el Dueño delegado)
 Pesables «+/−» de a 1 kg; producto sumado entra con 1 unidad/1 kg; ✕ apagado con un solo ítem; fecha del historial `enviado_en ?? created_at`; con `dias=1` el vacío dice «Sin ventas en este día.»; fallo de guardado = aviso rojo arriba; historial máx. 500 sin paginar.
+
+## Cambios del Dueño delegado (vuelta 1, aplicados)
+1. e2e (b): la insignia del enviado se afirma completa («✓ Enviado · dd/mm hh:mm · <usuario que envió>»): HU-14 pide fecha y usuario.
+2. e2e (c): con «Incluir último costo» la vista previa **y** el `text=` del enlace `wa.me` traen `$`; sin costos no hay `$` ni en el enlace.
+3. e2e (b)/(e): un pedido `ENVIADO` no muestra «+», «−», ✕ ni campos editables (CP-70 «no se puede editar»), además del 409 con dos pestañas.
+4. «Armar pedido»: el backend no garantiza un solo borrador por proveedor. El botón se apaga mientras el POST está en vuelo y, antes de crear, se vuelve a pedir `GET /api/pedidos?estado=BORRADOR` (`borradorPorProveedor` con datos frescos); si ya hay, abre ese. Prueba (Vitest o e2e) de doble toque.
+5. 409 `padre_inactivo` al armar, guardar o enviar: se muestra el mensaje que trae el backend (proveedor o producto), no un texto fijo.
+6. Cantidades: lo tecleado pasa a milésimas con enteros, sin `float`. `NORMAL` solo enteros ≥ 1; `PESABLE` kilos con coma y hasta 3 decimales, > 0; tope 999 999 999; pack 1–9999. Lo inválido no llama a `cambiar()` y marca el campo. Vitest: «1,5»→1500, «0», «1,2345», «abc», pack 0 y 10000.
+Decisiones mínimas no dibujadas: aprobadas las siete.

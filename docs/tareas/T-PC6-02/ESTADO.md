@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla F2 — plan de pantalla (modo frontend, carril c3, motor claude) |
-| Próximo paso | Dueño delegado aprueba `02-plan-pantalla.md`; luego pruebas y tandas de pantalla |
+| Fase actual | Pantalla F2 — plan aprobado (Dueño delegado, CAMBIOS aplicados); sigue F3 |
+| Próximo paso | Pruebas primero y tandas de pantalla (reposicionApi, vista, guardado; luego componentes y e2e) |
 | Plan aprobado | sí (Dueño delegado, CAMBIOS aplicados) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
