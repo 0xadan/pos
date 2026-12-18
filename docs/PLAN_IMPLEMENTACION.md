@@ -262,7 +262,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 > **T-PC6-07 (Payway integrado) se sacó del alcance** (decisión del Dueño, 2026-12-15; propuesta 0039). Las tarjetas van por Point o por el modo Manual, que ya están.
 - [x] **T-PC6-12 Diagnóstico para la puesta en marcha.** Comando `pos-server diagnostico` que en la PC del local revisa y deja un informe de texto, sin secretos: impresora y regla `udev` (sin imprimir, salvo que se pida la página de prueba), CUPS sin tomar la impresora, permisos de `/var/lib/pos`, NTP y zona horaria, espacio en disco, RAM del backend con 4.000 productos y un ticket de 50 ítems, tiempos de búsqueda y de escritura en el disco, y último backup (RNF-01, RNF-02, RNF-04, RNF-05, RNF-15, sección 13). Solo lee: no cambia nada del sistema.
   *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.
-- [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
+- [x] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
   *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
 - [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
