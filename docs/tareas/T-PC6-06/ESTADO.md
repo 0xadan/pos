@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla: F3 tanda 1 (plan de pantalla aprobado) |
-| Próximo paso | pantalla «Auditoría» cuando el Dueño pase a modo diseño/frontend (FRONTEND-PENDIENTE.md) |
+| Fase actual | Pantalla: F3 tanda 1 hecha; espera T-PC6-05 para la tanda 2 |
+| Próximo paso | Tanda 2 cuando T-PC6-05 esté en main: colgar `PanelAuditoria` de `PanelControl` (pestaña «Auditoría» primera y por defecto; `PESTANAS_CONTROL` va por datos), e2e HU-15 + 403 del Cajero, comparación lado a lado (11 estados), F4 revisores (alcance, caja, seguridad, disenador), F5, cierre |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -34,3 +34,6 @@
 - La pantalla «Auditoría» es la 2.ª pestaña de la página Control (`#/control`, `PanelControl.svelte`, `PestanasConciliacion`, `lib/panelControl.ts`) que crea la pantalla de T-PC6-05 (rama `tarea/T-PC6-05-pantalla`, en curso en c2, aún sin integrar). Sin esa página no hay dónde colgarla y editar los mismos archivos choca. Se agregó «Depende de T-PC6-05.» al plan.
 - Estado: sin código escrito. Cuando T-PC6-05 llegue a main: leer `docs/tareas/T-PC6-06/diseno.md`, comparar contra `../pos-rediseno/almacen/project/Auditoria*.dc.html` (11 artboards) y hacer: `lib/auditoriaApi.ts` (+test), `lib/auditoriaVista.ts` (rótulos, detalle clave/valor, rangos), `components/auditoria/*`, pestaña en `PanelControl` (la abre por defecto, «Precios desactualizados» queda segunda), e2e HU-15 (Ana devuelve con PIN del Dueño; el Dueño ve la fila).
 - 2026-12-18 · Plan de pantalla (`02-plan-pantalla.md`): Dueño delegado CAMBIOS (lista propia con «De baja»; 403 sin «Reintentar») → aplicado → **APROBADO**. Tanda 1 (lib + components/auditoria, sin tocar la zona) ahora; tanda 2 (colgarlo de PanelControl, e2e, comparación, cierre) cuando T-PC6-05 esté en main.
+- 2026-12-18 · Tanda 1 hecha (commit en tarea/T-PC6-06-pantalla): `lib/auditoriaApi.ts`, `auditoriaVista.ts`, `auditoriaCarga.svelte.ts`, `listaDesplegable.ts`, `components/auditoria/{PanelAuditoria,FiltrosAuditoria,TablaAuditoria,ListaDesplegable}.svelte`, token `--shadow-desplegable`. `make test-frontend` verde (Vitest 5295, eslint y svelte-check 0). `PanelAuditoria` acepta `cliente?`, `alError?`, `hoy?` y es el cuerpo entero de la pestaña. Sin jsdom en el repo: las pruebas de componente son de HTML inicial; el recorrido con clics va en la e2e.
+- Para la comparación (tanda 2): «Detalle» con separación de 7 px (dibujo 6); el error de fechas queda bajo los chips (lo dibuja `PildorasPeriodo`); detalle con valor `""` no se muestra; rótulos dudosos: «Cobro que no es una venta» (`COBRO_NO_ES_VENTA`) y «Cobro facturado a mano».
+- Bloqueada: `espera T-PC6-05: la página Control (views/PanelControl.svelte, lib/panelControl.ts, ruta y ítem «Control») que arma c2 en tarea/T-PC6-05-pantalla`. La zona `pantalla-panel-control` se toma recién en la tanda 2.

@@ -1,0 +1,227 @@
+// Auditoría (RF-46, HU-15, T-PC6-06): lógica pura de la pantalla — rótulos de acción, opciones de los
+// desplegables, detalle clave/valor, fecha en hora argentina y paginación sin repetidos. Sin DOM ni red.
+// El detalle es dato libre que escribió cada acción: todo sale como texto (nunca HTML ni instrucción).
+import type { EntradaAuditoria, FiltrosAuditoria } from './auditoriaApi'
+import { formatearPantalla } from './dinero'
+import { hoyLocal } from './fecha'
+import { rangoDe } from './periodo'
+
+export const SIN_DATO = '—'
+export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
+export const MENSAJE_VACIO_AUDITORIA = 'No hay acciones en ese período.'
+export const LIMITE_PAGINA = 100
+
+/** Rótulos de acción: los 21 aprobados por el Dueño (diseno.md) y el resto del catálogo, en rioplatense. */
+export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
+  // Aprobados (2026-12-16).
+  DEVOLUCION_REGISTRADA: 'Devolución',
+  DESCUENTO_MANUAL: 'Descuento',
+  RECARGO_MANUAL: 'Recargo',
+  CAJON_ABIERTO: 'Cajón sin venta',
+  FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
+  COBRO_DIGITAL_MANUAL: 'Cobro a mano',
+  TICKET_CANCELADO: 'Ticket cancelado',
+  ITEM_BORRADO: 'Ítem borrado',
+  RETIRO_CAJA: 'Retiro',
+  INGRESO_CAJA: 'Ingreso',
+  PAGO_PROVEEDOR: 'Pago a proveedor',
+  TURNO_ABIERTO: 'Apertura de caja',
+  CIERRE_X: 'Cierre X',
+  CIERRE_Z: 'Cierre Z',
+  PRECIO_CAMBIADO: 'Cambio de precio',
+  COSTO_CAMBIADO: 'Cambio de costo',
+  TICKET_REIMPRESO: 'Reimpresión de ticket',
+  CIERRE_REIMPRESO: 'Reimpresión de cierre',
+  CONFIGURACION_CAMBIADA: 'Cambio de configuración',
+  USUARIO_CREADO: 'Usuario nuevo',
+  PIN_RECHAZADO: 'PIN incorrecto',
+  // Completados con el catálogo real (accionesAuditoria()).
+  PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
+  LIMITE_FIADO_CAMBIADO: 'Cambio de límite de fiado',
+  OFERTA_BAJO_PISO: 'Oferta bajo el piso',
+  PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
+  PIN_DUENO_CAMBIADO: 'Cambio de PIN del Dueño',
+  USUARIO_PIN_CAMBIADO: 'Cambio de PIN de usuario',
+  USUARIO_BLOQUEADO: 'Usuario bloqueado',
+  USUARIO_DESACTIVADO: 'Usuario dado de baja',
+  COBRO_POINT_MANUAL: 'Cobro con tarjeta a mano',
+  COBRO_QR_SIN_CONFIRMAR: 'Cobro QR sin confirmar',
+  COBRO_FACTURADO_MANUAL: 'Cobro facturado a mano',
+  COBRO_NO_ES_VENTA: 'Cobro que no es una venta',
+  PAGO_QR_NO_COINCIDE: 'Pago QR que no coincide',
+  PAGO_QR_SIN_VENTA: 'Pago QR sin venta',
+  VINCULO_COBRO_FALLIDO: 'Vínculo de cobro fallido',
+  NOTA_CREDITO_COBRO: 'Nota de crédito de un cobro',
+  FACTURACION_COBROS_CAMBIADA: 'Cambio en la facturación de cobros',
+  COMPROBANTE_DESCARTADO: 'Comprobante descartado',
+  COMPROBANTE_REENVIADO: 'Comprobante reenviado',
+  SERIE_DESTRABADA: 'Serie destrabada',
+  RUBRO_CONFIRMADO: 'Rubro confirmado',
+  RESTAURAR_BACKUP: 'Copia de seguridad restaurada',
+  BACKUP_CREADO: 'Copia de seguridad creada',
+  ACTUALIZACION_SISTEMA: 'Actualización del sistema',
+  VOLVER_ATRAS: 'Vuelta a la versión anterior',
+}
+
+function sinGuiones(s: string): string {
+  const t = s.replace(/_/g, ' ').trim().toLowerCase()
+  return t === '' ? s : t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** «DEVOLUCION_REGISTRADA» → «Devolución»; un código sin rótulo sale con guiones a espacios y mayúscula inicial. */
+export function rotuloAccion(codigo: string): string {
+  return ROTULOS_ACCION[codigo] ?? sinGuiones(codigo)
+}
+
+export interface OpcionLista {
+  /** '' = Todas / Todos. */
+  valor: string
+  nombre: string
+  /** Usuario dado de baja: insignia neutra «De baja». */
+  baja?: boolean
+}
+
+const COLACION = new Intl.Collator('es', { sensitivity: 'base' })
+
+export function opcionesAccion(f: FiltrosAuditoria): OpcionLista[] {
+  const ac = f.acciones.map((c) => ({ valor: c, nombre: rotuloAccion(c) })).sort((a, b) => COLACION.compare(a.nombre, b.nombre))
+  return [{ valor: '', nombre: 'Todas' }, ...ac]
+}
+
+export function opcionesUsuario(f: FiltrosAuditoria): OpcionLista[] {
+  const us = f.usuarios
+    .map((u) => ({ valor: String(u.id), nombre: u.nombre, ...(u.activo ? {} : { baja: true }) }))
+    .sort((a, b) => COLACION.compare(a.nombre, b.nombre))
+  return [{ valor: '', nombre: 'Todos' }, ...us]
+}
+
+const PARTES_FECHA = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/Argentina/Buenos_Aires',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** «16/12 10:05» en hora argentina, del RFC 3339 del backend (con cualquier desfase). Ilegible: tal cual. */
+export function fechaCorta(iso: string): string {
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return iso
+  const p = Object.fromEntries(PARTES_FECHA.formatToParts(new Date(t)).map((x) => [x.type, x.value]))
+  return `${p.day}/${p.month} ${p.hour}:${p.minute}`
+}
+
+/** Período por defecto: «Hoy» en hora argentina. */
+export function periodoInicial(ahora: Date = new Date()): { desde: string; hasta: string } {
+  return rangoDe('hoy', hoyLocal(ahora))
+}
+
+/** Autorizante o dispositivo vacío → «—». */
+export function nombreOGuion(nombre: string | null | undefined): string {
+  return nombre === null || nombre === undefined || nombre.trim() === '' ? SIN_DATO : nombre
+}
+
+// --- Detalle -----------------------------------------------------------------------------------------------
+
+const ACENTOS: Readonly<Record<string, string>> = {
+  devolucion: 'Devolución',
+  sin_nota_credito: 'Sin nota de crédito',
+  descripcion: 'Descripción',
+  configuracion: 'Configuración',
+  cotizacion: 'Cotización',
+  razon: 'Razón',
+  numero: 'Número',
+  codigo: 'Código',
+  autorizacion: 'Autorización',
+  clave: 'Clave',
+}
+
+/** Rótulo de una clave: sin `_id` ni `_centavos`; guiones a espacios y mayúscula inicial (tabla chica de acentos). */
+export function rotuloClave(clave: string): string {
+  const base = clave.replace(/_(centavos|id)$/, '')
+  return ACENTOS[base] ?? sinGuiones(base)
+}
+
+export interface ItemDetalle {
+  clave: string
+  rotulo: string
+  /** Un renglón por elemento (una lista tiene varios); un valor simple, uno solo. */
+  lineas: string[]
+  /** Listas y objetos ocupan el ancho completo. */
+  ancho: boolean
+}
+
+function esObjeto(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function vacio(v: unknown): boolean {
+  return v === null || v === undefined || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
+}
+
+/** Un valor suelto, como texto. La clave decide si es un importe. */
+function textoValor(clave: string, v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No'
+  if (typeof v === 'number') return clave.endsWith('_centavos') && Number.isSafeInteger(v) ? formatearPantalla(v) : String(v)
+  if (typeof v === 'string') return v
+  if (Array.isArray(v)) return v.filter((x) => !vacio(x)).map((x) => textoValor(clave, x)).join(', ')
+  if (esObjeto(v)) return paresEnLinea(v)
+  return String(v)
+}
+
+/** «Clave: valor · Clave: valor» (objeto anidado en un renglón). */
+function paresEnLinea(o: Record<string, unknown>): string {
+  return Object.entries(o)
+    .filter(([, v]) => !vacio(v))
+    .map(([k, v]) => `${rotuloClave(k)}: ${textoValor(k, v)}`)
+    .join(' · ')
+}
+
+/** Detalle de una entrada: un par por clave, en el orden en que llega; nulos y listas vacías no se muestran. */
+export function itemsDetalle(detalle: Record<string, unknown> | null | undefined): ItemDetalle[] {
+  if (!esObjeto(detalle)) return []
+  const items: ItemDetalle[] = []
+  for (const [clave, v] of Object.entries(detalle)) {
+    if (vacio(v)) continue
+    const lista = Array.isArray(v)
+    const lineas = lista ? v.filter((x) => !vacio(x)).map((x) => textoValor(clave, x)) : [textoValor(clave, v)]
+    if (lineas.length === 0 || lineas.every((l) => l === '')) continue
+    items.push({ clave, rotulo: rotuloClave(clave), lineas, ancho: lista || esObjeto(v) })
+  }
+  return items
+}
+
+export function tieneDetalle(e: EntradaAuditoria): boolean {
+  return itemsDetalle(e.detalle).length > 0
+}
+
+// --- Filas y paginación -------------------------------------------------------------------------------------
+
+export interface FilaAuditoria {
+  id: number
+  fecha: string
+  accion: string
+  usuario: string
+  autorizo: string
+  dispositivo: string
+  detalle: ItemDetalle[]
+}
+
+export function filaDe(e: EntradaAuditoria): FilaAuditoria {
+  return {
+    id: e.id,
+    fecha: fechaCorta(e.fechaHora),
+    accion: rotuloAccion(e.accion),
+    usuario: nombreOGuion(e.usuario.nombre),
+    autorizo: nombreOGuion(e.autorizante?.nombre),
+    dispositivo: nombreOGuion(e.dispositivo.nombre),
+    detalle: itemsDetalle(e.detalle),
+  }
+}
+
+/** Agrega una página al final sin repetir ids ya cargados. */
+export function agregarPagina(actuales: readonly EntradaAuditoria[], nueva: readonly EntradaAuditoria[]): EntradaAuditoria[] {
+  const vistos = new Set(actuales.map((e) => e.id))
+  return [...actuales, ...nueva.filter((e) => !vistos.has(e.id))]
+}
