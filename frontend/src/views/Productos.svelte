@@ -2,7 +2,7 @@
   // Pantalla de gestión de productos (RF-12, RF-13, RF-15, RF-40, CP-13, sección 11) como el lienzo Productos y
   // los bocetos de T-DIS-06 (carril A; relevamiento b.1, b.2, b.10 y c.3). Subpantallas con miga en vez de
   // pestañas: lista (#/productos), ficha (#/productos/<id>), alta (#/productos/nuevo), Aumento masivo
-  // (#/productos/aumento) y Categorías y rubros (#/productos/categorias, desde «Más»). «Etiquetas · N» abre la
+  // (#/productos/aumento) y Categorías y rubros (#/productos/categorias, desde «Más») y Sinónimos de búsqueda (#/productos/sinonimos, desde «Más», RF-87). «Etiquetas · N» abre la
   // cola en un modal (#/productos/etiquetas). «Exportar a la balanza» va en «Más» y su resultado bajo la cabecera.
   // Sin modos de la caja: la lectura del lector va al campo de código de lo que está abierto (alta → consulta
   // del EAN; ficha → «Agregar código»; cola → agrega la etiqueta; lista → busca el código). RN-15.
@@ -15,15 +15,18 @@
   import ListaProductos from '../components/productos/ListaProductos.svelte'
   import ModalEtiquetas from '../components/productos/ModalEtiquetas.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
+  import Sinonimos from '../components/sinonimos/Sinonimos.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { TEXTO_BOTON_EXPORTAR_PLU } from '../lib/balanza'
+  import { crearClienteConfiguracion } from '../lib/configuracionApi'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { hrefGestion } from '../lib/gestion'
   import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
   import { textoBotonEtiquetas, textoCantidadProductos } from '../lib/productosVista'
+  import { crearClienteSinonimos } from '../lib/sinonimosApi'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { operador } from '../stores/operador.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
@@ -36,19 +39,20 @@
   const eanApi = crearClienteEAN(api)
   const etiquetasApi = crearClienteEtiquetas(api)
   const proveedoresApi = crearClienteProveedores(api)
+  const sinonimosApi = crearClienteSinonimos(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias'
+  type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias' | 'sinonimos'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
   const soloLectura = $derived(operador.estado.rol !== 'DUENO')
   /** Ya cargó y no es el Dueño: las rutas #/productos/nuevo y /aumento vuelven a la lista. */
-  const sinAlta = $derived(soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento'))
+  const sinAlta = $derived(soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento' || parte === 'sinonimos'))
   const vista = $derived<Vista>(
     parte === undefined || sinAlta
       ? 'lista'
-      : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias'
+      : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos'
         ? parte
         : /^[1-9][0-9]*$/.test(parte)
           ? 'ficha'
@@ -59,6 +63,8 @@
   let rubros = $state<Rubro[]>([])
   let categorias = $state<Categoria[]>([])
   let proveedores = $state<Proveedor[]>([])
+  /** `busqueda.tolerante` de Opciones (RF-87); null hasta saberlo: la subpágina de sinónimos avisa si está apagada. */
+  let tolerante = $state<boolean | null>(null)
   let errorGeneral = $state<string | null>(null)
   let total = $state<number | null>(null)
   let pendientesEtiquetas = $state(0)
@@ -90,6 +96,15 @@
     }
   }
 
+  async function cargarTolerante(): Promise<void> {
+    try {
+      const b = (await crearClienteConfiguracion(api).obtener()).flags.valores.busqueda as { tolerante?: unknown } | undefined
+      tolerante = typeof b?.tolerante === 'boolean' ? b.tolerante : true
+    } catch {
+      // El aviso es informativo: sin dato no se muestra.
+    }
+  }
+
   async function contarEtiquetas(): Promise<void> {
     try {
       pendientesEtiquetas = (await etiquetasApi.pendientes()).length
@@ -97,6 +112,10 @@
       // El contador es informativo: si falla, queda el último.
     }
   }
+
+  $effect(() => {
+    if (vista === 'sinonimos') void cargarTolerante()
+  })
 
   $effect(() => {
     if (sinAlta) irA(hrefGestion('productos'))
@@ -156,6 +175,7 @@
       <MenuMas
         items={[
           { id: 'categorias', texto: 'Categorías y rubros', href: hrefGestion('productos', 'categorias') },
+          ...(soloLectura ? [] : [{ id: 'sinonimos', texto: 'Sinónimos de búsqueda', href: hrefGestion('productos', 'sinonimos') }]),
           { id: 'exportar', texto: TEXTO_BOTON_EXPORTAR_PLU, deshabilitado: exportando, onElegir: () => void exportar?.exportar() },
         ]}
         testid="productos-mas"
@@ -206,6 +226,8 @@
   {/key}
 {:else if vista === 'categorias'}
   <RubrosCategorias {productosApi} {rubros} {categorias} alCambiar={cargarListas} alVolver={aLaLista} />
+{:else if vista === 'sinonimos'}
+  <Sinonimos {sinonimosApi} {categorias} {rubros} {tolerante} alVolver={aLaLista} />
 {:else}
   <AumentoMasivo {productosApi} {rubros} {categorias} {proveedores} alVolver={aLaLista} alCambiarEtiquetas={() => void contarEtiquetas()} />
 {/if}

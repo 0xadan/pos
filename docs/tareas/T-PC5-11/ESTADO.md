@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — esperando zona pantalla-productos (tandas 0 y 1 hechas) |
+| Fase actual | F3 — tandas 2 y 3 hechas (Productos, Opciones, e2e `sinonimos.spec.ts` 4/4); falta la comparación con disenador contra almacen/ |
 | Próximo paso | tomar `pantalla-productos` (T-PC5-04) → tanda 2: vista `sinonimos` en `views/Productos.svelte` + «Más» + e2e `e2e/sinonimos.spec.ts` (testids en `Sinonimos.svelte`: `sinonimo-<término>`, `sinonimo-alternar-<término>`, `sinonimo-tipo-PALABRA/CATEGORIA`, `sinonimo-termino`, `sinonimo-equivalente`, `sinonimo-categoria`, `sinonimo-ambos`, `sinonimo-agregar`, `sinonimo-error`); después `pantalla-configuracion` (T-PC5-06) → tanda 3 (Flags.svelte). Después comparación con disenador contra almacen/ (las medidas de la tanda 1 se tomaron a ojo de los PNG: revisar con el HTML) |
 | Commit base | 79da1fffdd64bb65ff66bc7d89aacb2ead08ceea |
 | Plan de pantalla | aprobado (Dueño delegado, 2026-12-17, sin cambios; 4 observaciones a aplicar en la e2e: orden con coincidencia exacta, sentido inverso y categoría en caja, reactivar si ya existe, textos locales iguales a los del backend) |
