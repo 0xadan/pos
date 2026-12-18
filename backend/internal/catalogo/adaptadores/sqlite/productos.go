@@ -161,6 +161,12 @@ func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 		cond = append(cond, "proveedor_id = ?")
 		args = append(args, f.ProveedorID)
 	}
+	if len(f.IDs) > 0 {
+		cond = append(cond, "id IN ("+strings.Repeat("?,", len(f.IDs)-1)+"?)")
+		for _, id := range f.IDs {
+			args = append(args, id)
+		}
+	}
 	if m := strings.TrimSpace(f.Marca); m != "" {
 		cond = append(cond, "lower(trim(marca)) = lower(?)")
 		args = append(args, m)
@@ -218,6 +224,56 @@ func (*Repositorio) ContarProductos(ctx context.Context, q db.Ejecutor, f servic
 		return 0, fmt.Errorf("contar productos: %w", err)
 	}
 	return n, nil
+}
+
+// ListarCandidatosLista devuelve lo que la búsqueda mira de cada producto del filtro (sin Buscar, DesdeID ni Limite).
+func (*Repositorio) ListarCandidatosLista(ctx context.Context, q db.Ejecutor, f servicio.FiltroProductos) ([]servicio.CandidatoLista, error) {
+	cond, args := condicionesProductos(f)
+	consulta := "SELECT id, nombre, marca, categoria_id, referencia FROM producto"
+	if len(cond) > 0 {
+		consulta += " WHERE " + strings.Join(cond, " AND ")
+	}
+	filas, err := q.QueryContext(ctx, consulta, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listar candidatos de la lista: %w", err)
+	}
+	defer filas.Close()
+	out := []servicio.CandidatoLista{}
+	for filas.Next() {
+		var (
+			c          servicio.CandidatoLista
+			marca, ref sql.NullString
+		)
+		if err := filas.Scan(&c.ProductoID, &c.Nombre, &marca, &c.CategoriaID, &ref); err != nil {
+			return nil, fmt.Errorf("leer candidato de la lista: %w", err)
+		}
+		c.Marca, c.Referencia = textoNulo(marca), textoNulo(ref)
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// ProductosPorPrefijoBarra devuelve los productos con un CODIGO_BARRA que empieza con prefijo (1 a 20 dígitos; si no,
+// vacío) y si alguno de sus códigos es igual al prefijo. Usa la PK de codigo_barra (rango del GLOB).
+func (*Repositorio) ProductosPorPrefijoBarra(ctx context.Context, q db.Ejecutor, prefijo string) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if !prefijoValido(prefijo) {
+		return out, nil
+	}
+	filas, err := q.QueryContext(ctx, `SELECT producto_id, max(codigo = ?1) FROM codigo_barra WHERE codigo GLOB ?2 GROUP BY producto_id`,
+		prefijo, prefijo+"*")
+	if err != nil {
+		return nil, fmt.Errorf("buscar productos por código: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id, exacto int64
+		if err := filas.Scan(&id, &exacto); err != nil {
+			return nil, fmt.Errorf("leer producto por código: %w", err)
+		}
+		out[id] = exacto == 1
+	}
+	return out, filas.Err()
 }
 
 // CodigosPrincipales devuelve, en una sola consulta, el código principal de cada producto pedido: el menor código de

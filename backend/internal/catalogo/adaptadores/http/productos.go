@@ -180,7 +180,7 @@ type historialSalida struct {
 // filtroProductos lee los filtros de la lista (sin la paginación); false si ya respondió 400.
 func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroProductos, bool) {
 	q := r.URL.Query()
-	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Texto: q.Get("texto"), Marca: q.Get("marca")}
+	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Texto: q.Get("texto"), Buscar: q.Get("buscar"), Marca: q.Get("marca")}
 	var ok bool
 	if f.CategoriaID, ok = enteroParam(w, r, "categoria_id"); !ok {
 		return f, false
@@ -197,7 +197,8 @@ func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroPro
 	return f, true
 }
 
-// productoListaSalida es una fila de GET /api/productos: el producto y su código principal (T-DIS-06).
+// productoListaSalida es una fila de GET /api/productos: el producto y su código principal (T-DIS-06). Con
+// ?buscar= la lista sale en el orden de la búsqueda de la caja (RF-87) y desde_id es el id de la última fila recibida.
 type productoListaSalida struct {
 	productoSalida
 	CodigoPrincipal *string `json:"codigo_principal"`

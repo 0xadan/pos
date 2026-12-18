@@ -37,6 +37,11 @@ export function filtroDeChip(c: ChipLista): { tipo: TipoProducto | undefined; in
   }
 }
 
+/** Cómo viaja el texto del buscador: lo tecleado busca como la caja (`buscar`, RF-87); lo leído por el lector, por código exacto (`texto`). */
+export function filtroDeTexto(texto: string, codigoLeido: boolean): { texto?: string; buscar?: string } {
+  return codigoLeido ? { texto } : { buscar: texto }
+}
+
 /** Columna Código (1.7): el principal; el PLU en los pesables y el código genérico en los de precio libre. */
 export function codigoDeFila(p: Producto): string {
   if (p.tipo === 'PESABLE' && p.plu !== null) return String(p.plu)

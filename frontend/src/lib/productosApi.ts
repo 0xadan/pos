@@ -67,7 +67,10 @@ export type DatosProducto = Omit<
 > & { controlaStock?: boolean }
 
 export interface FiltroProductos {
+  /** Contiene en nombre, referencia o marca, o un código de barras exacto (lector y buscadores de otras pantallas). */
   texto?: string
+  /** Texto del buscador de Productos: busca como la caja (RF-87: errores de tipeo, sinónimos, más vendidos) y ordena por coincidencia (T-DIS-20). */
+  buscar?: string
   categoriaId?: number | null
   rubroId?: number | null
   marca?: string
@@ -75,7 +78,7 @@ export interface FiltroProductos {
   incluirBajas?: boolean
   /** Filtro por tipo (T-DIS-06: píldora «Pesables»). */
   tipo?: TipoProducto
-  /** Página siguiente: ids mayores que este (la lista trae hasta 500 por pedido, en orden de id). */
+  /** Página siguiente: el id de la última fila recibida (la lista trae hasta 500 por pedido; en orden de id o, con `buscar`, de coincidencia). */
   desdeId?: number
 }
 
@@ -352,6 +355,8 @@ function paramsProductos(f?: FiltroProductos): string {
   const p = new URLSearchParams()
   const t = f?.texto?.trim()
   if (t) p.set('texto', t)
+  const b = f?.buscar?.trim()
+  if (b) p.set('buscar', b)
   if (f?.categoriaId != null) p.set('categoria_id', String(f.categoriaId))
   if (f?.rubroId != null) p.set('rubro_id', String(f.rubroId))
   const marca = f?.marca?.trim()

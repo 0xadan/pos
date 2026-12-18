@@ -174,9 +174,19 @@ describe('productosApi: lista con filtros nuevos (RF-12, RF-13)', () => {
     })
   })
 
+  // RF-87, T-DIS-20: el buscador de Productos manda `buscar` (motor de la caja) junto con los filtros y la página.
+  it('manda buscar, sin espacios a los costados, con los filtros y desde_id; el total no lleva desde_id', async () => {
+    const f = fetchFalso(respuesta(200, []), respuesta(200, { total: 2 }))
+    const c = productos(f)
+    await c.listar({ buscar: ' yrba ', proveedorId: 2, incluirBajas: true, tipo: 'PESABLE', desdeId: 7 })
+    expect(consulta(llamada(f, 0).url)).toEqual({ buscar: 'yrba', proveedor_id: '2', incluir_bajas: 'true', tipo: 'PESABLE', desde_id: '7' })
+    expect(await c.contar?.({ buscar: 'yrba', desdeId: 7 })).toBe(2)
+    expect(llamada(f, 1).url).toBe('/api/productos/total?buscar=yrba')
+  })
+
   it('omite los filtros vacíos o nulos', async () => {
     const f = fetchFalso(respuesta(200, []))
-    await productos(f).listar({ texto: '   ', categoriaId: null, rubroId: 1, marca: '', proveedorId: null, incluirBajas: false })
+    await productos(f).listar({ texto: '   ', buscar: ' ', categoriaId: null, rubroId: 1, marca: '', proveedorId: null, incluirBajas: false })
     expect(consulta(llamada(f, 0).url)).toEqual({ rubro_id: '1' })
   })
 
