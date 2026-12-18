@@ -143,7 +143,7 @@ export function motivosVigentes(e: EstadoLista, i: number): string[] {
   const vigentes = new Set<string>()
   for (const m of ['sin_cruce', 'ambiguo', 'codigo_sin_nombre']) if (lei.includes(m) && !l.productoElegido) vigentes.add(m)
   if (lei.includes('sin_costo') && (l.precioCostoCentavos === null || !l.editadaDeVerdad)) vigentes.add('sin_costo')
-  if (pesablePorPack(l) || packFuera(l)) vigentes.add('pack_invalido')
+  if (pesablePorPack(l) || packFuera(l) || (lei.includes('pack_invalido') && !l.corregida)) vigentes.add('pack_invalido')
   if (repetidoVigente(e, i)) vigentes.add('repetido')
   if (rev?.variacionGrande === true && !l.editadaDeVerdad) vigentes.add('variacion_grande')
   if (rev?.factorSospechoso === true && !l.editadaDeVerdad) vigentes.add('factor_sospechoso')

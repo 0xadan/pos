@@ -195,11 +195,12 @@ export function destinoLectura(e: {
   pestana: PestanaCompras
   altaAbierta: boolean
   confirmacionAbierta: boolean
-  /** Solo en `boleta`: el modal «Elegir producto» (T-PC5-09). */
+  /** Solo en `boleta` y `listas`: el modal «Elegir producto» (T-PC5-09, T-PC6-01). */
   elegirProductoAbierto?: boolean
 }): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'ignorar' {
-  // En «Leer boleta» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto» reciben la lectura.
-  if (e.pestana === 'boleta') {
+  // En «Leer boleta» y «Subir lista» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto»
+  // reciben la lectura. La comparación de listas no tiene ningún campo de código: se ignora (RN-15).
+  if (e.pestana === 'boleta' || e.pestana === 'listas') {
     if (e.altaAbierta) return 'alta_producto'
     return e.elegirProductoAbierto === true ? 'buscar_boleta' : 'ignorar'
   }
