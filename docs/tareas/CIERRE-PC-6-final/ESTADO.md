@@ -8,12 +8,12 @@ Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carr
 - `make test` ✅ (4 min 10 s; Go 104 paquetes ok, Vitest 266 archivos / 5996, instalación y kit 77 ok). `make lint` ✅ (svelte-check 1390, 0/0).
 - `auditor-etapa` → `AUDITORIA-PC-6.md` «Con pantallas» (H11–H18): 0 bloqueantes, 2 importantes.
 - H12 (Cierre Z aceptaba `frase_backup`) CORREGIDO en esta rama (prueba en `cmd/server/frase_backup_test.go`).
-- `cajero-simulado` lanzado; esperar su informe y anotarlo en la auditoría.
+- `cajero-simulado` terminó: anotado en `AUDITORIA-PC-6.md` (H19 IMPORTANTE, H20–H26 menores). Su informe ya está pasado; no repetirlo.
 
 ## Falta (una cosa por iteración)
 1. H11 (IMPORTANTE, riesgo alto): `POST /api/clientes/{id}/pagos` tiene que exigir `clave_solicitud` (400 si falta); actualizar `clientes_test.go:124`, `fallas_restaurar_test.go:67`, ADR 0062 punto 7 y `CLAUDE.md` (línea de idempotencia de cobro de cuenta). Con `corregir` + revisor-pagos/revisor-dinero.
 2. H13–H18 menores: a `docs/ideas.md` (H17: PARA-EL-DUENO con PC-6, índice de ADR 0069 y 0077).
-3. Cajero simulado: pasar sus hallazgos a la auditoría; corregir importantes.
+3. H19 (IMPORTANTE, pantalla): «Enviar pedido» tiene que esperar a que termine de guardarse «Incluir último costo» (prueba e2e/Vitest que falle primero). H20–H26 a `docs/ideas.md`.
 4. `revisor-rendimiento` (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».
 5. `make test-e2e` entera (una corrida, sin otro `make dev`), `make test`, `make lint` al final.
 6. Escribir «Cierre completo de PC-6 con pantallas» en `CIERRE-PC-6.md` (modelo: CIERRE-PC-5), Dueño delegado, `carril.sh integrar cierre/PC-6-final`, `cola.py terminar CIERRE-PC-6`. Sin tag mientras no haya CI.

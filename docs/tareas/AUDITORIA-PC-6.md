@@ -89,3 +89,17 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 2 IMPORTANTE · 6 MENOR)
 4. **H13** Borrar el PDF de texto que quedó muerto y corregir CLAUDE.md. *Chico.*
 5. **H17/H18** con H4, H5 y H6: `PARA-EL-DUENO.md` de PC-6, índice de ADR, propuesta de `entorno_arca` y tiempos del cierre. *Chico.*
 6. **H15/H16** con H7, H8, H9 y H2: tarea «menores PC-6» (duplicación del frontend, partir formularios, vector de teléfonos, `t.Fatalf`, specs intermitentes). *Mediano.*
+
+
+## cajero-simulado — PC-6 con pantallas (2026-12-18)
+Jornada completa cuadró (Cierre Z «Sin diferencia», $91.113,50); doble clic en «Cobrar» y en Alt+W = un solo cobro; 50 lecturas seguidas sin pérdidas; recargar en pleno cobro conserva el ticket. No se probó: precios viejos con filas, medios digitales, reinicio a mitad de cobro, sin red.
+| # | Sev. | Hallazgo |
+| :-- | :-- | :-- |
+| H19 | IMPORTANTE | Pedido por WhatsApp: tildar «Incluir último costo» y tocar «Enviar pedido» enseguida deja el texto guardado y enviado sin los costos (la vista previa sí los muestra); con 2,5 s de espera sale bien. La pantalla no espera a que termine de guardar la casilla. |
+| H20 | MENOR | Táctil: sin teclado en pantalla el motivo de «Ajustar stock» y el concepto de «Anotar pago»; casillas de Alt+E y «Incluir último costo» de 24 px, «Probar» 39 px, enlaces «Compras ›» 19 px. |
+| H21 | MENOR | Tablero de auditoría: emparejar un dispositivo figura como «Cambio de configuración» y el detalle muestra «dispositivo_emparejado» y «OPERACION reemparejado». |
+| H22 | MENOR | Opciones muestra «oferta_margen_minimo_pb» y etiquetas «desde PC-3/PC-4» (jerga). |
+| H23 | MENOR | Frase del backup: acepta «corta» (5 letras) sin mínimo (sin regla en el maestro). |
+| H24 | MENOR | Modelos de etiqueta: un SVG sin `fill` se rechaza con «El precio tiene que ser negro»; la insignia «La que se usa siempre» tapa el título de la vista previa. |
+| H25 | MENOR | «Dueño pide PIN» abre «Cambiar operador» y hay que tocar «Operando ahora»; «Anular pedido» tiene un modal alto y casi vacío. |
+| H26 | MENOR (decide el Dueño) | Cierre Z, conteo de billetes sin teclado numérico en pantalla. |
