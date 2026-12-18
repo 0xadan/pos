@@ -23,3 +23,4 @@
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Cuarta vez: T-PC6-06 (pantalla) sigue activa en c2 (último commit b8496485, tanda 2) y no está en main. Sin código. Bloqueo con espera T-PC6-06; la cola me la devuelve sola cuando llegue a main |
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Quinta vez: T-PC6-06 (pantalla) sigue activa en c2 (rama tarea/T-PC6-06-pantalla, con spec e2e sin commitear) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Sexta vez: T-PC6-06 (pantalla) sigue activa en c2 (rama tarea/T-PC6-06-pantalla, último commit b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
+| 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Séptima vez: T-PC6-06 (pantalla) sigue en c2 (rama tarea/T-PC6-06-pantalla, último commit b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
