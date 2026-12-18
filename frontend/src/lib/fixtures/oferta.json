@@ -1,0 +1,64 @@
+{
+  "_fuente": "Forma de ofertaSalida/evaluacionSalida (backend/internal/ofertas/adaptadores/http/salida.go l. 9-52). Valores de TestEscenarioNoSeGuardaBajoPiso (ofertas/servicio/ofertas_test.go l. 251): hamburguesa $1.700 (costo $1.200) + pan $1.020 (costo $800), cruzada con $420 de descuento (el maximo seguro); piso 15 % sobre costo. margen_pb 1500 = 30000/200000; ventas_extra_cada_100 = ceil(100*72000/30000)-100 = 140.",
+  "oferta": {
+    "id": 12,
+    "titulo": "Hamburguesa + pan: $420 menos",
+    "tipo": "CRUZADA",
+    "estado": "ACTIVA",
+    "origen": "MANUAL",
+    "asistente_paso_id": null,
+    "precio_centavos": null,
+    "cantidad_minima": null,
+    "descuento_centavos": 42000,
+    "descuento_pb": null,
+    "margen_minimo_pb": 1500,
+    "vigencia_desde": "2026-12-12T03:00:00.000Z",
+    "vigencia_hasta": "2027-01-01T02:59:59.999Z",
+    "vigente": true,
+    "items": [
+      { "producto_id": 3, "nombre": "Hamburguesa", "tipo_producto": "NORMAL", "cantidad_milesimas": 1000, "rol": "DISPARADOR" },
+      { "producto_id": 4, "nombre": "Pan", "tipo_producto": "NORMAL", "cantidad_milesimas": 1000, "rol": "COMPLEMENTO" }
+    ],
+    "evaluacion": {
+      "precio_normal_centavos": 272000,
+      "precio_oferta_centavos": 230000,
+      "descuento_centavos": 42000,
+      "costo_total_centavos": 200000,
+      "costo_estimado": false,
+      "margen_centavos": 30000,
+      "margen_pb": 1500,
+      "margen_sin_oferta_centavos": 72000,
+      "margen_requerido_centavos": 30000,
+      "cumple_piso": true,
+      "descuento_maximo_seguro_centavos": 42000,
+      "ventas_extra_cada_100": 140,
+      "no_alcanza": false
+    },
+    "created_at": "2026-12-11T15:00:00.000Z",
+    "updated_at": "2026-12-11T15:00:00.000Z"
+  },
+  "alertas": {
+    "_fuente": "TestCP60_CostoSubeAlertaSinDesactivar (ofertas/servicio/alertas_test.go l. 16-47): la hamburguesa sube a $1.300; costo 2.100, margen 200, requerido 315, maximo seguro $305.",
+    "alertas": [
+      {
+        "oferta_id": 12,
+        "titulo": "Hamburguesa + pan: $420 menos",
+        "evaluacion": {
+          "precio_normal_centavos": 272000,
+          "precio_oferta_centavos": 230000,
+          "descuento_centavos": 42000,
+          "costo_total_centavos": 210000,
+          "costo_estimado": false,
+          "margen_centavos": 20000,
+          "margen_pb": 952,
+          "margen_sin_oferta_centavos": 62000,
+          "margen_requerido_centavos": 31500,
+          "cumple_piso": false,
+          "descuento_maximo_seguro_centavos": 30500,
+          "ventas_extra_cada_100": 210,
+          "no_alcanza": false
+        }
+      }
+    ]
+  }
+}

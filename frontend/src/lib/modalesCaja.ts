@@ -35,11 +35,12 @@ export const BANDERAS_MODAL = [
   'notas',
   'avisosSalud',
   'informeControl',
+  'rentabilidad',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
-// `operador` (T-PC4-02), `notas` (T-PC4-08), `avisosSalud` (T-PC4-04) e `informeControl` (T-PC4-05) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
-export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'informeControl'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; informeControl?: boolean }
+// `operador` (T-PC4-02), `notas` (T-PC4-08), `avisosSalud` (T-PC4-04), `informeControl` (T-PC4-05) y `rentabilidad` (T-PC5-06) son opcionales: las pruebas de referencia de T-DIS-01 arman el estado con las 21 históricas.
+export type EstadoModalesCaja = Record<Exclude<BanderaModal, 'operador' | 'notas' | 'avisosSalud' | 'informeControl' | 'rentabilidad'>, boolean> & { operador?: boolean; notas?: boolean; avisosSalud?: boolean; informeControl?: boolean; rentabilidad?: boolean }
 
 interface FilaModal {
   bandera: BanderaModal
@@ -67,6 +68,8 @@ const TABLA: readonly FilaModal[] = [
   { bandera: 'etiquetas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
   // T-PC4-05: «Informe de control» (RF-76, HU-19). La lectura se ignora con error (RN-15).
   { bandera: 'informeControl', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
+  // T-PC5-06: «Rentabilidad» (RF-22, RN-26, HU-12). La lectura se ignora con error (RN-15).
+  { bandera: 'rentabilidad', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'informe', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'ajuste', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'consultarVentas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },

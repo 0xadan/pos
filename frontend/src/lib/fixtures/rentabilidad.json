@@ -1,0 +1,21 @@
+{
+  "_fuente": "Forma de GET /api/informes/rentabilidad: backend/internal/pos/adaptadores/http/rentabilidad.go (l. 13-118; importesSalida, productoRentSalida, rubroRentSalida, avisoComisionSalida). Yerba 1 kg es la fila de HU-12 @PC-5 «La rentabilidad neta descuenta la comisión».",
+  "desde": "2026-12-01",
+  "hasta": "2026-12-17",
+  "totales": { "monto_centavos": 184520000, "costo_centavos": 141330000, "ganancia_centavos": 43190000, "comision_centavos": 1955000, "neta_centavos": 41235000 },
+  "productos": [
+    { "producto_id": 7, "nombre": "Queso cremoso", "cantidad_milesimas": 18450, "unidad": "kg", "monto_centavos": 6840000, "costo_centavos": 4900000, "ganancia_centavos": 1940000, "comision_centavos": 120000, "neta_centavos": 1820000, "ganancia_tipo": "estimada", "comision_tipo": "real" },
+    { "producto_id": 9, "nombre": "Jamón cocido", "cantidad_milesimas": 9200, "unidad": "kg", "monto_centavos": 5124000, "costo_centavos": 3700000, "ganancia_centavos": 1424000, "comision_centavos": 0, "neta_centavos": 1424000, "ganancia_tipo": "real", "comision_tipo": "ninguna" },
+    { "producto_id": 12, "nombre": "Yerba 1 kg", "cantidad_milesimas": 42000, "unidad": "u", "monto_centavos": 1000000, "costo_centavos": 700000, "ganancia_centavos": 300000, "comision_centavos": 9900, "neta_centavos": 290100, "ganancia_tipo": "real", "comision_tipo": "estimada" },
+    { "producto_id": null, "nombre": "Genérico", "cantidad_milesimas": 0, "unidad": "", "monto_centavos": 50000, "costo_centavos": 54430, "ganancia_centavos": -4430, "comision_centavos": 0, "neta_centavos": -4430, "ganancia_tipo": "real", "comision_tipo": "ninguna" }
+  ],
+  "rubros": [
+    { "rubro_id": 3, "nombre": "Fiambrería", "monto_centavos": 5124000, "costo_centavos": 3700000, "ganancia_centavos": 1424000, "comision_centavos": 0, "neta_centavos": 1424000, "ganancia_tipo": "real", "comision_tipo": "ninguna" },
+    { "rubro_id": null, "nombre": "Sin rubro", "monto_centavos": 1000000, "costo_centavos": 700000, "ganancia_centavos": 300000, "comision_centavos": 9900, "neta_centavos": 290100, "ganancia_tipo": "estimada", "comision_tipo": "estimada" }
+  ],
+  "comisiones_aparte": { "cuenta_corriente_centavos": 120000, "cobros_recibidos_centavos": 0, "ventas_sin_productos_centavos": 18000 },
+  "avisos": [
+    { "cuenta_cobro_id": 1, "cuenta": "Almacén MP", "medio": "TARJETA", "cuotas": 3, "mensaje": "La cuenta «Almacén MP» no tiene comisión de Tarjeta cargada: se toma como cero." },
+    { "cuenta_cobro_id": 2, "cuenta": "Mercado Pago Local", "medio": "QR", "cuotas": null, "mensaje": "La cuenta «Mercado Pago Local» tiene pagos de QR anteriores a su primera comisión: se toman como cero." }
+  ]
+}

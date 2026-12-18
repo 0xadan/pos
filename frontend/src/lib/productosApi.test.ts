@@ -90,6 +90,7 @@ const PRODUCTO_JSON = {
   created_at: '2026-12-06T13:00:00.000Z',
   updated_at: '2026-12-06T13:00:00.000Z',
   deleted_at: null,
+  foto_url: null,
 }
 
 const PRODUCTO = {
@@ -112,6 +113,7 @@ const PRODUCTO = {
   createdAt: '2026-12-06T13:00:00.000Z',
   updatedAt: '2026-12-06T13:00:00.000Z',
   deletedAt: null,
+  fotoUrl: null,
 }
 
 const DATOS: DatosProducto = {
@@ -474,4 +476,28 @@ describe('productosApi: respuesta sin costos (Cajero, RN-21)', () => {
     const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, costo_centavos: 'x' }))
     await expect(productos(f).ver(12)).rejects.toThrow()
   })
+})
+
+// RF-56 (T-PC5-04, tanda 1): foto_url del producto, solo si es una ruta propia.
+describe('productosApi: foto_url (RF-56)', () => {
+  it('mapea foto_url a fotoUrl', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, foto_url: '/api/productos/12/foto?v=ab12cd34ef567890' }))
+    const p = await productos(f).ver(12)
+    expect(p.fotoUrl).toBe('/api/productos/12/foto?v=ab12cd34ef567890')
+  })
+
+  it('foto_url null o ausente es null', async () => {
+    const { foto_url: _omitida, ...sinCampo } = PRODUCTO_JSON
+    const f = fetchFalso(respuesta(200, PRODUCTO_JSON), respuesta(200, sinCampo))
+    expect((await productos(f).ver(12)).fotoUrl).toBeNull()
+    expect((await productos(f).ver(12)).fotoUrl).toBeNull()
+  })
+
+  it.each(['https://malo.example/foto.png', '//malo.example/x', 'data:image/png;base64,AAAA', '/api/otra/cosa', '/api/productos/x/foto', 7])(
+    'foto_url que no es una ruta propia (%s) es null',
+    async (url) => {
+      const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, foto_url: url }))
+      expect((await productos(f).ver(12)).fotoUrl).toBeNull()
+    },
+  )
 })

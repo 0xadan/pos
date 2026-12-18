@@ -7,16 +7,18 @@
   import ListaCompras from '../components/compras/ListaCompras.svelte'
   import Proveedores from '../components/compras/Proveedores.svelte'
   import DetalleCompra from '../components/compras/DetalleCompra.svelte'
+  import LeerBoleta from '../components/compras/LeerBoleta.svelte'
   import { mensajeError } from '../components/compras/errores'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
+  import { crearClienteBoleta } from '../lib/boletaApi'
   import { crearClienteCompras } from '../lib/comprasApi'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
-  import { compraEnCurso, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
+  import { compraEnCurso, olvidarCompraGuardada, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
   import { compraIdDeRuta } from '../lib/comprasVista'
   import { pestanaDe } from '../lib/gestion'
   import { ruta } from '../stores/ruta.svelte'
@@ -26,6 +28,7 @@
   import { instalarLector } from '../teclado/lectorDom'
 
   const comprasApi = crearClienteCompras(api)
+  const boletaApi = crearClienteBoleta(api)
   const productosApi = crearClienteProductos(api)
   const proveedoresApi = crearClienteProveedores(api)
   const eanApi = crearClienteEAN(api)
@@ -36,12 +39,18 @@
 
   // T-DIS-06: subpantallas con miga (#/compras/nueva, #/compras/proveedores, #/compras/<id>) en vez de pestañas.
   const compraId = $derived(compraIdDeRuta(ruta.partes))
-  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'proveedores'] as const, 'compras'))
+  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'boleta', 'proveedores'] as const, 'compras'))
+  // Las alertas de la compra recién guardada se conservan mientras se vuelva a ella; con la lista (o cualquier otra
+  // subpantalla de Compras) se pierden (AdD 1). Salir a «Cambiar precio» no pasa por acá: no limpia nada.
+  $effect(() => {
+    if (compraId === null) olvidarCompraGuardada()
+  })
   let modalAbierto = $state(false)
   let proveedores = $state<FichaProveedor[]>([])
   let categorias = $state<Categoria[]>([])
   let errorGeneral = $state<string | null>(null)
   let form = $state<ReturnType<typeof FormCompra>>()
+  let boleta = $state<ReturnType<typeof LeerBoleta>>()
 
   const activos = $derived(proveedores.filter((p) => p.activo))
 
@@ -56,22 +65,27 @@
     }
   }
 
-  // Al entrar a «Nueva compra» (botón o ruta) se refrescan proveedores y categorías, como antes.
+  // Al entrar a «Nueva compra» o «Leer boleta» (botón o ruta) se refrescan proveedores y categorías, como antes.
   let pestanaPrevia: PestanaCompras | null = null
   $effect(() => {
     const p = pestana
-    if (p === 'nueva' && pestanaPrevia !== null && pestanaPrevia !== 'nueva') void cargarListas()
+    if ((p === 'nueva' || p === 'boleta') && pestanaPrevia !== null && pestanaPrevia !== p) void cargarListas()
     pestanaPrevia = p
   })
 
   function alLeer(codigo: string): void {
     const destino = destinoLectura({
       pestana,
-      altaAbierta: form?.altaAbierta() ?? false,
+      altaAbierta: pestana === 'boleta' ? (boleta?.altaAbierta() ?? false) : (form?.altaAbierta() ?? false),
       confirmacionAbierta: form?.confirmacionAbierta() ?? false,
+      elegirProductoAbierto: boleta?.elegirProductoAbierto() ?? false,
     })
     if (destino === 'codigo_compra') form?.recibirLectura(codigo)
-    else if (destino === 'alta_producto') form?.recibirLecturaAlta(codigo)
+    else if (destino === 'alta_producto') {
+      if (pestana === 'boleta') boleta?.recibirLecturaAlta(codigo)
+      else form?.recibirLecturaAlta(codigo)
+    } else if (destino === 'buscar_boleta') boleta?.recibirLectura(codigo)
+    // En lo demás de #/compras/boleta (subir, leyendo, revisión, «Editar línea») se ignora (RN-15).
     else audio.error()
   }
 
@@ -108,6 +122,18 @@
     {eanApi}
     {etiquetasApi}
     alGuardar={reiniciarCompra}
+    alAbrirAlta={() => void cargarListas()}
+  />
+{:else if pestana === 'boleta'}
+  <LeerBoleta
+    bind:this={boleta}
+    proveedores={activos}
+    {categorias}
+    {boletaApi}
+    {comprasApi}
+    {productosApi}
+    {eanApi}
+    {etiquetasApi}
     alAbrirAlta={() => void cargarListas()}
   />
 {:else}

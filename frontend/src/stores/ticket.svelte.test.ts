@@ -344,6 +344,51 @@ describe('ticket store: Supr actualiza ticket, reajusta selección y limpia al q
   })
 })
 
+// AD-7, CP-59, RF-14: la selección va por id de ítem con el orden de ordenarTicket y nunca cae en el AJUSTE de oferta.
+describe('ticket store: AD-7 selección por id con ajuste de oferta (CP-59)', () => {
+  const YOGUR = { ...ITEM_PAN, id: 1, productoId: 5, descripcion: 'Yogur', cantidadMilesimas: 2000, precioUnitarioCentavos: 210_000, importeCentavos: 420_000 }
+  const AJUSTE = {
+    id: 9,
+    productoId: null,
+    tipo: 'AJUSTE' as const,
+    descripcion: 'Oferta 2 yogures',
+    cantidadMilesimas: 1000,
+    unidadesPorPack: 1,
+    precioUnitarioCentavos: -70_000,
+    importeCentavos: -70_000,
+    ofertaId: 3,
+    itemAjustadoId: 1,
+  }
+
+  it('AD-7: el último agregado nunca es la fila AJUSTE (aunque ultimoItemId la apunte)', async () => {
+    // Orden de dibujo: YOGUR, AJUSTE (pegado), PAN. ultimoItemId = AJUSTE (9) → no se elige; cae en la última visible (PAN, id 2).
+    const v = ventaCon([YOGUR, ITEM_PAN, AJUSTE], 9, 3, 500_000)
+    const s = crearEstadoTicket(clienteFalso({ obtener: [v] }), crearAudioFalso())
+    await s.cargar()
+    expect(s.estado.itemSeleccionadoId).toBe(2)
+    // Con el AJUSTE como última fila del orden (venta solo YOGUR + AJUSTE) tampoco se elige el ajuste.
+    const v2 = ventaCon([YOGUR, AJUSTE], 9, 2, 350_000)
+    const s2 = crearEstadoTicket(clienteFalso({ obtener: [v2] }), crearAudioFalso())
+    await s2.cargar()
+    expect(s2.estado.itemSeleccionadoId).toBe(1)
+  })
+
+  it('AD-7 CP-59: con el ajuste reubicado y filas en el medio, Supr actúa sobre la fila resaltada por id', async () => {
+    // El backend manda el AJUSTE al final, pero se dibuja pegado a YOGUR: orden YOGUR, AJUSTE, PAN, COCA.
+    const COCA = { ...ITEM_COCA_3, id: 3 }
+    const v = ventaCon([YOGUR, ITEM_PAN, COCA, AJUSTE], 3, 6, 1_000_000)
+    const vSinPan = ventaCon([YOGUR, COCA, AJUSTE], 3, 5, 850_000)
+    const c = clienteFalso({ obtener: [v], suprimirItem: async () => vSinPan })
+    const s = crearEstadoTicket(c, crearAudioFalso())
+    await s.cargar()
+    s.seleccionarItem(2) // PAN, en el medio del orden dibujado
+    await s.suprimirSeleccionado()
+    expect(c.suprimirItem).toHaveBeenCalledTimes(1)
+    expect(c.suprimirItem).toHaveBeenLastCalledWith(2)
+    expect(s.estado.itemSeleccionadoId).toBe(3) // vecino en el mismo lugar del orden (COCA)
+  })
+})
+
 // Revisión ronda 1, hallazgo 9 (RN-15, CP-01): la caja toma el multiplicador
 // al leer (viaja con la lectura) y el ticket vuelve a 1.
 describe('ticket store: tomarMultiplicador (hallazgo 9)', () => {

@@ -12,6 +12,7 @@
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
   import CuentaEditar from '../components/configuracion/CuentaEditar.svelte'
+  import ModalComisiones from '../components/configuracion/ModalComisiones.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
   import RubrosCuit from '../components/configuracion/RubrosCuit.svelte'
   import DatosFiscalesCuit from '../components/configuracion/DatosFiscalesCuit.svelte'
@@ -39,6 +40,7 @@
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
   import { crearClienteFiscal, type ListaFiscal } from '../lib/fiscalApi'
+  import { crearClienteComisiones } from '../lib/comisionesApi'
   import { crearClienteMP } from '../lib/cuentasMP'
   import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
   import { crearClienteOperador, type UsuarioLista } from '../lib/operadorApi'
@@ -56,6 +58,7 @@
   const cuentasApi = crearClienteCuentas(api)
   const productosApi = crearClienteProductos(api)
   const mp = crearClienteMP(api)
+  const comisionesApi = crearClienteComisiones(api)
   const cobrosApi = crearClienteCobrosRecibidos(api)
   const facturacionApi = crearClienteCobrosFacturacion(api)
   const fiscalApi = crearClienteFiscal(api)
@@ -73,6 +76,9 @@
   // Alta (id null) o edición de una cuenta de cobro (T-DIS-06, relevamiento 7.2 y 7.7).
   let enCuenta = $state<{ id: number | null; origen: HTMLElement } | null>(null)
   const cuentaEditada = $derived(enCuenta?.id == null ? null : (cuentas.find((c) => c.id === enCuenta?.id) ?? null))
+  // Comisiones de una cuenta activa (RN-26, T-PC5-06 tanda 2).
+  let enComisiones = $state<{ id: number; origen: HTMLElement } | null>(null)
+  const cuentaComisiones = $derived(cuentas.find((c) => c.id === enComisiones?.id))
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
   let errorGeneral = $state('')
   let avisoLector = $state('')
@@ -94,7 +100,7 @@
   // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
   let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
-  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enUsuario !== null)
+  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
 
   async function recargar(): Promise<void> {
@@ -182,6 +188,18 @@
   async function cerrarFiscal(): Promise<void> {
     const origen = enFiscal?.origen
     enFiscal = null
+    await tick()
+    origen?.focus()
+  }
+
+  function abrirComisiones(id: number, origen: HTMLElement): void {
+    avisoLector = ''
+    enComisiones = { id, origen }
+  }
+
+  async function cerrarComisiones(): Promise<void> {
+    const origen = enComisiones?.origen
+    enComisiones = null
     await tick()
     origen?.focus()
   }
@@ -321,7 +339,7 @@
               abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
             />
           {:else if seccion === 'cuentas-de-cobro'}
-            <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} />
+            <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} {abrirComisiones} />
           {:else if seccion === 'cobros-recibidos'}
             {#if config.cobros_recibidos}
               <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
@@ -362,6 +380,12 @@
       aviso={pedido === null ? avisoLector : ''}
       onCerrar={() => void cerrarCuenta()}
     />
+  </div>
+{/if}
+
+{#if enComisiones && cuentaComisiones}
+  <div inert={pedido !== null}>
+    <ModalComisiones cuenta={cuentaComisiones} cliente={comisionesApi} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarComisiones()} />
   </div>
 {/if}
 

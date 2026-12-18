@@ -143,7 +143,7 @@ func aLineaCompra(l servicio.LineaConfirmada) catdominio.LineaCompra {
 
 func aRevision(r catdominio.RevisionCosto) servicio.RevisionCosto {
 	return servicio.RevisionCosto{
-		ProductoID: r.ProductoID, CostoAnterior: r.CostoAnterior, CostoNuevo: r.CostoNuevo, SubaPB: r.SubaPB,
+		ProductoID: r.ProductoID, CostoAnterior: r.CostoAnterior, CostoNuevo: r.CostoNuevo, SubaPB: r.SubaPB, VariacionPB: r.VariacionPB,
 		VariacionGrande: r.VariacionGrande, FactorSospechoso: r.FactorSospechoso, AlertaCosto: r.AlertaCosto,
 		MargenActualPB: r.MargenActualPB, MargenObjetivoPB: r.MargenObjetivoPB, MargenBajo: r.MargenBajo,
 		PrecioVigente: r.PrecioVigente, PrecioSugerido: r.PrecioSugerido,

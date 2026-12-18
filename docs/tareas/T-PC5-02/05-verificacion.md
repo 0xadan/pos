@@ -47,3 +47,15 @@ Diff contra `91ca488`: 18 archivos, +1063 / −9, sin migración nueva. Existent
 
 ## Veredicto
 **LISTO PARA CERRAR** en lo técnico. Faltan solo `CHANGELOG.md` (documentador, F6) y la prueba en pantalla de HU-11 y HU-22, diferida por modo backend.
+
+## Pantalla (2026-12-17)
+Verificación de cierre de la tanda de pantalla (modo frontend), HEAD `5c3e9336`, base `main`.
+
+- `make test`: OK. Go 105 paquetes `ok`, 0 FAIL; kit de agentes 77 tests OK; Vitest 167 archivos y 4289 tests pasan.
+- `make lint`: OK. `go vet`, staticcheck, build sin CGO; eslint sin errores; svelte-check 1063 archivos, 0 errores, 0 avisos.
+- `specs_afectadas.py main T-PC5-02`: `TODAS`, así que corre la suite entera.
+- `make test-e2e` (suite entera, 3 partes): partes 2/3 OK (173 y 192 passed); parte 1 OK al repetirla sola (210 passed). La primera corrida de la parte 1 no ejecutó ninguna spec: el puerto 7171 lo tenía un `pos-server-e2e` de otro worktree. Total 575 specs pasadas, 0 fallas reales.
+- `guardarrailes.py --base main`: OK. 56 archivos, 0 errores, 0 avisos.
+- `trazabilidad.py --tarea T-PC5-02`: 4/4 cubiertos (RF-57, RF-73, HU-11, HU-22).
+- HU-11 y HU-22 @PC-5 en `frontend/e2e/publicar.spec.ts` (líneas 134-135 y 172-173): presentes y ejecutadas en verde dentro de la suite.
+- CHANGELOG: no se cuenta como falla (se hace en F6).

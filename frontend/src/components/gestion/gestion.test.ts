@@ -23,27 +23,38 @@ const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, 
 const fragmento = (html: string) => createRawSnippet(() => ({ render: () => html }))
 
 describe('BarraGestion', () => {
-  it('«Volver a la caja», las seis pantallas en orden y «Sesión: Dueño»; la activa con aria-current', () => {
-    const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0 } } }).body
+  it('«Volver a la caja», las siete pantallas en orden y «Sesión: Dueño»; la activa con aria-current', () => {
+    const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Productos Clientes Compras Cobros recibidos Facturación pendiente Configuración Sesión: Dueño',
+      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Conciliación Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
     expect(activos).toHaveLength(1)
     expect(activos[0][0]).toContain('href="#/clientes"')
-    expect(activos[0][0]).toContain('bg-tinta')
+    expect(activos[0][0]).toContain('bg-superficie')
+    expect(activos[0][0]).toContain('text-marca')
+  })
+
+  // T-PC5-01, CP-60: el contador de Ofertas es ámbar, como Facturación pendiente.
+  it('contador de Ofertas en ámbar (ofertas bajo el piso); con 0 no se ve', () => {
+    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 1 } } }).body
+    const of = h.match(/<span[^>]*data-testid="contador-nav-ofertas"[^>]*>(\d+)<\/span>/)
+    expect(of?.[1]).toBe('1')
+    expect(of?.[0]).toContain('bg-aviso-fondo')
+    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0 } } }).body
+    expect(sin).not.toContain('contador-nav-ofertas')
   })
 
   it('contadores: azul en Cobros recibidos, ámbar en Facturación pendiente; con 0 no se ven', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3, ofertas: 0 } } }).body
     const cobros = h.match(/<span[^>]*data-testid="contador-nav-cobros-recibidos"[^>]*>(\d+)<\/span>/)
     const fact = h.match(/<span[^>]*data-testid="contador-nav-facturacion-pendiente"[^>]*>(\d+)<\/span>/)
     expect(cobros?.[1]).toBe('2')
     expect(cobros?.[0]).toContain('bg-info-fondo')
     expect(fact?.[1]).toBe('3')
     expect(fact?.[0]).toContain('bg-aviso-fondo')
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1 } } }).body
+    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1, ofertas: 0 } } }).body
     expect(sin).not.toContain('contador-nav-cobros-recibidos')
     expect(sin).toContain('contador-nav-facturacion-pendiente')
   })
@@ -74,7 +85,7 @@ describe('CabeceraGestion', () => {
 
 describe('Compartidos de gestión (integración T-DIS-06)', () => {
   it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
-    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0 } } }).body
     const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(activo).toContain('Facturación pendiente')
     expect(activo).not.toContain('truncate')
@@ -99,7 +110,7 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
   })
   it('EstadoVacio: el ícono a la izquierda del título; en tarjeta si se pide; check con círculo', () => {
     const h = render(EstadoVacio, { props: { texto: 'No hay nada pendiente.', icono: 'check', tarjeta: true } }).body
-    expect(h).toMatch(/data-testid="vacio-titulo"[^>]*>\s*<svg[\s\S]*?<circle[\s\S]*?<\/svg>\s*No hay nada pendiente\./)
+    expect(h).toMatch(/data-testid="vacio-titulo"[^>]*>(?:\s*<!--[\s\S]*?-->)*\s*<svg[\s\S]*?<circle[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->)*\s*No hay nada pendiente\./)
     expect(h).toContain('rounded-[0.75em] border border-borde bg-superficie')
     const t = render(EstadoVacio, { props: { texto: 'x', icono: 'tarjeta' } }).body
     expect(t).toContain('<rect')

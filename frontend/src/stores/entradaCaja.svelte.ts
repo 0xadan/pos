@@ -25,6 +25,8 @@ export interface PesablePendiente {
   plu: number | null
   precioKgCentavos: number
   rubroNombre: string
+  /** Gramos con los que arranca el recuadro (complemento de una venta cruzada, RF-84). */
+  gramosIniciales?: number
 }
 
 export interface DepsEntradaCaja {
@@ -81,6 +83,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       plu: p.plu,
       precioKgCentavos: p.precioKgCentavos ?? 0,
       rubroNombre: p.rubroNombre,
+      ...(p.gramosIniciales !== undefined ? { gramosIniciales: p.gramosIniciales } : {}),
     }
     pesableError = null
   }

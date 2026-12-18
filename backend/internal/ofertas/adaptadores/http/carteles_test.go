@@ -201,6 +201,10 @@ func TestCPNuevo0043_CartelCantidadPorLaCola(t *testing.T) {
 	if pu["unidad"] != "KG" || pu["por_unidad_centavos"].(float64) != 166667 {
 		t.Errorf("precio_unidad = %v; quiero KG y 166667", pu)
 	}
+	prod := p["productos"].([]any)[0].(map[string]any)
+	if prod["precio_normal_centavos"].(float64) != 100000 || prod["importe_centavos"].(float64) != 100000 {
+		t.Errorf("producto = %v; quiero precio_normal_centavos y importe_centavos 100000", prod)
+	}
 	version := p["version"].(string)
 	w := e.pedir("POST", "/api/carteles/imprimir?copias=1&oferta_id="+itoa(id)+"&version="+version, bytes.NewReader(pngDe(t, 576, 60, 1)))
 	if w.Code != 201 {

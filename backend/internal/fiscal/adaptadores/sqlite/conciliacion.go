@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -134,7 +135,13 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	if err := leerTramos(ctx, q, desde, hasta, e.Devoluciones, indice); err != nil {
 		return e, err
 	}
+	if err := leerNCsDeDevoluciones(ctx, q, desde, hasta, e.Devoluciones, indice); err != nil {
+		return e, err
+	}
 	if e.NCSinCAE, err = leerNCSinCAE(ctx, q, desde, hasta); err != nil {
+		return e, err
+	}
+	if e.NumerosVenta, err = leerNumerosVenta(ctx, q, e); err != nil {
 		return e, err
 	}
 
@@ -235,4 +242,67 @@ func leerNCSinCAE(ctx context.Context, q db.Ejecutor, desde, hasta string) ([]do
 		out = append(out, dominio.NCConc{ComprobanteConc: c, DevolucionID: dev[c.ID]})
 	}
 	return out, nil
+}
+
+// leerNCsDeDevoluciones completa las NC (con su estado y alta) de las devoluciones del mes, para el estado de la NC.
+func leerNCsDeDevoluciones(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []dominio.DevolucionConc, indice map[int64]int) error {
+	filas, err := q.QueryContext(ctx, `SELECT n.devolucion_id, c.estado, COALESCE(c.cae, ''), c.created_at, c.id
+		FROM devolucion_nc n JOIN comprobante_fiscal c ON c.id = n.nota_credito_id JOIN devolucion d ON d.id = n.devolucion_id
+		WHERE d.fecha_hora >= ?1 AND d.fecha_hora < ?2 ORDER BY n.devolucion_id, c.id`, desde, hasta)
+	if err != nil {
+		return fmt.Errorf("fiscal: conciliación, NC de devoluciones: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var dev int64
+		c := dominio.ComprobanteConc{TipoCbte: 13}
+		if err := filas.Scan(&dev, &c.Estado, &c.CAE, &c.Creado, &c.ID); err != nil {
+			return fmt.Errorf("fiscal: conciliación, leer NC de devolución: %w", err)
+		}
+		if i, ok := indice[dev]; ok {
+			devs[i].NCs = append(devs[i].NCs, c)
+		}
+	}
+	return filas.Err()
+}
+
+// leerNumerosVenta trae el numero_ticket de las ventas que nombran los pagos, las devoluciones y las NC del mes.
+func leerNumerosVenta(ctx context.Context, q db.Ejecutor, e dominio.EntradaConciliacion) (map[int64]int64, error) {
+	ids := map[int64]bool{}
+	for _, p := range e.Pagos {
+		ids[p.VentaID] = true
+	}
+	for _, d := range e.Devoluciones {
+		ids[d.VentaID] = true
+	}
+	for _, n := range e.NCSinCAE {
+		ids[n.VentaID] = true
+	}
+	lista := make([]int64, 0, len(ids))
+	for id := range ids {
+		if id != 0 {
+			lista = append(lista, id)
+		}
+	}
+	out := map[int64]int64{}
+	if len(lista) == 0 {
+		return out, nil
+	}
+	js, err := json.Marshal(lista)
+	if err != nil {
+		return nil, err
+	}
+	filas, err := q.QueryContext(ctx, `SELECT id, numero_ticket FROM venta WHERE id IN (SELECT value FROM json_each(?1))`, string(js))
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: conciliación, números de venta: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id, n int64
+		if err := filas.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("fiscal: conciliación, leer número de venta: %w", err)
+		}
+		out[id] = n
+	}
+	return out, filas.Err()
 }

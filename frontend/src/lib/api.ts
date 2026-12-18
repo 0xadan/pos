@@ -1,6 +1,6 @@
 // Cliente HTTP de la interfaz (RNF-04, ADR 0003). Siempre al mismo origen,
 // con la cookie de sesión (HttpOnly) que pone el backend. Los errores traen
-// el mensaje del backend, que ya está en castellano. T-PC1-08 (a).
+// el mensaje del backend, que ya está en castellano. T-PC1-08 (a). Un Blob va como cuerpo crudo (T-PC5-04).
 
 export const MENSAJE_SIN_CONEXION = 'Sin conexión con el sistema.'
 export const MENSAJE_GENERICO = 'Algo falló. Probá de nuevo.'
@@ -66,7 +66,11 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
       const init: RequestInit = { method: metodo, credentials: 'same-origin', headers: { Accept: 'application/json' } }
-      if (cuerpo !== undefined) {
+      if (cuerpo instanceof Blob) {
+        // Cuerpo crudo (la foto del producto, RF-56): va tal cual, con su propio tipo.
+        init.headers = { Accept: 'application/json', 'Content-Type': cuerpo.type || 'application/octet-stream' }
+        init.body = cuerpo
+      } else if (cuerpo !== undefined) {
         init.headers = { Accept: 'application/json', 'Content-Type': 'application/json' }
         init.body = JSON.stringify(cuerpo)
       }
@@ -105,4 +109,44 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
       throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos), espera)
     },
   }
+}
+
+/**
+ * Pedido de cuerpo crudo (PNG, PDF): manda `cuerpo` tal cual con `Content-Type: tipo` y devuelve la
+ * respuesta como Blob; si la respuesta es JSON (cuerpo de éxito) también va como Blob. Los errores
+ * se tratan igual que en `Api.pedir` (ErrorApi con codigo y mensaje del backend). T-PC5-03.
+ */
+export async function pedirCrudo(
+  fetchFn: typeof fetch,
+  metodo: string,
+  ruta: string,
+  cuerpo?: Blob | string,
+  tipo?: string,
+): Promise<Blob> {
+  if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
+  const headers: Record<string, string> = {}
+  if (tipo !== undefined) headers['Content-Type'] = tipo
+  const init: RequestInit = { method: metodo, credentials: 'same-origin', headers }
+  if (cuerpo !== undefined) init.body = cuerpo
+
+  let res: Response
+  let blob: Blob
+  try {
+    res = await fetchFn(ruta, init)
+    blob = await res.blob()
+  } catch {
+    throw new ErrorApi('sin_conexion', MENSAJE_SIN_CONEXION, 0)
+  }
+  if (res.ok) return blob
+
+  let datos: unknown
+  try {
+    datos = JSON.parse(await blob.text())
+  } catch {
+    datos = undefined
+  }
+  const e = errorDelCuerpo(datos)
+  if (e === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
+  const espera = res.status === 429 ? segundosDeEspera(res) : undefined
+  throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos), espera)
 }

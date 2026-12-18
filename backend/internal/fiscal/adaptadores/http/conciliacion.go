@@ -70,6 +70,7 @@ type inconsistenciaSalida struct {
 	Pantalla         string   `json:"pantalla"`
 	PagoID           int64    `json:"pago_id,omitempty"`
 	VentaID          int64    `json:"venta_id,omitempty"`
+	VentaNumero      int64    `json:"venta_numero,omitempty"` // numero_ticket de la venta
 	CobroRecibidoID  int64    `json:"cobro_recibido_id,omitempty"`
 	ComprobanteID    int64    `json:"comprobante_id,omitempty"`
 	DevolucionID     int64    `json:"devolucion_id,omitempty"`
@@ -95,14 +96,16 @@ type ncSalida struct {
 }
 
 type devolucionSalida struct {
-	ID              int64  `json:"id"`
-	VentaID         int64  `json:"venta_id"`
-	CUIT            string `json:"cuit"`
-	Fecha           string `json:"fecha_hora"`
-	Monto           int64  `json:"monto_centavos"`
-	DigitalDevuelto int64  `json:"digital_devuelto_centavos"`
-	Facturada       bool   `json:"pago_facturado"`
-	NotasCredito    int    `json:"notas_credito"`
+	ID              int64   `json:"id"`
+	VentaID         int64   `json:"venta_id"`
+	VentaNumero     int64   `json:"venta_numero"`
+	CUIT            string  `json:"cuit"`
+	Fecha           string  `json:"fecha_hora"`
+	Monto           int64   `json:"monto_centavos"`
+	DigitalDevuelto int64   `json:"digital_devuelto_centavos"`
+	Facturada       bool    `json:"pago_facturado"`
+	NotasCredito    int     `json:"notas_credito"`
+	EstadoNC        *string `json:"nota_credito_estado"` // null sin NC; con_cae, en_tramite o trabada
 }
 
 type consultaSalida struct {
@@ -148,7 +151,7 @@ func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 	}
 	for _, i := range c.Inconsistencias {
 		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
-			Pantalla: i.Pantalla, PagoID: i.Ref.PagoID, VentaID: i.Ref.VentaID, CobroRecibidoID: i.Ref.CobroRecibidoID,
+			Pantalla: i.Pantalla, PagoID: i.Ref.PagoID, VentaID: i.Ref.VentaID, VentaNumero: i.Ref.VentaNumero, CobroRecibidoID: i.Ref.CobroRecibidoID,
 			ComprobanteID: i.Ref.ComprobanteID, DevolucionID: i.Ref.DevolucionID, NotaCredito: i.NotaCredito, Comprobantes: i.Comprobantes}
 		if i.MontoComprobante != nil {
 			v := i64(*i.MontoComprobante)
@@ -163,8 +166,13 @@ func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 		o.NotasCredito = append(o.NotasCredito, ncSalida{ComprobanteID: x.ID, CUIT: x.CUIT, Fecha: x.FechaCbte, Numero: x.Numero, Asociada: x.NumeroAsociado, Monto: i64(x.Monto)})
 	}
 	for _, x := range c.Devoluciones {
-		o.Devoluciones = append(o.Devoluciones, devolucionSalida{ID: x.ID, VentaID: x.VentaID, CUIT: x.CUIT, Fecha: x.Fecha, Monto: i64(x.Monto),
-			DigitalDevuelto: i64(x.DigitalDevuelto), Facturada: x.Facturada, NotasCredito: x.NotasDeCredito})
+		s := devolucionSalida{ID: x.ID, VentaID: x.VentaID, VentaNumero: x.VentaNumero, CUIT: x.CUIT, Fecha: x.Fecha, Monto: i64(x.Monto),
+			DigitalDevuelto: i64(x.DigitalDevuelto), Facturada: x.Facturada, NotasCredito: x.NotasDeCredito}
+		if x.EstadoNC != "" {
+			e := x.EstadoNC
+			s.EstadoNC = &e
+		}
+		o.Devoluciones = append(o.Devoluciones, s)
 	}
 	for _, x := range c.Consultas {
 		o.Consultas = append(o.Consultas, consultaSalida{CuentaID: x.CuentaID, CUIT: x.CUIT, Nombre: x.Nombre, Ultima: x.Ultima, Estado: x.EstadoConsulta})

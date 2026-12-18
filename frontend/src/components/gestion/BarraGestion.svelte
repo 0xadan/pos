@@ -21,16 +21,28 @@
   // Sin cargar el operador (todavía) se ve la sesión por defecto.
   const sesion = $derived(operador.operador ? textoSesion(operador.operador) : 'Sesión: Dueño')
 
+  // Íconos de trazo del dibujo Almacén (Productos.dc.html), 20 px; el texto siempre acompaña al ícono.
+  const ICONOS: Record<string, string> = {
+    productos: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+    ofertas: 'M3 12V3h9l9 9-9 9zM8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
+    clientes: 'M12 8m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c0-4 3.5-7 8-7s8 3 8 7',
+    compras: 'M2 6h12v11H2zM14 10h4l4 4v3h-8zM7 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+    'cobros-recibidos': 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+    'facturacion-pendiente': 'M6 2h9l4 4v16H6zM9 11h7M9 15h7',
+    configuracion: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  }
+
   const CLASE_CONTADOR: Record<ContadorNav, string> = {
     cobros: 'bg-info-fondo text-info-texto',
     facturacion: 'bg-aviso-fondo text-aviso-texto',
+    ofertas: 'bg-aviso-fondo text-aviso-texto',
   }
 </script>
 
 <nav
   aria-label="Gestión"
   data-testid="barra-gestion"
-  class="flex w-[15.5em] shrink-0 flex-col gap-[0.25em] border-r border-borde bg-superficie p-[0.75em]"
+  class="flex w-[15.5em] shrink-0 flex-col gap-[0.25em] border-r border-marca bg-marca p-[0.75em]"
 >
   <a
     href="#/"
@@ -47,11 +59,13 @@
       href={item.href}
       aria-current={item.id === activa ? 'page' : undefined}
       data-testid="nav-gestion-{item.id}"
-      class="flex h-[3em] items-center justify-between gap-[0.5em] rounded-[0.625em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
-        ? 'bg-tinta font-bold text-white'
-        : 'font-semibold text-tinta hover:bg-fondo'}"
+      class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
+        ? 'bg-superficie font-bold text-marca'
+        : 'font-semibold text-white hover:bg-marca-oscuro'}"
     >
-      <span class="min-w-0 leading-[normal]">{item.texto}</span>
+      <svg class="size-[1.25em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+        ><path d={ICONOS[item.id]}></path></svg
+      ><span class="min-w-0 flex-1 leading-[1.15]">{item.texto}</span>
       {#if item.contador && n !== null}
         <span
           data-testid="contador-nav-{item.id}"
@@ -62,5 +76,5 @@
   {/each}
   <div class="flex-1"></div>
   {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
-  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-tinta-2">{sesion}</div>
+  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-marca-claro">{sesion}</div>
 </nav>

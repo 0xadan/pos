@@ -17,8 +17,10 @@
     alto?: 52 | 48 | 44
     /** Recuadro de 56 y texto 20 de los modales de la caja (boceto CompraNuevoProducto); ignora `alto`. */
     modal?: boolean
+    /** Campo en error (borde rojo, `aria-invalid`). */
+    invalido?: boolean
   }
-  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange, alto = 52, modal = false }: Props = $props()
+  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange, alto = 52, modal = false, invalido = false }: Props = $props()
 
   const ALTO: Record<52 | 48 | 44, string> = { 52: '', 48: 'h-[2.8235em]', 44: 'h-[2.5882em]' }
 </script>
@@ -29,6 +31,7 @@
     bind:value={valor}
     aria-label={etiqueta}
     disabled={deshabilitado}
+    aria-invalid={invalido ? 'true' : undefined}
     data-testid={testid}
     class={modal ? 'campo-chico h-[2.8em] appearance-none pr-[2.9em]' : `campo-gestion appearance-none pr-[2.4706em] ${ALTO[alto]}`}
     onchange={() => onchange?.(valor)}

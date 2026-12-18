@@ -4,7 +4,8 @@
   // T-DIS-06 carril D: lienzo CobrosRecibidos y bocetos CobrosRecibidos{Filtro,Vacia,SinRed}. Filtro de estado con
   // chips; el detalle es el tipo de cobro y la operación, nunca el nombre de quien paga (RNF-03, RNF-04, CP-51).
   // «Pausar la facturación · PIN» (relevamiento 8.3, ADR 0047): el mismo PUT por cuenta que Configuración.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { ruta } from '../stores/ruta.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
@@ -34,6 +35,7 @@
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
+    cobroPedido,
     contarARevisar,
     fechaCortaBA,
     filtrarCobrosVista,
@@ -122,6 +124,19 @@
 
   let filtroCuentaTexto = $state('')
   let filtroEstado = $state<FiltroEstadoVista>('todos')
+  // `#/cobros-recibidos/<id>` (HU-12): todos los estados y todas las cuentas, y la fila del cobro resaltada.
+  // Solo marca y desplaza; no ejecuta ninguna acción. Si el cobro no está entre los cargados, no marca nada.
+  const pedido = $derived(cobroPedido(ruta.partes))
+  $effect(() => {
+    if (pedido === null) return
+    filtroEstado = 'todos'
+    filtroCuentaTexto = ''
+  })
+  $effect(() => {
+    if (pedido === null || !cobrosRecibidos.estado.cobros.some((c) => c.id === pedido)) return
+    void filas
+    void tick().then(() => document.querySelector('[data-elegida="true"]')?.scrollIntoView({ block: 'center' }))
+  })
   let ahora = $state(new Date())
   $effect(() => {
     void cobrosRecibidos.estado.cobros
@@ -343,7 +358,7 @@
     {@const fecha = fechaCortaBA(c.fechaPago, ahora)}
     {@const ins = insigniaCobro(c)}
     {@const vinculo = etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-    <FilaGestion columnas={COLUMNAS} resaltada={cobrosRecibidos.estado.resaltados.includes(c.id)} testid="fila-cobro-recibido">
+    <FilaGestion columnas={COLUMNAS} resaltada={cobrosRecibidos.estado.resaltados.includes(c.id) || c.id === pedido} datos={c.id === pedido ? { 'data-elegida': 'true' } : undefined} testid="fila-cobro-recibido">
       <span role="cell" class="celda-gestion">{fecha.dia} <span class="text-tinta-2">{fecha.hora}</span></span>
       <span role="cell" class="celda-gestion">{c.cuentaNombre}</span>
       <span role="cell" class="min-w-0 py-[0.75em] leading-[normal]">

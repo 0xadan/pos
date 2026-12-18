@@ -16,7 +16,7 @@
 //   // 401 con codigo sin_sesion: llama a alSinSesion() y tira ErrorApi('sin_sesion').
 //   export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api
 import { describe, expect, it, vi } from 'vitest'
-import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi } from './api'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi, pedirCrudo } from './api'
 
 const SIN_SESION = {
   error: {
@@ -187,5 +187,75 @@ describe('crearApi: 429 con Retry-After (T-PC4-02)', () => {
     const e = await capturar(api.pedir('POST', '/api/operador', { usuario_id: 2, pin: '0000' }))
     expect((e as unknown as { reintentarEnSeg?: number }).reintentarEnSeg).toBeUndefined()
     expect(alBloqueoPin).not.toHaveBeenCalled()
+  })
+})
+
+describe('pedirCrudo (T-PC5-03)', () => {
+  it('200 devuelve el Blob y manda el cuerpo y el tipo tal cual', async () => {
+    const f = fetchFalso(respuesta(200, '%PDF-', 'application/pdf'))
+    const cuerpo = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })
+    const b = await pedirCrudo(f as unknown as typeof fetch, 'POST', '/api/carteles/imprimir?copias=1', cuerpo, 'image/png')
+    expect(await b.text()).toBe('%PDF-')
+    const [url, init] = f.mock.calls[0]
+    expect(url).toBe('/api/carteles/imprimir?copias=1')
+    expect(init?.method).toBe('POST')
+    expect(init?.credentials).toBe('same-origin')
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('image/png')
+    expect(init?.body).toBe(cuerpo)
+  })
+
+  it('409 con JSON tira ErrorApi con codigo, mensaje y estado', async () => {
+    const f = fetchFalso(respuesta(409, { error: { codigo: 'cola_llena', mensaje: 'Hay 20 carteles en la cola.' } }))
+    const e = await capturar(pedirCrudo(f as unknown as typeof fetch, 'POST', '/api/carteles/pdf', '{}', 'application/json'))
+    expect(e.codigo).toBe('cola_llena')
+    expect(e.message).toBe('Hay 20 carteles en la cola.')
+    expect(e.estado).toBe(409)
+  })
+
+  it('error sin JSON válido es genérico y sin red es sin_conexion', async () => {
+    const f = fetchFalso(respuesta(500, 'boom', 'text/plain'), new TypeError('failed'))
+    const e1 = await capturar(pedirCrudo(f as unknown as typeof fetch, 'GET', '/api/x'))
+    expect(e1.codigo).toBe('error_interno')
+    expect(e1.message).toBe(MENSAJE_GENERICO)
+    const e2 = await capturar(pedirCrudo(f as unknown as typeof fetch, 'GET', '/api/x'))
+    expect(e2.codigo).toBe('sin_conexion')
+    expect(e2.estado).toBe(0)
+  })
+
+  it('rechaza rutas fuera del origen', async () => {
+    const f = fetchFalso()
+    await expect(pedirCrudo(f as unknown as typeof fetch, 'GET', '//otro.com/x')).rejects.toThrow()
+  })
+})
+
+// RF-56 (T-PC5-04, tanda 1): el cuerpo puede ser un Blob (la foto va cruda, no en JSON).
+describe('api: cuerpo binario (RF-56)', () => {
+  it('un Blob va crudo con su propio Content-Type', async () => {
+    const f = fetchFalso(respuesta(200, { ok: true }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })
+    await api.pedir('POST', '/api/productos/12/foto', blob)
+    const [, init] = f.mock.calls[0]
+    expect(init?.body).toBe(blob)
+    const h = init?.headers as Record<string, string>
+    expect(h['Content-Type']).toBe('image/png')
+    expect(h.Accept).toBe('application/json')
+  })
+
+  it('un Blob sin tipo va como application/octet-stream', async () => {
+    const f = fetchFalso(respuesta(200, { ok: true }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    await api.pedir('POST', '/api/productos/12/foto', new Blob([new Uint8Array([1])]))
+    const h = f.mock.calls[0][1]?.headers as Record<string, string>
+    expect(h['Content-Type']).toBe('application/octet-stream')
+  })
+
+  it('un objeto sigue yendo como JSON', async () => {
+    const f = fetchFalso(respuesta(200, { ok: true }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    await api.pedir('POST', '/api/x', { a: 1 })
+    const [, init] = f.mock.calls[0]
+    expect(init?.body).toBe('{"a":1}')
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
   })
 })

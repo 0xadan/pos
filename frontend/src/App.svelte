@@ -9,10 +9,13 @@
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
+  import Conciliacion from './views/Conciliacion.svelte'
   import Compras from './views/Compras.svelte'
   import Configuracion from './views/Configuracion.svelte'
   import FacturacionPendiente from './views/FacturacionPendiente.svelte'
   import Emparejar from './views/Emparejar.svelte'
+  import Ofertas from './views/Ofertas.svelte'
+  import VisorCliente from './views/VisorCliente.svelte'
   import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
@@ -70,18 +73,25 @@
 </script>
 
 <!-- Pantallas de gestión (T-DIS-06 tanda 0): barra lateral y contenido en el marco común. -->
-{#if sesion.estado === 'emparejado' && esPantallaGestion(ruta.actual)}
+{#if sesion.estado === 'emparejado' && ruta.actual === 'visor-cliente'}
+  <!-- Segunda pantalla del cliente (RF-52, T-PC5-05): a pantalla completa, sin marco ni controles. -->
+  <VisorCliente />
+{:else if sesion.estado === 'emparejado' && esPantallaGestion(ruta.actual)}
   <MarcoGestion activa={ruta.actual}>
     {#if ruta.actual === 'clientes'}
       <Clientes />
     {:else if ruta.actual === 'productos'}
       <Productos />
+    {:else if ruta.actual === 'ofertas'}
+      <Ofertas />
     {:else if ruta.actual === 'compras'}
       <Compras />
     {:else if ruta.actual === 'configuracion'}
       <Configuracion />
     {:else if ruta.actual === 'cobros-recibidos'}
       <CobrosRecibidos />
+    {:else if ruta.actual === 'conciliacion'}
+      <Conciliacion />
     {:else}
       <FacturacionPendiente />
     {/if}
