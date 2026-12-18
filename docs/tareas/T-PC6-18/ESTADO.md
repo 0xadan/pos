@@ -38,4 +38,4 @@
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F5 | make test (105 Go, 3669 Vitest, 71 Python), make lint, make test-e2e entera 463 OK, guardarraíles 0/0, trazabilidad 1/1 |
 | 2026-12-16 | Claude Code (`claude`, `documentador`) | F6 | CHANGELOG, ADR 0068, CLAUDE.md, skill escpos, ideas, FRONTEND-PENDIENTE, 06-cierre |
 | 2026-12-16 | Claude Code (`claude`, Dueño delegado) | F7 | Parada 2: APROBADO; mensajes extra del PDF aceptados. Cierre `salvo [Frontend]` y `[Persona]`, sin tildar |
-| 2026-12-18 | Claude Code (`claude`, carril `c2`) | F3–F7 pantalla | Retomada: ficha con contenido neto y cola de Alt+E; revisores alcance y caja, disenador (7 de 9 corregidos); e2e 25/25 + 20/20; Dueño delegado: ver cierre |
+| 2026-12-18 | Claude Code (`claude`, carril `c2`) | F3–F7 pantalla | Retomada: ficha con contenido neto y cola de Alt+E; revisores alcance y caja, disenador (7 de 9 corregidos); e2e 25/25 + 20/20; Dueño delegado: APROBADO (tras destildar por la [Persona] pendiente) |
