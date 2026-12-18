@@ -1,5 +1,7 @@
 # Comparación lado a lado — T-PC5-07 Mermas y consumo
 
+> Actualización F4: las correcciones del comparador están hechas (ver ESTADO.md «Diferencias con el lienzo»); el veredicto de abajo es el de la primera pasada.
+
 ## disenador — T-PC5-07
 Veredicto: CAMBIOS REQUERIDOS
 
