@@ -27,12 +27,14 @@ func TestConciliacion_H16_NCTrabadaEsInconsistencia(t *testing.T) {
 		estado string        // "Pendiente", "Rechazada" o "CAE"
 		espera time.Duration // lo que corre el reloj después de crear la NC
 		quiero string        // tipo esperado; "" = ninguna
+		// quieroEstadoDev: nota_credito_estado de la devolución (HU-12, RF-89)
+		quieroEstadoDev string
 	}{
-		{"rechazada sin resolver", "Rechazada", time.Hour, dominio.IncRechazado},
-		{"pendiente de más de 24 h", "Pendiente", 25 * time.Hour, dominio.IncPendienteVencido},
-		{"pendiente reciente no es todavía", "Pendiente", 23 * time.Hour, ""},
-		{"pendiente a 24 h justas no es todavía", "Pendiente", 24 * time.Hour, ""},
-		{"con CAE está en orden", "CAE", 72 * time.Hour, ""},
+		{"rechazada sin resolver", "Rechazada", time.Hour, dominio.IncRechazado, "trabada"},
+		{"pendiente de más de 24 h", "Pendiente", 25 * time.Hour, dominio.IncPendienteVencido, "trabada"},
+		{"pendiente reciente no es todavía", "Pendiente", 23 * time.Hour, "", "en_tramite"},
+		{"pendiente a 24 h justas no es todavía", "Pendiente", 24 * time.Hour, "", "en_tramite"},
+		{"con CAE está en orden", "CAE", 72 * time.Hour, "", "con_cae"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -54,7 +56,17 @@ func TestConciliacion_H16_NCTrabadaEsInconsistencia(t *testing.T) {
 			}
 			e.Reloj.Avanzar(c.espera)
 
-			got := deComprobante(e.conciliar("2026-12", "").Inconsistencias, nc)
+			conc := e.conciliar("2026-12", "")
+			var estadoDev, hallada = "", false
+			for _, d := range conc.Devoluciones {
+				if d.ID == dev {
+					estadoDev, hallada = d.EstadoNC, true
+				}
+			}
+			if !hallada || estadoDev != c.quieroEstadoDev {
+				t.Errorf("EstadoNC de la devolución %d = %q (hallada %v); quiero %q", dev, estadoDev, hallada, c.quieroEstadoDev)
+			}
+			got := deComprobante(conc.Inconsistencias, nc)
 			if c.quiero == "" {
 				if len(got) != 0 {
 					t.Fatalf("inconsistencias de la NC = %+v; quiero ninguna", got)

@@ -26,7 +26,7 @@ describe('BarraGestion', () => {
   it('«Volver a la caja», las siete pantallas en orden y «Sesión: Dueño»; la activa con aria-current', () => {
     const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Configuración Sesión: Dueño',
+      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Conciliación Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
@@ -110,7 +110,7 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
   })
   it('EstadoVacio: el ícono a la izquierda del título; en tarjeta si se pide; check con círculo', () => {
     const h = render(EstadoVacio, { props: { texto: 'No hay nada pendiente.', icono: 'check', tarjeta: true } }).body
-    expect(h).toMatch(/data-testid="vacio-titulo"[^>]*>\s*<svg[\s\S]*?<circle[\s\S]*?<\/svg>\s*No hay nada pendiente\./)
+    expect(h).toMatch(/data-testid="vacio-titulo"[^>]*>(?:\s*<!--[\s\S]*?-->)*\s*<svg[\s\S]*?<circle[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->)*\s*No hay nada pendiente\./)
     expect(h).toContain('rounded-[0.75em] border border-borde bg-superficie')
     const t = render(EstadoVacio, { props: { texto: 'x', icono: 'tarjeta' } }).body
     expect(t).toContain('<rect')

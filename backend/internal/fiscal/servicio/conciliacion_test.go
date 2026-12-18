@@ -184,6 +184,25 @@ func TestConciliacion_CP68_InconsistenciasDelMes(t *testing.T) {
 			}
 		}
 	}
+	// HU-12: el número de venta (ticket) viaja en la inconsistencia con venta y en la devolución; el cobro sin venta no lo tiene.
+	for _, i := range c.Inconsistencias {
+		var quieroNum int64
+		if i.Ref.VentaID != 0 {
+			e.Base.Lector().QueryRowContext(t.Context(), `SELECT numero_ticket FROM venta WHERE id = ?`, i.Ref.VentaID).Scan(&quieroNum)
+		}
+		if i.Ref.VentaID != 0 && quieroNum == 0 || i.Ref.VentaNumero != quieroNum {
+			t.Errorf("%s: VentaNumero = %d; quiero %d (venta %d)", i.Tipo, i.Ref.VentaNumero, quieroNum, i.Ref.VentaID)
+		}
+	}
+	if len(c.Devoluciones) != 1 || c.Devoluciones[0].EstadoNC != "" || c.Devoluciones[0].VentaNumero == 0 {
+		t.Errorf("devoluciones = %+v; quiero una sin NC (EstadoNC vacío) y con VentaNumero", c.Devoluciones)
+	} else {
+		var n int64
+		e.Base.Lector().QueryRowContext(t.Context(), `SELECT numero_ticket FROM venta WHERE id = ?`, vDev).Scan(&n)
+		if c.Devoluciones[0].VentaNumero != n {
+			t.Errorf("VentaNumero de la devolución = %d; quiero %d", c.Devoluciones[0].VentaNumero, n)
+		}
+	}
 	if e.estados() != antes {
 		t.Error("la conciliación cambió el estado de un comprobante o un cobro")
 	}

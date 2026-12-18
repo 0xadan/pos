@@ -1,0 +1,38 @@
+{
+  "mes": "2026-11",
+  "cuit": "",
+  "aclaracion_tope": "Mide lo facturado desde este sistema en los últimos 12 meses, no los ingresos brutos que usa ARCA.",
+  "cuits": [
+    {
+      "cuit": "20123456789",
+      "razon_social": "Almacén La Esquina",
+      "facturas_centavos": 131030000,
+      "notas_credito_centavos": 2600000,
+      "facturado_centavos": 128430000,
+      "facturado_por_c_centavos": 4850000,
+      "cobrado_digital_centavos": 134180000,
+      "facturas_cantidad": 210,
+      "notas_credito_cantidad": 2,
+      "tope": {
+        "tope_anual_centavos": 1020000000,
+        "facturado_12_meses_centavos": 642000000,
+        "en_tramite_centavos": 0,
+        "nivel": "normal",
+        "porcentaje_pb": 6300
+      }
+    }
+  ],
+  "inconsistencias": [
+    { "tipo": "cobro_sin_factura", "cuit": "20123456789", "fecha": "2026-11-03", "detalle": "Cobro sin factura", "monto_centavos": 500000, "monto_comprobante_centavos": null, "acciones": ["facturar", "marcar_no_es_venta"], "pantalla": "cobros_recibidos", "cobro_recibido_id": 17 },
+    { "tipo": "rechazado", "cuit": "20123456789", "fecha": "2026-11-07", "detalle": "Rechazada", "monto_centavos": 800000, "monto_comprobante_centavos": null, "acciones": ["revisar"], "pantalla": "contingencia", "pago_id": 31, "venta_id": 391, "venta_numero": 391, "comprobante_id": 70 },
+    { "tipo": "pendiente_vencido", "cuit": "20123456789", "fecha": "2026-11-10", "detalle": "En trámite", "monto_centavos": 2320000, "monto_comprobante_centavos": null, "acciones": ["revisar"], "pantalla": "contingencia", "pago_id": 32, "venta_id": 405, "venta_numero": 405, "comprobante_id": 71 },
+    { "tipo": "devolucion_sin_nc", "cuit": "20123456789", "fecha": "2026-11-14", "detalle": "Sin NC", "monto_centavos": 450000, "monto_comprobante_centavos": null, "acciones": ["revisar"], "pantalla": "devoluciones", "venta_id": 362, "venta_numero": 362, "devolucion_id": 9 },
+    { "tipo": "monto_distinto", "cuit": "20123456789", "fecha": "2026-11-15", "detalle": "Monto distinto", "monto_centavos": 1000000, "monto_comprobante_centavos": 900000, "acciones": ["revisar"], "pantalla": "comprobantes", "pago_id": 33, "venta_id": 388, "venta_numero": 388, "comprobante_id": 72 }
+  ],
+  "facturado_en_otro_mes": [],
+  "notas_credito": [],
+  "devoluciones": [
+    { "id": 9, "venta_id": 362, "venta_numero": 362, "cuit": "20123456789", "fecha_hora": "2026-11-14T14:20:00Z", "monto_centavos": 450000, "digital_devuelto_centavos": 450000, "pago_facturado": true, "notas_credito": 0, "nota_credito_estado": null }
+  ],
+  "ultima_consulta_cuentas": []
+}
