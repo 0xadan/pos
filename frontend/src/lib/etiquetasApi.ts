@@ -4,7 +4,7 @@
 // falló y el mensaje). Sin reintentos. Plan T-PC1-20, tanda C.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
-export type MotivoEtiqueta = 'AUMENTO_MASIVO' | 'PRECIO_MANUAL' | 'MANUAL'
+export type MotivoEtiqueta = 'AUMENTO_MASIVO' | 'PRECIO_MANUAL' | 'PRODUCTO_NUEVO' | 'MANUAL'
 export type EstadoEtiqueta = 'PENDIENTE' | 'IMPRESA' | 'DESCARTADA'
 
 export interface Etiqueta {
@@ -38,7 +38,7 @@ export interface ClienteEtiquetas {
   imprimir(ids: number[]): Promise<ResultadoImpresion>
 }
 
-const MOTIVOS: readonly MotivoEtiqueta[] = ['AUMENTO_MASIVO', 'PRECIO_MANUAL', 'MANUAL']
+const MOTIVOS: readonly MotivoEtiqueta[] = ['AUMENTO_MASIVO', 'PRECIO_MANUAL', 'PRODUCTO_NUEVO', 'MANUAL']
 const ESTADOS: readonly EstadoEtiqueta[] = ['PENDIENTE', 'IMPRESA', 'DESCARTADA']
 
 export function textoMotivo(m: MotivoEtiqueta): string {
@@ -47,6 +47,8 @@ export function textoMotivo(m: MotivoEtiqueta): string {
       return 'Aumento'
     case 'PRECIO_MANUAL':
       return 'Cambio de precio'
+    case 'PRODUCTO_NUEVO':
+      return 'Producto nuevo'
     case 'MANUAL':
       return 'Agregada a mano'
   }
