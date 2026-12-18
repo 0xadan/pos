@@ -4,14 +4,18 @@
   // Alt+W. Mismo POST /api/clientes/{id}/pagos; el backend valida la deuda y el turno. RF-71, RN-22, RNF-12.
   // Relevamiento completo: la disposición del modal de la caja (lado 37) con sus piezas (tarjeta, chips «Con»,
   // «Efectivo recibido» y «Vuelto», nota en el pie). En «Con» va solo el chip Efectivo, con el aviso de la caja al lado.
+  import { esEstadoPanelCC, type PedidoGuardado } from '../../lib/cobroCuentaPendiente'
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { esDeRafaga } from '../../teclado/lectorDom'
   import type { Cliente, ClienteClientesApi, ResultadoCobroCC } from '../../lib/clientesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { vueltoTextoCC } from '../../lib/cobroCuentaVista'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../../lib/tecladoNumerico'
+  import { crearFlujoCobroCC } from '../../stores/flujoCobroCC.svelte'
   import ChipsCC from '../cobrocc/ChipsCC.svelte'
+  import PanelCobroCC from '../cobrocc/PanelCobroCC.svelte'
+  import PiePanelCobroCC from '../cobrocc/PiePanelCobroCC.svelte'
   import RecibidoVueltoCC from '../cobrocc/RecibidoVueltoCC.svelte'
   import TarjetaClienteCC from '../cobrocc/TarjetaClienteCC.svelte'
   import CampoGrande from '../marco/CampoGrande.svelte'
@@ -23,15 +27,25 @@
     clientesApi: ClienteClientesApi
     alCobrar: (r: ResultadoCobroCC) => void
     alCerrar: () => void
+    /** «Ver cuenta» tras el 409: la ficha se relee (ya está abierta). Sin definir, solo se cierra el modal. */
+    alVerCuenta?: () => void
   }
-  let { cliente, clientesApi, alCobrar, alCerrar }: Props = $props()
+  let { cliente, clientesApi, alCobrar, alCerrar, alVerCuenta }: Props = $props()
+
+  // Cobro sin pagos dobles (T-PC6-15): solo efectivo, así que nunca pide PIN.
+  const flujo = crearFlujoCobroCC({
+    registrarPago: (id, p) => clientesApi.registrarPago(id, p),
+    alCobrar: (r) => alCobrar(r),
+    pedirPin: () => false,
+    exigePin: () => false,
+  })
 
   // svelte-ignore state_referenced_locally
   let monto = $state(cliente.saldoCentavos > 0 ? centavosAEntrada(cliente.saldoCentavos) : '')
   let recibido = $state('')
   let nota = $state('')
   let activo = $state<'monto' | 'recibido'>('monto')
-  let enviando = $state(false)
+  const enviando = $derived(flujo.cobrando)
   let error = $state<string | null>(null)
   let campoMonto = $state<HTMLInputElement>()
 
@@ -49,11 +63,6 @@
   })
   const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
   const puede = $derived(estado !== null && estado.tono !== 'error' && !enviando)
-
-  function mensaje(e: unknown): string {
-    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    return MENSAJE_GENERICO
-  }
 
   function alEscribir(ev: Event, cual: 'monto' | 'recibido'): void {
     const c = ev.currentTarget as HTMLInputElement
@@ -73,19 +82,55 @@
 
   async function cobrar(): Promise<void> {
     if (!puede || montoCentavos === null) return
-    enviando = true
     error = null
-    try {
-      const r = await clientesApi.registrarPago(cliente.id, {
-        montoCentavos,
-        efectivoRecibidoCentavos: recibidoCentavos,
-        nota: nota.trim() === '' ? null : nota.trim(),
-      })
-      alCobrar(r)
-    } catch (e) {
-      error = mensaje(e)
-    } finally {
-      enviando = false
+    const pedido: PedidoGuardado = {
+      montoCentavos,
+      efectivoRecibidoCentavos: recibidoCentavos,
+      nota: nota.trim() === '' ? null : nota.trim(),
+      medio: 'EFECTIVO',
+      cuentaCobroId: null,
+      marcaTarjeta: null,
+      cuotas: null,
+      lote: null,
+      cupon: null,
+      receptor: null,
+    }
+    // La clave y el pendiente se guardan antes de enviar; un segundo toque con el cobro en curso no hace nada.
+    await flujo.cobrar(cliente.id, pedido, cliente.nombre, 'Efectivo')
+  }
+
+  function verCuenta(): void {
+    flujo.verCuenta()
+    if (alVerCuenta) alVerCuenta()
+    else alCerrar()
+  }
+
+  // El rechazo vuelve al formulario con su mensaje.
+  $effect(() => {
+    const m = flujo.mensaje
+    if (flujo.estado !== 'formulario' || m === null) return
+    error = m
+    flujo.limpiarMensaje()
+  })
+
+  /** Enter: según el estado, cierra el hecho, reintenta o abre la cuenta; en el formulario cobra. */
+  function confirmarConEnter(): void {
+    switch (flujo.estado) {
+      case 'registrado':
+      case 'yaRegistrado':
+        alCerrar()
+        return
+      case 'incierto':
+        void flujo.reintentar()
+        return
+      case 'otrosDatos':
+        verCuenta()
+        return
+      case 'revisando':
+      case 'cobrando':
+        return
+      default:
+        void cobrar()
     }
   }
 
@@ -99,11 +144,14 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.key === 'Enter' && !(ev.target instanceof HTMLButtonElement)) {
       ev.preventDefault()
-      void cobrar()
+      if (esDeRafaga(ev)) return // RN-15: la lectura del lector no confirma ni reintenta
+      confirmarConEnter()
     }
   }
 
   onMount(() => {
+    // Con un cobro sin resolver de este cliente: «Revisando» antes de dejar cobrar otro.
+    if (flujo.hayPendiente(cliente.id)) void flujo.revisar(cliente.id)
     campoMonto?.focus()
     campoMonto?.select()
   })
@@ -123,6 +171,16 @@
   cerrarDeshabilitado={enviando}
   onkeydown={alTeclear}
 >
+  {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+    <PanelCobroCC
+      estado={flujo.estado}
+      nombre={flujo.pendiente.nombre}
+      montoCentavos={flujo.pendiente.pedido.montoCentavos}
+      nombreMedio={flujo.pendiente.nombreMedio}
+      resultado={flujo.resultado}
+      aviso={flujo.avisoCaja}
+    />
+  {:else}
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
       <TarjetaClienteCC nombre={cliente.nombre} deudaCentavos={cliente.saldoCentavos} deshabilitado={enviando} />
@@ -151,8 +209,18 @@
     </div>
     <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} testid="teclado-cobro-cuenta" />
   </div>
+  {/if}
 
   {#snippet pie()}
+    {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+      <PiePanelCobroCC
+        estado={flujo.estado}
+        resultado={flujo.resultado}
+        onReintentar={() => void flujo.reintentar()}
+        onVerCuenta={verCuenta}
+        onCerrar={alCerrar}
+      />
+    {:else}
     <input
       id="cobro-cc-nota"
       bind:value={nota}
@@ -161,6 +229,7 @@
       type="text"
       autocomplete="off"
       maxlength="200"
+      disabled={enviando}
       placeholder="Nota (opcional): ej. abono parcial"
     />
     <div class="flex-1"></div>
@@ -179,5 +248,6 @@
         >
       {/if}
     </button>
+    {/if}
   {/snippet}
 </MarcoModal>

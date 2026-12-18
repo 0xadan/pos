@@ -1,6 +1,6 @@
 # T-PC6-01 — Revisión (F4)
 
-Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento. Dos rondas (riesgo alto: `revisor-pruebas` con mutaciones a mano en las dos).
+Revisores: alcance, caja, seguridad, pruebas, rendimiento, datos, dinero
 
 ## Ronda 1 (sobre `c659092..0b0ff23`)
 | Revisor | Hallazgo | Nivel | Estado |
@@ -27,3 +27,6 @@ Inestabilidad: con `-race -count=3` las pruebas nuevas pasan 3/3; los FAIL inter
 | rendimiento | Los 3 IMPORTANTES resueltos. MENOR: sin filtro hace `SCAN producto` (≈4.000) + orden temporal; medir en la validación final (T-PC6-08) |
 
 Sin bloqueantes ni importantes abiertos.
+
+## Pantalla (modo frontend, rama `tarea/T-PC6-01-pantalla`)
+Revisores: alcance, caja, seguridad, pruebas, rendimiento. Sin bloqueantes ni importantes (el tilde del plan y la baja de `FRONTEND-PENDIENTE.md` se hacen en el cierre). Pruebas: 5 mutaciones a mano, ninguna sobrevive. Menores aceptados: `Volver` extra en el modal de guardar y título «Revisar lista» (anotados en `03-implementacion.md`), `waitForTimeout` en el e2e, búsqueda sin `AbortController`.
