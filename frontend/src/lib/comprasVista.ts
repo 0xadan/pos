@@ -85,3 +85,12 @@ export function compraIdDeRuta(partes: readonly string[]): number | null {
 export function subrutaListas(partes: readonly string[]): 'comparar' | 'subir' {
   return partes[0] === 'listas' && partes[1] === 'subir' ? 'subir' : 'comparar'
 }
+
+/** Id de la lectura del asistente de `#/compras/boleta/lectura/<id>` (RF-83); null en cualquier otra subruta. */
+export function lecturaIdDeRuta(partes: readonly string[]): number | null {
+  if (partes[0] !== 'boleta' || partes[1] !== 'lectura' || partes.length !== 3) return null
+  const p = partes[2]
+  if (p === undefined || !/^[0-9]{1,15}$/.test(p)) return null
+  const n = Number(p)
+  return n > 0 ? n : null
+}

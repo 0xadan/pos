@@ -132,3 +132,13 @@ describe('etiquetasApi: cola (RF-13, RF-15)', () => {
     expect(f).toHaveBeenCalledTimes(1) // sin reintento
   })
 })
+
+// RF-83 (T-PC6-09): origen y paso del asistente.
+describe('origen de la etiqueta (RF-83)', () => {
+  it('ASISTENTE con su paso; sin los campos, quedan ausentes', async () => {
+    const f = fetchFalso(respuesta(200, [{ ...ETIQUETA_JSON, origen: 'ASISTENTE', asistente_paso_id: 22 }, ETIQUETA_JSON]))
+    const r = await etiquetas(f).pendientes()
+    expect(r[0]).toMatchObject({ origen: 'ASISTENTE', asistentePasoId: 22 })
+    expect(r[1]!.origen).toBeUndefined()
+  })
+})

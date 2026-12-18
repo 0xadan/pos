@@ -22,6 +22,9 @@ export interface Etiqueta {
   precioCentavos?: number | null
   /** T-DIS-04: precio anterior del historial (tachado); null en las agregadas a mano o sin cambio. */
   precioAnteriorCentavos?: number | null
+  /** RF-83: quién la pidió (`ASISTENTE` = la armó el asistente). Ausente en respuestas viejas. */
+  origen?: 'MANUAL' | 'ASISTENTE'
+  asistentePasoId?: number | null
 }
 
 export interface ResultadoImpresion {
@@ -88,6 +91,8 @@ function mapear(v: unknown): Etiqueta {
     impresaEn: o.impresa_en === null || o.impresa_en === undefined ? null : texto(o.impresa_en),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(o.origen === 'MANUAL' || o.origen === 'ASISTENTE' ? { origen: o.origen as 'MANUAL' | 'ASISTENTE' } : {}),
+    ...(typeof o.asistente_paso_id === 'number' && Number.isSafeInteger(o.asistente_paso_id) ? { asistentePasoId: o.asistente_paso_id } : o.asistente_paso_id === null ? { asistentePasoId: null } : {}),
     ...(typeof o.pesable === 'boolean' ? { pesable: o.pesable } : {}),
     ...(o.precio_centavos !== undefined ? { precioCentavos: centavosOpcionales(o.precio_centavos) } : {}),
     ...(o.precio_anterior_centavos !== undefined ? { precioAnteriorCentavos: centavosOpcionales(o.precio_anterior_centavos) } : {}),

@@ -53,6 +53,8 @@ type ResumenConversacion struct {
 type MensajeConPasos struct {
 	MensajeAsistente
 	Pasos []PasoAsistente
+	// Adjunto es la foto adjunta del pedido (nil si no hay); solo se llena en un pedido.
+	Adjunto *AdjuntoAsistente
 }
 
 // ConversacionCompleta es una conversación con todos sus mensajes y pasos.

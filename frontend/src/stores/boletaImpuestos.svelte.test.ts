@@ -116,7 +116,7 @@ describe('boleta con impuestos en el store (RF-92, CP-75)', () => {
         return ls.map((l) => ({ netoCentavos: l.netoCentavos, ivaCentavos: 0, otrosImpuestosCentavos: 0, finalCentavos: l.netoCentavos + 1 }))
       }),
     }
-    const cliente = { leer: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
+    const cliente = { leer: vi.fn(), lectura: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
     const p = cambiarImpuestosDeBoleta(SUMAR, lento, compras)
     expect(boletaEnCurso.calculo.fase).toBe('calculando')
     await confirmarBoleta(cliente)
@@ -169,7 +169,7 @@ describe('boleta con impuestos en el store (RF-92, CP-75)', () => {
   it('recordar: con la compra guardada llama al proveedor; si falla, aviso suave y la compra queda', async () => {
     await conLectura()
     cambiarImpuestosBoletaRecordar()
-    const cliente = { leer: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
+    const cliente = { leer: vi.fn(), lectura: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
     const recordar = vi.fn(async () => { throw new ErrorApi('error_interno', 'x', 500) })
     await confirmarBoleta(cliente, undefined, recordar)
     expect(recordar).toHaveBeenCalledWith(7, { costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 300 })
@@ -179,7 +179,7 @@ describe('boleta con impuestos en el store (RF-92, CP-75)', () => {
   it('sin la casilla marcada no se recuerda nada', async () => {
     await conLectura()
     boletaEnCurso.estado!.impuestos = { ...SUMAR, recordar: false }
-    const cliente = { leer: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
+    const cliente = { leer: vi.fn(), lectura: vi.fn(), confirmar: vi.fn(async (p: Record<string, unknown>) => compraDe(p)) }
     const recordar = vi.fn(async () => undefined)
     await confirmarBoleta(cliente, undefined, recordar)
     expect(recordar).not.toHaveBeenCalled()

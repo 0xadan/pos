@@ -2,7 +2,7 @@
   // «Usó N consultas» y la tabla de pasos (dibujos AsistenteRespuesta, AsistenteDatos, AsistenteDatosFilas,
   // AsistenteCortadoPasosDatos): línea fantasma cerrada por defecto; abierta, una fila por paso con el nombre corto
   // (y el real debajo), el pedido, el estado en píldora, las filas y «Ver datos» solo con el paso bien y filas.
-  import { estadoDelPaso, etiquetaUso, formatearPedido, nombreCorto, puedeVerDatos, tablaDeResultado, type PasoAsistente } from '../../lib/asistente'
+  import { estadoDelPaso, motivoDelPaso, etiquetaUso, formatearPedido, nombreCorto, puedeVerDatos, tablaDeResultado, type PasoAsistente } from '../../lib/asistente'
   import TablaResultado from './TablaResultado.svelte'
 
   interface Props {
@@ -47,6 +47,7 @@
         {@const est = estadoDelPaso(p.estado)}
         {@const corto = nombreCorto(p.herramienta)}
         {@const ver = puedeVerDatos(p)}
+        {@const motivo = motivoDelPaso(p)}
         <div role="row" class="grid min-h-[3.5em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] last:border-b-0" style={COLUMNAS} data-testid="asistente-paso">
           <span role="cell" class="tabular-nums text-tinta-2">{p.numero}</span>
           <span role="cell" class="min-w-0">
@@ -71,6 +72,9 @@
               >
             {/if}
           </span>
+          {#if motivo}
+            <span role="cell" class="-mt-[0.5em] pb-[0.625em] text-[0.9375em] font-bold text-error-texto" style="grid-column: 2 / -1" data-testid="asistente-paso-motivo">{motivo}</span>
+          {/if}
         </div>
         {#if verDatos === p.id}
           {@const tabla = tablaDeResultado(p.resultado)}

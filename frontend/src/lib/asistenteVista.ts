@@ -11,9 +11,26 @@ import {
   type Aviso,
   type MotivoNoDisponible,
   type PasoAsistente,
+  validarAdjunto,
 } from './asistente'
-import type { ClienteAsistente, ResumenConversacion, RespuestaMensaje } from './asistenteApi'
+import type { AdjuntoAsistente, Borrador, ClienteAsistente, ResumenConversacion, RespuestaMensaje } from './asistenteApi'
 import { ErrorApi } from './api'
+import type { ClienteBoleta } from './boletaApi'
+
+export const MENSAJE_ELEGI_PROVEEDOR = 'Elegí el proveedor.'
+
+/** La boleta que se va a mandar con la próxima pregunta (RF-83). La foto no se guarda: se manda y se descarta. */
+export interface AdjuntoVista {
+  foto: Blob
+  nombre: string
+  bytes: number
+  proveedorId: number | null
+  /** Qué falló: la foto o el proveedor (borde rojo en la tira). */
+  error: 'foto' | 'proveedor' | null
+}
+
+/** La compra a revisar de una tarjeta: abierta, vencida (410/404) o ya cargada (409, con el id de la compra). */
+export type EstadoCompra = { tipo: 'revisando'; venceEn: string } | { tipo: 'vencida' } | { tipo: 'cargada'; compraId: number }
 
 export type FaseAsistente = 'cargando' | 'vacio' | 'escribiendo' | 'respondiendo' | 'respuesta' | 'aviso' | 'nodisponible'
 
@@ -25,6 +42,10 @@ export interface MensajeVista {
   /** Estado de la respuesta del asistente (null en la pregunta). */
   estado: string | null
   pasos: PasoAsistente[]
+  /** En la pregunta: la boleta que se mandó (sin la foto). */
+  adjunto: AdjuntoAsistente | null
+  /** En la respuesta: lo que dejaron las funciones de borrador. */
+  borradores: Borrador[]
 }
 
 export interface EstadoVista {
@@ -44,10 +65,15 @@ export interface EstadoVista {
   texto: string
   cupo: { usados: number; total: number } | null
   cupoCerrado: boolean
+  adjunto: AdjuntoVista | null
+  /** Estado de cada compra a revisar, por `lecturaId`; falta mientras se consulta. */
+  compras: Record<number, EstadoCompra>
 }
 
 export interface OpcionesAsistente {
   cliente: ClienteAsistente
+  /** Para saber si una compra a revisar sigue abierta (GET /compras/boleta/lecturas/{id}). */
+  boleta?: Pick<ClienteBoleta, 'lectura'>
   alCambiar: (e: EstadoVista) => void
   /** Espera `ms` o hasta que se corte `signal` (por defecto, setTimeout). */
   esperar?: (ms: number, signal: AbortSignal) => Promise<void>
@@ -76,6 +102,7 @@ export function crearAsistente(op: OpcionesAsistente) {
   let cargando = true
   let respondiendo = false
   let sondeando = false
+  const pidiendoCompra = new Set<number>()
 
   const e: Omit<EstadoVista, 'fase'> = {
     noDisponible: null,
@@ -91,6 +118,8 @@ export function crearAsistente(op: OpcionesAsistente) {
     texto: '',
     cupo: null,
     cupoCerrado: false,
+    adjunto: null,
+    compras: {},
   }
 
   function fase(): FaseAsistente {
@@ -103,9 +132,13 @@ export function crearAsistente(op: OpcionesAsistente) {
   }
   function emitir(): void {
     if (!vivo) return
-    op.alCambiar({ ...e, fase: fase(), historial: [...e.historial], mensajes: [...e.mensajes] })
+    op.alCambiar({ ...e, fase: fase(), historial: [...e.historial], mensajes: [...e.mensajes], adjunto: e.adjunto ? { ...e.adjunto } : null, compras: { ...e.compras } })
   }
   const clave = (): string => `m${++contador}`
+
+  function deConversacion(m: { rol: 'DUENO' | 'ASISTENTE'; texto: string; estado: string | null; pasos: PasoAsistente[]; adjunto: AdjuntoAsistente | null; borradores: Borrador[] }): MensajeVista {
+    return { clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos, adjunto: m.adjunto, borradores: m.borradores }
+  }
 
   function marcarNoDisponible(motivo: MotivoNoDisponible, texto?: string): void {
     e.noDisponible = { motivo, texto: texto ?? MOTIVOS_NO_DISPONIBLE[motivo] }
@@ -170,7 +203,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     try {
       const c = await op.cliente.conversacion(e.elegida)
       if (!vivo) return
-      e.mensajes = c.mensajes.map((m) => ({ clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos }))
+      e.mensajes = c.mensajes.map(deConversacion)
     } catch {
       // queda lo que se veía
     }
@@ -215,23 +248,93 @@ export function crearAsistente(op: OpcionesAsistente) {
     escribir(texto)
   }
 
+  function puedeAdjuntar(): boolean {
+    return !(e.noDisponible || respondiendo || cargando || e.cupoCerrado)
+  }
+  function avisoRojo(texto: string): void {
+    e.aviso = { tono: 'rojo', texto }
+  }
+  function limpiarAvisoDeAdjunto(): void {
+    if (e.aviso?.tono === 'rojo') e.aviso = null
+  }
+
+  /** Elige (o cambia) la foto de la boleta. Una foto que no sirve se queda en la tira, en rojo, con el texto del backend. */
+  function adjuntar(f: { name: string; type: string; size: number } & Blob): void {
+    if (!puedeAdjuntar()) return
+    const falla = validarAdjunto(f)
+    e.adjunto = { foto: f, nombre: f.name, bytes: f.size, proveedorId: e.adjunto?.proveedorId ?? null, error: falla ? 'foto' : null }
+    if (falla) avisoRojo(falla)
+    else limpiarAvisoDeAdjunto()
+    emitir()
+  }
+  function quitarAdjunto(): void {
+    if (respondiendo) return
+    if (e.adjunto?.error) limpiarAvisoDeAdjunto()
+    e.adjunto = null
+    emitir()
+  }
+  function elegirProveedor(id: number | null): void {
+    if (!e.adjunto || respondiendo) return
+    if (e.adjunto.error === 'proveedor') limpiarAvisoDeAdjunto()
+    e.adjunto = { ...e.adjunto, proveedorId: id, error: e.adjunto.error === 'proveedor' ? null : e.adjunto.error }
+    emitir()
+  }
+
+  /** ¿La compra a revisar de una tarjeta sigue abierta? Una consulta por tarjeta; el resultado queda en `compras`. */
+  async function comprobarCompra(lecturaId: number): Promise<void> {
+    if (!op.boleta || e.compras[lecturaId] !== undefined || pidiendoCompra.has(lecturaId)) return
+    pidiendoCompra.add(lecturaId)
+    try {
+      const l = await op.boleta.lectura(lecturaId)
+      if (vivo) e.compras[lecturaId] = { tipo: 'revisando', venceEn: l.venceEn }
+    } catch (err) {
+      if (!vivo) return
+      if (err instanceof ErrorApi && err.estado === 409 && err.codigo === 'boleta_ya_cargada') {
+        const id = err.detalle.compra_id
+        if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) e.compras[lecturaId] = { tipo: 'cargada', compraId: id }
+      } else if (err instanceof ErrorApi && (err.estado === 410 || err.estado === 404)) {
+        e.compras[lecturaId] = { tipo: 'vencida' }
+      }
+    } finally {
+      pidiendoCompra.delete(lecturaId)
+    }
+    emitir()
+  }
+
   async function enviar(): Promise<void> {
     const pedido = e.texto.trim()
     if (cargando || respondiendo || e.noDisponible || e.cupoCerrado || pedido === '') return
+    const adj = e.adjunto
+    if (adj?.error === 'foto') return // el texto ya está en el aviso
+    if (adj && adj.proveedorId === null) {
+      e.adjunto = { ...adj, error: 'proveedor' }
+      avisoRojo(MENSAJE_ELEGI_PROVEEDOR)
+      emitir()
+      return
+    }
     const mio = ++seqEnvio
     respondiendo = true
     e.pendiente = pedido
     e.aviso = null
     e.bordeRojo = false
+    if (adj) e.adjunto = { ...adj, error: null }
     emitir()
     let r: RespuestaMensaje
     try {
-      r = await op.cliente.enviar(e.elegida, pedido)
+      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, undefined, { foto: adj.foto, proveedorId: adj.proveedorId }) : await op.cliente.enviar(e.elegida, pedido)
     } catch (err) {
       if (!vivo || mio !== seqEnvio) return
       e.pendiente = null
       const res = avisoDeError(err)
       ponerError(err)
+      if (adj && err instanceof ErrorApi) {
+        // vuelve la pregunta (el campo no se tocó) y la foto, con lo que falló marcado
+        if (err.codigo === 'boleta_invalida' || err.codigo === 'boleta_muy_grande') e.adjunto = { ...adj, error: 'foto' }
+        else if (err.codigo === 'padre_inactivo' || (err.codigo === 'datos_invalidos' && err.estado === 400)) {
+          e.adjunto = { ...adj, error: 'proveedor' }
+          e.bordeRojo = false
+        }
+      }
       if (res.tipo === 'aviso' && res.ocupado) {
         respondiendo = true
         emitir()
@@ -247,14 +350,23 @@ export function crearAsistente(op: OpcionesAsistente) {
     e.pendiente = null
     e.cupo = { usados: r.cupo.usados, total: r.cupo.total }
     e.elegida = r.conversacionId
-    e.mensajes.push({ clave: clave(), rol: 'DUENO', texto: r.pedido.texto, estado: null, pasos: [] })
+    e.mensajes.push({ clave: clave(), rol: 'DUENO', texto: r.pedido.texto, estado: null, pasos: [], adjunto: r.adjunto, borradores: [] })
     if (r.respuesta.estado === 'RESPONDIDO') {
-      e.mensajes.push({ clave: clave(), rol: 'ASISTENTE', texto: r.respuesta.texto, estado: 'RESPONDIDO', pasos: r.pasos })
+      e.mensajes.push({ clave: clave(), rol: 'ASISTENTE', texto: r.respuesta.texto, estado: 'RESPONDIDO', pasos: r.pasos, adjunto: null, borradores: r.borradores })
       e.texto = ''
+      e.adjunto = null
     } else {
-      if (r.pasos.length > 0) e.mensajes.push({ clave: clave(), rol: 'PASOS', texto: '', estado: r.respuesta.estado, pasos: r.pasos })
+      if (r.pasos.length > 0 || r.borradores.length > 0) {
+        e.mensajes.push({ clave: clave(), rol: 'PASOS', texto: '', estado: r.respuesta.estado, pasos: r.pasos, adjunto: null, borradores: r.borradores })
+      }
       e.aviso = avisoDeEstado(r.respuesta.estado, r.respuesta.texto)
-      e.texto = r.pedido.texto // la pregunta vuelve al campo, sin reenviarse
+      if (r.borradores.length > 0) {
+        // lo hecho queda a la vista para abrir: no vuelve ni la pregunta ni la foto (decisión 7)
+        e.texto = ''
+        e.adjunto = null
+      } else {
+        e.texto = r.pedido.texto // la pregunta vuelve al campo, sin reenviarse (y la foto sigue en la tira)
+      }
     }
     emitir()
     try {
@@ -306,7 +418,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     try {
       const c = await op.cliente.conversacion(id)
       if (!vivo || mio !== seqConversacion) return
-      e.mensajes = c.mensajes.map((m) => ({ clave: clave(), rol: m.rol, texto: m.texto, estado: m.estado, pasos: m.pasos }))
+      e.mensajes = c.mensajes.map(deConversacion)
     } catch (err) {
       if (!vivo || mio !== seqConversacion) return
       ponerError(err)
@@ -343,6 +455,6 @@ export function crearAsistente(op: OpcionesAsistente) {
     corte.abort()
   }
 
-  return { iniciar, escribir, usarEjemplo, enviar, cancelar, nuevaConsulta, elegir: (id: number) => elegir(id), cargarMas, destruir }
+  return { iniciar, escribir, usarEjemplo, adjuntar, quitarAdjunto, elegirProveedor, comprobarCompra, enviar, cancelar, nuevaConsulta, elegir: (id: number) => elegir(id), cargarMas, destruir }
 }
 export type ControladorAsistente = ReturnType<typeof crearAsistente>

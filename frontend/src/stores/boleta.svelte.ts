@@ -44,6 +44,8 @@ export interface FotoBoleta {
 export interface ErrorLectura {
   codigo: string
   mensaje: string
+  /** 409 `boleta_ya_cargada` al reabrir una lectura del asistente: la compra que ya la cargó. */
+  compraId?: number
 }
 
 /** Lo que se ve cuando guardar no salió bien (tanda 3). Cada tipo tiene su aviso o su modal. */
@@ -77,6 +79,9 @@ export interface BoletaEnCurso {
   confirmacionIncierta: boolean
   /** La compra ya se guardó y falta navegar a ella (si la pantalla no estaba, se ve al volver). */
   guardadaId: number | null
+  /** RF-83: la lectura del asistente que se está revisando y cuándo vence (null si se leyó acá). */
+  lecturaId: number | null
+  venceEn: string | null
   /** Cálculo de los costos finales con impuestos (RF-92): mientras no está «inactivo» no se puede guardar. */
   calculo: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
 }
@@ -84,7 +89,7 @@ export interface BoletaEnCurso {
 function vacia(): BoletaEnCurso {
   return {
     proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null,
-    guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null,
+    guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null, lecturaId: null, venceEn: null,
     calculo: { fase: 'inactivo', mensaje: null },
   }
 }
@@ -137,6 +142,42 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
     b.leyendo = false
   }
 }
+
+/**
+ * Abre la lectura de un borrador del asistente (RF-83): `GET …/lecturas/{id}` y directo a la revisión, con la clave de
+ * confirmar de esta lectura. Una lectura que ya está abierta no se vuelve a pedir (no pisa lo que se editó). 404 y 410
+ * (vencida) y 409 (ya cargada, con la compra) dejan el aviso en `error`; el token y las líneas son texto (CP-54).
+ */
+export async function abrirLectura(cliente: ClienteBoleta, id: number): Promise<void> {
+  const b = boletaEnCurso
+  if (b.leyendo || b.guardando) return
+  if (b.lecturaId === id && b.estado !== null) return
+  descartarBoleta()
+  b.leyendo = true
+  try {
+    const l = await cliente.lectura(id)
+    const clave = crypto.randomUUID()
+    b.proveedorId = l.proveedorId
+    b.lectura = l
+    b.lecturaId = l.lecturaId
+    b.venceEn = l.venceEn
+    b.claveSolicitud = clave
+    b.estado = estadoInicial(l, hoyAR(), clave)
+  } catch (e) {
+    if (e instanceof ErrorApi && e.estado === 409 && e.codigo === 'boleta_ya_cargada') {
+      const c = e.detalle.compra_id
+      b.error = { codigo: e.codigo, mensaje: e.message, ...(typeof c === 'number' && Number.isSafeInteger(c) && c > 0 ? { compraId: c } : {}) }
+    } else if (e instanceof ErrorApi && (e.estado === 410 || e.estado === 404)) {
+      b.error = { codigo: 'boleta_vencida', mensaje: e.estado === 410 ? e.message : MENSAJE_VENCIDA }
+    } else {
+      b.error = e instanceof ErrorApi ? { codigo: e.codigo, mensaje: e.message } : { codigo: 'error_interno', mensaje: MENSAJE_GENERICO }
+    }
+  } finally {
+    b.leyendo = false
+  }
+}
+
+const MENSAJE_VENCIDA = 'Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo.'
 
 /**
  * Pide la revisión de costo de una línea (AdD 3). La respuesta solo se aplica si sigue siendo el último pedido de

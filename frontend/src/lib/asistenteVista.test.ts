@@ -334,3 +334,178 @@ describe('historial y conversaciones', () => {
     expect(x.cliente.conversacion).not.toHaveBeenCalled()
   })
 })
+
+// RF-83 (T-PC6-09, tanda 1): adjuntar la boleta, errores, borradores y estado de la compra a revisar.
+describe('adjuntar una boleta (RF-83)', () => {
+  const jpg = (nombre = 'boleta-sur.jpg', bytes = 2048) => new File([new Uint8Array(bytes)], nombre, { type: 'image/jpeg' })
+  const conAdjunto = async (c: Partial<Record<keyof ClienteAsistente, unknown>> = {}) => {
+    const x = armar(c)
+    await x.a.iniciar()
+    x.a.adjuntar(jpg())
+    x.a.escribir('Cargala')
+    return x
+  }
+
+  it('adjuntar deja la foto en la tira sin proveedor y sin error', async () => {
+    const x = await conAdjunto()
+    expect(x.estado().adjunto).toMatchObject({ nombre: 'boleta-sur.jpg', bytes: 2048, proveedorId: null, error: null })
+  })
+
+  it('una foto que no sirve queda en rojo con el texto del backend y no se envía', async () => {
+    const x = armar()
+    await x.a.iniciar()
+    x.a.adjuntar(new File([new Uint8Array(10)], 'boleta.heic', { type: 'image/heic' }))
+    x.a.escribir('Cargala')
+    expect(x.estado().adjunto?.error).toBe('foto')
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: 'Esa imagen no se puede leer. Subí una foto JPG o PNG.' })
+    x.a.elegirProveedor(7)
+    await x.a.enviar()
+    expect(x.cliente.enviar).not.toHaveBeenCalled()
+    x.a.adjuntar(jpg('otra.jpg'))
+    expect(x.estado().adjunto).toMatchObject({ nombre: 'otra.jpg', error: null, proveedorId: 7 })
+    expect(x.estado().aviso).toBeNull()
+  })
+
+  it('sin proveedor: «Elegí el proveedor.» con borde rojo y sin llamar a la API; elegirlo limpia el error', async () => {
+    const x = await conAdjunto()
+    await x.a.enviar()
+    expect(x.cliente.enviar).not.toHaveBeenCalled()
+    expect(x.estado().adjunto?.error).toBe('proveedor')
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: 'Elegí el proveedor.' })
+    x.a.elegirProveedor(7)
+    expect(x.estado().adjunto).toMatchObject({ proveedorId: 7, error: null })
+    expect(x.estado().aviso).toBeNull()
+  })
+
+  it('quitar descarta la foto y su aviso', async () => {
+    const x = await conAdjunto()
+    await x.a.enviar()
+    x.a.quitarAdjunto()
+    expect(x.estado().adjunto).toBeNull()
+    expect(x.estado().aviso).toBeNull()
+  })
+
+  it('con proveedor, manda la foto y el proveedor; al responder se vacía la tira y el mensaje lleva adjunto y borradores', async () => {
+    const x = await conAdjunto({ enviar: vi.fn(async () => respuesta(datos.borradores.compra)) })
+    x.a.elegirProveedor(7)
+    await x.a.enviar()
+    const llamada = x.cliente.enviar.mock.calls[0]!
+    expect(llamada[0]).toBeNull()
+    expect(llamada[1]).toBe('Cargala')
+    expect(llamada[3]).toMatchObject({ proveedorId: 7 })
+    expect(llamada[3].foto).toBeInstanceOf(Blob)
+    const e = x.estado()
+    expect(e.adjunto).toBeNull()
+    expect(e.texto).toBe('')
+    expect(e.mensajes[0]).toMatchObject({ rol: 'DUENO', adjunto: { proveedorId: 7, bytes: 2516582 } })
+    expect(e.mensajes[1]).toMatchObject({ rol: 'ASISTENTE', borradores: [{ tipo: 'COMPRA_A_REVISAR', lecturaId: 40 }] })
+  })
+
+  it('los 4 errores del contrato marcan la foto o el proveedor y conservan pregunta y foto', async () => {
+    const casos: Array<[string, number, 'foto' | 'proveedor']> = [
+      ['boleta_invalida', 400, 'foto'],
+      ['boleta_muy_grande', 413, 'foto'],
+      ['datos_invalidos', 400, 'proveedor'],
+      ['padre_inactivo', 409, 'proveedor'],
+    ]
+    for (const [codigo, estado, marca] of casos) {
+      const x = await conAdjunto({ enviar: vi.fn().mockRejectedValue(err(codigo, 'texto del backend', estado)) })
+      x.a.elegirProveedor(7)
+      await x.a.enviar()
+      expect(x.estado().adjunto?.error, codigo).toBe(marca)
+      expect(x.estado().aviso, codigo).toEqual({ tono: 'rojo', texto: 'texto del backend' })
+      expect(x.estado().texto, codigo).toBe('Cargala')
+      expect(x.estado().fase, codigo).toBe('aviso')
+    }
+  })
+
+  it('sin conexión con adjunto: vuelven la pregunta y la foto', async () => {
+    const x = await conAdjunto({ enviar: vi.fn().mockRejectedValue(err('sin_conexion', 'x', 0)) })
+    x.a.elegirProveedor(7)
+    await x.a.enviar()
+    expect(x.estado().adjunto).toMatchObject({ nombre: 'boleta-sur.jpg', proveedorId: 7, error: null })
+    expect(x.estado().texto).toBe('Cargala')
+    expect(x.estado().aviso?.tono).toBe('ambar')
+  })
+
+  it('pedido cortado sin borradores: vuelven la pregunta y la foto', async () => {
+    const x = await conAdjunto({ enviar: vi.fn(async () => respuesta(datos.borradores.cortadoSinBorrador)) })
+    x.a.elegirProveedor(7)
+    await x.a.enviar()
+    expect(x.estado().texto).toBe('Cargala')
+    expect(x.estado().adjunto).not.toBeNull()
+    expect(x.estado().aviso?.tono).toBe('ambar')
+  })
+
+  it('pedido cortado con borrador: no vuelve nada y el borrador queda para abrir', async () => {
+    const x = await conAdjunto({ enviar: vi.fn(async () => respuesta(datos.borradores.cortadoConBorrador)) })
+    x.a.elegirProveedor(7)
+    await x.a.enviar()
+    const e = x.estado()
+    expect(e.texto).toBe('')
+    expect(e.adjunto).toBeNull()
+    expect(e.aviso?.tono).toBe('ambar')
+    expect(e.mensajes.at(-1)).toMatchObject({ rol: 'PASOS', borradores: [{ tipo: 'COMPRA_A_REVISAR' }] })
+  })
+
+  it('con el cupo agotado no se adjunta', async () => {
+    const x = armar({ enviar: vi.fn().mockRejectedValue(err('cupo_agotado', 'tope', 429)) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    await x.a.enviar()
+    x.a.adjuntar(jpg())
+    expect(x.estado().adjunto).toBeNull()
+  })
+
+  it('reabrir la conversación trae adjunto y borradores por mensaje', async () => {
+    const x = armar({ conversacion: vi.fn(async () => conv(datos.borradores.conversacionConAdjunto)) })
+    await x.a.iniciar()
+    await x.a.elegir(8)
+    expect(x.estado().mensajes[0]).toMatchObject({ adjunto: { id: 3 }, borradores: [] })
+    expect(x.estado().mensajes[1]!.borradores).toHaveLength(1)
+  })
+})
+
+describe('compra a revisar (RF-83)', () => {
+  const lectura = (venceEn = '2026-12-18T14:03:20.000Z') => ({ lecturaId: 40, venceEn })
+  async function conBoleta(res: () => Promise<unknown>) {
+    const lecturaFn = vi.fn(res)
+    const cliente = {
+      estado: vi.fn().mockResolvedValue(estadoOk()),
+      enviar: vi.fn(),
+      cancelar: vi.fn(),
+      conversaciones: vi.fn(async () => pagina()),
+      conversacion: vi.fn(async () => conv()),
+    } as unknown as ClienteAsistente
+    let ultimo!: EstadoVista
+    const a = crearAsistente({ cliente, boleta: { lectura: lecturaFn } as never, alCambiar: (e) => (ultimo = e) })
+    await a.iniciar()
+    return { a, lecturaFn, estado: () => ultimo }
+  }
+
+  it('200: revisando con el vence_en del GET; una sola consulta por tarjeta', async () => {
+    const x = await conBoleta(async () => lectura())
+    await Promise.all([x.a.comprobarCompra(40), x.a.comprobarCompra(40)])
+    await x.a.comprobarCompra(40)
+    expect(x.lecturaFn).toHaveBeenCalledTimes(1)
+    expect(x.estado().compras[40]).toEqual({ tipo: 'revisando', venceEn: '2026-12-18T14:03:20.000Z' })
+  })
+  it('410 vencida; 404 también', async () => {
+    const x = await conBoleta(async () => { throw err('boleta_vencida', 'Pasaron 24 horas.', 410) })
+    await x.a.comprobarCompra(40)
+    expect(x.estado().compras[40]).toEqual({ tipo: 'vencida' })
+    const y = await conBoleta(async () => { throw err('boleta_no_existe', 'No.', 404) })
+    await y.a.comprobarCompra(40)
+    expect(y.estado().compras[40]).toEqual({ tipo: 'vencida' })
+  })
+  it('409 cargada con el id de la compra', async () => {
+    const x = await conBoleta(async () => { throw new ErrorApi('boleta_ya_cargada', 'Ya la cargaste.', 409, { compra_id: 33 }) })
+    await x.a.comprobarCompra(40)
+    expect(x.estado().compras[40]).toEqual({ tipo: 'cargada', compraId: 33 })
+  })
+  it('un fallo de red no marca nada (se reintenta al reabrir)', async () => {
+    const x = await conBoleta(async () => { throw err('sin_conexion', 'x', 0) })
+    await x.a.comprobarCompra(40)
+    expect(x.estado().compras[40]).toBeUndefined()
+  })
+})

@@ -482,5 +482,377 @@
         ]
       }
     ]
+  },
+  "borradores": {
+    "compra": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "Leí la boleta: 7 renglones, 3 para revisar.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 21,
+          "numero": 1,
+          "herramienta": "cargar_boleta",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": {
+        "id": 3,
+        "proveedor_id": 7,
+        "bytes": 2516582
+      },
+      "borradores": [
+        {
+          "paso_id": 21,
+          "tipo": "COMPRA_A_REVISAR",
+          "lectura_id": 40,
+          "vence_en": "2026-12-18T14:03:20.000Z"
+        }
+      ]
+    },
+    "etiquetasPedido": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Poné las etiquetas y armá el pedido",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "Dejé 3 etiquetas en la cola y armé el pedido.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 22,
+          "numero": 1,
+          "herramienta": "encolar_etiquetas",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        },
+        {
+          "id": 23,
+          "numero": 1,
+          "herramienta": "armar_reposicion",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": [
+        {
+          "paso_id": 22,
+          "tipo": "ETIQUETAS",
+          "etiqueta_ids": [
+            1,
+            2,
+            3
+          ],
+          "ya_estaban": [
+            "Coca-Cola 2,25 L"
+          ]
+        },
+        {
+          "paso_id": 23,
+          "tipo": "PEDIDO",
+          "pedido_id": 9,
+          "ya_habia": true
+        }
+      ]
+    },
+    "oferta": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Armá una oferta",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "Armé una oferta en borrador.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 24,
+          "numero": 1,
+          "herramienta": "proponer_oferta",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": [
+        {
+          "paso_id": 24,
+          "tipo": "OFERTA",
+          "oferta_id": 12
+        }
+      ]
+    },
+    "tipoDesconocido": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "Listo.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 25,
+          "numero": 1,
+          "herramienta": "otra",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": [
+        {
+          "paso_id": 25,
+          "tipo": "MAGIA",
+          "x": 1
+        },
+        {
+          "paso_id": 26,
+          "tipo": "PEDIDO",
+          "pedido_id": 4,
+          "ya_habia": false
+        }
+      ]
+    },
+    "ofertaConTextoHostil": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "<img src=x onerror=alert(1)>",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": [
+        {
+          "paso_id": 27,
+          "tipo": "ETIQUETAS",
+          "etiqueta_ids": [
+            5
+          ],
+          "ya_estaban": [
+            "<script>alert(1)</script>"
+          ]
+        }
+      ]
+    },
+    "pasoErrorTope": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "Ya hice ese borrador en este pedido.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 28,
+          "numero": 1,
+          "herramienta": "encolar_etiquetas",
+          "argumentos": {},
+          "estado": "ERROR",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "cortadoConBorrador": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "La consulta tardó más de 90 segundos y la corté. Probá de nuevo.",
+        "estado": "CORTADO_TIEMPO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [
+        {
+          "id": 29,
+          "numero": 1,
+          "herramienta": "cargar_boleta",
+          "argumentos": {},
+          "estado": "OK",
+          "resultado": null,
+          "filas": 0,
+          "recortado": false
+        }
+      ],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": {
+        "id": 3,
+        "proveedor_id": 7,
+        "bytes": 2516582
+      },
+      "borradores": [
+        {
+          "paso_id": 29,
+          "tipo": "COMPRA_A_REVISAR",
+          "lectura_id": 41,
+          "vence_en": "2026-12-18T14:03:20.000Z"
+        }
+      ]
+    },
+    "cortadoSinBorrador": {
+      "conversacion_id": 8,
+      "pedido": {
+        "id": 15,
+        "texto": "Cargala",
+        "created_at": "2026-12-17T14:03:00.000Z"
+      },
+      "respuesta": {
+        "id": 16,
+        "texto": "La consulta tardó más de 90 segundos y la corté. Probá de nuevo.",
+        "estado": "CORTADO_TIEMPO",
+        "created_at": "2026-12-17T14:03:20.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 6,
+        "total": 30
+      },
+      "adjunto": {
+        "id": 3,
+        "proveedor_id": 7,
+        "bytes": 2516582
+      },
+      "borradores": []
+    },
+    "conversacionConAdjunto": {
+      "id": 8,
+      "created_at": "2026-12-17T14:03:00.000Z",
+      "mensajes": [
+        {
+          "id": 15,
+          "rol": "DUENO",
+          "texto": "Cargala",
+          "estado": null,
+          "created_at": "2026-12-17T14:03:00.000Z",
+          "pasos": [],
+          "adjunto": {
+            "id": 3,
+            "proveedor_id": 7,
+            "bytes": 2516582
+          },
+          "borradores": []
+        },
+        {
+          "id": 16,
+          "rol": "ASISTENTE",
+          "texto": "Leí la boleta.",
+          "estado": "RESPONDIDO",
+          "created_at": "2026-12-17T14:03:20.000Z",
+          "pasos": [
+            {
+              "id": 21,
+              "numero": 1,
+              "herramienta": "cargar_boleta",
+              "argumentos": {},
+              "estado": "OK",
+              "resultado": null,
+              "filas": 0,
+              "recortado": false
+            }
+          ],
+          "adjunto": {
+            "id": 3,
+            "proveedor_id": 7,
+            "bytes": 2516582
+          },
+          "borradores": [
+            {
+              "paso_id": 21,
+              "tipo": "COMPRA_A_REVISAR",
+              "lectura_id": 40,
+              "vence_en": "2026-12-18T14:03:20.000Z"
+            }
+          ]
+        }
+      ]
+    }
   }
 }

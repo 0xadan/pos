@@ -353,3 +353,49 @@ func TestHTTP_LecturaBoleta(t *testing.T) {
 		}
 	})
 }
+
+// RF-83, T-PC6-09: reabrir la conversación (GET) devuelve adjunto y borradores idénticos a los del POST.
+func TestHTTP_ConversacionTraeAdjuntoYBorradores(t *testing.T) {
+	a := nuevaAPIBorradores(t)
+	a.conv.Guion = []dominio.RespuestaTurno{
+		{Llamadas: []dominio.LlamadaHerramienta{{ID: "c1", Nombre: dominio.FuncEncolarEtiquetas,
+			Argumentos: map[string]any{"producto_ids": []any{a.yerba}}}}, Crudo: []byte(`[{"type":"function_call"}]`)},
+		{Texto: "Dejé la etiqueta."},
+	}
+	s, b := a.multipart(a.campos("Dejame una etiqueta de la yerba"), jpegChico)
+	if s != http.StatusOK {
+		t.Fatalf("POST = %d %s", s, b)
+	}
+	var post struct {
+		ConversacionID int64           `json:"conversacion_id"`
+		Adjunto        json.RawMessage `json:"adjunto"`
+		Borradores     json.RawMessage `json:"borradores"`
+	}
+	if err := json.Unmarshal(b, &post); err != nil {
+		t.Fatal(err)
+	}
+	s, b = a.pedir("GET", "/api/asistente/conversaciones/"+strconv.FormatInt(post.ConversacionID, 10), "")
+	if s != http.StatusOK {
+		t.Fatalf("GET = %d %s", s, b)
+	}
+	var get struct {
+		Mensajes []struct {
+			Rol        string          `json:"rol"`
+			Adjunto    json.RawMessage `json:"adjunto"`
+			Borradores json.RawMessage `json:"borradores"`
+		} `json:"mensajes"`
+	}
+	if err := json.Unmarshal(b, &get); err != nil || len(get.Mensajes) != 2 {
+		t.Fatalf("GET = %s (%v); quiero 2 mensajes", b, err)
+	}
+	ped, resp := get.Mensajes[0], get.Mensajes[1]
+	if string(resp.Adjunto) != string(post.Adjunto) || string(resp.Borradores) != string(post.Borradores) {
+		t.Errorf("respuesta: adjunto %s borradores %s; quiero %s y %s", resp.Adjunto, resp.Borradores, post.Adjunto, post.Borradores)
+	}
+	if string(ped.Adjunto) != string(post.Adjunto) || string(ped.Borradores) != "[]" {
+		t.Errorf("pedido: adjunto %s borradores %s; quiero %s y []", ped.Adjunto, ped.Borradores, post.Adjunto)
+	}
+	if strings.Contains(string(resp.Borradores), "[]") && string(resp.Borradores) == "[]" {
+		t.Error("el borrador de etiquetas tenía que volver")
+	}
+}

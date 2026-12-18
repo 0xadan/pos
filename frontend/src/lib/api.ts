@@ -68,7 +68,10 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
     async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
       const init: RequestInit = { method: metodo, credentials: 'same-origin', headers: { Accept: 'application/json' } }
-      if (cuerpo instanceof Blob) {
+      if (typeof FormData !== 'undefined' && cuerpo instanceof FormData) {
+        // Multipart (el adjunto del asistente, RF-83): sin Content-Type, el navegador pone el boundary.
+        init.body = cuerpo
+      } else if (cuerpo instanceof Blob) {
         // Cuerpo crudo (la foto del producto, RF-56): va tal cual, con su propio tipo.
         init.headers = { Accept: 'application/json', 'Content-Type': cuerpo.type || 'application/octet-stream' }
         init.body = cuerpo

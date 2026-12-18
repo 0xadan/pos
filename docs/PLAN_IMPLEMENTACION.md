@@ -264,7 +264,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.
 - [x] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
   *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
-- [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
+- [x] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [x] **T-PC6-19 Etiqueta automática del producto nuevo.** El alta y el alta rápida encolan la etiqueta con motivo `PRODUCTO_NUEVO` (RF-13, propuesta 0049). Migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-74.
