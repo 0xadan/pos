@@ -176,11 +176,11 @@ test('capturas del Asistente (24 estados del dibujo)', async ({ page }) => {
     await m.getByTestId('asistente-enviar').click()
   }
 
-  // Menú «Gestión» de la caja con «Asistente» (T-DIS-09: ya no está en «Caja y cierres»).
+  // Gestión (T-DIS-15: el botón entra directo) con «Asistente» en la barra; se vuelve a la caja.
   await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Asistente' })).toBeVisible()
+  await expect(page.getByTestId('nav-gestion-asistente')).toBeVisible()
   await foto('CajaCierresAsistente')
-  await page.keyboard.press('Escape')
+  await page.getByTestId('volver-a-la-caja').click()
 
   // Vacío, escribiendo.
   let m = await abrir()

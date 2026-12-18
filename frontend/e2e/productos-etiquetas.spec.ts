@@ -411,13 +411,10 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await limpiarTicketSiExiste(page)
 })
 
-// RF-13 (plan T-PC1-20, Frontend): enlace a #/productos en el menú «Gestión» de la caja.
-test('caja: el enlace Productos lleva a #/productos y se vuelve a la caja', async ({ page }) => {
+// RF-13 (plan T-PC1-20, Frontend; T-DIS-15): el botón «Gestión» de la caja entra directo (por defecto a #/productos).
+test('caja: el botón Gestión lleva a #/productos y se vuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
   await page.getByRole('button', { name: 'Gestión' }).click()
-  const enlace = page.getByTestId('menu-gestion').getByRole('link', { name: 'Productos', exact: true })
-  await expect(enlace).toHaveAttribute('href', '#/productos')
-  await enlace.click()
   await expect(page).toHaveURL(/#\/productos$/)
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
   await page.getByRole('link', { name: 'Volver a la caja' }).click()

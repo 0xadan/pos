@@ -48,7 +48,6 @@
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
-  import { gruposNavGestionPara } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import VentanaPin from '../components/marco/VentanaPin.svelte'
@@ -86,15 +85,18 @@
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { operador } from '../stores/operador.svelte'
+  import { pagosAvisos } from '../stores/pagosAvisos.svelte'
+  import { irA } from '../stores/ruta.svelte'
+  import { hashEntradaGestion } from '../lib/ultimaGestion'
   import { notasTurno } from '../stores/notasTurno.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
-  import { pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { pendientesMenu, presentacion } from '../lib/notasTurno'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
-  import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
+  import { instalarFocoCaja } from '../teclado/focoCajaDom'
+import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
@@ -366,6 +368,11 @@
       void panel.cargar()
       void espera.cargar()
     }
+    // T-DIS-15: antes que el lector (su oyente de captura tiene que correr primero). Sin turno, modal, menú ni cobro no actúa.
+    const desinstalarFoco = instalarFocoCaja({
+      activo: () => turno.estado.carga === 'abierto' && !modales.abierto && menusCaja.abiertos === 0 && !ventanaPin.abierta && !cobro.abierto && esperaQR === null && !esperaAbierta,
+      enfocar: () => enfocarCampo(),
+    })
     const desinstalarLector = instalarLector<DestinoLectura>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
@@ -376,8 +383,15 @@
     })
     return () => {
       desinstalarLector()
+      desinstalarFoco()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
+  })
+
+  // Pagos a proveedores por vencer (RF-43) en la pantalla sin turno: los carga el Dueño una vez (el Cajero no pide la
+  // ruta: daría 403); si ya están (los cargó la Gestión), no se piden de nuevo.
+  $effect(() => {
+    if (operador.estado.rol === 'DUENO') untrack(() => pagosAvisos.cargarUnaVez())
   })
 
   // Un modal que se abre cierra los menús desplegados.
@@ -861,10 +875,6 @@
       ],
     },
   ])
-  // Sale de la misma lista que la barra de Gestión, con sus tres grupos y según el rol (propuestas 0055 y 0056).
-  const gruposGestion: GrupoMenuCaja[] = $derived(
-    gruposNavGestionPara(operador.estado.rol).map((g) => ({ titulo: g.rotulo, items: g.items.map((i) => ({ id: i.id, texto: i.texto, href: i.href })) })),
-  )
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -943,7 +953,7 @@
   teclasFijas={teclasVisibles.estado.fijo}
   teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
-  {gruposGestion}
+  onIrAGestion={() => irA(hashEntradaGestion(operador.estado.rol))}
   operador={operador.operador}
   teclaOperador={teclaOperadorTexto}
   notas={vistaNotas === 'boton' ? notasBanda.length : 0}

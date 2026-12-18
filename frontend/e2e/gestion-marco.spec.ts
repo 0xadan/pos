@@ -60,9 +60,12 @@ test.describe('gestión: marco y navegación', () => {
     const caja = await barra.boundingBox()
     expect(Math.round(caja!.width)).toBe(248)
     const volver = await page.getByTestId('volver-a-la-caja').boundingBox()
-    expect(Math.round(volver!.height)).toBe(56)
+    expect(Math.round(volver!.height)).toBe(48)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(40)
+    // RNF-10 (T-DIS-15): ítems de 44 px o más (antes 40) y todo entra sin desplazar la lista a 1366 × 768.
+    expect(item!.height).toBeGreaterThanOrEqual(44)
+    const desborda = await page.getByTestId('lista-gestion').evaluate((el) => el.scrollHeight > el.clientHeight)
+    expect(desborda).toBe(false)
 
     for (const p of PANTALLAS_GESTION) {
       await irAPantallaGestion(page, p.id)
@@ -116,14 +119,14 @@ test.describe('gestión: marco y navegación', () => {
     await expect(tituloCaja(page)).toBeVisible()
   })
 
-  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 50)', async ({ page }) => {
+  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 55)', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.clientes}`)
     const barra = await barraGestion(page).boundingBox()
     expect(Math.round(barra!.width)).toBe(310)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(50)
+    expect(Math.round(item!.height)).toBe(55)
   })
 })
 

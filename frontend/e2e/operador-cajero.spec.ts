@@ -376,14 +376,15 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
   try {
     await recargarComo(page, cajero)
     await page.getByRole('button', { name: 'Gestión' }).click()
-    const menu = page.getByTestId('menu-gestion')
+    const menu = page.getByTestId('barra-gestion')
     await expect(menu.getByRole('link', { name: 'Productos' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Clientes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Configuración' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Compras' })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: 'Informes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Volver a la caja' }).click()
+    await expect(tituloCaja(page)).toBeVisible()
     // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.
     await page.getByRole('button', { name: 'Caja y cierres' }).click()
     await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
