@@ -46,7 +46,7 @@
   ]
 
   // 52 px de fila (8 de pie para la barra) más 1 de borde, como el dibujo.
-  const FILA = 'relative grid min-h-[3.3125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
+  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
   const CELDA = 'truncate tabular-nums'
 </script>
 
@@ -120,7 +120,7 @@
             <span class={CELDA} data-celda title={f.motivo}>{f.motivo}</span>
             <span class={CELDA} data-celda title={f.usuario}>{f.usuario}</span>
             <span aria-hidden="true" class="absolute right-[0.875em] bottom-[0.1875em] left-[0.875em] h-[0.3125em] rounded-[0.5625em] bg-fondo">
-              <span class="block h-full rounded-[0.5625em] bg-exito {ANCHOS[f.paso]}"></span>
+              <span class="block h-full rounded-[0.5625em] bg-cobrar {ANCHOS[f.paso]}"></span>
             </span>
           </div>
         {/each}
@@ -134,7 +134,7 @@
             <span class="{CELDA} text-right" data-celda>{f.cantidad}</span>
             <span class="{CELDA} text-right font-bold" data-celda>{f.costo}</span>
             <span aria-hidden="true" class="absolute right-[0.875em] bottom-[0.1875em] left-[0.875em] h-[0.3125em] rounded-[0.5625em] bg-fondo">
-              <span class="block h-full rounded-[0.5625em] bg-exito {ANCHOS[f.paso]}"></span>
+              <span class="block h-full rounded-[0.5625em] bg-cobrar {ANCHOS[f.paso]}"></span>
             </span>
           </div>
         {/each}

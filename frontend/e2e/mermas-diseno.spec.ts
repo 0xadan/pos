@@ -3,7 +3,7 @@
 // MermaBajaErrorProducto, MermaBajaErrorMotivo; RF-51, CP-15). Todo se mockea con page.route para tener los datos del dibujo.
 // Quedan en POS_CAPTURAS_DIR (por defecto <tmp>/mermas-capturas) para mirarlas junto al PNG del dibujo
 // (`make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="Mermas MermasPorProducto …"`).
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -28,7 +28,6 @@ interface Baja {
   usuario: string
   fecha_hora: string
 }
-const base = JSON.parse(readFileSync('src/lib/fixtures/mermas.json', 'utf8')) as { mermas: Baja[]; por_producto: unknown[] }
 const baja = (id: number, dia: string, producto: string, tipo: Baja['tipo'], milesimas: number, unit: number, pesable: boolean, motivo: string, real = true): Baja => ({
   id, producto_id: 100 + id, producto, pesable, tipo, cantidad_milesimas: milesimas, costo_unitario_centavos: unit,
   costo_centavos: Math.round((unit * milesimas) / 1000), costo_real: real, motivo, usuario: 'Dueño', fecha_hora: `2026-12-${dia}:00Z`,
@@ -180,19 +179,12 @@ test('capturas: MermaBajaPesable', async ({ page }) => {
   await foto(page, 'MermaBajaPesable')
 })
 
-test('capturas: MermaBajaErrorProducto y MermaBajaErrorMotivo', async ({ page }) => {
-  await page.route('**/api/mermas', (r) => {
-    if (r.request().method() !== 'POST') return r.fallback()
-    const cuerpo = r.request().postDataJSON() as { motivo: string }
-    return r.fulfill({
-      status: cuerpo.motivo === 'Vencido' ? 409 : 400,
-      contentType: 'application/json',
-      body:
-        cuerpo.motivo === 'Vencido'
-          ? '{"error":{"codigo":"producto_inactivo","mensaje":"Ese producto está dado de baja."}}'
-          : '{"error":{"codigo":"datos_invalidos","mensaje":"El motivo puede tener hasta 120 caracteres."}}',
-    })
-  })
+test('capturas: MermaBajaErrorProducto', async ({ page }) => {
+  await page.route('**/api/mermas', (r) =>
+    r.request().method() !== 'POST'
+      ? r.fallback()
+      : r.fulfill({ status: 409, contentType: 'application/json', body: '{"error":{"codigo":"producto_inactivo","mensaje":"Ese producto está dado de baja."}}' }),
+  )
   const b = await formulario(page, [fila(108, 'Yogur La Serenísima frutilla 190 g', 'NORMAL', '7790742000010')])
   await b.getByTestId('baja-buscar').fill('yogur')
   await b.getByTestId('baja-resultado').first().click()
@@ -201,9 +193,16 @@ test('capturas: MermaBajaErrorProducto y MermaBajaErrorMotivo', async ({ page })
   await b.getByTestId('baja-confirmar').click()
   await expect(b.getByTestId('baja-aviso')).toBeVisible()
   await foto(page, 'MermaBajaErrorProducto')
+})
+
+test('capturas: MermaBajaErrorMotivo', async ({ page }) => {
+  const b = await formulario(page, [fila(108, 'Yogur La Serenísima frutilla 190 g', 'NORMAL', '7790742000010')])
+  await b.getByTestId('baja-buscar').fill('yogur')
+  await b.getByTestId('baja-resultado').first().click()
+  await b.getByTestId('baja-tipo').getByRole('tab', { name: 'Consumo interno' }).click()
+  await b.getByTestId('baja-teclado').getByRole('button', { name: '1', exact: true }).click()
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Otro' }).click()
-  await b.getByTestId('baja-motivo-texto').fill('x'.repeat(120))
-  await b.getByTestId('baja-confirmar').click()
-  await expect(b.getByTestId('baja-motivo-error')).toBeVisible()
+  await b.getByTestId('baja-confirmar').click({ force: true })
+  await expect(b.getByTestId('baja-motivo-error')).toContainText('Escribí el motivo.')
   await foto(page, 'MermaBajaErrorMotivo')
 })

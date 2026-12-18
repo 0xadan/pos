@@ -55,6 +55,9 @@ describe('mermasVista: textos (RF-51, CP-15)', () => {
     expect(textoCantidad(350, true)).toBe('0,350 kg')
     expect(textoCantidad(2400, true)).toBe('2,400 kg')
     expect(textoCantidad(1250, true)).toBe('1,250 kg')
+    // Gramos redondos: sigue siendo kilos (no «2» ni «1»).
+    expect(textoCantidad(2000, true)).toBe('2,000 kg')
+    expect(textoCantidad(1000, true)).toBe('1,000 kg')
   })
 
   it('textoTipo', () => {

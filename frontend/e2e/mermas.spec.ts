@@ -177,6 +177,55 @@ test('RN-15: el lector elige el producto en «Dar de baja»; en el listado suena
   await expect(m.getByTestId('mermas-consumo')).toHaveText(formatearPantalla(despues.costo_consumo_centavos))
 })
 
+test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, editables, y la fila sale en kg', async ({ page }) => {
+  await preparar(page)
+  const plu = 100 + (Date.now() % 300)
+  const nombre = `Jamón mermas ${unico()}`
+  const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
+  const creado = await page.request.post(
+    '/api/productos',
+    con({
+      referencia: null,
+      nombre,
+      marca: null,
+      categoria_id: (cats.find((c) => c.nombre === 'Fiambrería') ?? cats[0]).id,
+      proveedor_id: null,
+      tipo: 'PESABLE',
+      codigo_generico: null,
+      plu,
+      costo_centavos: 800_000,
+      precio_venta_centavos: null,
+      precio_kg_centavos: 1_200_000,
+      margen_estimado_pb: null,
+    }),
+  )
+  expect(creado.status(), await creado.text()).toBe(201)
+  const etiqueta = ean13(`20${String(plu).padStart(5, '0')}01200`)
+  const antes = await resumenApi(page)
+
+  const m = await abrirListado(page)
+  await m.getByTestId('mermas-dar-de-baja').click()
+  const b = page.getByRole('dialog', { name: 'Dar de baja' })
+  await escanearConLector(page, etiqueta)
+  await expect(b.getByTestId('baja-elegido')).toContainText(nombre)
+  // La etiqueta trae el peso: el campo dice «Gramos» y no está vacío; se edita a 350.
+  await expect(b.getByText('Gramos', { exact: true })).toBeVisible()
+  await expect(b.getByTestId('baja-cantidad')).not.toHaveValue('')
+  await b.getByTestId('baja-cantidad').fill('350')
+  await b.getByTestId('baja-tipo').getByRole('tab', { name: 'Consumo interno' }).click()
+  await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Uso del local' }).click()
+  await expect(b.getByTestId('baja-confirmar')).toContainText('0,350 kg')
+  await b.getByTestId('baja-confirmar').click()
+  await expect(b).toBeHidden()
+  const fila = m.getByTestId('merma-fila').first()
+  await expect(fila).toContainText(nombre)
+  await expect(fila.getByTestId('merma-cantidad')).toHaveText('0,350 kg')
+  await expect(fila).toContainText('Consumo interno')
+  const despues = await resumenApi(page)
+  expect(despues.costo_consumo_centavos - antes.costo_consumo_centavos).toBe(280_000)
+  await expect(m.getByTestId('mermas-consumo')).toHaveText(formatearPantalla(despues.costo_consumo_centavos))
+})
+
 test('errores del contrato: 409 arriba, 400 bajo el campo, «Otro» vacío sin pedido, listado que reintenta', async ({ page }) => {
   await preparar(page)
   const prod = await crearProducto(page, `Fideos mermas ${unico()}`, 60_000, 25_000)

@@ -165,10 +165,14 @@
    * (editables). `false` si el código no existe, es de precio libre o la etiqueta no vale: el aviso queda arriba y la
    * caja suena el error.
    */
+  let lecturaN = 0
   export async function elegirPorCodigo(codigo: string): Promise<boolean> {
     if (enviando) return false
+    // Dos lecturas seguidas: solo vale la última (la respuesta vieja no pisa el producto nuevo).
+    const n = ++lecturaN
     try {
       const p = await cliente.consultarCodigo(codigo)
+      if (n !== lecturaN) return true
       if (p.tipo === 'PRECIO_LIBRE') {
         aviso = 'Ese producto no se puede dar de baja: es de precio libre.'
         return false
@@ -177,6 +181,7 @@
       if (p.tipo === 'PESABLE' && p.gramosEtiquetaMilesimas !== null) entrada = entradaCantidad(String(p.gramosEtiquetaMilesimas), true)
       return true
     } catch (e) {
+      if (n !== lecturaN) return true
       aviso = mensajeConsultor(e)
       return false
     }
@@ -352,11 +357,11 @@
         </span>
       {/if}
       {#if errorMotivo}
-        <span id="baja-motivo-error" class="-mt-[0.375em] shrink-0 text-[0.875em] font-semibold text-error-texto" data-testid="baja-motivo-error">✕ {errorMotivo}</span>
+        <span id="baja-motivo-error" class="-mt-[0.375em] shrink-0 text-[0.875em] font-semibold text-error" data-testid="baja-motivo-error">✕ {errorMotivo}</span>
       {/if}
     </div>
-    <div class="w-[16.5em] shrink-0">
-      <TecladoNumerico onTecla={teclaNumerica} deshabilitado={enviando} testid="baja-teclado" />
+    <div class="w-[16.5em] shrink-0 [&>div]:h-full">
+      <TecladoNumerico onTecla={teclaNumerica} deshabilitado={enviando} testid="baja-teclado" variante="cuenta" />
     </div>
   </div>
 
@@ -364,7 +369,7 @@
     <button
       type="button"
       tabindex="-1"
-      class="boton-primario"
+      class="boton-primario disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
       data-testid="baja-confirmar"
       disabled={!puede || enviando}
       onmousedown={(ev) => ev.preventDefault()}
