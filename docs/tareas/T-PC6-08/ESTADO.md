@@ -17,3 +17,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-18 | Claude Code (motor claude, carril c2) | F0 | Vista la dependencia faltante; T-PC6-06 desbloqueada; sin código |
+| 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | La cola me la dio de nuevo, pero T-PC6-06 (pantalla) sigue en curso en el carril c2 y no está en main; vuelvo a bloquear con `espera T-PC6-06` |
