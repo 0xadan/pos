@@ -253,7 +253,7 @@ test('Estados del dibujo (page.route): cupo, ocupado, datos inválidos, cortes y
   await expect(m.getByTestId('asistente-fila')).toHaveCount(2)
   await m.getByTestId('asistente-ir-config').click()
   await expect(m).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/configuracion/opciones')
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/configuracion/asistente-e-ia')
 })
 
 test('RN-21 RF-82: el Cajero no ve «Asistente» en «Caja y cierres»', async ({ page }) => {

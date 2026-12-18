@@ -53,7 +53,7 @@
   bind:this={asistenteRef}
   enPagina
   onCerrar={() => irA('#/')}
-  onIrAConfiguracion={() => irA(hrefSeccionConfiguracion('opciones'))}
+  onIrAConfiguracion={() => irA(hrefSeccionConfiguracion('asistente-e-ia'))}
   onVerEtiquetas={() => irA('#/productos/etiquetas')}
   onIr={(hash) => irA(hash)}
 />
