@@ -268,7 +268,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [x] **T-PC6-19 Etiqueta automática del producto nuevo.** El alta y el alta rápida encolan la etiqueta con motivo `PRODUCTO_NUEVO` (RF-13, propuesta 0049). Migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-74.
-- [ ] **T-PC6-20 Costo con impuestos.** IVA y otros impuestos, o precio final, en la ficha, el alta y las compras, con el IVA por producto y la preferencia del proveedor (RF-92, propuesta 0050). Migración nueva. Va antes de T-PC6-08.
+- [x] **T-PC6-20 Costo con impuestos.** IVA y otros impuestos, o precio final, en la ficha, el alta y las compras, con el IVA por producto y la preferencia del proveedor (RF-92, propuesta 0050). Migración nueva. Va antes de T-PC6-08. (Alta rápida de caja pendiente: `FRONTEND-PENDIENTE.md`.)
   *Acepta:* CP-75.
 - [ ] **T-PC6-21 Modelos de etiqueta del Dueño.** Subir, probar, elegir y eliminar modelos SVG, impresos como imagen (RF-15, propuesta 0051). Necesita ADR propio y migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-76.

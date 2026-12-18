@@ -171,6 +171,7 @@ type Repositorio interface {
 	ListarProveedores(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Proveedor, error)
 	InsertarProveedor(ctx context.Context, q db.Ejecutor, d dominio.DatosProveedor, ahora time.Time) (int64, error)
 	ActualizarProveedor(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosProveedor, ahora time.Time) error
+	ActualizarImpuestosProveedor(ctx context.Context, q db.Ejecutor, id int64, p dominio.PreferenciaImpuestos, ahora time.Time) error
 	FijarBajaProveedor(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
 
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)

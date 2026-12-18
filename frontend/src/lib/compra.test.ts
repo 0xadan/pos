@@ -25,6 +25,7 @@
 //   export function destinoLectura(e: { pestana: PestanaCompras; altaAbierta: boolean; confirmacionAbierta: boolean }):
 //     'codigo_compra' | 'alta_producto' | 'ignorar'
 import { describe, expect, it } from 'vitest'
+import { impuestosPorDefecto } from './impuestosBoleta'
 import {
   agregarLinea,
   armarLinea,
@@ -257,6 +258,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     fecha: '2026-11-30',
     numero: ' A-1 ',
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
+    impuestos: impuestosPorDefecto(),
   }
   const item = (productoId: number, cantidadMilesimas: number, costo: number, unidadesPorPack = 1) => ({
     productoId,
