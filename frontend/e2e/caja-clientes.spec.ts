@@ -392,6 +392,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$5.000')
   await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('✓ Queda al día.')
   await cobro.getByTestId('cobro-cuenta-confirmar').click()
+  await cobro.getByTestId('cobro-cc-cerrar').click()
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)
 
