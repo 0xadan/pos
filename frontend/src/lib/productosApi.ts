@@ -9,6 +9,8 @@ import type { ResultadoExportacionPLU } from './balanza'
 import { fotoUrlPropia } from './fotoUrl'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
+/** Unidad del contenido neto (RF-16, ADR 0068): gramos o mililitros. */
+export type UnidadContenido = 'G' | 'ML'
 
 export interface Producto {
   id: number
@@ -32,6 +34,9 @@ export interface Producto {
   deletedAt: string | null
   /** Ruta propia de la foto (RF-56) o null si no tiene. */
   fotoUrl: string | null
+  /** Contenido neto en g o ml enteros (1 = 1 g o 1 ml); null sin dato. Va con `unidadContenido` o ninguno. */
+  contenidoMilesimas: number | null
+  unidadContenido: UnidadContenido | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
 }
@@ -189,6 +194,7 @@ function uno<T extends string>(v: unknown, validos: readonly T[]): T {
 }
 
 const TIPOS: readonly TipoProducto[] = ['NORMAL', 'PESABLE', 'PRECIO_LIBRE']
+const UNIDADES: readonly UnidadContenido[] = ['G', 'ML']
 
 function mapearProducto(v: unknown): Producto {
   const o = obj(v)
@@ -214,6 +220,8 @@ function mapearProducto(v: unknown): Producto {
     updatedAt: texto(o.updated_at),
     deletedAt: textoONulo(o.deleted_at),
     fotoUrl: fotoUrlPropia(o.foto_url),
+    contenidoMilesimas: enteroONulo(o.contenido_milesimas),
+    unidadContenido: o.unidad_contenido == null ? null : uno(o.unidad_contenido, UNIDADES),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
   }
 }
@@ -291,6 +299,8 @@ function cuerpoProducto(d: DatosProducto): Obj {
     precio_venta_centavos: d.precioVentaCentavos,
     precio_kg_centavos: d.precioKgCentavos,
     margen_estimado_pb: d.margenEstimadoPb,
+    contenido_milesimas: d.contenidoMilesimas,
+    unidad_contenido: d.unidadContenido,
   }
 }
 
