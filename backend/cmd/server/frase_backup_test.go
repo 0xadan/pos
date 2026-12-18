@@ -55,6 +55,10 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 		t.Errorf("avisos después del Z sin frase = %d %s; quiero BACKUP_NO_CREADO", s, b)
 	}
 
+	// H12 (RNF-04): sin frase cargada, una frase escrita en el Z no se usa: nadie fija la frase por el cierre.
+	if b := p.cerrarTurno(map[string]any{"frase_backup": "CENTINELA colada"}); b != (backupDelZ{Estado: "SIN_FRASE", Texto: "No se hizo: faltó la frase del Dueño"}) {
+		t.Errorf("Z con frase escrita y ninguna cargada: backup = %+v; quiero SIN_FRASE", b)
+	}
 	p.post("/api/backups/frase", map[string]any{"pin": pinBueno, "frase": frase, "confirmacion": "otra"}, http.StatusBadRequest)
 	p.post("/api/backups/frase", map[string]any{"pin": pinBueno, "frase": frase, "confirmacion": frase}, http.StatusNoContent)
 
@@ -63,7 +67,7 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 	}
 	// RNF-04: la respuesta no dice si la frase escrita es la cargada (el Cajero también cierra turnos).
 	for _, escrita := range []string{"CENTINELA otra", frase} {
-		if b := p.cerrarTurno(map[string]any{"frase_backup": escrita}); b != (backupDelZ{Estado: "LOCAL", Texto: "Copia local creada", FraseIgnorada: true}) {
+		if b := p.cerrarTurno(map[string]any{"frase_backup": escrita}); b != (backupDelZ{Estado: "LOCAL", Texto: "Copia local creada"}) {
 			t.Errorf("Z con una frase escrita de más: backup = %+v", b)
 		}
 	}

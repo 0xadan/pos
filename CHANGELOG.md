@@ -238,6 +238,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- El Cierre Z ya no acepta una frase de backup escrita en el pedido: la frase se carga solo con el PIN del Dueño, así que un Cajero no puede elegirla al cerrar (H12 de la auditoría de PC-6).
 - **Si ARCA está lento, el cajón y el ticket ya no esperan.** Antes, una factura que tardaba, o varias atrasadas al volver internet, demoraban el cajón de la venta siguiente. Ahora las facturas van por su propia cola. Ver `docs/decisiones/0074-carriles-outbox.md`.
 - **Volver atrás o restaurar un backup avisa qué se va a borrar.** Si después del backup hubo ventas, facturas enviadas a ARCA o movimientos de cuenta corriente, dice cuántos son y pide escribir VOLVER para seguir. Si no hubo nada, no pregunta.
 - **Un error en la configuración de los informes ya no impide abrir la caja** (`rentabilidad.json`, `combos.json` y `salud.json`). El programa arranca con los valores de fábrica y lo anota en el registro. Ver `docs/decisiones/0075-config-informes-no-cierra-la-caja.md`.
