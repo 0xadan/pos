@@ -48,8 +48,8 @@ async function simular(page: Page, c: object | 500): Promise<void> {
       : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(c) }),
   )
   await abrirEmparejada(page)
-  await page.goto('/#/control')
-  await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.goto('/#/control') // T-DIS-19: redirige a #/informes/control
+  await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await page.getByTestId('pestana-control-precios').click()
 }
 

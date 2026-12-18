@@ -37,7 +37,7 @@
   import UsuarioBaja from '../components/configuracion/UsuarioBaja.svelte'
   import UsuarioCambioPin from '../components/configuracion/UsuarioCambioPin.svelte'
   import Usuarios from '../components/configuracion/Usuarios.svelte'
-  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
+  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type GuardarVarias, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
   import { hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionesConfiguracionPara } from '../lib/gestion'
@@ -116,6 +116,7 @@
   let enFrase = $state<{ origen: HTMLElement } | null>(null)
   const hayModal = $derived(pedido !== null || enFrase !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
+  let llavesCaja = $state<ReturnType<typeof FlagsCaja>>()
 
   async function recargar(): Promise<void> {
     config = await cliente.obtener()
@@ -289,6 +290,33 @@
     return sinCambios ? SIN_CAMBIOS : GUARDADO
   }
 
+  // Varias partes con un solo PIN (T-DIS-19, «Caja y teclas»): se mandan en orden; si una falla, las que siguen no
+  // se mandan y el error sale. Lo ya guardado no se repite si el PIN se vuelve a pedir. Al final se recarga siempre.
+  const guardarVarias: GuardarVarias = async (partes) => {
+    const cambiadas = partes.filter((p) => {
+      const actual = config![p.nombre]
+      return actual && !Object.entries(p.cambios).every(([k, v]) => canonico(v) === canonico(actual.valores[k]))
+    })
+    if (cambiadas.length === 0) return SIN_CAMBIOS
+    const hechas: string[] = []
+    let hayCambios = false
+    try {
+      const hecho = await pedirPin(async (pin) => {
+        for (const p of cambiadas) {
+          if (hechas.includes(p.nombre)) continue
+          const actual = config![p.nombre]!
+          const r = await cliente.guardar(p.nombre, { huella: actual.huella, valores: { ...actual.valores, ...p.cambios }, pin })
+          hechas.push(p.nombre)
+          hayCambios ||= !r.sinCambios
+        }
+      })
+      if (!hecho) return ''
+    } finally {
+      if (hechas.length > 0) await recargar()
+    }
+    return hayCambios ? GUARDADO : SIN_CAMBIOS
+  }
+
   function canonico(v: unknown): string {
     return JSON.stringify(v, (_, x: unknown) =>
       typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x,
@@ -360,12 +388,14 @@
                   config={teclado.estado.config}
                   {cliente}
                   guardar={guardarSeccion}
+                  {guardarVarias}
+                  acompanante={() => llavesCaja}
                   {pedirPin}
                   {recargar}
                 />
               </div>
             {/if}
-            <FlagsCaja flags={config.flags} guardar={guardarSeccion} />
+            <FlagsCaja bind:this={llavesCaja} flags={config.flags} />
           {:else if seccion === 'genericos'}
             <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} soloLectura={esCajero} />
           {:else if seccion === 'fiado'}

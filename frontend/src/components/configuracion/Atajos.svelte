@@ -14,7 +14,9 @@
     GUARDADO,
     SIN_CAMBIOS,
     mensajeDe,
+    type Acompanante,
     type GuardarSeccion,
+    type GuardarVarias,
     type PedirPin,
   } from './comun'
   import AvisoReinicio from './AvisoReinicio.svelte'
@@ -26,6 +28,8 @@
     config,
     cliente,
     guardar,
+    guardarVarias,
+    acompanante,
     pedirPin,
     recargar,
   }: {
@@ -33,6 +37,9 @@
     config: ConfigTeclado
     cliente: ClienteConfiguracion
     guardar: GuardarSeccion
+    /** Con un acompañante (la tarjeta de llaves de la sección), el botón guarda las dos partes con un solo PIN. */
+    guardarVarias?: GuardarVarias
+    acompanante?: () => Acompanante | undefined
     pedirPin: PedirPin
     recargar: () => Promise<void>
   } = $props()
@@ -78,10 +85,19 @@
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
+    const otro = acompanante?.()
     try {
-      estado = await guardar('atajos', { teclas: { ...teclas } })
+      if (!otro || !guardarVarias) {
+        estado = await guardar('atajos', { teclas: { ...teclas } })
+        return
+      }
+      const parte = otro.preparar()
+      if (parte === 'invalido') return
+      estado = await guardarVarias([{ nombre: 'atajos', cambios: { teclas: { ...teclas } } }, parte])
+      otro.terminar(estado, '')
     } catch (e) {
       error = mensajeDe(e)
+      otro?.terminar('', '')
     }
   }
 

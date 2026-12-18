@@ -12,7 +12,6 @@
   import Asistente from './views/Asistente.svelte'
   import Informes from './views/Informes.svelte'
   import Conciliacion from './views/Conciliacion.svelte'
-  import PanelControl from './views/PanelControl.svelte'
   import Compras from './views/Compras.svelte'
   import Configuracion from './views/Configuracion.svelte'
   import FacturacionPendiente from './views/FacturacionPendiente.svelte'
@@ -99,8 +98,6 @@
       <Informes />
     {:else if ruta.actual === 'asistente'}
       <Asistente />
-    {:else if ruta.actual === 'control'}
-      <PanelControl />
     {:else}
       <FacturacionPendiente />
     {/if}

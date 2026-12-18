@@ -235,7 +235,7 @@
   const MOTIVO_LEER_RECEPTOR: MotivoPin = { para: 'Para ver', que: 'los datos del cliente' }
 </script>
 
-<CabeceraGestion titulo="Facturación pendiente" subtitulo={DESCRIPCION_PENDIENTES}>
+<CabeceraGestion titulo="Facturas pendientes" ayuda={DESCRIPCION_PENDIENTES}>
   {#snippet acciones()}
     <button
       type="button"

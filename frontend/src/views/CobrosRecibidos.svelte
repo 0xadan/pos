@@ -225,7 +225,7 @@
   })
 </script>
 
-<CabeceraGestion titulo="Cobros recibidos">
+<CabeceraGestion titulo="Cobros recibidos" ayuda="Plata que entró a las cuentas sin pasar por la caja. Decidí si es una venta para facturarla.">
   {#snippet acciones()}
     <button
       type="button"
@@ -243,7 +243,6 @@
     {/if}
   {/snippet}
 </CabeceraGestion>
-<p class="nota-gestion m-0 shrink-0">Plata que entró a las cuentas sin pasar por la caja. Decidí si es una venta para facturarla.</p>
 
 {#if sinConexion}
   <div

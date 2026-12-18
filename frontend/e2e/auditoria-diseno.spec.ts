@@ -93,8 +93,8 @@ async function abrir(page: Page, respuesta: Respuesta): Promise<void> {
     return r.fulfill(json({ entradas: c.entradas, siguiente_antes_de: c.siguiente ?? null }))
   })
   await abrirEmparejada(page)
-  await page.goto('/#/control')
-  await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.goto('/#/informes/control/auditoria')
+  await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await expect(page.getByTestId('pestana-control-auditoria')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('pestana-control-precios')).toContainText('14')
 }

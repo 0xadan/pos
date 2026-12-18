@@ -3,6 +3,7 @@
 // «Esc» que vuelve primero a la lista. ADR 0028: todo se llega tocando; las teclas son aceleradores.
 import { describe, expect, it } from 'vitest'
 import {
+  hashControlRedirigido,
   esPantallaGestion,
   gruposNavGestionPara,
   hashAlVolver,
@@ -22,18 +23,17 @@ import {
 
 describe('NAV_GESTION', () => {
   // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
-  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
+  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturas pendientes (aviso)', () => {
     expect(NAV_GESTION.map((i) => i.texto)).toEqual([
       'Productos',
       'Clientes',
       'Ofertas',
       'Compras',
       'Cobros recibidos',
-      'Facturación pendiente',
+      'Facturas pendientes',
       'Conciliación',
       'Informes',
       'Asistente',
-      'Control',
       'Configuración',
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
@@ -46,7 +46,6 @@ describe('NAV_GESTION', () => {
       '#/conciliacion',
       '#/informes',
       '#/asistente',
-      '#/control',
       '#/configuracion',
     ])
     expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
@@ -147,6 +146,15 @@ describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
 
 const GRUPOS = ['El local', 'La caja', 'Cobros y facturas', 'Seguridad y sistema']
 
+describe('#/control (T-DIS-19)', () => {
+  it('redirige a la pestaña Control de Informes y conserva la subruta', () => {
+    expect(hashControlRedirigido('#/control')).toBe('#/informes/control')
+    expect(hashControlRedirigido('#/control/precios')).toBe('#/informes/control/precios')
+    expect(hashControlRedirigido('#/informes/control')).toBeNull()
+    expect(hashControlRedirigido('#/productos')).toBeNull()
+  })
+})
+
 describe('pestanaDe', () => {
   const PESTANAS = ['productos', 'aumento', 'categorias'] as const
   it('la subruta elige la pestaña; sin subruta o desconocida, la de por defecto', () => {
@@ -161,7 +169,7 @@ describe('barra en tres grupos (propuesta 0055)', () => {
     expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
       ['Día a día', ['productos', 'clientes', 'ofertas', 'compras']],
       ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
-      ['Dueño', ['informes', 'asistente', 'control', 'configuracion']],
+      ['Dueño', ['informes', 'asistente', 'configuracion']],
     ])
   })
   it('Cajero: ve Productos y Clientes, las dos primeras de plata, Informes y Configuración', () => {

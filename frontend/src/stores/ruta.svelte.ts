@@ -1,12 +1,12 @@
 // Enrutado por hash sin librería: '#/' (inicio), las pantallas de gestión con sus subrutas
 // ('#/productos/aumento', '#/configuracion/impresora'; T-DIS-06 tanda 0, lib/gestion.ts) y las pantallas
 // de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
-import { partesDeHash } from '../lib/gestion'
+import { hashControlRedirigido, partesDeHash } from '../lib/gestion'
 import { guardarUltimaGestion } from '../lib/ultimaGestion'
 
-export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
-const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'control', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)
@@ -14,14 +14,24 @@ export function rutaDe(hash: string): Ruta {
 }
 
 /** `partes`: lo que sigue a la pantalla en el hash ('#/productos/12' → ['12']). */
-export const ruta = $state<{ actual: Ruta; partes: string[] }>({ actual: rutaDe(location.hash), partes: partesDeHash(location.hash).partes })
+/** El hash vigente; `#/control` pasa a `#/informes/control` (T-DIS-19). */
+function hashVigente(): string {
+  const nuevo = hashControlRedirigido(location.hash)
+  if (nuevo === null) return location.hash
+  location.replace(nuevo)
+  return nuevo
+}
+
+const hashInicial = hashVigente()
+export const ruta = $state<{ actual: Ruta; partes: string[] }>({ actual: rutaDe(hashInicial), partes: partesDeHash(hashInicial).partes })
 
 /** Sigue los cambios del hash; devuelve la función que deja de seguirlos. */
 export function seguirRuta(): () => void {
   const alCambiar = () => {
-    ruta.actual = rutaDe(location.hash)
+    const hash = hashVigente()
+    ruta.actual = rutaDe(hash)
     guardarUltimaGestion(ruta.actual)
-    const partes = partesDeHash(location.hash).partes
+    const partes = partesDeHash(hash).partes
     if (partes.join('/') !== ruta.partes.join('/')) ruta.partes = partes
   }
   alCambiar()

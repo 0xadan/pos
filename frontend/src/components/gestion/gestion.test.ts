@@ -26,7 +26,7 @@ describe('BarraGestion', () => {
   it('«Volver a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
     const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Día a día Productos Clientes Ofertas Compras Plata y facturas Cobros recibidos Facturación pendiente Conciliación Dueño Informes Asistente Control Configuración Sesión: Dueño',
+      'Volver a la caja Día a día Productos Clientes Ofertas Compras Plata y facturas Cobros recibidos Facturas pendientes Conciliación Dueño Informes Asistente Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
@@ -94,7 +94,7 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
   it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
     const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0, pagos: 0 } } }).body
     const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
-    expect(activo).toContain('Facturación pendiente')
+    expect(activo).toContain('Facturas pendientes')
     expect(activo).not.toContain('truncate')
   })
   it('Buscador: 54 de alto e inválido con aria-invalid y la clase propia', () => {

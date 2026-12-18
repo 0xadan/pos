@@ -231,6 +231,8 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const original = (await flags()).busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }
     await irAConfiguracion(page, 'caja-y-teclas')
     const op = page.getByRole('region', { name: 'Lector y búsqueda', exact: true })
+    // T-DIS-19: un solo «Guardar · PIN» por sección, arriba a la derecha (región «Atajos»).
+    const guardarCaja = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: 'Guardar · PIN' })
     const bloque = op.getByTestId('flag-busqueda_dias')
     const dias = bloque.getByLabel('Búsqueda: más vendidos (días)', { exact: true })
     await expect(dias).toHaveValue('30')
@@ -239,14 +241,14 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await expect(casilla.getByRole('checkbox')).toBeChecked()
     try {
       await dias.fill('0')
-      await op.getByRole('button', { name: 'Guardar' }).click()
+      await guardarCaja.click()
       await expect(bloque.getByRole('alert')).toHaveText('✕ Tiene que estar entre 1 y 365 días.')
       await expect(dias).toHaveAttribute('aria-invalid', 'true')
       await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
 
       await dias.fill('31')
       const put = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/configuracion/flags'))
-      await op.getByRole('button', { name: 'Guardar' }).click()
+      await guardarCaja.click()
       await confirmarPinGestion(page)
       const cuerpo = (await put).postDataJSON() as { valores: { busqueda: { tolerante: boolean; dias_mas_vendidos: number } } }
       expect(cuerpo.valores.busqueda).toEqual({ tolerante: true, dias_mas_vendidos: 31 })

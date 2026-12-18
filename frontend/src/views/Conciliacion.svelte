@@ -154,7 +154,7 @@
 
 <CabeceraGestion
   titulo="Conciliación del mes"
-  subtitulo="El control del mes para el contador: compara, por cada CUIT, lo facturado con lo cobrado por medios digitales y marca las diferencias."
+  ayuda="El control del mes para el contador: compara, por cada CUIT, lo facturado con lo cobrado por medios digitales y marca las diferencias."
 >
   {#snippet acciones()}
     <BotonPaquete

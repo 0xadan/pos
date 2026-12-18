@@ -4,7 +4,7 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
 /** Grupos de la barra (propuesta 0055): «Día a día», «Plata y facturas» y «Dueño». */
 export type GrupoNav = 'dia' | 'plata' | 'dueno'
@@ -34,11 +34,10 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'dia', contador: 'ofertas' },
   { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'dia', contador: 'pagos' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
-  { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
+  { id: 'facturacion-pendiente', texto: 'Facturas pendientes', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
   { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion', grupo: 'plata' },
   { id: 'informes', texto: 'Informes', href: '#/informes', grupo: 'dueno' },
   { id: 'asistente', texto: 'Asistente', href: '#/asistente', grupo: 'dueno' },
-  { id: 'control', texto: 'Control', href: '#/control', grupo: 'dueno' },
   { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'dueno' },
 ]
 
@@ -60,6 +59,12 @@ export function partesDeHash(hash: string): { pantalla: string; partes: string[]
   return { pantalla, partes }
 }
 
+/** `#/control[/<sub>]` ya no es una pantalla (T-DIS-19): es la pestaña «Control» de Informes. Devuelve el hash nuevo o null. */
+export function hashControlRedirigido(hash: string): string | null {
+  const { pantalla, partes } = partesDeHash(hash)
+  return pantalla === 'control' ? ['#', 'informes', 'control', ...partes].join('/') : null
+}
+
 /** '#/<pantalla>/<partes…>'. */
 export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string | number>): string {
   return ['#', pantalla, ...partes.map(String)].join('/')
@@ -67,7 +72,7 @@ export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string |
 
 /** Adónde vuelve «Esc»: de una subpantalla a su lista; de la lista (o de Configuración) a la caja. */
 export function hashAlVolver(pantalla: PantallaGestion, partes: readonly string[]): string {
-  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'control' && pantalla !== 'informes' && partes.length > 0) return hrefGestion(pantalla)
+  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'informes' && partes.length > 0) return hrefGestion(pantalla)
   return '#/'
 }
 
@@ -184,7 +189,7 @@ export type RolGestion = 'DUENO' | 'CAJERO' | null
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
 const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion', 'control', 'asistente']
 
-/** Barra de gestión sin «Compras», «Ofertas», «Conciliación», «Control» ni «Asistente» para el Cajero (RN-21). */
+/** Barra de gestión sin «Compras», «Ofertas», «Conciliación» ni «Asistente» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
   return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
 }
