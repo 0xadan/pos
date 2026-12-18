@@ -62,6 +62,7 @@ const ACCION_POR_ATAJO: Record<string, AccionCaja[]> = {
   reportes: ['abrir_informe_ventas'],
   alternar_factura: ['alternar_factura'],
   cambiar_usuario: ['abrir_operador'], // T-PC4-02: U (RF-32, HU-03)
+  stock_articulo: ['ver_stock'], // T-PC6-04: Alt+S (RF-19)
 }
 
 const tabla = JSON.parse(readFileSync(new URL('../lib/testdata/despachoCaja.json', import.meta.url), 'utf8')) as Record<string, unknown>

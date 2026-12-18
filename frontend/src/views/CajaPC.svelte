@@ -59,6 +59,7 @@
   import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
+  import { decidirAlternarStock } from '../lib/stockFicha'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearVencidoCaja } from '../lib/vencidoCaja'
@@ -122,6 +123,11 @@
 
   // Modos de teclado (T-PC1-11). La búsqueda vive en stores/busqueda.svelte.ts (T-PC1-13).
   const busquedaAbierta = $derived(buscador.estado.tipo !== null)
+  // «Stock» de la búsqueda (RF-19): dura hasta cerrarla.
+  let verStock = $state(false)
+  $effect(() => {
+    if (!busquedaAbierta) verStock = false
+  })
   let panelBusqueda: { enfocar(): void } | undefined = $state()
   const esperaAbierta = $derived(espera.estado.abierto)
 
@@ -756,6 +762,14 @@
   }
 
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
+  // RF-19: alterna la insignia del elegido; sin control en el elegido no hace nada.
+  function alternarStock(): void {
+    const f = buscador.estado.resultados[buscador.estado.seleccion]
+    const d = decidirAlternarStock(f)
+    if (d === 'alternar') verStock = !verStock
+    else if (d === 'error') audio.error()
+  }
+
   const despachar = crearDespachoCaja({
     abrir_modal: () => ops.abrirModalFondo(),
     cancelar: () => cancelarModalActivo(),
@@ -814,6 +828,7 @@
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
     abrir_operador: () => modales.abrirOperador(),
+    ver_stock: alternarStock,
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -1144,6 +1159,8 @@
               estado={buscador.estado}
               onEscribir={(texto) => buscador.escribir(texto)}
               onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
+              {verStock}
+              onAlternarStock={alternarStock}
             />
           {/if}
         </div>

@@ -30,6 +30,10 @@ export interface FilaBusqueda {
   precioPackCentavos: number | null
   rubroNombre: string
   categoriaNombre: string
+  /** RF-19, RN-05: ¿se controla el stock de este artículo? (Alt+S). Sin la clave = false. */
+  controlaStockEfectivo: boolean
+  /** Saldo en milésimas (negativo posible); null si no se controla. */
+  stockMilesimas: number | null
 }
 
 export interface ResultadoBusqueda {
@@ -76,6 +80,8 @@ interface FilaBusquedaJSON {
   precio_pack_centavos: number | null
   rubro_nombre: string
   categoria_nombre: string
+  controla_stock_efectivo?: boolean
+  stock_milesimas?: number | null
 }
 
 interface BusquedaJSON {
@@ -101,6 +107,12 @@ interface ConsultadoJSON {
 
 const PATRON_CODIGO = /^[0-9]{1,20}$/
 
+/** RF-19: el stock viene solo con control efectivo; entero o nada (dato hostil = sin stock). */
+function stockDe(f: { controla_stock_efectivo?: unknown; stock_milesimas?: unknown }): { controlaStockEfectivo: boolean; stockMilesimas: number | null } {
+  const ok = f.controla_stock_efectivo === true && typeof f.stock_milesimas === 'number' && Number.isSafeInteger(f.stock_milesimas)
+  return { controlaStockEfectivo: ok, stockMilesimas: ok ? (f.stock_milesimas as number) : null }
+}
+
 function mapearFila(f: FilaBusquedaJSON): FilaBusqueda {
   return {
     productoId: f.producto_id,
@@ -118,6 +130,7 @@ function mapearFila(f: FilaBusquedaJSON): FilaBusqueda {
     precioPackCentavos: f.precio_pack_centavos,
     rubroNombre: f.rubro_nombre,
     categoriaNombre: f.categoria_nombre,
+    ...stockDe(f),
   }
 }
 

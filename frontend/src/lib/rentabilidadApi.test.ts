@@ -41,7 +41,7 @@ describe('rentabilidadApi', () => {
     expect(m.umbrales).toEqual({ margenAltoPb: 2500, margenBajoPb: 1500, ganchoTicketFactorPb: 10000, frecuenciaCortePb: 5000, inmovilizadoAltaDias: 30 })
     expect(m.productos[0]).toEqual({
       productoId: 7, nombre: 'Queso cremoso', categoria: 'ESTRELLA', tickets: 212, montoCentavos: 68400000, netaCentavos: 19836000,
-      margenNetoPb: 2900, ticketPromedioCentavos: 322641, gananciaTipo: 'real', comisionTipo: 'real',
+      margenNetoPb: 2900, ticketPromedioCentavos: 322641, gananciaTipo: 'real', comisionTipo: 'real', capitalParadoCentavos: null, capitalEstimado: false,
     })
     expect(m.productos).toHaveLength(mapaJSON.productos.length)
     expect(m.avisos).toEqual([])
@@ -60,5 +60,37 @@ describe('rentabilidadApi', () => {
     const mala = clon(rentJSON)
     mala.productos[0].comision_tipo = 'rara'
     await expect(crearClienteRentabilidad(falsa(mala).api).rentabilidad({ desde: 'a', hasta: 'b' })).rejects.toThrow()
+  })
+})
+
+// RF-22, RN-17 (T-PC6-04): capital parado del Inmovilizado (centavos enteros, null sin control, «≈» si es estimado).
+describe('mapa de productos: capital parado (RF-22)', () => {
+  it('mapea el importe y la marca de estimado; null sin control de stock', async () => {
+    const m = await crearClienteRentabilidad(falsa(mapaJSON).api).mapa(30)
+    const sal = m.productos.find((p) => p.productoId === 20)
+    expect(sal).toMatchObject({ capitalParadoCentavos: 250000, capitalEstimado: true })
+    expect(m.productos.find((p) => p.productoId === 21)).toMatchObject({ capitalParadoCentavos: null, capitalEstimado: false })
+  })
+
+  it('un backend sin los campos da null y false', async () => {
+    const vieja = clon(mapaJSON)
+    for (const p of vieja.productos) {
+      delete (p as Record<string, unknown>).capital_parado_centavos
+      delete (p as Record<string, unknown>).capital_estimado
+    }
+    const m = await crearClienteRentabilidad(falsa(vieja).api).mapa(30)
+    expect(m.productos.every((p) => p.capitalParadoCentavos === null && !p.capitalEstimado)).toBe(true)
+  })
+
+  it('dato hostil: capital no entero o estimado no booleano tira', async () => {
+    const a = clon(mapaJSON)
+    a.productos[3].capital_parado_centavos = 2500.5
+    await expect(crearClienteRentabilidad(falsa(a).api).mapa(30)).rejects.toThrow()
+    const b = clon(mapaJSON) as { productos: Array<Record<string, unknown>> }
+    b.productos[3].capital_parado_centavos = '250000'
+    await expect(crearClienteRentabilidad(falsa(b).api).mapa(30)).rejects.toThrow()
+    const c = clon(mapaJSON) as { productos: Array<Record<string, unknown>> }
+    c.productos[3].capital_estimado = 'si'
+    await expect(crearClienteRentabilidad(falsa(c).api).mapa(30)).rejects.toThrow()
   })
 })

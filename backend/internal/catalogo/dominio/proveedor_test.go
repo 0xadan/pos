@@ -6,6 +6,7 @@
 package dominio_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -124,5 +125,36 @@ func TestValidarProducto_ProveedorID_RF66(t *testing.T) {
 		d.ProveedorID = ptr(malo)
 		_, err := dominio.ValidarProducto(d)
 		quiereCodigo(t, err, "datos_invalidos")
+	}
+}
+
+// RF-92 7.2 (T-PC6-20): preferencia de impuestos del proveedor. nil = valores
+// por defecto en el alta (el servicio los completa); si viene, se valida.
+func TestValidarProveedor_Impuestos(t *testing.T) {
+	base := dominio.DatosProveedor{Nombre: "Distribuidora Sur"}
+
+	sin, err := dominio.ValidarProveedor(base)
+	if err != nil || sin.Impuestos != nil {
+		t.Errorf("sin preferencia = %+v, %v; quiero nil sin error", sin.Impuestos, err)
+	}
+
+	buena := base
+	buena.Impuestos = &dominio.PreferenciaImpuestos{CostoSinImpuestos: true, IVAPB: 1050, OtrosPB: 300}
+	d, err := dominio.ValidarProveedor(buena)
+	if err != nil || d.Impuestos == nil || *d.Impuestos != *buena.Impuestos {
+		t.Errorf("preferencia válida = %+v, %v", d.Impuestos, err)
+	}
+
+	for nombre, p := range map[string]dominio.PreferenciaImpuestos{
+		"IVA 27 %":    {IVAPB: 2700},
+		"otros 10001": {IVAPB: 2100, OtrosPB: 10001},
+		"otros -1":    {IVAPB: 2100, OtrosPB: -1},
+	} {
+		m := base
+		m.Impuestos = &p
+		var e *dominio.Error
+		if _, err := dominio.ValidarProveedor(m); !errors.As(err, &e) || e.Codigo != dominio.CodigoDatosInvalidos {
+			t.Errorf("%s: err = %v; quiero datos_invalidos", nombre, err)
+		}
 	}
 }

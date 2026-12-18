@@ -17,9 +17,18 @@
   import { centavosAEntrada } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
-  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, puedeSumarImpuestos, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import {
+    crearClienteCostoImpuestos,
+    estadoInicial,
+    textoDesglose,
+    type EstadoCosto,
+    type LineaCosto,
+    type PreferenciaImpuestos,
+    type ResultadoCosto,
+  } from '../../lib/costoImpuestos'
   import type { Categoria, ClienteProductos, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
-  import type { Proveedor } from '../../lib/proveedores'
+  import { crearClienteProveedores, type Proveedor } from '../../lib/proveedores'
   import { rubroDeCategoria } from '../../lib/productosVista'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -30,10 +39,16 @@
   import CampoConUnidad from './CampoConUnidad.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
   import { operador } from '../../stores/operador.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import ModalCostoImpuestos, { type CostoElegido } from '../costo/ModalCostoImpuestos.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
   import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
+  import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
+  import { stockGlobal } from '../../stores/stockGlobal.svelte'
+  import FilaStock from './FilaStock.svelte'
+  import ModalAjustarStock from './ModalAjustarStock.svelte'
 
   interface Props {
     productoId: number | null
@@ -104,6 +119,9 @@
   /** Aviso de la tarjeta «Foto» (RF-56): error o info, arriba de la ficha, con ✕. */
   let avisoFoto = $state<AvisoFoto | null>(null)
   let consulta = 0
+  /** Casilla «Controlar stock» (RF-19): sale del producto guardado y viaja solo si el Dueño verificado la cambió. */
+  let controlaMarca = $state(false)
+  let ajustandoStock = $state(false)
 
   let campoCodigo = $state<HTMLInputElement>()
   let campoNombre = $state<HTMLInputElement>()
@@ -116,8 +134,41 @@
   const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
   const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
+  const vistaStock = $derived(
+    variante === 'pagina'
+      ? vistaFilaStock({ global: stockGlobal.activo, producto, categorias, duenoVerificado: operador.duenoVerificado })
+      : vistaFilaStock({ global: false, producto: null, categorias, duenoVerificado: false }),
+  )
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
   let imprimiendo = $state(false)
+  // RF-92 (RN-21): «Sumar impuestos» y los costos son solo del Dueño. El cálculo lo hace la API; el modal «Costo de …»
+  // deja el costo final en el campo Costo y la ficha muestra el desglose hasta guardar.
+  const puedeSumar = $derived(puedeSumarImpuestos(operador.estado.rol))
+  const costoApi = crearClienteCostoImpuestos(api)
+  const proveedoresApi = crearClienteProveedores(api)
+  interface CostoAplicado {
+    costoCentavos: number
+    estado: EstadoCosto
+    linea: LineaCosto | null
+    resultado: ResultadoCosto | null
+  }
+  interface DatosModalCosto {
+    titulo: string
+    estado: EstadoCosto
+    costo: string
+    nota: string | null
+    margen: { categoriaId: number; margenPb: number } | null
+  }
+  let modalCosto = $state<DatosModalCosto | null>(null)
+  let botonSumar = $state<HTMLButtonElement>()
+  let costoAplicado = $state<CostoAplicado | null>(null)
+  let fichasProveedor: Promise<Map<number, PreferenciaImpuestos>> | null = null
+  /** Renglón «Costo final: $1.200 + IVA 21 % ($252) + …» mientras el campo Costo siga siendo el que se calculó. */
+  const desgloseAplicado = $derived(
+    costoAplicado?.linea && costoAplicado.resultado && costoCentavos === costoAplicado.costoCentavos
+      ? textoDesglose(costoAplicado.linea, costoAplicado.resultado)
+      : null,
+  )
   const puedeSugerir = $derived(
     campos.tipo !== 'PRECIO_LIBRE' && campos.categoriaId !== null && costoCentavos !== null && costoCentavos > 0,
   )
@@ -131,10 +182,51 @@
     try {
       const p = await productosApi.ver(pid)
       producto = p
+      controlaMarca = p.controlaStock
       campos = camposDesdeProducto(p)
     } catch (e) {
       error = mensajeError(e)
     }
+  }
+
+  /** Preferencia de impuestos del proveedor elegido (una sola lectura por formulario); sin dato, null. */
+  async function preferenciaDe(proveedorId: number | null): Promise<PreferenciaImpuestos | null> {
+    if (proveedorId === null) return null
+    fichasProveedor ??= proveedoresApi.listarFichas(false).then(
+      (l) => new Map(l.map((f) => [f.id, { costoSinImpuestos: f.costoSinImpuestos, ivaPb: f.ivaPb, otrosImpuestosPb: f.otrosImpuestosPb }])),
+      () => new Map<number, PreferenciaImpuestos>(),
+    )
+    return (await fichasProveedor).get(proveedorId) ?? null
+  }
+
+  async function abrirCosto(): Promise<void> {
+    const nombre = campos.nombre.trim()
+    const cat = categorias.find((c) => c.id === campos.categoriaId)
+    const margen = campos.tipo !== 'PRECIO_LIBRE' && cat !== undefined && cat.margenObjetivoPb > 0 ? { categoriaId: cat.id, margenPb: cat.margenObjetivoPb } : null
+    const titulo = nombre === '' ? 'Costo del producto' : `Costo de ${nombre}`
+    // Reabrir sin haber tocado el campo Costo conserva lo tipeado: no se suma dos veces (diseño, decisión 2).
+    if (costoAplicado !== null && costoCentavos === costoAplicado.costoCentavos) {
+      modalCosto = { titulo, estado: { ...costoAplicado.estado }, costo: campos.costo, nota: null, margen }
+      return
+    }
+    const pref = await preferenciaDe(campos.proveedorId)
+    const prov = proveedores.find((p) => p.id === campos.proveedorId)
+    // El costo cargado es el final (hueco 11): el precio del proveedor arranca vacío y, con un producto
+    // existente, en «Ya es el precio final».
+    modalCosto = {
+      titulo,
+      estado: estadoInicial({ preferencia: pref, productoExistente: id !== null }),
+      costo: campos.costo,
+      nota: pref?.costoSinImpuestos && prov ? `Así pasa los precios ${prov.nombre}. Podés cambiarlo para este costo.` : null,
+      margen,
+    }
+  }
+
+  function usarCosto(e: CostoElegido): void {
+    campos.costo = e.costoCampo
+    costoAplicado = { costoCentavos: e.costoCentavos, estado: e.estado, linea: e.linea, resultado: e.resultado }
+    modalCosto = null
+    void tick().then(() => botonSumar?.focus())
   }
 
   async function consultarEAN(): Promise<void> {
@@ -204,6 +296,9 @@
       return
     }
     guardando = true
+    // RN-21: solo el Dueño verificado manda `controla_stock`, y solo si cambió la casilla (en el alta no hay casilla).
+    const marca = controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, controlaMarca, producto?.controlaStock ?? false)
+    if (marca !== undefined) r.datos.controlaStock = marca
     try {
       if (id === null) {
         const p = await productosApi.crear(r.datos)
@@ -222,9 +317,11 @@
         alCrear?.(p, error === null)
       } else {
         producto = await productosApi.modificar(id, r.datos)
+        controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         ok = 'Cambios guardados.'
       }
+      costoAplicado = null
       versionHistorial++
     } catch (e) {
       const m = mensajeError(e)
@@ -233,6 +330,18 @@
       else error = m
     } finally {
       guardando = false
+    }
+  }
+
+  /** Tras ajustar el stock: se relee el producto sin tocar lo que se esté editando. */
+  async function stockAjustado(): Promise<void> {
+    ajustandoStock = false
+    if (id === null) return
+    try {
+      const p = await productosApi.ver(id)
+      if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo }
+    } catch (e) {
+      error = mensajeError(e)
     }
   }
 
@@ -271,6 +380,7 @@
   }
 
   onMount(() => {
+    void stockGlobal.cargar()
     if (id !== null) void cargar(id)
     else {
       campoCodigo?.focus()
@@ -311,6 +421,16 @@
   <button type="button" class="boton-gestion h-[3.7333em] px-[1.0667em]" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}
     >Calcular con el margen de la categoría</button
   >
+{/snippet}
+
+{#snippet sumarImpuestos(clase: string)}
+  <button type="button" bind:this={botonSumar} class={clase} data-testid="sumar-impuestos" onclick={() => void abrirCosto()}>Sumar impuestos</button>
+{/snippet}
+
+{#snippet desgloseCosto()}
+  {#if desgloseAplicado}
+    <p class="m-0 text-[0.875em] text-tinta-2" data-testid="costo-desglose-ficha">{desgloseAplicado}</p>
+  {/if}
 {/snippet}
 
 {#snippet camposModal()}
@@ -422,12 +542,20 @@
   </div>
   {#if campos.tipo === 'PESABLE'}
     <div class="flex items-center gap-[0.75em]">
+      {#if puedeSumar}{@render sumarImpuestos('boton-gestion h-[3.7333em] px-[1.0667em]')}{/if}
       {@render calcular()}
       {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+    </div>
+  {:else if puedeSumar}
+    <!-- Sin artboard para el alta desde la compra: «Sumar impuestos» en su propio renglón, antes del aviso del margen. -->
+    <div class="flex items-center gap-[0.75em]">
+      {@render sumarImpuestos('boton-gestion h-[3.7333em] px-[1.0667em]')}
+      {#if sugerencia && campos.tipo === 'NORMAL'}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
   {:else if sugerencia && campos.tipo === 'NORMAL'}
     <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
   {/if}
+  {@render desgloseCosto()}
 {/snippet}
 
 {#snippet campos_()}
@@ -566,11 +694,19 @@
     {/if}
   </div>
 
-  {#if campos.tipo !== 'PRECIO_LIBRE' && !soloLectura}
+  {#if !soloLectura && (puedeSumar || campos.tipo !== 'PRECIO_LIBRE')}
     <div class="flex flex-wrap items-center gap-[0.75em]">
-      <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
-      {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+      {#if puedeSumar}{@render sumarImpuestos('boton-fila')}{/if}
+      {#if campos.tipo !== 'PRECIO_LIBRE'}
+        <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
+        {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+      {/if}
     </div>
+    {@render desgloseCosto()}
+  {/if}
+
+  {#if variante === 'pagina'}
+    <FilaStock vista={vistaStock} controla={controlaMarca} onControla={(v) => (controlaMarca = v)} onAjustar={() => (ajustandoStock = true)} />
   {/if}
 
   {#if variante === 'pagina' && id !== null && campos.tipo === 'PESABLE'}
@@ -652,6 +788,21 @@
       </div>
     {/if}
   </div>
+  {#if ajustandoStock && id !== null && producto !== null}
+    <ModalAjustarStock
+      productoId={id}
+      nombre={producto.nombre}
+      pesable={producto.tipo === 'PESABLE'}
+      stockActualMilesimas={producto.stockMilesimas ?? 0}
+      releerStock={async () => {
+        const p = await productosApi.ver(id!)
+        if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas }
+        return p.stockMilesimas ?? 0
+      }}
+      onCerrar={() => (ajustandoStock = false)}
+      onHecho={() => void stockAjustado()}
+    />
+  {/if}
 {:else}
   <MarcoModal
     titulo="Nuevo producto"
@@ -668,4 +819,18 @@
       <button type="submit" form="form-producto-modal" class="boton-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
     {/snippet}
   </MarcoModal>
+{/if}
+
+{#if modalCosto}
+  <ModalCostoImpuestos
+    titulo={modalCosto.titulo}
+    estadoInicial={modalCosto.estado}
+    costoInicial={modalCosto.costo}
+    nota={modalCosto.nota}
+    margen={modalCosto.margen}
+    cliente={costoApi}
+    precioSugerido={(c, cat) => productosApi.precioSugerido(c, cat)}
+    alUsar={usarCosto}
+    alCerrar={() => (modalCosto = null)}
+  />
 {/if}

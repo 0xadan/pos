@@ -156,7 +156,9 @@ func nuevoEntorno() *entorno {
 			1: {ID: 1, ProveedorID: 8, Fecha: "2026-12-01", Items: []catdominio.ItemCompra{{ProductoID: 10, Descripcion: "Yerba", CostoUnitario: 8000}}},
 		},
 		provs: []catdominio.Proveedor{
-			{ID: 7, DatosProveedor: catdominio.DatosProveedor{Nombre: "Distribuidora Sur", CUIT: ptr("30-CUIT-PROV"), Telefono: ptr("TEL-PROV-123")}},
+			{ID: 7, DatosProveedor: catdominio.DatosProveedor{Nombre: "Distribuidora Sur", CUIT: ptr("30-CUIT-PROV"), Telefono: ptr("TEL-PROV-123"),
+				// RF-92 (T-PC6-20): la preferencia de impuestos no sale al modelo (lista blanca, RN-24).
+				Impuestos: &catdominio.PreferenciaImpuestos{CostoSinImpuestos: true, IVAPB: 1050, OtrosPB: 300}}},
 			{ID: 8, DatosProveedor: catdominio.DatosProveedor{Nombre: "Mayorista Norte", Notas: ptr("NOTA-PROV")}},
 		},
 	}

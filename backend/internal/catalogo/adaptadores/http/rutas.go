@@ -88,6 +88,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/proveedores", m.crearProveedor)
 		mux.HandleFunc("GET /api/proveedores/{id}", m.verProveedor)
 		mux.HandleFunc("PUT /api/proveedores/{id}", m.modificarProveedor)
+		mux.HandleFunc("PUT /api/proveedores/{id}/impuestos", m.guardarImpuestosProveedor)
 		mux.HandleFunc("POST /api/proveedores/{id}/baja", m.bajaProveedor)
 		mux.HandleFunc("POST /api/proveedores/{id}/reactivar", m.reactivarProveedor)
 
@@ -111,6 +112,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/catalogo/aumento/previsualizar", m.previsualizarAumento)
 		mux.HandleFunc("POST /api/catalogo/aumento", m.aplicarAumento)
 		mux.HandleFunc("POST /api/catalogo/precio-sugerido", m.precioSugerido)
+		mux.HandleFunc("POST /api/catalogo/costo-con-impuestos", m.costoConImpuestos)
 		mux.HandleFunc("GET /api/etiquetas", m.listarEtiquetas)
 		mux.HandleFunc("POST /api/etiquetas", m.encolarEtiqueta)
 		mux.HandleFunc("POST /api/etiquetas/{id}/descartar", m.descartarEtiqueta)

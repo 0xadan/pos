@@ -8,16 +8,22 @@
   import { onMount } from 'svelte'
   import { textoPack, type FilaBusqueda } from '../lib/busqueda'
   import { formatearPantalla } from '../lib/dinero'
+  import { formatearStock } from '../lib/stock'
   import type { EstadoBusquedaDatos } from '../stores/busqueda.svelte'
 
   let {
     estado,
     onEscribir,
     onElegir,
+    verStock = false,
+    onAlternarStock = () => {},
   }: {
     estado: EstadoBusquedaDatos
     onEscribir: (texto: string) => void
     onElegir: (indice: number) => void
+    /** RF-19: «Stock» apretado (Alt+S); lo guarda la caja y se apaga al cerrar la búsqueda. */
+    verStock?: boolean
+    onAlternarStock?: () => void
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
@@ -67,6 +73,10 @@
     if (pack !== null) return pack
     return f.precioVentaCentavos !== null ? formatearPantalla(f.precioVentaCentavos) : 'Sin precio'
   }
+
+  // El botón «Stock» solo existe si el elegido controla stock (RF-19); sin control la búsqueda queda igual.
+  const filaElegida = $derived(estado.seleccion >= 0 ? (estado.resultados[estado.seleccion] ?? null) : null)
+  const hayBotonStock = $derived(filaElegida !== null && filaElegida.controlaStockEfectivo && filaElegida.stockMilesimas !== null)
 
   /** El clic no se lleva el foco de Buscar. */
   function retenerFoco(ev: Event): void {
@@ -141,7 +151,13 @@
                 {f.nombre}
                 {#if f.marca}<span class="ml-1 text-[0.9em] font-normal text-tinta-3">· {f.marca}</span>{/if}
               </p>
-              <p class="shrink-0 font-bold tabular-nums">{precio(f)}</p>
+              {#if elegida && verStock && f.controlaStockEfectivo && f.stockMilesimas !== null}
+                <span
+                  class="ml-auto shrink-0 rounded-[8px] bg-superficie-2 px-[0.6em] py-[0.25em] text-[0.8235em] font-bold tabular-nums text-tinta"
+                  data-testid="insignia-stock"
+                >Stock {formatearStock(f.stockMilesimas, f.tipo === 'PESABLE')}</span>
+              {/if}
+              <p class="min-w-[5.75em] shrink-0 text-right font-bold tabular-nums">{precio(f)}</p>
             </li>
           {/each}
         </ul>
@@ -150,7 +166,21 @@
       {#if estado.hayMas}
         <p class="px-[0.75em] pt-[0.4em] text-[0.875em] text-tinta-2">Hay más resultados: escribí más</p>
       {/if}
-      <p class="px-[0.75em] pt-[0.6em] pb-[0.3em] text-[0.8125em] text-tinta-2">Tocá uno para agregarlo · Esc vuelve a escanear</p>
+      <div class="flex items-center justify-between gap-[0.75em] pt-[0.4em] pl-[0.75em]">
+        <p class="text-[0.8125em] text-tinta-2">Tocá uno para agregarlo · Esc vuelve a escanear</p>
+        {#if hayBotonStock}
+          <button
+            type="button"
+            data-testid="boton-stock"
+            aria-pressed={verStock}
+            onmousedown={retenerFoco}
+            onclick={onAlternarStock}
+            class="flex h-[3.15em] shrink-0 items-center gap-[0.45em] rounded-[8px] border px-[0.9em] text-[0.875em] font-semibold text-tinta {verStock
+              ? 'border-borde-fuerte bg-suave shadow-[inset_0_2px_4px_rgba(27,29,31,0.15)]'
+              : 'border-borde bg-superficie hover:bg-suave'}"
+          >Stock <kbd>Alt+S</kbd></button>
+        {/if}
+      </div>
     </div>
   {/if}
 </section>

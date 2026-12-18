@@ -297,3 +297,78 @@ func TestProveedor_CUITRepetible(t *testing.T) {
 		t.Errorf("proveedores con el CUIT = %d; quiero 2", n)
 	}
 }
+
+// RF-92 CP-75 (T-PC6-20, «recordar para este proveedor»): el alta sin campos
+// queda en (false, 2100, 0); GuardarImpuestosProveedor se relee igual y no pisa
+// el resto; ModificarProveedor sin campos conserva la preferencia.
+func TestProveedorPreferenciaImpuestos(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	porDefecto := dominio.PreferenciaImpuestos{CostoSinImpuestos: false, IVAPB: 2100, OtrosPB: 0}
+
+	p := e.crearProveedor(distribuidoraSur())
+	if p.Impuestos == nil || *p.Impuestos != porDefecto {
+		t.Fatalf("alta sin campos = %+v; quiero %+v", p.Impuestos, porDefecto)
+	}
+
+	e.reloj.Avanzar(time.Hour)
+	quiero := dominio.PreferenciaImpuestos{CostoSinImpuestos: true, IVAPB: 1050, OtrosPB: 300}
+	g, err := e.svc.GuardarImpuestosProveedor(conCaja(t), p.ID, quiero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Impuestos == nil || *g.Impuestos != quiero || g.Nombre != p.Nombre || !g.UpdatedAt.Equal(e.reloj.Ahora()) {
+		t.Errorf("guardar = %+v; quiero %+v, mismo nombre y updated_at nuevo", g, quiero)
+	}
+	leido, err := e.svc.Proveedor(conCaja(t), p.ID)
+	if err != nil || leido.Impuestos == nil || *leido.Impuestos != quiero {
+		t.Errorf("releído = %+v, %v; quiero %+v", leido.Impuestos, err, quiero)
+	}
+
+	// El PUT de hoy (sin la preferencia) la conserva.
+	d := datosProveedor(leido)
+	d.Telefono = ptr("011 4567-0000")
+	m, err := e.svc.ModificarProveedor(conCaja(t), p.ID, d)
+	if err != nil || m.Impuestos == nil || *m.Impuestos != quiero {
+		t.Errorf("modificar sin campos = %+v, %v; quiero conservar %+v", m.Impuestos, err, quiero)
+	}
+	// Con campos, la cambia.
+	nueva := dominio.PreferenciaImpuestos{CostoSinImpuestos: false, IVAPB: 0, OtrosPB: 0}
+	d.Impuestos = &nueva
+	m, err = e.svc.ModificarProveedor(conCaja(t), p.ID, d)
+	if err != nil || m.Impuestos == nil || *m.Impuestos != nueva {
+		t.Errorf("modificar con campos = %+v, %v; quiero %+v", m.Impuestos, err, nueva)
+	}
+
+	// Alta con la preferencia.
+	conPref := distribuidoraSur()
+	conPref.Nombre = "Mayorista Norte"
+	conPref.Impuestos = &quiero
+	a := e.crearProveedor(conPref)
+	if a.Impuestos == nil || *a.Impuestos != quiero {
+		t.Errorf("alta con campos = %+v; quiero %+v", a.Impuestos, quiero)
+	}
+
+	// Inválidos y proveedor inexistente.
+	_, err = e.svc.GuardarImpuestosProveedor(conCaja(t), p.ID, dominio.PreferenciaImpuestos{IVAPB: 2700})
+	quiereCodigo(t, err, "datos_invalidos")
+	_, err = e.svc.GuardarImpuestosProveedor(conCaja(t), p.ID, dominio.PreferenciaImpuestos{IVAPB: 2100, OtrosPB: 10001})
+	quiereCodigo(t, err, "datos_invalidos")
+	_, err = e.svc.GuardarImpuestosProveedor(conCaja(t), 99999, quiero)
+	quiereCodigo(t, err, "no_existe")
+	if n := e.contar("SELECT count(*) FROM proveedor WHERE id = ? AND iva_pb = 0", p.ID); n != 1 {
+		t.Error("un guardado inválido tocó la preferencia")
+	}
+}
+
+// RF-92: guardar la preferencia no se audita (igual que el proveedor, criterio 19).
+func TestProveedorPreferenciaImpuestos_SinAuditoria(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	p := e.crearProveedor(distribuidoraSur())
+	antes := e.contar("SELECT count(*) FROM log_auditoria")
+	if _, err := e.svc.GuardarImpuestosProveedor(conCaja(t), p.ID, dominio.PreferenciaImpuestos{CostoSinImpuestos: true, IVAPB: 2100, OtrosPB: 300}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria"); n != antes {
+		t.Errorf("auditoría %d → %d; quiero igual que el PUT de proveedor (sin auditar)", antes, n)
+	}
+}

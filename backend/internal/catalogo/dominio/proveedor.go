@@ -24,6 +24,9 @@ type DatosProveedor struct {
 	Contacto   *string
 	DiasVisita *string // texto libre (criterio 19)
 	Notas      *string
+	// Impuestos es la preferencia de impuestos (RF-92). nil = en el alta, los
+	// valores por defecto; al modificar, conservar los guardados.
+	Impuestos *PreferenciaImpuestos
 }
 
 // Proveedor es un PROVEEDOR guardado (7.2, RF-66). Activo ⇔ sin deleted_at.
@@ -82,6 +85,13 @@ func ValidarProveedor(d DatosProveedor) (DatosProveedor, error) {
 	}
 	if d.Notas, err = opcional(d.Notas, MaxNotas, "Las notas son muy largas (hasta 500 letras)."); err != nil {
 		return d, err
+	}
+	if d.Impuestos != nil {
+		if err := ValidarPreferenciaImpuestos(*d.Impuestos); err != nil {
+			return d, err
+		}
+		v := *d.Impuestos
+		d.Impuestos = &v
 	}
 	return d, nil
 }
