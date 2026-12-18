@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import PestanasConciliacion from '../components/conciliacion/PestanasConciliacion.svelte'
+  import AvisosPagos from '../components/compras/agenda/AvisosPagos.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import TablaPrecios from '../components/panelcontrol/TablaPrecios.svelte'
@@ -88,6 +89,8 @@
 </script>
 
 <CabeceraGestion titulo="Control" />
+
+<AvisosPagos />
 
 <PestanasConciliacion opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Control" testid="pestana-control" />
 

@@ -18,6 +18,7 @@
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
   import TarjetaResumen from '../gestion/TarjetaResumen.svelte'
+  import AvisosPagos from './agenda/AvisosPagos.svelte'
   import { mensajeError } from './errores'
   import { hoyAR } from './fecha'
 
@@ -82,6 +83,8 @@
 {#if error}
   <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
 {/if}
+
+<AvisosPagos />
 
 <div class="grid shrink-0 grid-cols-2 gap-[0.75em]">
   <TarjetaResumen rotulo="Comprado este mes" cifra={formatearPantalla(mes.totalCentavos)} testid="resumen-comprado" />

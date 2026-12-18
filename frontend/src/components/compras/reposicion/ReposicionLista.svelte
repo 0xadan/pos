@@ -151,6 +151,7 @@
   {#snippet acciones()}
     <a class="boton-gestion" href={hrefGestion('compras')}>Volver a la lista</a>
     <a class="boton-gestion" href={hrefGestion('compras', 'reposicion', 'pedidos')}>Pedidos</a>
+    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion', 'agenda')} data-testid="reposicion-agenda">Agenda</a>
   {/snippet}
 </CabeceraGestion>
 
