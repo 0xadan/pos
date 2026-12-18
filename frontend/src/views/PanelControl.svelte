@@ -106,7 +106,7 @@
 {:else if total !== null}
   <div class="flex shrink-0 items-center justify-between gap-[1em]">
     {#if filas.length > 0}<div class="text-[0.9375em] text-tinta-2" data-testid="precios-sobre-tabla">{textoSobreTabla(dias)}</div>{:else}<div></div>{/if}
-    <button type="button" class="boton-gestion" data-testid="cambiar-dias" onclick={() => irA('#/configuracion/opciones')}>Cambiar días</button>
+    <button type="button" class="boton-gestion" data-testid="cambiar-dias" onclick={() => irA('#/configuracion/precios-y-stock')}>Cambiar días</button>
   </div>
   <TablaPrecios {filas} {total} {dias} {cargandoMas} alCambiar={(id) => irA(`#/productos/${id}`)} alVerMas={() => void verMas()} />
 {/if}

@@ -107,25 +107,16 @@ describe('hashAlVolver (Esc)', () => {
   })
 })
 
-describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
-  it('14 secciones en el orden de los bocetos, la primera es Comercio', () => {
-    expect(SECCIONES_CONFIGURACION.map((s) => s.texto)).toEqual([
-      'Comercio',
-      'Impresora',
-      'Impresión',
-      'Caja y teclas',
-      'Genéricos',
-      'Balanza',
-      'PIN del Dueño',
-      'Usuarios',
-      'Cuentas de cobro',
-      'Cobros recibidos',
-      'Facturación',
-      'Tope anual',
-      'Backup',
-      'Opciones',
-    ])
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(14)
+describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
+  it('17 secciones en cuatro grupos, la primera es Comercio y «Opciones» ya no está', () => {
+    const porGrupo = (g: string) => SECCIONES_CONFIGURACION.filter((s) => s.grupo === g).map((s) => s.texto)
+    expect(porGrupo('El local')).toEqual(['Comercio', 'Impresora', 'Impresión', 'Balanza'])
+    expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Genéricos', 'Fiado', 'Precios y stock'])
+    expect(porGrupo('Cobros y facturas')).toEqual(['Cuentas de cobro', 'Cobros recibidos', 'Facturación', 'Tope anual'])
+    expect(porGrupo('Seguridad y sistema')).toEqual(['PIN del Dueño', 'Usuarios', 'Backup', 'Asistente e IA', 'Diagnóstico'])
+    expect(SECCIONES_CONFIGURACION.map((s) => s.grupo)).toEqual([...SECCIONES_CONFIGURACION.map((s) => s.grupo)].sort((x, y) => GRUPOS.indexOf(x) - GRUPOS.indexOf(y)))
+    expect(SECCIONES_CONFIGURACION.some((s) => s.texto === 'Opciones')).toBe(false)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(17)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 
@@ -139,7 +130,14 @@ describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
       expect(seccionConfiguracionDe(partesDeHash(hrefSeccionConfiguracion(s.id)).partes)).toBe(s.id)
     }
   })
+
+  it('el enlace viejo #/configuracion/opciones lleva a «Caja y teclas»', () => {
+    expect(seccionConfiguracionDe(['opciones'])).toBe('caja-y-teclas')
+    expect(seccionConfiguracionDe(partesDeHash(hrefSeccionConfiguracion('opciones')).partes)).toBe('caja-y-teclas')
+  })
 })
+
+const GRUPOS = ['El local', 'La caja', 'Cobros y facturas', 'Seguridad y sistema']
 
 describe('pestanaDe', () => {
   const PESTANAS = ['productos', 'aumento', 'categorias'] as const

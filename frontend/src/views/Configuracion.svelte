@@ -1,8 +1,8 @@
 <script lang="ts">
   // Configuración (#/configuracion/<sección>, sin tecla): cada cambio pide el PIN del
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
-  // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones (13 con «Backup», T-PC4-03),
-  // una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
+  // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 17 secciones en cuatro grupos
+  // (T-DIS-10, propuesta 0057: «Opciones» se repartió por tema), una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
   // T-PC4-02 tanda 4: «Usuarios» (solo con el Dueño verificado) y, con un Cajero, sin Usuarios, Facturación ni Tope anual.
   // Carril C: cada sección como su boceto (SeccionConfig); alta y edición de cuentas en el modal CuentaEditar.
   import { onMount, tick, untrack } from 'svelte'
@@ -18,7 +18,14 @@
   import RubrosCuit from '../components/configuracion/RubrosCuit.svelte'
   import DatosFiscalesCuit from '../components/configuracion/DatosFiscalesCuit.svelte'
   import Cuits from '../components/configuracion/Cuits.svelte'
-  import Flags from '../components/configuracion/Flags.svelte'
+  import AsistenteIA from '../components/configuracion/AsistenteIA.svelte'
+  import Diagnostico from '../components/configuracion/Diagnostico.svelte'
+  import Fiado from '../components/configuracion/Fiado.svelte'
+  import FlagsCaja from '../components/configuracion/FlagsCaja.svelte'
+  import FlagsCobros from '../components/configuracion/FlagsCobros.svelte'
+  import FlagsSoloLectura from '../components/configuracion/FlagsSoloLectura.svelte'
+  import PreciosStock from '../components/configuracion/PreciosStock.svelte'
+  import { soloLecturaDe } from '../components/configuracion/flagsComun'
   import Genericos from '../components/configuracion/Genericos.svelte'
   import Impresion from '../components/configuracion/Impresion.svelte'
   import Balanza from '../components/configuracion/Balanza.svelte'
@@ -331,7 +338,7 @@
     <p class="shrink-0 rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{errorGeneral}</p>
   {/if}
   <div class="flex min-h-0 flex-1 gap-[1em]">
-    <SubNavegacion items={itemsSecciones} activa={seccion} testid="secciones-configuracion" />
+    <SubNavegacion items={itemsSecciones} activa={seccion} testid="secciones-configuracion" conGrupos />
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
       {#if config}
         {#key version}
@@ -342,19 +349,26 @@
           {:else if seccion === 'impresion'}
             <Impresion flags={config.flags} guardar={guardarSeccion} />
           {:else if seccion === 'caja-y-teclas'}
+            <FlagsCaja flags={config.flags} guardar={guardarSeccion} />
             {#if teclado.estado.config}
-              <Atajos
-                bind:this={editorAtajos}
-                atajos={config.atajos}
-                config={teclado.estado.config}
-                {cliente}
-                guardar={guardarSeccion}
-                {pedirPin}
-                {recargar}
-              />
+              <div class="flex min-h-[26em] flex-1 flex-col">
+                <Atajos
+                  bind:this={editorAtajos}
+                  atajos={config.atajos}
+                  config={teclado.estado.config}
+                  {cliente}
+                  guardar={guardarSeccion}
+                  {pedirPin}
+                  {recargar}
+                />
+              </div>
             {/if}
           {:else if seccion === 'genericos'}
             <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} soloLectura={esCajero} />
+          {:else if seccion === 'fiado'}
+            <Fiado flags={config.flags} guardar={guardarSeccion} />
+          {:else if seccion === 'precios-y-stock'}
+            <PreciosStock flags={config.flags} guardar={guardarSeccion} />
           {:else if seccion === 'balanza'}
             {#if config.balanza}
               <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
@@ -371,7 +385,10 @@
               abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
             />
           {:else if seccion === 'cuentas-de-cobro'}
-            <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} {abrirComisiones} />
+            <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
+            <div class="flex min-h-[26em] flex-1 flex-col">
+              <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} {abrirComisiones} />
+            </div>
           {:else if seccion === 'cobros-recibidos'}
             {#if config.cobros_recibidos}
               <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
@@ -386,9 +403,12 @@
               {pedirPin}
               frase={operador.estado.rol !== 'DUENO' ? undefined : { estado: fraseEstado, noCarga: fraseNoCarga, abrir: abrirFrase, reintentar: () => void cargarFrase() }}
             />
+          {:else if seccion === 'asistente-e-ia'}
+            <AsistenteIA flags={config.flags} guardar={guardarSeccion} />
           {:else}
-            <Flags flags={config.flags} guardar={guardarSeccion} />
+            <Diagnostico />
           {/if}
+          <FlagsSoloLectura flags={config.flags} claves={soloLecturaDe(config.flags, seccion)} />
         {/key}
       {/if}
     </div>

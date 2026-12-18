@@ -167,7 +167,7 @@ async function abrirSimulada(page: Page, sim: Simulado): Promise<void> {
 
 /** Vuelve a entrar a la sección (remonta y recarga con el estado simulado de ahora). */
 async function reentrar(page: Page): Promise<void> {
-  await irASeccionConfiguracion(page, 'opciones')
+  await irASeccionConfiguracion(page, 'asistente-e-ia')
   await irASeccionConfiguracion(page, 'backup')
 }
 
