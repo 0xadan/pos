@@ -249,7 +249,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* después de cada corte no hay venta a medio confirmar, ningún pago ni comprobante duplicado y el outbox entrega lo pendiente una sola vez en su efecto; el backup restaurado abre y sus totales coinciden con el original.
 - [x] **T-PC6-13 Pendientes menores de PC-3, PC-4 y PC-5.** Los hallazgos MENOR de `docs/tareas/AUDITORIA-PC-4.md` (H6–H8 y H10–H14) y de `docs/tareas/AUDITORIA-PC-5.md` (H4–H13, H17–H20 y H22), más «Quitar fondo» solo para el Dueño y con tope diario de usos (decisión del Dueño, 2026-12-15, `docs/ideas.md`). Sin requisitos nuevos. Va antes de T-PC6-08.
   *Acepta:* cada hallazgo corregido con su prueba o descartado con el motivo anotado en la auditoría; «Quitar fondo» da 403 al Cajero y rechaza el uso que pasa el tope diario.
-- [ ] **T-PC6-01 IA de listas de corredores.** RF-17.
+- [x] **T-PC6-01 IA de listas de corredores.** RF-17.
   *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
 - [ ] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
   *Acepta:* escenario de HU-14.

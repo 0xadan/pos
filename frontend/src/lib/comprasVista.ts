@@ -80,3 +80,8 @@ export function compraIdDeRuta(partes: readonly string[]): number | null {
   const n = Number(p)
   return n > 0 ? n : null
 }
+
+/** Subpantalla de `#/compras/listas[/subir]` (T-PC6-01): la comparación (abre ahí) o la subida de una lista. */
+export function subrutaListas(partes: readonly string[]): 'comparar' | 'subir' {
+  return partes[0] === 'listas' && partes[1] === 'subir' ? 'subir' : 'comparar'
+}
