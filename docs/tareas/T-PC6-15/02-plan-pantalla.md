@@ -40,3 +40,9 @@ QR/Point en vivo para `Alt+W`; clave en otras rutas; teclas nuevas (no hay); ret
 6. **Plazo:** el `POST` del cobro lleva `AbortSignal.timeout(15000)`; vencido = incierto (nunca queda «Cobrando…» para siempre).
 7. **Pendiente que nadie reabre (RN-22, arqueo):** sin pantalla nueva (no hay diseño aprobado): se guarda `creadoEn` en el pendiente, «Revisando» reenvía igual, y el riesgo (Cierre Z con un cobro dudoso sin resolver) se anota en `docs/ideas.md` y en `FRONTEND-PENDIENTE.md` para que lo decida el Dueño (aviso antes del Cierre Z / reintento al abrir la caja).
 8. **Pruebas extra:** e2e: 401 en reintento no vuelve al formulario; corte en el envío con PIN + recarga → un solo pago; `onCobrado` que falla tras un 201; cambiar de deudor a uno con pendiente; rechazo corregido, corte y recarga. Mutaciones: borrar el pendiente ante 401 en reintento; conservarlo ante `pin_requerido` del primer envío; clasificar 409 por status; guardar después de enviar; reenviar con otra clave.
+
+## Precisiones del Dueño delegado (vuelta 2: APROBADO)
+- El pendiente guardado **no tiene campo `pin`** (ni en el tipo): «pedido exacto» = sin PIN.
+- En el punto 3 vale la última frase: lista blanca de códigos de negocio; nunca `pin_*`, `pin_requerido`, 401, 403 ni 429.
+- `primerEnvio` = «sin ningún incierto desde que nació la clave»; al reabrir en «Revisando» es falso.
+- Pendiente ilegible: se ignora y se borra; queda anotado en `docs/ideas.md`.

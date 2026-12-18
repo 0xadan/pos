@@ -114,3 +114,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-17 | Sección de IA en Configuración: casilla `asistente_enabled` y carga de la clave; hoy solo por `features.json` o la API, y aplica al reiniciar | T-PC5-10 (pendiente del Dueño) | Dueño delegado |
 
 - (T-PC5-03) Tira de estante para una oferta de PRECIO de almacén (hoy sale «HOY EN VERDULERÍA» para cualquier oferta de precio): falta un dibujo propio para almacén. Ordenar los modelos como el lienzo (Precio gigante · Estrella · Antes y ahora · Cinta · De la semana; Fiambrería primera en un combo) y mostrar importes con «$ 4.500,00» y «VÁLIDO DEL…» queda a decisión del Dueño.
+
+## T-PC6-15 — cobro de cuenta dudoso (pantalla, 2026-12-18)
+- Un cobro de cuenta «incierto» que nadie reabre antes del Cierre Z descuadra el arqueo (RN-22): idea de aviso antes del Cierre Z o reintento al abrir la caja. Sin diseño aprobado; lo decide el Dueño.
+- Un pendiente ilegible en `localStorage` se ignora y se borra en silencio: es la única vía residual a una clave nueva.

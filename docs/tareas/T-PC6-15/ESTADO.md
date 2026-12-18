@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 (pantalla) — plan de pantalla escrito, esperando Dueño delegado |
-| Próximo paso | Dueño delegado sobre `02-plan-pantalla.md`; luego F3 (tandas 1 y 2) |
+| Fase actual | F3 (pantalla) — plan aprobado (Dueño delegado, vuelta 2) |
+| Próximo paso | F3 tanda 1 (lógica) y tanda 2 (pantalla) según `02-plan-pantalla.md` |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c659 |
 | Etapa | PC-6 |
@@ -29,3 +29,4 @@
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F3 | Servicio, migración 0046, HTTP, ADR 0062 y propuesta 0040 |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F4–F7 | Revisión 2 rondas, verificación, cierre aprobado |
 | 2026-12-17 | Claude Code (motor claude), carril c1 | F0–F2 pantalla | Retomada en modo frontend; plan de pantalla (`02-plan-pantalla.md`) |
+| 2026-12-18 | Claude Code (motor claude), carril c1 | F2 | Abogado del diablo (CAMBIOS, 9) y delegado (CAMBIOS 7, luego APROBADO en vuelta 2); riesgo alto |
