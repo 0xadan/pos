@@ -1,6 +1,6 @@
 # 0061 — Escritor PDF propio con la biblioteca estándar para los carteles A4
 
-- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC5-03; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC5-03; pantalla programada (T-PC5-03, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`). El PDF de texto del cartel lo reemplazó el ADR 0068 (el cartel sale como imagen); el escritor sigue para `POST /api/carteles/pdf`.
 - Tarea: T-PC5-03
 - Requisitos: RF-16 (carteles A4/PDF generados desde las ofertas); HU-11 (oferta publicada en WhatsApp); RN-21 no aplica (solo lectura).
 
@@ -31,4 +31,4 @@ Opción B. El escritor vive en `backend/internal/shared/pdf` y solo sabe de pág
 - Cambios en `CLAUDE.md`: una línea en Stack → Backend (escritor PDF 1.4 propio, base-14, WinAnsi, sin dependencias nuevas).
 
 ## Cómo se revierte
-Reemplazar `shared/pdf` por una librería aprobada y cambiar `ofertas/adaptadores/cartel.Generar` para que la llame. La maqueta y el servicio no cambian porque el dominio entrega textos, no PDF. Las goldens se regeneran con `-actualizar`. Un ADR nuevo debe registrar el cambio.
+Reemplazar `shared/pdf` por una librería aprobada y cambiar el adaptador que arma el PDF (`POST /api/carteles/pdf`) para que la llame. La maqueta y el servicio no cambian porque el dominio entrega textos, no PDF. Las goldens se regeneran con `-actualizar`. Un ADR nuevo debe registrar el cambio.

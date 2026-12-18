@@ -29,3 +29,27 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 
 ## Confirmación del Dueño delegado
 **VEREDICTO: APROBADO** (Dueño delegado, 2026-12-15). Comprobó por su cuenta la trazabilidad (45/45), las pruebas de H1, H14, H15 y H16, `guardarrailes.py --todo` (0 errores) y que el maestro no se tocó desde `backend-pc-4`. R1 tiene poco margen: medirlo sí o sí en la PC del local antes de instalar. Tag `backend-pc-5` sobre el commit de este cierre. Falta el OK del Dueño real.
+
+
+---
+
+# Cierre completo de PC-5 con pantallas (2026-12-18)
+
+## En corto
+- Las 12 pantallas de PC-5 están programadas: ofertas, mermas, rentabilidad, visor, conciliación, boletas con IA, fotos, sinónimos y asistente. El cierre se rehízo entero (auditoría, cajero simulado, rendimiento, `make test`, `make lint` y la e2e entera).
+- Sin bloqueantes. El único hallazgo importante de la auditoría (H23: las decisiones sueltas de las pantallas) se corrigió: están en `PARA-EL-DUENO.md` → «PC-5 con pantallas». También quedaron al día los ADR 0053–0061 y FRONTEND-PENDIENTE (H24, H25).
+- Para vos (cobro y caja): el PIN del fiado sobre el límite sin teclado en pantalla (viene de PC-4); la cabecera del ticket cuenta las líneas de oferta como artículos; la decisión 9 («Precio de oferta» en la línea) sigue sin cumplirse sin `oferta_tipo` en el ítem.
+- **Sin tag `etapa-pc-5`:** el CI de GitHub no arranca por facturación de la cuenta («recent account payments have failed»), no por código. Por tu orden no se pone el tag sin CI. Con el CI andando: `git tag -a etapa-pc-5 -m "Cierre de PC-5"` sobre el commit de este cierre.
+- Siguen tuyos los pasos [Persona]: T-PC5-03 (primera impresión real del cartel en la TM-T20II) y Tauri (portapapeles, WhatsApp Web, webcam).
+
+## Resultado
+- Trazabilidad PC-5: 45/45 RF/RN cubiertos. Tareas: 11/12 tildadas (T-PC5-03 `cerrada salvo [Persona]`).
+- `make test` ✅ (Go 104 paquetes `ok`; Vitest 266 archivos / 5996 pruebas; instalación y kit de agentes ok), `make lint` ✅ (svelte-check 1390 archivos, 0 errores, 0 avisos), `guardarrailes.py --todo` 0 errores.
+- `make test-e2e` entera en una corrida, 3 partes: 301 + 268 + 285 = **854 pasadas, 0 fallas** (781 s).
+- Auditoría con pantallas (`AUDITORIA-PC-5.md`, H23–H32): 0 bloqueantes; H23 importante corregido, H24 y H25 corregidos; H26–H32 menores (duplicación en el frontend, archivos grandes, código muerto) a `docs/ideas.md`.
+- Cajero simulado: 0 bloqueantes ni importantes nuevos; menores anotados en la auditoría; los de caja, cobro y ofertas los decide el Dueño.
+- Rendimiento (`RENDIMIENTO-PC-5.md` → «Con pantallas»): sin bloqueantes; reposo 33 MB, `dist` 3,78 MB, JS 481 kB gzip (+5 kB sobre PC-4). Importante P1 (un solo chunk con las 13 vistas, sin carga diferida) diferido con condición a `docs/ideas.md`; P2 (RSS de la interfaz) se mide en la PC del local.
+
+## Confirmación del Dueño delegado
+
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-18, ronda 2, `23bc7b37`). Corrió `TestDevolucion_ConAjusteDeOferta` (CRUZADA: pan o hamburguesa solos dan 409 `oferta_incompleta`), la trazabilidad (45/45) y los guardarraíles (0 errores). Sin tag `etapa-pc-5` hasta tener CI en verde (facturación de GitHub). Falta el OK del Dueño sobre caja, cobro y ofertas (`PARA-EL-DUENO.md`) y los pasos [Persona] de T-PC5-03 y Tauri.

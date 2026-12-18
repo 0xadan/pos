@@ -41,3 +41,8 @@ Fase actual: cerrado — Dueño delegado APROBADO, tag `backend-pc-5`; falta el 
 ## Próximo paso
 Ninguno en el cierre (tag `backend-pc-5` puesto, `cola.py terminar CIERRE-PC-5`).
 Menores H4–H13, H17–H20 y H22 → tarea «menores» que suma el Dueño.
+
+## Cierre completo con pantallas (2026-12-18, carril c1, motor claude)
+- Rama `cierre/PC-5`. `make test` ✅ (Go 104 ok, Vitest 266/5996), `make lint` ✅ (svelte-check 1390, 0/0), e2e entera ✅ 854 (301+268+285), guardarraíles 0 errores.
+- Auditoría con pantallas: H23 (importante), H24, H25 corregidos; H26–H32 a `docs/ideas.md`. Cajero simulado y rendimiento: sin bloqueantes. Detalle en `CIERRE-PC-5.md` (sección 2026-12-18).
+- CI de GitHub no arranca por facturación → sin tag `etapa-pc-5` (orden del Dueño). Falta: veredicto del Dueño delegado, `carril.sh integrar cierre/PC-5`, `cola.py terminar CIERRE-PC-5`.

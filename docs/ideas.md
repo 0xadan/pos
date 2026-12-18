@@ -121,3 +121,9 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 
 - (T-PC6-03) `DetalleCompra`: marcar como pesable el producto de una compra abierta después de guardada (hoy solo la recién guardada), para mostrar «kg» en lugar de unidades.
 - (T-PC6-03) «Pagos cerrados»: mostrar el nombre de quien cerró el pago; el contrato hoy solo trae quien lo anotó (`usuario_nombre`).
+
+## Cierre de PC-5 con pantallas (2026-12-18)
+- (P1 de `RENDIMIENTO-PC-5.md`) Carga diferida por vista (`import()`): hoy las 13 vistas viajan en un solo chunk de 1,67 MB (481 kB gzip; PC-4: 476 kB). Condición: si en la PC del local (WebKitGTK) abrir la caja tarda más de 1 s o el RSS de la interfaz pasa de lo medido con `medir-ram.sh tauri`, partir en gestión (Ofertas, asistente, conciliación, rentabilidad, carteles).
+- (Auditoría H26–H32 de las pantallas) Menores de duplicación: formateadores de pb y zona AR en `lib/`, `descargarBlob`, `ModalRepetido`, `SeccionConfiguracion` sin uso, partir `CajaPC` (1625 líneas) y `FormProducto`, y reintento del visor al reconectar. Para la tarea de menores si el Dueño la pide.
+- (Cajero simulado) Cabecera del ticket: contar solo artículos y no líneas de oferta; recordar la tarjeta cruzada al recargar; teclado numérico en pantalla en «Editar línea», ofertas y conciliación; casillas y chips de 44 px.
+

@@ -1,6 +1,6 @@
 # 0057 — Lectura de boletas con IA y alerta de costo
 
-- Estado: aceptada (2026-12-15); backend en T-PC5-09, pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`)
+- Estado: aceptada (2026-12-15); backend en T-PC5-09, pantalla programada (T-PC5-09, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`)
 - Tarea: T-PC5-09
 - Requisitos: RF-41, RF-72, RN-24 (CU-03, HU-12, HU-20, CP-17, CP-54, CP-60)
 

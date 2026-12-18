@@ -1,6 +1,6 @@
 # 0054 — Ofertas en la línea de venta, piso de margen y venta cruzada
 
-- Estado: aceptada (2026-12-15; plan aprobado por el Dueño delegado, vuelta 2). Backend en T-PC5-01; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`). AD-2 y AD-4 confirmadas por el Dueño (2026-12-15).
+- Estado: aceptada (2026-12-15; plan aprobado por el Dueño delegado, vuelta 2). Backend en T-PC5-01; pantalla programada (T-PC5-01, 2026-12-17; ver `docs/tareas/FRONTEND-PENDIENTE.md`). AD-2 y AD-4 confirmadas por el Dueño (2026-12-15).
 - Tarea: T-PC5-01
 - Requisitos: RF-14, RF-60, RF-84, RF-85 b, RN-18, RN-25, RN-21, RN-08, RN-17, RN-06; CP-26, CP-58 a CP-61; escenario «La oferta se aplica en caja» de HU-11.
 
