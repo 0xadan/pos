@@ -64,6 +64,13 @@ export interface PasoAsistente {
   recortado: boolean
 }
 
+/** El motivo de un paso que falló (`{error: texto}` del backend), para ponerlo bajo el nombre. Solo texto. */
+export function motivoDelPaso(p: Pick<PasoAsistente, 'estado' | 'resultado'>): string | null {
+  if (p.estado !== 'ERROR' || typeof p.resultado !== 'object' || p.resultado === null) return null
+  const e = (p.resultado as Record<string, unknown>).error
+  return typeof e === 'string' && e.trim() !== '' ? e : null
+}
+
 /** «Ver datos» solo con el paso bien y filas. */
 export function puedeVerDatos(p: Pick<PasoAsistente, 'estado' | 'filas'>): boolean {
   return p.estado === 'OK' && p.filas > 0
@@ -288,4 +295,17 @@ export function avisoDeError(e: unknown): ResultadoError {
     default:
       return { tipo: 'aviso', aviso: { tono: 'rojo', texto: MENSAJE_ALGO_FALLO } }
   }
+}
+
+/** Lo que hace cada botón de las tarjetas de borrador (RF-83): los pone quien abre el asistente. */
+export interface AccionesBorrador {
+  onVerEtiquetas: () => void
+  onVerImagen: (ofertaId: number) => void
+  onCartel: (ofertaId: number) => void
+  onRevisarOferta: (ofertaId: number) => void
+  onRevisarCompra: (lecturaId: number) => void
+  onVerCompra: (compraId: number) => void
+  onLeerBoleta: () => void
+  onVerPedido: (pedidoId: number) => void
+  onComprobarCompra: (lecturaId: number) => void
 }

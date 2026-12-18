@@ -4,8 +4,10 @@
   // Baja sola al final cuando llega algo nuevo.
   import { tick } from 'svelte'
   import { EJEMPLOS } from '../../lib/asistente'
-  import type { MensajeVista } from '../../lib/asistenteVista'
+  import type { AccionesBorrador } from '../../lib/asistente'
+  import type { EstadoCompra, MensajeVista } from '../../lib/asistenteVista'
   import DatosUsados from './DatosUsados.svelte'
+  import TarjetasBorrador from './TarjetasBorrador.svelte'
 
   interface Props {
     mensajes: MensajeVista[]
@@ -19,8 +21,23 @@
     proveedores?: Array<{ id: number; nombre: string }>
     /** La boleta de la pregunta que se está respondiendo. */
     adjuntoPendiente?: { proveedorId: number | null } | null
+    /** Estado de cada compra a revisar y lo que hace cada botón de las tarjetas de borrador (RF-83). */
+    compras?: Record<number, EstadoCompra>
+    acciones?: AccionesBorrador
   }
-  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo, proveedores = [], adjuntoPendiente = null }: Props = $props()
+  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo, proveedores = [], adjuntoPendiente = null, compras = {}, acciones }: Props = $props()
+
+  const SIN_ACCION = () => {}
+  const sinAcciones: AccionesBorrador = {
+    onVerEtiquetas: SIN_ACCION, onVerImagen: SIN_ACCION, onCartel: SIN_ACCION, onRevisarOferta: SIN_ACCION, onRevisarCompra: SIN_ACCION,
+    onVerCompra: SIN_ACCION, onLeerBoleta: SIN_ACCION, onVerPedido: SIN_ACCION, onComprobarCompra: SIN_ACCION,
+  }
+  /** El proveedor de la boleta que acompañó la pregunta anterior a la respuesta `i`. */
+  function proveedorDe(i: number): string {
+    const previo = mensajes[i - 1]
+    const id = previo?.rol === 'DUENO' ? previo.adjunto?.proveedorId : undefined
+    return id === undefined ? '' : (proveedores.find((p) => p.id === id)?.nombre ?? '')
+  }
 
   function leyendaBoleta(proveedorId: number | null): string {
     const nombre = proveedorId === null ? undefined : proveedores.find((p) => p.id === proveedorId)?.nombre
@@ -70,13 +87,15 @@
         {/if}
       </div>
     {/snippet}
-    {#each mensajes as m (m.clave)}
+    {#each mensajes as m, i (m.clave)}
       {#if m.rol === 'DUENO'}
         {@render pregunta(m.texto, m.adjunto ? { proveedorId: m.adjunto.proveedorId } : null)}
       {:else if m.rol === 'ASISTENTE'}
         <div class="max-w-[47.5em] shrink-0 self-start rounded-[0.75em] border border-borde border-l-[0.25em] border-l-marca bg-white px-[1.125em] py-[0.875em] leading-normal whitespace-pre-line tabular-nums" data-testid="asistente-respuesta">{m.texto}</div>
+        <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />
         <DatosUsados pasos={m.pasos} />
       {:else}
+        <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />
         <DatosUsados pasos={m.pasos} abierto={m.estado === 'CORTADO_PASOS'} />
       {/if}
     {/each}

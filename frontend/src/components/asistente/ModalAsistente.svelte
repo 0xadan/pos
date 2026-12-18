@@ -7,10 +7,14 @@
   import { textoCupo } from '../../lib/asistente'
   import { crearClienteAsistente } from '../../lib/asistenteApi'
   import { crearClienteBoleta } from '../../lib/boletaApi'
+  import { crearClienteCarteles } from '../../lib/cartelesApi'
+  import type { AccionesBorrador } from '../../lib/asistente'
   import { crearClienteProveedores } from '../../lib/proveedores'
   import { crearAsistente, type EstadoVista } from '../../lib/asistenteVista'
   import { api } from '../../stores/sesion.svelte'
+  import ModalCartel from '../carteles/ModalCartel.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
+  import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import AvisoPie from './AvisoPie.svelte'
   import Conversacion from './Conversacion.svelte'
   import ListaHistorial from './ListaHistorial.svelte'
@@ -21,8 +25,29 @@
     onCerrar: () => void
     /** «Ir a Configuración»: lleva a la sección donde se enciende la IA. */
     onIrAConfiguracion: () => void
+    /** «Ver en etiquetas» de una tarjeta: cierra el asistente y abre la cola de etiquetas. */
+    onVerEtiquetas?: () => void
+    /** Un botón de tarjeta que va a otra pantalla (`#/compras/…`, `#/ofertas/<id>`): cierra el asistente y navega. */
+    onIr?: (hash: string) => void
   }
-  let { onCerrar, onIrAConfiguracion }: Props = $props()
+  let { onCerrar, onIrAConfiguracion, onVerEtiquetas = () => {}, onIr = () => {} }: Props = $props()
+
+  // «Ver imagen» y «Cartel» de una tarjeta de oferta se abren encima del asistente, sin salir (RF-83).
+  let publicandoDe = $state<number | null>(null)
+  let cartelDe = $state<number | null>(null)
+  const carteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
+  /** Esc con una ventana encima la cierra a ella sola; devuelve si había una. */
+  export function volver(): boolean {
+    if (publicandoDe !== null) {
+      publicandoDe = null
+      return true
+    }
+    if (cartelDe !== null) {
+      cartelDe = null
+      return true
+    }
+    return false
+  }
 
   let dialogo: HTMLDivElement | undefined = $state()
   let campo: HTMLInputElement | undefined = $state()
@@ -49,6 +74,18 @@
   let proveedores = $state<Array<{ id: number; nombre: string }>>([])
   const ctl = crearAsistente({ cliente: crearClienteAsistente(api), boleta: crearClienteBoleta(api), alCambiar: (nuevo) => (e = nuevo) })
 
+  const acciones: AccionesBorrador = {
+    onVerEtiquetas: () => onVerEtiquetas(),
+    onVerImagen: (id) => (publicandoDe = id),
+    onCartel: (id) => (cartelDe = id),
+    onRevisarOferta: (id) => onIr(`#/ofertas/${id}`),
+    onRevisarCompra: (lecturaId) => onIr(`#/compras/boleta/lectura/${lecturaId}`),
+    onVerCompra: (id) => onIr(`#/compras/${id}`),
+    onLeerBoleta: () => onIr('#/compras/boleta'),
+    onVerPedido: (id) => onIr(`#/compras/reposicion/pedidos/${id}`),
+    onComprobarCompra: (id) => void ctl.comprobarCompra(id),
+  }
+
   const responde = $derived(e.fase === 'respondiendo')
   const verCupo = $derived(e.noDisponible === null && e.cupo !== null && !e.cupoCerrado && e.fase !== 'cargando')
   const textoDeCupo = $derived(e.cupo ? textoCupo(e.cupo.usados, e.cupo.total) : '')
@@ -56,6 +93,7 @@
 
   /** Enter (lo reparte la caja): con el foco en un botón del modal, lo activa; en el campo (o sin foco), envía. */
   export function confirmar(): void {
+    if (publicandoDe !== null || cartelDe !== null) return
     const activo = document.activeElement
     if (activo instanceof HTMLButtonElement && dialogo?.contains(activo)) {
       activo.click()
@@ -126,6 +164,8 @@
         onEjemplo={(t) => ctl.usarEjemplo(t)}
         {proveedores}
         adjuntoPendiente={e.adjunto ? { proveedorId: e.adjunto.proveedorId } : null}
+        compras={e.compras}
+        {acciones}
       />
       {#if e.aviso}
         <div class="flex shrink-0 flex-col px-[1.5em] pb-[0.75em]"><AvisoPie aviso={e.aviso} /></div>
@@ -148,3 +188,10 @@
     {/if}
   </div>
 </MarcoModal>
+
+{#if publicandoDe !== null}
+  <ModalPublicar ofertaId={publicandoDe} onCerrar={() => (publicandoDe = null)} />
+{/if}
+{#if cartelDe !== null}
+  <ModalCartel api={carteles} ofertaId={cartelDe} alCerrar={() => (cartelDe = null)} />
+{/if}

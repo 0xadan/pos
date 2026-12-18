@@ -206,7 +206,7 @@
   let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalMermasRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalMermaBajaRef: { confirmar(): Promise<void>; volver(): void; elegirPorCodigo(codigo: string): Promise<boolean> } | undefined = $state()
-  let modalAsistenteRef: { confirmar(): void | Promise<void> } | undefined = $state()
+  let modalAsistenteRef: { confirmar(): void | Promise<void>; volver(): boolean } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -664,7 +664,7 @@
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informeControl': return modales.cerrarInformeControl()
       case 'rentabilidad': return modales.cerrarRentabilidad()
-      case 'asistente': return modales.cerrarAsistente()
+      case 'asistente': return modalAsistenteRef?.volver() ? undefined : modales.cerrarAsistente()
       case 'mermaBaja': return modalMermaBajaRef?.volver()
       case 'mermas': return modales.cerrarMermas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
@@ -698,6 +698,12 @@
   function irAConfiguracionDesdeAsistente(): void {
     modales.cerrarAsistente()
     window.location.hash = hrefSeccionConfiguracion('opciones')
+  }
+
+  // T-PC6-09: un botón de tarjeta del Asistente cierra el modal y va a la pantalla donde se revisa (compras, ofertas).
+  function irDesdeAsistente(hash: string): void {
+    modales.cerrarAsistente()
+    window.location.hash = hash
   }
 
   async function confirmarModalActivo(): Promise<void> {
@@ -1563,7 +1569,7 @@
 {/if}
 
 {#if modales.asistenteAbierto}
-  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} />
+  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} onVerEtiquetas={() => { modales.cerrarAsistente(); modales.abrirModalEtiquetas() }} onIr={irDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}
