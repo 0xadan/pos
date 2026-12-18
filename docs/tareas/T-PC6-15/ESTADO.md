@@ -31,3 +31,4 @@
 | 2026-12-17 | Claude Code (motor claude), carril c1 | F0–F2 pantalla | Retomada en modo frontend; plan de pantalla (`02-plan-pantalla.md`) |
 | 2026-12-18 | Claude Code (motor claude), carril c1 | F2 | Abogado del diablo (CAMBIOS, 9) y delegado (CAMBIOS 7, luego APROBADO en vuelta 2); riesgo alto |
 | 2026-12-18 | Claude Code (motor claude), carril c1 | F3–F7 pantalla | Tandas 1 y 2, e2e, revisión (1 importante, corregido), cierre |
+Cierre: APROBADO (Dueño delegado, 2026-12-18)
