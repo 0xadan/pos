@@ -4,6 +4,8 @@
   // T-DIS-05, tanda 6: como el lienzo CobroCuenta (tarjeta con «Cambiar», «Paga ahora» con formato, chips «Con»,
   // teclado numérico, «✓ Queda al día.», botón «$X ✓»); lo que el lienzo no dibuja (efectivo recibido y vuelto,
   // cuenta de cobro, tarjeta Manual, receptor, nota, resumen con WhatsApp) sigue con el mismo estilo.
+  // T-DIS-12 (propuesta 0058): es el único modal de cobro de cuenta. La ficha del cliente (Gestión) lo abre con el cliente
+  // fijo (`clienteFijo`: sin «Cambiar») y le pone las teclas y la ventanita del PIN (components/clientes/ModalCobroCuenta).
   import { onMount } from 'svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -38,6 +40,8 @@
     onCobrado,
     onEnviandoChange,
     onCerrar,
+    clienteFijo = false,
+    onVerCuenta,
   }: {
     clientePreseleccionadoId?: number | null
     /** Cuentas de cobro activas (T-PC3-04: Alt+W con medio digital en modo Manual, RF-77). */
@@ -45,6 +49,10 @@
     onCobrado: (res: ResultadoCobroCC) => Promise<void> | void
     onEnviandoChange?: (enviando: boolean) => void
     onCerrar: () => void
+    /** Cobro desde la ficha de un cliente: se cobra solo a `clientePreseleccionadoId` y no se puede cambiar. */
+    clienteFijo?: boolean
+    /** «Ver cuenta» tras el 409: en la ficha ya está abierta, así que la relee en vez de navegar. */
+    onVerCuenta?: (clienteId: number | null) => void
   } = $props()
 
   const clientesApi = crearClienteClientesApi(api)
@@ -225,13 +233,14 @@
     error = null
     try {
       const lista = await clientesApi.listarDeudores(0)
-      deudores = lista
-      if (lista.length > 0) {
+      // Con el cliente fijo (ficha) solo cuenta ese cliente: si ya no debe, no se cae en otro por defecto.
+      deudores = clienteFijo ? lista.filter((d) => d.cliente.id === clientePreseleccionadoId) : lista
+      if (deudores.length > 0) {
         const pre =
           clientePreseleccionadoId !== null
-            ? lista.find((d) => d.cliente.id === clientePreseleccionadoId)
+            ? deudores.find((d) => d.cliente.id === clientePreseleccionadoId)
             : undefined
-        const inicial = pre ?? lista[0]
+        const inicial = pre ?? deudores[0]
         seleccionarDeudor(String(inicial.cliente.id))
       } else {
         clienteIdStr = ''
@@ -315,7 +324,8 @@
   function verCuenta(): void {
     const id = flujo.verCuenta()
     onCerrar()
-    if (id !== null) irA(`#/clientes/${id}`)
+    if (onVerCuenta) onVerCuenta(id)
+    else if (id !== null) irA(`#/clientes/${id}`)
   }
 
   export async function confirmar(): Promise<void> {
@@ -451,7 +461,7 @@
           deudaCentavos={deudorSeleccionado.cliente.saldoCentavos}
           {buscando}
           deshabilitado={enviando}
-          onCambiar={abrirBuscador}
+          onCambiar={clienteFijo ? undefined : abrirBuscador}
         />
       {/if}
 

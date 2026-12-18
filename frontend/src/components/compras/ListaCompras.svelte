@@ -74,6 +74,7 @@
 <CabeceraGestion titulo="Compras">
   {#snippet acciones()}
     <a class="boton-gestion" href={hrefGestion('compras', 'proveedores')}>Proveedores</a>
+    <a class="boton-gestion" href={hrefGestion('compras', 'listas')} data-testid="ir-listas-corredores-compras">Listas de corredores</a>
     <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')} data-testid="ir-reposicion">Reposición</a>
     <a class="boton-gestion" href={hrefGestion('compras', 'boleta')} data-testid="ir-leer-boleta">Leer boleta</a>
     <a class="boton-gestion-primario" href={hrefGestion('compras', 'nueva')}>+ Cargar compra</a>
