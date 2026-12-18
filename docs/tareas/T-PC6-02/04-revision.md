@@ -1,6 +1,6 @@
 # T-PC6-02 — Revisión (F4)
 
-Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento. Una ronda (riesgo alto: `revisor-pruebas` con mutaciones a mano).
+Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento, caja, disenador. Una ronda (riesgo alto: `revisor-pruebas` con mutaciones a mano).
 
 ## Ronda 1
 | Revisor | Hallazgo | Nivel | Estado |
@@ -21,3 +21,14 @@ Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento. Una ronda (r
 Mutaciones (9): devolución en la rotación, `AND estado='BORRADOR'` del envío, costos sin tilde, escape del enlace, ruta fuera de `Vedadas`, bultos → murieron. Tope acumulado → sobrevivía; corregido y verificado (muere).
 
 Sin bloqueantes ni importantes abiertos.
+
+## Pantalla (F4, 2026-12-18)
+Revisores: alcance, caja, diseñador (comparación lado a lado contra `almacen/render`, ver `comparacion.md`).
+
+| Revisor | Hallazgo | Severidad | Estado |
+| :--- | :--- | :--- | :--- |
+| alcance | Sin bloqueantes ni importantes; spec temporal sin trackear | MENOR | borrada |
+| caja | La lectura entraba al buscador mientras se enviaba (`ocupado`, modal aún no abierto) | IMPORTANTE | corregido: `modalAbierto()` incluye `ocupado` |
+| caja | Foco inicial del buscador al abrir el borrador | MENOR | sin cambio |
+| diseñador | Pie «Incluir último costo» saltaba 20 px; fecha «9/12» sin cero; «✓ Copiado» sin verde; aviso del 409 sin ✕ | IMPORTANTE (4) | corregidos |
+| diseñador | 12 diferencias de medidas e íconos | MENOR | sin cambio, listadas en `comparacion.md` |
