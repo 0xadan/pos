@@ -4,5 +4,6 @@
 - `make lint`: exit 0 (go vet, staticcheck, eslint, svelte-check 0 errores 0 avisos).
 - `make test-frontend` (Vitest, eslint, svelte-check): exit 0, incluida la prueba nueva de `etiquetasApi`.
 - Guardarraíles: 0 errores, 0 avisos.
-- `make test-e2e` no aplica: no cambia un contrato que la caja use (el motivo nuevo solo aparece en `GET /api/etiquetas`).
 - Pruebas nuevas: `TestAlta_EncolaEtiquetaProductoNuevo`, `TestAltaRapida_EncolaEtiquetaProductoNuevo`, `TestImportacion_NoEncolaEtiquetas`, `TestMigracionEtiquetaProductoNuevo_SobreBaseConDatos` y la de Vitest (RF-13, CP-74).
+- `make test-e2e` entera (el Dueño delegado pidió la suite completa, `specs_afectadas.py` dice `TODAS`): con 3 partes en paralelo y la máquina cargada (load 16) dio 4+6+6 rojos. Los que eran de esta tarea (`caracterizacion-modales` etiquetas, `carteles-cola` Lector y `productos-etiquetas` Alt+E, que contaban la cola sin la etiqueta del alta) se corrigieron con `descartarEtiquetasPendientesDe` en `ayudas.ts`. El resto no toca etiquetas (cobro, caja, mermas, publicar, backup): se repitieron esos 15 archivos y quedaron 2 rojos, uno intermitente (`caracterizacion-modales`, falla en `abrirEmparejada` y cambia de caso en cada corrida) y `configuracion-backup-drive` (alerta de «Los Cierres Z no hacen backup», de T-PC6-14, ya corregida en `main`). Con `main` adentro, las 4 specs de etiquetas, cola de carteles, modales y backup pasan: 43 passed.
+- El CI de `main` figura en rojo por `publicar.spec.ts:232`, una intermitente que en mi corrida pasó; no es de esta tarea.
