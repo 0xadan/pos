@@ -259,3 +259,19 @@ describe('api: cuerpo binario (RF-56)', () => {
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
   })
 })
+
+// RF-83 (T-PC6-09): un FormData va tal cual, sin Content-Type (el navegador pone el boundary).
+describe('api: multipart', () => {
+  it('un FormData no lleva Content-Type propio', async () => {
+    const f = fetchFalso(respuesta(200, { ok: true }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    const fd = new FormData()
+    fd.append('texto', 'hola')
+    await api.pedir('POST', '/api/asistente/mensajes', fd)
+    const [, init] = f.mock.calls[0]
+    expect(init?.body).toBe(fd)
+    const h = init?.headers as Record<string, string>
+    expect(h.Accept).toBe('application/json')
+    expect(h).not.toHaveProperty('Content-Type')
+  })
+})

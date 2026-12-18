@@ -1,7 +1,7 @@
 // T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
 import type { Compra } from './comprasApi'
-import { compraIdDeRuta, detalleProveedor, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
+import { compraIdDeRuta, detalleProveedor, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
 
 const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, pedidoId: null, items: [], ...p })
 
@@ -82,5 +82,19 @@ describe('subrutaListas (T-PC6-01, RF-17)', () => {
   it('«listas» no es el id de una compra', () => {
     expect(compraIdDeRuta(['listas'])).toBeNull()
     expect(compraIdDeRuta(['listas', 'subir'])).toBeNull()
+  })
+})
+
+describe('lecturaIdDeRuta (RF-83: #/compras/boleta/lectura/<id>)', () => {
+  it('lee el id de la subruta', () => {
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '5'])).toBe(5)
+  })
+  it('todo lo demás es null', () => {
+    expect(lecturaIdDeRuta(['boleta'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '0'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', 'x'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '5', '6'])).toBeNull()
+    expect(lecturaIdDeRuta(['nueva', 'lectura', '5'])).toBeNull()
   })
 })

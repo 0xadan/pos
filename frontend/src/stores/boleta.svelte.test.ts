@@ -9,7 +9,7 @@ import { crearApi } from '../lib/api'
 import { crearClienteBoleta } from '../lib/boletaApi'
 import { cambiarFecha, cambiarNumero, tildar } from '../lib/boleta'
 import { costoUnitarioDePack } from '../lib/dinero'
-import { boletaEnCurso, confirmarBoleta, consumirGuardada, descartarBoleta, elegirProductoBoleta, leerBoleta, listoBoleta, reintentarRevision } from './boleta.svelte'
+import { abrirLectura, boletaEnCurso, confirmarBoleta, consumirGuardada, descartarBoleta, elegirProductoBoleta, leerBoleta, listoBoleta, reintentarRevision } from './boleta.svelte'
 import { compraGuardada, olvidarCompraGuardada } from './compra.svelte'
 
 const revision = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
@@ -132,7 +132,7 @@ function compraDe(pedido: Pedido, id = 90): BoletaConfirmada {
 }
 
 function clienteCon(confirmar: (p: Pedido) => Promise<BoletaConfirmada>): ClienteBoleta & { confirmar: ReturnType<typeof vi.fn> } {
-  return { leer: vi.fn(), confirmar: vi.fn(confirmar) }
+  return { leer: vi.fn(), lectura: vi.fn(), confirmar: vi.fn(confirmar) }
 }
 
 const sinConexion = () => new ErrorApi('sin_conexion', 'Sin conexión con el sistema.', 0)
@@ -343,5 +343,40 @@ describe('confirmar la boleta (tanda 3)', () => {
     soltar()
     await a
     expect(boletaEnCurso.guardadaId).toBe(90)
+  })
+})
+
+
+describe('abrirLectura (RF-83: la compra a revisar que dejó el asistente)', () => {
+  const pendiente = () => ({ ...fixture.lectura, lectura_id: 5, leida_en: '2026-12-18T10:00:00Z', vence_en: '2026-12-19T10:00:00Z' })
+  const clienteCon = (cuerpo: unknown, estado: number) =>
+    crearClienteBoleta(crearApi({ fetch: (async () => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch }))
+
+  it('200: arma la revisión con la clave de esta lectura y guarda cuándo vence', async () => {
+    await abrirLectura(clienteCon(pendiente(), 200), 5)
+    expect(boletaEnCurso.estado).not.toBeNull()
+    expect(boletaEnCurso.lecturaId).toBe(5)
+    expect(boletaEnCurso.venceEn).toBe('2026-12-19T10:00:00Z')
+    expect(boletaEnCurso.estado?.claveSolicitud).toBe(boletaEnCurso.claveSolicitud)
+    expect(boletaEnCurso.error).toBeNull()
+  })
+  it('la misma lectura ya abierta no se vuelve a pedir ni pisa lo editado', async () => {
+    await abrirLectura(clienteCon(pendiente(), 200), 5)
+    const e = boletaEnCurso.estado
+    const cliente = { lectura: vi.fn() } as unknown as ClienteBoleta
+    await abrirLectura(cliente, 5)
+    expect(cliente.lectura).not.toHaveBeenCalled()
+    expect(boletaEnCurso.estado).toBe(e)
+  })
+  it('410: sin revisión y con el aviso de vencida', async () => {
+    await abrirLectura(clienteCon({ error: { codigo: 'boleta_vencida', mensaje: 'Pasaron más de 24 horas.' } }, 410), 5)
+    expect(boletaEnCurso.estado).toBeNull()
+    expect(boletaEnCurso.error?.codigo).toBe('boleta_vencida')
+  })
+  it('409: aviso de ya cargada con el id de la compra', async () => {
+    await abrirLectura(clienteCon({ error: { codigo: 'boleta_ya_cargada', mensaje: 'Esa boleta ya se cargó como compra.' }, compra_id: 41 }, 409), 5)
+    expect(boletaEnCurso.estado).toBeNull()
+    expect(boletaEnCurso.error?.codigo).toBe('boleta_ya_cargada')
+    expect(boletaEnCurso.error?.compraId).toBe(41)
   })
 })

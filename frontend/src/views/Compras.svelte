@@ -25,7 +25,7 @@
   import { crearClienteReposicion } from '../lib/reposicionApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
   import { compraEnCurso, olvidarCompraGuardada, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
-  import { compraIdDeRuta, subrutaListas } from '../lib/comprasVista'
+  import { compraIdDeRuta, lecturaIdDeRuta, subrutaListas } from '../lib/comprasVista'
   import { pestanaDe } from '../lib/gestion'
   import { ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -154,6 +154,7 @@
     {eanApi}
     {etiquetasApi}
     alAbrirAlta={() => void cargarListas()}
+    lecturaId={lecturaIdDeRuta(ruta.partes)}
   />
 {:else if pestana === 'reposicion'}
   <Reposicion bind:this={reposicion} {reposicionApi} {productosApi} proveedores={proveedores} />

@@ -2,12 +2,13 @@
 // El backend manda los textos de aviso, el cupo y los importes ya formateados: acá solo se decide la FORMA
 // (tono, nombre corto de cada función, tabla de datos). Nunca se recalcula un importe ni se usa parseFloat.
 import { ErrorApi } from './api'
+import { validarFotoLocal } from './boletaVista'
 
 export const MENSAJE_SIN_CONEXION_IA = 'No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.'
 export const MENSAJE_ALGO_FALLO = 'Algo falló. Probá de nuevo.'
 export const MAX_LETRAS_CONSULTA = 1000
 
-/** Las 11 funciones de la decisión 5 del Dueño; el resto (borradores, cartel) muestra solo su nombre real. */
+/** Las 11 de lectura (decisión 5 de T-PC5-10) y las 5 de borrador (decisión 1 de T-PC6-09); el resto muestra solo su nombre real. */
 export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   ventas_resumen: 'Ventas del período',
   productos_mas_vendidos: 'Más vendidos',
@@ -20,6 +21,11 @@ export const NOMBRES_FUNCION: Readonly<Record<string, string>> = {
   rentabilidad: 'Rentabilidad',
   compras_resumen: 'Compras',
   comparar_costos: 'Comparar costos',
+  encolar_etiquetas: 'Poner etiquetas',
+  proponer_oferta: 'Armar oferta',
+  armar_cartel: 'Cartel',
+  cargar_boleta: 'Leer boleta',
+  armar_reposicion: 'Armar pedido',
 }
 
 /** Nombre corto de una función, o null si no está en la tabla. */
@@ -31,8 +37,8 @@ export function nombreCorto(herramienta: string): string | null {
 export const EJEMPLOS: readonly string[] = [
   '¿Qué fue lo más vendido esta semana?',
   '¿Cuánto vendí ayer?',
-  '¿Qué etiquetas faltan imprimir?',
-  '¿Cuánto gané este mes?',
+  'Poné las etiquetas de las gaseosas',
+  'Armá el pedido de Distribuidora Sur',
 ]
 
 export type TonoPaso = 'exito' | 'error' | 'aviso'
@@ -56,6 +62,13 @@ export interface PasoAsistente {
   resultado: unknown
   filas: number
   recortado: boolean
+}
+
+/** El motivo de un paso que falló (`{error: texto}` del backend), para ponerlo bajo el nombre. Solo texto. */
+export function motivoDelPaso(p: Pick<PasoAsistente, 'estado' | 'resultado'>): string | null {
+  if (p.estado !== 'ERROR' || typeof p.resultado !== 'object' || p.resultado === null) return null
+  const e = (p.resultado as Record<string, unknown>).error
+  return typeof e === 'string' && e.trim() !== '' ? e : null
 }
 
 /** «Ver datos» solo con el paso bien y filas. */
@@ -171,6 +184,30 @@ export function etiquetaUso(n: number): string {
   return n === 1 ? 'Usó 1 consulta' : `Usó ${n} consultas`
 }
 
+/** «Vence en 23 h 58 min» (enteros; ya vencida, «Venció»). `ahora` se inyecta en pruebas. */
+export function textoVenceEn(venceEn: string, ahora: Date = new Date()): string {
+  const t = Date.parse(venceEn)
+  if (Number.isNaN(t)) return ''
+  const min = Math.floor((t - ahora.getTime()) / 60000)
+  if (min <= 0) return 'Venció'
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return h === 0 ? `Vence en ${m} min` : `Vence en ${h} h ${m} min`
+}
+
+/** «2,4 MB» o «320 KB», con enteros (1 MB = 1.048.576 bytes; un decimal, redondeado). */
+export function textoPeso(bytes: number): string {
+  const MB = 1024 * 1024
+  if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const decimas = Math.floor((bytes * 10 + MB / 2) / MB)
+  return `${Math.floor(decimas / 10)},${decimas % 10} MB`
+}
+
+/** Misma regla que «Leer boleta» (RF-72): null si la foto sirve, o el texto del backend. */
+export function validarAdjunto(f: { type: string; size: number }): string | null {
+  return validarFotoLocal(f)
+}
+
 const HORA_AR = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 const DIA_AR = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
 
@@ -238,6 +275,9 @@ export function avisoDeError(e: unknown): ResultadoError {
       return { tipo: 'aviso', aviso: { tono: 'azul', texto: e.message }, ocupado: true }
     case 'datos_invalidos':
       return { tipo: 'aviso', aviso: { tono: 'rojo', texto: e.message }, bordeRojo: true }
+    case 'boleta_invalida':
+    case 'boleta_muy_grande':
+    case 'padre_inactivo':
     case 'conversacion_no_existe':
       return { tipo: 'aviso', aviso: { tono: 'rojo', texto: e.message } }
     case 'dueno_sin_verificar':
@@ -255,4 +295,17 @@ export function avisoDeError(e: unknown): ResultadoError {
     default:
       return { tipo: 'aviso', aviso: { tono: 'rojo', texto: MENSAJE_ALGO_FALLO } }
   }
+}
+
+/** Lo que hace cada botón de las tarjetas de borrador (RF-83): los pone quien abre el asistente. */
+export interface AccionesBorrador {
+  onVerEtiquetas: () => void
+  onVerImagen: (ofertaId: number) => void
+  onCartel: (ofertaId: number) => void
+  onRevisarOferta: (ofertaId: number) => void
+  onRevisarCompra: (lecturaId: number) => void
+  onVerCompra: (compraId: number) => void
+  onLeerBoleta: () => void
+  onVerPedido: (pedidoId: number) => void
+  onComprobarCompra: (lecturaId: number) => void
 }

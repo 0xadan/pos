@@ -18,7 +18,8 @@ import (
 // clave. Cuenta las llamadas y guarda lo que recibió (nunca la clave).
 //
 // Con palabras clave, un pedido de cambio («subí 10% el aceite») se contesta
-// con texto y ninguna función: el asistente solo consulta (RN-24).
+// con texto y ninguna función (RN-24). Lo único de borrador que entiende es
+// «cargala» / «carga la boleta» (cargar_boleta sin argumentos, RF-83).
 type Conversador struct {
 	// Error, si no es nil, es lo que devuelve cada llamada.
 	Error error
@@ -133,6 +134,8 @@ func porPalabras(p dominio.PedidoTurno, hoy time.Time) dominio.RespuestaTurno {
 		return llamar(dominio.HerrProductosMasVendidos, map[string]any{"dias": int64(7), "limite": int64(10)})
 	case contiene(q, "rentabilidad", "ganancia"):
 		return llamar(dominio.HerrRentabilidad, rango())
+	case contiene(q, "cargala", "carga la boleta"):
+		return llamar(dominio.FuncCargarBoleta, map[string]any{})
 	case contiene(q, "compra"):
 		return llamar(dominio.HerrComprasResumen, rango())
 	case contiene(q, "venta", "vendi", "facturacion"):
