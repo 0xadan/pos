@@ -32,7 +32,7 @@
     modelosApi?: ClienteModelosEtiqueta
     /** El botón «Modelos» es solo del Dueño. */
     esDueno?: boolean
-    /** «Modelos»: abre la administración (la conecta la tanda 4). */
+    /** «Modelos»: abre la administración (solo el Dueño). */
     onModelos?: () => void
   }
   let {
@@ -92,6 +92,13 @@
     } catch {
       modelos = []
     }
+  }
+
+  /** Vuelve a leer los modelos (al volver de «Modelos»: puede haber uno nuevo, otro predeterminado o uno de baja). */
+  export async function recargarModelos(): Promise<void> {
+    const antes = modeloId
+    await cargarModelos()
+    if (!modelos.some((m) => m.id === antes)) modeloId = (modelos.find((m) => m.predeterminado) ?? clasica)?.id ?? 0
   }
 
   function elegirModelo(id: number): void {

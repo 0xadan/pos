@@ -11,6 +11,7 @@
   import { operador } from '../../stores/operador.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import ColaEtiquetas from './ColaEtiquetas.svelte'
+  import ModelosEtiqueta from './ModelosEtiqueta.svelte'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
@@ -24,6 +25,10 @@
   let cola = $state<ReturnType<typeof ColaEtiquetas>>()
   let nTildadas = $state(0)
   let ocupada = $state(false)
+  // «Modelos» (RF-15, T-PC6-21; solo el Dueño): sus modales van encima; la lectura se ignora con error (lo decide
+  // Productos: hay otro diálogo abierto) y Esc cierra de a un modal.
+  let modelosAbierto = $state(false)
+  let modelosRef = $state<ReturnType<typeof ModelosEtiqueta>>()
 
   export async function agregarCodigo(c: string): Promise<void> {
     await cola?.agregarCodigo(c)
@@ -35,8 +40,15 @@
     if (teclaUsada(ev) || ev.repeat) return
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
-      onCerrar()
+      if (modelosAbierto) modelosRef?.volver()
+      else onCerrar()
     }
+  }
+
+  function cerrarModelos(): void {
+    modelosAbierto = false
+    void cola?.recargarModelos()
+    void tick().then(() => cola?.enfocarCampo())
   }
 
   onMount(() => {
@@ -54,7 +66,7 @@
   tamano="h-[35em] max-w-[51.25em]"
   testid="modal-etiquetas-gestion"
 >
-  <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
+  <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} onModelos={() => (modelosAbierto = true)} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
   {#snippet pie()}
     <button type="button" class="boton-secundario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.quitarTildadas()}>Quitar de la lista</button>
     <button type="button" class="boton-primario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.imprimirTildadas()}
@@ -62,3 +74,6 @@
     >
   {/snippet}
 </MarcoModal>
+{#if esDueno && modelosAbierto}
+  <ModelosEtiqueta bind:this={modelosRef} {modelosApi} onVolver={cerrarModelos} />
+{/if}

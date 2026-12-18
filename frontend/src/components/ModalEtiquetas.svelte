@@ -19,6 +19,7 @@
   import Segmentado from './marco/Segmentado.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ColaEtiquetas from './productos/ColaEtiquetas.svelte'
+  import ModelosEtiqueta from './productos/ModelosEtiqueta.svelte'
 
   let { onCerrar }: { onCerrar: () => void } = $props()
 
@@ -33,8 +34,13 @@
         confirmarEnter(): Promise<void>
         quitarTildadas(): Promise<void>
         imprimirTildadas(): Promise<void>
+        recargarModelos(): Promise<void>
       }
     | undefined = $state()
+  // «Modelos» (RF-15, T-PC6-21; solo el Dueño): mientras está abierto, la lectura se ignora con sonido de error, Enter
+  // y Esc son del modal de modelos y Supr no descarta etiquetas (RN-15, modales).
+  let modelosAbierto = $state(false)
+  let modelosRef: { volver(): boolean; confirmar(): void } | undefined = $state()
   let nTildadas = $state(0)
   let ocupada = $state(false)
 
@@ -47,13 +53,17 @@
 
   /** Devuelve false si la lectura se ignoró (pestaña Carteles): la caja hace sonar el error (RN-15). */
   export async function agregarCodigo(c: string): Promise<boolean> {
-    if (!enEtiquetas) return false
+    if (!enEtiquetas || modelosAbierto) return false
     await cola?.agregarCodigo(c)
     cola?.enfocarCampo()
     return true
   }
 
   export async function confirmar(): Promise<void> {
+    if (modelosAbierto) {
+      modelosRef?.confirmar()
+      return
+    }
     if (!enEtiquetas) {
       // En «Carteles» Enter activa el botón enfocado (pestaña, chip, Reintentar, Descartar), como el espacio.
       const f = document.activeElement
@@ -65,13 +75,24 @@
   }
 
   export async function descartarEnFoco(): Promise<void> {
-    if (!enEtiquetas) return
+    if (!enEtiquetas || modelosAbierto) return
     await cola?.descartarEnFoco()
+  }
+
+  /** Esc o Alt+V: con «Modelos» abierto lo cierra de a un modal; devuelve true si usó la tecla. */
+  export function volver(): boolean {
+    return modelosAbierto ? (modelosRef?.volver() ?? false) : false
+  }
+
+  function cerrarModelos(): void {
+    modelosAbierto = false
+    void cola?.recargarModelos()
+    void tick().then(() => cola?.enfocarCampo())
   }
 
   /** En «Carteles» no hay campo de código: Supr no descarta etiquetas (devuelve false). */
   export function campoVacio(): boolean {
-    return enEtiquetas ? (cola?.campoVacio() ?? true) : false
+    return enEtiquetas && !modelosAbierto ? (cola?.campoVacio() ?? true) : false
   }
 
   function elegirPestana(p: 'etiquetas' | 'carteles'): void {
@@ -124,7 +145,7 @@
     <Segmentado opciones={pestanas} elegido={pestana} etiqueta="Etiquetas o carteles" testid="pestanas-etiquetas" onElegir={elegirPestana} />
   {/if}
   <div class={enEtiquetas ? 'contents' : 'hidden'}>
-    <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
+    <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} onModelos={() => (modelosAbierto = true)} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
   </div>
   {#if esDueno}
     <div class={enEtiquetas ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
@@ -132,3 +153,6 @@
     </div>
   {/if}
 </MarcoModal>
+{#if esDueno && modelosAbierto}
+  <ModelosEtiqueta bind:this={modelosRef} {modelosApi} onVolver={cerrarModelos} />
+{/if}
