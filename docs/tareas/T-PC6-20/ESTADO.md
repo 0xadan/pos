@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | frontend (nivel 4); tarea nueva: backend + pantalla (como `completo`) |
 | Riesgo | alto (dinero + migración) |
-| Diseño | para aprobar (Dueño delegado; bocetos en ../pos-rediseno/bocetos/T-PC6-20/, diseno.md). Tanda 4 espera la aprobación |
+| Diseño | aprobado (Dueño delegado, 2026-12-18): 20 dibujos; alta rápida fuera. Condiciones: una sola pieza de selector con medidas del canon; Guardar del proveedor queda activo con error; mensaje «Los otros impuestos van de 0 a 100 %.» (diseno.md, respuestas 1-5) |
 | Revisores previstos | alcance, dinero, datos, caja, pruebas |
 
 ## Preguntas abiertas
