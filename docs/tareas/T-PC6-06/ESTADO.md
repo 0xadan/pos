@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla: F3 tanda 1 hecha; espera T-PC6-05 para la tanda 2 |
-| Próximo paso | Tanda 2 cuando T-PC6-05 esté en main: colgar `PanelAuditoria` de `PanelControl` (pestaña «Auditoría» primera y por defecto; `PESTANAS_CONTROL` va por datos), e2e HU-15 + 403 del Cajero, comparación lado a lado (11 estados), F4 revisores (alcance, caja, seguridad, disenador), F5, cierre |
+| Fase actual | F7 — cerrada |
+| Próximo paso | ninguno |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -39,3 +39,5 @@
 - Bloqueada: `espera T-PC6-05: la página Control (views/PanelControl.svelte, lib/panelControl.ts, ruta y ítem «Control») que arma c2 en tarea/T-PC6-05-pantalla`. La zona `pantalla-panel-control` se toma recién en la tanda 2.
 - 2026-12-18 · Retomada en c1 (motor claude): la pantalla de T-PC6-05 (`PanelControl`) sigue sin estar en main (en tarea/T-PC6-05-pantalla, c2, tandas 1–3 hechas); en main solo está su backend, por eso la cola me la devolvió. Sin dónde colgar la pestaña: bloqueada otra vez (sin nombrar el ID, para que no se destrabe sola con el backend). Quien integre T-PC6-05-pantalla destraba con `cola.py desbloquear T-PC6-06`; la tanda 2 arranca con `git merge main` en esta rama.
 - 2026-12-18 · Retomada otra vez en c1 (motor claude): la pantalla de Control de c2 sigue sin integrarse (en `tarea/T-PC6-05-pantalla`, tandas 1–3 hechas). Sin cambios de código; bloqueada de nuevo. Quien integre esa pantalla destraba con `cola.py desbloquear T-PC6-06`; la tanda 2 arranca con `git merge main` en esta rama.
+
+- 2026-12-18 · Pantalla cerrada (c2, motor claude): pestaña colgada de `PanelControl` (abre por defecto; pestañas iguales), e2e `auditoria.spec.ts` (5) y `auditoria-diseno.spec.ts` (11 estados), comparación en `diseno-comparacion.md`. Revisaron: alcance, caja, seguridad, diseñador (sin bloqueantes). make test y lint verdes; e2e 28/28 de las specs afectadas. La e2e simula la devolución de Ana con page.route y prueba el 403 por API. Menores sin hacer: 403 en «Ver más», testid `auditoria-error` repetido, rótulos dudosos del catálogo.

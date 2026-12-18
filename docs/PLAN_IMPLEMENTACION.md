@@ -257,7 +257,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
 - [x] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
   *Acepta:* parte de precio desactualizado de HU-15.
-- [ ] **T-PC6-06 Tablero de auditoría.** RF-46.
+- [x] **T-PC6-06 Tablero de auditoría.** RF-46.
   *Acepta:* parte de auditoría de HU-15.
   Depende de T-PC6-05.
 > **T-PC6-07 (Payway integrado) se sacó del alcance** (decisión del Dueño, 2026-12-15; propuesta 0039). Las tarjetas van por Point o por el modo Manual, que ya están.

@@ -1,6 +1,6 @@
 # Revisión — T-PC6-06 Tablero de auditoría
 
-Revisores: alcance, datos, seguridad
+Revisores: alcance, datos, seguridad, caja
 
 Ronda 1 (2026-12-16), sobre `git diff 5b4bf5e..414df62`. Sin BLOQUEANTES. Sin IMPORTANTES de código.
 
@@ -18,3 +18,6 @@ Ronda 1 (2026-12-16), sobre `git diff 5b4bf5e..414df62`. Sin BLOQUEANTES. Sin IM
 - MENOR 2 («no hay prueba de contenido sensible»): **no aplica** — `TestConsultar_DetalleRedactado` (`shared/auditoria/consulta_test.go:258`) inserta una fila cruda con `pin`, `token` y `clave` anidados y comprueba la redacción; `TestHTTPAuditoria_Contrato` y la prueba de filtros verifican que no sale `pin`/`hash`.
 - MENOR 3: `usuario_id` inexistente devuelve lista vacía (inocuo; el contrato lo admite).
 - **Conclusión pedida por el Dueño delegado (datos personales en los `Detalle`):** revisadas las 54 acciones auditadas. Ninguna escribe DNI ni documento del receptor, nombre ni domicilio de clientes, tokens, certificados, claves ni frases. Salen CUIT y razón social propios, ids de Mercado Pago, lote y cupón, montos e ids. Nada que no deba ver el Dueño en `127.0.0.1`. Regla anotada en `02-plan.md`: un `Detalle` nuevo no incluye documento ni domicilio del receptor ni datos de terceros (la redacción por clave no los frena).
+
+## Pantalla (2026-12-18)
+Revisores: alcance, caja, seguridad, diseñador. Sin bloqueantes ni importantes abiertos; el importante del diseñador (pestañas de ancho distinto) se corrigió; CHANGELOG y ESTADO al día.

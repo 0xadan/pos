@@ -93,7 +93,7 @@
 
 <AvisosPagos />
 
-<PestanasConciliacion opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Control" testid="pestana-control" />
+<PestanasConciliacion opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Control" testid="pestana-control" iguales />
 
 {#if pestana === 'auditoria'}
   <PanelAuditoria alError={() => audio.error()} />
