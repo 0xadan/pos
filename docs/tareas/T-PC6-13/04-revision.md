@@ -26,3 +26,6 @@ Pendiente que pidió la auditoría (PC-5 H3): revisión de T-PC5-05 y T-PC5-07 �
 
 ## Revisión pendiente de T-PC5-05 y T-PC5-07 (PC-5 H3)
 `revisor-seguridad` y `revisor-datos` sobre el código de hoy: **sin BLOQUEANTE ni IMPORTANTE**. Menores anotados (no se tocan): `VisorQR` expone `venta_id` al visor (`pos/servicio/seguidor_qr.go:35`); mermas sin `LOG_AUDITORIA` (RN-21 no las lista; la tabla guarda quién y cuándo); `usuarioDeNota` cae al Dueño sin operador (ruta solo del Dueño); `merma_consumo.dispositivo_id` admite NULL aunque el servicio lo exige; trigger `_sin_reemplazo` y suma sin chequeo de desborde (inalcanzable).
+
+## Pantalla (2026-12-17, carril c3, claude)
+Revisores: alcance, datos, dinero, pagos, fiscal, seguridad, pruebas · pantalla: alcance (sin bloqueantes ni importantes; menores: la e2e de conciliación no comprueba el destino de «Revisar»). Cierre: Dueño delegado APROBADO.
