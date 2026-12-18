@@ -427,8 +427,12 @@ func (s *Servicio) imprimirPrueba(ctx context.Context, svg []byte, paraPesables 
 	h := sha256.New()
 	h.Write(bytes.TrimSpace(svg))
 	h.Write([]byte("\x1f" + strconv.FormatInt(productoID, 10) + "\x1f" + version))
-	huella := hex.EncodeToString(h.Sum(nil))
+	return s.imprimirPruebaMapa(ctx, hex.EncodeToString(h.Sum(nil)), mapa, "producto", productoID)
+}
 
+// imprimirPruebaMapa imprime una prueba (de etiqueta o de cartel) fuera de la cola, con la ventana de 10 s
+// por huella para que un doble clic no imprima dos veces. queID solo va al registro.
+func (s *Servicio) imprimirPruebaMapa(ctx context.Context, huella string, mapa *raster.Mapa, que string, queID int64) (ResultadoPrueba, error) {
 	s.muEtiq.Lock()
 	defer s.muEtiq.Unlock()
 	ahora := s.ahora()
@@ -450,7 +454,7 @@ func (s *Servicio) imprimirPrueba(ctx context.Context, svg []byte, paraPesables 
 		return ResultadoPrueba{Mensaje: mensajePruebaCaida}, nil
 	}
 	if err := s.impEtiq.ImprimirImagen(ctx, mapa); err != nil {
-		slog.Warn("etiquetas: falló la prueba de un modelo", "producto", productoID, "error", err)
+		slog.Warn("etiquetas: falló la prueba de un modelo", que, queID, "error", err)
 		return ResultadoPrueba{Mensaje: mensajePruebaCaida}, nil
 	}
 	s.muPrueba.Lock()

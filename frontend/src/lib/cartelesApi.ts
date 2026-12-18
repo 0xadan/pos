@@ -78,6 +78,8 @@ export type EstadoCartel = 'PENDIENTE' | 'IMPRESA' | 'DESCARTADA'
 export interface Cartel {
   id: number
   oferta_id: number | null
+  /** Modelo de cartel subido por el Dueño (T-DIS-14); null con los modelos fijos. */
+  modelo_cartel_id?: number | null
   version: string
   descripcion: string
   copias: number
@@ -94,6 +96,8 @@ export interface OpcionesImprimir {
   /** Ausente = la «Lista de ofertas» (la version es la de `vigentes()`). */
   ofertaId?: number
   version: string
+  /** Modelo de cartel subido por el Dueño (T-DIS-14, ADR 0078): solo con una oferta. */
+  modeloId?: number
 }
 
 export interface ImagenPdf {
@@ -140,6 +144,7 @@ export function crearClienteCarteles(api: Api, fetchFn: typeof fetch): ClienteCa
       const q = new URLSearchParams({ copias: String(o.copias) })
       if (o.ofertaId !== undefined) q.set('oferta_id', String(o.ofertaId))
       q.set('version', o.version)
+      if (o.modeloId !== undefined) q.set('modelo_id', String(o.modeloId))
       const b = await pedirCrudo(fetchFn, 'POST', `/api/carteles/imprimir?${q.toString()}`, png, 'image/png')
       return JSON.parse(await b.text()) as Cartel
     },

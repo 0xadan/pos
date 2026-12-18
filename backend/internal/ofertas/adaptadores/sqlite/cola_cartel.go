@@ -16,17 +16,17 @@ import (
 var _ servicio.RepositorioCartel = (*Repositorio)(nil)
 
 // columnasCartel no trae la imagen (salvo en LeerCartel): una cola de 20 carteles pesa hasta 20 MiB.
-const columnasCartel = `id, oferta_id, version, descripcion, copias, alto_px, huella, estado, intento_en, impresa_en, created_at, updated_at`
+const columnasCartel = `id, oferta_id, modelo_cartel_id, version, descripcion, copias, alto_px, huella, estado, intento_en, impresa_en, created_at, updated_at`
 
 func leerCartel(f interface{ Scan(...any) error }, conImagen bool) (servicio.FilaCartel, error) {
 	var (
 		c                  servicio.FilaCartel
-		oferta             sql.NullInt64
+		oferta, modelo     sql.NullInt64
 		intento, impresa   sql.NullString
 		creado, modificado string
 		imagen             []byte
 	)
-	dest := []any{&c.ID, &oferta, &c.Version, &c.Descripcion, &c.Copias, &c.AltoPx, &c.Huella, &c.Estado, &intento, &impresa, &creado, &modificado}
+	dest := []any{&c.ID, &oferta, &modelo, &c.Version, &c.Descripcion, &c.Copias, &c.AltoPx, &c.Huella, &c.Estado, &intento, &impresa, &creado, &modificado}
 	if conImagen {
 		dest = append(dest, &imagen)
 	}
@@ -36,6 +36,10 @@ func leerCartel(f interface{ Scan(...any) error }, conImagen bool) (servicio.Fil
 	if oferta.Valid {
 		v := oferta.Int64
 		c.OfertaID = &v
+	}
+	if modelo.Valid {
+		v := modelo.Int64
+		c.ModeloCartelID = &v
 	}
 	var err error
 	if intento.Valid {
@@ -64,13 +68,16 @@ func leerCartel(f interface{ Scan(...any) error }, conImagen bool) (servicio.Fil
 
 // InsertarCartel agrega un cartel PENDIENTE con su imagen. El trigger de la base también rechaza el 21.º.
 func (*Repositorio) InsertarCartel(ctx context.Context, q db.Ejecutor, f servicio.NuevaFilaCartel, ahora time.Time) (int64, error) {
-	var oferta any
+	var oferta, modelo any
 	if f.OfertaID != nil {
 		oferta = *f.OfertaID
 	}
+	if f.ModeloCartelID != nil {
+		modelo = *f.ModeloCartelID
+	}
 	t := db.Fecha(ahora)
-	res, err := q.ExecContext(ctx, `INSERT INTO cola_cartel (oferta_id, version, descripcion, copias, alto_px, huella, imagen_png, estado, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?)`, oferta, f.Version, f.Descripcion, f.Copias, f.AltoPx, f.Huella, f.Imagen, t, t)
+	res, err := q.ExecContext(ctx, `INSERT INTO cola_cartel (oferta_id, modelo_cartel_id, version, descripcion, copias, alto_px, huella, imagen_png, estado, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?)`, oferta, modelo, f.Version, f.Descripcion, f.Copias, f.AltoPx, f.Huella, f.Imagen, t, t)
 	if err != nil {
 		if strings.Contains(err.Error(), "hay 20 pendientes") {
 			return 0, dominio.NuevoError(dominio.CodigoColaLlena, "Hay 20 carteles en la cola. Imprimí o descartá alguno.")

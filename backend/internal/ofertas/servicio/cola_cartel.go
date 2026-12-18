@@ -44,30 +44,33 @@ type ImpresoraCarteles interface {
 
 // FilaCartel es una fila de cola_cartel. Imagen solo viene al leer una por id (y solo si está PENDIENTE).
 type FilaCartel struct {
-	ID          int64
-	OfertaID    *int64
-	Version     string
-	Descripcion string
-	Copias      int
-	AltoPx      int
-	Huella      string
-	Imagen      []byte
-	Estado      string
-	IntentoEn   *time.Time
-	ImpresaEn   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID       int64
+	OfertaID *int64
+	// ModeloCartelID es el modelo subido por el Dueño (nil = modelo fijo; T-DIS-14, ADR 0078).
+	ModeloCartelID *int64
+	Version        string
+	Descripcion    string
+	Copias         int
+	AltoPx         int
+	Huella         string
+	Imagen         []byte
+	Estado         string
+	IntentoEn      *time.Time
+	ImpresaEn      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // NuevaFilaCartel es lo que se inserta: nace PENDIENTE y con imagen.
 type NuevaFilaCartel struct {
-	OfertaID    *int64
-	Version     string
-	Descripcion string
-	Copias      int
-	AltoPx      int
-	Huella      string
-	Imagen      []byte
+	OfertaID       *int64
+	ModeloCartelID *int64
+	Version        string
+	Descripcion    string
+	Copias         int
+	AltoPx         int
+	Huella         string
+	Imagen         []byte
 }
 
 // RepositorioCartel persiste cola_cartel. Todo corre en el ejecutor de quien llama.
@@ -92,6 +95,7 @@ type RepositorioCartel interface {
 type Cartel struct {
 	ID               int64
 	OfertaID         *int64
+	ModeloCartelID   *int64
 	Version          string
 	Descripcion      string
 	Copias           int
@@ -109,11 +113,25 @@ type ResultadoCartel struct {
 	Creado bool
 }
 
+// ModelosCartel dice si un modelo de cartel subido por el Dueño se puede usar (T-DIS-14, RF-16, ADR 0078). Real:
+// el módulo catálogo (ofertas/adaptadores/catalogo). Devuelve el alto del modelo (la imagen mide 576 × alto) o
+// un *dominio.Error de ofertas: no_existe o modelo_de_baja.
+type ModelosCartel interface {
+	AltoModeloCartel(ctx context.Context, id int64) (int, error)
+}
+
 // colaCartel es el estado de la cola dentro del Servicio: el candado (un cartel por vez, solo entre carteles).
 type colaCartel struct {
-	mu   sync.Mutex
-	repo RepositorioCartel
-	imp  ImpresoraCarteles
+	mu      sync.Mutex
+	repo    RepositorioCartel
+	imp     ImpresoraCarteles
+	modelos ModelosCartel // nil = sin modelos subidos
+}
+
+// ConModelosCartel cablea los modelos de cartel del Dueño (T-DIS-14).
+func (s *Servicio) ConModelosCartel(m ModelosCartel) *Servicio {
+	s.cola.modelos = m
+	return s
 }
 
 // ConCarteles cablea la cola de carteles y su impresora.
@@ -125,7 +143,7 @@ func (s *Servicio) ConCarteles(repo RepositorioCartel, imp ImpresoraCarteles) *S
 var errSinCola = errors.New("ofertas: cola de carteles sin cablear")
 
 func aCartel(f FilaCartel) Cartel {
-	return Cartel{ID: f.ID, OfertaID: f.OfertaID, Version: f.Version, Descripcion: f.Descripcion, Copias: f.Copias,
+	return Cartel{ID: f.ID, OfertaID: f.OfertaID, ModeloCartelID: f.ModeloCartelID, Version: f.Version, Descripcion: f.Descripcion, Copias: f.Copias,
 		AltoPx: f.AltoPx, Estado: f.Estado, PuedeHaberSalido: f.Estado == CartelPendiente && f.IntentoEn != nil,
 		ImpresaEn: f.ImpresaEn, CreatedAt: f.CreatedAt}
 }
@@ -163,6 +181,20 @@ func ErrorImagen(err error) error {
 // ComprobarVersion verifica que la oferta (o la lista de vigentes, con ofertaID nil) siga como la vio la
 // pantalla: imprimible (ACTIVA y no vencida; desde futuro sí) y con la misma versión. Devuelve la descripción.
 func (s *Servicio) ComprobarVersion(ctx context.Context, ofertaID *int64, version string) (string, error) {
+	return s.comprobarCartel(ctx, ofertaID, nil, version)
+}
+
+// comprobarCartel es ComprobarVersion con el modelo subido: la versión de un cartel con modelo es la de la oferta
+// combinada con el modelo (dominio.VersionConModelo, ADR 0078), y el modelo tiene que seguir activo.
+func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int64, version string) (string, error) {
+	if modeloID != nil {
+		if ofertaID == nil {
+			return "", dominio.DatosInvalidos("Un modelo propio se usa con una oferta, no con la lista.")
+		}
+		if _, err := s.altoModelo(ctx, *modeloID); err != nil {
+			return "", err
+		}
+	}
 	if ofertaID == nil {
 		lote, err := s.CartelesVigentes(ctx)
 		if err != nil {
@@ -184,7 +216,11 @@ func (s *Servicio) ComprobarVersion(ctx context.Context, ofertaID *int64, versio
 	if err != nil {
 		return "", err
 	}
-	if p.Version != version {
+	esperada := p.Version
+	if modeloID != nil {
+		esperada = dominio.VersionConModelo(p.Version, *modeloID)
+	}
+	if esperada != version {
 		return "", errDesactualizado()
 	}
 	d := []rune(o.Titulo)
@@ -197,6 +233,21 @@ func (s *Servicio) ComprobarVersion(ctx context.Context, ofertaID *int64, versio
 // EncolarEImprimir valida la imagen y la versión, la guarda en la cola y la manda a la Epson, copia por copia.
 // Si la impresora falla, el cartel queda PENDIENTE (Mensaje avisa). Sin reintento automático ni pulso de cajón.
 func (s *Servicio) EncolarEImprimir(ctx context.Context, png []byte, copias int, ofertaID *int64, version string) (ResultadoCartel, error) {
+	return s.EncolarEImprimirConModelo(ctx, png, copias, ofertaID, nil, version)
+}
+
+// altoModelo pregunta por un modelo subido; sin modelos cableados, no existe.
+func (s *Servicio) altoModelo(ctx context.Context, id int64) (int, error) {
+	if s.cola.modelos == nil {
+		return 0, dominio.NuevoError(dominio.CodigoNoExiste, "Ese modelo de cartel no existe.")
+	}
+	return s.cola.modelos.AltoModeloCartel(ctx, id)
+}
+
+// EncolarEImprimirConModelo es EncolarEImprimir con un modelo subido por el Dueño (T-DIS-14, ADR 0078; nil = modelo
+// fijo). version es la de las partes de la oferta, como siempre; el cartel se guarda con la versión combinada con el
+// modelo y con el modelo, y la imagen tiene que medir 576 × el alto del modelo.
+func (s *Servicio) EncolarEImprimirConModelo(ctx context.Context, png []byte, copias int, ofertaID, modeloID *int64, version string) (ResultadoCartel, error) {
 	if s.cola.repo == nil || s.cola.imp == nil {
 		return ResultadoCartel{}, errSinCola
 	}
@@ -210,9 +261,22 @@ func (s *Servicio) EncolarEImprimir(ctx context.Context, png []byte, copias int,
 	if err != nil {
 		return ResultadoCartel{}, ErrorImagen(err)
 	}
+	if modeloID != nil {
+		if ofertaID == nil {
+			return ResultadoCartel{}, dominio.DatosInvalidos("Un modelo propio se usa con una oferta, no con la lista.")
+		}
+		alto, err := s.altoModelo(ctx, *modeloID)
+		if err != nil {
+			return ResultadoCartel{}, err
+		}
+		if mapa.Alto != alto {
+			return ResultadoCartel{}, dominio.NuevoError(dominio.CodigoImagenInvalida, "La imagen no tiene el tamaño del modelo.")
+		}
+		version = dominio.VersionConModelo(version, *modeloID)
+	}
 	s.cola.mu.Lock()
 	defer s.cola.mu.Unlock()
-	desc, err := s.ComprobarVersion(ctx, ofertaID, version)
+	desc, err := s.comprobarCartel(ctx, ofertaID, modeloID, version)
 	if err != nil {
 		return ResultadoCartel{}, err
 	}
@@ -246,7 +310,7 @@ func (s *Servicio) EncolarEImprimir(ctx context.Context, png []byte, copias int,
 		if n >= MaxPendientesCola {
 			return errColaLlena()
 		}
-		id, err := repo.InsertarCartel(ctx, tx, NuevaFilaCartel{OfertaID: ofertaID, Version: version, Descripcion: desc,
+		id, err := repo.InsertarCartel(ctx, tx, NuevaFilaCartel{OfertaID: ofertaID, ModeloCartelID: modeloID, Version: version, Descripcion: desc,
 			Copias: copias, AltoPx: mapa.Alto, Huella: huella, Imagen: png}, ahora)
 		if err != nil {
 			return err
@@ -333,7 +397,7 @@ func (s *Servicio) ReintentarCartel(ctx context.Context, id int64) (Cartel, erro
 	if f.Estado != CartelPendiente {
 		return Cartel{}, errCartelNoPendiente()
 	}
-	if _, err := s.ComprobarVersion(ctx, f.OfertaID, f.Version); err != nil {
+	if _, err := s.comprobarCartel(ctx, f.OfertaID, f.ModeloCartelID, f.Version); err != nil {
 		return Cartel{}, err
 	}
 	mapa, err := raster.Decodificar(f.Imagen, raster.Limites{Ancho: AnchoCartelEpson, AltoMax: AltoMaxCartel, MaxBytes: MaxBytesCartel})

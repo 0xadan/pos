@@ -4,7 +4,16 @@
   // Epson (imagen de 1 bit por la cola) o guarda / abre el PDF de la Vidriera. Todo va por la API: la pantalla dibuja
   // las `Partes` que dice el backend y manda la `version` que usó. Esc y Alt+V cierran (como ModalEtiquetas); no hay
   // campo de código: una lectura del lector con el modal abierto se ignora con sonido de error (RN-15, lo hace la pantalla de Ofertas).
+  // T-DIS-14 (RF-16, propuesta 0060, ADR 0078): en la Epson la galería suma los modelos que subió el Dueño («Mis
+  // modelos»); se ven con los datos de la oferta y salen por la misma cola, como imagen, con `modelo_id`.
   import { onMount, tick } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
+  import { rellenoDeCartel, subidoDe } from '../../lib/cartelModelo'
+  import { modeloAPng } from '../../lib/etiquetaModeloRaster'
+  import { crearClienteModelosCartel, type ClienteModelosCartel, type ModeloCartelConSvg } from '../../lib/modelosCartelApi'
+  import { api as apiSesion } from '../../stores/sesion.svelte'
+  import ModelosCartel from './ModelosCartel.svelte'
+  import VistaModeloCartel from './VistaModeloCartel.svelte'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
@@ -54,8 +63,17 @@
     alCerrar: () => void
     /** Para pruebas y para quien ya tiene las `Partes`: arranca con esto en vez de pedirlas. */
     cargaInicial?: CargaCartel
+    /** Modelos de cartel del Dueño; sin él se arma uno con la API de la sesión. */
+    modelosApi?: ClienteModelosCartel
   }
-  let { api, ofertaId, alCerrar, cargaInicial }: Props = $props()
+  let { api, ofertaId, alCerrar, cargaInicial, modelosApi: modelosApiProp }: Props = $props()
+
+  // svelte-ignore state_referenced_locally
+  const modelosApi = modelosApiProp ?? crearClienteModelosCartel(apiSesion)
+  let subidos = $state<ModeloCartelConSvg[]>([])
+  let misModelos = $state(false)
+  let misModelosRef: { volver(): boolean } | undefined = $state()
+  const idsSubidos = $derived(subidos.map((m) => m.id))
 
   // svelte-ignore state_referenced_locally
   let carga = $state<CargaCartel>(cargaInicial ?? { estado: 'cargando' })
@@ -68,10 +86,16 @@
   let medidas = $state<{ anchoMm: number; altoMm: number } | null>(null)
 
   const partes = $derived<Partes | null>(carga.estado === 'listo' ? carga.partes : null)
-  const molde = $derived(sel !== null && sel.modelo !== null ? moldeDe(sel.medio, sel.modelo) : null)
+  const subido = $derived.by(() => {
+    const n = subidoDe(sel?.modelo)
+    return n === null ? null : (subidos.find((m) => m.id === n) ?? null)
+  })
+  const molde = $derived(sel !== null && sel.modelo !== null && subidoDe(sel.modelo) === null ? moldeDe(sel.medio, sel.modelo) : null)
   const orientacion = $derived<Orientacion>(sel === null ? 'vertical' : orientacionDe(sel))
   const tamano = $derived.by(() => {
     if (sel === null || sel.modelo === null) return null
+    // Un modelo subido mide 576 × su alto y sale derecho.
+    if (subido !== null) return { ancho: 576, alto: subido.alto_px, girar: false, dibujoAncho: 576, dibujoAlto: subido.alto_px, recortar: false, error: null }
     if (esEpson(sel.medio)) return medidas === null ? null : tamanoDestino({ tipo: 'epson', anchoMm: medidas.anchoMm, altoMm: medidas.altoMm })
     return tamanoDestino({ tipo: 'a4', porHoja: sel.porHoja, orientacion })
   })
@@ -99,28 +123,54 @@
     }
   }
 
+  /** Los modelos subidos, con su SVG (uno que no se puede leer no se muestra; sin permiso, ninguno). */
+  async function cargarSubidos(): Promise<void> {
+    try {
+      const lista = await modelosApi.listar()
+      const con = await Promise.all(lista.map((m) => modelosApi.ver(m.id).catch(() => null)))
+      subidos = con.filter((m): m is ModeloCartelConSvg => m !== null)
+    } catch {
+      subidos = []
+    }
+    if (sel !== null && partes !== null) sel = rearmar(sel, partes, undefined, idsSubidos)
+  }
+
+  function cerrarMisModelos(): void {
+    misModelos = false
+    void cargarSubidos()
+  }
+
   onMount(() => {
     void instalarLetrasPagina().catch(() => undefined)
     if (cargaInicial === undefined) void cargar()
+    void cargarSubidos()
   })
 
   /** El cartel cambió: se piden las partes otra vez, se redibuja y se conserva lo elegido si sigue sirviendo. */
   async function rearmarPartes(): Promise<void> {
     const p = await api.partes(ofertaId)
-    sel = sel === null ? seleccionInicial(p) : rearmar(sel, p)
+    sel = sel === null ? seleccionInicial(p) : rearmar(sel, p, undefined, idsSubidos)
     carga = { estado: 'listo', partes: p }
   }
 
   async function imprimir(modo: 'imprimir' | 'guardar'): Promise<void> {
     if (!habilitado || partes === null || sel === null || sel.modelo === null || tamano === null) return
+    const conModelo = subido
     const svg = vista?.querySelector('svg')
-    if (!svg) return
+    if (!svg && conModelo === null) return
     const { medio, modelo, copias, porHoja } = sel
     // En la Vidriera la ventana se abre ya, dentro del clic: después de un `await` el navegador la bloquea.
     const ventana = medio === 'vidriera' && modo === 'imprimir' ? abrirVentanaPdf() : null
     ocupado = true
     estadoPie = PIE_VACIO
     try {
+      if (conModelo !== null) {
+        const bytes = await modeloAPng(conModelo.svg, conModelo.alto_px, rellenoDeCartel(partes))
+        const c = await api.imprimir(new Blob([new Uint8Array(bytes)], { type: 'image/png' }), { copias, ofertaId, version: partes.version, modeloId: conModelo.id })
+        estadoPie = pieDeCartel(c)
+        return
+      }
+      if (!svg) return
       const png = await svgAPng(svg, tamano)
       if (esEpson(medio)) {
         const c = await api.imprimir(png, { copias, ofertaId, version: partes.version })
@@ -134,6 +184,12 @@
       guardarUltimoModelo(medio, partes.tipo, modelo)
     } catch (e) {
       ventana?.close()
+      // El modelo subido se eliminó (o ya no está): se avisa, se vuelve a leer la galería e «Imprimir» sigue prendido.
+      if (conModelo !== null && e instanceof ErrorApi && (e.codigo === 'modelo_de_baja' || e.codigo === 'no_existe')) {
+        estadoPie = { tipo: 'error', mensaje: e.message }
+        await cargarSubidos()
+        return
+      }
       const r = clasificarErrorImprimir(e)
       estadoPie = { tipo: 'error', mensaje: r.mensaje }
       if (r.apagaImprimir) apagado = true
@@ -155,7 +211,8 @@
     if (teclaUsada(ev) || ev.repeat) return
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
-      if (!ocupado) alCerrar()
+      if (misModelos) misModelosRef?.volver()
+      else if (!ocupado) alCerrar()
     }
   }
 
@@ -251,15 +308,29 @@
 
       {#if carga.estado !== 'cargando'}
       <div class="flex w-[21.25em] shrink-0 flex-col gap-[0.5em]">
-        <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Modelo</span>
+        <div class="flex items-center gap-[0.5em]">
+          <span class="flex-1 text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Modelo</span>
+          {#if partes !== null}
+            <button
+              type="button"
+              tabindex="-1"
+              class="h-[2.75em] rounded-[0.625em] border border-borde bg-white px-[0.75em] text-[0.875em] font-semibold disabled:opacity-60"
+              data-testid="cartel-mis-modelos"
+              disabled={ocupado}
+              onmousedown={(ev) => ev.preventDefault()}
+              onclick={() => (misModelos = true)}>Mis modelos</button
+            >
+          {/if}
+        </div>
         {#if partes !== null && sel !== null}
           <GaleriaModelos
             {partes}
             medio={sel.medio}
             elegido={sel.modelo}
             deshabilitado={ocupado}
+            {subidos}
             onElegir={(m) => {
-              if (partes !== null && sel !== null) sel = elegirModelo(sel, partes, m)
+              if (partes !== null && sel !== null) sel = elegirModelo(sel, partes, m, idsSubidos)
             }}
           />
         {/if}
@@ -271,9 +342,15 @@
           <span aria-hidden="true" class="flex h-[2.2857em] w-[2.2857em] items-center justify-center rounded-full bg-info-fondo text-[1.75em] font-extrabold text-foco">…</span>
           <div data-testid="cartel-cargando" class="text-[1.5em] font-bold text-tinta">Cargando…</div>
         {:else if partes !== null && sel !== null && sel.modelo !== null}
-          <div bind:this={vista} class="{anchoVista} [&>svg]:h-auto [&>svg]:max-w-full" data-testid="cartel-molde">
-            <VistaMolde {partes} medio={sel.medio} modelo={sel.modelo} porHoja={sel.porHoja} orientacion={sel.orientacion} destacar={sel.destacar} />
-          </div>
+          {#if subido !== null}
+            <div class="w-[14.125em] max-w-full" data-testid="cartel-molde">
+              <VistaModeloCartel svg={subido.svg} alto={subido.alto_px} relleno={rellenoDeCartel(partes)} alt={`Cartel ${subido.nombre}`} testid="cartel-vista-subido" />
+            </div>
+          {:else}
+            <div bind:this={vista} class="{anchoVista} [&>svg]:h-auto [&>svg]:max-w-full" data-testid="cartel-molde">
+              <VistaMolde {partes} medio={sel.medio} modelo={sel.modelo} porHoja={sel.porHoja} orientacion={sel.orientacion} destacar={sel.destacar} />
+            </div>
+          {/if}
           {#if sel.medio === 'vidriera'}
             <div class="flex items-center gap-[0.5em]" data-testid="cartel-destacar">
               <span class="text-[0.875em] text-tinta-2">Destacar</span>
@@ -315,3 +392,6 @@
     <button type="button" class="boton-primario boton-crema" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>Imprimir</button>
   {/snippet}
 </MarcoModal>
+{#if misModelos && partes !== null}
+  <ModelosCartel bind:this={misModelosRef} {modelosApi} {partes} onVolver={cerrarMisModelos} />
+{/if}

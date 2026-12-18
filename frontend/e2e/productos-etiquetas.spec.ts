@@ -388,6 +388,40 @@ test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y E
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 })
 
+// T-DIS-14 (RF-15, RF-87): «Sumar» busca por nombre; Enter suma el resaltado, Esc borra la búsqueda sin cerrar
+// y, con el campo vacío, Esc cierra como siempre.
+test('caja: Alt+E suma un producto buscándolo por nombre', async ({ page }) => {
+  await cajaLista(page)
+  for (const e of (await etiquetasPendientesAPI(page)).filter((x) => x.nombre === SODA.nombre)) {
+    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
+  }
+  await pausaHumana(page)
+  await page.keyboard.press('Alt+e')
+  const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
+  await expect(modal).toBeVisible()
+  const lista = modal.getByRole('list', { name: 'Etiquetas pendientes' })
+  const campo = modal.getByLabel('Sumar un producto')
+
+  // Esc con una búsqueda escrita la borra y el modal sigue abierto.
+  await campo.pressSequentially('soda e2e', { delay: 90 })
+  await expect(modal.getByTestId('cola-resultado').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(campo).toHaveValue('')
+  await expect(modal).toBeVisible()
+
+  // Enter suma el resultado resaltado (sin tocar el ticket).
+  await campo.pressSequentially('soda e2e', { delay: 90 })
+  await expect(modal.getByTestId('cola-resultado').filter({ hasText: SODA.nombre })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toBeVisible()
+  await expect(campo).toHaveValue('')
+  await expect(modal.getByTestId('cola-resultados-nombre')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})
+
 // RN-15 RF-13: con el cobro abierto, Alt+E no abre la cola (sigue el cobro).
 test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await cajaLista(page)

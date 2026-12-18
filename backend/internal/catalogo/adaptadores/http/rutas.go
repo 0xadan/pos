@@ -130,6 +130,14 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/etiquetas/datos", m.datosEtiquetas)
 		mux.HandleFunc("POST /api/etiquetas/imprimir-modelo", m.imprimirConModelo)
 		mux.HandleFunc("GET /api/productos/{id}/etiqueta", m.datosEtiquetaProducto)
+		// T-DIS-14: modelos de cartel de oferta del Dueño (RF-16, ADR 0078).
+		mux.HandleFunc("GET /api/carteles/modelos", m.listarModelosCartel)
+		mux.HandleFunc("GET /api/carteles/modelos/{id}", m.verModeloCartel)
+		mux.HandleFunc("POST /api/carteles/modelos/validar", m.validarModeloCartel)
+		mux.HandleFunc("POST /api/carteles/modelos", m.subirModeloCartel)
+		mux.HandleFunc("POST /api/carteles/modelos/prueba", m.pruebaCartelSVG)
+		mux.HandleFunc("POST /api/carteles/modelos/{id}/baja", m.bajaModeloCartel)
+		mux.HandleFunc("POST /api/carteles/modelos/{id}/prueba", m.pruebaModeloCartel)
 
 		// T-PC4-01: exportación de PLU a la balanza (10.4).
 		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)

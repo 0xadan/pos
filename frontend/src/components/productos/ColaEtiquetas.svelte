@@ -6,8 +6,14 @@
   // Reutilizable: la pantalla #/productos y el modal Alt+E (tanda D) usan las
   // funciones exportadas (agregarCodigo, imprimirTildadas, descartarEnFoco,
   // enfocarCampo, recargar). Plan T-PC1-20, tanda C.
+  // T-DIS-14 (RF-15, RF-87): «Sumar» acepta nombre o código. Con letras busca como la caja (búsqueda tolerante y con
+  // sinónimos del consultor, sin turno) y elegir un resultado lo suma; un código + Enter y el lector, como siempre (RN-15).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
+  import { api } from '../../stores/sesion.svelte'
+  import { crearClienteBusqueda, type ClienteBusqueda } from '../../lib/busqueda'
+  import { esBusquedaPorNombre, precioResultado } from '../../lib/colaEtiquetasBusqueda'
+  import { crearEstadoBusqueda } from '../../stores/busqueda.svelte'
   import { formatearPantalla } from '../../lib/dinero'
   import { nombreEtiqueta, textoMotivo, type ClienteEtiquetas, type Etiqueta, type ResultadoImpresion } from '../../lib/etiquetasApi'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
@@ -34,6 +40,8 @@
     esDueno?: boolean
     /** «Modelos»: abre la administración (solo el Dueño). */
     onModelos?: () => void
+    /** Búsqueda por nombre (T-DIS-14); sin él se usa el consultor de la sesión. */
+    busquedaApi?: Pick<ClienteBusqueda, 'consultarNombre'>
   }
   let {
     etiquetasApi,
@@ -44,11 +52,20 @@
     modelosApi,
     esDueno = false,
     onModelos,
+    busquedaApi,
   }: Props = $props()
+
+  // svelte-ignore state_referenced_locally
+  const clienteNombres = busquedaApi ?? crearClienteBusqueda(api)
+  const buscador = crearEstadoBusqueda({ buscar: (_tipo, texto) => clienteNombres.consultarNombre(texto) })
+  buscador.abrir('articulo')
+  const bus = buscador.estado
 
   let etiquetas = $state<Etiqueta[]>([])
   let destildadas = $state<number[]>([])
   let codigo = $state('')
+  const porNombre = $derived(esBusquedaPorNombre(codigo))
+  const sinResultados = $derived(porNombre && bus.buscado && !bus.cargando && bus.error === null && bus.resultados.length === 0)
   let enFoco = $state<number | null>(null)
   let cargando = $state(true)
   let trabajando = $state(false)
@@ -137,6 +154,7 @@
     try {
       const e = await etiquetasApi.agregarCodigo(c)
       codigo = ''
+      buscador.escribir('')
       ok = `Agregada: ${e.nombre}.`
       await recargar()
     } catch (e) {
@@ -144,6 +162,59 @@
       error = mensajeError(e)
     } finally {
       trabajando = false
+    }
+  }
+
+  /** Escribir en «Sumar»: con letras busca por nombre; con solo dígitos no busca (es un código). */
+  function escribir(v: string): void {
+    codigo = v
+    buscador.escribir(esBusquedaPorNombre(v) ? v : '')
+  }
+
+  /** Suma el producto elegido de los resultados (clic o Enter). */
+  async function agregarElegido(i?: number): Promise<void> {
+    if (trabajando) return
+    trabajando = true
+    error = null
+    ok = null
+    try {
+      if (i !== undefined) buscador.seleccionar(i)
+      const f = await buscador.elegir()
+      if (f === null) return
+      const e = await etiquetasApi.agregarProducto(f.productoId)
+      codigo = ''
+      buscador.escribir('')
+      ok = `Agregada: ${e.nombre}.`
+      await recargar()
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      trabajando = false
+    }
+  }
+
+  /** Enter con texto en «Sumar»: con letras suma el resultado resaltado; si no, el código. */
+  async function enviarCampo(): Promise<void> {
+    if (codigo.trim() === '') return
+    if (esBusquedaPorNombre(codigo)) await agregarElegido()
+    else await agregarCodigo(codigo)
+  }
+
+  /** Esc con una búsqueda escrita: la borra (devuelve true si usó la tecla) en vez de cerrar el modal. */
+  export function limpiarBusqueda(): boolean {
+    if (!porNombre) return false
+    escribir('')
+    return true
+  }
+
+  function teclaCampo(ev: KeyboardEvent): void {
+    if (!porNombre) return
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault()
+      buscador.siguiente()
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault()
+      buscador.anterior()
     }
   }
 
@@ -300,7 +371,7 @@
   /** Enter en el modal Alt+E: con código, lo agrega; con el campo vacío, imprime las tildadas. */
   export async function confirmarEnter(): Promise<void> {
     if (campoVacio()) await imprimirTildadas()
-    else await agregarCodigo(codigo)
+    else await enviarCampo()
   }
 
   function alternar(id: number): void {
@@ -319,22 +390,60 @@
     class="w-[16em] shrink-0"
     onsubmit={(ev) => {
       ev.preventDefault()
-      void agregarCodigo(codigo)
+      void enviarCampo()
     }}
   >
-    <label class="sr-only" for="cola-codigo">Sumar un producto</label>
+    <label class="sr-only" for="cola-codigo">Sumar un producto por nombre o código</label>
     <input
       id="cola-codigo"
       bind:this={campoCodigo}
-      bind:value={codigo}
+      value={codigo}
+      oninput={(ev) => escribir(ev.currentTarget.value)}
+      onkeydown={teclaCampo}
       class="num h-[3.5em] w-full rounded-[0.75em] border border-borde-fuerte bg-white px-[1em] text-tinta"
       type="text"
       autocomplete="off"
       spellcheck="false"
-      placeholder="Sumar: escaneá el código"
+      placeholder="Sumar: nombre o código"
+      role="combobox"
+      aria-expanded={porNombre && bus.resultados.length > 0}
+      aria-controls="cola-resultados"
+      aria-activedescendant={porNombre && bus.seleccion >= 0 ? `cola-resultado-${bus.seleccion}` : undefined}
     />
   </form>
 </div>
+{#if porNombre && (bus.error || sinResultados || bus.resultados.length > 0)}
+  <div class="flex-none rounded-[0.75em] border border-borde bg-superficie p-[0.4em]" data-testid="cola-resultados-nombre">
+    {#if bus.error}
+      <p class="rounded-[0.5em] bg-error-fondo px-[0.75em] py-[0.4em] font-medium text-error-texto">{bus.error}</p>
+    {:else if sinResultados}
+      <p class="px-[0.75em] py-[0.4em] text-tinta-2">No hay resultados.</p>
+    {/if}
+    {#if bus.resultados.length > 0}
+      <ul id="cola-resultados" class="max-h-[11em] overflow-y-auto" role="listbox" aria-label="Productos encontrados">
+        {#each bus.resultados as f, i (`${f.productoId}-${f.codigo ?? ''}`)}
+          {@const resaltada = i === bus.seleccion}
+          <li
+            id="cola-resultado-{i}"
+            role="option"
+            aria-selected={resaltada}
+            tabindex="-1"
+            data-testid="cola-resultado"
+            class="flex min-h-[2.75em] cursor-pointer items-center justify-between gap-[1em] rounded-[0.5em] px-[0.75em] text-[1.0625em] {resaltada
+              ? 'bg-aviso-fondo font-bold'
+              : 'hover:bg-suave'}"
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={() => void agregarElegido(i).then(() => campoCodigo?.focus())}
+            onkeydown={() => {}}
+          >
+            <span class="min-w-0 truncate">{f.nombre}{#if f.marca}<span class="ml-1 text-[0.9em] font-normal text-tinta-3">· {f.marca}</span>{/if}</span>
+            <span class="num shrink-0 text-right font-bold">{precioResultado(f)}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/if}
 {#if aviso}
   <div
     class="flex min-h-[3.25em] flex-none items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo py-[0.25em] pr-[0.25em] pl-[0.75em] text-aviso-texto"

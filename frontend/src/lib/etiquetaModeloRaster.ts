@@ -12,12 +12,26 @@ import {
   anchoDisponible,
   barrasEan,
   familiaDe,
-  marcasEn,
   partirNombre,
-  reemplazarMarcas,
+  reemplazarMarcasDe,
+  tieneMarcaDePrecio,
   type Medidor,
+  type TextosModelo,
 } from './etiquetaModelo'
 import type { DatosEtiqueta } from './modelosEtiquetaApi'
+
+/**
+ * Con qué se completa un modelo (T-DIS-14): los textos de cada marca y el código de barras. La etiqueta los saca de
+ * `DatosEtiqueta` (textos del backend) y el cartel de `Partes` (cartelModelo.ts).
+ */
+export interface RellenoModelo {
+  textos: TextosModelo
+  codigoBarras: string | null
+}
+
+export function rellenoDeEtiqueta(d: DatosEtiqueta): RellenoModelo {
+  return { textos: d.textos as unknown as TextosModelo, codigoBarras: d.codigo_barras }
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const TAMANO_POR_DEFECTO = 16
@@ -45,13 +59,11 @@ function medidorDe(familia: string, peso: number, italica: boolean): Medidor {
   }
 }
 
-const MARCAS_PRECIO = new Set(['precio', 'precio_kilo', 'precio_100g'])
-
 function esSoloNombre(t: Element): boolean {
   return t.children.length === 0 && (t.textContent ?? '').trim() === '{{nombre}}'
 }
 
-function completarTexto(t: Element, datos: DatosEtiqueta, medir: (e: Element) => Medidor): void {
+function completarTexto(t: Element, datos: RellenoModelo, medir: (e: Element) => Medidor): void {
   const bruto = t.textContent ?? ''
   const x = numero(t.getAttribute('x'))
   const y = numero(t.getAttribute('y'))
@@ -59,7 +71,7 @@ function completarTexto(t: Element, datos: DatosEtiqueta, medir: (e: Element) =>
   const tamano = numero(heredado(t, 'font-size'), TAMANO_POR_DEFECTO)
   if (t.localName === 'text' && esSoloNombre(t)) {
     const ancho = anchoDisponible(x, anchor, t.hasAttribute('data-ancho') ? numero(t.getAttribute('data-ancho'), 0) : null)
-    const r = partirNombre(datos.textos.nombre, ancho, tamano, medir(t))
+    const r = partirNombre(datos.textos.nombre ?? '', ancho, tamano, medir(t))
     t.setAttribute('font-size', String(r.tamano))
     t.textContent = ''
     r.lineas.forEach((linea, i) => {
@@ -80,8 +92,8 @@ function completarTexto(t: Element, datos: DatosEtiqueta, medir: (e: Element) =>
     }
   }
   recorrer(t)
-  for (const h of hojas) h.nodeValue = reemplazarMarcas(h.nodeValue ?? '', datos.textos)
-  if (marcasEn(bruto).some((m) => MARCAS_PRECIO.has(m))) {
+  for (const h of hojas) h.nodeValue = reemplazarMarcasDe(h.nodeValue ?? '', datos.textos)
+  if (tieneMarcaDePrecio(bruto)) {
     const ancho = anchoDisponible(x, anchor, null)
     const nuevo = achicarPrecio((t.textContent ?? '').trim(), ancho, tamano, medir(t))
     if (nuevo !== tamano) t.setAttribute('font-size', String(nuevo))
@@ -93,6 +105,11 @@ function completarTexto(t: Element, datos: DatosEtiqueta, medir: (e: Element) =>
  * alto del modelo. Lanza si el SVG no se puede leer. Devuelve texto: se dibuja como imagen, nunca se inserta.
  */
 export async function completarSvg(svgModelo: string, altoPx: number, datos: DatosEtiqueta): Promise<string> {
+  return completarSvgModelo(svgModelo, altoPx, rellenoDeEtiqueta(datos))
+}
+
+/** `completarSvg` para cualquier modelo (etiqueta o cartel): mismas letras, mismo nombre partido y mismas barras. */
+export async function completarSvgModelo(svgModelo: string, altoPx: number, datos: RellenoModelo): Promise<string> {
   await instalarLetrasPagina()
   const doc = new DOMParser().parseFromString(svgModelo, 'image/svg+xml')
   const raiz = doc.documentElement
@@ -114,7 +131,7 @@ export async function completarSvg(svgModelo: string, altoPx: number, datos: Dat
 
   const recuadro = doc.getElementById('codigo_barras') ?? doc.querySelector('[id="codigo_barras"]')
   if (recuadro !== null) {
-    const barras = barrasEan(datos.codigo_barras, {
+    const barras = barrasEan(datos.codigoBarras, {
       x: numero(recuadro.getAttribute('x')),
       y: numero(recuadro.getAttribute('y')),
       width: numero(recuadro.getAttribute('width')),
@@ -145,7 +162,12 @@ export async function completarSvg(svgModelo: string, altoPx: number, datos: Dat
 
 /** El PNG gris de 1 bit de 576 × `altoPx` de una etiqueta con modelo. */
 export async function etiquetaAPng(svgModelo: string, altoPx: number, datos: DatosEtiqueta): Promise<Uint8Array> {
-  const svg = await completarSvg(svgModelo, altoPx, datos)
+  return modeloAPng(svgModelo, altoPx, rellenoDeEtiqueta(datos))
+}
+
+/** El PNG gris de 1 bit de 576 × `altoPx` de cualquier modelo completo (etiqueta o cartel). */
+export async function modeloAPng(svgModelo: string, altoPx: number, datos: RellenoModelo): Promise<Uint8Array> {
+  const svg = await completarSvgModelo(svgModelo, altoPx, datos)
   const { rgba } = await rasterizarSvg({ svg, ancho: ANCHO_ETIQUETA, alto: altoPx })
   return pngGris1Bit(aplanarYUmbral(rgba, ANCHO_ETIQUETA, altoPx), ANCHO_ETIQUETA, altoPx)
 }

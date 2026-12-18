@@ -232,7 +232,7 @@ func TestRutasCarteles_ContratoDelCartel(t *testing.T) {
 	}
 	var c map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &c)
-	claves := []string{"id", "oferta_id", "version", "descripcion", "copias", "alto_px", "estado", "puede_haber_salido", "impresa_en", "created_at", "mensaje"}
+	claves := []string{"id", "oferta_id", "modelo_cartel_id", "version", "descripcion", "copias", "alto_px", "estado", "puede_haber_salido", "impresa_en", "created_at", "mensaje"}
 	if len(c) != len(claves) {
 		t.Errorf("claves = %v; quiero %v", c, claves)
 	}
@@ -447,4 +447,28 @@ func TestCartelesPDF_OfertaNoImprimible409(t *testing.T) {
 	}
 	w := e.pdf(2, imagenPDF(pngDe(t, 2480, 1754, 0), &id, ver))
 	e.quiereError(w, 409, "oferta_no_imprimible", "Esa oferta no está activa o ya venció.")
+}
+
+// RF-16 (T-DIS-14, ADR 0078): modelo_id en imprimir; uno mal escrito es 400 y uno que no existe, 404, sin imprimir.
+// El cartel sin modelo dice modelo_cartel_id null.
+func TestRutasCarteles_ModeloID(t *testing.T) {
+	e := nuevoEntorno(t)
+	id := e.oferta3x2500()
+	ver := e.partes(id)["version"].(string)
+	base := "/api/carteles/imprimir?oferta_id=" + itoa(id) + "&version=" + ver
+	if w := e.pedir("POST", base+"&modelo_id=abc", bytes.NewReader(pngDe(t, 576, 40, 7))); w.Code != 400 {
+		t.Errorf("modelo_id mal escrito = %d %s; quiero 400", w.Code, w.Body)
+	}
+	if w := e.pedir("POST", base+"&modelo_id=77", bytes.NewReader(pngDe(t, 576, 40, 7))); w.Code != 404 || !strings.Contains(w.Body.String(), "no_existe") {
+		t.Errorf("modelo inexistente = %d %s; quiero 404 no_existe", w.Code, w.Body)
+	}
+	if e.imp.Intentos() != 0 {
+		t.Errorf("intentos = %d; quiero 0", e.imp.Intentos())
+	}
+	w := e.pedir("POST", base, bytes.NewReader(pngDe(t, 576, 40, 7)))
+	var c map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	if w.Code != 201 || c["modelo_cartel_id"] != nil {
+		t.Errorf("sin modelo = %d %v; quiero modelo_cartel_id null", w.Code, c)
+	}
 }

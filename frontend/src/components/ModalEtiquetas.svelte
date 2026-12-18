@@ -49,6 +49,7 @@
         quitarTildadas(): Promise<void>
         imprimirTildadas(): Promise<void>
         recargarModelos(): Promise<void>
+        limpiarBusqueda(): boolean
       }
     | undefined = $state()
   // «Modelos» (RF-15, T-PC6-21; solo el Dueño): mientras está abierto, la lectura se ignora con sonido de error, Enter
@@ -93,9 +94,13 @@
     await cola?.descartarEnFoco()
   }
 
-  /** Esc o Alt+V: con «Modelos» abierto lo cierra de a un modal; devuelve true si usó la tecla. */
+  /**
+   * Esc o Alt+V: con «Modelos» abierto lo cierra de a un modal; con una búsqueda por nombre escrita la borra (T-DIS-14).
+   * Devuelve true si usó la tecla.
+   */
   export function volver(): boolean {
-    return modelosAbierto ? (modelosRef?.volver() ?? false) : false
+    if (modelosAbierto) return modelosRef?.volver() ?? false
+    return enEtiquetas ? (cola?.limpiarBusqueda() ?? false) : false
   }
 
   // Esc o Alt+V en «gestion», como los demás modales; si otro oyente ya la usó, no cierra. En la caja las maneja ella.
@@ -104,7 +109,7 @@
     if (esTeclaVolver(ev)) {
       usarTecla(ev)
       if (modelosAbierto) modelosRef?.volver()
-      else onCerrar()
+      else if (!volver()) onCerrar()
     }
   }
 
