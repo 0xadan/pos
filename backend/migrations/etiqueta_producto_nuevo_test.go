@@ -93,7 +93,13 @@ func TestMigracionEtiquetaProductoNuevo_SobreBaseConDatos(t *testing.T) {
 		('cola_etiqueta_pendiente', 'cola_etiqueta_estado')`); n != 2 {
 		t.Errorf("índices de cola_etiqueta = %d; quiero 2", n)
 	}
-	if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'cola_etiqueta'`); n != 6 {
-		t.Errorf("triggers de cola_etiqueta = %d; quiero 6", n)
+	for _, tr := range []string{"cola_etiqueta_sin_reemplazo", "cola_etiqueta_sin_delete", "cola_etiqueta_inmutable",
+		"cola_etiqueta_final", "cola_etiqueta_origen_coherente", "cola_etiqueta_origen_inmutable"} {
+		if n := contar(t, b, `SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = ? AND tbl_name = 'cola_etiqueta'`, tr); n != 1 {
+			t.Errorf("falta el trigger %s", tr)
+		}
+	}
+	if n := contar(t, b, "SELECT count(*) FROM pragma_foreign_key_check"); n != 0 {
+		t.Errorf("foreign_key_check devuelve %d filas; quiero 0", n)
 	}
 }
