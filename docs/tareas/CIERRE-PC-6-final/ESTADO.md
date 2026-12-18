@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-6 completo con pantallas (modo frontend)
 
-Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carril c1, motor claude
+Fase actual: cerrada — CIERRE-PC-6 completo con pantallas, APROBADO por el Dueño delegado (ronda 2); sin tag hasta tener CI. Carril c1, motor claude
 
 ## Hecho (iteración 1, 2026-12-18)
 - CI de GitHub: sigue sin correr por facturación (fallos en 3 s). Sin tag `etapa-pc-6` hasta tener CI verde (orden del Dueño).
@@ -30,3 +30,6 @@ Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carr
 4. ~~`revisor-rendimiento`~~ HECHO (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».
 5. `make test-e2e` entera (una corrida, sin otro `make dev`), `make test`, `make lint` al final.
 6. Escribir «Cierre completo de PC-6 con pantallas» en `CIERRE-PC-6.md` (modelo: CIERRE-PC-5), Dueño delegado, `carril.sh integrar cierre/PC-6-final`, `cola.py terminar CIERRE-PC-6`. Sin tag mientras no haya CI.
+
+## Iteración 5 (2026-12-18)
+- e2e entera 4 veces; corregidas 2 specs (backup-drive carga la frase antes del Z; PLU de mermas); 3 intermitentes de la parte 1 a `docs/ideas.md`. `make test` y `make lint` verdes. Dueño delegado: APROBADO ronda 2. Integrar con `carril.sh integrar` y `cola.py terminar CIERRE-PC-6`.
