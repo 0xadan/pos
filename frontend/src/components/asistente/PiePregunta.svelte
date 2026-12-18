@@ -4,6 +4,8 @@
   // «Cancelar». Enter en el campo envía (lo reparte la caja con confirmar() o el propio campo).
   import { tick } from 'svelte'
   import { MAX_LETRAS_CONSULTA } from '../../lib/asistente'
+  import type { AdjuntoVista } from '../../lib/asistenteVista'
+  import TiraAdjunto from './TiraAdjunto.svelte'
 
   interface Props {
     texto: string
@@ -15,8 +17,24 @@
     onEnviar: () => void
     onCancelar: () => void
     campo?: HTMLInputElement
+    /** La boleta elegida (RF-83); la tira se ve solo mientras no se está respondiendo. */
+    adjunto?: AdjuntoVista | null
+    proveedores?: Array<{ id: number; nombre: string }>
+    onAdjuntar?: (f: File) => void
+    onQuitar?: () => void
+    onProveedor?: (id: number | null) => void
   }
-  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, campo = $bindable() }: Props = $props()
+  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
+
+  let archivo: HTMLInputElement | undefined = $state()
+  const conTira = $derived(adjunto !== null && !respondiendo)
+  const sinAdjuntar = $derived(respondiendo || apagado)
+
+  function alElegir(ev: Event & { currentTarget: HTMLInputElement }): void {
+    const f = ev.currentTarget.files?.[0]
+    ev.currentTarget.value = '' // elegir la misma foto otra vez tiene que volver a disparar el cambio
+    if (f) onAdjuntar?.(f)
+  }
 
   const sinTexto = $derived(texto.trim() === '')
 
@@ -30,7 +48,33 @@
   })
 </script>
 
-<footer class="flex h-[calc(5.5em+1px)] shrink-0 items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
+<footer class="flex shrink-0 flex-col justify-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em] {conTira ? 'py-[1em]' : 'h-[calc(5.5em+1px)]'}">
+  {#if conTira && adjunto}
+    <TiraAdjunto {adjunto} {proveedores} onProveedor={(id) => onProveedor?.(id)} onQuitar={() => onQuitar?.()} />
+  {/if}
+  <div class="flex items-center gap-[0.75em]">
+  <input
+    bind:this={archivo}
+    type="file"
+    accept="image/jpeg,image/png"
+    class="hidden"
+    tabindex="-1"
+    aria-hidden="true"
+    data-testid="asistente-archivo"
+    onchange={alElegir}
+  />
+  <button
+    type="button"
+    disabled={sinAdjuntar}
+    class="flex h-[3.5em] shrink-0 items-center justify-center gap-[0.5em] rounded-[0.625em] border px-[1.25em] font-semibold {sinAdjuntar
+      ? 'border-superficie-2 bg-superficie-2 text-tinta-3'
+      : 'border-borde bg-white text-tinta hover:bg-suave'}"
+    data-testid="asistente-adjuntar"
+    onclick={() => archivo?.click()}
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
+    {conTira ? 'Cambiar foto' : 'Adjuntar boleta'}
+  </button>
   <input
     bind:this={campo}
     type="text"
@@ -62,4 +106,5 @@
       onclick={onEnviar}>Enviar</button
     >
   {/if}
+  </div>
 </footer>

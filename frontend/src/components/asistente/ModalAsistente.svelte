@@ -6,6 +6,8 @@
   import { onMount } from 'svelte'
   import { textoCupo } from '../../lib/asistente'
   import { crearClienteAsistente } from '../../lib/asistenteApi'
+  import { crearClienteBoleta } from '../../lib/boletaApi'
+  import { crearClienteProveedores } from '../../lib/proveedores'
   import { crearAsistente, type EstadoVista } from '../../lib/asistenteVista'
   import { api } from '../../stores/sesion.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -43,7 +45,9 @@
     compras: {},
   })
 
-  const ctl = crearAsistente({ cliente: crearClienteAsistente(api), alCambiar: (nuevo) => (e = nuevo) })
+  // Los proveedores activos para elegir a quién es la boleta (RF-83). Si no cargan, la tira queda sin opciones.
+  let proveedores = $state<Array<{ id: number; nombre: string }>>([])
+  const ctl = crearAsistente({ cliente: crearClienteAsistente(api), boleta: crearClienteBoleta(api), alCambiar: (nuevo) => (e = nuevo) })
 
   const responde = $derived(e.fase === 'respondiendo')
   const verCupo = $derived(e.noDisponible === null && e.cupo !== null && !e.cupoCerrado && e.fase !== 'cargando')
@@ -64,7 +68,15 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
     void ctl.iniciar().then(() => campo?.focus())
+    let vivo = true
+    crearClienteProveedores(api)
+      .listarFichas(false)
+      .then((ps) => {
+        if (vivo) proveedores = ps.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre }))
+      })
+      .catch(() => {})
     return () => {
+      vivo = false
       ctl.destruir()
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -112,6 +124,8 @@
         vacio={e.elegida === null}
         ejemplosActivos={!responde && !e.cupoCerrado}
         onEjemplo={(t) => ctl.usarEjemplo(t)}
+        {proveedores}
+        adjuntoPendiente={e.adjunto ? { proveedorId: e.adjunto.proveedorId } : null}
       />
       {#if e.aviso}
         <div class="flex shrink-0 flex-col px-[1.5em] pb-[0.75em]"><AvisoPie aviso={e.aviso} /></div>
@@ -125,6 +139,11 @@
         onTexto={(t) => ctl.escribir(t)}
         onEnviar={() => void ctl.enviar()}
         onCancelar={() => void ctl.cancelar()}
+        adjunto={e.adjunto}
+        {proveedores}
+        onAdjuntar={(f) => ctl.adjuntar(f)}
+        onQuitar={() => ctl.quitarAdjunto()}
+        onProveedor={(id) => ctl.elegirProveedor(id)}
       />
     {/if}
   </div>

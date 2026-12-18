@@ -8,6 +8,8 @@ import DatosUsados from './DatosUsados.svelte'
 import ListaHistorial from './ListaHistorial.svelte'
 import PanelNoDisponible from './PanelNoDisponible.svelte'
 import PiePregunta from './PiePregunta.svelte'
+import TiraAdjunto from './TiraAdjunto.svelte'
+import type { AdjuntoVista } from '../../lib/asistenteVista'
 
 const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const noop = () => {}
@@ -118,5 +120,89 @@ describe('Conversacion', () => {
     const t = texto(render(Conversacion, { props: { ...base, vacio: false, pendiente: '¿Cuánto vendí?' } }).body)
     expect(t).toContain('¿Cuánto vendí?')
     expect(t).toContain('El asistente está respondiendo…')
+  })
+})
+
+// RF-83 (T-PC6-09, tanda 2): la boleta que se adjunta en el pie.
+const adjuntoBase: AdjuntoVista = { foto: new Blob([new Uint8Array(1)], { type: 'image/jpeg' }), nombre: 'boleta-sur.jpg', bytes: 2516582, proveedorId: null, error: null }
+const proveedores = [
+  { id: 7, nombre: 'Distribuidora Sur' },
+  { id: 8, nombre: '<b>Mayorista</b>' },
+]
+
+describe('TiraAdjunto', () => {
+  const base = { adjunto: adjuntoBase, proveedores, onProveedor: noop, onQuitar: noop }
+  it('foto de la boleta, nombre y peso, proveedor y «Quitar»', () => {
+    const h = render(TiraAdjunto, { props: base }).body
+    const t = texto(h)
+    expect(t).toContain('Foto de la boleta')
+    expect(t).toContain('boleta-sur.jpg · 2,4 MB')
+    expect(t).toContain('Proveedor')
+    expect(t).toContain('Distribuidora Sur')
+    expect(h).toContain('asistente-adjunto-quitar')
+    expect(h).not.toContain('aria-invalid="true"')
+  })
+  it('error de proveedor: el desplegable en rojo; la foto no', () => {
+    const h = render(TiraAdjunto, { props: { ...base, adjunto: { ...adjuntoBase, error: 'proveedor' } } }).body
+    expect(h).toContain('aria-invalid="true"')
+    expect(h).not.toContain('data-error-foto')
+  })
+  it('error de foto: la miniatura en rojo', () => {
+    const h = render(TiraAdjunto, { props: { ...base, adjunto: { ...adjuntoBase, error: 'foto' } } }).body
+    expect(h).toContain('data-error-foto')
+    expect(h).not.toContain('aria-invalid="true"')
+  })
+  it('el nombre del archivo y del proveedor son texto, nunca HTML', () => {
+    const h = render(TiraAdjunto, { props: { ...base, adjunto: { ...adjuntoBase, nombre: '<img src=x onerror=alert(1)>.jpg' } } }).body
+    expect(h).not.toContain('<img src=x')
+    expect(h).not.toContain('<b>Mayorista</b>')
+    expect(h).toContain('&lt;b>Mayorista&lt;/b>')
+  })
+})
+
+describe('PiePregunta con adjunto', () => {
+  const base = { texto: '', respondiendo: false, apagado: false, bordeRojo: false, onTexto: noop, onEnviar: noop, onCancelar: noop, proveedores }
+  it('sin foto: «Adjuntar boleta» y un input de archivo que solo acepta JPG y PNG, sin tira', () => {
+    const h = render(PiePregunta, { props: base }).body
+    expect(texto(h)).toContain('Adjuntar boleta')
+    expect(h).toContain('type="file"')
+    expect(h).toContain('accept="image/jpeg,image/png"')
+    expect(h).not.toContain('asistente-tira')
+  })
+  it('con foto: «Cambiar foto» y la tira arriba del campo', () => {
+    const h = render(PiePregunta, { props: { ...base, adjunto: adjuntoBase } }).body
+    expect(texto(h)).toContain('Cambiar foto')
+    expect(h.indexOf('asistente-tira')).toBeGreaterThan(-1)
+    expect(h.indexOf('asistente-tira')).toBeLessThan(h.indexOf('asistente-campo'))
+  })
+  it('respondiendo o con el cupo agotado: el botón apagado y sin tira', () => {
+    const apagado = /<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-adjuntar"/
+    expect(render(PiePregunta, { props: { ...base, respondiendo: true, adjunto: adjuntoBase } }).body).toMatch(apagado)
+    expect(render(PiePregunta, { props: { ...base, respondiendo: true, adjunto: adjuntoBase } }).body).not.toContain('asistente-tira')
+    expect(render(PiePregunta, { props: { ...base, apagado: true } }).body).toMatch(apagado)
+    expect(render(PiePregunta, { props: base }).body).not.toMatch(apagado)
+  })
+})
+
+describe('Conversacion: pregunta con boleta', () => {
+  const base = { mensajes: [], pendiente: null, cargando: false, vacio: false, ejemplosActivos: true, onEjemplo: noop, proveedores }
+  const duenoConBoleta = { clave: 'a', rol: 'DUENO' as const, texto: 'Cargala', estado: null, pasos: [], adjunto: { id: 3, proveedorId: 7, bytes: 2516582 }, borradores: [] }
+  it('bajo la pregunta, «Boleta · <proveedor>» sin la foto', () => {
+    const h = render(Conversacion, { props: { ...base, mensajes: [duenoConBoleta] } }).body
+    expect(texto(h)).toContain('Cargala Boleta · Distribuidora Sur')
+    expect(h).not.toContain('<img')
+  })
+  it('proveedor que ya no está en la lista: solo «Boleta»', () => {
+    const h = render(Conversacion, { props: { ...base, mensajes: [{ ...duenoConBoleta, adjunto: { id: 3, proveedorId: 99, bytes: 1 } }] } }).body
+    expect(texto(h)).toContain('Cargala Boleta')
+    expect(texto(h)).not.toContain('Boleta ·')
+  })
+  it('mientras responde, la pregunta pendiente también lleva la boleta', () => {
+    const h = render(Conversacion, { props: { ...base, pendiente: 'Cargala', adjuntoPendiente: { proveedorId: 7 } } }).body
+    expect(texto(h)).toContain('Cargala Boleta · Distribuidora Sur')
+  })
+  it('un nombre de proveedor con HTML se ve literal', () => {
+    const h = render(Conversacion, { props: { ...base, mensajes: [{ ...duenoConBoleta, adjunto: { id: 3, proveedorId: 8, bytes: 1 } }] } }).body
+    expect(h).not.toContain('<b>Mayorista</b>')
   })
 })

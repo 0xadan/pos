@@ -15,8 +15,17 @@
     vacio: boolean
     ejemplosActivos: boolean
     onEjemplo: (t: string) => void
+    /** Para poner el nombre del proveedor bajo la pregunta que llevó una boleta (RF-83). */
+    proveedores?: Array<{ id: number; nombre: string }>
+    /** La boleta de la pregunta que se está respondiendo. */
+    adjuntoPendiente?: { proveedorId: number | null } | null
   }
-  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo }: Props = $props()
+  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo, proveedores = [], adjuntoPendiente = null }: Props = $props()
+
+  function leyendaBoleta(proveedorId: number | null): string {
+    const nombre = proveedorId === null ? undefined : proveedores.find((p) => p.id === proveedorId)?.nombre
+    return nombre ? `Boleta · ${nombre}` : 'Boleta'
+  }
 
   let area: HTMLDivElement | undefined = $state()
   $effect(() => {
@@ -50,9 +59,20 @@
       </div>
     </div>
   {:else}
+    {#snippet pregunta(texto: string, boleta: { proveedorId: number | null } | null)}
+      <div class="flex max-w-[40em] shrink-0 flex-col items-end gap-[0.125em] self-end rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]" data-testid="asistente-pregunta">
+        <span class="font-semibold whitespace-pre-line">{texto}</span>
+        {#if boleta}
+          <span class="flex items-center gap-[0.375em] text-[0.875em] text-tinta-2" data-testid="asistente-pregunta-boleta">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></svg>
+            {leyendaBoleta(boleta.proveedorId)}
+          </span>
+        {/if}
+      </div>
+    {/snippet}
     {#each mensajes as m (m.clave)}
       {#if m.rol === 'DUENO'}
-        <div class="max-w-[40em] shrink-0 self-end rounded-[0.75em] bg-fondo px-[1em] py-[0.75em] font-semibold whitespace-pre-line" data-testid="asistente-pregunta">{m.texto}</div>
+        {@render pregunta(m.texto, m.adjunto ? { proveedorId: m.adjunto.proveedorId } : null)}
       {:else if m.rol === 'ASISTENTE'}
         <div class="max-w-[47.5em] shrink-0 self-start rounded-[0.75em] border border-borde border-l-[0.25em] border-l-marca bg-white px-[1.125em] py-[0.875em] leading-normal whitespace-pre-line tabular-nums" data-testid="asistente-respuesta">{m.texto}</div>
         <DatosUsados pasos={m.pasos} />
@@ -61,7 +81,7 @@
       {/if}
     {/each}
     {#if pendiente !== null}
-      <div class="max-w-[40em] shrink-0 self-end rounded-[0.75em] bg-fondo px-[1em] py-[0.75em] font-semibold whitespace-pre-line" data-testid="asistente-pregunta">{pendiente}</div>
+      {@render pregunta(pendiente, adjuntoPendiente)}
       <div class="shrink-0 self-start rounded-[0.75em] border border-borde bg-white px-[1.125em] py-[0.875em] text-tinta-suave" role="status" data-testid="asistente-respondiendo">… El asistente está respondiendo…</div>
     {/if}
   {/if}
