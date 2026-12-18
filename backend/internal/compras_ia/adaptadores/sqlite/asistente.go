@@ -234,7 +234,28 @@ func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) 
 			}
 		}
 	}
-	return c, pasos.Err()
+	if err := pasos.Err(); err != nil {
+		return c, err
+	}
+	adj, err := q.QueryContext(ctx,
+		`SELECT id, conversacion_id, mensaje_id, proveedor_id, mime, bytes, sha256 FROM asistente_adjunto
+		 WHERE conversacion_id = ? ORDER BY id`, id)
+	if err != nil {
+		return c, fmt.Errorf("leer los adjuntos del asistente: %w", err)
+	}
+	defer adj.Close()
+	for adj.Next() {
+		var a dominio.AdjuntoAsistente
+		if err := adj.Scan(&a.ID, &a.ConversacionID, &a.MensajeID, &a.ProveedorID, &a.Mime, &a.Bytes, &a.SHA256); err != nil {
+			return c, fmt.Errorf("leer los adjuntos del asistente: %w", err)
+		}
+		for i := range c.Mensajes {
+			if c.Mensajes[i].ID == a.MensajeID && c.Mensajes[i].Adjunto == nil {
+				c.Mensajes[i].Adjunto = &a
+			}
+		}
+	}
+	return c, adj.Err()
 }
 
 // InsertarAdjunto guarda la foto adjunta de un pedido (asistente_adjunto, solo agregado). Los bytes no
