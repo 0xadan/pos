@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — revisada y aprobada por el Dueño delegado; sin tildar hasta el OK del Dueño y los pasos [Persona] |
-| Próximo paso | Dueño: OK de la versión PC completa y pasos [Persona] de 06-cierre.md |
+| Fase actual | F7 — cerrada salvo [Persona] (OK del Dueño a la versión PC completa, 2026-12-18) |
+| Próximo paso | [Persona] de 06-cierre.md (impresión real en la TM-T20II, app de Google para el backup); se tilda cuando estén hechos |
 | Plan aprobado | sí (tarea de verificación, sin código de programa; criterio del plan) |
 | Etapa | PC-6 |
 | Modo | frontend (nivel 4, carril c1 (antes c2), motor claude) |
@@ -32,3 +32,4 @@
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F0 | Decimotercera vez: T-PC6-06 (pantalla) sigue en c2 (rama tarea/T-PC6-06-pantalla, b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F3–F5 | T-PC6-06 ya en main; merge; trazabilidad PC-1..6, make test y lint verdes; e2e entera: 2 fallas de aislamiento entre specs (asistente-borradores deja yerba y proveedor «Distri…»), corregidas en las specs; e2e entera 853/0. Docs 01, 05, 06 |
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F7 | Ya integrada (6db29cce). La cola la seguía ofreciendo: la marqué terminada y bloqueada «OK del Dueño…» para que no vuelva. Sin código |
+| 2026-12-18 | Claude Code (sesión del Dueño) | F7 | OK del Dueño a la versión PC completa; queda cerrada salvo [Persona] y sigue el cierre de PC-6 |
