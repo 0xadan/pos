@@ -8,6 +8,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import BackupDrive from '../components/configuracion/BackupDrive.svelte'
+  import FraseModal from '../components/configuracion/FraseModal.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
@@ -35,7 +36,7 @@
   import { hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteBackups } from '../lib/backupsApi'
+  import { crearClienteBackups, type EstadoFrase } from '../lib/backupsApi'
   import { crearClienteCobrosRecibidos } from '../lib/cobrosRecibidos'
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
@@ -100,7 +101,11 @@
   // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
   let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
-  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
+  // Frase del backup (T-PC6-14, solo Dueño): estado de la tarjeta y su modal (con su PIN), fuera del fondo inerte.
+  let fraseEstado = $state<EstadoFrase | null>(null)
+  let fraseNoCarga = $state(false)
+  let enFrase = $state<{ origen: HTMLElement } | null>(null)
+  const hayModal = $derived(pedido !== null || enFrase !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
 
   async function recargar(): Promise<void> {
@@ -125,6 +130,28 @@
     } catch {
       errorUsuarios = true
     }
+  }
+
+  async function cargarFrase(): Promise<void> {
+    if (esCajero) return
+    try {
+      fraseEstado = await backupsApi.estadoFrase()
+      fraseNoCarga = false
+    } catch {
+      fraseNoCarga = true
+    }
+  }
+
+  function abrirFrase(origen: HTMLElement): void {
+    avisoLector = ''
+    enFrase = { origen }
+  }
+
+  async function cerrarFrase(): Promise<void> {
+    const origen = enFrase?.origen
+    enFrase = null
+    await tick()
+    origen?.focus()
   }
 
   function abrirUsuario(tipo: 'alta' | 'pin' | 'baja', usuario: UsuarioLista | null, origen: HTMLElement): void {
@@ -273,6 +300,11 @@
     untrack(() => void recargarCuentas().catch((e: unknown) => (errorGeneral = mensajeDe(e))))
   })
 
+  // Al entrar a «Backup» el Dueño trae el estado de la frase (RNF-04).
+  $effect(() => {
+    if (seccion === 'backup' && operador.estado.rol === 'DUENO') untrack(() => void cargarFrase())
+  })
+
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void (async () => {
@@ -349,7 +381,11 @@
           {:else if seccion === 'tope-anual'}
             <TopeAnual {pedirPin} />
           {:else if seccion === 'backup'}
-            <BackupDrive backups={backupsApi} {pedirPin} />
+            <BackupDrive
+              backups={backupsApi}
+              {pedirPin}
+              frase={operador.estado.rol !== 'DUENO' ? undefined : { estado: fraseEstado, noCarga: fraseNoCarga, abrir: abrirFrase, reintentar: () => void cargarFrase() }}
+            />
           {:else}
             <Flags flags={config.flags} guardar={guardarSeccion} />
           {/if}
@@ -440,6 +476,10 @@
       />
     {/if}
   </div>
+{/if}
+
+{#if enFrase && fraseEstado}
+  <FraseModal backups={backupsApi} cambiar={fraseEstado.cargada} alGuardar={cargarFrase} aviso={avisoLector} onCerrar={() => void cerrarFrase()} />
 {/if}
 
 {#if pedido}

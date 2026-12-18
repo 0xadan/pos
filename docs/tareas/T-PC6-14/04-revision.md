@@ -14,3 +14,7 @@ Revisores: alcance, seguridad, datos, pruebas · Rondas: 2
 | 7 | MENOR | registro | Desvíos sin anotar y formato de `FRONTEND-PENDIENTE.md` | — | alcance | corregido |
 
 Mutaciones (revisor-pruebas): 9 probadas, 0 vivas.
+
+## Pantalla (2026-12-17, carril c2)
+Revisores: alcance, caja, seguridad, disenador
+Ronda 1: 0 bloqueantes; importantes: pie del Z a la izquierda, fecha de la frase en renglón aparte, frase legible detrás del PIN, pendiente de seguridad sin anotar (FRONTEND-PENDIENTE) — todos corregidos; menores aplicados (campos 56 px, borde de error 2 px, rol DUENO para pedir la frase, comentario). Sin abiertos.

@@ -6,7 +6,7 @@
   // «Seguir») pide la previa con el total contado (el detalle no se guarda).
   // Paso 2: F2 → «Resultado del arqueo» (lo de siempre: esperado, contado y diferencia), Enter o Esc cierran.
   // Z → «Cierre del turno» como el lienzo: tarjetas, Declarado, Diferencia, conciliación de lotes, «Solo imprimir
-  // (cierre X)» (solo imprime) y «Cerrar turno (cierre Z)» con la frase del backup. Esc vuelve al conteo. Si el
+  // (cierre X)» (solo imprime) y «Cerrar turno (cierre Z)» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve al conteo. Si el
   // esperado cambió (409 esperado_cambio), se pide la previa de nuevo. Modo MODAL (el lector se ignora).
   // T-PC4-04: la previa del Z trae una línea con el aviso de salud más grave («Ver los N» abre la lista encima, el cierre
   // no crece) y, al cerrar, el modal queda abierto en «Turno cerrado» (760×520) con «Enviar resumen» y «Listo»; recién
@@ -22,7 +22,9 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { principal, textoVerLos } from '../lib/salud'
   import { crearClienteSalud, type Aviso } from '../lib/saludApi'
+  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ResumenCierre from './ResumenCierre.svelte'
@@ -63,7 +65,6 @@
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
-  let fraseBackup = $state('')
   let enEspera = $state(0)
   let avisosSalud = $state<Aviso[]>([])
   let resultado = $state<ResultadoCierreZ | null>(null)
@@ -72,15 +73,14 @@
   let avisado = false
   let ultimaFila = 0
 
-  // RN-15: una ráfaga del lector en el conteo, un lote o la frase se deshace (como Movimiento). Su Enter no llega a
+  // RN-15: una ráfaga del lector en el conteo, o un lote se deshace (como Movimiento). Su Enter no llega a
   // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
-  type EstadoCampos = { textos: TextosConteo; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; frase: string; error: string | null }
+  type EstadoCampos = { textos: TextosConteo; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
   const guarda = crearGuardaRafaga<EstadoCampos>({
-    capturar: () => ({ textos: { ...textos }, lotes: { ...lotesEstado }, frase: fraseBackup, error }),
+    capturar: () => ({ textos: { ...textos }, lotes: { ...lotesEstado }, error }),
     aplicar: (p) => {
       textos = { ...p.textos }
       lotesEstado = { ...p.lotes }
-      fraseBackup = p.frase
       error = p.error
     },
     esDeRafaga,
@@ -131,16 +131,14 @@
     }
   }
 
-  /** Al llegar al resumen (los campos ya habilitados): en el Z, el primer lote si hay; si no, la frase. */
+  /** Al llegar al resumen (los campos ya habilitados): en el Z, el primer lote si hay. */
   function enfocarResumen(): void {
     if (paso !== 'resumen') return
     if (modo !== 'cierre_z') {
       dialogo?.focus()
       return
     }
-    const primero =
-      dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]') ??
-      dialogo?.querySelector<HTMLInputElement>('#frase-backup')
+    const primero = dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]')
     // Sin desplazar: el resumen queda arriba a la vista; al escribir en el lote, el navegador lo trae.
     primero?.focus({ preventScroll: true })
   }
@@ -223,6 +221,29 @@
   }
 
   /** Avisa a la caja una sola vez (recarga el turno, aviso de tickets en espera) y la caja cierra este modal. */
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
+  /** Aviso grave del backup del Z (T-PC6-14): sin frase o no creado. El Z cierra igual. */
+  const avisoBackup = $derived.by((): Aviso | null => {
+    const e = resultado?.backup?.estado
+    if (e === 'SIN_FRASE') return { codigo: 'BACKUP_SIN_FRASE', nivel: 'grave', texto: 'No se hizo el backup. Falta cargar la frase.', datos: {} }
+    if (e === 'NO_CREADO') return { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'No se pudo crear el backup.', datos: {} }
+    return null
+  })
+  /** Tercer renglón de «Turno cerrado»: «Backup · texto»; solo con backup sin aviso grave. NO_SUBIDO en ámbar. */
+  const renglonBackup = $derived.by(() => {
+    const b = resultado?.backup
+    if (!b || avisoBackup !== null || b.texto.trim() === '') return null
+    return { texto: b.texto, ambar: b.estado === 'NO_SUBIDO' }
+  })
+
+  /** «Cargar frase» (solo Dueño): avisa a la caja que el turno cerró y lleva a Configuración › Backup. */
+  function cargarFrase(): void {
+    if (!esDueno) return
+    listo()
+    window.location.hash = hrefSeccionConfiguracion('backup')
+  }
+
+  /** Avisa una sola vez a la caja que el turno cerró y suelta el hijo abierto. */
   function listo(): void {
     if (avisado || resultado === null) return
     avisado = true
@@ -296,17 +317,11 @@
   async function cerrar(): Promise<void> {
     if (previa === null) return
     if (!validarLotes()) return
-    if (fraseBackup.trim() === '') {
-      audio.error()
-      error = 'Ingresá la frase del Dueño para crear el backup.'
-      dialogo?.querySelector<HTMLInputElement>('#frase-backup')?.focus()
-      return
-    }
     marcarEnviando(true)
     error = null
     aviso = null
     try {
-      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote(), fraseBackup)
+      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote())
       resultado = r
       paso = 'cerrado'
       hijo = null
@@ -343,14 +358,13 @@
     }
   }
 
-  /** Enter en un campo de lote pasa al siguiente y del último a la frase. */
+  /** Enter en un campo de lote pasa al siguiente; en el último no hace nada (el Z se cierra solo con el botón). */
   function siguienteCampoZ(): boolean {
     const a = document.activeElement
     if (!(a instanceof HTMLInputElement) || a.dataset.testid !== 'lote-declarado-input' || !dialogo) return false
     const lotes = [...dialogo.querySelectorAll<HTMLInputElement>('[data-testid="lote-declarado-input"]')]
     const i = lotes.indexOf(a)
-    const siguiente = lotes[i + 1] ?? dialogo.querySelector<HTMLInputElement>('#frase-backup')
-    siguiente?.focus()
+    lotes[i + 1]?.focus()
     return true
   }
 
@@ -368,20 +382,7 @@
       }
       await declarar()
     } else if (modo === 'declaracion') onCerrar()
-    else if (!siguienteCampoZ()) await enterEnZ()
-  }
-
-  /**
-   * Seguridad del Z: la frase del backup es la única barrera antes de algo que no se deshace. Enter cierra solo
-   * con el foco en la frase; desde otro lado lleva el foco a la frase. Sin frase, la pide (cerrar() la valida).
-   */
-  async function enterEnZ(): Promise<void> {
-    const frase = dialogo?.querySelector<HTMLInputElement>('#frase-backup') ?? null
-    if (frase === null || document.activeElement !== frase) {
-      frase?.focus()
-      return
-    }
-    await cerrar()
+    else siguienteCampoZ()
   }
 
   /** Esc / Alt+V en el resumen del Z vuelve al conteo con lo escrito; en lo demás, cierra. */
@@ -398,8 +399,6 @@
     paso = 'conteo'
     error = null
     aviso = null
-    // Al recontar se vuelve a escribir la frase: no queda una confirmación vieja.
-    fraseBackup = ''
     void tick().then(() => enfocarFila(ultimaFila))
     return true
   }
@@ -413,7 +412,7 @@
   onCerrar={paso === 'cerrado' ? listo : onCerrar}
   cerrarDeshabilitado={enviando}
   claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
-  alinearPie={paso === 'resumen' && modo === 'cierre_z' ? 'libre' : 'fin'}
+  alinearPie="fin"
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   {#if error}
@@ -464,6 +463,9 @@
       </div>
     </div>
   {:else if paso === 'cerrado' && resultado}
+    {#if avisoBackup}
+      <LineaAviso aviso={avisoBackup} verLos={esDueno && resultado.backup?.estado === 'SIN_FRASE' ? 'Cargar frase' : null} onVerLos={cargarFrase} />
+    {/if}
     <div
       class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-fondo text-center"
       data-testid="cierre-cerrado"
@@ -473,6 +475,15 @@
       <div class="tabular-nums text-tinta-suave" data-testid="cierre-cerrado-detalle">
         Cierre Z Nº {resultado.turnoId} · {textoDiferenciaLienzo(resultado.diferenciaCentavos)}
       </div>
+      {#if renglonBackup}
+        <div
+          class="mt-[0.25em] text-[0.9375em] tabular-nums {renglonBackup.ambar ? 'font-semibold text-aviso-texto' : 'text-[#50564D]'}"
+          data-testid="cierre-cerrado-backup"
+          data-estado={resultado.backup?.estado}
+        >
+          Backup · {renglonBackup.texto}
+        </div>
+      {/if}
     </div>
   {:else if previa}
     {@const tipo = tipoDiferencia(previa.diferenciaCentavos)}
@@ -590,24 +601,6 @@
     {:else if modo === 'declaracion'}
       <button type="button" class="boton-primario" tabindex="-1" onclick={onCerrar}>Listo</button>
     {:else}
-      <div class="mr-auto flex min-w-0 flex-1 flex-col">
-        <label class="etiqueta-campo" for="frase-backup">Frase del Dueño para crear el backup</label>
-        <input
-          id="frase-backup"
-          value={fraseBackup}
-          oninput={(ev) => {
-            const v = ev.currentTarget.value
-            if (guarda.restaurarSi(ev, (p) => v === p.frase)) return
-            fraseBackup = v
-            error = null
-          }}
-          class="h-[2.75em] w-full max-w-[22em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
-          type="password"
-          autocomplete="off"
-          spellcheck="false"
-          disabled={enviando}
-        />
-      </div>
       <button type="button" class="boton-secundario" tabindex="-1" disabled={enviando} onclick={() => void imprimirX()}>
         Solo imprimir (cierre X)
       </button>

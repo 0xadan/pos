@@ -13,3 +13,7 @@ Fecha: 2026-12-15 · carril c1 (motor claude) · modo backend (sin e2e por tarea
 Trazabilidad: RNF-04, RN-07, RF-25, RNF-11 citados en las pruebas de `backups/`, `shared/cifrado` y `contabilidad`.
 
 LISTO PARA CERRAR
+
+## Pantalla (2026-12-17)
+- `make test` verde (Go, Vitest 5142+, kit 77, instalacion_test) y `make lint` verde (eslint, svelte-check 0 errores, 0 avisos); guardarraíles 0 errores.
+- e2e de las specs afectadas (`configuracion-frase-backup`, `caja-cierre`, `modales-diseno-c`, `salud`, `salud-diseno`): 37/37. Suite entera: CI (decisión del Dueño, 2026-12-17).

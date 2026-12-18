@@ -20,17 +20,21 @@
     alTerminar,
     aviso = '',
     motivo = MOTIVO_PIN_POR_DEFECTO,
+    siempre = false,
   }: {
     accion: (pin: string) => Promise<unknown>
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     aviso?: string
     /** Para qué es («Para guardar» / «los datos del comercio»). */
     motivo?: MotivoPin
+    /** Pide el PIN aunque el Dueño esté verificado (el backend lo exige siempre; T-PC6-14, frase del backup). */
+    siempre?: boolean
   } = $props()
 
   let enviando = $state(false)
   // Modo directo: hay pedido pero la ventanita no se pinta.
-  let oculta = $state(pinDirecto(operador.operador))
+  // svelte-ignore state_referenced_locally
+  let oculta = $state(!siempre && pinDirecto(operador.operador))
   let errorInicial = $state.raw<ErrorPinInicial | null>(null)
   let ventana: { confirmar(): Promise<void> } | undefined = $state()
   // Error que no es de PIN: la ventanita se cierra y la pantalla lo recibe en `alTerminar`.

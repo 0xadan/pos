@@ -16,7 +16,7 @@ import {
   TXT_CODIGO_INEXISTENTE,
   cerrarTurnoPorAPI,
   escanearConLector,
-  LABEL_FRASE_BACKUP,
+  cerrarTurnoZ,
   MS_HUMANO,
   ORIGEN,
   TITULO_CIERRE_Z,
@@ -71,8 +71,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await tecla(page, 'Enter')
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $300')
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
-  await tecla(page, 'Enter')
+  await cerrarTurnoZ(z)
   await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
   await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Z Nº ${esperado.turno_id} · Faltan $300`)
 

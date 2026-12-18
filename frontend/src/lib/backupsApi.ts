@@ -35,6 +35,10 @@ export interface BackupJSON {
   creado_en: string
   subida: SubidaJSON | null
 }
+export interface EstadoFraseJSON {
+  cargada: boolean
+  cargada_en: string | null
+}
 export interface ListaBackupsJSON {
   backups: BackupJSON[] | null
 }
@@ -75,6 +79,17 @@ export interface ClienteOAuth {
   clientSecret: string
 }
 
+export interface EstadoFrase {
+  cargada: boolean
+  /** UTC, RFC 3339; nulo si no está cargada. */
+  cargadaEn: string | null
+}
+export interface PedidoFrase {
+  pin: string
+  frase: string
+  confirmacion: string
+}
+
 export interface ClienteBackups {
   estadoDrive(): Promise<EstadoBackupDrive>
   /** Sin `cliente`, usa el ID y el secreto guardados. */
@@ -83,6 +98,10 @@ export interface ClienteBackups {
   desconectar(pin: string): Promise<void>
   listar(limite?: number): Promise<Backup[]>
   reintentar(id: number): Promise<void>
+  /** Frase del backup (T-PC6-14, RNF-04): solo el Dueño. */
+  estadoFrase(): Promise<EstadoFrase>
+  /** Carga o cambia la frase; pide siempre el PIN del Dueño (204). */
+  cargarFrase(pedido: PedidoFrase): Promise<void>
 }
 
 export const LIMITE_BACKUPS = 10
@@ -135,6 +154,13 @@ export function crearClienteBackups(api: Api): ClienteBackups {
     },
     async reintentar(id) {
       await api.pedir<void>('POST', `/api/backups/${id}/reintentar`)
+    },
+    async estadoFrase() {
+      const r = await api.pedir<EstadoFraseJSON>('GET', '/api/backups/frase')
+      return { cargada: r.cargada, cargadaEn: r.cargada_en }
+    },
+    async cargarFrase({ pin, frase, confirmacion }) {
+      await api.pedir<void>('POST', '/api/backups/frase', { pin, frase, confirmacion })
     },
   }
 }

@@ -92,7 +92,14 @@ export interface PreviaZ {
   diferenciaCentavos: number
 }
 
+/** Backup de ese Z (T-PC6-14): `estado` LOCAL, PENDIENTE, SUBIDO, NO_SUBIDO, NO_CREADO, SIN_FRASE o SIN_DATO. `frase_ignorada` no se mapea. */
+export interface ResultadoBackupZ {
+  estado: string
+  texto: string
+}
+
 export interface ResultadoCierreZ extends PreviaZ {
+  backup?: ResultadoBackupZ
   turnoId: number
   cierre: string
   ticketsEnEspera: number
@@ -116,7 +123,6 @@ export interface ClienteCaja {
     contadoCentavos: number,
     esperadoVistoCentavos: number,
     conciliacionesLote?: DeclaracionLote[],
-    fraseBackup?: string,
   ): Promise<ResultadoCierreZ>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
@@ -255,11 +261,10 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, fraseBackup) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
-        frase_backup?: string
         conciliaciones_lote?: Array<{
           cuenta_cobro_id: number
           lote: string
@@ -278,13 +283,16 @@ export function crearClienteCaja(api: Api): ClienteCaja {
           conciliado: c.conciliado,
         }))
       }
-      if (fraseBackup !== undefined) cuerpo.frase_backup = fraseBackup
       const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z', cuerpo))
       const out: ResultadoCierreZ = {
         turnoId: entero(r.turno_id, 1),
         ...mapearPrevia(r),
         cierre: texto(r.cierre),
         ticketsEnEspera: entero(r.tickets_en_espera, 0),
+      }
+      if (r.backup !== undefined && r.backup !== null) {
+        const b = objeto(r.backup)
+        out.backup = { estado: texto(b.estado), texto: texto(b.texto) }
       }
       if (r.lotes_pendientes !== undefined) out.lotesPendientes = entero(r.lotes_pendientes, 0)
       if (r.lotes_con_diferencia !== undefined) out.lotesConDiferencia = entero(r.lotes_con_diferencia, 0)

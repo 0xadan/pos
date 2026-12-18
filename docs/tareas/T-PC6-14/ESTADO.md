@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantallas de FRONTEND-PENDIENTE.md (las aprueba el Dueño) |
+| Fase actual | F7 — cerrada |
+| Próximo paso | Ninguno (pendiente aparte: retirar `frase_backup` del backend) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, 2 vueltas; abogado del diablo: 4 objeciones aplicadas) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4) |
+| Modo | frontend (nivel 4); plan de pantalla APROBADO (Dueño delegado, 2 vueltas) en `02-plan-pantalla.md` |
 | Riesgo | alto (cripto y secretos) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 14 artboards, ../pos-rediseno/bocetos/T-PC6-14/ |
-| Revisores | alcance, seguridad, datos, pruebas (cierre: Dueño delegado APROBADO) |
+| Revisores | alcance, caja, seguridad, disenador (pantalla); cierre: Dueño delegado |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -25,3 +25,5 @@
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan hechos por el orquestador (modo B), con el código a la vista |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F3 | Dos tandas en verde; `frase_distinta` → `frase_ignorada` (delegado) |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F4–F7 | Revisión 2 rondas, verificación verde, Dueño delegado APROBADO; integrando |
+| 2026-12-17 | Claude Code (motor claude, carril c2) | F3 pantalla | Plan de pantalla aprobado; tandas 1 y 2 lanzadas en paralelo |
+| 2026-12-17 | Claude Code (motor claude, carril c2) | F4–F7 pantalla | 1 ronda, verificación verde; cierre al Dueño delegado |
