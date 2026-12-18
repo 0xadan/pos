@@ -276,6 +276,22 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.** Depende de T-PC6-06 (pantalla del tablero de auditoría).
   *Acepta:* criterio de PC-6 (doc sección 9).
 
+### Mejora de la interfaz (antes de AND-1)
+
+Sale del análisis de pantallas y flujos del 2026-12-18 (propuestas 0053 a 0059, aprobadas por el Dueño). Decisión del Dueño (2026-12-18): se programan las cuatro seguidas, con las pruebas rápidas de lo tocado en cada una, y `make test`, `make lint` y `make test-e2e` una sola vez al final de las cuatro. Las pantallas se arman con las piezas y la guía Almacén que ya existen; el Dueño las mira al final en capturas.
+
+- [ ] **T-DIS-09 Navegación: Informes y Asistente en Gestión.** Pantalla «Informes» (`#/informes/<pestaña>`: Ventas, Control, Rentabilidad, Mermas) y «Asistente» (`#/asistente`) en Gestión con los cuerpos que ya existen; `Alt+Z` sigue abriendo Ventas en la caja (propuesta 0053). Menú «Caja y cierres» en tres grupos, sin «Otros» (0054). Barra de Gestión en tres grupos con rótulo (0055). El menú «Gestión» de la caja sale de la misma lista que la barra, así aparece Control, y pierde las dos pruebas (0056, puntos 1 y 2).
+  *Acepta:* cada informe abre por su dirección y vuelve con `Esc`; el Cajero ve solo Ventas; ninguna tecla de la sección 5 cambia; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-10 Configuración en cuatro grupos.** Subnavegación con los grupos El local, La caja, Cobros y facturas, Seguridad y sistema; «Opciones» se reparte en Caja y teclas, Fiado, Precios y stock, Cuentas de cobro y Asistente e IA; sección nueva «Diagnóstico» con las pruebas de memoria y de teclas; `#/configuracion/opciones` lleva a Caja y teclas (propuestas 0057 y 0056, punto 2).
+  *Acepta:* cada llave de `features.json` se cambia en su sección con el mismo PIN y la misma auditoría de hoy (RN-21); ninguna llave se pierde; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-11 Detalles de caja y cobro.** Aviso que dice qué falta al elegir un medio sin cuenta; «Reimprimir último» pasa a `Alt+P` (RF-47, sección 5; `config/atajos.json`, ayuda `H`); la pantalla sin turno lista notas, facturas pendientes y pagos por vencer; «Dueño · sin verificar»; el resumen de unidades baja al pie del ticket (propuesta 0059).
+  *Acepta:* `P` en modo Escaneo no imprime nada y `Alt+P` reimprime; dentro del cobro `P` sigue confirmando e imprimiendo; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-12 Una sola versión de etiquetas, cobro de cuenta y cobros recibidos.** Un modal «Etiquetas y carteles» para la caja y Productos; el cobro de cuenta desde la ficha del cliente usa el modal de la caja, con todos los medios y turno abierto; la ventana de la caja y la pantalla de Cobros recibidos comparten lista y fila; botón «Listas de corredores» en Compras (propuestas 0058 y 0056, punto 3). Riesgo alto en el cobro de cuenta (idempotencia de ADR 0062).
+  *Acepta:* cobrar la cuenta desde Clientes con transferencia deja el mismo `PAGO` que `Alt+W`; repetir la `clave_solicitud` no duplica; pruebas de lo tocado en verde.
+
 ---
 
 ## Fase Android (PWA)
