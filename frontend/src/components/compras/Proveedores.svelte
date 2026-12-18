@@ -70,6 +70,7 @@
     <label class="flex min-h-[2.75em] items-center gap-[0.75em] pr-[0.25em] text-[1em]">
       <input type="checkbox" class="size-[1.5em] accent-tinta" bind:checked={mostrarBajas} onchange={() => void cargar()} />Mostrar bajas
     </label>
+    <a class="boton-gestion" href={hrefGestion('compras', 'listas')} data-testid="ir-listas-corredores">Listas de corredores</a>
     <a class="boton-gestion" href={hrefGestion('compras')}>Volver a Compras</a>
     <button type="button" class="boton-gestion-primario" onclick={() => (editando = { id: null, datos: { ...VACIO } })}>+ Nuevo proveedor</button>
   {/snippet}

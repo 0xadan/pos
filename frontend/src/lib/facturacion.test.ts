@@ -176,7 +176,7 @@ describe('clientesApi.registrarPago: Alt+W con medio (T-PC3-04, RF-77)', () => {
 
   it('sin medio manda EFECTIVO y sin cuenta (comportamiento de T-PC1-15)', async () => {
     const f = fetchFalso(respuesta(200, cobroCC('EFECTIVO')))
-    await cli(f).registrarPago(7, { montoCentavos: 500_000 })
+    await cli(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 500_000 })
     expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toMatchObject({
       monto_centavos: 500_000,
       medio: 'EFECTIVO',
@@ -186,14 +186,14 @@ describe('clientesApi.registrarPago: Alt+W con medio (T-PC3-04, RF-77)', () => {
 
   it('QR Manual manda medio y cuenta', async () => {
     const f = fetchFalso(respuesta(200, cobroCC('QR')))
-    await cli(f).registrarPago(7, { montoCentavos: 500_000, medio: 'QR', cuentaCobroId: 3 })
+    await cli(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'QR', cuentaCobroId: 3 })
     expect(f.mock.calls[0][0]).toBe('/api/clientes/7/pagos')
     expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toMatchObject({ monto_centavos: 500_000, medio: 'QR', cuenta_cobro_id: 3 })
   })
 
   it('Tarjeta Manual manda marca, cuotas, lote y cupón', async () => {
     const f = fetchFalso(respuesta(200, cobroCC('TARJETA')))
-    await cli(f).registrarPago(7, {
+    await cli(f).registrarPago(7, { claveSolicitud: 'k-1',
       montoCentavos: 500_000,
       medio: 'TARJETA',
       cuentaCobroId: 3,
@@ -216,11 +216,11 @@ describe('clientesApi.registrarPago: Alt+W con medio (T-PC3-04, RF-77)', () => {
     const f = fetchFalso()
     const api = cli(f)
     const rechazos: Array<Parameters<typeof api.registrarPago>[1]> = [
-      { montoCentavos: 500_000, medio: 'QR' },
-      { montoCentavos: 500_000, medio: 'TRANSFERENCIA', cuentaCobroId: 0 },
-      { montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA' },
-      { montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA', cuotas: 1.5, lote: '1', cupon: '2' },
-      { montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA', cuotas: 0, lote: '1', cupon: '2' },
+      { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'QR' },
+      { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'TRANSFERENCIA', cuentaCobroId: 0 },
+      { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA' },
+      { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA', cuotas: 1.5, lote: '1', cupon: '2' },
+      { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'TARJETA', cuentaCobroId: 3, marcaTarjeta: 'VISA', cuotas: 0, lote: '1', cupon: '2' },
     ]
     for (const p of rechazos) {
       await expect(api.registrarPago(7, p), JSON.stringify(p)).rejects.toBeInstanceOf(ErrorApi)
@@ -230,7 +230,7 @@ describe('clientesApi.registrarPago: Alt+W con medio (T-PC3-04, RF-77)', () => {
 
   it('efectivo con cuenta no aplica: se rechaza localmente', async () => {
     const f = fetchFalso()
-    await expect(cli(f).registrarPago(7, { montoCentavos: 500_000, medio: 'EFECTIVO', cuentaCobroId: 3 })).rejects.toBeInstanceOf(ErrorApi)
+    await expect(cli(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 500_000, medio: 'EFECTIVO', cuentaCobroId: 3 })).rejects.toBeInstanceOf(ErrorApi)
     expect(f).not.toHaveBeenCalled()
   })
 })

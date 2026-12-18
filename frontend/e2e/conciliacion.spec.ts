@@ -72,6 +72,8 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Conciliación del mes' })).toBeVisible()
     const tarjeta = page.locator(`[data-testid="tarjeta-cuit"][data-cuit="${CUIT_FACTURABLE}"]`)
     await expect(tarjeta).toBeVisible()
+    // Con varios CUIT (en el CI las specs en serie dejan más cuentas) las tarjetas vienen plegadas: se abre la que se mira.
+    if ((await tarjeta.getAttribute('data-plegada')) === 'plegada') await tarjeta.locator('button[aria-expanded]').first().click()
     await expect(tarjeta.getByTestId('cuit-facturado')).toHaveText(formatearPantalla(cuitApi.facturado_centavos))
     await expect(tarjeta.getByTestId('cuit-cobrado')).toHaveText(formatearPantalla(cuitApi.cobrado_digital_centavos))
     await expect(tarjeta.getByTestId('cuit-facturado-c')).toHaveText(formatearPantalla(cuitApi.facturado_por_c_centavos))

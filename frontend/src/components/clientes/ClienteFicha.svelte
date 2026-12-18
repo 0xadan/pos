@@ -65,8 +65,8 @@
     }
   }
 
+  // El modal sigue abierto con el resultado (T-PC6-15); «Cerrar» lo cierra. La cuenta se relee ya.
   function alCobrar(r: ResultadoCobroCC): void {
-    cobrando = false
     ultimoCobro = r
     void cargar()
   }
@@ -158,5 +158,14 @@
   />
 {/if}
 {#if cobrando && cliente}
-  <ModalCobroCuenta {cliente} {clientesApi} {alCobrar} alCerrar={() => (cobrando = false)} />
+  <ModalCobroCuenta
+    {cliente}
+    {clientesApi}
+    {alCobrar}
+    alCerrar={() => (cobrando = false)}
+    alVerCuenta={() => {
+      cobrando = false
+      void cargar()
+    }}
+  />
 {/if}

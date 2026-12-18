@@ -46,3 +46,7 @@ Nota: `605c659..HEAD` incluye merges de T-PC6-02, 10, 14 y 15 ya integrados en l
 
 ## Veredicto
 **LISTO PARA CERRAR**. Todo en verde; el aviso del guardarraíl es de T-PC6-14 y no bloquea.
+
+## Pantalla (2026-12-18)
+- `make test`: verde (Go, Vitest 5346 pruebas, scripts, instalación). `make lint`: verde (staticcheck, eslint, svelte-check 0 errores).
+- e2e: `compras-listas.spec.ts` 25 verdes (+1 de capturas, salta sin `POS_CAPTURAS_LISTAS`); `compras-boleta.spec.ts` 29 verdes (se generalizó `ModalElegirProducto`).

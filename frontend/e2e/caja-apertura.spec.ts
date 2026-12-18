@@ -38,6 +38,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
 import {
   abrirEmparejada,
+  cerrarTurnoPorAPI,
   teclearHumano,
   tituloCaja,
   esperarConectada,
@@ -48,6 +49,17 @@ import {
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
+
+// En el CI (un solo backend, specs en serie) una spec anterior puede dejar el turno abierto: esta parte de cero.
+test.beforeAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await cerrarTurnoPorAPI(page)
+  } finally {
+    await page.close()
+  }
+})
 
 const TXT_SIN_TURNO = 'Sin turno abierto'
 const TXT_ILEGIBLE = 'Ingresá un importe válido'

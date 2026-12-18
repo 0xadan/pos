@@ -1,7 +1,7 @@
 // T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
 import type { Compra } from './comprasApi'
-import { compraIdDeRuta, detalleProveedor, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subtituloDetalle } from './comprasVista'
+import { compraIdDeRuta, detalleProveedor, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
 
 const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, items: [], ...p })
 
@@ -67,4 +67,20 @@ describe('compraIdDeRuta (#/compras/<id>)', () => {
     [['proveedores'], null],
     [['7'], 7],
   ])('%j → %s', (partes, id) => expect(compraIdDeRuta(partes as string[])).toBe(id))
+})
+
+describe('subrutaListas (T-PC6-01, RF-17)', () => {
+  it.each([
+    [['listas'], 'comparar'],
+    [['listas', 'subir'], 'subir'],
+    [['listas', 'otra'], 'comparar'],
+    [['listas', 'subir', 'x'], 'subir'],
+    [['proveedores'], 'comparar'],
+    [[], 'comparar'],
+  ])('%j → %s', (partes, vista) => expect(subrutaListas(partes as string[])).toBe(vista))
+
+  it('«listas» no es el id de una compra', () => {
+    expect(compraIdDeRuta(['listas'])).toBeNull()
+    expect(compraIdDeRuta(['listas', 'subir'])).toBeNull()
+  })
 })
