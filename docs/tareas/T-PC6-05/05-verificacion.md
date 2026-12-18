@@ -42,3 +42,8 @@ Sin pantalla aún (modo backend). Levantar con `make dev` y usar la cookie `pos_
 - (ninguno)
 ## Veredicto
 **LISTO PARA CERRAR** condicionado a los dos puntos `[ ]` (CHANGELOG commiteado y `06-cierre.md`, ambos del orquestador o documentador). Sin fallas de código.
+
+## Pantalla (2026-12-18)
+- `make test` verde (Go, 5196 Vitest, 77 Python, instalación); `make lint` verde (eslint, svelte-check 0 errores).
+- `make test-e2e` (suite entera, TODAS): 229 pasaron, 6 fallaron. Tres eran de esta tarea y se corrigieron (barra de Gestión sin «Control» en `ayudas.ts`, botón «Guardar nota» contra `/^Guardar/` del Cajero, regex del vacío y lectura de flags). Las otras tres (`productos-etiquetas`, `publicar`, `rentabilidad`) pasaron al repetirlas solas. Después: 9 specs afectadas 56/56 y `productos-etiquetas` + `publicar` 14/14.
+- Tras la última ronda (insignia en la miga): `make test-frontend` 5196 Vitest, eslint y svelte-check en verde; e2e `productos-nota-vencimiento`, `panel-control`, `operador-cajero`, `configuracion`, `gestion-marco` 35/35.

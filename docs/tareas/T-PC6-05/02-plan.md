@@ -104,3 +104,26 @@ revisor-alcance, verificador, revisor-datos (migración, repositorio), revisor-s
 - Un `features.json` de producción con `precio_desactualizado_dias` fuera de 1–365 cortaría el arranque: el de `config/` trae 30 y la clave no era editable; se menciona en el `CHANGELOG`.
 - Un camino futuro que escriba precios sin `guardar` dejaría la fecha mal: lo atrapa `TestDesactualizados_Caminos`.
 - Descartado: contar desde `HISTORIAL_PRECIO` (duplica la columna que ya sigue al precio); nota dentro del `PUT` completo (la borrarían los clientes actuales).
+
+## Plan de pantalla (modo frontend, diseño aprobado por el Dueño el 2026-12-16)
+Se compara contra los 14 dibujos del mismo nombre en `../pos-rediseno/almacen/project/` (`ControlPrecios`, `…Vacia`, `…Error`, `ProductoNota{Vacia,Escribiendo,"",Borrar,Error}`, `ProductosNota`, `ConfigOpcionesPrecio{"",Editando,Error,Pin,Guardado}`) con `make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="…"`. Diferencia conocida: los dibujos traen la pestaña «Auditoría» (la agrega T-PC6-06; acá no se dibuja pestaña muerta). Sin teclas nuevas; ayuda `H` no cambia. Nombre `PanelControl` (zona `pantalla-panel-control`) porque `components/control/` es del informe de control de caja.
+
+### Archivos
+- `lib/gestion.ts`: `'control'` en `PantallaGestion` y `NAV_GESTION` («Control», `#/control`, antes de Configuración, sin contador); en `VEDADAS_AL_CAJERO`; `hashAlVolver` como `conciliacion`. `stores/ruta.svelte.ts` y `App.svelte`: ruta y `<PanelControl />`.
+- Nuevos: `lib/panelControl.ts` (pestañas por datos, hoy solo `precios`; `nombrePestana(total)`, `textoDias`, `textoPrecioFila`, mensajes de vacío/error, `hayMas`), `lib/preciosDesactualizadosApi.ts`, `views/PanelControl.svelte` (reusa `PestanasConciliacion`; estados tabla/vacío/error con «Reintentar»), `components/panelcontrol/TablaPrecios.svelte` («Más de {dias} días sin cambio», «Cambiar días» → `#/configuracion/opciones`; columnas Producto · Categoría · Precio · Sin cambio · «Cambiar precio ›» → ficha; «Ver más» con `desde`), `lib/notaVencimiento.ts`, `components/productos/NotaVencimiento.svelte` (contador «n / 120», «Guardar nota»/«Borrar nota»/«✓ Guardada», sin `maxlength`, mensaje del 400).
+- Modificados: `lib/productosApi.ts` (`notaVencimiento`, `cambiarNotaVencimiento`), `FormProducto.svelte` (nota en la última fila, editable por el Cajero, solo en la ficha; insignia ámbar junto a la miga), `ListaProductos.svelte` (segunda línea ámbar), `Flags.svelte` + `configuracionVista.ts` (campo 1–365, «Se aplica al instante.», PIN existente), `CHANGELOG.md`, `FRONTEND-PENDIENTE.md`.
+
+### Pruebas
+Vitest: `panelControl`, `preciosDesactualizadosApi`, `notaVencimiento`, `productosApi`, `gestion` (Cajero no ve Control), `Flags`. Playwright: `panel-control.spec.ts` (HU-15 @PC-6 parte precio: lista simulada con `page.route` —Arroz 45 días sí, 10 días no—, total en la pestaña, «Ver más», error/reintento, Cajero sin Control; cambio real de X con PIN), `productos-nota-vencimiento.spec.ts` (RF-36 con backend real: guardar, insignia, listado, borrar, 121 letras, Cajero), `panel-control-diseno.spec.ts` (capturas de los 14 estados). El backend de e2e no tiene reloj falso: la prueba con 45/10 días reales ya está en Go (`TestDesactualizados_HU15_Arroz45Dias`); no se agrega gancho de reloj (sería alcance nuevo).
+
+### Tandas
+1. Panel Control. 2. Nota de vencimiento. 3. Opciones (X). `make test-frontend` por tanda; `make test`, `make lint` y e2e (specs_afectadas, probablemente TODAS) al cierre.
+### Zonas y revisores
+Zonas `pantalla-panel-control`, `pantalla-productos`, `pantalla-configuracion`; no toca caja, cobro ni atajos; sin migración ni ADR. Revisores: alcance, caja (estilo), disenador (lado a lado), verificador.
+### Riesgos
+Esc desde la ficha vuelve a Productos y no a Control (aceptado). Diferencias del encabezado de la ficha con el dibujo (preexistentes): se listan para el Dueño.
+
+### Precisiones del Dueño delegado (plan de pantalla: APROBADO)
+1. La spec `panel-control.spec.ts` afirma que tras guardar X con PIN, Control muestra el X nuevo («Más de 7 días sin cambio» o el vacío con 7); el cambio del número de la pestaña se afirma con la lista simulada.
+2. El rótulo del campo en `Flags.svelte` pasa de «Días para precio desactualizado» a «Precio desactualizado (días, de 1 a 365)», fijado con Vitest; fuera de rango, el mensaje ya aprobado en T-PC5-11.
+3. Al cierre: listar para el Dueño las diferencias (sin pestaña «Auditoría» hasta T-PC6-06; Esc desde la ficha vuelve a Productos; encabezado de la ficha preexistente). No tildar HU-15 entera.

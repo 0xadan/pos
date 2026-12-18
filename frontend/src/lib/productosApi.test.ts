@@ -116,6 +116,7 @@ const PRODUCTO = {
   fotoUrl: null,
   contenidoMilesimas: null,
   unidadContenido: null,
+  notaVencimiento: null,
 }
 
 const DATOS: DatosProducto = {
@@ -529,4 +530,45 @@ describe('productosApi: foto_url (RF-56)', () => {
       expect((await productos(f).ver(12)).fotoUrl).toBeNull()
     },
   )
+})
+
+// RF-36 (T-PC6-05, tanda 2): nota de vencimiento.
+describe('productosApi: nota de vencimiento (RF-36)', () => {
+  it('mapea nota_vencimiento a notaVencimiento; ausente o null es null', async () => {
+    const { nota_vencimiento: _o, ...sinCampo } = PRODUCTO_JSON as Record<string, unknown>
+    const f = fetchFalso(
+      respuesta(200, { ...PRODUCTO_JSON, nota_vencimiento: 'Vence 20/1' }),
+      respuesta(200, { ...PRODUCTO_JSON, nota_vencimiento: null }),
+      respuesta(200, sinCampo),
+    )
+    expect((await productos(f).ver(12)).notaVencimiento).toBe('Vence 20/1')
+    expect((await productos(f).ver(12)).notaVencimiento).toBeNull()
+    expect((await productos(f).ver(12)).notaVencimiento).toBeNull()
+  })
+
+  it('cambiarNotaVencimiento hace PUT al endpoint de la nota y devuelve el producto', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, nota_vencimiento: 'Vence 20/1' }))
+    const p = await productos(f).cambiarNotaVencimiento(12, 'Vence 20/1')
+    expect(p.notaVencimiento).toBe('Vence 20/1')
+    const [url, init] = f.mock.calls[0] as [string, RequestInit]
+    expect(String(url)).toContain('/api/productos/12/nota-vencimiento')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ nota_vencimiento: 'Vence 20/1' })
+  })
+
+  it('con null manda null (borrar)', async () => {
+    const f = fetchFalso(respuesta(200, PRODUCTO_JSON))
+    await productos(f).cambiarNotaVencimiento(12, null)
+    const [, init] = f.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({ nota_vencimiento: null })
+  })
+
+  it('el 400 del backend llega con su mensaje y un id inválido no sale', async () => {
+    const f = fetchFalso(respuesta(400, { error: { codigo: 'datos_invalidos', mensaje: 'La nota de vencimiento puede tener hasta 120 letras.' } }))
+    await expect(productos(f).cambiarNotaVencimiento(12, 'x')).rejects.toMatchObject({
+      codigo: 'datos_invalidos',
+      message: 'La nota de vencimiento puede tener hasta 120 letras.',
+    })
+    await expect(productos(fetchFalso()).cambiarNotaVencimiento(0, 'x')).rejects.toBeInstanceOf(ErrorApi)
+  })
 })

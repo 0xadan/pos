@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla (modo diseño/frontend): ver entrada T-PC6-05 en docs/tareas/FRONTEND-PENDIENTE.md |
-| Plan aprobado | sí (Dueño delegado, 2026-12-16, ronda 2) |
+| Fase actual | F7 — cerrada |
+| Próximo paso | Ninguno (HU-15 entera cierra con T-PC6-06) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-18, plan de pantalla) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend · nivel 4 (Hasta el límite), carril c2, motor claude |
+| Modo | frontend · nivel 4, carril c2, motor claude · rama tarea/T-PC6-05-pantalla |
 | Riesgo | alto (migración) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 14 artboards, ../pos-rediseno/bocetos/T-PC6-05/ |
-| Revisores | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas (8 mutaciones), verificador; Dueño delegado + abogado del diablo |
+| Revisores | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas (8 mutaciones), revisor-caja, disenador, verificador; Dueño delegado + abogado del diablo |
 
 ## Preguntas abiertas
 - (ninguna)
