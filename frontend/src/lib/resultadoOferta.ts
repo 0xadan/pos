@@ -16,6 +16,11 @@ export function pestanaInicial(estado: 'BORRADOR' | 'ACTIVA' | 'FINALIZADA'): Pe
   return estado === 'BORRADOR' ? 'simulador' : 'resultado'
 }
 
+/** Condición 2 (falla cerrado): una oferta ACTIVA no se edita hasta que el GET resultado contestó 200 (si falló o no llegó, bloqueada). */
+export function fichaSinVerificar(estado: 'BORRADOR' | 'ACTIVA' | 'FINALIZADA', resultadoRecibido: boolean): boolean {
+  return estado === 'ACTIVA' && !resultadoRecibido
+}
+
 function comisionConSigno(centavos: number): string {
   return centavos === 0 ? importeConSigno(0) : importeConSigno(-centavos)
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import { mapearResultado, type ResultadoOferta } from './combosApi'
 import fixture from './fixtures/resultadoOferta.json'
-import { celdaComision, estadoErrorResultado, pestanaInicial, vistaResultado, type VistaResultado } from './resultadoOferta'
+import { celdaComision, estadoErrorResultado, fichaSinVerificar, pestanaInicial, vistaResultado, type VistaResultado } from './resultadoOferta'
 
 const R = (k: 'parcial' | 'final' | 'bajoPiso' | 'sinComision' | 'estimada' | 'sinVentas'): ResultadoOferta => mapearResultado(fixture[k])
 function v(r: ResultadoOferta): VistaResultado {
@@ -110,5 +110,19 @@ describe('resultadoOferta: pestañas y errores (RF-85 b)', () => {
     expect(estadoErrorResultado(new ErrorApi('error_interno', 'x', 500))).toEqual({ texto: MENSAJE_GENERICO, reintentar: true })
     expect(estadoErrorResultado(new ErrorApi('sin_conexion', 'x', 0))).toEqual({ texto: MENSAJE_SIN_CONEXION, reintentar: true })
     expect(estadoErrorResultado(new Error('x'))).toEqual({ texto: MENSAJE_GENERICO, reintentar: true })
+  })
+})
+
+// RF-85 b, condición v2 nº2: si el GET resultado falla o no llegó, una ACTIVA queda bloqueada (falla cerrado).
+describe('fichaSinVerificar', () => {
+  it('una ACTIVA sin respuesta 200 del resultado queda bloqueada', () => {
+    expect(fichaSinVerificar('ACTIVA', false)).toBe(true)
+  })
+  it('con la respuesta 200 se libera', () => {
+    expect(fichaSinVerificar('ACTIVA', true)).toBe(false)
+  })
+  it('borrador y terminada no dependen del resultado', () => {
+    expect(fichaSinVerificar('BORRADOR', false)).toBe(false)
+    expect(fichaSinVerificar('FINALIZADA', false)).toBe(false)
   })
 })

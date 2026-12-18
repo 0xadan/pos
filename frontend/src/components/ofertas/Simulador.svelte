@@ -3,6 +3,7 @@
   // RF-85 b, RN-25, CP-58). Muestra solo lo que calcula el backend (`/simular` o la evaluación guardada): sin datos o con
   // un 400, «—». Con `cumple_piso` falso la tarjeta pasa a ámbar; con el 409 `bajo_piso` va arriba la caja roja con el
   // mensaje tal cual y «Guardar igual · PIN».
+  import type { Snippet } from 'svelte'
   import { formatearPantalla } from '../../lib/dinero'
   import type { EvaluacionOferta, TipoOferta } from '../../lib/ofertasApi'
   import { filasSimulador, textoMargenPb } from '../../lib/ofertasVista'
@@ -15,8 +16,10 @@
     puedeForzar: boolean
     ocupado: boolean
     onGuardarIgual: () => void
+    /** Pestañas de la ficha: reemplazan el rótulo «Simulador». */
+    cabecera?: Snippet
   }
-  let { evaluacion, tipo, mensajeBajoPiso, puedeForzar, ocupado, onGuardarIgual }: Props = $props()
+  let { evaluacion, tipo, mensajeBajoPiso, puedeForzar, ocupado, onGuardarIgual, cabecera }: Props = $props()
 
   const IDS = ['sim-precio-normal', 'sim-con-oferta', 'sim-costo', 'sim-margen-sin-oferta', 'sim-margen-minimo', 'sim-seguro']
   const bajoPiso = $derived(evaluacion !== null && !evaluacion.cumplePiso)
@@ -26,7 +29,11 @@
 </script>
 
 <aside class="flex min-h-0 flex-col gap-[0.875em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" data-testid="simulador" aria-label="Simulador">
-  <div class="etiqueta-campo !mb-0">Simulador</div>
+  {#if cabecera}
+    {@render cabecera()}
+  {:else}
+    <div class="etiqueta-campo !mb-0">Simulador</div>
+  {/if}
 
   {#if mensajeBajoPiso !== null}
     <div class="flex flex-col gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo p-[1em] text-error-texto" data-testid="sim-bajo-piso" role="alert">

@@ -10,6 +10,7 @@
   import { crearAudioWeb } from '../../lib/audio'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteCarteles } from '../../lib/cartelesApi'
+  import { crearClienteCombosApi } from '../../lib/combosApi'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
@@ -32,6 +33,7 @@
     type FormOferta,
     type ItemForm,
   } from '../../lib/ofertasVista'
+  import { fichaSinVerificar, pestanaInicial, type Pestana } from '../../lib/resultadoOferta'
   import { crearClienteProductos, type Producto } from '../../lib/productosApi'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { irA } from '../../stores/ruta.svelte'
@@ -46,6 +48,7 @@
   import CampoOferta from './CampoOferta.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
   import ModalCartel from '../carteles/ModalCartel.svelte'
+  import PanelResultado, { type EstadoPanel } from './PanelResultado.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
   import Simulador from './Simulador.svelte'
@@ -53,6 +56,11 @@
   let { id }: { id: number | null } = $props()
 
   const productosApi = crearClienteProductos(api)
+  const combosApi = crearClienteCombosApi(api)
+  const PESTANAS = [
+    { id: 'simulador' as Pestana, nombre: 'Simulador' },
+    { id: 'resultado' as Pestana, nombre: 'Resultado' },
+  ]
   const audio = crearAudioWeb()
   const MSG_PIN_REQUERIDO = 'Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.'
   const CODIGOS_PIN = ['bajo_piso', 'pin_requerido', 'pin_incorrecto', 'pin_formato', 'pin_bloqueado']
@@ -69,6 +77,12 @@
   let errorCarga = $state<string | null>(null)
   let form = $state<FormOferta>(formNuevo(null, hoyBA(new Date())))
   let conVentas = $state(false)
+  // Pestaña de la tarjeta derecha y resultado de la oferta (T-PC5-12). `ventasVerificadas`: una ACTIVA no se deja editar hasta
+  // que el GET resultado contesta 200 (falla cerrado, condición 2); el PUT igual devuelve `oferta_con_ventas`.
+  let pestana = $state<Pestana>('simulador')
+  let resultado = $state.raw<EstadoPanel>({ tipo: 'cargando' })
+  let ventasVerificadas = $state(true)
+  let resSeq = 0
   let info = $state<Record<number, InfoProducto>>({})
   let evaluacion = $state.raw<EvaluacionOferta | null>(null)
   let enVuelo = $state(false)
@@ -92,10 +106,11 @@
 
   const modo = $derived(modoFicha(oferta, conVentas))
   const soloLectura = $derived(modo === 'terminada')
-  const congelado = $derived(modo === 'terminada' || modo === 'con-ventas')
+  const sinVerificar = $derived(oferta !== null && fichaSinVerificar(oferta.estado, ventasVerificadas))
+  const congelado = $derived(modo === 'terminada' || modo === 'con-ventas' || sinVerificar)
   const ahora = new Date()
 
-  const nota = $derived(modo === 'terminada' ? 'Esa oferta ya terminó: no se puede editar.' : modo === 'con-ventas' ? 'Ya tuvo ventas: solo cambian el título y el fin.' : null)
+  const nota = $derived(modo === 'terminada' ? 'Esa oferta ya terminó: no se puede editar.' : sinVerificar ? (resultado.tipo === 'error' ? 'No pudimos ver si ya tuvo ventas. Probá de nuevo.' : 'Comprobando si ya tuvo ventas…') : modo === 'con-ventas' ? 'Ya tuvo ventas: solo cambian el título y el fin.' : null)
   const titulo = $derived(modo === 'nueva' ? 'Nueva oferta' : modo === 'terminada' ? 'Oferta' : 'Editar oferta')
   const miga = $derived([{ texto: 'Ofertas', href: hrefGestion('ofertas') }, { texto: modo === 'nueva' ? 'Nueva' : modo === 'terminada' ? 'Ver' : 'Editar' }])
 
@@ -142,9 +157,39 @@
     info = {}
   }
 
+  /** Un solo GET resultado: alimenta el panel y, en una ACTIVA, `conVentas` (condición 2). Respuestas viejas descartadas. */
+  async function cargarResultado(): Promise<void> {
+    const o = oferta
+    if (o === null) return
+    const mia = ++resSeq
+    resultado = { tipo: 'cargando' }
+    try {
+      const r = await combosApi.resultado(o.id)
+      if (mia !== resSeq) return
+      resultado = { tipo: 'listo', resultado: r }
+      if (oferta?.estado === 'ACTIVA') {
+        conVentas = conVentas || r.ventasAsociadas > 0
+        ventasVerificadas = true
+      }
+    } catch (e) {
+      if (mia !== resSeq) return
+      resultado = { tipo: 'error', error: e }
+    }
+  }
+
+  function elegirPestana(p: Pestana): void {
+    if (p === pestana) return
+    pestana = p
+    if (p === 'resultado' && oferta?.estado === 'BORRADOR') void cargarResultado()
+  }
+
   async function abrir(nuevoId: number | null): Promise<void> {
     const mia = ++cargaSeq
+    resSeq++
     limpiar()
+    pestana = 'simulador'
+    ventasVerificadas = true
+    resultado = { tipo: 'cargando' }
     if (nuevoId === null) {
       oferta = null
       form = formNuevo(margenPorDefecto, hoyBA(new Date()))
@@ -161,14 +206,9 @@
       evaluacion = o.evaluacion
       void cargarInfo(o)
       cargando = false
-      if (o.estado === 'ACTIVA') {
-        try {
-          const n = await clienteOfertas.ventasAsociadas(o.id)
-          if (mia === cargaSeq) conVentas = n > 0
-        } catch {
-          // sin dato: el PUT puede dar oferta_con_ventas y la ficha pasa a ese modo
-        }
-      }
+      pestana = pestanaInicial(o.estado)
+      ventasVerificadas = o.estado !== 'ACTIVA'
+      if (o.estado !== 'BORRADOR') void cargarResultado()
     } catch (e) {
       if (mia !== cargaSeq) return
       errorCarga = mensajeDe(e)
@@ -265,7 +305,13 @@
 
   // --- Guardado ---
   function aplicar(o: Oferta): void {
+    const eraBorrador = oferta?.estado === 'BORRADOR'
     oferta = o
+    if (eraBorrador && o.estado === 'ACTIVA') {
+      // recién activada: todavía no pudo tener ventas
+      conVentas = false
+      ventasVerificadas = true
+    }
     form = formDesdeOferta(o)
     jsonAlGuardar = JSON.stringify(cuerpoOferta(form))
     evaluacion = o.evaluacion
@@ -277,6 +323,7 @@
     void ofertasAlertas.cargar()
     if (idActual !== o.id) idActual = o.id
     if (id !== o.id) irA(hrefGestion('ofertas', o.id))
+    if (pestana === 'resultado') void cargarResultado()
   }
 
   async function correr(destino: Destino, pin?: string): Promise<void> {
@@ -411,6 +458,7 @@
       ok = false
       forzado = forzadoInicial()
       void ofertasAlertas.cargar()
+      if (pestana === 'resultado') void cargarResultado()
     } catch (e) {
       terminarAbierto = false
       manejar(e)
@@ -460,7 +508,7 @@
       {:else if modo === 'activa' || modo === 'con-ventas'}
         <button type="button" class="boton-gestion" data-testid="oferta-publicar-ficha" onclick={() => (publicarAbierto = true)}>Publicar</button>
         <button type="button" class="boton-gestion border-error-borde text-error" disabled={enVuelo} data-testid="oferta-terminar" onclick={() => (terminarAbierto = true)}>Terminar oferta</button>
-        <button type="button" class="boton-gestion-primario" disabled={enVuelo} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</button>
+        <button type="button" class="boton-gestion-primario" disabled={enVuelo || sinVerificar} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</button>
       {/if}
     {/snippet}
   </CabeceraGestion>
@@ -492,7 +540,7 @@
         <div class="shrink-0 rounded-[0.75em] bg-suave px-[1em] py-[0.8em]" data-testid="oferta-nota">{nota}</div>
       {/if}
 
-      <CampoOferta id="oferta-titulo" etiqueta="Título" bind:valor={form.titulo} testid="oferta-titulo" inputmode="text" disabled={soloLectura} />
+      <CampoOferta id="oferta-titulo" etiqueta="Título" bind:valor={form.titulo} testid="oferta-titulo" inputmode="text" disabled={soloLectura || sinVerificar} />
 
       <Segmentado opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" deshabilitado={congelado} />
 
@@ -515,14 +563,29 @@
       </div>
       <div class="grid grid-cols-3 gap-[1em]">
         <CampoOferta id="oferta-desde" etiqueta="Desde" bind:valor={form.desde} testid="oferta-desde" tipo="fecha" disabled={congelado} />
-        <CampoOferta id="oferta-hasta" etiqueta="Hasta" bind:valor={form.hasta} testid="oferta-hasta" tipo="fecha" disabled={soloLectura} />
+        <CampoOferta id="oferta-hasta" etiqueta="Hasta" bind:valor={form.hasta} testid="oferta-hasta" tipo="fecha" disabled={soloLectura || sinVerificar} />
         {#if form.tipo === 'CANTIDAD'}
           <CampoOferta id="oferta-margen-minimo" etiqueta="Margen mínimo" bind:valor={form.margenMinimo} testid="oferta-margen-minimo" error={errorDe('margenMinimo')} sufijo="%" disabled={congelado} />
         {/if}
       </div>
     </section>
 
-    <Simulador {evaluacion} tipo={form.tipo} mensajeBajoPiso={forzado.mensaje} puedeForzar={!soloLectura} ocupado={enVuelo} onGuardarIgual={pedirPin} />
+    {#snippet pestanas()}
+      {#if oferta !== null}
+        <Segmentado opciones={PESTANAS} elegido={pestana} onElegir={elegirPestana} etiqueta="Simulador o resultado" testid="oferta-pestanas" compacto />
+      {:else}
+        <div class="etiqueta-campo !mb-0">Simulador</div>
+      {/if}
+    {/snippet}
+
+    {#if oferta !== null && pestana === 'resultado'}
+      <aside class="flex min-h-0 flex-col gap-[0.875em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" aria-label="Resultado">
+        {@render pestanas()}
+        <PanelResultado estado={resultado} onReintentar={() => void cargarResultado()} />
+      </aside>
+    {:else}
+      <Simulador {evaluacion} tipo={form.tipo} mensajeBajoPiso={forzado.mensaje} puedeForzar={!soloLectura} ocupado={enVuelo} onGuardarIgual={pedirPin} cabecera={oferta !== null ? pestanas : undefined} />
+    {/if}
   </div>
 {/if}
 
