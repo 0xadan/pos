@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
+| Fase actual | Pantalla: F3 tanda 1 (plan de pantalla aprobado) |
 | Próximo paso | pantalla «Auditoría» cuando el Dueño pase a modo diseño/frontend (FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
@@ -33,3 +33,4 @@
 ## Pantalla (modo frontend, carril c1, motor claude, 2026-12-18)
 - La pantalla «Auditoría» es la 2.ª pestaña de la página Control (`#/control`, `PanelControl.svelte`, `PestanasConciliacion`, `lib/panelControl.ts`) que crea la pantalla de T-PC6-05 (rama `tarea/T-PC6-05-pantalla`, en curso en c2, aún sin integrar). Sin esa página no hay dónde colgarla y editar los mismos archivos choca. Se agregó «Depende de T-PC6-05.» al plan.
 - Estado: sin código escrito. Cuando T-PC6-05 llegue a main: leer `docs/tareas/T-PC6-06/diseno.md`, comparar contra `../pos-rediseno/almacen/project/Auditoria*.dc.html` (11 artboards) y hacer: `lib/auditoriaApi.ts` (+test), `lib/auditoriaVista.ts` (rótulos, detalle clave/valor, rangos), `components/auditoria/*`, pestaña en `PanelControl` (la abre por defecto, «Precios desactualizados» queda segunda), e2e HU-15 (Ana devuelve con PIN del Dueño; el Dueño ve la fila).
+- 2026-12-18 · Plan de pantalla (`02-plan-pantalla.md`): Dueño delegado CAMBIOS (lista propia con «De baja»; 403 sin «Reintentar») → aplicado → **APROBADO**. Tanda 1 (lib + components/auditoria, sin tocar la zona) ahora; tanda 2 (colgarlo de PanelControl, e2e, comparación, cierre) cuando T-PC6-05 esté en main.
