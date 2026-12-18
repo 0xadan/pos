@@ -63,3 +63,10 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0050 | Costo con impuestos: sumar IVA y otros, o usar el precio final | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
 | 0051 | Modelos de etiqueta de góndola diseñados por el Dueño (subir un SVG) (RF-15) | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
 | 0052 | «Lista de ofertas» de las elegidas: guardar qué ofertas lleva la lista en `COLA_CARTEL` (7.2, RF-16) | rechazada; el Dueño eligió la alternativa B (2026-12-17): sin el botón en la barra de selección | T-PC5-03 |
+| 0053 | Pantalla «Informes» en Gestión: los informes del Dueño y el Asistente salen del menú de la caja (sección 11) | aprobada y aplicada (2026-12-18, v3.15) | pedido del Dueño |
+| 0054 | Reordenar el menú «Caja y cierres» sin el grupo «Otros» | aprobada (2026-12-18) | pedido del Dueño |
+| 0055 | Barra de Gestión en tres grupos | aprobada (2026-12-18) | pedido del Dueño |
+| 0056 | Accesos que faltan o sobran: Control, pruebas de instalación y Listas de corredores | aprobada (2026-12-18) | pedido del Dueño |
+| 0057 | Configuración en cuatro grupos y «Opciones» repartida (sección 11) | aprobada y aplicada (2026-12-18, v3.15) | pedido del Dueño |
+| 0058 | Una sola versión de etiquetas, cobro de cuenta y cobros recibidos | aprobada (2026-12-18) | pedido del Dueño |
+| 0059 | Cinco detalles de flujo en la caja y el cobro (RF-47 y sección 5 por la tecla `P`) | aprobada y aplicada (2026-12-18, v3.15) | pedido del Dueño |
