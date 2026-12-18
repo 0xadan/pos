@@ -5,7 +5,7 @@
 // etiquetas son del backend real. Que el reintento real saque `GS v 0` lo cubre `TestColaCartel_*` de Go y
 // e2e/carteles.spec.ts (impresión desde el modal «Cartel»).
 import { expect, test, type Page } from '@playwright/test'
-import { EAN_COCA, ORIGEN, PIN_E2E, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, esperarConectada, esperarLetra, limpiarTicketSiExiste, tituloCaja, tonosError } from './ayudas'
+import { EAN_COCA, ORIGEN, PIN_E2E, abrirEmparejada, asegurarCocaCola, descartarEtiquetasPendientesDe, asegurarTurnoAbierto, contarTonosError, escanearConLector, esperarConectada, esperarLetra, limpiarTicketSiExiste, tituloCaja, tonosError } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -256,6 +256,7 @@ test('Lector: con la pestaña Carteles la lectura se ignora con error y Enter y 
   await simular(page, { PENDIENTE: [cartel(1, 'Fideos Matarazzo', 2)], IMPRESA: [], DESCARTADA: [] })
   await abrirCaja(page)
   await asegurarCocaCola(page)
+  await descartarEtiquetasPendientesDe(page, 'Coca-Cola 2.25L') // la del alta
   const pendientes = async () => ((await (await page.request.get('/api/etiquetas?estado=PENDIENTE')).json()) as unknown[]).length
   await abrirAltE(page)
   const antes = await pendientes()

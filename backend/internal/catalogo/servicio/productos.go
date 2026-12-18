@@ -180,6 +180,13 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		if err != nil {
 			return err
 		}
+		// RF-13, CP-74: el alta con precio deja su etiqueta pendiente; el
+		// precio libre no tiene precio fijo y no lleva.
+		if d.Tipo != dominio.TipoPrecioLibre {
+			if _, err := s.encolarTx(ctx, tx, id, dominio.MotivoProductoNuevo, false, ahora); err != nil {
+				return err
+			}
+		}
 		if d.Tipo == dominio.TipoPesable {
 			if err := s.publicarPLU(ctx, tx); err != nil {
 				return err
@@ -576,6 +583,10 @@ func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor,
 		UpdatedAt:        ahora,
 	}
 	if err := s.repo.InsertarCodigo(ctx, tx, cod); err != nil {
+		return ProductoRapido{}, err
+	}
+	// RF-13, CP-74: el alta rápida también deja su etiqueta pendiente.
+	if _, err := s.encolarTx(ctx, tx, prodID, dominio.MotivoProductoNuevo, false, ahora); err != nil {
 		return ProductoRapido{}, err
 	}
 	prod, err := s.repo.LeerProducto(ctx, tx, prodID)
