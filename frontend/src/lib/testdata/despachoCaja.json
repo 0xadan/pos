@@ -197,7 +197,7 @@
   },
   "reimprimir_ultimo": {
     "accion": "reimprimir_ultimo",
-    "tecla": "P",
+    "tecla": "Alt+P",
     "preparacion": "venta_confirmada",
     "observable": "impresora:crece",
     "modo": "ESCANEO"

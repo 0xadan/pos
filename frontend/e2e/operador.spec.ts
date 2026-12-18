@@ -5,8 +5,8 @@
 // prueba deja el operador en el Dueño sin verificar.
 //
 // Contrato de pantalla que asume la spec (ModalOperador, IndicadorOperador y VentanaPin de T-PC4-02):
-//   - Indicador de la cabecera: [data-testid="indicador-operador"], con el nombre y «Cajero» / «pide PIN» /
-//     «✓ Verificado». Con el Dueño verificado trae el botón «Salir» (sin PIN); con otro estado, no.
+//   - Indicador de la cabecera: [data-testid="indicador-operador"], con el nombre y «Cajero» / «sin verificar» /
+//     «Dueño ✓». Con el Dueño verificado trae el botón «Salir» (sin PIN); con otro estado, no.
 //   - U (o tocar el indicador) abre role="dialog" «Cambiar operador» (aria-labelledby="titulo-operador"). Paso 1: la
 //     lista, filas [data-testid="operador-fila"] con la inicial y el nombre; la del operador actual dice «Operando
 //     ahora»; una bloqueada, «Bloqueado hasta HH:MM». Paso 2 (mismo dialog): campo con etiqueta «PIN de <nombre>»,
@@ -169,9 +169,9 @@ test('operador: @PC-4 HU-03 U con un ticket de 4 ítems en espera, PIN de Cajero
     await expect(page.getByTestId('ticket-item')).toHaveCount(0)
     await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
-    // Indicador del Dueño sin verificar: «Dueño · pide PIN», sin «Salir».
+    // Indicador del Dueño sin verificar: «Dueño · sin verificar», sin «Salir».
     await expect(indicador(page)).toContainText('Dueño')
-    await expect(indicador(page)).toContainText('pide PIN')
+    await expect(indicador(page)).toContainText('sin verificar')
     await expect(indicador(page).getByRole('button', { name: 'Salir' })).toHaveCount(0)
 
     // U: la lista marca al operador actual y trae al cajero con su rol.
@@ -239,24 +239,24 @@ test('operador: RN-21 PIN incorrecto del Cajero y «Elegir otro» vuelve a la li
 })
 
 // RN-21, RF-32: el indicador y «Salir» (solo con el Dueño verificado, sin PIN).
-test('operador: RN-21 Dueño verificado con U muestra «✓ Verificado» y «Salir» lo baja sin pedir PIN', async ({ page }) => {
+test('operador: RN-21 Dueño verificado con U muestra «Dueño ✓» y «Salir» lo baja sin pedir PIN', async ({ page }) => {
   await prepararCaja(page)
-  await expect(indicador(page)).toContainText('pide PIN')
+  await expect(indicador(page)).toContainText('sin verificar')
   await expect(indicador(page).getByRole('button', { name: 'Salir' })).toHaveCount(0)
 
   // El Dueño se verifica con su PIN correcto desde la lista.
   const modal = await cambiarA(page, 'Dueño', PIN_E2E)
   await expect(modal).toHaveCount(0)
-  await expect(indicador(page)).toContainText('✓ Verificado')
+  await expect(indicador(page)).toContainText('Dueño ✓')
   const salir = indicador(page).getByRole('button', { name: 'Salir' })
   await expect(salir).toBeVisible()
   await expect(page.locator('#campo-codigo')).toBeFocused()
   const verificado = (await (await page.request.get('/api/operador')).json()) as OperadorApi
   expect(verificado.operador).toMatchObject({ rol: 'DUENO', dueno_verificado: true })
 
-  // «Salir»: sin ventana de PIN, vuelve a «pide PIN» y el foco queda en Código.
+  // «Salir»: sin ventana de PIN, vuelve a «sin verificar» y el foco queda en Código.
   await salir.click()
-  await expect(indicador(page)).toContainText('pide PIN')
+  await expect(indicador(page)).toContainText('sin verificar')
   await expect(indicador(page).getByRole('button', { name: 'Salir' })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('#campo-codigo')).toBeFocused()

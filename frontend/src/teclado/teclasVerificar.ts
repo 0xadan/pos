@@ -76,7 +76,7 @@ const SECCION5_SIN_MOD: Def[] = [
   ['F6', 'F6', 'Reimpresión de cierres / billete de $2.000 en el cobro'],
   ['F11', 'F11', 'Cancelar el ticket en curso'],
   ['Esc', 'Escape', 'Volver a ventas / cancelar modal'],
-  ['P', 'p', 'Reimprimir último ticket / confirmar e imprimir en el cobro'],
+  ['P', 'p', 'Confirmar e imprimir en el cobro'],
   ['V', 'v', 'Consultar precio sin sumar'],
   ['U', 'u', 'Cambiar usuario'],
   ['H', 'h', 'Ayuda con el mapa de teclas'],
@@ -93,6 +93,7 @@ const SECCION5_ALT: Def[] = [
   ['Alt+Z', 'z', 'Reportes y exportaciones'],
   ['Alt+V', 'v', 'Volver a ventas'],
   ['Alt+I', 'i', 'Ingreso de valores'],
+  ['Alt+P', 'p', 'Reimprimir último ticket'],
 ]
 
 const MODAL: Def[] = [

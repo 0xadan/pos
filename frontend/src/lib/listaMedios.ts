@@ -26,6 +26,8 @@ export interface ItemMedio {
   /** En mixto: el medio tiene un tramo (tocarlo lo muestra en el panel). */
   conTramo: boolean
   deshabilitado: boolean
+  /** Sin cuenta o con fiado apagado: se ve deshabilitado pero tocarlo avisa qué falta (propuesta 0059). */
+  avisaAlTocar: boolean
   /** Texto visible (nunca solo color): «Sin cuenta», «(Deshabilitado)», nombre del cliente… */
   nota: string | null
 }
@@ -56,12 +58,14 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
       nota = !e.fiadoEnabled ? '(Deshabilitado)' : e.cliente ? e.cliente.nombre : 'Sin cliente'
     }
     const conTramo = mixto && enTramos.has(m.medio)
+    const avisaAlTocar = sinOpcion && !mixto && !bloqueada && !e.enviando
     return {
       ...m,
       atajo: `Alt+${i + 1}`,
       elegido: mixto ? e.visible === m.medio : enTramos.has(m.medio),
       conTramo,
       deshabilitado: e.enviando || bloqueada || (mixto ? !conTramo : sinOpcion),
+      avisaAlTocar,
       nota,
     }
   })

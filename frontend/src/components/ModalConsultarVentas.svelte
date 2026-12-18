@@ -29,7 +29,7 @@
   import ModalDevolucion from './ModalDevolucion.svelte'
 
   let {
-    teclaReimprimir = 'P',
+    teclaReimprimir = 'Alt+P',
     ventaInicial,
     onDevolucionRegistrada,
     onEnviandoChange,

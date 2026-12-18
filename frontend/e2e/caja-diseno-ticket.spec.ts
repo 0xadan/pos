@@ -16,7 +16,7 @@
 //     Sin franja oscura «item-destacado».
 //   - Pesables: nombre y gramos (data-testid="item-nombre" y "item-cantidad" dentro de la fila) a
 //     font-size >= 30 px (text-3xl); los NORMAL, más chicos.
-//   - Cabecera del ticket: data-testid="ticket-cabecera" con «N artículos · X kg» (N = filas; X = suma de
+//   - Pie del ticket: data-testid="ticket-resumen" con «N artículos · X kg» (N = filas; X = suma de
 //     pesables en formato 0,250 kg; sin pesables, solo «N artículos»). contador-unidades (unidades) se
 //     conserva en el DOM.
 //   - Barra data-testid="barra-acciones" con 4 botones por nombre accesible: «Cliente», «Factura»,
@@ -132,9 +132,11 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await expect(page.getByTestId('item-destacado')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.500')
 
-  const cab = page.getByTestId('ticket-cabecera')
-  await expect(cab).toContainText('2 artículos')
-  await expect(cab).toContainText('0,250 kg')
+  // Propuesta 0059: el resumen está al pie, junto al Total; el encabezado solo lleva rótulos.
+  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Producto')
+  const resumen = page.getByTestId('ticket-resumen')
+  await expect(resumen).toContainText('2 artículos')
+  await expect(resumen).toContainText('0,250 kg')
   await expect(page.getByTestId('contador-unidades')).toHaveText('3')
 
   // Último destacado: el último agregado (el pesable) lleva data-ultimo; solo uno.
@@ -160,7 +162,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await coca.getByTestId('item-restar').click()
   await expect(filas.filter({ hasText: 'Coca-Cola 2.25L' })).toHaveCount(0)
   await expect(filas).toHaveCount(1)
-  await expect(cab).toContainText('1 artículos')
+  await expect(resumen).toContainText('1 artículos')
   expect(await enCodigo(page)).toBe('campo-codigo')
   await limpiarTicketSiExiste(page)
 })
@@ -196,8 +198,8 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
   expect(y1 - yEnc).toBeLessThan(20)
   expect(y2).toBeGreaterThan(y1)
   await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
-  // Una sola fila de encabezado, con el contador en lugar de «Artículo».
-  await expect(page.getByTestId('ticket-cabecera')).toContainText('2 artículos · 0,250 kg')
+  // Encabezado con rótulos; el resumen de unidades está al pie, junto al Total.
+  await expect(page.getByTestId('ticket-resumen')).toContainText('2 artículos · 0,250 kg')
   // Pesable: cantidad en kilos (0,250); el detalle lleva kg × precio.
   await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250')
   await expect(filas.nth(1)).toContainText('0,250 kg × $10.000/kg')

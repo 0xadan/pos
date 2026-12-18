@@ -28,7 +28,7 @@ export function horaBloqueo(hasta: Date): string {
 /** Nombre y estado que dibuja el indicador de la cabecera. */
 export function textoIndicador(op: Operador): { nombre: string; estado: string } {
   if (op.rol === 'CAJERO') return { nombre: op.nombre, estado: 'Cajero' }
-  return { nombre: op.nombre, estado: op.duenoVerificado ? '✓ Verificado' : 'pide PIN' }
+  return { nombre: op.nombre, estado: op.duenoVerificado ? '✓' : 'sin verificar' }
 }
 
 /** «Sesión: Dueño» / «Sesión: Ana (Cajero)» (barra de Configuración). */

@@ -56,7 +56,7 @@ import {
 import type { MensajeWS } from '../lib/ws'
 import { crearEstadoImpresora } from './impresora.svelte'
 
-const MSG_DESCARTADO_TICKET = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
+const MSG_DESCARTADO_TICKET = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.'
 const MSG_DESCARTADO_CAJON = 'No se pudo abrir el cajón. Revisá la impresora.'
 const MSG_SIN_TICKET = 'No hay ticket para reimprimir.'
 const DISPOSITIVO = 7
