@@ -36,6 +36,7 @@ import (
 	"testing"
 
 	catdominio "pos/backend/internal/catalogo/dominio"
+	posdominio "pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/sesion"
 )
@@ -305,5 +306,51 @@ func TestGetConsultor_200YErrores_RN20(t *testing.T) {
 	var n int
 	if err := a.base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM venta").Scan(&n); err != nil || n != 0 {
 		t.Errorf("venta = %d (%v); quiero 0", n, err)
+	}
+}
+
+// RF-03 RN-20 (T-PC5-07, tanda 1b): el consultor por código trae los gramos de una etiqueta de la balanza
+// (`gramos_etiqueta_milesimas`); un EAN común no trae la clave.
+func TestGetConsultor_GramosEtiqueta(t *testing.T) {
+	a := nuevaAPI(t, false)
+	a.sembrarCompleto("Coca-Cola 2.25L", nil, nil, 150_000, codigoSemilla{"7790895000997", 1, nil})
+	a.sembrarPesable("Jamón cocido", 101, 1_200_000, a.categoriaPorNombre("Fiambrería", "Fiambrería"))
+
+	gramos := func(cod string) (*int64, bool) {
+		var crudo struct {
+			Producto map[string]json.RawMessage `json:"producto"`
+		}
+		r := a.get("/api/caja/consultor/"+cod+"?origen=lector").quiere(t, http.StatusOK)
+		if err := json.Unmarshal(r.cuerpo, &crudo); err != nil {
+			t.Fatal(err)
+		}
+		v, hay := crudo.Producto["gramos_etiqueta_milesimas"]
+		if !hay {
+			return nil, false
+		}
+		var n int64
+		if err := json.Unmarshal(v, &n); err != nil {
+			t.Fatal(err)
+		}
+		return &n, true
+	}
+
+	// Etiqueta por importe: $1.200 de un producto a $12.000/kg = 100 milésimas de kg.
+	a.pos.FijarFormatoBalanza(posdominio.FormatoBalanza{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "importe", ValorDigitos: 5, Decimales: 0})
+	esperado, err := dinero.GramosPorImporte(120_000, 1_200_000)
+	if err != nil || esperado != 100 {
+		t.Fatalf("GramosPorImporte = %d, %v", esperado, err)
+	}
+	if g, hay := gramos("2000101012009"); !hay || *g != int64(esperado) {
+		t.Errorf("etiqueta por importe: gramos = %v (hay %v); quiero %d", g, hay, esperado)
+	}
+	if _, hay := gramos("7790895000997"); hay {
+		t.Error("un EAN común no debe traer gramos_etiqueta_milesimas")
+	}
+
+	// Etiqueta por peso: 1,200 kg.
+	a.pos.FijarFormatoBalanza(posdominio.FormatoBalanza{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "peso", ValorDigitos: 5, Decimales: 3})
+	if g, hay := gramos("2000101012009"); !hay || *g != 1200 {
+		t.Errorf("etiqueta por peso: gramos = %v (hay %v); quiero 1200", g, hay)
 	}
 }

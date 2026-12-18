@@ -41,6 +41,10 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let informeControlAbierto = $state(false)
   let rentabilidadAbierto = $state(false)
   let asistenteAbierto = $state(false)
+  // T-PC5-07: el listado de mermas queda montado debajo del formulario «Dar de baja» (conserva período y vista).
+  let mermasAbierto = $state(false)
+  let mermaBajaAbierta = $state(false)
+  let mermasDestacado = $state<number | null>(null)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
@@ -78,6 +82,9 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     informeControl: informeControlAbierto,
     rentabilidad: rentabilidadAbierto,
     asistente: asistenteAbierto,
+    // Con el formulario encima, el listado no cuenta: la lectura es del campo de código del formulario.
+    mermas: mermasAbierto && !mermaBajaAbierta,
+    mermaBaja: mermaBajaAbierta,
     etiquetas: etiquetasAbierto,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
@@ -176,6 +183,38 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-PC5-07: Mermas y consumo (RF-51, CP-15). «Dar de baja» se abre encima del listado; al registrar o volver, el
+  // listado sigue ahí (con la fila nueva destacada si hubo baja).
+  function abrirMermas(): void {
+    if (abierto) return
+    avisoCaja = null
+    mermasAbierto = true
+    mermaBajaAbierta = false
+    mermasDestacado = null
+  }
+
+  function cerrarMermas(): void {
+    mermasAbierto = false
+    mermaBajaAbierta = false
+    mermasDestacado = null
+    deps.enfocarCampo()
+  }
+
+  function abrirMermaBaja(): void {
+    if (!mermasAbierto || mermaBajaAbierta) return
+    mermasDestacado = null
+    mermaBajaAbierta = true
+  }
+
+  function volverAlListado(destacadoId: number | null = null): void {
+    mermaBajaAbierta = false
+    mermasDestacado = destacadoId
+  }
+
+  function soltarMermasDestacado(): void {
+    mermasDestacado = null
+  }
+
   // T-PC5-10: Asistente de consultas (RF-82, RN-24).
   function abrirAsistente(): void {
     if (abierto) return
@@ -271,6 +310,9 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get informeControlAbierto() { return informeControlAbierto },
     get rentabilidadAbierto() { return rentabilidadAbierto },
     get asistenteAbierto() { return asistenteAbierto },
+    get mermasAbierto() { return mermasAbierto },
+    get mermaBajaAbierta() { return mermaBajaAbierta },
+    get mermasDestacado() { return mermasDestacado },
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
@@ -306,6 +348,11 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarRentabilidad,
     abrirAsistente,
     cerrarAsistente,
+    abrirMermas,
+    cerrarMermas,
+    abrirMermaBaja,
+    volverAlListado,
+    soltarMermasDestacado,
     abrirModalEtiquetas,
     cerrarModalEtiquetas,
     abrirCobrosRecibidos,

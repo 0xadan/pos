@@ -13,6 +13,7 @@ type mermaSalida struct {
 	ID                    int64  `json:"id"`
 	ProductoID            int64  `json:"producto_id"`
 	Producto              string `json:"producto"`
+	Pesable               bool   `json:"pesable"`
 	Tipo                  string `json:"tipo"`
 	CantidadMilesimas     int64  `json:"cantidad_milesimas"`
 	CostoUnitarioCentavos int64  `json:"costo_unitario_centavos"`
@@ -29,7 +30,7 @@ func (m *manejador) salidaMerma(w http.ResponseWriter, r *http.Request, x domini
 		m.responderFallo(w, r, err)
 		return mermaSalida{}, false
 	}
-	return mermaSalida{ID: x.ID, ProductoID: x.ProductoID, Producto: x.Producto, Tipo: string(x.Tipo),
+	return mermaSalida{ID: x.ID, ProductoID: x.ProductoID, Producto: x.Producto, Pesable: x.Pesable, Tipo: string(x.Tipo),
 		CantidadMilesimas: int64(x.Cantidad), CostoUnitarioCentavos: int64(x.CostoUnitario), CostoCentavos: int64(c),
 		CostoReal: x.CostoReal, Motivo: x.Motivo, Usuario: x.Usuario, FechaHora: db.Fecha(x.FechaHora)}, true
 }
@@ -73,6 +74,7 @@ func (m *manejador) listarMermas(w http.ResponseWriter, r *http.Request) {
 	type porProducto struct {
 		ProductoID        int64  `json:"producto_id"`
 		Producto          string `json:"producto"`
+		Pesable           bool   `json:"pesable"`
 		Tipo              string `json:"tipo"`
 		CantidadMilesimas int64  `json:"cantidad_milesimas"`
 		CostoCentavos     int64  `json:"costo_centavos"`
@@ -97,7 +99,7 @@ func (m *manejador) listarMermas(w http.ResponseWriter, r *http.Request) {
 		salida.Mermas = append(salida.Mermas, s)
 	}
 	for _, p := range res.PorProducto {
-		salida.PorProducto = append(salida.PorProducto, porProducto{p.ProductoID, p.Producto, string(p.Tipo), int64(p.Cantidad), int64(p.Costo)})
+		salida.PorProducto = append(salida.PorProducto, porProducto{p.ProductoID, p.Producto, p.Pesable, string(p.Tipo), int64(p.Cantidad), int64(p.Costo)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, salida)
 }

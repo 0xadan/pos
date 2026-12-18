@@ -1,0 +1,42 @@
+{
+  "desde": "2026-12-01",
+  "hasta": "2026-12-17",
+  "mermas": [
+    {
+      "id": 2,
+      "producto_id": 11,
+      "producto": "Jamón cocido",
+      "pesable": true,
+      "tipo": "MERMA",
+      "cantidad_milesimas": 350,
+      "costo_unitario_centavos": 840000,
+      "costo_centavos": 294000,
+      "costo_real": false,
+      "motivo": "En mal estado",
+      "usuario": "Dueño",
+      "fecha_hora": "2026-12-15T21:05:00Z"
+    },
+    {
+      "id": 1,
+      "producto_id": 10,
+      "producto": "Yogur La Serenísima frutilla 190 g",
+      "pesable": false,
+      "tipo": "CONSUMO_INTERNO",
+      "cantidad_milesimas": 3000,
+      "costo_unitario_centavos": 85000,
+      "costo_centavos": 255000,
+      "costo_real": true,
+      "motivo": "Vencido",
+      "usuario": "Dueño",
+      "fecha_hora": "2026-12-16T12:40:00Z"
+    }
+  ],
+  "costo_merma_centavos": 294000,
+  "costo_consumo_centavos": 255000,
+  "costo_total_centavos": 549000,
+  "costo_estimado": true,
+  "por_producto": [
+    { "producto_id": 11, "producto": "Jamón cocido", "pesable": true, "tipo": "MERMA", "cantidad_milesimas": 350, "costo_centavos": 294000 },
+    { "producto_id": 10, "producto": "Yogur La Serenísima frutilla 190 g", "pesable": false, "tipo": "CONSUMO_INTERNO", "cantidad_milesimas": 3000, "costo_centavos": 255000 }
+  ]
+}

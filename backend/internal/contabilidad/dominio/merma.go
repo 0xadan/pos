@@ -73,6 +73,7 @@ type MermaConsumo struct {
 	ID            int64
 	ProductoID    int64
 	Producto      string
+	Pesable       bool // tipo actual del producto (no el del momento de la baja)
 	UsuarioID     int64
 	Usuario       string
 	Tipo          TipoMerma
@@ -120,6 +121,7 @@ type ResumenMermas struct {
 type MermaProducto struct {
 	ProductoID int64
 	Producto   string
+	Pesable    bool
 	Tipo       TipoMerma
 	Cantidad   dinero.Milesimas
 	Costo      dinero.Centavos

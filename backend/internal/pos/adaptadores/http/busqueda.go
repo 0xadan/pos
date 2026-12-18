@@ -101,6 +101,8 @@ type consultorSalida struct {
 	// Alt+S (RF-19).
 	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
 	StockMilesimas        *int64 `json:"stock_milesimas"`
+	// Solo si el código es una etiqueta de la balanza (T-PC5-07): gramos en milésimas de kg.
+	GramosEtiquetaMilesimas *int64 `json:"gramos_etiqueta_milesimas,omitempty"`
 }
 
 type respuestaConsultor struct {
@@ -120,6 +122,11 @@ func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
 	if unidades < 1 {
 		unidades = 1
 	}
+	var gramos *int64
+	if prod.GramosEtiquetaMilesimas != nil {
+		g := int64(*prod.GramosEtiquetaMilesimas)
+		gramos = &g
+	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaConsultor{Producto: consultorSalida{
 		codigoCajaSalida: codigoCajaSalida{
 			ProductoID:          prod.ProductoID,
@@ -133,10 +140,11 @@ func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
 			RubroNombre:         prod.RubroNombre,
 			CategoriaNombre:     prod.CategoriaNombre,
 		},
-		Codigo:                codigo,
-		UnidadesPorPack:       unidades,
-		PrecioPackCentavos:    centavosPtr(prod.PrecioPackCentavos),
-		ControlaStockEfectivo: prod.ControlaStockEfectivo,
-		StockMilesimas:        stockVisible(prod.ControlaStockEfectivo, prod.StockMilesimas),
+		Codigo:                  codigo,
+		UnidadesPorPack:         unidades,
+		PrecioPackCentavos:      centavosPtr(prod.PrecioPackCentavos),
+		ControlaStockEfectivo:   prod.ControlaStockEfectivo,
+		StockMilesimas:          stockVisible(prod.ControlaStockEfectivo, prod.StockMilesimas),
+		GramosEtiquetaMilesimas: gramos,
 	}})
 }

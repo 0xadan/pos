@@ -4,7 +4,17 @@
   // fecha que tenía FiltroPeriodo, con los mismos id `{id}-desde` / `{id}-hasta`). Fechas en hora de Buenos
   // Aires (lib/periodo.ts). Reemplazó a FiltroPeriodo.svelte (borrado al integrar T-DIS-04).
   import { hoyLocal } from '../../lib/fecha'
-  import { periodoElegido, PERIODOS_CON_MES, PERIODOS_RAPIDOS, rangoDe, type PeriodoRapido } from '../../lib/periodo'
+  import {
+    periodoElegido,
+    periodoElegidoMes,
+    PERIODOS_CON_MES,
+    PERIODOS_MES,
+    PERIODOS_RAPIDOS,
+    rangoDe,
+    rangoMes,
+    type PeriodoMes,
+    type PeriodoRapido,
+  } from '../../lib/periodo'
   import Pildoras from './Pildoras.svelte'
 
   interface Props {
@@ -14,6 +24,8 @@
     onCambio?: () => void
     /** Hoy en AAAA-MM-DD (Buenos Aires); se inyecta solo en pruebas. */
     hoy?: string
+    /** 'dias' (Hoy / Ayer / Esta semana, por defecto) o 'meses' (Este mes / Mes pasado, Mermas y consumo). */
+    variante?: 'dias' | 'meses'
     /** Suma «Este mes» (solo Rentabilidad, T-PC5-06). */
     conMes?: boolean
     /** Error del rango (400 del backend): «✕ …» bajo los campos, que quedan con borde de error. */
@@ -21,16 +33,30 @@
     /** Ancho de los campos Desde/Hasta (clase literal de Tailwind); sin esto, el de siempre (Rentabilidad: 158 px). */
     anchoFecha?: string
   }
-  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), conMes = false, error = '', anchoFecha = '' }: Props = $props()
+  let {
+    id,
+    desde = $bindable(),
+    hasta = $bindable(),
+    onCambio,
+    hoy = hoyLocal(),
+    variante = 'dias',
+    conMes = false,
+    error = '',
+    anchoFecha = '',
+  }: Props = $props()
 
-  const opciones = $derived(conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS)
-  const elegido = $derived(periodoElegido(desde, hasta, hoy, opciones))
+  const opciones = $derived<readonly { id: string; nombre: string }[]>(
+    variante === 'meses' ? PERIODOS_MES : conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS,
+  )
+  const elegido = $derived<string>(
+    variante === 'meses' ? periodoElegidoMes(desde, hasta, hoy) : periodoElegido(desde, hasta, hoy, conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS),
+  )
   // «Otro rango» abierto a mano, o porque el rango no es ninguna píldora.
   let rangoAbierto = $state(false)
   const verRango = $derived(rangoAbierto || elegido === 'otro')
 
-  function elegir(p: PeriodoRapido): void {
-    const r = rangoDe(p, hoy)
+  function elegir(p: string): void {
+    const r = variante === 'meses' ? rangoMes(p as PeriodoMes, hoy) : rangoDe(p as PeriodoRapido, hoy)
     rangoAbierto = false
     if (r.desde === desde && r.hasta === hasta) return
     desde = r.desde
