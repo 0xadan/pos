@@ -4,6 +4,7 @@
   // Alt+W. Mismo POST /api/clientes/{id}/pagos; el backend valida la deuda y el turno. RF-71, RN-22, RNF-12.
   // Relevamiento completo: la disposición del modal de la caja (lado 37) con sus piezas (tarjeta, chips «Con»,
   // «Efectivo recibido» y «Vuelto», nota en el pie). En «Con» va solo el chip Efectivo, con el aviso de la caja al lado.
+  import { claveNueva } from '../../lib/cobroCuentaPendiente'
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cliente, ClienteClientesApi, ResultadoCobroCC } from '../../lib/clientesApi'
@@ -77,6 +78,7 @@
     error = null
     try {
       const r = await clientesApi.registrarPago(cliente.id, {
+        claveSolicitud: claveNueva(), // provisoria: la tanda 2 la reutiliza por cobro sin resolver
         montoCentavos,
         efectivoRecibidoCentavos: recibidoCentavos,
         nota: nota.trim() === '' ? null : nota.trim(),

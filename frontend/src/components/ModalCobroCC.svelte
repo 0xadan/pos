@@ -17,6 +17,7 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { esCobroManualSinPin } from '../lib/cobroCajaPuro'
+  import { claveNueva } from '../lib/cobroCuentaPendiente'
   import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
   import { api } from '../stores/sesion.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
@@ -347,6 +348,7 @@
     const clienteId = deudorSeleccionado.cliente.id
     const monto = montoCentavos
     const pedirPago = (pin?: string) => clientesApi.registrarPago(clienteId, {
+        claveSolicitud: claveNueva(), // provisoria: la tanda 2 la reutiliza por cobro sin resolver
         ...(pin !== undefined ? { pin } : {}),
         montoCentavos,
         efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,

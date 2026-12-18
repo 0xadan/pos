@@ -216,6 +216,7 @@ describe('clientesApi: endpoints, mapeo y centavos enteros', () => {
     expect(deud[0].diasDeuda).toBe(8)
 
     const pago = await api.registrarPago(7, {
+      claveSolicitud: 'k-1',
       montoCentavos: 1_000_000,
       efectivoRecibidoCentavos: 2_000_000,
       nota: 'Abono',
@@ -242,9 +243,9 @@ describe('clientesApi: validaciones locales, 409 y offline', () => {
       () => api.darDeBaja(-1),
       () => api.reactivar(1.5),
       () => api.listarMovimientos(0),
-      () => api.registrarPago(7, { montoCentavos: 0 }),
-      () => api.registrarPago(7, { montoCentavos: 100.5 }),
-      () => api.registrarPago(7, { montoCentavos: 100_000, efectivoRecibidoCentavos: 50_000 }),
+      () => api.registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 0 }),
+      () => api.registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 100.5 }),
+      () => api.registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 100_000, efectivoRecibidoCentavos: 50_000 }),
       () => api.listarDeudores(-1),
     ]) {
       const e = await capturar(op())
@@ -256,13 +257,13 @@ describe('clientesApi: validaciones locales, 409 y offline', () => {
   it('propaga errores 409 del backend y nunca reintenta POST offline', async () => {
     for (const codigo of ['sin_turno', 'sin_deuda', 'abono_supera_deuda', 'cliente_con_saldo', 'doc_repetido', 'no_disponible']) {
       const f = fetchFalso(respuesta(409, { error: { codigo, mensaje: 'Mensaje de dominio.' } }))
-      const e = await capturar(clientesApi(f).registrarPago(7, { montoCentavos: 100_000 }))
+      const e = await capturar(clientesApi(f).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 100_000 }))
       expect(e.estado).toBe(409)
       expect(e.codigo).toBe(codigo)
     }
 
     const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(201, {}))
-    const eRed = await capturar(clientesApi(fRed).registrarPago(7, { montoCentavos: 100_000 }))
+    const eRed = await capturar(clientesApi(fRed).registrarPago(7, { claveSolicitud: 'k-1', montoCentavos: 100_000 }))
     expect(eRed.codigo).toBe('sin_conexion')
     expect(fRed).toHaveBeenCalledTimes(1)
   })
@@ -441,5 +442,41 @@ describe('clientesApi: antigüedad y plazo (RF-86, CP-62)', () => {
       expect(e2.message).toBe('El plazo de pago tiene que estar entre 1 y 365 días.')
     }
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+// T-PC6-15 (RF-21, RN-22, CP-29, CP-47): clave del cobro, 200 vs 201 y plazo.
+describe('clientesApi.registrarPago: clave_solicitud', () => {
+  const ok = {
+    cliente: { id: 7, nombre: 'Marta', telefono: null, doc_nro: null, limite_centavos: 0, saldo_centavos: 0, estado_deuda: 'sin_deuda', activo: true, created_at: 'a', updated_at: 'a', deleted_at: null },
+    movimiento: { id: 1, cliente_id: 7, venta_id: null, turno_id: 1, usuario_id: 1, tipo: 'PAGO', monto_centavos: 100, facturado: false, nota: null, fecha_hora: 'a', created_at: 'a' },
+    pago: { id: 1, venta_id: null, movimiento_cc_id: 1, devolucion_id: null, turno_id: 1, medio: 'EFECTIVO', monto_centavos: 100, vuelto_centavos: 0, estado: 'CONFIRMADO', created_at: 'a' },
+    efectivo_recibido_centavos: 100, saldo_anterior_centavos: 100, saldo_actual_centavos: 0,
+  }
+  it('manda clave_solicitud en el cuerpo y marca 201 como nuevo', async () => {
+    const f = fetchFalso(respuesta(201, ok))
+    const r = await clientesApi(f).registrarPago(7, { claveSolicitud: 'abc-123', montoCentavos: 100 })
+    expect(JSON.parse(f.mock.calls[0]![1]!.body as string).clave_solicitud).toBe('abc-123')
+    expect(r.yaRegistrado).toBe(false)
+  })
+  it('200 = ya estaba registrado', async () => {
+    const r = await clientesApi(fetchFalso(respuesta(200, ok))).registrarPago(7, { claveSolicitud: 'abc-123', montoCentavos: 100 })
+    expect(r.yaRegistrado).toBe(true)
+  })
+  it('lleva un plazo de 15 s en el POST', async () => {
+    const f = fetchFalso(respuesta(201, ok))
+    await clientesApi(f).registrarPago(7, { claveSolicitud: 'abc-123', montoCentavos: 100 })
+    expect(f.mock.calls[0]![1]!.signal).toBeInstanceOf(AbortSignal)
+  })
+  it('clave ausente o inválida: error local sin llamar fetch', async () => {
+    const f = fetchFalso()
+    const api = clientesApi(f)
+    for (const clave of [undefined, '', 'con espacio', 'ñandú', 'x'.repeat(101)]) {
+      const e = await capturar(api.registrarPago(7, { claveSolicitud: clave as unknown as string, montoCentavos: 100 }))
+      expect(e.codigo).toBe('datos_invalidos')
+      expect(e.estado).toBe(0)
+    }
+    expect(f).not.toHaveBeenCalled()
+    expect((await capturar(api.registrarPago(7, { claveSolicitud: 'x'.repeat(100), montoCentavos: 0 }))).codigo).toBe('datos_invalidos')
   })
 })
