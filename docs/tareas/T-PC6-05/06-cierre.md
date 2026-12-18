@@ -34,8 +34,8 @@ FRONTEND-PENDIENTE.md.
 ```
 
 ## Pendientes
-- [Frontend] Panel «Precios desactualizados», campo de nota en la ficha y X en Configuración; escenario `@PC-6` HU-15 parte de precio en Playwright (ver `docs/tareas/FRONTEND-PENDIENTE.md`).
-- [Frontend] Revisar el campo numérico de X al volverse editable (`Flags.svelte`).
+- [Frontend] hecho el 2026-12-18: pantalla Control, nota en la ficha y X en Configuración, con e2e.
+- Diferencias para el Dueño: ver `04-revision.md` → Pantalla.
 - T-PC6-06: auditoría de la anulación y cierre de HU-15 (RF-46).
 - Integración: renumerar la migración 0052 si ya hay otra con ese número.
 
@@ -43,4 +43,7 @@ FRONTEND-PENDIENTE.md.
 - (ninguno)
 
 ## Aprobación
-- Dueño delegado aprobó: sí (2026-12-16, VEREDICTO: APROBADO) · Commit: ver merge de `tarea/T-PC6-05`
+- Dueño delegado aprobó: sí (2026-12-16 backend; 2026-12-18 pantalla, tras 1 vuelta de CAMBIOS) · Commit: ver merge de `tarea/T-PC6-05`
+
+## Mensaje de commit (pantalla)
+T-PC6-05: pantalla Control, nota de vencimiento y días X (cierre)

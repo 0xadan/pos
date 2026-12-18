@@ -8,7 +8,9 @@ import { armarLinea, type CamposLinea, type LineaBorrador } from './compra'
 import type { Lectura, LineaLeida, ProductoLeido, PropuestaLinea } from './boletaApi'
 import { MOTIVOS } from './boletaVista'
 import type { Compra, RevisionCosto } from './comprasApi'
+import type { LineaCosto, ResultadoCosto } from './costoImpuestos'
 import { MAX_IMPORTE_CENTAVOS, centavosAEntrada, costoUnitarioDePack, importeLinea } from './dinero'
+import { impuestosPorDefecto, lineaDeImpuestos, type ImpuestosBoleta } from './impuestosBoleta'
 
 export type EstadoRevision = 'al_dia' | 'pendiente' | 'fallo'
 export type EstadoFila = 'buena' | 'dudosa' | 'bloqueada'
@@ -41,6 +43,13 @@ export interface LineaEstado {
   editadaDeVerdad: boolean
   /** Hubo un «Listo» válido o un producto distinto: la unidad ya se miró. */
   unidadResuelta: boolean
+  /**
+   * Precio del proveedor (RF-92): lo leído o lo que se tipeó en «Editar línea» (en PACK, el del pack). La propuesta
+   * lleva siempre el costo FINAL; cambiar los impuestos recalcula desde este precio, nunca desde el final.
+   */
+  precioProveedorCentavos: number | null
+  /** IVA de este producto si no es el de la boleta. */
+  ivaPropioPb: number | null
 }
 
 export interface EstadoBoleta {
@@ -53,6 +62,8 @@ export interface EstadoBoleta {
   aceptarNumeroRepetido: boolean
   aceptarBoletaRepetida: boolean
   lineas: LineaEstado[]
+  /** Impuestos de la boleta (RF-92): vale para todas las líneas. */
+  impuestos: ImpuestosBoleta
 }
 
 type Falla = { ok: false; error: string }
@@ -64,6 +75,10 @@ function productoDe(p: ProductoLeido | null): ProductoBoleta | null {
 }
 
 /** Arma el estado de la revisión con la lectura. Las dudosas y las bloqueadas nunca arrancan tildadas (CP-17). */
+function precioDePropuesta(p: PropuestaLinea | null): number | null {
+  return p === null ? null : p.modo === 'PACK' ? p.costoPackCentavos : p.costoUnitarioCentavos
+}
+
 export function estadoInicial(lectura: Lectura, hoy: string, clave: string): EstadoBoleta {
   return {
     boletaToken: lectura.boletaToken,
@@ -86,7 +101,10 @@ export function estadoInicial(lectura: Lectura, hoy: string, clave: string): Est
       productoElegido: false,
       editadaDeVerdad: false,
       unidadResuelta: false,
+      precioProveedorCentavos: precioDePropuesta(l.propuesta),
+      ivaPropioPb: null,
     })),
+    impuestos: impuestosPorDefecto(),
   }
 }
 
@@ -178,6 +196,13 @@ function propuestaDeLinea(l: LineaBorrador): PropuestaLinea {
   }
 }
 
+/** La propuesta con el costo de la línea cambiado por `precio` (en PACK, el del pack; el unitario sale de la división). */
+function propuestaConPrecio(p: PropuestaLinea, precio: number): PropuestaLinea {
+  return p.modo === 'PACK'
+    ? { ...p, costoPackCentavos: precio, costoUnitarioCentavos: costoUnitarioDePack(precio, p.unidadesPorPack) }
+    : { ...p, costoUnitarioCentavos: precio }
+}
+
 function igualesPropuestas(a: PropuestaLinea | null, b: PropuestaLinea): boolean {
   return (
     a !== null &&
@@ -194,7 +219,9 @@ function igualesPropuestas(a: PropuestaLinea | null, b: PropuestaLinea): boolean
 export function abrirEdicion(e: EstadoBoleta, i: number): CamposLinea {
   const l = e.lineas[i]
   if (l.propuesta === null || pesablePorPack(l)) return { modo: 'UNIDAD', cantidad: '', costo: '', unidadesPorPack: '' }
-  return camposDePropuesta(l.propuesta)
+  const campos = camposDePropuesta(l.propuesta)
+  // «Editar línea» muestra el precio del proveedor, nunca el final: así reabrir no compone los impuestos (RF-92).
+  return l.precioProveedorCentavos === null ? campos : { ...campos, costo: centavosAEntrada(l.precioProveedorCentavos) }
 }
 
 /**
@@ -261,6 +288,7 @@ export function elegirProducto(e: EstadoBoleta, i: number, p: ProductoBoleta): n
     if (r.ok) l.propuesta = propuestaDeLinea(r.linea)
     else {
       l.propuesta = null
+      l.precioProveedorCentavos = null
       l.errorPropuesta = r.error
     }
   }
@@ -268,11 +296,15 @@ export function elegirProducto(e: EstadoBoleta, i: number, p: ProductoBoleta): n
 }
 
 /** Guarda la línea que armó `armarLinea` («Listo»): destilda y pide la revisión. Devuelve el pedido. */
-export function editarLinea(e: EstadoBoleta, i: number, linea: LineaBorrador): number | null {
+export function editarLinea(e: EstadoBoleta, i: number, linea: LineaBorrador, ivaPropioPb: number | null = null): number | null {
   const l = e.lineas[i]
   const nueva = propuestaDeLinea(linea)
-  if (!igualesPropuestas(l.propuesta, nueva)) l.editadaDeVerdad = true
+  // Se compara con lo anterior a precio del proveedor (la propuesta guardada lleva el final).
+  const antes = l.propuesta === null || l.precioProveedorCentavos === null ? l.propuesta : propuestaConPrecio(l.propuesta, l.precioProveedorCentavos)
+  if (!igualesPropuestas(antes, nueva) || ivaPropioPb !== l.ivaPropioPb) l.editadaDeVerdad = true
   l.propuesta = nueva
+  l.precioProveedorCentavos = precioDePropuesta(nueva)
+  l.ivaPropioPb = ivaPropioPb === e.impuestos.ivaPb ? null : ivaPropioPb
   l.errorPropuesta = null
   l.corregida = true
   l.unidadResuelta = true
@@ -280,12 +312,64 @@ export function editarLinea(e: EstadoBoleta, i: number, linea: LineaBorrador): n
 }
 
 /** «Listo» de «Editar línea»: valida con `armarLinea` (mismos textos que la compra a mano) y, si sirve, edita. */
-export function listoLinea(e: EstadoBoleta, i: number, campos: CamposLinea): { ok: true; pedido: number | null } | Falla {
+export function listoLinea(e: EstadoBoleta, i: number, campos: CamposLinea, ivaPropioPb: number | null = null): { ok: true; pedido: number | null } | Falla {
   const p = e.lineas[i].producto
   if (p === null) return { ok: false, error: 'Elegí el producto.' }
   const r = armarLinea({ ...p, activo: true }, campos)
   if (!r.ok) return r
-  return { ok: true, pedido: editarLinea(e, i, r.linea) }
+  return { ok: true, pedido: editarLinea(e, i, r.linea, ivaPropioPb) }
+}
+
+/** IVA con el que se calcula la línea: el propio o el de la boleta. */
+export function ivaDeLineaBoleta(e: EstadoBoleta, i: number): number {
+  return e.lineas[i].ivaPropioPb ?? e.impuestos.ivaPb
+}
+
+/**
+ * Lo que se pide a la API para toda la boleta: una línea por cada renglón con producto y propuesta, con su precio del
+ * proveedor y su IVA. Null si «Ya es el precio final» o no hay nada que calcular (máximo 200 líneas, como la API).
+ */
+export function pedidoImpuestosBoleta(e: EstadoBoleta): { indices: number[]; lineas: LineaCosto[] } | null {
+  if (e.impuestos.modo !== 'SUMAR') return null
+  const indices: number[] = []
+  const lineas: LineaCosto[] = []
+  e.lineas.forEach((l, i) => {
+    if (l.propuesta === null || l.precioProveedorCentavos === null) return
+    const c = lineaDeImpuestos(e.impuestos, l.precioProveedorCentavos, l.ivaPropioPb)
+    if (c === null) return
+    indices.push(i)
+    lineas.push(c)
+  })
+  return indices.length === 0 || indices.length > 200 ? null : { indices, lineas }
+}
+
+/** Deja el costo final de cada línea indicada (los resultados vienen en el mismo orden que el pedido). */
+export function aplicarFinalesBoleta(e: EstadoBoleta, indices: number[], resultados: ResultadoCosto[]): number[] {
+  const tocadas: number[] = []
+  indices.forEach((i, k) => {
+    const l = e.lineas[i]
+    const r = resultados[k]
+    if (l === undefined || r === undefined || l.propuesta === null) return
+    l.propuesta = propuestaConPrecio(l.propuesta, r.finalCentavos)
+    tocadas.push(i)
+  })
+  return tocadas
+}
+
+/** «Ya es el precio final»: la propuesta de cada línea vuelve al precio del proveedor. Devuelve las líneas tocadas. */
+export function aplicarPrecioFinalBoleta(e: EstadoBoleta): number[] {
+  const tocadas: number[] = []
+  e.lineas.forEach((l, i) => {
+    if (l.propuesta === null || l.precioProveedorCentavos === null) return
+    l.propuesta = propuestaConPrecio(l.propuesta, l.precioProveedorCentavos)
+    tocadas.push(i)
+  })
+  return tocadas
+}
+
+/** Cambia los impuestos de la boleta. Las líneas se recalculan aparte (`pedidoImpuestosBoleta`). */
+export function cambiarImpuestosBoleta(e: EstadoBoleta, impuestos: ImpuestosBoleta): void {
+  e.impuestos = { ...impuestos }
 }
 
 /** Entra al pedido: tildada, que se pueda tildar y con la revisión al día. Lo mismo que cuenta el total. */

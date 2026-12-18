@@ -317,7 +317,11 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   const lista = page.getByRole('list', { name: 'Etiquetas pendientes' })
   await expect(lista.getByRole('listitem').filter({ hasText: AGUA.nombre })).toContainText(/\$1\.000.*\$1\.100/)
   await expect(lista.getByRole('listitem').filter({ hasText: GASEOSA.nombre })).toContainText(/\$1\.250.*\$1\.375/)
-  await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toHaveCount(0)
+  // La Soda no entró en el aumento: si tiene etiqueta es la de su alta («Producto nuevo»), sin precio anterior ni motivo «Aumento».
+  const soda = lista.getByRole('listitem').filter({ hasText: SODA.nombre })
+  await expect(soda.filter({ hasText: 'Aumento' })).toHaveCount(0)
+  await expect(soda.filter({ hasText: /\$1\.375|\$1\.100/ })).toHaveCount(0)
+  expect((await etiquetasPendientesAPI(page)).filter((e) => e.nombre === SODA.nombre).length).toBeLessThanOrEqual(1)
 })
 
 // RF-13 RF-15 RN-15 @PC-1 HU-06: Alt+E abre la cola en la caja. Supr descarta
@@ -326,6 +330,11 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
 // recibe la etiqueta. Alt+V también cierra.
 test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y Enter imprime', async ({ page }) => {
   await cajaLista(page)
+  // RF-13, CP-74: dar de alta la Soda dejó su etiqueta pendiente; se descarta para probar
+  // que la lectura la agrega a la cola (si ya estuviera pendiente, no sumaría una fila).
+  for (const e of (await etiquetasPendientesAPI(page)).filter((x) => x.nombre === SODA.nombre)) {
+    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
+  }
   const antes = await etiquetasPendientesAPI(page)
   expect(antes.length).toBeGreaterThanOrEqual(2) // las del aumento
 

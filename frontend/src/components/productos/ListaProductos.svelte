@@ -256,6 +256,7 @@
       <span role="cell" class="celda-gestion text-[1.0625em] font-semibold {p.activo ? '' : 'text-tinta-2'}">
         {p.nombre}{#if p.marca}<span class="text-tinta-2">&nbsp;· {p.marca}</span>{/if}
         {#if !p.activo}<span class="insignia insignia-neutra ml-[0.5em]">De baja</span>{/if}
+        {#if p.notaVencimiento}<span class="block truncate text-[0.875em] font-semibold text-aviso-texto" data-testid="nota-vencimiento-fila">! {p.notaVencimiento}</span>{/if}
       </span>
       <span role="cell" class="celda-gestion"><ChipRubro nombre={rubroDeCategoria(p.categoriaId, categorias, rubros)} /></span>
       <span role="cell" class="celda-gestion num text-right {p.tipo === 'PRECIO_LIBRE' ? 'text-tinta-2' : 'text-[1.1875em] font-extrabold'}">{precioDeFila(p)}</span>

@@ -21,7 +21,7 @@
 //   }
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteEtiquetas } from './etiquetasApi'
+import { crearClienteEtiquetas, textoMotivo } from './etiquetasApi'
 
 function respuesta(estado: number, cuerpo: unknown): Response {
   if (estado === 204) return new Response(null, { status: 204 })
@@ -93,6 +93,14 @@ describe('etiquetasApi: cola (RF-13, RF-15)', () => {
     expect(llamada(f, 1)).toEqual({ url: '/api/etiquetas', metodo: 'POST', cuerpo: { codigo: '7790000000010' } })
     expect(a.motivo).toBe('MANUAL')
     expect(b).toEqual({ ...ETIQUETA, motivo: 'MANUAL' })
+  })
+
+  // RF-13, CP-74: la cola trae etiquetas de producto nuevo sin romper la lista.
+  it('motivo PRODUCTO_NUEVO se acepta y se muestra como «Producto nuevo»', async () => {
+    const f = fetchFalso(respuesta(200, [{ ...ETIQUETA_JSON, motivo: 'PRODUCTO_NUEVO' }]))
+    const [e] = await etiquetas(f).pendientes()
+    expect(e.motivo).toBe('PRODUCTO_NUEVO')
+    expect(textoMotivo(e.motivo)).toBe('Producto nuevo')
   })
 
   it('código desconocido: el 404 llega con su código', async () => {

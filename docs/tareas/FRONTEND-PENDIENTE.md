@@ -188,6 +188,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 409 `pedido_no_editable` («Ese pedido ya se envió y no se puede editar.»), 409 `pedido_ya_enviado` («Ese pedido ya fue enviado.»: recargar con `GET /api/pedidos/{id}`), 409 `padre_inactivo` (proveedor o producto dado de baja), 400 «Elegí entre 1 y 90 días.».
 - Falta probar en pantalla: HU-14 `@PC-6` «Reposición por rotación» y «Pedido al proveedor desde la reposición», y CP-70 (Playwright: lista 24/12, editar a 36, enviar y ver el enlace `wa.me/5491112345678`; proveedor sin teléfono con «Copiar texto»).
 - Notas para el diseño: un pedido `ENVIADO` es de solo lectura y no muestra costos; el proveedor de un borrador no se cambia (se descarta y se arma otro). WhatsApp lo abre el navegador o Tauri, nunca el backend. Operable con mouse y táctil (ADR 0028).
+- **Pantalla hecha (2026-12-18, modo frontend)**: secundario «Reposición» dentro de Compras (`#/compras/reposicion`), probada en `e2e/compras-reposicion.spec.ts`; comparación en `docs/tareas/T-PC6-02/comparacion.md`.
 ## T-PC6-15 — Cobro de cuenta corriente sin pagos dobles
 - Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
 - Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.
@@ -223,6 +224,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 400 `datos_invalidos` («La nota de vencimiento puede tener hasta 120 letras.», «Ese número no es válido.»); 404 `no_existe` («Eso no existe.»); 403 `sin_permiso` («Esto lo puede hacer solo el Dueño.») al Cajero en el panel; en Configuración, 400 para X fuera de 1–365 («Hay un dato que no es válido.»), 403 `pin_incorrecto` y 409 `configuracion_cambiada`.
 - Falta probar en pantalla: HU-15 `@PC-6` «Panel del Dueño» (parte de precio): con Playwright, un producto sin cambio de precio hace 45 días aparece en el panel, uno cambiado hace 10 días no, y el aviso del total se actualiza al cambiar X. Escenario de nota: guardar, ver en la ficha, borrar con campo vacío. Sin CP de PC-6 para RF-36 ni RF-45. La parte de auditoría de HU-15 queda con T-PC6-06 (RF-46), no con esta pantalla.
 - Notas para el diseño: estados vacío («No hay productos con el precio sin tocar hace más de X días») y error con reintento; el panel no tiene «dejar así» (posponer un producto queda fuera de alcance). Lo que el Dueño ve: días sin cambio en números y el orden del más viejo al más nuevo. La nota es texto libre de hasta 120 letras; nada de vencimientos con fecha ni bloqueos por vencimiento. Operable con mouse y táctil (ADR 0028). Cambiar X avisa que aplica al instante y que queda registrado con PIN.
+- **Programada** (2026-12-18, T-PC6-05 pantalla): `views/PanelControl` (zona `pantalla-panel-control`, solo Dueño, sin pestaña «Auditoría» hasta T-PC6-06), `components/panelcontrol/TablaPrecios`, `NotaVencimiento` en la ficha y el listado, campo X editable en `Flags`; e2e `panel-control.spec.ts`, `productos-nota-vencimiento.spec.ts`, `panel-control-diseno.spec.ts`. HU-15 queda parcial hasta T-PC6-06.
+
 ## T-PC6-06 — Tablero de auditoría
 - Pantalla o sección: «Auditoría» dentro del panel del Dueño (HU-15 «abro el panel de control»), junto a lo que deje T-PC6-05 (precios desactualizados). Solo el Dueño la ve.
 - Rutas: `GET /api/auditoria`, `GET /api/auditoria/filtros` (y `GET /api/operador` para saber si es Dueño).
@@ -279,3 +282,9 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Pendiente de la pantalla: [Persona] la primera impresión real del cartel en la TM-T20II (la hace el Dueño).
 - **Diseño aprobado (Dueño, 2026-12-16):** `cartel_desactualizado` dice «La oferta cambió. Revisá el cartel.» (la pantalla rearma el cartel sola; hoy el contrato dice «Armá el cartel de nuevo.»). La pestaña «Carteles» de `Alt+E` es solo del Dueño; un cartel desactualizado o de oferta vencida solo se descarta.
 - **Programada** (2026-12-18, T-PC6-18 pantalla): `ModalEtiquetas` (pestañas Etiquetas/Carteles del Dueño), `carteles/ColaCarteles`, `lib/colaCarteles.ts`, `cartelesApi` (`cola`, `reintentar`, `descartar`), contenido neto en `FormProducto`; e2e `carteles-cola.spec.ts`, `productos-contenido-neto.spec.ts`. El modal «Cartel», el lote y la «Lista de ofertas» ya los hizo T-PC5-03. Falta solo la [Persona] de la primera impresión real.
+
+## T-PC6-20 — Costo con impuestos: alta rápida de caja
+- Pantalla o sección: `ModalProductoRapido` (alta rápida de la caja). Hoy sigue igual: el costo que se carga es el final. El diseño de caja lo aprueba solo el Dueño (decisión 2026-12-15).
+- Rutas: `POST /api/catalogo/costo-con-impuestos` (la misma de la ficha; contrato en `docs/tareas/T-PC6-20/02-plan.md`).
+- Notas para el diseño: bocetos `ProductoRapidoCosto`, `ProductoRapidoCostoImpuestos` y `ProductoRapidoCostoError` en `../pos-rediseno/bocetos/T-PC6-20/`: fila en línea «Impuestos del costo» junto a «Costo (opcional)» (sin modal sobre modal); al sumar, IVA, otros y costo final en un renglón; el Cajero no la ve. Sin «Recordar».
+- Programada: ficha, alta, compra, boleta leída y proveedor (T-PC6-20, 2026-12-18); falta solo la alta rápida (diseño del Dueño).

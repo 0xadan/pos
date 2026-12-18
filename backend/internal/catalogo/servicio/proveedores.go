@@ -93,6 +93,30 @@ func (s *Servicio) ModificarProveedor(ctx context.Context, id int64, d dominio.D
 	return p, nil
 }
 
+// GuardarImpuestosProveedor recuerda la preferencia de impuestos del proveedor
+// (RF-92). Mismo control de existencia que ModificarProveedor; sin auditoría.
+func (s *Servicio) GuardarImpuestosProveedor(ctx context.Context, id int64, pref dominio.PreferenciaImpuestos) (dominio.Proveedor, error) {
+	if err := dominio.ValidarPreferenciaImpuestos(pref); err != nil {
+		return dominio.Proveedor{}, err
+	}
+	var p dominio.Proveedor
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.LeerProveedor(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.repo.ActualizarImpuestosProveedor(ctx, tx, id, pref, s.ahora()); err != nil {
+			return err
+		}
+		var err error
+		p, err = s.repo.LeerProveedor(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.Proveedor{}, fmt.Errorf("guardar impuestos del proveedor %d: %w", id, err)
+	}
+	return p, nil
+}
+
 // BajaProveedor da de baja un proveedor, aunque tenga productos (sus
 // productos lo conservan). Dar de baja uno ya dado de baja no hace nada.
 func (s *Servicio) BajaProveedor(ctx context.Context, id int64) error {

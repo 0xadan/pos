@@ -222,6 +222,20 @@ export async function limpiarTicketSiExiste(page: Page): Promise<void> {
 }
 
 /** Da de alta «Coca-Cola 2.25L» ($1.500, EAN_COCA) si no existe. T-PC1-10. */
+/**
+ * RF-13, CP-74: dar de alta un producto deja su etiqueta pendiente («Producto nuevo»).
+ * Las pruebas que cuentan lo que suma la cola parten de una cola sin la del producto,
+ * así que la descartan.
+ */
+export async function descartarEtiquetasPendientesDe(page: Page, nombre: string): Promise<void> {
+  const r = await page.request.get('/api/etiquetas?estado=PENDIENTE')
+  expect(r.status()).toBe(200)
+  for (const e of ((await r.json()) as Array<{ id: number; nombre: string }>).filter((x) => x.nombre === nombre)) {
+    const d = await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })
+    expect(d.status()).toBe(204)
+  }
+}
+
 export async function asegurarCocaCola(page: Page): Promise<void> {
   const catsRes = await page.request.get('/api/categorias')
   expect(catsRes.status()).toBe(200)
@@ -707,9 +721,9 @@ export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'configuracion'
+export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'configuracion'
 
-/** Las ocho pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
+/** Las nueve pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
@@ -718,6 +732,7 @@ export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: s
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
   { id: 'facturacion-pendiente', texto: 'Facturación pendiente', ruta: '#/facturacion-pendiente' },
   { id: 'conciliacion', texto: 'Conciliación', ruta: '#/conciliacion' },
+  { id: 'control', texto: 'Control', ruta: '#/control' },
   { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
 ]
 

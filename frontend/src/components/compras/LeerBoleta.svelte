@@ -12,14 +12,18 @@
   import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
   import type { CamposLinea } from '../../lib/compra'
   import type { ClienteCompras } from '../../lib/comprasApi'
+  import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
+  import { puedeSumarImpuestos } from '../../lib/formProducto'
+  import { impuestosDesdePreferencia, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
   import { formatearPantalla } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
-  import type { FichaProveedor } from '../../lib/proveedores'
+  import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
   import {
     boletaEnCurso,
+    cambiarImpuestosDeBoleta,
     cerrarAvisoGuardar,
     confirmarBoleta,
     consumirGuardada,
@@ -29,9 +33,13 @@
     leerBoleta,
     limpiarErrorDeLectura,
     listoBoleta,
+    recalcularImpuestos,
     reintentarRevision,
   } from '../../stores/boleta.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import ModalImpuestosBoleta from '../costo/ModalImpuestosBoleta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
@@ -56,6 +64,11 @@
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
+  let modalImpuestos = $state(false)
+  // Impuestos de la boleta (RF-92): el cálculo es del backend; solo el Dueño ve y cambia la elección.
+  const costoApi = crearClienteCostoImpuestos(api)
+  const proveedoresApi = crearClienteProveedores(api)
+  const puedeSumar = $derived(puedeSumarImpuestos(operador.estado.rol))
   let eligiendo = $state<number | null>(null)
   let modalElegir = $state<ReturnType<typeof ModalElegirProducto>>()
 
@@ -71,7 +84,7 @@
   const aviso = $derived(b.avisoGuardar)
   // Con la boleta vencida o ya cargada no hay nada que guardar: hay que leerla de nuevo o ir a Compras.
   const guardarBloqueado = $derived(aviso !== null && (aviso.tipo === 'vencida' || aviso.tipo === 'ya_cargada' || aviso.tipo === 'distinta'))
-  const modalAbierto = $derived(aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida'))
+  const modalAbierto = $derived((aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida')) || modalImpuestos)
   const nombreProveedor = $derived(proveedores.find((p) => p.id === b.estado?.proveedorId)?.nombre ?? '')
 
   onMount(() => {
@@ -151,9 +164,32 @@
     editando = { i, campos: abrirEdicion(e, i) }
   }
 
-  function listoEditar(c: CamposLinea): string | null {
+  /** Cómo pasa los precios ese proveedor; sin preferencia (o sin proveedor), «Ya es el precio final». */
+  function impuestosDe(proveedorId: number | null): ImpuestosBoleta {
+    const f = proveedores.find((p) => p.id === proveedorId)
+    return impuestosDesdePreferencia(f === undefined ? null : { costoSinImpuestos: f.costoSinImpuestos, ivaPb: f.ivaPb, otrosImpuestosPb: f.otrosImpuestosPb })
+  }
+
+  /** Lee la boleta y, si el proveedor pasa los precios sin impuestos, los suma desde lo leído (el precio leído es el del proveedor). */
+  async function leer(): Promise<void> {
+    await leerBoleta(boletaApi)
+    const e = b.estado
+    if (!puedeSumar || e === null) return
+    const imp = impuestosDe(e.proveedorId ?? b.proveedorId)
+    if (imp.modo === 'SUMAR') await cambiarImpuestosDeBoleta(imp, costoApi, comprasApi)
+  }
+
+  function cambioProveedor(id: number | null): void {
+    if (puedeSumar) void cambiarImpuestosDeBoleta(impuestosDe(id), costoApi, comprasApi)
+  }
+
+  function recordar(proveedorId: number, pref: Parameters<typeof proveedoresApi.guardarImpuestos>[1]): Promise<unknown> {
+    return proveedoresApi.guardarImpuestos(proveedorId, pref)
+  }
+
+  function listoEditar(c: CamposLinea, ivaPropioPb: number | null): string | null {
     if (editando === null) return null
-    const r = listoBoleta(editando.i, c, comprasApi)
+    const r = listoBoleta(editando.i, c, comprasApi, puedeSumar ? { ivaPropioPb, costo: costoApi } : undefined)
     if (!r.ok) return r.error
     editando = null
     return null
@@ -179,8 +215,8 @@
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
         data-testid="guardar-boleta"
-        disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0}
-        onclick={() => void confirmarBoleta(boletaApi)}
+        disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
+        onclick={() => void confirmarBoleta(boletaApi, undefined, recordar)}
         >{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</button
       >
     {:else}
@@ -192,7 +228,7 @@
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
         data-testid="leer-boleta"
         disabled={!puedeLeer}
-        onclick={() => void leerBoleta(boletaApi)}>{b.leyendo ? 'Leyendo…' : 'Leer boleta'}</button
+        onclick={() => void leer()}>{b.leyendo ? 'Leyendo…' : 'Leer boleta'}</button
       >
     {/if}
   {/snippet}
@@ -250,6 +286,11 @@
       alElegir={(i) => (eligiendo = i)}
       alEditar={abrirEditar}
       alReintentar={(i) => void reintentarRevision(i, comprasApi)}
+      {puedeSumar}
+      calculo={b.calculo}
+      alCambiarImpuestos={() => (modalImpuestos = true)}
+      alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
+      alCambiarProveedor={cambioProveedor}
     />
   </div>
 {:else}
@@ -302,6 +343,9 @@
     alCambiarProducto={() => (eligiendo = editando?.i ?? null)}
     alListo={listoEditar}
     alCerrar={() => (editando = null)}
+    impuestos={puedeSumar && b.estado.impuestos.modo === 'SUMAR' ? b.estado.impuestos : null}
+    ivaInicial={l.ivaPropioPb}
+    cliente={costoApi}
   />
 {/if}
 
@@ -334,12 +378,27 @@
     proveedor={nombreProveedor}
     numero={b.estado.numero}
     alVolver={cerrarAvisoGuardar}
-    alGuardarIgual={() => void confirmarBoleta(boletaApi, 'numero')}
+    alGuardarIgual={() => void confirmarBoleta(boletaApi, 'numero', recordar)}
   />
 {/if}
 
 {#if b.estado !== null && aviso?.tipo === 'boleta_repetida'}
-  <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto')} />
+  <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto', recordar)} />
+{/if}
+
+{#if b.estado !== null && modalImpuestos}
+  {@const e = b.estado}
+  <ModalImpuestosBoleta
+    inicial={e.impuestos}
+    proveedor={nombreProveedor === '' ? null : nombreProveedor}
+    productos={e.lineas.flatMap((l) => (l.producto !== null && l.precioProveedorCentavos !== null ? [{ nombre: l.producto.nombre, netoCentavos: l.precioProveedorCentavos, ivaPropioPb: l.ivaPropioPb }] : []))}
+    cliente={costoApi}
+    alAplicar={(i) => {
+      modalImpuestos = false
+      void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)
+    }}
+    alCerrar={() => (modalImpuestos = false)}
+  />
 {/if}
 
 {#if webcamAbierta}

@@ -37,6 +37,8 @@ export interface Producto {
   /** Contenido neto en g o ml enteros (1 = 1 g o 1 ml); null sin dato. Va con `unidadContenido` o ninguno. */
   contenidoMilesimas: number | null
   unidadContenido: UnidadContenido | null
+  /** Nota de vencimiento libre, hasta 120 letras (RF-36); null sin nota. */
+  notaVencimiento: string | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
   /** Marca propia de «Controlar stock» (RF-19). Sin la clave (backend viejo) = false. */
@@ -58,6 +60,7 @@ export type DatosProducto = Omit<
   | 'updatedAt'
   | 'deletedAt'
   | 'fotoUrl'
+  | 'notaVencimiento'
   | 'controlaStock'
   | 'controlaStockEfectivo'
   | 'stockMilesimas'
@@ -147,6 +150,8 @@ export interface ClienteProductos {
   ver(id: number): Promise<Producto>
   crear(d: DatosProducto): Promise<Producto>
   modificar(id: number, d: DatosProducto): Promise<Producto>
+  /** Guarda o borra (null) la nota de vencimiento (RF-36); la puede cambiar el Cajero. */
+  cambiarNotaVencimiento(id: number, nota: string | null): Promise<Producto>
   baja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
   historial(id: number): Promise<CambioPrecio[]>
@@ -246,6 +251,7 @@ function mapearProducto(v: unknown): Producto {
     controlaStock: o.controla_stock === undefined ? false : booleano(o.controla_stock),
     controlaStockEfectivo: o.controla_stock_efectivo === undefined ? false : booleano(o.controla_stock_efectivo),
     stockMilesimas: enteroONulo(o.stock_milesimas),
+    notaVencimiento: textoONulo(o.nota_vencimiento),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
   }
 }
@@ -384,6 +390,11 @@ export function crearClienteProductos(api: Api): ClienteProductos {
     async modificar(id, d) {
       exigirId(id)
       return mapearProducto(await api.pedir<unknown>('PUT', `/api/productos/${id}`, cuerpoProducto(d)))
+    },
+
+    async cambiarNotaVencimiento(id, nota) {
+      exigirId(id)
+      return mapearProducto(await api.pedir<unknown>('PUT', `/api/productos/${id}/nota-vencimiento`, { nota_vencimiento: nota }))
     },
 
     async baja(id) {

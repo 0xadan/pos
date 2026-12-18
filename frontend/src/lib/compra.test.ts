@@ -25,6 +25,7 @@
 //   export function destinoLectura(e: { pestana: PestanaCompras; altaAbierta: boolean; confirmacionAbierta: boolean }):
 //     'codigo_compra' | 'alta_producto' | 'ignorar'
 import { describe, expect, it } from 'vitest'
+import { impuestosPorDefecto } from './impuestosBoleta'
 import {
   agregarLinea,
   armarLinea,
@@ -211,6 +212,33 @@ describe('destinoLectura (RN-15)', () => {
   })
 })
 
+// T-PC6-02, tanda 1: en #/compras/reposicion solo el buscador del borrador abierto recibe la lectura (RN-15).
+describe('destinoLectura en reposicion (RN-15)', () => {
+  it.each([
+    [true, false, 'buscar_pedido'],
+    [true, true, 'ignorar'],
+    [false, false, 'ignorar'],
+    [false, true, 'ignorar'],
+  ] as const)('borradorAbierto=%s modalAbierto=%s → %s', (borradorAbierto, modalAbierto, destino) => {
+    expect(destinoLectura({ pestana: 'reposicion', altaAbierta: false, confirmacionAbierta: false, borradorAbierto, modalAbierto })).toBe(destino)
+  })
+
+  it('sin los datos nuevos ignora la lectura', () => {
+    expect(destinoLectura({ pestana: 'reposicion', altaAbierta: false, confirmacionAbierta: false })).toBe('ignorar')
+  })
+
+  it('un alta o una confirmación abiertas también cuentan como modal', () => {
+    expect(destinoLectura({ pestana: 'reposicion', altaAbierta: true, confirmacionAbierta: false, borradorAbierto: true })).toBe('ignorar')
+    expect(destinoLectura({ pestana: 'reposicion', altaAbierta: false, confirmacionAbierta: true, borradorAbierto: true })).toBe('ignorar')
+  })
+
+  it('el borrador abierto no cambia el destino en las otras pestañas', () => {
+    expect(destinoLectura({ pestana: 'nueva', altaAbierta: false, confirmacionAbierta: false, borradorAbierto: true })).toBe('codigo_compra')
+    expect(destinoLectura({ pestana: 'compras', altaAbierta: false, confirmacionAbierta: false, borradorAbierto: true })).toBe('ignorar')
+    expect(destinoLectura({ pestana: 'proveedores', altaAbierta: false, confirmacionAbierta: false, borradorAbierto: true })).toBe('ignorar')
+  })
+})
+
 // RF-65: con la misma clave el backend devuelve la compra anterior; hay que
 // compararla entera, no solo el total.
 describe('esLaMismaCompra (RF-65)', () => {
@@ -230,6 +258,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     fecha: '2026-11-30',
     numero: ' A-1 ',
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
+    impuestos: impuestosPorDefecto(),
   }
   const item = (productoId: number, cantidadMilesimas: number, costo: number, unidadesPorPack = 1) => ({
     productoId,

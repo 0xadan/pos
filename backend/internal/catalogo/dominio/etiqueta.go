@@ -12,6 +12,7 @@ type MotivoEtiqueta string
 const (
 	MotivoAumentoMasivo MotivoEtiqueta = "AUMENTO_MASIVO"
 	MotivoPrecioManual  MotivoEtiqueta = "PRECIO_MANUAL"
+	MotivoProductoNuevo MotivoEtiqueta = "PRODUCTO_NUEVO"
 	MotivoManual        MotivoEtiqueta = "MANUAL"
 )
 
@@ -53,7 +54,7 @@ type Etiqueta struct {
 // etiqueta nació de un cambio de precio y el anterior difiere del actual
 // (T-DIS-04: la caja lo muestra tachado).
 func (e *Etiqueta) SinPrecioAnteriorSiNoCorresponde() {
-	if e.Motivo == MotivoManual || e.PrecioAnteriorCentavos == nil ||
+	if e.Motivo == MotivoManual || e.Motivo == MotivoProductoNuevo || e.PrecioAnteriorCentavos == nil ||
 		(e.PrecioCentavos != nil && *e.PrecioCentavos == *e.PrecioAnteriorCentavos) {
 		e.PrecioAnteriorCentavos = nil
 	}

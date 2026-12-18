@@ -2,7 +2,9 @@
 // #/compras (RN-15). Lógica pura; el backend valida y calcula igual.
 // Plan T-PC1-21, tanda C.
 import type { Compra, LineaRevision } from './comprasApi'
+import type { LineaCosto, ResultadoCosto } from './costoImpuestos'
 import { MAX_IMPORTE_CENTAVOS, costoUnitarioDePack, importeLinea, parsearCantidadMilesimas, parsearCentavos } from './dinero'
+import { impuestosPorDefecto, lineaDeImpuestos, type ImpuestosBoleta } from './impuestosBoleta'
 
 export type ModoCompra = 'UNIDAD' | 'PACK'
 
@@ -32,6 +34,13 @@ export interface LineaBorrador {
   costoPackCentavos: number | null
   /** Solo para mostrar "kg" y "por kg". */
   pesable?: true
+  /**
+   * Precio que tipeó la persona, tal cual lo pasó el proveedor (en PACK, el del pack) (RF-92). Los costos de arriba
+   * son siempre el FINAL; cambiar los impuestos recalcula desde este precio, nunca desde el final.
+   */
+  precioProveedorCentavos?: number
+  /** IVA de este producto si es distinto al de la boleta; null/ausente = el de la boleta. */
+  ivaPropioPb?: number | null
 }
 
 export interface Borrador {
@@ -40,6 +49,8 @@ export interface Borrador {
   fecha: string
   numero: string
   lineas: LineaBorrador[]
+  /** Impuestos de la boleta (RF-92): «Ya es el precio final» hasta que se elija otra cosa. */
+  impuestos: ImpuestosBoleta
 }
 
 type Falla = { ok: false; error: string }
@@ -49,7 +60,7 @@ function falla(error: string): Falla {
 }
 
 export function borradorVacio(claveSolicitud: string, fecha: string): Borrador {
-  return { claveSolicitud, proveedorId: null, fecha, numero: '', lineas: [] }
+  return { claveSolicitud, proveedorId: null, fecha, numero: '', lineas: [], impuestos: impuestosPorDefecto() }
 }
 
 /** Entero de 1 a 9999, o null. */
@@ -160,6 +171,71 @@ export function pedidoCompra(
   }
 }
 
+/** ¿La línea guarda el precio que tipeó la persona? Sin él, en «Falta sumar» no se puede recalcular (el costo es final). */
+export function tienePrecioProveedor(l: LineaBorrador): boolean {
+  return l.precioProveedorCentavos !== undefined
+}
+
+/**
+ * Precio del proveedor de la línea para mostrar y para «precio final» (ahí el costo guardado es el mismo). Nunca se usa
+ * para calcular impuestos de una línea que no lo tiene: `pedidoImpuestos` no calcula y `aplicarFinales` la saltea.
+ */
+export function precioProveedorDe(l: LineaBorrador): number {
+  return l.precioProveedorCentavos ?? (l.modo === 'PACK' ? (l.costoPackCentavos ?? 0) : l.costoUnitarioCentavos)
+}
+
+/** IVA con el que se calcula la línea: el propio o el de la boleta. */
+export function ivaDeLinea(b: Borrador, l: LineaBorrador): number {
+  return l.ivaPropioPb ?? b.impuestos.ivaPb
+}
+
+/** Deja el costo FINAL de la línea (en PACK, el del pack y el unitario con la división de siempre). */
+function conFinal(l: LineaBorrador, final: number): LineaBorrador {
+  return l.modo === 'PACK'
+    ? { ...l, costoPackCentavos: final, costoUnitarioCentavos: costoUnitarioDePack(final, l.unidadesPorPack) }
+    : { ...l, costoUnitarioCentavos: final }
+}
+
+/** Línea nueva con el precio que tipeó la persona y el final ya calculado (o el mismo precio si no se suma nada). */
+export function lineaConPrecioProveedor(l: LineaBorrador, precioProveedorCentavos: number, final: number): LineaBorrador {
+  return { ...conFinal(l, final), precioProveedorCentavos, ivaPropioPb: null }
+}
+
+/** Lo que se pide a la API: una línea de cada producto, con su precio del proveedor y su IVA. Null si no hay que calcular. */
+export function pedidoImpuestos(b: Borrador): { productoIds: number[]; lineas: LineaCosto[] } | null {
+  if (b.impuestos.modo !== 'SUMAR' || b.lineas.length === 0 || b.lineas.length > 200) return null
+  const lineas: LineaCosto[] = []
+  for (const l of b.lineas) {
+    if (!tienePrecioProveedor(l)) return null
+    const c = lineaDeImpuestos(b.impuestos, precioProveedorDe(l), l.ivaPropioPb ?? null)
+    if (c === null) return null
+    lineas.push(c)
+  }
+  return { productoIds: b.lineas.map((l) => l.productoId), lineas }
+}
+
+/** Aplica lo que devolvió la API (por producto: si una línea se quitó en el medio, se ignora). */
+export function aplicarFinales(b: Borrador, productoIds: number[], resultados: ResultadoCosto[]): Borrador {
+  const finales = new Map(productoIds.map((id, i) => [id, resultados[i]?.finalCentavos]))
+  return {
+    ...b,
+    lineas: b.lineas.map((l) => {
+      const f = finales.get(l.productoId)
+      return f === undefined || !tienePrecioProveedor(l) ? l : { ...conFinal(l, f), precioProveedorCentavos: precioProveedorDe(l) }
+    }),
+  }
+}
+
+/** «Ya es el precio final»: el costo de cada línea vuelve a ser el precio que tipeó la persona. */
+export function aplicarPrecioFinal(b: Borrador): Borrador {
+  return { ...b, lineas: b.lineas.map((l) => ({ ...conFinal(l, precioProveedorDe(l)), precioProveedorCentavos: precioProveedorDe(l) })) }
+}
+
+/** Cambia el IVA de un producto; igual al de la boleta = sin IVA propio. */
+export function cambiarIvaLinea(b: Borrador, productoId: number, ivaPb: number): Borrador {
+  return { ...b, lineas: b.lineas.map((l) => (l.productoId === productoId ? { ...l, ivaPropioPb: ivaPb === b.impuestos.ivaPb ? null : ivaPb } : l)) }
+}
+
 /**
  * Con la misma clave el backend devuelve la compra anterior: dice si es la que
  * se acaba de mandar (RF-65). No mira el orden ni la descripción.
@@ -189,7 +265,7 @@ export function lineasRevision(b: Borrador): LineaRevision[] | null {
   return b.lineas.map((l) => ({ productoId: l.productoId, costoUnitarioCentavos: l.costoUnitarioCentavos }))
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'listas'
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'listas' | 'reposicion'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras
@@ -197,7 +273,16 @@ export function destinoLectura(e: {
   confirmacionAbierta: boolean
   /** Solo en `boleta` y `listas`: el modal «Elegir producto» (T-PC5-09, T-PC6-01). */
   elegirProductoAbierto?: boolean
-}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'ignorar' {
+  /** Solo en `reposicion`: hay un pedido en borrador abierto (T-PC6-02). */
+  borradorAbierto?: boolean
+  /** Solo en `reposicion`: un modal (enviar, descartar) está abierto. */
+  modalAbierto?: boolean
+}): 'codigo_compra' | 'alta_producto' | 'buscar_boleta' | 'buscar_pedido' | 'ignorar' {
+  // En «Reposición» solo el buscador del borrador abierto recibe la lectura; la lista y los modales la ignoran.
+  if (e.pestana === 'reposicion') {
+    const modal = e.modalAbierto === true || e.altaAbierta || e.confirmacionAbierta
+    return e.borradorAbierto === true && !modal ? 'buscar_pedido' : 'ignorar'
+  }
   // En «Leer boleta» y «Subir lista» no hay campo de código: solo «+ Nuevo producto» y el buscador de «Elegir producto»
   // reciben la lectura. La comparación de listas no tiene ningún campo de código: se ignora (RN-15).
   if (e.pestana === 'boleta' || e.pestana === 'listas') {

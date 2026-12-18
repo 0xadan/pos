@@ -33,6 +33,8 @@ export interface CompraGuardadaInfo {
   pesables: number[]
   /** Faltó alguna revisión para armar las alertas de un 200 de repetición. */
   alertasNoDisponibles: boolean
+  /** Aviso suave cuando no se pudo recordar cómo pasa los precios el proveedor (RF-92); la compra sí quedó guardada. */
+  avisoRecordar?: string | null
 }
 
 export const compraGuardada = $state<{ actual: CompraGuardadaInfo | null }>({ actual: null })

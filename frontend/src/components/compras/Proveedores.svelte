@@ -19,7 +19,7 @@
   }
   let { proveedoresApi, alCambiar }: Props = $props()
 
-  const VACIO: DatosProveedor = { nombre: '', cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null }
+  const VACIO: DatosProveedor = { nombre: '', cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null, impuestos: { costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0 } }
 
   let lista = $state<FichaProveedor[]>([])
   let mostrarBajas = $state(false)
@@ -86,7 +86,7 @@
       {#snippet acciones()}
         {#if !p.activo}<Insignia tono="neutra" texto="De baja" />{/if}
         <!-- Boceto Proveedores: 15 entre «Editar» y «Dar de baja» (10 del contenedor + 5; relevamiento completo 70). -->
-        <button type="button" class="boton-fila mr-[0.3571em]" onclick={() => (editando = { id: p.id, datos: { ...p } })}>Editar</button>
+        <button type="button" class="boton-fila mr-[0.3571em]" onclick={() => (editando = { id: p.id, datos: { ...p, impuestos: { costoSinImpuestos: p.costoSinImpuestos, ivaPb: p.ivaPb, otrosImpuestosPb: p.otrosImpuestosPb } } })}>Editar</button>
         <button type="button" class="boton-fila" disabled={ocupado} onclick={() => void bajaOAlta(p)}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button>
       {/snippet}
     </TarjetaLista>
