@@ -2,7 +2,7 @@
 //   - lo que se escribe a mano entra igual: el multiplicador «4*», los dígitos de un código y Enter;
 //   - una lectura sigue sumando; «M» + nombre abre la Búsqueda y escribe en el buscador;
 //   - un campo de otro panel no pierde su foco (no se roba).
-// Sin correr en la tanda (se corre con make test-e2e SPEC=e2e/caja-foco.spec.ts).
+// Corre en make test-e2e (parte 1).
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -16,11 +16,14 @@ import {
   teclearHumano,
 } from './ayudas'
 
-/** Clic en el fondo de la caja (una zona sin función) para sacar el foco de Código. */
+/**
+ * Clic en el fondo de la caja (una zona sin función) y blur de Código: el foco queda un instante en el body
+ * y la caja lo devuelve sola al campo que corresponde (Código, o el buscador con la Búsqueda abierta).
+ */
 async function clicEnElFondo(page: Page): Promise<void> {
   await page.mouse.click(2, 400)
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT')
 }
 
 test.beforeEach(async ({ page }) => {
