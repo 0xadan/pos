@@ -125,10 +125,13 @@ func (s *Servicio) SubirModelo(ctx context.Context, nombre string, svg []byte) (
 // ModelosEtiqueta lista los activos, la clásica primero.
 func (s *Servicio) ModelosEtiqueta(ctx context.Context) ([]dominio.ModeloEtiqueta, error) {
 	ls, err := s.repo.ListarModelosEtiqueta(ctx, s.base.Lector())
+	if err != nil {
+		return nil, err
+	}
 	for i := range ls {
 		ls[i] = completarModelo(ls[i])
 	}
-	return ls, err
+	return ls, nil
 }
 
 // ModeloEtiqueta devuelve un modelo con su SVG (nil en la clásica).
@@ -305,6 +308,8 @@ type etiquetaLista struct {
 // ImprimirConModelo imprime las etiquetas pedidas con la imagen de la pantalla. Valida todo
 // antes de mandar nada; después, bajo el candado de etiquetas, relee que siga PENDIENTE y
 // que el precio no haya cambiado justo antes de cada envío. Una falla corta la tanda. A3.
+// Una baja concurrente del modelo no frena una tanda ya empezada: el modelo se valida una
+// sola vez, al principio, y las etiquetas siguientes se imprimen con él.
 func (s *Servicio) ImprimirConModelo(ctx context.Context, modeloID int64, etiquetas []EtiquetaImagen) (ResultadoImpresion, error) {
 	if len(etiquetas) < 1 || len(etiquetas) > 20 {
 		return ResultadoImpresion{}, dominio.ErrEtiquetasPedidas
@@ -426,7 +431,7 @@ func (s *Servicio) imprimirPrueba(ctx context.Context, svg []byte, paraPesables 
 
 	s.muEtiq.Lock()
 	defer s.muEtiq.Unlock()
-	ahora := s.reloj.Ahora()
+	ahora := s.ahora()
 	s.muPrueba.Lock()
 	if s.pruebas == nil {
 		s.pruebas = map[string]time.Time{}

@@ -39,8 +39,9 @@
 </script>
 
 {#if svg === null}
+  <!-- El papel de la etiqueta es deliberadamente blanco y negro (así sale en la térmica): no usa los tokens de color. -->
   <div
-    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black shadow-[0_1px_4px_rgba(32,37,31,0.3)]"
+    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black shadow-papel"
     data-testid={testid}
     role="img"
     aria-label={alt}
@@ -49,7 +50,7 @@
     <div class="mt-[0.5em] flex items-center justify-between gap-[0.5em]">
       {#if datos.codigo_barras}
         <div class="w-[5.75em] flex-none">
-          <div class="h-[2.75em] bg-[repeating-linear-gradient(90deg,#000_0_2px,#fff_2px_4px,#000_4px_5px,#fff_5px_8px,#000_8px_11px,#fff_11px_13px)]"></div>
+          <div class="h-[2.75em] bg-[repeating-linear-gradient(90deg,black_0_2px,white_2px_4px,black_4px_5px,white_5px_8px,black_8px_11px,white_11px_13px)]"></div>
           <div class="num mt-[2px] text-center text-[0.6875em] leading-[1.1]">{datos.codigo_barras}</div>
         </div>
       {/if}
@@ -63,7 +64,7 @@
     </div>
   </div>
 {:else if url !== null}
-  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white shadow-[0_1px_4px_rgba(32,37,31,0.3)]" />
+  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white shadow-papel" />
 {:else}
   <div class="flex h-[6em] w-full max-w-[17em] items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-2" data-testid={testid}>
     {fallo ? 'No se pudo mostrar este modelo.' : 'Armando la vista…'}

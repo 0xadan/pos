@@ -178,6 +178,37 @@ test('CP-76 Dueño: Modelos → subir (Qué trae, vista previa y prueba sin guar
   await modal(page).getByTestId('modelo-etiqueta-combo').click()
 })
 
+test('CP-76 Dueño: en la elección de producto Enter elige la primera fila (no imprime) y Esc solo la cancela', async ({ page }) => {
+  await abrirCaja(page)
+  await asegurarProducto(page, FIDEOS)
+  await abrirAltE(page)
+  await modal(page).getByTestId('modelos-etiqueta-abrir').click()
+  const tarjeta = modelos(page).getByTestId('modelo-tarjeta').filter({ hasText: NOMBRE_MODELO })
+  await tarjeta.getByTestId('modelo-probar').click()
+  const probar = page.getByRole('dialog', { name: new RegExp(`Probar «${NOMBRE_MODELO}»`) })
+  await expect(probar.getByTestId('probar-modelo-producto')).toBeVisible()
+  const bytesAntes = leerImpresoraFalsa().length
+
+  await probar.getByRole('button', { name: 'Cambiar' }).click()
+  const buscador = probar.getByRole('textbox', { name: 'Producto' })
+  await expect(buscador).toBeFocused()
+  await buscador.fill(FIDEOS.nombre)
+  await expect(probar.getByTestId('elegir-producto-fila')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  // Eligió la fila: volvió al detalle y no se imprimió nada.
+  await expect(probar.getByTestId('elegir-producto-modelo')).toHaveCount(0)
+  await expect(probar.getByTestId('probar-modelo-producto')).toContainText(FIDEOS.nombre)
+  await expect(probar.getByTestId('aviso-probar-modelo')).toHaveCount(0)
+  expect(leerImpresoraFalsa().length).toBe(bytesAntes)
+
+  // Esc en la elección: cancela solo la elección; el modal de probar sigue abierto.
+  await probar.getByRole('button', { name: 'Cambiar' }).click()
+  await expect(probar.getByTestId('elegir-producto-modelo')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(probar.getByTestId('elegir-producto-modelo')).toHaveCount(0)
+  await expect(probar).toBeVisible()
+})
+
 test('CP-76 Dueño: con un fiambre tildado el selector vuelve a la clásica; imprimir con modelo vacía la cola', async ({ page }) => {
   await abrirCaja(page)
   const idFideos = await asegurarProducto(page, FIDEOS)

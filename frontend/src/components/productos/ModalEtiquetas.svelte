@@ -30,9 +30,12 @@
   let modelosAbierto = $state(false)
   let modelosRef = $state<ReturnType<typeof ModelosEtiqueta>>()
 
-  export async function agregarCodigo(c: string): Promise<void> {
+  /** Devuelve false si la lectura se ignoró (con «Modelos» abierto): Productos hace sonar el error (RN-15). */
+  export async function agregarCodigo(c: string): Promise<boolean> {
+    if (modelosAbierto) return false
     await cola?.agregarCodigo(c)
     cola?.enfocarCampo()
+    return true
   }
 
   // Esc o la tecla de volver (Alt+V), como los demás modales; si otro oyente ya la usó, no cierra.

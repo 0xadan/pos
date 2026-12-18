@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -216,6 +217,9 @@ func nodoDe(t xml.StartElement) (*nodoSVG, error) {
 	n := &nodoSVG{nombre: l}
 	for _, a := range t.Attr {
 		nom := a.Name.Local
+		if _, dup := n.attr(nom); dup {
+			return nil, errSVG("svg_atributo", fmt.Sprintf("El modelo repite el atributo %s en un mismo elemento.", nom))
+		}
 		if a.Name.Space != "" || !atributosSVG[nom] {
 			return nil, errSVG("svg_atributo", fmt.Sprintf("El modelo usa el atributo %s, que no se permite.", nom))
 		}
@@ -268,17 +272,17 @@ func medidasRaiz(r *nodoSVG) (int, error) {
 	if len(p) != 4 {
 		return 0, errSVG("svg_ancho", "El modelo no dice su ancho. Tiene que medir 576, que es el ancho del papel.")
 	}
-	ancho, errA := strconv.ParseFloat(p[2], 64)
-	if errA != nil {
+	ancho, okA := numSVG(p[2])
+	if !okA {
 		return 0, errSVG("svg_ancho", "El modelo no dice su ancho. Tiene que medir 576, que es el ancho del papel.")
 	}
 	if ancho != AnchoEtiquetaPx {
 		return 0, errAncho(p[2])
 	}
-	if x, e1 := strconv.ParseFloat(p[0], 64); e1 != nil || x != 0 {
+	if x, ok1 := numSVG(p[0]); !ok1 || x != 0 {
 		return 0, errSVGInvalido
 	}
-	if y, e2 := strconv.ParseFloat(p[1], 64); e2 != nil || y != 0 {
+	if y, ok2 := numSVG(p[1]); !ok2 || y != 0 {
 		return 0, errSVGInvalido
 	}
 	if w, ok := r.attr("width"); ok && sinUnidad(w) != "576" {
@@ -292,6 +296,21 @@ func medidasRaiz(r *nodoSVG) (int, error) {
 		return 0, errSVG("svg_alto", "El alto del modelo tiene que ir de 1 a 4000.")
 	}
 	return alto, nil
+}
+
+var reNumSVG = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+
+// numSVG parsea un número decimal simple (sin NaN, Inf, hexadecimales ni exponentes).
+func numSVG(v string) (float64, bool) { // guardarrailes:permitir coordenadas geométricas del SVG, no importes
+	v = strings.TrimSpace(v)
+	if !reNumSVG.MatchString(v) {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(v, 64) // guardarrailes:permitir coordenadas geométricas del SVG, no importes
+	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+		return 0, false
+	}
+	return f, true
 }
 
 func errAncho(n string) *Error {
@@ -410,7 +429,7 @@ func precioLegible(n *nodoSVG, alto int) bool {
 	if !tieneFill || !negrosSVG[strings.ToLower(strings.TrimSpace(fill))] || !tieneSize {
 		return false
 	}
-	if s, err := strconv.ParseFloat(sinUnidad(size), 64); err != nil || s < 8 {
+	if s, ok := numSVG(sinUnidad(size)); !ok || s < 8 {
 		return false
 	}
 	return dentro(x, AnchoEtiquetaPx) && dentro(y, alto)
@@ -420,8 +439,8 @@ func dentro(v string, max int) bool {
 	if v == "" {
 		return true
 	}
-	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	return err == nil && f >= 0 && f <= float64(max) // guardarrailes:permitir coordenadas geométricas del SVG, no importes
+	f, ok := numSVG(v)
+	return ok && f >= 0 && f <= float64(max) // guardarrailes:permitir coordenadas geométricas del SVG, no importes
 }
 
 func revisarCodigoBarras(raiz *nodoSVG, alto int, a *Analisis) error {
@@ -440,8 +459,8 @@ func revisarCodigoBarras(raiz *nodoSVG, alto int, a *Analisis) error {
 		var v [4]float64 // guardarrailes:permitir coordenadas geométricas del SVG, no importes
 		for i, k := range []string{"x", "y", "width", "height"} {
 			s, ok := e.attr(k)
-			f, perr := strconv.ParseFloat(strings.TrimSpace(s), 64)
-			if !ok || perr != nil {
+			f, okN := numSVG(s)
+			if !ok || !okN {
 				err = mal
 				return
 			}

@@ -19,7 +19,8 @@
   }
   let { modelos, elegidoId, hayPesable = false, esDueno = false, onElegir, onModelos, sinFoco = false, deshabilitado = false }: Props = $props()
 
-  const idLista = `modelo-etiqueta-lista-${Math.random().toString(36).slice(2, 8)}`
+  const uid = $props.id()
+  const idLista = `modelo-etiqueta-lista-${uid}`
   let abierto = $state(false)
 
   const elegido = $derived(modelos.find((m) => m.id === elegidoId) ?? modelos[0])
@@ -53,7 +54,7 @@
 
 {#if elegido !== undefined}
   <div class="flex flex-none items-center gap-[0.75em]" data-testid="selector-modelo-etiqueta">
-    <b class="text-[1em]" id="modelo-etiqueta-rotulo">Modelo</b>
+    <span class="text-[1em] font-bold" id="modelo-etiqueta-rotulo">Modelo</span>
     <div class="relative flex-1">
       <button
         type="button"

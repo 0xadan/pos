@@ -291,3 +291,30 @@ func TestValidarSVGModelo_ReSerializa_A1(t *testing.T) {
 		t.Errorf("se perdió el UTF-8: %s", r.SVG)
 	}
 }
+
+// RF-15 CP-76: números estrictos (sin NaN, Inf ni hexadecimales) y atributos duplicados.
+func TestValidarSVGModelo_NumerosEstrictosYDuplicados(t *testing.T) {
+	casos := map[string]string{
+		"nan":       svgDe(`<rect id="codigo_barras" x="NaN" y="0" width="100" height="50"/>`),
+		"inf":       svgDe(`<rect id="codigo_barras" x="0" y="0" width="Inf" height="50"/>`),
+		"hex":       svgDe(`<rect id="codigo_barras" x="0" y="0" width="0x240p0" height="50"/>`),
+		"alto nan":  svgDe(`<rect id="codigo_barras" x="0" y="0" width="100" height="NaN"/>`),
+		"duplicado": svgDe(`<rect x="1" x="2" width="10" height="10"/>`),
+	}
+	for nombre, svg := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			_, err := dominio.ValidarSVGModelo([]byte(svg))
+			if err == nil {
+				t.Fatal("tendría que rechazarlo")
+			}
+		})
+	}
+	_, err := dominio.ValidarSVGModelo([]byte(svgConCabecera(`viewBox="0 0 0x240p0 200"`, nombreOK)))
+	if err == nil {
+		t.Fatal("viewBox hexadecimal tendría que rechazarse")
+	}
+	_, err = dominio.ValidarSVGModelo([]byte(svgDe(`<text x="NaN" y="40" font-family="Liberation Sans" font-size="28" fill="black">{{precio}}</text>`)))
+	if err == nil {
+		t.Fatal("x NaN en el precio tendría que rechazarse")
+	}
+}

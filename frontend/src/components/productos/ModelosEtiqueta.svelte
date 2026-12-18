@@ -71,13 +71,18 @@
 
   /** Esc (o Alt+V): cierra el modal de arriba; sin ninguno, vuelve a las etiquetas. Siempre usa la tecla. */
   export function volver(): boolean {
-    if (sub !== null) cerrarSub()
+    // Con la elección de producto abierta (Subir o Probar), Esc solo la cancela, como «Cancelar».
+    const cancelarEleccion = document.querySelector<HTMLButtonElement>('[data-testid="elegir-producto-modelo"] [data-cancelar-eleccion]')
+    if (cancelarEleccion) cancelarEleccion.click()
+    else if (sub !== null) cerrarSub()
     else onVolver()
     return true
   }
 
   /** Enter: activa el botón enfocado; si no hay, la acción principal del modal de arriba (nunca «Eliminar»). */
   export function confirmar(): void {
+    // Con la elección de producto abierta, Enter nunca activa el botón primario de abajo (imprimir o guardar).
+    if (document.querySelector('[data-testid="elegir-producto-modelo"]')) return
     const f = document.activeElement
     if (f instanceof HTMLButtonElement && !f.disabled) {
       f.click()

@@ -116,7 +116,7 @@
 
   export async function guardar(): Promise<void> {
     const s = svg
-    if (!puedeGuardar || s === null) return
+    if (eligiendo || !puedeGuardar || s === null) return
     guardando = true
     errorRed = null
     errorNombre = null
@@ -145,7 +145,7 @@
     const s = svg
     const a = analisis
     const d = datos
-    if (!puedeProbar || s === null || a === null || d === null) return
+    if (eligiendo || !puedeProbar || s === null || a === null || d === null) return
     probando = true
     aviso = null
     try {

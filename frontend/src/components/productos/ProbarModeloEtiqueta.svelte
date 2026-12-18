@@ -90,7 +90,7 @@
     const d = datos
     const s = conSvg?.svg
     const alto = conSvg?.alto_px
-    if (!puedeProbar || d === null || s == null || alto == null) return
+    if (eligiendo || !puedeProbar || d === null || s == null || alto == null) return
     trabajando = true
     aviso = null
     try {
@@ -179,7 +179,7 @@
           <div class="flex items-center gap-[0.5em] font-semibold text-exito-texto" data-testid="es-predeterminado"><span aria-hidden="true" class="font-black">✓</span>Es la que se usa siempre</div>
         {:else}
           <label class="flex h-[3em] items-center gap-[0.75em] font-semibold">
-            <input type="checkbox" class="h-[1.5em] w-[1.5em] accent-tinta" checked={false} disabled={trabajando} onchange={() => void usarSiempre()} />
+            <input type="checkbox" class="h-[1.5em] w-[1.5em] accent-tinta" checked={trabajando} disabled={trabajando} onchange={() => void usarSiempre()} />
             Usar siempre este modelo
           </label>
         {/if}

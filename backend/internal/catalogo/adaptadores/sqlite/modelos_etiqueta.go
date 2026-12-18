@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -78,6 +79,10 @@ func (*Repositorio) InsertarModeloEtiqueta(ctx context.Context, q db.Ejecutor, n
 	r, err := q.ExecContext(ctx, `INSERT INTO modelo_etiqueta (nombre, svg, alto_px, para_pesables, predeterminado, activo, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 0, 1, ?, ?)`, nombre, svg, altoPx, paraPesables, db.Fecha(ahora), db.Fecha(ahora))
 	if err != nil {
+		// Respaldo del índice único de nombre activo (lo normal lo revisa el servicio).
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") && strings.Contains(err.Error(), "modelo_etiqueta_nombre_activo") {
+			return 0, dominio.ErrModeloRepetido(nombre)
+		}
 		return 0, fmt.Errorf("insertar modelo de etiqueta: %w", err)
 	}
 	return r.LastInsertId()
@@ -85,11 +90,12 @@ func (*Repositorio) InsertarModeloEtiqueta(ctx context.Context, q db.Ejecutor, n
 
 // BajaModeloEtiqueta da de baja un modelo (final) y le saca el predeterminado.
 func (*Repositorio) BajaModeloEtiqueta(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
-	if _, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET activo = 0, predeterminado = 0, updated_at = ? WHERE id = ? AND activo = 1",
-		db.Fecha(ahora), id); err != nil {
+	r, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET activo = 0, predeterminado = 0, updated_at = ? WHERE id = ? AND activo = 1",
+		db.Fecha(ahora), id)
+	if err != nil {
 		return fmt.Errorf("dar de baja el modelo de etiqueta %d: %w", id, err)
 	}
-	return nil
+	return exigirUnaFila(r, "dar de baja el modelo de etiqueta", id)
 }
 
 // FijarPredeterminadoModelo deja a id como único predeterminado.
@@ -98,9 +104,22 @@ func (*Repositorio) FijarPredeterminadoModelo(ctx context.Context, q db.Ejecutor
 		db.Fecha(ahora), id); err != nil {
 		return fmt.Errorf("sacar el predeterminado: %w", err)
 	}
-	if _, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET predeterminado = 1, updated_at = ? WHERE id = ? AND activo = 1 AND predeterminado = 0",
-		db.Fecha(ahora), id); err != nil {
+	r, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET predeterminado = 1, updated_at = ? WHERE id = ? AND activo = 1 AND predeterminado = 0",
+		db.Fecha(ahora), id)
+	if err != nil {
 		return fmt.Errorf("fijar el modelo de etiqueta %d como predeterminado: %w", id, err)
+	}
+	return exigirUnaFila(r, "fijar como predeterminado el modelo de etiqueta", id)
+}
+
+// exigirUnaFila falla si la UPDATE no tocó exactamente una fila.
+func exigirUnaFila(r sql.Result, accion string, id int64) error {
+	n, err := r.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s %d: %w", accion, id, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("%s %d: se tocaron %d filas, tenía que ser 1", accion, id, n)
 	}
 	return nil
 }

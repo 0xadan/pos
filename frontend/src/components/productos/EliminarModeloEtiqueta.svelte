@@ -50,7 +50,7 @@
   <div class="flex flex-none items-center justify-center rounded-[0.75em] bg-superficie-2 p-[1em]">
     <VistaEtiquetaModelo {svg} alto={modelo.alto_px} datos={muestraDe(modelo)} alt={`Modelo ${modelo.nombre}`} testid="eliminar-modelo-vista" />
   </div>
-  <p class="text-tinta-suave">Las etiquetas pendientes con este modelo pasan a «Clásica».</p>
+  <p class="text-tinta-suave">Si era el que se usa siempre, vuelve a usarse «Clásica».</p>
   {#if error}
     <p class="rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.625em] font-semibold text-error-texto" role="alert">✕ {error}</p>
   {/if}

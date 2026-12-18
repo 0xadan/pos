@@ -52,6 +52,13 @@
     autocomplete="off"
     spellcheck="false"
     placeholder="Buscá por nombre o código"
+    onkeydown={(ev) => {
+      // Enter elige la primera fila (o no hace nada); nunca llega al botón primario del modal.
+      if (ev.key !== 'Enter') return
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (lista[0] !== undefined) onElegir(lista[0])
+    }}
   />
   <ul class="flex flex-col overflow-hidden rounded-[0.75em] border border-borde" aria-label="Productos">
     {#each lista as p (p.id)}
@@ -71,6 +78,6 @@
     {/each}
   </ul>
   <div class="flex justify-end">
-    <button type="button" class="boton-secundario" onclick={onCancelar}>Cancelar</button>
+    <button type="button" class="boton-secundario" data-cancelar-eleccion onclick={onCancelar}>Cancelar</button>
   </div>
 </div>
