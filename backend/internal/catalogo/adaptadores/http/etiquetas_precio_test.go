@@ -42,7 +42,7 @@ func TestHTTP_EtiquetasPrecios(t *testing.T) {
 		num(t, ey, "precio_anterior_centavos") != 450_000 || ey["pesable"] != false {
 		t.Errorf("yerba = %v; quiero $4.800 con anterior $4.500", ey)
 	}
-	if ej["motivo"] != "MANUAL" || num(t, ej, "precio_centavos") != 1_200_000 ||
+	if ej["motivo"] != "PRODUCTO_NUEVO" || num(t, ej, "precio_centavos") != 1_200_000 ||
 		ej["precio_anterior_centavos"] != nil || ej["pesable"] != true {
 		t.Errorf("jamón = %v; quiero $12.000/kg, pesable, sin anterior", ej)
 	}

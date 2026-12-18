@@ -215,6 +215,19 @@ func (e *entorno) crear(d dominio.DatosProducto) dominio.Producto {
 	return p
 }
 
+// crearSinEtiqueta da de alta el producto y descarta la etiqueta PRODUCTO_NUEVO del
+// alta (RF-13, CP-74), para probar el resto de la cola desde cero. La fila
+// DESCARTADA queda en la cola (es de solo agregado).
+func (e *entorno) crearSinEtiqueta(d dominio.DatosProducto) dominio.Producto {
+	e.t.Helper()
+	p := e.crear(d)
+	if _, err := e.base.Escritor().ExecContext(e.t.Context(),
+		"UPDATE cola_etiqueta SET estado = 'DESCARTADA' WHERE producto_id = ? AND estado = 'PENDIENTE'", p.ID); err != nil {
+		e.t.Fatal(err)
+	}
+	return p
+}
+
 // filaHistorial es una fila de historial_precio leída por SQL.
 type filaHistorial struct {
 	usuario         int64
