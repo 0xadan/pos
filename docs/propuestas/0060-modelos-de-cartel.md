@@ -1,6 +1,6 @@
 # Propuesta 0060 — Modelos de cartel de oferta diseñados por el Dueño (RF-16, 7.2)
 
-- Estado: aprobada y aplicada en RF-16 (Dueño, 2026-12-18, v3.16; la entidad de 7.2 se agrega cuando el ADR 0078 decida tabla nueva o columna) — pedido: «los carteles con modelos hacelo ahora, va a ser igual que cuando se imprime una etiqueta»)
+- Estado: aprobada y aplicada en RF-16 y 7.2 (Dueño, 2026-12-18, v3.16; tabla nueva `MODELO_CARTEL` según ADR 0078) — pedido: «los carteles con modelos hacelo ahora, va a ser igual que cuando se imprime una etiqueta»)
 - Detectada en: pedido del Dueño (2026-12-18, revisión de las pantallas)
 - Secciones del documento maestro: RF-16, 7.2 (entidad nueva)
 

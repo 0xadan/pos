@@ -1347,9 +1347,19 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    MODELO_CARTEL {
+        int id PK
+        string nombre
+        string svg "archivo validado; 576 de ancho"
+        int alto_px
+        boolean activo
+        datetime created_at
+        datetime updated_at
+    }
     COLA_CARTEL {
         int id PK
         int oferta_id FK "NULL = Lista de ofertas"
+        int modelo_cartel_id FK "NULL = modelo del sistema"
         string descripcion
         int copias "1 a 10"
         int alto_px "imagen de 576 puntos de ancho"
