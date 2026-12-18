@@ -49,15 +49,23 @@ test.describe('gestión: marco y navegación', () => {
     await irAGestion(page, 'Productos')
     const barra = barraGestion(page)
     await expect(barra).toBeVisible()
+    await expect(barra.getByTestId('grupo-nav-dia')).toHaveText('Día a día')
+    await expect(barra.getByTestId('grupo-nav-plata')).toHaveText('Plata y facturas')
+    await expect(barra.getByTestId('grupo-nav-dueno')).toHaveText('Dueño')
+    // Las once pantallas y los tres rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
+    expect(await barra.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
     await expect(barra.getByRole('link')).toHaveText(['Volver a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
     await expect(barra).toContainText(TEXTO_SESION_GESTION)
     await expect(page.getByTestId('nav-gestion-productos')).toHaveAttribute('aria-current', 'page')
     const caja = await barra.boundingBox()
     expect(Math.round(caja!.width)).toBe(248)
     const volver = await page.getByTestId('volver-a-la-caja').boundingBox()
-    expect(Math.round(volver!.height)).toBe(56)
+    expect(Math.round(volver!.height)).toBe(48)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(48)
+    // RNF-10 (T-DIS-15): ítems de 44 px o más (antes 40) y todo entra sin desplazar la lista a 1366 × 768.
+    expect(item!.height).toBeGreaterThanOrEqual(44)
+    const desborda = await page.getByTestId('lista-gestion').evaluate((el) => el.scrollHeight > el.clientHeight)
+    expect(desborda).toBe(false)
 
     for (const p of PANTALLAS_GESTION) {
       await irAPantallaGestion(page, p.id)
@@ -111,14 +119,14 @@ test.describe('gestión: marco y navegación', () => {
     await expect(tituloCaja(page)).toBeVisible()
   })
 
-  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 60)', async ({ page }) => {
+  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 55)', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.clientes}`)
     const barra = await barraGestion(page).boundingBox()
     expect(Math.round(barra!.width)).toBe(310)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(60)
+    expect(Math.round(item!.height)).toBe(55)
   })
 })
 
@@ -126,7 +134,7 @@ test.describe('gestión: marco y navegación', () => {
 const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios')
 
 test.describe('gestión: Configuración por secciones', () => {
-  test('13 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
+  test('16 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)

@@ -53,12 +53,12 @@ test('HU-15: Arroz con 45 días sale en la lista, el total va en la pestaña y �
   await expect(page).toHaveURL(/#\/productos\/7$/)
 })
 
-test('HU-15: «Cambiar días» lleva a Configuración › Opciones', async ({ page }) => {
+test('HU-15: «Cambiar días» lleva a Configuración › Precios y stock', async ({ page }) => {
   await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)
   await abrirControl(page)
   await page.getByTestId('cambiar-dias').click()
-  await expect(page).toHaveURL(/#\/configuracion\/opciones$/)
+  await expect(page).toHaveURL(/#\/configuracion\/precios-y-stock$/)
 })
 
 test('«Ver más» trae las que faltan con desde y suma sin repetir', async ({ page }) => {
@@ -95,8 +95,8 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
   await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados')
 })
 
-// RF-45, HU-15: X se cambia en Opciones con PIN y Control muestra el X nuevo (backend real).
-test('HU-15: tras guardar X=7 con PIN en Opciones, Control dice 7 días', async ({ page }) => {
+// RF-45, HU-15: X se cambia en Precios y stock con PIN y Control muestra el X nuevo (backend real).
+test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días', async ({ page }) => {
   await abrirEmparejada(page)
   const leer = async () => {
     const r = await page.request.get('/api/configuracion')
@@ -104,8 +104,8 @@ test('HU-15: tras guardar X=7 con PIN en Opciones, Control dice 7 días', async 
   }
   const original = (await leer()).valores.precio_desactualizado_dias
   try {
-    await page.goto('/#/configuracion/opciones')
-    const op = page.getByRole('region', { name: 'Opciones', exact: true })
+    await page.goto('/#/configuracion/precios-y-stock')
+    const op = page.getByRole('region', { name: 'Precios y stock', exact: true })
     const campo = op.getByLabel('Precio desactualizado (días, de 1 a 365)')
     await campo.fill('0')
     await op.getByRole('button', { name: 'Guardar' }).click()

@@ -392,6 +392,17 @@ const PANTALLAS: Array<[string, string, string, string]> = [
   ['33', '#/configuracion', 'configuracion', 'Configuración (página completa)'],
   ['34', '#/cobros-recibidos', 'cobros-recibidos', 'Cobros recibidos sin venta'],
   ['35', '#/facturacion-pendiente', 'facturacion-pendiente', 'Facturación pendiente'],
+  // T-DIS-09 y T-DIS-10 (propuestas 0053 a 0057).
+  ['50', '#/informes', 'informes-ventas', 'Informes › Ventas'],
+  ['51', '#/informes/control', 'informes-control', 'Informes › Control'],
+  ['52', '#/informes/rentabilidad', 'informes-rentabilidad', 'Informes › Rentabilidad'],
+  ['53', '#/informes/mermas', 'informes-mermas', 'Informes › Mermas'],
+  ['54', '#/asistente', 'asistente', 'Asistente en Gestión'],
+  ['55', '#/configuracion/caja-y-teclas', 'config-caja-y-teclas', 'Configuración › Caja y teclas con «Lector y búsqueda»'],
+  ['56', '#/configuracion/fiado', 'config-fiado', 'Configuración › Fiado'],
+  ['57', '#/configuracion/precios-y-stock', 'config-precios-y-stock', 'Configuración › Precios y stock'],
+  ['58', '#/configuracion/cuentas-de-cobro', 'config-cuentas-de-cobro', 'Configuración › Cuentas de cobro con «Cobro con Mercado Pago»'],
+  ['59', '#/configuracion/diagnostico', 'config-diagnostico', 'Configuración › Diagnóstico'],
 ]
 
 for (const [n, hash, nombre, descripcion] of PANTALLAS) {
@@ -452,6 +463,21 @@ test('40 busqueda campo almacen', async ({ page }) => {
   await page.getByTestId('panel-busqueda').getByLabel('Buscar').fill('coca')
   await expect(page.getByTestId('resultado-busqueda').first()).toBeVisible()
   await foto(page, 'caja-busqueda-campo', 'Búsqueda por nombre (Almacén): campo crema con borde ámbar, chip BÚSQUEDA y lista flotante')
+})
+
+// T-DIS-09 (propuestas 0054 y 0055): los dos menús de la cabecera de la caja.
+test('60 menu caja y cierres', async ({ page }) => {
+  await cajaLista(page)
+  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
+  await foto(page, 'menu-caja-y-cierres', 'Menú «Caja y cierres» en tres grupos, sin «Otros»')
+})
+
+test('61 menu gestion', async ({ page }) => {
+  await cajaLista(page)
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  await expect(page.getByTestId('menu-gestion')).toBeVisible()
+  await foto(page, 'menu-gestion', 'Menú «Gestión» de la caja con los grupos de la barra')
 })
 
 test('41 menu mas almacen', async ({ page }) => {

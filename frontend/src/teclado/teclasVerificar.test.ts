@@ -76,6 +76,7 @@ const SECCION5: Array<[string, ReturnType<typeof ev>]> = [
   ['Alt+V', ev('v', { alt: true })],
   ['Esc', ev('Escape')],
   ['Alt+I', ev('i', { alt: true })],
+  ['Alt+P', ev('p', { alt: true })],
   ['P', ev('p')],
   ['V', ev('v')],
   ['U', ev('u')],

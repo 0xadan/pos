@@ -1,5 +1,5 @@
 // T-PC4-07, tanda 3. RF-86, HU-07 @PC-4 (dibujo ConfigOpcionesPlazo): campo «Plazo de pago del fiado (días)»
-// en Opciones. Se prueba el HTML inicial (`render` de svelte/server); guardar con PIN, el error de rango y que
+// en la sección «Fiado» (antes Opciones). Se prueba el HTML inicial (`render` de svelte/server); guardar con PIN, el error de rango y que
 // la ficha del cliente muestre el general nuevo van en Playwright (e2e/configuracion.spec.ts).
 //
 // Contrato de Flags.svelte (tanda 3):
@@ -8,7 +8,9 @@
 //   - si no está en el catálogo editable, no se dibuja el campo.
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
-import Flags from './Flags.svelte'
+import Fiado from './Fiado.svelte'
+import FlagsCaja from './FlagsCaja.svelte'
+import PreciosStock from './PreciosStock.svelte'
 import { parsearDiasMasVendidos } from '../../lib/configuracionVista'
 import type { Configuracion, FlagCatalogo } from '../../lib/configuracionApi'
 
@@ -37,7 +39,10 @@ function flags(editables: string[], valores: Record<string, unknown> = VALORES):
   return { huella: 'h1', pendienteReinicio: false, valores, catalogo }
 }
 
-const html = (f: Configuracion['flags']) => render(Flags, { props: { flags: f, guardar: vi.fn() } }).body
+const html = (f: Configuracion['flags']) => render(Fiado, { props: { flags: f, guardar: vi.fn() } }).body
+const htmlCaja = (f: Configuracion['flags']) => render(FlagsCaja, { props: { flags: f, guardar: vi.fn() } }).body
+const htmlPrecios = (f: Configuracion['flags']) => render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body
+// T-DIS-10: «Opciones» se repartió: el fiado en Fiado.svelte, la búsqueda en FlagsCaja.svelte y el precio en PreciosStock.svelte.
 
 describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
   it('muestra la etiqueta exacta y el valor guardado (30)', () => {
@@ -69,7 +74,7 @@ describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
 
 describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
   it('muestra el campo de días con el valor guardado y la casilla marcada', () => {
-    const h = html(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: true, dias_mas_vendidos: 45 } }))
+    const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: true, dias_mas_vendidos: 45 } }))
     expect(h).toContain('Búsqueda: más vendidos (días)')
     expect(h.match(/<input[^>]*id="flag-busqueda-dias"[^>]*>/)![0]).toContain('value="45"')
     const casilla = h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)
@@ -78,12 +83,12 @@ describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
   })
 
   it('la casilla sale sin marcar si está apagada', () => {
-    const h = html(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: false, dias_mas_vendidos: 30 } }))
+    const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: false, dias_mas_vendidos: 30 } }))
     expect(h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)![0]).not.toContain('checked')
   })
 
   it('no dibuja nada si no es editable', () => {
-    const h = html(flags(['fiado_enabled']))
+    const h = htmlCaja(flags(['fiado_enabled']))
     expect(h).not.toContain('flag-busqueda-dias')
   })
 
@@ -96,7 +101,7 @@ describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
 
 describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', () => {
   it('muestra el rótulo exacto, la ayuda y el valor guardado', () => {
-    const h = html(flags(['precio_desactualizado_dias'], { ...VALORES, precio_desactualizado_dias: 45 }))
+    const h = htmlPrecios(flags(['precio_desactualizado_dias'], { ...VALORES, precio_desactualizado_dias: 45 }))
     const bloque = h.match(/data-testid="flag-precio_desactualizado_dias"[\s\S]*?<\/div>/)
     expect(bloque, h).not.toBeNull()
     expect(bloque![0]).toContain('Precio desactualizado (días, de 1 a 365)')
@@ -109,6 +114,6 @@ describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', ()
   })
 
   it('no dibuja el campo si no es editable', () => {
-    expect(html(flags(['fiado_enabled']))).not.toContain('id="flag-precio-dias"')
+    expect(htmlPrecios(flags(['fiado_enabled']))).not.toContain('id="flag-precio-dias"')
   })
 })

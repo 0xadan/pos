@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('navGestionPara', () => {
-  it('Cajero: sin Compras, Ofertas, Conciliación ni Control (vedadas al Cajero, RN-21, RF-89 y RF-45) y con el resto en el mismo orden', () => {
-    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion'])
+  it('Cajero: sin Compras, Ofertas, Conciliación, Control ni Asistente (vedadas al Cajero, RN-21, RF-89 y RF-45) y con el resto en el mismo orden', () => {
+    expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion'])
   })
   it('Dueño y sin cargar: la barra completa', () => {
     expect(navGestionPara('DUENO')).toEqual(NAV_GESTION)
@@ -19,6 +19,12 @@ describe('navGestionPara', () => {
 })
 
 describe('pantallaPermitida', () => {
+  it('el Cajero no entra al asistente y sí a informes (solo Ventas)', () => {
+    expect(pantallaPermitida('asistente', 'CAJERO')).toBe(false)
+    expect(pantallaPermitida('asistente', 'DUENO')).toBe(true)
+    expect(pantallaPermitida('informes', 'CAJERO')).toBe(true)
+  })
+
   // T-PC5-01, RN-21, AD-12: GET /api/ofertas es vedada al Cajero (403): la ruta vuelve a la caja.
   it('el Cajero no entra a ofertas (ni a #/ofertas/nueva ni #/ofertas/<id>); el Dueño y el estado sin cargar sí', () => {
     expect(pantallaPermitida('ofertas', 'CAJERO')).toBe(false)
@@ -33,7 +39,7 @@ describe('pantallaPermitida', () => {
     expect(pantallaPermitida('conciliacion', 'DUENO')).toBe(true)
     expect(pantallaPermitida('control', 'CAJERO')).toBe(false)
     expect(pantallaPermitida('control', 'DUENO')).toBe(true)
-    for (const p of ['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion']) {
+    for (const p of ['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'informes', 'configuracion']) {
       expect(pantallaPermitida(p, 'CAJERO')).toBe(true)
     }
   })

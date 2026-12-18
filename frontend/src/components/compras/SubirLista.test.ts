@@ -34,7 +34,7 @@ describe('SubirLista (HTML inicial)', () => {
 
   it('título, miga y «Leer lista» deshabilitado sin proveedor ni archivo', () => {
     expect(t).toContain('Subir lista')
-    expect(t).toContain('Compras › Proveedores › Listas de corredores')
+    expect(t).toContain('Compras › Listas de corredores')
     expect(t).toContain('Volver a las listas')
     expect(h).toMatch(/data-testid="leer-lista"[^>]*disabled|disabled[^>]*data-testid="leer-lista"/)
   })

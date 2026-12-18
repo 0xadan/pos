@@ -164,7 +164,7 @@
 
 <CabeceraGestion
   titulo={b.estado !== null ? 'Revisar lista' : 'Subir lista'}
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Proveedores', href: hrefGestion('compras', 'proveedores') }, { texto: 'Listas de corredores', href: hrefGestion('compras', 'listas') }]}
+  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Listas de corredores', href: hrefGestion('compras', 'listas') }]}
 >
   {#snippet acciones()}
     {#if b.estado !== null}

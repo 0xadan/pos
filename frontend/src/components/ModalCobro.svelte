@@ -10,7 +10,7 @@
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
+import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, textoSinCuenta, textoFiadoSinCliente, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, type PedidoQR } from '../lib/cobroQR'
@@ -29,8 +29,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { conComaDecimal, entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { resumenMixto, tramoAlTocarMedio, tramoDeSelector, tramoVecino } from '../lib/resumenMixto'
-
-  const NOMBRE_DIGITAL = { TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta' } as const
 
   let {
     totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, cuentas = [], facturar = false,
@@ -416,7 +414,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (verEnMixto(medio)) return false
     if (enviando || yaElegido(medio) || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return false
     if (cuentasDe(medio).length === 0) {
-      mostrarAviso(`No hay cuentas habilitadas para ${NOMBRE_DIGITAL[medio]}.`)
+      mostrarAviso(textoSinCuenta(medio))
       return false
     }
     if (!liberarParaElegir()) return false
@@ -437,15 +435,15 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (elegirDigital('TARJETA')) enfocar(esIntegrado(tramos[0]) ? '[data-campo="cuotas"]' : '[data-campo="marca"]')
   }
 
-  function errorFiado(verbo: 'cobrar con' | 'combinar con'): string | null {
+  function errorFiado(): string | null {
     if (!fiadoEnabled) return 'El pago fiado no está habilitado.'
-    return cliente === null ? `Asigná un cliente (W) antes de ${verbo} fiado.` : null
+    return cliente === null ? textoFiadoSinCliente(teclas.asignarCliente ?? 'W') : null
   }
 
   export function elegirFiado(): void {
     if (verEnMixto('FIADO')) return
     if (enviando || yaElegido('FIADO') || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return
-    const sinFiado = errorFiado('cobrar con')
+    const sinFiado = errorFiado()
     if (sinFiado !== null) return void mostrarAviso(sinFiado)
     if (!liberarParaElegir()) return
     arrancarCon('FIADO')
@@ -454,10 +452,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   function sumarMedio(m: MedioPago): void {
     if (enviando || !puedeSumarMedio(m, tramos, pagosParciales)) return
-    const sinFiado = m === 'FIADO' ? errorFiado('combinar con') : null
+    const sinFiado = m === 'FIADO' ? errorFiado() : null
     if (sinFiado !== null) return void mostrarAviso(sinFiado)
     if ((m === 'TRANSFERENCIA' || m === 'QR' || m === 'TARJETA') && cuentasDe(m).length === 0) {
-      return void mostrarAviso(`No hay cuentas habilitadas para ${NOMBRE_DIGITAL[m]}.`)
+      return void mostrarAviso(textoSinCuenta(m))
     }
     const nuevo = nuevoTramo(m, m === 'EFECTIVO' || m === 'FIADO' ? null : cuentaInicial(m))
     tramos = [...tramos, nuevo]

@@ -8,9 +8,8 @@
     accionesCobro,
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
-    type CobroConFactura,
   } from '../../lib/cobrosFacturacion'
-  import type { CobroRecibido, EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
+  import { cobroComoFactura, type CobroRecibido, type EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
   import { api } from '../../stores/sesion.svelte'
   import PanelCobrosRecibidos from '../PanelCobrosRecibidos.svelte'
 
@@ -49,20 +48,9 @@
     cuerpo?.focus()
   })
 
-  function comoFactura(c: CobroRecibido): CobroConFactura {
-    return {
-      id: c.id,
-      estado: c.estado,
-      pagoId: c.pagoId,
-      comprobante: c.comprobante ?? null,
-      motivoARevisar: c.motivoARevisar ?? null,
-      montoCentavos: c.montoCentavos,
-    }
-  }
-
   function accionesDe(c: CobroRecibido) {
     const rubroId = cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)?.rubroId ?? null
-    return accionesCobro(comoFactura(c), { rubroId }, topeCentavos)
+    return accionesCobro(cobroComoFactura(c), { rubroId }, topeCentavos)
   }
 
   async function ejecutar(accion: () => Promise<void>): Promise<void> {

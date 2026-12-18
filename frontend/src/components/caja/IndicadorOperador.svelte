@@ -27,7 +27,7 @@
   <button
     type="button"
     tabindex="-1"
-    aria-label="Operador: {t.nombre}, {verificado ? 'Dueño verificado' : t.estado}. Cambiar operador"
+    aria-label="Operador: {t.nombre}, {verificado ? 'Dueño verificado' : t.estado === 'sin verificar' ? 'Dueño sin verificar' : t.estado}. Cambiar operador"
     title="Cambiar operador"
     class="{BOTON} {verificado ? 'pl-[0.8em] pr-[0.55em]' : 'px-[0.8em]'}"
     onmousedown={sinFoco}
@@ -38,7 +38,7 @@
     {#if verificado}
       <span class="inline-flex rounded-[8px] leading-[normal] bg-exito-fondo px-[0.6em] py-[0.25em] font-bold text-exito-texto">{t.estado}</span>
     {:else}
-      <span class="text-marca-claro">{t.estado}</span>
+      <span class="text-marca-claro"><span aria-hidden="true" class="mx-[0.35em]">·</span>{t.estado}</span>
     {/if}
     <kbd>{tecla}</kbd>
   </button>

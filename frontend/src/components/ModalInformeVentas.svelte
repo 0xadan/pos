@@ -17,10 +17,11 @@
   import { periodoElegido, rotuloPeriodo } from '../lib/periodo'
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
+  import MarcoPagina from './marco/MarcoPagina.svelte'
   import PildorasPeriodo from './marco/PildorasPeriodo.svelte'
   import Segmentado from './marco/Segmentado.svelte'
 
-  let { onCerrar }: { onCerrar: () => void } = $props()
+  let { onCerrar, enPagina = false }: { onCerrar: () => void; enPagina?: boolean } = $props()
 
   const informes = crearClienteInformes(api)
   const audio = crearAudioWeb()
@@ -198,9 +199,11 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
+
+  const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
 
-<MarcoModal
+<Marco
   titulo="Informe de ventas"
   idTitulo="titulo-informe-ventas"
   tamano="h-[42.5em] max-w-[60em]"
@@ -295,4 +298,4 @@
       {imprimiendo ? 'Imprimiendo…' : 'Imprimir'}
     </button>
   {/snippet}
-</MarcoModal>
+</Marco>

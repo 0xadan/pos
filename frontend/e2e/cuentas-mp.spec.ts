@@ -14,7 +14,7 @@
 //     (muestra el campo y «Guardar token»), «Quitar Mercado Pago», selects
 //     «Sucursal», «Caja» y «Terminal Point» (se cargan al abrir), «Guardar caja»
 //     y «Guardar terminal» (T-PC2-06).
-//   - Configuración → Opciones (flag-terminales): checkbox «Mercado Pago Point».
+//   - Configuración → Cuentas de cobro (flag-terminales): checkbox «Mercado Pago Point».
 //   - role="status" con el resultado, role="alert" con el error,
 //     data-testid="avisos-mp" con los avisos.
 //   - Conectar, Guardar token, Guardar caja, Guardar terminal y Quitar piden «PIN del Dueño».
@@ -372,8 +372,8 @@ test('mercado pago: quitar en una cuenta dada de baja', async ({ page }) => {
   }
 })
 
-// T-PC2-06 tanda 3: RF-07 RF-53 RN-21 @PC-2 — seleccionar terminal Point y activar "mp_point" en Opciones.
-test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Opciones', async ({ page }) => {
+// T-PC2-06 tanda 3: RF-07 RF-53 RN-21 @PC-2 — seleccionar terminal Point y activar "mp_point" en Cuentas de cobro.
+test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Cuentas de cobro', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `MP Point ${nuevoUsuario()}`
   const id = await crearCuenta(page, nombre)
@@ -413,8 +413,8 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Opcion
     await expect(modal.getByLabel('Terminal Point')).toHaveValue('TERM-1')
     await modal.getByRole('button', { name: 'Cerrar' }).click()
 
-    await irASeccionConfiguracion(page, 'opciones')
-    const regOpciones = page.getByRole('region', { name: 'Opciones', exact: true })
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    const regOpciones = page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })
     const checkPoint = regOpciones.getByTestId('flag-terminales').getByLabel('Mercado Pago Point')
     await expect(checkPoint).toBeEnabled()
     await checkPoint.check()

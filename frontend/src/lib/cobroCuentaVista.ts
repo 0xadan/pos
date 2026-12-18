@@ -63,3 +63,6 @@ export function filtrarDeudoresCC<T extends { cliente: { nombre: string } }>(lis
     return partes.every((p) => n.includes(p))
   })
 }
+
+/** Cobrar la cuenta desde la ficha del cliente sin turno abierto (T-DIS-12, propuesta 0058). */
+export const MENSAJE_SIN_TURNO_COBRO = 'Abrí el turno para cobrar.'

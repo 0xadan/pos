@@ -4,7 +4,7 @@
 //     «Abrió <nombre> · hh:mm» (hora de Buenos Aires).
 //   - Botón «Teclas»: data-testid="boton-teclas" (alterna las teclas visibles).
 //   - Menús: botones con nombre «Caja y cierres» y «Gestión»; cada uno abre un panel con
-//     data-testid="menu-caja-y-cierres" / "menu-gestion". Abrirlos NO saca el foco de Código
+//     data-testid="menu-caja-y-cierres"; «Gestión» es un botón (boton-gestion) que navega. Abrirlos NO saca el foco de Código
 //     (id campo-codigo); Esc los cierra y deja el foco en Código.
 //   - Teclas visibles: data-testid="teclas-visibles" (presente solo mientras se ven: Alt mantenido o
 //     botón «Teclas»; ausente al soltar Alt, al perder el foco de la ventana y al abrir un modal).
@@ -63,7 +63,6 @@ test('cabecera: no hay etiqueta MODAL visible ni con un modal abierto', async ({
 // Los menús no roban el foco del lector (RN-15): el lector sigue escribiendo en Código.
 for (const [nombre, id] of [
   ['Caja y cierres', 'menu-caja-y-cierres'],
-  ['Gestión', 'menu-gestion'],
 ] as const) {
   test(`cabecera: menú «${nombre}» abre sin sacar el foco de Código y Esc lo cierra devolviéndolo`, async ({ page }) => {
     await prepararCaja(page)
@@ -209,12 +208,12 @@ test('menús: con un menú abierto el lector se ignora con error y un atajo lo c
   await prepararCaja(page)
   await asegurarCocaCola(page)
   const antes = await tonosError(page)
-  await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('menu-gestion')).toBeVisible()
+  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-  await expect(page.getByTestId('menu-gestion')).toHaveCount(0)
+  await expect(page.getByTestId('menu-caja-y-cierres')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()

@@ -252,7 +252,9 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(boton).toHaveText(`Etiquetas · ${pendientes}`)
     await boton.click()
     await expect(page).toHaveURL(/#\/productos\/etiquetas$/)
-    const modal = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
+    const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
+    // T-DIS-12 (propuesta 0058): desde Productos el Dueño también ve la pestaña «Carteles».
+    await expect(modal.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Carteles/ })).toBeVisible()
     await expect(modal.getByRole('listitem').filter({ hasText: YERBA.nombre }).first()).toContainText('Agregada a mano')
     await expect(modal.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()
     await page.keyboard.press('Escape')

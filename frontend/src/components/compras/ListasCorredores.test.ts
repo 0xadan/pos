@@ -11,14 +11,14 @@ const clienteFalso = (): ClienteListas => ({ leer: vi.fn(), confirmar: vi.fn(), 
 describe('ListasCorredores (HTML inicial)', () => {
   const h = render(ListasCorredores, { props: { listasApi: clienteFalso() } }).body
 
-  it('título, miga, «Volver a Proveedores» y «+ Subir lista»', () => {
+  it('título, miga, «Volver a Compras» y «+ Subir lista»', () => {
     const t = texto(h)
     expect(t).toContain('Listas de corredores')
-    expect(t).toContain('Compras › Proveedores › Listas de corredores')
-    expect(t).toContain('Volver a Proveedores')
+    expect(t).toContain('Compras › Listas de corredores')
+    expect(t).toContain('Volver a Compras')
     expect(t).toContain('+ Subir lista')
     expect(h).toContain('href="#/compras/listas/subir"')
-    expect(h).toContain('href="#/compras/proveedores"')
+    expect(h).toContain('href="#/compras"')
   })
 
   it('buscador por nombre y las seis columnas', () => {

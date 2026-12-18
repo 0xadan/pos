@@ -109,7 +109,9 @@ describe('mapa: accionPara por modo (RF-27, sección 5)', () => {
     ['Alt+I', 'escaneo', 'ingreso_valores'],
     ['Alt+I', 'busqueda', null],
     ['F2', 'cobro', null],
-    ['P', 'escaneo', 'reimprimir_ultimo'],
+    ['Alt+P', 'escaneo', 'reimprimir_ultimo'],
+    // T-DIS-11 (propuesta 0059): la P sola ya no reimprime en Escaneo.
+    ['P', 'escaneo', null],
     // T-PC1-20 (RF-13, RN-15): Alt+E abre la cola de etiquetas solo en
     // Escaneo; en Búsqueda y en el cobro no es una acción.
     ['Alt+E', 'escaneo', 'etiquetas'],
@@ -240,12 +242,12 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
 
   // RF-27 RF-47 @PC-1 HU-04 (T-PC1-17): P (reimprimir_ultimo) habilitada en H.
   // T-PC1-18 habilitó F6 y T-PC1-19 habilitó G (bloques siguientes).
-  it('reimprimir_ultimo (P) habilitada en ACCIONES_IMPLEMENTADAS de T-PC1-17', () => {
+  it('reimprimir_ultimo (Alt+P) habilitada en ACCIONES_IMPLEMENTADAS de T-PC1-17', () => {
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     expect(filas.find((x) => x.accion === 'reimprimir_ultimo')).toMatchObject({
       disponible: true,
       nota: null,
-      tecla: 'P',
+      tecla: 'Alt+P',
       descripcion: 'Reimprimir último ticket',
     })
   })

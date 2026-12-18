@@ -441,7 +441,7 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
   expect(acciones).toHaveLength(44)
   expect(new Set(acciones).size).toBe(44)
-  for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I']) {
+  for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I', 'P']) {
     await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
   }
   // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.

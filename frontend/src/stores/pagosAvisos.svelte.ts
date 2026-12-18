@@ -7,8 +7,10 @@ import { api } from './sesion.svelte'
 export function crearPagosAvisos(cliente: Pick<ClienteAgenda, 'avisos'>) {
   const estado = $state<{ avisos: AvisoPago[] }>({ avisos: [] })
   let lectura = 0
+  let pedido = false
 
   async function cargar(): Promise<void> {
+    pedido = true
     const mia = ++lectura
     try {
       const a = await cliente.avisos()
@@ -16,6 +18,12 @@ export function crearPagosAvisos(cliente: Pick<ClienteAgenda, 'avisos'>) {
     } catch {
       // sin aviso
     }
+  }
+
+  /** Pide los avisos solo si nadie los pidió todavía (la caja sin turno y la Gestión comparten el store). */
+  async function cargarUnaVez(): Promise<void> {
+    if (pedido) return
+    await cargar()
   }
 
   return {
@@ -26,6 +34,7 @@ export function crearPagosAvisos(cliente: Pick<ClienteAgenda, 'avisos'>) {
       return estado.avisos
     },
     cargar,
+    cargarUnaVez,
   }
 }
 
