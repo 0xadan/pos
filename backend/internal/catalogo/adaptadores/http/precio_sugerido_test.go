@@ -35,8 +35,8 @@ func TestHTTP_PrecioSugerido(t *testing.T) {
 func TestHTTP_PrecioSugerido_MargenPropio(t *testing.T) {
 	a, cat, _ := apiBebidas(t)
 	casos := []struct {
-		nombre        string
-		cuerpo        map[string]any
+		nombre         string
+		cuerpo         map[string]any
 		precio, margen int64
 	}{
 		// $800 + 40,10 % = $1.120,80 → hacia arriba a $1.150.
