@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla «Listas de corredores» cuando el Dueño pase a `modo: diseno`/`frontend` (ver `docs/tareas/FRONTEND-PENDIENTE.md`); propuesta 0042 espera al Dueño |
+| Fase actual | F2 (pantalla) — plan de pantalla escrito, rama `tarea/T-PC6-01-pantalla`; falta Parada 1 del Dueño delegado |
+| Próximo paso | Parada 1 → T1..T5 de `02-plan-pantalla.md`. Antes: pantalla «Listas de corredores» cuando el Dueño pase a `modo: diseno`/`frontend` (ver `docs/tareas/FRONTEND-PENDIENTE.md`); propuesta 0042 espera al Dueño |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-15; abogado del diablo: 7 hallazgos aplicados o derivados a ideas.md) |
 | Números | migración 0049 (provisoria), ADR 0067, propuesta 0042 |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
