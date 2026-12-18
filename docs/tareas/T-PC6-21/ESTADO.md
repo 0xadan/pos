@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tandas 1-2 backend hechas; tanda 3 pantalla próxima) |
-| Próximo paso | F3 tanda 3 (selector en ColaEtiquetas) y 4 (modales de modelos); después ADR 0077 (reservado), CHANGELOG, CLAUDE.md Hardware, F4 |
+| Fase actual | F4 — revisión (ronda 1 corregida; ronda 2 de pruebas en curso) |
+| Próximo paso | F5: make test, make lint, e2e de specs afectadas (specs_afectadas.py), 05-verificacion.md; luego 04-revision.md (Revisores: alcance, datos, seguridad, caja, pruebas), Dueño delegado, 06-cierre, integrar |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-18; abogado del diablo aplicado) |
 | Commit base | 96f3c7203c58fef6bfcaa9655be714e5122512b5 |
 | Etapa | PC-6 |
@@ -21,6 +21,8 @@
 
 ## Hecho
 - Tandas 1-2 (backend): dominio, validador SVG, migración 0059 (provisoria), repo, servicio, HTTP, permisos, golden `testdata/escpos/etiqueta-modelo.bin`. Pruebas de catalogo, hardware, permisos y migraciones en verde (2026-12-18).
+
+- Pantalla tandas 3-4 hecha; ADR 0077, CLAUDE.md y CHANGELOG hechos; revisión F4 ronda 1 corregida.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
