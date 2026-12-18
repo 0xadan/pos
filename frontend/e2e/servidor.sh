@@ -56,6 +56,10 @@ grep -q '"despues_min": 1 }' "$tmp/config/features.json"
 # intercepta la respuesta 404 visor_apagado.
 sed -i 's/\("visor_cliente_enabled": *\)false/\1true/' "$tmp/config/features.json"
 grep -q '"visor_cliente_enabled": *true' "$tmp/config/features.json"
+# T-PC5-10: asistente de consultas encendido (asistente_enabled es AplicaReinicio: no se puede
+# prender por la API en plena corrida). La clave de la IA se carga por la API con un valor falso.
+sed -i 's/\("asistente_enabled": *\)false/\1true/' "$tmp/config/features.json"
+grep -q '"asistente_enabled": *true' "$tmp/config/features.json"
 # T-PC4-04: el disco de la PC de desarrollo no tiene que sumar un aviso (umbral mínimo de salud.json).
 sed -i 's/\("disco_libre_min_pb": *\)[0-9]*/\11/' "$tmp/config/salud.json"
 grep -q '"disco_libre_min_pb": *1\b' "$tmp/config/salud.json"
