@@ -255,7 +255,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenario de HU-14.
 - [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90). Depende de T-PC6-02.
   *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
-- [ ] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
+- [x] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
   *Acepta:* parte de precio desactualizado de HU-15.
 - [ ] **T-PC6-06 Tablero de auditoría.** RF-46.
   *Acepta:* parte de auditoría de HU-15.

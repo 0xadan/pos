@@ -32,6 +32,7 @@
   import { operador } from '../../stores/operador.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
+  import NotaVencimiento from './NotaVencimiento.svelte'
   import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
 
   interface Props {
@@ -586,6 +587,11 @@
       { texto: id === null ? 'Nuevo' : 'Ficha' },
     ]}
   >
+    {#snippet insigniaMiga()}
+      {#if producto?.notaVencimiento}
+        <span class="insignia insignia-aviso min-w-0 max-w-[28em] truncate" data-testid="insignia-nota-vencimiento" title={producto.notaVencimiento}>! {producto.notaVencimiento}</span>
+      {/if}
+    {/snippet}
     {#snippet acciones()}
       <button type="button" class="boton-gestion" onclick={alCerrar}>{textoVolver}</button>
       {#if id !== null && producto !== null}
@@ -607,6 +613,17 @@
       <fieldset disabled={soloLectura} class="contents">
         {@render campos_()}
       </fieldset>
+      <!-- RF-36: la nota la edita también el Cajero (sin PIN), por eso va fuera del fieldset de solo lectura. -->
+      {#if id !== null && producto !== null}
+        <NotaVencimiento
+          productoId={id}
+          nota={producto.notaVencimiento}
+          {productosApi}
+          alGuardar={(p) => {
+            if (producto) producto = { ...producto, notaVencimiento: p.notaVencimiento }
+          }}
+        />
+      {/if}
       {#if id !== null && producto !== null && !soloLectura}
         <div class="mt-auto flex pt-[0.25em]">
           <button type="button" class="boton-fila-peligro" onclick={() => void cambiarActivo()}>{producto.activo ? 'Dar de baja' : 'Reactivar'}</button>
