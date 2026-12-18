@@ -40,7 +40,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let informeAbierto = $state(false)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
-  let etiquetasAbierto = $state(false)
   let cobrosRecibidosAbierto = $state(false)
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
@@ -72,7 +71,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     consultarVentas: consultarVentasAbierto,
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
-    etiquetas: etiquetasAbierto,
+    // El modal de Alt+E pasó a la pantalla «Etiquetas y carteles» (T-DIS-18): la caja ya no lo abre.
+    etiquetas: false,
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
     notas: notasAbierto,
@@ -143,17 +143,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
 
   function cerrarModalInforme(): void {
     informeAbierto = false
-    deps.enfocarCampo()
-  }
-
-  function abrirModalEtiquetas(): void {
-    if (abierto) return
-    avisoCaja = null
-    etiquetasAbierto = true
-  }
-
-  function cerrarModalEtiquetas(): void {
-    etiquetasAbierto = false
     deps.enfocarCampo()
   }
 
@@ -229,7 +218,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
-    get etiquetasAbierto() { return etiquetasAbierto },
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
@@ -255,8 +243,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalConsultarVentas,
     abrirModalInforme,
     cerrarModalInforme,
-    abrirModalEtiquetas,
-    cerrarModalEtiquetas,
     abrirCobrosRecibidos,
     cerrarCobrosRecibidos,
     abrirOperador,

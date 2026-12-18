@@ -46,7 +46,8 @@ interface Fila {
 }
 
 const TABLA = leerTabla<{ filas: Fila[] }>('modalesCaja.json').filas
-const ALCANZABLES = TABLA.filter((f) => f.abre !== null && f.bandera !== 'esperaQR' && f.bandera !== 'reabriendo')
+const ALCANZABLES = TABLA.filter((f) => f.abre !== null && f.bandera !== 'esperaQR' && f.bandera !== 'reabriendo' && f.bandera !== 'etiquetas')
+// T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
 
 const EAN_INEXISTENTE = '7799999000999'
 const PLU_CARAC = 391

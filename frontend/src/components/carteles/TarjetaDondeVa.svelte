@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Las cuatro tarjetas «Dónde va» del modal Cartel (lienzo CartelMostrador): Góndola, Mostrador, Estante y
-  // Vidriera, con el dibujito del papel. Una apagada (la venta cruzada no sale en la Epson) no se puede elegir.
+  // Los cuatro botones «Dónde va» de «Carteles de oferta» (boceto 04): Góndola, Mostrador, Estante y Vidriera A4, con el
+  // dibujito del papel. Uno apagado (la venta cruzada no sale en la Epson) no se puede elegir.
   import { MEDIOS, type Medio } from '../../lib/cartelesModelos'
 
   interface Props {
@@ -12,38 +12,35 @@
   }
   let { elegido, disponibles, onElegir, deshabilitado = false }: Props = $props()
 
-  // Posición y tamaño del papel en el dibujito de 36 × 40, como el lienzo.
+  // Posición y tamaño del papel en el dibujito de 18 × 20.
   const PAPEL: Record<Medio, { x: number; y: number; w: number; h: number }> = {
-    gondola: { x: 4, y: 11, w: 27, h: 17 },
-    mostrador: { x: 11, y: 3, w: 13, h: 33 },
-    estante: { x: 1, y: 13, w: 33, h: 13 },
-    vidriera: { x: 4, y: 1, w: 27, h: 37 },
+    gondola: { x: 2, y: 5, w: 13, h: 9 },
+    mostrador: { x: 5, y: 1, w: 7, h: 17 },
+    estante: { x: 0, y: 6, w: 16, h: 6 },
+    vidriera: { x: 2, y: 0, w: 13, h: 18 },
   }
+  const NOMBRE: Record<Medio, string> = { gondola: 'Góndola', mostrador: 'Mostrador', estante: 'Estante', vidriera: 'Vidriera A4' }
 </script>
 
-<div class="flex flex-col gap-[0.5em]" data-testid="cartel-donde-va">
+<div class="grid shrink-0 grid-cols-4 gap-[0.5em]" role="group" aria-label="Dónde va" data-testid="cartel-donde-va">
   {#each MEDIOS as m (m.id)}
     {@const libre = disponibles.includes(m.id)}
     {@const papel = PAPEL[m.id]}
     <button
       type="button"
-      tabindex="-1"
       aria-pressed={m.id === elegido}
       disabled={deshabilitado || !libre}
+      title={m.detalle}
       data-testid="cartel-medio-{m.id}"
-      class="flex h-[4em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] px-[0.75em] text-left disabled:opacity-40 {m.id === elegido
-        ? 'border-[2.5px] border-foco bg-seleccion'
-        : 'border border-borde bg-white hover:bg-fondo'}"
-      onmousedown={(ev) => ev.preventDefault()}
+      class="flex h-[3em] min-w-0 items-center justify-center gap-[0.5em] rounded-[0.75em] px-[0.5em] disabled:opacity-40 {m.id === elegido
+        ? 'border-[2.5px] border-foco bg-seleccion font-bold text-info-texto'
+        : 'border border-borde bg-white font-semibold text-tinta hover:bg-fondo'}"
       onclick={() => onElegir(m.id)}
     >
-      <svg width="36" height="40" viewBox="0 0 36 40" aria-hidden="true">
-        <g transform="translate({papel.x} {papel.y})"><rect x="0.5" y="0.5" width={papel.w} height={papel.h} fill="#FFF" stroke="#20251F" /></g>
+      <svg width="18" height="20" viewBox="0 0 18 20" class="shrink-0" aria-hidden="true">
+        <g transform="translate({papel.x} {papel.y})"><rect x="0.5" y="0.5" width={papel.w} height={papel.h} fill="#FFF" stroke="currentColor" /></g>
       </svg>
-      <span class="flex-1">
-        <span class="block text-[1.0625em] font-bold text-tinta">{m.nombre}</span>
-        <span class="text-[0.875em] text-tinta-2">{m.detalle}</span>
-      </span>
+      <span class="truncate text-[0.9375em]">{m.id === elegido ? '✓ ' : ''}{NOMBRE[m.id]}</span>
     </button>
   {/each}
 </div>

@@ -18,6 +18,7 @@
   import FacturacionPendiente from './views/FacturacionPendiente.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import Ofertas from './views/Ofertas.svelte'
+  import Etiquetas from './views/Etiquetas.svelte'
   import VisorCliente from './views/VisorCliente.svelte'
   import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
@@ -87,6 +88,8 @@
       <Productos />
     {:else if ruta.actual === 'ofertas'}
       <Ofertas />
+    {:else if ruta.actual === 'etiquetas'}
+      <Etiquetas />
     {:else if ruta.actual === 'compras'}
       <Compras />
     {:else if ruta.actual === 'configuracion'}

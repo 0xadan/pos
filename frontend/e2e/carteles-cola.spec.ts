@@ -1,9 +1,9 @@
-// T-PC6-18, plan de pantalla (tanda 2), RF-16, RN-15, RN-21: «Etiquetas y carteles» (Alt+E) con la pestaña Carteles
-// del Dueño. Dibujos: EtiquetasCartelesEtiquetas, EtiquetasCarteles, …SinImpresora, …Desactualizado, …NoImprimible,
+// T-PC6-18, plan de pantalla (tanda 2), RF-16, RN-15, RN-21; T-DIS-18: «Etiquetas y carteles» (Alt+E lleva a #/etiquetas) con la
+// cola de carteles pendientes arriba de la pestaña «Carteles de oferta» del Dueño (visible con pendientes o con error). Dibujos: EtiquetasCartelesEtiquetas, EtiquetasCarteles, …SinImpresora, …Desactualizado, …NoImprimible,
 // …Vacia, …Error, …Impresos, …Descartados. La cola de carteles del backend e2e no puede quedar PENDIENTE (la
 // impresora falsa no falla), así que las listas y los reintentos se simulan con page.route; el 403 del Cajero y las
 // etiquetas son del backend real. Que el reintento real saque `GS v 0` lo cubre `TestColaCartel_*` de Go y
-// e2e/carteles.spec.ts (impresión desde el modal «Cartel»).
+// e2e/carteles.spec.ts (impresión desde la pestaña de carteles).
 import { expect, test, type Page } from '@playwright/test'
 import { EAN_COCA, ORIGEN, PIN_E2E, abrirEmparejada, asegurarCocaCola, descartarEtiquetasPendientesDe, asegurarTurnoAbierto, contarTonosError, escanearConLector, esperarConectada, esperarLetra, limpiarTicketSiExiste, tituloCaja, tonosError } from './ayudas'
 
@@ -86,12 +86,13 @@ async function abrirCaja(page: Page): Promise<void> {
   await esperarConectada(page)
 }
 
-const modal = (page: Page) => page.getByRole('dialog', { name: 'Etiquetas y carteles' })
+const modal = (page: Page) => page.getByTestId('contenido-gestion')
 
 async function abrirAltE(page: Page): Promise<void> {
   await page.waitForTimeout(150)
   await page.keyboard.press('Alt+e')
-  await expect(modal(page)).toBeVisible()
+  await expect(page).toHaveURL(/#\/etiquetas$/)
+  await expect(modal(page).getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
 }
 const pestana = (page: Page, n: 'etiquetas' | 'carteles') => page.getByTestId(`pestanas-etiquetas-${n}`)
 async function irACarteles(page: Page): Promise<void> {
@@ -100,17 +101,16 @@ async function irACarteles(page: Page): Promise<void> {
 }
 const filas = (page: Page) => page.getByTestId('cartel-fila')
 
-test('Etiquetas: el Dueño ve el título nuevo, las dos pestañas y la cola de siempre', async ({ page }) => {
+test('Etiquetas: el Dueño ve el título nuevo, las tres pestañas y la cola de siempre', async ({ page }) => {
   await simular(page, { PENDIENTE: [cartel(1, 'Fideos Matarazzo 500 g a $1.100', 2), cartel(2, 'Lista de ofertas', 1), cartel(3, 'Yogures', 1)], IMPRESA: [], DESCARTADA: [] })
   await abrirCaja(page)
   await abrirAltE(page)
   await expect(modal(page).getByRole('heading', { name: 'Etiquetas y carteles' })).toBeVisible()
   await expect(pestana(page, 'etiquetas')).toHaveAttribute('aria-selected', 'true')
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles · 3')
-  await expect(pestana(page, 'etiquetas')).toHaveText(/^Etiquetas( · \d+)?$/)
-  await expect(modal(page)).toContainText('Productos con precio nuevo. Elegí cuáles imprimir para la góndola.')
+  await expect(pestana(page, 'carteles')).toHaveText('Carteles de oferta · 3')
+  await expect(pestana(page, 'etiquetas')).toHaveText(/^Etiquetas de góndola( · \d+)?$/)
+  await expect(modal(page)).not.toContainText('Elegí cuáles imprimir para la góndola.')
   await expect(modal(page).getByRole('button', { name: /^Imprimir \d+ etiquetas?$|^Imprimir etiquetas$/ })).toBeVisible()
-  expect((await modal(page).boundingBox())!.height).toBeCloseTo(620, 0)
   await cap(page, 'EtiquetasCartelesEtiquetas')
 })
 
@@ -138,13 +138,14 @@ test('Carteles: pendientes con copias, hora y la línea ámbar; Reintentar pasa 
   await expect(page.getByRole('radio', { name: 'Pendientes · 3' })).toBeChecked()
   // Táctil: botones de 56 de alto; sin casillas ni pie.
   expect((await filas(page).nth(0).getByTestId('cartel-reintentar').boundingBox())!.height).toBeGreaterThanOrEqual(55)
-  await expect(modal(page).getByRole('checkbox')).toHaveCount(0)
-  await expect(modal(page).getByRole('button', { name: /^Imprimir/ })).toHaveCount(0)
+  const pend = page.getByTestId('carteles-pendientes')
+  await expect(pend.getByRole('checkbox')).toHaveCount(0)
+  await expect(pend.getByRole('button', { name: /^Imprimir/ })).toHaveCount(0)
   await cap(page, 'EtiquetasCarteles')
 
   await filas(page).nth(0).getByTestId('cartel-reintentar').click()
   await expect(filas(page)).toHaveCount(2)
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles · 2')
+  await expect(pestana(page, 'carteles')).toHaveText('Carteles de oferta · 2')
   await filas(page).nth(0).getByTestId('cartel-descartar').click()
   await expect(filas(page)).toHaveCount(1)
   expect(llamadas).toEqual(['imprimir:1', 'descartar:2'])
@@ -227,30 +228,33 @@ test('cartel_no_pendiente: muestra el mensaje del contrato y recarga la lista', 
   await expect(filas(page)).toHaveCount(2)
   await filas(page).first().getByTestId('cartel-reintentar').click()
   await expect(filas(page)).toHaveCount(1)
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles · 1')
+  await expect(pestana(page, 'carteles')).toHaveText('Carteles de oferta · 1')
 })
 
-test('Vacia y Error: «No hay carteles pendientes.» y «No se pudieron cargar los carteles.» con Reintentar', async ({ page }) => {
+test('Vacia y Error: sin pendientes la cola no se ve; «No se pudieron cargar los carteles.» con Reintentar', async ({ page }) => {
   const { fallaLista } = await simular(page, { PENDIENTE: [], IMPRESA: [], DESCARTADA: [] })
   await abrirCaja(page)
   await abrirAltE(page)
-  await expect(pestana(page, 'carteles')).toHaveText('Carteles')
-  await irACarteles(page)
-  await expect(page.getByTestId('cola-carteles')).toContainText('No hay carteles pendientes.')
-  await expect(page.getByRole('radio', { name: 'Pendientes', exact: true })).toBeChecked()
+  await expect(pestana(page, 'carteles')).toHaveText('Carteles de oferta')
+  await pestana(page, 'carteles').click()
+  await expect(page.getByTestId('pestana-carteles')).toBeVisible()
+  await expect(page.getByTestId('carteles-pendientes')).toBeHidden()
   await cap(page, 'EtiquetasCartelesVacia')
 
+  // Con la lista caída la cola aparece con su error y «Reintentar».
   fallaLista.valor = true
-  await page.getByRole('radio', { name: 'Impresos' }).click()
+  await page.reload()
+  await expect(page.getByTestId('contenido-gestion').getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
+  await pestana(page, 'carteles').click()
   await expect(page.getByTestId('carteles-error')).toContainText('No se pudieron cargar los carteles.')
   await cap(page, 'EtiquetasCartelesError')
   fallaLista.valor = false
   await page.getByTestId('carteles-error').getByRole('button', { name: 'Reintentar' }).click()
   await expect(page.getByTestId('carteles-error')).toHaveCount(0)
-  await expect(page.getByTestId('cola-carteles')).toContainText('No hay carteles impresos.')
+  await expect(page.getByTestId('carteles-pendientes')).toBeHidden()
 })
 
-// RN-15: con «Carteles» abierto una lectura se ignora con sonido de error y no suma etiquetas.
+// RN-15: con «Carteles de oferta» abierto una lectura se ignora con sonido de error y no suma etiquetas.
 test('Lector: con la pestaña Carteles la lectura se ignora con error y Enter y Supr no tocan etiquetas', async ({ page }) => {
   await contarTonosError(page)
   await simular(page, { PENDIENTE: [cartel(1, 'Fideos Matarazzo', 2)], IMPRESA: [], DESCARTADA: [] })
@@ -269,14 +273,11 @@ test('Lector: con la pestaña Carteles la lectura se ignora con error y Enter y 
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
   expect(await pendientes()).toBe(antes)
-  await expect(modal(page)).toBeVisible()
-  // En Etiquetas la lectura vale (suma una etiqueta).
+  await expect(page.getByTestId('pestana-carteles')).toBeVisible()
+  // En Etiquetas de góndola la lectura vale (suma una etiqueta).
   await pestana(page, 'etiquetas').click()
   await escanearConLector(page, EAN_COCA)
   await expect.poll(pendientes).toBe(antes + 1)
-  // Esc cierra.
-  await page.keyboard.press('Escape')
-  await expect(modal(page)).toHaveCount(0)
   for (const e of (await (await page.request.get('/api/etiquetas?estado=PENDIENTE')).json()) as Array<{ id: number }>) await page.request.post(`/api/etiquetas/${e.id}/descartar`, con({}))
 })
 
@@ -289,12 +290,10 @@ test('Enter sobre «Descartar» de un cartel lo descarta', async ({ page }) => {
   await filas(page).nth(0).getByTestId('cartel-descartar').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => llamadas).toEqual(['descartar:1'])
-  await page.keyboard.press('Escape')
-  await expect(modal(page)).toHaveCount(0)
 })
 
-// RN-21: el Cajero ve la cola de etiquetas de siempre, sin pestañas ni título nuevo; GET /api/carteles le da 403.
-test('Cajero: sin pestañas ni título nuevo', async ({ page }) => {
+// RN-21: el Cajero ve solo «Etiquetas de góndola», sin pestañas; GET /api/carteles le da 403.
+test('Cajero: sin pestañas, solo las etiquetas de góndola', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `CajeroEti${Math.floor(Math.random() * 1e6)}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
@@ -311,13 +310,15 @@ test('Cajero: sin pestañas ni título nuevo', async ({ page }) => {
     await esperarConectada(page)
     await esperarLetra(page)
     await abrirAlt(page)
-    const m = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
-    await expect(m).toBeVisible()
+    await expect(page).toHaveURL(/#\/etiquetas$/)
+    await expect(page.getByTestId('pestana-etiquetas')).toBeVisible()
     await expect(page.getByTestId('pestanas-etiquetas')).toHaveCount(0)
+    await expect(page.getByTestId('pestana-carteles')).toHaveCount(0)
     await expect(page.getByTestId('cola-carteles')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Etiquetas y carteles' })).toHaveCount(0)
-    expect((await m.boundingBox())!.height).toBeCloseTo(560, 0)
-    await expect(m.getByRole('button', { name: /^Imprimir/ })).toBeVisible()
+    await expect(page.getByTestId('etiquetas-imprimir')).toBeVisible()
+    await page.goto('/#/etiquetas/carteles')
+    await expect(page.getByTestId('pestana-etiquetas')).toBeVisible()
+    await expect(page.getByTestId('pestana-carteles')).toHaveCount(0)
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
     await operar(lista.usuarios.find((u) => u.rol === 'DUENO')!.id, PIN_E2E)

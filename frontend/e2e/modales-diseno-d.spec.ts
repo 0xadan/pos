@@ -292,11 +292,14 @@ test.describe('modales como el lienzo — carril D', () => {
       await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })
     }
     await tecla(page, 'Alt+e')
-    const m = page.getByRole('dialog', { name: TITULO_ETIQUETAS })
-    await expect(m).toContainText('Productos con precio nuevo. Elegí cuáles imprimir para la góndola.')
+    // T-DIS-18: Alt+E lleva a la pantalla «Etiquetas y carteles» (pestaña «Etiquetas de góndola»).
+    await expect(page).toHaveURL(/#\/etiquetas$/)
+    const m = page.getByTestId('pestana-etiquetas')
+    await expect(m).toBeVisible()
+    await expect(page.getByRole('heading', { name: TITULO_ETIQUETAS, level: 1 })).toBeVisible()
     await escanearConLector(page, EAN_A)
     await escanearConLector(page, EAN_B)
-    const filas = m.getByRole('list', { name: 'Etiquetas pendientes' }).getByRole('listitem').filter({ has: page.getByRole('checkbox') })
+    const filas = m.getByTestId('etiqueta-pendiente')
     await expect(filas).toHaveCount(2)
     await expect(filas.filter({ hasText: PROD_A })).toContainText('$1.500')
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 2 etiquetas')

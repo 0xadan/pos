@@ -42,7 +42,6 @@
   import ModalPagoProveedor from '../components/ModalPagoProveedor.svelte'
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
-  import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import ModalNotas from '../components/caja/ModalNotas.svelte'
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
@@ -53,6 +52,7 @@
   import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
+  import { hrefGestion } from '../lib/gestion'
   import { decidirAlternarStock } from '../lib/stockFicha'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
@@ -202,7 +202,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   ponerCambiarClienteFiado(cambiarClienteDesdeFiado)
   let modalCancelarRef: { confirmar(): Promise<void> } | undefined = $state()
 
-  // Movimientos y cierres de caja (T-PC1-18), ajustes, ventas, señas/envases (T-PC1-19) y etiquetas (T-PC1-20).
+  // Movimientos y cierres de caja (T-PC1-18), ajustes, ventas, señas/envases (T-PC1-19) (las etiquetas pasaron a «Etiquetas y carteles», T-DIS-18).
   // T-DIS-04 tanda 0: `volver()` (opcional) deja que un modal con pasos adentro (Devolución sobre Ventas, alta de
   // cliente o proveedor, conteo → resumen del Z) resuelva Esc / Alt+V: devuelve true si volvió a su paso anterior
   // y el modal sigue abierto. Sin `volver`, Esc cierra el modal como siempre.
@@ -211,9 +211,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalEtiquetasRef:
-    | { agregarCodigo(c: string): Promise<boolean>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean; volver?(): boolean }
-    | undefined = $state()
   // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
   // «Cambiar operador» (U; T-PC4-02): lista y PIN del elegido; Esc no cierra mientras espera la respuesta.
@@ -640,17 +637,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
       ops.consultorCodigo = dec.codigo
       void ops.consultarPrecio(dec.codigo, 'lector')
-    } else if (dec.tipo === 'etiquetas') {
-      // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
-      // Con «Carteles» abierto la lectura se ignora con sonido de error.
-      void modalEtiquetasRef?.agregarCodigo(dec.codigo).then((ok) => {
-        if (!ok) audio.error()
-      })
     } else if (dec.tipo === 'rapido') {
       entrada.rapidoCodigo = dec.codigo
       entrada.rapidoError = null
       void modalRapidoRef?.consultarEAN(dec.codigo)
-    } else {
+    } else if (dec.tipo === 'ticket') {
       // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
       // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
       if (dec.limpiarEntrada) {
@@ -671,7 +662,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
-      case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -699,7 +689,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
-      case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -802,11 +791,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     abrir_descuento: () => ops.abrirModalAjuste('DESCUENTO'),
     abrir_cajon: () => modales.abrirModalCajon(),
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
-    abrir_etiquetas: () => modales.abrirModalEtiquetas(),
+    abrir_etiquetas: () => irA(hrefGestion('etiquetas')),
     abrir_operador: () => modales.abrirOperador(),
     ver_stock: alternarStock,
     abrir_informe_ventas: () => modales.abrirModalInforme(),
-    descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
     cierre_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
     proveedor_siguiente: () => modalCajaRef?.moverSeleccion?.(1),
@@ -845,7 +833,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
           ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
           : []),
         { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
-        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
+        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => irA(hrefGestion('etiquetas')) },
         { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
       ],
     },
@@ -917,8 +905,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
       pagoProveedorAbierto: modales.modalCaja === 'pago_proveedor',
       reimprimirCierreAbierto: modales.modalCaja === 'reimprimir_cierre',
-      etiquetasAbierto: modales.etiquetasAbierto,
-      etiquetasCampoVacio: modalEtiquetasRef?.campoVacio() ?? true,
       fiadoHabilitado,
       transferenciaHabilitada: cobro.transferenciaHabilitada,
       qrHabilitado: cobro.qrHabilitado,
@@ -1513,10 +1499,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 {#if modales.avisosSaludAbierto}
   <ModalAvisos avisos={saludCaja.avisos} onCerrar={modales.cerrarAvisosSalud} />
-{/if}
-
-{#if modales.etiquetasAbierto}
-  <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={modales.cerrarModalEtiquetas} />
 {/if}
 
 <!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->

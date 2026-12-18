@@ -26,7 +26,7 @@ describe('BarraGestion', () => {
   it('«Volver a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
     const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Día a día Productos Clientes Ofertas Compras Plata y facturas Cobros recibidos Facturación pendiente Conciliación Dueño Informes Asistente Control Configuración Sesión: Dueño',
+      'Volver a la caja Día a día Productos Clientes Ofertas Etiquetas y carteles Compras Plata y facturas Cobros recibidos Facturación pendiente Conciliación Dueño Informes Asistente Control Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]

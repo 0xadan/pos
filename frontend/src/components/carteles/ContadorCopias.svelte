@@ -15,23 +15,19 @@
   <span class="mr-[0.375em] text-[0.875em] text-tinta-2">Copias</span>
   <button
     type="button"
-    tabindex="-1"
     aria-label="Menos"
     data-testid="cartel-copias-menos"
     disabled={deshabilitado || !puedeRestarCopia(copias)}
-    class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:bg-superficie-2 disabled:text-tinta-3"
-    onmousedown={(ev) => ev.preventDefault()}
+    class="h-[3em] w-[3em] rounded-[0.6em] border border-borde bg-white text-[1.25em] disabled:bg-superficie-2 disabled:text-tinta-3"
     onclick={() => onCambiar(copias - 1)}>−</button
   >
   <span data-testid="cartel-copias-numero" class="num w-[2.8em] text-center text-[1.25em] font-extrabold">{copias}</span>
   <button
     type="button"
-    tabindex="-1"
     aria-label="Más"
     data-testid="cartel-copias-mas"
     disabled={deshabilitado || !puedeSumarCopia(copias)}
-    class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:bg-superficie-2 disabled:text-tinta-3"
-    onmousedown={(ev) => ev.preventDefault()}
+    class="h-[3em] w-[3em] rounded-[0.6em] border border-borde bg-white text-[1.25em] disabled:bg-superficie-2 disabled:text-tinta-3"
     onclick={() => onCambiar(copias + 1)}>+</button
   >
 </div>

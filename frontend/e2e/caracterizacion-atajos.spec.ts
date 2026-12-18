@@ -35,7 +35,8 @@ interface Entrada {
   modo: 'ESCANEO' | 'BÚSQUEDA' | 'MODAL'
 }
 
-const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json'))
+// T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
+const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas')
 
 const EAN_ALFAJOR = '7799999000777'
 const ALFAJOR = { nombre: 'Alfajor carac T-DIS-01', precioCentavos: 80_000, codigos: [{ codigo: EAN_ALFAJOR }] }

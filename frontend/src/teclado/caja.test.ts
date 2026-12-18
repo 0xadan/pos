@@ -215,7 +215,6 @@ describe('accionCaja: ventanita del PIN encima de otro modal', () => {
       { ...PIN, esperaAbierta: true },
       { ...PIN, pagoProveedorAbierto: true },
       { ...PIN, reimprimirCierreAbierto: true },
-      { ...PIN, etiquetasAbierto: true, etiquetasCampoVacio: true },
     ]
     for (const ctx of abajo) {
       for (const k of ['ArrowUp', 'ArrowDown', 'Delete']) expect(accionCaja(t(k), ctx), k).toBe('ninguna')
@@ -1538,9 +1537,8 @@ describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19
   })
 })
 
-// RF-13, RF-15, RN-15 (T-PC1-20): Alt+E abre la cola de etiquetas desde
-// Escaneo (con o sin turno); en Búsqueda no; en el modal, Supr con el campo
-// vacío descarta, con texto edita el campo; Enter confirma; Esc cierra.
+// RF-13, RF-15, RN-15 (T-PC1-20, T-DIS-18): Alt+E lleva a «Etiquetas y carteles» desde
+// Escaneo (con o sin turno); en Búsqueda no.
 describe('teclado caja: cola de etiquetas Alt+E (T-PC1-20)', () => {
   const altE = t('e', { alt: true })
   it('Escaneo con o sin turno abre; en Búsqueda y con modal abierto no', () => {
@@ -1549,14 +1547,6 @@ describe('teclado caja: cola de etiquetas Alt+E (T-PC1-20)', () => {
     expect(accionCaja(altE, { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
     expect(accionCaja(altE, { ...ESCANEO, busqueda: true })).toBe('ninguna')
     expect(accionCaja(altE, { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'selector' })).toBe('ninguna')
-  })
-  it('en el modal: Supr descarta solo con el campo vacío, Enter confirma, Esc cancela', () => {
-    const modal = { ...ESCANEO, modalAbierto: true, etiquetasAbierto: true, etiquetasCampoVacio: true }
-    expect(accionCaja(t('Delete'), modal)).toBe('descartar_etiqueta')
-    expect(accionCaja(t('Delete'), { ...modal, etiquetasCampoVacio: false })).toBe('ninguna')
-    expect(accionCaja(t('Enter'), modal)).toBe('confirmar')
-    expect(accionCaja(t('Escape'), modal)).toBe('cancelar')
-    expect(accionCaja(t('e'), modal)).toBe('ninguna')
   })
 })
 

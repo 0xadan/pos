@@ -1,13 +1,13 @@
-// RF-16, CP-73 (ADR 0068, plan T-PC5-03): el HTML del modal «Cartel» y de su pie en cada estado. Sin librería de
+// RF-16, CP-73 (ADR 0068, plan T-PC5-03; T-DIS-18): el HTML del panel de un cartel, del lote y de su pie en cada estado. Sin librería de
 // componentes ni DOM, se prueba lo que genera Svelte en el servidor (`render` de svelte/server), como
 // ComprobantesVenta.test.ts; los clics y la impresión real van en Playwright (e2e/carteles.spec.ts, Tanda 3).
 import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
-import ModalCartel from './ModalCartel.svelte'
+import PanelCartelUno from './PanelCartelUno.svelte'
 import PieCartel from './PieCartel.svelte'
 import ContadorCopias from './ContadorCopias.svelte'
-import ModalCartelesLote from './ModalCartelesLote.svelte'
-import ModalListaOfertas from './ModalListaOfertas.svelte'
+import PanelCartelesLote from './PanelCartelesLote.svelte'
+import ImprimirListaOfertas from './ImprimirListaOfertas.svelte'
 import type { ClienteCarteles, Partes } from '../../lib/cartelesApi'
 import type { CargaCartel } from '../../lib/cartelesModal'
 
@@ -42,9 +42,9 @@ const PARTES: Partes = {
 }
 
 const API = {} as ClienteCarteles
-const html = (carga: CargaCartel): string => render(ModalCartel, { props: { api: API, ofertaId: 5, alCerrar: () => undefined, cargaInicial: carga } }).body
+const html = (carga: CargaCartel): string => render(PanelCartelUno, { props: { api: API, ofertaId: 5, cargaInicial: carga } }).body
 
-describe('ModalCartel', () => {
+describe('PanelCartelUno', () => {
   it('cargando: «Cargando…», «Dónde va» y Imprimir apagado', () => {
     const h = html({ estado: 'cargando' })
     expect(h).toContain('Cargando…')
@@ -65,12 +65,11 @@ describe('ModalCartel', () => {
     expect(h).toContain('Reintentar')
   })
 
-  it('Mostrador (el de arranque): título con la oferta, galería, Copias, sin Guardar PDF', () => {
+  it('Mostrador (el de arranque): «1 de 1», galería, Copias, sin Guardar PDF', () => {
     const h = html({ estado: 'listo', partes: PARTES })
-    expect(h).toContain('Cartel · Coca-Cola 2,25 L')
+    expect(h).toContain('1 de 1')
     expect(h).toContain('Mostrador')
-    expect(h).toContain('Epson · vertical')
-    expect(h).toContain('Precio gigante')
+        expect(h).toContain('Precio gigante')
     expect(h).toContain('Estrella')
     expect(h).toContain('De la semana')
     expect(h).toContain('Copias')
@@ -136,15 +135,16 @@ describe('ContadorCopias', () => {
 })
 
 describe('lote y lista', () => {
-  it('el lote arranca cargando, con «Carteles» y el botón apagado', () => {
-    const h = render(ModalCartelesLote, { props: { api: API, ids: [1, 2, 3], alCerrar: () => undefined } }).body
-    expect(h).toContain('Carteles')
+  it('el lote arranca cargando, con «Dónde va» y el botón apagado', () => {
+    const h = render(PanelCartelesLote, { props: { api: API, ids: [1, 2, 3] } }).body
+    expect(h).toContain('Dónde va')
     expect(h).toContain('Cargando…')
     expect(h).toContain('Imprimir carteles')
+    expect(h).toMatch(/data-testid="cartel-imprimir"[^>]*disabled=""|disabled=""[^>]*data-testid="cartel-imprimir"/)
   })
-  it('la lista arranca cargando, con «Lista de ofertas»', () => {
-    const h = render(ModalListaOfertas, { props: { api: API, alCerrar: () => undefined } }).body
-    expect(h).toContain('Lista de ofertas')
-    expect(h).toContain('Cargando…')
+  it('«Imprimir lista de ofertas» es un botón de la pestaña, sin ventana', () => {
+    const h = render(ImprimirListaOfertas, { props: { api: API } }).body
+    expect(h).toContain('Imprimir lista de ofertas')
+    expect(h).not.toContain('role="dialog"')
   })
 })

@@ -1,10 +1,10 @@
 // RF-16 (T-DIS-14, ADR 0078): la galería del cartel suma los modelos subidos por el Dueño en la Epson (no en la
-// Vidriera) y el modal tiene «Mis modelos». HTML del servidor (svelte/server), como ModalCartel.test.ts.
+// Vidriera) y «Dónde va» son cuatro botones. HTML del servidor (svelte/server), como PanelCartel.test.ts.
 import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import GaleriaModelos from './GaleriaModelos.svelte'
-import ModalCartel from './ModalCartel.svelte'
-import type { ClienteCarteles, Partes } from '../../lib/cartelesApi'
+import TarjetaDondeVa from './TarjetaDondeVa.svelte'
+import type { Partes } from '../../lib/cartelesApi'
 import type { ModeloCartelConSvg } from '../../lib/modelosCartelApi'
 
 const PARTES: Partes = {
@@ -49,10 +49,11 @@ describe('GaleriaModelos con modelos subidos', () => {
   it('en la Vidriera (A4) no', () => {
     expect(galeria('vidriera')).not.toContain('subido:3')
   })
-  it('el modal tiene «Mis modelos»', () => {
-    const h = render(ModalCartel, {
-      props: { api: {} as ClienteCarteles, ofertaId: 5, alCerrar: () => undefined, cargaInicial: { estado: 'listo', partes: PARTES }, modelosApi: {} as never },
-    }).body
-    expect(h).toContain('data-testid="cartel-mis-modelos"')
+  it('«Dónde va» son cuatro botones y apaga los medios sin modelo', () => {
+    const h = render(TarjetaDondeVa, { props: { elegido: 'mostrador', disponibles: ['mostrador', 'vidriera'], onElegir: () => undefined } }).body
+    for (const m of ['gondola', 'mostrador', 'estante', 'vidriera']) expect(h).toContain(`data-testid="cartel-medio-${m}"`)
+    expect(h).toMatch(/disabled=""[^>]*data-testid="cartel-medio-gondola"/)
+    expect(h).not.toMatch(/disabled=""[^>]*data-testid="cartel-medio-vidriera"/)
+    expect(h).toContain('Vidriera A4')
   })
 })
