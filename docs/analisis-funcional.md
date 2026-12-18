@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.14 (aplica las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.15 (aplica las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -177,7 +177,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-35** | Señas y envases retornables como botones rápidos que no afectan estadísticas de venta pero sí el arqueo: la seña o el depósito del envase es un ingreso de caja y su devolución, un egreso (también puede registrarse sin ticket previo, con motivo y PIN del Dueño). | Could | PC-1 | OBJ-01 |
 | **RF-39** | Pulso al cajón RJ11 cuando el cobro incluye efectivo y al registrar un retiro (`R`), ingreso de valores (`Alt+I`) o pago a proveedor (`Y`) (o con la tecla `G` cuando corresponda). La impresora debe estar encendida aunque no se imprima el ticket de venta. Si la impresora no recibe el pulso, se descarta a los 60 s de la confirmación: la venta no se toca y la caja avisa «No se pudo abrir el cajón. Revisá la impresora.». Se reintenta solo si no llegó ningún byte. | Should | PC-1 | OBJ-01 |
 | **RF-40** | Redondeo configurable del **precio de venta calculado** (costo + margen al crear un producto, donde el margen es un recargo sobre el costo, o aumento masivo por %) al múltiplo `redondeo_precio_multiplo_centavos`, **siempre hacia arriba**. Un precio que ya es múltiplo no cambia; un precio escrito a mano o un aumento en `$` no se redondean; vale también para el precio por kg de los pesables. Cambia el precio del producto: no genera líneas en el ticket ni depende del medio de pago. Los cobros no se redondean. | Could | PC-1 | OBJ-04 |
-| **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
+| **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `Alt+P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
 | **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total y el aviso «Escaneá el QR de la caja» al cobrar con QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
 | **RF-59** | Genéricos de precio libre con códigos numéricos cortos, cada uno con rubro y margen estimado. Tabla inicial (editable): `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta, `07`–`09` libres. Los fiambres, panes y verduras por kilo con PLU (RF-63) conviven con estos genéricos: el genérico se usa cuando no se quiere elegir el producto. | Must | PC-1 | OBJ-05 |
 | **RF-60** | Agrupar escaneos del mismo producto en una sola línea con cantidad, **aunque no sean consecutivos**, siempre que tengan el mismo precio unitario y la misma oferta. No se agrupan genéricos, pesables ni líneas con descuento propio. | Should | PC-1 | OBJ-01 |
@@ -350,10 +350,10 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato. La condición se elige entre la caché de `ARCA_CONDICION_IVA` (se reemplaza entera al refrescarse; no es de solo agregado) o, si está vacía, el respaldo {1, 4, 5, 6}. Abrir el cobro no consulta ARCA: la caché se refresca con `FEParamGetCondicionIvaReceptor` como máximo una vez por día, después de emitir.
 * **RN-12 (Pago de uso único):** Un pago externo (MP, Point) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
 * **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa, según desde dónde se pidió la impresión:
-  * Al cobrar o al reimprimir con `P` (RF-47): «No se imprimió el ticket Nº …. Revisá la impresora y apretá P para reimprimir.».
+  * Al cobrar o al reimprimir con `Alt+P` (RF-47): «No se imprimió el ticket Nº …. Revisá la impresora y apretá Alt+P para reimprimir.».
   * Al reimprimir una venta desde la consulta de ventas (`Alt+T`): «No se imprimió el ticket Nº …. Revisá la impresora y reimprimilo desde Alt+T.».
 
-  La reimpresión (`P` o `Alt+T`, RF-47 y RF-64) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
+  La reimpresión (`Alt+P` o `Alt+T`, RF-47 y RF-64) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
 * **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo.
 * **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
   * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
@@ -432,7 +432,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 
 ## 5. Mapa de Atajos de Teclado (Caja POS, base StarPOS)
 
-Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `,` y `.` (`,` y `.` son ambos separador decimal); las letras son comandos. Modo **Búsqueda** (abierto con `A`, `M` o `B`): las letras escriben; `Esc` vuelve. Modo **Modal**: solo las teclas del modal (las mismas teclas pueden significar otra cosa adentro de un modal, por ejemplo `F6` y `P`). Indicador de modo siempre visible. Qué pasa con las lecturas del lector en cada modo: RN-15. Mapa configurable en `config/atajos.json`. Las teclas de etapas posteriores se muestran deshabilitadas en la ayuda `H` hasta que existan.
+Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `,` y `.` (`,` y `.` son ambos separador decimal); las letras son comandos. Modo **Búsqueda** (abierto con `A`, `M` o `B`): las letras escriben; `Esc` vuelve. Modo **Modal**: solo las teclas del modal (las mismas teclas pueden significar otra cosa adentro de un modal, por ejemplo `F6`). Indicador de modo siempre visible. Qué pasa con las lecturas del lector en cada modo: RN-15. Mapa configurable en `config/atajos.json`. Las teclas de etapas posteriores se muestran deshabilitadas en la ayuda `H` hasta que existan.
 
 | Tecla | Acción | Origen |
 | :--- | :--- | :--- |
@@ -463,7 +463,7 @@ Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `
 | `Alt+Z` | Reportes y exportaciones | StarPOS |
 | `Alt+V` / `Esc` | Volver a ventas / cancelar modal | StarPOS |
 | `Alt+I` | Ingreso de valores | Nuevo (botón "Ingreso val." de StarPOS) |
-| `P` | Reimprimir último ticket | Nuevo |
+| `Alt+P` | Reimprimir último ticket (antes `P`, que dentro del cobro confirma e imprime; propuesta 0059) | Nuevo |
 | `V` | Consultar precio sin sumar | Nuevo |
 | `U` | Cambiar usuario (PIN; desde PC-4) | Nuevo |
 | `H` | Ayuda con el mapa de teclas | Nuevo |
@@ -2037,7 +2037,7 @@ stateDiagram-v2
 | **CP-01** | `3*` + EAN + genérico `02` + mismo EAN | Caja abierta | Línea agrupada x4 (aunque los escaneos no sean consecutivos) + Pan; < 300 ms por acción. | Positivo |
 | **CP-02** | Código inexistente | Caja abierta | Alerta y "Crear producto" sin borrar el ticket. | Negativo |
 | **CP-03** | *(Diferido)* Balanza serie desconectada | Solo si se habilita `balanza_serie_enabled` (fuera de la fase PC) | "Balanza no disponible" + gramos manuales. | Negativo |
-| **CP-04** | Efectivo offline sin imprimir | Sin internet; impresión "Preguntar" | Cajón abre, vuelto correcto, nada impreso, venta en SQLite; `P` reimprime. | Borde |
+| **CP-04** | Efectivo offline sin imprimir | Sin internet; impresión "Preguntar" | Cajón abre, vuelto correcto, nada impreso, venta en SQLite; `Alt+P` reimprime. | Borde |
 | **CP-05** | QR detectado | Cuenta MP activa con sucursal y caja | Orden en `processed` → venta confirmada, intento `Aprobado` y sonido. | Positivo |
 | **CP-06** | Dos transferencias del mismo monto | 2 pagos iguales en la ventana | Exige elegir; no cierra solo. | Borde |
 | **CP-07** | Pago mixto efectivo + digital | Venta de $20.000: $7.000 efectivo + $13.000 transferencia a la cuenta del CUIT B | Cajón abre; una sola Factura C del CUIT B por $13.000; los $7.000 en ticket no fiscal. | Borde |
@@ -2267,6 +2267,9 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 | Ventana de transferencias | Desde 3 minutos antes de abrir el cobro hasta 5 minutos después | RN-03 |
 | Tickets en espera al Cierre Z | Pasan al turno siguiente | RF-20 |
 | Comprobante rechazado sin corrección | El Dueño puede descartarlo con PIN | 7.4 |
+| Informes y Asistente | Salen del menú de la caja y pasan a Gestión (propuesta 0053) | Sección 11 |
+| Configuración | Cuatro grupos; «Opciones» se reparte por tema (propuesta 0057) | Sección 11 |
+| Reimprimir último ticket | `Alt+P` en lugar de `P` (propuesta 0059) | RF-47, sección 5 |
 
 ### 10.4 Hardware Recomendado: Balanza Etiquetadora
 
@@ -2364,19 +2367,19 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 | Productos | ABM, códigos, pesables/PLU, categorías y rubros, historial, aumento masivo, etiquetas, **sinónimos de búsqueda (PC-5)** | PC-1 |
 | Importador | Archivo, mapeo, vista previa, categorización IA, resumen | PC-1 |
 | Proveedores y compras | ABM de proveedores, carga manual de compras (comparación con el pedido en PC-6) | PC-1/PC-6 |
-| Informes | Ventas por día/medio/producto/rubro, exportación | PC-1 |
-| Configuración | Feature flags, atajos, impresora, datos del comercio, genéricos, cuentas de cobro (con comisiones por medio, RN-26), PIN del Dueño, backups, actualización (usuarios Cajero en PC-4) | PC-1/PC-4 |
+| Informes | Pantalla de Gestión con pestañas: **Ventas** (por día/medio/producto/rubro, exportación), **Control** (aperturas de cajón, anulaciones y descuentos por usuario, RF-76), **Rentabilidad** (ranking, rentabilidad neta real/estimada y mapa de productos, RF-22) y **Mermas** (RF-51). El Cajero ve solo «Ventas». `Alt+Z` abre «Ventas» desde la caja | PC-1/PC-4/PC-5 |
+| Configuración | En cuatro grupos. **El local:** datos del comercio, impresora, impresión, balanza. **La caja:** atajos y lector, genéricos, búsqueda y más usados, fiado, precios y stock. **Cobros y facturas:** cuentas de cobro (con comisiones por medio, RN-26), cobros recibidos, facturación, tope anual. **Seguridad y sistema:** PIN del Dueño, usuarios Cajero (PC-4), backups, asistente e IA, actualización, diagnóstico. Cada feature flag se cambia en la sección de su tema | PC-1/PC-4 |
 | Fiscal | CUITs, certificados, topes, rubros habilitados, comprobantes, proyección | PC-3 |
 | Conciliación del mes | Mes y CUIT, inconsistencias con acción sugerida que abre Consultar ventas, Cobros recibidos o Fiscal, NC y devoluciones del mes, facturado contra cobrado digital y avance del tope por CUIT, hora de la última consulta por cuenta, exportación del paquete del mes | PC-5 |
 | Salud del sistema | Backups, disco, certificados, pendientes | PC-4 |
 | Ofertas | ABM, plantillas, imagen, publicación, carteles A4, simulador de margen y pestaña «Combos sugeridos» | PC-5 |
-| Analítica | Ranking, rentabilidad neta real/estimada, mapa de productos, mermas, exportación por CUIT | PC-5 |
+| Analítica | Vive en la pantalla «Informes» (pestañas Rentabilidad y Mermas); exportación por CUIT | PC-5 |
 | Compras IA | Subida de boletas y listas, revisión, aplicación | PC-5/PC-6 |
 | Reposición y proveedores | Lista sugerida, agenda, pedidos por proveedor con envío `wa.me` | PC-6 |
 | Notas del turno | Escribir nota, pendientes, marcar hecha (quién y cuándo), historial de hechas | PC-4 |
 | Auditoría | Tablero de acciones sensibles | PC-6 |
 | Visor cliente (`/visor-cliente`) | Ítems, total, aviso de QR | PC-5 |
-| Asistente | Conversación, datos usados, borradores creados e historial; botón visible en el menú | PC-5/PC-6 |
+| Asistente | Conversación, datos usados, borradores creados e historial; entrada propia en Gestión, solo para el Dueño | PC-5/PC-6 |
 
 ### 11.1 Contenido mínimo de los impresos
 

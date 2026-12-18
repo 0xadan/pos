@@ -4,7 +4,7 @@ Sistema de punto de venta para un almacén, verdulería y fiambrería en Argenti
 
 ## Documentos que mandan
 
-- `docs/analisis-funcional.md`: documento maestro (v3.14). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/analisis-funcional.md`: documento maestro (v3.15). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
 - `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
 - `docs/decisiones/`: decisiones técnicas registradas (`0001-interfaz-pc.md`, …). Si una decisión cambia algo de este archivo, se actualiza este archivo.
 - `CHANGELOG.md`: anotar cada cambio visible.
