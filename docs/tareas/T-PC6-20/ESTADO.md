@@ -2,15 +2,15 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | Análisis (analista-requisitos) y plan (arquitecto + qa + disenador) |
-| Plan aprobado | no |
+| Fase actual | F3 — tanda 1 (dominio) |
+| Próximo paso | Tandas 1–3 (backend); luego diseño al delegado; tanda 4 pantallas (zonas pantalla-productos y pantalla-compras) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-18, con cambios: alta rápida fuera; ver 02-plan.md) |
 | Commit base | 50753838fd23bc9b6eb3d438a2076f169e4f8441 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
 | Modo | frontend (nivel 4); tarea nueva: backend + pantalla (como `completo`) |
-| Riesgo | por definir en F2 (migración + dinero: alto) |
-| Diseño | sin diseño |
+| Riesgo | alto (dinero + migración) |
+| Diseño | para aprobar (Dueño delegado; bocetos en ../pos-rediseno/bocetos/T-PC6-20/, diseno.md). Tanda 4 espera la aprobación |
 | Revisores previstos | alcance, dinero, datos, caja, pruebas |
 
 ## Preguntas abiertas
