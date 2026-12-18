@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — pantalla (modo frontend) |
-| Próximo paso | Implementar según 02-plan-pantalla.md (tandas 1–4), F4, F5, F6, F7. Plan de pantalla APROBADO por el Dueño delegado (notas: sumar operador-cajero.spec.ts; 409 padre_inactivo sin reintento; spec compara contra `texto` del aviso; anotar diferencia «Usuario» en diseno-comparacion.md e idea en docs/ideas.md). |
+| Próximo paso | Tandas 1–4 de pantalla commiteadas (de3f04d2, 354d42f1); e2e compras-agenda.spec.ts en escritura (qa-pruebas). Falta: e2e en verde, specs afectadas, comparación lado a lado (diseno-comparacion.md), F4 revisores (alcance, pruebas, dinero, caja, disenador), F5, F6 (CHANGELOG, ideas.md), F7. Límite conocido: DetalleCompra marca pesable solo en la compra recién guardada. Plan de pantalla APROBADO por el Dueño delegado (notas: sumar operador-cajero.spec.ts; 409 padre_inactivo sin reintento; spec compara contra `texto` del aviso; anotar diferencia «Usuario» en diseno-comparacion.md e idea en docs/ideas.md). |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
