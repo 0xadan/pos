@@ -190,7 +190,7 @@
         <span role="columnheader" class={CLASE_TITULO_COL}>Categoría</span>
         <span role="columnheader" class={CLASE_TITULO_COL}>Rubro</span>
         <span role="columnheader" class="{CLASE_TITULO_COL} text-right">Margen</span>
-        {#if verStock}<span role="columnheader" class={CLASE_TITULO_COL}>Stock</span>{/if}
+        {#if verStock}<span role="columnheader" class={CLASE_TITULO_COL} data-testid="cat-col-stock">Stock</span>{/if}
         <span role="columnheader"><span class="sr-only">Acciones</span></span>
       </div>
       {#each categorias as c (c.id)}

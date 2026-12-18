@@ -1,7 +1,7 @@
 // Fila de stock de la ficha y permisos (RF-19, RN-05, RN-21, T-PC6-04).
 import { describe, expect, it } from 'vitest'
 import { aplicarTeclaStock } from './stock'
-import { controlaStockAEnviar, textoStockCategoria, vistaFilaStock, type EntradaFilaStock } from './stockFicha'
+import { controlaStockAEnviar, decidirAlternarStock, textoStockCategoria, vistaFilaStock, type EntradaFilaStock } from './stockFicha'
 
 const base: EntradaFilaStock = {
   global: true,
@@ -64,5 +64,13 @@ describe('teclado del stock nuevo', () => {
     expect(aplicarTeclaStock('24', '⌫')).toBe('2')
     expect(aplicarTeclaStock('', '⌫')).toBe('')
     expect(aplicarTeclaStock('5', ',')).toBe('5')
+  })
+})
+
+describe('Alt+S en la caja (RF-19, RN-15)', () => {
+  it('sin elegido nada; sin control, error; con control, alterna', () => {
+    expect(decidirAlternarStock(undefined)).toBe('nada')
+    expect(decidirAlternarStock({ controlaStockEfectivo: false })).toBe('error')
+    expect(decidirAlternarStock({ controlaStockEfectivo: true })).toBe('alternar')
   })
 })

@@ -14,7 +14,7 @@ function prod(id: number, nombre: string, cap: number | null, est = false): Prod
   } as unknown as ProductoMapa
 }
 const estado = (ps: ProductoMapa[]): EstadoMapa => ({ tipo: 'listo', mapa: { productos: ps, avisos: [] } as unknown as MapaProductos, dias: 30 })
-const dibujar = (e: EstadoMapa, grupo = 'INMOVILIZADO', extra: Record<string, unknown> = {}) =>
+const dibujar = (e: EstadoMapa, grupo = 'INMOVILIZADO', extra: Record<string, unknown> = { controlStock: true }) =>
   render(CuerpoMapa, { props: { estado: e, grupo, onGrupo() {}, onReintentar() {}, onCargarComisiones() {}, ...extra } as never }).body
 
 describe('CuerpoMapa: capital parado', () => {

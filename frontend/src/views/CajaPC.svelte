@@ -59,6 +59,7 @@
   import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
+  import { decidirAlternarStock } from '../lib/stockFicha'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearVencidoCaja } from '../lib/vencidoCaja'
@@ -758,7 +759,9 @@
   // RF-19: alterna la insignia del elegido; sin control en el elegido no hace nada.
   function alternarStock(): void {
     const f = buscador.estado.resultados[buscador.estado.seleccion]
-    if (f?.controlaStockEfectivo) verStock = !verStock
+    const d = decidirAlternarStock(f)
+    if (d === 'alternar') verStock = !verStock
+    else if (d === 'error') audio.error()
   }
 
   const despachar = crearDespachoCaja({

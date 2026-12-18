@@ -60,7 +60,7 @@ describe('flujo de ajuste de stock', () => {
     expect(cliente.ajustar).toHaveBeenLastCalledWith(7, { claveSolicitud: 'clave-2', stockAnteriorMilesimas: 5000, stockNuevoMilesimas: 24000, motivo: 'Conteo' })
   })
 
-  it('solicitud_repetida: aviso rojo, sin reintento y sin clave nueva', async () => {
+  it('solicitud_repetida: aviso rojo, sin reintento automático y el nuevo intento lleva clave nueva', async () => {
     const { f, cliente } = armar(async () => {
       throw new ErrorApi('solicitud_repetida', 'x', 409)
     })
@@ -68,7 +68,36 @@ describe('flujo de ajuste de stock', () => {
     expect(f.aviso).toBe('Esa carga ya se hizo con otros datos. Actualizá la pantalla.')
     expect(cliente.ajustar).toHaveBeenCalledTimes(1)
     await f.confirmar()
+    expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-2' }))
+  })
+
+  it('editar stock o motivo después de un error renueva la clave; sin editar se repite la misma', async () => {
+    const { f, cliente } = armar(async () => {
+      throw new ErrorApi('sin_conexion', 'x', 0)
+    })
+    await f.confirmar()
+    await f.confirmar()
     expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-1' }))
+    f.entrada = '25'
+    await f.confirmar()
+    expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-2', stockNuevoMilesimas: 25000 }))
+    f.motivo = 'Otro'
+    await f.confirmar()
+    expect(cliente.ajustar).toHaveBeenLastCalledWith(7, expect.objectContaining({ claveSolicitud: 'clave-3', motivo: 'Otro' }))
+  })
+
+  it('stock_cambio y falla la relectura: el aviso dice que no se pudo actualizar el stock', async () => {
+    const { f } = armar(
+      async () => {
+        throw new ErrorApi('stock_cambio', 'x', 409)
+      },
+      async () => {
+        throw new Error('sin red')
+      },
+    )
+    await f.confirmar()
+    expect(f.aviso).toBe('No pude actualizar el stock. Revisá la conexión y probá de nuevo.')
+    expect(f.stockActual).toBe(10000)
   })
 
   it('errores de campo del backend van bajo su campo; el resto, al aviso', async () => {

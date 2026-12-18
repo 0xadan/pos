@@ -54,3 +54,9 @@ export function controlaStockAEnviar(puede: boolean, actual: boolean, inicial: b
 export function textoStockCategoria(controlaStock: boolean): string {
   return controlaStock ? 'Sí' : 'No'
 }
+
+/** Alt+S sobre el resultado elegido (RF-19, RN-15): sin elegido no hace nada; si no controla stock, sonido de error. */
+export function decidirAlternarStock(elegido: { controlaStockEfectivo: boolean } | undefined): 'alternar' | 'error' | 'nada' {
+  if (elegido === undefined) return 'nada'
+  return elegido.controlaStockEfectivo ? 'alternar' : 'error'
+}

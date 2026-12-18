@@ -12,6 +12,8 @@ export interface EstadoStockGlobal {
   cargar(): Promise<boolean>
   /** Alias de `cargar`, para llamarlo después de guardar los flags. */
   releer(): Promise<boolean>
+  /** Fija el valor recién guardado, sin pedir nada; la relectura posterior lo confirma. */
+  fijar(valor: boolean): void
 }
 
 /** `valores.stock_control_global` de la sección de flags: solo `true` activa. */
@@ -45,6 +47,11 @@ export function crearEstadoStockGlobal(leer: () => Promise<{ flags: { valores: R
     },
     cargar,
     releer: cargar,
+    fijar(valor: boolean) {
+      ++ultimo
+      e.activo = valor
+      e.cargado = true
+    },
   }
 }
 

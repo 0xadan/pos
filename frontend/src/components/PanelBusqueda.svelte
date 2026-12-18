@@ -176,7 +176,7 @@
             onmousedown={retenerFoco}
             onclick={onAlternarStock}
             class="flex h-[3.15em] shrink-0 items-center gap-[0.45em] rounded-[8px] border px-[0.9em] text-[0.875em] font-semibold text-tinta {verStock
-              ? 'border-[#C9C5BB] bg-suave shadow-[inset_0_2px_4px_rgba(27,29,31,0.15)]'
+              ? 'border-borde-fuerte bg-suave shadow-[inset_0_2px_4px_rgba(27,29,31,0.15)]'
               : 'border-borde bg-superficie hover:bg-suave'}"
           >Stock <kbd>Alt+S</kbd></button>
         {/if}

@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
-  MS_HUMANO,
   ORIGEN,
   PIN_E2E,
   abrirEmparejada,
@@ -158,7 +157,7 @@ async function vender(page: Page, codigo: string): Promise<void> {
   await limpiarTicketSiExiste(page)
   await escanearConLector(page, codigo)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-  await page.waitForTimeout(MS_HUMANO)
+  await expect(page.getByTestId('ticket-total')).toHaveText(/\d/)
   await page.keyboard.press(' ')
   await expect(dialogoCobro(page)).toBeVisible()
   await elegirMedio(page, 'EFECTIVO')
@@ -404,9 +403,9 @@ test('stock: 409 stock_cambio relee el stock y no reintenta solo', async ({ page
   })
   await modal.getByTestId('ajustar-stock-confirmar').click()
   await expect(modal.getByTestId('ajustar-stock-aviso')).toContainText('El stock cambió')
-  await page.waitForTimeout(1000)
-  expect(claves).toHaveLength(1)
+  // La relectura del stock llega después del aviso: con ella ya pasó el momento de un reintento automático.
   await expect(modal.getByTestId('ajustar-stock-actual')).toHaveText('9 unidades')
+  expect(claves).toHaveLength(1)
   await modal.getByTestId('ajustar-stock-confirmar').click()
   await expect(modal).toHaveCount(0)
   expect(claves).toHaveLength(2)

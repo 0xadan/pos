@@ -56,3 +56,15 @@ describe('estado del control global', () => {
     expect(s.activo).toBe(true)
   })
 })
+
+describe('fijar', () => {
+  it('tras apagar y guardar, si la relectura falla queda el valor guardado', async () => {
+    const leer = vi.fn().mockResolvedValueOnce(conf(true)).mockRejectedValueOnce(new Error('x'))
+    const s = crearEstadoStockGlobal(leer)
+    await s.cargar()
+    expect(s.activo).toBe(true)
+    s.fijar(false)
+    await s.releer()
+    expect(s.activo).toBe(false)
+  })
+})

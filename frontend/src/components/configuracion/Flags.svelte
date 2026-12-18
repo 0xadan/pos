@@ -155,6 +155,7 @@
       if (estado !== '') {
         b = inicial()
         // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
+        if (editables.has('stock_control_global')) stockGlobal.fijar(b.stock_control_global)
         void stockGlobal.releer()
       }
     } catch (e) {

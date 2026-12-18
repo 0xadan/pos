@@ -1,6 +1,7 @@
 // Flujo del modal «Ajustar stock» (RF-19, RN-05, T-PC6-04), sin DOM para probarlo: valida, manda un solo pedido
 // por vez (doble clic = un POST), ubica los errores bajo su campo o en el aviso rojo y, ante `stock_cambio`, relee
 // el producto y usa una clave nueva en el próximo intento. Nunca reintenta solo.
+import { ErrorApi } from '../lib/api'
 import { errorAjuste, nuevaClaveSolicitud, type AjusteStock, type ClienteStock } from '../lib/stockApi'
 import { validarAjuste } from '../lib/stock'
 
@@ -41,6 +42,14 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
   let clave = claveNueva()
   // Sin esperar a Svelte: dos clics seguidos no pueden pasar los dos.
   let enCurso = false
+  // Tras un error, si el Dueño cambia stock o motivo es otro pedido: clave nueva (la misma clave con otros datos da 409).
+  let editadoTrasError = false
+  function editar(): void {
+    if (editadoTrasError) {
+      clave = claveNueva()
+      editadoTrasError = false
+    }
+  }
 
   async function confirmar(): Promise<AjusteStock | null> {
     if (enCurso) return null
@@ -65,12 +74,19 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
       if (r.donde === 'stock') s.errorStock = r.texto
       else if (r.donde === 'motivo') s.errorMotivo = r.texto
       else s.aviso = r.texto
+      editadoTrasError = true
+      if (err instanceof ErrorApi && err.codigo === 'solicitud_repetida') {
+        // Sin reintento automático: el próximo intento del Dueño lleva clave nueva.
+        clave = claveNueva()
+        editadoTrasError = false
+      }
       if (r.releer) {
         clave = claveNueva()
+        editadoTrasError = false
         try {
           s.stockActual = await e.releerStock()
         } catch {
-          // Sin el stock nuevo se conserva el aviso; el próximo intento volverá a fallar con `stock_cambio`.
+          s.aviso = 'No pude actualizar el stock. Revisá la conexión y probá de nuevo.'
         }
       }
       return null
@@ -88,6 +104,7 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
       return s.entrada
     },
     set entrada(v: string) {
+      editar()
       s.entrada = v
       s.errorStock = null
     },
@@ -95,6 +112,7 @@ export function crearFlujoAjuste(e: EntradaAjuste): FlujoAjuste {
       return s.motivo
     },
     set motivo(v: string) {
+      editar()
       s.motivo = v
       s.errorMotivo = null
     },

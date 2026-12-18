@@ -17,7 +17,7 @@
     /** Control de stock global (RF-19, RN-05): apagado, la columna de capital parado no sale. */
     controlStock?: boolean
   }
-  let { estado, grupo, onGrupo, onReintentar, onCargarComisiones, controlStock = true }: Props = $props()
+  let { estado, grupo, onGrupo, onReintentar, onCargarComisiones, controlStock = false }: Props = $props()
 
   const mapa = $derived(estado.tipo === 'listo' ? estado.mapa : null)
   const grupos = $derived(gruposMapa(mapa?.productos ?? []))
