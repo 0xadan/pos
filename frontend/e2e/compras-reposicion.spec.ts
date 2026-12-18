@@ -274,6 +274,34 @@ test('HU-14: «Incluir último costo» muestra el total estimado y el texto y el
   await expect(page.getByTestId('pedido-costo')).toHaveCount(0)
 })
 
+// H19 (AUDITORIA-PC-6): tildar «Incluir último costo» y tocar «Enviar pedido» enseguida no puede perder los costos.
+for (const esperaMs of [0, 700]) {
+test(`HU-14: «Enviar pedido» a los ${esperaMs} ms de tildar «Incluir último costo» espera al guardado y envía con costos`, async ({ page }) => {
+  test.setTimeout(180_000)
+  await entrar(page)
+  const d = await prepararDatos(page)
+  await armar(page, d)
+
+  // El guardado tarda: «Enviar pedido» tiene que esperarlo.
+  await page.route(/\/api\/pedidos\/\d+$/, async (ruta) => {
+    if (ruta.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 1200))
+    await ruta.continue()
+  })
+  await page.getByLabel('Incluir último costo').check()
+  await page.waitForTimeout(esperaMs) // 0: el guardado aún no salió; 700: salió y todavía no volvió
+  await page.getByRole('button', { name: 'Enviar pedido' }).click()
+  const modal = page.getByTestId('modal-enviar-pedido')
+  await expect(modal.getByTestId('enviar-vista-previa')).toContainText('Total estimado: $90.600', { timeout: 10_000 })
+  const emergente = page.waitForEvent('popup')
+  await modal.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
+  const wa = await emergente
+  await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
+  expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$3.300')
+  await wa.close()
+  await expect(page.getByTestId('pedido-texto-enviado')).toContainText('$3.300')
+})
+}
+
 // CP-70: proveedor sin teléfono válido.
 test('CP-70: sin teléfono «Sin teléfono» queda apagado, «Copiar texto» sirve y «Marcar como enviado» no abre ningún enlace', async ({ page }) => {
   test.setTimeout(180_000)

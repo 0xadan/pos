@@ -15,10 +15,15 @@ Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carr
 - `make lint` y `make test` verdes. Revisaron pagos y alcance: sin bloqueantes ni importantes. Revisores: alcance, pagos.
 - (Un fallo suelto de `TestCajaCierre_ReinicioConOutboxPendiente` bajo carga con `go test ./...` en paralelo; pasa aislado.)
 
+## Iteración 3 (2026-12-18)
+- H19: NO se reproduce. Dos e2e nuevas en `compras-reposicion.spec.ts` (Enviar a los 0 y 700 ms de tildar «Incluir último costo», con el PUT demorado 1,2 s) pasan sin tocar código: `pedirEnvio` ya espera `guardado.vaciar()`. Quedan como regresión. Pasaron las 12 de la spec.
+- H13–H18, H20–H26 pasados a `docs/ideas.md` (sección «Cierre completo de PC-6 con pantallas»).
+- Revisores: ninguno (solo prueba e2e y docs; sin código de producto).
+
 ## Falta (una cosa por iteración)
 1. ~~H11~~ HECHO (rama `corregir/PC-6-H11`, ver abajo). Detalle original: (IMPORTANTE, riesgo alto): `POST /api/clientes/{id}/pagos` tiene que exigir `clave_solicitud` (400 si falta); actualizar `clientes_test.go:124`, `fallas_restaurar_test.go:67`, ADR 0062 punto 7 y `CLAUDE.md` (línea de idempotencia de cobro de cuenta). Con `corregir` + revisor-pagos/revisor-dinero.
-2. H13–H18 menores: a `docs/ideas.md` (H17: PARA-EL-DUENO con PC-6, índice de ADR 0069 y 0077).
-3. H19 (IMPORTANTE, pantalla): «Enviar pedido» tiene que esperar a que termine de guardarse «Incluir último costo» (prueba e2e/Vitest que falle primero). H20–H26 a `docs/ideas.md`.
+2. ~~H13–H18 menores~~ HECHO: H13–H18: a `docs/ideas.md` (H17: PARA-EL-DUENO con PC-6, índice de ADR 0069 y 0077).
+3. ~~H19~~ HECHO (no se reproduce; e2e de regresión). Original: H19 (IMPORTANTE, pantalla): «Enviar pedido» tiene que esperar a que termine de guardarse «Incluir último costo» (prueba e2e/Vitest que falle primero). H20–H26 a `docs/ideas.md`.
 4. `revisor-rendimiento` (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».
 5. `make test-e2e` entera (una corrida, sin otro `make dev`), `make test`, `make lint` al final.
 6. Escribir «Cierre completo de PC-6 con pantallas» en `CIERRE-PC-6.md` (modelo: CIERRE-PC-5), Dueño delegado, `carril.sh integrar cierre/PC-6-final`, `cola.py terminar CIERRE-PC-6`. Sin tag mientras no haya CI.
