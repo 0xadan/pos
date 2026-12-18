@@ -44,6 +44,7 @@ import {
   esperarLetra,
   escanearConLector,
   ingresarPin,
+  irAGestion,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tituloCaja,
@@ -475,3 +476,32 @@ test('operador-cajero: CP-02 alta rápida del Cajero sin campo de costo y con co
   }
 })
 
+
+// RN-21, RF-21 (H16 de la auditoría de PC-4): un Cajero que fija el límite de fiado desde el modal de cliente
+// recibe la ventana del PIN del Dueño y el cliente se crea con ese PIN.
+test('operador-cajero: H16 alta de cliente con límite de fiado del Cajero pide el PIN del Dueño en pantalla', async ({ page }) => {
+  await prepararCaja(page)
+  const cajero = await crearCajero(page)
+  const nombre = `Cliente Limite ${letrasAlAzar(6)}`
+  try {
+    await recargarComo(page, cajero)
+    await irAGestion(page, 'Clientes')
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
+    const alta = page.getByRole('dialog', { name: 'Nuevo cliente' })
+    await alta.getByLabel('Nombre').fill(nombre)
+    await alta.getByLabel('Límite de fiado').fill('5000')
+    const crear = (r: { url(): string; request(): { method(): string } }) => r.url().endsWith('/api/clientes') && r.request().method() === 'POST'
+    const primera = page.waitForResponse(crear)
+    await alta.getByRole('button', { name: 'Guardar cliente' }).click()
+    expect((await primera).status()).toBe(409)
+    await expect(ventanaPin(page)).toBeVisible()
+    const segunda = page.waitForResponse(crear)
+    await ingresarPin(page, PIN_E2E)
+    expect((await segunda).status()).toBe(201)
+    await expect(alta).toHaveCount(0)
+    await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toBeVisible()
+  } finally {
+    await restaurarDueno(page)
+    await bajaCajero(page, cajero)
+  }
+})

@@ -31,3 +31,36 @@ EXPLAIN (base migrada): `ListarDeudores` usa `cliente_activo_nombre` + `movimien
 - [MENOR] M4: sigue sin medirse el RSS del binario real con 4.000 productos y un ticket de 50 ítems (cota del proceso de prueba: 32 MB), los COMMIT con `synchronous=FULL` en HDD, el reposo con Drive conectado y el tamaño del build del frontend (PC-4 se cerró en modo backend). Medir en la validación final en la PC del local.
 
 Medido sin problemas: arranque 244 ms; reposo 26 MB (PC-3: 25 MB).
+
+## Pasada completa con pantallas (2026-12-18)
+
+Rama `cierre/PC-4`, `80f8614d`. Máquina de desarrollo (Ryzen 5 5500U, SSD), `taskset -c 0` (1 núcleo), **sin carga ajena** (load average 0,1 a 1,3; la medición de 2026-12-15 estaba cargada, por eso los absolutos de hoy son menores). Pruebas y harness en una copia en `$TMPDIR` (el repo no se tocó): `nuevoEntornoCobro` real con 4.000 productos y códigos sembrados por SQL, y el binario real (`CGO_ENABLED=0`, `-s -w`, interfaz embebida) con adaptadores falsos, base migrada con 4.006 productos y 4.000 códigos, sin `ANALYZE`. No reemplaza la medición en la PC del local (HDD, CPU de entrada).
+
+| medida | valor | presupuesto | cómo se midió |
+|---|---|---|---|
+| Escaneo completo (`EscanearCodigo`), 4.000 productos, tickets de 1 a 50 ítems | mediana 7,5 ms (p90 8,1, máx 27,6) (15 ms el 15/12, con carga) | < 300 ms | harness, 400 escaneos |
+| ídem por HTTP (`POST /api/caja/ticket/escanear`), 250 escaneos | mediana 8,9 ms (p90 9,8, máx 16,5) | < 300 ms | binario real, 5 tickets de 50 |
+| Cobro en efectivo de un ticket de 50 ítems | 8,9 ms en el servicio; 9 a 11,4 ms por HTTP (5 tickets) | < 300 ms | ídem |
+| Búsqueda backend por nombre («yerba mate») / «cafe arcor» | 15,4 / 14,6 ms (5 y 4,6 a 6 el 15/12) | < 50 ms | `BenchmarkBuscarProductos_RNF01` con 4.000/5.000 (el archivo siembra 2.000/2.500; lo subí en la copia), 100x, 2 corridas |
+| ídem artículo «779» (coinciden los 5.000 códigos) | 14,3 a 20,0 ms (30 el 15/12) | < 50 ms | ídem |
+| **R1** ídem artículo «7» (un dígito) | **13,0 ms** en las 2 corridas (30 a 45 el 15/12) | < 50 ms | ídem |
+| ídem referencia «1» / «7» | 8,9 a 10,0 / 0,15 ms | < 50 ms | ídem |
+| Búsqueda tolerante (de fábrica): «yerva mate» / «galetitas arcor» / «7» | 15,6 / 12,2 a 14,3 / 13,1 a 14,3 ms | < 50 ms | `BenchmarkBusquedaTolerante_RNF01`, 4.000/5.000, 100x |
+| Búsqueda por HTTP, 3 textos (20 KB de respuesta con 4.006 productos) | 17 a 24 ms | < 50 ms | binario real, `GET /api/caja/busqueda`, 6 pedidos por texto |
+| **R2** `ListarDeudores`, 200 deudores x 40 movimientos (8.000 filas) | mediana 51 ms (máx 57) (61 el 15/12) | < 300 ms | `Servicio.ListarDeudores(orden=antiguedad)`, 1 núcleo, 15 corridas |
+| **R2** ídem 1.000 deudores x 100 movimientos (100.000 filas) | **mediana 484 ms (máx 495)** (872 el 15/12) | < 300 ms | ídem; lineal (~4,8 µs por movimiento; llega a 300 ms cerca de 62.000 filas) |
+| Arranque (proceso a `/salud`), base ya migrada con 4.006 productos | 85 a 105 ms | pocos segundos | binario real, 1 núcleo, `curl` cada 10 ms |
+| Arranque con base nueva (migraciones 0001 en adelante, la primera vez) | 0,8 s | pocos segundos | ídem, incluye clave de datos y migraciones |
+| RSS en reposo con 4.006 productos (tras arrancar y precalentar) | 32,2 MB (HWM 32,2) (26,1 el 15/12 con base vacía) | <= 100 MB | `/proc/<pid>/status` del binario real |
+| RSS tras búsquedas, 150 a 250 escaneos, 50 ítems y 1 cobro de 50 ítems | 34,7 a 36,3 MB (HWM 36,5) | <= 100 MB | ídem |
+| **Pico de RSS al emparejar un dispositivo con el PIN (Argon2id) y abrir el turno** | **HWM 71,7 MB** (una corrida con 250 escaneos, 5 cobros y emparejar + apertura); emparejar solo suma 20 MB (35 a 55,7 MB) y no baja en 30 s | <= 100 MB | ídem; margen 1,4x |
+| CPU en reposo (caja abierta, nada pendiente) | 4 ticks en 30 s | sin trabajo ocioso | `/proc/<pid>/stat` |
+| Tamaño del build | `frontend/dist` 3,78 MB (JS 1,67 MB, 476 KB comprimido; letras de carteles 2,4 MB de TTF; Inter 48 KB); binario 24,8 MB; `pnpm build` 5,6 s | sin presupuesto | `pnpm build`, `du`, `go build` |
+
+### Contra la medición del 2026-12-15
+- Sin BLOQUEANTES: ningún presupuesto de RNF-01 ni RNF-02 se incumple en el camino de caja. Todo mejora o queda igual (la máquina estaba cargada el 15/12; el código del escaneo y la búsqueda no cambió de forma relevante).
+- R1 (I1): **cerrado de hecho**. Búsqueda por artículo «7» en 13 ms contra 30 a 45 ms; peor caso medido 20 ms (margen 2,5x). Con una CPU 2x más lenta sigue bajo 50 ms. Sin cambios de código en PC-4: lo que cambió es la carga de la máquina más el trabajo de PC-5 y PC-6 en la búsqueda; si el local da más de 25 ms en el peor caso, reabrir.
+- R2 (I2): **sigue abierto**, `ListarDeudores` no se paginó ni se acumula en SQL. Con 8.000 filas (200 deudores) 51 ms; con 100.000 filas 484 ms, sobre los 300 ms de este chequeo, y en HDD en frío será peor. Es el listado de la pantalla de deudores, no el camino de caja, y 100.000 movimientos corresponden a muchos años de fiado de más de 1.000 clientes: IMPORTANTE, no bloqueante. Remedio posible: acumular los tramos en SQL o paginar.
+- [IMPORTANTE] N1 (nuevo): el pico de RSS del backend llegó a 71,7 MB al emparejar un dispositivo (verificación del PIN con Argon2id) y abrir el turno, con la base de 4.000 productos; el reposo es 32 MB y el ticket de 50 ítems suma menos de 4 MB. Sigue bajo los 100 MB de RNF-02 pero con margen de 1,4x (menos del doble), y Go no devuelve el pico enseguida (RSS 55,7 MB 30 s después). Pasa pocas veces (emparejar, PIN del Dueño); vigilar si se suman más verificaciones en paralelo o parámetros de Argon2 mayores (`ParametrosFrase`, 64 MiB). Medir el pico en la PC real.
+- [MENOR] M1 a M3 de la medición anterior (ofertas por escaneo, SCAN de `log_auditoria`, `json_extract` sobre `outbox`): sin cambios, no se volvieron a medir. M2 ya tiene el índice `log_auditoria(fecha_hora)` en la lista de PC-6.
+- [MENOR] M4 (parcial): ya está medido el RSS del binario real con 4.000 productos y un ticket de 50 ítems, el arranque y el tamaño del build. Sigue sin medirse: `COMMIT` con `synchronous=FULL` en HDD, el reposo con Drive conectado y el comportamiento de las pantallas (renderizado de listas largas y trabajo por tecla en el navegador, que no se midió en esta pasada). Todo eso, en la validación final en la PC del local.

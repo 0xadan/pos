@@ -8,6 +8,8 @@
   import { indicacionPlazo, MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
+  import { esErrorDePin } from '../../lib/ventanaPin'
+  import ModalPIN from '../configuracion/ModalPIN.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
 
   interface Props {
@@ -34,13 +36,15 @@
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let campoNombre = $state<HTMLInputElement>()
+  // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el pedido queda guardado y se reenvía con él.
+  let pedidoConPin = $state.raw<((pin: string) => Promise<unknown>) | null>(null)
 
   function mensaje(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
     return MENSAJE_GENERICO
   }
 
-  async function ejecutar(accion: () => Promise<unknown>): Promise<void> {
+  async function ejecutar(accion: () => Promise<unknown>, conPin?: (pin: string) => Promise<unknown>): Promise<void> {
     if (ocupado) return
     ocupado = true
     error = null
@@ -48,6 +52,10 @@
       await accion()
       alGuardar()
     } catch (e) {
+      if (conPin !== undefined && e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+        pedidoConPin = conPin
+        return
+      }
       const m = mensaje(e)
       if (m === MENSAJE_PLAZO) errorPlazo = m
       else error = m
@@ -98,15 +106,21 @@
     }
     const tel = telefono.trim() === '' ? null : telefono.trim()
     const doc = docNro.trim() === '' ? null : docNro.trim()
-    void ejecutar(() =>
+    const pedido = (pin?: string) =>
       editando === null
-        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, limiteCentavos, saldoInicialCentavos, plazoDias: pz.valor })
-        : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos, plazoDias: pz.valor }),
-    )
+        ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, limiteCentavos, saldoInicialCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
+        : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
+    void ejecutar(() => pedido(), (pin) => pedido(pin))
+  }
+
+  function alTerminarPin(r: { hecho: boolean; error?: unknown }): void {
+    pedidoConPin = null
+    if (r.hecho) alGuardar()
+    else if (r.error !== undefined) error = mensaje(r.error)
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented) {
+    if (ev.key === 'Escape' && !ev.defaultPrevented && pedidoConPin === null) {
       ev.preventDefault()
       if (!ocupado) alCerrar()
     }
@@ -186,3 +200,7 @@
     <button type="submit" form="form-cliente" class="boton-primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cliente'}</button>
   {/snippet}
 </MarcoModal>
+
+{#if pedidoConPin !== null}
+  <ModalPIN accion={pedidoConPin} alTerminar={alTerminarPin} motivo={{ para: 'Para cambiar', que: 'el límite de fiado' }} />
+{/if}
