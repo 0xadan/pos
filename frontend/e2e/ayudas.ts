@@ -842,9 +842,11 @@ export function seccionDeRegion(region: string): SeccionConfiguracionE2E {
   return s.id
 }
 
-/** Desde la caja: menú Gestión → Configuración y, si se pide, una sección. */
+/** Desde la caja (menú Gestión) o desde Gestión (barra lateral): Configuración y, si se pide, una sección. */
 export async function irAConfiguracion(page: Page, seccion?: SeccionConfiguracionE2E | string): Promise<void> {
-  await irAGestion(page, 'Configuración')
+  // Ya en Gestión (segunda sección de una misma prueba) se entra por la barra lateral.
+  if (await page.getByTestId('barra-gestion').isVisible()) await page.getByTestId('nav-gestion-configuracion').click()
+  else await irAGestion(page, 'Configuración')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true, level: 1 })).toBeVisible()
   if (seccion !== undefined) await irASeccionConfiguracion(page, seccion)
 }

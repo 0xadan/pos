@@ -24,7 +24,7 @@ test('asistente: pantalla propia de Gestión', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('#/asistente')
   await expect(page.getByRole('heading', { name: 'Asistente', level: 1 })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Asistente' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Asistente', exact: true })).toBeVisible()
 })
 
 test('Alt+Z sigue abriendo el informe de ventas como modal en la caja', async ({ page }) => {

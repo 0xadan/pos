@@ -71,7 +71,14 @@ async function seccion(page: Page, nombre: string): Promise<SeccionE2E> {
 
 // T-DIS-06: una sección por vez; se entra a la que muestra la región.
 async function irAConfiguracion(page: Page, regionNombre: string): Promise<void> {
-  await irAConfiguracionGestion(page, seccionDeRegion(regionNombre))
+  // Vale el nombre de la región o el id de la sección (las secciones nuevas de T-DIS-10 se piden por id).
+  let seccion: string
+  try {
+    seccion = seccionDeRegion(regionNombre)
+  } catch {
+    seccion = regionNombre
+  }
+  await irAConfiguracionGestion(page, seccion)
 }
 
 const region = (page: Page, nombre: string) => page.getByRole('region', { name: nombre, exact: true })
@@ -194,13 +201,13 @@ test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambio
     ['cuentas-de-cobro', 'politica_facturacion', 'PC-3'],
     ['balanza', 'balanza_serie_enabled', 'PC-4'],
   ]) {
-    await irAConfiguracion(page, seccion)
+    await irAConfiguracionGestion(page, seccion)
     const fila = page.getByTestId(`flag-${clave}`)
     await expect(fila).toContainText(etapa)
     // T-DIS-06 (boceto ConfigOpciones): solo lectura, el valor como texto y sin campo.
     await expect(fila.locator('input, select, textarea')).toHaveCount(0)
   }
-  await irAConfiguracion(page, 'fiado')
+  await irAConfiguracionGestion(page, 'fiado')
   const op = region(page, 'Fiado')
   await expect(op.getByTestId('flag-fiado_enabled').getByRole('checkbox')).toBeEnabled()
   await guardarSinCambios(page, op)

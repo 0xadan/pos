@@ -99,7 +99,7 @@ test.afterEach(async ({ page }) => {
 
 async function abrirAsistente(page: Page): Promise<Locator> {
   await page.goto('#/asistente')
-  const m = page.getByRole('region', { name: 'Asistente' })
+  const m = page.getByRole('region', { name: 'Asistente', exact: true })
   await expect(m).toBeVisible()
   return m
 }
@@ -192,9 +192,12 @@ test('CP-55 RF-82: sin conexión con la IA el aviso es ámbar, la pregunta vuelv
   await expect(aviso).toHaveText(/No me pude conectar con la IA\. Revisá internet; la caja sigue funcionando igual\./)
   await expect(aviso).toHaveAttribute('data-tono', 'ambar')
   await expect(m.getByTestId('asistente-campo')).toHaveValue('¿Qué fue lo más vendido esta semana?')
+  // En Gestión, con el foco en el campo, el primer Esc lo suelta y el segundo vuelve a la caja.
+  await page.keyboard.press('Escape')
+  await expect(m.getByTestId('asistente-campo')).not.toBeFocused()
   await page.keyboard.press('Escape')
   await expect(m).toHaveCount(0)
-  await hayVentas(page) // cobra de verdad en efectivo con el modal cerrado
+  await hayVentas(page) // cobra de verdad en efectivo, ya en la caja
 })
 
 test('RN-15 RF-82: la ráfaga del lector no escribe en el campo, no toca el ticket y suena el tono de error', async ({ page }) => {

@@ -162,14 +162,14 @@ test('capturas del Asistente (24 estados del dibujo)', async ({ page }) => {
   }
   const abrir = async (): Promise<Locator> => {
     await page.goto('#/asistente')
-    const m = page.getByRole('region', { name: 'Asistente' })
+    const m = page.getByRole('region', { name: 'Asistente', exact: true })
     await expect(m).toBeVisible()
     await expect(m.getByTestId('asistente-vacio').or(m.getByTestId('asistente-nodisponible'))).toBeVisible()
     return m
   }
   const cerrar = async () => {
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('region', { name: 'Asistente' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Asistente', exact: true })).toHaveCount(0)
   }
   const preguntar = async (m: Locator, q: string) => {
     await m.getByTestId('asistente-campo').fill(q)

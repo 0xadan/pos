@@ -87,7 +87,7 @@ async function entrarComoDueno(page: Page): Promise<void> {
 
 async function abrirAsistente(page: Page): Promise<Locator> {
   await page.goto('#/asistente')
-  const m = page.getByRole('region', { name: 'Asistente' })
+  const m = page.getByRole('region', { name: 'Asistente', exact: true })
   await expect(m).toBeVisible()
   return m
 }
