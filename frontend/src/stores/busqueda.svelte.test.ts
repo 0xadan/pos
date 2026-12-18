@@ -57,6 +57,8 @@ function fila(productoId: number, nombre: string, parcial: Partial<FilaBusqueda>
     precioPackCentavos: null,
     rubroNombre: 'Almacén',
     categoriaNombre: 'General',
+    controlaStockEfectivo: false,
+    stockMilesimas: null,
     ...parcial,
   }
 }

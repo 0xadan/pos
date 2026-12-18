@@ -21,7 +21,7 @@ import type { FichaProveedor } from './proveedores'
 import type { ResumenPedido } from './reposicionApi'
 
 const ficha = (id: number, o: Partial<FichaProveedor> = {}): FichaProveedor => ({
-  id, nombre: `P${id}`, activo: true, cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null, ...o,
+  id, nombre: `P${id}`, activo: true, cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null, costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0, ...o,
 })
 const resumen = (id: number, proveedorId: number, o: Partial<ResumenPedido> = {}): ResumenPedido => ({
   id, proveedorId, proveedorNombre: `P${proveedorId}`, telefonoValido: true, usuarioId: 1, usuarioNombre: 'D', estado: 'ENVIADO',

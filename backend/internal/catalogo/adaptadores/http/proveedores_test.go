@@ -7,6 +7,7 @@
 package http_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -178,5 +179,138 @@ func TestAPI_ProductoConProveedor_Resolucion2(t *testing.T) {
 	otra["proveedor_id"] = nil
 	if g := a.pedir("POST", "/api/productos", otra).quiere(t, 201).objeto(t); g["proveedor_id"] != nil {
 		t.Errorf("sin proveedor = %v", g)
+	}
+}
+
+// RF-92 CP-75 (T-PC6-20): preferencia de impuestos en la API de proveedores.
+func TestAPIProveedorImpuestos(t *testing.T) {
+	a := nuevaAPI(t, true)
+
+	// Alta sin campos: valores por defecto en la salida (clientes de hoy).
+	p := a.pedir("POST", "/api/proveedores", sur()).quiere(t, http.StatusCreated).objeto(t)
+	if p["costo_sin_impuestos"] != false || num(t, p, "iva_pb") != 2100 || num(t, p, "otros_impuestos_pb") != 0 {
+		t.Errorf("alta sin campos = %v; quiero (false, 2100, 0)", p)
+	}
+	ruta := fmt.Sprintf("/api/proveedores/%d", id(t, p))
+	imp := ruta + "/impuestos"
+
+	// PUT .../impuestos y después GET precarga.
+	r := a.pedir("PUT", imp, map[string]any{"costo_sin_impuestos": true, "iva_pb": 1050, "otros_impuestos_pb": 300}).
+		quiere(t, 200).objeto(t)
+	if r["costo_sin_impuestos"] != true || num(t, r, "iva_pb") != 1050 || num(t, r, "otros_impuestos_pb") != 300 || r["nombre"] != "Distribuidora Sur" {
+		t.Errorf("PUT impuestos = %v; quiero el proveedor completo con (true, 1050, 300)", r)
+	}
+	quieroPref := func(m map[string]any) {
+		t.Helper()
+		if m["costo_sin_impuestos"] != true || num(t, m, "iva_pb") != 1050 || num(t, m, "otros_impuestos_pb") != 300 {
+			t.Errorf("preferencia = %v; quiero (true, 1050, 300)", m)
+		}
+	}
+	quieroPref(a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t))
+	l := a.pedir("GET", "/api/proveedores", nil).quiere(t, 200).lista(t)
+	if len(l) != 1 {
+		t.Fatalf("lista = %v", l)
+	}
+	quieroPref(l[0])
+
+	// El PUT de hoy (sin los campos) sigue andando y conserva la preferencia.
+	c := sur()
+	c["notas"] = "Pedidos hasta el lunes."
+	m := a.pedir("PUT", ruta, c).quiere(t, 200).objeto(t)
+	if m["notas"] != "Pedidos hasta el lunes." {
+		t.Errorf("PUT de hoy = %v", m)
+	}
+	quieroPref(m)
+
+	// PUT /api/proveedores/{id} con los tres campos los cambia; POST también los acepta.
+	c["costo_sin_impuestos"], c["iva_pb"], c["otros_impuestos_pb"] = false, 0, 0
+	m = a.pedir("PUT", ruta, c).quiere(t, 200).objeto(t)
+	if m["costo_sin_impuestos"] != false || num(t, m, "iva_pb") != 0 {
+		t.Errorf("PUT con campos = %v", m)
+	}
+	n := proveedor(map[string]any{"nombre": "Mayorista Norte"})
+	n["costo_sin_impuestos"], n["iva_pb"], n["otros_impuestos_pb"] = true, 2100, 300
+	alta := a.pedir("POST", "/api/proveedores", n).quiere(t, http.StatusCreated).objeto(t)
+	if alta["costo_sin_impuestos"] != true || num(t, alta, "otros_impuestos_pb") != 300 {
+		t.Errorf("POST con campos = %v", alta)
+	}
+
+	// Solo uno o dos de los tres → 400.
+	for nombre, extra := range map[string]map[string]any{
+		"solo iva_pb": {"iva_pb": 2100},
+		"solo costo":  {"costo_sin_impuestos": true},
+		"dos de tres": {"costo_sin_impuestos": true, "iva_pb": 2100},
+	} {
+		t.Run("PUT "+nombre, func(t *testing.T) {
+			cuerpo := sur()
+			for k, v := range extra {
+				cuerpo[k] = v
+			}
+			a.pedir("PUT", ruta, cuerpo).quiereMensaje(t, "Mandá los tres datos de impuestos juntos.")
+			a.pedir("POST", "/api/proveedores", cuerpo).quiereError(t, http.StatusBadRequest, "datos_invalidos")
+		})
+	}
+	// Valores inválidos en PUT/POST y en .../impuestos.
+	malo := sur()
+	malo["nombre"] = "Otro"
+	malo["costo_sin_impuestos"], malo["iva_pb"], malo["otros_impuestos_pb"] = true, 2700, 0
+	a.pedir("POST", "/api/proveedores", malo).quiereMensaje(t, "El IVA tiene que ser 21 %, 10,5 % o sin IVA.")
+	malo["iva_pb"], malo["otros_impuestos_pb"] = 2100, 10001
+	a.pedir("PUT", ruta, malo).quiereMensaje(t, "Los otros impuestos van de 0 a 100 %.")
+	a.pedir("PUT", imp, map[string]any{"costo_sin_impuestos": true, "iva_pb": 2700, "otros_impuestos_pb": 0}).
+		quiereMensaje(t, "El IVA tiene que ser 21 %, 10,5 % o sin IVA.")
+	a.pedir("PUT", imp, map[string]any{"costo_sin_impuestos": true, "iva_pb": 2100, "otros_impuestos_pb": 10001}).
+		quiereMensaje(t, "Los otros impuestos van de 0 a 100 %.")
+	// Los tres son obligatorios en .../impuestos; ni de más ni nulos.
+	for nombre, cuerpo := range map[string]any{
+		"falta uno":    map[string]any{"iva_pb": 2100, "otros_impuestos_pb": 0},
+		"campo de más": map[string]any{"costo_sin_impuestos": true, "iva_pb": 2100, "otros_impuestos_pb": 0, "x": 1},
+		"nulo":         map[string]any{"costo_sin_impuestos": nil, "iva_pb": 2100, "otros_impuestos_pb": 0},
+		"decimal":      map[string]any{"costo_sin_impuestos": true, "iva_pb": 10.5, "otros_impuestos_pb": 0},
+	} {
+		t.Run("impuestos "+nombre, func(t *testing.T) {
+			a.pedir("PUT", imp, cuerpo).quiereError(t, http.StatusBadRequest, "datos_invalidos")
+		})
+	}
+	// Proveedor inexistente.
+	a.pedir("PUT", "/api/proveedores/99999/impuestos", map[string]any{"costo_sin_impuestos": true, "iva_pb": 2100, "otros_impuestos_pb": 0}).
+		quiereError(t, http.StatusNotFound, "no_existe")
+	a.pedir("PUT", "/api/proveedores/cero/impuestos", map[string]any{"costo_sin_impuestos": true, "iva_pb": 2100, "otros_impuestos_pb": 0}).
+		quiereError(t, http.StatusBadRequest, "datos_invalidos")
+	// Sin auditoría, igual que el PUT de proveedor.
+	if n := a.contar("SELECT count(*) FROM log_auditoria"); n != 0 {
+		t.Errorf("auditoría = %d; quiero 0 (igual que PUT /api/proveedores/{id})", n)
+	}
+}
+
+// RF-92, cambio 5: los clientes que leen el GET (pago a proveedor `Y`, asistente)
+// siguen decodificando; un DTO con solo los campos de hoy ignora los tres nuevos.
+func TestAPIProveedor_ClientesDeHoyAceptanCamposNuevos(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.pedir("POST", "/api/proveedores", sur()).quiere(t, http.StatusCreated)
+	r := a.pedir("GET", "/api/proveedores", nil).quiere(t, 200)
+
+	var deHoy []struct {
+		ID         int64   `json:"id"`
+		Nombre     string  `json:"nombre"`
+		CUIT       *string `json:"cuit"`
+		Telefono   *string `json:"telefono"`
+		Contacto   *string `json:"contacto"`
+		DiasVisita *string `json:"dias_visita"`
+		Notas      *string `json:"notas"`
+		Activo     bool    `json:"activo"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &deHoy); err != nil || len(deHoy) != 1 || deHoy[0].Nombre != "Distribuidora Sur" || !deHoy[0].Activo {
+		t.Fatalf("DTO de hoy = %+v, %v", deHoy, err)
+	}
+	// Los tres campos nuevos están y con su tipo.
+	var crudo []map[string]json.RawMessage
+	if err := json.Unmarshal(r.cuerpo, &crudo); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb"} {
+		if _, ok := crudo[0][k]; !ok {
+			t.Errorf("falta %q en el GET", k)
+		}
 	}
 }

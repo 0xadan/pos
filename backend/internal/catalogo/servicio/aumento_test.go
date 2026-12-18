@@ -63,17 +63,17 @@ func nuevaTiendaAumento(t *testing.T) *tiendaAumento {
 		}
 	}
 	ta := &tiendaAumento{entorno: e, bebidas: cat.ID}
-	ta.coca = e.crear(normal("Coca-Cola 2,25 L", "Coca-Cola", cat.ID, 330_000, 200_000))
-	ta.sprite = e.crear(normal("Sprite 2,25 L", "Sprite", cat.ID, 305_000, 180_000))
-	ta.fanta = e.crear(normal("Fanta 2,25 L", "Fanta", cat.ID, 300_000, 0))
+	ta.coca = e.crearSinEtiqueta(normal("Coca-Cola 2,25 L", "Coca-Cola", cat.ID, 330_000, 200_000))
+	ta.sprite = e.crearSinEtiqueta(normal("Sprite 2,25 L", "Sprite", cat.ID, 305_000, 180_000))
+	ta.fanta = e.crearSinEtiqueta(normal("Fanta 2,25 L", "Fanta", cat.ID, 300_000, 0))
 	if err := e.svc.BajaProducto(ctx, ta.fanta.ID); err != nil {
 		t.Fatal(err)
 	}
-	ta.hielo = e.crear(dominio.DatosProducto{
+	ta.hielo = e.crearSinEtiqueta(dominio.DatosProducto{
 		Nombre: "Hielo suelto", CategoriaID: cat.ID, Tipo: dominio.TipoPrecioLibre,
 		CodigoGenerico: ptr("07"), MargenEstimadoPB: pb(3000),
 	})
-	ta.cocaZero = e.crear(normal("Coca-Cola Zero lata", "COCA-COLA", e.categoria("Almacén", "General"), 120_000, 0))
+	ta.cocaZero = e.crearSinEtiqueta(normal("Coca-Cola Zero lata", "COCA-COLA", e.categoria("Almacén", "General"), 120_000, 0))
 	// Pack de 6 Coca con precio propio: el aumento no lo toca, pero avisa.
 	if _, err := e.svc.AgregarCodigo(ctx, ta.coca.ID, "7790000000010",
 		dominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: centavos(1_800_000)}); err != nil {
@@ -262,7 +262,7 @@ func TestAumento_FiltrosEnY(t *testing.T) {
 func TestAumento_PesableRubroYProveedor(t *testing.T) {
 	ta := nuevaTiendaAumento(t)
 	ctx := conCaja(t)
-	jamon := ta.crear(ta.jamon()) // $12.000/kg, Fiambrería; el genérico 01 es libre
+	jamon := ta.crearSinEtiqueta(ta.jamon()) // $12.000/kg, Fiambrería; el genérico 01 es libre
 
 	v, err := ta.svc.PrevisualizarAumento(ctx, dominio.PedidoAumento{
 		Filtro: dominio.FiltroAumento{RubroID: ta.rubro("Fiambrería")}, Tipo: dominio.AumentoPorcentaje, ValorPB: 1000,
@@ -379,7 +379,7 @@ func TestAumento_FueraDeRangoRechazaElLote(t *testing.T) {
 	ta := nuevaTiendaAumento(t)
 	ctx := conCaja(t)
 	// $99.999.999 + 10% pasa de $100.000.000 (dinero.MaxImporteCentavos).
-	whisky := ta.crear(dominio.DatosProducto{
+	whisky := ta.crearSinEtiqueta(dominio.DatosProducto{
 		Nombre: "Whisky de colección", CategoriaID: ta.bebidas, Tipo: dominio.TipoNormal,
 		PrecioVentaCentavos: centavos(9_999_999_900),
 	})
@@ -403,7 +403,7 @@ func TestAumento_FueraDeRangoRechazaElLote(t *testing.T) {
 	if ta.contar("SELECT count(*) FROM historial_precio") != antesHist || ta.contar("SELECT count(*) FROM log_auditoria") != antesAud {
 		t.Error("historial o auditoría escritos con el lote rechazado")
 	}
-	if n := ta.contar("SELECT count(*) FROM cola_etiqueta"); n != 0 {
+	if n := ta.contar("SELECT count(*) FROM cola_etiqueta WHERE estado = 'PENDIENTE'"); n != 0 {
 		t.Errorf("%d etiquetas en cola; quiero 0", n)
 	}
 }
@@ -447,7 +447,7 @@ func TestAumento_SaltaFilasSinCambio(t *testing.T) {
 		}
 		var ps []dominio.Producto
 		for i, p := range precios {
-			ps = append(ps, ta.crear(dominio.DatosProducto{
+			ps = append(ps, ta.crearSinEtiqueta(dominio.DatosProducto{
 				Nombre: "Golosina " + string(rune('A'+i)), CategoriaID: cat.ID, Tipo: dominio.TipoNormal,
 				PrecioVentaCentavos: centavos(p),
 			}))

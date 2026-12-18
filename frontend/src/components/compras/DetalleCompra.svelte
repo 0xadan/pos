@@ -128,6 +128,9 @@
   {:else if !cerrarExito}
     <AvisoGestion tono="exito" texto="Compra guardada." testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
   {/if}
+  {#if guardada.avisoRecordar}
+    <AvisoGestion tono="aviso" texto={guardada.avisoRecordar} testid="aviso-recordar" />
+  {/if}
   <AvisoOfertasBajoPiso />
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
     <AvisoGestion tono="aviso" texto="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} />

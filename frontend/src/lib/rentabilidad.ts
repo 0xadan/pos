@@ -192,6 +192,8 @@ export interface FilaMapaVista {
   neta: Celda
   margen: string
   paso: number
+  /** Capital parado (RF-22, RN-17): `null` = «—»; «≈» si el costo es estimado. Solo se dibuja en Inmovilizado. */
+  capital: Celda | null
 }
 
 export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): FilaMapaVista {
@@ -204,6 +206,7 @@ export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): Fila
     neta: { texto: importeConSigno(p.netaCentavos), estimada: p.gananciaTipo === 'estimada' },
     margen: textoMargen(p.margenNetoPb, p.montoCentavos),
     paso: pasoBarraNeta(p.netaCentavos, maxNeta),
+    capital: p.capitalParadoCentavos === null || p.capitalParadoCentavos === undefined ? null : { texto: importeConSigno(p.capitalParadoCentavos), estimada: p.capitalEstimado === true },
   }
 }
 

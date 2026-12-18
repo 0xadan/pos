@@ -222,6 +222,20 @@ export async function limpiarTicketSiExiste(page: Page): Promise<void> {
 }
 
 /** Da de alta «Coca-Cola 2.25L» ($1.500, EAN_COCA) si no existe. T-PC1-10. */
+/**
+ * RF-13, CP-74: dar de alta un producto deja su etiqueta pendiente («Producto nuevo»).
+ * Las pruebas que cuentan lo que suma la cola parten de una cola sin la del producto,
+ * así que la descartan.
+ */
+export async function descartarEtiquetasPendientesDe(page: Page, nombre: string): Promise<void> {
+  const r = await page.request.get('/api/etiquetas?estado=PENDIENTE')
+  expect(r.status()).toBe(200)
+  for (const e of ((await r.json()) as Array<{ id: number; nombre: string }>).filter((x) => x.nombre === nombre)) {
+    const d = await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })
+    expect(d.status()).toBe(204)
+  }
+}
+
 export async function asegurarCocaCola(page: Page): Promise<void> {
   const catsRes = await page.request.get('/api/categorias')
   expect(catsRes.status()).toBe(200)

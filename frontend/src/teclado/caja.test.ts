@@ -508,6 +508,8 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'consultar_ventas',
         // T-PC1-20: cola de etiquetas Alt+E.
         'etiquetas',
+        // T-PC6-04: stock del artículo Alt+S (RF-19).
+        'stock_articulo',
       ].sort(),
     )
   })
@@ -546,8 +548,12 @@ describe('teclado caja: CP-25 en Búsqueda las letras escriben', () => {
       expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
     }
   })
-  it('Alt+S (stock, PC-6) es de Búsqueda pero no está disponible', () => {
-    expect(accionCaja(t('s', { alt: true }), BUSQUEDA)).toBe('no_disponible')
+  // RF-19, RN-15 (T-PC6-04): Alt+S es de Búsqueda y emite ver_stock; en Escaneo no hace nada.
+  it('Alt+S (stock) en Búsqueda emite ver_stock', () => {
+    expect(accionCaja(t('s', { alt: true }), BUSQUEDA)).toBe('ver_stock')
+  })
+  it('Alt+S fuera de Búsqueda no emite ver_stock', () => {
+    expect(accionCaja(t('s', { alt: true }), ESCANEO)).not.toBe('ver_stock')
   })
 })
 

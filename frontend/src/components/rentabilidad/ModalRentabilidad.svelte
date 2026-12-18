@@ -27,6 +27,7 @@
   import Pildoras from '../marco/Pildoras.svelte'
   import PildorasPeriodo from '../marco/PildorasPeriodo.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
+  import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import CuerpoMapa from './CuerpoMapa.svelte'
   import CuerpoRentabilidad from './CuerpoRentabilidad.svelte'
 
@@ -110,6 +111,7 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
     cargar()
+    if (!stockGlobal.cargado) void stockGlobal.cargar()
     return () => {
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -139,7 +141,7 @@
   </div>
   <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" data-testid="rent-vista-cuerpo">
     {#if vista === 'mapa'}
-      <CuerpoMapa estado={estadoMapa} {grupo} onGrupo={(g) => (grupo = g)} onReintentar={() => void cargaMapa.reintentar()} {onCargarComisiones} />
+      <CuerpoMapa estado={estadoMapa} {grupo} onGrupo={(g) => (grupo = g)} onReintentar={() => void cargaMapa.reintentar()} {onCargarComisiones} controlStock={stockGlobal.activo} />
     {:else}
       <CuerpoRentabilidad {estado} {vista} onReintentar={() => void carga.reintentar()} {onCargarComisiones} />
     {/if}
