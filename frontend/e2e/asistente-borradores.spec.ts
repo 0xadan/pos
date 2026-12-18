@@ -59,10 +59,11 @@ test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
   try {
     await abrirEmparejada(page)
+    // La base de la parte se comparte: caja-busqueda cuenta las yerbas de la semilla, así que este producto se da de baja al terminar.
+    if (productoYerbaId > 0) expect((await page.request.post(`/api/productos/${productoYerbaId}/baja`, { headers: { Origin: ORIGEN } })).status()).toBeLessThan(300)
+
     const r = await page.request.post('/api/ia/clave/borrar', con({ pin: PIN_E2E }))
     expect(r.status(), await r.text()).toBe(204)
-    // La base de la parte se comparte: caja-busqueda cuenta las yerbas de la semilla, así que este producto se da de baja al terminar.
-    if (productoYerbaId > 0) await page.request.post(`/api/productos/${productoYerbaId}/baja`, { headers: { Origin: ORIGEN } })
   } finally {
     await page.close()
   }

@@ -18,3 +18,10 @@ Las dos fallas de la corrida 1 eran de **aislamiento entre specs**, no del progr
 - `asistente-borradores` dejaba el producto «Yerba Playadito 1 kg» activo → `caja-busqueda` veía 4 yerbas en vez de 3. Ahora lo da de baja en `afterAll`.
 - `asistente-borradores` crea el proveedor «Distribuidora Asistente E2E» → el filtro «Distri» de `caja-cierre` (dos usos) elegía ese en vez de «Distribuidora Sur». Ahora filtra por «Distribuidora Sur».
 Cada par reproducía la falla antes y pasa después (`make test-e2e SPEC=…`).
+
+## Criterio de PC-6
+«Lista de reposición semanal generada en minutos»: la cubre T-PC6-02 (`RENDIMIENTO-PC-6.md`: 67–163 ms con 4.000 productos y 3 años de historia; pantalla en `e2e/compras-reposicion.spec.ts`).
+
+## Revisión F4 (ronda 1)
+- revisor-alcance: sin hallazgos (pidió la línea del criterio de PC-6, agregada).
+- revisor-pruebas: la baja del producto iba detrás de un `expect` y podía no correr; ahora va primero y comprueba su estado (corregido; las 3 specs juntas 43/0). `compras-listas.spec.ts` crea el mismo producto sin darlo de baja, pero corre después de `caja-busqueda` en el reparto alfabético: queda anotado como riesgo menor, sin tocar.
