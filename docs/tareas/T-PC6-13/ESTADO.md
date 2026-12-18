@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla diferida (T-PC5-04 «Quitar fondo» 403/429 y T-PC5-08 etiquetas nuevas) en `FRONTEND-PENDIENTE.md` |
+| Fase actual | F7 — cerrada |
+| Próximo paso | Ninguno |
 | Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-15) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc (rama); merge-base con main al cerrar 0efa0f4 |
 | Etapa | PC-6 |
@@ -31,3 +31,4 @@
 | 2026-12-16 | 7 revisores (claude) | F4 | Sin bloqueantes; 5 importantes corregidos o aceptados con motivo (`04-revision.md`). |
 | 2026-12-16 | documentador | F6 | CHANGELOG, ADR 0055/0056/0034/0039/0047, propuesta 0041, auditorías, FRONTEND-PENDIENTE. |
 | 2026-12-16 | Claude (carril c4) | F5 | Dos merges de main (T-PC6-16/T-PC6-01) con conflictos aditivos; migración 0047 → 0050 por `migraciones.py`. `make test` y `make lint` en verde (`05-verificacion.md`). |
+| 2026-12-17 | Claude (carril c3, motor claude) | F3–F7 pantalla | La pantalla ya estaba hecha en T-PC5-04 y T-PC5-08 (5 artboards cubiertos); sin código nuevo. `make test-frontend` verde (Vitest 5142, eslint, svelte-check) y e2e productos-foto + conciliacion-diseno 21/21. Se tilda. |
