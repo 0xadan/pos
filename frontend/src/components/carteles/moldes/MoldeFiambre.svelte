@@ -1,17 +1,17 @@
 <script lang="ts">
-  // Cartel de fiambrería para la hoja A4 (siempre vertical; 1 o 2 por hoja). Copia de los artboards
+  // Cartel de fiambrería para la hoja A4 (siempre vertical; 1, 2 o 4 por hoja; de a 4 es la hoja entera a la mitad). Copia de los artboards
   // FiambreA4 y FiambreA4x2 del lienzo: doble marco, guarda a cuadros, cinta, salame y queso, y el peso de cada
   // producto en una etiqueta colgante, con la letra de serifa. Los textos e importes salen de `Partes`
   // (RF-16, ADR 0068): la pantalla no calcula plata.
   import Dibujo from './Dibujo.svelte'
-  import { T, TS, cinta, corte, cuadros, marcoF, precio, queso, salame, tach, tag, type El } from './dibujo'
+  import { T, TS, cinta, con, corte, cuadros, marcoF, precio, queso, salame, tach, tag, type El } from './dibujo'
   import { TEXTOS_CARTEL, cantidadPesable, cantidadUnidad, datosCartel, importeConEspacio, lineaFiambre, type DatosCartel } from '../../../lib/cartelesTextos'
   import type { Partes, ProductoCartel } from '../../../lib/cartelesApi'
   import type { Destacar } from './dibujoA4'
 
   interface Props {
     partes: Partes
-    porHoja: 1 | 2
+    porHoja: 1 | 2 | 4
     /** Fiambrería siempre muestra el precio del combo y el ahorro: no cambia el dibujo aprobado. */
     destacar?: Destacar
   }
@@ -98,6 +98,12 @@
 
   const dibujo = $derived.by((): El[] => {
     if (porHoja === 2) return [...mitad(partes, 0), corte(4, 148.5, 206, 148.5), ...mitad(partes, 148.5)]
+    if (porHoja === 4) {
+      const uno = hojaCompleta(partes)
+      const els: El[] = []
+      for (let i = 0; i < 4; i++) els.push(...con(uno, `translate(${105 * (i % 2)} ${148.5 * Math.floor(i / 2)}) scale(0.5)`))
+      return [...els, corte(0, 148.5, 210, 148.5), corte(105, 0, 105, 297)]
+    }
     return hojaCompleta(partes)
   })
 </script>

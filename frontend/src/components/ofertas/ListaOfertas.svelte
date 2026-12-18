@@ -7,7 +7,7 @@
   import { crearClienteCarteles } from '../../lib/cartelesApi'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
-  import { alternar, conservar, enOrdenDeLista, textoElegidas } from '../../lib/ofertasSeleccion'
+  import { alternar, conservar, enOrdenDeLista, textoElegidas, TOPE_ELEGIDAS } from '../../lib/ofertasSeleccion'
   import { estadoVisible, filtrar, marca, subtitulo, textoAvisoPiso, textoMargenPb, type ChipOfertas } from '../../lib/ofertasVista'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { operador } from '../../stores/operador.svelte'
@@ -27,7 +27,7 @@
 
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5em_9.5em_11em_11em]'
   // Dueño: columna de casillas de 44 px y un botón más («Cartel») en la última.
-  const COLUMNAS_DUENO = 'grid-cols-[2.75em_minmax(0,1fr)_5em_9.5em_11em_17em]'
+  const COLUMNAS_DUENO = 'grid-cols-[2.75em_minmax(0,1fr)_4.5em_8.75em_8.75em_14.75em]'
 
   let ofertas = $state<Oferta[]>([])
   let cargado = $state(false)
@@ -117,7 +117,7 @@
   <Chips {opciones} elegido={chipVisible} onElegir={(c) => (chip = c)} etiqueta="Filtrar ofertas" testid="filtro-ofertas" />
 
   {#if esDueno && elegidas.length > 0}
-    <AvisoGestion tono="info" texto={textoElegidas(elegidas.length)} testid="ofertas-barra-seleccion" testidTexto="ofertas-elegidas" onCerrar={() => (elegidas = [])}>
+    <AvisoGestion tono="info" texto={textoElegidas(elegidas.length)} testid="ofertas-barra-seleccion" testidTexto="ofertas-elegidas" onCerrar={() => (elegidas = [])} sinIcono resto={elegidas.length >= TOPE_ELEGIDAS ? 'Máximo 20 ofertas.' : undefined}>
       {#snippet accion()}
         <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="imprimir-carteles" onclick={() => (enLote = true)}>Imprimir carteles</button>
       {/snippet}
@@ -130,21 +130,30 @@
     etiqueta="Ofertas"
     testid="tabla-ofertas"
     vacia={visibles.length === 0}
+    ajustada={esDueno}
   >
     {#each visibles as o (o.id)}
       {@const m = marca(o, ids)}
-      <FilaGestion {columnas} elegida={esDueno && elegidas.includes(o.id)} testid="oferta-fila" etiqueta={o.titulo} datos={{ 'data-id': String(o.id), 'data-estado': o.estado }} onElegir={() => irA(hrefGestion('ofertas', o.id))}>
+      <FilaGestion {columnas} elegida={esDueno && elegidas.includes(o.id)} testid="oferta-fila" etiqueta={o.titulo} ajustada={esDueno} datos={{ 'data-id': String(o.id), 'data-estado': o.estado }} onElegir={() => irA(hrefGestion('ofertas', o.id))}>
         {#if esDueno}
-          <span role="cell" class="celda-gestion flex items-center justify-center">
-            <input
-              type="checkbox"
-              class="size-[1.5em] cursor-pointer accent-tinta"
-              aria-label={`Elegir ${o.titulo}`}
-              data-testid="oferta-casilla"
-              checked={elegidas.includes(o.id)}
-              onclick={(ev) => ev.stopPropagation()}
-              onchange={() => (elegidas = alternar(elegidas, o.id))}
-            />
+          <!-- La celda entera (44 de ancho, todo el alto) elige la oferta y no abre la ficha. -->
+          <span role="cell" class="celda-gestion flex items-stretch self-stretch overflow-visible">
+            <div role="presentation" class="flex size-full items-center justify-center" onclick={(ev) => ev.stopPropagation()}>
+              <label class="flex size-[2.75em] cursor-pointer items-center justify-center">
+                <input
+                  type="checkbox"
+                  class="size-[1.5em] cursor-pointer accent-tinta disabled:cursor-default"
+                  aria-label={`Elegir ${o.titulo}`}
+                  data-testid="oferta-casilla"
+                  checked={elegidas.includes(o.id)}
+                  disabled={!elegidas.includes(o.id) && elegidas.length >= TOPE_ELEGIDAS}
+                  onchange={(ev) => {
+                    elegidas = alternar(elegidas, o.id)
+                    ev.currentTarget.checked = elegidas.includes(o.id)
+                  }}
+                />
+              </label>
+            </div>
           </span>
         {/if}
         <span role="cell" class="celda-gestion min-w-0 leading-[normal]">
@@ -157,17 +166,6 @@
         </span>
         <span role="cell" class="celda-gestion"><Insignia tono={tonoEstado(o)} texto={estadoVisible(o, ahora)} testid="oferta-estado" /></span>
         <span role="cell" class="celda-gestion flex justify-end gap-2">
-          {#if estadoVisible(o, ahora) === '✓ Vigente'}
-            <button
-              type="button"
-              class="boton-fila"
-              data-testid="oferta-publicar"
-              onclick={(ev) => {
-                ev.stopPropagation()
-                publicando = o.id
-              }}>Publicar</button
-            >
-          {/if}
           {#if esDueno}
             <button
               type="button"
@@ -177,6 +175,17 @@
                 ev.stopPropagation()
                 cartelDe = o.id
               }}>Cartel</button
+            >
+          {/if}
+          {#if estadoVisible(o, ahora) === '✓ Vigente'}
+            <button
+              type="button"
+              class="boton-fila"
+              data-testid="oferta-publicar"
+              onclick={(ev) => {
+                ev.stopPropagation()
+                publicando = o.id
+              }}>Publicar</button
             >
           {/if}
           <a

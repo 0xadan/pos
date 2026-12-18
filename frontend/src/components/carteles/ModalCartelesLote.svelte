@@ -13,7 +13,7 @@
   import type { ClienteCarteles, ImagenPdf, LoteCarteles, Partes } from '../../lib/cartelesApi'
   import { instalarLetrasPagina } from '../../lib/cartelesLetras'
   import { abrirVentanaPdf, descargarPdf, medidasDeSvg, mostrarPdf, svgAPng } from '../../lib/cartelesImprimir'
-  import { cargaConError, cartelesDelLote, clasificarErrorImprimir, MENSAJE_EN_COLA, PIE_VACIO, textoImprimirLote, textoTituloLote, type PieCartelEstado } from '../../lib/cartelesModal'
+  import { cargaConError, cartelesDelLote, clasificarErrorImprimir, MENSAJE_EN_COLA, mensajeLoteParcial, PIE_VACIO, textoImprimirLote, textoTituloLote, type PieCartelEstado } from '../../lib/cartelesModal'
   import { esEpson, guardarUltimoModelo, MEDIOS, mediosDisponibles, modeloInicial, nombreModelo, tamanoDestino, type Medio } from '../../lib/cartelesModelos'
 
   interface Props {
@@ -76,15 +76,17 @@
     ocupado = true
     estadoPie = PIE_VACIO
     let enCola = 0
+    let salieron = 0
     try {
       if (esEpson(medio)) {
         for (const { partes, modelo } of modelos) {
           const { png, error } = await imagenDe(partes, modelo)
           if (error !== null) {
-            estadoPie = { tipo: 'error', mensaje: error }
+            estadoPie = { tipo: 'error', mensaje: mensajeLoteParcial(salieron, modelos.length, error) }
             return
           }
           const c = await api.imprimir(png, { copias, ofertaId: partes.oferta_id, version: partes.version })
+          salieron++
           if (c.estado !== 'IMPRESA') enCola++
           guardarUltimoModelo(medio, partes.tipo, modelo)
         }
@@ -103,7 +105,7 @@
     } catch (e) {
       ventana?.close()
       const r = clasificarErrorImprimir(e)
-      estadoPie = { tipo: 'error', mensaje: r.mensaje }
+      estadoPie = { tipo: 'error', mensaje: mensajeLoteParcial(salieron, modelos.length, r.mensaje) }
       if (r.apagaImprimir) apagado = true
     } finally {
       actual = null
@@ -142,7 +144,7 @@
           type="button"
           tabindex="-1"
           data-testid="cartel-reintentar"
-          class="h-[2.75em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
+          class="h-[3.1429em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
           onmousedown={(ev) => ev.preventDefault()}
           onclick={() => void cargar()}>Reintentar</button
         >
@@ -193,6 +195,6 @@
     {#if medio === 'vidriera' && carga.estado === 'listo'}
       <button type="button" class="boton-secundario boton-60" data-testid="cartel-guardar-pdf" disabled={!habilitado} onclick={() => void imprimir('guardar')}>Guardar PDF</button>
     {/if}
-    <button type="button" class="boton-primario boton-18" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(salen.length)}</button>
+    <button type="button" class="boton-primario boton-crema" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(salen.length)}</button>
   {/snippet}
 </MarcoModal>

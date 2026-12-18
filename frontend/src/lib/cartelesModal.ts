@@ -132,8 +132,7 @@ export function seleccionInicial(p: Partes, almacen?: Almacen | null): Seleccion
 
 /** Ajusta lo que depende del modelo (por hoja posible, Destacar que exista). */
 function normalizar(s: Seleccion, p: Partes): Seleccion {
-  const modelo = s.modelo ?? ''
-  const porHoja = porHojaPosibles(modelo).includes(s.porHoja) ? s.porHoja : 1
+  const porHoja = porHojaPosibles().includes(s.porHoja) ? s.porHoja : 1
   const destacar = opcionesDestacar(p).some((o) => o.id === s.destacar) ? s.destacar : 'precio'
   return { ...s, porHoja, destacar }
 }
@@ -180,6 +179,11 @@ export function llevaCopias(medio: Medio): boolean {
 export function cartelesDelLote(carteles: Partes[], medio: Medio, ahora: Date = new Date()): { salen: Partes[]; salteadas: number } {
   const salen = carteles.filter((p) => p.estado === 'ACTIVA' && Date.parse(p.vigencia.hasta) > ahora.getTime() && modelosDe(p, medio).length > 0)
   return { salen, salteadas: carteles.length - salen.length }
+}
+
+/** Error de un lote que se cortó en el medio: «Salieron 2 de 3. <mensaje>». Si no salió ninguno, el mensaje solo. */
+export function mensajeLoteParcial(salieron: number, total: number, mensaje: string): string {
+  return salieron > 0 ? `Salieron ${salieron} de ${total}. ${mensaje}` : mensaje
 }
 
 /** «Imprimir 2 carteles»; con uno solo, «Imprimir 1 cartel»; sin ninguno, «Imprimir carteles». */

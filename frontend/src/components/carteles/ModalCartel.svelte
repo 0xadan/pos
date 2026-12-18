@@ -3,7 +3,7 @@
   // CartelVidriera, CartelFiambre y los estados). Tres columnas: «Dónde va», «Modelo» y la vista previa. Imprime en la
   // Epson (imagen de 1 bit por la cola) o guarda / abre el PDF de la Vidriera. Todo va por la API: la pantalla dibuja
   // las `Partes` que dice el backend y manda la `version` que usó. Esc y Alt+V cierran (como ModalEtiquetas); no hay
-  // campo de código, así que una lectura del lector no hace nada (RN-15).
+  // campo de código: una lectura del lector con el modal abierto se ignora con sonido de error (RN-15, lo hace la pantalla de Ofertas).
   import { onMount, tick } from 'svelte'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -36,6 +36,7 @@
   import {
     esEpson,
     guardarUltimoModelo,
+    MEDIOS,
     mediosDisponibles,
     moldeDe,
     opcionesDestacar,
@@ -195,7 +196,7 @@
           type="button"
           tabindex="-1"
           data-testid="cartel-reintentar"
-          class="h-[2.75em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
+          class="h-[3.1429em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
           onmousedown={(ev) => ev.preventDefault()}
           onclick={() => void cargar()}>Reintentar</button
         >
@@ -207,7 +208,7 @@
         <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Dónde va</span>
         <TarjetaDondeVa
           elegido={sel?.medio ?? 'mostrador'}
-          disponibles={partes === null ? [] : mediosDisponibles(partes)}
+          disponibles={partes === null ? (carga.estado === 'cargando' ? MEDIOS.map((m) => m.id) : []) : mediosDisponibles(partes)}
           deshabilitado={ocupado}
           onElegir={(m) => {
             if (partes !== null && sel !== null) sel = elegirMedio(sel, partes, m)
@@ -218,8 +219,9 @@
           <Segmentado
             etiqueta="Por hoja"
             testid="cartel-por-hoja"
+            compacto
             deshabilitado={ocupado}
-            opciones={porHojaPosibles(sel.modelo).map((n) => ({ id: String(n), nombre: String(n) }))}
+            opciones={porHojaPosibles().map((n) => ({ id: String(n), nombre: String(n) }))}
             elegido={String(sel.porHoja)}
             onElegir={(id) => {
               if (partes !== null && sel !== null) sel = elegirPorHoja(sel, partes, Number(id) as PorHoja)
@@ -247,6 +249,7 @@
         {/if}
       </div>
 
+      {#if carga.estado !== 'cargando'}
       <div class="flex w-[21.25em] shrink-0 flex-col gap-[0.5em]">
         <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Modelo</span>
         {#if partes !== null && sel !== null}
@@ -261,10 +264,12 @@
           />
         {/if}
       </div>
+      {/if}
 
       <div class="flex min-w-0 flex-1 flex-col items-center justify-center gap-[0.875em] rounded-[0.875em] bg-superficie-2" data-testid="cartel-vista">
         {#if carga.estado === 'cargando'}
-          <span data-testid="cartel-cargando" class="text-[1.0625em] font-semibold text-tinta-2">Cargando…</span>
+          <span aria-hidden="true" class="flex h-[2.2857em] w-[2.2857em] items-center justify-center rounded-full bg-info-fondo text-[1.75em] font-extrabold text-foco">…</span>
+          <div data-testid="cartel-cargando" class="text-[1.5em] font-bold text-tinta">Cargando…</div>
         {:else if partes !== null && sel !== null && sel.modelo !== null}
           <div bind:this={vista} class="{anchoVista} [&>svg]:h-auto [&>svg]:max-w-full" data-testid="cartel-molde">
             <VistaMolde {partes} medio={sel.medio} modelo={sel.modelo} porHoja={sel.porHoja} orientacion={sel.orientacion} destacar={sel.destacar} />
@@ -307,6 +312,6 @@
     {#if sel?.medio === 'vidriera' && carga.estado === 'listo'}
       <button type="button" class="boton-secundario boton-60" data-testid="cartel-guardar-pdf" disabled={!habilitado} onclick={() => void imprimir('guardar')}>Guardar PDF</button>
     {/if}
-    <button type="button" class="boton-primario boton-18" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>Imprimir</button>
+    <button type="button" class="boton-primario boton-crema" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>Imprimir</button>
   {/snippet}
 </MarcoModal>

@@ -76,7 +76,7 @@ for (const m of ['precio', 'porcentaje', 'dos_por_uno', 'segunda_al_50', 'pesabl
   for (const o of ['vertical', 'horizontal']) TODOS.push({ nombre: `A4 ${m} ${o}`, html: svg(MoldeA4, { partes: PARTES, modelo: m, orientacion: o, porHoja: 1 }), completo: false })
 }
 for (const n of [2, 4]) TODOS.push({ nombre: `A4 por hoja ${n}`, html: svg(MoldeA4, { partes: PARTES, modelo: 'precio', orientacion: 'horizontal', porHoja: n }), completo: false })
-for (const n of [1, 2]) TODOS.push({ nombre: `fiambre por hoja ${n}`, html: svg(MoldeFiambre, { partes: COMBO, porHoja: n }), completo: false })
+for (const n of [1, 2, 4] as const) TODOS.push({ nombre: `fiambre por hoja ${n}`, html: svg(MoldeFiambre, { partes: COMBO, porHoja: n }), completo: false })
 TODOS.push({ nombre: 'lista', html: svg(MoldeLista, { lista: [PARTES, COMBO] }), completo: false })
 
 describe('moldes de carteles', () => {
@@ -129,6 +129,9 @@ describe('moldes de carteles', () => {
     expect(t).toContain('1.800')
     expect(t).toContain('AHORRÁS $ 300')
     expect(textos(svg(MoldeFiambre, { partes: COMBO, porHoja: 2 }))).toContain('$ 12.000 el kilo · 100 g = $ 1.200')
+    // De a 4: el mismo cartel cuatro veces, a la mitad.
+    const cuatro = textos(svg(MoldeFiambre, { partes: COMBO, porHoja: 4 }))
+    expect(cuatro.split('AHORRÁS $ 300').length - 1).toBe(4)
   })
 
   it('RF-16 un producto por unidad en un combo de fiambrería queda sin línea de precio por kilo', () => {

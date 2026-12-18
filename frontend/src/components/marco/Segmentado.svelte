@@ -10,8 +10,10 @@
     etiqueta: string
     testid?: string
     deshabilitado?: boolean
+    /** Pestaña de 44 px (en vez de 48), como el «Por hoja» del cartel. */
+    compacto?: boolean
   }
-  let { opciones, elegido, onElegir, etiqueta, testid, deshabilitado = false }: Props = $props()
+  let { opciones, elegido, onElegir, etiqueta, testid, deshabilitado = false, compacto = false }: Props = $props()
 
   const CLASE_ELEGIDA = 'bg-white font-bold text-tinta shadow-[0_1px_2px_rgb(27_29_31/0.15)]'
   const CLASE_LIBRE = 'bg-transparent font-semibold text-tinta-suave hover:bg-white/60'
@@ -31,7 +33,7 @@
       aria-selected={o.id === elegido}
       disabled={deshabilitado}
       data-testid={testid ? `${testid}-${o.id}` : undefined}
-      class="h-[2.8235em] rounded-[0.5294em] text-[1.0625em] disabled:opacity-60 {o.id === elegido ? CLASE_ELEGIDA : CLASE_LIBRE}"
+      class="{compacto ? 'h-[2.5882em]' : 'h-[2.8235em]'} rounded-[0.5294em] text-[1.0625em] disabled:opacity-60 {o.id === elegido ? CLASE_ELEGIDA : CLASE_LIBRE}"
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onElegir(o.id)}>{o.nombre}</button
     >

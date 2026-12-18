@@ -25,7 +25,7 @@
 </script>
 
 <div
-  class="grid min-h-0 flex-1 content-start gap-[0.5em] overflow-auto {medio === 'estante' ? 'grid-cols-1' : 'grid-cols-3'}"
+  class="grid min-h-0 flex-1 content-start gap-[0.5em] overflow-auto {medio === 'estante' ? 'grid-cols-1' : medio === 'gondola' ? 'grid-cols-2' : 'grid-cols-3'}"
   data-testid="cartel-galeria"
 >
   {#each modelos as m (m.id)}

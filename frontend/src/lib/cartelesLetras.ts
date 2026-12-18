@@ -19,18 +19,32 @@ export async function cssLetrasPagina(): Promise<string> {
   return partes.join('\n')
 }
 
-let estiloPagina: HTMLStyleElement | null = null
+let instaladas: Promise<void> | null = null
 
-/** Pone las letras en la página (una sola vez) para la vista previa en el DOM y espera a que carguen. */
-export async function instalarLetrasPagina(): Promise<void> {
-  if (estiloPagina === null) {
-    const el = document.createElement('style')
-    el.dataset.cartelLetras = ''
-    el.textContent = await cssLetrasPagina()
-    document.head.appendChild(el)
-    estiloPagina = el
+/**
+ * Pone las letras en la página (una sola vez) para la vista previa en el DOM y espera a que carguen.
+ * Usa `FontFace` + `document.fonts.add()` y no un `<style>` en línea: la CSP (`default-src 'self'`) bloquea
+ * el estilo en línea, y la letra por `url` entra en `font-src 'self'`.
+ */
+export function instalarLetrasPagina(): Promise<void> {
+  if (instaladas === null) {
+    instaladas = (async () => {
+      const caras = await Promise.all(
+        LETRAS.map(async (l) => {
+          const cara = new FontFace(l.familia, `url("${await urlDe(l)}") format("truetype")`, { weight: String(l.peso), style: l.estilo, display: 'block' })
+          document.fonts.add(cara)
+          await cara.load()
+          return cara
+        }),
+      )
+      await Promise.all(LETRAS.map((l) => document.fonts.load(`${l.estilo} ${l.peso} 16px ${l.familia}`)))
+      return void caras
+    })().catch((e) => {
+      instaladas = null
+      throw e
+    })
   }
-  await Promise.all(LETRAS.map((l) => document.fonts.load(`${l.estilo} ${l.peso} 16px ${l.familia}`)))
+  return instaladas
 }
 
 function aBase64(bytes: Uint8Array): string {

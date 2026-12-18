@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — esperando zona pantalla-ofertas (tandas 1 y 2 hechas) |
-| Próximo paso | Tanda 3 (integración en Ofertas) cuando T-PC5-01 esté en main y la zona pantalla-ofertas quede libre (hoy la tiene T-PC5-01); retomar con merge de main en la rama, `reservar.py zona tomar pantalla-ofertas T-PC5-03`, y seguir 02-plan-pantalla.md Tanda 3. Detalle de lo hecho en 03-pantalla.md. Propuesta 0052 resuelta por el Dueño: B (sin el botón de la barra) |
+| Fase actual | F7 — cerrada salvo [Persona] (primera impresión real en la TM-T20II) |
+| Próximo paso | Ninguno; el Dueño imprime un cartel en la TM-T20II y mira el orden de los modelos y el formato de importes (06-cierre.md) |
 | Plan aprobado | backend: sí (Dueño delegado, 2026-12-15); pantalla: sí (Dueño delegado, 2.ª vuelta, 2026-12-17; punto «Lista de las elegidas» en PARAR → propuesta 0052) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 (backend); pantalla: 6eedd0a15f4d181767bfc2bf2781993fc1b991e3 |
 | Etapa | PC-5 |
@@ -11,7 +11,7 @@
 | Modo | frontend (nivel 4, carril c2); backend cerrado en modo backend |
 | Riesgo | medio (pantalla + Partes con precio por producto; 0052 salió por B) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 15 artboards, ../pos-rediseno/bocetos/T-PC5-03/; todos los formatos, ADR 0068 |
-| Revisores | revisor-alcance, revisor-dinero, revisor-pruebas (5 mutaciones), verificador; Dueño delegado en Paradas 1 y 2 |
+| Revisores | alcance, caja, dinero y pruebas (F4 del backend y la pantalla), diseñador (comparación), verificador; Dueño delegado en Paradas 1 y 2 y en el cierre |
 
 ## Preguntas abiertas
 - Ninguna (la propuesta 0052 se resolvió: ver «Decisiones tomadas en la tarea»).
@@ -35,3 +35,4 @@
 | 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F3 | Retomada tras corte: Tanda 2 terminada (retiro de cartel.pdf, precio normal e importe por producto en Partes y en Version); go test de ofertas, compras_ia y permisos en verde |
 | 2026-12-17 | Claude Code (motor claude, carril c2) | F3 | e2e carteles-raster.spec.ts 4/4 en Chromium con la CSP del backend: la letra en data URL anda, no se toca la CSP. Tres dev-frontend en paralelo: moldes 80 horizontal/tira, moldes A4/fiambre/lista, modal + modelos + estado |
 | 2026-12-17 | Claude Code (motor claude, carril c2) | F3 | Tanda 1 completa: moldes, modal, lote, lista, modelos y estado; make test-frontend verde (Vitest 4201, eslint, svelte-check 0). Diferencias con el lienzo en 03-pantalla.md. Zona pantalla-ofertas ocupada (T-PC5-01) y T-PC5-01 sin integrar: queda esperando |
+| 2026-12-17 | Claude Code (motor claude, carril c2, autónomo) | F3–F5 | Retomada tras corte: tanda 3 hecha, el diseñador comparó (1 bloqueante + 7 importantes) y todo quedó corregido; fiambre de a 4 dibujado; make test, make lint, make test-frontend y e2e de carteles, ofertas y gestión en verde. Pasa a Dueño delegado (cierre) |

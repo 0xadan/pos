@@ -30,7 +30,7 @@
 {:else if molde === 'tira'}
   <MoldeTira {partes} {modelo} />
 {:else if molde === 'fiambre'}
-  <MoldeFiambre {partes} porHoja={porHoja === 2 ? 2 : 1} {destacar} />
+  <MoldeFiambre {partes} porHoja={porHoja} {destacar} />
 {:else}
   <MoldeA4 {partes} {modelo} orientacion={orient} {porHoja} {destacar} />
 {/if}

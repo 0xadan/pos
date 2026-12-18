@@ -96,9 +96,9 @@ export function moldeDe(medio: Medio, modelo: string): Molde {
   return modelo === 'fiambreria' ? 'fiambre' : 'a4'
 }
 
-/** «Por hoja» que admite el modelo: la fiambrería no está dibujada de a 4. */
-export function porHojaPosibles(modelo: string): PorHoja[] {
-  return modelo === 'fiambreria' ? [1, 2] : [1, 2, 4]
+/** «Por hoja» que admite el modelo: 1, 2 y 4 para todos (lienzo CartelFiambre). */
+export function porHojaPosibles(): PorHoja[] {
+  return [1, 2, 4]
 }
 
 /** De a 2 siempre horizontal; fiambrería y de a 4, siempre vertical; de a 1 se elige (`null`). */

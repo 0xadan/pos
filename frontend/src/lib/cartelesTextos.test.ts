@@ -52,6 +52,10 @@ describe('formatos', () => {
     expect(porcentajeDePB(2000)).toBe('20')
     expect(porcentajeDePB(1250)).toBe('12,5')
     expect(porcentajeDePB(1205)).toBe('12,05')
+    expect(porcentajeDePB(-1250)).toBe('-12,5')
+    expect(porcentajeDePB(-50)).toBe('-0,5')
+    expect(porcentajeDePB(-2000)).toBe('-20')
+    expect(porcentajeDePB(0)).toBe('0')
   })
   it('cantidades pesables', () => {
     expect(cantidadPesable(100)).toBe('100 g')

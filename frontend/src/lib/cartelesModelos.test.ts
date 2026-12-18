@@ -62,6 +62,13 @@ describe('tamanoDestino', () => {
   it('Góndola 150 × 72 sale girada → 576 × 1200 (se dibuja a 1200 × 576)', () => {
     expect(epson(150, 72)).toMatchObject({ ancho: 576, alto: 1200, girar: true, dibujoAncho: 1200, dibujoAlto: 576 })
   })
+  it('cuadrado (72 × 72): no gira', () => {
+    expect(epson(72, 72)).toMatchObject({ ancho: 576, alto: 576, girar: false })
+  })
+  it('milímetros fraccionarios: el ancho se redondea al punto más cercano (72,06 → 576; 72,07 → 577)', () => {
+    expect(epson(72.06, 110)).toMatchObject({ dibujoAncho: 576, ancho: 576 })
+    expect(epson(72.07, 110)).toMatchObject({ dibujoAncho: 577, ancho: 577 })
+  })
   it('RF-16 la lista de ofertas con pocas ofertas (72 × 50) sale derecha: 576 de ancho', () => {
     expect(tamanoDestino({ tipo: 'epson', anchoMm: 72, altoMm: 50, sinGirar: true })).toMatchObject({ ancho: 576, alto: 400, girar: false })
   })
@@ -127,8 +134,8 @@ describe('orientación y por hoja', () => {
     expect(orientacionFija('fiambreria', 1)).toBe('vertical')
     expect(orientacionFija('fiambreria', 2)).toBe('vertical')
     expect(orientacionEfectiva('horizontal', 'fiambreria', 1)).toBe('vertical')
-    expect(porHojaPosibles('fiambreria')).toEqual([1, 2])
-    expect(porHojaPosibles('precio')).toEqual([1, 2, 4])
+    expect(porHojaPosibles()).toEqual([1, 2, 4])
+    expect(porHojaPosibles()).toEqual([1, 2, 4])
   })
 })
 

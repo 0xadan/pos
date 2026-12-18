@@ -72,10 +72,12 @@ export const DIAS_CORTOS = ['LU', 'MA', 'MI', 'JU', 'VI', 'SÁ', 'DO']
 
 /** 1250 puntos básicos → «12,5»; 2000 → «20». */
 export function porcentajeDePB(pb: number): string {
-  const entero = Math.trunc(pb / 100)
-  const resto = pb % 100
-  if (resto === 0) return String(entero)
-  return `${entero},${dos(resto).replace(/0$/, '')}`
+  const signo = pb < 0 ? '-' : ''
+  const abs = Math.abs(pb)
+  const entero = Math.trunc(abs / 100)
+  const resto = abs % 100
+  if (resto === 0) return `${signo}${entero}`
+  return `${signo}${entero},${dos(resto).replace(/0$/, '')}`
 }
 
 /** 100 → «100 g»; 1500 → «1,5 kg»; 2000 → «2 kg». */

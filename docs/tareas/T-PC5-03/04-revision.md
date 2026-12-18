@@ -18,3 +18,20 @@ Sin bloqueantes ni importantes abiertos.
 
 ## Merge con main (T-PC5-02)
 Conflictos aditivos en rutas HTTP, `Vedadas` y el struct `Servicio` (se conservaron los dos lados). T-PC5-02 trajo un `decimal(n)` de milésimas en `dominio/publicacion.go`; el `decimal(v, 3)` del cartel era equivalente y se borró para usar el de main. `make test` (Go 99 ok, Vitest 3669) y `make lint` verdes con main adentro.
+
+## Ronda 2 — pantalla (frontend)
+Revisores: alcance, caja (ambos solo lectura) + comparación del diseñador (`comparacion.md`, 1 BLOQUEANTE y 7 IMPORTANTE, todos corregidos).
+| Revisor | Hallazgo | Nivel | Estado |
+| :--- | :--- | :--- | :--- |
+| diseñador | Letra con serifa por la CSP (`<style>` en línea) | BLOQUEANTE | corregido (`FontFace`; e2e comprueba `document.fonts` y la consola) |
+| diseñador | Góndola 2 columnas, Cargando, Imprimir apagado, tamaño del pie, orden de botones, barra sin ícono, fila elegida | IMPORTANTE | corregidos |
+| diseñador | Por hoja 1·2·4 en Fiambrería, segmentado, contador, medidas | MENOR | corregidos |
+| alcance | Fiambrería ofrecía «4» sin molde de a 4 | IMPORTANTE | corregido: `MoldeFiambre` dibuja de a 4 (prueba en `moldes.test.ts`) |
+| alcance | Textos y props nuevos no anotados | MENOR | anotados en 03-pantalla.md |
+| caja | Comentario de `ModalCartel` decía que la lectura «no hace nada»; el código ya suena error | IMPORTANTE | comentario corregido (RN-15 con e2e existente: «el lector no llega a la caja con el modal abierto») |
+| caja | Aviso visible al ignorar la lectura / «Queda en cola» en el mensaje | MENOR | sin cambio (texto aprobado en el diseño) |
+
+Nota (Dueño delegado): la Tanda 2 de backend (precio e importe por producto en `Partes`) no volvió a pasar por revisor-dinero ni revisor-pruebas; el delegado leyó el diff (`dinero.ImporteLinea`, `int64`) y no encontró error.
+
+Revisores: alcance, dinero, pruebas, caja
+Sin bloqueantes ni importantes abiertos.

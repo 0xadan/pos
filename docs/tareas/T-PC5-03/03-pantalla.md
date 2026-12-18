@@ -36,3 +36,10 @@
 - Bug corregido en `ModalListaOfertas`: con pocas ofertas la tira quedaba más ancha que alta y se giraba (el backend rechazaba: no medía 576). `tamanoDestino` suma `sinGirar` para la lista.
 - e2e `carteles.spec.ts` (10 pruebas). El combo de fiambrería con pesables no se puede armar por API (solo van en CRUZADA): la prueba arma el combo con productos por unidad y completa las `Partes` con `page.route`.
 - Diferencias con el lienzo: el aviso conserva el texto «✓ Oferta guardada.» de T-PC5-01 (no se cambió para no romper sus pruebas); «1 elegida» en singular; el «AHORRÁS $500» se ve en el modelo «Estrella» (el primero, «Precio gigante», no lo lleva). Capturas 1366×768: se adjuntan al informe de Playwright (`captura(...)`); la comparación lado a lado queda para el diseñador.
+
+## Correcciones de la comparación del diseñador (hecha, 2026-12-17)
+- Todos los hallazgos de `comparacion.md` corregidos: letras con `FontFace` (la CSP bloqueaba el `<style>` en línea; el e2e ahora comprueba `document.fonts` y que no haya error de CSP), Góndola en 2 columnas, estado «Cargando…» como el dibujo, «Imprimir» apagado en crema y a 20 px, orden «Cartel · Publicar · Editar», barra «N elegidas» sin ícono, fila elegida solo con fondo, «Por hoja» compacto, contador apagado y medidas de la lista.
+- «Por hoja» 1·2·4 también en Fiambrería (lienzo `CartelFiambre`): `MoldeFiambre` dibuja de a 4 con el mismo cartel a la mitad (como A4); el revisor de alcance pidió que no se ofreciera una opción sin molde y se resolvió dibujándolo.
+- Textos propios agregados: «Máximo 20 ofertas.» en la barra de selección al llegar al tope (las otras casillas se apagan). Tras `cartel_desactualizado` el mensaje queda en el pie mientras se rearma.
+- Componentes compartidos de gestión con props aditivas (`ajustada` en `FilaGestion`/`TablaGestion`, `sinIcono` y `resto` en `AvisoGestion`, `compacto` en `Segmentado`): por defecto no cambian nada; e2e de gestión (47) y ofertas (29) en verde.
+- Para el Dueño delegado (sin cambiar el maestro): orden de los modelos, formato de importes con centavos y «Válido del…» quedan como están (ver 06-cierre).

@@ -98,11 +98,19 @@ const errorApi = (codigo: string, mensaje: string) => ({ error: { codigo, mensaj
 
 // CP-73 @PC-5 (RF-16): el cartel sale por la cola con GS v 0 y, si la oferta cambió, pide revisar.
 test('carteles: CP-73 RF-16 cartel por cantidad sale por la cola con GS v 0 y el cambio de precio pide revisar', async ({ page }) => {
+  const consola: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') consola.push(m.text())
+  })
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Alfajor')
   try {
     await irALista(page)
     await abrirCartel(page, o.titulo)
+    // La vista previa usa las letras propias (la CSP del backend no deja un <style> en línea) y no hay error de CSP.
+    await expect.poll(() => page.evaluate(() => document.fonts.check('700 16px CartelSans'))).toBe(true)
+    expect(await page.evaluate(() => [...document.fonts].filter((f) => f.family.replace(/["']/g, '').startsWith('Cartel') && f.status === 'loaded').length)).toBeGreaterThanOrEqual(2)
+    expect(consola.filter((t) => /Content Security Policy|violates/i.test(t))).toEqual([])
     await page.getByTestId('cartel-medio-mostrador').click()
     await expect(page.getByTestId('cartel-molde')).toContainText('2.500')
     await page.getByTestId('cartel-modelo-estrella').click()

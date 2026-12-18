@@ -75,7 +75,11 @@
       const r = clasificarErrorImprimir(e)
       estadoPie = { tipo: 'error', mensaje: r.mensaje }
       if (r.apagaImprimir) apagado = true
-      if (r.rearmar) await cargar().catch(() => undefined)
+      if (r.rearmar) {
+        await cargar().catch(() => undefined)
+        // Si la recarga salió bien, el aviso sigue ahí: el cartel que se ve ya es el nuevo.
+        if (carga.estado === 'listo') estadoPie = { tipo: 'error', mensaje: r.mensaje }
+      }
     } finally {
       ocupado = false
     }
@@ -112,7 +116,7 @@
           type="button"
           tabindex="-1"
           data-testid="cartel-reintentar"
-          class="h-[2.75em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
+          class="h-[3.1429em] shrink-0 whitespace-nowrap rounded-[0.5em] border border-current bg-white px-[0.875em] text-[0.875em] font-bold"
           onmousedown={(ev) => ev.preventDefault()}
           onclick={() => void cargar()}>Reintentar</button
         >
@@ -136,6 +140,6 @@
   {/if}
   {#snippet pie()}
     <PieCartel pie={tamano?.error != null ? { tipo: 'error', mensaje: tamano.error } : estadoPie} />
-    <button type="button" class="boton-primario boton-18" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir()}>Imprimir</button>
+    <button type="button" class="boton-primario boton-crema" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir()}>Imprimir</button>
   {/snippet}
 </MarcoModal>

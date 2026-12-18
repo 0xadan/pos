@@ -15,6 +15,7 @@ import {
   puedeImprimir,
   puedeRestarCopia,
   puedeSumarCopia,
+  mensajeLoteParcial,
   rearmar,
   restarCopia,
   seleccionInicial,
@@ -143,7 +144,7 @@ describe('selección y rearmado', () => {
     expect(orientacionDe(s)).toBe('horizontal')
     s = elegirModelo(s, partes(), 'fiambreria')
     expect(orientacionDe(s)).toBe('vertical')
-    expect(elegirPorHoja(s, partes(), 4).porHoja).toBe(1)
+    expect(elegirPorHoja(s, partes(), 4).porHoja).toBe(4)
   })
   it('un medio sin modelos no se puede elegir', () => {
     const s = seleccionInicial(CRUZADA, almacen)
@@ -158,6 +159,16 @@ describe('selección y rearmado', () => {
     expect(r).toMatchObject({ medio: 'mostrador', modelo: 'precio_gigante', copias: 3 })
     const sinMostrador = rearmar(s, partes({ modelos: { vertical: [], horizontal: ['semana'], tira: [], a4: [] } }), almacen)
     expect(sinMostrador).toMatchObject({ medio: 'gondola', modelo: 'semana' })
+  })
+  it('desactualizado: un modelo que no es el inicial se conserva si sigue sirviendo', () => {
+    const s = { ...elegirModelo(seleccionInicial(partes(), almacen), partes(), 'estrella'), copias: 2 }
+    expect(s.modelo).toBe('estrella')
+    const r = rearmar(s, partes({ version: 'fedcba9876543210' }), almacen)
+    expect(r).toMatchObject({ medio: 'mostrador', modelo: 'estrella', copias: 2 })
+  })
+  it('lote cortado en el medio: «Salieron 2 de 3.» antes del motivo; si no salió ninguno, solo el motivo', () => {
+    expect(mensajeLoteParcial(2, 3, 'La impresora no responde.')).toBe('Salieron 2 de 3. La impresora no responde.')
+    expect(mensajeLoteParcial(0, 3, 'Algo falló.')).toBe('Algo falló.')
   })
   it('sin ahorro nuevo, Destacar vuelve a precio', () => {
     const s = { ...seleccionInicial(partes(), almacen), destacar: 'ahorro' as const }
