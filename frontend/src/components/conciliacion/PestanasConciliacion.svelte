@@ -8,8 +8,10 @@
     onElegir: (id: T) => void
     etiqueta: string
     testid?: string
+    /** Todas del mismo ancho (Control: dos mitades). */
+    iguales?: boolean
   }
-  let { opciones, elegido, onElegir, etiqueta, testid }: Props = $props()
+  let { opciones, elegido, onElegir, etiqueta, testid, iguales = false }: Props = $props()
 
   const CLASE_ELEGIDA = 'bg-white font-bold text-tinta shadow-[0_1px_2px_rgb(27_29_31/0.15)]'
   const CLASE_LIBRE = 'bg-transparent font-semibold text-tinta-suave hover:bg-white/60'
@@ -22,7 +24,7 @@
       role="tab"
       aria-selected={o.id === elegido}
       data-testid={testid ? `${testid}-${o.id}` : undefined}
-      class="h-[2.8235em] flex-auto rounded-[0.5294em] px-[0.9412em] text-[1.0625em] whitespace-nowrap tabular-nums {o.id === elegido ? CLASE_ELEGIDA : CLASE_LIBRE}"
+      class="h-[2.8235em] {iguales ? 'flex-1' : 'flex-auto'} rounded-[0.5294em] px-[0.9412em] text-[1.0625em] whitespace-nowrap tabular-nums {o.id === elegido ? CLASE_ELEGIDA : CLASE_LIBRE}"
       onclick={() => onElegir(o.id)}>{o.nombre}</button
     >
   {/each}

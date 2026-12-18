@@ -256,6 +256,7 @@ Errores con la forma de siempre `{ "codigo", "mensaje" }`. Stock en milésimas (
 - **Programada** (2026-12-18, T-PC6-05 pantalla): `views/PanelControl` (zona `pantalla-panel-control`, solo Dueño, sin pestaña «Auditoría» hasta T-PC6-06), `components/panelcontrol/TablaPrecios`, `NotaVencimiento` en la ficha y el listado, campo X editable en `Flags`; e2e `panel-control.spec.ts`, `productos-nota-vencimiento.spec.ts`, `panel-control-diseno.spec.ts`. HU-15 queda parcial hasta T-PC6-06.
 
 ## T-PC6-06 — Tablero de auditoría
+- **Programada** (2026-12-18, pantalla hecha): pestaña «Auditoría» de `PanelControl` (la que abre), `components/auditoria/*`, `lib/auditoria*`; e2e `auditoria.spec.ts` y `auditoria-diseno.spec.ts`.
 - Pantalla o sección: «Auditoría» dentro del panel del Dueño (HU-15 «abro el panel de control»), junto a lo que deje T-PC6-05 (precios desactualizados). Solo el Dueño la ve.
 - Rutas: `GET /api/auditoria`, `GET /api/auditoria/filtros` (y `GET /api/operador` para saber si es Dueño).
 - Teclas: ninguna.

@@ -13,7 +13,7 @@ import {
 
 describe('panel Control', () => {
   it('hoy tiene una sola pestaña: precios (Auditoría la suma T-PC6-06)', () => {
-    expect(PESTANAS_CONTROL.map((p) => p.id)).toEqual(['precios'])
+    expect(PESTANAS_CONTROL.map((p) => p.id)).toEqual(['auditoria', 'precios'])
   })
   it('el nombre de la pestaña lleva el total cuando hay', () => {
     expect(nombrePestana(14)).toBe('Precios desactualizados · 14')
