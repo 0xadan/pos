@@ -17,7 +17,7 @@
 - e2e: `caja-foco.spec.ts` nueva; editadas las que abrían el menú Gestión (`ayudas.irAGestion`, conciliacion-caja, caja-diseno, caja-diseno-estados, compras-listas, productos-etiquetas, ofertas, operador-cajero, gestion-marco). Sin correr.
 
 ## Diferencias deliberadas
-- Los enlaces «Prueba de memoria» y «Prueba de teclas» salían solo del panel de Gestión: quedan accesibles por la URL (`#/prueba-ram`, `#/prueba-teclas`).
+- Los enlaces «Prueba de memoria» y «Prueba de teclas» salían del panel de Gestión, que ya no existe: siguen en Configuración › Diagnóstico (T-DIS-10).
 - En esta base los ítems de la barra ya medían 48 px (no 40): solo se agregó la lista desplazable y la comprobación en `gestion-marco`.
 
 ## Bitácora
