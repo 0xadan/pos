@@ -1,6 +1,6 @@
 # 0052 — Usuarios Cajero, operador por dispositivo, bloqueo de PIN y permisos por rol
 
-- Estado: aceptada (2026-12-15); backend en T-PC4-02, pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`)
+- Estado: aceptada (2026-12-15); backend en T-PC4-02 y pantalla programada (cierre de PC-4, 2026-12-18)
 - Tarea: T-PC4-02
 - Requisitos: RF-26, RF-32, RN-21, RF-77, CP-20, HU-03 `@PC-4`
 

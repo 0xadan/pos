@@ -1,6 +1,6 @@
 # 0051 — Backup a Google Drive: device flow con `drive.file`, cola propia y reintentos
 
-- Estado: aceptada (2026-12-12), parte (a) backend; la pantalla de Configuración llega en la parte (b)
+- Estado: aceptada (2026-12-12), parte (a) backend; la pantalla de Configuración ya está programada (parte b, T-PC4-03)
 - Tarea: T-PC4-03
 - Requisitos: RF-25, RN-07, RNF-04, RN-21, RF-75 (aviso de backup fallido, en la parte b), CP-19, HU-06 `@PC-4`
 
