@@ -246,6 +246,8 @@ describe('textos de la lista', () => {
     expect(estadoDeChip('Todos')).toBeUndefined()
     expect(estadoDeChip('Borradores')).toBe('BORRADOR')
     expect(estadoDeChip('Enviados')).toBe('ENVIADO')
+    expect(estadoDeChip('Recibidos')).toBe('RECIBIDO')
+    expect(estadoDeChip('Anulados')).toBe('ANULADO')
   })
   it('fechaFila usa enviadoEn y si no createdAt, en hora de Buenos Aires', () => {
     expect(fechaFila({ enviadoEn: '2026-12-16T13:42:00Z', createdAt: '2026-12-15T10:00:00Z' })).toBe('16/12 10:42')
@@ -321,5 +323,15 @@ describe('subvista (partes después de «reposicion»)', () => {
     [['otra'], { tipo: 'lista' }],
     [['reposicion'], { tipo: 'lista' }],
     [['reposicion', 'pedidos', '3'], { tipo: 'pedido', id: 3 }],
+    // T-PC6-03: agenda, pagos cerrados y borrador vacío de un proveedor
+    [['agenda'], { tipo: 'agenda' }],
+    [['reposicion', 'agenda'], { tipo: 'agenda' }],
+    [['agenda', 'cerrados'], { tipo: 'pagos-cerrados' }],
+    [['agenda', 'otra'], { tipo: 'lista' }],
+    [['agenda', 'cerrados', 'x'], { tipo: 'lista' }],
+    [['pedidos', 'nuevo', '4'], { tipo: 'pedido-nuevo', proveedorId: 4 }],
+    [['pedidos', 'nuevo'], { tipo: 'lista' }],
+    [['pedidos', 'nuevo', 'x'], { tipo: 'lista' }],
+    [['pedidos', 'nuevo', '0'], { tipo: 'lista' }],
   ] as const)('%j → %j', (partes, quiero) => expect(subvista(partes)).toEqual(quiero))
 })

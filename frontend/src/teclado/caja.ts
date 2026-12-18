@@ -74,6 +74,7 @@ export type AccionCaja =
   | 'abrir_etiquetas'
   | 'alternar_factura'
   | 'abrir_operador'
+  | 'ver_stock'
   | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'
@@ -342,6 +343,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (mapa === null) return 'ninguna'
     const acc = accionPara(mapa, id, 'busqueda')
     if (acc === null || acc === 'volver') return 'ninguna'
+    // RF-19, RN-15: Alt+S (stock del elegido) es solo de Búsqueda. T-PC6-04.
+    if (acc === 'stock_articulo') return 'ver_stock'
     return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
   }
 

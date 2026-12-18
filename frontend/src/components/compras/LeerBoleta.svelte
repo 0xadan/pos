@@ -6,7 +6,8 @@
   // confirma (tanda 3): un solo pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su
   // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
   // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
-  import { onMount } from 'svelte'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import { onMount, untrack } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
   import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
@@ -22,6 +23,7 @@
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
   import {
+    abrirLectura,
     boletaEnCurso,
     cambiarImpuestosDeBoleta,
     cerrarAvisoGuardar,
@@ -55,12 +57,15 @@
     categorias: Categoria[]
     boletaApi: ClienteBoleta
     comprasApi: ClienteCompras
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
     etiquetasApi: ClienteEtiquetas
     alAbrirAlta: () => void
+    /** Subruta `lectura/<id>`: la lectura del asistente que se abre ya en la revisión. */
+    lecturaId?: number | null
   }
-  let { proveedores, categorias, boletaApi, comprasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta }: Props = $props()
+  let { proveedores, categorias, boletaApi, comprasApi, reposicionApi, productosApi, eanApi, etiquetasApi, alAbrirAlta, lecturaId = null }: Props = $props()
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
@@ -90,6 +95,13 @@
   onMount(() => {
     // El bloqueo de un tope o de una IA apagada dura «hasta salir de la pantalla».
     limpiarErrorDeLectura()
+  })
+
+  // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.
+  $effect(() => {
+    const id = lecturaId
+    // Solo depende de la ruta: al guardar, el store se vacía y no tiene que volver a pedir la lectura.
+    if (id !== null) untrack(() => void abrirLectura(boletaApi, id))
   })
 
   // La compra ya se guardó: se navega a ella (si la pantalla no estaba, se ve al volver).
@@ -237,6 +249,10 @@
 {#if b.error !== null && clase !== null && !b.leyendo}
   <AvisoGestion tono={clase.tono} texto={b.error.mensaje} testid="boleta-aviso" onCerrar={bloqueado ? undefined : () => (b.error = null)}>
     {#snippet accion()}
+      {@const cargada = b.error?.compraId}
+      {#if cargada !== undefined}
+        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra-cargada" href={hrefGestion('compras', cargada)}>Ver compra</a>
+      {/if}
       {#if clase.cargarAMano}
         <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-cargar-a-mano" href={hrefGestion('compras', 'nueva')}>Cargar a mano</a>
       {/if}
@@ -280,9 +296,12 @@
     <RevisionBoleta
       estado={b.estado}
       {proveedores}
+      {reposicionApi}
+      fallaPedido={b.fallaPedido}
       descartadas={b.lectura.descartadas}
       yaCargada={b.lectura.yaCargada}
       lecturasRestantes={b.lectura.lecturasRestantesHoy}
+      venceEn={b.venceEn}
       alElegir={(i) => (eligiendo = i)}
       alEditar={abrirEditar}
       alReintentar={(i) => void reintentarRevision(i, comprasApi)}

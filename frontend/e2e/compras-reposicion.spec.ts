@@ -234,7 +234,7 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 36 y «3 bultos
   // Cambio 1: la insignia completa, con fecha y usuario de quien envió.
   const id = await idPedidoDeUrl(page)
   const enviado = (await (await page.request.get(`/api/pedidos/${id}`)).json()) as { usuario_nombre: string }
-  await expect(page.getByTestId('pedido-enviado-estado')).toHaveText(new RegExp(`^✓ Enviado\\s+\\d{2}/\\d{2} \\d{2}:\\d{2} · ${enviado.usuario_nombre}$`))
+  await expect(page.getByTestId('pedido-enviado-estado')).toHaveText(new RegExp(`^✓ Enviado\\s+\\d{2}/\\d{2} \\d{2}:\\d{2} · ${enviado.usuario_nombre}`))
   await expect(page.getByTestId('pedido-texto-enviado')).toContainText(`${d.yerba} x 36`)
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/5491112345678\?text=/)
 

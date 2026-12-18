@@ -17,11 +17,14 @@ import {
   puedeVerDatos,
   tablaDeResultado,
   textoCupo,
+  textoPeso,
+  textoVenceEn,
+  validarAdjunto,
 } from './asistente'
 import datos from './fixtures/asistente.json'
 
 describe('nombres de las funciones', () => {
-  it('las 11 de la decisión 5 del Dueño', () => {
+  it('las 11 de lectura y las 5 de borrador (decisión 1 de T-PC6-09)', () => {
     expect(NOMBRES_FUNCION).toEqual({
       ventas_resumen: 'Ventas del período',
       productos_mas_vendidos: 'Más vendidos',
@@ -34,6 +37,11 @@ describe('nombres de las funciones', () => {
       rentabilidad: 'Rentabilidad',
       compras_resumen: 'Compras',
       comparar_costos: 'Comparar costos',
+      encolar_etiquetas: 'Poner etiquetas',
+      proponer_oferta: 'Armar oferta',
+      armar_cartel: 'Cartel',
+      cargar_boleta: 'Leer boleta',
+      armar_reposicion: 'Armar pedido',
     })
     expect(nombreCorto('productos_mas_vendidos')).toBe('Más vendidos')
     expect(nombreCorto('historial_precio_costo')).toBe('Historial de precio y costo')
@@ -42,11 +50,13 @@ describe('nombres de las funciones', () => {
   })
   it('una función fuera de la tabla no tiene nombre corto (ni «toString»)', () => {
     expect(nombreCorto('cambiar_precio')).toBeNull()
-    expect(nombreCorto('armar_cartel')).toBeNull()
+    expect(nombreCorto('inventada')).toBeNull()
     expect(nombreCorto('toString')).toBeNull()
   })
-  it('hay 4 ejemplos', () => {
+  it('los 4 ejemplos incluyen etiquetas y pedido (decisión 4)', () => {
     expect(EJEMPLOS).toHaveLength(4)
+    expect(EJEMPLOS).toContain('Poné las etiquetas de las gaseosas')
+    expect(EJEMPLOS).toContain('Armá el pedido de Distribuidora Sur')
   })
 })
 
@@ -155,5 +165,44 @@ describe('avisos', () => {
     expect(avisoDeError(e('sin_conexion'))).toMatchObject({ aviso: { tono: 'ambar', texto: expect.stringContaining('No me pude conectar') } })
     expect(avisoDeError(e('error_interno'))).toEqual({ tipo: 'aviso', aviso: { tono: 'rojo', texto: MENSAJE_ALGO_FALLO } })
     expect(avisoDeError(new Error('x'))).toEqual({ tipo: 'aviso', aviso: { tono: 'rojo', texto: MENSAJE_ALGO_FALLO } })
+  })
+})
+
+// RF-83 (T-PC6-09, tanda 1)
+describe('textoVenceEn', () => {
+  const ahora = new Date('2026-12-17T14:05:20.000Z')
+  it('horas y minutos enteros', () => {
+    expect(textoVenceEn('2026-12-18T14:03:20.000Z', ahora)).toBe('Vence en 23 h 58 min')
+  })
+  it('menos de una hora, solo minutos; vencida o inválida', () => {
+    expect(textoVenceEn('2026-12-17T14:35:20.000Z', ahora)).toBe('Vence en 30 min')
+    expect(textoVenceEn('2026-12-17T14:05:20.000Z', ahora)).toBe('Venció')
+    expect(textoVenceEn('no es fecha', ahora)).toBe('')
+  })
+})
+
+describe('textoPeso', () => {
+  it('MB con una coma decimal y KB debajo del mega', () => {
+    expect(textoPeso(2516582)).toBe('2,4 MB')
+    expect(textoPeso(1932735)).toBe('1,8 MB')
+    expect(textoPeso(10 * 1024 * 1024)).toBe('10,0 MB')
+    expect(textoPeso(327680)).toBe('320 KB')
+    expect(textoPeso(10)).toBe('1 KB')
+  })
+})
+
+describe('validarAdjunto', () => {
+  it('las reglas y textos de «Leer boleta»', () => {
+    expect(validarAdjunto({ type: 'image/png', size: 2048 })).toBeNull()
+    expect(validarAdjunto({ type: 'image/heic', size: 2048 })).toBe('Esa imagen no se puede leer. Subí una foto JPG o PNG.')
+    expect(validarAdjunto({ type: 'image/jpeg', size: 10 * 1024 * 1024 + 1 })).toBe('La foto es muy pesada (hasta 10 MB).')
+  })
+})
+
+describe('errores del adjunto', () => {
+  it('foto y proveedor: aviso rojo con el texto del backend', () => {
+    for (const [codigo, estado] of [['boleta_invalida', 400], ['boleta_muy_grande', 413], ['padre_inactivo', 409]] as const) {
+      expect(avisoDeError(new ErrorApi(codigo, 'texto del backend', estado))).toEqual({ tipo: 'aviso', aviso: { tono: 'rojo', texto: 'texto del backend' } })
+    }
   })
 })

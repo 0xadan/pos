@@ -1,6 +1,6 @@
 # Revisión — T-PC6-04 Stock opcional
 
-Revisores: alcance, datos, pruebas, dinero, pagos, seguridad
+Revisores: alcance, datos, pruebas, dinero, pagos, seguridad, caja
 
 Ronda 1 (2026-12-16, diff `2c4fe02..47ee1c0`, motor `claude`). Sin bloqueantes.
 
@@ -19,3 +19,18 @@ Ronda 1 (2026-12-16, diff `2c4fe02..47ee1c0`, motor `claude`). Sin bloqueantes.
 
 ## Mutaciones (revisor-pruebas + ronda propia)
 M1 pack en la venta: muere (tras hallazgo 3). M2 acumulado de compra: inalcanzable (hallazgo 4). M3 devolución sin VENTA previa: muere. M4 ajuste sin comparar anterior: muere. M5 sin idempotencia por ítem: muere. Extra: quitar el manejo de `ErrSinDueno`: muere.
+
+## Pantalla (modo frontend) — ronda 1 (2026-12-18, motor `claude`, carril c4)
+Revisores: alcance, caja, seguridad, pruebas (de la pantalla; los de datos, dinero y pagos revisaron el backend arriba).
+
+| # | Revisor | Nivel | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | alcance | IMPORTANTE | Si la relectura de `stock_control_global` falla tras guardar, el store conservaba el valor viejo. | Corregido: `stockGlobal.fijar(valor)` con el valor guardado; prueba. |
+| 2 | alcance, pruebas | IMPORTANTE | RN-15 del modal y permisos del punto 5 se probaban leyendo el código fuente. | Corregido: pruebas de comportamiento (`controlaStockAEnviar`, `vistaFilaStock`, `data-testid`); RN-15 del modal por e2e (Vitest corre en node, sin DOM). |
+| 3 | pruebas | IMPORTANTE | Alta de producto sin stock solo por texto. | Corregido con `vistaFilaStock`/`FilaStock` con id nulo. |
+| 4 | seguridad | MENOR | Misma clave si se edita tras un error; `solicitud_repetida` sin salida. | Corregido: clave nueva al editar o tras `solicitud_repetida`; aviso si falla la relectura. |
+| 5 | alcance | MENOR | `CuerpoMapa.controlStock` por defecto `true`. | Corregido a `false`. |
+| 6 | caja | MENOR | `Alt+S` sin efecto cuando no controla stock; hex suelto en el botón. | Corregido: sonido de error; token `border-borde-fuerte`. |
+| 7 | pruebas | MENOR | `waitForTimeout` en la e2e. | Corregido (esperas de condición). |
+
+Mutaciones (revisor-pruebas): 5 probadas, 0 vivas, 1 no concluyente (M2, error de sintaxis; la aserción de `clave-2` existe y se cubrió con la prueba de renovación de clave). Aceptado: anchos del mapa, `li role=option`, «Códigos» arriba en la ficha, alto 76 px de «Stock nuevo» (ver `03-implementacion.md`).

@@ -156,6 +156,7 @@ describe('pedidoCompra (RF-65)', () => {
         proveedor_id: 7,
         fecha: '2026-12-07',
         numero_comprobante: 'A-0001',
+        pedido_id: null,
         aceptar_numero_repetido: false,
         lineas: [
           { producto_id: 1, modo: 'PACK', packs: 2, unidades_por_pack: 12, costo_pack_centavos: 3_840_000 },
@@ -163,6 +164,10 @@ describe('pedidoCompra (RF-65)', () => {
         ],
       },
     })
+  })
+
+  it('el borrador vacío no trae pedido', () => {
+    expect(vacio().pedidoId).toBeNull()
   })
 
   it('número vacío va en null; al confirmar mantiene la clave', () => {
@@ -257,6 +262,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     proveedorId: 7,
     fecha: '2026-11-30',
     numero: ' A-1 ',
+    pedidoId: null,
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
     impuestos: impuestosPorDefecto(),
   }
@@ -273,6 +279,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     fecha: '2026-11-30',
     numeroComprobante: 'A-1',
     totalCentavos: 3000,
+    pedidoId: null,
     items: [item(1, 1000, 2000), item(2, 2000, 500)],
   }
 
@@ -280,6 +287,15 @@ describe('esLaMismaCompra (RF-65)', () => {
     expect(esLaMismaCompra(borrador, compra)).toBe(true)
     expect(esLaMismaCompra(borrador, { ...compra, items: [...compra.items].reverse() })).toBe(true)
     expect(esLaMismaCompra({ ...borrador, numero: '  ' }, { ...compra, numeroComprobante: null })).toBe(true)
+  })
+
+  it('RF-90: pedido_id va en el cuerpo (null sin pedido) y esLaMismaCompra compara el pedido', () => {
+    const conPedido = { ...borrador, pedidoId: 36 }
+    expect(pedidoCompra({ ...conPedido, lineas: [{ ...borrador.lineas[0], modo: 'UNIDAD' }] })).toMatchObject({ ok: true, pedido: { pedido_id: 36 } })
+    expect(esLaMismaCompra(conPedido, { ...compra, pedidoId: 36 })).toBe(true)
+    expect(esLaMismaCompra(conPedido, { ...compra, pedidoId: 37 })).toBe(false)
+    expect(esLaMismaCompra(conPedido, compra)).toBe(false)
+    expect(esLaMismaCompra(borrador, { ...compra, pedidoId: 36 })).toBe(false)
   })
 
   it.each([

@@ -1,6 +1,6 @@
 # Revisión — T-PC6-03 Agenda de proveedores
 
-Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento
+Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento, caja, disenador
 
 Commit revisado: rama `tarea/T-PC6-03` sobre base `d49bb71`. Ronda 1.
 
@@ -35,3 +35,12 @@ M1 otro `pedido_id` misma clave · M2 validar antes de la clave · M3 anular con
 
 ## Decisión
 Sin bloqueantes ni importantes abiertos tras la ronda 1. Pasa a F5.
+
+## Ronda de pantalla (modo frontend)
+Revisores: alcance, caja, pruebas, diseñador (ver `diseno-comparacion.md`).
+| Revisor | Hallazgo | Severidad | Resolución |
+| :--- | :--- | :--- | :--- |
+| alcance | Falta anotar la pantalla en `03-implementacion.md`; sin e2e del aviso en Control | MENOR | anotado; sin e2e propio (sin artboard) |
+| caja | Clave reutilizada tras error de red con datos corregidos: el 409 sale como aviso con el mensaje del backend | MENOR | sin cambio |
+| caja | `PedidoNuevo` crea el pedido con un solo escaneo (decisión del Dueño delegado); lectura durante el POST se ignora sin sonido | MENOR | sin cambio |
+| pruebas | 6 mutaciones, 2 sobrevivieron (`.trim()` de `textoAviso`; `?? createdAt` en `armarAgenda`) | IMPORTANTE | tests agregados en `agendaVista.test.ts` |

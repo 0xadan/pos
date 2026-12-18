@@ -48,6 +48,8 @@ export interface Borrador {
   proveedorId: number | null
   fecha: string
   numero: string
+  /** Pedido enviado del proveedor al que se vincula la compra (RF-90); se fija al guardar. */
+  pedidoId: number | null
   lineas: LineaBorrador[]
   /** Impuestos de la boleta (RF-92): «Ya es el precio final» hasta que se elija otra cosa. */
   impuestos: ImpuestosBoleta
@@ -60,7 +62,7 @@ function falla(error: string): Falla {
 }
 
 export function borradorVacio(claveSolicitud: string, fecha: string): Borrador {
-  return { claveSolicitud, proveedorId: null, fecha, numero: '', lineas: [], impuestos: impuestosPorDefecto() }
+  return { claveSolicitud, proveedorId: null, fecha, numero: '', pedidoId: null, lineas: [], impuestos: impuestosPorDefecto() }
 }
 
 /** Entero de 1 a 9999, o null. */
@@ -150,6 +152,7 @@ export function pedidoCompra(
       proveedor_id: b.proveedorId,
       fecha: b.fecha,
       numero_comprobante: numero === '' ? null : numero,
+      pedido_id: b.pedidoId,
       aceptar_numero_repetido: aceptarNumeroRepetido,
       lineas: b.lineas.map((l) =>
         l.modo === 'PACK'
@@ -243,6 +246,7 @@ export function cambiarIvaLinea(b: Borrador, productoId: number, ivaPb: number):
 export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
   if (b.proveedorId !== c.proveedorId || b.fecha !== c.fecha) return false
   if (b.numero.trim() !== (c.numeroComprobante ?? '')) return false
+  if (b.pedidoId !== c.pedidoId) return false
   if (b.lineas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))
   return b.lineas.every((l) => {

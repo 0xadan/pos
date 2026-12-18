@@ -205,3 +205,13 @@ describe('ofertasApi: errores con el mensaje del backend', () => {
     expect(e.message).toBe(mensaje)
   })
 })
+
+// RF-83 (T-PC6-09): la oferta que armó el asistente trae su paso.
+describe('origen de la oferta (RF-83)', () => {
+  it('asistente_paso_id se mapea; sin el campo, null', async () => {
+    const a = await ofertasApi(fetchFalso(respuesta(200, { ...fixture.oferta, origen: 'ASISTENTE', asistente_paso_id: 24 }))).obtener(12)
+    expect(a).toMatchObject({ origen: 'ASISTENTE', asistentePasoId: 24 })
+    const b = await ofertasApi(fetchFalso(respuesta(200, fixture.oferta))).obtener(12)
+    expect(b.asistentePasoId).toBeNull()
+  })
+})

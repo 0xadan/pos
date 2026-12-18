@@ -16,21 +16,28 @@
     totalTildadas,
     type EstadoBoleta,
   } from '../../lib/boleta'
+  import { textoVenceEn } from '../../lib/asistente'
   import { motivoPrincipal, textoDescartadas, textoLeido, textoMotivo, textoRestantes, textoTildadas, textoVariacion } from '../../lib/boletaVista'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import { etiquetaIva } from '../../lib/costoImpuestos'
   import type { FichaProveedor } from '../../lib/proveedores'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import SelectorPedido from './SelectorPedido.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
 
   interface Props {
     estado: EstadoBoleta
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
+    fallaPedido?: number
     proveedores: FichaProveedor[]
     descartadas: number
     yaCargada: { compraId: number } | null
     lecturasRestantes: number
+    /** RF-83: si la lectura la dejó el asistente, cuándo vence; reemplaza a «Quedan N lecturas hoy». */
+    venceEn?: string | null
     alElegir: (i: number) => void
     alEditar: (i: number) => void
     alReintentar: (i: number) => void
@@ -44,10 +51,13 @@
   }
   let {
     estado,
+    reposicionApi,
+    fallaPedido = 0,
     proveedores,
     descartadas,
     yaCargada,
     lecturasRestantes,
+    venceEn = null,
     alElegir,
     alEditar,
     alReintentar,
@@ -122,7 +132,7 @@
   <AvisoGestion tono="aviso" texto={textoDescartadas(descartadas)} testid="boleta-descartadas" onCerrar={() => (verDescartadas = false)} />
 {/if}
 
-<div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+<div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
   <div class="flex min-w-0 flex-col">
     <label class="etiqueta-campo" for="boleta-revision-proveedor">Proveedor</label>
     <Desplegable
@@ -168,6 +178,7 @@
       }}
     />
   </div>
+  <SelectorPedido id="boleta-revision-pedido" proveedorId={estado.proveedorId} bind:valor={estado.pedidoId} {reposicionApi} recargar={fallaPedido} />
 </div>
 
 {#if puedeSumar}
@@ -215,7 +226,7 @@
           />
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-left tabular-nums" data-testid="boleta-leido">
-          <span class="truncate">{l.leida.descripcion}</span>
+          <span class="line-clamp-2 break-words" data-testid="boleta-leido-descripcion">{l.leida.descripcion}</span>
           {#if l.leida.codigo !== null && l.leida.codigo !== ''}
             <span class="truncate text-[0.875em] text-tinta-2">{l.leida.codigo}</span>
           {/if}
@@ -271,7 +282,7 @@
 <div class="flex shrink-0 items-center justify-between gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
   <span class="flex items-baseline gap-[1em] tabular-nums">
     <span data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span>
-    <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{textoRestantes(lecturasRestantes)}</span>
+    <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</span>
   </span>
   <span class="flex items-baseline gap-[0.75em]">
     <span class="text-[1.0625em] text-tinta-2">Total</span>

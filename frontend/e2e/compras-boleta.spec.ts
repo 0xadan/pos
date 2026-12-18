@@ -818,7 +818,7 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   expect(lineas.map((l) => l.producto_id).sort()).toEqual([propios.yerba.id, propios.fideos.id].sort())
   expect(cuerpo.clave_solicitud).toMatch(/^[0-9a-f-]{36}$/)
   expect(typeof cuerpo.boleta_token).toBe('string')
-  expect(cuerpo).not.toHaveProperty('pedido_id')
+  expect(cuerpo.pedido_id ?? null).toBeNull()
 
   await expect(page).toHaveURL(/#\/compras\/\d+$/)
   await expect(page.getByTestId('compra-guardada-aviso')).toContainText('Compra guardada.')

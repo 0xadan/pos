@@ -159,7 +159,7 @@
         {/if}
         <span role="cell" class="celda-gestion min-w-0 leading-[normal]">
           <span class="block truncate font-semibold">{o.titulo}</span>
-          <span class="nota-gestion block truncate">{subtitulo(o)}</span>
+          <span class="nota-gestion block truncate">{subtitulo(o)}{#if o.origen === 'ASISTENTE'}<span data-testid="oferta-armada-asistente"> · La armó el asistente</span>{/if}</span>
         </span>
         <span role="cell" class="celda-gestion text-right font-bold tabular-nums" data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span>
         <span role="cell" class="celda-gestion">

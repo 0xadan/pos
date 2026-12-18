@@ -21,10 +21,11 @@
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
+  import { crearClienteAgenda } from '../lib/agendaApi'
   import { crearClienteReposicion } from '../lib/reposicionApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
   import { compraEnCurso, olvidarCompraGuardada, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
-  import { compraIdDeRuta, subrutaListas } from '../lib/comprasVista'
+  import { compraIdDeRuta, lecturaIdDeRuta, subrutaListas } from '../lib/comprasVista'
   import { pestanaDe } from '../lib/gestion'
   import { ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -40,6 +41,7 @@
   const eanApi = crearClienteEAN(api)
   const etiquetasApi = crearClienteEtiquetas(api)
   const reposicionApi = crearClienteReposicion(api)
+  const agendaApi = crearClienteAgenda(api)
   const audio = crearAudioWeb()
 
   refrescarCompraSinUsar()
@@ -121,7 +123,7 @@
 
 {#if compraId !== null}
   {#key compraId}
-    <DetalleCompra id={compraId} {comprasApi} {proveedores} />
+    <DetalleCompra id={compraId} {comprasApi} {proveedores} {agendaApi} />
   {/key}
 {:else if pestana === 'compras'}
   <ListaCompras {comprasApi} {proveedores} />
@@ -133,6 +135,7 @@
     proveedores={activos}
     {categorias}
     {comprasApi}
+    {reposicionApi}
     {productosApi}
     {eanApi}
     {etiquetasApi}
@@ -146,10 +149,12 @@
     {categorias}
     {boletaApi}
     {comprasApi}
+    {reposicionApi}
     {productosApi}
     {eanApi}
     {etiquetasApi}
     alAbrirAlta={() => void cargarListas()}
+    lecturaId={lecturaIdDeRuta(ruta.partes)}
   />
 {:else if pestana === 'reposicion'}
   <Reposicion bind:this={reposicion} {reposicionApi} {productosApi} proveedores={proveedores} />

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, type Api } from './api'
 import { crearClienteAsistente, RespuestaInvalida } from './asistenteApi'
+import { crearApi } from './api'
 import datos from './fixtures/asistente.json'
 
 function falsa(respuesta: unknown) {
@@ -18,7 +19,7 @@ describe('asistenteApi', () => {
     expect(e).toEqual({ disponible: true, motivo: null, modelo: 'gemini-3.5-flash-lite', cupoDiario: 30, usadosHoy: 4, maxPasos: 6, plazoSegundos: 90, ocupado: false })
   })
 
-  it('enviar: POST con {conversacion_id,texto}; mapea pedido, respuesta, pasos y cupo; ignora adjunto y borradores', async () => {
+  it('enviar: POST con {conversacion_id,texto}; mapea pedido, respuesta, pasos y cupo; sin adjunto ni borradores, los deja vacíos', async () => {
     const { pedir, api } = falsa(datos.masVendidos)
     const r = await crearClienteAsistente(api).enviar(null, '¿Qué fue lo más vendido esta semana?')
     expect(pedir.mock.calls[0].slice(0, 3)).toEqual(['POST', '/api/asistente/mensajes', { conversacion_id: null, texto: '¿Qué fue lo más vendido esta semana?' }])
@@ -28,8 +29,8 @@ describe('asistenteApi', () => {
     expect(r.pasos).toHaveLength(1)
     expect(r.pasos[0]).toMatchObject({ numero: 1, herramienta: 'productos_mas_vendidos', estado: 'OK', filas: 5, recortado: false })
     expect(r.pasos[0]!.argumentos).toEqual({ dias: 7, limite: 5 })
-    expect(Object.keys(r)).not.toContain('adjunto')
-    expect(Object.keys(r)).not.toContain('borradores')
+    expect(r.adjunto).toBeNull()
+    expect(r.borradores).toEqual([])
   })
 
   it('enviar con una conversación y con señal de corte', async () => {
@@ -94,5 +95,74 @@ describe('asistenteApi', () => {
   it('el ErrorApi sigue con su código y mensaje', async () => {
     const pedir = vi.fn().mockRejectedValue(new ErrorApi('cupo_agotado', 'Llegaste al tope de 30 consultas de hoy. Mañana se renueva.', 429))
     await expect(crearClienteAsistente({ pedir } as unknown as Api).enviar(null, 'x')).rejects.toMatchObject({ codigo: 'cupo_agotado', estado: 429 })
+  })
+})
+
+// RF-83 (T-PC6-09, tanda 1)
+describe('asistenteApi con adjunto y borradores', () => {
+  const b = datos.borradores
+  it('sin adjunto ni borradores en la respuesta: null y []', async () => {
+    const x = clon(datos.masVendidos) as Record<string, unknown>
+    delete x.adjunto
+    delete x.borradores
+    const r = await crearClienteAsistente(falsa(x).api).enviar(null, 'x')
+    expect(r.adjunto).toBeNull()
+    expect(r.borradores).toEqual([])
+  })
+
+  it('mapea el adjunto y los cuatro tipos de borrador con enteros validados', async () => {
+    const r = await crearClienteAsistente(falsa(b.compra).api).enviar(null, 'Cargala')
+    expect(r.adjunto).toEqual({ id: 3, proveedorId: 7, bytes: 2516582 })
+    expect(r.borradores).toEqual([{ tipo: 'COMPRA_A_REVISAR', pasoId: 21, lecturaId: 40, venceEn: '2026-12-18T14:03:20.000Z' }])
+    const v = await crearClienteAsistente(falsa(b.etiquetasPedido).api).enviar(null, 'x')
+    expect(v.borradores).toEqual([
+      { tipo: 'ETIQUETAS', pasoId: 22, etiquetaIds: [1, 2, 3], yaEstaban: ['Coca-Cola 2,25 L'] },
+      { tipo: 'PEDIDO', pasoId: 23, pedidoId: 9, yaHabia: true },
+    ])
+    const o = await crearClienteAsistente(falsa(b.oferta).api).enviar(null, 'x')
+    expect(o.borradores).toEqual([{ tipo: 'OFERTA', pasoId: 24, ofertaId: 12 }])
+  })
+
+  it('un tipo desconocido se descarta, no tira', async () => {
+    const r = await crearClienteAsistente(falsa(b.tipoDesconocido).api).enviar(null, 'x')
+    expect(r.borradores).toEqual([{ tipo: 'PEDIDO', pasoId: 26, pedidoId: 4, yaHabia: false }])
+  })
+
+  it('un id que no es entero tira RespuestaInvalida', async () => {
+    const mala = clon(b.oferta)
+    ;(mala.borradores[0] as { oferta_id: unknown }).oferta_id = 1.5
+    await expect(crearClienteAsistente(falsa(mala).api).enviar(null, 'x')).rejects.toBeInstanceOf(RespuestaInvalida)
+  })
+
+  it('con adjunto manda multipart (texto, conversacion_id, proveedor_id, foto); sin adjunto, JSON', async () => {
+    const { pedir, api } = falsa(b.compra)
+    const foto = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })
+    await crearClienteAsistente(api).enviar(8, 'Cargala', undefined, { foto, proveedorId: 7 })
+    const cuerpo = pedir.mock.calls[0]![2] as FormData
+    expect(cuerpo).toBeInstanceOf(FormData)
+    expect(cuerpo.get('texto')).toBe('Cargala')
+    expect(cuerpo.get('conversacion_id')).toBe('8')
+    expect(cuerpo.get('proveedor_id')).toBe('7')
+    expect((cuerpo.get('foto') as Blob).type).toBe('image/png')
+    await crearClienteAsistente(api).enviar(null, 'Cargala', undefined, { foto, proveedorId: 7 })
+    expect((pedir.mock.calls[1]![2] as FormData).has('conversacion_id')).toBe(false)
+  })
+
+  it('el multipart llega a fetch sin Content-Type (lo pone el navegador)', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify(b.compra), { status: 200 }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    await crearClienteAsistente(api).enviar(null, 'Cargala', undefined, { foto: new Blob([new Uint8Array([1])], { type: 'image/png' }), proveedorId: 7 })
+    const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.body).toBeInstanceOf(FormData)
+    expect(init.headers as Record<string, string>).not.toHaveProperty('Content-Type')
+  })
+
+  it('la conversación trae adjunto y borradores por mensaje', async () => {
+    const c = await crearClienteAsistente(falsa(b.conversacionConAdjunto).api).conversacion(8)
+    expect(c.mensajes[0]!.adjunto).toEqual({ id: 3, proveedorId: 7, bytes: 2516582 })
+    expect(c.mensajes[0]!.borradores).toEqual([])
+    expect(c.mensajes[1]!.borradores[0]).toMatchObject({ tipo: 'COMPRA_A_REVISAR', lecturaId: 40 })
+    const vieja = await crearClienteAsistente(falsa(datos.conversacion).api).conversacion(7)
+    expect(vieja.mensajes.every((m) => m.adjunto === null && m.borradores.length === 0)).toBe(true)
   })
 })

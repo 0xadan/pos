@@ -753,6 +753,9 @@ func (s *Asistente) mensajeAlModelo(err error, pedidoID int64, herramienta strin
 	return msjGenerico
 }
 
+// BorradoresDePasos es borradoresDe para quien reabre una conversación (GET): idéntico al de la respuesta.
+func BorradoresDePasos(pasos []dominio.PasoAsistente) []Borrador { return borradoresDe(pasos) }
+
 // borradoresDe arma los borradores de la respuesta desde los pasos OK de funciones BORRADOR, en cualquier
 // estado final del pedido (RF-83): una lectura o un borrador guardado justo antes del corte siempre se puede abrir.
 func borradoresDe(pasos []dominio.PasoAsistente) []Borrador {

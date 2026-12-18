@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla (modo frontend): espera T-PC6-02 (su pantalla Reposición y Pedidos la tiene el carril c3, aún no integrada; la Agenda cuelga de ella). Al integrarse, retomar con flujo `retomar`, plan de pantalla sobre el diseño aprobado. |
+| Fase actual | F7 — cerrada |
+| Próximo paso | (ninguno) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c1, motor claude) |
-| Riesgo | alto (migración sobre compra, importes, estados del pedido) |
+| Modo | frontend (nivel 4, carril c3, motor claude) |
+| Riesgo | normal en pantalla (importes solo mostrados) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 33 artboards, ../pos-rediseno/bocetos/T-PC6-03/ |
-| Revisores | alcance, datos, dinero, seguridad, pruebas, rendimiento; verificador |
+| Revisores | alcance, caja, pruebas, disenador (pantalla); backend: alcance, datos, dinero, seguridad, pruebas, rendimiento |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -34,3 +34,5 @@
 | 2026-12-16 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra con carril.sh. |
 | 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Bloqueada: `espera T-PC6-02` (botón «Agenda» en su cabecera, «Armar pedido» con su `reposicionApi`, pantalla del pedido). Se agregó «Depende de T-PC6-02.» al plan. |
 | 2026-12-18 | Claude Code (motor `claude`, carril c2, autónomo) | Pantalla F1 | Segunda vuelta: la cola la ofreció de nuevo porque «Depende de T-PC6-02» solo estaba en esta rama. Bloqueada con `espera T-PC6-02` (la pantalla de T-PC6-02 sigue en c3, sin integrar). |
+| 2026-12-18 | Claude Code (motor `claude`, carril c3, autónomo) | Pantalla F1–F2 | T-PC6-02 ya en main. 02-plan-pantalla.md (arquitecto) y Parada 1: APROBADO (Dueño delegado). |
+| 2026-12-18 | Claude Code (motor `claude`, carril c3, autónomo) | Pantalla F3–F7 | Tandas 2–4, e2e, comparación de diseño, F4 (alcance, caja, pruebas), F5 verde. Cierre. |

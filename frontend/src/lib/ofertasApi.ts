@@ -37,6 +37,8 @@ export interface Oferta {
   tipo: TipoOferta
   estado: EstadoOferta
   origen: string
+  /** RF-83: el paso del asistente que la armó; null si no fue el asistente. */
+  asistentePasoId?: number | null
   precioCentavos: number | null
   cantidadMinima: number | null
   descuentoCentavos: number | null
@@ -147,6 +149,7 @@ export function mapearOferta(v: unknown): Oferta {
     tipo,
     estado,
     origen: texto(o.origen),
+    asistentePasoId: enteroONulo(o.asistente_paso_id ?? null),
     precioCentavos: enteroONulo(o.precio_centavos),
     cantidadMinima: enteroONulo(o.cantidad_minima),
     descuentoCentavos: enteroONulo(o.descuento_centavos),
