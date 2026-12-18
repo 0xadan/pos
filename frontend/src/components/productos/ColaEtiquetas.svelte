@@ -9,7 +9,10 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
-  import { nombreEtiqueta, textoMotivo, type ClienteEtiquetas, type Etiqueta } from '../../lib/etiquetasApi'
+  import { nombreEtiqueta, textoMotivo, type ClienteEtiquetas, type Etiqueta, type ResultadoImpresion } from '../../lib/etiquetasApi'
+  import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
+  import { pngABase64, type ClienteModelosEtiqueta, type EtiquetaConImagen, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
+  import SelectorModeloEtiqueta from './SelectorModeloEtiqueta.svelte'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
@@ -25,8 +28,23 @@
     nTildadas?: number
     /** Hay una operación en curso (para deshabilitar el pie en la caja). */
     ocupada?: boolean
+    /** Modelos de etiqueta del Dueño (RF-15, T-PC6-21): sin él no hay selector y todo sale con la clásica. */
+    modelosApi?: ClienteModelosEtiqueta
+    /** El botón «Modelos» es solo del Dueño. */
+    esDueno?: boolean
+    /** «Modelos»: abre la administración (la conecta la tanda 4). */
+    onModelos?: () => void
   }
-  let { etiquetasApi, alCambiar, variante = 'gestion', nTildadas = $bindable(0), ocupada = $bindable(false) }: Props = $props()
+  let {
+    etiquetasApi,
+    alCambiar,
+    variante = 'gestion',
+    nTildadas = $bindable(0),
+    ocupada = $bindable(false),
+    modelosApi,
+    esDueno = false,
+    onModelos,
+  }: Props = $props()
 
   let etiquetas = $state<Etiqueta[]>([])
   let destildadas = $state<number[]>([])
@@ -37,6 +55,9 @@
   let error = $state<string | null>(null)
   let ok = $state<string | null>(null)
   let campoCodigo = $state<HTMLInputElement>()
+  let modelos = $state<ModeloEtiqueta[]>([])
+  let modeloId = $state(0)
+  let aviso = $state<{ titulo: string; resto: string } | null>(null)
 
   const tildadas = $derived(etiquetas.filter((e) => !destildadas.includes(e.id)).map((e) => e.id))
   $effect(() => {
@@ -45,6 +66,38 @@
   $effect(() => {
     ocupada = trabajando
   })
+
+  const clasica = $derived(modelos.find((m) => m.clasica))
+  const elegido = $derived(modelos.find((m) => m.id === modeloId) ?? clasica)
+  const pesableTildado = $derived(etiquetas.find((e) => !destildadas.includes(e.id) && e.pesable === true))
+
+  // Con un fiambre tildado, un modelo sin precio por kilo y cada 100 g vuelve a la clásica para todo el lote (D9).
+  $effect(() => {
+    const m = elegido
+    const p = pesableTildado
+    if (m !== undefined && p !== undefined && !m.clasica && !m.para_pesables && clasica !== undefined) {
+      aviso = { titulo: `«${m.nombre}» no sirve para fiambres.`, resto: `Con el ${p.nombre} en la lista se imprime con «${clasica.nombre}».` }
+      modeloId = clasica.id
+    }
+  })
+
+  /** Carga los modelos activos y arranca en el predeterminado. Sin modelos (error o sin API) no hay selector. */
+  async function cargarModelos(): Promise<void> {
+    if (modelosApi === undefined) return
+    try {
+      const lista = await modelosApi.listar()
+      modelos = lista
+      const inicial = lista.find((m) => m.predeterminado) ?? lista.find((m) => m.clasica)
+      if (inicial !== undefined && !lista.some((m) => m.id === modeloId)) modeloId = inicial.id
+    } catch {
+      modelos = []
+    }
+  }
+
+  function elegirModelo(id: number): void {
+    modeloId = id
+    aviso = null
+  }
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -87,6 +140,82 @@
     }
   }
 
+  /** El resultado de una impresión (clásica o con modelo): lo impreso sale de la cola y el resto queda pendiente. */
+  function mostrarResultado(r: ResultadoImpresion): void {
+    if (r.fallidaId !== null) {
+      error = `${r.mensaje || 'La impresora no respondió.'} Se imprimieron ${r.impresas.length}; el resto sigue en la cola.`
+    } else {
+      ok = r.impresas.length === 1 ? 'Se imprimió 1 etiqueta.' : `Se imprimieron ${r.impresas.length} etiquetas.`
+    }
+  }
+
+  /**
+   * Imprime con el modelo elegido (RF-15, T-PC6-21): datos del servidor → completar y rasterizar → imprimir-modelo.
+   * Si el modelo no se pudo armar, nada salió todavía y se imprime con la clásica, con aviso. Un error del pedido
+   * con modelo (también un tiempo agotado) no vuelve solo a la clásica: se vuelve a leer la cola antes (A3).
+   */
+  async function imprimirConModelo(ids: number[], m: ModeloEtiqueta): Promise<void> {
+    if (modelosApi === undefined) return
+    let imagenes: EtiquetaConImagen[]
+    try {
+      const [datos, modelo] = await Promise.all([modelosApi.datos(ids), modelosApi.ver(m.id)])
+      if (datos.length === 0) {
+        await recargar()
+        return
+      }
+      const svg = modelo.svg
+      const alto = modelo.alto_px
+      imagenes = []
+      try {
+        if (svg === null || alto === null) throw new Error('modelo sin dibujo')
+        for (const d of datos) {
+          if (d.etiqueta_id === undefined) throw new Error('dato sin etiqueta')
+          imagenes.push({ id: d.etiqueta_id, version: d.version, png: pngABase64(await etiquetaAPng(svg, alto, d)) })
+        }
+      } catch {
+        await imprimirClasicaPorFalla(ids, m)
+        return
+      }
+    } catch (e) {
+      error = mensajeError(e)
+      if (e instanceof ErrorApi && (e.codigo === 'no_existe' || e.codigo === 'modelo_de_baja')) {
+        await cargarModelos()
+        if (clasica !== undefined) modeloId = clasica.id
+      }
+      await recargar()
+      return
+    }
+    try {
+      const r = await modelosApi.imprimirModelo(m.id, imagenes)
+      mostrarResultado({ impresas: r.impresas, fallidaId: r.fallida_id, mensaje: r.mensaje })
+      await recargar()
+    } catch (e) {
+      if (e instanceof ErrorApi && (e.codigo === 'imagen_invalida' || e.codigo === 'imagen_muy_grande')) {
+        // El servidor revisa todo antes de mandar nada: no salió ninguna.
+        await imprimirClasicaPorFalla(ids, m)
+        return
+      }
+      error = mensajeError(e)
+      if (e instanceof ErrorApi && (e.codigo === 'no_existe' || e.codigo === 'modelo_de_baja')) {
+        await cargarModelos()
+        if (clasica !== undefined) modeloId = clasica.id
+      }
+      await recargar()
+    }
+  }
+
+  async function imprimirClasicaPorFalla(ids: number[], m: ModeloEtiqueta): Promise<void> {
+    try {
+      const r = await etiquetasApi.imprimir(ids)
+      mostrarResultado(r)
+      aviso = { titulo: `El modelo «${m.nombre}» no se pudo armar.`, resto: 'Las etiquetas salieron con la clásica.' }
+      await recargar()
+    } catch (e) {
+      error = mensajeError(e)
+      await recargar()
+    }
+  }
+
   export async function imprimirTildadas(): Promise<void> {
     if (trabajando) return
     const ids = tildadas
@@ -97,14 +226,15 @@
     trabajando = true
     error = null
     ok = null
+    aviso = null
     try {
-      const r = await etiquetasApi.imprimir(ids)
-      if (r.fallidaId !== null) {
-        error = `${r.mensaje || 'La impresora no respondió.'} Se imprimieron ${r.impresas.length}; el resto sigue en la cola.`
+      const m = elegido
+      if (modelosApi !== undefined && m !== undefined && !m.clasica) {
+        await imprimirConModelo(ids, m)
       } else {
-        ok = r.impresas.length === 1 ? 'Se imprimió 1 etiqueta.' : `Se imprimieron ${r.impresas.length} etiquetas.`
+        mostrarResultado(await etiquetasApi.imprimir(ids))
+        await recargar()
       }
-      await recargar()
     } catch (e) {
       error = mensajeError(e)
     } finally {
@@ -172,6 +302,7 @@
 
   onMount(() => {
     void recargar()
+    void cargarModelos()
   })
 </script>
 
@@ -197,6 +328,26 @@
     />
   </form>
 </div>
+{#if aviso}
+  <div
+    class="flex min-h-[3.25em] flex-none items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo py-[0.25em] pr-[0.25em] pl-[0.75em] text-aviso-texto"
+    role="status"
+    data-testid="aviso-modelo-etiqueta"
+  >
+    <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-aviso font-black text-white" aria-hidden="true">!</span>
+    <span class="min-w-0 flex-1 py-[0.25em] pr-[0.5em] text-[0.9375em]"><b>{aviso.titulo}</b> {aviso.resto}</span>
+    <button
+      type="button"
+      class="h-[2.75em] w-[2.75em] flex-none rounded-[0.5em] text-[1.125em]"
+      aria-label="Cerrar aviso"
+      tabindex={variante === 'caja' ? -1 : 0}
+      onmousedown={(ev) => {
+        if (variante === 'caja') ev.preventDefault()
+      }}
+      onclick={() => (aviso = null)}>✕</button
+    >
+  </div>
+{/if}
 {#if error}
   <p class="rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="alert">
     ! {error}
@@ -229,3 +380,15 @@
     <li class="px-[1em] py-[1.25em] text-tinta-2">{cargando ? 'Cargando…' : 'No hay etiquetas pendientes.'}</li>
   {/each}
 </ul>
+{#if modelosApi !== undefined && modelos.length > 0}
+  <SelectorModeloEtiqueta
+    {modelos}
+    elegidoId={elegido?.id ?? modeloId}
+    hayPesable={pesableTildado !== undefined}
+    {esDueno}
+    onElegir={elegirModelo}
+    {onModelos}
+    sinFoco={variante === 'caja'}
+    deshabilitado={trabajando}
+  />
+{/if}

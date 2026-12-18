@@ -11,6 +11,7 @@
   import { onMount, tick } from 'svelte'
   import { crearClienteEtiquetas, textoImprimirEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteCarteles } from '../lib/cartelesApi'
+  import { crearClienteModelosEtiqueta } from '../lib/modelosEtiquetaApi'
   import { textoPestana } from '../lib/colaCarteles'
   import { api } from '../stores/sesion.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -22,6 +23,7 @@
   let { onCerrar }: { onCerrar: () => void } = $props()
 
   const etiquetasApi = crearClienteEtiquetas(api)
+  const modelosApi = crearClienteModelosEtiqueta(api)
   let cola:
     | {
         enfocarCampo(): void
@@ -122,7 +124,7 @@
     <Segmentado opciones={pestanas} elegido={pestana} etiqueta="Etiquetas o carteles" testid="pestanas-etiquetas" onElegir={elegirPestana} />
   {/if}
   <div class={enEtiquetas ? 'contents' : 'hidden'}>
-    <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
+    <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
   </div>
   {#if esDueno}
     <div class={enEtiquetas ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>

@@ -6,6 +6,9 @@
   import { onMount, tick } from 'svelte'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { textoImprimirEtiquetas, type ClienteEtiquetas } from '../../lib/etiquetasApi'
+  import { crearClienteModelosEtiqueta } from '../../lib/modelosEtiquetaApi'
+  import { api } from '../../stores/sesion.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import ColaEtiquetas from './ColaEtiquetas.svelte'
 
@@ -16,6 +19,8 @@
   }
   let { etiquetasApi, onCerrar, alCambiar }: Props = $props()
 
+  const modelosApi = crearClienteModelosEtiqueta(api)
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
   let cola = $state<ReturnType<typeof ColaEtiquetas>>()
   let nTildadas = $state(0)
   let ocupada = $state(false)
@@ -49,7 +54,7 @@
   tamano="h-[35em] max-w-[51.25em]"
   testid="modal-etiquetas-gestion"
 >
-  <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
+  <ColaEtiquetas bind:this={cola} {etiquetasApi} {modelosApi} {esDueno} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
   {#snippet pie()}
     <button type="button" class="boton-secundario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.quitarTildadas()}>Quitar de la lista</button>
     <button type="button" class="boton-primario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.imprimirTildadas()}
