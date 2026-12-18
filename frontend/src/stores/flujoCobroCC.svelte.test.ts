@@ -340,3 +340,35 @@ describe('el cobro está hecho antes de avisar a la caja', () => {
     expect(visto).toEqual({ estado: 'registrado', pendiente: false })
   })
 })
+
+// T-DIS-12 (propuesta 0058): la ficha del cliente cobra con el mismo flujo que Alt+W y todos los medios.
+describe('RF-21, ADR 0062: cobro desde la ficha con un medio digital (clave_solicitud y un solo cobro)', () => {
+  it('doble toque en «Cobrar» con Transferencia: un solo POST, con clave y sin PIN en el pendiente', async () => {
+    const t = armar([resultado()])
+    await Promise.all([t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia'), t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')])
+    expect(t.llamadas).toHaveLength(1)
+    expect(t.llamadas[0].claveSolicitud).toMatch(/\S/)
+    expect(t.llamadas[0].cuentaCobroId).toBe(3)
+    expect(t.cobrados).toHaveLength(1)
+  })
+
+  it('Cajero: el PIN no cambia la clave (el segundo POST lleva la misma) y se cobra una sola vez', async () => {
+    const t = armar([err('pin_requerido', 409), resultado()], { cajero: true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.ventanas[0].enviar('1234')
+    expect(t.llamadas).toHaveLength(2)
+    expect(t.llamadas[1].claveSolicitud).toBe(t.llamadas[0].claveSolicitud)
+    expect(t.cobrados).toHaveLength(1)
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('corte con QR a mano: Reintentar manda el mismo pedido y la misma clave; nunca un cobro nuevo', async () => {
+    const QR: PedidoGuardado = { ...PEDIDO, medio: 'QR', cuentaCobroId: 3 }
+    const t = armar([err('sin_conexion', 0), resultado(true)])
+    await t.flujo.cobrar(7, QR, 'María', 'QR · Caja')
+    await t.flujo.reintentar()
+    expect(t.llamadas).toHaveLength(2)
+    expect(t.llamadas[1]).toEqual(t.llamadas[0])
+    expect(t.flujo.estado).toBe('yaRegistrado')
+  })
+})
