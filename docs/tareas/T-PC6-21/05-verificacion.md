@@ -19,7 +19,7 @@ Contrato: las 11 rutas de `02-plan.md` coinciden con `backend/internal/catalogo/
 - [x] *Acepta* y pruebas de tabla: `dominio/svg_modelo_test.go`, `servicio/modelos_etiqueta_test.go`.
 - [x] RF/CP con prueba que los cita: trazabilidad 2/2.
 - [x] Adaptador falso de impresora con golden (`testdata/escpos/`); ninguna prueba usa la real.
-- [ ] **Revisor-pruebas sin mutaciones vivas (riesgo alto)**: el commit `63ecf5bb` dice «pruebas de mutaciones», pero `03-implementacion.md` no registra cuántas corrieron ni cuántas sobrevivieron.
+- [x] **Revisor-pruebas sin mutaciones vivas (riesgo alto)**: 9 mutaciones, 5 vivas en la ronda 1; las pruebas de `63ecf5bb` matan 4 y la 5.ª es un mutante equivalente documentado (ver `04-revision.md`, ronda 2).
 - [x] `make test`, `make lint` y `make test-e2e` (entera) en verde.
 - [x] Sin ARCA de producción, MP real ni impresora real (revisado en el diff).
 - [x] Sin `float` para importes; sin cambios de bind (`127.0.0.1`); sin secretos en el diff.
@@ -28,7 +28,7 @@ Contrato: las 11 rutas de `02-plan.md` coinciden con `backend/internal/catalogo/
 - [x] `CHANGELOG.md` con la entrada; ADR 0077 aceptada; `CLAUDE.md` (Hardware) actualizado.
 - [x] Documento maestro sin cambios.
 - [x] Registro `docs/tareas/T-PC6-21/` (01, 02, 03, ESTADO).
-- [ ] `FRONTEND-PENDIENTE.md`: sin entrada de T-PC6-21. El modo de la tarea es backend + pantalla; el orquestador tiene que confirmar si la entrada aplica.
+- [x] `FRONTEND-PENDIENTE.md`: no aplica, la pantalla se hizo en esta tarea (modo frontend).
 
 ## Criterio *Acepta* — prueba manual para el Dueño
 1. `make dev`, entrar como Dueño, `Alt+E`. El selector «Modelo» muestra «Clásica» y el botón «Modelos».
@@ -46,4 +46,4 @@ Debería ver: los mensajes del contrato de `02-plan.md`, sin errores en consola.
 - Rasterización en Tauri (Mint) distinta a la de la prueba: confirmar en la PC del local.
 
 ## Veredicto
-**NO LISTO**: falta registrar el resultado de las mutaciones de `revisor-pruebas` (riesgo alto). Con eso anotado, todo lo demás está en verde: la tarea queda `LISTO PARA CERRAR` salvo el [Persona] de papel.
+**LISTO PARA CERRAR** salvo el [Persona] de papel (primera impresión real de un modelo y rasterizado en Tauri/Mint). Mutaciones registradas en `04-revision.md`.
