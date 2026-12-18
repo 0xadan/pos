@@ -126,7 +126,7 @@ test('cobro-cc-receptor: QR sobre el tope pide DNI y la factura sale con el rece
   await bloque.getByLabel('Número de documento').fill('30123456')
   await expect(cobrar).toBeEnabled()
   await cobrar.click()
-  await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await expect(dialogo.getByTestId('cobro-cc-panel')).toBeVisible()
 
   await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
   expect(comprobantes().slice(antes)[0]).toMatchObject({
@@ -146,7 +146,7 @@ test('cobro-cc-receptor: bajo el tope no pide receptor y factura como consumidor
   await elegirMedioCC(dialogo, 'QR')
   await elegirCuentaCC(dialogo, cli.cuenta)
   await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
-  await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await expect(dialogo.getByTestId('cobro-cc-panel')).toBeVisible()
   await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
   expect(comprobantes().slice(antes)[0]).toMatchObject({ monto_centavos: 500_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
 })
@@ -173,13 +173,13 @@ test('cobro-cc-receptor: sin aptitud, falta_receptor abre el bloque y se reenví
   await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   const bloque = dialogo.getByTestId('bloque-receptor')
   await expect(bloque).toBeVisible()
-  await expect(dialogo.getByTestId('cobro-cc-resultado')).toHaveCount(0)
+  await expect(dialogo.getByTestId('cobro-cc-panel')).toHaveCount(0)
   expect(comprobantes().length).toBe(antes)
 
   await bloque.getByLabel('Tipo de documento').selectOption({ label: 'DNI' })
   await bloque.getByLabel('Número de documento').fill('30123456')
   await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
-  await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await expect(dialogo.getByTestId('cobro-cc-panel')).toBeVisible()
   await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
   expect(comprobantes().slice(antes)[0]).toMatchObject({ doc_tipo: 96, doc_nro: '30123456' })
 })

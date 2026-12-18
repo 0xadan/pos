@@ -5,6 +5,9 @@ import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
 import { receptorAJSON, type ReceptorCobro } from './cobro'
 
+/** Plazo del POST del cobro de cuenta: vencido = resultado incierto (T-PC6-15). */
+export const PLAZO_COBRO_CC_MS = 15000
+
 export type EstadoDeuda = 'sin_deuda' | 'dentro_limite' | 'limite_superado'
 export type TipoMovimientoCC = 'CARGO' | 'PAGO' | 'AJUSTE' | 'SALDO_INICIAL'
 export type ImpresionModo = 'siempre' | 'nunca' | 'preguntar'
@@ -103,6 +106,8 @@ export interface ResultadoCobroCC {
   efectivoRecibidoCentavos: number
   saldoAnteriorCentavos: number
   saldoActualCentavos: number
+  /** T-PC6-15: true si el backend respondió 200 (la clave ya estaba con los mismos datos); false con 201. */
+  yaRegistrado: boolean
 }
 
 export interface PedidoCrearCliente {
@@ -124,6 +129,8 @@ export interface PedidoActualizarCliente {
 }
 
 export interface PedidoCobroCC {
+  /** T-PC6-15: clave del cobro (UUID); obligatoria. 1 a 100 ASCII visibles sin espacios; viaja como `clave_solicitud`. */
+  claveSolicitud: string
   montoCentavos: number
   efectivoRecibidoCentavos?: number | null
   nota?: string | null
@@ -483,6 +490,9 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
 
     async registrarPago(id, p) {
       exigirId(id)
+      if (typeof p.claveSolicitud !== 'string' || !/^[\x21-\x7e]{1,100}$/.test(p.claveSolicitud)) {
+        throw new ErrorApi('datos_invalidos', 'La clave de la solicitud no es válida.', 0)
+      }
       exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
       const recibido = p.efectivoRecibidoCentavos ?? null
       if (recibido !== null) {
@@ -494,6 +504,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       const nota = normalizarOpcional(p.nota, 500, 'La nota no puede superar 500 caracteres.')
       const medio = p.medio ?? 'EFECTIVO'
       const cuerpo: Record<string, unknown> = {
+        clave_solicitud: p.claveSolicitud,
         monto_centavos: p.montoCentavos,
         efectivo_recibido_centavos: recibido,
         nota,
@@ -523,8 +534,15 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       }
       if (p.pin !== undefined) cuerpo.pin = p.pin
-      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo)
+      let estado = 0
+      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo, {
+        signal: AbortSignal.timeout(PLAZO_COBRO_CC_MS),
+        alEstado: (e) => {
+          estado = e
+        },
+      })
       return {
+        yaRegistrado: estado === 200,
         cliente: mapearCliente(r.cliente),
         movimiento: mapearMovimiento(r.movimiento),
         pago: mapearPago(r.pago),

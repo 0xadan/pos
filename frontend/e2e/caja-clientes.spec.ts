@@ -22,7 +22,7 @@
 //     tarjeta con "Cambiar" (buscador); campos "Paga ahora" y "Efectivo recibido" (T-DIS-05, e2e/ayudas-cc.ts);
 //     data-testid="cobro-cc-vuelto"; confirmar con Enter o botón
 //     "Confirmar cobro (Enter)"; tras confirmar muestra
-//     data-testid="cobro-cc-resultado" con el nuevo saldo, vuelto y enlace
+//     data-testid="cobro-cc-panel" con el nuevo saldo, vuelto y enlace
 //     a[href^="https://wa.me/"] (target="_blank", rel con noopener) si tiene
 //     teléfono; "Cerrar (Esc)".
 //   - Vista Clientes (#/clientes): heading "Clientes y cuenta corriente", enlace
@@ -229,13 +229,13 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
 
   const tCobro = performance.now()
   await page.keyboard.press('Enter')
-  const resultado = modalCC.getByTestId('cobro-cc-resultado')
+  const resultado = modalCC.getByTestId('cobro-cc-panel')
   await expect(resultado).toBeVisible()
   expect(performance.now() - tCobro).toBeLessThan(1_000)
 
-  await expect(resultado).toContainText('$5.000')
   await expect(resultado).toContainText('$10.000')
-  const enlaceWa = resultado.locator('a[href^="https://wa.me/5491155551234"]')
+  await expect(modalCC.getByTestId('cobro-cc-recuadro-debe-ahora')).toContainText('$5.000')
+  const enlaceWa = modalCC.locator('a[href^="https://wa.me/5491155551234"]')
   await expect(enlaceWa).toBeVisible()
   await expect(enlaceWa).toHaveAttribute('target', '_blank')
   await expect(enlaceWa).toHaveAttribute('rel', /noopener/)
@@ -392,6 +392,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$5.000')
   await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('✓ Queda al día.')
   await cobro.getByTestId('cobro-cuenta-confirmar').click()
+  await cobro.getByTestId('cobro-cc-cerrar').click()
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)
 

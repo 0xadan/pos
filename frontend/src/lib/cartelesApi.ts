@@ -108,6 +108,11 @@ export interface ClienteCarteles {
   vigentes(): Promise<LoteCarteles>
   imprimir(png: Blob, opciones: OpcionesImprimir): Promise<Cartel>
   pdf(porHoja: 1 | 2 | 4, imagenes: ImagenPdf[]): Promise<Blob>
+  /** La cola de carteles por estado (solo el Dueño; el Cajero recibe 403). */
+  cola(estado?: EstadoCartel): Promise<Cartel[]>
+  /** Reintenta un cartel pendiente: recalcula la versión; 409 `cartel_desactualizado` o `oferta_no_imprimible` solo se descartan. */
+  reintentar(id: number): Promise<Cartel>
+  descartar(id: number): Promise<void>
 }
 
 export const MENSAJE_CARTEL_DESACTUALIZADO = 'La oferta cambió. Revisá el cartel.'
@@ -137,6 +142,11 @@ export function crearClienteCarteles(api: Api, fetchFn: typeof fetch): ClienteCa
       q.set('version', o.version)
       const b = await pedirCrudo(fetchFn, 'POST', `/api/carteles/imprimir?${q.toString()}`, png, 'image/png')
       return JSON.parse(await b.text()) as Cartel
+    },
+    cola: (estado = 'PENDIENTE') => api.pedir<Cartel[]>('GET', `/api/carteles?estado=${estado}`),
+    reintentar: (id) => api.pedir<Cartel>('POST', `/api/carteles/${id}/imprimir`),
+    async descartar(id) {
+      await api.pedir<unknown>('POST', `/api/carteles/${id}/descartar`)
     },
     async pdf(porHoja, imagenes) {
       const cuerpo = {

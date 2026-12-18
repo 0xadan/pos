@@ -415,7 +415,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await modalCC.getByLabel(LABEL_PAGA_AHORA).fill('10000')
   await modalCC.getByLabel(LABEL_RECIBIDO_CC).fill('10000')
   await page.keyboard.press('Enter')
-  await expect(modalCC.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await expect(modalCC.getByTestId('cobro-cc-panel')).toBeVisible()
   await page.keyboard.press('Escape')
   expect(await saldoClienteAPI(page, juan.id)).toBe(800_000)
   expect(await efectivoEsperadoAPI(page)).toBe(espInicial + 1_000_000)

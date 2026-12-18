@@ -182,7 +182,7 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   await dialogo.getByLabel(LABEL_PAGA_AHORA).fill('5000')
   await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   // T-PC3-12: el cobro digital muestra el resumen y se cierra con Enter.
-  await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await expect(dialogo.getByTestId('cobro-cc-panel')).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(dialogo).toHaveCount(0)
 

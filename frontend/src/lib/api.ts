@@ -25,6 +25,8 @@ export class ErrorApi extends Error {
 export interface OpcionesPedido {
   /** Corte del pedido: al abortarse, rechaza con sin_conexion (estado 0). */
   signal?: AbortSignal
+  /** Se llama con el status HTTP apenas llega la respuesta (también si es un error); no cambia el resultado. */
+  alEstado?: (estado: number) => void
 }
 
 export interface Api {
@@ -84,6 +86,7 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void; al
       } catch {
         throw new ErrorApi('sin_conexion', MENSAJE_SIN_CONEXION, 0)
       }
+      opciones?.alEstado?.(res.status)
 
       let datos: unknown = undefined
       let jsonValido = true

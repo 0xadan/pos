@@ -5,7 +5,7 @@
   // teclado numérico, «✓ Queda al día.», botón «$X ✓»); lo que el lienzo no dibuja (efectivo recibido y vuelto,
   // cuenta de cobro, tarjeta Manual, receptor, nota, resumen con WhatsApp) sigue con el mismo estilo.
   import { onMount } from 'svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type ResultadoCobroCC } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
@@ -16,8 +16,10 @@
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
-  import { esCobroManualSinPin } from '../lib/cobroCajaPuro'
-  import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
+  import { esEstadoPanelCC, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
+  import { crearFlujoCobroCC, mensajeErrorCC } from '../stores/flujoCobroCC.svelte'
+  import { operador } from '../stores/operador.svelte'
+  import { irA } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -25,7 +27,8 @@
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
   import ChipsCC from './cobrocc/ChipsCC.svelte'
   import RecibidoVueltoCC from './cobrocc/RecibidoVueltoCC.svelte'
-  import ResumenCobroCC from './cobrocc/ResumenCobroCC.svelte'
+  import PanelCobroCC from './cobrocc/PanelCobroCC.svelte'
+  import PiePanelCobroCC from './cobrocc/PiePanelCobroCC.svelte'
   import TarjetaClienteCC from './cobrocc/TarjetaClienteCC.svelte'
   import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
@@ -46,6 +49,15 @@
 
   const clientesApi = crearClienteClientesApi(api)
   const audio = crearAudioWeb()
+  // Cobro sin pagos dobles (T-PC6-15): clave en memoria, pendiente guardado antes de cada envío, estados del panel.
+  const flujo = crearFlujoCobroCC({
+    registrarPago: (id, p) => clientesApi.registrarPago(id, p),
+    alCobrar: (res) => onCobrado(res),
+    pedirPin: (p) => ventanaPin.pedir(p),
+    exigePin: (m) => m !== 'EFECTIVO' && operador.estado.rol === 'CAJERO',
+  })
+  /** Mientras se envía, todo apagado (la ✕ y Esc también). */
+  const enviando = $derived(flujo.cobrando)
 
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoRecibido: HTMLInputElement | undefined = $state()
@@ -57,7 +69,6 @@
 
   let deudores = $state<Deudor[]>([])
   let cargando = $state(true)
-  let enviando = $state(false)
   let clienteIdStr = $state('')
   /** Montos como «entrada» canónica en pesos ("12500", "1234,5"); se muestran con formato y se mandan en centavos. */
   let entradaMonto = $state('')
@@ -102,7 +113,6 @@
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
   }
   let error = $state<string | null>(null)
-  let resultado = $state<ResultadoCobroCC | null>(null)
 
   const deudorSeleccionado = $derived(deudores.find((d) => String(d.cliente.id) === clienteIdStr) ?? null)
   const deudoresFiltrados = $derived(filtrarDeudoresCC(deudores, textoBuscar))
@@ -196,13 +206,6 @@
     cerrarBuscador()
   }
 
-  function mensajeError(e: unknown): string {
-    if (e instanceof ErrorApi) {
-      return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-    }
-    return MENSAJE_GENERICO
-  }
-
   function seleccionarDeudor(idStr: string): void {
     clienteIdStr = idStr
     error = null
@@ -213,6 +216,8 @@
     docTipo = pre?.docTipo ?? 96
     docNro = pre?.docNro ?? ''
     condicionIva = '5'
+    // Otra pestaña o la ficha pudieron dejar un cobro sin resolver de este cliente: se revisa, no se pisa.
+    if (d && flujo.estado === 'formulario' && flujo.hayPendiente(d.cliente.id)) void flujo.revisar(d.cliente.id)
   }
 
   async function cargarDeudores(): Promise<void> {
@@ -232,7 +237,7 @@
         clienteIdStr = ''
       }
     } catch (e) {
-      error = mensajeError(e)
+      error = mensajeErrorCC(e)
     } finally {
       cargando = false
     }
@@ -270,8 +275,35 @@
       })
   })
 
+  $effect(() => {
+    onEnviandoChange?.(flujo.enviandoRed)
+  })
+
+  // El rechazo vuelve al formulario con su mensaje; la duda y la clave repetida suenan como error.
+  $effect(() => {
+    const m = flujo.mensaje
+    if (flujo.estado !== 'formulario' || m === null) return
+    const e = flujo.ultimoError
+    audio.error()
+    if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
+      faltaReceptor = true
+      error = 'Pedí DNI, CUIT o CUIL del cliente.'
+    } else {
+      error = m
+    }
+    flujo.limpiarMensaje()
+  })
+  $effect(() => {
+    if (flujo.estado === 'incierto' || flujo.estado === 'otrosDatos') audio.error()
+  })
+
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Con un cobro sin resolver (del cliente elegido, o de cualquiera si no hay): «Revisando» antes de dejar cobrar.
+    const pendienteDe = clientePreseleccionadoId !== null
+      ? (flujo.hayPendiente(clientePreseleccionadoId) ? clientePreseleccionadoId : null)
+      : flujo.primerClienteConPendiente()
+    if (pendienteDe !== null) void flujo.revisar(pendienteDe)
     void cargarDeudores().then(() => campoMonto?.focus())
     return () => {
       onEnviandoChange?.(false)
@@ -279,13 +311,30 @@
     }
   })
 
+  /** «Ver cuenta» tras el 409: abre la ficha del cliente y deja el ticket como está (el pendiente se borra recién acá). */
+  function verCuenta(): void {
+    const id = flujo.verCuenta()
+    onCerrar()
+    if (id !== null) irA(`#/clientes/${id}`)
+  }
+
   export async function confirmar(): Promise<void> {
+    switch (flujo.estado) {
+      case 'registrado':
+      case 'yaRegistrado':
+        onCerrar()
+        return
+      case 'incierto':
+        await flujo.reintentar()
+        return
+      case 'otrosDatos':
+        verCuenta()
+        return
+      case 'revisando':
+        return
+    }
     if (cargando) return
     if (enviando) return
-    if (resultado !== null) {
-      onCerrar()
-      return
-    }
     if (buscando) {
       const primero = deudoresFiltrados[0]
       if (primero === undefined) {
@@ -341,62 +390,28 @@
       return
     }
 
-    enviando = true
-    onEnviandoChange?.(true)
     error = null
-    const clienteId = deudorSeleccionado.cliente.id
-    const monto = montoCentavos
-    const pedirPago = (pin?: string) => clientesApi.registrarPago(clienteId, {
-        ...(pin !== undefined ? { pin } : {}),
-        montoCentavos,
-        efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,
-        nota: textoNota.trim() === '' ? null : textoNota.trim(),
-        medio,
-        cuentaCobroId: medio === 'EFECTIVO' ? null : Number(cuentaIdStr),
-        ...(receptorEnvio.receptor !== undefined ? { receptor: receptorEnvio.receptor } : {}),
-        ...(medio === 'TARJETA'
-          ? { marcaTarjeta: textoMarca.trim(), cuotas, lote: textoLote.trim(), cupon: textoCupon.trim() }
-          : {}),
-      })
-    try {
-      const res = await pedirPago()
-      await onCobrado(res)
-      // Todos los medios muestran el resumen (el efectivo con el vuelto); Enter o Cerrar lo cierran.
-      resultado = res
-    } catch (e) {
-      audio.error()
-      if (esCobroManualSinPin(e)) {
-        // RF-77, RN-21: el Cajero no cobra a mano solo; el mismo pedido sale con el PIN del Dueño (nunca a ciegas).
-        const abierta = ventanaPin.pedir({
-          para: '',
-          que: '',
-          linea: lineaPinCobroManual(monto),
-          enviar: async (pin) => {
-            try {
-              const res = await pedirPago(pin)
-              await onCobrado(res)
-              resultado = res
-              return { listo: true }
-            } catch (e2) {
-              if (e2 instanceof ErrorApi && esErrorDePin(e2.codigo)) return resultadoErrorPin(e2.codigo, e2.message)
-              audio.error()
-              error = mensajeError(e2)
-              return { listo: true }
-            }
-          },
-        })
-        // Ya hay otra ventanita del PIN abierta: no queda en silencio, se avisa que falta el PIN del Dueño.
-        if (!abierta) error = mensajeError(e)
-      } else if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
-        faltaReceptor = true
-        error = 'Pedí DNI, CUIT o CUIL del cliente.'
-      } else {
-        error = mensajeError(e)
-      }
-    } finally {
-      enviando = false
-      onEnviandoChange?.(false)
+    const pedido: PedidoGuardado = {
+      montoCentavos,
+      efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,
+      nota: textoNota.trim() === '' ? null : textoNota.trim(),
+      medio,
+      cuentaCobroId: medio === 'EFECTIVO' ? null : Number(cuentaIdStr),
+      marcaTarjeta: medio === 'TARJETA' ? textoMarca.trim() : null,
+      cuotas: medio === 'TARJETA' ? cuotas : null,
+      lote: medio === 'TARJETA' ? textoLote.trim() : null,
+      cupon: medio === 'TARJETA' ? textoCupon.trim() : null,
+      receptor: receptorEnvio.receptor ?? null,
     }
+    const nombreMedioCobro = MEDIOS.find((m) => m.id === medio)?.nombre ?? medio
+    const cuentaNombre = medio === 'EFECTIVO' ? undefined : cuentasDelMedio.find((c) => String(c.id) === cuentaIdStr)?.nombre
+    // La clave y el pendiente se guardan antes de enviar; un segundo toque con el cobro en curso no hace nada.
+    await flujo.cobrar(
+      deudorSeleccionado.cliente.id,
+      pedido,
+      deudorSeleccionado.cliente.nombre,
+      cuentaNombre === undefined ? nombreMedioCobro : `${nombreMedioCobro} · ${cuentaNombre}`,
+    )
   }
 </script>
 
@@ -409,8 +424,15 @@
   {onCerrar}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  {#if resultado !== null}
-    <ResumenCobroCC {resultado} nombreMedio={MEDIOS.find((m) => m.id === resultado?.pago.medio)?.nombre ?? resultado.pago.medio} />
+  {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+    <PanelCobroCC
+      estado={flujo.estado}
+      nombre={flujo.pendiente.nombre}
+      montoCentavos={flujo.pendiente.pedido.montoCentavos}
+      nombreMedio={flujo.pendiente.nombreMedio}
+      resultado={flujo.resultado}
+      aviso={flujo.avisoCaja}
+    />
   {:else if cargando}
     <p class="text-[1.125em] text-tinta-2">Cargando clientes con deuda…</p>
   {:else if deudores.length === 0}
@@ -456,6 +478,7 @@
               oninput={(ev) => alEscribir(ev, 'monto')}
               onfocus={() => (campoTeclado = 'monto')}
               aria-label="Paga ahora"
+              disabled={enviando}
               class="sin-aro h-full w-full min-w-0 border-0 bg-transparent px-[0.05em] text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-none"
               type="text"
               inputmode="decimal"
@@ -606,7 +629,16 @@
   {/if}
 
   {#snippet pie()}
-    {#if resultado === null}
+    {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+      <PiePanelCobroCC
+        estado={flujo.estado}
+        conPin={flujo.reintentaConPin}
+        resultado={flujo.resultado}
+        onReintentar={() => void flujo.reintentar()}
+        onVerCuenta={verCuenta}
+        onCerrar={onCerrar}
+      />
+    {:else}
       {#if !cargando && deudores.length > 0}
         <input
           id="cc-nota"
@@ -614,6 +646,7 @@
           oninput={alEscribirTexto}
           aria-label="Nota (opcional)"
           class="h-[3em] w-[22em] min-w-0 rounded-[0.625em] border border-borde bg-white px-[0.875em] text-tinta"
+          disabled={enviando}
           type="text"
           autocomplete="off"
           placeholder="Nota (opcional): ej. abono parcial"
@@ -625,26 +658,18 @@
         class="flex h-[2.5em] items-center gap-[0.4167em] rounded-[0.5em] bg-cobrar px-[1.0833em] text-[1.5em] font-extrabold text-white hover:bg-cobrar-oscuro disabled:opacity-60"
         tabindex="-1"
         data-testid="cobro-cc-confirmar"
-        aria-label={enviando ? 'Registrando…' : `Cobrar ${totalTexto}`}
+        aria-label={enviando ? `Cobrando ${totalTexto}…` : `Cobrar ${totalTexto}`}
         disabled={enviando || cargando || deudores.length === 0 || buscando || receptorEnvio.bloqueo !== undefined}
         onmousedown={(ev) => ev.preventDefault()}
         onclick={() => void confirmar()}
       >
-        <span data-testid="cobro-cc-total" class="tabular-nums">{totalTexto}</span>
-        <svg class="h-[1em] w-[1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
-        <kbd class="text-[0.6em]">Enter</kbd>
-      </button>
-    {:else}
-      <div class="flex-1"></div>
-      <button
-        type="button"
-        class="h-[3.75em] rounded-[0.75em] border border-borde bg-white px-[1.5em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={onCerrar}
-      >
-        Cerrar <kbd>Esc</kbd>
+        {#if enviando}
+          <span data-testid="cobro-cc-total" class="tabular-nums">Cobrando {totalTexto}…</span>
+        {:else}
+          <span data-testid="cobro-cc-total" class="tabular-nums">{totalTexto}</span>
+          <svg class="h-[1em] w-[1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+          <kbd class="text-[0.6em]">Enter</kbd>
+        {/if}
       </button>
     {/if}
   {/snippet}

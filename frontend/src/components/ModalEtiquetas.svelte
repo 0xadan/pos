@@ -5,9 +5,17 @@
   // del lector con agregarCodigo (no toca el ticket). Con «Sumar un producto»
   // vacío, Enter imprime las tildadas y Supr descarta la enfocada (o la
   // primera); Esc y Alt+V cierran (los maneja la caja). Plan T-PC1-20, tanda D.
+  // T-PC6-18 (RF-16, ADR 0068): para el Dueño el modal se llama «Etiquetas y carteles» (620 de alto) y suma la
+  // pestaña «Carteles» (ColaCarteles). Enter, Supr y el lector valen solo en «Etiquetas»; en «Carteles» una lectura
+  // se ignora con sonido de error (RN-15). El Cajero ve la cola de etiquetas de siempre.
   import { onMount, tick } from 'svelte'
   import { crearClienteEtiquetas, textoImprimirEtiquetas } from '../lib/etiquetasApi'
+  import { crearClienteCarteles } from '../lib/cartelesApi'
+  import { textoPestana } from '../lib/colaCarteles'
   import { api } from '../stores/sesion.svelte'
+  import { operador } from '../stores/operador.svelte'
+  import ColaCarteles from './carteles/ColaCarteles.svelte'
+  import Segmentado from './marco/Segmentado.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ColaEtiquetas from './productos/ColaEtiquetas.svelte'
 
@@ -28,23 +36,51 @@
   let nTildadas = $state(0)
   let ocupada = $state(false)
 
-  export async function agregarCodigo(c: string): Promise<void> {
+  const cartelesApi = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
+  let pestana = $state<'etiquetas' | 'carteles'>('etiquetas')
+  let nEtiquetas = $state(0)
+  let nCarteles = $state(0)
+  const enEtiquetas = $derived(!esDueno || pestana === 'etiquetas')
+
+  /** Devuelve false si la lectura se ignoró (pestaña Carteles): la caja hace sonar el error (RN-15). */
+  export async function agregarCodigo(c: string): Promise<boolean> {
+    if (!enEtiquetas) return false
     await cola?.agregarCodigo(c)
     cola?.enfocarCampo()
+    return true
   }
 
   export async function confirmar(): Promise<void> {
+    if (!enEtiquetas) {
+      // En «Carteles» Enter activa el botón enfocado (pestaña, chip, Reintentar, Descartar), como el espacio.
+      const f = document.activeElement
+      if (f instanceof HTMLButtonElement && !f.disabled) f.click()
+      return
+    }
     await cola?.confirmarEnter()
     cola?.enfocarCampo()
   }
 
   export async function descartarEnFoco(): Promise<void> {
+    if (!enEtiquetas) return
     await cola?.descartarEnFoco()
   }
 
+  /** En «Carteles» no hay campo de código: Supr no descarta etiquetas (devuelve false). */
   export function campoVacio(): boolean {
-    return cola?.campoVacio() ?? true
+    return enEtiquetas ? (cola?.campoVacio() ?? true) : false
   }
+
+  function elegirPestana(p: 'etiquetas' | 'carteles'): void {
+    pestana = p
+    if (p === 'etiquetas') void tick().then(() => cola?.enfocarCampo())
+  }
+
+  const pestanas = $derived([
+    { id: 'etiquetas' as const, nombre: textoPestana('Etiquetas', nEtiquetas) },
+    { id: 'carteles' as const, nombre: textoPestana('Carteles', nCarteles) },
+  ])
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -55,9 +91,7 @@
   })
 </script>
 
-<MarcoModal titulo="Etiquetas pendientes" idTitulo="titulo-etiquetas" {onCerrar} tamano="h-[35em] max-w-[51.25em]" testid="modal-etiquetas">
-  <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="caja" bind:nTildadas bind:ocupada />
-  {#snippet pie()}
+  {#snippet pieEtiquetas()}
     <button
       type="button"
       tabindex="-1"
@@ -74,5 +108,25 @@
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => void cola?.imprimirTildadas().then(() => cola?.enfocarCampo())}>{textoImprimirEtiquetas(nTildadas)}</button
     >
-  {/snippet}
+{/snippet}
+
+<MarcoModal
+  titulo={esDueno ? 'Etiquetas y carteles' : 'Etiquetas pendientes'}
+  idTitulo="titulo-etiquetas"
+  {onCerrar}
+  pie={enEtiquetas ? pieEtiquetas : undefined}
+  tamano={esDueno ? 'h-[38.75em] max-w-[51.25em]' : 'h-[35em] max-w-[51.25em]'}
+  testid="modal-etiquetas"
+>
+  {#if esDueno}
+    <Segmentado opciones={pestanas} elegido={pestana} etiqueta="Etiquetas o carteles" testid="pestanas-etiquetas" onElegir={elegirPestana} />
+  {/if}
+  <div class={enEtiquetas ? 'contents' : 'hidden'}>
+    <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="caja" bind:nTildadas bind:ocupada alCambiar={(n) => (nEtiquetas = n)} />
+  </div>
+  {#if esDueno}
+    <div class={enEtiquetas ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+      <ColaCarteles {cartelesApi} alCambiar={(n) => (nCarteles = n)} />
+    </div>
+  {/if}
 </MarcoModal>

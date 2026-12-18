@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | ninguno: la pantalla de Alt+W manda `clave_solicitud` (FRONTEND-PENDIENTE.md) |
+| Fase actual | F7 — cerrada |
+| Próximo paso | Ninguno (integrada) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c659 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4) |
+| Modo | frontend (nivel 4), carril c1, motor claude |
 | Riesgo | alto (cobros, migración) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 8 artboards, ../pos-rediseno/bocetos/T-PC6-15/ |
-| Revisores | alcance, datos, pagos, dinero, fiscal, pruebas (2 rondas, 0 importantes) |
+| Revisores | alcance, datos, pagos, dinero, fiscal, pruebas (backend); alcance, caja, pagos, seguridad, pruebas (pantalla) |
 | Cierre | APROBADO (Dueño delegado, 2026-12-15) |
 
 ## Preguntas abiertas
@@ -28,3 +28,7 @@
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F0–F2 | Inicio, análisis y plan |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F3 | Servicio, migración 0046, HTTP, ADR 0062 y propuesta 0040 |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F4–F7 | Revisión 2 rondas, verificación, cierre aprobado |
+| 2026-12-17 | Claude Code (motor claude), carril c1 | F0–F2 pantalla | Retomada en modo frontend; plan de pantalla (`02-plan-pantalla.md`) |
+| 2026-12-18 | Claude Code (motor claude), carril c1 | F2 | Abogado del diablo (CAMBIOS, 9) y delegado (CAMBIOS 7, luego APROBADO en vuelta 2); riesgo alto |
+| 2026-12-18 | Claude Code (motor claude), carril c1 | F3–F7 pantalla | Tandas 1 y 2, e2e, revisión (1 importante, corregido), cierre |
+Cierre: APROBADO (Dueño delegado, 2026-12-18)

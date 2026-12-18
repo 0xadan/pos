@@ -689,7 +689,7 @@ export const TITULO_DEVOLUCION = (numero: number): string => `Devolver de la ven
 export const MOTIVOS_DEVOLUCION = ['Vencido o en mal estado', 'Se equivocó', 'Otro'] as const
 export const TITULO_CONSULTOR = 'Consultar precio'
 export const LABEL_CODIGO_O_NOMBRE = 'Código o nombre'
-export const TITULO_ETIQUETAS = 'Etiquetas pendientes'
+export const TITULO_ETIQUETAS = 'Etiquetas y carteles'
 export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 /** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/

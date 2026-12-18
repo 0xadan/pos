@@ -4,7 +4,7 @@
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
 import { formatearEntrada } from './montoEntrada'
-import type { DatosProducto, Producto, TipoProducto } from './productosApi'
+import type { DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
 
 export interface CamposProducto {
   nombre: string
@@ -19,6 +19,9 @@ export interface CamposProducto {
   plu: string
   codigoGenerico: string
   margen: string
+  /** Contenido neto en g o ml enteros, con miles opcionales («2.250»); vacío = ninguno. */
+  contenido: string
+  unidadContenido: UnidadContenido
 }
 
 export const CAMPOS_VACIOS: CamposProducto = {
@@ -34,6 +37,8 @@ export const CAMPOS_VACIOS: CamposProducto = {
   plu: '',
   codigoGenerico: '',
   margen: '',
+  contenido: '',
+  unidadContenido: 'G',
 }
 
 const PATRON_PORCENTAJE = /^([0-9]{1,5})(?:[.,]([0-9]{1,2}))?$/
@@ -96,6 +101,23 @@ export function importeVisible(entrada: string): string {
   return formatearEntrada(entrada).replace(/^\$/, '')
 }
 
+export const MENSAJE_CONTENIDO_INVALIDO = 'El contenido neto no es válido.'
+
+const PATRON_CONTENIDO = /^(?:\d{1,3}(?:\.\d{3})+|\d+)$/
+
+/** Contenido neto del campo → entero (g o ml); null si está vacío; NaN si no es un entero. Sin float. */
+export function contenidoDeCampo(texto: string): number | null {
+  const t = texto.trim()
+  if (t === '') return null
+  if (!PATRON_CONTENIDO.test(t)) return Number.NaN
+  return Number(t.replaceAll('.', ''))
+}
+
+/** Entero → texto del campo con miles: 2250 → «2.250». */
+function contenidoAEntrada(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
 function opcional(s: string): string | null {
   const t = s.trim()
   return t === '' ? null : t
@@ -115,10 +137,12 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
     plu: p.plu === null ? '' : String(p.plu),
     codigoGenerico: p.codigoGenerico ?? '',
     margen: p.margenEstimadoPb === null ? '' : pbAEntrada(p.margenEstimadoPb),
+    contenido: p.contenidoMilesimas === null ? '' : contenidoAEntrada(p.contenidoMilesimas),
+    unidadContenido: p.unidadContenido ?? 'G',
   }
 }
 
-export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string } {
+export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string; campo?: 'contenido' } {
   if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
   if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
   const costo = c.costo.trim() === '' ? 0 : centavosDeCampo(c.costo)
@@ -136,12 +160,21 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     precioVentaCentavos: null,
     precioKgCentavos: null,
     margenEstimadoPb: null,
+    contenidoMilesimas: null,
+    unidadContenido: null,
   }
   if (c.tipo === 'NORMAL') {
     if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.' }
     const p = centavosDeCampo(c.precio)
     if (p === null) return { ok: false, error: 'El precio no es válido.' }
     datos.precioVentaCentavos = p
+    // Solo «Por unidad» lleva contenido neto (RF-16); sin número no se manda la unidad.
+    const n = contenidoDeCampo(c.contenido)
+    if (n !== null && Number.isNaN(n)) return { ok: false, error: MENSAJE_CONTENIDO_INVALIDO, campo: 'contenido' }
+    if (n !== null) {
+      datos.contenidoMilesimas = n
+      datos.unidadContenido = c.unidadContenido
+    }
   } else if (c.tipo === 'PESABLE') {
     if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.' }
     const p = centavosDeCampo(c.precioKg)
