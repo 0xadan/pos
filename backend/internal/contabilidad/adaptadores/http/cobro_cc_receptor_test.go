@@ -25,7 +25,7 @@ func (a *apiDigital) cuerpoQR(monto int64, receptor string) string {
 	if receptor != "" {
 		r = `,"receptor":` + receptor
 	}
-	return fmt.Sprintf(`{"monto_centavos":%d,"medio":"QR","cuenta_cobro_id":%d%s}`, monto, a.cuenta, r)
+	return fmt.Sprintf(`{"clave_solicitud":"k-test","monto_centavos":%d,"medio":"QR","cuenta_cobro_id":%d%s}`, monto, a.cuenta, r)
 }
 
 func (a *apiDigital) rastro() [4]int {
@@ -97,7 +97,7 @@ func TestPOSTPagosCC_ConReceptor_201(t *testing.T) {
 // Efectivo con receptor enviado y facturable 0 con tope normal: sin pedir ni guardar.
 func TestPOSTPagosCC_Efectivo_NoPideReceptor(t *testing.T) {
 	a := nuevaAPIDigitalConTope(t, topeHTTP)
-	a.post(a.pagos(), `{"monto_centavos":800000}`).quiere(t, http.StatusCreated)
+	a.post(a.pagos(), `{"clave_solicitud":"k-test","monto_centavos":800000}`).quiere(t, http.StatusCreated)
 }
 
 // Aptitud (solo lectura): exige sobre el tope, no exige debajo, tope 0 no exige, efectivo no exige; no escribe.

@@ -23,10 +23,10 @@ Un doble toque o una respuesta cortada en `Alt+W` podía dejar dos `PAGO`: la de
 4. **Otros datos:** `409 clave_repetida`, sin escribir nada. Se comparan cliente, monto, medio, cuenta, efectivo recibido, nota y, en tarjeta, marca, cuotas, lote y cupón. El receptor se compara si el primer cobro lo guardó; si no lo guardó, agregar uno da 409 cuando se habría guardado (hay comprobante y no hay tope, ADR 0041). Se diferencia del ADR 0022, que deja la comparación a la pantalla: acá hay plata cobrada.
 5. Un cobro rechazado no gasta la clave.
 6. El PIN del Cajero (RF-77) se pide también en el reintento, antes de buscar la clave.
-7. **La clave es opcional hasta que la pantalla la mande.** La pantalla actual no la envía y exigirla cortaría el cobro de cuentas. Al cerrar esa pantalla pasa a ser obligatoria.
+7. **La clave es obligatoria** (desde la corrección H11 de la auditoría de PC-6, 2026-12-18). Antes era opcional hasta que la pantalla la mandara; `ModalCobroCC` y `ModalCobroCuenta` ya la mandan siempre. Sin clave (campo ausente o `null`), `POST /api/clientes/{id}/pagos` responde `400 datos_invalidos` «Falta la clave de la solicitud.» y no escribe nada. La exigencia está en la API HTTP; el servicio sigue aceptando `nil` para sus pruebas internas.
 
 ## Consecuencias
-- Hasta la entrega de la pantalla, la caja sigue expuesta al pago doble.
+- Un cliente de la API (PWA de AND-1, script) tiene que mandar la clave: sin ella no cobra.
 - La clave es por **cobro sin resolver**, no por apertura del modal: si se renovara al reabrir, el pago doble volvería. Las reglas están en `docs/tareas/FRONTEND-PENDIENTE.md`.
 - Si el primer cobro ignoró el receptor porque estaba bajo el tope o no había comprobante, un reintento con otro receptor devuelve el primer cobro sin avisar.
 - La columna no está en 7.2: propuesta 0040, pendiente del Dueño.

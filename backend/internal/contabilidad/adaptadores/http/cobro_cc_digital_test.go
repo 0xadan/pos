@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/contabilidad/adaptadores/falso"
@@ -125,7 +126,7 @@ func (a *apiDigital) contar(q string, args ...any) int {
 // CP-47: QR Manual de $5.000 sobre un cargo de $8.000: pago manual con la cuenta, imputación facturable y un solo evento.
 func TestHTTP_CobroCC_QRManual_CP47(t *testing.T) {
 	a := nuevaAPIDigital(t)
-	r := a.post(a.pagos(), fmt.Sprintf(`{"monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
+	r := a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":%d}`, a.cuenta)).quiere(t, http.StatusCreated)
 	if conDecimalesHTTP.Match(r.cuerpo) {
 		t.Errorf("respuesta con decimales: %s", r.cuerpo)
 	}
@@ -161,7 +162,7 @@ func TestHTTP_CobroCC_QRManual_CP47(t *testing.T) {
 // Sin medio sigue siendo efectivo: no factura, no publica evento.
 func TestHTTP_CobroCC_SinMedioEsEfectivo(t *testing.T) {
 	a := nuevaAPIDigital(t)
-	a.post(a.pagos(), `{"monto_centavos":500000}`).quiere(t, http.StatusCreated)
+	a.post(a.pagos(), `{"clave_solicitud":"k-test","monto_centavos":500000}`).quiere(t, http.StatusCreated)
 	if n := a.contar(`SELECT count(*) FROM pago WHERE movimiento_cc_id IS NOT NULL AND medio = 'EFECTIVO'`); n != 1 {
 		t.Errorf("pagos en efectivo = %d; quiero 1", n)
 	}
@@ -173,12 +174,12 @@ func TestHTTP_CobroCC_SinMedioEsEfectivo(t *testing.T) {
 // RF-77: tarjeta Manual completa (sin recargo) y el mismo lote y cupón vuelve 409 cupon_repetido.
 func TestHTTP_CobroCC_TarjetaManual(t *testing.T) {
 	a := nuevaAPIDigital(t)
-	cuerpo := fmt.Sprintf(`{"monto_centavos":300000,"medio":"TARJETA","cuenta_cobro_id":%d,"marca_tarjeta":"VISA","cuotas":3,"lote":"0012","cupon":"000345"}`, a.cuenta)
+	cuerpo := fmt.Sprintf(`{"clave_solicitud":"k-test","monto_centavos":300000,"medio":"TARJETA","cuenta_cobro_id":%d,"marca_tarjeta":"VISA","cuotas":3,"lote":"0012","cupon":"000345"}`, a.cuenta)
 	a.post(a.pagos(), cuerpo).quiere(t, http.StatusCreated)
 	if n := a.contar(`SELECT count(*) FROM pago WHERE medio = 'TARJETA' AND monto_centavos = 300000 AND cuotas = 3`); n != 1 {
 		t.Errorf("pago de tarjeta = %d; quiero 1 por 300000 sin recargo", n)
 	}
-	if cod := a.post(a.pagos(), cuerpo).quiere(t, http.StatusConflict).codigoError(t); cod != "cupon_repetido" {
+	if cod := a.post(a.pagos(), strings.Replace(cuerpo, "k-test", "k-otro", 1)).quiere(t, http.StatusConflict).codigoError(t); cod != "cupon_repetido" {
 		t.Errorf("código = %s; quiero cupon_repetido", cod)
 	}
 }
@@ -187,11 +188,11 @@ func TestHTTP_CobroCC_TarjetaManual(t *testing.T) {
 func TestHTTP_CobroCC_DigitalInvalido(t *testing.T) {
 	a := nuevaAPIDigital(t)
 	malos := []string{
-		`{"monto_centavos":500000,"medio":"QR"}`,
-		`{"monto_centavos":500000,"medio":"QR","cuenta_cobro_id":9999}`,
-		`{"monto_centavos":500000,"medio":"CHEQUE","cuenta_cobro_id":1}`,
-		fmt.Sprintf(`{"monto_centavos":500000,"medio":"TARJETA","cuenta_cobro_id":%d,"marca_tarjeta":"VISA"}`, a.cuenta),
-		fmt.Sprintf(`{"monto_centavos":500000,"medio":"EFECTIVO","cuenta_cobro_id":%d}`, a.cuenta),
+		`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"QR"}`,
+		`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"QR","cuenta_cobro_id":9999}`,
+		`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"CHEQUE","cuenta_cobro_id":1}`,
+		fmt.Sprintf(`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"TARJETA","cuenta_cobro_id":%d,"marca_tarjeta":"VISA"}`, a.cuenta),
+		fmt.Sprintf(`{"clave_solicitud":"k-test","monto_centavos":500000,"medio":"EFECTIVO","cuenta_cobro_id":%d}`, a.cuenta),
 	}
 	for _, c := range malos {
 		if cod := a.post(a.pagos(), c).quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {

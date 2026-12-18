@@ -194,14 +194,14 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
 - Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.
 - Teclas: ninguna nueva.
-- **Pantalla hecha (2026-12-18, modo frontend)**; `ModalCobroCC` y `ModalCobroCuenta` mandan siempre la clave. Probado en `e2e/cobro-cuenta-clave.spec.ts`. Queda como corrección aparte retirar el camino «sin clave» del backend (ADR 0062, punto 7) y decidir el aviso de cobro dudoso antes del Cierre Z (`docs/ideas.md`).
+- **Pantalla hecha (2026-12-18, modo frontend)**; `ModalCobroCC` y `ModalCobroCuenta` mandan siempre la clave. Probado en `e2e/cobro-cuenta-clave.spec.ts`. El camino «sin clave» del backend ya se retiró (H11, 2026-12-18; ADR 0062 punto 7). Queda decidir el aviso de cobro dudoso antes del Cierre Z (`docs/ideas.md`).
 - Se probó en pantalla: CP-29 y CP-47 con doble toque en «Cobrar»; respuesta cortada → cerrar el modal → reabrir → un solo pago; lo mismo recargando la pantalla.
 - Notas para el diseño:
   - La clave es por **cobro sin resolver**, no por apertura del modal. Ante un corte, timeout o 5xx se guardan clave y datos por cliente, aunque se cierre el modal o se recargue.
   - Al reabrir con un cobro sin resolver, se reenvía lo mismo con la misma clave antes de permitir otro cobro a ese cliente. La clave se renueva solo tras un 200 o 201, o si el cajero decide hacer otro cobro después de ver el primero registrado.
   - `200`: el cobro ya estaba hecho; se muestra como hecho. El saldo de `cliente` es el de ahora y puede diferir de `saldo_actual_centavos`.
   - `409 clave_repetida`: avisar y ofrecer ver la cuenta; nunca reenviar solo con otra clave. Un error de PIN en un reintento no quiere decir que no se cobró.
-  - **Condición de cierre:** al mandar la clave la pantalla, la API pasa a exigirla (ADR 0062, punto 7). Hasta entonces la caja sigue expuesta al pago doble.
+  - **Condición de cierre (cumplida, H11):** la API exige la clave (ADR 0062, punto 7).
 ## T-PC6-14 — Backup sin frase en el Cierre Z
 - Pantalla o sección: (a) sección «Frase del backup» en Configuración, junto a «Backup en Google Drive» (solo Dueño): cargar o cambiar; (b) Cierre Z (`ModalDeclaracion.svelte`): **sacar** el campo de la frase y su validación, no mandar `frase_backup` y mostrar el backup de ese Z con la respuesta. El Cierre lo aprueba solo el Dueño.
 - Rutas: `GET /api/backups/frase`, `POST /api/backups/frase`, `POST /api/caja/turno/cierre-z` (suma `backup: {estado, texto, frase_ignorada}`). Contrato en `docs/tareas/T-PC6-14/02-plan.md` → «Contrato de la API».

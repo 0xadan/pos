@@ -74,7 +74,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - ARCA: guardar el número antes de `FECAESolicitar` y consultar `FECompConsultar` antes de reintentar.
   - Mercado Pago: cada orden es un `INTENTO_COBRO`; `external_reference = venta-{id}-{intento}` (MP la exige única por orden) y `X-Idempotency-Key` = UUID del intento. **Nunca usar el id de venta como clave**: si una orden vence, el próximo intento lleva clave y referencia nuevas.
   - Terminales: `Consultar` por intento antes de reintentar.
-  - Cobro de cuenta (`Alt+W`, ADR 0062): `clave_solicitud` por cobro sin resolver, única en `pago`; repetirla devuelve el primer cobro y con otros datos da 409. Opcional hasta que la mande la pantalla.
+  - Cobro de cuenta (`Alt+W`, ADR 0062): `clave_solicitud` por cobro sin resolver, única en `pago`; repetirla devuelve el primer cobro y con otros datos da 409. Obligatoria: sin ella, 400 «Falta la clave de la solicitud.».
 
   Nunca reintentar un cobro a ciegas.
 - **Un pago externo, una venta**: `UNIQUE` sobre el ID externo del pago; en tarjeta Manual, `UNIQUE(cuenta, lote, cupón)`.

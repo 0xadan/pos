@@ -10,8 +10,13 @@ Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carr
 - H12 (Cierre Z aceptaba `frase_backup`) CORREGIDO en esta rama (prueba en `cmd/server/frase_backup_test.go`).
 - `cajero-simulado` terminó: anotado en `AUDITORIA-PC-6.md` (H19 IMPORTANTE, H20–H26 menores). Su informe ya está pasado; no repetirlo.
 
+## Iteración 2 (2026-12-18): H11 corregido en esta rama
+- `POST /api/clientes/{id}/pagos` exige `clave_solicitud` (400 «Falta la clave de la solicitud.»); prueba `TestHTTP_CobroCC_SinClaveEs400`; pruebas de Go y e2e `caja-cierre` con clave; ADR 0062 #7, CLAUDE.md, FRONTEND-PENDIENTE, AUDITORIA y CHANGELOG al día.
+- `make lint` y `make test` verdes. Revisaron pagos y alcance: sin bloqueantes ni importantes. Revisores: alcance, pagos.
+- (Un fallo suelto de `TestCajaCierre_ReinicioConOutboxPendiente` bajo carga con `go test ./...` en paralelo; pasa aislado.)
+
 ## Falta (una cosa por iteración)
-1. H11 (IMPORTANTE, riesgo alto): `POST /api/clientes/{id}/pagos` tiene que exigir `clave_solicitud` (400 si falta); actualizar `clientes_test.go:124`, `fallas_restaurar_test.go:67`, ADR 0062 punto 7 y `CLAUDE.md` (línea de idempotencia de cobro de cuenta). Con `corregir` + revisor-pagos/revisor-dinero.
+1. ~~H11~~ HECHO (rama `corregir/PC-6-H11`, ver abajo). Detalle original: (IMPORTANTE, riesgo alto): `POST /api/clientes/{id}/pagos` tiene que exigir `clave_solicitud` (400 si falta); actualizar `clientes_test.go:124`, `fallas_restaurar_test.go:67`, ADR 0062 punto 7 y `CLAUDE.md` (línea de idempotencia de cobro de cuenta). Con `corregir` + revisor-pagos/revisor-dinero.
 2. H13–H18 menores: a `docs/ideas.md` (H17: PARA-EL-DUENO con PC-6, índice de ADR 0069 y 0077).
 3. H19 (IMPORTANTE, pantalla): «Enviar pedido» tiene que esperar a que termine de guardarse «Incluir último costo» (prueba e2e/Vitest que falle primero). H20–H26 a `docs/ideas.md`.
 4. `revisor-rendimiento` (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».

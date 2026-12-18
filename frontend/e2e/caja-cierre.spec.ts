@@ -512,7 +512,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   await venderAPI(page, EAN_2500, [{ medio: 'FIADO', monto_centavos: 250_000 }])
   const cc = await page.request.post(`/api/clientes/${clienteId}/pagos`, {
     headers: { Origin: ORIGEN },
-    data: { monto_centavos: 300_000, efectivo_recibido_centavos: 300_000, nota: null },
+    data: { clave_solicitud: 'e2e-cierre-cc-1', monto_centavos: 300_000, efectivo_recibido_centavos: 300_000, nota: null },
   })
   expect(cc.status(), await cc.text()).toBe(201)
   await movimientoAPI(page, { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco' })
