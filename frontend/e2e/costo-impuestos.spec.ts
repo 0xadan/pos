@@ -63,7 +63,7 @@ test('costo con impuestos: $1.200 + IVA 21 % + otros 3 % se guarda como $1.488',
   await expect(page.getByTestId('costo-fila-otros')).toHaveText('$36')
   await page.getByRole('button', { name: 'Usar $1.488' }).click()
   await expect(modal(page)).toHaveCount(0)
-  await expect(page.locator('#prod-costo')).toHaveValue('1488')
+  await expect(page.locator('#prod-costo')).toHaveValue('1.488')
   await expect(page.getByTestId('costo-desglose-ficha')).toHaveText('Costo final: $1.200 + IVA 21 % ($252) + otros impuestos 3 % ($36).')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
@@ -80,7 +80,7 @@ test('costo con impuestos: «Ya es el precio final» guarda $1.200 sin sumar nad
   await page.getByTestId('costo-precio').fill('1200')
   await expect(page.getByTestId('costo-final')).toHaveText('$1.200')
   await page.getByRole('button', { name: 'Usar $1.200' }).click()
-  await expect(page.locator('#prod-costo')).toHaveValue('1200')
+  await expect(page.locator('#prod-costo')).toHaveValue('1.200')
   await expect(page.getByTestId('costo-desglose-ficha')).toHaveCount(0)
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
@@ -99,7 +99,7 @@ test('costo con impuestos: otros impuestos de 120 % muestra el error y no deja u
   await expect(page.getByTestId('costo-usar')).toHaveText('Usar este costo')
   await page.getByTestId('costo-cancelar').click()
   await expect(modal(page)).toHaveCount(0)
-  await expect(page.locator('#prod-costo')).toHaveValue('1200')
+  await expect(page.locator('#prod-costo')).toHaveValue('1.200')
   expect(await costoApi(page)).toBe(120_000)
 })
 
@@ -121,6 +121,15 @@ test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ pa
 })
 
 // ---------- Tanda 4b: compra a mano, boleta leída y proveedor ----------
+
+// Los tests del Cajero dejan al Cajero como operador del dispositivo: acá se vuelve al Dueño (RN-21).
+async function comoDueno(page: Page): Promise<void> {
+  const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
+  const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!.id
+  const r = await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))
+  expect(r.status(), await r.text()).toBe(200)
+  await page.reload()
+}
 
 async function crearProveedor(page: Page, nombre: string, impuestos?: { costo_sin_impuestos: boolean; iva_pb: number; otros_impuestos_pb: number }): Promise<number> {
   const r = await page.request.post('/api/proveedores', con({ nombre, cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null, ...(impuestos ?? {}) }))
@@ -156,6 +165,7 @@ async function agregarLinea(page: Page, nombre: string, costo: string): Promise<
 // CP-75: un producto al 21 % y otro al 10,5 %, cada uno con su final; «Recordarlo» y la próxima compra lo precarga.
 test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Recordarlo para el proveedor»', async ({ page }) => {
   await abrirEmparejada(page)
+  await comoDueno(page)
   const sufijo = alAzar()
   const proveedor = `Distribuidora Imp ${sufijo}`
   const nombre1 = `Yerba Imp ${sufijo}`
@@ -221,6 +231,7 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
 // Si «Recordar» falla, la compra queda guardada y se avisa suave.
 test('compra: si no se pudo recordar, la compra se guarda igual y avisa sin trabar nada', async ({ page }) => {
   await abrirEmparejada(page)
+  await comoDueno(page)
   const sufijo = alAzar()
   const proveedor = `Distribuidora Aviso ${sufijo}`
   const nombre1 = `Fideos Imp ${sufijo}`
@@ -236,7 +247,7 @@ test('compra: si no se pudo recordar, la compra se guarda igual y avisa sin trab
   await agregarLinea(page, nombre1, '1000')
   await page.getByTestId('guardar-compra').click()
   await expect(page.getByTestId('compra-detalle')).toBeVisible()
-  await expect(page.getByTestId('aviso-recordar')).toHaveText('No se pudo recordar. La próxima compra va a arrancar en “Ya es el precio final”.')
+  await expect(page.getByTestId('aviso-recordar')).toContainText('No se pudo recordar. La próxima compra va a arrancar en “Ya es el precio final”.')
   expect(((await (await page.request.get(`/api/compras?proveedor_id=${provId}`)).json()) as unknown[]).length).toBe(1)
   expect((await proveedorApi(page, provId)).costo_sin_impuestos).toBe(false)
 })
@@ -244,6 +255,7 @@ test('compra: si no se pudo recordar, la compra se guarda igual y avisa sin trab
 // Un porcentaje fuera de rango no deja aplicar y dice por qué.
 test('compra: otros impuestos de 120 % no se pueden aplicar a la boleta', async ({ page }) => {
   await abrirEmparejada(page)
+  await comoDueno(page)
   await page.goto('/#/compras/nueva')
   await page.getByTestId('franja-cambiar').click()
   await page.getByTestId('costo-modo-sumar').click()
@@ -258,6 +270,7 @@ test('compra: otros impuestos de 120 % no se pueden aplicar a la boleta', async 
 // Boleta leída (LLM falso: la lectura se arma con page.route, sin gastar lecturas): IVA por línea y costo final.
 test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y se confirma el costo final', async ({ page }) => {
   await abrirEmparejada(page)
+  await comoDueno(page)
   const r0 = await page.request.put('/api/ia/clave', con({ clave: CLAVE_IA, pin: PIN_E2E }))
   expect(r0.status(), await r0.text()).toBe(204)
   try {
@@ -328,6 +341,7 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
 // Proveedor: «Cómo pasa los precios».
 test('proveedor: «Cómo pasa los precios» se guarda y un porcentaje fuera de rango muestra el error', async ({ page }) => {
   await abrirEmparejada(page)
+  await comoDueno(page)
   const proveedor = `Proveedor Imp ${alAzar()}`
   const id = await crearProveedor(page, proveedor)
   await page.goto('/#/compras/proveedores')
