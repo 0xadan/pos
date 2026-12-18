@@ -20,14 +20,25 @@
     segundaLinea,
     tarjetaDrive,
   } from '../../lib/backupDrive'
-  import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive } from '../../lib/backupsApi'
+  import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive, EstadoFrase } from '../../lib/backupsApi'
+  import { AVISO_SIN_FRASE } from '../../lib/fraseBackup'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import BackupEsperando from './BackupEsperando.svelte'
+  import FraseBackup from './FraseBackup.svelte'
   import { CLASE_BOTON_SUAVE, mensajeDe, type PedirPin } from './comun'
   import SeccionConfig from './SeccionConfig.svelte'
 
-  let { backups, pedirPin }: { backups: ClienteBackups; pedirPin: PedirPin } = $props()
+  // `frase` (T-PC6-14, solo Dueño): la tarjeta «Frase del backup» va debajo de la de Drive; su estado y su modal los lleva Configuración.
+  let {
+    backups,
+    pedirPin,
+    frase,
+  }: {
+    backups: ClienteBackups
+    pedirPin: PedirPin
+    frase?: { estado: EstadoFrase | null; noCarga: boolean; abrir: (origen: HTMLElement) => void; reintentar: () => void }
+  } = $props()
 
   let drive = $state<EstadoBackupDrive | null>(null)
   let lista = $state<Backup[]>([])
@@ -176,6 +187,16 @@
     {/if}
   {/snippet}
   {#snippet avisos()}
+    {#if frase?.estado && !frase.estado.cargada && !noCarga}
+      <div
+        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
+        role="alert"
+        data-testid="frase-aviso"
+      >
+        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
+        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{AVISO_SIN_FRASE}</b>
+      </div>
+    {/if}
     {#if noCarga}
       <div
         class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
@@ -252,6 +273,20 @@
         {:else if drive.estado === 'DESCONECTADA'}
           <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => (cambiarDatos = true)}>Cambiar datos</button>
         {/if}
+      </div>
+    {/if}
+
+    {#if frase?.estado}
+      <FraseBackup estado={frase.estado} abrir={frase.abrir} />
+    {:else if frase?.noCarga}
+      <div
+        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
+        role="alert"
+        data-testid="frase-no-carga"
+      >
+        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
+        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{TEXTO_NO_CARGA}</b>
+        <button type="button" class="boton-fila border-current font-bold text-current" onclick={frase.reintentar}>Reintentar</button>
       </div>
     {/if}
 

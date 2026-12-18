@@ -331,6 +331,25 @@ describe('cajaApi: previaZ (F2 y paso 1 del Z) y cerrarZ', () => {
     })
   })
 
+  it('T-PC6-14: cerrarZ no manda frase_backup y mapea backup {estado, texto} (frase_ignorada no se expone)', async () => {
+    const { cliente, llamadas } = fetchFalso({
+      estado: 200,
+      cuerpo: {
+        turno_id: 12,
+        resumen: RESUMEN,
+        esperado_efectivo_centavos: 1_970_000,
+        contado_efectivo_centavos: 1_950_000,
+        diferencia_centavos: -20_000,
+        cierre: '2026-12-05T18:01:00.000Z',
+        tickets_en_espera: 0,
+        backup: { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño', frase_ignorada: true },
+      },
+    })
+    const z = await cliente.cerrarZ(1_950_000, 1_970_000)
+    expect(llamadas[0].cuerpo).toEqual({ contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 })
+    expect(z.backup).toEqual({ estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
+  })
+
   it('409 esperado_cambio y 409 ticket_en_curso → ErrorApi con código y mensaje del backend (la pantalla decide)', async () => {
     for (const [codigo, mensaje] of [
       ['esperado_cambio', 'La caja cambió mientras contabas. Revisá el resumen de nuevo.'],

@@ -2,7 +2,7 @@
 // El PIN y el secreto de cliente viajan solo en el cuerpo del pedido: el cliente no los guarda.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteBackups, type BackupJSON, type EstadoDriveJSON } from './backupsApi'
+import { crearClienteBackups, type BackupJSON, type EstadoDriveJSON, type EstadoFraseJSON } from './backupsApi'
 
 const PIN = '7391'
 const SECRETO = 'GOCSPX-secreto-de-prueba'
@@ -131,5 +131,46 @@ describe('cliente de backups (RF-25)', () => {
     const visto = JSON.stringify(Object.entries(backups).map(([k, v]) => [k, typeof v === 'function' ? 'fn' : v]))
     expect(visto).not.toContain(PIN)
     expect(visto).not.toContain(SECRETO)
+  })
+
+  // T-PC6-14 tanda 1 (RNF-04, RN-21, CP-44): frase del backup.
+  it('estadoFrase: GET /api/backups/frase mapea cargada y cargada_en', async () => {
+    const cuerpo: EstadoFraseJSON = { cargada: true, cargada_en: '2026-12-15T12:00:00Z' }
+    const { backups, llamada } = armar(200, cuerpo)
+    expect(await backups.estadoFrase()).toEqual({ cargada: true, cargadaEn: '2026-12-15T12:00:00Z' })
+    expect(llamada()).toEqual({ url: '/api/backups/frase', metodo: 'GET', cuerpo: undefined })
+  })
+
+  it('estadoFrase sin cargar: cargadaEn nulo', async () => {
+    const { backups } = armar(200, { cargada: false, cargada_en: null })
+    expect(await backups.estadoFrase()).toEqual({ cargada: false, cargadaEn: null })
+  })
+
+  it('cargarFrase: POST con pin, frase y confirmacion (204)', async () => {
+    const { backups, llamada } = armar(204)
+    await backups.cargarFrase({ pin: PIN, frase: 'caballo verde', confirmacion: 'caballo verde' })
+    expect(llamada()).toEqual({ url: '/api/backups/frase', metodo: 'POST', cuerpo: { pin: PIN, frase: 'caballo verde', confirmacion: 'caballo verde' } })
+  })
+
+  it('cargarFrase: errores con su código y mensaje', async () => {
+    for (const [estado, codigo] of [
+      [400, 'frase_vacia'],
+      [400, 'frases_distintas'],
+      [400, 'frase_invalida'],
+      [403, 'pin_incorrecto'],
+    ] as const) {
+      const { backups } = armar(estado, { error: { codigo, mensaje: 'x' } })
+      const e = await backups.cargarFrase({ pin: PIN, frase: 'a', confirmacion: 'a' }).catch((x: unknown) => x)
+      expect(e).toBeInstanceOf(ErrorApi)
+      expect((e as ErrorApi).codigo).toBe(codigo)
+    }
+  })
+
+  it('la frase y el PIN no quedan guardados en el cliente', async () => {
+    const { backups } = armar(204)
+    await backups.cargarFrase({ pin: PIN, frase: 'frase-secreta-e2e', confirmacion: 'frase-secreta-e2e' })
+    const visto = JSON.stringify(Object.entries(backups).map(([k, v]) => [k, typeof v === 'function' ? 'fn' : v]))
+    expect(visto).not.toContain('frase-secreta-e2e')
+    expect(visto).not.toContain(PIN)
   })
 })

@@ -20,8 +20,6 @@ import {
   BOTON_SEGUIR,
   BOTON_SOLO_IMPRIMIR_X,
   DENOMINACIONES,
-  FRASE_BACKUP_E2E,
-  LABEL_FRASE_BACKUP,
   MS_HUMANO,
   NOMBRE_CERRAR_MODAL,
   ORIGEN,
@@ -223,41 +221,24 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   await conteo.getByRole('button', { name: BOTON_SEGUIR }).click()
   await expect(z).toBeVisible()
 
-  // Seguridad del Z: la frase es la única barrera. Esc la borra; Enter cierra solo desde la frase escrita.
-  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+  // T-PC6-14: sin campo de la frase. Esc vuelve al conteo y Enter ya no cierra el Z: solo el botón.
+  await expect(z.getByLabel(/frase/i)).toHaveCount(0)
   await tecla(page, 'Escape')
   await expect(conteo).toBeVisible()
   await campoBillete(conteo, 'Monedas').focus()
   await tecla(page, 'Enter')
   await expect(z).toBeVisible()
-  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toHaveValue('')
   await tecla(page, 'Enter')
-  await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
-  await expect(z).toBeVisible()
-  // Con la frase escrita pero el foco fuera de ella, Enter no cierra: lleva el foco a la frase.
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
-  await z.focus()
-  await tecla(page, 'Enter')
-  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
   await expect(z).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z')).toEqual([])
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill('')
 
-  // Sin frase, el botón tampoco cierra.
-  await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
-  await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
-
-  // T-DIS-04 F4 (RN-15): una lectura del lector con el foco en la frase ya escrita no la ensucia ni cierra el turno.
-  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
+  // T-DIS-04 F4 (RN-15): una lectura del lector en el resumen se ignora con sonido de error y no cierra el turno.
   await page.waitForTimeout(MS_HUMANO)
   const tonos = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos)
   await page.waitForTimeout(300)
   await expect(z).toBeVisible()
-  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toHaveValue(FRASE_BACKUP_E2E)
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z')).toEqual([])
 
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()

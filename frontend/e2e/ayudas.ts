@@ -654,8 +654,7 @@ export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
 /** F2, paso 2: resultado después de declarar. */
 export const TITULO_ARQUEO = 'Resultado del arqueo'
-export const LABEL_FRASE_BACKUP = 'Frase del Dueño para crear el backup'
-/** Frase del backup que fija e2e/servidor.sh. */
+/** Frase del backup que usan las specs que la cargan por API (el Cierre Z ya no la pide, T-PC6-14). */
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
 export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
@@ -876,4 +875,26 @@ export async function cerrarTurnoPorAPI(page: Page): Promise<void> {
     data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
   })
   expect(z.status(), await z.text()).toBe(200)
+}
+
+/**
+ * T-PC6-14: fija el `backup` que devuelve el Cierre Z sin tocar lo demás: el Z se hace de verdad en el backend y solo se
+ * reemplaza ese campo en la respuesta. Así la pantalla no depende de si otra spec dejó la frase cargada en el backend
+ * compartido, ni hace falta un adaptador que falle a pedido. `null` = sin campo `backup`.
+ */
+export async function fijarBackupZ(page: Page, backup: { estado: string; texto: string } | null): Promise<void> {
+  await page.route('**/api/caja/turno/cierre-z', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const respuesta = await route.fetch()
+    if (respuesta.status() !== 200) return route.fulfill({ response: respuesta })
+    const cuerpo = (await respuesta.json()) as Record<string, unknown>
+    if (backup === null) delete cuerpo.backup
+    else cuerpo.backup = { ...backup, frase_ignorada: false }
+    return route.fulfill({ response: respuesta, json: cuerpo })
+  })
+}
+
+/** Botón del pie del Cierre Z: desde T-PC6-14 es la única forma de cerrar (Enter no cierra). */
+export async function cerrarTurnoZ(z: Locator): Promise<void> {
+  await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
 }

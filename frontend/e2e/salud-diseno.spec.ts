@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
-  FRASE_BACKUP_E2E,
-  LABEL_FRASE_BACKUP,
+  cerrarTurnoZ,
+  fijarBackupZ,
   MS_HUMANO,
   TITULO_CIERRE_Z,
   TITULO_DECLARACION,
@@ -118,9 +118,9 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await expect(z).toBeVisible()
 
   // Cerrar el turno: «Turno cerrado» (CierreZCerrado).
-  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+  await fijarBackupZ(page, { estado: 'PENDIENTE', texto: 'Subida a Drive pendiente' })
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('Enter')
+  await cerrarTurnoZ(z)
   await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
   await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
   await medidas(z, 303, 124, 760, 520)
