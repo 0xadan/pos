@@ -208,7 +208,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
 - [x] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
-- [ ] **T-PC5-03 Carteles A4/PDF.** *(cerrada salvo [Frontend]: backend listo, falta el botón «Cartel A4» en Ofertas)* Desde las ofertas (RF-16).
+- [ ] **T-PC5-03 Carteles A4/PDF.** *(pantalla hecha; falta [Persona]: primera impresión real en la TM-T20II)* Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
 - [x] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
@@ -216,7 +216,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-16.
 - [x] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
   *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
-- [ ] **T-PC5-10 Asistente IA: consultas.** *(cerrada salvo [Frontend]: backend listo, falta el modal «Asistente»)* Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
+- [x] **T-PC5-10 Asistente IA: consultas.** Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
   *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.
 - [ ] **T-PC5-11 Búsqueda tolerante y sinónimos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de sinónimos)* RF-87.
   *Acepta:* CP-64, CP-65 y los escenarios `@PC-5` de HU-01.
@@ -224,7 +224,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenario "Combo sugerido desde las ventas" de HU-11.
 - [ ] **T-PC5-07 Mermas y consumo interno.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla)* RF-51.
   *Acepta:* CP-15 (parte de merma).
-- [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de conciliación)* CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
+- [x] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
   *Acepta:* el CSV de cada CUIT suma facturas − NC del mes; CP-68, CP-69 y el escenario `@PC-5` de HU-12.
 - [x] **T-PC5-09 IA de boletas y alerta de costo.** RF-41 y RF-72.
   *Acepta:* CP-17 y escenario `@PC-5` de HU-20.

@@ -707,3 +707,19 @@ func TestAsistente_DesverificadoAMitadNoHaceOtroTurno(t *testing.T) {
 		t.Errorf("estado = %s", r.Respuesta.Estado)
 	}
 }
+
+// RF-82, ADR 0058: la instrucción pide texto plano (el frontend no interpreta Markdown).
+func TestInstruccion_TextoPlano(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
+	if _, err := a.preguntar("hola"); err != nil {
+		t.Fatal(err)
+	}
+	ps := a.conv.Pedidos()
+	if len(ps) == 0 {
+		t.Fatal("el modelo no recibió pedidos")
+	}
+	ins := ps[0].Instruccion
+	if !strings.Contains(ins, "Respondé en texto plano: sin Markdown, sin negritas, sin viñetas con asteriscos ni tablas.") {
+		t.Errorf("la instrucción no pide texto plano: %q", ins)
+	}
+}

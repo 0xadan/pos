@@ -30,3 +30,11 @@ T-PC5-10: asistente IA de consultas (backend)
 
 ## Aprobación
 - Dueño aprobó: pendiente · Commit: pendiente
+
+## Pantalla
+- «Asistente» en «Caja y cierres» › Otros (solo Dueño): modal de dos columnas, 24 estados del diseño aprobado, `cabeceraExtra` en `MarcoModal`, bandera `asistente` en `modalesCaja`, e2e `asistente.spec.ts` y spec de capturas `asistente-diseno.spec.ts`. Backend: instrucción en texto plano y falso legible (tanda 0).
+- Tilde en el plan; `FRONTEND-PENDIENTE.md` con «Programada»; CHANGELOG.
+- Para el Dueño: lista de diferencias con el lienzo en `ESTADO.md` y la casilla del asistente en Configuración (idea en `docs/ideas.md`).
+
+## Aprobación (pantalla)
+VEREDICTO: APROBADO (Dueño delegado, 2026-12-17). Pendiente del Dueño real: diferencias con el lienzo (ESTADO.md) y confirmar que los costos puedan salir a Gemini (ADR 0058).

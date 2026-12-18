@@ -31,6 +31,7 @@
   import ModalCobro from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
+  import * as consultaPedida from '../stores/consultaPedida.svelte'
   import ModalConsultarVentas from '../components/ModalConsultarVentas.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalDeclaracion from '../components/ModalDeclaracion.svelte'
@@ -49,6 +50,7 @@
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalInformeControl from '../components/ModalInformeControl.svelte'
   import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
+  import ModalAsistente from '../components/asistente/ModalAsistente.svelte'
   import { hrefSeccionConfiguracion } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
@@ -200,6 +202,7 @@
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalAsistenteRef: { confirmar(): void | Promise<void> } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -380,6 +383,20 @@
   // No sonar ni interrumpir con avisos de cobros recibidos mientras hay un cobro abierto (CP-51).
   $effect(() => {
     cobrosRecibidos.fijarModalCobroAbierto(cobro.abierto || esperaQR !== null)
+  })
+
+  // T-PC5-08 (RF-89): la Conciliación pide «Consultar ventas» con una venta; se abre apenas hay turno (abierto o
+  // sin turno, como Alt+T) y ningún otro modal.
+  let ventaPedida = $state<{ ventaId: number; dia: string } | null>(null)
+  $effect(() => {
+    if (!conOSinTurno || modales.abierto) return
+    const p = consultaPedida.tomar()
+    if (p === null) return
+    ventaPedida = p.ventaId !== null && p.dia !== null ? { ventaId: p.ventaId, dia: p.dia } : null
+    modales.abrirModalConsultarVentas()
+  })
+  $effect(() => {
+    if (!modales.consultarVentasAbierto) ventaPedida = null
   })
 
   // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
@@ -635,6 +652,7 @@
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informeControl': return modales.cerrarInformeControl()
       case 'rentabilidad': return modales.cerrarRentabilidad()
+      case 'asistente': return modales.cerrarAsistente()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -662,6 +680,12 @@
     window.location.hash = hrefSeccionConfiguracion('cuentas-de-cobro')
   }
 
+  // T-PC5-10: «Ir a Configuración» del Asistente cierra el modal y lleva a Opciones (no hay sección de la IA; ver ESTADO.md).
+  function irAConfiguracionDesdeAsistente(): void {
+    modales.cerrarAsistente()
+    window.location.hash = hrefSeccionConfiguracion('opciones')
+  }
+
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
@@ -671,6 +695,7 @@
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informeControl': return await modalInformeControlRef?.confirmar()
       case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
+      case 'asistente': return await modalAsistenteRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -837,6 +862,8 @@
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
         // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
         ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
+        // T-PC5-10 (RF-82, RN-24, HU-23): sin tecla; solo Dueño; no necesita turno.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'asistente', texto: 'Asistente', deshabilitado: false, onElegir: () => modales.abrirAsistente() }]),
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
         { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
       ],
@@ -855,6 +882,8 @@
         // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
         { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
         { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
+        // T-PC5-08 (RF-89): la Conciliación del mes es solo del Dueño.
+        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' }]),
         { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
       ],
     },
@@ -1462,6 +1491,7 @@
 {#if modales.consultarVentasAbierto}
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
+    ventaInicial={ventaPedida ?? undefined}
     teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
     onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
     onCerrar={modales.cerrarModalConsultarVentas}
@@ -1498,6 +1528,10 @@
     onCerrar={modales.cerrarRentabilidad}
     onCargarComisiones={cargarComisionesDesdeRentabilidad}
   />
+{/if}
+
+{#if modales.asistenteAbierto}
+  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}

@@ -237,7 +237,7 @@ func proponerOferta(d Dependencias) dominio.Herramienta {
 
 func armarCartel(d Dependencias) dominio.Herramienta {
 	return nueva(dominio.HerrArmarCartel,
-		"Arma los textos del cartel de una oferta (cualquier estado) y la ruta del PDF. No escribe nada.",
+		"Arma los textos del cartel de una oferta (cualquier estado). No escribe nada.",
 		[]dominio.Parametro{{Nombre: "oferta_id", Descripcion: "id de la oferta", Tipo: dominio.TipoEntero, Obligatorio: true, Min: 1, Max: 1 << 53}},
 		func(ctx context.Context, a dominio.Argumentos) (dominio.Resultado, error) {
 			id, _ := a.Entero("oferta_id")
@@ -252,7 +252,6 @@ func armarCartel(d Dependencias) dominio.Herramienta {
 			return dominio.Resultado{Datos: map[string]any{
 				"oferta_id": id, "comercio": c.Comercio, "titulo": c.Titulo, "productos": productos,
 				"destacado": c.Destacado, "detalle": c.Detalle, "vigencia": c.Vigencia,
-				"pdf": fmt.Sprintf("/api/ofertas/%d/cartel.pdf", id),
 			}, Filas: 1}, nil
 		})
 }

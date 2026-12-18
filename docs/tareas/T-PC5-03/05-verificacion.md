@@ -35,3 +35,14 @@ Ninguno para esta tarea.
 
 ## Veredicto
 **LISTO PARA CERRAR.** Sin fallas en `make test`, `make lint`, guardarrailes ni trazabilidad. Pendiente menor de cierre: actualizar `ESTADO.md` (F3 → cierre).
+
+## Pantalla (frontend) — 2026-12-17
+| Comando | Resultado |
+| :--- | :--- |
+| `make test` | ✅ exit 0 (Go, Vitest 4824 en 199 archivos, agentes, medir-ram) |
+| `make lint` | ✅ exit 0; svelte-check 1169 archivos, 0 errores, 0 avisos |
+| `make test-frontend` (tras la última corrección) | ✅ 4824 tests, eslint y svelte-check limpios |
+| e2e `carteles.spec.ts` + `carteles-raster.spec.ts` | ✅ 14/14 |
+| e2e `ofertas.spec.ts` + `caja-ofertas` + 6 specs de gestión (componentes compartidos) | ✅ 29 + 47 |
+| `guardarrailes.py --base 6eedd0a` | ✅ 315 archivos, 0 errores, 3 avisos (2 son escalas de geometría en `dibujoA4.ts`, no dinero) |
+| Suite e2e entera | no corrida aquí (supera los 10 min del tope de la herramienta); la corre el CI y el cierre de etapa |

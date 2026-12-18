@@ -22,6 +22,10 @@ type ProductoCartel struct {
 	Pesable           bool    `json:"pesable"`
 	Presentacion      *string `json:"presentacion"`
 	CodigoBarras      *string `json:"codigo_barras"`
+	// PrecioNormalCentavos es el precio normal vigente (por kilo si es pesable); ImporteCentavos es
+	// precio normal × cantidad (dinero.ImporteLinea).
+	PrecioNormalCentavos int64 `json:"precio_normal_centavos"`
+	ImporteCentavos      int64 `json:"importe_centavos"`
 }
 
 // PrecioUnidad es el precio por kilo o litro y por 100 g o ml (RF-16). Llevando es N en una oferta por
@@ -103,7 +107,12 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 	}
 	for _, it := range o.Items {
 		pc := ProductoCartel{ProductoID: it.ProductoID, Nombre: it.Nombre, CantidadMilesimas: int64(it.CantidadMilesimas),
-			Pesable: it.TipoProducto == TipoProductoPesable}
+			Pesable: it.TipoProducto == TipoProductoPesable, PrecioNormalCentavos: int64(it.PrecioNormalCentavos)}
+		imp, err := dinero.ImporteLinea(it.PrecioNormalCentavos, it.CantidadMilesimas)
+		if err != nil {
+			return PartesCartel{}, err
+		}
+		pc.ImporteCentavos = int64(imp)
 		if !pc.Pesable && it.ContenidoMilesimas > 0 && it.UnidadContenido != "" {
 			t := Presentacion(it.ContenidoMilesimas, it.UnidadContenido)
 			pc.Presentacion = &t
@@ -331,7 +340,7 @@ func Version(p PartesCartel) string {
 		fmt.Fprintf(&b, "unidad:%s|%d|%d|%s\n", u.Unidad, u.PorUnidadCentavos, u.Por100Centavos, num(u.Llevando))
 	}
 	for _, pr := range p.Productos {
-		fmt.Fprintf(&b, "prod:%d|%q|%d|%t|%s|%s\n", pr.ProductoID, pr.Nombre, pr.CantidadMilesimas, pr.Pesable, txt(pr.Presentacion), txt(pr.CodigoBarras))
+		fmt.Fprintf(&b, "prod:%d|%q|%d|%t|%s|%s|%d|%d\n", pr.ProductoID, pr.Nombre, pr.CantidadMilesimas, pr.Pesable, txt(pr.Presentacion), txt(pr.CodigoBarras), pr.PrecioNormalCentavos, pr.ImporteCentavos)
 	}
 	return hash16(b.String())
 }

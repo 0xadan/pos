@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GESTION, navGestionPara, pantallaPermitida } from './gestion'
 
 describe('navGestionPara', () => {
-  it('Cajero: sin Compras ni Ofertas (vedadas al Cajero, RN-21) y con el resto en el mismo orden', () => {
+  it('Cajero: sin Compras, Ofertas ni Conciliación (vedadas al Cajero, RN-21 y RF-89) y con el resto en el mismo orden', () => {
     expect(navGestionPara('CAJERO').map((i) => i.id)).toEqual(['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion'])
   })
   it('Dueño y sin cargar: la barra completa', () => {
@@ -29,6 +29,8 @@ describe('pantallaPermitida', () => {
 
   it('el Cajero no entra a compras (ni a #/compras/…) y sí al resto', () => {
     expect(pantallaPermitida('compras', 'CAJERO')).toBe(false)
+    expect(pantallaPermitida('conciliacion', 'CAJERO')).toBe(false)
+    expect(pantallaPermitida('conciliacion', 'DUENO')).toBe(true)
     for (const p of ['productos', 'clientes', 'cobros-recibidos', 'facturacion-pendiente', 'configuracion']) {
       expect(pantallaPermitida(p, 'CAJERO')).toBe(true)
     }
