@@ -309,6 +309,12 @@ textarea {
   :is(.boton-primario, .boton-peligro, .boton-secundario, .boton-peligro-claro):disabled {
     opacity: 0.6;
   }
+  /* «Imprimir» apagado de los carteles: crema con texto tinta-3, sin lavar (lienzo CartelCargando). */
+  .boton-primario.boton-crema:disabled {
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-3);
+    opacity: 1;
+  }
   /* Rótulo de campo: 13/700 mayúsculas, espaciado .05em, 6 px sobre el campo. */
   .etiqueta-campo {
     display: block;
