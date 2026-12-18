@@ -62,9 +62,8 @@ async function sembrar(page: Page): Promise<void> {
 }
 
 async function abrirInforme(page: Page) {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-informe-control').click()
-  const m = page.getByRole('dialog', { name: 'Informe de control' })
+  await page.goto('#/informes/control')
+  const m = page.getByRole('region', { name: 'Informe de control' })
   await expect(m).toBeVisible()
   return m
 }

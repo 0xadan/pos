@@ -4,7 +4,16 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'configuracion'
+
+/** Grupos de la barra (propuesta 0055): «Día a día», «Plata y facturas» y «Dueño». */
+export type GrupoNav = 'dia' | 'plata' | 'dueno'
+
+export const GRUPOS_NAV: readonly { id: GrupoNav; rotulo: string }[] = [
+  { id: 'dia', rotulo: 'Día a día' },
+  { id: 'plata', rotulo: 'Plata y facturas' },
+  { id: 'dueno', rotulo: 'Dueño' },
+]
 
 /** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion', 'ofertas' o 'pagos' (ámbar: pendientes / bajo el piso / pagos a proveedores por vencer). */
 export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas' | 'pagos'
@@ -13,21 +22,24 @@ export interface ItemNavGestion {
   id: PantallaGestion
   texto: string
   href: string
+  grupo: GrupoNav
   contador?: ContadorNav
 }
 
 export const TEXTO_VOLVER_CAJA = 'Volver a la caja'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
-  { id: 'productos', texto: 'Productos', href: '#/productos' },
-  { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', contador: 'ofertas' },
-  { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
-  { id: 'compras', texto: 'Compras', href: '#/compras', contador: 'pagos' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', contador: 'cobros' },
-  { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente', contador: 'facturacion' },
-  { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' },
-  { id: 'control', texto: 'Control', href: '#/control' },
-  { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
+  { id: 'productos', texto: 'Productos', href: '#/productos', grupo: 'dia' },
+  { id: 'clientes', texto: 'Clientes', href: '#/clientes', grupo: 'dia' },
+  { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'dia', contador: 'ofertas' },
+  { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'dia', contador: 'pagos' },
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
+  { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
+  { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion', grupo: 'plata' },
+  { id: 'informes', texto: 'Informes', href: '#/informes', grupo: 'dueno' },
+  { id: 'asistente', texto: 'Asistente', href: '#/asistente', grupo: 'dueno' },
+  { id: 'control', texto: 'Control', href: '#/control', grupo: 'dueno' },
+  { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'dueno' },
 ]
 
 const PANTALLAS = new Set<string>(NAV_GESTION.map((i) => i.id))
@@ -55,7 +67,7 @@ export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string |
 
 /** Adónde vuelve «Esc»: de una subpantalla a su lista; de la lista (o de Configuración) a la caja. */
 export function hashAlVolver(pantalla: PantallaGestion, partes: readonly string[]): string {
-  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'control' && partes.length > 0) return hrefGestion(pantalla)
+  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'control' && pantalla !== 'informes' && partes.length > 0) return hrefGestion(pantalla)
   return '#/'
 }
 
@@ -170,13 +182,43 @@ export function hrefSeccionConfiguracion(id: SeccionConfiguracion | 'opciones'):
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion', 'control']
+const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion', 'control', 'asistente']
 
-/** Barra de gestión sin «Compras», «Ofertas», «Conciliación» ni «Control» para el Cajero (RN-21). */
+/** Barra de gestión sin «Compras», «Ofertas», «Conciliación», «Control» ni «Asistente» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
   return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
 }
 
 export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
   return !(rol === 'CAJERO' && VEDADAS_AL_CAJERO.includes(pantalla))
+}
+
+/** La barra en sus tres grupos (propuesta 0055); un grupo sin pantallas visibles para el rol no aparece. */
+export function gruposNavGestionPara(rol: RolGestion): readonly { id: GrupoNav; rotulo: string; items: readonly ItemNavGestion[] }[] {
+  const items = navGestionPara(rol)
+  return GRUPOS_NAV.map((g) => ({ ...g, items: items.filter((i) => i.grupo === g.id) })).filter((g) => g.items.length > 0)
+}
+
+// --- Informes (propuesta 0053): pestañas de #/informes/<pestaña>. El Cajero ve solo «Ventas» (RN-21). ---
+
+export type PestanaInformes = 'ventas' | 'control' | 'rentabilidad' | 'mermas'
+
+export const PESTANAS_INFORMES: readonly { id: PestanaInformes; nombre: string }[] = [
+  { id: 'ventas', nombre: 'Ventas' },
+  { id: 'control', nombre: 'Control' },
+  { id: 'rentabilidad', nombre: 'Rentabilidad' },
+  { id: 'mermas', nombre: 'Mermas' },
+]
+
+export function pestanasInformesPara(rol: RolGestion): readonly { id: PestanaInformes; nombre: string }[] {
+  return rol === 'CAJERO' ? PESTANAS_INFORMES.filter((p) => p.id === 'ventas') : PESTANAS_INFORMES
+}
+
+/** Pestaña que pide la ruta; una que el rol no ve (o desconocida) entra por «Ventas». */
+export function pestanaInformesPermitida(partes: readonly string[], rol: RolGestion): PestanaInformes {
+  return pestanaDe(
+    partes,
+    pestanasInformesPara(rol).map((p) => p.id),
+    'ventas',
+  )
 }

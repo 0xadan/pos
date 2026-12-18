@@ -3,9 +3,9 @@
 // de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
 import { partesDeHash } from '../lib/gestion'
 
-export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
-const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'control', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'control', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)

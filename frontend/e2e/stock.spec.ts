@@ -429,9 +429,8 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
     ],
   }
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-rentabilidad').click()
-  const m = page.getByRole('dialog', { name: 'Rentabilidad' })
+  await page.goto('#/informes/rentabilidad')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
   await expect(m).toBeVisible()
   await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-ESTRELLA').click()
@@ -503,9 +502,8 @@ test('stock: con el control global apagado no hay nada de stock visible', async 
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-rentabilidad').click()
-  const m = page.getByRole('dialog', { name: 'Rentabilidad' })
+  await page.goto('#/informes/rentabilidad')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
   await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-INMOVILIZADO').click()
   await expect(m.getByTestId('mapa-fila').first()).toBeVisible()
