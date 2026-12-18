@@ -1,0 +1,149 @@
+// Lógica pura de la agenda de proveedores (RF-43, RF-90, HU-14, CP-71). Sin DOM, sin fechas propias: la situación de un
+// pago y los avisos los calcula el backend (día local AR). Cantidades en milésimas y centavos, siempre enteros.
+// Plan de pantalla T-PC6-03, tanda 1.
+import type { FichaProveedor } from './proveedores'
+import type { PagoPendiente, RenglonComparacion, SituacionPago, SituacionRenglon } from './agendaApi'
+import { textoCantidad } from './reposicionVista'
+import type { ResumenPedido, TipoReposicion } from './reposicionApi'
+
+export type TonoVista = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
+
+export interface InsigniaVista {
+  texto: string
+  tono: TonoVista
+}
+
+export function insigniaPago(situacion: SituacionPago | null): InsigniaVista {
+  switch (situacion) {
+    case 'VENCIDO':
+      return { texto: '✕ Vencido', tono: 'error' }
+    case 'VENCE_HOY':
+      return { texto: '! Vence hoy', tono: 'aviso' }
+    case 'VENCE_MANANA':
+      return { texto: '! Vence mañana', tono: 'aviso' }
+    default:
+      return { texto: 'Pendiente', tono: 'neutra' }
+  }
+}
+
+/** Insignia de un renglón de la comparación; `tipo` solo cambia la unidad (pesable en kg o g). */
+export function insigniaComparacion(r: Pick<RenglonComparacion, 'situacion' | 'faltanteMilesimas' | 'sobranteMilesimas'>, tipo: TipoReposicion = 'NORMAL'): InsigniaVista {
+  const s: SituacionRenglon = r.situacion
+  if (s === 'COMPLETO') return { texto: '✓ Completo', tono: 'exito' }
+  if (s === 'FALTA') return { texto: `✕ Faltan ${textoCantidad(r.faltanteMilesimas, tipo)}`, tono: 'error' }
+  if (s === 'DE_MENOS') return { texto: `! Faltan ${textoCantidad(r.faltanteMilesimas, tipo)}`, tono: 'aviso' }
+  if (s === 'DE_MAS') return { texto: `+ ${textoCantidad(r.sobranteMilesimas, tipo)} de más`, tono: 'info' }
+  return { texto: 'No pedido', tono: 'neutra' }
+}
+
+/** «Quedan 2 productos con faltantes.»; sin faltantes, null (no hay línea). */
+export function textoFaltantes(renglones: ReadonlyArray<Pick<RenglonComparacion, 'situacion'>>): string | null {
+  const n = renglones.filter((r) => r.situacion === 'FALTA' || r.situacion === 'DE_MENOS').length
+  if (n === 0) return null
+  return n === 1 ? 'Queda 1 producto con faltantes.' : `Quedan ${n} productos con faltantes.`
+}
+
+/** Texto del backend con el punto final (una sola vez). */
+export function textoAviso(a: { texto: string }): string {
+  const t = a.texto.trim()
+  return t.endsWith('.') ? t : `${t}.`
+}
+
+export interface GrupoAgenda {
+  proveedor: FichaProveedor
+  pedidos: ResumenPedido[]
+  pagos: PagoPendiente[]
+}
+
+function porInstante(a: string | null, b: string | null): number {
+  return Date.parse(a ?? '') - Date.parse(b ?? '')
+}
+
+/**
+ * Un grupo por proveedor en el orden de la API: los activos siempre; los dados de baja solo si tienen algo abierto.
+ * Los que tienen pedidos o pagos van primero y los vacíos al final.
+ */
+export function armarAgenda(proveedores: readonly FichaProveedor[], pedidosEnviados: readonly ResumenPedido[], pagosPendientes: readonly PagoPendiente[]): GrupoAgenda[] {
+  const llenos: GrupoAgenda[] = []
+  const vacios: GrupoAgenda[] = []
+  for (const proveedor of proveedores) {
+    const pedidos = pedidosEnviados
+      .filter((p) => p.proveedorId === proveedor.id)
+      .sort((a, b) => porInstante(a.enviadoEn ?? a.createdAt, b.enviadoEn ?? b.createdAt) || a.id - b.id)
+    const pagos = pagosPendientes.filter((p) => p.proveedorId === proveedor.id).sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : a.id - b.id))
+    const g = { proveedor, pedidos, pagos }
+    if (pedidos.length > 0 || pagos.length > 0) llenos.push(g)
+    else if (proveedor.activo) vacios.push(g)
+  }
+  return [...llenos, ...vacios]
+}
+
+/** Teléfono y días de visita separados por « · »; `sinTelefono` pide la insignia. */
+export function lineaProveedor(p: { telefono: string | null; diasVisita: string | null }): { sinTelefono: boolean; texto: string } {
+  const tel = p.telefono?.trim() ?? ''
+  const dias = p.diasVisita?.trim() ?? ''
+  return { sinTelefono: tel === '', texto: [tel, dias].filter((x) => x !== '').join(' · ') }
+}
+
+/** «2026-12-15» → «15/12». */
+export function fechaDiaMes(vence: string): string {
+  const [, m, d] = vence.split('-')
+  return `${d}/${m}`
+}
+
+const FORMATO_DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+
+/** Día y mes de un instante UTC en hora de Buenos Aires: «16/12». */
+export function diaMesDeInstante(iso: string): string {
+  return FORMATO_DIA.format(new Date(iso))
+}
+
+function productos(n: number): string {
+  return n === 1 ? '1 producto' : `${n} productos`
+}
+
+/** «Pedido del 16/12 · 2 productos». */
+export function textoOpcionPedido(r: Pick<ResumenPedido, 'enviadoEn' | 'createdAt' | 'cantidadItems'>): string {
+  return `Pedido del ${diaMesDeInstante(r.enviadoEn ?? r.createdAt)} · ${productos(r.cantidadItems)}`
+}
+
+/** «Factura A-0001-123 · vence 15/12». */
+export function textoDetallePago(p: Pick<PagoPendiente, 'concepto' | 'vence'>): string {
+  return `${p.concepto} · vence ${fechaDiaMes(p.vence)}`
+}
+
+/** «16/12 · A-0003-00012398»; sin factura, solo la fecha. */
+export function textoCompraPedido(c: { fecha: string; numeroComprobante: string | null }): string {
+  const f = fechaDiaMes(c.fecha)
+  return c.numeroComprobante === null || c.numeroComprobante.trim() === '' ? f : `${f} · ${c.numeroComprobante}`
+}
+
+export const TOPE_CERRADOS = 500
+
+/** «Todos» de Pagos cerrados: pagados y anulados unidos, lo último cerrado primero, con tope. */
+export function mezclarCerrados(pagados: readonly PagoPendiente[], anulados: readonly PagoPendiente[], tope = TOPE_CERRADOS): PagoPendiente[] {
+  return [...pagados, ...anulados].sort((a, b) => porInstante(b.cerradoEn, a.cerradoEn) || b.id - a.id).slice(0, tope)
+}
+
+export type AccionErrorPago = 'recargar' | 'cargar_igual' | 'campo' | 'aviso'
+
+/** Qué hace la pantalla ante un error de la API de pagos. El resto (404, padre_inactivo…) va en aviso rojo. */
+export function accionErrorPago(codigo: string): AccionErrorPago {
+  if (codigo === 'pago_cerrado') return 'recargar'
+  if (codigo === 'pago_repetido') return 'cargar_igual'
+  if (codigo === 'datos_invalidos') return 'campo'
+  return 'aviso'
+}
+
+export type AccionErrorPedido = 'recargar' | 'volver' | 'aviso'
+
+export function accionErrorPedido(codigo: string): AccionErrorPedido {
+  if (codigo === 'pedido_cerrado' || codigo === 'pedido_con_compras' || codigo === 'pedido_no_enviado') return 'recargar'
+  if (codigo === 'no_existe') return 'volver'
+  return 'aviso'
+}
+
+/** Códigos con los que guardar una compra puede rechazar el pedido elegido: aviso rojo y vuelve a «Sin pedido». */
+export function esErrorDePedidoElegido(codigo: string, estado: number): boolean {
+  return codigo === 'pedido_cerrado' || codigo === 'pedido_no_enviado' || codigo === 'pedido_otro_proveedor' || (codigo === 'datos_invalidos' && estado === 400)
+}

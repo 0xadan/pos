@@ -152,7 +152,7 @@
   function alLeer(codigo: string): void {
     if (hayOtroDialogo()) audio.error()
     else if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
-    else if (vista === 'etiquetas') void cola?.agregarCodigo(codigo)
+    else if (vista === 'etiquetas') void cola?.agregarCodigo(codigo).then((ok) => ok === false && audio.error())
     else if (vista === 'lista') lista?.buscarCodigo(codigo)
     else audio.error()
   }

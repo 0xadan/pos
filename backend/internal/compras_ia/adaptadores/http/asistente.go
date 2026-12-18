@@ -338,6 +338,10 @@ type mensajeDetalleJSON struct {
 	Estado    *string   `json:"estado"`
 	CreatedAt string    `json:"created_at"`
 	Pasos     []pasoOut `json:"pasos"`
+	// Adjunto y Borradores: los mismos que devolvió el POST del par pedido→respuesta (el pedido lleva
+	// el adjunto y borradores vacío; la respuesta, ambos).
+	Adjunto    *adjuntoOut      `json:"adjunto"`
+	Borradores []map[string]any `json:"borradores"`
 }
 
 type conversacionJSON struct {
@@ -357,8 +361,18 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 		return
 	}
 	out := conversacionJSON{ID: c.ID, CreatedAt: db.Fecha(c.CreadoEn), Mensajes: make([]mensajeDetalleJSON, 0, len(c.Mensajes))}
-	for _, msg := range c.Mensajes {
-		fila := mensajeDetalleJSON{ID: msg.ID, Rol: string(msg.Rol), Texto: msg.Texto, CreatedAt: db.Fecha(msg.CreadoEn), Pasos: pasosOut(msg.Pasos)}
+	var pedido *dominio.MensajeConPasos // el último pedido: la respuesta que sigue hereda sus pasos y su adjunto
+	for i := range c.Mensajes {
+		msg := c.Mensajes[i]
+		fila := mensajeDetalleJSON{ID: msg.ID, Rol: string(msg.Rol), Texto: msg.Texto, CreatedAt: db.Fecha(msg.CreadoEn),
+			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil)}
+		if msg.Rol == dominio.RolAsistente {
+			if pedido != nil {
+				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(servicio.BorradoresDePasos(pedido.Pasos))
+			}
+		} else {
+			pedido = &c.Mensajes[i]
+		}
 		if msg.Estado != "" {
 			e := string(msg.Estado)
 			fila.Estado = &e

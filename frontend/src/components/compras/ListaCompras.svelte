@@ -18,6 +18,7 @@
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
   import TarjetaResumen from '../gestion/TarjetaResumen.svelte'
+  import AvisosPagos from './agenda/AvisosPagos.svelte'
   import { mensajeError } from './errores'
   import { hoyAR } from './fecha'
 
@@ -73,6 +74,7 @@
 <CabeceraGestion titulo="Compras">
   {#snippet acciones()}
     <a class="boton-gestion" href={hrefGestion('compras', 'proveedores')}>Proveedores</a>
+    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')} data-testid="ir-reposicion">Reposición</a>
     <a class="boton-gestion" href={hrefGestion('compras', 'boleta')} data-testid="ir-leer-boleta">Leer boleta</a>
     <a class="boton-gestion-primario" href={hrefGestion('compras', 'nueva')}>+ Cargar compra</a>
   {/snippet}
@@ -81,6 +83,8 @@
 {#if error}
   <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
 {/if}
+
+<AvisosPagos />
 
 <div class="grid shrink-0 grid-cols-2 gap-[0.75em]">
   <TarjetaResumen rotulo="Comprado este mes" cifra={formatearPantalla(mes.totalCentavos)} testid="resumen-comprado" />

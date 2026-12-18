@@ -15,6 +15,16 @@ export interface ClienteProveedores {
   crear(nombre: string): Promise<Proveedor>
 }
 
+/** Cómo pasa los precios el proveedor (RF-92): si falta sumar impuestos y con qué IVA y otros impuestos (pb enteros). */
+export interface PreferenciaImpuestosProveedor {
+  costoSinImpuestos: boolean
+  ivaPb: number
+  otrosImpuestosPb: number
+}
+
+/** Valores por defecto del backend: «Ya es el precio final», IVA 21 %, otros 0. */
+export const PREFERENCIA_IMPUESTOS_DEFECTO: PreferenciaImpuestosProveedor = { costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0 }
+
 /** Datos completos para el ABM de #/compras (RF-66). */
 export interface DatosProveedor {
   nombre: string
@@ -23,13 +33,17 @@ export interface DatosProveedor {
   contacto: string | null
   diasVisita: string | null
   notas: string | null
+  /** Opcional: sin él, el alta usa los valores por defecto y el PUT conserva lo guardado (RF-92). */
+  impuestos?: PreferenciaImpuestosProveedor
 }
 
-export type FichaProveedor = Proveedor & DatosProveedor
+export type FichaProveedor = Proveedor & Omit<DatosProveedor, 'impuestos'> & PreferenciaImpuestosProveedor
 
 export interface ClienteProveedoresABM extends ClienteProveedores {
   listarFichas(incluirBajas: boolean): Promise<FichaProveedor[]>
   guardar(id: number | null, d: DatosProveedor): Promise<void>
+  /** PUT /api/proveedores/{id}/impuestos: recuerda cómo pasa los precios (RF-92). */
+  guardarImpuestos(id: number, pref: PreferenciaImpuestosProveedor): Promise<FichaProveedor>
   baja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
 }
@@ -53,9 +67,16 @@ function textoONulo(v: unknown): string | null {
   return v
 }
 
+function enteroODefecto(v: unknown, defecto: number): number {
+  if (v === undefined) return defecto
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
+  return v
+}
+
 function mapearFicha(v: unknown): FichaProveedor {
   const base = mapear(v)
   const o = v as Record<string, unknown>
+  if (o.costo_sin_impuestos !== undefined && typeof o.costo_sin_impuestos !== 'boolean') throw invalido()
   return {
     ...base,
     cuit: textoONulo(o.cuit),
@@ -63,6 +84,9 @@ function mapearFicha(v: unknown): FichaProveedor {
     contacto: textoONulo(o.contacto),
     diasVisita: textoONulo(o.dias_visita),
     notas: textoONulo(o.notas),
+    costoSinImpuestos: o.costo_sin_impuestos === true,
+    ivaPb: enteroODefecto(o.iva_pb, PREFERENCIA_IMPUESTOS_DEFECTO.ivaPb),
+    otrosImpuestosPb: enteroODefecto(o.otros_impuestos_pb, PREFERENCIA_IMPUESTOS_DEFECTO.otrosImpuestosPb),
   }
 }
 
@@ -75,7 +99,7 @@ export function crearClienteProveedores(api: Api): ClienteProveedoresABM {
     },
     async guardar(id, d) {
       const opcional = (t: string | null) => t?.trim() || null
-      const cuerpo = {
+      const cuerpo: Record<string, unknown> = {
         nombre: d.nombre.trim(),
         cuit: opcional(d.cuit),
         telefono: opcional(d.telefono),
@@ -83,7 +107,20 @@ export function crearClienteProveedores(api: Api): ClienteProveedoresABM {
         dias_visita: opcional(d.diasVisita),
         notas: opcional(d.notas),
       }
+      if (d.impuestos) {
+        cuerpo.costo_sin_impuestos = d.impuestos.costoSinImpuestos
+        cuerpo.iva_pb = d.impuestos.ivaPb
+        cuerpo.otros_impuestos_pb = d.impuestos.otrosImpuestosPb
+      }
       await api.pedir<unknown>(id === null ? 'POST' : 'PUT', id === null ? '/api/proveedores' : `/api/proveedores/${id}`, cuerpo)
+    },
+    async guardarImpuestos(id, pref) {
+      const r = await api.pedir<unknown>('PUT', `/api/proveedores/${id}/impuestos`, {
+        costo_sin_impuestos: pref.costoSinImpuestos,
+        iva_pb: pref.ivaPb,
+        otros_impuestos_pb: pref.otrosImpuestosPb,
+      })
+      return mapearFicha(r)
     },
     async baja(id) {
       await api.pedir<void>('POST', `/api/proveedores/${id}/baja`)

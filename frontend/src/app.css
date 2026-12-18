@@ -134,6 +134,7 @@ textarea {
   --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
   --shadow-desplegable: 0 8px 24px rgb(32 37 31 / 0.18);
   --shadow-modal: 0 1px 2px rgb(27 29 31 / 0.12), 0 12px 32px rgb(27 29 31 / 0.25);
+  --shadow-papel: 0 1px 4px rgb(32 37 31 / 0.3);
 }
 
 /* Escala de la caja: dimensiones en em sobre esta base (16 px en 1366,
@@ -315,6 +316,37 @@ textarea {
     background: var(--color-superficie-2);
     color: var(--color-tinta-3);
     opacity: 1;
+  }
+  /* Botones del pie de «Costo de …» (T-PC6-20, dibujos del Dueño CostoConImpuestos): 52 alto, padding 0 20, radio 12,
+     16/700; el primario en verde marca y, apagado, crema con texto tinta-3 (sin lavar). */
+  .boton-modal-52 {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 3.25em;
+    padding: 0 1.25em;
+    border-radius: 0.75em;
+    border: 1px solid var(--color-borde);
+    background: var(--color-superficie);
+    color: var(--color-tinta);
+    font-size: 1em;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .boton-modal-52:hover:not(:disabled) {
+    background: var(--color-fondo);
+  }
+  .boton-modal-52-primario {
+    border: 0;
+    background: var(--color-marca);
+    color: var(--color-superficie);
+  }
+  .boton-modal-52-primario:hover:not(:disabled) {
+    background: var(--color-marca-oscuro);
+  }
+  .boton-modal-52-primario:disabled {
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-3);
   }
   /* Rótulo de campo: 13/700 mayúsculas, espaciado .05em, 6 px sobre el campo. */
   .etiqueta-campo {

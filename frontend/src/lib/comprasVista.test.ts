@@ -1,9 +1,9 @@
 // T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
 import type { Compra } from './comprasApi'
-import { compraIdDeRuta, detalleProveedor, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subtituloDetalle } from './comprasVista'
+import { compraIdDeRuta, detalleProveedor, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
 
-const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, items: [], ...p })
+const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, pedidoId: null, items: [], ...p })
 
 describe('rangoPeriodoCompras (5.5: Este mes / Mes pasado / Todo)', () => {
   it('este mes: del 1 al último día', () => {
@@ -67,4 +67,34 @@ describe('compraIdDeRuta (#/compras/<id>)', () => {
     [['proveedores'], null],
     [['7'], 7],
   ])('%j → %s', (partes, id) => expect(compraIdDeRuta(partes as string[])).toBe(id))
+})
+
+describe('subrutaListas (T-PC6-01, RF-17)', () => {
+  it.each([
+    [['listas'], 'comparar'],
+    [['listas', 'subir'], 'subir'],
+    [['listas', 'otra'], 'comparar'],
+    [['listas', 'subir', 'x'], 'subir'],
+    [['proveedores'], 'comparar'],
+    [[], 'comparar'],
+  ])('%j → %s', (partes, vista) => expect(subrutaListas(partes as string[])).toBe(vista))
+
+  it('«listas» no es el id de una compra', () => {
+    expect(compraIdDeRuta(['listas'])).toBeNull()
+    expect(compraIdDeRuta(['listas', 'subir'])).toBeNull()
+  })
+})
+
+describe('lecturaIdDeRuta (RF-83: #/compras/boleta/lectura/<id>)', () => {
+  it('lee el id de la subruta', () => {
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '5'])).toBe(5)
+  })
+  it('todo lo demás es null', () => {
+    expect(lecturaIdDeRuta(['boleta'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '0'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', 'x'])).toBeNull()
+    expect(lecturaIdDeRuta(['boleta', 'lectura', '5', '6'])).toBeNull()
+    expect(lecturaIdDeRuta(['nueva', 'lectura', '5'])).toBeNull()
+  })
 })

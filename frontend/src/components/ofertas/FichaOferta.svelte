@@ -495,6 +495,7 @@
     {#snippet insignia()}
       {#if oferta !== null}
         <Insignia tono={modo === 'terminada' ? 'neutra' : oferta.estado === 'BORRADOR' ? 'neutra' : 'exito'} texto={modo === 'terminada' ? 'Terminada' : estadoVisible(oferta, ahora)} testid="oferta-estado-ficha" />
+        {#if oferta.origen === 'ASISTENTE'}<Insignia tono="neutra" texto="La armó el asistente" testid="oferta-armada-asistente" />{/if}
       {/if}
     {/snippet}
     {#snippet acciones()}

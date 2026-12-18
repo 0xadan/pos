@@ -204,6 +204,7 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
     expect(filas.find((x) => x.accion === 'alternar_factura')).toMatchObject({ disponible: false, nota: 'Desde PC-3' })
     // Con este conjunto de prueba (sin U); con ACCIONES_IMPLEMENTADAS, U ya está habilitada (teclado/operador.test.ts).
     expect(filas.find((x) => x.accion === 'cambiar_usuario')).toMatchObject({ disponible: false, nota: 'Desde PC-4' })
+    // Con este conjunto de prueba (sin Alt+S); con ACCIONES_IMPLEMENTADAS ya está habilitada (T-PC6-04).
     expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: false, nota: 'Desde PC-6' })
   })
 
@@ -289,16 +290,8 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
         modo: 'escaneo',
       })
     }
-    for (const [accion, nota] of [
-      // T-PC3-04 (cambio a propósito): alternar_factura (C) ya está habilitada.
-      // T-PC1-20 (cambio a propósito): etiquetas (Alt+E) ya está habilitada.
-      ['stock_articulo', 'Desde PC-6'],
-    ]) {
-      expect(filas.find((x) => x.accion === accion), accion).toMatchObject({
-        disponible: false,
-        nota,
-      })
-    }
+    // T-PC6-04 (cambio a propósito, RF-19): stock_articulo (Alt+S) ya está habilitada en H.
+    expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: true, nota: null, tecla: 'Alt+S', modo: 'busqueda' })
   })
 
   // RF-13, RF-15, RN-15 (T-PC1-20): etiquetas (Alt+E) habilitada en

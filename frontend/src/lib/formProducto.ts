@@ -4,6 +4,7 @@
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
 import { formatearEntrada } from './montoEntrada'
+import type { RolOperador } from './operador'
 import type { DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
 
 export interface CamposProducto {
@@ -99,6 +100,16 @@ export function entradaCanonica(texto: string): string | null {
 /** Entrada canónica → texto del campo con miles, sin «$» (el recuadro lo dibuja aparte): "3300" → "3.300". */
 export function importeVisible(entrada: string): string {
   return formatearEntrada(entrada).replace(/^\$/, '')
+}
+
+/** «Sumar impuestos» y los costos son del Dueño (RN-21): el Cajero y la sesión sin cargar no lo ven (RF-92). */
+export function puedeSumarImpuestos(rol: RolOperador | null): boolean {
+  return rol === 'DUENO'
+}
+
+/** Costo final que calculó la API → entrada canónica del campo Costo («Usar $1.488»): 148800 → «1488». */
+export function costoCampoDesdeFinal(finalCentavos: number): string {
+  return centavosAEntrada(finalCentavos)
 }
 
 export const MENSAJE_CONTENIDO_INVALIDO = 'El contenido neto no es válido.'

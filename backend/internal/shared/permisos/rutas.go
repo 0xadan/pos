@@ -3,6 +3,13 @@ package permisos
 // Vedadas son los patrones exactos del mux que el Cajero no puede usar (plan T-PC4-02,
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
+	"POST /api/etiquetas/modelos/validar":               true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
+	"POST /api/etiquetas/modelos":                       true,
+	"POST /api/etiquetas/modelos/{id}/predeterminado":   true,
+	"POST /api/etiquetas/modelos/{id}/baja":             true,
+	"POST /api/etiquetas/modelos/{id}/prueba":           true,
+	"POST /api/etiquetas/modelos/prueba":                true,
+	"GET /api/productos/{id}/etiqueta":                  true,
 	"POST /api/productos/{id}/foto/quitar-fondo":        true, // RF-56, T-PC6-13: solo el Dueño (cuesta plata)
 	"POST /api/productos/{id}/stock/ajuste":             true, // RF-19, T-PC6-04: solo el Dueño verificado
 	"GET /api/reposicion":                               true,
@@ -61,11 +68,13 @@ var Vedadas = map[string]bool{
 	"GET /api/proveedores/{id}":                         true,
 	"POST /api/proveedores":                             true,
 	"PUT /api/proveedores/{id}":                         true,
+	"PUT /api/proveedores/{id}/impuestos":               true,
 	"POST /api/proveedores/{id}/baja":                   true,
 	"POST /api/proveedores/{id}/reactivar":              true,
 	"POST /api/catalogo/aumento":                        true,
 	"POST /api/catalogo/aumento/previsualizar":          true,
 	"POST /api/catalogo/precio-sugerido":                true,
+	"POST /api/catalogo/costo-con-impuestos":            true,
 	"GET /api/productos/{id}/historial":                 true,
 	"GET /api/catalogo/importar/starpos/config":         true,
 	"POST /api/catalogo/importar/starpos":               true,
@@ -109,6 +118,10 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	"GET /api/etiquetas/modelos":                          true, // RF-15, T-PC6-21: el Cajero ve e imprime con modelos (D4)
+	"GET /api/etiquetas/modelos/{id}":                     true,
+	"GET /api/etiquetas/datos":                            true,
+	"POST /api/etiquetas/imprimir-modelo":                 true,
 	"GET /api/caja/cierres/{id}/resumen-diario":           true,
 	"GET /api/salud/avisos":                               true,
 	"GET /api/notas-turno":                                true,

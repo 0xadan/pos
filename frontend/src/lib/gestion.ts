@@ -4,10 +4,10 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'configuracion'
 
-/** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion' o 'ofertas' (ámbar: pendientes / bajo el piso). */
-export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas'
+/** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion', 'ofertas' o 'pagos' (ámbar: pendientes / bajo el piso / pagos a proveedores por vencer). */
+export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas' | 'pagos'
 
 export interface ItemNavGestion {
   id: PantallaGestion
@@ -22,10 +22,11 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'productos', texto: 'Productos', href: '#/productos' },
   { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', contador: 'ofertas' },
   { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
-  { id: 'compras', texto: 'Compras', href: '#/compras' },
+  { id: 'compras', texto: 'Compras', href: '#/compras', contador: 'pagos' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', contador: 'cobros' },
   { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente', contador: 'facturacion' },
   { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' },
+  { id: 'control', texto: 'Control', href: '#/control' },
   { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
 ]
 
@@ -54,7 +55,7 @@ export function hrefGestion(pantalla: PantallaGestion, ...partes: Array<string |
 
 /** Adónde vuelve «Esc»: de una subpantalla a su lista; de la lista (o de Configuración) a la caja. */
 export function hashAlVolver(pantalla: PantallaGestion, partes: readonly string[]): string {
-  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && partes.length > 0) return hrefGestion(pantalla)
+  if (pantalla !== 'configuracion' && pantalla !== 'conciliacion' && pantalla !== 'control' && partes.length > 0) return hrefGestion(pantalla)
   return '#/'
 }
 
@@ -145,9 +146,9 @@ export function hrefSeccionConfiguracion(id: SeccionConfiguracion): string {
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion']
+const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion', 'control']
 
-/** Barra de gestión sin «Compras», «Ofertas» ni «Conciliación» para el Cajero (RN-21). */
+/** Barra de gestión sin «Compras», «Ofertas», «Conciliación» ni «Control» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
   return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
 }

@@ -9,12 +9,14 @@ import (
 	catdom "pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	hwdom "pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/raster"
 )
 
 // Imprimidor es lo que usa el adaptador de hardware/servicio
 // (*servicio.ImpresoraEtiquetas).
 type Imprimidor interface {
 	ImprimirEtiqueta(ctx context.Context, d hwdom.DatosEtiqueta) error
+	ImprimirEtiquetaImagen(ctx context.Context, m *raster.Mapa) error
 }
 
 // Etiquetas cumple servicio.ImpresoraEtiquetas.
@@ -36,4 +38,9 @@ func (e *Etiquetas) ImprimirEtiqueta(ctx context.Context, d catdom.DatosEtiqueta
 		CodigoBarras:        d.CodigoBarras,
 		PrecioActualizadoEn: d.PrecioActualizadoEn,
 	})
+}
+
+// ImprimirImagen manda una etiqueta con modelo como imagen (GS v 0), sin pulso. RF-15, T-PC6-21.
+func (e *Etiquetas) ImprimirImagen(ctx context.Context, m *raster.Mapa) error {
+	return e.imp.ImprimirEtiquetaImagen(ctx, m)
 }

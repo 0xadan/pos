@@ -458,7 +458,7 @@ describe('pedidoConfirmarBoleta (CP-17, RF-72)', () => {
     ])
   })
 
-  it('el pedido lleva la clave del estado, el token, el proveedor y la fecha, y nunca pedido_id', async () => {
+  it('el pedido lleva la clave del estado, el token, el proveedor y la fecha, y pedido_id null sin pedido', async () => {
     const e = estadoInicial(await lecturaFija(), '2026-12-17', 'clave-estable')
     cambiarNumero(e, '  A-0003-00012398 ')
     const r = pedidoConfirmarBoleta(e)
@@ -470,10 +470,10 @@ describe('pedidoConfirmarBoleta (CP-17, RF-72)', () => {
       proveedor_id: 7,
       fecha: '2026-12-17',
       numero_comprobante: 'A-0003-00012398',
+      pedido_id: null,
       aceptar_numero_repetido: false,
       aceptar_boleta_repetida: false,
     })
-    expect(Object.keys(r.pedido)).not.toContain('pedido_id')
     // el mismo estado da siempre la misma clave
     const r2 = pedidoConfirmarBoleta(e)
     expect(r2.ok && r2.pedido.clave_solicitud).toBe('clave-estable')
@@ -541,6 +541,7 @@ describe('esLaMismaConfirmacion (idempotencia, RF-72)', () => {
     proveedorId: 7,
     fecha: '2026-12-17',
     numeroComprobante: null,
+    pedidoId: null,
     totalCentavos: 58800,
     items: [
       { productoId: 11, descripcion: 'Yerba', cantidadMilesimas: 12000, unidadesPorPack: 1, costoUnitarioCentavos: 330000 },
@@ -565,6 +566,31 @@ describe('esLaMismaConfirmacion (idempotencia, RF-72)', () => {
   })
 })
 
+describe('pedido_id de la boleta (RF-90)', () => {
+  it('va en el cuerpo, cambiar de proveedor lo vuelve a null y esLaMismaConfirmacion lo compara', async () => {
+    const e = estadoInicial(await lecturaFija(), '2026-12-17', 'c')
+    e.pedidoId = 36
+    const r = pedidoConfirmarBoleta(e)
+    expect(r.ok && r.pedido.pedido_id).toBe(36)
+    if (!r.ok) return
+    const base: Compra = {
+      id: 5, proveedorId: 7, fecha: '2026-12-17', numeroComprobante: null, pedidoId: 36, totalCentavos: 58800,
+      items: [
+        { productoId: 11, descripcion: 'Yerba', cantidadMilesimas: 12000, unidadesPorPack: 1, costoUnitarioCentavos: 330000 },
+        { productoId: 12, descripcion: 'Coca', cantidadMilesimas: 16000, unidadesPorPack: 8, costoUnitarioCentavos: 120000 },
+      ],
+    }
+    expect(esLaMismaConfirmacion(r.pedido, base)).toBe(true)
+    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: 37 })).toBe(false)
+    expect(esLaMismaConfirmacion(r.pedido, { ...base, pedidoId: null })).toBe(false)
+    cambiarProveedor(e, 8)
+    expect(e.pedidoId).toBeNull()
+    e.pedidoId = 40
+    cambiarProveedor(e, 8)
+    expect(e.pedidoId).toBe(40)
+  })
+})
+
 describe('esLaMismaConfirmacion con otro unidades_por_pack (RF-72, HU-20)', () => {
   it('misma cantidad y mismo costo unitario pero otro unidades_por_pack no es la misma confirmación', async () => {
     const e = estadoInicial(await lecturaFija(), '2026-12-17', 'c')
@@ -572,7 +598,7 @@ describe('esLaMismaConfirmacion con otro unidades_por_pack (RF-72, HU-20)', () =
     expect(r.ok).toBe(true)
     if (!r.ok) return
     const compra = (u: number): Compra => ({
-      id: 5, proveedorId: 7, fecha: '2026-12-17', numeroComprobante: null, totalCentavos: 58800,
+      id: 5, proveedorId: 7, fecha: '2026-12-17', numeroComprobante: null, pedidoId: null, totalCentavos: 58800,
       items: [
         { productoId: 11, descripcion: 'Yerba', cantidadMilesimas: 12000, unidadesPorPack: 1, costoUnitarioCentavos: 330000 },
         { productoId: 12, descripcion: 'Coca', cantidadMilesimas: 16000, unidadesPorPack: u, costoUnitarioCentavos: 120000 },

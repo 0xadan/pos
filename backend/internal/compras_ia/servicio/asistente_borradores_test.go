@@ -61,6 +61,11 @@ type entBorr struct {
 func nuevoBorradores(t *testing.T, ajustar func(*servicio.DepsAsistente), hs ...dominio.Herramienta) *entBorr {
 	t.Helper()
 	eb := nuevoEntornoBoleta(t, nil)
+	// RF-13, CP-74: el alta de cada producto dejó su etiqueta PRODUCTO_NUEVO; estas pruebas
+	// parten de una cola vacía, así que se descartan (la fila queda, es de solo agregado).
+	if _, err := eb.base.Escritor().ExecContext(t.Context(), "UPDATE cola_etiqueta SET estado = 'DESCARTADA' WHERE estado = 'PENDIENTE'"); err != nil {
+		t.Fatal(err)
+	}
 	aud := auditoria.NuevoServicio(eb.reloj, eb.base, append(catservicio.Acciones(), ofservicio.Acciones()...)...)
 	of := ofservicio.Nuevo(eb.base, ofsqlite.NuevoRepositorio(eb.base), ofcatalogo.Nuevo(eb.cat), eb.reloj, aud, nil, 1500)
 	if len(hs) == 0 {
@@ -84,6 +89,14 @@ func nuevoBorradores(t *testing.T, ajustar func(*servicio.DepsAsistente), hs ...
 	}
 	b.asis = servicio.NuevoAsistente(d)
 	return b
+}
+
+// cuenta cuenta las filas de la tabla; en cola_etiqueta no cuenta las del alta descartadas en nuevoBorradores.
+func (b *entBorr) cuenta(tabla string) int64 {
+	if tabla == "cola_etiqueta" {
+		return b.idDe("SELECT count(*) FROM cola_etiqueta WHERE NOT (estado = 'DESCARTADA' AND motivo = 'PRODUCTO_NUEVO')")
+	}
+	return b.entornoBoleta.cuenta(tabla)
 }
 
 func (b *entBorr) pedir(texto string, guion ...dominio.RespuestaTurno) servicio.RespuestaConsulta {
@@ -266,7 +279,7 @@ func TestBorradores_Etiquetas(t *testing.T) {
 	if n := b.idDe("SELECT count(*) FROM cola_etiqueta WHERE origen = 'ASISTENTE' AND asistente_paso_id = ? AND estado = 'PENDIENTE'", r.Pasos[0].ID); n != 2 {
 		t.Errorf("etiquetas del asistente = %d; quiero 2", n)
 	}
-	if n := b.idDe("SELECT count(*) FROM cola_etiqueta WHERE origen = 'MANUAL' AND producto_id = ?", b.jamon.ID); n != 1 {
+	if n := b.idDe("SELECT count(*) FROM cola_etiqueta WHERE origen = 'MANUAL' AND estado = 'PENDIENTE' AND producto_id = ?", b.jamon.ID); n != 1 {
 		t.Error("la etiqueta que ya estaba sigue MANUAL")
 	}
 	if b.cuenta("cola_etiqueta") != 3 || b.cuenta("log_auditoria") != audit {
@@ -500,7 +513,7 @@ func TestBorradores_PasoYBorradorAtomicos(t *testing.T) {
 		if b.cuenta("asistente_paso") != 1 || len(r.Pasos) != 1 || r.Pasos[0].Estado != dominio.PasoOK || r.Pasos[0].ID == 0 {
 			t.Fatalf("pasos en la base = %d, devueltos = %+v; quiero exactamente 1 OK", b.cuenta("asistente_paso"), r.Pasos)
 		}
-		if b.idDe("SELECT asistente_paso_id FROM cola_etiqueta") != r.Pasos[0].ID {
+		if b.idDe("SELECT asistente_paso_id FROM cola_etiqueta WHERE estado = 'PENDIENTE'") != r.Pasos[0].ID {
 			t.Error("la etiqueta apunta al paso registrado en su misma transacción")
 		}
 	})

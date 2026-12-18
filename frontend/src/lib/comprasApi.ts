@@ -17,6 +17,8 @@ export interface Compra {
   fecha: string
   numeroComprobante: string | null
   totalCentavos: number
+  /** Pedido enviado al que está vinculada (RF-90); null en las compras sin pedido. */
+  pedidoId: number | null
   items: ItemCompra[]
 }
 
@@ -141,6 +143,7 @@ export function mapearCompra(v: unknown): Compra {
     fecha: texto(o.fecha),
     numeroComprobante: o.numero_comprobante === null ? null : texto(o.numero_comprobante),
     totalCentavos: entero(o.total_centavos),
+    pedidoId: enteroONulo(o.pedido_id ?? null),
     items: items.map(mapearItem),
   }
 }

@@ -16,24 +16,57 @@
     totalTildadas,
     type EstadoBoleta,
   } from '../../lib/boleta'
+  import { textoVenceEn } from '../../lib/asistente'
   import { motivoPrincipal, textoDescartadas, textoLeido, textoMotivo, textoRestantes, textoTildadas, textoVariacion } from '../../lib/boletaVista'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
+  import { etiquetaIva } from '../../lib/costoImpuestos'
   import type { FichaProveedor } from '../../lib/proveedores'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import SelectorPedido from './SelectorPedido.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
+  import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
 
   interface Props {
     estado: EstadoBoleta
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
+    fallaPedido?: number
     proveedores: FichaProveedor[]
     descartadas: number
     yaCargada: { compraId: number } | null
     lecturasRestantes: number
+    /** RF-83: si la lectura la dejó el asistente, cuándo vence; reemplaza a «Quedan N lecturas hoy». */
+    venceEn?: string | null
     alElegir: (i: number) => void
     alEditar: (i: number) => void
     alReintentar: (i: number) => void
+    /** Solo el Dueño ve y cambia los impuestos de la boleta (RN-21, RF-92). */
+    puedeSumar?: boolean
+    calculo?: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
+    alCambiarImpuestos?: () => void
+    alReintentarCalculo?: () => void
+    /** Cambió el proveedor: la pantalla precarga cómo pasa los precios (RF-92). */
+    alCambiarProveedor?: (id: number | null) => void
   }
-  let { estado, proveedores, descartadas, yaCargada, lecturasRestantes, alElegir, alEditar, alReintentar }: Props = $props()
+  let {
+    estado,
+    reposicionApi,
+    fallaPedido = 0,
+    proveedores,
+    descartadas,
+    yaCargada,
+    lecturasRestantes,
+    venceEn = null,
+    alElegir,
+    alEditar,
+    alReintentar,
+    puedeSumar = false,
+    calculo = { fase: 'inactivo', mensaje: null },
+    alCambiarImpuestos = () => {},
+    alReintentarCalculo = () => {},
+    alCambiarProveedor = () => {},
+  }: Props = $props()
 
   let verDescartadas = $state(true)
   let verYaCargada = $state(true)
@@ -43,6 +76,9 @@
   const BOTON_FILA = 'boton-fila shrink-0 whitespace-nowrap'
 
   const total = $derived(totalTildadas(estado))
+  const sumando = $derived(puedeSumar && estado.impuestos.modo === 'SUMAR')
+  const ficha = $derived(proveedores.find((p) => p.id === estado.proveedorId) ?? null)
+  const preferencia = $derived(ficha === null ? null : { costoSinImpuestos: ficha.costoSinImpuestos, ivaPb: ficha.ivaPb, otrosImpuestosPb: ficha.otrosImpuestosPb })
 
   function cantidadDe(i: number): string {
     const l = estado.lineas[i]
@@ -56,6 +92,12 @@
     const l = estado.lineas[i]
     if (l.propuesta === null || bloqueada(estado, i)) return '—'
     return formatearPantalla(importeLinea(l.propuesta.costoUnitarioCentavos, l.propuesta.cantidadMilesimas))
+  }
+
+  /** «IVA 21 %» o «Sin IVA» para el IVA con que se calcula la línea. */
+  function textoIvaLinea(i: number): string {
+    const pb = estado.lineas[i].ivaPropioPb ?? estado.impuestos.ivaPb
+    return pb === 0 ? 'Sin IVA' : `IVA ${etiquetaIva(pb)}`
   }
 
   function entre(t: string | null): string | null {
@@ -90,13 +132,16 @@
   <AvisoGestion tono="aviso" texto={textoDescartadas(descartadas)} testid="boleta-descartadas" onCerrar={() => (verDescartadas = false)} />
 {/if}
 
-<div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+<div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
   <div class="flex min-w-0 flex-col">
     <label class="etiqueta-campo" for="boleta-revision-proveedor">Proveedor</label>
     <Desplegable
       id="boleta-revision-proveedor"
       valor={estado.proveedorId === null ? '' : String(estado.proveedorId)}
-      onchange={(v) => cambiarProveedor(estado, v === '' ? null : Number(v))}
+      onchange={(v) => {
+        cambiarProveedor(estado, v === '' ? null : Number(v))
+        alCambiarProveedor(estado.proveedorId)
+      }}
     >
       <option value="">Elegí uno</option>
       {#each proveedores as p (p.id)}
@@ -133,7 +178,19 @@
       }}
     />
   </div>
+  <SelectorPedido id="boleta-revision-pedido" proveedorId={estado.proveedorId} bind:valor={estado.pedidoId} {reposicionApi} recargar={fallaPedido} />
 </div>
+
+{#if puedeSumar}
+  <FranjaImpuestos
+    impuestos={estado.impuestos}
+    {preferencia}
+    proveedor={ficha?.nombre ?? null}
+    {calculo}
+    alCambiar={alCambiarImpuestos}
+    alReintentar={alReintentarCalculo}
+  />
+{/if}
 
 <div role="table" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="flex min-h-0 flex-1 flex-col overflow-auto rounded-[0.75em] border border-borde bg-superficie">
   <div role="rowgroup" class="sticky top-0 z-[1]">
@@ -169,7 +226,7 @@
           />
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-left tabular-nums" data-testid="boleta-leido">
-          <span class="truncate">{l.leida.descripcion}</span>
+          <span class="line-clamp-2 break-words" data-testid="boleta-leido-descripcion">{l.leida.descripcion}</span>
           {#if l.leida.codigo !== null && l.leida.codigo !== ''}
             <span class="truncate text-[0.875em] text-tinta-2">{l.leida.codigo}</span>
           {/if}
@@ -207,7 +264,9 @@
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums">
           <span class="truncate" data-testid="boleta-costo">{l.propuesta === null ? '—' : formatearPantalla(l.propuesta.costoUnitarioCentavos)}</span>
-          {#if entre(l.leida.precioTexto) !== null}
+          {#if sumando && l.precioProveedorCentavos !== null}
+            <span class="truncate text-[0.875em] text-tinta-2" data-testid="boleta-costo-iva">{formatearPantalla(l.precioProveedorCentavos)}{l.propuesta?.modo === 'PACK' ? ' el pack' : ''} · {textoIvaLinea(i)}</span>
+          {:else if entre(l.leida.precioTexto) !== null}
             <span class="truncate text-[0.875em] text-tinta-2" data-testid="boleta-costo-texto">{entre(l.leida.precioTexto)}</span>
           {/if}
         </span>
@@ -223,7 +282,7 @@
 <div class="flex shrink-0 items-center justify-between gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
   <span class="flex items-baseline gap-[1em] tabular-nums">
     <span data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span>
-    <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{textoRestantes(lecturasRestantes)}</span>
+    <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</span>
   </span>
   <span class="flex items-baseline gap-[0.75em]">
     <span class="text-[1.0625em] text-tinta-2">Total</span>

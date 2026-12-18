@@ -6,6 +6,7 @@
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearDiasMasVendidos, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
+  import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
@@ -39,7 +40,7 @@
     mas_usados: 'Más usados',
     pin_intentos_max: 'Intentos de PIN',
     alerta_costo_pb: 'Aviso de cambio de costo',
-    precio_desactualizado_dias: 'Días para precio desactualizado',
+    precio_desactualizado_dias: 'Precio desactualizado (días, de 1 a 365)',
     pendiente_cae_alerta_horas: 'Aviso de CAE pendiente (horas)',
     cert_arca_alerta_dias: 'Aviso de vencimiento del certificado (días)',
     fiado_plazo_dias: 'Plazo de pago del fiado (días)',
@@ -66,6 +67,7 @@
     const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       fiado_enabled: v.fiado_enabled as boolean,
+      stock_control_global: v.stock_control_global === true,
       agrupar_escaneos: v.agrupar_escaneos as boolean,
       ia_module_enabled: v.ia_module_enabled as boolean,
       mp_integracion_enabled: v.mp_integracion_enabled as boolean,
@@ -77,6 +79,7 @@
       dias: String(mas.dias),
       busqueda_tolerante: busq.tolerante,
       busqueda_dias: String(busq.dias_mas_vendidos),
+      precio_dias: v.precio_desactualizado_dias === undefined ? '' : String(v.precio_desactualizado_dias),
       plazo: v.fiado_plazo_dias === undefined ? '' : String(v.fiado_plazo_dias),
     }
   }
@@ -88,6 +91,8 @@
   let errorPlazo = $state('')
   // T-PC5-11 (RF-87, ConfigOpcionesBusquedaError): el error de rango va bajo su campo.
   let errorBusqueda = $state('')
+  // T-PC6-05 (RF-45, HU-15, ConfigOpcionesPrecioError): ídem para los días de precio desactualizado.
+  let errorPrecio = $state('')
 
   function enteroDe(t: string): number | null {
     return /^\d{1,6}$/.test(t.trim()) ? Number(t.trim()) : null
@@ -98,6 +103,7 @@
     error = ''
     errorPlazo = ''
     errorBusqueda = ''
+    errorPrecio = ''
     const redondeo = parsearCentavos(b.redondeo)
     // El rango se exige solo si se cambia, igual que en el backend.
     const guardado = inicial().umbral
@@ -125,6 +131,11 @@
       errorPlazo = MENSAJE_PLAZO
       return
     }
+    const diasPrecio = editables.has('precio_desactualizado_dias') ? parsearDiasMasVendidos(b.precio_dias) : null
+    if (editables.has('precio_desactualizado_dias') && diasPrecio === null) {
+      errorPrecio = MENSAJE_DIAS_MAS_VENDIDOS
+      return
+    }
     const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
     if (editables.has('busqueda') && diasBusqueda === null) {
       errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
@@ -138,6 +149,7 @@
     try {
       estado = await guardar('flags', {
         fiado_enabled: b.fiado_enabled,
+        ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
         agrupar_escaneos: b.agrupar_escaneos,
         ia_module_enabled: b.ia_module_enabled,
         mp_integracion_enabled: b.mp_integracion_enabled,
@@ -147,16 +159,22 @@
         lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
         ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
+        ...(diasPrecio !== null ? { precio_desactualizado_dias: diasPrecio } : {}),
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       })
-      if (estado !== '') b = inicial()
+      if (estado !== '') {
+        b = inicial()
+        // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
+        if (editables.has('stock_control_global')) stockGlobal.fijar(b.stock_control_global)
+        void stockGlobal.releer()
+      }
     } catch (e) {
       error = mensajeDe(e)
     }
   }
 </script>
 
-{#snippet casilla(clave: 'fiado_enabled' | 'agrupar_escaneos' | 'ia_module_enabled' | 'mp_integracion_enabled')}
+{#snippet casilla(clave: 'fiado_enabled' | 'stock_control_global' | 'agrupar_escaneos' | 'ia_module_enabled' | 'mp_integracion_enabled')}
   {#if editables.has(clave)}
     <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-{clave}">
       <input type="checkbox" class={CASILLA} bind:checked={b[clave]} />
@@ -243,6 +261,26 @@
           </CampoGestion>
         </div>
       {/if}
+      {#if editables.has('precio_desactualizado_dias')}
+        <div class="col-start-1" data-testid="flag-precio_desactualizado_dias">
+          <CampoGestion etiqueta={NOMBRES.precio_desactualizado_dias} para="flag-precio-dias" error={errorPrecio || undefined} ayuda="Se aplica al instante.">
+            <input
+              id="flag-precio-dias"
+              class="campo-gestion h-[2.8235em]"
+              inputmode="numeric"
+              autocomplete="off"
+              value={b.precio_dias}
+              oninput={(ev) => {
+                b.precio_dias = ev.currentTarget.value
+                errorPrecio = ''
+              }}
+              aria-invalid={errorPrecio ? 'true' : undefined}
+              aria-describedby={errorPrecio ? 'flag-precio-dias-error' : undefined}
+              data-clave="precio_desactualizado_dias"
+            />
+          </CampoGestion>
+        </div>
+      {/if}
     </div>
     <div class="grid grid-cols-3 items-start gap-[0.25em]">
       {@render casilla('fiado_enabled')}
@@ -261,6 +299,7 @@
           {NOMBRES.busqueda}
         </label>
       {/if}
+      {@render casilla('stock_control_global')}
     </div>
   </div>
   {#if soloLectura.length > 0}

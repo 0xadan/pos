@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/raster"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
@@ -171,6 +172,7 @@ type Repositorio interface {
 	ListarProveedores(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Proveedor, error)
 	InsertarProveedor(ctx context.Context, q db.Ejecutor, d dominio.DatosProveedor, ahora time.Time) (int64, error)
 	ActualizarProveedor(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosProveedor, ahora time.Time) error
+	ActualizarImpuestosProveedor(ctx context.Context, q db.Ejecutor, id int64, p dominio.PreferenciaImpuestos, ahora time.Time) error
 	FijarBajaProveedor(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
 
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
@@ -219,6 +221,18 @@ type Repositorio interface {
 	MarcarEtiquetaAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error
 	CerrarEtiqueta(ctx context.Context, q db.Ejecutor, id int64, estado dominio.EstadoEtiqueta, impresaEn *time.Time, ahora time.Time) (bool, error)
 	ListarEtiquetas(ctx context.Context, q db.Ejecutor, estado dominio.EstadoEtiqueta) ([]dominio.Etiqueta, error)
+	// Modelos de etiqueta del Dueño (MODELO_ETIQUETA, T-PC6-21, RF-15). LeerModeloEtiqueta
+	// da dominio.ErrModeloNoExiste y lee también los dados de baja; ListarModelosEtiqueta
+	// trae los activos, la clásica primero; BajaModeloEtiqueta pone activo=0 y
+	// predeterminado=0; FijarPredeterminadoModelo deja uno solo; PrecioAnteriorProducto es
+	// el valor anterior del último cambio del historial (nil si no hay).
+	ListarModelosEtiqueta(ctx context.Context, q db.Ejecutor) ([]dominio.ModeloEtiqueta, error)
+	LeerModeloEtiqueta(ctx context.Context, q db.Ejecutor, id int64) (dominio.ModeloEtiqueta, error)
+	ContarModelosSubidosActivos(ctx context.Context, q db.Ejecutor) (int, error)
+	InsertarModeloEtiqueta(ctx context.Context, q db.Ejecutor, nombre, svg string, altoPx int, paraPesables bool, ahora time.Time) (int64, error)
+	BajaModeloEtiqueta(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	FijarPredeterminadoModelo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	PrecioAnteriorProducto(ctx context.Context, q db.Ejecutor, productoID int64) (*dinero.Centavos, error)
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.
 	ListarCodigosProducto(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.CodigoBarra, error)
 
@@ -293,6 +307,9 @@ type CandidatoAumento struct {
 // (RF-15). Se llama siempre fuera de toda transacción.
 type ImpresoraEtiquetas interface {
 	ImprimirEtiqueta(ctx context.Context, d dominio.DatosEtiqueta) error
+	// ImprimirImagen manda una etiqueta con modelo como imagen (GS v 0), sin pulso de cajón
+	// (T-PC6-21, ADR 0068).
+	ImprimirImagen(ctx context.Context, m *raster.Mapa) error
 }
 
 // ConsultorEAN es el puerto de la API de códigos de barras (RF-12): Open Food
@@ -319,6 +336,8 @@ type Servicio struct {
 	alertaCostoPB dinero.PuntosBasicos
 	impEtiq       ImpresoraEtiquetas // nil = sin impresora de etiquetas
 	muEtiq        sync.Mutex         // una tanda de impresión de etiquetas a la vez
+	muPrueba      sync.Mutex         // huellas de las pruebas de modelos (T-PC6-21)
+	pruebas       map[string]time.Time
 
 	// T-PC4-01: exportación de PLU a la balanza (10.4).
 	balanza estadoBalanza

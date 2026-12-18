@@ -5,7 +5,14 @@
   // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
   // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
   import { onMount } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
+  import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../lib/agendaApi'
+  import { accionErrorPedido, diaMesDeInstante, textoFaltantes } from '../../lib/agendaVista'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
+  import type { TipoReposicion } from '../../lib/reposicionApi'
+  import Insignia from '../gestion/Insignia.svelte'
+  import ComparacionPedido from './reposicion/ComparacionPedido.svelte'
+  import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { subtituloDetalle } from '../../lib/comprasVista'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { alertaVisible } from '../../lib/costoVista'
@@ -24,8 +31,9 @@
     id: number
     comprasApi: ClienteCompras
     proveedores: FichaProveedor[]
+    agendaApi: Pick<ClienteAgenda, 'comparacion' | 'recibido'>
   }
-  let { id, comprasApi, proveedores }: Props = $props()
+  let { id, comprasApi, proveedores, agendaApi }: Props = $props()
 
   // Boceto CompraDetalle: 1fr/160/150/150.
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_10em_9.375em_9.375em]'
@@ -47,9 +55,53 @@
 
   const proveedor = $derived(compra ? (proveedores.find((p) => p.id === compra?.proveedorId)?.nombre ?? 'Compra') : 'Compra')
 
+  // Pedido contra lo recibido (HU-14): con `pedidoId`, siempre, también al abrir la compra después. Si no carga, la
+  // compra se ve igual (RF-43: la comparación nunca bloquea la compra).
+  let comparacion = $state<Comparacion | null>(null)
+  let falloComparacion = $state(false)
+  let avisoPedido = $state<string | null>(null)
+  let modalRecibir = $state(false)
+  let ocupado = $state(false)
+  let consulta = 0
+  const tipos = $derived(new Map<number, TipoReposicion>((guardada?.pesables ?? []).map((pid) => [pid, 'PESABLE'])))
+
+  async function cargarComparacion(pedidoId: number): Promise<void> {
+    const mia = ++consulta
+    falloComparacion = false
+    try {
+      const c = await agendaApi.comparacion(pedidoId)
+      if (mia === consulta) comparacion = c
+    } catch {
+      if (mia === consulta) {
+        comparacion = null
+        falloComparacion = true
+      }
+    }
+  }
+
+  async function recibir(): Promise<void> {
+    if (ocupado || compra?.pedidoId == null) return
+    const pedidoId = compra.pedidoId
+    ocupado = true
+    avisoPedido = null
+    try {
+      await agendaApi.recibido(pedidoId)
+    } catch (e) {
+      if (e instanceof ErrorApi && accionErrorPedido(e.codigo) === 'recargar') avisoPedido = e.message
+      else avisoPedido = mensajeError(e)
+    } finally {
+      modalRecibir = false
+      ocupado = false
+    }
+    await cargarComparacion(pedidoId)
+  }
+
   onMount(() => {
     comprasApi.ver(id).then(
-      (c) => (compra = c),
+      (c) => {
+        compra = c
+        if (c.pedidoId !== null) void cargarComparacion(c.pedidoId)
+      },
       (e) => (error = mensajeError(e)),
     )
   })
@@ -76,6 +128,9 @@
   {:else if !cerrarExito}
     <AvisoGestion tono="exito" texto="Compra guardada." testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
   {/if}
+  {#if guardada.avisoRecordar}
+    <AvisoGestion tono="aviso" texto={guardada.avisoRecordar} testid="aviso-recordar" />
+  {/if}
   <AvisoOfertasBajoPiso />
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
     <AvisoGestion tono="aviso" texto="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} />
@@ -94,6 +149,43 @@
         nombreDe={(pid) => compra?.items.find((i) => i.productoId === pid)?.descripcion ?? 'Producto'}
         pesables={guardada?.pesables ?? []}
       />
+    {/if}
+    {#if compra.pedidoId !== null}
+      <section class="flex shrink-0 flex-col gap-[0.625em] leading-[normal]" data-testid="compra-pedido-seccion" aria-label="Pedido contra lo recibido">
+        {#if avisoPedido}
+          <AvisoGestion tono="aviso" texto={avisoPedido} testid="compra-pedido-aviso" onCerrar={() => (avisoPedido = null)} />
+        {/if}
+        {#if comparacion}
+          {@const cmp = comparacion}
+          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
+            <h2 class="etiqueta-campo m-0">Pedido del {diaMesDeInstante(cmp.enviadoEn ?? '')} contra lo recibido</h2>
+            {#if cmp.estado === 'RECIBIDO'}
+              <Insignia tono="exito" texto="✓ Recibido" testid="compra-pedido-estado" />
+            {:else if cmp.estado === 'ANULADO'}
+              <Insignia tono="neutra" texto="Anulado" testid="compra-pedido-estado" />
+            {:else}
+              <Insignia tono="exito" texto="✓ Enviado" testid="compra-pedido-estado" />
+            {/if}
+            <span class="flex-1"></span>
+            {#if cmp.estado === 'ENVIADO'}
+              <!-- Anular el pedido con compras no se puede (409 pedido_con_compras): siempre deshabilitado. -->
+              <button type="button" class="boton-fila-peligro" disabled data-testid="compra-pedido-anular">Anular pedido</button>
+              <button type="button" class="boton-fila" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</button>
+            {/if}
+          </div>
+          <ComparacionPedido comparacion={cmp} {tipos} />
+        {:else if falloComparacion}
+          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
+            <h2 class="etiqueta-campo m-0">Pedido contra lo recibido</h2>
+          </div>
+          <!-- Aviso de error con «Reintentar» (dibujo CompraGuardadaPedidoNoCarga). -->
+          <AvisoGestion tono="error" texto="Algo falló. Probá de nuevo." testid="compra-pedido-no-carga">
+            {#snippet accion()}
+              <button type="button" class="boton-fila border-current! font-bold text-inherit!" data-testid="compra-pedido-reintentar" onclick={() => compra?.pedidoId != null && void cargarComparacion(compra.pedidoId)}>Reintentar</button>
+            {/snippet}
+          </AvisoGestion>
+        {/if}
+      </section>
     {/if}
     <TablaGestion
       columnas={COLUMNAS}
@@ -116,4 +208,8 @@
       <span class="text-[1.875em] font-extrabold tabular-nums" data-testid="compra-detalle-total">{formatearPantalla(compra.totalCentavos)}</span>
     </div>
   </div>
+{/if}
+
+{#if modalRecibir}
+  <ModalCerrarPedido modo="recibir" faltantes={comparacion ? textoFaltantes(comparacion.renglones) : null} {ocupado} alConfirmar={() => void recibir()} alCerrar={() => (modalRecibir = false)} />
 {/if}

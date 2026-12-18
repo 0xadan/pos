@@ -2,7 +2,7 @@
 // por cambio manual", "Impresión de la cola", decisiones 4 y 5, huecos 10,
 // 13 y 14): cola de etiquetas. Una sola PENDIENTE por producto (se actualiza
 // el motivo); MANUAL y AUMENTO_MASIVO encolan al cambiar PRECIO o PRECIO_KG;
-// IMPORTACION, COMPRA, BOLETA_IA, el alta y los cambios sin precio no. La
+// IMPORTACION, COMPRA, BOLETA_IA, los cambios sin precio no; el alta sí (PRODUCTO_NUEVO, T-PC6-19). La
 // impresión llama al puerto fuera de toda transacción y marca IMPRESA solo si
 // salió; si falla, esa y las que siguen quedan PENDIENTE y se corta.
 //
@@ -43,6 +43,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/raster"
 )
 
 // impresoraFalsa es el puerto ImpresoraEtiquetas de las pruebas: guarda lo
@@ -80,6 +81,9 @@ func (f *impresoraFalsa) ImprimirEtiqueta(_ context.Context, d dominio.DatosEtiq
 	return nil
 }
 
+// ImprimirImagen cumple el puerto de T-PC6-21 (etiquetas con modelo); estas pruebas no lo usan.
+func (f *impresoraFalsa) ImprimirImagen(context.Context, *raster.Mapa) error { return nil }
+
 func (f *impresoraFalsa) copia() []dominio.DatosEtiqueta {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -115,7 +119,12 @@ func (e *entorno) cola(producto int64) []filaCola {
 // unaPendiente exige exactamente una fila en la cola del producto, PENDIENTE y con ese motivo.
 func (e *entorno) unaPendiente(producto int64, motivo string) {
 	e.t.Helper()
-	c := e.cola(producto)
+	var c []filaCola
+	for _, f := range e.cola(producto) {
+		if f.estado != "DESCARTADA" { // la del alta descartada por crearSinEtiqueta
+			c = append(c, f)
+		}
+	}
 	if len(c) != 1 || c[0].estado != "PENDIENTE" || c[0].motivo != motivo {
 		e.t.Fatalf("cola del producto %d = %+v; quiero una PENDIENTE %s", producto, c, motivo)
 	}
@@ -133,9 +142,7 @@ func TestGuardar_EncolaEtiqueta(t *testing.T) {
 	ctx := conCaja(t)
 
 	yerba := e.crear(e.yerba("1001"))
-	if n := e.contar("SELECT count(*) FROM cola_etiqueta"); n != 0 {
-		t.Fatalf("el alta encoló %d etiquetas; quiero 0", n)
-	}
+	e.unaPendiente(yerba.ID, "PRODUCTO_NUEVO") // T-PC6-19: el alta con precio encola
 
 	d := datosDe(yerba)
 	d.Nombre = "Yerba Playadito suave 1 kg"
@@ -143,9 +150,7 @@ func TestGuardar_EncolaEtiqueta(t *testing.T) {
 	if _, err := e.svc.ModificarProducto(ctx, yerba.ID, d); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(e.cola(yerba.ID)); n != 0 {
-		t.Fatalf("cambio de nombre y costo encoló %d; quiero 0", n)
-	}
+	e.unaPendiente(yerba.ID, "PRODUCTO_NUEVO") // cambiar nombre y costo no suma otra ni cambia el motivo
 
 	d.PrecioVentaCentavos = centavos(123_456)
 	p, err := e.svc.ModificarProducto(ctx, yerba.ID, d)
@@ -182,7 +187,7 @@ func TestGuardar_EncolaEtiqueta(t *testing.T) {
 	e.unaPendiente(jamon.ID, "PRECIO_MANUAL")
 
 	// Una MANUAL pendiente pasa a PRECIO_MANUAL con el cambio de precio, sin duplicar.
-	galletitas := e.crear(e.yerba("1002"))
+	galletitas := e.crearSinEtiqueta(e.yerba("1002"))
 	if _, err := e.svc.EncolarEtiqueta(ctx, galletitas.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -195,14 +200,14 @@ func TestGuardar_EncolaEtiqueta(t *testing.T) {
 	e.unaPendiente(galletitas.ID, "PRECIO_MANUAL")
 
 	// IMPORTACION, COMPRA y BOLETA_IA no encolan.
-	otro := e.crear(e.yerba("1003"))
+	otro := e.crearSinEtiqueta(e.yerba("1003"))
 	for i, o := range []dominio.OrigenPrecio{dominio.OrigenImportacion, dominio.OrigenCompra, dominio.OrigenBoletaIA} {
 		if _, err := e.svc.CambiarPrecios(ctx, otro.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(int64(500_000 + i))}, o); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(e.cola(otro.ID)); n != 0 {
-		t.Errorf("IMPORTACION/COMPRA/BOLETA_IA encolaron %d; quiero 0", n)
+	if n := len(e.cola(otro.ID)); n != 1 { // solo la DESCARTADA del alta
+		t.Errorf("IMPORTACION/COMPRA/BOLETA_IA dejaron %d filas; quiero 1 (la del alta, descartada)", n)
 	}
 }
 
@@ -211,8 +216,8 @@ func TestGuardar_EncolaEtiqueta(t *testing.T) {
 func TestColaEtiquetas_EncolarManual(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	ctx := conCaja(t)
-	yerba := e.crear(e.yerba("1001"))
-	jamon := e.crear(e.jamon())
+	yerba := e.crearSinEtiqueta(e.yerba("1001"))
+	jamon := e.crearSinEtiqueta(e.jamon())
 	if _, err := e.svc.AgregarCodigo(ctx, yerba.ID, "7790000000010", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -257,14 +262,14 @@ func TestColaEtiquetas_EncolarManual(t *testing.T) {
 	quiereCodigo(t, err, "no_existe")
 	_, err = e.svc.EncolarEtiquetaPorCodigo(ctx, "7790000000997")
 	quiereCodigo(t, err, "no_existe")
-	baja := e.crear(e.yerba("1004"))
+	baja := e.crearSinEtiqueta(e.yerba("1004"))
 	if err := e.svc.BajaProducto(ctx, baja.ID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.svc.EncolarEtiqueta(ctx, baja.ID)
 	quiereCodigo(t, err, "padre_inactivo")
-	if n := e.contar("SELECT count(*) FROM cola_etiqueta"); n != 2 {
-		t.Errorf("%d filas en la cola; quiero 2", n)
+	if n := e.contar("SELECT count(*) FROM cola_etiqueta WHERE estado = 'PENDIENTE'"); n != 2 {
+		t.Errorf("%d pendientes en la cola; quiero 2", n)
 	}
 }
 

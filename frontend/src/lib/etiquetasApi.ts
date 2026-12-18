@@ -4,7 +4,7 @@
 // falló y el mensaje). Sin reintentos. Plan T-PC1-20, tanda C.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
-export type MotivoEtiqueta = 'AUMENTO_MASIVO' | 'PRECIO_MANUAL' | 'MANUAL'
+export type MotivoEtiqueta = 'AUMENTO_MASIVO' | 'PRECIO_MANUAL' | 'PRODUCTO_NUEVO' | 'MANUAL'
 export type EstadoEtiqueta = 'PENDIENTE' | 'IMPRESA' | 'DESCARTADA'
 
 export interface Etiqueta {
@@ -22,6 +22,9 @@ export interface Etiqueta {
   precioCentavos?: number | null
   /** T-DIS-04: precio anterior del historial (tachado); null en las agregadas a mano o sin cambio. */
   precioAnteriorCentavos?: number | null
+  /** RF-83: quién la pidió (`ASISTENTE` = la armó el asistente). Ausente en respuestas viejas. */
+  origen?: 'MANUAL' | 'ASISTENTE'
+  asistentePasoId?: number | null
 }
 
 export interface ResultadoImpresion {
@@ -38,7 +41,7 @@ export interface ClienteEtiquetas {
   imprimir(ids: number[]): Promise<ResultadoImpresion>
 }
 
-const MOTIVOS: readonly MotivoEtiqueta[] = ['AUMENTO_MASIVO', 'PRECIO_MANUAL', 'MANUAL']
+const MOTIVOS: readonly MotivoEtiqueta[] = ['AUMENTO_MASIVO', 'PRECIO_MANUAL', 'PRODUCTO_NUEVO', 'MANUAL']
 const ESTADOS: readonly EstadoEtiqueta[] = ['PENDIENTE', 'IMPRESA', 'DESCARTADA']
 
 export function textoMotivo(m: MotivoEtiqueta): string {
@@ -47,6 +50,8 @@ export function textoMotivo(m: MotivoEtiqueta): string {
       return 'Aumento'
     case 'PRECIO_MANUAL':
       return 'Cambio de precio'
+    case 'PRODUCTO_NUEVO':
+      return 'Producto nuevo'
     case 'MANUAL':
       return 'Agregada a mano'
   }
@@ -86,6 +91,8 @@ function mapear(v: unknown): Etiqueta {
     impresaEn: o.impresa_en === null || o.impresa_en === undefined ? null : texto(o.impresa_en),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(o.origen === 'MANUAL' || o.origen === 'ASISTENTE' ? { origen: o.origen as 'MANUAL' | 'ASISTENTE' } : {}),
+    ...(typeof o.asistente_paso_id === 'number' && Number.isSafeInteger(o.asistente_paso_id) ? { asistentePasoId: o.asistente_paso_id } : o.asistente_paso_id === null ? { asistentePasoId: null } : {}),
     ...(typeof o.pesable === 'boolean' ? { pesable: o.pesable } : {}),
     ...(o.precio_centavos !== undefined ? { precioCentavos: centavosOpcionales(o.precio_centavos) } : {}),
     ...(o.precio_anterior_centavos !== undefined ? { precioAnteriorCentavos: centavosOpcionales(o.precio_anterior_centavos) } : {}),

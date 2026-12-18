@@ -139,3 +139,88 @@ describe('proveedores: crear (alta rápida en Y, HU-20)', () => {
     expect(e.codigo).toBe('sin_conexion')
   })
 })
+
+// RF-92 CP-75 (T-PC6-20, tanda 4a): preferencia de impuestos del proveedor.
+//
+// Contrato nuevo (frontend/src/lib/proveedores.ts):
+//   FichaProveedor suma costoSinImpuestos: boolean, ivaPb: number, otrosImpuestosPb: number   // del GET (costo_sin_impuestos, iva_pb, otros_impuestos_pb)
+//   DatosProveedor suma `impuestos?: { costoSinImpuestos; ivaPb; otrosImpuestosPb }` (opcional: sin él, guardar() manda el cuerpo de hoy y el PUT conserva)
+//   ClienteProveedoresABM.guardarImpuestos(id: number, pref: { costoSinImpuestos; ivaPb; otrosImpuestosPb }): Promise<FichaProveedor>
+//     // PUT /api/proveedores/{id}/impuestos {costo_sin_impuestos, iva_pb, otros_impuestos_pb} → 200 proveedor completo
+describe('proveedores: preferencia de impuestos (RF-92)', () => {
+  const conImpuestos = (id: number, costoSinImpuestos: boolean, ivaPb: number, otros: number) => ({
+    ...proveedorJSON(id, 'Distribuidora Sur'),
+    costo_sin_impuestos: costoSinImpuestos,
+    iva_pb: ivaPb,
+    otros_impuestos_pb: otros,
+  })
+
+  it('listarFichas mapea los tres campos nuevos', async () => {
+    const { cliente } = fetchFalso({ estado: 200, cuerpo: [conImpuestos(3, true, 1050, 300), conImpuestos(4, false, 2100, 0)] })
+    const l = await cliente.listarFichas(false)
+    expect(l[0]).toMatchObject({ id: 3, costoSinImpuestos: true, ivaPb: 1050, otrosImpuestosPb: 300 })
+    expect(l[1]).toMatchObject({ id: 4, costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0 })
+  })
+
+  it('campos nuevos con tipo inválido → error genérico', async () => {
+    for (const mal of [{ costo_sin_impuestos: 'si' }, { iva_pb: '2100' }, { otros_impuestos_pb: 1.5 }]) {
+      const { cliente } = fetchFalso({ estado: 200, cuerpo: [{ ...conImpuestos(3, true, 1050, 300), ...mal }] })
+      const e = await cliente.listarFichas(false).catch((x: unknown) => x)
+      expect((e as ErrorApi).codigo, JSON.stringify(mal)).toBe('error_interno')
+    }
+  })
+
+  it('listarActivos y crear siguen devolviendo {id, nombre, activo} aunque el GET traiga los campos nuevos (pago Y)', async () => {
+    const a = fetchFalso({ estado: 200, cuerpo: [conImpuestos(3, true, 1050, 300)] })
+    expect(await a.cliente.listarActivos()).toEqual([{ id: 3, nombre: 'Distribuidora Sur', activo: true }])
+    const b = fetchFalso({ estado: 201, cuerpo: conImpuestos(9, false, 2100, 0) })
+    expect(await b.cliente.crear('Distribuidora Sur')).toEqual({ id: 9, nombre: 'Distribuidora Sur', activo: true })
+    expect(b.llamadas[0].cuerpo).toEqual({ nombre: 'Distribuidora Sur', cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null })
+  })
+
+  it('guardar sin impuestos manda el cuerpo de hoy (el PUT conserva lo guardado)', async () => {
+    const { cliente, llamadas } = fetchFalso({ estado: 200, cuerpo: conImpuestos(3, true, 1050, 300) })
+    await cliente.guardar(3, { nombre: 'Distribuidora Sur', cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null })
+    expect(llamadas[0].cuerpo).toEqual({ nombre: 'Distribuidora Sur', cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null })
+  })
+
+  it('guardar con impuestos manda los tres juntos', async () => {
+    const { cliente, llamadas } = fetchFalso({ estado: 201, cuerpo: conImpuestos(9, true, 2100, 300) })
+    await cliente.guardar(null, {
+      nombre: 'Distribuidora Sur',
+      cuit: null,
+      telefono: null,
+      contacto: null,
+      diasVisita: null,
+      notas: null,
+      impuestos: { costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 300 },
+    })
+    expect(llamadas[0]).toMatchObject({
+      ruta: '/api/proveedores',
+      metodo: 'POST',
+      cuerpo: { nombre: 'Distribuidora Sur', costo_sin_impuestos: true, iva_pb: 2100, otros_impuestos_pb: 300 },
+    })
+  })
+
+  it('guardarImpuestos: PUT /api/proveedores/{id}/impuestos con los tres campos → proveedor completo', async () => {
+    const { cliente, llamadas } = fetchFalso({ estado: 200, cuerpo: conImpuestos(3, true, 1050, 300) })
+    const p = await cliente.guardarImpuestos(3, { costoSinImpuestos: true, ivaPb: 1050, otrosImpuestosPb: 300 })
+    expect(llamadas).toEqual([
+      { ruta: '/api/proveedores/3/impuestos', metodo: 'PUT', cuerpo: { costo_sin_impuestos: true, iva_pb: 1050, otros_impuestos_pb: 300 } },
+    ])
+    expect(p).toMatchObject({ id: 3, nombre: 'Distribuidora Sur', costoSinImpuestos: true, ivaPb: 1050, otrosImpuestosPb: 300 })
+  })
+
+  it('guardarImpuestos: 400 y 404 llegan como ErrorApi con el mensaje de la API; sin conexión también', async () => {
+    const a = fetchFalso({ estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Los otros impuestos van de 0 a 100 %.' } } })
+    const e1 = await a.cliente.guardarImpuestos(3, { costoSinImpuestos: true, ivaPb: 2100, otrosImpuestosPb: 20_000 }).catch((x: unknown) => x)
+    expect(e1).toBeInstanceOf(ErrorApi)
+    expect((e1 as ErrorApi).message).toBe('Los otros impuestos van de 0 a 100 %.')
+    const b = fetchFalso({ estado: 404, cuerpo: { error: { codigo: 'no_existe', mensaje: 'Eso no existe.' } } })
+    const e2 = await b.cliente.guardarImpuestos(99, { costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0 }).catch((x: unknown) => x)
+    expect((e2 as ErrorApi).estado).toBe(404)
+    const c = fetchFalso(new TypeError('fallo de red'))
+    const e3 = await c.cliente.guardarImpuestos(3, { costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0 }).catch((x: unknown) => x)
+    expect((e3 as ErrorApi).codigo).toBe('sin_conexion')
+  })
+})

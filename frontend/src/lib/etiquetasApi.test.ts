@@ -21,7 +21,7 @@
 //   }
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteEtiquetas } from './etiquetasApi'
+import { crearClienteEtiquetas, textoMotivo } from './etiquetasApi'
 
 function respuesta(estado: number, cuerpo: unknown): Response {
   if (estado === 204) return new Response(null, { status: 204 })
@@ -95,6 +95,14 @@ describe('etiquetasApi: cola (RF-13, RF-15)', () => {
     expect(b).toEqual({ ...ETIQUETA, motivo: 'MANUAL' })
   })
 
+  // RF-13, CP-74: la cola trae etiquetas de producto nuevo sin romper la lista.
+  it('motivo PRODUCTO_NUEVO se acepta y se muestra como «Producto nuevo»', async () => {
+    const f = fetchFalso(respuesta(200, [{ ...ETIQUETA_JSON, motivo: 'PRODUCTO_NUEVO' }]))
+    const [e] = await etiquetas(f).pendientes()
+    expect(e.motivo).toBe('PRODUCTO_NUEVO')
+    expect(textoMotivo(e.motivo)).toBe('Producto nuevo')
+  })
+
   it('código desconocido: el 404 llega con su código', async () => {
     const f = fetchFalso(respuesta(404, { error: { codigo: 'no_encontrado', mensaje: 'No hay un producto con ese código.' } }))
     const e = await etiquetas(f)
@@ -122,5 +130,15 @@ describe('etiquetasApi: cola (RF-13, RF-15)', () => {
     const r = await etiquetas(f).imprimir([4, 5, 6])
     expect(r).toEqual({ impresas: [4], fallidaId: 5, mensaje: 'La impresora no responde.' })
     expect(f).toHaveBeenCalledTimes(1) // sin reintento
+  })
+})
+
+// RF-83 (T-PC6-09): origen y paso del asistente.
+describe('origen de la etiqueta (RF-83)', () => {
+  it('ASISTENTE con su paso; sin los campos, quedan ausentes', async () => {
+    const f = fetchFalso(respuesta(200, [{ ...ETIQUETA_JSON, origen: 'ASISTENTE', asistente_paso_id: 22 }, ETIQUETA_JSON]))
+    const r = await etiquetas(f).pendientes()
+    expect(r[0]).toMatchObject({ origen: 'ASISTENTE', asistentePasoId: 22 })
+    expect(r[1]!.origen).toBeUndefined()
   })
 })

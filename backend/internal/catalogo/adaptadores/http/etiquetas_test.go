@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/raster"
 )
 
 const rutaEtiquetas = "/api/etiquetas"
@@ -43,6 +44,9 @@ func (f *impresoraEtiquetasFalsa) ImprimirEtiqueta(_ context.Context, d dominio.
 	return nil
 }
 
+// ImprimirImagen cumple el puerto de T-PC6-21 (etiquetas con modelo); estas pruebas no lo usan.
+func (f *impresoraEtiquetasFalsa) ImprimirImagen(context.Context, *raster.Mapa) error { return nil }
+
 func apiEtiquetas(t *testing.T) (*api, *impresoraEtiquetasFalsa) {
 	t.Helper()
 	a := nuevaAPI(t, true)
@@ -61,9 +65,9 @@ func TestHTTP_Etiquetas(t *testing.T) {
 	jamon := id(t, a.pedir("POST", "/api/productos", a.jamon()).quiere(t, 201).objeto(t))
 
 	ej := a.pedir("POST", rutaEtiquetas, map[string]any{"producto_id": jamon}).quiere(t, http.StatusCreated).objeto(t)
-	if num(t, ej, "producto_id") != jamon || ej["nombre"] != "Jamón cocido" || ej["motivo"] != "MANUAL" ||
+	if num(t, ej, "producto_id") != jamon || ej["nombre"] != "Jamón cocido" || ej["motivo"] != "PRODUCTO_NUEVO" ||
 		ej["estado"] != "PENDIENTE" || ej["impresa_en"] != nil || ej["created_at"] == nil {
-		t.Errorf("etiqueta = %v; quiero la del jamón, MANUAL, PENDIENTE", ej)
+		t.Errorf("etiqueta = %v; quiero la del jamón (la del alta, PRODUCTO_NUEVO), PENDIENTE", ej)
 	}
 	ey := a.pedir("POST", rutaEtiquetas, map[string]any{"codigo": "7790000000010"}).quiere(t, http.StatusCreated).objeto(t)
 	if num(t, ey, "producto_id") != yerba {

@@ -310,7 +310,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await s.getByLabel('Secreto de cliente').fill('malo')
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     await pinConMouse(page, PIN_E2E)
-    await expect(s.getByRole('alert')).toHaveText('✕ Google no aceptó esos datos. Revisalos.')
+    await expect(s.locator('#backup-datos-error')).toHaveText('✕ Google no aceptó esos datos. Revisalos.')
     await expect(s.getByLabel('ID de cliente de Google')).toHaveAttribute('aria-invalid', 'true')
     await expect(s.getByLabel('Secreto de cliente')).toHaveAttribute('aria-invalid', 'true')
     // El secreto no queda en la pantalla después de un error.
@@ -321,7 +321,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Pegá el client_id y el client_secret de Google.' } } }
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     await pinConMouse(page, PIN_E2E)
-    await expect(s.getByRole('alert')).toHaveText('✕ Pegá el ID y el secreto de cliente de Google.')
+    await expect(s.locator('#backup-datos-error')).toHaveText('✕ Pegá el ID y el secreto de cliente de Google.')
     await s.getByLabel('Secreto de cliente').fill('otro')
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     await ventanaPin(page).getByTestId('ventana-pin-cerrar').click()
@@ -386,7 +386,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await s.getByLabel('Secreto de cliente').fill('GOCSPX-1234567890')
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     await pinConMouse(page, PIN_E2E)
-    await expect(s.getByRole('alert')).toBeVisible()
+    await expect(s.locator('#backup-datos-error')).toBeVisible()
     await page.mouse.move(0, 760)
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await capturar(page, 'BackupDatosRechazados')

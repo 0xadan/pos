@@ -7,18 +7,38 @@
   // guardada con sus alertas en el detalle.
   import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../../lib/api'
+  import { esErrorDePedidoElegido } from '../../lib/agendaVista'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import SelectorPedido from './SelectorPedido.svelte'
   import {
     agregarLinea,
+    aplicarFinales,
+    aplicarPrecioFinal,
     armarLinea,
+    cambiarIvaLinea,
     esLaMismaCompra,
+    ivaDeLinea,
+    lineaConPrecioProveedor,
     lineasRevision,
     pedidoCompra,
+    pedidoImpuestos,
+    precioProveedorDe,
     quitarLinea,
     totalBorrador,
     type Borrador,
     type CamposLinea,
     type LineaBorrador,
   } from '../../lib/compra'
+  import { crearClienteCostoImpuestos, OPCIONES_IVA } from '../../lib/costoImpuestos'
+  import { puedeSumarImpuestos } from '../../lib/formProducto'
+  import {
+    impuestosDesdePreferencia,
+    lineaDeImpuestos,
+    MENSAJE_NO_RECORDO,
+    MENSAJE_OTROS,
+    preferenciaDeImpuestos,
+    type ImpuestosBoleta,
+  } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
   import { alertaVisible, alertasDesdeRevisiones, textoPreciosVistaPrevia } from '../../lib/costoVista'
@@ -26,10 +46,14 @@
   import type { ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
-  import type { Proveedor } from '../../lib/proveedores'
+  import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
   import { hrefGestion } from '../../lib/gestion'
   import { recordarCompraGuardada } from '../../stores/compra.svelte'
+  import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
+  import ModalImpuestosBoleta from '../costo/ModalImpuestosBoleta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import Buscador from '../gestion/Buscador.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -46,9 +70,10 @@
     borrador: Borrador
     /** Hay un modal: la vista deja inerte el fondo. */
     modalAbierto?: boolean
-    proveedores: Proveedor[]
+    proveedores: FichaProveedor[]
     categorias: Categoria[]
     comprasApi: ClienteCompras
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
     etiquetasApi: ClienteEtiquetas
@@ -62,6 +87,7 @@
     proveedores,
     categorias,
     comprasApi,
+    reposicionApi,
     productosApi,
     eanApi,
     etiquetasApi,
@@ -85,12 +111,23 @@
   // Producto creado en el alta cuyo código falló: se elige al cerrar.
   let creado: Producto | null = null
   let error = $state<string | null>(null)
+  // Sube cuando el backend rechaza el pedido elegido: el selector recarga y vuelve a «Sin pedido».
+  let fallaPedido = $state(0)
   let consulta = 0
   // Vista previa de las alertas de costo (HU-20): la revisión de cada producto de las líneas, por `producto_id`.
   let revisiones = $state<Record<number, RevisionCosto>>({})
   let pedidoRevision = 0
   // Un intento de guardar terminó sin respuesta: el próximo 200 puede ser la repetición de ese envío (AdD 2).
   let envioIncierto = false
+
+  // Impuestos de la boleta (RF-92): el cálculo es del backend; el estado de «calculando» apaga Guardar y Agregar.
+  const costoApi = crearClienteCostoImpuestos(api)
+  const proveedoresApi = crearClienteProveedores(api)
+  const puedeSumar = $derived(puedeSumarImpuestos(operador.estado.rol))
+  let calculo = $state<{ fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }>({ fase: 'inactivo', mensaje: null })
+  let pedidoCalculo = 0
+  let agregando = $state(false)
+  let modalImpuestos = $state(false)
 
   let campoBusqueda = $state<HTMLInputElement>()
   let campoCantidad = $state<HTMLInputElement>()
@@ -124,9 +161,62 @@
   })
 
   $effect(() => {
-    modalAbierto = codigoAlta !== null || repetido !== null
+    modalAbierto = codigoAlta !== null || repetido !== null || modalImpuestos
     return () => (modalAbierto = false)
   })
+
+  const ficha = $derived(proveedores.find((p) => p.id === borrador.proveedorId) ?? null)
+  const preferencia = $derived(ficha === null ? null : { costoSinImpuestos: ficha.costoSinImpuestos, ivaPb: ficha.ivaPb, otrosImpuestosPb: ficha.otrosImpuestosPb })
+  const sumando = $derived(puedeSumar && borrador.impuestos.modo === 'SUMAR')
+  const calculoPendiente = $derived(calculo.fase !== 'inactivo' || agregando)
+
+  /**
+   * Recalcula el costo final de todas las líneas desde el precio que pasó el proveedor (nunca desde el final), con el
+   * IVA de la boleta o el de cada producto. Cada pedido lleva un número: una respuesta vieja se descarta.
+   */
+  async function recalcular(): Promise<void> {
+    const mio = ++pedidoCalculo
+    const b = $state.snapshot(borrador)
+    if (b.impuestos.modo === 'FINAL') {
+      borrador = aplicarPrecioFinal(b)
+      calculo = { fase: 'inactivo', mensaje: null }
+      return
+    }
+    const p = pedidoImpuestos(b)
+    if (p === null) {
+      calculo = { fase: 'inactivo', mensaje: null }
+      return
+    }
+    calculo = { fase: 'calculando', mensaje: null }
+    try {
+      const r = await costoApi.calcular(p.lineas)
+      if (mio !== pedidoCalculo) return
+      borrador = aplicarFinales($state.snapshot(borrador), p.productoIds, r)
+      calculo = { fase: 'inactivo', mensaje: null }
+    } catch (e) {
+      if (mio !== pedidoCalculo) return
+      calculo = { fase: 'error', mensaje: mensajeError(e) }
+    }
+  }
+
+  function elegirProveedor(v: string): void {
+    borrador.proveedorId = v === '' ? null : Number(v)
+    if (!puedeSumar) return
+    const f = proveedores.find((p) => p.id === borrador.proveedorId) ?? null
+    borrador.impuestos = impuestosDesdePreferencia(f === null ? null : { costoSinImpuestos: f.costoSinImpuestos, ivaPb: f.ivaPb, otrosImpuestosPb: f.otrosImpuestosPb })
+    void recalcular()
+  }
+
+  function aplicarImpuestos(i: ImpuestosBoleta): void {
+    modalImpuestos = false
+    borrador.impuestos = i
+    void recalcular()
+  }
+
+  function elegirIva(productoId: number, v: string): void {
+    borrador = cambiarIvaLinea($state.snapshot(borrador), productoId, Number(v))
+    void recalcular()
+  }
 
   async function enfocarBusqueda(): Promise<void> {
     await tick()
@@ -222,7 +312,27 @@
       error = l.error
       return
     }
-    const r = agregarLinea(borrador, l.linea)
+    // Lo tipeado es el precio que pasó el proveedor; la línea guarda el final que calcula el backend (RF-92).
+    const tipeado = parsearCentavos(campos.costo) ?? 0
+    let linea = lineaConPrecioProveedor(l.linea, tipeado, tipeado)
+    if (puedeSumar && borrador.impuestos.modo === 'SUMAR') {
+      const pedido = lineaDeImpuestos(borrador.impuestos, tipeado, null)
+      if (pedido === null) {
+        error = MENSAJE_OTROS
+        return
+      }
+      agregando = true
+      try {
+        const [res] = await costoApi.calcular([pedido])
+        linea = lineaConPrecioProveedor(l.linea, tipeado, res.finalCentavos)
+      } catch (e) {
+        error = mensajeError(e)
+        return
+      } finally {
+        agregando = false
+      }
+    }
+    const r = agregarLinea(borrador, linea)
     if (!r.ok) {
       error = r.error
       return
@@ -239,7 +349,7 @@
   }
 
   async function guardar(aceptarRepetido = false): Promise<void> {
-    if (guardando) return
+    if (guardando || calculoPendiente) return
     error = null
     repetido = null
     conflicto = false
@@ -266,6 +376,16 @@
         alertasCosto = d.alertas
         alertasNoDisponibles = d.noDisponibles
       }
+      // «Recordarlo para <proveedor>» (RF-92): con la compra ya guardada; si falla, aviso suave y la compra no se toca.
+      let avisoRecordar: string | null = null
+      const pref = preferenciaDeImpuestos(enviado.impuestos)
+      if (puedeSumar && enviado.impuestos.recordar && enviado.proveedorId !== null && pref !== null) {
+        try {
+          await proveedoresApi.guardarImpuestos(enviado.proveedorId, pref)
+        } catch {
+          avisoRecordar = MENSAJE_NO_RECORDO
+        }
+      }
       recordarCompraGuardada({
         id: c.id,
         origen: 'mano',
@@ -273,6 +393,7 @@
         avisoFoto: null,
         pesables: enviado.lineas.filter((l) => l.pesable === true).map((l) => l.productoId),
         alertasNoDisponibles,
+        avisoRecordar,
       })
       limpiar()
       irA(hrefGestion('compras', c.id))
@@ -280,6 +401,9 @@
       if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion' || e.estado >= 500) envioIncierto = true
       if (e instanceof ErrorApi && e.codigo === 'numero_repetido') {
         repetido = e.message
+      } else if (e instanceof ErrorApi && esErrorDePedidoElegido(e.codigo, e.estado)) {
+        error = e.message
+        fallaPedido++
       } else error = mensajeError(e)
     } finally {
       guardando = false
@@ -317,7 +441,15 @@
 
   const nombreProveedor = $derived(proveedores.find((p) => p.id === borrador.proveedorId)?.nombre ?? '')
   // Lienzo CompraNueva: 1fr/120/150/150, más la ✕ de 44 para quitar la línea (6.5 [CONSERVAR]).
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_2.75em]'
+  const COLUMNAS_BASE = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_2.75em]'
+  // Con «Falta sumar impuestos» (CompraImpuestosAplicados): Costo boleta, IVA por producto y Costo final.
+  const COLUMNAS_IMPUESTOS = 'grid-cols-[minmax(0,1fr)_5.5em_7em_7em_7em_7em_2.75em]'
+  const COLUMNAS = $derived(sumando ? COLUMNAS_IMPUESTOS : COLUMNAS_BASE)
+  const ENCABEZADOS = $derived(
+    sumando
+      ? [{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' as const }, { texto: 'Costo boleta', alinear: 'derecha' as const }, { texto: 'IVA', alinear: 'derecha' as const }, { texto: 'Costo final', alinear: 'derecha' as const }, { texto: 'Subtotal', alinear: 'derecha' as const }, { texto: '' }]
+      : [{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' as const }, { texto: 'Costo unitario', alinear: 'derecha' as const }, { texto: 'Subtotal', alinear: 'derecha' as const }, { texto: '' }],
+  )
   const CHIP_ALERTA = 'inline-flex flex-none rounded-[0.5714em] bg-aviso-fondo px-[0.7143em] py-[0.2857em] text-[1em] leading-[normal] font-bold whitespace-nowrap text-aviso-texto tabular-nums'
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
@@ -333,7 +465,7 @@
       type="button"
       class="boton-gestion-primario"
       data-testid="guardar-compra"
-      disabled={guardando || borrador.lineas.length === 0}
+      disabled={guardando || borrador.lineas.length === 0 || calculoPendiente}
       onclick={() => void guardar()}>{guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(total)}`}</button
     >
   {/snippet}
@@ -356,13 +488,13 @@
     <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
   {/if}
 
-  <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+  <div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="compra-proveedor">Proveedor</label>
       <Desplegable
         id="compra-proveedor"
         valor={borrador.proveedorId === null ? '' : String(borrador.proveedorId)}
-        onchange={(v) => (borrador.proveedorId = v === '' ? null : Number(v))}
+        onchange={elegirProveedor}
       >
         <option value="">Elegí uno</option>
         {#each proveedores as p (p.id)}
@@ -391,7 +523,19 @@
         }}
       />
     </div>
+    <SelectorPedido proveedorId={borrador.proveedorId} bind:valor={borrador.pedidoId} {reposicionApi} recargar={fallaPedido} />
   </div>
+
+  {#if puedeSumar}
+    <FranjaImpuestos
+      impuestos={borrador.impuestos}
+      {preferencia}
+      proveedor={nombreProveedor === '' ? null : nombreProveedor}
+      {calculo}
+      alCambiar={() => (modalImpuestos = true)}
+      alReintentar={() => void recalcular()}
+    />
+  {/if}
 
   <form
     class="flex shrink-0"
@@ -466,9 +610,9 @@
           <input id="linea-costo" bind:value={campos.costo} class="campo-gestion text-right" type="text" inputmode="decimal" autocomplete="off" />
         </div>
         <!-- Mismo alto que los campos (52) para que la base quede alineada. -->
-        <button type="submit" class="boton-gestion h-[3.4667em]">Agregar</button>
+        <button type="submit" class="boton-gestion h-[3.4667em]" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : 'Agregar'}</button>
       </div>
-      {#if campos.modo === 'PACK' && unitarioPack !== null}
+      {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
         <p class="nota-gestion m-0" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
       {/if}
     </form>
@@ -476,13 +620,7 @@
 
   <TablaGestion
     columnas={COLUMNAS}
-    encabezados={[
-      { texto: 'Producto' },
-      { texto: 'Cantidad', alinear: 'derecha' },
-      { texto: 'Costo unitario', alinear: 'derecha' },
-      { texto: 'Subtotal', alinear: 'derecha' },
-      { texto: '' },
-    ]}
+    encabezados={ENCABEZADOS}
     etiqueta="Productos de la compra"
     testid="tabla-compra-nueva"
     vacia={borrador.lineas.length === 0}
@@ -511,7 +649,32 @@
           <span role="cell" class="celda-gestion">{l.descripcion}</span>
         {/if}
         <span role="cell" class="celda-gestion text-right">{detalleLinea(l)}</span>
-        <span role="cell" class="celda-gestion text-right">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
+        {#if sumando}
+          {@const propio = (l.ivaPropioPb ?? null) !== null}
+          <span role="cell" class="flex min-w-0 flex-col justify-center text-right text-tinta-2 tabular-nums" data-testid="linea-costo-boleta">
+            <span class="truncate">{formatearPantalla(precioProveedorDe(l))}{l.pesable ? '/kg' : ''}</span>
+            {#if l.modo === 'PACK'}<span class="truncate text-[0.75em]">por pack</span>{/if}
+          </span>
+          <span role="cell" class="flex items-center justify-end">
+            <select
+              class="h-[2.75em] w-full cursor-pointer appearance-none rounded-[0.75em] px-[0.5em] text-center text-[1em] font-semibold {propio ? 'border-2 border-foco bg-seleccion text-info-texto' : 'border border-borde bg-white'}"
+              aria-label="IVA de {l.descripcion}"
+              data-testid="linea-iva"
+              value={String(ivaDeLinea(borrador, l))}
+              onchange={(ev) => elegirIva(l.productoId, ev.currentTarget.value)}
+            >
+              {#each OPCIONES_IVA as o (o.pb)}
+                <option value={String(o.pb)}>{o.etiqueta}</option>
+              {/each}
+            </select>
+          </span>
+          <span role="cell" class="flex min-w-0 flex-col justify-center text-right font-bold tabular-nums" data-testid="linea-costo-final">
+            <span class="truncate">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
+            {#if l.modo === 'PACK'}<span class="truncate text-[0.75em] font-normal text-tinta-2">pack {formatearPantalla(l.costoPackCentavos ?? 0)}</span>{/if}
+          </span>
+        {:else}
+          <span role="cell" class="celda-gestion text-right">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
+        {/if}
         <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</span>
         <span role="cell" class="flex justify-end">
           <button
@@ -555,6 +718,17 @@
         error = mensajeError(e)
       })}
     alCerrar={() => void cerrarAlta()}
+  />
+{/if}
+
+{#if modalImpuestos}
+  <ModalImpuestosBoleta
+    inicial={borrador.impuestos}
+    proveedor={nombreProveedor === '' ? null : nombreProveedor}
+    productos={borrador.lineas.map((l) => ({ nombre: l.descripcion, netoCentavos: precioProveedorDe(l), ivaPropioPb: l.ivaPropioPb ?? null }))}
+    cliente={costoApi}
+    alAplicar={aplicarImpuestos}
+    alCerrar={() => (modalImpuestos = false)}
   />
 {/if}
 

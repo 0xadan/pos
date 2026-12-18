@@ -24,9 +24,9 @@ const fragmento = (html: string) => createRawSnippet(() => ({ render: () => html
 
 describe('BarraGestion', () => {
   it('«Volver a la caja», las siete pantallas en orden y «Sesión: Dueño»; la activa con aria-current', () => {
-    const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Conciliación Configuración Sesión: Dueño',
+      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Conciliación Control Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
@@ -38,23 +38,30 @@ describe('BarraGestion', () => {
 
   // T-PC5-01, CP-60: el contador de Ofertas es ámbar, como Facturación pendiente.
   it('contador de Ofertas en ámbar (ofertas bajo el piso); con 0 no se ve', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 1 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 1, pagos: 0 } } }).body
     const of = h.match(/<span[^>]*data-testid="contador-nav-ofertas"[^>]*>(\d+)<\/span>/)
     expect(of?.[1]).toBe('1')
     expect(of?.[0]).toContain('bg-aviso-fondo')
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0 } } }).body
+    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(sin).not.toContain('contador-nav-ofertas')
   })
 
+  it('RF-43: el contador de Compras (pagos por vencer) es ámbar y con 0 no se ve', () => {
+    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 3 } } }).body
+    expect(h).toMatch(/data-testid="contador-nav-compras"[^>]*bg-aviso-fondo[^>]*>3</)
+    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
+    expect(sin).not.toContain('contador-nav-compras')
+  })
+
   it('contadores: azul en Cobros recibidos, ámbar en Facturación pendiente; con 0 no se ven', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3, ofertas: 0 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3, ofertas: 0, pagos: 0 } } }).body
     const cobros = h.match(/<span[^>]*data-testid="contador-nav-cobros-recibidos"[^>]*>(\d+)<\/span>/)
     const fact = h.match(/<span[^>]*data-testid="contador-nav-facturacion-pendiente"[^>]*>(\d+)<\/span>/)
     expect(cobros?.[1]).toBe('2')
     expect(cobros?.[0]).toContain('bg-info-fondo')
     expect(fact?.[1]).toBe('3')
     expect(fact?.[0]).toContain('bg-aviso-fondo')
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1, ofertas: 0 } } }).body
+    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1, ofertas: 0, pagos: 0 } } }).body
     expect(sin).not.toContain('contador-nav-cobros-recibidos')
     expect(sin).toContain('contador-nav-facturacion-pendiente')
   })
@@ -85,7 +92,7 @@ describe('CabeceraGestion', () => {
 
 describe('Compartidos de gestión (integración T-DIS-06)', () => {
   it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
-    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0 } } }).body
+    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0, pagos: 0 } } }).body
     const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(activo).toContain('Facturación pendiente')
     expect(activo).not.toContain('truncate')

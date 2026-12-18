@@ -29,6 +29,8 @@
     compras: 'M2 6h12v11H2zM14 10h4l4 4v3h-8zM7 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
     'cobros-recibidos': 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
     'facturacion-pendiente': 'M6 2h9l4 4v16H6zM9 11h7M9 15h7',
+    conciliacion: 'M17 3l4 4-4 4M21 7H3M7 21l-4-4 4-4M3 17h18',
+    control: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
     configuracion: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   }
 
@@ -36,6 +38,7 @@
     cobros: 'bg-info-fondo text-info-texto',
     facturacion: 'bg-aviso-fondo text-aviso-texto',
     ofertas: 'bg-aviso-fondo text-aviso-texto',
+    pagos: 'bg-aviso-fondo text-aviso-texto',
   }
 </script>
 

@@ -14,16 +14,24 @@
     onGrupo: (g: GrupoMapa) => void
     onReintentar: () => void
     onCargarComisiones: () => void
+    /** Control de stock global (RF-19, RN-05): apagado, la columna de capital parado no sale. */
+    controlStock?: boolean
   }
-  let { estado, grupo, onGrupo, onReintentar, onCargarComisiones }: Props = $props()
+  let { estado, grupo, onGrupo, onReintentar, onCargarComisiones, controlStock = false }: Props = $props()
 
   const mapa = $derived(estado.tipo === 'listo' ? estado.mapa : null)
   const grupos = $derived(gruposMapa(mapa?.productos ?? []))
   const filas = $derived(mapa === null ? [] : filasGrupo(mapa.productos, grupo))
 
-  // Columnas del dibujo (px ÷ 16): 1fr·110·140·140·110.
-  const GRILLA = 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em]'
-  const CABECERA = ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen']
+  // «Capital parado» (RF-22, RN-17; MapaProductosInmovilizado): solo en Inmovilizado, con control de stock y
+  // si alguna fila trae importe. Sin total.
+  const conCapital = $derived(controlStock && grupo === 'INMOVILIZADO' && filas.some((f) => f.capital !== null))
+
+  // Columnas del dibujo (px ÷ 16): 1fr·110·140·140·110 (+150 de capital parado).
+  const GRILLA = $derived(
+    conCapital ? 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em_9.375em]' : 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em]',
+  )
+  const CABECERA = $derived(conCapital ? ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen', 'Capital parado'] : ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen'])
   const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
   const CELDA = 'truncate tabular-nums text-right'
 </script>
@@ -84,6 +92,9 @@
             <span class={CELDA} data-testid="mapa-celda-vendido">{f.vendido}</span>
             <span class="{CELDA} font-bold" data-testid="mapa-celda-neta"><CeldaImporte celda={f.neta} /></span>
             <span class={CELDA} data-testid="mapa-celda-margen">{f.margen}</span>
+            {#if conCapital}
+              <span class={CELDA} data-testid="mapa-celda-capital">{#if f.capital === null}—{:else}<CeldaImporte celda={f.capital} />{/if}</span>
+            {/if}
             <i aria-hidden="true" class="absolute right-[0.875em] bottom-[0.1875em] left-[0.875em] h-[0.3125em] rounded-[0.5625em] bg-fondo">
               <i class="block h-full rounded-[0.5625em] bg-cobrar {ANCHOS_BARRA[f.paso]}"></i>
             </i>

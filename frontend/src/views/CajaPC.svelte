@@ -59,6 +59,7 @@
   import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
+  import { decidirAlternarStock } from '../lib/stockFicha'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearVencidoCaja } from '../lib/vencidoCaja'
@@ -122,6 +123,11 @@
 
   // Modos de teclado (T-PC1-11). La búsqueda vive en stores/busqueda.svelte.ts (T-PC1-13).
   const busquedaAbierta = $derived(buscador.estado.tipo !== null)
+  // «Stock» de la búsqueda (RF-19): dura hasta cerrarla.
+  let verStock = $state(false)
+  $effect(() => {
+    if (!busquedaAbierta) verStock = false
+  })
   let panelBusqueda: { enfocar(): void } | undefined = $state()
   const esperaAbierta = $derived(espera.estado.abierto)
 
@@ -206,7 +212,7 @@
   let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalMermasRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalMermaBajaRef: { confirmar(): Promise<void>; volver(): void; elegirPorCodigo(codigo: string): Promise<boolean> } | undefined = $state()
-  let modalAsistenteRef: { confirmar(): void | Promise<void> } | undefined = $state()
+  let modalAsistenteRef: { confirmar(): void | Promise<void>; volver(): boolean } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -664,7 +670,7 @@
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
       case 'informeControl': return modales.cerrarInformeControl()
       case 'rentabilidad': return modales.cerrarRentabilidad()
-      case 'asistente': return modales.cerrarAsistente()
+      case 'asistente': return modalAsistenteRef?.volver() ? undefined : modales.cerrarAsistente()
       case 'mermaBaja': return modalMermaBajaRef?.volver()
       case 'mermas': return modales.cerrarMermas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
@@ -698,6 +704,12 @@
   function irAConfiguracionDesdeAsistente(): void {
     modales.cerrarAsistente()
     window.location.hash = hrefSeccionConfiguracion('opciones')
+  }
+
+  // T-PC6-09: un botón de tarjeta del Asistente cierra el modal y va a la pantalla donde se revisa (compras, ofertas).
+  function irDesdeAsistente(hash: string): void {
+    modales.cerrarAsistente()
+    window.location.hash = hash
   }
 
   async function confirmarModalActivo(): Promise<void> {
@@ -750,6 +762,14 @@
   }
 
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
+  // RF-19: alterna la insignia del elegido; sin control en el elegido no hace nada.
+  function alternarStock(): void {
+    const f = buscador.estado.resultados[buscador.estado.seleccion]
+    const d = decidirAlternarStock(f)
+    if (d === 'alternar') verStock = !verStock
+    else if (d === 'error') audio.error()
+  }
+
   const despachar = crearDespachoCaja({
     abrir_modal: () => ops.abrirModalFondo(),
     cancelar: () => cancelarModalActivo(),
@@ -808,6 +828,7 @@
     abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
     abrir_etiquetas: () => modales.abrirModalEtiquetas(),
     abrir_operador: () => modales.abrirOperador(),
+    ver_stock: alternarStock,
     abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -1138,6 +1159,8 @@
               estado={buscador.estado}
               onEscribir={(texto) => buscador.escribir(texto)}
               onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
+              {verStock}
+              onAlternarStock={alternarStock}
             />
           {/if}
         </div>
@@ -1563,7 +1586,7 @@
 {/if}
 
 {#if modales.asistenteAbierto}
-  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} />
+  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} onVerEtiquetas={() => { modales.cerrarAsistente(); modales.abrirModalEtiquetas() }} onIr={irDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}

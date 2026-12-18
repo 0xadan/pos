@@ -1,7 +1,8 @@
 // Cliente del asistente de consultas (RF-82, RN-24; T-PC5-10): GET /api/asistente/estado, POST /mensajes,
 // POST /cancelar y GET /conversaciones[/{id}]. Solo Dueño verificado. Pasa de snake a camel con enteros validados
 // (un valor no entero tira `RespuestaInvalida`). `argumentos` y `resultado` quedan como JSON opaco. Importes: no se
-// tocan (vienen como texto). `adjunto`, `borradores` y `herramientas` se ignoran: son de T-PC6-09 o no se usan.
+// tocan (vienen como texto). `adjunto` y `borradores` (RF-83, T-PC6-09) se mapean tolerantes: si faltan, null y [];
+// un borrador de `tipo` desconocido se descarta. `herramientas` no se usa.
 import type { Api } from './api'
 import type { PasoAsistente } from './asistente'
 
@@ -22,12 +23,29 @@ export interface EstadoAsistente {
   plazoSegundos: number
   ocupado: boolean
 }
+export interface AdjuntoAsistente {
+  id: number
+  proveedorId: number
+  bytes: number
+}
+/** Lo que dejó una función de borrador (RF-83). Nunca activa, envía ni imprime: solo se abre para revisar. */
+export type Borrador =
+  | { tipo: 'ETIQUETAS'; pasoId: number; etiquetaIds: number[]; yaEstaban: string[] }
+  | { tipo: 'OFERTA'; pasoId: number; ofertaId: number }
+  | { tipo: 'COMPRA_A_REVISAR'; pasoId: number; lecturaId: number; venceEn: string }
+  | { tipo: 'PEDIDO'; pasoId: number; pedidoId: number; yaHabia: boolean }
+export interface DatosAdjunto {
+  foto: Blob
+  proveedorId: number
+}
 export interface RespuestaMensaje {
   conversacionId: number
   pedido: { id: number; texto: string; creadoEn: string }
   respuesta: { id: number; texto: string; estado: string; creadoEn: string }
   pasos: PasoAsistente[]
   cupo: { usados: number; total: number }
+  adjunto: AdjuntoAsistente | null
+  borradores: Borrador[]
 }
 export interface ResumenConversacion {
   id: number
@@ -47,6 +65,8 @@ export interface MensajeConversacion {
   estado: string | null
   creadoEn: string
   pasos: PasoAsistente[]
+  adjunto: AdjuntoAsistente | null
+  borradores: Borrador[]
 }
 export interface Conversacion {
   id: number
@@ -86,6 +106,50 @@ function pasos(ps: PasoJSON[] | null | undefined): PasoAsistente[] {
   }))
 }
 
+function adjuntoDe(a: unknown): AdjuntoAsistente | null {
+  if (typeof a !== 'object' || a === null) return null
+  const o = a as Record<string, unknown>
+  return { id: entero(o.id, 'adjunto.id'), proveedorId: entero(o.proveedor_id, 'adjunto.proveedor_id'), bytes: entero(o.bytes, 'adjunto.bytes') }
+}
+function enteros(v: unknown, campo: string): number[] {
+  return (Array.isArray(v) ? v : []).map((x) => entero(x, campo))
+}
+function borradoresDe(bs: unknown): Borrador[] {
+  const out: Borrador[] = []
+  for (const b of Array.isArray(bs) ? bs : []) {
+    if (typeof b !== 'object' || b === null) continue
+    const o = b as Record<string, unknown>
+    switch (o.tipo) {
+      case 'ETIQUETAS':
+        out.push({ tipo: 'ETIQUETAS', pasoId: entero(o.paso_id, 'borrador.paso_id'), etiquetaIds: enteros(o.etiqueta_ids, 'etiqueta_ids'), yaEstaban: (Array.isArray(o.ya_estaban) ? o.ya_estaban : []).map((x) => texto(x, 'ya_estaban')) })
+        break
+      case 'OFERTA':
+        out.push({ tipo: 'OFERTA', pasoId: entero(o.paso_id, 'borrador.paso_id'), ofertaId: entero(o.oferta_id, 'oferta_id') })
+        break
+      case 'COMPRA_A_REVISAR':
+        out.push({ tipo: 'COMPRA_A_REVISAR', pasoId: entero(o.paso_id, 'borrador.paso_id'), lecturaId: entero(o.lectura_id, 'lectura_id'), venceEn: texto(o.vence_en, 'vence_en') })
+        break
+      case 'PEDIDO':
+        out.push({ tipo: 'PEDIDO', pasoId: entero(o.paso_id, 'borrador.paso_id'), pedidoId: entero(o.pedido_id, 'pedido_id'), yaHabia: o.ya_habia === true })
+        break
+      default:
+        break // un tipo que no conocemos no se dibuja
+    }
+  }
+  return out
+}
+
+/** JSON como siempre; con adjunto, multipart (`texto`, `conversacion_id?`, `proveedor_id`, `foto`). */
+function cuerpo(conversacionId: number | null, textoPedido: string, adjunto?: DatosAdjunto): unknown {
+  if (!adjunto) return { conversacion_id: conversacionId, texto: textoPedido }
+  const f = new FormData()
+  f.append('texto', textoPedido)
+  if (conversacionId !== null) f.append('conversacion_id', String(conversacionId))
+  f.append('proveedor_id', String(adjunto.proveedorId))
+  f.append('foto', adjunto.foto, 'boleta')
+  return f
+}
+
 export function crearClienteAsistente(api: Api) {
   return {
     async estado(): Promise<EstadoAsistente> {
@@ -112,14 +176,16 @@ export function crearClienteAsistente(api: Api) {
     },
 
     /** Sin tiempo propio: el servidor corta a los 90 s. Un estado distinto de RESPONDIDO también es 200. */
-    async enviar(conversacionId: number | null, textoPedido: string, signal?: AbortSignal): Promise<RespuestaMensaje> {
+    async enviar(conversacionId: number | null, textoPedido: string, signal?: AbortSignal, adjunto?: DatosAdjunto): Promise<RespuestaMensaje> {
       const r = await api.pedir<{
         conversacion_id: number
         pedido: { id: number; texto: string; created_at: string }
         respuesta: { id: number; texto: string; estado: string; created_at: string }
         pasos: PasoJSON[]
         cupo: { usados: number; total: number }
-      }>('POST', '/api/asistente/mensajes', { conversacion_id: conversacionId, texto: textoPedido }, signal ? { signal } : undefined)
+        adjunto?: unknown
+        borradores?: unknown
+      }>('POST', '/api/asistente/mensajes', cuerpo(conversacionId, textoPedido, adjunto), signal ? { signal } : undefined)
       return {
         conversacionId: entero(r.conversacion_id, 'conversacion_id'),
         pedido: { id: entero(r.pedido.id, 'pedido.id'), texto: texto(r.pedido.texto, 'pedido.texto'), creadoEn: r.pedido.created_at },
@@ -131,6 +197,8 @@ export function crearClienteAsistente(api: Api) {
         },
         pasos: pasos(r.pasos),
         cupo: { usados: entero(r.cupo.usados, 'cupo.usados'), total: entero(r.cupo.total, 'cupo.total') },
+        adjunto: adjuntoDe(r.adjunto),
+        borradores: borradoresDe(r.borradores),
       }
     },
 
@@ -162,14 +230,14 @@ export function crearClienteAsistente(api: Api) {
       const r = await api.pedir<{
         id: number
         created_at: string
-        mensajes: Array<{ id: number; rol: string; texto: string; estado: string | null; created_at: string; pasos: PasoJSON[] }>
+        mensajes: Array<{ id: number; rol: string; texto: string; estado: string | null; created_at: string; pasos: PasoJSON[]; adjunto?: unknown; borradores?: unknown }>
       }>('GET', `/api/asistente/conversaciones/${entero(id, 'id')}`)
       return {
         id: entero(r.id, 'id'),
         creadoEn: r.created_at,
         mensajes: r.mensajes.map((m) => {
           if (m.rol !== 'DUENO' && m.rol !== 'ASISTENTE') throw new RespuestaInvalida('rol')
-          return { id: entero(m.id, 'mensaje.id'), rol: m.rol, texto: texto(m.texto, 'mensaje.texto'), estado: m.estado ?? null, creadoEn: m.created_at, pasos: pasos(m.pasos) }
+          return { id: entero(m.id, 'mensaje.id'), rol: m.rol, texto: texto(m.texto, 'mensaje.texto'), estado: m.estado ?? null, creadoEn: m.created_at, pasos: pasos(m.pasos), adjunto: adjuntoDe(m.adjunto), borradores: borradoresDe(m.borradores) }
         }),
       }
     },

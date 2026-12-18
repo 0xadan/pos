@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
+  descartarEtiquetasPendientesDe,
   ORIGEN,
   abrirEmparejada,
   abrirMas,
@@ -165,6 +166,7 @@ for (const fila of ALCANZABLES) {
       await cajaLista(page)
       await ticketConCoca(page)
     }
+    if (fila.bandera === 'etiquetas') await descartarEtiquetasPendientesDe(page, 'Coca-Cola 2.25L') // la del alta
     const colaAntes = fila.bandera === 'etiquetas' ? (await etiquetasPendientes(page)).length : 0
 
     await ABRIR[fila.bandera](page)

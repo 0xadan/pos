@@ -395,6 +395,14 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await expect(barra.getByTestId('nav-gestion-clientes')).toBeVisible()
     await expect(barra.getByTestId('nav-gestion-configuracion')).toBeVisible()
     await expect(barra.getByTestId('nav-gestion-compras')).toHaveCount(0)
+    // T-PC6-02 (RN-21): Reposición y pedidos son solo del Dueño; la API da 403 sin_permiso.
+    for (const ruta of ['/api/reposicion', '/api/pedidos', '/api/pagos-pendientes', '/api/pagos-pendientes/avisos']) {
+      const r = await page.request.get(ruta)
+      expect(r.status(), ruta).toBe(403)
+      expect(((await r.json()) as { error: { codigo: string } }).error.codigo).toBe('sin_permiso')
+    }
+    // T-PC6-03 (RF-43, RN-21): sin «Compras» no hay contador de pagos; la API de avisos da 403 (arriba).
+    await expect(barra.getByTestId('contador-nav-compras')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Aumento masivo' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: '+ Nuevo producto' })).toHaveCount(0)
   } finally {
@@ -424,7 +432,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByText('Margen', { exact: false })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Calcular con el margen de la categoría' })).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Guardar/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Guardar(?! nota)/ })).toHaveCount(0)
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
     const historial: string[] = []
     page.on('request', (r) => { if (r.url().includes('/historial')) historial.push(r.url()) })

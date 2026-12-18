@@ -187,12 +187,17 @@ test('con 10 pesables en 1366×768 las filas se comprimen parejas entre 6,2em y 
   const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
   const fiam = cats.find((c) => c.nombre === 'Fiambrería')!
   const nuevos: number[] = []
+  // Otras specs del mismo backend ya usan PLU: se toman 7 libres del rango 100–399 (de arriba para abajo).
+  const ocupados = new Set(((await (await page.request.get('/api/productos?tipo=PESABLE')).json()) as Array<{ plu: number | null; activo: boolean }>).filter((x) => x.activo).map((x) => x.plu))
+  const libres: number[] = []
+  for (let n = 399; n >= 100 && libres.length < 7; n--) if (!ocupados.has(n)) libres.push(n)
+  expect(libres).toHaveLength(7)
   for (let i = 0; i < 7; i++) {
     const r = await page.request.post('/api/productos', {
       headers: con,
       data: {
         referencia: null, nombre: `Fiambre ${SUF}${i}`, marca: null, categoria_id: fiam.id, proveedor_id: null, tipo: 'PESABLE',
-        codigo_generico: null, plu: 370 + i, costo_centavos: 600_000, precio_venta_centavos: null, precio_kg_centavos: 1_200_000,
+        codigo_generico: null, plu: libres[i], costo_centavos: 600_000, precio_venta_centavos: null, precio_kg_centavos: 1_200_000,
         margen_estimado_pb: null,
       },
     })

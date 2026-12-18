@@ -118,3 +118,6 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 ## T-PC6-15 — cobro de cuenta dudoso (pantalla, 2026-12-18)
 - Un cobro de cuenta «incierto» que nadie reabre antes del Cierre Z descuadra el arqueo (RN-22): idea de aviso antes del Cierre Z o reintento al abrir la caja. Sin diseño aprobado; lo decide el Dueño.
 - Un pendiente ilegible en `localStorage` se ignora y se borra en silencio: es la única vía residual a una clave nueva.
+
+- (T-PC6-03) `DetalleCompra`: marcar como pesable el producto de una compra abierta después de guardada (hoy solo la recién guardada), para mostrar «kg» en lugar de unidades.
+- (T-PC6-03) «Pagos cerrados»: mostrar el nombre de quien cerró el pago; el contrato hoy solo trae quien lo anotó (`usuario_nombre`).
