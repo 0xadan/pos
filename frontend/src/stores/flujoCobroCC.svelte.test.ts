@@ -1,0 +1,312 @@
+// T-PC6-15 tanda 2 (RF-21, RN-22, CP-29, CP-47): flujo del cobro de cuenta sin pagos dobles.
+import { describe, expect, it, vi } from 'vitest'
+import { ErrorApi } from '../lib/api'
+import type { PedidoCobroCC, ResultadoCobroCC } from '../lib/clientesApi'
+import { PREFIJO_PENDIENTE, leerPendiente, type AlmacenPendiente, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
+import { MENSAJE_NO_GUARDADO } from '../lib/cobroCuentaPendiente'
+import { AVISO_CAJA_NO_ACTUALIZADA, crearFlujoCobroCC, lineaPinReintentoCC } from './flujoCobroCC.svelte'
+import type { PedidoPin, ResultadoPin } from './ventanaPin.svelte'
+
+class Almacen implements AlmacenPendiente {
+  datos = new Map<string, string>()
+  getItem(k: string) { return this.datos.get(k) ?? null }
+  setItem(k: string, v: string) { this.datos.set(k, v) }
+  removeItem(k: string) { this.datos.delete(k) }
+  get length() { return this.datos.size }
+  key(i: number) { return [...this.datos.keys()][i] ?? null }
+}
+
+const PEDIDO: PedidoGuardado = {
+  montoCentavos: 1_250_000, efectivoRecibidoCentavos: null, nota: null, medio: 'EFECTIVO', cuentaCobroId: null,
+  marcaTarjeta: null, cuotas: null, lote: null, cupon: null, receptor: null,
+}
+const DIGITAL: PedidoGuardado = { ...PEDIDO, medio: 'TRANSFERENCIA', cuentaCobroId: 3 }
+
+function resultado(ya = false): ResultadoCobroCC {
+  return {
+    yaRegistrado: ya, saldoAnteriorCentavos: 1_250_000, saldoActualCentavos: 0, efectivoRecibidoCentavos: 0,
+    cliente: { id: 7, nombre: 'María', saldoCentavos: 0 },
+    pago: { montoCentavos: 1_250_000, vueltoCentavos: 0, medio: 'EFECTIVO' },
+  } as unknown as ResultadoCobroCC
+}
+const err = (codigo: string, estado: number) => new ErrorApi(codigo, 'mensaje ' + codigo, estado)
+
+interface Armado { almacen: Almacen; llamadas: PedidoCobroCC[]; ventanas: PedidoPin[]; cobrados: ResultadoCobroCC[] }
+function armar(respuestas: Array<ResultadoCobroCC | Error>, opc: { cajero?: boolean; alCobrar?: () => void; pedirPin?: boolean; almacen?: AlmacenPendiente } = {}) {
+  const almacen = (opc.almacen as Almacen | undefined) ?? new Almacen()
+  const a: Armado = { almacen, llamadas: [], ventanas: [], cobrados: [] }
+  const cola = [...respuestas]
+  const flujo = crearFlujoCobroCC({
+    almacen,
+    registrarPago: async (_id, p) => {
+      a.llamadas.push(p)
+      // El pendiente ya está guardado cuando sale el pedido.
+      expect(leerPendiente(7, almacen)?.clave ?? 'sin-pendiente').toBe(p.claveSolicitud)
+      const r = cola.shift()
+      if (r === undefined) throw new Error('sin respuesta armada')
+      if (r instanceof Error) throw r
+      return r
+    },
+    alCobrar: (res) => {
+      a.cobrados.push(res)
+      opc.alCobrar?.()
+    },
+    pedirPin: (p) => {
+      a.ventanas.push(p)
+      return opc.pedirPin ?? true
+    },
+    exigePin: (m) => opc.cajero === true && m !== 'EFECTIVO',
+  })
+  return { flujo, ...a }
+}
+
+describe('cobrar: clave y pendiente antes de enviar', () => {
+  it('guarda el pendiente antes del POST, manda su clave y al 201 lo borra y pasa a hecho', async () => {
+    const t = armar([resultado()])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.llamadas).toHaveLength(1)
+    expect(t.flujo.estado).toBe('registrado')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+    expect(t.flujo.resultado?.yaRegistrado).toBe(false)
+    expect(t.cobrados).toHaveLength(1)
+  })
+
+  it('un 200 pasa a «ya registrado»', async () => {
+    const t = armar([resultado(true)])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.flujo.estado).toBe('yaRegistrado')
+  })
+
+  it('doble toque en «Cobrar»: un solo POST', async () => {
+    const t = armar([resultado()])
+    await Promise.all([t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo'), t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')])
+    expect(t.llamadas).toHaveLength(1)
+  })
+
+  it('el pendiente no lleva PIN', async () => {
+    const t = armar([err('pin_requerido', 409)], { cajero: false })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    const crudo = t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? ''
+    expect(crudo).not.toContain('pin')
+    await t.ventanas[0].enviar('1234')
+    expect(t.almacen.getItem(PREFIJO_PENDIENTE + '7') ?? '').not.toContain('1234')
+  })
+
+  it('si no se puede guardar, no envía y avisa', async () => {
+    const roto: AlmacenPendiente = { getItem: () => null, setItem: () => { throw new Error('lleno') }, removeItem: () => {} }
+    const t = armar([resultado()], { almacen: roto })
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.llamadas).toHaveLength(0)
+    expect(t.flujo.estado).toBe('formulario')
+    expect(t.flujo.mensaje).toBe(MENSAJE_NO_GUARDADO)
+  })
+})
+
+describe('incierto y reintento', () => {
+  it('un corte deja el pendiente y «No sabemos»; Reintentar reenvía con la MISMA clave', async () => {
+    const t = armar([err('sin_conexion', 0), resultado()])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+    await t.flujo.reintentar()
+    expect(t.llamadas).toHaveLength(2)
+    expect(t.llamadas[1].claveSolicitud).toBe(t.llamadas[0].claveSolicitud)
+    expect(t.llamadas[1]).toEqual(t.llamadas[0])
+    expect(t.flujo.estado).toBe('registrado')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it.each([['no_autenticado', 401], ['sin_permiso', 403], ['ruta_inexistente', 404], ['error_interno', 500], ['otro', 400]])(
+    'un %s (%i) en el reintento NO borra el pendiente ni vuelve al formulario',
+    async (codigo, estado) => {
+      const t = armar([err('sin_conexion', 0), err(codigo, estado)])
+      await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+      await t.flujo.reintentar()
+      expect(t.flujo.estado).toBe('incierto')
+      expect(leerPendiente(7, t.almacen)).not.toBeNull()
+    },
+  )
+
+  it('un 4xx de negocio en el reintento prueba que no se cobró: borra y vuelve al formulario', async () => {
+    const t = armar([err('sin_conexion', 0), err('sin_deuda', 409)])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    await t.flujo.reintentar()
+    expect(t.flujo.estado).toBe('formulario')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('409 clave_repetida: «otros datos», sin reintentar; el pendiente se borra solo con «Ver cuenta»', async () => {
+    const t = armar([err('sin_conexion', 0), err('clave_repetida', 409)])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    await t.flujo.reintentar()
+    expect(t.flujo.estado).toBe('otrosDatos')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+    await t.flujo.reintentar()
+    expect(t.llamadas).toHaveLength(2)
+    expect(t.flujo.verCuenta()).toBe(7)
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('Reintentar con Cajero y medio digital pide el PIN con la línea del reintento; nunca se guarda', async () => {
+    const t = armar([err('sin_conexion', 0), resultado()], { cajero: true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.flujo.reintentaConPin).toBe(true)
+    await t.flujo.reintentar()
+    expect(t.llamadas).toHaveLength(1) // todavía no salió: espera el PIN
+    expect(t.ventanas[0].linea).toBe(lineaPinReintentoCC(1_250_000))
+    const r = await t.ventanas[0].enviar('4321')
+    expect(r).toEqual({ listo: true })
+    expect(t.llamadas[1].pin).toBe('4321')
+    expect(t.llamadas[1].claveSolicitud).toBe(t.llamadas[0].claveSolicitud)
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('PIN malo en un reintento: la ventanita queda con el error y el cobro sigue «incierto», nunca el formulario', async () => {
+    const t = armar([err('sin_conexion', 0), err('pin_incorrecto', 401)], { cajero: true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.flujo.reintentar()
+    const r = (await t.ventanas[0].enviar('0000')) as Exclude<ResultadoPin, { listo: true }>
+    expect(r.errorPin).toBeTruthy()
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+    t.ventanas[0].alCancelar?.()
+    expect(t.flujo.estado).toBe('incierto')
+  })
+
+  it('un corte dentro del envío con PIN cierra la ventanita y queda «incierto» con el pendiente', async () => {
+    const t = armar([err('sin_conexion', 0), err('sin_conexion', 0)], { cajero: true })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.flujo.reintentar()
+    expect(await t.ventanas[0].enviar('1111')).toEqual({ listo: true })
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+  })
+})
+
+describe('primer envío con PIN del Dueño (Cajero, medio manual)', () => {
+  it('pin_requerido abre la ventanita; con el PIN se cobra', async () => {
+    const t = armar([err('pin_requerido', 409), resultado()])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.flujo.estado).toBe('cobrando')
+    expect(t.ventanas).toHaveLength(1)
+    expect(await t.ventanas[0].enviar('1234')).toEqual({ listo: true })
+    expect(t.llamadas[1].pin).toBe('1234')
+    expect(t.flujo.estado).toBe('registrado')
+  })
+
+  it('si el cajero cancela la ventanita, se borra el pendiente y vuelve al formulario', async () => {
+    const t = armar([err('pin_requerido', 409)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    t.ventanas[0].alCancelar?.()
+    expect(t.flujo.estado).toBe('formulario')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('si ya hay otra ventanita abierta, no queda cobrando: formulario con el mensaje', async () => {
+    const t = armar([err('pin_requerido', 409)], { pedirPin: false })
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.flujo.estado).toBe('formulario')
+    expect(t.flujo.mensaje).toBeTruthy()
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('un corte con el PIN puesto deja «incierto» con el pendiente', async () => {
+    const t = armar([err('pin_requerido', 409), err('sin_conexion', 0)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.ventanas[0].enviar('1234')
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+  })
+
+  it('un Reintentar sin PIN que el backend frena con pin_requerido abre la ventanita', async () => {
+    const t = armar([err('sin_conexion', 0), err('pin_requerido', 409)])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    await t.flujo.reintentar()
+    expect(t.flujo.estado).toBe('incierto')
+    expect(t.ventanas).toHaveLength(1)
+  })
+})
+
+describe('rechazo en el primer envío', () => {
+  it('borra el pendiente, vuelve al formulario con el mensaje y reusa la clave en el próximo cobro', async () => {
+    const t = armar([err('falta_receptor', 409), resultado()])
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.flujo.estado).toBe('formulario')
+    expect(t.flujo.mensaje).toBe('mensaje falta_receptor')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.llamadas[1].claveSolicitud).toBe(t.llamadas[0].claveSolicitud)
+  })
+})
+
+describe('revisar un cobro anterior', () => {
+  async function conPendienteDe(respuestas: Array<ResultadoCobroCC | Error>) {
+    const primero = armar([err('sin_conexion', 0)])
+    await primero.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    const otro = armar(respuestas, { almacen: primero.almacen })
+    return { clave: primero.llamadas[0].claveSolicitud, ...otro }
+  }
+
+  it('reenvía solo lo guardado, con su clave, y un 200 lo da por hecho', async () => {
+    const t = await conPendienteDe([resultado(true)])
+    expect(t.flujo.hayPendiente(7)).toBe(true)
+    expect(t.flujo.primerClienteConPendiente()).toBe(7)
+    expect(await t.flujo.revisar(7)).toBe(true)
+    expect(t.llamadas[0].claveSolicitud).toBe(t.clave)
+    expect(t.flujo.estado).toBe('yaRegistrado')
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('si vuelve a fallar, queda «incierto» con el pendiente', async () => {
+    const t = await conPendienteDe([err('sin_conexion', 0)])
+    await t.flujo.revisar(7)
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+  })
+
+  it('un 401 al revisar no borra nada', async () => {
+    const t = await conPendienteDe([err('no_autenticado', 401)])
+    await t.flujo.revisar(7)
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+  })
+
+  it('«Cobrar» con un pendiente de otra clave lo revisa y no lo pisa ni manda otro cobro', async () => {
+    const t = await conPendienteDe([resultado(true)])
+    await t.flujo.cobrar(7, { ...PEDIDO, montoCentavos: 5_000 }, 'María', 'Efectivo')
+    expect(t.llamadas).toHaveLength(1)
+    expect(t.llamadas[0].claveSolicitud).toBe(t.clave)
+    expect(t.llamadas[0].montoCentavos).toBe(PEDIDO.montoCentavos)
+  })
+
+  it('sin pendiente no hace nada; el de otros clientes no molesta a este', async () => {
+    const t = await conPendienteDe([])
+    expect(t.flujo.hayPendiente(8)).toBe(false)
+    expect(await t.flujo.revisar(8)).toBe(false)
+    expect(t.flujo.estado).toBe('formulario')
+  })
+})
+
+describe('el cobro está hecho antes de avisar a la caja', () => {
+  it('un error de alCobrar no cambia el resultado: queda hecho, con aviso, sin pendiente', async () => {
+    const t = armar([resultado()], { alCobrar: () => { throw new Error('refresco roto') } })
+    await t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.flujo.estado).toBe('registrado')
+    expect(t.flujo.avisoCaja).toBe(AVISO_CAJA_NO_ACTUALIZADA)
+    expect(leerPendiente(7, t.almacen)).toBeNull()
+  })
+
+  it('al llamar a la caja el pendiente ya no está y el estado ya es «hecho»', async () => {
+    let visto: { estado: string; pendiente: boolean } | null = null
+    const almacen = new Almacen()
+    const f = crearFlujoCobroCC({
+      almacen,
+      registrarPago: async () => resultado(),
+      alCobrar: () => { visto = { estado: f.estado, pendiente: leerPendiente(7, almacen) !== null } },
+      pedirPin: vi.fn(() => true),
+      exigePin: () => false,
+    })
+    await f.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(visto).toEqual({ estado: 'registrado', pendiente: false })
+  })
+})

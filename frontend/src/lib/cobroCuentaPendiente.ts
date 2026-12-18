@@ -229,6 +229,12 @@ export function clasificarError(e: unknown, primerEnvio: boolean): ClaseError {
 }
 
 export type EstadoCobroCC = 'formulario' | 'cobrando' | 'registrado' | 'yaRegistrado' | 'incierto' | 'revisando' | 'otrosDatos'
+/** Estados que reemplazan el formulario por un panel (el resto se ve en el formulario). */
+export type EstadoPanelCC = Extract<EstadoCobroCC, 'revisando' | 'incierto' | 'registrado' | 'yaRegistrado' | 'otrosDatos'>
+
+export function esEstadoPanelCC(e: EstadoCobroCC): e is EstadoPanelCC {
+  return e === 'revisando' || e === 'incierto' || e === 'registrado' || e === 'yaRegistrado' || e === 'otrosDatos'
+}
 export type EventoCobroCC =
   | 'cobrar' // formulario → cobrando (primer envío)
   | 'abrirConPendiente' // formulario → revisando (reenvía lo guardado)
