@@ -10,7 +10,7 @@
 | Modo | frontend (nivel 4, carril c4, motor claude); backend antes en carril c3 |
 | Riesgo | medio (cruza dinero, pero solo lectura: sin migración ni escrituras) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 16 dibujos Almacén en ../pos-rediseno/almacen/project/Conciliacion*; + 8 estados sin dibujo (Plegada, PlegadaAbierta, NCEnTramite, SinTope, 4 vacíos) aprobados por el Dueño delegado 2026-12-17 (Cuentas vacía sin ícono; `tope: null` = «—» suelto) |
-| Revisores | alcance, dinero, pruebas, caja, disenador (ver 04-revision.md) |
+| Revisores | alcance, dinero, pruebas, caja, disenador, fiscal (ver 04-revision.md) |
 
 ## Decisiones tomadas (Dueño delegado, conservadoras) — ver ADR 0056
 - Solo CSV (con marca UTF-8, `;`), no `.xlsx`: sin dependencia nueva. Paquete = ZIP determinista.
