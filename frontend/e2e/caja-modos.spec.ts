@@ -429,12 +429,13 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('alternar_factura')).toContainText('Factura')
   await expect(fila('alternar_factura')).not.toContainText('Desde PC-3')
   // T-DIS-04 carril D: texto corto del catálogo, etapa futura «· PC-x» y deshabilitada; filas con el mismo corto unidas.
-  // T-PC4-02 (cambio a propósito): U (cambiar operador) ya está habilitada; la tecla futura de ejemplo pasa a Stock (PC-6).
+  // T-PC4-02 (cambio a propósito): U (cambiar operador) ya está habilitada; Stock (Alt+S, T-PC6-04) también está habilitada.
   await expect(fila('cambiar_usuario')).toContainText('Cambiar usuario')
   await expect(fila('cambiar_usuario')).not.toContainText('PC-4')
   await expect(fila('cambiar_usuario')).not.toHaveAttribute('aria-disabled', 'true')
-  await expect(fila('stock_articulo')).toContainText('Stock · PC-6')
-  await expect(fila('stock_articulo')).toHaveAttribute('aria-disabled', 'true')
+  await expect(fila('stock_articulo')).toContainText('Stock')
+  await expect(fila('stock_articulo')).not.toContainText('PC-6')
+  await expect(fila('stock_articulo')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
   // Las 44 acciones del mapa están, cada una en una sola fila.
   const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
@@ -481,13 +482,14 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await page.keyboard.press('Alt+v')
   await expect(ayuda).toHaveCount(0)
 
-  // Alt+S (stock, PC-6) todavía no existe (U ya está desde T-PC4-02, C desde T-PC3-04).
+  // Alt+S (stock, T-PC6-04) ya existe: en Búsqueda no avisa «no disponible» y sigue en Búsqueda.
   await pausaHumana(page)
   // Alt+S es de Búsqueda: se abre con A.
   await page.keyboard.press('a')
   await expect(indicador(page)).toHaveText('BÚSQUEDA')
   await page.keyboard.press('Alt+S')
-  await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
+  await expect(page.getByText(TXT_NO_DISPONIBLE)).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
   await page.keyboard.press('Escape')
   await expect(indicador(page)).toHaveText('ESCANEO')
   await expect(page.getByRole('dialog')).toHaveCount(0)

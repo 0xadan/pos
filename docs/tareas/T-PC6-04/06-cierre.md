@@ -39,3 +39,6 @@ T-PC6-04: stock opcional con historial de movimientos
 
 ## Aprobación
 - Dueño delegado: APROBADO (2026-12-16, Parada 2; riesgo alto) · Commit: el de este cierre en `tarea/T-PC6-04`
+
+## Pantalla (modo frontend, 2026-12-18)
+Estado: **cerrada** (backend y pantalla). Ficha con casilla «Controlar stock», stock y «Ajustar stock»; modal de ajuste; categorías; interruptor «Control de stock» en Configuración (con PIN); `Alt+S`/botón «Stock» en la búsqueda; ayuda `H` con `Alt+S` habilitada; «Capital parado» en el mapa. e2e `stock.spec.ts`. Diferencias con el dibujo en `03-implementacion.md`.

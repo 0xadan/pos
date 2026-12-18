@@ -314,12 +314,12 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m).toBeVisible()
     for (const t of TEMAS_AYUDA) await expect(m.getByRole('heading', { name: t, exact: true })).toBeVisible()
     const usuario = m.locator('[data-testid="ayuda-fila"][data-accion="cambiar_usuario"]')
-    // T-PC4-02 (cambio a propósito): U habilitada; la deshabilitada de ejemplo es Stock (Alt+S, PC-6).
+    // T-PC4-02 (cambio a propósito): U habilitada; Stock (Alt+S, T-PC6-04) también.
     await expect(usuario).toHaveText(/Cambiar usuario\s*U/)
     await expect(usuario).not.toHaveAttribute('aria-disabled', 'true')
     const stock = m.locator('[data-testid="ayuda-fila"][data-accion="stock_articulo"]')
-    await expect(stock).toHaveText(/Stock · PC-6\s*Alt\+S/)
-    await expect(stock).toHaveAttribute('aria-disabled', 'true')
+    await expect(stock).toHaveText(/Stock\s*Alt\+S/)
+    await expect(stock).not.toHaveAttribute('aria-disabled', 'true')
     await expect(m.locator('[data-testid="ayuda-fila"][data-acciones="linea_anterior linea_siguiente"]')).toContainText('↑ ↓')
     await expect(m.locator('[data-testid="ayuda-fila"][data-accion="cobrar"]')).toHaveText(/Cobrar\s*Espacio/)
     await expect(m.getByTestId('ayuda-fija')).toHaveCount(8)

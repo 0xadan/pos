@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla en `docs/tareas/FRONTEND-PENDIENTE.md` (modo diseno → frontend); propuesta 0046 para el Dueño |
+| Fase actual | F7 — cerrada |
+| Próximo paso | Ninguno (propuesta 0046 para el Dueño) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con cambios del abogado del diablo) |
 | Commit base | 2c4fe028235dafd919e4f6106a18465036e62a72 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c1, motor claude) |
+| Modo | backend (carril c1) y frontend (nivel 4, carril c4, motor claude) |
 | Riesgo | alto (migración y confirmación de la venta) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 24 artboards, ../pos-rediseno/bocetos/T-PC6-04/ |
-| Revisores | alcance, datos, pruebas, dinero, pagos, seguridad (ronda 1); verificador; Dueño delegado (cierre) |
+| Revisores | backend: alcance, datos, pruebas, dinero, pagos, seguridad; pantalla: alcance, caja, seguridad, pruebas; Dueño delegado |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -36,3 +36,4 @@
 | 2026-12-16 | verificador | F5 | make test y lint OK; e2e: gestion-diseno-c en rojo (flag ya no es de solo lectura) → spec ajustada al contrato (usa balanza_serie_enabled); 4 specs intermitentes pasan solas. |
 | 2026-12-16 | verificador (2.ª vuelta, propia) | F5 | e2e entera: 459 passed, 3 intermitentes que pasan solas (21/21); 05-verificacion.md LISTO. |
 | 2026-12-16 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cierre salvo [Frontend]. |
+| 2026-12-18 | Claude Code (motor `claude`, carril c4, autónomo) | F0–F7 pantalla | Rama `tarea/T-PC6-04-pantalla`: plan (delegado CAMBIOS→aplicado), tandas 1–5, revisión 1 ronda, e2e entera, cierre. |

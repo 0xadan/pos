@@ -57,3 +57,13 @@ Commit base: `2c4fe02` · Verificado: working tree de `tarea/T-PC6-04` (HEAD `47
 
 ## Veredicto
 Primera vuelta: NO LISTO (spec de opciones). **Segunda vuelta: LISTO** — `make test` y `make lint` en verde, e2e con todas las specs en verde al repetirlas (fallas solo intermitentes, anotadas arriba), CHANGELOG revisado, revisión sin pendientes.
+
+## Pantalla (2026-12-18, rama `tarea/T-PC6-04-pantalla`)
+| Comando | Resultado |
+| :--- | :--- |
+| `make test` | OK: Vitest 241 archivos / 5535 pruebas, Go y kit de agentes (77) en verde |
+| `make lint` | OK: go vet, staticcheck, eslint, svelte-check 0 errores / 0 avisos |
+| `make test-e2e` entera (3 partes) | 3 fallas por la ayuda `Alt+S` ya habilitada (caja-modos:405, modales-diseno-d:311, caracterizacion-atajos:165) → specs actualizadas y verdes; `caja-apertura:95` intermitente (10/10 sola); `configuracion-backup-drive:241` fallaba por dos `role=alert` (T-PC6-14, no de stock) → locator afinado, 4/4 |
+| `make test-e2e SPEC="e2e/stock.spec.ts"` | OK: 10/10 |
+
+Veredicto: **LISTO**.

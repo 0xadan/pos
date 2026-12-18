@@ -304,7 +304,7 @@
     "accion": "stock_articulo",
     "tecla": "Alt+S",
     "preparacion": "ninguna",
-    "observable": "busqueda",
-    "modo": "BÚSQUEDA"
+    "observable": "sin-dialogos",
+    "modo": "ESCANEO"
   }
 }
