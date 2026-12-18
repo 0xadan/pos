@@ -134,3 +134,10 @@ export function accionFacturacionGlobal(cuentas: readonly CuentaParaPausar[]): A
   if (pausadas.length > 0) return { accion: 'reanudar', cuentas: pausadas }
   return null
 }
+
+/** Cobro que pide la ruta `#/cobros-recibidos/<id>` (T-PC5-08, HU-12): el id entero positivo o null. */
+export function cobroPedido(partes: readonly string[]): number | null {
+  const p = partes[0]
+  if (p === undefined || !/^[1-9][0-9]{0,14}$/.test(p)) return null
+  return Number(p)
+}
