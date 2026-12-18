@@ -297,13 +297,16 @@ Sale del análisis de pantallas y flujos del 2026-12-18 (propuestas 0053 a 0059,
 Observaciones del Dueño del 2026-12-18 después de usar las pantallas. Misma forma que T-DIS-09 a 12: agentes en paralelo, pruebas rápidas de lo tocado y las suites completas una sola vez al final.
 
 - [ ] **T-DIS-13 Producto y proveedor.** Margen propio al calcular el precio (arranca con el de la categoría; RF-40, siempre hacia arriba), «Sumar impuestos» dentro del formulario del producto y del proveedor en vez de una ventana (RF-92), y «Cambiar» un código de barras (RF-12).
-  *Acepta:* precio = costo + margen escrito, redondeado hacia arriba; impuestos sin ventana flotante; cambiar un código no deja el producto sin código; pruebas de lo tocado en verde.
+  *Acepta:* precio = costo + margen escrito, redondeado hacia arriba; impuestos sin ventana flotante; cambiar un código no deja el producto sin código; «Guardar» de la ficha siempre a la vista a 1366×768 (mejora 3 del Dueño); pruebas de lo tocado en verde.
 
 - [ ] **T-DIS-14 Etiquetas por nombre y carteles con modelos propios.** La cola de etiquetas busca por nombre o código; el Dueño sube modelos de cartel SVG para la Epson 80 mm, como los de etiqueta (propuesta 0060, ADR 0078).
   *Acepta:* el validador rechaza lo mismo que en etiquetas; el cartel con modelo subido se ve en la vista previa y se imprime; pruebas de lo tocado en verde.
 
 - [ ] **T-DIS-15 Caja sin depender del cursor y Gestión directa.** Las teclas de la caja (lector, búsqueda con letras, `*4`, dígitos) andan aunque el cursor no esté en Código, y el cursor vuelve solo; «Gestión» entra directo a la última pantalla; pagos por vencer en la pantalla sin turno; botones de la barra de Gestión de 44 px (RNF-10).
   *Acepta:* con el foco en el fondo de la pantalla, `*4` + código suma 4; Enter de un modal no se pierde; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-17 Búsqueda de Productos como la de la caja y ayuda en Conciliación y Facturación pendiente.** La lista de Productos busca con la misma búsqueda tolerante y con sinónimos de la caja (RF-87), y Conciliación y Facturación pendiente tienen una línea arriba que explica para qué sirven (mejoras 2 y 5 del Dueño, 2026-12-18).
+  *Acepta:* lo que aparece en la búsqueda de la caja aparece en Productos (y los dados de baja siguen con su filtro); pruebas de lo tocado en verde.
 
 - [ ] **T-DIS-16 Asistente configurable desde la pantalla.** Interruptor del asistente (`asistente_enabled`) y carga de la clave de la IA con PIN en Configuración › Asistente e IA (cifrada, nunca se muestra; ADR 0079); las llaves que vinieron de «Opciones» van debajo del título de su sección.
   *Acepta:* la clave no vuelve nunca en la API ni en logs; cargarla, cambiarla y borrarla piden PIN y quedan auditadas; pruebas de lo tocado en verde.
