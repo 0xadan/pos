@@ -71,3 +71,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0058 | Una sola versión de etiquetas, cobro de cuenta y cobros recibidos | aprobada (2026-12-18) | pedido del Dueño |
 | 0059 | Cinco detalles de flujo en la caja y el cobro (RF-47 y sección 5 por la tecla `P`) | aprobada y aplicada (2026-12-18, v3.15) | pedido del Dueño |
 | 0060 | Modelos de cartel de oferta diseñados por el Dueño (RF-16, 7.2) | aprobada y aplicada en RF-16 (2026-12-18, v3.16) | pedido del Dueño |
+| 0061 | Pantalla «Etiquetas y carteles» y ayudas detrás del «?» (sección 11) | aprobada (2026-12-18) | pedido del Dueño |

@@ -311,6 +311,21 @@ Observaciones del Dueño del 2026-12-18 después de usar las pantallas. Misma fo
 - [ ] **T-DIS-16 Asistente configurable desde la pantalla.** Interruptor del asistente (`asistente_enabled`) y carga de la clave de la IA con PIN en Configuración › Asistente e IA (cifrada, nunca se muestra; ADR 0079); las llaves que vinieron de «Opciones» van debajo del título de su sección.
   *Acepta:* la clave no vuelve nunca en la API ni en logs; cargarla, cambiarla y borrarla piden PIN y quedan auditadas; pruebas de lo tocado en verde.
 
+### Mejora de la interfaz, tercera tanda (antes de AND-1)
+
+Aprobada por el Dueño el 2026-12-18 sobre los bocetos de `../pos-rediseno/mejora-interfaz-3/`.
+
+- [ ] **T-DIS-18 Pantalla «Etiquetas y carteles».** Una pantalla de Gestión con tres pestañas (etiquetas de góndola, carteles de oferta, mis modelos) que reemplaza las siete ventanas de hoy; Productos, Ofertas y `Alt+E` llevan ahí (propuesta 0061; bocetos 03 a 05).
+  *Acepta:* todo lo que hoy se imprime (etiquetas, carteles sueltos y en lote, lista de ofertas, modelos propios) se hace desde la pantalla nueva; no queda ninguna ventana vieja; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-19 Menos texto y limpieza de Gestión.** Ayudas detrás del «?» (boceto 06), «Control» solo como pestaña de Informes, «Facturas pendientes» en la barra, un solo «Guardar · PIN» por sección de Configuración y el menú lateral de Configuración entero a 1366×768.
+  *Acepta:* ninguna frase explicativa fija fuera de vacíos, errores y «?»; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-20 Búsqueda de Productos completa.** La búsqueda tolerante vale también con filtros y «Dados de baja» y trae fecha de precio y nota (cambio chico de backend); revisar el paso «03b caja vacía con vuelto» de las capturas.
+  *Acepta:* «yrba» encuentra «Yerba» con cualquier filtro y con «Precio cambiado» completo; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-21 Producto y proveedor.** Bloque «Precio» nuevo en el alta y la ficha (costo → impuestos → margen → precio, con el precio escribible directo) y ficha de proveedor como página. *Espera la aprobación de los bocetos redibujados.*
+
 ---
 
 ## Fase Android (PWA)
