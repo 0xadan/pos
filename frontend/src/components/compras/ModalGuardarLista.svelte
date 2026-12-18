@@ -41,8 +41,8 @@
       if (!guardando) alGuardar()
     }}
   >
-    <div class="flex shrink-0 flex-col gap-[0.25em]">
-      <span class="etiqueta-campo">Proveedor</span>
+    <div class="flex shrink-0 items-baseline gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
+      <span class="text-tinta-2">Proveedor</span>
       <span class="text-[1.25em] font-bold" data-testid="guardar-proveedor">{proveedor}</span>
     </div>
     <div class="flex shrink-0 flex-col">
@@ -50,7 +50,7 @@
       <input
         id="guardar-vigencia"
         bind:this={campo}
-        class="campo-gestion [&::-webkit-calendar-picker-indicator]:hidden"
+        class="campo-gestion w-[16.25em] [&::-webkit-calendar-picker-indicator]:hidden"
         type="date"
         value={vigencia}
         data-testid="guardar-vigencia"
@@ -67,7 +67,7 @@
         <p class="m-0 mt-[0.5em] flex items-center gap-[0.5em] text-[0.9375em] font-bold text-error" role="alert" data-testid="guardar-error"><span aria-hidden="true">✕</span>{error}</p>
       {/if}
     </div>
-    <p class="m-0 shrink-0 text-tinta-2" data-testid="guardar-frase">Es una cotización. No cambia costos ni precios.</p>
+    <p class="m-0 shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]" data-testid="guardar-frase">Es una cotización. No cambia costos ni precios.</p>
   </form>
 
   {#snippet pie()}

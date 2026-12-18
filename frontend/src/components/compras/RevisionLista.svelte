@@ -37,7 +37,7 @@
   let verYaCargada = $state(true)
 
   // Dibujo ListaRevision: 24 · 1fr · 1,3fr · 124 · 120 · 166 · 76, separación 12, relleno 5 × 18.
-  const COLUMNAS = 'grid-cols-[1.5em_minmax(0,1fr)_minmax(0,1.3fr)_7.75em_7.5em_10.375em_4.75em]'
+  const COLUMNAS = 'grid-cols-[1.5em_minmax(0,1fr)_minmax(0,1.3fr)_8.5em_7.5em_11em_4.75em]'
   const BOTON_FILA = 'boton-fila shrink-0 whitespace-nowrap'
 
   /** Lo leído literal del precio y el pack: «39.600,00 · x12». */
@@ -114,16 +114,19 @@
           {:else}
             <span class="flex items-center gap-[0.625em]">
               <button type="button" class={BOTON_FILA} data-testid="lista-elegir-producto" onclick={() => alElegir(i)}>Elegir producto</button>
+              {#if motivo !== null}
+                <span id="lista-motivo-{i}" class="text-[0.875em] leading-[1.25] font-bold text-aviso-texto" data-testid="lista-motivo">! {motivo}</span>
+              {/if}
             </span>
           {/if}
-          {#if motivo !== null}
+          {#if motivo !== null && l.producto !== null}
             <span id="lista-motivo-{i}" class="text-[0.875em] font-bold whitespace-nowrap text-aviso-texto" data-testid="lista-motivo">! {motivo}</span>
           {/if}
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums">
           <span class="truncate" data-testid="lista-precio">{l.precioCostoCentavos === null ? '—' : formatearPantalla(l.precioCostoCentavos)}</span>
           {#if textoLeidoPrecio(i) !== null}
-            <span class="truncate text-[0.875em] text-tinta-2" data-testid="lista-precio-texto">{textoLeidoPrecio(i)}</span>
+            <span class="text-[0.875em] whitespace-nowrap text-tinta-2" data-testid="lista-precio-texto">{textoLeidoPrecio(i)}</span>
           {/if}
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums">
@@ -135,7 +138,7 @@
         <span role="cell" class="flex min-w-0 flex-col text-right tabular-nums" data-testid="lista-otro">
           {#if otra !== null}
             <span class="truncate">{textoPorUnidad(otra.costoUnitarioCentavos, tipo)}</span>
-            <span class="truncate text-[0.875em] text-tinta-2" data-testid="lista-otro-quien">{textoOtroProveedor(otra.proveedorNombre, otra.vigenciaDesde, hoy)}</span>
+            <span class="text-[0.875em] whitespace-nowrap text-tinta-2" data-testid="lista-otro-quien">{textoOtroProveedor(otra.proveedorNombre, otra.vigenciaDesde, hoy)}</span>
           {:else}
             <span>—</span>
           {/if}
@@ -148,8 +151,8 @@
   </div>
 </div>
 
-<div class="flex shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
-  <span class="flex items-baseline gap-[1em] tabular-nums">
+<div class="flex shrink-0 items-center px-[0.125em] py-[0.25em] leading-[normal] text-tinta-2">
+  <span class="flex flex-1 items-baseline justify-between gap-[1em] tabular-nums">
     <span data-testid="lista-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span>
     <span class="text-[0.875em] text-tinta-2" data-testid="lista-restantes">{textoRestantes(lecturasRestantes)}</span>
   </span>
