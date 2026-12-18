@@ -368,9 +368,10 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Notas', 'Cierres', 'Informe de ventas', 'Informe de control', 'Rentabilidad', 'Mermas y consumo', 'Asistente', 'Etiquetas', 'Ayuda']
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Etiquetas', 'Informe de ventas', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Cierres anteriores', 'Notas']
   expect(textos).toEqual(esperados)
-  for (const g of ['Dinero de la caja', 'Ventas', 'Turno', 'Otros']) await expect(menu).toContainText(g)
+  for (const g of ['Dinero de la caja', 'Ventas', 'Turno']) await expect(menu).toContainText(g)
+  await expect(menu).not.toContainText('Otros')
   await page.keyboard.press('Escape')
 })
 
@@ -397,14 +398,15 @@ test('teclas: Alt pinta el botón amarillo y el panel centrado lista las accione
 })
 
 // Lienzo (barra de acciones): sin íconos y sin fila de enlaces bajo la barra; los enlaces de prueba van a Gestión.
-test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas están en Gestión', async ({ page }) => {
+test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas ya no están en el menú Gestión (T-DIS-09)', async ({ page }) => {
   await prepararCaja(page)
   for (const id of ['boton-asignar-cliente', 'boton-factura', 'boton-espera', 'boton-mas']) {
     await expect(page.getByTestId(id).locator('svg')).toHaveCount(0)
   }
   await expect(page.getByRole('link', { name: 'Prueba de memoria' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de memoria' })).toBeVisible()
-  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de teclas' })).toBeVisible()
+  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Control' })).toBeVisible()
+  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de memoria' })).toHaveCount(0)
+  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de teclas' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 })

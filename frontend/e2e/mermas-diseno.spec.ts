@@ -78,9 +78,8 @@ async function listado(page: Page, cuerpo: object | 500): Promise<Locator> {
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await limpiarTicketSiExiste(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-mermas').click()
-  const m = page.getByRole('dialog', { name: 'Mermas y consumo' })
+  await page.goto('#/informes/mermas')
+  const m = page.getByRole('region', { name: 'Mermas y consumo' })
   await expect(m).toBeVisible()
   return m
 }
@@ -128,9 +127,8 @@ test('capturas: MermasBajaHecha', async ({ page }) => {
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await limpiarTicketSiExiste(page)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-mermas').click()
-  const m = page.getByRole('dialog', { name: 'Mermas y consumo' })
+  await page.goto('#/informes/mermas')
+  const m = page.getByRole('region', { name: 'Mermas y consumo' })
   await m.getByTestId('mermas-dar-de-baja').click()
   const b = page.getByRole('dialog', { name: 'Dar de baja' })
   await b.getByTestId('baja-buscar').fill('yogur')

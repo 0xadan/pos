@@ -24,6 +24,7 @@
   import { crearClienteRentabilidad } from '../../lib/rentabilidadApi'
   import { api } from '../../stores/sesion.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
+  import MarcoPagina from '../marco/MarcoPagina.svelte'
   import Pildoras from '../marco/Pildoras.svelte'
   import PildorasPeriodo from '../marco/PildorasPeriodo.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
@@ -32,11 +33,13 @@
   import CuerpoRentabilidad from './CuerpoRentabilidad.svelte'
 
   interface Props {
+    /** En una pantalla de Gestión (T-DIS-09): sin velo ni ✕, como tarjeta de página. */
+    enPagina?: boolean
     onCerrar: () => void
     /** «Cargar comisiones»: lleva a Configuración › Cuentas de cobro. */
     onCargarComisiones: () => void
   }
-  let { onCerrar, onCargarComisiones }: Props = $props()
+  let { onCerrar, onCargarComisiones, enPagina = false }: Props = $props()
 
   const cliente = crearClienteRentabilidad(api)
   const hoy = hoyLocal()
@@ -116,9 +119,11 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
+
+  const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
 
-<MarcoModal
+<Marco
   titulo="Rentabilidad"
   idTitulo="titulo-rentabilidad"
   testid="rentabilidad"
@@ -146,4 +151,4 @@
       <CuerpoRentabilidad {estado} {vista} onReintentar={() => void carga.reintentar()} {onCargarComisiones} />
     {/if}
   </div>
-</MarcoModal>
+</Marco>

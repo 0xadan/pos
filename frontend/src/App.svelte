@@ -9,6 +9,8 @@
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
+  import Asistente from './views/Asistente.svelte'
+  import Informes from './views/Informes.svelte'
   import Conciliacion from './views/Conciliacion.svelte'
   import PanelControl from './views/PanelControl.svelte'
   import Compras from './views/Compras.svelte'
@@ -93,6 +95,10 @@
       <CobrosRecibidos />
     {:else if ruta.actual === 'conciliacion'}
       <Conciliacion />
+    {:else if ruta.actual === 'informes'}
+      <Informes />
+    {:else if ruta.actual === 'asistente'}
+      <Asistente />
     {:else if ruta.actual === 'control'}
       <PanelControl />
     {:else}

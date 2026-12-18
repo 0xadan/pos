@@ -4,7 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   esPantallaGestion,
+  gruposNavGestionPara,
   hashAlVolver,
+  pestanaInformesPermitida,
+  pestanasInformesPara,
   hrefGestion,
   hrefSeccionConfiguracion,
   NAV_GESTION,
@@ -22,23 +25,27 @@ describe('NAV_GESTION', () => {
   it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
     expect(NAV_GESTION.map((i) => i.texto)).toEqual([
       'Productos',
-      'Ofertas',
       'Clientes',
+      'Ofertas',
       'Compras',
       'Cobros recibidos',
       'Facturación pendiente',
       'Conciliación',
+      'Informes',
+      'Asistente',
       'Control',
       'Configuración',
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
       '#/productos',
-      '#/ofertas',
       '#/clientes',
+      '#/ofertas',
       '#/compras',
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
       '#/conciliacion',
+      '#/informes',
+      '#/asistente',
       '#/control',
       '#/configuracion',
     ])
@@ -104,6 +111,7 @@ describe('hashAlVolver (Esc)', () => {
   })
   it('las secciones de Configuración no son subpantallas: vuelve a la caja', () => {
     expect(hashAlVolver('configuracion', ['impresora'])).toBe('#/')
+    expect(hashAlVolver('informes', ['mermas'])).toBe('#/')
   })
 })
 
@@ -147,5 +155,36 @@ describe('pestanaDe', () => {
     expect(pestanaDe(['aumento'], PESTANAS, 'productos')).toBe('aumento')
     expect(pestanaDe([], PESTANAS, 'productos')).toBe('productos')
     expect(pestanaDe(['x'], PESTANAS, 'productos')).toBe('productos')
+  })
+})
+
+describe('barra en tres grupos (propuesta 0055)', () => {
+  it('Dueño: Día a día, Plata y facturas y Dueño, con sus pantallas en orden', () => {
+    expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
+      ['Día a día', ['productos', 'clientes', 'ofertas', 'compras']],
+      ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
+      ['Dueño', ['informes', 'asistente', 'control', 'configuracion']],
+    ])
+  })
+  it('Cajero: ve Productos y Clientes, las dos primeras de plata, Informes y Configuración', () => {
+    expect(gruposNavGestionPara('CAJERO').map((g) => g.items.map((i) => i.id))).toEqual([
+      ['productos', 'clientes'],
+      ['cobros-recibidos', 'facturacion-pendiente'],
+      ['informes', 'configuracion'],
+    ])
+  })
+})
+
+describe('pestañas de Informes (propuesta 0053)', () => {
+  it('el Dueño ve las cuatro; el Cajero solo Ventas (RN-21)', () => {
+    expect(pestanasInformesPara('DUENO').map((p) => p.id)).toEqual(['ventas', 'control', 'rentabilidad', 'mermas'])
+    expect(pestanasInformesPara(null)).toHaveLength(4)
+    expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas'])
+  })
+  it('sin subruta o desconocida entra por Ventas; una vedada al Cajero también', () => {
+    expect(pestanaInformesPermitida([], 'DUENO')).toBe('ventas')
+    expect(pestanaInformesPermitida(['xx'], 'DUENO')).toBe('ventas')
+    expect(pestanaInformesPermitida(['mermas'], 'DUENO')).toBe('mermas')
+    expect(pestanaInformesPermitida(['mermas'], 'CAJERO')).toBe('ventas')
   })
 })

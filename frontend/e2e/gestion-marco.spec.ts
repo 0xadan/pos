@@ -49,6 +49,11 @@ test.describe('gestión: marco y navegación', () => {
     await irAGestion(page, 'Productos')
     const barra = barraGestion(page)
     await expect(barra).toBeVisible()
+    await expect(barra.getByTestId('grupo-nav-dia')).toHaveText('Día a día')
+    await expect(barra.getByTestId('grupo-nav-plata')).toHaveText('Plata y facturas')
+    await expect(barra.getByTestId('grupo-nav-dueno')).toHaveText('Dueño')
+    // Las once pantallas y los tres rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
+    expect(await barra.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
     await expect(barra.getByRole('link')).toHaveText(['Volver a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
     await expect(barra).toContainText(TEXTO_SESION_GESTION)
     await expect(page.getByTestId('nav-gestion-productos')).toHaveAttribute('aria-current', 'page')
@@ -57,7 +62,7 @@ test.describe('gestión: marco y navegación', () => {
     const volver = await page.getByTestId('volver-a-la-caja').boundingBox()
     expect(Math.round(volver!.height)).toBe(56)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(48)
+    expect(Math.round(item!.height)).toBe(40)
 
     for (const p of PANTALLAS_GESTION) {
       await irAPantallaGestion(page, p.id)
@@ -111,14 +116,14 @@ test.describe('gestión: marco y navegación', () => {
     await expect(tituloCaja(page)).toBeVisible()
   })
 
-  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 60)', async ({ page }) => {
+  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 50)', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.clientes}`)
     const barra = await barraGestion(page).boundingBox()
     expect(Math.round(barra!.width)).toBe(310)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(60)
+    expect(Math.round(item!.height)).toBe(50)
   })
 })
 

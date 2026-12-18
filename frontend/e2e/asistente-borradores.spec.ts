@@ -86,9 +86,8 @@ async function entrarComoDueno(page: Page): Promise<void> {
 }
 
 async function abrirAsistente(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-asistente').click()
-  const m = page.getByRole('dialog', { name: 'Asistente' })
+  await page.goto('#/asistente')
+  const m = page.getByRole('region', { name: 'Asistente' })
   await expect(m).toBeVisible()
   return m
 }

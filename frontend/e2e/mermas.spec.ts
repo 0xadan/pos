@@ -77,9 +77,8 @@ async function resumenApi(page: Page): Promise<ResumenApi> {
 }
 
 async function abrirListado(page: Page) {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-mermas').click()
-  const m = page.getByRole('dialog', { name: 'Mermas y consumo' })
+  await page.goto('#/informes/mermas')
+  const m = page.getByRole('region', { name: 'Mermas y consumo' })
   await expect(m).toBeVisible()
   await expect(m.getByTestId('mermas-total')).not.toHaveText('—')
   return m

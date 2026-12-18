@@ -48,12 +48,7 @@
   import ModalAvisos from '../components/salud/ModalAvisos.svelte'
   import { saludCaja } from '../stores/saludCaja.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
-  import ModalInformeControl from '../components/ModalInformeControl.svelte'
-  import ModalRentabilidad from '../components/rentabilidad/ModalRentabilidad.svelte'
-  import ModalMermas from '../components/mermas/ModalMermas.svelte'
-  import ModalMermaBaja from '../components/mermas/ModalMermaBaja.svelte'
-  import ModalAsistente from '../components/asistente/ModalAsistente.svelte'
-  import { hrefSeccionConfiguracion } from '../lib/gestion'
+  import { gruposNavGestionPara } from '../lib/gestion'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import VentanaPin from '../components/marco/VentanaPin.svelte'
@@ -208,11 +203,6 @@
   let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void; volver?(): boolean } | undefined = $state()
   let modalAjusteRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
-  let modalInformeControlRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalRentabilidadRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalMermasRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalMermaBajaRef: { confirmar(): Promise<void>; volver(): void; elegirPorCodigo(codigo: string): Promise<boolean> } | undefined = $state()
-  let modalAsistenteRef: { confirmar(): void | Promise<void>; volver(): boolean } | undefined = $state()
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
@@ -637,11 +627,6 @@
       void modalEtiquetasRef?.agregarCodigo(dec.codigo).then((ok) => {
         if (!ok) audio.error()
       })
-    } else if (dec.tipo === 'mermaBaja') {
-      // Mermas › Dar de baja: la lectura elige el producto (o la etiqueta de balanza, su peso); si no sirve, suena el error.
-      void modalMermaBajaRef?.elegirPorCodigo(dec.codigo).then((ok) => {
-        if (!ok) audio.error()
-      })
     } else if (dec.tipo === 'rapido') {
       entrada.rapidoCodigo = dec.codigo
       entrada.rapidoError = null
@@ -668,11 +653,6 @@
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
-      case 'informeControl': return modales.cerrarInformeControl()
-      case 'rentabilidad': return modales.cerrarRentabilidad()
-      case 'asistente': return modalAsistenteRef?.volver() ? undefined : modales.cerrarAsistente()
-      case 'mermaBaja': return modalMermaBajaRef?.volver()
-      case 'mermas': return modales.cerrarMermas()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -694,24 +674,6 @@
     }
   }
 
-  // T-PC5-06: «Cargar comisiones» del aviso de Rentabilidad cierra el modal y lleva a Configuración › Cuentas de cobro.
-  function cargarComisionesDesdeRentabilidad(): void {
-    modales.cerrarRentabilidad()
-    window.location.hash = hrefSeccionConfiguracion('cuentas-de-cobro')
-  }
-
-  // T-PC5-10: «Ir a Configuración» del Asistente cierra el modal y lleva a Opciones (no hay sección de la IA; ver ESTADO.md).
-  function irAConfiguracionDesdeAsistente(): void {
-    modales.cerrarAsistente()
-    window.location.hash = hrefSeccionConfiguracion('opciones')
-  }
-
-  // T-PC6-09: un botón de tarjeta del Asistente cierra el modal y va a la pantalla donde se revisa (compras, ofertas).
-  function irDesdeAsistente(hash: string): void {
-    modales.cerrarAsistente()
-    window.location.hash = hash
-  }
-
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
       case 'pin': return await ventanaPinRef?.confirmar()
@@ -719,11 +681,6 @@
       case 'notas': return await modalNotasRef?.confirmar()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
-      case 'informeControl': return await modalInformeControlRef?.confirmar()
-      case 'rentabilidad': return await modalRentabilidadRef?.confirmar()
-      case 'asistente': return await modalAsistenteRef?.confirmar()
-      case 'mermaBaja': return await modalMermaBajaRef?.confirmar()
-      case 'mermas': return await modalMermasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -864,6 +821,8 @@
           ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
           : []),
         { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
+        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
+        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
       ],
     },
     {
@@ -886,55 +845,16 @@
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
+        { id: 'reimprimir-cierres', texto: 'Cierres anteriores', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
         // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
         { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
       ],
     },
-    {
-      titulo: 'Otros',
-      items: [
-        { id: 'reimprimir-cierres', texto: 'Cierres', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
-        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
-        // T-PC4-05 (RF-76, HU-19): sin tecla; solo Dueño (RN-21: la ruta está vedada al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'informe-control', texto: 'Informe de control', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirInformeControl() }]),
-        // T-PC5-06 (RF-22, RN-26, HU-12): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'rentabilidad', texto: 'Rentabilidad', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirRentabilidad() }]),
-        // T-PC5-07 (RF-51, CP-15): sin tecla; solo Dueño (las rutas están vedadas al Cajero).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'mermas', texto: 'Mermas y consumo', deshabilitado: !conOSinTurno, onElegir: () => modales.abrirMermas() }]),
-        // T-PC5-10 (RF-82, RN-24, HU-23): sin tecla; solo Dueño; no necesita turno.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'asistente', texto: 'Asistente', deshabilitado: false, onElegir: () => modales.abrirAsistente() }]),
-        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
-        { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
-      ],
-    },
   ])
-  const gruposGestion: GrupoMenuCaja[] = $derived([
-    {
-      titulo: 'Gestión',
-      items: [
-        { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
-        { id: 'productos', texto: 'Productos', href: '#/productos' },
-        // T-PC5-01 (RN-21): Ofertas está vedada al Cajero; sin tecla (decisión 1 del Dueño).
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'ofertas', texto: 'Ofertas', href: '#/ofertas' }]),
-        // RN-21: Compras y proveedores están vedados al Cajero.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'compras', texto: 'Compras', href: '#/compras' }]),
-        // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
-        { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
-        { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
-        // T-PC5-08 (RF-89): la Conciliación del mes es solo del Dueño.
-        ...(operador.estado.rol === 'CAJERO' ? [] : [{ id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion' }]),
-        { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
-      ],
-    },
-    // Salieron de la pantalla de caja (T-DIS-05: el lienzo no tiene la fila de enlaces bajo la barra).
-    {
-      titulo: 'Ayuda',
-      items: [
-        { id: 'prueba-ram', texto: 'Prueba de memoria', href: '#/prueba-ram' },
-        { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
-      ],
-    },
-  ])
+  // Sale de la misma lista que la barra de Gestión, con sus tres grupos y según el rol (propuestas 0055 y 0056).
+  const gruposGestion: GrupoMenuCaja[] = $derived(
+    gruposNavGestionPara(operador.estado.rol).map((g) => ({ titulo: g.rotulo, items: g.items.map((i) => ({ id: i.id, texto: i.texto, href: i.href })) })),
+  )
   // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
   // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
@@ -1557,36 +1477,6 @@
 
 {#if modales.informeAbierto}
   <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
-{/if}
-
-{#if modales.informeControlAbierto}
-  <ModalInformeControl bind:this={modalInformeControlRef} onCerrar={modales.cerrarInformeControl} />
-{/if}
-
-{#if modales.rentabilidadAbierto}
-  <ModalRentabilidad
-    bind:this={modalRentabilidadRef}
-    onCerrar={modales.cerrarRentabilidad}
-    onCargarComisiones={cargarComisionesDesdeRentabilidad}
-  />
-{/if}
-
-{#if modales.mermasAbierto}
-  <ModalMermas
-    bind:this={modalMermasRef}
-    onCerrar={modales.cerrarMermas}
-    onDarDeBaja={modales.abrirMermaBaja}
-    destacadoId={modales.mermasDestacado}
-    onHecha={modales.soltarMermasDestacado}
-  />
-{/if}
-
-{#if modales.mermaBajaAbierta}
-  <ModalMermaBaja bind:this={modalMermaBajaRef} onVolver={() => modales.volverAlListado()} onHecha={(baja) => modales.volverAlListado(baja.id)} />
-{/if}
-
-{#if modales.asistenteAbierto}
-  <ModalAsistente bind:this={modalAsistenteRef} onCerrar={modales.cerrarAsistente} onIrAConfiguracion={irAConfiguracionDesdeAsistente} onVerEtiquetas={() => { modales.cerrarAsistente(); modales.abrirModalEtiquetas() }} onIr={irDesdeAsistente} />
 {/if}
 
 {#if modales.operadorAbierto}
