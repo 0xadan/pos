@@ -1,7 +1,7 @@
 // RF-12 RF-40 CP-13: textos del formulario de producto ↔ DatosProducto en
 // centavos y puntos básicos enteros (sin float). Plan T-PC1-20, tanda C.
 import { describe, expect, it } from 'vitest'
-import { CAMPOS_VACIOS, camposDesdeProducto, costoCampoDesdeFinal, puedeSumarImpuestos, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
+import { CAMPOS_VACIOS, camposDesdeProducto, costoCampoDesdeFinal, puedeSumarImpuestos, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia, margenInicialDeCategoria, pedidoSugerencia, MENSAJE_MARGEN_INVALIDO, MARGEN_SUGERIDO_MAX_PB } from './formProducto'
 import type { Producto } from './productosApi'
 
 const BASE = { ...CAMPOS_VACIOS, nombre: ' Galletitas ', categoriaId: 3 }
@@ -276,5 +276,41 @@ describe('costo con impuestos en el formulario (RF-92)', () => {
     const c = camposDesdeProducto(base)
     expect(c.costo).toBe('1488')
     expect(datosDesdeCampos(c)).toMatchObject({ ok: true, datos: { costoCentavos: 148_800 } })
+  })
+})
+
+// RF-40 (T-DIS-13): «Margen %» al lado de «Calcular». Arranca con el margen de la categoría y se puede cambiar; el
+// margen escrito viaja como margen_pb (gana sobre el de la categoría); vacío usa el de la categoría.
+describe('margen propio de «Calcular» (RF-40)', () => {
+  const cats = [
+    { id: 1, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3000, activo: true, controlaStock: false },
+    { id: 2, rubroId: 1, nombre: 'Varios', margenObjetivoPb: 0, activo: true, controlaStock: false },
+    { id: 3, rubroId: 1, nombre: 'Fiambres', margenObjetivoPb: 4550, activo: true, controlaStock: false },
+  ]
+  it('arranca con el margen de la categoría elegida; sin categoría o sin margen, vacío', () => {
+    expect(margenInicialDeCategoria(1, cats)).toBe('30')
+    expect(margenInicialDeCategoria(3, cats)).toBe('45,5')
+    expect(margenInicialDeCategoria(2, cats)).toBe('')
+    expect(margenInicialDeCategoria(null, cats)).toBe('')
+    expect(margenInicialDeCategoria(99, cats)).toBe('')
+  })
+  it('margen escrito → margenPb (gana sobre la categoría), también para el precio por kg', () => {
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: 1, margen: '40,1' })).toEqual({ ok: true, costoCentavos: 80_000, categoriaId: 1, margenPb: 4010 })
+    expect(pedidoSugerencia({ tipo: 'PESABLE', costoCentavos: 123_456, categoriaId: null, margen: '25' })).toEqual({ ok: true, costoCentavos: 123_456, categoriaId: null, margenPb: 2500 })
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: null, margen: '0' })).toEqual({ ok: true, costoCentavos: 80_000, categoriaId: null, margenPb: 0 })
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: null, margen: '1000' })).toMatchObject({ ok: true, margenPb: 100_000 })
+  })
+  it('margen vacío usa el de la categoría; sin categoría no se puede calcular', () => {
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: 1, margen: ' ' })).toEqual({ ok: true, costoCentavos: 80_000, categoriaId: 1, margenPb: null })
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: null, margen: '' })).toBeNull()
+  })
+  it('sin costo o precio libre: apagado; margen que no se entiende o pasa 1000 %: aviso', () => {
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: null, categoriaId: 1, margen: '30' })).toBeNull()
+    expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 0, categoriaId: 1, margen: '30' })).toBeNull()
+    expect(pedidoSugerencia({ tipo: 'PRECIO_LIBRE', costoCentavos: 80_000, categoriaId: 1, margen: '30' })).toBeNull()
+    for (const m of ['abc', '-5', '1000,01', '30,555']) {
+      expect(pedidoSugerencia({ tipo: 'NORMAL', costoCentavos: 80_000, categoriaId: 1, margen: m })).toEqual({ ok: false, error: MENSAJE_MARGEN_INVALIDO })
+    }
+    expect(MARGEN_SUGERIDO_MAX_PB).toBe(100_000)
   })
 })

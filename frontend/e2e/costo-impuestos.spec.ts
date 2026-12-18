@@ -22,7 +22,8 @@ const idsAlta: number[] = []
 const proveedoresAlta: number[] = []
 const cajeroIdsExtra: number[] = []
 
-const modal = (page: Page) => page.getByTestId('modal-costo-impuestos')
+// T-DIS-13: «Sumar impuestos» se despliega dentro de la ficha (sin ventana).
+const precioProveedor = (page: Page) => page.locator('#costo-precio')
 const guardar = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true })
 
 async function entrar(page: Page): Promise<void> {
@@ -42,27 +43,24 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
-// CP-75: $1.200 + 21 % + 3 % → $1.488; el modal calcula con la API y «Usar» deja el costo final en el campo.
+// CP-75: $1.200 + 21 % + 3 % → $1.488; el bloque que se despliega calcula con la API y deja el costo final en el campo.
 test('costo con impuestos: $1.200 + IVA 21 % + otros 3 % se guarda como $1.488', async ({ page }) => {
   await entrar(page)
   await page.getByTestId('sumar-impuestos').click()
-  await expect(modal(page)).toBeVisible()
-  await expect(modal(page).getByRole('heading', { name: `Costo de ${NOMBRE}` })).toBeVisible()
-  // Producto existente: arranca en «Ya es el precio final» con su costo ($1.300).
+  await expect(page.getByTestId('sumar-impuestos')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Producto existente: arranca en «Ya es el precio final» con su costo ($1.300) en el campo Costo.
   await expect(page.getByTestId('costo-modo-final')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('costo-precio')).toHaveValue('1300')
+  await expect(page.locator('#prod-costo')).toHaveValue('1.300')
   // Al pasar a «Falta sumar impuestos» el precio del proveedor arranca vacío (nunca se suma sobre un costo final).
   await page.getByTestId('costo-modo-sumar').click()
-  await expect(page.getByTestId('costo-precio')).toHaveValue('')
-  await expect(page.getByTestId('costo-usar')).toBeDisabled()
-  await page.getByTestId('costo-precio').fill('1200')
+  await expect(precioProveedor(page)).toHaveValue('')
+  await precioProveedor(page).fill('1200')
   await expect(page.getByTestId('costo-iva-2100')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('costo-otros').fill('3')
   await expect(page.getByTestId('costo-final')).toHaveText('$1.488')
   await expect(page.getByTestId('costo-fila-iva')).toHaveText('$252')
   await expect(page.getByTestId('costo-fila-otros')).toHaveText('$36')
-  await page.getByRole('button', { name: 'Usar $1.488' }).click()
-  await expect(modal(page)).toHaveCount(0)
   await expect(page.locator('#prod-costo')).toHaveValue('1.488')
   await expect(page.getByTestId('costo-desglose-ficha')).toHaveText('Costo final: $1.200 + IVA 21 % ($252) + otros impuestos 3 % ($36).')
   await guardar(page).click()
@@ -76,29 +74,26 @@ test('costo con impuestos: «Ya es el precio final» guarda $1.200 sin sumar nad
   await entrar(page)
   await page.getByTestId('sumar-impuestos').click()
   await expect(page.getByTestId('costo-modo-final')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('costo-precio')).toHaveValue('1488')
-  await page.getByTestId('costo-precio').fill('1200')
-  await expect(page.getByTestId('costo-final')).toHaveText('$1.200')
-  await page.getByRole('button', { name: 'Usar $1.200' }).click()
-  await expect(page.locator('#prod-costo')).toHaveValue('1.200')
+  await expect(precioProveedor(page)).toHaveCount(0)
+  await expect(page.locator('#prod-costo')).toHaveValue('1.488')
+  await page.locator('#prod-costo').fill('1200')
   await expect(page.getByTestId('costo-desglose-ficha')).toHaveCount(0)
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
   expect(await costoApi(page)).toBe(120_000)
 })
 
-// El porcentaje fuera de 0 a 100 % lo rechaza la API: mensaje en el campo y «Usar» apagado (nunca cae al campo).
-test('costo con impuestos: otros impuestos de 120 % muestra el error y no deja usar el costo', async ({ page }) => {
+// El porcentaje fuera de 0 a 100 % lo rechaza la API: mensaje en el campo y el costo no cambia (nunca cae al campo).
+test('costo con impuestos: otros impuestos de 120 % muestra el error y no toca el costo', async ({ page }) => {
   await entrar(page)
   await page.getByTestId('sumar-impuestos').click()
   await page.getByTestId('costo-modo-sumar').click()
-  await page.getByTestId('costo-precio').fill('1200')
   await page.getByTestId('costo-otros').fill('120')
+  await precioProveedor(page).fill('1200')
   await expect(page.getByTestId('costo-error')).toHaveText('✕ Los otros impuestos van de 0 a 100 %.')
-  await expect(page.getByTestId('costo-usar')).toBeDisabled()
-  await expect(page.getByTestId('costo-usar')).toHaveText('Usar este costo')
-  await page.getByTestId('costo-cancelar').click()
-  await expect(modal(page)).toHaveCount(0)
+  await expect(page.getByTestId('costo-final')).toHaveText('—')
+  await page.getByTestId('sumar-impuestos').click()
+  await expect(page.getByTestId('sumar-impuestos')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('#prod-costo')).toHaveValue('1.200')
   expect(await costoApi(page)).toBe(120_000)
 })
@@ -117,7 +112,7 @@ test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ pa
   await expect(page.getByLabel('Nombre', { exact: true })).toBeDisabled()
   await expect(page.getByTestId('sumar-impuestos')).toHaveCount(0)
   await expect(page.locator('#prod-costo')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Calcular con el margen de la categoría' })).toHaveCount(0)
+  await expect(page.getByTestId('calcular-precio')).toHaveCount(0)
 })
 
 // ---------- Tanda 4b: compra a mano, boleta leída y proveedor ----------

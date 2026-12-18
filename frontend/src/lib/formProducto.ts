@@ -5,7 +5,7 @@
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
 import { formatearEntrada } from './montoEntrada'
 import type { RolOperador } from './operador'
-import type { DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
+import type { Categoria, DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
 
 export interface CamposProducto {
   nombre: string
@@ -65,6 +65,36 @@ export function pbAEntrada(pb: number): string {
 export function textoSugerencia(margenPb: number, multiploCentavos: number): string {
   const redondeo = multiploCentavos === 0 ? '' : `, redondeado a ${formatearPantalla(multiploCentavos)}`
   return `Margen ${pbAEntrada(margenPb)}%${redondeo}. Podés cambiarlo.`
+}
+
+// «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
+// precio lo calcula el backend (POST /api/catalogo/precio-sugerido con margen_pb), redondeado hacia arriba.
+
+/** Tope del margen propio que acepta el backend: 1.000 % (100.000 pb). */
+export const MARGEN_SUGERIDO_MAX_PB = 100_000
+export const MENSAJE_MARGEN_INVALIDO = 'El margen va de 0 a 1000 %.'
+
+/** Texto con el que arranca «Margen %»: el margen de la categoría elegida si tiene (> 0); si no, vacío. */
+export function margenInicialDeCategoria(categoriaId: number | null, categorias: readonly Categoria[]): string {
+  const c = categorias.find((x) => x.id === categoriaId)
+  return c !== undefined && c.margenObjetivoPb > 0 ? pbAEntrada(c.margenObjetivoPb) : ''
+}
+
+export type PedidoSugerencia =
+  | { ok: true; costoCentavos: number; categoriaId: number | null; margenPb: number | null }
+  | { ok: false; error: string }
+
+/**
+ * Pedido de «Calcular»: con margen escrito va ese (gana sobre el de la categoría); vacío usa el de la categoría.
+ * null = no se puede calcular (precio libre, sin costo, o sin margen ni categoría): el botón queda apagado.
+ */
+export function pedidoSugerencia(o: { tipo: TipoProducto; costoCentavos: number | null; categoriaId: number | null; margen: string }): PedidoSugerencia | null {
+  if (o.tipo === 'PRECIO_LIBRE' || o.costoCentavos === null || o.costoCentavos <= 0) return null
+  const t = o.margen.trim()
+  if (t === '') return o.categoriaId === null ? null : { ok: true, costoCentavos: o.costoCentavos, categoriaId: o.categoriaId, margenPb: null }
+  const pb = parsearMargenPb(t)
+  if (pb === null || pb > MARGEN_SUGERIDO_MAX_PB) return { ok: false, error: MENSAJE_MARGEN_INVALIDO }
+  return { ok: true, costoCentavos: o.costoCentavos, categoriaId: o.categoriaId, margenPb: pb }
 }
 
 // Importe de un campo del producto (costo, precio, precio por kg). Relevamiento completo 76/77, regla de Fable:

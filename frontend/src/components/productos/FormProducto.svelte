@@ -10,14 +10,27 @@
   // de barras (tipeado o leído con el lector) consulta el EAN con Enter:
   // rellena solo los campos vacíos, atribuye a Open Food Facts si el dato vino
   // de ahí y deja el foco en costo. Sin conexión, aviso suave y se guarda
-  // igual. "Calcular con el margen de la categoría" pide el precio sugerido al
-  // backend (costo + margen, redondeado al múltiplo). Plan T-PC1-20, tanda C.
+  // igual. «Calcular» pide el precio sugerido al backend (costo + margen,
+  // redondeado hacia arriba al múltiplo) con el «Margen %» de al lado, que arranca
+  // con el de la categoría y se puede cambiar (T-DIS-13). Plan T-PC1-20, tanda C.
+  // «Sumar impuestos» se despliega dentro del formulario, debajo del costo (T-DIS-13).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { centavosAEntrada } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
-  import { CAMPOS_VACIOS, MENSAJE_CONTENIDO_INVALIDO, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, puedeSumarImpuestos, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import {
+    CAMPOS_VACIOS,
+    MENSAJE_CONTENIDO_INVALIDO,
+    camposDesdeProducto,
+    centavosDeCampo,
+    datosDesdeCampos,
+    margenInicialDeCategoria,
+    pedidoSugerencia,
+    puedeSumarImpuestos,
+    textoSugerencia,
+    type CamposProducto,
+  } from '../../lib/formProducto'
   import {
     crearClienteCostoImpuestos,
     estadoInicial,
@@ -40,7 +53,7 @@
   import CodigosProducto from './CodigosProducto.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import ModalCostoImpuestos, { type CostoElegido } from '../costo/ModalCostoImpuestos.svelte'
+  import BloqueCostoImpuestos, { type CostoCalculado } from '../costo/BloqueCostoImpuestos.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
@@ -141,37 +154,33 @@
   )
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
   let imprimiendo = $state(false)
-  // RF-92 (RN-21): «Sumar impuestos» y los costos son solo del Dueño. El cálculo lo hace la API; el modal «Costo de …»
-  // deja el costo final en el campo Costo y la ficha muestra el desglose hasta guardar.
+  // RF-92 (RN-21): «Sumar impuestos» y los costos son solo del Dueño. El cálculo lo hace la API; el bloque que se
+  // despliega debajo del costo deja el costo final en el campo Costo y la ficha muestra el desglose hasta guardar.
   const puedeSumar = $derived(puedeSumarImpuestos(operador.estado.rol))
   const costoApi = crearClienteCostoImpuestos(api)
   const proveedoresApi = crearClienteProveedores(api)
   interface CostoAplicado {
     costoCentavos: number
-    estado: EstadoCosto
-    linea: LineaCosto | null
-    resultado: ResultadoCosto | null
+    linea: LineaCosto
+    resultado: ResultadoCosto
   }
-  interface DatosModalCosto {
-    titulo: string
-    estado: EstadoCosto
-    costo: string
-    nota: string | null
-    margen: { categoriaId: number; margenPb: number } | null
-  }
-  let modalCosto = $state<DatosModalCosto | null>(null)
-  let botonSumar = $state<HTMLButtonElement>()
+  let impuestosAbierto = $state(false)
+  let estadoCosto = $state<EstadoCosto>(estadoInicial({ preferencia: null, productoExistente: false }))
+  let notaCosto = $state<string | null>(null)
+  /** Proveedor con el que se armó el estado del bloque; undefined = todavía no se abrió. */
+  let proveedorDelEstado: number | null | undefined = undefined
   let costoAplicado = $state<CostoAplicado | null>(null)
   let fichasProveedor: Promise<Map<number, PreferenciaImpuestos>> | null = null
   /** Renglón «Costo final: $1.200 + IVA 21 % ($252) + …» mientras el campo Costo siga siendo el que se calculó. */
   const desgloseAplicado = $derived(
-    costoAplicado?.linea && costoAplicado.resultado && costoCentavos === costoAplicado.costoCentavos
-      ? textoDesglose(costoAplicado.linea, costoAplicado.resultado)
-      : null,
+    costoAplicado && costoCentavos === costoAplicado.costoCentavos ? textoDesglose(costoAplicado.linea, costoAplicado.resultado) : null,
   )
-  const puedeSugerir = $derived(
-    campos.tipo !== 'PRECIO_LIBRE' && campos.categoriaId !== null && costoCentavos !== null && costoCentavos > 0,
-  )
+  // «Margen %» de «Calcular» (RF-40, T-DIS-13): arranca con el de la categoría elegida y se puede cambiar.
+  // Derivado escribible: al cambiar la categoría vuelve a su margen; lo tipeado vale hasta entonces.
+  let margenCalculo = $derived(margenInicialDeCategoria(campos.categoriaId, categorias))
+  const pedidoPrecio = $derived(pedidoSugerencia({ tipo: campos.tipo, costoCentavos, categoriaId: campos.categoriaId, margen: margenCalculo }))
+  const puedeSugerir = $derived(pedidoPrecio !== null && pedidoPrecio.ok)
+  const errorMargen = $derived(pedidoPrecio !== null && !pedidoPrecio.ok ? pedidoPrecio.error : null)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -199,34 +208,28 @@
     return (await fichasProveedor).get(proveedorId) ?? null
   }
 
-  async function abrirCosto(): Promise<void> {
-    const nombre = campos.nombre.trim()
-    const cat = categorias.find((c) => c.id === campos.categoriaId)
-    const margen = campos.tipo !== 'PRECIO_LIBRE' && cat !== undefined && cat.margenObjetivoPb > 0 ? { categoriaId: cat.id, margenPb: cat.margenObjetivoPb } : null
-    const titulo = nombre === '' ? 'Costo del producto' : `Costo de ${nombre}`
-    // Reabrir sin haber tocado el campo Costo conserva lo tipeado: no se suma dos veces (diseño, decisión 2).
-    if (costoAplicado !== null && costoCentavos === costoAplicado.costoCentavos) {
-      modalCosto = { titulo, estado: { ...costoAplicado.estado }, costo: campos.costo, nota: null, margen }
+  /** Despliega «Sumar impuestos»: la primera vez (o si cambió el proveedor sin precio tipeado) arranca como pasa los precios el proveedor. */
+  async function alternarImpuestos(): Promise<void> {
+    if (impuestosAbierto) {
+      impuestosAbierto = false
       return
     }
-    const pref = await preferenciaDe(campos.proveedorId)
-    const prov = proveedores.find((p) => p.id === campos.proveedorId)
-    // El costo cargado es el final (hueco 11): el precio del proveedor arranca vacío y, con un producto
-    // existente, en «Ya es el precio final».
-    modalCosto = {
-      titulo,
-      estado: estadoInicial({ preferencia: pref, productoExistente: id !== null }),
-      costo: campos.costo,
-      nota: pref?.costoSinImpuestos && prov ? `Así pasa los precios ${prov.nombre}. Podés cambiarlo para este costo.` : null,
-      margen,
+    const prov = campos.proveedorId
+    if (proveedorDelEstado === undefined || (proveedorDelEstado !== prov && estadoCosto.neto.trim() === '')) {
+      const pref = await preferenciaDe(prov)
+      const p = proveedores.find((x) => x.id === prov)
+      // El costo cargado es el final (hueco 11): el precio del proveedor arranca vacío y, con un producto
+      // existente, en «Ya es el precio final».
+      estadoCosto = estadoInicial({ preferencia: pref, productoExistente: id !== null })
+      notaCosto = pref?.costoSinImpuestos && p ? `Así pasa los precios ${p.nombre}. Podés cambiarlo para este costo.` : null
+      proveedorDelEstado = prov
     }
+    impuestosAbierto = true
   }
 
-  function usarCosto(e: CostoElegido): void {
-    campos.costo = e.costoCampo
-    costoAplicado = { costoCentavos: e.costoCentavos, estado: e.estado, linea: e.linea, resultado: e.resultado }
-    modalCosto = null
-    void tick().then(() => botonSumar?.focus())
+  function costoCalculado(c: CostoCalculado): void {
+    campos.costo = c.costoCampo
+    costoAplicado = { costoCentavos: c.costoCentavos, linea: c.linea, resultado: c.resultado }
   }
 
   async function consultarEAN(): Promise<void> {
@@ -269,10 +272,11 @@
   }
 
   async function sugerirPrecio(): Promise<void> {
-    if (!puedeSugerir || costoCentavos === null || campos.categoriaId === null) return
+    const p = pedidoPrecio
+    if (p === null || !p.ok) return
     error = null
     try {
-      const s = await productosApi.precioSugerido(costoCentavos, campos.categoriaId)
+      const s = await productosApi.precioSugerido(p.costoCentavos, p.categoriaId, p.margenPb)
       const texto = centavosAEntrada(s.precioCentavos)
       if (campos.tipo === 'PESABLE') campos.precioKg = texto
       else campos.precio = texto
@@ -322,6 +326,8 @@
         ok = 'Cambios guardados.'
       }
       costoAplicado = null
+      impuestosAbierto = false
+      proveedorDelEstado = undefined
       versionHistorial++
     } catch (e) {
       const m = mensajeError(e)
@@ -417,14 +423,39 @@
   {/if}
 {/snippet}
 
-{#snippet calcular()}
-  <button type="button" class="boton-gestion h-[3.7333em] px-[1.0667em]" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}
-    >Calcular con el margen de la categoría</button
-  >
+{#snippet calcular(enModal: boolean)}
+  <!-- «Margen %» al lado de «Calcular» (RF-40, T-DIS-13). -->
+  <div class="flex items-end gap-[0.5em]">
+    <div class="flex {enModal ? 'w-[5.5em]' : 'w-[7.5em]'} min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-margen-calculo">Margen %</label>
+      <CampoConUnidad id="prod-margen-calculo" bind:valor={margenCalculo} sufijo="%" modal={enModal} derecha />
+    </div>
+    <button
+      type="button"
+      class="boton-gestion {enModal ? 'h-[3.7333em] px-[1.0667em]' : ''}"
+      data-testid="calcular-precio"
+      disabled={!puedeSugerir}
+      onclick={() => void sugerirPrecio()}>Calcular</button
+    >
+  </div>
 {/snippet}
 
-{#snippet sumarImpuestos(clase: string)}
-  <button type="button" bind:this={botonSumar} class={clase} data-testid="sumar-impuestos" onclick={() => void abrirCosto()}>Sumar impuestos</button>
+{#snippet avisoMargen()}
+  {#if errorMargen}
+    <p class="m-0 text-[0.875em] font-semibold text-error" role="alert" data-testid="margen-calculo-error">✕ {errorMargen}</p>
+  {/if}
+{/snippet}
+
+{#snippet impuestos(enModal: boolean)}
+  <BloqueCostoImpuestos
+    bind:estado={estadoCosto}
+    abierto={impuestosAbierto}
+    cliente={costoApi}
+    nota={notaCosto}
+    modal={enModal}
+    alAlternar={() => void alternarImpuestos()}
+    alCosto={costoCalculado}
+  />
 {/snippet}
 
 {#snippet desgloseCosto()}
@@ -537,24 +568,20 @@
         <label class="etiqueta-campo" for="prod-precio">Precio</label>
         <CampoConUnidad id="prod-precio" bind:valor={campos.precio} importe modal derecha />
       </div>
-      <div class="flex items-end">{@render calcular()}</div>
+      <div class="flex min-w-0 items-end">{@render calcular(true)}</div>
     {/if}
   </div>
   {#if campos.tipo === 'PESABLE'}
-    <div class="flex items-center gap-[0.75em]">
-      {#if puedeSumar}{@render sumarImpuestos('boton-gestion h-[3.7333em] px-[1.0667em]')}{/if}
-      {@render calcular()}
-      {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
-    </div>
-  {:else if puedeSumar}
-    <!-- Sin artboard para el alta desde la compra: «Sumar impuestos» en su propio renglón, antes del aviso del margen. -->
-    <div class="flex items-center gap-[0.75em]">
-      {@render sumarImpuestos('boton-gestion h-[3.7333em] px-[1.0667em]')}
-      {#if sugerencia && campos.tipo === 'NORMAL'}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+    <div class="flex items-end gap-[0.75em]">
+      {@render calcular(true)}
+      {#if sugerencia}<span class="pb-[1em] text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
   {:else if sugerencia && campos.tipo === 'NORMAL'}
     <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
   {/if}
+  {@render avisoMargen()}
+  <!-- Sin artboard para el alta desde la compra: «Sumar impuestos» se despliega debajo del costo (T-DIS-13). -->
+  {#if puedeSumar}{@render impuestos(true)}{/if}
   {@render desgloseCosto()}
 {/snippet}
 
@@ -694,15 +721,17 @@
     {/if}
   </div>
 
-  {#if !soloLectura && (puedeSumar || campos.tipo !== 'PRECIO_LIBRE')}
-    <div class="flex flex-wrap items-center gap-[0.75em]">
-      {#if puedeSumar}{@render sumarImpuestos('boton-fila')}{/if}
-      {#if campos.tipo !== 'PRECIO_LIBRE'}
-        <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
-        {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
-      {/if}
-    </div>
+  {#if !soloLectura}
+    <!-- «Sumar impuestos» se despliega acá, debajo del costo (T-DIS-13). -->
+    {#if puedeSumar}{@render impuestos(false)}{/if}
     {@render desgloseCosto()}
+    {#if campos.tipo !== 'PRECIO_LIBRE'}
+      <div class="flex flex-wrap items-end gap-[0.75em]">
+        {@render calcular(false)}
+        {#if sugerencia}<span class="pb-[1em] text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+      </div>
+      {@render avisoMargen()}
+    {/if}
   {/if}
 
   {#if variante === 'pagina'}
@@ -715,6 +744,9 @@
 {/snippet}
 
 {#if variante === 'pagina'}
+  <!-- «Guardar» siempre a la vista (T-DIS-13, mejora 3 del Dueño): la cabecera con las acciones queda fija arriba
+       aunque el contenido de gestión se desplace; tapa también el margen superior del contenido. -->
+  <div class="sticky top-[-1.25em] z-10 -mt-[1.25em] bg-fondo pt-[1.25em]" data-testid="acciones-ficha">
   <CabeceraGestion
     {titulo}
     idTitulo="titulo-producto"
@@ -738,6 +770,7 @@
       {/if}
     {/snippet}
   </CabeceraGestion>
+  </div>
   {@render aviso()}
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <form
@@ -821,16 +854,3 @@
   </MarcoModal>
 {/if}
 
-{#if modalCosto}
-  <ModalCostoImpuestos
-    titulo={modalCosto.titulo}
-    estadoInicial={modalCosto.estado}
-    costoInicial={modalCosto.costo}
-    nota={modalCosto.nota}
-    margen={modalCosto.margen}
-    cliente={costoApi}
-    precioSugerido={(c, cat) => productosApi.precioSugerido(c, cat)}
-    alUsar={usarCosto}
-    alCerrar={() => (modalCosto = null)}
-  />
-{/if}

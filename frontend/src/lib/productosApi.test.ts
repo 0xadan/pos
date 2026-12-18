@@ -443,6 +443,20 @@ describe('productosApi: aumento masivo y precio sugerido (RF-13, RF-40)', () => 
     expect(s).toEqual({ precioCentavos: 108_000, margenPb: 3_500, multiploCentavos: 1_000 })
   })
 
+  // RF-40 (T-DIS-13): margen propio en puntos básicos; sin categoría viaja categoria_id 0.
+  it('precio sugerido con margen propio: manda margen_pb', async () => {
+    const f = fetchFalso(respuesta(200, { precio_centavos: 115_000, margen_pb: 4_010, multiplo_centavos: 5_000 }))
+    const s = await productos(f).precioSugerido(80_000, null, 4_010)
+    expect(llamada(f, 0)).toEqual({ url: '/api/catalogo/precio-sugerido', metodo: 'POST', cuerpo: { costo_centavos: 80_000, categoria_id: 0, margen_pb: 4_010 } })
+    expect(s).toEqual({ precioCentavos: 115_000, margenPb: 4_010, multiploCentavos: 5_000 })
+  })
+
+  it('precio sugerido con margen null: sin margen_pb (el de la categoría)', async () => {
+    const f = fetchFalso(respuesta(200, { precio_centavos: 105_000, margen_pb: 3_000, multiplo_centavos: 5_000 }))
+    await productos(f).precioSugerido(80_000, 3, null)
+    expect(llamada(f, 0).cuerpo).toEqual({ costo_centavos: 80_000, categoria_id: 3 })
+  })
+
   it('importe no entero en la respuesta → ErrorApi (RNF-12)', async () => {
     const f = fetchFalso(respuesta(200, { precio_centavos: 1080.5, margen_pb: 3_500, multiplo_centavos: 1_000 }))
     await expect(productos(f).precioSugerido(80_000, 3)).rejects.toBeInstanceOf(ErrorApi)
@@ -621,5 +635,15 @@ describe('productosApi: nota de vencimiento (RF-36)', () => {
       message: 'La nota de vencimiento puede tener hasta 120 letras.',
     })
     await expect(productos(fetchFalso()).cambiarNotaVencimiento(0, 'x')).rejects.toBeInstanceOf(ErrorApi)
+  })
+})
+
+// RF-12 (T-DIS-13): cambiar el pack de un código del producto (PUT /api/codigos/{codigo}).
+describe('modificarCodigo', () => {
+  it('PUT con producto, unidades y precio del pack', async () => {
+    const f = fetchFalso(respuesta(200, { codigo: '779 1', producto_id: 7, unidades_por_pack: 6, precio_pack_centavos: 850_000, created_at: '', updated_at: '' }))
+    const c = await productos(f).modificarCodigo('779 1', 7, { unidadesPorPack: 6, precioPackCentavos: 850_000 })
+    expect(llamada(f, 0)).toEqual({ url: '/api/codigos/779%201', metodo: 'PUT', cuerpo: { producto_id: 7, unidades_por_pack: 6, precio_pack_centavos: 850_000 } })
+    expect(c).toMatchObject({ codigo: '779 1', productoId: 7, unidadesPorPack: 6, precioPackCentavos: 850_000 })
   })
 })
