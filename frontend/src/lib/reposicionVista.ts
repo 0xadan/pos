@@ -165,7 +165,7 @@ const FORMATO_FILA = new Intl.DateTimeFormat('es-AR', {
 /** «16/12 10:42» en hora de Buenos Aires: `enviadoEn`, y si no hay, `createdAt`. */
 export function fechaFila(r: { enviadoEn: string | null; createdAt: string }): string {
   const partes = Object.fromEntries(FORMATO_FILA.formatToParts(new Date(r.enviadoEn ?? r.createdAt)).map((p) => [p.type, p.value]))
-  return `${partes.day}/${partes.month} ${partes.hour}:${partes.minute}`
+  return `${partes.day!.padStart(2, '0')}/${partes.month!.padStart(2, '0')} ${partes.hour}:${partes.minute}`
 }
 
 /** El borrador abierto de un proveedor (el de id mayor si hubiera más de uno); null si no hay. */

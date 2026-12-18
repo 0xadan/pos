@@ -18,6 +18,7 @@
     aviso?: string | null
   }
   let { pedido, aviso = null }: Props = $props()
+  let avisoCerrado = $state(false)
 
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5.625em_6.25em_5em]'
   const audio = crearAudioWeb()
@@ -59,7 +60,7 @@
   {/snippet}
 </CabeceraGestion>
 
-{#if aviso}<AvisoGestion tono="aviso" texto={aviso} testid="pedido-aviso-enviado" />{/if}
+{#if aviso && !avisoCerrado}<AvisoGestion tono="aviso" texto={aviso} testid="pedido-aviso-enviado" onCerrar={() => (avisoCerrado = true)} />{/if}
 
 <div class="flex shrink-0 items-center gap-[0.75em] leading-[normal]" data-testid="pedido-enviado-estado">
   <Insignia tono="exito" texto="✓ Enviado" />

@@ -16,3 +16,8 @@ RF-18, RF-90, HU-14, CP-70, RN-05, RN-21 citados en las pruebas de `03-implement
 - Sin PIN ni auditoría (propuesta 0028, RN-21); las 7 rutas solo para el Dueño.
 - Tablas de pedido: `ENVIADO` inmutable con triggers; solo un `BORRADOR` se borra.
 - CHANGELOG, ADR 0064 (con fila en el índice) y `FRONTEND-PENDIENTE.md` al día. Sin teclas nuevas. Documento maestro sin tocar.
+
+## Pantalla (F5, 2026-12-18)
+- `make test-frontend`: Vitest 235 archivos / 5582 pruebas, eslint y svelte-check en verde.
+- `make test-e2e` (suite entera, `specs_afectadas` dijo TODAS): 3 partes OK, 280 + 245 + 260 = 785 pasaron.
+- `make lint`: verde. `make test`: la primera corrida terminó en FAIL (no identifiqué el paquete, corrió con la e2e recién terminada); la segunda no mostró ningún FAIL.

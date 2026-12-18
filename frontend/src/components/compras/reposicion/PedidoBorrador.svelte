@@ -217,7 +217,8 @@
     void buscar(codigo)
   }
   export function modalAbierto(): boolean {
-    return modal !== null
+    // Mientras se envía o se descarta (`ocupado`) la lectura se ignora (RN-15), aunque el modal todavía no haya abierto.
+    return modal !== null || ocupado
   }
   export function borradorAbierto(): boolean {
     return true
@@ -410,7 +411,7 @@
   {/each}
 </TablaGestion>
 
-<div class="flex min-h-[3.25em] shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em]">
+<div class="flex h-[4.125em] shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em]">
   <label class="flex items-center gap-[0.75em]">
     <input type="checkbox" class="size-[1.5em] accent-tinta" bind:checked={p.incluyeCostos} onchange={alCambiarCosto} data-testid="pedido-incluir-costo" />Incluir último costo
   </label>

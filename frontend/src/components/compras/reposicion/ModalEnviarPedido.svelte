@@ -79,7 +79,7 @@
 
   {#snippet pie()}
     {#if !pedido.telefonoValido}<button type="button" class="boton-secundario" disabled>Sin teléfono</button>{/if}
-    <button type="button" class="boton-secundario" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar texto'}</button>
+    <button type="button" class="boton-secundario {copiado ? 'border-exito-borde! bg-exito-fondo! text-exito-texto!' : ''}" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar texto'}</button>
     <button bind:this={primario} type="button" class="boton-primario" disabled={enviando} data-testid="enviar-confirmar" onclick={() => void enviar()}
       >{pedido.telefonoValido ? 'Enviar por WhatsApp' : 'Marcar como enviado'}</button
     >

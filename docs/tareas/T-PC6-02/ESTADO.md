@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla F3 hecha (tandas 1 y 2 en la rama, `make test-frontend` verde); sigue F4 (comparación lado a lado, revisores) y F5 |
-| Próximo paso | Traer main a la rama (`git merge main`); correr la comparación con `frontend/e2e/tmp-reposicion-comparacion.spec.ts` (CAPTURAS_DIR; es temporal, se borra antes de integrar); revisores alcance y caja; e2e afectadas (`specs_afectadas.py`), `make test`, `make lint`; CHANGELOG; cierre |
+| Fase actual | F7 — cerrada |
+| Próximo paso | ninguno |
 | Plan aprobado | sí (Dueño delegado, CAMBIOS aplicados) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c3, motor claude) |
+| Modo | frontend (nivel 4, carril c3, motor claude) |
 | Riesgo | alto |
 | Diseño | aprobado (Dueño, 2026-12-16) — 22 artboards, ../pos-rediseno/bocetos/T-PC6-02/ |
-| Revisores | alcance, datos, dinero, seguridad, pruebas (9 mutaciones), rendimiento; Dueño delegado en Parada 1 y 2 |
+| Revisores | alcance, caja, disenador, datos, dinero, seguridad, pruebas (9 mutaciones), rendimiento; Dueño delegado en Parada 1 y 2 |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -33,3 +33,4 @@
 | 2026-12-15 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra `carril.sh integrar`. |
 | 2026-12-18 | Claude Code (carril c3, modo frontend) | Pantalla F0–F2 | Rama `tarea/T-PC6-02`; `02-plan-pantalla.md` escrito por el arquitecto. |
 | 2026-12-18 | Claude Code (carril c3, motor claude) | Pantalla F3 | Esta vuelta se fue en corregir el CI rojo de main (`FIX-20261218-ci-dd0082a`, integrado). Tandas 1–2 intactas; archivo temporal de comparación restaurado sin commitear. |
+| 2026-12-18 | Claude Code (carril c3) | Pantalla F4–F7 | Merge de main (Compras: pestañas listas+reposición), revisores, 4 importantes corregidos, e2e entera 785 OK, cierre. |
