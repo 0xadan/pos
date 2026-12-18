@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | Pantalla F2 — plan aprobado (Dueño delegado, CAMBIOS aplicados); sigue F3 |
-| Próximo paso | Pruebas primero y tandas de pantalla (reposicionApi, vista, guardado; luego componentes y e2e) |
+| Fase actual | Pantalla F3 hecha (tandas 1 y 2 en la rama, `make test-frontend` verde); sigue F4 (comparación lado a lado, revisores) y F5 |
+| Próximo paso | Traer main a la rama (`git merge main`); correr la comparación con `frontend/e2e/tmp-reposicion-comparacion.spec.ts` (CAPTURAS_DIR; es temporal, se borra antes de integrar); revisores alcance y caja; e2e afectadas (`specs_afectadas.py`), `make test`, `make lint`; CHANGELOG; cierre |
 | Plan aprobado | sí (Dueño delegado, CAMBIOS aplicados) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
@@ -32,3 +32,4 @@
 | 2026-12-15 | Claude Code (carril c3) | F4–F5 | Pruebas: mutación del tope acumulado sobrevivía → caso nuevo, muere. `make test` y `make lint` verdes (`05-verificacion.md`). |
 | 2026-12-15 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra `carril.sh integrar`. |
 | 2026-12-18 | Claude Code (carril c3, modo frontend) | Pantalla F0–F2 | Rama `tarea/T-PC6-02`; `02-plan-pantalla.md` escrito por el arquitecto. |
+| 2026-12-18 | Claude Code (carril c3, motor claude) | Pantalla F3 | Esta vuelta se fue en corregir el CI rojo de main (`FIX-20261218-ci-dd0082a`, integrado). Tandas 1–2 intactas; archivo temporal de comparación restaurado sin commitear. |
