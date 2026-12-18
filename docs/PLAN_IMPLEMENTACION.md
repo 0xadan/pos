@@ -259,6 +259,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* parte de precio desactualizado de HU-15.
 - [ ] **T-PC6-06 Tablero de auditoría.** RF-46.
   *Acepta:* parte de auditoría de HU-15.
+  Depende de T-PC6-05.
 > **T-PC6-07 (Payway integrado) se sacó del alcance** (decisión del Dueño, 2026-12-15; propuesta 0039). Las tarjetas van por Point o por el modo Manual, que ya están.
 - [x] **T-PC6-12 Diagnóstico para la puesta en marcha.** Comando `pos-server diagnostico` que en la PC del local revisa y deja un informe de texto, sin secretos: impresora y regla `udev` (sin imprimir, salvo que se pida la página de prueba), CUPS sin tomar la impresora, permisos de `/var/lib/pos`, NTP y zona horaria, espacio en disco, RAM del backend con 4.000 productos y un ticket de 50 ítems, tiempos de búsqueda y de escritura en el disco, y último backup (RNF-01, RNF-02, RNF-04, RNF-05, RNF-15, sección 13). Solo lee: no cambia nada del sistema.
   *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.

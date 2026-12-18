@@ -29,3 +29,7 @@
 | 2026-12-16 | revisor-alcance, revisor-datos, revisor-seguridad | F4 | Ronda 1 sin bloqueantes ni importantes de código; 04-revision.md |
 | 2026-12-16 | verificador / documentador | F5–F6 | make test (Go 101, Vitest 3669, kit 71) y lint verdes; e2e no aplica; CHANGELOG y FRONTEND-PENDIENTE |
 | 2026-12-16 | Dueño delegado (fable) | F7 | Cierre APROBADO; integrar con carril.sh |
+
+## Pantalla (modo frontend, carril c1, motor claude, 2026-12-18)
+- La pantalla «Auditoría» es la 2.ª pestaña de la página Control (`#/control`, `PanelControl.svelte`, `PestanasConciliacion`, `lib/panelControl.ts`) que crea la pantalla de T-PC6-05 (rama `tarea/T-PC6-05-pantalla`, en curso en c2, aún sin integrar). Sin esa página no hay dónde colgarla y editar los mismos archivos choca. Se agregó «Depende de T-PC6-05.» al plan.
+- Estado: sin código escrito. Cuando T-PC6-05 llegue a main: leer `docs/tareas/T-PC6-06/diseno.md`, comparar contra `../pos-rediseno/almacen/project/Auditoria*.dc.html` (11 artboards) y hacer: `lib/auditoriaApi.ts` (+test), `lib/auditoriaVista.ts` (rótulos, detalle clave/valor, rangos), `components/auditoria/*`, pestaña en `PanelControl` (la abre por defecto, «Precios desactualizados» queda segunda), e2e HU-15 (Ana devuelve con PIN del Dueño; el Dueño ve la fila).
