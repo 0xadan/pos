@@ -29,3 +29,6 @@ T1 lib + store + cliente (Vitest); T2 comparación y entrada; T3 subir y leer; T
 
 ## Fuera de alcance
 Historial de cargas, webcam, cambios al backend, teclas, otros bocetos.
+
+## Parada 1 — Dueño delegado: APROBADO (2026-12-18)
+Precisiones obligatorias: (1) errores sin artboard (404 `lista_no_existe`, 409 `clave_repetida`, `padre_inactivo`, `leyendo_lista`, `ia_desactivada` al confirmar, 400 «Esa lista se leyó para otro proveedor.») con el texto de la API en el aviso rojo existente y un caso de Vitest por código; (2) el reintento manual reusa la misma `clave_solicitud` y un doble clic manda un solo pedido (e2e); (3) caso e2e de comparación con IA desactivada o sin clave; (4) CP-54 cubre también la comparación (`descripcion`, `proveedor_nombre`, `codigo_proveedor` como texto), muestra `descartadas`, y los componentes nuevos entran en `sinHtml.test.ts`; (5) el % sale de `diferencia_max_pb` entero, sin float; (6) las pruebas citan RF-17, CP-17, CP-54, RN-15, RN-24; (7) si se generaliza un modal de boleta, `compras-boleta.spec.ts` entra en las specs del cierre.
