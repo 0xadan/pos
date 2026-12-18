@@ -51,6 +51,22 @@ func TestConversadorFalso_NoCambiaNada(t *testing.T) {
 	}
 }
 
+// RF-83: «cargala» pide la función de borrador sin argumentos; «subí/bajá» sigue sin llamar nada.
+func TestConversadorFalso_Cargala(t *testing.T) {
+	c := falso.NuevoConversador()
+	for _, p := range []string{"Cargala", "cargala", "Carga la boleta", "cargá la boleta"} {
+		r := turno(t, c, dueno(p))
+		if len(r.Llamadas) != 1 || r.Llamadas[0].Nombre != dominio.FuncCargarBoleta || len(r.Llamadas[0].Argumentos) != 0 {
+			t.Errorf("%q: %+v; quiero cargar_boleta sin argumentos", p, r)
+		}
+	}
+	for _, p := range []string{"subí 10% el aceite", "bajá el precio"} {
+		if r := turno(t, c, dueno(p)); len(r.Llamadas) != 0 {
+			t.Errorf("%q: llamó funciones: %+v", p, r.Llamadas)
+		}
+	}
+}
+
 // RN-24: un guion inyectable puede pedir cualquier cosa (también fuera del catálogo).
 func TestConversadorFalso_GuionYRegistro(t *testing.T) {
 	c := falso.NuevoConversador()

@@ -58,12 +58,21 @@ export interface Lectura {
   lecturasRestantesHoy: number
 }
 
+/** Una compra a revisar que dejó el asistente (GET /lecturas/{id}, RF-83): la lectura más sus fechas. */
+export interface LecturaPendiente extends Lectura {
+  lecturaId: number
+  leidaEn: string
+  venceEn: string
+}
+
 export type BoletaConfirmada = CompraGuardada & { avisoFoto: string | null }
 
 export interface ClienteBoleta {
   /** Un solo pedido: nunca se repite solo. La foto va cruda, con su Content-Type. */
   leer(proveedorId: number, foto: Blob): Promise<Lectura>
   confirmar(pedido: Record<string, unknown>): Promise<BoletaConfirmada>
+  /** Reabre la lectura de un borrador del asistente. 404, 410 `boleta_vencida` o 409 `boleta_ya_cargada` (con `compraId`). */
+  lectura(id: number): Promise<LecturaPendiente>
 }
 
 function invalido(): ErrorApi {
@@ -165,10 +174,19 @@ function mapearLectura(v: unknown): Lectura {
   }
 }
 
+function mapearPendiente(v: unknown): LecturaPendiente {
+  const o = obj(v)
+  return { ...mapearLectura(v), lecturaId: entero(o.lectura_id), leidaEn: texto(o.leida_en), venceEn: texto(o.vence_en) }
+}
+
 export function crearClienteBoleta(api: Api): ClienteBoleta {
   return {
     async leer(proveedorId, foto) {
       return mapearLectura(await api.pedir<unknown>('POST', `/api/compras/boleta/leer?proveedor_id=${proveedorId}`, foto))
+    },
+    async lectura(id) {
+      if (!Number.isSafeInteger(id) || id < 1) throw invalido()
+      return mapearPendiente(await api.pedir<unknown>('GET', `/api/compras/boleta/lecturas/${id}`))
     },
     async confirmar(pedido) {
       const r = await api.pedir<unknown>('POST', '/api/compras/boleta/confirmar', pedido)

@@ -20,6 +20,7 @@
 - Huecos 1a, 2 (columnas en `cola_etiqueta` + traza en el paso), 3b, 4a, 5a, 6a, 7a, 8a, 9a, 10a (Dueño delegado, Parada 1).
 - Desvío de 7.2 → propuesta 0048 para aprobar por el Dueño; no bloquea (Dueño delegado).
 - Abogado del diablo: borradores en todo estado final, umbral 60 s, `UNIQUE(mensaje_id, numero)` en `asistente_paso`, topes diarios, errores tipados al modelo, solape y `ya_habia` dentro de la tx.
+- Modelo falso entiende «cargala» (Dueño delegado).
 - Reservas: ADR 0073, propuesta 0048, migración 0053 (provisoria).
 
 ## Bitácora

@@ -116,6 +116,7 @@ Está en `02-plan.md` › «Contrato de la API» y FRONTEND-PENDIENTE. Resumen:
   - `pantalla-productos`: `ColaEtiquetas`.
   - `pantalla-ofertas`: `ListaOfertas` y `FichaOferta`.
   - El asistente (`components/asistente/`) no tiene zona propia.
+- Hueco del falso resuelto (Dueño delegado): `falso/conversador.go` y `conversador_test.go` (zona `asistente`, solo Go de prueba) entienden «cargala» / «carga la boleta».
 - No toca `cobro`, `config-atajos` ni `plan`. Sin migración, ADR ni propuesta.
 
 ## Riesgos
