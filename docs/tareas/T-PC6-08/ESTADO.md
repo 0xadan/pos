@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F0 — esperando T-PC6-06 (pantalla de Auditoría, RF-46) |
-| Próximo paso | Cuando T-PC6-06 (pantalla) esté en main: `git merge main`; correr `trazabilidad.py` de PC-1 a PC-6, `make test`, `make lint`, `make test-e2e` entera; recorrer RF de la fase PC y escenarios `@PC-1`…`@PC-6`; dejar `docs/tareas/T-PC6-08/` (01 a 06) y cierre con el Dueño delegado |
-| Plan aprobado | no |
+| Fase actual | F5 — verificada; falta F4 (revisores), veredicto del Dueño delegado e integrar |
+| Próximo paso | Revisores de F4 (alcance, pruebas) sobre el diff de e2e y los docs; `guardarrailes.py`; veredicto del Dueño delegado; `carril.sh integrar`; tildar o anotar en el plan |
+| Plan aprobado | sí (tarea de verificación, sin código de programa; criterio del plan) |
 | Etapa | PC-6 |
 | Modo | frontend (nivel 4, carril c1 (antes c2), motor claude) |
 | Riesgo | normal (solo verificación) |
@@ -30,3 +30,4 @@
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Undécima vez: T-PC6-06 (pantalla) sigue activa en c2 (b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c1) | F0 | Duodécima vez: T-PC6-06 (pantalla) sigue en c2 (b8496485, 07:22) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
 | 2026-12-18 | Claude Code (motor claude, carril c3) | F0 | Decimotercera vez: T-PC6-06 (pantalla) sigue en c2 (rama tarea/T-PC6-06-pantalla, b8496485) y no está en main. Sin código. Bloqueo con espera T-PC6-06 |
+| 2026-12-18 | Claude Code (motor claude, carril c3) | F3–F5 | T-PC6-06 ya en main; merge; trazabilidad PC-1..6, make test y lint verdes; e2e entera: 2 fallas de aislamiento entre specs (asistente-borradores deja yerba y proveedor «Distri…»), corregidas en las specs; e2e entera 853/0. Docs 01, 05, 06 |
