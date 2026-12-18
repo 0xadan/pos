@@ -118,6 +118,8 @@ export interface PedidoCrearCliente {
   saldoInicialCentavos?: number
   /** Ausente no se manda; null = plazo general; 1 a 365. */
   plazoDias?: number | null
+  /** PIN del Dueño: un Cajero que fija el límite de fiado lo necesita (RN-21, 409 `pin_requerido`). */
+  pin?: string
 }
 
 export interface PedidoActualizarCliente {
@@ -126,6 +128,8 @@ export interface PedidoActualizarCliente {
   docNro?: string | null
   limiteCentavos: number
   plazoDias?: number | null
+  /** PIN del Dueño: un Cajero que cambia el límite de fiado lo necesita (RN-21, 409 `pin_requerido`). */
+  pin?: string
 }
 
 export interface PedidoCobroCC {
@@ -428,6 +432,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         ...base,
         saldo_inicial_centavos: saldoInicial,
         ...(p.plazoDias !== undefined ? { plazo_dias: p.plazoDias } : {}),
+        ...(p.pin !== undefined ? { pin: p.pin } : {}),
       })
       return mapearCliente(r.cliente)
     },
@@ -436,7 +441,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       exigirId(id)
       const base = validarDatosBase(p)
       validarPlazo(p.plazoDias)
-      const cuerpo = p.plazoDias !== undefined ? { ...base, plazo_dias: p.plazoDias } : base
+      const cuerpo = { ...base, ...(p.plazoDias !== undefined ? { plazo_dias: p.plazoDias } : {}), ...(p.pin !== undefined ? { pin: p.pin } : {}) }
       const r = await api.pedir<{ cliente: ClienteJSON }>('PUT', `/api/clientes/${id}`, cuerpo)
       return mapearCliente(r.cliente)
     },

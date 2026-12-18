@@ -426,6 +426,21 @@ describe('clientesApi: antigüedad y plazo (RF-86, CP-62)', () => {
     expect(cuerpo(2).plazo_dias).toBe(45)
   })
 
+  // RN-21, H16 (auditoría PC-4): el PIN del Dueño viaja en el mismo pedido solo cuando se manda.
+  it('crear y actualizar mandan pin solo si se pasa', async () => {
+    const f = fetchFalso(respuesta(201, { cliente: ANT }), respuesta(201, { cliente: ANT }), respuesta(200, { cliente: ANT }), respuesta(200, { cliente: ANT }))
+    const api = clientesApi(f)
+    const cuerpo = (i: number) => JSON.parse(String(f.mock.calls[i][1]?.body)) as Record<string, unknown>
+    await api.crear({ nombre: 'Juan Pérez', limiteCentavos: 5_000 })
+    await api.crear({ nombre: 'Juan Pérez', limiteCentavos: 5_000, pin: '1234' })
+    await api.actualizar(7, { nombre: 'Juan Pérez', limiteCentavos: 5_000 })
+    await api.actualizar(7, { nombre: 'Juan Pérez', limiteCentavos: 5_000, pin: '1234' })
+    expect('pin' in cuerpo(0)).toBe(false)
+    expect(cuerpo(1).pin).toBe('1234')
+    expect('pin' in cuerpo(2)).toBe(false)
+    expect(cuerpo(3).pin).toBe('1234')
+  })
+
   it('crear con plazoDias 60 manda plazo_dias 60', async () => {
     const f = fetchFalso(respuesta(201, { cliente: ANT }))
     await clientesApi(f).crear({ nombre: 'Juan Pérez', limiteCentavos: 0, plazoDias: 60 })
