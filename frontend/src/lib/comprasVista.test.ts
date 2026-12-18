@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Compra } from './comprasApi'
 import { compraIdDeRuta, detalleProveedor, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
 
-const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, items: [], ...p })
+const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, pedidoId: null, items: [], ...p })
 
 describe('rangoPeriodoCompras (5.5: Este mes / Mes pasado / Todo)', () => {
   it('este mes: del 1 al último día', () => {

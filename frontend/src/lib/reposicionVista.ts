@@ -145,11 +145,13 @@ export function textoVacio(dias: number): string {
   return dias === 1 ? 'Sin ventas en este día.' : `Sin ventas en estos ${dias} días.`
 }
 
-export type ChipPedidos = 'Todos' | 'Borradores' | 'Enviados'
+export type ChipPedidos = 'Todos' | 'Borradores' | 'Enviados' | 'Recibidos' | 'Anulados'
 
 export function estadoDeChip(chip: ChipPedidos): EstadoPedido | undefined {
   if (chip === 'Borradores') return 'BORRADOR'
   if (chip === 'Enviados') return 'ENVIADO'
+  if (chip === 'Recibidos') return 'RECIBIDO'
+  if (chip === 'Anulados') return 'ANULADO'
   return undefined
 }
 
@@ -195,7 +197,19 @@ export function accionError(codigo: string): AccionError {
   return 'aviso'
 }
 
-export type Subvista = { tipo: 'lista' } | { tipo: 'pedidos' } | { tipo: 'pedido'; id: number }
+export type Subvista =
+  | { tipo: 'lista' }
+  | { tipo: 'pedidos' }
+  | { tipo: 'pedido'; id: number }
+  | { tipo: 'agenda' }
+  | { tipo: 'pagos-cerrados' }
+  | { tipo: 'pedido-nuevo'; proveedorId: number }
+
+function idPositivo(t: string | undefined): number | null {
+  if (t === undefined || !/^\d{1,15}$/.test(t)) return null
+  const n = Number(t)
+  return n > 0 ? n : null
+}
 
 /**
  * Subpágina de `#/compras/reposicion/…` a partir de las partes que siguen a «reposicion»
@@ -203,9 +217,16 @@ export type Subvista = { tipo: 'lista' } | { tipo: 'pedidos' } | { tipo: 'pedido
  */
 export function subvista(partes: readonly string[]): Subvista {
   const p = partes[0] === 'reposicion' ? partes.slice(1) : partes
+  if (p[0] === 'agenda') {
+    if (p[1] === undefined) return { tipo: 'agenda' }
+    return p[1] === 'cerrados' && p[2] === undefined ? { tipo: 'pagos-cerrados' } : { tipo: 'lista' }
+  }
   if (p[0] !== 'pedidos') return { tipo: 'lista' }
   if (p[1] === undefined) return { tipo: 'pedidos' }
-  if (!/^\d{1,15}$/.test(p[1])) return { tipo: 'lista' }
-  const id = Number(p[1])
-  return id > 0 ? { tipo: 'pedido', id } : { tipo: 'lista' }
+  if (p[1] === 'nuevo') {
+    const prov = idPositivo(p[2])
+    return prov === null || p[3] !== undefined ? { tipo: 'lista' } : { tipo: 'pedido-nuevo', proveedorId: prov }
+  }
+  const id = idPositivo(p[1])
+  return id === null ? { tipo: 'lista' } : { tipo: 'pedido', id }
 }

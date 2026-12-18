@@ -45,7 +45,8 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
     expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
     expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
-    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(3)
+    expect(NAV_GESTION.find((i) => i.id === 'compras')?.contador).toBe('pagos')
+    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(4)
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
   })
 

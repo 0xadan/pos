@@ -56,6 +56,7 @@ function compraDe(pedido: Record<string, unknown>): BoletaConfirmada {
   const lineas = pedido.lineas as Record<string, number | string>[]
   return {
     id: 90,
+    pedidoId: (pedido.pedido_id as number | null | undefined) ?? null,
     proveedorId: pedido.proveedor_id as number,
     fecha: pedido.fecha as string,
     numeroComprobante: null,

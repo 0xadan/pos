@@ -229,7 +229,7 @@ function mapearItemPedido(v: unknown): ItemPedido {
   }
 }
 
-function mapearPedido(v: unknown): Pedido {
+export function mapearPedido(v: unknown): Pedido {
   const o = obj(v)
   return {
     id: entero(o.id),

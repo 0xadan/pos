@@ -8,7 +8,7 @@ import RevisionBoleta from './RevisionBoleta.svelte'
 
 const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const lectura = mapearLectura(fixture.lectura)
-const base = { estado: estadoInicial(lectura, '2026-12-18', 'clave'), proveedores: [], descartadas: 0, yaCargada: null, lecturasRestantes: 12, alElegir: () => {}, alEditar: () => {}, alReintentar: () => {} }
+const base = { estado: estadoInicial(lectura, '2026-12-18', 'clave'), reposicionApi: { pedidos: async () => [] }, proveedores: [], descartadas: 0, yaCargada: null, lecturasRestantes: 12, alElegir: () => {}, alEditar: () => {}, alReintentar: () => {} }
 
 describe('RevisionBoleta con vencimiento', () => {
   it('sin venceEn sigue diciendo cuántas lecturas quedan', () => {

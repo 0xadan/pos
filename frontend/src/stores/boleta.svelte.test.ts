@@ -124,6 +124,7 @@ function compraDe(pedido: Pedido, id = 90): BoletaConfirmada {
     fecha: pedido.fecha as string,
     numeroComprobante: (pedido.numero_comprobante as string | null) ?? null,
     totalCentavos: 0,
+    pedidoId: (pedido.pedido_id as number | null | undefined) ?? null,
     items,
     alertasCosto: [],
     avisoFoto: null,
@@ -149,7 +150,7 @@ describe('confirmar la boleta (tanda 3)', () => {
     expect((pedido.lineas as Pedido[]).map((l) => l.producto_id)).toEqual([11, 12])
     expect(pedido.clave_solicitud).toBe(clave)
     expect(pedido.boleta_token).toBe(token)
-    expect(pedido).not.toHaveProperty('pedido_id')
+    expect(pedido.pedido_id).toBeNull()
     expect(compraGuardada.actual).toMatchObject({ id: 90, origen: 'boleta', avisoFoto: null, pesables: [], alertasNoDisponibles: false })
     expect(compraGuardada.actual?.alertasCosto).toEqual([alerta])
     expect(boletaEnCurso.estado).toBeNull()

@@ -6,6 +6,7 @@
   // confirma (tanda 3): un solo pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su
   // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
   // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
   import { onMount, untrack } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
@@ -56,6 +57,7 @@
     categorias: Categoria[]
     boletaApi: ClienteBoleta
     comprasApi: ClienteCompras
+    reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
     etiquetasApi: ClienteEtiquetas
@@ -63,7 +65,7 @@
     /** Subruta `lectura/<id>`: la lectura del asistente que se abre ya en la revisión. */
     lecturaId?: number | null
   }
-  let { proveedores, categorias, boletaApi, comprasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta, lecturaId = null }: Props = $props()
+  let { proveedores, categorias, boletaApi, comprasApi, reposicionApi, productosApi, eanApi, etiquetasApi, alAbrirAlta, lecturaId = null }: Props = $props()
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
@@ -294,6 +296,8 @@
     <RevisionBoleta
       estado={b.estado}
       {proveedores}
+      {reposicionApi}
+      fallaPedido={b.fallaPedido}
       descartadas={b.lectura.descartadas}
       yaCargada={b.lectura.yaCargada}
       lecturasRestantes={b.lectura.lecturasRestantesHoy}

@@ -27,6 +27,8 @@
     { id: 'Todos', texto: 'Todos' },
     { id: 'Borradores', texto: 'Borradores' },
     { id: 'Enviados', texto: 'Enviados' },
+    { id: 'Recibidos', texto: 'Recibidos' },
+    { id: 'Anulados', texto: 'Anulados' },
   ]
   const COLUMNAS = 'grid-cols-[7.5em_minmax(0,1fr)_6.25em_8em_9em_5em]'
 
@@ -105,7 +107,7 @@
       <span role="cell" class="celda-gestion text-right tabular-nums">{p.cantidadItems}</span>
       <span role="cell" class="celda-gestion truncate">{p.usuarioNombre}</span>
       <span role="cell" class="celda-gestion">
-        {#if p.estado === 'ENVIADO'}<Insignia tono="exito" texto="✓ Enviado" />{:else if p.estado === 'BORRADOR'}<Insignia tono="neutra" texto="Borrador" />{:else}<Insignia tono="neutra" texto={p.estado === 'RECIBIDO' ? 'Recibido' : 'Anulado'} />{/if}
+        {#if p.estado === 'ENVIADO'}<Insignia tono="exito" texto="✓ Enviado" />{:else if p.estado === 'BORRADOR'}<Insignia tono="neutra" texto="Borrador" />{:else}{#if p.estado === 'RECIBIDO'}<Insignia tono="exito" texto="✓ Recibido" />{:else}<Insignia tono="neutra" texto="Anulado" />{/if}{/if}
       </span>
       <span role="cell" class="celda-gestion text-right">
         <button
