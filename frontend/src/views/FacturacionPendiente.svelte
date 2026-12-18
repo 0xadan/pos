@@ -235,7 +235,7 @@
   const MOTIVO_LEER_RECEPTOR: MotivoPin = { para: 'Para ver', que: 'los datos del cliente' }
 </script>
 
-<CabeceraGestion titulo="Facturación pendiente">
+<CabeceraGestion titulo="Facturación pendiente" subtitulo={DESCRIPCION_PENDIENTES}>
   {#snippet acciones()}
     <button
       type="button"
@@ -248,7 +248,7 @@
     </button>
   {/snippet}
 </CabeceraGestion>
-<p class="nota-gestion m-0 shrink-0" data-testid="aviso-pv">{DESCRIPCION_PENDIENTES} {AVISO_PUNTO_VENTA}</p>
+<p class="nota-gestion m-0 shrink-0" data-testid="aviso-pv">{AVISO_PUNTO_VENTA}</p>
 
 {#if aviso}
   <AvisoGestion tono={aviso.error ? 'error' : 'exito'} texto={aviso.texto} testid="aviso-pendientes" onCerrar={() => (aviso = null)} />

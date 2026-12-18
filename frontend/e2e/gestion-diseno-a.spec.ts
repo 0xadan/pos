@@ -88,7 +88,7 @@ test.describe('gestión, carril A: Productos', () => {
     await chips.getByRole('radio', { name: 'Pesables' }).click()
     await expect(page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })).toBeVisible()
     await expect(page.getByTestId('producto-fila').filter({ hasText: YERBA.nombre })).toHaveCount(0)
-    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await total(page, '?tipo=PESABLE&texto=DisA'))} productos?$`))
+    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await page.getByTestId('producto-fila').count())} productos?$`)) // T-DIS-17: con texto busca como la caja; el contador es lo que se ve
 
     await chips.getByRole('radio', { name: 'Todos' }).click()
     await filaYerba.click()

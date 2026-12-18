@@ -19,7 +19,7 @@ export const MOTIVO_MAX = 200
 export const TIPO_NOTA_CREDITO_C = 13
 export const AVISO_MOTIVO = 'No pongas el DNI ni el CUIT en el motivo.'
 export const DESCRIPCION_PENDIENTES =
-  'Facturas que todavía no tienen CAE. Las ventas ya están cobradas; esto es solo el comprobante.'
+  'Facturas de pagos digitales que ARCA todavía no aprobó. La venta ya está cobrada: falta el comprobante. Si está vacía, está todo bien.'
 export const AVISO_PUNTO_VENTA = 'Antes de cambiar el punto de venta, resolvé la facturación pendiente.'
 
 const MOTIVOS: Record<MotivoComprobante, string> = {
