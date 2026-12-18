@@ -92,3 +92,34 @@ func TestJuzgar_PrioridadDobleYCuitDistinto(t *testing.T) {
 		t.Errorf("mismo CUIT: %+v; quiero rechazado", inc)
 	}
 }
+
+// RF-89 HU-12 @PC-5 (T-PC5-08, tanda 0): el estado de las NC de una devolución; si hay varias, gana la peor.
+func TestEstadoNCDevolucion(t *testing.T) {
+	ahora := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	hace := func(h int) string { return ahora.Add(-time.Duration(h) * time.Hour).Format("2006-01-02T15:04:05.000Z") }
+	conCAE := ComprobanteConc{TipoCbte: 13, Estado: "FacturadaCAE", CAE: "123", Creado: hace(100)}
+	pend := func(h int) ComprobanteConc {
+		return ComprobanteConc{TipoCbte: 13, Estado: "PendienteCAE", Creado: hace(h)}
+	}
+	rech := ComprobanteConc{TipoCbte: 13, Estado: "RechazadaARCA", Creado: hace(1)}
+	casos := []struct {
+		nombre string
+		ncs    []ComprobanteConc
+		quiero string
+	}{
+		{"sin NC", nil, ""},
+		{"con CAE", []ComprobanteConc{conCAE}, "con_cae"},
+		{"pendiente de 23 h", []ComprobanteConc{pend(23)}, "en_tramite"},
+		{"pendiente de 24 h justas", []ComprobanteConc{pend(24)}, "en_tramite"},
+		{"pendiente de 25 h", []ComprobanteConc{pend(25)}, "trabada"},
+		{"rechazada", []ComprobanteConc{rech}, "trabada"},
+		{"con CAE y rechazada", []ComprobanteConc{conCAE, rech}, "trabada"},
+		{"con CAE y pendiente reciente", []ComprobanteConc{conCAE, pend(2)}, "en_tramite"},
+		{"pendiente reciente y vencida", []ComprobanteConc{pend(2), pend(30)}, "trabada"},
+	}
+	for _, c := range casos {
+		if got := estadoNCDevolucion(c.ncs, ahora); got != c.quiero {
+			t.Errorf("%s: %q; quiero %q", c.nombre, got, c.quiero)
+		}
+	}
+}

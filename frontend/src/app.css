@@ -309,6 +309,12 @@ textarea {
   :is(.boton-primario, .boton-peligro, .boton-secundario, .boton-peligro-claro):disabled {
     opacity: 0.6;
   }
+  /* «Imprimir» apagado de los carteles: crema con texto tinta-3, sin lavar (lienzo CartelCargando). */
+  .boton-primario.boton-crema:disabled {
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-3);
+    opacity: 1;
+  }
   /* Rótulo de campo: 13/700 mayúsculas, espaciado .05em, 6 px sobre el campo. */
   .etiqueta-campo {
     display: block;
@@ -374,10 +380,10 @@ textarea {
     white-space: nowrap;
     transition: background-color 120ms;
   }
-  /* Primario: negro, 700, sin borde (uno por pantalla, el último). */
+  /* Primario: verde `marca` (Almacén), 700, sin borde (uno por pantalla, el último). */
   .boton-gestion-primario {
     border: 0;
-    background: var(--color-tinta);
+    background: var(--color-marca);
     color: #fff;
     font-weight: 700;
   }
@@ -435,7 +441,7 @@ textarea {
     border-color: var(--color-borde-fuerte);
   }
   .boton-gestion-primario:hover:not(:disabled) {
-    background: #000;
+    background: var(--color-marca-oscuro);
   }
   .boton-gestion-cobrar:hover:not(:disabled) {
     background: var(--color-cobrar-oscuro);

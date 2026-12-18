@@ -30,11 +30,14 @@
 
   let {
     teclaReimprimir = 'P',
+    ventaInicial,
     onDevolucionRegistrada,
     onEnviandoChange,
     onCerrar,
   }: {
     teclaReimprimir?: string
+    /** RF-89: la Conciliación pide esta venta; arranca con ese día y la deja elegida. Sin la prop no cambia nada. */
+    ventaInicial?: { ventaId: number; dia: string }
     onDevolucionRegistrada?: (res: ResultadoDevolucion) => void
     onEnviandoChange?: (enviando: boolean) => void
     onCerrar: () => void
@@ -49,8 +52,10 @@
   let dialogo: HTMLDivElement | undefined = $state()
   let campoBuscar: HTMLInputElement | undefined = $state()
 
-  let desde = $state(hoy)
-  let hasta = $state(hoy)
+  // svelte-ignore state_referenced_locally
+  let desde = $state(ventaInicial?.dia ?? hoy)
+  // svelte-ignore state_referenced_locally
+  let hasta = $state(ventaInicial?.dia ?? hoy)
   let reimprimiendo = false
   let filtro = $state('')
   let ventas = $state<VentaResumen[]>([])
@@ -357,7 +362,10 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoBuscar?.focus()
-    void cargarLista()
+    void cargarLista().then(() => {
+      // La venta pedida que no aparece (otro día o inexistente) deja Alt+T sin elegir, sin error.
+      if (ventaInicial && ventas.some((v) => v.id === ventaInicial.ventaId)) void seleccionarVenta(ventaInicial.ventaId)
+    })
     return () => {
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CobroRecibido } from './cobrosRecibidos'
 import {
   accionFacturacionGlobal,
+  cobroPedido,
   contarARevisar,
   fechaCortaBA,
   filtrarCobrosVista,
@@ -132,5 +133,19 @@ describe('textoCambioParcial', () => {
     expect(textoCambioParcial('reanudar', ['A', 'B'], ['C'], 'Falló.')).toBe(
       'Se reanudó la facturación de 2 de 3 cuentas (A y B). Quedó sin reanudar: C. Falló.',
     )
+  })
+})
+
+// T-PC5-08 tanda 2 (HU-12): `#/cobros-recibidos/<id>`.
+describe('cobroPedido', () => {
+  it('da el id o null', () => {
+    expect(cobroPedido(['17'])).toBe(17)
+    expect(cobroPedido([])).toBeNull()
+    expect(cobroPedido(['0'])).toBeNull()
+    expect(cobroPedido(['-3'])).toBeNull()
+    expect(cobroPedido(['1.5'])).toBeNull()
+    expect(cobroPedido(['abc'])).toBeNull()
+    expect(cobroPedido(['07'])).toBeNull()
+    expect(cobroPedido([''])).toBeNull()
   })
 })

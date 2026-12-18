@@ -3,7 +3,18 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { hoyLocal } from './fecha'
-import { fechaEnAR, PERIODOS_MES, PERIODOS_RAPIDOS, periodoElegido, periodoElegidoMes, rangoDe, rangoMes, restarDias, rotuloPeriodo } from './periodo'
+import {
+  fechaEnAR,
+  PERIODOS_CON_MES,
+  PERIODOS_MES,
+  PERIODOS_RAPIDOS,
+  periodoElegido,
+  periodoElegidoMes,
+  rangoDe,
+  rangoMes,
+  restarDias,
+  rotuloPeriodo,
+} from './periodo'
 
 describe('fechaEnAR', () => {
   it('usa la hora de Buenos Aires (UTC−3), no la de la máquina', () => {
@@ -118,5 +129,25 @@ describe('períodos por mes (RF-51)', () => {
 
   it('lo de los días no cambia', () => {
     expect(periodoElegido('2026-12-17', '2026-12-17', '2026-12-17')).toBe('hoy')
+  })
+})
+
+// T-PC5-06 tanda 1: «Este mes» opcional (solo Rentabilidad).
+describe('Este mes (T-PC5-06)', () => {
+  it('rangoDe(mes) va del día 1 del mes a hoy', () => {
+    expect(rangoDe('mes', '2026-12-17')).toEqual({ desde: '2026-12-01', hasta: '2026-12-17' })
+    expect(rangoDe('mes', '2027-01-01')).toEqual({ desde: '2027-01-01', hasta: '2027-01-01' })
+  })
+  it('el rango del 1 al 17 es «otro» por defecto y «mes» con PERIODOS_CON_MES', () => {
+    expect(periodoElegido('2026-12-01', '2026-12-17', '2026-12-17')).toBe('otro')
+    expect(periodoElegido('2026-12-01', '2026-12-17', '2026-12-17', PERIODOS_CON_MES)).toBe('mes')
+  })
+  it('el día 1 «Hoy» gana sobre «Este mes»', () => {
+    expect(periodoElegido('2026-12-01', '2026-12-01', '2026-12-01', PERIODOS_CON_MES)).toBe('hoy')
+  })
+  it('las listas y el rótulo', () => {
+    expect(PERIODOS_RAPIDOS).toHaveLength(3)
+    expect(PERIODOS_CON_MES.map((p) => p.nombre)).toEqual(['Hoy', 'Ayer', 'Esta semana', 'Este mes'])
+    expect(rotuloPeriodo('mes')).toBe('este mes')
   })
 })

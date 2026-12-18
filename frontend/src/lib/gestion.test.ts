@@ -18,30 +18,36 @@ import {
 } from './gestion'
 
 describe('NAV_GESTION', () => {
-  it('orden del lienzo, con los contadores de Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
+  // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
+  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
     expect(NAV_GESTION.map((i) => i.texto)).toEqual([
       'Productos',
+      'Ofertas',
       'Clientes',
       'Compras',
       'Cobros recibidos',
       'Facturación pendiente',
+      'Conciliación',
       'Configuración',
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
       '#/productos',
+      '#/ofertas',
       '#/clientes',
       '#/compras',
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
+      '#/conciliacion',
       '#/configuracion',
     ])
     expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
     expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
-    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(2)
+    expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
+    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(3)
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
   })
 
-  it('reconoce las seis pantallas de gestión y nada más', () => {
+  it('reconoce las siete pantallas de gestión y nada más', () => {
     for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
   })
@@ -87,6 +93,11 @@ describe('hashAlVolver (Esc)', () => {
     expect(hashAlVolver('clientes', ['7'])).toBe('#/clientes')
     expect(hashAlVolver('productos', [])).toBe('#/')
     expect(hashAlVolver('cobros-recibidos', [])).toBe('#/')
+  })
+  it('Conciliación: el mes de la ruta no es una subpantalla, siempre vuelve a la caja (T-PC5-08)', () => {
+    expect(hashAlVolver('conciliacion', ['2026-11'])).toBe('#/')
+    expect(hashAlVolver('conciliacion', ['2026-11', '20123456789'])).toBe('#/')
+    expect(hashAlVolver('conciliacion', [])).toBe('#/')
   })
   it('las secciones de Configuración no son subpantallas: vuelve a la caja', () => {
     expect(hashAlVolver('configuracion', ['impresora'])).toBe('#/')

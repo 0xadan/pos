@@ -5,7 +5,7 @@
   import { untrack } from 'svelte'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
-  import { UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
+  import { MENSAJE_DIAS_MAS_VENDIDOS, UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearDiasMasVendidos, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
   import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
@@ -43,6 +43,7 @@
     pendiente_cae_alerta_horas: 'Aviso de CAE pendiente (horas)',
     cert_arca_alerta_dias: 'Aviso de vencimiento del certificado (días)',
     fiado_plazo_dias: 'Plazo de pago del fiado (días)',
+    busqueda: 'Búsqueda tolerante',
   }
 
   const filas = $derived(flags.catalogo.filter((f) => !f.clave.startsWith('impresion_')))
@@ -62,6 +63,7 @@
     const v = flags.valores
     const mas = v.mas_usados as { cantidad: number; dias: number }
     const terminales = Array.isArray(v.terminales) ? (v.terminales as string[]) : ['manual']
+    const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       fiado_enabled: v.fiado_enabled as boolean,
       agrupar_escaneos: v.agrupar_escaneos as boolean,
@@ -73,6 +75,8 @@
       umbral: String(v.lector_umbral_ms),
       cantidad: String(mas.cantidad),
       dias: String(mas.dias),
+      busqueda_tolerante: busq.tolerante,
+      busqueda_dias: String(busq.dias_mas_vendidos),
       plazo: v.fiado_plazo_dias === undefined ? '' : String(v.fiado_plazo_dias),
     }
   }
@@ -82,6 +86,8 @@
   let error = $state('')
   // T-PC4-07 (RF-86, ConfigOpcionesPlazo): el error de rango va bajo su campo, no arriba.
   let errorPlazo = $state('')
+  // T-PC5-11 (RF-87, ConfigOpcionesBusquedaError): el error de rango va bajo su campo.
+  let errorBusqueda = $state('')
 
   function enteroDe(t: string): number | null {
     return /^\d{1,6}$/.test(t.trim()) ? Number(t.trim()) : null
@@ -91,6 +97,7 @@
     estado = ''
     error = ''
     errorPlazo = ''
+    errorBusqueda = ''
     const redondeo = parsearCentavos(b.redondeo)
     // El rango se exige solo si se cambia, igual que en el backend.
     const guardado = inicial().umbral
@@ -118,6 +125,11 @@
       errorPlazo = MENSAJE_PLAZO
       return
     }
+    const diasBusqueda = editables.has('busqueda') ? parsearDiasMasVendidos(b.busqueda_dias) : null
+    if (editables.has('busqueda') && diasBusqueda === null) {
+      errorBusqueda = MENSAJE_DIAS_MAS_VENDIDOS
+      return
+    }
     const terminalesBase = Array.isArray(flags.valores.terminales)
       ? (flags.valores.terminales as string[]).filter((t) => t !== 'mp_point')
       : ['manual']
@@ -135,6 +147,7 @@
         lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
         ...(plazo !== null && plazo.ok ? { fiado_plazo_dias: plazo.valor } : {}),
+        ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       })
       if (estado !== '') b = inicial()
     } catch (e) {
@@ -210,6 +223,26 @@
           </CampoGestion>
         </div>
       {/if}
+      {#if editables.has('busqueda')}
+        <div data-testid="flag-busqueda_dias">
+          <CampoGestion etiqueta="Búsqueda: más vendidos (días)" para="flag-busqueda-dias" error={errorBusqueda || undefined}>
+            <input
+              id="flag-busqueda-dias"
+              class="campo-gestion h-[2.8235em]"
+              inputmode="numeric"
+              autocomplete="off"
+              value={b.busqueda_dias}
+              oninput={(ev) => {
+                b.busqueda_dias = ev.currentTarget.value
+                errorBusqueda = ''
+              }}
+              aria-invalid={errorBusqueda ? 'true' : undefined}
+              aria-describedby={errorBusqueda ? 'flag-busqueda-dias-error' : undefined}
+              data-clave="busqueda"
+            />
+          </CampoGestion>
+        </div>
+      {/if}
     </div>
     <div class="grid grid-cols-3 items-start gap-[0.25em]">
       {@render casilla('fiado_enabled')}
@@ -220,6 +253,12 @@
         <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-terminales">
           <input type="checkbox" class={CASILLA} bind:checked={b.terminales_mp_point} />
           {NOMBRES.terminales}: Mercado Pago Point
+        </label>
+      {/if}
+      {#if editables.has('busqueda')}
+        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-busqueda">
+          <input type="checkbox" class={CASILLA} bind:checked={b.busqueda_tolerante} />
+          {NOMBRES.busqueda}
         </label>
       {/if}
     </div>

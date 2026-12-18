@@ -6,6 +6,7 @@
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
 import type { ResultadoExportacionPLU } from './balanza'
+import { fotoUrlPropia } from './fotoUrl'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 
@@ -29,13 +30,15 @@ export interface Producto {
   createdAt: string
   updatedAt: string
   deletedAt: string | null
+  /** Ruta propia de la foto (RF-56) o null si no tiene. */
+  fotoUrl: string | null
   /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
   codigoPrincipal?: string | null
 }
 
 export type DatosProducto = Omit<
   Producto,
-  'id' | 'costoReal' | 'precioActualizadoEn' | 'activo' | 'createdAt' | 'updatedAt' | 'deletedAt'
+  'id' | 'costoReal' | 'precioActualizadoEn' | 'activo' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'fotoUrl'
 >
 
 export interface FiltroProductos {
@@ -210,6 +213,7 @@ function mapearProducto(v: unknown): Producto {
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
     deletedAt: textoONulo(o.deleted_at),
+    fotoUrl: fotoUrlPropia(o.foto_url),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
   }
 }

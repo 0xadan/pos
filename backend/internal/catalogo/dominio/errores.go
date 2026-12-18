@@ -49,6 +49,9 @@ var (
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}
+	// Categoría de un sinónimo (T-PC5-11, textos aprobados por el Dueño el 2026-12-16).
+	ErrCategoriaDeBaja   = &Error{CodigoPadreInactivo, "Esa categoría está dada de baja."}
+	ErrCategoriaNoExiste = &Error{CodigoNoExiste, "Esa categoría ya no existe."}
 )
 
 // Stock opcional (T-PC6-04, RF-19, RN-05).

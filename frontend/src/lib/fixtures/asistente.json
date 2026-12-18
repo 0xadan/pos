@@ -1,0 +1,486 @@
+{
+  "estado": {
+    "disponible": true,
+    "motivo": null,
+    "modelo": "gemini-3.5-flash-lite",
+    "cupo_diario": 30,
+    "usados_hoy": 4,
+    "max_pasos": 6,
+    "plazo_segundos": 90,
+    "ocupado": false,
+    "herramientas": [
+      {
+        "nombre": "productos_mas_vendidos",
+        "descripcion": "Ranking de productos"
+      },
+      {
+        "nombre": "armar_cartel",
+        "descripcion": "Borrador de cartel"
+      }
+    ]
+  },
+  "masVendidos": {
+    "conversacion_id": 7,
+    "pedido": {
+      "id": 13,
+      "texto": "¿Qué fue lo más vendido esta semana?",
+      "created_at": "2026-12-17T13:42:10.000Z"
+    },
+    "respuesta": {
+      "id": 14,
+      "texto": "Lo más vendido del 11/12 al 17/12: 1. Coca-Cola 2,25 L, 48 u., $72.000; 2. Yerba Mate Playadito 1 kg, 15 u., $67.500.",
+      "estado": "RESPONDIDO",
+      "created_at": "2026-12-17T13:42:12.000Z"
+    },
+    "pasos": [
+      {
+        "id": 1,
+        "numero": 1,
+        "herramienta": "productos_mas_vendidos",
+        "argumentos": {
+          "dias": 7,
+          "limite": 5
+        },
+        "estado": "OK",
+        "resultado": {
+          "desde": "2026-12-11",
+          "hasta": "2026-12-17",
+          "productos": [
+            {
+              "producto_id": 1,
+              "producto": "Coca-Cola 2,25 L",
+              "cantidad_milesimas": 48000,
+              "cantidad": "48 u.",
+              "monto_centavos": 7200000,
+              "monto": "$72.000"
+            },
+            {
+              "producto_id": 2,
+              "producto": "Yerba Mate Playadito 1 kg",
+              "cantidad_milesimas": 15000,
+              "cantidad": "15 u.",
+              "monto_centavos": 6750000,
+              "monto": "$67.500"
+            },
+            {
+              "producto_id": 3,
+              "producto": "Jamón cocido",
+              "cantidad_milesimas": 5250,
+              "cantidad": "5,250 kg",
+              "monto_centavos": 6300000,
+              "monto": "$63.000"
+            },
+            {
+              "producto_id": 4,
+              "producto": "Cerveza Quilmes lata 473 ml",
+              "cantidad_milesimas": 66000,
+              "cantidad": "66 u.",
+              "monto_centavos": 4620000,
+              "monto": "$46.200"
+            },
+            {
+              "producto_id": 5,
+              "producto": "Leche La Serenísima 1 L",
+              "cantidad_milesimas": 40000,
+              "cantidad": "40 u.",
+              "monto_centavos": 4400000,
+              "monto": "$44.000"
+            }
+          ]
+        },
+        "filas": 5,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      }
+    ],
+    "cupo": {
+      "usados": 5,
+      "total": 30
+    },
+    "adjunto": null,
+    "borradores": []
+  },
+  "cortadoPasos": {
+    "conversacion_id": 7,
+    "pedido": {
+      "id": 13,
+      "texto": "¿Qué fue lo más vendido esta semana?",
+      "created_at": "2026-12-17T13:42:10.000Z"
+    },
+    "respuesta": {
+      "id": 14,
+      "texto": "Corté la consulta: necesitaba más de 6 pasos. Probá con una pregunta más concreta.",
+      "estado": "CORTADO_PASOS",
+      "created_at": "2026-12-17T13:42:12.000Z"
+    },
+    "pasos": [
+      {
+        "id": 1,
+        "numero": 1,
+        "herramienta": "ventas_resumen",
+        "argumentos": {
+          "desde": "2026-12-10",
+          "hasta": "2026-12-16"
+        },
+        "estado": "OK",
+        "resultado": {
+          "ventas": "$1.250,50",
+          "ventas_centavos": 125050
+        },
+        "filas": 1,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      {
+        "id": 2,
+        "numero": 2,
+        "herramienta": "productos_mas_vendidos",
+        "argumentos": {
+          "dias": 7,
+          "limite": 10
+        },
+        "estado": "OK",
+        "resultado": {
+          "desde": "2026-12-11",
+          "hasta": "2026-12-17",
+          "productos": [
+            {
+              "producto_id": 1,
+              "producto": "Coca-Cola 2,25 L",
+              "cantidad_milesimas": 48000,
+              "cantidad": "48 u.",
+              "monto_centavos": 7200000,
+              "monto": "$72.000"
+            },
+            {
+              "producto_id": 2,
+              "producto": "Yerba Mate Playadito 1 kg",
+              "cantidad_milesimas": 15000,
+              "cantidad": "15 u.",
+              "monto_centavos": 6750000,
+              "monto": "$67.500"
+            },
+            {
+              "producto_id": 3,
+              "producto": "Jamón cocido",
+              "cantidad_milesimas": 5250,
+              "cantidad": "5,250 kg",
+              "monto_centavos": 6300000,
+              "monto": "$63.000"
+            },
+            {
+              "producto_id": 4,
+              "producto": "Cerveza Quilmes lata 473 ml",
+              "cantidad_milesimas": 66000,
+              "cantidad": "66 u.",
+              "monto_centavos": 4620000,
+              "monto": "$46.200"
+            },
+            {
+              "producto_id": 5,
+              "producto": "Leche La Serenísima 1 L",
+              "cantidad_milesimas": 40000,
+              "cantidad": "40 u.",
+              "monto_centavos": 4400000,
+              "monto": "$44.000"
+            }
+          ]
+        },
+        "filas": 5,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      {
+        "id": 3,
+        "numero": 3,
+        "herramienta": "rentabilidad",
+        "argumentos": {
+          "desde": "2026-12-01",
+          "hasta": "2026-12-17"
+        },
+        "estado": "OK",
+        "resultado": {
+          "productos": []
+        },
+        "filas": 0,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      {
+        "id": 4,
+        "numero": 4,
+        "herramienta": "compras_resumen",
+        "argumentos": {
+          "desde": "2026-12-01",
+          "hasta": "2026-12-17"
+        },
+        "estado": "OK",
+        "resultado": {
+          "proveedores": []
+        },
+        "filas": 0,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      {
+        "id": 5,
+        "numero": 5,
+        "herramienta": "cambiar_precio",
+        "argumentos": {
+          "producto": "aceite"
+        },
+        "estado": "RECHAZADA",
+        "resultado": null,
+        "filas": 0,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      {
+        "id": 6,
+        "numero": 6,
+        "herramienta": "buscar_producto",
+        "argumentos": {},
+        "estado": "ARGUMENTOS_INVALIDOS",
+        "resultado": null,
+        "filas": 0,
+        "recortado": false,
+        "created_at": "2026-12-17T13:42:10.000Z"
+      }
+    ],
+    "cupo": {
+      "usados": 5,
+      "total": 30
+    },
+    "adjunto": null,
+    "borradores": []
+  },
+  "porEstado": {
+    "SIN_CONEXION": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.",
+        "estado": "SIN_CONEXION",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "CLAVE_RECHAZADA": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "La IA rechazó la clave. Revisala en Configuración.",
+        "estado": "CLAVE_RECHAZADA",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "RESPUESTA_INVALIDA": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "La IA contestó algo que no se entendió. Probá de nuevo.",
+        "estado": "RESPUESTA_INVALIDA",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "CORTADO_PASOS": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "Corté la consulta: necesitaba más de 6 pasos. Probá con una pregunta más concreta.",
+        "estado": "CORTADO_PASOS",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "CORTADO_TIEMPO": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "La consulta tardó más de 90 segundos y la corté. Probá de nuevo.",
+        "estado": "CORTADO_TIEMPO",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    },
+    "CANCELADO": {
+      "conversacion_id": 7,
+      "pedido": {
+        "id": 13,
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "created_at": "2026-12-17T13:42:10.000Z"
+      },
+      "respuesta": {
+        "id": 14,
+        "texto": "Cancelaste la consulta.",
+        "estado": "CANCELADO",
+        "created_at": "2026-12-17T13:42:12.000Z"
+      },
+      "pasos": [],
+      "cupo": {
+        "usados": 5,
+        "total": 30
+      },
+      "adjunto": null,
+      "borradores": []
+    }
+  },
+  "conversaciones": {
+    "conversaciones": [
+      {
+        "id": 7,
+        "created_at": "2026-12-17T13:42:10.000Z",
+        "primera_pregunta": "¿Qué fue lo más vendido esta semana?",
+        "mensajes": 2,
+        "ultimo_estado": "RESPONDIDO"
+      },
+      {
+        "id": 6,
+        "created_at": "2026-12-16T22:15:00.000Z",
+        "primera_pregunta": "¿Cuánto vendí ayer?",
+        "mensajes": 2,
+        "ultimo_estado": "RESPONDIDO"
+      }
+    ],
+    "siguiente_antes_de_id": 6
+  },
+  "conversacion": {
+    "id": 7,
+    "created_at": "2026-12-17T13:42:10.000Z",
+    "mensajes": [
+      {
+        "id": 13,
+        "rol": "DUENO",
+        "texto": "¿Qué fue lo más vendido esta semana?",
+        "estado": null,
+        "created_at": "2026-12-17T13:42:10.000Z",
+        "pasos": []
+      },
+      {
+        "id": 14,
+        "rol": "ASISTENTE",
+        "texto": "Lo más vendido del 11/12 al 17/12: 1. Coca-Cola 2,25 L, 48 u., $72.000.",
+        "estado": "RESPONDIDO",
+        "created_at": "2026-12-17T13:42:12.000Z",
+        "pasos": [
+          {
+            "id": 1,
+            "numero": 1,
+            "herramienta": "productos_mas_vendidos",
+            "argumentos": {
+              "dias": 7,
+              "limite": 5
+            },
+            "estado": "OK",
+            "resultado": {
+              "desde": "2026-12-11",
+              "hasta": "2026-12-17",
+              "productos": [
+                {
+                  "producto_id": 1,
+                  "producto": "Coca-Cola 2,25 L",
+                  "cantidad_milesimas": 48000,
+                  "cantidad": "48 u.",
+                  "monto_centavos": 7200000,
+                  "monto": "$72.000"
+                },
+                {
+                  "producto_id": 2,
+                  "producto": "Yerba Mate Playadito 1 kg",
+                  "cantidad_milesimas": 15000,
+                  "cantidad": "15 u.",
+                  "monto_centavos": 6750000,
+                  "monto": "$67.500"
+                },
+                {
+                  "producto_id": 3,
+                  "producto": "Jamón cocido",
+                  "cantidad_milesimas": 5250,
+                  "cantidad": "5,250 kg",
+                  "monto_centavos": 6300000,
+                  "monto": "$63.000"
+                },
+                {
+                  "producto_id": 4,
+                  "producto": "Cerveza Quilmes lata 473 ml",
+                  "cantidad_milesimas": 66000,
+                  "cantidad": "66 u.",
+                  "monto_centavos": 4620000,
+                  "monto": "$46.200"
+                },
+                {
+                  "producto_id": 5,
+                  "producto": "Leche La Serenísima 1 L",
+                  "cantidad_milesimas": 40000,
+                  "cantidad": "40 u.",
+                  "monto_centavos": 4400000,
+                  "monto": "$44.000"
+                }
+              ]
+            },
+            "filas": 5,
+            "recortado": false,
+            "created_at": "2026-12-17T13:42:10.000Z"
+          }
+        ]
+      }
+    ]
+  }
+}

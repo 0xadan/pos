@@ -1,0 +1,336 @@
+// T-PC5-10 tanda 3 (RF-82, RN-24, HU-23, CP-55): la máquina de estados del Asistente con cliente y reloj falsos.
+import { describe, expect, it, vi } from 'vitest'
+import { ErrorApi } from './api'
+import { MOTIVOS_NO_DISPONIBLE } from './asistente'
+import type { ClienteAsistente, EstadoAsistente, RespuestaMensaje } from './asistenteApi'
+import { crearClienteAsistente } from './asistenteApi'
+import { crearAsistente, PERIODO_SONDEO_MS, type EstadoVista } from './asistenteVista'
+import datos from './fixtures/asistente.json'
+import type { Api } from './api'
+
+const estadoOk = (o: Partial<EstadoAsistente> = {}): EstadoAsistente => ({ disponible: true, motivo: null, modelo: 'm', cupoDiario: 30, usadosHoy: 4, maxPasos: 6, plazoSegundos: 90, ocupado: false, ...o })
+const mapear = async <T>(x: unknown, f: (c: ReturnType<typeof crearClienteAsistente>) => Promise<T>): Promise<T> =>
+  f(crearClienteAsistente({ pedir: vi.fn().mockResolvedValue(x) } as unknown as Api))
+const respuesta = (x: unknown = datos.masVendidos) => mapear<RespuestaMensaje>(x, (c) => c.enviar(null, 'x'))
+const pagina = (x: unknown = datos.conversaciones) => mapear(x, (c) => c.conversaciones())
+const conv = (x: unknown = datos.conversacion) => mapear(x, (c) => c.conversacion(7))
+const err = (codigo: string, msg = 'mensaje', estado = 409) => new ErrorApi(codigo, msg, estado)
+
+function armar(c: Partial<Record<keyof ClienteAsistente, unknown>> = {}) {
+  const cliente = {
+    estado: vi.fn().mockResolvedValue(estadoOk()),
+    enviar: vi.fn(),
+    cancelar: vi.fn().mockResolvedValue(undefined),
+    conversaciones: vi.fn(async () => pagina()),
+    conversacion: vi.fn(async () => conv()),
+    ...c,
+  } as unknown as ClienteAsistente & { [K in keyof ClienteAsistente]: ReturnType<typeof vi.fn> }
+  let ultimo!: EstadoVista
+  const historia: EstadoVista[] = []
+  // Reloj falso: cada espera queda pendiente hasta que la pruebas la libere (o se corte).
+  const esperas: Array<() => void> = []
+  const esperar = vi.fn((_ms: number, signal: AbortSignal) => new Promise<void>((r) => {
+    esperas.push(r)
+    signal.addEventListener('abort', () => r(), { once: true })
+  }))
+  const a = crearAsistente({ cliente, alCambiar: (e) => { ultimo = e; historia.push(e) }, esperar })
+  return { a, cliente, esperar, liberar: () => esperas.splice(0).forEach((r) => r()), estado: () => ultimo, historia }
+}
+const asentar = () => new Promise((r) => setTimeout(r, 0))
+
+describe('entrada', () => {
+  it('pide estado e historial en paralelo y queda en «vacio» con el cupo', async () => {
+    const x = armar()
+    const p = x.a.iniciar()
+    expect(x.estado().fase).toBe('cargando')
+    await p
+    expect(x.cliente.estado).toHaveBeenCalledTimes(1)
+    expect(x.cliente.conversaciones).toHaveBeenCalledTimes(1)
+    expect(x.estado().fase).toBe('vacio')
+    expect(x.estado().cupo).toEqual({ usados: 4, total: 30 })
+    expect(x.estado().historial).toHaveLength(2)
+    expect(x.estado().siguienteAntesDeId).toBe(6)
+  })
+
+  it('cada motivo de «no se puede usar» con el texto del contrato y el historial visible', async () => {
+    for (const motivo of ['desactivado', 'ia_desactivada', 'sin_clave', 'clave_danada'] as const) {
+      const x = armar({ estado: vi.fn().mockResolvedValue(estadoOk({ disponible: false, motivo })) })
+      await x.a.iniciar()
+      expect(x.estado().fase).toBe('nodisponible')
+      expect(x.estado().noDisponible).toEqual({ motivo, texto: MOTIVOS_NO_DISPONIBLE[motivo] })
+      expect(x.estado().historial).toHaveLength(2)
+    }
+  })
+
+  it('Dueño sin verificar: panel sin historial', async () => {
+    const f = vi.fn().mockRejectedValue(err('dueno_sin_verificar', 'Entrá como Dueño con tu PIN para usar el asistente.', 403))
+    const x = armar({ estado: f, conversaciones: f })
+    await x.a.iniciar()
+    expect(x.estado().fase).toBe('nodisponible')
+    expect(x.estado().noDisponible?.motivo).toBe('sin_verificar')
+    expect(x.estado().historial).toEqual([])
+  })
+
+  it('ocupado al abrir: «respondiendo», sondea cada 2 s y al bajar recarga y elige la nueva', async () => {
+    const est = vi.fn()
+      .mockResolvedValueOnce(estadoOk({ ocupado: true }))
+      .mockResolvedValueOnce(estadoOk({ ocupado: true }))
+      .mockResolvedValueOnce(estadoOk({ ocupado: false, usadosHoy: 5 }))
+    const hist = vi.fn()
+      .mockResolvedValueOnce(await pagina({ conversaciones: [], siguiente_antes_de_id: null }))
+      .mockResolvedValue(await pagina())
+    const x = armar({ estado: est, conversaciones: hist })
+    await x.a.iniciar()
+    expect(x.estado().fase).toBe('respondiendo')
+    expect(x.esperar.mock.calls[0][0]).toBe(PERIODO_SONDEO_MS)
+    x.liberar(); await asentar()
+    expect(x.estado().fase).toBe('respondiendo')
+    x.liberar(); await asentar(); await asentar()
+    expect(x.estado().fase).toBe('respuesta')
+    expect(x.cliente.conversacion).toHaveBeenCalledWith(7)
+    expect(x.estado().cupo).toEqual({ usados: 5, total: 30 })
+  })
+})
+
+describe('escribir y enviar', () => {
+  it('«escribiendo» con texto, ejemplo llena el campo sin enviar, Enviar vacío no hace nada', async () => {
+    const x = armar()
+    await x.a.iniciar()
+    await x.a.enviar()
+    expect(x.cliente.enviar).not.toHaveBeenCalled()
+    x.a.usarEjemplo('¿Cuánto vendí ayer?')
+    expect(x.estado().fase).toBe('escribiendo')
+    expect(x.estado().texto).toBe('¿Cuánto vendí ayer?')
+    expect(x.cliente.enviar).not.toHaveBeenCalled()
+  })
+
+  it('el campo se corta a 1000 letras', async () => {
+    const x = armar()
+    await x.a.iniciar()
+    x.a.escribir('a'.repeat(1200))
+    expect(x.estado().texto).toHaveLength(1000)
+  })
+
+  it('RESPONDIDO: agrega pregunta y respuesta con pasos, cupo, limpia el campo, recarga el historial y elige la conversación', async () => {
+    const x = armar({ enviar: vi.fn(async () => respuesta()) })
+    await x.a.iniciar()
+    x.a.escribir('  ¿Qué fue lo más vendido esta semana? ')
+    const p = x.a.enviar()
+    expect(x.estado().fase).toBe('respondiendo')
+    expect(x.estado().pendiente).toBe('¿Qué fue lo más vendido esta semana?')
+    await p
+    expect(x.cliente.enviar).toHaveBeenCalledWith(null, '¿Qué fue lo más vendido esta semana?')
+    const e = x.estado()
+    expect(e.fase).toBe('respuesta')
+    expect(e.mensajes.map((m) => m.rol)).toEqual(['DUENO', 'ASISTENTE'])
+    expect(e.mensajes[1]!.pasos[0]!.herramienta).toBe('productos_mas_vendidos')
+    expect(e.cupo).toEqual({ usados: 5, total: 30 })
+    expect(e.texto).toBe('')
+    expect(e.elegida).toBe(7)
+    expect(x.cliente.conversaciones).toHaveBeenCalledTimes(2)
+  })
+
+  it('doble envío imposible mientras responde', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    const p = x.a.enviar()
+    await x.a.enviar()
+    expect(x.cliente.enviar).toHaveBeenCalledTimes(1)
+    cerrar(await respuesta())
+    await p
+  })
+
+  it('seguir una conversación elegida manda su id', async () => {
+    const x = armar({ enviar: vi.fn(async () => respuesta()) })
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    x.a.escribir('otra')
+    await x.a.enviar()
+    expect(x.cliente.enviar).toHaveBeenCalledWith(7, 'otra')
+  })
+
+  it('estados que no son RESPONDIDO: pregunta, aviso con el texto del backend, pasos y la pregunta vuelve al campo', async () => {
+    for (const estado of Object.keys(datos.porEstado) as Array<keyof typeof datos.porEstado>) {
+      const x = armar({ enviar: vi.fn(async () => respuesta(datos.porEstado[estado])) })
+      await x.a.iniciar()
+      x.a.escribir('¿Qué fue lo más vendido esta semana?')
+      await x.a.enviar()
+      const e = x.estado()
+      expect(e.fase).toBe('aviso')
+      expect(e.aviso?.texto).toBe(datos.porEstado[estado].respuesta.texto)
+      expect(e.texto).toBe('¿Qué fue lo más vendido esta semana?')
+      expect(e.mensajes.map((m) => m.rol)).toEqual(['DUENO'])
+      expect(e.cupo).toEqual({ usados: 5, total: 30 })
+    }
+  })
+
+  it('un corte por pasos muestra los 6 pasos hechos', async () => {
+    const x = armar({ enviar: vi.fn(async () => respuesta(datos.cortadoPasos)) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    await x.a.enviar()
+    const p = x.estado().mensajes.find((m) => m.rol === 'PASOS')!
+    expect(p.pasos).toHaveLength(6)
+    expect(x.estado().aviso?.tono).toBe('ambar')
+  })
+
+  it('CANCELADO es una nota neutra', async () => {
+    const x = armar({ enviar: vi.fn(async () => respuesta(datos.porEstado.CANCELADO)) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    await x.a.enviar()
+    expect(x.estado().aviso).toEqual({ tono: 'neutro', texto: 'Cancelaste la consulta.' })
+  })
+})
+
+describe('errores del POST', () => {
+  async function fallar(e: unknown) {
+    const x = armar({ enviar: vi.fn().mockRejectedValue(e) })
+    await x.a.iniciar()
+    x.a.escribir('mi pregunta')
+    await x.a.enviar()
+    return x
+  }
+  it('datos_invalidos: aviso rojo, borde rojo y la pregunta sigue en el campo', async () => {
+    const x = await fallar(err('datos_invalidos', 'Escribí la consulta (hasta 1000 letras).', 400))
+    expect(x.estado()).toMatchObject({ fase: 'aviso', bordeRojo: true, texto: 'mi pregunta', pendiente: null })
+    expect(x.estado().aviso?.tono).toBe('rojo')
+    x.a.escribir('mi pregunta 2')
+    expect(x.estado().bordeRojo).toBe(false)
+  })
+  it('cupo_agotado: aviso ámbar, cupo cerrado y no se puede volver a enviar', async () => {
+    const x = await fallar(err('cupo_agotado', 'Llegaste al tope de 30 consultas de hoy. Mañana se renueva.', 429))
+    expect(x.estado()).toMatchObject({ cupoCerrado: true, texto: 'mi pregunta' })
+    expect(x.estado().aviso?.tono).toBe('ambar')
+    await x.a.enviar()
+    expect(x.cliente.enviar).toHaveBeenCalledTimes(1)
+  })
+  it('asistente_ocupado: pasa a «respondiendo» y sondea', async () => {
+    const x = await fallar(err('asistente_ocupado'))
+    expect(x.estado().fase).toBe('respondiendo')
+    expect(x.esperar).toHaveBeenCalled()
+  })
+  it('los 409 de disponibilidad pasan a «no se puede usar»', async () => {
+    for (const [codigo, motivo] of [['asistente_desactivado', 'desactivado'], ['ia_desactivada', 'ia_desactivada'], ['ia_sin_clave', 'sin_clave']] as const) {
+      const x = await fallar(err(codigo, 'texto'))
+      expect(x.estado().fase).toBe('nodisponible')
+      expect(x.estado().noDisponible?.motivo).toBe(motivo)
+    }
+  })
+  it('sin conexión de red: aviso ámbar con el texto del contrato', async () => {
+    const x = await fallar(new ErrorApi('sin_conexion', 'Sin conexión con el sistema.', 0))
+    expect(x.estado().aviso).toEqual({ tono: 'ambar', texto: 'No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.' })
+    expect(x.estado().texto).toBe('mi pregunta')
+  })
+  it('una respuesta fuera de contrato: «Algo falló»', async () => {
+    const x = await fallar(new Error('rota'))
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: 'Algo falló. Probá de nuevo.' })
+  })
+})
+
+describe('cancelar y cerrar', () => {
+  it('Cancelar llama a /cancelar; el resultado llega por el POST pendiente (CANCELADO)', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    const p = x.a.enviar()
+    await x.a.cancelar()
+    expect(x.cliente.cancelar).toHaveBeenCalledTimes(1)
+    expect(x.estado().fase).toBe('respondiendo')
+    cerrar(await respuesta(datos.porEstado.CANCELADO))
+    await p
+    expect(x.estado().aviso?.tono).toBe('neutro')
+  })
+  it('sin_consulta_en_curso se ignora y se relee el estado', async () => {
+    const x = armar({ cancelar: vi.fn().mockRejectedValue(err('sin_consulta_en_curso')), estado: vi.fn().mockResolvedValue(estadoOk({ ocupado: true })) })
+    await x.a.iniciar() // ocupado → respondiendo
+    await x.a.cancelar()
+    expect(x.cliente.estado.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(x.estado().aviso).toBeNull()
+  })
+  it('cancelar fuera de «respondiendo» no hace nada', async () => {
+    const x = armar()
+    await x.a.iniciar()
+    await x.a.cancelar()
+    expect(x.cliente.cancelar).not.toHaveBeenCalled()
+  })
+  it('cerrar durante el POST no cancela ni pisa el estado; la respuesta tardía se descarta', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    const p = x.a.enviar()
+    const n = x.historia.length
+    x.a.destruir()
+    cerrar(await respuesta())
+    await p
+    expect(x.cliente.cancelar).not.toHaveBeenCalled()
+    expect(x.historia).toHaveLength(n)
+  })
+  it('cerrar corta el sondeo', async () => {
+    const x = armar({ estado: vi.fn().mockResolvedValue(estadoOk({ ocupado: true })) })
+    await x.a.iniciar()
+    x.a.destruir()
+    await asentar()
+    expect(x.cliente.estado).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('historial y conversaciones', () => {
+  it('«Cargar más» pide antes_de_id, agrega sin duplicar y borra el cursor al terminar', async () => {
+    const sig = await pagina({ conversaciones: [datos.conversaciones.conversaciones[1], { id: 5, created_at: '2026-12-15T10:00:00.000Z', primera_pregunta: 'vieja', mensajes: 2, ultimo_estado: 'RESPONDIDO' }], siguiente_antes_de_id: null })
+    const hist = vi.fn().mockResolvedValueOnce(await pagina()).mockResolvedValueOnce(sig)
+    const x = armar({ conversaciones: hist })
+    await x.a.iniciar()
+    await x.a.cargarMas()
+    expect(hist).toHaveBeenLastCalledWith(6)
+    expect(x.estado().historial.map((c) => c.id)).toEqual([7, 6, 5])
+    expect(x.estado().siguienteAntesDeId).toBeNull()
+    await x.a.cargarMas()
+    expect(hist).toHaveBeenCalledTimes(2)
+  })
+  it('elegir una fila pide la conversación y «Nueva consulta» la limpia', async () => {
+    const x = armar()
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    expect(x.estado().elegida).toBe(7)
+    expect(x.estado().mensajes).toHaveLength(2)
+    expect(x.estado().fase).toBe('respuesta')
+    x.a.nuevaConsulta()
+    expect(x.estado()).toMatchObject({ elegida: null, mensajes: [], fase: 'vacio' })
+  })
+  it('404 conversacion_no_existe: aviso rojo y se saca de la lista', async () => {
+    const x = armar({ conversacion: vi.fn().mockRejectedValue(err('conversacion_no_existe', 'No encontré esa conversación.', 404)) })
+    await x.a.iniciar()
+    await x.a.elegir(7)
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: 'No encontré esa conversación.' })
+    expect(x.estado().historial.map((c) => c.id)).toEqual([6])
+    expect(x.estado().elegida).toBeNull()
+  })
+  it('carrera: una respuesta vieja de conversacion/{id} no pisa a la última elegida', async () => {
+    const lentas: Record<number, (c: Awaited<ReturnType<typeof conv>>) => void> = {}
+    const x = armar({ conversacion: vi.fn((id: number) => new Promise((r) => { lentas[id] = r as never })) })
+    await x.a.iniciar()
+    const p1 = x.a.elegir(7)
+    const p2 = x.a.elegir(6)
+    const otra = await conv({ ...datos.conversacion, id: 6, mensajes: [datos.conversacion.mensajes[0]] })
+    lentas[6]!(otra)
+    await p2
+    lentas[7]!(await conv())
+    await p1
+    expect(x.estado().elegida).toBe(6)
+    expect(x.estado().mensajes).toHaveLength(1)
+  })
+  it('no se cambia de conversación mientras responde', async () => {
+    const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>(() => {})) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    void x.a.enviar()
+    await x.a.elegir(7)
+    x.a.nuevaConsulta()
+    expect(x.cliente.conversacion).not.toHaveBeenCalled()
+  })
+})

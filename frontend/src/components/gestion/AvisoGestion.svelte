@@ -12,11 +12,17 @@
     tono: TonoAviso
     texto: string
     titulo?: string
+    /** Resto del mensaje en peso normal, después del `texto` en negrita (aviso de un renglón). */
+    resto?: string
     accion?: Snippet
     onCerrar?: () => void
     testid?: string
+    /** `data-testid` del texto solo (sin el símbolo), para afirmar el mensaje tal cual. */
+    testidTexto?: string
+    /** Sin círculo con el símbolo (barra «N elegidas» de Ofertas, lienzo OfertasSeleccion): relleno 4 4 4 16. */
+    sinIcono?: boolean
   }
-  let { tono, texto, titulo, accion, onCerrar, testid }: Props = $props()
+  let { tono, texto, titulo, resto, accion, onCerrar, testid, testidTexto, sinIcono = false }: Props = $props()
 
   const CLASE: Record<TonoAviso, string> = {
     info: 'border-info-borde bg-info-fondo text-info-texto',
@@ -29,14 +35,15 @@
 </script>
 
 <div
-  class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border leading-[normal] {titulo ? 'px-[1em] py-[0.875em]' : 'min-h-[3.25em] py-[0.1875em] pr-[0.5em] pl-[0.75em]'} {CLASE[tono]}"
+  class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border leading-[normal] {titulo ? 'px-[1em] py-[0.875em]' : sinIcono ? 'min-h-[3.25em] py-[0.1875em] pr-[0.1875em] pl-[1em]' : 'min-h-[3.25em] py-[0.1875em] pr-[0.5em] pl-[0.75em]'} {CLASE[tono]}"
   role={tono === 'error' ? 'alert' : 'status'}
   data-testid={testid}
   data-tono={tono}
 >
-  <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full font-black text-white {CIRCULO[tono]}">{SIMBOLO[tono]}</span>
+  {#if !sinIcono}<span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full font-black text-white {CIRCULO[tono]}">{SIMBOLO[tono]}</span>{/if}
   <div class="min-w-0 flex-1">
-    {#if titulo}<div class="font-bold">{titulo}</div><div class="text-[0.875em]">{texto}</div>{:else}<b class="text-[0.9375em] font-bold">{texto}</b>{/if}
+    <!-- eslint-disable-next-line svelte/no-useless-mustaches -->
+    {#if titulo}<div class="font-bold">{titulo}</div><div class="text-[0.875em]">{texto}</div>{:else if resto}<span class="text-[0.9375em]"><b class="font-bold" data-testid={testidTexto}>{texto}</b>{' '}{resto}</span>{:else}<b class="text-[0.9375em] font-bold" data-testid={testidTexto}>{texto}</b>{/if}
   </div>
   {#if accion}{@render accion()}{/if}
   {#if onCerrar}

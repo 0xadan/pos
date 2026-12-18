@@ -15,6 +15,9 @@ type RevisionCosto struct {
 	CostoNuevo    dinero.Centavos
 	// SubaPB es la suba truncada en puntos básicos; nil si no hay base (anterior 0) o no subió.
 	SubaPB *dinero.PuntosBasicos
+	// VariacionPB es la variación con signo, truncada hacia cero; 0 si no cambia y
+	// nil si el anterior o el nuevo es 0 (o hay desborde).
+	VariacionPB *dinero.PuntosBasicos
 	// VariacionGrande: |nuevo−anterior| supera el umbral en cualquier sentido.
 	VariacionGrande bool
 	// FactorSospechoso: el costo se multiplicó o dividió por 10 o más (miles o unidad mal leídos).
@@ -43,6 +46,10 @@ func RevisarCosto(anterior, nuevo dinero.Centavos, umbralPB dinero.PuntosBasicos
 	}
 	if anterior > 0 && nuevo > 0 {
 		dif := new(big.Int).Sub(big.NewInt(int64(nuevo)), big.NewInt(int64(anterior)))
+		if v, err := dinero.MultiplicarDividirHaciaCero(int64(nuevo-anterior), diezMilPB, int64(anterior)); err == nil {
+			pb := dinero.PuntosBasicos(v)
+			r.VariacionPB = &pb
+		}
 		if dif.Sign() > 0 {
 			if v, err := dinero.MultiplicarDividirHaciaCero(int64(nuevo-anterior), diezMilPB, int64(anterior)); err == nil {
 				pb := dinero.PuntosBasicos(v)

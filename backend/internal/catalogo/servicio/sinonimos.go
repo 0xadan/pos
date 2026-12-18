@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -115,11 +116,14 @@ func (s *Servicio) CrearSinonimo(ctx context.Context, d dominio.DatosSinonimo) (
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if d.Tipo == dominio.SinonimoCategoria {
 			c, err := s.repo.LeerCategoria(ctx, tx, d.CategoriaID)
+			if errors.Is(err, dominio.ErrNoExiste) {
+				return dominio.ErrCategoriaNoExiste
+			}
 			if err != nil {
 				return err
 			}
 			if !c.Activo {
-				return dominio.ErrPadreInactivo
+				return dominio.ErrCategoriaDeBaja
 			}
 		}
 		id, err := s.repo.InsertarSinonimo(ctx, tx, d, s.ahora())

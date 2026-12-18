@@ -48,7 +48,7 @@ func unaPalabra(texto, campo string) (string, error) {
 		return "", DatosInvalidos("Falta " + campo + ".")
 	}
 	if strings.Contains(n, " ") {
-		return "", DatosInvalidos("Va una sola palabra en " + campo + ".")
+		return "", DatosInvalidos("Va una sola palabra.")
 	}
 	if utf8.RuneCountInString(n) > MaxPalabraSinonimo {
 		return "", DatosInvalidos("Es muy larga la palabra de " + campo + " (hasta 50 letras).")

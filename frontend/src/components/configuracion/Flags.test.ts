@@ -9,6 +9,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import Flags from './Flags.svelte'
+import { parsearDiasMasVendidos } from '../../lib/configuracionVista'
 import type { Configuracion, FlagCatalogo } from '../../lib/configuracionApi'
 
 const VALORES = {
@@ -22,6 +23,7 @@ const VALORES = {
   lector_umbral_ms: 50,
   mas_usados: { cantidad: 16, dias: 7 },
   fiado_plazo_dias: 30,
+  busqueda: { tolerante: true, dias_mas_vendidos: 30 },
 }
 
 function flags(editables: string[], valores: Record<string, unknown> = VALORES): Configuracion['flags'] {
@@ -61,5 +63,32 @@ describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
   it('arranca sin el error de rango', () => {
     const h = html(flags(['fiado_plazo_dias']))
     expect(h).not.toContain('flag-plazo-fiado-error')
+  })
+})
+
+describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
+  it('muestra el campo de días con el valor guardado y la casilla marcada', () => {
+    const h = html(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: true, dias_mas_vendidos: 45 } }))
+    expect(h).toContain('Búsqueda: más vendidos (días)')
+    expect(h.match(/<input[^>]*id="flag-busqueda-dias"[^>]*>/)![0]).toContain('value="45"')
+    const casilla = h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)
+    expect(casilla![0]).toContain('Búsqueda tolerante')
+    expect(casilla![0]).toContain('checked')
+  })
+
+  it('la casilla sale sin marcar si está apagada', () => {
+    const h = html(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: false, dias_mas_vendidos: 30 } }))
+    expect(h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)![0]).not.toContain('checked')
+  })
+
+  it('no dibuja nada si no es editable', () => {
+    const h = html(flags(['fiado_enabled']))
+    expect(h).not.toContain('flag-busqueda-dias')
+  })
+
+  it('rango 1 a 365, solo enteros', () => {
+    for (const [t, v] of [['1', 1], ['365', 365], [' 30 ', 30], ['0', null], ['366', null], ['', null], ['1,5', null], ['-3', null], ['abc', null]] as const) {
+      expect(parsearDiasMasVendidos(t), t).toBe(v)
+    }
   })
 })

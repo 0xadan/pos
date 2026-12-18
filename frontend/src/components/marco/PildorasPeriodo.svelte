@@ -7,6 +7,7 @@
   import {
     periodoElegido,
     periodoElegidoMes,
+    PERIODOS_CON_MES,
     PERIODOS_MES,
     PERIODOS_RAPIDOS,
     rangoDe,
@@ -25,11 +26,31 @@
     hoy?: string
     /** 'dias' (Hoy / Ayer / Esta semana, por defecto) o 'meses' (Este mes / Mes pasado, Mermas y consumo). */
     variante?: 'dias' | 'meses'
+    /** Suma «Este mes» (solo Rentabilidad, T-PC5-06). */
+    conMes?: boolean
+    /** Error del rango (400 del backend): «✕ …» bajo los campos, que quedan con borde de error. */
+    error?: string
+    /** Ancho de los campos Desde/Hasta (clase literal de Tailwind); sin esto, el de siempre (Rentabilidad: 158 px). */
+    anchoFecha?: string
   }
-  let { id, desde = $bindable(), hasta = $bindable(), onCambio, hoy = hoyLocal(), variante = 'dias' }: Props = $props()
+  let {
+    id,
+    desde = $bindable(),
+    hasta = $bindable(),
+    onCambio,
+    hoy = hoyLocal(),
+    variante = 'dias',
+    conMes = false,
+    error = '',
+    anchoFecha = '',
+  }: Props = $props()
 
-  const opciones = $derived<readonly { id: string; nombre: string }[]>(variante === 'meses' ? PERIODOS_MES : PERIODOS_RAPIDOS)
-  const elegido = $derived<string>(variante === 'meses' ? periodoElegidoMes(desde, hasta, hoy) : periodoElegido(desde, hasta, hoy))
+  const opciones = $derived<readonly { id: string; nombre: string }[]>(
+    variante === 'meses' ? PERIODOS_MES : conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS,
+  )
+  const elegido = $derived<string>(
+    variante === 'meses' ? periodoElegidoMes(desde, hasta, hoy) : periodoElegido(desde, hasta, hoy, conMes ? PERIODOS_CON_MES : PERIODOS_RAPIDOS),
+  )
   // «Otro rango» abierto a mano, o porque el rango no es ninguna píldora.
   let rangoAbierto = $state(false)
   const verRango = $derived(rangoAbierto || elegido === 'otro')
@@ -43,10 +64,12 @@
     onCambio?.()
   }
 
-  const claseFecha =
-    'h-[3em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em] text-[1em] text-tinta'
+  const claseFecha = $derived(
+    `h-[3em] ${anchoFecha} rounded-[0.625em] border bg-white px-[0.75em] text-[1em] text-tinta ${error ? 'border-2 border-error' : 'border-borde-fuerte'}`,
+  )
 </script>
 
+<div class="flex flex-col gap-[0.375em]">
 <div class="flex flex-wrap items-end gap-[0.5em]" data-testid="{id}-periodo">
   <Pildoras
     {opciones}
@@ -68,12 +91,16 @@
     <div class="flex items-end gap-[0.5em]">
       <div>
         <label class="etiqueta-campo" for="{id}-desde">Desde</label>
-        <input id="{id}-desde" data-periodo type="date" class={claseFecha} bind:value={desde} onchange={onCambio} />
+        <input id="{id}-desde" data-periodo type="date" class={claseFecha} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} bind:value={desde} onchange={onCambio} />
       </div>
       <div>
         <label class="etiqueta-campo" for="{id}-hasta">Hasta</label>
-        <input id="{id}-hasta" data-periodo type="date" class={claseFecha} bind:value={hasta} onchange={onCambio} />
+        <input id="{id}-hasta" data-periodo type="date" class={claseFecha} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} bind:value={hasta} onchange={onCambio} />
       </div>
     </div>
+  {/if}
+</div>
+  {#if error}
+    <div id="{id}-error" role="alert" class="text-[0.875em] font-semibold text-error" data-testid="{id}-error">✕ {error}</div>
   {/if}
 </div>

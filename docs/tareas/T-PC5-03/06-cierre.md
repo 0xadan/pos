@@ -34,3 +34,23 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Aprobación
 - Dueño delegado aprobó (2026-12-15, Parada 2) · Commit: el de cierre en tarea/T-PC5-03
+
+
+---
+# Cierre de la pantalla (modo frontend, 2026-12-17)
+
+## Qué se hizo
+- Pantalla de carteles: modal «Cartel» (Dónde va · Modelo · Copias / Por hoja · Destacar), moldes de Góndola, Mostrador, Estante, Vidriera (A4 de 1, 2 o 4) y Fiambrería, lote «Imprimir carteles», «Lista de ofertas» de la cabecera, «Cartel» en la fila y la ficha, «Imprimir cartel» tras guardar. Letra Liberation 2.1.5 (OFL) incluida.
+- Backend: se retira `cartel.pdf`; `Partes.productos[]` suma precio normal e importe (en Go).
+- Propuesta 0052: el Dueño eligió B (sin «Lista de ofertas» de las elegidas).
+
+## Quedan para el Dueño (sin decidir por él)
+- Orden de los modelos (dibujo: Precio gigante primero, Fiambrería primera en un combo; app: el que manda el backend), formato de importes con centavos y «Válido del…» en los moldes, «−» apagado con 1 copia, tira de precio para el estante de almacén.
+- [Persona]: la primera impresión real en la TM-T20II.
+
+## Mensaje de commit
+```text
+T-PC5-03: pantalla de carteles de ofertas (cierre)
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+```
