@@ -161,7 +161,7 @@ function mapearLinea(v: unknown): LineaLeida {
   }
 }
 
-function mapearLectura(v: unknown): Lectura {
+export function mapearLectura(v: unknown): Lectura {
   const o = obj(v)
   const ya = o.ya_cargada === null ? null : { compraId: entero(obj(o.ya_cargada).compra_id) }
   return {

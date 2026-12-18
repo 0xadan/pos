@@ -19,6 +19,7 @@
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import type { FichaProveedor } from '../../lib/proveedores'
   import {
+    abrirLectura,
     boletaEnCurso,
     cerrarAvisoGuardar,
     confirmarBoleta,
@@ -51,8 +52,10 @@
     eanApi: ClienteEAN
     etiquetasApi: ClienteEtiquetas
     alAbrirAlta: () => void
+    /** Subruta `lectura/<id>`: la lectura del asistente que se abre ya en la revisión. */
+    lecturaId?: number | null
   }
-  let { proveedores, categorias, boletaApi, comprasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta }: Props = $props()
+  let { proveedores, categorias, boletaApi, comprasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta, lecturaId = null }: Props = $props()
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
@@ -77,6 +80,11 @@
   onMount(() => {
     // El bloqueo de un tope o de una IA apagada dura «hasta salir de la pantalla».
     limpiarErrorDeLectura()
+  })
+
+  // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.
+  $effect(() => {
+    if (lecturaId !== null) void abrirLectura(boletaApi, lecturaId)
   })
 
   // La compra ya se guardó: se navega a ella (si la pantalla no estaba, se ve al volver).
@@ -201,6 +209,10 @@
 {#if b.error !== null && clase !== null && !b.leyendo}
   <AvisoGestion tono={clase.tono} texto={b.error.mensaje} testid="boleta-aviso" onCerrar={bloqueado ? undefined : () => (b.error = null)}>
     {#snippet accion()}
+      {@const cargada = b.error?.compraId}
+      {#if cargada !== undefined}
+        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra-cargada" href={hrefGestion('compras', cargada)}>Ver compra</a>
+      {/if}
       {#if clase.cargarAMano}
         <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-cargar-a-mano" href={hrefGestion('compras', 'nueva')}>Cargar a mano</a>
       {/if}
@@ -247,6 +259,7 @@
       descartadas={b.lectura.descartadas}
       yaCargada={b.lectura.yaCargada}
       lecturasRestantes={b.lectura.lecturasRestantesHoy}
+      venceEn={b.venceEn}
       alElegir={(i) => (eligiendo = i)}
       alEditar={abrirEditar}
       alReintentar={(i) => void reintentarRevision(i, comprasApi)}
