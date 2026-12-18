@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -22,7 +24,7 @@ func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.
 	if err := validarFiltro(f); err != nil {
 		return nil, err
 	}
-	ps, err := s.repo.ListarProductos(ctx, s.base.Lector(), f)
+	ps, err := s.listarProductos(ctx, s.base.Lector(), f)
 	for i := range ps {
 		ps[i] = s.completarStock(ps[i])
 	}
@@ -42,7 +44,7 @@ func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([
 	}
 	var out []ProductoConCodigo
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		ps, err := s.repo.ListarProductos(ctx, q, f)
+		ps, err := s.listarProductos(ctx, q, f)
 		if err != nil {
 			return err
 		}
@@ -71,6 +73,10 @@ func (s *Servicio) ContarProductos(ctx context.Context, f FiltroProductos) (int,
 	if err := validarFiltro(f); err != nil {
 		return 0, err
 	}
+	if strings.TrimSpace(f.Buscar) != "" {
+		ids, err := s.idsBuscados(ctx, s.base.Lector(), f)
+		return len(ids), err
+	}
 	return s.repo.ContarProductos(ctx, s.base.Lector(), f)
 }
 
@@ -80,6 +86,9 @@ func validarFiltro(f FiltroProductos) error {
 	}
 	if f.Limite < 0 {
 		return dominio.DatosInvalidos("El límite no puede ser negativo.")
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(f.Buscar)) > dominio.MaxTextoBusqueda {
+		return dominio.DatosInvalidos("El texto a buscar es muy largo (hasta 100 letras).")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import {
   CHIPS_LISTA,
   codigoDeFila,
   filtroDeChip,
+  filtroDeTexto,
   fechaHistorial,
   precioDeFila,
   rubroDeCategoria,
@@ -44,6 +45,11 @@ describe('chips: Todos / Pesables / Dados de baja (1.5, 1.6)', () => {
     expect(filtroDeChip('todos')).toEqual({ tipo: undefined, incluirBajas: false, soloBajas: false })
     expect(filtroDeChip('pesables')).toEqual({ tipo: 'PESABLE', incluirBajas: false, soloBajas: false })
     expect(filtroDeChip('bajas')).toEqual({ tipo: undefined, incluirBajas: true, soloBajas: true })
+  })
+  // RF-87, T-DIS-20: lo tecleado busca como la caja; lo leído por el lector, por código exacto.
+  it('el texto tecleado va como buscar y el código leído como texto', () => {
+    expect(filtroDeTexto('yrba', false)).toEqual({ buscar: 'yrba' })
+    expect(filtroDeTexto('7790387000123', true)).toEqual({ texto: '7790387000123' })
   })
 })
 

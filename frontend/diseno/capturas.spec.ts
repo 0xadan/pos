@@ -207,9 +207,13 @@ test('03b caja vacia con vuelto', async ({ page }) => {
   await limpiarTicketSiExiste(page)
   await page.reload()
   await esperarConectada(page)
+  // Tras recargar hay que enfocar «Código» y esperar el ítem: si no, la lectura se pierde y Espacio no abre el cobro.
+  await page.getByLabel('Código').focus()
   await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await tecla(page, 'Space')
-  await page.keyboard.press('1')
+  // El cobro abre con Efectivo elegido (T-DIS-05): un dígito escribiría el monto. F8 = billete de $20.000.
+  await page.waitForTimeout(150)
   await page.keyboard.press('F8')
   await page.getByTestId('boton-confirmar-cobro').click()
   await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible({ timeout: 20_000 })

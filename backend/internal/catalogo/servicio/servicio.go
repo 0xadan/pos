@@ -49,7 +49,13 @@ type FiltroProductos struct {
 	// Texto busca en nombre, referencia y marca (contiene) o un código de
 	// barras exacto; Marca es igualdad. Ambos sin distinguir mayúsculas
 	// (ASCII) y sin espacios a los costados. RF-12, RF-13.
-	Texto        string
+	Texto string
+	// Buscar es el texto del buscador de Gestión › Productos (T-DIS-20): decide qué productos coinciden y en qué
+	// orden con el motor de la caja (RF-87: tolerante a errores de tipeo, sinónimos y más vendidos; tipo artículo),
+	// sobre los productos que pasan los demás filtros. Con Buscar, DesdeID es el id de la última fila recibida.
+	Buscar string
+	// IDs limita la lista a esos productos (uso interno de la búsqueda; vacío = sin filtro).
+	IDs          []int64
 	RubroID      int64
 	Marca        string
 	ProveedorID  int64
@@ -115,6 +121,11 @@ type Repositorio interface {
 	ListarProductos(ctx context.Context, q db.Ejecutor, f FiltroProductos) ([]dominio.Producto, error)
 	// ContarProductos cuenta los productos del filtro sin DesdeID ni Limite.
 	ContarProductos(ctx context.Context, q db.Ejecutor, f FiltroProductos) (int, error)
+	// ListarCandidatosLista: lo que la búsqueda mira de cada producto del filtro, sin Buscar, DesdeID ni Limite.
+	ListarCandidatosLista(ctx context.Context, q db.Ejecutor, f FiltroProductos) ([]CandidatoLista, error)
+	// ProductosPorPrefijoBarra: productos con un CODIGO_BARRA que empieza con prefijo (1 a 20 dígitos; si no, vacío);
+	// true si alguno es igual al prefijo.
+	ProductosPorPrefijoBarra(ctx context.Context, q db.Ejecutor, prefijo string) (map[int64]bool, error)
 	// CodigosPrincipales: menor código de unidad o, sin unidad, menor código de pack, por producto (sin N+1).
 	CodigosPrincipales(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]string, error)
 	ContarProductosActivos(ctx context.Context, q db.Ejecutor, categoriaID int64) (int, error)
