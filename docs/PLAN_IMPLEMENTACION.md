@@ -253,7 +253,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
 - [x] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
   *Acepta:* escenario de HU-14.
-- [x] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90). Depende de T-PC6-02.
+- [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90). Depende de T-PC6-02.
   *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
 - [ ] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
   *Acepta:* parte de precio desactualizado de HU-15.
@@ -264,7 +264,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.
 - [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
   *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
-- [x] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
+- [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [ ] **T-PC6-19 Etiqueta automática del producto nuevo.** El alta y el alta rápida encolan la etiqueta con motivo `PRODUCTO_NUEVO` (RF-13, propuesta 0049). Migración nueva. Va antes de T-PC6-08.
   *Acepta:* CP-74.

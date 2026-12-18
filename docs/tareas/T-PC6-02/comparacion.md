@@ -29,3 +29,5 @@ No comparable: `ComprasReposicion` (la spec no simula compras; solo se verificó
 Verificado sin hallazgos: cabeceras y migas de las 5 pantallas, chips de días y de estado, desplegable de proveedor, tabla con filas de grupo (insignias «Borrador» y «Sin teléfono», «Armar pedido» / «Editar pedido»), filas del borrador (72 px, «−»/«+», cantidad, pack, bultos, quitar), columna «Último costo» y total, modales de enviar y descartar (marco, cabecera, pie, textos), pedido enviado (tabla + «Texto enviado»), avisos de error y ámbar (color y texto).
 
 Nota de la spec temporal: se agregó salir del borrador antes de montar la escena siguiente (`borrador36`), porque el guardado pendiente al desmontar caía en la escena nueva.
+
+> Los 4 hallazgos importantes se corrigieron en el commit de cierre de la pantalla; los menores quedan listados arriba.

@@ -20,4 +20,4 @@ RF-18, RF-90, HU-14, CP-70, RN-05, RN-21 citados en las pruebas de `03-implement
 ## Pantalla (F5, 2026-12-18)
 - `make test-frontend`: Vitest 235 archivos / 5582 pruebas, eslint y svelte-check en verde.
 - `make test-e2e` (suite entera, `specs_afectadas` dijo TODAS): 3 partes OK, 280 + 245 + 260 = 785 pasaron.
-- `make lint`: verde. `make test`: la primera corrida terminó en FAIL (no identifiqué el paquete, corrió con la e2e recién terminada); la segunda no mostró ningún FAIL.
+- `make lint`: verde. `make test` completo sobre el cierre: exit 0 (Go 104 paquetes ok, Vitest 235 archivos / 5582, kit de agentes 77). Una corrida previa había fallado sin identificar paquete y no se repitió (dos corridas completas después en verde).
