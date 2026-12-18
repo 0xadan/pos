@@ -189,7 +189,7 @@ export function lineasRevision(b: Borrador): LineaRevision[] | null {
   return b.lineas.map((l) => ({ productoId: l.productoId, costoUnitarioCentavos: l.costoUnitarioCentavos }))
 }
 
-export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores'
+export type PestanaCompras = 'compras' | 'nueva' | 'boleta' | 'proveedores' | 'listas'
 
 export function destinoLectura(e: {
   pestana: PestanaCompras

@@ -1,0 +1,511 @@
+{
+  "_fuente": "Forma exacta de las respuestas de listas de corredores (backend/internal/compras_ia/adaptadores/http/lista.go y catalogo/adaptadores/http/listas.go), RF-17. Las 8 líneas son las del dibujo ListaMotivos (almacen/project).",
+  "lectura": {
+    "lista_token": "tok-lista-0123",
+    "proveedor_id": 7,
+    "formato": "pdf",
+    "lineas": [
+      {
+        "indice": 0,
+        "descripcion": "YERBA PLAYADITO 1KG",
+        "codigo_proveedor": "4512",
+        "precio_texto": "39.600,00",
+        "pack_texto": "x12",
+        "unidad_pack": 12,
+        "precio_costo_centavos": 3960000,
+        "confianza_pb": 9500,
+        "dudosa": false,
+        "tildable": true,
+        "motivos": [],
+        "producto": {
+          "id": 11,
+          "nombre": "Yerba Mate Playadito 1 kg",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 12,
+          "precio_costo_centavos": 3960000,
+          "costo_unitario_centavos": 330000
+        },
+        "revision": {
+          "costo_vigente_centavos": 330000,
+          "variacion_grande": false,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": {
+          "proveedor_id": 3,
+          "proveedor_nombre": "Mayorista Norte",
+          "costo_unitario_centavos": 300000,
+          "vigencia_desde": "2026-12-02"
+        }
+      },
+      {
+        "indice": 1,
+        "descripcion": "COCA COLA 2.25",
+        "codigo_proveedor": "2210",
+        "precio_texto": "9.600,00",
+        "pack_texto": "x8",
+        "unidad_pack": 8,
+        "precio_costo_centavos": 960000,
+        "confianza_pb": 9400,
+        "dudosa": false,
+        "tildable": true,
+        "motivos": [],
+        "producto": {
+          "id": 12,
+          "nombre": "Coca-Cola 2,25 L",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 8,
+          "precio_costo_centavos": 960000,
+          "costo_unitario_centavos": 120000
+        },
+        "revision": {
+          "costo_vigente_centavos": 118000,
+          "variacion_grande": false,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": {
+          "proveedor_id": 3,
+          "proveedor_nombre": "Mayorista Norte",
+          "costo_unitario_centavos": 126000,
+          "vigencia_desde": "2026-12-02"
+        }
+      },
+      {
+        "indice": 2,
+        "descripcion": "ACEITE NATURA 1.5L",
+        "codigo_proveedor": "1870",
+        "precio_texto": "1.650,00",
+        "pack_texto": null,
+        "unidad_pack": null,
+        "precio_costo_centavos": 165000,
+        "confianza_pb": 9000,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "variacion_grande"
+        ],
+        "producto": {
+          "id": 13,
+          "nombre": "Aceite Natura 1,5 L",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 1,
+          "precio_costo_centavos": 165000,
+          "costo_unitario_centavos": 165000
+        },
+        "revision": {
+          "costo_vigente_centavos": 115000,
+          "variacion_grande": true,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": null
+      },
+      {
+        "indice": 3,
+        "descripcion": "FIDEOS MATARAZZO 500",
+        "codigo_proveedor": "5120",
+        "precio_texto": "95O,OO",
+        "pack_texto": "x20",
+        "unidad_pack": 20,
+        "precio_costo_centavos": null,
+        "confianza_pb": 6000,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "sin_costo"
+        ],
+        "producto": {
+          "id": 14,
+          "nombre": "Fideos Matarazzo 500 g",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": null,
+        "revision": {
+          "costo_vigente_centavos": 64000,
+          "variacion_grande": false,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": null
+      },
+      {
+        "indice": 4,
+        "descripcion": "GALLETITAS OREO 118",
+        "codigo_proveedor": "6033",
+        "precio_texto": "9.360,00",
+        "pack_texto": "x12",
+        "unidad_pack": 12,
+        "precio_costo_centavos": 936000,
+        "confianza_pb": 9000,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "ambiguo"
+        ],
+        "producto": null,
+        "candidatos": [
+          {
+            "id": 21,
+            "nombre": "Oreo 118 g"
+          },
+          {
+            "id": 22,
+            "nombre": "Oreo doble 118 g"
+          }
+        ],
+        "propuesta": {
+          "unidades_por_pack": 12,
+          "precio_costo_centavos": 936000,
+          "costo_unitario_centavos": 78000
+        },
+        "revision": null,
+        "mejor_otra_cotizacion": null
+      },
+      {
+        "indice": 5,
+        "descripcion": "QUESO CREMOSO X KG",
+        "codigo_proveedor": "7001",
+        "precio_texto": "24.800,00",
+        "pack_texto": "x4",
+        "unidad_pack": 4,
+        "precio_costo_centavos": 2480000,
+        "confianza_pb": 9100,
+        "dudosa": true,
+        "tildable": false,
+        "motivos": [
+          "pack_invalido"
+        ],
+        "producto": {
+          "id": 15,
+          "nombre": "Queso cremoso",
+          "tipo": "PESABLE",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 4,
+          "precio_costo_centavos": 2480000,
+          "costo_unitario_centavos": 620000
+        },
+        "revision": {
+          "costo_vigente_centavos": 600000,
+          "variacion_grande": false,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": {
+          "proveedor_id": 4,
+          "proveedor_nombre": "Lácteos del Oeste",
+          "costo_unitario_centavos": 620000,
+          "vigencia_desde": "2026-11-28"
+        }
+      },
+      {
+        "indice": 6,
+        "descripcion": "YERBA PLAYADITO 1 KG",
+        "codigo_proveedor": "4512",
+        "precio_texto": "39.600,00",
+        "pack_texto": "x12",
+        "unidad_pack": 12,
+        "precio_costo_centavos": 3960000,
+        "confianza_pb": 9000,
+        "dudosa": true,
+        "tildable": false,
+        "motivos": [
+          "repetido"
+        ],
+        "producto": {
+          "id": 11,
+          "nombre": "Yerba Mate Playadito 1 kg",
+          "tipo": "NORMAL",
+          "categoria_id": 1
+        },
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 12,
+          "precio_costo_centavos": 3960000,
+          "costo_unitario_centavos": 330000
+        },
+        "revision": {
+          "costo_vigente_centavos": 330000,
+          "variacion_grande": false,
+          "factor_sospechoso": false
+        },
+        "mejor_otra_cotizacion": {
+          "proveedor_id": 3,
+          "proveedor_nombre": "Mayorista Norte",
+          "costo_unitario_centavos": 300000,
+          "vigencia_desde": "2026-12-02"
+        }
+      },
+      {
+        "indice": 7,
+        "descripcion": "MERMELADA BC 390",
+        "codigo_proveedor": "8812",
+        "precio_texto": "22.800,00",
+        "pack_texto": "x12",
+        "unidad_pack": 12,
+        "precio_costo_centavos": 2280000,
+        "confianza_pb": 8800,
+        "dudosa": true,
+        "tildable": true,
+        "motivos": [
+          "sin_cruce"
+        ],
+        "producto": null,
+        "candidatos": [],
+        "propuesta": {
+          "unidades_por_pack": 12,
+          "precio_costo_centavos": 2280000,
+          "costo_unitario_centavos": 190000
+        },
+        "revision": null,
+        "mejor_otra_cotizacion": null
+      }
+    ],
+    "descartadas": 0,
+    "ya_cargada": null,
+    "lecturas_restantes_hoy": 27
+  },
+  "comparacion": {
+    "productos": [
+      {
+        "producto_id": 11,
+        "producto_nombre": "Yerba Mate Playadito 1 kg",
+        "producto_tipo": "NORMAL",
+        "costo_actual_centavos": 330000,
+        "costo_actual_real": true,
+        "mejor_proveedor_id": 3,
+        "mejor_costo_unitario_centavos": 300000,
+        "diferencia_max_centavos": 30000,
+        "diferencia_max_pb": 1000,
+        "cantidad_proveedores": 3,
+        "cotizaciones": [
+          {
+            "id": 1,
+            "proveedor_id": 3,
+            "proveedor_nombre": "Mayorista Norte",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 6,
+            "precio_costo_centavos": 1800000,
+            "costo_unitario_centavos": 300000,
+            "vigencia_desde": "2026-12-02",
+            "confianza_pb": 9000,
+            "es_mejor": true
+          },
+          {
+            "id": 2,
+            "proveedor_id": 5,
+            "proveedor_nombre": "Mayorista Centro",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 10,
+            "precio_costo_centavos": 3150000,
+            "costo_unitario_centavos": 315000,
+            "vigencia_desde": "2026-09-14",
+            "confianza_pb": 9000,
+            "es_mejor": false
+          },
+          {
+            "id": 3,
+            "proveedor_id": 2,
+            "proveedor_nombre": "Distribuidora Sur",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 12,
+            "precio_costo_centavos": 3960000,
+            "costo_unitario_centavos": 330000,
+            "vigencia_desde": "2026-12-16",
+            "confianza_pb": 9000,
+            "es_mejor": false
+          }
+        ]
+      },
+      {
+        "producto_id": 12,
+        "producto_nombre": "Coca-Cola 2,25 L",
+        "producto_tipo": "NORMAL",
+        "costo_actual_centavos": 118000,
+        "costo_actual_real": true,
+        "mejor_proveedor_id": 2,
+        "mejor_costo_unitario_centavos": 120000,
+        "diferencia_max_centavos": 6000,
+        "diferencia_max_pb": 500,
+        "cantidad_proveedores": 2,
+        "cotizaciones": [
+          {
+            "id": 4,
+            "proveedor_id": 2,
+            "proveedor_nombre": "Distribuidora Sur",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 8,
+            "precio_costo_centavos": 960000,
+            "costo_unitario_centavos": 120000,
+            "vigencia_desde": "2026-12-16",
+            "confianza_pb": 9000,
+            "es_mejor": true
+          },
+          {
+            "id": 5,
+            "proveedor_id": 3,
+            "proveedor_nombre": "Mayorista Norte",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 6,
+            "precio_costo_centavos": 756000,
+            "costo_unitario_centavos": 126000,
+            "vigencia_desde": "2026-12-02",
+            "confianza_pb": 9000,
+            "es_mejor": false
+          }
+        ]
+      },
+      {
+        "producto_id": 13,
+        "producto_nombre": "Aceite Natura 1,5 L",
+        "producto_tipo": "NORMAL",
+        "costo_actual_centavos": 115000,
+        "costo_actual_real": true,
+        "mejor_proveedor_id": 3,
+        "mejor_costo_unitario_centavos": 119000,
+        "diferencia_max_centavos": 0,
+        "diferencia_max_pb": null,
+        "cantidad_proveedores": 1,
+        "cotizaciones": [
+          {
+            "id": 6,
+            "proveedor_id": 3,
+            "proveedor_nombre": "Mayorista Norte",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 12,
+            "precio_costo_centavos": 1428000,
+            "costo_unitario_centavos": 119000,
+            "vigencia_desde": "2026-12-02",
+            "confianza_pb": 9000,
+            "es_mejor": true
+          }
+        ]
+      },
+      {
+        "producto_id": 15,
+        "producto_nombre": "Queso cremoso",
+        "producto_tipo": "PESABLE",
+        "costo_actual_centavos": 600000,
+        "costo_actual_real": true,
+        "mejor_proveedor_id": 4,
+        "mejor_costo_unitario_centavos": 620000,
+        "diferencia_max_centavos": 74400,
+        "diferencia_max_pb": 1200,
+        "cantidad_proveedores": 2,
+        "cotizaciones": [
+          {
+            "id": 7,
+            "proveedor_id": 4,
+            "proveedor_nombre": "Lácteos del Oeste",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 1,
+            "precio_costo_centavos": 620000,
+            "costo_unitario_centavos": 620000,
+            "vigencia_desde": "2026-11-28",
+            "confianza_pb": 9000,
+            "es_mejor": true
+          },
+          {
+            "id": 8,
+            "proveedor_id": 6,
+            "proveedor_nombre": "Fiambres Don Luis",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 1,
+            "precio_costo_centavos": 694400,
+            "costo_unitario_centavos": 694400,
+            "vigencia_desde": "2026-08-03",
+            "confianza_pb": 9000,
+            "es_mejor": false
+          }
+        ]
+      },
+      {
+        "producto_id": 16,
+        "producto_nombre": "Jamón cocido",
+        "producto_tipo": "PESABLE",
+        "costo_actual_centavos": 950000,
+        "costo_actual_real": false,
+        "mejor_proveedor_id": 6,
+        "mejor_costo_unitario_centavos": 1040000,
+        "diferencia_max_centavos": 0,
+        "diferencia_max_pb": null,
+        "cantidad_proveedores": 1,
+        "cotizaciones": [
+          {
+            "id": 9,
+            "proveedor_id": 6,
+            "proveedor_nombre": "Fiambres Don Luis",
+            "codigo_proveedor": "",
+            "descripcion": "x",
+            "unidades_por_pack": 1,
+            "precio_costo_centavos": 1040000,
+            "costo_unitario_centavos": 1040000,
+            "vigencia_desde": "2026-08-03",
+            "confianza_pb": 9000,
+            "es_mejor": true
+          }
+        ]
+      }
+    ],
+    "hay_mas": false
+  },
+  "carga": {
+    "id": 5,
+    "lista_token": "tok-lista-0123",
+    "proveedor_id": 7,
+    "proveedor_nombre": "Distribuidora Sur",
+    "usuario_id": 1,
+    "vigencia_desde": "2026-12-16",
+    "items_guardados": 2,
+    "created_at": "2026-12-16T15:00:00.000Z",
+    "items": [
+      {
+        "id": 1,
+        "producto_id": 11,
+        "producto_nombre": "Yerba Mate Playadito 1 kg",
+        "producto_tipo": "NORMAL",
+        "codigo_proveedor": "4512",
+        "descripcion": "YERBA PLAYADITO 1KG",
+        "unidades_por_pack": 12,
+        "precio_costo_centavos": 3960000,
+        "costo_unitario_centavos": 330000,
+        "vigencia_desde": "2026-12-16",
+        "confianza_pb": 9500
+      },
+      {
+        "id": 2,
+        "producto_id": 12,
+        "producto_nombre": "Coca-Cola 2,25 L",
+        "producto_tipo": "NORMAL",
+        "codigo_proveedor": "2210",
+        "descripcion": "COCA COLA 2.25",
+        "unidades_por_pack": 8,
+        "precio_costo_centavos": 960000,
+        "costo_unitario_centavos": 120000,
+        "vigencia_desde": "2026-12-16",
+        "confianza_pb": 9400
+      }
+    ],
+    "aviso_archivo": null
+  }
+}

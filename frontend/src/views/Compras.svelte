@@ -8,12 +8,14 @@
   import Proveedores from '../components/compras/Proveedores.svelte'
   import DetalleCompra from '../components/compras/DetalleCompra.svelte'
   import LeerBoleta from '../components/compras/LeerBoleta.svelte'
+  import ListasCorredores from '../components/compras/ListasCorredores.svelte'
   import { mensajeError } from '../components/compras/errores'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
   import { crearClienteBoleta } from '../lib/boletaApi'
   import { crearClienteCompras } from '../lib/comprasApi'
+  import { crearClienteListas } from '../lib/listasApi'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
@@ -29,6 +31,7 @@
 
   const comprasApi = crearClienteCompras(api)
   const boletaApi = crearClienteBoleta(api)
+  const listasApi = crearClienteListas(api)
   const productosApi = crearClienteProductos(api)
   const proveedoresApi = crearClienteProveedores(api)
   const eanApi = crearClienteEAN(api)
@@ -39,7 +42,7 @@
 
   // T-DIS-06: subpantallas con miga (#/compras/nueva, #/compras/proveedores, #/compras/<id>) en vez de pestañas.
   const compraId = $derived(compraIdDeRuta(ruta.partes))
-  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'boleta', 'proveedores'] as const, 'compras'))
+  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'boleta', 'proveedores', 'listas'] as const, 'compras'))
   // Las alertas de la compra recién guardada se conservan mientras se vuelva a ella; con la lista (o cualquier otra
   // subpantalla de Compras) se pierden (AdD 1). Salir a «Cambiar precio» no pasa por acá: no limpia nada.
   $effect(() => {
@@ -136,6 +139,9 @@
     {etiquetasApi}
     alAbrirAlta={() => void cargarListas()}
   />
+{:else if pestana === 'listas'}
+  <!-- #/compras/listas/subir (subir, leer y revisar) llega en la tanda 3 del plan de pantalla; por ahora abre la comparación. -->
+  <ListasCorredores {listasApi} />
 {:else}
   <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
 {/if}

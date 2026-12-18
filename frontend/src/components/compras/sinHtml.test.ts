@@ -11,6 +11,11 @@ describe('components/compras sin {@html} (RN-24)', () => {
     expect(archivos.length).toBeGreaterThan(0)
   })
 
+  // Listas de corredores (T-PC6-01): descripciones y proveedores que vienen de un archivo del Dueño o de la IA. Cada tanda suma sus componentes.
+  it.each(['ListasCorredores.svelte'])('%s existe y se revisa', (f) => {
+    expect(archivos).toContain(f)
+  })
+
   it.each(archivos)('%s no usa {@html', (f) => {
     expect(readFileSync(new URL(f, carpeta), 'utf8')).not.toContain('{@html')
   })
