@@ -153,11 +153,11 @@
               </p>
               {#if elegida && verStock && f.controlaStockEfectivo && f.stockMilesimas !== null}
                 <span
-                  class="shrink-0 rounded-[8px] bg-suave px-[0.6em] py-[0.25em] text-[0.8235em] font-bold tabular-nums text-tinta"
+                  class="ml-auto shrink-0 rounded-[8px] bg-superficie-2 px-[0.6em] py-[0.25em] text-[0.8235em] font-bold tabular-nums text-tinta"
                   data-testid="insignia-stock"
                 >Stock {formatearStock(f.stockMilesimas, f.tipo === 'PESABLE')}</span>
               {/if}
-              <p class="shrink-0 font-bold tabular-nums">{precio(f)}</p>
+              <p class="min-w-[5.75em] shrink-0 text-right font-bold tabular-nums">{precio(f)}</p>
             </li>
           {/each}
         </ul>

@@ -37,7 +37,7 @@
 
   const nuevo = $derived(parsearStockNuevo(flujo.entrada, pesable))
   const puede = $derived(nuevo !== null && !flujo.enviando)
-  const etiquetaBoton = $derived(nuevo === null ? 'Ajustar' : textoAjustarA(nuevo, pesable))
+  const etiquetaBoton = $derived(nuevo === null ? 'Ajustar stock' : textoAjustarA(nuevo, pesable))
   const visible = $derived(flujo.entrada.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
 
   function alEditarStock(ev: Event): void {
@@ -119,7 +119,7 @@
         {#if flujo.errorStock}
           <span id="ajustar-stock-error" class="shrink-0 text-[0.875em] font-semibold text-error-texto" data-testid="ajustar-stock-error">✕ {flujo.errorStock}</span>
         {/if}
-        <label class="{ETIQUETA} mt-[0.25em]" for="ajustar-stock-motivo">Motivo</label>
+        <label class="{ETIQUETA} mt-[0.25em] -mb-[0.4375em]" for="ajustar-stock-motivo">Motivo</label>
         <span class="flex h-[3.5em] shrink-0 items-center rounded-[0.625em] border-2 px-[0.875em] {flujo.errorMotivo ? 'border-error' : 'border-borde-fuerte focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]'}">
           <input
             id="ajustar-stock-motivo"

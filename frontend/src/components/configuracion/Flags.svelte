@@ -253,7 +253,6 @@
     </div>
     <div class="grid grid-cols-3 items-start gap-[0.25em]">
       {@render casilla('fiado_enabled')}
-      {@render casilla('stock_control_global')}
       {@render casilla('ia_module_enabled')}
       {@render casilla('agrupar_escaneos')}
       {@render casilla('mp_integracion_enabled')}
@@ -269,6 +268,7 @@
           {NOMBRES.busqueda}
         </label>
       {/if}
+      {@render casilla('stock_control_global')}
     </div>
   </div>
   {#if soloLectura.length > 0}

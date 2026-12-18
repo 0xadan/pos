@@ -206,7 +206,7 @@
       {/each}
     </div>
     <form
-      class="grid shrink-0 grid-cols-[10.3125em_minmax(0,1fr)_6.25em] items-end gap-[0.875em] border-t border-borde bg-suave px-[1.125em] py-[1em]"
+      class="grid shrink-0 grid-cols-[12.5em_minmax(0,1fr)_6.875em] items-end gap-[0.875em] border-t border-borde bg-suave px-[1.125em] py-[1em]"
       onsubmit={(ev) => void guardarCategoria(ev)}
     >
       <CampoGestion etiqueta="Rubro" para="cat-rubro">
