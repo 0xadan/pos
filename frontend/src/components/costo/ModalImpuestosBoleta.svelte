@@ -87,8 +87,9 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key !== 'Escape' || ev.defaultPrevented) return
+    if (ev.key !== 'Escape') return
     ev.preventDefault()
+    ev.stopImmediatePropagation()
     alCerrar()
   }
 
@@ -99,7 +100,8 @@
   })
 </script>
 
-<svelte:window onkeydown={alTeclear} />
+<!-- Esc en captura: este modal está sobre la compra o la revisión; solo se cierra este. -->
+<svelte:window onkeydowncapture={alTeclear} />
 
 <MarcoModal
   titulo="Impuestos de la boleta"

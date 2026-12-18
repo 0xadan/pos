@@ -1,4 +1,4 @@
-# Implementación — T-PC6-20 (tandas 1 a 3, backend)
+# Implementación — T-PC6-20 (tandas 1 a 4: backend y pantallas)
 
 ## Tanda 1 — dominio
 - `shared/dinero/impuestos.go`: `CostoConImpuestos` / `DesgloseCosto`. Un solo redondeo (final = neto × (10000+iva+otros) / 10000, mitad lejos de cero); IVA redondeado aparte; otros = final − neto − IVA.
@@ -70,4 +70,7 @@ Sin commit. `make test-frontend` en verde (238 archivos, 5509 pruebas; eslint y 
 - Pack: el diseño (BoletaEditarLineaIva) calcula el impuesto sobre el unitario; sigue el plan (Parada 1, punto 4): va sobre el importe del pack y el unitario sale de la división de siempre. El renglón dice «Cada unidad: … · el pack: $… + IVA … = $…».
 - El Cajero no ve Compras (RN-21), así que la franja solo se arma para el Dueño y la e2e comprueba que no aparece.
 - El adelanto de la derecha del modal «Impuestos de la boleta» muestra los 3 primeros productos con su final (sin el desplegable de IVA por fila: el IVA por producto se cambia en la tabla o en «Editar línea»).
+- Archivos que no estaban en el plan: `components/costo/SelectorImpuestos.svelte` (en vez de `SelectorImpuestosCosto`), `ModalCostoImpuestos.svelte` (modal «Costo de …» del Dueño, en lugar de un selector en línea), `ModalImpuestosBoleta.svelte`, `FranjaImpuestos.svelte`, `lib/impuestosBoleta.ts`, `lib/costoImpuestos.ts`. Tocados sin figurar: `LeerBoleta.svelte`, `DetalleCompra.svelte` (aviso de «No se pudo recordar»), `Proveedores.svelte`, `stores/boleta.svelte.ts`, `stores/compra.svelte.ts`, `app.css` (`.boton-modal-52`).
+- Medidas arbitrarias tomadas de los dibujos (sin canon propio): botones de pie de 52 (`.boton-modal-52`), modal de costo 960×540, modal de la boleta 1110×540, «Editar línea» 640 de alto con impuestos, proveedor 680 de alto, píldoras de IVA de 48/44, tarjetas de 56.
+- Revisión ronda 1: el error del proveedor se ubica por origen (`ubicarErrorProveedor`), Esc del modal de la boleta en captura, y una línea sin precio del proveedor no se recalcula en «Falta sumar».
 

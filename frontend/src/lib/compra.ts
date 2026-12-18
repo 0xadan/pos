@@ -171,7 +171,15 @@ export function pedidoCompra(
   }
 }
 
-/** Precio del proveedor de la línea (el tipeado; si falta, el costo guardado, que en «precio final» es el mismo). */
+/** ¿La línea guarda el precio que tipeó la persona? Sin él, en «Falta sumar» no se puede recalcular (el costo es final). */
+export function tienePrecioProveedor(l: LineaBorrador): boolean {
+  return l.precioProveedorCentavos !== undefined
+}
+
+/**
+ * Precio del proveedor de la línea para mostrar y para «precio final» (ahí el costo guardado es el mismo). Nunca se usa
+ * para calcular impuestos de una línea que no lo tiene: `pedidoImpuestos` no calcula y `aplicarFinales` la saltea.
+ */
 export function precioProveedorDe(l: LineaBorrador): number {
   return l.precioProveedorCentavos ?? (l.modo === 'PACK' ? (l.costoPackCentavos ?? 0) : l.costoUnitarioCentavos)
 }
@@ -198,6 +206,7 @@ export function pedidoImpuestos(b: Borrador): { productoIds: number[]; lineas: L
   if (b.impuestos.modo !== 'SUMAR' || b.lineas.length === 0 || b.lineas.length > 200) return null
   const lineas: LineaCosto[] = []
   for (const l of b.lineas) {
+    if (!tienePrecioProveedor(l)) return null
     const c = lineaDeImpuestos(b.impuestos, precioProveedorDe(l), l.ivaPropioPb ?? null)
     if (c === null) return null
     lineas.push(c)
@@ -212,7 +221,7 @@ export function aplicarFinales(b: Borrador, productoIds: number[], resultados: R
     ...b,
     lineas: b.lineas.map((l) => {
       const f = finales.get(l.productoId)
-      return f === undefined ? l : { ...conFinal(l, f), precioProveedorCentavos: precioProveedorDe(l) }
+      return f === undefined || !tienePrecioProveedor(l) ? l : { ...conFinal(l, f), precioProveedorCentavos: precioProveedorDe(l) }
     }),
   }
 }

@@ -71,3 +71,12 @@ export function textoFranja(i: ImpuestosBoleta, pref: PreferenciaImpuestos | nul
   const recordado = proveedor !== null && proveedor !== '' && coincideConPreferencia(i, pref) ? ` Recordado para ${proveedor}.` : ''
   return `Falta sumar impuestos: ${textoImpuestos(i)}.${recordado}`
 }
+
+/**
+ * Dónde se ve un error del modal del proveedor: debajo del selector solo si lo produjo la validación del bloque
+ * «Cómo pasa los precios»; cualquier otro (CUIT, nombre, backend), al pie. Se decide por el origen, nunca por el texto.
+ */
+export function ubicarErrorProveedor(error: string | null, origenImpuestos: boolean): { selector: string | null; pie: string | null } {
+  if (error === null || error === '') return { selector: null, pie: null }
+  return origenImpuestos ? { selector: error, pie: null } : { selector: null, pie: error }
+}

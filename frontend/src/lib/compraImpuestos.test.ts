@@ -12,6 +12,7 @@ import {
   pedidoCompra,
   pedidoImpuestos,
   precioProveedorDe,
+  tienePrecioProveedor,
   totalBorrador,
   type Borrador,
   type LineaBorrador,
@@ -25,6 +26,7 @@ import {
   impuestosValidos,
   preferenciaDeImpuestos,
   textoFranja,
+  ubicarErrorProveedor,
   type ImpuestosBoleta,
 } from './impuestosBoleta'
 
@@ -129,6 +131,27 @@ describe('impuestos de la boleta en la compra (RF-92, CP-75)', () => {
     const b = borrador([lineaConPrecioProveedor(unidad(2, 0), 100, 100)])
     const r = aplicarFinales(b, [1, 2], [res(100, 999), res(100, 121)])
     expect(r.lineas.map((l) => l.costoUnitarioCentavos)).toEqual([121])
+  })
+})
+
+describe('línea sin precio del proveedor (RF-92)', () => {
+  it('en «Falta sumar» no se recalcula desde el costo final: no hay pedido y la línea se deja como está', () => {
+    const sin = unidad(1, 148_800) // sin precioProveedorCentavos: su costo ya es final
+    expect(tienePrecioProveedor(sin)).toBe(false)
+    const b = borrador([sin])
+    expect(pedidoImpuestos(b)).toBeNull()
+    expect(aplicarFinales(b, [1], [res(148_800, 999_999)]).lineas[0].costoUnitarioCentavos).toBe(148_800)
+    // con una sola línea sin precio, tampoco se calculan las demás (no hay cálculo a medias)
+    expect(pedidoImpuestos(borrador([sin, lineaConPrecioProveedor(unidad(2, 0), 100, 100)]))).toBeNull()
+  })
+})
+
+describe('error del modal del proveedor (RF-92)', () => {
+  it('se ubica por origen: uno de CUIT con «IVA» en el texto no queda pegado al selector', () => {
+    const cuit = 'El CUIT es inválido: no es un responsable de IVA.'
+    expect(ubicarErrorProveedor(cuit, false)).toEqual({ selector: null, pie: cuit })
+    expect(ubicarErrorProveedor('Los otros impuestos van de 0 a 100 %.', true)).toEqual({ selector: 'Los otros impuestos van de 0 a 100 %.', pie: null })
+    expect(ubicarErrorProveedor(null, true)).toEqual({ selector: null, pie: null })
   })
 })
 

@@ -325,7 +325,7 @@ textarea {
     padding: 0 1.25em;
     border-radius: 0.75em;
     border: 1px solid var(--color-borde);
-    background: #fff;
+    background: var(--color-superficie);
     color: var(--color-tinta);
     font-size: 1em;
     font-weight: 700;
@@ -337,7 +337,7 @@ textarea {
   .boton-modal-52-primario {
     border: 0;
     background: var(--color-marca);
-    color: #fff;
+    color: var(--color-superficie);
   }
   .boton-modal-52-primario:hover:not(:disabled) {
     background: var(--color-marca-oscuro);

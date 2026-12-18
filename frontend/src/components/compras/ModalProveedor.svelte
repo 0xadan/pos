@@ -4,7 +4,7 @@
   import { onMount } from 'svelte'
   import { otrosPbDeTexto, type EstadoCosto } from '../../lib/costoImpuestos'
   import { pbAEntrada } from '../../lib/formProducto'
-  import { MENSAJE_OTROS } from '../../lib/impuestosBoleta'
+  import { MENSAJE_OTROS, ubicarErrorProveedor } from '../../lib/impuestosBoleta'
   import { PREFERENCIA_IMPUESTOS_DEFECTO, type ClienteProveedoresABM, type DatosProveedor } from '../../lib/proveedores'
   import SelectorImpuestos from '../costo/SelectorImpuestos.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -39,16 +39,21 @@
   let error = $state<string | null>(null)
   let primero = $state<HTMLInputElement>()
 
-  // El error de los impuestos va debajo de su campo; cualquier otro, al pie.
-  const errorImpuestos = $derived(error !== null && /impuestos|IVA/i.test(error) ? error : null)
+  // El error de los impuestos va debajo de su campo; se decide por el origen (la validación del bloque), nunca por el
+  // texto: un error del backend (CUIT, nombre…) va siempre al pie.
+  let origenImpuestos = $state(false)
+  const ubicado = $derived(ubicarErrorProveedor(error, origenImpuestos))
+  const errorImpuestos = $derived(ubicado.selector)
 
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     if (ocupado) return
     error = null
-    // Un porcentaje que no se entiende no sale al backend; uno fuera de rango lo rechaza él y se muestra su mensaje.
+    origenImpuestos = false
+    // Un porcentaje que no se entiende o pasa del 100 % no sale al backend (que lo rechazaría igual).
     const otros = otrosPbDeTexto(costo.otros)
-    if (costo.modo === 'SUMAR' && otros === null) {
+    if (costo.modo === 'SUMAR' && (otros === null || otros > 10_000)) {
+      origenImpuestos = true
       error = MENSAJE_OTROS
       return
     }
@@ -120,11 +125,13 @@
         <span class="etiqueta-campo m-0" id="prov-impuestos-rotulo">Cómo pasa los precios</span>
         <span class="text-[0.875em] text-tinta-2">Se usa al cargar sus compras.</span>
       </div>
-      <SelectorImpuestos bind:estado={costo} error={errorImpuestos} errorEnOtros={errorImpuestos !== null} alCambiar={() => (error = null)} idBase="prov" />
+      <SelectorImpuestos bind:estado={costo} error={errorImpuestos} errorEnOtros={errorImpuestos !== null} alCambiar={() => {
+          if (origenImpuestos) error = null
+        }} idBase="prov" />
     </div>
   </form>
-  {#if error && errorImpuestos === null}
-    <p class="text-[0.9375em] font-semibold text-error" role="alert">✕ {error}</p>
+  {#if ubicado.pie}
+    <p class="text-[0.9375em] font-semibold text-error" role="alert">✕ {ubicado.pie}</p>
   {/if}
 
   {#snippet pie()}

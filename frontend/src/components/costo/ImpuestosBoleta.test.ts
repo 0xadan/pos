@@ -1,6 +1,7 @@
 // RF-92, CP-75 (T-PC6-20, tanda 4b): HTML inicial de la franja «Impuestos de la boleta», el modal que la cambia, «Editar
 // línea» con el IVA del producto y «Cómo pasa los precios» del proveedor, con `render` de svelte/server. Los flujos
 // (aplicar, recordar, boleta leída, Cajero) van en Playwright (e2e/costo-impuestos.spec.ts).
+import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ClienteCostoImpuestos } from '../../lib/costoImpuestos'
@@ -144,5 +145,15 @@ describe('ModalProveedor: «Cómo pasa los precios» (RF-92)', () => {
     const t = texto(proveedor({ costoSinImpuestos: true, ivaPb: 1050, otrosImpuestosPb: 300 }))
     expect(t).toContain('✓ Falta sumar impuestos')
     expect(t).toContain('✓ 10,5 %')
+  })
+})
+
+// Sin DOM en Vitest: se comprueba que Esc de este modal va en captura y corta la propagación, como ModalCostoImpuestos
+// (si no, también cerraría la compra o la revisión de abajo); el cierre real va en e2e.
+describe('Esc de los modales de impuestos (RF-92)', () => {
+  it.each(['ModalImpuestosBoleta', 'ModalCostoImpuestos'])('%s escucha Esc en captura y frena la propagación', (nombre) => {
+    const src = readFileSync(`src/components/costo/${nombre}.svelte`, 'utf8')
+    expect(src).toContain('onkeydowncapture={alTeclear}')
+    expect(src).toContain('ev.stopImmediatePropagation()')
   })
 })

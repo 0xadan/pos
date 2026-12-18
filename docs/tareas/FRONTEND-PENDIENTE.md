@@ -310,3 +310,9 @@ Errores con la forma de siempre `{ "codigo", "mensaje" }`. Stock en milésimas (
 - Pendiente de la pantalla: [Persona] la primera impresión real del cartel en la TM-T20II (la hace el Dueño).
 - **Diseño aprobado (Dueño, 2026-12-16):** `cartel_desactualizado` dice «La oferta cambió. Revisá el cartel.» (la pantalla rearma el cartel sola; hoy el contrato dice «Armá el cartel de nuevo.»). La pestaña «Carteles» de `Alt+E` es solo del Dueño; un cartel desactualizado o de oferta vencida solo se descarta.
 - **Programada** (2026-12-18, T-PC6-18 pantalla): `ModalEtiquetas` (pestañas Etiquetas/Carteles del Dueño), `carteles/ColaCarteles`, `lib/colaCarteles.ts`, `cartelesApi` (`cola`, `reintentar`, `descartar`), contenido neto en `FormProducto`; e2e `carteles-cola.spec.ts`, `productos-contenido-neto.spec.ts`. El modal «Cartel», el lote y la «Lista de ofertas» ya los hizo T-PC5-03. Falta solo la [Persona] de la primera impresión real.
+
+## T-PC6-20 — Costo con impuestos: alta rápida de caja
+- Pantalla o sección: `ModalProductoRapido` (alta rápida de la caja). Hoy sigue igual: el costo que se carga es el final. El diseño de caja lo aprueba solo el Dueño (decisión 2026-12-15).
+- Rutas: `POST /api/catalogo/costo-con-impuestos` (la misma de la ficha; contrato en `docs/tareas/T-PC6-20/02-plan.md`).
+- Notas para el diseño: bocetos `ProductoRapidoCosto`, `ProductoRapidoCostoImpuestos` y `ProductoRapidoCostoError` en `../pos-rediseno/bocetos/T-PC6-20/`: fila en línea «Impuestos del costo» junto a «Costo (opcional)» (sin modal sobre modal); al sumar, IVA, otros y costo final en un renglón; el Cajero no la ve. Sin «Recordar».
+- Programada: ficha, alta, compra, boleta leída y proveedor (T-PC6-20, 2026-12-18); falta solo la alta rápida (diseño del Dueño).
