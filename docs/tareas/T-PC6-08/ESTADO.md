@@ -1,0 +1,19 @@
+# Estado — T-PC6-08 Revisión final
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F0 — esperando T-PC6-06 (pantalla de Auditoría, RF-46) |
+| Próximo paso | Cuando T-PC6-06 (pantalla) esté en main: `git merge main`; correr `trazabilidad.py` de PC-1 a PC-6, `make test`, `make lint`, `make test-e2e` entera; recorrer RF de la fase PC y escenarios `@PC-1`…`@PC-6`; dejar `docs/tareas/T-PC6-08/` (01 a 06) y cierre con el Dueño delegado |
+| Plan aprobado | no |
+| Etapa | PC-6 |
+| Modo | frontend (nivel 4, carril c2, motor claude) |
+| Riesgo | normal (solo verificación) |
+
+## Por qué espera
+- El criterio de PC-6 pide «todos los RF de la fase PC cerrados». RF-46 (tablero de auditoría) todavía no tiene pantalla: T-PC6-06 estaba bloqueada esperando la página Control de T-PC6-05, que ya está en main (merge 50753838). La destrabé (2026-12-18) y la cola se la devuelve a un carril.
+- Siguen abiertas solo con [Persona]: T-PC5-03, T-PC6-18, T-PC6-21 (impresión real en la TM-T20II), T-PC4-03 (app de Google). No frenan la revisión; se anotan en el informe final.
+
+## Bitácora
+| Fecha | Herramienta / agente | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-18 | Claude Code (motor claude, carril c2) | F0 | Vista la dependencia faltante; T-PC6-06 desbloqueada; sin código |
