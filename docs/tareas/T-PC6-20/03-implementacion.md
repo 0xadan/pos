@@ -52,3 +52,22 @@ Sin commit. `make test-frontend` en verde (238 archivos, 5509 pruebas; eslint y 
 - El modal abre con «Ya es el precio final» para un producto existente (hueco 11) y, en el alta, con la preferencia del proveedor; el campo del precio del proveedor siempre arranca vacío en «Falta sumar». La nota «Así pasa los precios <proveedor>…» sale solo si la preferencia suma impuestos.
 - `FormProducto` crea sus propios clientes (`crearClienteCostoImpuestos(api)`, `crearClienteProveedores(api)`) desde `stores/sesion`; no cambian las props.
 - Falta (tanda 4b): compra, boleta, `ModalProveedor` con «Cómo pasa los precios», casilla «Recordar».
+
+## Tanda 4b (frontend: compra, boleta leída y proveedor) — dev-frontend
+
+`make test-frontend` en verde (245 archivos, 5688 pruebas; eslint y svelte-check sin avisos). Playwright no corrido (lo corre el orquestador).
+
+### Archivos
+- `frontend/src/lib/impuestosBoleta.ts` (nuevo): estado de la boleta (modo, IVA, otros, recordar), precarga desde la preferencia, pedido por línea, preferencia a recordar y textos de la franja. Sin aritmética.
+- `frontend/src/lib/compra.ts`: la línea guarda aparte `precioProveedorCentavos` (lo tipeado; en pack, el del pack) e `ivaPropioPb`; los costos son siempre el final. `pedidoImpuestos`, `aplicarFinales`, `aplicarPrecioFinal`, `cambiarIvaLinea`. El borrador lleva `impuestos`.
+- `frontend/src/lib/boleta.ts`: `precioProveedorCentavos`/`ivaPropioPb` por línea y `impuestos` en el estado; `abrirEdicion` muestra el precio del proveedor (reabrir no compone); `pedidoImpuestosBoleta`, `aplicarFinalesBoleta`, `aplicarPrecioFinalBoleta`.
+- `frontend/src/stores/boleta.svelte.ts`: `recalcularImpuestos` (número de pedido, descarta respuestas viejas, apaga Guardar con `calculo`, revisa las líneas tocadas y re-tilda las que estaban tildadas), `cambiarImpuestosDeBoleta`, `listoBoleta` con IVA propio, `confirmarBoleta(..., alRecordar)` con aviso suave. `stores/compra.svelte.ts`: `avisoRecordar`.
+- `frontend/src/components/costo/FranjaImpuestos.svelte`, `ModalImpuestosBoleta.svelte` (nuevos; reusan `SelectorImpuestos`).
+- `frontend/src/components/compras/FormCompra.svelte`, `RevisionBoleta.svelte`, `ModalEditarLineaBoleta.svelte`, `LeerBoleta.svelte`, `ModalProveedor.svelte`, `Proveedores.svelte`, `DetalleCompra.svelte` (aviso de «No se pudo recordar»).
+- Pruebas: `lib/compraImpuestos.test.ts`, `lib/boletaImpuestos.test.ts`, `stores/boletaImpuestos.svelte.test.ts`, `components/costo/ImpuestosBoleta.test.ts`; e2e ampliada en `e2e/costo-impuestos.spec.ts`.
+
+### Desvíos
+- Pack: el diseño (BoletaEditarLineaIva) calcula el impuesto sobre el unitario; sigue el plan (Parada 1, punto 4): va sobre el importe del pack y el unitario sale de la división de siempre. El renglón dice «Cada unidad: … · el pack: $… + IVA … = $…».
+- El Cajero no ve Compras (RN-21), así que la franja solo se arma para el Dueño y la e2e comprueba que no aparece.
+- El adelanto de la derecha del modal «Impuestos de la boleta» muestra los 3 primeros productos con su final (sin el desplegable de IVA por fila: el IVA por producto se cambia en la tabla o en «Editar línea»).
+

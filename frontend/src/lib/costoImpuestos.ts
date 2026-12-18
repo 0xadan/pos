@@ -200,9 +200,13 @@ export function etiquetaOtros(pb: number): string {
  * Renglón de la ficha después de «Usar» (hasta guardar): «Costo final: $1.200 + IVA 21 % ($252) + otros impuestos
  * 3 % ($36).» Solo arma el texto con lo que devolvió la API.
  */
-export function textoDesglose(l: LineaCosto, r: ResultadoCosto): string {
+export function partesDesglose(l: LineaCosto, r: ResultadoCosto): string[] {
   const partes = [formatearPantalla(r.netoCentavos)]
   if (l.ivaPb > 0) partes.push(`IVA ${etiquetaIva(l.ivaPb)} (${formatearPantalla(r.ivaCentavos)})`)
   if (l.otrosImpuestosPb > 0) partes.push(`otros impuestos ${etiquetaOtros(l.otrosImpuestosPb)} (${formatearPantalla(r.otrosImpuestosCentavos)})`)
-  return `Costo final: ${partes.join(' + ')}.`
+  return partes
+}
+
+export function textoDesglose(l: LineaCosto, r: ResultadoCosto): string {
+  return `Costo final: ${partesDesglose(l, r).join(' + ')}.`
 }
