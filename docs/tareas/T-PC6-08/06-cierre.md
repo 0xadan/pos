@@ -14,3 +14,6 @@
 - El CI de GitHub estuvo en rojo por facturación de la cuenta (los jobs no arrancan), no por el código; las corridas locales de arriba son la evidencia.
 
 Falta el OK del Dueño real para dar por cerrada la «versión PC completa».
+
+## Confirmación del Dueño delegado
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-18): solo verificación y dos specs; evidencia en verde; lo pendiente es [Persona] y decisiones tuyas. La tarea queda sin tildar hasta tu OK.

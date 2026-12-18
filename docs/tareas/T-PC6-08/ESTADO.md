@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificada; falta F4 (revisores), veredicto del Dueño delegado e integrar |
-| Próximo paso | Revisores de F4 (alcance, pruebas) sobre el diff de e2e y los docs; `guardarrailes.py`; veredicto del Dueño delegado; `carril.sh integrar`; tildar o anotar en el plan |
+| Fase actual | F7 — revisada y aprobada por el Dueño delegado; sin tildar hasta el OK del Dueño y los pasos [Persona] |
+| Próximo paso | Dueño: OK de la versión PC completa y pasos [Persona] de 06-cierre.md |
 | Plan aprobado | sí (tarea de verificación, sin código de programa; criterio del plan) |
 | Etapa | PC-6 |
 | Modo | frontend (nivel 4, carril c1 (antes c2), motor claude) |
