@@ -100,6 +100,13 @@ var Vedadas = map[string]bool{
 	"POST /api/carteles/pdf":                            true, // RF-16, T-PC6-18: hojas A4
 	"POST /api/carteles/{id}/imprimir":                  true, // RF-16, T-PC6-18: reintentar
 	"POST /api/carteles/{id}/descartar":                 true, // RF-16, T-PC6-18: descartar
+	"GET /api/carteles/modelos":                         true, // RF-16, T-DIS-14: modelos de cartel, solo el Dueño (ADR 0078)
+	"GET /api/carteles/modelos/{id}":                    true,
+	"POST /api/carteles/modelos/validar":                true,
+	"POST /api/carteles/modelos":                        true,
+	"POST /api/carteles/modelos/{id}/baja":              true,
+	"POST /api/carteles/modelos/{id}/prueba":            true,
+	"POST /api/carteles/modelos/prueba":                 true,
 	"GET /api/ofertas/{id}/publicacion":                 true,
 	"POST /api/ofertas/{id}/publicada":                  true,
 	"GET /api/cuentas-cobro/{id}/comisiones":            true,

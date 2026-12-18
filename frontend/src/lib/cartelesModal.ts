@@ -3,6 +3,7 @@
 // Sin DOM ni red: los componentes lo llaman.
 import { ErrorApi } from './api'
 import { MENSAJE_CARTEL_DESACTUALIZADO, textoErrorCartel, type Cartel, type Partes } from './cartelesApi'
+import { subidoDe, vanEnMedio } from './cartelModelo'
 import {
   esEpson,
   mediosDisponibles,
@@ -142,8 +143,15 @@ export function elegirMedio(s: Seleccion, p: Partes, medio: Medio, almacen?: Alm
   return normalizar({ ...s, medio, modelo: modeloInicial(p, medio, almacen) }, p)
 }
 
-export function elegirModelo(s: Seleccion, p: Partes, modelo: string): Seleccion {
-  if (!modelosDe(p, s.medio).includes(modelo)) return s
+/** El modelo sirve en el medio: uno fijo de `Partes.modelos` o uno subido por el Dueño (T-DIS-14) en la Epson. */
+function sirve(p: Partes, medio: Medio, modelo: string, subidos: readonly number[]): boolean {
+  const n = subidoDe(modelo)
+  if (n !== null) return vanEnMedio(medio) && mediosDisponibles(p).includes(medio) && subidos.includes(n)
+  return modelosDe(p, medio).includes(modelo)
+}
+
+export function elegirModelo(s: Seleccion, p: Partes, modelo: string, subidos: readonly number[] = []): Seleccion {
+  if (!sirve(p, s.medio, modelo, subidos)) return s
   return normalizar({ ...s, modelo }, p)
 }
 
@@ -160,10 +168,10 @@ export function orientacionDe(s: Seleccion): Orientacion {
  * Ante `cartel_desactualizado` se piden las partes otra vez y se conserva lo elegido mientras siga sirviendo
  * (medio, modelo, copias, por hoja, orientación, Destacar); lo que ya no sirve vuelve a lo de siempre.
  */
-export function rearmar(s: Seleccion, nuevas: Partes, almacen?: Almacen | null): Seleccion {
+export function rearmar(s: Seleccion, nuevas: Partes, almacen?: Almacen | null, subidos: readonly number[] = []): Seleccion {
   const medios = mediosDisponibles(nuevas)
   const medio = medios.includes(s.medio) ? s.medio : medioInicial(nuevas)
-  const modelo = s.modelo !== null && modelosDe(nuevas, medio).includes(s.modelo) ? s.modelo : modeloInicial(nuevas, medio, almacen)
+  const modelo = s.modelo !== null && sirve(nuevas, medio, s.modelo, subidos) ? s.modelo : modeloInicial(nuevas, medio, almacen)
   return normalizar({ ...s, medio, modelo }, nuevas)
 }
 

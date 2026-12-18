@@ -87,6 +87,7 @@ func (m *manejador) cartelesLote(w http.ResponseWriter, r *http.Request) {
 type cartelSalida struct {
 	ID               int64   `json:"id"`
 	OfertaID         *int64  `json:"oferta_id"`
+	ModeloCartelID   *int64  `json:"modelo_cartel_id"`
 	Version          string  `json:"version"`
 	Descripcion      string  `json:"descripcion"`
 	Copias           int     `json:"copias"`
@@ -99,7 +100,7 @@ type cartelSalida struct {
 }
 
 func aCartelSalida(c servicio.Cartel) cartelSalida {
-	s := cartelSalida{ID: c.ID, OfertaID: c.OfertaID, Version: c.Version, Descripcion: c.Descripcion, Copias: c.Copias,
+	s := cartelSalida{ID: c.ID, OfertaID: c.OfertaID, ModeloCartelID: c.ModeloCartelID, Version: c.Version, Descripcion: c.Descripcion, Copias: c.Copias,
 		AltoPx: c.AltoPx, Estado: c.Estado, PuedeHaberSalido: c.PuedeHaberSalido, CreatedAt: db.Fecha(c.CreatedAt), Mensaje: c.Mensaje}
 	if c.ImpresaEn != nil {
 		t := db.Fecha(*c.ImpresaEn)
@@ -134,6 +135,16 @@ func (m *manejador) imprimirCartel(w http.ResponseWriter, r *http.Request) {
 		}
 		ofertaID = &id
 	}
+	// T-DIS-14 (ADR 0078): modelo_id = modelo de cartel subido por el Dueño.
+	var modeloID *int64
+	if v := q.Get("modelo_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id <= 0 {
+			m.fallo(w, r, dominio.DatosInvalidos("El modelo no es válido."))
+			return
+		}
+		modeloID = &id
+	}
 	png, err := io.ReadAll(http.MaxBytesReader(w, r.Body, servicio.MaxBytesCartel))
 	if err != nil {
 		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
@@ -143,7 +154,7 @@ func (m *manejador) imprimirCartel(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, dominio.NuevoError(dominio.CodigoImagenInvalida, "La imagen no es un PNG válido."))
 		return
 	}
-	res, err := m.svc.EncolarEImprimir(r.Context(), png, copias, ofertaID, q.Get("version"))
+	res, err := m.svc.EncolarEImprimirConModelo(r.Context(), png, copias, ofertaID, modeloID, q.Get("version"))
 	if err != nil {
 		m.fallo(w, r, err)
 		return

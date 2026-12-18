@@ -233,6 +233,13 @@ type Repositorio interface {
 	BajaModeloEtiqueta(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	FijarPredeterminadoModelo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	PrecioAnteriorProducto(ctx context.Context, q db.Ejecutor, productoID int64) (*dinero.Centavos, error)
+	// Modelos de cartel del Dueño (MODELO_CARTEL, T-DIS-14, RF-16, ADR 0078). LeerModeloCartel da
+	// dominio.ErrModeloCartelNoExiste y lee también los dados de baja; ListarModelosCartel trae los
+	// activos por orden de alta; BajaModeloCartel pone activo=0 (final).
+	ListarModelosCartel(ctx context.Context, q db.Ejecutor) ([]dominio.ModeloCartel, error)
+	LeerModeloCartel(ctx context.Context, q db.Ejecutor, id int64) (dominio.ModeloCartel, error)
+	InsertarModeloCartel(ctx context.Context, q db.Ejecutor, nombre, svg string, altoPx int, ahora time.Time) (int64, error)
+	BajaModeloCartel(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.
 	ListarCodigosProducto(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.CodigoBarra, error)
 

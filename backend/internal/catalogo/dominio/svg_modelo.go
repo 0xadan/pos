@@ -76,9 +76,49 @@ func (n *nodoSVG) attr(nombre string) (string, bool) {
 	return "", false
 }
 
-// ValidarSVGModelo revisa un SVG contra la lista blanca del plan. Los errores son *Error con
-// código svg_* (o modelo_muy_grande).
+// reglasSVG son las marcas de cada tipo de modelo (T-DIS-14, ADR 0078): el resto de la lista blanca
+// es la misma para etiquetas y carteles.
+type reglasSVG struct {
+	marcas map[string]bool
+	// precios son las marcas que tienen que ser legibles (negras, tamaño ≥ 8, dentro del papel).
+	precios map[string]bool
+	// obligatorias, en el orden en que se avisa la que falta.
+	obligatorias []string
+	// pieza dice qué es, para los mensajes («la etiqueta», «el cartel»).
+	pieza string
+}
+
+var reglasEtiqueta = reglasSVG{
+	marcas:       marcasSVG,
+	precios:      setDe("precio", "precio_kilo", "precio_100g"),
+	obligatorias: []string{"nombre", "precio"},
+	pieza:        "la etiqueta",
+}
+
+// MarcasCartel son las marcas que completa un cartel de oferta (RF-16, propuesta 0060).
+var MarcasCartel = []string{"nombre", "precio", "precio_antes", "ahorro", "porcentaje", "condicion", "vigencia",
+	"precio_kilo", "precio_litro", "precio_100g", "precio_100ml", "presentacion", "comercio"}
+
+var reglasCartel = reglasSVG{
+	marcas:       setDe(MarcasCartel...),
+	precios:      setDe("precio", "precio_kilo", "precio_litro", "precio_100g", "precio_100ml"),
+	obligatorias: []string{"precio"},
+	pieza:        "el cartel",
+}
+
+// ValidarSVGModelo revisa un SVG de etiqueta contra la lista blanca del plan. Los errores son *Error
+// con código svg_* (o modelo_muy_grande).
 func ValidarSVGModelo(svg []byte) (Analisis, error) {
+	return validarSVG(svg, reglasEtiqueta)
+}
+
+// ValidarSVGCartel revisa un SVG de cartel de oferta con la misma lista blanca que las etiquetas;
+// cambian las marcas y solo {{precio}} es obligatoria (RF-16, ADR 0078).
+func ValidarSVGCartel(svg []byte) (Analisis, error) {
+	return validarSVG(svg, reglasCartel)
+}
+
+func validarSVG(svg []byte, r reglasSVG) (Analisis, error) {
 	if len(svg) > MaxBytesModeloSVG {
 		return Analisis{}, ErrModeloMuyGrande
 	}
@@ -103,7 +143,7 @@ func ValidarSVGModelo(svg []byte) (Analisis, error) {
 		return Analisis{}, err
 	}
 	a := Analisis{AltoPx: alto}
-	if err := revisarMarcas(raiz, &a); err != nil {
+	if err := revisarMarcas(raiz, r, &a); err != nil {
 		return Analisis{}, err
 	}
 	if err := revisarCodigoBarras(raiz, alto, &a); err != nil {
@@ -344,7 +384,7 @@ func textoPropio(n *nodoSVG) string {
 	return b.String()
 }
 
-func revisarMarcas(raiz *nodoSVG, a *Analisis) error {
+func revisarMarcas(raiz *nodoSVG, r reglasSVG, a *Analisis) error {
 	vistas := map[string]bool{}
 	var err error
 	recorrer(raiz, func(n *nodoSVG) {
@@ -359,7 +399,7 @@ func revisarMarcas(raiz *nodoSVG, a *Analisis) error {
 			return
 		}
 		for _, m := range marcas {
-			if !marcasSVG[m[1]] {
+			if !r.marcas[m[1]] {
 				err = errSVG("svg_marca_desconocida", fmt.Sprintf("La marca {{%s}} no existe.", m[1]))
 				return
 			}
@@ -371,21 +411,23 @@ func revisarMarcas(raiz *nodoSVG, a *Analisis) error {
 					err = errSVG("svg_sin_nombre", "A este modelo le falta el nombre del producto. Tiene que decir {{nombre}} donde va el nombre.")
 					return
 				}
-			case "precio", "precio_kilo", "precio_100g":
-				if !precioLegible(n, a.AltoPx) {
-					err = errSVG("svg_precio_ilegible", "El precio del modelo tiene que ser negro, de tamaño 8 o más y quedar dentro de la etiqueta.")
-					return
-				}
+			}
+			if r.precios[m[1]] && !precioLegible(n, a.AltoPx) {
+				err = errSVG("svg_precio_ilegible", "El precio del modelo tiene que ser negro, de tamaño 8 o más y quedar dentro de "+r.pieza+".")
+				return
 			}
 		}
 	})
 	if err != nil {
 		return err
 	}
-	if !vistas["nombre"] {
-		return errSVG("svg_sin_nombre", "A este modelo le falta el nombre del producto. Tiene que decir {{nombre}} donde va el nombre.")
-	}
-	if !vistas["precio"] {
+	for _, o := range r.obligatorias {
+		if vistas[o] {
+			continue
+		}
+		if o == "nombre" {
+			return errSVG("svg_sin_nombre", "A este modelo le falta el nombre del producto. Tiene que decir {{nombre}} donde va el nombre.")
+		}
 		return errSVG("svg_sin_precio", "A este modelo le falta el precio. Tiene que decir {{precio}} donde va el precio.")
 	}
 	for m := range vistas {

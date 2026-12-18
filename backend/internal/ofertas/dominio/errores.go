@@ -41,6 +41,8 @@ const (
 	CodigoCartelEnCola         = "cartel_en_cola"
 	CodigoColaLlena            = "cola_llena"
 	CodigoCartelNoPendiente    = "cartel_no_pendiente"
+	// Modelos de cartel del Dueño (T-DIS-14, ADR 0078).
+	CodigoModeloDeBaja = "modelo_de_baja"
 )
 
 // NuevoError arma un error de dominio con código y mensaje.

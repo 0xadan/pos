@@ -33,6 +33,25 @@ export function reemplazarMarcas(texto: string, textos: TextosEtiqueta): string 
   return texto.replace(RE_MARCA, (_m, k: MarcaEtiqueta) => textos[k] ?? '')
 }
 
+/** Textos de cualquier modelo (etiqueta o cartel, T-DIS-14): una marca sin clave en el mapa queda tal cual. */
+export type TextosModelo = Readonly<Record<string, string | null | undefined>>
+
+const RE_MARCA_GENERICA = /\{\{\s*([a-z0-9_]+)\s*\}\}/g
+
+/** Como `reemplazarMarcas`, con el mapa de marcas que sea (una sola pasada, A7). */
+export function reemplazarMarcasDe(texto: string, textos: TextosModelo): string {
+  return texto.replace(RE_MARCA_GENERICA, (m, k: string) => (Object.hasOwn(textos, k) ? (textos[k] ?? '') : m))
+}
+
+/** Marcas de precio (se achican para entrar, nunca se parten): las de la etiqueta y las del cartel. */
+export const MARCAS_PRECIO: ReadonlySet<string> = new Set(['precio', 'precio_kilo', 'precio_100g', 'precio_litro', 'precio_100ml'])
+
+/** El texto trae alguna marca de precio. */
+export function tieneMarcaDePrecio(texto: string): boolean {
+  for (const m of texto.matchAll(RE_MARCA_GENERICA)) if (MARCAS_PRECIO.has(m[1])) return true
+  return false
+}
+
 /** Solo Liberation Serif y `serif` son serif; cualquier otra letra (también la que no está en la lista) sale en Sans. */
 export function familiaDe(fontFamily: string | null | undefined): FamiliaCartel {
   if (!fontFamily) return 'CartelSans'
