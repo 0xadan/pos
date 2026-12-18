@@ -210,7 +210,7 @@
   let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
-    | { agregarCodigo(c: string): Promise<void>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean; volver?(): boolean }
+    | { agregarCodigo(c: string): Promise<boolean>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean; volver?(): boolean }
     | undefined = $state()
   // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
   let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
@@ -627,7 +627,10 @@
       void ops.consultarPrecio(dec.codigo, 'lector')
     } else if (dec.tipo === 'etiquetas') {
       // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
-      void modalEtiquetasRef?.agregarCodigo(dec.codigo)
+      // Con «Carteles» abierto la lectura se ignora con sonido de error.
+      void modalEtiquetasRef?.agregarCodigo(dec.codigo).then((ok) => {
+        if (!ok) audio.error()
+      })
     } else if (dec.tipo === 'mermaBaja') {
       // Mermas › Dar de baja: la lectura elige el producto (o la etiqueta de balanza, su peso); si no sirve, suena el error.
       void modalMermaBajaRef?.elegirPorCodigo(dec.codigo).then((ok) => {
