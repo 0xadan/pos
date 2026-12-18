@@ -31,3 +31,6 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Aprobación
 - Dueño delegado aprobó: 2026-12-16 (modo autónomo, nivel 4) · Commit: ver merge de `tarea/T-PC6-03`
+
+## Pantalla (modo frontend, 2026-12-18)
+Agenda de proveedores, «Pagos cerrados», avisos de pagos en Compras y Control con contador, «Armar pedido» (borrador vacío con buscador si no hay sugeridos), comparación del pedido contra lo recibido, «Recibido»/«Anular pedido» y selector «Pedido» en la compra manual y en la boleta. Pruebas: Vitest 5660, e2e `compras-agenda` 5/5 y 72/72 de las specs afectadas. Comparación con Almacén en `diseno-comparacion.md`. Mensaje de commit: `T-PC6-03: pantalla de la agenda de proveedores`.
