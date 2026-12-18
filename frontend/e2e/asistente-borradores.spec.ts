@@ -168,13 +168,11 @@ test('RF-83 @PC-6: «La armó el asistente» se ve en la cola de etiquetas y en 
   await page.getByTestId('oferta-fila').first().click()
   await expect(page.getByTestId('oferta-armada-asistente')).toHaveText('La armó el asistente')
 
-  await page.goto('/')
-  await esperarConectada(page)
-  await page.keyboard.press('Alt+e')
+  await page.goto('/#/etiquetas')
   const cola = page.getByTestId('etiqueta-armada-asistente').first()
   await expect(cola).toHaveText('La armó el asistente')
   // Sin precio anterior: el del asistente sale solo.
-  await expect(page.getByRole('dialog').getByText('$3.000,00')).toHaveCount(0)
+  await expect(page.getByTestId('pestana-etiquetas').getByText('$3.000,00')).toHaveCount(0)
 })
 
 test('CP-56 @PC-6 RN-21: el Cajero no ve el asistente, la API lo rechaza y no gasta consultas', async ({ page }) => {

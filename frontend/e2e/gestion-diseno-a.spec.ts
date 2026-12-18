@@ -13,7 +13,7 @@
 //     rubro fijo de la categoría (campo de solo lectura «Rubro»), tipo en un segmentado de tres, códigos como
 //     chips con ✕ y «+ Agregar código»; historial a la derecha. «Dar de baja» al pie.
 //   - Aumento masivo: «Aplicar aumento» en la cabecera pide confirmar en un modal (no confirm()).
-//   - «Etiquetas · N» abre el modal «Etiquetas pendientes»; Esc lo cierra y vuelve a la lista.
+//   - «Etiquetas · N» lleva a la pantalla «Etiquetas y carteles» (T-DIS-18).
 // RF-12, RF-13, RF-15, RF-40, RN-15, ADR 0028.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarProducto, type ProductoE2E } from './ayudas'
@@ -264,7 +264,7 @@ test.describe('gestión, carril A: Productos', () => {
   })
 
   // RF-13 RF-15 (1.3, 10.1, 10.4)
-  test('«Etiquetas · N» abre el modal de la cola con el contador; Esc vuelve a la lista', async ({ page }) => {
+  test('«Etiquetas · N» lleva a «Etiquetas y carteles» con la cola y el contador', async ({ page }) => {
     await abrirEmparejada(page)
     const id = await asegurarProducto(page, YERBA)
     expect((await page.request.post('/api/etiquetas', { headers: { Origin: ORIGEN }, data: { producto_id: id } })).status()).toBeLessThan(300)
@@ -273,15 +273,13 @@ test.describe('gestión, carril A: Productos', () => {
     const boton = page.getByTestId('boton-etiquetas')
     await expect(boton).toHaveText(`Etiquetas · ${pendientes}`)
     await boton.click()
-    await expect(page).toHaveURL(/#\/productos\/etiquetas$/)
-    const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
-    // T-DIS-12 (propuesta 0058): desde Productos el Dueño también ve la pestaña «Carteles».
-    await expect(modal.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Carteles/ })).toBeVisible()
-    await expect(modal.getByRole('listitem').filter({ hasText: YERBA.nombre }).first()).toContainText('Agregada a mano')
-    await expect(modal.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(modal).toHaveCount(0)
-    await expect(page).toHaveURL(/#\/productos$/)
+    await expect(page).toHaveURL(/#\/etiquetas$/)
+    const pantalla = page.getByTestId('contenido-gestion')
+    // T-DIS-18 (propuesta 0061): una pantalla con tres pestañas; el Dueño las ve todas.
+    await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Carteles de oferta/ })).toBeVisible()
+    await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: 'Mis modelos' })).toBeVisible()
+    await expect(pantalla.getByTestId('etiqueta-pendiente').filter({ hasText: YERBA.nombre }).first()).toContainText('Agregada a mano')
+    await expect(pantalla.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()
   })
 
   // RF-40 (relevamiento c.3; boceto ProductosCategorias)

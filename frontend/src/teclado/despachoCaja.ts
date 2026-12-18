@@ -18,7 +18,7 @@ export const ACCIONES_DESPACHABLES: readonly AccionDespachable[] = [
   'avisar_ticket_en_curso', 'abrir_reimprimir_cierre', 'cierre_anterior', 'cierre_siguiente',
   'proveedor_anterior', 'proveedor_siguiente', 'abrir_recargo', 'abrir_descuento', 'abrir_cajon',
   'abrir_consultar_ventas', 'abrir_etiquetas', 'alternar_factura', 'abrir_operador', 'ver_stock', 'abrir_informe_ventas',
-  'descartar_etiqueta', 'no_disponible', 'sin_cuenta_transferencia', 'sin_cuenta_qr', 'sin_cuenta_tarjeta', 'fiado_apagado',
+  'no_disponible', 'sin_cuenta_transferencia', 'sin_cuenta_qr', 'sin_cuenta_tarjeta', 'fiado_apagado',
 ]
 
 export type Manejadores = Record<AccionDespachable, (ev: KeyboardEvent) => unknown>

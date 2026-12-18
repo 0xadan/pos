@@ -2,7 +2,7 @@
 //   - RN-15: en Clientes la lectura del lector se ignora con error (no se escribe en «Paga ahora» ni envía el cobro);
 //     en Productos, Aumento masivo y un diálogo encima («Quitar código») la ignoran con error, y la ficha sin modal
 //     encima sigue llenando el código.
-//   - Cierre coherente: Alt+V cierra «Etiquetas pendientes» y la confirmación del aumento como Esc.
+//   - Cierre coherente: Alt+V cierra la confirmación del aumento como Esc.
 //   - Esc con el foco en un campo: el primero suelta el campo y el segundo vuelve.
 //   - RNF-04: el certificado y la clave pegados se borran al cancelar el PIN.
 import { expect, test, type Page } from '@playwright/test'
@@ -113,16 +113,9 @@ test.describe('T-DIS-06, revisión F4', () => {
   })
 
   // Cierre coherente con los demás modales: Alt+V cierra como Esc.
-  test('Alt+V cierra «Etiquetas pendientes» y la confirmación del aumento', async ({ page }) => {
+  test('Alt+V cierra la confirmación del aumento', async ({ page }) => {
     await abrirEmparejada(page)
     await asegurarProducto(page, { nombre: `AltV ${SUF}`, marca: `MarcaAltV${SUF}`, precioCentavos: 100_000 })
-    await page.goto(`/${RUTA_GESTION.productosEtiquetas}`)
-    const etiquetas = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
-    await expect(etiquetas).toBeVisible()
-    await page.keyboard.press('Alt+v')
-    await expect(etiquetas).toHaveCount(0)
-    await expect(page).toHaveURL(/#\/productos$/)
-
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
     await page.getByLabel('Marca').fill(`MarcaAltV${SUF}`)
     await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo ($)' }).click()

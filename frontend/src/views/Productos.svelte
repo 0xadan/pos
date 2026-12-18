@@ -2,10 +2,10 @@
   // Pantalla de gestión de productos (RF-12, RF-13, RF-15, RF-40, CP-13, sección 11) como el lienzo Productos y
   // los bocetos de T-DIS-06 (carril A; relevamiento b.1, b.2, b.10 y c.3). Subpantallas con miga en vez de
   // pestañas: lista (#/productos), ficha (#/productos/<id>), alta (#/productos/nuevo), Aumento masivo
-  // (#/productos/aumento) y Categorías y rubros (#/productos/categorias, desde «Más») y Sinónimos de búsqueda (#/productos/sinonimos, desde «Más», RF-87). «Etiquetas · N» abre la
-  // cola en un modal (#/productos/etiquetas). «Exportar a la balanza» va en «Más» y su resultado bajo la cabecera.
+  // (#/productos/aumento) y Categorías y rubros (#/productos/categorias, desde «Más») y Sinónimos de búsqueda (#/productos/sinonimos, desde «Más», RF-87). «Etiquetas · N» lleva a
+  // «Etiquetas y carteles» (#/etiquetas, T-DIS-18). «Exportar a la balanza» va en «Más» y su resultado bajo la cabecera.
   // Sin modos de la caja: la lectura del lector va al campo de código de lo que está abierto (alta → consulta
-  // del EAN; ficha → «Agregar código»; cola → agrega la etiqueta; lista → busca el código). RN-15.
+  // del EAN; ficha → «Agregar código»; lista → busca el código). RN-15.
   import { onMount } from 'svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import MenuMas from '../components/gestion/MenuMas.svelte'
@@ -13,7 +13,6 @@
   import ExportarPLU from '../components/productos/ExportarPLU.svelte'
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
-  import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
   import Sinonimos from '../components/sinonimos/Sinonimos.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
@@ -42,7 +41,7 @@
   const sinonimosApi = crearClienteSinonimos(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias' | 'sinonimos'
+  type Vista = 'lista' | 'nuevo' | 'ficha' | 'aumento' | 'categorias' | 'sinonimos'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
@@ -52,7 +51,7 @@
   const vista = $derived<Vista>(
     parte === undefined || sinAlta
       ? 'lista'
-      : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos'
+      : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos'
         ? parte
         : /^[1-9][0-9]*$/.test(parte)
           ? 'ficha'
@@ -76,7 +75,6 @@
 
   let lista = $state<ReturnType<typeof ListaProductos>>()
   let form = $state<ReturnType<typeof FormProducto>>()
-  let cola = $state<ReturnType<typeof ModalEtiquetas>>()
   let exportar = $state<ReturnType<typeof ExportarPLU>>()
 
   function mensajeError(e: unknown): string {
@@ -117,6 +115,11 @@
     if (vista === 'sinonimos') void cargarTolerante()
   })
 
+  // El enlace viejo #/productos/etiquetas lleva a la pantalla nueva (T-DIS-18).
+  $effect(() => {
+    if (parte === 'etiquetas') irA(hrefGestion('etiquetas'))
+  })
+
   $effect(() => {
     if (sinAlta) irA(hrefGestion('productos'))
   })
@@ -141,18 +144,15 @@
     irA(hrefGestion('productos', p.id))
   }
 
-  // RN-15: la lectura va al campo de código del alta o la ficha, a la cola de etiquetas o al buscador de la lista.
+  // RN-15: la lectura va al campo de código del alta o la ficha, o al buscador de la lista.
   // Con otro diálogo abierto encima (p. ej. «Quitar código») o en Aumento masivo y Categorías, se ignora con error.
   function hayOtroDialogo(): boolean {
-    return [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].some(
-      (d) => d.closest('[data-testid="modal-etiquetas-gestion"]') === null,
-    )
+    return document.querySelector('[role="dialog"], [aria-modal="true"]') !== null
   }
 
   function alLeer(codigo: string): void {
     if (hayOtroDialogo()) audio.error()
     else if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
-    else if (vista === 'etiquetas') void cola?.agregarCodigo(codigo).then((ok) => ok === false && audio.error())
     else if (vista === 'lista') lista?.buscarCodigo(codigo)
     else audio.error()
   }
@@ -169,7 +169,7 @@
   })
 </script>
 
-{#if vista === 'lista' || vista === 'etiquetas'}
+{#if vista === 'lista'}
   <CabeceraGestion titulo="Productos" subtitulo={total === null ? undefined : textoCantidadProductos(total)}>
     {#snippet acciones()}
       <MenuMas
@@ -181,7 +181,7 @@
         testid="productos-mas"
       />
       {#if !soloLectura}<a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>{/if}
-      <a class="boton-gestion" href={hrefGestion('productos', 'etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
+      <a class="boton-gestion" href={hrefGestion('etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
       {#if !soloLectura}<a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>{/if}
     {/snippet}
   </CabeceraGestion>
@@ -199,9 +199,6 @@
     alNuevo={abrirNuevo}
     alContar={(n) => (total = n)}
   />
-  {#if vista === 'etiquetas'}
-    <ModalEtiquetas bind:this={cola} variante="gestion" {etiquetasApi} onCerrar={aLaLista} alCambiar={(n) => (pendientesEtiquetas = n)} />
-  {/if}
 {:else if vista === 'nuevo' || vista === 'ficha'}
   {#if errorGeneral}
     <AvisoGestion tono="error" texto={errorGeneral} />

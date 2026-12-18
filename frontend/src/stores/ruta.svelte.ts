@@ -4,9 +4,9 @@
 import { hashControlRedirigido, partesDeHash } from '../lib/gestion'
 import { guardarUltimaGestion } from '../lib/ultimaGestion'
 
-export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
-const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)

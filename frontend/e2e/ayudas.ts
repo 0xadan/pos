@@ -749,7 +749,7 @@ export const RUTA_GESTION = {
   productos: '#/productos',
   productosAumento: '#/productos/aumento',
   productosCategorias: '#/productos/categorias',
-  productosEtiquetas: '#/productos/etiquetas',
+  etiquetas: '#/etiquetas',
   productosNuevo: '#/productos/nuevo',
   producto: (id: number | string): string => `#/productos/${id}`,
   ofertas: '#/ofertas',

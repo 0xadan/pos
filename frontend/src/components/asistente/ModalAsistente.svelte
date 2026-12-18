@@ -7,12 +7,11 @@
   import { textoCupo } from '../../lib/asistente'
   import { crearClienteAsistente } from '../../lib/asistenteApi'
   import { crearClienteBoleta } from '../../lib/boletaApi'
-  import { crearClienteCarteles } from '../../lib/cartelesApi'
   import type { AccionesBorrador } from '../../lib/asistente'
   import { crearClienteProveedores } from '../../lib/proveedores'
   import { crearAsistente, type EstadoVista } from '../../lib/asistenteVista'
   import { api } from '../../stores/sesion.svelte'
-  import ModalCartel from '../carteles/ModalCartel.svelte'
+  import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import MarcoPagina from '../marco/MarcoPagina.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
@@ -28,25 +27,19 @@
     onCerrar: () => void
     /** «Ir a Configuración»: lleva a la sección donde se enciende la IA. */
     onIrAConfiguracion: () => void
-    /** «Ver en etiquetas» de una tarjeta: cierra el asistente y abre la cola de etiquetas. */
+    /** «Ver en etiquetas» de una tarjeta: cierra el asistente y abre «Etiquetas y carteles». */
     onVerEtiquetas?: () => void
     /** Un botón de tarjeta que va a otra pantalla (`#/compras/…`, `#/ofertas/<id>`): cierra el asistente y navega. */
     onIr?: (hash: string) => void
   }
   let { onCerrar, onIrAConfiguracion, onVerEtiquetas = () => {}, onIr = () => {}, enPagina = false }: Props = $props()
 
-  // «Ver imagen» y «Cartel» de una tarjeta de oferta se abren encima del asistente, sin salir (RF-83).
+  // «Ver imagen» de una tarjeta de oferta se abre encima del asistente, sin salir (RF-83); «Cartel» lleva a «Etiquetas y carteles» con la oferta tildada (T-DIS-18).
   let publicandoDe = $state<number | null>(null)
-  let cartelDe = $state<number | null>(null)
-  const carteles = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
   /** Esc con una ventana encima la cierra a ella sola; devuelve si había una. */
   export function volver(): boolean {
     if (publicandoDe !== null) {
       publicandoDe = null
-      return true
-    }
-    if (cartelDe !== null) {
-      cartelDe = null
       return true
     }
     return false
@@ -80,7 +73,7 @@
   const acciones: AccionesBorrador = {
     onVerEtiquetas: () => onVerEtiquetas(),
     onVerImagen: (id) => (publicandoDe = id),
-    onCartel: (id) => (cartelDe = id),
+    onCartel: (id) => pedirCartelesDeOfertas([id]),
     onRevisarOferta: (id) => onIr(`#/ofertas/${id}`),
     onRevisarCompra: (lecturaId) => onIr(`#/compras/boleta/lectura/${lecturaId}`),
     onVerCompra: (id) => onIr(`#/compras/${id}`),
@@ -101,7 +94,7 @@
 
   /** Enter (lo reparte la caja): con el foco en un botón del modal, lo activa; en el campo (o sin foco), envía. */
   export function confirmar(): void {
-    if (publicandoDe !== null || cartelDe !== null) return
+    if (publicandoDe !== null) return
     const activo = document.activeElement
     if (activo instanceof HTMLButtonElement && dialogo?.contains(activo)) {
       activo.click()
@@ -201,7 +194,4 @@
 
 {#if publicandoDe !== null}
   <ModalPublicar ofertaId={publicandoDe} onCerrar={() => { publicandoDe = null; volverAlDialogo() }} />
-{/if}
-{#if cartelDe !== null}
-  <ModalCartel api={carteles} ofertaId={cartelDe} alCerrar={() => { cartelDe = null; volverAlDialogo() }} />
 {/if}

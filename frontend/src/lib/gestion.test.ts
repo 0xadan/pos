@@ -28,6 +28,7 @@ describe('NAV_GESTION', () => {
       'Productos',
       'Clientes',
       'Ofertas',
+      'Etiquetas y carteles',
       'Compras',
       'Cobros recibidos',
       'Facturas pendientes',
@@ -40,6 +41,7 @@ describe('NAV_GESTION', () => {
       '#/productos',
       '#/clientes',
       '#/ofertas',
+      '#/etiquetas',
       '#/compras',
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
@@ -167,14 +169,14 @@ describe('pestanaDe', () => {
 describe('barra en tres grupos (propuesta 0055)', () => {
   it('Dueño: Día a día, Plata y facturas y Dueño, con sus pantallas en orden', () => {
     expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
-      ['Día a día', ['productos', 'clientes', 'ofertas', 'compras']],
+      ['Día a día', ['productos', 'clientes', 'ofertas', 'etiquetas', 'compras']],
       ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
       ['Dueño', ['informes', 'asistente', 'configuracion']],
     ])
   })
   it('Cajero: ve Productos y Clientes, las dos primeras de plata, Informes y Configuración', () => {
     expect(gruposNavGestionPara('CAJERO').map((g) => g.items.map((i) => i.id))).toEqual([
-      ['productos', 'clientes'],
+      ['productos', 'clientes', 'etiquetas'],
       ['cobros-recibidos', 'facturacion-pendiente'],
       ['informes', 'configuracion'],
     ])

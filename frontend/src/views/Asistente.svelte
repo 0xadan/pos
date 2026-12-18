@@ -54,7 +54,7 @@
   enPagina
   onCerrar={() => irA('#/')}
   onIrAConfiguracion={() => irA(hrefSeccionConfiguracion('asistente-e-ia'))}
-  onVerEtiquetas={() => irA('#/productos/etiquetas')}
+  onVerEtiquetas={() => irA('#/etiquetas')}
   onIr={(hash) => irA(hash)}
 />
 

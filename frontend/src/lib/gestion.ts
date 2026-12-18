@@ -4,7 +4,7 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
+export type PantallaGestion = 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
 /** Grupos de la barra (propuesta 0055): «Día a día», «Plata y facturas» y «Dueño». */
 export type GrupoNav = 'dia' | 'plata' | 'dueno'
@@ -32,6 +32,7 @@ export const NAV_GESTION: readonly ItemNavGestion[] = [
   { id: 'productos', texto: 'Productos', href: '#/productos', grupo: 'dia' },
   { id: 'clientes', texto: 'Clientes', href: '#/clientes', grupo: 'dia' },
   { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'dia', contador: 'ofertas' },
+  { id: 'etiquetas', texto: 'Etiquetas y carteles', href: '#/etiquetas', grupo: 'dia' },
   { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'dia', contador: 'pagos' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
   { id: 'facturacion-pendiente', texto: 'Facturas pendientes', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },

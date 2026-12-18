@@ -76,7 +76,6 @@ export type AccionCaja =
   | 'abrir_operador'
   | 'ver_stock'
   | 'abrir_informe_ventas'
-  | 'descartar_etiqueta'
   | 'no_disponible'
   /** Alt+2/3/4 sin cuenta del medio, o Alt+5 con el fiado apagado: el aviso dice qué falta (propuesta 0059). */
   | 'sin_cuenta_transferencia'
@@ -136,10 +135,6 @@ export interface ContextoCaja {
   pagoProveedorAbierto?: boolean
   /** El modal abierto es Reimprimir cierre F6 (va con modalAbierto: true) (T-PC1-18). */
   reimprimirCierreAbierto?: boolean
-  /** El modal abierto es la cola de etiquetas Alt+E (va con modalAbierto: true) (T-PC1-20). */
-  etiquetasAbierto?: boolean
-  /** «Agregar producto» del modal de etiquetas está vacío: Supr descarta (T-PC1-20). */
-  etiquetasCampoVacio?: boolean
   /** Feature flag fiado_enabled (default true si se omite; T-PC1-15). */
   fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
@@ -292,9 +287,6 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.reimprimirCierreAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'cierre_anterior'
       if (t.key === 'ArrowDown') return 'cierre_siguiente'
-    }
-    if (ctx.etiquetasAbierto && sinMods && t.key === 'Delete' && !t.repeat && ctx.etiquetasCampoVacio !== false) {
-      return 'descartar_etiqueta'
     }
     if (ctx.cobroAbierto) {
       if (ctx.cobroPaso === 'selector') {

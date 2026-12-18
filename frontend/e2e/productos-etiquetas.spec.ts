@@ -3,8 +3,8 @@
 // «Crear producto ahora» de la caja, un EAN encontrado completa nombre y marca
 // y deja el foco en costo; «sin conexión» deja los campos vacíos y se guarda
 // igual. Aumento +10% a Bebidas con vista previa, historial y cola. Alt+E en
-// la caja abre la cola: la lectura agrega, Supr descarta, Enter imprime
-// (impresora falsa), Esc cierra; con el cobro abierto no abre. Enlace a
+// la caja lleva a «Etiquetas y carteles» (T-DIS-18: el modal pasó a la pantalla; sus flujos están en
+// etiquetas-y-carteles.spec.ts); con el cobro abierto no navega. Enlace a
 // #/productos en la barra de la caja.
 // RF-12, RF-13, RF-15, RN-15, CP-13, CP-38, @PC-1 HU-06.
 //
@@ -24,12 +24,7 @@
 //     cambia y el foco sigue en Nombre.
 //   - CajaPC: enlace «Productos» (href="#/productos") en la barra, junto a
 //     «Clientes».
-//   - Alt+E en Escaneo (sin cobro abierto) abre role="dialog" con nombre
-//     «Etiquetas» que contiene ColaEtiquetas (lista «Etiquetas pendientes»,
-//     campo «Agregar producto»). Es un modal 'campo_codigo': una lectura del
-//     lector agrega ese producto a la cola. Con el campo vacío: Enter imprime
-//     las tildadas (todas por defecto), Supr descarta la etiqueta en foco (o la
-//     primera). Esc y Alt+V cierran. En el cobro, Alt+E no hace nada.
+//   - Alt+E en Escaneo (sin cobro abierto) navega a #/etiquetas. En el cobro, Alt+E no hace nada.
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -40,7 +35,6 @@ import {
   asegurarProducto,
   asegurarTurnoAbierto,
   escanearConLector,
-  leerImpresoraFalsa,
   limpiarTicketSiExiste,
   teclearHumano,
   tituloCaja,
@@ -314,116 +308,19 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.
   await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()
   await page.getByTestId('boton-etiquetas').click()
-  const lista = page.getByRole('list', { name: 'Etiquetas pendientes' })
-  await expect(lista.getByRole('listitem').filter({ hasText: AGUA.nombre })).toContainText(/\$1\.000.*\$1\.100/)
-  await expect(lista.getByRole('listitem').filter({ hasText: GASEOSA.nombre })).toContainText(/\$1\.250.*\$1\.375/)
+  await expect(page).toHaveURL(/#\/etiquetas$/)
+  const lista = page.getByTestId('etiquetas-lista')
+  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: AGUA.nombre })).toContainText(/antes \$1\.000.*\$1\.100/)
+  await expect(lista.getByTestId('etiqueta-pendiente').filter({ hasText: GASEOSA.nombre })).toContainText(/antes \$1\.250.*\$1\.375/)
   // La Soda no entró en el aumento: si tiene etiqueta es la de su alta («Producto nuevo»), sin precio anterior ni motivo «Aumento».
-  const soda = lista.getByRole('listitem').filter({ hasText: SODA.nombre })
+  const soda = lista.getByTestId('etiqueta-pendiente').filter({ hasText: SODA.nombre })
   await expect(soda.filter({ hasText: 'Aumento' })).toHaveCount(0)
   await expect(soda.filter({ hasText: /\$1\.375|\$1\.100/ })).toHaveCount(0)
   expect((await etiquetasPendientesAPI(page)).filter((e) => e.nombre === SODA.nombre).length).toBeLessThanOrEqual(1)
 })
 
-// RF-13 RF-15 RN-15 @PC-1 HU-06: Alt+E abre la cola en la caja. Supr descarta
-// una, Esc cierra; la lectura agrega la Soda (modal con campo de código, no va
-// al ticket); Enter imprime todas: la cola queda vacía y la impresora falsa
-// recibe la etiqueta. Alt+V también cierra.
-test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y Enter imprime', async ({ page }) => {
-  await cajaLista(page)
-  // RF-13, CP-74: dar de alta la Soda dejó su etiqueta pendiente; se descarta para probar
-  // que la lectura la agrega a la cola (si ya estuviera pendiente, no sumaría una fila).
-  for (const e of (await etiquetasPendientesAPI(page)).filter((x) => x.nombre === SODA.nombre)) {
-    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
-  }
-  const antes = await etiquetasPendientesAPI(page)
-  expect(antes.length).toBeGreaterThanOrEqual(2) // las del aumento
-
-  await pausaHumana(page)
-  await page.keyboard.press('Alt+e')
-  const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
-  await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  const lista = modal.getByRole('list', { name: 'Etiquetas pendientes' })
-  const items = lista.getByRole('listitem').filter({ has: page.getByRole('checkbox') })
-  await expect(items).toHaveCount(antes.length)
-  await expect(modal.getByLabel('Sumar un producto')).toHaveValue('')
-
-  // Supr: descarta una.
-  await pausaHumana(page)
-  await page.keyboard.press('Delete')
-  await expect(items).toHaveCount(antes.length - 1)
-  await expect.poll(async () => (await etiquetasPendientesAPI(page)).length).toBe(antes.length - 1)
-
-  // Esc cierra sin tocar el ticket.
-  await pausaHumana(page)
-  await page.keyboard.press('Escape')
-  await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
-
-  // Reabre; la lectura agrega la Soda a la cola y no toca el ticket.
-  await pausaHumana(page)
-  await page.keyboard.press('Alt+e')
-  await expect(modal).toBeVisible()
-  await escanearConLector(page, EAN_SODA)
-  await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toBeVisible()
-  await expect(items).toHaveCount(antes.length)
-  await expect(modal.getByLabel('Sumar un producto')).toHaveValue('')
-  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-
-  // Enter imprime las tildadas (todas): cola vacía y bytes nuevos en la impresora falsa.
-  const bytesAntes = leerImpresoraFalsa().length
-  await pausaHumana(page)
-  await page.keyboard.press('Enter')
-  await expect(lista).toContainText('No hay etiquetas pendientes.')
-  await expect.poll(async () => (await etiquetasPendientesAPI(page)).length).toBe(0)
-  await expect
-    .poll(() => leerImpresoraFalsa().subarray(bytesAntes).includes(Buffer.from(SODA.nombre, 'latin1')))
-    .toBe(true)
-  expect(leerImpresoraFalsa().length).toBeGreaterThan(bytesAntes)
-
-  // Alt+V cierra.
-  await pausaHumana(page)
-  await page.keyboard.press('Alt+v')
-  await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-})
-
-// T-DIS-14 (RF-15, RF-87): «Sumar» busca por nombre; Enter suma el resaltado, Esc borra la búsqueda sin cerrar
-// y, con el campo vacío, Esc cierra como siempre.
-test('caja: Alt+E suma un producto buscándolo por nombre', async ({ page }) => {
-  await cajaLista(page)
-  for (const e of (await etiquetasPendientesAPI(page)).filter((x) => x.nombre === SODA.nombre)) {
-    expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBe(204)
-  }
-  await pausaHumana(page)
-  await page.keyboard.press('Alt+e')
-  const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
-  await expect(modal).toBeVisible()
-  const lista = modal.getByRole('list', { name: 'Etiquetas pendientes' })
-  const campo = modal.getByLabel('Sumar un producto')
-
-  // Esc con una búsqueda escrita la borra y el modal sigue abierto.
-  await campo.pressSequentially('soda e2e', { delay: 90 })
-  await expect(modal.getByTestId('cola-resultado').first()).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(campo).toHaveValue('')
-  await expect(modal).toBeVisible()
-
-  // Enter suma el resultado resaltado (sin tocar el ticket).
-  await campo.pressSequentially('soda e2e', { delay: 90 })
-  await expect(modal.getByTestId('cola-resultado').filter({ hasText: SODA.nombre })).toBeVisible()
-  await page.keyboard.press('Enter')
-  await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toBeVisible()
-  await expect(campo).toHaveValue('')
-  await expect(modal.getByTestId('cola-resultados-nombre')).toHaveCount(0)
-  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-
-  await page.keyboard.press('Escape')
-  await expect(modal).toHaveCount(0)
-})
-
-// RN-15 RF-13: con el cobro abierto, Alt+E no abre la cola (sigue el cobro).
-test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
+// RN-15 RF-13: con el cobro abierto, Alt+E no navega a las etiquetas (sigue el cobro).
+test('caja: con el cobro abierto Alt+E no navega a las etiquetas', async ({ page }) => {
   await cajaLista(page)
   await asegurarCocaCola(page)
 
@@ -437,7 +334,7 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await pausaHumana(page)
   await page.keyboard.press('Alt+e')
   await page.waitForTimeout(300)
-  await expect(page.getByRole('dialog', { name: 'Etiquetas y carteles' })).toHaveCount(0)
+  await expect(page).not.toHaveURL(/#\/etiquetas/)
   await expect(cobro).toBeVisible()
 
   await page.keyboard.press('Escape')

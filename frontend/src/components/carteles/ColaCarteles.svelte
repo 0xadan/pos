@@ -1,8 +1,9 @@
 <script lang="ts">
-  // «Carteles» de Alt+E (RF-16, ADR 0068; plan de pantalla T-PC6-18, artboards EtiquetasCarteles*): la cola de
+  // Cola de carteles (RF-16, ADR 0068; plan de pantalla T-PC6-18, artboards EtiquetasCarteles*; T-DIS-18: va arriba de
+  // las ofertas en «Carteles de oferta», solo con pendientes o con error): la cola de
   // carteles del Dueño con chips Pendientes / Impresos / Descartados y una fila por cartel con «Reintentar» y
   // «Descartar» (una ruta por cartel, sin casillas ni pie). Sin plata: copias, textos y estados vienen del backend.
-  // No toma teclas: Enter, Supr y el lector de Alt+E valen solo en la pestaña Etiquetas (RN-15).
+  // No toma teclas ni lector (RN-15).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cartel, ClienteCarteles, EstadoCartel } from '../../lib/cartelesApi'
@@ -21,8 +22,10 @@
     cartelesApi: ClienteCarteles
     /** Avisa la cantidad de pendientes después de cada carga. */
     alCambiar?: (pendientes: number) => void
+    /** Avisa si la última carga falló (la pestaña muestra la cola con su error aunque no haya pendientes). */
+    alError?: (hay: boolean) => void
   }
-  let { cartelesApi, alCambiar }: Props = $props()
+  let { cartelesApi, alCambiar, alError }: Props = $props()
 
   let estado = $state<EstadoCartel>('PENDIENTE')
   let carteles = $state<Cartel[]>([])
@@ -53,9 +56,11 @@
       carteles = lista
       pendientes = (pend ?? lista).length
       errorCarga = false
+      alError?.(false)
       alCambiar?.(pendientes)
     } catch {
       errorCarga = true
+      alError?.(true)
       carteles = []
     } finally {
       cargando = false
