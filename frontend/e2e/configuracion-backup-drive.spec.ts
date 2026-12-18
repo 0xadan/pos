@@ -78,8 +78,13 @@ async function turnoAbiertoPorAPI(page: Page): Promise<number> {
   return turnoAbiertoPorAPI(page)
 }
 
-/** Cierre Z por la API con la frase del backup (ADR 0063: sin frase la fila sale SIN_FRASE). Devuelve el turno cerrado. */
+/** Cierre Z por la API. La frase se carga antes, una vez y con PIN (ADR 0063: el Z no la pide; sin frase la fila sale SIN_FRASE). Devuelve el turno cerrado. */
 async function cierreZ(page: Page): Promise<number> {
+  const frase = await page.request.post('/api/backups/frase', {
+    headers: { Origin: ORIGEN },
+    data: { pin: PIN_E2E, frase: FRASE_BACKUP_E2E, confirmacion: FRASE_BACKUP_E2E },
+  })
+  expect(frase.status(), await frase.text()).toBe(204)
   const turno = await turnoAbiertoPorAPI(page)
   await limpiarEstadoCaja(page)
   const pv = await page.request.post('/api/caja/turno/cierre-z/previa', { headers: { Origin: ORIGEN }, data: { contado_efectivo_centavos: 0 } })
@@ -87,7 +92,7 @@ async function cierreZ(page: Page): Promise<number> {
   const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
   const z = await page.request.post('/api/caja/turno/cierre-z', {
     headers: { Origin: ORIGEN },
-    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado, frase_backup: FRASE_BACKUP_E2E },
+    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
   })
   expect(z.status(), await z.text()).toBe(200)
   return turno

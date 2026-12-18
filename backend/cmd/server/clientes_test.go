@@ -122,7 +122,7 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 
 	// Alt+W de $10.000 con $20.000 recibidos -> vuelto $10.000, saldo $5.000, esperado $30.000.
 	s, b = c.pedir("POST", fmt.Sprintf("/api/clientes/%d/pagos", juanID), map[string]any{
-		"monto_centavos":             1_000_000,
+		"clave_solicitud": "k-hu07", "monto_centavos": 1_000_000,
 		"efectivo_recibido_centavos": 2_000_000,
 		"nota":                       "HU-07 parcial",
 	}, origin)

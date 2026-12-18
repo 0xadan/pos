@@ -88,7 +88,7 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 	a := nuevaAPIConFiado(t, true, true)
 	vacio := `{}`
 	alta := `{"nombre":"Juan Pérez","limite_centavos":2000000,"saldo_inicial_centavos":1500000}`
-	pago := `{"monto_centavos":100000}`
+	pago := `{"clave_solicitud":"k-test","monto_centavos":100000}`
 
 	for _, p := range []pedido{
 		{metodo: "GET", ruta: "/api/clientes"},
@@ -330,7 +330,7 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 
 	// Cobro Alt+W de $10.000 con $20.000 recibidos -> vuelto $10.000, saldo $5.000.
 	rPago := a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliResp.Cliente.ID),
-		`{"monto_centavos":1000000,"efectivo_recibido_centavos":2000000,"nota":"Abono"}`).quiere(t, http.StatusCreated)
+		`{"clave_solicitud":"k-test","monto_centavos":1000000,"efectivo_recibido_centavos":2000000,"nota":"Abono"}`).quiere(t, http.StatusCreated)
 	if conDecimalesHTTP.Match(rPago.cuerpo) {
 		t.Errorf("POST pago con decimales: %s", rPago.cuerpo)
 	}
@@ -384,15 +384,15 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 	}
 
 	// Rechazos en pago CC.
-	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliResp.Cliente.ID), `{"monto_centavos":600000}`).
+	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliResp.Cliente.ID), `{"clave_solicitud":"k-2","monto_centavos":600000}`).
 		quiere(t, http.StatusConflict).codigoError(t); cod != "abono_supera_deuda" {
 		t.Errorf("abono > saldo = %s; quiero abono_supera_deuda", cod)
 	}
-	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliResp.Cliente.ID), `{"monto_centavos":100000,"efectivo_recibido_centavos":50000}`).
+	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", cliResp.Cliente.ID), `{"clave_solicitud":"k-3","monto_centavos":100000,"efectivo_recibido_centavos":50000}`).
 		quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
 		t.Errorf("recibido < monto = %s; quiero datos_invalidos", cod)
 	}
-	if cod := a.post("/api/clientes/999999/pagos", `{"monto_centavos":100000}`).
+	if cod := a.post("/api/clientes/999999/pagos", `{"clave_solicitud":"k-4","monto_centavos":100000}`).
 		quiere(t, http.StatusNotFound).codigoError(t); cod != "no_existe" {
 		t.Errorf("pago a inexistente = %s; quiero no_existe", cod)
 	}
@@ -405,7 +405,7 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 		{"PUT", "/api/clientes/1", `{"nombre":"Juan","limite_centavos":0}`},
 		{"POST", "/api/clientes/1/baja", ""},
 		{"POST", "/api/clientes/1/reactivar", ""},
-		{"POST", "/api/clientes/1/pagos", `{"monto_centavos":100000}`},
+		{"POST", "/api/clientes/1/pagos", `{"clave_solicitud":"k-test","monto_centavos":100000}`},
 	} {
 		var r respuesta
 		if c.metodo == "PUT" {

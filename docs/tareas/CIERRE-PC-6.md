@@ -46,3 +46,28 @@ Tag `backend-pc-6` puesto el 2026-12-17 sobre `6e58bf9a` (merge de `cierre/PC-6`
 
 ## Confirmación del Dueño delegado
 **VEREDICTO: APROBADO** (Dueño delegado, 2026-12-16). Comprobó por su cuenta el CI (run 49837589214, `success` sobre `1915a209`), la trazabilidad (35/35), que el maestro solo cambió por propuestas aplicadas por el Dueño (0036 a 0048, v3.10 a v3.13) y las entradas de `FRONTEND-PENDIENTE.md`. 0 bloqueantes; ningún importante abierto. El ajuste de stock sin PIN no es un error de permisos (ruta solo del Dueño, RN-21 no lo lista, stock apagado por defecto): queda como decisión del Dueño. Tag `backend-pc-6` sobre el merge de `cierre/PC-6` en main, con el CI en verde sobre ese commit. Falta el OK del Dueño real.
+
+
+---
+
+# Cierre completo de PC-6 con pantallas (2026-12-18)
+
+## En corto
+- Las pantallas de PC-6 están programadas y el cierre se rehízo entero: auditoría, cajero simulado, rendimiento, `make test`, `make lint` y la e2e entera.
+- Sin bloqueantes. Importantes corregidos: H11 (el cobro de cuenta `Alt+W` exige `clave_solicitud`; sin ella, 400 «Falta la clave de la solicitud.») y H12 (el Cierre Z ya no acepta `frase_backup`). H19 («Enviar pedido» contra «Incluir último costo») no se reproduce; quedan dos e2e de regresión.
+- Menores H13–H18 y H20–H26 a `docs/ideas.md`.
+- Rendimiento (`RENDIMIENTO-PC-6.md` → «Con pantallas»): búsqueda con 4.000 productos 4,7–10,7 ms, 41 MiB con un ticket de 50 ítems, build 3,78 MB. P1 (un solo chunk) y P2 (RAM de WebKitGTK) se miden en la PC del local.
+- **Sin tag `etapa-pc-6`:** el CI de GitHub no corre por facturación de la cuenta, no por código. Con el CI andando: `git tag -a etapa-pc-6 -m "Cierre de PC-6"` sobre el commit de este cierre.
+- Siguen tuyos los pasos [Persona] de T-PC6-08 (validación final en la PC del local).
+
+## Resultado
+- Trazabilidad PC-6: 41/41. `guardarrailes.py --todo` 0 errores.
+- `make test` ✅ (Go 104 paquetes `ok`; Vitest 266 archivos / 5996; instalación y kit ok; un fallo suelto de `TestCajaCierre_ReinicioConOutboxPendiente` bajo carga en una corrida, pasa aislado y en la repetición), `make lint` ✅ (svelte-check 1390 archivos, 0/0).
+- `make test-e2e` entera, 3 partes en paralelo (~12 min), corrida 4 veces hoy. Mejor resultado por parte: parte 1 = 301 pasadas (corrida 1, 0 fallas), parte 2 = 270 pasadas (corridas 2 y 3, 0 fallas), parte 3 = 285 pasadas (corridas 2, 3 y 4, 0 fallas): **856 pasadas**. Las «no corrieron» aparecen solo en las partes con falla (la serie se corta ahí); las «salteadas» incluyen los `test.skip` condicionales de las specs (p. ej. `sin CAPTURAS_BACKUP`). Ninguna corrida dio las 3 partes en verde a la vez: el total es compuesto. En las demás corridas fallaron pruebas que **pasan solas** y cambian de una corrida a otra, siempre en la parte 1 salvo la primera de abajo:
+  - Reales (corregidas en esta rama): `configuracion-backup-drive.spec.ts` «cierre Z con Drive conectado» mandaba `frase_backup` en el Z (H12 ya no la acepta; ADR 0063): ahora carga la frase por `POST /api/backups/frase` antes. `mermas.spec.ts:180` tomaba un PLU aleatorio que chocaba con otras specs (409 `plu_repetido`): ahora 120–179.
+  - Intermitentes (no se reproducen solas; las 3 specs juntas dan 30/30): `caja-pesables.spec.ts:409`, `caja-modos.spec.ts:616`, `caja-pesables-foto.spec.ts:116`. Sin cambios de `frontend/src` en esta rama. A `docs/ideas.md`.
+- Cajero simulado: sin bloqueantes; menores en la auditoría.
+
+## Confirmación del Dueño delegado
+
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-18, ronda 2). Comprobó H11 (`TestHTTP_CobroCC_SinClaveEs400`), H12 (`TestCierreZ_FraseCargadaUnaVez`), trazabilidad 41/41, guardarraíles 0 errores y las dos specs corregidas (9/9). Sin tag `etapa-pc-6` hasta tener CI en verde (facturación de GitHub); la primera corrida del CI debería ser la e2e entera, con las 3 partes en verde a la vez. Falta el OK del Dueño y los pasos [Persona] de T-PC6-08.

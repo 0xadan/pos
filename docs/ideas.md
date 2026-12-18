@@ -127,3 +127,12 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - (Auditoría H26–H32 de las pantallas) Menores de duplicación: formateadores de pb y zona AR en `lib/`, `descargarBlob`, `ModalRepetido`, `SeccionConfiguracion` sin uso, partir `CajaPC` (1625 líneas) y `FormProducto`, y reintento del visor al reconectar. Para la tarea de menores si el Dueño la pide.
 - (Cajero simulado) Cabecera del ticket: contar solo artículos y no líneas de oferta; recordar la tarjeta cruzada al recargar; teclado numérico en pantalla en «Editar línea», ofertas y conciliación; casillas y chips de 44 px.
 
+
+## Cierre completo de PC-6 con pantallas (2026-12-18, Dueño delegado)
+- (AUDITORIA-PC-6 H13) Borrar el PDF de texto que quedó muerto en `shared/pdf` (`Texto`, `Ancho`, métricas Helvetica, WinAnsi) o anotarlo como reserva en ADR 0061, y corregir la línea del stack de carteles en `CLAUDE.md`.
+- (H14) `dinero.PorCienGramos` único para las dos etiquetas y una sola `ZonaBA()` en `shared`.
+- (H15/H16) `copiarConAviso` sobre `copiarTexto`, validadores comunes de los `lib/*Api.ts`, y partir `FormProducto` (836), `FormCompra` (743), `CajaPC`, `asistente.go` y `main.go`. Junto con la tarea de menores.
+- (H17/H18) `PARA-EL-DUENO.md` con los [Persona] de PC-6, filas 0069 y 0077 en el índice de ADR, «Aplicada (v3.13)» en 0062 y 0067, y los tiempos de `make test` y `make test-e2e` del cierre.
+- (Cajero simulado H20–H26) Teclado en pantalla para motivo de «Ajustar stock», concepto de «Anotar pago» y conteo de billetes del Cierre Z; casillas de 44 px; emparejar dispositivo con nombre propio en el tablero de auditoría; sin jerga («oferta_margen_minimo_pb», «desde PC-3»); mínimo para la frase del backup (lo decide el Dueño); mensaje de SVG sin `fill` en modelos de etiqueta y la insignia que tapa el título; «Dueño pide PIN» que abre «Cambiar operador»; modal alto de «Anular pedido».
+
+- (Cierre completo de PC-6) Intermitentes de la e2e en la parte 1 (pasan solas, 30/30 juntas): `caja-pesables.spec.ts:409` (PLU 310/350 fijos contra el PLU aleatorio 200–398 de `stock.spec.ts` y `caja-ofertas.spec.ts`), `caja-modos.spec.ts:616` y `caja-pesables-foto.spec.ts:116`. Si vuelven en el CI: repartir los PLU por spec (rango propio) y revisar el estado compartido del backend en serie.

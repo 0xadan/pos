@@ -179,7 +179,7 @@ test('RN-15: el lector elige el producto en «Dar de baja»; en el listado suena
 
 test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, editables, y la fila sale en kg', async ({ page }) => {
   await preparar(page)
-  const plu = 100 + (Date.now() % 300)
+  const plu = 120 + Math.floor(Math.random() * 60) // 120–179: libre en las demás specs (usan 101–109, 187, 200+)
   const nombre = `Jamón mermas ${unico()}`
   const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
   const creado = await page.request.post(
