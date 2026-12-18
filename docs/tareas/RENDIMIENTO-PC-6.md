@@ -63,3 +63,35 @@ Base de medición: migrada (0001–0055), sin `ANALYZE`, con 3 años de historia
 - **I1: corregir antes del tag** (segundo). La condición del R1 de PC-5 (`ideas.md`, «si pasa de 40 ms») se da por cumplida. Alcance: calcular «más vendidos» fuera del pedido (al abrir el turno o al arrancar) y precalentar el índice tolerante; nada más.
 - **I3: corregir antes del tag** (tercero). Solo el índice `log_auditoria(fecha_hora)` en una migración nueva (número con `reservar.py`, `revisor-datos`). Los 3 índices de la conciliación (M1/R2) siguen diferidos con su condición de PC-5.
 - **I2: MENOR, diferido con condición.** RNF-02 se cumple (73 MB contra 100). Medir en el local con una acción con PIN en medio de un ticket de 50 ítems; si pasa de 85 MB, ajustar `GOGC` o `debug.SetMemoryLimit` antes de instalar (Argon2 no se toca sin ADR, ADR 0006).
+
+## Con pantallas (2026-12-18)
+
+Rama `cierre/PC-6-final` (`2b2638fe`). Máquina de desarrollo (Ryzen 5 5500U, SSD), `taskset -c 0` (1 núcleo), load average 0,8 al empezar (hoy la máquina anda rápida: las búsquedas dan lo de PC-5, no el 1,8x de la sección anterior). Adaptadores falsos (`POS_EAN/MP/DRIVE/ARCA/LLM=falso`, `POS_IMPRESORA=falso`), datos en `$TMPDIR`; nada real. No reemplaza la medición en la PC del local (HDD, CPU de entrada, WebKitGTK). Desde la sección anterior el backend de caja casi no cambió (`git diff 388922c8`: 2 campos nuevos en la respuesta de búsqueda y 19 líneas del visor; migraciones 0056–0059, que no tocan escaneo ni búsqueda).
+
+| medida | valor | presupuesto | cómo se midió |
+|---|---|---|---|
+| `BuscarProductos`, 4.000 productos / 5.000 códigos (nombre / «cafe arcor» / «779» / ref «1» / «7» / ref «7») | 5,2 / 4,9 / 6,8 / 4,7 / 6,8 / 0,15 ms | < 50 ms | `BenchmarkBuscarProductos_RNF01`, 1 núcleo, 100x, 3 corridas (iguales a PC-5) |
+| Búsqueda tolerante «yerva mate» | 10,7 ms | < 50 ms | `BenchmarkBusquedaTolerante_RNF01`, ídem |
+| Búsqueda y peor consulta de la base con la carga sintética del diagnóstico | 13 ms y 0 ms | < 50 ms / < 10 ms | `pos-server diagnostico`, 4.000 productos, 1 núcleo |
+| RSS con 4.000 productos y ticket de 50 ítems | 40,9 MiB | <= 100 MB | `pos-server diagnostico` (carga sintética temporal) |
+| Backend en reposo (base nueva) | RSS 33,0 MB (HWM 33,0); con la base ya creada 30,9 MB; 7 hilos | <= 100 MB | `/proc/<pid>/status` a los 20 s |
+| CPU en reposo | 1 tick en 10 s (30 ticks acumulados a los 30 s, todos del arranque) | sin trabajo ocioso | `/proc/<pid>/stat` |
+| Arranque a `/salud`, base nueva (59 migraciones) | 684 ms | pocos segundos | binario real, 1 núcleo, `curl` cada 20 ms |
+| Arranque con la base ya creada | 71 ms | pocos segundos | ídem |
+| Escritura con `fsync` (1 MiB) | 8 ms (SSD) | informe | `pos-server diagnostico` |
+| `frontend/dist` | 3.780.765 B (3,78 MB), igual a PC-5 | sin presupuesto | `pnpm build`, `du -sb` |
+| JS (un chunk `index-*.js`) | 1.674,7 kB, 481,1 kB gzip (igual a PC-5) | sin presupuesto | `pnpm build` (Vite avisa de chunk > 500 kB) |
+| CSS / Inter woff2 / 5 TTF de carteles | 91,8 kB / 48 kB / 1,96 MB | sin presupuesto | ídem |
+| Binario del servidor (con `dist` embebido) | 34,0 MB | sin presupuesto | `go build ./cmd/server` |
+| `pnpm build` | 4,2 s | sin presupuesto | ídem |
+| Carga diferida | ninguna: sin `import()` dinámico en `src/` (solo tipos) | sin presupuesto | `grep` |
+
+Trabajo de más en la caja: sin cambios de código frontend de caja desde PC-5 en lo que mide (un `$derived` O(n) para ordenar el ticket, `{#each}` con clave, sin trabajo por tecla que bloquee la detección del lector). Solo lectura de código: no se midió en el navegador real ni con WebKitGTK. Escaneo y cobro de 50 ítems por servicio/HTTP: valen los de la sección anterior (7,7 ms y 10–13 ms; el código de ese camino no cambió).
+
+## Hallazgos (con pantallas)
+- Sin BLOQUEANTES: RNF-01 (búsqueda 5–13 ms contra 50 ms) y RNF-02 (41 MiB con 4.000 productos y 50 ítems, 33 MB en reposo, contra 100 MB) se cumplen con margen mayor a 2x en esta máquina.
+- [IMPORTANTE] P1 (heredado de PC-5, sin cambios): el frontend entero va en un solo chunk de 1,67 MB (481 KB gzip) que se parsea al abrir la caja; sin presupuesto en el maestro y sin medir en WebKitGTK. Medir el tiempo hasta caja lista (`PruebaRam`) en la PC del local; si es lento, `import()` por vista de gestión.
+- [IMPORTANTE] P2 (heredado): RSS de la interfaz (WebKitGTK) con las pantallas cargadas sin medir; `scripts/interfaz/medir-ram.sh tauri` en la PC real. El pico de RSS del backend con Argon2 (73 MB, I2) también se repite allá.
+- [MENOR] P3: 1,96 MB de TTF de carteles en `dist` y en el binario (34,0 MB); no pesan en la caja.
+- [MENOR] P4: diseñador de carteles/etiquetas y asistente sin medir en navegador; son pantallas de gestión.
+- Heredado: M1 a M6 de la sección anterior (conciliación sin índices, `COMMIT` con `synchronous=FULL` en HDD, `ListarDeudores` sin paginar) para la PC del local.

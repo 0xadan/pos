@@ -20,10 +20,13 @@ Fase actual: en curso — rama `cierre/PC-6-final` (desde main `e330c242`), carr
 - H13–H18, H20–H26 pasados a `docs/ideas.md` (sección «Cierre completo de PC-6 con pantallas»).
 - Revisores: ninguno (solo prueba e2e y docs; sin código de producto).
 
+## Iteración 4 (2026-12-18, motor claude)
+- Punto 4 HECHO: `revisor-rendimiento` → sección «Con pantallas» en `RENDIMIENTO-PC-6.md`: sin bloqueantes; búsqueda 4.000 productos 4,7–10,7 ms, 41 MiB con ticket de 50, build 3,78 MB. Heredados IMPORTANTES P1 (un solo chunk) y P2 (RAM WebKitGTK) a medir en la PC real.
+
 ## Falta (una cosa por iteración)
 1. ~~H11~~ HECHO (rama `corregir/PC-6-H11`, ver abajo). Detalle original: (IMPORTANTE, riesgo alto): `POST /api/clientes/{id}/pagos` tiene que exigir `clave_solicitud` (400 si falta); actualizar `clientes_test.go:124`, `fallas_restaurar_test.go:67`, ADR 0062 punto 7 y `CLAUDE.md` (línea de idempotencia de cobro de cuenta). Con `corregir` + revisor-pagos/revisor-dinero.
 2. ~~H13–H18 menores~~ HECHO: H13–H18: a `docs/ideas.md` (H17: PARA-EL-DUENO con PC-6, índice de ADR 0069 y 0077).
 3. ~~H19~~ HECHO (no se reproduce; e2e de regresión). Original: H19 (IMPORTANTE, pantalla): «Enviar pedido» tiene que esperar a que termine de guardarse «Incluir último costo» (prueba e2e/Vitest que falle primero). H20–H26 a `docs/ideas.md`.
-4. `revisor-rendimiento` (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».
+4. ~~`revisor-rendimiento`~~ HECHO (después, máquina sin carga) → `RENDIMIENTO-PC-6.md` «Con pantallas».
 5. `make test-e2e` entera (una corrida, sin otro `make dev`), `make test`, `make lint` al final.
 6. Escribir «Cierre completo de PC-6 con pantallas» en `CIERRE-PC-6.md` (modelo: CIERRE-PC-5), Dueño delegado, `carril.sh integrar cierre/PC-6-final`, `cola.py terminar CIERRE-PC-6`. Sin tag mientras no haya CI.
