@@ -28,3 +28,6 @@ Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes.
 - «Ir a Configuración» del asistente abre Opciones (no hay sección de la IA).
 - El visor sigue usando la sesión de la caja, sin dispositivo VISOR propio (RNF-04) hasta la fase Android.
 - Lista (b) de H13: AD-2 y AD-4 ya confirmadas; siguen sin decidir los costos a Gemini (ADR 0058 #5, decidido en `CLAUDE.md`) y confirmar los ADR 0058 y 0059 con la primera consulta real.
+- Caja y cobro (los decidís vos): el PIN del fiado sobre el límite no tiene teclado numérico en pantalla (ADR 0028, viene de PC-4); la cabecera del ticket cuenta las líneas de oferta como artículos («6 artículos» con 4 productos y 2 ofertas; «1 artículos»); la tarjeta cruzada («Sumá Queso…») se pierde al recargar la página.
+- Ofertas: se pueden activar sin aviso con un precio igual o mayor al normal (la caja cobra el normal, sin sobreprecio); los mensajes de validación (margen mínimo en pb en vez de %, precio 0) son poco claros.
+

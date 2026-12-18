@@ -51,5 +51,4 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 - Rendimiento (`RENDIMIENTO-PC-5.md` → «Con pantallas»): sin bloqueantes; reposo 33 MB, `dist` 3,78 MB, JS 481 kB gzip (+5 kB sobre PC-4). Importante P1 (un solo chunk con las 13 vistas, sin carga diferida) diferido con condición a `docs/ideas.md`; P2 (RSS de la interfaz) se mide en la PC del local.
 
 ## Confirmación del Dueño delegado
-(pendiente: ver más abajo)
 
