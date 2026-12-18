@@ -748,3 +748,115 @@ func TestModelos_PruebaSVGSinGuardar(t *testing.T) {
 		t.Errorf("impresora caída = %+v, %v", r, err)
 	}
 }
+
+// dosEtiquetas deja dos productos con etiqueta pendiente y devuelve sus datos de pantalla.
+func (s escenarioModelos) dosEtiquetas() (p1, p2 dominio.Producto, e1, e2 int64, im []servicio.EtiquetaImagen) {
+	s.t.Helper()
+	p1 = s.crear(s.yerba("1001"))
+	otro := s.yerba("1002")
+	otro.Nombre = "Azúcar Ledesma 1 kg"
+	p2 = s.crear(otro)
+	e1, e2 = s.pendiente(p1.ID), s.pendiente(p2.ID)
+	im = []servicio.EtiquetaImagen{
+		{ID: e1, Version: s.datos(e1).Version, PNG: pngEtiqueta(s.t, 200, true)},
+		{ID: e2, Version: s.datos(e2).Version, PNG: pngEtiqueta(s.t, 200, true)},
+	}
+	return
+}
+
+// RF-15 A3: el precio cambia después de validar y antes del envío de la segunda etiqueta
+// (en la ventana de la primera impresión): la segunda no sale y queda PENDIENTE.
+func TestModelos_PrecioCambiaEntreValidacionYEnvio_A3(t *testing.T) {
+	s := nuevoEscenarioModelos(t)
+	m := s.subir("Góndola", "modelo-valido.svg")
+	_, p2, e1, e2, im := s.dosEtiquetas()
+	s.imp.antesImagen = func() {
+		s.imp.antesImagen = nil
+		if _, err := s.svc.CambiarPrecios(conCaja(t), p2.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(460_000)}, dominio.OrigenManual); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := s.svc.ImprimirConModelo(conCaja(t), m.ID, im)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Impresas, []int64{e1}) || res.FallidaID != e2 || res.Mensaje == "" {
+		t.Errorf("resultado = %+v; quiero impresas [%d] y fallida %d", res, e1, e2)
+	}
+	if s.imp.nImagenes() != 1 {
+		t.Errorf("salieron %d; quiero 1", s.imp.nImagenes())
+	}
+	if !slices.Contains(s.estados(p2.ID), "PENDIENTE") || slices.Contains(s.estados(p2.ID), "IMPRESA") {
+		t.Errorf("cola de la segunda = %v; quiero PENDIENTE y ninguna IMPRESA", s.estados(p2.ID))
+	}
+}
+
+// RF-15 A3: la segunda etiqueta se descarta después de validar y antes de su envío: no sale ningún byte.
+func TestModelos_DescartadaEntreValidacionYEnvio_A3(t *testing.T) {
+	s := nuevoEscenarioModelos(t)
+	m := s.subir("Góndola", "modelo-valido.svg")
+	_, p2, e1, e2, im := s.dosEtiquetas()
+	s.imp.antesImagen = func() {
+		s.imp.antesImagen = nil
+		if err := s.svc.DescartarEtiqueta(conCaja(t), e2); err != nil {
+			t.Error(err)
+		}
+	}
+	res, err := s.svc.ImprimirConModelo(conCaja(t), m.ID, im)
+	if err != nil || !slices.Equal(res.Impresas, []int64{e1}) || res.FallidaID != 0 {
+		t.Errorf("resultado = %+v, %v; quiero solo [%d]", res, err, e1)
+	}
+	if s.imp.nImagenes() != 1 {
+		t.Errorf("salieron %d; quiero 1 (la descartada no sale)", s.imp.nImagenes())
+	}
+	if got := s.estados(p2.ID); !slices.Equal(got, []string{"DESCARTADA"}) {
+		t.Errorf("cola de la segunda = %v; quiero [DESCARTADA]", got)
+	}
+}
+
+// RF-15 A3: una etiqueta no pendiente se saltea en la validación previa aunque su versión o su
+// imagen no sirvan; la pendiente de la misma tanda sale.
+func TestModelos_NoPendienteNoSeValida_A3(t *testing.T) {
+	s := nuevoEscenarioModelos(t)
+	m := s.subir("Góndola", "modelo-valido.svg")
+	_, _, e1, e2, im := s.dosEtiquetas()
+	if err := s.svc.DescartarEtiqueta(conCaja(t), e1); err != nil {
+		t.Fatal(err)
+	}
+	im[0].Version, im[0].PNG = "version-vieja", []byte("no es un png")
+	res, err := s.svc.ImprimirConModelo(conCaja(t), m.ID, im)
+	if err != nil || !slices.Equal(res.Impresas, []int64{e2}) {
+		t.Errorf("resultado = %+v, %v; quiero impresas [%d]", res, err, e2)
+	}
+	if s.imp.nImagenes() != 1 {
+		t.Errorf("salieron %d; quiero 1", s.imp.nImagenes())
+	}
+}
+
+// RF-15: tope de 1 a 20 etiquetas en ImprimirConModelo y en DatosEtiquetas (0 y 21 rechazan, 20 entra).
+func TestModelos_TopeDeEtiquetas(t *testing.T) {
+	s := nuevoEscenarioModelos(t)
+	m := s.subir("Góndola", "modelo-valido.svg")
+	// Ids inexistentes: se saltean, pero el pedido de 20 pasa el tope.
+	pedido := func(n int) []servicio.EtiquetaImagen {
+		out := make([]servicio.EtiquetaImagen, n)
+		for i := range out {
+			out[i] = servicio.EtiquetaImagen{ID: int64(90000 + i)}
+		}
+		return out
+	}
+	_, err := s.svc.ImprimirConModelo(conCaja(t), m.ID, nil)
+	quiereCodModelo(t, err, "datos_invalidos")
+	_, err = s.svc.ImprimirConModelo(conCaja(t), m.ID, pedido(21))
+	quiereCodModelo(t, err, "datos_invalidos")
+	if res, err := s.svc.ImprimirConModelo(conCaja(t), m.ID, pedido(20)); err != nil || len(res.Impresas) != 0 {
+		t.Errorf("20 etiquetas = %+v, %v; quiero que entre sin imprimir", res, err)
+	}
+	if d, err := s.svc.DatosEtiquetas(conCaja(t), make([]int64, 20)); err != nil || len(d) != 0 {
+		t.Errorf("DatosEtiquetas con 20 = %v, %v; quiero que entre", d, err)
+	}
+	_, err = s.svc.DatosEtiquetas(conCaja(t), nil)
+	quiereCodModelo(t, err, "datos_invalidos")
+	_, err = s.svc.DatosEtiquetas(conCaja(t), make([]int64, 21))
+	quiereCodModelo(t, err, "datos_invalidos")
+}

@@ -318,3 +318,21 @@ func TestValidarSVGModelo_NumerosEstrictosYDuplicados(t *testing.T) {
 		t.Fatal("x NaN en el precio tendría que rechazarse")
 	}
 }
+
+// RF-15 CP-76: el rechazo de href por atributo (nodoDe) es defensa en profundidad del regex
+// reHref, que ya lo ve en los bytes crudos. Mutante equivalente: sacar uno de los dos no cambia
+// el resultado, porque todo atributo con nombre local «href» (con o sin prefijo, con espacios
+// antes del «=») también lo ve el regex. Lo que sí se fija acá es que cada variante dé svg_enlace.
+func TestValidarSVGModelo_HrefVariantes(t *testing.T) {
+	variantes := []string{
+		`href="a"`, `href = "a"`, "href\n=\n\"a\"", `HREF="a"`, `xlink:href="a"`, `href='#x'`,
+	}
+	for _, v := range variantes {
+		svg := svgConCabecera(`xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 576 200"`,
+			nombreOK+precioOK+`<rect x="0" y="0" width="5" height="5" `+v+`/>`)
+		_, err := dominio.ValidarSVGModelo([]byte(svg))
+		if err == nil || codigoSVG(t, err) != "svg_enlace" {
+			t.Errorf("href %q: error = %v; quiero svg_enlace", v, err)
+		}
+	}
+}
