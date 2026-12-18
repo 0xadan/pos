@@ -10,6 +10,7 @@
   import Clientes from './views/Clientes.svelte'
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
   import Conciliacion from './views/Conciliacion.svelte'
+  import PanelControl from './views/PanelControl.svelte'
   import Compras from './views/Compras.svelte'
   import Configuracion from './views/Configuracion.svelte'
   import FacturacionPendiente from './views/FacturacionPendiente.svelte'
@@ -92,6 +93,8 @@
       <CobrosRecibidos />
     {:else if ruta.actual === 'conciliacion'}
       <Conciliacion />
+    {:else if ruta.actual === 'control'}
+      <PanelControl />
     {:else}
       <FacturacionPendiente />
     {/if}

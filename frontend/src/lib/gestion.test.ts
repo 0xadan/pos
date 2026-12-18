@@ -28,6 +28,7 @@ describe('NAV_GESTION', () => {
       'Cobros recibidos',
       'Facturación pendiente',
       'Conciliación',
+      'Control',
       'Configuración',
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
@@ -38,6 +39,7 @@ describe('NAV_GESTION', () => {
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
       '#/conciliacion',
+      '#/control',
       '#/configuracion',
     ])
     expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
@@ -47,7 +49,7 @@ describe('NAV_GESTION', () => {
     expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
   })
 
-  it('reconoce las siete pantallas de gestión y nada más', () => {
+  it('reconoce las pantallas de gestión y nada más', () => {
     for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
   })
