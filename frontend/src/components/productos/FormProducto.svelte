@@ -587,9 +587,9 @@
       { texto: id === null ? 'Nuevo' : 'Ficha' },
     ]}
   >
-    {#snippet insignia()}
+    {#snippet insigniaMiga()}
       {#if producto?.notaVencimiento}
-        <span class="insignia insignia-aviso" data-testid="insignia-nota-vencimiento">! Con nota de vencimiento</span>
+        <span class="insignia insignia-aviso min-w-0 max-w-[28em] truncate" data-testid="insignia-nota-vencimiento" title={producto.notaVencimiento}>! {producto.notaVencimiento}</span>
       {/if}
     {/snippet}
     {#snippet acciones()}

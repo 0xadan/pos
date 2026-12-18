@@ -55,14 +55,14 @@
   <div class="flex items-baseline justify-between gap-[0.75em]">
     <label class="etiqueta-campo m-0" for="prod-nota-vencimiento">Nota de vencimiento</label>
     <span
-      class="num text-[0.8125em] {contarLetras(texto) > LIMITE_NOTA ? 'font-bold text-error' : 'text-tinta-2'}"
+      class="num text-[0.8125em] {contarLetras(texto.trim()) > LIMITE_NOTA ? 'font-bold text-error' : 'text-tinta-2'}"
       data-testid="nota-contador">{contadorNota(texto)}</span
     >
   </div>
   <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-[0.875em]">
     <input
       id="prod-nota-vencimiento"
-      class="campo-gestion num"
+      class="campo-gestion"
       type="text"
       autocomplete="off"
       aria-invalid={error !== null ? 'true' : undefined}

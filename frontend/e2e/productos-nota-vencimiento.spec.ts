@@ -45,7 +45,7 @@ test('nota: se guarda, queda «✓ Guardada» y aparece la insignia', async ({ p
   await expect(boton(page)).toHaveText('Guardar nota')
   await boton(page).click()
   await expect(boton(page)).toHaveText('✓ Guardada')
-  await expect(page.getByTestId('insignia-nota-vencimiento')).toBeVisible()
+  await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveText('! ' + NOTA)
   expect(await notaApi(page)).toBe(NOTA)
   await page.reload()
   await expect(campo(page)).toHaveValue(NOTA)

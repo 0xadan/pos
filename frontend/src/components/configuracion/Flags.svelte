@@ -233,26 +233,6 @@
           </CampoGestion>
         </div>
       {/if}
-      {#if editables.has('precio_desactualizado_dias')}
-        <div data-testid="flag-precio_desactualizado_dias">
-          <CampoGestion etiqueta={NOMBRES.precio_desactualizado_dias} para="flag-precio-dias" error={errorPrecio || undefined} ayuda="Se aplica al instante.">
-            <input
-              id="flag-precio-dias"
-              class="campo-gestion h-[2.8235em]"
-              inputmode="numeric"
-              autocomplete="off"
-              value={b.precio_dias}
-              oninput={(ev) => {
-                b.precio_dias = ev.currentTarget.value
-                errorPrecio = ''
-              }}
-              aria-invalid={errorPrecio ? 'true' : undefined}
-              aria-describedby={errorPrecio ? 'flag-precio-dias-error' : undefined}
-              data-clave="precio_desactualizado_dias"
-            />
-          </CampoGestion>
-        </div>
-      {/if}
       {#if editables.has('busqueda')}
         <div data-testid="flag-busqueda_dias">
           <CampoGestion etiqueta="Búsqueda: más vendidos (días)" para="flag-busqueda-dias" error={errorBusqueda || undefined}>
@@ -269,6 +249,26 @@
               aria-invalid={errorBusqueda ? 'true' : undefined}
               aria-describedby={errorBusqueda ? 'flag-busqueda-dias-error' : undefined}
               data-clave="busqueda"
+            />
+          </CampoGestion>
+        </div>
+      {/if}
+      {#if editables.has('precio_desactualizado_dias')}
+        <div class="col-start-1" data-testid="flag-precio_desactualizado_dias">
+          <CampoGestion etiqueta={NOMBRES.precio_desactualizado_dias} para="flag-precio-dias" error={errorPrecio || undefined} ayuda="Se aplica al instante.">
+            <input
+              id="flag-precio-dias"
+              class="campo-gestion h-[2.8235em]"
+              inputmode="numeric"
+              autocomplete="off"
+              value={b.precio_dias}
+              oninput={(ev) => {
+                b.precio_dias = ev.currentTarget.value
+                errorPrecio = ''
+              }}
+              aria-invalid={errorPrecio ? 'true' : undefined}
+              aria-describedby={errorPrecio ? 'flag-precio-dias-error' : undefined}
+              data-clave="precio_desactualizado_dias"
             />
           </CampoGestion>
         </div>

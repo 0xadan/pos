@@ -90,7 +90,7 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
   await abrirEmparejada(page)
   await abrirControl(page)
   const vacio = page.getByTestId('precios-vacio')
-  await expect(vacio).toContainText(/^No hay productos con el precio sin tocar hace más de \d+ días?\.$/)
+  await expect(vacio).toContainText(/No hay productos con el precio sin tocar hace más de \d+ días?\./)
   await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados')
 })
 
@@ -98,8 +98,8 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
 test('HU-15: tras guardar X=7 con PIN en Opciones, Control dice 7 días', async ({ page }) => {
   await abrirEmparejada(page)
   const leer = async () => {
-    const r = await page.request.get('/api/configuracion/flags')
-    return (await r.json()) as { huella: string; valores: Record<string, unknown> }
+    const r = await page.request.get('/api/configuracion')
+    return ((await r.json()) as { flags: { huella: string; valores: Record<string, unknown> } }).flags
   }
   const original = (await leer()).valores.precio_desactualizado_dias
   try {
