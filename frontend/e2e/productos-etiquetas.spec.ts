@@ -331,7 +331,7 @@ test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y E
 
   await pausaHumana(page)
   await page.keyboard.press('Alt+e')
-  const modal = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
+  const modal = page.getByRole('dialog', { name: 'Etiquetas y carteles' })
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   const lista = modal.getByRole('list', { name: 'Etiquetas pendientes' })
@@ -394,7 +394,7 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await pausaHumana(page)
   await page.keyboard.press('Alt+e')
   await page.waitForTimeout(300)
-  await expect(page.getByRole('dialog', { name: 'Etiquetas pendientes' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Etiquetas y carteles' })).toHaveCount(0)
   await expect(cobro).toBeVisible()
 
   await page.keyboard.press('Escape')

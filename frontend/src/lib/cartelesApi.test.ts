@@ -76,6 +76,59 @@ describe('cartelesApi: rutas', () => {
   })
 })
 
+// RF-16, ADR 0068 (T-PC6-18): la cola de carteles de Alt+E.
+describe('cartelesApi: cola', () => {
+  const CARTEL = { id: 9, oferta_id: 5, version: VERSION, descripcion: 'Fideos a $1.100', copias: 2, alto_px: 800, estado: 'PENDIENTE', puede_haber_salido: false, impresa_en: null, created_at: '2026-12-17T13:42:00Z' }
+
+  it('cola() pide los pendientes por defecto', async () => {
+    const { f, c } = cliente(json(200, [CARTEL]))
+    expect(await c.cola()).toEqual([CARTEL])
+    expect(f.mock.calls[0][0]).toBe('/api/carteles?estado=PENDIENTE')
+    expect(f.mock.calls[0][1]?.method).toBe('GET')
+  })
+
+  it('cola(estado): impresos y descartados', async () => {
+    const { f, c } = cliente(json(200, []), json(200, []))
+    await c.cola('IMPRESA')
+    await c.cola('DESCARTADA')
+    expect(f.mock.calls[0][0]).toBe('/api/carteles?estado=IMPRESA')
+    expect(f.mock.calls[1][0]).toBe('/api/carteles?estado=DESCARTADA')
+  })
+
+  it('reintentar: POST /api/carteles/9/imprimir sin cuerpo', async () => {
+    const { f, c } = cliente(json(200, { ...CARTEL, estado: 'IMPRESA' }))
+    expect((await c.reintentar(9)).estado).toBe('IMPRESA')
+    expect(f.mock.calls[0][0]).toBe('/api/carteles/9/imprimir')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+  })
+
+  it('reintentar con la impresora caída vuelve PENDIENTE con su mensaje', async () => {
+    const { c } = cliente(json(200, { ...CARTEL, puede_haber_salido: true, mensaje: 'La impresora no responde. El cartel quedó en la cola.' }))
+    expect(await c.reintentar(9)).toMatchObject({ estado: 'PENDIENTE', mensaje: 'La impresora no responde. El cartel quedó en la cola.' })
+  })
+
+  it('descartar: POST /api/carteles/9/descartar (204)', async () => {
+    const { f, c } = cliente(new Response(null, { status: 204 }))
+    await c.descartar(9)
+    expect(f.mock.calls[0][0]).toBe('/api/carteles/9/descartar')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+  })
+
+  it('409 cartel_desactualizado y cartel_no_pendiente salen como ErrorApi con su código', async () => {
+    const { c } = cliente(
+      json(409, { error: { codigo: 'cartel_desactualizado', mensaje: 'La oferta cambió. Armá el cartel de nuevo.' } }),
+      json(409, { error: { codigo: 'cartel_no_pendiente', mensaje: 'Ese cartel ya no está en la cola.' } }),
+    )
+    await expect(c.reintentar(9)).rejects.toMatchObject({ codigo: 'cartel_desactualizado', estado: 409 })
+    await expect(c.descartar(9)).rejects.toMatchObject({ codigo: 'cartel_no_pendiente', estado: 409 })
+  })
+
+  it('403 sin_permiso (Cajero) sale como ErrorApi', async () => {
+    const { c } = cliente(json(403, { error: { codigo: 'sin_permiso', mensaje: 'Esto lo puede hacer solo el Dueño.' } }))
+    await expect(c.cola()).rejects.toMatchObject({ codigo: 'sin_permiso', estado: 403 })
+  })
+})
+
 describe('textoErrorCartel', () => {
   it('cartel_desactualizado se reescribe por código', () => {
     expect(textoErrorCartel(new ErrorApi('cartel_desactualizado', 'La oferta cambió. Armá el cartel de nuevo.', 409))).toBe('La oferta cambió. Revisá el cartel.')
