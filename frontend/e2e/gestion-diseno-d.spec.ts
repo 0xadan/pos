@@ -97,7 +97,9 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       [cuentaEstado(71, 'Mercado Pago Adán'), cuentaEstado(72, 'Mercado Pago Local')],
     )
     await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
-    await expect(page.getByText('Plata que entró a las cuentas sin pasar por la caja.')).toBeVisible()
+    await expect(page.getByText('Plata que entró a las cuentas sin pasar por la caja.')).toHaveCount(0) // T-DIS-19: va detrás del «?»
+    await page.getByTestId('ayuda-gestion').click()
+    await expect(page.getByTestId('ayuda-texto-gestion')).toContainText('Plata que entró a las cuentas sin pasar por la caja.')
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(4)
@@ -268,8 +270,9 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
           ? json(r, { resultado: 'ADELANTADO' })
           : json(r, { error: { codigo: 'vencido', mensaje: 'Pasaron más de 5 días: hay que destrabarla con el PIN.' } }, 409)
       })
-      await irA(page, '#/facturacion-pendiente', 'Facturación pendiente')
-      await expect(page.getByTestId('subtitulo-gestion')).toContainText('Facturas de pagos digitales que ARCA todavía no aprobó.')
+      await irA(page, '#/facturacion-pendiente', 'Facturas pendientes')
+      await page.getByTestId('ayuda-gestion').click() // T-DIS-19: la descripción está detrás del «?»
+      await expect(page.getByTestId('ayuda-texto-gestion')).toContainText('Facturas de pagos digitales que ARCA todavía no aprobó.')
 
       const t1 = page.getByTestId('comprobante-pendiente-1')
       await expect(t1).toHaveAttribute('data-estado', 'aviso')
@@ -328,7 +331,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
         ),
       )
       await page.route(/\/api\/fiscal\/comprobantes\/2\/receptor$/, (r) => json(r, { doc_tipo: 96, doc_nro: '11111111', condicion_iva: 5 }))
-      await irA(page, '#/facturacion-pendiente', 'Facturación pendiente')
+      await irA(page, '#/facturacion-pendiente', 'Facturas pendientes')
 
       await page.getByTestId('destrabar-3').click()
       const motivo = page.getByRole('dialog', { name: 'Destrabar serie' })
@@ -365,7 +368,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
 
     test('vacía', async ({ page }) => {
       await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, { alertas: 0, comprobantes: [], eventos: [], omitidos: [] }))
-      await irA(page, '#/facturacion-pendiente', 'Facturación pendiente')
+      await irA(page, '#/facturacion-pendiente', 'Facturas pendientes')
       await expect(page.getByTestId('pendientes-vacio')).toContainText('No hay nada pendiente.')
       await expect(page.getByTestId('pendientes-vacio')).toContainText('Todas las ventas cobradas con medio digital tienen su factura.')
     })

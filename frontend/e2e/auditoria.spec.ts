@@ -24,8 +24,8 @@ async function simular(page: Page, entradas: object[]): Promise<void> {
 
 async function abrirAuditoria(page: Page): Promise<void> {
   await abrirEmparejada(page)
-  await page.goto('/#/control')
-  await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.goto('/#/informes/control/auditoria')
+  await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await expect(page.getByTestId('pestana-control-auditoria')).toHaveAttribute('aria-selected', 'true')
 }
 

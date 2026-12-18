@@ -8,7 +8,6 @@
   import AvisoLector from '../components/AvisoLector.svelte'
   import PestanasConciliacion from '../components/conciliacion/PestanasConciliacion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
-  import ModalInformeControl from '../components/ModalInformeControl.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalMermaBaja from '../components/mermas/ModalMermaBaja.svelte'
   import ModalMermas from '../components/mermas/ModalMermas.svelte'
@@ -16,6 +15,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { hrefGestion, hrefSeccionConfiguracion, pestanaInformesPermitida, pestanasInformesPara, type PestanaInformes } from '../lib/gestion'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../lib/volver'
+  import PanelControl from './PanelControl.svelte'
   import { operador } from '../stores/operador.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -91,7 +91,7 @@
   {#if pestana === 'ventas'}
     <ModalInformeVentas enPagina onCerrar={() => irA('#/')} />
   {:else if pestana === 'control'}
-    <ModalInformeControl enPagina onCerrar={() => irA('#/')} />
+    <PanelControl />
   {:else if pestana === 'rentabilidad'}
     <ModalRentabilidad enPagina onCerrar={() => irA('#/')} onCargarComisiones={() => irA(hrefSeccionConfiguracion('cuentas-de-cobro'))} />
   {:else}

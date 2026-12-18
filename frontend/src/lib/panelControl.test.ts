@@ -5,6 +5,7 @@ import {
   TEXTO_ERROR_PRECIOS,
   hayMas,
   nombrePestana,
+  pestanaControlDe,
   textoDias,
   textoPrecioFila,
   textoSobreTabla,
@@ -12,8 +13,14 @@ import {
 } from './panelControl'
 
 describe('panel Control', () => {
-  it('hoy tiene una sola pestaña: precios (Auditoría la suma T-PC6-06)', () => {
-    expect(PESTANAS_CONTROL.map((p) => p.id)).toEqual(['auditoria', 'precios'])
+  it('tiene tres subpestañas: Eventos (por defecto), Auditoría y Precios desactualizados', () => {
+    expect(PESTANAS_CONTROL.map((p) => p.id)).toEqual(['eventos', 'auditoria', 'precios'])
+  })
+  it('la subruta de #/informes/control elige la subpestaña; sin ella o desconocida, Eventos', () => {
+    expect(pestanaControlDe(['control', 'auditoria'])).toBe('auditoria')
+    expect(pestanaControlDe(['control', 'precios'])).toBe('precios')
+    expect(pestanaControlDe(['control'])).toBe('eventos')
+    expect(pestanaControlDe(['control', 'x'])).toBe('eventos')
   })
   it('el nombre de la pestaña lleva el total cuando hay', () => {
     expect(nombrePestana(14)).toBe('Precios desactualizados · 14')

@@ -87,7 +87,7 @@ async function ventaRechazada(page: Page, cuenta: number, ean: string, nombre: s
 
 async function irAPendientes(page: Page): Promise<void> {
   await page.goto('/#/facturacion-pendiente')
-  await expect(page.getByRole('heading', { name: 'Facturación pendiente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
 }
 
 async function pedirPin(page: Page): Promise<void> {
@@ -133,7 +133,7 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   await limpiarTicketSiExiste(page)
 
   await indicador.click()
-  await expect(page.getByRole('heading', { name: 'Facturación pendiente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
   const tarjeta = page.getByTestId(`comprobante-pendiente-${id}`)
   await expect(tarjeta).toBeVisible()
   await expect(page.getByTestId(`motivo-${id}`)).toContainText('ARCA la rechazó')
@@ -202,6 +202,6 @@ test('pendiente: se entra desde Alt+T con el botón', async ({ page }) => {
   await expect(entrada).toHaveText('Facturación pendiente')
   expect(await alto(entrada)).toBeGreaterThanOrEqual(44)
   await entrada.click()
-  await expect(page.getByRole('heading', { name: 'Facturación pendiente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
   await expect(page).toHaveURL(/#\/facturacion-pendiente$/)
 })

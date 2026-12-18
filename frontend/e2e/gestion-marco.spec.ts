@@ -52,7 +52,7 @@ test.describe('gestión: marco y navegación', () => {
     await expect(barra.getByTestId('grupo-nav-dia')).toHaveText('Día a día')
     await expect(barra.getByTestId('grupo-nav-plata')).toHaveText('Plata y facturas')
     await expect(barra.getByTestId('grupo-nav-dueno')).toHaveText('Dueño')
-    // Las once pantallas y los tres rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
+    // Las diez pantallas y los tres rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
     expect(await barra.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
     await expect(barra.getByRole('link')).toHaveText(['Volver a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
     await expect(barra).toContainText(TEXTO_SESION_GESTION)
@@ -82,9 +82,9 @@ test.describe('gestión: marco y navegación', () => {
     await expect(page.getByTestId('nav-gestion-cobros-recibidos')).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
     await volverALaCaja(page)
-    await irAGestion(page, 'Facturación pendiente')
+    await irAGestion(page, 'Facturas pendientes')
     await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'Facturación pendiente', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Facturas pendientes', level: 1 })).toBeVisible()
   })
 
   test('subpantallas con miga y Esc: de la subruta a la lista y de la lista a la caja', async ({ page }) => {

@@ -1,11 +1,12 @@
 // Textos y reglas del panel Control (RF-45, HU-15 @PC-6; dibujos Almacén ControlPrecios*). Puro: sin DOM ni red.
-// Las pestañas van por datos: «Auditoría» (la que abre, T-PC6-06) y «Precios desactualizados».
+// Las subpestañas van por datos: «Eventos» (el informe de control, la que abre), «Auditoría» y «Precios desactualizados».
 import { formatearPantalla } from './dinero'
 import type { TipoFila } from './preciosDesactualizadosApi'
 
-export type PestanaControl = 'auditoria' | 'precios'
+export type PestanaControl = 'eventos' | 'auditoria' | 'precios'
 
 export const PESTANAS_CONTROL: readonly { id: PestanaControl; texto: string }[] = [
+  { id: 'eventos', texto: 'Eventos' },
   { id: 'auditoria', texto: 'Auditoría' },
   { id: 'precios', texto: 'Precios desactualizados' },
 ]
@@ -43,4 +44,10 @@ export function textoPrecioFila(p: { tipo: TipoFila; precioVentaCentavos: number
 
 export function hayMas(cargados: number, total: number): boolean {
   return cargados < total
+}
+
+/** Subpestaña que pide la ruta `#/informes/control/<sub>` (`partes[0]` es «control»); sin ella o desconocida, «Eventos». */
+export function pestanaControlDe(partes: readonly string[]): PestanaControl {
+  const sub = partes[1]
+  return PESTANAS_CONTROL.find((p) => p.id === sub)?.id ?? 'eventos'
 }

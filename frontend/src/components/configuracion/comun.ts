@@ -15,6 +15,23 @@ export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: Moti
 /** Guarda las claves cambiadas de una sección; devuelve el mensaje ('' si se canceló). */
 export type GuardarSeccion = (nombre: NombreSeccion, cambios: Record<string, unknown>) => Promise<string>
 
+/** Una parte de una sección a guardar (`flags`, `atajos`…) con las claves que cambia. */
+export interface ParteGuardado {
+  nombre: NombreSeccion
+  cambios: Record<string, unknown>
+}
+
+/** Guarda varias partes con un solo PIN, en orden: si una falla, las siguientes no se mandan y el error sale. T-DIS-19. */
+export type GuardarVarias = (partes: ParteGuardado[]) => Promise<string>
+
+/** Lo que Atajos le pide a la tarjeta de llaves que lo acompaña en «Caja y teclas» para guardar todo junto. */
+export interface Acompanante {
+  /** Valida y devuelve lo que cambia; `'invalido'` si algo no está bien (el aviso queda en su tarjeta). */
+  preparar(): ParteGuardado | 'invalido'
+  /** Muestra el resultado del guardado compartido. */
+  terminar(estado: string, error: string): void
+}
+
 export function mensajeDe(e: unknown): string {
   return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
 }

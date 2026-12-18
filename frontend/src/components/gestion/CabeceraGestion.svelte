@@ -3,6 +3,7 @@
   // `h1` 28/800 y, debajo, el subtítulo de 15 px (cantidad «4.012 productos») o la miga («Productos › Ficha»,
   // con enlace en los pasos anteriores). Las acciones van a la derecha (`.boton-gestion`, la primaria última).
   import type { Snippet } from 'svelte'
+  import BotonAyuda from './BotonAyuda.svelte'
 
   export interface PasoMiga {
     texto: string
@@ -20,17 +21,20 @@
     insignia?: Snippet
     /** Insignia en el renglón de la miga, a la derecha de «Productos › Ficha». */
     insigniaMiga?: Snippet
+    /** Texto explicativo fijo: no se muestra, sale al tocar el «?» junto al título. */
+    ayuda?: string
     idTitulo?: string
   }
-  let { titulo, subtitulo, miga, acciones, insignia, insigniaMiga, idTitulo }: Props = $props()
+  let { titulo, subtitulo, miga, acciones, insignia, insigniaMiga, ayuda, idTitulo }: Props = $props()
 </script>
 
-<header class="flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
+<header class="relative flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
   <div class="min-w-0 flex-1 leading-[normal]">
-    {#if insignia}
+    {#if insignia || ayuda}
       <div class="flex min-w-0 items-center gap-[0.75em]">
         <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
-        {@render insignia()}
+        {#if ayuda}<BotonAyuda texto={ayuda} />{/if}
+        {#if insignia}{@render insignia()}{/if}
       </div>
     {:else}
       <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>

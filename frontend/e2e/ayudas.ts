@@ -728,20 +728,19 @@ export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'configuracion'
+export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
-/** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
+/** Las diez pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
   { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
-  { id: 'facturacion-pendiente', texto: 'Facturación pendiente', ruta: '#/facturacion-pendiente' },
+  { id: 'facturacion-pendiente', texto: 'Facturas pendientes', ruta: '#/facturacion-pendiente' },
   { id: 'conciliacion', texto: 'Conciliación', ruta: '#/conciliacion' },
   { id: 'informes', texto: 'Informes', ruta: '#/informes' },
   { id: 'asistente', texto: 'Asistente', ruta: '#/asistente' },
-  { id: 'control', texto: 'Control', ruta: '#/control' },
   { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
 ]
 

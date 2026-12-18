@@ -45,5 +45,5 @@ test('menú «Caja y cierres» en tres grupos y «Gestión» con Informes y Cont
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Gestión' }).click()
   const gestion = page.getByTestId('barra-gestion')
-  for (const n of ['Informes', 'Asistente', 'Control']) await expect(gestion.getByRole('link', { name: n })).toBeVisible()
+  for (const n of ['Informes', 'Asistente']) await expect(gestion.getByRole('link', { name: n })).toBeVisible()
 })

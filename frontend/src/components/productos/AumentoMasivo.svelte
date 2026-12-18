@@ -144,7 +144,7 @@
 </script>
 
 
-<CabeceraGestion titulo="Aumento masivo" idTitulo="titulo-aumento" miga={[{ texto: 'Productos', href: '#/productos' }, { texto: 'Aumento masivo' }]}>
+<CabeceraGestion titulo="Aumento masivo" idTitulo="titulo-aumento" miga={[{ texto: 'Productos', href: '#/productos' }, { texto: 'Aumento masivo' }]} ayuda="Se aplica a los productos que cumplen todos los filtros elegidos.">
   {#snippet acciones()}
     <button type="button" class="boton-gestion" onclick={alVolver}>Volver a la lista</button>
     <button type="button" class="boton-gestion-primario" disabled={trabajando || !vistaVigente} onclick={pedirConfirmacion}>Aplicar aumento</button>
@@ -159,7 +159,6 @@
 {/if}
 
 <form class="tarjeta-gestion shrink-0" aria-labelledby="titulo-aumento" onsubmit={(ev) => void previsualizar(ev)}>
-  <p class="nota-gestion m-0">Se aplica a los productos que cumplen todos los filtros elegidos.</p>
   <div class="grid grid-cols-4 gap-[0.875em]">
     <CampoGestion etiqueta="Categoría" para="aum-categoria">
       <Desplegable id="aum-categoria" bind:valor={categoriaTxt}>

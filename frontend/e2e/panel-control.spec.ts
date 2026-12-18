@@ -32,8 +32,8 @@ async function simular(page: Page, responder: (desde: number) => object | 500): 
 }
 
 async function abrirControl(page: Page): Promise<void> {
-  await page.goto('/#/control')
-  await expect(page.getByRole('heading', { name: 'Control', exact: true })).toBeVisible()
+  await page.goto('/#/control') // T-DIS-19: redirige a #/informes/control
+  await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await page.getByTestId('pestana-control-precios').click() // abre en «Auditoría» (T-PC6-06)
 }
 
@@ -147,8 +147,10 @@ test('RN-21: el Cajero no ve «Control» en la barra y su ruta vuelve a la caja'
     await page.reload()
     await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
     await expect(page.getByTestId('nav-gestion-control')).toHaveCount(0)
+    // T-DIS-19: #/control lleva a Informes; el Cajero solo ve «Ventas» (RN-21), sin la pestaña «Control».
     await page.goto('/#/control')
-    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
+    await expect(page.getByTestId('pestana-informes-control')).toHaveCount(0)
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
     const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!
