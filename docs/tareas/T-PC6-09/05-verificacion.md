@@ -47,7 +47,8 @@ Pruebas de mutación (riesgo alto, `04-revision.md`): 6 mutaciones, 0 sobrevivie
 
 ## Pantalla (modo frontend, 2026-12-18)
 - `make test-frontend` (Vitest 5675 en 240 archivos, eslint, svelte-check): verde.
-- `make test` (Go + Vitest + Python 77) y `make lint`: verdes.
+- `make test`: 104 paquetes Go `ok` y 0 `FAIL`, Vitest 5674 (240 archivos), Python 77: verde. `make lint`: `go vet`, `go vet -tags e2e`, `staticcheck`, eslint y svelte-check sin errores ni avisos (0 errores, 0 avisos sobre 1314 archivos).
 - `make test-e2e` de las specs afectadas (`asistente-borradores`, `asistente`, `asistente-diseno`, `compras-boleta`, `compras`, `productos-etiquetas`, `ofertas`, `caja-ofertas`, `gestion-revision`): 84 pasaron, 1 salteada. `asistente-borradores` + `asistente` repetidas después de las últimas correcciones: 10/10 (una corrida intermedia mostró 1 falla suelta de `asistente.spec.ts` que no se repitió en dos corridas siguientes).
 - HU-23 @PC-6 de punta a punta (adjuntar, «Cargala», «A revisar», revisar, guardar, «✓ Cargada», «Ver compra»), CP-54 visual, marcas «La armó el asistente» y CP-56.
-- Comparación con el lienzo: no se sacaron capturas de la app en esta corrida; el revisor de caja y el de alcance contrastaron los componentes con `diseno.md` y los 25 artboards (`../pos-rediseno/bocetos/T-PC6-09/render/`). Desvíos conocidos en `06-cierre.md`.
+- Falla suelta: en la primera corrida de `asistente-borradores` + `asistente` (después de las correcciones de la revisión) falló una prueba y «1 did not run»; no quedó guardado el nombre. Repetida: `asistente-borradores` + `asistente` 10/10, y con `asistente-diseno` y `ofertas` 25/25 (1 salteada) tras los ajustes de la comparación; antes, 84/84 con las afectadas completas. No toca el foco de `volver()`: el modal sobre modal solo corre en «Ver imagen» y «Cartel», que ninguna spec abre.
+- Comparación con el lienzo: la hizo `disenador` (trabajo C) con 14 capturas de la app contra los renders (`../pos-rediseno/T-PC6-09/app/`); ver `04-revision.md` → «Comparación con el lienzo».

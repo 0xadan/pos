@@ -36,8 +36,8 @@
 <div class="flex min-h-[5em] w-full max-w-[49.75em] shrink-0 items-center gap-[0.75em] self-start rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[0.875em]" data-testid="asistente-borrador" data-tipo="PEDIDO">
   <div class="min-w-0 flex-1">
     <div class="truncate text-[1.125em] font-bold">{datos ? `Pedido a ${datos.proveedor}` : 'Pedido al proveedor'}</div>
-    {#if sub}<div class="text-tinta-2">{sub}</div>{/if}
+    {#if sub}<div class="text-[0.9375em] text-tinta-2">{sub}</div>{/if}
   </div>
   {#if datos}<Insignia tono="neutra" texto={ESTADO[datos.estado] ?? datos.estado} />{/if}
-  <button type="button" class="h-[2.75em] shrink-0 rounded-[0.5em] border border-borde bg-white px-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave" data-testid="asistente-ver-pedido" onclick={() => onVerPedido(borrador.pedidoId)}>Ver pedido</button>
+  <button type="button" class="h-[2.75em] shrink-0 rounded-[0.5em] border border-borde bg-white px-[0.875em] text-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave" data-testid="asistente-ver-pedido" onclick={() => onVerPedido(borrador.pedidoId)}>Ver pedido</button>
 </div>

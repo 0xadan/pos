@@ -11,7 +11,7 @@
 | Modo | frontend (nivel 4, plan y cierre delegados) |
 | Riesgo | alto (migración, IA externa, ofertas con piso) |
 | Diseño | aprobado (Dueño, 2026-12-16) — 25 artboards, ../pos-rediseno/bocetos/T-PC6-09/ |
-| Revisores | alcance, datos, seguridad, dinero, pruebas (6 mutaciones, 0 vivas), verificador; pantalla: alcance, caja; abogado del diablo en el plan |
+| Revisores | alcance, datos, seguridad, dinero, pruebas (6 mutaciones, 0 vivas), verificador; pantalla: alcance, caja, disenador; abogado del diablo en el plan |
 
 ## Preguntas abiertas
 - (ninguna)

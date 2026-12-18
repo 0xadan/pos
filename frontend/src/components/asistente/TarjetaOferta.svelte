@@ -60,7 +60,7 @@
     return () => (vivo = false)
   })
 
-  const boton = 'h-[2.75em] rounded-[0.5em] border border-borde bg-white px-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave'
+  const boton = 'h-[2.75em] rounded-[0.5em] border border-borde bg-white px-[0.875em] text-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave'
 </script>
 
 <div class="flex w-full max-w-[49.75em] shrink-0 items-center gap-[1em] self-start rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[0.875em]" data-testid="asistente-borrador" data-tipo="OFERTA">
@@ -69,7 +69,7 @@
     <div class="flex items-start gap-[0.75em]">
       <div class="min-w-0 flex-1">
         <div class="truncate text-[1.125em] font-bold" data-testid="asistente-oferta-titulo">{oferta ? oferta.titulo : 'Oferta en borrador'}</div>
-        {#if oferta}<div class="text-tinta-2">{subtitulo(oferta)}</div>{/if}
+        {#if oferta}<div class="text-[0.9375em] text-tinta-2">{subtitulo(oferta)}</div>{/if}
       </div>
       <Insignia tono="neutra" texto={oferta ? estadoVisible(oferta, new Date()) : 'Borrador'} />
     </div>

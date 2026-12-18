@@ -49,4 +49,5 @@ T-PC6-09: pantalla del asistente con borradores (cerrada)
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 ```
 - Desvíos del dibujo, para el Dueño: la miniatura de la boleta en la tira es un ícono (la foto no se muestra); el desplegable de proveedor fuerza 56 px de alto; sin respuesta de la consulta de la lectura, «Revisar compra» queda activo.
+- Menores sin corregir de la comparación con el lienzo: ver `04-revision.md` → «disenador».
 - Sin pasos [Persona]. Sigue la decisión del Dueño sobre la propuesta 0048.

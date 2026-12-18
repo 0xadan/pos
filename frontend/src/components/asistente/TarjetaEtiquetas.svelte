@@ -17,8 +17,8 @@
   <div class="min-w-0 flex-1">
     <div class="text-[1.125em] font-bold">{n} {n === 1 ? 'etiqueta' : 'etiquetas'} en la cola</div>
     {#if ya > 0}
-      <div class="text-tinta-2">{ya} {ya === 1 ? 'ya estaba pendiente' : 'ya estaban pendientes'}</div>
+      <div class="text-[0.9375em] text-tinta-2">{ya} {ya === 1 ? 'ya estaba pendiente' : 'ya estaban pendientes'}</div>
     {/if}
   </div>
-  <button type="button" class="h-[2.75em] shrink-0 rounded-[0.5em] border border-borde bg-white px-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave" data-testid="asistente-ver-etiquetas" onclick={onVerEtiquetas}>Ver en etiquetas</button>
+  <button type="button" class="h-[2.75em] shrink-0 rounded-[0.5em] border border-borde bg-white px-[0.875em] text-[0.875em] font-semibold whitespace-nowrap text-tinta hover:bg-suave" data-testid="asistente-ver-etiquetas" onclick={onVerEtiquetas}>Ver en etiquetas</button>
 </div>

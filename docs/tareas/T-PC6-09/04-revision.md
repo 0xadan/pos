@@ -1,6 +1,6 @@
 # Revisión — T-PC6-09 Asistente IA: borradores
 
-Revisores: alcance, datos, seguridad, dinero, pruebas, caja
+Revisores: alcance, datos, seguridad, dinero, pruebas, caja, disenador
 
 Ronda 1 (2026-12-16), sobre `git diff 56f8e61..c62c5fd`. Sin BLOQUEANTES. Dos IMPORTANTES, corregidos en la ronda 1 de correcciones.
 
@@ -50,3 +50,9 @@ Ronda 1 (2026-12-16), sobre `git diff 56f8e61..c62c5fd`. Sin BLOQUEANTES. Dos IM
 - MENOR: `abrirLectura` tira lo editado de otra lectura y vuelve en silencio con `leyendo` activo; una consulta por tarjeta al abrir el historial; altura del pie al aparecer la tira. → **Aceptados** (borde, un pedido a la vez, cosmético).
 - MENOR: el aviso «Cargada» va en rojo con la insignia verde. → **Deliberado**: el dibujo `AsistenteBorradorCompraYaCargada` lo muestra así (aviso de que no se vuelve a cargar).
 - Bug propio hallado por la e2e: al guardar, el store se vaciaba y el `$effect` de la subruta reabría la lectura (409). → **Corregido** con `untrack`; lo cubre HU-23.
+
+### disenador: comparación con el lienzo (trabajo C)
+14 capturas de la app real contra los renders de `../pos-rediseno/almacen/render/` (estado vigente), a 1366×768. OK: `BoletaRevisionAsistente`, los errores de adjunto (aviso, texto y borde rojo), las insignias y la marca de la ficha de oferta.
+- **Corregido:** letra de la segunda línea de las tarjetas (15 px) y de sus botones (14 px) en las cuatro tarjetas; botones de aviso «Leer boleta» y «Ver compra» a 14/700 con borde `currentColor`; la marca «La armó el asistente» pasa al segundo renglón de la lista de ofertas («… · La armó el asistente»).
+- **Deliberados (el Dueño los ve):** ícono en vez de miniatura y desplegable de 56 px en la tira; «Enviar» de 75 px (ya en T-PC5-10); miniatura de la oferta con la pieza real, no el cartel blanco del dibujo.
+- **Pendientes menores, no bloquean** (anotados en `docs/ideas.md` si el Dueño los quiere): «Cambiar foto» de 170 px contra 190; pie 22 px más alto con la tira; burbuja de la pregunta 640 px contra 672 (la de «Etiquetas y pedido» se parte en dos renglones); cabecera de «Datos usados» corrida unos px en el paso con error por tope; el modal de etiquetas conserva la línea «Productos con precio nuevo…» (la decisión 5 del Dueño la saca solo del dibujo `EtiquetasAsistente`, donde el marco es otro: la app tiene «Etiquetas y carteles» con pestañas); panel de la ficha de oferta con pestañas «Simulador / Resultado».
