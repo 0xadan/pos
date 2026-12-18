@@ -2,6 +2,8 @@ package falso
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -113,7 +115,7 @@ func porPalabras(p dominio.PedidoTurno, hoy time.Time) dominio.RespuestaTurno {
 	}
 	for i := len(p.Historial) - 1; i > ultimo; i-- {
 		if e := p.Historial[i]; e.Tipo == dominio.EntradaResultado {
-			return dominio.RespuestaTurno{Texto: "Esto encontré: " + string(e.JSON)}
+			return dominio.RespuestaTurno{Texto: fraseLegible(e.Nombre, e.JSON)}
 		}
 	}
 
@@ -148,4 +150,59 @@ func porPalabras(p dominio.PedidoTurno, hoy time.Time) dominio.RespuestaTurno {
 		return llamar(dominio.HerrBuscarProducto, map[string]any{"texto": palabras[len(palabras)-1]})
 	}
 	return dominio.RespuestaTurno{Texto: "No entendí la consulta."}
+}
+
+// fraseLegible arma la respuesta final del falso: una frase de una pasada, sin
+// Markdown ni JSON, con los textos que ya vienen formateados (nunca recalcula).
+func fraseLegible(nombre string, crudo []byte) string {
+	var v map[string]json.RawMessage
+	if err := json.Unmarshal(crudo, &v); err != nil {
+		return "Listo. Mirá los datos que usé."
+	}
+	if nombre == dominio.HerrProductosMasVendidos {
+		var ps []struct {
+			Producto string `json:"producto"`
+			Cantidad string `json:"cantidad"`
+			Monto    string `json:"monto"`
+		}
+		if json.Unmarshal(v["productos"], &ps) == nil && len(ps) > 0 {
+			var desde, hasta string
+			_ = json.Unmarshal(v["desde"], &desde)
+			_ = json.Unmarshal(v["hasta"], &hasta)
+			filas := make([]string, 0, len(ps))
+			for i, p := range ps {
+				partes := []string{p.Producto}
+				for _, x := range []string{p.Cantidad, p.Monto} {
+					if x != "" {
+						partes = append(partes, x)
+					}
+				}
+				filas = append(filas, fmt.Sprintf("%d. %s", i+1, strings.Join(partes, ", ")))
+			}
+			encabezado := "Lo más vendido"
+			if d, h := ddmm(desde), ddmm(hasta); d != "" && h != "" {
+				encabezado += " del " + d + " al " + h
+			}
+			return encabezado + ": " + strings.Join(filas, "; ") + "."
+		}
+	}
+	for _, crudoCampo := range v {
+		var filas []json.RawMessage
+		if json.Unmarshal(crudoCampo, &filas) == nil {
+			if len(filas) == 1 {
+				return "Encontré 1 resultado. Mirá los datos que usé."
+			}
+			return fmt.Sprintf("Encontré %d resultados. Mirá los datos que usé.", len(filas))
+		}
+	}
+	return "Listo. Mirá los datos que usé."
+}
+
+// ddmm pasa AAAA-MM-DD a dd/mm ("" si no es una fecha).
+func ddmm(s string) string {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return ""
+	}
+	return t.Format("02/01")
 }

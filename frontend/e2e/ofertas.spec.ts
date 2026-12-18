@@ -148,6 +148,15 @@ async function abrirNueva(page: Page): Promise<void> {
   await page.getByTestId('nueva-oferta').click()
   await expect(page).toHaveURL(/#\/ofertas\/nueva$/)
 }
+/** Cuerpo completo de GET /resultado sin ventas (la ficha valida la forma; un cuerpo incompleto la deja bloqueada). */
+const RESULTADO_SIN_VENTAS = (id: number): unknown => {
+  const t = { monto_centavos: 0, costo_centavos: 0, ganancia_centavos: 0, comision_centavos: 0, neta_centavos: 0, ganancia_tipo: 'real', comision_tipo: 'ninguna' }
+  return {
+    oferta_id: id, titulo: 'x', tipo: 'PRECIO', estado: 'ACTIVA', vigencia_desde: '2026-12-01T03:00:00.000Z', vigencia_hasta: '2026-12-31T02:59:59.999Z',
+    final: false, avisos_mostrados: 0, avisos_aceptados: 0, ventas_asociadas: 0, margen_minimo_pb: 1500, oferta: t,
+    conjunto: { ...t, margen_requerido_centavos: 0, cumple_piso: true }, avisos_comision: [],
+  }
+}
 async function irAFicha(page: Page, id: number): Promise<void> {
   await page.goto(`/#/ofertas/${id}`)
   await expect(page.getByTestId('oferta-titulo')).toBeVisible()
@@ -698,7 +707,7 @@ test('ofertas: AD-5 un 409 oferta_con_ventas va tal cual y la ficha pasa al modo
   const titulo = `Harina a $900 ${SUF}`
   const o = await crearOferta(page, { titulo, tipo: 'PRECIO', precio_centavos: 90_000, items: [{ producto_id: p.id, cantidad_milesimas: 1000, rol: 'ITEM' }] })
   const MSG = 'Esa oferta ya tuvo ventas: solo se puede cambiar el título y el fin.'
-  await page.route(new RegExp(`/api/ofertas/${o.id}/resultado$`), (r) => r.fulfill({ json: { ventas_asociadas: 0 } }))
+  await page.route(new RegExp(`/api/ofertas/${o.id}/resultado$`), (r) => r.fulfill({ json: RESULTADO_SIN_VENTAS(o.id) }))
   await page.route(new RegExp(`/api/ofertas/${o.id}$`), (r) =>
     r.request().method() === 'PUT' ? r.fulfill({ status: 409, json: { error: { codigo: 'oferta_con_ventas', mensaje: MSG } } }) : r.fallback(),
   )
@@ -733,6 +742,8 @@ test('ofertas: CP-60 una compra que sube el costo deja la oferta vigente y la ma
     await page.getByTestId('filtro-ofertas-bajo-piso').click()
     await expect(fila).toBeVisible()
     await fila.getByTestId('oferta-abrir').click()
+    await expect(page.getByTestId('res-vacio')).toBeVisible() // una vigente sin ventas abre en «Resultado» (T-PC5-12)
+    await page.getByTestId('oferta-pestanas-simulador').click()
     await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'true')
     await test.info().attach('OfertaPrecioAlerta', { body: await page.screenshot(), contentType: 'image/png' })
     expect((await listarOfertas(page)).find((x) => x.id === o.id)).toMatchObject({ estado: 'ACTIVA', vigente: true })

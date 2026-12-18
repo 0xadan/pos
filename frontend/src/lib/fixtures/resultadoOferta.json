@@ -1,0 +1,212 @@
+{
+  "_fuente": "Forma de resultadoSalida (backend/internal/ofertas/adaptadores/http/combos.go l. 85-120). Casos de los dibujos OfertaResultado* (Almacén). Importes en centavos.",
+  "parcial": {
+    "oferta_id": 12,
+    "titulo": "Hamburguesa + pan: $420 menos",
+    "tipo": "CRUZADA",
+    "estado": "ACTIVA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": false,
+    "avisos_mostrados": 31,
+    "avisos_aceptados": 12,
+    "ventas_asociadas": 12,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 130000,
+      "costo_centavos": 100000,
+      "ganancia_centavos": 30000,
+      "comision_centavos": 101000,
+      "neta_centavos": -71000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real"
+    },
+    "conjunto": {
+      "monto_centavos": 7320000,
+      "costo_centavos": 6240000,
+      "ganancia_centavos": 1080000,
+      "comision_centavos": 65000,
+      "neta_centavos": 1015000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real",
+      "margen_requerido_centavos": 936000,
+      "cumple_piso": true
+    },
+    "avisos_comision": []
+  },
+  "final": {
+    "oferta_id": 14,
+    "titulo": "Oreo + leche: $300 menos",
+    "tipo": "COMBO",
+    "estado": "FINALIZADA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": true,
+    "avisos_mostrados": 0,
+    "avisos_aceptados": 0,
+    "ventas_asociadas": 38,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 9120000,
+      "costo_centavos": 7600000,
+      "ganancia_centavos": 1520000,
+      "comision_centavos": 105000,
+      "neta_centavos": 1415000,
+      "ganancia_tipo": "estimada",
+      "comision_tipo": "real"
+    },
+    "conjunto": {
+      "monto_centavos": 9120000,
+      "costo_centavos": 7600000,
+      "ganancia_centavos": 1520000,
+      "comision_centavos": 105000,
+      "neta_centavos": 1415000,
+      "ganancia_tipo": "estimada",
+      "comision_tipo": "real",
+      "margen_requerido_centavos": 1140000,
+      "cumple_piso": true
+    },
+    "avisos_comision": []
+  },
+  "bajoPiso": {
+    "oferta_id": 15,
+    "titulo": "Fideos Matarazzo 500 g: $1.300",
+    "tipo": "PRECIO",
+    "estado": "ACTIVA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": false,
+    "avisos_mostrados": 0,
+    "avisos_aceptados": 0,
+    "ventas_asociadas": 96,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 14300000,
+      "costo_centavos": 13000000,
+      "ganancia_centavos": 1300000,
+      "comision_centavos": 190000,
+      "neta_centavos": 1110000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real"
+    },
+    "conjunto": {
+      "monto_centavos": 14300000,
+      "costo_centavos": 13000000,
+      "ganancia_centavos": 1300000,
+      "comision_centavos": 190000,
+      "neta_centavos": 1110000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real",
+      "margen_requerido_centavos": 1950000,
+      "cumple_piso": false
+    },
+    "avisos_comision": []
+  },
+  "sinComision": {
+    "oferta_id": 16,
+    "titulo": "Tregar Yogur Bebible: 2 a $4.000",
+    "tipo": "CANTIDAD",
+    "estado": "ACTIVA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": false,
+    "avisos_mostrados": 0,
+    "avisos_aceptados": 0,
+    "ventas_asociadas": 52,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 20300000,
+      "costo_centavos": 16820000,
+      "ganancia_centavos": 3480000,
+      "comision_centavos": 124000,
+      "neta_centavos": 3356000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real"
+    },
+    "conjunto": {
+      "monto_centavos": 20300000,
+      "costo_centavos": 16820000,
+      "ganancia_centavos": 3480000,
+      "comision_centavos": 124000,
+      "neta_centavos": 3356000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "real",
+      "margen_requerido_centavos": 2523000,
+      "cumple_piso": true
+    },
+    "avisos_comision": [
+      {
+        "cuenta_cobro_id": 2,
+        "mensaje": "La cuenta «Almacén MP» no tiene comisión de QR cargada: se toma como cero."
+      }
+    ]
+  },
+  "estimada": {
+    "oferta_id": 17,
+    "titulo": "Café + medialuna: $200 menos",
+    "tipo": "COMBO",
+    "estado": "ACTIVA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": false,
+    "avisos_mostrados": 0,
+    "avisos_aceptados": 0,
+    "ventas_asociadas": 10,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 1000000,
+      "costo_centavos": 800000,
+      "ganancia_centavos": 200000,
+      "comision_centavos": 20000,
+      "neta_centavos": 180000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "estimada"
+    },
+    "conjunto": {
+      "monto_centavos": 1000000,
+      "costo_centavos": 800000,
+      "ganancia_centavos": 200000,
+      "comision_centavos": 20000,
+      "neta_centavos": 180000,
+      "ganancia_tipo": "real",
+      "comision_tipo": "estimada",
+      "margen_requerido_centavos": 120000,
+      "cumple_piso": true
+    },
+    "avisos_comision": []
+  },
+  "sinVentas": {
+    "oferta_id": 18,
+    "titulo": "Tregar Yogur Bebible: 2 a $4.000",
+    "tipo": "CANTIDAD",
+    "estado": "ACTIVA",
+    "vigencia_desde": "2026-12-01T03:00:00.000Z",
+    "vigencia_hasta": "2026-12-31T02:59:59.999Z",
+    "final": false,
+    "avisos_mostrados": 0,
+    "avisos_aceptados": 0,
+    "ventas_asociadas": 0,
+    "margen_minimo_pb": 1500,
+    "oferta": {
+      "monto_centavos": 0,
+      "costo_centavos": 0,
+      "ganancia_centavos": 0,
+      "comision_centavos": 0,
+      "neta_centavos": 0,
+      "ganancia_tipo": "real",
+      "comision_tipo": "ninguna"
+    },
+    "conjunto": {
+      "monto_centavos": 0,
+      "costo_centavos": 0,
+      "ganancia_centavos": 0,
+      "comision_centavos": 0,
+      "neta_centavos": 0,
+      "ganancia_tipo": "real",
+      "comision_tipo": "ninguna",
+      "margen_requerido_centavos": 0,
+      "cumple_piso": true
+    },
+    "avisos_comision": []
+  }
+}

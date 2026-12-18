@@ -146,6 +146,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 
 
 ## T-PC5-10 — Asistente IA de consultas
+- **Programada** (2026-12-17, T-PC5-10 pantalla): `components/asistente/*`, `lib/asistente*.ts`, `cabeceraExtra` en `MarcoModal`, ítem «Asistente» en «Otros» (solo Dueño), bandera `asistente` en `modalesCaja`; e2e `asistente.spec.ts`. «Ir a Configuración» abre Opciones (no hay sección de la IA).
 - Pantalla o sección: botón «Asistente» en el menú (solo para el Dueño) que abre un modal con la conversación, el campo de consulta y el botón Cancelar; cada respuesta muestra una tabla «Datos usados» por paso (herramienta, argumentos, estado, filas y resultado); historial de conversaciones con «Cargar más» (`antes_de_id`) y cupo restante. Sección 11 del documento maestro (inventario de pantallas) y ADR 0028.
 - Rutas: `GET /api/asistente/estado`, `POST /api/asistente/mensajes`, `POST /api/asistente/cancelar`, `GET /api/asistente/conversaciones?antes_de_id=&limite=20`, `GET /api/asistente/conversaciones/{id}`. Contrato completo en `docs/tareas/T-PC5-10/02-plan.md` → «Contrato de la API» (con los ajustes de la ronda 1: no hay `envia_costos` en `GET /estado`).
 - Teclas: ninguna en esta tarea (el botón va en el menú; si el Dueño quiere una tecla, se define con la pantalla). En el modal, el lector se ignora con sonido de error (RN-15).
