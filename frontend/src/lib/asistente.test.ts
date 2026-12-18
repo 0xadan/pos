@@ -22,7 +22,19 @@ import datos from './fixtures/asistente.json'
 
 describe('nombres de las funciones', () => {
   it('las 11 de la decisión 5 del Dueño', () => {
-    expect(Object.keys(NOMBRES_FUNCION)).toHaveLength(11)
+    expect(NOMBRES_FUNCION).toEqual({
+      ventas_resumen: 'Ventas del período',
+      productos_mas_vendidos: 'Más vendidos',
+      buscar_producto: 'Buscar producto',
+      historial_precio_costo: 'Historial de precio y costo',
+      etiquetas_pendientes: 'Etiquetas pendientes',
+      ofertas_vigentes: 'Ofertas vigentes',
+      cobros_recibidos: 'Cobros recibidos',
+      caja_turno_actual: 'Turno de caja',
+      rentabilidad: 'Rentabilidad',
+      compras_resumen: 'Compras',
+      comparar_costos: 'Comparar costos',
+    })
     expect(nombreCorto('productos_mas_vendidos')).toBe('Más vendidos')
     expect(nombreCorto('historial_precio_costo')).toBe('Historial de precio y costo')
     expect(nombreCorto('caja_turno_actual')).toBe('Turno de caja')

@@ -102,7 +102,7 @@ describe('ListaHistorial', () => {
 })
 
 describe('Conversacion', () => {
-  const base = { mensajes: [], pendiente: null, cargando: false, vacio: true, sinHistorial: false, ejemplosActivos: true, onEjemplo: noop }
+  const base = { mensajes: [], pendiente: null, cargando: false, vacio: true, ejemplosActivos: true, onEjemplo: noop }
   it('vacía: los 4 ejemplos', () => {
     const h = render(Conversacion, { props: base }).body
     expect(h.match(/data-testid="asistente-ejemplo"/g)).toHaveLength(4)

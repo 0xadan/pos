@@ -13,11 +13,10 @@
     cargando: boolean
     /** Sin consulta elegida ni escrita: se muestran los ejemplos. */
     vacio: boolean
-    sinHistorial: boolean
     ejemplosActivos: boolean
     onEjemplo: (t: string) => void
   }
-  let { mensajes, pendiente, cargando, vacio, sinHistorial, ejemplosActivos, onEjemplo }: Props = $props()
+  let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo }: Props = $props()
 
   let area: HTMLDivElement | undefined = $state()
   $effect(() => {
@@ -34,8 +33,10 @@
     <div class="m-auto text-tinta-2" role="status">Cargando…</div>
   {:else if vacio && mensajes.length === 0 && pendiente === null}
     <div class="m-auto flex w-full max-w-[45em] flex-col gap-[1em]" data-testid="asistente-vacio">
-      <div class="text-[1.5em] font-bold">Preguntame sobre tu negocio</div>
-      <div class="text-tinta-suave">{sinHistorial ? 'Todavía no hay consultas. ' : ''}Probá con una de estas:</div>
+      <div class="flex items-center justify-center gap-[0.5em] text-tinta-suave">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /></svg>
+        <span>Escribí tu consulta o tocá un ejemplo</span>
+      </div>
       <div class="grid grid-cols-2 gap-[0.75em]">
         {#each EJEMPLOS as ej (ej)}
           <button

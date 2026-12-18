@@ -108,7 +108,6 @@
         pendiente={e.pendiente}
         cargando={e.fase === 'cargando' || e.cargandoConversacion}
         vacio={e.elegida === null}
-        sinHistorial={e.historial.length === 0}
         ejemplosActivos={!responde && !e.cupoCerrado}
         onEjemplo={(t) => ctl.usarEjemplo(t)}
       />

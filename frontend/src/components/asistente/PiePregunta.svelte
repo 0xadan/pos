@@ -2,6 +2,7 @@
   // Pie del Asistente (dibujos AsistenteVacio, Escribiendo, Respondiendo, Cupo): el campo «Consulta» (una línea,
   // 1000 letras) y «Enviar», apagado con el campo vacío. Mientras responde, el campo se apaga y «Enviar» pasa a
   // «Cancelar». Enter en el campo envía (lo reparte la caja con confirmar() o el propio campo).
+  import { tick } from 'svelte'
   import { MAX_LETRAS_CONSULTA } from '../../lib/asistente'
 
   interface Props {
@@ -18,6 +19,15 @@
   let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, campo = $bindable() }: Props = $props()
 
   const sinTexto = $derived(texto.trim() === '')
+
+  // Al apagarse el campo el navegador le saca el foco: cuando vuelve a quedar libre (respuesta, fallo o cancelación)
+  // se lo devolvemos para que Enter siga escribiendo y enviando.
+  let estabaApagado = false
+  $effect(() => {
+    const apagadoAhora = respondiendo || apagado
+    if (estabaApagado && !apagadoAhora) void tick().then(() => campo?.focus())
+    estabaApagado = apagadoAhora
+  })
 </script>
 
 <footer class="flex h-[calc(5.5em+1px)] shrink-0 items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">

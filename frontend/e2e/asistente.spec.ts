@@ -150,7 +150,14 @@ test('HU-23 @PC-5 «Consulta de más vendidos» RF-82: la respuesta sigue el ran
   await expect(respuesta).toBeVisible()
   const texto = (await respuesta.innerText()).replace(/\s+/g, ' ')
   expect(texto).not.toContain('{')
-  expect(texto).toContain(`1. ${ranking[0]!.nombre}`)
+  // El ranking completo (hasta 10), en el mismo orden que el informe de rentabilidad.
+  const esperados = ranking.slice(0, 10)
+  let desde = 0
+  for (const [i, f] of esperados.entries()) {
+    const pos = texto.indexOf(`${i + 1}. ${f.nombre}`, desde)
+    expect(pos, `puesto ${i + 1}: ${f.nombre}`).toBeGreaterThanOrEqual(0)
+    desde = pos
+  }
   await expect(m.getByTestId('asistente-uso')).toHaveText(/Usó 1 consulta/)
   await expect(m.getByTestId('asistente-pasos')).toHaveCount(0)
   await m.getByTestId('asistente-uso').click()
@@ -161,8 +168,9 @@ test('HU-23 @PC-5 «Consulta de más vendidos» RF-82: la respuesta sigue el ran
   await expect(paso).toContainText('dias: 7')
   await expect(paso.getByTestId('asistente-paso-estado')).toHaveText('✓ Bien')
   await paso.getByTestId('asistente-ver-datos').click()
-  await expect(m.getByTestId('asistente-datos-fila')).toHaveCount(Math.min(ranking.length, 10))
-  await expect(m.getByTestId('asistente-datos-fila').first()).toContainText(ranking[0]!.nombre)
+  const filas = m.getByTestId('asistente-datos-fila')
+  await expect(filas).toHaveCount(esperados.length)
+  for (const [i, f] of esperados.entries()) await expect(filas.nth(i)).toContainText(f.nombre)
 })
 
 test('HU-23 @PC-5 «El asistente no cambia precios» RN-24: «subí 10% el aceite» no cambia ningún precio', async ({ page }) => {
@@ -246,7 +254,7 @@ test('Estados del dibujo (page.route): cupo, ocupado, datos inválidos, cortes y
   await expect(m.getByTestId('asistente-fila')).toHaveCount(2)
   await m.getByTestId('asistente-ir-config').click()
   await expect(m).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('configuracion')
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/configuracion/opciones')
 })
 
 test('RN-21 RF-82: el Cajero no ve «Asistente» en «Caja y cierres»', async ({ page }) => {
