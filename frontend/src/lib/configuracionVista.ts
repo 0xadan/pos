@@ -183,3 +183,14 @@ export const CHIPS_PIN_CAJON = [
   { id: '2', texto: '2' },
   { id: '5', texto: '5' },
 ] as const
+
+/** RF-87: días de los «más vendidos» de la búsqueda. */
+export const MENSAJE_DIAS_MAS_VENDIDOS = 'Tiene que estar entre 1 y 365 días.'
+
+/** Entero de 1 a 365 (sin vacío); null si no vale. */
+export function parsearDiasMasVendidos(texto: string): number | null {
+  const t = texto.trim()
+  if (!/^[0-9]{1,3}$/.test(t)) return null
+  const n = Number(t)
+  return n >= 1 && n <= 365 ? n : null
+}

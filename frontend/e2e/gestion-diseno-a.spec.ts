@@ -266,7 +266,7 @@ test.describe('gestión, carril A: Productos', () => {
     await irAProductos(page)
     await page.getByRole('button', { name: 'Más' }).click()
     const menu = page.getByRole('menu', { name: 'Más' })
-    await expect(menu.getByRole('menuitem')).toHaveText(['Categorías y rubros', 'Exportar a la balanza'])
+    await expect(menu.getByRole('menuitem')).toHaveText(['Categorías y rubros', 'Sinónimos de búsqueda', 'Exportar a la balanza'])
     await menu.getByRole('menuitem', { name: 'Categorías y rubros' }).click()
     await expect(page).toHaveURL(/#\/productos\/categorias$/)
     await expect(page.getByRole('heading', { name: 'Categorías y rubros', level: 1 })).toBeVisible()
