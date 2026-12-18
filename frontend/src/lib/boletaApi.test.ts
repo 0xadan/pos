@@ -161,3 +161,32 @@ describe('leer sin permiso (RN-21, RF-41, HU-20)', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+// RF-83 (T-PC6-09, tanda 1): reabrir la compra a revisar que dejó el asistente.
+describe('lectura(id) (RF-83)', () => {
+  const pendiente = { ...fixture.lectura, lectura_id: 40, leida_en: '2026-12-17T14:03:20.000Z', vence_en: '2026-12-18T14:03:20.000Z' }
+  it('200: la lectura más lecturaId, leidaEn y venceEn', async () => {
+    const { fetch, cliente } = clienteCon(() => json(200, pendiente))
+    const l = await cliente.lectura(40)
+    expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[0]).toBe('/api/compras/boleta/lecturas/40')
+    expect(l.lecturaId).toBe(40)
+    expect(l.leidaEn).toBe('2026-12-17T14:03:20.000Z')
+    expect(l.venceEn).toBe('2026-12-18T14:03:20.000Z')
+    expect(l.boletaToken).toBe('tok-boleta-0123')
+    expect(l.lineas).toHaveLength(7)
+  })
+  it('404, 410 y 409 con compra_id llegan como ErrorApi', async () => {
+    const e404 = await clienteCon(() => json(404, { error: { codigo: 'boleta_no_existe', mensaje: 'No encontré esa boleta.' } })).cliente.lectura(1).catch((e: unknown) => e)
+    expect(e404).toMatchObject({ codigo: 'boleta_no_existe', estado: 404 })
+    const e410 = await clienteCon(() => json(410, { error: { codigo: 'boleta_vencida', mensaje: 'Pasaron 24 horas.' } })).cliente.lectura(1).catch((e: unknown) => e)
+    expect(e410).toMatchObject({ codigo: 'boleta_vencida', estado: 410 })
+    const e409 = (await clienteCon(() => json(409, { error: { codigo: 'boleta_ya_cargada', mensaje: 'Ya la cargaste.', compra_id: 33 } })).cliente.lectura(1).catch((e: unknown) => e)) as ErrorApi
+    expect(e409).toMatchObject({ codigo: 'boleta_ya_cargada', estado: 409 })
+    expect(e409.detalle.compra_id).toBe(33)
+  })
+  it('una respuesta sin vence_en es inválida', async () => {
+    const mala = { ...pendiente } as Record<string, unknown>
+    delete mala.vence_en
+    await expect(clienteCon(() => json(200, mala)).cliente.lectura(40)).rejects.toBeInstanceOf(ErrorApi)
+  })
+})

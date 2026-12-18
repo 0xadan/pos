@@ -38,7 +38,7 @@ export interface Oferta {
   estado: EstadoOferta
   origen: string
   /** RF-83: el paso del asistente que la armó; null si no fue el asistente. */
-  asistentePasoId: number | null
+  asistentePasoId?: number | null
   precioCentavos: number | null
   cantidadMinima: number | null
   descuentoCentavos: number | null

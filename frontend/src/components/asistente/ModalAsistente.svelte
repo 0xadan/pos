@@ -39,6 +39,8 @@
     texto: '',
     cupo: null,
     cupoCerrado: false,
+    adjunto: null,
+    compras: {},
   })
 
   const ctl = crearAsistente({ cliente: crearClienteAsistente(api), alCambiar: (nuevo) => (e = nuevo) })

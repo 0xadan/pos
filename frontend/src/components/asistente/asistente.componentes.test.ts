@@ -109,7 +109,7 @@ describe('Conversacion', () => {
   })
   it('la respuesta es texto plano: el HTML y el Markdown se ven literales', () => {
     const h = render(Conversacion, {
-      props: { ...base, vacio: false, mensajes: [{ clave: 'a', rol: 'ASISTENTE', texto: '**hola** <b>x</b>', estado: 'RESPONDIDO', pasos: [] }] },
+      props: { ...base, vacio: false, mensajes: [{ clave: 'a', rol: 'ASISTENTE', texto: '**hola** <b>x</b>', estado: 'RESPONDIDO', pasos: [], adjunto: null, borradores: [] }] },
     }).body
     expect(h).toContain('**hola** &lt;b>x&lt;/b>')
     expect(h).not.toContain('<b>x</b>')

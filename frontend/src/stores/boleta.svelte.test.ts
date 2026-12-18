@@ -131,7 +131,7 @@ function compraDe(pedido: Pedido, id = 90): BoletaConfirmada {
 }
 
 function clienteCon(confirmar: (p: Pedido) => Promise<BoletaConfirmada>): ClienteBoleta & { confirmar: ReturnType<typeof vi.fn> } {
-  return { leer: vi.fn(), confirmar: vi.fn(confirmar) }
+  return { leer: vi.fn(), lectura: vi.fn(), confirmar: vi.fn(confirmar) }
 }
 
 const sinConexion = () => new ErrorApi('sin_conexion', 'Sin conexión con el sistema.', 0)

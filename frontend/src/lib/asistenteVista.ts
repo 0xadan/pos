@@ -321,7 +321,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     emitir()
     let r: RespuestaMensaje
     try {
-      r = await op.cliente.enviar(e.elegida, pedido, undefined, adj && adj.proveedorId !== null ? { foto: adj.foto, proveedorId: adj.proveedorId } : undefined)
+      r = adj && adj.proveedorId !== null ? await op.cliente.enviar(e.elegida, pedido, undefined, { foto: adj.foto, proveedorId: adj.proveedorId }) : await op.cliente.enviar(e.elegida, pedido)
     } catch (err) {
       if (!vivo || mio !== seqEnvio) return
       e.pendiente = null
