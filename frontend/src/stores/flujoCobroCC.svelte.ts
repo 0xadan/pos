@@ -70,6 +70,8 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
   /** El último error que mandó al formulario (el modal mira `falta_receptor`). */
   let ultimoError = $state.raw<unknown>(null)
   let avisoCaja = $state<string | null>(null)
+  /** La ventanita del PIN está abierta: el cobro espera al cajero, no a la red (la caja le da el Enter al PIN). */
+  let esperandoPin = $state(false)
   // Fuera de la reactividad: no pintan nada.
   let clave: string | null = null
   let creadoEn: string | null = null
@@ -117,15 +119,19 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     const p = pendiente
     if (p === null) return false
     const monto = p.pedido.montoCentavos
-    return deps.pedirPin({
+    const abierta = deps.pedirPin({
       para: '',
       que: '',
       linea: reintento ? lineaPinReintentoCC(monto) : lineaPinCobroManual(monto),
       enviar: async (pin) => {
+        esperandoPin = false
         ir('reintentar') // incierto → revisando (en el primer envío no corresponde y se ignora)
-        return await enviar(pin)
+        const r = await enviar(pin)
+        if ('errorPin' in r) esperandoPin = true // la ventanita sigue abierta con el error
+        return r
       },
       alCancelar: () => {
+        esperandoPin = false
         if (estado === 'cobrando') {
           // Primer envío: el servidor no guardó nada; no queda nada por resolver.
           if (clienteId !== null) borrar(clienteId)
@@ -136,6 +142,8 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
         }
       },
     })
+    esperandoPin = abierta
+    return abierta
   }
 
   /** Manda el pendiente con su clave. `pin` va solo en el pedido, nunca se guarda. */
@@ -216,6 +224,8 @@ export function crearFlujoCobroCC(deps: DependenciasFlujoCC) {
     get reintentaConPin(): boolean { return pendiente !== null && deps.exigePin(pendiente.pedido.medio) },
     /** Hay un envío en curso (todo apagado y ✕ / Esc sin efecto). */
     get cobrando(): boolean { return estado === 'cobrando' },
+    /** Hay una llamada en curso (no solo la ventanita del PIN esperando): lo que la caja usa para frenar el teclado. */
+    get enviandoRed(): boolean { return estado === 'cobrando' && !esperandoPin },
     limpiarMensaje(): void {
       mensaje = null
       ultimoError = null

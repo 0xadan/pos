@@ -220,11 +220,11 @@ function esRechazoDeNegocio(e: ErrorApi): boolean {
 export function clasificarError(e: unknown, primerEnvio: boolean): ClaseError {
   if (e instanceof ErrorNoGuardado) return 'no_guardado'
   if (!(e instanceof ErrorApi)) return 'incierto'
-  if (e.codigo === 'datos_invalidos' && e.estado === 0) return 'rechazo' // validación local: antes de guardar y de enviar
+  // Validación local: corre antes de guardar y de enviar; tras un incierto no prueba nada, sigue incierto.
+  if (e.codigo === 'datos_invalidos' && e.estado === 0) return primerEnvio ? 'rechazo' : 'incierto'
   if (e.codigo === 'clave_repetida' && e.estado === 409) return 'clave_repetida'
   if (esErrorDePin(e.codigo) || e.estado === 429) return 'pin'
   if (esRechazoDeNegocio(e)) return 'rechazo'
-  void primerEnvio
   return 'incierto'
 }
 

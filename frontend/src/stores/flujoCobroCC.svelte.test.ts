@@ -194,6 +194,25 @@ describe('primer envío con PIN del Dueño (Cajero, medio manual)', () => {
     expect(t.flujo.estado).toBe('registrado')
   })
 
+  it('mientras la ventanita del PIN espera, no hay llamada en curso (la caja le da el Enter al PIN)', async () => {
+    const t = armar([err('pin_requerido', 409), err('pin_incorrecto', 403), resultado()])
+    await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
+    expect(t.flujo.cobrando).toBe(true)
+    expect(t.flujo.enviandoRed).toBe(false)
+    await t.ventanas[0].enviar('0000')
+    expect(t.flujo.enviandoRed).toBe(false) // volvió a la ventanita con el error
+    await t.ventanas[0].enviar('1234')
+    expect(t.flujo.estado).toBe('registrado')
+    expect(t.flujo.enviandoRed).toBe(false)
+  })
+
+  it('un envío normal sí cuenta como llamada en curso', async () => {
+    const t = armar([resultado()])
+    const p = t.flujo.cobrar(7, PEDIDO, 'María', 'Efectivo')
+    expect(t.flujo.enviandoRed).toBe(true)
+    await p
+  })
+
   it('si el cajero cancela la ventanita, se borra el pendiente y vuelve al formulario', async () => {
     const t = armar([err('pin_requerido', 409)])
     await t.flujo.cobrar(7, DIGITAL, 'María', 'Transferencia')
@@ -266,6 +285,17 @@ describe('revisar un cobro anterior', () => {
 
   it('un 401 al revisar no borra nada', async () => {
     const t = await conPendienteDe([err('no_autenticado', 401)])
+    await t.flujo.revisar(7)
+    expect(t.flujo.estado).toBe('incierto')
+    expect(leerPendiente(7, t.almacen)).not.toBeNull()
+  })
+
+  it.each([
+    ['un 429', err('demasiados_intentos', 429)],
+    ['pin_requerido', err('pin_requerido', 403)],
+    ['pin_incorrecto', err('pin_incorrecto', 403)],
+  ])('%s al revisar no borra el pendiente y queda «incierto»', async (_n, e) => {
+    const t = await conPendienteDe([e])
     await t.flujo.revisar(7)
     expect(t.flujo.estado).toBe('incierto')
     expect(leerPendiente(7, t.almacen)).not.toBeNull()

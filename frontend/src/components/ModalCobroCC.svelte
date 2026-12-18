@@ -276,7 +276,7 @@
   })
 
   $effect(() => {
-    onEnviandoChange?.(flujo.cobrando)
+    onEnviandoChange?.(flujo.enviandoRed)
   })
 
   // El rechazo vuelve al formulario con su mensaje; la duda y la clave repetida suenan como error.

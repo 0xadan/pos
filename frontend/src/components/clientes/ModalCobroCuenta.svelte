@@ -6,6 +6,7 @@
   // «Efectivo recibido» y «Vuelto», nota en el pie). En «Con» va solo el chip Efectivo, con el aviso de la caja al lado.
   import { esEstadoPanelCC, type PedidoGuardado } from '../../lib/cobroCuentaPendiente'
   import { onMount } from 'svelte'
+  import { esDeRafaga } from '../../teclado/lectorDom'
   import type { Cliente, ClienteClientesApi, ResultadoCobroCC } from '../../lib/clientesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
   import { vueltoTextoCC } from '../../lib/cobroCuentaVista'
@@ -143,6 +144,7 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.key === 'Enter' && !(ev.target instanceof HTMLButtonElement)) {
       ev.preventDefault()
+      if (esDeRafaga(ev)) return // RN-15: la lectura del lector no confirma ni reintenta
       confirmarConEnter()
     }
   }

@@ -191,7 +191,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
 - Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.
 - Teclas: ninguna nueva.
-- Falta probar en pantalla: CP-29 y CP-47 con doble toque en «Cobrar»; respuesta cortada → cerrar el modal → reabrir → un solo pago; lo mismo recargando la pantalla.
+- **Pantalla hecha (2026-12-18, modo frontend)**; `ModalCobroCC` y `ModalCobroCuenta` mandan siempre la clave. Probado en `e2e/cobro-cuenta-clave.spec.ts`. Queda como corrección aparte retirar el camino «sin clave» del backend (ADR 0062, punto 7) y decidir el aviso de cobro dudoso antes del Cierre Z (`docs/ideas.md`).
+- Se probó en pantalla: CP-29 y CP-47 con doble toque en «Cobrar»; respuesta cortada → cerrar el modal → reabrir → un solo pago; lo mismo recargando la pantalla.
 - Notas para el diseño:
   - La clave es por **cobro sin resolver**, no por apertura del modal. Ante un corte, timeout o 5xx se guardan clave y datos por cliente, aunque se cierre el modal o se recargue.
   - Al reabrir con un cobro sin resolver, se reenvía lo mismo con la misma clave antes de permitir otro cobro a ese cliente. La clave se renueva solo tras un 200 o 201, o si el cajero decide hacer otro cobro después de ver el primero registrado.
