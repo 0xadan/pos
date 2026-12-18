@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo alta rápida (diseño del Dueño) |
+| Fase actual | F7 — cerrada salvo alta rápida (diseño del Dueño). Cierre: Dueño delegado CAMBIOS (suite e2e entera y números de Go en 05), cumplidos sin tocar código: APROBADO por la condición que él fijó |
 | Próximo paso | Ninguno. Pendiente de otra tarea: pantalla de la alta rápida de caja (FRONTEND-PENDIENTE.md). |
 | Plan aprobado | sí (Dueño delegado, 2026-12-18, con cambios: alta rápida fuera; ver 02-plan.md) |
 | Commit base | 50753838fd23bc9b6eb3d438a2076f169e4f8441 |
