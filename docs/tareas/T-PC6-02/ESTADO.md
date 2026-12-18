@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | Pantalla en `modo: diseno` / `frontend` (ver `docs/tareas/FRONTEND-PENDIENTE.md`) |
+| Fase actual | Pantalla F2 — plan de pantalla (modo frontend, carril c3, motor claude) |
+| Próximo paso | Dueño delegado aprueba `02-plan-pantalla.md`; luego pruebas y tandas de pantalla |
 | Plan aprobado | sí (Dueño delegado, CAMBIOS aplicados) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
@@ -31,3 +31,4 @@
 | 2026-12-15 | Claude Code (carril c3) | F4 | Revisores alcance, datos, dinero, seguridad: sin bloqueantes ni importantes (salvo registro desactualizado, corregido). Pruebas y rendimiento en curso. |
 | 2026-12-15 | Claude Code (carril c3) | F4–F5 | Pruebas: mutación del tope acumulado sobrevivía → caso nuevo, muere. `make test` y `make lint` verdes (`05-verificacion.md`). |
 | 2026-12-15 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra `carril.sh integrar`. |
+| 2026-12-18 | Claude Code (carril c3, modo frontend) | Pantalla F0–F2 | Rama `tarea/T-PC6-02`; `02-plan-pantalla.md` escrito por el arquitecto. |
