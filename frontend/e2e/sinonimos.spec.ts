@@ -1,5 +1,5 @@
 // T-PC5-11 tanda 2 y 3 (RF-87, HU-01 @PC-5, CP-64, CP-65): Productos › Más › Sinónimos de búsqueda, los resultados
-// de `M` en la caja (orden, tipeo, sentido inverso, categoría) y las dos opciones nuevas de Configuración › Opciones.
+// de `M` en la caja (orden, tipeo, sentido inverso, categoría) y las dos opciones nuevas de Configuración › Caja y teclas.
 // Testids de `Sinonimos.svelte`: sinonimo-<término>, sinonimo-alternar-<término>, sinonimo-estado-<término>,
 // sinonimo-tipo-PALABRA|CATEGORIA, sinonimo-termino, sinonimo-equivalente, sinonimo-categoria, sinonimo-ambos,
 // sinonimo-agregar, sinonimo-error (data-campo). Backend real con adaptadores falsos; nombres únicos por corrida.
@@ -225,12 +225,12 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await expect(err).toHaveAttribute('data-campo', 'categoria')
   })
 
-  test('Opciones: «Búsqueda: más vendidos (días)» y «Búsqueda tolerante» (RF-87)', async ({ page }) => {
+  test('Caja y teclas: «Búsqueda: más vendidos (días)» y «Búsqueda tolerante» (RF-87)', async ({ page }) => {
     await abrirEmparejada(page)
     const flags = async () => ((await (await page.request.get('/api/configuracion')).json()) as { flags: { valores: Record<string, unknown> } }).flags.valores
     const original = (await flags()).busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }
-    await irAConfiguracion(page, 'Opciones')
-    const op = page.getByRole('region', { name: 'Opciones', exact: true })
+    await irAConfiguracion(page, 'caja-y-teclas')
+    const op = page.getByRole('region', { name: 'Lector y búsqueda', exact: true })
     const bloque = op.getByTestId('flag-busqueda_dias')
     const dias = bloque.getByLabel('Búsqueda: más vendidos (días)', { exact: true })
     await expect(dias).toHaveValue('30')

@@ -78,6 +78,11 @@ export type AccionCaja =
   | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'
+  /** Alt+2/3/4 sin cuenta del medio, o Alt+5 con el fiado apagado: el aviso dice qué falta (propuesta 0059). */
+  | 'sin_cuenta_transferencia'
+  | 'sin_cuenta_qr'
+  | 'sin_cuenta_tarjeta'
+  | 'fiado_apagado'
   | 'ninguna'
 
 export interface TeclaCaja extends EventoTecla {
@@ -246,13 +251,13 @@ function medioPorAlt(t: TeclaCaja, ctx: ContextoCaja): AccionCaja | null {
     case '1':
       return 'elegir_efectivo'
     case '2':
-      return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
+      return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'sin_cuenta_transferencia'
     case '3':
-      return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
+      return ctx.qrHabilitado !== false ? 'elegir_qr' : 'sin_cuenta_qr'
     case '4':
-      return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
+      return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'sin_cuenta_tarjeta'
     case '5':
-      return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
+      return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'fiado_apagado'
     default:
       return null
   }

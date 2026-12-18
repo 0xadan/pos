@@ -216,7 +216,7 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await page.reload()
   await esperarConectada(page)
   await esperarLetra(page)
-  await expect(page.getByTestId('indicador-operador')).toContainText('✓ Verificado')
+  await expect(page.getByTestId('indicador-operador')).toContainText('Dueño ✓')
 
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
@@ -232,7 +232,7 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await expect(ventanaPin(page)).toHaveCount(0)
 
   await page.getByTestId('indicador-operador').getByRole('button', { name: 'Salir' }).click()
-  await expect(page.getByTestId('indicador-operador')).toContainText('pide PIN')
+  await expect(page.getByTestId('indicador-operador')).toContainText('sin verificar')
   await page.keyboard.press('g')
   await expect(linea(page)).toHaveText('Abrir el cajón')
   await page.keyboard.press('Escape')
@@ -381,6 +381,8 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await expect(menu.getByRole('link', { name: 'Clientes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Configuración' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Compras' })).toHaveCount(0)
+    await expect(menu.getByRole('link', { name: 'Informes' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Volver a la caja' }).click()
     await expect(tituloCaja(page)).toBeVisible()
     // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.

@@ -29,6 +29,8 @@ export interface PropsModalCobro {
     billete20000: string
     justo: string
     confirmarImprimir: string
+    /** Tecla de asignar cliente (W): la nombra el aviso de fiado sin cliente. */
+    asignarCliente?: string
   }
   /** Flag mp_integracion_enabled (T-PC2-03). */
   qrIntegrado?: boolean

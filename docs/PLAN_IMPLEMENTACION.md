@@ -276,6 +276,41 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.** Depende de T-PC6-06 (pantalla del tablero de auditoría).
   *Acepta:* criterio de PC-6 (doc sección 9).
 
+### Mejora de la interfaz (antes de AND-1)
+
+Sale del análisis de pantallas y flujos del 2026-12-18 (propuestas 0053 a 0059, aprobadas por el Dueño). Decisión del Dueño (2026-12-18): se programan las cuatro seguidas, con las pruebas rápidas de lo tocado en cada una, y `make test`, `make lint` y `make test-e2e` una sola vez al final de las cuatro. Las pantallas se arman con las piezas y la guía Almacén que ya existen; el Dueño las mira al final en capturas.
+
+- [ ] **T-DIS-09 Navegación: Informes y Asistente en Gestión.** Pantalla «Informes» (`#/informes/<pestaña>`: Ventas, Control, Rentabilidad, Mermas) y «Asistente» (`#/asistente`) en Gestión con los cuerpos que ya existen; `Alt+Z` sigue abriendo Ventas en la caja (propuesta 0053). Menú «Caja y cierres» en tres grupos, sin «Otros» (0054). Barra de Gestión en tres grupos con rótulo (0055). El menú «Gestión» de la caja sale de la misma lista que la barra, así aparece Control, y pierde las dos pruebas (0056, puntos 1 y 2).
+  *Acepta:* cada informe abre por su dirección y vuelve con `Esc`; el Cajero ve solo Ventas; ninguna tecla de la sección 5 cambia; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-10 Configuración en cuatro grupos.** Subnavegación con los grupos El local, La caja, Cobros y facturas, Seguridad y sistema; «Opciones» se reparte en Caja y teclas, Fiado, Precios y stock, Cuentas de cobro y Asistente e IA; sección nueva «Diagnóstico» con las pruebas de memoria y de teclas; `#/configuracion/opciones` lleva a Caja y teclas (propuestas 0057 y 0056, punto 2).
+  *Acepta:* cada llave de `features.json` se cambia en su sección con el mismo PIN y la misma auditoría de hoy (RN-21); ninguna llave se pierde; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-11 Detalles de caja y cobro.** Aviso que dice qué falta al elegir un medio sin cuenta; «Reimprimir último» pasa a `Alt+P` (RF-47, sección 5; `config/atajos.json`, ayuda `H`); la pantalla sin turno lista notas, facturas pendientes y pagos por vencer; «Dueño · sin verificar»; el resumen de unidades baja al pie del ticket (propuesta 0059).
+  *Acepta:* `P` en modo Escaneo no imprime nada y `Alt+P` reimprime; dentro del cobro `P` sigue confirmando e imprimiendo; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-12 Una sola versión de etiquetas, cobro de cuenta y cobros recibidos.** Un modal «Etiquetas y carteles» para la caja y Productos; el cobro de cuenta desde la ficha del cliente usa el modal de la caja, con todos los medios y turno abierto; la ventana de la caja y la pantalla de Cobros recibidos comparten lista y fila; botón «Listas de corredores» en Compras (propuestas 0058 y 0056, punto 3). Riesgo alto en el cobro de cuenta (idempotencia de ADR 0062).
+  *Acepta:* cobrar la cuenta desde Clientes con transferencia deja el mismo `PAGO` que `Alt+W`; repetir la `clave_solicitud` no duplica; pruebas de lo tocado en verde.
+
+### Mejora de la interfaz, segunda tanda (antes de AND-1)
+
+Observaciones del Dueño del 2026-12-18 después de usar las pantallas. Misma forma que T-DIS-09 a 12: agentes en paralelo, pruebas rápidas de lo tocado y las suites completas una sola vez al final.
+
+- [ ] **T-DIS-13 Producto y proveedor.** Margen propio al calcular el precio (arranca con el de la categoría; RF-40, siempre hacia arriba), «Sumar impuestos» dentro del formulario del producto y del proveedor en vez de una ventana (RF-92), y «Cambiar» un código de barras (RF-12).
+  *Acepta:* precio = costo + margen escrito, redondeado hacia arriba; impuestos sin ventana flotante; cambiar un código no deja el producto sin código; «Guardar» de la ficha siempre a la vista a 1366×768 (mejora 3 del Dueño); pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-14 Etiquetas por nombre y carteles con modelos propios.** La cola de etiquetas busca por nombre o código; el Dueño sube modelos de cartel SVG para la Epson 80 mm, como los de etiqueta (propuesta 0060, ADR 0078).
+  *Acepta:* el validador rechaza lo mismo que en etiquetas; el cartel con modelo subido se ve en la vista previa y se imprime; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-15 Caja sin depender del cursor y Gestión directa.** Las teclas de la caja (lector, búsqueda con letras, `*4`, dígitos) andan aunque el cursor no esté en Código, y el cursor vuelve solo; «Gestión» entra directo a la última pantalla; pagos por vencer en la pantalla sin turno; botones de la barra de Gestión de 44 px (RNF-10).
+  *Acepta:* con el foco en el fondo de la pantalla, `*4` + código suma 4; Enter de un modal no se pierde; pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-17 Búsqueda de Productos como la de la caja y ayuda en Conciliación y Facturación pendiente.** La lista de Productos busca con la misma búsqueda tolerante y con sinónimos de la caja (RF-87), y Conciliación y Facturación pendiente tienen una línea arriba que explica para qué sirven (mejoras 2 y 5 del Dueño, 2026-12-18).
+  *Acepta:* lo que aparece en la búsqueda de la caja aparece en Productos (y los dados de baja siguen con su filtro); pruebas de lo tocado en verde.
+
+- [ ] **T-DIS-16 Asistente configurable desde la pantalla.** Interruptor del asistente (`asistente_enabled`) y carga de la clave de la IA con PIN en Configuración › Asistente e IA (cifrada, nunca se muestra; ADR 0079); las llaves que vinieron de «Opciones» van debajo del título de su sección.
+  *Acepta:* la clave no vuelve nunca en la API ni en logs; cargarla, cambiarla y borrarla piden PIN y quedan auditadas; pruebas de lo tocado en verde.
+
 ---
 
 ## Fase Android (PWA)

@@ -1,7 +1,7 @@
 // T-PC6-04 tanda 5: stock opcional (RF-19, RN-05, RF-22, RN-15, RN-21, RN-17, HU-14 @PC-6). Backend real con
 // adaptadores falsos; el control global se prende desde Configuración (con PIN, sin reiniciar) y se vuelve a apagar al
 // final: las specs comparten el backend.
-// Pantalla que asume: `flag-stock_control_global` en Configuración › Opciones; ficha `fila-stock`, `stock-controlar`,
+// Pantalla que asume: `flag-stock_control_global` en Configuración › Precios y stock; ficha `fila-stock`, `stock-controlar`,
 // `stock-valor`, `stock-ajustar`, `stock-por-categoria`; modal `ajustar-stock-modal` (`ajustar-stock-nuevo`,
 // `ajustar-stock-motivo`, `ajustar-stock-confirmar`, `ajustar-stock-aviso`); categorías `cat-stock`, `cat-controlar`;
 // búsqueda `resultado-busqueda`, `boton-stock`, `insignia-stock`; mapa `mapa-celda-capital`.
@@ -223,11 +223,11 @@ test('stock: activar el control global en Configuración con PIN, sin reiniciar'
 
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await irAConfiguracion(page, 'Opciones')
+  await irAConfiguracion(page, 'precios-y-stock')
   const casilla = page.getByTestId('flag-stock_control_global').getByRole('checkbox')
   await expect(casilla).not.toBeChecked()
   await casilla.check()
-  const region = page.getByRole('region', { name: 'Opciones', exact: true })
+  const region = page.getByRole('region', { name: 'Precios y stock', exact: true })
   await region.getByRole('button', { name: 'Guardar · PIN' }).click()
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
@@ -429,9 +429,8 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
     ],
   }
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-rentabilidad').click()
-  const m = page.getByRole('dialog', { name: 'Rentabilidad' })
+  await page.goto('#/informes/rentabilidad')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
   await expect(m).toBeVisible()
   await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-ESTRELLA').click()
@@ -503,9 +502,8 @@ test('stock: con el control global apagado no hay nada de stock visible', async 
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-rentabilidad').click()
-  const m = page.getByRole('dialog', { name: 'Rentabilidad' })
+  await page.goto('#/informes/rentabilidad')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
   await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-INMOVILIZADO').click()
   await expect(m.getByTestId('mapa-fila').first()).toBeVisible()

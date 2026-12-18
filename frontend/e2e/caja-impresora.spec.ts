@@ -7,7 +7,7 @@
 // RF-04, RF-39, RF-47, RN-15, CP-04, @PC-1 HU-04, RF-31, RNF-03.
 //
 // Contrato de pantalla que asume la spec (CajaPC.svelte, AvisoImpresora.svelte):
-//   - P en Escaneo → POST /api/caja/ticket/reimprimir-ultimo (sin cuerpo).
+//   - Alt+P en Escaneo → POST /api/caja/ticket/reimprimir-ultimo (sin cuerpo).
 //     Resultado en data-testid="mensaje-reimpresion" (role="status"):
 //       202 → "Reimprimiendo ticket Nº 123" (sonido ok);
 //       404 sin_ticket → "No hay ticket para reimprimir." (sonido de error).
@@ -154,7 +154,7 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
 
   // 3) P en Escaneo reimprime el ticket de la venta.
   await pausaHumana(page)
-  await page.keyboard.press('p')
+  await page.keyboard.press('Alt+p')
   await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(`Reimprimiendo ticket Nº ${numero}`)
   expect(posts.n).toBe(1)
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
@@ -200,7 +200,7 @@ test('impresora: RF-47 P sin ticket avisa con error y en Búsqueda la p escribe'
   const errores0 = await tonosError(page)
 
   await pausaHumana(page)
-  await page.keyboard.press('p')
+  await page.keyboard.press('Alt+p')
   await expect(page.getByTestId('mensaje-reimpresion')).toHaveText(MSG_SIN_TICKET)
   expect(posts.n).toBe(1)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(errores0)
@@ -248,12 +248,12 @@ test('impresora: RF-47 RF-39 el aviso de la impresora no bloquea la caja', async
     )
 
   // De otro dispositivo: no se muestra.
-  aviso({ dispositivo_id: dispositivoId + 1000, mensaje: 'No se imprimió el ticket Nº 999. Revisá la impresora y apretá P para reimprimir.' })
+  aviso({ dispositivo_id: dispositivoId + 1000, mensaje: 'No se imprimió el ticket Nº 999. Revisá la impresora y apretá Alt+P para reimprimir.' })
   await page.waitForTimeout(300)
   await expect(page.getByTestId('aviso-impresora')).toHaveCount(0)
 
   // Ticket descartado: se ve, no es un diálogo, no cambia el modo ni el foco.
-  const msgTicket = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
+  const msgTicket = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.'
   aviso({ mensaje: msgTicket })
   const avisoVisible = page.getByTestId('aviso-impresora')
   await expect(avisoVisible).toContainText(msgTicket)

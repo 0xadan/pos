@@ -12,7 +12,7 @@
 //   - Tras Manual: panel cobro-qr con aviso-qr-manual y «Confirmar (Enter)».
 //   - Caja: aviso-qr-pagado (D6) y aviso-qr-sin-venta con «Entendido» (D1) y
 //     aviso-qr-no-cobrado. Los avisos suenan y quedan por encima de los modales.
-//   - Configuración → Opciones: checkbox «Integración con Mercado Pago» y campo
+//   - Configuración → Cuentas de cobro: checkbox «Integración con Mercado Pago» y campo
 //     «Vencimiento del QR (segundos)».
 // El caso sin conexión va último: su intento queda Timeout y ocupa la cuenta falsa.
 import { expect, test, type Page } from '@playwright/test'
@@ -400,8 +400,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
   await abrirEmparejada(page)
   try {
     await irAGestion(page, 'Configuración')
-    await irASeccionConfiguracion(page, 'opciones')
-    const opciones = page.getByRole('region', { name: 'Opciones', exact: true })
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    const opciones = page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })
     const integracion = opciones.getByLabel('Integración con Mercado Pago')
     const vence = opciones.getByLabel('Vencimiento del QR (segundos)')
     await expect(integracion).toBeEnabled()

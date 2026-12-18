@@ -125,7 +125,7 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
 
   const cabecera = page.getByTestId('cabecera-gestion')
   const acciones = await cabecera.getByRole('link').allTextContents()
-  expect(acciones.map((t) => t.trim())).toEqual(['Proveedores', 'Reposición', 'Leer boleta', '+ Cargar compra'])
+  expect(acciones.map((t) => t.trim())).toEqual(['Proveedores', 'Listas de corredores', 'Reposición', 'Leer boleta', '+ Cargar compra'])
   await expect(page.getByTestId('ir-leer-boleta')).toHaveAttribute('href', '#/compras/boleta')
   await page.getByTestId('ir-leer-boleta').click()
 

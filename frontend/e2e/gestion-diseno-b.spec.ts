@@ -139,13 +139,14 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$8.000')
     await cobro.getByLabel('Paga ahora').fill('5000')
     await cobro.getByLabel('Efectivo recibido').fill('10000')
-    // Relevamiento completo: el vuelto va en su recuadro, como en la caja (Alt+W); «Con» muestra solo Efectivo.
-    await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('Le queda debiendo $3.000.')
+    // T-DIS-12: es el modal de la caja (Alt+W) con el cliente fijo: «Con» arranca en Efectivo y suma las cuentas de cobro que haya.
+    await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('Queda debiendo $3.000.')
     await expect(cobro.getByTestId('cobro-cc-vuelto')).toHaveText('$5.000')
-    await expect(cobro.getByRole('radiogroup', { name: 'Con' }).getByRole('radio')).toHaveText(['Efectivo'])
+    await expect(cobro.getByRole('radiogroup', { name: 'Con' }).getByRole('radio').first()).toHaveText('Efectivo')
+    await expect(cobro.getByTestId('cc-cliente-tarjeta').getByRole('button', { name: 'Cambiar' })).toHaveCount(0)
     await expect(cobro.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
     await expect(cobro.locator('footer').getByLabel('Nota (opcional)')).toBeVisible()
-    await cobro.getByTestId('cobro-cuenta-confirmar').click()
+    await cobro.getByTestId('cobro-cc-confirmar').click()
     await expect(cobro.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
     await cobro.getByTestId('cobro-cc-cerrar').click()
     await expect(cobro).toHaveCount(0)
@@ -159,8 +160,8 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
 
     // Salda con el teclado en pantalla y queda al día.
     await page.getByTestId('cobrar-cuenta').click()
-    await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('✓ Queda al día.')
-    await cobro.getByTestId('cobro-cuenta-confirmar').click()
+    await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('✓ Queda al día.')
+    await cobro.getByTestId('cobro-cc-confirmar').click()
     await expect(cobro.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
     await cobro.getByTestId('cobro-cc-cerrar').click()
     await expect(cobro).toHaveCount(0)

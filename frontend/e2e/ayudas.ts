@@ -728,17 +728,19 @@ export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'control' | 'configuracion'
+export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'control' | 'configuracion'
 
-/** Las nueve pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
+/** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
-  { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
+  { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
   { id: 'facturacion-pendiente', texto: 'Facturación pendiente', ruta: '#/facturacion-pendiente' },
   { id: 'conciliacion', texto: 'Conciliación', ruta: '#/conciliacion' },
+  { id: 'informes', texto: 'Informes', ruta: '#/informes' },
+  { id: 'asistente', texto: 'Asistente', ruta: '#/asistente' },
   { id: 'control', texto: 'Control', ruta: '#/control' },
   { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
 ]
@@ -769,37 +771,44 @@ export type SeccionConfiguracionE2E =
   | 'comercio'
   | 'impresora'
   | 'impresion'
+  | 'balanza'
   | 'caja-y-teclas'
   | 'genericos'
-  | 'balanza'
-  | 'pin'
-  | 'usuarios'
+  | 'fiado'
+  | 'precios-y-stock'
   | 'cuentas-de-cobro'
   | 'cobros-recibidos'
   | 'facturacion'
   | 'tope-anual'
+  | 'pin'
+  | 'usuarios'
   | 'backup'
-  | 'opciones'
+  | 'asistente-e-ia'
+  | 'diagnostico'
 
 /**
- * Las 14 secciones de Configuración (decisión 3 y T-PC4-02), en el orden del menú; «Usuarios» solo la ve el Dueño verificado. `region`: nombre accesible de la región
- * que muestra HOY esa sección (el carril C puede cambiarlo; si lo cambia, actualiza esta tabla en serie).
+ * Las 17 secciones de Configuración (T-DIS-10: cuatro grupos, «Opciones» repartida), en el orden del menú; «Usuarios» solo la ve el Dueño verificado.
+ * `region`: nombre accesible de la región que muestra HOY esa sección. Las llaves de «Caja y teclas» y «Cuentas de cobro» van en tarjetas
+ * (`flags-caja`, `flags-cobros`) dentro de esas secciones.
  */
 export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
   { id: 'comercio', texto: 'Comercio', region: 'Datos del comercio' },
   { id: 'impresora', texto: 'Impresora', region: 'Impresora' },
   { id: 'impresion', texto: 'Impresión', region: 'Impresión' },
+  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
-  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
-  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
-  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
+  { id: 'fiado', texto: 'Fiado', region: 'Fiado' },
+  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Precios y stock' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
   { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
   { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
+  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
+  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
   { id: 'backup', texto: 'Backup', region: 'Backup' },
-  { id: 'opciones', texto: 'Opciones', region: 'Opciones' },
+  { id: 'asistente-e-ia', texto: 'Asistente e IA', region: 'Asistente e IA' },
+  { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },
 ]
 
 /** Barra lateral de gestión. */
@@ -840,9 +849,11 @@ export function seccionDeRegion(region: string): SeccionConfiguracionE2E {
   return s.id
 }
 
-/** Desde la caja: menú Gestión → Configuración y, si se pide, una sección. */
+/** Desde la caja (menú Gestión) o desde Gestión (barra lateral): Configuración y, si se pide, una sección. */
 export async function irAConfiguracion(page: Page, seccion?: SeccionConfiguracionE2E | string): Promise<void> {
-  await irAGestion(page, 'Configuración')
+  // Ya en Gestión (segunda sección de una misma prueba) se entra por la barra lateral.
+  if (await page.getByTestId('barra-gestion').isVisible()) await page.getByTestId('nav-gestion-configuracion').click()
+  else await irAGestion(page, 'Configuración')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true, level: 1 })).toBeVisible()
   if (seccion !== undefined) await irASeccionConfiguracion(page, seccion)
 }

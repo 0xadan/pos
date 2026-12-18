@@ -1098,14 +1098,14 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
   it('en ModalCobro selector: Alt+1/Alt+5 eligen medio, Alt+2/3/4 eligen medio manual (o no_disponible sin cuentas), F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
     expect(accionCaja(t('1', { alt: true }), COBRO_SELECTOR)).toBe('elegir_efectivo')
     expect(accionCaja(t('5', { alt: true }), COBRO_SELECTOR)).toBe('elegir_fiado')
-    expect(accionCaja(t('5', { alt: true }), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('5', { alt: true }), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('fiado_apagado')
     expect(accionCaja(t('1'), COBRO_SELECTOR)).toBe('ninguna')
     expect(accionCaja(t('5'), COBRO_SELECTOR)).toBe('ninguna')
     // T-PC1-23 cambia a propósito esta aserción: 2/3/4 ya están habilitados cuando hay cuentas
     // y devuelven 'no_disponible' cuando su medio está deshabilitado (*Habilitada: false).
-    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
-    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
-    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('sin_cuenta_transferencia')
+    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('sin_cuenta_qr')
+    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('sin_cuenta_tarjeta')
     for (const noAhora of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('a'), t('r'), t('w'), t('m')]) {
       expect(accionCaja(noAhora, COBRO_SELECTOR), noAhora.key).toBe('ninguna')
     }
@@ -1195,38 +1195,45 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
 // repetida, con Ctrl/Meta/Alt ni sin mapa. En Búsqueda la p escribe; en los
 // modales no es comando, salvo en el cobro, donde P sigue siendo
 // confirmar_imprimir (RF-67, sin cambios).
-describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
+describe('teclado caja: Alt+P reimprime el último ticket (T-PC1-17, T-DIS-11)', () => {
   // T-PC1-19 cambia a propósito esta aserción: abrir_cajon (G) ya está.
   it('reimprimir_ultimo y abrir_cajon (G) están en ACCIONES_IMPLEMENTADAS', () => {
     expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_ultimo')).toBe(true)
     expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(true)
   })
 
-  it('p, P (Bloq Mayús) y Shift+P en Escaneo → reimprimir_ultimo', () => {
-    expect(accionCaja(t('p'), ESCANEO)).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('P'), ESCANEO)).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('P', { shift: true }), ESCANEO)).toBe('reimprimir_ultimo')
+  // RF-47 (propuesta 0059): la P sola no hace nada en Escaneo; reimprime Alt+P.
+  it('Alt+P (también con Bloq Mayús o Shift) en Escaneo → reimprimir_ultimo', () => {
+    expect(accionCaja(t('p', { alt: true }), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P', { alt: true }), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P', { alt: true, shift: true }), ESCANEO)).toBe('reimprimir_ultimo')
+  })
+
+  it('RF-47: p, P y Shift+P sin Alt no hacen nada en Escaneo', () => {
+    expect(accionCaja(t('p'), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('P'), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('P', { shift: true }), ESCANEO)).toBe('ninguna')
   })
 
   it('de cualquier turno y sin tocar el ticket en curso: sin turno, con aviso y con entrada', () => {
-    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'sin_turno' })).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('p'), { ...ESCANEO, aviso: true })).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('p'), { ...ESCANEO, hayEntrada: true })).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('p'), { ...ESCANEO, tieneMultiplicador: true })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, turno: 'sin_turno' })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, aviso: true })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, hayEntrada: true })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, tieneMultiplicador: true })).toBe('reimprimir_ultimo')
   })
 
   it('mientras carga o con error de turno, no', () => {
-    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
-    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'error' })).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, turno: 'error' })).toBe('ninguna')
   })
 
   it('repetida, en ráfaga del lector, con Ctrl/Meta/Alt o sin mapa, no', () => {
     expect(accionCaja(t('p', { repeat: true }), ESCANEO)).toBe('ninguna')
-    expect(accionCaja(t('p'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
     expect(accionCaja(t('p', { ctrl: true }), ESCANEO)).toBe('ninguna')
     expect(accionCaja(t('p', { meta: true }), ESCANEO)).toBe('ninguna')
-    expect(accionCaja(t('p', { alt: true }), ESCANEO)).toBe('ninguna')
-    expect(accionCaja(t('p'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true, repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), { ...ESCANEO, mapa: null })).toBe('ninguna')
   })
 
   it('RN-15: en Búsqueda la p escribe (no reimprime)', () => {
@@ -1253,10 +1260,10 @@ describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
   })
 
   it('RF-27: sigue al mapa si se reasigna reimprimir_ultimo', () => {
-    const reasignado = crearMapa(ATAJOS.map((a) => (a.accion === 'reimprimir_ultimo' ? { ...a, tecla: 'Alt+P' } : a)))
+    const reasignado = crearMapa(ATAJOS.map((a) => (a.accion === 'reimprimir_ultimo' ? { ...a, tecla: 'Alt+K' } : a)))
     const ctx: ContextoCaja = { ...ESCANEO, mapa: reasignado }
-    expect(accionCaja(t('p', { alt: true }), ctx)).toBe('reimprimir_ultimo')
-    expect(accionCaja(t('p'), ctx)).toBe('ninguna')
+    expect(accionCaja(t('k', { alt: true }), ctx)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p', { alt: true }), ctx)).toBe('ninguna')
     // El P del cobro no depende de reimprimir_ultimo.
     expect(accionCaja(t('p'), { ...ctx, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' })).toBe('confirmar_imprimir')
   })
@@ -1593,9 +1600,9 @@ describe('tecladoCobroManualYLector: teclas 2/3/4, P inhibido y lector en subpas
     expect(accionCaja(t('2', { alt: true, repeat: true }), COBRO_SELECTOR)).toBe('ninguna')
     expect(accionCaja(t('3', { alt: true, ctrl: true }), COBRO_SELECTOR)).toBe('ninguna')
     expect(accionCaja(t('4'), COBRO_SELECTOR)).toBe('ninguna')
-    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
-    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
-    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('sin_cuenta_transferencia')
+    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('sin_cuenta_qr')
+    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('sin_cuenta_tarjeta')
   })
 
   it('subpasos 2, 3 y 4 aíslan 1–5 y teclas de Escaneo; Enter confirma y Esc/Alt+V cancelan', () => {
@@ -1689,8 +1696,8 @@ describe('teclado del cobro con un medio elegido (T-DIS-05)', () => {
     expect(accionCaja(t('3', { alt: true }), CAMBIABLE)).toBe('elegir_qr')
     expect(accionCaja(t('4', { alt: true }), CAMBIABLE)).toBe('elegir_tarjeta')
     expect(accionCaja(t('5', { alt: true }), CAMBIABLE)).toBe('elegir_fiado')
-    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, transferenciaHabilitada: false })).toBe('no_disponible')
-    expect(accionCaja(t('5', { alt: true }), { ...CAMBIABLE, fiadoHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, transferenciaHabilitada: false })).toBe('sin_cuenta_transferencia')
+    expect(accionCaja(t('5', { alt: true }), { ...CAMBIABLE, fiadoHabilitado: false })).toBe('fiado_apagado')
     // También con el foco en un campo de texto (Alt+dígito no escribe nada).
     expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, enCampoTexto: true })).toBe('elegir_transferencia')
     for (const d of ['1', '2', '3', '4', '5', '0', '9']) {

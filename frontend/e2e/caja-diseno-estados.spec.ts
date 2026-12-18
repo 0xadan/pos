@@ -52,7 +52,7 @@ import {
 } from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
-const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
+const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.'
 
 const banda = (page: Page) => page.getByTestId('banda-avisos')
 const codigoCampo = (page: Page) => page.locator('#campo-codigo')
@@ -194,8 +194,9 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await prepararCaja(page)
   await expect(page.getByTestId('ticket-vacio')).toBeVisible()
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
-  // Lienzo (CajaVacia): «Ticket nuevo» en el encabezado y el ícono con «Escaneá un producto…».
-  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Ticket nuevo')
+  // Lienzo (CajaVacia): encabezado con rótulos (sin resumen) y el ícono con «Escaneá un producto…».
+  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Producto')
+  await expect(page.getByTestId('ticket-resumen')).toHaveCount(0)
   await expect(page.getByTestId('ticket-vacio')).toContainText(TXT_ESCANEA_EMPEZAR)
   await expect(page.getByTestId('ticket-vacio')).not.toContainText('Todavía no hay ítems')
 
@@ -368,9 +369,10 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Notas', 'Cierres', 'Informe de ventas', 'Informe de control', 'Rentabilidad', 'Mermas y consumo', 'Asistente', 'Etiquetas', 'Ayuda']
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Etiquetas', 'Informe de ventas', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Cierres anteriores', 'Notas']
   expect(textos).toEqual(esperados)
-  for (const g of ['Dinero de la caja', 'Ventas', 'Turno', 'Otros']) await expect(menu).toContainText(g)
+  for (const g of ['Dinero de la caja', 'Ventas', 'Turno']) await expect(menu).toContainText(g)
+  await expect(menu).not.toContainText('Otros')
   await page.keyboard.press('Escape')
 })
 
@@ -397,7 +399,7 @@ test('teclas: Alt pinta el botón amarillo y el panel centrado lista las accione
 })
 
 // Lienzo (barra de acciones): sin íconos y sin fila de enlaces bajo la barra; los enlaces de prueba van a Gestión.
-test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; no hay enlaces de prueba', async ({ page }) => {
+test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas ya no están en Gestión (T-DIS-09)', async ({ page }) => {
   await prepararCaja(page)
   for (const id of ['boton-asignar-cliente', 'boton-factura', 'boton-espera', 'boton-mas']) {
     await expect(page.getByTestId(id).locator('svg')).toHaveCount(0)

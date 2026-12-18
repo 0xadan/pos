@@ -1,7 +1,7 @@
 // Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
 // RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { comprobanteCobroDeJSON, motivoARevisarDeJSON, type ComprobanteCobro, type MotivoARevisar } from './cobrosFacturacion'
+import { comprobanteCobroDeJSON, motivoARevisarDeJSON, type CobroConFactura, type ComprobanteCobro, type MotivoARevisar } from './cobrosFacturacion'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
 
 export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
@@ -326,4 +326,16 @@ export function textoCobrosNuevos(n: number): string {
  */
 export function estadoBotonCobros(_pendientes: number, resaltados: number): 'reposo' | 'iluminado' {
   return resaltados > 0 ? 'iluminado' : 'reposo'
+}
+
+/** La parte fiscal de un cobro recibido, como la leen `accionesCobro` y `etiquetaFiscalCobro` (la ventana de la caja y la pantalla). */
+export function cobroComoFactura(c: CobroRecibido): CobroConFactura {
+  return {
+    id: c.id,
+    estado: c.estado,
+    pagoId: c.pagoId,
+    comprobante: c.comprobante ?? null,
+    motivoARevisar: c.motivoARevisar ?? null,
+    montoCentavos: c.montoCentavos,
+  }
 }

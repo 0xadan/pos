@@ -32,9 +32,13 @@
   const columnas = $derived(columnasAyuda(filas, fijas))
   // «No hacen nada» va en la columna más corta (en el catálogo actual, Turno y dinero).
   const masCorta = $derived(columnas.reduce((m, c, i) => (c.filas.length < columnas[m].filas.length ? i : m), 0))
+  // P ya no reimprime en la caja (es Alt+P): solo sirve dentro del cobro, así que en Escaneo queda sin uso (RF-47).
+  // Si una instalación vieja sigue con P para reimprimir (su atajos.json), P no se lista como sin uso.
+  const pReimprime = $derived(filas.some((f) => f.tecla === 'P' && f.accion === 'reimprimir_ultimo'))
+  const sinUsoEscaneo = $derived(eliminadas.includes('P') || pReimprime ? eliminadas : [...eliminadas, 'P'])
   const sinUso = $derived(
     [
-      { testid: 'ayuda-eliminadas', texto: 'Sin uso', teclas: eliminadas },
+      { testid: 'ayuda-eliminadas', texto: 'Sin uso', teclas: sinUsoEscaneo },
       { testid: 'ayuda-bloqueadas', texto: 'Bloqueadas', teclas: bloqueadas },
       { testid: 'ayuda-reservadas', texto: 'Reservadas', teclas: reservadas },
     ].filter((g) => g.teclas.length > 0),
@@ -78,8 +82,8 @@
   testid="modal-ayuda"
 >
   <p class="text-[0.9375em] text-tinta-2">
-    Son atajos: todo se puede hacer tocando la pantalla. Mantené Alt para verlas sobre cada botón. F6 y P hacen una
-    cosa en la caja y otra dentro del cobro.
+    Son atajos: todo se puede hacer tocando la pantalla. Mantené Alt para verlas sobre cada botón. F6 hace una cosa en la
+    caja y otra dentro del cobro.
   </p>
   <div
     class="sin-aro grid min-h-0 flex-1 grid-cols-4 gap-[1.5em] overflow-y-auto outline-none"

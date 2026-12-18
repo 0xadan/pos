@@ -603,3 +603,14 @@ export interface ReceptorJSON {
 export function receptorAJSON(r: ReceptorCobro): ReceptorJSON {
   return { doc_tipo: r.docTipo, doc_nro: r.docNro, condicion_iva: r.condicionIva }
 }
+
+/** Aviso al elegir un medio digital sin cuenta cargada (propuesta 0059): dice qué falta y dónde se agrega. */
+export function textoSinCuenta(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): string {
+  const nombre = { TRANSFERENCIA: 'Transferencia', QR: 'QR', TARJETA: 'Tarjeta' }[medio]
+  return `No hay una cuenta de ${nombre} cargada. Se agrega en Configuración › Cuentas de cobro.`
+}
+
+/** Aviso de fiado sin cliente en el cobro; `tecla` es la de asignar cliente en el mapa. */
+export function textoFiadoSinCliente(tecla = 'W'): string {
+  return `Elegí un cliente para fiar (${tecla}).`
+}

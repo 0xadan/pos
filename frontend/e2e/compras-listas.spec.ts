@@ -105,10 +105,11 @@ test.afterAll(async ({ browser }) => {
   }
 })
 
-test('RF-17: la entrada «Listas de corredores» está en Compras › Proveedores y abre la comparación', async ({ page }) => {
+test('RF-17: la entrada «Listas de corredores» está en Compras (y en Proveedores) y abre la comparación', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.goto('/#/compras/proveedores')
-  await page.getByTestId('ir-listas-corredores').click()
+  await page.goto('/#/compras')
+  await page.getByTestId('ir-listas-corredores-compras').click()
+  await expect(page.getByTestId('miga-gestion')).toContainText('Compras › Listas de corredores')
   await expect(page.getByRole('heading', { name: 'Listas de corredores', level: 1 })).toBeVisible()
   await expect(page.getByTestId('subir-lista')).toHaveAttribute('href', '#/compras/listas/subir')
   await page.getByTestId('subir-lista').click()

@@ -34,7 +34,7 @@ func TestAvisador_MensajeWS(t *testing.T) {
 		Objeto:        servicio.ObjetoTicket,
 		NumeroTicket:  123,
 		DispositivoID: 1,
-		Mensaje:       "No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.",
+		Mensaje:       "No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir.",
 	})
 
 	select {
@@ -51,7 +51,7 @@ func TestAvisador_MensajeWS(t *testing.T) {
 			"objeto":         `"ticket"`,
 			"numero_ticket":  `123`,
 			"dispositivo_id": `1`,
-			"mensaje":        `"No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir."`,
+			"mensaje":        `"No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir."`,
 		}
 		if m.Tipo != "impresora" || len(m.Datos) != len(quiero) {
 			t.Fatalf("mensaje = %s", b)

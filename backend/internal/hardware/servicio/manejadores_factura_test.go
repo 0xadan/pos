@@ -422,7 +422,7 @@ func TestManejadorMarcaImpreso_VencidoAvisoLiteral(t *testing.T) {
 	for _, c := range []struct {
 		extra, quiero string
 	}{
-		{"", "No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir."},
+		{"", "No se imprimió el ticket Nº 123. Revisá la impresora y apretá Alt+P para reimprimir."},
 		{`,"desde_consulta":true`, "No se imprimió el ticket Nº 123. Revisá la impresora y reimprimilo desde Alt+T."},
 	} {
 		e := nuevoEntornoFact(t, &fuenteFacturasFalsa{respuesta: []servicio.FacturasVenta{{Resuelta: true, Facturas: []servicio.FacturaImprimible{f1}}}})

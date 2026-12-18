@@ -88,10 +88,10 @@
 
 <CabeceraGestion
   titulo="Listas de corredores"
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Proveedores', href: hrefGestion('compras', 'proveedores') }, { texto: 'Listas de corredores' }]}
+  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Listas de corredores' }]}
 >
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'proveedores')}>Volver a Proveedores</a>
+    <a class="boton-gestion" href={hrefGestion('compras')}>Volver a Compras</a>
     <a class="boton-gestion-primario" href={hrefGestion('compras', 'listas', 'subir')} data-testid="subir-lista">+ Subir lista</a>
   {/snippet}
 </CabeceraGestion>

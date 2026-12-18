@@ -157,7 +157,7 @@ func TestCatalogo_TeclasNombradas(t *testing.T) {
 		{"billete_1000", "F5", atajos.ModoCobro, "PC-1"},
 		{"justo", "J", atajos.ModoCobro, "PC-1"},
 		{"confirmar_imprimir", "P", atajos.ModoCobro, "PC-1"},
-		{"reimprimir_ultimo", "P", atajos.ModoEscaneo, "PC-1"},
+		{"reimprimir_ultimo", "Alt+P", atajos.ModoEscaneo, "PC-1"},
 	}
 	for _, c := range casos {
 		a, ok := por[c.id]

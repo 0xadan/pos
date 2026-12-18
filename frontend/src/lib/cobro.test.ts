@@ -101,6 +101,8 @@ import {
   type MedioPago,
   type PagoParcialCobro,
   cuitSugeridoPreseleccionable,
+  textoSinCuenta,
+  textoFiadoSinCliente,
 } from './cobro'
 
 interface VectorBilletes {
@@ -844,5 +846,18 @@ describe('cuitSugeridoPreseleccionable (T-PC3-09, RN-16, CP-28)', () => {
     expect(cuitSugeridoPreseleccionable('A', [], fact)).toBeNull()
     expect(cuitSugeridoPreseleccionable('Z', [{ id: 1, apta: true, faltantes: [], cuit: 'Z' }], fact)).toBeNull()
     expect(cuitSugeridoPreseleccionable(null, [], fact)).toBeNull()
+  })
+})
+
+// T-DIS-11 (propuesta 0059): el aviso de un medio sin cuenta dice qué falta y dónde se agrega.
+describe('avisos del selector de medios (propuesta 0059)', () => {
+  it('sin cuenta: nombra el medio y Configuración › Cuentas de cobro', () => {
+    expect(textoSinCuenta('TRANSFERENCIA')).toBe('No hay una cuenta de Transferencia cargada. Se agrega en Configuración › Cuentas de cobro.')
+    expect(textoSinCuenta('QR')).toBe('No hay una cuenta de QR cargada. Se agrega en Configuración › Cuentas de cobro.')
+    expect(textoSinCuenta('TARJETA')).toBe('No hay una cuenta de Tarjeta cargada. Se agrega en Configuración › Cuentas de cobro.')
+  })
+  it('fiado sin cliente: usa la tecla del mapa', () => {
+    expect(textoFiadoSinCliente()).toBe('Elegí un cliente para fiar (W).')
+    expect(textoFiadoSinCliente('Alt+K')).toBe('Elegí un cliente para fiar (Alt+K).')
   })
 })

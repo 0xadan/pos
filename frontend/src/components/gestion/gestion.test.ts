@@ -23,10 +23,10 @@ const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, 
 const fragmento = (html: string) => createRawSnippet(() => ({ render: () => html }))
 
 describe('BarraGestion', () => {
-  it('«Volver a la caja», las siete pantallas en orden y «Sesión: Dueño»; la activa con aria-current', () => {
+  it('«Volver a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
     const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Productos Ofertas Clientes Compras Cobros recibidos Facturación pendiente Conciliación Control Configuración Sesión: Dueño',
+      'Volver a la caja Día a día Productos Clientes Ofertas Compras Plata y facturas Cobros recibidos Facturación pendiente Conciliación Dueño Informes Asistente Control Configuración Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
@@ -141,12 +141,20 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
 })
 
 describe('SubNavegacion (Configuración)', () => {
-  it('las 14 secciones como enlaces, la activa marcada', () => {
+  it('las 17 secciones como enlaces, la activa marcada', () => {
     const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
     const h = render(SubNavegacion, { props: { items, activa: 'impresora' } }).body
-    expect([...h.matchAll(/<a /g)]).toHaveLength(14)
+    expect([...h.matchAll(/<a /g)]).toHaveLength(17)
     expect(h).toMatch(/<a[^>]*href="#\/configuracion\/impresora"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/impresora"/)
     expect(h).toContain('aria-label="Secciones"')
+    expect(h).not.toContain('-grupo-')
+  })
+
+  it('con conGrupos dibuja un rótulo por grupo, en el orden del menú (T-DIS-10)', () => {
+    const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
+    const h = render(SubNavegacion, { props: { items, activa: 'fiado', conGrupos: true } }).body
+    const rotulos = [...h.matchAll(/data-testid="subnav-grupo-([^"]+)"/g)].map((m) => m[1])
+    expect(rotulos).toEqual(['El local', 'La caja', 'Cobros y facturas', 'Seguridad y sistema'])
   })
 })
 
