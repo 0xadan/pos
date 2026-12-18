@@ -15,6 +15,7 @@
   import { facturacionPendiente } from '../../stores/facturacionPendiente.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
+  import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
   import { irA, ruta } from '../../stores/ruta.svelte'
   import IndicadorConexion from '../IndicadorConexion.svelte'
   import BarraGestion from './BarraGestion.svelte'
@@ -25,6 +26,7 @@
     cobros: contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas),
     facturacion: facturacionPendiente.alertas,
     ofertas: ofertasAlertas.cantidad,
+    pagos: pagosAvisos.cantidad,
   })
 
   onMount(() => {
@@ -35,7 +37,11 @@
 
   // Ofertas bajo el piso (CP-60): solo el Dueño (la ruta es vedada al Cajero); si falla, queda en 0 sin aviso.
   $effect(() => {
-    if (operador.estado.rol === 'DUENO') void ofertasAlertas.cargar()
+    if (operador.estado.rol === 'DUENO') {
+      void ofertasAlertas.cargar()
+      // Pagos a proveedores por vencer (RF-43): también solo el Dueño (el Cajero no pide la ruta y daría 403).
+      void pagosAvisos.cargar()
+    }
   })
 
   function esCampo(el: Element | null): boolean {

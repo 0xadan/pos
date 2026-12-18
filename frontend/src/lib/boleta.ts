@@ -50,6 +50,8 @@ export interface EstadoBoleta {
   proveedorId: number | null
   fecha: string
   numero: string
+  /** Pedido enviado del proveedor al que se vincula la compra (RF-90); null = sin pedido. */
+  pedidoId: number | null
   aceptarNumeroRepetido: boolean
   aceptarBoletaRepetida: boolean
   lineas: LineaEstado[]
@@ -71,6 +73,7 @@ export function estadoInicial(lectura: Lectura, hoy: string, clave: string): Est
     proveedorId: lectura.proveedorId,
     fecha: hoy,
     numero: '',
+    pedidoId: null,
     aceptarNumeroRepetido: false,
     aceptarBoletaRepetida: false,
     lineas: lectura.lineas.map((l) => ({
@@ -315,6 +318,7 @@ export function totalTildadas(e: EstadoBoleta): number {
 export function cambiarProveedor(e: EstadoBoleta, id: number | null): void {
   if (e.proveedorId === id) return
   e.proveedorId = id
+  e.pedidoId = null
   e.aceptarNumeroRepetido = false
 }
 
@@ -341,7 +345,7 @@ export function aceptarBoletaRepetida(e: EstadoBoleta): void {
 
 /**
  * Cuerpo de `POST /api/compras/boleta/confirmar`. Vuelve a filtrar aunque el estado diga otra cosa: solo van las
- * tildadas, con producto, con propuesta completa, con la revisión al día y no bloqueadas. Nunca manda `pedido_id`.
+ * tildadas, con producto, con propuesta completa, con la revisión al día y no bloqueadas. Manda `pedido_id` (null = sin pedido).
  */
 export function pedidoConfirmarBoleta(
   e: EstadoBoleta,
@@ -372,6 +376,7 @@ export function pedidoConfirmarBoleta(
       proveedor_id: e.proveedorId,
       fecha: e.fecha,
       numero_comprobante: numero === '' ? null : numero,
+      pedido_id: e.pedidoId,
       aceptar_numero_repetido: aceptaciones.aceptarNumeroRepetido ?? e.aceptarNumeroRepetido,
       aceptar_boleta_repetida: aceptaciones.aceptarBoletaRepetida ?? e.aceptarBoletaRepetida,
       lineas,
@@ -386,6 +391,7 @@ export function pedidoConfirmarBoleta(
 export function esLaMismaConfirmacion(pedido: Record<string, unknown>, c: Compra): boolean {
   if (pedido.proveedor_id !== c.proveedorId || pedido.fecha !== c.fecha) return false
   if (((pedido.numero_comprobante as string | null) ?? '') !== (c.numeroComprobante ?? '')) return false
+  if (((pedido.pedido_id as number | null | undefined) ?? null) !== c.pedidoId) return false
   const enviadas = pedido.lineas as Record<string, number | string>[]
   if (enviadas.length !== c.items.length) return false
   const guardados = new Map(c.items.map((i) => [i.productoId, i]))
