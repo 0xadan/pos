@@ -1,6 +1,6 @@
 # T-PC6-01 — Revisión (F4)
 
-Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento. Dos rondas (riesgo alto: `revisor-pruebas` con mutaciones a mano en las dos).
+Revisores: alcance, caja, seguridad, pruebas, rendimiento, datos, dinero
 
 ## Ronda 1 (sobre `c659092..0b0ff23`)
 | Revisor | Hallazgo | Nivel | Estado |
