@@ -6,15 +6,16 @@
   // como la banda del lienzo pero es un campo editable y una lectura del lector lo reemplaza (vía bind:codigo
   // desde la caja), sin mover el foco ni confirmar. RF-12 (CP-13, ADR 0021): consulta el EAN al abrir y con cada
   // lectura; completa solo Nombre (y la Marca, que se guarda aunque no se vea) y, si encontró, pasa el foco a
-  // Costo si el cajero sigue en Nombre; con datos de Open Food Facts muestra la atribución.
+  // Costo si el cajero sigue en Nombre; junto al dato completado indica de qué fuente vino (T-DIS-22).
   import { onMount, tick } from 'svelte'
   import {
-    ATRIBUCION_OFF,
     AVISO_EAN_EXISTE,
     AVISO_EAN_SIN_CONEXION,
     crearClienteEAN,
     puedeMoverFocoACosto,
+    indicadoresFuente,
     rellenarDesdeEAN,
+    type OrigenEAN,
   } from '../lib/ean'
   import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -66,14 +67,17 @@
   const eanApi = crearClienteEAN(api)
   let consultaEAN = 0
   let avisoEAN = $state<string | null>(null)
-  let atribucionOFF = $state(false)
+  /** De qué fuente vino cada dato autocompletado (RF-12, T-DIS-22); se va si el cajero cambia el dato. */
+  let origenEAN = $state<OrigenEAN>({})
+  // La Marca se guarda pero no se ve en este modal: solo se indica la fuente del Nombre.
+  const fuentesEAN = $derived(indicadoresFuente(origenEAN, { nombre, marca }).filter((f) => f.campo === 'nombre'))
 
   /** Consulta el EAN y completa lo vacío; una respuesta vieja (otro código) se descarta. */
   export async function consultarEAN(c: string): Promise<void> {
     const cod = c.trim()
     const mia = ++consultaEAN
     avisoEAN = null
-    atribucionOFF = false
+    origenEAN = {}
     if (cod === '') return
     try {
       const r = await eanApi.consultar(cod)
@@ -81,7 +85,7 @@
       const rel = rellenarDesdeEAN({ nombre, marca }, r)
       nombre = rel.campos.nombre
       marca = rel.campos.marca
-      atribucionOFF = rel.atribucionOFF
+      origenEAN = rel.origen
       avisoEAN =
         rel.aviso ??
         (r.estado === 'existe_producto'
@@ -235,10 +239,16 @@
     {/if}
   </div>
 
-  {#if avisoEAN || atribucionOFF}
+  {#if avisoEAN || fuentesEAN.length > 0}
     <div class="flex flex-col gap-[0.25em]">
       {#if avisoEAN}<p class="nota-modal" role="status">{avisoEAN}</p>{/if}
-      {#if atribucionOFF}<p class="nota-modal">{ATRIBUCION_OFF}</p>{/if}
+      {#if fuentesEAN.length > 0}
+        <p class="nota-modal flex flex-wrap items-center gap-[0.5em]" data-testid="ean-fuentes">
+          {#each fuentesEAN as f (f.campo)}
+            <span class="insignia insignia-info" data-testid={`ean-fuente-${f.campo}`}>{f.etiqueta} · {f.fuente}</span>
+          {/each}
+        </p>
+      {/if}
     </div>
   {/if}
 

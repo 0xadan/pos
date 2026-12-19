@@ -50,7 +50,12 @@ func TestClienteOFF_CampoGrandeSeRecortaYSeCachea(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = b.Cerrar() })
 	repo := sqlite.NuevoRepositorio(b)
-	fila := servicio.FilaCacheEAN{Codigo: eanGalletitas, Fuente: "openfoodfacts", Encontrado: true, Resultado: got, ConsultadoEn: inicio}
+	// T-DIS-22 (ADR 0080): la fila lleva una entrada por fuente; con las dos al tope y las direcciones más
+	// largas que se guardan sigue entrando en 16 KiB.
+	got.FotoURL, got.FichaURL = strings.Repeat("f", dominio.MaxURLFotoEAN), strings.Repeat("e", dominio.MaxURLFotoEAN)
+	entrada := servicio.EntradaCacheEAN{Encontrado: true, Resultado: got, ConsultadoEn: inicio}
+	fila := servicio.FilaCacheEAN{Codigo: eanGalletitas, ConsultadoEn: inicio, Entradas: map[string]servicio.EntradaCacheEAN{
+		dominio.FuenteOpenFoodFacts: entrada, dominio.FuentePreciosClaros: entrada}}
 	if err := b.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
 		return repo.GuardarCacheEAN(t.Context(), tx, fila)
 	}); err != nil {

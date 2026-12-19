@@ -1,14 +1,17 @@
 <script lang="ts">
   // Precios y stock: redondeo de precios calculados, días de precio desactualizado y control de stock (RF-19, RF-45).
   // Mismo guardado con PIN de siempre (RN-21). T-DIS-10 (propuesta 0057); antes en «Opciones».
+  // T-DIS-22 (RF-12, ADR 0080): tarjeta «Códigos de barras» con una casilla por fuente del alta por código; la
+  // atribución de los datos y las fotos va detrás del «?».
   import { untrack } from 'svelte'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
+  import BotonAyuda from '../gestion/BotonAyuda.svelte'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
-  import { CASILLA, NOMBRES } from './flagsComun'
+  import { ATRIBUCION_FUENTES_CODIGOS, CASILLA, NOMBRES, NOMBRES_FUENTES_CODIGOS, fuentesCodigosDe } from './flagsComun'
   import AvisoReinicio from './AvisoReinicio.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
@@ -23,6 +26,7 @@
       stock_control_global: v.stock_control_global === true,
       redondeo: centavosAEntrada(v.redondeo_precio_multiplo_centavos as number),
       precio_dias: v.precio_desactualizado_dias === undefined ? '' : String(v.precio_desactualizado_dias),
+      fuentes: fuentesCodigosDe(v.fuentes_codigos),
     }
   }
 
@@ -51,6 +55,7 @@
         ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
         redondeo_precio_multiplo_centavos: redondeo,
         ...(diasPrecio !== null ? { precio_desactualizado_dias: diasPrecio } : {}),
+        ...(editables.has('fuentes_codigos') ? { fuentes_codigos: { ...b.fuentes } } : {}),
       })
       if (estado !== '') {
         b = inicial()
@@ -109,4 +114,20 @@
       </label>
     {/if}
   </div>
+  {#if editables.has('fuentes_codigos')}
+    <section aria-label={NOMBRES.fuentes_codigos} class="{CLASE_SECCION} shrink-0 gap-[0.5em] px-[1.125em] pt-[0.75em] pb-[1em]" data-testid="flag-fuentes_codigos">
+      <div class="relative flex items-center gap-[0.5em]">
+        <h3 class="etiqueta-campo m-0">{NOMBRES.fuentes_codigos}</h3>
+        <BotonAyuda texto={ATRIBUCION_FUENTES_CODIGOS} id="fuentes-codigos" />
+      </div>
+      <div class="grid grid-cols-2 items-start gap-[0.25em]">
+        {#each NOMBRES_FUENTES_CODIGOS as f (f.clave)}
+          <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid={`fuente-${f.clave}`}>
+            <input type="checkbox" class={CASILLA} bind:checked={b.fuentes[f.clave]} />
+            {f.nombre}
+          </label>
+        {/each}
+      </div>
+    </section>
+  {/if}
 </SeccionConfig>

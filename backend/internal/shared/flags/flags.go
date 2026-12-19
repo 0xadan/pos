@@ -39,6 +39,12 @@ type Busqueda struct {
 	DiasMasVendidos int  `json:"dias_mas_vendidos"` // ventana del orden por más vendidos, 1 a 365
 }
 
+// FuentesCodigos prende o apaga cada fuente de códigos de barras del alta (RF-12, ADR 0080).
+type FuentesCodigos struct {
+	OpenFoodFacts bool `json:"openfoodfacts"` // familia Open Food Facts (alimentos, limpieza, mascotas, perfumería)
+	PreciosClaros bool `json:"preciosclaros"` // Precios Claros (nombre, marca y presentación)
+}
+
 // Features son los feature flags de 10.5.
 type Features struct {
 	PoliticaFacturacion             string               `json:"politica_facturacion"`
@@ -73,6 +79,7 @@ type Features struct {
 	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
 	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"` // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
+	FuentesCodigos                  FuentesCodigos       `json:"fuentes_codigos"`         // fuentes de códigos de barras del alta (RF-12); si falta, las dos prendidas
 }
 
 const (
@@ -81,6 +88,8 @@ const (
 	fiadoPlazoDiasPorDefecto = 30
 
 	claveAsistenteEnabled = "asistente_enabled"
+
+	claveFuentesCodigos = "fuentes_codigos"
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
@@ -128,6 +137,9 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.Busqueda.DiasMasVendidos < 1 || f.Busqueda.DiasMasVendidos > 365 {
 		return Features{}, fmt.Errorf("busqueda.dias_mas_vendidos tiene que estar entre 1 y 365 (es %d)", f.Busqueda.DiasMasVendidos)
+	}
+	if _, hay := crudo[claveFuentesCodigos]; !hay {
+		f.FuentesCodigos = FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true}
 	}
 	if _, hay := crudo[claveOfertaMargenMinimoPB]; !hay {
 		f.OfertaMargenMinimoPB = ofertaMargenMinimoPBPorDefecto
@@ -208,8 +220,8 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled) {
-			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500 y false
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos) {
+			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

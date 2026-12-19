@@ -27,8 +27,12 @@ func TestSinEANReal(t *testing.T) {
 	})
 
 	t.Run("ninguna prueba del backend nombra el host real", func(t *testing.T) {
-		// Armada por partes para que este archivo no se encuentre a sí mismo.
-		prohibida := "openfoodfacts" + ".org"
+		// Armadas por partes para que este archivo no se encuentre a sí mismo. T-DIS-22 (ADR 0080): también las
+		// otras bases de la familia y el host de Precios Claros.
+		prohibidas := []string{"d3e6htiiul5ek9" + ".cloudfront"}
+		for _, base := range []string{"food", "beauty", "products", "petfood"} {
+			prohibidas = append(prohibidas, "open"+base+"facts"+".org")
+		}
 		revisados := 0
 		err := filepath.WalkDir(filepath.Join(raizRepo, "backend"), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -42,8 +46,10 @@ func TestSinEANReal(t *testing.T) {
 				return err
 			}
 			revisados++
-			if strings.Contains(string(b), prohibida) {
-				t.Errorf("%s nombra %s: las pruebas usan el falso o httptest", p, prohibida)
+			for _, prohibida := range prohibidas {
+				if strings.Contains(string(b), prohibida) {
+					t.Errorf("%s nombra %s: las pruebas usan el falso o httptest", p, prohibida)
+				}
 			}
 			return nil
 		})
@@ -96,6 +102,23 @@ func TestSinEANReal(t *testing.T) {
 		}
 		if r.Estado != "encontrado" || r.Fuente != "falso" || r.Nombre != "Galletitas de agua 300 g" {
 			t.Errorf("GET /api/catalogo/ean = %+v; quiero encontrado del falso", r)
+		}
+		// T-DIS-22 (RF-12, ADR 0080): el falso trae la fuente de cada dato y una foto sugerida que baja el
+		// servidor (descargador falso: nada sale a la red).
+		var ext struct {
+			Fuentes      map[string]string `json:"fuentes"`
+			FotoSugerida *struct {
+				URL    string `json:"url"`
+				Fuente string `json:"fuente"`
+			} `json:"foto_sugerida"`
+		}
+		if err := json.Unmarshal(b, &ext); err != nil || ext.Fuentes["nombre"] != "falso" || ext.FotoSugerida == nil ||
+			ext.FotoSugerida.URL != "/api/catalogo/ean/7790000000010/foto-sugerida" || ext.FotoSugerida.Fuente != "falso" {
+			t.Fatalf("GET /api/catalogo/ean = %s; quiero fuentes y foto_sugerida del falso", b)
+		}
+		s, img := c.pedir("GET", ext.FotoSugerida.URL, nil, nil)
+		if s != http.StatusOK || !strings.HasPrefix(string(img), "\x89PNG") {
+			t.Errorf("GET %s = %d con %d bytes; quiero el PNG del falso", ext.FotoSugerida.URL, s, len(img))
 		}
 	})
 }

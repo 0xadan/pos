@@ -262,7 +262,19 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, salidaProducto(p))
+	// RF-12: la ficha muestra de dónde salió la foto, si vino de una fuente de códigos.
+	out := productoDetalleSalida{productoSalida: salidaProducto(p)}
+	if a, err := m.svc.AtribucionFoto(r.Context(), id); err == nil && a != nil {
+		s := salidaAtribucion(*a)
+		out.FotoAtribucion = &s
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+// productoDetalleSalida es GET /api/productos/{id}: el producto más la atribución de su foto (null = foto propia o sin foto).
+type productoDetalleSalida struct {
+	productoSalida
+	FotoAtribucion *atribucionSalida `json:"foto_atribucion"`
 }
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {

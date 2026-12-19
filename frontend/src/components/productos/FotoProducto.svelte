@@ -6,6 +6,9 @@
   // dice si la foto ya no tiene fondo: «✓ Sin fondo» se fija tras un 200 o un 409 ya_sin_fondo y se pierde al salir
   // de la ficha. Los errores salen por `alAviso` (aviso de arriba de la ficha); el tope, en la tarjeta. El «Antes»
   // se copia como data: antes de pedir el cambio (la CSP no deja blob: ni sirve ?v=).
+  // T-DIS-22 (RF-12, ADR 0080): en el alta, si una fuente de códigos trae foto, se ofrece como miniatura con «Usar esta
+  // foto» (solo el Dueño); la miniatura es una ruta de este sistema (la baja el backend). Una foto que vino de una
+  // fuente muestra de dónde salió y su licencia debajo.
   import { crearClienteFotos } from '../../lib/fotosApi'
   import {
     TEXTO_LINEA_GOOGLE,
@@ -14,8 +17,10 @@
     avisoDeErrorFoto,
     efectoError,
     estadoTarjetaFoto,
+    ofrecerFotoSugerida,
     type AvisoFoto,
   } from '../../lib/fotoProducto'
+  import { nombreFuente, textoAtribucion, type AtribucionFoto, type FotoSugerida } from '../../lib/ean'
   import { ErrorApi } from '../../lib/api'
   import { api } from '../../stores/sesion.svelte'
   import ModalAntesDespues from './ModalAntesDespues.svelte'
@@ -27,14 +32,33 @@
     productoId: number | null
     fotoUrl: string | null
     esDueno: boolean
-    /** La foto cambió (nueva ruta) o se quitó (null). */
-    alCambiar: (fotoUrl: string | null) => void
+    /** La foto cambió (nueva ruta) o se quitó (null). `conservaAtribucion`: es la misma foto sin el fondo. */
+    alCambiar: (fotoUrl: string | null, conservaAtribucion?: boolean) => void
     /** Aviso de arriba de la ficha (null lo cierra). */
     alAviso: (aviso: AvisoFoto | null) => void
     /** Alta (T-DIS-21): recibe la foto elegida (o null al quitarla) y su vista previa como `data:`. */
     alElegirDiferida?: (foto: Blob | null, vista: string | null) => void
+    /** Alta (T-DIS-22): foto que sugiere una fuente de códigos para el código cargado; null si no hay. */
+    sugerida?: FotoSugerida | null
+    /** La sugerencia ya es la foto elegida (se baja al crear el producto). */
+    sugeridaElegida?: boolean
+    /** El Dueño tocó «Usar esta foto». */
+    alUsarSugerida?: () => void
+    /** De dónde salió la foto que se muestra (null = foto propia). */
+    atribucion?: AtribucionFoto | null
   }
-  let { productoId, fotoUrl, esDueno, alCambiar, alAviso, alElegirDiferida }: Props = $props()
+  let {
+    productoId,
+    fotoUrl,
+    esDueno,
+    alCambiar,
+    alAviso,
+    alElegirDiferida,
+    sugerida = null,
+    sugeridaElegida = false,
+    alUsarSugerida,
+    atribucion = null,
+  }: Props = $props()
 
   const fotos = crearClienteFotos(api)
 
@@ -48,6 +72,8 @@
   let antes = $state<string | null>(null)
   let despues = $state<string | null>(null)
   let entrada = $state<HTMLInputElement>()
+  /** Miniatura sugerida que no cargó (la fuente no respondió): no se ofrece. */
+  let sugeridaRota = $state<string | null>(null)
 
   const diferida = $derived(productoId === null)
   const base = $derived(estadoTarjetaFoto({ fotoUrl, esDueno, esperando, sinFondo, tope }))
@@ -56,6 +82,16 @@
     diferida ? { ...base, quitarFondo: { ...base.quitarFondo, visible: false }, lineaGoogle: false, avisoTope: false } : base,
   )
   const mostrarImagen = $derived(fotoUrl !== null && urlRota !== fotoUrl)
+  const ofrecerSugerida = $derived(
+    diferida &&
+      ofrecerFotoSugerida({
+        haySugerida: sugerida !== null,
+        esDueno,
+        elegida: sugeridaElegida,
+        rota: sugerida !== null && sugeridaRota === sugerida.url,
+        esperando: esperando || ocupado,
+      }),
+  )
 
   function fallo(e: unknown): void {
     if (e instanceof ErrorApi) {
@@ -125,7 +161,7 @@
       esperando = true
       const r = await fotos.quitarFondo(productoId)
       sinFondo = true
-      alCambiar(r.fotoUrl)
+      alCambiar(r.fotoUrl, true)
       if (copia !== null) {
         antes = copia
         despues = r.fotoUrl
@@ -176,6 +212,34 @@
         <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m21 15-4.5-4.5L6 21" />
       </svg>
       <span>Sin foto</span>
+    </div>
+  {/if}
+
+  {#if atribucion !== null && mostrarImagen}
+    <p class="m-0 -mt-[0.25em] text-[0.875em] text-tinta-2" data-testid="foto-atribucion">
+      Foto:
+      {#if atribucion.enlace !== ''}
+        <a class="text-info-texto underline" href={atribucion.enlace} target="_blank" rel="noopener noreferrer">{nombreFuente(atribucion.fuente)}</a>{atribucion.licencia === '' ? '' : ` · ${atribucion.licencia}`}
+      {:else}
+        {textoAtribucion(atribucion)}
+      {/if}
+    </p>
+  {/if}
+
+  {#if ofrecerSugerida && sugerida !== null}
+    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-info-borde bg-info-fondo p-[0.625em]" data-testid="foto-sugerida">
+      <img
+        class="size-[4.5em] shrink-0 rounded-[0.5em] border border-borde bg-superficie object-contain"
+        src={sugerida.url}
+        alt="Foto sugerida"
+        draggable="false"
+        data-testid="foto-sugerida-miniatura"
+        onerror={() => (sugeridaRota = sugerida?.url ?? null)}
+      />
+      <div class="flex min-w-0 flex-1 flex-col gap-[0.375em]">
+        <span class="insignia insignia-info self-start" data-testid="foto-sugerida-fuente">{nombreFuente(sugerida.fuente)}</span>
+        <button type="button" class="boton-fila w-full" data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</button>
+      </div>
     </div>
   {/if}
 

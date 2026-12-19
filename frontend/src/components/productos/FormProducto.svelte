@@ -10,7 +10,7 @@
   // se guarda igual. Lo que se guarda no cambió: el costo final en costo_centavos y el precio tal cual (RF-40).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
+  import { indicadoresFuente, rellenarDesdeEAN, type ClienteEAN, type FotoSugerida, type OrigenEAN } from '../../lib/ean'
   import { crearClienteFotos } from '../../lib/fotosApi'
   import {
     CAMPOS_VACIOS,
@@ -38,7 +38,7 @@
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
-  import { partirAviso, subirFotoDiferida, type AvisoFoto } from '../../lib/fotoProducto'
+  import { partirAviso, subirFotoDiferida, usarFotoSugeridaDiferida, type AvisoFoto } from '../../lib/fotoProducto'
   import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import FilaStock from './FilaStock.svelte'
@@ -95,7 +95,11 @@
   // svelte-ignore state_referenced_locally
   let codigo = $state(codigoInicial)
   let consultando = $state(false)
-  let atribucionOFF = $state(false)
+  /** De qué fuente vino cada campo autocompletado (RF-12, T-DIS-22); el indicador se va si el usuario cambia el dato. */
+  let origenEAN = $state<OrigenEAN>({})
+  /** Foto que sugiere una fuente para el código cargado, y si el Dueño ya eligió usarla (se baja al crear el producto). */
+  let fotoSugerida = $state<FotoSugerida | null>(null)
+  let sugeridaElegida = $state(false)
   let avisoEAN = $state<string | null>(null)
   let existenteId = $state<number | null>(null)
   let guardando = $state(false)
@@ -133,6 +137,7 @@
   // RN-21: el costo, los impuestos y el margen son solo del Dueño; el cálculo lo hace la API (BloquePrecioProducto).
   const verCosto = $derived(puedeSumarImpuestos(operador.estado.rol) && !soloLectura)
   const fotos = crearClienteFotos(api)
+  const fuentesEAN = $derived(indicadoresFuente(origenEAN, { nombre: campos.nombre, marca: campos.marca }))
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -156,7 +161,11 @@
     const mia = ++consulta
     consultando = true
     avisoEAN = null
-    atribucionOFF = false
+    origenEAN = {}
+    // La sugerencia es del código anterior: se va (y también la vista previa, si ya la había elegido).
+    if (sugeridaElegida) vistaFotoPendiente = null
+    fotoSugerida = null
+    sugeridaElegida = false
     existenteId = null
     error = null
     try {
@@ -165,7 +174,8 @@
       const rel = rellenarDesdeEAN({ nombre: campos.nombre, marca: campos.marca }, r)
       campos.nombre = rel.campos.nombre
       campos.marca = rel.campos.marca
-      atribucionOFF = rel.atribucionOFF
+      origenEAN = rel.origen
+      fotoSugerida = r.fotoSugerida
       existenteId = rel.productoExistenteId
       avisoEAN =
         rel.aviso ??
@@ -234,7 +244,16 @@
           else avisoFoto = r.aviso
           fotoPendiente = null
           vistaFotoPendiente = null
+        } else if (sugeridaElegida && fotoSugerida !== null) {
+          // «Usar esta foto» (RF-12): la baja el backend ahora, con el código que quedó en el producto.
+          const r = await usarFotoSugeridaDiferida(fotos, p.id, fotoSugerida.codigo)
+          if (r.aviso === null) conFoto = { ...p, fotoUrl: r.fotoUrl, fotoAtribucion: r.atribucion }
+          else avisoFoto = r.aviso
+          vistaFotoPendiente = null
         }
+        fotoSugerida = null
+        sugeridaElegida = false
+        origenEAN = {}
         // Después del código: así la lista de códigos ya lo trae al aparecer.
         producto = conFoto
         id = p.id
@@ -308,8 +327,12 @@
 
 {#snippet estadoEAN()}
   {#if consultando}<span class="text-tinta-2" role="status">Buscando datos…</span>{/if}
-  {#if atribucionOFF}
-    <a class="text-info-texto underline" href={URL_OFF} target="_blank" rel="noopener noreferrer">{ATRIBUCION_OFF}</a>
+  {#if fuentesEAN.length > 0}
+    <span class="flex flex-wrap items-center gap-[0.5em]" data-testid="ean-fuentes">
+      {#each fuentesEAN as f (f.campo)}
+        <span class="insignia insignia-info" data-testid={`ean-fuente-${f.campo}`}>{f.etiqueta} · {f.fuente}</span>
+      {/each}
+    </span>
   {/if}
   {#if avisoEAN}<span class="font-semibold text-aviso-texto" role="status">{avisoEAN}</span>{/if}
   {#if existenteId !== null}
@@ -352,7 +375,7 @@
       <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class={CAMPO_MODAL} type="text" autocomplete="off" maxlength="100" />
     </div>
   </div>
-  {#if consultando || atribucionOFF || avisoEAN || existenteId !== null}
+  {#if consultando || fuentesEAN.length > 0 || avisoEAN || existenteId !== null}
     <div class="flex flex-wrap items-center gap-[0.75em] text-[0.875em]">{@render estadoEAN()}</div>
   {/if}
 
@@ -627,6 +650,16 @@
             alElegirDiferida={(f, v) => {
               fotoPendiente = f
               vistaFotoPendiente = v
+              sugeridaElegida = false
+            }}
+            sugerida={fotoSugerida}
+            {sugeridaElegida}
+            atribucion={sugeridaElegida ? fotoSugerida : null}
+            alUsarSugerida={() => {
+              if (fotoSugerida === null) return
+              fotoPendiente = null
+              vistaFotoPendiente = fotoSugerida.url
+              sugeridaElegida = true
             }}
           />
         {:else if producto !== null}
@@ -634,8 +667,10 @@
             productoId={id}
             fotoUrl={producto.fotoUrl}
             esDueno={operador.estado.rol === 'DUENO'}
-            alCambiar={(u) => {
-              if (producto) producto = { ...producto, fotoUrl: u }
+            atribucion={producto.fotoAtribucion ?? null}
+            alCambiar={(u, conserva) => {
+              // Una foto propia (o ninguna) ya no lleva la atribución; quitar el fondo la conserva (RF-12).
+              if (producto) producto = { ...producto, fotoUrl: u, fotoAtribucion: conserva ? (producto.fotoAtribucion ?? null) : null }
             }}
             alAviso={(a) => (avisoFoto = a)}
           />

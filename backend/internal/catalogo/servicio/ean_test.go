@@ -7,6 +7,7 @@
 package servicio_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func (e *entorno) filaCache(codigo string) (fuente, consultado string, encontrad
 		return "", "", nil, false
 	}
 	if err := e.base.Lector().QueryRowContext(e.t.Context(),
-		"SELECT fuente, consultado_en, json_extract(respuesta_json, '$.encontrado') FROM cache_ean WHERE codigo = ?",
+		"SELECT fuente, consultado_en, json_extract(respuesta_json, '$.fuentes.falso.encontrado') FROM cache_ean WHERE codigo = ?",
 		codigo).Scan(&fuente, &consultado, &encontrado); err != nil {
 		e.t.Fatal(err)
 	}
@@ -83,8 +84,12 @@ func TestConsultarEAN_CP13(t *testing.T) {
 		Marca:    "Marca Ejemplo",
 		Cantidad: "300 g",
 		Fuente:   "falso",
+		// T-DIS-22 (ADR 0080): de dónde vino cada dato y la foto sugerida.
+		FuenteNombre: "falso", FuenteMarca: "falso", FuenteCantidad: "falso",
+		Foto: &dominio.FotoSugeridaEAN{URL: falso.FotoEncontrado,
+			AtribucionFoto: dominio.AtribucionFoto{Fuente: "falso", Enlace: falso.FichaEncontrado}},
 	}
-	if r != quiero {
+	if !reflect.DeepEqual(r, quiero) {
 		t.Fatalf("primera consulta = %+v; quiero %+v", r, quiero)
 	}
 	if n := f.Llamadas(); n != 1 {
@@ -94,12 +99,13 @@ func TestConsultarEAN_CP13(t *testing.T) {
 	if !ok || fuente != "falso" || consultado != db.Fecha(inicio) {
 		t.Errorf("cache_ean = (%q, %q, %v); quiero (falso, %s)", fuente, consultado, ok, db.Fecha(inicio))
 	}
-	// Solo los campos pedidos a OFF.
+	// Solo los campos pedidos a la fuente, en su entrada (formato v2, ADR 0080).
 	if n := e.contar(`SELECT count(*) FROM cache_ean WHERE codigo = ?
-		AND json_extract(respuesta_json, '$.product_name_es') = 'Galletitas de agua'
-		AND json_extract(respuesta_json, '$.brands') = 'Marca Ejemplo'
-		AND json_extract(respuesta_json, '$.quantity') = '300 g'
-		AND json_type(respuesta_json, '$.categories') IS NULL`, falso.EANEncontrado); n != 1 {
+		AND json_extract(respuesta_json, '$.v') = 2
+		AND json_extract(respuesta_json, '$.fuentes.falso.product_name_es') = 'Galletitas de agua'
+		AND json_extract(respuesta_json, '$.fuentes.falso.brands') = 'Marca Ejemplo'
+		AND json_extract(respuesta_json, '$.fuentes.falso.quantity') = '300 g'
+		AND json_type(respuesta_json, '$.fuentes.falso.categories') IS NULL`, falso.EANEncontrado); n != 1 {
 		t.Error("cache_ean.respuesta_json no guarda los campos pedidos (product_name_es, brands, quantity)")
 	}
 
@@ -107,7 +113,7 @@ func TestConsultarEAN_CP13(t *testing.T) {
 	e.reloj.Avanzar(400 * dia)
 	r2 := e.consultarEAN(falso.EANEncontrado)
 	quiero.DesdeCache = true
-	if r2 != quiero {
+	if !reflect.DeepEqual(r2, quiero) {
 		t.Errorf("segunda consulta = %+v; quiero %+v", r2, quiero)
 	}
 	if n := f.Llamadas(); n != 1 {

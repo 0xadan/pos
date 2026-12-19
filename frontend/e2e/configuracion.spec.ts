@@ -341,6 +341,39 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
   }
 })
 
+// RF-12 RN-21 (T-DIS-22, ADR 0080): las fuentes del alta por código se prenden y apagan con el «Guardar · PIN» de la
+// sección; la atribución va detrás del «?» y no como frase fija.
+test('configuracion: fuentes de códigos de barras desde «Precios y stock»', async ({ page }) => {
+  await abrirEmparejada(page)
+  const guardado = async () => (await seccion(page, 'flags')).valores.fuentes_codigos as { openfoodfacts: boolean; preciosclaros: boolean }
+  expect(await guardado()).toEqual({ openfoodfacts: true, preciosclaros: true })
+  await irAConfiguracion(page, 'precios-y-stock')
+  const op = region(page, 'Precios y stock')
+  const tarjeta = op.getByTestId('flag-fuentes_codigos')
+  await expect(tarjeta.getByRole('heading', { name: 'Códigos de barras' })).toBeVisible()
+  const precios = tarjeta.getByTestId('fuente-preciosclaros').getByRole('checkbox')
+  await expect(tarjeta.getByTestId('fuente-openfoodfacts').getByRole('checkbox')).toBeChecked()
+  await expect(precios).toBeChecked()
+  await expect(op.getByText('ODbL')).toHaveCount(0)
+  await tarjeta.getByTestId('ayuda-fuentes-codigos').click()
+  await expect(tarjeta.getByTestId('ayuda-texto-fuentes-codigos')).toHaveText(
+    'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.',
+  )
+  const guardar = async (valor: boolean) => {
+    await precios.setChecked(valor)
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect.poll(guardado).toEqual({ openfoodfacts: true, preciosclaros: valor })
+    await expect(op.getByRole('status')).toContainText('Guardado.')
+  }
+  try {
+    await guardar(false)
+  } finally {
+    await guardar(true)
+  }
+})
+
 // RF-40 RNF-12 RN-21: el redondeo se escribe en pesos y se guarda en centavos.
 test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
   await abrirEmparejada(page)

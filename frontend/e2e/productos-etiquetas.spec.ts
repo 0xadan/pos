@@ -19,9 +19,13 @@
 //   - ModalProductoRapido («Crear producto ahora», role="dialog"): al abrir y al
 //     recibir una lectura consulta GET /api/catalogo/ean/{codigo}; si hay datos
 //     rellena solo Nombre y Marca vacíos y pasa el foco a «Costo (opcional)».
-//     (La atribución «Datos de Open Food Facts» sale solo con fuente
-//     openfoodfacts; el falso responde fuente «falso»: acá no se verifica.) No encontrado: nada
-//     cambia y el foco sigue en Nombre.
+//     Junto al dato completado va la fuente (T-DIS-22, ADR 0080): con el falso,
+//     «Nombre · Datos de prueba». No encontrado: nada cambia y el foco sigue en
+//     Nombre.
+//   - Alta en #/productos/nuevo (T-DIS-22): `ean-fuente-nombre` y
+//     `ean-fuente-marca` junto al código; tarjeta Foto con `foto-sugerida`,
+//     `foto-sugerida-miniatura` (ruta propia) y `foto-usar-sugerida`; elegida,
+//     `foto-miniatura` y `foto-atribucion`. La foto se baja al guardar.
 //   - CajaPC: enlace «Productos» (href="#/productos") en la barra, junto a
 //     «Clientes».
 //   - Alt+E en Escaneo (sin cobro abierto) navega a #/etiquetas. En el cobro, Alt+E no hace nada.
@@ -142,6 +146,9 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   // T-DIS-04 carril A: sin campo Marca (la de Open Food Facts se guarda igual al crear).
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
   await expect(modal.getByLabel('Costo (opcional)')).toBeFocused()
+  // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia.
+  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(modal.getByTestId('ean-fuente-marca')).toHaveCount(0)
   // Precio a mano: el EAN no trae precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')
   await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('800')
@@ -224,6 +231,23 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(precio).toHaveValue('')
   await expect(costo).toBeVisible()
 
+  // T-DIS-22 (RF-12, ADR 0080): cada dato completado dice su fuente y la foto sugerida no se usa sola.
+  await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(page.getByTestId('ean-fuente-marca')).toHaveText('Marca · Datos de prueba')
+  const sugerida = page.getByTestId('foto-sugerida')
+  await expect(sugerida).toBeVisible()
+  await expect(page.getByTestId('foto-vacia')).toBeVisible()
+  await expect(page.getByTestId('foto-sugerida-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
+  await expect.poll(() => page.getByTestId('foto-sugerida-miniatura').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await page.getByTestId('foto-usar-sugerida').click()
+  await expect(sugerida).toHaveCount(0)
+  await expect(page.getByTestId('foto-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
+  await expect(page.getByTestId('foto-atribucion')).toContainText('Datos de prueba')
+  // Editar la marca saca su indicador; el del nombre sigue.
+  await page.getByLabel('Marca', { exact: true }).fill('Otra marca')
+  await expect(page.getByTestId('ean-fuente-marca')).toHaveCount(0)
+  await expect(page.getByTestId('ean-fuente-nombre')).toBeVisible()
+
   await costo.fill('500')
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
   await page.getByLabel('Precio de venta', { exact: true }).fill('800')
@@ -232,7 +256,15 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
 
   const r = await page.request.get(`/api/catalogo/ean/${EAN_ENCONTRADO}`)
   expect(r.status()).toBe(200)
-  expect(((await r.json()) as { estado: string }).estado).toBe('existe_producto')
+  const existente = (await r.json()) as { estado: string; producto_id: number }
+  expect(existente.estado).toBe('existe_producto')
+  // La foto sugerida se bajó al crear el producto y quedó con su atribución.
+  const ficha = (await (await page.request.get(`/api/productos/${existente.producto_id}`)).json()) as {
+    foto_url: string | null
+    foto_atribucion: { fuente: string } | null
+  }
+  expect(ficha.foto_url).toMatch(new RegExp(`^/api/productos/${existente.producto_id}/foto\\?v=[0-9a-f]+$`))
+  expect(ficha.foto_atribucion?.fuente).toBe('falso')
 })
 
 // RF-12 (offline primero) @PC-1 HU-06: sin conexión con Open Food Facts, aviso
@@ -245,6 +277,8 @@ test('productos: EAN sin conexión → aviso, campos vacíos y se guarda igual',
   await escanearConLector(page, EAN_SIN_CONEXION)
   await expect(page.getByLabel('Código de barras')).toHaveValue(EAN_SIN_CONEXION)
   await expect(page.getByText(AVISO_SIN_CONEXION)).toBeVisible()
+  await expect(page.getByTestId('ean-fuentes')).toHaveCount(0)
+  await expect(page.getByTestId('foto-sugerida')).toHaveCount(0)
   const nombre = page.getByLabel('Nombre', { exact: true })
   await expect(nombre).toHaveValue('')
   await expect(page.getByLabel('Marca', { exact: true })).toHaveValue('')

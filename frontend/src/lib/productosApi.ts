@@ -7,6 +7,7 @@ import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
 import type { ResultadoExportacionPLU } from './balanza'
 import { fotoUrlPropia } from './fotoUrl'
+import { mapearAtribucion, type AtribucionFoto } from './ean'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 /** Unidad del contenido neto (RF-16, ADR 0068): gramos o mililitros. */
@@ -34,6 +35,8 @@ export interface Producto {
   deletedAt: string | null
   /** Ruta propia de la foto (RF-56) o null si no tiene. */
   fotoUrl: string | null
+  /** De dónde salió la foto si vino de una fuente de códigos (RF-12); null = foto propia. Solo en la ficha. */
+  fotoAtribucion?: AtribucionFoto | null
   /** Contenido neto en g o ml enteros (1 = 1 g o 1 ml); null sin dato. Va con `unidadContenido` o ninguno. */
   contenidoMilesimas: number | null
   unidadContenido: UnidadContenido | null
@@ -60,6 +63,7 @@ export type DatosProducto = Omit<
   | 'updatedAt'
   | 'deletedAt'
   | 'fotoUrl'
+  | 'fotoAtribucion'
   | 'notaVencimiento'
   | 'controlaStock'
   | 'controlaStockEfectivo'
@@ -259,6 +263,7 @@ function mapearProducto(v: unknown): Producto {
     stockMilesimas: enteroONulo(o.stock_milesimas),
     notaVencimiento: textoONulo(o.nota_vencimiento),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
+    ...('foto_atribucion' in o ? { fotoAtribucion: mapearAtribucion(o.foto_atribucion) } : {}),
   }
 }
 

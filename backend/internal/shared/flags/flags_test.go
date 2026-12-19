@@ -15,7 +15,8 @@ import (
 	"pos/backend/internal/shared/flags"
 )
 
-// features105 es la copia literal del bloque de 10.5.
+// features105 es la copia literal del bloque de 10.5, más fuentes_codigos (T-DIS-22, RF-12, ADR 0080: la clave
+// todavía no figura en el bloque del documento maestro; es opcional y si falta vale las dos fuentes prendidas).
 const features105 = `{
   "politica_facturacion": "digitales",
   "impresion_modo": "preguntar",
@@ -48,7 +49,8 @@ const features105 = `{
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
   "cert_arca_alerta_dias": 30,
-  "oferta_margen_minimo_pb": 1500
+  "oferta_margen_minimo_pb": 1500,
+  "fuentes_codigos": { "openfoodfacts": true, "preciosclaros": true }
 }`
 
 // esperado105 son los valores de 10.5 ya tipados.
@@ -85,6 +87,7 @@ var esperado105 = flags.Features{
 	PendienteCAEAlertaHoras:         24,
 	CertArcaAlertaDias:              30,
 	OfertaMargenMinimoPB:            1500,
+	FuentesCodigos:                  flags.FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true},
 }
 
 func compararCampos(t *testing.T, got, quiero flags.Features) {
@@ -542,5 +545,30 @@ func TestDecodificar_PrecioDesactualizadoDias(t *testing.T) {
 				t.Errorf("el error no nombra la clave: %v", err)
 			}
 		})
+	}
+}
+
+// RF-12 (T-DIS-22, ADR 0080): fuentes_codigos es opcional (si falta, las dos fuentes prendidas: el features.json
+// de una instalación anterior sigue cargando) y cada fuente se apaga por separado; un objeto incompleto no carga.
+func TestFlags_FuentesCodigos_RF12(t *testing.T) {
+	f, err := flags.Decodificar(mutar(t, func(m map[string]any) { delete(m, "fuentes_codigos") }))
+	if err != nil || !f.FuentesCodigos.OpenFoodFacts || !f.FuentesCodigos.PreciosClaros {
+		t.Fatalf("sin fuentes_codigos = %+v, %v; quiero las dos prendidas", f.FuentesCodigos, err)
+	}
+	f, err = flags.Decodificar(mutar(t, func(m map[string]any) {
+		m["fuentes_codigos"] = map[string]any{"openfoodfacts": true, "preciosclaros": false}
+	}))
+	if err != nil || !f.FuentesCodigos.OpenFoodFacts || f.FuentesCodigos.PreciosClaros {
+		t.Fatalf("Precios Claros apagada = %+v, %v", f.FuentesCodigos, err)
+	}
+	if _, err := flags.Decodificar(mutar(t, func(m map[string]any) {
+		m["fuentes_codigos"] = map[string]any{"openfoodfacts": true}
+	})); err == nil || !strings.Contains(err.Error(), "fuentes_codigos.preciosclaros") {
+		t.Errorf("objeto incompleto: err = %v; quiero que nombre fuentes_codigos.preciosclaros", err)
+	}
+	if _, err := flags.Decodificar(mutar(t, func(m map[string]any) {
+		m["fuentes_codigos"] = map[string]any{"openfoodfacts": true, "preciosclaros": true, "otra": true}
+	})); err == nil {
+		t.Error("una fuente desconocida tiene que cortar la carga")
 	}
 }

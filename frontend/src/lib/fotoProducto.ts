@@ -2,6 +2,7 @@
 // línea va bajo los botones y cómo se avisa cada error del contrato. Sin DOM.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { ClienteFotos } from './fotosApi'
+import type { AtribucionFoto } from './ean'
 
 export interface EntradaTarjetaFoto {
   fotoUrl: string | null
@@ -96,4 +97,31 @@ export async function subirFotoDiferida(
     const a = avisoDeErrorFoto(e)
     return { fotoUrl: null, aviso: { tono: 'error', texto: `El producto se guardó, pero la foto no. ${a?.texto ?? MENSAJE_GENERICO}` } }
   }
+}
+
+/**
+ * Alta de producto (T-DIS-22, RF-12): el Dueño eligió «Usar esta foto» antes de guardar; el backend la baja justo
+ * después de crear el producto, igual que la foto subida. Si falla, el producto queda creado y vuelve el mismo aviso.
+ */
+export async function usarFotoSugeridaDiferida(
+  fotos: Pick<ClienteFotos, 'usarSugerida'>,
+  productoId: number,
+  codigo: string,
+): Promise<{ fotoUrl: string; atribucion: AtribucionFoto | null; aviso: null } | { fotoUrl: null; atribucion: null; aviso: AvisoFoto }> {
+  try {
+    const r = await fotos.usarSugerida(productoId, codigo)
+    return { fotoUrl: r.fotoUrl, atribucion: r.atribucion, aviso: null }
+  } catch (e) {
+    const a = avisoDeErrorFoto(e)
+    return {
+      fotoUrl: null,
+      atribucion: null,
+      aviso: { tono: 'error', texto: `El producto se guardó, pero la foto no. ${a?.texto ?? MENSAJE_GENERICO}` },
+    }
+  }
+}
+
+/** La sugerencia se ofrece solo al Dueño, en el alta, mientras no la eligió y la miniatura se pudo cargar. */
+export function ofrecerFotoSugerida(e: { haySugerida: boolean; esDueno: boolean; elegida: boolean; rota: boolean; esperando: boolean }): boolean {
+  return e.haySugerida && e.esDueno && !e.elegida && !e.rota && !e.esperando
 }

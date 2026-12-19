@@ -20,12 +20,43 @@ type Disco struct{ dir string }
 // Nuevo arma el adaptador sobre la carpeta dir (se crea al escribir).
 func Nuevo(dir string) *Disco { return &Disco{dir: dir} }
 
+// sufijoAtribucion es el del archivo de atribución que va al lado de una foto
+// que vino de una fuente de códigos (RF-12, ADR 0080).
+const sufijoAtribucion = ".atribucion.json"
+
+// maxAtribucion es el tope del archivo de atribución.
+const maxAtribucion = 4096
+
 // Escribir guarda datos de forma atómica: temporal, fsync, rename y fsync de
 // la carpeta. Nunca borra otros archivos; solo su propio temporal si falla.
 func (d *Disco) Escribir(ctx context.Context, nombre string, datos []byte) (err error) {
 	if !patron.MatchString(nombre) {
 		return ErrNombreInvalido
 	}
+	return d.escribir(ctx, nombre, datos)
+}
+
+// EscribirAtribucion guarda la atribución de la foto nombreFoto en
+// <nombreFoto>.atribucion.json, igual de atómica que la foto.
+func (d *Disco) EscribirAtribucion(ctx context.Context, nombreFoto string, datos []byte) error {
+	if !patron.MatchString(nombreFoto) || len(datos) > maxAtribucion {
+		return ErrNombreInvalido
+	}
+	return d.escribir(ctx, nombreFoto+sufijoAtribucion, datos)
+}
+
+// LeerAtribucion devuelve la atribución de la foto; si no tiene, un error con fs.ErrNotExist.
+func (d *Disco) LeerAtribucion(ctx context.Context, nombreFoto string) ([]byte, error) {
+	if !patron.MatchString(nombreFoto) {
+		return nil, ErrNombreInvalido
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(d.dir, nombreFoto+sufijoAtribucion))
+}
+
+func (d *Disco) escribir(ctx context.Context, nombre string, datos []byte) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
