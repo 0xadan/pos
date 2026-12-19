@@ -6,7 +6,7 @@
   // y el precio al backend y el precio se escribe arriba; si se escribe el precio, el margen pasa a ser informativo
   // (lib/precioProducto.margenImplicitoPb) y no vuelve a pisar el precio. Lo que se guarda es el costo final. Solo el
   // Dueño ve costo, impuestos y margen (RN-21: `verCosto`).
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
   import {
     crearClienteCostoImpuestos,
@@ -55,7 +55,20 @@
   let impuestos = $state<OpcionImpuestos>('FINAL')
   let otros = $state('0')
   // «Margen %»: arranca con el de la categoría; lo tipeado vale hasta que cambie la categoría (derivado escribible).
-  let margen = $derived(margenInicialDeCategoria(campos.categoriaId, categorias))
+  // Un producto que ya tiene costo y precio abre con su margen real (no con el de la categoría), para que el renglón
+  // cierre con el precio que se ve arriba; al cambiar de categoría vuelve a valer el margen de la categoría nueva.
+  // La ficha carga el producto después de montar: se recuerda la categoría con la que llegó (variable común, no estado).
+  let categoriaCargada: CamposProducto['categoriaId'] | null = null
+  let margen = $derived.by(() => {
+    const deCategoria = margenInicialDeCategoria(campos.categoriaId, categorias)
+    if (!existente || !campos.categoriaId) return deCategoria
+    if (categoriaCargada === null) categoriaCargada = campos.categoriaId
+    if (campos.categoriaId !== categoriaCargada) return deCategoria
+    const real = untrack(() =>
+      textoMargenImplicito(margenImplicitoPb(centavosDeCampo(campos.costo), centavosDeCampo(campos.tipo === 'PESABLE' ? campos.precioKg : campos.precio))),
+    )
+    return real !== '' ? real : deCategoria
+  })
   let estado = $state<EstadoPrecio>({ fase: 'inactivo' })
   let costoFinalApi = $state<number | null>(null)
   let precioAMano = false
@@ -169,7 +182,7 @@
 
   onDestroy(() => calculo.cancelar())
 
-  const TEXTO_FLECHA = 'pb-[0.9em] text-[1.25em] text-tinta-2'
+  const TEXTO_FLECHA = 'pb-[1em] text-[1em] text-tinta-2'
 </script>
 
 <section
@@ -191,23 +204,24 @@
   {#if verCosto}
     <div class="flex flex-col gap-[0.625em] border-t border-borde pt-[0.875em]" data-testid="calcular-desde-costo">
       <h3 class="m-0 text-[1em] font-bold text-tinta-2">Calcular desde el costo</h3>
-      <div class="flex flex-wrap items-end gap-[0.75em]">
-        <div class="flex w-[9.5em] flex-col">
+      <div class="flex flex-wrap items-end gap-[0.5em]">
+        <div class="flex w-[8em] flex-col">
           <label class="etiqueta-campo" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
           <CampoConUnidad id="prod-costo" bind:valor={campos.costo} prefijo="$" placeholder="0" importe {modal} alEditar={() => void recalcular()} />
         </div>
         <span aria-hidden="true" class={TEXTO_FLECHA}>→</span>
-        <div class="flex min-w-[18em] flex-col">
+        <div class="flex min-w-0 flex-col">
           <span class="etiqueta-campo">Impuestos</span>
-          <Segmentado opciones={OPCIONES} elegido={impuestos} etiqueta="Impuestos del costo" testid="impuestos-producto" onElegir={elegirImpuestos} />
+          <!-- Letra más chica: el renglón entero (costo → impuestos + otros → margen) entra a 1366×768 con la columna de la foto. -->
+          <div class="text-[0.8125em]"><Segmentado opciones={OPCIONES} elegido={impuestos} etiqueta="Impuestos del costo" testid="impuestos-producto" onElegir={elegirImpuestos} /></div>
         </div>
         <span aria-hidden="true" class={TEXTO_FLECHA}>+</span>
-        <div class="flex w-[6.5em] flex-col">
+        <div class="flex w-[5.5em] flex-col">
           <label class="etiqueta-campo" for="prod-otros">Otros</label>
           <CampoConUnidad id="prod-otros" bind:valor={otros} sufijo="%" {modal} derecha alEditar={() => void recalcular()} />
         </div>
         <span aria-hidden="true" class={TEXTO_FLECHA}>→</span>
-        <div class="flex w-[6.5em] flex-col">
+        <div class="flex w-[5.5em] flex-col">
           <label class="etiqueta-campo" for="prod-margen-calculo">Margen</label>
           <CampoConUnidad id="prod-margen-calculo" bind:valor={margen} sufijo="%" {modal} derecha alEditar={() => void recalcular()} />
         </div>

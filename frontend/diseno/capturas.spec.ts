@@ -408,7 +408,14 @@ const PANTALLAS: Array<[string, string, string, string]> = [
   ['58', '#/configuracion/cuentas-de-cobro', 'config-cuentas-de-cobro', 'Configuración › Cuentas de cobro con «Cobro con Mercado Pago»'],
   ['59', '#/configuracion/diagnostico', 'config-diagnostico', 'Configuración › Diagnóstico'],
   ['66', '#/configuracion/asistente-e-ia', 'config-asistente-e-ia', 'Configuración › Asistente e IA con la casilla del asistente y la clave'],
-  ['67', '#/conciliacion', 'conciliacion', 'Conciliación con su línea de ayuda'],
+  ['67', '#/conciliacion', 'conciliacion', 'Conciliación con la ayuda detrás del «?»'],
+  // T-DIS-18 a T-DIS-21 (tercera tanda, propuesta 0061).
+  ['70', '#/etiquetas', 'etiquetas-gondola', 'Etiquetas y carteles › Etiquetas de góndola'],
+  ['71', '#/etiquetas/carteles', 'etiquetas-carteles', 'Etiquetas y carteles › Carteles de oferta'],
+  ['72', '#/etiquetas/modelos', 'etiquetas-modelos', 'Etiquetas y carteles › Mis modelos'],
+  ['73', '#/productos/nuevo', 'producto-alta', 'Alta de producto con el precio arriba'],
+  ['74', '#/compras/proveedores/nuevo', 'proveedor-alta', 'Proveedor como página (alta)'],
+  ['75', '#/informes/control/auditoria', 'informes-control-auditoria', 'Informes › Control › Auditoría'],
 ]
 
 for (const [n, hash, nombre, descripcion] of PANTALLAS) {
@@ -480,14 +487,6 @@ test('60 menu caja y cierres', async ({ page }) => {
 })
 
 // T-DIS-13 a T-DIS-17 (segunda tanda de mejora de la interfaz, propuesta 0060).
-test('62 alta de producto con margen e impuestos', async ({ page }) => {
-  await entrar(page)
-  await page.goto('/#/productos/nuevo')
-  await page.getByTestId('sumar-impuestos').click({ timeout: 5_000 })
-  await page.waitForTimeout(600)
-  await foto(page, 'producto-alta-margen-impuestos', 'Alta de producto: «Margen %» + «Calcular» e impuestos dentro del formulario')
-})
-
 test('63 ficha con Guardar a la vista', async ({ page }) => {
   await entrar(page)
   await page.goto('/#/productos')
@@ -496,49 +495,6 @@ test('63 ficha con Guardar a la vista', async ({ page }) => {
   await page.mouse.wheel(0, 3_000)
   await page.waitForTimeout(600)
   await foto(page, 'producto-ficha-abajo', 'Ficha de producto bajada hasta el final: «Guardar» sigue a la vista')
-})
-
-const SUF = Date.now().toString(36).slice(-5)
-
-test('64 modelos de cartel', async ({ page }) => {
-  await entrar(page)
-  const con = (data: object) => ({ headers: ORIGEN_HDR, data })
-  const cats = (await (await page.request.get('/api/categorias')).json()) as Array<{ id: number; nombre: string }>
-  const dia = (d: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(Date.now() + d * 86_400_000))
-  const desde = new Date(`${dia(-1)}T03:00:00.000Z`).toISOString()
-  const hasta = new Date(`${dia(6)}T02:59:59.999Z`).toISOString()
-  const p = await page.request.post(
-    '/api/productos',
-    con({ referencia: null, nombre: `Aceite Cartel ${SUF}`, marca: null, categoria_id: cats[0].id, proveedor_id: null, tipo: 'NORMAL', codigo_generico: null, plu: null, costo_centavos: 250_000, precio_venta_centavos: 450_000, precio_kg_centavos: null, margen_estimado_pb: null }),
-  )
-  expect(p.status(), await p.text()).toBe(201)
-  const productoId = ((await p.json()) as { id: number }).id
-  const titulo = `Aceite cartel ${SUF}`
-  const o = await page.request.post(
-    '/api/ofertas',
-    con({ titulo, tipo: 'PRECIO', precio_centavos: 399_000, vigencia_desde: desde, vigencia_hasta: hasta, items: [{ producto_id: productoId, cantidad_milesimas: 1000, rol: 'ITEM' }] }),
-  )
-  expect(o.status(), await o.text()).toBe(201)
-  await page.goto('/#/ofertas')
-  await page.locator('[data-testid="oferta-fila"]', { hasText: titulo }).getByTestId('oferta-cartel').click({ timeout: 5_000 })
-  await expect(page.getByTestId('modal-cartel')).toBeVisible()
-  await page.getByTestId('cartel-medio-mostrador').click()
-  await page.waitForTimeout(500)
-  await foto(page, 'cartel-galeria', 'Cartel de oferta: galería de modelos con «Mis modelos»')
-  await page.getByTestId('cartel-mis-modelos').click()
-  await expect(page.getByTestId('modal-modelos-cartel')).toBeVisible()
-  await page.waitForTimeout(400)
-  await foto(page, 'cartel-mis-modelos', '«Mis modelos de cartel» del Dueño')
-})
-
-test('65 etiquetas por nombre', async ({ page }) => {
-  await entrar(page)
-  await page.goto('/#/productos')
-  await page.getByTestId('boton-etiquetas').click({ timeout: 5_000 })
-  await page.waitForTimeout(400)
-  await page.keyboard.type('yerba', { delay: 90 })
-  await page.waitForTimeout(800)
-  await foto(page, 'etiquetas-por-nombre', 'Etiquetas: sumar un producto buscándolo por nombre')
 })
 
 test('41 menu mas almacen', async ({ page }) => {

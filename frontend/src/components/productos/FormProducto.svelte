@@ -441,7 +441,7 @@
           inputmode="numeric"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Escaneá o escribí y Enter"
+          placeholder="Escaneá o escribí"
         />
       </CampoGestion>
       <div class="col-span-2 flex flex-wrap items-end gap-[0.75em] pb-[0.875em] text-[0.875em]">
