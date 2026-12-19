@@ -28,11 +28,18 @@ const (
 	// código con precio de pack. Va solo a la auditoría, no a HISTORIAL_PRECIO
 	// (decisión del Dueño, parte b).
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
+	// Grupos de precio (T-DIS-23, RF-93, ADR 0081): sin PIN, entidad grupo_precio.
+	AccionGrupoCreado         = "GRUPO_PRECIO_CREADO"
+	AccionGrupoRenombrado     = "GRUPO_PRECIO_RENOMBRADO"
+	AccionGrupoBorrado        = "GRUPO_PRECIO_BORRADO"
+	AccionGrupoProductoSumado = "GRUPO_PRECIO_PRODUCTO_SUMADO"
+	AccionGrupoProductoSacado = "GRUPO_PRECIO_PRODUCTO_SACADO"
 )
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado}
+	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado,
+		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
 // entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
@@ -251,6 +258,21 @@ type Repositorio interface {
 	LeerModeloCartel(ctx context.Context, q db.Ejecutor, id int64) (dominio.ModeloCartel, error)
 	InsertarModeloCartel(ctx context.Context, q db.Ejecutor, nombre, svg string, altoPx int, ahora time.Time) (int64, error)
 	BajaModeloCartel(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// Grupos de precio (GRUPO_PRECIO, T-DIS-23, RF-93, ADR 0081). LeerGrupoPrecio da dominio.ErrGrupoNoExiste y trae
+	// la cantidad de productos; InsertarGrupoPrecio y ActualizarGrupoPrecio dan dominio.ErrGrupoRepetido si el
+	// nombre ya existe (sin distinguir mayúsculas ni tildes); MuestraGrupos trae hasta «limite» nombres de
+	// productos por grupo; FijarGrupoProducto es el único que escribe producto.grupo_precio_id (nil = sin grupo).
+	LeerGrupoPrecio(ctx context.Context, q db.Ejecutor, id int64) (dominio.GrupoPrecio, error)
+	ListarGruposPrecio(ctx context.Context, q db.Ejecutor, buscar string) ([]dominio.GrupoPrecio, error)
+	MuestraGrupos(ctx context.Context, q db.Ejecutor, limite int) (map[int64][]string, error)
+	InsertarGrupoPrecio(ctx context.Context, q db.Ejecutor, nombre string, ahora time.Time) (int64, error)
+	ActualizarGrupoPrecio(ctx context.Context, q db.Ejecutor, g dominio.GrupoPrecio, ahora time.Time) error
+	BorrarGrupoPrecio(ctx context.Context, q db.Ejecutor, id int64) error
+	ListarProductosDeGrupo(ctx context.Context, q db.Ejecutor, grupoID int64, soloActivos bool) ([]dominio.Producto, error)
+	FijarGrupoProducto(ctx context.Context, q db.Ejecutor, productoID int64, grupoID *int64) error
+	// ListarActivosDeGrupos: productos activos NORMAL de esos grupos, en orden de id (el aumento alcanza al grupo entero).
+	ListarActivosDeGrupos(ctx context.Context, q db.Ejecutor, grupoIDs []int64) ([]CandidatoAumento, error)
+
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.
 	ListarCodigosProducto(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.CodigoBarra, error)
 
@@ -319,6 +341,9 @@ type CandidatoAumento struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	PacksConPrecio      int
+	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
+	GrupoPrecioID int64
+	GrupoNombre   string
 }
 
 // ImpresoraEtiquetas es el puerto de impresión de etiquetas de góndola

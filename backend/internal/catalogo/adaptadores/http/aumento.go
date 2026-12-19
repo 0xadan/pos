@@ -46,6 +46,8 @@ type filaAumentoSalida struct {
 	Campo           string `json:"campo"`
 	AntesCentavos   int64  `json:"antes_centavos"`
 	DespuesCentavos int64  `json:"despues_centavos"`
+	// GrupoPrecioNombre es el grupo de precio del producto (RF-93); null = sin grupo.
+	GrupoPrecioNombre *string `json:"grupo_precio_nombre"`
 }
 
 type vistaAumentoSalida struct {
@@ -70,8 +72,12 @@ func (m *manejador) previsualizarAumento(w http.ResponseWriter, r *http.Request)
 	out := vistaAumentoSalida{Filas: make([]filaAumentoSalida, 0, len(v.Filas)), PacksConPrecio: v.PacksConPrecio,
 		MultiploCentavos: int64(v.MultiploCentavos), Huella: v.Huella}
 	for _, f := range v.Filas {
+		var grupo *string
+		if f.GrupoPrecioID != 0 {
+			grupo = &f.GrupoNombre
+		}
 		out.Filas = append(out.Filas, filaAumentoSalida{f.ProductoID, f.Nombre, string(f.Campo),
-			int64(f.AntesCentavos), int64(f.DespuesCentavos)})
+			int64(f.AntesCentavos), int64(f.DespuesCentavos), grupo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

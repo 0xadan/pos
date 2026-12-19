@@ -68,6 +68,15 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
 		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
 
+		// T-DIS-23: grupos de precio (RF-93, ADR 0081), solo Dueño.
+		mux.HandleFunc("GET /api/grupos-precio", m.listarGruposPrecio)
+		mux.HandleFunc("POST /api/grupos-precio", m.crearGrupoPrecio)
+		mux.HandleFunc("GET /api/grupos-precio/{id}", m.verGrupoPrecio)
+		mux.HandleFunc("PUT /api/grupos-precio/{id}", m.modificarGrupoPrecio)
+		mux.HandleFunc("DELETE /api/grupos-precio/{id}", m.borrarGrupoPrecio)
+		mux.HandleFunc("POST /api/grupos-precio/{id}/productos", m.sumarAGrupoPrecio)
+		mux.HandleFunc("DELETE /api/grupos-precio/{id}/productos/{producto_id}", m.sacarDeGrupoPrecio)
+
 		// T-PC5-11: sinónimos de búsqueda (RF-87).
 		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
 		mux.HandleFunc("POST /api/sinonimos", m.crearSinonimo)
@@ -179,7 +188,7 @@ func estadoDe(codigo string) int {
 		return http.StatusNotFound
 	case dominio.ErrPINFormato.Codigo:
 		return http.StatusBadRequest
-	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo:
+	case dominio.ErrPINIncorrecto.Codigo, dominio.ErrControlStockSoloDueno.Codigo, dominio.ErrGrupoSoloDueno.Codigo, dominio.ErrDuenoSinVerificar.Codigo:
 		return http.StatusForbidden
 	case dominio.CodigoArchivoMuyGrande, dominio.ErrModeloMuyGrande.Codigo, dominio.ErrImagenMuyGrande.Codigo:
 		return http.StatusRequestEntityTooLarge

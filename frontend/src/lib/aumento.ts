@@ -26,6 +26,8 @@ export interface FilaAumento {
   campo: 'PRECIO' | 'PRECIO_KG'
   antesCentavos: number
   despuesCentavos: number
+  /** Grupo de precio del producto (RF-93, insignia de la vista previa); null o sin la clave = ninguno. */
+  grupoPrecioNombre?: string | null
 }
 
 export interface CuerpoAumento {

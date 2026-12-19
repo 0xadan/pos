@@ -170,3 +170,19 @@ func MargenRequerido(costo Centavos, pb PuntosBasicos) (Centavos, error) {
 	v, err := MultiplicarDividirHaciaArriba(int64(costo), int64(pb), 10_000)
 	return Centavos(v), err
 }
+
+// MargenSobreCosto devuelve el margen implícito de un precio sobre su costo en
+// puntos básicos: (precio − costo) × 10000 / costo, mitad lejos de cero (RF-93,
+// RF-40). ok es false (sin margen) si el costo no es positivo o el resultado
+// no entra. Un precio menor que el costo da un margen negativo.
+func MargenSobreCosto(costo, precio Centavos) (PuntosBasicos, bool) {
+	if costo <= 0 || precio < 0 {
+		return 0, false
+	}
+	diff := int64(precio) - int64(costo) // ambos no negativos: no desborda
+	q, err := MultiplicarDividir(diff, 10_000, int64(costo))
+	if err != nil {
+		return 0, false
+	}
+	return PuntosBasicos(q), true
+}

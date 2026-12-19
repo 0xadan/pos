@@ -154,9 +154,22 @@ func (s *Servicio) sinRepetidos(ctx context.Context, tx db.Ejecutor, d dominio.D
 // precio_actualizado_en es la hora del alta (criterio 8). Costo > 0 = real
 // (criterio 15).
 func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (dominio.Producto, error) {
+	return s.crearProducto(ctx, d, nil)
+}
+
+// CrearProductoConGrupo es CrearProducto con el producto ya dentro de un grupo de precio (RF-93): el alta
+// toma el precio, el costo y el costo real del grupo o, si el grupo está vacío, el grupo toma los del alta.
+func (s *Servicio) CrearProductoConGrupo(ctx context.Context, d dominio.DatosProducto, grupoID int64) (dominio.Producto, error) {
+	return s.crearProducto(ctx, d, &grupoID)
+}
+
+func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, grupoID *int64) (dominio.Producto, error) {
 	d, err := dominio.ValidarProducto(d)
 	if err != nil {
 		return dominio.Producto{}, err
+	}
+	if grupoID != nil && !dominio.PuedeAgruparse(d.Tipo) {
+		return dominio.Producto{}, dominio.ErrSoloNormales
 	}
 	var p dominio.Producto
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
@@ -166,6 +179,19 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		if d.ProveedorID != nil {
 			if err := s.proveedorActivo(ctx, tx, *d.ProveedorID); err != nil {
 				return err
+			}
+		}
+		var g dominio.GrupoPrecio
+		if grupoID != nil {
+			if g, err = s.repo.LeerGrupoPrecio(ctx, tx, *grupoID); err != nil {
+				return err
+			}
+			if !g.Vacio() {
+				pg := g.Precios()
+				d.PrecioVentaCentavos, d.CostoCentavos = pg.PrecioVentaCentavos, pg.CostoCentavos
+				if d, err = dominio.ValidarProducto(d); err != nil {
+					return err
+				}
 			}
 		}
 		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
@@ -185,9 +211,17 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 			CreatedAt:           ahora,
 			UpdatedAt:           ahora,
 		}
+		if grupoID != nil && !g.Vacio() {
+			nuevo.CostoReal = g.CostoReal
+		}
 		id, err := s.repo.InsertarProducto(ctx, tx, nuevo)
 		if err != nil {
 			return err
+		}
+		if grupoID != nil {
+			if err := s.sumarCreadoAGrupoTx(ctx, tx, g, id, nuevo); err != nil {
+				return err
+			}
 		}
 		// RF-13, CP-74: el alta con precio deja su etiqueta pendiente; el
 		// precio libre no tiene precio fijo y no lleva.
@@ -227,6 +261,10 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 		if err != nil {
 			return err
 		}
+		if actual.GrupoPrecioID != nil {
+			p, err = s.modificarAgrupadoTx(ctx, tx, actual, d)
+			return err
+		}
 		p, err = s.guardar(ctx, tx, actual, d, dominio.OrigenManual, "")
 		return err
 	})
@@ -262,18 +300,35 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 // (evita abrir una segunda transacción sobre MaxOpenConns=1). lote va a
 // detalle_json de la auditoría ("" = sin lote; el aumento masivo pasa la huella).
 func (s *Servicio) cambiarPreciosTx(ctx context.Context, tx db.Ejecutor, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio, lote string) (dominio.Producto, error) {
+	p, _, err := s.cambiarPreciosContandoTx(ctx, tx, id, pedido, origen, lote)
+	return p, err
+}
+
+// cambiarPreciosContandoTx es cambiarPreciosTx y además dice cuántos productos se guardaron de verdad
+// (en un grupo, todos los hermanos que cambiaron; sin grupo, 1 o 0 si nada cambió).
+func (s *Servicio) cambiarPreciosContandoTx(ctx context.Context, tx db.Ejecutor, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio, lote string) (dominio.Producto, int, error) {
 	actual, err := s.repo.LeerProducto(ctx, tx, id)
 	if err != nil {
-		return dominio.Producto{}, err
+		return dominio.Producto{}, 0, err
+	}
+	if actual.GrupoPrecioID != nil {
+		// RF-93, ADR 0081: el precio y el costo son del grupo; cambian todos sus productos juntos.
+		n, err := s.cambiarPreciosGrupoTx(ctx, tx, *actual.GrupoPrecioID, pedido, origen, lote)
+		if err != nil {
+			return dominio.Producto{}, 0, err
+		}
+		p, err := s.repo.LeerProducto(ctx, tx, id)
+		return p, n, err
 	}
 	d, err := dominio.ValidarProducto(actual.DatosProducto.ConPrecios(actual.Precios().Con(pedido)))
 	if err != nil {
-		return dominio.Producto{}, err
+		return dominio.Producto{}, 0, err
 	}
 	if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
-		return actual, nil // nada cambió: no se escribe ni se toca updated_at
+		return actual, 0, nil // nada cambió: no se escribe ni se toca updated_at
 	}
-	return s.guardar(ctx, tx, actual, d, origen, lote)
+	p, err := s.guardar(ctx, tx, actual, d, origen, lote)
+	return p, 1, err
 }
 
 // detalleCambio es el detalle_json de PRECIO_CAMBIADO y COSTO_CAMBIADO.
@@ -283,6 +338,8 @@ type detalleCambio struct {
 	Nuevo    *dinero.Centavos     `json:"valor_nuevo_centavos"`
 	Origen   dominio.OrigenPrecio `json:"origen"`
 	Lote     string               `json:"lote,omitempty"` // huella del aumento masivo (hueco 15)
+	// GrupoPrecioID es el grupo de precio del producto cuando el cambio vino del grupo (RF-93).
+	GrupoPrecioID *int64 `json:"grupo_precio_id,omitempty"`
 }
 
 // guardar escribe d sobre actual (datos ya validados) dentro de tx, con
@@ -386,7 +443,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			Accion:        accion,
 			Entidad:       entidadProducto,
 			EntidadID:     &pid,
-			Detalle:       detalleCambio{c.Campo, c.Anterior, c.Nuevo, origen, lote},
+			Detalle:       detalleCambio{c.Campo, c.Anterior, c.Nuevo, origen, lote, actual.GrupoPrecioID},
 		}); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -411,6 +468,12 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 		p, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil || !p.Activo {
 			return err
+		}
+		if p.GrupoPrecioID != nil {
+			// RF-93, ADR 0081: dar de baja saca al producto del grupo (queda auditado).
+			if err := s.sacarDeGrupoTx(ctx, tx, *p.GrupoPrecioID, p.ID, motivoGrupoBaja); err != nil {
+				return err
+			}
 		}
 		ahora := s.ahora()
 		if err := s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora); err != nil {

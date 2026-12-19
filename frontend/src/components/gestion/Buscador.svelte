@@ -14,16 +14,20 @@
     campo?: HTMLInputElement
     /** Variante de modal del lienzo (BoletaElegirProducto): 64 de alto, letra 22, lupa 22 (base 17). */
     grande?: boolean
+    /** Buscador de un modal de la caja (T-DIS-23, boceto 07): 56 de alto, radio 10, letra 18 y lupa 20 (base 16). */
+    modal?: boolean
+    /** `text` en los modales (campo de texto común); `search` por defecto. */
+    tipo?: 'search' | 'text'
     oninput?: (valor: string) => void
     onkeydown?: (ev: KeyboardEvent) => void
   }
-  let { valor = $bindable(), indicacion = 'Nombre o código', etiqueta = 'Buscar', testid, invalido = false, grande = false, campo = $bindable(), oninput, onkeydown }: Props = $props()
+  let { valor = $bindable(), indicacion = 'Nombre o código', etiqueta = 'Buscar', testid, invalido = false, grande = false, modal = false, tipo = 'search', campo = $bindable(), oninput, onkeydown }: Props = $props()
 </script>
 
 <label
-  class="flex {grande ? 'h-[3.7647em]' : 'h-[3.375em]'} min-w-0 flex-1 items-center gap-[0.625em] rounded-[0.75em] border border-borde-fuerte bg-superficie px-[1em] buscador-gestion {invalido ? 'buscador-invalido' : ''}"
+  class="flex {modal ? 'h-[3.5em] shrink-0 rounded-[0.625em]' : `${grande ? 'h-[3.7647em]' : 'h-[3.375em]'} flex-1 rounded-[0.75em]`} min-w-0 items-center gap-[0.625em] border border-borde-fuerte bg-superficie px-[1em] buscador-gestion {invalido ? 'buscador-invalido' : ''}"
 >
-  <svg class="{grande ? 'size-[1.2941em]' : 'size-[1.25em]'} shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"
+  <svg class="{modal ? 'size-[1.25em]' : grande ? 'size-[1.2941em]' : 'size-[1.25em]'} shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"
     ><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg
   >
   <input
@@ -33,9 +37,9 @@
     aria-invalid={invalido ? 'true' : undefined}
     placeholder={indicacion}
     data-testid={testid}
-    type="search"
+    type={tipo}
     autocomplete="off"
-    class="sin-aro min-w-0 flex-1 border-0 bg-transparent px-[0.1176em] {grande ? 'text-[1.2941em]' : 'text-[1.0625em]'} outline-none [&::-webkit-search-cancel-button]:hidden"
+    class="sin-aro min-w-0 flex-1 border-0 bg-transparent px-[0.1176em] {modal ? 'text-[1.125em]' : grande ? 'text-[1.2941em]' : 'text-[1.0625em]'} outline-none [&::-webkit-search-cancel-button]:hidden"
     oninput={() => oninput?.(valor)}
     {onkeydown}
   />

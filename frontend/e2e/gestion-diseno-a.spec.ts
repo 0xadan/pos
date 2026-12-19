@@ -10,7 +10,7 @@
 //     Tabla «Productos» (role=table) con Código / Producto / Rubro / Precio / Precio cambiado; la fila entera
 //     (data-testid=producto-fila) abre la ficha #/productos/<id>.
 //   - Ficha: h1 con el nombre, miga «Productos › Ficha», «Volver a la lista», «Imprimir etiqueta», «Guardar»;
-//     rubro fijo de la categoría (campo de solo lectura «Rubro»), tipo en un segmentado de tres, códigos como
+//     rubro fijo de la categoría (chip de solo lectura «Rubro X», testid rubro-producto), tipo en un segmentado de tres, códigos como
 //     chips con ✕ y «+ Agregar código»; historial a la derecha. «Dar de baja» al pie.
 //   - Aumento masivo: «Aplicar aumento» en la cabecera pide confirmar en un modal (no confirm()).
 //   - «Etiquetas · N» lleva a la pantalla «Etiquetas y carteles» (T-DIS-18).
@@ -55,7 +55,7 @@ test.describe('gestión, carril A: Productos', () => {
     await asegurarProducto(page, QUESO)
     await irAProductos(page)
 
-    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(`${miles(await total(page))} productos`)
+    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await total(page))} productos( · \\d+ grupos? de precio)?$`)) // T-DIS-23: con grupos el subtítulo los suma
     const cabecera = page.getByTestId('cabecera-gestion')
     await expect(cabecera.getByRole('button', { name: 'Más' })).toBeVisible()
     await expect(cabecera.getByRole('link', { name: 'Aumento masivo' })).toBeVisible()
@@ -88,7 +88,7 @@ test.describe('gestión, carril A: Productos', () => {
     await chips.getByRole('radio', { name: 'Pesables' }).click()
     await expect(page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })).toBeVisible()
     await expect(page.getByTestId('producto-fila').filter({ hasText: YERBA.nombre })).toHaveCount(0)
-    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await total(page, '?tipo=PESABLE&buscar=DisA'))} productos?$`)) // T-DIS-20: el buscador manda `buscar`
+    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(new RegExp(`^${miles(await total(page, '?tipo=PESABLE&buscar=DisA'))} productos?( · \\d+ grupos? de precio)?$`)) // T-DIS-20: el buscador manda `buscar`
 
     await chips.getByRole('radio', { name: 'Todos' }).click()
     await filaYerba.click()
@@ -136,11 +136,12 @@ test.describe('gestión, carril A: Productos', () => {
     await page.goto(`/#/productos/${id}`)
     await expect(page.getByRole('heading', { name: YERBA.nombre, level: 1 })).toBeVisible()
 
-    const rubro = page.getByLabel('Rubro', { exact: true })
-    await expect(rubro).toHaveValue('Almacén')
-    await expect(rubro).toHaveAttribute('readonly', '')
+    // T-DIS-23: el rubro de la categoría es un chip de solo lectura («Rubro Almacén»), no un campo.
+    const rubro = page.getByTestId('rubro-producto')
+    await expect(rubro).toContainText('Rubro Almacén')
+    await expect(page.getByLabel('Rubro', { exact: true })).toHaveCount(0)
     await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'Fiambrería' })
-    await expect(rubro).toHaveValue('Fiambrería')
+    await expect(rubro).toContainText('Rubro Fiambrería')
     await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
 
     const tipo = page.getByRole('tablist', { name: 'Tipo de producto' })

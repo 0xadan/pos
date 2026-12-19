@@ -28,21 +28,25 @@ describe('BloquePrecioProducto', () => {
     expect(h).not.toContain('calcular-precio')
     expect(t).not.toContain('Sumar impuestos')
   })
-  it('costo vacío: sin «Costo final» ni «Ganás» ni avisos', () => {
+  it('costo vacío: sin «Costo final» ni «Ganás», con la guía «Sin costo: …»', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, precio: '1000' }) }).body)
+    expect(t).toContain('Sin costo: escribí el precio, o cargá el costo y el margen y se calcula solo.')
     expect(t).not.toContain('Costo final')
     expect(t).not.toContain('Ganás')
   })
   it('con costo y precio: «Costo final $… · Ganás $… por unidad»', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, costo: '2250', precio: '3540' }) }).body)
     expect(t).toContain('Costo final $2.250')
-    expect(t).toContain('Ganás $1.290 por unidad')
+    // T-DIS-23: el margen sobre el costo va entre paréntesis: $1.290 sobre $2.250 = 57,33 %.
+    expect(t).toMatch(/Ganás \$1\.290 \(57,33 %\)/)
+    expect(t).not.toContain('por unidad')
   })
   it('pesable: «Precio por kg», «Costo por kg» y «por kg»', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, tipo: 'PESABLE', costo: '1000', precio: '1500' }) }).body)
     expect(t).toContain('Precio por kg')
     expect(t).toContain('Costo por kg')
     expect(t).toContain('por kg')
+    expect(t).toMatch(/Ganás \$500/)
   })
   it('RN-21: sin permiso de costo solo se ve el precio', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: false, costo: '2250', precio: '3540' }) }).body)

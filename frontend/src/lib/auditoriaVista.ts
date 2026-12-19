@@ -61,6 +61,12 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   BACKUP_CREADO: 'Copia de seguridad creada',
   ACTUALIZACION_SISTEMA: 'Actualización del sistema',
   VOLVER_ATRAS: 'Vuelta a la versión anterior',
+  // Grupos de precio (RF-93, T-DIS-23).
+  GRUPO_PRECIO_CREADO: 'Grupo de precio nuevo',
+  GRUPO_PRECIO_RENOMBRADO: 'Grupo de precio renombrado',
+  GRUPO_PRECIO_BORRADO: 'Grupo de precio borrado',
+  GRUPO_PRECIO_PRODUCTO_SUMADO: 'Producto sumado a un grupo',
+  GRUPO_PRECIO_PRODUCTO_SACADO: 'Producto sacado de un grupo',
 }
 
 function sinGuiones(s: string): string {

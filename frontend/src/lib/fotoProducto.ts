@@ -26,7 +26,7 @@ export interface EstadoTarjetaFoto {
   webcam: BotonFoto
   quitarFondo: BotonFoto & { texto: string }
   quitar: BotonFoto
-  /** «Quitar fondo manda la foto a Google.»: solo mientras el botón está disponible. */
+  /** «Quitar fondo manda la foto a Google.»: ayuda (title) del botón, solo mientras está disponible. */
   lineaGoogle: boolean
   /** Aviso ámbar del tope, en el lugar de la línea de Google. */
   avisoTope: boolean

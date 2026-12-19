@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Historial de precios y costo de un producto (RF-13, RF-40): antes, después y origen (manual, aumento
-  // masivo, importación…). Como el lienzo ProductoFicha (T-DIS-06 carril A; relevamiento 2.5, LEEME-1 §5):
-  // columna de 300 px, fecha «14/12 17:06» y «Qué · Origen» debajo; precio nuevo en negrita y «antes $…».
+  // Historial de precios de un producto (RF-13, RF-40). T-DIS-23 (boceto 01): un renglón por cambio de precio,
+  // «12/12/26  $4.200 → $4.500», el más nuevo arriba; los cambios de costo no se listan. El origen (manual, aumento
+  // masivo, importación…) queda como texto para lectores de pantalla.
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import type { CambioPrecio, ClienteProductos } from '../../lib/productosApi'
-  import { fechaHistorial } from '../../lib/productosVista'
+  import { fechaCortaHistorial } from '../../lib/productosVista'
 
   interface Props {
     productoId: number
@@ -26,7 +26,12 @@
     BOLETA_IA: 'Boleta',
   }
 
-  const CAMPOS: Record<CambioPrecio['campo'], string> = { PRECIO: 'Precio', PRECIO_KG: 'Precio por kg', COSTO: 'Costo' }
+  /** Solo los cambios de precio (el costo no se muestra), del más nuevo al más viejo. */
+  const filas = $derived(
+    cambios
+      .filter((c) => c.campo !== 'COSTO')
+      .toSorted((a, b) => (a.fechaHora < b.fechaHora ? 1 : a.fechaHora > b.fechaHora ? -1 : b.id - a.id)),
+  )
 
   function importe(c: number | null): string {
     return c === null ? '—' : formatearPantalla(c)
@@ -53,25 +58,21 @@
   })
 </script>
 
-<section class="flex w-[18.75em] shrink-0 flex-col self-stretch rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" aria-labelledby="titulo-historial" data-testid="historial-precio">
+<section class="flex w-[18.75em] shrink-0 flex-col self-stretch rounded-[1em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]" aria-labelledby="titulo-historial" data-testid="historial-precio">
   <h2 id="titulo-historial" class="etiqueta-campo">Historial de precios</h2>
   {#if error}
     <p class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
   {/if}
   <ul class="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0" aria-labelledby="titulo-historial">
-    {#each cambios as c (c.id)}
-      <li class="flex items-start justify-between gap-[0.75em] border-b border-superficie-2 py-[0.625em] text-[0.9375em]" data-testid="historial-fila">
-        <div class="min-w-0">
-          <div class="num text-tinta-2">{fechaHistorial(c.fechaHora)}</div>
-          <div class="text-[0.8667em] text-tinta-2">{CAMPOS[c.campo]} · {ORIGENES[c.origen] ?? c.origen}</div>
-        </div>
-        <div class="shrink-0 text-right">
-          <div class="num font-bold">{importe(c.valorNuevoCentavos)}</div>
-          {#if c.valorAnteriorCentavos !== null}<div class="num text-[0.8667em] text-tinta-2">antes {importe(c.valorAnteriorCentavos)}</div>{/if}
-        </div>
+    {#each filas as c (c.id)}
+      <li class="num flex h-[2.9333em] shrink-0 items-center gap-[0.5em] border-t border-superficie-2 text-[0.9375em]" data-testid="historial-fila">
+        <span class="flex-1 text-tinta-2">{fechaCortaHistorial(c.fechaHora)}</span>
+        {#if c.valorAnteriorCentavos !== null}<span class="whitespace-nowrap text-tinta-2">{importe(c.valorAnteriorCentavos)} →</span>{/if}
+        <b class="whitespace-nowrap">{importe(c.valorNuevoCentavos)}</b>
+        <span class="sr-only">{ORIGENES[c.origen] ?? c.origen}</span>
       </li>
     {:else}
-      <li class="nota-gestion py-[0.625em]">Sin cambios todavía.</li>
+      <li class="nota-gestion border-t border-superficie-2 py-[0.625em]">Sin cambios todavía.</li>
     {/each}
   </ul>
 </section>

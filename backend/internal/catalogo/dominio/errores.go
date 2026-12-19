@@ -3,6 +3,8 @@
 // infraestructura: ni base, ni HTTP, ni JSON (RNF-07).
 package dominio
 
+import "strconv"
+
 // Error es un error del catálogo con código de API y mensaje para el cajero
 // (rioplatense, corto y sin jerga). El detalle técnico va al log, no acá.
 type Error struct {
@@ -65,6 +67,36 @@ var (
 		&Error{"dueno_sin_verificar", "Entrá como Dueño con tu PIN para cambiar el control de stock."}, ErrDuenoSinVerificar}
 	ErrControlStockSoloDueno = &Error{"sin_permiso", "El control de stock lo cambia solo el Dueño."}
 )
+
+// Grupos de precio (T-DIS-23, RF-93). Los que llevan un dato en el mensaje (ConfirmarGrupo, YaEnGrupo)
+// son variantes: errors.Is reconoce el error fijo y errors.As entrega el mensaje propio.
+var (
+	ErrGrupoNoExiste     = &Error{CodigoNoExiste, "Ese grupo no existe."}
+	ErrGrupoRepetido     = &Error{"grupo_repetido", "Ya hay un grupo con ese nombre."}
+	ErrGrupoVacio        = &Error{"grupo_vacio", "El grupo no tiene productos: toma el precio del primero que sumes."}
+	ErrGrupoConProductos = &Error{"grupo_con_productos", "Sacá los productos antes de borrar el grupo."}
+	ErrPrecioDistinto    = &Error{"precio_distinto", "Este producto tiene otro precio o costo que el grupo: confirmá para que tome el del grupo."}
+	ErrSoloNormales      = &Error{"solo_normales", "Los pesables y los de precio libre no van en grupos."}
+	ErrYaEnGrupo         = &Error{"ya_en_grupo", "Este producto ya está en otro grupo. Sacalo primero."}
+	ErrNoEstaEnGrupo     = &Error{"no_esta_en_grupo", "Ese producto no está en este grupo."}
+	ErrProductoEnGrupo   = &Error{"producto_en_grupo", "Sacalo del grupo de precio antes de cambiarle el tipo."}
+	ErrConfirmarGrupo    = &Error{"confirmar_grupo", "Confirmá el cambio de precio del grupo."}
+	ErrGrupoSoloDueno    = &Error{"sin_permiso", "El precio del grupo lo cambia solo el Dueño."}
+)
+
+// ConfirmarGrupo es ErrConfirmarGrupo con el nombre del grupo y la cantidad de productos que cambian.
+func ConfirmarGrupo(nombre string, n int) error {
+	return variante{&Error{ErrConfirmarGrupo.Codigo,
+		"Este precio es del grupo «" + nombre + "»: confirmá el cambio de los " + itoa(n) + " productos."}, ErrConfirmarGrupo}
+}
+
+// YaEnGrupo es ErrYaEnGrupo con el nombre del grupo donde está el producto.
+func YaEnGrupo(nombre string) error {
+	return variante{&Error{ErrYaEnGrupo.Codigo,
+		"Este producto ya está en el grupo «" + nombre + "». Sacalo primero."}, ErrYaEnGrupo}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje que dice
 // qué corregir.

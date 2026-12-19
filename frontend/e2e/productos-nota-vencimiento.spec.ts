@@ -16,6 +16,8 @@ let cajeroId = 0
 
 const campo = (page: Page) => page.getByLabel('Nota de vencimiento', { exact: true })
 const boton = (page: Page) => page.getByTestId('nota-boton')
+// Dueño: la nota se guarda con el «Guardar» general de la ficha (T-DIS-23); «Guardar nota» es solo del Cajero.
+const guardarFicha = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true })
 
 async function entrar(page: Page): Promise<void> {
   await abrirEmparejada(page)
@@ -38,13 +40,11 @@ test('crear el producto de la spec', async ({ page }) => {
 test('nota: se guarda, queda «✓ Guardada» y aparece la insignia', async ({ page }) => {
   await entrar(page)
   await expect(page.getByTestId('nota-contador')).toHaveText('0 / 120')
-  await expect(boton(page)).toBeDisabled()
+  await expect(boton(page)).toHaveCount(0)
   await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveCount(0)
   await campo(page).fill(NOTA)
   await expect(page.getByTestId('nota-contador')).toHaveText('26 / 120')
-  await expect(boton(page)).toHaveText('Guardar nota')
-  await boton(page).click()
-  await expect(boton(page)).toHaveText('✓ Guardada')
+  await guardarFicha(page).click()
   await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveText('! ' + NOTA)
   expect(await notaApi(page)).toBe(NOTA)
   await page.reload()
@@ -68,7 +68,7 @@ test('nota: 121 letras muestra el error y no guarda', async ({ page }) => {
   await expect(page.getByTestId('nota-contador')).toHaveText('121 / 120')
   await expect(page.getByRole('alert').filter({ hasText: 'La nota de vencimiento puede tener hasta 120 letras.' })).toBeVisible()
   await expect(campo(page)).toHaveAttribute('aria-invalid', 'true')
-  await boton(page).click()
+  await guardarFicha(page).click()
   expect(await notaApi(page)).toBe(NOTA)
 })
 
@@ -79,19 +79,17 @@ test('nota: el 400 del servidor se muestra tal cual', async ({ page }) => {
     r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'datos_invalidos', mensaje: 'La nota de vencimiento puede tener hasta 120 letras.' } }) }),
   )
   await campo(page).fill('Vence 23/12')
-  await boton(page).click()
+  await guardarFicha(page).click()
   await expect(page.getByRole('alert').filter({ hasText: 'La nota de vencimiento puede tener hasta 120 letras.' })).toBeVisible()
   await page.unroute('**/api/productos/*/nota-vencimiento')
 })
 
-// RF-36: vaciar el campo ofrece «Borrar nota» y borra.
-test('nota: se borra con «Borrar nota»', async ({ page }) => {
+// RF-36: vaciar el campo y guardar la ficha borra la nota.
+test('nota: se borra vaciando el campo y guardando la ficha', async ({ page }) => {
   await entrar(page)
   await campo(page).fill('')
-  await expect(boton(page)).toHaveText('Borrar nota')
-  await boton(page).click()
+  await guardarFicha(page).click()
   await expect(page.getByTestId('insignia-nota-vencimiento')).toHaveCount(0)
-  await expect(boton(page)).toBeDisabled()
   expect(await notaApi(page)).toBeNull()
 })
 

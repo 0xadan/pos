@@ -17,6 +17,8 @@
     prefijo?: string
     sufijo?: string
     grande?: boolean
+    /** Precio de venta de la ficha (T-DIS-23): 64 de alto, borde verde de 2, 36 px extrabold. */
+    precio?: boolean
     importe?: boolean
     modal?: boolean
     derecha?: boolean
@@ -33,6 +35,7 @@
     prefijo,
     sufijo,
     grande = false,
+    precio = false,
     importe = false,
     modal = false,
     derecha = false,
@@ -94,9 +97,11 @@
 </script>
 
 <div
-  class="{modal ? 'campo-chico h-[2.8em]' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
+  class="{modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
     ? 'buscador-invalido'
-    : ''} flex items-center {grande ? '[&>*]:text-[1.2941em]' : ''}"
+    : ''} flex items-center {grande ? '[&>*]:text-[1.2941em]' : ''} {precio
+    ? 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
+    : ''}"
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}

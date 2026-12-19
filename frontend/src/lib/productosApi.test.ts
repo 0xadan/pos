@@ -657,3 +657,50 @@ describe('modificarCodigo', () => {
     expect(c).toMatchObject({ codigo: '779 1', productoId: 7, unidadesPorPack: 6, precioPackCentavos: 850_000 })
   })
 })
+
+// RF-93 (T-DIS-23): grupo de precio en el producto, en el alta, en la edición y en la vista previa del aumento.
+describe('productosApi: grupo de precio (RF-93)', () => {
+  const GRUPO_JSON = { id: 7, nombre: 'Coca-Cola 1,5 L', cantidad_productos: 3 }
+
+  it('mapea grupo_precio a grupoPrecio; null y sin la clave no lo agregan como objeto', async () => {
+    const f = fetchFalso(respuesta(200, { ...PRODUCTO_JSON, grupo_precio: GRUPO_JSON }), respuesta(200, { ...PRODUCTO_JSON, grupo_precio: null }), respuesta(200, PRODUCTO_JSON))
+    const p = productos(f)
+    expect((await p.ver(12)).grupoPrecio).toEqual({ id: 7, nombre: 'Coca-Cola 1,5 L', cantidadProductos: 3 })
+    expect((await p.ver(12)).grupoPrecio).toBeNull()
+    expect((await p.ver(12)).grupoPrecio).toBeUndefined()
+  })
+
+  it('alta: grupoPrecioId viaja como grupo_precio_id; sin él no viaja', async () => {
+    const f = fetchFalso(respuesta(201, PRODUCTO_JSON), respuesta(201, PRODUCTO_JSON))
+    await productos(f).crear({ ...DATOS, grupoPrecioId: 7 })
+    await productos(f).crear(DATOS)
+    expect(llamada(f, 0).cuerpo).toMatchObject({ grupo_precio_id: 7 })
+    expect(llamada(f, 1).cuerpo).not.toHaveProperty('grupo_precio_id')
+  })
+
+  it('CP-77: la edición manda confirmar_grupo solo si se confirmó, y nunca grupo_precio_id', async () => {
+    const f = fetchFalso(respuesta(200, PRODUCTO_JSON), respuesta(200, PRODUCTO_JSON))
+    await productos(f).modificar(12, { ...DATOS, confirmarGrupo: true, grupoPrecioId: 7 })
+    await productos(f).modificar(12, DATOS)
+    expect(llamada(f, 0).cuerpo).toMatchObject({ confirmar_grupo: true })
+    expect(llamada(f, 0).cuerpo).not.toHaveProperty('grupo_precio_id')
+    expect(llamada(f, 1).cuerpo).not.toHaveProperty('confirmar_grupo')
+  })
+
+  it('10b: la vista previa del aumento mapea grupo_precio_nombre', async () => {
+    const f = fetchFalso(
+      respuesta(200, {
+        filas: [
+          { producto_id: 7, nombre: 'Coca Zero 1,5 L', campo: 'PRECIO', antes_centavos: 280_000, despues_centavos: 308_000, grupo_precio_nombre: 'Coca-Cola 1,5 L' },
+          { producto_id: 8, nombre: 'Agua 2 L', campo: 'PRECIO', antes_centavos: 100_000, despues_centavos: 110_000, grupo_precio_nombre: null },
+        ],
+        packs_con_precio: 0,
+        multiplo_centavos: 1_000,
+        huella: 'h',
+      }),
+    )
+    const v = await productos(f).previsualizarAumento(BEBIDAS_10)
+    expect(v.filas[0].grupoPrecioNombre).toBe('Coca-Cola 1,5 L')
+    expect(v.filas[1].grupoPrecioNombre).toBeNull()
+  })
+})

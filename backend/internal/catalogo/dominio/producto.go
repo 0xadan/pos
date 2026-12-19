@@ -54,6 +54,9 @@ type DatosProducto struct {
 	ContenidoMilesimas *int64
 	UnidadContenido    *string
 	ContenidoEnPedido  bool
+	// ConfirmarGrupo es la confirmación del Dueño al cambiar el precio o el costo de un producto agrupado
+	// (RF-93): sin ella, ModificarProducto da ErrConfirmarGrupo. Solo es un dato del pedido: no se guarda.
+	ConfirmarGrupo bool
 }
 
 // Unidades del contenido neto y su tope (1.000.000 g o ml).
@@ -114,6 +117,10 @@ type Producto struct {
 	ControlaStockEfectivo  bool
 	// NotaVencimiento es la nota libre de vencimiento (RF-36); nil = sin nota.
 	NotaVencimiento *string
+	// GrupoPrecioID y GrupoPrecio son el grupo de precio del producto (RF-93); nil = sin grupo. Solo
+	// lectura: la pertenencia la escribe el servicio de grupos, nunca ActualizarProducto.
+	GrupoPrecioID *int64
+	GrupoPrecio   *GrupoDeProducto
 }
 
 // ValidarNotaVencimiento recorta la nota; nil o vacía = sin nota. Hasta 120

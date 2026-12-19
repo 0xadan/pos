@@ -6,6 +6,10 @@
   // y el precio al backend y el precio se escribe arriba; si se escribe el precio, el margen pasa a ser informativo
   // (lib/precioProducto.margenImplicitoPb) y no vuelve a pisar el precio. Lo que se guarda es el costo final. Solo el
   // Dueño ve costo, impuestos y margen (RN-21: `verCosto`).
+  // T-DIS-23 (RF-93): el cálculo va siempre a la vista (sin título); a la derecha del precio entra la fila del grupo de
+  // precio (`grupo`), debajo el aviso ámbar (`aviso`); `fijo` deja precio y costo de solo lectura (producto que toma los
+  // del grupo) y `soloLectura` es la ficha del Cajero: precio grande sin costo ni margen.
+  import type { Snippet } from 'svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
   import {
@@ -39,8 +43,31 @@
     /** Recuadros de 56 y texto 20 (alta desde la compra). */
     modal?: boolean
     campoPrecio?: HTMLInputElement
+    /** Fila «Grupo de precio» a la derecha del precio (RF-93). */
+    grupo?: Snippet
+    /** Aviso ámbar bajo el cálculo («Este precio es del grupo…»). */
+    aviso?: Snippet
+    /** Precio y costo de solo lectura: el producto toma los del grupo (alta con grupo elegido). */
+    fijo?: boolean
+    /** Ficha del Cajero: el precio como texto grande, sin costo ni margen (RN-21). */
+    soloLectura?: boolean
+    /** Columna angosta (ficha del grupo): el cálculo va en una grilla de 2 columnas y el precio a todo el ancho. */
+    angosto?: boolean
   }
-  let { campos = $bindable(), categorias, productosApi, verCosto, existente, modal = false, campoPrecio = $bindable() }: Props = $props()
+  let {
+    campos = $bindable(),
+    categorias,
+    productosApi,
+    verCosto,
+    existente,
+    modal = false,
+    campoPrecio = $bindable(),
+    grupo,
+    aviso,
+    fijo = false,
+    soloLectura = false,
+    angosto = false,
+  }: Props = $props()
 
   type OpcionImpuestos = 'FINAL' | 'IVA_2100' | 'IVA_1050'
   const OPCIONES: readonly { id: OpcionImpuestos; nombre: string }[] = [
@@ -61,9 +88,12 @@
   let categoriaCargada: CamposProducto['categoriaId'] | null = null
   let margen = $derived.by(() => {
     const deCategoria = margenInicialDeCategoria(campos.categoriaId, categorias)
-    if (!existente || !campos.categoriaId) return deCategoria
-    if (categoriaCargada === null) categoriaCargada = campos.categoriaId
-    if (campos.categoriaId !== categoriaCargada) return deCategoria
+    if (!existente) return deCategoria
+    // Sin categoría (la ficha de un grupo de precio) vale el margen real del costo y el precio con los que abre.
+    if (campos.categoriaId) {
+      if (categoriaCargada === null) categoriaCargada = campos.categoriaId
+      if (campos.categoriaId !== categoriaCargada) return deCategoria
+    }
     const real = untrack(() =>
       textoMargenImplicito(margenImplicitoPb(centavosDeCampo(campos.costo), centavosDeCampo(campos.tipo === 'PESABLE' ? campos.precioKg : campos.precio))),
     )
@@ -75,7 +105,8 @@
   let tocoImpuestos = false
 
   const pesable = $derived(campos.tipo === 'PESABLE')
-  const unidad = $derived(pesable ? 'kg' : 'unidad')
+  /** Solo los productos por unidad van en grupos (RF-93): pesables y precio libre no llevan la fila. */
+  const conGrupo = $derived(grupo !== undefined && campos.tipo === 'NORMAL' && !modal)
   const modo = $derived(impuestos === 'FINAL' ? 'FINAL' : 'SUMAR')
   const ivaPb = $derived(impuestos === 'IVA_1050' ? 1050 : 2100)
   const precioTexto = $derived(pesable ? campos.precioKg : campos.precio)
@@ -83,6 +114,7 @@
   const costoFinal = $derived(modo === 'FINAL' ? centavosDeCampo(campos.costo) : costoFinalApi)
   const hayCosto = $derived(costoFinal !== null && costoFinal > 0)
   const ganancia = $derived(gananciaCentavos(costoFinal, precioCentavos))
+  const margenVisible = $derived(textoMargenImplicito(margenImplicitoPb(costoFinal, precioCentavos)))
   const errorCalculo = $derived(estado.fase === 'error' ? estado.mensaje : null)
 
   function entrada(): EntradaPrecio {
@@ -182,62 +214,82 @@
 
   onDestroy(() => calculo.cancelar())
 
-  const TEXTO_FLECHA = 'pb-[1em] text-[1em] text-tinta-2'
 </script>
 
+{#snippet nexo(mas: boolean)}
+  <span aria-hidden="true" class="flex h-[3.25em] w-[1.25em] shrink-0 items-center justify-center text-tinta-2">
+    <svg class="size-[1.125em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      {#if mas}<path d="M12 5v14M5 12h14" />{:else}<path d="M4 12h16M14 6l6 6-6 6" />{/if}
+    </svg>
+  </span>
+{/snippet}
+
 <section
-  class="flex flex-col gap-[1em] rounded-[0.875em] border border-borde bg-fondo px-[1.25em] py-[1em] leading-[normal]"
+  class="flex flex-col gap-[0.375em] rounded-[0.875em] border border-borde bg-suave px-[0.875em] py-[0.625em] leading-[normal]"
   data-testid="bloque-precio"
   aria-label="Precio"
 >
-  <div class="flex min-w-0 flex-col">
-    <label class="etiqueta-campo" for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
-    <div class="w-[16em] max-w-full">
-      {#if pesable}
-        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" grande importe {modal} alEditar={() => void alEscribirPrecio()} />
+  <div class="grid min-w-0 items-end gap-[0.875em] {conGrupo ? 'grid-cols-[15em_minmax(0,1fr)]' : 'grid-cols-1'}">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
+      {#if soloLectura}
+        <p class="m-0 flex h-[1.6em] items-center text-[2.5em] leading-[normal] font-extrabold tabular-nums" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos).replace('$', '$ ')}</p>
       {:else}
-        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" grande importe {modal} alEditar={() => void alEscribirPrecio()} />
+        <fieldset disabled={fijo} class="m-0 min-w-0 border-0 p-0 {modal ? 'w-[16em] max-w-full' : angosto ? 'w-full' : 'w-[15em] max-w-full'}">
+          {#if pesable}
+            <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" grande={modal} precio={!modal} importe {modal} alEditar={() => void alEscribirPrecio()} />
+          {:else}
+            <CampoConUnidad id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" grande={modal} precio={!modal} importe {modal} alEditar={() => void alEscribirPrecio()} />
+          {/if}
+        </fieldset>
       {/if}
     </div>
+    {#if conGrupo}{@render grupo!()}{/if}
   </div>
 
   {#if verCosto}
-    <div class="flex flex-col gap-[0.625em] border-t border-borde pt-[0.875em]" data-testid="calcular-desde-costo">
-      <h3 class="m-0 text-[1em] font-bold text-tinta-2">Calcular desde el costo</h3>
-      <div class="flex flex-wrap items-end gap-[0.5em]">
-        <div class="flex w-[8em] flex-col">
+    <div class="flex flex-col gap-[0.375em] border-t border-borde pt-[0.375em]" data-testid="calcular-desde-costo">
+      <h3 class="sr-only">Calcular desde el costo</h3>
+      <!-- Ancho: un solo renglón (Costo → Impuestos + Otros → Margen), de borde a borde. Angosto (ficha del grupo): grilla de 2 columnas. -->
+      <fieldset
+        disabled={fijo}
+        class="m-0 min-w-0 border-0 p-0 {angosto ? 'grid grid-cols-2 items-end gap-x-[0.875em] gap-y-[0.5em]' : 'flex flex-wrap items-end justify-between gap-y-[0.5em]'}"
+      >
+        <div class="flex flex-col {angosto ? 'col-start-1 row-start-1' : 'w-[8.25em]'}">
           <label class="etiqueta-campo" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
-          <CampoConUnidad id="prod-costo" bind:valor={campos.costo} prefijo="$" placeholder="0" importe {modal} alEditar={() => void recalcular()} />
+          <CampoConUnidad id="prod-costo" bind:valor={campos.costo} prefijo="$" importe {modal} alEditar={() => void recalcular()} />
         </div>
-        <span aria-hidden="true" class={TEXTO_FLECHA}>→</span>
-        <div class="flex min-w-0 flex-col">
+        {#if !angosto}{@render nexo(false)}{/if}
+        <div class="flex min-w-0 flex-col {angosto ? 'col-span-2 row-start-2' : 'w-[18.75em]'}">
           <span class="etiqueta-campo">Impuestos</span>
-          <!-- Letra más chica: el renglón entero (costo → impuestos + otros → margen) entra a 1366×768 con la columna de la foto. -->
-          <div class="text-[0.8125em]"><Segmentado opciones={OPCIONES} elegido={impuestos} etiqueta="Impuestos del costo" testid="impuestos-producto" onElegir={elegirImpuestos} /></div>
+          <Segmentado ficha opciones={OPCIONES} elegido={impuestos} etiqueta="Impuestos del costo" testid="impuestos-producto" deshabilitado={fijo} onElegir={elegirImpuestos} />
         </div>
-        <span aria-hidden="true" class={TEXTO_FLECHA}>+</span>
-        <div class="flex w-[5.5em] flex-col">
+        {#if !angosto}{@render nexo(true)}{/if}
+        <div class="flex flex-col {angosto ? 'col-start-1 row-start-3' : 'w-[4.625em]'}">
           <label class="etiqueta-campo" for="prod-otros">Otros</label>
           <CampoConUnidad id="prod-otros" bind:valor={otros} sufijo="%" {modal} derecha alEditar={() => void recalcular()} />
         </div>
-        <span aria-hidden="true" class={TEXTO_FLECHA}>→</span>
-        <div class="flex w-[5.5em] flex-col">
+        {#if !angosto}{@render nexo(false)}{/if}
+        <div class="flex flex-col {angosto ? 'col-start-2 row-start-1' : 'w-[6.5em]'}">
           <label class="etiqueta-campo" for="prod-margen-calculo">Margen</label>
           <CampoConUnidad id="prod-margen-calculo" bind:valor={margen} sufijo="%" {modal} derecha alEditar={() => void recalcular()} />
         </div>
-      </div>
+      </fieldset>
       {#if errorCalculo}
         <p class="m-0 text-[0.875em] font-semibold text-error" role="alert" data-testid="precio-calculo-error">✕ {errorCalculo}</p>
       {:else if hayCosto && costoFinal !== null}
         <p class="m-0 text-tinta-2" role="status" data-testid="costo-final-ganancia">
           Costo final <b class="text-tinta">{formatearPantalla(costoFinal)}</b>
           {#if ganancia !== null}
-            · {ganancia < 0 ? 'Perdés' : 'Ganás'} <b class="text-tinta">{formatearPantalla(Math.abs(ganancia))}</b> por {unidad}
+            · {ganancia < 0 ? 'Perdés' : 'Ganás'} <b class="text-tinta">{formatearPantalla(Math.abs(ganancia))}</b>{#if margenVisible !== ''}&nbsp;({margenVisible} %){/if}
           {/if}
         </p>
       {:else if estado.fase === 'calculando'}
         <p class="m-0 text-tinta-2" role="status">Calculando…</p>
+      {:else if !hayCosto}
+        <p class="m-0 text-tinta-2" data-testid="precio-sin-costo">Sin costo: escribí el precio, o cargá el costo y el margen y se calcula solo.</p>
       {/if}
     </div>
   {/if}
+  {#if aviso}{@render aviso()}{/if}
 </section>

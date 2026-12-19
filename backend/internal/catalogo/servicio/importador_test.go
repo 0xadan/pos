@@ -851,3 +851,41 @@ func TestImportarStarPOS_MensajeLimiteConfigurado(t *testing.T) {
 		t.Errorf("mensaje = %q; quiero referencia a 2 KiB sin 10 MiB hardcodeado", de.Mensaje)
 	}
 }
+
+// RF-93 RF-37 RF-49 (T-DIS-23, ADR 0081): importar con «actualizar existentes» un precio nuevo de un producto
+// agrupado cambia todo el grupo: historial IMPORTACION por producto y sin etiquetas (la importación no encola).
+func TestImportador_PropagaGrupo(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	cat := e.categoria("Almacén", "Almacén")
+	nuevo := func(ref, nombre string) dominio.Producto {
+		return e.crearSinEtiqueta(dominio.DatosProducto{
+			Referencia: ptr(ref), Nombre: nombre, CategoriaID: cat, Tipo: dominio.TipoNormal,
+			CostoCentavos: 5_000, PrecioVentaCentavos: centavos(10_000),
+		})
+	}
+	a, b := nuevo("5001", "Gaseosa Cola Original"), nuevo("5002", "Gaseosa Cola Zero")
+	suelto := nuevo("5003", "Gaseosa Naranja")
+	g := e.grupoCon("Gaseosa Cola", a, b)
+
+	actualizar := true
+	res, err := e.svc.ImportarStarPOS(conCaja(t), []byte("referencia;nombre;precio\n5001;Gaseosa Cola Original;120.0\n"),
+		dominio.OpcionesImportacion{ActualizarExistentes: &actualizar})
+	if err != nil {
+		t.Fatalf("ImportarStarPOS: %v", err)
+	}
+	if res.Totales.Actualizados != 1 || res.Totales.Errores != 0 {
+		t.Fatalf("totales = %+v; quiero 1 actualizado", res.Totales)
+	}
+	e.quierePrecioCosto(12_000, 5_000, a.ID, b.ID)
+	e.quierePrecioCosto(10_000, 5_000, suelto.ID)
+	e.quiereGrupo(g.ID, "Gaseosa Cola", 12_000, 5_000, 14000) // 7000 × 10000 / 5000
+	for _, id := range []int64{a.ID, b.ID} {
+		e.quiereHistorial(id, "IMPORTACION", "PRECIO", 10_000, 12_000)
+		if n := e.pendientes(id, ""); n != 0 {
+			t.Errorf("producto %d: %d etiquetas; la importación no encola", id, n)
+		}
+	}
+	if n := len(e.historial(suelto.ID)); n != 0 {
+		t.Errorf("el producto sin grupo tiene %d historiales", n)
+	}
+}

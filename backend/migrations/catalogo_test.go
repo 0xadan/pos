@@ -120,6 +120,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"stock_milesimas", "INTEGER", 1, 0},     // migración 0054_stock_opcional (RF-19)
 			{"contenido_milesimas", "INTEGER", 0, 0}, // migración 0055_carteles_contenido_neto (RF-16)
 			{"unidad_contenido", "TEXT", 0, 0},       // migración 0055_carteles_contenido_neto (RF-16)
+			{"grupo_precio_id", "INTEGER", 0, 0},     // migración 0061_grupo_precio (RF-93)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{

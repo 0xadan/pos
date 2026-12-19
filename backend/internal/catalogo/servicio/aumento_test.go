@@ -505,3 +505,117 @@ func TestAumento_SaltaFilasSinCambio(t *testing.T) {
 		quiereCodigo(t, err, "nada_para_aumentar")
 	})
 }
+
+// aumentoGrupo arma «Coca-Cola 1,5 L» con tres productos a $2.500: dos de marca Coca-Cola y un hermano de otra marca.
+func aumentoGrupo(t *testing.T) (e *entorno, g dominio.GrupoPrecio, coca1, coca2, pepsi dominio.Producto) {
+	t.Helper()
+	e = nuevoEntorno(t, true)
+	e.svc.FijarRedondeoPrecio(multiploPrueba)
+	cat := e.categoria("Almacén", "General")
+	nuevo := func(nombre, marca string) dominio.Producto {
+		return e.crearSinEtiqueta(dominio.DatosProducto{
+			Nombre: nombre, Marca: ptr(marca), CategoriaID: cat, Tipo: dominio.TipoNormal,
+			CostoCentavos: 180_000, PrecioVentaCentavos: centavos(250_000),
+		})
+	}
+	coca1, coca2, pepsi = nuevo("Coca-Cola 1,5 L Original", "Coca-Cola"), nuevo("Coca-Cola 1,5 L Zero", "Coca-Cola"), nuevo("Cola 1,5 L Pepsi", "Pepsi")
+	g = e.grupoCon("Coca-Cola 1,5 L", coca1, coca2, pepsi)
+	return
+}
+
+// RF-13 RF-93 «Aumento y grupos»: el filtro de marca alcanza a un hermano de otra marca; la vista previa lista a
+// todos con el grupo; la huella cambia con el grupo; AplicarAumento calcula UNA vez por grupo ($2.500 + 10% =
+// $2.750, no $2.500 × 1,1 × 1,1) y deja una etiqueta AUMENTO_MASIVO e historial por producto.
+func TestAumento_Grupo(t *testing.T) {
+	e, g, coca1, coca2, pepsi := aumentoGrupo(t)
+	ctx := conCaja(t)
+	pedidoMarca := dominio.PedidoAumento{Filtro: dominio.FiltroAumento{Marca: "Coca-Cola"}, Tipo: dominio.AumentoPorcentaje, ValorPB: 1000}
+
+	v, err := e.svc.PrevisualizarAumento(ctx, pedidoMarca)
+	if err != nil {
+		t.Fatalf("PrevisualizarAumento: %v", err)
+	}
+	filas := filasPorID(v)
+	if len(filas) != 3 {
+		t.Fatalf("filas = %+v; quiero las 3 del grupo (el hermano Pepsi entra aunque no sea Coca-Cola)", v.Filas)
+	}
+	for _, p := range []dominio.Producto{coca1, coca2, pepsi} {
+		f, ok := filas[p.ID]
+		if !ok || f.AntesCentavos != 250_000 || f.DespuesCentavos != 275_000 || f.Campo != dominio.CampoPrecioVenta {
+			t.Errorf("fila de %s = %+v; quiero PRECIO 250.000 → 275.000", p.Nombre, f)
+		}
+		if f.GrupoPrecioID != g.ID || f.GrupoNombre != "Coca-Cola 1,5 L" {
+			t.Errorf("fila de %s: grupo %v %q; quiero %d «Coca-Cola 1,5 L»", p.Nombre, f.GrupoPrecioID, f.GrupoNombre, g.ID)
+		}
+	}
+	if e.contar("SELECT count(*) FROM historial_precio") != 0 {
+		t.Fatal("la vista previa no escribe")
+	}
+
+	r, err := e.svc.AplicarAumento(ctx, pedidoMarca, v.Huella)
+	if err != nil {
+		t.Fatalf("AplicarAumento: %v", err)
+	}
+	if r.Cambiados != 3 {
+		t.Errorf("Cambiados = %d; quiero 3", r.Cambiados)
+	}
+	for _, p := range []dominio.Producto{coca1, coca2, pepsi} {
+		if got := e.precioVenta(p.ID); got != 275_000 {
+			t.Errorf("precio de %s = %d; quiero 275.000 (un solo aumento por grupo)", p.Nombre, got)
+		}
+		hs := e.historialDe(p.ID, "AUMENTO_MASIVO")
+		if len(hs) != 1 || hs[0].campo != "PRECIO" || val(hs[0].anterior) != "250000" || val(hs[0].nuevo) != "275000" {
+			t.Errorf("historial de %s = %+v; quiero una fila PRECIO 250.000 → 275.000", p.Nombre, hs)
+		}
+		if n := e.pendientes(p.ID, "AUMENTO_MASIVO"); n != 1 {
+			t.Errorf("%s: %d etiquetas AUMENTO_MASIVO; quiero 1", p.Nombre, n)
+		}
+		if ls := e.lotes(p.ID); len(ls) != 1 || ls[0][1].String != v.Huella {
+			t.Errorf("auditoría de %s = %+v; quiero un PRECIO_CAMBIADO con la huella %q", p.Nombre, ls, v.Huella)
+		}
+	}
+	e.quiereGrupo(g.ID, "Coca-Cola 1,5 L", 275_000, 180_000, 5278) // 95000 × 10000 / 180000 = 5277,78
+	if n := e.contar("SELECT count(*) FROM historial_precio"); n != 3 {
+		t.Errorf("historial = %d; quiero 3 (una fila por producto, sin doble aumento)", n)
+	}
+}
+
+// RF-13 RF-93: la huella incluye el grupo: los mismos productos, con y sin grupo, no comparten huella (una vista
+// previa vieja no sirve si después se agrupó).
+func TestAumento_Grupo_HuellaCambia(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.svc.FijarRedondeoPrecio(multiploPrueba)
+	cat := e.categoria("Almacén", "General")
+	nuevo := func(nombre string) dominio.Producto {
+		return e.crearSinEtiqueta(dominio.DatosProducto{
+			Nombre: nombre, Marca: ptr("Coca-Cola"), CategoriaID: cat, Tipo: dominio.TipoNormal,
+			CostoCentavos: 180_000, PrecioVentaCentavos: centavos(250_000),
+		})
+	}
+	a, b := nuevo("Coca-Cola 1,5 L Original"), nuevo("Coca-Cola 1,5 L Zero")
+	pedidoMarca := dominio.PedidoAumento{Filtro: dominio.FiltroAumento{Marca: "Coca-Cola"}, Tipo: dominio.AumentoPorcentaje, ValorPB: 1000}
+
+	sin, err := e.svc.PrevisualizarAumento(conCaja(t), pedidoMarca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range sin.Filas {
+		if f.GrupoPrecioID != 0 || f.GrupoNombre != "" {
+			t.Errorf("fila sin grupo = %+v", f)
+		}
+	}
+	e.grupoCon("Coca-Cola 1,5 L", a, b)
+	con, err := e.svc.PrevisualizarAumento(conCaja(t), pedidoMarca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sin.Huella == con.Huella {
+		t.Error("la huella no cambió al agrupar")
+	}
+	if _, err := e.svc.AplicarAumento(conCaja(t), pedidoMarca, sin.Huella); codigo(err) != "vista_previa_vencida" {
+		t.Errorf("aplicar con la huella de antes de agrupar: err = %v; quiero vista_previa_vencida", err)
+	}
+	if e.contar("SELECT count(*) FROM historial_precio") != 0 {
+		t.Error("la vista previa vencida escribió")
+	}
+}

@@ -34,6 +34,9 @@ type productoEntrada struct {
 	// Contenido neto (RF-16): opcional; ausente = se conserva; null y null = se saca.
 	ContenidoMilesimas opcionalNulo[int64]  `json:"contenido_milesimas"`
 	UnidadContenido    opcionalNulo[string] `json:"unidad_contenido"`
+	// Grupo de precio (RF-93): grupo_precio_id solo en el alta; confirmar_grupo solo en la modificación.
+	GrupoPrecioID  *int64 `json:"grupo_precio_id"`
+	ConfirmarGrupo bool   `json:"confirmar_grupo"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -97,6 +100,7 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		ContenidoMilesimas:  e.ContenidoMilesimas.Valor,
 		UnidadContenido:     e.UnidadContenido.Valor,
 		ContenidoEnPedido:   e.ContenidoMilesimas.Presente || e.UnidadContenido.Presente,
+		ConfirmarGrupo:      e.ConfirmarGrupo,
 	}
 }
 
@@ -128,6 +132,15 @@ type productoSalida struct {
 	NotaVencimiento       *string `json:"nota_vencimiento"`
 	ContenidoMilesimas    *int64  `json:"contenido_milesimas"`
 	UnidadContenido       *string `json:"unidad_contenido"`
+	// GrupoPrecio es el grupo de precio del producto (RF-93); null = sin grupo. Sin claves de costo: lo ve el Cajero.
+	GrupoPrecio *grupoProductoSalida `json:"grupo_precio"`
+}
+
+// grupoProductoSalida es el grupo de un producto: {id, nombre, cantidad_productos}.
+type grupoProductoSalida struct {
+	ID                int64  `json:"id"`
+	Nombre            string `json:"nombre"`
+	CantidadProductos int    `json:"cantidad_productos"`
 }
 
 func salidaProducto(p dominio.Producto) productoSalida {
@@ -136,7 +149,12 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		v := int64(p.StockMilesimas)
 		stock = &v
 	}
+	var grupo *grupoProductoSalida
+	if g := p.GrupoPrecio; g != nil {
+		grupo = &grupoProductoSalida{ID: g.ID, Nombre: g.Nombre, CantidadProductos: g.CantidadProductos}
+	}
 	return productoSalida{
+		GrupoPrecio:           grupo,
 		ControlaStock:         p.ControlaStock,
 		ControlaStockEfectivo: p.ControlaStockEfectivo,
 		StockMilesimas:        stock,
@@ -279,10 +297,18 @@ type productoDetalleSalida struct {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo") {
 		return
 	}
-	p, err := m.svc.CrearProducto(r.Context(), e.datos())
+	var (
+		p   dominio.Producto
+		err error
+	)
+	if e.GrupoPrecioID != nil {
+		p, err = m.svc.CrearProductoConGrupo(r.Context(), e.datos(), *e.GrupoPrecioID)
+	} else {
+		p, err = m.svc.CrearProducto(r.Context(), e.datos())
+	}
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -296,7 +322,8 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido") {
+	// grupo_precio_id no se acepta acá: la pertenencia al grupo va por /api/grupos-precio (da 400).
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo") {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())

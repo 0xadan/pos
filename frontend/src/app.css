@@ -252,11 +252,16 @@ textarea {
   }
   /* Primario de 18 px (Cliente) y peligro (Cancelar ticket): mismo alto 60, radio 12, padding 26. */
   .boton-primario.boton-18,
+  .boton-secundario.boton-18,
   .boton-peligro {
     height: 3.3333em;
     padding: 0 1.4444em;
     border-radius: 0.6667em;
     font-size: 1.125em;
+  }
+  /* Secundario de 18 px (modales de grupos de precio, T-DIS-23): mismo alto 60 y letra 18/700 que el primario. */
+  .boton-secundario.boton-18 {
+    font-weight: 700;
   }
   .boton-peligro {
     display: inline-flex;
@@ -570,5 +575,21 @@ textarea {
     border-radius: 0.75em;
     border: 1px solid var(--color-borde);
     background: var(--color-superficie);
+  }
+  /* Casilla verde de la ficha (T-DIS-23, boceto 01): 22 px, vacía con borde gris, marcada verde con tilde blanca. */
+  .casilla-marca {
+    appearance: none;
+    border: 1.5px solid var(--color-tinta-3);
+    border-radius: 0.375em;
+    background: var(--color-superficie) center / 72% no-repeat;
+  }
+  .casilla-marca:checked {
+    border-color: var(--color-marca);
+    background-color: var(--color-marca);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+  }
+  .casilla-marca:focus-visible {
+    outline: 2px solid var(--color-foco);
+    outline-offset: 2px;
   }
 }

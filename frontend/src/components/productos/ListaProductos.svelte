@@ -30,6 +30,7 @@
   import ChipRubro from '../gestion/ChipRubro.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
+  import InsigniaGrupo from './InsigniaGrupo.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -255,11 +256,12 @@
     <EstadoVacio texto={cargando ? 'Cargando…' : 'No hay productos con esos filtros.'} />
   {/snippet}
   {#each productos as p (p.id)}
-    <FilaGestion columnas={COLUMNAS} etiqueta={p.nombre} testid="producto-fila" onElegir={() => alAbrir(p.id)}>
+    <FilaGestion columnas={COLUMNAS} etiqueta={p.nombre} testid="producto-fila" alta onElegir={() => alAbrir(p.id)}>
       <span role="cell" class="celda-gestion num text-tinta-2">{codigoDeFila(p)}</span>
       <span role="cell" class="celda-gestion text-[1.0625em] font-semibold {p.activo ? '' : 'text-tinta-2'}">
         {p.nombre}{#if p.marca}<span class="text-tinta-2">&nbsp;· {p.marca}</span>{/if}
         {#if !p.activo}<span class="insignia insignia-neutra ml-[0.5em]">De baja</span>{/if}
+        {#if p.grupoPrecio}<span class="block"><InsigniaGrupo nombre={p.grupoPrecio.nombre} /></span>{/if}
         {#if p.notaVencimiento}<span class="block truncate text-[0.875em] font-semibold text-aviso-texto" data-testid="nota-vencimiento-fila">! {p.notaVencimiento}</span>{/if}
       </span>
       <span role="cell" class="celda-gestion"><ChipRubro nombre={rubroDeCategoria(p.categoriaId, categorias, rubros)} /></span>

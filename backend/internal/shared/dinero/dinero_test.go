@@ -548,3 +548,43 @@ func TestCostoEstimado_DevolucionSimetrica_RN17(t *testing.T) {
 		}
 	}
 }
+
+// RF-93 RF-40 (T-DIS-23, tanda 1): margen implícito del grupo de precio, (precio - costo) × 10000 / costo,
+// mitad lejos de cero (también en negativo). Sin costo (0) o con desborde no hay margen: ok = false.
+//
+// Firma a implementar en dinero.go:
+//
+//	func MargenSobreCosto(costo, precio Centavos) (PuntosBasicos, bool)
+func TestMargenSobreCosto(t *testing.T) {
+	casos := []struct {
+		nombre        string
+		costo, precio dinero.Centavos
+		quiere        dinero.PuntosBasicos
+		ok            bool
+	}{
+		{"costo 1.000 y precio 1.500 = 50%", 100_000, 150_000, 5_000, true},
+		{"Coca-Cola: $1.800 a $2.500", 180_000, 250_000, 3_889, true}, // 3888,88 sube
+		{"precio igual al costo", 250_000, 250_000, 0, true},
+		{"tercio exacto trunca bajo la mitad", 3, 4, 3_333, true},
+		{"dos tercios sube desde la fracción", 3, 5, 6_667, true},
+		{"mitad exacta positiva sube", 20_000, 20_001, 1, true},  // 0,5 pb -> 1
+		{"mitad exacta negativa baja", 20_000, 19_999, -1, true}, // -0,5 pb -> -1
+		{"precio menor al costo es negativo", 200_000, 150_000, -2_500, true},
+		{"negativo con fracción: -3333,33", 3, 2, -3_333, true},
+		{"negativo con fracción: -6666,67", 3, 1, -6_667, true},
+		{"precio 0 = -100%", 100, 0, -10_000, true},
+		{"costo 0 no tiene margen", 0, 150_000, 0, false},
+		{"costo negativo no tiene margen", -1, 150_000, 0, false},
+		{"precio negativo no tiene margen (T-DIS-23 P9)", 100_000, -1, 0, false},
+		{"precio y costo negativos", -100, -1, 0, false},
+		{"desborde: no entra en int64", 1, dinero.Centavos(math.MaxInt64), 0, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, ok := dinero.MargenSobreCosto(c.costo, c.precio)
+			if ok != c.ok || (ok && got != c.quiere) {
+				t.Fatalf("MargenSobreCosto(%d, %d) = %d, %v; quiero %d, %v", c.costo, c.precio, got, ok, c.quiere, c.ok)
+			}
+		})
+	}
+}

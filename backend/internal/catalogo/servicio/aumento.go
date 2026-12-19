@@ -1,11 +1,13 @@
 package servicio
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +23,9 @@ type FilaAumento struct {
 	Campo           dominio.CampoPrecio // PRECIO o PRECIO_KG
 	AntesCentavos   dinero.Centavos
 	DespuesCentavos dinero.Centavos
+	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
+	GrupoPrecioID int64
+	GrupoNombre   string
 }
 
 // VistaAumento es la vista previa del aumento masivo; Huella identifica el
@@ -63,16 +68,24 @@ func (s *Servicio) AplicarAumento(ctx context.Context, p dominio.PedidoAumento, 
 		if v.Huella != huella {
 			return dominio.ErrVistaPreviaVencida
 		}
+		hechos := map[int64]bool{} // grupos ya aumentados: el aumento se aplica una vez por grupo (RF-93)
 		for _, f := range v.Filas {
+			if f.GrupoPrecioID != 0 {
+				if hechos[f.GrupoPrecioID] {
+					continue // ya lo cambió la propagación del grupo (y quedó contado)
+				}
+				hechos[f.GrupoPrecioID] = true
+			}
 			nuevo := f.DespuesCentavos
 			pedido := dominio.PreciosACambiar{PrecioVentaCentavos: &nuevo}
 			if f.Campo == dominio.CampoPrecioKg {
 				pedido = dominio.PreciosACambiar{PrecioKgCentavos: &nuevo}
 			}
-			if _, err := s.cambiarPreciosTx(ctx, tx, f.ProductoID, pedido, dominio.OrigenAumentoMasivo, v.Huella); err != nil {
+			_, n, err := s.cambiarPreciosContandoTx(ctx, tx, f.ProductoID, pedido, dominio.OrigenAumentoMasivo, v.Huella)
+			if err != nil {
 				return fmt.Errorf("aumento de %s: %w", f.Nombre, err)
 			}
-			res.Cambiados++
+			res.Cambiados += n // solo los productos realmente guardados
 		}
 		return nil
 	})
@@ -92,11 +105,22 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 	marca := strings.TrimSpace(p.Filtro.Marca)
 	v := VistaAumento{Filas: []FilaAumento{}, MultiploCentavos: s.multiplo}
 	var lote []FilaAumento // todo lo seleccionado, cambie o no: base de la huella
+	sel := make([]CandidatoAumento, 0, len(cands))
 	for _, c := range cands {
 		if marca != "" && (c.Marca == nil || !strings.EqualFold(strings.TrimSpace(*c.Marca), marca)) {
 			continue
 		}
-		f := FilaAumento{ProductoID: c.ProductoID, Nombre: c.Nombre, Campo: dominio.CampoPrecioVenta}
+		sel = append(sel, c)
+	}
+	sel, err = s.conHermanosDeGrupo(ctx, q, sel)
+	if err != nil {
+		return VistaAumento{}, err
+	}
+	type precioGrupo struct{ antes, despues dinero.Centavos }
+	porGrupo := map[int64]precioGrupo{} // un solo precio base y un solo resultado por grupo (RF-93)
+	for _, c := range sel {
+		f := FilaAumento{ProductoID: c.ProductoID, Nombre: c.Nombre, Campo: dominio.CampoPrecioVenta,
+			GrupoPrecioID: c.GrupoPrecioID, GrupoNombre: c.GrupoNombre}
 		base := c.PrecioVentaCentavos
 		if c.Tipo == dominio.TipoPesable {
 			f.Campo, base = dominio.CampoPrecioKg, c.PrecioKgCentavos
@@ -104,13 +128,29 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 		if base == nil {
 			continue
 		}
-		f.AntesCentavos = *base
-		f.DespuesCentavos, err = dominio.CalcularAumento(*base, p, s.multiplo)
-		if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.DespuesCentavos > dinero.MaxImporteCentavos) {
-			return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
-		}
-		if err != nil {
-			return VistaAumento{}, err
+		if g, visto := porGrupo[c.GrupoPrecioID]; c.GrupoPrecioID != 0 && visto {
+			f.AntesCentavos, f.DespuesCentavos = g.antes, g.despues
+		} else {
+			if c.GrupoPrecioID != 0 && f.Campo == dominio.CampoPrecioVenta {
+				gr, err := s.repo.LeerGrupoPrecio(ctx, q, c.GrupoPrecioID)
+				if err != nil {
+					return VistaAumento{}, err
+				}
+				if gr.PrecioVentaCentavos != nil {
+					base = gr.PrecioVentaCentavos // el precio base es el del grupo, no el de cada copia
+				}
+			}
+			f.AntesCentavos = *base
+			f.DespuesCentavos, err = dominio.CalcularAumento(*base, p, s.multiplo)
+			if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.DespuesCentavos > dinero.MaxImporteCentavos) {
+				return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
+			}
+			if err != nil {
+				return VistaAumento{}, err
+			}
+			if c.GrupoPrecioID != 0 {
+				porGrupo[c.GrupoPrecioID] = precioGrupo{f.AntesCentavos, f.DespuesCentavos}
+			}
 		}
 		lote = append(lote, f)
 		if f.DespuesCentavos == f.AntesCentavos {
@@ -126,6 +166,35 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 	return v, nil
 }
 
+// conHermanosDeGrupo suma a la selección los productos activos de los grupos que alcanzó, aunque queden
+// fuera del filtro y de la marca (RF-13, RF-93: el aumento alcanza al grupo entero). Sale en orden de id.
+func (s *Servicio) conHermanosDeGrupo(ctx context.Context, q db.Ejecutor, sel []CandidatoAumento) ([]CandidatoAumento, error) {
+	var grupos []int64
+	vistos := map[int64]bool{}
+	presentes := map[int64]bool{}
+	for _, c := range sel {
+		presentes[c.ProductoID] = true
+		if c.GrupoPrecioID != 0 && !vistos[c.GrupoPrecioID] {
+			vistos[c.GrupoPrecioID] = true
+			grupos = append(grupos, c.GrupoPrecioID)
+		}
+	}
+	if len(grupos) == 0 {
+		return sel, nil
+	}
+	hermanos, err := s.repo.ListarActivosDeGrupos(ctx, q, grupos)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hermanos {
+		if !presentes[h.ProductoID] {
+			sel = append(sel, h)
+		}
+	}
+	slices.SortFunc(sel, func(a, b CandidatoAumento) int { return cmp.Compare(a.ProductoID, b.ProductoID) })
+	return sel, nil
+}
+
 // huellaAumento es el sha256 del pedido, el múltiplo y cada producto con su
 // precio actual.
 func huellaAumento(p dominio.PedidoAumento, multiplo dinero.Centavos, filas []FilaAumento) string {
@@ -138,6 +207,9 @@ func huellaAumento(p dominio.PedidoAumento, multiplo dinero.Centavos, filas []Fi
 	}
 	for _, f := range filas {
 		partes = append(partes, i(f.ProductoID), string(f.Campo), i(int64(f.AntesCentavos)))
+		if f.GrupoPrecioID != 0 { // el grupo entra en la huella (RF-93); sin grupo queda igual que antes
+			partes = append(partes, "g"+i(f.GrupoPrecioID))
+		}
 	}
 	h.Write([]byte(strings.Join(partes, "\x1f")))
 	return hex.EncodeToString(h.Sum(nil))

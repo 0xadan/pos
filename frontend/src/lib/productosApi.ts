@@ -8,6 +8,7 @@ import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
 import type { ResultadoExportacionPLU } from './balanza'
 import { fotoUrlPropia } from './fotoUrl'
 import { mapearAtribucion, type AtribucionFoto } from './ean'
+import type { GrupoDeProducto } from './grupoPrecio'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 /** Unidad del contenido neto (RF-16, ADR 0068): gramos o mililitros. */
@@ -50,6 +51,8 @@ export interface Producto {
   controlaStockEfectivo: boolean
   /** Saldo en milésimas (1000 = 1 unidad o 1 kg); null si no se controla. Puede ser negativo. */
   stockMilesimas: number | null
+  /** Grupo de precio al que pertenece (RF-93); null o sin la clave = ninguno. El Cajero también lo recibe. */
+  grupoPrecio?: GrupoDeProducto | null
 }
 
 /** `controlaStock` es opcional: solo lo manda el Dueño verificado; sin él el PUT conserva (RF-19, RN-05). */
@@ -68,7 +71,14 @@ export type DatosProducto = Omit<
   | 'controlaStock'
   | 'controlaStockEfectivo'
   | 'stockMilesimas'
-> & { controlaStock?: boolean }
+  | 'grupoPrecio'
+> & {
+  controlaStock?: boolean
+  /** Solo en el alta: el grupo de precio elegido (RF-93). El PUT no lo acepta (400). */
+  grupoPrecioId?: number | null
+  /** Solo en la edición: el Dueño confirmó que el cambio de precio o costo alcanza a todo el grupo (CP-77). */
+  confirmarGrupo?: boolean
+}
 
 export interface FiltroProductos {
   /** Contiene en nombre, referencia o marca, o un código de barras exacto (lector y buscadores de otras pantallas). */
@@ -264,7 +274,14 @@ function mapearProducto(v: unknown): Producto {
     notaVencimiento: textoONulo(o.nota_vencimiento),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
     ...('foto_atribucion' in o ? { fotoAtribucion: mapearAtribucion(o.foto_atribucion) } : {}),
+    ...('grupo_precio' in o ? { grupoPrecio: mapearGrupoDeProducto(o.grupo_precio) } : {}),
   }
+}
+
+function mapearGrupoDeProducto(v: unknown): GrupoDeProducto | null {
+  if (v === null || v === undefined) return null
+  const o = obj(v)
+  return { id: entero(o.id), nombre: texto(o.nombre), cantidadProductos: entero(o.cantidad_productos) }
 }
 
 function mapearCodigo(v: unknown): CodigoBarra {
@@ -318,6 +335,7 @@ function mapearFila(v: unknown): FilaAumento {
     campo: uno(o.campo, ['PRECIO', 'PRECIO_KG'] as const),
     antesCentavos: entero(o.antes_centavos),
     despuesCentavos: entero(o.despues_centavos),
+    ...('grupo_precio_nombre' in o ? { grupoPrecioNombre: textoONulo(o.grupo_precio_nombre) } : {}),
   }
 }
 
@@ -345,6 +363,16 @@ function cuerpoProducto(d: DatosProducto): Obj {
     unidad_contenido: d.unidadContenido,
     ...(d.controlaStock === undefined ? {} : { controla_stock: d.controlaStock }),
   }
+}
+
+/** Alta: puede llevar el grupo de precio elegido. */
+function cuerpoAlta(d: DatosProducto): Obj {
+  return { ...cuerpoProducto(d), ...(d.grupoPrecioId == null ? {} : { grupo_precio_id: d.grupoPrecioId }) }
+}
+
+/** Edición: `confirmar_grupo` autoriza el cambio de precio o costo de todo el grupo; `grupo_precio_id` no viaja (400). */
+function cuerpoEdicion(d: DatosProducto): Obj {
+  return { ...cuerpoProducto(d), ...(d.confirmarGrupo === true ? { confirmar_grupo: true } : {}) }
 }
 
 function cuerpoCategoria(d: DatosCategoria): Obj {
@@ -397,12 +425,12 @@ export function crearClienteProductos(api: Api): ClienteProductos {
     },
 
     async crear(d) {
-      return mapearProducto(await api.pedir<unknown>('POST', '/api/productos', cuerpoProducto(d)))
+      return mapearProducto(await api.pedir<unknown>('POST', '/api/productos', cuerpoAlta(d)))
     },
 
     async modificar(id, d) {
       exigirId(id)
-      return mapearProducto(await api.pedir<unknown>('PUT', `/api/productos/${id}`, cuerpoProducto(d)))
+      return mapearProducto(await api.pedir<unknown>('PUT', `/api/productos/${id}`, cuerpoEdicion(d)))
     },
 
     async cambiarNotaVencimiento(id, nota) {

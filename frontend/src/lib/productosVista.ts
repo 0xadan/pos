@@ -14,6 +14,21 @@ export function textoCantidadProductos(n: number): string {
   return n === 1 ? '1 producto' : `${miles(n)} productos`
 }
 
+/** «7 grupos de precio» (RF-93); «1 grupo de precio». */
+export function textoCantidadGrupos(n: number): string {
+  return n === 1 ? '1 grupo de precio' : `${miles(n)} grupos de precio`
+}
+
+/** Subtítulo de Productos: «4.012 productos» y, si hay grupos de precio, « · 7 grupos de precio». */
+export function subtituloProductos(productos: number, grupos: number | null): string {
+  return grupos !== null && grupos > 0 ? `${textoCantidadProductos(productos)} · ${textoCantidadGrupos(grupos)}` : textoCantidadProductos(productos)
+}
+
+/** Pestañas de Productos (boceto 10): «Productos · 4.012» y «Grupos de precio · 7»; sin la cantidad, solo el nombre. */
+export function textoPestana(nombre: string, n: number | null): string {
+  return n === null ? nombre : `${nombre} · ${miles(n)}`
+}
+
 /** «Etiquetas · 3» en la cabecera (1.3); sin pendientes, «Etiquetas». */
 export function textoBotonEtiquetas(pendientes: number): string {
   return pendientes > 0 ? `Etiquetas · ${pendientes}` : 'Etiquetas'
@@ -97,6 +112,16 @@ export function rubroDeCategoria(categoriaId: number | null, categorias: readonl
   const c = categorias.find((x) => x.id === categoriaId)
   if (!c) return ''
   return rubros.find((r) => r.id === c.rubroId)?.nombre ?? ''
+}
+
+const formatoFechaCorta = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: '2-digit' })
+
+/** Fecha corta del historial de la ficha (T-DIS-23, boceto 01): «12/12/26», en Buenos Aires. */
+export function fechaCortaHistorial(iso: string): string {
+  const f = new Date(iso)
+  if (Number.isNaN(f.getTime())) return iso
+  const p = Object.fromEntries(formatoFechaCorta.formatToParts(f).map((x) => [x.type, x.value]))
+  return `${p.day}/${p.month}/${p.year}`
 }
 
 const formatoHistorial = new Intl.DateTimeFormat('es-AR', {

@@ -340,8 +340,7 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   await filaLista.click()
   const filaHist = page.getByTestId('historial-fila').filter({ hasText: 'Aumento' })
   await expect(filaHist).toHaveCount(1)
-  await expect(filaHist).toContainText('antes $1.000')
-  await expect(filaHist).toContainText('$1.100')
+  await expect(filaHist).toContainText('$1.000 → $1.100')
 
   // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.
   await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()

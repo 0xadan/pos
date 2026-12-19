@@ -17,8 +17,10 @@
   interface Props {
     productoId: number
     productosApi: ClienteProductos
+    /** Ficha del Cajero (RN-21): solo los chips con el código, sin «Cambiar», «✕» ni «+ Agregar». */
+    soloLectura?: boolean
   }
-  let { productoId, productosApi }: Props = $props()
+  let { productoId, productosApi, soloLectura = false }: Props = $props()
 
   let codigos = $state<CodigoBarra[]>([])
   let abierto = $state(false)
@@ -164,13 +166,13 @@
   <span class="etiqueta-campo" id="titulo-codigos">Códigos</span>
   <ul class="m-0 flex list-none flex-wrap items-center gap-[0.5em] p-0" aria-labelledby="titulo-codigos">
     {#each codigos as c (c.codigo)}
-      <li class="num flex h-[2.75em] items-center gap-[0.25em] rounded-full bg-fondo pl-[0.875em]" data-testid="codigo-chip">
+      <li class="num flex h-[2.75em] items-center gap-[0.125em] rounded-full bg-superficie-2 pl-[0.875em] {soloLectura ? 'pr-[0.875em]' : ''}" data-testid="codigo-chip">
         {textoPrecioPack(c)}
-        <button
+        {#if !soloLectura}<button
           type="button"
           aria-label="Cambiar código {c.codigo}"
           data-testid="codigo-cambiar"
-          class="ml-[0.25em] h-[2.75em] rounded-full px-[0.75em] text-[0.875em] font-semibold text-info-texto underline-offset-2 hover:underline"
+          class="ml-[0.25em] h-[3.1429em] rounded-full px-[0.5em] text-[0.875em] font-bold text-info-texto underline-offset-2 hover:underline"
           onclick={() => abrirCambio(c)}>Cambiar</button
         >
         <button
@@ -178,15 +180,15 @@
           aria-label="Quitar código {c.codigo}"
           class="flex size-[2.75em] items-center justify-center rounded-full"
           onclick={() => (aQuitar = c.codigo)}
-          ><span aria-hidden="true" class="flex size-[2em] items-center justify-center rounded-full bg-superficie-2 text-[0.875em]">✕</span></button
-        >
+          ><span aria-hidden="true" class="flex size-[2em] items-center justify-center rounded-full bg-fondo text-[0.875em]">✕</span></button
+        >{/if}
       </li>
     {:else}
       <li class="nota-gestion">Sin códigos.</li>
     {/each}
-    {#if !abierto}
+    {#if !abierto && !soloLectura}
       <li>
-        <button type="button" class="boton-agregar h-[2.9333em] rounded-full text-[0.9375em]" onclick={abrirAgregar}>+ Agregar código</button>
+        <button type="button" class="boton-agregar h-[2.9333em] rounded-full !px-[0.875em] text-[0.9375em] !font-bold" onclick={abrirAgregar}>+ Agregar<span class="sr-only"> código</span></button>
       </li>
     {/if}
   </ul>
@@ -194,10 +196,13 @@
     <p class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
   {/if}
   {#if abierto}
-    <form class="mt-[0.875em] grid grid-cols-[minmax(0,1fr)_7em_minmax(0,1fr)_auto] items-end gap-[0.875em]" onsubmit={(ev) => void agregar(ev)}>
-      <CampoGestion etiqueta={cambiando === null ? 'Agregar código' : `Cambiar ${cambiando} por`} para="cod-nuevo">
-        <input id="cod-nuevo" bind:this={campoNuevo} bind:value={nuevo} class="campo-gestion num" type="text" autocomplete="off" spellcheck="false" />
-      </CampoGestion>
+    <!-- Entra en media ficha (Tipo | Códigos, T-DIS-23): el código arriba y, abajo, unidades, precio del pack y botones. -->
+    <form class="mt-[0.625em] grid grid-cols-[5.5em_minmax(0,1fr)_auto] items-end gap-[0.625em]" onsubmit={(ev) => void agregar(ev)}>
+      <div class="col-span-3">
+        <CampoGestion etiqueta={cambiando === null ? 'Agregar código' : `Cambiar ${cambiando} por`} para="cod-nuevo">
+          <input id="cod-nuevo" bind:this={campoNuevo} bind:value={nuevo} class="campo-gestion num" type="text" autocomplete="off" spellcheck="false" />
+        </CampoGestion>
+      </div>
       <CampoGestion etiqueta="Unidades" para="cod-unidades">
         <input id="cod-unidades" bind:value={unidades} class="campo-gestion num text-right" type="text" inputmode="numeric" autocomplete="off" />
       </CampoGestion>

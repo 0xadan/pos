@@ -6,9 +6,13 @@ import {
   codigoDeFila,
   filtroDeChip,
   filtroDeTexto,
+  fechaCortaHistorial,
   fechaHistorial,
   precioDeFila,
   rubroDeCategoria,
+  subtituloProductos,
+  textoCantidadGrupos,
+  textoPestana,
   textoBotonEtiquetas,
   textoCantidadProductos,
   textoPrecioCambiado,
@@ -102,5 +106,28 @@ describe('ficha (2.5, 2.7)', () => {
   })
   it('fecha del historial «14/12 17:06» en Buenos Aires', () => {
     expect(fechaHistorial('2026-12-14T20:06:00Z')).toBe('14/12 17:06')
+  })
+  it('fecha corta del historial de la ficha «14/12/26» en Buenos Aires (T-DIS-23)', () => {
+    expect(fechaCortaHistorial('2026-12-14T20:06:00Z')).toBe('14/12/26')
+    expect(fechaCortaHistorial('2026-12-15T01:30:00Z')).toBe('14/12/26')
+  })
+})
+
+// RF-93 (T-DIS-23, boceto 10): subtítulo y pestañas de Productos con los grupos de precio.
+describe('grupos de precio en Productos', () => {
+  it('«1 grupo de precio» y «7 grupos de precio»', () => {
+    expect(textoCantidadGrupos(1)).toBe('1 grupo de precio')
+    expect(textoCantidadGrupos(7)).toBe('7 grupos de precio')
+  })
+  it('subtítulo: suma los grupos solo si hay; el Cajero (null) no los ve', () => {
+    expect(subtituloProductos(4012, 7)).toBe('4.012 productos · 7 grupos de precio')
+    expect(subtituloProductos(1, 1)).toBe('1 producto · 1 grupo de precio')
+    expect(subtituloProductos(4012, 0)).toBe('4.012 productos')
+    expect(subtituloProductos(4012, null)).toBe('4.012 productos')
+  })
+  it('pestañas: «Productos · 4.012», «Grupos de precio · 7» y sin cantidad solo el nombre', () => {
+    expect(textoPestana('Productos', 4012)).toBe('Productos · 4.012')
+    expect(textoPestana('Grupos de precio', 7)).toBe('Grupos de precio · 7')
+    expect(textoPestana('Grupos de precio', null)).toBe('Grupos de precio')
   })
 })

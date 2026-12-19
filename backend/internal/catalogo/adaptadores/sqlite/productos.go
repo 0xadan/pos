@@ -18,7 +18,10 @@ const columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
 	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
 	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido,
-	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0)`
+	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0),
+	grupo_precio_id,
+	(SELECT g.nombre FROM grupo_precio g WHERE g.id = producto.grupo_precio_id),
+	(SELECT count(*) FROM producto h WHERE h.grupo_precio_id = producto.grupo_precio_id)`
 
 func texto(s *string) any {
 	if s == nil {
@@ -50,6 +53,9 @@ func enteroNulo[T ~int64](n sql.NullInt64) *T {
 	return &v
 }
 
+// columnasProductoPrefijo lista las columnas del producto para las lecturas de caja (búsqueda por código).
+// A propósito NO trae el grupo de precio: la caja lee el precio del producto (una copia del grupo) y
+// el producto sale con GrupoPrecio nil y GrupoPrecioID nil. Para el grupo está columnasProducto.
 func columnasProductoPrefijo(prefijo string) string {
 	cols := []string{
 		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
@@ -65,8 +71,21 @@ func columnasProductoPrefijo(prefijo string) string {
 	return strings.Join(cols, ", ")
 }
 
+// leerProducto lee una fila de columnasProducto: el producto y, si lo tiene, su grupo de precio (RF-93).
 func leerProducto(f escaneable) (dominio.Producto, error) {
-	return leerProductoConExtras(f)
+	var (
+		gid    sql.NullInt64
+		nombre sql.NullString
+		cant   int64
+	)
+	p, err := leerProductoConExtras(f, &gid, &nombre, &cant)
+	if err != nil || !gid.Valid {
+		return p, err
+	}
+	id := gid.Int64
+	p.GrupoPrecioID = &id
+	p.GrupoPrecio = &dominio.GrupoDeProducto{ID: id, Nombre: nombre.String, CantidadProductos: int(cant)}
+	return p, nil
 }
 
 func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error) {

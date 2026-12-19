@@ -16,6 +16,7 @@
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
+  import InsigniaGrupo from './InsigniaGrupo.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
   import { teclaModal } from '../configuracion/foco'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -66,7 +67,7 @@
   // Cualquier cambio en filtros, tipo o valor invalida la vista previa.
   const claveActual = $derived(JSON.stringify([categoriaId, rubroId, marca.trim(), proveedorId, tipo, valor.trim()]))
   const vistaVigente = $derived(vista !== null && pedidoVista !== null && claveVista === claveActual)
-  const filas = $derived(vista === null ? [] : vista.filas.map((f) => ({ id: f.productoId, clave: `${f.productoId}-${f.campo}`, ...formatearFilaAumento(f) })))
+  const filas = $derived(vista === null ? [] : vista.filas.map((f) => ({ id: f.productoId, clave: `${f.productoId}-${f.campo}`, grupo: f.grupoPrecioNombre ?? null, ...formatearFilaAumento(f) })))
 
   // El modal toma el foco al abrirse: así Esc lo cierra (MarcoModal no enfoca solo).
   let dialogo = $state<HTMLDivElement>()
@@ -219,7 +220,7 @@
       <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Vista previa" testid="tabla-aumento">
         {#each filas as f (f.clave)}
           <FilaGestion columnas={COLUMNAS}>
-            <span role="cell" class="celda-gestion">{f.nombre}</span>
+            <span role="cell" class="celda-gestion">{f.nombre}{#if f.grupo}<span class="block"><InsigniaGrupo nombre={f.grupo} /></span>{/if}</span>
             <span role="cell" class="celda-gestion">{f.campo}</span>
             <span role="cell" class="celda-gestion num text-right">{f.antes}</span>
             <span role="cell" class="celda-gestion num text-right font-bold">{f.despues}</span>

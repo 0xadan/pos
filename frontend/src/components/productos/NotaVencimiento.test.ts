@@ -30,4 +30,11 @@ describe('NotaVencimiento (RF-36)', () => {
     expect(h).toContain('121 / 120')
     expect(h).toContain('✕ La nota de vencimiento puede tener hasta 120 letras.')
   })
+
+  it('Dueño (T-DIS-23): sin «Guardar nota»; la nota se guarda con el «Guardar» de la ficha', () => {
+    const h = render(NotaVencimiento, { props: { productoId: 7, nota: null, productosApi, alGuardar: () => {}, conBoton: false } }).body
+    expect(h).not.toContain('Guardar nota')
+    expect(h).not.toContain('nota-boton')
+    expect(h).toContain('Por ejemplo: vence el 20/01, vender primero')
+  })
 })
