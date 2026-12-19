@@ -24,6 +24,7 @@ type DescargadorFotoEAN interface {
 type AtribucionesFoto interface {
 	EscribirAtribucion(ctx context.Context, nombreFoto string, datos []byte) error
 	LeerAtribucion(ctx context.Context, nombreFoto string) ([]byte, error)
+	BorrarAtribucion(ctx context.Context, nombreFoto string) error
 }
 
 // Errores de la foto sugerida (RF-12).

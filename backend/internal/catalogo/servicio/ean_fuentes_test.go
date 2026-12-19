@@ -294,7 +294,7 @@ func TestFuentesEAN_PlazoDeLaCadena(t *testing.T) {
 	if dominio.PlazoCadenaEAN != 5*time.Second {
 		t.Fatalf("PlazoCadenaEAN = %v; quiero 5 s", dominio.PlazoCadenaEAN)
 	}
-	e, off, pc := entornoFuentes(t)
+	e, off, _ := entornoFuentes(t)
 	var plazo time.Duration
 	off.al = func(ctx context.Context) {
 		if d, ok := ctx.Deadline(); ok {
@@ -306,7 +306,7 @@ func TestFuentesEAN_PlazoDeLaCadena(t *testing.T) {
 		t.Errorf("la fuente recibió un plazo de %v; quiero el de la cadena (5 s)", plazo)
 	}
 
-	e, off, pc = entornoFuentes(t)
+	e, off, pc := entornoFuentes(t)
 	e.svc.FijarPlazoCadenaEAN(40 * time.Millisecond)
 	off.responde(dominio.ResultadoEAN{}, dominio.ErrEANSinConexion)
 	off.al = func(ctx context.Context) { <-ctx.Done() } // lenta: cuelga hasta que vence el plazo
@@ -600,6 +600,19 @@ func TestFotoSugerida_UsarYAtribucion(t *testing.T) {
 	e.guardar(p.ID, imgPNG(t, 32, 32, color.NRGBA{1, 2, 3, 255}))
 	if a, err := e.svc.AtribucionFoto(conCaja(t), p.ID); err != nil || a != nil {
 		t.Errorf("con una foto propia AtribucionFoto = %+v, %v; quiero nil", a, err)
+	}
+	// Una foto propia con los mismos bytes que una sugerida comparte el nombre: no hereda la atribución ajena.
+	propia := imgPNG(t, 40, 40, color.NRGBA{9, 8, 7, 255})
+	gp := e.guardar(p.ID, propia)
+	if err := os.WriteFile(filepath.Join(e.dir, gp.Nombre+".atribucion.json"), crudo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.guardar(p.ID, imgPNG(t, 32, 32, color.NRGBA{1, 2, 3, 255}))
+	if gp2 := e.guardar(p.ID, propia); gp2.Nombre != gp.Nombre {
+		t.Fatalf("la misma foto dio otro nombre: %s y %s", gp.Nombre, gp2.Nombre)
+	}
+	if a, err := e.svc.AtribucionFoto(conCaja(t), p.ID); err != nil || a != nil {
+		t.Errorf("una foto propia igual a una sugerida AtribucionFoto = %+v, %v; quiero nil", a, err)
 	}
 	if err := e.svc.QuitarFoto(conCaja(t), p.ID); err != nil {
 		t.Fatal(err)

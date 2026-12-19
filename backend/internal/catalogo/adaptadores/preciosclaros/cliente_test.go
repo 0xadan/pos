@@ -149,7 +149,7 @@ func TestPreciosClaros_NoEncontrado(t *testing.T) {
 
 // RF-12: campos con otro tipo o con basura se toman vacíos o se limpian; el resto sirve.
 func TestPreciosClaros_ParserTolerante(t *testing.T) {
-	cuerpo := `{"producto":{"nombre":"Fideos\u0000 tirabuzón​","marca":["a"],"presentacion":500,"otro":{"x":[1]}},"sucursales":"ninguna"}`
+	cuerpo := `{"producto":{"nombre":"Fideos\u0000 tirabuzón\u200b","marca":["a"],"presentacion":500,"otro":{"x":[1]}},"sucursales":"ninguna"}`
 	srv := nuevoServidor(t, responder(200, cuerpo))
 	got, err := cliente(srv.URL, reloj.NuevoFalso(inicio)).Consultar(t.Context(), ean)
 	if err != nil {

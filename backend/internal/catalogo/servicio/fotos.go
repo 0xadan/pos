@@ -86,6 +86,12 @@ func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, espe
 			slog.Error("fotos: no se pudo escribir la atribución", "producto", id, "error", err)
 			return FotoGuardada{}, ErrFotoNoGuardada
 		}
+	} else if arch, ok := s.fotos.(AtribucionesFoto); ok {
+		// Foto propia: si antes hubo una sugerida con los mismos bytes (mismo nombre), su atribución no se hereda.
+		if err := arch.BorrarAtribucion(ctx, nombre); err != nil {
+			slog.Error("fotos: no se pudo quitar la atribución", "producto", id, "error", err)
+			return FotoGuardada{}, ErrFotoNoGuardada
+		}
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, err := s.repo.LeerProducto(ctx, tx, id)

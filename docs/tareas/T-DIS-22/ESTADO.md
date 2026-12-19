@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | F4/F5: revisión (seguridad, datos, alcance, caja) y `make test`, `make lint` y las specs e2e afectadas (`productos-etiquetas`, `configuracion`), que no se corrieron |
+| Fase actual | cerrada (2026-12-19) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuesta 0062, Dueño, 2026-12-18) |
 | Etapa | DIS |
 | Modo | frontend |

@@ -115,8 +115,9 @@
     {/if}
   </div>
   {#if editables.has('fuentes_codigos')}
-    <section aria-label={NOMBRES.fuentes_codigos} class="{CLASE_SECCION} shrink-0 gap-[0.5em] px-[1.125em] pt-[0.75em] pb-[1em]" data-testid="flag-fuentes_codigos">
-      <div class="relative flex items-center gap-[0.5em]">
+    <section aria-label={NOMBRES.fuentes_codigos} class="{CLASE_SECCION} relative shrink-0 gap-[0.5em] px-[1.125em] pt-[0.75em] pb-[1em]" data-testid="flag-fuentes_codigos">
+      <!-- El globo del «?» se ancla a la tarjeta entera: sale debajo y no tapa las casillas. -->
+      <div class="flex items-center gap-[0.5em]">
         <h3 class="etiqueta-campo m-0">{NOMBRES.fuentes_codigos}</h3>
         <BotonAyuda texto={ATRIBUCION_FUENTES_CODIGOS} id="fuentes-codigos" />
       </div>

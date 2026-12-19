@@ -326,7 +326,7 @@ Aprobada por el Dueño el 2026-12-18 sobre los bocetos de `../pos-rediseno/mejor
 
 - [x] **T-DIS-21 Producto y proveedor.** Bloque «Precio» nuevo en el alta y la ficha (costo → impuestos → margen → precio, con el precio escribible directo) y ficha de proveedor como página.
 
-- [ ] **T-DIS-22 Más fuentes de códigos de barras y foto sugerida.** El alta por código consulta la familia Open Food Facts con un solo pedido (alimentos, limpieza, mascotas, perfumería) y Precios Claros; ofrece la foto como sugerencia y muestra de dónde vino cada dato; cada fuente se prende o apaga en Configuración (propuesta 0062, ADR 0080, RF-12).
+- [x] **T-DIS-22 Más fuentes de códigos de barras y foto sugerida.** El alta por código consulta la familia Open Food Facts con un solo pedido (alimentos, limpieza, mascotas, perfumería) y Precios Claros; ofrece la foto como sugerencia y muestra de dónde vino cada dato; cada fuente se prende o apaga en Configuración (propuesta 0062, ADR 0080, RF-12).
   *Acepta:* solo viaja el código; una fuente caída o apagada no frena el alta; la foto se guarda local con su atribución; ninguna prueba toca las fuentes reales; pruebas de lo tocado en verde.
 
 ---

@@ -497,6 +497,18 @@ test('63 ficha con Guardar a la vista', async ({ page }) => {
   await foto(page, 'producto-ficha-abajo', 'Ficha de producto bajada hasta el final: «Guardar» sigue a la vista')
 })
 
+// T-DIS-22 (RF-12, ADR 0080): el falso completa este código con nombre, marca y foto sugerida.
+test('76 alta con foto sugerida', async ({ page }) => {
+  await entrar(page)
+  await page.goto('/#/productos/nuevo')
+  const codigo = page.getByLabel('Código de barras')
+  await codigo.fill('7790000000010')
+  await codigo.press('Enter')
+  await expect(page.getByTestId('foto-sugerida')).toBeVisible({ timeout: 8_000 })
+  await page.waitForTimeout(600)
+  await foto(page, 'producto-alta-foto-sugerida', 'Alta por código: de dónde vino cada dato y la foto sugerida con «Usar esta foto»')
+})
+
 test('41 menu mas almacen', async ({ page }) => {
   await cajaLista(page)
   await ticketConItems(page)

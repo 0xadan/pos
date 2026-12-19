@@ -45,6 +45,21 @@ func (d *Disco) EscribirAtribucion(ctx context.Context, nombreFoto string, datos
 	return d.escribir(ctx, nombreFoto+sufijoAtribucion, datos)
 }
 
+// BorrarAtribucion quita la atribución de la foto, si tiene: una foto propia con los mismos bytes que una
+// sugerida comparte el nombre y no debe heredar la atribución ajena.
+func (d *Disco) BorrarAtribucion(ctx context.Context, nombreFoto string) error {
+	if !patron.MatchString(nombreFoto) {
+		return ErrNombreInvalido
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(d.dir, nombreFoto+sufijoAtribucion)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // LeerAtribucion devuelve la atribución de la foto; si no tiene, un error con fs.ErrNotExist.
 func (d *Disco) LeerAtribucion(ctx context.Context, nombreFoto string) ([]byte, error) {
 	if !patron.MatchString(nombreFoto) {
