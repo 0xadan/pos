@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-DIS-22: **Más fuentes al dar de alta por código de barras**: además de alimentos, ahora busca limpieza, mascotas y perfumería (familia Open Food Facts) y productos argentinos en Precios Claros. Si hay foto, el alta la ofrece con «Usar esta foto» (se guarda en la PC, con su atribución) y muestra de dónde vino cada dato. Cada fuente se prende o apaga en Configuración › Precios y stock. Solo viaja el código de barras. Propuesta 0062.
 - T-DIS-18: **Pantalla «Etiquetas y carteles»** en Gestión, con tres pestañas: «Etiquetas de góndola», «Carteles de oferta» y «Mis modelos». A la izquierda se elige (buscador por nombre o código, pendientes arriba) y a la derecha están el modelo, la vista previa e «Imprimir». Reemplaza las siete ventanas de antes: el botón «Etiquetas» de Productos, el «Cartel» de cada oferta y `Alt+E` en la caja llevan ahí. «Lista de ofertas» se imprime desde la pestaña de carteles. Propuesta 0061.
 - T-DIS-19: **Menos texto**: las explicaciones fijas pasan a un «?» junto al título. «Control» queda como pestaña de Informes (Eventos, Auditoría y Precios desactualizados). «Facturación pendiente» ahora se llama «Facturas pendientes». En Configuración › Caja y teclas hay un solo «Guardar · PIN».
 - T-DIS-20: **La búsqueda de Productos tolera errores también con filtros y dados de baja**, con «Precio cambiado» siempre completo y «Mostrar más».
