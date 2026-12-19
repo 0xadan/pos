@@ -7,7 +7,6 @@
   // (RN-17). Lo que devuelve la IA es texto (RN-24). Plan T-PC6-01, tandas 3 y 4.
   import { onMount } from 'svelte'
   import type { ClienteEAN } from '../../lib/ean'
-  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import { hrefGestion } from '../../lib/gestion'
   import {
     MENSAJE_FECHA,
@@ -49,10 +48,9 @@
     listasApi: ClienteListas
     productosApi: ClienteProductos
     eanApi: ClienteEAN
-    etiquetasApi: ClienteEtiquetas
     alAbrirAlta: () => void
   }
-  let { proveedores, categorias, listasApi, productosApi, eanApi, etiquetasApi, alAbrirAlta }: Props = $props()
+  let { proveedores, categorias, listasApi, productosApi, eanApi, alAbrirAlta }: Props = $props()
 
   // Modales de la revisión: «Editar línea» (índice y campos), «Elegir producto» (índice) y «Guardar lista».
   let editando = $state<{ i: number; campos: CamposLineaLista } | null>(null)
@@ -308,7 +306,6 @@
     {categorias}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     {alAbrirAlta}
     textoVolver="Volver a la lista"
     alElegir={(p) => {

@@ -11,7 +11,6 @@
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
-  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import { crearClienteFotos } from '../../lib/fotosApi'
   import {
     CAMPOS_VACIOS,
@@ -63,8 +62,6 @@
     testid?: string
     /** Para mostrar el rubro fijo de la categoría. */
     rubros?: Rubro[]
-    /** Lo siguen pasando las pantallas de Compras; la ficha ya no imprime desde acá (va a «Etiquetas y carteles»). */
-    etiquetasApi?: ClienteEtiquetas
   }
   let {
     productoId,

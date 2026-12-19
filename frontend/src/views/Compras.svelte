@@ -20,7 +20,6 @@
   import { crearClienteCompras } from '../lib/comprasApi'
   import { crearClienteListas } from '../lib/listasApi'
   import { crearClienteEAN } from '../lib/ean'
-  import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
   import { crearClienteAgenda } from '../lib/agendaApi'
   import { crearClienteReposicion } from '../lib/reposicionApi'
@@ -41,7 +40,6 @@
   const productosApi = crearClienteProductos(api)
   const proveedoresApi = crearClienteProveedores(api)
   const eanApi = crearClienteEAN(api)
-  const etiquetasApi = crearClienteEtiquetas(api)
   const reposicionApi = crearClienteReposicion(api)
   const agendaApi = crearClienteAgenda(api)
   const audio = crearAudioWeb()
@@ -141,7 +139,6 @@
     {reposicionApi}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     alGuardar={reiniciarCompra}
     alAbrirAlta={() => void cargarListas()}
   />
@@ -155,7 +152,6 @@
     {reposicionApi}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     alAbrirAlta={() => void cargarListas()}
     lecturaId={lecturaIdDeRuta(ruta.partes)}
   />
@@ -170,7 +166,6 @@
       {listasApi}
       {productosApi}
       {eanApi}
-      {etiquetasApi}
       alAbrirAlta={() => void cargarListas()}
     />
   {:else}

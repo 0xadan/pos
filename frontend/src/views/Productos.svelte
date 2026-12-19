@@ -214,7 +214,6 @@
       {proveedores}
       {productosApi}
       {eanApi}
-      {etiquetasApi}
       alAbrir={abrir}
       alCerrar={aLaLista}
       {alCrear}

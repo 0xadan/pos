@@ -44,7 +44,6 @@
   import { alertaVisible, alertasDesdeRevisiones, textoPreciosVistaPrevia } from '../../lib/costoVista'
   import { costoUnitarioDePack, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
-  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
   import { hrefGestion } from '../../lib/gestion'
@@ -76,7 +75,6 @@
     reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
-    etiquetasApi: ClienteEtiquetas
     /** Arranca un borrador nuevo (compra guardada o descartada). */
     alGuardar: () => void
     alAbrirAlta: () => void
@@ -90,7 +88,6 @@
     reposicionApi,
     productosApi,
     eanApi,
-    etiquetasApi,
     alGuardar,
     alAbrirAlta,
   }: Props = $props()
@@ -709,7 +706,6 @@
     {proveedores}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     textoVolver="Volver a la compra"
     alCrear={alCrearEnAlta}
     alAbrir={(id) =>

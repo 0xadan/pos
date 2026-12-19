@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { destinoLectura } from '../../lib/compra'
 import type { ClienteListas } from '../../lib/listasApi'
 import type { ClienteEAN } from '../../lib/ean'
-import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
 import type { ClienteProductos } from '../../lib/productosApi'
 import SubirLista from './SubirLista.svelte'
 
@@ -26,7 +25,6 @@ describe('SubirLista (HTML inicial)', () => {
       listasApi: cliente,
       productosApi: {} as ClienteProductos,
       eanApi: {} as ClienteEAN,
-      etiquetasApi: {} as ClienteEtiquetas,
       alAbrirAlta: () => {},
     },
   }).body

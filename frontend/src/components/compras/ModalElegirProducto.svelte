@@ -7,7 +7,6 @@
   import type { ProductoBoleta } from '../../lib/boleta'
   import type { CandidatoLeido } from '../../lib/boletaApi'
   import type { ClienteEAN } from '../../lib/ean'
-  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import Buscador from '../gestion/Buscador.svelte'
@@ -24,14 +23,13 @@
     categorias: Categoria[]
     productosApi: ClienteProductos
     eanApi: ClienteEAN
-    etiquetasApi: ClienteEtiquetas
     alElegir: (p: ProductoBoleta) => void
     alCerrar: () => void
     alAbrirAlta: () => void
     /** A dónde vuelve «✕» y el alta: «Volver a la boleta» (por defecto) o «Volver a la lista» (T-PC6-01). */
     textoVolver?: string
   }
-  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, etiquetasApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta' }: Props = $props()
+  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta' }: Props = $props()
 
   const ESPERA_MS = 250
 
@@ -212,7 +210,6 @@
     {proveedores}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     {textoVolver}
     alCrear={alCrearEnAlta}
     alAbrir={(id) =>

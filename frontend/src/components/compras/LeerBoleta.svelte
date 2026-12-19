@@ -18,7 +18,6 @@
   import { impuestosDesdePreferencia, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
   import { formatearPantalla } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
-  import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
@@ -60,12 +59,11 @@
     reposicionApi: Pick<ClienteReposicion, 'pedidos'>
     productosApi: ClienteProductos
     eanApi: ClienteEAN
-    etiquetasApi: ClienteEtiquetas
     alAbrirAlta: () => void
     /** Subruta `lectura/<id>`: la lectura del asistente que se abre ya en la revisión. */
     lecturaId?: number | null
   }
-  let { proveedores, categorias, boletaApi, comprasApi, reposicionApi, productosApi, eanApi, etiquetasApi, alAbrirAlta, lecturaId = null }: Props = $props()
+  let { proveedores, categorias, boletaApi, comprasApi, reposicionApi, productosApi, eanApi, alAbrirAlta, lecturaId = null }: Props = $props()
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
@@ -380,7 +378,6 @@
     {categorias}
     {productosApi}
     {eanApi}
-    {etiquetasApi}
     {alAbrirAlta}
     alElegir={(p) => {
       // Primero se asigna (`i` sale de `eligiendo`) y después se cierra.
