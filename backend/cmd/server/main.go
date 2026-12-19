@@ -26,6 +26,7 @@ import (
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
+	"pos/backend/internal/catalogo/adaptadores/preciosclaros"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
 	catalogousuarios "pos/backend/internal/catalogo/adaptadores/usuarios"
 	catalogodom "pos/backend/internal/catalogo/dominio"
@@ -321,7 +322,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
-	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
+	fuentesEAN, fotosEAN := fuentesEANDe(cfg.EAN)
+	svcCatalogo.FijarFuentesEAN(fuentesEAN...)
+	if fotosEAN != nil {
+		svcCatalogo.FijarDescargadorFotoEAN(fotosEAN)
+	}
 	svcCatalogo.FijarComercio(comercio.NombreFantasia) // T-PC6-02: encabezado del pedido al proveedor (RF-90)
 	logger.Info("consulta EAN", "modo", cfg.EAN)
 	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
@@ -502,6 +507,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
+	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
+	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })
 	svcCatalogo.FijarDiasPrecioDesactualizado(func() int { return vigentes.Actual().PrecioDesactualizadoDias }) // T-PC6-05 (RF-45)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
@@ -707,16 +714,36 @@ func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
 	}
 }
 
-// consultorEANDe arma el adaptador de la API de códigos según POS_EAN
-// (RF-12, T-PC1-20): el real, el falso o el falso apagado (sin conexión).
-func consultorEANDe(modo string) catalogo.ConsultorEAN {
+// fuentesEANDe arma las fuentes de códigos de barras según POS_EAN (RF-12,
+// ADR 0080), en el orden de la cadena, y el descargador de la foto sugerida:
+// las reales (Open Food Facts y después Precios Claros), el falso o el falso
+// apagado (sin conexión y sin fotos).
+func fuentesEANDe(modo string) ([]catalogo.ConsultorEAN, catalogo.DescargadorFotoEAN) {
 	switch modo {
 	case config.EANFalso:
-		return catalogofalso.NuevoConsultorEAN(catalogofalso.ModoNormal)
+		return []catalogo.ConsultorEAN{catalogofalso.NuevoConsultorEAN(catalogofalso.ModoNormal)},
+			catalogofalso.NuevoDescargadorFoto()
 	case config.EANApagado:
-		return catalogofalso.NuevoConsultorEAN(catalogofalso.ModoApagado)
+		return []catalogo.ConsultorEAN{catalogofalso.NuevoConsultorEAN(catalogofalso.ModoApagado)}, nil
 	default:
-		return openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
+		return []catalogo.ConsultorEAN{
+				openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}}),
+				preciosclaros.Nuevo(preciosclaros.Opciones{Version: version, Reloj: reloj.Sistema{}}),
+			},
+			openfoodfacts.NuevoDescargador(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
+	}
+}
+
+// fuenteEANPrendida lee fuentes_codigos de las llaves vigentes: cada fuente
+// real se prende o apaga en Configuración, al instante. El falso no tiene llave.
+func fuenteEANPrendida(f flags.Features, fuente string) bool {
+	switch fuente {
+	case catalogodom.FuenteOpenFoodFacts:
+		return f.FuentesCodigos.OpenFoodFacts
+	case catalogodom.FuentePreciosClaros:
+		return f.FuentesCodigos.PreciosClaros
+	default:
+		return true
 	}
 }
 

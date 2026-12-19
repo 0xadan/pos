@@ -1,7 +1,8 @@
 // Consulta del EAN para el alta de producto y relleno sin pisar lo que el
-// usuario ya escribió (RF-12, CP-13). El backend consulta Open Food Facts (o
-// su caché); acá solo se decide qué campos se completan, si va la atribución
-// (ODbL) y adónde va el foco. Plan T-PC1-20, tanda C.
+// usuario ya escribió (RF-12, CP-13). El backend consulta las fuentes de
+// códigos (la familia Open Food Facts y Precios Claros, o su caché; ADR 0080);
+// acá solo se decide qué campos se completan, de qué fuente vino cada uno, si
+// hay una foto sugerida y adónde va el foco. Plan T-PC1-20, tanda C; T-DIS-22.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
 export type EstadoEAN = 'encontrado' | 'no_encontrado' | 'sin_conexion' | 'no_consultable' | 'existe_producto'
@@ -12,13 +13,53 @@ export interface ResultadoEAN {
   marca: string
   cantidad: string
   fuente: string
+  /** De qué fuente vino cada dato ('' = sin dato). */
+  fuentes: FuentesEAN
+  /** Foto que ofrece una fuente; null si no hay. Nada se descarga solo. */
+  fotoSugerida: FotoSugerida | null
   desdeCache: boolean
   productoId: number | null
 }
 
+export interface FuentesEAN {
+  nombre: string
+  marca: string
+  cantidad: string
+}
+
+/** De dónde salió una foto (fuente, licencia y enlace a la ficha). */
+export interface AtribucionFoto {
+  fuente: string
+  licencia: string
+  /** Enlace https a la ficha pública; '' si no hay. */
+  enlace: string
+}
+
+/** Foto sugerida: `url` es una ruta de este sistema (la imagen la baja el backend, nunca el navegador a un tercero). */
+export interface FotoSugerida extends AtribucionFoto {
+  url: string
+  /** Código de barras al que pertenece: con él se pide «Usar esta foto». */
+  codigo: string
+}
+
 export const FUENTE_OFF = 'openfoodfacts'
-export const ATRIBUCION_OFF = 'Datos de Open Food Facts'
-export const URL_OFF = 'https://world.openfoodfacts.org'
+export const FUENTE_PRECIOS_CLAROS = 'preciosclaros'
+
+const NOMBRES_FUENTE: Record<string, string> = {
+  [FUENTE_OFF]: 'Open Food Facts',
+  [FUENTE_PRECIOS_CLAROS]: 'Precios Claros',
+  falso: 'Datos de prueba',
+}
+
+/** Nombre para mostrar de una fuente de códigos. */
+export function nombreFuente(fuente: string): string {
+  return NOMBRES_FUENTE[fuente] ?? fuente
+}
+
+/** «Open Food Facts · CC BY-SA 3.0» (sin la licencia si no hay). */
+export function textoAtribucion(a: AtribucionFoto): string {
+  return a.licencia === '' ? nombreFuente(a.fuente) : `${nombreFuente(a.fuente)} · ${a.licencia}`
+}
 export const AVISO_EAN_SIN_CONEXION = 'No pudimos buscar los datos del código. Cargalos a mano.'
 export const AVISO_EAN_EXISTE = 'Ese código ya existe.'
 /** Corte propio de la consulta: después, sin_conexion y se carga a mano (04-revision #1). */
@@ -37,10 +78,34 @@ export interface CamposAltaEAN {
 export interface RellenoEAN {
   campos: CamposAltaEAN
   rellenados: Array<'nombre' | 'marca'>
-  atribucionOFF: boolean
+  /** Fuente de cada campo que se completó recién (solo los rellenados), con el valor que se puso. */
+  origen: OrigenEAN
   aviso: string | null
   foco: 'nombre' | 'costo'
   productoExistenteId: number | null
+}
+
+/** Qué fuente completó cada campo y con qué valor: si el usuario lo cambia, el indicador se va. */
+export type OrigenEAN = Partial<Record<'nombre' | 'marca', { valor: string; fuente: string }>>
+
+export interface IndicadorFuente {
+  campo: 'nombre' | 'marca'
+  etiqueta: string
+  fuente: string
+}
+
+const ETIQUETAS_CAMPO = { nombre: 'Nombre', marca: 'Marca' } as const
+
+/** Indicadores «Nombre · Precios Claros» de los campos que siguen como los dejó el autocompletado. */
+export function indicadoresFuente(origen: OrigenEAN, campos: CamposAltaEAN): IndicadorFuente[] {
+  const salida: IndicadorFuente[] = []
+  for (const campo of ['nombre', 'marca'] as const) {
+    const o = origen[campo]
+    if (o !== undefined && o.fuente !== '' && campos[campo] === o.valor) {
+      salida.push({ campo, etiqueta: ETIQUETAS_CAMPO[campo], fuente: nombreFuente(o.fuente) })
+    }
+  }
+  return salida
 }
 
 export interface ClienteEAN {
@@ -56,20 +121,23 @@ function vacio(s: string): boolean {
 export function rellenarDesdeEAN(campos: CamposAltaEAN, r: ResultadoEAN): RellenoEAN {
   const salida: CamposAltaEAN = { nombre: campos.nombre, marca: campos.marca }
   const rellenados: Array<'nombre' | 'marca'> = []
+  const origen: OrigenEAN = {}
   if (r.estado === 'encontrado') {
     if (vacio(salida.nombre) && !vacio(r.nombre)) {
       salida.nombre = r.nombre
       rellenados.push('nombre')
+      origen.nombre = { valor: r.nombre, fuente: r.fuentes.nombre || r.fuente }
     }
     if (vacio(salida.marca) && !vacio(r.marca)) {
       salida.marca = r.marca
       rellenados.push('marca')
+      origen.marca = { valor: r.marca, fuente: r.fuentes.marca || r.fuente }
     }
   }
   return {
     campos: salida,
     rellenados,
-    atribucionOFF: rellenados.length > 0 && r.fuente === FUENTE_OFF,
+    origen,
     aviso: r.estado === 'sin_conexion' ? AVISO_EAN_SIN_CONEXION : null,
     foco: vacio(salida.nombre) ? 'nombre' : 'costo',
     productoExistenteId: r.estado === 'existe_producto' ? r.productoId : null,
@@ -85,6 +153,57 @@ function texto(v: unknown): string {
   return v
 }
 
+/** Solo la ruta propia de la miniatura: `/api/catalogo/ean/<código>/foto-sugerida`. */
+const RUTA_FOTO_SUGERIDA = /^\/api\/catalogo\/ean\/([0-9]{8,14})\/foto-sugerida$/
+
+function textoOpcional(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+function mapearFuentes(v: unknown, fuente: string, o: Record<string, unknown>): FuentesEAN {
+  if (typeof v !== 'object' || v === null) {
+    // Respuesta sin el detalle: todo lo que vino es de la única fuente.
+    const de = (campo: unknown) => (typeof campo === 'string' && campo.trim() !== '' ? fuente : '')
+    return { nombre: de(o.nombre), marca: de(o.marca), cantidad: de(o.cantidad) }
+  }
+  const f = v as Record<string, unknown>
+  return { nombre: textoOpcional(f.nombre), marca: textoOpcional(f.marca), cantidad: textoOpcional(f.cantidad) }
+}
+
+/** Una foto sugerida con otra forma (o con una dirección de afuera) se descarta: el alta sigue sin sugerencia. */
+function mapearFotoSugerida(v: unknown): FotoSugerida | null {
+  if (typeof v !== 'object' || v === null) return null
+  const f = v as Record<string, unknown>
+  const ruta = typeof f.url === 'string' ? RUTA_FOTO_SUGERIDA.exec(f.url) : null
+  if (ruta === null || typeof f.fuente !== 'string' || f.fuente === '') return null
+  const enlace = textoOpcional(f.enlace)
+  return {
+    url: ruta[0],
+    codigo: ruta[1],
+    fuente: f.fuente,
+    licencia: textoOpcional(f.licencia),
+    enlace: enlaceSeguro(enlace),
+  }
+}
+
+/** Atribución de una foto guardada (`foto_atribucion` del producto, `atribucion` de «Usar esta foto»); null si no hay. */
+export function mapearAtribucion(v: unknown): AtribucionFoto | null {
+  if (typeof v !== 'object' || v === null) return null
+  const a = v as Record<string, unknown>
+  if (typeof a.fuente !== 'string' || a.fuente === '') return null
+  return { fuente: a.fuente, licencia: textoOpcional(a.licencia), enlace: enlaceSeguro(a.enlace) }
+}
+
+/** Un enlace se muestra solo si es https; cualquier otra cosa queda en ''. */
+export function enlaceSeguro(v: unknown): string {
+  if (typeof v !== 'string' || !v.startsWith('https://')) return ''
+  try {
+    return new URL(v).protocol === 'https:' ? v : ''
+  } catch {
+    return ''
+  }
+}
+
 function mapear(v: unknown): ResultadoEAN {
   if (typeof v !== 'object' || v === null) throw invalido()
   const o = v as Record<string, unknown>
@@ -98,13 +217,25 @@ function mapear(v: unknown): ResultadoEAN {
     marca: texto(o.marca),
     cantidad: texto(o.cantidad),
     fuente: texto(o.fuente),
+    fuentes: mapearFuentes(o.fuentes, texto(o.fuente), o),
+    fotoSugerida: estado === 'encontrado' ? mapearFotoSugerida(o.foto_sugerida) : null,
     desdeCache: o.desde_cache === true,
     productoId: typeof id === 'number' ? id : null,
   }
 }
 
 function sinConexion(): ResultadoEAN {
-  return { estado: 'sin_conexion', nombre: '', marca: '', cantidad: '', fuente: '', desdeCache: false, productoId: null }
+  return {
+    estado: 'sin_conexion',
+    nombre: '',
+    marca: '',
+    cantidad: '',
+    fuente: '',
+    fuentes: { nombre: '', marca: '', cantidad: '' },
+    fotoSugerida: null,
+    desdeCache: false,
+    productoId: null,
+  }
 }
 
 export function crearClienteEAN(api: Api): ClienteEAN {

@@ -330,9 +330,10 @@ type ImpresoraEtiquetas interface {
 	ImprimirImagen(ctx context.Context, m *raster.Mapa) error
 }
 
-// ConsultorEAN es el puerto de la API de códigos de barras (RF-12): Open Food
-// Facts o el falso. Consultar devuelve dominio.ErrEANNoEncontrado o
-// dominio.ErrEANSinConexion; Fuente es el nombre que queda en CACHE_EAN.
+// ConsultorEAN es el puerto de una fuente de códigos de barras (RF-12, ADR
+// 0080): Open Food Facts, Precios Claros o el falso. Consultar devuelve
+// dominio.ErrEANNoEncontrado o dominio.ErrEANSinConexion; Fuente es el nombre
+// que queda en CACHE_EAN. El servicio las recorre en orden (ConsultarEAN).
 type ConsultorEAN interface {
 	Consultar(ctx context.Context, ean string) (dominio.ResultadoEAN, error)
 	Fuente() string
@@ -345,7 +346,13 @@ type Servicio struct {
 	reloj  reloj.Reloj
 	aud    *auditoria.Servicio
 	cfgImp dominio.ConfigImportador
-	ean    ConsultorEAN // nil = sin consulta (sin_conexion)
+	// RF-12, ADR 0080: fuentes de códigos en orden (vacío = sin consulta), cuáles están prendidas y la foto sugerida.
+	fuentesEAN        []ConsultorEAN
+	fuenteEANPrendida func(fuente string) bool
+	plazoCadenaEAN    time.Duration      // 0 = dominio.PlazoCadenaEAN
+	fotosEAN          DescargadorFotoEAN // nil = sin foto sugerida
+	muFotoEAN         sync.Mutex         // última foto sugerida bajada (miniatura y «Usar esta foto»)
+	ultimaFotoEAN     fotoEANBajada
 
 	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
 	// aumento por % y costo + margen.
@@ -388,10 +395,6 @@ func (s *Servicio) FijarAlertaCosto(pb dinero.PuntosBasicos) { s.alertaCostoPB =
 // FijarImpresoraEtiquetas fija el adaptador de impresión de etiquetas (RF-15).
 // Se llama al armar.
 func (s *Servicio) FijarImpresoraEtiquetas(i ImpresoraEtiquetas) { s.impEtiq = i }
-
-// FijarConsultorEAN fija el adaptador de la API de códigos (RF-12). Se llama
-// al armar, antes de atender pedidos.
-func (s *Servicio) FijarConsultorEAN(c ConsultorEAN) { s.ean = c }
 
 // Nuevo arma el servicio con configuración de importador por defecto. La auditoría tiene que aceptar Acciones().
 func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {

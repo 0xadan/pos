@@ -2,7 +2,16 @@
 // deshabilitados, qué línea va debajo) y los avisos de error.
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
-import { avisoDeErrorFoto, efectoError, partirAviso, estadoTarjetaFoto, subirFotoDiferida, type EntradaTarjetaFoto } from './fotoProducto'
+import {
+  avisoDeErrorFoto,
+  efectoError,
+  partirAviso,
+  estadoTarjetaFoto,
+  ofrecerFotoSugerida,
+  subirFotoDiferida,
+  usarFotoSugeridaDiferida,
+  type EntradaTarjetaFoto,
+} from './fotoProducto'
 
 const FOTO = '/api/productos/12/foto?v=ab12'
 const base: EntradaTarjetaFoto = { fotoUrl: FOTO, esDueno: true, esperando: false, sinFondo: false, tope: false }
@@ -131,5 +140,49 @@ describe('subirFotoDiferida', () => {
     const r = await subirFotoDiferida({ subir }, 9, new Blob(['x']))
     expect(r.fotoUrl).toBeNull()
     expect(r.aviso).toEqual({ tono: 'error', texto: 'El producto se guardó, pero la foto no. La foto no sirve.' })
+  })
+})
+
+// T-DIS-22 (RF-12, propuesta 0062, ADR 0080): foto que sugiere una fuente de códigos.
+describe('usarFotoSugeridaDiferida (RF-12)', () => {
+  const atribucion = { fuente: 'openfoodfacts', licencia: 'CC BY-SA 3.0', enlace: 'https://ficha.example/product/7790000000010' }
+  it('pide la foto sugerida con el código del producto recién creado y devuelve su ruta y su atribución', async () => {
+    const usarSugerida = vi.fn(async () => ({ fotoUrl: '/api/productos/9/foto?v=ab12', formato: 'jpeg', ancho: 400, alto: 300, atribucion }))
+    const r = await usarFotoSugeridaDiferida({ usarSugerida }, 9, '7790000000010')
+    expect(usarSugerida).toHaveBeenCalledWith(9, '7790000000010')
+    expect(r).toEqual({ fotoUrl: '/api/productos/9/foto?v=ab12', atribucion, aviso: null })
+  })
+  it('si la fuente no responde, el producto queda creado y se avisa', async () => {
+    const usarSugerida = vi.fn(async () => {
+      throw new ErrorApi('foto_sugerida_no_disponible', 'No se pudo traer la foto sugerida. Probá de nuevo o subí una foto.', 502)
+    })
+    const r = await usarFotoSugeridaDiferida({ usarSugerida }, 9, '7790000000010')
+    expect(r.fotoUrl).toBeNull()
+    expect(r.atribucion).toBeNull()
+    expect(r.aviso).toEqual({
+      tono: 'error',
+      texto: 'El producto se guardó, pero la foto no. No se pudo traer la foto sugerida. Probá de nuevo o subí una foto.',
+    })
+  })
+  it('el Cajero vedado (403) también deja el producto creado', async () => {
+    const usarSugerida = vi.fn(async () => {
+      throw new ErrorApi('sin_permiso', 'Esto lo puede hacer solo el Dueño.', 403)
+    })
+    const r = await usarFotoSugeridaDiferida({ usarSugerida }, 9, '7790000000010')
+    expect(r.aviso?.texto).toBe('El producto se guardó, pero la foto no. Esto lo puede hacer solo el Dueño.')
+  })
+})
+
+describe('ofrecerFotoSugerida (RF-12)', () => {
+  const base = { haySugerida: true, esDueno: true, elegida: false, rota: false, esperando: false }
+  it('se ofrece al Dueño cuando hay sugerencia', () => {
+    expect(ofrecerFotoSugerida(base)).toBe(true)
+  })
+  it('no se ofrece al Cajero, sin sugerencia, ya elegida, con la miniatura rota ni mientras se sube otra', () => {
+    expect(ofrecerFotoSugerida({ ...base, esDueno: false })).toBe(false)
+    expect(ofrecerFotoSugerida({ ...base, haySugerida: false })).toBe(false)
+    expect(ofrecerFotoSugerida({ ...base, elegida: true })).toBe(false)
+    expect(ofrecerFotoSugerida({ ...base, rota: true })).toBe(false)
+    expect(ofrecerFotoSugerida({ ...base, esperando: true })).toBe(false)
   })
 })

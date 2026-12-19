@@ -135,3 +135,41 @@ describe('fotosApi: copiarComoDataURL (el «Antes» del modal)', () => {
     expect(fOk).not.toHaveBeenCalled()
   })
 })
+
+// T-DIS-22 (RF-12, propuesta 0062, ADR 0080): «Usar esta foto» manda solo el código; la foto la baja el backend.
+describe('fotosApi: usar la foto sugerida (RF-12)', () => {
+  const ATRIBUCION = { fuente: 'openfoodfacts', licencia: 'CC BY-SA 3.0', enlace: 'https://ficha.example/product/7790000000010' }
+
+  it('POST /api/productos/{id}/foto/sugerida con el código y mapea la foto y su atribución', async () => {
+    const f = fetchFalso(resp(200, { ...OK, atribucion: ATRIBUCION }))
+    expect(await cliente(f).usarSugerida(12, '7790000000010')).toEqual({ ...FOTO, atribucion: ATRIBUCION })
+    const [url, init] = f.mock.calls[0]
+    expect(String(url)).toBe('/api/productos/12/foto/sugerida')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ codigo: '7790000000010' })
+  })
+
+  it('nunca manda una dirección: lo que no es un código de barras no sale', async () => {
+    const f = fetchFalso()
+    for (const codigo of ['https://imagenes.example/a.jpg', '', '123', '779000000001a', '7790000000010/../x']) {
+      await expect(cliente(f).usarSugerida(12, codigo)).rejects.toMatchObject({ codigo: 'datos_invalidos' })
+    }
+    await expect(cliente(f).usarSugerida(0, '7790000000010')).rejects.toBeInstanceOf(ErrorApi)
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  it('una atribución con otra forma queda en null y un enlace que no es https se descarta', async () => {
+    const f = fetchFalso(resp(200, OK), resp(200, { ...OK, atribucion: { ...ATRIBUCION, enlace: 'javascript:alert(1)' } }))
+    expect((await cliente(f).usarSugerida(12, '7790000000010')).atribucion).toBeNull()
+    expect((await cliente(f).usarSugerida(12, '7790000000010')).atribucion).toEqual({ ...ATRIBUCION, enlace: '' })
+  })
+
+  it('los errores del contrato llegan como ErrorApi (502 de la fuente, 403 del Cajero)', async () => {
+    const f = fetchFalso(
+      resp(502, { error: { codigo: 'foto_sugerida_no_disponible', mensaje: 'No se pudo traer la foto sugerida. Probá de nuevo o subí una foto.' } }),
+      resp(403, { error: { codigo: 'sin_permiso', mensaje: 'Esto lo puede hacer solo el Dueño.' } }),
+    )
+    await expect(cliente(f).usarSugerida(12, '7790000000010')).rejects.toMatchObject({ codigo: 'foto_sugerida_no_disponible', estado: 502 })
+    await expect(cliente(f).usarSugerida(12, '7790000000010')).rejects.toMatchObject({ codigo: 'sin_permiso', estado: 403 })
+  })
+})

@@ -28,7 +28,7 @@ var _ servicio.ConsultorEAN = (*openfoodfacts.Cliente)(nil)
 const (
 	eanGalletitas  = "7790000000010" // testdata/producto-encontrado.json
 	eanInexistente = "7790000000997" // testdata/producto-no-encontrado.json
-	camposPedidos  = "code,product_name,product_name_es,brands,quantity"
+	camposPedidos  = "code,product_type,product_name,product_name_es,brands,quantity,image_front_url,selected_images"
 )
 
 var inicio = time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
@@ -111,7 +111,7 @@ func TestClienteOFF_Constantes(t *testing.T) {
 }
 
 // RF-12 CP-13: el fixture de 01b → encontrado con nombre, nombre en
-// español, marca y cantidad. Solo viaja el EAN: ruta v2, fields mínimos,
+// español, marca y cantidad. Solo viaja el EAN: ruta v3, fields mínimos,
 // GET sin cuerpo, User-Agent genérico sin contacto ni datos del comercio.
 func TestClienteOFF_Encontrado_CP13(t *testing.T) {
 	srv := nuevoServidor(t, responder(200, fixture(t, "producto-encontrado.json")))
@@ -134,12 +134,13 @@ func TestClienteOFF_Encontrado_CP13(t *testing.T) {
 	if r.Method != http.MethodGet {
 		t.Errorf("método %s; quiero GET", r.Method)
 	}
-	if r.URL.Path != "/api/v2/product/"+eanGalletitas+".json" {
-		t.Errorf("ruta %q; quiero /api/v2/product/%s.json", r.URL.Path, eanGalletitas)
+	// T-DIS-22 (ADR 0080): pedido universal de la v3; en la dirección solo viaja el EAN.
+	if r.URL.Path != "/api/v3/product/"+eanGalletitas {
+		t.Errorf("ruta %q; quiero /api/v3/product/%s", r.URL.Path, eanGalletitas)
 	}
 	q := r.URL.Query()
-	if len(q) != 1 || q.Get("fields") != camposPedidos {
-		t.Errorf("query %q; quiero solo fields=%s", r.URL.RawQuery, camposPedidos)
+	if len(q) != 2 || q.Get("fields") != camposPedidos || q.Get("product_type") != "all" {
+		t.Errorf("query %q; quiero solo product_type=all y fields=%s", r.URL.RawQuery, camposPedidos)
 	}
 	if ua := r.Header.Get("User-Agent"); ua != "POS-Almacen/1.2.3" {
 		t.Errorf("User-Agent %q; quiero POS-Almacen/1.2.3 (sin contacto)", ua)

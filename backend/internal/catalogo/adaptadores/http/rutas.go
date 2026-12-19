@@ -78,6 +78,8 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/foto", m.subirFoto)
 		mux.HandleFunc("GET /api/productos/{id}/foto", m.verFoto)
 		mux.HandleFunc("DELETE /api/productos/{id}/foto", m.quitarFoto)
+		// T-DIS-22: foto sugerida por una fuente de códigos (RF-12, ADR 0080). Solo el Dueño.
+		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida", m.usarFotoSugerida)
 
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
 		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)
@@ -109,6 +111,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		// T-PC1-20: consulta de la API de códigos para el alta (RF-12).
 		mux.HandleFunc("GET /api/catalogo/ean/{codigo}", m.consultarEAN)
+		mux.HandleFunc("GET /api/catalogo/ean/{codigo}/foto-sugerida", m.verFotoSugerida)
 		// T-PC1-20: aumento masivo, precio sugerido y cola de etiquetas (RF-13, RF-15, RF-40).
 		mux.HandleFunc("POST /api/catalogo/aumento/previsualizar", m.previsualizarAumento)
 		mux.HandleFunc("POST /api/catalogo/aumento", m.aplicarAumento)

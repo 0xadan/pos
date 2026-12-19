@@ -16,6 +16,13 @@ const (
 	EANSinConexion  = "7790000000508"
 )
 
+// Foto y ficha del producto fijo del falso. El dominio .invalid no existe
+// (RFC 2606): nada sale a la red, la foto la arma DescargadorFoto.
+const (
+	FotoEncontrado  = "https://fotos.falso.invalid/" + EANEncontrado + ".png"
+	FichaEncontrado = "https://fichas.falso.invalid/producto/" + EANEncontrado
+)
+
 // Modo del falso.
 type Modo int
 
@@ -40,7 +47,7 @@ type ConsultorEAN struct {
 func NuevoConsultorEAN(m Modo) *ConsultorEAN {
 	return &ConsultorEAN{modo: m, mapa: map[string]dominio.ResultadoEAN{
 		EANEncontrado: {Codigo: EANEncontrado, Nombre: "Galletitas de agua", NombreES: "Galletitas de agua",
-			Marca: "Marca Ejemplo", Cantidad: "300 g"},
+			Marca: "Marca Ejemplo", Cantidad: "300 g", FotoURL: FotoEncontrado, FichaURL: FichaEncontrado},
 	}}
 }
 

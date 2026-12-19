@@ -80,6 +80,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"stock_control_global": flags.AplicaInstante,
 		// T-PC6-05: días para marcar un precio como desactualizado (RF-45, RN-21).
 		"precio_desactualizado_dias": flags.AplicaInstante,
+		// T-DIS-22: fuentes de códigos de barras del alta (RF-12, ADR 0080), con PIN y sin reinicio.
+		"fuentes_codigos": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

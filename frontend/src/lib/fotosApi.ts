@@ -1,8 +1,10 @@
-// Cliente de las fotos del producto (RF-56, T-PC5-04): subir (cuerpo crudo), quitar fondo con la IA, quitar la foto y
+// Cliente de las fotos del producto (RF-56, T-PC5-04): subir (cuerpo crudo), usar la foto que sugiere una fuente de
+// códigos (RF-12, T-DIS-22: la baja el backend a partir del código, nunca se le pasa una dirección), quitar fondo con la IA, quitar la foto y
 // copiar la actual como data: (el «Antes» del modal: la CSP solo deja 'self' y data: en <img>, y GET …/foto ignora
 // ?v=, así que se copia antes de pedir el cambio). Sin reintentos: el backend decide y sus errores llegan como ErrorApi.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { fotoUrlPropia } from './fotoUrl'
+import { mapearAtribucion, type AtribucionFoto } from './ean'
 
 export interface FotoGuardada {
   fotoUrl: string
@@ -11,8 +13,14 @@ export interface FotoGuardada {
   alto: number
 }
 
+export interface FotoSugeridaGuardada extends FotoGuardada {
+  atribucion: AtribucionFoto | null
+}
+
 export interface ClienteFotos {
   subir(id: number, foto: Blob): Promise<FotoGuardada>
+  /** «Usar esta foto» (solo el Dueño): el backend baja la foto sugerida del código y la deja como foto del producto. */
+  usarSugerida(id: number, codigo: string): Promise<FotoSugeridaGuardada>
   quitarFondo(id: number): Promise<FotoGuardada>
   quitar(id: number): Promise<void>
   /** La foto como `data:` (null si no se pudo leer o la ruta no es propia). */
@@ -51,6 +59,13 @@ export function crearClienteFotos(api: Api, buscar: typeof fetch = (...a) => glo
     async subir(id, foto) {
       exigirId(id)
       return mapear(await api.pedir<unknown>('POST', `/api/productos/${id}/foto`, foto))
+    },
+
+    async usarSugerida(id, codigo) {
+      exigirId(id)
+      if (!/^[0-9]{8,14}$/.test(codigo)) throw new ErrorApi('datos_invalidos', 'Ese código no es válido.', 0)
+      const r = await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida`, { codigo })
+      return { ...mapear(r), atribucion: mapearAtribucion((r as Record<string, unknown>).atribucion) }
     },
 
     async quitarFondo(id) {

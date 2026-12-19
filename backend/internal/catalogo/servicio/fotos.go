@@ -47,21 +47,23 @@ func (s *Servicio) GuardarFoto(ctx context.Context, productoID int64, datos []by
 	if err != nil {
 		return FotoGuardada{}, err
 	}
-	return s.fijarFoto(ctx, productoID, v, nil)
+	return s.fijarFoto(ctx, productoID, v, nil, nil)
 }
 
 // ReemplazarFotoSi guarda la imagen solo si la foto vigente sigue siendo
-// anterior (quitar fondo, H4); si no, ErrFotoCambio.
+// anterior (quitar fondo, H4); si no, ErrFotoCambio. La imagen nueva sale de
+// la anterior: conserva su atribución (RF-12).
 func (s *Servicio) ReemplazarFotoSi(ctx context.Context, productoID int64, anterior string, imagen []byte) (FotoGuardada, error) {
 	v, err := dominio.ValidarFoto(imagen)
 	if err != nil {
 		return FotoGuardada{}, err
 	}
-	return s.fijarFoto(ctx, productoID, v, &anterior)
+	return s.fijarFoto(ctx, productoID, v, &anterior, s.atribucionDeFoto(ctx, anterior))
 }
 
-// fijarFoto escribe el archivo y hace el CAS. esperada nil = sin condición.
-func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, esperada *string) (FotoGuardada, error) {
+// fijarFoto escribe el archivo y hace el CAS. esperada nil = sin condición;
+// atrib nil = foto propia, sin atribución.
+func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, esperada *string, atrib *dominio.AtribucionFoto) (FotoGuardada, error) {
 	s.muFoto.Lock()
 	defer s.muFoto.Unlock()
 	p, err := s.repo.LeerProducto(ctx, s.base.Lector(), id)
@@ -78,6 +80,12 @@ func (s *Servicio) fijarFoto(ctx context.Context, id int64, v dominio.Foto, espe
 	if err := s.fotos.Escribir(ctx, nombre, v.Bytes); err != nil {
 		slog.Error("fotos: no se pudo escribir", "producto", id, "error", err)
 		return FotoGuardada{}, ErrFotoNoGuardada
+	}
+	if atrib != nil {
+		if err := s.guardarAtribucionFoto(ctx, nombre, *atrib); err != nil {
+			slog.Error("fotos: no se pudo escribir la atribución", "producto", id, "error", err)
+			return FotoGuardada{}, ErrFotoNoGuardada
+		}
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, err := s.repo.LeerProducto(ctx, tx, id)

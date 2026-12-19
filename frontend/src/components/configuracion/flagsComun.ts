@@ -34,6 +34,24 @@ export const NOMBRES: Record<string, string> = {
   cert_arca_alerta_dias: 'Aviso de vencimiento del certificado (días)',
   fiado_plazo_dias: 'Plazo de pago del fiado (días)',
   busqueda: 'Búsqueda tolerante',
+  fuentes_codigos: 'Códigos de barras',
+}
+
+/** Fuentes del alta por código (RF-12, ADR 0080), en el orden en que se consultan. */
+export const NOMBRES_FUENTES_CODIGOS = [
+  { clave: 'openfoodfacts', nombre: 'Open Food Facts' },
+  { clave: 'preciosclaros', nombre: 'Precios Claros' },
+] as const
+
+export type FuentesCodigos = Record<(typeof NOMBRES_FUENTES_CODIGOS)[number]['clave'], boolean>
+
+/** Atribución de los datos y las fotos del alta por código: va detrás del «?» de la tarjeta, no en el alta. */
+export const ATRIBUCION_FUENTES_CODIGOS = 'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.'
+
+/** Valor de `fuentes_codigos`; lo que falte (backend viejo) cuenta como prendido, igual que en el servidor. */
+export function fuentesCodigosDe(v: unknown): FuentesCodigos {
+  const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+  return { openfoodfacts: o.openfoodfacts !== false, preciosclaros: o.preciosclaros !== false }
 }
 
 /** Casilla de 24 px (boceto ConfigOpciones). */
@@ -49,7 +67,14 @@ export function textoSoloLectura(clave: string, valor: unknown): string {
 export const SOLO_LECTURA_POR_SECCION: Partial<Record<SeccionConfiguracion, readonly string[]>> = {
   balanza: ['balanza_serie_enabled', 'balanza_ean'],
   fiado: ['fiado_enabled', 'fiado_plazo_dias'],
-  'precios-y-stock': ['redondeo_precio_multiplo_centavos', 'precio_desactualizado_dias', 'stock_control_global', 'listas_precios_enabled', 'alerta_costo_pb'],
+  'precios-y-stock': [
+    'redondeo_precio_multiplo_centavos',
+    'precio_desactualizado_dias',
+    'stock_control_global',
+    'listas_precios_enabled',
+    'alerta_costo_pb',
+    'fuentes_codigos',
+  ],
   'cuentas-de-cobro': [
     'mp_integracion_enabled',
     'mp_qr_vencimiento',
