@@ -1,5 +1,5 @@
-// T-PC6-18, plan de pantalla (tanda 1), RF-16: «Contenido neto (opcional)» en la ficha del producto, de punta a punta
-// con el backend real. Producto propio (nombre al azar). Carga 400 g y reaparece; 2.250 ml con la ayuda «por litro»;
+// T-PC6-18, plan de pantalla (tanda 1), RF-16: «Contenido neto» en la ficha del producto, de punta a punta
+// con el backend real. Producto propio (nombre al azar). Carga 400 g y reaparece; 2.250 ml;
 // vacío manda null/null; el 400 del contrato queda en el campo; pasar a pesable lo oculta y lo vacía.
 import { expect, test, type Page } from '@playwright/test'
 import { abrirEmparejada, asegurarProducto } from './ayudas'
@@ -31,12 +31,13 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
-// RF-16: 400 g se guarda, reaparece y la ayuda dice «por kilo».
+// RF-16: 400 g se guarda y reaparece.
 test('contenido neto: 400 g se guarda y reaparece', async ({ page }) => {
   await entrar(page)
-  await expect(page.getByText('Contenido neto (opcional)')).toBeVisible()
-  await expect(unidad(page)).toHaveValue('G')
-  await expect(page.getByText('Para el precio por kilo del cartel.')).toBeVisible()
+  // T-DIS-21: el rótulo es «Contenido neto» y no hay frase de ayuda fija; la unidad se elige entre g y ml.
+  await expect(page.getByLabel('Contenido neto', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Unidad del contenido neto')).toHaveValue('G')
+  await expect(unidad(page).locator('option')).toHaveText(['g', 'ml'])
   await campo(page).fill('400')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
@@ -46,11 +47,11 @@ test('contenido neto: 400 g se guarda y reaparece', async ({ page }) => {
   await expect(unidad(page)).toHaveValue('G')
 })
 
-// RF-16: 2.250 ml con «por litro».
-test('contenido neto: 2.250 ml con la ayuda por litro', async ({ page }) => {
+// RF-16: 2.250 ml.
+test('contenido neto: 2.250 ml se guarda y reaparece', async ({ page }) => {
   await entrar(page)
   await unidad(page).selectOption('ML')
-  await expect(page.getByText('Para el precio por litro del cartel.')).toBeVisible()
+  await expect(unidad(page)).toHaveValue('ML')
   await campo(page).fill('2.250')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()

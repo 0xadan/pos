@@ -269,6 +269,13 @@ test.describe('gestión, carril A: Productos', () => {
   test('«Etiquetas · N» lleva a «Etiquetas y carteles» con la cola y el contador', async ({ page }) => {
     await abrirEmparejada(page)
     const id = await asegurarProducto(page, YERBA)
+    // La cola guarda una sola etiqueta pendiente por producto y no le cambia el motivo: se descarta la que dejó el
+    // alta («Producto nuevo») para que la agregada a mano sea la del caso. Antes la sacaba «Imprimir etiqueta» de la
+    // ficha, que desde T-DIS-21 ya no imprime sola.
+    const previas = (await (await page.request.get('/api/etiquetas?estado=PENDIENTE')).json()) as Array<{ id: number; producto_id: number }>
+    for (const e of previas.filter((x) => x.producto_id === id)) {
+      expect((await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })).status()).toBeLessThan(300)
+    }
     expect((await page.request.post('/api/etiquetas', { headers: { Origin: ORIGEN }, data: { producto_id: id } })).status()).toBeLessThan(300)
     const pendientes = ((await (await page.request.get('/api/etiquetas?estado=PENDIENTE')).json()) as unknown[]).length
     await irAProductos(page)

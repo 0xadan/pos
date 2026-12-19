@@ -1,7 +1,7 @@
 // Productos y etiquetas (T-PC1-20, tanda D). CP-13 de punta a punta con el
 // consultor EAN falso (POS_EAN=falso en servidor.sh): en #/productos y en
 // «Crear producto ahora» de la caja, un EAN encontrado completa nombre y marca
-// y deja el foco en costo; «sin conexión» deja los campos vacíos y se guarda
+// y deja el foco en costo (caja) o en el precio de venta (#/productos, T-DIS-21); «sin conexión» deja los campos vacíos y se guarda
 // igual. Aumento +10% a Bebidas con vista previa, historial y cola. Alt+E en
 // la caja lleva a «Etiquetas y carteles» (T-DIS-18: el modal pasó a la pantalla; sus flujos están en
 // etiquetas-y-carteles.spec.ts); con el cobro abierto no navega. Enlace a
@@ -205,9 +205,11 @@ test('caja: Crear producto ahora no mueve el foco fuera de Precio y avisa si el 
 })
 
 // CP-13 RF-12 @PC-1 HU-06: en #/productos el lector carga el EAN, se
-// completan nombre y marca, el foco queda en costo, el
-// precio se escribe a mano y se guarda con ese código.
-test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en costo, precio a mano y guardar', async ({ page }) => {
+// completan nombre y marca y el foco queda en lo que falta cargar («costo y
+// precio», CP-13): desde T-DIS-21 el precio de venta va primero y ahí cae el
+// foco; el costo se carga en «Calcular desde el costo». El precio se escribe
+// a mano y se guarda con ese código.
+test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en precio, costo y precio a mano y guardar', async ({ page }) => {
   await abrirEmparejada(page)
   await irAProductos(page)
   await nuevoProducto(page)
@@ -217,8 +219,10 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en cos
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(NOMBRE_OFF)
   await expect(page.getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
   const costo = page.getByLabel('Costo', { exact: true })
-  await expect(costo).toBeFocused()
-  await expect(page.getByLabel('Precio de venta', { exact: true })).toHaveValue('')
+  const precio = page.getByLabel('Precio de venta', { exact: true })
+  await expect(precio).toBeFocused()
+  await expect(precio).toHaveValue('')
+  await expect(costo).toBeVisible()
 
   await costo.fill('500')
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
