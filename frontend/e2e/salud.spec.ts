@@ -156,6 +156,14 @@ const AVISO_NO_SUBIDO = { codigo: 'BACKUP_NO_SUBIDO', nivel: 'advertencia', text
 const AVISO_PENDIENTE = { codigo: 'PENDIENTE_CAE', nivel: 'advertencia', texto: 'Hay 3 facturas trabadas hace más de 24 h.', datos: {} }
 const banda = (page: Page) => page.getByTestId('aviso-salud')
 
+// En la suite de a una (CI), un cobro QR de una spec anterior puede quedar «sin confirmar» y su aviso llega por
+// WebSocket en medio de estas pruebas: tiene prioridad sobre la banda de salud y la tapa. Se descarta con «Entendido».
+test.beforeEach(async ({ page }) => {
+  await page.addLocatorHandler(page.getByRole('alert').filter({ hasText: 'No pudimos confirmar el cobro QR' }), async (aviso) => {
+    await aviso.getByRole('button', { name: 'Entendido' }).click()
+  })
+})
+
 async function abrirTurnoConF(page: Page): Promise<void> {
   await tecla(page, 'f')
   const apertura = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })

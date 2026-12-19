@@ -51,7 +51,7 @@ jobs:
   e2e:
     name: make test-e2e
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -68,7 +68,10 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: make frontend-deps
       - run: cd frontend && pnpm exec playwright install --with-deps chromium
+      # De a una, la suite ya pasa los 30 min del tope por defecto: en CI el tope es de 45 (POS_E2E_TOPE_MIN).
       - run: make test-e2e
+        env:
+          POS_E2E_TOPE_MIN: 45
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
