@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | `make test`, `make lint` y la e2e de las specs editadas (las corre el coordinador) |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (pedido del Dueño, sin parada de plan ni de diseño) |
 | Etapa | DIS |
 | Modo | completo (backend chico + pantalla de producto) |

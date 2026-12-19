@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Correr `make test`, `make lint` y las e2e afectadas (`e2e/productos-busqueda-caja.spec.ts`, `e2e/gestion-diseno-a.spec.ts`); anotar en `CHANGELOG.md` |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (el Dueño aprobó la tarea) |
 | Etapa | DIS |
 | Modo | completo (backend chico + frontend, zona `pantalla-gestion`) |

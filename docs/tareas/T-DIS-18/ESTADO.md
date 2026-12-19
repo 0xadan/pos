@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Correr `make test`, `make lint` y las e2e afectadas (`e2e/etiquetas-y-carteles.spec.ts` nueva y las editadas) |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuesta 0061, decisión del Dueño) |
 | Etapa | DIS |
 | Modo | frontend |

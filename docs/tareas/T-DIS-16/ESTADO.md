@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Suites completas (`make test`, `make lint`, `make test-e2e` con `e2e/configuracion-asistente.spec.ts`, sin correr) y revisión F4 (seguridad, caja, alcance) |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (el Dueño la aprobó al sumarla al plan: «Asistente no puedo configurar»; sin parada de plan ni de diseño) |
 | Etapa | DIS |
 | Modo | frontend + pruebas de backend; riesgo alto (secretos) |

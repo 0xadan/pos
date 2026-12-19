@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Suites completas y e2e (las corre el Dueño); `git merge main` y resolver conflictos |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (el Dueño aprobó la tarea) |
 | Etapa | DIS |
 | Modo | frontend, zona `pantalla-gestion` |

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Verificación final del Dueño: `make test`, `make lint` y las e2e afectadas (`productos-etiquetas`, `carteles-modelos` nueva; regresión: `carteles`, `carteles-cola`, `carteles-raster`, `etiquetas-modelos`) |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuesta 0060 aprobada por el Dueño, 2026-12-18; sin parada de plan ni de diseño) |
 | Etapa | DIS |
 | Modo | completo (backend + pantalla, piezas y guía Almacén existentes) |

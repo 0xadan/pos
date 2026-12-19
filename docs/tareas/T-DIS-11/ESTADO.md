@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Suites completas (`make test`, `make lint`) y e2e de las specs afectadas, las corre el orquestador |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuesta 0059 aprobada, documento maestro v3.15) |
 | Etapa | DIS |
 | Modo | frontend, estilo Almacén |

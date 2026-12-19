@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Integrar con las otras tareas, `make test`, `make lint`, e2e de las specs afectadas y pasar `CajaPC.svelte` (línea del Asistente) a `asistente-e-ia` |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuestas 0057 y 0056, punto 2, aprobadas por el Dueño) |
 | Etapa | DIS |
 | Modo | frontend, zona `pantalla-gestion` |

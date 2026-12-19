@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 hecha, falta verificación final |
-| Próximo paso | Verificación final (suites completas y e2e de las specs afectadas) y revisión de pagos y caja (zona cobro) |
+| Fase actual | cerrada (2026-12-18) |
+| Próximo paso | — |
 | Plan aprobado | sí (propuestas 0058 y 0056 punto 3, aprobadas por el Dueño) |
 | Etapa | DIS |
 | Modo | frontend, zona `pantalla-gestion` y `cobro` (parte D, riesgo alto) |

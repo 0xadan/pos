@@ -1,6 +1,6 @@
 # Propuesta 0061 — Pantalla «Etiquetas y carteles» y ayudas detrás del «?» (sección 11)
 
-- Estado: aprobada (Dueño, 2026-12-18, sobre los bocetos de `../pos-rediseno/mejora-interfaz-3/` 03 a 06: «apruebo todas»)
+- Estado: aprobada y aplicada (Dueño, 2026-12-18, v3.17; sobre los bocetos de `../pos-rediseno/mejora-interfaz-3/` 03 a 06: «apruebo todas»)
 - Detectada en: pedido del Dueño (2026-12-18: «siento que hay varias pantallas… mucha redundancia», «mucho texto de explicaciones»)
 - Secciones del documento maestro: 11 (pantallas), RF-15, RF-16
 
