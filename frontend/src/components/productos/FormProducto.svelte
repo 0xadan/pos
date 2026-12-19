@@ -1,47 +1,28 @@
 <script lang="ts">
-  // Alta y edición de producto (RF-12, RF-40, CP-13). T-DIS-06 carril A: como el lienzo ProductoFicha y los
-  // bocetos ProductoAlta y ProductoFichaPesable. Variante 'pagina' (#/productos/<id> y #/productos/nuevo): h1
-  // con el nombre y miga «Productos › Ficha», «Volver a la lista», «Imprimir etiqueta» y «Guardar» en la cabecera,
-  // formulario a la izquierda e historial de 300 px a la derecha; códigos como chips; «Dar de baja» al pie.
-  // Variante 'modal' (Cargar compra, boceto CompraNuevoProducto; relevamiento completo 68): el modal entero con un
-  // solo título, formulario plano en filas de tres (código y nombre; marca, categoría y proveedor; referencia y
-  // tipo; costo, precio y «Calcular…»), la ✕ «Volver a la compra» y el pie «Guardar» siempre visible.
-  // Rubro fijo por la categoría (2.7) y tipo en un segmentado de tres (2.10). En el alta, el código
-  // de barras (tipeado o leído con el lector) consulta el EAN con Enter:
-  // rellena solo los campos vacíos, atribuye a Open Food Facts si el dato vino
-  // de ahí y deja el foco en costo. Sin conexión, aviso suave y se guarda
-  // igual. «Calcular» pide el precio sugerido al backend (costo + margen,
-  // redondeado hacia arriba al múltiplo) con el «Margen %» de al lado, que arranca
-  // con el de la categoría y se puede cambiar (T-DIS-13). Plan T-PC1-20, tanda C.
-  // «Sumar impuestos» se despliega dentro del formulario, debajo del costo (T-DIS-13).
+  // Alta y edición de producto (RF-12, RF-40, CP-13). T-DIS-21: el bloque de precio es la forma B (precio de venta
+  // arriba y solo; «Calcular desde el costo» en un renglón: BloquePrecioProducto), todos los campos a la vista y, en la
+  // página, la columna derecha con Foto (RF-56; en el alta la foto elegida espera en memoria y se sube justo después de
+  // crear el producto) e Historial de precios. Variante 'pagina' (#/productos/<id> y #/productos/nuevo): cabecera con
+  // «Volver a la lista», «Imprimir etiqueta» (abre «Etiquetas y carteles» con el producto tildado) y «Guardar» fijo
+  // arriba; «Dar de baja» al pie. Variante 'modal' (Cargar compra): el mismo bloque de precio, sin foto ni historial.
+  // En el alta, el código de barras (tipeado o leído con el lector) consulta el EAN con Enter: rellena solo los campos
+  // vacíos, atribuye a Open Food Facts si el dato vino de ahí y deja el foco en el precio. Sin conexión, aviso suave y
+  // se guarda igual. Lo que se guarda no cambió: el costo final en costo_centavos y el precio tal cual (RF-40).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { centavosAEntrada } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
+  import { crearClienteFotos } from '../../lib/fotosApi'
   import {
     CAMPOS_VACIOS,
     MENSAJE_CONTENIDO_INVALIDO,
     camposDesdeProducto,
-    centavosDeCampo,
     datosDesdeCampos,
-    margenInicialDeCategoria,
-    pedidoSugerencia,
     puedeSumarImpuestos,
-    textoSugerencia,
     type CamposProducto,
   } from '../../lib/formProducto'
-  import {
-    crearClienteCostoImpuestos,
-    estadoInicial,
-    textoDesglose,
-    type EstadoCosto,
-    type LineaCosto,
-    type PreferenciaImpuestos,
-    type ResultadoCosto,
-  } from '../../lib/costoImpuestos'
   import type { Categoria, ClienteProductos, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
-  import { crearClienteProveedores, type Proveedor } from '../../lib/proveedores'
+  import type { Proveedor } from '../../lib/proveedores'
   import { rubroDeCategoria } from '../../lib/productosVista'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
@@ -53,11 +34,12 @@
   import CodigosProducto from './CodigosProducto.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import BloqueCostoImpuestos, { type CostoCalculado } from '../costo/BloqueCostoImpuestos.svelte'
+  import { pedirEtiquetasDeProductos } from '../../stores/eleccionEtiquetas.svelte'
+  import BloquePrecioProducto from './BloquePrecioProducto.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
-  import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
+  import { partirAviso, subirFotoDiferida, type AvisoFoto } from '../../lib/fotoProducto'
   import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import FilaStock from './FilaStock.svelte'
@@ -70,7 +52,6 @@
     proveedores: Proveedor[]
     productosApi: ClienteProductos
     eanApi: ClienteEAN
-    etiquetasApi: ClienteEtiquetas
     alAbrir: (id: number) => void
     alCerrar: () => void
     /** Se llama al crear el producto; conCodigo es false si el código falló. */
@@ -82,8 +63,8 @@
     testid?: string
     /** Para mostrar el rubro fijo de la categoría. */
     rubros?: Rubro[]
-    /** La cola de etiquetas cambió (contador «Etiquetas · N»). */
-    alCambiarEtiquetas?: () => void
+    /** Lo siguen pasando las pantallas de Compras; la ficha ya no imprime desde acá (va a «Etiquetas y carteles»). */
+    etiquetasApi?: ClienteEtiquetas
   }
   let {
     productoId,
@@ -92,7 +73,6 @@
     proveedores,
     productosApi,
     eanApi,
-    etiquetasApi,
     alAbrir,
     alCerrar,
     alCrear,
@@ -100,7 +80,6 @@
     variante = 'modal',
     testid,
     rubros = [],
-    alCambiarEtiquetas,
   }: Props = $props()
 
   /** Campo de los modales de la caja: 56 alto, padding 0 18 + 2 nativos del input, radio 12, texto 20 (boceto CompraNuevoProducto). */
@@ -127,7 +106,6 @@
   /** Error del campo «Contenido neto» (RF-16): el del cliente o el 400 del contrato. */
   let errorContenido = $state<string | null>(null)
   let ok = $state<string | null>(null)
-  let sugerencia = $state<string | null>(null)
   let versionHistorial = $state(0)
   /** Aviso de la tarjeta «Foto» (RF-56): error o info, arriba de la ficha, con ✕. */
   let avisoFoto = $state<AvisoFoto | null>(null)
@@ -138,14 +116,16 @@
 
   let campoCodigo = $state<HTMLInputElement>()
   let campoNombre = $state<HTMLInputElement>()
-  let campoCosto = $state<HTMLInputElement>()
+  let bloque = $state<ReturnType<typeof BloquePrecioProducto>>()
+  /** Foto elegida en el alta: espera en memoria hasta crear el producto (RF-56). */
+  let fotoPendiente = $state<Blob | null>(null)
+  let vistaFotoPendiente = $state<string | null>(null)
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
 
   // RN-21: la ficha del Cajero (o sin cargar el operador) es de solo lectura y sin costos ni márgenes (POST/PUT exigen costo: no podría guardar).
   const soloLectura = $derived(variante === 'pagina' && operador.estado.rol !== 'DUENO')
   // El historial se pide solo con el Dueño ya cargado: al recargar en la ficha el rol todavía es null y el GET daría 403.
   const puedeVerHistorial = $derived(operador.estado.rol === 'DUENO')
-  const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
   const vistaStock = $derived(
     variante === 'pagina'
@@ -153,34 +133,9 @@
       : vistaFilaStock({ global: false, producto: null, categorias, duenoVerificado: false }),
   )
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
-  let imprimiendo = $state(false)
-  // RF-92 (RN-21): «Sumar impuestos» y los costos son solo del Dueño. El cálculo lo hace la API; el bloque que se
-  // despliega debajo del costo deja el costo final en el campo Costo y la ficha muestra el desglose hasta guardar.
-  const puedeSumar = $derived(puedeSumarImpuestos(operador.estado.rol))
-  const costoApi = crearClienteCostoImpuestos(api)
-  const proveedoresApi = crearClienteProveedores(api)
-  interface CostoAplicado {
-    costoCentavos: number
-    linea: LineaCosto
-    resultado: ResultadoCosto
-  }
-  let impuestosAbierto = $state(false)
-  let estadoCosto = $state<EstadoCosto>(estadoInicial({ preferencia: null, productoExistente: false }))
-  let notaCosto = $state<string | null>(null)
-  /** Proveedor con el que se armó el estado del bloque; undefined = todavía no se abrió. */
-  let proveedorDelEstado: number | null | undefined = undefined
-  let costoAplicado = $state<CostoAplicado | null>(null)
-  let fichasProveedor: Promise<Map<number, PreferenciaImpuestos>> | null = null
-  /** Renglón «Costo final: $1.200 + IVA 21 % ($252) + …» mientras el campo Costo siga siendo el que se calculó. */
-  const desgloseAplicado = $derived(
-    costoAplicado && costoCentavos === costoAplicado.costoCentavos ? textoDesglose(costoAplicado.linea, costoAplicado.resultado) : null,
-  )
-  // «Margen %» de «Calcular» (RF-40, T-DIS-13): arranca con el de la categoría elegida y se puede cambiar.
-  // Derivado escribible: al cambiar la categoría vuelve a su margen; lo tipeado vale hasta entonces.
-  let margenCalculo = $derived(margenInicialDeCategoria(campos.categoriaId, categorias))
-  const pedidoPrecio = $derived(pedidoSugerencia({ tipo: campos.tipo, costoCentavos, categoriaId: campos.categoriaId, margen: margenCalculo }))
-  const puedeSugerir = $derived(pedidoPrecio !== null && pedidoPrecio.ok)
-  const errorMargen = $derived(pedidoPrecio !== null && !pedidoPrecio.ok ? pedidoPrecio.error : null)
+  // RN-21: el costo, los impuestos y el margen son solo del Dueño; el cálculo lo hace la API (BloquePrecioProducto).
+  const verCosto = $derived(puedeSumarImpuestos(operador.estado.rol) && !soloLectura)
+  const fotos = crearClienteFotos(api)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -196,40 +151,6 @@
     } catch (e) {
       error = mensajeError(e)
     }
-  }
-
-  /** Preferencia de impuestos del proveedor elegido (una sola lectura por formulario); sin dato, null. */
-  async function preferenciaDe(proveedorId: number | null): Promise<PreferenciaImpuestos | null> {
-    if (proveedorId === null) return null
-    fichasProveedor ??= proveedoresApi.listarFichas(false).then(
-      (l) => new Map(l.map((f) => [f.id, { costoSinImpuestos: f.costoSinImpuestos, ivaPb: f.ivaPb, otrosImpuestosPb: f.otrosImpuestosPb }])),
-      () => new Map<number, PreferenciaImpuestos>(),
-    )
-    return (await fichasProveedor).get(proveedorId) ?? null
-  }
-
-  /** Despliega «Sumar impuestos»: la primera vez (o si cambió el proveedor sin precio tipeado) arranca como pasa los precios el proveedor. */
-  async function alternarImpuestos(): Promise<void> {
-    if (impuestosAbierto) {
-      impuestosAbierto = false
-      return
-    }
-    const prov = campos.proveedorId
-    if (proveedorDelEstado === undefined || (proveedorDelEstado !== prov && estadoCosto.neto.trim() === '')) {
-      const pref = await preferenciaDe(prov)
-      const p = proveedores.find((x) => x.id === prov)
-      // El costo cargado es el final (hueco 11): el precio del proveedor arranca vacío y, con un producto
-      // existente, en «Ya es el precio final».
-      estadoCosto = estadoInicial({ preferencia: pref, productoExistente: id !== null })
-      notaCosto = pref?.costoSinImpuestos && p ? `Así pasa los precios ${p.nombre}. Podés cambiarlo para este costo.` : null
-      proveedorDelEstado = prov
-    }
-    impuestosAbierto = true
-  }
-
-  function costoCalculado(c: CostoCalculado): void {
-    campos.costo = c.costoCampo
-    costoAplicado = { costoCentavos: c.costoCentavos, linea: c.linea, resultado: c.resultado }
   }
 
   async function consultarEAN(): Promise<void> {
@@ -253,7 +174,8 @@
         rel.aviso ??
         (r.estado === 'no_encontrado' && rel.rellenados.length === 0 ? 'No encontramos datos de ese código. Cargalos a mano.' : null)
       await tick()
-      ;(rel.foco === 'costo' ? campoCosto : campoNombre)?.focus()
+      if (rel.foco === 'costo') bloque?.enfocarPrecio()
+      else campoNombre?.focus()
     } catch (e) {
       if (mia === consulta) error = mensajeError(e)
     } finally {
@@ -271,21 +193,6 @@
     void consultarEAN()
   }
 
-  async function sugerirPrecio(): Promise<void> {
-    const p = pedidoPrecio
-    if (p === null || !p.ok) return
-    error = null
-    try {
-      const s = await productosApi.precioSugerido(p.costoCentavos, p.categoriaId, p.margenPb)
-      const texto = centavosAEntrada(s.precioCentavos)
-      if (campos.tipo === 'PESABLE') campos.precioKg = texto
-      else campos.precio = texto
-      sugerencia = textoSugerencia(s.margenPb, s.multiploCentavos)
-    } catch (e) {
-      error = mensajeError(e)
-    }
-  }
-
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     ev.stopPropagation()
@@ -293,13 +200,21 @@
     error = null
     errorContenido = null
     ok = null
-    const r = datosDesdeCampos(campos)
+    guardando = true
+    // El costo que se guarda es el final (con los impuestos que sumó la API); espera el cálculo si está en curso.
+    const costo = (await bloque?.costoAGuardar()) ?? { ok: true as const, costo: campos.costo }
+    if (!costo.ok) {
+      guardando = false
+      error = costo.error
+      return
+    }
+    const r = datosDesdeCampos({ ...campos, costo: costo.costo })
     if (!r.ok) {
+      guardando = false
       if (r.campo === 'contenido') errorContenido = r.error
       else error = r.error
       return
     }
-    guardando = true
     // RN-21: solo el Dueño verificado manda `controla_stock`, y solo si cambió la casilla (en el alta no hay casilla).
     const marca = controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, controlaMarca, producto?.controlaStock ?? false)
     if (marca !== undefined) r.datos.controlaStock = marca
@@ -314,20 +229,27 @@
             error = `El producto se guardó, pero el código no: ${mensajeError(e)}`
           }
         }
+        // La foto elegida en el alta se sube ahora; si falla, el producto queda creado y se avisa (RF-56).
+        let conFoto = p
+        if (fotoPendiente !== null) {
+          const r = await subirFotoDiferida(fotos, p.id, fotoPendiente)
+          if (r.aviso === null) conFoto = { ...p, fotoUrl: r.fotoUrl }
+          else avisoFoto = r.aviso
+          fotoPendiente = null
+          vistaFotoPendiente = null
+        }
         // Después del código: así la lista de códigos ya lo trae al aparecer.
-        producto = p
+        producto = conFoto
         id = p.id
         ok = 'Producto guardado.'
-        alCrear?.(p, error === null)
+        alCrear?.(conFoto, error === null)
       } else {
         producto = await productosApi.modificar(id, r.datos)
         controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         ok = 'Cambios guardados.'
       }
-      costoAplicado = null
-      impuestosAbierto = false
-      proveedorDelEstado = undefined
+      bloque?.reiniciar()
       versionHistorial++
     } catch (e) {
       const m = mensajeError(e)
@@ -360,28 +282,6 @@
       await cargar(id)
     } catch (e) {
       error = mensajeError(e)
-    }
-  }
-
-  /** «Imprimir etiqueta» (2.3): la suma a la cola y la imprime; si la impresora falla, queda en la cola (ADR 0021). */
-  async function imprimirEtiqueta(): Promise<void> {
-    if (id === null || imprimiendo) return
-    imprimiendo = true
-    error = null
-    ok = null
-    let enCola = false
-    try {
-      const e = await etiquetasApi.agregarProducto(id)
-      enCola = true
-      const r = await etiquetasApi.imprimir([e.id])
-      if (r.fallidaId !== null || r.impresas.length === 0) error = `${r.mensaje || 'La impresora no respondió.'} La etiqueta quedó en la cola.`
-      else ok = 'Etiqueta impresa.'
-    } catch (e) {
-      // Si ya estaba en la cola, no se pierde: se imprime después desde «Etiquetas».
-      error = enCola ? `No se pudo imprimir: ${mensajeError(e)} La etiqueta quedó en la cola.` : mensajeError(e)
-    } finally {
-      imprimiendo = false
-      alCambiarEtiquetas?.()
     }
   }
 
@@ -423,45 +323,8 @@
   {/if}
 {/snippet}
 
-{#snippet calcular(enModal: boolean)}
-  <!-- «Margen %» al lado de «Calcular» (RF-40, T-DIS-13). -->
-  <div class="flex items-end gap-[0.5em]">
-    <div class="flex {enModal ? 'w-[5.5em]' : 'w-[7.5em]'} min-w-0 flex-col">
-      <label class="etiqueta-campo" for="prod-margen-calculo">Margen %</label>
-      <CampoConUnidad id="prod-margen-calculo" bind:valor={margenCalculo} sufijo="%" modal={enModal} derecha />
-    </div>
-    <button
-      type="button"
-      class="boton-gestion {enModal ? 'h-[3.7333em] px-[1.0667em]' : ''}"
-      data-testid="calcular-precio"
-      disabled={!puedeSugerir}
-      onclick={() => void sugerirPrecio()}>Calcular</button
-    >
-  </div>
-{/snippet}
-
-{#snippet avisoMargen()}
-  {#if errorMargen}
-    <p class="m-0 text-[0.875em] font-semibold text-error" role="alert" data-testid="margen-calculo-error">✕ {errorMargen}</p>
-  {/if}
-{/snippet}
-
-{#snippet impuestos(enModal: boolean)}
-  <BloqueCostoImpuestos
-    bind:estado={estadoCosto}
-    abierto={impuestosAbierto}
-    cliente={costoApi}
-    nota={notaCosto}
-    modal={enModal}
-    alAlternar={() => void alternarImpuestos()}
-    alCosto={costoCalculado}
-  />
-{/snippet}
-
-{#snippet desgloseCosto()}
-  {#if desgloseAplicado}
-    <p class="m-0 text-[0.875em] text-tinta-2" data-testid="costo-desglose-ficha">{desgloseAplicado}</p>
-  {/if}
+{#snippet bloquePrecio(enModal: boolean)}
+  <BloquePrecioProducto bind:this={bloque} bind:campos {categorias} {productosApi} {verCosto} existente={id !== null} modal={enModal} />
 {/snippet}
 
 {#snippet camposModal()}
@@ -538,12 +401,8 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-3 gap-[0.875em]">
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="prod-costo">{campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'}</label>
-      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} placeholder="0" importe modal derecha />
-    </div>
-    {#if campos.tipo === 'PRECIO_LIBRE'}
+  {#if campos.tipo === 'PRECIO_LIBRE'}
+    <div class="grid grid-cols-3 gap-[0.875em]">
       <div class="flex min-w-0 flex-col">
         <label class="etiqueta-campo" for="prod-generico">Código genérico (01 a 09)</label>
         <input id="prod-generico" bind:value={campos.codigoGenerico} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
@@ -552,37 +411,18 @@
         <label class="etiqueta-campo" for="prod-margen">Margen estimado (%)</label>
         <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" modal derecha />
       </div>
-    {:else if campos.tipo === 'PESABLE'}
-      <!-- Pesable: el PLU ocupa el lugar de «Calcular…», que baja a su propio renglón sin rótulo, así todo entra en
-           los 460 del cuerpo a 1366×768 sin desplazar (relevamiento completo 68). -->
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="prod-preciokg">Precio por kg</label>
-        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} importe modal derecha />
-      </div>
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="prod-plu">PLU (100 a 399)</label>
-        <input id="prod-plu" bind:value={campos.plu} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
-      </div>
-    {:else}
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="prod-precio">Precio</label>
-        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} importe modal derecha />
-      </div>
-      <div class="flex min-w-0 items-end">{@render calcular(true)}</div>
-    {/if}
-  </div>
-  {#if campos.tipo === 'PESABLE'}
-    <div class="flex items-end gap-[0.75em]">
-      {@render calcular(true)}
-      {#if sugerencia}<span class="pb-[1em] text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
-  {:else if sugerencia && campos.tipo === 'NORMAL'}
-    <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
+  {:else}
+    {#if campos.tipo === 'PESABLE'}
+      <div class="grid grid-cols-3 gap-[0.875em]">
+        <div class="flex min-w-0 flex-col">
+          <label class="etiqueta-campo" for="prod-plu">PLU (100 a 399)</label>
+          <input id="prod-plu" bind:value={campos.plu} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
+        </div>
+      </div>
+    {/if}
+    {@render bloquePrecio(true)}
   {/if}
-  {@render avisoMargen()}
-  <!-- Sin artboard para el alta desde la compra: «Sumar impuestos» se despliega debajo del costo (T-DIS-13). -->
-  {#if puedeSumar}{@render impuestos(true)}{/if}
-  {@render desgloseCosto()}
 {/snippet}
 
 {#snippet campos_()}
@@ -657,29 +497,15 @@
     </CampoGestion>
   </div>
 
-  <div class="flex flex-col">
-    <span class="etiqueta-campo">Tipo</span>
-    <Segmentado opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
-  </div>
-
   <div class="grid grid-cols-3 gap-[0.875em]">
-    {#if !soloLectura}
-      <CampoGestion etiqueta={campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'} para="prod-costo">
-        <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" importe />
-      </CampoGestion>
-    {/if}
+    <div class="col-span-2 flex min-w-0 flex-col">
+      <span class="etiqueta-campo">Tipo</span>
+      <Segmentado opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
+    </div>
     {#if campos.tipo === 'NORMAL'}
-      <CampoGestion etiqueta="Precio de venta" para="prod-precio">
-        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande importe />
-      </CampoGestion>
       {#if !soloLectura}
         <!-- RF-16: contenido neto para el precio por kg/l del cartel; unidad en desplegable (g por defecto). -->
-        <CampoGestion
-          etiqueta="Contenido neto (opcional)"
-          para="prod-contenido"
-          error={errorContenido ?? undefined}
-          ayuda={campos.unidadContenido === 'ML' ? 'Para el precio por litro del cartel.' : 'Para el precio por kilo del cartel.'}
-        >
+        <CampoGestion etiqueta="Contenido neto" para="prod-contenido" error={errorContenido ?? undefined}>
           <div class="flex gap-[0.5em]">
             <input
               id="prod-contenido"
@@ -691,7 +517,7 @@
               autocomplete="off"
               maxlength="9"
               aria-invalid={errorContenido ? 'true' : undefined}
-              aria-describedby={errorContenido ? 'prod-contenido-error' : 'prod-contenido-ayuda'}
+              aria-describedby={errorContenido ? 'prod-contenido-error' : undefined}
             />
             <div class="w-[5.75em] flex-none">
               <Desplegable id="prod-contenido-unidad" etiqueta="Unidad del contenido neto" bind:valor={campos.unidadContenido}>
@@ -703,9 +529,6 @@
         </CampoGestion>
       {/if}
     {:else if campos.tipo === 'PESABLE'}
-      <CampoGestion etiqueta="Precio por kg" para="prod-preciokg">
-        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} prefijo="$" grande importe />
-      </CampoGestion>
       <CampoGestion etiqueta="PLU (100 a 399)" para="prod-plu">
         <input id="prod-plu" bind:value={campos.plu} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
       </CampoGestion>
@@ -713,25 +536,19 @@
       <CampoGestion etiqueta="Código genérico (01 a 09)" para="prod-generico">
         <input id="prod-generico" bind:value={campos.codigoGenerico} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
       </CampoGestion>
-      {#if !soloLectura}
-        <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
-          <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" />
-        </CampoGestion>
-      {/if}
     {/if}
   </div>
 
-  {#if !soloLectura}
-    <!-- «Sumar impuestos» se despliega acá, debajo del costo (T-DIS-13). -->
-    {#if puedeSumar}{@render impuestos(false)}{/if}
-    {@render desgloseCosto()}
-    {#if campos.tipo !== 'PRECIO_LIBRE'}
-      <div class="flex flex-wrap items-end gap-[0.75em]">
-        {@render calcular(false)}
-        {#if sugerencia}<span class="pb-[1em] text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+  {#if campos.tipo === 'PRECIO_LIBRE'}
+    {#if !soloLectura}
+      <div class="grid grid-cols-3 gap-[0.875em]">
+        <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
+          <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" />
+        </CampoGestion>
       </div>
-      {@render avisoMargen()}
     {/if}
+  {:else}
+    {@render bloquePrecio(false)}
   {/if}
 
   {#if variante === 'pagina'}
@@ -763,7 +580,7 @@
     {#snippet acciones()}
       <button type="button" class="boton-gestion" onclick={alCerrar}>{textoVolver}</button>
       {#if id !== null && producto !== null}
-        <button type="button" class="boton-gestion" disabled={imprimiendo} onclick={() => void imprimirEtiqueta()}>Imprimir etiqueta</button>
+        <button type="button" class="boton-gestion" onclick={() => pedirEtiquetasDeProductos([id!])}>Imprimir etiqueta</button>
       {/if}
       {#if !soloLectura}
         <button type="submit" form="form-producto" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
@@ -799,10 +616,23 @@
         </div>
       {/if}
     </form>
-    {#if id !== null && (producto !== null || puedeVerHistorial)}
-      <!-- Columna de 300 px: la tarjeta Foto (también para el Cajero, fuera del fieldset de solo lectura) y el historial. -->
+    {#if id === null || producto !== null || puedeVerHistorial}
+      <!-- Columna de 300 px: la tarjeta Foto (también para el Cajero, fuera del fieldset de solo lectura) y el historial.
+           En el alta la foto espera en memoria y no hay historial. -->
       <div class="flex min-h-0 w-[18.75em] shrink-0 flex-col gap-[1em] self-stretch">
-        {#if producto !== null}
+        {#if id === null}
+          <FotoProducto
+            productoId={null}
+            fotoUrl={vistaFotoPendiente}
+            esDueno={operador.estado.rol === 'DUENO'}
+            alCambiar={() => {}}
+            alAviso={(a) => (avisoFoto = a)}
+            alElegirDiferida={(f, v) => {
+              fotoPendiente = f
+              vistaFotoPendiente = v
+            }}
+          />
+        {:else if producto !== null}
           <FotoProducto
             productoId={id}
             fotoUrl={producto.fotoUrl}
@@ -813,7 +643,7 @@
             alAviso={(a) => (avisoFoto = a)}
           />
         {/if}
-        {#if puedeVerHistorial}
+        {#if id !== null && puedeVerHistorial}
           <div class="flex min-h-0 flex-1 flex-col [&>section]:min-h-0 [&>section]:flex-1">
             <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
           </div>

@@ -205,9 +205,11 @@ test.describe('gestión, carril A: Productos', () => {
     await page.locator('#form-producto').evaluate((f) => f.scrollTo(0, f.scrollHeight))
     await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeInViewport()
 
-    // «Imprimir etiqueta»: a la cola y a la impresora falsa.
+    // T-DIS-21: «Imprimir etiqueta» abre «Etiquetas y carteles» con el producto tildado; después se vuelve a la ficha.
     await page.getByRole('button', { name: 'Imprimir etiqueta' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Etiqueta impresa.' })).toBeVisible()
+    await expect(page).toHaveURL(/#\/etiquetas/)
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`#/productos/${id}$`))
 
     await expect(page.getByRole('button', { name: 'Dar de baja' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Historial de precios' })).toBeVisible()

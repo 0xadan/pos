@@ -218,7 +218,6 @@
       alAbrir={abrir}
       alCerrar={aLaLista}
       {alCrear}
-      alCambiarEtiquetas={() => void contarEtiquetas()}
     />
   {/key}
 {:else if vista === 'categorias'}

@@ -24,6 +24,8 @@
     inputmode?: 'decimal' | 'numeric'
     placeholder?: string
     maxlength?: number
+    /** Lo tipeó la persona (no una escritura desde el código): para recalcular a partir de lo que ella cambia. */
+    alEditar?: () => void
   }
   let {
     id,
@@ -38,6 +40,7 @@
     inputmode = 'decimal',
     placeholder,
     maxlength,
+    alEditar,
   }: Props = $props()
 
   let editando = $state(false)
@@ -101,7 +104,10 @@
       {id}
       bind:this={campo}
       value={visible}
-      oninput={(ev) => (valor = ev.currentTarget.value)}
+      oninput={(ev) => {
+        valor = ev.currentTarget.value
+        alEditar?.()
+      }}
       onpointerdown={() => (puntero = true)}
       onfocus={alEnfocar}
       onblur={alSalir}
@@ -120,6 +126,7 @@
       {id}
       bind:this={campo}
       bind:value={valor}
+      oninput={() => alEditar?.()}
       class="sin-aro num min-w-0 flex-1 border-0 bg-transparent outline-none {modal ? 'px-[0.1em] py-0' : 'p-0'} {derecha ? 'text-right' : ''}"
       type="text"
       {inputmode}
