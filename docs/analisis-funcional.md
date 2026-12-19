@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.17 (aplica las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.18 (aplica la propuesta 0063, grupos de precio; antes, v3.17, las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -224,13 +224,14 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-12** | Consultar API de códigos de barras al dar de alta un EAN (con caché local en `CACHE_EAN`). Fuentes, en orden: la familia Open Food Facts (alimentos, limpieza, mascotas y perfumería, con un solo pedido) y Precios Claros (nombre, marca y presentación de productos argentinos); solo viaja el código de barras. Si la fuente trae foto, el alta la ofrece como sugerencia y el Dueño decide usarla; se guarda en la PC del local con su atribución. El alta muestra de dónde vino cada dato y todo se puede corregir. Cada fuente se prende o apaga en Configuración. Sin internet, o sin datos en ninguna fuente, el alta sigue con los campos vacíos. | Should | PC-1 | OBJ-04 |
-| **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`), y el alta de un producto con precio, también la rápida desde la caja, envía la suya (motivo `PRODUCTO_NUEVO`). La importación inicial del catálogo y los genéricos de precio libre no encolan. Como máximo hay una etiqueta pendiente por producto. | Must | PC-1 | OBJ-04 |
+| **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`), y el alta de un producto con precio, también la rápida desde la caja, envía la suya (motivo `PRODUCTO_NUEVO`). La importación inicial del catálogo y los genéricos de precio libre no encolan. Como máximo hay una etiqueta pendiente por producto. Si el aumento alcanza a un producto de un grupo de precio (RF-93), alcanza al grupo entero, y la vista previa lo muestra. | Must | PC-1 | OBJ-04 |
 | **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, **venta cruzada** (descuento en un producto complementario cuando el ticket ya tiene los productos disparadores), vigencia y **margen mínimo**; la caja aplica el precio al escanear. Al crear o editar una oferta se muestra el **simulador** (RF-85) y la oferta no se guarda por debajo del margen mínimo (RN-25). | Must | PC-5 | OBJ-04 |
 | **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. El Dueño puede subir **modelos de etiqueta** propios, diseñados afuera, como archivo SVG de 576 puntos de ancho en blanco y negro con marcas que el sistema completa (`{{nombre}}`, `{{precio}}`, `{{precio_kilo}}`, `{{precio_100g}}`, `{{antes}}`, `{{fecha}}` y el recuadro `codigo_barras`). Al subirlo se muestra con un producto real y se puede imprimir una prueba. Un modelo sin `{{nombre}}` o `{{precio}}` no se acepta; para usarlo con pesables tiene que llevar además `{{precio_kilo}}` y `{{precio_100g}}`. Se pueden eliminar, salvo la etiqueta clásica del sistema. Al imprimir se elige el modelo. | Must | PC-1/PC-6 (modelos)/AND-1 | OBJ-06 |
 | **RF-16** | Carteles de ofertas generados desde las Ofertas, con los modelos del diseño del Dueño: en la Epson 80 mm (vertical, horizontal y tira de estante, impresos como imagen) y en A4/PDF (hoja entera, de a 2 y de a 4). El Dueño puede subir modelos de cartel propios para la Epson 80 mm, igual que los de etiqueta (RF-15): archivo SVG de 576 puntos de ancho en blanco y negro con marcas que el sistema completa (`{{nombre}}`, `{{precio}}`, `{{precio_antes}}`, `{{ahorro}}`, `{{vigencia}}`…), revisado con la misma lista blanca antes de guardarlo; aparecen en la galería de modelos con su vista previa. El cartel muestra el precio por kilo o litro cuando el producto tiene contenido neto o es pesable. Se pueden imprimir varias ofertas en lote y una «Lista de ofertas» vigentes en un ticket. | Should | PC-5/PC-6 | OBJ-06 |
 | **RF-34** | Múltiples códigos por producto, con precio de pack opcional. | Should | PC-1 | OBJ-04 |
 | **RF-36** | Nota opcional de vencimiento próximo. | Could | PC-6 | OBJ-05 |
 | **RF-92** | **Costo con impuestos.** Al cargar el costo en la ficha, en el alta o en una compra, el operador elige «Falta sumar impuestos» (IVA 21 %, 10,5 % o sin IVA, más un porcentaje de otros impuestos) o «Ya es el precio final». Los dos porcentajes se calculan sobre el precio del proveedor, sin IVA. La pantalla muestra el desglose, y el costo que se guarda es siempre el **final**. En una compra se aplica a toda la boleta, el IVA se puede cambiar en cada producto, y la elección se puede recordar para el proveedor. | Should | PC-6 | OBJ-04 |
+| **RF-93** | **Grupos de precio.** El Dueño puede juntar productos que se venden al mismo precio (por ejemplo, la línea Coca-Cola 1,5 L o los yogures de un mismo tamaño en todos sus sabores) en un **grupo de precio** con nombre. Los productos del grupo comparten **costo, margen y precio de venta**; cada uno conserva su código, nombre, marca, foto, categoría y stock. Cambiar el costo o el precio de cualquiera de ellos (en la ficha, en una compra, con una boleta leída por IA o con el aumento masivo) lo cambia en todos, deja una fila de historial por producto y manda las etiquetas de todos a la cola (motivo `PRECIO_MANUAL`, o el del cambio que lo originó); en la ficha, guardar un precio o un costo nuevo de un producto agrupado pide confirmar cuántos productos cambian. Al sumar un producto a un grupo toma el precio y el costo del grupo, avisando antes si el suyo era distinto; un grupo sin productos no tiene precio y toma el del primero que se suma. Un producto está en un grupo como máximo y se puede sumar desde el alta. Sacarlo del grupo le deja el último precio y costo. Un grupo solo se borra vacío. Solo productos de tipo Normal: los pesables y los genéricos de precio libre no se agrupan. Las ofertas siguen siendo por producto. El cajero ve el grupo pero no lo cambia (RN-21: no ve costo ni margen). | Should | PC-6 | OBJ-04 |
 | **RF-37** | Historial de cambios de precio y costo. | Should | PC-1 | OBJ-04 |
 | **RF-45** | Alerta de precio desactualizado (> X días). | Should | PC-6 | OBJ-04 |
 | **RF-49** | Importador StarPOS: autodetección de separador (`,`/`;`) y codificación (Windows-1252/UTF-8), mapeo de columnas, reporte de duplicados y errores. Códigos con letras: si equivalen a un genérico (por ejemplo `Ver1356` = Verdulería) **no se importan** y quedan cubiertos por el genérico (`04`); el resto se renumera con un código libre. Códigos cortos que chocan con genéricos (`01`–`09`) o PLU (`100`–`399`) también se renumeran. Todo queda en el resumen. | Must | PC-1 | OBJ-04 |
@@ -1179,6 +1180,7 @@ erDiagram
     RUBRO ||--o{ CATEGORIA : agrupa
     CATEGORIA ||--o{ PRODUCTO : clasifica
     PRODUCTO ||--o{ CODIGO_BARRA : posee
+    GRUPO_PRECIO |o--o{ PRODUCTO : comparte_precio
     PRODUCTO ||--o{ HISTORIAL_PRECIO : registra
     PRODUCTO ||--o{ ITEM_VENTA : incluido_en
     PRODUCTO ||--o{ MERMA_CONSUMO : sufre
@@ -1294,6 +1296,7 @@ erDiagram
         int precio_venta_centavos
         int precio_kg_centavos
         int margen_estimado_pb
+        int grupo_precio_id FK "opcional, RF-93; precio y costo copiados del grupo"
         boolean controla_stock
         int stock_milesimas
         string foto_path
@@ -1302,6 +1305,16 @@ erDiagram
         string nota_vencimiento
         datetime precio_actualizado_en
         boolean activo
+    }
+    GRUPO_PRECIO {
+        int id PK
+        string nombre UK
+        int costo_centavos "nulo mientras no tiene productos"
+        boolean costo_real
+        int margen_pb
+        int precio_venta_centavos "nulo mientras no tiene productos"
+        datetime created_at
+        datetime updated_at
     }
     CODIGO_BARRA {
         string codigo PK
@@ -2120,6 +2133,9 @@ stateDiagram-v2
 | **CP-74** | Etiqueta de un producto nuevo (RF-13) | Alta de producto y alta rápida, con precio | Queda una etiqueta pendiente con motivo `PRODUCTO_NUEVO`; cambiar el precio antes de imprimir no agrega otra. La importación inicial y los genéricos de precio libre no encolan. | Positivo |
 | **CP-75** | Costo con impuestos (RF-92) | Precio del proveedor $1.200, IVA 21 %, otros 3 % | Se guarda un costo de $1.488. Con «Ya es el precio final» se guarda $1.200. En una boleta con un producto al 21 % y otro al 10,5 %, cada uno usa su IVA. | Positivo |
 | **CP-76** | Modelo de etiqueta subido (RF-15) | Un SVG válido, uno sin `{{precio}}` y uno con un enlace externo; adaptador falso de impresora | El válido se guarda e imprime con los datos del producto; los otros dos se rechazan con el motivo. Sin `{{precio_kilo}}` y `{{precio_100g}}` no se ofrece para pesables. La etiqueta clásica no se puede eliminar. | Positivo/Negativo |
+| **CP-77** | Cambiar el precio de uno cambia el grupo (RF-93) | Grupo «Coca-Cola 1,5 L» con 3 productos a $2.500 | Al confirmar $2.800 en uno, los 3 quedan en $2.800, con 3 filas de historial y 3 etiquetas en la cola. | Positivo |
+| **CP-78** | Una compra actualiza el costo del grupo (RF-93) | Grupo «Yogur Ser 190 g» con 4 sabores | Cargar una compra solo del de frutilla cambia el costo de los 4 y quedan en «costo real». | Positivo |
+| **CP-79** | Sumar un producto con precio distinto (RF-93) | Producto a $2.400 y grupo a $2.500; un pesable | Al sumarlo se avisa la diferencia; confirmado, queda en $2.500 con su historial y su etiqueta encolada. El pesable no se puede sumar. | Positivo / Negativo |
 
 ### 8.2 Matriz de Trazabilidad
 
@@ -2283,6 +2299,7 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 | Modelos de cartel | El Dueño sube sus modelos de cartel para la Epson 80 mm, como los de etiqueta (propuesta 0060) | RF-16 |
 | Etiquetas y carteles | Una sola pantalla de Gestión en lugar de siete ventanas; ayudas detrás del «?» (propuesta 0061) | Sección 11 |
 | Fuentes de códigos | Familia Open Food Facts y Precios Claros, con foto sugerida (propuesta 0062) | RF-12 |
+| Grupos de precio | Productos que comparten costo, margen y precio (propuesta 0063) | RF-93 |
 
 ### 10.4 Hardware Recomendado: Balanza Etiquetadora
 

@@ -73,3 +73,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0060 | Modelos de cartel de oferta diseñados por el Dueño (RF-16, 7.2) | aprobada y aplicada en RF-16 (2026-12-18, v3.16) | pedido del Dueño |
 | 0061 | Pantalla «Etiquetas y carteles» y ayudas detrás del «?» (sección 11) | aprobada y aplicada (2026-12-18, v3.17) | pedido del Dueño |
 | 0062 | Más fuentes de códigos de barras y foto sugerida (RF-12) | aprobada y aplicada (2026-12-18, v3.17) | pedido del Dueño |
+| 0063 | Grupos de precio (RF-93 nuevo, RF-13, 7.2) y ficha de producto más simple | aprobada y aplicada (2026-12-19, v3.18) | pedido del Dueño |
