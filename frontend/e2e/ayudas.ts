@@ -932,3 +932,13 @@ export async function fijarBackupZ(page: Page, backup: { estado: string; texto: 
 export async function cerrarTurnoZ(z: Locator): Promise<void> {
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
 }
+
+/**
+ * En la suite de a una (CI), un cobro QR de una spec anterior puede quedar «sin confirmar» y su aviso llega por
+ * WebSocket en medio de otra spec: tiene prioridad sobre la banda de salud y la tapa. Lo descarta con «Entendido».
+ */
+export async function descartarAvisoQRAjeno(page: Page): Promise<void> {
+  await page.addLocatorHandler(page.getByRole('alert').filter({ hasText: 'No pudimos confirmar el cobro QR' }), async (aviso) => {
+    await aviso.getByRole('button', { name: 'Entendido' }).click()
+  })
+}

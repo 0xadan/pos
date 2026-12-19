@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  descartarAvisoQRAjeno,
   cerrarTurnoZ,
   fijarBackupZ,
   MS_HUMANO,
@@ -158,6 +159,10 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
 })
 
 // T-PC4-04 (tanda 3): la banda de la caja. CajaAvisoAdvertencia(1920), CajaAvisoGrave, CajaAvisosVarios(1920), AvisosLista.
+test.beforeEach(async ({ page }) => {
+  await descartarAvisoQRAjeno(page)
+})
+
 const GRAVE = { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último backup no se pudo crear.', datos: {} }
 const ADVERTENCIA = { codigo: 'BACKUP_NO_SUBIDO', nivel: 'advertencia', texto: 'El último backup no se subió a Drive.', datos: {} }
 const DISCO = { codigo: 'DISCO_CASI_LLENO', nivel: 'advertencia', texto: 'Queda poco espacio en el disco (7,5 % libre).', datos: {} }
