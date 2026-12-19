@@ -1,14 +1,12 @@
 // RF-92, CP-75 (T-PC6-20, tanda 4b): HTML inicial de la franja «Impuestos de la boleta», el modal que la cambia, «Editar
-// línea» con el IVA del producto y «Cómo pasa los precios» del proveedor, con `render` de svelte/server. Los flujos
+// línea» con el IVA del producto y (el del proveedor, en compras/ProveedorFicha.test.ts), con `render` de svelte/server. Los flujos
 // (aplicar, recordar, boleta leída, Cajero) van en Playwright (e2e/costo-impuestos.spec.ts).
 import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ClienteCostoImpuestos } from '../../lib/costoImpuestos'
 import type { ImpuestosBoleta } from '../../lib/impuestosBoleta'
-import type { ClienteProveedoresABM } from '../../lib/proveedores'
 import ModalEditarLineaBoleta from '../compras/ModalEditarLineaBoleta.svelte'
-import ModalProveedor from '../compras/ModalProveedor.svelte'
 import FranjaImpuestos from './FranjaImpuestos.svelte'
 import ModalImpuestosBoleta from './ModalImpuestosBoleta.svelte'
 
@@ -122,29 +120,6 @@ describe('ModalEditarLineaBoleta con impuestos (RF-92)', () => {
   it('sin impuestos por sumar (o sin ser el Dueño) no hay IVA de este producto', () => {
     expect(editar(null)).not.toContain('IVA de este producto')
     expect(editar(FINAL)).not.toContain('IVA de este producto')
-  })
-})
-
-describe('ModalProveedor: «Cómo pasa los precios» (RF-92)', () => {
-  const api = {} as ClienteProveedoresABM
-  const proveedor = (impuestos?: { costoSinImpuestos: boolean; ivaPb: number; otrosImpuestosPb: number }) =>
-    render(ModalProveedor, {
-      props: { id: 3, datos: { nombre: 'Distribuidora Sur', cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null, impuestos }, proveedoresApi: api, alGuardar: () => {}, alCerrar: () => {} },
-    }).body
-
-  it('sin dato guardado: «Ya es el precio final», con la nota y «Guardar» activo', () => {
-    const h = proveedor()
-    const t = texto(h)
-    expect(t).toContain('Cómo pasa los precios')
-    expect(t).toContain('Se usa al cargar sus compras.')
-    expect(t).toContain('✓ Ya es el precio final')
-    expect(h).not.toMatch(/<button[^>]*type="submit"[^>]*disabled/)
-  })
-
-  it('con lo guardado (falta sumar, 10,5 % y 3 %) arranca así', () => {
-    const t = texto(proveedor({ costoSinImpuestos: true, ivaPb: 1050, otrosImpuestosPb: 300 }))
-    expect(t).toContain('✓ Falta sumar impuestos')
-    expect(t).toContain('✓ 10,5 %')
   })
 })
 

@@ -24,7 +24,7 @@
 //     backend y botones «Guardar igual» y «Volver».
 //   - Lista: filas data-testid="compra-fila" (proveedor, número, total); la fila abre
 //     #/compras/<id> → data-testid="compra-detalle".
-//   - Proveedores: «+ Nuevo proveedor» → modal, campos «Nombre», «CUIT (opcional)»,
+//   - Proveedores: «+ Nuevo proveedor» → ficha en página (#/compras/proveedores/nuevo), campos «Nombre», «CUIT (opcional)»,
 //     «Teléfono (opcional)», «Contacto (opcional)», «Días de visita (opcional)»,
 //     «Notas (opcional)», «Guardar»; filas data-testid="proveedor-fila" con
 //     «Editar», «Dar de baja» / «Reactivar»; casilla «Mostrar bajas».
@@ -233,18 +233,21 @@ test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await abrirEmparejada(page)
   await irACompras(page)
   await page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Proveedores' }).click()
-  await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo proveedor' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Nuevo proveedor' }).click()
+  await expect(page).toHaveURL(/#\/compras\/proveedores\/nuevo$/)
   await page.getByLabel('Nombre').fill('Lácteos E2E')
   await page.getByLabel('Teléfono (opcional)').fill('11 5555-0000')
   await page.getByLabel('Días de visita (opcional)').fill('martes')
   await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page).toHaveURL(/#\/compras\/proveedores$/)
   const fila = page.getByTestId('proveedor-fila').filter({ hasText: 'Lácteos E2E' })
   await expect(fila).toBeVisible()
 
-  await fila.getByRole('button', { name: 'Editar' }).click()
+  await fila.getByRole('link', { name: 'Editar' }).click()
   await expect(page.getByLabel('Teléfono (opcional)')).toHaveValue('11 5555-0000')
   await page.getByLabel('Contacto (opcional)').fill('Marta')
   await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page).toHaveURL(/#\/compras\/proveedores$/)
   await expect(fila).toContainText('Marta')
   await expect(fila).toContainText('11 5555-0000')
 
