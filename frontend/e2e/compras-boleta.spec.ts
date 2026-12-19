@@ -559,7 +559,7 @@ test('RF-72: «+ Nuevo producto» abre el alta con el código leído y deja el p
   await page.getByTestId('boleta-nuevo-producto').click()
   await alta.getByLabel('Nombre').fill('Galletitas Nuevas Boleta E2E')
   await alta.getByLabel('Categoría').selectOption({ label: 'General' })
-  await alta.getByLabel('Precio', { exact: true }).fill('900')
+  await alta.getByLabel('Precio de venta', { exact: true }).fill('900')
   await alta.getByRole('button', { name: 'Guardar' }).click()
   await expect(alta).toHaveCount(0)
   await expect(page.getByTestId('modal-elegir-producto')).toHaveCount(0)

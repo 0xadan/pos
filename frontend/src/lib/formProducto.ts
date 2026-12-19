@@ -2,7 +2,7 @@
 // formulario a DatosProducto (centavos y puntos básicos enteros, sin float) y
 // vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
-import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
+import { centavosAEntrada, parsearCentavos } from './dinero'
 import { formatearEntrada } from './montoEntrada'
 import type { RolOperador } from './operador'
 import type { Categoria, DatosProducto, Producto, TipoProducto, UnidadContenido } from './productosApi'
@@ -59,12 +59,6 @@ export function pbAEntrada(pb: number): string {
   if (resto === 0) return String(enteros)
   const dec = String(resto).padStart(2, '0').replace(/0$/, '')
   return `${enteros},${dec}`
-}
-
-/** Aviso del precio sugerido (RF-40); con múltiplo 0 no hubo redondeo. */
-export function textoSugerencia(margenPb: number, multiploCentavos: number): string {
-  const redondeo = multiploCentavos === 0 ? '' : `, redondeado a ${formatearPantalla(multiploCentavos)}`
-  return `Margen ${pbAEntrada(margenPb)}%${redondeo}. Podés cambiarlo.`
 }
 
 // «Margen %» al lado de «Calcular» (RF-40, T-DIS-13): arranca con el margen de la categoría y se puede cambiar; el
@@ -135,11 +129,6 @@ export function importeVisible(entrada: string): string {
 /** «Sumar impuestos» y los costos son del Dueño (RN-21): el Cajero y la sesión sin cargar no lo ven (RF-92). */
 export function puedeSumarImpuestos(rol: RolOperador | null): boolean {
   return rol === 'DUENO'
-}
-
-/** Costo final que calculó la API → entrada canónica del campo Costo («Usar $1.488»): 148800 → «1488». */
-export function costoCampoDesdeFinal(finalCentavos: number): string {
-  return centavosAEntrada(finalCentavos)
 }
 
 export const MENSAJE_CONTENIDO_INVALIDO = 'El contenido neto no es válido.'

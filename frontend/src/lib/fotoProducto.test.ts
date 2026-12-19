@@ -1,8 +1,8 @@
 // RF-56 (T-PC5-04, tanda 1): lógica pura de la tarjeta «Foto» de la ficha (qué botones se ven, cuáles quedan
 // deshabilitados, qué línea va debajo) y los avisos de error.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
-import { avisoDeErrorFoto, efectoError, partirAviso, estadoTarjetaFoto, type EntradaTarjetaFoto } from './fotoProducto'
+import { avisoDeErrorFoto, efectoError, partirAviso, estadoTarjetaFoto, subirFotoDiferida, type EntradaTarjetaFoto } from './fotoProducto'
 
 const FOTO = '/api/productos/12/foto?v=ab12'
 const base: EntradaTarjetaFoto = { fotoUrl: FOTO, esDueno: true, esperando: false, sinFondo: false, tope: false }
@@ -112,5 +112,24 @@ describe('partirAviso', () => {
   it('una sola oración queda entera; sin punto final también', () => {
     expect(partirAviso('Esto lo puede hacer solo el Dueño.')).toEqual({ fuerte: 'Esto lo puede hacer solo el Dueño.', resto: '' })
     expect(partirAviso('Sin conexión con el sistema')).toEqual({ fuerte: 'Sin conexión con el sistema', resto: '' })
+  })
+})
+
+// T-DIS-21 (RF-56): la foto elegida en el alta se sube justo después de crear el producto.
+describe('subirFotoDiferida', () => {
+  it('sube la foto al producto recién creado y devuelve su ruta', async () => {
+    const subir = vi.fn(async () => ({ fotoUrl: '/api/productos/9/foto', formato: 'jpg', ancho: 1, alto: 1 }))
+    const foto = new Blob(['x'])
+    const r = await subirFotoDiferida({ subir }, 9, foto)
+    expect(subir).toHaveBeenCalledWith(9, foto)
+    expect(r).toEqual({ fotoUrl: '/api/productos/9/foto', aviso: null })
+  })
+  it('si la subida falla, avisa que el producto sí se guardó', async () => {
+    const subir = vi.fn(async () => {
+      throw new ErrorApi('foto_invalida', 'La foto no sirve.', 400)
+    })
+    const r = await subirFotoDiferida({ subir }, 9, new Blob(['x']))
+    expect(r.fotoUrl).toBeNull()
+    expect(r.aviso).toEqual({ tono: 'error', texto: 'El producto se guardó, pero la foto no. La foto no sirve.' })
   })
 })

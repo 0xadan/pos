@@ -23,15 +23,18 @@
   import ModalWebcam from './ModalWebcam.svelte'
 
   interface Props {
-    productoId: number
+    /** null = alta: la foto elegida queda en memoria (`diferida`) y se sube justo después de crear el producto. */
+    productoId: number | null
     fotoUrl: string | null
     esDueno: boolean
     /** La foto cambió (nueva ruta) o se quitó (null). */
     alCambiar: (fotoUrl: string | null) => void
     /** Aviso de arriba de la ficha (null lo cierra). */
     alAviso: (aviso: AvisoFoto | null) => void
+    /** Alta (T-DIS-21): recibe la foto elegida (o null al quitarla) y su vista previa como `data:`. */
+    alElegirDiferida?: (foto: Blob | null, vista: string | null) => void
   }
-  let { productoId, fotoUrl, esDueno, alCambiar, alAviso }: Props = $props()
+  let { productoId, fotoUrl, esDueno, alCambiar, alAviso, alElegirDiferida }: Props = $props()
 
   const fotos = crearClienteFotos(api)
 
@@ -46,7 +49,12 @@
   let despues = $state<string | null>(null)
   let entrada = $state<HTMLInputElement>()
 
-  const est = $derived(estadoTarjetaFoto({ fotoUrl, esDueno, esperando, sinFondo, tope }))
+  const diferida = $derived(productoId === null)
+  const base = $derived(estadoTarjetaFoto({ fotoUrl, esDueno, esperando, sinFondo, tope }))
+  // «Quitar fondo» necesita el producto ya creado: en el alta no se ofrece.
+  const est = $derived(
+    diferida ? { ...base, quitarFondo: { ...base.quitarFondo, visible: false }, lineaGoogle: false, avisoTope: false } : base,
+  )
   const mostrarImagen = $derived(fotoUrl !== null && urlRota !== fotoUrl)
 
   function fallo(e: unknown): void {
@@ -58,11 +66,25 @@
     alAviso(avisoDeErrorFoto(e))
   }
 
+  function leerComoDataURL(foto: Blob): Promise<string> {
+    return new Promise((res, rej) => {
+      const l = new FileReader()
+      l.onload = () => res(String(l.result))
+      l.onerror = () => rej(l.error)
+      l.readAsDataURL(foto)
+    })
+  }
+
   async function subir(foto: Blob): Promise<void> {
     if (ocupado || esperando) return
     ocupado = true
     alAviso(null)
     try {
+      if (productoId === null) {
+        // La CSP no deja blob: en <img>: la vista previa va como data:.
+        alElegirDiferida?.(foto, await leerComoDataURL(foto))
+        return
+      }
       const r = await fotos.subir(productoId, foto)
       sinFondo = false
       alCambiar(r.fotoUrl)
@@ -95,7 +117,7 @@
   }
 
   async function quitarFondo(): Promise<void> {
-    if (fotoUrl === null || ocupado || esperando || est.quitarFondo.deshabilitado) return
+    if (productoId === null || fotoUrl === null || ocupado || esperando || est.quitarFondo.deshabilitado) return
     ocupado = true
     alAviso(null)
     try {
@@ -119,6 +141,10 @@
   async function confirmarQuitar(): Promise<void> {
     quitarAbierto = false
     if (ocupado || esperando) return
+    if (productoId === null) {
+      alElegirDiferida?.(null, null)
+      return
+    }
     ocupado = true
     alAviso(null)
     try {

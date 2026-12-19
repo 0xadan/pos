@@ -1,7 +1,8 @@
 // RF-12 RF-40 CP-13: textos del formulario de producto ↔ DatosProducto en
 // centavos y puntos básicos enteros (sin float). Plan T-PC1-20, tanda C.
 import { describe, expect, it } from 'vitest'
-import { CAMPOS_VACIOS, camposDesdeProducto, costoCampoDesdeFinal, puedeSumarImpuestos, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia, margenInicialDeCategoria, pedidoSugerencia, MENSAJE_MARGEN_INVALIDO, MARGEN_SUGERIDO_MAX_PB } from './formProducto'
+import { CAMPOS_VACIOS, camposDesdeProducto, puedeSumarImpuestos, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, margenInicialDeCategoria, pedidoSugerencia, MENSAJE_MARGEN_INVALIDO, MARGEN_SUGERIDO_MAX_PB } from './formProducto'
+import { centavosAEntrada } from './dinero'
 import type { Producto } from './productosApi'
 
 const BASE = { ...CAMPOS_VACIOS, nombre: ' Galletitas ', categoriaId: 3 }
@@ -160,12 +161,6 @@ describe('margen y vuelta desde el producto', () => {
     expect(pbAEntrada(1)).toBe('0,01')
   })
 
-  // RF-40, 04-revision #7: con múltiplo 0 no hay redondeo que avisar.
-  it('textoSugerencia omite el redondeo si el múltiplo es 0', () => {
-    expect(textoSugerencia(3_500, 1_000)).toBe('Margen 35%, redondeado a $10. Podés cambiarlo.')
-    expect(textoSugerencia(3_500, 0)).toBe('Margen 35%. Podés cambiarlo.')
-  })
-
   it('camposDesdeProducto usa el formato editable sin float', () => {
     const p: Producto = {
       id: 1,
@@ -244,7 +239,6 @@ describe('contenido neto', () => {
 //
 // Contrato nuevo (frontend/src/lib/formProducto.ts):
 //   puedeSumarImpuestos(rol: RolOperador | null): boolean   // true solo con DUENO (RN-21: costos solo del Dueño)
-//   costoCampoDesdeFinal(finalCentavos: number): string     // entrada canónica del campo Costo: 148800 → «1488»
 describe('costo con impuestos en el formulario (RF-92)', () => {
   it('Cajero (y sin rol) no ve el selector ni «Sumar impuestos»; el Dueño sí', () => {
     expect(puedeSumarImpuestos('CAJERO')).toBe(false)
@@ -252,22 +246,15 @@ describe('costo con impuestos en el formulario (RF-92)', () => {
     expect(puedeSumarImpuestos('DUENO')).toBe(true)
   })
 
-  it('CP-75: «Usar $1.488» → el campo Costo queda en 1488 y costo_centavos = 148.800', () => {
-    const costo = costoCampoDesdeFinal(148_800)
+  it('CP-75: un costo final de 148.800 centavos va al campo como «1488» y se guarda igual (T-DIS-21: costo_centavos = costo final)', () => {
+    const costo = centavosAEntrada(148_800)
     expect(costo).toBe('1488')
     expect(datosDesdeCampos({ ...BASE, costo, precio: '2000' })).toMatchObject({ ok: true, datos: { costoCentavos: 148_800 } })
   })
 
-  it('centavos sueltos y cero: 136200 → «1362», 6100 → «61», 61 → «0,61», 0 → «0»', () => {
-    expect(costoCampoDesdeFinal(136_200)).toBe('1362')
-    expect(costoCampoDesdeFinal(6_100)).toBe('61')
-    expect(costoCampoDesdeFinal(61)).toBe('0,61')
-    expect(costoCampoDesdeFinal(0)).toBe('0')
-  })
-
-  it('ida y vuelta: el costo final aplicado vuelve igual a centavos (sin float ni pérdida)', () => {
+  it('ida y vuelta: el costo final vuelve igual a centavos (sin float ni pérdida)', () => {
     for (const c of [1, 61, 99, 100, 148_800, 10_000_000_000]) {
-      expect(centavosDeCampo(costoCampoDesdeFinal(c))).toBe(c)
+      expect(centavosDeCampo(centavosAEntrada(c))).toBe(c)
     }
   })
 

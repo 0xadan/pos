@@ -434,7 +434,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
     await expect(page.getByLabel('Costo', { exact: true })).toHaveCount(0)
     await expect(page.getByText('Margen', { exact: false })).toHaveCount(0)
-    await expect(page.getByTestId('calcular-precio')).toHaveCount(0)
+    await expect(page.getByTestId('calcular-desde-costo')).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Guardar(?! nota)/ })).toHaveCount(0)
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
