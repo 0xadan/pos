@@ -109,7 +109,21 @@ func exponeSecreto(texto, secreto string) bool {
 	if secreto == "" {
 		return false
 	}
-	return strings.Contains(sinRutasTemporales(texto), secreto)
+	return strings.Contains(sinRutasTemporales(sinRuidoDeRegistro(texto)), secreto)
+}
+
+var (
+	reHoraRegistro   = regexp.MustCompile(`"time":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z"`)
+	rePuertoRegistro = regexp.MustCompile(`"direccion":"127\.0\.0\.1:\d{1,5}"`)
+)
+
+// sinRuidoDeRegistro saca del registro JSON del servidor lo que cambia en cada corrida y es solo dígitos: la hora de
+// cada línea (con nanosegundos) y el puerto al azar de «servidor escuchando». Cada tanto traían los dígitos del PIN de
+// prueba («…:55.417391Z», «127.0.0.1:37391») y la prueba fallaba sin que hubiera fuga (RN-21, verificación tras
+// T-DIS-21). Solo se saca el valor con su forma exacta: un secreto en cualquier otro campo, o pegado a estos, se ve.
+func sinRuidoDeRegistro(texto string) string {
+	texto = reHoraRegistro.ReplaceAllString(texto, `"time":"<hora>"`)
+	return rePuertoRegistro.ReplaceAllString(texto, `"direccion":"127.0.0.1:<puerto>"`)
 }
 
 // sinRutasTemporales cambia por «<tmp>» cada ruta que cuelga de una raíz temporal absoluta: la raíz, seguida de un

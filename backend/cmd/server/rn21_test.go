@@ -511,7 +511,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 	}
 
 	for _, sec := range []string{pinBueno, pinMalo, claveIARN21} {
-		if strings.Contains(e.stderr.String(), sec) {
+		if exponeSecreto(e.stderr.String(), sec) {
 			t.Fatalf("secreto %q filtrado en stderr del servidor", sec)
 		}
 	}

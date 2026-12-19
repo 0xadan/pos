@@ -70,11 +70,12 @@ async function producto(page: Page, nombre: string, precio: number, costo: numbe
   expect([201, 409], await c.text()).toContain(c.status())
   return { id, nombre: nom, ean }
 }
-/** Producto PESABLE con PLU propio (reintenta con otro si el PLU está tomado). */
+/** Producto PESABLE con PLU propio (reintenta con otro si el PLU está tomado). Entre 200 y 349: de 350 para arriba
+ * hay PLU fijos de otras specs del mismo backend (350, 377 a 379, 381 a 384, 392) que lo tomarían por suyo. */
 async function pesable(page: Page, nombre: string, precioKg: number, costoKg: number): Promise<Prod & { plu: number }> {
   const nom = `${nombre} ${SUF}`
   for (let i = 0; i < 8; i++) {
-    const plu = 200 + ((Date.now() + i * 7) % 190)
+    const plu = 200 + ((Date.now() + i * 7) % 150)
     const r = await page.request.post(
       '/api/productos',
       con({ referencia: null, nombre: nom, marca: null, categoria_id: await categoriaGeneral(page), proveedor_id: null, tipo: 'PESABLE', codigo_generico: null, plu, costo_centavos: costoKg, precio_venta_centavos: null, precio_kg_centavos: precioKg, margen_estimado_pb: null }),

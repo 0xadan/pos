@@ -27,6 +27,13 @@ func TestExponeSecreto_IgnoraRutasTemporales(t *testing.T) {
 		{"ruta temporal al final", "fin " + ruta, false},
 		{"PIN pegado con un carácter multibyte", ruta + "→7391", true},
 		{"sin PIN", "LISTO", false},
+		// La hora y el puerto del registro JSON del servidor son dígitos al azar: no son una fuga.
+		{"hora del registro con los dígitos", `{"time":"2026-12-19T00:29:55.417391Z","level":"INFO","msg":"apagado"}`, false},
+		{"puerto del registro con los dígitos", `{"msg":"servidor escuchando","direccion":"127.0.0.1:37391","version":"dev"}`, false},
+		{"PIN en el mensaje de una línea con hora", `{"time":"2026-12-19T00:29:55.41Z","msg":"pin 7391"}`, true},
+		{"PIN en un campo time que no es una hora", `{"time":"7391"}`, true},
+		{"PIN pegado después del puerto", `{"direccion":"127.0.0.1:40071","pin":"7391"}`, true},
+		{"PIN como dirección que no es el puerto local", `{"direccion":"7391"}`, true},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
