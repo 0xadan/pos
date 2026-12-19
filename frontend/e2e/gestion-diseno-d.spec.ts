@@ -100,6 +100,8 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     await expect(page.getByText('Plata que entró a las cuentas sin pasar por la caja.')).toHaveCount(0) // T-DIS-19: va detrás del «?»
     await page.getByTestId('ayuda-gestion').click()
     await expect(page.getByTestId('ayuda-texto-gestion')).toContainText('Plata que entró a las cuentas sin pasar por la caja.')
+    await page.getByTestId('ayuda-gestion').click() // el globo tapa los chips: se cierra con otro toque
+    await expect(page.getByTestId('ayuda-texto-gestion')).toHaveCount(0)
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(4)

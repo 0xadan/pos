@@ -13,6 +13,8 @@
 
   function alTeclear(ev: KeyboardEvent): void {
     if (!abierta || ev.key !== 'Escape') return
+    // Con un diálogo encima, Esc es del diálogo: el globo no se la quita.
+    if (document.querySelector('[role="dialog"], [aria-modal="true"]') !== null) return
     ev.preventDefault()
     ev.stopPropagation()
     abierta = false
