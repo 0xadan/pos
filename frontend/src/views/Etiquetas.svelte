@@ -5,7 +5,7 @@
   // asistente y `Alt+E` de la caja llegan acá con lo que corresponde ya tildado (stores/eleccionEtiquetas). Lector (RN-15):
   // en «Etiquetas de góndola» el código se suma a la cola; en las otras dos se ignora con sonido de error, igual que con
   // un diálogo abierto encima.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCarteles } from '../lib/cartelesApi'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
@@ -39,7 +39,8 @@
 
   let nEtiquetas = $state(0)
   let nCarteles = $state(0)
-  let etiquetas: { agregarCodigo(c: string): Promise<void> } | undefined = $state()
+  let carteles: { cargarSubidos(): Promise<void> } | undefined = $state()
+  let etiquetas: { agregarCodigo(c: string): Promise<void>; cargarModelos(): Promise<void> } | undefined = $state()
 
   const rol = $derived(operador.estado.rol)
   // Dueño cargado; si el operador no se pudo leer (sin conexión), se deja pasar y el backend decide.
@@ -65,6 +66,12 @@
     else void etiquetas.agregarCodigo(codigo)
   }
 
+  // Los modelos se suben y se dan de baja en «Mis modelos»: al volver a «Etiquetas de góndola» la columna se refresca.
+  $effect(() => {
+    if (pestana === 'etiquetas') untrack(() => void etiquetas?.cargarModelos())
+    else if (pestana === 'carteles') untrack(() => void carteles?.cargarSubidos())
+  })
+
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     return instalarLector<null>({
@@ -86,7 +93,7 @@
 </div>
 {#if esDueno}
   <div class={pestana === 'carteles' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-    <PanelCarteles {cartelesApi} modelosApi={modelosCartelApi} {ofertasPedidas} bind:nPendientes={nCarteles} />
+    <PanelCarteles bind:this={carteles} {cartelesApi} modelosApi={modelosCartelApi} {ofertasPedidas} bind:nPendientes={nCarteles} />
   </div>
   {#if pestana === 'modelos'}
     <PanelModelos {modelosEtiquetaApi} {modelosCartelApi} {cartelesApi} />

@@ -147,7 +147,7 @@
   }
 
   /** Los modelos activos, cada uno con su dibujo para la miniatura; arranca en el predeterminado. */
-  async function cargarModelos(): Promise<void> {
+  export async function cargarModelos(): Promise<void> {
     try {
       const lista: ModeloEtiqueta[] = await modelosApi.listar()
       modelos = await Promise.all(lista.map((m) => (m.clasica ? Promise.resolve({ ...m, svg: null }) : modelosApi.ver(m.id).catch(() => ({ ...m, svg: null })))))

@@ -66,6 +66,9 @@ test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', a
   await page.getByRole('link', { name: NOMBRE_VOLVER_A_LA_CAJA }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await altE(page)
+  // Con el foco en el buscador, el primer Esc solo lo suelta (marco de Gestión); el segundo vuelve a la caja.
+  await expect(page.getByTestId('pestana-etiquetas')).toBeVisible()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Escape')
   await expect(tituloCaja(page)).toBeVisible()
 })

@@ -240,7 +240,8 @@ test('CP-76 Dueño: con un fiambre tildado el selector vuelve a la clásica; imp
   const bytesAntes = leerImpresoraFalsa().length
   await modal(page).getByRole('button', { name: /^Imprimir 1 etiqueta$/ }).click()
   await expect(cola.getByTestId('etiqueta-pendiente')).toHaveCount(1)
-  await expect(cola).not.toContainText(new RegExp(FIDEOS.nombre, 'i'))
+  // Los fideos siguen en «Todos los productos»: lo que ya no está es su etiqueta pendiente.
+  await expect(cola.getByTestId('etiqueta-pendiente').filter({ hasText: new RegExp(FIDEOS.nombre, 'i') })).toHaveCount(0)
   await expect.poll(() => leerImpresoraFalsa().subarray(bytesAntes).includes(GS_V_0)).toBe(true)
   await expect(modal(page).getByTestId('aviso-modelo-etiqueta')).toHaveCount(0)
   await vaciarCola(page)

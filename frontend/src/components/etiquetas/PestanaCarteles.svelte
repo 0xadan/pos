@@ -69,7 +69,7 @@
   }
 
   /** Los modelos subidos, con su SVG (uno que no se puede leer no se muestra; sin permiso, ninguno). */
-  async function cargarSubidos(): Promise<void> {
+  export async function cargarSubidos(): Promise<void> {
     try {
       const lista = await modelosApi.listar()
       const con = await Promise.all(lista.map((m) => modelosApi.ver(m.id).catch(() => null)))

@@ -61,8 +61,9 @@ export async function esperarConectada(page: Page): Promise<void> {
  * defecto Productos, sin panel) y toca `nombre` en la barra lateral. El enlace puede traer el contador pegado.
  */
 export async function irAGestion(page: Page, nombre: string): Promise<void> {
-  await page.getByRole('button', { name: 'Gestión' }).click()
   const barra = page.getByRole('navigation', { name: 'Gestión', exact: true })
+  // Si ya se está dentro de Gestión (p. ej. después de un `goto` a una pantalla), no hay botón de la caja que tocar.
+  if (!(await barra.isVisible())) await page.getByRole('button', { name: 'Gestión' }).click()
   await expect(barra).toBeVisible()
   const enlace = barra.getByRole('link', { name: new RegExp(`^${nombre}`) })
   await enlace.click()
@@ -728,13 +729,14 @@ export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'ofertas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
+export type PantallaGestionE2E = 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
-/** Las diez pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
+/** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
   { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
+  { id: 'etiquetas', texto: 'Etiquetas y carteles', ruta: '#/etiquetas' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
   { id: 'facturacion-pendiente', texto: 'Facturas pendientes', ruta: '#/facturacion-pendiente' },
