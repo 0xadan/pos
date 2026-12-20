@@ -44,12 +44,12 @@ En las dos, la ventana abre `http://127.0.0.1:7070/`: mismo origen que la API y 
 ## Datos de la PC
 | Dato | Valor |
 | :--- | :--- |
-| Modelo | |
-| Procesador | |
-| RAM | |
-| Disco | |
-| Pantalla (resolución, táctil) | |
-| Linux Mint (versión, escritorio) | |
+| Modelo | Elipos 4210 (todo en uno táctil) — informado por el Dueño 2026-12-20 |
+| Procesador | Intel Core i5-4210U |
+| RAM | 4 GB *(actualiza la suposición previa de 8 GB; ver propuesta 0064)* |
+| Disco | 128 GB SSD *(actualiza la suposición previa de HDD; ver propuesta 0064)* |
+| Pantalla (resolución, táctil) | Táctil *(resolución exacta y tipo capacitivo/resistivo a confirmar; si es `1366×768` o `1024×768`)* |
+| Linux Mint (versión, escritorio) | Linux Mint Xfce *(versión exacta a confirmar)* |
 | Chromium (versión) | |
 | WebKitGTK (versión) | |
 | Fecha de la medición | |

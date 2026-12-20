@@ -1,6 +1,6 @@
 ---
 name: revisor-rendimiento
-description: Mide y revisa el rendimiento del POS contra RNF-01 y RNF-02 pensando en la PC del local (todo en uno, CPU de entrada, 8 GB, disco HDD) — tiempos de escaneo y búsqueda con 4.000 productos, consultas SQLite sin índice, memoria del backend con un ticket de 50 ítems, arranque, tamaño del build del frontend y trabajo de más en la pantalla de caja. Solo lectura. Usalo en el flujo cierre-etapa y en F4 cuando el diff toca búsqueda, consultas de informes o la pantalla de caja.
+description: Mide y revisa el rendimiento del POS contra RNF-01 y RNF-02 pensando en la PC del local (Elipos 4210 todo en uno táctil, i5-4210U, 4 GB RAM, 128 GB SSD, Linux Mint Xfce) — tiempos de escaneo y búsqueda con 4.000 productos, consultas SQLite sin índice, memoria del backend con un ticket de 50 ítems, arranque, tamaño del build del frontend y trabajo de más en la pantalla de caja. Solo lectura. Usalo en el flujo cierre-etapa y en F4 cuando el diff toca búsqueda, consultas de informes o la pantalla de caja.
 modo: solo_lectura
 nivel: medio
 skills: [sqlite-migraciones, frontend-svelte, backend-go]
@@ -18,7 +18,7 @@ La PC de desarrollo es mucho más rápida que la del local. Medí con margen: lo
 - [ ] Consultas nuevas o cambiadas: `EXPLAIN QUERY PLAN` sin `SCAN` de tablas grandes (ventas, ítems, pagos, productos, auditoría) en caminos de caja; índice para cada filtro y orden.
 - [ ] Informes y listados con límite o paginado; nada carga una tabla de registro entera en memoria.
 - [ ] Sin consultas dentro de un bucle (N+1) en el camino de escaneo, cobro o cierre.
-- [ ] Transacciones de escritura cortas: con `synchronous=FULL` y disco HDD cada `COMMIT` cuesta; contá cuántos hace un escaneo y un cobro.
+- [ ] Transacciones de escritura cortas: con `synchronous=FULL` cada `COMMIT` cuesta (incluso en SSD 128 GB, y también pensando en la vida útil); contá cuántos hace un escaneo y un cobro.
 - [ ] Benchmarks de Go (`go test -bench`) para búsqueda y escaneo con 4.000 productos; comparalos con la medición anterior si existe.
 - [ ] RSS del backend tras cargar 4.000 productos y un ticket de 50 ítems (`scripts/interfaz/medir-ram.sh` o `/proc/<pid>/status`).
 - [ ] Frontend: tamaño del build (`make build-frontend`), listas largas sin renderizar todo, sin trabajo por cada tecla que bloquee la detección del lector.

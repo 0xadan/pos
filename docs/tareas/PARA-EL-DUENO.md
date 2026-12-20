@@ -31,3 +31,8 @@ Lo que solo vos podés hacer o decidir. Ninguno frena el trabajo de los agentes.
 - Caja y cobro (los decidís vos): el PIN del fiado sobre el límite no tiene teclado numérico en pantalla (ADR 0028, viene de PC-4); la cabecera del ticket cuenta las líneas de oferta como artículos («6 artículos» con 4 productos y 2 ofertas; «1 artículos»); la tarjeta cruzada («Sumá Queso…») se pierde al recargar la página.
 - Ofertas: se pueden activar sin aviso con un precio igual o mayor al normal (la caja cobra el normal, sin sobreprecio); los mensajes de validación (margen mínimo en pb en vez de %, precio 0) son poco claros.
 
+## PC del local (2026-12-20)
+- **Confirmado (propuesta 0064 aplicada en maestro v3.19):** **Elipos 4210** (táctil, Intel Core i5-4210U, **4 GB RAM**, **128 GB SSD**, **Linux Mint Xfce**).
+- **Datos por confirmar del equipo:** resolución real de la pantalla (`1366×768` vs `1024×768`), si el táctil es capacitivo o resistivo, y la versión exacta de Linux Mint Xfce. Medir `RNF-02` al instalar.
+- **Otros periféricos si querés registrarlos:** balanza etiquetadora, lector de códigos, cajón, UPS (T-PC6-17), segunda pantalla/webcam y terminal(es) MP Point.
+
