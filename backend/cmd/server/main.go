@@ -635,14 +635,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
 	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
-	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(func() string {
-		// Se relee: Configuración lo cambia sin reiniciar. Sin archivo o ilegible, sin nombre.
+	// Se relee: Configuración lo cambia sin reiniciar. Sin archivo o ilegible, sin nombre.
+	nombreLocal := func() string {
 		c, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
 		if err != nil {
 			return ""
 		}
 		return c.NombreFantasia
-	})
+	}
+	svcContabilidad.ConNombreComercio(nombreLocal) // RF-58: encabezado del resumen del día
+	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(nombreLocal)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
 	// recibidos rigen al instante; el resto, al reiniciar.
 	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,

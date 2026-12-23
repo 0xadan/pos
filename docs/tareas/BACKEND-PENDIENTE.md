@@ -650,8 +650,8 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 # Fidelidad al lienzo: backend hecho
 
 ### Resumen del día: mensaje corto (Z-Resumen-del-dia, fidelidad)
-- Falta el backend. `GET /api/caja/cierres/{id}/resumen-diario` (misma ruta, respuesta y errores): solo cambia `texto`, al formato de la lámina. La pantalla lo muestra y lo manda tal cual.
-- `El Molino · martes 22/12` / `Vendido: $735.050 en 75 ventas` / `Efectivo $312.400 · Transferencia $176.400` / `QR $96.300 · Tarjeta $118.750 · Fiado $31.200` / `Efectivo: faltaron $2.000` / `Tope anual: El Molino 62 % · Verdulería 31 %` / `Copia de seguridad: hecha`.
+**Backend hecho (T-NUE-90); falta conectar la pantalla.** - `GET /api/caja/cierres/{id}/resumen-diario` (misma ruta, campos y errores): solo cambian `texto` (y `url_whatsapp`) al formato de la lámina. La pantalla lo muestra y lo manda tal cual.
+- El encabezado usa el nombre de fantasía del local (sin él, «Resumen del día»); «Tope anual» usa la razón social de cada CUIT (ya no muestra el CUIT); los medios sin ventas no se listan. Copia: «hecha», «hecha, falta subirla a Drive», «hecha, no se subió a Drive», «no se pudo hacer», «no se hizo, falta la frase del Dueño» o «sin datos». `backup.texto` no cambia. RF-58.
 
 ## Panel sin turno y «Más usados» que se pueden ocultar (T-NUE-14)
 - **Conectado (fidelidad)** en la caja (C-Sin-turno) y en la llave de Configuración (H-Caja-y-teclas). RF-63, propuesta 0084. Solo lectura; lo ve el Cajero.

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- El mensaje del resumen del día es más corto y empieza con el nombre del local.
 - El aviso de venta cruzada dice «Llevando …: $… menos.».
 - La API de clientes dice desde cuándo está vencida la deuda.
 - Se puede deshacer el descarte de un ticket en espera (10 minutos, misma caja y turno).
