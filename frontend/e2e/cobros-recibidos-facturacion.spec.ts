@@ -2,7 +2,7 @@
 // RF-81 RN-23 RN-21 CP-48 CP-50 (sin escenario Gherkin @PC-3: hueco 1 del plan). POS_MP=falso y POS_ARCA=falso.
 //
 // Contrato de pantalla (ver docs/tareas/T-PC3-11/03-pruebas-frontend.md):
-//   Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» (T-DIS-06) con el
+//   Configuración -> Cuentas de cobro: la ficha de la cuenta tiene la llave «Facturarlos solos», con el
 //     checkbox «Facturar automáticamente», select «Rubro de facturación», botón «Guardar facturación» (PIN del Dueño), y con la opción activa
 //     botones «Pausar facturación» / «Reanudar facturación» (PIN). data-testid="facturacion-estado" = Apagada | Activa | Pausada.
 //   #/cobros-recibidos, fila data-testid="fila-cobro-recibido": cobro-factura-estado (texto fiscal),
@@ -106,17 +106,13 @@ async function irACobros(page: Page, cuentaId: number): Promise<void> {
 
 const fila = (page: Page, monto: string) => page.getByTestId('fila-cobro-recibido').filter({ hasText: monto })
 
-/** T-DIS-06: la facturación de la cuenta está en «Editar» → diálogo «Cuenta: <nombre>». */
-async function abrirCuenta(page: Page, nombre: string): Promise<Locator> {
-  await page
-    .getByRole('region', { name: 'Cuentas de cobro', exact: true })
-    .getByRole('listitem')
-    .filter({ hasText: nombre })
-    .getByRole('button', { name: 'Editar' })
-    .click()
-  const d = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
-  await expect(d).toBeVisible()
-  return d
+/** La facturación está en la ficha de la cuenta: llave «Facturarlos solos», rubro y «Guardar» del encabezado. */
+async function abrirCuenta(page: Page, nombre: string): Promise<{ ficha: Locator; llave: Locator; guardar: Locator }> {
+  const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
+  await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+  const ficha = region.getByTestId('cuenta-ficha')
+  await expect(ficha).toBeVisible()
+  return { ficha, llave: ficha.getByTestId('llave-facturar').getByRole('switch'), guardar: region.getByTestId('cuenta-guardar') }
 }
 
 // RF-81 RN-23.1 RN-21 CP-48: activar con PIN desde Configuración; el cobro nuevo sale como Factura C;
@@ -133,15 +129,15 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = await abrirCuenta(page, nombre)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
+    await expect(f.llave).toHaveAttribute('aria-checked', 'false')
 
-    await f.getByLabel('Facturar automáticamente').check()
-    await f.getByLabel('Rubro de facturación').selectOption({ label: 'Almacén' })
-    await f.getByRole('button', { name: 'Guardar facturación' }).click()
+    await f.llave.click()
+    await f.ficha.getByLabel('Rubro de la factura').selectOption({ label: 'Almacén' })
+    await f.guardar.click()
     await confirmarPin(page, '0000') // PIN equivocado: no activa (RN-21)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
-    await confirmarPin(page) // el modal sigue abierto: se reintenta con el PIN bueno
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
+    await confirmarPin(page) // la ventana sigue abierta: se reintenta con el PIN bueno
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+    await expect(f.llave).toHaveAttribute('aria-checked', 'true')
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-1`)
     await actualizarCobros(page)
@@ -175,10 +171,11 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = await abrirCuenta(page, nombre)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
-    await f.getByRole('button', { name: 'Pausar facturación' }).click()
+    await expect(f.llave).toHaveAttribute('aria-checked', 'true')
+    await f.llave.click()
+    await f.guardar.click()
     await confirmarPin(page)
-    await expect(f.getByTestId('facturacion-estado')).toHaveText('Pausada')
+    await expect(f.ficha.getByTestId('llave-facturar')).toContainText('Pausada')
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-2`)
     await actualizarCobros(page)
@@ -208,9 +205,10 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     // Reanudar (PIN) no factura retroactivo: el $1.200 sigue sin factura.
     await page.goto('/#/configuracion/cuentas-de-cobro')
     const f2 = await abrirCuenta(page, nombre)
-    await f2.getByRole('button', { name: 'Reanudar facturación' }).click()
+    await f2.llave.click()
+    await f2.guardar.click()
     await confirmarPin(page)
-    await expect(f2.getByTestId('facturacion-estado')).toHaveText('Activa')
+    await expect(f2.llave).toHaveAttribute('aria-checked', 'true')
     await irACobros(page, id)
     await expect(fila(page, '$1.200').getByTestId('cobro-factura-estado')).toHaveCount(0)
   } finally {

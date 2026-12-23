@@ -3,7 +3,7 @@
 // Comisiones, ComisionesHistorial, ComisionesVacia, ComisionesTarjeta, ComisionesError, ComisionesErrorFecha y
 // ComisionesPin. Nunca se le erra el PIN real al Dueño: el PIN malo se simula con page.route.
 //
-// Contrato de pantalla: botón `cuenta-comisiones-<id>` («Comisiones»); modal `comisiones` («Comisiones · <cuenta>»);
+// Contrato de pantalla: botón `cuenta-comisiones-<id>` («Ver todas», en la ficha de `cuenta-cobro-<id>`); modal `comisiones` («Comisiones · <cuenta>»);
 // `comisiones-vista-{vigentes|historial}`, `comisiones-vigentes`, `comisiones-historial`, `comision-fila`;
 // `comision-medio-{TRANSFERENCIA|QR|TARJETA}`, `comision-cuotas`, `comision-valor`, `comision-desde`;
 // `comision-{medio|cuotas|comision|fecha}-error`, `comisiones-error`, `comisiones-carga-error`, `comisiones-guardar`.
@@ -76,7 +76,7 @@ const ddmmaaaa = (iso: string): string => iso.split('-').reverse().join('/')
 async function abrirModal(page: Page, c: { id: number; nombre: string }) {
   await irAGestion(page, 'Configuración')
   await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-  await page.getByTestId(`cuenta-menu-${c.id}`).click()
+  await page.getByTestId(`cuenta-cobro-${c.id}`).getByRole('button').click()
   await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
   const modal = page.getByRole('dialog', { name: `Comisiones · ${c.nombre}` })
   await expect(modal).toBeVisible()
@@ -98,23 +98,21 @@ async function guardarConPin(page: Page, modal: ReturnType<Page['getByRole']>, i
   return (await pedido).postDataJSON() as Record<string, unknown>
 }
 
-test('la tarjeta de cuenta tiene «Comisiones» entre «Probar» y «Editar»; vacía, el botón está apagado', async ({ page }) => {
+test('la ficha de la cuenta abre «Comisiones» con «Ver todas»; vacía, el botón está apagado', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)
   try {
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const fila = page.getByTestId(`cuenta-cobro-${c.id}`)
-    // Lienzo 00f4: «Comisiones» y «Probar» están en el «⋯» de la tarjeta; «Editar» queda a la vista.
-    await expect(fila.getByRole('button', { name: 'Editar', exact: true })).toBeVisible()
-    await fila.getByTestId(`cuenta-menu-${c.id}`).click()
+    await fila.getByRole('button').click()
     await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
     const modal = page.getByRole('dialog', { name: `Comisiones · ${c.nombre}` })
     await expect(modal.getByText('Todavía no hay comisiones.')).toBeVisible()
     await expect(modal.getByTestId('comisiones-guardar')).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
-    await expect(fila.getByTestId(`cuenta-menu-${c.id}`)).toBeFocused()
+    await expect(page.getByTestId(`cuenta-comisiones-${c.id}`)).toBeFocused()
   } finally {
     await darDeBaja(page, c.id)
   }
@@ -402,10 +400,10 @@ test('capturas de Comisiones', async ({ page }) => {
   try {
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    await expect(page.getByTestId(`cuenta-menu-${c.id}`)).toBeVisible()
+    await expect(page.getByTestId(`cuenta-cobro-${c.id}`)).toBeVisible()
     await page.mouse.move(2, 2)
     await page.screenshot({ path: `${carpeta}/CuentasCobroComisiones.png` })
-    await page.getByTestId(`cuenta-menu-${c.id}`).click()
+    await page.getByTestId(`cuenta-cobro-${c.id}`).getByRole('button').click()
     await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
     const modal = page.getByRole('dialog', { name: `Comisiones · ${c.nombre}` })
     await expect(modal).toBeVisible()
@@ -459,7 +457,7 @@ test('capturas de Comisiones', async ({ page }) => {
     await page.getByTestId('ventana-pin-cerrar').click()
     lista = { vigentes: [], historial: [] }
     await page.keyboard.press('Escape')
-    await page.getByTestId(`cuenta-menu-${c.id}`).click()
+    await page.getByTestId(`cuenta-cobro-${c.id}`).getByRole('button').click()
     await page.getByTestId(`cuenta-comisiones-${c.id}`).click()
     await expect(page.getByText('Todavía no hay comisiones.')).toBeVisible()
     await fuera()

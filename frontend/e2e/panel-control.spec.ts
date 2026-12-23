@@ -103,9 +103,9 @@ test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días',
   }
   const original = (await leer()).valores.precio_desactualizado_dias
   try {
-    await page.goto('/#/configuracion/precios-y-stock')
-    const op = page.getByRole('region', { name: 'Precios y stock', exact: true })
-    const campo = op.getByLabel('Días sin cambiar el precio')
+    await page.goto('/#/configuracion/fiado')
+    const op = page.getByRole('region', { name: 'Fiado, precios y stock', exact: true })
+    const campo = op.getByLabel('Avisar precio sin cambiar a los')
     await campo.fill('0')
     await op.getByRole('button', { name: 'Guardar' }).click()
     await expect(op.getByRole('alert')).toContainText('Tiene que estar entre 1 y 365 días.')
@@ -114,7 +114,7 @@ test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días',
     const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
-    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
     await abrirControl(page)
     await expect(page.getByTestId('precios-vacio')).toContainText('más de 7 días')
   } finally {

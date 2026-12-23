@@ -1,52 +1,119 @@
 <script lang="ts">
-  // Emparejar esta pantalla como «Caja PC» con el PIN del Dueño (RN-21,
-  // RNF-04). El backend valida el PIN, audita y pone la cookie. Si el pedido
-  // no llega al backend, avisa "Sin conexión con el sistema." (revisión
-  // ronda 1, ítem 4). T-PC1-08 (a).
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
-  import { emparejar } from '../stores/sesion.svelte'
+  // Pantalla sin emparejar (H-Emparejar y H-Primer-PIN; RN-21, RNF-04, ADR 0087), sin menú. Mientras el Dueño no tiene
+  // PIN, primero lo crea; después empareja esta pantalla como caja. El backend valida, audita y pone la cookie.
+  import { onMount, tick } from 'svelte'
+  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
+  import { crearPinDueno, faltaPinDueno } from '../lib/primerUso'
+  import { pinListo } from '../lib/ventanaPin'
+  import Aviso from '../components/base/Aviso.svelte'
+  import Boton from '../components/base/Boton.svelte'
+  import Campo from '../components/base/Campo.svelte'
+  import CampoPin from '../components/base/CampoPin.svelte'
+  import { api, emparejar } from '../stores/sesion.svelte'
 
+  const SIN_CONEXION = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
+  /** El nombre del local y los intentos que quedan todavía no llegan (BACKEND-PENDIENTE «Emparejar»). */
+  const LOCAL = 'Mi local'
+
+  let crear = $state(false)
+  let nombre = $state('')
   let pin = $state('')
-  let error = $state('')
+  let repetido = $state('')
+  let error = $state<{ titulo: string; texto?: string } | null>(null)
   let enviando = $state(false)
+  let campo = $state<HTMLInputElement>()
+
+  onMount(() => {
+    void faltaPinDueno(api).then((falta) => (crear = falta))
+  })
+
+  $effect(() => {
+    if (!crear) campo?.focus()
+  })
+
+  function fallo(e: unknown): void {
+    if (!(e instanceof ErrorApi)) error = { titulo: MENSAJE_GENERICO }
+    else if (e.codigo === 'sin_conexion') error = { titulo: SIN_CONEXION }
+    else if (e.codigo === 'pin_incorrecto') {
+      const quedan = e.detalle.intentos_restantes
+      error = { titulo: 'Ese PIN no es el del Dueño.', texto: `Te quedan ${typeof quedan === 'number' ? quedan : '—'} intentos. Al quinto hay que esperar 5 minutos.` }
+    } else error = { titulo: e.message }
+  }
 
   async function enviar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     if (enviando) return
+    error = null
+    if (crear) {
+      if (!pinListo(pin)) error = { titulo: 'El PIN tiene de 4 a 8 números.' }
+      else if (pin !== repetido) error = { titulo: 'Los dos PIN no coinciden.' }
+      if (error) return
+    }
     enviando = true
-    error = ''
     try {
+      if (crear) {
+        try {
+          await crearPinDueno(api, pin, nombre.trim())
+        } catch (e) {
+          if (!(e instanceof ErrorApi && e.codigo === 'pin_ya_configurado')) throw e
+          crear = false
+          pin = ''
+          error = { titulo: e.message }
+          return
+        }
+        crear = false
+      }
       await emparejar(pin)
     } catch (e) {
-      if (!(e instanceof ErrorApi)) error = MENSAJE_GENERICO
-      else if (e.codigo === 'sin_conexion') error = MENSAJE_SIN_CONEXION
-      else error = e.message
+      // Sin emparejar se vuelve a la pantalla que corresponde, con el campo vacío.
+      if (e instanceof ErrorApi && e.codigo === 'falta_dueno') {
+        crear = true
+        error = null
+      } else fallo(e)
       pin = ''
+      repetido = ''
+      await tick()
+      campo?.focus()
     } finally {
       enviando = false
     }
   }
+
+  const PIN_GRANDE = 'h-10! w-42.5!'
 </script>
 
-<section class="mx-auto mt-[6em] w-full max-w-[28em] rounded-[1em] border border-borde bg-superficie p-[2em] leading-[normal] text-tinta">
-  <h1 class="m-0 text-[1.5em] font-bold">Emparejar esta pantalla</h1>
-  <p class="m-0 mt-[0.5em] text-tinta-2">Ingresá el PIN del Dueño para usar esta pantalla como caja.</p>
-  <form class="mt-[1.5em] flex flex-col gap-[1em]" onsubmit={enviar}>
-    <label class="flex flex-col gap-[0.25em] font-semibold">
-      PIN
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="campo-gestion tracking-[0.3em]"
-        type="password"
-        inputmode="numeric"
-        autocomplete="off"
-        autofocus
-        bind:value={pin}
-      />
-    </label>
-    {#if error}
-      <p class="m-0 font-semibold text-error" role="alert">{error}</p>
+<div class="flex min-h-screen flex-col items-center justify-center gap-4.5 p-4">
+  <p class="m-0 text-titular font-black text-azul">{LOCAL}</p>
+  <section class="flex w-full flex-col gap-3.5 rounded-bloque border border-linea bg-superficie p-5.5 {crear ? 'max-w-130' : 'max-w-110'}" aria-labelledby="titulo-emparejar" data-testid={crear ? 'primer-pin' : 'emparejar'}>
+    <h1 id="titulo-emparejar" class="m-0 text-pantalla font-extrabold">{crear ? 'Bienvenido. Empecemos por tu PIN.' : 'Emparejar esta pantalla'}</h1>
+    {#if crear}
+      <p class="m-0 text-control text-tinta-suave">Es el PIN del Dueño: autoriza descuentos, devoluciones y cambios de configuración. No lo compartas con los cajeros.</p>
+    {:else if !error}
+      <p class="m-0 text-control text-tinta-suave">Es la primera vez que esta pantalla se conecta con el sistema. Poné el PIN del Dueño para habilitarla.</p>
     {/if}
-    <button type="submit" class="boton-gestion-primario" disabled={enviando}>Emparejar</button>
-  </form>
-</section>
+    {#if error}<Aviso tipo="error" titulo={error.titulo} texto={error.texto} rol="alert" />{/if}
+    <form class="flex flex-col gap-3.5" onsubmit={enviar} novalidate>
+      {#if crear}
+        <Campo rotulo="Tu nombre" bind:value={nombre} maxlength={60} />
+        <div class="flex flex-wrap gap-6">
+          <label class="flex flex-col gap-0.75">
+            <span class="text-minimo font-semibold text-tinta-suave">PIN de 4 a 8 números</span>
+            <CampoPin etiqueta="PIN de 4 a 8 números" class={PIN_GRANDE} bind:value={pin} bind:elemento={campo} data-testid="pin-nuevo" />
+          </label>
+          <label class="flex flex-col gap-0.75">
+            <span class="text-minimo font-semibold text-tinta-suave">Repetilo</span>
+            <CampoPin etiqueta="Repetilo" class={PIN_GRANDE} bind:value={repetido} data-testid="pin-repetido" />
+          </label>
+        </div>
+      {:else}
+        <label class="flex flex-col gap-0.75 self-start">
+          <span class="text-minimo font-semibold text-tinta-suave">PIN del Dueño</span>
+          <CampoPin class="{PIN_GRANDE} {error ? 'border-error!' : ''}" bind:value={pin} bind:elemento={campo} />
+        </label>
+      {/if}
+      <div class="flex justify-end">
+        <Boton type="submit" variante="principal" tamano="codigo" icono={crear ? undefined : 'candado'} disabled={enviando}>{crear ? 'Crear el PIN y seguir' : 'Emparejar'}</Boton>
+      </div>
+    </form>
+  </section>
+</div>

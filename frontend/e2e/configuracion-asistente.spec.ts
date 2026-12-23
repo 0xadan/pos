@@ -2,7 +2,7 @@
 //   - la clave de la IA se carga, se cambia y se borra desde la pantalla con el PIN del Dueño, contra el backend real
 //     (POS_LLM=falso; la clave es un literal falso y se borra al final, para no dejársela a otras specs). La pantalla
 //     nunca muestra la clave, el campo es tipo password y queda vacío después de enviar.
-//   - la casilla «Asistente de consultas» se guarda con PIN. El backend compartido arranca con asistente_enabled en true
+//   - la llave «Asistente de consultas» se guarda con PIN. El backend compartido arranca con asistente_enabled en true
 //     (servidor.sh) y es AplicaReinicio: GET y PUT de /api/configuracion se simulan con page.route para no tocar su
 //     features.json; el guardado de verdad lo prueba Go (shared/flags).
 //   - las llaves de «Lector y búsqueda» y «Cobro con Mercado Pago» quedan debajo del título de su sección.
@@ -31,7 +31,7 @@ async function abrirSeccion(page: Page): Promise<void> {
   await expect(seccion(page)).toBeVisible()
 }
 
-async function cargar(page: Page, boton: 'Cargar clave' | 'Cambiar clave', clave: string): Promise<void> {
+async function cargar(page: Page, boton: 'Cargar la clave' | 'Cambiar la clave', clave: string): Promise<void> {
   await tarjeta(page).getByRole('button', { name: boton, exact: true }).click()
   const campo = tarjeta(page).getByLabel('Clave de la IA (no se muestra)')
   await expect(campo).toHaveAttribute('type', 'password')
@@ -53,11 +53,11 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
     if (r.url().includes('/api/ia/')) pedidos.push(r.url())
   })
   await abrirSeccion(page)
-  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toHaveText('✕ Sin clave')
-  await expect(tarjeta(page).getByRole('button', { name: 'Borrar clave' })).toHaveCount(0)
+  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('Falta cargar la clave.')
+  await expect(tarjeta(page).getByRole('button', { name: 'Borrar la clave' })).toHaveCount(0)
 
   // PIN mal: la ventanita avisa y la clave no queda.
-  await tarjeta(page).getByRole('button', { name: 'Cargar clave', exact: true }).click()
+  await tarjeta(page).getByRole('button', { name: 'Cargar la clave', exact: true }).click()
   await tarjeta(page).getByLabel('Clave de la IA (no se muestra)').fill(CLAVE_A)
   await tarjeta(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(tarjeta(page).getByLabel('Clave de la IA (no se muestra)')).toHaveValue('')
@@ -65,17 +65,17 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   await expect(ventanaPin(page).getByRole('alert')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(ventanaPin(page)).toBeHidden()
-  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toHaveText('✕ Sin clave')
+  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('Falta cargar la clave.')
 
   // Carga.
   await tarjeta(page).getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await cargar(page, 'Cargar clave', CLAVE_A)
+  await cargar(page, 'Cargar la clave', CLAVE_A)
   await expect(tarjeta(page).getByText('Clave guardada.')).toBeVisible()
-  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toHaveText('✓ Clave cargada')
+  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('La clave de la IA está cargada.')
 
   // Cambio.
-  await cargar(page, 'Cambiar clave', CLAVE_B)
-  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toHaveText('✓ Clave cargada')
+  await cargar(page, 'Cambiar la clave', CLAVE_B)
+  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('La clave de la IA está cargada.')
 
   // RNF-04: ninguna de las dos claves en la pantalla ni en una URL.
   const texto = (await page.locator('body').innerText()) + (await page.content())
@@ -86,17 +86,17 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   expect(almacenado).not.toMatch(/dis16/)
 
   // Borrado.
-  await tarjeta(page).getByRole('button', { name: 'Borrar clave', exact: true }).click()
+  await tarjeta(page).getByRole('button', { name: 'Borrar la clave', exact: true }).click()
   await pinConMouse(page)
   await expect(tarjeta(page).getByText('Clave borrada.')).toBeVisible()
-  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toHaveText('✕ Sin clave')
+  await expect(tarjeta(page).getByTestId('ia-clave-estado')).toContainText('Falta cargar la clave.')
 
   // Las tres quedaron auditadas (CONFIGURACION_CAMBIADA, ajuste ia_clave) — lo verifica Go; acá, el estado del backend.
   const r = await page.request.get('/api/ia/estado', { headers: { Origin: ORIGEN } })
   expect((await r.json()).clave).toBe('falta')
 })
 
-test('asistente: @PC-5 RF-82 RN-21 el interruptor «Usar el asistente con IA» se prende con PIN y avisa el reinicio', async ({ page }) => {
+test('asistente: @PC-5 RF-82 RN-21 la llave «Asistente de consultas» se prende con PIN y avisa el reinicio', async ({ page }) => {
   let guardado: Record<string, unknown> | null = null
   await page.route('**/api/configuracion', async (route: Route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -112,16 +112,16 @@ test('asistente: @PC-5 RF-82 RN-21 el interruptor «Usar el asistente con IA» s
     return route.fulfill({ status: 200, json: { huella: 'e2e-dis16', sin_cambios: false, pendiente_reinicio: true } })
   })
   await abrirSeccion(page)
-  const casilla = seccion(page).getByTestId('flag-asistente_enabled').getByRole('checkbox')
-  await expect(casilla).not.toBeChecked()
+  const llave = seccion(page).getByTestId('flag-asistente_enabled').getByRole('switch')
+  await expect(llave).not.toBeChecked()
 
-  await casilla.check()
+  await llave.click()
   await seccion(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await pinConMouse(page)
   await expect(seccion(page).getByText('Guardado.')).toBeVisible()
   await expect(seccion(page).getByText('Se aplica al reiniciar el programa.')).toBeVisible()
   expect(guardado).toMatchObject({ asistente_enabled: true, ia_module_enabled: true })
-  await expect(casilla).toBeChecked()
+  await expect(llave).toBeChecked()
 })
 
 test('orden: T-DIS-16 el título de «Caja y teclas» y de «Cuentas de cobro» va arriba de sus llaves', async ({ page }) => {

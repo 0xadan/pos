@@ -1,45 +1,38 @@
 <script lang="ts">
-  // Primer uso (lienzo 64be, PrimerUso/PrimerUsoCobros/PrimerUsoProductos): una sola pieza con hasta 5 pasos (hoy 4: el de la impresora está oculto, ver lib/pendientesGestion) (Tu local · Impresora
-  // · Cobros · Usuarios · Productos) que aparece la primera vez que se abre el sistema (#/primer-uso/<paso>). Cada paso se
-  // puede saltar; arriba se ve en cuál estás y cuáles ya hiciste. Reutiliza la API y los formularios de Configuración: lo que
-  // se cambia se guarda con el PIN del Dueño (RN-21). Lo que el backend todavía no tiene avisa «Todavía no está disponible.».
-  import { onMount, tick, untrack } from 'svelte'
+  // Primeros pasos (H-Primeros-pasos, H-Primeros-pasos-productos; ADR 0087), sin menú: Tu local · Cobros · Usuarios ·
+  // Productos (#/primer-uso/<paso>). Cada paso se puede saltar. Reutiliza la API y las ventanas de Configuración: lo
+  // que se cambia se guarda con el PIN del Dueño (RN-21).
+  import { onMount } from 'svelte'
   import { crearClienteConfiguracion, type Configuracion } from '../../lib/configuracionApi'
-  import { crearClienteConfiguracionPaneles } from '../../lib/configuracionPanelesApi'
-  import { crearClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
-  import { crearClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../../lib/cuentasApi'
   import { crearClienteMP } from '../../lib/cuentasMP'
   import { crearClienteOperador, type UsuarioLista } from '../../lib/operadorApi'
-  import { crearClienteProductos } from '../../lib/productosApi'
+  import { crearClientePrimerUso, hrefPaso, pasoDe, pasosPrimerUso, pendienteDeAvisar, type EstadoPrimerUso, type ResultadoLista } from '../../lib/primerUso'
   import { hrefGestion } from '../../lib/gestion'
-  import { crearClientePrimerUso, hrefPaso, marcarPrimerUsoTerminado, mensajePendiente, pasoDe, pasosPrimerUso } from '../../lib/primerUso'
-  import { PENDIENTE } from '../../lib/pendientesGestion'
-  import { ruta, irA } from '../../stores/ruta.svelte'
+  import { irA, ruta } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from '../configuracion/comun'
   import ConexionMP from '../configuracion/ConexionMP.svelte'
   import CuentaEditar from '../configuracion/CuentaEditar.svelte'
-  import Interruptor from '../configuracion/Interruptor.svelte'
   import ModalPIN from '../configuracion/ModalPIN.svelte'
   import UsuarioAlta from '../configuracion/UsuarioAlta.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
 
   const cliente = crearClienteConfiguracion(api)
-  const paneles = crearClienteConfiguracionPaneles()
-  const primerUso = crearClientePrimerUso()
+  const primerUso = crearClientePrimerUso(api)
   const admin = crearAdminCuentas(api)
   const cuentasApi = crearClienteCuentas(api)
-  const productosApi = crearClienteProductos(api)
   const operadorApi = crearClienteOperador(api)
   const mp = crearClienteMP(api)
-  const cobrosApi = crearClienteCobrosRecibidos(api)
-  const facturacionApi = crearClienteCobrosFacturacion(api)
 
-  // Los pasos sin backend no se ven y los demás se numeran sin huecos (lib/pendientesGestion).
   const pasos = pasosPrimerUso()
   const paso = $derived(pasoDe(ruta.partes, pasos.length))
-  const textos = $derived(pasos[paso - 1])
+  const textos = $derived(pasos[paso - 1]!)
   const clave = $derived(textos.clave)
   const ultimo = $derived(paso === pasos.length)
 
@@ -47,23 +40,24 @@
   let cuits = $state<CuitMonotributo[]>([])
   let cuentas = $state<CuentaCobro[]>([])
   let usuarios = $state<UsuarioLista[]>([])
+  let impresora = $state<boolean | null>(null)
+  let pruebaEnviada = $state(false)
+  let starpos = $state<EstadoPrimerUso['starpos']>(null)
+  let lista = $state<(ResultadoLista & { archivo: string }) | null>(null)
+  let verErrores = $state(false)
+  let subiendo = $state(false)
   let aviso = $state('')
-  let pendiente = $state('')
   let ocupado = $state(false)
-
-  // Lo que se edita (se guarda al seguir).
+  let saltados = $state<number[]>([])
   let local = $state({ nombre_fantasia: '', direccion: '', telefono: '' })
-  let impresion = $state<{ columnas: number; salioBien: boolean | null }>({ columnas: 48, salioBien: null })
-  let medios = $state({ fiado: false, point: false })
-  let impresoraEncontrada = $state<boolean | null>(null)
-  let cargado = $state(false)
+  let archivoLista = $state<HTMLInputElement>()
 
   let pedido = $state<{ accion: (pin: string) => Promise<unknown>; alTerminar: (r: { hecho: boolean; error?: unknown }) => void } | null>(null)
-  let enCuenta = $state<{ origen: HTMLElement } | null>(null)
-  let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
-  let enCajero = $state<{ origen: HTMLElement } | null>(null)
-  const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
-  const hayModal = $derived(pedido !== null || enCuenta !== null || enMP !== null || enCajero !== null)
+  let enCuenta = $state<{ conectarDespues: boolean } | null>(null)
+  let enMP = $state<number | null>(null)
+  let enCajero = $state(false)
+  const cuentaMP = $derived(cuentas.find((c) => c.id === enMP))
+  const hayModal = $derived(pedido !== null || enCuenta !== null || enMP !== null || enCajero || verErrores)
 
   const pedirPin: PedirPin = (accion) =>
     new Promise((resolver, rechazar) => {
@@ -77,24 +71,24 @@
       }
     })
 
-  const editables = $derived(new Set((config?.flags.catalogo ?? []).filter((f) => f.editable).map((f) => f.clave)))
+  const nombreLocal = $derived(String(config?.comercio.valores.nombre_fantasia ?? '').trim() || 'Mi local')
+  const fiado = $derived(config?.flags.valores.fiado_enabled === true)
+  const fiadoEditable = $derived(config?.flags.catalogo.some((f) => f.clave === 'fiado_enabled' && f.editable) === true)
+  const activas = $derived(cuentas.filter((c) => c.activo))
+  const conMP = $derived(activas.some((c) => c.tieneToken))
+  const conTarjeta = $derived(activas.some((c) => c.admiteTarjeta && !c.tieneToken))
 
   async function cargar(): Promise<void> {
     config = await cliente.obtener()
     const c = config.comercio.valores
     local = { nombre_fantasia: String(c.nombre_fantasia ?? ''), direccion: String(c.direccion ?? ''), telefono: String(c.telefono ?? '') }
-    impresion.columnas = Number(config.impresora.valores.columnas ?? 48)
-    const v = config.flags.valores
-    medios = { fiado: v.fiado_enabled === true, point: Array.isArray(v.terminales) && (v.terminales as string[]).includes('mp_point') }
-    cargado = true
   }
 
   async function cargarCuentas(): Promise<void> {
-    if (!PENDIENTE.primerUsoConectarCuenta) return
     try {
       ;[cuits, cuentas] = await Promise.all([admin.listarCuits(), cuentasApi.listar({ incluirBajas: true })])
     } catch {
-      /* sin permiso o sin conexión: el paso muestra «Conectar cuenta» igual y el error sale al tocarlo */
+      /* sin permiso o sin conexión: las filas quedan para conectar y el error sale al tocarlas */
     }
   }
 
@@ -107,63 +101,34 @@
   }
 
   onMount(() => {
-    void (async () => {
-      try {
-        await cargar()
-        await Promise.all([cargarCuentas(), cargarUsuarios()])
-      } catch (e) {
-        aviso = mensajeDe(e)
-      }
-    })()
+    void cargar().catch((e: unknown) => (aviso = mensajeDe(e)))
+    void cargarCuentas()
+    void cargarUsuarios()
+    void primerUso.estado().then(
+      (e) => (starpos = e.starpos),
+      () => {},
+    )
+    aviso = pendienteDeAvisar.texto
+    pendienteDeAvisar.texto = ''
   })
 
-  // Al entrar al paso 2 se busca la impresora (todavía sin backend: se avisa y las pruebas siguen a mano).
+  // En «Cobros» se busca la impresora.
   $effect(() => {
-    if (clave !== 'impresora') return
-    untrack(() => {
-      impresoraEncontrada = null
-      primerUso.buscarImpresora().then(
-        (r) => (impresoraEncontrada = r.encontrada),
-        () => (impresoraEncontrada = null),
-      )
-    })
+    if (clave !== 'cobros') return
+    impresora = null
+    pruebaEnviada = false
+    void primerUso.buscarImpresora().then(
+      (hay) => (impresora = hay),
+      () => (impresora = null),
+    )
   })
 
-  async function guardar(nombre: 'comercio' | 'impresora' | 'flags', cambios: Record<string, unknown>): Promise<boolean> {
-    const actual = config![nombre]
-    const igual = Object.entries(cambios).every(([k, v]) => JSON.stringify(v) === JSON.stringify(actual.valores[k]))
-    if (igual) return true
-    const hecho = await pedirPin(async (pin) => {
-      await cliente.guardar(nombre, { huella: actual.huella, valores: { ...actual.valores, ...cambios }, pin })
-    })
-    if (hecho) await cargar()
-    return hecho
-  }
-
-  async function guardarPaso(): Promise<boolean> {
-    if (!config) return true
-    if (clave === 'local') return guardar('comercio', { ...local })
-    if (clave === 'impresora' && impresion.salioBien === false) return guardar('impresora', { columnas: impresion.columnas })
-    if (clave === 'cobros') {
-      const v = config.flags.valores
-      const base = Array.isArray(v.terminales) ? (v.terminales as string[]).filter((t) => t !== 'mp_point') : ['manual']
-      if (base.length === 0) base.push('manual')
-      const cambios: Record<string, unknown> = {}
-      if (editables.has('fiado_enabled')) cambios.fiado_enabled = medios.fiado
-      if (editables.has('terminales')) cambios.terminales = medios.point ? [...base, 'mp_point'] : base
-      return guardar('flags', cambios)
-    }
-    return true
-  }
-
-  async function seguir(): Promise<void> {
+  async function intentar(accion: () => Promise<void>): Promise<void> {
     if (ocupado) return
     aviso = ''
     ocupado = true
     try {
-      if (!(await guardarPaso())) return
-      if (ultimo) await terminar()
-      else irA(hrefPaso(paso + 1))
+      await accion()
     } catch (e) {
       aviso = mensajeDe(e)
     } finally {
@@ -171,251 +136,222 @@
     }
   }
 
-  async function terminar(): Promise<void> {
-    marcarPrimerUsoTerminado()
+  async function guardar(nombre: 'comercio' | 'flags', cambios: Record<string, unknown>): Promise<boolean> {
+    const actual = config![nombre]
+    if (Object.entries(cambios).every(([k, v]) => JSON.stringify(v) === JSON.stringify(actual.valores[k]))) return true
+    const hecho = await pedirPin(async (pin) => {
+      await cliente.guardar(nombre, { huella: actual.huella, valores: { ...actual.valores, ...cambios }, pin })
+    })
+    if (hecho) await cargar()
+    return hecho
+  }
+
+  async function terminar(destino = '#/'): Promise<void> {
     primerUso.terminar().catch(() => {})
-    irA('#/')
+    irA(destino)
+  }
+
+  function avanzar(): Promise<void> {
+    return intentar(async () => {
+      if (clave === 'local' && config && !(await guardar('comercio', { ...local }))) return
+      saltados = saltados.filter((n) => n !== paso)
+      if (ultimo) await terminar()
+      else irA(hrefPaso(paso + 1))
+    })
   }
 
   function saltar(): void {
-    if (ultimo) void terminar()
-    else irA(hrefPaso(paso + 1))
+    saltados = [...saltados, paso]
+    irA(hrefPaso(paso + 1))
   }
 
-  async function pruebaPendiente(accion: () => Promise<unknown>): Promise<void> {
-    pendiente = ''
-    try {
-      await accion()
-    } catch (e) {
-      pendiente = mensajePendiente(e)
-    }
+  function conectarMP(): void {
+    const sinClave = activas.find((c) => c.admiteQr && !c.tieneToken)
+    if (sinClave) enMP = sinClave.id
+    else enCuenta = { conectarDespues: true }
   }
 
-  async function cerrar(set: () => void, origen?: HTMLElement): Promise<void> {
-    set()
-    await tick()
-    origen?.focus()
+  let antes: number[] = []
+  $effect(() => {
+    if (enCuenta === null) antes = cuentas.map((c) => c.id)
+  })
+  function cerrarCuenta(): void {
+    const conectar = enCuenta?.conectarDespues === true
+    const nueva = cuentas.find((c) => !antes.includes(c.id))
+    enCuenta = null
+    if (conectar && nueva) enMP = nueva.id
   }
 
-  const BOTON = 'boton-fila'
-  const FILA = 'flex min-h-[3.875em] items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1em] py-[0.375em]'
-  const OPCION = 'flex min-h-[4.75em] items-center gap-[0.875em] rounded-[0.75em] border bg-superficie px-[1em] py-[0.625em] text-left text-tinta no-underline'
+  function subir(ev: Event & { currentTarget: HTMLInputElement }): void {
+    const f = ev.currentTarget.files?.[0]
+    ev.currentTarget.value = ''
+    if (!f) return
+    aviso = ''
+    lista = null
+    subiendo = true
+    void primerUso
+      .subirLista(f)
+      .then(
+        (r) => (lista = { ...r, archivo: f.name }),
+        (e: unknown) => (aviso = mensajeDe(e)),
+      )
+      .finally(() => (subiendo = false))
+  }
 
-  const estadoPasos = $derived(
-    pasos.map((p, i) => ({ nombre: p.nombre, n: i + 1, hecho: i + 1 < paso, actual: i + 1 === paso })),
-  )
+  const FILA = 'flex items-center gap-3 rounded-bloque border border-linea px-3 py-2.5'
+  const TARJETA = 'flex flex-col gap-2 rounded-bloque border border-linea p-3.5'
+  const hecho = (n: number): boolean => n < paso && !saltados.includes(n)
 </script>
 
-<div class="flex h-screen min-h-0 flex-col bg-fondo text-tinta" inert={hayModal}>
-  <header class="flex h-[3.75em] flex-none items-center gap-[0.75em] bg-marca px-[1.5em] text-white">
-    <b class="text-[1.25em]">Primeros pasos</b>
-  </header>
-  <div class="flex min-h-0 flex-1 justify-center px-[1.5em] py-[1.75em]">
-    <section aria-label={textos.titulo} class="flex w-[51.25em] max-w-full flex-col overflow-hidden rounded-[1.25em] border border-borde bg-superficie leading-[normal]" data-testid="primer-uso" data-paso={paso}>
-      <ol aria-label="Pasos" class="m-0 flex flex-none list-none gap-[0.5em] border-b border-superficie-2 bg-suave px-[1.75em] py-[1em]">
-        {#each estadoPasos as s (s.n)}
-          <li aria-current={s.actual ? 'step' : undefined} class="flex min-w-0 flex-1 items-center gap-[0.5em]" data-testid="paso-{s.n}">
-            <span
-              aria-hidden="true"
-              class="flex size-[2em] flex-none items-center justify-center rounded-full border-2 text-[0.875em] font-extrabold {s.hecho
-                ? 'border-marca bg-marca text-white'
-                : s.actual
-                  ? 'border-marca bg-marca-tinte text-marca'
-                  : 'border-borde-fuerte bg-superficie text-tinta-3'}">{s.hecho ? '✓' : s.n}</span
-            >
-            <span class="text-[0.875em] whitespace-nowrap {s.actual ? 'font-bold text-tinta' : 'font-medium text-tinta-2'}">{s.nombre}</span>
-          </li>
-        {/each}
-      </ol>
-      <div class="flex min-h-0 flex-1 flex-col gap-[1.125em] overflow-y-auto px-[1.75em] py-[1.5em]">
-        <div>
-          <h1 class="m-0 text-[1.625em] font-extrabold tracking-[-0.02em]">{textos.titulo}</h1>
-          <p class="m-0 mt-[0.25em] text-tinta-2">{textos.bajada}</p>
-        </div>
-        {#if aviso}<AvisoGestion tono="aviso" texto={aviso} testid="primer-uso-aviso" onCerrar={() => (aviso = '')} />{/if}
-        {#if pendiente}<AvisoGestion tono="aviso" texto={pendiente} testid="primer-uso-pendiente" onCerrar={() => (pendiente = '')} />{/if}
+{#snippet fila(titulo: string, detalle: string, testid: string, derecha: import('svelte').Snippet)}
+  <div class={FILA} data-testid={testid}>
+    <div class="min-w-0 flex-1">
+      <div class="font-bold">{titulo}</div>
+      {#if detalle}<div class="text-detalle text-tinta-suave">{detalle}</div>{/if}
+    </div>
+    {@render derecha()}
+  </div>
+{/snippet}
 
-        {#if clave === 'local'}
-          <div class="flex flex-col gap-[1em]">
-            <label class="block min-w-0"
-              ><span class="etiqueta-campo">Nombre del local</span>
-              <input class="campo-gestion" placeholder="Ej.: Almacén La Esquina" data-testid="primer-nombre" bind:value={local.nombre_fantasia} /></label
-            >
-            <div class="grid grid-cols-[1.6fr_1fr] gap-[1em]">
-              <label class="block min-w-0"
-                ><span class="etiqueta-campo">Dirección</span>
-                <input class="campo-gestion" placeholder="Calle y número, localidad" data-testid="primer-direccion" bind:value={local.direccion} /></label
-              >
-              <label class="block min-w-0"
-                ><span class="etiqueta-campo">Teléfono</span>
-                <input class="campo-gestion" inputmode="tel" placeholder="11 1234-5678" data-testid="primer-telefono" bind:value={local.telefono} /></label
-              >
-            </div>
-          </div>
-        {:else if clave === 'impresora'}
-          <div class="flex flex-col gap-[0.625em]">
-            {#if impresoraEncontrada}
-              <div role="status" class="flex items-center gap-[0.75em] rounded-[0.75em] border border-exito bg-exito-fondo px-[1em] py-[0.875em] text-exito-texto">
-                <span aria-hidden="true" class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-exito font-black text-white">✓</span>
-                <b class="flex-1">Encontramos una impresora de tickets conectada.</b>
-                <button type="button" class={BOTON} data-testid="primer-imprimir-prueba" onclick={() => void pruebaPendiente(() => paneles.imprimirPrueba())}>Imprimir prueba</button>
-              </div>
-            {:else}
-              <div class={FILA}>
-                <b class="flex-1">Ticket de prueba</b>
-                <button type="button" class={BOTON} data-testid="primer-imprimir-prueba" onclick={() => void pruebaPendiente(() => paneles.imprimirPrueba())}>Imprimir prueba</button>
-              </div>
-            {/if}
-            <div class={FILA}>
-              <b class="flex-1">¿Salió bien el ticket de prueba?</b>
-              <span class="flex gap-[0.5em]">
-                <button
-                  type="button"
-                  class="{BOTON} {impresion.salioBien === true ? '!border-2 !border-marca !bg-marca-tinte !font-bold !text-marca' : ''}"
-                  aria-pressed={impresion.salioBien === true}
-                  onclick={() => (impresion.salioBien = true)}>✓ Sí</button
-                >
-                <button
-                  type="button"
-                  class="{BOTON} {impresion.salioBien === false ? '!border-2 !border-marca !bg-marca-tinte !font-bold !text-marca' : ''}"
-                  aria-pressed={impresion.salioBien === false}
-                  onclick={() => {
-                    impresion.salioBien = false
-                    impresion.columnas = 42
-                  }}>Salió cortado</button
-                >
-              </span>
-            </div>
-            <div class={FILA}>
-              <b class="flex-1">¿Tenés cajón de plata?</b>
-              <button type="button" class={BOTON} data-testid="primer-abrir-cajon" onclick={() => void pruebaPendiente(() => pedirPin((pin) => paneles.abrirCajon(pin)))}>Abrir cajón</button>
-            </div>
-          </div>
-        {:else if clave === 'cobros'}
-          <div class="flex flex-col gap-[0.625em]">
-            <div class={FILA}>
-              <b class="flex-1">Efectivo</b>
-              <Interruptor checked={true} disabled etiqueta="Efectivo" />
-            </div>
-            {#if PENDIENTE.primerUsoConectarCuenta}
-              <div class={FILA}>
-                <span class="min-w-0 flex-1">
-                  <b class="block">Transferencia y QR</b>
-                  {#if cuentas.filter((c) => c.activo).length > 0}<span class="text-[0.875em] text-tinta-2" data-testid="primer-cuentas">{cuentas.filter((c) => c.activo).length === 1 ? '1 cuenta conectada' : `${cuentas.filter((c) => c.activo).length} cuentas conectadas`}</span>{/if}
-                </span>
-                <button type="button" class="boton-gestion-primario !h-[2.75em]" data-testid="primer-conectar-cuenta" onclick={(ev) => (enCuenta = { origen: ev.currentTarget })}>Conectar cuenta</button>
-              </div>
-            {:else}
-              <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="primer-cuentas-despues">
-                Las cuentas de cobro se cargan después en <a class="font-semibold text-marca" href="#/configuracion/cuentas-de-cobro" onclick={() => marcarPrimerUsoTerminado()}>Configuración › Cuentas de cobro</a>.
-              </p>
-            {/if}
-            <div class={FILA}>
-              <b class="flex-1">Tarjeta con Point</b>
-              <Interruptor bind:checked={medios.point} disabled={!editables.has('terminales')} etiqueta="Tarjeta con Point" />
-            </div>
-            <div class={FILA}>
-              <b class="flex-1">Fiado</b>
-              <Interruptor bind:checked={medios.fiado} disabled={!editables.has('fiado_enabled')} etiqueta="Fiado" />
-            </div>
-          </div>
-        {:else if clave === 'usuarios'}
-          <div class="flex flex-col gap-[0.625em]">
-            {#if PENDIENTE.primerUsoCrearPin}
-              <div class={FILA}>
-                <b class="flex-1">PIN del Dueño</b>
-                <a class="boton-gestion-primario !h-[2.75em] no-underline" href="#/configuracion/pin" data-testid="primer-crear-pin">Crear PIN</a>
-              </div>
-            {/if}
-            <span class="etiqueta-campo mt-[0.5em] mb-0">Cajeros</span>
-            {#each usuarios as u (u.id)}
-              <div class={FILA} data-testid="primer-cajero">
-                <b class="flex-1">{u.nombre}</b>
-                {#if PENDIENTE.usuariosPermisos}
-                  <button type="button" class={BOTON} onclick={() => void pruebaPendiente(() => paneles.permisosCajero(u.id))}>Permisos</button>
-                {/if}
-              </div>
-            {/each}
-            <div class="flex">
-              <button type="button" class="boton-gestion !h-[3.25em]" data-testid="primer-agregar-cajero" onclick={(ev) => (enCajero = { origen: ev.currentTarget })}>+ Agregar cajero</button>
-            </div>
-          </div>
-        {:else}
-          <div class="flex flex-col gap-[0.625em]">
-            <a class="{OPCION} border-2 border-marca bg-marca-tinte" href={hrefGestion('productos')} data-testid="primer-escanear" onclick={() => marcarPrimerUsoTerminado()}>
-              <b class="flex-1 text-[1.0625em]">Escanear los productos</b>
-              <span class="rounded-full bg-marca px-[0.7em] py-[0.25em] text-[0.78em] font-bold whitespace-nowrap text-white">Lo más rápido</span>
-              <span aria-hidden="true" class="text-[1.25em] text-tinta-2">›</span>
-            </a>
-            {#if PENDIENTE.primerUsoSubirLista}
-              <label class="{OPCION} cursor-pointer border-borde">
-                <b class="flex-1 text-[1.0625em]">Subir una lista o planilla</b>
-                <span aria-hidden="true" class="text-[1.25em] text-tinta-2">›</span>
-                <input
-                  type="file"
-                  class="sr-only"
-                  data-testid="primer-subir-lista"
-                  onchange={(ev) => {
-                    const f = ev.currentTarget.files?.[0]
-                    if (f) void pruebaPendiente(() => primerUso.subirLista(f))
-                    ev.currentTarget.value = ''
-                  }}
-                />
-              </label>
-            {/if}
-            <a class="{OPCION} border-borde" href={hrefGestion('compras', 'boleta')} data-testid="primer-boleta" onclick={() => marcarPrimerUsoTerminado()}>
-              <b class="flex-1 text-[1.0625em]">Sacarle una foto a una boleta de compra</b>
-              <span aria-hidden="true" class="text-[1.25em] text-tinta-2">›</span>
-            </a>
-          </div>
+<div class="flex h-screen flex-col items-center overflow-y-auto bg-fondo p-4 text-tinta" inert={hayModal}>
+  <div class="my-auto flex w-full max-w-190 flex-col items-center gap-4.5">
+    <p class="m-0 text-titular font-black text-azul">{nombreLocal}</p>
+    <ol aria-label="Pasos" class="m-0 flex w-full list-none items-center gap-2.5 p-0">
+      {#each pasos as p, i (p.clave)}
+        {@const n = i + 1}
+        {#if i > 0}<li aria-hidden="true" class="h-0.5 flex-1 {hecho(n - 1) ? 'bg-listo' : 'bg-linea'}"></li>{/if}
+        <li aria-current={n === paso ? 'step' : undefined} class="flex shrink-0 items-center gap-2 text-control {n === paso ? 'font-bold' : hecho(n) ? 'font-medium' : 'font-medium text-tinta-suave'}" data-testid="paso-{n}">
+          <span
+            aria-hidden="true"
+            class="flex size-6.5 items-center justify-center rounded-full border-2 font-extrabold {hecho(n) ? 'border-listo bg-listo text-white' : n === paso ? 'border-azul bg-azul text-white' : 'border-borde-control bg-superficie text-tinta-suave'}"
+          >{#if hecho(n)}<Icono nombre="listo" tamano={14} grosor={3} />{:else}{n}{/if}</span>
+          {p.nombre}{hecho(n) ? ' · listo' : ''}
+        </li>
+      {/each}
+    </ol>
+
+    <section aria-labelledby="titulo-paso" class="flex w-full flex-col gap-3 rounded-bloque border border-linea bg-superficie p-5.5" data-testid="primer-uso" data-paso={paso}>
+      <h1 id="titulo-paso" class="m-0 text-pantalla font-extrabold">{textos.titulo}</h1>
+      <p class="m-0 text-control text-tinta-suave">{textos.bajada}</p>
+      {#if aviso}<Aviso tipo="atencion" titulo={aviso} testid="primer-uso-aviso" onCerrar={() => (aviso = '')} />{/if}
+
+      {#if clave === 'local'}
+        <Campo rotulo="Nombre del local" placeholder="Ej.: Almacén La Esquina" data-testid="primer-nombre" bind:value={local.nombre_fantasia} />
+        <div class="grid grid-cols-[1.6fr_1fr] gap-3">
+          <Campo rotulo="Dirección" placeholder="Calle y número, localidad" data-testid="primer-direccion" bind:value={local.direccion} />
+          <Campo rotulo="Teléfono" inputmode="tel" placeholder="11 1234-5678" data-testid="primer-telefono" bind:value={local.telefono} />
+        </div>
+      {:else if clave === 'cobros'}
+        {#snippet efectivo()}<Estado tono="listo" texto="Listo" />{/snippet}
+        {@render fila('Efectivo', 'No necesita nada.', 'primer-efectivo', efectivo)}
+        {#snippet derechaFiado()}
+          {#if fiado}<Estado tono="listo" texto="Prendido" />
+          {:else if fiadoEditable}<Boton tamano="chico" class="h-8!" data-testid="primer-prender-fiado" onclick={() => void intentar(async () => void (await guardar('flags', { fiado_enabled: true })))}>Prender</Boton>
+          {:else}<Estado tono="apagado" texto="Apagado" />{/if}
+        {/snippet}
+        {@render fila('Fiado', 'Cuenta corriente de clientes, con límite.', 'primer-fiado', derechaFiado)}
+        {#snippet derechaMP()}
+          {#if conMP}<Estado tono="listo" texto="Conectado" testid="primer-cuentas" />
+          {:else}<Boton tamano="chico" class="h-8!" data-testid="primer-conectar-cuenta" onclick={conectarMP}>Conectar</Boton>{/if}
+        {/snippet}
+        {@render fila('Mercado Pago', 'QR, transferencias y tarjeta con Point.', 'primer-mercado-pago', derechaMP)}
+        {#snippet derechaTarjeta()}
+          {#if conTarjeta}<Estado tono="listo" texto="Agregada" />
+          {:else}<Boton tamano="chico" class="h-8!" data-testid="primer-agregar-tarjeta" onclick={() => (enCuenta = { conectarDespues: false })}>Agregar</Boton>{/if}
+        {/snippet}
+        {@render fila('Tarjeta a mano', 'Cobrás en tu posnet y anotás el cupón.', 'primer-tarjeta', derechaTarjeta)}
+        {#snippet derechaFacturar()}
+          <Boton tamano="chico" class="h-8!" href="#/configuracion/facturacion" data-testid="primer-facturar">Configurar</Boton>
+        {/snippet}
+        {@render fila('Facturar desde el sistema', 'Necesita el certificado de ARCA.', 'primer-facturacion', derechaFacturar)}
+        {#if impresora === true}
+          <Aviso tipo="listo" titulo="Encontramos una impresora de tickets conectada." texto={pruebaEnviada ? 'Se mandó la prueba.' : undefined} testid="primer-impresora"
+            accion={{ texto: 'Imprimir una prueba', testid: 'primer-imprimir-prueba', onclick: () => void intentar(async () => { pruebaEnviada = false; await primerUso.imprimirPrueba(); pruebaEnviada = true }) }} />
+        {:else if impresora === false}
+          <Aviso tipo="atencion" titulo="No encontramos la impresora." texto="Revisá que esté prendida y con el cable puesto." testid="primer-impresora" />
         {/if}
-      </div>
-      <footer class="flex h-[5.25em] flex-none items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.75em]">
-        <button type="button" class="min-h-[2.75em] cursor-pointer border-0 bg-transparent text-[0.9375em] font-semibold text-tinta-2 underline underline-offset-4" data-testid="primer-saltar" onclick={saltar}
-          >{ultimo ? 'Cargarlos después' : 'Saltar este paso'}</button
-        >
+      {:else if clave === 'usuarios'}
+        {#each usuarios as u (u.id)}
+          {#snippet derechaCajero()}<Estado tono="listo" texto="Listo" />{/snippet}
+          {@render fila(u.nombre, 'Cajero', 'primer-cajero', derechaCajero)}
+        {/each}
+        <Boton variante="punteado" class="self-start" icono="mas" data-testid="primer-agregar-cajero" onclick={() => (enCajero = true)}>Agregar un cajero</Boton>
+      {:else}
+        <div class="grid grid-cols-4 gap-3 max-[760px]:grid-cols-2">
+          <div class={TARJETA}>
+            <h2 class="m-0 text-panel font-extrabold">Traerlos de StarPOS</h2>
+            <p class="m-0 flex-1 text-control text-tinta-suave">Subís el archivo que exporta StarPOS y revisás lo que trae antes de guardar.</p>
+            <Boton data-testid="primer-starpos" onclick={() => void terminar(hrefGestion('productos', 'balanza'))}>Elegir el archivo</Boton>
+          </div>
+          <div class={TARJETA}>
+            <h2 class="m-0 text-panel font-extrabold">Subir una lista</h2>
+            <p class="m-0 flex-1 text-control text-tinta-suave">Una planilla guardada como CSV, con una columna «nombre» y otra «precio».</p>
+            <input bind:this={archivoLista} type="file" accept=".csv,text/csv" class="hidden" tabindex="-1" aria-hidden="true" data-testid="primer-subir-lista" onchange={subir} />
+            <Boton disabled={subiendo} onclick={() => archivoLista?.click()}>{subiendo ? 'Subiendo…' : 'Elegir la planilla'}</Boton>
+          </div>
+          <div class={TARJETA}>
+            <h2 class="m-0 text-panel font-extrabold">Cargarlos al vender</h2>
+            <p class="m-0 flex-1 text-control text-tinta-suave">Cuando escaneás algo que no está, lo cargás ahí mismo en 10 segundos.</p>
+            <Boton data-testid="primer-escanear" onclick={() => void terminar()}>Empezar así</Boton>
+          </div>
+          <div class={TARJETA}>
+            <h2 class="m-0 text-panel font-extrabold">Cargarlos a mano</h2>
+            <p class="m-0 flex-1 text-control text-tinta-suave">Desde Productos, uno por uno o por lote.</p>
+            <Boton data-testid="primer-productos" onclick={() => void terminar(hrefGestion('productos'))}>Ir a Productos</Boton>
+          </div>
+        </div>
+        {#if starpos}
+          <Aviso tipo="listo" titulo="Se trajeron {starpos.importados.toLocaleString('es-AR')} productos de StarPOS." texto={starpos.paraRevisar > 0 ? `${starpos.paraRevisar} quedaron para revisar (códigos repetidos o sin precio).` : undefined} testid="primer-starpos-resultado"
+            accion={starpos.paraRevisar > 0 ? { texto: `Revisar los ${starpos.paraRevisar}`, onclick: () => void terminar(hrefGestion('productos', 'balanza')) } : undefined} />
+        {/if}
+        {#if lista}
+          <Aviso
+            tipo={lista.conError > 0 ? 'atencion' : 'listo'}
+            titulo="{lista.archivo}: {lista.productos} {lista.productos === 1 ? 'producto cargado' : 'productos cargados'}{lista.conError > 0 ? `, ${lista.conError} con error` : ''}."
+            texto={lista.errores[0] ? `Fila ${lista.errores[0].fila}: ${lista.errores[0].mensaje} Subir el mismo archivo otra vez no duplica nada.` : 'Subir el mismo archivo otra vez no duplica nada.'}
+            testid="primer-lista-resultado"
+            accion={lista.errores.length > 0 ? { texto: lista.errores.length === 1 ? 'Ver el error' : 'Ver los errores', testid: 'primer-ver-errores', onclick: () => (verErrores = true) } : undefined}
+          />
+        {/if}
+      {/if}
+
+      <div class="flex items-center gap-2">
+        {#if paso > 1}<Boton tamano="codigo" href={hrefPaso(paso - 1)} data-testid="primer-atras">Volver</Boton>{/if}
         <span class="flex-1"></span>
-        {#if paso > 1}
-          <a class="boton-gestion !h-[3.5em] !text-[1.0625em] no-underline" href={hrefPaso(paso - 1)} data-testid="primer-atras">Atrás</a>
-        {/if}
-        <button type="button" class="boton-gestion-primario !h-[3.5em] min-w-[11.25em] !text-[1.1875em]" disabled={ocupado || !cargado} data-testid="primer-seguir" onclick={() => void seguir()}
-          >{ultimo ? 'Abrir la caja' : 'Seguir'}</button
-        >
-      </footer>
+        {#if !ultimo}<Boton variante="fantasma" tamano="codigo" data-testid="primer-saltar" onclick={saltar}>Saltar por ahora</Boton>{/if}
+        <Boton variante="principal" tamano="codigo" icono={ultimo ? 'listo' : undefined} disabled={ocupado || !config} data-testid="primer-seguir" onclick={() => void avanzar()}>{ultimo ? 'Terminar' : 'Seguir'}</Boton>
+      </div>
     </section>
+    <p class="m-0 text-control text-tinta-suave">
+      Paso {paso} de {pasos.length}{ultimo ? '' : ' · Podés vender sin terminar estos pasos. Los que saltes quedan avisados en Hoy.'}
+    </p>
   </div>
 </div>
 
+{#if verErrores && lista}
+  <Ventana titulo="Filas con error" onCerrar={() => (verErrores = false)}>
+    <ul class="m-0 flex list-none flex-col gap-1 p-0 text-control">
+      {#each lista.errores as e, i (i)}<li><b>Fila {e.fila}:</b> {e.mensaje}</li>{/each}
+    </ul>
+    {#snippet pie()}<Boton variante="principal" onclick={() => (verErrores = false)}>Cerrar</Boton>{/snippet}
+  </Ventana>
+{/if}
+
 {#if enCuenta}
   <div inert={pedido !== null}>
-    <CuentaEditar
-      cuenta={null}
-      {cuits}
-      {admin}
-      recargar={cargarCuentas}
-      {pedirPin}
-      abrirMP={(id) => {
-        const origen = enCuenta?.origen ?? (document.activeElement as HTMLElement)
-        enCuenta = null
-        enMP = { id, origen }
-      }}
-      {cobrosApi}
-      {facturacionApi}
-      rubros={() => productosApi.listarRubros(false)}
-      onCerrar={() => void cerrar(() => (enCuenta = null), enCuenta?.origen)}
-    />
+    <CuentaEditar {cuits} {admin} recargar={cargarCuentas} {pedirPin} onCerrar={cerrarCuenta} />
   </div>
 {/if}
 
 {#if cuentaMP}
   <div inert={pedido !== null}>
-    <ConexionMP {mp} cuenta={cuentaMP} recargar={cargarCuentas} {pedirPin} onCerrar={() => void cerrar(() => (enMP = null), enMP?.origen)} />
+    <ConexionMP {mp} cuenta={cuentaMP} recargar={cargarCuentas} {pedirPin} onCerrar={() => (enMP = null)} />
   </div>
 {/if}
 
 {#if enCajero}
   <div inert={pedido !== null}>
-    <UsuarioAlta cliente={operadorApi} {pedirPin} alCrear={cargarUsuarios} onCerrar={() => void cerrar(() => (enCajero = null), enCajero?.origen)} />
+    <UsuarioAlta cliente={operadorApi} {pedirPin} alCrear={cargarUsuarios} onCerrar={() => (enCajero = false)} />
   </div>
 {/if}
 

@@ -16,7 +16,6 @@ import {
   NOMBRES_FUNCION,
   puedeVerDatos,
   tablaDeResultado,
-  textoCupo,
   textoPeso,
   textoVenceEn,
   validarAdjunto,
@@ -53,10 +52,9 @@ describe('nombres de las funciones', () => {
     expect(nombreCorto('inventada')).toBeNull()
     expect(nombreCorto('toString')).toBeNull()
   })
-  it('los 4 ejemplos incluyen etiquetas y pedido (decisión 4)', () => {
-    expect(EJEMPLOS).toHaveLength(4)
-    expect(EJEMPLOS).toContain('Poné las etiquetas de las gaseosas')
-    expect(EJEMPLOS).toContain('Armá el pedido de Distribuidora Sur')
+  it('«Para probar» tiene las tres preguntas del lienzo', () => {
+    expect(EJEMPLOS).toHaveLength(3)
+    expect(EJEMPLOS).toContain('Armá una oferta con lo que no se mueve')
   })
 })
 
@@ -115,11 +113,6 @@ describe('tablaDeResultado', () => {
 })
 
 describe('cupo, uso e historial', () => {
-  it('textoCupo', () => {
-    expect(textoCupo(4, 30)).toBe('Quedan 26 consultas hoy')
-    expect(textoCupo(29, 30)).toBe('Queda 1 consulta hoy')
-    expect(textoCupo(31, 30)).toBe('Quedan 0 consultas hoy')
-  })
   it('etiquetaUso', () => {
     expect(etiquetaUso(1)).toBe('Usó 1 consulta')
     expect(etiquetaUso(3)).toBe('Usó 3 consultas')

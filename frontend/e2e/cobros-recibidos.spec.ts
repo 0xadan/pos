@@ -7,8 +7,8 @@
 //   - "TEST-usuario-<id>-corte": falla con ErrMPSinConexion y conserva cobros + ultima_consulta_en.
 //
 // Contrato de pantalla esperado:
-//   - Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» con las casillas
-//     «Ver cobros» y «Sonido» y el botón «Guardar cobros · PIN» (pide «PIN del Dueño», RN-21; T-DIS-06).
+//   - Configuración -> Cuentas de cobro: la ficha de la cuenta tiene las llaves data-testid="llave-ver-cobros" y
+//     "llave-sonido" y «Guardar» del encabezado (pide «PIN del Dueño», RN-21).
 //   - Caja -> botón boton-cobros-recibidos -> ventana con PanelCobrosRecibidos (T-DIS-02): data-testid="panel-cobros-recibidos", select
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
@@ -136,26 +136,18 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 
-    // T-DIS-06: «Ver cobros» y «Sonido» están en «Editar» → diálogo «Cuenta: <nombre>».
-    await region.getByRole('listitem').filter({ hasText: nombreA }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaA = page.getByRole('dialog', { name: `Cuenta: ${nombreA}` })
-    await cuentaA.getByLabel('Ver cobros').check()
-    await cuentaA.getByLabel('Sonido').check()
-    await cuentaA.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaA.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaA.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaA).toHaveCount(0)
-
-    await region.getByRole('listitem').filter({ hasText: nombreB }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaB = page.getByRole('dialog', { name: `Cuenta: ${nombreB}` })
-    await cuentaB.getByLabel('Ver cobros').check()
-    await cuentaB.getByLabel('Sonido').uncheck()
-    await cuentaB.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaB.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaB.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaB).toHaveCount(0)
+    // Las llaves «Ver los cobros que entran sin venta» y «Sonar cuando entra un cobro» están en la ficha de la cuenta.
+    for (const [nombre, suena] of [[nombreA, true], [nombreB, false]] as const) {
+      await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+      const ver = region.getByTestId('llave-ver-cobros').getByRole('switch')
+      const sonido = region.getByTestId('llave-sonido').getByRole('switch')
+      if ((await ver.getAttribute('aria-checked')) !== 'true') await ver.click()
+      if (((await sonido.getAttribute('aria-checked')) === 'true') !== suena) await sonido.click()
+      await region.getByTestId('cuenta-guardar').click()
+      await confirmarPin(page)
+      await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+      await expect(ver).toHaveAttribute('aria-checked', 'true')
+    }
 
     await page.getByTestId('volver-a-la-caja').click()
     const panel = await abrirPanelCobros(page)

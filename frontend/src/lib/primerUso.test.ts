@@ -1,28 +1,39 @@
-// Primer uso: los pasos sin backend no se ven y los que quedan se numeran sin huecos (docs/tareas/BACKEND-PENDIENTE.md).
-import { describe, expect, it } from 'vitest'
-import { pasoDe, pasosPrimerUso } from './primerUso'
+// Primer arranque (ADR 0087): los cuatro pasos, y el primer PIN del Dueño.
+import { describe, expect, it, vi } from 'vitest'
+import { ErrorApi, type Api } from './api'
+import { AVISO_NOMBRE, crearPinDueno, faltaPinDueno, pasoDe, pasosPrimerUso, pendienteDeAvisar } from './primerUso'
 import { PENDIENTE } from './pendientesGestion'
 
+const apiCon = (pedir: (metodo: string, ruta: string, cuerpo?: unknown) => Promise<unknown>) => ({ pedir: vi.fn(pedir) }) as unknown as Api
+
 describe('pasos del primer uso', () => {
-  it('sin el paso de la impresora quedan cuatro, en orden', () => {
+  it('son cuatro, en orden', () => {
     expect(pasosPrimerUso().map((p) => p.clave)).toEqual(['local', 'cobros', 'usuarios', 'productos'])
   })
 
-  it('pasoDe acota al total de pasos que se ven', () => {
-    const total = pasosPrimerUso().length
-    expect(pasoDe(['4'], total)).toBe(4)
-    expect(pasoDe(['5'], total)).toBe(1)
-    expect(pasoDe([], total)).toBe(1)
-    expect(pasoDe(['x'], total)).toBe(1)
+  it('pasoDe acota al total de pasos', () => {
+    expect(pasoDe(['4'])).toBe(4)
+    expect(pasoDe(['5'])).toBe(1)
+    expect(pasoDe([])).toBe(1)
+    expect(pasoDe(['x'])).toBe(1)
+  })
+})
+
+describe('primer PIN del Dueño', () => {
+  it('falta solo si el backend llega a mirar el formato', async () => {
+    expect(await faltaPinDueno(apiCon(() => Promise.reject(new ErrorApi('pin_formato', '', 400))))).toBe(true)
+    expect(await faltaPinDueno(apiCon(() => Promise.reject(new ErrorApi('pin_ya_configurado', '', 409))))).toBe(false)
   })
 
-  it('con la impresora disponible vuelve el paso 2', () => {
-    const todos = [
-      { clave: 'local', nombre: 'a', titulo: '', bajada: '', visible: true },
-      { clave: 'impresora', nombre: 'b', titulo: '', bajada: '', visible: true },
-      { clave: 'cobros', nombre: 'c', titulo: '', bajada: '', visible: true },
-    ] as const
-    expect(pasosPrimerUso(todos).map((p) => p.clave)).toEqual(['local', 'impresora', 'cobros'])
+  it('si el backend no acepta el nombre, crea el PIN igual y lo avisa', async () => {
+    const enviados: unknown[] = []
+    const api = apiCon((_m, _r, cuerpo) => {
+      enviados.push(cuerpo)
+      return enviados.length === 1 ? Promise.reject(new ErrorApi('datos_invalidos', '', 400)) : Promise.resolve(undefined)
+    })
+    await crearPinDueno(api, '1234', 'Carlos')
+    expect(enviados).toEqual([{ pin: '1234', nombre: 'Carlos' }, { pin: '1234' }])
+    expect(pendienteDeAvisar.texto).toBe(AVISO_NOMBRE)
   })
 })
 

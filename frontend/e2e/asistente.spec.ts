@@ -1,5 +1,5 @@
-// T-PC5-10 pantalla: «Asistente» en «Caja y cierres» › «Otros» (RF-82, RN-24, HU-23 @PC-5, CP-55, RN-15, RN-21, ADR 0028, ADR 0058).
-// Fija, en ModalAsistente: role="dialog" "Asistente"; `menu-item-asistente` (solo Dueño); `asistente-ejemplo`, `asistente-campo`,
+// T-PC5-10 pantalla: «Asistente» (#/asistente, H-Asistente) (RF-82, RN-24, HU-23 @PC-5, CP-55, RN-15, RN-21, ADR 0028, ADR 0058).
+// Fija, en la pantalla: role="region" "Asistente"; `menu-item-asistente` (solo Dueño); `asistente-ejemplo`, `asistente-campo`,
 // `asistente-enviar`, `asistente-cancelar`, `asistente-pregunta`, `asistente-respuesta`, `asistente-uso`, `asistente-pasos`,
 // `asistente-paso`, `asistente-paso-estado`, `asistente-ver-datos`, `asistente-datos`, `asistente-aviso` (data-tono),
 // `asistente-nodisponible` (data-motivo), `asistente-ir-config`, `asistente-cupo`, `asistente-fila`, `asistente-mas`.
@@ -142,8 +142,8 @@ test('HU-23 @PC-5 «Consulta de más vendidos» RF-82: la respuesta sigue el ran
   const m = await abrirAsistente(page)
   await expect(m.getByTestId('asistente-vacio')).toBeVisible()
   await m.getByTestId('asistente-ejemplo').first().click()
-  await expect(m.getByTestId('asistente-campo')).toHaveValue('¿Qué fue lo más vendido esta semana?')
-  await m.getByTestId('asistente-enviar').click()
+  await expect(m.getByTestId('asistente-campo')).toHaveValue('¿Cómo vengo este mes contra el anterior?')
+  await preguntar(m, '¿Qué fue lo más vendido esta semana?')
 
   const respuesta = m.getByTestId('asistente-respuesta')
   await expect(respuesta).toBeVisible()
@@ -165,7 +165,7 @@ test('HU-23 @PC-5 «Consulta de más vendidos» RF-82: la respuesta sigue el ran
   await expect(paso).toContainText('Más vendidos')
   await expect(paso).toContainText('productos_mas_vendidos')
   await expect(paso).toContainText('dias: 7')
-  await expect(paso.getByTestId('asistente-paso-estado')).toHaveText('✓ Bien')
+  await expect(paso.getByTestId('asistente-paso-estado')).toHaveText('Bien')
   await paso.getByTestId('asistente-ver-datos').click()
   const filas = m.getByTestId('asistente-datos-fila')
   await expect(filas).toHaveCount(esperados.length)
@@ -189,7 +189,8 @@ test('CP-55 RF-82: sin conexión con la IA el aviso es ámbar, la pregunta vuelv
   const m = await abrirAsistente(page)
   await preguntar(m, '¿Qué fue lo más vendido esta semana?')
   const aviso = m.getByTestId('asistente-aviso')
-  await expect(aviso).toHaveText(/No me pude conectar con la IA\. Revisá internet; la caja sigue funcionando igual\./)
+  await expect(aviso).toContainText('No me pude conectar con la IA.')
+  await expect(aviso).toContainText('Revisá internet; la caja sigue funcionando igual.')
   await expect(aviso).toHaveAttribute('data-tono', 'ambar')
   await expect(m.getByTestId('asistente-campo')).toHaveValue('¿Qué fue lo más vendido esta semana?')
   // En Gestión, con el foco en el campo, el primer Esc lo suelta y el segundo vuelve a la caja.
@@ -236,14 +237,14 @@ test('Estados del dibujo (page.route): cupo, ocupado, datos inválidos, cortes y
   await expect(m.getByTestId('asistente-aviso')).toContainText('necesitaba más de 6 pasos')
   // El corte por pasos llega con la tabla ya abierta (AsistenteCortadoPasosDatos).
   await expect(m.getByTestId('asistente-paso')).toHaveCount(fix.cortadoPasos.pasos.length)
-  await expect(m.getByTestId('asistente-paso-estado').filter({ hasText: '✕ Rechazada' })).toHaveCount(1)
-  await expect(m.getByTestId('asistente-paso-estado').filter({ hasText: '! Mal pedida' })).toHaveCount(1)
-  // Cupo agotado (429): aviso ámbar y «Enviar» apagado con el campo vacío.
+  await expect(m.getByTestId('asistente-paso-estado').filter({ hasText: 'Rechazada' })).toHaveCount(1)
+  await expect(m.getByTestId('asistente-paso-estado').filter({ hasText: 'Mal pedida' })).toHaveCount(1)
+  // Cupo agotado (429): aviso ámbar y «Preguntar» apagado con el campo vacío.
   await page.unroute('**/api/asistente/mensajes')
   await page.route('**/api/asistente/mensajes', (route) => route.fulfill(errorJSON(429, 'cupo_agotado', 'Llegaste al tope de 30 consultas de hoy. Mañana se renueva.')))
   await m.getByTestId('asistente-campo').fill('Hola')
   await m.getByTestId('asistente-enviar').click()
-  await expect(m.getByTestId('asistente-aviso')).toHaveText(/Llegaste al tope de 30 consultas de hoy/)
+  await expect(m.getByTestId('asistente-aviso')).toContainText('Llegaste al tope de 30 consultas de hoy')
   await expect(m.getByTestId('asistente-enviar')).toBeDisabled()
 
   await page.keyboard.press('Escape')

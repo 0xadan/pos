@@ -4,23 +4,20 @@
   // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 17 secciones en cuatro grupos
   // (T-DIS-10, propuesta 0057: «Opciones» se repartió por tema), una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
   // T-PC4-02 tanda 4: «Usuarios» (solo con el Dueño verificado) y, con un Cajero, sin Usuarios, Facturación ni Tope anual.
-  // Carril C: cada sección como su boceto (SeccionConfig); alta y edición de cuentas en el modal CuentaEditar.
+  // Carril C: cada sección como su boceto (SeccionConfig); el alta de cuentas en CuentaEditar; la edición, en la ficha de «Cuentas de cobro».
   import { onMount, tick, untrack } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import BackupDrive from '../components/configuracion/BackupDrive.svelte'
   import FraseModal from '../components/configuracion/FraseModal.svelte'
-  import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
   import CuentaEditar from '../components/configuracion/CuentaEditar.svelte'
   import ModalComisiones from '../components/configuracion/ModalComisiones.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
-  import RubrosCuit from '../components/configuracion/RubrosCuit.svelte'
   import DatosFiscalesCuit from '../components/configuracion/DatosFiscalesCuit.svelte'
   import Cuits from '../components/configuracion/Cuits.svelte'
   import AsistenteIA from '../components/configuracion/AsistenteIA.svelte'
   import Diagnostico from '../components/configuracion/Diagnostico.svelte'
   import LocalYEquipos from '../components/configuracion/LocalYEquipos.svelte'
-  import Fiado from '../components/configuracion/Fiado.svelte'
   import FlagsCaja from '../components/configuracion/FlagsCaja.svelte'
   import FlagsCobros from '../components/configuracion/FlagsCobros.svelte'
   import PreciosStock from '../components/configuracion/PreciosStock.svelte'
@@ -31,7 +28,9 @@
   import UsuarioCambioPin from '../components/configuracion/UsuarioCambioPin.svelte'
   import Usuarios from '../components/configuracion/Usuarios.svelte'
   import { GUARDADO, SIN_CAMBIOS, mensajeDe, type ConfirmarAccion, type GuardarSeccion, type GuardarVarias, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
-  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
+  import Aviso from '../components/base/Aviso.svelte'
+  import Boton from '../components/base/Boton.svelte'
   import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
   import { hrefGestion, hrefSeccionConfiguracion, seccionConfiguracionPermitida, seccionDelMenu, seccionesConfiguracionPara } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
@@ -47,6 +46,7 @@
   import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
   import { crearClienteOperador, type UsuarioLista } from '../lib/operadorApi'
   import { crearClienteProductos } from '../lib/productosApi'
+  import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { operador } from '../stores/operador.svelte'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -67,6 +67,7 @@
   const backupsApi = crearClienteBackups(api)
   const iaApi = crearClienteIA(api)
   const operadorApi = crearClienteOperador(api)
+  const saludApi = crearClienteSalud(api)
   const audio = crearAudioWeb()
 
   let config = $state<Configuracion | null>(null)
@@ -75,14 +76,26 @@
   let fiscal = $state<ListaFiscal>({ entorno: '', cuits: [] })
   // Diálogo de datos fiscales: también fuera del fondo inerte.
   let enFiscal = $state<{ cuit: string; origen: HTMLElement } | null>(null)
-  let enRubros = $state<{ cuit: string; origen: HTMLElement } | null>(null)
-  // Alta (id null) o edición de una cuenta de cobro (T-DIS-06, relevamiento 7.2 y 7.7).
-  let enCuenta = $state<{ id: number | null; origen: HTMLElement } | null>(null)
-  const cuentaEditada = $derived(enCuenta?.id == null ? null : (cuentas.find((c) => c.id === enCuenta?.id) ?? null))
+  // Alta de una cuenta de cobro (la edición vive en la ficha, dentro de CuentasCobro).
+  let enCuenta = $state<{ origen: HTMLElement } | null>(null)
   // Comisiones de una cuenta activa (RN-26, T-PC5-06 tanda 2).
   let enComisiones = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaComisiones = $derived(cuentas.find((c) => c.id === enComisiones?.id))
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
+  // Marcas de la lista: lo que hay para resolver en cada sección, según los avisos de salud. `CUENTA_MP_REVISAR`
+  // todavía no lo manda el backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»).
+  let avisosSalud = $state<AvisoSalud[]>([])
+  const marcas = $derived.by(() => {
+    const de = (s: (codigo: string) => boolean) => {
+      const l = avisosSalud.filter((a) => s(a.codigo))
+      return { cantidad: l.length, grave: l.some((a) => a.codigo === 'CERTIFICADO_VENCIDO' || a.codigo === 'CUENTA_MP_REVISAR') }
+    }
+    return {
+      'cuentas-de-cobro': de((c) => c === 'CUENTA_MP_REVISAR'),
+      facturacion: de((c) => c.startsWith('CERTIFICADO_')),
+      backup: de((c) => c.startsWith('BACKUP_') || c === 'RESTAURACION_SIN_PROBAR'),
+    }
+  })
   let errorGeneral = $state('')
   let avisoLector = $state('')
   // Cambia para remontar las secciones con datos frescos (409).
@@ -92,6 +105,7 @@
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     motivo?: MotivoPin
     confirmar?: ConfirmarAccion
+    siempre?: boolean
   } | null>(null)
   // RN-21: el Cajero no ve «Usuarios», «Facturación» ni «Tope anual»; «Usuarios» pide al Dueño verificado.
   const seccion = $derived(seccionConfiguracionPermitida(ruta.partes, operador.operador))
@@ -105,14 +119,11 @@
   let usuarios = $state<UsuarioLista[] | null>(null)
   let errorUsuarios = $state(false)
   let enUsuario = $state<{ tipo: 'alta' | 'pin' | 'baja'; usuario: UsuarioLista | null; origen: HTMLElement } | null>(null)
-  // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
-  let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
-  const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
   // Frase del backup (T-PC6-14, solo Dueño): estado de la tarjeta y su modal (con su PIN), fuera del fondo inerte.
   let fraseEstado = $state<EstadoFrase | null>(null)
   let fraseNoCarga = $state(false)
   let enFrase = $state<{ origen: HTMLElement } | null>(null)
-  const hayModal = $derived(pedido !== null || enFrase !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
+  const hayModal = $derived(pedido !== null || enFrase !== null || enFiscal !== null || enCuenta !== null || enComisiones !== null || enUsuario !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
   let llavesCaja = $state<ReturnType<typeof FlagsCaja>>()
 
@@ -167,16 +178,16 @@
     enUsuario = { tipo, usuario, origen }
   }
 
-  // Si el origen ya no está (la fila se fue con la baja), el foco vuelve a «+ Nuevo cajero».
+  // Si el origen ya no está (la fila se fue con la baja), el foco vuelve a «Usuario nuevo».
   async function cerrarUsuario(): Promise<void> {
     const origen = enUsuario?.origen
     enUsuario = null
     await tick()
     if (origen?.isConnected) return origen.focus()
-    ;[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '+ Nuevo cajero')?.focus()
+    document.querySelector<HTMLElement>('[data-testid="usuario-nuevo"]')?.focus()
   }
 
-  const pedirPin: PedirPin = (accion, motivo, confirmar) =>
+  const pedirPin: PedirPin = (accion, motivo, confirmar, siempre) =>
     new Promise((resolver, rechazar) => {
       errorGeneral = ''
       avisoLector = ''
@@ -184,6 +195,7 @@
         accion,
         motivo,
         confirmar,
+        siempre,
         alTerminar: (r) => {
           pedido = null
           if (r.error instanceof ErrorApi && r.error.codigo === 'configuracion_cambiada') {
@@ -199,26 +211,9 @@
       }
     })
 
-  function abrirMP(id: number, origen: HTMLElement): void {
-    avisoLector = ''
-    enMP = { id, origen }
-  }
-
   function abrirFiscal(cuit: string, origen: HTMLElement): void {
     avisoLector = ''
     enFiscal = { cuit, origen }
-  }
-
-  function abrirRubros(cuit: string, origen: HTMLElement): void {
-    avisoLector = ''
-    enRubros = { cuit, origen }
-  }
-
-  async function cerrarRubros(): Promise<void> {
-    const origen = enRubros?.origen
-    enRubros = null
-    await tick()
-    origen?.focus()
   }
 
   async function cerrarFiscal(): Promise<void> {
@@ -240,36 +235,14 @@
     origen?.focus()
   }
 
-  function abrirCuenta(id: number | null, origen: HTMLElement): void {
+  function abrirCuenta(_id: number | null, origen: HTMLElement): void {
     avisoLector = ''
-    enCuenta = { id, origen }
+    enCuenta = { origen }
   }
 
-  // Si el origen ya no está (la lista se redibujó tras «Dar de baja»), el foco va al «Editar» de esa cuenta o,
-  // si no, a «+ Conectar cuenta».
   async function cerrarCuenta(): Promise<void> {
     const origen = enCuenta?.origen
-    const id = enCuenta?.id ?? null
     enCuenta = null
-    await tick()
-    if (origen?.isConnected) return origen.focus()
-    const tarjeta = id === null ? null : document.querySelector(`[data-testid="cuenta-cobro-${id}"]`)
-    // Una cuenta dada de baja ya no tiene «Editar» a la vista (está en su «⋯», lienzo 00f4).
-    const editar = [...(tarjeta?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Editar') ?? tarjeta?.querySelector<HTMLElement>('[data-testid^="cuenta-menu-"]')
-    const alta = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '+ Conectar cuenta')
-    ;(editar ?? alta)?.focus()
-  }
-
-  // Desde la edición de la cuenta: se cierra y abre el de Mercado Pago; al cerrar, el foco vuelve a «Editar».
-  function abrirMPDeCuenta(id: number): void {
-    const origen = enCuenta?.origen ?? (document.activeElement as HTMLElement)
-    enCuenta = null
-    abrirMP(id, origen)
-  }
-
-  async function cerrarMP(): Promise<void> {
-    const origen = enMP?.origen
-    enMP = null
     await tick()
     origen?.focus()
   }
@@ -348,28 +321,40 @@
       // El rol decide qué se pide: espera al operador si todavía no cargó.
       if (operador.estado.carga === 'cargando') await operador.cargar()
       operadorVisto = operador.estado.usuarioId
+      void saludApi.avisos().then(
+        (l) => (avisosSalud = l),
+        () => {},
+      )
       await Promise.all([recargar(), recargarCuentas()])
     })().catch((e: unknown) => (errorGeneral = mensajeDe(e)))
     return instalarLector<Record<string, string> | undefined>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       contexto: () => editorAtajos?.instantanea(),
-      alLeer: (_, previas) => {
+      alLeer: (codigo, previas) => {
+        // «Diagnóstico» tiene un campo para probar el lector: ahí la lectura es bienvenida (RN-15).
+        const prueba = document.activeElement
+        if (!hayModal && prueba instanceof HTMLInputElement && prueba.dataset.pruebaLector !== undefined) {
+          prueba.value = codigo
+          prueba.dispatchEvent(new CustomEvent('lectura-prueba'))
+          return
+        }
         audio.error()
-        if (hayModal) avisoLector = AVISO_MODAL
+        // Las ventanas propias de cada sección también lo avisan.
+        if (hayModal || document.querySelector('[role="dialog"]')) avisoLector = AVISO_MODAL
         if (previas) editorAtajos?.restaurarInstantanea(previas)
       },
     })
   })
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-[1em]" inert={hayModal}>
-  <CabeceraGestion titulo="Configuración" />
+<div class="relative flex min-h-0 flex-1 flex-col gap-3" inert={hayModal}>
+  <EncabezadoPantalla titulo="Configuración" class="-mx-3 -mt-3" />
   {#if errorGeneral}
-    <p class="shrink-0 rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{errorGeneral}</p>
+    <Aviso tipo="error" titulo={errorGeneral} rol="alert" class="shrink-0" />
   {/if}
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <SubNavegacion items={itemsSecciones} activa={seccionDelMenu(seccion)} testid="secciones-configuracion" conGrupos />
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
+  <div class="flex min-h-0 flex-1 gap-3">
+    <SubNavegacion items={itemsSecciones} activa={seccionDelMenu(seccion)} {marcas} testid="secciones-configuracion" pie="Guardar cualquier cambio pide el PIN del Dueño y queda registrado." />
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
       {#if config}
         {#key version}
           {#if seccion === 'comercio'}
@@ -393,40 +378,50 @@
               </Atajos>
             {/if}
           {:else if seccion === 'fiado'}
-            <Fiado flags={config.flags} guardar={guardarSeccion} {pedirPin} />
-          {:else if seccion === 'precios-y-stock'}
             <PreciosStock flags={config.flags} guardar={guardarSeccion} pedirPin={esCajero ? undefined : pedirPin} />
           {:else if seccion === 'pin'}
-            <a class="boton-gestion w-fit no-underline" href="#/configuracion/usuarios" data-testid="volver-usuarios">← Usuarios y PIN</a>
+            <Boton class="w-fit" href="#/configuracion/usuarios" data-testid="volver-usuarios">← Usuarios y PIN</Boton>
             <PinDueno {cliente} />
           {:else if seccion === 'usuarios'}
             <Usuarios
               {usuarios}
               error={errorUsuarios}
               reintentar={() => void cargarUsuarios()}
+              recargar={cargarUsuarios}
+              {pedirPin}
               abrirAlta={(o) => abrirUsuario('alta', null, o)}
               abrirCambioPin={(u, o) => abrirUsuario('pin', u, o)}
               abrirBaja={(u, o) => abrirUsuario('baja', u, o)}
             />
-          {:else if seccion === 'cuentas-de-cobro'}
-            <!-- T-DIS-16: «Cuentas de cobro» arriba; «Cobro con Mercado Pago», debajo. -->
-            <div class="flex min-h-0 flex-1 flex-col">
-              <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} {abrirComisiones}>
-                {#snippet pie()}
-                  {#if config}<FlagsCobros flags={config.flags} guardar={guardarSeccion} />{/if}
-                  <a class="boton-gestion w-fit no-underline" href="#/configuracion/cobros-recibidos" data-testid="ir-cobros-recibidos">Cobros que llegan sin venta</a>
-                {/snippet}
-              </CuentasCobro>
-            </div>
-          {:else if seccion === 'cobros-recibidos'}
-            <a class="boton-gestion w-fit no-underline" href="#/configuracion/cuentas-de-cobro" data-testid="volver-cuentas">← Cuentas de cobro</a>
-            {#if config.cobros_recibidos}
-              <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
-            {/if}
-          {:else if seccion === 'facturacion'}
-            <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirRubros} entorno={fiscal.entorno} abrirCertificado={abrirFiscal} />
-          {:else if seccion === 'tope-anual'}
-            <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirRubros} entorno={fiscal.entorno} abrirCertificado={abrirFiscal} modoTopes />
+          {:else if seccion === 'cuentas-de-cobro' || seccion === 'cobros-recibidos'}
+            <CuentasCobro
+              {admin}
+              {cuentas}
+              {cuits}
+              recargar={recargarCuentas}
+              {pedirPin}
+              {mp}
+              {cobrosApi}
+              {facturacionApi}
+              {comisionesApi}
+              rubros={() => productosApi.listarRubros(false)}
+              {abrirCuenta}
+              {abrirComisiones}
+              fiado={config.flags.valores.fiado_enabled === true}
+              enOpciones={seccion === 'cobros-recibidos'}
+              aviso={pedido === null ? avisoLector : ''}
+            >
+              {#snippet opciones()}
+                {#if config}
+                  <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
+                  {#if config.cobros_recibidos}
+                    <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
+                  {/if}
+                {/if}
+              {/snippet}
+            </CuentasCobro>
+          {:else if seccion === 'facturacion' || seccion === 'tope-anual'}
+            <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} entorno={fiscal.entorno} abrirCertificado={abrirFiscal} />
           {:else if seccion === 'backup'}
             <BackupDrive
               backups={backupsApi}
@@ -445,47 +440,15 @@
   </div>
 </div>
 
-{#if cuentaMP}
+{#if enCuenta}
   <div inert={pedido !== null}>
-    <ConexionMP {mp} cuenta={cuentaMP} recargar={recargarCuentas} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarMP()} />
-  </div>
-{/if}
-
-{#if enCuenta && (enCuenta.id === null || cuentaEditada)}
-  <div inert={pedido !== null}>
-    <CuentaEditar
-      cuenta={cuentaEditada}
-      {cuits}
-      {admin}
-      recargar={recargarCuentas}
-      {pedirPin}
-      abrirMP={abrirMPDeCuenta}
-      {cobrosApi}
-      {facturacionApi}
-      rubros={() => productosApi.listarRubros(false)}
-      aviso={pedido === null ? avisoLector : ''}
-      onCerrar={() => void cerrarCuenta()}
-    />
+    <CuentaEditar {cuits} {admin} recargar={recargarCuentas} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarCuenta()} />
   </div>
 {/if}
 
 {#if enComisiones && cuentaComisiones}
   <div inert={pedido !== null}>
     <ModalComisiones cuenta={cuentaComisiones} cliente={comisionesApi} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarComisiones()} />
-  </div>
-{/if}
-
-{#if enRubros}
-  <div inert={pedido !== null}>
-    <RubrosCuit
-      fiscal={fiscalApi}
-      cuit={enRubros.cuit}
-      nombre={cuits.find((c) => c.cuit === enRubros?.cuit)?.razonSocial ?? ''}
-      rubros={() => productosApi.listarRubros(false)}
-      {pedirPin}
-      aviso={pedido === null ? avisoLector : ''}
-      onCerrar={() => void cerrarRubros()}
-    />
   </div>
 {/if}
 
@@ -533,5 +496,5 @@
 {/if}
 
 {#if pedido}
-  <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} aviso={avisoLector} motivo={pedido.motivo} confirmar={pedido.confirmar} />
+  <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} aviso={avisoLector} motivo={pedido.motivo} confirmar={pedido.confirmar} siempre={pedido.siempre} />
 {/if}

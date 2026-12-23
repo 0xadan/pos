@@ -17,7 +17,7 @@
 //     «Archivo de la clave (.key)» (también hay pegado en los campos de texto
 //     «Certificado (PEM)» y «Clave privada (PEM)»); botón «Cargar certificado»
 //     (pide PIN). Tras cargar, role="status" «Certificado cargado».
-//   - «Probar conexión con ARCA» (sin PIN): role="status" con «Vence» y
+//   - «Probar la conexión» (sin PIN): role="status" con «Conectado con ARCA» y
 //     data-testid="entorno-arca" con «Entorno de ARCA: falso». El entorno es
 //     solo texto: no hay selector.
 //   - role="alert" con el error de validación o del backend.
@@ -68,7 +68,7 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
 async function irACuits(page: Page) {
   await irAGestion(page, 'Configuración')
   await irASeccionConfiguracion(page, 'facturacion')
-  return page.getByRole('region', { name: 'CUITs', exact: true })
+  return page.getByRole('region', { name: 'Facturación y tope', exact: true })
 }
 
 async function abrirFicha(page: Page, cuit: string) {
@@ -82,7 +82,7 @@ async function abrirFicha(page: Page, cuit: string) {
 // Lienzo 00f4: el certificado nuevo se carga en su modal, abierto desde la ficha del CUIT.
 async function abrirCertificado(page: Page, cuit: string) {
   const ficha = await abrirFicha(page, cuit)
-  await ficha.getByRole('button', { name: /^Cargar (certificado|el nuevo)$/ }).first().click()
+  await ficha.getByRole('button', { name: /^(Cargar el certificado.*|Renovar el certificado|Cambiar el certificado)$/ }).first().click()
   const modal = page.getByRole('dialog', { name: /^Certificado nuevo de / })
   await expect(modal).toBeVisible()
   return modal
@@ -93,7 +93,7 @@ test('fiscal: el CUIT sembrado con certificado a 29 días muestra la alerta ámb
   await abrirEmparejada(page)
   const region = await irACuits(page)
   const con = region.getByRole('listitem').filter({ hasText: conGuiones(CUIT_CON_CERT) })
-  await expect(con.getByTestId('alerta-certificado')).toHaveText('! Vence en 29 días') // T-DIS-06: la insignia lleva el símbolo
+  await expect(con.getByTestId('alerta-certificado')).toHaveText('El certificado vence en 29 días')
   const sin = region.getByRole('listitem').filter({ hasText: conGuiones(CUIT_PARA_CARGAR) })
   await expect(sin.getByTestId('alerta-certificado')).toHaveText('Sin certificado')
   expect((await filaApi(page, CUIT_CON_CERT)).certificado).toMatchObject({ estado: 'POR_VENCER', dias_restantes: 29 })
@@ -104,20 +104,21 @@ test('fiscal: cargar los datos fiscales con PIN (el PIN malo no guarda) y valida
   await abrirEmparejada(page)
   const ficha = await abrirFicha(page, CUIT_PARA_CARGAR)
   // Sin cambios, «Guardar» está inactivo.
-  await expect(ficha.getByRole('button', { name: 'Guardar datos · PIN' })).toBeDisabled()
+  const guardar = page.getByTestId('cuit-guardar')
+  await expect(guardar).toBeDisabled()
 
   // Punto de venta fuera de rango: error en pantalla, sin pedir PIN ni llamar al backend.
   await ficha.getByLabel('Punto de venta').fill('100000')
-  await ficha.getByRole('button', { name: 'Guardar datos · PIN' }).click()
+  await guardar.click()
   await expect(ficha.getByRole('alert')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
 
-  await ficha.getByLabel('Domicilio').fill('Belgrano 456, Rosario')
-  await ficha.getByLabel('Inicio de actividades').fill('2019-03-01')
+  await ficha.getByLabel('Domicilio fiscal').fill('Belgrano 456, Rosario')
+  await ficha.getByLabel('Inicio de actividades').fill('01/03/2019')
   await ficha.getByLabel('Ingresos Brutos').fill('901-123456-7')
   await ficha.getByLabel('Punto de venta').fill('3')
-  await ficha.getByLabel('Categoría').fill('C')
-  await ficha.getByRole('button', { name: 'Guardar datos · PIN' }).click()
+  await ficha.getByLabel('Categoría').selectOption('C')
+  await guardar.click()
 
   await confirmarPin(page, PIN_MALO)
   await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
@@ -125,7 +126,7 @@ test('fiscal: cargar los datos fiscales con PIN (el PIN malo no guarda) y valida
 
   await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
   await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('button', { name: 'Aceptar', exact: true }).click()
-  await expect(page.getByTestId('cuit-ficha').getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Guardado' })).toBeVisible()
 
   expect(await filaApi(page, CUIT_PARA_CARGAR)).toMatchObject({
     domicilio: 'Belgrano 456, Rosario', inicio_actividades: '2019-03-01', iibb: '901-123456-7', punto_venta: 3, categoria: 'C',
@@ -154,9 +155,9 @@ test('fiscal: subir el .crt y el .key de prueba con PIN y la alerta desaparece (
   expect(c.estado).toBe('VIGENTE')
   expect(c.huella).not.toBe('')
 
-  await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await modal.getByRole('button', { name: 'Volver', exact: true }).click()
   await expect(modal).toHaveCount(0)
-  const fila = page.getByRole('region', { name: 'CUITs', exact: true }).getByRole('listitem').filter({ hasText: conGuiones(CUIT_PARA_CARGAR) })
+  const fila = page.getByRole('region', { name: 'Facturación y tope', exact: true }).getByRole('listitem').filter({ hasText: conGuiones(CUIT_PARA_CARGAR) })
   await expect(fila.getByTestId('alerta-certificado')).toHaveCount(0)
 })
 
@@ -168,11 +169,10 @@ test('fiscal: Probar conexión muestra el vencimiento y el entorno de prueba com
   // El entorno es una etiqueta: ningún select ni combobox lo cambia.
   await expect(ficha.getByTestId('entorno-arca')).toHaveText('Modo prueba')
   await expect(ficha.getByRole('combobox', { name: /entorno/i })).toHaveCount(0)
-  await expect(ficha.locator('select')).toHaveCount(0)
 
-  await ficha.getByRole('button', { name: 'Probar conexión' }).click()
+  await ficha.getByRole('button', { name: 'Probar la conexión' }).click()
   await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
-  await expect(ficha.getByRole('status').filter({ hasText: 'Conexión con ARCA lista' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Conectado con ARCA' }).first()).toBeVisible()
   await expect(ficha.getByTestId('entorno-arca')).toHaveText('Modo prueba')
   await expect(ficha.getByRole('alert')).toHaveCount(0)
 })

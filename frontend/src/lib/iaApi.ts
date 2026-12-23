@@ -4,7 +4,8 @@
 // store, ni en localStorage, y el backend nunca devuelve la clave (solo si está cargada).
 import type { Api } from './api'
 
-export type EstadoClaveIA = 'configurada' | 'falta' | 'danada'
+/** `rechazada` todavía no lo informa el backend (BACKEND-PENDIENTE «Asistente e IA»). */
+export type EstadoClaveIA = 'configurada' | 'falta' | 'danada' | 'rechazada'
 
 export interface EstadoIAJSON {
   habilitada: boolean

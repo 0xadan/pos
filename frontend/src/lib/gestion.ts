@@ -101,7 +101,6 @@ export type SeccionConfiguracion =
   | 'caja-y-teclas'
   | 'genericos'
   | 'fiado'
-  | 'precios-y-stock'
   | 'cuentas-de-cobro'
   | 'facturacion'
   | 'usuarios'
@@ -127,8 +126,7 @@ export const SECCIONES_CONFIGURACION: readonly ItemSeccionConfiguracion[] = [
   { id: 'comercio', texto: 'Local y equipos', grupo: 'El local' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', grupo: 'La caja' },
   // Los genéricos se manejan en Productos › Genéricos (#/configuracion/genericos lleva ahí).
-  { id: 'fiado', texto: 'Fiado', grupo: 'La caja' },
-  { id: 'precios-y-stock', texto: 'Precios y stock', grupo: 'La caja' },
+  { id: 'fiado', texto: 'Fiado, precios y stock', grupo: 'La caja' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', grupo: 'Cobros y facturas' },
   { id: 'facturacion', texto: 'Facturación y tope', grupo: 'Cobros y facturas' },
   { id: 'usuarios', texto: 'Usuarios y PIN', grupo: 'Seguridad y sistema' },
@@ -147,8 +145,8 @@ export const MADRE_DE_SUBSECCION: Record<SubSeccionConfiguracion, SeccionConfigu
 export type PantallaConfiguracion = SeccionConfiguracion | SubSeccionConfiguracion
 
 /** Enlaces viejos: «Opciones» ya no existe y lleva a «Caja y teclas». */
-// Lienzo 64be: Comercio, Impresora, Impresión y Balanza son una sola sección, «Local y equipos» (id `comercio`).
-const SECCION_ANTERIOR: Record<string, SeccionConfiguracion> = { opciones: 'caja-y-teclas', impresora: 'comercio', impresion: 'comercio', balanza: 'comercio' }
+// «Fiado, precios y stock» es una sola sección (id `fiado`). Lienzo 64be: Comercio, Impresora, Impresión y Balanza son una sola sección, «Local y equipos» (id `comercio`).
+const SECCION_ANTERIOR: Record<string, SeccionConfiguracion> = { opciones: 'caja-y-teclas', impresora: 'comercio', impresion: 'comercio', balanza: 'comercio', 'precios-y-stock': 'fiado' }
 
 function conAnteriores(partes: readonly string[]): readonly string[] {
   const nueva = partes[0] === undefined ? undefined : SECCION_ANTERIOR[partes[0]]
