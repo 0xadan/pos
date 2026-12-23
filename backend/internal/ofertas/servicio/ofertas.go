@@ -35,6 +35,7 @@ type PedidoOferta struct {
 	VigenciaDesde     time.Time
 	VigenciaHasta     time.Time
 	DiasSemana        uint8 // 0 = todos los días
+	OfertaID          int64 // solo al simular: la oferta que se está editando
 	Items             []ItemPedido
 	Estado            Estado // "" = ACTIVA; solo en el alta
 	ForzarBajoPiso    bool
@@ -170,22 +171,20 @@ func idsDe(o dominio.Oferta) []int64 {
 	return ids
 }
 
-// controlarSolape rechaza una oferta cuyo producto ya está en otra ACTIVA con vigencia
-// superpuesta (AD-4).
-func (s *Servicio) controlarSolape(ctx context.Context, q db.Ejecutor, o dominio.Oferta, excluirID int64) error {
-	cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
-	if err != nil || len(cs) == 0 {
-		return err
-	}
-	for _, it := range o.Items { // el primero en el orden de la oferta
+// SePisaCon devuelve las otras ofertas ACTIVA que comparten un producto con o en sus fechas, una vez cada una.
+// No impide guardar: en la caja se aplica la que más le conviene al cliente (T-NUE-33).
+func (s *Servicio) SePisaCon(ctx context.Context, o dominio.Oferta, excluirID int64) ([]Conflicto, error) {
+	out := []Conflicto{}
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
 		for _, c := range cs {
-			if c.ProductoID == it.ProductoID {
-				return dominio.NuevoError(dominio.CodigoOfertaSolapada, fmt.Sprintf(
-					`%s ya está en la oferta "%s" en esas fechas. Terminala o cambiá las fechas.`, it.Nombre, c.Titulo))
+			if !slices.ContainsFunc(out, func(x Conflicto) bool { return x.OfertaID == c.OfertaID }) {
+				out = append(out, c)
 			}
 		}
-	}
-	return nil
+		return err
+	})
+	return out, err
 }
 
 func porcentaje(pb dinero.PuntosBasicos) string { return dominio.FormatearPorcentaje(pb) }
@@ -265,13 +264,8 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		if o, err = s.armar(ctx, q, p); err != nil {
-			return err
-		}
-		if estado == EstadoActiva {
-			return s.controlarSolape(ctx, q, o, 0)
-		}
-		return nil
+		o, err = s.armar(ctx, q, p)
+		return err
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -285,11 +279,6 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 	}
 	var id int64
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if estado == EstadoActiva {
-			if err := s.controlarSolape(ctx, tx, o, 0); err != nil {
-				return err
-			}
-		}
 		if enTx != nil {
 			if err := enTx(tx, o); err != nil {
 				return err
@@ -341,13 +330,8 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		if o, err = s.armar(ctx, q, p); err != nil {
 			return err
 		}
-		if ventas, err = s.repo.TieneVentas(ctx, q, id); err != nil {
-			return err
-		}
-		if !ventas && g.Estado == EstadoActiva {
-			return s.controlarSolape(ctx, q, o, id)
-		}
-		return nil
+		ventas, err = s.repo.TieneVentas(ctx, q, id)
+		return err
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -377,11 +361,6 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 			return err
 		} else if conVentas {
 			return dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
-		}
-		if actual.Estado == EstadoActiva {
-			if err := s.controlarSolape(ctx, tx, o, id); err != nil {
-				return err
-			}
 		}
 		if err := s.repo.Actualizar(ctx, tx, Guardada{ID: id, Oferta: o}, s.ahora()); err != nil {
 			return err
@@ -465,7 +444,7 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		if err := o.Validar(); err != nil {
 			return err
 		}
-		return s.controlarSolape(ctx, q, o, id)
+		return nil
 	}); err != nil {
 		return Oferta{}, err
 	}
@@ -487,9 +466,6 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		}
 		if actual.Estado != EstadoBorrador {
 			return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Solo se activa una oferta en borrador.")
-		}
-		if err := s.controlarSolape(ctx, tx, o, id); err != nil {
-			return err
 		}
 		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoBorrador, EstadoActiva, s.ahora()); err != nil {
 			return err

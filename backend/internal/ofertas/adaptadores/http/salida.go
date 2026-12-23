@@ -50,10 +50,27 @@ type ofertaSalida struct {
 	Evaluacion        evaluacionSalida `json:"evaluacion"`
 	CreatedAt         string           `json:"created_at"`
 	UpdatedAt         string           `json:"updated_at"`
+	// SePisaCon son las otras ofertas activas que comparten un producto en esas fechas.
+	SePisaCon []pisadaSalida `json:"se_pisa_con,omitempty"`
 	// Solo en el detalle: «venías vendiendo» y «necesitás N por día».
 	Ritmo *ritmoSalida `json:"ritmo,omitempty"`
 	// Solo en la lista: lo vendido en las líneas de la oferta.
 	VendidoMilesimas *int64 `json:"vendido_milesimas,omitempty"`
+}
+
+type pisadaSalida struct {
+	OfertaID      int64  `json:"oferta_id"`
+	Titulo        string `json:"titulo"`
+	VigenciaDesde string `json:"vigencia_desde"`
+	VigenciaHasta string `json:"vigencia_hasta"`
+}
+
+func aPisadas(cs []servicio.Conflicto) []pisadaSalida {
+	out := make([]pisadaSalida, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, pisadaSalida{c.OfertaID, c.Titulo, db.Fecha(c.Desde), db.Fecha(c.Hasta)})
+	}
+	return out
 }
 
 type ritmoSalida struct {

@@ -65,6 +65,8 @@ type Conflicto struct {
 	ProductoID int64
 	OfertaID   int64
 	Titulo     string
+	Desde      time.Time
+	Hasta      time.Time
 }
 
 // Aviso es una fila de OFERTA_AVISO (RF-84): uno por oferta y venta.

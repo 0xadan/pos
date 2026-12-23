@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Dos ofertas sobre el mismo producto ya se pueden guardar: la pantalla avisa que se pisan y la caja cobra con la que más le conviene al cliente, sin sumar descuentos.
 - Las ofertas pueden valer solo algunos días de la semana, y el sistema calcula cuánto venías vendiendo, cuánto necesitás vender y cuánto ganaste con ofertas en el mes (falta verlo en la pantalla).
 - **Grupos sin etiquetas.** Al armar o cambiar un grupo de precio se va a poder elegir no mandar las etiquetas a la cola. Falta conectarlo a la pantalla.
 - **Balanza, sinónimos y categorías.** Se puede ver cuáles pesables quedan fuera de la balanza por no tener precio, quitar un sinónimo, y ver cuántos productos tiene cada categoría y por qué un rubro no se puede borrar. Falta conectarlo a la pantalla.

@@ -71,14 +71,18 @@ func (s *Servicio) RitmoDeOferta(ctx context.Context, o Oferta) (*Ritmo, error) 
 	return s.ritmoDe(ctx, o.Oferta, o.Evaluacion)
 }
 
-// SimularConRitmo es Simular más el ritmo de venta.
-func (s *Servicio) SimularConRitmo(ctx context.Context, p PedidoOferta) (dominio.Evaluacion, *Ritmo, error) {
+// SimularConRitmo es Simular más el ritmo de venta y las ofertas que se le pisan.
+func (s *Servicio) SimularConRitmo(ctx context.Context, p PedidoOferta) (dominio.Evaluacion, *Ritmo, []Conflicto, error) {
 	o, ev, err := s.simular(ctx, p)
 	if err != nil {
-		return ev, nil, err
+		return ev, nil, nil, err
 	}
 	r, err := s.ritmoDe(ctx, o, ev)
-	return ev, r, err
+	if err != nil {
+		return ev, nil, nil, err
+	}
+	pisa, err := s.SePisaCon(ctx, o, p.OfertaID)
+	return ev, r, pisa, err
 }
 
 // ResumenDeLista junta lo vendido por oferta y lo ganado en el mes en curso (hora de Argentina).

@@ -87,8 +87,9 @@ func masReciente(a, b OfertaTicket) bool {
 // ConOferta devuelve p con la oferta PRECIO, CANTIDAD o COMBO que le toca y que
 // conviene a nivel unidad (AD-1): la de VigenciaDesde mayor (empate: mayor ID).
 // En PRECIO además pone el precio de la oferta. Si ninguna conviene, vuelve igual.
+// Con dos o más ofertas para el mismo producto no pone ninguna: decide AplicarOfertas (ver ofertas_competencia.go).
 func (p ProductoTicket) ConOferta(ofertas []OfertaTicket) ProductoTicket {
-	if p.Tipo != "NORMAL" || p.PrecioVentaCentavos == nil || p.PrecioPackCentavos != nil || p.UnidadesPorPack > 1 {
+	if p.Tipo != "NORMAL" || p.PrecioVentaCentavos == nil || p.PrecioPackCentavos != nil || p.UnidadesPorPack > 1 || ofertasCon(ofertas, p.ProductoID) > 1 {
 		return p
 	}
 	var mejor *OfertaTicket
@@ -412,7 +413,20 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 		return nil, ErrTransicionInvalida
 	}
 	deseados := make(map[int64][]ajusteDeLinea, len(ofertas))
+	disputadas := map[int64]bool{}
+	for _, grupo := range v.gruposEnDisputa(ofertas) {
+		reparto, err := v.repartirDisputa(grupo)
+		if err != nil {
+			return nil, err
+		}
+		for id, d := range reparto {
+			deseados[id], disputadas[id] = d, true
+		}
+	}
 	for _, o := range ofertas {
+		if disputadas[o.ID] {
+			continue
+		}
 		var d []ajusteDeLinea
 		var err error
 		switch o.Tipo {

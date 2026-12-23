@@ -410,58 +410,31 @@ func TestOfertas_FinalizarYNoExiste(t *testing.T) {
 	}
 }
 
-// AD-4 RN-25: un producto no puede estar en dos ofertas ACTIVA con vigencias que se superponen.
-func TestOfertas_SinSolapes(t *testing.T) {
+// RF-14 (T-NUE-33): dos ofertas sobre el mismo producto se guardan igual y se avisa cuáles se pisan.
+func TestOfertas_SePisan(t *testing.T) {
 	e := nuevoEntorno(t)
 	a := e.yogures("2 yogures")
 	a.VigenciaDesde, a.VigenciaHasta = inicio.Add(-24*time.Hour), inicio.Add(10*24*time.Hour)
 	oa := e.crear(a)
-	const msg = `Tregar Yogur Bebible 900ml ya está en la oferta "2 yogures" en esas fechas. Terminala o cambiá las fechas.`
-
-	// Alta ACTIVA superpuesta (mismo producto, otro rol/tipo, fechas que se pisan): 409 sin PIN.
 	b := e.yogures("Yogur por unidad")
 	b.Tipo, b.CantidadMinima, b.PrecioCentavos = dominio.TipoPrecio, 0, 180000
 	b.VigenciaDesde, b.VigenciaHasta = inicio.Add(5*24*time.Hour), inicio.Add(20*24*time.Hour)
-	_, err := e.svc.Crear(e.ctx, b)
-	quiere(t, err, "oferta_solapada", msg)
-	// Como complemento de una cruzada también cuenta (cualquier rol).
-	c := e.cruzada(42000)
-	c.Items[1].ProductoID = e.yogur
-	c.Items[1].CantidadMilesimas = 1000
-	_, err = e.svc.Crear(e.ctx, c)
-	quiere(t, err, "oferta_solapada", msg)
-	if n := e.contar("SELECT count(*) FROM oferta"); n != 1 {
-		t.Fatalf("ofertas = %d; quiero 1 (el 409 no guarda)", n)
-	}
-
-	// Vigencias contiguas sin superponer: andan.
-	b.VigenciaDesde = a.VigenciaHasta.Add(time.Second)
 	ob := e.crear(b)
-
-	// Edición que la pisa: 409; corrida a una fecha libre, anda.
-	pisa := b
-	pisa.VigenciaDesde = inicio
-	_, err = e.svc.Modificar(e.ctx, ob.ID, pisa)
-	quiere(t, err, "oferta_solapada", msg)
-	pisa.VigenciaDesde = a.VigenciaHasta.Add(2 * time.Second)
-	if _, err = e.svc.Modificar(e.ctx, ob.ID, pisa); err != nil {
-		t.Errorf("edición sin solape: %v", err)
+	pisa, err := e.svc.SePisaCon(e.ctx, ob.Oferta, ob.ID)
+	if err != nil || len(pisa) != 1 || pisa[0].OfertaID != oa.ID || pisa[0].Titulo != "2 yogures" || !pisa[0].Hasta.Equal(a.VigenciaHasta) {
+		t.Fatalf("se pisa con = %+v, %v", pisa, err)
 	}
-
-	// BORRADOR no cuenta; al activarla, sí.
-	d := e.yogures("borrador solapado")
-	d.Estado = servicio.EstadoBorrador
-	od := e.crear(d)
-	_, err = e.svc.Activar(e.ctx, od.ID, servicio.Forzado{})
-	quiere(t, err, "oferta_solapada", msg)
-	// Una FINALIZADA libera el producto (también la que quedó contigua, ob).
-	for _, id := range []int64{oa.ID, ob.ID} {
-		if _, err := e.svc.Finalizar(e.ctx, id); err != nil {
-			t.Fatal(err)
-		}
+	// Sin fechas en común no avisa; finalizada, tampoco.
+	libre := ob.Oferta
+	libre.VigenciaDesde = a.VigenciaHasta.Add(time.Second)
+	if pisa, err = e.svc.SePisaCon(e.ctx, libre, ob.ID); err != nil || len(pisa) != 0 {
+		t.Fatalf("fechas contiguas: %+v, %v", pisa, err)
 	}
-	if o, err := e.svc.Activar(e.ctx, od.ID, servicio.Forzado{}); err != nil || o.Estado != servicio.EstadoActiva {
-		t.Errorf("activar tras finalizar la otra = %+v, %v", o, err)
+	if _, err := e.svc.Finalizar(e.ctx, oa.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pisa, err = e.svc.SePisaCon(e.ctx, ob.Oferta, ob.ID); err != nil || len(pisa) != 0 {
+		t.Fatalf("con la otra terminada: %+v, %v", pisa, err)
 	}
 }
 

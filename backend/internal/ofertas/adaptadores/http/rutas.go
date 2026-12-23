@@ -5,6 +5,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -110,7 +111,9 @@ type ofertaEntrada struct {
 	VigenciaDesde     string `json:"vigencia_desde"`
 	VigenciaHasta     string `json:"vigencia_hasta"`
 	// DiasSemana son los días en que rige, 1 = lunes … 7 = domingo; vacío = todos.
-	DiasSemana     []int            `json:"dias_semana"`
+	DiasSemana []int `json:"dias_semana"`
+	// OfertaID: solo al simular una oferta ya guardada, para que no avise que se pisa consigo misma.
+	OfertaID       int64            `json:"oferta_id"`
 	Items          []itemEntrada    `json:"items"`
 	Estado         string           `json:"estado"`
 	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
@@ -147,7 +150,7 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		Titulo: e.Titulo, Tipo: dominio.TipoOferta(e.Tipo), PrecioCentavos: dinero.Centavos(e.PrecioCentavos),
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
-		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN,
+		Estado: servicio.Estado(e.Estado), ForzarBajoPiso: e.ForzarBajoPiso, PIN: e.PIN, OfertaID: e.OfertaID,
 	}
 	if e.MargenMinimoPB != nil {
 		v := dinero.PuntosBasicos(*e.MargenMinimoPB)
@@ -167,6 +170,26 @@ func (m *manejador) id(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// salida suma a la oferta las que se le pisan; una terminada ya no se pisa con nada.
+func (m *manejador) salida(ctx context.Context, o servicio.Oferta) (ofertaSalida, error) {
+	x := aSalida(o)
+	if o.Estado == servicio.EstadoFinalizada {
+		return x, nil
+	}
+	cs, err := m.svc.SePisaCon(ctx, o.Oferta, o.ID)
+	x.SePisaCon = aPisadas(cs)
+	return x, err
+}
+
+func (m *manejador) responderOferta(w http.ResponseWriter, r *http.Request, estado int, o servicio.Oferta) {
+	x, err := m.salida(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, estado, map[string]any{"oferta": x})
 }
 
 func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +212,11 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	}
 	salida := make([]ofertaSalida, 0, len(lista))
 	for _, o := range lista {
-		x := aSalida(o)
+		x, err := m.salida(r.Context(), o)
+		if err != nil {
+			m.fallo(w, r, err)
+			return
+		}
 		if resumen != nil {
 			v := int64(resumen.Vendido[o.ID])
 			x.VendidoMilesimas = &v
@@ -222,7 +249,11 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	x := aSalida(o)
+	x, err := m.salida(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
 	x.Ritmo = aRitmo(ritmo)
 	servidor.ResponderJSON(w, http.StatusOK, x)
 }
@@ -237,7 +268,7 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusCreated, o)
 }
 
 func (m *manejador) modificar(w http.ResponseWriter, r *http.Request) {
@@ -255,7 +286,7 @@ func (m *manejador) modificar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) activar(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +309,7 @@ func (m *manejador) activar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) finalizar(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +322,7 @@ func (m *manejador) finalizar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"oferta": aSalida(o)})
+	m.responderOferta(w, r, http.StatusOK, o)
 }
 
 func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
@@ -299,12 +330,12 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ev, ritmo, err := m.svc.SimularConRitmo(r.Context(), p)
+	ev, ritmo, pisa, err := m.svc.SimularConRitmo(r.Context(), p)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev), "ritmo": aRitmo(ritmo)})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev), "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {

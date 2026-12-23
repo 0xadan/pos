@@ -248,7 +248,7 @@ func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs 
 	for _, id := range productoIDs {
 		args = append(args, id)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT oi.producto_id, o.id, o.titulo FROM oferta o
+	rows, err := q.QueryContext(ctx, `SELECT oi.producto_id, o.id, o.titulo, o.vigencia_desde, o.vigencia_hasta FROM oferta o
 		JOIN oferta_item oi ON oi.oferta_id = o.id
 		WHERE `+estados+` AND o.deleted_at IS NULL AND o.vigencia_desde <= ? AND o.vigencia_hasta >= ?
 		AND o.id <> ? AND oi.producto_id IN (`+marcas+`) ORDER BY o.id`, args...)
@@ -259,7 +259,14 @@ func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs 
 	var out []servicio.Conflicto
 	for rows.Next() {
 		var c servicio.Conflicto
-		if err := rows.Scan(&c.ProductoID, &c.OfertaID, &c.Titulo); err != nil {
+		var desde, hasta string
+		if err := rows.Scan(&c.ProductoID, &c.OfertaID, &c.Titulo, &desde, &hasta); err != nil {
+			return nil, err
+		}
+		if c.Desde, err = db.LeerFecha(desde); err != nil {
+			return nil, err
+		}
+		if c.Hasta, err = db.LeerFecha(hasta); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

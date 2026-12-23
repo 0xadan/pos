@@ -433,3 +433,11 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/ofertas`: cada oferta suma `vendido_milesimas` (unidades en milésimas o gramos en pesables, sin devoluciones) y el cuerpo `ganancia_mes_centavos` y `ganancia_mes_tipo` (`real`|`estimada`), del mes en curso en hora de Argentina, neta de costo y comisiones.
 - `GET /api/ofertas/{id}`: suma `ritmo: {vendia_por_dia_milesimas, necesita_por_dia_milesimas|null}`. `POST /api/ofertas/simular` devuelve `{evaluacion, ritmo}`. Ritmo = producto principal (el complemento en venta cruzada) en los 30 días antes del inicio (o antes de hoy si no empezó). `necesita` es `null` si no venía vendiendo o la oferta no deja margen.
 - `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (corridos desde el inicio), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.
+
+## Ofertas que se pisan (T-NUE-33, RF-14, RN-18, ADR 0098). Backend hecho; falta conectar la pantalla
+
+- `POST /api/ofertas`, `PUT /api/ofertas/{id}` y `/activar` ya no responden 409 `oferta_solapada`: guardan igual.
+- Toda oferta devuelta (lista, detalle, alta, edición, activar, finalizar) puede traer `se_pisa_con: [{oferta_id, titulo, vigencia_desde, vigencia_hasta}]` (ofertas ACTIVA con algún producto en común en esas fechas; ausente si no hay o la oferta está terminada). Fechas en UTC.
+- `POST /api/ofertas/simular` devuelve además `se_pisa_con` (arreglo, puede ser vacío) y acepta `oferta_id` opcional para no contarse a sí misma al editar.
+- Caja: sin cambios de contrato. Un producto con dos ofertas entra a precio normal, sin `oferta_id` en la línea, y el descuento llega como ítems `AJUSTE` («Oferta: …»).
+- `POST /api/ofertas/sugerencias/aceptar` y los borradores del asistente siguen dando `oferta_solapada`.

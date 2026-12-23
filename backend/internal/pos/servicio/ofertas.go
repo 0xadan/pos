@@ -135,7 +135,7 @@ func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecut
 				if !ofertaIncluyeProducto(o, *it.ProductoID) {
 					continue
 				}
-			} else if it.OfertaID == nil || *it.OfertaID != ofertaID {
+			} else if (it.OfertaID == nil || *it.OfertaID != ofertaID) && !ajustadaPor(v, it.ID, ofertaID) {
 				continue
 			}
 			lineas = append(lineas, it)
@@ -160,6 +160,14 @@ func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecut
 		}
 	}
 	return nil
+}
+
+// ajustadaPor dice si la línea tiene un AJUSTE activo de la oferta (las que se pisan no van en la línea).
+func ajustadaPor(v *dominio.Venta, lineaID, ofertaID int64) bool {
+	return slices.ContainsFunc(v.Items, func(a dominio.ItemVenta) bool {
+		return a.Tipo == dominio.ItemAjuste && a.CantidadMilesimas > 0 && a.OfertaID != nil && *a.OfertaID == ofertaID &&
+			a.ItemAjustadoID != nil && *a.ItemAjustadoID == lineaID
+	})
 }
 
 func ofertaIncluyeProducto(o dominio.OfertaTicket, productoID int64) bool {
