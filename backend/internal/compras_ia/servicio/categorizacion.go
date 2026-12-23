@@ -72,6 +72,12 @@ func (s *Servicio) SugerirCategorias(ctx context.Context, p PedidoSugerencia) (R
 		return ResultadoSugerencia{}, fmt.Errorf("sugerir: leer rubros: %w", err)
 	}
 
+	// Uno a la vez: repetir el pedido mientras la IA contesta no vuelve a llamarla.
+	if !s.tomarSugerencia() {
+		return ResultadoSugerencia{}, dominio.ErrSugiriendo
+	}
+	defer s.soltarSugerencia()
+
 	llmCtx, cancelar := context.WithTimeout(ctx, time.Duration(s.d.Config.TimeoutSegundos)*time.Second)
 	defer cancelar()
 	crudas, err := s.d.LLM.SugerirCategorias(llmCtx, clave, armarPedido(lote, rubros))
@@ -80,6 +86,22 @@ func (s *Servicio) SugerirCategorias(ctx context.Context, p PedidoSugerencia) (R
 	}
 	res.Sugerencias, res.SinSugerencia = dominio.ValidarSugerencias(lote, rubros, crudas, generalID)
 	return res, nil
+}
+
+func (s *Servicio) tomarSugerencia() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sugiriendo {
+		return false
+	}
+	s.sugiriendo = true
+	return true
+}
+
+func (s *Servicio) soltarSugerencia() {
+	s.mu.Lock()
+	s.sugiriendo = false
+	s.mu.Unlock()
 }
 
 // armarPedido arma lo que ve el LLM: solo nombres (los ids de rubro y producto

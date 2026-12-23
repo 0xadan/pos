@@ -475,3 +475,27 @@ func TestSugerir_PedidoInvalido(t *testing.T) {
 		t.Errorf("límite %d = %v; quiero sin error", servicio.MaxLimite, err)
 	}
 }
+
+// B17: un segundo pedido de sugerencias mientras hay uno en curso no vuelve a llamar (ni pagar) a la IA.
+func TestSugerir_UnoALaVez(t *testing.T) {
+	e := nuevoEntornoCat(t, nil)
+	e.cargarClave()
+	e.producto("Yerba Playadito 1kg", "", e.categoriaID("Almacén", "General"))
+	var segundo error
+	e.llm.Responder = func(context.Context, registro.Secreto, dominio.PedidoCategorizacion) ([]dominio.SugerenciaCruda, error) {
+		if len(e.llm.Llamadas()) == 1 {
+			_, segundo = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
+		}
+		return nil, nil
+	}
+	if _, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{}); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(segundo, dominio.ErrSugiriendo) || len(e.llm.Llamadas()) != 1 {
+		t.Errorf("segundo pedido = %v, llamadas %d; quiero ErrSugiriendo y 1", segundo, len(e.llm.Llamadas()))
+	}
+	// Terminado el primero, se puede pedir de nuevo.
+	if _, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{}); err != nil {
+		t.Errorf("después = %v", err)
+	}
+}

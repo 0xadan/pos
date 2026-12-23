@@ -2,6 +2,8 @@ package herramientas
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
 	pagdominio "pos/backend/internal/pagos/dominio"
@@ -9,11 +11,8 @@ import (
 
 // Cobros es la lectura de pagos/servicio de los cobros recibidos sin venta (RF-80).
 type Cobros interface {
-	ListarCobrosRecibidos(ctx context.Context, cuentaID int64, estado pagdominio.EstadoCobroRecibido, limite int) ([]pagdominio.CobroRecibido, []pagdominio.EstadoConsultaCuenta, error)
+	ListarCobrosEntre(ctx context.Context, desde, hasta time.Time, limite int) ([]pagdominio.CobroRecibido, error)
 }
-
-// topeLecturaCobros es cuántos cobros se leen antes de filtrar por fecha.
-const topeLecturaCobros = 500
 
 type dtoCobro struct {
 	Cuenta        string `json:"cuenta"`
@@ -36,21 +35,20 @@ func cobrosRecibidos(d Dependencias) dominio.Herramienta {
 				return dominio.Resultado{}, err
 			}
 			limite := int(entero(a, "limite", 20))
-			cs, _, err := d.Cobros.ListarCobrosRecibidos(ctx, 0, "", topeLecturaCobros)
+			// Los días del período son días de Buenos Aires: desde las 00:00 de «desde» hasta las 24:00 de «hasta».
+			ini, e1 := time.ParseInLocation(time.DateOnly, desde, zona)
+			fin, e2 := time.ParseInLocation(time.DateOnly, hasta, zona)
+			if err := errors.Join(e1, e2); err != nil {
+				return dominio.Resultado{}, err
+			}
+			// Uno de más para saber si quedó algo afuera.
+			cs, err := d.Cobros.ListarCobrosEntre(ctx, ini, fin.AddDate(0, 0, 1), limite+1)
 			if err != nil {
 				return dominio.Resultado{}, err
 			}
+			cs, rec := recortar(cs, limite)
 			out := []dtoCobro{}
-			rec := false
 			for _, c := range cs {
-				f := dia(c.FechaPago)
-				if f < desde || f > hasta {
-					continue
-				}
-				if len(out) == limite {
-					rec = true
-					break
-				}
 				out = append(out, dtoCobro{Cuenta: c.CuentaNombre, MontoCentavos: int64(c.Monto), Monto: texto(c.Monto),
 					Fecha: fechaHora(c.FechaPago), Tipo: string(c.Tipo), Estado: string(c.Estado)})
 			}

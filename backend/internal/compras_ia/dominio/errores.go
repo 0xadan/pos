@@ -2,7 +2,10 @@
 // compras_ia (RF-62, RNF-07). No importa infraestructura.
 package dominio
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Errores del módulo. Son sentinelas fijas: nunca llevan la clave ni el
 // cuerpo o las cabeceras de una respuesta del proveedor (RNF-04).
@@ -13,6 +16,10 @@ var (
 	ErrClaveInvalida        = errors.New("la clave de la IA no es válida")
 	ErrSinClave             = errors.New("falta la clave de la IA")
 	ErrIADesactivada        = errors.New("la IA está desactivada")
+	// ErrSugiriendo: ya hay un pedido de sugerencias de categorías en curso.
+	ErrSugiriendo = errors.New("ya se están pidiendo sugerencias")
+	// ErrLLMRespuestaCortada: la IA no llegó a terminar la respuesta; también es una respuesta inválida.
+	ErrLLMRespuestaCortada = fmt.Errorf("%w: llegó cortada", ErrLLMRespuestaInvalida)
 	// ErrPedidoInvalido: categoría, desde o límite fuera de rango al sugerir.
 	ErrPedidoInvalido = errors.New("el pedido de sugerencias no es válido")
 

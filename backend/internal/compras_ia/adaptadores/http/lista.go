@@ -25,6 +25,10 @@ const (
 	msjListaRepetida   = "Ese mismo archivo ya se cargó como lista. Confirmá si querés guardarlo de nuevo."
 	msjListaOtroProv   = "Esa lista se leyó para otro proveedor."
 	msjListaYaGuardada = "Esa lista ya se guardó."
+	msjListaCortada    = "La lista es muy larga y no se llegó a leer entera. Subila por partes."
+
+	// maxCuerpoConfirmarLista es el tope del POST confirmar: 500 líneas no entran en los 64 KiB de la API.
+	maxCuerpoConfirmarLista = 1 << 20
 )
 
 type mejorOtraJSON struct {
@@ -196,7 +200,7 @@ type cargaListaJSON struct {
 // confirmarLista: POST /api/compras/listas/confirmar. 201, o 200 si la clave ya se había usado.
 func (m *manejador) confirmarLista(w http.ResponseWriter, r *http.Request) {
 	var e confirmarListaEntrada
-	if err := servidor.LeerJSON(w, r, &e); err != nil {
+	if err := servidor.LeerJSONHasta(w, r, &e, maxCuerpoConfirmarLista); err != nil {
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
 		return
 	}
@@ -256,6 +260,8 @@ func (m *manejador) responderErrorLista(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, dominio.ErrLLMRespuestaCortada):
+		servidor.ResponderError(w, http.StatusBadGateway, "lista_cortada", msjListaCortada)
 	case errors.Is(err, dominio.ErrListaInvalida):
 		servidor.ResponderError(w, http.StatusBadRequest, "lista_invalida", msjListaInvalida)
 	case errors.Is(err, dominio.ErrListaMuyGrande):

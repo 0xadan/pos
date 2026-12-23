@@ -41,20 +41,22 @@ type dtoMonto struct {
 }
 
 type dtoVentas struct {
-	Desde                  string         `json:"desde"`
-	Hasta                  string         `json:"hasta"`
-	Tickets                int            `json:"tickets"`
-	VentasCentavos         int64          `json:"ventas_centavos"`
-	Ventas                 string         `json:"ventas"`
-	DevolucionesCentavos   int64          `json:"devoluciones_centavos"`
-	Devoluciones           string         `json:"devoluciones"`
-	NetoCentavos           int64          `json:"neto_centavos"`
-	Neto                   string         `json:"neto"`
-	TicketPromedioCentavos int64          `json:"ticket_promedio_centavos"`
-	TicketPromedio         string         `json:"ticket_promedio"`
-	Dias                   []dtoDiaVentas `json:"dias"`
-	Medios                 []dtoMonto     `json:"medios"`
-	Rubros                 []dtoMonto     `json:"rubros"`
+	Desde                  string     `json:"desde"`
+	Hasta                  string     `json:"hasta"`
+	Tickets                int        `json:"tickets"`
+	VentasCentavos         int64      `json:"ventas_centavos"`
+	Ventas                 string     `json:"ventas"`
+	DevolucionesCentavos   int64      `json:"devoluciones_centavos"`
+	Devoluciones           string     `json:"devoluciones"`
+	NetoCentavos           int64      `json:"neto_centavos"`
+	Neto                   string     `json:"neto"`
+	TicketPromedioCentavos int64      `json:"ticket_promedio_centavos"`
+	TicketPromedio         string     `json:"ticket_promedio"`
+	Medios                 []dtoMonto `json:"medios"`
+	Rubros                 []dtoMonto `json:"rubros"`
+	// Dias va al final: en períodos largos el resultado se corta por el final (MaxResultadoBytes) y los
+	// totales por medio y por rubro no se pueden perder.
+	Dias []dtoDiaVentas `json:"dias"`
 }
 
 func ventasResumen(d Dependencias) dominio.Herramienta {

@@ -96,6 +96,8 @@ func clienteGemini(cfgIA ia.Config, logger *slog.Logger) *gemini.Cliente {
 		ModeloImagen:    cfgIA.ModeloImagen,
 		APIRevision:     cfgIA.APIRevision,
 		MaxOutputTokens: cfgIA.MaxOutputTokens,
+
+		ListaMaxOutputTokens: cfgIA.ListaMaxOutputTokens,
 	}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
 }
 

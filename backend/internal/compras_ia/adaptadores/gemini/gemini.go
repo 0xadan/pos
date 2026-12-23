@@ -31,6 +31,8 @@ type Config struct {
 	ModeloImagen    string // RF-56
 	APIRevision     string
 	MaxOutputTokens int
+	// ListaMaxOutputTokens es el tope de salida de LeerLista; 0 = el mismo MaxOutputTokens.
+	ListaMaxOutputTokens int
 }
 
 // Cliente habla con Gemini.

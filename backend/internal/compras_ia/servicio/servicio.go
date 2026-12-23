@@ -93,6 +93,7 @@ type Servicio struct {
 
 	leyendoBoleta bool // una lectura de boleta a la vez (RN-24)
 	leyendoLista  bool // una lectura de lista a la vez (RN-24)
+	sugiriendo    bool // un pedido de sugerencias de categorías a la vez
 }
 
 // Nuevo arma el servicio. Sin Logger usa slog.Default().

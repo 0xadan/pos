@@ -5,6 +5,7 @@
   "lote": 50,
   "timeout_segundos": 60,
   "max_output_tokens": 8192,
+  "lista_max_output_tokens": 65536,
   "modelo_imagen": "gemini-nano-banana-3",
   "boleta_confianza_minima": 80,
   "boleta_lecturas_por_dia": 30,

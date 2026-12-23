@@ -124,6 +124,8 @@ func (m *manejador) responderErrorSugerir(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, dominio.ErrSugiriendo):
+		servidor.ResponderError(w, http.StatusConflict, "sugiriendo_categorias", "Ya se están pidiendo sugerencias. Esperá que termine.")
 	case errors.Is(err, dominio.ErrPedidoInvalido):
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
 	case errors.Is(err, dominio.ErrIADesactivada):

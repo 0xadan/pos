@@ -632,3 +632,32 @@ func TestVincularTransferenciaManual_CobroConIdExternoYaEnOtroPago_NoEsCandidato
 		t.Errorf("pago 2 id_externo = %v, %v; quiero NULL", idExt, err)
 	}
 }
+
+// M17: ListarCobrosEntre toma [desde, hasta), del más nuevo al más viejo, con su tope.
+func TestListarCobrosEntre(t *testing.T) {
+	ctx := t.Context()
+	b, err := db.Abrir(ctx, filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Cerrar() })
+	repo := sqlite.NuevoRepositorio(b)
+	ahora := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	cta, _ := sembrarCuentasMP(t, b, repo, ahora)
+	for i, id := range []string{"A", "B", "C", "D"} {
+		if err := b.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+			_, _, err := repo.InsertarCobroRecibido(ctx, tx, dominio.CobroRecibido{CuentaCobroID: cta, IDExterno: id, Monto: 100,
+				FechaPago: ahora.Add(time.Duration(i) * time.Hour), Tipo: dominio.TipoCobroTransferenciaCVU, Estado: dominio.CobroRecibidoRecibido, CreatedAt: ahora})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.ListarCobrosEntre(ctx, b.Lector(), ahora.Add(time.Hour), ahora.Add(3*time.Hour), 10)
+	if err != nil || len(got) != 2 || got[0].IDExterno != "C" || got[1].IDExterno != "B" {
+		t.Fatalf("ListarCobrosEntre = %+v, %v; quiero C y B", got, err)
+	}
+	if got, err = repo.ListarCobrosEntre(ctx, b.Lector(), ahora, ahora.Add(10*time.Hour), 1); err != nil || len(got) != 1 || got[0].IDExterno != "D" {
+		t.Errorf("con tope 1 = %+v, %v; quiero D", got, err)
+	}
+}

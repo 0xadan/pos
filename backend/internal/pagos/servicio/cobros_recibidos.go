@@ -176,6 +176,12 @@ func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobr
 	return mod, false, nil
 }
 
+// ListarCobrosEntre devuelve los cobros recibidos pagados en [desde, hasta), del más nuevo al más viejo, hasta
+// limite. Es la lectura del asistente: sin motivos ni estado de consulta.
+func (s *Servicio) ListarCobrosEntre(ctx context.Context, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error) {
+	return s.repo.ListarCobrosEntre(ctx, s.base.Lector(), desde, hasta, limite)
+}
+
 // ListarCobrosRecibidos devuelve los cobros recibidos persistidos y el estado de
 // consulta de las cuentas MP marcadas para monitoreo.
 func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, []dominio.EstadoConsultaCuenta, error) {

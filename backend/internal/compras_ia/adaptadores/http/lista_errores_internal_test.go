@@ -44,3 +44,11 @@ func TestResponderErrorLista_ErrorDeDiscoNoFiltraLaRuta(t *testing.T) {
 		t.Errorf("el detalle técnico tenía que ir al log: %s", log)
 	}
 }
+
+// M16: una lista que la IA no llegó a terminar de leer tiene su propio mensaje.
+func TestResponderErrorLista_Cortada(t *testing.T) {
+	estado, cuerpo, _ := respuestaDe(t, fmt.Errorf("leer lista: %w", dominio.ErrLLMRespuestaCortada))
+	if estado != http.StatusBadGateway || !strings.Contains(cuerpo, `"lista_cortada"`) || !strings.Contains(cuerpo, "por partes") {
+		t.Errorf("= %d %s; quiero 502 lista_cortada", estado, cuerpo)
+	}
+}

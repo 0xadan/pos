@@ -17,7 +17,12 @@ var errVariosValores = errors.New("el cuerpo trae más de un valor JSON")
 // campos desconocidos y un solo valor. Los importes son enteros: un número
 // con decimales o exponente no entra en un int64 y da error (RNF-12).
 func LeerJSON(w http.ResponseWriter, r *http.Request, destino any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxCuerpo))
+	return LeerJSONHasta(w, r, destino, MaxCuerpo)
+}
+
+// LeerJSONHasta es LeerJSON con otro tope de cuerpo, para los pocos pedidos que no entran en MaxCuerpo.
+func LeerJSONHasta(w http.ResponseWriter, r *http.Request, destino any, tope int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, tope))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(destino); err != nil {
 		return err

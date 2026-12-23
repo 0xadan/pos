@@ -133,6 +133,15 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 		conds = append(conds, "cr.estado = ?")
 		args = append(args, string(estado))
 	}
+	return listarCobros(ctx, q, conds, args, limite)
+}
+
+// ListarCobrosEntre devuelve los cobros recibidos pagados en [desde, hasta), del más reciente al más viejo.
+func (*Repositorio) ListarCobrosEntre(ctx context.Context, q db.Ejecutor, desde, hasta time.Time, limite int) ([]dominio.CobroRecibido, error) {
+	return listarCobros(ctx, q, []string{"cr.fecha_pago >= ?", "cr.fecha_pago < ?"}, []any{db.Fecha(desde), db.Fecha(hasta)}, limite)
+}
+
+func listarCobros(ctx context.Context, q db.Ejecutor, conds []string, args []any, limite int) ([]dominio.CobroRecibido, error) {
 	where := ""
 	if len(conds) > 0 {
 		where = "WHERE " + strings.Join(conds, " AND ")

@@ -94,10 +94,17 @@ func (f fakeOfertas) Ofertas(context.Context, ofservicio.Estado) ([]ofservicio.O
 	return f.os, nil
 }
 
+// fakeCobros imita a pagos: filtra por fecha, del más nuevo al más viejo, con su tope.
 type fakeCobros struct{ cs []pagdominio.CobroRecibido }
 
-func (f fakeCobros) ListarCobrosRecibidos(context.Context, int64, pagdominio.EstadoCobroRecibido, int) ([]pagdominio.CobroRecibido, []pagdominio.EstadoConsultaCuenta, error) {
-	return f.cs, nil, nil
+func (f fakeCobros) ListarCobrosEntre(_ context.Context, desde, hasta time.Time, limite int) ([]pagdominio.CobroRecibido, error) {
+	var out []pagdominio.CobroRecibido
+	for _, c := range f.cs {
+		if !c.FechaPago.Before(desde) && c.FechaPago.Before(hasta) && len(out) < limite {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 type fakeTurnos struct{ t *condominio.Turno }
@@ -373,7 +380,7 @@ func TestHerramientas_SoloMetodosDeLectura(t *testing.T) {
 		"Catalogo": {"Historial", "Etiquetas"},
 		"Compras":  {"Compras", "Compra", "Proveedores"},
 		"Ofertas":  {"Ofertas"},
-		"Cobros":   {"ListarCobrosRecibidos"},
+		"Cobros":   {"ListarCobrosEntre"},
 		"Turnos":   {"TurnoAbierto"},
 		// RF-83 (T-PC6-09): las interfaces de los borradores; cada método crea solo un borrador (con gancho) o lee.
 		"Etiquetador":     {"EncolarEtiquetasAsistente"},
@@ -707,5 +714,52 @@ func TestProponerOferta_ErroresAlModelo(t *testing.T) {
 				t.Errorf("err = %v; quiero ErrorAlModelo %q", err, c.quiere)
 			}
 		})
+	}
+}
+
+// M17 RF-80: un período viejo no se pierde aunque haya más de 500 cobros posteriores; los bordes son los días
+// locales de Buenos Aires.
+func TestCobrosRecibidos_FiltraPorFechaEnLaConsulta(t *testing.T) {
+	e := nuevoEntorno()
+	var cs []pagdominio.CobroRecibido
+	cobro := func(id int64, f time.Time) {
+		cs = append(cs, pagdominio.CobroRecibido{ID: id, CuentaNombre: "MP Principal", Monto: 100, FechaPago: f,
+			Tipo: pagdominio.TipoCobroTransferenciaCVU, Estado: pagdominio.CobroRecibidoRecibido})
+	}
+	for i := range 600 {
+		cobro(int64(i+10), ahora.Add(-time.Duration(i)*time.Minute))
+	}
+	cobro(3, time.Date(2026, 11, 3, 3, 0, 0, 0, time.UTC))  // 3/11 00:00 local: adentro
+	cobro(2, time.Date(2026, 11, 3, 2, 59, 0, 0, time.UTC)) // 2/11 23:59 local: adentro
+	cobro(1, time.Date(2026, 11, 2, 2, 59, 0, 0, time.UTC)) // 1/11 23:59 local: afuera
+	e.dep.Cobros = fakeCobros{cs}
+	r, _ := ejecutar(t, e, dominio.HerrCobrosRecibidos, map[string]any{"desde": "2026-11-02", "hasta": "2026-11-03"})
+	if r.Filas != 2 || r.Recortado {
+		t.Errorf("filas = %d, recortado %v; quiero 2 sin recortar", r.Filas, r.Recortado)
+	}
+	r, _ = ejecutar(t, e, dominio.HerrCobrosRecibidos, map[string]any{"desde": "2026-11-02", "hasta": "2026-11-03", "limite": int64(1)})
+	if r.Filas != 1 || !r.Recortado {
+		t.Errorf("con límite 1: filas = %d, recortado %v; quiero 1 recortado", r.Filas, r.Recortado)
+	}
+}
+
+// B15: en 92 días el resultado pasa del tope que ve el modelo (16 KiB) y se corta por el final: los totales por
+// medio y por rubro tienen que ir antes que el detalle por día.
+func TestVentasResumen_PeriodoLargoNoCortaLosTotales(t *testing.T) {
+	e := nuevoEntorno()
+	e.inf.inf.Dias = nil
+	for i := range 92 {
+		e.inf.inf.Dias = append(e.inf.inf.Dias, posdominio.FilaDiaInforme{Fecha: ahora.AddDate(0, 0, -i).Format(time.DateOnly),
+			Tickets: 120, VentasCentavos: 123456789, DevolucionesCentavos: 100000, NetoCentavos: 123356789})
+	}
+	_, s := ejecutar(t, e, dominio.HerrVentasResumen, map[string]any{"desde": "2026-09-15", "hasta": "2026-12-15"})
+	if len(s) <= dominio.MaxResultadoBytes {
+		t.Fatalf("el resultado mide %d bytes; la prueba necesita pasar el tope", len(s))
+	}
+	visto := s[:dominio.MaxResultadoBytes]
+	for _, clave := range []string{`"medios":[`, `"rubros":[`, `],"dias":[`} {
+		if !strings.Contains(visto, clave) {
+			t.Errorf("lo que ve el modelo no trae %s", clave)
+		}
 	}
 }

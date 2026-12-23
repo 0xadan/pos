@@ -109,9 +109,11 @@ type Config struct {
 	Lote            int
 	TimeoutSegundos int
 	MaxOutputTokens int
-	ModeloImagen    string           // RF-56; opcional en ia.json
-	Borradores      BorradoresConfig // asistente.borradores (RF-83)
-	CupoDiario      int              // consultas del asistente por día local (RN-24); bloque opcional "asistente"
+	// ListaMaxOutputTokens: tope de salida de la lectura de listas (RF-17), que son mucho más largas.
+	ListaMaxOutputTokens int
+	ModeloImagen         string           // RF-56; opcional en ia.json
+	Borradores           BorradoresConfig // asistente.borradores (RF-83)
+	CupoDiario           int              // consultas del asistente por día local (RN-24); bloque opcional "asistente"
 
 	// BoletaConfianzaMinima: bajo este valor (1 a 100) una línea leída es dudosa.
 	BoletaConfianzaMinima int
@@ -145,6 +147,7 @@ func ConfigPorDefecto() Config {
 		FotoQuitarFondoPorDia: 30,
 		ListaConfianzaMinima:  80,
 		ListaLecturasPorDia:   30,
+		ListaMaxOutputTokens:  tokensMax,
 	}
 }
 
@@ -167,6 +170,7 @@ type configJSON struct {
 	FotoQuitarFondoPorDia json.RawMessage `json:"foto_quitar_fondo_por_dia"`
 	ListaConfianzaMinima  json.RawMessage `json:"lista_confianza_minima"`
 	ListaLecturasPorDia   json.RawMessage `json:"lista_lecturas_por_dia"`
+	ListaMaxOutputTokens  json.RawMessage `json:"lista_max_output_tokens"`
 }
 
 type asistenteJSON struct {
@@ -227,6 +231,7 @@ func CargarConfig(ruta string) (Config, error) {
 		FotoQuitarFondoPorDia: ConfigPorDefecto().FotoQuitarFondoPorDia,
 		ListaConfianzaMinima:  ConfigPorDefecto().ListaConfianzaMinima,
 		ListaLecturasPorDia:   ConfigPorDefecto().ListaLecturasPorDia,
+		ListaMaxOutputTokens:  ConfigPorDefecto().ListaMaxOutputTokens,
 	}
 	if cj.Asistente != nil {
 		if err := c.leerAsistente(cj.Asistente); err != nil {
@@ -250,6 +255,9 @@ func CargarConfig(ruta string) (Config, error) {
 		return Config{}, fmt.Errorf("config ia %s: %w", ruta, errB)
 	}
 	if c.ListaLecturasPorDia, errB = opcionalEntero(cj.ListaLecturasPorDia, c.ListaLecturasPorDia, "lista_lecturas_por_dia"); errB != nil {
+		return Config{}, fmt.Errorf("config ia %s: %w", ruta, errB)
+	}
+	if c.ListaMaxOutputTokens, errB = opcionalEntero(cj.ListaMaxOutputTokens, c.ListaMaxOutputTokens, "lista_max_output_tokens"); errB != nil {
 		return Config{}, fmt.Errorf("config ia %s: %w", ruta, errB)
 	}
 	if err := c.validar(); err != nil {
@@ -307,6 +315,8 @@ func (c Config) validar() error {
 		return fmt.Errorf("lista_confianza_minima fuera de %d a %d", listaConfianzaMin, listaConfianzaMax)
 	case c.ListaLecturasPorDia < listaLecturasMin || c.ListaLecturasPorDia > listaLecturasMax:
 		return fmt.Errorf("lista_lecturas_por_dia fuera de %d a %d", listaLecturasMin, listaLecturasMax)
+	case c.ListaMaxOutputTokens < tokensMin || c.ListaMaxOutputTokens > tokensMax:
+		return fmt.Errorf("lista_max_output_tokens fuera de %d a %d", tokensMin, tokensMax)
 	case c.MaxOutputTokens < tokensMin || c.MaxOutputTokens > tokensMax:
 		return fmt.Errorf("max_output_tokens fuera de %d a %d", tokensMin, tokensMax)
 	}

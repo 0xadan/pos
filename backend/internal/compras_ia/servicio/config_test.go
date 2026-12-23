@@ -30,6 +30,7 @@ var porDefecto = servicio.Config{
 	FotoQuitarFondoPorDia: 30,
 	ListaConfianzaMinima:  80,
 	ListaLecturasPorDia:   30,
+	ListaMaxOutputTokens:  65536,
 }
 
 const iaJSONValido = `{"modelo":"gemini-3.5-flash-lite","endpoint":"https://generativelanguage.googleapis.com/v1beta/interactions","api_revision":"2026-05-20","lote":50,"timeout_segundos":60,"max_output_tokens":8192}`
@@ -95,7 +96,7 @@ func TestConfigIA(t *testing.T) {
 		quiero := servicio.Config{Modelo: "otro-modelo", Endpoint: "https://ejemplo.invalid/v1beta/interactions",
 			APIRevision: "2026-06-01", Lote: 20, TimeoutSegundos: 30, MaxOutputTokens: 4096, ModeloImagen: "gemini-nano-banana-3",
 			CupoDiario: 30, BoletaConfianzaMinima: 80, BoletaLecturasPorDia: 30, FotoQuitarFondoPorDia: 30,
-			ListaConfianzaMinima: 80, ListaLecturasPorDia: 30, Borradores: servicio.BorradoresPorDefecto()}
+			ListaConfianzaMinima: 80, ListaLecturasPorDia: 30, ListaMaxOutputTokens: 65536, Borradores: servicio.BorradoresPorDefecto()}
 		if got != quiero {
 			t.Errorf("CargarConfig = %+v; quiero %+v", got, quiero)
 		}

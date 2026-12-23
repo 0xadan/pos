@@ -318,3 +318,18 @@ func TestHTTP_ListasProveedores_OfflineSinIA(t *testing.T) {
 		t.Errorf("leer sin clave = %d %s; quiero 409 ia_sin_clave", s, b)
 	}
 }
+
+// M16 RF-17: confirmar una lista larga no choca con el tope de 64 KiB de la API: el pedido se lee entero y
+// llega a buscar la lista.
+func TestHTTP_ListasProveedores_ConfirmarListaLarga(t *testing.T) {
+	c := arrancarLista(t)
+	lineas := make([]map[string]any, 500)
+	for i := range lineas {
+		lineas[i] = map[string]any{"producto_id": i + 1, "codigo_proveedor": "COD-0001", "descripcion": strings.Repeat("Ñ", 200),
+			"unidades_por_pack": 1, "precio_costo_centavos": 100000, "confianza_pb": 9000}
+	}
+	s, b := c.confirmarLista("clave-larga", "no-existe", 1, lineas, nil)
+	if s != http.StatusNotFound || codigoDe(b) != "lista_no_existe" {
+		t.Errorf("confirmar 500 líneas = %d %s; quiero 404 lista_no_existe", s, b)
+	}
+}
