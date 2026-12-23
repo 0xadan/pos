@@ -41,7 +41,17 @@ const (
 type LineaBoletaCruda struct {
 	Descripcion, Codigo, PrecioTexto, CantidadTexto, PackTexto string
 	Confianza                                                  *int
+	// Clase: "" = producto; ClaseDescuento = renglón de bonificación; ClaseTotal = el total de la boleta.
+	Clase string
 }
+
+// Clases de renglón que no son un producto.
+const (
+	ClaseDescuento = "descuento"
+	ClaseTotal     = "total"
+	// MotivoNoEsProducto marca un renglón que no se carga como producto.
+	MotivoNoEsProducto = "no_es_producto"
+)
 
 // LineaBoleta es una línea ya validada y convertida por Go. Los punteros nil
 // son campos vacíos o inválidos.
@@ -56,12 +66,16 @@ type LineaBoleta struct {
 	UnidadCantidad                                string // "", "u", "kg" o "g" (lo que dijo la boleta)
 	Dudosa, Tildable                              bool
 	Motivos                                       []string
+	// DescuentoCentavos es lo que resta un renglón de bonificación (positivo); nil en un producto.
+	DescuentoCentavos *dinero.Centavos
 }
 
 // LecturaBoleta es el resultado de validar lo que devolvió el LLM.
 type LecturaBoleta struct {
 	Lineas      []LineaBoleta
 	Descartadas int
+	// TotalCentavos es el total que dice la boleta; nil = no se leyó.
+	TotalCentavos *dinero.Centavos
 }
 
 // ContextoLinea es lo que se sabe de una línea después de cruzarla con el
@@ -78,6 +92,10 @@ type ContextoLinea struct {
 func ValidarLecturaBoleta(crudas []LineaBoletaCruda, confianzaMinima int) LecturaBoleta {
 	var r LecturaBoleta
 	for i, c := range crudas {
+		if c.Clase == ClaseTotal {
+			r.TotalCentavos = importePositivo(c.PrecioTexto)
+			continue
+		}
 		if len(r.Lineas) >= MaxLineasBoleta {
 			r.Descartadas++
 			continue
@@ -88,6 +106,14 @@ func ValidarLecturaBoleta(crudas []LineaBoletaCruda, confianzaMinima int) Lectur
 			continue
 		}
 		l := LineaBoleta{Indice: i, Descripcion: desc, Tildable: true}
+		if c.Clase == ClaseDescuento {
+			l.Tildable = false
+			l.PrecioTexto = textoNumero(c.PrecioTexto)
+			l.DescuentoCentavos = importePositivo(c.PrecioTexto)
+			l.Motivos = []string{MotivoNoEsProducto}
+			r.Lineas = append(r.Lineas, l)
+			continue
+		}
 		if soloDigitos(c.Codigo) && len(c.Codigo) >= 8 && len(c.Codigo) <= 14 {
 			cod := c.Codigo
 			l.Codigo = &cod
@@ -263,4 +289,17 @@ func soloDigitos(s string) bool {
 		}
 	}
 	return true
+}
+
+// importePositivo lee un importe sin mirar el signo ni el «$»; nil si no se entiende o es 0.
+func importePositivo(texto string) *dinero.Centavos {
+	t := textoNumero(strings.NewReplacer("-", "", "−", "", "(", "", ")", "").Replace(texto))
+	if t == nil {
+		return nil
+	}
+	v, err := dinero.ParsearImporteAR(*t)
+	if err != nil || v <= 0 || v > dinero.MaxImporteCentavos {
+		return nil
+	}
+	return &v
 }

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Al leer una boleta se ve el total que dice el papel, las bonificaciones se restan de la compra y, si ya habías leído esa foto, se puede abrir sin gastar otra lectura (falta verlo en la pantalla).
 - La compra guarda aparte el IVA y las percepciones y muestra quién la cargó; el historial de costos dice de qué compra salió cada cambio.
 - Las ideas de combos miran los últimos 30 días (se puede cambiar), se pueden armar como combo y, con la IA prendida, el título ya viene redactado.
 - Dos ofertas sobre el mismo producto ya se pueden guardar: la pantalla avisa que se pisan y la caja cobra con la que más le conviene al cliente, sin sumar descuentos.

@@ -24,7 +24,7 @@ const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
 	CASE WHEN compra.pago_estado = 'PENDIENTE' THEN
 		(SELECT p.vence FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id AND p.estado = 'PENDIENTE') END,
 	EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = compra.id),
-	compra.iva_centavos, compra.percepciones_centavos,
+	compra.iva_centavos, compra.percepciones_centavos, compra.descuento_centavos,
 	(SELECT u.nombre FROM usuario u WHERE u.id = compra.usuario_id),
 	(SELECT u.nombre FROM compra_anulacion ca JOIN usuario u ON u.id = ca.usuario_id WHERE ca.compra_id = compra.id),
 	(SELECT ca.created_at FROM compra_anulacion ca WHERE ca.compra_id = compra.id)`
@@ -39,13 +39,15 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 		pago    sql.NullString
 		vence   sql.NullString
 		iva     sql.NullInt64
+		desc    sql.NullInt64
 		percep  sql.NullInt64
 		por, en sql.NullString
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado, &pago, &vence, &c.Anulada, &iva, &percep, &c.UsuarioNombre, &por, &en); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado, &pago, &vence, &c.Anulada, &iva, &percep, &desc, &c.UsuarioNombre, &por, &en); err != nil {
 		return c, err
 	}
+	c.DescuentoCentavos = enteroNulo[dinero.Centavos](desc)
 	c.IVACentavos, c.PercepcionesCentavos = enteroNulo[dinero.Centavos](iva), enteroNulo[dinero.Centavos](percep)
 	c.AnuladaPor = por.String
 	if en.Valid {
@@ -172,10 +174,10 @@ func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO compra (proveedor_id, usuario_id, fecha, numero_comprobante,
 		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at, pago_estado,
-		iva_centavos, percepciones_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		iva_centavos, percepciones_centavos, descuento_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen,
 		texto(c.ArchivoPath), entero(c.PedidoID), clave, f, estadoPagoCompra(c.Pago),
-		entero(c.IVACentavos), entero(c.PercepcionesCentavos))
+		entero(c.IVACentavos), entero(c.PercepcionesCentavos), entero(c.DescuentoCentavos))
 	if err != nil {
 		if e := traducirUnico(err); errors.Is(e, dominio.ErrBoletaYaCargada) {
 			return 0, e

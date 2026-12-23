@@ -66,6 +66,8 @@ type Compra struct {
 	// IVACentavos y PercepcionesCentavos van incluidos en el total; nil = sin desglose (T-NUE-35).
 	IVACentavos          *dinero.Centavos
 	PercepcionesCentavos *dinero.Centavos
+	// DescuentoCentavos es la bonificación de la boleta, ya restada del total; nil = sin descuento.
+	DescuentoCentavos *dinero.Centavos
 	// Solo al leer: quién la cargó y, anulada, quién y cuándo.
 	UsuarioNombre string
 	AnuladaPor    string

@@ -36,6 +36,8 @@ type PedidoCompra struct {
 	// IVA y percepciones incluidos en el total, como figuran en la boleta; nil = sin desglose.
 	IVACentavos          *dinero.Centavos
 	PercepcionesCentavos *dinero.Centavos
+	// Descuento de la boleta que se resta del total de las líneas; no cambia los costos.
+	DescuentoCentavos *dinero.Centavos
 }
 
 // PagoDeCompra es cómo se paga la compra al cargarla. Con PENDIENTE hace falta Vence (YYYY-MM-DD) y se anota
@@ -186,6 +188,12 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		if err != nil {
 			return err
 		}
+		if d := p.DescuentoCentavos; d != nil {
+			if *d < 0 || *d >= total {
+				return dominio.DatosInvalidos("El descuento tiene que ser menor que el total.")
+			}
+			total -= *d
+		}
 		if err := dominio.ValidarDesglose(total, p.IVACentavos, p.PercepcionesCentavos); err != nil {
 			return err
 		}
@@ -193,7 +201,7 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
 			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
 			CreatedAt: ahora, Items: items, Pago: pagoCompra,
-			IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos,
+			IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos, DescuentoCentavos: p.DescuentoCentavos,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err

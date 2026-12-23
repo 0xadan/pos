@@ -237,3 +237,21 @@ func TestGemini_LeerBoleta_Plazo(t *testing.T) {
 		t.Errorf("llamadas = %d; quiero 1", n)
 	}
 }
+
+// RF-41 (T-NUE-36): el total y los renglones de bonificación llegan marcados.
+func TestGemini_LeerBoleta_TotalYDescuento(t *testing.T) {
+	p := nuevoProveedor(t, responder(200, respuestaInteraccion("completed",
+		`{"lineas":[{"descripcion":"BONIF. VOLUMEN","codigo":"","precio_texto":"-4.200,00","cantidad_texto":"","pack_texto":"","confianza":90,"es_descuento":true}],"total_texto":"$ 237.097,20"}`)))
+	got, err := leer(t, p)
+	if err != nil || len(got) != 2 || got[0].Clase != dominio.ClaseDescuento || got[1].Clase != dominio.ClaseTotal || got[1].PrecioTexto != "$ 237.097,20" {
+		t.Fatalf("= %+v, %v", got, err)
+	}
+	l := dominio.ValidarLecturaBoleta(got, 80)
+	if len(l.Lineas) != 1 || l.TotalCentavos == nil || *l.TotalCentavos != 23_709_720 {
+		t.Fatalf("lectura = %+v", l)
+	}
+	d := l.Lineas[0]
+	if d.DescuentoCentavos == nil || *d.DescuentoCentavos != 420_000 || d.Tildable || len(d.Motivos) != 1 || d.Motivos[0] != dominio.MotivoNoEsProducto {
+		t.Errorf("descuento = %+v", d)
+	}
+}

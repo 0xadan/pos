@@ -34,6 +34,7 @@ type compraEntrada struct {
 	// Opcionales: cuánto del total es IVA y percepciones.
 	IVACentavos          *dinero.Centavos `json:"iva_centavos"`
 	PercepcionesCentavos *dinero.Centavos `json:"percepciones_centavos"`
+	DescuentoCentavos    *dinero.Centavos `json:"descuento_centavos"`
 }
 
 type pagoCompraEntrada struct {
@@ -87,6 +88,7 @@ type compraSalida struct {
 	SubtotalCentavos     *dinero.Centavos `json:"subtotal_centavos"`
 	IVACentavos          *dinero.Centavos `json:"iva_centavos"`
 	PercepcionesCentavos *dinero.Centavos `json:"percepciones_centavos"`
+	DescuentoCentavos    *dinero.Centavos `json:"descuento_centavos"`
 	UsuarioNombre        string           `json:"usuario_nombre"`
 	AnuladaPor           string           `json:"anulada_por,omitempty"`
 	AnuladaEn            string           `json:"anulada_en,omitempty"`
@@ -98,7 +100,8 @@ func salidaCompra(c dominio.Compra) compraSalida {
 		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen, ArchivoPath: c.ArchivoPath,
 		PedidoID: c.PedidoID, CreatedAt: fecha(c.CreatedAt), Pago: SalidaPagoCompra(c.Pago), Anulada: c.Anulada,
 		IVACentavos: c.IVACentavos, PercepcionesCentavos: c.PercepcionesCentavos,
-		UsuarioNombre: c.UsuarioNombre, AnuladaPor: c.AnuladaPor,
+		DescuentoCentavos: c.DescuentoCentavos,
+		UsuarioNombre:     c.UsuarioNombre, AnuladaPor: c.AnuladaPor,
 	}
 	if c.IVACentavos != nil || c.PercepcionesCentavos != nil {
 		sub := c.TotalCentavos
@@ -155,7 +158,7 @@ func (m *manejador) verCompra(w http.ResponseWriter, r *http.Request) {
 // registrarCompra responde 201, o 200 si la clave ya se había usado.
 func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	var e compraEntrada
-	if !leerCompleto(w, r, &e, camposCompra, "pedido_id", "pago", "iva_centavos", "percepciones_centavos") {
+	if !leerCompleto(w, r, &e, camposCompra, "pedido_id", "pago", "iva_centavos", "percepciones_centavos", "descuento_centavos") {
 		return
 	}
 	lineas := make([]dominio.LineaCompra, 0, len(e.Lineas))
@@ -170,7 +173,7 @@ func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 		ClaveSolicitud: e.ClaveSolicitud, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
 		Lineas: lineas, PedidoID: e.PedidoID, Pago: pago,
-		IVACentavos: e.IVACentavos, PercepcionesCentavos: e.PercepcionesCentavos,
+		IVACentavos: e.IVACentavos, PercepcionesCentavos: e.PercepcionesCentavos, DescuentoCentavos: e.DescuentoCentavos,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

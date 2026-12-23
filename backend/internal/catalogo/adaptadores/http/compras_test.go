@@ -202,3 +202,21 @@ func TestAPI_Compra_DesgloseAutorEHistorial(t *testing.T) {
 		a.pedir("POST", "/api/compras", p).quiereError(t, 400, "datos_invalidos")
 	}
 }
+
+// RF-41, RF-65 (T-NUE-36): la bonificación baja el total y la deuda, no los costos.
+func TestAPI_Compra_Descuento(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov, yerba := a.paraComprar()
+	cuerpo := compra("clave-b", prov, "A-9", lineaUnidad(yerba, 10000, 25000))
+	cuerpo["descuento_centavos"] = 42000
+	c := a.pedir("POST", "/api/compras", cuerpo).quiere(t, http.StatusCreated).objeto(t)
+	if num(t, c, "total_centavos") != 208000 || num(t, c, "descuento_centavos") != 42000 {
+		t.Fatalf("compra = %v", c)
+	}
+	if n := a.contar("SELECT costo_centavos FROM producto WHERE id = ?", yerba); n != 25000 {
+		t.Errorf("costo = %d; quiero 25000 (sin prorratear el descuento)", n)
+	}
+	malo := compra("clave-c", prov, "A-10", lineaUnidad(yerba, 1000, 25000))
+	malo["descuento_centavos"] = 25000
+	a.pedir("POST", "/api/compras", malo).quiereError(t, 400, "datos_invalidos")
+}

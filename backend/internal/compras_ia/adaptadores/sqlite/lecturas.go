@@ -90,6 +90,31 @@ func (l *Lecturas) PorToken(ctx context.Context, token string) (servicio.Lectura
 	return r, true, nil
 }
 
+// Ultima devuelve el último pedido de lectura.
+func (l *Lecturas) Ultima(ctx context.Context) (servicio.LecturaRegistrada, bool, error) {
+	return l.una(ctx, "SELECT id, proveedor_id, sha256_imagen, fecha_hora FROM lectura_boleta ORDER BY id DESC LIMIT 1")
+}
+
+// UltimaRevisadaPorSHA devuelve el último pedido de esa imagen que dejó revisión.
+func (l *Lecturas) UltimaRevisadaPorSHA(ctx context.Context, sha string) (servicio.LecturaRegistrada, bool, error) {
+	return l.una(ctx, `SELECT b.id, b.proveedor_id, b.sha256_imagen, b.fecha_hora FROM lectura_boleta b
+		JOIN lectura_boleta_revision r ON r.lectura_id = b.id WHERE b.sha256_imagen = ? ORDER BY b.id DESC LIMIT 1`, sha)
+}
+
+func (l *Lecturas) una(ctx context.Context, consulta string, args ...any) (servicio.LecturaRegistrada, bool, error) {
+	var r servicio.LecturaRegistrada
+	var fecha string
+	err := l.base.Lector().QueryRowContext(ctx, consulta, args...).Scan(&r.ID, &r.ProveedorID, &r.SHA256, &fecha)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, false, nil
+	}
+	if err != nil {
+		return r, false, fmt.Errorf("leer las lecturas de boletas: %w", err)
+	}
+	r.FechaHora, err = db.LeerFecha(fecha)
+	return r, err == nil, err
+}
+
 // GuardarRevision guarda las líneas leídas de una lectura del asistente (solo agregado) para abrirlas después.
 func (l *Lecturas) GuardarRevision(ctx context.Context, lecturaID int64, lineasJSON string, ahora time.Time) error {
 	return l.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
