@@ -8,63 +8,66 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 
 ## Consultor de precios: stock, grupo de precio y oferta vigente
-- **Artboard:** CajaConsultor (Caja principal, tanda 00f4).
-- **Qué hace:** al consultar un producto, además del precio muestra «Stock 18 · Grupo Coca-Cola 2,25 L» y, si hay, la insignia «Oferta: 2 × $5.800 hasta el 31/12».
-- **Endpoint propuesto:** `GET /api/caja/consultor/{codigo}/extra` → `{ "stock": "18" | null, "grupo": "Coca-Cola 2,25 L" | null, "oferta": "2 × $5.800 hasta el 31/12" | null }`. Sin turno también responde. El stock en milésimas lo formatea el cliente si el backend manda el número (`stock_milesimas`); hoy el texto va armado.
-- **Frontend que la usa:** `frontend/src/lib/consultorFichaApi.ts` (`consultarFichaExtra`, marcada `PENDIENTE-BACKEND`, no sale a la red) y `frontend/src/components/ModalConsultor.svelte` (hoy muestra «Stock, grupo y oferta: Todavía no está disponible.» en ámbar).
-- **Reglas del maestro:** RF-19 (stock) y RF-93 (grupos) ya existen; la oferta vigente toca RF-84 (ofertas). No cambia reglas, pero conviene confirmar que el stock lo ve también el cajero (hoy «Stock» en la búsqueda es un botón aparte).
 
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/caja/consultor/{codigo}/extra?origen=teclado|lector` (mismo `origen` que el consultor). Dueño y Cajero; sin turno.
+- 200: `{"stock": "18" | "3,400 kg" | null, "stock_milesimas": 18000 | null, "grupo": "Coca-Cola 2,25 L" | null, "oferta": "2 × $5.800 hasta el 31/12" | null}`.
+- Errores: los de `GET /api/caja/consultor/{codigo}` (404 `codigo_inexistente`, `generico_no_cargado`, `plu_no_cargado`; 400).
+- Frontend: `consultorFichaApi.ts` (`consultarFichaExtra`) tiene que mandar `origen`.
 
 ## Juntar productos en un grupo de precio («Elegir varios»)
-- **Artboard:** ProdListaJuntar y ProdGrupoPanel «juntar» (Productos, tanda 00f4).
-- **Qué hace:** el Dueño tilda varios productos de la lista, elige a qué precio quedan (entre los que ya tienen) y el nombre del grupo. El grupo toma el costo más alto y las etiquetas de los que cambian de precio van solas a imprimir.
-- **Endpoint propuesto:** `POST /api/grupos-precio/juntar` con `{ "nombre": "Galletitas Oreo", "producto_ids": [12, 40, 41], "precio_centavos": 125000 }` → `201 { "id": 7 }`. Una sola transacción, por `cambiarPreciosTx` (RF-93, ADR 0081), con PIN no hace falta (Dueño verificado); 409 si algún producto ya está en otro grupo.
-- **Frontend que la usa:** `frontend/src/lib/gestionPanelesApi.ts` (`juntarEnGrupo`), `components/productos/JuntarGrupoPanel.svelte`, `ListaProductos.svelte` (modo «Elegir varios»).
-- **Reglas del maestro:** RF-93 y RN-21 (cambio de precio). No cambia reglas; reutiliza las de grupos.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `POST /api/grupos-precio/juntar` con `{"nombre": "Galletitas Oreo", "producto_ids": [12, 40], "precio_centavos": 125000}` → 201 `{"id": 7}`. Solo el Dueño.
+- El precio tiene que ser el de alguno de los elegidos; el costo del grupo es el más alto. De 2 a 200, sin repetir.
+- Errores: 400 `datos_invalidos`; 404 `no_existe`; 409 `ya_en_grupo`, `solo_normales`, `grupo_repetido` (nombre), producto dado de baja.
 
 ## Grupos sugeridos
-- **Artboard:** ProdGrupoPanel «sugeridos» (panel vacío de Grupos de precio).
-- **Qué hace:** avisa qué productos parecen del mismo grupo (mismo nombre y tamaño, distinto sabor) para juntarlos con «Crear grupo».
-- **Endpoint propuesto:** `GET /api/grupos-precio/sugeridos` → `[{ "nombre": "Galletitas Oreo", "detalle": "Original, Golden y Chocolate · de $1.200 a $1.250", "producto_ids": [12, 40, 41] }]`.
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`gruposSugeridos`), `GruposSugeridos.svelte`.
-- **Reglas del maestro:** RF-93. No cambia reglas.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/grupos-precio/sugeridos` → `[{"nombre": "Yogur Ser 190 g", "detalle": "Frutilla y Vainilla · de $1.200 a $1.250", "producto_ids": [1, 2]}]` (hasta 20). Solo el Dueño. «Crear grupo» llama a `juntar`.
 
 ## «Para revisar» en el panel vacío de Productos
-- **Artboard:** ProdFichaPanel «vacio».
-- **Qué hace:** cuenta los productos por vencer esta semana, sin costo, con el precio sin cambiar hace más de 2 meses y sin foto.
-- **Endpoint propuesto:** `GET /api/productos/para-revisar` → `[{ "filtro": "por_vencer" | "sin_costo" | "precio_viejo" | "sin_foto", "cantidad": 85, "texto": "productos sin costo cargado" }]`.
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`paraRevisar`), `ParaRevisar.svelte`.
-- **Reglas del maestro:** RF-36 (nota de vencimiento) y RF-40. No cambia reglas.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/productos/para-revisar` → `[{"filtro": "por_vencer"|"sin_costo"|"precio_viejo"|"sin_foto", "cantidad": 85, "texto": "productos sin costo cargado"}]` (los que dan 0 no salen). Solo el Dueño.
+- Para abrir la lista: `GET /api/productos?revisar=<filtro>` y `GET /api/productos/total?revisar=<filtro>` (con los demás filtros; solo el Dueño, 403 `sin_permiso`).
+- `por_vencer` son los que tienen nota de vencimiento (la nota no tiene fecha).
 
 ## Grupos con costo nuevo
-- **Artboard:** ProdGruposPanel (chip «Con costo nuevo») y ProdGrupoPanel (aviso «El costo subió de $1.000 a $1.050 con la compra del 18/12… Usar $1.420»).
-- **Qué hace:** marca los grupos cuyo costo subió con una compra y propone el precio que da el margen de siempre. «Usar $X» lo carga en el campo precio (sin guardar).
-- **Endpoint propuesto:** `GET /api/grupos-precio/costo-nuevo` → `{ "<grupo_id>": { "costo_anterior_centavos": 100000, "costo_nuevo_centavos": 105000, "fecha_compra": "2026-12-18", "precio_sugerido_centavos": 142000 } }`.
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`gruposConCostoNuevo`), `ListaGruposPrecio.svelte`, `FichaGrupoPrecio.svelte`.
-- **Reglas del maestro:** RF-93, RF-40 (precio redondeado hacia arriba). No cambia reglas.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/grupos-precio/costo-nuevo` → `{"7": {"costo_anterior_centavos": 100000, "costo_nuevo_centavos": 105000, "fecha_compra": "2026-12-18", "precio_sugerido_centavos": 142000}}` (`{}` si no hay). Solo el Dueño. No escribe nada.
 
 ## Rubros: resumen, color, botón en la caja y borrar
-- **Artboard:** ProdRubrosPanel y ProdRubroPanel.
-- **Qué hace:** cada rubro muestra cuántos productos tiene y si tiene botón en la caja; el Dueño le elige un color (6 de la guía), prende o apaga «Botón en la caja» y puede borrar un rubro sin productos.
-- **Endpoints propuestos:** `GET /api/rubros/resumen` → `[{ "id": 1, "color": "#4A6FA5" | null, "boton_en_caja": true, "productos": 120 }]`; `PUT /api/rubros/{id}/ajustes` con `{ "color": "#4A6FA5" | null, "boton_en_caja": true }` → 204; `DELETE /api/rubros/{id}` → 204 (409 si tiene productos o categorías con productos; las tablas de registro no se borran, el rubro se da de baja).
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`resumenRubros`, `modificarRubroAjustes`, `borrarRubro`), `RubrosCategorias.svelte`.
-- **Reglas del maestro:** el «botón de rubro en la caja» y el color tocan la pantalla de caja (sección 11); hace falta una propuesta antes. El borrado se audita (RN-21).
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/rubros/resumen` → `[{"id": 1, "color": "#4A6FA5" | null, "boton_en_caja": true, "productos": 120}]` (rubros activos). Dueño y Cajero.
+- `PUT /api/rubros/{id}/ajustes` con `{"color": "#4A6FA5" | null, "boton_en_caja": true}` (los dos obligatorios) → 204. Solo el Dueño. 400 si el color no es uno de los 7 de la guía; 404.
+- `DELETE /api/rubros/{id}` → 204 (repetirlo, también). Solo el Dueño. 409 `tiene_activos` o `rubro_en_cuit`; 404.
+- Con el botón apagado, `GET /api/caja/panel` no trae las categorías de ese rubro (siguen en «Más usados»).
 
 ## Stock inicial en el alta de un producto
-- **Artboard:** ProdAltaVacia / ProdAltaConDatos (campo «Stock inicial»).
-- **Qué hace:** al crear un producto, el Dueño puede cargar con cuánto stock arranca.
-- **Endpoint propuesto:** `POST /api/productos/{id}/stock/inicial` con `{ "cantidad_milesimas": 12000 }` → 204; o el mismo campo opcional `stock_inicial_milesimas` en `POST /api/productos`. Queda como movimiento de stock «Inicial» (RF-19, RN-05).
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`fijarStockInicial`), `FormProducto.svelte`, `CamposPanelProducto.svelte`. El producto se crea igual; si el stock falla, avisa en ámbar «Stock inicial: Todavía no está disponible.».
-- **Reglas del maestro:** RF-19 y RN-05 ya existen. No cambia reglas.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `POST /api/productos/{id}/stock/inicial` con `{"cantidad_milesimas": 12000}` → 204. Solo el Dueño verificado con PIN. Repetir la misma cantidad da 204 sin sumar.
+- Errores: 400 `datos_invalidos`; 403 `sin_permiso` o `dueno_sin_verificar`; 404; 409 `stock_no_controlado`, `stock_con_movimientos`.
 
 ## Alta rápida de producto: IVA del costo y grupo de precio
-- **Artboard:** CajaProductoNuevo (Caja principal, tanda 00f4).
-- **Qué hace:** al crear un producto desde la caja con un código que no existe, el Dueño puede elegir «+ 21 %» o «+ 10,5 %» de IVA sobre el costo («Incluido» por defecto) y «Sumar a un grupo» de precio. La pantalla calcula «Costo final · Ganás · margen» y, si se escribe un margen, el precio de venta (sube al peso).
-- **Lo que el backend ya recibe y el frontend manda:** `codigo`, `nombre`, `precio_venta_centavos`, `categoria_id`, `marca`, `costo_centavos`, `multiplicador`. El margen no viaja: es solo una cuenta en pantalla.
-- **Falta en la API:** `POST /api/caja/ticket/producto-rapido` tiene que aceptar `iva_pb` (0, 2100 o 1050; el costo guardado sería el que se escribió y el IVA queda aparte) y `grupo_precio_id` (opcional, solo Dueño; el producto se suma al grupo en la misma transacción, con las reglas de RF-93, incluida la confirmación de «precio distinto»). Respuesta: la misma de hoy.
-- **Mientras tanto:** crear con IVA distinto de «Incluido» o con grupo no manda nada y avisa en ámbar «Todavía no está disponible.» (`enviarExtrasProductoRapido`). Alternativa sin tocar el endpoint: crear y después llamar a `POST /api/grupos-precio/{id}/productos` que ya existe.
-- **Frontend que la usa:** `frontend/src/lib/productoRapidoExtrasApi.ts` (`PENDIENTE-BACKEND`), `frontend/src/lib/productoRapidoCuenta.ts` (cuentas), `frontend/src/components/ModalProductoRapido.svelte`.
-- **Reglas del maestro:** RF-93 (grupos de precio). El IVA del costo toca el modelo de costos de la ficha (T-DIS-23): confirmar con el Dueño dónde se guarda antes de programarlo.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `POST /api/caja/ticket/producto-rapido` acepta además `iva_pb` (0, 2100 o 1050), `grupo_precio_id` y `confirmar_diferencia`. Respuesta: la de siempre. Solo el Dueño puede mandarlos (403 `sin_permiso`).
+- Con `iva_pb` > 0, `costo_centavos` es el precio sin IVA y se guarda el final (RF-92). Sin costo: 400.
+- Con grupo: si el precio (o el costo escrito) difiere, 409 `precio_distinto` y no se crea nada; con `confirmar_diferencia: true` toma precio y costo del grupo. 404 si el grupo no existe.
+- Frontend: `productoRapidoExtrasApi.ts` tiene que mandar los tres campos en el mismo pedido.
 
 ## Oferta sugerida: subtítulo «Oferta porque lleva…»
 - **Artboard:** CajaConTicket / CajaOfertaAgregada (tarjeta de oferta sugerida dentro del ticket).
@@ -154,18 +157,20 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo formato que arriba.
 
 ## Productos: «Avisar con» (stock mínimo por producto)
-- **Artboard:** ProdFichaPanel (campo «Avisar con», junto al stock; solo el Dueño, en un producto que controla stock).
-- **Qué hace:** el Dueño pone con cuántas unidades quiere que el sistema avise; el producto aparece en Reposición y en Hoy cuando quedan esas unidades o menos.
-- **Endpoint propuesto:** `PUT /api/productos/{id}/stock-minimo` con `{ "unidades": 6 }` (o `null` para borrar) → 204. Que `GET /api/productos/{id}` devuelva `stock_minimo` y que Reposición y Hoy lo usen (hoy no existe ningún campo de stock mínimo en la API de productos ni en la de reposición).
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`fijarStockMinimo`), `FormProducto.svelte`, `CamposPanelProducto.svelte`. Al guardar con un valor escrito, el producto se guarda igual y avisa en ámbar «Avisar con: Todavía no está disponible.».
-- **Reglas del maestro:** RF-19 y RN-05 (stock). Toca Reposición y Hoy: conviene una propuesta al maestro antes de programarla.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `PUT /api/productos/{id}/stock-minimo` con `{"unidades": 6}` o `{"unidades": null}` → 204. Solo el Dueño. De 0 a 1.000.000.
+- Errores: 400; 404; 409 `stock_no_controlado` (solo al poner un número).
+- `GET /api/productos/{id}` (y la lista) suman `stock_minimo` (entero o `null`).
+- `GET /api/reposicion` suma a cada ítem `stock_minimo_milesimas`; con mínimo, `stock_aviso_milesimas` es ese número, y entran además los que están en el mínimo o abajo sin ventas (`vendido_milesimas` 0, cantidad sugerida = lo que falta, al menos 1).
 
 ## Productos: «Vendiste 42 este mes · última compra 12/12»
-- **Artboard:** ProdFichaPanel (renglón a la derecha de «Datos del producto»).
-- **Qué hace:** en la ficha, el Dueño ve cuánto se vendió del producto en el mes y cuándo fue la última compra al proveedor.
-- **Endpoint propuesto:** `GET /api/productos/{id}/resumen-ventas` → `{ "vendido_mes_milesimas": 42000, "ultima_compra": "2026-12-12" | null }`; el frontend arma el texto («Vendiste 42 este mes · última compra 12/12»; sin compra, solo la primera parte).
-- **Frontend que la usa:** `gestionPanelesApi.ts` (`ventasYUltimaCompra`), `FormProducto.svelte`, `CamposPanelProducto.svelte`. Sin backend el renglón no se muestra (no hay datos).
-- **Reglas del maestro:** solo lectura de ventas y compras (RF-19, RF-41). No cambia reglas.
+
+**Backend hecho; falta conectar la pantalla** (ADR 0086).
+
+- `GET /api/productos/{id}/resumen-ventas` → `{"vendido_mes_milesimas": 42000, "ultima_compra": "2026-12-12" | null}`. Solo el Dueño. 404.
+- Mes calendario de Argentina, neto de devoluciones, en unidades (con packs); las compras anuladas no cuentan.
 
 ## Local y equipos: «Imprimir prueba»
 - **Artboard:** ConfComercio (tarjeta «Impresora de tickets») y PrimerUso paso 2.
