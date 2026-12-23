@@ -1,10 +1,7 @@
 package dominio
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
-	"io"
 	"slices"
 	"strconv"
 
@@ -49,26 +46,10 @@ func (t TablaRecargos) Resolver(cuotas int, pedido *dinero.PuntosBasicos) (diner
 	return t[i].RecargoPB, nil
 }
 
-type archivoRecargos struct {
-	Cuotas TablaRecargos `json:"cuotas"`
-}
-
-// DecodificarRecargosCuotas lee y valida recargos_cuotas.json.
-func DecodificarRecargosCuotas(b []byte) (TablaRecargos, error) {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	var a archivoRecargos
-	if err := dec.Decode(&a); err != nil {
-		return nil, err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("datos después del objeto")
-	}
-	if a.Cuotas == nil {
-		return nil, errors.New("falta la lista de cuotas")
-	}
+// Validar comprueba los topes de la tabla y la devuelve ordenada por cuotas.
+func (t TablaRecargos) Validar() (TablaRecargos, error) {
 	vistas := map[int]bool{}
-	for _, r := range a.Cuotas {
+	for _, r := range t {
 		if r.Cuotas < 1 || r.Cuotas > MaxCuotasTarjeta {
 			return nil, errors.New("las cuotas van de 1 a 24")
 		}
@@ -80,23 +61,12 @@ func DecodificarRecargosCuotas(b []byte) (TablaRecargos, error) {
 		}
 		vistas[r.Cuotas] = true
 	}
-	if len(a.Cuotas) > 0 && !vistas[1] {
+	if len(t) > 0 && !vistas[1] {
 		return nil, errors.New("falta el renglón de 1 cuota")
 	}
-	slices.SortFunc(a.Cuotas, func(x, y RecargoCuota) int { return x.Cuotas - y.Cuotas })
-	return a.Cuotas, nil
-}
-
-// SerializarRecargosCuotas arma recargos_cuotas.json.
-func SerializarRecargosCuotas(t TablaRecargos) ([]byte, error) {
-	if t == nil {
-		t = TablaRecargos{}
-	}
-	b, err := json.MarshalIndent(archivoRecargos{Cuotas: t}, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return append(b, '\n'), nil
+	out := slices.Clone(t)
+	slices.SortFunc(out, func(x, y RecargoCuota) int { return x.Cuotas - y.Cuotas })
+	return out, nil
 }
 
 // CuponRepetido es ErrCuponRepetido con la venta que ya usó ese cupón.

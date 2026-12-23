@@ -15,7 +15,6 @@ import (
 	hwservicio "pos/backend/internal/hardware/servicio"
 	pagosdominio "pos/backend/internal/pagos/dominio"
 	pagos "pos/backend/internal/pagos/servicio"
-	posdominio "pos/backend/internal/pos/dominio"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
@@ -153,10 +152,10 @@ func avisarConfiguracion(difusor *tiemporeal.Difusor, logger *slog.Logger) func(
 
 // seccionRecargosCuotas es recargos_cuotas.json: el recargo por cantidad de cuotas (RF-53).
 func seccionRecargosCuotas(svcPOS *pos.Servicio, dir string) (configuracion.Seccion, error) {
-	porDefecto, err := posdominio.SerializarRecargosCuotas(nil)
+	porDefecto, err := serializarRecargosCuotas(nil)
 	// Lo guardado rige desde el arranque. Uno ilegible deja la tabla vacía y queda en el registro.
 	if b, errLeer := os.ReadFile(filepath.Join(dir, "recargos_cuotas.json")); errLeer == nil {
-		if t, errDec := posdominio.DecodificarRecargosCuotas(b); errDec != nil {
+		if t, errDec := decodificarRecargosCuotas(b); errDec != nil {
 			slog.Warn("recargos por cuotas: recargos_cuotas.json inválido; no se usa", "error", errDec)
 		} else {
 			svcPOS.FijarRecargosCuotas(t)
@@ -169,14 +168,14 @@ func seccionRecargosCuotas(svcPOS *pos.Servicio, dir string) (configuracion.Secc
 		Archivo:    "recargos_cuotas.json",
 		PorDefecto: porDefecto,
 		Validar: func(_, nuevo []byte) ([]byte, error) {
-			t, err := posdominio.DecodificarRecargosCuotas(nuevo)
+			t, err := decodificarRecargosCuotas(nuevo)
 			if err != nil {
 				return nil, err
 			}
-			return posdominio.SerializarRecargosCuotas(t)
+			return serializarRecargosCuotas(t)
 		},
 		Aplicar: func(b []byte) error {
-			t, err := posdominio.DecodificarRecargosCuotas(b)
+			t, err := decodificarRecargosCuotas(b)
 			if err != nil {
 				return err
 			}

@@ -35,16 +35,15 @@ func TestTablaRecargosResolver_RF53(t *testing.T) {
 	}
 }
 
-func TestDecodificarRecargosCuotas_RF53(t *testing.T) {
-	ok, err := DecodificarRecargosCuotas([]byte(`{"cuotas":[{"cuotas":6,"recargo_pb":2500},{"cuotas":1,"recargo_pb":0}]}`))
+func TestTablaRecargosValidar_RF53(t *testing.T) {
+	ok, err := TablaRecargos{{Cuotas: 6, RecargoPB: 2500}, {Cuotas: 1}}.Validar()
 	if err != nil || len(ok) != 2 || ok[0].Cuotas != 1 {
 		t.Fatalf("tabla = %+v, %v", ok, err)
 	}
-	for _, malo := range []string{`{}`, `{"cuotas":[{"cuotas":3,"recargo_pb":1}]}`, `{"cuotas":[{"cuotas":1,"recargo_pb":-1}]}`,
-		`{"cuotas":[{"cuotas":1,"recargo_pb":0},{"cuotas":1,"recargo_pb":0}]}`, `{"cuotas":[{"cuotas":25,"recargo_pb":0}]}`,
-		`{"cuotas":[{"cuotas":1,"recargo_pb":1.5}]}`} {
-		if _, err := DecodificarRecargosCuotas([]byte(malo)); err == nil {
-			t.Errorf("%s: quiero error", malo)
+	for _, mala := range []TablaRecargos{{{Cuotas: 3, RecargoPB: 1}}, {{Cuotas: 1, RecargoPB: -1}},
+		{{Cuotas: 1}, {Cuotas: 1}}, {{Cuotas: 25}}} {
+		if _, err := mala.Validar(); err == nil {
+			t.Errorf("%+v: quiero error", mala)
 		}
 	}
 }

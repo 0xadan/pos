@@ -42,3 +42,16 @@ func TestConfiguracion_SeccionRecargosCuotas_RF53(t *testing.T) {
 		t.Errorf("tras reiniciar = %d %s", s, b)
 	}
 }
+
+// RF-53: la forma de recargos_cuotas.json.
+func TestDecodificarRecargosCuotas_RF53(t *testing.T) {
+	ok, err := decodificarRecargosCuotas([]byte(`{"cuotas":[{"cuotas":6,"recargo_pb":2500},{"cuotas":1,"recargo_pb":0}]}`))
+	if err != nil || len(ok) != 2 || ok[0].Cuotas != 1 {
+		t.Fatalf("tabla = %+v, %v", ok, err)
+	}
+	for _, malo := range []string{`{}`, `{"cuotas":[{"cuotas":1,"recargo_pb":1.5}]}`, `{"cuotas":[],"otro":1}`, `{"cuotas":[]} {}`} {
+		if _, err := decodificarRecargosCuotas([]byte(malo)); err == nil {
+			t.Errorf("%s: quiero error", malo)
+		}
+	}
+}
