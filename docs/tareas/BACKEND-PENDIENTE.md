@@ -368,8 +368,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## Fidelidad al lienzo: backend que falta
 
 ### Facturas: motivo al corregir y reenviar (I-Corregir-y-reenviar)
-- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/reenviar` `{pin, receptor|null, motivo?}` (hasta 200 letras, enmascarado como en `descartar`, va a la auditoría `COMPROBANTE_REENVIADO`). Misma respuesta y errores.
-- Mientras tanto el pedido con `motivo` da 400 `datos_invalidos`; la pantalla reenvía sin él y avisa que guardar el motivo todavía no está disponible.
+- **Backend hecho (T-NUE-50); falta conectar la pantalla.** `POST /api/fiscal/comprobantes/{id}/reenviar` `{ "pin", "receptor": {…}|null, "motivo"?: "DNI mal cargado" }` → 200 el comprobante, como antes. El motivo es opcional, hasta 200 letras, se enmascaran los documentos y queda en la auditoría `COMPROBANTE_REENVIADO`. Errores: los de antes y 400 `datos_invalidos` si es largo. Solo el Dueño, con PIN.
 
 ### Facturas: conflicto de número, «Sí, con otro número» (I-Conflicto-de-numero)
 - **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/destrabar` `{pin, motivo, numero_arca}` también sobre una factura con conflicto (hoy solo `DETENIDA`): consulta ese número en ARCA y, si el contenido coincide, queda `FACTURADO`. Errores: los de la detenida.
@@ -396,8 +395,6 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
 - **Falta el backend** para cobros que no están entre los últimos cargados (hoy sale «—»).
 - **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
-
-## Fidelidad al lienzo: backend que falta
 
 ### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
 - `GET /api/informes/rentabilidad.csv?desde&hasta`, `GET /api/mermas.csv?desde&hasta`, `GET /api/auditoria.csv?desde&hasta`: 200 `text/csv` con `Content-Disposition`, como `ventas.csv`. Solo Dueño (403 `sin_permiso`), 400 con fechas inválidas.

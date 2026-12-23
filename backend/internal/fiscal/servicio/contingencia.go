@@ -340,10 +340,11 @@ func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento stri
 // ---------------------------------------------------------------------------------------------------------------
 // Pedidos con PIN
 
-// PedidoReenvio es Reenviar: el receptor corregido es opcional.
+// PedidoReenvio es Reenviar: el receptor corregido y el motivo de la corrección son opcionales.
 type PedidoReenvio struct {
 	PIN      registro.Secreto
 	Receptor *dominio.Receptor
+	Motivo   string
 }
 
 // PedidoDescarte es Descartar.
@@ -455,6 +456,13 @@ func errPVCambiado(pv int) *dominio.Error {
 // Reenviar lleva un comprobante RechazadaARCA a PendienteCAE (7.4), con el receptor corregido si viene, y pide su emisión
 // por el outbox en la misma transacción. Monto, CUIT, punto de venta y tipo no cambian (RN-21, ADR 0045).
 func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (ComprobanteVenta, error) {
+	var motivo string
+	if strings.TrimSpace(p.Motivo) != "" {
+		var err error
+		if motivo, err = motivoValido(p.Motivo); err != nil {
+			return ComprobanteVenta{}, err
+		}
+	}
 	disp, op, dueno, err := s.verificarPINPara(ctx, p.PIN, AccionComprobanteReenviado)
 	if err != nil {
 		return ComprobanteVenta{}, err
@@ -489,8 +497,11 @@ func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (Com
 		if err := s.publicarEmision(ctx, tx, id); err != nil {
 			return err
 		}
-		return s.auditarComprobante(ctx, tx, AccionComprobanteReenviado, op, dueno, disp.ID, id,
-			detalleAuditoria(c, map[string]any{"resultado": "REENVIADO", "corrigio_receptor": p.Receptor != nil}))
+		extra := map[string]any{"resultado": "REENVIADO", "corrigio_receptor": p.Receptor != nil}
+		if motivo != "" {
+			extra["motivo"] = motivo
+		}
+		return s.auditarComprobante(ctx, tx, AccionComprobanteReenviado, op, dueno, disp.ID, id, detalleAuditoria(c, extra))
 	})
 	if err != nil {
 		return ComprobanteVenta{}, err

@@ -151,7 +151,7 @@ func (m *manejador) receptor(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"doc_tipo": rec.DocTipo, "doc_nro": rec.DocNro, "condicion_iva": rec.CondicionIVA})
 }
 
-// POST /api/fiscal/comprobantes/{id}/reenviar {pin, receptor|null}
+// POST /api/fiscal/comprobantes/{id}/reenviar {pin, receptor|null, motivo?}
 func (m *manejador) reenviar(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDe(w, r)
 	if !ok {
@@ -160,12 +160,13 @@ func (m *manejador) reenviar(w http.ResponseWriter, r *http.Request) {
 	var e struct {
 		PIN      registro.Secreto `json:"pin"`
 		Receptor *receptorEntrada `json:"receptor"`
+		Motivo   string           `json:"motivo"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.cuerpoInvalido(w)
 		return
 	}
-	p := servicio.PedidoReenvio{PIN: e.PIN}
+	p := servicio.PedidoReenvio{PIN: e.PIN, Motivo: e.Motivo}
 	if e.Receptor != nil {
 		p.Receptor = &dominio.Receptor{DocTipo: e.Receptor.DocTipo, DocNro: e.Receptor.DocNro, CondicionIVA: e.Receptor.CondicionIVA}
 	}

@@ -1154,3 +1154,25 @@ func TestReenviar_CobroRecibidoUsaElTopeDeSuEvento(t *testing.T) {
 		})
 	}
 }
+
+// RN-21: el motivo de la corrección es opcional, se enmascara y queda en la auditoría; más de 200 letras no pasa.
+func TestReenviar_Motivo(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.rechazado(dniMalo)
+	p := servicio.PedidoReenvio{PIN: fiscaltest.PIN, Motivo: strings.Repeat("x", 201)}
+	if _, err := c.svc.Reenviar(c.Ctx, id, p); codigoDe(t, err) != dominio.CodigoDatosInvalidos {
+		t.Fatalf("motivo largo = %v; quiero datos_invalidos", err)
+	}
+	c.sinAuditoria(servicio.AccionComprobanteReenviado)
+	p.Motivo = "DNI mal cargado: 30123456"
+	if _, err := c.svc.Reenviar(c.Ctx, id, p); err != nil {
+		t.Fatal(err)
+	}
+	as := c.auditorias(servicio.AccionComprobanteReenviado)
+	if len(as) != 1 {
+		t.Fatalf("auditorías = %d; quiero 1", len(as))
+	}
+	if m, _ := as[0].Detalle["motivo"].(string); !strings.HasPrefix(m, "DNI mal cargado") || strings.Contains(m, "30123456") {
+		t.Errorf("motivo auditado = %q; quiero el texto sin el documento entero", m)
+	}
+}
