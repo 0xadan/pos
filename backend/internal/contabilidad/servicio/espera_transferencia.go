@@ -158,7 +158,11 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		if err != nil {
 			return err
 		}
-		receptor, err := s.receptorDelCobro(ctx, tx, cli, facturable, s.topeReceptor(), p.Receptor)
+		// El receptor se guarda siempre: al confirmar puede haber algo facturable que hoy no hay.
+		receptor, err := s.receptorDelCobro(ctx, tx, cli, max(facturable, 1), s.topeReceptor(), p.Receptor)
+		if facturable <= 0 && errors.Is(err, dominio.ErrFaltaReceptor) {
+			receptor, err = s.receptorDeFicha(ctx, tx, cli)
+		}
 		if err != nil {
 			return err
 		}

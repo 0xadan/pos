@@ -416,7 +416,7 @@ func TestBuscarPagos_NombreYMedio(t *testing.T) {
 	if err != nil || len(pagos) != 5 {
 		t.Fatalf("pagos = (%d, %v); quiero 5", len(pagos), err)
 	}
-	for i, q := range [][2]string{{"Laura M.", "qr"}, {"", "point"}, {"", ""}, {"Juan P.", ""}, {"", ""}} {
+	for i, q := range [][2]string{{"Laura M.", "qr"}, {"", "point"}, {"", ""}, {"J. P.", ""}, {"", ""}} {
 		if p := pagos[i]; p.NombrePagador != q[0] || p.Medio != q[1] {
 			t.Errorf("pago %d = (%q, %q); quiero (%q, %q)", i+1, p.NombrePagador, p.Medio, q[0], q[1])
 		}

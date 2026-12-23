@@ -332,6 +332,7 @@ var Permitidas = map[string]bool{
 	"POST /api/etiquetas/imprimir":                          true,
 	"POST /api/etiquetas/{id}/descartar":                    true,
 	"POST /api/fiscal/cobros-recibidos/{id}/nota-credito":   true,
+	"POST /api/fiscal/comprobantes/{id}/nota-credito":       true, // pide el PIN del Dueño (ADR 0109)
 	"GET /api/fiscal/comprobantes":                          true,
 	"POST /api/fiscal/comprobantes/{id}/descartar":          true,
 	"POST /api/fiscal/comprobantes/{id}/destrabar":          true,
@@ -393,6 +394,7 @@ var Permitidas = map[string]bool{
 	"GET /api/ventas/{id}":                                  true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
+	"POST /api/ventas/{id}/factura-de-nuevo":                true, // pide el PIN del Dueño (ADR 0109)
 	"POST /api/ventas/{id}/descartar":                       true,
 	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
 	"POST /api/ventas/{id}/devoluciones":                    true,

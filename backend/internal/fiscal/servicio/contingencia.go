@@ -151,6 +151,7 @@ type PendienteEvento struct {
 type PendienteOmitido struct {
 	EventoID int64
 	VentaID  *int64
+	PagoID   *int64 // cobro de cuenta corriente
 	Creado   time.Time
 	Alerta   bool
 	DatosSinFactura
@@ -227,14 +228,16 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		for _, ev := range oms {
 			var p struct {
 				VentaID        int64 `json:"venta_id"`
+				PagoID         int64 `json:"pago_id"`
 				FacturarManual bool  `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &p)
-			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, 0, p.FacturarManual)
+			// Un cobro de cuenta en efectivo que se omitió también se había pedido facturar.
+			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, p.PagoID, p.FacturarManual || p.PagoID > 0)
 			if err != nil {
 				return err
 			}
-			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), Creado: ev.Creado,
+			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), PagoID: opcionalID(p.PagoID), Creado: ev.Creado,
 				Alerta: !dominio.MasDe24h(ev.Creado, ahora), DatosSinFactura: datos})
 		}
 		desc, err := s.repo.Descartados(ctx, q, ahora.Add(-VentanaOmitidos))

@@ -471,7 +471,12 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 					return err
 				}
 			} else if facturablePrevio > 0 {
-				receptor = p.Receptor // ya se validó al abrir la espera: la plata llegó, no se rechaza
+				// Ya se validó al abrir la espera y la plata llegó, no se rechaza; sin uno guardado, el de la ficha.
+				if receptor = p.Receptor; receptor == nil {
+					if receptor, err = s.receptorDeFicha(ctx, tx, cliAntes); err != nil {
+						return err
+					}
+				}
 			}
 		}
 
@@ -810,6 +815,7 @@ func (s *Servicio) aplicarAbono(ctx context.Context, tx db.Ejecutor, deudas []do
 				if im.Facturable {
 					deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
 				}
+				deudas[i].RefacturableCentavos -= im.RefacturadoCentavos
 			}
 		}
 	}
@@ -1091,6 +1097,12 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 						return err
 					}
 				}
+				// Lo que queda a favor y ya había salido en una factura no se factura de nuevo (ADR 0109).
+				if resto := tr.MontoCentavos - max(min(tr.MontoCentavos, libre), 0); ok && resto > 0 {
+					if err := s.repo.AnotarAjusteFacturado(ctx, tx, ajusteID, cargoID, resto, ahora); err != nil {
+						return err
+					}
+				}
 			}
 		default:
 			return dominio.DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")
@@ -1136,6 +1148,7 @@ func (s *Servicio) simular(ctx context.Context, q db.Ejecutor, clienteID int64, 
 					if im.Facturable {
 						deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
 					}
+					deudas[i].RefacturableCentavos -= im.RefacturadoCentavos
 				}
 			}
 		}

@@ -124,6 +124,7 @@ func (s *Servicio) NotaCreditoVenta(ctx context.Context, ventaID, cbteID int64, 
 	case p.Motivo == "" || utf8.RuneCountInString(p.Motivo) > 500:
 		return ResultadoNCVenta{}, errNCMotivo
 	}
+	p.Motivo = dominio.Enmascarar(p.Motivo) // un documento escrito en el motivo no se guarda (como motivoValido)
 	if s.pub == nil {
 		return ResultadoNCVenta{}, errors.New("fiscal: publicador de outbox sin configurar para las notas de crédito")
 	}

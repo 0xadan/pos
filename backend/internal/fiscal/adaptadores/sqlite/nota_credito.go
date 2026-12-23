@@ -23,12 +23,14 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, cr.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
 			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
 				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0),
-			COALESCE((SELECT SUM(s.monto_centavos) FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id
-				WHERE s.comprobante_id = c.id AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
+			COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')
+				AND NOT EXISTS (SELECT 1 FROM devolucion_nc d WHERE d.nota_credito_id = n.id)), 0) -- sin devolución
 				+ CASE WHEN c.pago_id IS NULL AND c.cobro_recibido_id IS NULL THEN COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i
 					JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id WHERE m.venta_id = c.venta_id AND m.tipo = 'CARGO'
 					AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
-					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)), 0) ELSE 0 END
+					AND (EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)
+						OR EXISTS (SELECT 1 FROM ajuste_cc_facturado x WHERE x.movimiento_id = i.abono_movimiento_id))), 0) ELSE 0 END
 		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
 		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
 		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
@@ -102,9 +104,9 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 // de ella (RN-16, decisión 8). Sin número ni fecha: los pone el Emisor. El trigger de 0025 es la red del tope.
 func (*Repositorio) InsertarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, monto dinero.Centavos, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
-	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (pago_id, venta_id, cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 			condicion_iva_receptor, monto_centavos, cbte_asociado_id, estado, intentos, created_at, updated_at)
-		SELECT venta_id, cobro_recibido_id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, ?, id, 'PendienteCAE', 0, ?, ?
+		SELECT CASE WHEN venta_id IS NULL AND cobro_recibido_id IS NULL THEN pago_id END, venta_id, cobro_recibido_id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, ?, id, 'PendienteCAE', 0, ?, ?
 		FROM comprobante_fiscal WHERE id = ?`, int64(monto), f, f, asociadoID)
 	if err != nil {
 		return 0, fmt.Errorf("fiscal: crear la nota de crédito: %w", err)
@@ -189,4 +191,97 @@ func (*Repositorio) RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g serv
 		return fmt.Errorf("fiscal: registrar la nota de crédito: %w", err)
 	}
 	return nil
+}
+
+// LeerNCCuenta lee la factura de un cobro de cuenta (sin venta ni cobro recibido) con su saldo y sus NC.
+func (*Repositorio) LeerNCCuenta(ctx context.Context, q db.Ejecutor, comprobanteID int64) (servicio.DatosNCCobro, error) {
+	var out servicio.DatosNCCobro
+	err := q.QueryRowContext(ctx, `SELECT c.id, c.estado, c.monto_centavos,
+			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'PendienteCAE'),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'RechazadaARCA')
+		FROM comprobante_fiscal c WHERE c.id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'
+			AND c.venta_id IS NULL AND c.cobro_recibido_id IS NULL AND c.pago_id IS NOT NULL`, comprobanteID).
+		Scan(&out.FacturaID, &out.Estado, &out.MontoCentavos, &out.SaldoCentavos, &out.NCPendientes, &out.NCRechazadas)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("fiscal: leer la factura del cobro de cuenta: %w", err)
+	}
+	out.Existe, out.TieneFactura = true, true
+	return out, nil
+}
+
+// NCCuentaPorClave lee la Nota de Crédito de un cobro de cuenta que ya se pidió con esa clave de envío.
+func (*Repositorio) NCCuentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (servicio.NCVentaGuardada, bool, error) {
+	var g servicio.NCVentaGuardada
+	var monto int64
+	var total int
+	err := q.QueryRowContext(ctx, `SELECT s.comprobante_id, s.nota_credito_id, s.monto_centavos, s.total, s.motivo, n.estado
+		FROM nota_credito_cc s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id WHERE s.clave_solicitud = ?`, clave).
+		Scan(&g.ComprobanteID, &g.NCID, &monto, &total, &g.Motivo, &g.Estado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.NCVentaGuardada{}, false, nil
+	}
+	if err != nil {
+		return servicio.NCVentaGuardada{}, false, fmt.Errorf("fiscal: leer la nota de crédito por clave: %w", err)
+	}
+	g.MontoCentavos, g.Total = dinero.Centavos(monto), total == 1
+	return g, true, nil
+}
+
+// RegistrarNCCuenta guarda el pedido de la Nota de Crédito de un cobro de cuenta (solo agregado, 0103).
+func (*Repositorio) RegistrarNCCuenta(ctx context.Context, tx db.Ejecutor, g servicio.NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error {
+	total := 0
+	if g.Total {
+		total = 1
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO nota_credito_cc (comprobante_id, nota_credito_id, monto_centavos, total,
+			motivo, clave_solicitud, usuario_id, autorizado_por, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.ComprobanteID, g.NCID, int64(g.MontoCentavos), total, g.Motivo, clave, usuarioID, duenoID, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("fiscal: registrar la nota de crédito: %w", err)
+	}
+	return nil
+}
+
+// LeerRefacturable dice cuánto de la «C» de la venta, anulada con Nota de Crédito, se puede volver a facturar.
+func (*Repositorio) LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID int64) (servicio.Refacturable, error) {
+	var r servicio.Refacturable
+	var monto int64
+	err := q.QueryRowContext(ctx, `SELECT v.estado = 'Confirmada',
+			COALESCE((SELECT x.monto_centavos FROM venta_refacturable x WHERE x.venta_id = v.id), 0),
+			COALESCE((SELECT c.id FROM comprobante_fiscal c WHERE c.venta_id = v.id AND c.tipo_cbte = 11 AND c.pago_id IS NULL
+				AND c.cobro_recibido_id IS NULL AND c.estado <> 'Descartado' AND c.id > (SELECT min(y.id) FROM comprobante_fiscal y
+					WHERE y.venta_id = v.id AND y.tipo_cbte = 11 AND y.pago_id IS NULL AND y.cobro_recibido_id IS NULL)
+				ORDER BY c.id DESC LIMIT 1), 0)
+		FROM venta v WHERE v.id = ?`, ventaID).Scan(&r.Confirmada, &monto, &r.UltimaNuevaID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, nil
+	}
+	if err != nil {
+		return r, fmt.Errorf("fiscal: leer lo que se puede volver a facturar: %w", err)
+	}
+	r.MontoCentavos = dinero.Centavos(monto)
+	return r, nil
+}
+
+// InsertarCDeNuevo crea otra «C» PendienteCAE de la venta, con el CUIT y el receptor de la anulada y el punto de venta
+// vigente. 0 = al CUIT le falta el punto de venta.
+func (*Repositorio) InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, ventaID int64, monto dinero.Centavos, ahora time.Time) (int64, error) {
+	f := db.Fecha(ahora)
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+		SELECT c.venta_id, c.cuit, m.punto_venta, 11, c.doc_tipo, c.doc_nro, c.condicion_iva_receptor, ?, 'PendienteCAE', 0, ?, ?
+		FROM comprobante_fiscal c JOIN cuit_monotributo m ON m.cuit = c.cuit AND m.punto_venta IS NOT NULL
+		WHERE c.venta_id = ? AND c.tipo_cbte = 11 AND c.pago_id IS NULL AND c.cobro_recibido_id IS NULL
+		ORDER BY c.id LIMIT 1`, int64(monto), f, f, ventaID)
+	if err != nil {
+		return 0, fmt.Errorf("fiscal: crear la factura de nuevo: %w", err)
+	}
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return 0, err
+	}
+	return r.LastInsertId()
 }

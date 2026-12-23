@@ -196,3 +196,23 @@ func TestEsperaTransferencia_LimiteYApagada(t *testing.T) {
 		t.Errorf("código = %s", c)
 	}
 }
+
+// RF-21, ADR 0104: la espera guarda el receptor aunque al abrirla no haya nada para facturar.
+func TestEsperaTransferencia_GuardaElReceptorSinNadaFacturable(t *testing.T) {
+	a, _ := conTransferencias(t, true)
+	f := db.Fecha(apertura)
+	for _, q := range []string{
+		`INSERT INTO cliente (nombre, doc_nro, limite_centavos, created_at, updated_at) VALUES ('Ana', '30123456', 1000000, '` + f + `', '` + f + `')`,
+		`INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			SELECT (SELECT max(id) FROM cliente), turno_id, usuario_id, 'CARGO', 500000, 1, fecha_hora, created_at FROM movimiento_cc LIMIT 1`,
+	} {
+		if _, err := a.base.Escritor().ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.cliente = int64(a.contar(`SELECT max(id) FROM cliente`))
+	a.esperar("e-rec", 500_000).quiere(t, http.StatusCreated)
+	if n := a.contar(`SELECT count(*) FROM espera_transferencia_cc WHERE receptor_doc_nro = '30123456'`); n != 1 {
+		t.Fatalf("esperas con receptor = %d; quiero 1", n)
+	}
+}

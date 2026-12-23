@@ -49,6 +49,12 @@ type RepoNC interface {
 	// NCVentaPorClave y RegistrarNCVenta son la Nota de Crédito sin devolución (ADR 0093).
 	NCVentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
 	RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
+	// NC de la factura de un cobro de cuenta y «C» de nuevo (ADR 0109).
+	LeerNCCuenta(ctx context.Context, q db.Ejecutor, comprobanteID int64) (DatosNCCobro, error)
+	NCCuentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
+	RegistrarNCCuenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
+	LeerRefacturable(ctx context.Context, q db.Ejecutor, ventaID int64) (Refacturable, error)
+	InsertarCDeNuevo(ctx context.Context, tx db.Ejecutor, ventaID int64, monto dinero.Centavos, ahora time.Time) (int64, error)
 	// LeerNCCobro lee la factura de un cobro recibido y sus NC (RF-81, ADR 0048).
 	LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosNCCobro, error)
 }

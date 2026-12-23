@@ -11,5 +11,5 @@
 - **Una sola vez.** El sobrante ya facturado se imputa al fiado nuevo como facturable: el cargo queda marcado y la «C» de esa venta se descuenta esa parte. Lo facturable de un cobro son sus imputaciones facturables (sin contar las que hizo después su sobrante ya facturado) más ese sobrante.
 - Una devolución de una venta cubierta con anticipo no pide Nota de Crédito por la parte adelantada.
 
-## Límite conocido
-Al devolver una venta fiada cuya plata ya se había facturado al cobrarla, el ajuste queda como saldo a favor sin marca de facturado (igual que antes de esta decisión): si cubre un fiado nuevo vendido con «C», se factura de nuevo. La factura del cobro se corrige a mano.
+## Devolución de un fiado ya facturado (ADR 0109)
+El ajuste que queda como saldo a favor hereda como «ya facturado» lo que el cargo devuelto tenía imputado como facturado: al cubrir un fiado nuevo no se factura de nuevo (salvo que la factura de ese cobro se haya anulado con Nota de Crédito).

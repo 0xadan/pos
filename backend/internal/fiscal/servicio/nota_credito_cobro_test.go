@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
 	"pos/backend/internal/fiscal/servicio"
@@ -234,5 +235,21 @@ func TestNCCobroRecibido_Motivo(t *testing.T) {
 	if n := f.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ?`,
 		servicio.AccionNotaCreditoCobro, p.Motivo); n != 1 {
 		t.Errorf("auditorías con motivo = %d; quiero 1", n)
+	}
+}
+
+// RF-38, ADR 0093: la NC por la ruta de cobros sobre un cobro ligado a una venta cuenta como ya descontada: una
+// devolución posterior no pide esa parte de nuevo.
+func TestNCCobroVinculado_CuentaComoAbsorbido(t *testing.T) {
+	f := nuevoFzn(t)
+	cobro, _ := f.facturado()
+	v := f.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: montoCobroFx, Cuit: cuitB})
+	f.SQL(`UPDATE cobro_recibido SET pago_id = ? WHERE id = ?`, v.Pagos[0], cobro)
+	if _, err := f.nc(cobro, 300_000, string(fiscaltest.PIN)); err != nil {
+		t.Fatal(err)
+	}
+	d, err := fiscalsqlite.NuevoRepositorio(f.Base, nil).LeerNC(f.Ctx, f.Base.Lector(), v.ID)
+	if err != nil || len(d.Facturas) != 1 || d.Facturas[0].Absorbido != 300_000 {
+		t.Fatalf("facturas = %+v, %v; quiero Absorbido 300000", d.Facturas, err)
 	}
 }

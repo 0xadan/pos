@@ -16,6 +16,9 @@ type DeudaCC struct {
 	ImputadoCentavos           dinero.Centavos // ya imputado por abonos anteriores (facturables o no)
 	ImputadoFacturableCentavos dinero.Centavos // parte facturable de lo anterior
 	Facturado                  bool            // movimiento_cc.facturado
+	// RefacturableCentavos: cargo facturado cuya «C» se anuló con Nota de Crédito; hasta este monto, un pago que se
+	// factura vuelve a facturarlo (ADR 0109).
+	RefacturableCentavos dinero.Centavos
 }
 
 // AbonoCC es un abono nuevo (monto en positivo).
@@ -31,6 +34,8 @@ type Imputacion struct {
 	CargoID       int64
 	MontoCentavos dinero.Centavos
 	Facturable    bool
+	// RefacturadoCentavos es la parte que se factura de un cargo cuya «C» se anuló (ADR 0109).
+	RefacturadoCentavos dinero.Centavos
 }
 
 // ResultadoImputacion es lo que se guarda y lo que se factura.
@@ -64,8 +69,13 @@ func ImputarFIFO(deudas []DeudaCC, abono AbonoCC) (ResultadoImputacion, error) {
 			toma = resto
 		}
 		fact := abono.Digital && d.Tipo == MovCargo && !d.Facturado
+		var refact dinero.Centavos
+		if abono.Digital && d.Tipo == MovCargo && d.Facturado {
+			refact = max(min(toma, d.RefacturableCentavos), 0)
+			r.FacturableCentavos += refact
+		}
 		r.Imputaciones = append(r.Imputaciones, Imputacion{AbonoID: abono.MovimientoID, CargoID: d.MovimientoID,
-			MontoCentavos: toma, Facturable: fact})
+			MontoCentavos: toma, Facturable: fact, RefacturadoCentavos: refact})
 		if fact {
 			r.FacturableCentavos += toma
 			if d.ImputadoFacturableCentavos+toma == d.MontoCentavos {
