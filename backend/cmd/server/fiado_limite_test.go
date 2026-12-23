@@ -15,7 +15,6 @@ func (c cajaOperador) put(ruta string, cuerpo any) (int, []byte) {
 	return c.pedir("PUT", ruta, cuerpo, c.origin)
 }
 
-
 func (c cajaOperador) clienteNuevo(cuerpo map[string]any) (int, int64, []byte) {
 	c.t.Helper()
 	s, b := c.post("/api/clientes", cuerpo)
