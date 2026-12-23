@@ -63,6 +63,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/devoluciones-tramo", m.devolucionesPartes)
 		mux.HandleFunc("POST /api/caja/devoluciones-tramo/{id}/reintentar", m.operarDevolucionParte(svc.ReintentarDevolucionParte))
 		mux.HandleFunc("POST /api/caja/devoluciones-tramo/{id}/hecha", m.operarDevolucionParte(svc.MarcarParteDevueltaAMano))
+		mux.HandleFunc("POST /api/caja/devoluciones-tramo/{id}/no-salio", m.devolucionNoSalio)
 		mux.HandleFunc("GET /api/caja/ticket/cobro-qr", m.verCobroQR)
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr", m.iniciarCobroQR)
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/entendido", m.entenderPagoQR)

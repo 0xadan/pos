@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/compras_ia/servicio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -66,6 +67,9 @@ type resultadoSugerirJSON struct {
 }
 
 func (m *manejador) sugerir(w http.ResponseWriter, r *http.Request) {
+	if !duenoVerificado(w, r) {
+		return
+	}
 	var p pedidoSugerirJSON
 	if err := servidor.LeerJSON(w, r, &p); err != nil {
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
@@ -175,6 +179,9 @@ type resultadoFilasJSON struct {
 
 // sugerirFilas es POST /api/ia/categorizacion/sugerir-filas: categoría sugerida para filas del importador (RF-62).
 func (m *manejador) sugerirFilas(w http.ResponseWriter, r *http.Request) {
+	if !duenoVerificado(w, r) {
+		return
+	}
 	var p pedidoFilasJSON
 	if err := servidor.LeerJSON(w, r, &p); err != nil {
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
@@ -205,4 +212,13 @@ func (m *manejador) sugerirFilas(w http.ResponseWriter, r *http.Request) {
 		out.SinSugerencia = append(out.SinSugerencia, filaSinSugerenciaJSON{Fila: s.ProductoID, Motivo: string(s.Motivo)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+// duenoVerificado corta con 403 si la pantalla tiene un operador que no es el Dueño verificado (RF-62, RN-24).
+func duenoVerificado(w http.ResponseWriter, r *http.Request) bool {
+	if op, ok := operador.De(r.Context()); ok && (op.Rol != operador.RolDueno || !op.DuenoVerificado) {
+		servidor.ResponderError(w, http.StatusForbidden, "dueno_sin_verificar", "Entrá como Dueño con tu PIN para pedir sugerencias.")
+		return false
+	}
+	return true
 }

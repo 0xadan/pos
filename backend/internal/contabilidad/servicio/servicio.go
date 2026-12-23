@@ -177,6 +177,10 @@ type Repositorio interface {
 	CuentaCobroParaCC(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobroCC, bool, error)
 	// DeudasConSaldo devuelve los movimientos > 0 del cliente (fecha_hora, id) con lo ya imputado.
 	DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.DeudaCC, error)
+	// ReceptorDePagoCC dice si el cobro de cuenta quedó con receptor y el tope que viajó en su pedido de factura.
+	ReceptorDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (conReceptor bool, tope *int64, err error)
+	// AnotarAjusteFacturado guarda lo del saldo a favor de una devolución de fiado que ya estaba facturado.
+	AnotarAjusteFacturado(ctx context.Context, tx db.Ejecutor, ajusteID, cargoID int64, libre dinero.Centavos, ahora time.Time) error
 	// AbonosConRemanente devuelve los abonos (< 0) del cliente con algo sin imputar, en orden fecha_hora, id.
 	AbonosConRemanente(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AbonoPendienteCC, error)
 	// CargoDeVenta devuelve el CARGO de la venta y lo que le queda sin imputar; ok=false si no tiene (T-PC3-07, V1).

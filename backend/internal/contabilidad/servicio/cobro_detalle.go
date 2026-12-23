@@ -80,6 +80,16 @@ func (s *Servicio) facturaDe(ctx context.Context, q db.Ejecutor, pagoID int64, f
 		return f, nil
 	}
 	if facturable > 0 {
+		// Sin el receptor obligatorio no va a salir: queda en «Omitidos» de Facturación pendiente.
+		if s.exigeReceptor != nil {
+			conReceptor, tope, err := s.repo.ReceptorDePagoCC(ctx, q, pagoID)
+			if err != nil {
+				return nil, err
+			}
+			if !conReceptor && tope != nil && s.exigeReceptor(facturable, dinero.Centavos(*tope)) {
+				return nil, nil
+			}
+		}
 		return &dominio.FacturaCobro{Estado: dominio.FacturaCobroEnTramite, MontoCentavos: facturable}, nil
 	}
 	return nil, nil

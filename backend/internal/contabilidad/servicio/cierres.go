@@ -108,9 +108,25 @@ func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time)
 	return out, nil
 }
 
-// PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el
-// resumen, el esperado (RN-22) y la diferencia. No guarda, no audita ni publica.
+// PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el resumen, el esperado (RN-22) y la diferencia.
+// No guarda ni publica, pero el arqueo es ciego: cada vez que muestra el esperado queda auditado (RF-20, RN-21).
 func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.PreviaCierre{}, ErrSinDispositivo
+	}
+	out, err := s.previa(ctx, contado)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	err = s.auditarArqueo(ctx, disp.ID, AccionEfectivoEsperadoVisto, out, nil)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
+func (s *Servicio) previa(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {
 	if err := validarContado(contado); err != nil {
 		return dominio.PreviaCierre{}, err
 	}
@@ -146,30 +162,34 @@ func (s *Servicio) DeclararArqueo(ctx context.Context, contado dinero.Centavos, 
 	if err := dominio.ValidarConteo(detalle, contado); err != nil {
 		return dominio.PreviaCierre{}, err
 	}
-	out, err := s.PreviaZ(ctx, contado)
+	out, err := s.previa(ctx, contado)
 	if err != nil {
 		return dominio.PreviaCierre{}, err
 	}
-	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	if err := s.auditarArqueo(ctx, disp.ID, AccionArqueoDeclarado, out, detalle); err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
+// auditarArqueo deja asentado quién vio el esperado y con cuánto contado.
+func (s *Servicio) auditarArqueo(ctx context.Context, dispositivoID int64, accion string, p dominio.PreviaCierre, detalle []dominio.RenglonConteo) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		usuario, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
 			return err
 		}
-		turnoID := out.Resumen.TurnoID
+		turnoID := p.Resumen.TurnoID
 		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID: operador.ID(ctx, usuario), DispositivoID: disp.ID, Accion: AccionArqueoDeclarado,
+			UsuarioID: operador.ID(ctx, usuario), DispositivoID: dispositivoID, Accion: accion,
 			Entidad: entidadTurno, EntidadID: &turnoID,
 			Detalle: detalleArqueo{
-				EsperadoEfectivoCentavos: out.EsperadoCentavos, ContadoEfectivoCentavos: contado,
-				DiferenciaCentavos: out.DiferenciaCentavos, Conteo: detalle,
+				EsperadoEfectivoCentavos: p.EsperadoCentavos, ContadoEfectivoCentavos: p.ContadoCentavos,
+				DiferenciaCentavos: p.DiferenciaCentavos, Conteo: detalle,
 			},
 		})
 		return err
 	})
-	if err != nil {
-		return dominio.PreviaCierre{}, err
-	}
-	return out, nil
 }
 
 // CerrarZ cierra el turno con el efectivo contado (RF-20) sin declaraciones de lote.

@@ -87,3 +87,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0106 | Deshacer el descarte de un ticket en espera crea un ticket nuevo | aceptada (2026-12-23), backend | T-NUE-87 |
 | 0107 | El PIN no se repite entre usuarios activos, con tope de intentos | aceptada (2026-12-23), backend | T-NUE-95 |
 | 0108 | Título de la IA para una idea de combo: Gemini recibe solo los nombres de los productos, al aceptar la sugerencia; si falla, «A + B → C» | aceptada (2026-12-23), backend | T-NUE-34 |
+| 0109 | Nota de Crédito de fiados y cobros de cuenta, y qué vuelve a ser facturable (cambia el 0093 y el 0097) | aceptada (2026-12-23), backend | T-NUE-97 |

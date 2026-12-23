@@ -87,6 +87,7 @@ type descartadoSalida struct {
 type omitidoSalida struct {
 	EventoID int64  `json:"evento_id"`
 	VentaID  *int64 `json:"venta_id"`
+	PagoID   *int64 `json:"pago_id"`
 	Creado   string `json:"creado"`
 	Alerta   bool   `json:"alerta"`
 	sinFacturaSalida
@@ -118,7 +119,7 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 	}
 	os := make([]omitidoSalida, 0, len(p.Omitidos))
 	for _, o := range p.Omitidos {
-		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta, sinFacturaSalida: sinFactura(o.DatosSinFactura)})
+		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, PagoID: o.PagoID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta, sinFacturaSalida: sinFactura(o.DatosSinFactura)})
 	}
 	ds := make([]descartadoSalida, 0, len(p.Descartados))
 	for _, d := range p.Descartados {

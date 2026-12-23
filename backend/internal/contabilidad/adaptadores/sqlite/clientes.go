@@ -488,6 +488,26 @@ func (*Repositorio) CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID in
 	return leerCobroCC(ctx, q, "p.id = ?", pagoID)
 }
 
+// ReceptorDePagoCC lee si el cobro quedó con receptor y el tope de su pedido de factura (nil: no hubo pedido).
+func (*Repositorio) ReceptorDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (bool, *int64, error) {
+	var con bool
+	var tope sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT m.receptor_doc_nro IS NOT NULL,
+			(SELECT json_extract(o.payload_json, '$.tope_centavos') FROM outbox o
+				WHERE o.evento = 'CobroCCFacturacionPedida' AND json_extract(o.payload_json, '$.pago_id') = p.id ORDER BY o.id DESC LIMIT 1)
+		FROM pago p JOIN movimiento_cc m ON m.id = p.movimiento_cc_id WHERE p.id = ?`, pagoID).Scan(&con, &tope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return false, nil, fmt.Errorf("leer el receptor del cobro %d: %w", pagoID, err)
+	}
+	if !tope.Valid {
+		return con, nil, nil
+	}
+	return con, &tope.Int64, nil
+}
+
 // FacturaDePagoCC lee la Factura C del pago de cuenta: la suya o la del cobro recibido ligado (RN-23.3). Las descartadas
 // no cuentan.
 func (*Repositorio) FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error) {
@@ -539,7 +559,7 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
-		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1
+		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = m.id
 			AND NOT (i.cargo_movimiento_id > m.id
 			AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0) + COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
 		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), p.clave_solicitud
@@ -582,7 +602,7 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 	return r, true, nil
 }
 
-// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0080).
+// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0083).
 func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error {
 	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`,
 		pagoID, cuit, db.Fecha(ahora)); err != nil {
@@ -591,7 +611,7 @@ func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, p
 	return nil
 }
 
-// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0081).
+// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0084).
 func (*Repositorio) InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error {
 	f := 0
 	if facturado {

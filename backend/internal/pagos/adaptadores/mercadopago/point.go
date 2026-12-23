@@ -261,6 +261,9 @@ func (c *Cliente) Devolver(ctx context.Context, p dominio.PedidoTerminalDevoluci
 	if err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
-	resp.Estado = dominio.TerminalDevuelto
+	// Un 202 es un pedido aceptado, no una devolución hecha: queda como vino hasta que la orden diga «refunded».
+	if code != http.StatusAccepted || r.Status == "refunded" {
+		resp.Estado = dominio.TerminalDevuelto
+	}
 	return resp, nil
 }

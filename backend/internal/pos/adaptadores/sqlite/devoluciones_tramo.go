@@ -17,6 +17,19 @@ const columnasDevolucionTramo = `d.id, d.venta_id, v.numero_ticket, d.intento_id
 	d.clave_idempotencia, d.created_at
 	FROM devolucion_tramo d JOIN venta v ON v.id = d.venta_id JOIN cuenta_cobro c ON c.id = d.cuenta_cobro_id`
 
+// IntentoConFacturaVigente busca la factura del cobro recibido de la misma plata que el intento.
+func (*Repositorio) IntentoConFacturaVigente(ctx context.Context, q db.Ejecutor, intentoID int64) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM intento_cobro i
+		JOIN cobro_recibido cr ON cr.id_externo = CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT)
+		JOIN comprobante_fiscal f ON f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
+		WHERE i.id = ? AND f.estado NOT IN ('Descartado', 'AnuladaConNC'))`, intentoID).Scan(&hay)
+	if err != nil {
+		return false, fmt.Errorf("buscar la factura del intento %d: %w", intentoID, err)
+	}
+	return hay, nil
+}
+
 // InsertarDevolucionTramo agrega la devolución de una parte ya cobrada; la base impide dos del mismo intento.
 func (*Repositorio) InsertarDevolucionTramo(ctx context.Context, tx db.Ejecutor, d servicio.DevolucionTramo) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO devolucion_tramo (venta_id, intento_id, turno_id, dispositivo_id,

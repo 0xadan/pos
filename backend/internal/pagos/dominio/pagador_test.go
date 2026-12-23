@@ -11,8 +11,11 @@ func TestNombreCorto(t *testing.T) {
 	for _, c := range []struct{ nombre, apellido, quiero string }{
 		{"Juan", "Pérez", "Juan P."},
 		{"Juan Carlos", "ñandú", "Juan Ñ."},
-		{"Marta Gómez", "", "Marta G."},
-		{"", "Sosa", "Sosa"},
+		{"Marta Gómez", "", "M. G."},
+		{"PÉREZ JUAN", "", "P. J."},
+		{"Pérez, Juan", "", "Juan P."},
+		{"", "Sosa", "S."},
+		{"Pérez Juan", "Pérez", "Juan P."},
 		{"Laura", "", "Laura"},
 		{"", "", ""},
 		{"juan@ejemplo.test", "", ""},

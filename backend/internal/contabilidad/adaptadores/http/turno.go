@@ -133,28 +133,3 @@ func (m *manejador) efectivoEnCajon(w http.ResponseWriter, r *http.Request) {
 		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
 	}{esp.TurnoID, int64(esp.EsperadoEfectivoCentavos)})
 }
-
-type efectivoEsperadoSalida struct {
-	TurnoID                      int64 `json:"turno_id"`
-	FondoFijoCentavos            int64 `json:"fondo_fijo_centavos"`
-	PagosEfectivoVentasCentavos  int64 `json:"pagos_efectivo_ventas_centavos"`
-	CobrosCCEfectivoCentavos     int64 `json:"cobros_cc_efectivo_centavos"`
-	DevolucionesEfectivoCentavos int64 `json:"devoluciones_efectivo_centavos"`
-	EsperadoEfectivoCentavos     int64 `json:"esperado_efectivo_centavos"`
-}
-
-func (m *manejador) efectivoEsperado(w http.ResponseWriter, r *http.Request) {
-	esp, err := m.svc.EfectivoEsperadoTurnoAbierto(r.Context())
-	if err != nil {
-		m.responderFallo(w, r, err)
-		return
-	}
-	servidor.ResponderJSON(w, http.StatusOK, efectivoEsperadoSalida{
-		TurnoID:                      esp.TurnoID,
-		FondoFijoCentavos:            int64(esp.FondoFijoCentavos),
-		PagosEfectivoVentasCentavos:  int64(esp.PagosEfectivoVentasCentavos),
-		CobrosCCEfectivoCentavos:     int64(esp.CobrosCCEfectivoCentavos),
-		DevolucionesEfectivoCentavos: int64(esp.DevolucionesEfectivoCentavos),
-		EsperadoEfectivoCentavos:     int64(esp.EsperadoEfectivoCentavos),
-	})
-}

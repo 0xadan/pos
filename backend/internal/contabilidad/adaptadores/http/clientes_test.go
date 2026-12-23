@@ -1,5 +1,5 @@
 // API HTTP de clientes, cuenta corriente y efectivo esperado RN-22 (plan
-// T-PC1-15): /api/clientes*, /api/caja/turno/efectivo-esperado bajo
+// T-PC1-15): /api/clientes*, /api/caja/turno/cierre-z/previa bajo
 // servidor.ProtegerOrigen y sesion.Exigir (RNF-04, ADR 0003, ADR 0010).
 // RF-20, RF-21, RF-44, RF-71, RN-22, CP-29, @PC-1 HU-07, 10.5, RNF-09,
 // RNF-10, RNF-12 (enteros *_centavos), RNF-15 (fechas UTC 2006-01-02T15:04:05.000Z).
@@ -100,7 +100,6 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 		{metodo: "GET", ruta: "/api/clientes/1/movimientos"},
 		{metodo: "POST", ruta: "/api/clientes/1/pagos", cuerpo: &pago},
 		{metodo: "GET", ruta: "/api/clientes/deudores"},
-		{metodo: "GET", ruta: "/api/caja/turno/efectivo-esperado"},
 	} {
 		t.Run("sin sesión "+p.metodo+" "+p.ruta, func(t *testing.T) {
 			p.sinCookie = true
@@ -121,14 +120,13 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 		{metodo: "POST", ruta: "/api/clientes/deudores", cuerpo: &vacio},
 		{metodo: "GET", ruta: "/api/clientes/1/baja"},
 		{metodo: "GET", ruta: "/api/clientes/1/pagos"},
-		{metodo: "POST", ruta: "/api/caja/turno/efectivo-esperado", cuerpo: &vacio},
 	} {
 		if r := a.hacer(p); r.codigo != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s = %d; quiero 405", p.metodo, p.ruta, r.codigo)
 		}
 	}
 
-	// Sin turno abierto: alta, listado y deudores funcionan; pago y efectivo esperado -> 409 sin_turno.
+	// Sin turno abierto: alta, listado y deudores funcionan; pago -> 409 sin_turno.
 	rAlta := a.post("/api/clientes", alta).quiere(t, http.StatusCreated)
 	var creado struct {
 		Cliente struct {
@@ -141,9 +139,6 @@ func TestHTTP_Clientes_SeguridadYSinTurno(t *testing.T) {
 
 	if cod := a.post(fmt.Sprintf("/api/clientes/%d/pagos", creado.Cliente.ID), pago).quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
 		t.Errorf("POST pago sin turno = %s; quiero sin_turno", cod)
-	}
-	if cod := a.get("/api/caja/turno/efectivo-esperado").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
-		t.Errorf("GET efectivo-esperado sin turno = %s; quiero sin_turno", cod)
 	}
 }
 
@@ -307,7 +302,7 @@ func TestHTTP_Clientes_ContratoABMDeudoresYMovimientos(t *testing.T) {
 }
 
 // RF-21, RN-22, CP-29, @PC-1 HU-07, 10.5, RNF-10, RNF-12: POST /api/clientes/{id}/pagos,
-// GET /api/caja/turno/efectivo-esperado (sin exponer esperado en GET /api/caja/turno)
+// GET /api/caja/turno/cierre-z/previa (sin exponer esperado en GET /api/caja/turno)
 // y bloqueo fiado_enabled = false -> 409 no_disponible.
 func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 	a := nuevaAPIConFiado(t, true, true)
@@ -364,23 +359,13 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 		t.Errorf("respuesta cobro CC = %+v (%s)", pagoResp, rPago.cuerpo)
 	}
 
-	// GET /api/caja/turno/efectivo-esperado -> $20.000 + $10.000 = $30.000.
-	rEsp := a.get("/api/caja/turno/efectivo-esperado").quiere(t, http.StatusOK)
+	// El esperado del turno: $20.000 + $10.000 = $30.000.
+	rEsp := a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":0}`).quiere(t, http.StatusOK)
 	var esp struct {
-		TurnoID                      int64 `json:"turno_id"`
-		FondoFijoCentavos            int64 `json:"fondo_fijo_centavos"`
-		PagosEfectivoVentasCentavos  int64 `json:"pagos_efectivo_ventas_centavos"`
-		CobrosCCEfectivoCentavos     int64 `json:"cobros_cc_efectivo_centavos"`
-		DevolucionesEfectivoCentavos int64 `json:"devoluciones_efectivo_centavos"`
-		EsperadoEfectivoCentavos     int64 `json:"esperado_efectivo_centavos"`
+		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
 	}
-	if err := json.Unmarshal(rEsp.cuerpo, &esp); err != nil {
-		t.Fatal(err)
-	}
-	if esp.TurnoID <= 0 || esp.FondoFijoCentavos != 2_000_000 || esp.CobrosCCEfectivoCentavos != 1_000_000 ||
-		esp.PagosEfectivoVentasCentavos != 0 || esp.DevolucionesEfectivoCentavos != 0 ||
-		esp.EsperadoEfectivoCentavos != 3_000_000 {
-		t.Errorf("efectivo esperado = %+v", esp)
+	if err := json.Unmarshal(rEsp.cuerpo, &esp); err != nil || esp.EsperadoEfectivoCentavos != 3_000_000 {
+		t.Errorf("efectivo esperado = %+v, %v", esp, err)
 	}
 
 	// Rechazos en pago CC.

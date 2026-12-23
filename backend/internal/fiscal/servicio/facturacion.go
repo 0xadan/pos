@@ -234,7 +234,8 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 const anticipoFacturado = `SELECT COALESCE(SUM(i.monto_centavos), 0) FROM imputacion_cc i
 	JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id
 	WHERE m.venta_id = ? AND m.tipo = 'CARGO' AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
-	AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)`
+	AND (EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)
+		OR EXISTS (SELECT 1 FROM ajuste_cc_facturado x WHERE x.movimiento_id = i.abono_movimiento_id))`
 
 // planCC lee el abono y lo facturable imputado, y aplica la política.
 // El receptor guardado en el movimiento del abono (migración 0022) se copia al comprobante; el documento nunca va al log.
@@ -245,7 +246,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_facturable i WHERE i.abono_movimiento_id = p.movimiento_cc_id
 				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
 					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
 				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
@@ -274,6 +275,9 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	}
 	c := pol.DecidirCC(pago, dinero.Centavos(facturable))
 	if c == nil {
+		if facturable > 0 { // sobre el tope y sin receptor: queda en «Omitidos», no se pierde en silencio
+			return plan{omitidos: 1}, nil
+		}
 		return plan{}, nil
 	}
 	return m.armar(ctx, q, []dominio.ComprobanteAPedir{*c}, true)

@@ -240,11 +240,12 @@ func (*Repositorio) EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]se
 	return leerEventos(filas)
 }
 
-// Omitidos: eventos de venta cerrados con omitido_receptor desde la fecha (índice outbox_cierres).
+// Omitidos: eventos de venta o de cobro de cuenta cerrados con omitido_receptor desde la fecha (índice outbox_cierres).
 func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]servicio.FilaEvento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
-		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento = ? AND ultimo_error = ? AND created_at >= ?
-		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, dominio.CierreOmitidoReceptor, db.Fecha(desde))
+		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento IN (?, ?) AND ultimo_error = ? AND created_at >= ?
+		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida,
+		dominio.CierreOmitidoReceptor, db.Fecha(desde))
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: leer los pagos omitidos: %w", err)
 	}

@@ -128,11 +128,11 @@ func TestCierreX_SinEsperado_ConDetalle(t *testing.T) {
 
 // RF-20, decisión del Dueño (F2 no guarda): PreviaZ devuelve esperado y
 // diferencia; el turno sigue ABIERTO con las columnas de cierre en NULL;
-// contado fuera de $0..$100.000.000 → ErrContadoInvalido.
-func TestPreviaZ_NoGuardaNiAudita(t *testing.T) {
+// contado fuera de $0..$100.000.000 → ErrContadoInvalido. RN-21: como muestra el esperado, se audita.
+func TestPreviaZ_NoGuardaPeroAudita(t *testing.T) {
 	e := nuevaCaja(t)
 	d := e.turnoCompleto()
-	antes := e.totalFilas()
+	vistos := `SELECT count(*) FROM log_auditoria WHERE accion = 'EFECTIVO_ESPERADO_VISTO'`
 
 	p, err := e.svc.PreviaZ(conCaja(t), 1_950_000)
 	if err != nil {
@@ -147,8 +147,9 @@ func TestPreviaZ_NoGuardaNiAudita(t *testing.T) {
 	if s.Estado != "ABIERTO" || s.Esperado != nil || s.Contado != nil || s.Diferencia != nil || s.Cierre != nil {
 		t.Fatalf("turno tras F2 = %+v; quiero ABIERTO sin columnas de cierre", s)
 	}
-	if e.totalFilas() != antes {
-		t.Fatalf("filas = %v; quiero %v (F2 no guarda ni audita ni publica)", e.totalFilas(), antes)
+	var n int
+	if err := e.base.Lector().QueryRowContext(t.Context(), vistos).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("auditorías del esperado = %d, %v; quiero 1", n, err)
 	}
 	for _, c := range []int64{-1, int64(dinero.MaxImporteCentavos) + 1} {
 		if _, err := e.svc.PreviaZ(conCaja(t), cents(c)); !errors.Is(err, dominio.ErrContadoInvalido) {

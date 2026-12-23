@@ -9,3 +9,4 @@
 - Columnas `nombre_pagador` y `medio` (`qr`/`point`) en `cobro_recibido`, solo al insertar (trigger). Los cobros ya guardados quedan sin nombre.
 - El nombre no va a logs, avisos por WebSocket ni al asistente de IA (sus funciones usan una lista blanca que no lo incluye). Va en el backup, que está cifrado.
 - **Supuesto sin verificar contra la API real:** `point_of_interaction.type` `INSTORE` = QR, y `POINT` u `operation_type` `pos_payment` = Point. Si no coincide, solo falta el dato `medio`.
+- **Corrección 2026-12-23:** con el nombre completo en un solo dato no se distingue el apellido («PÉREZ JUAN»): se guardan las iniciales («P. J.»), salvo «Apellido, Nombre». Un apellido suelto queda en su inicial.

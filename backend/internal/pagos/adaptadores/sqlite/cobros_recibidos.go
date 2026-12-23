@@ -398,6 +398,21 @@ func facturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
 	return out, filas.Err()
 }
 
+// CobroAbiertoPara dice si hay una espera de transferencia de cuenta corriente, o un intento de transferencia de
+// una venta sin terminar, que puede ser el cobro (misma cuenta y monto, dentro de la ventana).
+func (*Repositorio) CobroAbiertoPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, fecha time.Time, antes time.Duration) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM espera_transferencia_cc WHERE estado = 'EsperandoPago'
+			AND cuenta_cobro_id = ?1 AND monto_centavos = ?2 AND ?3 BETWEEN desde AND vence_en)
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout') AND medio = 'TRANSFERENCIA'
+			AND cuenta_cobro_id = ?1 AND monto_centavos = ?2 AND created_at <= ?4)`,
+		cuentaID, int64(monto), db.Fecha(fecha), db.Fecha(fecha.Add(antes))).Scan(&hay)
+	if err != nil {
+		return false, fmt.Errorf("buscar cobros abiertos de la cuenta %d: %w", cuentaID, err)
+	}
+	return hay, nil
+}
+
 // VincularCobroRecibido anota el ID externo en el PAGO manual (una vez) y el
 // pago_id en el cobro, que pasa a ARevisar. Todo en la transacción del llamador.
 func (*Repositorio) VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error {

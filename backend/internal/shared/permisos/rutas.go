@@ -4,7 +4,8 @@ package permisos
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
-	"GET /api/caja/turno/efectivo-esperado":                  true, // RF-20: el arqueo es ciego para el Cajero
+	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
+	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
 	"POST /api/etiquetas/modelos":                            true,
 	"POST /api/etiquetas/modelos/{id}/predeterminado":        true,
@@ -233,6 +234,7 @@ var Permitidas = map[string]bool{
 	"GET /api/caja/devoluciones-tramo":                      true,
 	"POST /api/caja/devoluciones-tramo/{id}/reintentar":     true,
 	"POST /api/caja/devoluciones-tramo/{id}/hecha":          true,
+	"POST /api/caja/devoluciones-tramo/{id}/no-salio":       true,
 	"POST /api/caja/ticket/cliente":                         true,
 	"POST /api/caja/ticket/cobrar":                          true,
 	"POST /api/caja/ticket/cobro-point":                     true,
@@ -331,6 +333,7 @@ var Permitidas = map[string]bool{
 	"POST /api/etiquetas/imprimir":                          true,
 	"POST /api/etiquetas/{id}/descartar":                    true,
 	"POST /api/fiscal/cobros-recibidos/{id}/nota-credito":   true,
+	"POST /api/fiscal/comprobantes/{id}/nota-credito":       true, // pide el PIN del Dueño (ADR 0109)
 	"GET /api/fiscal/comprobantes":                          true,
 	"POST /api/fiscal/comprobantes/{id}/descartar":          true,
 	"POST /api/fiscal/comprobantes/{id}/destrabar":          true,
@@ -341,8 +344,6 @@ var Permitidas = map[string]bool{
 	"GET /api/fiscal/pendientes":                            true,
 	"POST /api/fiscal/pendientes/{id}/reintentar":           true,
 	"GET /api/fiscal/tope":                                  true,
-	"POST /api/ia/categorizacion/sugerir":                   true,
-	"POST /api/ia/categorizacion/sugerir-filas":             true,
 	"PUT /api/ia/clave":                                     true,
 	"POST /api/ia/clave/borrar":                             true,
 	"GET /api/ia/estado":                                    true,
@@ -392,6 +393,7 @@ var Permitidas = map[string]bool{
 	"GET /api/ventas/{id}":                                  true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
+	"POST /api/ventas/{id}/factura-de-nuevo":                true, // pide el PIN del Dueño (ADR 0109)
 	"POST /api/ventas/{id}/descartar":                       true,
 	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
 	"POST /api/ventas/{id}/devoluciones":                    true,

@@ -189,20 +189,22 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		if err != nil {
 			return err
 		}
+		bruto := total
 		if d := p.DescuentoCentavos; d != nil {
 			if *d < 0 || *d >= total {
 				return dominio.DatosInvalidos("El descuento tiene que ser menor que el total.")
 			}
 			total -= *d
 		}
-		if err := dominio.ValidarDesglose(total, p.IVACentavos, p.PercepcionesCentavos); err != nil {
+		iva, percepciones, err := dominio.DesgloseConBonificacion(bruto, total, p.IVACentavos, p.PercepcionesCentavos)
+		if err != nil {
 			return err
 		}
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
 			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
 			CreatedAt: ahora, Items: items, Pago: pagoCompra,
-			IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos, DescuentoCentavos: p.DescuentoCentavos,
+			IVACentavos: iva, PercepcionesCentavos: percepciones, DescuentoCentavos: p.DescuentoCentavos,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err

@@ -66,6 +66,20 @@ func (m *manejador) devolucionesPartes(w http.ResponseWriter, r *http.Request) {
 	m.responderDevoluciones(w, r, lista, err)
 }
 
+// devolucionNoSalio pasa una PENDIENTE a «devolver a mano», con PIN del Dueño.
+func (m *manejador) devolucionNoSalio(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PIN registro.Secreto `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la devolución no son válidos."))
+		return
+	}
+	m.operarDevolucionParte(func(ctx context.Context, id int64) (servicio.DevolucionTramo, error) {
+		return m.svc.ParteDevolucionNoSalio(ctx, id, e.PIN)
+	})(w, r)
+}
+
 func (m *manejador) operarDevolucionParte(op func(context.Context, int64) (servicio.DevolucionTramo, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

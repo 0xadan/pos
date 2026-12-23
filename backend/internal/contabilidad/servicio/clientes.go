@@ -375,7 +375,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 			if ok {
 				sinTope := s.receptorCableado() && s.topeReceptor() == 0
-				// Sin receptor en el pedido, el guardado pudo salir de la ficha (ADR 0107).
+				// Sin receptor en el pedido, el guardado pudo salir de la ficha (ADR 0104).
 				if p.Receptor == nil && primero.Movimiento.Receptor != nil && primero.Movimiento.ClienteID == clienteID &&
 					!(s.receptorCableado() && s.exigeReceptor(primero.FacturableCentavos, s.topeReceptor())) {
 					cli, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
@@ -471,7 +471,12 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 					return err
 				}
 			} else if facturablePrevio > 0 {
-				receptor = p.Receptor // ya se validó al abrir la espera: la plata llegó, no se rechaza
+				// Ya se validó al abrir la espera y la plata llegó, no se rechaza; sin uno guardado, el de la ficha.
+				if receptor = p.Receptor; receptor == nil {
+					if receptor, err = s.receptorDeFicha(ctx, tx, cliAntes); err != nil {
+						return err
+					}
+				}
 			}
 		}
 
@@ -810,6 +815,7 @@ func (s *Servicio) aplicarAbono(ctx context.Context, tx db.Ejecutor, deudas []do
 				if im.Facturable {
 					deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
 				}
+				deudas[i].RefacturableCentavos -= im.RefacturadoCentavos
 			}
 		}
 	}
@@ -1091,6 +1097,12 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 						return err
 					}
 				}
+				// Lo que queda a favor y ya había salido en una factura no se factura de nuevo (ADR 0109).
+				if resto := tr.MontoCentavos - max(min(tr.MontoCentavos, libre), 0); ok && resto > 0 {
+					if err := s.repo.AnotarAjusteFacturado(ctx, tx, ajusteID, cargoID, resto, ahora); err != nil {
+						return err
+					}
+				}
 			}
 		default:
 			return dominio.DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")
@@ -1136,6 +1148,7 @@ func (s *Servicio) simular(ctx context.Context, q db.Ejecutor, clienteID int64, 
 					if im.Facturable {
 						deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
 					}
+					deudas[i].RefacturableCentavos -= im.RefacturadoCentavos
 				}
 			}
 		}
@@ -1231,7 +1244,7 @@ func (s *Servicio) AptitudCobroCC(ctx context.Context, clienteID int64, medio st
 	return out, nil
 }
 
-// receptorDelCobro decide a nombre de quién sale la factura de un cobro de cuenta (RN-09, ADR 0107): el receptor
+// receptorDelCobro decide a nombre de quién sale la factura de un cobro de cuenta (RN-09, ADR 0104): el receptor
 // pedido, validado, o el documento de la ficha del cliente. Desde el tope hay que mandarlo. Nunca consulta ARCA.
 func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, cli dominio.Cliente, facturable, tope dinero.Centavos,
 	pedido *dominio.ReceptorCC) (*dominio.ReceptorCC, error) {
