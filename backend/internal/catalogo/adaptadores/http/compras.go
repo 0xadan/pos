@@ -31,6 +31,9 @@ type compraEntrada struct {
 	PedidoID              *int64               `json:"pedido_id"`
 	// Pago es opcional (RF-65, RF-43): {"estado":"PAGADA"} o {"estado":"PENDIENTE","vence":"AAAA-MM-DD"}.
 	Pago *pagoCompraEntrada `json:"pago"`
+	// Opcionales: cuánto del total es IVA y percepciones.
+	IVACentavos          *dinero.Centavos `json:"iva_centavos"`
+	PercepcionesCentavos *dinero.Centavos `json:"percepciones_centavos"`
 }
 
 type pagoCompraEntrada struct {
@@ -80,6 +83,13 @@ type compraSalida struct {
 	Pago              *pagoCompraSalida  `json:"pago"`
 	Anulada           bool               `json:"anulada"`
 	Items             []itemCompraSalida `json:"items,omitempty"`
+	// El desglose es null si la compra se cargó sin él.
+	SubtotalCentavos     *dinero.Centavos `json:"subtotal_centavos"`
+	IVACentavos          *dinero.Centavos `json:"iva_centavos"`
+	PercepcionesCentavos *dinero.Centavos `json:"percepciones_centavos"`
+	UsuarioNombre        string           `json:"usuario_nombre"`
+	AnuladaPor           string           `json:"anulada_por,omitempty"`
+	AnuladaEn            string           `json:"anulada_en,omitempty"`
 }
 
 func salidaCompra(c dominio.Compra) compraSalida {
@@ -87,6 +97,21 @@ func salidaCompra(c dominio.Compra) compraSalida {
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha,
 		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen, ArchivoPath: c.ArchivoPath,
 		PedidoID: c.PedidoID, CreatedAt: fecha(c.CreatedAt), Pago: SalidaPagoCompra(c.Pago), Anulada: c.Anulada,
+		IVACentavos: c.IVACentavos, PercepcionesCentavos: c.PercepcionesCentavos,
+		UsuarioNombre: c.UsuarioNombre, AnuladaPor: c.AnuladaPor,
+	}
+	if c.IVACentavos != nil || c.PercepcionesCentavos != nil {
+		sub := c.TotalCentavos
+		if c.IVACentavos != nil {
+			sub -= *c.IVACentavos
+		}
+		if c.PercepcionesCentavos != nil {
+			sub -= *c.PercepcionesCentavos
+		}
+		out.SubtotalCentavos = &sub
+	}
+	if c.AnuladaEn != nil {
+		out.AnuladaEn = fecha(*c.AnuladaEn)
 	}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, itemCompraSalida(it))
@@ -130,7 +155,7 @@ func (m *manejador) verCompra(w http.ResponseWriter, r *http.Request) {
 // registrarCompra responde 201, o 200 si la clave ya se había usado.
 func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	var e compraEntrada
-	if !leerCompleto(w, r, &e, camposCompra, "pedido_id", "pago") {
+	if !leerCompleto(w, r, &e, camposCompra, "pedido_id", "pago", "iva_centavos", "percepciones_centavos") {
 		return
 	}
 	lineas := make([]dominio.LineaCompra, 0, len(e.Lineas))
@@ -145,6 +170,7 @@ func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 		ClaveSolicitud: e.ClaveSolicitud, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
 		Lineas: lineas, PedidoID: e.PedidoID, Pago: pago,
+		IVACentavos: e.IVACentavos, PercepcionesCentavos: e.PercepcionesCentavos,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

@@ -148,6 +148,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"origen", "TEXT", 1, 0},
 			{"fecha_hora", "TEXT", 1, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"compra_id", "INTEGER", 0, 0},
 		}, true},
 	}
 	for tabla, q := range tablas {

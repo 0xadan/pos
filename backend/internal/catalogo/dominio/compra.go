@@ -63,6 +63,13 @@ type Compra struct {
 	PedidoID  *int64
 	CreatedAt time.Time
 	Items     []ItemCompra
+	// IVACentavos y PercepcionesCentavos van incluidos en el total; nil = sin desglose (T-NUE-35).
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
+	// Solo al leer: quién la cargó y, anulada, quién y cuándo.
+	UsuarioNombre string
+	AnuladaPor    string
+	AnuladaEn     *time.Time
 	// Pago dice cómo se paga la compra (RF-65, RF-43); nil = compra sin el dato. Al leer sale del pago de
 	// la agenda ligado; al insertar solo se mira Estado (PAGADA o PENDIENTE).
 	Pago *PagoCompra
@@ -193,4 +200,19 @@ func TotalCompra(items []ItemCompra) (dinero.Centavos, error) {
 		total += importe
 	}
 	return total, nil
+}
+
+// ValidarDesglose exige que IVA y percepciones no sean negativos ni pasen el total que los incluye.
+func ValidarDesglose(total dinero.Centavos, iva, percepciones *dinero.Centavos) error {
+	resto := total
+	for _, v := range []*dinero.Centavos{iva, percepciones} {
+		if v == nil {
+			continue
+		}
+		if *v < 0 || *v > resto {
+			return DatosInvalidos("El IVA y las percepciones no pueden superar el total.")
+		}
+		resto -= *v
+	}
+	return nil
 }

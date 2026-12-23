@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -455,6 +456,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			ValorNuevoCentavos:    c.Nuevo,
 			Origen:                origen,
 			FechaHora:             ahora,
+			CompraID:              compraDelLote(lote),
 		}); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -749,4 +751,17 @@ func (s *Servicio) CrearProductoConCodigo(ctx context.Context, d DatosProductoRa
 		return ProductoRapido{}, fmt.Errorf("crear producto con código %s: %w", d.Codigo, err)
 	}
 	return res, nil
+}
+
+// compraDelLote es la compra que dio origen a un lote «compra-N» (o «compra-N-anulada»); nil en los demás.
+func compraDelLote(lote string) *int64 {
+	resto, ok := strings.CutPrefix(lote, "compra-")
+	if !ok {
+		return nil
+	}
+	id, err := strconv.ParseInt(strings.TrimSuffix(resto, "-anulada"), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &id
 }

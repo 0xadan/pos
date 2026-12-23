@@ -11,6 +11,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Compras manuales a proveedores (T-PC1-21, RF-65, RF-37, RN-17, RN-21).
@@ -32,6 +33,9 @@ type PedidoCompra struct {
 	PedidoID *int64
 	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato (todo sigue como antes).
 	Pago *PagoDeCompra
+	// IVA y percepciones incluidos en el total, como figuran en la boleta; nil = sin desglose.
+	IVACentavos          *dinero.Centavos
+	PercepcionesCentavos *dinero.Centavos
 }
 
 // PagoDeCompra es cómo se paga la compra al cargarla. Con PENDIENTE hace falta Vence (YYYY-MM-DD) y se anota
@@ -182,10 +186,14 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		if err != nil {
 			return err
 		}
+		if err := dominio.ValidarDesglose(total, p.IVACentavos, p.PercepcionesCentavos); err != nil {
+			return err
+		}
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
 			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
 			CreatedAt: ahora, Items: items, Pago: pagoCompra,
+			IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err

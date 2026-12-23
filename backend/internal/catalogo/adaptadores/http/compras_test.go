@@ -174,3 +174,31 @@ func TestAPI_Compras_SinSesion(t *testing.T) {
 		}
 	}
 }
+
+// RF-65, RF-92, RF-37 (T-NUE-35): IVA y percepciones aparte, quién cargó y anuló, y la compra en el historial.
+func TestAPI_Compra_DesgloseAutorEHistorial(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov, yerba := a.paraComprar()
+	cuerpo := compra("clave-d", prov, "A-0045871", lineaUnidad(yerba, 10000, 25000))
+	cuerpo["iva_centavos"], cuerpo["percepciones_centavos"] = 43000, 3000
+	c := a.pedir("POST", "/api/compras", cuerpo).quiere(t, http.StatusCreated).objeto(t)
+	total := num(t, c, "total_centavos")
+	if num(t, c, "subtotal_centavos") != total-46000 || num(t, c, "iva_centavos") != 43000 || num(t, c, "percepciones_centavos") != 3000 ||
+		c["usuario_nombre"] == "" {
+		t.Fatalf("compra = %v", c)
+	}
+	hist := a.pedir("GET", fmt.Sprintf("/api/productos/%d/historial", yerba), nil).quiere(t, 200).lista(t)
+	u := hist[len(hist)-1]
+	if num(t, u, "compra_id") != id(t, c) || u["compra_numero"] != "A-0045871" || u["proveedor"] == "" || u["usuario"] == "" {
+		t.Errorf("historial = %v", u)
+	}
+	sin := a.pedir("POST", "/api/compras", compra("clave-e", prov, "A-2", lineaUnidad(yerba, 1000, 25000))).quiere(t, 201).objeto(t)
+	if sin["subtotal_centavos"] != nil || sin["iva_centavos"] != nil {
+		t.Errorf("sin desglose = %v", sin)
+	}
+	for _, malo := range [][2]any{{-1, 0}, {25000, 1}} {
+		p := compra("clave-f", prov, "A-3", lineaUnidad(yerba, 1000, 25000))
+		p["iva_centavos"], p["percepciones_centavos"] = malo[0], malo[1]
+		a.pedir("POST", "/api/compras", p).quiereError(t, 400, "datos_invalidos")
+	}
+}

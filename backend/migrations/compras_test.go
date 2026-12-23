@@ -52,7 +52,8 @@ func TestMigracion0011_Esquema(t *testing.T) {
 	}
 	for tabla, cols := range map[string][]string{
 		"compra": {"id", "proveedor_id", "usuario_id", "fecha", "numero_comprobante", "total_centavos",
-			"origen", "archivo_path", "clave_solicitud", "created_at", "pedido_id", "pago_estado"},
+			"origen", "archivo_path", "clave_solicitud", "created_at", "pedido_id", "pago_estado",
+			"iva_centavos", "percepciones_centavos"},
 		"compra_item": {"id", "compra_id", "producto_id", "descripcion", "cantidad_milesimas",
 			"unidades_por_pack", "costo_unitario_centavos", "created_at"},
 	} {

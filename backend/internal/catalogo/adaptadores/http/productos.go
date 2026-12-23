@@ -263,6 +263,11 @@ type historialSalida struct {
 	ValorNuevoCentavos    *int64 `json:"valor_nuevo_centavos"`
 	Origen                string `json:"origen"`
 	FechaHora             string `json:"fecha_hora"`
+	// De dónde salió (una compra) y quién lo cambió.
+	CompraID     *int64  `json:"compra_id"`
+	CompraNumero *string `json:"compra_numero"`
+	Proveedor    string  `json:"proveedor,omitempty"`
+	Usuario      string  `json:"usuario"`
 }
 
 // filtroProductos lee los filtros de la lista (sin la paginación); false si ya respondió 400.
@@ -458,6 +463,10 @@ func (m *manejador) historial(w http.ResponseWriter, r *http.Request) {
 			ValorNuevoCentavos:    plano(h.ValorNuevoCentavos),
 			Origen:                string(h.Origen),
 			FechaHora:             fecha(h.FechaHora),
+			CompraID:              h.CompraID,
+			CompraNumero:          h.CompraNumero,
+			Proveedor:             h.Proveedor,
+			Usuario:               h.Usuario,
 		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)

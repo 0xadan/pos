@@ -448,3 +448,9 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `POST /api/ofertas/sugerencias/aceptar`: cuerpo suma `tipo` (`COMBO` | `CRUZADA`, por defecto `CRUZADA`) y `dias` (el período con que se vio la lista). `COMBO` = precio del conjunto menos `descuento_propuesto_centavos`. Otro tipo: 400.
 - El título del borrador lo escribe la IA si el asistente y la IA están prendidos, hay clave y queda cupo (puede tardar unos segundos); si no, o si falla, «A → B». No hay que hacer nada en la pantalla: viene en `oferta.titulo`.
 - Una idea ya armada como combo o cruzada da `oferta_existente_id` / 409 como antes.
+
+## Compra: impuestos, autor y origen del historial (T-NUE-35, RF-65, RF-92, RF-37). Backend hecho; falta conectar la pantalla
+
+- `POST /api/compras` (Dueño): campos opcionales `iva_centavos` y `percepciones_centavos`, los dos ya incluidos en el total (que sigue saliendo de las líneas). Negativos o que juntos pasen el total: 400 `datos_invalidos` «El IVA y las percepciones no pueden superar el total.». «Otros impuestos» de la boleta va en `percepciones_centavos`.
+- `GET /api/compras`, `GET /api/compras/{id}` y el alta suman `subtotal_centavos`, `iva_centavos`, `percepciones_centavos` (los tres `null` si la compra se cargó sin desglose), `usuario_nombre`, y en las anuladas `anulada_por` y `anulada_en` (UTC).
+- `GET /api/productos/{id}/historial` suma `usuario` (nombre), `compra_id`, `compra_numero` y `proveedor` (`null`/ausente si el cambio no salió de una compra; los cambios anteriores a esta versión tampoco los tienen). `origen` sigue igual (`MANUAL`, `COMPRA`, `BOLETA_IA`, …).
