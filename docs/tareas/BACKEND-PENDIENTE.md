@@ -336,3 +336,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Filas, en orden:** `TRANSFERENCIA`, `QR`, `TARJETA_POINT` («Tarjeta con Point»), `TARJETA_MANUAL` («Tarjeta a mano»), siempre las cuatro aunque estén en cero; `OTRO` («Otros ingresos») solo si hubo ingresos de Mercado Pago sin venta que no son transferencias.
 - **Qué cuenta:** `cobrado` suma lo mismo que `cobrado_digital_centavos` de los CUIT (pagos menos devoluciones, más cobros sin venta que no sean «No es venta»). `cobros` es la cantidad de cobros (una devolución no cuenta). `facturado` es la parte de `facturado_centavos` de los CUIT de ese medio: comprobantes con CAE y fecha del mes, menos las Notas de Crédito; no incluye las «C» de efectivo o fiado.
 - **Sin facturar:** la pantalla lo calcula (`cobrado − facturado`). Puede dar negativo: una factura con fecha de este mes de un cobro del mes anterior, o una devolución sin Nota de Crédito todavía.
+
+## N11 · Cuánto subió el costo en «Precios sin cambiar» (T-NUE-10)
+- **Backend hecho; falta conectar la pantalla** (RF-45). Solo lectura, solo el Dueño (RN-24; al Cajero, 403 como hoy).
+- **Contrato:** cada producto de `GET /api/productos/desactualizados` suma `"costo_variacion_pb": 1200 | 0 | -500 | null`. Sin cambios de ruta, parámetros ni errores.
+- **Cálculo:** costo de hoy contra el que tenía cuando se cambió el precio por última vez, en puntos básicos sobre ese costo, truncado hacia cero.
+- **`null` («Sin compras»):** el producto (o su grupo de precio) no tiene ninguna compra sin anular, o falta alguno de los dos costos. `0` es «Igual»; negativo, bajó.

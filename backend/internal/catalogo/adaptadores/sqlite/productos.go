@@ -640,7 +640,12 @@ const condicionDesactualizados = `FROM producto p
 // actualizó antes de desde: el más viejo primero (RF-45).
 func (*Repositorio) ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]servicio.ProductoDesactualizado, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.nombre, p.marca, p.referencia, p.tipo, p.categoria_id, c.nombre, r.nombre,
-		p.precio_venta_centavos, p.precio_kg_centavos, p.precio_actualizado_en `+condicionDesactualizados+`
+		p.precio_venta_centavos, p.precio_kg_centavos, p.precio_actualizado_en, p.costo_centavos,
+		COALESCE((SELECT h.valor_anterior_centavos FROM historial_precio h WHERE h.producto_id = p.id AND h.campo = 'COSTO'
+			AND h.fecha_hora > p.precio_actualizado_en ORDER BY h.id LIMIT 1), p.costo_centavos),
+		EXISTS (SELECT 1 FROM producto x JOIN compra_item ci ON ci.producto_id = x.id
+			WHERE (x.id = p.id OR x.grupo_precio_id = p.grupo_precio_id)
+			AND NOT EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = ci.compra_id)) `+condicionDesactualizados+`
 		ORDER BY p.precio_actualizado_en, p.id LIMIT ? OFFSET ?`, db.Fecha(desde), limite, offset)
 	if err != nil {
 		return nil, fmt.Errorf("listar desactualizados: %w", err)
@@ -653,15 +658,19 @@ func (*Repositorio) ListarDesactualizados(ctx context.Context, q db.Ejecutor, de
 			marca, ref    sql.NullString
 			tipo, actualz string
 			precio, kg    sql.NullInt64
+
+			costo, costoEntonces int64
+			conCompras           bool
 		)
 		if err := filas.Scan(&d.ProductoID, &d.Nombre, &marca, &ref, &tipo, &d.CategoriaID, &d.CategoriaNombre,
-			&d.RubroNombre, &precio, &kg, &actualz); err != nil {
+			&d.RubroNombre, &precio, &kg, &actualz, &costo, &costoEntonces, &conCompras); err != nil {
 			return nil, fmt.Errorf("leer desactualizado: %w", err)
 		}
 		d.Marca, d.Referencia = textoNulo(marca), textoNulo(ref)
 		d.Tipo = dominio.Tipo(tipo)
 		d.PrecioVentaCentavos = enteroNulo[dinero.Centavos](precio)
 		d.PrecioKgCentavos = enteroNulo[dinero.Centavos](kg)
+		d.CostoVariacionPB = dominio.VariacionDeCosto(dinero.Centavos(costoEntonces), dinero.Centavos(costo), conCompras)
 		if d.PrecioActualizadoEn, err = db.LeerFecha(actualz); err != nil {
 			return nil, err
 		}

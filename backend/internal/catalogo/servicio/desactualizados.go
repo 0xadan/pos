@@ -39,6 +39,8 @@ type ProductoDesactualizado struct {
 	PrecioKgCentavos    *dinero.Centavos
 	PrecioActualizadoEn time.Time
 	DiasSinCambio       int
+	// CostoVariacionPB: cuánto subió el costo desde el último cambio de precio; nil sin compras.
+	CostoVariacionPB *dinero.PuntosBasicos
 }
 
 // ListaDesactualizados es la respuesta de PreciosDesactualizados. Total ignora desde y limite.
