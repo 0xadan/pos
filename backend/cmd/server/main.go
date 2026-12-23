@@ -565,6 +565,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConCancelarEspera(svcPOS.CancelarEsperaPorCierre) // T-NUE-20: el Cierre Z cancela los tickets en espera
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
 	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
 	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })
@@ -607,6 +609,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Informe de ventas impreso a pedido (T-DIS-04, RF-64): misma impresora y ancho que las etiquetas.
 	svcPOS.FijarImpresoraInforme(posimp.NuevoInforme(impEtiquetas))
 	svcContabilidad.FijarImpresoraDeudores(contimp.NuevaDeudores(impEtiquetas))
+	svcContabilidad.ConImpresoraMermas(contimp.NuevasMermas(impEtiquetas))
 	// Carteles de ofertas como imagen (T-PC6-18, RF-16, ADR 0068): cola propia, una copia por Enviar, misma impresora.
 	svcOfertas.ConCarteles(ofertassqlite.NuevoRepositorio(base), ofertasimp.NuevoCarteles(impEtiquetas))
 	svcOfertas.ConModelosCartel(ofertascatalogo.Nuevo(svcCatalogo)) // T-DIS-14: modelos de cartel del Dueño (ADR 0078)
@@ -657,6 +660,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	recuperador := nuevoRecuperador(cfg, ini, svcBackups, modoARCA, logger, detener)
 	defer recuperador.descartar()
 	sisDiag, rutasDiag := rutasDiagnostico(cfg)
+	svcContabilidad.ConImpresora(impresoraSalud{sis: sisDiag, ruta: cfg.Impresora}) // T-NUE-22
 	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))

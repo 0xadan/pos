@@ -9,18 +9,18 @@ import (
 	hwdom "pos/backend/internal/hardware/dominio"
 )
 
-// Imprimidor es lo que usa el adaptador de hardware/servicio (*servicio.ImpresoraEtiquetas).
-type Imprimidor interface {
+// ImprimidorDeudores es lo que usa el adaptador de hardware/servicio (*servicio.ImpresoraEtiquetas).
+type ImprimidorDeudores interface {
 	ImprimirDeudores(ctx context.Context, d hwdom.DatosDeudores) error
 }
 
 // Deudores cumple servicio.ImpresoraDeudores.
-type Deudores struct{ imp Imprimidor }
+type Deudores struct{ imp ImprimidorDeudores }
 
 var _ servicio.ImpresoraDeudores = (*Deudores)(nil)
 
 // NuevaDeudores arma el adaptador.
-func NuevaDeudores(imp Imprimidor) *Deudores { return &Deudores{imp: imp} }
+func NuevaDeudores(imp ImprimidorDeudores) *Deudores { return &Deudores{imp: imp} }
 
 // ImprimirDeudores traduce la lista y la manda.
 func (a *Deudores) ImprimirDeudores(ctx context.Context, l servicio.ListaDeudores) error {

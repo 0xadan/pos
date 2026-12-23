@@ -17,13 +17,16 @@ func (*Repositorio) ProductoParaMerma(ctx context.Context, q db.Ejecutor, id int
 		p     dominio.ProductoMerma
 		activ int
 		real  int
+		marca int
 	)
-	err := q.QueryRowContext(ctx, `SELECT id, nombre, tipo, activo, costo_centavos, costo_real FROM producto WHERE id = ?`, id).
-		Scan(&p.ID, &p.Nombre, &p.Tipo, &activ, &p.Costo, &real)
+	err := q.QueryRowContext(ctx, `SELECT p.id, p.nombre, p.tipo, p.activo, p.costo_centavos, p.costo_real,
+		p.controla_stock = 1 OR c.controla_stock = 1, p.stock_milesimas
+		FROM producto p JOIN categoria c ON c.id = p.categoria_id WHERE p.id = ?`, id).
+		Scan(&p.ID, &p.Nombre, &p.Tipo, &activ, &p.Costo, &real, &marca, &p.Stock)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, dominio.ErrProductoNoExiste
 	}
-	p.Activo, p.CostoReal = activ == 1, real == 1
+	p.Activo, p.CostoReal, p.ControlaStock = activ == 1, real == 1, marca == 1
 	return p, err
 }
 

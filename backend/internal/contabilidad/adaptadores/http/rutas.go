@@ -33,6 +33,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/turno/apertura", m.abrirTurno)
 		mux.HandleFunc("GET /api/caja/turno/mas-usados", m.masUsados)
 		mux.HandleFunc("GET /api/caja/turno/efectivo-esperado", m.efectivoEsperado)
+		mux.HandleFunc("POST /api/caja/turno/efectivo-en-cajon", m.efectivoEnCajon)
 		mux.HandleFunc("POST /api/caja/movimientos", m.registrarMovimiento)
 		mux.HandleFunc("POST /api/caja/turno/cierre-x", m.cierreX)
 		mux.HandleFunc("POST /api/caja/turno/cierre-z/previa", m.previaZ)
@@ -46,6 +47,9 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/notas-turno/{id}/hecha", m.marcarNotaHecha)
 		mux.HandleFunc("POST /api/mermas", m.registrarMerma)
 		mux.HandleFunc("GET /api/mermas", m.listarMermas)
+		mux.HandleFunc("GET /api/mermas.csv", m.mermasCSV)
+		mux.HandleFunc("GET /api/mermas/vista-previa", m.vistaPreviaMerma)
+		mux.HandleFunc("POST /api/mermas/imprimir", m.imprimirMermas)
 		mux.HandleFunc("GET /api/configuracion/fiado/limite", m.verLimiteDefecto)
 		mux.HandleFunc("PUT /api/configuracion/fiado/limite", m.fijarLimiteDefecto)
 		mux.HandleFunc("GET /api/clientes", m.listarClientes)
@@ -75,6 +79,23 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 // y el detalle solo en el registro.
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
 	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
+	if t, ok := errors.AsType[*dominio.TicketEnCurso](err); ok {
+		tickets := make([]map[string]any, 0, len(t.Tickets))
+		for _, a := range t.Tickets {
+			tickets = append(tickets, map[string]any{"numero_ticket": a.NumeroTicket, "productos": a.Productos})
+		}
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrTicketEnCurso.Codigo, "mensaje": dominio.ErrTicketEnCurso.Mensaje, "tickets": tickets,
+		}})
+		return
+	}
+	if c, ok := errors.AsType[*dominio.EsperadoCambio](err); ok {
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrEsperadoCambio.Codigo, "mensaje": dominio.ErrEsperadoCambio.Mensaje,
+			"cambio_centavos": int64(c.CambioCentavos),
+		}})
 		return
 	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {

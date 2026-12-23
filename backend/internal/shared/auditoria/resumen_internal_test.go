@@ -1,0 +1,36 @@
+package auditoria
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+// RF-46: la frase de cada acción sale del detalle.
+func TestFrase(t *testing.T) {
+	casos := []struct {
+		accion, detalle, nombre string
+		numero                  int64
+		quiero                  string
+	}{
+		{"CIERRE_Z", `{"diferencia_centavos":-200000}`, "", 0, "Faltaron $2.000"},
+		{"CIERRE_Z", `{"diferencia_centavos":0}`, "", 0, "Sin diferencia"},
+		{"TURNO_ABIERTO", `{"fondo_fijo_centavos":2000000}`, "", 0, "Con $20.000"},
+		{"DESCUENTO_MANUAL", `{"modo":"PORCENTAJE","valor":1000}`, "Descuento", 1266, "10 % a la venta 1.266"},
+		{"DEVOLUCION_REGISTRADA", `{"monto_centavos":150000,"motivo":"x"}`, "", 1170, "Venta 1.170 · $1.500"},
+		{"FIADO_SOBRE_LIMITE", `{"monto_fiado_centavos":620000}`, "Jorge Ramírez", 3, "Jorge Ramírez · $6.200"},
+		{"LIMITE_FIADO_CAMBIADO", `{"anterior_centavos":4000000,"nuevo_centavos":6000000}`, "Marta Giménez", 0, "Marta Giménez · $40.000 → $60.000"},
+		{"COMPROBANTE_REENVIADO", `{"motivo":"Faltaba un dígito del DNI"}`, "", 1281, "Venta 1.281 · «Faltaba un dígito del DNI»"},
+		{"PAGO_QR_SIN_VENTA", `{"motivo":"monto_distinto"}`, "", 0, ""},
+		{"PIN_RECHAZADO", `{"motivo":"incorrecto"}`, "", 0, ""},
+		{"CAJON_ABIERTO", `{"origen":"caja"}`, "", 0, ""},
+	}
+	for _, c := range casos {
+		d := detalleResumen{}
+		if err := json.Unmarshal([]byte(c.detalle), &d); err != nil {
+			t.Fatal(err)
+		}
+		if got := frase(c.accion, d, c.nombre, c.numero); got != c.quiero {
+			t.Errorf("%s %s = %q; quiero %q", c.accion, c.detalle, got, c.quiero)
+		}
+	}
+}

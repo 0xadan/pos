@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
@@ -63,7 +64,18 @@ func (m *manejador) preciosDesactualizados(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	l, err := m.svc.PreciosDesactualizados(r.Context(), desde, limite)
+	// Sin «dias» (0) vale el plazo configurado.
+	dias, ok := enteroQuery(w, r, "dias", 0, 1, servicio.MaxDiasDesactualizado)
+	if !ok {
+		return
+	}
+	var l servicio.ListaDesactualizados
+	var err error
+	if dias == 0 {
+		l, err = m.svc.PreciosDesactualizados(r.Context(), desde, limite)
+	} else {
+		l, err = m.svc.PreciosDesactualizadosEn(r.Context(), dias, desde, limite)
+	}
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

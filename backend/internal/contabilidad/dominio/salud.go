@@ -17,13 +17,17 @@ const (
 	NivelAdvertencia = "advertencia"
 	NivelGrave       = "grave"
 
-	CodigoBackupNoSubido       = "BACKUP_NO_SUBIDO"
-	CodigoBackupNoCreado       = "BACKUP_NO_CREADO"
-	CodigoDiscoCasiLleno       = "DISCO_CASI_LLENO"
-	CodigoCertificadoPorVencer = "CERTIFICADO_POR_VENCER"
-	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
-	CodigoPendienteCAE         = "PENDIENTE_CAE"
-	CodigoRestauracionPrueba   = "RESTAURACION_SIN_PROBAR"
+	CodigoBackupNoSubido        = "BACKUP_NO_SUBIDO"
+	CodigoBackupNoCreado        = "BACKUP_NO_CREADO"
+	CodigoDiscoCasiLleno        = "DISCO_CASI_LLENO"
+	CodigoCertificadoPorVencer  = "CERTIFICADO_POR_VENCER"
+	CodigoCertificadoVencido    = "CERTIFICADO_VENCIDO"
+	CodigoPendienteCAE          = "PENDIENTE_CAE"
+	CodigoRestauracionPrueba    = "RESTAURACION_SIN_PROBAR"
+	CodigoImpresoraSinRespuesta = "IMPRESORA_SIN_RESPUESTA"
+	CodigoTopeAnualAlto         = "TOPE_ANUAL_ALTO"
+	CodigoFacturaRechazada      = "FACTURA_RECHAZADA"
+	CodigoDeudaVencida          = "DEUDA_VENCIDA"
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
@@ -225,6 +229,53 @@ func AvisoPendienteCAE(cantidad int) *Aviso {
 	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
 }
 
+// AvisoImpresora avisa que la PC no puede usar la impresora.
+func AvisoImpresora(falla bool) *Aviso {
+	if !falla {
+		return nil
+	}
+	return &Aviso{CodigoImpresoraSinRespuesta, NivelGrave, "La impresora no responde.", map[string]any{}}
+}
+
+// AvisoTope avisa cuando un CUIT está cerca de su tope anual (RN-02); nivel es el semáforo de fiscal.
+func AvisoTope(t TopeCUIT) *Aviso {
+	if t.PorcentajePB == nil {
+		return nil
+	}
+	datos := map[string]any{"cuit": t.CUIT, "porcentaje_pb": *t.PorcentajePB, "nivel": t.Nivel}
+	switch t.Nivel {
+	case "amarilla", "roja":
+		return &Aviso{CodigoTopeAnualAlto, NivelAdvertencia,
+			fmt.Sprintf("%s va por el %s del tope anual.", t.RazonSocial, PorcentajeTexto(*t.PorcentajePB)), datos}
+	case "superado":
+		return &Aviso{CodigoTopeAnualAlto, NivelGrave, fmt.Sprintf("%s pasó el tope anual.", t.RazonSocial), datos}
+	}
+	return nil
+}
+
+// FacturaRechazada es un comprobante que ARCA rechazó y sigue sin resolver.
+type FacturaRechazada struct {
+	VentaID       int64 // 0 si no es de una venta
+	NumeroTicket  int64 // 0 si no es de una venta
+	MontoCentavos int64
+}
+
+// AvisoFacturasRechazadas resume las facturas rechazadas por ARCA.
+func AvisoFacturasRechazadas(l []FacturaRechazada) *Aviso {
+	if len(l) == 0 {
+		return nil
+	}
+	texto := fmt.Sprintf("%d facturas rechazadas por ARCA.", len(l))
+	if len(l) == 1 {
+		texto = "1 factura rechazada por ARCA."
+	}
+	detalle := make([]map[string]any, 0, len(l))
+	for _, f := range l {
+		detalle = append(detalle, map[string]any{"venta_id": f.VentaID, "numero_ticket": f.NumeroTicket, "monto_centavos": f.MontoCentavos})
+	}
+	return &Aviso{CodigoFacturaRechazada, NivelGrave, texto, map[string]any{"cantidad": len(l), "facturas": detalle}}
+}
+
 // ConfigSalud es config/salud.json.
 type ConfigSalud struct {
 	DiscoLibreMinPB int
@@ -271,6 +322,7 @@ type TopeCUIT struct {
 	CUIT         string
 	RazonSocial  string
 	PorcentajePB *int
+	Nivel        string // semáforo de fiscal (RN-02): normal, amarilla, roja, superado o sin_tope
 }
 
 // BackupResumen es el estado del backup del turno en el resumen.

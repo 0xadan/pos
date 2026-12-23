@@ -12,6 +12,9 @@ import (
 // diasDesactualizadoPorDefecto es X si nadie lo fijó (features.json).
 const diasDesactualizadoPorDefecto = 30
 
+// MaxDiasDesactualizado es el plazo más largo que se puede pedir.
+const MaxDiasDesactualizado = 3650
+
 // FijarDiasPrecioDesactualizado fija de dónde se lee X (precio_desactualizado_dias).
 // Se consulta en cada pedido: el cambio aplica al instante (RF-45).
 func (s *Servicio) FijarDiasPrecioDesactualizado(f func() int) { s.diasDesact = f }
@@ -52,13 +55,17 @@ type ListaDesactualizados struct {
 }
 
 // PreciosDesactualizados lista los productos activos vendibles cuyo precio no
-// cambia hace más de X días, el más viejo primero (RF-45).
+// cambia hace más de X días, el más viejo primero (RF-45). X es el configurado.
 func (s *Servicio) PreciosDesactualizados(ctx context.Context, desde, limite int) (ListaDesactualizados, error) {
-	if desde < 0 || limite < 1 {
+	return s.PreciosDesactualizadosEn(ctx, s.diasPrecioDesactualizado(), desde, limite)
+}
+
+// PreciosDesactualizadosEn es la misma lista con un plazo elegido para esta consulta; no cambia la configuración.
+func (s *Servicio) PreciosDesactualizadosEn(ctx context.Context, dias, desde, limite int) (ListaDesactualizados, error) {
+	if dias < 1 || dias > MaxDiasDesactualizado || desde < 0 || limite < 1 {
 		return ListaDesactualizados{}, dominio.DatosInvalidos("Ese número no es válido.")
 	}
 	ahora := s.ahora()
-	dias := s.diasPrecioDesactualizado()
 	corte := dominio.DesdeParaDesactualizado(ahora, dias)
 	l := ListaDesactualizados{Dias: dias, ActualizadoAntesDe: corte}
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {

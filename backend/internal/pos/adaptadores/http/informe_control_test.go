@@ -53,7 +53,7 @@ func TestHTTPInformeControl_JSONyCSV_RF76(t *testing.T) {
 		t.Fatalf("informe = %s", b)
 	}
 	ult := inf.Eventos[3]
-	if ult.Tipo != "ANULACION" || ult.Motivo != "=1+1; \"feo\"" || ult.Usuario == "" || ult.Autorizante == "" ||
+	if ult.Tipo != "ANULACION" || ult.Motivo != "Venta 1 · «=1+1; \"feo\"»" || ult.Usuario == "" || ult.Autorizante == "" ||
 		ult.Monto != 100_000 || len(ult.FechaHora) < 25 || ult.FechaHora[len(ult.FechaHora)-6:] != "-03:00" {
 		t.Fatalf("anulación = %+v", ult)
 	}
@@ -62,7 +62,7 @@ func TestHTTPInformeControl_JSONyCSV_RF76(t *testing.T) {
 	if len(filas) != 5 || filas[0][0] != "Fecha" || len(filas[0]) != 8 {
 		t.Fatalf("csv = %q", filas)
 	}
-	if filas[1][1] != "Cajón sin venta" || filas[4][1] != "Anulación" || filas[4][4] != "'=1+1; \"feo\"" || filas[4][7] != "1000,00" {
+	if filas[1][1] != "Cajón sin venta" || filas[4][1] != "Anulación" || filas[4][4] != "Venta 1 · «=1+1; \"feo\"»" || filas[4][7] != "1000,00" {
 		t.Fatalf("csv = %q", filas)
 	}
 

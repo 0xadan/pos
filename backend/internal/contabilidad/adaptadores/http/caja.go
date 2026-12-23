@@ -48,6 +48,15 @@ type medioSalida struct {
 	MontoCentavos int64  `json:"monto_centavos"`
 }
 
+type ventasDetalleSalida struct {
+	Medio          string   `json:"medio"`
+	CuentaCobroID  *int64   `json:"cuenta_cobro_id"`
+	CuentaNombre   *string  `json:"cuenta_nombre"`
+	CantidadVentas int      `json:"cantidad_ventas"`
+	MontoCentavos  int64    `json:"monto_centavos"`
+	Lotes          []string `json:"lotes"`
+}
+
 type ventasCuentaSalida struct {
 	CuentaCobroID int64  `json:"cuenta_cobro_id"`
 	CuentaNombre  string `json:"cuenta_nombre"`
@@ -64,22 +73,23 @@ type loteTarjetaSalida struct {
 
 // resumenSalida es el resumen del turno, sin esperado ni diferencia.
 type resumenSalida struct {
-	TurnoID                      int64                `json:"turno_id"`
-	Apertura                     string               `json:"apertura"`
-	Hasta                        string               `json:"hasta"`
-	Operador                     string               `json:"operador"`
-	CantidadVentas               int                  `json:"cantidad_ventas"`
-	FondoFijoCentavos            int64                `json:"fondo_fijo_centavos"`
-	VentasPorMedio               []medioSalida        `json:"ventas_por_medio"`
-	VentasPorCuenta              []ventasCuentaSalida `json:"ventas_por_cuenta"`
-	LotesTarjeta                 []loteTarjetaSalida  `json:"lotes_tarjeta"`
-	CobrosCCEfectivoCentavos     int64                `json:"cobros_cc_efectivo_centavos"`
-	IngresosCentavos             int64                `json:"ingresos_centavos"`
-	RetirosCentavos              int64                `json:"retiros_centavos"`
-	PagosProveedorCentavos       int64                `json:"pagos_proveedor_centavos"`
-	GastosCentavos               int64                `json:"gastos_centavos"`
-	DevolucionesEfectivoCentavos int64                `json:"devoluciones_efectivo_centavos"`
-	Movimientos                  []movimientoSalida   `json:"movimientos"`
+	TurnoID                      int64                 `json:"turno_id"`
+	Apertura                     string                `json:"apertura"`
+	Hasta                        string                `json:"hasta"`
+	Operador                     string                `json:"operador"`
+	CantidadVentas               int                   `json:"cantidad_ventas"`
+	FondoFijoCentavos            int64                 `json:"fondo_fijo_centavos"`
+	VentasPorMedio               []medioSalida         `json:"ventas_por_medio"`
+	VentasPorCuenta              []ventasCuentaSalida  `json:"ventas_por_cuenta"`
+	VentasDetalle                []ventasDetalleSalida `json:"ventas_detalle"`
+	LotesTarjeta                 []loteTarjetaSalida   `json:"lotes_tarjeta"`
+	CobrosCCEfectivoCentavos     int64                 `json:"cobros_cc_efectivo_centavos"`
+	IngresosCentavos             int64                 `json:"ingresos_centavos"`
+	RetirosCentavos              int64                 `json:"retiros_centavos"`
+	PagosProveedorCentavos       int64                 `json:"pagos_proveedor_centavos"`
+	GastosCentavos               int64                 `json:"gastos_centavos"`
+	DevolucionesEfectivoCentavos int64                 `json:"devoluciones_efectivo_centavos"`
+	Movimientos                  []movimientoSalida    `json:"movimientos"`
 }
 
 func salidaResumen(r dominio.ResumenTurno) resumenSalida {
@@ -90,6 +100,7 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 		VentasPorMedio:               make([]medioSalida, 0, len(r.VentasPorMedio)),
 		VentasPorCuenta:              make([]ventasCuentaSalida, 0, len(r.VentasPorCuenta)),
 		LotesTarjeta:                 make([]loteTarjetaSalida, 0, len(r.LotesTarjeta)),
+		VentasDetalle:                make([]ventasDetalleSalida, 0, len(r.VentasDetalle)),
 		CobrosCCEfectivoCentavos:     int64(c.CobrosCCEfectivoCentavos),
 		IngresosCentavos:             int64(c.IngresosCentavos),
 		RetirosCentavos:              int64(c.RetirosCentavos),
@@ -100,6 +111,14 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 	}
 	for _, v := range r.VentasPorMedio {
 		out.VentasPorMedio = append(out.VentasPorMedio, medioSalida{Medio: v.Medio, MontoCentavos: int64(v.MontoCentavos)})
+	}
+	for _, v := range r.VentasDetalle {
+		f := ventasDetalleSalida{Medio: v.Medio, CuentaCobroID: v.CuentaCobroID, CantidadVentas: v.CantidadVentas,
+			MontoCentavos: int64(v.MontoCentavos), Lotes: v.Lotes}
+		if v.CuentaCobroID != nil {
+			f.CuentaNombre = &v.CuentaNombre
+		}
+		out.VentasDetalle = append(out.VentasDetalle, f)
 	}
 	for _, vc := range r.VentasPorCuenta {
 		out.VentasPorCuenta = append(out.VentasPorCuenta, ventasCuentaSalida{
@@ -166,6 +185,7 @@ func (m *manejador) cierreX(w http.ResponseWriter, r *http.Request) {
 type previaEntrada struct {
 	ContadoEfectivoCentavos *int64                  `json:"contado_efectivo_centavos"`
 	Detalle                 []dominio.RenglonConteo `json:"detalle"`
+	Anotar                  bool                    `json:"anotar"` // «Declarar»: deja registrado lo contado
 }
 
 type previaSalida struct {
@@ -173,6 +193,7 @@ type previaSalida struct {
 	EsperadoEfectivoCentavos int64         `json:"esperado_efectivo_centavos"`
 	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
+	TicketsEnEspera          int           `json:"tickets_en_espera"`
 	Avisos                   []avisoSalida `json:"avisos"`
 }
 
@@ -186,7 +207,14 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	p, err := m.svc.PreviaZ(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos))
+	contado := dinero.Centavos(*e.ContadoEfectivoCentavos)
+	var p dominio.PreviaCierre
+	var err error
+	if e.Anotar {
+		p, err = m.svc.DeclararArqueo(r.Context(), contado, e.Detalle)
+	} else {
+		p, err = m.svc.PreviaZ(r.Context(), contado)
+	}
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -194,7 +222,7 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
 		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
 		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
-		Avisos: salidaAvisos(p.Avisos),
+		TicketsEnEspera: p.TicketsEnEspera, Avisos: salidaAvisos(p.Avisos),
 	})
 }
 
@@ -223,6 +251,7 @@ type cierreZEntrada struct {
 	Detalle                 []dominio.RenglonConteo  `json:"detalle"` // billete por billete, opcional
 	// FraseBackup se acepta y se ignora (H12 de PC-6, RNF-04): la frase solo se carga con PIN en /api/backups/frase.
 	FraseBackup string `json:"frase_backup"`
+	Nota        string `json:"nota"`
 }
 
 type cierreZSalida struct {
@@ -233,6 +262,8 @@ type cierreZSalida struct {
 	DiferenciaCentavos       int64                    `json:"diferencia_centavos"`
 	Cierre                   string                   `json:"cierre"`
 	TicketsEnEspera          int                      `json:"tickets_en_espera"`
+	TicketsCancelados        int                      `json:"tickets_cancelados"`
+	Nota                     string                   `json:"nota"`
 	LotesPendientes          int                      `json:"lotes_pendientes"`
 	LotesConDiferencia       int                      `json:"lotes_con_diferencia"`
 	ConciliacionesLote       []conciliacionLoteSalida `json:"conciliaciones_lote"`
@@ -268,8 +299,8 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 			Conciliado:        d.Conciliado,
 		})
 	}
-	z, err := m.svc.CerrarZConConteo(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
-		decls, e.Detalle, "")
+	z, err := m.svc.CerrarZConNota(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
+		decls, e.Detalle, e.Nota, "")
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -300,6 +331,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		TurnoID: z.Resumen.TurnoID, Resumen: salidaResumen(z.Resumen),
 		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
+		TicketsCancelados: z.TicketsCancelados, Nota: z.Nota,
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
 		Avisos: salidaAvisos(z.Avisos), Detalle: conteoSalida(e.Detalle),
 		Backup: backupZSalida{Estado: z.Backup.Estado, Texto: z.Backup.Texto, FraseIgnorada: z.FraseIgnorada},
@@ -311,6 +343,13 @@ type cierreSalida struct {
 	Apertura           string `json:"apertura"`
 	Cierre             string `json:"cierre"`
 	DiferenciaCentavos int64  `json:"diferencia_centavos"`
+	AbiertoPor         string `json:"abierto_por"`
+	CerradoPor         string `json:"cerrado_por"`
+	// ContadoEfectivoCentavos es lo que quedó en el cajón al cerrar.
+	ContadoEfectivoCentavos int64  `json:"contado_efectivo_centavos"`
+	VendidoCentavos         int64  `json:"vendido_centavos"`
+	CantidadVentas          int    `json:"cantidad_ventas"`
+	Nota                    string `json:"nota"`
 	// Detalle es el conteo billete por billete; null si no se cargó.
 	Detalle []dominio.RenglonConteo `json:"detalle"`
 }
@@ -341,7 +380,8 @@ func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
 	out := make([]cierreSalida, 0, len(l))
 	for _, c := range l {
 		out = append(out, cierreSalida{TurnoID: c.TurnoID, Apertura: db.Fecha(c.Apertura), Cierre: db.Fecha(c.Cierre),
-			DiferenciaCentavos: int64(c.DiferenciaCentavos), Detalle: c.Conteo})
+			DiferenciaCentavos: int64(c.DiferenciaCentavos), AbiertoPor: c.Operador, CerradoPor: c.CerradoPor,
+			ContadoEfectivoCentavos: int64(c.ContadoCentavos), VendidoCentavos: int64(c.VendidoCentavos), CantidadVentas: c.CantidadVentas, Nota: c.Nota, Detalle: c.Conteo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

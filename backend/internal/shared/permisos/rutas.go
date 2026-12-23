@@ -3,6 +3,8 @@ package permisos
 // Vedadas son los patrones exactos del mux que el Cajero no puede usar (plan T-PC4-02,
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
+	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
+	"GET /api/caja/turno/efectivo-esperado":                  true, // RF-20: el arqueo es ciego para el Cajero
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
 	"POST /api/etiquetas/modelos":                            true,
 	"POST /api/etiquetas/modelos/{id}/predeterminado":        true,
@@ -37,8 +39,6 @@ var Vedadas = map[string]bool{
 	"POST /api/sinonimos/{id}/activar":                       true,
 	"POST /api/sinonimos/{id}/desactivar":                    true,
 	"GET /api/cuits":                                         true,
-	"POST /api/mermas":                                       true,
-	"GET /api/mermas":                                        true,
 	"POST /api/cuits":                                        true,
 	"PUT /api/cuits/{cuit}":                                  true,
 	"POST /api/cuits/{cuit}/baja":                            true,
@@ -59,6 +59,12 @@ var Vedadas = map[string]bool{
 	"GET /api/auditoria":                                     true,
 	"GET /api/auditoria/filtros":                             true,
 	"GET /api/informes/control.csv":                          true,
+	"POST /api/informes/control/imprimir":                    true,
+	"GET /api/informes/rentabilidad.csv":                     true,
+	"POST /api/informes/rentabilidad/imprimir":               true,
+	"GET /api/mermas.csv":                                    true,
+	"POST /api/mermas/imprimir":                              true,
+	"GET /api/auditoria.csv":                                 true,
 	"GET /api/compras":                                       true,
 	"GET /api/compras/{id}":                                  true,
 	"POST /api/compras/{id}/aplicar-precios":                 true,
@@ -176,11 +182,14 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	// Mermas (RF-51): el Cajero registra y ve las bajas; los costos los omite el manejador (RN-24).
+	"POST /api/mermas":                                    true,
+	"GET /api/mermas":                                     true,
+	"GET /api/mermas/vista-previa":                        true,
 	"GET /api/etiquetas/modelos":                          true, // RF-15, T-PC6-21: el Cajero ve e imprime con modelos (D4)
 	"GET /api/etiquetas/modelos/{id}":                     true,
 	"GET /api/etiquetas/datos":                            true,
 	"POST /api/etiquetas/imprimir-modelo":                 true,
-	"GET /api/caja/cierres/{id}/resumen-diario":           true,
 	"GET /api/salud/avisos":                               true,
 	"GET /api/notas-turno":                                true,
 	"GET /api/visor/ticket":                               true,
@@ -208,6 +217,7 @@ var Permitidas = map[string]bool{
 	"GET /api/caja/features":                              true,
 	"POST /api/caja/movimientos":                          true,
 	"GET /api/caja/panel":                                 true,
+	"GET /api/caja/recargos-cuotas":                       true, // RF-53: la caja ve el recargo que fijó el Dueño
 	"POST /api/caja/senas-envases/devolucion":             true,
 	"GET /api/caja/teclado":                               true,
 	"GET /api/caja/ticket":                                true,
@@ -215,6 +225,10 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/ticket/ajustes/previa":                true,
 	"GET /api/caja/ticket/aptitud-cobro":                  true,
 	"POST /api/caja/ticket/cancelar":                      true,
+	"POST /api/caja/ticket/cobro-partes/devolver":         true, // RN-21: pide el PIN del Dueño
+	"GET /api/caja/devoluciones-tramo":                    true,
+	"POST /api/caja/devoluciones-tramo/{id}/reintentar":   true,
+	"POST /api/caja/devoluciones-tramo/{id}/hecha":        true,
 	"POST /api/caja/ticket/cliente":                       true,
 	"POST /api/caja/ticket/cobrar":                        true,
 	"POST /api/caja/ticket/cobro-point":                   true,
@@ -242,7 +256,7 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/turno/cierre-x":                       true,
 	"POST /api/caja/turno/cierre-z":                       true,
 	"POST /api/caja/turno/cierre-z/previa":                true,
-	"GET /api/caja/turno/efectivo-esperado":               true,
+	"POST /api/caja/turno/efectivo-en-cajon":              true, // con PIN del Dueño (T-NUE-21)
 	"GET /api/caja/turno/mas-usados":                      true,
 	"POST /api/catalogo/categorizacion/aplicar":           true,
 	"GET /api/catalogo/ean/{codigo}":                      true,

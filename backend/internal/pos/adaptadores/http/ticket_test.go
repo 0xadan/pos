@@ -598,8 +598,19 @@ func TestPostProductoRapido_201YValidacion(t *testing.T) {
 // RN-20, RN-21, RNF-04, RNF-12, RNF-15, HU-02, HU-18, CP-40.
 func TestGetPanel_200YOrden_RF63(t *testing.T) {
 	sin := nuevaAPI(t, false)
-	if cod := sin.get("/api/caja/panel").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
-		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	// Sin turno se lee igual (solo lectura): turno_id null y los Más usados que tendría la apertura.
+	var sinTurno struct {
+		TurnoID   *int64 `json:"turno_id"`
+		MasUsados []struct {
+			ProductoID int64 `json:"producto_id"`
+		} `json:"mas_usados"`
+	}
+	cuerpo := sin.get("/api/caja/panel").quiere(t, http.StatusOK).cuerpo
+	if err := json.Unmarshal(cuerpo, &sinTurno); err != nil {
+		t.Fatal(err)
+	}
+	if sinTurno.TurnoID != nil || len(sinTurno.MasUsados) == 0 {
+		t.Errorf("sin turno = %+v; quiero turno_id null y productos", sinTurno)
 	}
 
 	a := nuevaAPI(t, true)

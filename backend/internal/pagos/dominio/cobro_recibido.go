@@ -109,8 +109,17 @@ type CobroRecibido struct {
 	PagoID        *int64
 	// VentaNumeroTicket es el ticket de la venta vinculada (solo lectura).
 	VentaNumeroTicket *int64
-	E2EFin            string
-	CreatedAt         time.Time
+	// NombrePagador y Medio: ver PagoMP (ADR 0100).
+	NombrePagador, Medio string
+	// VentaFacturada: la venta vinculada ya tiene la factura de ese pago. MarcadoPor: quién marcó «No es venta».
+	VentaFacturada bool
+	MarcadoPor     string
+	// VentaSugerida es el ticket de la venta anotada a mano con otro monto (motivo monto_distinto_venta) y PagoAnotado el
+	// pago que puede ser este cobro (motivo pago_anotado). Solo lectura.
+	VentaSugerida *int64
+	PagoAnotado   *PagoAnotado
+	E2EFin        string
+	CreatedAt     time.Time
 	// ComisionReal es la comisión que informó MP al detectar el cobro (RN-26, ADR 0055); nil si no llegó.
 	// Se guarda solo al insertar y no se lee en los listados.
 	ComisionReal *dinero.Centavos
@@ -131,6 +140,7 @@ func (c CobroRecibido) YaFacturado() bool {
 
 // ComprobanteCobro resume la factura de un cobro recibido para la pantalla.
 type ComprobanteCobro struct {
+	PuntoVenta      int
 	ID              int64
 	Estado          string
 	Numero          *int64
@@ -322,4 +332,11 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 	}
 	sort.Slice(res.ARevisar, func(a, b int) bool { return res.ARevisar[a] < res.ARevisar[b] })
 	return res
+}
+
+// PagoAnotado es un pago anotado a mano, para decir cuál puede ser el cobro. Cliente "" si no se sabe.
+type PagoAnotado struct {
+	Fecha   time.Time
+	Cliente string
+	Monto   dinero.Centavos
 }

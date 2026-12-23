@@ -547,3 +547,15 @@ func TestHTTP_ClienteAntiguedadYPlazo(t *testing.T) {
 	a.get("/api/clientes/deudores?min_dias=-1").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
 	a.get("/api/clientes/deudores?min_dias=abc").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
 }
+
+// RF-86 RF-75: «Hoy» avisa cuántos clientes tienen la deuda vencida.
+func TestHTTP_AvisoDeudaVencida(t *testing.T) {
+	a := nuevaAPIConFiado(t, true, true)
+	a.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
+	juan := a.cliente(t, a.post("/api/clientes", `{"nombre":"Juan Pérez","limite_centavos":2000000}`).quiere(t, http.StatusCreated))
+	a.movAntes(juan.ID, "CARGO", 300_000, 5)
+	a.get("/api/salud/avisos").quiere(t, http.StatusOK).quiereJSON(t, `{"avisos":[]}`)
+	a.movAntes(juan.ID, "CARGO", 500_000, 40)
+	a.get("/api/salud/avisos").quiere(t, http.StatusOK).quiereJSON(t,
+		`{"avisos":[{"codigo":"DEUDA_VENCIDA","nivel":"advertencia","texto":"1 cliente con la deuda vencida.","datos":{"cantidad":1}}]}`)
+}

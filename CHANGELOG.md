@@ -14,7 +14,29 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Factura al cobrar una cuenta en efectivo.** Si el cliente la pide, el pago en efectivo de su cuenta se puede facturar. Falta conectarlo a la pantalla.
 - **Qué se paga antes de cobrar.** Al cobrarle a un cliente, el sistema ya puede mostrar qué compras cubre el importe, de la más vieja a la más nueva. Falta conectarlo a la pantalla.
 - **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.
+- **Aviso de deuda vencida en «Hoy».** Dice cuántos clientes tienen la deuda pasada del plazo.
+- **Mermas también para el cajero.** Puede registrar y ver las bajas, sin costos ni plata perdida. Antes de dar de baja se ve cuánto queda.
+- **Precios sin cambiar con el plazo que quieras.** Se puede mirar 15, 30, 60, 90 o 180 días sin tocar la configuración.
+- **Auditoría más fácil de leer.** Cada registro dice en una frase qué pasó («Faltaron $2.000», «10 % a la venta 1.266») y se ve cuántos hay en total.
+- **Movimientos de caja más completo.** Ahora muestra los tickets cancelados, los renglones quitados, los retiros y los ingresos, y cada uno explica qué pasó en una frase.
+- **Mapa de productos con cantidad y stock.** Cada producto trae cuánto se vendió y cuánto queda. Falta conectarlo a la pantalla.
+- **Descargar e imprimir los informes.** Ganancia y Mermas se bajan como planilla y se imprimen, Movimientos de caja se imprime y la Auditoría se baja como planilla.
+- **Motivo en la nota de crédito de un cobro.** Queda en la auditoría. Falta conectarlo a la pantalla.
+- **Cobros recibidos dice más.** Cuando Mercado Pago lo informa, muestra quién pagó («Juan P.») y si fue QR o Point; también quién marcó «No es venta», qué pago anotado puede ser el mismo y si el monto no coincide con el de una venta. En las transferencias al CVU Mercado Pago no dice quién envió.
+- **«Ventas sin factura» completa.** Cada renglón dice cómo se cobró, en qué cuenta y cuánto, y las facturas descartadas quedan a la vista 30 días con su motivo. Falta conectarlo a la pantalla.
+- **«Trabada: espera a la anterior».** La lista de facturas pendientes ya distingue las que esperan a otra trabada. Falta conectarlo a la pantalla.
+- **Conflicto de número con ARCA.** Si la factura ya está hecha en ARCA con otro número, se carga ese número y queda facturada (solo si es la misma). Falta conectarlo a la pantalla.
+- **Motivo al corregir una factura.** Al reenviar una factura rechazada podés anotar por qué; queda en la auditoría. Falta conectarlo a la pantalla.
 - **Diseño nuevo: Configuración, Asistente y primer arranque.** Configuración tiene la lista de secciones fija a la izquierda, con marca en las que tienen algo para resolver. Novedades: **«Cómo está todo»** (el diagnóstico completo en pantalla, con «Revisar todo de nuevo» e «Imprimir»), **mensaje al pie del ticket**, permisos de cada cajero a la vista y «Desbloquear», límite de deuda para los clientes nuevos, «Imprimir prueba» y «Abrir cajón», **«Hacer copia ahora»** y **recuperar una copia desde la pantalla** (con PIN, frase y aviso de lo que se pierde), y el **uso del día de la IA**. La primera vez, el PIN del Dueño se crea desde la pantalla.
+- **Contar sin cerrar queda anotado**, y si el cierre no deja, va a decir qué ticket lo traba o cuánto cambió la caja. Falta conectarlo a la pantalla.
+- **Más avisos de salud:** la impresora que no responde, un negocio cerca del tope anual y las facturas que ARCA rechazó.
+- **Nota del cierre.** El Cierre Z va a poder guardar una nota, que sale impresa. Falta conectarlo a la pantalla.
+- **Cierre por medio y cuenta.** El Cierre X y el Z van a poder mostrar cuántas ventas hubo por cada medio y cuenta. Falta conectarlo a la pantalla.
+- **Cierres anteriores con más datos.** La lista de cierres va a poder mostrar quién cerró, cuánto se vendió y cuánto quedó en el cajón, también al abrir el turno. Falta conectarlo a la pantalla.
+- **Salir de un cobro en partes.** Si ya se cobró una parte con QR, Point o transferencia y la compra no sigue, con tu PIN se va a poder devolver y volver al ticket. QR y Point se devuelven solos; una transferencia queda anotada para devolver a mano. Falta conectarlo a la pantalla.
+- **Transferencias ya usadas.** Al esperar una transferencia, las del mismo importe que ya cerraron otra venta se van a mostrar marcadas con esa venta, sin poder elegirlas. Falta conectarlo a la pantalla.
+- **Recargo por cuotas fijo.** Vas a poder cargar en Configuración cuánto se recarga por 3 o 6 cuotas, y la caja lo aplica sola. Si un cupón ya se cargó, el aviso dice en qué venta. Falta conectarlo a la pantalla.
+- **Caja cerrada con los productos a la vista.** Sin turno abierto ya se pueden leer los botones de productos (apagados), y vas a poder ocultar «Más usados» desde Configuración. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.
 - **Diseño nuevo: compras.** Compras, cargar y ver una compra, leer una boleta, reposición, pedidos, pagos, listas de precios y proveedores pasan al diseño nuevo. Novedades: **pagos que se repiten todos los meses** (se elige al anotarlos) y **«Deshacer»** un pago marcado pagado por error.
 - **Diseño nuevo: lista y ficha de productos, ofertas, etiquetas y carteles.** Se rehicieron. En la ficha, «Guardar» se prende solo si hay cambios, se puede sacar un producto de su grupo y cambiar solo su precio, y el historial muestra precio o costo. «Elegir varios» arma un grupo desde la lista. La imagen para WhatsApp sale siempre cuadrada, con una o varias ofertas.
@@ -257,6 +279,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- **El resumen del día es solo tuyo.** El cajero ya no lo puede ver ni mandar.
+- **El cajero ya no puede consultar cuánto efectivo debería haber** antes de contar. Vos sí, con tu PIN, y queda anotado.
+- **El Cierre Z cancela los tickets en espera.** Antes pasaban al turno siguiente. Cada uno queda anotado como cancelado.
 - T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
   - **«Quitar fondo» es solo tuyo.** Si entra un Cajero, le sale «Esto lo puede hacer solo el Dueño.» y no se manda nada a Google. Tiene un tope diario de fondos quitados, 30 por defecto, que cambiás en `config/ia.json` (`foto_quitar_fondo_por_dia`, entre 1 y 500). Al llegar al tope, el sistema dice «Llegaste al tope de fondos quitados de hoy. Probá mañana.». Cuenta cada pedido que sale a Google, también si Google falla; los rechazos previos (sin foto, o la foto ya no tiene fondo) no cuentan.
   - **Conciliación del contador:** ahora marca también un pago con más de un comprobante vigente (`doble_comprobante`) y un comprobante de otro CUIT que la cuenta del pago (`cuit_distinto`). Un pago digital sin cuenta ni comprobante ya no arma un CSV vacío en el paquete del mes, y el tope que se muestra es el del mes que consultás.

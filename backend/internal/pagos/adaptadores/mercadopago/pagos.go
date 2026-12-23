@@ -44,12 +44,53 @@ type pagoRespuesta struct {
 	Order      struct {
 		ID json.RawMessage `json:"id"`
 	} `json:"order"`
-	// payer no se declara: el pagador nunca se lee.
+	// Payer se lee aparte y solo por el nombre (ADR 0100): ni documento, ni correo.
+	Payer              json.RawMessage `json:"payer"`
 	PointOfInteraction struct {
+		Type            json.RawMessage `json:"type"`
 		TransactionData struct {
-			E2EID string `json:"e2e_id"`
+			E2EID    string          `json:"e2e_id"`
+			BankInfo json.RawMessage `json:"bank_info"`
 		} `json:"transaction_data"`
 	} `json:"point_of_interaction"`
+}
+
+// leerNombrePagador saca el nombre corto de quien pagó. En account_fund payer es la propia cuenta que recibe (ADR 0002):
+// ahí solo vale bank_info.payer. Un dato ilegible no descarta el pago.
+func leerNombrePagador(r pagoRespuesta) string {
+	var p struct {
+		ID        json.RawMessage `json:"id"`
+		FirstName string          `json:"first_name"`
+		LastName  string          `json:"last_name"`
+	}
+	if r.OperationType != "account_fund" && json.Unmarshal(r.Payer, &p) == nil {
+		if id := leerIDFlexible(p.ID); id != "" && id != string(r.CollectorID) {
+			if n := dominio.NombreCorto(p.FirstName, p.LastName); n != "" {
+				return n
+			}
+		}
+	}
+	var b struct {
+		Payer struct {
+			LongName string `json:"long_name"`
+		} `json:"payer"`
+	}
+	if json.Unmarshal(r.PointOfInteraction.TransactionData.BankInfo, &b) != nil {
+		return ""
+	}
+	return dominio.NombreCorto(b.Payer.LongName, "")
+}
+
+// leerMedio distingue un pago con Point de uno con QR; "" si no es ninguno de los dos o no se sabe.
+func leerMedio(r pagoRespuesta) string {
+	tipo := leerIDFlexible(r.PointOfInteraction.Type)
+	switch {
+	case r.OperationType == "pos_payment" || tipo == "POINT":
+		return dominio.MedioCobroPoint
+	case tipo == "INSTORE":
+		return dominio.MedioCobroQR
+	}
+	return ""
 }
 
 func leerIDFlexible(raw json.RawMessage) string {
@@ -227,5 +268,6 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
 		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
 		ComisionCentavos: leerComision(r.FeeDetails),
+		NombrePagador:    leerNombrePagador(r), Medio: leerMedio(r),
 	}, true
 }

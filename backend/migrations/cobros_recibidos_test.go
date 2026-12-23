@@ -42,7 +42,7 @@ func TestMigracion0016_CobrosRecibidos_RF80_RN23(t *testing.T) {
 		}
 		return out
 	}
-	wantCR := []string{"id", "cuenta_cobro_id", "id_externo", "monto_centavos", "fecha_pago", "tipo", "estado", "pago_id", "e2e_fin", "created_at", "comision_real_centavos"}
+	wantCR := []string{"id", "cuenta_cobro_id", "id_externo", "monto_centavos", "fecha_pago", "tipo", "estado", "pago_id", "e2e_fin", "created_at", "comision_real_centavos", "nombre_pagador", "medio"}
 	if got := cols("cobro_recibido"); !slices.Equal(got, wantCR) {
 		t.Errorf("columnas cobro_recibido = %v; quiero %v", got, wantCR)
 	}

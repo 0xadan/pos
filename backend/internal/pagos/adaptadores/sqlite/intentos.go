@@ -151,6 +151,23 @@ func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExter
 	return hay, err
 }
 
+// VentaDePagoExterno devuelve el número de la venta que usó ese pago externo; false si no hay ninguna
+// (no se usó, o lo usó un cobro de cuenta).
+func (*Repositorio) VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error) {
+	var numero sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT numero_ticket FROM venta WHERE id = COALESCE(
+		(SELECT venta_id FROM pago WHERE id_externo = ?),
+		(SELECT venta_id FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ? LIMIT 1))`,
+		idExterno, idExterno).Scan(&numero)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("venta del pago externo: %w", err)
+	}
+	return numero.Int64, numero.Valid, nil
+}
+
 // VincularPagoManual anota el ID externo en el pago cobrado a mano (QR,
 // TRANSFERENCIA o TARJETA) de esa venta, cuenta y monto (D1). Una sola vez.
 func (*Repositorio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error) {
@@ -165,9 +182,11 @@ func (*Repositorio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, vent
 	return n == 1, err
 }
 
-// IntentosDeVenta devuelve los intentos de la venta por número.
+// IntentosDeVenta devuelve los intentos de la venta por número. No entran los que ya se devolvieron al
+// salir de un cobro mixto (devolucion_tramo): esa plata ya no cubre la venta.
 func (*Repositorio) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE venta_id = ? ORDER BY numero", ventaID)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+` FROM intento_cobro WHERE venta_id = ?
+		AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = intento_cobro.id) ORDER BY numero`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("listar intentos de la venta: %w", err)
 	}

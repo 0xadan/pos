@@ -6,6 +6,7 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -111,6 +112,26 @@ func (m *manejador) masUsados(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+// efectivoEnCajon es «Efectivo en el cajón ahora»: solo con el PIN del Dueño o el Dueño verificado.
+func (m *manejador) efectivoEnCajon(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PIN string `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, errCuerpoMovimiento)
+		return
+	}
+	esp, err := m.svc.VerEfectivoEnCajon(r.Context(), registro.Secreto(e.PIN))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		TurnoID                  int64 `json:"turno_id"`
+		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
+	}{esp.TurnoID, int64(esp.EsperadoEfectivoCentavos)})
 }
 
 type efectivoEsperadoSalida struct {
