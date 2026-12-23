@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Precios sin cambiar con el plazo que quieras.** Se puede mirar 15, 30, 60, 90 o 180 días sin tocar la configuración.
 - **Auditoría más fácil de leer.** Cada registro dice en una frase qué pasó («Faltaron $2.000», «10 % a la venta 1.266») y se ve cuántos hay en total.
 - **Movimientos de caja más completo.** Ahora muestra los tickets cancelados, los renglones quitados, los retiros y los ingresos, y cada uno explica qué pasó en una frase.
 - **Mapa de productos con cantidad y stock.** Cada producto trae cuánto se vendió y cuánto queda. Falta conectarlo a la pantalla.

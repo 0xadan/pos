@@ -414,8 +414,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - «Solo con PIN» lo filtra la pantalla sobre lo cargado: el backend no tiene ese parámetro.
 
 ### Precios sin cambiar: elegir el plazo (T-CERO-08)
-- `GET /api/productos/desactualizados?dias=15|30|60|90|180&desde&limite`: `dias` opcional (1..3650; sin él, el configurado) y la respuesta trae el `dias` usado. Solo Dueño; 400 fuera de rango. No cambia la configuración.
-- **Falta el backend.** Si responde otro `dias`, la pantalla dice «Todavía no está disponible.».
+- **Backend hecho (T-NUE-60); la pantalla ya lo pide.** `GET /api/productos/desactualizados?dias&desde&limite`: `dias` opcional (1..3650; sin él, el configurado), la respuesta trae el `dias` usado. Solo Dueño; 400 `datos_invalidos` fuera de rango. No cambia la configuración.
 
 ### Mermas: qué pasa con el stock antes de dar de baja (T-CERO-08)
 - `GET /api/mermas/vista-previa?producto_id&cantidad_milesimas` (cantidad opcional): 200 `{stock_milesimas|null, queda_milesimas|null, perdida_centavos|null}` (costo con la aritmética de la baja, `shared/dinero`). Solo Dueño; 404 `no_existe`, 400 `datos_invalidos`.
