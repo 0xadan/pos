@@ -54,10 +54,13 @@ type ItemReposicion struct {
 	UltimoCosto      dinero.Centavos
 	CostoReal        bool
 	// StockMilesimas es lo que queda en el local y StockAvisoMilesimas el límite de aviso (RF-18, RF-19);
-	// nil si el producto no controla stock. Hoy el aviso es lo vendido en la ventana: con menos que eso
-	// no alcanza para otro período igual (no hay todavía un «stock mínimo» propio del producto).
+	// nil si el producto no controla stock. Sin «Avisar con», el aviso es lo vendido en la ventana: con menos que eso
+	// no alcanza para otro período igual.
 	StockMilesimas      *dinero.Milesimas
 	StockAvisoMilesimas *dinero.Milesimas
+	// StockMinimoMilesimas es «Avisar con»; si está, es el límite de aviso y con ese stock o menos el producto
+	// entra en la lista aunque no se haya vendido (ADR 0086). nil sin control de stock.
+	StockMinimoMilesimas *dinero.Milesimas
 }
 
 // GrupoReposicion son los productos de un proveedor.
@@ -76,6 +79,16 @@ type Reposicion struct {
 	HastaFecha   string
 	Grupos       []GrupoReposicion
 	SinProveedor []ItemReposicion
+}
+
+// SugeridaPorMinimo es lo que falta para volver a «Avisar con», al menos una unidad (o un kilo); un
+// producto normal se pide en unidades enteras.
+func SugeridaPorMinimo(minimo, saldo dinero.Milesimas, tipo Tipo) dinero.Milesimas {
+	falta := max(minimo-saldo, 1000)
+	if tipo == TipoNormal {
+		falta = (falta + 999) / 1000 * 1000
+	}
+	return min(falta, MaxCantidadPedido/1000*1000)
 }
 
 // DatosItemPedido es lo que carga el Dueño en un renglón del pedido.

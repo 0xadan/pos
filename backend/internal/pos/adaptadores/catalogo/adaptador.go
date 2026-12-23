@@ -67,6 +67,7 @@ func aProductoPanel(p catservicio.ProductoPanel) dominio.ProductoPanel {
 		RubroNombre:         p.RubroNombre,
 		Activo:              p.Activo,
 		FotoURL:             catdominio.URLFoto(p.ProductoID, p.FotoPath),
+		SinBotonEnCaja:      p.SinBotonEnCaja,
 	}
 }
 
@@ -186,6 +187,12 @@ func (a *Adaptador) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor,
 	return out, nil
 }
 
+// NombreGrupo devuelve el nombre del grupo de precio del producto.
+func (a *Adaptador) NombreGrupo(ctx context.Context, q db.Ejecutor, productoID int64) (string, error) {
+	n, err := a.svc.NombreGrupoEn(ctx, q, productoID)
+	return n, traducirError(err)
+}
+
 // CrearProductoConCodigoTx crea producto y código en la misma transacción.
 func (a *Adaptador) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d servicio.AltaProductoRapido) (servicio.ProductoRapidoCreado, error) {
 	res, err := a.svc.CrearProductoConCodigoTx(ctx, tx, catservicio.DatosProductoRapido{
@@ -195,6 +202,9 @@ func (a *Adaptador) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor
 		CategoriaID:         d.CategoriaID,
 		Marca:               d.Marca,
 		CostoCentavos:       d.CostoCentavos,
+		IVAPB:               d.IVAPB,
+		GrupoPrecioID:       d.GrupoPrecioID,
+		ConfirmarDiferencia: d.ConfirmarDiferencia,
 	})
 	if err != nil {
 		return servicio.ProductoRapidoCreado{}, traducirError(err)

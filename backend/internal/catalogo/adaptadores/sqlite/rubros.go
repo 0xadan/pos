@@ -11,7 +11,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-const columnasRubro = "id, nombre, created_at, updated_at, deleted_at"
+const columnasRubro = "id, nombre, created_at, updated_at, deleted_at, color, boton_en_caja"
 
 type escaneable interface {
 	Scan(dest ...any) error
@@ -21,9 +21,10 @@ func leerRubro(f escaneable) (dominio.Rubro, error) {
 	var (
 		r            dominio.Rubro
 		creado, modi string
-		baja         sql.NullString
+		baja, color  sql.NullString
+		boton        int64
 	)
-	if err := f.Scan(&r.ID, &r.Nombre, &creado, &modi, &baja); err != nil {
+	if err := f.Scan(&r.ID, &r.Nombre, &creado, &modi, &baja, &color, &boton); err != nil {
 		return r, err
 	}
 	var err error
@@ -37,6 +38,7 @@ func leerRubro(f escaneable) (dominio.Rubro, error) {
 		return r, err
 	}
 	r.Activo = r.DeletedAt == nil
+	r.Color, r.BotonEnCaja = textoNulo(color), boton == 1
 	return r, nil
 }
 

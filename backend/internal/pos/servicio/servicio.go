@@ -86,6 +86,11 @@ type AltaProductoRapido struct {
 	CategoriaID         int64
 	Marca               *string
 	CostoCentavos       dinero.Centavos
+	// IVAPB es el IVA a sumarle al costo (0 = ya incluido, RF-92); GrupoPrecioID suma el producto a un grupo
+	// (RF-93). Solo el Dueño.
+	IVAPB               dinero.PuntosBasicos
+	GrupoPrecioID       *int64
+	ConfirmarDiferencia bool
 }
 
 // ProductoRapidoCreado es el producto y código recién creados en el catálogo.
@@ -113,6 +118,8 @@ type Catalogo interface {
 	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error)
+	// NombreGrupo es el grupo de precio del producto ("" = sin grupo, RF-93).
+	NombreGrupo(ctx context.Context, q db.Ejecutor, productoID int64) (string, error)
 	CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d AltaProductoRapido) (ProductoRapidoCreado, error)
 	// BuscarProductos busca por texto (A, M, B) solo entre activos (RF-01).
 	BuscarProductos(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error)

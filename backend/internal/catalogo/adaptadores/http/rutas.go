@@ -68,6 +68,18 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC6-04: ajuste manual del stock (RF-19), solo Dueño verificado.
 		mux.HandleFunc("POST /api/productos/{id}/stock/ajuste", m.ajustarStock)
 
+		// T-PC6-22: pendientes del rediseño de Productos (ADR 0086).
+		mux.HandleFunc("GET /api/productos/para-revisar", m.paraRevisar)
+		mux.HandleFunc("GET /api/productos/{id}/resumen-ventas", m.resumenVentas)
+		mux.HandleFunc("POST /api/productos/{id}/stock/inicial", m.stockInicial)
+		mux.HandleFunc("PUT /api/productos/{id}/stock-minimo", m.stockMinimo)
+		mux.HandleFunc("GET /api/rubros/resumen", m.resumenRubros)
+		mux.HandleFunc("PUT /api/rubros/{id}/ajustes", m.ajustesRubro)
+		mux.HandleFunc("DELETE /api/rubros/{id}", m.borrarRubro)
+		mux.HandleFunc("POST /api/grupos-precio/juntar", m.juntarEnGrupo)
+		mux.HandleFunc("GET /api/grupos-precio/sugeridos", m.gruposSugeridos)
+		mux.HandleFunc("GET /api/grupos-precio/costo-nuevo", m.gruposConCostoNuevo)
+
 		// T-DIS-23: grupos de precio (RF-93, ADR 0081), solo Dueño.
 		mux.HandleFunc("GET /api/grupos-precio", m.listarGruposPrecio)
 		mux.HandleFunc("POST /api/grupos-precio", m.crearGrupoPrecio)

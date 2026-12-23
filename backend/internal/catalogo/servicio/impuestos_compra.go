@@ -66,6 +66,32 @@ func (s *Servicio) resolverCostoNeto(ctx context.Context, tx db.Ejecutor, d domi
 	return d, nil
 }
 
+// sumarIVATx convierte el costo sin IVA del alta rápida en el costo final con su desglose (RF-92).
+func (s *Servicio) sumarIVATx(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto, iva dinero.PuntosBasicos) (dominio.DatosProducto, error) {
+	if err := dominio.ValidarIVA(iva); err != nil {
+		return d, err
+	}
+	if d.CostoCentavos <= 0 {
+		return d, dominio.DatosInvalidos("Para sumar el IVA, escribí el costo.")
+	}
+	neto := d.CostoCentavos
+	res, err := dominio.CalcularCostoConImpuestos(neto, iva, 0)
+	if err != nil {
+		return d, err
+	}
+	activos, err := s.repo.ListarImpuestosCompra(ctx, tx)
+	if err != nil {
+		return d, err
+	}
+	for _, a := range activos {
+		if a.EsIVA && a.PB == iva {
+			d.CostoCentavos, d.CostoNetoCentavos, d.CostoImpuestosIDs = res.Final, &neto, []int64{a.ID}
+			return s.resolverCostoNeto(ctx, tx, d)
+		}
+	}
+	return d, dominio.DatosInvalidos(dominio.MsgRevisarImpuestos)
+}
+
 // sinCostoNeto quita el desglose: el costo cambió por otro camino y el neto guardado ya no corresponde.
 func sinCostoNeto(d dominio.DatosProducto) dominio.DatosProducto {
 	d.CostoNetoCentavos, d.CostoImpuestosIDs = nil, nil

@@ -471,6 +471,10 @@ type productoRapidoEntrada struct {
 	Marca               *string `json:"marca"`
 	CostoCentavos       *int64  `json:"costo_centavos"`
 	Multiplicador       *int64  `json:"multiplicador"`
+	// RF-92 y RF-93 (ADR 0086), solo el Dueño.
+	IVAPB               int64  `json:"iva_pb"`
+	GrupoPrecioID       *int64 `json:"grupo_precio_id"`
+	ConfirmarDiferencia bool   `json:"confirmar_diferencia"`
 }
 
 func (m *manejador) productoRapido(w http.ResponseWriter, r *http.Request) {
@@ -495,6 +499,9 @@ func (m *manejador) productoRapido(w http.ResponseWriter, r *http.Request) {
 		Marca:               e.Marca,
 		CostoCentavos:       costo,
 		Multiplicador:       mult,
+		IVAPB:               dinero.PuntosBasicos(e.IVAPB),
+		GrupoPrecioID:       e.GrupoPrecioID,
+		ConfirmarDiferencia: e.ConfirmarDiferencia,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

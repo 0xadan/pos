@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 // Producto devuelve un producto (también de baja).
@@ -21,7 +22,7 @@ func (s *Servicio) Producto(ctx context.Context, id int64) (dominio.Producto, er
 
 // Productos lista productos en orden de id según el filtro.
 func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.Producto, error) {
-	if err := validarFiltro(f); err != nil {
+	if err := s.validarFiltro(&f); err != nil {
 		return nil, err
 	}
 	ps, err := s.listarProductos(ctx, s.base.Lector(), f)
@@ -39,7 +40,7 @@ type ProductoConCodigo struct {
 
 // ProductosConCodigo es Productos con el código principal de cada uno, leído en la misma lectura (T-DIS-06, RF-12).
 func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([]ProductoConCodigo, error) {
-	if err := validarFiltro(f); err != nil {
+	if err := s.validarFiltro(&f); err != nil {
 		return nil, err
 	}
 	var out []ProductoConCodigo
@@ -70,7 +71,7 @@ func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([
 
 // ContarProductos cuenta los productos del filtro; DesdeID y Limite no cuentan (contador de gestión, T-DIS-06).
 func (s *Servicio) ContarProductos(ctx context.Context, f FiltroProductos) (int, error) {
-	if err := validarFiltro(f); err != nil {
+	if err := s.validarFiltro(&f); err != nil {
 		return 0, err
 	}
 	if strings.TrimSpace(f.Buscar) != "" {
@@ -80,7 +81,10 @@ func (s *Servicio) ContarProductos(ctx context.Context, f FiltroProductos) (int,
 	return s.repo.ContarProductos(ctx, s.base.Lector(), f)
 }
 
-func validarFiltro(f FiltroProductos) error {
+func (s *Servicio) validarFiltro(f *FiltroProductos) error {
+	if err := s.completarRevisar(f); err != nil {
+		return err
+	}
 	if f.Tipo != "" && !f.Tipo.Valido() {
 		return dominio.DatosInvalidos("Ese tipo de producto no existe.")
 	}
@@ -537,6 +541,11 @@ type DatosProductoRapido struct {
 	CategoriaID         int64
 	Marca               *string
 	CostoCentavos       dinero.Centavos
+	// IVAPB es el IVA a sumarle a CostoCentavos (0 = ya es el final, RF-92); GrupoPrecioID suma el producto a un
+	// grupo (RF-93), y ConfirmarDiferencia acepta tomar su precio y costo. Solo el Dueño.
+	IVAPB               dinero.PuntosBasicos
+	GrupoPrecioID       *int64
+	ConfirmarDiferencia bool
 }
 
 // ProductoRapido es el producto y el código de barras creados atómicamente.
@@ -627,6 +636,14 @@ func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor,
 	if err != nil {
 		return ProductoRapido{}, err
 	}
+	if op, ok := operador.De(ctx); ok && op.Rol != operador.RolDueno && (d.IVAPB != 0 || d.GrupoPrecioID != nil) {
+		return ProductoRapido{}, dominio.ErrExtrasSoloDueno
+	}
+	if d.IVAPB != 0 {
+		if dp, err = s.sumarIVATx(ctx, tx, dp, d.IVAPB); err != nil {
+			return ProductoRapido{}, err
+		}
+	}
 	cat, err := s.repo.LeerCategoria(ctx, tx, dp.CategoriaID)
 	if errors.Is(err, dominio.ErrNoExiste) {
 		return ProductoRapido{}, dominio.DatosInvalidos("Esa categoría no existe.")
@@ -643,10 +660,30 @@ func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor,
 		return ProductoRapido{}, err
 	}
 
+	var g dominio.GrupoPrecio
+	costoReal := dp.CostoCentavos > 0
+	if d.GrupoPrecioID != nil {
+		if g, err = s.repo.LeerGrupoPrecio(ctx, tx, *d.GrupoPrecioID); err != nil {
+			return ProductoRapido{}, err
+		}
+		if !g.Vacio() {
+			// Sin costo escrito toma el del grupo sin preguntar; con precio o costo distinto pide confirmar.
+			gp := g.Precios()
+			distinto := *dp.PrecioVentaCentavos != *gp.PrecioVentaCentavos || (dp.CostoCentavos > 0 && dp.CostoCentavos != gp.CostoCentavos)
+			if distinto && !d.ConfirmarDiferencia {
+				return ProductoRapido{}, dominio.ErrPrecioDistinto
+			}
+			if dp.CostoCentavos != gp.CostoCentavos {
+				dp = sinCostoNeto(dp)
+			}
+			dp.PrecioVentaCentavos, dp.CostoCentavos, costoReal = gp.PrecioVentaCentavos, gp.CostoCentavos, g.CostoReal
+		}
+	}
+
 	ahora := s.ahora()
 	nuevo := dominio.Producto{
 		DatosProducto:       dp,
-		CostoReal:           dp.CostoCentavos > 0,
+		CostoReal:           costoReal,
 		PrecioActualizadoEn: ahora,
 		Activo:              true,
 		CreatedAt:           ahora,
@@ -655,6 +692,11 @@ func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor,
 	prodID, err := s.repo.InsertarProducto(ctx, tx, nuevo)
 	if err != nil {
 		return ProductoRapido{}, err
+	}
+	if d.GrupoPrecioID != nil {
+		if err := s.sumarCreadoAGrupoTx(ctx, tx, g, prodID, nuevo); err != nil {
+			return ProductoRapido{}, err
+		}
 	}
 	cod := dominio.CodigoBarra{
 		Codigo:           d.Codigo,
