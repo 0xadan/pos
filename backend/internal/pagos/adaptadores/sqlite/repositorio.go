@@ -198,12 +198,28 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 		factDesde            sql.NullString
 		rubro                sql.NullInt64
 		cre, upd             string
+
+		mpEstado, mpProbada, mpOK, mpCUIT sql.NullString
 	)
 	if err := scan(&c.ID, &c.CUIT, &tipo, &c.Nombre, &alias, &cvu, &termID,
-		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro); err != nil {
+		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro,
+		&mpEstado, &mpProbada, &mpOK, &mpCUIT); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
 	c.Tipo = dominio.TipoCuenta(tipo)
+	c.Conexion = dominio.ConexionMP{Estado: mpEstado.String, CUIT: mpCUIT.String}
+	for _, f := range []struct {
+		v sql.NullString
+		d **time.Time
+	}{{mpProbada, &c.Conexion.ProbadaEn}, {mpOK, &c.Conexion.UltimaOK}} {
+		if f.v.Valid {
+			t, err := db.LeerFecha(f.v.String)
+			if err != nil {
+				return dominio.CuentaCobro{}, err
+			}
+			*f.d = &t
+		}
+	}
 	if alias.Valid {
 		c.Alias = &alias.String
 	}
@@ -272,7 +288,8 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
-		       facturar_automatico, facturar_desde, rubro_id
+		       facturar_automatico, facturar_desde, rubro_id,
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit
 		FROM cuenta_cobro %s
 		ORDER BY activo DESC, id ASC`, where))
 	if err != nil {
@@ -297,7 +314,8 @@ func (*Repositorio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) 
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
-		       facturar_automatico, facturar_desde, rubro_id
+		       facturar_automatico, facturar_desde, rubro_id,
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit
 		FROM cuenta_cobro WHERE id = ?`, id)
 	c, err := leerCuenta(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -422,4 +440,15 @@ func (r *Repositorio) CambiarEstadoCuenta(ctx context.Context, tx db.Ejecutor, i
 	}
 	c, _, err := r.ObtenerCuenta(ctx, tx, id)
 	return c, err
+}
+
+// AnotarConexionMP guarda lo último que Mercado Pago dijo del token de la cuenta. cuit "" no cambia el guardado.
+func (*Repositorio) AnotarConexionMP(ctx context.Context, q db.Ejecutor, id int64, estado, cuit string, ahora time.Time) error {
+	f := db.Fecha(ahora)
+	if _, err := q.ExecContext(ctx, `UPDATE cuenta_cobro SET mp_estado = ?, mp_probada_en = ?,
+		mp_ultima_ok_en = CASE WHEN ? = 'ok' THEN ? ELSE mp_ultima_ok_en END, mp_cuit = COALESCE(NULLIF(?, ''), mp_cuit)
+		WHERE id = ? AND tipo = 'MP'`, estado, f, estado, f, cuit, id); err != nil {
+		return fmt.Errorf("anotar la conexión con Mercado Pago: %w", err)
+	}
+	return nil
 }

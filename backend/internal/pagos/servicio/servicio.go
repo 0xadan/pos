@@ -64,6 +64,8 @@ type Repositorio interface {
 	GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int64, sucursal, caja *string, ahora time.Time) (dominio.CuentaCobro, error)
 	GuardarTerminalMP(ctx context.Context, tx db.Ejecutor, id int64, terminalID *string, ahora time.Time) (dominio.CuentaCobro, error)
 	QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error)
+	// AnotarConexionMP guarda lo último que Mercado Pago dijo del token (estado "ok" o "rechazada").
+	AnotarConexionMP(ctx context.Context, q db.Ejecutor, id int64, estado, cuit string, ahora time.Time) error
 
 	InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error)
 	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
@@ -129,6 +131,9 @@ type Servicio struct {
 	pubFacturacion   PublicadorEventos
 	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
 	exigeTope        dominio.ReglaTope // RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = sobre el tope
+
+	muConexion sync.Mutex
+	conexion   map[int64]conexionAnotada // lo último guardado por cuenta, para no escribir en cada consulta
 }
 
 // Nuevo arma el servicio de pagos.
@@ -142,6 +147,7 @@ func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud 
 		limiteMP:         NuevoControlLimiteMP(),
 		despertarCobros:  make(chan struct{}, 1),
 		ultimoPollCobros: map[int64]time.Time{},
+		conexion:         map[int64]conexionAnotada{},
 	}
 }
 

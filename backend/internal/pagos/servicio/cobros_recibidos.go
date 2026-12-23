@@ -345,6 +345,7 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 		hasta = ahora
 	}
 	pagos, err := s.pagosMP.BuscarPagos(ctx, token, dominio.FiltroPagos{Desde: t.desde, Hasta: hasta, Completa: hasta.Sub(t.desde) > tramoMinimoCobros})
+	s.anotarMP(ctx, cuentaID, err)
 	if errors.Is(err, dominio.ErrMPLecturaCortada) {
 		lim.RegistrarExito(cuentaID)
 		t.tramo = hasta.Sub(t.desde) / 2

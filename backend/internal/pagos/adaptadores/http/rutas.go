@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"pos/backend/internal/shared/usuarios"
 	"strconv"
+	"time"
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pagos/servicio"
@@ -130,6 +131,11 @@ type cuentaSalida struct {
 	MPExternalPosID     *string `json:"mp_external_pos_id"`
 	VerCobros           bool    `json:"ver_cobros"`
 	SonidoCobros        bool    `json:"sonido_cobros"`
+	// Conexión con Mercado Pago (null hasta la primera consulta; nunca el token).
+	MPEstado   *string `json:"mp_estado"`
+	ProbadaEn  *string `json:"probada_en"`
+	UltimaOKEn *string `json:"ultima_ok_en"`
+	MPCUIT     *string `json:"mp_cuit"`
 	// Facturación automática de cobros recibidos (RF-81). Pausada = tiene rubro y está apagada.
 	FacturarAutomatico bool    `json:"facturar_automatico"`
 	FacturarDesde      *string `json:"facturar_desde"`
@@ -145,7 +151,24 @@ func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
 		f := db.Fecha(*c.FacturarDesde)
 		desde = &f
 	}
+	opcional := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	fecha := func(t *time.Time) *string {
+		if t == nil {
+			return nil
+		}
+		f := db.Fecha(*t)
+		return &f
+	}
 	return cuentaSalida{
+		MPEstado:            opcional(c.Conexion.Estado),
+		ProbadaEn:           fecha(c.Conexion.ProbadaEn),
+		UltimaOKEn:          fecha(c.Conexion.UltimaOK),
+		MPCUIT:              opcional(c.Conexion.CUIT),
 		FacturarAutomatico:  c.FacturarAutomatico,
 		FacturarDesde:       desde,
 		RubroID:             c.RubroID,

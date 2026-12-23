@@ -134,7 +134,7 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 	}
 	usuario, err := s.mp.VerificarToken(ctx, token)
 	if err != nil {
-		return ResultadoMP{}, err
+		return ResultadoMP{}, err // el token nuevo no se guarda: no dice nada del guardado
 	}
 
 	// controlar corre antes de pedir el PIN y de nuevo en la transacción.
@@ -196,6 +196,7 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 		return ResultadoMP{}, err
 	}
 	s.reconectada(id)
+	cuenta.Conexion = s.probadaMP(ctx, id, usuario.CUIT, nil, cuenta.Conexion)
 	return ResultadoMP{Cuenta: cuenta, Avisos: avisos(cuenta, usuario.CUIT)}, nil
 }
 
@@ -206,6 +207,7 @@ func (s *Servicio) VerificarMP(ctx context.Context, id int64) (ResultadoMP, erro
 		return ResultadoMP{}, err
 	}
 	u, err := s.mp.VerificarToken(ctx, token)
+	c.Conexion = s.probadaMP(ctx, id, u.CUIT, err, c.Conexion)
 	if err != nil {
 		return ResultadoMP{}, err
 	}
@@ -219,7 +221,9 @@ func (s *Servicio) SucursalesMP(ctx context.Context, id int64) ([]dominio.Sucurs
 	if err != nil {
 		return nil, err
 	}
-	return s.mp.ListarSucursales(ctx, token, *c.MPUserID)
+	l, err := s.mp.ListarSucursales(ctx, token, *c.MPUserID)
+	s.anotarMP(ctx, id, err)
+	return l, err
 }
 
 // CajasMP lista las cajas del usuario conectado.
@@ -229,6 +233,7 @@ func (s *Servicio) CajasMP(ctx context.Context, id int64) ([]dominio.CajaMP, err
 		return nil, err
 	}
 	todas, err := s.mp.ListarCajas(ctx, token)
+	s.anotarMP(ctx, id, err)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +366,9 @@ func (s *Servicio) ListarTerminalesMP(ctx context.Context, id int64) ([]dominio.
 	if err != nil {
 		return nil, err
 	}
-	return s.mp.ListarTerminales(ctx, token)
+	l, err := s.mp.ListarTerminales(ctx, token)
+	s.anotarMP(ctx, id, err)
+	return l, err
 }
 
 // GuardarTerminalMP fija o limpia la terminal Point de la cuenta conectada

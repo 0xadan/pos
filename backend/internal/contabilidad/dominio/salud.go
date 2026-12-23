@@ -24,6 +24,7 @@ const (
 	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
 	CodigoPendienteCAE         = "PENDIENTE_CAE"
 	CodigoRestauracionPrueba   = "RESTAURACION_SIN_PROBAR"
+	CodigoCuentaMPRevisar      = "CUENTA_MP_REVISAR"    // Mercado Pago no acepta el token de una cuenta
 	CodigoPrimerUsoPendiente   = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
 )
 

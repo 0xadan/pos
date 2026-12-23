@@ -88,8 +88,24 @@ type CuentaCobro struct {
 	FacturarAutomatico bool
 	FacturarDesde      *time.Time
 	RubroID            *int64
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// Conexion es cómo quedó la conexión con Mercado Pago según las consultas que se hicieron.
+	Conexion  ConexionMP
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Estados de ConexionMP; "" = todavía no se sabe.
+const (
+	ConexionMPOK        = "ok"
+	ConexionMPRechazada = "rechazada"
+)
+
+// ConexionMP es lo último que Mercado Pago dijo del token de una cuenta (nunca el token).
+type ConexionMP struct {
+	Estado              string
+	ProbadaEn, UltimaOK *time.Time
+	// CUIT de la cuenta de Mercado Pago, de la última prueba de la conexión ("" = sin dato).
+	CUIT string
 }
 
 // ValidarCuentaCobro normaliza textos y valida CUIT, tipo (MANUAL o

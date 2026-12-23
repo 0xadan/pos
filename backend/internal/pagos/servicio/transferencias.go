@@ -65,6 +65,7 @@ func (s *Servicio) BuscarTransferencias(ctx context.Context, i dominio.IntentoCo
 		return nil, err
 	}
 	pagos, err := s.pagosMP.BuscarPagos(ctx, token, dominio.FiltroPagos{Desde: desde, Hasta: hasta, MontoSimulado: i.Monto})
+	s.anotarMP(ctx, i.CuentaCobroID, err)
 	if err != nil {
 		return nil, err
 	}

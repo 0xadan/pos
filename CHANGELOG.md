@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Mercado Pago: cómo quedó la conexión de cada cuenta.** El sistema ya guarda cuándo se probó por última vez, y «Hoy» avisa si Mercado Pago dejó de aceptar la clave de una cuenta. No hace consultas nuevas. Los datos de la pantalla de cuentas faltan conectar.
 - **Primeros pasos: qué trajo StarPOS y lo que dejaste para después.** Si saltás un paso de la guía, «Hoy» va a avisarlo hasta que lo hagas, y la guía va a mostrar cuántos productos trajo de StarPOS. Falta conectarlo a la pantalla.
 - **Primer PIN: podés poner tu nombre.** Al crear el PIN del Dueño el sistema ya acepta tu nombre. Falta conectarlo a la pantalla.
 - **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan. Falta conectarlo a la pantalla.

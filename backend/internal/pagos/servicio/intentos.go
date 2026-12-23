@@ -222,13 +222,15 @@ func (s *Servicio) CrearOrden(ctx context.Context, i dominio.IntentoCobro) (domi
 	if err != nil {
 		return dominio.OrdenMP{}, err
 	}
-	return s.ordenes.CrearOrdenQR(ctx, token, dominio.PedidoOrdenQR{
+	o, err := s.ordenes.CrearOrdenQR(ctx, token, dominio.PedidoOrdenQR{
 		ClaveIdempotencia: i.ClaveIdempotencia,
 		ReferenciaExterna: i.ReferenciaExterna,
 		ExternalPosID:     caja,
 		Monto:             i.Monto,
 		Vencimiento:       i.VenceEn.Sub(i.CreadoEn),
 	})
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return o, err
 }
 
 // ConsultarOrden lee la orden del intento.
@@ -237,7 +239,9 @@ func (s *Servicio) ConsultarOrden(ctx context.Context, i dominio.IntentoCobro) (
 	if err != nil {
 		return dominio.OrdenMP{}, err
 	}
-	return s.ordenes.ConsultarOrden(ctx, token, i.OrdenID)
+	o, err := s.ordenes.ConsultarOrden(ctx, token, i.OrdenID)
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return o, err
 }
 
 // CancelarOrden pide cancelar la orden; el resultado se confirma consultando.
@@ -246,7 +250,9 @@ func (s *Servicio) CancelarOrden(ctx context.Context, i dominio.IntentoCobro) er
 	if err != nil {
 		return err
 	}
-	return s.ordenes.CancelarOrden(ctx, token, i.OrdenID, dominio.ClaveCancelacion(i.ClaveIdempotencia))
+	err = s.ordenes.CancelarOrden(ctx, token, i.OrdenID, dominio.ClaveCancelacion(i.ClaveIdempotencia))
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return err
 }
 
 func (s *Servicio) tokenPointDe(ctx context.Context, cuentaID int64) (token registro.Secreto, terminalID *string, err error) {
@@ -292,7 +298,9 @@ func (s *Servicio) CobrarPoint(ctx context.Context, i dominio.IntentoCobro, cuot
 	if err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
-	return s.point.Cobrar(ctx, s.pedidoPoint(i, token, terminalID, cuotas))
+	r, err := s.point.Cobrar(ctx, s.pedidoPoint(i, token, terminalID, cuotas))
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return r, err
 }
 
 // ConsultarPoint consulta el estado de la orden Point fuera de toda transacción.
@@ -312,7 +320,9 @@ func (s *Servicio) ConsultarPoint(ctx context.Context, i dominio.IntentoCobro, c
 		orig := s.pedidoPoint(i, token, terminalID, cuotas)
 		p.PedidoOriginal = &orig
 	}
-	return s.point.Consultar(ctx, p)
+	r, err := s.point.Consultar(ctx, p)
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return r, err
 }
 
 // CancelarPoint pide cancelar la orden Point fuera de toda transacción usando UUIDv5 del intento.
@@ -321,10 +331,12 @@ func (s *Servicio) CancelarPoint(ctx context.Context, i dominio.IntentoCobro) (d
 	if err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
-	return s.point.Cancelar(ctx, dominio.PedidoTerminalEstado{
+	r, err := s.point.Cancelar(ctx, dominio.PedidoTerminalEstado{
 		CuentaCobroID:     i.CuentaCobroID,
 		OrdenID:           i.OrdenID,
 		ClaveIdempotencia: dominio.ClaveCancelacion(i.ClaveIdempotencia),
 		Token:             token,
 	})
+	s.anotarMP(ctx, i.CuentaCobroID, err)
+	return r, err
 }
