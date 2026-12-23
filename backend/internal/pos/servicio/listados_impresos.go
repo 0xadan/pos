@@ -114,8 +114,8 @@ func (s *Servicio) ImprimirControl(ctx context.Context, desde, hasta string) err
 	d := ListadoImpreso{Titulo: "MOVIMIENTOS DE CAJA", Vacio: "Sin movimientos en el período", Resumen: resumenControl(inf)}
 	for _, e := range inf.Eventos {
 		detalle := e.Usuario
-		if x := strings.TrimSpace(strings.Join([]string{e.Detalle, e.Motivo}, " ")); x != "" {
-			detalle += " - " + x
+		if e.Motivo != "" {
+			detalle += " - " + e.Motivo
 		}
 		valor := ""
 		if e.MontoCentavos != 0 {
@@ -130,6 +130,7 @@ func (s *Servicio) ImprimirControl(ctx context.Context, desde, hasta string) err
 func resumenControl(inf dominio.InformeControl) []FilaImpresa {
 	return []FilaImpresa{
 		{Rotulo: "Cajón sin venta", Valor: strconv.Itoa(inf.Cajones)},
+		{Rotulo: "Tickets cancelados", Valor: strconv.Itoa(inf.Cancelados) + " - " + dinero.FormatearImpreso(inf.CanceladoCentavos)},
 		{Rotulo: "Devoluciones", Valor: strconv.Itoa(inf.Anulaciones) + " - " + dinero.FormatearImpreso(inf.AnuladoCentavos)},
 		{Rotulo: "Descuentos", Valor: strconv.Itoa(inf.Descuentos) + " - " + dinero.FormatearImpreso(inf.DescontadoCentavos)},
 	}

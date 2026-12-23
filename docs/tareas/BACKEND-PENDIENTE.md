@@ -405,9 +405,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho (T-NUE-57); falta conectar la pantalla.** `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período, 0 sin ventas), `unidad` (`"u"` | `"kg"`) y `stock_milesimas` (`null` sin control de stock).
 
 ### Movimientos de caja: cancelaciones, renglones quitados, retiros e ingresos (T-CERO-08)
-- `GET /api/informes/control` (y su CSV): `eventos[].tipo` suma `TICKET_CANCELADO`, `RENGLON_QUITADO`, `RETIRO`, `INGRESO` (mismos campos; `ANULACION` sigue siendo la devolución). El resumen y cada usuario suman `cancelados` y `cancelado_centavos`.
-- `detalle`/`motivo` en una frase («8 productos · «El cliente no lo lleva»», «Con la tecla del cajón», «Jamón cocido 0,300 kg»).
-- **Falta el backend.** La tarjeta y la columna «Cancelados» muestran «—»; los filtros nuevos quedan vacíos.
+- **Backend hecho (T-NUE-58).** `GET /api/informes/control` (y CSV): `eventos[].tipo` suma `TICKET_CANCELADO`, `RENGLON_QUITADO`, `RETIRO`, `INGRESO` (mismos campos; `ANULACION` sigue siendo la devolución). El resumen y cada usuario suman `cancelados` y `cancelado_centavos`. Renglones, retiros e ingresos no suman en el resumen ni crean fila en `usuarios`.
+- Diferencia: la frase va en **`motivo`**, para todos los tipos (es lo que la pantalla muestra): «8 productos · «…»», «Con la tecla del cajón», «Venta 1.170 · «…»», «10 % a la venta 1.266», «Jamón cocido 0,300 kg», el concepto del retiro o ingreso. `detalle` es la descripción (descuento, renglón) o el concepto; vacío en los demás.
+- El pago a proveedor no está en este informe.
 
 ### Auditoría: total y frase del detalle (T-CERO-08)
 - `GET /api/auditoria`: la respuesta suma `total` (con los filtros, sin paginar) y cada entrada `resumen` (una frase: «Faltaron $2.000», «10 % a la venta 1.266»).

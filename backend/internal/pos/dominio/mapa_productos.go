@@ -87,11 +87,11 @@ type FilaMapa struct {
 	CantidadMilesimas dinero.Milesimas
 	Unidad            string
 	StockMilesimas    *dinero.Milesimas
-	Categoria     CategoriaMapa
-	Tickets       int
-	MontoCentavos dinero.Centavos
-	NetaCentavos  dinero.Centavos
-	MargenNetoPB  dinero.PuntosBasicos
+	Categoria         CategoriaMapa
+	Tickets           int
+	MontoCentavos     dinero.Centavos
+	NetaCentavos      dinero.Centavos
+	MargenNetoPB      dinero.PuntosBasicos
 	// MargenSobreCostoPB es el que se muestra (ganancia bruta ÷ costo, como la ficha); nil si a alguna línea le faltó el costo. No clasifica.
 	MargenSobreCostoPB     *dinero.PuntosBasicos
 	TicketPromedioCentavos dinero.Centavos

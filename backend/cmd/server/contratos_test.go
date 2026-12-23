@@ -2,6 +2,7 @@
 package main
 
 import (
+	contservicio "pos/backend/internal/contabilidad/servicio"
 	"testing"
 
 	backupsdominio "pos/backend/internal/backups/dominio"
@@ -91,5 +92,15 @@ func TestContrato_AccionesDelInformeDeControl(t *testing.T) {
 	}
 	if posdominio.AuditoriaDescuentoManual != posservicio.AccionDescuentoManual {
 		t.Errorf("DESCUENTO_MANUAL: informe %q, pos %q", posdominio.AuditoriaDescuentoManual, posservicio.AccionDescuentoManual)
+	}
+	for _, par := range [][2]string{
+		{posdominio.AuditoriaTicketCancelado, posservicio.AccionTicketCancelado},
+		{posdominio.AuditoriaItemBorrado, posservicio.AccionItemBorrado},
+		{posdominio.AuditoriaRetiroCaja, contservicio.AccionRetiroCaja},
+		{posdominio.AuditoriaIngresoCaja, contservicio.AccionIngresoCaja},
+	} {
+		if par[0] != par[1] {
+			t.Errorf("informe %q, quien la escribe %q", par[0], par[1])
+		}
 	}
 }

@@ -36,6 +36,8 @@ type usuarioControlSalida struct {
 	Descuentos         int    `json:"descuentos"`
 	AnuladoCentavos    int64  `json:"anulado_centavos"`
 	DescontadoCentavos int64  `json:"descontado_centavos"`
+	Cancelados         int    `json:"cancelados"`
+	CanceladoCentavos  int64  `json:"cancelado_centavos"`
 }
 
 type respuestaControl struct {
@@ -44,6 +46,8 @@ type respuestaControl struct {
 	Descuentos         int                    `json:"descuentos"`
 	AnuladoCentavos    int64                  `json:"anulado_centavos"`
 	DescontadoCentavos int64                  `json:"descontado_centavos"`
+	Cancelados         int                    `json:"cancelados"`
+	CanceladoCentavos  int64                  `json:"cancelado_centavos"`
 	Usuarios           []usuarioControlSalida `json:"usuarios"`
 	Eventos            []eventoControlSalida  `json:"eventos"`
 }
@@ -58,11 +62,12 @@ func (m *manejador) informeControl(w http.ResponseWriter, r *http.Request) {
 	out := respuestaControl{
 		Cajones: inf.Cajones, Anulaciones: inf.Anulaciones, Descuentos: inf.Descuentos,
 		AnuladoCentavos: int64(inf.AnuladoCentavos), DescontadoCentavos: int64(inf.DescontadoCentavos),
+		Cancelados: inf.Cancelados, CanceladoCentavos: int64(inf.CanceladoCentavos),
 		Usuarios: []usuarioControlSalida{}, Eventos: []eventoControlSalida{},
 	}
 	for _, u := range inf.Usuarios {
 		out.Usuarios = append(out.Usuarios, usuarioControlSalida{u.Usuario, u.Cajones, u.Anulaciones,
-			u.Descuentos, int64(u.AnuladoCentavos), int64(u.DescontadoCentavos)})
+			u.Descuentos, int64(u.AnuladoCentavos), int64(u.DescontadoCentavos), u.Cancelados, int64(u.CanceladoCentavos)})
 	}
 	for _, e := range inf.Eventos {
 		out.Eventos = append(out.Eventos, eventoControlSalida{e.ID, e.FechaHora.In(zonaControl).Format(time.RFC3339),
