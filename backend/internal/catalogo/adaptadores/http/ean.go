@@ -146,3 +146,27 @@ func (m *manejador) usarFotoSugerida(w http.ResponseWriter, r *http.Request) {
 		Atribucion: salidaAtribucion(a),
 	})
 }
+
+type fotoSugeridaProductoSalida struct {
+	Codigo string `json:"codigo"`
+	fotoSugeridaSalida
+}
+
+// buscarFotoSugerida: POST /api/productos/{id}/foto/sugerida/buscar. Busca en
+// las fuentes la foto de un producto ya guardado (RF-12, T-NUE-28). Solo el Dueño.
+func (m *manejador) buscarFotoSugerida(w http.ResponseWriter, r *http.Request) {
+	id, ok := idFoto(w, r)
+	if !ok {
+		return
+	}
+	codigo, f, err := m.svc.BuscarFotoSugeridaProducto(r.Context(), id)
+	if err != nil {
+		m.fallaFotoSugerida(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, fotoSugeridaProductoSalida{Codigo: codigo,
+		fotoSugeridaSalida: fotoSugeridaSalida{
+			URL:              "/api/catalogo/ean/" + url.PathEscape(codigo) + "/foto-sugerida",
+			atribucionSalida: salidaAtribucion(f.AtribucionFoto),
+		}})
+}

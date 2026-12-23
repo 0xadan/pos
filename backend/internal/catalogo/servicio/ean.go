@@ -105,6 +105,13 @@ func (s *Servicio) ConsultarEAN(ctx context.Context, codigo string) (dominio.Res
 	if resp.Estado != "" {
 		return resp, nil
 	}
+	return s.consultarCadenaEAN(ctx, codigo, fila)
+}
+
+// consultarCadenaEAN recorre las fuentes prendidas con lo que ya hay en la
+// caché y guarda lo nuevo.
+func (s *Servicio) consultarCadenaEAN(ctx context.Context, codigo string, fila FilaCacheEAN) (dominio.RespuestaEAN, error) {
+	var resp dominio.RespuestaEAN
 	activas := s.fuentesEANActivas()
 	if len(activas) == 0 {
 		return dominio.RespuestaEAN{Estado: dominio.EstadoEANSinConexion}, nil

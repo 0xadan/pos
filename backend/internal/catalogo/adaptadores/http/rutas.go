@@ -101,6 +101,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("DELETE /api/productos/{id}/foto", m.quitarFoto)
 		// T-DIS-22: foto sugerida por una fuente de códigos (RF-12, ADR 0080). Solo el Dueño.
 		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida", m.usarFotoSugerida)
+		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida/buscar", m.buscarFotoSugerida)
 
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
 		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)

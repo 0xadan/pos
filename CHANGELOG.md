@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Foto sugerida para productos ya cargados.** El sistema puede buscar la foto de un producto que ya tenías, aunque no lo hayas dado de alta leyendo el código. Falta conectarlo a la pantalla.
 - **No controlar el stock de un producto.** Aunque su categoría controle el stock, un producto puede quedar afuera. Falta conectarlo a la pantalla.
 - **Otros impuestos a mano.** En «Impuestos del costo» vas a poder escribir el porcentaje de otros impuestos de cada producto. Falta conectarlo a la pantalla.
 - **«Cómo sale el precio».** La ficha va a poder mostrar cuánto es el margen en pesos, a cuánto daba antes de redondear y cuánto sumó el redondeo. Falta conectarlo a la pantalla.

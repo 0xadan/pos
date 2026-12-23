@@ -386,3 +386,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - La ficha suma `control_stock` y `categoria_controla_stock` («Gaseosas y aguas: se controla»). `controla_stock_efectivo` ya respeta «No controlar».
 - Errores: 400 `datos_invalidos` «Elegí cómo se controla el stock.»; los de permisos de `controla_stock`.
 - «Con el control de stock apagado en Configuración» sale del interruptor `stock_control_global`, que la pantalla ya lee.
+
+## «Usar la foto sugerida» en un producto guardado (T-NUE-28, RF-12, ADR 0095)
+
+**Backend hecho; falta conectar la pantalla.**
+
+- `POST /api/productos/{id}/foto/sugerida/buscar` (sin cuerpo). Solo el Dueño.
+- 200: `{"codigo": "779…", "url": "/api/catalogo/ean/779…/foto-sugerida", "fuente": "openfoodfacts", "licencia": "…", "enlace": "…"}`.
+- Errores: 404 `sin_foto_sugerida` (sin código consultable o ninguna fuente trae foto); 502 `foto_sugerida_no_disponible` (sin conexión); 404 `no_existe`.
+- «Usar esta foto»: `POST /api/productos/{id}/foto/sugerida` con `{"codigo"}`, como hasta ahora.
+- La pantalla llama a buscar solo cuando el Dueño toca el botón (sale a internet).
