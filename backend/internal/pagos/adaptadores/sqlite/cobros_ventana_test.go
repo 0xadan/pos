@@ -11,7 +11,7 @@ import (
 
 func TestCobrosSinVinculo_SoloLaVentana(t *testing.T) {
 	b, repo, cuenta := sembrarMedicion(t, 1)
-	pago := dominio.PagoTransferenciaManual{InicioCobro: time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC), CreadoEn: time.Date(2027, 1, 5, 12, 10, 0, 0, time.UTC)}
+	pago := dominio.PagoTransferenciaManual{Monto: 1000, InicioCobro: time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC), CreadoEn: time.Date(2027, 1, 5, 12, 10, 0, 0, time.UTC)}
 	v := dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute}
 	desde, hasta := pago.InicioCobro.Add(-v.Antes), pago.CreadoEn.Add(v.Despues)
 	for i, f := range []time.Time{desde.Add(-time.Millisecond), desde, hasta, hasta.Add(time.Millisecond)} {

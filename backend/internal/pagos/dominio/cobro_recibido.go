@@ -234,16 +234,25 @@ func (v VentanaVinculo) Amplia() VentanaVinculo {
 	return VentanaVinculo{Antes: max(v.Antes, AntesParaElegir), Despues: v.Despues}
 }
 
+// VentanaParaElegir es dónde se buscan los cobros por los que p tiene que esperar: 7 días en un cobro de cuenta, la de RN-03
+// en una venta (el cliente transfiere delante de la caja y los montos se repiten: con 7 días esperarían casi todas).
+func (p PagoTransferenciaManual) VentanaParaElegir(v VentanaVinculo) VentanaVinculo {
+	if p.DeCuenta {
+		return v.Amplia()
+	}
+	return v
+}
+
 // obligaAElegir: facturar el pago teniendo a c de candidato puede facturar dos veces la misma plata. En un cobro de cuenta
 // alcanza con que exista el candidato: si no se une, después se puede facturar aparte.
 func (c CobroRecibido) obligaAElegir(deCuenta bool) bool {
 	return deCuenta || c.YaFacturado() || c.FacturaEnCola
 }
 
-// HayQueElegir: p sigue sin vínculo y puede ser uno de los cobros de los últimos días (RN-23.3, ADR 0084 y 0085).
+// HayQueElegir: p sigue sin vínculo y puede ser uno de los cobros de su ventana (RN-23.3, ADR 0084 y 0085).
 func HayQueElegir(p PagoTransferenciaManual, cobros []CobroRecibido, v VentanaVinculo) bool {
 	return slices.ContainsFunc(cobros, func(c CobroRecibido) bool {
-		return c.obligaAElegir(p.DeCuenta) && p.EsCandidato(c, v.Amplia())
+		return c.obligaAElegir(p.DeCuenta) && p.EsCandidato(c, p.VentanaParaElegir(v))
 	})
 }
 

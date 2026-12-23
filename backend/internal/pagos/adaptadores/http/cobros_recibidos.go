@@ -206,13 +206,17 @@ func (m *manejador) configurarFacturacionCuenta(w http.ResponseWriter, r *http.R
 }
 
 func (m *manejador) idCobro(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	return m.idCobroCon(w, r, &struct{}{})
+}
+
+// idCobroCon lee además el cuerpo, que es opcional.
+func (m *manejador) idCobroCon(w http.ResponseWriter, r *http.Request, cuerpo any) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		m.responderFallo(w, r, dominio.DatosInvalidos("El identificador de cobro no es válido."))
 		return 0, false
 	}
-	var v struct{}
-	if err := servidor.LeerJSON(w, r, &v); err != nil && !errors.Is(err, io.EOF) {
+	if err := servidor.LeerJSON(w, r, cuerpo); err != nil && !errors.Is(err, io.EOF) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos enviados no son válidos."))
 		return 0, false
 	}
@@ -220,11 +224,14 @@ func (m *manejador) idCobro(w http.ResponseWriter, r *http.Request) (int64, bool
 }
 
 func (m *manejador) facturarCobro(w http.ResponseWriter, r *http.Request) {
-	id, ok := m.idCobro(w, r)
+	var cuerpo struct {
+		Confirmar bool `json:"confirmar"`
+	}
+	id, ok := m.idCobroCon(w, r, &cuerpo)
 	if !ok {
 		return
 	}
-	if err := m.svc.FacturarCobroAMano(r.Context(), id); err != nil {
+	if err := m.svc.FacturarCobroAMano(r.Context(), id, cuerpo.Confirmar); err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}

@@ -115,8 +115,11 @@ func plan(t *testing.T, b *db.Base, q string, args ...any) {
 	}
 }
 
-// siempre es un pago cuya ventana abarca todos los cobros sembrados.
-var siempre = []dominio.PagoTransferenciaManual{{InicioCobro: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), CreadoEn: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)}}
+// siempre son pagos cuya ventana y montos abarcan todos los cobros sembrados.
+var siempre = []dominio.PagoTransferenciaManual{
+	{Monto: 30000, InicioCobro: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), CreadoEn: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)},
+	{Monto: 1000, InicioCobro: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), CreadoEn: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)},
+}
 
 func medir(t *testing.T, nombre string, f func(ctx context.Context) error) time.Duration {
 	t.Helper()

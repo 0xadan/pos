@@ -30,11 +30,13 @@ const (
 	MotivoVinculado      MotivoARevisar = "vinculado"
 	// MotivoRubroNoHabilitado: el CUIT de la cuenta ya no habilita el rubro elegido (AD-4, lo decide el worker).
 	MotivoRubroNoHabilitado MotivoARevisar = "rubro_no_habilitado"
+	// MotivoPagoAnotado: puede ser un pago que ya se anotó a mano, con su propia factura (ADR 0085).
+	MotivoPagoAnotado MotivoARevisar = "pago_anotado"
 )
 
 // MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
 func MotivosARevisar() []MotivoARevisar {
-	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado}
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado}
 }
 
 // ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion

@@ -74,34 +74,65 @@ func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
 	}
 }
 
-// En una venta solo espera si esa plata ya se facturó o está por facturarse: si no, cada monto repetido frenaría la caja.
+// En una venta solo espera si el cobro es del momento y ya se facturó o está por facturarse: con 7 días esperarían casi todas.
 func TestTransferenciaAnterior_Venta(t *testing.T) {
 	for _, c := range []struct {
 		nombre string
 		estado dominio.EstadoCobroRecibido
 		cola   string // manual del evento pendiente; vacío = sin evento
+		antes  time.Duration
 		quiero bool
 	}{
-		{"facturada", dominio.CobroRecibidoAFacturar, "", true},
-		{"sin facturar", dominio.CobroRecibidoRecibido, "", false},
-		{"factura automática en la cola", dominio.CobroRecibidoRecibido, "false", true},
-		{"a revisar: la automática ya no sale", dominio.CobroRecibidoARevisar, "false", false},
-		{"a revisar con «Facturar» tocado", dominio.CobroRecibidoARevisar, "true", true},
+		{"facturadas del momento", dominio.CobroRecibidoAFacturar, "", 2 * time.Minute, true},
+		{"facturadas 8 horas antes", dominio.CobroRecibidoAFacturar, "", 8 * time.Hour, false},
+		{"a revisar: la automática ya no sale", dominio.CobroRecibidoARevisar, "false", 2 * time.Minute, false},
+		{"a revisar con «Facturar» tocado", dominio.CobroRecibidoARevisar, "true", 2 * time.Minute, true},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := entornoAnterior(t)
 			ahora := e.reloj.Ahora()
-			id := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, "7001", montoIgual, ahora.Add(-8*time.Hour))
-			if c.cola != "" {
-				f := db.Fecha(ahora)
-				e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json(?)), 'PENDIENTE', 0, ?, ?)`,
-					servicio.EventoCobroRecibidoFacturacionPedida, id, c.cola, f, f)
+			for i, op := range []string{"7001", "7002"} { // dos iguales: con una sola se une sin preguntar
+				id := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, op, montoIgual, ahora.Add(-c.antes).Add(time.Duration(i)*time.Second))
+				if c.cola != "" {
+					f := db.Fecha(ahora)
+					e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json(?)), 'PENDIENTE', 0, ?, ?)`,
+						servicio.EventoCobroRecibidoFacturacionPedida, id, c.cola, f, f)
+				}
 			}
 			e.pagoManual(1, 1, 41, montoIgual, ahora.Add(-time.Minute))
 			if res := e.vincular(1); res.HayQueElegir != c.quiero || len(res.Pares) != 0 {
 				t.Errorf("resultado = %+v; quiero HayQueElegir=%v", res, c.quiero)
 			}
 		})
+	}
+}
+
+// «Facturar» sobre un cobro que puede ser un pago ya anotado: avisa, y solo sigue con la confirmación.
+func TestTransferenciaAnterior_FacturarAManoAvisa(t *testing.T) {
+	e := entornoAnterior(t)
+	pub := e.conFacturacion()
+	if _, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, true, true, pin); err != nil {
+		t.Fatal(err)
+	}
+	e.activarFacturacion()
+	transferida := e.reloj.Ahora().Add(time.Minute)
+	e.reloj.Avanzar(8 * time.Hour)
+	e.pagoDeCuenta(1, montoIgual)
+	e.vincular(1)
+	e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(7001, montoIgual, transferida)}
+	id := e.consultar()["7001"].ID
+	vista, _, err := e.svc.ListarCobrosRecibidos(e.ctx, 0, "", 10)
+	if err != nil || len(vista) != 1 {
+		t.Fatalf("lista = %+v, %v; quiero un cobro", vista, err)
+	}
+	if c := vista[0]; c.MotivoARevisar != dominio.MotivoPagoAnotado {
+		t.Errorf("motivo = %q; quiero %q", c.MotivoARevisar, dominio.MotivoPagoAnotado)
+	}
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, false); !esError(err, dominio.ErrCobroYaAnotado) || len(pub.eventos) != 0 {
+		t.Fatalf("sin confirmar = %v con %d pedidos; quiero ErrCobroYaAnotado y ninguno", err, len(pub.eventos))
+	}
+	if err := e.svc.FacturarCobroAMano(e.ctx, id, true); err != nil || len(pub.eventos) != 1 {
+		t.Fatalf("confirmado = %v con %d pedidos; quiero uno", err, len(pub.eventos))
 	}
 }
 

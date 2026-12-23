@@ -5,13 +5,13 @@
 - Requisitos: RN-03, RN-04, RN-19, RN-21, RN-23.3, RF-25, RF-32, RF-74, RF-92
 
 ## 1. La transferencia pudo hacerse mucho antes
-La ventana de RN-03 no cambia: solo dentro de ella un pago se une solo a un cobro recibido. Si el pago confirmado a mano quedó sin unir, se buscan cobros de la misma cuenta y el mismo monto exacto de los **7 días** anteriores, y su factura espera en `transferencia_a_elegir` (ADR 0084, sección 5):
-- **Cobro de cuenta (`Alt+W`)**: alcanza con que haya uno, facturado o no. Es el caso común (el cliente transfiere y avisa más tarde).
-- **Venta**: solo si ese cobro ya se facturó, tiene «Facturar» pedido o su factura automática está en la cola. Si no, cada monto repetido frenaría la factura de una venta común.
-- Se elige en la misma pantalla y con la misma API de las transferencias iguales. El pago se suelta solo si el último candidato se une a otro pago o se marca «No es venta».
-- **Al revés** (la PC estuvo apagada y la transferencia aparece después de anotar el pago): el cobro queda `ARevisar` y no se factura solo.
+La ventana de RN-03 no cambia: solo dentro de ella un pago se une solo a un cobro recibido.
+- **Cobro de cuenta (`Alt+W`)**: si no se unió, se buscan cobros de la misma cuenta y el mismo monto exacto de los **7 días** anteriores, facturados o no. Con uno alcanza para que su factura espere en `transferencia_a_elegir` (ADR 0084, sección 5). Es el caso común: el cliente transfiere y avisa más tarde.
+- **Venta**: sigue la regla del ADR 0084, dentro de la ventana de RN-03. Con 7 días y la facturación automática prendida, casi todo monto repetido frenaría la factura y la devolución de una venta común.
+- Se elige con la misma API de las transferencias iguales. El pago se suelta solo si el candidato se une a otro pago, se marca «No es venta» o su factura ya no va a salir; se revisa en cada consulta a Mercado Pago.
+- **Al revés** (la PC estuvo apagada y la transferencia aparece después de anotar el pago): el cobro queda `ARevisar` con el motivo `pago_anotado` y no se factura solo. «Facturar» a mano da 409 `pago_anotado` hasta que se manda `confirmar: true`; la auditoría guarda `pago_anotado`.
 
-**Límites:** más de 7 días antes no se pregunta. Una venta con un cobro igual sin facturar no espera: si después alguien toca «Facturar» en ese cobro, salen dos facturas; esa pantalla pregunta antes de facturar.
+**Límite:** en una venta, si el cliente transfirió fuera de la ventana de RN-03 (minutos antes de cobrar) y ese cobro ya se facturó solo, salen dos facturas. Lo mismo en un cobro de cuenta con más de 7 días. Se corrige con la nota de crédito del cobro.
 
 ## 2. Una factura detenida que ya estaba en ARCA
 Completa el ADR 0083. «Destrabar» acepta `numero_arca`, solo para una detenida. Se consulta `FECompConsultar` con ese número en la serie del comprobante y se adopta el CAE si coinciden tipo, monto, receptor (y factura asociada en una NC), la fecha no es anterior al comprobante y ningún otro comprobante del sistema usa el número. No es un estado nuevo: es `PendienteCAE → FacturadaCAE` recuperado con la consulta (7.4). PIN y auditoría `SERIE_DESTRABADA` con `recuperada: true`. Sin `numero_arca`, igual que antes.

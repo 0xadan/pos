@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -320,6 +321,14 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		return nil, nil
 	}
 	desde, hasta := pagos[0].InicioCobro, pagos[0].CreadoEn
+	montos := make([]int64, 0, len(pagos))
+	for _, p := range pagos {
+		montos = append(montos, int64(p.Monto))
+	}
+	montosJSON, err := json.Marshal(montos)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range pagos[1:] {
 		if p.InicioCobro.Before(desde) {
 			desde = p.InicioCobro
@@ -335,11 +344,11 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
 		`+joinFacturaCobro+`
-		WHERE cr.cuenta_cobro_id = ? AND cr.fecha_pago BETWEEN ? AND ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
+		WHERE cr.cuenta_cobro_id = ? AND cr.fecha_pago BETWEEN ? AND ? AND cr.monto_centavos IN (SELECT value FROM json_each(?)) AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
-		ORDER BY cr.id`, cuentaID, db.Fecha(desde.Add(-v.Antes)), db.Fecha(hasta.Add(v.Despues)))
+		ORDER BY cr.id`, cuentaID, db.Fecha(desde.Add(-v.Antes)), db.Fecha(hasta.Add(v.Despues)), string(montosJSON))
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)
 	}
@@ -472,7 +481,7 @@ func (r *Repositorio) VincularTransferenciaManual(ctx context.Context, tx db.Eje
 		return res, err
 	}
 	// No se unió solo: ¿puede ser una transferencia de los últimos días? (propuesta 0072)
-	if cobros, err = r.cobrosSinVinculo(ctx, tx, cuentaID.Int64, []dominio.PagoTransferenciaManual{nuevo}, v.Amplia()); err != nil {
+	if cobros, err = r.cobrosSinVinculo(ctx, tx, cuentaID.Int64, []dominio.PagoTransferenciaManual{nuevo}, nuevo.VentanaParaElegir(v)); err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
 	if !dominio.HayQueElegir(nuevo, cobros, v) {
@@ -495,7 +504,7 @@ func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, 
 	}
 	out := make([]dominio.TransferenciaAElegir, 0, len(pagos))
 	for _, p := range pagos {
-		cobros, err := r.cobrosSinVinculo(ctx, q, p.CuentaCobroID, []dominio.PagoTransferenciaManual{p}, v.Amplia())
+		cobros, err := r.cobrosSinVinculo(ctx, q, p.CuentaCobroID, []dominio.PagoTransferenciaManual{p}, p.VentanaParaElegir(v))
 		if err != nil {
 			return nil, err
 		}
@@ -513,7 +522,7 @@ func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, 
 			t.VentaID, t.NumeroTicket = &venta.Int64, &ticket.Int64
 		}
 		for _, c := range cobros {
-			if p.EsCandidato(c, v.Amplia()) {
+			if p.EsCandidato(c, p.VentanaParaElegir(v)) {
 				t.Candidatos = append(t.Candidatos, c)
 			}
 		}

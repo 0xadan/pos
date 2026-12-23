@@ -1,6 +1,6 @@
 # Propuesta 0072 — Transferencia hecha bastante antes de cobrar
 
-- Estado: aprobada la opción 1, «Preguntar» (2026-12-23, el Dueño delegó la decisión en el agente); falta programarla y aplicarla al documento maestro
+- Estado: aprobada la opción 1, «Preguntar» (2026-12-23, el Dueño delegó la decisión en el agente); programada en el ADR 0085, solo para los cobros de cuenta: en una venta frenaría casi todas las facturas de montos repetidos
 - Detectada en: auditoría del backend, revisión de la tanda 12 (`docs/auditorias/2026-12-22-backend.md`)
 - Sección del documento maestro: RN-03 y RN-23.3
 

@@ -421,9 +421,6 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 			if _, err := s.repo.AplicarVinculos(dbCtx, tx, cuentaID, s.ventanaVinculo); err != nil {
 				return err
 			}
-			if err := s.resolverSinOpciones(dbCtx, tx); err != nil {
-				return err
-			}
 			// Los avisos llevan el estado y el vínculo ya resueltos.
 			for i, c := range nuevos {
 				actual, ok, err := s.repo.ObtenerCobroRecibido(dbCtx, tx, c.ID)
@@ -437,6 +434,10 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 			if err := s.publicarFacturacionNuevos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
 				return err
 			}
+		}
+		// En cada vuelta: el worker pudo dejar sin facturar el cobro por el que esperaba un pago.
+		if err := s.resolverSinOpciones(dbCtx, tx); err != nil {
+			return err
 		}
 		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, hasta, s.ahora())
 	}); err != nil {
@@ -725,6 +726,10 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 	ahora := s.ahora()
 	for i, c := range cobros {
 		if c.Estado == dominio.CobroRecibidoARevisar {
+			if ya, err := s.pagoYaAnotado(ctx, q, c); err == nil && ya {
+				cobros[i].MotivoARevisar = dominio.MotivoPagoAnotado
+				continue
+			}
 			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, s.exigeTope, ahora)
 			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
 				// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
@@ -737,4 +742,13 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			}
 		}
 	}
+}
+
+// pagoYaAnotado: hay un pago anotado a mano, sin unir, que puede ser este cobro. Facturarlo puede dar dos facturas (RN-23.3).
+func (s *Servicio) pagoYaAnotado(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (bool, error) {
+	pagos, err := s.repo.PagosTransferenciaManualPendientes(ctx, q, c.CuentaCobroID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) }), nil
 }

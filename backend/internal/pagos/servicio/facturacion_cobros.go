@@ -216,7 +216,8 @@ var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
 
 // FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): sin PIN, audita; ignora pausa y
 // facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
-func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error {
+// Si puede ser un pago ya anotado a mano, da ErrCobroYaAnotado salvo con confirmado (ADR 0085).
+func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64, confirmado bool) error {
 	if s.pubFacturacion == nil {
 		return errors.New("pagos: facturación de cobros sin configurar")
 	}
@@ -238,6 +239,13 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error 
 		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
 			return dominio.ErrCobroEstado
 		}
+		ya, err := s.pagoYaAnotado(ctx, tx, c)
+		if err != nil {
+			return err
+		}
+		if ya && !confirmado {
+			return dominio.ErrCobroYaAnotado
+		}
 		cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, c.CuentaCobroID)
 		if err != nil {
 			return err
@@ -257,7 +265,7 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error 
 		}
 		return s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroFacturadoManual, cobroID, map[string]any{
 			"cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
-			"pedido": true, // se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
+			"pago_anotado": ya, "pedido": true, // se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
 		})
 	})
 }
