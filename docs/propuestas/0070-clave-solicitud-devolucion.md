@@ -1,6 +1,6 @@
 # Propuesta 0070 — Clave por envío en las devoluciones
 
-- Estado: aprobada (2026-12-22, el Dueño la autorizó como D4 de la auditoría)
+- Estado: aprobada y aplicada en la v3.20 (2026-12-22, el Dueño la autorizó como D4 de la auditoría)
 - Detectada en: auditoría del backend, hallazgo M3 (`docs/auditorias/2026-12-22-backend.md`)
 - Sección del documento maestro: 7.2 (`DEVOLUCION`) y lista de unicidad
 

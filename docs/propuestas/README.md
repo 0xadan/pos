@@ -78,5 +78,5 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0067 | Anular o corregir una compra, agenda por fecha y pasos conectados en Compras (RF-65, RF-43, RF-66, RF-17, RN-21, 7.2) | propuesta (2026-12-22; ya programada, falta aplicar al maestro) | pedido del Dueño |
 | 0068 | Etiquetas, Carteles y Modelos: los modelos del sistema se eliminan y se vuelven a poner (RF-15, RF-16, 7.2, sección 11) | propuesta (2026-12-22; ya programada, falta aplicar al maestro) | pedido del Dueño |
 | 0069 | «Cobros recibidos» y «Facturas pendientes» en una sola pantalla (sección 11, RF-80, RF-81) | propuesta (2026-12-22; falta aprobar texto y dibujo) | pedido del Dueño |
-| 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada (2026-12-22) | auditoría del backend (M3) |
-| 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada (2026-12-22) | auditoría del backend (M18) |
+| 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M3) |
+| 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |

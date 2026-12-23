@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.19 (aplica la propuesta 0064, PC del local Elipos 4210 y Linux Mint Xfce; antes, v3.18, la propuesta 0063, grupos de precio; antes, v3.17, las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.20 (aplica las propuestas 0070, clave por envío en las devoluciones, y 0071, transferencias iguales: elegir antes de facturar; antes, v3.19, la propuesta 0064, PC del local Elipos 4210 y Linux Mint Xfce; antes, v3.18, la propuesta 0063, grupos de precio; antes, v3.17, las propuestas 0061, pantalla «Etiquetas y carteles» y ayudas detrás del «?», y 0062, más fuentes de códigos de barras con foto sugerida; antes, v3.16, la propuesta 0060: modelos de cartel de oferta subidos por el Dueño; y antes, v3.15, las propuestas 0053, 0057 y 0059: pantalla «Informes» y Asistente en Gestión, Configuración en cuatro grupos sin «Opciones», y reimpresión del último ticket con `Alt+P`; antes, v3.14, las propuestas 0049, 0050 y 0051: etiqueta automática del producto nuevo, costo con impuestos (RF-92) y modelos de etiqueta diseñados por el Dueño; antes, v3.13, las propuestas 0040, 0041, 0042, 0044, 0046 y 0048: `PAGO.clave_solicitud`, `DISPOSITIVO.operador_usuario_id` y `FOTO_QUITAR_FONDO_USO`, listas de corredores en CU-03/7.2/RN-24, `PAGO_PENDIENTE_PROVEEDOR`, `MOVIMIENTO_STOCK`, y borradores del asistente en 7.2; antes, v3.12, propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -404,7 +404,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 * **RN-23 (Cobros recibidos):**
   1. Cuenta como transferencia recibida un pago aprobado que entra a la cuenta y es: transferencia al CVU, o envío desde otra cuenta de Mercado Pago. Los demás ingresos se muestran como **A revisar** y no se facturan solos. Las salidas no se muestran.
   2. Se factura solo lo que entra **desde que se activa**; nunca hacia atrás. Lo que entra en pausa queda sin facturar y no se factura solo al reanudar.
-  3. **Nunca dos veces:** un cobro (`mp:<id>`) tiene como máximo una factura vigente. Si en la caja se cobra una venta por Transferencia con esa cuenta, se elige el cobro recibido: si ya tenía factura, queda vinculada a la venta y no se emite otra. Si todavía no apareció y se confirma a mano, el cobro que llegue después con ese monto en la ventana de RN-03 queda **A revisar**.
+  3. **Nunca dos veces:** un cobro (`mp:<id>`) tiene como máximo una factura vigente. Si en la caja se cobra una venta por Transferencia con esa cuenta, se elige el cobro recibido: si ya tenía factura, queda vinculada a la venta y no se emite otra. Si todavía no apareció y se confirma a mano, el cobro que llegue después con ese monto en la ventana de RN-03 queda **A revisar**. Si hay más de un cobro igual y alguno ya se facturó, no se adivina: la factura de la venta (o del cobro de cuenta) **espera** y Facturas pendientes pide elegir a cuál corresponde, o «Ninguna de estas». Mientras tanto esa venta no se puede devolver. La elección no pide PIN y queda auditada (`TRANSFERENCIA_ELEGIDA`).
   4. Quedan **A revisar** los montos desde el tope de RN-09 (no hay a quién pedirle el DNI) y los cobros de más de 5 días (RN-19).
   5. El emisor es el CUIT de la cuenta (RN-16). Nunca se cambia de CUIT. Cada cuenta tiene un rubro, que el CUIT debe tener habilitado (`CUIT_RUBRO`).
   6. Las alertas de tope (RN-02) cuentan estas facturas.
@@ -1157,7 +1157,7 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `MOVIMIENTO_STOCK`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `FOTO_QUITAR_FONDO_USO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`, `LECTURA_BOLETA_REVISION`, `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA`, `PAGO_PENDIENTE_PROVEEDOR` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `TRANSFERENCIA_A_ELEGIR`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `MOVIMIENTO_STOCK`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `FOTO_QUITAR_FONDO_USO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`, `LECTURA_BOLETA_REVISION`, `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA`, `PAGO_PENDIENTE_PROVEEDOR` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
 > Los estados de `PEDIDO_PROVEEDOR`, `PAGO_PENDIENTE_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados. En `PAGO_PENDIENTE_PROVEEDOR`, `PAGADO` y `ANULADO` son finales (revertir es crear otro pendiente) y marcarlo pagado no mueve caja (el efectivo se registra con `Y`, RN-22).
 > El saldo `producto.stock_milesimas` solo lo cambia un `MOVIMIENTO_STOCK`: es la suma de los `delta_milesimas`.
 > La foto de `ASISTENTE_ADJUNTO` no tiene ruta en la base: vive como pendiente de la lectura de la boleta, fuera del backup, y se purga a las 24 h (RF-41). `LECTURA_BOLETA_REVISION` es de solo agregado y guarda la revisión de las lecturas del asistente para que la compra a revisar se pueda abrir después, mientras no pasen 24 h desde la lectura. La compra que arma el asistente es `BOLETA_IA`; su traza es `COMPRA.archivo_path` → `LECTURA_BOLETA.boleta_token` → `LECTURA_BOLETA.asistente_adjunto_id` → `ASISTENTE_ADJUNTO` → `ASISTENTE_MENSAJE` → `ASISTENTE_PASO` (herramienta `cargar_boleta`).
@@ -1231,6 +1231,7 @@ erDiagram
     CUENTA_COBRO ||--o{ COBRO_RECIBIDO : recibe_sin_venta
     COBRO_RECIBIDO ||--o{ COMPROBANTE_FISCAL : factura
     PAGO |o--o| COBRO_RECIBIDO : vincula
+    PAGO ||--o| TRANSFERENCIA_A_ELEGIR : espera_eleccion
     CUIT_MONOTRIBUTO ||--o{ COMPROBANTE_FISCAL : emite
     CUENTA_COBRO ||--o{ COMISION_COBRO : cobra
     CATEGORIA ||--o{ SINONIMO : se_busca_por
@@ -1585,6 +1586,7 @@ erDiagram
         boolean total
         int monto_centavos
         datetime fecha_hora
+        string clave_solicitud UK "clave por envío; NULL en las anteriores (ADR 0084)"
     }
     DEVOLUCION_ITEM {
         int id PK
@@ -1603,6 +1605,11 @@ erDiagram
         string tipo
         string estado "ver 7.4"
         int pago_id FK "si se vinculó a una venta"
+    }
+    TRANSFERENCIA_A_ELEGIR {
+        int pago_id PK, FK
+        datetime created_at
+        datetime ninguna_en "NULL hasta decir que no es ninguna (ADR 0084)"
     }
     CUENTA_COBRO {
         int id PK
@@ -1931,7 +1938,7 @@ erDiagram
 Notas del modelo:
 * **Pagos.** Un `PAGO` pertenece a una venta, a un cobro de cuenta corriente (`MOVIMIENTO_CC` tipo `PAGO`) o a una devolución; exactamente uno de los tres. El fiado es un `PAGO` con medio `FIADO` y su `MOVIMIENTO_CC` tipo `CARGO`. El arqueo (RN-22) suma los `PAGO` del turno por medio y cuenta.
 * **Señas y envases** (RF-35) son líneas `SENA` / `ENVASE` de una venta: entran al arqueo por su pago y se excluyen de los informes de ventas y del ranking.
-* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); `PAGO.clave_solicitud` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
+* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); `PAGO.clave_solicitud` (los `NULL` no chocan); `DEVOLUCION.clave_solicitud` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
 * **Topes de Monotributo:** dependen de la categoría y de la fecha de vigencia, no del CUIT; el CUIT aporta su categoría.
 
 ### 7.3 Secuencia: Cobro QR + Outbox + Facturación
