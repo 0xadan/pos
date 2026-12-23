@@ -201,7 +201,7 @@ test('AuditoriaCajero', async ({ page }) => {
     await page.goto('/#/productos')
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
-    await expect(page.getByText('Sesión: Ana')).toBeVisible()
+    await expect(page.getByTestId('barra-gestion').getByText('Ana')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Control', exact: true })).toHaveCount(0)
     await foto(page, 'AuditoriaCajero')
   } finally {

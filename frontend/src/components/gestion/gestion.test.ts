@@ -1,12 +1,12 @@
 // T-DIS-06 tanda 0 (relevamiento §(a) y §(c); guía §2.1 y §3; HU-04, RNF-10): piezas del marco de gestión.
 // HTML inicial con `render` de svelte/server (como ExportarPLU.test.ts); los clics y la navegación van en
 // Playwright (e2e/gestion-marco.spec.ts).
-import { createRawSnippet } from 'svelte'
+import { createRawSnippet, type ComponentProps } from 'svelte'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
-import { SECCIONES_CONFIGURACION, hrefSeccionConfiguracion } from '../../lib/gestion'
+import { NAV_GESTION, SECCIONES_CONFIGURACION, hrefSeccionConfiguracion } from '../../lib/gestion'
 import AvisoGestion from './AvisoGestion.svelte'
-import BarraGestion from './BarraGestion.svelte'
+import MenuLateral from '../base/MenuLateral.svelte'
 import Buscador from './Buscador.svelte'
 import CabeceraGestion from './CabeceraGestion.svelte'
 import CampoGestion from './CampoGestion.svelte'
@@ -22,48 +22,37 @@ import TarjetaResumen from './TarjetaResumen.svelte'
 const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const fragmento = (html: string) => createRawSnippet(() => ({ render: () => html }))
 
-describe('BarraGestion', () => {
-  it('«Ir a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
-    const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
-    expect(texto(h)).toBe(
-      'Ir a la caja Hoy Productos Clientes Ofertas Etiquetas Compras Plata y facturas Cobros recibidos Facturas pendientes Conciliación Dueño Informes Asistente Configuración Achicar menú Sesión: Dueño',
-    )
+const ITEMS = [{ id: 'caja', texto: 'Caja', href: '#/', grupo: 'vender', testid: 'volver-a-la-caja' }, ...NAV_GESTION]
+const menu = (props: Partial<ComponentProps<typeof MenuLateral>> = {}) => render(MenuLateral, { props: { items: ITEMS, activa: 'productos', marca: 'El Molino', ...props } }).body
+
+describe('MenuLateral', () => {
+  it('el local, las doce secciones en cinco grupos y quién opera; la activa con aria-current y en amarillo', () => {
+    const h = menu({ activa: 'clientes', usuario: 'Ana · Cajero', detalle: 'Turno desde las 08:02' })
+    expect(texto(h)).toBe('El Molino Caja Hoy Productos Ofertas Etiquetas Clientes Compras Cobros Facturas Informes Asistente Configuración Ana · Cajero Turno desde las 08:02')
+    expect(h.match(/bg-menu-linea/g)).toHaveLength(4)
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
     expect(activos).toHaveLength(1)
     expect(activos[0][0]).toContain('href="#/clientes"')
-    expect(activos[0][0]).toContain('bg-superficie')
-    expect(activos[0][0]).toContain('text-marca')
+    expect(activos[0][0]).toContain('bg-amarillo')
   })
 
-  // T-PC5-01, CP-60: el contador de Ofertas es ámbar, como Facturación pendiente.
-  it('contador de Ofertas en ámbar (ofertas bajo el piso); con 0 no se ve', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 1, pagos: 0 } } }).body
-    const of = h.match(/<span[^>]*data-testid="contador-nav-ofertas"[^>]*>(\d+)<\/span>/)
-    expect(of?.[1]).toBe('1')
-    expect(of?.[0]).toContain('bg-aviso-fondo')
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
-    expect(sin).not.toContain('contador-nav-ofertas')
-  })
-
-  it('RF-43: el contador de Compras (pagos por vencer) es ámbar y con 0 no se ve', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 3 } } }).body
-    expect(h).toMatch(/data-testid="contador-nav-compras"[^>]*bg-aviso-fondo[^>]*>3</)
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
-    expect(sin).not.toContain('contador-nav-compras')
-  })
-
-  it('contadores: crema en Cobros recibidos, ámbar en Facturación pendiente; con 0 no se ven', () => {
-    const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3, ofertas: 0, pagos: 0 } } }).body
+  it('aviso con número (Cobros): en blanco; con 0 no se ve', () => {
+    const h = menu({ avisos: { 'cobros-recibidos': { valor: 2, tipo: 'numero' } } })
     const cobros = h.match(/<span[^>]*data-testid="contador-nav-cobros-recibidos"[^>]*>(\d+)<\/span>/)
-    const fact = h.match(/<span[^>]*data-testid="contador-nav-facturacion-pendiente"[^>]*>(\d+)<\/span>/)
     expect(cobros?.[1]).toBe('2')
-    expect(cobros?.[0]).toContain('bg-superficie-2')
-    expect(fact?.[1]).toBe('3')
-    expect(fact?.[0]).toContain('bg-aviso-fondo')
-    const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1, ofertas: 0, pagos: 0 } } }).body
-    expect(sin).not.toContain('contador-nav-cobros-recibidos')
-    expect(sin).toContain('contador-nav-facturacion-pendiente')
+    expect(cobros?.[0]).toContain('bg-white')
+    expect(menu({ avisos: { 'cobros-recibidos': { valor: 0, tipo: 'numero' } } })).not.toContain('contador-nav-')
+  })
+
+  // CP-60 (Ofertas bajo el piso), RF-43 (pagos por vencer) y facturas pendientes: ícono, con el número para lectores.
+  it('aviso con ícono: hay algo para resolver y el número queda como texto', () => {
+    for (const id of ['ofertas', 'compras', 'facturacion-pendiente']) {
+      const h = menu({ avisos: { [id]: { valor: 3, tipo: 'icono' } } })
+      const trozo = h.slice(h.indexOf(`contador-nav-${id}`))
+      expect(trozo).toContain('text-menu-aviso')
+      expect(texto(h)).toContain('3')
+    }
   })
 })
 
@@ -91,12 +80,6 @@ describe('CabeceraGestion', () => {
 })
 
 describe('Compartidos de gestión (integración T-DIS-06)', () => {
-  it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
-    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2, ofertas: 0, pagos: 0 } } }).body
-    const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
-    expect(activo).toContain('Facturas pendientes')
-    expect(activo).not.toContain('truncate')
-  })
   it('Buscador: 54 de alto e inválido con aria-invalid y la clase propia', () => {
     const ok = render(Buscador, { props: { valor: '' } }).body
     expect(ok).toContain('h-[3.375em]')

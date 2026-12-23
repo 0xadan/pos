@@ -198,19 +198,18 @@ test('proveedor: un paso, Cambiar conserva el importe y la factura va en el conc
   expect(posts[0]).toMatchObject({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_500_000, concepto: 'Factura A-0003-00012345' })
 })
 
-// RF-39, RN-21: G abre la ventanita del PIN como el lienzo (título, renglones, puntos de guía, teclado y Aceptar).
+// RF-39, RN-21: G abre la ventanita del PIN (título, línea, un solo campo enmascarado y Aceptar).
 test('abrir cajón: G abre la ventanita del PIN del lienzo', async ({ page }) => {
   await cajaLista(page)
   await tecla(page, 'g')
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
   await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
-  await expect(v.locator('[data-lleno]')).toHaveCount(4)
-  await v.getByTestId('ventana-pin-teclado').locator('[data-tecla="1"]').click()
-  await expect(v.locator('[data-lleno="true"]')).toHaveCount(1)
+  await expect(v.getByLabel('PIN del Dueño')).toBeFocused()
+  await expect(v.getByLabel('PIN del Dueño')).toHaveAttribute('type', 'password')
+  await expect(v.getByRole('button', { name: 'Aceptar', exact: true })).toBeVisible()
   const caja = await v.boundingBox()
-  expect(Math.round(caja!.width)).toBe(440)
-  expect(Math.round(caja!.height)).toBe(640)
+  expect(Math.round(caja!.width)).toBe(460)
   await tecla(page, 'Escape')
   await expect(v).toHaveCount(0)
 })

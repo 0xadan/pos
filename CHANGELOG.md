@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Diseño nuevo («POS desde cero»), la base.** Colores azul y amarillo, letra y tamaños nuevos, y un menú fijo a la izquierda en toda la app con las doce secciones (el cajero ve siete). El PIN se escribe en un solo campo, con el teclado. Conciliación pasó a ser una pestaña de Cobros. Las pantallas se van cambiando al diseño nuevo de a una zona.
 - **«Cómo está todo», listo para la pantalla (falta conectarlo).** Impresora, cajón, red, Mercado Pago, ARCA, Google Drive, reloj, última copia, disco, batería y versión en una sola tabla, que además se puede imprimir para leérsela a quien instaló el sistema.
 - **Traer productos de StarPOS, listo para la pantalla (falta conectarla).** El sistema reconoce solo cómo está armado el archivo, propone qué columna es cada dato, muestra qué productos son nuevos, cuáles ya están y cuáles tienen problemas, y puede sugerir la categoría con la IA antes de importar. Si el archivo trae un solo código por producto, subirlo dos veces ya no duplica los que cambiaron de código.
 - **Backend listo para las pantallas nuevas.** Estas funciones ya andan por dentro; **falta conectarlas a la pantalla** (`docs/tareas/BACKEND-PENDIENTE.md`):

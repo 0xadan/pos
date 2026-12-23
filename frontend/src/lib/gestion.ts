@@ -6,16 +6,18 @@ import { puedeVer, type Operador, type Visible } from './operador'
 
 export type PantallaGestion = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
-/** Grupos de la barra (propuesta 0055): «Día a día», «Plata y facturas» y «Dueño». */
-export type GrupoNav = 'dia' | 'plata' | 'dueno'
+/** Grupos del menú (SISTEMA «Navegación»): vender, lo que se vende, la gente, la plata y los papeles, el sistema. */
+export type GrupoNav = 'vender' | 'productos' | 'gente' | 'plata' | 'sistema'
 
 export const GRUPOS_NAV: readonly { id: GrupoNav; rotulo: string }[] = [
-  { id: 'dia', rotulo: 'Día a día' },
-  { id: 'plata', rotulo: 'Plata y facturas' },
-  { id: 'dueno', rotulo: 'Dueño' },
+  { id: 'vender', rotulo: 'Vender' },
+  { id: 'productos', rotulo: 'Lo que se vende' },
+  { id: 'gente', rotulo: 'La gente' },
+  { id: 'plata', rotulo: 'La plata y los papeles' },
+  { id: 'sistema', rotulo: 'El sistema' },
 ]
 
-/** Contador de la barra lateral: 'cobros' (azul, novedades), 'facturacion', 'ofertas' o 'pagos' (ámbar: pendientes / bajo el piso / pagos a proveedores por vencer). */
+/** Aviso del menú: 'cobros' (número: novedades), 'facturacion', 'ofertas' o 'pagos' (ícono: hay algo para resolver). */
 export type ContadorNav = 'cobros' | 'facturacion' | 'ofertas' | 'pagos'
 
 export interface ItemNavGestion {
@@ -26,28 +28,34 @@ export interface ItemNavGestion {
   contador?: ContadorNav
 }
 
-export const TEXTO_VOLVER_CAJA = 'Ir a la caja'
+/** Primera sección del menú: la caja (en el grupo «Vender», antes de «Hoy»). */
+export const TEXTO_VOLVER_CAJA = 'Caja'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
-  // «Hoy» (lienzo 64be, GestInicio): lo primero que ve el Dueño; el Cajero no la ve (RN-21).
-  { id: 'hoy', texto: 'Hoy', href: '#/hoy', grupo: 'dia' },
-  { id: 'productos', texto: 'Productos', href: '#/productos', grupo: 'dia' },
-  { id: 'clientes', texto: 'Clientes', href: '#/clientes', grupo: 'dia' },
-  { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'dia', contador: 'ofertas' },
-  { id: 'etiquetas', texto: 'Etiquetas', href: '#/etiquetas', grupo: 'dia' },
-  { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'dia', contador: 'pagos' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
-  { id: 'facturacion-pendiente', texto: 'Facturas pendientes', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
-  { id: 'conciliacion', texto: 'Conciliación', href: '#/conciliacion', grupo: 'plata' },
-  { id: 'informes', texto: 'Informes', href: '#/informes', grupo: 'dueno' },
-  { id: 'asistente', texto: 'Asistente', href: '#/asistente', grupo: 'dueno' },
-  { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'dueno' },
+  // «Hoy»: lo primero que ve el Dueño; el Cajero no la ve (RN-21).
+  { id: 'hoy', texto: 'Hoy', href: '#/hoy', grupo: 'vender' },
+  { id: 'productos', texto: 'Productos', href: '#/productos', grupo: 'productos' },
+  { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'productos', contador: 'ofertas' },
+  { id: 'etiquetas', texto: 'Etiquetas', href: '#/etiquetas', grupo: 'productos' },
+  { id: 'clientes', texto: 'Clientes', href: '#/clientes', grupo: 'gente' },
+  { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'gente', contador: 'pagos' },
+  { id: 'cobros-recibidos', texto: 'Cobros', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
+  { id: 'facturacion-pendiente', texto: 'Facturas', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
+  { id: 'informes', texto: 'Informes', href: '#/informes', grupo: 'plata' },
+  { id: 'asistente', texto: 'Asistente', href: '#/asistente', grupo: 'sistema' },
+  { id: 'configuracion', texto: 'Configuración', href: '#/configuracion', grupo: 'sistema' },
 ]
 
-const PANTALLAS = new Set<string>(NAV_GESTION.map((i) => i.id))
+/** «Conciliación del mes» no está en el menú: es una pestaña de Cobros. */
+const PANTALLAS = new Set<string>([...NAV_GESTION.map((i) => i.id), 'conciliacion'])
 
 export function esPantallaGestion(r: string): r is PantallaGestion {
   return PANTALLAS.has(r)
+}
+
+/** La sección del menú que se marca para una pantalla. */
+export function seccionNav(pantalla: PantallaGestion): PantallaGestion {
+  return pantalla === 'conciliacion' ? 'cobros-recibidos' : pantalla
 }
 
 /** Texto del contador; con 0 no se muestra (null). */
@@ -196,16 +204,16 @@ export type RolGestion = 'DUENO' | 'CAJERO' | null
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
 const VEDADAS_AL_CAJERO: readonly string[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'control', 'asistente']
 
-/** Barra de gestión sin «Compras», «Ofertas», «Conciliación» ni «Asistente» para el Cajero (RN-21). */
+/** El menú del Cajero (SISTEMA): sin las vedadas ni «Configuración» (la ruta sigue abierta para él). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
-  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id)) : NAV_GESTION
+  return rol === 'CAJERO' ? NAV_GESTION.filter((i) => !VEDADAS_AL_CAJERO.includes(i.id) && i.id !== 'configuracion') : NAV_GESTION
 }
 
 export function pantallaPermitida(pantalla: string, rol: RolGestion): boolean {
   return !(rol === 'CAJERO' && VEDADAS_AL_CAJERO.includes(pantalla))
 }
 
-/** La barra en sus tres grupos (propuesta 0055); un grupo sin pantallas visibles para el rol no aparece. */
+/** El menú en sus grupos; un grupo sin pantallas visibles para el rol no aparece. */
 export function gruposNavGestionPara(rol: RolGestion): readonly { id: GrupoNav; rotulo: string; items: readonly ItemNavGestion[] }[] {
   const items = navGestionPara(rol)
   return GRUPOS_NAV.map((g) => ({ ...g, items: items.filter((i) => i.grupo === g.id) })).filter((g) => g.items.length > 0)

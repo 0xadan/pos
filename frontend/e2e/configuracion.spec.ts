@@ -182,7 +182,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   await page.reload()
   await expect(region(page, 'Local y equipos').getByRole('radio', { name: 'Siempre' })).toHaveAttribute('aria-checked', 'true')
 
-  await page.getByRole('link', { name: 'Ir a la caja' }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
   const modal = await abrirCobro(page)
   await expect(modal.getByRole('button', { name: NOMBRE_CONFIRMAR_IMPRIMIR })).toHaveCount(0)

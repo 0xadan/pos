@@ -393,6 +393,6 @@ test('caja: el botón Gestión lleva a #/hoy y se vuelve a la caja', async ({ pa
   await page.getByRole('button', { name: 'Gestión' }).click()
   await expect(page).toHaveURL(/#\/hoy$/)
   await expect(page.getByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'Ir a la caja' }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
 })

@@ -33,11 +33,11 @@ const SECRETO_CLIENTE = 'GOCSPX-secreto-e2e-1234'
 const seccion = (page: Page) => page.getByRole('region', { name: 'Copias de seguridad', exact: true })
 const tarjeta = (page: Page) => page.getByTestId('backup-drive')
 
-/** PIN con el teclado en pantalla y «Aceptar» (mouse). */
+/** PIN y «Aceptar» con el mouse. */
 async function pinConMouse(page: Page, pin: string): Promise<void> {
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
-  for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+  await v.getByLabel('PIN del Dueño').fill(pin)
   await v.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
@@ -372,7 +372,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
 
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     const v = ventanaPin(page)
-    for (const d of '12') await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+    await v.getByLabel('PIN del Dueño').fill('12')
     await page.mouse.move(0, 760)
     await capturar(page, 'BackupPin')
     await v.getByTestId('ventana-pin-cerrar').click()
@@ -412,7 +412,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await capturar(page, 'BackupConectada')
 
     await s.getByRole('button', { name: BOTON_DESCONECTAR, exact: true }).click()
-    for (const d of '12') await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+    await v.getByLabel('PIN del Dueño').fill('12')
     await page.mouse.move(0, 760)
     await capturar(page, 'BackupPinDesconectar')
     await v.getByTestId('ventana-pin-cerrar').click()

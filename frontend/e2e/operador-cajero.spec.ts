@@ -380,11 +380,11 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     const menu = page.getByTestId('barra-gestion')
     await expect(menu.getByRole('link', { name: 'Productos' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Clientes' })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Configuración' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Configuración' })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: 'Compras' })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: 'Informes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
-    await page.getByRole('link', { name: 'Ir a la caja' }).click()
+    await page.getByTestId('volver-a-la-caja').click()
     await expect(tituloCaja(page)).toBeVisible()
     // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.
     await page.getByRole('button', { name: 'Caja y cierres' }).click()
@@ -398,7 +398,7 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     const barra = page.getByTestId('barra-gestion')
     await expect(barra.getByTestId('nav-gestion-productos')).toBeVisible()
     await expect(barra.getByTestId('nav-gestion-clientes')).toBeVisible()
-    await expect(barra.getByTestId('nav-gestion-configuracion')).toBeVisible()
+    await expect(barra.getByTestId('nav-gestion-configuracion')).toHaveCount(0)
     await expect(barra.getByTestId('nav-gestion-compras')).toHaveCount(0)
     // T-PC6-02 (RN-21): Reposición y pedidos son solo del Dueño; la API da 403 sin_permiso.
     for (const ruta of ['/api/reposicion', '/api/pedidos', '/api/pagos-pendientes', '/api/pagos-pendientes/avisos']) {

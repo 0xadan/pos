@@ -1,9 +1,8 @@
 <script lang="ts">
-  // Marco de página para los cuerpos que viven en una pantalla de Gestión (T-DIS-09, propuestas 0053 y 0056): mismas
-  // props que MarcoModal (los informes, mermas y el asistente eligen uno u otro con `enPagina`), pero sin velo, sin
-  // cabecera con ✕ y sin rol de diálogo: es una tarjeta que llena el contenido de la pantalla. El título lo pone la
-  // pantalla (Informes, Asistente). Solo presentación.
+  // VIEJO: se borra en T-CERO-10. Envoltorio de base/Panel para los cuerpos que viven en una pantalla de gestión
+  // (informes, mermas, asistente) y usan las mismas props que MarcoModal.
   import type { Snippet } from 'svelte'
+  import Panel from '../base/Panel.svelte'
 
   interface Props {
     children: Snippet
@@ -27,28 +26,25 @@
     onfocusin?: (ev: FocusEvent) => void
     onfocusout?: (ev: FocusEvent) => void
   }
-  let { children, titulo, pie, dialogo = $bindable(), claseCuerpo = 'flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]', testid, onkeydown, cabeceraExtra, alinearPie = 'fin' }: Props = $props()
+  let { children, titulo, pie, dialogo = $bindable(), claseCuerpo = 'flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]', testid, onkeydown, cabeceraExtra }: Props = $props()
+  let elemento: HTMLElement | undefined = $state()
+  $effect(() => {
+    dialogo = elemento as HTMLDivElement | undefined
+  })
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div
-  bind:this={dialogo}
-  data-testid={testid}
-  tabindex="-1"
+<Panel
+  bind:elemento
+  {testid}
+  etiqueta={titulo}
+  {pie}
   {onkeydown}
-  role="region"
-  aria-label={titulo}
-  class="flex min-h-[30em] min-w-0 flex-1 flex-col overflow-hidden rounded-[1em] border border-borde bg-white leading-[normal] outline-none"
+  tabindex={-1}
+  class="min-h-[30em] flex-1 leading-[normal] outline-none"
+  claseCuerpo="g-pagina overflow-y-auto {claseCuerpo}"
 >
   {#if cabeceraExtra}
-    <div class="flex shrink-0 justify-end border-b border-superficie-2 px-[1.5em] py-[0.5em]">{@render cabeceraExtra()}</div>
+    <div class="flex shrink-0 justify-end">{@render cabeceraExtra()}</div>
   {/if}
-  <div class="g-pagina min-h-0 flex-1 overflow-y-auto {claseCuerpo}">
-    {@render children()}
-  </div>
-  {#if pie}
-    <footer class="flex shrink-0 items-center {alinearPie === 'fin' ? 'justify-end' : ''} gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em] py-[1em]">
-      {@render pie()}
-    </footer>
-  {/if}
-</div>
+  {@render children()}
+</Panel>

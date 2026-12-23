@@ -15,7 +15,7 @@
 //   - PIN directo (RN-21): con el Dueño verificado, guardar en Configuración no pinta la ventana del PIN (va `pin: ""`);
 //     si el backend contesta `pin_requerido` (se salió por otro lado) el operador se refresca y la ventana aparece.
 //   - Con un Cajero, «Genéricos» es de solo lectura: sin «Guardar», «Dar de baja» ni «Nuevo genérico», y campos deshabilitados.
-//   - Con un Cajero: la barra sin «Compras» y con «Sesión: <nombre> (Cajero)»; sin las secciones Usuarios,
+//   - Con un Cajero: la barra sin «Compras» y con «<nombre> · Cajero»; sin las secciones Usuarios,
 //     Facturación ni Tope anual, y sin pedir GET /api/cuits ni /api/fiscal/cuits.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, ingresarPin, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
@@ -179,7 +179,7 @@ test('usuarios: @PC-4 RN-21 el Dueño sin verificar no ve la sección Usuarios',
   await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
 })
 
-// @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Sesión: Ana (Cajero)», sin Usuarios, Facturación ni Tope anual.
+// @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Ana · Cajero», sin Usuarios, Facturación ni Tope anual.
 test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
@@ -188,10 +188,11 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     await operarComo(page, cajero.id, PIN_CAJERO)
     await recargar(page)
     page.on('request', (r) => pedidos.push(new URL(r.url()).pathname))
-    await irAConfiguracion(page)
-    await expect(page.getByTestId('barra-gestion')).toContainText(`Sesión: ${cajero.nombre} (Cajero)`)
+    // El Cajero no tiene «Configuración» en el menú (SISTEMA «Navegación»); la pantalla sigue abierta por su ruta.
+    await page.goto('/#/configuracion')
+    await expect(page.getByTestId('barra-gestion')).toContainText(`${cajero.nombre} · Cajero`)
     await expect(page.getByTestId('nav-gestion-compras')).toHaveCount(0)
-    await expect(page.getByTestId('nav-gestion-configuracion')).toBeVisible()
+    await expect(page.getByTestId('nav-gestion-configuracion')).toHaveCount(0)
     const links = seccionesConfiguracion(page).getByRole('link')
     await expect(links.first()).toBeVisible()
     for (const vedada of ['Usuarios', 'Facturación', 'Tope anual']) {
