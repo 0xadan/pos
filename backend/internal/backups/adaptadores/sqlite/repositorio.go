@@ -31,8 +31,12 @@ func (*Repositorio) InsertarBackup(ctx context.Context, q db.Ejecutor, b dominio
 	if b.Error != "" {
 		errCorto = b.Error
 	}
+	origen, turno := dominio.OrigenCierreZ, any(b.TurnoID)
+	if b.Origen == dominio.OrigenManual {
+		origen, turno = dominio.OrigenManual, nil
+	}
 	r, err := q.ExecContext(ctx, `INSERT INTO backup (turno_id, origen, estado, archivo, tamano_bytes, sha256, error, created_at)
-		VALUES (?, 'CIERRE_Z', ?, ?, ?, ?, ?, ?)`, b.TurnoID, b.Estado, archivo, tam, sha, errCorto, db.Fecha(ahora))
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, turno, origen, b.Estado, archivo, tam, sha, errCorto, db.Fecha(ahora))
 	if err != nil {
 		return 0, err
 	}
@@ -65,7 +69,7 @@ func (*Repositorio) Conexion(ctx context.Context, q db.Ejecutor) (dominio.Conexi
 	return c, nil
 }
 
-const columnasBackup = `b.id, b.turno_id, b.estado, b.archivo, b.tamano_bytes, b.sha256, b.error, b.created_at,
+const columnasBackup = `b.id, b.turno_id, b.origen, b.estado, b.archivo, b.tamano_bytes, b.sha256, b.error, b.created_at,
 	s.estado, s.drive_file_id, s.intentos, s.proximo_intento, s.ultimo_error, s.subido_en`
 
 // ListarBackups devuelve los últimos backups (el más reciente primero) con su subida.
@@ -137,14 +141,15 @@ type escaner interface{ Scan(dest ...any) error }
 func leerBackup(r escaner) (dominio.Backup, error) {
 	var b dominio.Backup
 	var archivo, sha, ec sql.NullString
-	var tam sql.NullInt64
+	var tam, turno sql.NullInt64
 	var creado string
 	var sEstado, sID, sProx, sErr, sSubido sql.NullString
 	var sIntentos sql.NullInt64
-	if err := r.Scan(&b.ID, &b.TurnoID, &b.Estado, &archivo, &tam, &sha, &ec, &creado,
+	if err := r.Scan(&b.ID, &turno, &b.Origen, &b.Estado, &archivo, &tam, &sha, &ec, &creado,
 		&sEstado, &sID, &sIntentos, &sProx, &sErr, &sSubido); err != nil {
 		return b, err
 	}
+	b.TurnoID = turno.Int64
 	b.Archivo, b.SHA256, b.Error, b.TamanoBytes = archivo.String, sha.String, ec.String, tam.Int64
 	t, err := db.LeerFecha(creado)
 	if err != nil {

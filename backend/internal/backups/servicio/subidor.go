@@ -171,8 +171,12 @@ func (s *Servicio) subirArchivo(ctx context.Context, b dominio.Backup, ruta, fid
 		return falloLocal{"archivo_faltante"}
 	}
 	defer f.Close()
+	nombre := dominio.NombreRemoto(b.TurnoID, b.CreadoEn)
+	if b.Origen == dominio.OrigenManual {
+		nombre = dominio.NombreRemotoManual(b.ID, b.CreadoEn)
+	}
 	meta := dominio.MetaSubida{
-		ID: fid, Nombre: dominio.NombreRemoto(b.TurnoID, b.CreadoEn), CarpetaID: carpeta, Total: b.TamanoBytes,
+		ID: fid, Nombre: nombre, CarpetaID: carpeta, Total: b.TamanoBytes,
 		AppProperties: map[string]string{"turno": fmt.Sprint(b.TurnoID), "sha256": b.SHA256},
 	}
 	for intento := 0; intento < 2; intento++ {

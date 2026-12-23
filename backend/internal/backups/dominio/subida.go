@@ -143,3 +143,8 @@ var zonaBuenosAires = reloj.ZonaAR()
 func NombreRemoto(turnoID int64, cuando time.Time) string {
 	return fmt.Sprintf("pos-backup-%s-turno%d.posbkp", cuando.In(zonaBuenosAires).Format("20060102"), turnoID)
 }
+
+// NombreRemotoManual es el nombre de una copia a mano: no tiene turno, la distingue su id.
+func NombreRemotoManual(backupID int64, cuando time.Time) string {
+	return fmt.Sprintf("pos-backup-%s-manual%d.posbkp", cuando.In(zonaBuenosAires).Format("20060102"), backupID)
+}

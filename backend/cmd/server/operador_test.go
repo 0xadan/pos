@@ -20,6 +20,12 @@ func arrancarOperador(t *testing.T) cajaOperador {
 	t.Helper()
 	env, dir := envBase(t)
 	fijarPINPrevio(t, env)
+	return operadorEn(t, env, dir)
+}
+
+// operadorEn arranca el servidor con esa base (ya con el PIN del Dueño) y una pantalla emparejada.
+func operadorEn(t *testing.T, env map[string]string, dir string) cajaOperador {
+	t.Helper()
 	e := arrancar(t, env)
 	return cajaOperador{
 		clienteAPI: clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}, cookie: sembrarSesion(t, dir)},

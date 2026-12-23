@@ -6,7 +6,8 @@
 //	POST /api/backups/drive/conectar      {pin, client_id?, client_secret?} 202 {"codigo_usuario","url_verificacion","vence_en"}
 //	POST /api/backups/drive/conectar/cancelar  204
 //	POST /api/backups/drive/desconectar   {pin} 204
-//	GET  /api/backups?limite=10           200 {"backups":[{"id","turno_id","estado","archivo","tamano_bytes","creado_en","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en"}}]}
+//	POST /api/backups                     {pin} 202 {"id","sube_a_drive"} (copia a mano)
+//	GET  /api/backups?limite=10           200 {"backups":[{"id","origen","turno_id","estado","archivo","tamano_bytes","creado_en","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en"}}]}
 //	POST /api/backups/{id}/reintentar     204
 //	GET  /api/backups/frase               200 {"cargada","cargada_en":null|"…Z"}
 //	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia; PIN siempre)
@@ -49,6 +50,7 @@ func Rutas(s *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/backups/drive/conectar/cancelar", m.cancelar)
 		mux.HandleFunc("POST /api/backups/drive/desconectar", m.desconectar)
 		mux.HandleFunc("GET /api/backups", m.listar)
+		mux.HandleFunc("POST /api/backups", m.copiarAhora)
 		mux.HandleFunc("POST /api/backups/{id}/reintentar", m.reintentar)
 		mux.HandleFunc("GET /api/backups/frase", m.estadoFrase)
 		mux.HandleFunc("POST /api/backups/frase", m.cargarFrase)
@@ -135,7 +137,8 @@ type subidaJSON struct {
 
 type backupJSON struct {
 	ID      int64       `json:"id"`
-	TurnoID int64       `json:"turno_id"`
+	TurnoID *int64      `json:"turno_id"` // null en una copia a mano
+	Origen  string      `json:"origen"`
 	Estado  string      `json:"estado"`
 	Archivo string      `json:"archivo"`
 	Tamano  int64       `json:"tamano_bytes"`
@@ -169,8 +172,11 @@ func (m *manejador) listar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	out := make([]backupJSON, 0, len(lista))
 	for _, b := range lista {
-		j := backupJSON{ID: b.ID, TurnoID: b.TurnoID, Estado: b.Estado, Archivo: b.Archivo,
+		j := backupJSON{ID: b.ID, Origen: b.Origen, Estado: b.Estado, Archivo: b.Archivo,
 			Tamano: b.TamanoBytes, Error: b.Error, Creado: db.Fecha(b.CreadoEn)}
+		if b.Origen != dominio.OrigenManual {
+			j.TurnoID = &b.TurnoID
+		}
 		if b.Subida != nil {
 			j.Subida = &subidaJSON{Estado: string(b.Subida.Estado), UltimoError: b.Subida.UltimoError,
 				Intentos: b.Subida.Intentos, ProximoIntento: fecha(b.Subida.ProximoIntento), SubidoEn: fecha(b.Subida.SubidoEn)}
@@ -238,6 +244,15 @@ func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, servicio.ErrFaltaFrase):
+		servidor.ResponderError(w, stdhttp.StatusConflict, "falta_frase",
+			"Primero cargá la frase de las copias en Configuración, Copias de seguridad.")
+	case errors.Is(err, servicio.ErrCopiaEnCurso):
+		servidor.ResponderError(w, stdhttp.StatusConflict, "copia_en_curso", "Ya se está haciendo una copia. Esperá un momento.")
+	case errors.Is(err, servicio.ErrCopiaFallida):
+		m.logger.Error("backups: no se pudo hacer la copia a mano", "error", err)
+		servidor.ResponderError(w, stdhttp.StatusInternalServerError, "copia_fallida",
+			"No se pudo hacer la copia. Fijate que haya lugar en el disco y probá de nuevo.")
 	case errors.Is(err, dominio.ErrFraseVacia):
 		servidor.ResponderError(w, stdhttp.StatusBadRequest, "frase_vacia", "Escribí la frase.")
 	case errors.Is(err, dominio.ErrFrasesDistintas):
@@ -274,4 +289,20 @@ func motivo(err error) string {
 		return r.Codigo
 	}
 	return fmt.Sprintf("%T", err)
+}
+
+func (m *manejador) copiarAhora(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	var in struct {
+		PIN string `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &in); err != nil {
+		datosInvalidos(w)
+		return
+	}
+	id, sube, err := m.s.CopiarAhora(r.Context(), registro.Secreto(in.PIN))
+	if err != nil {
+		m.fallo(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, stdhttp.StatusAccepted, map[string]any{"id": id, "sube_a_drive": sube})
 }

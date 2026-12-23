@@ -31,10 +31,17 @@ type Subida struct {
 	SubidoEn       *time.Time
 }
 
+// Orígenes de backup.origen.
+const (
+	OrigenCierreZ = "CIERRE_Z"
+	OrigenManual  = "MANUAL"
+)
+
 // Backup es la fila de backup con su subida (nil si no hay cola).
 type Backup struct {
 	ID          int64
-	TurnoID     int64
+	TurnoID     int64  // 0 en una copia a mano
+	Origen      string // OrigenCierreZ (por defecto) u OrigenManual
 	Estado      string // CREADO | FALLIDO | SIN_FRASE
 	Archivo     string // nombre base, sin ruta
 	TamanoBytes int64

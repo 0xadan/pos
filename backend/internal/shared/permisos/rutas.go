@@ -158,6 +158,7 @@ var Permitidas = map[string]bool{
 	"POST /api/notas-turno":                               true,
 	"POST /api/notas-turno/{id}/hecha":                    true,
 	"GET /api/backups":                                    true,
+	"POST /api/backups":                                   true, // copia a mano, con PIN del Dueño
 	"GET /api/backups/drive":                              true,
 	"POST /api/backups/drive/conectar":                    true,
 	"POST /api/backups/drive/conectar/cancelar":           true,
