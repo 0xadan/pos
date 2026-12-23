@@ -85,10 +85,20 @@ type movimientoCuentaSalida struct {
 	movimientoCCSalida
 	VentaNumeroTicket    *int64 `json:"venta_numero_ticket"`
 	SaldoDespuesCentavos int64  `json:"saldo_despues_centavos"`
+	// Solo en los PAGO (T-NUE-48).
+	PagoID  *int64              `json:"pago_id"`
+	Medio   *string             `json:"medio"`
+	Factura *facturaCobroSalida `json:"factura"`
+}
+
+type ultimoPagoSalida struct {
+	MontoCentavos int64  `json:"monto_centavos"`
+	FechaHora     string `json:"fecha_hora"`
 }
 
 type respuestaMovimientos struct {
 	Cliente     clienteSalida            `json:"cliente"`
+	UltimoPago  *ultimoPagoSalida        `json:"ultimo_pago"`
 	Movimientos []movimientoCuentaSalida `json:"movimientos"`
 }
 
@@ -136,6 +146,23 @@ type facturaCobroSalida struct {
 	MontoCentavos int64   `json:"monto_centavos"`
 }
 
+func salidaFactura(f *dominio.FacturaCobro) *facturaCobroSalida {
+	if f == nil {
+		return nil
+	}
+	s := &facturaCobroSalida{Estado: f.Estado, MontoCentavos: int64(f.MontoCentavos)}
+	if f.ComprobanteID != 0 {
+		s.ComprobanteID, s.PuntoVenta = &f.ComprobanteID, &f.PuntoVenta
+	}
+	if f.Numero != 0 {
+		s.Numero = &f.Numero
+	}
+	if f.CAE != "" {
+		s.CAE = &f.CAE
+	}
+	return s
+}
+
 func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 	out := respuestaCobroCC{
 		Cliente:                  salidaCliente(res.Cliente),
@@ -145,19 +172,7 @@ func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 		SaldoAnteriorCentavos:    int64(res.SaldoAnteriorCentavos),
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	}
-	if f := res.Factura; f != nil {
-		s := &facturaCobroSalida{Estado: f.Estado, MontoCentavos: int64(f.MontoCentavos)}
-		if f.ComprobanteID != 0 {
-			s.ComprobanteID, s.PuntoVenta = &f.ComprobanteID, &f.PuntoVenta
-		}
-		if f.Numero != 0 {
-			s.Numero = &f.Numero
-		}
-		if f.CAE != "" {
-			s.CAE = &f.CAE
-		}
-		out.Factura = s
-	}
+	out.Factura = salidaFactura(res.Factura)
 	return out
 }
 
@@ -409,12 +424,22 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]movimientoCuentaSalida, 0, len(movs))
+	var ultimo *ultimoPagoSalida
 	for _, mv := range movs {
-		out = append(out, movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
-			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos)})
+		f := movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
+			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos),
+			PagoID: mv.PagoID, Factura: salidaFactura(mv.Factura)}
+		if mv.Medio != "" {
+			f.Medio = &mv.Medio
+		}
+		out = append(out, f)
+		if ultimo == nil && mv.Tipo == dominio.MovPago { // la lista viene de lo más nuevo a lo más viejo
+			ultimo = &ultimoPagoSalida{MontoCentavos: -int64(mv.MontoCentavos), FechaHora: db.Fecha(mv.FechaHora)}
+		}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaMovimientos{
 		Cliente:     salidaCliente(cli),
+		UltimoPago:  ultimo,
 		Movimientos: out,
 	})
 }

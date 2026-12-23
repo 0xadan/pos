@@ -248,8 +248,24 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 			return err
 		}
 		cli = cs[0]
-		movs, err = s.repo.ListarMovimientosCC(ctx, q, id)
-		return err
+		if movs, err = s.repo.ListarMovimientosCC(ctx, q, id); err != nil {
+			return err
+		}
+		for i := range movs {
+			if movs[i].PagoID == nil {
+				continue
+			}
+			p, ok, err := s.repo.CobroCCPorPago(ctx, q, *movs[i].PagoID)
+			if err != nil {
+				return err
+			}
+			if ok {
+				if movs[i].Factura, err = s.facturaDe(ctx, q, *movs[i].PagoID, p.FacturableCentavos); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return dominio.Cliente{}, nil, err

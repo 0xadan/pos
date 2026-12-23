@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Con qué pagó.** Los movimientos de la cuenta de un cliente van a decir si pagó en efectivo, por transferencia, QR o tarjeta, y si se facturó. Falta conectarlo a la pantalla.
 - **Imprimir la lista de deudores.** Sale por la impresora de tickets con lo que debe cada uno, hace cuánto y el total. Falta conectarlo a la pantalla.
 - **Fiado apagado.** Ahora los clientes se pueden cargar, editar y elegir igual, y las deudas que ya existen se siguen cobrando; solo se bloquea fiar. Falta conectarlo a la pantalla.
 - **Saldo a favor.** Si el cliente paga más de lo que debe, lo que sobra queda a su favor y se descuenta solo de la próxima compra fiada, sin facturarse dos veces. Falta conectarlo a la pantalla.

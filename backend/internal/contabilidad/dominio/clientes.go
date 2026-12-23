@@ -94,6 +94,10 @@ type MovimientoCC struct {
 	// saldo después de este movimiento (ConSaldoCorrido).
 	VentaNumeroTicket    *int64
 	SaldoDespuesCentavos dinero.Centavos
+	// Solo lectura, en los PAGO (T-NUE-48): con qué pagó, su pago y el comprobante (nil = no lleva).
+	PagoID  *int64
+	Medio   string
+	Factura *FacturaCobro
 }
 
 // ConSaldoCorrido llena SaldoDespuesCentavos en una lista ordenada de la más nueva a la más vieja (fecha_hora DESC,

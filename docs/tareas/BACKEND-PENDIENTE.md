@@ -401,3 +401,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho; falta conectar la pantalla** (RF-71, RF-86). Dueño o Cajero.
 - **Contrato:** `POST /api/clientes/deudores/imprimir` `{"filtro": "todos"|"vencidos"|"limite"}` (vacío = todos) 200 `{"impreso": true}`. Sale por la impresora de tickets en el momento, de la deuda más vieja a la más nueva, con lo de cada tramo, lo vencido, «Pasó su límite» y los totales.
 - **Errores:** 400 `datos_invalidos` (filtro), 409 `no_disponible` («No se pudo imprimir la lista. Revisá la impresora y probá de nuevo.»).
+
+## Medio en los movimientos de la cuenta (T-NUE-48, L-Clientes)
+- **Backend hecho; falta conectar la pantalla** (RF-21).
+- **Contrato:** `GET /api/clientes/{id}/movimientos` suma en cada movimiento `"pago_id"` y `"medio"` (`EFECTIVO`, `TRANSFERENCIA`, `QR`, `TARJETA`; `null` si no es un cobro) y `"factura"` (igual que en el cobro, o `null`; «facturado» = `estado: "emitida"`). La respuesta suma `"ultimo_pago": {"monto_centavos","fecha_hora"} | null`. Con `pago_id` se reimprime el comprobante.

@@ -344,9 +344,10 @@ func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m d
 func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
 		m.id, m.cliente_id, m.venta_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota,
-		m.fecha_hora, m.created_at, v.numero_ticket
+		m.fecha_hora, m.created_at, v.numero_ticket, p.id, p.medio
 		FROM movimiento_cc m
 		LEFT JOIN venta v ON v.id = m.venta_id
+		LEFT JOIN pago p ON p.movimiento_cc_id = m.id
 		WHERE m.cliente_id = ?
 		ORDER BY m.fecha_hora DESC, m.id DESC`, clienteID)
 	if err != nil {
@@ -363,15 +364,17 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 			monto, fact     int64
 			nota            sql.NullString
 			fechaHora, creo string
-			ticket          sql.NullInt64
+			ticket, pago    sql.NullInt64
+			medio           sql.NullString
 		)
 		if err := filas.Scan(&m.ID, &m.ClienteID, &ventaID, &turno, &m.UsuarioID,
-			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket); err != nil {
+			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket, &pago, &medio); err != nil {
 			return nil, fmt.Errorf("leer movimiento CC: %w", err)
 		}
 		m.VentaID = int64Nulo(ventaID)
 		m.TurnoID = int64Nulo(turno)
 		m.VentaNumeroTicket = int64Nulo(ticket)
+		m.PagoID, m.Medio = int64Nulo(pago), medio.String
 		m.Nota = textoNulo(nota)
 		m.Tipo = dominio.TipoMovimientoCC(tipo)
 		m.MontoCentavos = dinero.Centavos(monto)
