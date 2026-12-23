@@ -31,23 +31,9 @@ func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.
 	}
 	var u Usuario
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		rows, err := tx.QueryContext(ctx, "SELECT nombre FROM usuario WHERE activo = 1 AND deleted_at IS NULL")
+		repetido, err := nombreEnUso(ctx, tx, nombre)
 		if err != nil {
-			return fmt.Errorf("buscar nombres: %w", err)
-		}
-		repetido := false
-		for rows.Next() {
-			var n string
-			if err := rows.Scan(&n); err != nil {
-				_ = rows.Close()
-				return fmt.Errorf("buscar nombres: %w", err)
-			}
-			repetido = repetido || strings.EqualFold(n, nombre)
-		}
-		err = rows.Err()
-		_ = rows.Close()
-		if err != nil {
-			return fmt.Errorf("buscar nombres: %w", err)
+			return err
 		}
 		if repetido {
 			return ErrNombreRepetido
@@ -153,11 +139,60 @@ func (s *Servicio) DesbloquearCajero(ctx context.Context, id int64, aut Autoriza
 	})
 }
 
+// AccionUsuarioReactivado es la acción de auditoría de volver a dar de alta a un cajero.
+const AccionUsuarioReactivado = "USUARIO_REACTIVADO"
+
+// ReactivarCajero vuelve a activar un cajero dado de baja y audita USUARIO_REACTIVADO. Vuelve con su PIN, sin
+// intentos ni bloqueo y sin permisos (hay que dárselos de nuevo). Ya activo: no hace nada. ErrNombreRepetido si
+// mientras tanto se creó otro con su nombre.
+func (s *Servicio) ReactivarCajero(ctx context.Context, id int64, aut Autorizacion, operadorID, dispositivoID int64) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		var rol, nombre string
+		var activo bool
+		err := tx.QueryRowContext(ctx, "SELECT rol, nombre, activo FROM usuario WHERE id = ? AND deleted_at IS NULL", id).Scan(&rol, &nombre, &activo)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoExiste
+		}
+		if err != nil {
+			return fmt.Errorf("buscar el usuario: %w", err)
+		}
+		if rol == rolDueno {
+			return ErrEsDueno
+		}
+		if activo {
+			return nil
+		}
+		repetido, err := nombreEnUso(ctx, tx, nombre)
+		if err != nil {
+			return err
+		}
+		if repetido {
+			return ErrNombreRepetido
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE usuario SET activo = 1, intentos_fallidos = 0, bloqueado_hasta = NULL,
+			puede_descuentos = 0, puede_abrir_cajon = 0, puede_devoluciones = 0, updated_at = ? WHERE id = ?`,
+			db.Fecha(s.reloj.Ahora()), id); err != nil {
+			return fmt.Errorf("reactivar al Cajero: %w", err)
+		}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioReactivado, aut, operadorID, dispositivoID, id, nil)
+	})
+}
+
 // ListarActivos trae los usuarios activos: el Dueño primero y después por nombre.
 // BloqueadoHasta es nil si el bloqueo ya venció.
 func (s *Servicio) ListarActivos(ctx context.Context) ([]Usuario, error) {
-	rows, err := s.base.Lector().QueryContext(ctx, `SELECT id, nombre, rol, pin_hash IS NOT NULL, bloqueado_hasta FROM usuario
-		WHERE activo = 1 AND deleted_at IS NULL ORDER BY (rol <> 'DUENO'), nombre COLLATE NOCASE, id`)
+	return s.listar(ctx, false)
+}
+
+// ListarConBajas suma los usuarios dados de baja (RF-32).
+func (s *Servicio) ListarConBajas(ctx context.Context) ([]Usuario, error) {
+	return s.listar(ctx, true)
+}
+
+func (s *Servicio) listar(ctx context.Context, conBajas bool) ([]Usuario, error) {
+	rows, err := s.base.Lector().QueryContext(ctx, `SELECT id, nombre, rol, pin_hash IS NOT NULL, bloqueado_hasta,
+		activo, ultimo_ingreso FROM usuario WHERE (activo = 1 OR ?) AND deleted_at IS NULL
+		ORDER BY (rol <> 'DUENO'), activo DESC, nombre COLLATE NOCASE, id`, conBajas)
 	if err != nil {
 		return nil, fmt.Errorf("listar usuarios: %w", err)
 	}
@@ -165,14 +200,19 @@ func (s *Servicio) ListarActivos(ctx context.Context) ([]Usuario, error) {
 	ahora := s.reloj.Ahora()
 	var out []Usuario
 	for rows.Next() {
-		u := Usuario{Activo: true}
-		var h sql.NullString
-		if err := rows.Scan(&u.ID, &u.Nombre, &u.Rol, &u.TienePIN, &h); err != nil {
+		var u Usuario
+		var h, ingreso sql.NullString
+		if err := rows.Scan(&u.ID, &u.Nombre, &u.Rol, &u.TienePIN, &h, &u.Activo, &ingreso); err != nil {
 			return nil, fmt.Errorf("listar usuarios: %w", err)
 		}
 		if h.Valid {
 			if t, err := db.LeerFecha(h.String); err == nil && ahora.Before(t) {
 				u.BloqueadoHasta = &t
+			}
+		}
+		if ingreso.Valid {
+			if t, err := db.LeerFecha(ingreso.String); err == nil {
+				u.UltimoIngreso = &t
 			}
 		}
 		out = append(out, u)
@@ -181,4 +221,25 @@ func (s *Servicio) ListarActivos(ctx context.Context) ([]Usuario, error) {
 		return nil, fmt.Errorf("listar usuarios: %w", err)
 	}
 	return out, nil
+}
+
+// nombreEnUso dice si ya hay un usuario activo con ese nombre, sin distinguir mayúsculas.
+func nombreEnUso(ctx context.Context, tx db.Ejecutor, nombre string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT nombre FROM usuario WHERE activo = 1 AND deleted_at IS NULL")
+	if err != nil {
+		return false, fmt.Errorf("buscar nombres: %w", err)
+	}
+	defer rows.Close()
+	repetido := false
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return false, fmt.Errorf("buscar nombres: %w", err)
+		}
+		repetido = repetido || strings.EqualFold(n, nombre)
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("buscar nombres: %w", err)
+	}
+	return repetido, nil
 }

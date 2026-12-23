@@ -48,6 +48,7 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/usuarios/{id}/baja", m.baja)
 		mux.HandleFunc("POST /api/usuarios/{id}/pin", m.cambiarPIN)
 		mux.HandleFunc("POST /api/usuarios/{id}/desbloquear", m.desbloquear)
+		mux.HandleFunc("POST /api/usuarios/{id}/reactivar", m.reactivar)
 		mux.HandleFunc("GET /api/usuarios/{id}/permisos", m.verPermisos)
 		mux.HandleFunc("PUT /api/usuarios/{id}/permisos", m.fijarPermisos)
 	}
@@ -65,10 +66,16 @@ type usuarioJSON struct {
 	Nombre         string  `json:"nombre"`
 	Rol            string  `json:"rol"`
 	BloqueadoHasta *string `json:"bloqueado_hasta"`
+	Activo         bool    `json:"activo"`
+	UltimoIngreso  *string `json:"ultimo_ingreso"`
 }
 
 func aUsuarioJSON(u Usuario) usuarioJSON {
-	j := usuarioJSON{ID: u.ID, Nombre: u.Nombre, Rol: u.Rol}
+	j := usuarioJSON{ID: u.ID, Nombre: u.Nombre, Rol: u.Rol, Activo: u.Activo}
+	if u.UltimoIngreso != nil {
+		f := db.Fecha(*u.UltimoIngreso)
+		j.UltimoIngreso = &f
+	}
 	if u.BloqueadoHasta != nil {
 		f := db.Fecha(*u.BloqueadoHasta)
 		j.BloqueadoHasta = &f
@@ -190,7 +197,12 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.operadorActual(w, r); !ok {
 		return
 	}
-	lista, err := m.svc.ListarActivos(r.Context())
+	// Los de baja se piden aparte: la caja elige operador de esta misma lista.
+	listar := m.svc.ListarActivos
+	if r.URL.Query().Get("incluir_bajas") == "1" {
+		listar = m.svc.ListarConBajas
+	}
+	lista, err := listar(r.Context())
 	if err != nil {
 		m.interno(w, "listar", err)
 		return
@@ -417,4 +429,34 @@ func (m *manejador) desbloquear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reactivar vuelve a dar de alta a un cajero con el PIN del Dueño.
+func (m *manejador) reactivar(w http.ResponseWriter, r *http.Request) {
+	op, ok := m.operadorActual(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	var p pedidoBaja
+	if err := servidor.LeerJSON(w, r, &p); err != nil && !errors.Is(err, io.EOF) {
+		m.datosInvalidos(w)
+		return
+	}
+	aut, ok := m.autorizar(w, r, op, AccionUsuarioReactivado, p.PIN)
+	if !ok {
+		return
+	}
+	err := m.svc.ReactivarCajero(r.Context(), id, aut, op.UsuarioID, op.DispositivoID)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrNombreRepetido):
+		servidor.ResponderError(w, http.StatusConflict, "nombre_repetido", ErrNombreRepetido.Error())
+	default:
+		m.errorUsuario(w, err, "El Dueño no se da de baja.")
+	}
 }

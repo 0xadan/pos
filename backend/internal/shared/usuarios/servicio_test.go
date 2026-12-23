@@ -414,7 +414,7 @@ func TestUsuario_NoExponeElHash(t *testing.T) {
 	for i := range tipo.NumField() {
 		campos = append(campos, tipo.Field(i).Name)
 	}
-	if want := []string{"ID", "Nombre", "Rol", "TienePIN", "Activo", "BloqueadoHasta"}; !slices.Equal(campos, want) {
+	if want := []string{"ID", "Nombre", "Rol", "TienePIN", "Activo", "BloqueadoHasta", "UltimoIngreso"}; !slices.Equal(campos, want) {
 		t.Errorf("campos de Usuario = %v; quiero %v", campos, want)
 	}
 }

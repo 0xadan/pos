@@ -124,6 +124,9 @@ func (s *Servicio) Emparejar(ctx context.Context, pin registro.Secreto) (Emparej
 		}
 		reemparejado = previo.Valid
 		ahora := db.Fecha(s.reloj.Ahora())
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET ultimo_ingreso = ? WHERE id = ?", ahora, dueno.ID); err != nil {
+			return fmt.Errorf("anotar el ingreso del Dueño: %w", err)
+		}
 		r, err := tx.ExecContext(ctx, `UPDATE dispositivo SET token_hash = ?, ultimo_uso = ?, updated_at = ?
 			WHERE id = ? AND activo = 1 AND deleted_at IS NULL`, HashToken(tok), ahora, ahora, disp.ID)
 		if err != nil {

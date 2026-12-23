@@ -140,7 +140,7 @@ func TestRun_RutasExigenSesion(t *testing.T) {
 	} else if s == http.StatusServiceUnavailable && !strings.Contains(string(b), "Falta compilar la interfaz") {
 		t.Errorf("GET / 503 sin el aviso: %s", b)
 	}
-	if s, b := c.pedir("GET", "/api/sesion", nil, nil); s != 200 || !mismoJSONProceso(b, `{"emparejado":false}`) {
+	if s, b := c.pedir("GET", "/api/sesion", nil, nil); s != 200 || !mismoJSONProceso(b, `{"emparejado":false,"falta_pin_dueno":true}`) {
 		t.Errorf("GET /api/sesion = %d %s; quiero 200 emparejado:false", s, b)
 	}
 	// Host ajeno: 403 antes que 401 (ProtegerOrigen envuelve a Exigir).

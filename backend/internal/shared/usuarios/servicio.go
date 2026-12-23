@@ -33,7 +33,7 @@ const (
 func Acciones() []string {
 	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
 		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
-		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado}
+		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado, AccionUsuarioReactivado}
 }
 
 // Valores de la tabla usuario.
@@ -63,8 +63,10 @@ type Usuario struct {
 	Rol      string
 	TienePIN bool
 	Activo   bool
-	// BloqueadoHasta solo viene en ListarActivos y es nil si no hay bloqueo vigente.
+	// BloqueadoHasta y UltimoIngreso solo vienen en los listados. BloqueadoHasta es nil si no hay bloqueo vigente
+	// y UltimoIngreso, si no se sabe.
 	BloqueadoHasta *time.Time
+	UltimoIngreso  *time.Time
 }
 
 // Servicio maneja al Dueño y su PIN.
@@ -229,7 +231,7 @@ func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, disp
 		}
 		ahora := db.Fecha(s.reloj.Ahora())
 		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL,
-			nombre = COALESCE(NULLIF(?, ''), nombre) WHERE id = ? AND pin_hash IS NULL`, phc, ahora, nuevo, f.ID)
+			nombre = COALESCE(NULLIF(?, ''), nombre), ultimo_ingreso = ? WHERE id = ? AND pin_hash IS NULL`, phc, ahora, nuevo, ahora, f.ID)
 		if err != nil {
 			return fmt.Errorf("guardar el PIN del Dueño: %w", err)
 		}

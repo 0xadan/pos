@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Usuarios: reactivar un cajero y ver cuándo entró.** Un cajero dado de baja ya se puede volver a activar con tu PIN (vuelve sin permisos) y el sistema guarda la última vez que entró cada uno. Falta conectarlo a la pantalla.
 - **Etiquetas de la balanza: elegir si traen importe o peso.** Ya se puede cambiar el formato desde Configuración (con tu PIN), sin reiniciar. Falta conectarlo a la pantalla.
 - **Impuestos de las compras: sacar un IVA e impuestos «a mano».** Ya se puede sacar de la lista el IVA que no usás (y volver a ponerlo) y anotar un impuesto sin porcentaje; ese no suma nada solo al costo. Falta conectarlo a la pantalla.
 - **«Más usados» se puede apagar.** Ya existe la opción para ocultar ese panel de la caja sin reiniciar. Falta conectarlo a la pantalla.
