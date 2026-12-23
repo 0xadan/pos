@@ -92,6 +92,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC5-11: sinónimos de búsqueda (RF-87).
 		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
 		mux.HandleFunc("POST /api/sinonimos", m.crearSinonimo)
+		mux.HandleFunc("DELETE /api/sinonimos/{id}", m.quitarSinonimo)
 		mux.HandleFunc("POST /api/sinonimos/{id}/activar", m.fijarSinonimo(true))
 		mux.HandleFunc("POST /api/sinonimos/{id}/desactivar", m.fijarSinonimo(false))
 

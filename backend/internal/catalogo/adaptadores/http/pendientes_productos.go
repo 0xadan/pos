@@ -84,10 +84,17 @@ func (m *manejador) resumenRubros(w http.ResponseWriter, r *http.Request) {
 		Color       *string `json:"color"`
 		BotonEnCaja bool    `json:"boton_en_caja"`
 		Productos   int     `json:"productos"`
+		Categorias  int     `json:"categorias"`
+		NoBorrable  *string `json:"no_borrable"`
 	}
 	out := make([]fila, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, fila{ID: x.ID, Color: x.Color, BotonEnCaja: x.BotonEnCaja, Productos: x.Productos})
+		var motivo *string
+		if x.NoBorrable != "" {
+			motivo = &x.NoBorrable
+		}
+		out = append(out, fila{ID: x.ID, Color: x.Color, BotonEnCaja: x.BotonEnCaja, Productos: x.Productos,
+			Categorias: x.Categorias, NoBorrable: motivo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

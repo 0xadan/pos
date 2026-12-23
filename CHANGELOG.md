@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Balanza, sinónimos y categorías.** Se puede ver cuáles pesables quedan fuera de la balanza por no tener precio, quitar un sinónimo, y ver cuántos productos tiene cada categoría y por qué un rubro no se puede borrar. Falta conectarlo a la pantalla.
 - **Aumentar precios, con más opciones.** Se puede elegir el redondeo, subir también el costo y poner un número negativo para bajar precios. Falta conectarlo a la pantalla.
 - **Foto sugerida para productos ya cargados.** El sistema puede buscar la foto de un producto que ya tenías, aunque no lo hayas dado de alta leyendo el código. Falta conectarlo a la pantalla.
 - **No controlar el stock de un producto.** Aunque su categoría controle el stock, un producto puede quedar afuera. Falta conectarlo a la pantalla.

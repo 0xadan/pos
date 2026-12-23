@@ -114,6 +114,19 @@ type EstadoPLU struct {
 	Actualizada *time.Time `json:"actualizada"` // hora argentina; nil = no hay lista
 	Productos   int        `json:"productos"`
 	Formato     string     `json:"formato"`
+	// Del catálogo de hoy (T-NUE-30): pesables activos, cuántos tienen código de balanza y cuáles de esos no
+	// tienen precio y por eso no se exportan.
+	Pesables           int           `json:"pesables"`
+	ConPLU             int           `json:"con_plu"`
+	SinPrecio          int           `json:"sin_precio"`
+	ProductosSinPrecio []ProductoPLU `json:"productos_sin_precio"`
+}
+
+// ProductoPLU es un pesable de la lista «Ver los sin precio».
+type ProductoPLU struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	PLU    int64  `json:"plu"`
 }
 
 // EstadoPLU mira el archivo realmente exportado (no el catálogo). Como la exportación no reescribe lo que no cambió,
@@ -125,7 +138,29 @@ func (s *Servicio) EstadoPLU(ctx context.Context) (EstadoPLU, error) {
 	if destino == nil || cfg.ArchivoPLU == "" {
 		return EstadoPLU{}, fmt.Errorf("estado PLU: la balanza no está configurada: %w", dominio.ErrExportacionPLUFallida)
 	}
-	r := EstadoPLU{Archivo: filepath.Base(cfg.ArchivoPLU), Formato: string(cfg.FormatoPLU)}
+	r := EstadoPLU{Archivo: filepath.Base(cfg.ArchivoPLU), Formato: string(cfg.FormatoPLU), ProductosSinPrecio: []ProductoPLU{}}
+	prods, err := s.Productos(ctx, FiltroProductos{Tipo: dominio.TipoPesable})
+	if err != nil {
+		return EstadoPLU{}, err
+	}
+	for _, p := range prods {
+		if !p.Activo {
+			continue
+		}
+		r.Pesables++
+		if p.PLU == nil {
+			continue
+		}
+		r.ConPLU++
+		f := dominio.FilaPLU{PLU: p.PLU, Tipo: p.Tipo, Activo: true}
+		if p.PrecioKgCentavos != nil {
+			f.PrecioKgCentavos = *p.PrecioKgCentavos
+		}
+		if f.SinPrecio() {
+			r.SinPrecio++
+			r.ProductosSinPrecio = append(r.ProductosSinPrecio, ProductoPLU{p.ID, p.Nombre, *p.PLU})
+		}
+	}
 	contenido, modificado, err := destino.Leer(ctx, cfg.ArchivoPLU)
 	if errors.Is(err, fs.ErrNotExist) {
 		return r, nil

@@ -406,3 +406,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - «Etiquetas que van a la cola» = productos de `filas` cuyo precio cambia; una fila puede cambiar solo el costo. «Un grupo cuenta como una fila»: agrupar por `grupo_precio_nombre`.
 - Errores: 400 `datos_invalidos` («Con esa baja … quedaría sin precio.», porcentaje fuera de -99,99 %…10.000 % o 0, importe 0); 409 `vista_previa_vencida` («2 precios cambiaron mientras mirabas»: la respuesta no dice cuántos).
 - Solo el Dueño.
+
+## Balanza, sinónimos y categorías (T-NUE-30, RF-03, RF-87, RF-63)
+
+**Backend hecho; falta conectar la pantalla.** Migración `0081_sinonimo_quitado`.
+
+- «Exportar a la balanza»: `GET /api/balanza/plu/estado` suma `pesables`, `con_plu`, `sin_precio` y `productos_sin_precio: [{"id", "nombre", "plu"}]` («Ver los 3 sin precio»). Salen del catálogo de hoy. Solo el Dueño (el Cajero sigue pudiendo exportar; «ya estaba al día» = `cambiado: false`).
+- Sinónimos «Quitar»: `DELETE /api/sinonimos/{id}` → 204 (baja lógica; se puede volver a cargar). 404 `no_existe` si ya estaba quitado. Solo el Dueño. La columna «Vale» es `ambos_sentidos` y «Prendido» es `activo`, que ya estaban.
+- Categorías: `GET /api/categorias` suma `productos` (activos) en cada fila.
+- Rubros: `GET /api/rubros/resumen` suma `categorias` y `no_borrable` (`con_productos`, `cuit`, `cuenta` o null = «Se puede borrar»).
+- Genéricos: la lámina no pide datos nuevos.

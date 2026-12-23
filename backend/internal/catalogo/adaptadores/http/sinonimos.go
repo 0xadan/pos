@@ -94,3 +94,10 @@ func (m *manejador) fijarSinonimo(activo bool) http.HandlerFunc {
 		servidor.ResponderJSON(w, http.StatusOK, salidaSinonimo(x))
 	}
 }
+
+// quitarSinonimo: DELETE /api/sinonimos/{id} (baja lógica).
+func (m *manejador) quitarSinonimo(w http.ResponseWriter, r *http.Request) {
+	if id, ok := idDe(w, r); ok {
+		m.sinCuerpo(w, r, m.svc.QuitarSinonimo(r.Context(), id))
+	}
+}

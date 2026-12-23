@@ -193,6 +193,7 @@ type Repositorio interface {
 	ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error)
 	// InsertarSinonimo: uno repetido da dominio.ErrSinonimoRepetido.
 	InsertarSinonimo(ctx context.Context, q db.Ejecutor, d dominio.DatosSinonimo, ahora time.Time) (int64, error)
+	QuitarSinonimo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	FijarActivoSinonimo(ctx context.Context, q db.Ejecutor, id int64, activo bool, ahora time.Time) error
 	// MasVendidos: tickets distintos por producto desde «desde».
 	MasVendidos(ctx context.Context, q db.Ejecutor, desde time.Time) (map[int64]int, error)
