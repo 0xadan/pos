@@ -23,7 +23,7 @@ describe('CombosSugeridos con datos', () => {
     expect(t).toContain('$1.150')
   })
   it('«No da para rebajar» apagado; dos «Ver oferta» y cuatro «Armar la oferta»', () => {
-    expect(h).toMatch(/<button[^>]*disabled[^>]*data-testid="combo-sin-margen"|<button[^>]*data-testid="combo-sin-margen"[^>]*disabled/)
+    expect(h).toMatch(/<button[^>]*\sdisabled=""[^>]*data-testid="combo-sin-margen"|<button[^>]*data-testid="combo-sin-margen"[^>]*\sdisabled=""/)
     expect(h.match(/data-testid="combo-ver"/g)).toHaveLength(2)
     expect(h.match(/data-testid="combo-crear"/g)).toHaveLength(4)
     expect(h).toContain('href="#/ofertas/7"')

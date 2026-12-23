@@ -108,13 +108,21 @@ describe('FormProducto: fila de grupo de precio (RF-93)', () => {
   })
 })
 
+/** La única mención de «Costo» que ve el Cajero es la pestaña apagada del historial (RN-24); se saca para mirar el resto. */
+function sinPestanaCosto(h: string): string {
+  const apagada = /<button(?=[^>]*\sdisabled="")[^>]*>(?:(?!<\/button>)[\s\S])*?Costo(?:(?!<\/button>)[\s\S])*?<\/button>/g
+  expect(h.match(apagada)).not.toBeNull()
+  return texto(h.replace(apagada, ''))
+}
+
 describe('FormProducto: Cajero, solo lectura (RN-21)', () => {
   it('RN-21: el Cajero ve el grupo (nombre y cantidad) con «Ver grupo» apagado y sin costo', () => {
-    const t = texto(ficha({ tipo: 'NORMAL', soloLectura: true, producto: { ...coca, costoCentavos: undefined }, id: 1 }))
+    const h = ficha({ tipo: 'NORMAL', soloLectura: true, producto: { ...coca, costoCentavos: undefined }, id: 1 })
+    const t = texto(h)
     expect(t).toContain('Coca-Cola 1,5 L')
     expect(t).toContain('3 productos')
     expect(t).not.toContain('Sacar del grupo')
-    expect(t).not.toContain('Costo')
+    expect(sinPestanaCosto(h)).not.toContain('Costo')
   })
 
   it('RN-21: la cabecera del Cajero no trae «Guardar» de la ficha; la del Dueño sí', () => {
@@ -133,7 +141,7 @@ describe('FormProducto: Cajero, solo lectura (RN-21)', () => {
     const h = entera(1, 'panel')
     expect(h).not.toContain('type="submit"')
     expect(h).not.toContain('grupo-buscar')
-    expect(texto(h)).not.toContain('Costo')
+    expect(sinPestanaCosto(h)).not.toContain('Costo')
   })
 })
 

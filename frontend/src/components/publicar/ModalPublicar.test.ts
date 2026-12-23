@@ -10,7 +10,7 @@ describe('ModalPublicar al abrir (cargando)', () => {
     expect(body).toContain('Publicar en WhatsApp')
     expect(body).toMatch(/<canvas[^>]*class="[^"]*hidden/)
     for (const id of ['publicar-copiar-imagen', 'publicar-copiar-texto']) {
-      expect(body).toMatch(new RegExp(`<button[^>]*(disabled[^>]*data-testid="${id}"|data-testid="${id}"[^>]*disabled)`))
+      expect(body).toMatch(new RegExp(`<button[^>]*(\\sdisabled=""[^>]*data-testid="${id}"|data-testid="${id}"[^>]*\\sdisabled="")`))
     }
     expect(body).toMatch(/<button[^>]*role="link"[^>]*>/)
     expect(body).toContain('aria-disabled="true"')

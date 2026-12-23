@@ -64,8 +64,7 @@ describe('FranjaImpuestos (RF-92)', () => {
 })
 
 describe('ModalEditarLineaBoleta con impuestos (RF-92)', () => {
-  const editar = (impuestos: ImpuestosBoleta | null) =>
-    texto(
+  const html = (impuestos: ImpuestosBoleta | null): string =>
       render(ModalEditarLineaBoleta, {
         props: {
           descripcion: 'COCA COLA 2.25 X8',
@@ -80,13 +79,19 @@ describe('ModalEditarLineaBoleta con impuestos (RF-92)', () => {
           ivaInicial: 1050,
           cliente,
         },
-      }).body,
-    )
+      }).body
+  const editar = (impuestos: ImpuestosBoleta | null) => texto(html(impuestos))
+  /** El IVA marcado en las píldoras de «IVA de este producto». */
+  const marcado = (impuestos: ImpuestosBoleta): string => {
+    const botones = [...html(impuestos).matchAll(/<button(?=[^>]*data-testid="editar-iva-)(?=[^>]*aria-(?:checked|pressed)="true")[^>]*>([\s\S]*?)<\/button>/g)]
+    expect(botones).toHaveLength(1)
+    return texto(botones[0][1])
+  }
 
   it('con «Falta sumar»: IVA de este producto (el propio marcado) y «La boleta va con 21 %.»', () => {
     const t = editar(SUMAR)
     expect(t).toContain('IVA de este producto')
-    expect(t).toContain('✓ 10,5 %')
+    expect(marcado(SUMAR)).toBe('10,5 %')
     expect(t).toContain('La boleta va con 21 %.')
   })
 

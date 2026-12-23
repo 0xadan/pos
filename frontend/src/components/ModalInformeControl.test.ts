@@ -141,7 +141,7 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
     expect(t).toContain('Informes')
     expect(t).toContain('Este mes')
     expect(t).toContain('Imprimir')
-    expect(h).toMatch(/<button[^>]*disabled[^>]*data-testid="control-csv"|<button[^>]*data-testid="control-csv"[^>]*disabled/)
+    expect(h).toMatch(/<button[^>]*\sdisabled=""[^>]*data-testid="control-csv"|<button[^>]*data-testid="control-csv"[^>]*\sdisabled=""/)
     expect(h).toMatch(/data-testid="control-tarjeta-cajones-cantidad"[^>]*>—</)
   })
 })
@@ -162,11 +162,11 @@ describe('Informe de control: CSV (RF-76)', () => {
     const url = '/api/informes/control.csv?desde=2026-12-07&hasta=2026-12-13'
     const con = render(BotonCsvControl, { props: { url } }).body
     expect(con).toMatch(/<button[^>]*data-testid="control-csv"/)
-    expect(con).not.toMatch(/<button[^>]*disabled/)
+    expect(con).not.toMatch(/<button[^>]*\sdisabled=""/)
     expect(con).not.toContain('<a')
     expect(limpio(con)).toBe('Descargar planilla')
     const sin = render(BotonCsvControl, { props: { url: null } }).body
-    expect(sin).toMatch(/<button[^>]*disabled/)
+    expect(sin).toMatch(/<button[^>]*\sdisabled=""/)
     expect(sin).not.toContain('<a')
   })
 

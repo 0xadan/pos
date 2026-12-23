@@ -135,12 +135,12 @@ describe('ContadorCopias', () => {
   const boton = (h: string, nombre: string): string => new RegExp(`<button[^>]*aria-label="${nombre}"[^>]*>`).exec(h)?.[0] ?? ''
   it('en 1 el − está apagado y el + no', () => {
     const h = contador(1)
-    expect(boton(h, 'Menos copias')).toContain('disabled')
+    expect(boton(h, 'Menos copias')).toContain(' disabled=""')
     expect(boton(h, 'Más copias')).not.toContain('disabled=""')
   })
   it('en 10 el + está apagado y el − no', () => {
     const h = contador(10)
-    expect(boton(h, 'Más copias')).toContain('disabled')
+    expect(boton(h, 'Más copias')).toContain(' disabled=""')
     expect(boton(h, 'Menos copias')).not.toContain('disabled=""')
     expect(h).toContain('>10<')
   })

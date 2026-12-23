@@ -76,7 +76,7 @@
   }: Props = $props()
 
   const teclas = crearTeclasVisibles()
-  const hayMenu = (): boolean => document.documentElement.dataset.zona === 'gestion' && document.querySelector('nav[data-testid="barra-gestion"]') !== null
+  const hayMenu = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.zona === 'gestion' && document.querySelector('nav[data-testid="barra-gestion"]') !== null
   let sobreContenido = $state(hayMenu())
   const ENFOCABLES = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
   const enCaja = (): boolean => document.documentElement.dataset.zona === 'caja'

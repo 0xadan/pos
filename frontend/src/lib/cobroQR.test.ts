@@ -321,10 +321,10 @@ describe('espera por límite de Mercado Pago (429, RF-77)', () => {
     expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Mercado Pago pide esperar. Volvemos a consultar enseguida.')
   })
 
-  it('el aviso de espera no es un corte de red: sin Manual', () => {
+  it('el aviso de espera no es un corte de red: sin Manual ni «Verificar» (se consulta solo)', () => {
     const c = limitado()
     expect(c.sinConexion).toBe(false)
-    expect(botonesDe(c)).toEqual(['cancelar', 'verificar'])
+    expect(botonesDe(c)).toEqual(['cancelar'])
     expect(mensajeEspera(c, t0)).not.toBe('Mercado Pago no responde.')
   })
 

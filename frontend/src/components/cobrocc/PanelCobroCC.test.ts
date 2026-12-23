@@ -76,7 +76,7 @@ describe('PiePanelCobroCC', () => {
   it('revisando: «Revisando…» apagado', () => {
     const h = pie({ estado: 'revisando' })
     expect(texto(h)).toContain('Revisando…')
-    expect(h).toContain('disabled')
+    expect(h).toContain(' disabled=""')
   })
   it('409: «Ver cuenta» y sin «Reintentar»', () => {
     const t = texto(pie({ estado: 'otrosDatos' }))

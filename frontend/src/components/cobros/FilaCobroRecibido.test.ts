@@ -48,10 +48,16 @@ describe('FilaCobroRecibido y TablaCobros', () => {
     for (const t of ['Hoy 12:30', 'Cuenta Mostrador', '#123456', 'Transferencia', '$1.250,50', 'Para revisar']) expect(texto(h)).toContain(t)
   })
 
-  it('RNF-03: ninguna variante muestra el nombre de quien paga', () => {
-    const conPagador = { ...cobro, pagador: 'Juan Pérez', nombrePagador: 'Juan Pérez' } as unknown as CobroRecibido
-    expect(render(FilaCobroRecibido, { props: { variante: 'caja', cobro: conPagador, acciones } }).body).not.toContain('Juan')
-    expect(render(TablaCobros, { props: { ...propsTabla, cobros: [conPagador] } }).body).not.toContain('Juan')
+  it('RF-80: se ve el nombre corto de quien pagó, y nunca el documento ni el correo', () => {
+    const conPagador = { ...cobro, nombrePagador: 'Juan P.', documento: '30111222', email: 'juan@correo.test' } as unknown as CobroRecibido
+    for (const h of [
+      render(FilaCobroRecibido, { props: { variante: 'caja', cobro: conPagador, acciones } }).body,
+      render(TablaCobros, { props: { ...propsTabla, cobros: [conPagador] } }).body,
+    ]) {
+      expect(texto(h)).toContain('Transferencia de Juan P.')
+      expect(h).not.toContain('30111222')
+      expect(h).not.toContain('juan@correo.test')
+    }
   })
 
   it('RF-81: con la factura rechazada, «Resolver» lleva a esa factura; en trámite no aparece', () => {
@@ -67,7 +73,7 @@ describe('FilaCobroRecibido y TablaCobros', () => {
     for (const h of salidas('RechazadaARCA')) {
       expect(h).toContain('href="#/facturacion-pendiente/45"')
       expect(texto(h)).toContain('Resolver')
-      expect(texto(h)).toContain('Rechazada')
+      expect(texto(h)).toMatch(/rechazada/i)
     }
     for (const h of salidas('PendienteCAE')) expect(h).not.toContain('resolver-factura-cobro')
   })

@@ -41,7 +41,7 @@ describe('Local y equipos: balanza (ADR 0025)', () => {
     const lista = (h: string) => h.match(/<select[^>]*data-testid="balanza-ean"[\s\S]*?<\/select>/)![0]
     const h = html('')
     expect(h).toContain('Genérico 1')
-    expect(lista(h)).toContain('disabled')
+    expect(lista(h)).toContain(' disabled=""')
     expect(lista(h)).toContain('Empiezan con 20 · llevan el importe')
     expect(lista(html('', { ...EAN, valor: 'peso', decimales: 3 }))).toContain('llevan el peso')
   })

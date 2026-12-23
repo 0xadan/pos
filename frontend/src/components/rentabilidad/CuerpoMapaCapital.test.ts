@@ -10,7 +10,7 @@ const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, 
 function prod(id: number, nombre: string, cap: number | null, est = false): ProductoMapa {
   return {
     productoId: id, nombre, categoria: 'INMOVILIZADO', tickets: 1, montoCentavos: 380000, netaCentavos: 114000,
-    gananciaTipo: 'real', margenNetoPb: 3000, capitalParadoCentavos: cap, capitalEstimado: est,
+    gananciaTipo: 'real', margenNetoPb: 3000, margenSobreCostoPb: 3000, cantidadMilesimas: 1000, unidad: 'u', stockMilesimas: 2000, capitalParadoCentavos: cap, capitalEstimado: est,
   } as unknown as ProductoMapa
 }
 const estado = (ps: ProductoMapa[]): EstadoMapa => ({ tipo: 'listo', mapa: { productos: ps, avisos: [] } as unknown as MapaProductos, dias: 30 })
@@ -21,7 +21,7 @@ describe('CuerpoMapa: capital parado', () => {
   const ps = [prod(1, 'Palmitos', 4560000), prod(2, 'Aceto', 3150000, true), prod(3, 'Té', null)]
   it('Inmovilizado con importes: columna, ≈ en estimado, — en null, sin total', () => {
     const t = texto(dibujar(estado(ps)))
-    expect(t).toContain('Margen neto Capital parado')
+    expect(t).toContain('Margen Capital parado')
     expect(t).toContain('$45.600')
     expect(t).toContain('≈ $31.500')
     expect(t).toMatch(/Té 1 \$3.800 \$1.140 30 % —$/)

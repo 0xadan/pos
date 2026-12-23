@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
+import { NAV_GESTION } from '../../lib/gestion'
 import PestanaEtiquetas from './PestanaEtiquetas.svelte'
 import PestanaCarteles from './PestanaCarteles.svelte'
 import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
@@ -48,8 +49,8 @@ describe('lo que reemplaza a las ventanas de antes', () => {
     expect(leer('../ofertas/FichaOferta.svelte')).toContain('pedirCartelesDeOfertas([oferta.id])')
   })
 
-  it('Productos: «Etiquetas · N» navega a #/etiquetas', () => {
-    expect(leer('../../views/Productos.svelte')).toContain("href: hrefGestion('etiquetas')")
+  it('a Etiquetas se llega desde el menú lateral (Productos ya no repite el botón)', () => {
+    expect(NAV_GESTION.find((i) => i.id === 'etiquetas')?.href).toBe('#/etiquetas')
   })
 
   it('el lector se ignora con diálogo abierto o fuera de «Etiquetas» (RN-15)', () => {

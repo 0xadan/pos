@@ -17,7 +17,7 @@ describe('CajaSinTurno: pendientes', () => {
 
   it('notas, facturas y pagos: cada uno con su cantidad y su destino', () => {
     const h = html({ notasPendientes: 2, facturasPendientes: 1, pagosPorVencer: 3 })
-    expect(h).toContain('2 notas pendientes')
+    expect(h).toContain('2 notas del turno anterior')
     expect(h).toContain('1 factura sin CAE')
     expect(h).toContain('3 pagos a proveedores por vencer')
     expect(h).toContain('href="#/facturacion-pendiente"')

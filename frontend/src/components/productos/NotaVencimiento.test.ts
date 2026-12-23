@@ -13,7 +13,7 @@ describe('NotaVencimiento (RF-36)', () => {
     const h = html(null)
     expect(h).toContain('0 / 120')
     expect(h).toContain('Guardar nota')
-    expect(h).toMatch(/<button[^>]*disabled/)
+    expect(h).toMatch(/<button[^>]*\sdisabled=""/)
     expect(h).not.toContain('maxlength')
     expect(h).not.toContain('role="alert"')
   })

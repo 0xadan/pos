@@ -79,15 +79,17 @@ describe('PanelNoDisponible', () => {
 
 describe('PiePregunta', () => {
   const base = { texto: '', respondiendo: false, apagado: false, bordeRojo: false, onTexto: noop, onEnviar: noop }
-  it('«Preguntar» apagado con el campo vacío y activo con texto', () => {
-    const apagado = /<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-enviar"/
-    expect(render(PiePregunta, { props: base }).body).toMatch(apagado)
-    expect(render(PiePregunta, { props: { ...base, texto: 'hola' } }).body).not.toMatch(apagado)
+  it('«Preguntar» se ve activo con el campo vacío (lámina; el envío vacío lo ignora `asistenteVista`)', () => {
+    const apagado = /<button(?=[^>]*data-testid="asistente-enviar")[^>]*\sdisabled=""/
+    expect(render(PiePregunta, { props: base }).body).not.toMatch(apagado)
+    expect(render(PiePregunta, { props: { ...base, respondiendo: true } }).body).toMatch(apagado)
+    expect(render(PiePregunta, { props: { ...base, apagado: true } }).body).toMatch(apagado)
   })
+
   it('respondiendo: el campo apagado y avisa que espere', () => {
     const h = render(PiePregunta, { props: { ...base, texto: 'hola', respondiendo: true } }).body
     expect(h).toContain('Esperá a que termine de responder')
-    expect(h).toMatch(/<input[^>]*\sdisabled(=|\s|\/|>)/)
+    expect(h).toMatch(/<input[^>]*\sdisabled=""/)
   })
   it('borde rojo solo con datos inválidos', () => {
     expect(render(PiePregunta, { props: { ...base, bordeRojo: true } }).body).toContain('border-error')
@@ -115,9 +117,9 @@ describe('ListaHistorial', () => {
 describe('Conversacion', () => {
   const base = { mensajes: [], pendiente: null, cargando: false }
   const respuesta = { clave: 'a', rol: 'ASISTENTE' as const, texto: 'Hay 3.', estado: 'RESPONDIDO', pasos: [], adjunto: null, borradores: [] }
-  it('la respuesta es texto plano: el HTML y el Markdown se ven literales', () => {
+  it('la respuesta nunca es HTML del modelo: el HTML se ve literal y solo las negritas ** se dibujan', () => {
     const h = render(Conversacion, { props: { ...base, mensajes: [{ ...respuesta, texto: '**hola** <b>x</b>' }] } }).body
-    expect(h).toContain('**hola** &lt;b>x&lt;/b>')
+    expect(h.replace(/<!--[^>]*-->/g, '')).toContain('<b>hola</b> &lt;b>x&lt;/b>')
     expect(h).not.toContain('<b>x</b>')
   })
   it('respondiendo: la pregunta, el paso y «Cancelar»', () => {
@@ -163,7 +165,7 @@ describe('PiePregunta con adjunto', () => {
     expect(h).not.toContain('<b>Mayorista</b>')
   })
   it('respondiendo o con el cupo agotado, el botón apagado', () => {
-    const apagado = /<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-adjuntar"/
+    const apagado = /<button(?=[^>]*data-testid="asistente-adjuntar")[^>]*\sdisabled=""/
     expect(render(PiePregunta, { props: { ...base, respondiendo: true } }).body).toMatch(apagado)
     expect(render(PiePregunta, { props: { ...base, apagado: true } }).body).toMatch(apagado)
     expect(render(PiePregunta, { props: base }).body).not.toMatch(apagado)
@@ -236,7 +238,7 @@ describe('TarjetasBorrador (RF-83, tanda 3)', () => {
   })
   it('compra sin respuesta de la consulta (red o error): el botón queda activo y la revisión resuelve', () => {
     const h = render(TarjetaCompra, { props: compra }).body
-    expect(h).not.toMatch(/<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-revisar-compra"/)
+    expect(h).not.toMatch(/<button(?=[^>]*data-testid="asistente-revisar-compra")[^>]*\sdisabled=""/)
   })
   it('pedido que ya había: la aclaración', () => {
     const h = render(TarjetaPedido, { props: { borrador: { tipo: 'PEDIDO', pasoId: 4, pedidoId: 12, yaHabia: true }, onVerPedido: noop } }).body

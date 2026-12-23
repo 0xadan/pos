@@ -27,12 +27,16 @@ describe('CuerpoMapa', () => {
     expect(h.match(/aria-pressed="true"/g)).toHaveLength(1)
     expect(h).toMatch(/aria-pressed="true"[^>]*data-testid="mapa-grupo-ESTRELLA"|data-testid="mapa-grupo-ESTRELLA"[^>]*aria-pressed="true"/)
     const t = texto(h)
-    expect(t).toContain('Estrella 2 Se vende mucho y deja. Que no falte.')
-    expect(t).toContain('A revisar 1 Da pérdida. Revisá precio y costo.')
+    expect(t).toContain('Estrella · 2')
+    expect(t).toContain('A revisar · 1')
+    // Sin grupo abierto: los cuatro paneles con sus frases.
+    const p = texto(render(CuerpoMapa, { props: { estado: listo(await mapa()), grupo: null, onGrupo: noop, onReintentar: noop, onCargarComisiones: noop } }).body)
+    expect(p).toContain('Se venden mucho y dejan buen margen. Que no falten.')
+    expect(p).toContain('Pierden plata: lo que dejan no cubre el costo y la comisión.')
   })
-  it('tabla del grupo elegido: Producto, Tickets, Vendido, Neta y Margen neto', async () => {
+  it('tabla del grupo elegido: Producto, Tickets, Vendido, Ganancia y Margen', async () => {
     const h = dibujar(listo(await mapa()))
-    expect(texto(h)).toContain('Producto Tickets Vendido Ganancia Margen neto')
+    expect(texto(h)).toContain('Producto Tickets Vendido Ganancia Margen')
     expect(h.match(/data-testid="mapa-fila"/g)).toHaveLength(2)
     expect(texto(h)).toContain('Queso cremoso')
     expect(texto(h)).toContain('29 %')
@@ -53,7 +57,7 @@ describe('CuerpoMapa', () => {
     const h = dibujar(listo(m), 'GANCHO')
     expect(texto(h)).toContain('Sin productos en este grupo.')
     expect(h).toContain('data-testid="mapa-vacio"')
-    expect(texto(h)).toContain('Gancho 0')
+    expect(texto(h)).toContain('Gancho · 0')
   })
   it('inmovilizado sin ventas: Tickets 0 y Margen «—»', async () => {
     const h = dibujar(listo(await mapa()), 'INMOVILIZADO')
@@ -69,9 +73,9 @@ describe('CuerpoMapa', () => {
   })
   it('error de carga y 400 con su mensaje', () => {
     const h = dibujar({ tipo: 'error' })
-    expect(texto(h)).toContain('✕ No se pudo cargar el informe.')
+    expect(texto(h)).toContain('No se pudo cargar el informe.')
     expect(h).toContain('Reintentar')
     const f = dibujar({ tipo: 'fecha', mensaje: 'Días inválidos.' })
-    expect(texto(f)).toContain('✕ Días inválidos.')
+    expect(texto(f)).toContain('Días inválidos.')
   })
 })

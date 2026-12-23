@@ -40,12 +40,12 @@ function clienteManual() {
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
 describe('crearCargaAuditoria', () => {
-  it('arranca en «Hoy», pide la primera página con límite 100 y carga el catálogo', async () => {
+  it('arranca en los últimos 7 días, pide la primera página con límite 100 y carga el catálogo', async () => {
     const m = clienteManual()
     const c = crearCargaAuditoria(m.cliente, { ahora: AHORA })
     const p = c.iniciar()
     await tick()
-    expect(m.consultas).toEqual([{ desde: '2026-12-16', hasta: '2026-12-16', limite: 100 }])
+    expect(m.consultas).toEqual([{ desde: '2026-12-10', hasta: '2026-12-16', limite: 100 }])
     m.pendientes[0].ok(pagina([3, 2], 2))
     await p
     expect(c.vista.estado).toBe('listo')
@@ -62,7 +62,7 @@ describe('crearCargaAuditoria', () => {
     m.pendientes[0].ok(pagina([3, 2], 2))
     await p
     const q = c.verMas()
-    expect(m.consultas[1]).toEqual({ desde: '2026-12-16', hasta: '2026-12-16', limite: 100, antesDe: 2 })
+    expect(m.consultas[1]).toEqual({ desde: '2026-12-10', hasta: '2026-12-16', limite: 100, antesDe: 2 })
     m.pendientes[1].ok(pagina([2, 1], null))
     await q
     expect(c.vista.entradas.map((x) => x.id)).toEqual([3, 2, 1])
@@ -98,7 +98,7 @@ describe('crearCargaAuditoria', () => {
     c.filtros.accion = 'RETIRO_CAJA'
     c.filtros.usuarioId = '2'
     const r = c.recargar()
-    expect(m.consultas[1]).toEqual({ desde: '2026-12-16', hasta: '2026-12-16', limite: 100, accion: 'RETIRO_CAJA', usuarioId: 2 })
+    expect(m.consultas[1]).toEqual({ desde: '2026-12-10', hasta: '2026-12-16', limite: 100, accion: 'RETIRO_CAJA', usuarioId: 2 })
     m.pendientes[1].ok(pagina([9], null))
     await r
     expect(c.vista.entradas.map((x) => x.id)).toEqual([9])

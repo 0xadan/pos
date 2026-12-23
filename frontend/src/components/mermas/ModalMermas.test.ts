@@ -58,8 +58,10 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
   it('Cada baja: seis columnas, la más nueva primero, cantidad por unidad o en kg', () => {
     const t = limpio(cuerpo(listo(MES)))
     expect(t).toContain('Fecha Producto Cantidad Costo Motivo Quién')
-    expect(t.indexOf('16/12 09:40')).toBeGreaterThan(-1)
-    expect(t.indexOf('16/12 09:40')).toBeLessThan(t.indexOf('15/12 18:05'))
+    // La celda muestra el día; la hora queda en el `title` (lámina I-Mermas).
+    const h = cuerpo(listo(MES))
+    expect(h).toContain('title="16/12 09:40">16/12<')
+    expect(h.indexOf('title="16/12 09:40"')).toBeLessThan(h.indexOf('title="15/12 18:05"'))
     expect(t).toContain('Yogur La Serenísima frutilla 190 g 3 u. $2.550 Vencido Dueño')
     expect(t).toContain('Jamón cocido 0,35 kg $2.940 En mal estado Dueño')
     expect(t).toContain('Café La Virginia 250 g 1 u. $3.200 Uso del local Dueño')
@@ -72,7 +74,7 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     const h = cuerpo(listo(sin))
     expect(h).not.toContain('mermas-tarjetas')
     expect(limpio(h)).toContain('Fecha Producto Cantidad Motivo Quién')
-    expect(h).not.toContain('$')
+    expect(h.replace(/<!--[\s\S]*?-->/g, '')).not.toContain('$')
   })
 
   it('costo estimado: insignia en el total y «Estimado» solo en las filas con costo_real=false', () => {

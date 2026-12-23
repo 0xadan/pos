@@ -43,7 +43,7 @@ describe('Asistente e IA: las dos llaves (RF-82)', () => {
 
   it('«Guardar» arranca inactivo hasta que se cambia algo', () => {
     const boton = html(flags(['ia_module_enabled', 'asistente_enabled'])).match(/<button[^>]*aria-label="Guardar · PIN"[^>]*>/)?.[0]
-    expect(boton).toContain('disabled')
+    expect(boton).toContain(' disabled=""')
   })
 
   it('con un cambio pendiente de reinicio muestra el aviso', () => {

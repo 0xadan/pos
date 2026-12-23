@@ -85,7 +85,7 @@ describe('crearCalculoPrecio', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(precioSugerido).toHaveBeenCalledTimes(1)
     expect(precioSugerido).toHaveBeenCalledWith(225000, 1, 3000)
-    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null })
+    expect(estados.at(-1)).toEqual({ fase: 'listo', costoFinalCentavos: 225000, precioCentavos: 292500, desglose: null, sugerido: { precioCentavos: 292500, margenPb: 3000, multiploCentavos: 0 } })
   })
 
   it('«Ya incluidos»: el costo es el final y no se pide costo-con-impuestos', async () => {

@@ -83,8 +83,8 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
 
   it('con CAE los tres botones están habilitados (con teléfono)', () => {
     const h = html([CON_CAE], '11 5555-1234')
-    expect(apertura(h, 'btn-imprimir-factura-501')).not.toMatch(/\sdisabled/)
-    expect(apertura(h, 'btn-no-la-quiere-501')).not.toMatch(/\sdisabled/)
+    expect(apertura(h, 'btn-imprimir-factura-501')).not.toMatch(/\sdisabled=""/)
+    expect(apertura(h, 'btn-no-la-quiere-501')).not.toMatch(/\sdisabled=""/)
     const wa = apertura(h, 'btn-whatsapp-factura-501')
     expect(wa).toMatch(/^<a /)
     expect(wa).toContain('href="https://wa.me/5491155551234?text=')
@@ -107,18 +107,18 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
       const h = html([CON_CAE], tel)
       const wa = apertura(h, 'btn-whatsapp-factura-501')
       expect(wa).toMatch(/^<button /)
-      expect(wa).not.toMatch(/\sdisabled/)
+      expect(wa).not.toMatch(/\sdisabled=""/)
       expect(wa).not.toContain('href=')
       expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Mandar por WhatsApp')
-      expect(apertura(h, 'btn-imprimir-factura-501')).not.toMatch(/\sdisabled/)
-      expect(apertura(h, 'btn-no-la-quiere-501')).not.toMatch(/\sdisabled/)
+      expect(apertura(h, 'btn-imprimir-factura-501')).not.toMatch(/\sdisabled=""/)
+      expect(apertura(h, 'btn-no-la-quiere-501')).not.toMatch(/\sdisabled=""/)
     }
   })
 
   it('sin CAE los tres botones están deshabilitados y no hay enlace wa.me', () => {
     const h = html([PENDIENTE], '11 5555-1234')
     for (const id of ['btn-imprimir-factura-502', 'btn-whatsapp-factura-502', 'btn-no-la-quiere-502']) {
-      expect(apertura(h, id)).toMatch(/\sdisabled/)
+      expect(apertura(h, id)).toMatch(/\sdisabled=""/)
     }
     expect(h).not.toContain('wa.me')
   })
@@ -126,7 +126,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
   it('ocupado deshabilita todo mientras hay un pedido en vuelo', () => {
     const h = html([CON_CAE], '11 5555-1234', true)
     for (const id of ['btn-imprimir-factura-501', 'btn-whatsapp-factura-501', 'btn-no-la-quiere-501']) {
-      expect(apertura(h, id)).toMatch(/\sdisabled/)
+      expect(apertura(h, id)).toMatch(/\sdisabled=""/)
     }
   })
 
@@ -193,8 +193,8 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
         render(ComprobantesVenta, {
           props: { comprobantes: [c], telefono: null, alImprimir: noop, alWhatsApp: noop, alRechazar: noop, alMostrarQR: noop },
         }).body
-      expect(apertura(conQR(CON_CAE), 'btn-qr-factura-501')).not.toMatch(/\sdisabled/)
-      expect(apertura(conQR(PENDIENTE), 'btn-qr-factura-502')).toMatch(/\sdisabled/)
+      expect(apertura(conQR(CON_CAE), 'btn-qr-factura-501')).not.toMatch(/\sdisabled=""/)
+      expect(apertura(conQR(PENDIENTE), 'btn-qr-factura-502')).toMatch(/\sdisabled=""/)
       expect(html([CON_CAE])).not.toContain('btn-qr-factura-501')
     })
 
@@ -205,7 +205,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
       expect(texto(h, 'btn-imprimir-nc-503')).toBe('Imprimir')
       expect(texto(h, 'btn-entregue-digital-503')).toBe('Entregué digital')
       expect(texto(h, 'btn-no-la-quiso-503')).toBe('No la quiso')
-      expect(apertura(h, 'btn-imprimir-nc-503')).not.toMatch(/\sdisabled/)
+      expect(apertura(h, 'btn-imprimir-nc-503')).not.toMatch(/\sdisabled=""/)
       expect(h).not.toContain('saldo-503')
       expect(h).not.toContain('btn-hacer-nc-503')
     })
@@ -213,7 +213,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     it('una NC sin CAE no ofrece botones habilitados', () => {
       const h = html([{ ...NC, estado: 'PendienteCAE', numero: null, cae: null, caeVto: null, fechaCbte: null }])
       for (const id of ['btn-imprimir-nc-503', 'btn-entregue-digital-503', 'btn-no-la-quiso-503']) {
-        expect(apertura(h, id)).toMatch(/\sdisabled/)
+        expect(apertura(h, id)).toMatch(/\sdisabled=""/)
       }
       expect(texto(h, 'estado-503')).toBe('En trámite')
     })

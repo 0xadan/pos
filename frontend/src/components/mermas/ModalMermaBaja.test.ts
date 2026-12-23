@@ -50,7 +50,7 @@ describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
   })
 
   it('el botón dice «Dar de baja» y está apagado sin producto', () => {
-    expect(h).toMatch(/<button[^>]*data-testid="baja-confirmar"[^>]*disabled|<button[^>]*disabled[^>]*data-testid="baja-confirmar"/)
+    expect(h).toMatch(/<button[^>]*data-testid="baja-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="baja-confirmar"/)
     expect(limpio(h.slice(h.indexOf('data-testid="baja-confirmar"')))).toContain('Dar de baja')
   })
 

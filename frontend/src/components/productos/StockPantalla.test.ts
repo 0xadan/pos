@@ -27,13 +27,15 @@ function cats(p: { stockActivo: boolean; duenoVerificado: boolean }): string {
   return render(RubrosCategorias, { props: { productosApi: {} as ClienteProductos, rubros, categorias, elegido: 1, alCambiar: async () => {}, ...p } }).body
 }
 
+const columna = (h: string): string[] => [...h.matchAll(/<td[^>]*data-testid="cat-stock"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => txt(m[1]))
+
 describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
-  it('Dueño verificado con control global: columna Sí/No y casilla', () => {
+  it('Dueño verificado con control global: columna Sí/No y la casilla en el formulario', () => {
     const h = cats({ stockActivo: true, duenoVerificado: true })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect([...h.matchAll(/data-testid="cat-controlar"/g)]).toHaveLength(2)
-    expect(h).not.toContain('data-testid="cat-stock"')
-    expect(h).toContain('aria-label="Controlar stock"')
+    expect([...h.matchAll(/data-testid="cat-controlar"/g)]).toHaveLength(1)
+    expect(columna(h)).toEqual(['No', 'Sí'])
+    expect(h).toContain('Controla stock')
   })
   it('control global apagado con Dueño verificado: sin columna ni casilla', () => {
     const h = cats({ stockActivo: false, duenoVerificado: true })
@@ -44,7 +46,7 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
   it('Cajero o Dueño sin verificar: columna sí, casilla no', () => {
     const h = cats({ stockActivo: true, duenoVerificado: false })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect([...h.matchAll(/data-testid="cat-stock"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['No', 'Sí'])
+    expect(columna(h)).toEqual(['No', 'Sí'])
     expect(h).not.toContain('cat-controlar')
   })
   it('el cuerpo del POST/PUT de categoría solo lleva controla_stock si puede y cambió', () => {
@@ -86,7 +88,7 @@ describe('Ficha: fila de stock', () => {
   })
   it('Cajero: el stock con «Cambiar» y «Ajustar» apagados (lámina); sin vista: nada', () => {
     const c = fila({ ...vista, casilla: false, ajustar: false })
-    expect(c).toMatch(/disabled[^>]*data-testid="stock-ajustar"|data-testid="stock-ajustar"[^>]*disabled/)
+    expect(c).toMatch(/\sdisabled=""[^>]*data-testid="stock-ajustar"|data-testid="stock-ajustar"[^>]*\sdisabled=""/)
     expect(c).toMatch(/data-testid="stock-valor"[^>]*>12</)
     expect(fila({ visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false })).not.toContain('fila-stock')
   })
@@ -115,10 +117,10 @@ describe('Modal «Ajustar stock» (RF-19, RN-15)', () => {
     const t = txt(h)
     expect(t).toContain('Ajustar el stock')
     expect(t).toContain('Hay ahora')
-    expect(h).toMatch(/data-testid="ajustar-stock-actual"[^>]*>10</)
+    expect(h).toMatch(/data-testid="ajustar-stock-actual"[^>]*><span>10</)
     expect(t).toContain('Contaste')
     expect(t).toContain('Motivo')
-    expect(h).toMatch(/<button[^>]*data-testid="ajustar-stock-confirmar"[^>]*disabled|<button[^>]*disabled[^>]*data-testid="ajustar-stock-confirmar"/)
+    expect(h).toMatch(/<button[^>]*data-testid="ajustar-stock-confirmar"[^>]*\sdisabled=""|<button[^>]*\sdisabled=""[^>]*data-testid="ajustar-stock-confirmar"/)
     expect(h).not.toContain('ajustar-stock-aviso')
   })
   it('pesable: gramos y stock actual negativo en kg', () => {

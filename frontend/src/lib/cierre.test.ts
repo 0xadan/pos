@@ -104,8 +104,8 @@ describe('cierre: textoDiferenciaLienzo (T-DIS-04, relevamiento §12.6)', () => 
 })
 
 describe('cierre: importeEgreso (T-DIS-04, relevamiento §12.10)', () => {
-  it('con importe: menos tipográfico y espacio', () => expect(importeEgreso(500_000)).toBe('−$5.000'))
+  it('con importe: menos tipográfico pegado', () => expect(importeEgreso(500_000)).toBe('−$5.000'))
   it('cero: sin signo', () => expect(importeEgreso(0)).toBe('$0'))
-  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('− $45.000,50'))
+  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('−$45.000,50'))
   it('negativo (no debería venir): se muestra tal cual', () => expect(importeEgreso(-100)).toBe('-$1'))
 })
