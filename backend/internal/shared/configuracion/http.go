@@ -20,6 +20,8 @@ type seccionSalida struct {
 	PendienteReinicio bool            `json:"pendiente_reinicio"`
 	Valores           json.RawMessage `json:"valores"`
 	Catalogo          []flagSalida    `json:"catalogo,omitempty"`
+	// Solo en flags: los formatos de etiqueta de balanza que se pueden elegir (RF-03).
+	FormatosBalanzaEAN []flags.FormatoBalanzaEAN `json:"formatos_balanza_ean,omitempty"`
 }
 
 type flagSalida struct {
@@ -72,6 +74,7 @@ func (m *manejador) leer(w http.ResponseWriter, r *http.Request) {
 			for _, f := range flags.Catalogo() {
 				sec.Catalogo = append(sec.Catalogo, flagSalida{f.Clave, f.Etapa, f.Editable, string(f.Aplica)})
 			}
+			sec.FormatosBalanzaEAN = flags.FormatosBalanzaEAN()
 		}
 		out[nombre] = sec
 	}

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Etiquetas de la balanza: elegir si traen importe o peso.** Ya se puede cambiar el formato desde Configuración (con tu PIN), sin reiniciar. Falta conectarlo a la pantalla.
 - **Impuestos de las compras: sacar un IVA e impuestos «a mano».** Ya se puede sacar de la lista el IVA que no usás (y volver a ponerlo) y anotar un impuesto sin porcentaje; ese no suma nada solo al costo. Falta conectarlo a la pantalla.
 - **«Más usados» se puede apagar.** Ya existe la opción para ocultar ese panel de la caja sin reiniciar. Falta conectarlo a la pantalla.
 - **Mercado Pago: cómo quedó la conexión de cada cuenta.** El sistema ya guarda cuándo se probó por última vez, y «Hoy» avisa si Mercado Pago dejó de aceptar la clave de una cuenta. No hace consultas nuevas. Los datos de la pantalla de cuentas faltan conectar.

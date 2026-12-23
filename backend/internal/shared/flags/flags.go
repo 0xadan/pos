@@ -27,6 +27,24 @@ type TransferenciaVentana struct {
 	DespuesMin int `json:"despues_min"`
 }
 
+// FormatoBalanzaEAN es un formato de etiqueta que se puede elegir en la pantalla.
+type FormatoBalanzaEAN struct {
+	Clave  string     `json:"clave"`
+	Nombre string     `json:"nombre"`
+	Valor  BalanzaEAN `json:"valor"`
+}
+
+// FormatosBalanzaEAN son los dos formatos de todos los días (RF-03): prefijo 20, PLU de 5 cifras y el importe en
+// pesos enteros o el peso en gramos. Otro formato se escribe a mano en features.json.
+func FormatosBalanzaEAN() []FormatoBalanzaEAN {
+	return []FormatoBalanzaEAN{
+		{"importe", "Empiezan con 20 · llevan el importe",
+			BalanzaEAN{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "importe", ValorDigitos: 5}},
+		{"peso", "Empiezan con 20 · llevan el peso",
+			BalanzaEAN{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "peso", ValorDigitos: 5, Decimales: 3}},
+	}
+}
+
 // MasUsados configura el panel de Más usados.
 type MasUsados struct {
 	Cantidad int `json:"cantidad"`

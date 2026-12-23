@@ -68,7 +68,9 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"fiado_enabled": flags.AplicaReinicio, "agrupar_escaneos": flags.AplicaReinicio,
 		"lector_umbral_ms": flags.AplicaReinicio, "mas_usados": flags.AplicaReinicio,
 		// T-NUE-69: prender y apagar el panel «Más usados» (RF-63), sin reinicio.
-		"mas_usados_activo":                 flags.AplicaInstante,
+		"mas_usados_activo": flags.AplicaInstante,
+		// T-NUE-71: formato de las etiquetas de la balanza (RF-03), con PIN y sin reinicio.
+		"balanza_ean":                       flags.AplicaInstante,
 		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio, "asistente_enabled": flags.AplicaReinicio,
 		// T-PC2-03, decisión 6: se editan en Configuración.
 		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,

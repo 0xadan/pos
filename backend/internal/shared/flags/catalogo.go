@@ -30,7 +30,7 @@ var catalogo = []Flag{
 	{Clave: "monotributo_alerta_pct", Etapa: "PC-3"},
 	{"stock_control_global", "PC-6", true, AplicaInstante},
 	{Clave: "balanza_serie_enabled", Etapa: "PC-4"},
-	{Clave: "balanza_ean", Etapa: "PC-4"},
+	{"balanza_ean", "PC-4", true, AplicaInstante},
 	{"fiado_enabled", "PC-1", true, AplicaReinicio},
 	{"fiado_plazo_dias", "PC-4", true, AplicaInstante},
 	{Clave: "listas_precios_enabled", Etapa: "PC-6"},

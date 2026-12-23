@@ -32,6 +32,7 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 		if err := svcPOS.FijarImpresion(f.ImpresionModo, f.ImpresionDefault); err != nil {
 			return err
 		}
+		svcPOS.FijarFormatoBalanza(formatoBalanzaDe(f.BalanzaEAN))
 		vigentes.Fijar(f)
 		return nil
 	})

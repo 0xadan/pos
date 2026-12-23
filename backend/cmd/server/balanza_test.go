@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pos/backend/internal/shared/flags"
 	"strings"
 	"testing"
 	"time"
@@ -354,7 +355,7 @@ func categoriaDe(c cajaBalanza, id int64) int64 {
 }
 
 // ADR 0025, RN-21: la sección «balanza» se guarda con el PIN del Dueño, queda
-// auditada y rige al instante; balanza_ean sigue solo lectura.
+// auditada y rige al instante; balanza_ean se cambia en los flags (ADR 0103).
 func TestConfiguracion_SeccionBalanza(t *testing.T) {
 	env, dir, tok := envConfig(t)
 	c := arrancarBalanza(t, env, dir, tok)
@@ -395,11 +396,15 @@ func TestConfiguracion_SeccionBalanza(t *testing.T) {
 		t.Errorf("el archivo no quedó en la ruta nueva: %v", err)
 	}
 
-	// balanza_ean no se edita desde la pantalla (ADR 0025).
+	// T-NUE-71, RF-03 (ADR 0103): balanza_ean se edita en los flags; un formato que no suma 13 no entra.
 	ean := c.seccion("flags").Valores["balanza_ean"].(map[string]any)
-	ean["decimales"] = float64(2)
+	ean["plu_digitos"] = float64(4)
 	if s, b := c.guardar("flags", map[string]any{"balanza_ean": ean}); s != http.StatusBadRequest || decodificarCodigoErrorProceso(t, b) != "datos_invalidos" {
-		t.Errorf("editar balanza_ean = %d %s; quiero 400 datos_invalidos", s, b)
+		t.Errorf("balanza_ean que no suma 13 = %d %s; quiero 400 datos_invalidos", s, b)
+	}
+	c.debeGuardar("flags", map[string]any{"balanza_ean": flags.FormatosBalanzaEAN()[1].Valor})
+	if s := c.seccion("flags"); s.PendienteReinicio || s.Valores["balanza_ean"].(map[string]any)["valor"] != "peso" {
+		t.Errorf("flags tras elegir el peso = %+v", s)
 	}
 
 	apagar(t, c.e)
