@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
@@ -48,5 +49,41 @@ func TestProponerTextoOfertas(t *testing.T) {
 	if err := a.base.Lector().QueryRowContext(t.Context(), `SELECT sum(estado = 'NUMERO_INVENTADO' AND texto IS NULL),
 		sum(estado = 'RESPONDIDO') FROM asistente_texto_pedido`).Scan(&inventados, &respondidos); err != nil || inventados != 1 || respondidos != 1 {
 		t.Errorf("registro = %d inventados, %d respondidos (%v)", inventados, respondidos, err)
+	}
+}
+
+// Cancelar y el plazo vencido no son «sin conexión», y el registro no miente.
+func TestProponerTextoOfertas_Cortes(t *testing.T) {
+	for _, caso := range []struct {
+		nombre   string
+		plazo    time.Duration
+		cancelar bool
+		quiero   error
+	}{
+		{"cancelado", 5 * time.Second, true, dominio.ErrTextoCancelado},
+		{"plazo", 50 * time.Millisecond, false, dominio.ErrTextoPlazo},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, func(d *servicio.DepsAsistente) {
+				d.TextoOfertas = ofertasFijas{}
+				d.Plazo = caso.plazo
+			})
+			a.conv.Responder = func(ctx context.Context, _ dominio.PedidoTurno) (dominio.RespuestaTurno, error) {
+				if caso.cancelar {
+					if err := a.svc.Cancelar(a.ctx); err != nil {
+						t.Error(err)
+					}
+				}
+				<-ctx.Done()
+				return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
+			}
+			if _, err := a.svc.ProponerTextoOfertas(a.ctx, []int64{1}); !errors.Is(err, caso.quiero) {
+				t.Fatalf("err = %v; quiero %v", err, caso.quiero)
+			}
+			var estado string
+			if err := a.base.Lector().QueryRowContext(t.Context(), "SELECT estado FROM asistente_texto_pedido").Scan(&estado); err != nil || estado == "SIN_CONEXION" {
+				t.Errorf("estado = %q (%v)", estado, err)
+			}
+		})
 	}
 }
