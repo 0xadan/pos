@@ -33,3 +33,10 @@ La vuelta atrás automática de una actualización fallida (`actualizar-guardia`
 - **Base actual dañada** (`SQLITE_CORRUPT`, `SQLITE_NOTADB` o 0 bytes; no permisos ni versión): no hay PIN que verificar ni pérdidas que contar. Se avisa, se pide escribir `VOLVER` y la frase del backup, y la base rota queda aparte como `pos.db.danada-<fecha>`. La restauración se audita sin `autorizado_por` y con `base_danada: true`. Quien puede correr el comando ya puede leer esos archivos: no se afloja ningún control real.
 - Un error al copiar (disco lleno) corta la instalación en vez de darla por buena, y cada archivo se sincroniza.
 - Los temporales con la base sin cifrar se borran si el backup falla y, al arrancar, los que llevan más de una hora (con otra pasada a las dos horas).
+
+## 5. Cobros recibidos: leer todo lo que falta
+Complementa el ADR 0033.
+- Se lee **desde la última consulta** (con 5 minutos de solape) y como máximo 30 días hacia atrás; las 24 h quedan para la primera vez. Antes, con la PC apagada más de un día, esos cobros no aparecían nunca.
+- Se lee por tramos de un día, del más viejo al más nuevo, y `ultima_consulta_en` avanza solo hasta donde se guardó. Un corte o un 429 sigue desde ahí en la vuelta siguiente. El candado de la cuenta se suelta entre tramos: la caja no espera.
+- Si un tramo tiene más de 150 pagos (`FiltroPagos.Completa` → `ErrMPLecturaCortada`), se parte a la mitad hasta que entra. La búsqueda de la caja (ADR 0032) no cambia.
+- Lo que se factura solo no cambia: rige `facturar_desde`, el plazo de 5 días y el tope (RN-23).

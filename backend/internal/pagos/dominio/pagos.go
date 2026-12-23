@@ -33,6 +33,8 @@ type PagoMP struct {
 type FiltroPagos struct {
 	Desde, Hasta  time.Time
 	MontoSimulado dinero.Centavos // solo el adaptador falso
+	// Completa: si hay más pagos de los que se leen de una vez, devolver ErrMPLecturaCortada en vez de una parte.
+	Completa bool
 }
 
 // PagosMP busca pagos recibidos.

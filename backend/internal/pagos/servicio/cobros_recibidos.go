@@ -23,8 +23,11 @@ const (
 	eventoCobrosNuevos = "cobros_recibidos_nuevos"
 	eventoCobrosEstado = "cobros_recibidos_estado"
 
-	ventanaInicialCobros = 24 * time.Hour
+	ventanaInicialCobros = 24 * time.Hour      // la primera vez que se consulta una cuenta
+	ventanaMaximaCobros  = 30 * 24 * time.Hour // tope hacia atrás si la PC estuvo apagada
 	solapeCobros         = 5 * time.Minute
+	tramoCobros          = 24 * time.Hour // lo que se pide de una vez
+	tramoMinimoCobros    = time.Second
 )
 
 // AvisadorCobros publica eventos en tiempo real por WebSocket.
@@ -221,20 +224,65 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 	return cobros, cuentas, err
 }
 
-// ConsultarCobrosCuenta consulta Mercado Pago para una cuenta, clasifica RN-23.1,
-// descarta salidas y cobros de caja, persiste los nuevos y emite eventos WS.
+// ConsultarCobrosCuenta trae los cobros de una cuenta desde la última consulta hasta ahora, del más viejo al más nuevo y
+// por tramos. Cada tramo se guarda completo antes de pedir el siguiente, así que un corte no pierde ni saltea nada: la
+// próxima vuelta sigue desde el último tramo guardado. El candado de la cuenta se suelta entre tramos para no frenar la caja.
 func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) error {
 	if s.pagosMP == nil {
 		return dominio.ErrMPSinConexion
 	}
+	t := &recorridoCobros{ahora: s.ahora(), tramo: tramoCobros}
+	for {
+		sigue, err := s.consultarTramoCobros(ctx, cuentaID, t)
+		if err != nil {
+			return err
+		}
+		if !sigue {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	if t.recuperada != nil {
+		s.publicarEstadoCobros(*t.recuperada, dominio.ConsultaCobrosOK, &t.desde, t.ahora)
+	}
+	return nil
+}
+
+// recorridoCobros es el avance de una consulta por tramos.
+type recorridoCobros struct {
+	ahora, desde time.Time // desde es cero hasta el primer tramo; después, hasta dónde quedó guardado
+	tramo        time.Duration
+	recuperada   *dominio.CuentaCobro // la cuenta venía con error y volvió a andar: falta avisar
+}
+
+// inicioCobros es desde cuándo leer: la última consulta con un solape, sin pasar el tope hacia atrás.
+func inicioCobros(ultima *time.Time, ahora time.Time) time.Time {
+	if ultima == nil {
+		return ahora.Add(-ventanaInicialCobros)
+	}
+	desde := ultima.Add(-solapeCobros)
+	if tope := ahora.Add(-ventanaMaximaCobros); desde.Before(tope) {
+		return tope
+	}
+	if !desde.Before(ahora) { // el reloj de la PC estuvo adelantado
+		return ahora.Add(-ventanaInicialCobros)
+	}
+	return desde
+}
+
+// consultarTramoCobros lee un tramo, clasifica RN-23.1, descarta salidas y cobros de caja, persiste los nuevos y emite
+// eventos WS. Devuelve true si queda otro tramo por leer.
+func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *recorridoCobros) (bool, error) {
 	lim := s.limiteMP
 	mu := lim.LockCuenta(cuentaID)
 	mu.Lock()
 	defer mu.Unlock()
 
-	ahora := s.ahora()
-	if _, ok := lim.PuedeConsultar(cuentaID, ahora); !ok {
-		return nil
+	ahora := t.ahora
+	if _, ok := lim.PuedeConsultar(cuentaID, s.ahora()); !ok {
+		return false, nil
 	}
 
 	dbCtx := context.WithoutCancel(ctx)
@@ -272,23 +320,29 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 		}
 		return nil
 	}); err != nil {
-		return err
+		return false, err
 	}
 
-	desde := ahora.Add(-ventanaInicialCobros)
-	if prevUltima != nil {
-		if cand := prevUltima.Add(-solapeCobros); cand.After(desde) {
-			desde = cand
-		}
+	if t.desde.IsZero() {
+		t.desde = inicioCobros(prevUltima, ahora)
 	}
-	pagos, err := s.pagosMP.BuscarPagos(ctx, token, dominio.FiltroPagos{Desde: desde, Hasta: ahora})
+	hasta := t.desde.Add(t.tramo)
+	if hasta.After(ahora) {
+		hasta = ahora
+	}
+	pagos, err := s.pagosMP.BuscarPagos(ctx, token, dominio.FiltroPagos{Desde: t.desde, Hasta: hasta, Completa: hasta.Sub(t.desde) > tramoMinimoCobros})
+	if errors.Is(err, dominio.ErrMPLecturaCortada) {
+		lim.RegistrarExito(cuentaID)
+		t.tramo = hasta.Sub(t.desde) / 2
+		return true, nil
+	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return false, ctx.Err()
 		}
 		if eLim, ok := errors.AsType[*dominio.LimiteMP](err); ok {
 			lim.Registrar429(cuentaID, s.ahora(), eLim.Espera)
-			return nil
+			return false, nil
 		}
 		estadoErr := dominio.ConsultaCobrosSinConexion
 		if errors.Is(err, dominio.ErrMPTokenRechazado) {
@@ -298,12 +352,13 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 		if errTx := s.base.EnTransaccion(dbCtx, func(tx db.Ejecutor) error {
 			return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, estadoErr, ahora)
 		}); errTx != nil {
-			return errTx
+			return false, errTx
 		}
 		if !prevExiste || prevEstado != estadoErr {
 			s.publicarEstadoCobros(cuenta, estadoErr, prevUltima, ahora)
 		}
-		return nil
+		t.recuperada = nil
+		return false, nil
 	}
 
 	lim.RegistrarExito(cuentaID)
@@ -353,36 +408,33 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 				return err
 			}
 			// Los avisos llevan el estado y el vínculo ya resueltos.
-			actuales, err := s.repo.ListarCobrosRecibidos(dbCtx, tx, cuentaID, "", 0)
-			if err != nil {
-				return err
-			}
-			porID := make(map[int64]dominio.CobroRecibido, len(actuales))
-			for _, c := range actuales {
-				porID[c.ID] = c
-			}
 			for i, c := range nuevos {
-				if a, ok := porID[c.ID]; ok {
-					nuevos[i] = a
+				actual, ok, err := s.repo.ObtenerCobroRecibido(dbCtx, tx, c.ID)
+				if err != nil {
+					return err
+				}
+				if ok {
+					nuevos[i] = actual
 				}
 			}
 			if err := s.publicarFacturacionNuevos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
 				return err
 			}
 		}
-		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, ahora)
+		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, hasta)
 	}); err != nil {
-		return err
+		return false, err
 	}
 
 	if len(nuevos) > 0 {
 		s.publicarNuevosCobros(cuenta, nuevos)
 	}
 	if prevExiste && prevEstado != dominio.ConsultaCobrosOK {
-		u := ahora
-		s.publicarEstadoCobros(cuenta, dominio.ConsultaCobrosOK, &u, ahora)
+		t.recuperada = &cuenta
 	}
-	return nil
+	t.desde = hasta
+	t.tramo = min(2*t.tramo, tramoCobros) // pasado el pico de pagos, vuelve a leer de a un día
+	return hasta.Before(ahora), nil
 }
 
 type wsCobroRecibido struct {

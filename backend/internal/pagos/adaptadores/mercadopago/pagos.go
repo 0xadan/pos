@@ -73,7 +73,7 @@ func leerIDFlexible(raw json.RawMessage) string {
 
 // BuscarPagos busca pagos aprobados en la ventana (GET /v1/payments/search).
 // Pagina con offset mientras paging.total supere lo leído, hasta maxPaginasPagos;
-// si aún faltan deja un aviso en el log. Un error en cualquier página descarta
+// si aún faltan deja un aviso en el log o, con f.Completa, devuelve ErrMPLecturaCortada. Un error en cualquier página descarta
 // todo (nunca se confirma con una lectura parcial). Un pago con id o monto
 // ilegible se descarta, no la respuesta. Los logs no llevan el cuerpo ni el token.
 func (c *Cliente) BuscarPagos(ctx context.Context, token registro.Secreto, f dominio.FiltroPagos) ([]dominio.PagoMP, error) {
@@ -96,6 +96,9 @@ func (c *Cliente) BuscarPagos(ctx context.Context, token registro.Secreto, f dom
 		if len(crudos) == 0 || (total > 0 && leidos >= total) || (total == 0 && len(crudos) < limitePagos) {
 			return out, nil
 		}
+	}
+	if f.Completa {
+		return nil, dominio.ErrMPLecturaCortada
 	}
 	slog.WarnContext(ctx, "mercado pago: más pagos de los que se leen", "leidos", leidos)
 	return out, nil

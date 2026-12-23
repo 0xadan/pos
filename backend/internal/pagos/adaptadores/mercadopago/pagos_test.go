@@ -227,6 +227,12 @@ func TestBuscarPagos_TopeDePaginas_F4(t *testing.T) {
 	if !strings.Contains(logs.String(), "más pagos de los que se leen") || strings.Contains(logs.String(), centinela) {
 		t.Errorf("log = %s", logs)
 	}
+	// Auditoría 2026-12-22, M2: quien necesita todo se entera de que la lectura quedó corta.
+	completa := filtroTransferencias
+	completa.Completa = true
+	if pagos, err := c.BuscarPagos(t.Context(), centinela, completa); !errors.Is(err, dominio.ErrMPLecturaCortada) || pagos != nil {
+		t.Errorf("con Completa = %d pagos, %v; quiero ErrMPLecturaCortada", len(pagos), err)
+	}
 }
 
 // F4 #2: un error en una página posterior descarta todo: no se confirma con

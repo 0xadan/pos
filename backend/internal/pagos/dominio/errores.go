@@ -43,6 +43,7 @@ var (
 	ErrCuentaMPConCobros      = &Error{CodigoDatosInvalidos, "Esa cuenta ya tiene cobros: no se puede cambiar la cuenta de Mercado Pago."}
 	ErrMPTokenRechazado       = &Error{"mp_token_rechazado", "Mercado Pago rechazó el token."}
 	ErrMPSinConexion          = &Error{CodigoNoDisponible, "No pudimos conectar con Mercado Pago. Probá de nuevo."}
+	ErrMPLecturaCortada       = &Error{"mp_lectura_cortada", "Hay más pagos de los que se pueden leer juntos."}
 	ErrMPLimite               = &Error{"mp_limite", "Mercado Pago pide esperar un momento."}
 	ErrCuentaMPRepetida       = &Error{CodigoDatosInvalidos, "Esa cuenta de Mercado Pago ya está conectada en otra."}
 	ErrCuentaSinMP            = &Error{CodigoDatosInvalidos, "Esa cuenta no está conectada a Mercado Pago."}
