@@ -55,7 +55,6 @@ import (
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
-	"pos/backend/internal/pos/dominio"
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
@@ -364,7 +363,7 @@ func TestHTTPCobrar_Efectivo_Fiado_Mixto_Y_FormatoJSON(t *testing.T) {
 		if err := json.Unmarshal(b, &resp); err != nil {
 			t.Fatalf("unmarshal %s: %v", b, err)
 		}
-		if resp.Venta.Estado != string(dominio.VentaConfirmada) || resp.Venta.TotalFinalCentavos != 495_000 ||
+		if resp.Venta.Estado != string(posdominio.VentaConfirmada) || resp.Venta.TotalFinalCentavos != 495_000 ||
 			!reUTCISO.MatchString(resp.Venta.FechaHora) {
 			t.Fatalf("venta = %+v", resp.Venta)
 		}
@@ -605,7 +604,7 @@ func TestHTTPCancelar_F11_HU17(t *testing.T) {
 	if err := json.Unmarshal(b, &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Venta != nil || resp.Cancelada == nil || resp.Cancelada.Estado != string(dominio.VentaCancelada) ||
+	if resp.Venta != nil || resp.Cancelada == nil || resp.Cancelada.Estado != string(posdominio.VentaCancelada) ||
 		resp.Cancelada.MotivoCancelacion == nil || *resp.Cancelada.MotivoCancelacion != "Cliente desistió" {
 		t.Fatalf("respuesta cancelar = %+v", resp)
 	}
