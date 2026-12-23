@@ -84,7 +84,8 @@ func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int6
 
 const columnasPago = `p.id, p.proveedor_id, pr.nombre, p.concepto, p.monto_centavos, p.vence, p.estado, p.clave_solicitud,
 	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at, p.repite_dia,
-	p.compra_id, p.reabre_pago_id, (SELECT r.id FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)`
+	p.compra_id, p.reabre_pago_id, (SELECT r.id FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id),
+	(SELECT c.nombre FROM usuario c WHERE c.id = p.cerrado_por_usuario_id)`
 
 // pagoVigente deja afuera los pagos que se volvieron a pendiente (T-NUE-08).
 const pagoVigente = " AND NOT EXISTS (SELECT 1 FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)"
@@ -94,6 +95,7 @@ const joinsPago = ` FROM pago_pendiente_proveedor p JOIN proveedor pr ON pr.id =
 func leerPago(f escaneable) (servicio.PagoFila, error) {
 	var (
 		p        servicio.PagoFila
+		nombre   sql.NullString
 		cerrador sql.NullInt64
 		cerrado  sql.NullString
 		creado   string
@@ -102,10 +104,10 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 		compra, reabre, reabierto sql.NullInt64
 	)
 	if err := f.Scan(&p.ID, &p.ProveedorID, &p.ProveedorNombre, &p.Concepto, &p.Monto, &p.Vence, &p.Estado,
-		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite, &compra, &reabre, &reabierto); err != nil {
+		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite, &compra, &reabre, &reabierto, &nombre); err != nil {
 		return p, err
 	}
-	p.CerradoPorID = enteroNulo[int64](cerrador)
+	p.CerradoPorID, p.CerradoPorNombre = enteroNulo[int64](cerrador), nombre.String
 	p.RepiteDia = int(repite.Int64)
 	p.CompraID, p.ReabrePagoID, p.ReabiertoComoID = enteroNulo[int64](compra), enteroNulo[int64](reabre), enteroNulo[int64](reabierto)
 	var err error

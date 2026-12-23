@@ -127,8 +127,10 @@ type PagoFila struct {
 	UsuarioID      int64
 	UsuarioNombre  string
 	CerradoPorID   *int64
-	CerradoEn      *time.Time
-	CreatedAt      time.Time
+	// CerradoPorNombre es quien lo marcó pagado o lo anuló; "" si está pendiente.
+	CerradoPorNombre string
+	CerradoEn        *time.Time
+	CreatedAt        time.Time
 }
 
 // PagoVista es un pago con su situación respecto de hoy (solo si está PENDIENTE).
@@ -354,7 +356,7 @@ func (s *Servicio) CerrarPago(ctx context.Context, id int64, destino string) (Pa
 			return err
 		}
 		if f.Estado != dominio.EstadoPagoPendiente {
-			return dominio.ErrPagoCerrado
+			return pagoCerrado(f, s.ahora())
 		}
 		ok, err := s.repo.CerrarPago(ctx, tx, id, destino, act.UsuarioID, s.ahora())
 		if err != nil {
@@ -455,4 +457,18 @@ func (s *Servicio) AvisosPagos(ctx context.Context) ([]dominio.AvisoPago, error)
 		pagos = append(pagos, f.PagoPendiente)
 	}
 	return dominio.AvisosPagos(dominio.DiaLocal(s.ahora()), pagos), nil
+}
+
+// pagoCerrado dice quién y cuándo lo marcó pagado (T-NUE-38); un pago anulado da el mensaje corto.
+func pagoCerrado(f PagoFila, ahora time.Time) error {
+	if f.Estado != dominio.EstadoPagoPagado || f.CerradoEn == nil || f.CerradoPorNombre == "" {
+		return dominio.ErrPagoCerrado
+	}
+	en := f.CerradoEn.In(zonaCompras)
+	cuando := "el " + en.Format("02/01")
+	if dominio.DiaLocal(*f.CerradoEn) == dominio.DiaLocal(ahora) {
+		cuando = "hoy"
+	}
+	return &dominio.Error{Codigo: dominio.ErrPagoCerrado.Codigo,
+		Mensaje: "Este pago ya lo marcó " + f.CerradoPorNombre + " " + cuando + " a las " + en.Format("15:04") + "."}
 }

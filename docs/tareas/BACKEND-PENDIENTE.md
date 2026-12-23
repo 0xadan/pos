@@ -468,3 +468,12 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/compras/listas/comparar`: cada cotización suma `precios_con_iva` y `estimado` (mostrar «≈»). `costo_unitario_centavos` pasa a ser el precio final (con IVA y otros si correspondía sumarlos); `precio_costo_centavos` sigue siendo lo que dice la lista. «Mejor» y la diferencia usan el final. «Lista vieja» (más de 30 días) la calcula la pantalla con `vigencia_desde`.
 - `GET /api/compras/listas` (Dueño): `{listas: [{proveedor_id, proveedor_nombre, vigencia_desde, productos, precios_con_iva}]}`, la última de cada proveedor activo, la más nueva primero.
 - «Lecturas de hoy»: ya la daba la ruta de usos de IA.
+
+## Pedidos y pagos (T-NUE-38, RF-90, RF-43). Backend hecho; falta conectar la pantalla
+
+- Pedido (`GET/POST/PUT /api/pedidos...`): el renglón suma `piezas` (opcional, 1 a 9999, solo pesables). El pedido suma `proveedor_contacto`, `contacto_envio`, `medio_envio` (`WHATSAPP`/`COPIADO`) y `llega` (AAAA-MM-DD). `total_costo_estimado_centavos` viene siempre que haya costos, se incluyan o no en el texto; en un enviado, el total y `ultimo_costo_centavos` son los guardados al enviar (`null` en los enviados antes).
+- `POST /api/pedidos/{id}/enviar`: cuerpo opcional `{incluye_costos, medio, llega}`. Sin `medio`: WhatsApp si hay teléfono válido. Sin `llega`: próximo día de visita. 400 si la fecha es anterior a hoy o el medio no existe.
+- `GET /api/pedidos`: cada fila suma `total_costo_estimado_centavos` y `llega` («Pedidos por llegar» = `?estado=ENVIADO`).
+- Texto de WhatsApp: nuevo formato (ADR 0101), «1 pack» en singular.
+- Pagos: suman `cerrado_por_nombre`; marcar pagado uno ya pagado da 409 `pago_cerrado` con «Este pago ya lo marcó Carlos hoy a las 16:02.». «Deshacer» ya existe (`/reabrir`) y «Ver todos» es `?estado=PAGADO`.
+- Pruebas e2e a ajustar al conectar: `compras-reposicion.spec.ts` (texto `{producto} x 36` pasa a `• 36 u. {producto}`; el enviado ahora trae el costo) y `compras-agenda.spec.ts` (mensaje del pago ya pagado).

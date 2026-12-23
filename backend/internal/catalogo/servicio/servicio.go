@@ -332,7 +332,7 @@ type Repositorio interface {
 	// DescartarBorrador borra renglones y cabecera de un BORRADOR; false si ya no lo es.
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
-	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
+	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, envio DatosEnvio, ahora time.Time) (bool, error)
 
 	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
 	// LeerEstadoPedido: proveedor y estado de un pedido, sin renglones; dominio.ErrNoExiste si no está.

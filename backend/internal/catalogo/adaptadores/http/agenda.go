@@ -118,6 +118,7 @@ type pagoPendienteSalida struct {
 	UsuarioNombre       string  `json:"usuario_nombre"`
 	CerradoPorUsuarioID *int64  `json:"cerrado_por_usuario_id"`
 	CerradoEn           *string `json:"cerrado_en"`
+	CerradoPorNombre    string  `json:"cerrado_por_nombre"`
 	CreatedAt           string  `json:"created_at"`
 	Repite              *string `json:"repite"`
 	// Siguiente va solo en la respuesta de marcar pagado, si anotó el del mes siguiente.
@@ -136,7 +137,7 @@ func salidaPago(v servicio.PagoVista) pagoPendienteSalida {
 	o := pagoPendienteSalida{ID: v.ID, ProveedorID: v.ProveedorID, ProveedorNombre: v.ProveedorNombre, Concepto: v.Concepto,
 		MontoCentavos: int64(v.Monto), Vence: v.Vence, Estado: v.Estado, DiasParaVencer: v.DiasParaVencer,
 		UsuarioID: v.UsuarioID, UsuarioNombre: v.UsuarioNombre, CerradoPorUsuarioID: v.CerradoPorID,
-		CerradoEn: fechaNula(v.CerradoEn), CreatedAt: fecha(v.CreatedAt),
+		CerradoEn: fechaNula(v.CerradoEn), CerradoPorNombre: v.CerradoPorNombre, CreatedAt: fecha(v.CreatedAt),
 		CompraID: v.CompraID, ReabrePagoID: v.ReabrePagoID, ReabiertoComoID: v.ReabiertoComoID}
 	if v.Situacion != nil {
 		s := string(*v.Situacion)
