@@ -3,7 +3,7 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - #/compras/nueva: cada línea con alerta (suba de costo mayor al umbral o margen bajo) muestra bajo el nombre
-//     «Subió X%» (linea-alerta-variacion), «! Margen bajo» (linea-margen-bajo) y «Precio $… · Sugerido $…»
+//     «Subió X%» (linea-alerta-variacion), «Margen bajo: N %» (linea-margen-bajo) y «Precio $… · Sugerido $…»
 //     (linea-precios, «/kg» en los pesables). Sin «Cambiar precio». El sugerido es el de POST /api/compras/revisar-costos.
 //   - Al guardar se navega a #/compras/<id>: «Compra guardada.» (compra-guardada-aviso), tarjetas de «Alertas de costo»
 //     (alerta-costo) con el precio nuevo y «Aplicar N precios» (aplicar-precios), y «Cargar otra» (cargar-otra).
@@ -77,11 +77,11 @@ async function revisar(page: Page, productoId: number, costo: number): Promise<R
 
 async function nuevaCompra(page: Page, proveedor: string): Promise<void> {
   await page.goto('/#/compras/nueva')
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await page.getByLabel('Proveedor').selectOption({ label: proveedor })
 }
 
-async function lineaPorNombre(page: Page, nombre: string, cantidad: string, costo: string, etiquetaCosto = 'Costo unitario ($)'): Promise<void> {
+async function lineaPorNombre(page: Page, nombre: string, cantidad: string, costo: string, etiquetaCosto = 'Costo unitario'): Promise<void> {
   const buscar = page.getByLabel('Código o nombre')
   await buscar.fill(nombre)
   await buscar.press('Enter')
@@ -120,11 +120,11 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   const revYerba = await revisar(page, yerba, 90_000)
   expect(revYerba.margen_bajo).toBe(true)
   const y = fila(page, 'Yerba Alertas E2E')
-  await expect(y.getByTestId('linea-margen-bajo')).toHaveText('! Margen bajo')
+  await expect(y.getByTestId('linea-margen-bajo')).toHaveText(/^Margen bajo: -?\d+ %$/)
   await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80%')
 
   // El pesable lleva «/kg» en los precios.
-  await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg ($)')
+  await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg')
   const revQueso = await revisar(page, queso, 840_000)
   expect(revQueso.alerta_costo).toBe(true)
   await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-precios')).toHaveText(
@@ -151,18 +151,18 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   await expect(tarjeta).toHaveCount(1)
   await expect(tarjeta.getByTestId('alerta-nombre')).toHaveText('Aceite Alertas Guardar E2E')
   await expect(tarjeta.getByTestId('alerta-variacion')).toHaveText('Subió 15%')
-  await expect(tarjeta.getByTestId('alerta-detalle')).toContainText('Costo $1.150 · antes $1.000')
+  await expect(tarjeta.getByTestId('alerta-detalle')).toContainText('$1.000 → $1.150')
   await expect(page.getByTestId('cargar-otra')).toBeVisible()
   await expect(page.getByTestId('leer-otra-boleta')).toHaveCount(0)
   await captura(page, 'CompraGuardadaAlertas')
 
   // Lienzo 64be: la tarjeta trae el precio nuevo editable (arranca en el sugerido) y «Aplicar N precios».
   // RF-72, HU-20: «Aplicar» cambia el precio de venta de los tildados de una vez y lo dice; el precio queda en el producto.
-  await expect(page.getByText('Precios de venta para revisar · 1')).toBeVisible()
+  await expect(page.getByText('Precios para revisar · 1')).toBeVisible()
   await tarjeta.getByTestId('alerta-precio').fill('2350')
   await page.getByTestId('aplicar-precios').click()
   await expect(page.getByTestId('aplicar-precios-hecho')).toContainText('Se cambió 1 precio.')
-  await expect(tarjeta.getByTestId('alerta-aplicado')).toHaveText('✓ Precio cambiado')
+  await expect(tarjeta.getByTestId('alerta-aplicado')).toHaveText('Precio cambiado')
   await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
   const despues = (await (await page.request.get(`/api/productos/${aceite}`)).json()) as { precio_venta_centavos: number; costo_centavos: number }
   expect(despues.precio_venta_centavos).toBe(235_000)
@@ -170,7 +170,7 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
 
   // «Cargar otra» abre una compra nueva, vacía.
   await page.getByTestId('cargar-otra').click()
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await expect(page.getByTestId('compra-linea')).toHaveCount(0)
 })
 
@@ -217,8 +217,8 @@ test('RF-65, RF-43: «Queda a pagar» anota el pago en la agenda; «Ya la pagué
   await page.getByTestId('pestanas-compras-compras').click()
   const filas = page.getByTestId('compra-fila').filter({ hasText: proveedor })
   await expect(filas).toHaveCount(2)
-  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Se debe · vence' })).toHaveCount(1)
-  await expect(filas.getByTestId('compra-pago').filter({ hasText: '✓ Pagada' })).toHaveCount(1)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Queda a pagar · vence' })).toHaveCount(1)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Pagada' })).toHaveCount(1)
 })
 
 // --- CP-60 (tanda 5): una oferta por API que cumple el piso con el costo de hoy y deja de cumplirlo con el de la compra ---

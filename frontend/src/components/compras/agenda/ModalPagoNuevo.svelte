@@ -1,23 +1,21 @@
 <script lang="ts">
-  // Anotar un pago a un proveedor (RF-43; T-PC6-03, dibujos PagoNuevo, PagoNuevoRepetido y PagoNuevoError). Modo MODAL
-  // (el lector se ignora, RN-15). «Para» (el proveedor), «Concepto», «Monto» con teclado numérico y «Vence». La clave de la
-  // solicitud nace al abrir y se reusa en todo reintento del mismo modal (un 409 repetido, un corte de red): un modal
-  // nuevo lleva clave nueva. No mueve la caja: el backend solo anota. Importes en centavos, sin float.
-  import { onMount } from 'svelte'
+  // Anotar un pago (lámina Q-Pago-marcar-y-anotar; RF-43, propuesta 0077). Ventana: el lector se ignora (RN-15).
+  // «Proveedor», «Concepto», «Importe», «Vence» y «Se repite». La clave de la solicitud nace al abrir y se reusa en todo
+  // reintento de la misma ventana (un 409 repetido, un corte de red): una ventana nueva lleva clave nueva. No mueve la
+  // caja: el backend solo anota. Importes en centavos, sin float.
+  import { onMount, tick } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import { accionErrorPago } from '../../../lib/agendaVista'
   import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { crearAudioWeb } from '../../../lib/audio'
   import { parsearCentavos } from '../../../lib/dinero'
-  import { rotuloConImporte } from '../../../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../../lib/montoEntrada'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../../../lib/tecladoNumerico'
   import { mensajeError } from '../errores'
-  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
-  import CampoGrande from '../../marco/CampoGrande.svelte'
-  import Desplegable from '../../gestion/Desplegable.svelte'
-  import MarcoModal from '../../marco/MarcoModal.svelte'
-  import TecladoNumerico from '../../marco/TecladoNumerico.svelte'
+  import Aviso from '../../base/Aviso.svelte'
+  import Boton from '../../base/Boton.svelte'
+  import Campo from '../../base/Campo.svelte'
+  import ListaElegir from '../../base/ListaElegir.svelte'
+  import Ventana from '../../base/Ventana.svelte'
 
   interface Props {
     agendaApi: ClienteAgenda
@@ -35,6 +33,7 @@
   let concepto = $state('')
   let monto = $state('')
   let vence = $state('')
+  let repite = $state<'no' | 'mensual'>('no')
   let enviando = $state(false)
   let errorConcepto = $state<string | null>(null)
   let errorMonto = $state<string | null>(null)
@@ -45,7 +44,6 @@
   let campoMonto: HTMLInputElement | undefined = $state()
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
-  const rotulo = $derived(enviando ? 'Enviando…' : rotuloConImporte('Anotar', centavos !== null && centavos > 0 ? centavos : null))
 
   onMount(() => document.getElementById('pago-para')?.focus())
 
@@ -59,19 +57,6 @@
     monto = entradaDesdeTexto(c.value)
     c.value = formatearEntrada(monto)
     limpiar()
-  }
-
-  function alTecla(t: TeclaNumerica): void {
-    if (enviando) return
-    monto = aplicarTeclaNumerica(monto, t)
-    limpiar()
-  }
-
-  function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented) {
-      ev.preventDefault()
-      if (!enviando) alCerrar()
-    }
   }
 
   function campoDelError(mensaje: string): 'concepto' | 'monto' | 'vence' | null {
@@ -110,7 +95,7 @@
     }
     enviando = true
     try {
-      await agendaApi.crearPago({ claveSolicitud: clave, proveedorId: Number(proveedorId), concepto: concepto.trim(), montoCentavos: centavos, vence, aceptarRepetido })
+      await agendaApi.crearPago({ claveSolicitud: clave, proveedorId: Number(proveedorId), concepto: concepto.trim(), montoCentavos: centavos, vence, aceptarRepetido, repite: repite === 'mensual' ? 'mensual' : null })
       alHecho()
     } catch (e) {
       audio.error()
@@ -126,79 +111,41 @@
     } finally {
       enviando = false
     }
+    // El botón quedó sin foco mientras estaba apagado: vuelve a la ventana, para que Esc siga andando.
+    await tick()
+    if (document.activeElement === document.body) campoConcepto?.focus()
   }
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal titulo="Anotar pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[42em] max-w-[51.25em]" ariaCerrar="Cerrar" testid="modal-pago-nuevo" alinearPie="libre">
-  {#if repetido}
-    <!-- El aviso va arriba, a todo el ancho del modal (dibujo PagoNuevoRepetido). -->
-    <AvisoGestion tono="aviso" texto={repetido} testid="pago-repetido">
-      {#snippet accion()}
-        <button type="button" class="boton-fila border-current! font-bold text-inherit!" disabled={enviando} data-testid="pago-cargar-igual" onclick={() => void anotar(true)}>Cargar igual</button>
-      {/snippet}
-    </AvisoGestion>
-  {/if}
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
-      <div class="flex flex-col">
-        <label class="etiqueta-campo" for="pago-para">Para</label>
-        <Desplegable id="pago-para" modal bind:valor={proveedorId} invalido={errorProveedor !== null} testid="pago-proveedor" onchange={limpiar}>
-          <option value="">Elegí el proveedor</option>
-          {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-        </Desplegable>
-        {#if errorProveedor}<span class="mt-[0.25em] text-[0.875em] font-semibold text-error" role="alert" data-testid="pago-error-proveedor">✕ {errorProveedor}</span>{/if}
-      </div>
-      <div class="flex flex-col">
-        <label class="etiqueta-campo" for="pago-concepto">Concepto</label>
-        <input
-          id="pago-concepto"
-          bind:this={campoConcepto}
-          bind:value={concepto}
-          oninput={limpiar}
-          class="campo-chico px-[0.9em] {errorConcepto ? 'border-error!' : ''}"
-          type="text"
-          maxlength={120}
-          autocomplete="off"
-          spellcheck="false"
-          aria-invalid={errorConcepto ? 'true' : undefined}
-          data-testid="pago-concepto"
-        />
-        {#if errorConcepto}<span class="mt-[0.25em] text-[0.875em] font-semibold text-error" role="alert" data-testid="pago-error-concepto">✕ {errorConcepto}</span>{/if}
-      </div>
-      <CampoGrande
-        id="pago-monto"
-        etiqueta="Monto"
-        valor={formatearEntrada(monto)}
-        onInput={alEscribirMonto}
-        bind:campo={campoMonto}
-        invalido={errorMonto !== null}
-        describedby="pago-error-monto"
-        testid="pago-monto"
-      />
-      {#if errorMonto}<span class="text-[0.875em] font-semibold text-error" role="alert" id="pago-error-monto" data-testid="pago-error-monto">✕ {errorMonto}</span>{/if}
-      <div class="flex flex-col">
-        <label class="etiqueta-campo" for="pago-vence">Vence</label>
-        <input
-          id="pago-vence"
-          bind:value={vence}
-          oninput={limpiar}
-          class="campo-chico px-[0.9em] [&::-webkit-calendar-picker-indicator]:hidden {errorVence ? 'border-error!' : ''}"
-          type="date"
-          aria-invalid={errorVence ? 'true' : undefined}
-          data-testid="pago-vence"
-        />
-        {#if errorVence}<span class="mt-[0.25em] text-[0.875em] font-semibold text-error" role="alert" data-testid="pago-error-vence">✕ {errorVence}</span>{/if}
-      </div>
-      {#if errorGeneral}<p class="m-0 text-[0.9375em] font-semibold text-error" role="alert" data-testid="pago-error">{errorGeneral}</p>{/if}
-    </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
+<Ventana titulo="Anotar un pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} testid="modal-pago-nuevo">
+  <ListaElegir
+    id="pago-para"
+    rotulo="Proveedor"
+    bind:value={proveedorId}
+    error={errorProveedor}
+    data-testid="pago-proveedor"
+    disabled={enviando}
+    onchange={limpiar}
+  >
+    <option value="">Elegí el proveedor</option>
+    {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+  </ListaElegir>
+  <Campo rotulo="Concepto" bind:elemento={campoConcepto} bind:value={concepto} oninput={(ev) => { concepto = ev.currentTarget.value; limpiar() }} maxlength={120} error={errorConcepto} data-testid="pago-concepto" />
+  <div class="flex gap-2.5">
+    <Campo class="flex-1" rotulo="Importe" bind:elemento={campoMonto} value={formatearEntrada(monto)} oninput={alEscribirMonto} inputmode="decimal" error={errorMonto} data-testid="pago-monto" />
+    <Campo class="flex-1" rotulo="Vence" type="date" bind:value={vence} oninput={(ev) => { vence = ev.currentTarget.value; limpiar() }} error={errorVence} data-testid="pago-vence" />
   </div>
+  <ListaElegir rotulo="Se repite" bind:value={repite} disabled={enviando} data-testid="pago-repite" onchange={limpiar}>
+    <option value="no">No se repite</option>
+    <option value="mensual">Todos los meses</option>
+  </ListaElegir>
+  {#if repetido}
+    <Aviso tipo="atencion" titulo={repetido} testid="pago-repetido" />
+  {/if}
+  {#if errorGeneral}<Aviso tipo="error" titulo={errorGeneral} rol="alert" testid="pago-error" />{/if}
 
   {#snippet pie()}
-    <button type="button" class="boton-secundario" disabled={enviando} data-testid="pago-cancelar" onclick={alCerrar}>Cancelar</button>
-    <span class="flex-1"></span>
-    <button type="button" class="boton-primario" disabled={enviando} data-testid="pago-anotar" onclick={() => void anotar(false)}>{rotulo}</button>
+    <Boton disabled={enviando} data-testid="pago-cancelar" onclick={alCerrar}>Volver</Boton>
+    <Boton variante="principal" icono="listo" disabled={enviando} data-testid={repetido ? 'pago-cargar-igual' : 'pago-anotar'} onclick={() => void anotar(repetido !== null)}>{enviando ? 'Enviando…' : 'Anotar'}</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Pedido enviado, de solo lectura (RF-90, CP-70; T-PC6-02, dibujos PedidoEnviado, PedidoEnviadoSinTelefono,
-  // PedidoYaEnviado y PedidoNoEditable). Sin costos ni campos editables: el texto es el que se mandó.
+  // Pedido enviado, recibido o anulado, de solo lectura (lámina Q-Pedido-enviado; RF-90, CP-70). Sin campos editables:
+  // el texto es el que se mandó. El backend no guarda costos desde que se envía, así que no hay costo ni estimado.
   import { onDestroy } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../../lib/agendaApi'
@@ -10,18 +10,17 @@
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import { llegoPedido } from '../llegoPedido'
-  import type { Pedido, TipoReposicion } from '../../../lib/reposicionApi'
-  import { fechaFila, textoCantidad, textoPack } from '../../../lib/reposicionVista'
-  import ComprasTabs from '../ComprasTabs.svelte'
-  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
-  import Insignia from '../../gestion/Insignia.svelte'
-  import TablaGestion from '../../gestion/TablaGestion.svelte'
-  import FilaGestion from '../../gestion/FilaGestion.svelte'
+  import type { ItemPedido, Pedido, TipoReposicion } from '../../../lib/reposicionApi'
+  import { fechaFila, textoCantidad } from '../../../lib/reposicionVista'
   import { irA } from '../../../stores/ruta.svelte'
+  import Aviso from '../../base/Aviso.svelte'
+  import Boton from '../../base/Boton.svelte'
+  import Tabla from '../../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../../base/tabla'
   import { mensajeError } from '../errores'
   import ComparacionPedido from './ComparacionPedido.svelte'
   import ModalCerrarPedido from './ModalCerrarPedido.svelte'
+  import { cantidadEnPacks, textoPacks } from './packs'
 
   interface Props {
     pedido: Pedido
@@ -118,15 +117,23 @@
     }
   }
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_5.625em_6.25em_5em]'
+  const COLUMNAS: ColumnaTabla[] = [
+    { id: 'producto', titulo: 'Producto' },
+    { id: 'pediste', titulo: 'Pediste', ancho: 160 },
+  ]
+  function pediste(i: ItemPedido): string {
+    const pack = i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack
+    if (!cantidadEnPacks(i.cantidadMilesimas, pack, i.tipo).enPacks) return textoPacks(i.cantidadMilesimas, pack, i.tipo)
+    return `${textoPacks(i.cantidadMilesimas, pack, i.tipo)} · ${textoCantidad(i.cantidadMilesimas, i.tipo)} u.`
+  }
+
   const audio = crearAudioWeb()
   let copiado = $state(false)
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  // Con un espacio antes, para que el texto leído sea «✓ Enviado 16/12 10:42 · Dueño».
-  const fechaEnvio = $derived(` ${pedido.enviadoEn ? fechaFila({ enviadoEn: pedido.enviadoEn, createdAt: pedido.createdAt }) : ''}`)
-  const fechaCierre = $derived(pedido.cerradoEn ? ` ${fechaFila({ enviadoEn: pedido.cerradoEn, createdAt: pedido.createdAt })}` : '')
+  const fecha = (iso: string | null): string => (iso ? fechaFila({ enviadoEn: iso, createdAt: pedido.createdAt }) : '')
   const texto = $derived(pedido.textoEnviado ?? pedido.textoVistaPrevia)
+  const dia = $derived(fecha(pedido.enviadoEn).slice(0, 5))
 
   async function copiar(): Promise<void> {
     try {
@@ -144,100 +151,84 @@
   })
 </script>
 
-<CabeceraGestion titulo="Pedido a {pedido.proveedorNombre}">
-  {#snippet acciones()}
-    <button type="button" class="boton-gestion" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar texto'}</button>
-    {#if pedido.estado !== 'ENVIADO'}
-      <!-- Recibido y anulado: solo se copia el texto. -->
-    {:else if pedido.urlWhatsapp}
-      <a class="boton-gestion" href={pedido.urlWhatsapp} target="_blank" rel="noopener" data-testid="pedido-abrir-whatsapp">Abrir WhatsApp</a>
-    {:else}
-      <button type="button" class="boton-gestion" disabled>Sin teléfono</button>
-    {/if}
+<section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" aria-label="Pedido a {pedido.proveedorNombre}">
+  <header class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3 py-1">
+    <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{pedido.proveedorNombre} · pedido{dia ? ` del ${dia}` : ''}</h2>
+    <span class="flex-1"></span>
     {#if pedido.estado === 'ENVIADO'}
-      <button type="button" class="boton-gestion-primario" disabled={ocupado} data-testid="pedido-llego" onclick={() => void llego()}>Llegó: cargar compra</button>
+      <Boton variante="peligro" tamano="encabezado" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular</Boton>
+      <Boton tamano="encabezado" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Marcar recibido</Boton>
+      <Boton variante="principal" tamano="encabezado" icono="listo" disabled={ocupado} data-testid="pedido-llego" onclick={() => void llego()}>Llegó: cargar la compra</Boton>
     {/if}
-  {/snippet}
-</CabeceraGestion>
+  </header>
+  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+    {#key aviso}
+      {#if aviso && !avisoCerrado}<Aviso tipo="atencion" titulo={aviso} testid="pedido-aviso-enviado" onCerrar={() => (avisoCerrado = true)} />{/if}
+    {/key}
+    {#if errorAccion}<Aviso tipo="error" titulo={errorAccion} rol="alert" testid="pedido-error-accion" onCerrar={() => (errorAccion = null)} />{/if}
+    {#if falloComparacion}
+      <Aviso tipo="error" titulo={falloComparacion} rol="alert" testid="pedido-comparacion-falla" accion={{ texto: 'Reintentar', onclick: () => void cargarComparacion() }} />
+    {/if}
 
-<ComprasTabs activa="reposicion" />
+    <Aviso tipo={pedido.estado === 'RECIBIDO' ? 'listo' : pedido.estado === 'ANULADO' ? 'apagado' : 'info'} testid="pedido-enviado-estado">
+      {#if pedido.estado === 'RECIBIDO'}
+        <b data-testid="pedido-insignia-estado">Recibido</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
+      {:else if pedido.estado === 'ANULADO'}
+        <b data-testid="pedido-insignia-estado">Anulado</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
+      {:else}
+        <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn)} por {pedido.usuarioNombre}.</b> <span class="text-tinta-suave">Ya no se puede cambiar.</span>
+      {/if}
+    </Aviso>
+    {#if pedido.estado === 'ENVIADO' && conCompras}
+      <p class="m-0 text-detalle text-tinta-suave" data-testid="pedido-motivo-anular">No se puede anular: ya tiene compras cargadas.</p>
+    {/if}
 
-{#key aviso}
-  {#if aviso && !avisoCerrado}<AvisoGestion tono="aviso" texto={aviso} testid="pedido-aviso-enviado" onCerrar={() => (avisoCerrado = true)} />{/if}
-{/key}
-{#if errorAccion}<AvisoGestion tono="error" texto={errorAccion} testid="pedido-error-accion" onCerrar={() => (errorAccion = null)} />{/if}
-{#if falloComparacion}
-  <AvisoGestion tono="error" texto={falloComparacion} testid="pedido-comparacion-falla">
-    {#snippet accion()}
-      <button type="button" class="boton-fila" onclick={() => void cargarComparacion()}>Reintentar</button>
-    {/snippet}
-  </AvisoGestion>
-{/if}
+    {#if verComparacion && comparacion}
+      <ComparacionPedido {comparacion} {tipos} />
+    {:else}
+      <Tabla columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
+        {#snippet celda(i, c)}
+          {#if c.id === 'producto'}{i.descripcion}{:else}{pediste(i)}{/if}
+        {/snippet}
+      </Tabla>
+    {/if}
 
-<div class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] leading-[normal]" data-testid="pedido-enviado-estado">
-  {#if pedido.estado === 'RECIBIDO'}
-    <Insignia tono="exito" texto="✓ Recibido" testid="pedido-insignia-estado" />
-    <span class="text-[1.0625em] tabular-nums">{fechaCierre}</span>
-  {:else if pedido.estado === 'ANULADO'}
-    <Insignia tono="neutra" texto="Anulado" testid="pedido-insignia-estado" />
-    <span class="text-[1.0625em] tabular-nums">{fechaCierre}</span>
-  {:else}
-    <Insignia tono="exito" texto="✓ Enviado" testid="pedido-insignia-estado" />
-    <span class="tabular-nums">{fechaEnvio} · {pedido.usuarioNombre}</span>
-  {/if}
-  <span class="flex-1"></span>
-  {#if pedido.estado === 'ENVIADO'}
-    <button type="button" class="boton-fila-peligro" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular pedido</button>
-    <button type="button" class="boton-fila" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Marcar recibido</button>
-  {/if}
-</div>
-
-{#if pedido.estado === 'ENVIADO' && (conCompras || !pedido.urlWhatsapp)}
-  <div class="-mt-[0.5em] flex shrink-0 flex-col gap-[0.125em] text-[0.9375em] text-tinta-2" data-testid="pedido-motivos-apagados">
-    {#if conCompras}<span data-testid="pedido-motivo-anular">No se puede anular: ya tiene compras cargadas.</span>{/if}
-    {#if !pedido.urlWhatsapp}<span data-testid="pedido-motivo-sin-telefono">El proveedor no tiene un teléfono válido: copiá el texto para mandárselo.</span>{/if}
-  </div>
-{/if}
-
-<div class="flex min-h-0 flex-1 gap-[1em]">
-  {#if verComparacion && comparacion}
-    <ComparacionPedido {comparacion} {tipos} />
-  {:else}
-    <TablaGestion
-      columnas={COLUMNAS}
-      encabezados={[{ texto: 'Producto' }, { texto: 'Sugerido', alinear: 'derecha' }, { texto: 'Cantidad', alinear: 'derecha' }, { texto: 'Pack', alinear: 'derecha' }]}
-      etiqueta="Productos del pedido"
-      testid="pedido-items"
-    >
-      {#each pedido.items as i (i.productoId)}
-        <FilaGestion columnas={COLUMNAS} testid="pedido-item">
-          <span role="cell" class="celda-gestion truncate">{i.descripcion}</span>
-          <span role="cell" class="celda-gestion text-right tabular-nums">{i.cantidadSugeridaMilesimas === null ? '—' : textoCantidad(i.cantidadSugeridaMilesimas, i.tipo)}</span>
-          <span role="cell" class="celda-gestion text-right font-bold tabular-nums">{textoCantidad(i.cantidadMilesimas, i.tipo)}</span>
-          <span role="cell" class="celda-gestion text-right tabular-nums">{textoPack(i.unidadesPorPack, i.tipo)}</span>
-        </FilaGestion>
-      {/each}
-    </TablaGestion>
-  {/if}
-  <div class="flex w-[21.125em] shrink-0 flex-col gap-[1em]">
     {#if comparacion && conCompras}
-      <!-- Tarjeta propia, arriba de «Texto enviado» (dibujo PedidoEnviadoConCompras): renglones de 44 con línea. -->
-      <section class="flex max-h-[50%] shrink-0 flex-col gap-[0.375em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie px-[1.25em] pt-[1.25em] pb-[0.75em] leading-[normal]" aria-label="Compras" data-testid="pedido-compras">
-        <h2 class="etiqueta-campo m-0">Compras</h2>
+      <section class="shrink-0 rounded-control border border-linea px-3 py-1.5" aria-label="Compras" data-testid="pedido-compras">
+        <h3 class="m-0 text-detalle font-bold text-azul">Compras</h3>
         {#each comparacion.compras as c (c.id)}
-          <div class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] border-b border-superficie-2 tabular-nums" data-testid="pedido-compra">
+          <div class="flex min-h-7.5 items-center gap-2.5 border-b border-linea-renglon last:border-b-0" data-testid="pedido-compra">
             <span class="min-w-0 flex-1 truncate">{textoCompraPedido(c)}</span>
-            <span class="font-bold">{formatearPantalla(c.totalCentavos)}</span>
+            <b>{formatearPantalla(c.totalCentavos)}</b>
           </div>
         {/each}
       </section>
     {/if}
-    <section class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-hidden rounded-[0.75em] border border-borde bg-superficie p-[1.25em]" aria-label="Texto enviado">
-      <h2 class="etiqueta-campo m-0">Texto enviado</h2>
-      <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.625em] bg-fondo px-[1.125em] py-[1em] leading-[1.5] whitespace-pre-line" data-testid="pedido-texto-enviado">{texto}</div>
+
+    {#if pedido.estado === 'ENVIADO'}
+      <p class="m-0 text-detalle text-tinta-suave">«Llegó: cargar la compra» abre la compra con estos renglones ya puestos, para corregir lo que vino distinto. «Marcar recibido» lo cierra sin cargar compra.</p>
+    {/if}
+
+    <section class="shrink-0" aria-label="Lo que le mandaste">
+      <div class="flex items-center gap-2 border-b border-linea pb-1">
+        <h3 class="m-0 text-detalle font-bold text-azul">Lo que le mandaste</h3>
+        <span class="flex-1"></span>
+        <Boton tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
+        {#if pedido.estado === 'ENVIADO'}
+          {#if pedido.urlWhatsapp}
+            <Boton tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Abrir WhatsApp</Boton>
+          {:else}
+            <Boton tamano="chico" disabled>Sin teléfono</Boton>
+          {/if}
+        {/if}
+      </div>
+      {#if pedido.estado === 'ENVIADO' && !pedido.urlWhatsapp}
+        <p class="m-0 mt-1.5 text-detalle text-tinta-suave" data-testid="pedido-motivo-sin-telefono">El proveedor no tiene un teléfono válido: copiá el texto para mandárselo.</p>
+      {/if}
+      <div class="mt-1.5 rounded-control border border-linea bg-fondo px-3 py-2.5 whitespace-pre-line" data-testid="pedido-texto-enviado">{texto}</div>
     </section>
   </div>
-</div>
+</section>
 
 {#if modal}
   <ModalCerrarPedido modo={modal} faltantes={comparacion ? textoFaltantes(comparacion.renglones) : null} {ocupado} alConfirmar={() => void cerrar()} alCerrar={() => (modal = null)} />

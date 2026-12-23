@@ -24,13 +24,14 @@ describe('FranjaImpuestos (RF-92)', () => {
     render(FranjaImpuestos, { props: { impuestos, proveedor, calculo, alAplicar: () => {}, alReintentar: () => {} } }).body
   const franja = (impuestos: ImpuestosBoleta, calculo: Calculo = inactivo, proveedor: string | null = 'Distribuidora Sur') => texto(html(impuestos, calculo, proveedor))
 
-  it('por defecto: las dos opciones a la vista, «Ya es el precio final» elegida, sin IVA ni otros y sin «Cambiar»', () => {
+  it('por defecto: las dos opciones en la lista, «Ya es el precio final» elegida, sin IVA ni otros y sin «Cambiar»', () => {
     const h = html(FINAL)
     const t = texto(h)
     expect(t).toContain('Impuestos de la boleta')
     expect(t).toContain('Ya es el precio final')
     expect(t).toContain('Falta sumar impuestos')
-    expect(h).toMatch(/data-testid="costo-modo-final"[^>]*aria-pressed="true"/)
+    expect(h).toContain('data-modo="FINAL"')
+    expect(h).toMatch(/<option value="FINAL" selected/)
     expect(t).not.toContain('Otros')
     expect(t).not.toContain('Recordar para')
     // Se elige acá mismo: no hay botón que abra otra ventana.
@@ -40,8 +41,8 @@ describe('FranjaImpuestos (RF-92)', () => {
   it('sumando: IVA, otros impuestos y «Recordar para …» en la misma franja', () => {
     const h = html(SUMAR)
     const t = texto(h)
-    expect(h).toMatch(/data-testid="costo-modo-sumar"[^>]*aria-pressed="true"/)
-    expect(h).toMatch(/data-testid="costo-iva-2100"[^>]*aria-pressed="true"/)
+    expect(h).toMatch(/<option value="SUMAR" selected/)
+    expect(h).toMatch(/<option value="2100" selected/)
     expect(h).toMatch(/data-testid="costo-otros"[^>]*value="3"|value="3"[^>]*data-testid="costo-otros"/)
     expect(t).toContain('Recordar para Distribuidora Sur')
   })

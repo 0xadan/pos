@@ -1,10 +1,9 @@
 <script lang="ts">
-  // Ficha del proveedor en el panel de la derecha de Proveedores (lienzo 00f4, ProvFichaPanel; RF-66, RF-92). «ver»: arriba el
-  // nombre y lo que se le debe (con enlace a la agenda de pagos), «Armar pedido» y «⋯» (dar de baja o reactivar); abajo los
-  // datos, «Cómo pasa los precios», «Lo que le comprás» y «Últimas compras». «nuevo»: «Cancelar» y «Guardar proveedor».
-  // Diferencias con el dibujo (a propósito): el nombre se edita también en «ver» y aparece «Guardar» cuando algo cambió, para
-  // no perder esas dos funciones; «Cómo pasa los precios» sigue con «Otros %» (RF-92). «Pedido mínimo» se guarda aparte
-  // (PUT …/pedido-minimo) y «Lo que le comprás» sale de las compras cargadas.
+  // Ficha del proveedor en el panel de la derecha de Proveedores (lienzo «desde cero» Q-Proveedores; RF-66, RF-92).
+  // Cabecera: «Armar un pedido», «Cargar una compra» y, si algo cambió, «Guardar». Abajo, a la izquierda los datos y lo
+  // que le comprás; a la derecha cuánto le debés, las últimas compras y el total por mes. Al final, dar de baja o
+  // reactivar. «nuevo»: «Cancelar» y «Guardar proveedor». «Pedido mínimo» se guarda aparte (PUT …/pedido-minimo) y
+  // «Lo que le comprás» sale de las compras cargadas.
   import { onMount } from 'svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import { otrosPbDeTexto, type EstadoCosto } from '../../lib/costoImpuestos'
@@ -18,16 +17,20 @@
   import { puedeSumarImpuestos } from '../../lib/formProducto'
   import { precargarCompra } from '../../stores/compra.svelte'
   import { operador } from '../../stores/operador.svelte'
-  import { fechaCorta, ultimasCompras } from '../../lib/proveedorFicha'
+  import { fechaDiaMes, resumenCompras } from '../../lib/comprasVista'
+  import { ultimasCompras } from '../../lib/proveedorFicha'
   import { PREFERENCIA_IMPUESTOS_DEFECTO, type ClienteProveedoresABM, type DatosProveedor, type FichaProveedor } from '../../lib/proveedores'
-  import { centavosDePedidoMinimo, detalleProductoDeProveedor, stockProductoDeProveedor, subDeuda, textoPedidoMinimo, type DeudaProveedor } from '../../lib/proveedoresVista'
+  import { centavosDePedidoMinimo, stockProductoDeProveedor, textoPedidoMinimo, type DeudaProveedor } from '../../lib/proveedoresVista'
   import { irA } from '../../stores/ruta.svelte'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import MenuMas from '../gestion/MenuMas.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import { mensajeError } from './errores'
   import SelectorImpuestosProveedor from './SelectorImpuestosProveedor.svelte'
 
@@ -67,7 +70,8 @@
     neto: '',
   })
   // svelte-ignore state_referenced_locally
-  const minimoInicial = textoPedidoMinimo(proveedor?.pedidoMinimoCentavos ?? null)
+  // El «$» lo pone la unidad del campo.
+  const minimoInicial = textoPedidoMinimo(proveedor?.pedidoMinimoCentavos ?? null).replace('$', '')
   let minimo = $state(minimoInicial)
   const hoy = hoyAR()
   // svelte-ignore state_referenced_locally
@@ -85,8 +89,29 @@
   const ubicado = $derived(ubicarErrorProveedor(error, origenImpuestos))
   const vivas = $derived(compras.filter((c) => !c.anulada))
   let verTodas = $state(false)
-  const ultimas = $derived(ultimasCompras(vivas, verTodas ? vivas.length : 3))
-  const sub = $derived(subDeuda(deuda))
+  const ultimas = $derived(ultimasCompras(vivas, verTodas ? vivas.length : 6))
+  const FILAS_PRODUCTOS = 9
+  let verProductos = $state(false)
+  const productosVisibles = $derived(verProductos ? productos : productos.slice(0, FILAS_PRODUCTOS))
+
+  const mesDe = (anio: number, mes: number): string => `${anio}-${String(mes).padStart(2, '0')}`
+  const anio = Number(hoy.slice(0, 4))
+  const mes = Number(hoy.slice(5, 7))
+  const anterior = mes === 1 ? mesDe(anio - 1, 12) : mesDe(anio, mes - 1)
+  const nombreMesAnterior = new Intl.DateTimeFormat('es-AR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${anterior}-01T12:00:00Z`))
+  const totalDe = (prefijo: string): number => resumenCompras(vivas.filter((c) => c.fecha.startsWith(prefijo))).totalCentavos
+
+  const COLUMNAS_PRODUCTOS: readonly ColumnaTabla[] = [
+    { id: 'producto', titulo: 'Producto' },
+    { id: 'costo', titulo: 'Último costo', ancho: 100, derecha: true },
+    { id: 'fecha', titulo: 'Última compra', ancho: 110 },
+  ]
+  const COLUMNAS_COMPRAS: readonly ColumnaTabla[] = [
+    { id: 'fecha', titulo: 'Fecha', ancho: 60 },
+    { id: 'factura', titulo: 'Factura' },
+    { id: 'total', titulo: 'Total', ancho: 100, derecha: true },
+  ]
+  const BLOQUE = 'm-0 border-b border-linea pb-1 text-detalle font-bold text-azul'
 
   async function cargar(): Promise<void> {
     if (id === null) return
@@ -178,13 +203,6 @@
     }
   }
 
-  const CAMPOS: Array<{ clave: 'telefono' | 'contacto' | 'diasVisita' | 'cuit'; texto: string; largo: number; indicacion: string; modo?: 'tel' | 'numeric' }> = [
-    { clave: 'telefono', texto: 'Teléfono', largo: 40, indicacion: 'Para mandarle el pedido', modo: 'tel' },
-    { clave: 'contacto', texto: 'Contacto', largo: 100, indicacion: 'Nombre de quien atiende' },
-    { clave: 'diasVisita', texto: 'Días de visita', largo: 100, indicacion: 'Ej.: martes y viernes' },
-    { clave: 'cuit', texto: 'CUIT (opcional)', largo: 13, indicacion: 'Solo números', modo: 'numeric' },
-  ]
-
   // Salir con cambios (otra fila, otra pantalla, Esc) pregunta antes. Recién guardado o guardando, no.
   let guardado = false
   onMount(() => {
@@ -193,164 +211,173 @@
   })
 </script>
 
-<PanelFicha etiqueta="Ficha del proveedor" titulo={id === null ? 'Nuevo proveedor' : campos.nombre || proveedor?.nombre || 'Proveedor'} testid="ficha-proveedor">
-  {#snippet subCustom()}
-    {#if id === null}
-      <p class="m-0 mt-[0.125em] truncate text-[0.875em] text-tinta-2">Solo el nombre es obligatorio.</p>
-    {:else}
-      <p class="num m-0 mt-[0.125em] flex min-w-0 gap-[0.375em] text-[0.875em] {sub.urgente ? 'font-bold text-aviso-texto' : 'text-tinta-2'}" data-testid="proveedor-deuda-texto">
-        <span class="min-w-0 truncate">{sub.texto.replace(' · ver agenda de pagos', '')}</span>{#if deuda && deuda.cantidad > 0}
-          <a class="flex-none underline underline-offset-2" href={hrefGestion('compras', 'reposicion', 'agenda')}>ver agenda</a>{/if}
-      </p>
-    {/if}
-  {/snippet}
+<Panel
+  titulo={id === null ? 'Proveedor nuevo' : campos.nombre || proveedor?.nombre || 'Proveedor'}
+  testid="ficha-proveedor"
+  class="flex-1"
+  claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3"
+>
   {#snippet acciones()}
     {#if id === null}
-      <a class="boton-gestion !h-[2.75em]" href={hrefGestion('compras', 'proveedores')} data-testid="proveedor-cancelar">Cancelar</a>
-      <button type="submit" form="form-proveedor" class="boton-gestion-primario !h-[2.75em]" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar proveedor'}</button>
+      <Boton tamano="chico" class="h-8!" href={hrefGestion('compras', 'proveedores')} data-testid="proveedor-cancelar">Cancelar</Boton>
+      <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" icono="listo" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar proveedor'}</Boton>
     {:else}
-      {#if cambiado}
-        <button type="button" class="boton-gestion !h-[2.75em]" disabled={ocupado} data-testid="proveedor-descartar" onclick={descartar}>Descartar</button>
-        <button type="submit" form="form-proveedor" class="boton-gestion-primario !h-[2.75em]" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</button>
-      {/if}
       {#if proveedor?.activo}
-        <button type="button" class="boton-gestion !h-[2.75em]" data-testid="proveedor-cargar-compra" onclick={cargarCompra}>Cargar compra</button>
-        <button type="button" class="boton-gestion !h-[2.75em]" disabled={armando} data-testid="proveedor-armar-pedido" onclick={alArmarPedido}>Armar pedido</button>
+        <Boton tamano="chico" class="h-8!" disabled={armando} data-testid="proveedor-armar-pedido" onclick={alArmarPedido}>Armar un pedido</Boton>
+        <Boton tamano="chico" class="h-8!" data-testid="proveedor-cargar-compra" onclick={cargarCompra}>Cargar una compra</Boton>
       {/if}
-      <MenuMas
-        soloIcono
-        texto={proveedor?.activo ? 'Más acciones: dar de baja' : 'Más acciones: reactivar'}
-        testid="proveedor-mas"
-        items={[
-          proveedor?.activo
-            ? { id: 'baja', texto: 'Dar de baja', peligro: true, deshabilitado: ocupado, onElegir: () => (confirmandoBaja = true), testid: 'proveedor-baja' }
-            : { id: 'alta', texto: 'Reactivar', deshabilitado: ocupado, onElegir: () => void bajaOReactivar(), testid: 'proveedor-reactivar' },
-        ]}
-      />
+      {#if cambiado}
+        <span class="flex items-center gap-1.5 text-detalle font-bold whitespace-nowrap text-atencion max-[1365px]:hidden" role="status"
+          ><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span
+        >
+        <Boton variante="fantasma" tamano="chico" class="h-8!" disabled={ocupado} data-testid="proveedor-descartar" onclick={descartar}>Descartar</Boton>
+        <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" icono="listo" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
+      {/if}
     {/if}
   {/snippet}
 
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.875em] overflow-y-auto px-[1.125em] py-[0.875em]">
-    {#if error && !ubicado.selector}
-      <AvisoGestion tono={error.startsWith('Pedido mínimo:') ? 'aviso' : 'error'} texto={error} onCerrar={() => (error = null)} testid="proveedor-error" />
-    {/if}
-    <form id="form-proveedor" class="grid grid-cols-2 gap-x-[0.75em] gap-y-[0.625em]" data-testid="form-proveedor" onsubmit={(ev) => void guardar(ev)}>
-      <div class="col-span-2 min-w-0">
-        <CampoGestion etiqueta="Nombre" para="prov-nombre">
-          <input id="prov-nombre" class="campo-gestion !h-[2.8235em]" type="text" autocomplete="off" maxlength="100" placeholder="Ej.: Distribuidora Sur" bind:value={campos.nombre} />
-        </CampoGestion>
-      </div>
-      {#each CAMPOS as c (c.clave)}
-        <CampoGestion etiqueta={c.texto} para="prov-{c.clave}">
-          <input
-            id="prov-{c.clave}"
-            class="campo-gestion !h-[2.8235em]"
-            type="text"
-            inputmode={c.modo}
-            autocomplete="off"
-            maxlength={c.largo}
-            placeholder={c.indicacion}
-            value={campos[c.clave] ?? ''}
-            oninput={(ev) => (campos[c.clave] = ev.currentTarget.value)}
+  {#if error && !ubicado.selector}
+    <Aviso tipo={error.startsWith('Pedido mínimo:') ? 'atencion' : 'error'} rol="alert" titulo={error} onCerrar={() => (error = null)} testid="proveedor-error" />
+  {/if}
+
+  <div class="flex min-h-0 flex-1 gap-3.5 max-[1279px]:flex-none max-[1279px]:flex-col">
+    <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+      <h3 class={BLOQUE}>Datos</h3>
+      <form id="form-proveedor" class="flex flex-col gap-2.5" data-testid="form-proveedor" onsubmit={(ev) => void guardar(ev)}>
+        <div class="flex flex-wrap items-end gap-2">
+          <Campo class="min-w-40 flex-[1.6]" rotulo="Nombre" maxlength={100} placeholder="Ej.: Distribuidora Sur" bind:value={campos.nombre} />
+          <Campo class="min-w-32 flex-1" rotulo="CUIT" inputmode="numeric" maxlength={13} placeholder="Solo números" value={campos.cuit ?? ''} oninput={(ev) => (campos.cuit = ev.currentTarget.value)} />
+        </div>
+        <div class="flex flex-wrap items-end gap-2">
+          <Campo class="min-w-32 flex-1" rotulo="Contacto" maxlength={100} placeholder="Quién atiende" value={campos.contacto ?? ''} oninput={(ev) => (campos.contacto = ev.currentTarget.value)} />
+          <Campo class="min-w-32 flex-1" rotulo="WhatsApp" inputmode="tel" maxlength={40} placeholder="Para mandarle el pedido" value={campos.telefono ?? ''} oninput={(ev) => (campos.telefono = ev.currentTarget.value)} />
+          <Campo class="min-w-32 flex-1" rotulo="Visita" maxlength={100} placeholder="Ej.: martes y viernes" value={campos.diasVisita ?? ''} oninput={(ev) => (campos.diasVisita = ev.currentTarget.value)} />
+        </div>
+        <div class="flex flex-wrap items-end gap-2" data-testid="proveedor-impuestos">
+          <SelectorImpuestosProveedor
+            bind:estado={costo}
+            error={ubicado.selector}
+            alCambiar={() => {
+              if (origenImpuestos) error = null
+            }}
           />
-        </CampoGestion>
-      {/each}
-      <div class="flex min-w-0 flex-col gap-[0.25em]" data-testid="proveedor-impuestos">
-        <span class="etiqueta-campo m-0" id="prov-impuestos-rotulo">Sus precios traen el IVA</span>
-        <SelectorImpuestosProveedor
-          parte="segmento"
-          bind:estado={costo}
-          alCambiar={() => {
-            if (origenImpuestos) error = null
-          }}
-        />
-      </div>
-      <CampoGestion etiqueta="Pedido mínimo (opcional)" para="prov-minimo">
-        <input id="prov-minimo" class="campo-gestion !h-[2.8235em]" type="text" inputmode="numeric" autocomplete="off" placeholder="$" bind:value={minimo} />
-      </CampoGestion>
-      <div class="min-w-0">
-        <SelectorImpuestosProveedor
-          parte="otros"
-          bind:estado={costo}
-          error={ubicado.selector}
-          alCambiar={() => {
-            if (origenImpuestos) error = null
-          }}
-        />
-      </div>
-      <div class="min-w-0">
-        <CampoGestion etiqueta="Notas (opcional)" para="prov-notas">
-          <textarea id="prov-notas" class="campo-gestion !h-[2.8235em] resize-none py-[0.5em]" maxlength="500" value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)}></textarea>
-        </CampoGestion>
-      </div>
-    </form>
+          <Campo class="min-w-32 flex-1" rotulo="Pedido mínimo" unidad="$" inputmode="numeric" bind:value={minimo} />
+        </div>
+        <Campo rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
+      </form>
+
+      {#if id !== null}
+        <h3 class={BLOQUE}>Lo que le comprás{productos.length > 0 ? ` · ${productos.length} ${productos.length === 1 ? 'producto' : 'productos'}` : ''}</h3>
+        {#if avisoProductos}
+          <p class="m-0 text-control font-semibold text-error" role="alert" data-testid="proveedor-productos-aviso">✕ {avisoProductos}</p>
+        {:else if productos.length === 0}
+          <p class="m-0 text-control text-tinta-suave" data-testid="proveedor-productos-vacio">Todavía no le cargaste compras.</p>
+        {:else}
+          <Tabla class="shrink-0" columnas={COLUMNAS_PRODUCTOS} filas={productosVisibles} clave={(q) => q.id} etiqueta="Productos" testid="proveedor-productos">
+            {#snippet celda(q, col)}
+              {#if col.id === 'producto'}
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="truncate">{q.nombre}</span>
+                  {#if q.porTerminar}<Estado tono="atencion" texto={stockProductoDeProveedor(q.stockMilesimas)} />{/if}
+                </span>
+              {:else if col.id === 'costo'}
+                {formatearPantalla(q.costoCentavos)}
+              {:else}
+                {fechaDiaMes(q.ultimaCompra, hoy)}
+              {/if}
+            {/snippet}
+          </Tabla>
+          {#if productos.length > FILAS_PRODUCTOS}
+            <Boton tamano="chico" class="self-start" onclick={() => (verProductos = !verProductos)}>{verProductos ? 'Ver menos' : `Ver los ${productos.length} productos`}</Boton>
+          {/if}
+        {/if}
+      {/if}
+    </div>
 
     {#if id !== null}
-      <div class="flex items-baseline gap-[0.625em]">
-        <h3 class="m-0 text-[0.8125em] leading-[1.3846] font-bold tracking-[0.06em] text-tinta-2 uppercase">Lo que le comprás{productos.length > 0 ? ` · ${productos.length}` : ''}</h3>
-        <span class="text-[0.8125em] text-tinta-2">En ámbar, lo que se está por terminar</span>
-      </div>
-      {#if avisoProductos}
-        <p class="m-0 text-[0.9375em] font-semibold text-error" role="alert" data-testid="proveedor-productos-aviso">✕ {avisoProductos}</p>
-      {:else if productos.length === 0}
-        <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="proveedor-productos-vacio">Todavía no le cargaste compras.</p>
-      {:else}
-        <div class="shrink-0 overflow-hidden rounded-[0.75em] border border-borde" data-testid="proveedor-productos">
-          {#each productos as q (q.id)}
-            <div class="flex min-h-[3.375em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] py-[0.375em] {q.porTerminar ? 'bg-aviso-fondo' : 'bg-superficie'}">
-              <span class="flex min-w-0 flex-1 flex-col gap-[0.0625em]">
-                <b class="truncate text-[0.9375em] leading-tight">{q.nombre}</b>
-                <span class="num truncate text-[0.8125em] text-tinta-2">{detalleProductoDeProveedor(q, hoy)}</span>
-              </span>
-              <span class="num flex-none text-[0.875em] font-bold {q.porTerminar ? 'text-aviso-texto' : 'text-tinta-suave'}">{stockProductoDeProveedor(q.stockMilesimas)}</span>
+      <div class="flex w-90 shrink-0 flex-col gap-2.5 max-[1365px]:w-72 max-[1279px]:w-full">
+        <h3 class={BLOQUE}>Cuánto le debés</h3>
+        <div class="flex items-end justify-between gap-2 rounded-bloque border border-linea px-3 py-2" data-testid="proveedor-deuda-texto">
+          <div class="min-w-0">
+            <div class="text-detalle font-bold text-tinta-suave">
+              {#if deuda && deuda.cantidad > 0}
+                {deuda.cantidad === 1 ? '1 pago pendiente' : `${deuda.cantidad} pagos pendientes`}{deuda.situacion === 'VENCIDO' ? ' · vencido' : ''}
+              {:else}
+                Sin pagos pendientes
+              {/if}
             </div>
-          {/each}
+            <div class="text-precio font-black tracking-[-0.03em] whitespace-nowrap">{formatearPantalla(deuda?.pendienteCentavos ?? 0)}</div>
+          </div>
+          {#if deuda && deuda.cantidad > 0}<Boton tamano="chico" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver pagos</Boton>{/if}
         </div>
-      {/if}
 
-      <div class="flex items-center gap-[0.625em]">
-        <h3 class="m-0 flex-1 text-[0.8125em] leading-[1.3846] font-bold tracking-[0.06em] text-tinta-2 uppercase">{verTodas ? 'Compras' : 'Últimas compras'}</h3>
-        {#if vivas.length > 3}
-          <button type="button" class="boton-fila" data-testid="proveedor-ver-todas" onclick={() => (verTodas = !verTodas)}>{verTodas ? 'Ver las últimas' : `Ver todas (${vivas.length})`}</button>
-        {/if}
-      </div>
-      {#if errorCompras}
-        <p class="m-0 text-[0.9375em] font-semibold text-error" role="alert">✕ {errorCompras}</p>
-      {:else}
-        <div role="table" aria-label="Últimas compras" class="shrink-0 overflow-hidden rounded-[0.75em] border border-borde" data-testid="ultimas-compras">
-          {#each ultimas as c (c.id)}
-            <div
-              role="row"
-              tabindex="0"
-              class="num grid min-h-[2.875em] cursor-pointer grid-cols-[4.75em_minmax(0,1fr)_6.875em] items-center gap-[0.625em] border-b border-superficie-2 px-[0.875em] text-[0.9375em] hover:bg-suave"
-              data-testid="ultima-compra"
-              aria-label="Compra del {fechaCorta(c.fecha)}"
-              onclick={() => irA(hrefGestion('compras', c.id))}
-              onkeydown={(ev) => {
-                if (ev.key === 'Enter' && ev.target === ev.currentTarget) irA(hrefGestion('compras', c.id))
-              }}
-            >
-              <span role="cell" class="text-tinta-2">{fechaCorta(c.fecha)}</span>
-              <span role="cell" class="truncate text-tinta-2">{c.numeroComprobante ? `Factura ${c.numeroComprobante}` : 'Sin comprobante'}</span>
-              <b role="cell" class="text-right">{formatearPantalla(c.totalCentavos)}</b>
+        <h3 class={BLOQUE}>{verTodas ? 'Compras' : 'Últimas compras'}</h3>
+        {#if errorCompras}
+          <p class="m-0 text-control font-semibold text-error" role="alert">✕ {errorCompras}</p>
+        {:else}
+          <Tabla
+            class="shrink-0"
+            columnas={COLUMNAS_COMPRAS}
+            filas={ultimas}
+            clave={(c) => c.id}
+            etiqueta="Últimas compras"
+            testid="ultimas-compras"
+            testidFila={() => 'ultima-compra'}
+            onElegir={(c) => irA(hrefGestion('compras', c.id))}
+          >
+            {#snippet celda(c, col)}
+              {#if col.id === 'fecha'}
+                {fechaDiaMes(c.fecha, hoy)}
+              {:else if col.id === 'factura'}
+                {c.numeroComprobante ?? 'sin factura'}
+              {:else}
+                {formatearPantalla(c.totalCentavos)}
+              {/if}
+            {/snippet}
+            {#snippet vacio()}
+              <p class="m-0 text-control text-tinta-suave" data-testid="ultimas-compras-vacio">{cargandoCompras ? 'Cargando…' : 'Todavía no hay compras de este proveedor.'}</p>
+            {/snippet}
+          </Tabla>
+          {#if vivas.length > 6}
+            <Boton tamano="chico" class="self-start" data-testid="proveedor-ver-todas" onclick={() => (verTodas = !verTodas)}>{verTodas ? 'Ver las últimas' : `Ver todas (${vivas.length})`}</Boton>
+          {/if}
+          <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+            <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+              <dt>Comprado este mes</dt>
+              <dd class="m-0 font-bold">{formatearPantalla(totalDe(hoy.slice(0, 7)))}</dd>
             </div>
+            <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5">
+              <dt>Comprado en {nombreMesAnterior}</dt>
+              <dd class="m-0 font-bold">{formatearPantalla(totalDe(anterior))}</dd>
+            </div>
+          </dl>
+        {/if}
+        <span class="flex-1"></span>
+        <div class="flex items-center justify-between gap-2 border-t border-linea pt-2">
+          {#if proveedor?.activo}
+            <span class="text-detalle text-tinta-suave">No borra sus compras.</span>
+            <Boton variante="peligro" data-testid="proveedor-baja" disabled={ocupado} onclick={() => (confirmandoBaja = true)}>Dar de baja el proveedor</Boton>
           {:else}
-            <p class="m-0 px-[0.875em] py-[0.875em] text-tinta-2" data-testid="ultimas-compras-vacio">{cargandoCompras ? 'Cargando…' : 'Todavía no hay compras de este proveedor.'}</p>
-          {/each}
+            <span class="text-detalle text-tinta-suave">Está dado de baja.</span>
+            <Boton data-testid="proveedor-reactivar" disabled={ocupado} onclick={() => void bajaOReactivar()}>Reactivar el proveedor</Boton>
+          {/if}
         </div>
-      {/if}
+      </div>
     {:else}
-      <p class="m-0 rounded-[0.75em] bg-fondo p-[0.875em] text-[0.9375em] leading-[1.4] text-tinta-suave">Cuando le cargues la primera compra, acá vas a ver lo que le comprás y cada cuánto.</p>
+      <p class="m-0 w-90 shrink-0 self-start rounded-bloque bg-fondo p-3 text-control text-tinta-suave max-[1279px]:w-full">Cuando le cargues la primera compra, acá vas a ver lo que le comprás y cuánto le debés.</p>
     {/if}
   </div>
-</PanelFicha>
+</Panel>
 
 {#if confirmandoBaja}
-  <MarcoModal titulo="¿Dar de baja a {proveedor?.nombre ?? 'este proveedor'}?" onCerrar={() => (confirmandoBaja = false)} cerrarDeshabilitado={ocupado} tamano="h-auto max-w-[35em]" ariaCerrar="Volver a la ficha" testid="proveedor-baja-confirmar">
-    <p class="m-0 text-[1.0625em]">Deja de aparecer al cargar compras y al armar pedidos. Sus compras y pagos quedan guardados, y lo podés reactivar cuando quieras.</p>
-    {#snippet pie()}
-      <button type="button" class="boton-secundario boton-60" data-foco-inicial disabled={ocupado} onclick={() => (confirmandoBaja = false)}>Volver</button>
-      <button type="button" class="boton-peligro boton-18" data-testid="proveedor-baja-aceptar" disabled={ocupado} onclick={() => void bajaOReactivar()}>{ocupado ? 'Un momento…' : 'Dar de baja'}</button>
-    {/snippet}
-  </MarcoModal>
+  <ModalConfirmarSimple
+    titulo="¿Dar de baja a {proveedor?.nombre ?? 'este proveedor'}?"
+    texto="Deja de aparecer al cargar compras y al armar pedidos."
+    detalle="Sus compras y pagos quedan guardados, y lo podés reactivar cuando quieras."
+    verbo={ocupado ? 'Un momento…' : 'Dar de baja'}
+    {ocupado}
+    testid="proveedor-baja-confirmar"
+    alCerrar={() => (confirmandoBaja = false)}
+    alConfirmar={() => void bajaOReactivar()}
+  />
 {/if}

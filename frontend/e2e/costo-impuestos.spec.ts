@@ -174,7 +174,7 @@ async function agregarLinea(page: Page, nombre: string, costo: string): Promise<
   await page.getByLabel('Código o nombre').press('Enter')
   await expect(page.getByTestId('linea-nombre')).toHaveText(nombre)
   await page.getByLabel('Cantidad', { exact: true }).fill('1')
-  await page.getByLabel('Costo unitario ($)').fill(costo)
+  await page.getByLabel('Costo unitario').fill(costo)
   await page.getByTestId('agregar-linea').click()
   await expect(page.getByTestId('linea-nombre')).toHaveCount(0)
 }
@@ -192,18 +192,18 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   const id2 = await crearProducto(page, nombre2)
 
   await page.goto('/#/compras/nueva')
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
   // Sin preferencia del proveedor: «Ya es el precio final».
   await expect(franja(page)).toHaveAttribute('data-modo', 'FINAL')
   await expect(page.getByTestId('costo-otros')).toHaveCount(0)
 
-  await page.getByTestId('costo-modo-sumar').click()
+  await page.getByTestId('costo-modo').selectOption('SUMAR')
   await page.getByTestId('costo-otros').fill('3')
   await page.getByTestId('impuestos-recordar').check()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(franja(page)).toHaveAttribute('data-modo', 'SUMAR')
-  await expect(page.getByTestId('costo-iva-2100')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('costo-iva')).toHaveValue('2100')
   await expect(page.getByTestId('impuestos-recordar')).toBeChecked()
 
   await agregarLinea(page, nombre1, '1200')
@@ -219,9 +219,9 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')
 
   // Alternar «precio final» y «falta sumar» no compone impuestos.
-  await page.getByTestId('costo-modo-final').click()
+  await page.getByTestId('costo-modo').selectOption('FINAL')
   await expect(page.getByTestId('compra-total')).toContainText('$2.400')
-  await page.getByTestId('costo-modo-sumar').click()
+  await page.getByTestId('costo-modo').selectOption('SUMAR')
   await expect(page.getByTestId('compra-total')).toContainText('$2.850')
 
   await page.getByTestId('guardar-compra').click()
@@ -238,7 +238,7 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await page.goto('/#/compras/nueva')
   await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
   await expect(franja(page)).toHaveAttribute('data-modo', 'SUMAR')
-  await expect(page.getByTestId('costo-iva-2100')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('costo-iva')).toHaveValue('2100')
   await expect(page.getByTestId('costo-otros')).toHaveValue('3')
 })
 
@@ -254,7 +254,7 @@ test('compra: si no se pudo recordar, la compra se guarda igual y avisa sin trab
   await page.route('**/api/proveedores/*/impuestos', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }) }))
   await page.goto('/#/compras/nueva')
   await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
-  await page.getByTestId('costo-modo-sumar').click()
+  await page.getByTestId('costo-modo').selectOption('SUMAR')
   await page.getByTestId('impuestos-recordar').check()
   await agregarLinea(page, nombre1, '1000')
   await page.getByTestId('guardar-compra').click()
@@ -269,7 +269,7 @@ test('compra: otros impuestos de 120 % no se pueden aplicar a la boleta', async 
   await abrirEmparejada(page)
   await comoDueno(page)
   await page.goto('/#/compras/nueva')
-  await page.getByTestId('costo-modo-sumar').click()
+  await page.getByTestId('costo-modo').selectOption('SUMAR')
   await page.getByTestId('costo-otros').fill('120')
   await expect(page.getByTestId('costo-error')).toHaveText('✕ Los otros impuestos van de 0 a 100 %.')
   // No se aplica: el campo queda marcado y con lo tipeado hasta corregirlo.
@@ -309,9 +309,9 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await page.route('**/api/compras/boleta/leer*', (route) => route.fulfill({ json: { ...lectura, proveedor_id: provId } }))
 
     await page.goto('/#/compras/boleta')
-    await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
     await page.getByTestId('boleta-foto-input').setInputFiles({ name: 'b.png', mimeType: 'image/png', buffer: png })
+    await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
     await page.getByTestId('leer-boleta').click()
     await expect(page.getByTestId('revision-boleta')).toBeVisible()
 
@@ -360,9 +360,9 @@ test('proveedor: «Cómo pasa los precios» se guarda y un porcentaje fuera de r
   const fila = page.getByTestId('proveedor-fila').filter({ hasText: proveedor })
   await fila.click()
   const ficha = page.getByTestId('ficha-proveedor')
-  await expect(ficha.getByText('Sus precios traen el IVA')).toBeVisible()
-  await expect(ficha.getByTestId('prov-segmento-incluidos')).toHaveAttribute('aria-checked', 'true')
-  await ficha.getByTestId('prov-segmento-iva105').click()
+  await expect(ficha.getByText('Sus precios vienen')).toBeVisible()
+  await expect(ficha.getByTestId('prov-segmento')).toHaveValue('incluidos')
+  await ficha.getByTestId('prov-segmento').selectOption('iva105')
   await ficha.getByTestId('costo-otros').fill('120')
   // «Guardar» queda activo y muestra el mensaje del backend.
   await expect(page.getByRole('button', { name: 'Guardar' })).toBeEnabled()
@@ -375,7 +375,7 @@ test('proveedor: «Cómo pasa los precios» se guarda y un porcentaje fuera de r
   expect(await proveedorApi(page, id)).toMatchObject({ costo_sin_impuestos: true, iva_pb: 1050, otros_impuestos_pb: 300 })
   // Recargar y reabrir muestra lo guardado.
   await page.reload()
-  await expect(page.getByTestId('prov-segmento-iva105')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('prov-segmento')).toHaveValue('iva105')
   await expect(page.getByTestId('ficha-proveedor').getByTestId('costo-otros')).toHaveValue('3')
 })
 

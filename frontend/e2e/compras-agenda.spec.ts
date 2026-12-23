@@ -1,13 +1,14 @@
 // T-PC6-03 (RF-43, RF-90, HU-14, CP-71, RN-21, @PC-6): agenda de proveedores, pagos pendientes y pedido contra lo recibido.
 //
 // Contrato de pantalla que asume la spec:
-//   - Compras: «Cargar compra» con el campo «Pedido» (data-testid="compra-pedido"; ofrece los pedidos ENVIADOS del
+//   - Compras: «Cargar una compra» con el campo «Pedido» (data-testid="compra-pedido"; ofrece los pedidos ENVIADOS del
 //     proveedor) y, en el detalle de una compra con pedido, la sección [data-testid="compra-pedido-seccion"].
 //   - Pedido enviado: comparación [data-testid="pedido-comparacion"] con filas "comparacion-renglon", tarjeta
-//     "pedido-compras" con filas "pedido-compra", «Anular pedido» (pedido-anular) y «Recibido» (pedido-recibido).
-//   - Agenda: #/compras/reposicion/agenda; grupos [data-testid="agenda-grupo"][data-proveedor], filas "agenda-pago"
-//     (data-pago=<id>) y "agenda-pedido", botones «Anotar pago», «Armar pedido», «Pagado», «Anular».
-//   - Pagos cerrados: #/compras/reposicion/agenda/cerrados. Avisos de pago: [data-testid="aviso-pago"] en Compras.
+//     "pedido-compras" con filas "pedido-compra", «Anular» (pedido-anular) y «Marcar recibido» (pedido-recibido).
+//   - Agenda: #/compras/reposicion/agenda; una tabla por tramo (Vencidos, Vencen hoy, En los próximos 7 días, Más
+//     adelante), filas "agenda-pago" (data-pago=<id>); «Anotar un pago» arriba; «Marcar pagado» y «⋯ › Anular pago» en el
+//     renglón elegido. El pedido nuevo se arma desde la pestaña Pedidos (pedido-crear).
+//   - Pagos cerrados: #/compras/reposicion/agenda/cerrados. La cantidad de avisos va en la pestaña «Pagos» y en el menú.
 // Datos por API con nombres únicos: el backend se comparte entre specs.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarTurnoAbierto, teclearHumano, MS_HUMANO } from './ayudas'
@@ -142,8 +143,8 @@ async function nuevoProveedorConProductos(page: Page) {
 }
 
 async function cargarCompraUI(page: Page, proveedor: string, pedidoId: number, nombre: string, cantidad: string, costo: string): Promise<void> {
-  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()
-  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Cargar una compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Cargar una compra', level: 2 })).toBeVisible()
   await page.getByLabel('Proveedor').selectOption({ label: proveedor })
   const pedido = page.getByTestId('compra-pedido')
   await expect(pedido).toBeEnabled()
@@ -155,10 +156,10 @@ async function cargarCompraUI(page: Page, proveedor: string, pedidoId: number, n
   await buscar.press('Enter')
   await expect(page.getByTestId('linea-nombre')).toHaveText(nombre)
   await page.getByLabel('Cantidad', { exact: true }).fill(cantidad)
-  await page.getByLabel('Costo unitario ($)').fill(costo)
-  await page.getByLabel('Costo unitario ($)').press('Enter')
+  await page.getByLabel('Costo unitario').fill(costo)
+  await page.getByLabel('Costo unitario').press('Enter')
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Guardar compra' }).click()
+  await page.getByRole('button', { name: 'Guardar la compra' }).click()
   await expect(page.getByTestId('compra-detalle')).toBeVisible()
 }
 
@@ -173,9 +174,9 @@ test('HU-14: compra con el pedido elegido muestra «! Faltan 6» y «✕ Faltan 
 
   const sec = page.getByTestId('compra-pedido-seccion')
   await expect(sec).toBeVisible()
-  await expect(filaCmp(page, d.yerba)).toContainText('! Faltan 6')
-  await expect(filaCmp(page, d.azucar)).toContainText('✕ Faltan 12')
-  await expect(page.getByTestId('compra-pedido-anular')).toBeDisabled()
+  await expect(filaCmp(page, d.yerba)).toContainText('Faltan 6')
+  await expect(filaCmp(page, d.azucar)).toContainText('Faltan 12')
+  await expect(page.getByTestId('compra-pedido-recibido')).toBeVisible()
 
   expect((await productoAPI(page, d.y.id)).costo_centavos).toBe(330_000)
   expect((await productoAPI(page, d.a.id)).costo_centavos).toBe(95_000)
@@ -194,8 +195,8 @@ test('CP-71: dos compras del mismo pedido suman, «No pedido» no es falta y «R
   const antes = [await productoAPI(page, d.y.id), await productoAPI(page, d.a.id), await productoAPI(page, d.ac.id)]
   await ir(page, `/#/compras/reposicion/pedidos/${pedidoId}`)
   await expect(page.getByTestId('pedido-comparacion')).toBeVisible()
-  await expect(filaCmp(page, d.yerba)).toContainText('! Faltan 6')
-  await expect(filaCmp(page, d.azucar)).toContainText('✕ Faltan 12')
+  await expect(filaCmp(page, d.yerba)).toContainText('Faltan 6')
+  await expect(filaCmp(page, d.azucar)).toContainText('Faltan 12')
   await expect(filaCmp(page, d.aceite)).toContainText('No pedido')
   await expect(page.getByTestId('pedido-compra')).toHaveCount(2)
   await expect(page.getByTestId('pedido-anular')).toBeDisabled()
@@ -203,11 +204,11 @@ test('CP-71: dos compras del mismo pedido suman, «No pedido» no es falta y «R
   expect([await productoAPI(page, d.y.id), await productoAPI(page, d.a.id), await productoAPI(page, d.ac.id)]).toEqual(antes)
 
   await page.getByTestId('pedido-recibido').click()
-  const modal = page.getByRole('dialog', { name: '¿Marcar el pedido como recibido?' })
+  const modal = page.getByRole('dialog', { name: 'Marcar el pedido como recibido' })
   await expect(modal.getByTestId('recibir-faltantes')).toHaveText('Quedan 2 productos con faltantes.')
   await modal.getByTestId('cerrar-pedido-confirmar').click()
-  await expect(page.getByTestId('pedido-insignia-estado')).toHaveText('✓ Recibido')
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText(/✓ Recibido\s+\d{2}\/\d{2} \d{2}:\d{2}/)
+  await expect(page.getByTestId('pedido-insignia-estado')).toHaveText('Recibido')
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText(/Recibido\s+el \d{2}\/\d{2} \d{2}:\d{2}/)
   await expect(page.getByTestId('pedido-anular')).toHaveCount(0)
   await expect(page.getByTestId('pedido-recibido')).toHaveCount(0)
 
@@ -237,17 +238,16 @@ test('RF-43: avisos de vencido, vence hoy y vence mañana en Compras; pasado ma�
       // Lienzo 00f4: los avisos ya no van sueltos en Compras; la cuenta está en la pestaña «Agenda de pagos» y en la barra.
       await ir(page, '/#/compras')
       const api = (await (await page.request.get('/api/pagos-pendientes/avisos')).json()) as { avisos: unknown[] }
-      await expect(page.getByTestId('contador-nav-compras')).toHaveText(String(api.avisos.length))
+      await expect(page.getByTestId('contador-nav-compras')).toHaveAttribute('title', `${api.avisos.length} para resolver`)
       await expect(page.getByTestId('pestanas-compras-agenda-aviso')).toHaveText(String(api.avisos.length))
 
       await ir(page, '/#/compras/reposicion/agenda')
-      await expect(page.locator(`[data-testid="agenda-grupo"][data-proveedor="${proveedor}"]`)).toBeVisible()
       for (const id of ids) await expect(page.locator(`[data-pago="${id}"]`)).toBeVisible()
-      const fila = (id: number) => page.locator(`[data-pago="${id}"]`)
-      await expect(fila(ids[0])).toContainText('✕ Vencido')
-      await expect(fila(ids[1])).toContainText('! Vence hoy')
-      await expect(fila(ids[2])).toContainText('! Vence mañana')
-      await expect(fila(ids[3])).toContainText('Pendiente')
+      const enTramo = (titulo: string, id: number) => page.getByRole('table', { name: titulo }).locator(`[data-pago="${id}"]`)
+      await expect(enTramo('Vencidos', ids[0])).toBeVisible()
+      await expect(enTramo('Vencen hoy', ids[1])).toContainText('Hoy')
+      await expect(enTramo('En los próximos 7 días', ids[2])).toContainText('Mañana')
+      await expect(enTramo('En los próximos 7 días', ids[3])).toBeVisible()
     } finally {
       for (const id of ids) await page.request.post(`/api/pagos-pendientes/${id}/anular`, con({}))
     }
@@ -269,17 +269,16 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   await entrar(page)
   const s = `${Date.now()}${++contador}`
   const proveedor = `Distribuidora Anotar ${s}`
-  await crearProveedor(page, proveedor)
+  const proveedorId = await crearProveedor(page, proveedor)
   await ir(page, '/#/compras/reposicion/agenda')
-  const grupo = page.locator(`[data-testid="agenda-grupo"][data-proveedor="${proveedor}"]`)
   const concepto = `Factura A-${s}`
 
   async function anotar(): Promise<void> {
-    await grupo.getByTestId('agenda-anotar').click()
+    await page.getByTestId('agenda-anotar').click()
     const m = page.getByTestId('modal-pago-nuevo')
-    await expect(m.getByTestId('pago-proveedor')).toHaveText(proveedor)
+    await m.getByTestId('pago-proveedor').selectOption(String(proveedorId))
     await m.getByTestId('pago-concepto').fill(concepto)
-    await m.getByLabel('Monto').fill('150000')
+    await m.getByLabel('Importe').fill('150000')
     await m.getByTestId('pago-vence').fill(fechaAR(5))
     await m.getByTestId('pago-anotar').click()
   }
@@ -308,9 +307,10 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   await expect(otra.locator(`[data-pago="${mios[0]}"]`)).toBeVisible()
 
   const caja = await esperadoCaja(page)
+  await page.locator(`[data-pago="${mios[0]}"]`).click()
   await page.locator(`[data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
   const conf = page.getByTestId('modal-pago-pagado')
-  await expect(conf).toContainText('No saca plata de la caja')
+  await expect(conf).toContainText('Esto no mueve la caja.')
   await conf.getByTestId('pago-confirmar').click()
   await expect(page.locator(`[data-pago="${mios[0]}"]`)).toHaveCount(0)
   await expect(filas).toHaveCount(1)
@@ -321,9 +321,10 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   await page.getByTestId('cerrados-proveedor').selectOption({ label: proveedor })
   const cerrada = page.getByTestId('cerrado-fila').filter({ hasText: concepto })
   await expect(cerrada).toHaveCount(1)
-  await expect(cerrada).toContainText('✓ Pagado')
+  await expect(cerrada).toContainText('Pagado')
 
   // 409 pago_cerrado: la otra pestaña todavía lo ve pendiente.
+  await otra.locator(`[data-pago="${mios[0]}"]`).click()
   await otra.locator(`[data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
   await otra.getByTestId('pago-confirmar').click()
   await expect(otra.getByTestId('agenda-aviso')).toContainText('Ese pago ya está cerrado.')
@@ -333,7 +334,7 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
 })
 
 // Pedido sin compras: anular, 409 con compras y armar desde la agenda sin sugeridos.
-test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Armar pedido» sin sugeridos abre el borrador vacío', async ({ page }) => {
+test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Pedido nuevo» sin sugeridos abre el borrador vacío', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
   const d = await nuevoProveedorConProductos(page)
@@ -343,7 +344,7 @@ test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Armar p
   await ir(page, `/#/compras/reposicion/pedidos/${p1}`)
   await expect(page.getByTestId('pedido-anular')).toBeEnabled()
   await page.getByTestId('pedido-anular').click()
-  const modal = page.getByRole('dialog', { name: '¿Anular el pedido?' })
+  const modal = page.getByRole('dialog', { name: 'Anular el pedido' })
   await expect(modal).toContainText('No se puede deshacer.')
   await modal.getByTestId('cerrar-pedido-confirmar').click()
   await expect(page.getByTestId('pedido-insignia-estado')).toHaveText('Anulado')
@@ -354,16 +355,15 @@ test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Armar p
   await expect(page.getByTestId('pedido-anular')).toBeEnabled()
   await compraAPI(page, d.proveedorId, p2, [[d.a.id, 5]])
   await page.getByTestId('pedido-anular').click()
-  await page.getByRole('dialog', { name: '¿Anular el pedido?' }).getByTestId('cerrar-pedido-confirmar').click()
+  await page.getByRole('dialog', { name: 'Anular el pedido' }).getByTestId('cerrar-pedido-confirmar').click()
   await expect(page.getByTestId('pedido-aviso-enviado')).toContainText('Ese pedido ya tiene compras: marcalo como recibido.')
   await expect(page.getByTestId('pedido-anular')).toBeDisabled()
 
-  // Armar pedido sin sugeridos (proveedor sin ventas): borrador vacío con buscador; el primer producto lo crea.
+  // Pedido nuevo sin sugeridos (proveedor sin ventas): borrador vacío con buscador; el primer producto lo crea.
   const sin = await nuevoProveedorConProductos(page)
-  await ir(page, '/#/compras/reposicion/agenda')
-  const grupo = page.locator(`[data-testid="agenda-grupo"][data-proveedor="${sin.proveedor}"]`)
-  await grupo.locator('[data-testid^="agenda-mas-"]').click()
-  await grupo.getByTestId('agenda-armar').click()
+  await ir(page, '/#/compras/reposicion/pedidos')
+  await page.getByTestId('pedido-crear').click()
+  await page.getByRole('menuitem', { name: sin.proveedor }).click()
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/nuevo/)
   const buscar = page.getByTestId('pedido-buscar')
   await expect(buscar).toBeVisible()
@@ -373,6 +373,6 @@ test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Armar p
   const res = page.getByTestId('pedido-resultados')
   if (await res.isVisible().catch(() => false)) await res.getByRole('button').first().click()
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/\d+$/)
-  await expect(page.getByRole('heading', { name: `Pedido a ${sin.proveedor}`, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `${sin.proveedor} · borrador`, level: 2 })).toBeVisible()
   await expect(page.getByTestId('pedido-item')).toHaveCount(1)
 })

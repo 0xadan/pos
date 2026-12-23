@@ -27,6 +27,14 @@ export interface PagoPendiente {
   cerradoPorUsuarioId: number | null
   cerradoEn: string | null
   createdAt: string
+  /** «mensual» si al marcarlo pagado se anota el del mes siguiente. */
+  repite: 'mensual' | null
+  compraId: number | null
+  /** El pago que este reemplaza (se deshizo su «pagado»). */
+  reabrePagoId: number | null
+  reabiertoComoId: number | null
+  /** Solo en la respuesta de «pagado», si anotó el del mes siguiente. */
+  siguiente?: { id: number; vence: string }
 }
 
 export interface AvisoPago {
@@ -95,6 +103,7 @@ export interface CuerpoPago {
   montoCentavos: number
   vence: string
   aceptarRepetido?: boolean
+  repite?: 'mensual' | null
 }
 
 export interface ClienteAgenda {
@@ -104,6 +113,8 @@ export interface ClienteAgenda {
   crearPago(cuerpo: CuerpoPago): Promise<{ pago: PagoPendiente; creado: boolean }>
   pagado(id: number): Promise<PagoPendiente>
   anularPago(id: number): Promise<PagoPendiente>
+  /** Deshace un pago marcado pagado: devuelve el pendiente que lo reemplaza (otro id). No toca la caja. */
+  reabrir(id: number): Promise<PagoPendiente>
   avisos(): Promise<AvisoPago[]>
   comparacion(pedidoId: number): Promise<ComparacionPedido>
   recibido(pedidoId: number): Promise<Pedido>
@@ -169,7 +180,17 @@ export function mapearPago(v: unknown): PagoPendiente {
     cerradoPorUsuarioId: enteroONulo(o.cerrado_por_usuario_id),
     cerradoEn: textoONulo(o.cerrado_en),
     createdAt: texto(o.created_at),
+    repite: o.repite === 'mensual' ? 'mensual' : null,
+    compraId: enteroONulo(o.compra_id),
+    reabrePagoId: enteroONulo(o.reabre_pago_id),
+    reabiertoComoId: enteroONulo(o.reabierto_como_id),
+    ...(o.siguiente === null || o.siguiente === undefined ? {} : { siguiente: mapearSiguiente(o.siguiente) }),
   }
+}
+
+function mapearSiguiente(v: unknown): { id: number; vence: string } {
+  const o = obj(v)
+  return { id: entero(o.id), vence: texto(o.vence) }
 }
 
 function mapearAviso(v: unknown): AvisoPago {
@@ -256,6 +277,7 @@ export function crearClienteAgenda(api: Api): ClienteAgenda {
         vence: c.vence,
       }
       if (c.aceptarRepetido === true) cuerpo.aceptar_repetido = true
+      if (c.repite != null) cuerpo.repite = c.repite
       const r = await api.pedir<unknown>('POST', '/api/pagos-pendientes', cuerpo, { alEstado: (e) => (estado = e) })
       return { pago: mapearPago(r), creado: estado === 201 }
     },
@@ -264,6 +286,9 @@ export function crearClienteAgenda(api: Api): ClienteAgenda {
     },
     async anularPago(id) {
       return mapearPago(await api.pedir<unknown>('POST', `/api/pagos-pendientes/${id}/anular`, {}))
+    },
+    async reabrir(id) {
+      return mapearPago(await api.pedir<unknown>('POST', `/api/pagos-pendientes/${id}/reabrir`, {}))
     },
     async avisos() {
       const o = obj(await api.pedir<unknown>('GET', '/api/pagos-pendientes/avisos'))

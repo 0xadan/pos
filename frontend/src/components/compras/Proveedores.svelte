@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Proveedores (RF-66; lienzo 00f4: GestProveedores, ProvListaPanel y ProvFichaPanel): «Compras» con sus pestañas y, debajo, la
+  // Proveedores (RF-66; lienzo «desde cero» Q-Proveedores): el encabezado de Compras y, debajo, la
   // lista a la izquierda y la ficha del proveedor a la derecha (#/compras/proveedores, …/<id> y …/nuevo). «Armar pedido»
   // abre el borrador del proveedor o lo crea con lo sugerido, como en la agenda.
   import { onMount } from 'svelte'
@@ -10,10 +10,10 @@
   import { deudasPorProveedor } from '../../lib/proveedoresVista'
   import type { ClienteProveedoresABM, FichaProveedor } from '../../lib/proveedores'
   import { irA } from '../../stores/ruta.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import ListaConPanel from '../gestion/ListaConPanel.svelte'
-  import PanelVacio from '../gestion/PanelVacio.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import Panel from '../base/Panel.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
   import { armarPedido } from './armarPedido'
   import { mensajeError } from './errores'
@@ -76,25 +76,23 @@
   onMount(() => void cargar())
 </script>
 
-<CabeceraGestion titulo="Compras">
+<ComprasTabs activa="proveedores">
   {#snippet acciones()}
-    <a class="boton-gestion-primario" href={hrefGestion('compras', 'proveedores', 'nuevo')} data-testid="nuevo-proveedor">+ Nuevo proveedor</a>
+    <Boton tamano="encabezado" icono="mas" href={hrefGestion('compras', 'proveedores', 'nuevo')} data-testid="nuevo-proveedor">Proveedor nuevo</Boton>
   {/snippet}
-</CabeceraGestion>
-
-<ComprasTabs activa="proveedores" />
+</ComprasTabs>
 
 {#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+  <Aviso tipo="error" rol="alert" titulo={error} onCerrar={() => (error = null)} />
 {:else if hecho}
-  <AvisoGestion tono="exito" texto={hecho} testid="proveedor-hecho" onCerrar={() => (hecho = null)} />
+  <Aviso tipo="listo" titulo={hecho} testid="proveedor-hecho" onCerrar={() => (hecho = null)} />
 {/if}
 
-<ListaConPanel testid="proveedores-panel">
-  {#snippet lista()}
+<div class="flex min-h-0 flex-1 gap-3 text-texto max-[1099px]:flex-none max-[1099px]:flex-col" data-testid="proveedores-panel">
+  <Panel etiqueta="Lista de proveedores" class="w-95 shrink-0 max-[1365px]:w-72 max-[1099px]:h-64 max-[1099px]:w-full" claseCuerpo="flex min-h-0 flex-col">
     <ListaProveedores lista={proveedores} {deudas} elegidoId={typeof abierto === 'number' ? abierto : null} hayNuevo={abierto === 'nuevo'} {cargando} />
-  {/snippet}
-  {#snippet panel()}
+  </Panel>
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col max-[1099px]:flex-none">
     {#if abierto === 'nuevo'}
       {#key 'nuevo'}
         <FichaProveedorPanel
@@ -131,10 +129,14 @@
           alArmarPedido={() => void armar(elegido.id)}
         />
       {/key}
-    {:else if typeof abierto === 'number' && !cargando}
-      <PanelVacio etiqueta="Proveedor" titulo="No encontramos ese proveedor" sub="Tocá uno de la lista para verlo acá." testid="proveedor-no-existe" />
     {:else}
-      <PanelVacio etiqueta="Proveedor" titulo="Tocá un proveedor para verlo acá" sub="Ahí ves sus datos, lo que le comprás y sus últimas compras." testid="proveedor-vacio" />
+      <Panel etiqueta="Proveedor" class="flex-1" claseCuerpo="flex items-center justify-center p-6">
+        {#if typeof abierto === 'number' && !cargando}
+          <EstadoVacio titulo="No encontramos ese proveedor" texto="Tocá uno de la lista para verlo acá." class="border-0" testid="proveedor-no-existe" />
+        {:else}
+          <EstadoVacio titulo="Tocá un proveedor para verlo acá" texto="Ahí ves sus datos, lo que le comprás y sus últimas compras." class="border-0" testid="proveedor-vacio" />
+        {/if}
+      </Panel>
     {/if}
-  {/snippet}
-</ListaConPanel>
+  </div>
+</div>

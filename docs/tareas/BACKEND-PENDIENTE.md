@@ -313,7 +313,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Diferencias con la lámina:** ARCA no dice «conectado» (no se consulta a ARCA para esto: informa certificado y facturas trabadas); el cajón se deduce de la impresora; «Internet» es si la PC tiene red.
 
 ## N9 · Pagos que se repiten (T-NUE-07)
-- **Backend hecho; falta conectar la pantalla** (Compras › Pagos, RF-43, propuesta 0077).
+**Conectado (T-CERO-06)** (Compras › Pagos): «Se repite» al anotar y aviso «Se anotó el de …» al marcar pagado.
 - **Ruta:** la agenda ya vive en `/api/pagos-pendientes` (el lienzo la llamaba de otra forma). Solo el Dueño, sin PIN.
 - **Alta:** `POST /api/pagos-pendientes` suma `"repite": "mensual" | null` (o sin el campo). Otro valor: 400 `datos_invalidos`. Repetir la clave cambiando `repite`: 409 `solicitud_repetida`. Las claves que empiezan con `repite:` están reservadas (400).
 - **Respuestas:** todo pago suma `"repite": "mensual" | null`.
@@ -321,7 +321,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Cortar la repetición:** anular el pendiente (`…/anular`).
 
 ## N17 · Deshacer un pago marcado pagado (T-NUE-08)
-- **Backend hecho; falta conectar la pantalla** (Compras › Pagos, RF-43, ADR 0091, propuesta 0078).
+**Conectado (T-CERO-06)** (Compras › Pagos): «Deshacer» en «Últimos pagados» y en «Pagos cerrados»; la confirmación aclara que la caja no se revierte.
 - **Ruta:** `POST /api/pagos-pendientes/{id}/reabrir` · cuerpo vacío o `{}`. Solo el Dueño, sin PIN, queda auditado.
 - **Respuesta:** 200 con el pago `PENDIENTE` que reemplaza al reabierto. **Tiene otro `id`**: `reabre_pago_id` es el anterior.
 - **Errores:** 400 `datos_invalidos`; 404 `no_existe`; 409 `pago_no_pagado` («Ese pago no está marcado como pagado.»), `pago_ya_reabierto` («Ese pago ya se volvió a pendiente.»), `compra_anulada` («Esa compra ya está anulada.»).
@@ -343,7 +343,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **`null` («Sin compras»):** el producto (o su grupo de precio) no tiene ninguna compra sin anular, o falta alguno de los dos costos. `0` es «Igual»; negativo, bajó.
 
 ## N14 · Uso del día de las funciones con IA (T-NUE-13)
-- **Backend hecho; falta conectar la pantalla** (Configuración › Asistente e IA; RF-41, RF-17, RF-56, RF-82). Solo lectura; mismos permisos que hoy (no está vedada al Cajero).
+- **Backend hecho; conectado en «Leer boleta» y «Subir lista» (T-CERO-06); falta la pantalla de Configuración › Asistente e IA** (RF-41, RF-17, RF-56, RF-82). Solo lectura; mismos permisos que hoy (no está vedada al Cajero).
 - **Contrato:** `GET /api/ia/estado` suma `"uso": {"boletas": {"usadas": 1, "tope": 30}, "listas": {"usadas": 0, "tope": 30}, "fondos": {"usadas": 0, "tope": 30}}`. Sin errores nuevos.
 - **Cuenta:** por día de Argentina, con las mismas tablas que aplican el tope (un pedido que falló en la IA cuenta; las boletas que lee el asistente también). Los topes salen de `config/ia.json`. `usadas` puede superar `tope` si se bajó el tope durante el día.
 - **Asistente:** su cupo no se repite acá; sigue en `GET /api/asistente/estado`.

@@ -1,28 +1,29 @@
 <script lang="ts">
-  // Compras cargadas (RF-65; T-DIS-06 carril B, lienzo Compras). Tarjetas: lo comprado en el mes (sumado en pantalla,
-  // 5.2), lo que se debe (enlace a la agenda) y lo que falta reponer (enlace a Reposición); columna «Pago» (lienzo 64be; el dato es pendiente del backend). Buscador de proveedor o factura en pantalla (5.4) y chips de período con «Otro rango» (Desde / Hasta, 5.5).
-  // La fila abre el detalle (#/compras/<id>).
+  // Compras cargadas (RF-65; lienzo Q-Compras). Tres tarjetas (comprado en el mes, lo que se debe y lo que falta reponer),
+  // un buscador de proveedor o factura, el período (con «Otro rango») y el proveedor, y la tabla. La fila abre el detalle
+  // (#/compras/<id>). Las anuladas se ven pero no suman.
   import { onMount } from 'svelte'
   import type { ClienteAgenda, PagoPendiente } from '../../lib/agendaApi'
   import { resumenPorPagar } from '../../lib/agendaVista'
   import type { ClienteReposicion } from '../../lib/reposicionApi'
-  import PieTotal from './PieTotal.svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import { errorOtroRango, fechaDiaMes, filtrarCompras, textoPagoCompra, PERIODOS_COMPRAS, rangoPeriodoCompras, resumenCompras, textoCompras, type PeriodoCompras } from '../../lib/comprasVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import { irA } from '../../stores/ruta.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import Chips from '../gestion/Chips.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
-  import TarjetaResumen from '../gestion/TarjetaResumen.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Estado from '../base/Estado.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
+  import TarjetaNumero from '../base/TarjetaNumero.svelte'
   import ComprasTabs from './ComprasTabs.svelte'
+  import PieTotal from './PieTotal.svelte'
   import { mensajeError } from './errores'
   import { hoyAR } from './fecha'
 
@@ -34,42 +35,50 @@
   }
   let { comprasApi, proveedores, agendaApi, reposicionApi }: Props = $props()
 
-  // Lienzo 64be: 90/1fr/180/170/120 (Fecha, Proveedor, Factura, Pago, Total).
-  const COLUMNAS = 'grid-cols-[5.625em_minmax(0,1fr)_11.25em_12.5em_7.5em]'
+  const COLUMNAS: readonly ColumnaTabla[] = [
+    { id: 'fecha', titulo: 'Fecha', ancho: 60 },
+    { id: 'proveedor', titulo: 'Proveedor' },
+    { id: 'factura', titulo: 'Factura', ancho: 170 },
+    { id: 'pago', titulo: 'Pago', ancho: 240 },
+    { id: 'total', titulo: 'Total', ancho: 100, derecha: true },
+  ]
 
   const hoy = hoyAR()
   let periodo = $state<PeriodoCompras>('este-mes')
+  let proveedorElegido = $state<number>(0)
   let desde = $state('')
   let hasta = $state('')
   let texto = $state('')
   let compras = $state<Compra[]>([])
-  /** Las compras de este mes; null = todavía no llegaron o no se pudieron cargar (las tarjetas muestran «—»). */
+  /** Las compras de este mes; null = todavía no llegaron o no se pudieron cargar (la tarjeta muestra «—»). */
   let delMes = $state<Compra[] | null>(null)
-  let delMesPasado = $state<Compra[] | null>(null)
   let pagos = $state<PagoPendiente[] | null>(null)
-  let reponer = $state<{ productos: number; proveedores: number } | null>(null)
+  let reponer = $state<number | null>(null)
   let cargando = $state(true)
   let error = $state<string | null>(null)
   let consulta = 0
 
   const nombre = (id: number): string => proveedores.find((p) => p.id === id)?.nombre ?? ''
-  const visibles = $derived(filtrarCompras(periodo === 'sin-pagar' ? compras.filter((c) => c.pago?.estado === 'PENDIENTE' && c.anulada !== true) : compras, texto, nombre))
+  const visibles = $derived(
+    filtrarCompras(
+      (periodo === 'sin-pagar' ? compras.filter((c) => c.pago?.estado === 'PENDIENTE' && c.anulada !== true) : compras).filter((c) => proveedorElegido === 0 || c.proveedorId === proveedorElegido),
+      texto,
+      nombre,
+    ),
+  )
   const suma = $derived(resumenCompras(visibles))
   const porPagar = $derived(pagos === null ? null : resumenPorPagar(pagos))
+  const vencidas = $derived(pagos === null ? 0 : pagos.filter((p) => p.situacion === 'VENCIDO').length)
   const mes = $derived(delMes === null ? null : resumenCompras(delMes))
   const errorRango = $derived(periodo === 'otro' ? errorOtroRango(desde, hasta) : null)
+  const filtrado = $derived(periodo !== 'este-mes' || texto.trim() !== '' || proveedorElegido !== 0)
 
-  /** Las tarjetas no dependen del período elegido; lo de este mes sale de la lista, que abre ahí. Si una falla muestra «—» y la lista sigue sirviendo. */
+  /** Las tarjetas no dependen del período elegido; lo de este mes sale de la lista, que abre ahí. Si una falla muestra «—». */
   async function cargarTarjetas(): Promise<void> {
     const sinFalla = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null)
-    const [mp, pg, r] = await Promise.all([
-      sinFalla(comprasApi.listar(rangoPeriodoCompras('mes-pasado', hoy))),
-      sinFalla(agendaApi.pagos({ estado: 'PENDIENTE', limite: 500 })),
-      sinFalla(reposicionApi.reposicion({ dias: 7 })),
-    ])
-    delMesPasado = mp
+    const [pg, r] = await Promise.all([sinFalla(agendaApi.pagos({ estado: 'PENDIENTE', limite: 500 })), sinFalla(reposicionApi.reposicion({ dias: 7 }))])
     pagos = pg
-    reponer = r === null ? null : { productos: r.grupos.reduce((n, g) => n + g.items.length, 0) + r.sinProveedor.length, proveedores: r.grupos.length }
+    reponer = r === null ? null : r.grupos.reduce((n, g) => n + g.items.length, 0) + r.sinProveedor.length
   }
 
   async function cargar(): Promise<void> {
@@ -96,107 +105,106 @@
     }
   }
 
-  function elegirPeriodo(p: PeriodoCompras): void {
-    periodo = p
-    void cargar()
-  }
-
   onMount(() => {
     void cargar()
     void cargarTarjetas()
   })
 </script>
 
-<CabeceraGestion titulo="Compras">
+<ComprasTabs activa="compras">
   {#snippet acciones()}
-    <!-- Las dos formas de cargar, a la vista desde la lista (antes «Con foto» aparecía recién adentro de «Cargar compra»). -->
-    <a class="boton-gestion" href={hrefGestion('compras', 'boleta')} data-testid="leer-boleta-desde-lista">Cargar con foto de la boleta</a>
-    <a class="boton-gestion-primario" href={hrefGestion('compras', 'nueva')}>+ Cargar compra</a>
+    <Boton tamano="encabezado" icono="imagen" href={hrefGestion('compras', 'boleta')} data-testid="leer-boleta-desde-lista">Leer una boleta</Boton>
+    <Boton variante="principal" tamano="encabezado" icono="mas" href={hrefGestion('compras', 'nueva')}>Cargar una compra</Boton>
   {/snippet}
-</CabeceraGestion>
-
-<ComprasTabs activa="compras" />
+</ComprasTabs>
 
 {#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+  <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} />
 {/if}
 
-<div class="grid shrink-0 grid-cols-3 gap-[0.75em]">
-  <TarjetaResumen
-    rotulo="Comprado este mes"
-    cifra={mes === null ? '—' : formatearPantalla(mes.totalCentavos)}
-    detalle={mes === null ? undefined : `${textoCompras(mes.cantidad)}${delMesPasado === null ? '' : ` · mes pasado ${formatearPantalla(resumenCompras(delMesPasado).totalCentavos)}`}`}
-    testid="resumen-comprado"
-  />
-  <TarjetaResumen
-    rotulo="Por pagar"
-    cifra={porPagar === null ? '—' : formatearPantalla(porPagar.totalCentavos)}
-    detalle={porPagar === null ? undefined : porPagar.texto}
-    tono={porPagar !== null && porPagar.vencidoCentavos > 0 ? 'aviso' : 'neutro'}
-    href={hrefGestion('compras', 'reposicion', 'agenda')}
-    testid="resumen-por-pagar"
-  />
-  <TarjetaResumen
-    rotulo="Para reponer"
-    cifra={reponer === null ? '—' : reponer.productos === 1 ? '1 producto' : `${reponer.productos} productos`}
-    detalle={reponer === null ? undefined : reponer.productos === 0 ? 'Según las ventas de 7 días' : `${reponer.proveedores === 1 ? 'De 1 proveedor' : `De ${reponer.proveedores} proveedores`} · ventas de 7 días`}
-    href={hrefGestion('compras', 'reposicion')}
-    testid="resumen-reponer"
-  />
+<div class="grid shrink-0 grid-cols-3 gap-3 text-texto max-[1099px]:grid-cols-1">
+  <TarjetaNumero rotulo="Comprado este mes" valor={mes === null ? '—' : formatearPantalla(mes.totalCentavos)} testid="resumen-comprado" />
+  <TarjetaNumero rotulo="Por pagar" valor={porPagar === null ? '—' : formatearPantalla(porPagar.totalCentavos)} testid="resumen-por-pagar">
+    {#if vencidas > 0}<Estado tono="error" texto={vencidas === 1 ? '1 vencida' : `${vencidas} vencidas`} />{/if}
+    {#snippet accion()}<Boton tamano="chico" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver pagos</Boton>{/snippet}
+  </TarjetaNumero>
+  <TarjetaNumero rotulo="Productos para reponer" valor={reponer === null ? '—' : String(reponer)} testid="resumen-reponer">
+    {#snippet accion()}<Boton tamano="chico" href={hrefGestion('compras', 'reposicion')}>Ver qué reponer</Boton>{/snippet}
+  </TarjetaNumero>
 </div>
 
-<div class="flex shrink-0 items-center gap-[0.75em]">
-  <Buscador bind:valor={texto} indicacion="Proveedor o número de factura" etiqueta="Buscar compras" testid="buscar-compras" />
-  <Chips opciones={PERIODOS_COMPRAS} elegido={periodo} onElegir={elegirPeriodo} etiqueta="Período" testid="periodo-compras" />
-</div>
-
-{#if periodo === 'otro'}
-  <div class="flex shrink-0 items-end gap-[0.875em]" data-testid="otro-rango">
-    <div class="flex w-[13em] flex-col">
-      <label class="etiqueta-campo" for="compras-desde">Desde</label>
-      <input id="compras-desde" class="campo-gestion" type="date" bind:value={desde} onchange={() => void cargar()} />
-    </div>
-    <div class="flex w-[13em] flex-col">
-      <label class="etiqueta-campo" for="compras-hasta">Hasta</label>
-      <input id="compras-hasta" class="campo-gestion" type="date" bind:value={hasta} onchange={() => void cargar()} />
-    </div>
-    {#if errorRango}<p class="m-0 pb-[0.75em] text-[0.9375em] font-semibold {desde === '' || hasta === '' ? 'text-tinta-2' : 'text-error'}" role="status" data-testid="otro-rango-error">{errorRango}</p>{/if}
+<section class="flex min-h-0 flex-1 flex-col gap-2.5 rounded-bloque border border-linea bg-superficie p-3 text-texto" aria-label="Lista de compras">
+  <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <Buscador class="min-w-56 flex-1" bind:value={texto} etiqueta="Buscar compras" placeholder="Buscar por proveedor o número de factura" data-testid="buscar-compras" />
+    <ListaElegir
+      class="w-40"
+      etiqueta="Período"
+      data-testid="periodo-compras"
+      bind:value={periodo}
+      opciones={PERIODOS_COMPRAS.map((p) => ({ id: p.id, nombre: p.texto }))}
+      onchange={() => void cargar()}
+    />
+    <ListaElegir
+      class="w-55"
+      etiqueta="Proveedor"
+      data-testid="filtro-proveedor-compras"
+      bind:value={proveedorElegido}
+      opciones={[{ id: 0, nombre: 'Todos los proveedores' }, ...proveedores.map((p) => ({ id: p.id, nombre: p.nombre }))]}
+    />
   </div>
-{/if}
 
-<TablaGestion
-  columnas={COLUMNAS}
-  encabezados={[{ texto: 'Fecha' }, { texto: 'Proveedor' }, { texto: 'Factura' }, { texto: 'Pago' }, { texto: 'Total', alinear: 'derecha' }]}
-  etiqueta="Compras"
-  testid="tabla-compras"
-  vacia={!cargando && !error && errorRango === null && visibles.length === 0}
->
-  {#each visibles as c (c.id)}
-    <FilaGestion columnas={COLUMNAS} testid="compra-fila" etiqueta="Compra de {nombre(c.proveedorId)}" onElegir={() => irA(hrefGestion('compras', c.id))}>
-      <span role="cell" class="celda-gestion text-tinta-2">{fechaDiaMes(c.fecha, hoy)}</span>
-      <span role="cell" class="celda-gestion font-semibold {c.anulada ? 'text-tinta-2 line-through' : ''}">{nombre(c.proveedorId)}</span>
-      <span role="cell" class="celda-gestion text-tinta-2">{c.numeroComprobante ?? '—'}</span>
-      {@const pago = textoPagoCompra(c.pago, hoy)}
-      <span role="cell" class="celda-gestion" data-testid="compra-pago">
-        {#if c.anulada}
-          <Insignia tono="neutra" texto="Anulada" />
-        {:else if pago.tono === 'vencida'}
-          <Insignia tono="aviso" texto={pago.texto} />
-        {:else if pago.tono === 'debe'}
-          <Insignia tono="neutra" texto={pago.texto} />
-        {:else}
-          <span class="text-tinta-2">{pago.texto}</span>
-        {/if}
-      </span>
-      <span role="cell" class="celda-gestion text-right font-extrabold {c.anulada ? 'text-tinta-2 line-through' : ''}">{formatearPantalla(c.totalCentavos)}</span>
-    </FilaGestion>
-  {/each}
-  {#snippet vacio()}
-    <EstadoVacio texto={texto.trim() ? 'Ninguna compra coincide con la búsqueda.' : periodo === 'sin-pagar' ? 'No le debés nada a nadie.' : 'No hay compras en este período.'} testid="compras-vacio" />
-  {/snippet}
-</TablaGestion>
+  {#if periodo === 'otro'}
+    <div class="flex shrink-0 flex-wrap items-end gap-2" data-testid="otro-rango">
+      <Campo class="w-44" rotulo="Desde" type="date" bind:value={desde} onchange={() => void cargar()} />
+      <Campo class="w-44" rotulo="Hasta" type="date" bind:value={hasta} onchange={() => void cargar()} />
+      {#if errorRango}<p class="m-0 pb-2 text-control font-semibold {desde === '' || hasta === '' ? 'text-tinta-suave' : 'text-error'}" role="status" data-testid="otro-rango-error">{errorRango}</p>{/if}
+    </div>
+  {/if}
 
-<!-- Con «Este mes» sin buscar, el total ya está en la tarjeta. -->
-{#if visibles.length > 0 && (periodo !== 'este-mes' || texto.trim() !== '')}
-  <PieTotal texto={textoCompras(suma.cantidad)} totalCentavos={suma.totalCentavos} testid="compras-pie" />
-{/if}
+  <Tabla
+    class="min-h-0 [&_table]:min-w-190 [&_tbody_tr]:h-10"
+    columnas={COLUMNAS}
+    filas={visibles}
+    clave={(c) => c.id}
+    etiqueta="Compras"
+    testid="tabla-compras"
+    testidFila={() => 'compra-fila'}
+    onElegir={(c) => irA(hrefGestion('compras', c.id))}
+  >
+    {#snippet celda(c, col)}
+      {#if col.id === 'fecha'}
+        {fechaDiaMes(c.fecha, hoy)}
+      {:else if col.id === 'proveedor'}
+        {nombre(c.proveedorId)}
+      {:else if col.id === 'factura'}
+        {c.numeroComprobante ?? 'sin factura'}
+      {:else if col.id === 'pago'}
+        {@const pago = textoPagoCompra(c.pago, hoy)}
+        <span data-testid="compra-pago">
+          {#if c.anulada}
+            <Estado tono="apagado" texto="Anulada" />
+          {:else if pago.tono === 'sin-dato'}
+            <span class="text-tinta-suave">—</span>
+          {:else}
+            <Estado tono={pago.tono === 'pagada' ? 'listo' : pago.tono === 'vencida' ? 'error' : 'atencion'} texto={pago.texto.replace(/^[✓!] /, '')} />
+          {/if}
+        </span>
+      {:else}
+        {formatearPantalla(c.totalCentavos)}
+      {/if}
+    {/snippet}
+    {#snippet vacio()}
+      {#if !cargando && !error && errorRango === null}
+        <EstadoVacio
+          titulo={texto.trim() ? 'Ninguna compra coincide con la búsqueda.' : periodo === 'sin-pagar' ? 'No le debés nada a nadie.' : 'No hay compras en este período.'}
+          testid="compras-vacio"
+        />
+      {/if}
+    {/snippet}
+  </Tabla>
+
+  <!-- Con «Este mes» sin filtrar, el total ya está en la tarjeta. -->
+  {#if visibles.length > 0 && filtrado}
+    <PieTotal texto={textoCompras(suma.cantidad)} totalCentavos={suma.totalCentavos} testid="compras-pie" />
+  {/if}
+</section>

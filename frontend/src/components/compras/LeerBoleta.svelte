@@ -1,14 +1,10 @@
 <script lang="ts">
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  // Subpantalla «Compras › Leer boleta» (RF-72, RF-41, CU-03; dibujos Almacén ComprasLeerBoleta, BoletaSubir,
-  // BoletaLista, BoletaLeyendo y BoletaError*). Elegís el proveedor y la foto; «Leer boleta» manda la foto a Google
-  // (una sola vez: cada lectura cuenta para el tope diario) y la boleta queda en el store, que es dueño del pedido.
-  // Al leer pasa a la revisión (tanda 2: `RevisionBoleta`, «Elegir producto» y «Editar línea») y «Guardar compra»
-  // confirma (tanda 3): un solo pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su
-  // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
-  // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
+  // «Leer una boleta con IA» (RF-72, RF-41, CU-03; láminas Q-Boleta-subir, Q-Boleta-leyendo y Q-Boleta-revisar). Elegís
+  // la foto y el proveedor; «Leer la boleta» la manda a Google (una sola vez: cada lectura cuenta para el tope diario) y
+  // la boleta queda en el store, que es dueño del pedido. Al leer pasa a la revisión (`RevisionBoleta`, «Elegir
+  // producto» y «Editar línea») y «Guardar compra» confirma: un solo pedido en vuelo, con la clave de la lectura en
+  // todo reintento, y cada respuesta tiene su aviso. Lo que devuelve la IA es texto (RN-24): nunca HTML.
   import type { ClienteReposicion } from '../../lib/reposicionApi'
-  import ComoCargarla from './ComoCargarla.svelte'
   import { onMount, untrack } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
@@ -23,16 +19,19 @@
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
+  import { estadoUsoIA, motivoSinLectura, type UsoIA } from '../../lib/usoIA'
   import {
     abrirLectura,
     boletaEnCurso,
     cambiarImpuestosDeBoleta,
+    cancelarLectura,
     cerrarAvisoGuardar,
     confirmarBoleta,
     consumirGuardada,
     descartarBoleta,
     elegirProductoBoleta,
     errorDeFotoLocal,
+    inicioDeLectura,
     leerBoleta,
     limpiarErrorDeLectura,
     listoBoleta,
@@ -42,14 +41,20 @@
   import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
+  import Aviso, { type TipoAviso } from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import ModalWebcam from '../productos/ModalWebcam.svelte'
+  import ComprasTabs from './ComprasTabs.svelte'
+  import EsperaLectura from './EsperaLectura.svelte'
   import ModalEditarLineaBoleta from './ModalEditarLineaBoleta.svelte'
   import ModalBoletaRepetida from './ModalBoletaRepetida.svelte'
   import ModalElegirProducto from './ModalElegirProducto.svelte'
   import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
+  import PanelArchivo from './PanelArchivo.svelte'
   import RevisionBoleta from './RevisionBoleta.svelte'
 
   interface Props {
@@ -78,10 +83,13 @@
   let entrada = $state<HTMLInputElement>()
   let cargaFoto = 0
   let webcamAbierta = $state(false)
+  let usoIA = $state<UsoIA | null>(null)
 
   const b = boletaEnCurso
   const clase = $derived(b.error === null ? null : claseErrorLectura(b.error.codigo))
-  const bloqueado = $derived(clase?.bloquea === true)
+  // Lo que ya se sabe antes de leer (IA apagada, sin clave, tope del día) se avisa en lugar del recuadro.
+  const previo = $derived(usoIA === null ? null : motivoSinLectura(usoIA, 'boletas'))
+  const bloqueado = $derived(previo !== null || clase?.bloquea === true)
   const puedeLeer = $derived(b.proveedorId !== null && b.foto !== null && !b.leyendo && !bloqueado)
 
   const aviso = $derived(b.avisoGuardar)
@@ -89,12 +97,27 @@
   /** Lo que la franja de impuestos todavía no aplicó o no entiende. */
   let bloqueoImpuestos = $state<string | null>(null)
   const guardarBloqueado = $derived(aviso !== null && (aviso.tipo === 'vencida' || aviso.tipo === 'ya_cargada' || aviso.tipo === 'distinta'))
-  const modalAbierto = $derived((aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida')))
+  const modalAbierto = $derived(aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida'))
   const nombreProveedor = $derived(proveedores.find((p) => p.id === b.estado?.proveedorId)?.nombre ?? '')
+
+  function tipoAviso(codigo: string): TipoAviso {
+    if (codigo === 'ia_desactivada' || codigo === 'ia_sin_clave') return 'apagado'
+    if (codigo === 'tope_lecturas') return 'atencion'
+    if (codigo === 'ia_no_disponible' || codigo === 'sin_conexion') return 'sin-internet'
+    return 'error'
+  }
+
+  function cargarUso(): void {
+    void estadoUsoIA(api).then(
+      (u) => (usoIA = u),
+      () => (usoIA = null), // sin el estado se sigue igual: el backend avisa al leer
+    )
+  }
 
   onMount(() => {
     // El bloqueo de un tope o de una IA apagada dura «hasta salir de la pantalla».
     limpiarErrorDeLectura()
+    cargarUso()
   })
 
   // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.
@@ -119,7 +142,7 @@
     ponerFoto(f, f.name)
   }
 
-  // Misma ruta para «Subir foto» y «Sacar con la webcam»: valida tipo y tamaño y arma la vista previa con `data:`.
+  // Misma ruta para «Elegir un archivo», arrastrar y «Sacar con la cámara»: valida y arma la vista previa con `data:`.
   function ponerFoto(f: Blob, nombre: string): void {
     const falla = validarFotoLocal(f)
     if (falla !== null) {
@@ -139,6 +162,12 @@
     lector.readAsDataURL(f)
   }
 
+  function soltar(ev: DragEvent): void {
+    ev.preventDefault()
+    const f = ev.dataTransfer?.files[0]
+    if (f !== undefined && !bloqueado) ponerFoto(f, f.name)
+  }
+
   function desdeWebcam(foto: Blob): void {
     webcamAbierta = false
     ponerFoto(foto, 'boleta.jpg')
@@ -147,10 +176,6 @@
   function webcamASelector(): void {
     webcamAbierta = false
     entrada?.click()
-  }
-
-  function elegirProveedor(v: string): void {
-    b.proveedorId = v === '' ? null : Number(v)
   }
 
   export function elegirProductoAbierto(): boolean {
@@ -185,10 +210,16 @@
   /** Lee la boleta y, si el proveedor pasa los precios sin impuestos, los suma desde lo leído (el precio leído es el del proveedor). */
   async function leer(): Promise<void> {
     await leerBoleta(boletaApi)
+    cargarUso()
     const e = b.estado
     if (!puedeSumar || e === null) return
     const imp = impuestosDe(e.proveedorId ?? b.proveedorId)
     if (imp.modo === 'SUMAR') await cambiarImpuestosDeBoleta(imp, costoApi, comprasApi)
+  }
+
+  function cancelarYCargarAMano(): void {
+    cancelarLectura()
+    irA(hrefGestion('compras', 'nueva'))
   }
 
   function cambioProveedor(id: number | null): void {
@@ -207,7 +238,7 @@
     return null
   }
 
-  // «Leer otra» tira la revisión entera (y la lectura del día ya se gastó): se confirma.
+  // «Descartar» tira la revisión entera (y la lectura del día ya se gastó): se confirma.
   let confirmandoOtra = $state(false)
 
   function leerOtra(): void {
@@ -217,141 +248,161 @@
     eligiendo = null
     descartarBoleta()
     b.proveedorId = proveedor
+    cargarUso()
   }
 </script>
 
-<CabeceraGestion titulo={b.estado !== null ? 'Revisar boleta' : 'Leer boleta'}>
+<ComprasTabs activa="compras">
   {#snippet acciones()}
-    {#if b.estado === null && !b.leyendo}<ComoCargarla activa="boleta" />{/if}
-    <a class="boton-gestion" href={hrefGestion('compras')} data-testid="cancelar-boleta">Cancelar</a>
-    {#if b.estado !== null}
-      <button type="button" class="boton-gestion" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Leer otra</button>
-      <button
-        type="button"
-        class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
-        data-testid="guardar-boleta"
-        disabled={b.guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
-        title={bloqueoImpuestos ?? undefined}
-        onclick={() => void confirmarBoleta(boletaApi, undefined, recordar)}
-        >{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</button
-      >
-    {:else}
-      <button
-        type="button"
-        class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
-        data-testid="leer-boleta"
-        disabled={!puedeLeer}
-        onclick={() => void leer()}>{b.leyendo ? 'Leyendo…' : 'Leer boleta'}</button
-      >
-    {/if}
+    <Boton tamano="encabezado" href={hrefGestion('compras')} data-testid="cancelar-boleta">Volver a la lista</Boton>
   {/snippet}
-</CabeceraGestion>
+</ComprasTabs>
 
-{#if b.error !== null && clase !== null && !b.leyendo}
-  <AvisoGestion tono={clase.tono} texto={b.error.mensaje} testid="boleta-aviso" onCerrar={bloqueado ? undefined : () => (b.error = null)}>
-    {#snippet accion()}
-      {@const cargada = b.error?.compraId}
-      {#if cargada !== undefined}
-        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra-cargada" href={hrefGestion('compras', cargada)}>Ver compra</a>
-      {/if}
-      {#if clase.cargarAMano}
-        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-cargar-a-mano" href={hrefGestion('compras', 'nueva')}>Cargar a mano</a>
-      {/if}
-    {/snippet}
-  </AvisoGestion>
-{/if}
+{#snippet avisoLectura()}
+  {@const cargada = b.error?.compraId}
+  {@const codigo = b.error?.codigo ?? previo?.codigo ?? ''}
+  <div data-testid="boleta-aviso" data-tono={clase?.tono ?? 'aviso'} class="w-full">
+    <Aviso
+      tipo={tipoAviso(codigo)}
+      titulo={b.error === null ? previo?.titulo : undefined}
+      texto={b.error === null ? previo?.texto : undefined}
+      onCerrar={b.error !== null && !bloqueado ? () => (b.error = null) : undefined}
+      accion={(clase?.cargarAMano ?? previo !== null) ? { texto: 'Cargar a mano', href: hrefGestion('compras', 'nueva'), testid: 'boleta-cargar-a-mano' } : undefined}
+    >
+      {#if b.error !== null}<b>{b.error.mensaje}</b>{/if}
+      {#snippet acciones()}
+        {#if cargada !== undefined}
+          <Boton tamano="chico" data-testid="boleta-ver-compra-cargada" href={hrefGestion('compras', cargada)}>Ver compra</Boton>
+        {/if}
+      {/snippet}
+    </Aviso>
+  </div>
+{/snippet}
 
-{#if aviso !== null && b.estado !== null && !b.leyendo}
-  {#if aviso.tipo === 'vencida'}
-    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
-      {#snippet accion()}
-        <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-leer-de-nuevo" onclick={leerOtra}>Leer de nuevo</button>
-      {/snippet}
-    </AvisoGestion>
-  {:else if aviso.tipo === 'ya_cargada'}
-    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
-      {#snippet accion()}
-        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ir-a-compras" href={hrefGestion('compras')}>Ir a Compras</a>
-      {/snippet}
-    </AvisoGestion>
-  {:else if aviso.tipo === 'distinta'}
-    {@const compraId = aviso.compraId}
-    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar">
-      {#snippet accion()}
-        <a class="boton-fila border-current bg-superficie font-bold text-current" data-testid="boleta-ver-compra-guardada" href={hrefGestion('compras', compraId)}>Ver compra</a>
-      {/snippet}
-    </AvisoGestion>
-  {:else if aviso.tipo === 'error'}
-    <AvisoGestion tono="error" texto={aviso.mensaje} testid="boleta-aviso-guardar" onCerrar={cerrarAvisoGuardar} />
+{#snippet avisoGuardar()}
+  {#if aviso !== null}
+    {#if aviso.tipo === 'vencida'}
+      <Aviso tipo="error" testid="boleta-aviso-guardar" titulo={aviso.mensaje} accion={{ texto: 'Leer de nuevo', onclick: leerOtra, testid: 'boleta-leer-de-nuevo' }} />
+    {:else if aviso.tipo === 'ya_cargada'}
+      <Aviso tipo="error" testid="boleta-aviso-guardar" titulo={aviso.mensaje} accion={{ texto: 'Ir a Compras', href: hrefGestion('compras'), testid: 'boleta-ir-a-compras' }} />
+    {:else if aviso.tipo === 'distinta'}
+      <Aviso tipo="error" testid="boleta-aviso-guardar" titulo={aviso.mensaje} accion={{ texto: 'Ver compra', href: hrefGestion('compras', aviso.compraId), testid: 'boleta-ver-compra-guardada' }} />
+    {:else if aviso.tipo === 'error'}
+      <Aviso tipo="error" testid="boleta-aviso-guardar" titulo={aviso.mensaje} onCerrar={cerrarAvisoGuardar} />
+    {/if}
   {/if}
-{/if}
+{/snippet}
 
-{#if b.leyendo}
-  <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie leading-[normal]" role="status" data-testid="boleta-leyendo">
-    <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-info-fondo font-black text-foco"><span class="text-[1.75em] leading-none">…</span></span>
-    <div class="text-[1.5em] font-bold">Leyendo la boleta…</div>
-    <div class="text-tinta-suave">Puede tardar 45 segundos.</div>
-  </div>
-{:else if b.estado !== null && b.lectura !== null}
-  <div inert={editando !== null || eligiendo !== null || modalAbierto} class="contents">
-    <RevisionBoleta
-      estado={b.estado}
-      {proveedores}
-      {reposicionApi}
-      fallaPedido={b.fallaPedido}
-      descartadas={b.lectura.descartadas}
-      yaCargada={b.lectura.yaCargada}
-      lecturasRestantes={b.lectura.lecturasRestantesHoy}
-      venceEn={b.venceEn}
-      alElegir={(i) => (eligiendo = i)}
-      alEditar={abrirEditar}
-      alReintentar={(i) => void reintentarRevision(i, comprasApi)}
-      {puedeSumar}
-      calculo={b.calculo}
-      alAplicarImpuestos={(i) => void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)}
-      bind:bloqueoImpuestos
-      alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
-      alCambiarProveedor={cambioProveedor}
-    />
-  </div>
-{:else}
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex w-[22.5em] shrink-0 flex-col gap-[0.875em] rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]">
-      <div class="flex min-w-0 flex-col">
-        <label class="etiqueta-campo" for="boleta-proveedor">Proveedor</label>
-        <Desplegable id="boleta-proveedor" valor={b.proveedorId === null ? '' : String(b.proveedorId)} onchange={elegirProveedor}>
-          <option value="">Elegí uno</option>
-          {#each proveedores as p (p.id)}
-            <option value={String(p.id)}>{p.nombre}</option>
-          {/each}
-        </Desplegable>
-      </div>
-      <div class="flex flex-col">
-        <span class="etiqueta-campo">Foto de la boleta</span>
-        <div class="flex flex-col gap-[0.5em]">
-          <button type="button" class="boton-gestion w-full" data-testid="boleta-subir-foto" onclick={() => entrada?.click()}>Subir foto</button>
-          <button type="button" class="boton-gestion w-full" data-testid="boleta-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la webcam</button>
-        </div>
-        <input bind:this={entrada} type="file" class="hidden" accept="image/jpeg,image/png" tabindex="-1" aria-label="Foto de la boleta" data-testid="boleta-foto-input" onchange={elegirArchivo} />
-      </div>
-      <div class="text-[0.875em] leading-[normal] text-tinta-2">Leer boleta manda la foto a Google.</div>
+{#snippet accionesRevision()}
+  <Boton tamano="encabezado" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Descartar</Boton>
+  {#if b.estado !== null}
+    <Boton
+      variante="principal"
+      tamano="encabezado"
+      icono="listo"
+      data-testid="guardar-boleta"
+      disabled={b.guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
+      title={bloqueoImpuestos ?? undefined}
+      onclick={() => void confirmarBoleta(boletaApi, undefined, recordar)}>{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</Boton
+    >
+  {/if}
+{/snippet}
+
+<input bind:this={entrada} type="file" class="hidden" accept="image/jpeg,image/png" tabindex="-1" aria-label="Foto de la boleta" data-testid="boleta-foto-input" onchange={elegirArchivo} />
+
+<div class="flex min-h-0 flex-1 gap-3">
+  {#if b.leyendo}
+    <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} class="w-115 max-[1279px]:w-72" />
+    <Panel titulo="Leer una boleta con IA" class="flex-1">
+      <EsperaLectura titulo="Leyendo la boleta…" texto="Puede tardar hasta un minuto. Podés seguir usando el sistema: queda acá cuando vuelvas." desde={inicioDeLectura()} testid="boleta-leyendo">
+        <Boton tamano="encabezado" data-testid="boleta-cancelar-lectura" onclick={cancelarYCargarAMano}>Cancelar y cargar a mano</Boton>
+      </EsperaLectura>
+    </Panel>
+  {:else if b.estado !== null && b.lectura !== null}
+    <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} detalle={b.foto === null ? 'La foto no está en esta pantalla.' : undefined} />
+    <div inert={editando !== null || eligiendo !== null || modalAbierto} class="contents">
+      <RevisionBoleta
+        estado={b.estado}
+        {proveedores}
+        {reposicionApi}
+        fallaPedido={b.fallaPedido}
+        descartadas={b.lectura.descartadas}
+        yaCargada={b.lectura.yaCargada}
+        lecturasRestantes={b.lectura.lecturasRestantesHoy}
+        venceEn={b.venceEn}
+        acciones={accionesRevision}
+        avisos={avisoGuardar}
+        alElegir={(i) => (eligiendo = i)}
+        alEditar={abrirEditar}
+        alReintentar={(i) => void reintentarRevision(i, comprasApi)}
+        {puedeSumar}
+        calculo={b.calculo}
+        alAplicarImpuestos={(i) => void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)}
+        bind:bloqueoImpuestos
+        alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
+        alCambiarProveedor={cambioProveedor}
+      />
     </div>
-    <div class="flex min-w-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie p-[1.25em]">
-      {#if b.foto !== null}
-        <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[0.75em] bg-borde">
-          <img class="size-full object-contain" src={b.foto.vista} alt="Foto de la boleta" data-testid="boleta-foto-vista" />
+  {:else}
+    <Panel titulo="Leer una boleta con IA" class="flex-1">
+      {#if b.error !== null || previo !== null}{@render avisoLectura()}{/if}
+      {#if (previo !== null || clase?.bloquea === true) && b.foto === null}
+        <div class="flex min-h-0 flex-1 items-center justify-center text-center text-control text-tinta-suave">Mientras tanto podés cargar la compra a mano.</div>
+      {:else if b.foto === null}
+        <div
+          class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2.5 rounded-bloque border-2 border-dashed border-borde-control p-3 text-center"
+          role="group"
+          aria-label="Foto de la boleta"
+          data-testid="boleta-sin-foto"
+          ondragover={(ev) => ev.preventDefault()}
+          ondrop={soltar}
+        >
+          <Icono nombre="imagen" tamano={40} class="text-tinta-suave" />
+          <b class="text-panel">Arrastrá la foto de la boleta</b>
+          <span class="text-control text-tinta-suave">JPG o PNG. Que se lean bien los renglones y el total.</span>
+          <div class="flex flex-wrap justify-center gap-2">
+            <Boton variante="principal" data-testid="boleta-subir-foto" onclick={() => entrada?.click()}>Elegir un archivo</Boton>
+            <Boton data-testid="boleta-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la cámara</Boton>
+          </div>
         </div>
       {:else}
-        <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.75em] bg-fondo leading-[normal]" data-testid="boleta-sin-foto-marco">
-          <svg class="size-[1.75em] text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-8 8" />
-          </svg>
-          <span class="text-[1.125em] text-tinta-2" data-testid="boleta-sin-foto">Sin foto</span>
+        <div
+          class="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-bloque border border-linea bg-fondo"
+          role="group"
+          aria-label="Foto elegida"
+          ondragover={(ev) => ev.preventDefault()}
+          ondrop={soltar}
+        >
+          <img class="size-full object-contain" src={b.foto.vista} alt="Foto de la boleta" data-testid="boleta-foto-vista" />
+        </div>
+        <div class="flex shrink-0 flex-wrap items-end gap-2">
+          <ListaElegir
+            id="boleta-proveedor"
+            rotulo="Proveedor"
+            class="w-80"
+            value={b.proveedorId === null ? '' : String(b.proveedorId)}
+            opciones={[{ id: '', nombre: 'Elegí uno' }, ...proveedores.map((p) => ({ id: String(p.id), nombre: p.nombre }))]}
+            onchange={(v) => (b.proveedorId = v === '' ? null : Number(v))}
+          />
+          <span class="flex-1"></span>
+          <Boton data-testid="boleta-subir-foto" onclick={() => entrada?.click()}>Cambiar la foto</Boton>
+          <Boton data-testid="boleta-webcam" onclick={() => (webcamAbierta = true)}>Sacar con la cámara</Boton>
+          <Boton variante="principal" data-testid="leer-boleta" disabled={!puedeLeer} onclick={() => void leer()}>Leer la boleta</Boton>
         </div>
       {/if}
-    </div>
-  </div>
-{/if}
+    </Panel>
+    <Panel titulo="Lecturas" class="w-115 shrink-0 max-[1279px]:w-72">
+      {#if usoIA?.boletas}
+        <div class="rounded-control border border-linea text-control">
+          <div class="flex h-7.5 items-center justify-between gap-2 px-2.5" data-testid="boleta-lecturas-hoy">
+            <span>Lecturas de hoy</span><b>{usoIA.boletas.usadas} de {usoIA.boletas.tope}</b>
+          </div>
+        </div>
+      {/if}
+      <Aviso tipo="info" titulo="La foto se manda a Gemini para leerla." texto="Solo cuando tocás «Leer la boleta»." />
+    </Panel>
+  {/if}
+</div>
 
 {#if b.estado !== null && editando !== null}
   {@const l = b.estado.lineas[editando.i]}
@@ -378,7 +429,7 @@
     leido={l.leida.descripcion}
     codigo={l.leida.codigo}
     candidatos={l.leida.candidatos}
-    proveedores={proveedores}
+    {proveedores}
     {categorias}
     {productosApi}
     {eanApi}
@@ -411,11 +462,11 @@
 {/if}
 
 {#if confirmandoOtra}
-  <MarcoModal titulo="¿Leer otra boleta?" onCerrar={() => (confirmandoOtra = false)} tamano="h-auto max-w-[35em]" ariaCerrar="Volver a la revisión" testid="leer-otra-confirmar">
-    <p class="m-0 text-[1.0625em]">Se pierde lo que revisaste de esta boleta y no se guarda como compra. Leer otra usa una lectura más del día.</p>
+  <Ventana titulo="¿Descartar esta lectura?" onCerrar={() => (confirmandoOtra = false)} ariaCerrar="Volver a la revisión" testid="leer-otra-confirmar">
+    <p class="m-0 text-control">Se pierde lo que revisaste de esta boleta y no se guarda como compra. Leer otra usa una lectura más del día.</p>
     {#snippet pie()}
-      <button type="button" class="boton-secundario boton-60" data-foco-inicial onclick={() => (confirmandoOtra = false)}>Volver</button>
-      <button type="button" class="boton-primario boton-18" data-testid="leer-otra-aceptar" onclick={leerOtra}>Leer otra</button>
+      <Boton data-foco-inicial onclick={() => (confirmandoOtra = false)}>Volver</Boton>
+      <Boton variante="peligro-lleno" data-testid="leer-otra-aceptar" onclick={leerOtra}>Descartar</Boton>
     {/snippet}
-  </MarcoModal>
+  </Ventana>
 {/if}

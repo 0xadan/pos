@@ -226,9 +226,9 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
   })
 
-  // RF-65 RF-66 (lienzo Compras, bocetos CompraDetalle y Proveedores): tarjetas del mes, chips de período, buscador,
+  // RF-65 RF-66 (lienzo Compras, bocetos CompraDetalle y Proveedores): tarjetas del mes, lista de período, buscador,
   // detalle con miga y Esc, proveedores con modal.
-  test('compras: tarjetas del mes, períodos, buscador, detalle y proveedores en modal', async ({ page }) => {
+  test('compras: tarjetas del mes, períodos, buscador, detalle y ficha del proveedor', async ({ page }) => {
     await abrirEmparejada(page)
     const prov = `Lácteos Diseño ${SUF}`
     const r = await page.request.post('/api/proveedores', {
@@ -240,14 +240,14 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await page.goto(`/${RUTA_GESTION.compras}`)
     await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
     await expect(page.getByTestId('resumen-comprado')).toContainText('Comprado este mes')
-    await expect(page.getByTestId('resumen-compras')).toContainText('Compras del mes')
-    await expect(page.getByTestId('periodo-compras-este-mes')).toHaveAttribute('aria-checked', 'true')
-    // La columna «Pago» dice cómo quedó cada compra (RF-65, RF-43): las cargadas sin deuda, «✓ Pagada».
-    await expect(page.getByTestId('compra-pago').first()).toHaveText(/Pagada|Se debe|Vencida|—/)
+    await expect(page.getByTestId('resumen-por-pagar')).toContainText('Por pagar')
+    await expect(page.getByTestId('periodo-compras')).toHaveValue('este-mes')
+    // La columna «Pago» dice cómo quedó cada compra (RF-65, RF-43): las cargadas sin deuda, «Pagada».
+    await expect(page.getByTestId('compra-pago').first()).toHaveText(/Pagada|Queda a pagar|Vencida|—/)
 
-    await page.getByTestId('periodo-compras-otro').click()
+    await page.getByTestId('periodo-compras').selectOption('otro')
     await expect(page.getByLabel('Desde')).toBeVisible()
-    await page.getByTestId('periodo-compras-todo').click()
+    await page.getByTestId('periodo-compras').selectOption('todo')
     await expect(page.getByTestId('otro-rango')).toHaveCount(0)
     await page.getByLabel('Buscar compras').fill(`no existe ${SUF}`)
     await expect(page.getByTestId('compra-fila')).toHaveCount(0)
@@ -262,7 +262,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const panel = page.getByTestId('ficha-proveedor')
     await expect(panel.getByLabel('Nombre')).toHaveValue(prov)
     await expect(page.getByTestId('ultimas-compras')).toBeVisible()
-    await panel.getByLabel('Días de visita').fill('martes')
+    await panel.getByLabel('Visita').fill('martes')
     await panel.getByTestId('proveedor-guardar').click()
     await expect(tarjeta).toContainText('martes')
   })

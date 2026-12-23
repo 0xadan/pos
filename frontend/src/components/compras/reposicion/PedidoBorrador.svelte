@@ -1,40 +1,25 @@
 <script lang="ts">
-  // Borrador de pedido a un proveedor (RF-90, HU-14; T-PC6-02, dibujos PedidoBorrador y PedidoBorradorCostos).
-  // Se edita en pantalla y se guarda solo (400 ms después del último cambio, un guardado a la vez; lib/guardadoBorrador).
-  // Cantidades con enteros: lo tecleado pasa a milésimas sin float y lo inválido no se guarda. El backend calcula el
-  // texto, el enlace y los costos; acá solo se muestran.
+  // Borrador de pedido a un proveedor (lámina Q-Pedido-borrador; RF-90, HU-14). Se edita en pantalla y se guarda solo
+  // (400 ms después del último cambio, un guardado a la vez; lib/guardadoBorrador). La cantidad va en packs cuando entra
+  // justo; lo tecleado pasa a milésimas sin float y lo inválido no se guarda. El backend arma el texto y el enlace; a la
+  // derecha, «Así le llega», desde donde se copia o se envía. Enviado no se edita.
   import { onDestroy, untrack } from 'svelte'
-  import { crearAudioWeb } from '../../../lib/audio'
   import { ErrorApi } from '../../../lib/api'
-  import { formatearPantalla } from '../../../lib/dinero'
-  import { hrefGestion } from '../../../lib/gestion'
+  import { crearAudioWeb } from '../../../lib/audio'
+  import { formatearPantalla, importeLinea } from '../../../lib/dinero'
   import type { ClienteProductos, Producto } from '../../../lib/productosApi'
   import type { ClienteReposicion, CuerpoPedido, ItemPedido, Pedido } from '../../../lib/reposicionApi'
   import { crearGuardado, type EstadoGuardado } from '../../../lib/guardadoBorrador'
-  import {
-    accionError,
-    cuerpoDesdePedido,
-    milesimasDeTexto,
-    packDeTexto,
-    puedeRestar,
-    puedeSumar,
-    restarPack,
-    sumarPack,
-    textoBultos,
-    textoCantidad,
-    textoCantidadCampo,
-    textoPack,
-  } from '../../../lib/reposicionVista'
-  import { irA } from '../../../stores/ruta.svelte'
-  import MenuMas from '../../gestion/MenuMas.svelte'
-  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
-  import Buscador from '../../gestion/Buscador.svelte'
-  import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
-  import Insignia from '../../gestion/Insignia.svelte'
-  import TablaGestion from '../../gestion/TablaGestion.svelte'
+  import { accionError, cuerpoDesdePedido, milesimasDeTexto, packDeTexto, puedeRestar, puedeSumar, restarPack, sumarPack, textoCantidad, TOPE_CANTIDAD_MILESIMAS } from '../../../lib/reposicionVista'
+  import Aviso from '../../base/Aviso.svelte'
+  import Boton from '../../base/Boton.svelte'
+  import Casilla from '../../base/Casilla.svelte'
+  import Estado from '../../base/Estado.svelte'
+  import Panel from '../../base/Panel.svelte'
   import { mensajeError } from '../errores'
+  import BuscarProducto from './BuscarProducto.svelte'
   import ModalDescartarPedido from './ModalDescartarPedido.svelte'
-  import ModalEnviarPedido from './ModalEnviarPedido.svelte'
+  import { cantidadEnPacks } from './packs'
 
   interface Props {
     pedido: Pedido
@@ -44,30 +29,41 @@
     alEnviado: (p: Pedido) => void
     /** 409 `pedido_ya_enviado` / `pedido_no_editable`: la pantalla recarga y muestra el enviado con este aviso. */
     alYaEnviado: (mensaje: string) => void
+    /** Cambió algo que la lista muestra (productos, o se descartó: `null`). */
+    alCambiar?: () => void
+    alDescartado?: () => void
   }
-  let { pedido: inicial, reposicionApi, productosApi, alEnviado, alYaEnviado }: Props = $props()
+  let { pedido: inicial, reposicionApi, productosApi, alEnviado, alYaEnviado, alCambiar, alDescartado }: Props = $props()
 
   const audio = crearAudioWeb()
   let p = $state<Pedido>(untrack(() => structuredClone($state.snapshot(inicial))))
   let estadoGuardado = $state<EstadoGuardado>('guardado')
   let error = $state<string | null>(null)
-  let modal = $state<'enviar' | 'descartar' | null>(null)
+  let modal = $state<'descartar' | null>(null)
   let ocupado = $state(false)
-  let texto = $state('')
-  let campoBusqueda = $state<HTMLInputElement>()
-  let errorBusqueda = $state(false)
+  let copiado = $state(false)
+  let buscador = $state<ReturnType<typeof BuscarProducto>>()
+  let elegidoId = $state<number | null>(null)
   let aviso = $state<string | null>(null)
-  let resultados = $state<Producto[]>([])
   let resaltado = $state<number | null>(null)
   let textos = $state<Record<string, string>>({})
   let invalidos = $state<Record<string, boolean>>({})
+  /** Si el campo se está escribiendo en packs: se decide al empezar, no cambia mientras se teclea. */
+  const enPacksAlEmpezar: Record<string, boolean> = {}
   let timerResalte: ReturnType<typeof setTimeout> | null = null
-  let busquedaN = 0
+  let timerCopiado: ReturnType<typeof setTimeout> | null = null
 
-  const costos = $derived(p.incluyeCostos)
-  const COLUMNAS = $derived(
-    costos ? 'grid-cols-[minmax(0,1fr)_5.625em_13.875em_10.625em_7.5em_2.75em]' : 'grid-cols-[minmax(0,1fr)_5.625em_13.875em_10.625em_2.75em]',
-  )
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.75rem_4rem_5.75rem_5.5rem_1.75rem]'
+  const elegido = $derived(p.items.some((i) => i.productoId === elegidoId) ? elegidoId : (p.items[0]?.productoId ?? null))
+  const packDe = (i: ItemPedido): number => (i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack)
+  const estimadoDe = (i: ItemPedido): number | null => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? null : importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas))
+  /** El total del backend si el pedido lleva costos; si no, la suma de lo que se ve. */
+  const total = $derived(p.totalCostoEstimadoCentavos ?? p.items.reduce((s, i) => s + (estimadoDe(i) ?? 0), 0))
+  const bultos = $derived.by(() => {
+    if (!p.items.every((i) => cantidadEnPacks(i.cantidadMilesimas, packDe(i), i.tipo).enPacks)) return p.items.length === 1 ? '1 producto' : `${p.items.length} productos`
+    const n = p.items.reduce((s, i) => s + i.cantidadMilesimas / (packDe(i) * 1000), 0)
+    return n === 1 ? '1 bulto' : `${n} bultos`
+  })
 
   function manejarError(e: unknown): void {
     if (e instanceof ErrorApi && accionError(e.codigo) === 'recargar_enviado') {
@@ -86,6 +82,7 @@
       p.urlWhatsapp = r.urlWhatsapp
       p.totalCostoEstimadoCentavos = r.totalCostoEstimadoCentavos
       p.updatedAt = r.updatedAt
+      alCambiar?.()
       for (const i of p.items) {
         const s = r.items.find((x) => x.productoId === i.productoId)
         if (s) {
@@ -131,9 +128,12 @@
 
   function escribirCantidad(i: ItemPedido, v: string): void {
     const k = clave(i, 'c')
+    const enPacks = textos[k] === undefined ? cantidadEnPacks(i.cantidadMilesimas, packDe(i), i.tipo).enPacks : enPacksAlEmpezar[k] === true
+    enPacksAlEmpezar[k] = enPacks
     textos[k] = v
-    const mil = milesimasDeTexto(v, i.tipo)
-    if (mil === null) {
+    const leido = milesimasDeTexto(v, i.tipo)
+    const mil = leido === null ? null : enPacks ? leido * packDe(i) : leido
+    if (mil === null || mil > TOPE_CANTIDAD_MILESIMAS) {
       invalidos[k] = true
       return
     }
@@ -169,12 +169,10 @@
   }
 
   function sumarProducto(prod: Producto): void {
-    texto = ''
-    resultados = []
-    errorBusqueda = false
     const ya = p.items.find((x) => x.productoId === prod.id)
     if (ya) {
       aviso = 'Ese producto ya está en el pedido.'
+      elegidoId = prod.id
       resaltar(prod.id)
       return
     }
@@ -189,37 +187,14 @@
       cantidadSugeridaMilesimas: null,
       ultimoCostoCentavos: null,
     })
+    elegidoId = prod.id
     resaltar(prod.id)
     cambiar()
   }
 
-  async function buscar(t: string): Promise<void> {
-    const q = t.trim()
-    if (q === '') return
-    const mia = ++busquedaN
-    aviso = null
-    try {
-      const lista = (await productosApi.listar({ texto: q })).filter((x) => x.activo && x.tipo !== 'PRECIO_LIBRE')
-      if (mia !== busquedaN) return
-      if (lista.length === 0) {
-        errorBusqueda = true
-        resultados = []
-        audio.error()
-      } else if (lista.length === 1) {
-        sumarProducto(lista[0]!)
-      } else {
-        errorBusqueda = false
-        resultados = lista.slice(0, 8)
-      }
-    } catch (e) {
-      if (mia === busquedaN) error = mensajeError(e)
-    }
-  }
-
   /** La lectura del lector llena el buscador y busca (RN-15). */
   export function recibirLectura(codigo: string): void {
-    texto = codigo
-    void buscar(codigo)
+    buscador?.recibirLectura(codigo)
   }
   export function modalAbierto(): boolean {
     // Mientras se envía o se descarta (`ocupado`) la lectura se ignora (RN-15), aunque el modal todavía no haya abierto.
@@ -229,22 +204,45 @@
     return true
   }
 
-  async function pedirEnvio(): Promise<void> {
-    if (ocupado) return
-    ocupado = true
+  /** El texto copiado es el de lo último guardado. */
+  async function copiar(): Promise<void> {
+    if (!(await guardado.vaciar())) return
     try {
-      if (await guardado.vaciar()) modal = 'enviar'
-    } finally {
-      ocupado = false
+      await navigator.clipboard.writeText(p.textoVistaPrevia)
+      copiado = true
+      if (timerCopiado !== null) clearTimeout(timerCopiado)
+      timerCopiado = setTimeout(() => (copiado = false), 2000)
+    } catch {
+      audio.error()
     }
   }
 
-  async function volver(ev: MouseEvent): Promise<void> {
-    ev.preventDefault()
+  /**
+   * Lo que falte guardar se guarda antes. La ventana de WhatsApp se abre en el mismo clic, antes de cualquier espera,
+   * para que el navegador no la bloquee; si no hay enlace o algo falla, se cierra.
+   */
+  async function enviar(): Promise<void> {
     if (ocupado) return
     ocupado = true
+    const ventana = p.telefonoValido ? window.open('about:blank', '_blank') : null
+    const cerrarVentana = (): void => {
+      if (ventana !== null && !ventana.closed) ventana.close()
+    }
     try {
-      if (await guardado.vaciar()) irA(hrefGestion('compras', 'reposicion'))
+      if (!(await guardado.vaciar())) {
+        cerrarVentana()
+        return
+      }
+      const r = await reposicionApi.enviar(p.id)
+      if (ventana !== null && !ventana.closed) {
+        if (r.urlWhatsapp) ventana.location.href = r.urlWhatsapp
+        else ventana.close()
+      }
+      guardado.cancelar()
+      alEnviado(r)
+    } catch (e) {
+      cerrarVentana()
+      manejarError(e)
     } finally {
       ocupado = false
     }
@@ -258,7 +256,8 @@
     guardado.cancelar()
     try {
       await reposicionApi.descartar(p.id)
-      irA(hrefGestion('compras', 'reposicion'))
+      modal = null
+      alDescartado?.()
     } catch (e) {
       modal = null
       manejarError(e)
@@ -267,177 +266,119 @@
     }
   }
 
-  function alErrorEnvio(e: unknown): void {
-    modal = null
-    manejarError(e)
-  }
-
   onDestroy(() => {
     if (timerResalte !== null) clearTimeout(timerResalte)
+    if (timerCopiado !== null) clearTimeout(timerCopiado)
     void guardado.vaciar()
   })
 </script>
 
-<CabeceraGestion titulo="Pedido a {p.proveedorNombre}">
-  {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')} data-testid="pedido-volver" onclick={(ev) => void volver(ev)}>Volver</a>
-    <MenuMas
-      soloIcono
-      texto="Más acciones: descartar el borrador"
-      testid="pedido-mas"
-      items={[{ id: 'descartar', texto: 'Descartar el borrador', peligro: true, deshabilitado: ocupado, testid: 'pedido-descartar', onElegir: () => (modal = 'descartar') }]}
-    />
-    <button type="button" class="boton-gestion-primario" disabled={ocupado} data-testid="pedido-enviar" onclick={() => void pedirEnvio()}>Enviar pedido</button>
-  {/snippet}
-</CabeceraGestion>
-
-{#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} testid="pedido-error" />
-{/if}
-{#if aviso}
-  <AvisoGestion tono="info" texto={aviso} onCerrar={() => (aviso = null)} testid="pedido-aviso" />
-{/if}
-
-<div class="flex shrink-0 flex-col gap-[0.5em]">
-  <div class="flex">
-  <Buscador
-    bind:valor={texto}
-    bind:campo={campoBusqueda}
-    indicacion="Escaneá o buscá el producto para sumarlo"
-    etiqueta="Buscar producto"
-    testid="pedido-buscar"
-    invalido={errorBusqueda}
-    oninput={() => {
-      errorBusqueda = false
-      resultados = []
-    }}
-    onkeydown={(ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault()
-        void buscar(texto)
-      }
-    }}
-  />
-  </div>
-  {#if errorBusqueda}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert" data-testid="pedido-buscar-error">✕ Ese producto no existe.</p>{/if}
-  {#if resultados.length > 0}
-    <ul class="m-0 flex list-none flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie p-0" data-testid="pedido-resultados">
-      {#each resultados as r (r.id)}
-        <li class="border-b border-superficie-2 last:border-b-0">
-          <button type="button" class="flex min-h-[3.25em] w-full items-center gap-[0.75em] px-[1.125em] text-left hover:bg-suave" onclick={() => sumarProducto(r)}>
-            <span class="min-w-0 flex-1 truncate font-semibold">{r.nombre}</span>
-            {#if r.marca}<span class="text-[0.875em] text-tinta-2">{r.marca}</span>{/if}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</div>
-
-<TablaGestion
-  columnas={COLUMNAS}
-  encabezados={[
-    { texto: 'Producto' },
-    { texto: 'Sugerido', alinear: 'derecha' },
-    { texto: 'Cantidad', alinear: 'centro' },
-    { texto: 'Unidades por pack' },
-    ...(costos ? [{ texto: 'Último costo', alinear: 'derecha' as const }] : []),
-    { texto: '' },
-  ]}
-  etiqueta="Productos del pedido"
-  testid="pedido-items"
->
-  {#each p.items as i (i.productoId)}
-    {@const kc = clave(i, 'c')}
-    {@const kp = clave(i, 'p')}
-    <div
-      role="row"
-      class="grid {COLUMNAS} min-h-[4.5em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] {resaltado === i.productoId ? 'bg-destacado' : ''}"
-      data-testid="pedido-item"
-    >
-      <span role="cell" class="truncate text-[1.0625em] font-semibold">{i.descripcion}</span>
-      <span role="cell" class="text-right text-[1.0625em] tabular-nums">{i.cantidadSugeridaMilesimas === null ? '—' : textoCantidad(i.cantidadSugeridaMilesimas, i.tipo)}</span>
-      <span role="cell" class="flex items-center gap-[0.5em]">
-        <button
-          type="button"
-          class="flex h-[2em] w-[2em] shrink-0 items-center justify-center rounded-[0.4167em] border border-borde bg-superficie text-[1.5em] font-bold disabled:opacity-40"
-          aria-label="Menos"
-          disabled={!puedeRestar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)}
-          onclick={() => restar(i)}>−</button
-        >
-        <input
-          class="campo-gestion h-[2.3636em] w-[5em] text-center text-[1.375em] font-extrabold tabular-nums"
-          aria-label="Cantidad"
-          aria-invalid={invalidos[kc] ? 'true' : undefined}
-          inputmode={i.tipo === 'PESABLE' ? 'decimal' : 'numeric'}
-          autocomplete="off"
-          data-testid="pedido-cantidad"
-          value={textos[kc] ?? textoCantidadCampo(i.cantidadMilesimas, i.tipo)}
-          oninput={(ev) => escribirCantidad(i, ev.currentTarget.value)}
-          onblur={() => soltar(i, 'c')}
-        />
-        <button
-          type="button"
-          class="flex h-[2em] w-[2em] shrink-0 items-center justify-center rounded-[0.4167em] border border-borde bg-superficie text-[1.5em] font-bold disabled:opacity-40"
-          aria-label="Más"
-          disabled={!puedeSumar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)}
-          onclick={() => sumar(i)}>+</button
-        >
-      </span>
-      <span role="cell" class="flex items-center gap-[0.625em]">
-        {#if i.tipo === 'PESABLE'}
-          <span class="w-[4.4706em] text-center text-tinta-2" data-testid="pedido-pack">{textoPack(i.unidadesPorPack, i.tipo)}</span>
-        {:else}
-          <input
-            class="campo-gestion w-[4.4706em] text-center tabular-nums"
-            aria-label="Unidades por pack"
-            aria-invalid={invalidos[kp] ? 'true' : undefined}
-            inputmode="numeric"
-            autocomplete="off"
-            data-testid="pedido-pack"
-            value={textos[kp] ?? String(i.unidadesPorPack)}
-            oninput={(ev) => escribirPack(i, ev.currentTarget.value)}
-            onblur={() => soltar(i, 'p')}
-          />
-        {/if}
-        {#if textoBultos(i.cantidadMilesimas, i.unidadesPorPack)}
-          <span class="text-[0.875em] whitespace-nowrap text-tinta-2 tabular-nums" data-testid="pedido-bultos">{textoBultos(i.cantidadMilesimas, i.unidadesPorPack)}</span>
-        {/if}
-      </span>
-      {#if costos}
-        <span role="cell" class="text-right text-[1.0625em] tabular-nums" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : formatearPantalla(i.ultimoCostoCentavos)}</span>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 xl:flex-row">
+  <section class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" aria-label="Pedido a {p.proveedorNombre}">
+    <header class="flex h-11 shrink-0 items-center gap-2.5 border-b border-linea px-3">
+      <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{p.proveedorNombre} · borrador</h2>
+      <span class="flex-1"></span>
+      {#if estadoGuardado === 'guardado'}
+        <Estado tono="listo" texto="Guardado" testid="pedido-guardado" />
+      {:else if estadoGuardado === 'guardando'}
+        <Estado tono="espera" texto="Guardando…" testid="pedido-guardado" />
       {/if}
-      <button
-        type="button"
-        class="flex size-[2.4444em] items-center justify-center rounded-[0.4444em] bg-error-fondo text-[1.125em] font-bold text-error-texto disabled:opacity-40"
-        aria-label="Quitar"
-        disabled={p.items.length <= 1}
-        onclick={() => quitar(i)}>✕</button
-      >
-    </div>
-  {/each}
-</TablaGestion>
+      <Boton variante="peligro" tamano="encabezado" data-testid="pedido-descartar" disabled={ocupado} onclick={() => (modal = 'descartar')}>Descartar</Boton>
+    </header>
+    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      {#if error}<Aviso tipo="error" titulo={error} rol="alert" testid="pedido-error" onCerrar={() => (error = null)} />{/if}
+      {#if aviso}<Aviso tipo="info" titulo={aviso} testid="pedido-aviso" onCerrar={() => (aviso = null)} />{/if}
+      <BuscarProducto bind:this={buscador} {productosApi} onProducto={sumarProducto} onError={(m) => (error = m)} onBuscar={() => (aviso = null)} />
 
-<div class="flex h-[4.125em] shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em]">
-  <label class="flex items-center gap-[0.75em]">
-    <input type="checkbox" class="size-[1.5em] accent-tinta" bind:checked={p.incluyeCostos} onchange={alCambiarCosto} data-testid="pedido-incluir-costo" />Incluir último costo
-  </label>
-  <span class="flex-1"></span>
-  {#if estadoGuardado === 'guardado'}
-    <Insignia tono="exito" texto="✓ Guardado" testid="pedido-guardado" />
-  {:else if estadoGuardado === 'guardando'}
-    <Insignia tono="neutra" texto="Guardando…" testid="pedido-guardado" />
-  {/if}
-  {#if costos}
-    <span class="flex items-baseline gap-[0.75em]">
-      <span class="text-[1.0625em] text-tinta-2">Total estimado</span>
-      <span class="text-[1.875em] font-extrabold tabular-nums" data-testid="pedido-total">{p.totalCostoEstimadoCentavos === null ? '—' : formatearPantalla(p.totalCostoEstimadoCentavos)}</span>
-    </span>
-  {/if}
+      <div class="shrink-0 overflow-x-auto rounded-control border border-linea" role="table" aria-label="Productos del pedido" data-testid="pedido-items">
+        <div class="min-w-fit">
+          <div class="sobre-azul grid {COLUMNAS} h-7 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white" role="row">
+            <span role="columnheader">Producto</span><span role="columnheader">Cantidad</span><span role="columnheader" class="text-right">Son</span>
+            <span role="columnheader" class="text-right">Último costo</span><span role="columnheader" class="text-right">Estimado</span><span role="columnheader"><span class="sr-only">Quitar</span></span>
+          </div>
+          {#each p.items as i (i.productoId)}
+            {@const kc = clave(i, 'c')}
+            {@const kp = clave(i, 'p')}
+            {@const si = i.productoId === elegido}
+            {@const est = estimadoDe(i)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+            <div
+              role="row"
+              class="grid {COLUMNAS} min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 last:border-b-0 {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''} {resaltado === i.productoId ? 'bg-amarillo-claro!' : ''}"
+              data-testid="pedido-item"
+              onclick={() => (elegidoId = i.productoId)}
+              onfocusin={() => (elegidoId = i.productoId)}
+            >
+              <span role="cell" class="flex min-w-0 flex-col items-start">
+                <span class="max-w-full truncate" title={i.descripcion}>{i.descripcion}</span>
+                <!-- No está en la lámina: aparece solo al tocar el renglón. Sin esto no se puede pedir suelto lo que viene en pack. -->
+                {#if i.productoId === elegidoId && i.tipo !== 'PESABLE'}
+                  <label class="flex shrink-0 items-center gap-1 text-minimo font-medium text-tinta-suave"
+                    >Pack de
+                    <input
+                      class="h-5 w-11 rounded-control border bg-superficie text-center text-detalle text-tinta {invalidos[kp] ? 'border-error' : 'border-borde-control'}"
+                      aria-label="Unidades por pack"
+                      aria-invalid={invalidos[kp] ? 'true' : undefined}
+                      inputmode="numeric"
+                      autocomplete="off"
+                      data-testid="pedido-pack"
+                      value={textos[kp] ?? String(i.unidadesPorPack)}
+                      oninput={(ev) => escribirPack(i, ev.currentTarget.value)}
+                      onblur={() => soltar(i, 'p')}
+                    />
+                  </label>
+                {/if}
+              </span>
+              <span role="cell" class="flex items-center gap-1.5">
+                <Boton tamano="renglon" soloIcono icono="menos" nombre="Menos" disabled={!puedeRestar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => restar(i)} />
+                <input
+                  class="h-7 w-13 rounded-control border bg-transparent text-center font-bold {invalidos[kc] ? 'border-error bg-superficie!' : 'border-transparent hover:border-borde-control focus:border-azul focus:bg-superficie'}"
+                  aria-label="Cantidad"
+                  aria-invalid={invalidos[kc] ? 'true' : undefined}
+                  inputmode={i.tipo === 'PESABLE' ? 'decimal' : 'numeric'}
+                  autocomplete="off"
+                  data-testid="pedido-cantidad"
+                  value={textos[kc] ?? cantidadEnPacks(i.cantidadMilesimas, packDe(i), i.tipo).numero}
+                  oninput={(ev) => escribirCantidad(i, ev.currentTarget.value)}
+                  onblur={() => soltar(i, 'c')}
+                />
+                <Boton tamano="renglon" soloIcono icono="mas" nombre="Más" disabled={!puedeSumar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => sumar(i)} />
+              </span>
+              <span role="cell" class="text-right" data-testid="pedido-son">{textoCantidad(i.cantidadMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}</span>
+              <span role="cell" class="text-right" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : formatearPantalla(i.ultimoCostoCentavos)}</span>
+              <span role="cell" class="text-right">{est === null ? '—' : formatearPantalla(est)}</span>
+              <span role="cell">
+                <Boton tamano="renglon" soloIcono icono="cerrar" nombre="Quitar" disabled={p.items.length <= 1} onclick={() => quitar(i)} />
+              </span>
+            </div>
+          {/each}
+        </div>
+      </div>
+
+      <div class="flex min-h-8 shrink-0 items-center justify-between gap-2.5 rounded-control border border-linea px-2.5">
+        <b>{bultos} · total estimado</b>
+        <b class="font-extrabold" data-testid="pedido-total">{formatearPantalla(total)}</b>
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">Se guarda solo mientras lo armás. El total es estimado con el último costo.</p>
+    </div>
+  </section>
+
+  <Panel titulo="Así le llega" class="shrink-0 xl:w-62.5 2xl:w-75" claseCuerpo="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
+    <div class="shrink-0 rounded-control border border-linea bg-fondo px-3 py-2.5 whitespace-pre-line" data-testid="enviar-vista-previa">{p.textoVistaPrevia}</div>
+    <Casilla bind:checked={p.incluyeCostos} onchange={alCambiarCosto} data-testid="pedido-incluir-costo" class="items-start!">
+      Incluir el último costo <span class="text-detalle text-tinta-suave">sin marcar, el pedido no lleva precios</span>
+    </Casilla>
+    <span class="flex-1"></span>
+    {#if !p.telefonoValido}
+      <Aviso tipo="atencion" titulo="Este proveedor no tiene WhatsApp." texto="Copiá el texto o cargale el número." testid="enviar-sin-telefono" />
+    {/if}
+    <Boton tamano="grande" class="h-9! text-control! font-semibold!" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
+    <Boton variante="principal" tamano="codigo" data-testid="enviar-confirmar" disabled={ocupado} onclick={() => void enviar()}
+      >{p.telefonoValido ? 'Enviar por WhatsApp' : 'Marcar como enviado'}</Boton
+    >
+  </Panel>
 </div>
 
-{#if modal === 'enviar'}
-  <ModalEnviarPedido pedido={p} {reposicionApi} alEnviado={(r) => { guardado.cancelar(); alEnviado(r) }} alError={alErrorEnvio} alCerrar={() => (modal = null)} />
-{:else if modal === 'descartar'}
+{#if modal === 'descartar'}
   <ModalDescartarPedido {ocupado} alConfirmar={() => void descartar()} alCerrar={() => (modal = null)} />
 {/if}

@@ -10,9 +10,7 @@
   import { ruta } from '../../../stores/ruta.svelte'
   import Agenda from '../agenda/Agenda.svelte'
   import PagosCerrados from '../agenda/PagosCerrados.svelte'
-  import PedidoNuevo from './PedidoNuevo.svelte'
-  import PedidoPantalla from './PedidoPantalla.svelte'
-  import PedidosLista from './PedidosLista.svelte'
+  import PedidosPantalla from './PedidosPantalla.svelte'
   import ReposicionLista from './ReposicionLista.svelte'
 
   interface Props {
@@ -24,38 +22,33 @@
   let { reposicionApi, productosApi, proveedores, agendaApi = clienteAgenda }: Props = $props()
 
   const vista = $derived(subvista(ruta.partes))
-  let pedido = $state<ReturnType<typeof PedidoPantalla>>()
-  let nuevo = $state<ReturnType<typeof PedidoNuevo>>()
+  let pedidos = $state<ReturnType<typeof PedidosPantalla>>()
 
   /** Para el destino de la lectura (RN-15): solo el borrador abierto, sin modal, la recibe. */
   export function borradorAbierto(): boolean {
-    if (vista.tipo === 'pedido-nuevo') return nuevo?.borradorAbierto() ?? false
-    return vista.tipo === 'pedido' && (pedido?.borradorAbierto() ?? false)
+    return pedidos?.borradorAbierto() ?? false
   }
   export function modalAbierto(): boolean {
-    if (vista.tipo === 'pedido-nuevo') return nuevo?.modalAbierto() ?? false
-    return pedido?.modalAbierto() ?? false
+    return pedidos?.modalAbierto() ?? false
   }
   export function recibirLectura(codigo: string): void {
-    if (vista.tipo === 'pedido-nuevo') nuevo?.recibirLectura(codigo)
-    else pedido?.recibirLectura(codigo)
+    pedidos?.recibirLectura(codigo)
   }
 </script>
 
-{#if vista.tipo === 'pedido'}
-  {#key vista.id}
-    <PedidoPantalla bind:this={pedido} id={vista.id} {reposicionApi} {productosApi} />
-  {/key}
-{:else if vista.tipo === 'pedido-nuevo'}
-  {#key vista.proveedorId}
-    <PedidoNuevo bind:this={nuevo} proveedorId={vista.proveedorId} {proveedores} {reposicionApi} {productosApi} />
-  {/key}
+{#if vista.tipo === 'pedidos' || vista.tipo === 'pedido' || vista.tipo === 'pedido-nuevo'}
+  <PedidosPantalla
+    bind:this={pedidos}
+    {reposicionApi}
+    {productosApi}
+    {proveedores}
+    id={vista.tipo === 'pedido' ? vista.id : null}
+    nuevoDe={vista.tipo === 'pedido-nuevo' ? vista.proveedorId : null}
+  />
 {:else if vista.tipo === 'agenda'}
   <Agenda {agendaApi} {reposicionApi} {proveedores} />
 {:else if vista.tipo === 'pagos-cerrados'}
   <PagosCerrados {agendaApi} {proveedores} />
-{:else if vista.tipo === 'pedidos'}
-  <PedidosLista {reposicionApi} {productosApi} {proveedores} />
 {:else}
   <ReposicionLista {reposicionApi} {proveedores} />
 {/if}

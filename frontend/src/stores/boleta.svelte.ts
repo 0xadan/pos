@@ -117,6 +117,25 @@ export function limpiarErrorDeLectura(): void {
   if (!boletaEnCurso.leyendo) boletaEnCurso.error = null
 }
 
+// Número de la lectura pedida: una cancelada no pisa nada cuando llega su respuesta.
+let pedidoLectura = 0
+let empezoEn = 0
+
+/** Cuándo arrancó la lectura en curso (para contar los segundos aunque se salga y se vuelva a la pantalla). */
+export function inicioDeLectura(): number {
+  return empezoEn
+}
+
+/**
+ * Deja de esperar la lectura («Cancelar y cargar a mano»). El pedido ya salió y cuenta para el tope del día: lo que
+ * devuelva se descarta.
+ */
+export function cancelarLectura(): void {
+  if (!boletaEnCurso.leyendo) return
+  pedidoLectura++
+  boletaEnCurso.leyendo = false
+}
+
 /**
  * Pide la lectura. Un solo pedido en vuelo y nunca se repite solo: cada lectura cuenta para el tope diario.
  * Con otra lectura (o leer de nuevo) nace una clave de confirmar nueva.
@@ -124,6 +143,8 @@ export function limpiarErrorDeLectura(): void {
 export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   const b = boletaEnCurso
   if (b.leyendo || b.proveedorId === null || b.foto === null) return
+  const mio = ++pedidoLectura
+  empezoEn = Date.now()
   b.leyendo = true
   b.error = null
   b.lectura = null
@@ -133,16 +154,18 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   b.confirmacionIncierta = false
   try {
     const l = await cliente.leer(b.proveedorId, b.foto.blob)
+    if (mio !== pedidoLectura) return
     const clave = crypto.randomUUID()
     b.lectura = l
     b.claveSolicitud = clave
     b.estado = estadoInicial(l, hoyAR(), clave)
   } catch (e) {
+    if (mio !== pedidoLectura) return
     const err = e instanceof ErrorApi ? { codigo: e.codigo, mensaje: e.message } : { codigo: 'error_interno', mensaje: MENSAJE_GENERICO }
     b.error = err
     if (claseErrorLectura(err.codigo).limpiaFoto) b.foto = null
   } finally {
-    b.leyendo = false
+    if (mio === pedidoLectura) b.leyendo = false
   }
 }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Cargar compra (RF-65, CP-32, RN-15; T-DIS-06 carril B, lienzo CompraNueva y bocetos CompraCodigoInexistente,
-  // CompraNuevoProducto y CompraNumeroRepetido). Sin la casilla «Actualizar el costo»: RF-65 lo actualiza siempre (6.7). El borrador vive en stores/compra para
+  // Cargar compra (RF-65, CP-32, RN-15; lienzo «desde cero» Q-Cargar-compra y Q-Factura-repetida): los productos a la
+  // izquierda y, a la derecha, los impuestos de la boleta, el total y el pago. Sin la casilla «Actualizar el costo»: RF-65 lo actualiza siempre (6.7). El borrador vive en stores/compra para
   // no perderse al cambiar de pestaña ni al salir a la caja. Los importes son vista previa: el backend
   // calcula al guardar. Plan T-PC1-21, tanda C. T-PC5-09, tanda 4 (CompraNuevaAlertas, CompraGuardadaAlertas): vista
   // previa de las alertas de costo por línea (`revisar-costos`, sin «Cambiar precio») y, al guardar, la compra
@@ -40,7 +40,7 @@
     type ImpuestosBoleta,
   } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
-  import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
+  import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
   import { alertaVisible, alertasDesdeRevisiones, textoPreciosVistaPrevia } from '../../lib/costoVista'
   import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
@@ -48,6 +48,7 @@
   import { crearClienteProveedores, type FichaProveedor } from '../../lib/proveedores'
   import { hrefGestion } from '../../lib/gestion'
   import { textoCantidadCampo } from '../../lib/reposicionVista'
+  import { fechaDiaMes } from '../../lib/comprasVista'
   import { compraPrecargada, recordarCompraGuardada, reiniciarCompra } from '../../stores/compra.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
@@ -55,19 +56,20 @@
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
   import PagoDeCompra from './PagoDeCompra.svelte'
   import { hoyAR } from './fecha'
-  import ComoCargarla from './ComoCargarla.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Estado from '../base/Estado.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
   import FormProducto from '../productos/FormProducto.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
+  import ComprasTabs from './ComprasTabs.svelte'
   import { mensajeError } from './errores'
 
   interface Props {
@@ -106,7 +108,13 @@
   let codigoDesconocido = $state<string | null>(null)
   let sinResultados = $state(false)
   let codigoAlta = $state<string | null>(null)
-  let repetido = $state<string | null>(null)
+  // Número repetido (RF-65): vale mientras no se cambie el número ni el proveedor.
+  let repetido = $state<{ mensaje: string; numero: string; proveedorId: number | null; otra: Compra | null } | null>(null)
+  const repetidoVisible = $derived(repetido !== null && repetido.numero === borrador.numero && repetido.proveedorId === borrador.proveedorId ? repetido : null)
+  // La última línea que se sumó queda resaltada.
+  let ultimaId = $state<number | null>(null)
+  // Avisos de costo que ya se mandaron «a después de guardar».
+  let costoVisto = $state<number[]>([])
   let guardando = $state(false)
   // La clave ya se usó para otra compra: decide la persona.
   let conflicto = $state(false)
@@ -162,7 +170,7 @@
   })
 
   $effect(() => {
-    modalAbierto = codigoAlta !== null || repetido !== null || confirmandoPrecarga
+    modalAbierto = codigoAlta !== null || confirmandoPrecarga || confirmandoDescartar
     return () => (modalAbierto = false)
   })
 
@@ -314,12 +322,12 @@
   }
 
   export function confirmacionAbierta(): boolean {
-    return repetido !== null
+    return confirmandoPrecarga || confirmandoDescartar
   }
 
   function abrirAlta(): void {
     alAbrirAlta()
-    codigoAlta = codigoDesconocido
+    codigoAlta = codigoDesconocido ?? ''
   }
 
   async function cerrarAlta(): Promise<void> {
@@ -345,9 +353,18 @@
     else creado = p
   }
 
-  async function volverDelRepetido(): Promise<void> {
-    repetido = null
-    await enfocarBusqueda()
+  /** La compra que ya tiene ese número, para poder abrirla; si no se encuentra, el aviso sale sin el botón. */
+  async function buscarRepetida(mensaje: string): Promise<void> {
+    const numero = borrador.numero
+    const proveedorId = borrador.proveedorId
+    repetido = { mensaje, numero, proveedorId, otra: null }
+    try {
+      const lista = await comprasApi.listar({ proveedorId })
+      const otra = lista.find((c) => c.numeroComprobante === numero.trim() && c.anulada !== true) ?? null
+      if (repetido !== null && repetido.numero === numero) repetido.otra = otra
+    } catch {
+      // Sin la lista, queda el mensaje del backend.
+    }
   }
 
   async function agregar(ev: SubmitEvent): Promise<void> {
@@ -393,15 +410,10 @@
     }
     // La línea cambiada vuelve a su lugar.
     borrador = lugar < 0 ? r.borrador : { ...r.borrador, lineas: borrador.lineas.map((x, i) => (i === lugar ? linea : x)) }
+    ultimaId = linea.productoId
     elegido = null
     editandoId = null
     await enfocarBusqueda()
-  }
-
-  function detalleLinea(l: LineaBorrador): string {
-    if (l.modo === 'PACK') return `${l.packs} packs de ${l.unidadesPorPack}`
-    const cantidad = formatearCantidadEntera(l.cantidadMilesimas)
-    return l.pesable && !cantidad.endsWith('kg') ? `${cantidad} kg` : cantidad
   }
 
   async function guardar(aceptarRepetido = false): Promise<void> {
@@ -460,7 +472,7 @@
     } catch (e) {
       if (!(e instanceof ErrorApi) || e.codigo === 'sin_conexion' || e.estado >= 500) envioIncierto = true
       if (e instanceof ErrorApi && e.codigo === 'numero_repetido') {
-        repetido = e.message
+        void buscarRepetida(e.message)
       } else if (e instanceof ErrorApi && esErrorDePedidoElegido(e.codigo, e.estado)) {
         error = e.message
         fallaPedido++
@@ -478,6 +490,8 @@
     resultados = []
     codigoDesconocido = null
     conflicto = false
+    ultimaId = null
+    costoVisto = []
   }
 
   async function guardarComoNueva(): Promise<void> {
@@ -494,7 +508,6 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.key !== 'Escape' || ev.defaultPrevented) return
     if (codigoAlta !== null) void cerrarAlta()
-    else if (repetido !== null) void volverDelRepetido()
     else return
     ev.preventDefault()
   }
@@ -507,86 +520,121 @@
   })
 
   const nombreProveedor = $derived(proveedores.find((p) => p.id === borrador.proveedorId)?.nombre ?? '')
-  // Lienzo CompraNueva: 1fr/120/150/150, más la ✕ de 44 para quitar la línea (6.5 [CONSERVAR]).
-  const COLUMNAS_BASE = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_9em]'
-  // Con «Falta sumar impuestos» (CompraImpuestosAplicados): Costo boleta, IVA por producto y Costo final.
-  const COLUMNAS_IMPUESTOS = 'grid-cols-[minmax(0,1fr)_5.5em_7em_7em_7em_7em_9em]'
-  const COLUMNAS = $derived(sumando ? COLUMNAS_IMPUESTOS : COLUMNAS_BASE)
-  const ENCABEZADOS = $derived(
-    sumando
-      ? [{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' as const }, { texto: 'Costo boleta', alinear: 'derecha' as const }, { texto: 'IVA', alinear: 'derecha' as const }, { texto: 'Costo final', alinear: 'derecha' as const }, { texto: 'Subtotal', alinear: 'derecha' as const }, { texto: '' }]
-      : [{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' as const }, { texto: 'Costo unitario', alinear: 'derecha' as const }, { texto: 'Subtotal', alinear: 'derecha' as const }, { texto: '' }],
-  )
-  const CHIP_ALERTA = 'inline-flex flex-none rounded-[0.5714em] bg-aviso-fondo px-[0.7143em] py-[0.2857em] text-[1em] leading-[normal] font-bold whitespace-nowrap text-aviso-texto tabular-nums'
   const MODOS = [
     { id: 'UNIDAD', nombre: 'Por unidad' },
     { id: 'PACK', nombre: 'Por pack' },
   ] as const
+
+  // Con menos de 1536 px no entran «Viene en» y «Son»: la cantidad lo dice todo junto.
+  let ancho = $state(1920)
+  const angosto = $derived(ancho < 1536)
+  const columnas = $derived<readonly ColumnaTabla[]>([
+    { id: 'producto', titulo: 'Producto' },
+    ...(angosto ? [] : [{ id: 'viene', titulo: 'Viene en', ancho: 84 }]),
+    { id: 'cantidad', titulo: 'Cantidad', ancho: angosto ? 84 : 64, derecha: true },
+    ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
+    { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
+    ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 66 }] : []),
+    { id: 'alerta', titulo: 'Aviso de costo', ancho: angosto ? 134 : 140, tituloOculto: true },
+    { id: 'importe', titulo: 'Importe', ancho: 92, derecha: true },
+    { id: 'quitar', titulo: 'Quitar', ancho: 36, derecha: true, tituloOculto: true },
+  ])
+
+  function kg(l: LineaBorrador, milesimas: number): string {
+    const t = formatearCantidadEntera(milesimas)
+    return l.pesable && !t.endsWith('kg') ? `${t} kg` : t
+  }
+
+  function porcentajeMargen(pb: number | null): string {
+    return pb === null ? '' : `: ${Math.round(pb / 100)} %`
+  }
+
+  /** Vista previa sin impuestos (lo que dice la boleta); lo que suman sale de restarlo al total. */
+  const subtotal = $derived(
+    borrador.lineas.reduce((t, l) => {
+      const precio = precioProveedorDe(l)
+      return t + importeLinea(l.modo === 'PACK' ? costoUnitarioDePack(precio, l.unidadesPorPack) : precio, l.cantidadMilesimas)
+    }, 0),
+  )
+
+  /** El primer costo que sube y todavía no se vio: se avisa debajo de la tabla. */
+  const avisoCosto = $derived.by(() => {
+    for (const l of borrador.lineas) {
+      const r = revisiones[l.productoId]
+      if (r === undefined || !alertaVisible(r) || !r.alertaCosto || costoVisto.includes(l.productoId)) continue
+      const v = textoVariacion(r.variacionPb)
+      if (v === null) continue
+      const u = l.pesable ? '/kg' : ''
+      const precio =
+        r.precioSugeridoCentavos !== null && r.precioVigenteCentavos !== null
+          ? `Para mantener tu margen, el precio sugerido es ${formatearPantalla(r.precioSugeridoCentavos)}${u} (hoy ${formatearPantalla(r.precioVigenteCentavos)}${u}).`
+          : ''
+      return {
+        productoId: l.productoId,
+        titulo: `${l.descripcion} ${v.charAt(0).toLowerCase()}${v.slice(1)} (de ${formatearPantalla(r.costoAnteriorCentavos)}${u} a ${formatearPantalla(r.costoNuevoCentavos)}${u}).`,
+        texto: precio,
+      }
+    }
+    return null
+  })
 </script>
 
-<svelte:window onkeydown={alTeclear} />
+<svelte:window onkeydown={alTeclear} bind:innerWidth={ancho} />
 
-<CabeceraGestion titulo="Cargar compra">
+<ComprasTabs activa="compras">
   {#snippet acciones()}
-    <ComoCargarla activa="mano" />
     <!-- «Volver» no tira nada: lo cargado queda para seguir después. Tirarlo es «Descartar», que se confirma. -->
-    <a class="boton-gestion" href={hrefGestion('compras')} data-testid="cancelar-compra">{conDatos ? 'Volver' : 'Cancelar'}</a>
-    {#if conDatos}<button type="button" class="boton-gestion" data-testid="descartar-compra" disabled={guardando} onclick={() => (confirmandoDescartar = true)}>Descartar</button>{/if}
-    <button
-      type="button"
-      class="boton-gestion-primario"
-      data-testid="guardar-compra"
-      disabled={guardando || borrador.lineas.length === 0 || calculoPendiente}
-      onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar compra'}</button
-    >
+    <Boton tamano="encabezado" href={hrefGestion('compras')} data-testid="cancelar-compra">Volver a la lista</Boton>
   {/snippet}
-</CabeceraGestion>
+</ComprasTabs>
 
-<div inert={modalAbierto} class="contents">
-  {#if conflicto}
-    <AvisoGestion tono="error" titulo="Esa compra ya estaba guardada con otros datos. Revisala en Compras." texto="Si es otra compra, guardala como nueva; si no, descartá este borrador.">
-      {#snippet accion()}
-        <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" disabled={guardando} onclick={() => void guardarComoNueva()}
-          >Es otra compra: guardar como nueva</button
-        >
-        <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" disabled={guardando} onclick={() => void descartar()}
-          >Descartar este borrador</button
-        >
-      {/snippet}
-    </AvisoGestion>
-  {/if}
-  {#if error}
-    <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
-  {/if}
-  {#if avisoPrecarga}
-    <AvisoGestion tono="info" texto={avisoPrecarga} testid="compra-precargada" onCerrar={() => (avisoPrecarga = null)} />
-  {/if}
+<div inert={modalAbierto} class="flex min-h-0 flex-1 gap-3 text-texto max-[1279px]:flex-none max-[1279px]:flex-col">
+  <Panel titulo="Cargar una compra" class="flex-1 max-[1279px]:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {#snippet acciones()}
+      <Boton tamano="chico" class="h-8!" data-testid="descartar-compra" disabled={guardando || !conDatos} onclick={() => (confirmandoDescartar = true)}>Descartar</Boton>
+    {/snippet}
 
-  <div class="grid shrink-0 grid-cols-[1.25fr_1fr_0.75fr_1.4fr] gap-[0.875em]">
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="compra-proveedor">Proveedor</label>
-      <Desplegable
-        id="compra-proveedor"
-        valor={borrador.proveedorId === null ? '' : String(borrador.proveedorId)}
-        onchange={elegirProveedor}
+    {#if conflicto}
+      <Aviso tipo="error" rol="alert" titulo="Esa compra ya estaba guardada con otros datos. Revisala en Compras." texto="Si es otra compra, guardala como nueva; si no, descartá este borrador." class="flex-wrap">
+        {#snippet acciones()}
+          <Boton tamano="chico" disabled={guardando} onclick={() => void guardarComoNueva()}>Es otra compra: guardar como nueva</Boton>
+          <Boton tamano="chico" disabled={guardando} onclick={() => void descartar()}>Descartar este borrador</Boton>
+        {/snippet}
+      </Aviso>
+    {:else if repetidoVisible !== null}
+      {@const otra = repetidoVisible.otra}
+      <Aviso
+        tipo="error"
+        rol="alert"
+        titulo={otra === null ? repetidoVisible.mensaje : `Ya cargaste la factura ${otra.numeroComprobante} de ${nombreProveedor}.`}
+        texto={otra === null ? undefined : `Fue el ${fechaDiaMes(otra.fecha, hoyAR())} por ${formatearPantalla(otra.totalCentavos)}.`}
+        testid="aviso-numero-repetido"
       >
+        {#snippet acciones()}
+          <Boton tamano="chico" disabled={guardando} onclick={() => void guardar(true)}>Guardar igual</Boton>
+          {#if otra !== null}<Boton tamano="chico" href={hrefGestion('compras', otra.id)}>Abrir esa compra</Boton>{/if}
+        {/snippet}
+      </Aviso>
+    {:else if error}
+      <Aviso tipo="error" rol="alert" titulo={error} onCerrar={() => (error = null)} />
+    {:else if avisoPrecarga}
+      <Aviso tipo="info" titulo={avisoPrecarga} testid="compra-precargada" onCerrar={() => (avisoPrecarga = null)} />
+    {:else if conDatos}
+      <Aviso tipo="info" titulo="Borrador guardado solo." texto="Si vas a otra pantalla, lo encontrás acá cuando vuelvas." />
+    {/if}
+
+    <div class="grid shrink-0 grid-cols-[1.6fr_1fr_1fr_1.2fr] items-start gap-2 max-[1535px]:grid-cols-2">
+      <ListaElegir id="compra-proveedor" rotulo="Proveedor" value={borrador.proveedorId === null ? '' : String(borrador.proveedorId)} onchange={elegirProveedor}>
         <option value="">Elegí uno</option>
         {#each proveedores as p (p.id)}
           <option value={String(p.id)}>{p.nombre}</option>
         {/each}
-      </Desplegable>
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="compra-numero">Factura (opcional)</label>
-      <input id="compra-numero" class="campo-gestion" type="text" autocomplete="off" maxlength="40" bind:value={borrador.numero} />
-    </div>
-    <div class="flex min-w-0 flex-col">
-      <label class="etiqueta-campo" for="compra-fecha">Fecha</label>
-      <!-- Campo liso como el lienzo: sin el ícono nativo; el calendario se abre al tocarlo y se escribe con el teclado. -->
-      <input
-        id="compra-fecha"
-        class="campo-gestion [&::-webkit-calendar-picker-indicator]:hidden"
+      </ListaElegir>
+      <Campo rotulo="N.º de factura" maxlength={40} bind:value={borrador.numero} />
+      <Campo
+        rotulo="Fecha"
         type="date"
+        class="[&_input::-webkit-calendar-picker-indicator]:hidden"
         bind:value={borrador.fecha}
         onclick={(ev) => {
           try {
@@ -596,178 +644,175 @@
           }
         }}
       />
+      <SelectorPedido proveedorId={borrador.proveedorId} bind:valor={borrador.pedidoId} {reposicionApi} recargar={fallaPedido} />
     </div>
-    <SelectorPedido proveedorId={borrador.proveedorId} bind:valor={borrador.pedidoId} {reposicionApi} recargar={fallaPedido} />
-  </div>
 
-  {#if puedeSumar}
-    <FranjaImpuestos impuestos={borrador.impuestos} proveedor={nombreProveedor === '' ? null : nombreProveedor} {calculo} alAplicar={aplicarImpuestos} alReintentar={() => void recalcular()} bind:bloqueo={bloqueoImpuestos} />
-  {/if}
+    <h3 class="m-0 shrink-0 border-b border-linea pb-1 text-detalle font-bold text-azul">Productos</h3>
+    <div class="flex shrink-0 gap-2">
+      <form
+        class="flex min-w-0 flex-1"
+        onsubmit={(ev) => {
+          ev.preventDefault()
+          void buscar()
+        }}
+      >
+        <Buscador class="flex-1" bind:value={busqueda} bind:elemento={campoBusqueda} etiqueta="Código o nombre" placeholder="Escaneá o buscá un producto para sumarlo" data-testid="buscar-producto-compra" invalido={codigoDesconocido !== null} />
+      </form>
+      <Boton icono="mas" data-testid="compra-producto-nuevo" onclick={abrirAlta}>Producto nuevo</Boton>
+    </div>
 
-  <form
-    class="flex shrink-0"
-    onsubmit={(ev) => {
-      ev.preventDefault()
-      void buscar()
-    }}
-  >
-    <Buscador
-      bind:valor={busqueda}
-      bind:campo={campoBusqueda}
-      etiqueta="Código o nombre"
-      indicacion="Escaneá o buscá el producto para sumarlo"
-      testid="buscar-producto-compra"
-      invalido={codigoDesconocido !== null}
-    />
-  </form>
+    {#if resultados.length > 0}
+      <ul class="m-0 flex max-h-60 shrink-0 list-none flex-col overflow-y-auto rounded-control border border-linea p-0" aria-label="Productos encontrados">
+        {#each resultados as p (p.id)}
+          <li class="border-b border-linea-renglon">
+            <button type="button" class="flex min-h-9 w-full cursor-pointer items-center border-0 bg-transparent px-3 text-left text-control hover:bg-azul-muy-claro" onclick={() => void elegir(p)}>{p.nombre}</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if sinResultados}
+      <Aviso tipo="atencion" titulo="No encontramos ese producto." onCerrar={() => (sinResultados = false)} />
+    {/if}
+    {#if codigoDesconocido !== null}
+      <Aviso tipo="error" titulo="Ese código no existe." testid="aviso-codigo-inexistente" accion={{ texto: 'Crear producto', onclick: abrirAlta }} onCerrar={() => (codigoDesconocido = null)} />
+    {/if}
 
-  {#if resultados.length > 0}
-    <ul class="m-0 flex max-h-[15em] shrink-0 list-none flex-col overflow-y-auto rounded-[0.75em] border border-borde bg-superficie p-0" aria-label="Productos encontrados">
-      {#each resultados as p (p.id)}
-        <li class="border-b border-superficie-2">
-          <button type="button" class="flex min-h-[3em] w-full items-center px-[1.125em] text-left hover:bg-suave" onclick={() => void elegir(p)}>{p.nombre}</button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#if sinResultados}
-    <AvisoGestion tono="aviso" texto="No encontramos ese producto." onCerrar={() => (sinResultados = false)} />
-  {/if}
-  {#if codigoDesconocido !== null}
-    <AvisoGestion tono="error" texto="Ese código no existe." onCerrar={() => (codigoDesconocido = null)} testid="aviso-codigo-inexistente">
-      {#snippet accion()}
-        <button type="button" class="boton-fila border-current font-bold text-current" onclick={abrirAlta}>Crear producto</button>
-      {/snippet}
-    </AvisoGestion>
-  {/if}
-
-  {#if elegido !== null}
-    <form class="tarjeta-gestion shrink-0" data-testid="linea-compra" onsubmit={(ev) => void agregar(ev)}>
-      <div class="flex items-center gap-[1em]">
-        <p class="m-0 min-w-0 flex-1 truncate text-[1.125em] font-bold" data-testid="linea-nombre">{elegido.nombre}</p>
-        {#if elegido.tipo === 'NORMAL'}
-          <div class="w-[22em]">
-            <Segmentado opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea" />
-          </div>
-        {/if}
-      </div>
-      <div class="flex items-end gap-[0.875em]">
-        <div class="flex min-w-0 flex-1 flex-col">
-          <label class="etiqueta-campo" for="linea-cantidad">{campos.modo === 'PACK' ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'}</label>
-          <input
-            id="linea-cantidad"
-            bind:this={campoCantidad}
-            bind:value={campos.cantidad}
-            class="campo-gestion text-right"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-          />
+    {#if elegido !== null}
+      <form class="flex shrink-0 flex-col gap-2 rounded-control border border-azul bg-azul-muy-claro p-2.5" data-testid="linea-compra" onsubmit={(ev) => void agregar(ev)}>
+        <div class="flex items-center gap-3">
+          <p class="m-0 min-w-0 flex-1 truncate text-texto font-bold" data-testid="linea-nombre">{elegido.nombre}</p>
+          {#if elegido.tipo === 'NORMAL'}
+            <FilaBotones opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" semantica="pestanas" testid="modo-linea" />
+          {/if}
         </div>
-        {#if campos.modo === 'PACK'}
-          <div class="flex min-w-0 flex-1 flex-col">
-            <label class="etiqueta-campo" for="linea-unidades">Unidades por pack</label>
-            <input id="linea-unidades" bind:value={campos.unidadesPorPack} class="campo-gestion text-right" type="text" inputmode="numeric" autocomplete="off" />
-          </div>
-        {/if}
-        <div class="flex min-w-0 flex-1 flex-col">
-          <label class="etiqueta-campo" for="linea-costo"
-            >{campos.modo === 'PACK' ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'}</label
-          >
-          <input id="linea-costo" bind:value={campos.costo} class="campo-gestion text-right" type="text" inputmode="decimal" autocomplete="off" />
+        <div class="flex flex-wrap items-end gap-2">
+          <Campo class="min-w-24 flex-1" rotulo={campos.modo === 'PACK' ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'} derecha inputmode="decimal" bind:elemento={campoCantidad} bind:value={campos.cantidad} />
+          {#if campos.modo === 'PACK'}
+            <Campo class="min-w-32 flex-1" rotulo="Unidades por pack" derecha inputmode="numeric" bind:value={campos.unidadesPorPack} />
+          {/if}
+          <Campo class="min-w-36 flex-1" rotulo={campos.modo === 'PACK' ? 'Costo del pack' : pesable ? 'Costo por kg' : 'Costo unitario'} unidad="$" derecha inputmode="decimal" bind:value={campos.costo} />
+          <Boton type="submit" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</Boton>
+          {#if editandoId !== null}<Boton variante="fantasma" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</Boton>{/if}
         </div>
-        <!-- Mismo alto que los campos (52) para que la base quede alineada. -->
-        <button type="submit" class="boton-gestion h-[3.4667em]" data-testid="agregar-linea" disabled={calculoPendiente}>{agregando ? 'Calculando…' : editandoId !== null ? 'Guardar cambio' : 'Agregar'}</button>
-        {#if editandoId !== null}<button type="button" class="boton-gestion h-[3.4667em]" data-testid="cancelar-linea" onclick={cancelarEdicion}>Cancelar</button>{/if}
-      </div>
-      {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
-        <p class="nota-gestion m-0" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
-      {/if}
-    </form>
-  {/if}
+        {#if campos.modo === 'PACK' && unitarioPack !== null && !sumando}
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
+        {/if}
+      </form>
+    {/if}
 
-  <TablaGestion
-    columnas={COLUMNAS}
-    encabezados={ENCABEZADOS}
-    etiqueta="Productos de la compra"
-    testid="tabla-compra-nueva"
-    vacia={borrador.lineas.length === 0}
-  >
-    {#each borrador.lineas as l (l.productoId)}
-      <FilaGestion columnas={COLUMNAS} testid="compra-linea">
+    <Tabla
+      class="shrink-0 [&_table]:min-w-150 [&_tbody_tr]:h-10"
+      {columnas}
+      filas={borrador.lineas}
+      clave={(l) => l.productoId}
+      etiqueta="Productos de la compra"
+      testid="tabla-compra-nueva"
+      testidFila={() => 'compra-linea'}
+      elegida={editandoId ?? ultimaId}
+    >
+      {#snippet celda(l, col)}
         {@const rev = revisiones[l.productoId]}
-        {#if rev !== undefined && alertaVisible(rev)}
-          {@const variacion = rev.alertaCosto ? textoVariacion(rev.variacionPb) : null}
-          {@const precios = textoPreciosVistaPrevia(rev, l.pesable === true)}
-          <span role="cell" class="flex min-w-0 flex-col gap-[0.25em] py-[0.125em]">
-            <span class="truncate">{l.descripcion}</span>
-            <span class="flex min-w-0 items-center gap-[0.5em] text-[0.875em] text-tinta-2">
-              {#if variacion !== null}
-                <span class={CHIP_ALERTA} data-testid="linea-alerta-variacion">{variacion}</span>
-              {/if}
-              {#if rev.margenBajo}
-                <span class={CHIP_ALERTA} data-testid="linea-margen-bajo">! Margen bajo</span>
-              {/if}
-              {#if precios !== null}
-                <span class="truncate tabular-nums" data-testid="linea-precios">{precios}</span>
-              {/if}
+        {@const u = l.pesable ? '/kg' : ''}
+        {#if col.id === 'producto'}
+          {@const precios = rev !== undefined && alertaVisible(rev) ? textoPreciosVistaPrevia(rev, l.pesable === true) : null}
+          <button type="button" class="max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-[inherit] hover:underline" data-testid="linea-cambiar" aria-label="Cambiar {l.descripcion}" onclick={() => void editarLinea(l)}>{l.descripcion}</button>
+          {#if precios !== null}<span class="block truncate text-minimo font-normal text-tinta-suave" data-testid="linea-precios">{precios}</span>{/if}
+        {:else if col.id === 'viene'}
+          {l.modo === 'PACK' ? `Pack de ${l.unidadesPorPack}` : l.pesable ? 'Por kg' : 'Unidad'}
+        {:else if col.id === 'cantidad'}
+          <b>{l.modo === 'PACK' ? (angosto ? `${l.packs} × ${l.unidadesPorPack}` : l.packs) : kg(l, l.cantidadMilesimas)}</b>
+        {:else if col.id === 'son'}
+          {l.pesable ? kg(l, l.cantidadMilesimas) : `${formatearCantidadEntera(l.cantidadMilesimas)} u.`}
+        {:else if col.id === 'costo'}
+          {#if sumando}
+            <span class="block truncate" data-testid="linea-costo-final">{formatearPantalla(l.costoUnitarioCentavos)}{u}</span>
+            <span class="block truncate text-minimo font-normal text-tinta-suave" data-testid="linea-costo-boleta">boleta {formatearPantalla(precioProveedorDe(l))}{u}</span>
+          {:else}
+            {formatearPantalla(l.costoUnitarioCentavos)}{u}
+          {/if}
+        {:else if col.id === 'iva'}
+          <select
+            class="h-7 w-full cursor-pointer rounded-control border bg-superficie px-1 text-control {(l.ivaPropioPb ?? null) !== null ? 'border-azul font-bold shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-borde-control'}"
+            aria-label="IVA de {l.descripcion}"
+            data-testid="linea-iva"
+            value={String(ivaDeLinea(borrador, l))}
+            onchange={(ev) => elegirIva(l.productoId, ev.currentTarget.value)}
+          >
+            {#each OPCIONES_IVA as o (o.pb)}
+              <option value={String(o.pb)}>{o.etiqueta}</option>
+            {/each}
+          </select>
+        {:else if col.id === 'alerta'}
+          {#if rev !== undefined && alertaVisible(rev)}
+            {@const variacion = rev.alertaCosto ? textoVariacion(rev.variacionPb) : null}
+            <span class="flex min-w-0 flex-col">
+              {#if variacion !== null}<Estado tono="atencion" texto={variacion} testid="linea-alerta-variacion" />{/if}
+              {#if rev.margenBajo}<Estado tono="error" texto="Margen bajo{porcentajeMargen(rev.margenActualPb)}" testid="linea-margen-bajo" />{/if}
             </span>
-          </span>
+          {/if}
+        {:else if col.id === 'importe'}
+          <b>{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</b>
         {:else}
-          <span role="cell" class="celda-gestion">{l.descripcion}</span>
-        {/if}
-        <span role="cell" class="celda-gestion text-right">{detalleLinea(l)}</span>
-        {#if sumando}
-          {@const propio = (l.ivaPropioPb ?? null) !== null}
-          <span role="cell" class="flex min-w-0 flex-col justify-center text-right text-tinta-2 tabular-nums" data-testid="linea-costo-boleta">
-            <span class="truncate">{formatearPantalla(precioProveedorDe(l))}{l.pesable ? '/kg' : ''}</span>
-            {#if l.modo === 'PACK'}<span class="truncate text-[0.75em]">por pack</span>{/if}
-          </span>
-          <span role="cell" class="flex items-center justify-end">
-            <select
-              class="h-[2.75em] w-full cursor-pointer appearance-none rounded-[0.75em] px-[0.5em] text-center text-[1em] font-semibold {propio ? 'border-2 border-foco bg-seleccion text-info-texto' : 'border border-borde bg-white'}"
-              aria-label="IVA de {l.descripcion}"
-              data-testid="linea-iva"
-              value={String(ivaDeLinea(borrador, l))}
-              onchange={(ev) => elegirIva(l.productoId, ev.currentTarget.value)}
-            >
-              {#each OPCIONES_IVA as o (o.pb)}
-                <option value={String(o.pb)}>{o.etiqueta}</option>
-              {/each}
-            </select>
-          </span>
-          <span role="cell" class="flex min-w-0 flex-col justify-center text-right font-bold tabular-nums" data-testid="linea-costo-final">
-            <span class="truncate">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
-            {#if l.modo === 'PACK'}<span class="truncate text-[0.75em] font-normal text-tinta-2">pack {formatearPantalla(l.costoPackCentavos ?? 0)}</span>{/if}
-          </span>
-        {:else}
-          <span role="cell" class="celda-gestion text-right">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
-        {/if}
-        <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</span>
-        <span role="cell" class="flex items-center justify-end gap-[0.5em]">
-          <button type="button" class="boton-fila" data-testid="linea-cambiar" aria-label="Cambiar {l.descripcion}" onclick={() => void editarLinea(l)}>Cambiar</button>
-          <button
-            type="button"
-            class="size-[2.75em] self-center cursor-pointer rounded-[0.5714em] border-0 bg-error-fondo p-0 text-[1em] text-error-texto"
-            aria-label="Quitar {l.descripcion}"
+          <Boton
+            tamano="renglon"
+            soloIcono
+            icono="cerrar"
+            nombre="Quitar {l.descripcion}"
             onclick={() => {
               if (editandoId === l.productoId) cancelarEdicion()
               borrador = quitarLinea(borrador, l.productoId)
-            }}>✕</button
-          >
-        </span>
-      </FilaGestion>
-    {/each}
-    {#snippet vacio()}<EstadoVacio texto="Escaneá o buscá un producto para sumarlo a la compra." />{/snippet}
-  </TablaGestion>
+            }}
+          />
+        {/if}
+      {/snippet}
+      {#snippet vacio()}<EstadoVacio titulo="Escaneá o buscá un producto para sumarlo a la compra." class="border-0" />{/snippet}
+    </Tabla>
 
-  <div class="flex shrink-0 flex-wrap items-center justify-between gap-x-[1em] gap-y-[0.5em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.625em] leading-[normal]">
+    {#if avisoCosto !== null}
+      <Aviso
+        tipo="atencion"
+        titulo={avisoCosto.titulo}
+        texto={avisoCosto.texto}
+        testid="aviso-alerta-costo"
+        accion={{ texto: 'Ver después de guardar', onclick: () => (costoVisto = [...costoVisto, avisoCosto.productoId]) }}
+      />
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">Cada renglón se carga por unidad o por pack; el costo por unidad se calcula solo.</p>
+  </Panel>
+
+  <Panel titulo="Totales y pago" class="w-95 shrink-0 max-[1365px]:w-75 max-[1279px]:w-full" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {#if puedeSumar}
+      <FranjaImpuestos impuestos={borrador.impuestos} proveedor={nombreProveedor === '' ? null : nombreProveedor} {calculo} alAplicar={aplicarImpuestos} alReintentar={() => void recalcular()} bind:bloqueo={bloqueoImpuestos} />
+    {/if}
+    <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+      {#if sumando}
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+          <dt>Subtotal</dt>
+          <dd class="m-0 font-bold" data-testid="compra-subtotal">{formatearPantalla(subtotal)}</dd>
+        </div>
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+          <dt>IVA y otros impuestos</dt>
+          <dd class="m-0 font-bold">{formatearPantalla(total - subtotal)}</dd>
+        </div>
+      {/if}
+      <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold" data-testid="compra-total">
+        <dt>Total de la boleta</dt>
+        <dd class="m-0">{formatearPantalla(total)}</dd>
+      </div>
+    </dl>
     <PagoDeCompra bind:pago={borrador.pago} hoy={hoyAR()} />
-    <span class="flex items-baseline gap-[0.75em]" data-testid="compra-total">
-      <span class="text-[1.0625em] text-tinta-2">Total</span>
-      <span class="text-[1.875em] font-extrabold tabular-nums">{formatearPantalla(total)}</span>
-    </span>
-  </div>
+    <span class="flex-1"></span>
+    <Boton
+      variante="principal"
+      tamano="codigo"
+      icono="listo"
+      class="w-full shrink-0"
+      data-testid="guardar-compra"
+      disabled={guardando || borrador.lineas.length === 0 || calculoPendiente || repetidoVisible !== null}
+      onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar la compra'}</Boton
+    >
+    <p class="m-0 text-detalle text-tinta-suave">Guardar suma el stock y actualiza los costos. Los precios de venta no cambian solos.</p>
+  </Panel>
 </div>
 
 {#if codigoAlta !== null}
@@ -792,16 +837,6 @@
   />
 {/if}
 
-{#if repetido !== null}
-  <ModalNumeroRepetido
-    mensaje={repetido}
-    proveedor={nombreProveedor}
-    numero={borrador.numero}
-    alVolver={() => void volverDelRepetido()}
-    alGuardarIgual={() => void guardar(true)}
-  />
-{/if}
-
 {#if confirmandoPrecarga}
   <ModalConfirmarSimple
     titulo="Tenés otra compra a medio cargar"
@@ -819,20 +854,17 @@
 {/if}
 
 {#if confirmandoDescartar}
-  <MarcoModal titulo="¿Descartar esta compra?" onCerrar={() => (confirmandoDescartar = false)} tamano="h-auto max-w-[35em]" ariaCerrar="Volver a la compra" testid="descartar-compra-confirmar">
-    <p class="m-0 text-[1.0625em]">Se borra todo lo que cargaste y no se guarda nada.</p>
-    {#snippet pie()}
-      <button type="button" class="boton-secundario boton-60" data-foco-inicial onclick={() => (confirmandoDescartar = false)}>Volver</button>
-      <button
-        type="button"
-        class="boton-peligro boton-18"
-        data-testid="descartar-compra-aceptar"
-        onclick={() => {
-          confirmandoDescartar = false
-          reiniciarCompra()
-          irA(hrefGestion('compras'))
-        }}>Descartar</button
-      >
-    {/snippet}
-  </MarcoModal>
+  <ModalConfirmarSimple
+    titulo="¿Descartar esta compra?"
+    texto="Se borra todo lo que cargaste y no se guarda nada."
+    verbo="Descartar"
+    peligro
+    testid="descartar-compra-confirmar"
+    alCerrar={() => (confirmandoDescartar = false)}
+    alConfirmar={() => {
+      confirmandoDescartar = false
+      reiniciarCompra()
+      irA(hrefGestion('compras'))
+    }}
+  />
 {/if}

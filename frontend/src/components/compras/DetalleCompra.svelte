@@ -1,34 +1,34 @@
 <script lang="ts">
-  // Detalle de una compra (RF-65; T-DIS-06 carril B, boceto CompraDetalle): subpantalla #/compras/<id> con el
-  // proveedor de título, la fecha y la factura debajo, la tabla de líneas y el total abajo. Los importes de cada
+  // Detalle de una compra (RF-65; lienzo «desde cero» Q-Detalle): subpantalla #/compras/<id> con el proveedor y la
+  // factura de título, los precios para revisar y lo que llegó a la izquierda, y el resumen a la derecha. Los importes de cada
   // línea son vista previa con la misma aritmética entera que el backend; el total es el que guardó el backend.
   // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
   // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../lib/api'
-  import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../lib/agendaApi'
-  import { accionErrorPedido, diaMesDeInstante, textoFaltantes } from '../../lib/agendaVista'
+  import type { ClienteAgenda, ComparacionPedido as Comparacion, RenglonComparacion } from '../../lib/agendaApi'
+  import { accionErrorPedido, diaMesDeInstante, insigniaComparacion, textoFaltantes } from '../../lib/agendaVista'
   import type { ClienteProductos } from '../../lib/productosApi'
   import { compraParaCorregir } from '../../lib/compraPrecargada'
   import { irA } from '../../stores/ruta.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import MenuMas from '../gestion/MenuMas.svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import type { TipoReposicion } from '../../lib/reposicionApi'
-  import Insignia from '../gestion/Insignia.svelte'
-  import { subtituloDetalle, textoPagoCompra } from '../../lib/comprasVista'
+  import { textoCantidad } from '../../lib/reposicionVista'
+  import { fechaDiaMes, textoPagoCompra } from '../../lib/comprasVista'
   import { hoyAR } from './fecha'
-  import ComparacionPedido from './reposicion/ComparacionPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { alertaVisible } from '../../lib/costoVista'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
   import ComprasTabs from './ComprasTabs.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
   import { anotarPreciosAplicados, compraEnCurso, compraGuardada, olvidarCompraGuardada, precargarCompra } from '../../stores/compra.svelte'
   import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
   import { mensajeError } from './errores'
@@ -43,9 +43,6 @@
     agendaApi: Pick<ClienteAgenda, 'comparacion' | 'recibido'>
   }
   let { id, comprasApi, proveedores, productosApi, agendaApi }: Props = $props()
-
-  // Boceto CompraDetalle: 1fr/160/150/150.
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_10em_9.375em_9.375em]'
 
   let compra = $state<Compra | null>(null)
   let error = $state<string | null>(null)
@@ -62,6 +59,23 @@
     return guardada?.pesables.includes(productoId) === true && !t.endsWith('kg') ? `${t} kg` : t
   }
 
+  let dejarPrecios = $state(false)
+  const COLUMNAS_ITEMS: readonly ColumnaTabla[] = [
+    { id: 'producto', titulo: 'Producto' },
+    { id: 'cantidad', titulo: 'Cantidad', ancho: 150, derecha: true },
+    { id: 'costo', titulo: 'Costo por unidad', ancho: 120, derecha: true },
+    { id: 'importe', titulo: 'Importe', ancho: 100, derecha: true },
+  ]
+  const COLUMNAS_PEDIDO: readonly ColumnaTabla[] = [
+    { id: 'producto', titulo: 'Producto' },
+    { id: 'pediste', titulo: 'Pediste', ancho: 80, derecha: true },
+    { id: 'llego', titulo: 'Llegó', ancho: 200 },
+    { id: 'costo', titulo: 'Costo por unidad', ancho: 120, derecha: true },
+    { id: 'importe', titulo: 'Importe', ancho: 100, derecha: true },
+  ]
+  const ROTULO = 'm-0 border-b border-linea pb-1 text-detalle font-bold text-azul'
+  const HORA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
+
   const proveedor = $derived(compra ? (proveedores.find((p) => p.id === compra?.proveedorId)?.nombre ?? 'Compra') : 'Compra')
 
   // Pedido contra lo recibido (HU-14): con `pedidoId`, siempre, también al abrir la compra después. Si no carga, la
@@ -73,6 +87,15 @@
   let ocupado = $state(false)
   let consulta = 0
   const tipos = $derived(new Map<number, TipoReposicion>((guardada?.pesables ?? []).map((pid) => [pid, 'PESABLE'])))
+  const tipoDe = (pid: number): TipoReposicion => tipos.get(pid) ?? 'NORMAL'
+  const itemDe = (pid: number) => compra?.items.find((i) => i.productoId === pid)
+  // Con una sola compra del pedido, lo que llegó es esta compra: va en una sola tabla con sus costos. Con varias, la
+  // comparación (acumulada) va aparte de los productos de esta.
+  const unida = $derived(comparacion !== null && comparacion.compras.length <= 1)
+
+  function pedisteTexto(r: RenglonComparacion): string {
+    return r.situacion === 'NO_PEDIDO' ? '—' : textoCantidad(r.pedidoMilesimas, tipoDe(r.productoId))
+  }
 
   async function cargarComparacion(pedidoId: number): Promise<void> {
     const mia = ++consulta
@@ -163,132 +186,192 @@
   })
 </script>
 
-<CabeceraGestion titulo={proveedor} subtitulo={compra ? subtituloDetalle(compra) : undefined}>
+<ComprasTabs activa="compras">
   {#snippet acciones()}
     {#if guardada !== null}
       {#if guardada.origen === 'boleta'}
-        <a class="boton-gestion" data-testid="leer-otra-boleta" href={hrefGestion('compras', 'boleta')} onclick={olvidarCompraGuardada}>Leer otra boleta</a>
+        <Boton tamano="encabezado" data-testid="leer-otra-boleta" href={hrefGestion('compras', 'boleta')} onclick={olvidarCompraGuardada}>Leer otra boleta</Boton>
       {:else}
-        <a class="boton-gestion" data-testid="cargar-otra" href={hrefGestion('compras', 'nueva')} onclick={olvidarCompraGuardada}>Cargar otra</a>
+        <Boton tamano="encabezado" data-testid="cargar-otra" href={hrefGestion('compras', 'nueva')} onclick={olvidarCompraGuardada}>Cargar otra</Boton>
       {/if}
     {/if}
-    {#if compra !== null && !compra.anulada}
-      <button type="button" class="boton-gestion" data-testid="compra-corregir" disabled={anulando} onclick={pedirCorregir}>Corregir</button>
-      <MenuMas
-        soloIcono
-        texto="Más acciones: anular la compra"
-        testid="compra-mas"
-        items={[{ id: 'anular', texto: 'Anular compra', peligro: true, deshabilitado: anulando, onElegir: () => (confirmando = 'anular'), testid: 'compra-anular' }]}
-      />
-    {/if}
+    <Boton tamano="encabezado" href={hrefGestion('compras')} data-testid="volver-a-compras">Volver a la lista</Boton>
   {/snippet}
-</CabeceraGestion>
-
-<ComprasTabs activa="compras" />
+</ComprasTabs>
 
 {#if guardada !== null}
   {#if guardada.avisoFoto !== null && guardada.avisoFoto !== ''}
     {#if !cerrarFoto}
-      <AvisoGestion tono="aviso" texto={guardada.avisoFoto} testid="aviso-foto" onCerrar={() => (cerrarFoto = true)} />
+      <Aviso tipo="atencion" titulo={guardada.avisoFoto} testid="aviso-foto" onCerrar={() => (cerrarFoto = true)} class="shrink-0 text-texto" />
     {/if}
   {:else if !cerrarExito}
-    <AvisoGestion tono="exito" texto={pedidoCerrado ? 'Compra guardada. El pedido llegó completo y quedó como recibido.' : 'Compra guardada.'} testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
+    <Aviso tipo="listo" titulo={pedidoCerrado ? 'Compra guardada. El pedido llegó completo y quedó como recibido.' : 'Compra guardada.'} testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} class="shrink-0 text-texto" />
   {/if}
   {#if guardada.avisoRecordar}
-    <AvisoGestion tono="aviso" texto={guardada.avisoRecordar} testid="aviso-recordar" />
+    <Aviso tipo="atencion" titulo={guardada.avisoRecordar} testid="aviso-recordar" class="shrink-0 text-texto" />
   {/if}
-  <AvisoOfertasBajoPiso />
   {#if guardada.alertasNoDisponibles && !cerrarSinAlertas}
-    <AvisoGestion tono="aviso" texto="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} />
+    <Aviso tipo="atencion" titulo="No se pudieron mostrar las alertas de costo." testid="alertas-no-disponibles" onCerrar={() => (cerrarSinAlertas = true)} class="shrink-0 text-texto" />
   {/if}
 {/if}
 
 {#if compra?.anulada}
-  <AvisoGestion tono="aviso" texto="Esta compra está anulada: no suma en los totales." testid="compra-anulada" />
+  <Aviso tipo="apagado" titulo="Esta compra está anulada: no suma en los totales." testid="compra-anulada" class="shrink-0 text-texto" />
 {/if}
 
 {#if error}
-  <AvisoGestion tono="error" texto={error} />
+  <Aviso tipo="error" rol="alert" titulo={error} class="shrink-0 text-texto" />
 {/if}
 
 {#if compra}
-  <div class="flex min-h-0 flex-1 flex-col gap-[1em]" data-testid="compra-detalle">
-    {#if alertas.length > 0}
-      <AlertasCosto
-        compraId={id}
-        {comprasApi}
-        {alertas}
-        nombreDe={(pid) => compra?.items.find((i) => i.productoId === pid)?.descripcion ?? 'Producto'}
-        pesables={guardada?.pesables ?? []}
-        yaAplicados={guardada?.preciosAplicados ?? []}
-        alAplicados={(ps) => anotarPreciosAplicados(id, ps)}
-      />
-    {/if}
-    {#if compra.pedidoId !== null}
-      <section class="flex shrink-0 flex-col gap-[0.625em] leading-[normal]" data-testid="compra-pedido-seccion" aria-label="Pedido contra lo recibido">
-        {#if avisoPedido}
-          <AvisoGestion tono="aviso" texto={avisoPedido} testid="compra-pedido-aviso" onCerrar={() => (avisoPedido = null)} />
-        {/if}
-        {#if comparacion}
-          {@const cmp = comparacion}
-          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
-            <h2 class="etiqueta-campo m-0">Pedido del {diaMesDeInstante(cmp.enviadoEn ?? '')} contra lo recibido</h2>
-            {#if cmp.estado === 'RECIBIDO'}
-              <Insignia tono="exito" texto="✓ Recibido" testid="compra-pedido-estado" />
-            {:else if cmp.estado === 'ANULADO'}
-              <Insignia tono="neutra" texto="Anulado" testid="compra-pedido-estado" />
-            {:else}
-              <Insignia tono="exito" texto="✓ Enviado" testid="compra-pedido-estado" />
-            {/if}
-            <span class="flex-1"></span>
-            {#if cmp.estado === 'ENVIADO'}
-              <button type="button" class="boton-fila" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</button>
-            {/if}
-          </div>
-          <ComparacionPedido comparacion={cmp} {tipos} />
-        {:else if falloComparacion}
-          <div class="flex min-h-[2.75em] items-center gap-[0.75em]">
-            <h2 class="etiqueta-campo m-0">Pedido contra lo recibido</h2>
-          </div>
-          <!-- Aviso de error con «Reintentar» (dibujo CompraGuardadaPedidoNoCarga). -->
-          <AvisoGestion tono="error" texto="Algo falló. Probá de nuevo." testid="compra-pedido-no-carga">
-            {#snippet accion()}
-              <button type="button" class="boton-fila border-current! font-bold text-inherit!" data-testid="compra-pedido-reintentar" onclick={() => compra?.pedidoId != null && void cargarComparacion(compra.pedidoId)}>Reintentar</button>
-            {/snippet}
-          </AvisoGestion>
-        {/if}
-      </section>
-    {/if}
-    <TablaGestion
-      columnas={COLUMNAS}
-      encabezados={[{ texto: 'Producto' }, { texto: 'Cantidad', alinear: 'derecha' }, { texto: 'Costo unitario', alinear: 'derecha' }, { texto: 'Importe', alinear: 'derecha' }]}
-      etiqueta="Productos de la compra"
-    >
-      {#each compra.items as it (it.productoId)}
-        <FilaGestion columnas={COLUMNAS} testid="compra-detalle-linea">
-          <span role="cell" class="celda-gestion">{it.descripcion}</span>
-          <span role="cell" class="celda-gestion text-right"
-            >{cantidadDe(it.productoId, it.cantidadMilesimas)}{it.unidadesPorPack > 1 ? ` (packs de ${it.unidadesPorPack})` : ''}</span
-          >
-          <span role="cell" class="celda-gestion text-right">{formatearPantalla(it.costoUnitarioCentavos)}</span>
-          <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas))}</span>
-        </FilaGestion>
-      {/each}
-    </TablaGestion>
-    <div class="flex shrink-0 items-baseline justify-end gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
-      {#if compra.pago != null && !compra.anulada}
-        {@const pago = textoPagoCompra(compra.pago, hoyAR())}
-        <span class="mr-auto flex items-baseline gap-[0.625em]" data-testid="compra-detalle-pago">
-          <span class="font-bold">Pago</span>
-          <span class={pago.tono === 'vencida' ? 'font-bold text-aviso-texto' : 'text-tinta-2'}>{pago.texto}</span>
-          {#if compra.pago.estado === 'PENDIENTE'}
-            <a class="text-[0.9375em] text-tinta-2 underline" href={hrefGestion('compras', 'reposicion', 'agenda')}>ver agenda de pagos</a>
+  {@const c = compra}
+  {@const pago = c.pago != null && !c.anulada ? textoPagoCompra(c.pago, hoyAR()) : null}
+  <div class="flex min-h-0 flex-1 gap-3 text-texto max-[1279px]:flex-none max-[1279px]:flex-col" data-testid="compra-detalle">
+    <Panel titulo={c.numeroComprobante ? `${proveedor} · ${c.numeroComprobante}` : proveedor} class="flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+      {#snippet acciones()}
+        {#if c.anulada}
+          <Estado tono="apagado" texto="Anulada" />
+        {:else}
+          {#if pago !== null && pago.tono !== 'sin-dato'}
+            <Estado tono={pago.tono === 'pagada' ? 'listo' : pago.tono === 'vencida' ? 'error' : 'atencion'} texto={pago.texto.replace(/^[✓!] /, '')} testid="compra-detalle-pago" />
           {/if}
-        </span>
+          <Boton tamano="chico" class="h-8!" data-testid="compra-corregir" disabled={anulando} onclick={pedirCorregir}>Corregir</Boton>
+          <Boton variante="peligro" tamano="chico" class="h-8!" data-testid="compra-anular" disabled={anulando} onclick={() => (confirmando = 'anular')}>Anular</Boton>
+        {/if}
+      {/snippet}
+
+      {#if alertas.length > 0 && !dejarPrecios}
+        <AlertasCosto
+          compraId={id}
+          {comprasApi}
+          {alertas}
+          nombreDe={(pid) => itemDe(pid)?.descripcion ?? 'Producto'}
+          pesables={guardada?.pesables ?? []}
+          yaAplicados={guardada?.preciosAplicados ?? []}
+          alAplicados={(ps) => anotarPreciosAplicados(id, ps)}
+          alDejar={() => (dejarPrecios = true)}
+        />
       {/if}
-      <span class="text-[1.0625em] text-tinta-2">Total</span>
-      <span class="text-[1.875em] font-extrabold tabular-nums" data-testid="compra-detalle-total">{formatearPantalla(compra.totalCentavos)}</span>
-    </div>
+      {#if guardada !== null}<AvisoOfertasBajoPiso />{/if}
+
+      {#if c.pedidoId !== null}
+        <section class="flex shrink-0 flex-col gap-2.5" data-testid="compra-pedido-seccion" aria-label="Pedido contra lo recibido">
+          {#if avisoPedido}
+            <Aviso tipo="atencion" titulo={avisoPedido} testid="compra-pedido-aviso" onCerrar={() => (avisoPedido = null)} />
+          {/if}
+          <div class="flex min-h-8 items-center gap-2 border-b border-linea pb-1">
+            <h3 class="m-0 text-detalle font-bold text-azul">{comparacion ? `Lo que llegó, contra el pedido del ${diaMesDeInstante(comparacion.enviadoEn ?? '')}` : 'Pedido contra lo recibido'}</h3>
+            {#if comparacion}
+              <Estado
+                tono={comparacion.estado === 'ANULADO' ? 'apagado' : comparacion.estado === 'RECIBIDO' ? 'listo' : 'info'}
+                texto={comparacion.estado === 'RECIBIDO' ? 'Recibido' : comparacion.estado === 'ANULADO' ? 'Anulado' : 'Enviado'}
+                testid="compra-pedido-estado"
+              />
+              <span class="flex-1"></span>
+              {#if comparacion.estado === 'ENVIADO'}
+                <Boton tamano="renglon" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</Boton>
+              {/if}
+            {/if}
+          </div>
+          {#if comparacion}
+            {@const cmp = comparacion}
+            <Tabla
+              class="shrink-0 [&_table]:min-w-150"
+              columnas={unida ? COLUMNAS_PEDIDO : COLUMNAS_PEDIDO.filter((x) => x.id !== 'costo' && x.id !== 'importe')}
+              filas={cmp.renglones}
+              clave={(r) => r.productoId}
+              etiqueta="Pedido contra lo recibido"
+              testid="pedido-comparacion"
+              testidFila={() => 'comparacion-renglon'}
+            >
+              {#snippet celda(r, col)}
+                {@const it = itemDe(r.productoId)}
+                {#if col.id === 'producto'}
+                  {r.descripcion}
+                {:else if col.id === 'pediste'}
+                  {pedisteTexto(r)}
+                {:else if col.id === 'llego'}
+                  {@const ins = insigniaComparacion(r, tipoDe(r.productoId))}
+                  {@const llegado = textoCantidad(r.recibidoMilesimas, tipoDe(r.productoId))}
+                  {#if r.situacion === 'COMPLETO'}
+                    {llegado}
+                  {:else}
+                    <Estado tono={ins.tono === 'error' ? 'error' : ins.tono === 'aviso' ? 'atencion' : 'info'} texto="{llegado} · {ins.texto.replace(/^[✓!✕] /, '')}" />
+                  {/if}
+                {:else if col.id === 'costo'}
+                  {it ? formatearPantalla(it.costoUnitarioCentavos) : '—'}
+                {:else}
+                  {it ? formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas)) : '—'}
+                {/if}
+              {/snippet}
+            </Tabla>
+          {:else if falloComparacion}
+            <Aviso
+              tipo="error"
+              titulo="Algo falló. Probá de nuevo."
+              testid="compra-pedido-no-carga"
+              accion={{ texto: 'Reintentar', testid: 'compra-pedido-reintentar', onclick: () => c.pedidoId != null && void cargarComparacion(c.pedidoId) }}
+            />
+          {/if}
+        </section>
+      {/if}
+
+      {#if !unida}
+        <h3 class={ROTULO}>Productos</h3>
+        <Tabla
+          class="shrink-0 [&_table]:min-w-130"
+          columnas={COLUMNAS_ITEMS}
+          filas={c.items}
+          clave={(it) => it.productoId}
+          etiqueta="Productos de la compra"
+          testidFila={() => 'compra-detalle-linea'}
+        >
+          {#snippet celda(it, col)}
+            {#if col.id === 'producto'}
+              {it.descripcion}
+            {:else if col.id === 'cantidad'}
+              {cantidadDe(it.productoId, it.cantidadMilesimas)}{it.unidadesPorPack > 1 ? ` (packs de ${it.unidadesPorPack})` : ''}
+            {:else if col.id === 'costo'}
+              {formatearPantalla(it.costoUnitarioCentavos)}
+            {:else}
+              {formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas))}
+            {/if}
+          {/snippet}
+        </Tabla>
+      {/if}
+    </Panel>
+
+    <Panel titulo="Resumen" class="w-90 shrink-0 max-[1365px]:w-72 max-[1279px]:w-full" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+      <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+          <dt>Fecha</dt>
+          <dd class="m-0 font-bold">{c.fecha.split('-').reverse().join('/')}</dd>
+        </div>
+        {#if c.cargadaEn}
+          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+            <dt>Cargada</dt>
+            <dd class="m-0 font-bold">{HORA.format(new Date(c.cargadaEn)).replace(',', '')}</dd>
+          </div>
+        {/if}
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+          <dt>Productos</dt>
+          <dd class="m-0 font-bold">{c.items.length}</dd>
+        </div>
+        {#if pago !== null && c.pago?.estado === 'PENDIENTE' && c.pago.vence !== null}
+          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+            <dt>Vence</dt>
+            <dd class="m-0 font-bold">{fechaDiaMes(c.pago.vence, hoyAR())}</dd>
+          </div>
+        {/if}
+        <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold">
+          <dt>Total</dt>
+          <dd class="m-0" data-testid="compra-detalle-total">{formatearPantalla(c.totalCentavos)}</dd>
+        </div>
+      </dl>
+      {#if !c.anulada && c.pago?.estado === 'PENDIENTE'}
+        <Boton tamano="codigo" class="w-full" href={hrefGestion('compras', 'reposicion', 'agenda')}>Anotar el pago</Boton>
+      {/if}
+    </Panel>
   </div>
 {/if}
 

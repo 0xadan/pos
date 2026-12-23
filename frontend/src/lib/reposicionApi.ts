@@ -27,6 +27,8 @@ export interface ItemReposicion {
    */
   stockMilesimas?: number | null
   stockAvisoMilesimas?: number | null
+  /** «Avisar con» del producto (ADR 0086); null si no tiene. */
+  stockMinimoMilesimas?: number | null
 }
 
 export interface GrupoReposicion {
@@ -198,6 +200,7 @@ function mapearItemRepo(v: unknown): ItemReposicion {
     costoReal: logico(o.costo_real),
     stockMilesimas: typeof o.stock_milesimas === 'number' && Number.isSafeInteger(o.stock_milesimas) ? o.stock_milesimas : null,
     stockAvisoMilesimas: typeof o.stock_aviso_milesimas === 'number' && Number.isSafeInteger(o.stock_aviso_milesimas) ? o.stock_aviso_milesimas : null,
+    stockMinimoMilesimas: typeof o.stock_minimo_milesimas === 'number' && Number.isSafeInteger(o.stock_minimo_milesimas) ? o.stock_minimo_milesimas : null,
   }
 }
 

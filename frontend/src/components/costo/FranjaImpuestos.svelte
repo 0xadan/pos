@@ -1,12 +1,16 @@
 <script lang="ts">
-  // Franja «Impuestos de la boleta» (RF-92, CP-75; T-PC6-20). Desde 2026-12-20 (decisión del Dueño: la ventana aparte
-  // era redundante) se elige acá mismo, sin abrir nada: «Ya es el precio final» o «Falta sumar impuestos» y, en ese
-  // caso, el IVA, los otros impuestos y «Recordar para <proveedor>». Cada cambio vale al toque para toda la boleta y
+  // Bloque «Impuestos de la boleta» (RF-92, CP-75; lienzo Q-Cargar-compra). Se elige acá mismo, sin abrir nada:
+  // «Ya es el precio final» o «Falta sumar impuestos» y, en ese caso, el IVA, los otros impuestos y «Recordar para
+  // <proveedor>». Cada cambio vale al toque para toda la boleta y
   // el resultado se ve en la tabla de abajo (costo final de cada producto); el IVA se cambia después en cada uno.
   // Misma pieza en la compra a mano y en la revisión de la boleta leída. No calcula nada: el cálculo es del backend.
   // Mientras calcula o si falla lo dice con palabras (y «Reintentar»): nunca solo con color.
   import { onDestroy } from 'svelte'
   import { OPCIONES_IVA, type ModoCosto } from '../../lib/costoImpuestos'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import { bloqueoDeOtros, impuestosAAplicar, impuestosValidos, MENSAJE_OTROS, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
 
   interface Props {
@@ -80,74 +84,58 @@
     clearTimeout(temporizador)
     bloqueo = null
   })
-
-  const SEGMENTO = 'h-[2.5em] rounded-[0.5em] px-[0.875em] text-[0.9375em] font-semibold whitespace-nowrap'
-  const PILDORA = 'h-[2.5em] rounded-full px-[0.875em] text-[0.9375em] font-semibold whitespace-nowrap'
 </script>
 
-<div
-  class="flex shrink-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.5em] leading-[normal]"
-  data-testid="franja-impuestos"
-  data-modo={impuestos.modo}
->
-  <span class="font-bold" id="franja-impuestos-rotulo">Impuestos de la boleta</span>
-  <div class="flex rounded-[0.75em] bg-superficie-2 p-[0.25em]" role="group" aria-labelledby="franja-impuestos-rotulo">
-    <button type="button" data-testid="costo-modo-final" aria-pressed={!sumando} class="{SEGMENTO} {sumando ? 'text-tinta-2 hover:text-tinta' : 'bg-white text-tinta shadow-sm'}" onclick={() => elegirModo('FINAL')}>
-      Ya es el precio final
-    </button>
-    <button type="button" data-testid="costo-modo-sumar" aria-pressed={sumando} class="{SEGMENTO} {sumando ? 'bg-white text-tinta shadow-sm' : 'text-tinta-2 hover:text-tinta'}" onclick={() => elegirModo('SUMAR')}>
-      Falta sumar impuestos
-    </button>
-  </div>
+<div class="flex min-w-0 flex-col gap-2 text-texto" data-testid="franja-impuestos" data-modo={impuestos.modo}>
+  <h3 class="m-0 border-b border-linea pb-1 text-detalle font-bold text-azul">Impuestos de la boleta</h3>
+  <ListaElegir
+    rotulo="Los costos de la boleta"
+    data-testid="costo-modo"
+    value={impuestos.modo}
+    opciones={[
+      { id: 'FINAL', nombre: 'Ya es el precio final' },
+      { id: 'SUMAR', nombre: 'Falta sumar impuestos' },
+    ]}
+    onchange={(v) => elegirModo(v as ModoCosto)}
+  />
 
   {#if sumando}
-    <div class="flex items-center gap-[0.375em]" role="group" aria-label="IVA">
-      <span class="text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase" aria-hidden="true">IVA</span>
-      {#each OPCIONES_IVA as o (o.pb)}
-        {@const elegido = impuestos.ivaPb === o.pb}
-        <button
-          type="button"
-          data-testid="costo-iva-{o.pb}"
-          aria-pressed={elegido}
-          class="{PILDORA} {elegido ? 'border-2 border-marca bg-marca-tinte text-marca' : 'border border-borde bg-white hover:bg-fondo'}"
-          onclick={() => aplicar({ ivaPb: o.pb })}>{o.etiqueta}</button
-        >
-      {/each}
+    <div class="flex gap-2">
+      <ListaElegir
+        class="flex-1"
+        rotulo="IVA"
+        data-testid="costo-iva"
+        value={String(impuestos.ivaPb)}
+        opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
+        onchange={(v) => aplicar({ ivaPb: Number(v) })}
+      />
+      <Campo
+        class="flex-1"
+        rotulo="Otros impuestos"
+        unidad="%"
+        data-testid="costo-otros"
+        inputmode="decimal"
+        maxlength={7}
+        invalido={!!errorOtros}
+        aria-describedby={errorOtros ? 'franja-impuestos-error' : undefined}
+        value={otros}
+        oninput={(ev) => alTipearOtros(ev.currentTarget.value)}
+        onblur={aplicarOtros}
+      />
     </div>
-    <label class="flex items-center gap-[0.5em]">
-      <span class="text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Otros</span>
-      <span class="flex h-[2.5em] w-[5.5em] items-center rounded-[0.625em] bg-white px-[0.625em] focus-within:border-foco focus-within:ring-4 focus-within:ring-foco-halo {errorOtros ? 'border-2 border-error' : 'border border-borde-fuerte'}">
-        <input
-          data-testid="costo-otros"
-          value={otros}
-          oninput={(ev) => alTipearOtros(ev.currentTarget.value)}
-          onblur={aplicarOtros}
-          class="num sin-aro min-w-0 flex-1 border-0 bg-transparent p-0 text-right outline-none"
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          maxlength="7"
-          aria-label="Otros impuestos, en por ciento"
-          aria-invalid={errorOtros ? 'true' : undefined}
-          aria-describedby={errorOtros ? 'franja-impuestos-error' : undefined}
-        />
-        <span aria-hidden="true" class="num pl-[0.25em]">%</span>
-      </span>
-    </label>
     {#if conProveedor}
-      <label class="flex min-h-[2.5em] items-center gap-[0.5em] text-[0.9375em]">
-        <input type="checkbox" class="size-[1.25em] accent-tinta" checked={impuestos.recordar} onchange={(ev) => aplicar({ recordar: ev.currentTarget.checked })} data-testid="impuestos-recordar" />
-        Recordar para {proveedor}
-      </label>
+      <Casilla data-testid="impuestos-recordar" checked={impuestos.recordar} onchange={(m) => aplicar({ recordar: m })}>
+        Recordar para {proveedor} <span class="text-detalle text-tinta-suave">y la próxima boleta arranca así</span>
+      </Casilla>
     {/if}
   {/if}
 
   {#if errorOtros}
-    <span id="franja-impuestos-error" class="text-[0.9375em] font-bold text-error" role="alert" data-testid="costo-error">✕ {errorOtros}</span>
+    <span id="franja-impuestos-error" class="text-detalle font-semibold text-error" role="alert" data-testid="costo-error">✕ {errorOtros}</span>
   {:else if calculo.fase === 'calculando'}
-    <span class="text-[0.9375em] font-bold text-tinta-2" role="status" data-testid="franja-calculando">Calculando…</span>
+    <span class="text-detalle font-semibold text-tinta-suave" role="status" data-testid="franja-calculando">Calculando…</span>
   {:else if calculo.fase === 'error'}
-    <span class="text-[0.9375em] font-bold text-error" role="alert" data-testid="franja-error">✕ {calculo.mensaje ?? 'No se pudo calcular.'}</span>
-    <button type="button" class="boton-fila" data-testid="franja-reintentar" onclick={alReintentar}>Reintentar</button>
+    <span class="text-detalle font-semibold text-error" role="alert" data-testid="franja-error">✕ {calculo.mensaje ?? 'No se pudo calcular.'}</span>
+    <Boton tamano="chico" data-testid="franja-reintentar" onclick={alReintentar}>Reintentar</Boton>
   {/if}
 </div>

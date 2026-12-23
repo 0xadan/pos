@@ -15,7 +15,7 @@
 //     (data-testid="leer-boleta") deshabilitado sin proveedor o sin foto; «Proveedor» (select, id boleta-proveedor);
 //     «Subir foto» (boleta-subir-foto) abre un input de archivo (boleta-foto-input, JPG/PNG); vista previa de la foto
 //     (boleta-foto-vista, un data: URL) o «Sin foto» (boleta-sin-foto); la nota «Leer boleta manda la foto a Google.».
-//   - Leyendo: el botón dice «Leyendo…», deshabilitado, y se ve «Leyendo la boleta…» (boleta-leyendo).
+//   - Leyendo: se ve «Leyendo la boleta…» (boleta-leyendo) y no hay botón para leer de nuevo.
 //   - Errores: aviso de una línea (boleta-aviso, data-tono = aviso | error) con «Cargar a mano» (boleta-cargar-a-mano,
 //     #/compras/nueva) según el código.
 import { randomUUID } from 'node:crypto'
@@ -75,7 +75,7 @@ async function crearProveedorAPI(page: Page, nombre: string): Promise<void> {
 
 async function irALeerBoleta(page: Page): Promise<void> {
   await page.goto('/#/compras/boleta')
-  await expect(page.getByRole('heading', { name: 'Leer boleta', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Leer una boleta con IA' })).toBeVisible()
 }
 
 async function elegirProveedor(page: Page, nombre: string): Promise<void> {
@@ -123,32 +123,30 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   await page.goto('/#/compras')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 
-  // Lienzo 00f4: «Leer boleta» se elige en «Cargar compra» › «Con foto de la boleta».
-  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()
-  await expect(page.getByTestId('como-cargarla-boleta')).toHaveAttribute('href', '#/compras/boleta')
-  await page.getByTestId('como-cargarla-boleta').click()
+  await expect(page.getByTestId('leer-boleta-desde-lista')).toHaveAttribute('href', '#/compras/boleta')
+  await page.getByTestId('leer-boleta-desde-lista').click()
 
-  await expect(page.getByRole('heading', { name: 'Leer boleta', level: 1 })).toBeVisible()
-  await expect(page.getByText('Leer boleta manda la foto a Google.')).toBeVisible()
-  // BoletaSubir: sin proveedor ni foto.
-  await expect(page.getByTestId('boleta-sin-foto')).toHaveText('Sin foto')
-  await expect(leer(page)).toBeDisabled()
+  await expect(page.getByRole('heading', { name: 'Leer una boleta con IA' })).toBeVisible()
+  await expect(page.getByText('La foto se manda a Gemini para leerla.')).toBeVisible()
+  // BoletaSubir: sin foto no hay proveedor ni «Leer la boleta».
+  await expect(page.getByTestId('boleta-sin-foto')).toContainText('Arrastrá la foto de la boleta')
+  await expect(leer(page)).toHaveCount(0)
   await expect(page.getByTestId('boleta-aviso')).toHaveCount(0)
   await captura(page, 'BoletaSubir')
 
-  // Solo proveedor: sigue deshabilitado.
-  await elegirProveedor(page, PROVEEDOR)
+  // Solo foto: falta el proveedor.
+  await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
   await expect(leer(page)).toBeDisabled()
 
   // BoletaLista: con proveedor y foto.
-  await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
+  await elegirProveedor(page, PROVEEDOR)
   await expect(page.getByTestId('boleta-foto-vista')).toBeVisible()
   expect(await page.getByTestId('boleta-foto-vista').getAttribute('src')).toMatch(/^data:image\/png;base64,/)
   await expect(page.getByTestId('boleta-sin-foto')).toHaveCount(0)
   await expect(leer(page)).toBeEnabled()
   await captura(page, 'BoletaLista')
 
-  await expect(page.getByTestId('boleta-webcam')).toHaveText('Sacar con la webcam')
+  await expect(page.getByTestId('boleta-webcam')).toHaveText('Sacar con la cámara')
   // «Subir foto» abre el selector de archivos.
   const selector = page.waitForEvent('filechooser')
   await page.getByTestId('boleta-subir-foto').click()
@@ -169,8 +167,7 @@ test('RF-72, RF-56: «Sacar con la webcam» deja la foto lista y habilita «Leer
   })
   await abrirEmparejada(page)
   await page.goto('/#/compras/boleta')
-  await elegirProveedor(page, PROVEEDOR)
-  await expect(leer(page)).toBeDisabled()
+  await expect(leer(page)).toHaveCount(0)
   await page.getByTestId('boleta-webcam').click()
   const modal = page.getByTestId('modal-webcam')
   await expect.poll(() => modal.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
@@ -178,6 +175,7 @@ test('RF-72, RF-56: «Sacar con la webcam» deja la foto lista y habilita «Leer
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('boleta-foto-vista')).toBeVisible()
   expect(await page.getByTestId('boleta-foto-vista').getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/)
+  await elegirProveedor(page, PROVEEDOR)
   await expect(leer(page)).toBeEnabled()
 
   // Sin cámara: el panel de T-PC5-04 y «Subir foto» abre el selector.
@@ -205,16 +203,14 @@ test('RF-72: mientras lee, se ve la espera y un segundo clic no manda otro pedid
     await route.fulfill({ json: LECTURA_FIJA })
   })
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
+  await elegirProveedor(page, PROVEEDOR)
   await leer(page).click()
 
   await expect(page.getByTestId('boleta-leyendo')).toContainText('Leyendo la boleta…')
-  await expect(page.getByTestId('boleta-leyendo')).toContainText('Puede tardar 45 segundos.')
+  await expect(page.getByTestId('boleta-leyendo')).toContainText('Puede tardar hasta un minuto.')
   await captura(page, 'BoletaLeyendo')
-  await expect(leer(page)).toHaveText('Leyendo…')
-  await expect(leer(page)).toBeDisabled()
-  await leer(page).click({ force: true })
+  await expect(leer(page)).toHaveCount(0)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(150)
   expect(pedidos).toBe(1)
@@ -242,8 +238,8 @@ for (const e of ERRORES) {
       await route.fulfill(errorJSON(e.estado, e.codigo, e.mensaje))
     })
     await irALeerBoleta(page)
-    await elegirProveedor(page, PROVEEDOR)
     await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
+    await elegirProveedor(page, PROVEEDOR)
     await leer(page).click()
 
     const aviso = page.getByTestId('boleta-aviso')
@@ -253,7 +249,7 @@ for (const e of ERRORES) {
     if (e.codigo === 'boleta_invalida') {
       // BoletaErrorFoto: se limpia la foto, así que «Leer boleta» queda deshabilitado hasta subir otra.
       await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
-      await expect(leer(page)).toBeDisabled()
+      await expect(leer(page)).toHaveCount(0)
     } else if (e.habilitado) {
       await expect(leer(page)).toBeEnabled()
       await expect(page.getByTestId('boleta-foto-vista')).toBeVisible()
@@ -265,7 +261,7 @@ for (const e of ERRORES) {
     expect(pedidos).toBe(1)
     if (e.aMano) {
       await page.getByTestId('boleta-cargar-a-mano').click()
-      await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Cargar una compra' })).toBeVisible()
     }
   })
 }
@@ -274,8 +270,8 @@ test('RF-72: sin conexión conserva la foto, avisa en rojo y no ofrece «Cargar 
   await abrirEmparejada(page)
   await page.route('**/api/compras/boleta/leer*', (route) => route.abort())
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
+  await elegirProveedor(page, PROVEEDOR)
   await leer(page).click()
   await expect(page.getByTestId('boleta-aviso')).toContainText('Sin conexión con el sistema.')
   await expect(page.getByTestId('boleta-aviso')).toHaveAttribute('data-tono', 'error')
@@ -292,12 +288,11 @@ test('RF-72: un GIF se rechaza en el cliente y no sube nada', async ({ page }) =
     await route.fulfill({ json: LECTURA_FIJA })
   })
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles({ name: 'boleta.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a\x01\x00\x01\x00') })
   await expect(page.getByTestId('boleta-aviso')).toContainText(MENSAJE_FOTO)
   await expect(page.getByTestId('boleta-aviso')).toHaveAttribute('data-tono', 'error')
   await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
-  await expect(leer(page)).toBeDisabled()
+  await expect(leer(page)).toHaveCount(0)
   expect(pedidos).toBe(0)
 })
 
@@ -309,10 +304,9 @@ test('RF-72: una foto de más de 10 MB se rechaza en el cliente', async ({ page 
     await route.fulfill({ json: LECTURA_FIJA })
   })
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles({ name: 'grande.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
   await expect(page.getByTestId('boleta-aviso')).toContainText('La foto es muy pesada (hasta 10 MB).')
-  await expect(leer(page)).toBeDisabled()
+  await expect(leer(page)).toHaveCount(0)
   expect(pedidos).toBe(0)
 })
 
@@ -327,9 +321,9 @@ test('RF-72, CP-17: lectura real con el backend (POS_LLM=falso) manda la foto cr
   }
   const costosAntes = await costos()
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   const foto = fotoNueva()
   await page.getByTestId('boleta-foto-input').setInputFiles(foto)
+  await elegirProveedor(page, PROVEEDOR)
   const pedido = page.waitForRequest((r) => r.url().includes('/api/compras/boleta/leer') && r.method() === 'POST')
   const respuesta = page.waitForResponse((r) => r.url().includes('/api/compras/boleta/leer'))
   await leer(page).click()
@@ -343,14 +337,13 @@ test('RF-72, CP-17: lectura real con el backend (POS_LLM=falso) manda la foto cr
   await expect(page.getByTestId('boleta-aviso')).toHaveCount(0)
 
   // Revisión: la lectura fija del falso trae 3 líneas; «Jamón cocido» (confianza 60) es dudosa y no arranca tildada.
-  await expect(page.getByRole('heading', { name: 'Revisar boleta', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revisá lo que se leyó' })).toBeVisible()
   const filas = page.getByTestId('boleta-linea')
   await expect(filas).toHaveCount(3)
   const jamon = filas.filter({ hasText: 'Jamón cocido' })
   await expect(jamon).toHaveAttribute('data-estado', 'dudosa')
   await expect(jamon).toHaveAttribute('data-tildada', 'no')
   await expect(jamon.getByTestId('boleta-tildar')).not.toBeChecked()
-  expect(await jamon.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(252, 239, 217)')
   for (const fila of await filas.all()) {
     if ((await fila.getAttribute('data-estado')) !== 'buena') await expect(fila).toHaveAttribute('data-tildada', 'no')
   }
@@ -365,8 +358,8 @@ const LECTURA_DIBUJO = (cambios: Record<string, unknown> = {}): Record<string, u
 async function leerConRoute(page: Page, lectura: Record<string, unknown>): Promise<void> {
   await page.route('**/api/compras/boleta/leer*', (route) => route.fulfill({ json: { ...lectura, proveedor_id: Number(new URL(route.request().url()).searchParams.get('proveedor_id')) } }))
   await irALeerBoleta(page)
-  await elegirProveedor(page, PROVEEDOR)
   await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
+  await elegirProveedor(page, PROVEEDOR)
   await leer(page).click()
   await expect(page.getByTestId('revision-boleta')).toBeVisible()
 }
@@ -424,11 +417,11 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(filas.evaluateAll((els) => els.map((e) => e.getAttribute('data-estado')))).resolves.toEqual(['buena', 'buena', 'dudosa', 'dudosa', 'dudosa', 'bloqueada', 'bloqueada'])
   await expect(filas.evaluateAll((els) => els.map((e) => e.getAttribute('data-tildada')))).resolves.toEqual(['si', 'si', 'no', 'no', 'no', 'no', 'no'])
 
-  await expect(filas.nth(3).getByTestId('boleta-motivo')).toHaveText('! No se leyó el costo.')
-  await expect(filas.nth(4).getByTestId('boleta-motivo')).toHaveText('! Hay varios parecidos.')
+  await expect(filas.nth(3).getByTestId('boleta-motivo')).toHaveText('No se leyó el costo.')
+  await expect(filas.nth(4).getByTestId('boleta-motivo')).toHaveText('Hay varios parecidos.')
   await expect(filas.nth(4).getByTestId('boleta-elegir-producto')).toBeVisible()
-  await expect(filas.nth(5).getByTestId('boleta-motivo')).toHaveText('! Un pesable no va por pack.')
-  await expect(filas.nth(6).getByTestId('boleta-motivo')).toHaveText('! Ya está en otra línea.')
+  await expect(filas.nth(5).getByTestId('boleta-motivo')).toHaveText('Un pesable no va por pack.')
+  await expect(filas.nth(6).getByTestId('boleta-motivo')).toHaveText('Ya está en otra línea.')
   // Las bloqueadas no se pueden tildar.
   await expect(filas.nth(5).getByTestId('boleta-tildar')).toBeDisabled()
   await expect(filas.nth(6).getByTestId('boleta-tildar')).toBeDisabled()
@@ -440,7 +433,7 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(filas.nth(0).getByTestId('boleta-variacion')).toHaveCount(0)
   // Lo leído, entre «».
   await expect(filas.nth(1).getByTestId('boleta-cantidad-texto')).toHaveText('«2 · x8»')
-  await expect(filas.nth(1).getByTestId('boleta-cantidad')).toHaveText('16')
+  await expect(filas.nth(1).getByTestId('boleta-cantidad')).toHaveText('2 packs · 16 u.')
   await expect(filas.nth(1).getByTestId('boleta-costo')).toHaveText('$1.200')
   await expect(filas.nth(1).getByTestId('boleta-costo-texto')).toHaveText('«9.600»')
   await expect(filas.nth(1).getByTestId('boleta-subtotal')).toHaveText('$19.200')
@@ -787,8 +780,8 @@ async function leerRealConPropios(page: Page, propios: PropiosBoleta, proveedor:
     await route.fulfill({ response: real, json: j })
   })
   await irALeerBoleta(page)
-  await elegirProveedor(page, proveedor)
   await page.getByTestId('boleta-foto-input').setInputFiles(foto)
+  await elegirProveedor(page, proveedor)
   await leer(page).click()
   await expect(page.getByTestId('revision-boleta')).toBeVisible()
   await expect(page.getByTestId('boleta-linea')).toHaveCount(3)
@@ -833,7 +826,7 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   await expect(alertas).toHaveCount(2)
   const fideos = alertas.filter({ hasText: 'Fideos' })
   await expect(fideos.getByTestId('alerta-variacion')).toHaveText('Subió 15,05%')
-  await expect(fideos.getByTestId('alerta-detalle')).toContainText('Costo $1.150,50 · antes $1.000')
+  await expect(fideos.getByTestId('alerta-detalle')).toContainText('$1.000 → $1.150,50')
   await expect(alertas.filter({ hasText: 'Yerba' }).getByTestId('alerta-margen-bajo')).toHaveText('Margen bajo') // lienzo 64be: el chip ya no lleva «!»
   await captura(page, 'BoletaGuardada')
 

@@ -20,7 +20,7 @@ describe('SubirLista (HTML inicial)', () => {
   const cliente: ClienteListas = { leer: vi.fn(), confirmar: vi.fn(), comparar: vi.fn() }
   const h = render(SubirLista, {
     props: {
-      proveedores: [{ id: 7, nombre: 'Distribuidora Sur', activo: true }] as never,
+      proveedores: [],
       categorias: [],
       listasApi: cliente,
       productosApi: {} as ClienteProductos,
@@ -30,19 +30,17 @@ describe('SubirLista (HTML inicial)', () => {
   }).body
   const t = texto(h)
 
-  it('título, miga y «Leer lista» deshabilitado sin proveedor ni archivo', () => {
-    expect(t).toContain('Subir lista')
-    expect(t).toContain('Cancelar')
-    expect(h).toMatch(/data-testid="leer-lista"[^>]*disabled|disabled[^>]*data-testid="leer-lista"/)
+  it('título, «Volver» y sin «Leer la lista» hasta elegir un archivo', () => {
+    expect(t).toContain('Leer una lista con IA')
+    expect(t).toContain('Volver')
+    expect(h).not.toContain('data-testid="leer-lista"')
   })
 
-  it('proveedor, «Elegir archivo» PDF/JPG/PNG de hasta 10 MB y el aviso de Google', () => {
-    expect(t).toContain('Proveedor')
-    expect(t).toContain('Distribuidora Sur')
-    expect(t).toContain('Elegir archivo')
+  it('«Elegir un archivo» PDF/JPG/PNG de hasta 10 MB y el aviso de Google', () => {
+    expect(t).toContain('Elegir un archivo')
     expect(t).toContain('PDF, JPG o PNG de hasta 10 MB.')
-    expect(t).toContain('Leer lista manda el archivo a Google.')
-    expect(t).toContain('Sin archivo')
+    expect(t).toContain('El archivo se manda a Gemini para leerlo.')
+    expect(h).toContain('data-testid="lista-sin-archivo"')
     expect(h).toContain('accept="application/pdf,image/jpeg,image/png"')
   })
 })

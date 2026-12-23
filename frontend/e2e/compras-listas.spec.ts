@@ -58,14 +58,14 @@ const leerBoton = (page: Page): Locator => page.getByTestId('leer-lista')
 
 async function irASubir(page: Page): Promise<void> {
   await page.goto('/#/compras/listas/subir')
-  await expect(page.getByRole('heading', { name: 'Subir lista', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Leer una lista con IA' })).toBeVisible()
 }
 
 async function subirYLeer(page: Page, proveedor: string, archivo: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   await irASubir(page)
-  await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
   await page.getByTestId('lista-archivo-input').setInputFiles(archivo)
   await expect(page.getByTestId('lista-archivo-nombre')).toHaveText(archivo.name)
+  await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: proveedor })
   await leerBoton(page).click()
 }
 
@@ -77,7 +77,7 @@ function lecturaDe(url: string, cambios: Record<string, unknown> = {}): Record<s
 async function leerConRoute(page: Page, proveedor: string, cambios: Record<string, unknown> = {}): Promise<void> {
   await page.route('**/api/compras/listas/leer*', (route: Route) => route.fulfill({ json: lecturaDe(route.request().url(), cambios) }))
   await subirYLeer(page, proveedor, pdfUnico(false))
-  await expect(page.getByRole('heading', { name: 'Revisar lista', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revisá lo que se leyó' })).toBeVisible()
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -113,8 +113,8 @@ test('RF-17: la entrada «Listas de corredores» está en Compras (y en Proveedo
   await expect(page.getByTestId('subir-lista')).toBeVisible()
   await expect(page.getByTestId('subir-lista')).toHaveAttribute('href', '#/compras/listas/subir')
   await page.getByTestId('subir-lista').click()
-  await expect(page.getByRole('heading', { name: 'Subir lista', level: 1 })).toBeVisible()
-  await expect(leerBoton(page)).toBeDisabled()
+  await expect(page.getByRole('heading', { name: 'Leer una lista con IA' })).toBeVisible()
+  await expect(leerBoton(page)).toHaveCount(0)
 })
 
 // CP-17: dos listas de dos proveedores con packs distintos; la dudosa no arranca tildada; leer y guardar no tocan costos.
@@ -130,7 +130,7 @@ test('RF-17, CP-17: leer dos listas de dos proveedores con packs distintos, guar
     await subirYLeer(page, proveedor, pdfUnico(impar))
     const p = await pedido
     expect(p.headers()['content-type']).toBe('application/pdf')
-    await expect(page.getByRole('heading', { name: 'Revisar lista', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Revisá lo que se leyó' })).toBeVisible()
     const filas = page.getByTestId('lista-linea')
     await expect(filas).toHaveCount(3)
     // La dudosa (confianza 40) llega sin tildar; las buenas, tildadas.
@@ -147,12 +147,10 @@ test('RF-17, CP-17: leer dos listas de dos proveedores con packs distintos, guar
     await expect(page.getByTestId('lista-restantes')).toContainText('lecturas hoy.')
     expect(await costos(page), 'leer no cambia ningún costo').toBe(costosAntes)
 
-    await page.getByTestId('guardar-lista').click()
-    await expect(page.getByTestId('guardar-confirmar')).toBeVisible()
     await expect(page.getByTestId('guardar-vigencia')).toHaveValue(hoy)
-    await expect(page.getByTestId('guardar-frase')).toContainText('No cambia costos ni precios')
-    await expect(page.getByTestId('guardar-confirmar')).toHaveText('Guardar 2 cotizaciones')
-    await page.getByTestId('guardar-confirmar').click()
+    await expect(page.getByTestId('guardar-frase')).toContainText('no cambia tus costos ni tus precios')
+    await expect(page.getByTestId('guardar-lista')).toHaveText('Guardar 2 cotizaciones')
+    await page.getByTestId('guardar-lista').click()
     await expect(page.getByTestId('pestanas-compras-listas')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('lista-guardada')).toContainText('2 cotizaciones guardadas.')
     expect(await costos(page), 'guardar una lista tampoco cambia costos').toBe(costosAntes)
@@ -166,15 +164,15 @@ test('RF-17, CP-17: leer dos listas de dos proveedores con packs distintos, guar
   await expect(cotizaciones).toHaveCount(2)
   // A: $3.200 / 12 = $266,67 por unidad; B: $3.120 / 10 = $312,00 → mejor A.
   await expect(cotizaciones.first()).toContainText(PROV_A)
-  await expect(cotizaciones.first()).toContainText('✓ Mejor')
+  await expect(cotizaciones.first()).toContainText('Mejor')
   await expect(cotizaciones.nth(1)).toContainText(PROV_B)
-  await expect(cotizaciones.nth(1)).not.toContainText('✓ Mejor')
+  await expect(cotizaciones.nth(1)).not.toContainText('Mejor')
   await expect(yerba.getByTestId('lista-diferencia')).toContainText('%')
   await page.getByTestId('buscar-listas').fill('Fideos Matarazzo')
   const fideos = page.getByTestId('lista-producto').filter({ hasText: 'Fideos Matarazzo 500 g' })
   // Fideos: A $1.150,50 vs B $1.080,00 (pack 1) → mejor B.
   await expect(fideos.getByTestId('lista-cotizacion').first()).toContainText(PROV_B)
-  await expect(fideos.getByTestId('lista-cotizacion').first()).toContainText('✓ Mejor')
+  await expect(fideos.getByTestId('lista-cotizacion').first()).toContainText('Mejor')
   await expect(fideos.getByTestId('lista-desde').first()).not.toHaveText('')
 
   // El costo del producto no cambió (RN-17: cotización ≠ costo real).
@@ -246,10 +244,10 @@ test('RF-17: sin clave de IA la comparación sigue andando y «Leer lista» avis
     await page.getByTestId('buscar-listas').fill('Playadito 1 kg')
     await expect(page.getByTestId('lista-producto').filter({ hasText: 'Yerba Playadito 1 kg' })).toHaveCount(1)
 
-    await subirYLeer(page, PROV_A, pdfUnico(false))
+    await irASubir(page)
     await expect(page.getByTestId('lista-aviso')).toHaveAttribute('data-tono', 'aviso')
     await expect(page.getByTestId('lista-aviso')).toContainText(/clave|IA/i)
-    await expect(leerBoton(page)).toBeDisabled()
+    await expect(leerBoton(page)).toHaveCount(0)
   } finally {
     const r = await page.request.put('/api/ia/clave', con({ clave: CLAVE_IA, pin: PIN_E2E }))
     expect(r.status(), await r.text()).toBe(204)
@@ -295,6 +293,7 @@ for (const e of ERRORES_LEER) {
     await expect(aviso).toContainText(e.mensaje)
     await expect(aviso).toHaveAttribute('data-tono', e.tono)
     if (e.habilitado) await expect(leerBoton(page)).toBeEnabled()
+    else if (e.codigo === 'lista_muy_grande' || e.codigo === 'lista_invalida') await expect(leerBoton(page)).toHaveCount(0)
     else await expect(leerBoton(page)).toBeDisabled()
     await page.waitForTimeout(300)
     expect(pedidos).toBe(1)
@@ -309,13 +308,12 @@ test('RF-17: un archivo que no es PDF, JPG ni PNG, o de más de 10 MB, se rechaz
     return route.fulfill({ json: lecturaDe(route.request().url()) })
   })
   await irASubir(page)
-  await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: PROV_A })
   await page.getByTestId('lista-archivo-input').setInputFiles({ name: 'lista.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a\x01\x00\x01\x00') })
   await expect(page.getByTestId('lista-aviso')).toContainText('Ese archivo no se puede leer. Subí un PDF o una foto JPG o PNG.')
-  await expect(leerBoton(page)).toBeDisabled()
+  await expect(leerBoton(page)).toHaveCount(0)
   await page.getByTestId('lista-archivo-input').setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
   await expect(page.getByTestId('lista-aviso')).toContainText('El archivo es muy pesado (hasta 10 MB).')
-  await expect(leerBoton(page)).toBeDisabled()
+  await expect(leerBoton(page)).toHaveCount(0)
   expect(pedidos).toBe(0)
 })
 
@@ -331,14 +329,12 @@ test('RF-17: mientras lee, un segundo clic no manda otro pedido', async ({ page 
   })
   await subirYLeer(page, PROV_A, pdfUnico(false))
   await expect(page.getByTestId('lista-leyendo')).toBeVisible()
-  await expect(leerBoton(page)).toHaveText('Leyendo…')
-  await expect(leerBoton(page)).toBeDisabled()
-  await leerBoton(page).click({ force: true })
+  await expect(leerBoton(page)).toHaveCount(0)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(150)
   expect(pedidos).toBe(1)
   soltar()
-  await expect(page.getByRole('heading', { name: 'Revisar lista', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revisá lo que se leyó' })).toBeVisible()
   expect(pedidos).toBe(1)
 })
 
@@ -358,18 +354,15 @@ test('RF-17: doble clic en «Guardar» manda un solo pedido y el reintento manua
     await route.fulfill({ status: 201, json: FIXTURE.carga })
   })
   await leerConRoute(page, PROV_A)
-  await page.getByTestId('guardar-lista').click()
-  const confirmar = page.getByTestId('guardar-confirmar')
+  const confirmar = page.getByTestId('guardar-lista')
   await confirmar.dblclick()
   await page.keyboard.press('Enter')
   await page.waitForTimeout(200)
   expect(cuerpos).toHaveLength(1)
   soltar()
-  await expect(page.getByTestId('guardar-confirmar').or(page.getByTestId('lista-aviso-guardar'))).toBeVisible()
   await expect(page.getByText('Sin conexión con el sistema.').first()).toBeVisible()
   // Reintento manual: mismo token y misma clave.
-  if (await confirmar.isVisible()) await confirmar.click()
-  else await page.getByTestId('guardar-lista').click().then(() => page.getByTestId('guardar-confirmar').click())
+  await confirmar.click()
   await expect(page.getByTestId('lista-guardada')).toBeVisible()
   expect(cuerpos).toHaveLength(2)
   expect(cuerpos[1].clave_solicitud).toBe(cuerpos[0].clave_solicitud)
@@ -388,7 +381,6 @@ test('RF-17: lista repetida pide «Guardar igual» y manda aceptar_lista_repetid
   })
   await leerConRoute(page, PROV_A)
   await page.getByTestId('guardar-lista').click()
-  await page.getByTestId('guardar-confirmar').click()
   const modal = page.getByTestId('modal-lista-repetida')
   await expect(modal).toBeVisible()
   await expect(modal).toContainText('Esta lista ya se cargó antes.')
@@ -396,7 +388,6 @@ test('RF-17: lista repetida pide «Guardar igual» y manda aceptar_lista_repetid
   await expect(modal).toHaveCount(0)
   expect(cuerpos).toHaveLength(1)
   await page.getByTestId('guardar-lista').click()
-  await page.getByTestId('guardar-confirmar').click()
   await page.getByTestId('lista-repetida-guardar-igual').click()
   await expect(page.getByTestId('lista-guardada')).toContainText('La lista se guardó, pero el archivo no se pudo guardar.')
   await expect(page.getByTestId('lista-guardada')).toHaveAttribute('data-tono', 'aviso')
@@ -420,13 +411,12 @@ for (const e of ERRORES_GUARDAR) {
     await page.route('**/api/compras/listas/confirmar', (route) => route.fulfill(errorJSON(e.estado, e.codigo, e.mensaje)))
     await leerConRoute(page, PROV_A)
     await page.getByTestId('guardar-lista').click()
-    await page.getByTestId('guardar-confirmar').click()
     await expect(page.getByText(e.mensaje).first()).toBeVisible()
     if (e.boton !== null) await expect(page.getByTestId(e.boton)).toBeVisible()
   })
 }
 
-test('RF-17: «Vigente desde» futura o vacía se rechaza en el modal sin mandar el pedido', async ({ page }) => {
+test('RF-17: una «Fecha de la lista» futura o vacía se rechaza sin mandar el pedido', async ({ page }) => {
   await abrirEmparejada(page)
   let pedidos = 0
   await page.route('**/api/compras/listas/confirmar', (route) => {
@@ -434,9 +424,8 @@ test('RF-17: «Vigente desde» futura o vacía se rechaza en el modal sin mandar
     return route.fulfill({ status: 201, json: FIXTURE.carga })
   })
   await leerConRoute(page, PROV_A)
-  await page.getByTestId('guardar-lista').click()
   await page.getByTestId('guardar-vigencia').fill('2099-01-01')
-  await page.getByTestId('guardar-confirmar').click()
+  await page.getByTestId('guardar-lista').click()
   await expect(page.getByTestId('guardar-error')).toBeVisible()
   expect(pedidos).toBe(0)
 })
@@ -450,7 +439,7 @@ test('RN-15: el lector en la revisión de la lista se ignora con sonido de error
   const antes = await tonosError(page)
   await escanearConLector(page, '7790895000997')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
-  await expect(page.getByRole('heading', { name: 'Revisar lista', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revisá lo que se leyó' })).toBeVisible()
 })
 
 // RN-21: el Cajero no ve la entrada ni accede a la ruta.
@@ -495,7 +484,7 @@ async function captura(page: Page, nombre: string): Promise<void> {
   await page.screenshot({ path: `${CAPTURAS}/${nombre}.png`, animations: 'disabled' })
 }
 
-test('capturas: Listas, ListaSubir, ListaRevision, ListaGuardar, ListaRepetida', async ({ page }) => {
+test('capturas: Listas, ListaSubir, ListaRevision, ListaRepetida', async ({ page }) => {
   test.skip(CAPTURAS === '', 'solo con POS_CAPTURAS_LISTAS')
   await abrirEmparejada(page)
   await page.route('**/api/compras/listas/confirmar', (route) => route.fulfill(errorJSON(409, 'lista_repetida', 'Esta lista ya se cargó el 2026-12-10.')))
@@ -503,14 +492,12 @@ test('capturas: Listas, ListaSubir, ListaRevision, ListaGuardar, ListaRepetida',
   await expect(page.getByTestId('pestanas-compras-listas')).toHaveAttribute('aria-selected', 'true')
   await captura(page, 'Listas')
   await irASubir(page)
-  await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: PROV_A })
   await page.getByTestId('lista-archivo-input').setInputFiles(pdfUnico(false))
+  await page.getByLabel('Proveedor', { exact: true }).selectOption({ label: PROV_A })
   await captura(page, 'ListaSubir')
   await leerConRoute(page, PROV_A)
   await captura(page, 'ListaRevision')
   await page.getByTestId('guardar-lista').click()
-  await captura(page, 'ListaGuardar')
-  await page.getByTestId('guardar-confirmar').click()
   await expect(page.getByTestId('modal-lista-repetida')).toBeVisible()
   await captura(page, 'ListaRepetida')
 })

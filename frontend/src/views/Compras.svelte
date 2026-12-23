@@ -12,7 +12,7 @@
   import ListasCorredores from '../components/compras/ListasCorredores.svelte'
   import SubirLista from '../components/compras/SubirLista.svelte'
   import { mensajeError } from '../components/compras/errores'
-  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
+  import Aviso from '../components/base/Aviso.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
   import { crearClienteBoleta } from '../lib/boletaApi'
@@ -118,7 +118,7 @@
 </script>
 
 {#if errorGeneral}
-  <AvisoGestion tono="error" texto={errorGeneral} onCerrar={() => (errorGeneral = null)} />
+  <Aviso tipo="error" rol="alert" titulo={errorGeneral} onCerrar={() => (errorGeneral = null)} class="shrink-0 text-texto" />
 {/if}
 
 {#if compraId !== null}

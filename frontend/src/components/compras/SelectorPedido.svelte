@@ -1,12 +1,11 @@
 <script lang="ts">
-  // Cuarto campo «Pedido» de Cargar compra y de la revisión de la boleta (T-PC6-03, tanda 4; dibujos CompraNuevaPedido,
-  // CompraNuevaPedidoLista, CompraNuevaSinPedidos, CompraNuevaPedidoCerrado y BoletaRevisionPedido). Ofrece los pedidos
-  // ENVIADOS del proveedor; «Sin pedido» es el valor por defecto (nunca se preselecciona, aunque haya uno solo).
-  // Cambiar de proveedor lo vuelve a «Sin pedido». `recargar` sube cuando el backend rechazó el pedido: se vuelve a
-  // pedir la lista y se vuelve a «Sin pedido».
+  // «Es por el pedido» de Cargar compra y de la revisión de la boleta (T-PC6-03). Ofrece los pedidos ENVIADOS del
+  // proveedor; «Sin pedido» es el valor por defecto (nunca se preselecciona, aunque haya uno solo). Cambiar de proveedor
+  // lo vuelve a «Sin pedido». `recargar` sube cuando el backend rechazó el pedido: se vuelve a pedir la lista y se
+  // vuelve a «Sin pedido».
   import { textoOpcionPedido } from '../../lib/agendaVista'
   import type { ClienteReposicion, ResumenPedido } from '../../lib/reposicionApi'
-  import Desplegable from '../gestion/Desplegable.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
 
   interface Props {
     proveedorId: number | null
@@ -57,13 +56,13 @@
   const deshabilitado = $derived(sinProveedor || sinPedidos || falla)
 </script>
 
-<div class="flex min-w-0 flex-col" data-testid="selector-pedido">
-  <label class="etiqueta-campo" for={id}>Pedido</label>
-  <Desplegable
+<div class="flex min-w-0 flex-col gap-0.75" data-testid="selector-pedido">
+  <ListaElegir
     {id}
-    testid="compra-pedido"
-    {deshabilitado}
-    valor={valor === null ? '' : String(valor)}
+    rotulo="Es por el pedido"
+    data-testid="compra-pedido"
+    disabled={deshabilitado}
+    value={valor === null ? '' : String(valor)}
     onchange={(v) => (valor = v === '' ? null : Number(v))}
   >
     {#if falla}
@@ -76,10 +75,10 @@
         <option value={String(r.id)}>{textoOpcionPedido(r)}</option>
       {/each}
     {/if}
-  </Desplegable>
+  </ListaElegir>
   {#if falla}
-    <span class="mt-[0.375em] text-[0.875em] text-error-texto" role="alert" data-testid="compra-pedido-falla">No se pudieron cargar los pedidos. La compra se guarda sin pedido.</span>
+    <span class="text-minimo font-semibold text-error" role="alert" data-testid="compra-pedido-falla">No se pudieron cargar los pedidos. La compra se guarda sin pedido.</span>
   {:else if !deshabilitado}
-    <span class="mt-[0.375em] text-[0.875em] text-tinta-2">Después de guardar no se puede cambiar.</span>
+    <span class="text-minimo text-tinta-suave">Después de guardar no se puede cambiar.</span>
   {/if}
 </div>

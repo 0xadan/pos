@@ -27,6 +27,8 @@ export interface Compra {
   pago?: PagoCompra | null
   /** Se anuló por mal cargada (propuesta 0067): se ve en la lista, pero no suma. */
   anulada?: boolean
+  /** Cuándo se cargó (instante UTC). */
+  cargadaEn?: string
 }
 
 export interface PagoCompra {
@@ -164,6 +166,7 @@ export function mapearCompra(v: unknown): Compra {
     items: items.map(mapearItem),
     pago: mapearPagoCompra(o.pago),
     anulada: o.anulada === true,
+    ...(typeof o.created_at === 'string' ? { cargadaEn: o.created_at } : {}),
   }
 }
 

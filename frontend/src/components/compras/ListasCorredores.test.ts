@@ -11,17 +11,17 @@ const clienteFalso = (): ClienteListas => ({ leer: vi.fn(), confirmar: vi.fn(), 
 describe('ListasCorredores (HTML inicial)', () => {
   const h = render(ListasCorredores, { props: { listasApi: clienteFalso(), reposicionApi: { pedidos: vi.fn(), pedido: vi.fn(), crear: vi.fn(), guardar: vi.fn() } } }).body
 
-  it('título, miga, «Volver a Compras» y «+ Subir lista»', () => {
+  it('pestañas de Compras y «Subir una lista»', () => {
     const t = texto(h)
-    expect(t).toContain('Compras Proveedores Reposición y pedidos Agenda de pagos Listas de precios')
-    expect(t).toContain('+ Subir lista')
+    expect(t).toContain('Compras Reposición Pedidos Pagos Listas de precios Proveedores')
+    expect(t).toContain('Subir una lista')
     expect(h).toContain('href="#/compras/listas/subir"')
   })
 
-  it('buscador por nombre y las seis columnas', () => {
-    expect(h).toContain('placeholder="Nombre del producto"')
+  it('buscador por nombre y los filtros', () => {
+    expect(h).toContain('placeholder="Buscar un producto"')
     expect(h).toContain('aria-label="Buscar producto"')
-    expect(texto(h)).toContain('Producto Proveedor Presentación Por unidad Desde Diferencia')
+    expect(texto(h)).toContain('Todos Donde hay diferencia Los que compro Más barato que lo que pagás')
   })
 
   it('no pide nada al renderizar en el servidor y arranca sin avisos ni vacío (está cargando)', () => {

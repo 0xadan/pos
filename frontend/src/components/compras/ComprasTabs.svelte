@@ -1,19 +1,70 @@
-<script lang="ts">
-  // Pestañas de Compras (lienzo 00f4, ComprasTabs): Compras | Proveedores | Reposición y pedidos | Agenda de pagos (con la
-  // cuenta de avisos de pagos por vencer, RF-43) | Listas de precios. Las rutas son las de siempre.
-  import { hrefGestion } from '../../lib/gestion'
-  import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
-  import PestanasEnlaces from '../gestion/PestanasEnlaces.svelte'
-
-  let { activa }: { activa: 'compras' | 'proveedores' | 'reposicion' | 'agenda' | 'listas' } = $props()
-
-  const items = $derived([
-    { id: 'compras' as const, texto: 'Compras', href: hrefGestion('compras') },
-    { id: 'proveedores' as const, texto: 'Proveedores', href: hrefGestion('compras', 'proveedores') },
-    { id: 'reposicion' as const, texto: 'Reposición y pedidos', href: hrefGestion('compras', 'reposicion') },
-    { id: 'agenda' as const, texto: 'Agenda de pagos', href: hrefGestion('compras', 'reposicion', 'agenda'), aviso: pagosAvisos.cantidad },
-    { id: 'listas' as const, texto: 'Listas de precios', href: hrefGestion('compras', 'listas') },
-  ])
+<script module lang="ts">
+  // Las cuentas se conservan entre pantallas: las pestañas no parpadean al cambiar.
+  const cuentas = $state({ pedidos: 0, proveedores: 0 })
 </script>
 
-<PestanasEnlaces {items} {activa} etiqueta="Compras" testid="pestanas-compras" />
+<script lang="ts">
+  // Encabezado de Compras (lienzo «desde cero», Q-*): título, las seis pestañas y las acciones de la pantalla (la
+  // principal, última). Todas las pantallas de Compras lo montan una vez, arriba. Las cuentas «Pedidos · N»,
+  // «Pagos · N» (avisos de pagos, RF-43) y «Proveedores · N» (activos) son una ayuda: si fallan, no se muestran.
+  import { onMount, type Snippet } from 'svelte'
+  import { hrefGestion } from '../../lib/gestion'
+  import { crearClienteProveedores } from '../../lib/proveedores'
+  import { crearClienteReposicion } from '../../lib/reposicionApi'
+  import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
+  import { irA } from '../../stores/ruta.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import EncabezadoPantalla from '../base/EncabezadoPantalla.svelte'
+  import Pestanas from '../base/Pestanas.svelte'
+
+  type Pestana = 'compras' | 'reposicion' | 'pedidos' | 'agenda' | 'listas' | 'proveedores'
+
+  let { activa, acciones }: { activa: Pestana; acciones?: Snippet } = $props()
+
+  const RUTAS: Record<Pestana, string> = {
+    compras: hrefGestion('compras'),
+    reposicion: hrefGestion('compras', 'reposicion'),
+    pedidos: hrefGestion('compras', 'reposicion', 'pedidos'),
+    agenda: hrefGestion('compras', 'reposicion', 'agenda'),
+    listas: hrefGestion('compras', 'listas'),
+    proveedores: hrefGestion('compras', 'proveedores'),
+  }
+  const lista: readonly { id: Pestana; nombre: string }[] = [
+    { id: 'compras', nombre: 'Compras' },
+    { id: 'reposicion', nombre: 'Reposición' },
+    { id: 'pedidos', nombre: 'Pedidos' },
+    { id: 'agenda', nombre: 'Pagos' },
+    { id: 'listas', nombre: 'Listas de precios' },
+    { id: 'proveedores', nombre: 'Proveedores' },
+  ]
+  const items = lista.map((p) => ({ ...p, testid: `pestanas-compras-${p.id}` }))
+
+  onMount(() => {
+    void pagosAvisos.cargarUnaVez()
+    // Dentro de `then`: si el cliente tira al vuelo (pruebas, sin sesión) tampoco rompe la pantalla.
+    void Promise.resolve()
+      .then(() => crearClienteProveedores(api).listarActivos())
+      .then((l) => (cuentas.proveedores = l.length))
+      .catch(() => {})
+    void Promise.resolve()
+      .then(() => crearClienteReposicion(api).pedidos({ limite: 500 }))
+      .then((l) => (cuentas.pedidos = l.filter((p) => p.estado === 'BORRADOR' || p.estado === 'ENVIADO').length))
+      .catch(() => {})
+  })
+</script>
+
+{#snippet pestanas()}
+  <Pestanas pestanas={items} elegida={activa} etiqueta="Compras" testid="pestanas-compras" onElegir={(id) => irA(RUTAS[id])}>
+    {#snippet extra(id)}
+      {#if id === 'pedidos' && cuentas.pedidos > 0}
+        <span class="-ml-0.5">· {cuentas.pedidos}</span>
+      {:else if id === 'agenda' && pagosAvisos.cantidad > 0}
+        <span class="-ml-0.5">· <span data-testid="pestanas-compras-agenda-aviso">{pagosAvisos.cantidad}</span></span>
+      {:else if id === 'proveedores' && cuentas.proveedores > 0}
+        <span class="-ml-0.5">· {cuentas.proveedores}</span>
+      {/if}
+    {/snippet}
+  </Pestanas>
+{/snippet}
+
+<EncabezadoPantalla titulo="Compras" {pestanas} {acciones} testid="cabecera-gestion" class="-mx-3 -mt-3 text-texto" />

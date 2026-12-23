@@ -58,7 +58,8 @@ export interface TramoAgenda {
 
 const TITULOS: Record<TramoAgenda['id'], string> = { vencidos: 'Vencidos', hoy: 'Vencen hoy', semana: 'En los próximos 7 días', despues: 'Más adelante' }
 
-function tramoDe(p: Pick<PagoPendiente, 'situacion' | 'diasParaVencer'>): TramoAgenda['id'] {
+/** En qué tramo de la agenda cae un pago pendiente. */
+export function tramoDe(p: Pick<PagoPendiente, 'situacion' | 'diasParaVencer'>): TramoAgenda['id'] {
   if (p.situacion === 'VENCIDO') return 'vencidos'
   if (p.situacion === 'VENCE_HOY') return 'hoy'
   return (p.diasParaVencer ?? 0) <= 7 ? 'semana' : 'despues'
@@ -93,6 +94,14 @@ export function resumenPorPagar(pagos: readonly PagoPendiente[]): { totalCentavo
 export function fechaDiaMes(vence: string): string {
   const [, m, d] = vence.split('-')
   return `${d}/${m}`
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+/** «Se anotó el de enero, vence el 31/01.» (el pago del mes siguiente de uno que se repite). */
+export function textoSiguiente(vence: string): string {
+  const mes = MESES[Number(vence.split('-')[1]) - 1] ?? ''
+  return `Se anotó el de ${mes}, vence el ${fechaDiaMes(vence)}.`
 }
 
 const FORMATO_DIA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
@@ -137,7 +146,7 @@ export type AccionErrorPago = 'recargar' | 'cargar_igual' | 'campo' | 'aviso'
 
 /** Qué hace la pantalla ante un error de la API de pagos. El resto (404, padre_inactivo…) va en aviso rojo. */
 export function accionErrorPago(codigo: string): AccionErrorPago {
-  if (codigo === 'pago_cerrado') return 'recargar'
+  if (codigo === 'pago_cerrado' || codigo === 'pago_no_pagado' || codigo === 'pago_ya_reabierto' || codigo === 'compra_anulada') return 'recargar'
   if (codigo === 'pago_repetido') return 'cargar_igual'
   if (codigo === 'datos_invalidos') return 'campo'
   return 'aviso'

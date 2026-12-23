@@ -39,6 +39,20 @@ const pedido = {
 }
 
 describe('pagos pendientes', () => {
+  it('RF-43: «se repite», el del mes siguiente y deshacer un pagado', async () => {
+    const { fetch, cliente } = clienteCon(
+      json(201, { ...pago, repite: 'mensual' }),
+      json(200, { ...pago, estado: 'PAGADO', repite: 'mensual', siguiente: { id: 12, vence: '2027-01-31' } }),
+      json(200, { ...pago, id: 14, reabre_pago_id: 3 }),
+    )
+    await cliente.crearPago({ claveSolicitud: 'k', proveedorId: 4, concepto: 'Alquiler', montoCentavos: 1, vence: '2026-12-31', repite: 'mensual' })
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).repite).toBe('mensual')
+    expect((await cliente.pagado(3)).siguiente).toEqual({ id: 12, vence: '2027-01-31' })
+    const r = await cliente.reabrir(3)
+    expect(fetch.mock.calls[2][0]).toBe('/api/pagos-pendientes/3/reabrir')
+    expect(r).toMatchObject({ id: 14, reabrePagoId: 3 })
+  })
+
   it('lista con estado, proveedor y límite en la query y mapea a camelCase', async () => {
     const { fetch, cliente } = clienteCon(json(200, [pago]))
     const r = await cliente.pagos({ estado: 'PENDIENTE', proveedorId: 4, limite: 500 })
@@ -48,6 +62,7 @@ describe('pagos pendientes', () => {
         id: 3, proveedorId: 4, proveedorNombre: 'Distribuidora Sur', concepto: 'Factura A-0001-123', montoCentavos: 15000000,
         vence: '2026-12-15', estado: 'PENDIENTE', situacion: 'VENCIDO', diasParaVencer: -3, usuarioId: 1, usuarioNombre: 'Dueño',
         cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T12:00:00Z',
+        repite: null, compraId: null, reabrePagoId: null, reabiertoComoId: null,
       },
     ])
   })

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { PagoPendiente } from './agendaApi'
 import {
   accionErrorPago,
+  textoSiguiente,
   accionErrorPedido,
   esErrorDePedidoElegido,
   fechaDiaMes,
@@ -18,7 +19,7 @@ import {
 
 const pago = (id: number, proveedorId: number, o: Partial<PagoPendiente> = {}): PagoPendiente => ({
   id, proveedorId, proveedorNombre: `P${proveedorId}`, concepto: 'Factura', montoCentavos: 15000000, vence: '2026-12-20', estado: 'PENDIENTE',
-  situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', ...o,
+  situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', repite: null, compraId: null, reabrePagoId: null, reabiertoComoId: null, ...o,
 })
 
 describe('insigniaPago (RF-43): la situación la da el backend', () => {
@@ -107,5 +108,11 @@ describe('acciones ante un error', () => {
     for (const c of ['pedido_cerrado', 'pedido_no_enviado', 'pedido_otro_proveedor']) expect(esErrorDePedidoElegido(c, 409)).toBe(true)
     expect(esErrorDePedidoElegido('datos_invalidos', 400)).toBe(true)
     expect(esErrorDePedidoElegido('solicitud_repetida', 409)).toBe(false)
+  })
+})
+
+describe('textoSiguiente', () => {
+  it('RF-43: dice el mes y el vencimiento del pago que se anotó solo', () => {
+    expect(textoSiguiente('2027-01-31')).toBe('Se anotó el de enero, vence el 31/01.')
   })
 })
