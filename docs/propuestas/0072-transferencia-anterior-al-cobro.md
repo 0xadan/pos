@@ -1,6 +1,6 @@
 # Propuesta 0072 — Transferencia hecha bastante antes de cobrar
 
-- Estado: propuesta (2026-12-23; espera la aprobación del Dueño, sin programar)
+- Estado: aprobada la opción 1, «Preguntar» (2026-12-23, el Dueño delegó la decisión en el agente); falta programarla y aplicarla al documento maestro
 - Detectada en: auditoría del backend, revisión de la tanda 12 (`docs/auditorias/2026-12-22-backend.md`)
 - Sección del documento maestro: RN-03 y RN-23.3
 
@@ -16,6 +16,6 @@ Pasa sobre todo con la cuenta corriente; en una venta común el cliente transfie
 2. **Agrandar la ventana** solo para `Alt+W`. Es más simple, pero puede unir solo dos pagos distintos del mismo monto.
 3. **Dejarlo así** y no prender la facturación automática en las cuentas donde se cobran deudas.
 
-## Hasta que se decida
+## Hasta que esté programada
 
 No prender la facturación automática de cobros recibidos en una cuenta que también recibe pagos de cuenta corriente, o elegir el cobro recibido en la caja en vez de confirmar a mano.

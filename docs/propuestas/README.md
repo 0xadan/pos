@@ -80,4 +80,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0069 | «Cobros recibidos» y «Facturas pendientes» en una sola pantalla (sección 11, RF-80, RF-81) | propuesta (2026-12-22; falta aprobar texto y dibujo) | pedido del Dueño |
 | 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M3) |
 | 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |
-| 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | propuesta (2026-12-23; sin programar) | auditoría del backend |
+| 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada, opción 1 (2026-12-23, decisión delegada); falta programar y aplicar | auditoría del backend |
