@@ -80,13 +80,15 @@ type ProductoMapa struct {
 
 // FilaMapa es un producto clasificado.
 type FilaMapa struct {
-	ProductoID             int64
-	Nombre                 string
-	Categoria              CategoriaMapa
-	Tickets                int
-	MontoCentavos          dinero.Centavos
-	NetaCentavos           dinero.Centavos
-	MargenNetoPB           dinero.PuntosBasicos
+	ProductoID    int64
+	Nombre        string
+	Categoria     CategoriaMapa
+	Tickets       int
+	MontoCentavos dinero.Centavos
+	NetaCentavos  dinero.Centavos
+	MargenNetoPB  dinero.PuntosBasicos
+	// MargenSobreCostoPB es el que se muestra (ganancia bruta ÷ costo, como la ficha); nil sin costo. No clasifica.
+	MargenSobreCostoPB     *dinero.PuntosBasicos
 	TicketPromedioCentavos dinero.Centavos
 	GananciaEstimada       bool
 	ComisionEstimada       bool
@@ -160,6 +162,9 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 					return err
 				}
 				f.TicketPromedioCentavos = dinero.Centavos(p)
+			}
+			if m, ok := dinero.MargenSobreCosto(v.CostoCentavos, v.MontoCentavos); ok {
+				f.MargenSobreCostoPB = &m
 			}
 			if v.MontoCentavos > 0 {
 				p, err := dinero.MultiplicarDividir(int64(v.NetaCentavos), 10_000, int64(v.MontoCentavos))

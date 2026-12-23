@@ -284,6 +284,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ia/clave/borrar":                           true,
 	"GET /api/ia/estado":                                  true,
 	"GET /api/informes/ventas":                            true,
+	"GET /api/informes/ventas/hora-pico":                  true,
 	"GET /api/informes/ventas.csv":                        true,
 	"POST /api/informes/ventas/imprimir":                  true,
 	"GET /api/operador":                                   true,

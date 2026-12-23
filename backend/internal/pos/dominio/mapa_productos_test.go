@@ -241,3 +241,30 @@ func TestClasificarMapa_CapitalParado_RF22(t *testing.T) {
 		t.Errorf("A revisar con capital %d; solo el Inmovilizado lo lleva", *got[0].CapitalParadoCentavos)
 	}
 }
+
+// RF-22: el margen que muestra el Mapa es sobre el costo (bruto, como la ficha); sin costo no hay margen.
+// No cambia la clasificación.
+func TestMapa_MargenSobreCosto_RF22(t *testing.T) {
+	con := filaMapa(1, 5, 15_000, 3_000, 5_000)
+	con.CostoCentavos = 10_000
+	sin := filaMapa(2, 5, 15_000, 3_000, 5_000)
+	r := Rentabilidad{Productos: []FilaProductoRentabilidad{con, sin}, TicketsTotales: 1, TicketsSumaCentavos: 1_000}
+	ahora := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	got, err := ClasificarMapa(r, []ProductoMapa{{ID: 1, Activo: true, CreatedAt: ahora}, {ID: 2, Activo: true, CreatedAt: ahora}},
+		ConfigRentabilidadPorDefecto(), ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range got {
+		switch f.ProductoID {
+		case 1:
+			if f.MargenSobreCostoPB == nil || *f.MargenSobreCostoPB != 5_000 || f.MargenNetoPB != 2_000 {
+				t.Errorf("con costo = %+v", f)
+			}
+		case 2:
+			if f.MargenSobreCostoPB != nil {
+				t.Errorf("sin costo = %v; quiero nil", *f.MargenSobreCostoPB)
+			}
+		}
+	}
+}

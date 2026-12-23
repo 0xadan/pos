@@ -23,6 +23,7 @@ type filaDiaSalida struct {
 type filaMedioSalida struct {
 	Medio         string `json:"medio"`
 	MontoCentavos int64  `json:"monto_centavos"`
+	Cobros        int    `json:"cobros"`
 }
 
 type filaProductoSalida struct {
@@ -76,7 +77,7 @@ func (m *manejador) informeVentas(w http.ResponseWriter, r *http.Request) {
 			int64(f.VentasCentavos), int64(f.DevolucionesCentavos), int64(f.NetoCentavos)})
 	}
 	for _, f := range inf.Medios {
-		out.Medios = append(out.Medios, filaMedioSalida{string(f.Medio), int64(f.MontoCentavos)})
+		out.Medios = append(out.Medios, filaMedioSalida{string(f.Medio), int64(f.MontoCentavos), f.Cobros})
 	}
 	for _, f := range inf.Productos {
 		out.Productos = append(out.Productos, filaProductoSalida{f.ProductoID, f.Nombre,
@@ -84,6 +85,27 @@ func (m *manejador) informeVentas(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, f := range inf.Rubros {
 		out.Rubros = append(out.Rubros, filaRubroSalida{f.RubroID, f.Nombre, int64(f.MontoCentavos)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+type horaPicoSalida struct {
+	HoraDesde    int   `json:"hora_desde"`
+	HoraHasta    int   `json:"hora_hasta"`
+	PorcentajePB int64 `json:"porcentaje_pb"`
+}
+
+// horaPicoVentas es GET /api/informes/ventas/hora-pico?desde&hasta (RF-64): null sin ventas.
+func (m *manejador) horaPicoVentas(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	inf, err := m.svc.InformeVentas(r.Context(), q.Get("desde"), q.Get("hasta"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	var out *horaPicoSalida
+	if h := inf.HoraPico; h != nil {
+		out = &horaPicoSalida{h.HoraDesde, h.HoraHasta, int64(h.PorcentajePB)}
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

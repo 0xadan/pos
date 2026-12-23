@@ -66,6 +66,15 @@ type Informe struct {
 	Medios              []FilaMedioInforme
 	Productos           []FilaProductoInforme
 	Rubros              []FilaRubroInforme
+	// HoraPico: la franja de dos horas con más ventas netas; nil sin ventas.
+	HoraPico *HoraPico
+}
+
+// HoraPico es la franja [HoraDesde, HoraHasta) en hora local y su parte del neto del período.
+type HoraPico struct {
+	HoraDesde    int
+	HoraHasta    int
+	PorcentajePB dinero.PuntosBasicos
 }
 
 // FilaDiaInforme resume un día local ("AAAA-MM-DD").
@@ -81,6 +90,8 @@ type FilaDiaInforme struct {
 type FilaMedioInforme struct {
 	Medio         MedioPago
 	MontoCentavos dinero.Centavos
+	// Cobros: cuántos pagos de ventas hubo por el medio; una devolución no resta ni suma.
+	Cobros int
 }
 
 // FilaProductoInforme es lo vendido neto de un producto, en unidades o kilos.
@@ -114,7 +125,10 @@ type acumInforme struct {
 	productos map[claveInforme]*FilaProductoInforme
 	rubros    map[claveInforme]*FilaRubroInforme
 	nombres   map[int64]string
-	err       error // primer desborde
+	cobros    map[MedioPago]int
+	horas     [24]dinero.Centavos // neto por hora local
+	vendio    [24]bool            // hubo alguna venta en la hora
+	err       error               // primer desborde
 }
 
 func (a *acumInforme) sumar(dst *dinero.Centavos, v dinero.Centavos) {
@@ -204,7 +218,7 @@ func (a *acumInforme) rubro(clave claveInforme, id *int64, nombre string) *FilaR
 
 func esSenaOEnvase(t TipoItem) bool { return t == ItemSena || t == ItemEnvase }
 
-func (a *acumInforme) venta(v VentaInforme, fecha string) error {
+func (a *acumInforme) venta(v VentaInforme, fecha string, hora int) error {
 	switch v.Venta.Estado {
 	case VentaConfirmada, VentaDevueltaParcial, VentaAnulada:
 	default:
@@ -233,12 +247,15 @@ func (a *acumInforme) venta(v VentaInforme, fecha string) error {
 	}
 	for _, p := range v.Pagos {
 		a.medio(p.Medio, p.MontoCentavos)
+		a.cobros[p.Medio]++
 	}
+	a.sumar(&a.horas[hora], total)
+	a.vendio[hora] = a.vendio[hora] || total > 0
 	a.dia(fecha, tickets, total, 0)
 	return nil
 }
 
-func (a *acumInforme) devolucion(d DevolucionInforme, fecha string) {
+func (a *acumInforme) devolucion(d DevolucionInforme, fecha string, hora int) {
 	var total dinero.Centavos
 	resto := d.MontoCentavos // lo que las líneas no explican
 	for _, l := range d.Lineas {
@@ -259,7 +276,36 @@ func (a *acumInforme) devolucion(d DevolucionInforme, fecha string) {
 	for _, t := range d.Tramos {
 		a.medio(t.Medio, -t.MontoCentavos)
 	}
+	a.sumar(&a.horas[hora], -total)
 	a.dia(fecha, 0, 0, total)
+}
+
+// horaPico busca la franja de dos horas con más neto. Solo empieza en una hora con ventas (la de las 23 entra en
+// 22 a 24) y, ante un empate, gana la más temprana. nil si el período o la franja no dejan neto positivo.
+func (a *acumInforme) horaPico() (*HoraPico, error) {
+	mejor, desde := dinero.Centavos(0), -1
+	for h, vendio := range a.vendio {
+		if !vendio {
+			continue
+		}
+		ini := min(h, 22)
+		franja, err := sumarCentavos(a.horas[ini], a.horas[ini+1])
+		if err != nil {
+			return nil, err
+		}
+		if franja > mejor {
+			mejor, desde = franja, ini
+		}
+	}
+	if desde < 0 || a.inf.NetoCentavos <= 0 {
+		return nil, nil
+	}
+	pb, err := dinero.MultiplicarDividir(int64(mejor), 10_000, int64(a.inf.NetoCentavos))
+	if err != nil {
+		return nil, err
+	}
+	// Las devoluciones de otras horas pueden dejar la franja por encima del neto total.
+	return &HoraPico{desde, desde + 2, dinero.PuntosBasicos(min(pb, 10_000))}, nil
 }
 
 // ArmarInforme calcula el informe de ventas (RF-64). Producto y rubro usan el
@@ -271,16 +317,17 @@ func ArmarInforme(d DatosInforme) (Informe, error) {
 		medios:    map[MedioPago]dinero.Centavos{},
 		productos: map[claveInforme]*FilaProductoInforme{},
 		rubros:    map[claveInforme]*FilaRubroInforme{},
+		cobros:    map[MedioPago]int{},
 		nombres:   d.Rubros,
 	}
 	fecha := func(t time.Time) string { return t.In(d.Zona).Format(time.DateOnly) }
 	for _, v := range d.Ventas {
-		if err := a.venta(v, fecha(v.Venta.FechaHora)); err != nil {
+		if err := a.venta(v, fecha(v.Venta.FechaHora), v.Venta.FechaHora.In(d.Zona).Hour()); err != nil {
 			return Informe{}, err
 		}
 	}
 	for _, dev := range d.Devoluciones {
-		a.devolucion(dev, fecha(dev.FechaHora))
+		a.devolucion(dev, fecha(dev.FechaHora), dev.FechaHora.In(d.Zona).Hour())
 	}
 	if a.err != nil {
 		return Informe{}, a.err
@@ -303,9 +350,10 @@ func ArmarInforme(d DatosInforme) (Informe, error) {
 	}
 	slices.SortFunc(a.inf.Dias, func(x, y FilaDiaInforme) int { return cmp.Compare(x.Fecha, y.Fecha) })
 
+	// Un medio devuelto entero queda en cero pero conserva sus cobros.
 	for m, monto := range a.medios {
-		if monto != 0 {
-			a.inf.Medios = append(a.inf.Medios, FilaMedioInforme{Medio: m, MontoCentavos: monto})
+		if monto != 0 || a.cobros[m] > 0 {
+			a.inf.Medios = append(a.inf.Medios, FilaMedioInforme{Medio: m, MontoCentavos: monto, Cobros: a.cobros[m]})
 		}
 	}
 	// El renglón de señas y envases va al final.
@@ -334,6 +382,11 @@ func ArmarInforme(d DatosInforme) (Informe, error) {
 		return cmp.Or(cmp.Compare(y.MontoCentavos, x.MontoCentavos), cmp.Compare(x.Nombre, y.Nombre),
 			cmp.Compare(idOCero(x.RubroID), idOCero(y.RubroID)))
 	})
+	pico, err := a.horaPico()
+	if err != nil {
+		return Informe{}, err
+	}
+	a.inf.HoraPico = pico
 	return a.inf, nil
 }
 
