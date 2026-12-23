@@ -220,6 +220,15 @@ type Devolucion struct {
 	MontoCentavos dinero.Centavos
 	FechaHora     time.Time
 	CreatedAt     time.Time
+	// ClaveSolicitud identifica el envío (ADR 0084); solo se escribe en el alta.
+	ClaveSolicitud *string
+}
+
+// DevolucionGuardada es una devolución con lo que hace falta para saber si un envío la repite.
+type DevolucionGuardada struct {
+	Devolucion
+	Items  map[int64]dinero.Milesimas            // por ítem de venta
+	Medios map[dominio.MedioPago]dinero.Centavos // FIADO es lo que no salió por otro medio
 }
 
 // VentaResumen resume una venta cerrada para consulta y devolución (Alt+T).
@@ -339,6 +348,8 @@ type Repositorio interface {
 	InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor, devolucionID int64, items []dominio.ItemADevolver, creado time.Time) error
 	// ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem (antes de anular la venta).
 	ActualizarDevueltoItem(ctx context.Context, tx db.Ejecutor, ventaID, itemID int64, devueltoMilesimas dinero.Milesimas) error
+	// DevolucionPorClave devuelve la devolución registrada con esa clave de solicitud, o nil.
+	DevolucionPorClave(ctx context.Context, q db.Ejecutor, clave string) (*DevolucionGuardada, error)
 	// InsertarDevolucion inserta una fila en devolucion (solo agregado) y devuelve su id.
 	InsertarDevolucion(ctx context.Context, tx db.Ejecutor, d Devolucion) (int64, error)
 	// ListarDevolucionesDeVenta devuelve las devoluciones de una venta en orden de creación.

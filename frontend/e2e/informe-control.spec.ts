@@ -55,7 +55,7 @@ async function sembrar(page: Page): Promise<void> {
   for (let i = 0; i < 2; i++) {
     const r = await page.request.post(`${ORIGEN}/api/caja/senas-envases/devolucion`, {
       headers: { Origin: ORIGEN },
-      data: { tipo: 'SENA', monto_centavos: 100_000 + i, motivo: MOTIVO, pin: PIN_E2E },
+      data: { tipo: 'SENA', monto_centavos: 100_000 + i, motivo: MOTIVO, pin: PIN_E2E, clave_solicitud: crypto.randomUUID() },
     })
     expect([200, 201]).toContain(r.status())
   }

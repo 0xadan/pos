@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -234,10 +235,10 @@ func (*Repositorio) ActualizarDevueltoItem(ctx context.Context, tx db.Ejecutor, 
 // InsertarDevolucion inserta un registro en devolucion (solo agregado) y devuelve su id.
 func (*Repositorio) InsertarDevolucion(ctx context.Context, tx db.Ejecutor, d servicio.Devolucion) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO devolucion
-		(venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at, clave_solicitud)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entero(d.VentaID), string(d.Tipo), d.UsuarioID, entero(d.AutorizadoPor),
-		d.Motivo, bit(d.Total), int64(d.MontoCentavos), db.Fecha(d.FechaHora), db.Fecha(d.CreatedAt))
+		d.Motivo, bit(d.Total), int64(d.MontoCentavos), db.Fecha(d.FechaHora), db.Fecha(d.CreatedAt), d.ClaveSolicitud)
 	if err != nil {
 		return 0, fmt.Errorf("guardar devolución: %w", err)
 	}
@@ -255,6 +256,58 @@ func (*Repositorio) InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor,
 		}
 	}
 	return nil
+}
+
+// DevolucionPorClave devuelve la devolución con esa clave, sus líneas y lo que salió por cada medio; nil si no hay.
+func (*Repositorio) DevolucionPorClave(ctx context.Context, q db.Ejecutor, clave string) (*servicio.DevolucionGuardada, error) {
+	var (
+		d                 servicio.DevolucionGuardada
+		vID, autPor       sql.NullInt64
+		fechaHora, creado string
+	)
+	err := q.QueryRowContext(ctx, `SELECT id, venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at
+		FROM devolucion WHERE clave_solicitud = ?`, clave).
+		Scan(&d.ID, &vID, &d.Tipo, &d.UsuarioID, &autPor, &d.Motivo, &d.Total, &d.MontoCentavos, &fechaHora, &creado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("buscar devolución por clave: %w", err)
+	}
+	d.VentaID, d.AutorizadoPor, d.ClaveSolicitud = enteroNulo(vID), enteroNulo(autPor), &clave
+	if d.FechaHora, err = db.LeerFecha(fechaHora); err != nil {
+		return nil, fmt.Errorf("devolución %d fecha_hora: %w", d.ID, err)
+	}
+	if d.CreatedAt, err = db.LeerFecha(creado); err != nil {
+		return nil, fmt.Errorf("devolución %d created_at: %w", d.ID, err)
+	}
+	filas, err := q.QueryContext(ctx, `SELECT item_venta_id, '', cantidad_milesimas FROM devolucion_item WHERE devolucion_id = ?
+		UNION ALL SELECT 0, medio, -SUM(monto_centavos) FROM pago WHERE devolucion_id = ? GROUP BY medio`, d.ID, d.ID)
+	if err != nil {
+		return nil, fmt.Errorf("leer detalle de la devolución %d: %w", d.ID, err)
+	}
+	defer filas.Close()
+	d.Items, d.Medios = map[int64]dinero.Milesimas{}, map[dominio.MedioPago]dinero.Centavos{}
+	resto := d.MontoCentavos
+	for filas.Next() {
+		var (
+			item, n int64
+			medio   dominio.MedioPago
+		)
+		if err := filas.Scan(&item, &medio, &n); err != nil {
+			return nil, fmt.Errorf("leer detalle de la devolución %d: %w", d.ID, err)
+		}
+		if item != 0 {
+			d.Items[item] += dinero.Milesimas(n)
+			continue
+		}
+		d.Medios[medio] = dinero.Centavos(n)
+		resto -= dinero.Centavos(n)
+	}
+	if resto > 0 {
+		d.Medios[dominio.MedioFiado] = resto
+	}
+	return &d, filas.Err()
 }
 
 // ListarDevolucionesDeVenta devuelve las devoluciones de una venta ordenadas por id ASC.

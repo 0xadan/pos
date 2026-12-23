@@ -12,6 +12,7 @@
 package http_test
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -208,7 +209,7 @@ func (a *apiNC) devolver(venta int64, total bool, items []int64, tramos string) 
 	for _, id := range items {
 		its = append(its, fmt.Sprintf(`{"item_id":%d,"cantidad_milesimas":1000}`, id))
 	}
-	cuerpo := fmt.Sprintf(`{"motivo":"Producto vencido","total":%v,"items":[%s],"tramos":[%s],"pin":"%s"}`, total, strings.Join(its, ","), tramos, pinHTTPPrueba)
+	cuerpo := fmt.Sprintf(`{"clave_solicitud":"%s","motivo":"Producto vencido","total":%v,"items":[%s],"tramos":[%s],"pin":"%s"}`, rand.Text(), total, strings.Join(its, ","), tramos, pinHTTPPrueba)
 	return a.post(fmt.Sprintf("/api/ventas/%d/devoluciones", venta), cuerpo)
 }
 

@@ -221,17 +221,17 @@ func TestHTTP_AjustesDevolucionesCajon(t *testing.T) {
 		// POST /api/ventas/{id}/devoluciones (CP-41): sin PIN -> 409, PIN malo -> 403, motivo vacío -> 400, válido -> 201.
 		rutaDev1 := fmt.Sprintf("/api/ventas/%d/devoluciones", v1.Venta.ID)
 		itemID := v1.Venta.Items[0].ID
-		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"motivo":"Vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}]}`, itemID)); s != http.StatusConflict || a.codigoErr(b) != "pin_requerido" {
+		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"clave_solicitud":"k-dev1","motivo":"Vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}]}`, itemID)); s != http.StatusConflict || a.codigoErr(b) != "pin_requerido" {
 			t.Fatalf("dev sin PIN = %d %s; quiero 409 pin_requerido", s, b)
 		}
-		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"motivo":"Vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"9999"}`, itemID)); s != http.StatusForbidden || a.codigoErr(b) != "pin_incorrecto" {
+		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"clave_solicitud":"k-dev1","motivo":"Vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"9999"}`, itemID)); s != http.StatusForbidden || a.codigoErr(b) != "pin_incorrecto" {
 			t.Fatalf("dev PIN malo = %d %s; quiero 403 pin_incorrecto", s, b)
 		}
-		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"motivo":"","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"%s"}`, itemID, pinHTTPPrueba)); s != http.StatusBadRequest || a.codigoErr(b) != "datos_invalidos" {
+		if s, b := a.post(rutaDev1, fmt.Sprintf(`{"clave_solicitud":"k-dev1","motivo":"","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"%s"}`, itemID, pinHTTPPrueba)); s != http.StatusBadRequest || a.codigoErr(b) != "datos_invalidos" {
 			t.Fatalf("dev motivo vacío = %d %s; quiero 400 datos_invalidos", s, b)
 		}
 
-		sDev1, bDev1 := a.post(rutaDev1, fmt.Sprintf(`{"motivo":"Producto vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"%s"}`, itemID, pinHTTPPrueba))
+		sDev1, bDev1 := a.post(rutaDev1, fmt.Sprintf(`{"clave_solicitud":"k-dev1","motivo":"Producto vencido","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"%s"}`, itemID, pinHTTPPrueba))
 		if sDev1 != http.StatusCreated || reCampoDecimal.Match(bDev1) {
 			t.Fatalf("dev CP-41 = %d %s", sDev1, bDev1)
 		}
@@ -258,7 +258,7 @@ func TestHTTP_AjustesDevolucionesCajon(t *testing.T) {
 
 		// POST /api/ventas/{id}/devoluciones fiado total (HU-17) -> 201 abrir_cajon=false, luego 409 transicion_invalida.
 		rutaDev2 := fmt.Sprintf("/api/ventas/%d/devoluciones", v2.Venta.ID)
-		sDev2, bDev2 := a.post(rutaDev2, `{"motivo":"Error pedido","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`)
+		sDev2, bDev2 := a.post(rutaDev2, `{"clave_solicitud":"k-dev2","motivo":"Error pedido","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`)
 		if sDev2 != http.StatusCreated {
 			t.Fatalf("dev fiado = %d %s", sDev2, bDev2)
 		}
@@ -272,23 +272,36 @@ func TestHTTP_AjustesDevolucionesCajon(t *testing.T) {
 		if resDev2.Venta.Estado != "Anulada" || resDev2.AbrirCajon {
 			t.Fatalf("resDev2 = %+v; quiero Anulada + abrir_cajon=false", resDev2)
 		}
-		if s, b := a.post(rutaDev2, `{"motivo":"Otra vez","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusConflict || a.codigoErr(b) != "transicion_invalida" {
+		if s, b := a.post(rutaDev2, `{"clave_solicitud":"k-dev2b","motivo":"Otra vez","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusConflict || a.codigoErr(b) != "transicion_invalida" {
 			t.Fatalf("dev ya anulada = %d %s; quiero 409 transicion_invalida", s, b)
 		}
 
 		// POST /api/caja/senas-envases/devolucion -> 201 abrir_cajon=true; sin PIN -> 409; PIN malo -> 403; monto 0 -> 400.
-		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"tipo":"SENA","monto_centavos":200000,"motivo":"No retiró"}`); s != http.StatusConflict || a.codigoErr(b) != "pin_requerido" {
+		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"clave_solicitud":"k-sena","tipo":"SENA","monto_centavos":200000,"motivo":"No retiró"}`); s != http.StatusConflict || a.codigoErr(b) != "pin_requerido" {
 			t.Fatalf("seña sin PIN = %d %s; quiero 409 pin_requerido", s, b)
 		}
-		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"tipo":"SENA","monto_centavos":200000,"motivo":"No retiró","pin":"9999"}`); s != http.StatusForbidden || a.codigoErr(b) != "pin_incorrecto" {
+		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"clave_solicitud":"k-sena","tipo":"SENA","monto_centavos":200000,"motivo":"No retiró","pin":"9999"}`); s != http.StatusForbidden || a.codigoErr(b) != "pin_incorrecto" {
 			t.Fatalf("seña PIN malo = %d %s; quiero 403 pin_incorrecto", s, b)
 		}
-		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"tipo":"ENVASE","monto_centavos":0,"motivo":"Envase","pin":"`+pinHTTPPrueba+`"}`); s != http.StatusBadRequest || a.codigoErr(b) != "datos_invalidos" {
+		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"clave_solicitud":"k-sena","tipo":"ENVASE","monto_centavos":0,"motivo":"Envase","pin":"`+pinHTTPPrueba+`"}`); s != http.StatusBadRequest || a.codigoErr(b) != "datos_invalidos" {
 			t.Fatalf("envase monto 0 = %d %s; quiero 400 datos_invalidos", s, b)
 		}
-		sSena, bSena := a.post("/api/caja/senas-envases/devolucion", `{"tipo":"ENVASE","monto_centavos":50000,"motivo":"Devolvió envase","pin":"`+pinHTTPPrueba+`"}`)
+		sSena, bSena := a.post("/api/caja/senas-envases/devolucion", `{"clave_solicitud":"k-sena","tipo":"ENVASE","monto_centavos":50000,"motivo":"Devolvió envase","pin":"`+pinHTTPPrueba+`"}`)
 		if sSena != http.StatusCreated || !strings.Contains(string(bSena), `"abrir_cajon":true`) || !strings.Contains(string(bSena), `"tipo":"ENVASE"`) {
 			t.Fatalf("envase devuelto = %d %s", sSena, bSena)
+		}
+
+		// ADR 0084: el mismo envío otra vez -> 200 repetida, sin cajón; sin clave -> 400.
+		if s, b := a.post("/api/caja/senas-envases/devolucion", `{"clave_solicitud":"k-sena","tipo":"ENVASE","monto_centavos":50000,"motivo":"Devolvió envase","pin":"`+pinHTTPPrueba+`"}`); s != http.StatusOK || !strings.Contains(string(b), `"repetida":true`) || !strings.Contains(string(b), `"abrir_cajon":false`) {
+			t.Fatalf("envase repetido = %d %s; quiero 200 repetida", s, b)
+		}
+		for ruta, cuerpo := range map[string]string{
+			rutaDev1:                             fmt.Sprintf(`{"motivo":"x","total":false,"items":[{"item_id":%d,"cantidad_milesimas":1000}],"pin":"%s"}`, itemID, pinHTTPPrueba),
+			"/api/caja/senas-envases/devolucion": `{"tipo":"ENVASE","monto_centavos":50000,"motivo":"x","pin":"` + pinHTTPPrueba + `"}`,
+		} {
+			if s, b := a.post(ruta, cuerpo); s != http.StatusBadRequest || !strings.Contains(string(b), "Falta la clave de la solicitud.") {
+				t.Fatalf("%s sin clave = %d %s; quiero 400", ruta, s, b)
+			}
 		}
 
 		// Nunca se filtran los PINs en el log HTTP.

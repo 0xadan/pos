@@ -284,6 +284,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ### Corregido
 - **Un cobro con terminal que quedó en duda ahora avisa.** Si la terminal no contestó y pasó el tiempo, la caja dice que revises en Mercado Pago si se cobró, como ya hacía con el QR. Si Mercado Pago rechaza la clave de una cuenta, sus cobros vencidos se cierran solos y ya no traban el cierre del turno.
+- **Una devolución no sale dos veces.** Si tocás dos veces o se corta la conexión justo al devolver (una venta, una seña o un envase), el reintento no devuelve la plata de nuevo: la caja avisa que ya estaba registrada.
 - **Las devoluciones salen de la cuenta correcta.** Si una venta se cobró con el mismo medio en dos cuentas, cada cuenta descuenta su parte (o la de la factura que elegiste). Antes salía todo de una sola y los informes por cuenta y por CUIT quedaban mal.
 - **Se puede devolver una venta con todos los productos a $0 y un recargo.** Antes daba error.
 - **Cobros recibidos ya no saltea cobros.** Si la PC estuvo apagada varios días, al volver trae lo que entró en ese tiempo (hasta 30 días), y si entraron muchos juntos los lee todos.

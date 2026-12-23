@@ -20,7 +20,7 @@ func TestHTTPInformeControl_JSONyCSV_RF76(t *testing.T) {
 		}
 	}
 	if s, b := a.post(fmt.Sprintf("/api/ventas/%d/devoluciones", id),
-		`{"motivo":"=1+1; \"feo\"","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusCreated {
+		`{"clave_solicitud":"k-informe","motivo":"=1+1; \"feo\"","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusCreated {
 		t.Fatalf("devolución = %d %s", s, b)
 	}
 

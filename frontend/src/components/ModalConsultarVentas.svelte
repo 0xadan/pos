@@ -10,7 +10,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
-  import { crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
+  import { AVISO_DEVOLUCION_REPETIDA, crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
   import { formatearPantalla } from '../lib/dinero'
   import { mediosConSaldo } from '../lib/devolucionForm'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
@@ -333,7 +333,9 @@
     } finally {
       if (n === secuenciaLista) cargandoLista = false
     }
-    mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
+    mensajeExito = res.repetida
+      ? AVISO_DEVOLUCION_REPETIDA
+      : `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
     resumenNC = resumenNotasCredito(res.notasCredito)
     avisoDevolucion = res.aviso
     if (res.notasCredito.length > 0) {

@@ -56,29 +56,30 @@ const (
 
 // Errores fijos de caja y ticket. Se comparan con errors.Is (identidad).
 var (
-	ErrNoExiste            = &Error{CodigoNoExiste, "Eso no existe en el ticket."}
-	ErrCodigoInexistente   = &Error{CodigoCodigoInexistente, "Ese código no existe."}
-	ErrPesableSinPrecio    = &Error{CodigoPesableSinPrecio, "Ese pesable no tiene precio por kilo cargado."}
-	ErrSinTurno            = &Error{CodigoSinTurno, "Abrí la caja con F antes de vender."}
-	ErrNoDisponible        = &Error{CodigoNoDisponible, "Los pesables por código llegan en una próxima versión."}
-	ErrTransicionInvalida  = &Error{CodigoTransicionInvalida, "No se puede hacer ese cambio en el estado actual de la venta."}
-	ErrTicketVacio         = &Error{CodigoTicketVacio, "No hay ítems en el ticket para enviar a espera."}
-	ErrTicketVacioCobro    = &Error{CodigoTicketVacio, "Agregá algún producto antes de cobrar."}
-	ErrCodigoBarraRepetido = &Error{CodigoCodigoBarraRepetido, "Ese código de barras ya está cargado."}
-	ErrFaltaDueno          = &Error{CodigoFaltaDueno, "Primero configurá el PIN del Dueño."}
-	ErrFiadoDeshabilitado  = &Error{CodigoNoDisponible, "La cuenta corriente está deshabilitada."}
-	ErrClienteInactivo     = &Error{CodigoClienteInactivo, "Ese cliente está dado de baja."}
-	ErrClienteNoExiste     = &Error{CodigoNoExiste, "Ese cliente no existe."}
-	ErrPINRequerido        = &Error{CodigoPINRequerido, "Ingresá el PIN del Dueño para autorizar fiado por encima del límite."}
-	ErrPINIncorrecto       = &Error{CodigoPINIncorrecto, "PIN incorrecto."}
-	ErrPINFormato          = &Error{CodigoPINFormato, "El PIN tiene que tener de 4 a 8 números."}
-	ErrClienteRequerido    = &Error{CodigoClienteRequerido, "Elegí un cliente antes de cobrar con fiado."}
-	ErrTicketModificado    = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
-	ErrSinTicketReimprimir = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
-	ErrSinTicketCobro      = &Error{CodigoSinTicket, "No hay un ticket abierto."}
-	ErrVentaNoReimprimible = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
-	ErrCuponRepetido       = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
-	ErrComprobanteSinCAE   = &Error{"sin_cae", "Esa factura todavía no tiene CAE."}
+	ErrNoExiste                = &Error{CodigoNoExiste, "Eso no existe en el ticket."}
+	ErrCodigoInexistente       = &Error{CodigoCodigoInexistente, "Ese código no existe."}
+	ErrPesableSinPrecio        = &Error{CodigoPesableSinPrecio, "Ese pesable no tiene precio por kilo cargado."}
+	ErrSinTurno                = &Error{CodigoSinTurno, "Abrí la caja con F antes de vender."}
+	ErrNoDisponible            = &Error{CodigoNoDisponible, "Los pesables por código llegan en una próxima versión."}
+	ErrTransicionInvalida      = &Error{CodigoTransicionInvalida, "No se puede hacer ese cambio en el estado actual de la venta."}
+	ErrTicketVacio             = &Error{CodigoTicketVacio, "No hay ítems en el ticket para enviar a espera."}
+	ErrTicketVacioCobro        = &Error{CodigoTicketVacio, "Agregá algún producto antes de cobrar."}
+	ErrCodigoBarraRepetido     = &Error{CodigoCodigoBarraRepetido, "Ese código de barras ya está cargado."}
+	ErrFaltaDueno              = &Error{CodigoFaltaDueno, "Primero configurá el PIN del Dueño."}
+	ErrFiadoDeshabilitado      = &Error{CodigoNoDisponible, "La cuenta corriente está deshabilitada."}
+	ErrClienteInactivo         = &Error{CodigoClienteInactivo, "Ese cliente está dado de baja."}
+	ErrClienteNoExiste         = &Error{CodigoNoExiste, "Ese cliente no existe."}
+	ErrPINRequerido            = &Error{CodigoPINRequerido, "Ingresá el PIN del Dueño para autorizar fiado por encima del límite."}
+	ErrPINIncorrecto           = &Error{CodigoPINIncorrecto, "PIN incorrecto."}
+	ErrPINFormato              = &Error{CodigoPINFormato, "El PIN tiene que tener de 4 a 8 números."}
+	ErrClienteRequerido        = &Error{CodigoClienteRequerido, "Elegí un cliente antes de cobrar con fiado."}
+	ErrTicketModificado        = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
+	ErrSinTicketReimprimir     = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
+	ErrSinTicketCobro          = &Error{CodigoSinTicket, "No hay un ticket abierto."}
+	ErrClaveDevolucionRepetida = &Error{"clave_repetida", "Esa devolución ya se registró con otros datos. Revisá la venta antes de devolver de nuevo."}
+	ErrVentaNoReimprimible     = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
+	ErrCuponRepetido           = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
+	ErrComprobanteSinCAE       = &Error{"sin_cae", "Esa factura todavía no tiene CAE."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.

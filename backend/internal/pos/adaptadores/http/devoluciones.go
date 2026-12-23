@@ -82,6 +82,19 @@ type respuestaDevolucion struct {
 	AbrirCajon   bool                `json:"abrir_cajon"`
 	NotasCredito []notaCreditoSalida `json:"notas_credito"`
 	Aviso        string              `json:"aviso,omitempty"`
+	// Repetida: ese envío ya estaba registrado y no se devolvió de nuevo (ADR 0084).
+	Repetida bool `json:"repetida,omitempty"`
+}
+
+// errFaltaClave: sin clave no se puede saber si una devolución repetida es la misma (ADR 0084).
+var errFaltaClave = dominio.DatosInvalidos("Falta la clave de la solicitud.")
+
+// estadoDevolucion: 201 si se registró ahora y 200 si ese envío ya estaba registrado.
+func estadoDevolucion(res servicio.ResultadoDevolucion) int {
+	if res.Repetida {
+		return http.StatusOK
+	}
+	return http.StatusCreated
 }
 
 func salidaDevolucion(d servicio.Devolucion) devolucionSalida {
@@ -229,6 +242,8 @@ type registrarDevolucionEntrada struct {
 	Items  []itemDevolucionEntrada  `json:"items"`
 	Tramos []tramoDevolucionEntrada `json:"tramos"`
 	PIN    *registro.Secreto        `json:"pin"`
+
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) {
@@ -240,6 +255,11 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 	var e registrarDevolucionEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Motivo == nil || e.Total == nil {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la devolución no son válidos."))
+		return
+	}
+
+	if e.ClaveSolicitud == nil {
+		m.responderFallo(w, r, errFaltaClave)
 		return
 	}
 
@@ -294,6 +314,8 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 		Items:   items,
 		Tramos:  tramos,
 		PIN:     pin,
+
+		ClaveSolicitud: e.ClaveSolicitud,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
@@ -304,10 +326,11 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 	for _, n := range res.NotasCredito {
 		notas = append(notas, notaCreditoSalida{ID: n.ID, ComprobanteID: n.ComprobanteID, MontoCentavos: int64(n.MontoCentavos), Estado: n.Estado})
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, respuestaDevolucion{
+	servidor.ResponderJSON(w, estadoDevolucion(res), respuestaDevolucion{
 		Devolucion:   salidaDevolucion(res.Devolucion),
 		Venta:        salidaVenta(res.Venta),
 		AbrirCajon:   res.AbrirCajon,
+		Repetida:     res.Repetida,
 		NotasCredito: notas,
 		Aviso:        res.Aviso,
 	})
@@ -318,12 +341,18 @@ type devolverSenaEnvaseEntrada struct {
 	MontoCentavos *int64            `json:"monto_centavos"`
 	Motivo        *string           `json:"motivo"`
 	PIN           *registro.Secreto `json:"pin"`
+
+	ClaveSolicitud *string `json:"clave_solicitud"`
 }
 
 func (m *manejador) devolverSenaEnvase(w http.ResponseWriter, r *http.Request) {
 	var e devolverSenaEnvaseEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Tipo == nil || e.MontoCentavos == nil || e.Motivo == nil {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Faltan datos para devolver la seña o envase."))
+		return
+	}
+	if e.ClaveSolicitud == nil {
+		m.responderFallo(w, r, errFaltaClave)
 		return
 	}
 	var pin registro.Secreto
@@ -335,14 +364,17 @@ func (m *manejador) devolverSenaEnvase(w http.ResponseWriter, r *http.Request) {
 		MontoCentavos: dinero.Centavos(*e.MontoCentavos),
 		Motivo:        *e.Motivo,
 		PIN:           pin,
+
+		ClaveSolicitud: e.ClaveSolicitud,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, respuestaDevolucion{
+	servidor.ResponderJSON(w, estadoDevolucion(res), respuestaDevolucion{
 		Devolucion:   salidaDevolucion(res.Devolucion),
 		AbrirCajon:   res.AbrirCajon,
+		Repetida:     res.Repetida,
 		NotasCredito: []notaCreditoSalida{},
 	})
 }

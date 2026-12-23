@@ -99,3 +99,33 @@ describe('devolución con nota de crédito (RF-38, CP-11)', () => {
     }
   })
 })
+
+describe('clave por envío (ADR 0084)', () => {
+  const clavesDe = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.map((c) => JSON.parse(String((c[1] as RequestInit).body)).clave_solicitud as string)
+
+  it('sin respuesta, el reintento lleva la misma clave aunque se reabra la ventana; al resolverse nace otra', async () => {
+    let cortado = true
+    const f = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+      if (cortado) throw new TypeError('red')
+      return new Response(JSON.stringify({ devolucion: DEV, abrir_cajon: false, repetida: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    const abrir = () => crearClienteDevoluciones(crearApi({ fetch: f as unknown as typeof fetch }))
+    await expect(abrir().registrarDevolucion(501, base)).rejects.toBeInstanceOf(ErrorApi)
+    cortado = false
+    expect((await abrir().registrarDevolucion(501, base)).repetida).toBe(true)
+    await abrir().registrarDevolucion(501, base)
+    const [a, b, c] = clavesDe(f)
+    expect(a).toMatch(/^[0-9a-f-]{36}$/)
+    expect(b).toBe(a)
+    expect(c).not.toBe(a)
+  })
+
+  it('cada venta y la seña llevan su propia clave, y clave_repetida la suelta', async () => {
+    const { cliente, f } = armar(409, { error: { codigo: 'clave_repetida', mensaje: 'Esa devolución ya se registró con otros datos.' } })
+    const sena = { tipo: 'SENA' as const, montoCentavos: 100, motivo: 'x', pin: '1234' }
+    for (const enviar of [() => cliente.registrarDevolucion(601, base), () => cliente.registrarDevolucion(602, base), () => cliente.devolverSenaEnvase(sena), () => cliente.devolverSenaEnvase(sena)]) {
+      await expect(enviar()).rejects.toMatchObject({ codigo: 'clave_repetida' })
+    }
+    expect(new Set(clavesDe(f)).size).toBe(4)
+  })
+})

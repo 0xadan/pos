@@ -111,6 +111,8 @@ export interface ResultadoDevolucion {
   abrirCajon: boolean
   notasCredito: NotaCreditoPedida[]
   aviso: string | null
+  /** Ese envío ya estaba registrado: no se devolvió de nuevo (ADR 0084). */
+  repetida: boolean
 }
 
 export interface ClienteDevolucionesApi {
@@ -195,6 +197,7 @@ interface RespuestaDetalleVentaJSON {
 }
 
 interface RespuestaDevolucionJSON {
+  repetida?: boolean
   devolucion: DevolucionSalidaJSON
   venta?: VentaJSON | null
   abrir_cajon: boolean
@@ -214,6 +217,26 @@ function mapearResultado(r: RespuestaDevolucionJSON): ResultadoDevolucion {
       estado: n.estado,
     })),
     aviso: r.aviso ?? null,
+    repetida: r.repetida === true,
+  }
+}
+
+export const AVISO_DEVOLUCION_REPETIDA = 'Esa devolución ya estaba registrada: no se devolvió de nuevo. Si es otra, cargala otra vez.'
+
+/** Clave del envío sin resolver de cada venta y de «seña o envase» (ADR 0084). Vive fuera de los modales: si la
+ * respuesta se perdió y se vuelve a intentar, aun reabriendo la ventana, viaja la misma y no se devuelve dos veces. */
+const claves = new Map<string, string>()
+
+async function conClave<T>(destino: string, enviar: (clave: string) => Promise<T>): Promise<T> {
+  const clave = claves.get(destino) ?? crypto.randomUUID()
+  claves.set(destino, clave)
+  try {
+    const r = await enviar(clave)
+    claves.delete(destino)
+    return r
+  } catch (e) {
+    if (e instanceof ErrorApi && e.codigo === 'clave_repetida') claves.delete(destino)
+    throw e
   }
 }
 
@@ -368,7 +391,9 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         tramos: (p.tramos ?? []).map(cuerpoTramo),
         pin,
       }
-      const r = await api.pedir<RespuestaDevolucionJSON>('POST', `/api/ventas/${ventaId}/devoluciones`, cuerpo)
+      const r = await conClave(`venta:${ventaId}`, (clave) =>
+        api.pedir<RespuestaDevolucionJSON>('POST', `/api/ventas/${ventaId}/devoluciones`, { ...cuerpo, clave_solicitud: clave }),
+      )
       return mapearResultado(r)
     },
 
@@ -385,12 +410,15 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
       }
       const pin = p.pin.trim()
       // T-PC4-02: pin vacío = Dueño verificado; si el backend lo exige contesta 409 pin_requerido.
-      const r = await api.pedir<RespuestaDevolucionJSON>('POST', '/api/caja/senas-envases/devolucion', {
-        tipo: p.tipo,
-        monto_centavos: p.montoCentavos,
-        motivo,
-        pin,
-      })
+      const r = await conClave('sena-envase', (clave) =>
+        api.pedir<RespuestaDevolucionJSON>('POST', '/api/caja/senas-envases/devolucion', {
+          tipo: p.tipo,
+          monto_centavos: p.montoCentavos,
+          motivo,
+          pin,
+          clave_solicitud: clave,
+        }),
+      )
       return mapearResultado(r)
     },
   }

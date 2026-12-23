@@ -9,7 +9,7 @@ import { esCodigoConsultor, mensajeConsultor, productoDeFila, type OrigenConsult
 import type { ResultadoCierreZ } from '../lib/cajaApi'
 import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
 import { avisoCobroCCAnotado } from '../lib/cobro'
-import type { ResultadoDevolucion } from '../lib/devolucionesApi'
+import { AVISO_DEVOLUCION_REPETIDA, type ResultadoDevolucion } from '../lib/devolucionesApi'
 import {
   avisoFacturaSinTicket,
   avisoSenaEnvaseDevuelta,
@@ -380,7 +380,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
   function alDevolverSenaEnvase(res: ResultadoDevolucion): void {
     modales.modalSenaEnvase = null
     modales.operandoDevoluciones = false
-    modales.avisoCaja = avisoSenaEnvaseDevuelta(res.devolucion)
+    modales.avisoCaja = res.repetida ? AVISO_DEVOLUCION_REPETIDA : avisoSenaEnvaseDevuelta(res.devolucion)
     deps.enfocarCampo()
   }
 

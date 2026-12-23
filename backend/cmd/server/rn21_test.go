@@ -284,7 +284,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			requierePIN: true,
 			ejecutar: func(pin string) (int, []byte) {
 				body := map[string]any{
-					"motivo": "Devolución RN21", "total": true, "items": []any{},
+					"clave_solicitud": "k-rn21", "motivo": "Devolución RN21", "total": true, "items": []any{},
 				}
 				if pin != "" {
 					body["pin"] = pin

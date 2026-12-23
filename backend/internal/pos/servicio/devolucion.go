@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"maps"
 	"pos/backend/internal/shared/operador"
 	"strings"
 	"unicode/utf8"
@@ -24,6 +25,8 @@ type DevolverVentaPedido struct {
 	Items   []dominio.ItemDevolucionSolicitado
 	Tramos  []dominio.TramoDevolucion
 	PIN     registro.Secreto
+	// ClaveSolicitud identifica el envío (ADR 0084): repetirla devuelve la primera devolución. nil = sin protección.
+	ClaveSolicitud *string
 }
 
 // AvisoFacturacionConError acompaña a una devolución que sale sin nota de crédito porque la factura de la venta quedó con
@@ -36,6 +39,8 @@ type DevolverSenaEnvasePedido struct {
 	MontoCentavos dinero.Centavos
 	Motivo        string
 	PIN           registro.Secreto
+	// ClaveSolicitud: igual que en DevolverVentaPedido.
+	ClaveSolicitud *string
 }
 
 // ResultadoDevolucion devuelve la devolución registrada, la venta actualizada (nil si sin ticket)
@@ -48,6 +53,8 @@ type ResultadoDevolucion struct {
 	// evento de facturación quedó en ERROR (RF-38).
 	NotasCredito []NotaCreditoCreada
 	Aviso        string
+	// Repetida: el envío ya se había registrado; no se escribió nada y no se abre el cajón.
+	Repetida bool
 }
 
 // NotaCreditoCreada es una NC reservada (PendienteCAE) por una devolución.
@@ -111,6 +118,47 @@ func sumarYaDevuelto(devs []Devolucion) dinero.Centavos {
 	return suma
 }
 
+// devolucionRepetida busca la devolución que ya se registró con esa clave: nil si no hay y ErrClaveDevolucionRepetida si
+// la hay con otros datos (ADR 0084). Dentro de la transacción de escritura, dos envíos a la vez quedan en fila.
+func (s *Servicio) devolucionRepetida(ctx context.Context, q db.Ejecutor, clave *string, repite func(DevolucionGuardada) bool) (*Devolucion, error) {
+	if clave == nil {
+		return nil, nil
+	}
+	g, err := s.repo.DevolucionPorClave(ctx, q, *clave)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	if !repite(*g) {
+		return nil, dominio.ErrClaveDevolucionRepetida
+	}
+	return &g.Devolucion, nil
+}
+
+// repite dice si el pedido es el mismo que registró g: venta, motivo, total o parcial, ítems y, si los eligió, los medios.
+// La factura elegida para la Nota de Crédito no se compara.
+func (p DevolverVentaPedido) repite(g DevolucionGuardada) bool {
+	if g.VentaID == nil || *g.VentaID != p.VentaID || g.Total != p.Total || g.Motivo != strings.TrimSpace(p.Motivo) {
+		return false
+	}
+	if !p.Total {
+		items := map[int64]dinero.Milesimas{}
+		for _, it := range p.Items {
+			items[it.ItemID] += it.CantidadMilesimas
+		}
+		if !maps.Equal(items, g.Items) {
+			return false
+		}
+	}
+	if len(p.Tramos) == 0 {
+		return true
+	}
+	medios := map[dominio.MedioPago]dinero.Centavos{}
+	for _, t := range p.Tramos {
+		medios[t.Medio] += t.MontoCentavos
+	}
+	return maps.Equal(medios, g.Medios)
+}
+
 // RegistrarDevolucion registra una devolución parcial o total de una venta confirmada
 // o parcialmente devuelta, validando PIN del Dueño fuera de tx, actualizando
 // item_venta.devuelto_milesimas antes que venta.estado (triggers 0006), imputando
@@ -129,6 +177,10 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 	}
 	if s.outbox == nil {
 		return ResultadoDevolucion{}, errors.New("pos: publicador de outbox sin configurar")
+	}
+
+	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
+		return ResultadoDevolucion{}, err
 	}
 
 	reqDom := dominio.PedidoDevolucion{
@@ -150,6 +202,10 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		if v == nil {
 			return dominio.ErrNoExiste
+		}
+		operadorID = operador.ID(ctx, v.UsuarioID)
+		if previa, err := s.devolucionRepetida(ctx, q, p.ClaveSolicitud, p.repite); err != nil || previa != nil {
+			return err // repetida: pide el PIN igual y la devuelve la transacción
 		}
 		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, q, p.VentaID)
 		if err != nil {
@@ -186,7 +242,6 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		preEstado = v.Estado
 		preYaDevuelto = yaDevuelto
-		operadorID = operador.ID(ctx, v.UsuarioID)
 		return nil
 	})
 	if err != nil {
@@ -212,6 +267,12 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		if v == nil {
 			return dominio.ErrNoExiste
+		}
+		if previa, err := s.devolucionRepetida(ctx, tx, p.ClaveSolicitud, p.repite); err != nil {
+			return err
+		} else if previa != nil {
+			salida = ResultadoDevolucion{Devolucion: *previa, Venta: v, Repetida: true}
+			return s.hidratarCliente(ctx, tx, v)
 		}
 		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, tx, p.VentaID)
 		if err != nil {
@@ -256,6 +317,8 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			MontoCentavos: res.MontoCentavos,
 			FechaHora:     ahora,
 			CreatedAt:     ahora,
+
+			ClaveSolicitud: p.ClaveSolicitud,
 		}
 		devID, err := s.repo.InsertarDevolucion(ctx, tx, dev)
 		if err != nil {
@@ -386,12 +449,24 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 		return ResultadoDevolucion{}, dominio.DatosInvalidos("Ingresá un motivo de hasta 500 caracteres para registrar la devolución.")
 	}
 
+	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	repite := func(g DevolucionGuardada) bool {
+		return g.Tipo == tipoDev && g.MontoCentavos == p.MontoCentavos && g.Motivo == motivo
+	}
+
 	var operadorID int64
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+		previa, err := s.devolucionRepetida(ctx, q, p.ClaveSolicitud, repite)
+		if err != nil {
 			return err
 		}
-		var err error
+		if previa == nil {
+			if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+				return err
+			}
+		}
 		operadorID, err = s.repo.DuenoConPIN(ctx, q)
 		return err
 	}); err != nil {
@@ -409,6 +484,12 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 	tramos := []dominio.TramoDevolucion{{Medio: dominio.MedioEfectivo, MontoCentavos: p.MontoCentavos}}
 	var salida ResultadoDevolucion
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if previa, err := s.devolucionRepetida(ctx, tx, p.ClaveSolicitud, repite); err != nil {
+			return err
+		} else if previa != nil {
+			salida = ResultadoDevolucion{Devolucion: *previa, Repetida: true}
+			return nil
+		}
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
@@ -423,6 +504,8 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 			MontoCentavos: p.MontoCentavos,
 			FechaHora:     ahora,
 			CreatedAt:     ahora,
+
+			ClaveSolicitud: p.ClaveSolicitud,
 		}
 		devID, err := s.repo.InsertarDevolucion(ctx, tx, dev)
 		if err != nil {
@@ -479,7 +562,9 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}
-	s.outbox.Despertar()
+	if !salida.Repetida {
+		s.outbox.Despertar()
+	}
 	return salida, nil
 }
 

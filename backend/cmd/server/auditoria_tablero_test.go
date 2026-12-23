@@ -75,7 +75,7 @@ func TestTableroAuditoria_HU15(t *testing.T) {
 		t.Fatalf("venta = %s (%v)", b, err)
 	}
 	if s, b := c.post(fmt.Sprintf("/api/ventas/%d/devoluciones", venta.Venta.ID), map[string]any{
-		"motivo": "Vencido", "total": true, "items": []any{}, "pin": pinBueno,
+		"clave_solicitud": "k-tablero", "motivo": "Vencido", "total": true, "items": []any{}, "pin": pinBueno,
 	}); s != http.StatusCreated {
 		t.Fatalf("devolución con PIN = %d %s", s, b)
 	}

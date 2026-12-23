@@ -66,7 +66,7 @@ func TestFallas_RestaurarCierreZEnCarpetaLimpia(t *testing.T) {
 	})
 	l.debe(t, http.StatusCreated, "POST", "/api/clientes/"+itoa(cli)+"/pagos", map[string]any{"clave_solicitud": "k-restaurar", "monto_centavos": 200_000, "efectivo_recibido_centavos": 200_000, "nota": "cobro de cuenta"})
 	l.debe(t, http.StatusCreated, "POST", "/api/ventas/"+itoa(ventaEfectivo.Venta.ID)+"/devoluciones", map[string]any{
-		"motivo": "Producto vencido", "total": false, "pin": pinBueno,
+		"clave_solicitud": "k-dev-restaurar", "motivo": "Producto vencido", "total": false, "pin": pinBueno,
 		"items": []map[string]any{{"item_id": ventaEfectivo.Venta.Items[0].ID, "cantidad_milesimas": 1000}},
 	})
 

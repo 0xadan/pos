@@ -80,6 +80,7 @@ func TestMigracion0009_Devoluciones(t *testing.T) {
 			{"monto_centavos", "INTEGER", 1, 0},
 			{"fecha_hora", "TEXT", 1, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"clave_solicitud", "TEXT", 0, 0}, // migración 0067 (ADR 0084)
 		}
 		hay := columnasDe(t, b, "devolucion")
 		if len(hay) != len(quiero) {

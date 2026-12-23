@@ -131,7 +131,7 @@ func TestHTTPInformes_CSVIgualAlJSON_CP42(t *testing.T) {
 	}
 	id, _ := a.cobrarEfectivo(650_000)
 	if s, b := a.post(fmt.Sprintf("/api/ventas/%d/devoluciones", id),
-		`{"motivo":"x","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusCreated {
+		`{"clave_solicitud":"k-informe","motivo":"x","total":true,"items":[],"pin":"`+pinHTTPPrueba+`"}`); s != http.StatusCreated {
 		t.Fatalf("devolución = %d %s", s, b)
 	}
 	a.escanear("7794002000011")

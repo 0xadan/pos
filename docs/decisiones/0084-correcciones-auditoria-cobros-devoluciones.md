@@ -19,3 +19,12 @@ Puede quedar más de un `PAGO` negativo por tramo; la suma es siempre el monto d
 
 ## 3. Venta con todos los productos a $0
 El recargo o ajuste global no tiene con qué repartirse: va entero al primer producto. `dinero.Prorratear` sigue rechazando pesos en cero.
+
+## 4. Una devolución repetida no devuelve dos veces
+Mismo criterio que el cobro de cuenta (ADR 0062), para la devolución de una venta y la de una seña o envase sin ticket:
+- `devolucion.clave_solicitud` (migración 0067): de 1 a 100 caracteres ASCII visibles, única, sin cambios después del alta. NULL en las anteriores.
+- **Obligatoria en la API**: sin ella, 400 «Falta la clave de la solicitud.». El servicio acepta `nil` para sus pruebas.
+- Mismos datos: `200` con la primera devolución, `repetida: true` y `abrir_cajon: false`; no escribe nada. Se comparan venta, motivo, total o parcial, ítems y, si se eligieron, los montos por medio. La factura elegida para la Nota de Crédito no se compara.
+- Otros datos: `409 clave_repetida`. Un pedido rechazado no gasta la clave. El PIN se pide también al repetir.
+- La pantalla guarda una clave por venta (y una para señas y envases) hasta tener respuesta, aunque se cierre la ventana. Si la respuesta es «repetida», lo dice y la próxima lleva otra clave. Al reiniciar la aplicación se pierde.
+- Texto del documento maestro: propuesta 0070.
