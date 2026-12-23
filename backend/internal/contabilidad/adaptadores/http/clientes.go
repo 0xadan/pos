@@ -38,6 +38,7 @@ type antiguedadSalida struct {
 	VencidoCentavos    int64   `json:"vencido_centavos"`
 	DiasDeudaMasVieja  int     `json:"dias_deuda_mas_vieja"`
 	DeudaMasViejaDesde *string `json:"deuda_mas_vieja_desde"`
+	VencidoDesde       string  `json:"vencido_desde,omitempty"`
 }
 
 // plazoDeJSON interpreta plazo_dias: ausente = no cambia; null = usa el general; número = propio.
@@ -214,6 +215,7 @@ func salidaAntiguedad(a dominio.Antiguedad) antiguedadSalida {
 		VencidoCentavos:    int64(a.VencidoCentavos),
 		DiasDeudaMasVieja:  a.DiasDeudaMasVieja,
 		DeudaMasViejaDesde: desde,
+		VencidoDesde:       a.VencidoDesde,
 	}
 }
 

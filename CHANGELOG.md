@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- La API de clientes dice desde cuándo está vencida la deuda.
 - Se puede deshacer el descarte de un ticket en espera (10 minutos, misma caja y turno).
 - **Mercado Pago no acepta la clave de otro CUIT:** si la clave que pegás es de otro CUIT que el de la cuenta, no se guarda.
 - **Copias de seguridad: la de antes de actualizar ahora aparece en la lista** y sube a Drive como las demás.

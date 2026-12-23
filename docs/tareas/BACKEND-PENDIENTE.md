@@ -642,7 +642,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - ADR 0106, propuesta 0110. La lámina no dibuja la pregunta del motivo; la pantalla la conserva porque RF-02 la exige.
 
 ### Cliente: desde cuándo está vencido (C-Cliente, fidelidad)
-- **Falta el backend.** `antiguedad.vencido_desde` (`AAAA-MM-DD`, ausente sin vencido) en `GET /api/clientes`. La caja muestra «vencidos desde el 02/12.»; sin el dato, «—».
+**Backend hecho (T-NUE-88); falta conectar la pantalla.** - `antiguedad.vencido_desde` (`AAAA-MM-DD`, Buenos Aires: primer día en que lo más viejo sin pagar pasó el plazo; ausente sin vencido) en todas las respuestas de clientes que ya traen `antiguedad` (`GET /api/clientes` y la ficha). RF-86.
 
 ### Texto de la venta cruzada (C-Venta, fidelidad)
 - **Falta el backend.** La lámina dice «Llevando 100 g de queso cremoso: $300 menos.»; `aviso.texto` dice «Sumá 100 g de Queso cremoso y llevate $300 menos.». Cambiar `textoAviso` (`pos/servicio/ofertas.go`).

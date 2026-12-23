@@ -15,6 +15,7 @@ type Antiguedad struct {
 	VencidoCentavos    dinero.Centavos
 	DiasDeudaMasVieja  int
 	DeudaMasViejaDesde *time.Time
+	VencidoDesde       string // AAAA-MM-DD de Buenos Aires: primer día en que hubo algo vencido; "" sin vencido
 }
 
 type cargoPendiente struct {
@@ -95,6 +96,9 @@ func CalcularAntiguedad(movs []MovimientoCC, plazoDias int, ahora time.Time) Ant
 		}
 		if dias > plazoDias {
 			a.VencidoCentavos += c.pendiente
+			if d := c.fecha.In(locBuenosAires).AddDate(0, 0, plazoDias+1).Format(time.DateOnly); a.VencidoDesde == "" || d < a.VencidoDesde {
+				a.VencidoDesde = d
+			}
 		}
 		if a.DeudaMasViejaDesde == nil || c.fecha.Before(*a.DeudaMasViejaDesde) {
 			f := c.fecha
