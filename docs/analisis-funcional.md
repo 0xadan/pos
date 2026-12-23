@@ -265,7 +265,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-23** | PWA en red local: productos, cobro, etiquetas, consultas. | Must | AND-1 | OBJ-06 |
 | **RF-24** | Modo Mayorista offline en la PWA. | Must | AND-2 | OBJ-07 |
 | **RF-25** | Backup al cierre: `VACUUM INTO` + config + plantillas + clave de datos envuelta, cifrado con la frase del Dueño, copia local (PC-1) y Google Drive (PC-4); aviso mensual para hacer la restauración de prueba, que se apaga al restaurar en esta PC o cuando el Dueño anota, con su PIN, que la probó en otra. También se puede hacer una copia en el momento desde la pantalla (con PIN), que sigue el mismo camino. | Must | PC-1/PC-4 | OBJ-07 |
-| **RF-26** | Usuarios y roles. **PC-1:** usuario Dueño creado en la instalación, con PIN (Argon2id), que autoriza las acciones sensibles (RN-21). **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones sin su PIN (apagados por defecto). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno. | Must | PC-1/PC-4 | OBJ-01 |
+| **RF-26** | Usuarios y roles. **PC-1:** usuario Dueño creado en la instalación, con PIN (Argon2id), que autoriza las acciones sensibles (RN-21). **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones de hasta la mitad de una venta sin su PIN (apagados por defecto). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno. | Must | PC-1/PC-4 | OBJ-01 |
 | **RF-32** | Cambio de operador con PIN (`U`) sin perder el ticket activo. | Should | PC-4 | OBJ-01 |
 | **RF-42** | Calculadora pack/bulto en Modo Mayorista. | Should | AND-2 | OBJ-07 |
 | **RF-44** | Enviar ticket o saldo de fiado por WhatsApp mediante enlace `wa.me` con texto prearmado. | Should | PC-1 | OBJ-07 |
@@ -377,7 +377,9 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   | Acción | PIN del Dueño | Auditoría |
   | :--- | :--- | :--- |
   | Anular una venta confirmada, o una devolución que la deja anulada | Sí | Sí |
-  | Devolución parcial, o de seña o envase | Sí, salvo cajero con el permiso | Sí |
+  | Devolución parcial mientras lo devuelto de la venta, sumando lo anterior, no pase la mitad de su total | Sí, salvo cajero con el permiso | Sí |
+  | Devolución parcial que pasa la mitad del total de la venta | Sí | Sí |
+  | Devolución de seña o envase sin ticket | Sí | Sí |
   | Descuento manual (`D`) | Sí, salvo cajero con el permiso | Sí |
   | Recargo manual (`E`) | No | Sí |
   | Abrir cajón sin venta (`G`, o «Abrir cajón» en Local y equipos, que pide el PIN siempre) | Sí, salvo cajero con el permiso | Sí |

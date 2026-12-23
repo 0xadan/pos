@@ -6,7 +6,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 ### Agregado
 - **Backend listo para las pantallas nuevas.** Estas funciones ya andan por dentro; **falta conectarlas a la pantalla** (`docs/tareas/BACKEND-PENDIENTE.md`):
   - **Copias:** «Hacer copia ahora», recuperar una copia desde la pantalla (con PIN, frase y aviso de lo que se pierde) y «Ya lo probé» para el aviso mensual.
-  - **Usuarios:** cada cajero puede tener permiso para descuentos, abrir el cajón o devoluciones sin tu PIN (apagado hasta que lo prendas; anular una venta lo pide siempre), y podés desbloquear a uno que se equivocó de PIN.
+  - **Usuarios:** cada cajero puede tener permiso para descuentos, abrir el cajón o devoluciones sin tu PIN (apagado hasta que lo prendas; las devoluciones, solo hasta la mitad de la venta; anular o devolver una seña o un envase sin ticket lo piden siempre), y podés desbloquear a uno que se equivocó de PIN.
   - **Primer uso:** crear tu PIN desde la pantalla, subir una planilla CSV (solo agrega, nunca cambia precios) y saber si ya se terminó la guía.
   - **Equipos:** imprimir una prueba, abrir el cajón para probarlo, y ver la impresora y la lista de la balanza.
   - **Productos:** juntar en un grupo de precio, grupos sugeridos, aviso de costo nuevo, «Para revisar», stock inicial, «Avisar con», color y botón de cada rubro, y borrar uno vacío.
@@ -293,6 +293,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ### Corregido
 - **Menos riesgo de facturar dos veces la misma plata.** Si un cliente transfirió días antes y anotás el pago de su cuenta, el sistema pregunta si es esa transferencia (busca el mismo monto en los últimos 7 días). «Facturar» un cobro que ya puede estar anotado ahora avisa y no sigue: para facturarlo igual falta conectar la confirmación en la pantalla.
+- **Tu PIN no se puede adivinar probando.** Un cajero que entraba con su PIN volvía a cero la cuenta de errores y podía seguir probando el tuyo; ahora no.
 - **Listas de corredores largas con IA:** tienen 2 minutos para leerse, antes 1.
 - El Cajero ya no recibe cómo pasa los precios cada proveedor (impuestos y pedido mínimo).
 - **Un cobro con terminal que quedó en duda ahora avisa.** Si la terminal no contestó y pasó el tiempo, la caja dice que revises en Mercado Pago si se cobró, como ya hacía con el QR. Si Mercado Pago rechaza la clave de una cuenta, sus cobros vencidos se cierran solos y ya no traban el cierre del turno.

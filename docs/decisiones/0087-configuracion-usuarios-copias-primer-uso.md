@@ -37,3 +37,6 @@ Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; 
 ## Primer uso y primer PIN
 - `terminado` si se terminó la guía, hay una venta o `comercio.json` tiene algún dato; cuando se deduce, se guarda en `ajuste_sistema`. Los datos del local cargados en el paso 1 ya la dan por terminada si la pantalla se recarga. El `config/comercio.json` del repositorio trae datos: una instalación que lo copie no muestra la guía.
 - `POST /api/dueno/pin` es la única escritura sin sesión (sin PIN no se puede emparejar). Solo mientras el Dueño no tiene PIN, comprobado dentro de la transacción; después, 409 siempre. Rigen `127.0.0.1` y el control de origen.
+
+## Conteo de PIN: límite conocido
+Un intento fallido de un cajero contra el PIN del Dueño queda contando aunque después entre bien con el suyo, y sus errores propios se suman. Lo limpian un PIN del Dueño bien puesto, el desbloqueo o el fin de un bloqueo (5 minutos).
