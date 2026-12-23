@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/db"
@@ -181,9 +182,11 @@ type ComplementoAviso struct {
 
 // AvisoCaja es la propuesta de venta cruzada para el ticket en curso (RF-84).
 type AvisoCaja struct {
-	OfertaID          int64
-	Titulo            string
-	Texto             string
+	OfertaID int64
+	Titulo   string
+	Texto    string
+	// Motivo dice por qué sale la oferta; vacío si no se pudo leer algún disparador.
+	Motivo            string
 	DescuentoCentavos dinero.Centavos
 	YaMostrado        bool
 	Complemento       ComplementoAviso
@@ -229,7 +232,12 @@ func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
 		if err != nil {
 			return err
 		}
+		motivo, err := s.motivoAviso(ctx, q, cand)
+		if err != nil {
+			return err
+		}
 		out = &AvisoCaja{
+			Motivo:   motivo,
 			OfertaID: cand.OfertaID, Titulo: cand.Titulo, DescuentoCentavos: cand.DescuentoCentavos, YaMostrado: mostrado,
 			Texto: textoAviso(prod, cand),
 			Complemento: ComplementoAviso{ProductoID: prod.ProductoID, Nombre: prod.Nombre, Tipo: prod.Tipo, PLU: prod.PLU,
@@ -248,6 +256,31 @@ func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string 
 		cantidad = strconv.FormatInt(int64(cand.ComplementoCantidadMilesimas)/1000, 10) + " x "
 	}
 	return "Sumá " + cantidad + prod.Nombre + " y llevate " + dinero.FormatearPantalla(cand.DescuentoCentavos) + " menos."
+}
+
+// motivoAviso arma «Oferta porque lleva 2 X y 200 g de Y» con los disparadores de la oferta.
+func (s *Servicio) motivoAviso(ctx context.Context, q db.Ejecutor, cand *dominio.AvisoCruzada) (string, error) {
+	partes := make([]string, 0, len(cand.Disparadores))
+	for _, d := range cand.Disparadores {
+		p, ok, err := s.cat.BuscarActivoPorID(ctx, q, d.ProductoID)
+		if err != nil || !ok {
+			return "", err
+		}
+		cantidad := strconv.FormatInt(int64(d.CantidadMilesimas)/1000, 10) + " "
+		if p.Tipo == "PESABLE" {
+			cantidad = strconv.FormatInt(int64(d.CantidadMilesimas), 10) + " g de "
+		}
+		partes = append(partes, cantidad+p.Nombre)
+	}
+	n := len(partes)
+	if n == 0 {
+		return "", nil
+	}
+	lista := partes[n-1]
+	if n > 1 {
+		lista = strings.Join(partes[:n-1], ", ") + " y " + lista
+	}
+	return "Oferta porque lleva " + lista, nil
 }
 
 // MarcarAvisoCruzada registra que se mostró (o aceptó) la venta cruzada en el ticket en curso.

@@ -58,6 +58,12 @@ type OfertaTicket struct {
 	Items   []ItemOfertaTicket
 }
 
+// DisparadorCruzada es un producto disparador de la venta cruzada propuesta.
+type DisparadorCruzada struct {
+	ProductoID        int64
+	CantidadMilesimas dinero.Milesimas
+}
+
 // AvisoCruzada es la propuesta de venta cruzada (RF-84).
 type AvisoCruzada struct {
 	OfertaID                     int64
@@ -65,6 +71,8 @@ type AvisoCruzada struct {
 	DescuentoCentavos            dinero.Centavos
 	ComplementoProductoID        int64
 	ComplementoCantidadMilesimas dinero.Milesimas
+	// Disparadores son los que pide la oferta, con la cantidad de un juego.
+	Disparadores []DisparadorCruzada
 }
 
 // masReciente dice si a le gana a b como «la más reciente» (desde, después ID).
@@ -507,7 +515,13 @@ func (v *Venta) AvisoCruzada(ofertas []OfertaTicket) *AvisoCruzada {
 			}
 			desc = dinero.Centavos(d)
 		}
-		return &AvisoCruzada{OfertaID: mejor.ID, Titulo: mejor.Titulo, DescuentoCentavos: desc,
+		var disparadores []DisparadorCruzada
+		for _, d := range mejor.Items {
+			if d.Rol == RolDisparador {
+				disparadores = append(disparadores, DisparadorCruzada{ProductoID: d.ProductoID, CantidadMilesimas: d.CantidadMilesimas})
+			}
+		}
+		return &AvisoCruzada{Disparadores: disparadores, OfertaID: mejor.ID, Titulo: mejor.Titulo, DescuentoCentavos: desc,
 			ComplementoProductoID: it.ProductoID, ComplementoCantidadMilesimas: it.CantidadMilesimas}
 	}
 	return nil
