@@ -90,7 +90,8 @@
       Devolver una venta, seña o envase y la nota del ticket no tienen tecla propia: están en el botón Más. Las teclas se cambian en Configuración, y esta lista se arma sola con lo que esté guardado ahí.
     </p>
     {#if sinUso.length > 0}
-      <p class="m-0 text-minimo text-tinta-suave">
+      <!-- El lienzo no la dibuja: queda para lectores de pantalla. -->
+      <p class="sr-only">
         No hacen nada:
         {#each sinUso as g (g.testid)}
           <span data-testid={g.testid} class="mr-2">{g.texto}: <span aria-hidden="true">{compactarTeclas(g.teclas)}</span><span class="sr-only">{g.teclas.join(', ')}</span></span>

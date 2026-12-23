@@ -11,6 +11,7 @@
   import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Campo from '../base/Campo.svelte'
+  import Casilla from '../base/Casilla.svelte'
   import Ventana from '../base/Ventana.svelte'
 
   interface Props {
@@ -28,6 +29,7 @@
   let nombre = $state(nombreInicial)
   let elegidos = $state<Producto[]>([])
   let quedaId = $state<number | null>(null)
+  let mandar = $state(true)
   let buscar = $state('')
   let resultados = $state<Producto[]>([])
   let error = $state<string | null>(null)
@@ -114,7 +116,7 @@
     try {
       const g =
         elegidos.length >= 2 && precio !== null
-          ? await gruposApi.juntar({ nombre: n, productoIds: elegidos.map((p) => p.id), precioCentavos: precio })
+          ? await gruposApi.juntar({ nombre: n, productoIds: elegidos.map((p) => p.id), precioCentavos: precio, mandarEtiquetas: mandar })
           : await gruposApi.crear(n, elegidos[0]?.id)
       onCreado(g.id)
     } catch (e) {
@@ -207,7 +209,7 @@
     {#if pierde && precio !== null && costoMax !== null}
       <Aviso tipo="atencion" titulo="Con {formatearPantalla(precio)} de precio perdés plata:" texto="el costo del grupo es {formatearPantalla(costoMax)}." testid="grupo-pierde" />
     {/if}
-    <p class="m-0 text-detalle text-tinta-suave">Las etiquetas de los que cambian de precio van a la cola de impresión.</p>
+    <Casilla bind:checked={mandar} data-testid="mandar-etiquetas" texto="Mandar las etiquetas que cambian a la cola de impresión" />
   {/if}
   {#if error}<Aviso tipo="error" texto={error} rol="alert" testid="grupo-error" />{/if}
   {#snippet pie()}

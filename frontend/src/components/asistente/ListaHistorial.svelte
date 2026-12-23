@@ -29,7 +29,7 @@
       disabled={bloqueada}
       aria-current={c.id === elegida ? 'true' : undefined}
       title={fechaHistorial(c.creadoEn, ahora)}
-      class="flex h-8.5 w-full cursor-pointer items-center border-0 border-b border-linea-renglon px-3 text-left text-tinta disabled:cursor-default disabled:opacity-60 {c.id === elegida ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'bg-superficie enabled:hover:bg-azul-muy-claro'}"
+      class="flex h-8.5 w-full cursor-pointer items-center border-0 border-b border-linea-renglon px-3 text-left text-tinta disabled:cursor-default {c.id === elegida ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'bg-superficie enabled:hover:bg-azul-muy-claro'}"
       data-testid="asistente-fila"
       onclick={() => onElegir(c.id)}
     >

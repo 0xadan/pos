@@ -35,6 +35,12 @@ export function textoTicketsEnEspera(n: number): string | null {
   return `Hay ${n} tickets en espera. Pasan al turno siguiente.`
 }
 
+/** Aviso del paso 2 del Z: los tickets en espera se cancelan al cerrar (T-NUE-20); null si no hay. */
+export function textoTicketsACancelar(n: number): [string, string] | null {
+  if (!Number.isSafeInteger(n) || n <= 0) return null
+  return n === 1 ? ['Hay 1 ticket en espera.', 'Al cerrar se cancela.'] : [`Hay ${n} tickets en espera.`, 'Al cerrar se cancelan.']
+}
+
 /** Diferencia como el lienzo del Cierre del turno: 'Faltan $300' | 'Sobran $100' | 'Sin diferencia' (T-DIS-04). */
 export function textoDiferenciaLienzo(diferenciaCentavos: number): string {
   const tipo = tipoDiferencia(diferenciaCentavos)
@@ -43,7 +49,7 @@ export function textoDiferenciaLienzo(diferenciaCentavos: number): string {
   return tipo === 'sobrante' ? `Sobran ${importe}` : `Faltan ${importe}`
 }
 
-/** Egreso del cajón (retiros, pagos, gastos, devoluciones) como el lienzo: '− $5.000'; '$0' sin signo (T-DIS-04). */
+/** Egreso del cajón (retiros, pagos, gastos, devoluciones) como el lienzo: '−$5.000'; '$0' sin signo. */
 export function importeEgreso(centavos: number): string {
-  return centavos > 0 ? `− ${formatearPantalla(centavos)}` : formatearPantalla(centavos)
+  return centavos > 0 ? `−${formatearPantalla(centavos)}` : formatearPantalla(centavos)
 }

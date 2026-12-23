@@ -19,6 +19,12 @@
   }
   let { variante, pago, ocupado, error = null, alConfirmar, alCerrar }: Props = $props()
 
+  /** «compra A 0002-…» si nació de una compra con factura; si no, el concepto. */
+  const detalleCorto = $derived.by(() => {
+    const n = pago.compraId === null ? null : / · factura (.+)$/.exec(pago.concepto)
+    return n === null ? pago.concepto : `compra ${n[1]}`
+  })
+
   const TITULO = { pagado: 'Marcar como pagado', anular: 'Anular el pago', deshacer: 'Deshacer el pago' }
   const BOTON = { pagado: 'Marcar pagado', anular: 'Anular pago', deshacer: 'Deshacer el pago' }
   const TESTID = { pagado: 'modal-pago-pagado', anular: 'modal-pago-anular', deshacer: 'modal-pago-deshacer' }
@@ -27,7 +33,7 @@
 <Ventana titulo={TITULO[variante]} onCerrar={alCerrar} cerrarDeshabilitado={ocupado} testid={TESTID[variante]}>
   <p class="m-0">
     <b data-testid="pago-confirmar-proveedor">{pago.proveedorNombre}</b>
-    · <span data-testid="pago-confirmar-detalle">{textoDetallePago(pago)}</span>
+    · <span data-testid="pago-confirmar-detalle">{variante === 'pagado' ? detalleCorto : textoDetallePago(pago)}</span>
     · <b>{formatearPantalla(pago.montoCentavos)}</b>
   </p>
   {#if variante === 'pagado'}

@@ -3,17 +3,16 @@
   // PIN, primero lo crea; después empareja esta pantalla como caja. El backend valida, audita y pone la cookie.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
-  import { crearPinDueno, faltaPinDueno } from '../lib/primerUso'
+  import { crearPinDueno } from '../lib/primerUso'
   import { pinListo } from '../lib/ventanaPin'
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import Campo from '../components/base/Campo.svelte'
   import CampoPin from '../components/base/CampoPin.svelte'
-  import { api, emparejar } from '../stores/sesion.svelte'
+  import { api, emparejar, pedirSesion } from '../stores/sesion.svelte'
 
   const SIN_CONEXION = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
-  /** El nombre del local y los intentos que quedan todavía no llegan (BACKEND-PENDIENTE «Emparejar»). */
-  const LOCAL = 'Mi local'
+  let local = $state('Mi local')
 
   let crear = $state(false)
   let nombre = $state('')
@@ -24,7 +23,14 @@
   let campo = $state<HTMLInputElement>()
 
   onMount(() => {
-    void faltaPinDueno(api).then((falta) => (crear = falta))
+    // Sin respuesta se sigue con «Emparejar»: si faltara el PIN, el backend lo dice al enviar.
+    void pedirSesion().then(
+      (s) => {
+        crear = s.falta_pin_dueno === true
+        local = s.nombre_local || local
+      },
+      () => {},
+    )
   })
 
   $effect(() => {
@@ -83,7 +89,7 @@
 </script>
 
 <div class="flex min-h-screen flex-col items-center justify-center gap-4.5 p-4">
-  <p class="m-0 text-titular font-black text-azul">{LOCAL}</p>
+  <p class="m-0 text-titular font-black text-azul">{local}</p>
   <section class="flex w-full flex-col gap-3.5 rounded-bloque border border-linea bg-superficie p-5.5 {crear ? 'max-w-130' : 'max-w-110'}" aria-labelledby="titulo-emparejar" data-testid={crear ? 'primer-pin' : 'emparejar'}>
     <h1 id="titulo-emparejar" class="m-0 text-pantalla font-extrabold">{crear ? 'Bienvenido. Empecemos por tu PIN.' : 'Emparejar esta pantalla'}</h1>
     {#if crear}

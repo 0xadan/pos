@@ -4,8 +4,8 @@
   // o Alt+V. Tres formas de la misma ventana y del mismo pedido: devolver productos (− / + con tope «disponible»; los
   // pesables, un campo de kilos, RF-33; la lectura del lector en ese campo se deshace, RN-15), devolver una venta
   // fiada (casillas y lo que pasa a deber) y anular toda la venta (devolución total). Nunca afirma un reintegro
-  // automático. El PIN del Dueño se pide en la ventanita (stores/ventanaPin) y viaja en el mismo POST
-  // /api/ventas/{id}/devoluciones de siempre.
+  // automático. El PIN del Dueño se escribe en la misma ventana (con el Dueño verificado no hace falta) y viaja en
+  // el POST /api/ventas/{id}/devoluciones de siempre.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -25,18 +25,19 @@
     todoAlMaximo,
     type Cantidades,
   } from '../lib/devolucionCantidades'
-  import type { ClienteDevolucionesApi, DetalleVenta, ResultadoDevolucion } from '../lib/devolucionesApi'
+  import type { ClienteDevolucionesApi, DetalleVenta, PedidoDevolucionVenta, ResultadoDevolucion } from '../lib/devolucionesApi'
   import { alternarFactura, alternarSinNC, eleccionesPorMedio, mediosConSaldo, nombreMedio, validarDevolucion } from '../lib/devolucionForm'
   import { renglonesResumen } from '../lib/devolucionResumen'
   import { avisoFacturas, bloqueoDeVenta, debeRecargarFacturas, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { esErrorDePin, lineaPinDevolucion, resultadoErrorPin } from '../lib/ventanaPin'
+  import { esErrorDePin, pinDesdeTexto, pinDirecto } from '../lib/ventanaPin'
   import { numeroComprobante, numeroVentaCorto } from '../lib/ventasLista'
-  import { ventanaPin } from '../stores/ventanaPin.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
+  import CampoPin from './base/CampoPin.svelte'
   import Casilla from './base/Casilla.svelte'
   import Circulos from './base/Circulos.svelte'
   import Icono from './base/Icono.svelte'
@@ -90,6 +91,9 @@
   let error = $state<string | null>(null)
   let enviando = $state(false)
   let campoOtro: HTMLInputElement | undefined = $state()
+  let pin = $state('')
+  let campoPin: HTMLInputElement | undefined = $state()
+  const sinPin = $derived(pinDirecto(operador.operador))
   let dialogo: HTMLDivElement | undefined = $state()
 
   onMount(() => {
@@ -147,9 +151,10 @@
   const rotuloMedio = (m: string): string =>
     m === 'EFECTIVO' ? 'Devolvele en efectivo' : m === 'FIADO' ? 'Se descuenta de la cuenta del cliente' : `Devolvele por ${nombreMedio(m)}`
 
-  const guardaRafaga = crearGuardaRafaga<{ motivoOtro: string; tramosTexto: Record<string, string>; kilosTexto: Record<number, string> }>({
-    capturar: () => ({ motivoOtro, tramosTexto: { ...tramosTexto }, kilosTexto: { ...kilosTexto } }),
+  const guardaRafaga = crearGuardaRafaga<{ pin: string; motivoOtro: string; tramosTexto: Record<string, string>; kilosTexto: Record<number, string> }>({
+    capturar: () => ({ pin, motivoOtro, tramosTexto: { ...tramosTexto }, kilosTexto: { ...kilosTexto } }),
     aplicar: (s) => {
+      pin = s.pin
       motivoOtro = s.motivoOtro
       tramosTexto = { ...s.tramosTexto }
       for (const it of items) if (esPesable(it)) escribirKilos(it.itemId, it.disponibleMilesimas, s.kilosTexto[it.itemId] ?? '')
@@ -188,9 +193,9 @@
     onEnviandoChange(v)
   }
 
-  /** Enter o el botón del pie: valida y abre la ventanita del PIN. */
+  /** Enter o el botón del pie: valida y registra. */
   export function confirmar(): void {
-    if (enviando || ventanaPin.abierta) return
+    if (enviando) return
     const conError = items.find((it) => errorKilos[it.itemId])
     if (conError) {
       audio.error()
@@ -219,28 +224,25 @@
       return
     }
     error = null
-    const pedido = r.pedido
-    ventanaPin.pedir({
-      para: 'Para devolver',
-      que: formatearPantalla(monto),
-      linea: lineaPinDevolucion(monto),
-      enviar: async (pin) => {
-        fijarEnviando(true)
-        try {
-          const res = await devolucionesApi.registrarDevolucion(detalle.venta.id, { ...pedido, pin })
-          onListo(res)
-          return { listo: true }
-        } catch (e) {
-          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return resultadoErrorPin(e.codigo, e.message)
-          audio.error()
-          error = mensajeError(e)
-          if (e instanceof ErrorApi && debeRecargarFacturas(e.codigo, comprobantes.length)) onRecargarFacturas()
-          return { listo: true }
-        } finally {
-          fijarEnviando(false)
-        }
-      },
-    })
+    void registrar(r.pedido)
+  }
+
+  async function registrar(pedido: PedidoDevolucionVenta): Promise<void> {
+    fijarEnviando(true)
+    try {
+      const res = await devolucionesApi.registrarDevolucion(detalle.venta.id, { ...pedido, pin: sinPin ? '' : pin })
+      onListo(res)
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+      if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+        pin = ''
+        if (e.codigo === 'pin_requerido') await operador.alPinRequerido()
+        campoPin?.focus()
+      } else if (e instanceof ErrorApi && debeRecargarFacturas(e.codigo, comprobantes.length)) onRecargarFacturas()
+    } finally {
+      fijarEnviando(false)
+    }
   }
 
   /** Esc o Alt+V: vuelve a Ventas (salvo con el pedido en vuelo). */
@@ -327,6 +329,22 @@
   <div class="flex items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
     <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
     <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{texto}</span>
+    {#if !sinPin}
+      <CampoPin
+        value={pin}
+        disabled={enviando}
+        bind:elemento={campoPin}
+        oninput={(ev) => {
+          const c = ev.currentTarget as HTMLInputElement
+          const v = pinDesdeTexto(c.value)
+          if (!guardaRafaga.restaurarSi(ev, (s) => v === s.pin)) {
+            pin = v
+            error = null
+          }
+          c.value = pin
+        }}
+      />
+    {/if}
   </div>
 {/snippet}
 

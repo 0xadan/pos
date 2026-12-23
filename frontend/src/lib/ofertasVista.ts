@@ -51,7 +51,7 @@ export function textoHasta(o: Oferta): string {
 }
 
 /** «18/12 al 22/12» (el segundo renglón de la lista de ofertas; el tipo va aparte). */
-export function textoFechas(o: Oferta): string {
+export function textoFechas(o: Pick<Oferta, 'vigenciaDesde' | 'vigenciaHasta'>): string {
   return `${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
 }
 
@@ -157,6 +157,8 @@ export interface FormOferta {
   descuentoPesos: string
   descuentoPct: string
   margenMinimo: string
+  /** Días que rige (1 = lunes); sin el campo, todos. */
+  diasSemana?: number[]
   /** 'YYYY-MM-DD' en Buenos Aires. */
   desde: string
   hasta: string
@@ -196,6 +198,7 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     descuentoPesos: o.descuentoCentavos === null ? '' : centavosAEntrada(o.descuentoCentavos),
     descuentoPct: o.descuentoPb === null ? '' : pbAEntrada(o.descuentoPb),
     margenMinimo: pbAEntrada(o.margenMinimoPb),
+    ...(o.diasSemana?.length ? { diasSemana: [...o.diasSemana] } : {}),
     desde,
     hasta,
     items: o.items.map((i) => ({
@@ -207,6 +210,27 @@ export function formDesdeOferta(o: Oferta): FormOferta {
     })),
     original: { desde, hasta, vigenciaDesde: o.vigenciaDesde, vigenciaHasta: o.vigenciaHasta },
   }
+}
+
+const NOMBRE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábados', 'Domingos']
+/** Opciones del selector «Días» de la ficha; `id` son los días separados por coma ('' = todos). */
+export const OPCIONES_DIAS: readonly { id: string; nombre: string }[] = [
+  { id: '', nombre: 'Todos los días' },
+  { id: '1,2,3,4,5', nombre: 'Lunes a viernes' },
+  { id: '6,7', nombre: 'Sábados y domingos' },
+  { id: '5,6,7', nombre: 'Viernes a domingo' },
+  ...NOMBRE_DIA.map((nombre, i) => ({ id: String(i + 1), nombre })),
+]
+
+/** Nombre de un juego de días guardado que no está entre las opciones. */
+export function nombreDias(dias: readonly number[]): string {
+  return dias.map((d) => NOMBRE_DIA[d - 1] ?? String(d)).join(', ')
+}
+
+/** Cantidad en milésimas con un decimal como mucho: «4,7», «9»; en pesables, «1,2 kg». */
+export function textoCantidadCorta(milesimas: number, pesable = false): string {
+  const d = Math.round(milesimas / 100)
+  return `${Math.floor(d / 10)}${d % 10 === 0 ? '' : `,${d % 10}`}${pesable ? ' kg' : ''}`
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
@@ -274,6 +298,8 @@ export function cuerpoOferta(f: FormOferta): Record<string, unknown> {
   }
   const margen = parsearPb(f.margenMinimo)
   if (margen !== null) cuerpo.margen_minimo_pb = margen
+  // Sin el campo, el backend entiende «todos los días» (también al modificar).
+  if (f.diasSemana?.length) cuerpo.dias_semana = [...f.diasSemana]
   return cuerpo
 }
 

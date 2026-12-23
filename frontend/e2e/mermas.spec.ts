@@ -201,7 +201,7 @@ test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, ed
   await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   const fila = m.getByTestId('merma-fila').first()
   await expect(fila).toContainText(nombre)
-  await expect(fila.getByTestId('merma-cantidad')).toHaveText('0,350 kg')
+  await expect(fila.getByTestId('merma-cantidad')).toHaveText('0,35 kg')
   await expect(fila).toContainText('Uso del local')
   const despues = await resumenApi(page)
   expect(despues.costo_consumo_centavos - antes.costo_consumo_centavos).toBe(280_000)

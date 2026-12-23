@@ -20,8 +20,10 @@
     aviso?: string | null
     /** Lo que se iba a facturar (cobro digital); null si no se sabe. */
     facturableCentavos?: number | null
+    /** Se pidió imprimir el comprobante. */
+    imprimio?: boolean
   }
-  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null, facturableCentavos = null }: Props = $props()
+  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null, facturableCentavos = null, imprimio = false }: Props = $props()
 
   const VISUAL: Record<EstadoPanelCC, { icono: NombreIcono; color: string; tono: string; titulo: string; detalle: string | null; rol: 'status' | 'alert' }> = {
     revisando: { icono: 'reloj', color: 'text-azul', tono: 'info', titulo: 'Revisando el cobro anterior', detalle: null, rol: 'status' },
@@ -35,6 +37,12 @@
   const hecho = $derived(resultado !== null && (estado === 'registrado' || estado === 'yaRegistrado') ? resultado : null)
   const saldo = $derived(hecho === null ? 0 : estado === 'registrado' ? hecho.saldoActualCentavos : hecho.cliente.saldoCentavos)
   const titulo = $derived(estado === 'registrado' && hecho !== null ? `${nombre} pagó ${formatearPantalla(hecho.pago.montoCentavos)}` : v.titulo)
+  const factura = $derived(hecho?.factura ?? null)
+  const numeroFactura = $derived(
+    factura === null || factura.numero === null || factura.puntoVenta === null
+      ? ''
+      : ` ${String(factura.puntoVenta).padStart(4, '0')}-${String(factura.numero).padStart(8, '0')}`,
+  )
   const tarjeta = $derived(estado === 'otrosDatos' ? nombre : `${nombre} · ${formatearPantalla(montoCentavos)} · ${nombreMedio}`)
 </script>
 
@@ -60,9 +68,15 @@
     {/if}
   </div>
   {#if hecho !== null}
-    {#if hecho.pago.medio === 'EFECTIVO'}
+    {#if factura?.estado === 'emitida'}
+      <Aviso tipo="listo" titulo="Factura C{numeroFactura} por {formatearPantalla(factura.montoCentavos)}." texto={imprimio ? 'Con CAE. Se imprimió con el comprobante.' : 'Con CAE.'} testid="cobro-cc-panel-factura" />
+    {:else if factura?.estado === 'en_tramite'}
+      <Aviso tipo="info" titulo="Comprobante en trámite." texto="Sale solo cuando ARCA responda." testid="cobro-cc-panel-factura" />
+    {:else if factura?.estado === 'rechazada'}
+      <Aviso tipo="atencion" titulo="ARCA rechazó la factura." texto="Miralo en Facturas." testid="cobro-cc-panel-factura" />
+    {:else if hecho.pago.medio === 'EFECTIVO'}
       <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura." testid="cobro-cc-panel-factura" />
-    {:else if facturableCentavos === 0}
+    {:else if facturableCentavos === 0 || hecho.factura === null}
       <Aviso tipo="info" titulo="Sin factura." texto="Lo que pagó ya estaba facturado." testid="cobro-cc-panel-factura" />
     {:else}
       <Aviso tipo="info" titulo={facturableCentavos === null ? 'La factura, si corresponde, sale sola.' : 'Comprobante en trámite.'} texto={facturableCentavos === null ? 'Mirala en Facturas.' : 'Sale solo cuando ARCA responda.'} testid="cobro-cc-panel-factura" />

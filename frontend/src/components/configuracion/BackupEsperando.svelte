@@ -29,6 +29,8 @@
   let cancelando = $state(false)
   let ahora = $state(Date.now())
   let terminado = false
+  /** Minutos que duraba el código cuando se pidió; 0 si al abrir ya estaba vencido. */
+  let duraba = $state(0)
 
   const falta = $derived.by(() => {
     const s = Math.max(0, Math.floor((Date.parse(conexion.venceEn) - ahora) / 1000))
@@ -68,6 +70,7 @@
 
   onMount(() => {
     caducado = vencido(conexion, new Date())
+    duraba = caducado ? 0 : Math.round((Date.parse(conexion.venceEn) - Date.now()) / 60_000)
     const id = setInterval(() => {
       if (!caducado) void sondear()
     }, SONDEO_DRIVE_MS)
@@ -82,7 +85,7 @@
 
 <Ventana titulo={caducado ? 'El código venció' : 'Conectar con Google Drive'} tamano="max-w-143.5" testid="backup-esperando" cerrarDeshabilitado={cancelando} onCerrar={() => void cancelar()}>
   {#if caducado}
-    <Aviso tipo="error" titulo="Se venció el código y no se autorizó." texto="Pedí un código nuevo y probá de nuevo." rol="alert" testid="backup-vencido" />
+    <Aviso tipo="error" titulo={duraba > 1 ? `Pasaron ${duraba} minutos y no se autorizó.` : 'Se venció el código y no se autorizó.'} texto="Pedí un código nuevo y probá de nuevo." rol="alert" testid="backup-vencido" />
   {:else}
     <p class="m-0">Desde el celular o cualquier computadora:</p>
     <ol class="m-0 flex list-decimal flex-col gap-1 pl-5">

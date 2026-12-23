@@ -3,7 +3,7 @@
 // viaja en el cuerpo y no se guarda. Nunca reintenta. T-PC1-24.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
-export type NombreSeccion = 'flags' | 'comercio' | 'impresora' | 'atajos' | 'cobros_recibidos' | 'balanza'
+export type NombreSeccion = 'flags' | 'comercio' | 'impresora' | 'atajos' | 'cobros_recibidos' | 'balanza' | 'recargos_cuotas'
 
 export interface Seccion {
   huella: string
@@ -18,13 +18,21 @@ export interface FlagCatalogo {
   aplica: string
 }
 
+/** Formato de etiqueta de balanza que se puede elegir (RF-03); `valor` es lo que va en `balanza_ean`. */
+export interface FormatoBalanza {
+  clave: string
+  nombre: string
+  valor: unknown
+}
+
 export interface Configuracion {
-  flags: Seccion & { catalogo: FlagCatalogo[] }
+  flags: Seccion & { catalogo: FlagCatalogo[]; formatosBalanza?: FormatoBalanza[] }
   comercio: Seccion
   impresora: Seccion
   atajos: Seccion
   cobros_recibidos?: Seccion
   balanza?: Seccion
+  recargos_cuotas?: Seccion
 }
 
 export interface Resultado {
@@ -112,12 +120,21 @@ export function crearClienteConfiguracion(api: Api) {
             const f = objeto(x)
             return { clave: texto(f.clave), etapa: texto(f.etapa), editable: booleano(f.editable), aplica: texto(f.aplica) }
           }),
+          ...(Array.isArray(objeto(o.flags).formatos_balanza_ean)
+            ? {
+                formatosBalanza: (objeto(o.flags).formatos_balanza_ean as unknown[]).map((x) => {
+                  const f = objeto(x)
+                  return { clave: texto(f.clave), nombre: texto(f.nombre), valor: f.valor }
+                }),
+              }
+            : {}),
         },
         comercio: seccion(o.comercio),
         impresora: seccion(o.impresora),
         atajos: seccion(o.atajos),
         ...(o.cobros_recibidos !== undefined ? { cobros_recibidos: seccion(o.cobros_recibidos) } : {}),
         ...(o.balanza !== undefined ? { balanza: seccion(o.balanza) } : {}),
+        ...(o.recargos_cuotas !== undefined ? { recargos_cuotas: seccion(o.recargos_cuotas) } : {}),
       }
     },
     async guardar(s: NombreSeccion, d: { huella: string; valores: Record<string, unknown>; pin?: string }): Promise<Resultado> {

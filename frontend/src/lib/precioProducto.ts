@@ -6,7 +6,7 @@ import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from './api'
 import type { ClienteCostoImpuestos, ModoCosto, ResultadoCosto } from './costoImpuestos'
 import { mensajeSinLinea, otrosPbDeTexto } from './costoImpuestos'
 import { centavosDeCampo, pbAEntrada, pedidoSugerencia, MARGEN_SUGERIDO_MAX_PB } from './formProducto'
-import type { ClienteProductos, TipoProducto } from './productosApi'
+import type { ClienteProductos, PrecioSugerido, TipoProducto } from './productosApi'
 
 /** Espera corta antes de pedir el cálculo al tipear. */
 export const ESPERA_CALCULO_MS = 250
@@ -54,7 +54,7 @@ export interface EntradaPrecio {
 export type EstadoPrecio =
   | { fase: 'inactivo' }
   | { fase: 'calculando' }
-  | { fase: 'listo'; costoFinalCentavos: number | null; precioCentavos: number | null; desglose: ResultadoCosto | null }
+  | { fase: 'listo'; costoFinalCentavos: number | null; precioCentavos: number | null; desglose: ResultadoCosto | null; sugerido?: PrecioSugerido }
   | { fase: 'error'; mensaje: string; costoFinalCentavos: number | null }
 
 export interface CalculoPrecio {
@@ -138,7 +138,7 @@ export function crearCalculoPrecio(
       const s = await deps.productosApi.precioSugerido(pedido.costoCentavos, pedido.categoriaId, pedido.margenPb)
       if (!vigente()) return
       const conPrecio = manual === manualAlIniciar
-      poner({ fase: 'listo', costoFinalCentavos: finalCentavos, precioCentavos: conPrecio ? s.precioCentavos : null, desglose })
+      poner({ fase: 'listo', costoFinalCentavos: finalCentavos, precioCentavos: conPrecio ? s.precioCentavos : null, desglose, ...(conPrecio ? { sugerido: s } : {}) })
     } catch (err) {
       if (!vigente()) return
       poner({ fase: 'error', mensaje: mensajeDe(err), costoFinalCentavos: null })

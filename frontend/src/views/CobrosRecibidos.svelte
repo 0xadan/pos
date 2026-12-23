@@ -82,6 +82,7 @@
 
   const facturacion = crearClienteCobrosFacturacion(api)
   let ncPara = $state<number | null>(null)
+  let motivoNc = $state('')
   let facturarPara = $state<CobroRecibido | null>(null)
   let noEsVentaPara = $state<CobroRecibido | null>(null)
   // 409 `pago_anotado`: se pregunta de nuevo y «Facturar igual» confirma.
@@ -348,7 +349,7 @@
 <EncabezadoPantalla titulo="Cobros" class="-mx-3 -mt-3">
   {#snippet pestanas()}<PestanasCobros elegida="cobros-recibidos" />{/snippet}
   {#snippet acciones()}
-    {#if haceCuanto}<span class="text-control text-tinta-suave max-[1100px]:hidden">{haceCuanto}</span>{/if}
+    {#if haceCuanto && !sinConexion}<span class="text-control text-tinta-suave max-[1100px]:hidden">{haceCuanto}</span>{/if}
     <Boton tamano="encabezado" disabled={cobrosRecibidos.estado.actualizando || ocupado} onclick={() => void cobrosRecibidos.actualizar()}>
       {cobrosRecibidos.estado.actualizando ? 'Actualizando…' : 'Actualizar'}
     </Boton>
@@ -576,9 +577,10 @@
     variante="peligro"
     motivo="La nota de crédito de un cobro pide el PIN del Dueño."
     testid="modal-nc-cobro"
-    accion={(pin) => facturacion.notaCredito(id, { pin })}
+    accion={(pin) => facturacion.notaCredito(id, { pin, motivo: motivoNc })}
     alTerminar={(r) => {
       ncPara = null
+      motivoNc = ''
       if (r.hecho) {
         avisarHecho('Nota de crédito pedida.')
         refrescarTodo()
@@ -595,13 +597,13 @@
       />
     {/if}
     {#snippet antes()}
-      <!-- El backend todavía no guarda el motivo (BACKEND-PENDIENTE «Fidelidad al lienzo»). -->
       <label class="flex shrink-0 flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
         Motivo
         <input
-          disabled
-          placeholder="Todavía no está disponible."
-          class="h-8.5 rounded-control border border-borde-control bg-fondo px-2.5 text-texto font-medium"
+          bind:value={motivoNc}
+          maxlength="200"
+          autocomplete="off"
+          class="h-8.5 rounded-control border border-borde-control bg-superficie px-2.5 text-texto font-medium text-tinta"
           data-testid="nc-motivo"
         />
       </label>

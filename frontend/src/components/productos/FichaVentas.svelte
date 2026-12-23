@@ -13,8 +13,10 @@
     pesable: boolean
     /** Cambia después de guardar para releer. */
     version?: number
+    /** El Cajero no recibe estos datos (el backend los veda): se dibujan con «—». */
+    sinDatos?: boolean
   }
-  let { productoId, pesable, version = 0 }: Props = $props()
+  let { productoId, pesable, version = 0, sinDatos = false }: Props = $props()
 
   let resumen = $state<ResumenVentas | null>(null)
   let oferta = $state<Oferta | null>(null)
@@ -25,6 +27,7 @@
     let vigente = true
     resumen = null
     oferta = null
+    if (sinDatos) return
     crearClienteFichaProducto(api)
       .resumenVentas(pid)
       .then((r) => {
@@ -46,7 +49,9 @@
     { rotulo: 'Vendido este mes', valor: resumen === null ? '—' : textoCantidadVendida(resumen.vendidoMesMilesimas, pesable) },
     { rotulo: 'Última compra', valor: resumen === null || resumen.ultimaCompra === null ? '—' : diaMes(resumen.ultimaCompra) },
     ...(oferta === null
-      ? []
+      ? sinDatos
+        ? [{ rotulo: 'Oferta vigente', valor: '—' }]
+        : []
       : [{ rotulo: 'Oferta vigente', valor: `${oferta.precioCentavos === null ? oferta.titulo : formatearPantalla(oferta.precioCentavos)} hasta el ${diaMes(oferta.vigenciaHasta)}` }]),
   ])
 </script>
@@ -58,5 +63,5 @@
       <div class="flex flex-wrap justify-between gap-x-2 border-b border-linea-renglon px-2.5 py-1.5 last:border-b-0"><dt class="whitespace-nowrap">{f.rotulo}</dt><dd class="m-0 ml-auto font-bold">{f.valor}</dd></div>
     {/each}
   </dl>
-  {#if oferta !== null}<Boton class="self-start" href="#/ofertas/{oferta.id}">Ver la oferta</Boton>{/if}
+  {#if oferta !== null}<Boton class="self-start" href="#/ofertas/{oferta.id}">Ver la oferta</Boton>{:else if sinDatos}<Boton class="self-start" disabled>Ver la oferta</Boton>{/if}
 </section>

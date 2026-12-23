@@ -62,6 +62,8 @@ export function tarjetasCuenta(c: Pick<Cliente, 'saldoCentavos' | 'limiteCentavo
   return [saldo, limite, tercera]
 }
 
+const NOMBRE_MEDIO: Record<string, string> = { EFECTIVO: 'efectivo', TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta' }
+
 /** Texto del movimiento (L-Clientes): «Compra · venta 1.284», «Pagó», «Devolución · venta 1.170»; la nota se conserva. */
 export function textoMovimiento(m: MovimientoCC): string {
   const venta = m.ventaNumeroTicket != null ? `venta ${numeroVentaCorto(m.ventaNumeroTicket)}` : m.ventaId !== null ? `venta ${m.ventaId}` : null
@@ -71,9 +73,12 @@ export function textoMovimiento(m: MovimientoCC): string {
     case 'CARGO':
       base = con('Compra')
       break
-    case 'PAGO':
-      base = m.facturado ? 'Pagó · facturado' : 'Pagó'
+    case 'PAGO': {
+      // T-NUE-48: con qué pagó; «facturado» = la factura del cobro ya está emitida.
+      const facturado = m.factura !== undefined && m.factura !== null ? m.factura.estado === 'emitida' : m.facturado
+      base = ['Pagó', m.medio ? NOMBRE_MEDIO[m.medio] : null, facturado ? 'facturado' : null].filter(Boolean).join(' · ')
       break
+    }
     case 'SALDO_INICIAL':
       base = 'Saldo inicial'
       break

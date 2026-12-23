@@ -205,12 +205,13 @@ export function crearClienteCobrosFacturacion(api: Api) {
     async volverARevisar(id: number): Promise<void> {
       await api.pedir('POST', `/api/cobros-recibidos/${id}/volver-a-revisar`)
     },
-    async notaCredito(id: number, d: { montoCentavos?: number; pin: string }): Promise<void> {
+    async notaCredito(id: number, d: { montoCentavos?: number; pin: string; motivo?: string }): Promise<void> {
       if (d.montoCentavos !== undefined && !Number.isSafeInteger(d.montoCentavos)) {
         throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       }
       const cuerpo: Record<string, unknown> = { pin: d.pin }
       if (d.montoCentavos !== undefined) cuerpo.monto_centavos = d.montoCentavos
+      if (d.motivo?.trim()) cuerpo.motivo = d.motivo.trim()
       await api.pedir('POST', `/api/fiscal/cobros-recibidos/${id}/nota-credito`, cuerpo)
     },
   }

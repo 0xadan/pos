@@ -24,6 +24,7 @@
   import Casilla from '../../base/Casilla.svelte'
   import EncabezadoPantalla from '../../base/EncabezadoPantalla.svelte'
   import Estado from '../../base/Estado.svelte'
+  import Icono from '../../base/Icono.svelte'
   import ListaElegir from '../../base/ListaElegir.svelte'
   import Llave from '../../base/Llave.svelte'
   import Panel from '../../base/Panel.svelte'
@@ -66,6 +67,7 @@
   let siguiente = $state<number | null>(null)
   let marcadas = $state<Record<number, boolean>>({})
   let aplicados = $state<string | null>(null)
+  let unaPorUna = $state(false)
 
   const completa = $derived(paso === 1 || paso === 2 || paso === 4)
   const faltan = $derived([mapeo.nombre ? null : 'Nombre', mapeo.precio ? null : 'Precio de venta'].filter((x) => x !== null))
@@ -82,7 +84,12 @@
     { id: 'tipo', nombre: 'Tipo', siempre: false },
     { id: 'activo', nombre: 'Activo', siempre: false },
   ]
-  const campos = $derived(CAMPOS.filter((c) => c.siempre || analisis?.mapeo_sugerido[c.id] !== undefined))
+  // Orden del lienzo: la marca va al final, después de «Stock» y «Proveedor».
+  const campos = $derived(CAMPOS.filter((c) => c.id !== 'marca_nombre' && (c.siempre || analisis?.mapeo_sugerido[c.id] !== undefined)))
+  const marca = CAMPOS.find((c) => c.id === 'marca_nombre')!
+
+  /** Precio, costo e IVA van a la derecha en «Así se lee». */
+  const esImporte = (columna: string): boolean => ['precio', 'costo', 'iva'].some((c) => analisis?.mapeo_sugerido[c] === columna)
 
   function ejemplo(columna: string | undefined): string {
     if (!analisis || !columna) return '—'
@@ -224,6 +231,25 @@
   </div>
 {/snippet}
 
+{#snippet filaColumna(c: { id: string; nombre: string })}
+  {@const col = mapeo[c.id] ?? ''}
+  <tr class="h-10.5 border-b border-linea-renglon">
+    <td class="pl-3 font-bold">{c.nombre}</td>
+    <td class="pr-4">
+      <ListaElegir etiqueta="Columna de {c.nombre}" value={col} onchange={(v) => (mapeo = { ...mapeo, [c.id]: v })}>
+        <option value="">{c.id === 'marca_nombre' ? 'No está en el archivo' : 'No traer'}</option>
+        {#each analisis?.columnas ?? [] as o (o)}<option value={o}>{o}</option>{/each}
+      </ListaElegir>
+    </td>
+    <td class="truncate">{ejemplo(col)}</td>
+    <td>
+      {#if col !== ''}<Estado tono="listo" texto={col === analisis?.mapeo_sugerido[c.id] ? 'Reconocida' : 'Elegida'} />
+      {:else if c.id === 'marca_nombre' && conIA}<Estado tono="atencion" texto="La sugiere la IA" />
+      {:else}<Estado tono="apagado" texto="No se trae" />{/if}
+    </td>
+  </tr>
+{/snippet}
+
 {#if completa}
   <EncabezadoPantalla titulo="Productos" class="-mx-3 -mt-3">
     {#snippet junto()}
@@ -325,11 +351,11 @@
       <div class="overflow-auto rounded-control border border-linea">
         <table class="w-full border-collapse text-control whitespace-nowrap" aria-label="Primeros renglones">
           <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
-            <tr class="h-6.5">{#each analisis.columnas as c, i (i)}<th class="px-3 text-left">{c}</th>{/each}</tr>
+            <tr class="h-6.5">{#each analisis.columnas as c, i (i)}<th class="px-3 {esImporte(c) ? 'text-right' : 'text-left'}">{c}</th>{/each}</tr>
           </thead>
           <tbody>
             {#each analisis.primeras_filas as fila, i (i)}
-              <tr class="h-9 border-b border-linea-renglon last:border-b-0">{#each fila as celda, j (j)}<td class="max-w-60 truncate px-3">{celda}</td>{/each}</tr>
+              <tr class="h-9 border-b border-linea-renglon last:border-b-0">{#each fila as celda, j (j)}<td class="max-w-60 truncate px-3 {esImporte(analisis.columnas[j]) ? 'text-right' : ''}">{celda}</td>{/each}</tr>
             {/each}
           </tbody>
         </table>
@@ -351,31 +377,20 @@
           </thead>
           <tbody>
             {#each campos as c (c.id)}
-              {@const col = mapeo[c.id] ?? ''}
-              <tr class="h-10.5 border-b border-linea-renglon">
-                <td class="pl-3 font-bold">{c.nombre}</td>
-                <td class="pr-4">
-                  <ListaElegir etiqueta="Columna de {c.nombre}" value={col} onchange={(v) => (mapeo = { ...mapeo, [c.id]: v })}>
-                    <option value="">{c.id === 'marca_nombre' ? 'No está en el archivo' : 'No traer'}</option>
-                    {#each analisis.columnas as o (o)}<option value={o}>{o}</option>{/each}
-                  </ListaElegir>
-                </td>
-                <td class="truncate">{ejemplo(col)}</td>
-                <td>
-                  {#if col !== ''}<Estado tono="listo" texto={col === analisis.mapeo_sugerido[c.id] ? 'Reconocida' : 'Elegida'} />
-                  {:else if c.id === 'marca_nombre' && conIA}<Estado tono="atencion" texto="La sugiere la IA" />
-                  {:else}<Estado tono="apagado" texto="No se trae" />{/if}
-                </td>
-              </tr>
+              {@render filaColumna(c)}
             {/each}
+            <!-- El backend todavía no trae stock ni proveedor: la única opción es «No traer». -->
             {#each ['Stock', 'Proveedor'] as nombre (nombre)}
-              <tr class="h-10.5 border-b border-linea-renglon last:border-b-0">
+              <tr class="h-10.5 border-b border-linea-renglon">
                 <td class="pl-3 font-bold">{nombre}</td>
-                <td class="text-tinta-suave">No se trae</td>
+                <td class="pr-4">
+                  <ListaElegir etiqueta="Columna de {nombre}" value="" opciones={[{ id: '', nombre: 'No traer' }]} />
+                </td>
                 <td>—</td>
                 <td><Estado tono="apagado" texto="No se trae" /></td>
               </tr>
             {/each}
+            {@render filaColumna(marca)}
           </tbody>
         </table>
       </div>
@@ -383,9 +398,9 @@
     </Panel>
     <Panel titulo="Opciones" class="w-105 max-w-[35%] shrink-0" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
       <Llave prendida={conIA} onCambiar={(v) => (conIA = v)} texto="Sugerir rubro, categoría y marca con la IA" palabras={['Prendido', 'Apagado']} testid="importar-llave-ia" />
-      <p class="m-0 -mt-1 text-detalle text-tinta-suave">Para los productos donde falten. Las revisás antes de guardar.</p>
+      <p class="m-0 -mt-2 pl-13 text-detalle text-tinta-suave">Para los productos donde falten. Las revisás antes de guardar.</p>
       <Llave prendida={saltear} onCambiar={(v) => (saltear = v)} texto="Saltear los que ya están cargados" palabras={['Prendido', 'Apagado']} />
-      <p class="m-0 -mt-1 text-detalle text-tinta-suave">Se reconocen por el código de barras.</p>
+      <p class="m-0 -mt-2 pl-13 text-detalle text-tinta-suave">Se reconocen por el código de barras.</p>
       <Llave prendida={sumarIva} onCambiar={(v) => (sumarIva = v)} texto="Sumar el IVA al costo" palabras={['Prendido', 'Apagado']} />
       <Llave prendida={incluirInactivos} onCambiar={(v) => (incluirInactivos = v)} texto="Traer los dados de baja" palabras={['Prendido', 'Apagado']} />
       {#if faltan.length === 0}
@@ -405,8 +420,12 @@
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <div class="flex shrink-0 flex-wrap gap-3">
         <TarjetaNumero rotulo="Productos traídos" valor={num(resultado.totales.nuevos + (saltear ? 0 : resultado.totales.existentes))} tamano="precio" class="flex-1" testid="importar-traidos" />
-        <TarjetaNumero rotulo={saltear ? 'Ya estaban: se saltearon' : 'Ya estaban: se actualizaron'} valor={num(resultado.totales.existentes)} tamano="precio" class="flex-1" />
-        <TarjetaNumero rotulo="Con problemas: no entraron" valor={num(resultado.totales.con_error)} tamano="precio" class="flex-1" />
+        <TarjetaNumero rotulo={saltear ? 'Ya estaban: se saltearon' : 'Ya estaban: se actualizaron'} valor={num(resultado.totales.existentes)} tamano="precio" class="flex-1">
+          <span class="text-azul"><Icono nombre="info" tamano={14} /></span>
+        </TarjetaNumero>
+        <TarjetaNumero rotulo="Con problemas: no entraron" valor={num(resultado.totales.con_error)} tamano="precio" class="flex-1">
+          <span class="text-error"><Icono nombre="atencion" tamano={14} /></span>
+        </TarjetaNumero>
       </div>
       <Panel titulo="Códigos que cambiaron · {num(cambiados.length)}" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         {#snippet acciones()}
@@ -443,7 +462,7 @@
         {/if}
       </Panel>
     </div>
-    {#if conIA || sugeridos.length > 0}
+    {#if conIA || sugeridos.length > 0 || errorIA !== null}
       <Panel titulo="Rubro, categoría y marca sugeridos" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
         {#if aplicados}<Aviso tipo="listo" texto={aplicados} />{/if}
@@ -477,9 +496,11 @@
           {#if sugeridos.length > 0}
             <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado || !sugeridos.some((s) => marcadas[s.producto_id])} onclick={() => void aceptar()}>Aceptar las marcadas</Boton>
           {/if}
+          {#if sugeridos.length > 0}<Boton tamano="codigo" onclick={() => (unaPorUna = true)}>Revisar una por una</Boton>{/if}
           {#if siguiente !== null}<Boton tamano="codigo" disabled={ocupado} onclick={() => void pedirProductos(siguiente!)}>Pedir las siguientes</Boton>{/if}
         </div>
-        <p class="m-0 text-detalle text-tinta-suave">{sinSugerencia > 0 ? `${num(sinSugerencia)} quedaron sin sugerencia. ` : ''}No se guarda nada sin que lo aceptes.</p>
+        {#if unaPorUna}<Aviso tipo="info" texto="Todavía no está disponible." />{/if}
+        <p class="m-0 text-detalle text-tinta-suave">{sinSugerencia > 0 ? `${num(sinSugerencia)} ${sinSugerencia === 1 ? 'quedó' : 'quedaron'} sin sugerencia. ` : ''}No se guarda nada sin que lo aceptes.</p>
       </Panel>
     {/if}
   </div>

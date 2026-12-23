@@ -92,6 +92,14 @@ test.describe('gestión, carril C: Configuración', () => {
 
   test('Facturación y tope: lista de CUIT a la izquierda y ficha a la derecha; los topes en su ventana (RF-09, RF-11)', async ({ page }) => {
     await abrirEmparejada(page)
+    // Con el certificado por vencer la ficha no ofrece «Probar la conexión» (lámina): se muestra vigente.
+    await page.route('**/api/fiscal/cuits', async (r) => {
+      if (r.request().method() !== 'GET') return r.continue()
+      const res = await r.fetch()
+      const j = (await res.json()) as { cuits: Array<{ cuit: string; certificado: { estado: string; dias_restantes: number } }> }
+      for (const c of j.cuits) if (c.cuit === CUIT) Object.assign(c.certificado, { estado: 'VIGENTE', dias_restantes: 200 })
+      await r.fulfill({ response: res, json: j })
+    })
     await irAConfiguracion(page, 'facturacion')
     const cu = page.getByRole('region', { name: 'Facturación y tope', exact: true })
     await cu.getByTestId(`cuit-fila-${CUIT}`).click()

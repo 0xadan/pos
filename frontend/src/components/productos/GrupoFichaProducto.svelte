@@ -3,14 +3,15 @@
   // para elegir o crear un grupo (ModalElegirGrupo) y para avisar que el precio es distinto (ModalPrecioDistinto, CP-79).
   // En la ficha, sumar, crear y sacar van por la API y después se relee el producto (`alCambiar`); en el alta, la elección
   // espera en `eleccion` y se aplica al guardar el producto. El Cajero solo ve el nombre (RN-21).
-  import { onDestroy } from 'svelte'
-  import { diferenciaConGrupo, textoCantidad, type EleccionGrupoAlta, type GrupoDeProducto, type PrecioYCosto } from '../../lib/grupoPrecio'
-  import { usarTecla } from '../../lib/volver'
+  import { onMount } from 'svelte'
+  import { diferenciaConGrupo, type EleccionGrupoAlta, type GrupoDeProducto, type PrecioYCosto } from '../../lib/grupoPrecio'
   import { formatearPantalla } from '../../lib/dinero'
   import { esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type GrupoConMuestra } from '../../lib/gruposPrecioApi'
   import { hrefGestion } from '../../lib/gestion'
   import { irA } from '../../stores/ruta.svelte'
+  import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import GrupoEnFicha from './GrupoEnFicha.svelte'
   import ModalElegirGrupo from './ModalElegirGrupo.svelte'
   import ModalPrecioDistinto from './ModalPrecioDistinto.svelte'
@@ -36,101 +37,49 @@
   }
   let { gruposApi, productoId, grupo, puedeCambiar, producto, eleccion = null, alElegirAlta, alCambiar, alError, ocupado = false, panel = false }: Props = $props()
 
-  // Variante panel (ficha nueva): un campo para buscar o crear el grupo, sin ventanas. Lo elegido, creado o sacado queda
-  // pendiente y se aplica con el «Guardar» de la ficha (`guardar()`); en el alta ya funcionaba así (`eleccion`).
-  type Pendiente = { tipo: 'sumar'; g: GrupoConMuestra } | { tipo: 'crear'; nombre: string } | { tipo: 'sacar' }
-  let pendiente = $state<Pendiente | null>(null)
-  let texto = $state('')
-  let abierta = $state(false)
-  let activo = $state(-1)
-  let resultados = $state<GrupoConMuestra[]>([])
-  let errorLista = $state<string | null>(null)
-  let raiz = $state<HTMLDivElement>()
-  let pedido = 0
-  let espera: ReturnType<typeof setTimeout> | undefined
-  onDestroy(() => clearTimeout(espera))
+  const enAlta = $derived(productoId === null)
 
-  const textoLimpio = $derived(texto.trim())
-  const hayIgual = $derived(resultados.some((g) => g.nombre.trim().toLowerCase() === textoLimpio.toLowerCase()))
-  const conCrear = $derived(textoLimpio !== '' && !hayIgual)
-  const nOpciones = $derived(resultados.length + (conCrear ? 1 : 0))
+  // Variante panel (ficha nueva, P-Producto-nuevo): «Sin grupo / <grupos>» y «Crear grupo»; con grupo, el recuadro del
+  // lienzo. Lo elegido o creado queda pendiente y se aplica con el «Guardar» de la ficha (`guardar()`); en el alta ya
+  // funcionaba así (`eleccion`). Sacar del grupo se hace en la ficha del grupo (Grupos de precio).
+  type Pendiente = { tipo: 'sumar'; g: GrupoConMuestra } | { tipo: 'crear'; nombre: string }
+  let pendiente = $state<Pendiente | null>(null)
+  let grupos = $state<GrupoConMuestra[]>([])
+  let errorLista = $state<string | null>(null)
+
   const pendienteSumar = $derived(pendiente?.tipo === 'sumar' ? pendiente.g : null)
   const diferencia = $derived(
     pendienteSumar === null ? null : diferenciaConGrupo(producto, { precioCentavos: pendienteSumar.precioVentaCentavos, costoCentavos: pendienteSumar.costoCentavos }),
   )
 
-  async function buscarGrupos(): Promise<void> {
-    const mio = ++pedido
-    try {
-      const l = await gruposApi.listar(textoLimpio)
-      if (mio === pedido) {
-        resultados = l
-        errorLista = null
-      }
-    } catch (e) {
-      if (mio === pedido) errorLista = mensajeGrupo(e)
+  onMount(() => {
+    if (!panel || !puedeCambiar) return
+    gruposApi.listar('').then(
+      (l) => (grupos = l),
+      (e) => (errorLista = mensajeGrupo(e)),
+    )
+  })
+
+  /** Valor del desplegable: id del grupo, «nuevo» (uno por crear) o vacío. */
+  const valor = $derived(
+    enAlta ? (eleccion === null ? '' : eleccion.id === null ? 'nuevo' : String(eleccion.id)) : pendiente === null ? '' : pendiente.tipo === 'crear' ? 'nuevo' : String(pendiente.g.id),
+  )
+
+  function elegirDelDesplegable(v: string): void {
+    const g = grupos.find((x) => String(x.id) === v)
+    if (g === undefined) {
+      if (enAlta) alElegirAlta?.(null)
+      else pendiente = null
+      return
     }
-  }
-
-  function alEscribirBusqueda(): void {
-    abierta = true
-    activo = -1
-    clearTimeout(espera)
-    espera = setTimeout(() => void buscarGrupos(), 200)
-  }
-
-  function alEnfocarBusqueda(): void {
-    abierta = true
-    void buscarGrupos()
-  }
-
-  function cerrarLista(): void {
-    abierta = false
-    activo = -1
-  }
-
-  function elegirOpcion(i: number): void {
-    if (i < resultados.length) elegirPanel(resultados[i])
-    else if (conCrear) crearPanel(textoLimpio)
-  }
-
-  function elegirPanel(g: GrupoConMuestra): void {
     if (enAlta) alElegirAlta?.({ id: g.id, nombre: g.nombre, cantidadProductos: g.cantidadProductos, precioCentavos: g.precioVentaCentavos, costoCentavos: g.costoCentavos })
-    else pendiente = grupo !== null && grupo.id === g.id ? null : { tipo: 'sumar', g }
-    texto = ''
-    cerrarLista()
+    else pendiente = { tipo: 'sumar', g }
   }
 
   function crearPanel(nombre: string): void {
+    eligiendo = false
     if (enAlta) alElegirAlta?.({ id: null, nombre, cantidadProductos: 0, precioCentavos: null, costoCentavos: null })
     else pendiente = { tipo: 'crear', nombre }
-    texto = ''
-    cerrarLista()
-  }
-
-  function sacarPanel(): void {
-    if (enAlta) alElegirAlta?.(null)
-    else pendiente = grupo !== null ? { tipo: 'sacar' } : null
-  }
-
-  function alTeclearBusqueda(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape') {
-      if (abierta) {
-        usarTecla(ev)
-        cerrarLista()
-      }
-    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      ev.preventDefault()
-      if (!abierta) {
-        alEnfocarBusqueda()
-        return
-      }
-      if (nOpciones === 0) return
-      activo = ev.key === 'ArrowDown' ? (activo + 1) % nOpciones : (activo - 1 + nOpciones) % nOpciones
-    } else if (ev.key === 'Enter' && abierta) {
-      ev.preventDefault()
-      if (activo >= 0) elegirOpcion(activo)
-    }
   }
 
   /** Hay una elección sin guardar en la ficha de un producto existente. */
@@ -145,7 +94,7 @@
     try {
       if (grupo !== null) await gruposApi.sacar(grupo.id, productoId)
       if (p.tipo === 'sumar') await gruposApi.sumar(p.g.id, productoId, diferencia?.difiere === true)
-      else if (p.tipo === 'crear') await gruposApi.crear(p.nombre, productoId)
+      else await gruposApi.crear(p.nombre, productoId)
       pendiente = null
       return null
     } catch (e) {
@@ -158,19 +107,8 @@
   let trabajando = $state(false)
   let error = $state<string | null>(null)
 
-  const enAlta = $derived(productoId === null)
   const mostrado = $derived<GrupoDeProducto | null>(
-    enAlta
-      ? eleccion === null
-        ? null
-        : { id: eleccion.id ?? 0, nombre: eleccion.nombre, cantidadProductos: eleccion.cantidadProductos }
-      : panel && pendiente !== null
-        ? pendiente.tipo === 'sumar'
-          ? { id: pendiente.g.id, nombre: pendiente.g.nombre, cantidadProductos: pendiente.g.cantidadProductos }
-          : pendiente.tipo === 'crear'
-            ? { id: 0, nombre: pendiente.nombre, cantidadProductos: 0 }
-            : null
-        : grupo,
+    enAlta ? (eleccion === null ? null : { id: eleccion.id ?? 0, nombre: eleccion.nombre, cantidadProductos: eleccion.cantidadProductos }) : grupo,
   )
   const textoCrear = $derived(
     producto.precioCentavos === null
@@ -248,64 +186,28 @@
 </script>
 
 {#if panel}
-  <div bind:this={raiz} class="relative flex min-w-0 flex-col gap-0.75 text-texto" data-testid="grupo-precio-bloque" onfocusout={(ev) => !raiz?.contains(ev.relatedTarget as Node | null) && cerrarLista()}>
-    {#if mostrado !== null}
+  <div class="flex min-w-0 flex-col gap-1.5 text-texto" data-testid="grupo-precio-bloque">
+    {#if !enAlta && grupo !== null}
       <div class="flex items-start gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control" data-testid="grupo-en-ficha">
         <Icono nombre="grupo" tamano={18} class="mt-0.5 text-azul" />
         <span class="min-w-0 flex-1">
-          <b data-testid="grupo-nombre">{enAlta || pendiente !== null ? `Grupo «${mostrado.nombre}»` : `Precio del grupo «${mostrado.nombre}».`}</b>
-          <span class="text-tinta-suave" data-testid="grupo-cantidad">{textoCantidad(mostrado.cantidadProductos)}{enAlta || pendiente !== null ? '' : ': cambiarlo cambia todos.'}</span>
-          {#if puedeCambiar}
-            <span class="flex flex-wrap gap-3">
-              {#if !enAlta && pendiente === null && grupo !== null}
-                <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline" data-testid="grupo-ver" disabled={ocupado} onclick={() => grupo !== null && irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</button>
-              {/if}
-              <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline" data-testid="grupo-sacar" disabled={ocupado} onclick={sacarPanel}>Sacar del grupo</button>
-            </span>
-          {/if}
+          <b data-testid="grupo-nombre">Precio del grupo «{grupo.nombre}».</b>
+          <span class="text-tinta-suave" data-testid="grupo-cantidad">Cambiarlo cambia {grupo.cantidadProductos === 1 ? 'el producto' : `los ${grupo.cantidadProductos} productos`}.</span>
+          <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline disabled:cursor-default disabled:opacity-60" data-testid="grupo-ver" disabled={ocupado || !puedeCambiar} onclick={() => irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</button>
         </span>
       </div>
     {:else if puedeCambiar}
-      <label class="text-minimo font-semibold text-tinta-suave" for="grupo-buscar">Grupo de precio</label>
-      <span class="flex h-8.5 items-center gap-1.5 rounded-control border border-borde-control bg-superficie px-2.5 focus-within:border-azul">
-        <Icono nombre="buscar" tamano={15} class="text-tinta-suave" />
-        <input
-          id="grupo-buscar"
-          bind:value={texto}
-          oninput={alEscribirBusqueda}
-          onfocus={alEnfocarBusqueda}
-          onkeydown={alTeclearBusqueda}
-          disabled={ocupado}
-          role="combobox"
-          aria-expanded={abierta}
-          aria-controls="grupo-lista"
-          aria-autocomplete="list"
-          aria-activedescendant={activo >= 0 ? `grupo-op-${activo}` : undefined}
-          class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-texto outline-none"
-          type="text"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Sin grupo · buscar o crear…"
-          data-testid="grupo-buscar"
-        />
-      </span>
-      {#if abierta}
-        <div id="grupo-lista" role="listbox" aria-label="Grupos de precio" class="absolute top-full right-0 left-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-control border border-borde-control bg-superficie" data-testid="lista-grupos">
-          {#each resultados as g, i (g.id)}
-            <button type="button" id="grupo-op-{i}" role="option" tabindex="-1" aria-selected={activo === i} class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 px-2.5 py-1 text-left hover:bg-azul-muy-claro {activo === i ? 'bg-azul-claro' : 'bg-transparent'}" data-testid="grupo-opcion" onmousedown={(ev) => ev.preventDefault()} onclick={() => elegirPanel(g)}>
-              <span class="min-w-0 flex-1 truncate font-bold">{g.nombre}</span>
-              <span class="flex-none text-detalle whitespace-nowrap text-tinta-suave">{textoCantidad(g.cantidadProductos)}</span>
-              <span class="flex-none font-bold">{g.precioVentaCentavos === null ? '' : formatearPantalla(g.precioVentaCentavos)}</span>
-            </button>
-          {/each}
-          {#if conCrear}
-            <button type="button" id="grupo-op-{resultados.length}" role="option" tabindex="-1" aria-selected={activo === resultados.length} class="flex min-h-9 w-full cursor-pointer items-center border-0 px-2.5 py-1 text-left font-bold text-azul hover:bg-azul-muy-claro {activo === resultados.length ? 'bg-azul-claro' : 'bg-transparent'}" data-testid="grupo-crear-nuevo" onmousedown={(ev) => ev.preventDefault()} onclick={() => crearPanel(textoLimpio)}>+ Crear el grupo «{textoLimpio}»</button>
-          {/if}
-          {#if nOpciones === 0}<p class="m-0 px-2.5 py-2 text-tinta-suave">Escribí el nombre del grupo.</p>{/if}
-        </div>
-      {/if}
+      <h4 class="m-0 border-b border-linea pb-1 text-control font-bold text-azul">Grupo de precio</h4>
+      <div class="flex items-center gap-2.5">
+        <ListaElegir etiqueta="Grupo de precio" class="min-w-0 flex-1" value={valor} onchange={elegirDelDesplegable} disabled={ocupado} data-testid="grupo-buscar">
+          <option value="">Sin grupo</option>
+          {#if valor === 'nuevo'}<option value="nuevo">{enAlta ? eleccion?.nombre : pendiente?.tipo === 'crear' ? pendiente.nombre : ''} (nuevo)</option>{/if}
+          {#each grupos as g (g.id)}<option value={String(g.id)}>{g.nombre}</option>{/each}
+        </ListaElegir>
+        <Boton icono="mas" data-testid="grupo-nuevo-boton" disabled={ocupado} onclick={() => (eligiendo = true)}>Crear grupo</Boton>
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">En un grupo, el precio y el costo son los del grupo.</p>
       {#if errorLista}<p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {errorLista}</p>{/if}
-      {#if enAlta}<p class="m-0 text-detalle text-tinta-suave">En un grupo, el precio y el costo son los del grupo.</p>{/if}
     {:else}
       <span class="text-detalle text-tinta-suave" data-testid="grupo-nombre">Sin grupo de precio</span>
     {/if}
@@ -332,7 +234,7 @@
 {/if}
 
 {#if eligiendo}
-  <ModalElegirGrupo {gruposApi} onElegir={elegir} onCrear={(n) => void crear(n)} onCerrar={cerrar} {textoCrear} {error} ocupado={trabajando} />
+  <ModalElegirGrupo {gruposApi} onElegir={(g) => (panel ? elegirDelDesplegable(String(g.id)) : elegir(g))} onCrear={(n) => (panel ? crearPanel(n) : void crear(n))} onCerrar={cerrar} {textoCrear} {error} ocupado={trabajando} />
 {/if}
 {#if distinto !== null}
   <ModalPrecioDistinto

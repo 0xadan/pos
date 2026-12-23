@@ -51,12 +51,14 @@ describe('parsearPorcentajeAumento (RF-13): % → puntos básicos', () => {
     ['2.5', 250],
     [' 15 ', 1_500],
     ['0,01', 1],
+    ['-5', -500],
+    ['-2,5', -250],
     ['10000', 1_000_000],
   ])('"%s" → %i pb', (texto, pb) => {
     expect(parsearPorcentajeAumento(texto)).toBe(pb)
   })
 
-  it.each(['', '   ', '0', '0,00', '-5', '-2,5', '2,555', 'diez', '10000,01', '1e3'])('"%s" se rechaza', (texto) => {
+  it.each(['', '   ', '0', '0,00', '-100', '2,555', 'diez', '10000,01', '1e3'])('"%s" se rechaza', (texto) => {
     expect(parsearPorcentajeAumento(texto)).toBeNull()
   })
 })
@@ -66,11 +68,12 @@ describe('parsearImporteAumento (RF-13): $ → centavos', () => {
     ['150', 15_000],
     ['0,50', 50],
     ['1250,5', 125_050],
+    ['-100', -10_000],
   ])('"%s" → %i', (texto, centavos) => {
     expect(parsearImporteAumento(texto)).toBe(centavos)
   })
 
-  it.each(['', '0', '0,00', '-100', 'cien', '1.250,5'])('"%s" se rechaza', (texto) => {
+  it.each(['', '0', '0,00', '-', 'cien', '1.250,5'])('"%s" se rechaza', (texto) => {
     expect(parsearImporteAumento(texto)).toBeNull()
   })
 })
@@ -110,10 +113,8 @@ describe('validarAumento (RF-13)', () => {
 
   it.each([
     ['PORCENTAJE', '0'],
-    ['PORCENTAJE', '-5'],
     ['PORCENTAJE', ''],
     ['IMPORTE', '0'],
-    ['IMPORTE', '-100'],
     ['IMPORTE', ''],
   ] as const)('%s "%s" → error de valor', (tipo, texto) => {
     expect(validarAumento(BEBIDAS, tipo, texto)).toEqual({ ok: false, error: MENSAJE_VALOR_INVALIDO })

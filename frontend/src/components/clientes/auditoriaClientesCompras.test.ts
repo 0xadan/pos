@@ -95,6 +95,8 @@ describe('Compras', () => {
     expect(s).toContain('Cantidad no válida.')
   })
   it('las casillas de las revisiones tienen área de 2,5rem', () => {
-    for (const f of ['RevisionBoleta.svelte', 'RevisionLista.svelte']) expect(K(f), f).toContain('<label class="-m-2.75 flex size-10 cursor-pointer items-center justify-center">')
+    expect(K('RevisionLista.svelte')).toContain('<label class="-m-2.75 flex size-10 cursor-pointer items-center justify-center">')
+    // Las de la boleta van con la pieza base, que trae su área.
+    expect(K('CompraDeBoleta.svelte')).toContain('<Casilla etiqueta="Incluir ')
   })
 })

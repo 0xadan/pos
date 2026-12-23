@@ -52,8 +52,6 @@
     atribucion?: AtribucionFoto | null
     /** Nombre del producto, para el recuadro sin foto. */
     nombre?: string
-    /** Código principal del producto guardado: con él se puede pedir la foto sugerida (RF-12, ADR 0080). */
-    codigo?: string | null
   }
   let {
     productoId,
@@ -67,7 +65,6 @@
     alUsarSugerida,
     atribucion = null,
     nombre = '',
-    codigo = null,
   }: Props = $props()
 
   /** Ventana «Foto del producto» abierta. */
@@ -89,8 +86,8 @@
   let sugeridaRota = $state<string | null>(null)
 
   const diferida = $derived(productoId === null)
-  /** Solo el Dueño, con el producto guardado y un código que las fuentes puedan conocer. */
-  const codigoSugerible = $derived(esDueno && !diferida && codigo !== null && /^[0-9]{8,14}$/.test(codigo) ? codigo : null)
+  /** «Usar la foto sugerida» (ADR 0095): solo el Dueño, con el producto ya guardado. */
+  const buscarSugerida = $derived(esDueno && productoId !== null ? () => fotos.buscarSugerida(productoId) : null)
   /** La ventana abre con «Usar la foto sugerida» ya elegida. */
   let conSugerida = $state(false)
   const base = $derived(estadoTarjetaFoto({ fotoUrl, esDueno, esperando, sinFondo, tope }))
@@ -195,17 +192,17 @@
     cambiando = false
     if (e.accion === 'quitar') return confirmarQuitar()
     if (e.accion === 'fondo') return quitarFondo()
-    if (e.accion === 'sugerida') return usarSugeridaGuardada()
+    if (e.accion === 'sugerida') return usarSugeridaGuardada(e.codigo)
     await subir(e.foto)
     if (e.quitarFondo) await quitarFondo()
   }
 
-  async function usarSugeridaGuardada(): Promise<void> {
-    if (productoId === null || codigoSugerible === null || ocupado || esperando) return
+  async function usarSugeridaGuardada(codigo: string): Promise<void> {
+    if (productoId === null || ocupado || esperando) return
     ocupado = true
     alAviso(null)
     try {
-      const r = await fotos.usarSugerida(productoId, codigoSugerible)
+      const r = await fotos.usarSugerida(productoId, codigo)
       sinFondo = false
       alCambiar(r.fotoUrl, false, r.atribucion)
     } catch (e) {
@@ -247,7 +244,6 @@
         <img class="min-h-0 w-full flex-1 object-contain" src={sugerida.url} alt="Foto sugerida" draggable="false" data-testid="foto-sugerida-miniatura" onerror={() => (sugeridaRota = sugerida?.url ?? null)} />
         <span class="text-detalle text-tinta-suave" data-testid="foto-sugerida-fuente">Foto sugerida · {nombreFuente(sugerida.fuente)}</span>
       </div>
-      <Boton class="self-start" data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</Boton>
     </div>
   {:else}
     <div class="flex h-52 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo px-2 text-center text-detalle text-tinta-suave" data-testid="foto-vacia">
@@ -272,10 +268,13 @@
   {/if}
 
   <div class="flex flex-wrap gap-2">
+    {#if ofrecerSugerida}
+      <Boton data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</Boton>
+    {/if}
     {#if fotoUrl === null}
       <Boton data-testid="foto-subir" disabled={est.subir.deshabilitado} onclick={elegirArchivo}>Subir</Boton>
       <Boton data-testid="foto-webcam" disabled={est.webcam.deshabilitado} onclick={() => (webcamAbierta = true)}>Cámara</Boton>
-      {#if codigoSugerible !== null}
+      {#if buscarSugerida !== null}
         <Boton data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Foto sugerida</Boton>
       {/if}
     {:else}
@@ -299,7 +298,7 @@
 </div>
 
 {#if cambiando}
-  <ModalFotoProducto {fotoUrl} codigoSugerible={codigoSugerible} {conSugerida} puedeQuitarFondo={est.quitarFondo.visible && !est.quitarFondo.deshabilitado} onGuardar={(e) => void alGuardarEnVentana(e)} onCerrar={() => (cambiando = false)} />
+  <ModalFotoProducto {fotoUrl} {buscarSugerida} {conSugerida} puedeQuitarFondo={est.quitarFondo.visible && !est.quitarFondo.deshabilitado} onGuardar={(e) => void alGuardarEnVentana(e)} onCerrar={() => (cambiando = false)} />
 {/if}
 {#if webcamAbierta}
   <ModalWebcam onCapturar={subirDesdeWebcam} onSubirArchivo={subirDesdePanelSinCamara} onCerrar={() => (webcamAbierta = false)} />

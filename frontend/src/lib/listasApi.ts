@@ -107,6 +107,16 @@ export interface CotizacionComparada {
   vigenciaDesde: string
   confianzaPb: number
   esMejor: boolean
+  /** La lista no aclara el IVA: el costo por unidad es estimado («≈»). */
+  estimado?: boolean
+}
+
+/** La última lista cargada de un proveedor (T-NUE-37). */
+export interface ListaCargada {
+  proveedorId: number
+  proveedorNombre: string
+  vigenciaDesde: string
+  productos: number
 }
 
 export interface ProductoComparado {
@@ -135,6 +145,8 @@ export interface ClienteListas {
   leer(proveedorId: number, archivo: Blob): Promise<LecturaLista>
   confirmar(pedido: Record<string, unknown>): Promise<CargaLista>
   comparar(q?: string): Promise<Comparacion>
+  /** Las listas cargadas, la más nueva primero. */
+  listas?(): Promise<ListaCargada[]>
 }
 
 function invalido(): ErrorApi {
@@ -307,6 +319,7 @@ function mapearCotizacion(v: unknown): CotizacionComparada {
     vigenciaDesde: fecha(o.vigencia_desde),
     confianzaPb: entero(o.confianza_pb),
     esMejor: logico(o.es_mejor),
+    ...(o.estimado === true ? { estimado: true } : {}),
   }
 }
 
@@ -334,6 +347,13 @@ export function crearClienteListas(api: Api): ClienteListas {
     },
     async confirmar(pedido) {
       return mapearCarga(await api.pedir<unknown>('POST', '/api/compras/listas/confirmar', pedido))
+    },
+    async listas() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/compras/listas'))
+      return lista(r.listas).map((v) => {
+        const o = obj(v)
+        return { proveedorId: entero(o.proveedor_id), proveedorNombre: texto(o.proveedor_nombre), vigenciaDesde: fecha(o.vigencia_desde), productos: entero(o.productos) }
+      })
     },
     async comparar(q) {
       const t = (q ?? '').trim()

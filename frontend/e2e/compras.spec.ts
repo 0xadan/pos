@@ -247,19 +247,22 @@ test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await expect(panel.getByLabel('WhatsApp')).toHaveValue('11 5555-0000')
   await panel.getByLabel('Contacto').fill('Marta')
   await panel.getByTestId('proveedor-guardar').click()
-  await expect(fila).toContainText('Marta')
-  await expect(fila).toContainText('martes')
+  // La fila de la lámina muestra el rubro: lo editado se ve en la ficha.
+  await expect(page.getByTestId('proveedor-hecho')).toBeVisible()
+  await expect(panel.getByLabel('Contacto')).toHaveValue('Marta')
+  await expect(panel.getByLabel('Visita')).toHaveValue('martes')
 
   await page.getByTestId('proveedor-baja').click()
   // La baja se confirma; el foco arranca en «Volver».
   await expect(page.getByTestId('proveedor-baja-confirmar').getByRole('button', { name: 'Volver', exact: true }).last()).toBeFocused()
   await page.getByTestId('proveedor-baja-aceptar').click()
   await expect(fila).toHaveCount(0)
-  await page.getByTestId('chips-proveedores-bajas').click()
+  await page.getByTestId('proveedores-ver-bajas').click()
   await expect(fila).toBeVisible()
   await fila.click()
   await page.getByTestId('proveedor-reactivar').click()
-  await page.getByTestId('chips-proveedores-todos').click()
+  // Sin más bajas, el enlace desaparece y la lista vuelve a los activos.
+  await expect(page.getByTestId('proveedores-ver-bajas')).toHaveCount(0)
   await expect(fila).toBeVisible()
 })
 

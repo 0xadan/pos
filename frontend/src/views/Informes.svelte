@@ -1,7 +1,7 @@
 <script lang="ts">
   // Informes del Dueño (#/informes/<pestaña>; láminas I-*): cada pestaña trae su encabezado, con estas pestañas y sus
   // acciones: Ventas (RF-64), Ganancia y Mapa (RF-22), Mermas (RF-51), Movimientos de caja (RF-76), Auditoría (RF-46) y
-  // Precios sin cambiar (RF-45). El Cajero ve solo «Ventas» (RN-21: las demás rutas dan 403). En Mermas el lector elige
+  // Precios sin cambiar (RF-45). El Cajero ve «Ventas» y «Mermas», sin costos (RN-21, RN-24). En Mermas el lector elige
   // el producto de «Dar de baja» (RN-15); en las demás pestañas la lectura se ignora con sonido de error.
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
@@ -58,9 +58,9 @@
   })
 </script>
 
-{#snippet pestanas()}<InformesTabs {activa} soloVentas={operador.estado.rol === 'CAJERO'} />{/snippet}
+{#snippet pestanas()}<InformesTabs {activa} cajero={operador.estado.rol === 'CAJERO'} />{/snippet}
 {#snippet panelBaja()}
-  <ModalMermaBaja bind:this={bajaRef} onHecha={(baja) => (destacado = baja.id)} />
+  <ModalMermaBaja sinCostos={operador.estado.rol === 'CAJERO'} bind:this={bajaRef} onHecha={(baja) => (destacado = baja.id)} />
 {/snippet}
 
 {#key pestana}
@@ -71,7 +71,7 @@
   {:else if pestana === 'rentabilidad' || pestana === 'mapa'}
     <ModalRentabilidad {pestanas} pestana={pestana === 'mapa' ? 'mapa' : 'ganancia'} onCargarComisiones={() => irA(hrefSeccionConfiguracion('cuentas-de-cobro'))} />
   {:else}
-    <ModalMermas {pestanas} panel={panelBaja} destacadoId={destacado} onHecha={() => (destacado = null)} />
+    <ModalMermas {pestanas} sinPlanilla={operador.estado.rol === 'CAJERO'} panel={panelBaja} destacadoId={destacado} onHecha={() => (destacado = null)} />
   {/if}
 {/key}
 

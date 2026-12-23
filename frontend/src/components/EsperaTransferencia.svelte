@@ -19,6 +19,7 @@
   import { botonesEspera, estadoVisualEspera, textoBotonEspera, tituloBanda } from '../lib/estadoVisualEspera'
   import { etiquetaMedio } from '../lib/resumenMixto'
   import Boton from './base/Boton.svelte'
+  import Icono from './base/Icono.svelte'
   import EstadoEspera from './cobro/EstadoEspera.svelte'
   import MarcoEspera from './cobro/MarcoEspera.svelte'
   import MediosEspera from './cobro/MediosEspera.svelte'
@@ -58,6 +59,18 @@
   const final = $derived(botones.includes('volver'))
   const tarjetas = $derived(cobro.candidatas.map(tarjetaDeCandidata))
   const elegida = $derived(candidataElegida(tarjetas.map((t) => t.id), elegidaId))
+  // Las del mismo monto que ya cerraron otra venta se ven en la lista, sin poder elegirlas (T-NUE-16).
+  const usadas = $derived(cobro.usadas ?? [])
+  const filas = $derived(
+    [
+      ...cobro.candidatas.map((c) => ({ t: tarjetaDeCandidata(c), creado: c.creado, usada: null as string | null })),
+      ...usadas.map((u) => ({
+        t: tarjetaDeCandidata(u),
+        creado: u.creado,
+        usada: u.ventaNumeroTicket === null ? 'Ya usada en un cobro de cuenta' : `Ya usada en la venta ${u.ventaNumeroTicket.toLocaleString('es-AR')}`,
+      })),
+    ].sort((a, b) => Date.parse(b.creado) - Date.parse(a.creado)),
+  )
   const visual = $derived(estadoVisualEspera(cobro, ahora, { alias: cuenta?.alias, cvu: cuenta?.cvu }))
   const reparto = $derived(botonesEspera(botones))
   const pagado = $derived(
@@ -137,7 +150,7 @@
     {mensaje}
     idMensaje="transf-mensaje"
     {error}
-    lista={tarjetas.length > 0 ? lista : undefined}
+    lista={filas.length > 0 ? lista : undefined}
     {encabezado}
     botones={reparto.cuerpo.map(comoBoton)}
     {enviando}
@@ -152,8 +165,20 @@
 
 {#snippet lista()}
   <div class="shrink-0 overflow-hidden rounded-control border border-linea" role="radiogroup" aria-label="Transferencias encontradas">
-    {#each tarjetas as t (t.id)}
+    {#each filas as f (f.t.id)}
+      {@const t = f.t}
       {@const si = t.id === elegida}
+      {#if f.usada !== null}
+        <div
+          class="flex min-h-11.5 w-full items-center gap-3 border-b border-linea-renglon bg-superficie px-3 py-1 text-tinta-suave last:border-b-0"
+          data-testid="transf-usada"
+        >
+          <span aria-hidden="true" class="size-4 shrink-0"></span>
+          <b class="w-27.5 shrink-0 text-panel text-tinta tabular-nums">{t.monto}</b>
+          <span class="shrink-0 text-control tabular-nums">{t.hora.slice(0, 5)} · operación {t.operacion}</span>
+          <span class="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-control font-bold text-atencion"><Icono nombre="atencion" tamano={15} />{f.usada}</span>
+        </div>
+      {:else}
       <button
         type="button"
         role="radio"
@@ -171,10 +196,11 @@
         <span aria-hidden="true" class="size-4 shrink-0 rounded-full {si ? 'border-[0.3125rem] border-azul' : 'border-[1.5px] border-borde-control'}"></span>
         <b class="w-27.5 shrink-0 text-panel tabular-nums" data-testid="transf-tarjeta-monto">{t.monto}</b>
         <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">
-          <span data-testid="transf-tarjeta-hora">{t.hora}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
-          · COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span>
+          <span data-testid="transf-tarjeta-hora">{t.hora.slice(0, 5)}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
+          <span class="sr-only">· COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span></span>
         </span>
       </button>
+      {/if}
     {/each}
   </div>
 {/snippet}

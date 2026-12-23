@@ -17,7 +17,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError, TITULO_COBRO,
-  LABEL_PIN, TITULO_VENTAS, ventanaPin,
+  LABEL_PIN, TITULO_VENTAS,
   pagarRestoCon,
 } from './ayudas'
 import { abrirDevolucion } from './consultas-d'
@@ -191,10 +191,8 @@ test('ráfaga: Consultar ventas conserva el PIN del Dueño', async ({ page }) =>
   const dev = await abrirDevolucionDeVenta(page)
   await dev.getByTestId('devolucion-item').first().getByRole('button', { name: 'Más', exact: true }).click()
   await dev.getByRole('radio', { name: 'Se equivocó', exact: true }).click()
-  await dev.getByTestId('btn-confirmar-devolucion').click()
-  await expect(ventanaPin(page)).toBeVisible()
-  await afirmarRafaga(page, ventanaPin(page).getByLabel(LABEL_PIN), AVISO_MODAL)
-  await expect(ventanaPin(page)).toBeVisible()
+  await afirmarRafaga(page, dev.getByLabel(LABEL_PIN), AVISO_MODAL)
+  await expect(dev).toBeVisible()
 })
 
 // Alt+P reimprime la venta elegida fuera de un campo de texto y no dentro de uno (RF-47).

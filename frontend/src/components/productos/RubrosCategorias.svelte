@@ -227,7 +227,7 @@
 </script>
 
 <div class="flex min-h-0 flex-1 gap-3" data-testid="rubros-con-panel">
-  <Panel titulo="Rubros · {rubros.length}" class="w-[42.5%] shrink-0 max-xl:w-[50%]" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+  <Panel titulo="Rubros · {rubros.length}" class="w-[42.5%] shrink-0 max-xl:w-[45%]" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     <div class="shrink-0 overflow-hidden rounded-control border border-linea">
       <table class="w-full table-fixed border-collapse text-control" aria-label="Rubros" data-testid="tabla-rubros">
         <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
@@ -298,10 +298,10 @@
           <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
             <tr class="h-6.5">
               <th class="pl-3 text-left">Categoría</th>
-              {#if !soloLectura}<th class="w-27 text-right">Margen sugerido</th>{/if}
-              {#if verStock}<th class="w-27 pl-2.5 text-left" data-testid="cat-col-stock">Controla stock</th>{/if}
-              <th class="w-22 text-right">Productos</th>
-              {#if !soloLectura}<th class="w-20"><span class="sr-only">Editar</span></th>{/if}
+              {#if !soloLectura}<th class="w-27 text-right max-xl:w-17">Margen <span class="max-xl:sr-only">sugerido</span></th>{/if}
+              {#if verStock}<th class="w-27 pl-2.5 text-left max-xl:w-16" data-testid="cat-col-stock"><span class="max-xl:sr-only">Controla</span> stock</th>{/if}
+              <th class="w-22 text-right max-xl:w-12"><span class="max-xl:sr-only">Productos</span><span class="hidden max-xl:inline" aria-hidden="true">Prod.</span></th>
+              {#if !soloLectura}<th class="w-20 max-xl:w-18"><span class="sr-only">Editar</span></th>{/if}
             </tr>
           </thead>
           <tbody>

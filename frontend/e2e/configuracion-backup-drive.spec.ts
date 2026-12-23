@@ -25,7 +25,10 @@ test.use({ viewport: { width: 1366, height: 768 } })
 const CAPTURAS = process.env.CAPTURAS_BACKUP ?? ''
 /** Opcional: solo esos dibujos (separados por coma). */
 const CAPTURAS_SOLO = (process.env.CAPTURAS_SOLO ?? '').split(',').filter((x) => x !== '')
-const BOTON_CONECTAR = 'Conectar Google Drive · PIN'
+const BOTON_CONECTAR = 'Conectar con Google Drive · PIN'
+// Sin datos guardados, el botón abre la ventana de los datos de Google, con su propio «Conectar».
+const ventanaDatos = (page: Page) => page.getByTestId('backup-datos')
+const conectarConDatos = (page: Page) => ventanaDatos(page).getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
 const BOTON_DESCONECTAR = 'Desconectar · PIN'
 const ID_CLIENTE = '123456789012-ab3cd4ef5gh6.apps.googleusercontent.com'
 const SECRETO_CLIENTE = 'GOCSPX-secreto-e2e-1234'
@@ -186,12 +189,13 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await desconectarPorAPI(page)
     await irAConfiguracion(page, 'backup')
     const s = seccion(page)
-    if ((await estadoReal(page)).tiene_cliente) await s.getByRole('button', { name: 'Cambiar datos', exact: true }).click()
-    await s.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
-    await s.getByLabel('Secreto de cliente').fill(SECRETO_CLIENTE)
-    await expect(s.getByLabel('Secreto de cliente')).toHaveAttribute('type', 'password')
-
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    const datos = ventanaDatos(page)
+    await datos.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
+    await datos.getByLabel('Secreto de cliente').fill(SECRETO_CLIENTE)
+    await expect(datos.getByLabel('Secreto de cliente')).toHaveAttribute('type', 'password')
+
+    await conectarConDatos(page)
     await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText('Conectar Google Drive')
     await pinConMouse(page, '0000')
     await expect(ventanaPin(page).getByRole('alert')).toContainText('PIN incorrecto.')
@@ -232,8 +236,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText('Desconectar Google Drive')
     await pinConMouse(page, PIN_E2E)
     await expect(ventanaPin(page)).toHaveCount(0)
-    // Desconectar borra también el ID y el secreto: vuelve el formulario de los datos de Google.
-    await expect(page.getByTestId('backup-datos')).toBeVisible()
+    // Desconectar borra también el ID y el secreto.
     expect(await estadoReal(page)).toEqual({ estado: 'DESCONECTADA', tiene_cliente: false, conexion: null })
     await expect(seccion(page).getByRole('button', { name: BOTON_CONECTAR, exact: true })).toBeVisible()
 
@@ -299,39 +302,42 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await page.getByTestId('backup-aviso').getByRole('button', { name: 'Cerrar aviso' }).click()
     await expect(page.getByTestId('backup-aviso')).toHaveCount(0)
 
-    // datos_invalidos (con los datos guardados): aviso sin jerga, nunca «client_id».
+    // datos_invalidos (con los datos guardados): se piden de nuevo en su ventana, sin jerga.
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Pegá el client_id y el client_secret de Google.' } } }
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
     await pinConMouse(page, PIN_E2E)
-    await expect(page.getByTestId('backup-aviso')).toHaveText(/Pegá el ID y el secreto de cliente de Google\./)
-    await expect(s).not.toContainText('client_')
-    await page.getByTestId('backup-aviso').getByRole('button', { name: 'Cerrar aviso' }).click()
+    const datos = ventanaDatos(page)
+    await expect(datos.locator('#backup-datos-error')).toHaveText('Pegá el ID y el secreto de cliente de Google.')
+    await expect(datos).not.toContainText('client_')
+    await page.getByTestId('backup-datos-cancelar').click()
 
     // cliente_rechazado: los dos campos en rojo y el texto del contrato debajo.
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: false, conexion: null }
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'cliente_rechazado', mensaje: 'Google no aceptó esos datos. Revisalos.' } } }
     await reentrar(page)
-    await s.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
-    await s.getByLabel('Secreto de cliente').fill('malo')
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await datos.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
+    await datos.getByLabel('Secreto de cliente').fill('malo')
+    await conectarConDatos(page)
     await pinConMouse(page, PIN_E2E)
-    await expect(s.locator('#backup-datos-error')).toHaveText('✕ Google no aceptó esos datos. Revisalos.')
-    await expect(s.getByLabel('ID de cliente de Google')).toHaveAttribute('aria-invalid', 'true')
-    await expect(s.getByLabel('Secreto de cliente')).toHaveAttribute('aria-invalid', 'true')
+    await expect(datos.locator('#backup-datos-error')).toHaveText('Google no aceptó esos datos. Revisalos.')
+    await expect(datos.getByLabel('ID de cliente de Google')).toHaveAttribute('aria-invalid', 'true')
+    await expect(datos.getByLabel('Secreto de cliente')).toHaveAttribute('aria-invalid', 'true')
     // El secreto no queda en la pantalla después de un error.
-    await expect(s.getByLabel('Secreto de cliente')).toHaveValue('')
-    await expect(s.getByLabel('ID de cliente de Google')).toHaveValue(ID_CLIENTE)
+    await expect(datos.getByLabel('Secreto de cliente')).toHaveValue('')
+    await expect(datos.getByLabel('ID de cliente de Google')).toHaveValue(ID_CLIENTE)
 
     // datos_invalidos bajo los campos, con el texto sin jerga; cancelar el PIN también vacía el secreto.
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'datos_invalidos', mensaje: 'Pegá el client_id y el client_secret de Google.' } } }
-    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await conectarConDatos(page)
     await pinConMouse(page, PIN_E2E)
-    await expect(s.locator('#backup-datos-error')).toHaveText('✕ Pegá el ID y el secreto de cliente de Google.')
-    await s.getByLabel('Secreto de cliente').fill('otro')
-    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await expect(datos.locator('#backup-datos-error')).toHaveText('Pegá el ID y el secreto de cliente de Google.')
+    await datos.getByLabel('Secreto de cliente').fill('otro')
+    await conectarConDatos(page)
     await ventanaPin(page).getByTestId('ventana-pin-cerrar').click()
     await expect(ventanaPin(page)).toHaveCount(0)
-    await expect(s.getByLabel('Secreto de cliente')).toHaveValue('')
+    await expect(datos.getByLabel('Secreto de cliente')).toHaveValue('')
+    await page.getByTestId('backup-datos-cancelar').click()
 
     // No carga: «No se pudo cargar el backup.» + Reintentar.
     sim.drive = 'falla'
@@ -359,9 +365,10 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await abrirSimulada(page, sim)
     const s = seccion(page)
 
-    await s.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
-    await s.getByLabel('Secreto de cliente').fill('GOCSPX-1234567890')
-    await s.getByLabel('Secreto de cliente').focus()
+    await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await ventanaDatos(page).getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
+    await ventanaDatos(page).getByLabel('Secreto de cliente').fill('GOCSPX-1234567890')
+    await ventanaDatos(page).getByLabel('Secreto de cliente').focus()
     await capturar(page, 'BackupDesconectada', true)
 
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: null }
@@ -387,11 +394,12 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: false, conexion: null }
     sim.conectar = { estado: 400, cuerpo: { error: { codigo: 'cliente_rechazado', mensaje: 'Google no aceptó esos datos. Revisalos.' } } }
     await reentrar(page)
-    await s.getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
-    await s.getByLabel('Secreto de cliente').fill('GOCSPX-1234567890')
     await s.getByRole('button', { name: BOTON_CONECTAR, exact: true }).click()
+    await ventanaDatos(page).getByLabel('ID de cliente de Google').fill(ID_CLIENTE)
+    await ventanaDatos(page).getByLabel('Secreto de cliente').fill('GOCSPX-1234567890')
+    await conectarConDatos(page)
     await pinConMouse(page, PIN_E2E)
-    await expect(s.locator('#backup-datos-error')).toBeVisible()
+    await expect(ventanaDatos(page).locator('#backup-datos-error')).toBeVisible()
     await page.mouse.move(0, 760)
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await capturar(page, 'BackupDatosRechazados')

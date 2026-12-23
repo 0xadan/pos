@@ -55,7 +55,7 @@
     enVentana?: boolean
   } = $props()
 
-  const NOTA = 'Es plata que entró sin una venta de la caja. No mostramos quién pagó.'
+  const NOTA = 'Es plata que entró sin una venta de la caja. El nombre aparece solo si Mercado Pago lo informa.'
 
   const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -114,7 +114,8 @@
       class="min-w-0 flex-wrap"
     />
     <span class="flex-1"></span>
-    {#if onActualizar}
+    <!-- C-Cobros-recibidos no dibuja «Actualizar»: la ventana se relee sola. -->
+    {#if onActualizar && !enVentana}
       <Boton
         variante="fantasma"
         tamano="chico"

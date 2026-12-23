@@ -7,7 +7,7 @@
   import type { EleccionGrupoAlta } from '../../lib/grupoPrecio'
   import type { ClienteGruposPrecio, ProductoDeGrupo } from '../../lib/gruposPrecioApi'
   import { formatearPantalla } from '../../lib/dinero'
-  import { centavosDeCampo, type CamposProducto } from '../../lib/formProducto'
+  import { centavosDeCampo, contenidoDeCampo, type CamposProducto } from '../../lib/formProducto'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import type { VistaFilaStock } from '../../lib/stockFicha'
@@ -23,7 +23,6 @@
   import FichaVentas from './FichaVentas.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
-  import ModalControlStock from './ModalControlStock.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
 
   interface Props {
@@ -53,8 +52,7 @@
     alBorrarErrorContenido: () => void
     /** Stock de la ficha (RF-19): lo que se ve y el «Ajustar» (lo decide lib/stockFicha). */
     vistaStock: VistaFilaStock
-    controla: boolean
-    onControla: (v: boolean) => void
+    onControlStock: () => void
     onAjustar: () => void
     /** Alta: el control de stock está prendido y la categoría elegida lo controla. */
     altaConStock: boolean
@@ -103,8 +101,7 @@
     alGuardarNota,
     alBorrarErrorContenido,
     vistaStock,
-    controla,
-    onControla,
+    onControlStock,
     onAjustar,
     altaConStock,
     stockInicial = $bindable(''),
@@ -132,13 +129,29 @@
     precioCentavos: alta ? centavosDeCampo(campos.precio) : (producto?.precioVentaCentavos ?? null),
     costoCentavos: alta ? centavosDeCampo(campos.costo) : (producto?.costoCentavos ?? null),
   })
-  const categoria = $derived(categorias.find((c) => c.id === campos.categoriaId) ?? null)
   const stock = $derived(producto?.stockMilesimas == null ? null : partirStock(producto.stockMilesimas, producto.tipo === 'PESABLE'))
   const precioEtiqueta = $derived(centavosDeCampo(pesable ? campos.precioKg : campos.precio))
   const unidadStock = $derived(pesable ? 'kg' : 'u.')
+  /** «$5.837 por kilo» de la muestra de la etiqueta (RF-16): solo se dibuja; mitad lejos de cero, en enteros. */
+  const porUnidad = $derived.by(() => {
+    const n = contenidoDeCampo(campos.contenido)
+    if (pesable || precioEtiqueta === null || n === null || !Number.isSafeInteger(n) || n <= 0) return null
+    const c = (BigInt(precioEtiqueta) * 2000n + BigInt(n)) / (BigInt(n) * 2n)
+    return `${formatearPantalla(Number(c))} por ${campos.unidadContenido === 'ML' ? 'litro' : 'kilo'}`
+  })
+  const barras = $derived.by(() => {
+    let x = 0
+    const lista: { x: number; w: number }[] = []
+    for (const d of codigo.trim()) {
+      const n = d.charCodeAt(0)
+      for (const [barra, hueco] of [[1 + (n % 3), 1], [1 + ((n >> 2) % 2), 1 + (n % 2)]]) {
+        lista.push({ x, w: barra })
+        x += barra + hueco
+      }
+    }
+    return { lista, ancho: Math.max(1, x) }
+  })
   const HOY = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
-
-  let cambiandoControl = $state(false)
 </script>
 
 {#snippet grupoDePrecio()}
@@ -160,7 +173,8 @@
       {/if}
 {/snippet}
 
-<div class="@container min-h-0 flex-1 overflow-y-auto text-texto">
+<!-- Cajero (P-Vista-del-cajero): los campos se ven como los de siempre, sin el gris de apagado. -->
+<div class="@container min-h-0 flex-1 overflow-y-auto text-texto {soloLectura && !alta ? '[&_input:disabled]:text-tinta [&_select:disabled]:bg-superficie! [&_select:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie [&_input:disabled]:bg-superficie!' : ''}">
   <div class="grid min-h-full grid-cols-1 items-stretch gap-3.5 px-3.5 py-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,.9fr)]">
     <!-- Datos, códigos, stock y vencimiento -->
     <div class="flex min-w-0 flex-col gap-3.5" data-testid={alta ? 'alta-producto' : undefined}>
@@ -187,7 +201,7 @@
                     aria-invalid={errorContenido ? 'true' : undefined}
                     aria-describedby={describe}
                   />
-                  <select id="prod-contenido-unidad" aria-label="Unidad del contenido neto" bind:value={campos.unidadContenido} class="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-detalle text-tinta-suave" disabled={soloLectura && !alta}>
+                  <select id="prod-contenido-unidad" aria-label="Unidad del contenido neto" bind:value={campos.unidadContenido} class="shrink-0 cursor-pointer appearance-none border-0 bg-transparent p-0 text-detalle text-tinta-suave" disabled={soloLectura && !alta}>
                     <option value="G">g</option>
                     <option value="ML">ml</option>
                   </select>
@@ -235,8 +249,8 @@
 
       <BloqueFicha titulo="Stock y vencimiento">
         {#snippet acciones()}
-          {#if !alta && vistaStock.casilla}
-            <Boton tamano="renglon" class="text-detalle" data-testid="stock-cambiar" onclick={() => (cambiandoControl = true)}>{vistaStock.stock !== null || controla ? 'Se controla el stock' : 'No se controla el stock'} · Cambiar</Boton>
+          {#if !alta && (vistaStock.casilla || (soloLectura && vistaStock.visible))}
+            <Boton tamano="renglon" class="text-detalle" data-testid="stock-cambiar" disabled={soloLectura} onclick={onControlStock}>{producto?.controlaStockEfectivo ? 'Se controla el stock' : 'No se controla el stock'} · Cambiar</Boton>
           {/if}
         {/snippet}
         {#if alta}
@@ -254,19 +268,18 @@
               <div class="contents" data-testid="fila-stock">
                 <div class="flex min-w-0 flex-col gap-0.75">
                   <span class="text-minimo font-semibold text-tinta-suave">Stock</span>
-                  <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-fondo px-2.5 font-medium">
+                  <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-superficie px-2.5 font-medium">
                     <span class="truncate" data-testid="stock-valor">{vistaStock.stock !== null && stock !== null ? stock.valor : '—'}</span>
                     <span class="text-detalle text-tinta-suave">{stock?.unidad ?? ''}</span>
                   </span>
                 </div>
-                {#if vistaStock.ajustar}<Boton data-testid="stock-ajustar" onclick={onAjustar}>Ajustar</Boton>{:else}<span></span>{/if}
+                {#if vistaStock.ajustar || soloLectura}<Boton data-testid="stock-ajustar" disabled={soloLectura} onclick={onAjustar}>Ajustar</Boton>{:else}<span></span>{/if}
               </div>
             {/if}
             {#if id !== null && producto !== null}
               <NotaVencimiento bind:this={nota} panel conBoton={false} guardaConEnter={soloLectura} productoId={id} nota={producto.notaVencimiento} {productosApi} alGuardar={alGuardarNota} />
             {/if}
           </div>
-          {#if vistaStock.porCategoria}<p class="m-0 text-detalle text-tinta-suave" data-testid="stock-por-categoria">Lo controla la categoría.</p>{/if}
           {#if vistaStock.ajustar}
             <div class="grid grid-cols-[10rem_minmax(0,1fr)] items-end gap-2.5">
               <Campo rotulo="Avisar cuando queden" id="prod-stock-minimo" unidad={unidadStock} bind:value={stockMinimo} inputmode="numeric" maxlength={6} data-testid="stock-minimo" />
@@ -310,8 +323,8 @@
         </BloqueFicha>
       </fieldset>
       {#if alta}{@render grupoDePrecio()}{/if}
-      {#if !alta && esDueno && id !== null && campos.tipo !== 'PRECIO_LIBRE'}
-        <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} />
+      {#if !alta && id !== null && campos.tipo !== 'PRECIO_LIBRE'}
+        <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} sinDatos={!esDueno} />
       {/if}
     </div>
 
@@ -324,13 +337,20 @@
             <div class="flex w-full max-w-60 flex-col border border-tinta bg-superficie px-3 py-2" data-testid="vista-etiqueta">
               <b class="text-panel leading-tight">{campos.nombre.trim() === '' ? 'Nombre del producto' : campos.nombre}</b>
               <b class="text-precio leading-tight font-black">{precioEtiqueta === null ? '$ —' : formatearPantalla(precioEtiqueta)}{pesable ? '/kg' : ''}</b>
+              {#if porUnidad !== null}<span class="text-minimo">{porUnidad}</span>{/if}
+              {#if codigo.trim() !== ''}
+                <!-- Solo dibuja la muestra: el código de barras real lo arma la impresora. -->
+                <svg class="mt-1 h-7 w-37" viewBox="0 0 {barras.ancho} 20" preserveAspectRatio="none" aria-hidden="true">
+                  {#each barras.lista as b, i (i)}<rect x={b.x} y="0" width={b.w} height="20" class="fill-tinta" />{/each}
+                </svg>
+              {/if}
               <span class="text-minimo">{[codigo.trim(), HOY].filter((x) => x !== '').join(' · ')}</span>
             </div>
           </div>
           <Casilla bind:checked={imprimirEtiqueta} texto="Imprimir la etiqueta al guardar" data-testid="imprimir-al-guardar" />
         </BloqueFicha>
-      {:else if esDueno && id !== null}
-        <FichaVentas productoId={id} {pesable} version={versionHistorial} />
+      {:else if id !== null}
+        <FichaVentas productoId={id} {pesable} version={versionHistorial} sinDatos={!esDueno} />
       {/if}
       {#if !alta && !soloLectura && producto !== null}
         <div class="mt-auto flex justify-end border-t border-linea pt-2.5">
@@ -340,16 +360,3 @@
     </div>
   </div>
 </div>
-
-{#if cambiandoControl && producto !== null}
-  <ModalControlStock
-    nombre={producto.nombre}
-    {controla}
-    categoria={categoria === null ? null : { nombre: categoria.nombre, controlaStock: categoria.controlaStock }}
-    onUsar={(v) => {
-      cambiandoControl = false
-      onControla(v)
-    }}
-    onCerrar={() => (cambiandoControl = false)}
-  />
-{/if}

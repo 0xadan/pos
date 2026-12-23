@@ -91,7 +91,7 @@
         ></textarea>
       {/snippet}
     </Campo>
-    <Boton variante="principal" tamano="encabezado" sinFoco icono="mas" disabled={!habilitado} onclick={() => void agregar()}>Agregar</Boton>
+    <Boton variante="principal" tamano="encabezado" sinFoco icono="mas" class={e.guardando ? '' : 'disabled:opacity-100!'} disabled={!habilitado} onclick={() => void agregar()}>Agregar</Boton>
   </div>
   <!-- El lienzo no dibuja el contador: aparece recién al escribir. -->
   <p class="{texto === '' ? 'sr-only' : '-mt-2 m-0 text-right text-minimo text-tinta-suave tabular-nums'}" data-testid="nota-contador">{largoNota(texto)} / {TOPE_NOTA}</p>

@@ -1,5 +1,4 @@
-// Conteo por billete de la declaración (F2) y del Cierre Z (T-DIS-04 carril C; relevamiento §11; decisión 7 del
-// Dueño: las denominaciones del lienzo + $5.000, $200 y $100). RF-20, RN-22: al backend va solo el total
+// Conteo por billete de la declaración (F2) y del Cierre Z (lámina Z-Contar). RF-20, RN-22: al backend va solo el total
 // (`contado_efectivo_centavos`) y, si se contó, el detalle billete por billete (N6). Todo en centavos enteros, sin float.
 // Puro, sin DOM ni red.
 import { parsearCentavos } from './dinero'
@@ -15,7 +14,6 @@ export interface FilaConteo {
 export const FILAS_CONTEO: readonly FilaConteo[] = [
   { id: 'b20000', rotulo: '$20.000', denominacionCentavos: 2_000_000 },
   { id: 'b10000', rotulo: '$10.000', denominacionCentavos: 1_000_000 },
-  { id: 'b5000', rotulo: '$5.000', denominacionCentavos: 500_000 },
   { id: 'b2000', rotulo: '$2.000', denominacionCentavos: 200_000 },
   { id: 'b1000', rotulo: '$1.000', denominacionCentavos: 100_000 },
   { id: 'b500', rotulo: '$500', denominacionCentavos: 50_000 },

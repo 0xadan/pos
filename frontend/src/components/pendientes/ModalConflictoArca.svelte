@@ -6,7 +6,6 @@
   import { ErrorApi } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { MOTIVO_MAX, filasConflicto, numeroComprobante, validarMotivo } from '../../lib/pendientes'
-  import { MENSAJE_PENDIENTE_BACKEND } from '../../lib/pendienteBackend'
   import type { ConflictoArca } from '../../lib/pendientesApi'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -49,7 +48,9 @@
   let yaEsta = $state(false)
   let numero = $state('')
   let errorNumero = $state('')
-  let noDisponible = $state(false)
+  // Lo que contestó ARCA o el backend sobre el número: se queda en la ventana para corregirlo.
+  let errorArca = $state('')
+  const DEL_NUMERO = new Set(['no_detenida', 'no_trabado', 'numero_usado', 'numero_no_esta', 'otra_factura', 'serie_ocupada', 'consulta_fallida', 'consulta_ambigua', 'datos_invalidos'])
 
   async function confirmar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
@@ -68,7 +69,7 @@
       }
       numeroArca = Number(numero)
     }
-    noDisponible = false
+    errorArca = ''
     onEnviando?.(true)
     const res = await pin.enviar((p) => enviar(p, r.motivo, numeroArca))
     onEnviando?.(false)
@@ -76,10 +77,9 @@
       if (pin.error) audio.error()
       return
     }
-    // Hoy el backend solo acepta el número en una factura detenida (BACKEND-PENDIENTE «Fidelidad al lienzo»).
-    if (!res.hecho && numeroArca !== undefined && res.error instanceof ErrorApi && res.error.codigo.toLowerCase() === 'no_detenida') {
+    if (!res.hecho && numeroArca !== undefined && res.error instanceof ErrorApi && DEL_NUMERO.has(res.error.codigo.toLowerCase())) {
       audio.error()
-      noDisponible = true
+      errorArca = res.error.message
       return
     }
     alTerminar(res)
@@ -124,7 +124,7 @@
       onElegir={(v) => {
         yaEsta = v === 'si'
         errorNumero = ''
-        noDisponible = false
+        errorArca = ''
       }}
     />
     <div class="flex items-start gap-2">
@@ -153,12 +153,12 @@
         oninput={(ev) => {
           numero = ev.currentTarget.value
           errorNumero = ''
-          noDisponible = false
+          errorArca = ''
         }}
         onkeydown={sinEnter}
       />
     </div>
-    {#if noDisponible}<Aviso tipo="error" titulo={MENSAJE_PENDIENTE_BACKEND} rol="alert" />{/if}
+    {#if errorArca}<Aviso tipo="error" titulo={errorArca} rol="alert" />{/if}
     <FilaPin estado={pin} texto="Destrabar una serie pide el PIN del Dueño y queda registrado." />
     {#if pin.enviando}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>

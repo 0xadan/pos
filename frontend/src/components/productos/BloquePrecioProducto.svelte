@@ -98,7 +98,9 @@
   const lista = $derived(impuestosCompra.lista)
   const elegidos = $derived(campos.impuestosIds ?? [])
   const pbElegidos = $derived(pbDeElegidos(lista, elegidos))
-  const otros = $derived(pbAEntrada(pbElegidos.otrosPb))
+  // La ficha guarda IVA y otros impuestos como porcentaje (T-NUE-26); el resto de las pantallas, por impuestos cargados.
+  const otrosPb = $derived(ficha ? (campos.costoOtrosPb ?? pbElegidos.otrosPb) : pbElegidos.otrosPb)
+  const otros = $derived(pbAEntrada(otrosPb))
   // «Margen %»: arranca con el de la categoría; lo tipeado vale hasta que cambie la categoría (derivado escribible).
   // Un producto que ya tiene costo y precio abre con su margen real (no con el de la categoría), para que el renglón
   // cierre con el precio que se ve arriba; al cambiar de categoría vuelve a valer el margen de la categoría nueva.
@@ -127,8 +129,8 @@
   /** Panel con el costo a la vista: Costo + IVA + Otros + Margen = Precio, en un renglón. */
   const enCuenta = $derived(panel && verCosto && !soloLectura)
   const conGrupo = $derived(grupo !== undefined && campos.tipo === 'NORMAL' && !modal)
-  const modo = $derived(elegidos.some((id) => lista.some((i) => i.id === id)) ? 'SUMAR' : 'FINAL')
-  const ivaPb = $derived(pbElegidos.ivaPb)
+  const ivaPb = $derived(ficha ? (campos.costoIvaPb ?? pbElegidos.ivaPb) : pbElegidos.ivaPb)
+  const modo = $derived((ficha ? ivaPb > 0 || otrosPb > 0 : elegidos.some((id) => lista.some((i) => i.id === id))) ? 'SUMAR' : 'FINAL')
   const precioTexto = $derived(pesable ? campos.precioKg : campos.precio)
   const precioCentavos = $derived(centavosDeCampo(precioTexto))
   const costoFinal = $derived(modo === 'FINAL' ? centavosDeCampo(campos.costo) : costoFinalApi)
@@ -179,8 +181,8 @@
   // costo: el precio guardado no se toca) para que la línea de abajo y el margen cierren.
   let netoVisto = ''
   $effect(() => {
-    if (!verCosto || !existente || modo !== 'SUMAR' || lista.length === 0) return
-    const clave = `${campos.costo}|${elegidos.join(',')}`
+    if (!verCosto || !existente || modo !== 'SUMAR' || (!ficha && lista.length === 0)) return
+    const clave = `${campos.costo}|${elegidos.join(',')}|${ivaPb}|${otrosPb}`
     if (clave === netoVisto || untrack(() => tocoImpuestos)) return
     netoVisto = clave
     untrack(() => {
@@ -218,14 +220,18 @@
       if (p === null || tocoImpuestos || campos.proveedorId !== id) return
       void impuestosCompra.cargar().then(() => {
         if (tocoImpuestos || campos.proveedorId !== id) return
-        campos.impuestosIds = p.costoSinImpuestos ? idsDePreferencia(impuestosCompra.lista, p.ivaPb, p.otrosImpuestosPb) : []
+        if (ficha) {
+          campos.impuestosIds = []
+          campos.costoIvaPb = p.costoSinImpuestos ? p.ivaPb : null
+          campos.costoOtrosPb = p.costoSinImpuestos ? p.otrosImpuestosPb : null
+        } else campos.impuestosIds = p.costoSinImpuestos ? idsDePreferencia(impuestosCompra.lista, p.ivaPb, p.otrosImpuestosPb) : []
         if (campos.costo.trim() !== '') void recalcular()
       })
     })
   })
 
   /** Costo que se guarda: el costo final (con impuestos sumados si falta sumarlos). Espera el cálculo si está en curso. */
-  export async function costoAGuardar(): Promise<{ ok: true; costo: string; netoCentavos?: number; impuestosIds?: number[] } | { ok: false; error: string }> {
+  export async function costoAGuardar(): Promise<{ ok: true; costo: string; netoCentavos?: number; impuestosIds?: number[]; ivaPb?: number; otrosPb?: number } | { ok: false; error: string }> {
     if (!verCosto || modo === 'FINAL' || campos.costo.trim() === '' || campos.tipo === 'PRECIO_LIBRE') return { ok: true, costo: campos.costo }
     if (centavosDeCampo(campos.costo) === null) return { ok: false, error: 'El costo no es válido.' }
     // Con el precio escrito a mano se calcula solo el costo final: guardar no toca el precio (RF-40).
@@ -233,7 +239,11 @@
     const e = await calculo.terminar()
     if (e.fase === 'listo' && e.costoFinalCentavos !== null) {
       const neto = centavosDeCampo(campos.costo)
-      return { ok: true, costo: centavosAEntrada(e.costoFinalCentavos), ...(neto !== null ? { netoCentavos: neto, impuestosIds: elegidos.filter((id) => lista.some((i) => i.id === id)) } : {}) }
+      return {
+        ok: true,
+        costo: centavosAEntrada(e.costoFinalCentavos),
+        ...(neto === null ? {} : ficha ? { netoCentavos: neto, ivaPb, otrosPb } : { netoCentavos: neto, impuestosIds: elegidos.filter((id) => lista.some((i) => i.id === id)) }),
+      }
     }
     return { ok: false, error: e.fase === 'error' ? e.mensaje : 'No se pudo calcular el costo final.' }
   }
@@ -244,27 +254,63 @@
    */
   export function reiniciar(conservar = false): void {
     calculo.cancelar()
-    if (!conservar) campos.impuestosIds = []
+    if (!conservar) {
+      campos.impuestosIds = []
+      campos.costoIvaPb = campos.costoOtrosPb = null
+    }
     tocoImpuestos = false
     costoFinalApi = null
     precioAMano = false
     netoVisto = ''
   }
 
-  function usarCosto(costo: string, ids: number[]): void {
+  function usarCosto(costo: string, iva: number, otrosImpuestos: number): void {
     impuestosAbiertos = false
     tocoImpuestos = true
     campos.costo = costo
-    campos.impuestosIds = ids
+    campos.impuestosIds = []
+    campos.costoIvaPb = iva
+    campos.costoOtrosPb = otrosImpuestos
     costoFinalApi = null
     netoVisto = ''
     void recalcular()
   }
 
+  const textoIva = (pb: number): string => `IVA ${pbAEntrada(pb)} %`
   const textoImpuestos = $derived(
-    lista.some((i) => elegidos.includes(i.id)) ? `+ ${lista.filter((i) => elegidos.includes(i.id)).map(rotuloImpuesto).join(', ')}` : 'Incluidos',
+    modo === 'FINAL' ? 'Incluidos' : `+ ${[...(ivaPb > 0 ? [textoIva(ivaPb)] : []), ...(otrosPb > 0 ? [`${pbAEntrada(otrosPb)} %`] : [])].join(' + ')}`,
   )
   const calculado = $derived(estado.fase === 'listo' && estado.precioCentavos !== null)
+  const sugerido = $derived(estado.fase === 'listo' ? (estado.sugerido ?? null) : null)
+  /** Múltiplo del redondeo (lo da «precio-sugerido»): «se redondea hacia arriba a $50». */
+  let multiplo = $state<number | null>(null)
+  $effect(() => {
+    if (sugerido !== null) multiplo = sugerido.multiploCentavos
+  })
+  const textoRedondeo = $derived(multiplo === null || multiplo === 0 ? 'hacia arriba' : `hacia arriba a ${formatearPantalla(multiplo)}`)
+  /** «31,6»: el porcentaje con un decimal, mitad lejos de cero. */
+  const unDecimal = (pb: number): string => `${pb < 0 ? '-' : ''}${pbAEntrada(Math.floor((Math.abs(pb) + 5) / 10) * 10)}`
+  const gananciaPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
+  const desglose = $derived(estado.fase === 'listo' ? estado.desglose : null)
+
+  // Un producto guardado abre con el margen que se había pedido: si el precio guardado es el que sale del margen de la
+  // categoría, va ese (P-Productos: «30», aunque se gane 31,6 % por el redondeo). De paso se conoce el múltiplo.
+  let margenMirado = false
+  $effect(() => {
+    if (!ficha || !verCosto || !existente || margenMirado || !hayCosto || costoFinal === null || !campos.categoriaId) return
+    margenMirado = true
+    const final = costoFinal
+    const categoriaId = campos.categoriaId
+    const deCategoria = margenInicialDeCategoria(categoriaId, categorias)
+    void productosApi.precioSugerido(final, categoriaId, null).then(
+      (s) => {
+        multiplo = s.multiploCentavos
+        if (deCategoria !== '' && s.precioCentavos === untrack(() => precioCentavos)) margen = deCategoria
+        else if (!untrack(() => tocoImpuestos)) margen = margen === '' ? margen : unDecimal(untrack(() => gananciaPb) ?? 0)
+      },
+      () => {},
+    )
+  })
 
   export function enfocarPrecio(): void {
     campoPrecio?.focus()
@@ -313,9 +359,9 @@
         {/if}
       </div>
       {#if calculado}
-        <span class="shrink-0 pb-1 text-detalle font-bold">Calculado: costo + margen</span>
+        <span class="shrink-0 self-center text-detalle font-bold">Calculado: costo + margen</span>
       {:else if notaPrecio !== ''}
-        <span class="shrink-0 pb-1 text-detalle font-bold">{notaPrecio}</span>
+        <span class="shrink-0 self-center text-detalle font-bold">{notaPrecio}</span>
       {/if}
     </div>
     {#if aviso}{@render aviso()}{/if}
@@ -323,7 +369,7 @@
     {#if verCosto}
       <div class="flex flex-col gap-2" data-testid="calcular-desde-costo">
         <h4 class="sr-only">Calcular desde el costo</h4>
-        <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.3fr)_minmax(0,.85fr)] items-start gap-2.5 max-[1439px]:grid-cols-2">
+        <div class="grid grid-cols-[minmax(0,.9fr)_minmax(0,1.5fr)_minmax(0,.8fr)] items-start gap-2.5 max-[1279px]:grid-cols-2">
           <div class="flex min-w-0 flex-col gap-0.75">
             <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
             <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void recalcular()} />
@@ -352,9 +398,15 @@
         {:else if hayCosto && costoFinal !== null}
           <div>
             <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
-              {modo === 'SUMAR' ? 'Costo con impuestos' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if margenVisible !== ''}&nbsp;({margenVisible} %){/if}{/if}
+              {existente ? 'Costo' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if gananciaPb !== null}&nbsp;({unDecimal(gananciaPb)} %){/if}{/if}
             </p>
-            <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">El precio calculado desde el costo se redondea hacia arriba.</p>
+            <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">
+              {#if !existente && sugerido?.sinRedondearCentavos !== undefined}
+                Pediste {unDecimal(sugerido.margenPb)} %: daba {formatearPantalla(sugerido.sinRedondearCentavos)} y se redondea {textoRedondeo}.
+              {:else}
+                El precio calculado se redondea {textoRedondeo}.
+              {/if}
+            </p>
           </div>
         {:else if estado.fase === 'calculando'}
           <p class="m-0 text-detalle text-tinta-suave" role="status">Calculando…</p>
@@ -364,23 +416,27 @@
         {#if !existente && !errorCalculo && hayCosto && costoFinal !== null && precioCentavos !== null}
           {@const neto = centavosDeCampo(campos.costo)}
           <h4 class="m-0 mt-1 border-b border-linea pb-1 text-control font-bold text-azul">Cómo sale el precio</h4>
-          <dl class="m-0 rounded-control border border-linea text-control" data-testid="como-sale-precio">
-            {#if modo === 'SUMAR' && neto !== null}
-              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>Costo</dt><dd class="m-0 font-bold">{formatearPantalla(neto)}</dd></div>
-              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>{textoImpuestos.replace('+ ', '')}</dt><dd class="m-0 font-bold">+ {formatearPantalla(costoFinal - neto)}</dd></div>
+          <dl class="m-0 rounded-control border border-linea text-control *:flex *:justify-between *:gap-2 *:border-b *:border-linea-renglon *:px-2.5 *:py-1 [&_dd]:m-0 [&_dd]:font-bold" data-testid="como-sale-precio">
+            {#if modo === 'SUMAR' && neto !== null && desglose !== null}
+              <div><dt>Costo</dt><dd>{formatearPantalla(neto)}</dd></div>
+              {#if ivaPb > 0}<div><dt>{textoIva(ivaPb)}</dt><dd>+ {formatearPantalla(desglose.ivaCentavos)}</dd></div>{/if}
+              {#if otrosPb > 0}<div><dt>Otros impuestos {pbAEntrada(otrosPb)} %</dt><dd>+ {formatearPantalla(desglose.otrosImpuestosCentavos)}</dd></div>{/if}
             {/if}
-            <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>Costo final</dt><dd class="m-0 font-bold">{formatearPantalla(costoFinal)}</dd></div>
-            {#if ganancia !== null}
-              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd class="m-0 font-bold">{formatearPantalla(Math.abs(ganancia))}</dd></div>
+            <div><dt>Costo final</dt><dd>{formatearPantalla(costoFinal)}</dd></div>
+            {#if sugerido?.margenCentavos !== undefined && sugerido.redondeoCentavos !== undefined}
+              <div><dt>Margen {unDecimal(sugerido.margenPb)} %</dt><dd>+ {formatearPantalla(sugerido.margenCentavos)}</dd></div>
+              <div><dt>Redondeo {textoRedondeo}</dt><dd>+ {formatearPantalla(sugerido.redondeoCentavos)}</dd></div>
+            {:else if ganancia !== null}
+              <div><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd>{formatearPantalla(Math.abs(ganancia))}</dd></div>
             {/if}
-            <div class="flex justify-between gap-2 px-2.5 py-1 font-extrabold"><dt>Precio de venta</dt><dd class="m-0">{formatearPantalla(precioCentavos)}</dd></div>
+            <div class="border-b-0! font-extrabold"><dt>Precio de venta</dt><dd>{formatearPantalla(precioCentavos)}</dd></div>
           </dl>
         {/if}
       </div>
     {/if}
   </div>
   {#if impuestosAbiertos}
-    <ModalImpuestosCosto nombre={nombre} costo={campos.costo} {elegidos} {lista} {costoApi} onCerrar={() => (impuestosAbiertos = false)} onUsar={usarCosto} />
+    <ModalImpuestosCosto {nombre} costo={campos.costo} {ivaPb} {otrosPb} {costoApi} onCerrar={() => (impuestosAbiertos = false)} onUsar={usarCosto} />
   {/if}
 {:else}
 <section

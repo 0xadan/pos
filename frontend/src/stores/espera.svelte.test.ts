@@ -154,7 +154,7 @@ describe('espera store: ciclo de turno y reconexión WS', () => {
 
 // RF-02, RF-31: abrir con lista/vacío, descarte si se cierra en vuelo y navegación ↑/↓.
 describe('espera store: abrir, descarte al cerrar y navegación ↑/↓', () => {
-  it('abrir con lista selecciona 0; con vacía selecciona -1; moverSeleccion respeta topes', async () => {
+  it('abrir con lista selecciona el último; con vacía selecciona -1; moverSeleccion respeta topes', async () => {
     const t1 = ventaPausada(2, 8, 200_000)
     const t2 = ventaPausada(1, 7, 100_000)
     const c = clienteFalso({
@@ -181,16 +181,18 @@ describe('espera store: abrir, descarte al cerrar y navegación ↑/↓', () => 
     expect(s.estado.abierto).toBe(true)
     expect(s.estado.tickets).toEqual([t1, t2])
     expect(s.estado.cantidad).toBe(2)
-    expect(s.estado.seleccion).toBe(0)
+    // Arranca en el último guardado (C-En-espera: los más viejos arriba).
+    expect(s.estado.seleccion).toBe(1)
 
-    s.moverSeleccion(-1)
-    expect(s.estado.seleccion).toBe(0)
-    s.moverSeleccion(1)
-    expect(s.estado.seleccion).toBe(1)
     s.moverSeleccion(1)
     expect(s.estado.seleccion).toBe(1)
     s.moverSeleccion(-1)
     expect(s.estado.seleccion).toBe(0)
+    s.moverSeleccion(-1)
+    expect(s.estado.seleccion).toBe(0)
+    s.moverSeleccion(1)
+    expect(s.estado.seleccion).toBe(1)
+    s.moverSeleccion(-1)
 
     s.seleccionar(1)
     expect(s.estado.seleccion).toBe(1)

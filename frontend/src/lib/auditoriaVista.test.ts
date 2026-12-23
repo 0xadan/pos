@@ -14,9 +14,10 @@ import {
   rotuloClave,
 } from './auditoriaVista'
 
+// Los cinco que la lámina I-Auditoria (2026-12-23) nombra distinto van como en la lámina.
 const APROBADOS: Record<string, string> = {
   DEVOLUCION_REGISTRADA: 'Devolución',
-  DESCUENTO_MANUAL: 'Descuento',
+  DESCUENTO_MANUAL: 'Descuento con autorización',
   RECARGO_MANUAL: 'Recargo',
   CAJON_ABIERTO: 'Cajón abierto sin venta',
   FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
@@ -26,10 +27,10 @@ const APROBADOS: Record<string, string> = {
   RETIRO_CAJA: 'Retiro',
   INGRESO_CAJA: 'Ingreso',
   PAGO_PROVEEDOR: 'Pago a proveedor',
-  TURNO_ABIERTO: 'Apertura de caja',
+  TURNO_ABIERTO: 'Apertura de turno',
   CIERRE_X: 'Cierre X',
-  CIERRE_Z: 'Cierre Z',
-  PRECIO_CAMBIADO: 'Cambio de precio',
+  CIERRE_Z: 'Cierre de turno',
+  PRECIO_CAMBIADO: 'Cambio de precios',
   COSTO_CAMBIADO: 'Cambio de costo',
   TICKET_REIMPRESO: 'Reimpresión de ticket',
   CIERRE_REIMPRESO: 'Reimpresión de cierre',

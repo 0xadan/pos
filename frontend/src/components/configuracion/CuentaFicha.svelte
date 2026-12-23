@@ -3,6 +3,8 @@
     estado: 'ok' | 'fallo'
     /** «08:02». */
     hora: string
+    /** Falló porque Mercado Pago rechazó la clave (no por falta de internet). */
+    rechazada?: boolean
   }
 </script>
 
@@ -11,11 +13,14 @@
   // «Datos», «Mercado Pago», «Cobros recibidos y comisiones» y «Dar de baja la cuenta», todo a la vista. Lo cambiado se
   // guarda junto, con un solo PIN, desde «Guardar» del encabezado (`guardar()`, lo llama CuentasCobro). Cada parte va en su
   // pedido de siempre: la que ya salió no se repite si el PIN se vuelve a pedir. La clave de Mercado Pago nunca se muestra.
+  // Fuera de la lámina quedan, plegados: «Alias y CVU», el rubro de la factura una vez elegido y, detrás del campo de la
+  // comisión de QR y transferencia, todas las comisiones (RN-26).
   import { onMount, tick, untrack } from 'svelte'
   import { estadoFacturacionCuenta, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import { parsearComision, textoPb } from '../../lib/comisiones'
   import type { ClienteComisiones, Comision } from '../../lib/comisionesApi'
+  import { ErrorApi } from '../../lib/api'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
   import { cajasDeSucursal, textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP, type TerminalMP } from '../../lib/cuentasMP'
@@ -77,8 +82,8 @@
       cvu: c.cvu ?? '',
       transferencia: c.admiteTransferencia,
       qr: c.admiteQr,
-      point: c.admiteTarjeta && !!c.terminalId,
-      manual: c.admiteTarjeta && !c.terminalId,
+      point: c.admitePoint ?? (c.admiteTarjeta && !!c.terminalId),
+      manual: c.admiteTarjetaManual ?? (c.admiteTarjeta && !c.terminalId),
       verCobros: c.verCobros ?? false,
       sonidoCobros: c.sonidoCobros ?? true,
       facturar: c.facturarAutomatico ?? false,
@@ -103,7 +108,22 @@
   let enMP = $state<{ paso: 'clave' | 'caja'; origen: HTMLElement } | null>(null)
 
   const nombreNegocio = $derived(cuits.find((c) => c.cuit === cuenta.cuit)?.razonSocial ?? '')
-  const revisar = $derived(conectada && prueba?.estado === 'fallo')
+  const revisar = $derived(conectada && (cuenta.mpEstado === 'rechazada' || (prueba?.estado === 'fallo' && prueba.rechazada === true)))
+  let verAlias = $state(false)
+  let verRubro = $state(false)
+
+  const zona = 'America/Argentina/Buenos_Aires'
+  const hhmm = (d: Date): string => d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
+  const ddmm = (d: Date): string => d.toLocaleDateString('es-AR', { timeZone: zona, day: '2-digit', month: '2-digit' })
+  const probada = $derived.by(() => {
+    if (cuenta.probadaEn) {
+      const d = new Date(cuenta.probadaEn)
+      return ddmm(d) === ddmm(new Date()) ? `hoy ${hhmm(d)}` : `el ${ddmm(d)} ${hhmm(d)}`
+    }
+    return prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : '—'
+  })
+  const anduvo = $derived(cuenta.ultimaOkEn ? `${ddmm(new Date(cuenta.ultimaOkEn))} ${hhmm(new Date(cuenta.ultimaOkEn))}` : '—')
+  const rubroElegido = $derived(listaRubros.find((r) => String(r.id) === b.rubroId)?.nombre)
   const faltaCaja = $derived(conectada && b.qr && !b.caja)
   const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
   $effect(() => {
@@ -201,6 +221,8 @@
       admiteTransferencia: b.transferencia,
       admiteQr: b.qr,
       admiteTarjeta: b.point || b.manual,
+      admiteTarjetaManual: b.manual,
+      admitePoint: b.point,
     }
   }
 
@@ -275,9 +297,11 @@
     try {
       avisosMP = (await mp.verificar(cuenta.id)).avisos
       onPrueba({ estado: 'ok', hora: horaAhora() })
+      await recargar()
       onResultado({ estado: `${cuenta.nombre}: conexión verificada.` })
     } catch (e) {
-      onPrueba({ estado: 'fallo', hora: horaAhora() })
+      onPrueba({ estado: 'fallo', hora: horaAhora(), rechazada: e instanceof ErrorApi && e.codigo === 'mp_token_rechazado' })
+      await recargar().catch(() => {})
       onResultado({ error: `${cuenta.nombre}: ${mensajeDe(e)}` })
     } finally {
       ocupado = false
@@ -319,16 +343,19 @@
       <div class="flex flex-wrap gap-x-4.5">
         <Casilla class="min-h-7" texto="Transferencia" bind:checked={b.transferencia} />
         <Casilla class="min-h-7" texto="QR" bind:checked={b.qr} />
-        <Casilla class="min-h-7" texto="Tarjeta con Point" bind:checked={b.point} onchange={(m) => m && (b.manual = false)} />
-        <span title={cuenta.terminalId ? 'Con una terminal Point, la tarjeta se cobra por la terminal. Todavía no están las dos juntas.' : undefined}>
-          <Casilla class="min-h-7" texto="Tarjeta a mano" bind:checked={b.manual} disabled={esCajero || !!cuenta.terminalId} onchange={(m) => m && (b.point = false)} />
-        </span>
+        <Casilla class="min-h-7" texto="Tarjeta con Point" bind:checked={b.point} />
+        <Casilla class="min-h-7" texto="Tarjeta a mano" bind:checked={b.manual} />
+        {#if !verAlias}
+          <Boton class="ml-auto" variante="fantasma" tamano="renglon" data-testid="cuenta-ver-alias" onclick={() => (verAlias = true)}>Alias y CVU</Boton>
+        {/if}
       </div>
     </fieldset>
-    <div class="grid grid-cols-2 gap-2">
-      <Campo rotulo="Alias" bind:value={b.alias} disabled={esCajero} />
-      <Campo rotulo="CVU" bind:value={b.cvu} inputmode="numeric" disabled={esCajero} />
-    </div>
+    {#if verAlias}
+      <div class="grid grid-cols-2 gap-2">
+        <Campo rotulo="Alias" bind:value={b.alias} disabled={esCajero} />
+        <Campo rotulo="CVU" bind:value={b.cvu} inputmode="numeric" disabled={esCajero} />
+      </div>
+    {/if}
   </Panel>
 
   <Panel titulo="Mercado Pago" class="shrink-0" testid="cuenta-mp">
@@ -345,7 +372,7 @@
           {/snippet}
         </Aviso>
         <dl class="m-0 rounded-control border border-linea text-control">
-          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Última vez que anduvo</dt><dd class="m-0 font-bold">—</dd></div>
+          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Última vez que anduvo</dt><dd class="m-0 font-bold">{anduvo}</dd></div>
           <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Caja del QR</dt><dd class="m-0 truncate font-bold">{nombreCaja || 'Sin elegir'}</dd></div>
           <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Terminal Point</dt><dd class="m-0 truncate font-bold">{cuenta.terminalId || '—'}</dd></div>
         </dl>
@@ -353,7 +380,7 @@
         <Aviso
           tipo="listo"
           titulo="Conectada con Mercado Pago."
-          texto="Probada {prueba?.estado === 'ok' ? `hoy ${prueba.hora}` : '—'} · la cuenta es de {cuitConGuiones(cuenta.cuit)}."
+          texto="Probada {probada} · la cuenta es de {cuenta.mpCuit ? cuitConGuiones(cuenta.mpCuit) : '—'}."
           testid="cuenta-mp-detalle"
         />
         <div class="grid grid-cols-2 items-end gap-2">
@@ -386,14 +413,14 @@
           {#each textosAvisos(faltaCaja ? avisosMP.filter((x) => x !== 'sin_caja') : avisosMP) as texto (texto)}<Aviso tipo="atencion" titulo={texto} />{/each}
         </div>
       {/if}
-      {#if cuenta.activo && !esCajero}
+      {#if cuenta.activo && !esCajero && !revisar}
         <div class="flex flex-wrap items-center gap-2">
           <Boton disabled={ocupado} onclick={() => void probar()}>Probar la conexión</Boton>
           <Boton icono="candado" disabled={ocupado} onclick={(ev) => abrirMP('clave', ev)}>Cambiar la clave</Boton>
           <Boton variante="peligro" disabled={ocupado} onclick={() => void conPin((pin) => mp.quitar(cuenta.id, pin), 'Mercado Pago quitado.', confirmarQuitarMP(cuenta.nombre))}>Desconectar</Boton>
         </div>
       {/if}
-      <p class="m-0 text-detalle text-tinta-suave">La clave de Mercado Pago se guarda cifrada y nunca se muestra.</p>
+      {#if !revisar}<p class="m-0 text-detalle text-tinta-suave">La clave de Mercado Pago se guarda cifrada y nunca se muestra.</p>{/if}
     {/if}
   </Panel>
 
@@ -414,7 +441,9 @@
           detalle={estadoFact === 'PAUSADA' && !b.facturar ? 'Pausada: lo que llegue mientras tanto no se factura solo.' : 'Cada cobro sin venta sale como Factura C a Consumidor Final.'}
           testid="llave-facturar"
         />
-        {#if b.facturar}
+        {#if b.facturar && base.rubroId && !verRubro}
+          <Boton class="-mt-2 ml-11.5 self-start" variante="fantasma" tamano="renglon" data-testid="cuenta-cambiar-rubro" onclick={() => (verRubro = true)}>Rubro de la factura: {rubroElegido ?? '—'}</Boton>
+        {:else if b.facturar}
           <ListaElegir rotulo="Rubro de la factura" bind:value={b.rubroId} class="max-w-80">
             <option value="">Elegí…</option>
             {#each listaRubros as r (r.id)}
@@ -432,16 +461,17 @@
       {/if}
       <div class="grid grid-cols-[1fr_1.6fr] items-end gap-2">
         <Campo rotulo="Comisión de tarjeta a mano" unidad="%" inputmode="decimal" bind:value={b.comision} data-testid="cuenta-comision" />
-        <Campo rotulo="Comisión de QR y transferencia" value={comisionQR} readonly>
-          {#snippet junto()}
-            <button
-              type="button"
-              class="cursor-pointer border-0 bg-transparent p-0 text-minimo font-semibold text-azul underline"
-              data-testid="cuenta-comisiones-{cuenta.id}"
-              onclick={(ev) => abrirComisiones(cuenta.id, ev.currentTarget)}>Ver todas</button
-            >
-          {/snippet}
-        </Campo>
+        <div class="flex min-w-0 flex-col gap-0.75">
+          <span class="truncate text-minimo font-semibold text-tinta-suave">Comisión de QR y transferencia</span>
+          <button
+            type="button"
+            class="h-8.5 cursor-pointer truncate rounded-control border border-borde-control bg-superficie px-2.5 text-left text-texto font-medium"
+            title="Ver todas las comisiones"
+            aria-label="Ver todas las comisiones. QR y transferencia: {comisionQR}"
+            data-testid="cuenta-comisiones-{cuenta.id}"
+            onclick={(ev) => abrirComisiones(cuenta.id, ev.currentTarget)}>{comisionQR}</button
+          >
+        </div>
       </div>
     </Panel>
 

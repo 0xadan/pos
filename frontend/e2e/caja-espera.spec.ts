@@ -14,7 +14,7 @@
 //   - ModalEspera: role="dialog" con nombre "Tickets en espera"; contenedor
 //     enfocable (tabindex="-1", foco al abrir); indicador-modo = "MODAL".
 //     - Lista vacía: texto "No hay tickets en espera.".
-//     - Lista no vacía: filas data-testid="espera-fila" (más reciente arriba)
+//     - Lista no vacía: filas data-testid="espera-fila" (más viejo arriba; arranca marcado el último guardado)
 //       con aria-selected="true"|"false", mostrando hora BA, «N artículos · …»
 //       y total en $ (lienzo Espera, T-DIS-04), con «Retomar» en cada fila.
 //     - ↑/↓ navegan; Enter o «Retomar» retoman; Esc / Alt+V cierran sin tocar ticket.
@@ -195,7 +195,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
   await expect(filas.first()).toContainText('$12.500')
   // T-DIS-04 (lienzo Espera): «4 artículos · …, … y 2 más», sin panel de vista previa.
-  await expect(filas.first()).toContainText('4 artículos · Coca-Cola 2.25L, Cerveza Quilmes lata 473 y 2 más')
+  await expect(filas.first()).toContainText('4 artículos · Coca-Cola, Cerveza y 2 más')
 
   const tRetoma = performance.now()
   await page.keyboard.press('Enter')
@@ -213,7 +213,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
 })
 
 // CP-30, RF-02, RF-05, RNF-03: pausar 2 tickets, recargar y abrir otro contexto
-// de página sin red externa; ambos siguen en Q ordenados más reciente primero.
+// de página sin red externa; ambos siguen en Q ordenados del más viejo al más nuevo.
 test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin red externa', async ({ page }) => {
   const ajenas: string[] = []
   page.on('request', (r) => {
@@ -250,27 +250,27 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   await pagina2.keyboard.press('q')
   const modal2 = pagina2.getByRole('dialog', { name: 'Tickets en espera' })
   await expect(modal2.getByTestId('espera-fila')).toHaveCount(2)
-  await expect(modal2.getByTestId('espera-fila').nth(0)).toContainText('$2.000')
-  await expect(modal2.getByTestId('espera-fila').nth(1)).toContainText('$1.500')
+  await expect(modal2.getByTestId('espera-fila').nth(0)).toContainText('$1.500')
+  await expect(modal2.getByTestId('espera-fila').nth(1)).toContainText('$2.000')
   await pagina2.close()
 
-  // En la página principal: navegar con ↓ / ↑ y retomar Ticket A ($1.500), luego clic en indicador para retomar Ticket B.
+  // En la página principal: navegar con ↑ / ↓ y retomar Ticket A ($1.500), luego clic en indicador para retomar Ticket B.
   await page.keyboard.press('q')
   const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
   const filas = modal.getByTestId('espera-fila')
   await expect(filas).toHaveCount(2)
-  await expect(filas.nth(0)).toHaveAttribute('aria-selected', 'true')
-  await expect(filas.nth(0)).toContainText('$2.000')
-  await expect(filas.nth(1)).toContainText('$1.500')
-
-  await page.keyboard.press('ArrowDown')
   await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')
-  await expect(filas.nth(1)).toContainText('Coca-Cola 2.25L')
+  await expect(filas.nth(1)).toContainText('$2.000')
+  await expect(filas.nth(0)).toContainText('$1.500')
 
   await page.keyboard.press('ArrowUp')
   await expect(filas.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
+
   await page.keyboard.press('ArrowDown')
   await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowUp')
+  await expect(filas.nth(0)).toHaveAttribute('aria-selected', 'true')
 
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)

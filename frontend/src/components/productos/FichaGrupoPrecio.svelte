@@ -6,7 +6,7 @@
   import { onDestroy, onMount, untrack } from 'svelte'
   import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
-  import { centavosDeCampo } from '../../lib/formProducto'
+  import { centavosDeCampo, importeVisible } from '../../lib/formProducto'
   import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type GrupoConProductos } from '../../lib/gruposPrecioApi'
   import { pbDeElegidos, rotuloImpuesto } from '../../lib/impuestosCompra'
   import { gananciaCentavos, margenImplicitoPb } from '../../lib/precioProducto'
@@ -73,7 +73,7 @@
   const cantidad = $derived(grupo?.cantidadProductos ?? 0)
   const vacio = $derived(cantidad === 0)
   const productos = $derived(grupo?.productos ?? [])
-  const importeEntrada = (c: number | null): string => (c === null ? '' : centavosAEntrada(c))
+  const importeEntrada = (c: number | null): string => (c === null ? '' : importeVisible(centavosAEntrada(c)))
   const sucio = $derived(
     grupo !== null &&
       (nombre.trim() !== grupo.nombre ||
@@ -239,12 +239,12 @@
     await enviar(n, null, null, false)
   }
 
-  async function enviar(n: string, p: number | null, k: number | null, confirmar: boolean): Promise<void> {
+  async function enviar(n: string, p: number | null, k: number | null, confirmar: boolean, mandarEtiquetas = true): Promise<void> {
     if (trabajando) return
     trabajando = true
     pendiente = null
     try {
-      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar })
+      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar, mandarEtiquetas })
       ok = 'Cambios guardados.'
       await cargar()
       alGuardado?.()
@@ -258,7 +258,7 @@
 
   function cambiarAlSugerido(): void {
     if (costoNuevo === null) return
-    precio = centavosAEntrada(costoNuevo.precioSugeridoCentavos)
+    precio = importeEntrada(costoNuevo.precioSugeridoCentavos)
     void guardar()
   }
 
@@ -277,12 +277,12 @@
     }
   }
 
-  async function sumar(p: Producto, confirmar: boolean): Promise<void> {
+  async function sumar(p: Producto, confirmar: boolean, mandarEtiquetas = true): Promise<void> {
     if (trabajando) return
     trabajando = true
     errorSumar = null
     try {
-      await gruposApi.sumar(grupoId, p.id, confirmar)
+      await gruposApi.sumar(grupoId, p.id, confirmar, mandarEtiquetas)
       distinto = null
       buscar = ''
       resultados = []
@@ -446,7 +446,7 @@
     productoCostoCentavos={distinto.costoCentavos}
     grupoPrecioCentavos={grupo.precioVentaCentavos}
     grupoCostoCentavos={grupo.costoCentavos}
-    alConfirmar={() => distinto !== null && void sumar(distinto, true)}
+    alConfirmar={(mandar) => distinto !== null && void sumar(distinto, true, mandar)}
     alCancelar={() => ((distinto = null), (errorSumar = null))}
     ocupado={trabajando}
     error={errorSumar}
@@ -459,7 +459,7 @@
     nuevoPrecioCentavos={cambio.precio}
     nuevoCostoCentavos={cambio.costo}
     filas={productos.map((p) => ({ id: p.id, nombre: p.nombre, codigo: p.codigoPrincipal, antesCentavos: p.precioVentaCentavos, antesCostoCentavos: p.costoCentavos }))}
-    alConfirmar={() => void enviar(nombre.trim(), cambio.precio, cambio.costo, true)}
+    alConfirmar={(mandar) => void enviar(nombre.trim(), cambio.precio, cambio.costo, true, mandar)}
     alCancelar={() => (pendiente = null)}
     ocupado={trabajando}
   />

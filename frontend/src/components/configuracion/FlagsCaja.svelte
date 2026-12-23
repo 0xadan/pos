@@ -1,12 +1,9 @@
 <script lang="ts">
   // «Más usados» y «Búsqueda y lector» (lámina H-Caja-y-teclas), a la derecha de las teclas. Mismo guardado con PIN de
-  // siempre (RN-21): el «Guardar» de la sección junta las teclas con esto. Apagar «Más usados» todavía no tiene backend
-  // (BACKEND-PENDIENTE, «Fidelidad al lienzo»).
+  // siempre (RN-21): el «Guardar» de la sección junta las teclas con esto.
   import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
-  import { MENSAJE_NO_DISPONIBLE } from '../../lib/gestionPanelesApi'
-  import Aviso from '../base/Aviso.svelte'
   import Campo from '../base/Campo.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
@@ -26,6 +23,7 @@
     const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       agrupar_escaneos: v.agrupar_escaneos as boolean,
+      mas_activo: v.mas_usados_activo !== false,
       cantidad: String(mas.cantidad),
       dias: String(mas.dias),
       busqueda_tolerante: busq.tolerante,
@@ -37,7 +35,6 @@
   let base = $state(untrack(inicial))
   let estado = $state('')
   let error = $state('')
-  let sinBackend = $state(false)
   // T-PC5-11 (RF-87): el error de rango va bajo su campo.
   let errorBusqueda = $state('')
 
@@ -68,6 +65,7 @@
       nombre: 'flags',
       cambios: {
         agrupar_escaneos: b.agrupar_escaneos,
+        ...(editables.has('mas_usados_activo') ? { mas_usados_activo: b.mas_activo } : {}),
         mas_usados: { cantidad: Number(b.cantidad), dias: Number(b.dias) },
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       },
@@ -93,11 +91,11 @@
       <AjusteLlave
         titulo="Mostrar los más usados en la caja"
         detalle="Botones con los productos que más se venden sin código."
-        prendida={true}
-        onCambiar={() => (sinBackend = true)}
+        prendida={b.mas_activo}
+        onCambiar={(v) => (b.mas_activo = v)}
+        deshabilitado={!editables.has('mas_usados_activo')}
         testid="flag-mas_usados_activo"
       />
-      {#if sinBackend}<Aviso tipo="atencion" titulo={MENSAJE_NO_DISPONIBLE} onCerrar={() => (sinBackend = false)} />{/if}
       <div class="flex items-end gap-2">
         <ListaElegir class="flex-1" rotulo="Cuántos" data-testid="flag-mas-cantidad" data-clave="mas_usados" bind:value={b.cantidad} opciones={cuantos} />
         <ListaElegir class="flex-1" rotulo="Mirando las ventas de" data-testid="flag-mas-dias" data-clave="mas_usados" bind:value={b.dias} opciones={periodos} />

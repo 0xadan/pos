@@ -20,6 +20,9 @@ export interface DeudaProveedor {
   pendienteCentavos: number
   /** Cantidad de pagos pendientes. */
   cantidad: number
+  /** De esos, cuántos están vencidos y cuántos no vienen de una compra. */
+  vencidos: number
+  aMano: number
 }
 
 const ORDEN = { VENCIDO: 0, VENCE_HOY: 1, VENCE_MANANA: 2 } as const
@@ -29,9 +32,11 @@ export function deudasPorProveedor(pagos: readonly PagoPendiente[]): Map<number,
   const r = new Map<number, DeudaProveedor>()
   for (const p of pagos) {
     if (p.estado !== 'PENDIENTE') continue
-    const d = r.get(p.proveedorId) ?? { situacion: null, urgenteCentavos: 0, pendienteCentavos: 0, cantidad: 0 }
+    const d = r.get(p.proveedorId) ?? { situacion: null, urgenteCentavos: 0, pendienteCentavos: 0, cantidad: 0, vencidos: 0, aMano: 0 }
     d.pendienteCentavos += p.montoCentavos
     d.cantidad += 1
+    if (p.situacion === 'VENCIDO') d.vencidos += 1
+    if (p.compraId === null) d.aMano += 1
     const s = p.situacion === 'VENCIDO' || p.situacion === 'VENCE_HOY' || p.situacion === 'VENCE_MANANA' ? p.situacion : null
     if (s !== null && (d.situacion === null || ORDEN[s] < ORDEN[d.situacion])) {
       d.situacion = s

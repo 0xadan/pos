@@ -4,24 +4,23 @@
   // Paso 1, «Contar el efectivo»: por billete (lib/conteoBilletes.ts) o solo el total, sin mostrar el esperado
   // (arqueo ciego). Enter / ↓ pasan a la fila siguiente, ↑ a la anterior; Enter en la última (o el botón) pide la
   // previa con lo contado y el detalle (N6).
-  // Paso 2: F2 → «Resultado del arqueo», Enter o Esc cierran. Z → resumen, «Para revisar antes de cerrar»
-  // (tickets en espera, lotes de tarjeta, avisos de salud), «Imprimir sin cerrar» (cierre X) y «Cerrar el turno»
-  // (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve al conteo. Si el esperado cambió (409 esperado_cambio) se
-  // pide la previa de nuevo y se avisa. Al cerrar queda «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
+  // Paso 2: F2 → «Resultado del arqueo» (lo contado queda anotado, T-NUE-24), Enter o Esc cierran. Z → resumen,
+  // «Para revisar antes de cerrar» (tickets en espera que se cancelan, lotes de tarjeta, avisos de salud), nota del
+  // cierre, «Imprimir sin cerrar» (cierre X) y «Cerrar el turno» (solo el botón: Enter no cierra, T-PC6-14). Esc vuelve
+  // al conteo. Si el esperado cambió o hay un ticket abierto se dice en «Todavía no se puede cerrar». Al cerrar queda
+  // «Turno cerrado»; «Listo», la ✕, Esc o Enter avisan a la caja.
   // Modo MODAL (el lector se ignora).
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
-  import { textoDiferenciaLienzo, textoTicketsEnEspera, tipoDiferencia } from '../lib/cierre'
+  import { textoTicketsACancelar, tipoDiferencia } from '../lib/cierre'
   import { detalleConteo, FILAS_CONTEO, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
-  import { crearClienteEspera } from '../lib/espera'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
-  import { principal } from '../lib/salud'
+  import { lineaAvisosCierre, principal } from '../lib/salud'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
-  import { hrefSeccionConfiguracion } from '../lib/gestion'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -51,7 +50,6 @@
   } = $props()
 
   const caja = crearClienteCaja(api)
-  const espera = crearClienteEspera(api)
   const salud = crearClienteSalud(api)
   const audio = crearAudioWeb()
 
@@ -72,7 +70,11 @@
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
-  let enEspera = $state(0)
+  let nota = $state('')
+  /** Qué traba el cierre en el paso «Todavía no se puede cerrar». */
+  let trabado = $state<{ tipo: 'ticket'; productos: number | null } | { tipo: 'cambio'; centavos: number | null }>({ tipo: 'cambio', centavos: null })
+  /** Lotes a los que se les abrió «Anotar el lote». */
+  let lotesAbiertos = $state<Record<string, boolean>>({})
   let avisosSalud = $state<AvisoSalud[]>([])
   let resultado = $state<ResultadoCierreZ | null>(null)
   /** Modal que se abre encima: la lista de avisos o el resumen del turno recién cerrado. */
@@ -82,12 +84,13 @@
 
   // RN-15: una ráfaga del lector en el conteo, o un lote se deshace (como Movimiento). Su Enter no llega a
   // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
-  type EstadoCampos = { textos: TextosConteo; textoTotal: string; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
+  type EstadoCampos = { textos: TextosConteo; textoTotal: string; nota: string; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; error: string | null }
   const guarda = crearGuardaRafaga<EstadoCampos>({
-    capturar: () => ({ textos: { ...textos }, textoTotal, lotes: { ...lotesEstado }, error }),
+    capturar: () => ({ textos: { ...textos }, textoTotal, nota, lotes: { ...lotesEstado }, error }),
     aplicar: (p) => {
       textos = { ...p.textos }
       textoTotal = p.textoTotal
+      nota = p.nota
       lotesEstado = { ...p.lotes }
       error = p.error
     },
@@ -115,13 +118,8 @@
   })
   const avisoPrincipal = $derived(principal(avisosSalud))
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
-  const avisoEspera = $derived(modo === 'cierre_z' ? textoTicketsEnEspera(enEspera) : null)
-  /** «Hay 1 ticket en espera.» y «Pasa al turno siguiente.» por separado. */
-  const partesEspera = $derived.by((): [string, string] | null => {
-    if (avisoEspera === null) return null
-    const i = avisoEspera.indexOf('. ')
-    return i < 0 ? [avisoEspera, ''] : [avisoEspera.slice(0, i + 1), avisoEspera.slice(i + 2)]
-  })
+  const partesEspera = $derived(modo === 'cierre_z' ? textoTicketsACancelar(previa?.ticketsEnEspera ?? 0) : null)
+  const lineaAvisos = $derived(lineaAvisosCierre(avisosSalud))
   const lotes = $derived(modo === 'cierre_z' ? (previa?.resumen.lotesTarjeta ?? []) : [])
   const hayParaRevisar = $derived(modo === 'cierre_z' && (partesEspera !== null || lotes.length > 0 || avisoPrincipal !== null))
   const totalVendido = $derived(resultado?.resumen.ventasPorMedio.reduce((s, v) => s + v.montoCentavos, 0) ?? 0)
@@ -162,16 +160,16 @@
     }
   }
 
-  /** Al llegar al resumen (los campos ya habilitados): en el Z, el primer lote si hay. */
+  /** Al llegar al resumen (los campos ya habilitados) el foco queda en la ventana. */
   function enfocarResumen(): void {
     if (paso !== 'resumen') return
-    if (modo !== 'cierre_z') {
-      dialogo?.focus()
-      return
-    }
-    const primero = dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]')
-    // Sin desplazar: el resumen queda arriba a la vista; al escribir en el lote, el navegador lo trae.
-    primero?.focus({ preventScroll: true })
+    dialogo?.focus({ preventScroll: true })
+  }
+
+  async function abrirLote(k: string): Promise<void> {
+    lotesAbiertos = { ...lotesAbiertos, [k]: true }
+    await tick()
+    dialogo?.querySelector<HTMLInputElement>(`[data-lote="${k}"]`)?.focus()
   }
 
   function filaActiva(): number | null {
@@ -194,6 +192,13 @@
       error = null
     }
     c.value = formatearEntrada(textoTotal).replace('$', '')
+  }
+
+  function escribirNota(ev: Event): void {
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p.nota)) return
+    nota = v
+    error = null
   }
 
   async function cambiarModoConteo(): Promise<void> {
@@ -225,7 +230,7 @@
   /** Pide la previa; si sale bien, queda en el paso 2. Devuelve si salió bien. */
   async function pedirPrevia(c: number): Promise<boolean> {
     try {
-      const p = await caja.previaZ(c, detalle())
+      const p = await (modo === 'declaracion' ? caja.previaZ(c, detalle(), true) : caja.previaZ(c, detalle()))
       previa = p
       const siguiente: Record<string, { textoDeclarado: string; conciliado: boolean }> = {}
       for (const lt of p.resumen.lotesTarjeta ?? []) {
@@ -235,25 +240,13 @@
       lotesEstado = siguiente
       contado = c
       paso = 'resumen'
-      if (modo === 'cierre_z') {
-        void contarEspera()
-        void cargarAvisos()
-      }
+      if (modo === 'cierre_z') void cargarAvisos()
       focoPendiente = true
       return true
     } catch (e) {
       audio.error()
       error = mensajeError(e)
       return false
-    }
-  }
-
-  /** Aviso de RF-20 / CP-45 antes de cerrar (el de después lo da la caja). Si falla, no se muestra. */
-  async function contarEspera(): Promise<void> {
-    try {
-      enEspera = (await espera.listar()).cantidad
-    } catch {
-      enEspera = 0
     }
   }
 
@@ -268,19 +261,25 @@
 
   /** Avisa a la caja una sola vez (recarga el turno, aviso de tickets en espera) y la caja cierra este modal. */
   const esDueno = $derived(operador.estado.rol === 'DUENO')
-  /** Aviso grave del backup del Z (T-PC6-14): sin frase o no creado. El Z cierra igual. */
-  const avisoBackup = $derived.by((): AvisoSalud | null => {
-    const e = resultado?.backup?.estado
-    if (e === 'SIN_FRASE') return { codigo: 'BACKUP_SIN_FRASE', nivel: 'grave', texto: 'No se hizo el backup. Falta cargar la frase.', datos: {} }
-    if (e === 'NO_CREADO') return { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'No se pudo crear el backup.', datos: {} }
-    return null
-  })
-  /** La copia del Z cuando no hay aviso grave; NO_SUBIDO en ámbar. */
-  const renglonBackup = $derived.by(() => {
+  /** La copia del Z, como la dice la lámina Z-Turno-cerrado (y su nota para cuando falla). El Z cierra igual. */
+  const lineaBackup = $derived.by((): { tipo: 'listo' | 'atencion' | 'error'; titulo: string; texto: string } | null => {
     const b = resultado?.backup
-    if (!b || avisoBackup !== null || b.texto.trim() === '') return null
-    return { texto: b.texto, ambar: b.estado === 'NO_SUBIDO' }
+    if (!b) return null
+    const guardada = 'La copia de seguridad se guardó en esta PC.'
+    if (b.estado === 'PENDIENTE') return { tipo: 'listo', titulo: guardada, texto: 'Se está subiendo a Google Drive.' }
+    if (b.estado === 'SUBIDO') return { tipo: 'listo', titulo: guardada, texto: 'Se subió a Google Drive.' }
+    if (b.estado === 'LOCAL') return { tipo: 'listo', titulo: guardada, texto: '' }
+    if (b.estado === 'NO_SUBIDO') return { tipo: 'atencion', titulo: guardada, texto: 'No se pudo subir a Google Drive.' }
+    if (b.estado === 'NO_CREADO') return { tipo: 'error', titulo: 'No se pudo hacer la copia.', texto: 'Probá de nuevo desde Configuración.' }
+    if (b.estado === 'SIN_FRASE') return { tipo: 'error', titulo: 'Falta la contraseña de las copias:', texto: 'cargala en Configuración.' }
+    return b.texto.trim() === '' ? null : { tipo: 'atencion', titulo: b.texto, texto: '' }
   })
+  /** «sin diferencia», «faltaron $2.000» o «sobraron $500». */
+  function diferenciaCerrado(c: number): string {
+    const tipo = tipoDiferencia(c)
+    if (tipo === 'sin_diferencia') return 'sin diferencia'
+    return `${tipo === 'faltante' ? 'faltaron' : 'sobraron'} ${formatearPantalla(Math.abs(c))}`
+  }
 
   async function reimprimir(): Promise<void> {
     if (enviando || resultado === null) return
@@ -296,13 +295,6 @@
     } finally {
       marcarEnviando(false)
     }
-  }
-
-  /** «Cargar frase» (solo Dueño): avisa a la caja que el turno cerró y lleva a Configuración › Backup. */
-  function cargarFrase(): void {
-    if (!esDueno) return
-    listo()
-    window.location.hash = hrefSeccionConfiguracion('backup')
   }
 
   /** Avisa una sola vez a la caja que el turno cerró y suelta el hijo abierto. */
@@ -383,22 +375,38 @@
   async function cerrar(): Promise<void> {
     if (previa === null) return
     if (!validarLotes()) return
+    if ([...nota.trim()].length > 200) {
+      audio.error()
+      error = 'La nota del cierre es muy larga.'
+      return
+    }
     marcarEnviando(true)
     error = null
     aviso = null
     try {
-      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote(), detalle())
+      const lotes = construirDeclaracionesLote()
+      const r = await (nota.trim() === ''
+        ? caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle())
+        : caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, lotes, detalle(), nota))
       resultado = r
       paso = 'cerrado'
       hijo = null
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'esperado_cambio') {
         // La caja cambió mientras se contaba: resumen nuevo y aviso antes de poder cerrar.
+        const cambio = e.detalle.cambio_centavos
         if (await pedirPrevia(contado)) {
           audio.error()
           focoPendiente = false
+          trabado = { tipo: 'cambio', centavos: typeof cambio === 'number' && Number.isSafeInteger(cambio) && cambio !== 0 ? cambio : null }
           paso = 'cambio'
         }
+      } else if (e instanceof ErrorApi && e.codigo === 'ticket_en_curso') {
+        audio.error()
+        const primero: unknown = Array.isArray(e.detalle.tickets) ? e.detalle.tickets[0] : null
+        const n = typeof primero === 'object' && primero !== null ? (primero as { productos?: unknown }).productos : null
+        trabado = { tipo: 'ticket', productos: typeof n === 'number' ? n : null }
+        paso = 'cambio'
       } else {
         audio.error()
         error = mensajeError(e)
@@ -442,7 +450,7 @@
       return
     }
     if (paso === 'cambio') {
-      verResumen()
+      volverDeTrabado()
       return
     }
     if (paso === 'conteo') {
@@ -459,6 +467,12 @@
   function verResumen(): void {
     paso = 'resumen'
     void tick().then(enfocarResumen)
+  }
+
+  /** «Volver» / Esc en «Todavía no se puede cerrar»: con un ticket abierto vuelve a la caja. */
+  function volverDeTrabado(): void {
+    if (trabado.tipo === 'ticket') onCerrar()
+    else verResumen()
   }
 
   function contarDeNuevo(): void {
@@ -480,7 +494,7 @@
     }
     if (enviando) return false
     if (paso === 'cambio') {
-      verResumen()
+      volverDeTrabado()
       return true
     }
     if (paso !== 'resumen' || modo !== 'cierre_z') return false
@@ -522,51 +536,57 @@
           <div class="text-precio leading-tight font-black tracking-[-0.03em]" data-testid="conteo-contado">{contadoAhora === null ? '?' : formatearPantalla(contadoAhora)}</div>
         </div>
         <Aviso tipo="info" titulo="Primero se cuenta, después se compara." texto="El sistema no muestra cuánto debería haber hasta que declarás." />
-        <p class="m-0 text-detalle text-tinta-suave">
-          {modo === 'declaracion' ? 'Declarar no cierra el turno: es un control y se sigue vendiendo.' : 'En el paso 2 se compara con lo que debería haber.'}
-        </p>
-        <Boton tamano="chico" sinFoco class="self-start" disabled={enviando} data-testid="conteo-modo" onclick={() => void cambiarModoConteo()}>
+        {#if modo === 'declaracion'}
+          <p class="m-0 text-detalle text-tinta-suave">Declarar no cierra el turno: deja anotado el conteo y se sigue vendiendo.</p>
+        {/if}
+        <Boton variante="fantasma" tamano="chico" sinFoco class="self-start" disabled={enviando} data-testid="conteo-modo" onclick={() => void cambiarModoConteo()}>
           {soloTotal ? 'Contar billete por billete' : 'Escribir solo el total'}
         </Boton>
       </div>
     </div>
   {:else if paso === 'cambio'}
-    <Aviso tipo="atencion" titulo="El efectivo cambió mientras contabas." texto="Hubo movimientos en la caja. Contá de nuevo para comparar bien." rol="alert" accion={{ texto: 'Contar de nuevo', onclick: contarDeNuevo }} />
+    {#if trabado.tipo === 'ticket'}
+      <Aviso
+        tipo="error"
+        titulo={trabado.productos === null ? 'Hay un ticket abierto.' : `Hay un ticket abierto con ${trabado.productos} ${trabado.productos === 1 ? 'producto' : 'productos'}.`}
+        texto="Cobralo, mandalo a espera o cancelalo."
+        rol="alert"
+        accion={{ texto: 'Ir al ticket', onclick: onCerrar }}
+      />
+    {:else}
+      {@const c = trabado.centavos}
+      <Aviso
+        tipo="atencion"
+        titulo="El efectivo cambió mientras contabas."
+        texto="{c === null ? 'Hubo movimientos en la caja' : `${c > 0 ? 'Entró' : 'Salió'} ${formatearPantalla(Math.abs(c))}`}. Contá de nuevo para comparar bien."
+        rol="alert"
+        accion={{ texto: 'Contar de nuevo', onclick: contarDeNuevo }}
+      />
+    {/if}
   {:else if paso === 'cerrado' && resultado}
     <div class="flex shrink-0 flex-col items-center gap-1.5 py-1.5 text-center" data-testid="cierre-cerrado">
       <Icono nombre="listo" tamano={40} class="text-listo" />
       <b class="text-pantalla">El turno quedó cerrado a las {hora.format(new Date(resultado.cierre))}</b>
       <span class="text-control text-tinta-suave" data-testid="cierre-cerrado-detalle">
-        Cierre Nº {resultado.turnoId} · Vendiste {formatearPantalla(totalVendido)} en {resultado.resumen.cantidadVentas}
-        {resultado.resumen.cantidadVentas === 1 ? 'venta' : 'ventas'} · {textoDiferenciaLienzo(resultado.diferenciaCentavos)} en el efectivo
+        Vendiste {formatearPantalla(totalVendido)} en {resultado.resumen.cantidadVentas}
+        {resultado.resumen.cantidadVentas === 1 ? 'venta' : 'ventas'} · {diferenciaCerrado(resultado.diferenciaCentavos)} en el efectivo
       </span>
     </div>
-    <Aviso tipo="listo" titulo="El cierre se mandó a imprimir." class="shrink-0" />
-    {#if avisoBackup}
-      <div class="shrink-0" data-testid="linea-aviso" data-nivel={avisoBackup.nivel} data-codigo={avisoBackup.codigo}>
-        <Aviso
-          tipo="error"
-          rol="alert"
-          accion={esDueno && resultado.backup?.estado === 'SIN_FRASE' ? { texto: 'Cargar frase', onclick: cargarFrase } : undefined}
-        >
-          <b data-testid="linea-aviso-texto">{avisoBackup.texto}</b>
-        </Aviso>
-      </div>
-    {/if}
-    {#if renglonBackup}
+    <Aviso tipo="listo" titulo="El cierre se imprimió." class="shrink-0" />
+    {#if lineaBackup}
       <div class="shrink-0" data-testid="cierre-cerrado-backup" data-estado={resultado.backup?.estado}>
-        <Aviso tipo={renglonBackup.ambar ? 'atencion' : 'listo'}>
-          <b>Copia de seguridad:</b>
-          <span class="text-tinta-suave">{renglonBackup.texto}</span>
+        <Aviso tipo={lineaBackup.tipo} rol={lineaBackup.tipo === 'error' ? 'alert' : undefined}>
+          <b>{lineaBackup.titulo}</b>
+          {#if lineaBackup.texto}<span class={lineaBackup.tipo === 'error' ? 'font-bold' : 'text-tinta-suave'}>{lineaBackup.texto}</span>{/if}
         </Aviso>
       </div>
     {/if}
   {:else if previa}
     {@const tipo = tipoDiferencia(previa.diferenciaCentavos)}
-    <ResumenCierre resumen={previa.resumen} esperadoCentavos={previa.esperadoEfectivoCentavos} mostrarLotes={modo !== 'cierre_z'}>
+    <ResumenCierre resumen={previa.resumen} esperadoCentavos={previa.esperadoEfectivoCentavos}>
       {#snippet izquierda()}
         {#if hayParaRevisar}
-          <h3 class="m-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">Para revisar antes de cerrar</h3>
+          <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">Para revisar antes de cerrar</h3>
           {#if partesEspera}
             <Aviso tipo="atencion" accion={onVerTickets ? { texto: 'Ver los tickets', onclick: onVerTickets } : undefined}>
               <span data-testid="cierre-aviso-espera"><b>{partesEspera[0]}</b> <span class="text-tinta-suave">{partesEspera[1]}</span></span>
@@ -588,62 +608,64 @@
                       <b>Lote {lt.lote} de {lt.cuentaNombre}: {lt.cantidadPagos} {lt.cantidadPagos === 1 ? 'cupón' : 'cupones'} por {formatearPantalla(lt.esperadoCentavos)}.</b>
                       <span class="text-tinta-suave">Cerralo en la terminal.</span>
                     </span>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-2.5 pl-7">
-                    <input
-                      type="text"
-                      inputmode="decimal"
-                      data-testid="lote-declarado-input"
-                      aria-label="Monto declarado lote {lt.lote}"
-                      placeholder="Declarado"
-                      disabled={enviando}
-                      value={est.textoDeclarado}
-                      oninput={(ev) => {
-                        const v = ev.currentTarget.value
-                        if (guarda.restaurarSi(ev, (p) => v === (p.lotes[k]?.textoDeclarado ?? ''))) return
-                        lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado: v } }
-                        error = null
-                      }}
-                      class="sin-aro h-7.5 w-32 rounded-control border border-borde-control bg-superficie px-2.25 text-right font-semibold outline-none focus:border-azul focus:shadow-[inset_0_0_0_1px_var(--color-azul)]"
-                    />
-                    <label class="flex cursor-pointer items-center gap-1.5 font-semibold">
-                      <input
-                        type="checkbox"
-                        data-testid="lote-conciliado-check"
-                        disabled={enviando}
-                        checked={est.conciliado}
-                        onchange={(ev) => {
-                          const checked = ev.currentTarget.checked
-                          const textoDeclarado = checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
-                          lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
-                          error = null
-                        }}
-                        class="size-4 cursor-pointer accent-azul"
-                      />
-                      Conciliado
-                    </label>
-                    {#if dec !== null}
-                      {@const dif = dec - lt.esperadoCentavos}
-                      <span class="font-semibold {dif === 0 ? 'text-listo' : 'text-atencion'}">{dif === 0 ? 'Sin diferencia' : `Diferencia ${formatearPantalla(dif)}`}</span>
-                    {:else if est.textoDeclarado.trim() !== ''}
-                      <span class="font-semibold text-error">Importe inválido</span>
+                    {#if !lotesAbiertos[k]}
+                      <Boton variante="fantasma" tamano="chico" sinFoco class="shrink-0" disabled={enviando} data-testid="lote-anotar" onclick={() => void abrirLote(k)}>Anotar</Boton>
                     {/if}
                   </div>
+                  {#if lotesAbiertos[k]}
+                    <div class="flex flex-wrap items-center gap-2.5 pl-7">
+                      <input
+                        type="text"
+                        inputmode="decimal"
+                        data-testid="lote-declarado-input"
+                        data-lote={k}
+                        aria-label="Monto declarado lote {lt.lote}"
+                        placeholder="Declarado"
+                        disabled={enviando}
+                        value={est.textoDeclarado}
+                        oninput={(ev) => {
+                          const v = ev.currentTarget.value
+                          if (guarda.restaurarSi(ev, (p) => v === (p.lotes[k]?.textoDeclarado ?? ''))) return
+                          lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado: v } }
+                          error = null
+                        }}
+                        class="sin-aro h-7.5 w-32 rounded-control border border-borde-control bg-superficie px-2.25 text-right font-semibold outline-none focus:border-azul focus:shadow-[inset_0_0_0_1px_var(--color-azul)]"
+                      />
+                      <label class="flex cursor-pointer items-center gap-1.5 font-semibold">
+                        <input
+                          type="checkbox"
+                          data-testid="lote-conciliado-check"
+                          disabled={enviando}
+                          checked={est.conciliado}
+                          onchange={(ev) => {
+                            const checked = ev.currentTarget.checked
+                            const textoDeclarado = checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
+                            lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
+                            error = null
+                          }}
+                          class="size-4 cursor-pointer accent-azul"
+                        />
+                        Conciliado
+                      </label>
+                      {#if dec !== null}
+                        {@const dif = dec - lt.esperadoCentavos}
+                        <span class="font-semibold {dif === 0 ? 'text-listo' : 'text-atencion'}">{dif === 0 ? 'Sin diferencia' : `Diferencia ${formatearPantalla(dif)}`}</span>
+                      {:else if est.textoDeclarado.trim() !== ''}
+                        <span class="font-semibold text-error">Importe inválido</span>
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               {/each}
             </section>
           {/if}
-          {#if avisoPrincipal}
+          {#if avisoPrincipal && lineaAvisos}
             <div data-testid="linea-aviso" data-nivel={avisoPrincipal.nivel} data-codigo={avisoPrincipal.codigo}>
-              <Aviso
-                tipo={avisoPrincipal.nivel === 'grave' ? 'error' : 'atencion'}
-                rol="alert"
-              >
-                <b data-testid="linea-aviso-texto">{avisoPrincipal.texto}</b>
+              <Aviso tipo={avisoPrincipal.nivel === 'grave' ? 'error' : 'atencion'} rol="alert">
+                <b data-testid="linea-aviso-texto">{lineaAvisos.titulo}</b>
+                {#if lineaAvisos.detalle}<span class="text-tinta-suave">{lineaAvisos.detalle}</span>{/if}
                 {#snippet acciones()}
-                  {#if avisosSalud.length > 1}
-                    <Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => (hijo = 'avisos')}>Ver los avisos</Boton>
-                  {/if}
+                  <Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => (hijo = 'avisos')}>Ver los avisos</Boton>
                 {/snippet}
               </Aviso>
             </div>
@@ -667,6 +689,9 @@
             <span class="block text-cifra font-extrabold">{tipo === 'sin_diferencia' ? formatearPantalla(0) : formatearPantalla(Math.abs(previa!.diferenciaCentavos))}</span>
           </div>
         </div>
+        {#if modo === 'cierre_z'}
+          <Campo rotulo="Nota del cierre (opcional)" maxlength={200} disabled={enviando} value={nota} oninput={escribirNota} />
+        {/if}
       {/snippet}
     </ResumenCierre>
   {/if}
@@ -681,10 +706,12 @@
       </Boton>
     {:else if paso === 'cambio'}
       <span class="flex-1"></span>
-      <Boton variante="principal" sinFoco onclick={verResumen}>Volver</Boton>
+      <Boton variante="principal" sinFoco onclick={volverDeTrabado}>Volver</Boton>
     {:else if paso === 'cerrado'}
       <Boton icono="impresora" sinFoco disabled={enviando} data-testid="cierre-reimprimir" onclick={() => void reimprimir()}>Reimprimir</Boton>
-      <Boton sinFoco data-testid="cierre-enviar-resumen" onclick={() => (hijo = 'resumen')}>Mandar el resumen al Dueño por WhatsApp</Boton>
+      {#if esDueno}
+        <Boton sinFoco data-testid="cierre-enviar-resumen" onclick={() => (hijo = 'resumen')}>Mandar el resumen al Dueño por WhatsApp</Boton>
+      {/if}
       <span class="flex-1"></span>
       <Boton variante="principal" sinFoco data-testid="cierre-listo" onclick={listo}>Listo</Boton>
     {:else if modo === 'declaracion'}

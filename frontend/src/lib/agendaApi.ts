@@ -26,6 +26,8 @@ export interface PagoPendiente {
   usuarioNombre: string
   cerradoPorUsuarioId: number | null
   cerradoEn: string | null
+  /** Quién lo marcó o anuló. */
+  cerradoPorNombre?: string
   createdAt: string
   /** «mensual» si al marcarlo pagado se anota el del mes siguiente. */
   repite: 'mensual' | null
@@ -184,6 +186,7 @@ export function mapearPago(v: unknown): PagoPendiente {
     compraId: enteroONulo(o.compra_id),
     reabrePagoId: enteroONulo(o.reabre_pago_id),
     reabiertoComoId: enteroONulo(o.reabierto_como_id),
+    ...(typeof o.cerrado_por_nombre === 'string' && o.cerrado_por_nombre !== '' ? { cerradoPorNombre: o.cerrado_por_nombre } : {}),
     ...(o.siguiente === null || o.siguiente === undefined ? {} : { siguiente: mapearSiguiente(o.siguiente) }),
   }
 }

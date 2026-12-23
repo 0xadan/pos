@@ -22,6 +22,7 @@
   let { ia, pedirPin, inicial = null }: { ia: ClienteIA; pedirPin: PedirPin; inicial?: EstadoClaveIA | null } = $props()
 
   let estado = $state<EstadoClaveIA | null>(untrack(() => inicial))
+  let cargadaEn = $state<string | null>(null)
   let noCarga = $state(false)
   let cargando = $state(false)
   let texto = $state('')
@@ -31,12 +32,16 @@
 
   async function leerEstado(): Promise<void> {
     try {
-      estado = await ia.estado()
+      const f = await ia.ficha()
+      ;[estado, cargadaEn] = [f.clave, f.cargadaEn]
       noCarga = false
     } catch {
       noCarga = true
     }
   }
+
+  const DIA_MES = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit' })
+  const cargadaEl = $derived(cargadaEn && !Number.isNaN(Date.parse(cargadaEn)) ? DIA_MES.format(new Date(cargadaEn)) : '—')
 
   function abrirCarga(): void {
     resultado = ''
@@ -99,7 +104,7 @@
 
 <Panel titulo="Clave" class="shrink-0" testid="ia-clave" data-estado={estado ?? ''}>
   {#if estado === 'configurada'}
-    <Aviso tipo="listo" titulo="La clave de la IA está cargada." texto="Se cargó el —." testid="ia-clave-estado" />
+    <Aviso tipo="listo" titulo="La clave de la IA está cargada." texto="Se cargó el {cargadaEl}." testid="ia-clave-estado" />
   {:else if estado === 'falta'}
     <Aviso tipo="atencion" titulo="Falta cargar la clave." texto="Sin clave, las funciones con IA no andan." testid="ia-clave-estado" />
   {:else if estado === 'danada'}

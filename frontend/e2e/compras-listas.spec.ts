@@ -143,8 +143,7 @@ test('RF-17, CP-17: leer dos listas de dos proveedores con packs distintos, guar
       await expect(f).toHaveAttribute('data-tildada', 'si')
     }
     // El texto leído literal junto al número convertido.
-    await expect(filas.filter({ hasText: 'Yerba Playadito 1 kg' }).getByTestId('lista-precio-texto')).toContainText(impar ? '$ 3.120' : '$ 3.200')
-    await expect(page.getByTestId('lista-restantes')).toContainText('lecturas hoy.')
+    await expect(filas.filter({ hasText: 'Yerba Playadito 1 kg' }).getByTestId('lista-precio')).toContainText(impar ? '$3.120' : '$3.200')
     expect(await costos(page), 'leer no cambia ningún costo').toBe(costosAntes)
 
     await expect(page.getByTestId('guardar-vigencia')).toHaveValue(hoy)
@@ -216,7 +215,7 @@ test('RF-17, CP-54, RN-24: una lista hostil se ve como texto, no cambia nada y m
 
   const primera = page.getByTestId('lista-linea').first()
   await expect(primera.getByTestId('lista-leido')).toContainText('<img src=x onerror="window.__pwn=1">')
-  await expect(primera.getByTestId('lista-codigo')).toHaveText('<b>9999</b>')
+  await expect(primera.getByTestId('lista-leido')).toHaveAttribute('title', '<b>9999</b>')
   await expect(page.locator('[data-testid="revision-lista"] img, [data-testid="revision-lista"] b')).toHaveCount(0)
   await expect(page.getByTestId('lista-descartadas')).toContainText('3 renglones no se pudieron leer.')
   expect(await page.evaluate(() => (window as unknown as { __pwn?: number }).__pwn)).toBeUndefined()

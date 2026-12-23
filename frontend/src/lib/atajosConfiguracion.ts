@@ -32,6 +32,12 @@ const NOMBRES: Record<string, string> = {
   reportes: 'Informes y planillas',
 }
 
+/** Las acciones que dibuja la lámina, en su orden; las demás se ven al pedirlas o al buscarlas. */
+export const ACCIONES_LAMINA: ReadonlySet<string> = new Set([
+  'cobrar', 'buscar_nombre', 'buscar_referencia', 'asignar_cliente', 'alternar_factura', 'retiro', 'pago_proveedores',
+  'enviar_espera', 'ver_espera', 'recargo', 'descuento', 'abrir_cajon', 'cierre_z', 'ayuda',
+])
+
 /** Texto de la acción en esta pantalla (el de la lámina, o la descripción del backend si no está en la lista). */
 export function textoAtajo(a: Pick<Atajo, 'accion' | 'descripcion'>): string {
   return NOMBRES[a.accion] ?? a.descripcion

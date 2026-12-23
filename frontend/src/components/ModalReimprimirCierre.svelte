@@ -10,6 +10,7 @@
   import { crearClienteCaja, type CierreListado } from '../lib/cajaApi'
   import { tipoDiferencia } from '../lib/cierre'
   import { formatearPantalla } from '../lib/dinero'
+  import { operador } from '../stores/operador.svelte'
   import { api } from '../stores/sesion.svelte'
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
@@ -28,6 +29,8 @@
 
   const caja = crearClienteCaja(api)
   const audio = crearAudioWeb()
+  // El resumen del día es solo del Dueño (T-NUE-23).
+  const esDueno = $derived(operador.estado.rol === 'DUENO')
 
   const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
   const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -155,7 +158,7 @@
     <div class="shrink-0 overflow-x-auto rounded-control border border-linea text-control">
       <div class="min-w-170">
         <div class="sobre-azul flex h-6.5 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white" aria-hidden="true">
-          <span class="w-14">Día</span><span class="w-27.5">Horario</span><span class="w-15">Cierre</span><span class="flex-1">Efectivo</span>
+          <span class="w-14">Día</span><span class="w-27.5">Horario</span><span class="w-15">Quién</span><span class="w-22.5 text-right">Vendido</span><span class="flex-1">Efectivo</span>
         </div>
         <div bind:this={lista} role="listbox" aria-label="Cierres Z">
           {#each cierres as c, i (c.turnoId)}
@@ -163,6 +166,7 @@
             {@const e = efectivo(c.diferenciaCentavos)}
             <div
               data-testid="cierre-fila"
+              data-turno={c.turnoId}
               role="option"
               aria-selected={elegida}
               tabindex="-1"
@@ -172,8 +176,9 @@
             >
               <span class="w-14 shrink-0">{dia(c.cierre)}</span>
               <span class="w-27.5 shrink-0 font-normal text-tinta-suave">{hora.format(new Date(c.apertura))} a {hora.format(new Date(c.cierre))}</span>
-              <span class="w-15 shrink-0 font-normal">Nº {c.turnoId}</span>
-              <span class="min-w-0 flex-1 truncate font-semibold {e.clase}">{e.texto}</span>
+              <span class="w-15 shrink-0 truncate font-normal">{c.cerradoPor ?? '—'}</span>
+              <b class="w-22.5 shrink-0 text-right">{c.vendidoCentavos === undefined ? '—' : formatearPantalla(c.vendidoCentavos)}</b>
+              <span class="min-w-0 flex-1 leading-tight font-semibold {e.clase}">{e.texto}</span>
               <Boton
                 tamano="chico"
                 icono="impresora"
@@ -185,16 +190,18 @@
                   void confirmar()
                 }}>Reimprimir</Boton
               >
-              <Boton
-                tamano="chico"
-                sinFoco
-                data-testid="cierre-enviar-resumen"
-                onclick={(ev: MouseEvent) => {
-                  ev.stopPropagation()
-                  seleccion = i
-                  resumenDe = c.turnoId
-                }}>Mandar resumen</Boton
-              >
+              {#if esDueno}
+                <Boton
+                  tamano="chico"
+                  sinFoco
+                  data-testid="cierre-enviar-resumen"
+                  onclick={(ev: MouseEvent) => {
+                    ev.stopPropagation()
+                    seleccion = i
+                    resumenDe = c.turnoId
+                  }}>Mandar resumen</Boton
+                >
+              {/if}
             </div>
           {/each}
         </div>

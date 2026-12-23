@@ -125,6 +125,13 @@
     }
   }
 
+  /** «Compra A 0002-…» a partir del concepto que arma el backend; el entero queda al pasar el mouse. */
+  function deDondeViene(p: PagoPendiente): string {
+    if (p.compraId === null) return `Pago anotado a mano · ${p.concepto}`
+    const n = / · factura (.+)$/.exec(p.concepto)
+    return n === null ? p.concepto : `Compra ${n[1]}`
+  }
+
   function abrirConfirmar(variante: 'pagado' | 'anular' | 'deshacer', pago: PagoPendiente): void {
     errorConfirmar = null
     confirmando = { variante, pago }
@@ -181,9 +188,9 @@
               onfocus={() => (elegidoId = pg.id)}
               onkeydown={(ev) => alTeclearFila(ev, () => (elegidoId = pg.id))}
             >
-              <span role="cell" class="w-20 shrink-0">{pg.situacion === 'VENCE_HOY' ? 'Hoy' : pg.situacion === 'VENCE_MANANA' ? 'Mañana' : fechaDiaMes(pg.vence)}</span>
+              <span role="cell" class="w-22.5 shrink-0">{pg.situacion === 'VENCE_HOY' ? 'Hoy' : pg.situacion === 'VENCE_MANANA' ? 'Mañana' : fechaDiaMes(pg.vence)}</span>
               <b role="cell" class="min-w-0 flex-1 truncate">{pg.proveedorNombre}</b>
-              <span role="cell" class="w-55 min-w-0 truncate 2xl:w-70 text-detalle text-tinta-suave max-lg:hidden" title={pg.concepto}>{pg.concepto}{pg.repite ? ' · todos los meses' : ''}</span>
+              <span role="cell" class="w-55 min-w-0 truncate 2xl:w-70 text-detalle text-tinta-suave max-lg:hidden" title={pg.concepto}>{deDondeViene(pg)}{pg.repite ? ' · todos los meses' : ''}</span>
               <b role="cell" class="w-25 shrink-0 text-right">{formatearPantalla(pg.montoCentavos)}</b>
               <span role="cell" class="flex w-40 shrink-0 items-center justify-end gap-1.5">
                 {#if si}
@@ -218,16 +225,16 @@
         {:else}
           <table class="w-full table-fixed border-collapse overflow-hidden rounded-control border border-linea" aria-label="Pedidos por llegar">
             <thead class="sobre-azul bg-azul text-minimo text-white">
-              <tr class="h-7"><th class="w-20 pl-3 text-left">Pedido</th><th class="px-1.25 text-left">Proveedor</th><th class="w-24 pr-3 text-right">Productos</th></tr>
+              <tr class="h-7"><th class="w-20 pl-3 text-left">Llega</th><th class="px-1.25 text-left">Proveedor</th><th class="w-24 pr-3 text-right">Estimado</th></tr>
             </thead>
             <tbody>
               {#each pedidos as p (p.id)}
                 <tr class="h-9 cursor-pointer border-b border-linea-renglon hover:bg-azul-muy-claro" data-testid="agenda-pedido" onclick={() => irA(hrefGestion('compras', 'reposicion', 'pedidos', p.id))}>
-                  <td class="pl-3">{diaMesDeInstante(p.enviadoEn ?? p.createdAt)}</td>
+                  <td class="pl-3">{p.llega ? fechaDiaMes(p.llega) : '—'}</td>
                   <td class="truncate px-1.25">
                     <a class="text-tinta no-underline" data-testid="agenda-ver-pedido" aria-label="Ver pedido a {p.proveedorNombre}" href={hrefGestion('compras', 'reposicion', 'pedidos', p.id)}>{p.proveedorNombre}</a>
                   </td>
-                  <td class="pr-3 text-right">{p.cantidadItems}</td>
+                  <td class="pr-3 text-right">{p.totalCostoEstimadoCentavos === undefined ? '—' : formatearPantalla(p.totalCostoEstimadoCentavos)}</td>
                 </tr>
               {/each}
             </tbody>

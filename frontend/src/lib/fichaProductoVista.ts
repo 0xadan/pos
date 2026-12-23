@@ -82,7 +82,7 @@ export function cambiosDeFicha(guardado: CamposProducto, actual: CamposProducto,
     antes: ver(d, guardado),
     despues: ver(d, actual),
   }))
-  const impuestos = (c: CamposProducto) => [...(c.impuestosIds ?? [])].sort((a, b) => a - b).join(',')
+  const impuestos = (c: CamposProducto) => `${[...(c.impuestosIds ?? [])].sort((a, b) => a - b).join(',')}|${c.costoIvaPb ?? 0}|${c.costoOtrosPb ?? 0}`
   if (impuestos(guardado) !== impuestos(actual)) salida.push({ rotulo: 'Impuestos del costo', enFrase: { articulo: 'los', nombre: 'impuestos' }, antes: VACIO, despues: 'cambiados' })
   return salida
 }

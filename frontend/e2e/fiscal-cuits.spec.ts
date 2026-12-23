@@ -30,6 +30,16 @@ test.describe.configure({ mode: 'serial' })
 const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
 const CUIT_CON_CERT = '20300000011'
 const CUIT_PARA_CARGAR = '27300000024'
+
+async function comoVigente(page: Page, cuit: string): Promise<void> {
+  await page.route('**/api/fiscal/cuits', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue()
+    const res = await r.fetch()
+    const j = (await res.json()) as { cuits: Array<{ cuit: string; certificado: { estado: string; dias_restantes: number } }> }
+    for (const c of j.cuits) if (c.cuit === cuit) Object.assign(c.certificado, { estado: 'VIGENTE', dias_restantes: 200 })
+    await r.fulfill({ response: res, json: j })
+  })
+}
 // Lienzo 00f4: la lista escribe «CUIT 20-30000001-1».
 const conGuiones = (c: string): string => `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}`
 
@@ -164,6 +174,8 @@ test('fiscal: subir el .crt y el .key de prueba con PIN y la alerta desaparece (
 // RF-09 ADR 0028: «Probar conexión» no pide PIN; el entorno es solo texto.
 test('fiscal: Probar conexión muestra el vencimiento y el entorno de prueba como texto, sin selector', async ({ page }) => {
   await abrirEmparejada(page)
+  // Con el certificado por vencer la ficha no ofrece «Probar la conexión» (lámina): se muestra vigente.
+  await comoVigente(page, CUIT_CON_CERT)
   const ficha = await abrirFicha(page, CUIT_CON_CERT)
 
   // El entorno es una etiqueta: ningún select ni combobox lo cambia.

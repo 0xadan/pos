@@ -1,6 +1,6 @@
 <script lang="ts">
   // Sinónimos de búsqueda (P-Sinonimos; RF-87): el alta arriba y la lista (si escriben, busca también, vale, prendido).
-  // Solo Dueño, sin PIN. No se borran: se apagan. La lógica (validar, armar el cuerpo, a qué campo va cada error) vive en
+  // Solo Dueño, sin PIN. Se apagan o se quitan («Quitar»). La lógica (validar, armar el cuerpo, a qué campo va cada error) vive en
   // `lib/sinonimosVista.ts`.
   import { untrack } from 'svelte'
   import type { Categoria, Rubro } from '../../lib/productosApi'
@@ -61,6 +61,20 @@
     try {
       const nuevo = await (s.activo ? sinonimosApi.desactivar(s.id) : sinonimosApi.activar(s.id))
       lista = (lista ?? []).map((x) => (x.id === nuevo.id ? nuevo : x))
+    } catch (e) {
+      errorFila = errorDelServidor(e).mensaje
+    } finally {
+      trabajando = false
+    }
+  }
+
+  async function quitar(s: Sinonimo): Promise<void> {
+    if (trabajando) return
+    trabajando = true
+    errorFila = null
+    try {
+      await sinonimosApi.quitar(s.id)
+      lista = (lista ?? []).filter((x) => x.id !== s.id)
     } catch (e) {
       errorFila = errorDelServidor(e).mensaje
     } finally {
@@ -133,7 +147,8 @@
               <th class="w-[17%] pl-3 text-left">Si escriben</th>
               <th class="text-left">Busca también</th>
               <th class="w-[22%] text-left">Vale</th>
-              <th class="w-36 pr-3"><span class="sr-only">Prendido</span></th>
+              <th class="w-36"><span class="sr-only">Prendido</span></th>
+              <th class="w-25"><span class="sr-only">Quitar</span></th>
             </tr>
           </thead>
           <tbody>
@@ -142,7 +157,7 @@
                 <td class="truncate pl-3 font-bold">{s.termino}</td>
                 <td class="truncate">{s.tipo === 'CATEGORIA' ? `categoría ${s.categoriaNombre ?? ''}` : (s.equivalente ?? '')}</td>
                 <td class="truncate">{s.tipo === 'PALABRA' && s.ambosSentidos ? 'En los dos sentidos' : 'Solo en este sentido'}</td>
-                <td class="pr-3">
+                <td>
                   <span data-testid="sinonimo-estado-{s.termino}">
                     <Llave
                       prendida={s.activo}
@@ -155,6 +170,7 @@
                     />
                   </span>
                 </td>
+                <td><Boton tamano="renglon" data-testid="sinonimo-quitar-{s.termino}" aria-label="Quitar {s.termino}" disabled={trabajando} onclick={() => void quitar(s)}>Quitar</Boton></td>
               </tr>
             {/each}
           </tbody>

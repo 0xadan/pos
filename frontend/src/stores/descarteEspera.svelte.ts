@@ -1,9 +1,10 @@
 // Confirmación de «Descartar» dentro de «Tickets en espera» (N1). La escribe ModalEspera y la lee operacionesCaja:
 // con la pregunta abierta, Enter descarta y Esc vuelve a la lista (RN-15), sin pasar por CajaPC.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { formatearHoraEspera } from '../lib/espera'
 import { crearAudioWeb } from '../lib/audio'
 import type { MotivoCancelar } from '../lib/cancelarTicket'
-import { descartarEnEspera } from '../lib/descartarEsperaApi'
+import { descartarEnEspera, recuperarDescartado } from '../lib/descartarEsperaApi'
 import type { VentaTicket } from '../lib/ticket'
 import { espera } from './espera.svelte'
 import { api } from './sesion.svelte'
@@ -14,6 +15,7 @@ function crearDescarteEspera() {
   let motivo = $state<MotivoCancelar | null>(null)
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  let descartado = $state.raw<{ id: number; hora: string; totalCentavos: number; error: string | null } | null>(null)
 
   function limpiar(): void {
     pendiente = null
@@ -22,6 +24,25 @@ function crearDescarteEspera() {
   }
 
   return {
+    /** El último descartado, mientras se pueda deshacer. */
+    get descartado() {
+      return descartado
+    },
+    olvidar(): void {
+      descartado = null
+    },
+    async deshacer(): Promise<void> {
+      const d = descartado
+      if (d === null) return
+      try {
+        await recuperarDescartado(api, d.id)
+        descartado = null
+        await espera.cargar()
+      } catch (e) {
+        audio.error()
+        descartado = { ...d, error: e instanceof ErrorApi && e.estado === 404 ? 'Todavía no está disponible.' : e instanceof ErrorApi ? e.message : MENSAJE_GENERICO }
+      }
+    },
     get pendiente(): VentaTicket | null {
       return pendiente
     },
@@ -57,6 +78,7 @@ function crearDescarteEspera() {
       error = null
       try {
         await descartarEnEspera(api, pendiente.id, motivo)
+        descartado = { id: pendiente.id, hora: formatearHoraEspera(pendiente.fechaHora), totalCentavos: pendiente.totalFinalCentavos, error: null }
         limpiar()
         await espera.cargar()
       } catch (e) {

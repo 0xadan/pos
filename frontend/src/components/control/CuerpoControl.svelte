@@ -40,7 +40,7 @@
   const vacio = $derived(informe !== null && eventos.length === 0)
 </script>
 
-<div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto xl:grid-cols-[minmax(0,1fr)_24rem] xl:overflow-visible">
+<div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_25rem] xl:overflow-visible">
   <div class="flex min-h-0 min-w-0 flex-col gap-3">
     <div class="grid shrink-0 grid-cols-3 gap-3">
       {#each tarjetas as t (t.id)}
@@ -74,8 +74,8 @@
             <table class={TABLA} aria-label="Movimientos">
               <thead class="sobre-azul">
                 <tr>
-                  <th scope="col" class="{TH} w-28">Cuándo</th>
-                  <th scope="col" class="{TH} w-44">Qué pasó</th>
+                  <th scope="col" class="{TH} w-28 2xl:w-30">Cuándo</th>
+                  <th scope="col" class="{TH} w-44 2xl:w-58">Qué pasó</th>
                   <th scope="col" class={TH}>Detalle</th>
                   <th scope="col" class="{TH} w-27 text-right">Importe</th>
                   <th scope="col" class="{TH} w-24">Quién</th>
@@ -111,9 +111,9 @@
         <thead class="sobre-azul">
           <tr>
             <th scope="col" class={TH}>Usuario</th>
-            <th scope="col" class="{TH} w-14 text-right">Cajón</th>
-            <th scope="col" class="{TH} w-24 text-right">Cancelados</th>
-            <th scope="col" class="{TH} w-24 text-right">Descuentos</th>
+            <th scope="col" class="{TH} w-12 text-right 2xl:w-14">Cajón</th>
+            <th scope="col" class="{TH} w-21 text-right 2xl:w-24">Cancelados</th>
+            <th scope="col" class="{TH} w-21 text-right 2xl:w-24">Descuentos</th>
           </tr>
         </thead>
         <tbody>

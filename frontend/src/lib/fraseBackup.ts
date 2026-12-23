@@ -9,7 +9,6 @@ export const TEXTO_FRASES_DISTINTAS = 'Las dos contraseñas no coinciden.'
 export const TEXTO_FRASE_INVALIDA = 'Sin espacios al principio o al final y hasta 200 caracteres.'
 export const AVISO_SIN_FRASE = 'Al cerrar el turno no se guarda ninguna copia.'
 export const NOTA_ANOTALA = 'Anotala fuera de la computadora. Sin ella no se puede recuperar una copia.'
-export const NOTA_FRASE_ANTERIOR = 'Las copias de antes se abren con la contraseña anterior.'
 export const MOTIVO_PIN_CARGAR_FRASE = { para: '', que: 'Cargar la contraseña de las copias' } as const
 export const MOTIVO_PIN_CAMBIAR_FRASE = { para: '', que: 'Cambiar la contraseña de las copias' } as const
 

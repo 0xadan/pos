@@ -13,8 +13,11 @@
     onReintentar: () => void
     onVerCuenta: () => void
     onCerrar: () => void
+    /** T-NUE-43: imprime de nuevo el comprobante del cobro. */
+    onReimprimir?: () => void
+    imprimiendo?: boolean
   }
-  const { estado, conPin = false, resultado = null, onReintentar, onVerCuenta, onCerrar }: Props = $props()
+  const { estado, conPin = false, resultado = null, onReintentar, onVerCuenta, onCerrar, onReimprimir, imprimiendo = false }: Props = $props()
 
   const urlWa = $derived(
     resultado === null
@@ -24,6 +27,9 @@
 </script>
 
 {#if estado === 'registrado' || estado === 'yaRegistrado'}
+  {#if onReimprimir}
+    <Boton icono="impresora" sinFoco disabled={imprimiendo} data-testid="cobro-cc-reimprimir" onclick={onReimprimir}>Reimprimir</Boton>
+  {/if}
   {#if urlWa !== null}
     <Boton href={urlWa} target="_blank" sinFoco data-testid="cobro-cc-whatsapp">Enviar el saldo por WhatsApp</Boton>
   {/if}

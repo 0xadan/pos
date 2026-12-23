@@ -58,6 +58,8 @@ export interface ItemPedido {
   unidadesPorPack: number
   cantidadSugeridaMilesimas: number | null
   ultimoCostoCentavos: number | null
+  /** Piezas pedidas de un pesable («2 piezas · 9 kg»). */
+  piezas?: number
 }
 
 export interface Pedido {
@@ -81,6 +83,11 @@ export interface Pedido {
   createdAt: string
   updatedAt: string
   items: ItemPedido[]
+  /** Contacto del proveedor hoy, a quién y cómo se mandó, y cuándo llega (T-NUE-38). */
+  proveedorContacto?: string
+  contactoEnvio?: string
+  medioEnvio?: MedioEnvio
+  llega?: string
 }
 
 export interface ResumenPedido {
@@ -97,7 +104,11 @@ export interface ResumenPedido {
   cerradoEn: string | null
   createdAt: string
   updatedAt: string
+  totalCostoEstimadoCentavos?: number
+  llega?: string
 }
+
+export type MedioEnvio = 'WHATSAPP' | 'COPIADO'
 
 /** Cuerpo de POST /api/pedidos y de PUT /api/pedidos/{id} (reemplazo completo). */
 export interface CuerpoPedido {
@@ -108,6 +119,7 @@ export interface CuerpoPedido {
     cantidadMilesimas: number
     unidadesPorPack: number
     cantidadSugeridaMilesimas: number | null
+    piezas?: number
   }>
 }
 
@@ -129,7 +141,7 @@ export interface ClienteReposicion {
   pedido(id: number): Promise<Pedido>
   guardar(id: number, cuerpo: CuerpoPedido): Promise<Pedido>
   descartar(id: number): Promise<void>
-  enviar(id: number): Promise<Pedido>
+  enviar(id: number, opciones?: { medio?: MedioEnvio }): Promise<Pedido>
   /** Le pone proveedor a un producto que no tiene; si ya tiene, no cambia nada. */
   asignarProveedor(productoId: number, proveedorId: number): Promise<void>
 }
@@ -239,7 +251,18 @@ function mapearItemPedido(v: unknown): ItemPedido {
     unidadesPorPack: entero(o.unidades_por_pack),
     cantidadSugeridaMilesimas: enteroONulo(o.cantidad_sugerida_milesimas),
     ultimoCostoCentavos: enteroONulo(o.ultimo_costo_centavos),
+    ...(typeof o.piezas === 'number' && Number.isSafeInteger(o.piezas) && o.piezas > 0 ? { piezas: o.piezas } : {}),
   }
+}
+
+function envio(o: Record<string, unknown>): Pick<Pedido, 'proveedorContacto' | 'contactoEnvio' | 'medioEnvio' | 'llega'> {
+  const d: Pick<Pedido, 'proveedorContacto' | 'contactoEnvio' | 'medioEnvio' | 'llega'> = {}
+  const hay = (v: unknown): v is string => typeof v === 'string' && v !== ''
+  if (hay(o.proveedor_contacto)) d.proveedorContacto = o.proveedor_contacto
+  if (hay(o.contacto_envio)) d.contactoEnvio = o.contacto_envio
+  if (o.medio_envio === 'WHATSAPP' || o.medio_envio === 'COPIADO') d.medioEnvio = o.medio_envio
+  if (hay(o.llega)) d.llega = o.llega
+  return d
 }
 
 export function mapearPedido(v: unknown): Pedido {
@@ -264,6 +287,7 @@ export function mapearPedido(v: unknown): Pedido {
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
     items: lista(o.items).map(mapearItemPedido),
+    ...envio(o),
   }
 }
 
@@ -283,6 +307,8 @@ function mapearResumen(v: unknown): ResumenPedido {
     cerradoEn: textoONulo(o.cerrado_en),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(typeof o.total_costo_estimado_centavos === 'number' ? { totalCostoEstimadoCentavos: entero(o.total_costo_estimado_centavos) } : {}),
+    ...(typeof o.llega === 'string' && o.llega !== '' ? { llega: o.llega } : {}),
   }
 }
 
@@ -295,6 +321,7 @@ function cuerpoApi(c: CuerpoPedido): Record<string, unknown> {
       cantidad_milesimas: i.cantidadMilesimas,
       unidades_por_pack: i.unidadesPorPack,
       cantidad_sugerida_milesimas: i.cantidadSugeridaMilesimas,
+      ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
     })),
   }
 }
@@ -331,8 +358,8 @@ export function crearClienteReposicion(api: Api): ClienteReposicion {
     async descartar(id) {
       await api.pedir<unknown>('POST', `/api/pedidos/${id}/descartar`)
     },
-    async enviar(id) {
-      return mapearPedido(await api.pedir<unknown>('POST', `/api/pedidos/${id}/enviar`, {}))
+    async enviar(id, opciones) {
+      return mapearPedido(await api.pedir<unknown>('POST', `/api/pedidos/${id}/enviar`, opciones?.medio ? { medio: opciones.medio } : {}))
     },
     async asignarProveedor(productoId, proveedorId) {
       await api.pedir<void>('POST', '/api/reposicion/asignar-proveedor', { producto_id: productoId, proveedor_id: proveedorId })

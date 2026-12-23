@@ -19,15 +19,15 @@ function html(archivo: string, ean: unknown = EAN): string {
   return render(LocalYEquipos, { props: { config, guardarVarias: vi.fn(), pedirPin: vi.fn() } }).body
 }
 
-const campoArchivo = (h: string) => h.match(/<input[^>]*data-testid="balanza-archivo-plu"[^>]*>/)
+const campoArchivo = (h: string) => h.match(/<input[^>]*data-testid="balanza-carpeta"[^>]*>/)
 
 describe('Local y equipos: balanza (ADR 0025)', () => {
-  it('el archivo de la balanza se edita y muestra el guardado', () => {
+  it('la carpeta de la balanza se edita y muestra la del archivo guardado', () => {
     const h = html('/mnt/balanza/plu.csv')
-    expect(h).toContain('Archivo donde se guarda')
+    expect(h).toContain('Carpeta donde se guarda')
     const campo = campoArchivo(h)
     expect(campo, h).not.toBeNull()
-    expect(campo![0]).toContain('value="/mnt/balanza/plu.csv"')
+    expect(campo![0]).toContain('value="/mnt/balanza"')
     expect(campo![0]).not.toMatch(/\s(disabled|readonly)(=|\s|>)/)
   })
 

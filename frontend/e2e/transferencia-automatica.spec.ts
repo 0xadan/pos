@@ -131,7 +131,7 @@ test('transferenciaAutomatica_CP06: una tarjeta a los 10 s y Confirmar cierra si
     await expect(tarjetas(page)).toHaveCount(1, { timeout: 30_000 })
     const t = tarjetas(page).first()
     await expect(t.getByTestId('transf-tarjeta-monto')).toHaveText('$13.000')
-    await expect(t.getByTestId('transf-tarjeta-hora')).toHaveText(/^\d{2}:\d{2}:\d{2}$/)
+    await expect(t.getByTestId('transf-tarjeta-hora')).toHaveText(/^\d{2}:\d{2}$/)
     await expect(t.getByTestId('transf-tarjeta-coelsa')).toHaveText(/^\S{6}$/)
     await expect(t.getByTestId('transf-tarjeta-operacion')).toHaveText(/^\d+$/)
     await expect(t).not.toContainText(/payer|pagador/i) // RN-03: solo si MP lo informa; nunca llega

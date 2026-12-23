@@ -3,13 +3,13 @@
   // «Editar» y «Cobrar»; abajo los avisos, cuánto debe, su límite, lo más viejo y el último pago, los movimientos con el
   // saldo corrido que calcula el backend, sus datos y «Dar de baja el cliente». «Cobrar» abre el cobro de cuenta de la caja.
   import { onMount } from 'svelte'
-  import type { Cliente, ClienteClientesApi, MovimientoCC, ResultadoCobroCC } from '../../lib/clientesApi'
+  import type { Cliente, ClienteClientesApi, MovimientoCC } from '../../lib/clientesApi'
   import { MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
   import { diaMes, fechaHoraCorta, mesAnio, textoDocumento, textoMovimiento } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { ErrorApi } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
-  import { normalizarTelefonoAR, urlWhatsAppPago } from '../../lib/whatsapp'
+  import { normalizarTelefonoAR } from '../../lib/whatsapp'
   import { turno } from '../../stores/turno.svelte'
   import Aviso from '../base/Aviso.svelte'
   import BloqueFicha from '../base/BloqueFicha.svelte'
@@ -48,17 +48,14 @@
   let editando = $state(false)
   let cobrando = $state(false)
   let avisoTurno = $state<string | null>(null)
-  let ultimoCobro = $state<ResultadoCobroCC | null>(null)
+  let ultimoPagoServidor = $state<{ montoCentavos: number; fechaHora: string } | null>(null)
 
   const plazoGeneralDias = $derived(cliente !== null && cliente.plazoDias === null ? cliente.plazoEfectivoDias : null)
   const turnoAbierto = $derived(turno.estado.carga === 'abierto')
   const sinTurno = $derived(turno.estado.carga === 'sin_turno')
   const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
   const conTelefono = $derived(cliente !== null && normalizarTelefonoAR(cliente.telefono) !== null)
-  const urlComprobante = $derived(
-    ultimoCobro ? urlWhatsAppPago(ultimoCobro.cliente.telefono, ultimoCobro.cliente.nombre, ultimoCobro.pago.montoCentavos, ultimoCobro.saldoActualCentavos) : null,
-  )
-  const ultimoPago = $derived(movimientos.find((m) => m.tipo === 'PAGO') ?? null)
+  const saldoInicial = $derived(movimientos.find((m) => m.tipo === 'SALDO_INICIAL')?.montoCentavos ?? 0)
   let visibles = $state(9)
   let enviando = $state(false)
   let confirmandoBaja = $state(false)
@@ -97,8 +94,8 @@
       },
       {
         rotulo: 'Último pago',
-        cifra: ultimoPago ? formatearPantalla(-ultimoPago.montoCentavos) : '—',
-        detalle: ultimoPago ? `el ${diaMes(ultimoPago.fechaHora)}` : 'todavía no pagó',
+        cifra: ultimoPagoServidor ? formatearPantalla(Math.abs(ultimoPagoServidor.montoCentavos)) : '—',
+        detalle: ultimoPagoServidor ? `el ${diaMes(ultimoPagoServidor.fechaHora)}` : 'todavía no pagó',
       },
     ]
   })
@@ -141,6 +138,7 @@
       const [r, c] = await Promise.all([clientesApi.listarMovimientos(id), clientesApi.obtener(id)])
       cliente = c
       movimientos = r.movimientos
+      ultimoPagoServidor = r.ultimoPago ?? null
       error = null
       noExiste = false
     } catch (e) {
@@ -169,8 +167,7 @@
   }
 
   // El modal sigue abierto con el resultado (T-PC6-15); «Cerrar» lo cierra. La cuenta se relee ya.
-  function alCobrar(r: ResultadoCobroCC): void {
-    ultimoCobro = r
+  function alCobrar(): void {
     void cargar()
     alCambiar()
   }
@@ -211,13 +208,12 @@
         {#if debe}
           <Boton class="h-8!" disabled={!conTelefono} title={conTelefono ? undefined : 'No tiene teléfono cargado'} data-testid="enviar-saldo" onclick={() => (enviando = true)}>WhatsApp</Boton>
         {/if}
-        <Boton class="h-8!" disabled={!fiadoHabilitado} data-testid="cliente-editar" onclick={() => (editando = true)}>Editar</Boton>
+        <Boton class="h-8!" data-testid="cliente-editar" onclick={() => (editando = true)}>Editar</Boton>
         {#if debe}
           <Boton
             variante="principal"
             icono="efectivo"
             class="h-8! {sinTurno ? 'border-dashed! border-borde-control! bg-fondo! text-tinta-suave!' : ''}"
-            disabled={!fiadoHabilitado}
             aria-disabled={sinTurno ? 'true' : undefined}
             aria-label="Cobrar {formatearPantalla(cliente.saldoCentavos)}"
             data-testid="cobrar-cuenta"
@@ -225,7 +221,7 @@
           >
         {/if}
       {:else if cliente}
-        <Boton variante="principal" class="h-8!" disabled={reactivando || !fiadoHabilitado} data-testid="cliente-reactivar" onclick={() => void reactivar()}>Reactivar</Boton>
+        <Boton variante="principal" class="h-8!" disabled={reactivando} data-testid="cliente-reactivar" onclick={() => void reactivar()}>Reactivar</Boton>
       {/if}
     </div>
 
@@ -233,28 +229,12 @@
       {#if error}
         <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} class="shrink-0" />
       {/if}
-      {#if ultimoCobro}
-        <Aviso
-          tipo="listo"
-          titulo="Cobro registrado: {formatearPantalla(ultimoCobro.pago.montoCentavos)}"
-          texto="Vuelto: {formatearPantalla(ultimoCobro.pago.vueltoCentavos)} · Nuevo saldo: {formatearPantalla(ultimoCobro.saldoActualCentavos)}"
-          onCerrar={() => (ultimoCobro = null)}
-          testid="aviso-cobro"
-          class="shrink-0"
-        >
-          {#snippet acciones()}
-            {#if urlComprobante !== null}
-              <Boton tamano="chico" href={urlComprobante} target="_blank">Enviar comprobante</Boton>
-            {/if}
-          {/snippet}
-        </Aviso>
-      {/if}
       {#if cliente && !cliente.activo}
         <Aviso
           tipo="apagado"
           titulo={cliente.deletedAt ? `Cliente dado de baja el ${diaMes(cliente.deletedAt)}.` : 'Cliente dado de baja.'}
           texto="No se le puede fiar. Sus movimientos se conservan."
-          accion={fiadoHabilitado ? { texto: 'Reactivar', onclick: () => void reactivar() } : undefined}
+          accion={{ texto: 'Reactivar', onclick: () => void reactivar() }}
           testid="aviso-de-baja"
           class="shrink-0"
         />
@@ -289,19 +269,19 @@
           <BloqueFicha titulo="Movimientos" class="min-w-0 flex-1">
             {#snippet acciones()}
               {#if movimientos.length > visibles}
-                <span class="font-medium">los últimos de {movimientos.length}</span>
+                <span class="text-detalle font-bold text-azul">los últimos de {movimientos.length}</span>
               {/if}
             {/snippet}
             <div role="table" aria-label="Movimientos" class="shrink-0 overflow-hidden rounded-control border border-linea text-control" data-testid="tabla-movimientos">
               <div role="row" class="sobre-azul flex h-6.5 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white">
-                <span role="columnheader" class="w-25 shrink-0">Fecha</span>
+                <span role="columnheader" class="w-25 shrink-0 max-[1535px]:w-19">Fecha</span>
                 <span role="columnheader" class="min-w-0 flex-1">Movimiento</span>
-                <span role="columnheader" class="w-22.5 shrink-0 text-right">Importe</span>
-                <span role="columnheader" class="w-22.5 shrink-0 text-right">Saldo</span>
+                <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Importe</span>
+                <span role="columnheader" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">Saldo</span>
               </div>
               {#each movimientos.slice(0, visibles) as m (m.id)}
                 <div role="row" class="flex h-9 items-center gap-2.5 border-b border-linea-renglon px-3" data-testid="movimiento-fila">
-                  <span role="cell" class="w-25 shrink-0 truncate">{fechaHoraCorta(m.fechaHora)}</span>
+                  <span role="cell" class="w-25 shrink-0 max-[1535px]:w-19 truncate">{fechaHoraCorta(m.fechaHora)}</span>
                   <span role="cell" class="min-w-0 flex-1 truncate">
                     {#if m.tipo === 'PAGO'}
                       <Estado tono="listo" texto={textoMovimiento(m)} class="max-w-full" />
@@ -311,8 +291,8 @@
                       {textoMovimiento(m)}
                     {/if}
                   </span>
-                  <b role="cell" class="w-22.5 shrink-0 text-right {m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
-                  <span role="cell" class="w-22.5 shrink-0 text-right">{m.saldoDespuesCentavos === undefined ? '' : formatearPantalla(m.saldoDespuesCentavos)}</span>
+                  <b role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17 {m.montoCentavos < 0 ? 'text-listo' : ''}">{m.montoCentavos < 0 ? '−' : '+'}{formatearPantalla(Math.abs(m.montoCentavos))}</b>
+                  <span role="cell" class="w-22.5 shrink-0 text-right max-[1535px]:w-17">{m.saldoDespuesCentavos === undefined ? '' : formatearPantalla(m.saldoDespuesCentavos)}</span>
                 </div>
               {:else}
                 <p class="m-0 px-3 py-3 text-tinta-suave" data-testid="movimientos-vacio">{cargando ? 'Cargando…' : 'Todavía no hay movimientos.'}</p>
@@ -323,7 +303,7 @@
             {/if}
           </BloqueFicha>
 
-          <div class="flex w-75 shrink-0 flex-col gap-2 max-[1279px]:w-full">
+          <div class="flex w-75 shrink-0 flex-col gap-2 max-[1535px]:w-56 max-[1279px]:w-full">
             <BloqueFicha titulo="Datos">
               <div class="rounded-control border border-linea text-control" data-testid="datos-cliente">
                 {#each ficha as [rotulo, valor] (rotulo)}
@@ -337,7 +317,7 @@
             <span class="flex-1"></span>
             {#if cliente.activo}
               <div class="flex justify-end border-t border-linea pt-2">
-                <Boton variante="peligro" class="h-8!" disabled={!fiadoHabilitado} data-testid="cliente-dar-de-baja" onclick={pedirBaja}>Dar de baja el cliente</Boton>
+                <Boton variante="peligro" class="h-8!" data-testid="cliente-dar-de-baja" onclick={pedirBaja}>Dar de baja el cliente</Boton>
               </div>
             {/if}
           </div>
@@ -352,6 +332,8 @@
     {cliente}
     {clientesApi}
     {plazoGeneralDias}
+    {fiadoHabilitado}
+    saldoInicialCentavos={saldoInicial}
     alGuardar={() => {
       editando = false
       void cargar()
@@ -375,7 +357,7 @@
 {/if}
 {#if sinBaja && cliente}
   <Ventana titulo="No se puede dar de baja" onCerrar={() => (sinBaja = false)} testid="modal-sin-baja">
-    <Aviso tipo="error" rol="alert" titulo="{cliente.nombre} {cliente.saldoCentavos > 0 ? 'debe' : 'tiene a favor'} {formatearPantalla(Math.abs(cliente.saldoCentavos))}." texto="Cobrale o ajustá la cuenta antes de darlo de baja." />
+    <Aviso tipo="error" rol="alert" titulo="{cliente.nombre} {cliente.saldoCentavos > 0 ? 'debe' : 'tiene a favor'} {formatearPantalla(Math.abs(cliente.saldoCentavos))}." texto="Cobrale o ajustá la cuenta antes de darla de baja." />
     <p class="m-0 text-control text-tinta-suave">Con saldo a favor tampoco: primero hay que devolvérselo.</p>
     {#snippet pie()}
       <Boton variante="principal" data-foco-inicial onclick={() => (sinBaja = false)}>Volver</Boton>

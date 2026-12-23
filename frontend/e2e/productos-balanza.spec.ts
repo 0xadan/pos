@@ -8,8 +8,8 @@
 // Contrato de pantalla que asume la spec:
 //   - Productos (#/productos): pestaña «Balanza e importar»: «Exportar ahora» es un botón
 //     (role="menuitem") del menú «Más» de la cabecera. Resultado bajo la cabecera, en
-//     data-testid="exportar-plu-resultado" (avisos role="status"): «Listo: se exportaron N pesables a
-//     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
+//     data-testid="exportar-plu-resultado" (avisos role="status"): «Se exportaron N productos. Archivo:
+//     <ruta>/plu.csv.» o «La balanza ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
 //     deshabilitado: una sola llamada a POST /api/balanza/plu/exportar.
 //     Una falla se muestra con role="alert" (cubierta en cmd/server/balanza_test.go y los Vitest).
 //   - Configuración (#/configuracion): «Local y equipos», panel «Balanza», campo «Archivo donde se guarda»
@@ -78,7 +78,7 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
   await boton.click()
   await expect(boton).toBeDisabled()
   soltar()
-  await expect(resultado).toContainText(/Listo: se exportó 1 pesable a .*plu\.csv\.|Listo: se exportaron \d+ pesables a .*plu\.csv\./)
+  await expect(resultado).toContainText(/(Se exportó 1 producto\.|Se exportaron \d+ productos\.).*plu\.csv/)
   expect(llamadas).toBe(1)
   expect(leerPLU()).toContain('PLU;NOMBRE;PRECIO_KG;TIPO\r\n')
   expect(leerPLU()).toContain('101;Jamón Cocido;12000,00;PESABLE\r\n')
@@ -86,14 +86,14 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 
   // Segundo clic: nada cambió.
   await boton.click()
-  await expect(resultado).toContainText('El archivo ya estaba al día.')
+  await expect(resultado).toContainText('La balanza ya estaba al día.')
 
   // Cambia el precio por kilo: el archivo se regenera solo, sin tocar el botón (RF-40, 10.4).
   const mod = await page.request.put(`/api/productos/${id}`, { headers: { Origin: ORIGEN }, data: cuerpoJamon(cat.id, 1_500_000) })
   expect(mod.status()).toBe(200)
   await expect.poll(leerPLU, { timeout: 15_000 }).toContain('101;Jamón Cocido;15000,00;PESABLE')
   await boton.click()
-  await expect(resultado).toContainText('El archivo ya estaba al día.')
+  await expect(resultado).toContainText('La balanza ya estaba al día.')
 
   await page.unroute('**/api/balanza/plu/exportar')
   await darDeBajaPLU(page, 101)
@@ -104,7 +104,7 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
   const otroArchivo = join(otraCarpeta, 'plu.csv')
   // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN).
   const region = page.getByRole('region', { name: 'Local y equipos', exact: true })
-  const campo = region.getByTestId('balanza-archivo-plu')
+  const campo = region.getByTestId('balanza-carpeta')
   async function abrirCampo(): Promise<void> {
     await page.goto('/#/configuracion/balanza')
     await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
@@ -124,7 +124,7 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
   await abrirEmparejada(page)
   await abrirCampo()
   try {
-    await guardarConPin(otroArchivo)
+    await guardarConPin(otraCarpeta)
     const r = await page.request.post('/api/balanza/plu/exportar', { headers: { Origin: ORIGEN } })
     expect(r.status()).toBe(200)
     expect(((await r.json()) as { archivo: string }).archivo).toBe(otroArchivo)

@@ -3,7 +3,7 @@
   // L-Vacio-y-fiado-apagado): pestañas Clientes · Deudores; en Clientes, las tarjetas del Dueño, la lista (buscador y
   // «Todos · Con deuda · De baja») y la ficha del cliente abierto (#/clientes/<id>).
   import { onMount } from 'svelte'
-  import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
+  import type { Cliente, ClienteClientesApi, FiltroDeudores } from '../../lib/clientesApi'
   import { estadoFilaCliente, resumenClientes } from '../../lib/clientesVista'
   import { hrefGestion } from '../../lib/gestion'
   import { ordenarDeudoresPrimero } from '../../lib/iniciales'
@@ -46,6 +46,9 @@
   let cargando = $state(true)
   let error = $state<string | null>(null)
   let modal = $state(false)
+  let filtroDeudores = $state<FiltroDeudores>('todos')
+  let imprimiendo = $state(false)
+  let impreso = $state(false)
   let consulta = 0
   let consultaResumen = 0
 
@@ -98,6 +101,21 @@
     void cargar()
   }
 
+  async function imprimirLista(): Promise<void> {
+    if (imprimiendo) return
+    imprimiendo = true
+    impreso = false
+    try {
+      await clientesApi.imprimirDeudores(filtroDeudores)
+      impreso = true
+      error = null
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      imprimiendo = false
+    }
+  }
+
   function recargar(): void {
     void cargar()
     void cargarResumen()
@@ -121,8 +139,10 @@
     />
   {/snippet}
   {#snippet acciones()}
-    {#if !enDeudores}
-      <Boton tamano="encabezado" icono="mas" disabled={!fiadoHabilitado} data-testid="nuevo-cliente" onclick={() => (modal = true)}>Cliente nuevo</Boton>
+    {#if enDeudores}
+      <Boton tamano="encabezado" icono="impresora" disabled={imprimiendo} data-testid="imprimir-deudores" onclick={() => void imprimirLista()}>Imprimir la lista</Boton>
+    {:else}
+      <Boton tamano="encabezado" icono="mas" data-testid="nuevo-cliente" onclick={() => (modal = true)}>Cliente nuevo</Boton>
     {/if}
   {/snippet}
 </EncabezadoPantalla>
@@ -131,7 +151,7 @@
   <Aviso
     tipo="apagado"
     titulo="El fiado está apagado."
-    texto="No se puede fiar ni cargar o cambiar clientes. Para volver a hacerlo, prendelo en Configuración."
+    texto="Los clientes se pueden cargar igual, para facturarles. Para fiar, prendelo en Configuración."
     accion={esDueno ? { texto: 'Ir a Configuración', href: hrefGestion('configuracion', 'fiado'), testid: 'ir-configuracion-fiado' } : undefined}
     testid="aviso-fiado-apagado"
     class="shrink-0"
@@ -141,8 +161,12 @@
   <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} class="shrink-0" />
 {/if}
 
+{#if impreso && enDeudores}
+  <Aviso tipo="listo" titulo="Lista impresa." rol="status" onCerrar={() => (impreso = false)} class="shrink-0" testid="deudores-impresos" />
+{/if}
+
 {#if enDeudores}
-  <DeudoresPanel {clientesApi} {comercio} />
+  <DeudoresPanel {clientesApi} {comercio} bind:filtro={filtroDeudores} />
 {:else}
   {#if esDueno && activos.length > 0}
     <ResumenClientesPanel {activos} />
@@ -187,9 +211,9 @@
             {/each}
           </Lista>
         {:else}
-          <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center border-0!">
+          <EstadoVacio titulo={textoVacio} texto={sinClientes ? 'Los clientes sirven para anotar el fiado y para facturar con sus datos.' : undefined} icono={sinClientes ? 'usuario' : undefined} testid="clientes-vacio-lista" class="h-full justify-center border-0! [&>span]:max-w-95">
             {#snippet accion()}
-              {#if sinClientes && fiadoHabilitado}
+              {#if sinClientes}
                 <Boton variante="principal" icono="mas" onclick={() => (modal = true)}>Cliente nuevo</Boton>
               {/if}
             {/snippet}
@@ -204,7 +228,7 @@
       {/key}
     {:else}
       <Panel etiqueta="Ficha del cliente" class="flex-1" claseCuerpo="flex flex-col" testid="resumen-clientes-panel">
-        <EstadoVacio titulo="Elegí un cliente de la lista" texto="Acá vas a ver cuánto debe, sus movimientos y el botón para cobrarle." icono="usuario" class="h-full justify-center border-0!" />
+        <EstadoVacio titulo="Elegí un cliente de la lista" texto="Acá vas a ver cuánto debe, sus movimientos y el botón para cobrarle." icono="usuario" class="h-full justify-center border-0! [&>span]:max-w-95" />
       </Panel>
     {/if}
   </div>
@@ -214,6 +238,7 @@
   <ModalCliente
     cliente={null}
     {clientesApi}
+    {fiadoHabilitado}
     alGuardar={() => {
       modal = false
       recargar()

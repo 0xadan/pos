@@ -1,11 +1,14 @@
 // Pantalla «Hoy» del Dueño (lienzo 64be, GestInicio): textos y cuentas de lo que se muestra, sin DOM ni red. Los importes
 // vienen calculados del backend (informes, rentabilidad); acá solo se suman medios y se les da formato.
 import { pasoBarra } from './barras'
-import { formatearCantidadEntera } from './dinero'
+import { formatearCantidadEntera, formatearPantalla } from './dinero'
+import { numeroDeVenta } from './pendientes'
 import { montoAbreviado } from './informeVentasVista'
 import { restarDias } from './periodo'
 import { hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
+import type { Aviso } from './saludApi'
+import { partirAviso, type AvisoPartido } from './saludVista'
 import type { InformeVentas } from './informesApi'
 import type { ProductoRentabilidad } from './rentabilidadApi'
 import type { ItemReposicion, Reposicion } from './reposicionApi'
@@ -77,7 +80,9 @@ export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaR
     ...r.sinProveedor.map((i) => ({ i, proveedor: 'Sin proveedor' })),
   ]
   const orden = (x: { i: ItemReposicion }): number => (x.i.stockMilesimas == null ? Number.MAX_SAFE_INTEGER : x.i.stockMilesimas)
-  todos.sort((a, b) => orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
+  // Primero lo que ya está en el aviso de stock bajo.
+  const bajo = (x: { i: ItemReposicion }): boolean => x.i.stockMilesimas != null && x.i.stockAvisoMilesimas != null && x.i.stockMilesimas <= x.i.stockAvisoMilesimas
+  todos.sort((a, b) => Number(bajo(b)) - Number(bajo(a)) || orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
   const mayor = [...r.grupos].sort((a, b) => b.items.length - a.items.length)[0]
   return {
     total: todos.length,
@@ -88,7 +93,7 @@ export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaR
       nombre: i.nombre,
       proveedor,
       texto: textoQuedan(i),
-      cantidad: i.stockMilesimas == null ? '—' : textoCantidad(i.stockMilesimas, i.tipo),
+      cantidad: i.stockMilesimas == null ? '—' : `${textoCantidad(i.stockMilesimas, i.tipo)}${i.tipo === 'PESABLE' ? '' : ' u.'}`,
       bajo: i.stockMilesimas != null && i.stockAvisoMilesimas != null && i.stockMilesimas <= i.stockAvisoMilesimas,
     })),
   }
@@ -177,11 +182,53 @@ export interface AccionAviso {
 }
 
 /** Adónde lleva cada aviso de «Hoy»; los que no tienen pantalla propia (disco lleno) van sin botón. */
-export function accionDeAviso(codigo: string): AccionAviso | null {
+export function accionDeAviso(codigo: string, datos: Record<string, unknown> = {}): AccionAviso | null {
   if (codigo.startsWith('PAGO_PROVEEDOR')) return { rotulo: 'Ir a Pagos', href: hrefGestion('compras', 'reposicion', 'agenda') }
-  if (codigo === 'PENDIENTE_CAE') return { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') }
+  if (codigo === 'PENDIENTE_CAE' || codigo === 'FACTURA_RECHAZADA') return { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') }
   if (codigo.startsWith('BACKUP_')) return { rotulo: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
-  if (codigo === 'CERTIFICADO_VENCIDO') return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
-  if (codigo === 'CERTIFICADO_POR_VENCER') return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
+  if (codigo === 'CERTIFICADO_VENCIDO' || codigo === 'CERTIFICADO_POR_VENCER' || codigo === 'TOPE_ANUAL_ALTO') {
+    return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
+  }
+  if (codigo === 'DEUDA_VENCIDA') return { rotulo: 'Ir a Deudores', href: hrefGestion('clientes', 'deudores') }
+  if (codigo === 'PRIMER_USO_PENDIENTE') {
+    if (datos.paso === 'local') return { rotulo: 'Ir a Comercio', href: hrefSeccionConfiguracion('comercio') }
+    if (datos.paso === 'cobros') return { rotulo: 'Ir a Cuentas de cobro', href: hrefSeccionConfiguracion('cuentas-de-cobro') }
+    if (datos.paso === 'usuarios') return { rotulo: 'Ir a Usuarios', href: hrefSeccionConfiguracion('usuarios') }
+    if (datos.paso === 'productos') return { rotulo: 'Ir a Productos', href: hrefGestion('productos') }
+  }
   return null
+}
+
+/** En «Hoy» esto es para tener en cuenta; lo demás se resuelve. */
+const PARA_TENER_EN_CUENTA = new Set(['TOPE_ANUAL_ALTO', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO', 'PRIMER_USO_PENDIENTE'])
+
+/** El detalle de «Hoy», cuando es distinto del de la lista de avisos. */
+const DETALLE_HOY: Record<string, string> = {
+  TOPE_ANUAL_ALTO: 'Conviene cobrar con otra cuenta.',
+  DEUDA_VENCIDA: 'Avisales por WhatsApp.',
+  BACKUP_NO_SUBIDO: 'Revisá la conexión.',
+  IMPRESORA_SIN_RESPUESTA: 'Revisá el cable y que esté prendida.',
+}
+
+/** «Venta 1.281 · $15.300.» de cada factura rechazada que manda el aviso. */
+function detalleRechazadas(datos: Record<string, unknown>): string {
+  const facturas = Array.isArray(datos.facturas) ? datos.facturas : []
+  return facturas
+    .map((f: { numero_ticket?: unknown; monto_centavos?: unknown }) => {
+      if (!Number.isInteger(f?.monto_centavos)) return ''
+      const venta = Number.isInteger(f.numero_ticket) ? `Venta ${numeroDeVenta(f.numero_ticket as number)} · ` : ''
+      return `${venta}${formatearPantalla(f.monto_centavos as number)}.`
+    })
+    .filter(Boolean)
+    .join(' ')
+}
+
+export function partirAvisoHoy(a: Aviso): AvisoPartido {
+  const p = partirAviso(a)
+  const enCuenta = PARA_TENER_EN_CUENTA.has(a.codigo)
+  return {
+    ...p,
+    detalle: a.codigo === 'FACTURA_RECHAZADA' ? detalleRechazadas(a.datos) : (DETALLE_HOY[a.codigo] ?? p.detalle),
+    grupo: enCuenta ? 'tener-en-cuenta' : p.grupo,
+  }
 }

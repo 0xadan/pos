@@ -51,6 +51,40 @@ export interface Oferta {
   evaluacion: EvaluacionOferta
   createdAt: string
   updatedAt: string
+  /** Días que rige (1 = lunes); vacío = todos. */
+  diasSemana?: number[]
+  /** Solo en la lista: unidades (milésimas) o gramos vendidos con la oferta. */
+  vendidoMilesimas?: number
+  /** Ofertas activas con algún producto en común en esas fechas. */
+  sePisaCon?: SePisa[]
+  /** Solo en el detalle. */
+  ritmo?: Ritmo
+}
+
+export interface SePisa {
+  ofertaId: number
+  titulo: string
+  vigenciaDesde: string
+  vigenciaHasta: string
+}
+
+/** Milésimas por día del producto principal; `necesitaPorDia` es null si no venía vendiendo o la oferta no deja margen. */
+export interface Ritmo {
+  vendiaPorDia: number
+  necesitaPorDia: number | null
+}
+
+export interface Simulacion {
+  evaluacion: EvaluacionOferta
+  ritmo: Ritmo | null
+  sePisaCon: SePisa[]
+}
+
+export interface ListaConGanancia {
+  ofertas: Oferta[]
+  /** Del mes en curso; null si el backend no lo manda. */
+  gananciaMesCentavos: number | null
+  gananciaMesEstimada: boolean
 }
 
 export interface AlertaOferta {
@@ -64,6 +98,7 @@ export type CuerpoOferta = Record<string, unknown>
 
 export interface ClienteOfertasApi {
   listar(estado?: string): Promise<Oferta[]>
+  listarConGanancia(): Promise<ListaConGanancia>
   obtener(id: number): Promise<Oferta>
   crear(cuerpo: CuerpoOferta): Promise<Oferta>
   modificar(id: number, cuerpo: CuerpoOferta): Promise<Oferta>
@@ -71,6 +106,8 @@ export interface ClienteOfertasApi {
   activar(id: number, forzar?: { pin: string }): Promise<Oferta>
   finalizar(id: number): Promise<Oferta>
   simular(cuerpo: CuerpoOferta): Promise<EvaluacionOferta>
+  /** Como `simular`, con el ritmo de venta y con qué ofertas se pisa. */
+  simularCompleto(cuerpo: CuerpoOferta): Promise<Simulacion>
   alertas(): Promise<AlertaOferta[]>
   /** H2: ventas que usaron la oferta (GET /api/ofertas/{id}/resultado). */
   ventasAsociadas(id: number): Promise<number>
@@ -137,6 +174,17 @@ function mapearItem(v: unknown): ItemOferta {
   return { productoId: entero(o.producto_id), nombre: texto(o.nombre), tipoProducto: tipo, cantidadMilesimas: entero(o.cantidad_milesimas), rol }
 }
 
+function mapearSePisa(v: unknown): SePisa {
+  const o = obj(v)
+  return { ofertaId: entero(o.oferta_id), titulo: texto(o.titulo), vigenciaDesde: texto(o.vigencia_desde), vigenciaHasta: texto(o.vigencia_hasta) }
+}
+
+function mapearRitmo(v: unknown): Ritmo | null {
+  if (v === null || v === undefined) return null
+  const o = obj(v)
+  return { vendiaPorDia: entero(o.vendia_por_dia_milesimas), necesitaPorDia: enteroONulo(o.necesita_por_dia_milesimas) }
+}
+
 export function mapearOferta(v: unknown): Oferta {
   const o = obj(v)
   const tipo = texto(o.tipo)
@@ -162,11 +210,28 @@ export function mapearOferta(v: unknown): Oferta {
     evaluacion: mapearEvaluacion(o.evaluacion),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(Array.isArray(o.dias_semana) && o.dias_semana.length > 0 ? { diasSemana: o.dias_semana.map(entero) } : {}),
+    ...(o.vendido_milesimas === undefined ? {} : { vendidoMilesimas: entero(o.vendido_milesimas) }),
+    ...(Array.isArray(o.se_pisa_con) && o.se_pisa_con.length > 0 ? { sePisaCon: o.se_pisa_con.map(mapearSePisa) } : {}),
+    ...(o.ritmo === undefined || o.ritmo === null ? {} : { ritmo: mapearRitmo(o.ritmo)! }),
   }
 }
 
 export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
+  async function simularCompleto(cuerpo: CuerpoOferta): Promise<Simulacion> {
+    const r = obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo))
+    return { evaluacion: mapearEvaluacion(r.evaluacion), ritmo: mapearRitmo(r.ritmo), sePisaCon: lista(r.se_pisa_con ?? []).map(mapearSePisa) }
+  }
   return {
+    simularCompleto,
+    async listarConGanancia() {
+      const r = obj(await api.pedir<unknown>('GET', '/api/ofertas'))
+      return {
+        ofertas: lista(r.ofertas ?? []).map(mapearOferta),
+        gananciaMesCentavos: enteroONulo(r.ganancia_mes_centavos),
+        gananciaMesEstimada: r.ganancia_mes_tipo === 'estimada',
+      }
+    },
     async listar(estado) {
       const q = estado === undefined ? '' : `?estado=${encodeURIComponent(estado)}`
       const r = obj(await api.pedir<unknown>('GET', `/api/ofertas${q}`))
@@ -189,7 +254,7 @@ export function crearClienteOfertasApi(api: Api): ClienteOfertasApi {
       return mapearOferta(obj(await api.pedir<unknown>('POST', `/api/ofertas/${id}/finalizar`, {})).oferta)
     },
     async simular(cuerpo) {
-      return mapearEvaluacion(obj(await api.pedir<unknown>('POST', '/api/ofertas/simular', cuerpo)).evaluacion)
+      return (await simularCompleto(cuerpo)).evaluacion
     },
     async alertas() {
       const r = obj(await api.pedir<unknown>('GET', '/api/ofertas/alertas'))

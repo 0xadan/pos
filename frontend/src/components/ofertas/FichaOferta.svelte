@@ -13,22 +13,23 @@
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
-  import type { EvaluacionOferta, Oferta, TipoOferta } from '../../lib/ofertasApi'
+  import type { EvaluacionOferta, Oferta, Ritmo, SePisa, TipoOferta } from '../../lib/ofertasApi'
   import {
     camposInvalidos,
     cuerpoForzado,
     cuerpoOferta,
     estadoVisible,
-    ATAJOS_CUANDO,
     formDesdeOferta,
     formNuevo,
-    hastaDeAtajo,
     forzadoBajoPiso,
     forzadoEditar,
     forzadoInicial,
     hoyBA,
     listoParaSimular,
     modoFicha,
+    nombreDias,
+    OPCIONES_DIAS,
+    textoFechas,
     TEXTO_TIPO,
     type FormOferta,
     type ItemForm,
@@ -36,7 +37,7 @@
   import { fichaSinVerificar } from '../../lib/resultadoOferta'
   import { crearClienteProductos, type Producto } from '../../lib/productosApi'
   import { MARGEN_SUGERIDO_MAX_PB, MENSAJE_MARGEN_INVALIDO, parsearMargenPb } from '../../lib/formProducto'
-  import { aplicarPrecioTotal, estadoMargen, precioDelForm, textoMargenDelForm, type DatosCosto } from '../../lib/margenOferta'
+  import { aplicarPrecioTotal, estadoMargen, textoMargenDelForm, type DatosCosto } from '../../lib/margenOferta'
   import { ESPERA_CALCULO_MS } from '../../lib/precioProducto'
   import { clienteOfertas, ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { irA } from '../../stores/ruta.svelte'
@@ -51,6 +52,7 @@
   import FilaBotones from '../base/FilaBotones.svelte'
   import Icono from '../base/Icono.svelte'
   import Panel from '../base/Panel.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import CampoOferta from './CampoOferta.svelte'
   import PanelResultado, { type EstadoPanel } from './PanelResultado.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
@@ -88,6 +90,8 @@
   let resSeq = 0
   let info = $state<Record<number, InfoProducto>>({})
   let evaluacion = $state.raw<EvaluacionOferta | null>(null)
+  let ritmo = $state.raw<Ritmo | null>(null)
+  let sePisa = $state.raw<SePisa[]>([])
   let enVuelo = $state(false)
   let errorGuardar = $state<string | null>(null)
   let ok = $state(false)
@@ -144,7 +148,7 @@
   // --- Apertura ---
   function precioTexto(p: Producto): string {
     if (p.tipo === 'PESABLE' && p.precioKgCentavos !== null) return `${formatearPantalla(p.precioKgCentavos)}/kg`
-    if (p.precioVentaCentavos !== null) return `${formatearPantalla(p.precioVentaCentavos)} c/u`
+    if (p.precioVentaCentavos !== null) return formatearPantalla(p.precioVentaCentavos)
     return ''
   }
 
@@ -181,6 +185,8 @@
     altaIncierta = false
     puestoComo = ''
     evaluacion = null
+    ritmo = null
+    sePisa = []
     info = {}
     modoDescuentoElegido = null
     margenTexto = ''
@@ -230,6 +236,8 @@
       jsonAlGuardar = JSON.stringify(cuerpoOferta(form))
       fijarBase()
       evaluacion = o.evaluacion
+      ritmo = o.ritmo ?? null
+      sePisa = o.sePisaCon ?? []
       void cargarInfo(o)
       cargando = false
       ventasVerificadas = o.estado !== 'ACTIVA'
@@ -281,9 +289,13 @@
       return
     }
     const t = setTimeout(() => {
-      clienteOfertas.simular(cuerpo).then(
-        (ev) => {
-          if (mia === simSeq) evaluacion = ev
+      const propia = typeof idActual === 'number' ? { oferta_id: idActual } : {}
+      clienteOfertas.simularCompleto({ ...cuerpo, ...propia }).then(
+        (s) => {
+          if (mia !== simSeq) return
+          evaluacion = s.evaluacion
+          ritmo = s.ritmo
+          sePisa = s.sePisaCon
         },
         () => {
           if (mia === simSeq) evaluacion = null
@@ -323,13 +335,6 @@
     }
     return 'Precio de la oferta'
   })
-  /** Precio total de la oferta que dice el formulario (en una venta cruzada, los productos juntos). */
-  const totalForm = $derived(estadoM.ok ? precioDelForm(form, estadoM.resumen, modoDescuento) : null)
-  const gananciaForm = $derived(estadoM.ok && totalForm !== null ? totalForm - estadoM.resumen.costoTotal : null)
-  const rebajadoCruzada = $derived(estadoM.ok && form.tipo === 'CRUZADA' && totalForm !== null ? totalForm - estadoM.resumen.normalDisparadores : null)
-  const complemento = $derived(form.items.find((i) => i.rol === 'COMPLEMENTO'))
-  const porVenta = $derived(form.tipo === 'CRUZADA' ? 'por la venta completa' : form.tipo === 'COMBO' ? 'por combo' : form.tipo === 'CANTIDAD' ? 'por lote' : 'por unidad')
-
   $effect(() => {
     const e = estadoM
     const ultimo = ultimoTocado
@@ -411,6 +416,12 @@
     form.items = form.items.filter((_, k) => k !== i)
   }
 
+  const diasElegidos = $derived((form.diasSemana ?? []).join(','))
+  const opcionesDias = $derived(OPCIONES_DIAS.some((o) => o.id === diasElegidos) ? OPCIONES_DIAS : [...OPCIONES_DIAS, { id: diasElegidos, nombre: nombreDias(form.diasSemana ?? []) }])
+  function elegirDias(v: string): void {
+    form.diasSemana = v === '' ? undefined : v.split(',').map(Number)
+  }
+
   // --- Guardado ---
   function aplicar(o: Oferta): void {
     const eraBorrador = oferta?.estado === 'BORRADOR'
@@ -425,6 +436,7 @@
     jsonAlGuardar = JSON.stringify(cuerpoOferta(form))
     fijarBase()
     evaluacion = o.evaluacion
+    if (o.sePisaCon) sePisa = o.sePisaCon
     ok = true
     errorGuardar = null
     forzado = forzadoInicial()
@@ -654,12 +666,6 @@
     </p>
     {#if notaMargen !== null}<p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
     {#if avisoMargen !== null}<p class="m-0 text-detalle font-semibold text-atencion" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}
-    {#if margenActivo && gananciaForm !== null && avisoMargen === null}
-      <p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-resumen">
-        {#if estadoM.ok}<span data-testid="oferta-costo-total">Costo total <b class="num text-tinta">{formatearPantalla(estadoM.resumen.costoTotal)}</b> · Normal <b class="num text-tinta">{formatearPantalla(estadoM.resumen.normalTotal)}</b></span> · {/if}
-        {#if rebajadoCruzada !== null && rebajadoCruzada > 0 && complemento !== undefined && estadoM.ok}{info[complemento.productoId]?.nombre ?? 'El complemento'} a <b class="num text-tinta">{formatearPantalla(rebajadoCruzada)}</b> (antes {formatearPantalla(estadoM.resumen.normalComplemento)}) · {/if}Ganás <b class="num text-tinta">{formatearPantalla(gananciaForm)}</b> {porVenta}{#if ultimoTocado === 'margen'} · El precio calculado se redondea hacia arriba.{/if}
-      </p>
-    {/if}
   {/if}
 {/snippet}
 
@@ -712,12 +718,15 @@
           accion={esDueno && oferta?.estado === 'ACTIVA' ? { texto: 'Imprimir cartel', onclick: () => oferta !== null && pedirCartelesDeOfertas([oferta.id]), testid: 'oferta-imprimir-cartel' } : undefined}
         />
       {/if}
-      {#if nota !== null}<Aviso tipo="info" texto={nota} testid="oferta-nota" />{/if}
+      {#if modo === 'con-ventas'}
+        <Aviso tipo="info" titulo="Esta oferta ya tuvo ventas." texto="Solo se puede cambiar el título y la fecha de fin." testid="oferta-nota" />
+      {:else if nota !== null}<Aviso tipo="info" texto={nota} testid="oferta-nota" />{/if}
 
       <CampoOferta rotulo="Título" inputmode="text" testid="oferta-titulo" bind:valor={form.titulo} disabled={soloLectura || sinVerificar} />
 
       {#if modo === 'con-ventas'}
-        <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5">
+        <!-- Como en el lienzo: los controles se ven como siempre; el recuadro dice que no se pueden cambiar. -->
+        <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5 [&_[role=radio]:disabled]:opacity-100 [&_input:disabled]:bg-superficie! [&_input:disabled]:text-tinta [&_span:has(>input:disabled)]:bg-superficie">
           <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
           {@render tipoYProductos()}
         </div>
@@ -742,23 +751,13 @@
       {/if}
 
       <h3 class={SECCION}>Cuándo</h3>
-      <div class="flex shrink-0 flex-wrap gap-2.5">
+      <div class="flex shrink-0 flex-wrap items-start gap-2.5">
         <CampoOferta class="min-w-36 flex-1" rotulo="Desde" type="date" testid="oferta-desde" bind:valor={form.desde} disabled={congelado} />
         <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" bind:valor={form.hasta} disabled={soloLectura || sinVerificar} />
+        <ListaElegir class="min-w-36 flex-1" rotulo="Días" data-testid="oferta-dias" value={diasElegidos} opciones={opcionesDias} disabled={congelado} onchange={elegirDias} />
       </div>
-      {#if !soloLectura && !sinVerificar}
-        <div class="flex shrink-0 flex-wrap gap-1.5" role="group" aria-label="Hasta cuándo" data-testid="oferta-atajos">
-          {#each ATAJOS_CUANDO as a (a.id)}
-            {@const hasta = hastaDeAtajo(a.id, hoyBA(ahora))}
-            <button
-              type="button"
-              aria-pressed={form.hasta === hasta}
-              data-testid="oferta-atajo-{a.id}"
-              class="h-6.5 cursor-pointer rounded-full border px-2.5 text-detalle font-semibold {form.hasta === hasta ? 'border-azul bg-azul text-white' : 'border-borde-control bg-superficie text-tinta'}"
-              onclick={() => (form.hasta = hasta)}>{a.nombre}</button
-            >
-          {/each}
-        </div>
+      {#if sePisa.length > 0 && modo !== 'terminada'}
+        <Aviso tipo="atencion" testid="oferta-se-pisa" titulo="Se pisa con {sePisa.map((p) => `«${p.titulo}» del ${textoFechas(p)}`).join(' y ')}." texto="En la caja se aplica la que más le conviene al cliente." />
       {/if}
 
       {#if activa}
@@ -770,9 +769,9 @@
     </Panel>
 
     <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
-      <Simulador {evaluacion} tipo={form.tipo} />
+      <Simulador {evaluacion} tipo={form.tipo} {ritmo} pesable={form.items[0]?.tipoProducto === 'PESABLE'} vendePorDia={resultado.tipo === 'listo' && resultado.resultado.ventasAsociadas > 0 ? (resultado.resultado.vendidasPorDia ?? null) : null} />
       {#if oferta !== null && oferta.estado !== 'BORRADOR'}
-        <PanelResultado estado={resultado} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
+        <PanelResultado estado={resultado} necesitaPorDia={ritmo?.necesitaPorDia ?? null} pesable={form.items[0]?.tipoProducto === 'PESABLE'} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
       {/if}
     </div>
   </div>

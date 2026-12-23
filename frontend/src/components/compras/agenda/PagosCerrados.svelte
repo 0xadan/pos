@@ -1,7 +1,7 @@
 <script lang="ts">
   // Historial de pagos cerrados (RF-43; «Ver todos los pagos» de Q-Pagos). Filtro «Todos», «Pagados» y «Anulados» y un
-  // proveedor. «Todos» son dos consultas unidas (el backend filtra un estado). La columna «Usuario» es quien anotó el
-  // pago: el contrato no trae el nombre de quien lo cerró. Un pagado se puede deshacer (propuesta 0078).
+  // proveedor. «Todos» son dos consultas unidas (el backend filtra un estado). La columna «Cerró» es quien lo marcó o
+  // anuló. Un pagado se puede deshacer (propuesta 0078).
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import type { ClienteAgenda, PagoPendiente } from '../../../lib/agendaApi'
@@ -42,7 +42,7 @@
     { id: 'concepto', titulo: 'Concepto' },
     { id: 'monto', titulo: 'Importe', ancho: 100, derecha: true },
     { id: 'estado', titulo: 'Estado', ancho: 90 },
-    { id: 'usuario', titulo: 'Usuario', ancho: 90 },
+    { id: 'usuario', titulo: 'Cerró', ancho: 90 },
     { id: 'accion', titulo: 'Acciones', ancho: 90, tituloOculto: true, derecha: true },
   ]
 
@@ -141,7 +141,7 @@
         {:else if c.id === 'monto'}<b>{formatearPantalla(p.montoCentavos)}</b>
         {:else if c.id === 'estado'}
           {#if p.estado === 'PAGADO'}<Estado tono="listo" texto="Pagado" />{:else}<Estado tono="apagado" texto="Anulado" />{/if}
-        {:else if c.id === 'usuario'}{p.usuarioNombre}
+        {:else if c.id === 'usuario'}{p.cerradoPorNombre ?? '—'}
         {:else if p.estado === 'PAGADO'}
           <Boton tamano="renglon" data-testid="cerrado-deshacer" aria-label="Deshacer el pago de {p.concepto}" onclick={() => { errorConfirmar = null; confirmando = p }}>Deshacer</Boton>
         {/if}

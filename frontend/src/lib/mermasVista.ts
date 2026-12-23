@@ -37,7 +37,8 @@ export function textoTipo(t: TipoMerma): string {
 
 /** «3» por unidad (la API manda unidades × 1000); «0,350 kg» en pesables. */
 export function textoCantidad(cantidadMilesimas: number, pesable: boolean): string {
-  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKg(cantidadMilesimas)
+  // Como en la lámina, sin ceros de más: «3,2 kg», «2 kg».
+  if (pesable || cantidadMilesimas % 1000 !== 0) return formatearKg(cantidadMilesimas).replace(/,?0+ kg$/, ' kg')
   return `${cantidadMilesimas / 1000} u.`
 }
 
@@ -51,7 +52,9 @@ export interface TarjetaMermas {
 
 /** Las dos tarjetas; «—» mientras carga, con error o sin período válido (`r` nulo). `mes`: nombre si el período es un mes. */
 export function tarjetasMermas(r: ResumenMermas | null, mes: string | null = null): TarjetaMermas[] {
-  const imp = (c: number | undefined) => (r ? formatearPantalla(c ?? 0) : SIN_DATO)
+  // Sin importes (Cajero) no hay tarjetas.
+  if (r && r.costoTotalCentavos === null) return []
+  const imp = (c: number | null | undefined) => (r ? formatearPantalla(c ?? 0) : SIN_DATO)
   const rotulo = mes === null ? 'Perdido en el período, al costo' : `Perdido en ${mes}, al costo`
   return [
     { id: 'total', rotulo, importe: imp(r?.costoTotalCentavos), estimado: r?.costoEstimado === true },
@@ -79,8 +82,8 @@ function textoNoVacio(s: string): string {
   return s.trim() === '' ? SIN_DATO : s
 }
 
-function mayorCosto(costos: readonly number[]): number {
-  return costos.reduce((m, c) => (c > m ? c : m), 0)
+function mayorCosto(costos: readonly (number | null)[]): number {
+  return costos.reduce<number>((m, c) => (c !== null && c > m ? c : m), 0)
 }
 
 /** Filas de «Bajas» en el orden de la API (la más nueva primero); la de `destacadoId` va marcada. */
@@ -92,12 +95,12 @@ export function filasBajas(r: ResumenMermas, destacadoId: number | null = null):
     producto: b.producto,
     tipo: textoTipo(b.tipo),
     cantidad: textoCantidad(b.cantidadMilesimas, b.pesable),
-    costo: formatearPantalla(b.costoCentavos),
+    costo: b.costoCentavos === null ? SIN_DATO : formatearPantalla(b.costoCentavos),
     estimado: !b.costoReal,
     motivo: textoNoVacio(b.motivo),
     usuario: textoNoVacio(b.usuario),
     destacado: destacadoId !== null && b.id === destacadoId,
-    paso: pasoBarra(b.costoCentavos, tope),
+    paso: pasoBarra(b.costoCentavos ?? 0, tope),
   }))
 }
 
@@ -118,8 +121,8 @@ export function filasPorProducto(r: ResumenMermas): FilaPorProducto[] {
     producto: p.producto,
     tipo: textoTipo(p.tipo),
     cantidad: textoCantidad(p.cantidadMilesimas, p.pesable),
-    costo: formatearPantalla(p.costoCentavos),
-    paso: pasoBarra(p.costoCentavos, tope),
+    costo: p.costoCentavos === null ? SIN_DATO : formatearPantalla(p.costoCentavos),
+    paso: pasoBarra(p.costoCentavos ?? 0, tope),
   }))
 }
 

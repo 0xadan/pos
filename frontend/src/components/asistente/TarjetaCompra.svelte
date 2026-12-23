@@ -1,6 +1,6 @@
 <script lang="ts">
   // Borrador «compra a revisar» (RF-83, CP-54; H-Boleta): sin leer, vencida (410, «Leer de nuevo») o ya cargada (409).
-  // Revisar es leer; nada cambia hasta «Guardar compra» en Compras. El total todavía no viaja en el borrador («—»).
+  // Revisar es leer; nada cambia hasta «Guardar compra» en Compras. Sin total leído, «—».
   import { onMount } from 'svelte'
   import type { Borrador as BorradorApi } from '../../lib/asistenteApi'
   import type { EstadoCompra } from '../../lib/asistenteVista'
@@ -10,7 +10,7 @@
   import Borrador from './Borrador.svelte'
 
   interface Props {
-    borrador: Extract<BorradorApi, { tipo: 'COMPRA_A_REVISAR' }> & { totalCentavos?: number }
+    borrador: Extract<BorradorApi, { tipo: 'COMPRA_A_REVISAR' }>
     /** Falta mientras se consulta. */
     estado?: EstadoCompra
     proveedor?: string

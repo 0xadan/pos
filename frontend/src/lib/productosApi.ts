@@ -13,6 +13,8 @@ import type { GrupoDeProducto } from './grupoPrecio'
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 /** Unidad del contenido neto (RF-16, ADR 0068): gramos o mililitros. */
 export type UnidadContenido = 'G' | 'ML'
+/** Cómo se controla el stock de un producto (T-NUE-27). */
+export type ControlStock = 'categoria' | 'siempre' | 'no_controlar'
 
 export interface Producto {
   id: number
@@ -28,6 +30,12 @@ export interface Producto {
   /** Costo antes de impuestos y los impuestos de compra que se le suman (RF-92); null / vacío = el costo ya es el final. */
   costoNetoCentavos?: number | null
   costoImpuestosIds?: number[]
+  /** Otros impuestos como porcentaje libre (T-NUE-26). */
+  costoIvaPb?: number | null
+  costoOtrosImpuestosPb?: number | null
+  /** «Stock de …» (T-NUE-27). */
+  controlStock?: ControlStock
+  categoriaControlaStock?: boolean
   costoReal: boolean
   precioVentaCentavos: number | null
   precioKgCentavos: number | null
@@ -78,12 +86,18 @@ export type DatosProducto = Omit<
   | 'stockMilesimas'
   | 'stockMinimo'
   | 'grupoPrecio'
+  | 'controlStock'
+  | 'categoriaControlaStock'
 > & {
   controlaStock?: boolean
+  /** Gana sobre `controlaStock`; solo el Dueño verificado. */
+  controlStock?: ControlStock
   /** Solo en el alta: el grupo de precio elegido (RF-93). El PUT no lo acepta (400). */
   grupoPrecioId?: number | null
   /** Solo en la edición: el Dueño confirmó que el cambio de precio o costo alcanza a todo el grupo (CP-77). */
   confirmarGrupo?: boolean
+  /** `false`: el cambio de precio del grupo no encola etiquetas (ADR 0095). */
+  mandarEtiquetas?: boolean
 }
 
 export interface FiltroProductos {
@@ -133,6 +147,10 @@ export interface CambioPrecio {
   valorNuevoCentavos: number | null
   origen: string
   fechaHora: string
+  /** Quién y de qué compra salió (T-NUE-35); sin la clave, el cambio no salió de una compra. */
+  usuario?: string | null
+  compraNumero?: string | null
+  proveedor?: string | null
 }
 
 export interface Rubro {
@@ -170,6 +188,10 @@ export interface PrecioSugerido {
   precioCentavos: number
   margenPb: number
   multiploCentavos: number
+  /** «Cómo sale el precio» (T-NUE-25): margen en importe, precio sin redondear y lo que suma el redondeo. */
+  margenCentavos?: number
+  sinRedondearCentavos?: number
+  redondeoCentavos?: number
 }
 
 export interface ClienteProductos {
@@ -268,6 +290,8 @@ function mapearProducto(v: unknown): Producto {
     costoCentavos: o.costo_centavos === undefined ? 0 : entero(o.costo_centavos),
     costoNetoCentavos: typeof o.costo_neto_centavos === 'number' ? o.costo_neto_centavos : null,
     costoImpuestosIds: Array.isArray(o.costo_impuestos_ids) ? o.costo_impuestos_ids.filter((x): x is number => typeof x === 'number') : [],
+    ...('costo_iva_pb' in o ? { costoIvaPb: enteroONulo(o.costo_iva_pb), costoOtrosImpuestosPb: enteroONulo(o.costo_otros_impuestos_pb) } : {}),
+    ...('control_stock' in o ? { controlStock: uno(o.control_stock, ['categoria', 'siempre', 'no_controlar'] as const), categoriaControlaStock: o.categoria_controla_stock === true } : {}),
     costoReal: o.costo_real === undefined ? false : booleano(o.costo_real),
     precioVentaCentavos: enteroONulo(o.precio_venta_centavos),
     precioKgCentavos: enteroONulo(o.precio_kg_centavos),
@@ -320,6 +344,9 @@ function mapearCambio(v: unknown): CambioPrecio {
     valorNuevoCentavos: enteroONulo(o.valor_nuevo_centavos),
     origen: texto(o.origen),
     fechaHora: texto(o.fecha_hora),
+    ...(typeof o.usuario === 'string' && o.usuario !== '' ? { usuario: o.usuario } : {}),
+    ...(typeof o.compra_numero === 'string' && o.compra_numero !== '' ? { compraNumero: o.compra_numero } : typeof o.compra_numero === 'number' ? { compraNumero: String(o.compra_numero) } : {}),
+    ...(typeof o.proveedor === 'string' && o.proveedor !== '' ? { proveedor: o.proveedor } : {}),
   }
 }
 
@@ -349,6 +376,8 @@ function mapearFila(v: unknown): FilaAumento {
     antesCentavos: entero(o.antes_centavos),
     despuesCentavos: entero(o.despues_centavos),
     ...('grupo_precio_nombre' in o ? { grupoPrecioNombre: textoONulo(o.grupo_precio_nombre) } : {}),
+    ...('costo_antes_centavos' in o ? { costoAntesCentavos: entero(o.costo_antes_centavos), costoDespuesCentavos: entero(o.costo_despues_centavos) } : {}),
+    ...('pack_unidades' in o ? { packUnidades: o.pack_unidades === null ? null : entero(o.pack_unidades) } : {}),
   }
 }
 
@@ -369,13 +398,20 @@ function cuerpoProducto(d: DatosProducto): Obj {
     codigo_generico: d.codigoGenerico,
     plu: d.plu,
     costo_centavos: d.costoCentavos,
-    ...(d.costoNetoCentavos != null && (d.costoImpuestosIds ?? []).length > 0 ? { costo_neto_centavos: d.costoNetoCentavos, costo_impuestos_ids: d.costoImpuestosIds } : {}),
+    ...(d.costoNetoCentavos == null
+      ? {}
+      : d.costoIvaPb != null || d.costoOtrosImpuestosPb != null
+        ? { costo_neto_centavos: d.costoNetoCentavos, costo_iva_pb: d.costoIvaPb ?? 0, costo_otros_impuestos_pb: d.costoOtrosImpuestosPb ?? 0 }
+        : (d.costoImpuestosIds ?? []).length > 0
+          ? { costo_neto_centavos: d.costoNetoCentavos, costo_impuestos_ids: d.costoImpuestosIds }
+          : {}),
     precio_venta_centavos: d.precioVentaCentavos,
     precio_kg_centavos: d.precioKgCentavos,
     margen_estimado_pb: d.margenEstimadoPb,
     contenido_milesimas: d.contenidoMilesimas,
     unidad_contenido: d.unidadContenido,
     ...(d.controlaStock === undefined ? {} : { controla_stock: d.controlaStock }),
+    ...(d.controlStock === undefined ? {} : { control_stock: d.controlStock }),
   }
 }
 
@@ -386,7 +422,7 @@ function cuerpoAlta(d: DatosProducto): Obj {
 
 /** Edición: `confirmar_grupo` autoriza el cambio de precio o costo de todo el grupo; `grupo_precio_id` no viaja (400). */
 function cuerpoEdicion(d: DatosProducto): Obj {
-  return { ...cuerpoProducto(d), ...(d.confirmarGrupo === true ? { confirmar_grupo: true } : {}) }
+  return { ...cuerpoProducto(d), ...(d.confirmarGrupo === true ? { confirmar_grupo: true } : {}), ...(d.mandarEtiquetas === false ? { mandar_etiquetas: false } : {}) }
 }
 
 function cuerpoCategoria(d: DatosCategoria): Obj {
@@ -551,6 +587,9 @@ export function crearClienteProductos(api: Api): ClienteProductos {
         precioCentavos: entero(o.precio_centavos),
         margenPb: entero(o.margen_pb),
         multiploCentavos: entero(o.multiplo_centavos),
+        ...(o.margen_centavos === undefined
+          ? {}
+          : { margenCentavos: entero(o.margen_centavos), sinRedondearCentavos: entero(o.sin_redondear_centavos), redondeoCentavos: entero(o.redondeo_centavos) }),
       }
     },
 

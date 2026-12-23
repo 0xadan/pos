@@ -97,7 +97,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   const linea = z.getByTestId('linea-aviso')
   await expect(linea).toHaveCount(1)
-  await expect(linea).toContainText('El último backup no se pudo crear.')
+  await expect(linea).toContainText('El último backup no se pudo crear y ')
   await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await medidas(z, 193, 54, 980, 660)
   const lb = (await linea.boundingBox())!

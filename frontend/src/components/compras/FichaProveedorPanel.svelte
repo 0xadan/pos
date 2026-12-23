@@ -6,6 +6,7 @@
   // «Lo que le comprás» sale de las compras cargadas.
   import { onMount } from 'svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
+  import { cuitConGuiones } from '../../lib/conciliacionVista'
   import { otrosPbDeTexto, type EstadoCosto } from '../../lib/costoImpuestos'
   import { formatearPantalla } from '../../lib/dinero'
   import { pbAEntrada } from '../../lib/formProducto'
@@ -20,13 +21,12 @@
   import { fechaDiaMes, resumenCompras } from '../../lib/comprasVista'
   import { ultimasCompras } from '../../lib/proveedorFicha'
   import { PREFERENCIA_IMPUESTOS_DEFECTO, type ClienteProveedoresABM, type DatosProveedor, type FichaProveedor } from '../../lib/proveedores'
-  import { centavosDePedidoMinimo, stockProductoDeProveedor, textoPedidoMinimo, type DeudaProveedor } from '../../lib/proveedoresVista'
+  import { centavosDePedidoMinimo, textoPedidoMinimo, type DeudaProveedor } from '../../lib/proveedoresVista'
   import { irA } from '../../stores/ruta.svelte'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
-  import Estado from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
@@ -56,11 +56,12 @@
   // svelte-ignore state_referenced_locally
   let campos = $state<DatosProveedor>({
     nombre: proveedor?.nombre ?? '',
-    cuit: proveedor?.cuit ?? null,
+    cuit: proveedor?.cuit ? cuitConGuiones(proveedor.cuit) : null,
     telefono: proveedor?.telefono ?? null,
     contacto: proveedor?.contacto ?? null,
     diasVisita: proveedor?.diasVisita ?? null,
     notas: proveedor?.notas ?? null,
+    rubro: proveedor?.rubro ?? null,
   })
   // svelte-ignore state_referenced_locally
   let costo = $state<EstadoCosto>({
@@ -88,8 +89,7 @@
   let origenImpuestos = $state(false)
   const ubicado = $derived(ubicarErrorProveedor(error, origenImpuestos))
   const vivas = $derived(compras.filter((c) => !c.anulada))
-  let verTodas = $state(false)
-  const ultimas = $derived(ultimasCompras(vivas, verTodas ? vivas.length : 6))
+  const ultimas = $derived(ultimasCompras(vivas, 6))
   const FILAS_PRODUCTOS = 9
   let verProductos = $state(false)
   const productosVisibles = $derived(verProductos ? productos : productos.slice(0, FILAS_PRODUCTOS))
@@ -104,10 +104,10 @@
   const COLUMNAS_PRODUCTOS: readonly ColumnaTabla[] = [
     { id: 'producto', titulo: 'Producto' },
     { id: 'costo', titulo: 'Último costo', ancho: 100, derecha: true },
-    { id: 'fecha', titulo: 'Última compra', ancho: 110 },
+    { id: 'fecha', titulo: 'Última compra', ancho: 128 },
   ]
   const COLUMNAS_COMPRAS: readonly ColumnaTabla[] = [
-    { id: 'fecha', titulo: 'Fecha', ancho: 60 },
+    { id: 'fecha', titulo: 'Fecha', ancho: 70 },
     { id: 'factura', titulo: 'Factura' },
     { id: 'total', titulo: 'Total', ancho: 100, derecha: true },
   ]
@@ -176,14 +176,6 @@
     irA(hrefGestion('compras', 'nueva'))
   }
 
-  /** Deja la ficha como estaba guardada. */
-  function descartar(): void {
-    campos = { nombre: proveedor?.nombre ?? '', cuit: proveedor?.cuit ?? null, telefono: proveedor?.telefono ?? null, contacto: proveedor?.contacto ?? null, diasVisita: proveedor?.diasVisita ?? null, notas: proveedor?.notas ?? null }
-    costo = { modo: proveedor?.costoSinImpuestos ? 'SUMAR' : 'FINAL', ivaPb: proveedor?.ivaPb ?? PREFERENCIA_IMPUESTOS_DEFECTO.ivaPb, otros: pbAEntrada(proveedor?.otrosImpuestosPb ?? 0), neto: '' }
-    minimo = minimoInicial
-    error = null
-  }
-
   // Dar de baja se confirma (deja de aparecer al cargar compras y pedidos); reactivar no.
   let confirmandoBaja = $state(false)
 
@@ -230,7 +222,6 @@
         <span class="flex items-center gap-1.5 text-detalle font-bold whitespace-nowrap text-atencion max-[1365px]:hidden" role="status"
           ><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span
         >
-        <Boton variante="fantasma" tamano="chico" class="h-8!" disabled={ocupado} data-testid="proveedor-descartar" onclick={descartar}>Descartar</Boton>
         <Boton type="submit" form="form-proveedor" variante="principal" tamano="chico" class="h-8!" icono="listo" disabled={ocupado} data-testid="proveedor-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
     {/if}
@@ -263,7 +254,11 @@
           />
           <Campo class="min-w-32 flex-1" rotulo="Pedido mínimo" unidad="$" inputmode="numeric" bind:value={minimo} />
         </div>
-        <Campo rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
+        <!-- «Rubro» no está en la ficha de la lámina, pero es lo que muestra la lista: se carga acá. -->
+        <div class="flex flex-wrap items-end gap-2">
+          <Campo class="min-w-60 flex-[2.4]" rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
+          <Campo class="min-w-32 flex-1" rotulo="Rubro" maxlength={100} value={campos.rubro ?? ''} oninput={(ev) => (campos.rubro = ev.currentTarget.value)} />
+        </div>
       </form>
 
       {#if id !== null}
@@ -276,10 +271,7 @@
           <Tabla class="shrink-0" columnas={COLUMNAS_PRODUCTOS} filas={productosVisibles} clave={(q) => q.id} etiqueta="Productos" testid="proveedor-productos">
             {#snippet celda(q, col)}
               {#if col.id === 'producto'}
-                <span class="flex min-w-0 items-center gap-2">
-                  <span class="truncate">{q.nombre}</span>
-                  {#if q.porTerminar}<Estado tono="atencion" texto={stockProductoDeProveedor(q.stockMilesimas)} />{/if}
-                </span>
+                <span class="block truncate">{q.nombre}</span>
               {:else if col.id === 'costo'}
                 {formatearPantalla(q.costoCentavos)}
               {:else}
@@ -301,17 +293,17 @@
           <div class="min-w-0">
             <div class="text-detalle font-bold text-tinta-suave">
               {#if deuda && deuda.cantidad > 0}
-                {deuda.cantidad === 1 ? '1 pago pendiente' : `${deuda.cantidad} pagos pendientes`}{deuda.situacion === 'VENCIDO' ? ' · vencido' : ''}
+                {deuda.cantidad}
+                {deuda.aMano === 0 ? (deuda.cantidad === 1 ? 'compra' : 'compras') : deuda.cantidad === 1 ? 'pago' : 'pagos'} por pagar{deuda.vencidos > 0 ? ` · ${deuda.vencidos} ${deuda.aMano === 0 ? (deuda.vencidos === 1 ? 'vencida' : 'vencidas') : deuda.vencidos === 1 ? 'vencido' : 'vencidos'}` : ''}
               {:else}
-                Sin pagos pendientes
+                Nada por pagar
               {/if}
             </div>
             <div class="text-precio font-black tracking-[-0.03em] whitespace-nowrap">{formatearPantalla(deuda?.pendienteCentavos ?? 0)}</div>
           </div>
-          {#if deuda && deuda.cantidad > 0}<Boton tamano="chico" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver pagos</Boton>{/if}
         </div>
 
-        <h3 class={BLOQUE}>{verTodas ? 'Compras' : 'Últimas compras'}</h3>
+        <h3 class={BLOQUE}>Últimas compras</h3>
         {#if errorCompras}
           <p class="m-0 text-control font-semibold text-error" role="alert">✕ {errorCompras}</p>
         {:else}
@@ -338,9 +330,6 @@
               <p class="m-0 text-control text-tinta-suave" data-testid="ultimas-compras-vacio">{cargandoCompras ? 'Cargando…' : 'Todavía no hay compras de este proveedor.'}</p>
             {/snippet}
           </Tabla>
-          {#if vivas.length > 6}
-            <Boton tamano="chico" class="self-start" data-testid="proveedor-ver-todas" onclick={() => (verTodas = !verTodas)}>{verTodas ? 'Ver las últimas' : `Ver todas (${vivas.length})`}</Boton>
-          {/if}
           <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
             <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
               <dt>Comprado este mes</dt>

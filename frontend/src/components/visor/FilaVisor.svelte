@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Una fila del visor (RF-52, lienzo C-Visor): cantidad, producto (con su precio unitario si hace falta) e importe.
+  // Una fila del visor (RF-52, lienzo C-Visor): cantidad, producto e importe.
   import { formatearCantidadEntera, formatearPantalla } from '../../lib/dinero'
   import { detalleFila, type VisorItem } from '../../lib/visor'
 
@@ -15,7 +15,8 @@
   <span class="min-w-0 flex-1 truncate">
     {item.descripcion}
     {#if fila.detalle !== null}
-      <span class="text-texto text-menu-texto" data-testid="visor-detalle">{pesable ? fila.detalle.slice(fila.detalle.indexOf('×') + 2) : fila.detalle}</span>
+      <!-- C-Visor no dibuja el precio unitario: queda para lectores de pantalla. -->
+      <span class="sr-only" data-testid="visor-detalle">{pesable ? fila.detalle.slice(fila.detalle.indexOf('×') + 2) : fila.detalle}</span>
     {/if}
   </span>
   <b>{formatearPantalla(item.importeCentavos)}</b>

@@ -33,7 +33,8 @@ export interface CategoriaPanel {
 }
 
 export interface PanelLateral {
-  turnoId: number
+  /** null sin turno: los rápidos se ven apagados. */
+  turnoId: number | null
   masUsados: ProductoPanel[]
   categorias: CategoriaPanel[]
 }
@@ -83,7 +84,7 @@ interface CategoriaPanelJSON {
 }
 
 interface PanelJSON {
-  turno_id: number
+  turno_id: number | null
   mas_usados: ProductoPanelJSON[]
   categorias: CategoriaPanelJSON[]
 }

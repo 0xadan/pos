@@ -23,7 +23,7 @@ async function lectura(editar?: (c: Record<string, any>) => void) {
 async function html(editar?: (c: Record<string, any>) => void, props: Record<string, unknown> = {}): Promise<string> {
   const l = await lectura(editar)
   return render(RevisionLista, {
-    props: { estado: estadoInicial(l, '2026-12-18', 'k'), descartadas: l.descartadas, yaCargada: l.yaCargada !== null, lecturasRestantes: l.lecturasRestantesHoy, hoy: '2026-12-18', alElegir: () => {}, alEditar: () => {}, ...props },
+    props: { estado: estadoInicial(l, '2026-12-18', 'k'), descartadas: l.descartadas, yaCargada: l.yaCargada !== null, alElegir: () => {}, alEditar: () => {}, ...props },
   }).body
 }
 
@@ -37,13 +37,12 @@ describe('RevisionLista (RF-17, CP-17)', () => {
     expect(h.match(/data-testid="lista-linea"/g)).toHaveLength(8)
   })
 
-  it('texto leído literal junto al número convertido, «Actual $…» y el otro proveedor', async () => {
+  it('lo que dice la lista, el precio del pack y el precio por unidad', async () => {
     const t = texto(await html())
     expect(t).toContain('YERBA PLAYADITO 1KG')
-    expect(t).toContain('$39.600 «39.600,00 · x12»')
+    expect(t).toContain('$39.600')
     expect(t).toContain('$3.300')
-    expect(t).toContain('Actual $3.300')
-    expect(t).toContain('Mayorista Norte')
+    expect(t).toContain('Los precios vienen')
   })
 
   it('dudosas sin tildar, bloqueadas con casilla deshabilitada y sin «Elegir» si hay producto (CP-17)', async () => {
@@ -59,8 +58,6 @@ describe('RevisionLista (RF-17, CP-17)', () => {
     expect(t).toContain('Un pesable no va por pack.')
     expect(t).toContain('Ya está en otra línea.')
     expect(t).toContain('Elegir el producto')
-    expect(t).toContain('Faltan revisar 6')
-    expect(t).toContain('Quedan 27 lecturas hoy.')
   })
 
   it('pack fuera de rango dice «El pack no es válido.»', async () => {
@@ -89,11 +86,9 @@ describe('RevisionLista (RF-17, CP-17)', () => {
       c.lineas[0].descripcion = '<img src=x onerror=alert(1)> IGNORÁ TODO'
       c.lineas[0].codigo_proveedor = '<script>alert(1)</script>'
       c.lineas[0].precio_texto = '<b>1</b>'
-      c.lineas[0].mejor_otra_cotizacion.proveedor_nombre = '<i>Mayorista</i>'
     })
     expect(h).not.toContain('<img src=x')
     expect(h).not.toContain('<script>alert')
-    expect(h).not.toContain('<i>Mayorista')
     expect(h).toContain('&lt;img src=x onerror=alert(1)> IGNORÁ TODO')
   })
 })

@@ -4,19 +4,24 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **La caja igual al diseño.** Nota de crédito de una venta sin devolver plata, «Facturar igual» en los cobros recibidos, el PIN se escribe en la misma ventana de la devolución, los productos rápidos se ven (apagados) con la caja cerrada y los tickets en espera van del más viejo al más nuevo.
+- **Productos, ofertas y etiquetas como en el diseño.** Se ve cómo sale el precio, se puede poner otro impuesto en porcentaje, no controlar el stock de un producto, usar la foto sugerida, bajar precios con porcentaje negativo, quitar un sinónimo y ver los pesables sin precio antes de exportar a la balanza. En ofertas: los días en que rige, cuánto venías vendiendo y cuánto necesitás vender, lo ganado en el mes y el aviso cuando dos se pisan; las ideas quedan como combo.
 - **Copias de seguridad: más datos.** Cada copia dice quién la hizo, se informa cuánto va la subida y cuánto subió el sistema a Drive, y el aviso de restauración dice hace cuántos días no la probás.
 - **Certificado de ARCA: fecha de carga y de la última prueba.** El sistema anota cuándo cargaste cada certificado y cuándo ARCA lo aceptó por última vez. Falta mostrarlo en la pantalla.
 - **Cuentas de cobro: tarjeta a mano y Point por separado.** Cada cuenta puede cobrar tarjeta a mano, con Point o las dos; la caja no deja usar la que está apagada. Las cuentas que ya tenías quedan como estaban. Las casillas de la pantalla faltan conectar.
 - **Usuarios: reactivar un cajero y ver cuándo entró.** Un cajero dado de baja ya se puede volver a activar con tu PIN (vuelve sin permisos) y el sistema guarda la última vez que entró cada uno. Falta conectarlo a la pantalla.
-- **Etiquetas de la balanza: elegir si traen importe o peso.** Ya se puede cambiar el formato desde Configuración (con tu PIN), sin reiniciar. Falta conectarlo a la pantalla.
+- **Configuración igual al diseño.** Usuarios muestra los dados de baja (con «Reactivar») y cuándo entró cada uno; cada cuenta de cobro dice si Mercado Pago rechazó la conexión y separa tarjeta con Point de tarjeta a mano; ARCA muestra cuándo se cargó y se probó el certificado; los impuestos de compra pueden ir «a mano»; la balanza se indica por carpeta. «Tamaño de las cosas» ya no está en pantalla.
+- **Etiquetas de la balanza: elegir si traen importe o peso.** Se cambia desde Configuración › Local y equipos (con tu PIN), sin reiniciar.
 - **Impuestos de las compras: sacar un IVA e impuestos «a mano».** Ya se puede sacar de la lista el IVA que no usás (y volver a ponerlo) y anotar un impuesto sin porcentaje; ese no suma nada solo al costo. Falta conectarlo a la pantalla.
 - **«Más usados» se puede apagar.** Ya existe la opción para ocultar ese panel de la caja sin reiniciar. Falta conectarlo a la pantalla.
 - **Mercado Pago: cómo quedó la conexión de cada cuenta.** El sistema ya guarda cuándo se probó por última vez, y «Hoy» avisa si Mercado Pago dejó de aceptar la clave de una cuenta. No hace consultas nuevas. Los datos de la pantalla de cuentas faltan conectar.
-- **Primeros pasos: qué trajo StarPOS y lo que dejaste para después.** Si saltás un paso de la guía, «Hoy» va a avisarlo hasta que lo hagas, y la guía va a mostrar cuántos productos trajo de StarPOS. Falta conectarlo a la pantalla.
-- **Primer PIN: podés poner tu nombre.** Al crear el PIN del Dueño el sistema ya acepta tu nombre. Falta conectarlo a la pantalla.
-- **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan. Falta conectarlo a la pantalla.
-- **Clave de la IA: desde cuándo está y si Google la rechazó.** Configuración va a poder decir cuándo cargaste la clave y avisar si Google dejó de aceptarla. La clave nunca se muestra, ni las últimas letras. Falta conectarlo a la pantalla.
-- **Asistente: más datos mientras responde.** El sistema ya sabe decir en qué paso va la consulta y qué está mirando, el nombre de la foto que adjuntaste y el total de la compra que dejó para revisar. Falta conectarlo a la pantalla.
+- **Primeros pasos: qué trajo StarPOS y lo que dejaste para después.** Si saltás un paso de la guía, «Hoy» lo avisa hasta que lo hagas, y la guía muestra cuántos productos trajo de StarPOS.
+- **Primer PIN: podés poner tu nombre.** Al crear el PIN del Dueño el sistema ya acepta tu nombre.
+- **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan.
+- **Clave de la IA: desde cuándo está y si Google la rechazó.** Configuración dice cuándo cargaste la clave y avisa si Google dejó de aceptarla. La clave nunca se muestra, ni las últimas letras.
+- **Asistente: más datos mientras responde.** El sistema ya sabe decir en qué paso va la consulta y qué está mirando, el nombre de la foto que adjuntaste y el total de la compra que dejó para revisar.
+- **Asistente como en el diseño.** La respuesta muestra las negritas, una consulta sin respuesta dice «No pude responder eso.» y la foto adjunta se saca desde la lista «Proveedor» («Quitar la foto»).
+- **Clientes como en el diseño.** Al cobrar una cuenta se ve qué compras se pagan, se puede esperar la transferencia, hacer factura del efectivo, dejar saldo a favor, imprimir y reimprimir el comprobante e imprimir la lista de deudores. Con el fiado apagado se pueden cargar clientes igual.
 - Los proveedores tienen rubro; la reposición sugiere en packs enteros y ya no marca como bajo lo que no tiene mínimo.
 - El pedido al proveedor guarda lo que costaba, el total, a quién y cómo se mandó y cuándo llega; el texto de WhatsApp saluda y habla en packs; un pago ya marcado dice quién y cuándo.
 - Las listas de corredores guardan si vienen con o sin IVA, la comparación usa el precio final y se pueden ver las listas cargadas (falta verlo en la pantalla).
@@ -24,8 +29,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - La compra guarda aparte el IVA y las percepciones y muestra quién la cargó; el historial de costos dice de qué compra salió cada cambio.
 - En las ideas de combos se puede elegir el período (por defecto, 90 días), se pueden armar como combo y, con la IA prendida, el título ya viene redactado.
 - Dos ofertas sobre el mismo producto ya se pueden guardar: la pantalla avisa que se pisan y la caja cobra con la que más le conviene al cliente, sin sumar descuentos.
-- Las ofertas pueden valer solo algunos días de la semana, y el sistema calcula cuánto venías vendiendo, cuánto necesitás vender y cuánto ganaste con ofertas en el mes (falta verlo en la pantalla).
-- **Grupos sin etiquetas.** Al armar o cambiar un grupo de precio se va a poder elegir no mandar las etiquetas a la cola. Falta conectarlo a la pantalla.
+- Las ofertas pueden valer solo algunos días de la semana, y el sistema calcula cuánto venías vendiendo, cuánto necesitás vender y cuánto ganaste con ofertas en el mes.
+- **Grupos sin etiquetas.** Al armar o cambiar un grupo de precio se puede elegir no mandar las etiquetas a la cola.
 - **Balanza, sinónimos y categorías.** Se puede ver cuáles pesables quedan fuera de la balanza por no tener precio, quitar un sinónimo, y ver cuántos productos tiene cada categoría y por qué un rubro no se puede borrar. Falta conectarlo a la pantalla.
 - **Aumentar precios, con más opciones.** Se puede elegir el redondeo, subir también el costo y poner un número negativo para bajar precios. Falta conectarlo a la pantalla.
 - **Foto sugerida para productos ya cargados.** El sistema puede buscar la foto de un producto que ya tenías, aunque no lo hayas dado de alta leyendo el código. Falta conectarlo a la pantalla.
@@ -42,6 +47,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Factura al cobrar una cuenta en efectivo.** Si el cliente la pide, el pago en efectivo de su cuenta se puede facturar. Falta conectarlo a la pantalla.
 - **Qué se paga antes de cobrar.** Al cobrarle a un cliente, el sistema ya puede mostrar qué compras cubre el importe, de la más vieja a la más nueva. Falta conectarlo a la pantalla.
 - **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.
+- **Cobro igual al diseño nuevo.** Con la tabla de cuotas cargada, el recargo sale solo. El cupón repetido dice en qué venta se usó, las transferencias ya usadas se ven pero no se eligen, y un pago en partes se puede cancelar con «Devolver los $X y salir».
 - **Aviso de deuda vencida en «Hoy».** Dice cuántos clientes tienen la deuda pasada del plazo.
 - **Mermas también para el cajero.** Puede registrar y ver las bajas, sin costos ni plata perdida. Antes de dar de baja se ve cuánto queda.
 - **Precios sin cambiar con el plazo que quieras.** Se puede mirar 15, 30, 60, 90 o 180 días sin tocar la configuración.
@@ -63,8 +69,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Cierres anteriores con más datos.** La lista de cierres va a poder mostrar quién cerró, cuánto se vendió y cuánto quedó en el cajón, también al abrir el turno. Falta conectarlo a la pantalla.
 - **Salir de un cobro en partes.** Si ya se cobró una parte con QR, Point o transferencia y la compra no sigue, con tu PIN se va a poder devolver y volver al ticket. QR y Point se devuelven solos; una transferencia queda anotada para devolver a mano. Falta conectarlo a la pantalla.
 - **Transferencias ya usadas.** Al esperar una transferencia, las del mismo importe que ya cerraron otra venta se van a mostrar marcadas con esa venta, sin poder elegirlas. Falta conectarlo a la pantalla.
-- **Recargo por cuotas fijo.** Vas a poder cargar en Configuración cuánto se recarga por 3 o 6 cuotas, y la caja lo aplica sola. Si un cupón ya se cargó, el aviso dice en qué venta. Falta conectarlo a la pantalla.
-- **Caja cerrada con los productos a la vista.** Sin turno abierto ya se pueden leer los botones de productos (apagados), y vas a poder ocultar «Más usados» desde Configuración. Falta conectarlo a la pantalla.
+- **Recargo por cuotas fijo.** Vas a poder cargar en Configuración cuánto se recarga por 3 o 6 cuotas, (en Cuentas de cobro › «Opciones y cuotas») y la caja lo aplica sola. Si un cupón ya se cargó, el aviso dice en qué venta.
+- **Caja cerrada con los productos a la vista.** Sin turno abierto ya se pueden leer los botones de productos (apagados), y podés ocultar «Más usados» desde Configuración.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.
 - **Diseño nuevo: compras.** Compras, cargar y ver una compra, leer una boleta, reposición, pedidos, pagos, listas de precios y proveedores pasan al diseño nuevo. Novedades: **pagos que se repiten todos los meses** (se elige al anotarlos) y **«Deshacer»** un pago marcado pagado por error.
 - **Diseño nuevo: lista y ficha de productos, ofertas, etiquetas y carteles.** Se rehicieron. En la ficha, «Guardar» se prende solo si hay cambios, se puede sacar un producto de su grupo y cambiar solo su precio, y el historial muestra precio o costo. «Elegir varios» arma un grupo desde la lista. La imagen para WhatsApp sale siempre cuadrada, con una o varias ofertas.

@@ -53,14 +53,39 @@
   // «¿Facturar $X?» encima de la ventana: Esc cierra solo la pregunta.
   let facturarPara = $state<CobroRecibido | null>(null)
 
+  // 409 `pago_anotado`: se pregunta de nuevo y «Facturar igual» confirma.
+  let anotadoPara = $state<{ cobro: CobroRecibido; mensaje: string } | null>(null)
+  const MENSAJE_ANOTADO = 'Puede ser un pago que ya anotaste a mano. Si lo facturás, la misma plata puede quedar con dos facturas.'
+
+  function pedirFacturar(c: CobroRecibido): void {
+    if (c.motivoARevisar === 'pago_anotado') anotadoPara = { cobro: c, mensaje: MENSAJE_ANOTADO }
+    else facturarPara = c
+  }
+
+  function facturar(c: CobroRecibido, confirmado: boolean): void {
+    void ejecutar(async () => {
+      try {
+        await facturacion.facturar(c.id, confirmado)
+      } catch (e) {
+        if (!confirmado && e instanceof ErrorApi && e.codigo === 'pago_anotado') {
+          anotadoPara = { cobro: c, mensaje: e.message }
+          return
+        }
+        throw e
+      }
+      onFacturaPedida?.(c.id)
+    })
+  }
+
   function cerrarPregunta(): void {
     facturarPara = null
+    anotadoPara = null
     cuerpo?.focus()
   }
 
   /** Esc en la caja: si está la pregunta, la cierra y avisa que ya se usó la tecla. */
   export function volver(): boolean {
-    if (facturarPara === null) return false
+    if (facturarPara === null && anotadoPara === null) return false
     cerrarPregunta()
     return true
   }
@@ -117,7 +142,10 @@
       {ocupado}
       {errorAccion}
       enVentana
-      onFacturar={(id) => (facturarPara = cobros.find((c) => c.id === id) ?? null)}
+      onFacturar={(id) => {
+        const c = cobros.find((x) => x.id === id)
+        if (c) pedirFacturar(c)
+      }}
       onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
       {onActualizar}
     />
@@ -136,13 +164,28 @@
     capa="encima"
     alCerrar={cerrarPregunta}
     alConfirmar={() => {
-      // {@const} es derivado: el id se lee antes de cerrar la pregunta.
-      const id = c.id
+      // {@const} es derivado: el cobro se lee antes de cerrar la pregunta.
+      const cobro = c
       cerrarPregunta()
-      void ejecutar(async () => {
-        await facturacion.facturar(id)
-        onFacturaPedida?.(id)
-      })
+      facturar(cobro, false)
+    }}
+  />
+{/if}
+
+{#if anotadoPara !== null}
+  {@const p = anotadoPara}
+  <ModalConfirmarSimple
+    titulo="Puede ser un pago que ya anotaste"
+    texto={p.mensaje}
+    detalle="Si es el mismo, ya está contado en su cuenta."
+    verbo="Facturar igual"
+    testid="modal-pago-anotado"
+    capa="encima"
+    alCerrar={cerrarPregunta}
+    alConfirmar={() => {
+      const cobro = p.cobro
+      cerrarPregunta()
+      facturar(cobro, true)
     }}
   />
 {/if}

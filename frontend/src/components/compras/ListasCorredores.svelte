@@ -5,13 +5,12 @@
   // precios. Lo que viene del archivo es texto (RN-24): nada de HTML.
   import { onDestroy, onMount } from 'svelte'
   import { hrefGestion } from '../../lib/gestion'
-  import type { ClienteListas, CotizacionComparada, ProductoComparado } from '../../lib/listasApi'
+  import type { ClienteListas, CotizacionComparada, ListaCargada, ProductoComparado } from '../../lib/listasApi'
   import type { ClienteReposicion } from '../../lib/reposicionApi'
   import { borradorPorProveedor, cuerpoDesdePedido } from '../../lib/reposicionVista'
   import {
     TEXTO_HAY_MAS,
     TEXTO_LISTAS_VACIA,
-    textoCostoActual,
     textoCotizacionesGuardadas,
     textoDiferenciaPb,
     textoPorUnidad,
@@ -50,41 +49,22 @@
   let espera: ReturnType<typeof setTimeout> | undefined
   let lecturas = $state<Uso | null>(null)
 
-  /** Las listas cargadas salen de las cotizaciones vigentes (sin buscar): una por proveedor, con su fecha más nueva. */
-  let cargadas = $state<{ id: number; nombre: string; desde: string; productos: number }[]>([])
-  let cargadasParciales = $state(false)
-
-  function resumir(lista: readonly ProductoComparado[]): typeof cargadas {
-    const porProveedor: typeof cargadas = []
-    for (const p of lista) {
-      for (const c of p.cotizaciones) {
-        let r = porProveedor.find((x) => x.id === c.proveedorId)
-        if (r === undefined) porProveedor.push((r = { id: c.proveedorId, nombre: c.proveedorNombre, desde: c.vigenciaDesde, productos: 0 }))
-        r.productos += 1
-        if (c.vigenciaDesde > r.desde) r.desde = c.vigenciaDesde
-      }
-    }
-    return porProveedor.sort((a, b) => b.desde.localeCompare(a.desde) || a.nombre.localeCompare(b.nombre))
-  }
-
-  // Hay un costo actual estimado en pantalla: se explica la marca «≈».
-  const hayEstimados = $derived(productos.some((p) => !p.costoActualReal))
+  let cargadas = $state<ListaCargada[]>([])
 
   const OPCIONES = [
     { id: 'todos', nombre: 'Todos' },
     { id: 'diferencia', nombre: 'Donde hay diferencia' },
     { id: 'compro', nombre: 'Los que compro' },
-    { id: 'baratos', nombre: 'Más barato que lo que pagás' },
   ] as const
   type Filtro = (typeof OPCIONES)[number]['id']
-  let filtro = $state<Filtro>('todos')
-
-  const masBarato = (p: ProductoComparado) => p.costoActualCentavos > 0 && p.mejorCostoUnitarioCentavos < p.costoActualCentavos
+  /** La lámina arranca en «Donde hay diferencia»; sin ninguna diferencia (una sola lista) se ven todos. */
+  let elegido = $state<Filtro | null>(null)
+  const conDiferencia = (p: ProductoComparado) => p.cantidadProveedores > 1 && p.diferenciaMaxCentavos > 0
+  const filtro = $derived<Filtro>(elegido ?? (productos.some(conDiferencia) ? 'diferencia' : 'todos'))
   const visibles = $derived(
     productos.filter((p) => {
-      if (filtro === 'diferencia') return p.cantidadProveedores > 1 && p.diferenciaMaxCentavos > 0
+      if (filtro === 'diferencia') return conDiferencia(p)
       if (filtro === 'compro') return p.costoActualReal && p.costoActualCentavos > 0
-      if (filtro === 'baratos') return masBarato(p)
       return true
     }),
   )
@@ -145,16 +125,11 @@
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
-    const sinBuscar = texto.trim() === ''
     try {
       const r = await listasApi.comparar(texto)
       if (mia !== consulta) return
       productos = r.productos
       hayMas = r.hayMas
-      if (sinBuscar) {
-        cargadas = resumir(r.productos)
-        cargadasParciales = r.hayMas
-      }
       errorCarga = null
     } catch (e) {
       if (mia !== consulta) return
@@ -182,6 +157,10 @@
     const g = consumirGuardadaLista()
     if (g !== null) guardada = g.avisoArchivo !== null ? { texto: g.avisoArchivo, archivo: true } : { texto: textoCotizacionesGuardadas(g.itemsGuardados), archivo: false }
     void cargar()
+    void listasApi.listas?.().then(
+      (l) => (cargadas = l),
+      () => {},
+    )
     void estadoUsoIA(api).then(
       (u) => (lecturas = u.listas),
       () => {},
@@ -223,12 +202,12 @@
 
     <div class="flex shrink-0 flex-wrap items-center gap-3">
       <Buscador value={texto} etiqueta="Buscar producto" placeholder="Buscar un producto" class="min-w-60 flex-1" data-testid="buscar-listas" oninput={(ev) => alEscribir(ev.currentTarget.value)} />
-      <FilaBotones variante="pildoras" opciones={OPCIONES} elegido={filtro} onElegir={(f) => (filtro = f)} etiqueta="Mostrar" testid="listas-filtro" />
+      <FilaBotones variante="pildoras" opciones={OPCIONES} elegido={filtro} onElegir={(f) => (elegido = f)} etiqueta="Mostrar" testid="listas-filtro" />
     </div>
 
     {#if !errorCarga && !cargando && visibles.length === 0}
       {#if filtro !== 'todos' && productos.length > 0}
-        <EstadoVacio titulo={filtro === 'baratos' ? 'Ninguna lista mejora lo que pagás hoy.' : 'Ningún producto con ese filtro.'} icono="listo" testid="listas-sin-baratos" />
+        <EstadoVacio titulo="Ningún producto con ese filtro." icono="listo" testid="listas-sin-baratos" />
       {:else if texto.trim() !== ''}
         <EstadoVacio titulo={textoSinResultados(texto)} icono="buscar" testid="listas-sin-resultados" />
       {:else}
@@ -252,10 +231,8 @@
           {@const mejor = p.cotizaciones[0]}
           <div role="rowgroup" class="min-w-[40rem]" data-testid="lista-producto">
             <div role="row" class="flex min-h-8 items-center gap-2.5 border-b border-linea-renglon bg-azul-muy-claro px-3 py-0.5">
-              <span role="cell" class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
+              <span role="cell" class="flex min-w-0 flex-1 items-baseline">
                 <b class="truncate" data-testid="lista-producto-nombre">{p.productoNombre}</b>
-                <span class="text-minimo text-tinta-suave" data-testid="lista-costo-actual">{textoCostoActual(p)}</span>
-                {#if masBarato(p)}<Estado tono="listo" texto="Más barato que lo que pagás" />{/if}
               </span>
               {#if mejor}
                 <span role="cell">
@@ -273,23 +250,9 @@
             {#each p.cotizaciones as c, i (c.id)}
               {@const vieja = c.vigenciaDesde < limiteVieja}
               <div role="row" class="grid min-h-8.5 items-center gap-2.5 border-b border-linea-renglon pr-3 pl-7 {COLUMNAS}" data-testid="lista-cotizacion">
-                <span role="cell" class="flex min-w-0 items-center gap-1.5">
-                  <span class="truncate">{c.proveedorNombre}</span>
-                  {#if !c.esMejor}
-                    <Boton
-                      variante="fantasma"
-                      tamano="renglon"
-                      soloIcono
-                      icono="mas"
-                      nombre="Sumar {p.productoNombre} al pedido a {c.proveedorNombre}"
-                      data-testid="lista-pedir-otro"
-                      disabled={sumando || p.productoTipo === 'PRECIO_LIBRE'}
-                      onclick={() => void sumarAlPedido(p, c)}
-                    />
-                  {/if}
-                </span>
+                <span role="cell" class="truncate">{c.proveedorNombre}</span>
                 <span role="cell" class="truncate text-tinta-suave" title={c.unidadesPorPack > 1 ? `El pack: ${textoPorUnidad(c.precioCostoCentavos, p.productoTipo)}` : undefined}>{vieneEn(c, p)}</span>
-                <b role="cell" class="truncate text-right" data-testid="lista-por-unidad">{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</b>
+                <b role="cell" class="truncate text-right" data-testid="lista-por-unidad">{c.estimado ? '≈ ' : ''}{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</b>
                 <span role="cell" class="truncate" title={vieja ? 'Lista de hace más de 30 días: el precio puede haber cambiado' : undefined} data-testid="lista-desde">
                   {#if vieja}<Estado tono="atencion" texto="{diaMes(c.vigenciaDesde)} · lista vieja" />{:else}{diaMes(c.vigenciaDesde)}{/if}
                 </span>
@@ -300,10 +263,8 @@
           </div>
         {/each}
       </div>
-      <p class="m-0 shrink-0 text-detalle text-tinta-suave">
-        Son precios de lista, no costos reales: tu costo cambia recién al cargar una compra.
-        {#if hayEstimados}<span data-testid="listas-estimado">«≈» es un costo estimado, porque todavía no cargaste compras de ese producto.</span>{/if}
-        Una lista de más de 30 días se marca como vieja.
+      <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="listas-estimado">
+        Son precios de lista, no costos reales: tu costo cambia recién al cargar una compra. «≈» es un costo estimado, porque la lista no aclara el IVA. Una lista de más de 30 días se marca como vieja.
       </p>
     {/if}
   </Panel>
@@ -316,11 +277,11 @@
           <span role="columnheader">Lista del</span>
           <span role="columnheader" class="text-right">Productos</span>
         </div>
-        {#each cargadas as c (c.id)}
+        {#each cargadas as c (c.proveedorId)}
           <div role="row" class="grid min-h-9 grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2 border-b border-linea-renglon px-3 last:border-b-0">
-            <span role="cell" class="truncate">{c.nombre}</span>
-            <span role="cell">{#if c.desde < limiteVieja}<Estado tono="atencion" texto={diaMes(c.desde)} />{:else}{diaMes(c.desde)}{/if}</span>
-            <span role="cell" class="text-right">{c.productos}{cargadasParciales ? '+' : ''}</span>
+            <span role="cell" class="truncate">{c.proveedorNombre}</span>
+            <span role="cell">{#if c.vigenciaDesde < limiteVieja}<Estado tono="atencion" texto={diaMes(c.vigenciaDesde)} />{:else}{diaMes(c.vigenciaDesde)}{/if}</span>
+            <span role="cell" class="text-right">{c.productos}</span>
           </div>
         {/each}
       </div>

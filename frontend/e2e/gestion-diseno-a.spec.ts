@@ -206,7 +206,7 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(page.getByTestId('pestana-aumento')).toHaveAttribute('aria-current', 'page')
     const aplicar = page.getByTestId('aumento-aplicar')
     await expect(aplicar).toHaveCount(0) // «Aplicar» aparece con la vista previa
-    await page.locator('#aum-marca').fill('MarcaDisA')
+    await page.locator('#aum-marca').selectOption('MarcaDisA')
     await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo' }).click()
     await page.getByLabel('Aumento', { exact: true }).fill('50')
     await page.getByRole('button', { name: 'Ver cómo quedan' }).click()

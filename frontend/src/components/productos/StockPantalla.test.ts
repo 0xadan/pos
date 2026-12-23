@@ -61,10 +61,10 @@ const huevos = { id: 7, nombre: 'Huevos maple x 30', tipo: 'NORMAL', precioVenta
 function fila(vistaStock: Vista, o: { controla?: boolean } = {}): string {
   const props = {
     campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL' as const, nombre: huevos.nombre, categoriaId: 2 },
-    codigo: '', id: 7, producto: huevos as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
+    codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
     verCosto: false, soloLectura: !vistaStock.casilla, esDueno: false, guardando: false, errorContenido: null, hayEstadoEAN: false,
     estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop, alCambiarGrupo: noop, alErrorGrupo: noop,
-    hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, controla: o.controla ?? false, onControla: noop,
+    hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
     onAjustar: noop, altaConStock: false, stockInicial: '', notaInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
     foto: (() => {}) as never, onBaja: noop,
   }
@@ -78,17 +78,16 @@ describe('Ficha: fila de stock', () => {
     expect(txt(h)).toContain('Se controla el stock · Cambiar')
     expect(h).toMatch(/data-testid="stock-valor"[^>]*>12</)
     expect(h).toContain('data-testid="stock-ajustar"')
-    const m = render(ModalControlStock, { props: { nombre: huevos.nombre, controla: true, categoria: categorias[1], onUsar: noop, onCerrar: noop } }).body
+    const m = render(ModalControlStock, { props: { nombre: huevos.nombre, control: 'siempre' as const, categoria: categorias[1], onGuardar: noop, onCerrar: noop } }).body
+    expect(m).toContain('stock-controlar-no_controlar')
     expect(m).toContain('stock-controlar-siempre')
     expect(m).toContain('stock-controlar-categoria')
     expect(m).toMatch(/data-testid="stock-controlar-siempre"[^>]*(checked|aria-checked="true")|(checked|aria-checked="true")[^>]*data-testid="stock-controlar-siempre"/)
   })
-  it('Cajero: solo el stock; categoría: leyenda; sin vista: nada', () => {
+  it('Cajero: el stock con «Cambiar» y «Ajustar» apagados (lámina); sin vista: nada', () => {
     const c = fila({ ...vista, casilla: false, ajustar: false })
-    expect(c).not.toContain('stock-cambiar')
-    expect(c).not.toContain('stock-ajustar')
+    expect(c).toMatch(/disabled[^>]*data-testid="stock-ajustar"|data-testid="stock-ajustar"[^>]*disabled/)
     expect(c).toMatch(/data-testid="stock-valor"[^>]*>12</)
-    expect(txt(fila({ ...vista, porCategoria: true }))).toContain('Lo controla la categoría.')
     expect(fila({ visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false })).not.toContain('fila-stock')
   })
   it('el cuerpo del POST/PUT de producto: sin casilla (Cajero, sin verificar, alta) no lleva controla_stock; el Dueño verificado que cambió la casilla, sí', () => {
@@ -115,7 +114,6 @@ describe('Modal «Ajustar stock» (RF-19, RN-15)', () => {
     const h = render(ModalAjustarStock, { props }).body
     const t = txt(h)
     expect(t).toContain('Ajustar el stock')
-    expect(t).toContain('Huevos maple x 30')
     expect(t).toContain('Hay ahora')
     expect(h).toMatch(/data-testid="ajustar-stock-actual"[^>]*>10</)
     expect(t).toContain('Contaste')

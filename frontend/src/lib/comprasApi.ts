@@ -29,6 +29,15 @@ export interface Compra {
   anulada?: boolean
   /** Cuándo se cargó (instante UTC). */
   cargadaEn?: string
+  /** Desglose de la boleta (T-NUE-35); sin desglose, ausentes. */
+  subtotalCentavos?: number
+  ivaCentavos?: number
+  percepcionesCentavos?: number
+  /** Bonificación de la boleta: baja el total y la deuda, no los costos. */
+  descuentoCentavos?: number
+  usuarioNombre?: string
+  anuladaPor?: string
+  anuladaEn?: string
 }
 
 export interface PagoCompra {
@@ -167,7 +176,22 @@ export function mapearCompra(v: unknown): Compra {
     pago: mapearPagoCompra(o.pago),
     anulada: o.anulada === true,
     ...(typeof o.created_at === 'string' ? { cargadaEn: o.created_at } : {}),
+    ...desglose(o),
   }
+}
+
+function desglose(o: Record<string, unknown>): Partial<Compra> {
+  const d: Partial<Compra> = {}
+  const importe = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
+  const nombre = (v: unknown): v is string => typeof v === 'string' && v !== ''
+  if (importe(o.subtotal_centavos)) d.subtotalCentavos = o.subtotal_centavos
+  if (importe(o.iva_centavos)) d.ivaCentavos = o.iva_centavos
+  if (importe(o.percepciones_centavos)) d.percepcionesCentavos = o.percepciones_centavos
+  if (importe(o.descuento_centavos) && o.descuento_centavos > 0) d.descuentoCentavos = o.descuento_centavos
+  if (nombre(o.usuario_nombre)) d.usuarioNombre = o.usuario_nombre
+  if (nombre(o.anulada_por)) d.anuladaPor = o.anulada_por
+  if (nombre(o.anulada_en)) d.anuladaEn = o.anulada_en
+  return d
 }
 
 function mapearPagoCompra(v: unknown): PagoCompra | null {

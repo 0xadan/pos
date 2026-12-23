@@ -65,8 +65,7 @@ function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectu
     alGuardarNota: () => {},
     alBorrarErrorContenido: () => {},
     vistaStock: { visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false },
-    controla: false,
-    onControla: () => {},
+    onControlStock: () => {},
     onAjustar: () => {},
     altaConStock: false,
     stockInicial: '',
@@ -102,21 +101,21 @@ describe('FormProducto: fila de grupo de precio (RF-93)', () => {
     expect(h).not.toContain('grupo-buscar')
   })
 
-  it('un agrupado de la ficha (Dueño) muestra el nombre del grupo y «Sacar del grupo»', () => {
+  it('un agrupado de la ficha (Dueño) muestra el nombre del grupo y «Ver grupo» (se saca desde la ficha del grupo)', () => {
     const t = texto(ficha({ tipo: 'NORMAL', soloLectura: false, producto: coca, id: 1 }))
     expect(t).toContain('Coca-Cola 1,5 L')
     expect(t).toContain('3 productos')
-    expect(t).toContain('Sacar del grupo')
+    expect(t).toContain('Ver grupo')
+    expect(t).not.toContain('Sacar del grupo')
   })
 })
 
 describe('FormProducto: Cajero, solo lectura (RN-21)', () => {
-  it('RN-21: el Cajero ve el grupo (nombre y cantidad) sin botones ni costo', () => {
+  it('RN-21: el Cajero ve el grupo (nombre y cantidad) con «Ver grupo» apagado y sin costo', () => {
     const t = texto(ficha({ tipo: 'NORMAL', soloLectura: true, producto: { ...coca, costoCentavos: undefined }, id: 1 }))
     expect(t).toContain('Coca-Cola 1,5 L')
     expect(t).toContain('3 productos')
     expect(t).not.toContain('Sacar del grupo')
-    expect(t).not.toContain('Ver grupo')
     expect(t).not.toContain('Costo')
   })
 

@@ -53,7 +53,7 @@
   let timerResalte: ReturnType<typeof setTimeout> | null = null
   let timerCopiado: ReturnType<typeof setTimeout> | null = null
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.75rem_4rem_5.75rem_5.5rem_1.75rem]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_6.5rem_3.5rem_5.5rem_5.5rem_1.75rem]'
   const elegido = $derived(p.items.some((i) => i.productoId === elegidoId) ? elegidoId : (p.items[0]?.productoId ?? null))
   const packDe = (i: ItemPedido): number => (i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack)
   const estimadoDe = (i: ItemPedido): number | null => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? null : importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas))
@@ -279,7 +279,8 @@
       <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{p.proveedorNombre} · borrador</h2>
       <span class="flex-1"></span>
       {#if estadoGuardado === 'guardado'}
-        <Estado tono="listo" texto="Guardado" testid="pedido-guardado" />
+        <!-- La lámina no lo dibuja (la nota dice que se guarda solo): queda solo para el lector de pantalla. -->
+        <span class="sr-only" role="status" data-testid="pedido-guardado">Guardado</span>
       {:else if estadoGuardado === 'guardando'}
         <Estado tono="espera" texto="Guardando…" testid="pedido-guardado" />
       {/if}
@@ -332,7 +333,7 @@
               <span role="cell" class="flex items-center gap-1.5">
                 <Boton tamano="renglon" soloIcono icono="menos" nombre="Menos" disabled={!puedeRestar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => restar(i)} />
                 <input
-                  class="h-7 w-13 rounded-control border bg-transparent text-center font-bold {invalidos[kc] ? 'border-error bg-superficie!' : 'border-transparent hover:border-borde-control focus:border-azul focus:bg-superficie'}"
+                  class="h-7 w-6 rounded-control border bg-transparent text-center font-bold {invalidos[kc] ? 'border-error bg-superficie!' : 'border-transparent hover:border-borde-control focus:border-azul focus:bg-superficie'}"
                   aria-label="Cantidad"
                   aria-invalid={invalidos[kc] ? 'true' : undefined}
                   inputmode={i.tipo === 'PESABLE' ? 'decimal' : 'numeric'}
@@ -345,7 +346,7 @@
                 <Boton tamano="renglon" soloIcono icono="mas" nombre="Más" disabled={!puedeSumar(i.cantidadMilesimas, i.unidadesPorPack, i.tipo)} onclick={() => sumar(i)} />
               </span>
               <span role="cell" class="text-right" data-testid="pedido-son">{textoCantidad(i.cantidadMilesimas, i.tipo)}{i.tipo === 'PESABLE' ? '' : ' u.'}</span>
-              <span role="cell" class="text-right" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : formatearPantalla(i.ultimoCostoCentavos)}</span>
+              <span role="cell" class="text-right" data-testid="pedido-costo">{i.ultimoCostoCentavos === null ? '—' : `${formatearPantalla(i.ultimoCostoCentavos)}${i.tipo === 'PESABLE' ? '/kg' : ''}`}</span>
               <span role="cell" class="text-right">{est === null ? '—' : formatearPantalla(est)}</span>
               <span role="cell">
                 <Boton tamano="renglon" soloIcono icono="cerrar" nombre="Quitar" disabled={p.items.length <= 1} onclick={() => quitar(i)} />

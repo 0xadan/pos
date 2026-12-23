@@ -21,8 +21,10 @@
     campoPin?: HTMLInputElement
     /** RF-86: fecha de la deuda más vieja del cliente (ISO); null si no debe o no se pudo leer. */
     debeDesde?: string | null
+    /** En el paso del PIN, sale de él antes de cambiar de cliente. */
+    onCambiarCliente?: () => void
   }
-  let { cliente, montoCentavos, enMixto, enviando, pin = null, campoPin = $bindable(), debeDesde = null }: Props = $props()
+  let { cliente, montoCentavos, enMixto, enviando, pin = null, campoPin = $bindable(), debeDesde = null, onCambiarCliente }: Props = $props()
 
   const cifras = $derived(cliente === null ? null : cifrasFiado(cliente, montoCentavos ?? 0))
   const cambiarCliente = tomarCambiarClienteFiado()
@@ -38,8 +40,16 @@
         <b class="block truncate text-panel">{cliente.nombre}</b>
         <span class="text-detalle text-tinta-suave">{cifras.sinTope ? 'Sin tope' : `Límite ${formatearPantalla(cliente.limiteCentavos)}`}{desde && cliente.saldoCentavos > 0 ? ` · debe desde el ${desde}` : ''}</span>
       </span>
-      {#if cambiarCliente && !enMixto && pin === null}
-        <Boton tamano="chico" sinFoco disabled={enviando} onclick={cambiarCliente}>Cambiar cliente</Boton>
+      {#if cambiarCliente && !enMixto}
+        <Boton
+          tamano="chico"
+          sinFoco
+          disabled={enviando}
+          onclick={() => {
+            onCambiarCliente?.()
+            cambiarCliente()
+          }}>Cambiar cliente</Boton
+        >
       {/if}
     </div>
 

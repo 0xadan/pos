@@ -34,6 +34,10 @@ export interface Inconsistencia {
   tipo: string
   cuit: string
   fecha: string
+  /** Momento exacto, cuenta y medio del cobro (T-NUE-49); vacíos si la fila no los trae. */
+  fechaHora?: string
+  cuentaNombre?: string
+  medio?: string
   detalle: string
   montoCentavos: number
   montoComprobanteCentavos: number | null
@@ -150,6 +154,9 @@ export function parsearConciliacion(json: unknown): Conciliacion {
       tipo: txt(i.tipo),
       cuit: txt(i.cuit),
       fecha: txt(i.fecha),
+      ...(typeof i.fecha_hora === 'string' ? { fechaHora: i.fecha_hora } : {}),
+      ...(typeof i.cuenta_nombre === 'string' ? { cuentaNombre: i.cuenta_nombre } : {}),
+      ...(typeof i.medio === 'string' ? { medio: i.medio } : {}),
       detalle: txt(i.detalle),
       montoCentavos: num(i.monto_centavos),
       montoComprobanteCentavos: numONull(i.monto_comprobante_centavos),

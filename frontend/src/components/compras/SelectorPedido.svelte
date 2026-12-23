@@ -51,6 +51,9 @@
     if (recargar > 0) valor = null
   })
 
+  /** «Pedido del 19/12». */
+  const fechaDe = (r: ResumenPedido): string => textoOpcionPedido(r).split(' · ')[0]
+
   const sinProveedor = $derived(proveedorId === null)
   const sinPedidos = $derived(!sinProveedor && !falla && lista.length === 0)
   const deshabilitado = $derived(sinProveedor || sinPedidos || falla)
@@ -72,13 +75,13 @@
     {:else}
       <option value="">Sin pedido</option>
       {#each lista as r (r.id)}
-        <option value={String(r.id)}>{textoOpcionPedido(r)}</option>
+        {@const texto = textoOpcionPedido(r)}
+        <!-- La cantidad de productos solo desempata dos pedidos del mismo día. -->
+        <option value={String(r.id)}>{lista.filter((o) => fechaDe(o) === fechaDe(r)).length > 1 ? texto : fechaDe(r)}</option>
       {/each}
     {/if}
   </ListaElegir>
   {#if falla}
     <span class="text-minimo font-semibold text-error" role="alert" data-testid="compra-pedido-falla">No se pudieron cargar los pedidos. La compra se guarda sin pedido.</span>
-  {:else if !deshabilitado}
-    <span class="text-minimo text-tinta-suave">Después de guardar no se puede cambiar.</span>
   {/if}
 </div>

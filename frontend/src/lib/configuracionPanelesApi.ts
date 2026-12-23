@@ -1,14 +1,7 @@
-// Funciones que el lienzo 00f4 dibuja en Configuración y que el backend todavía no tiene (decisión del Dueño, 2026-12-20): el
-// frontend está completo y cada llamada devuelve el error «Todavía no está disponible.» sin tocar la red.
-// Cada una está explicada (artboard, endpoint propuesto) en docs/tareas/BACKEND-PENDIENTE.md.
-import { crearApi, ErrorApi, type Api } from './api'
-import { MENSAJE_NO_DISPONIBLE } from './gestionPanelesApi'
+// Cliente de las acciones de los paneles de Configuración (permisos, cajón, impresora, balanza, fiado).
+import { crearApi, type Api } from './api'
 
 export { MENSAJE_NO_DISPONIBLE, mensajePendiente } from './gestionPanelesApi'
-
-function noDisponible(): never {
-  throw new ErrorApi('no_disponible', MENSAJE_NO_DISPONIBLE, 501)
-}
 
 /** Quién es el usuario de la lista (ConfUsuarios): lo que el Cajero puede hacer sin pedir el PIN del Dueño. */
 export interface PermisosCajero {
@@ -43,7 +36,7 @@ export interface ClienteConfiguracionPaneles {
   fijarPermisosCajero(usuarioId: number, permisos: PermisosCajero, pin: string): Promise<void>
   /** ConfUsuarios «Desbloquear»: levanta el bloqueo de un cajero que se equivocó de PIN. */
   desbloquearCajero(usuarioId: number, pin: string): Promise<void>
-  /** Vuelve a dar de alta a un cajero dado de baja, con el PIN del Dueño (todavía sin backend). */
+  /** Vuelve a dar de alta a un cajero dado de baja, con el PIN del Dueño . Vuelve sin permisos. */
   reactivarUsuario(usuarioId: number, pin: string): Promise<void>
   /** ConfComercio «Imprimir prueba»: saca un ticket de prueba por la impresora (sin abrir el cajón). */
   imprimirPrueba(): Promise<void>
@@ -55,7 +48,6 @@ export interface ClienteConfiguracionPaneles {
   probarBalanza(): Promise<void>
 }
 
-// Las tres últimas siguen PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md).
 export function crearClienteConfiguracionPaneles(api: Api = crearApi({ fetch: (...a) => fetch(...a) })): ClienteConfiguracionPaneles {
   return {
     async limiteFiado() {
@@ -75,12 +67,7 @@ export function crearClienteConfiguracionPaneles(api: Api = crearApi({ fetch: (.
       await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/desbloquear`, { pin })
     },
     async reactivarUsuario(usuarioId, pin) {
-      try {
-        await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/reactivar`, { pin })
-      } catch (e) {
-        if (e instanceof ErrorApi && e.estado === 404) noDisponible()
-        throw e
-      }
+      await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/reactivar`, { pin })
     },
     async imprimirPrueba() {
       await api.pedir<unknown>('POST', '/api/impresora/prueba')

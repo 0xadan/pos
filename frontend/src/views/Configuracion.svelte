@@ -21,6 +21,7 @@
   import FlagsCaja from '../components/configuracion/FlagsCaja.svelte'
   import FlagsCobros from '../components/configuracion/FlagsCobros.svelte'
   import PreciosStock from '../components/configuracion/PreciosStock.svelte'
+  import RecargosCuotas from '../components/configuracion/RecargosCuotas.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import PinDueno from '../components/configuracion/PinDueno.svelte'
   import UsuarioAlta from '../components/configuracion/UsuarioAlta.svelte'
@@ -82,8 +83,7 @@
   let enComisiones = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaComisiones = $derived(cuentas.find((c) => c.id === enComisiones?.id))
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
-  // Marcas de la lista: lo que hay para resolver en cada sección, según los avisos de salud. `CUENTA_MP_REVISAR`
-  // todavía no lo manda el backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»).
+  // Marcas de la lista: lo que hay para resolver en cada sección, según los avisos de salud.
   let avisosSalud = $state<AvisoSalud[]>([])
   const marcas = $derived.by(() => {
     const de = (s: (codigo: string) => boolean) => {
@@ -145,7 +145,7 @@
   async function cargarUsuarios(): Promise<void> {
     errorUsuarios = false
     try {
-      usuarios = await operadorApi.listarUsuarios()
+      usuarios = await operadorApi.listarUsuarios(true)
     } catch {
       errorUsuarios = true
     }
@@ -414,6 +414,9 @@
               {#snippet opciones()}
                 {#if config}
                   <FlagsCobros flags={config.flags} guardar={guardarSeccion} />
+                  {#if config.recargos_cuotas && !esCajero}
+                    <RecargosCuotas seccion={config.recargos_cuotas} guardar={guardarSeccion} />
+                  {/if}
                   {#if config.cobros_recibidos}
                     <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
                   {/if}

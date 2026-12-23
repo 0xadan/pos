@@ -1,12 +1,12 @@
 <script lang="ts">
   // Pedido enviado, recibido o anulado, de solo lectura (lámina Q-Pedido-enviado; RF-90, CP-70). Sin campos editables:
-  // el texto es el que se mandó. El backend no guarda costos desde que se envía, así que no hay costo ni estimado.
+  // lo pedido con el costo guardado al enviar (los enviados antes no lo tienen: «—»).
   import { onDestroy } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../../lib/agendaApi'
   import { accionErrorPedido, textoCompraPedido, textoFaltantes } from '../../../lib/agendaVista'
   import { crearAudioWeb } from '../../../lib/audio'
-  import { formatearPantalla } from '../../../lib/dinero'
+  import { formatearPantalla, importeLinea } from '../../../lib/dinero'
   import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import { llegoPedido } from '../llegoPedido'
@@ -119,13 +119,33 @@
 
   const COLUMNAS: ColumnaTabla[] = [
     { id: 'producto', titulo: 'Producto' },
-    { id: 'pediste', titulo: 'Pediste', ancho: 160 },
+    { id: 'pediste', titulo: 'Pediste', ancho: 128 },
+    { id: 'costo', titulo: 'Último costo', ancho: 110, derecha: true },
+    { id: 'estimado', titulo: 'Estimado', ancho: 110, derecha: true },
   ]
   function pediste(i: ItemPedido): string {
     const pack = i.tipo === 'PESABLE' ? 1 : i.unidadesPorPack
+    if (i.tipo === 'PESABLE' && i.piezas !== undefined) return `${i.piezas} ${i.piezas === 1 ? 'pieza' : 'piezas'} · ${textoCantidad(i.cantidadMilesimas, i.tipo)}`
+    if (i.tipo === 'PESABLE') return textoCantidad(i.cantidadMilesimas, i.tipo)
     if (!cantidadEnPacks(i.cantidadMilesimas, pack, i.tipo).enPacks) return textoPacks(i.cantidadMilesimas, pack, i.tipo)
     return `${textoPacks(i.cantidadMilesimas, pack, i.tipo)} · ${textoCantidad(i.cantidadMilesimas, i.tipo)} u.`
   }
+  const costo = (i: ItemPedido): string => (i.ultimoCostoCentavos === null ? '—' : `${formatearPantalla(i.ultimoCostoCentavos)}${i.tipo === 'PESABLE' ? '/kg' : ''}`)
+  const estimado = (i: ItemPedido): string => (i.ultimoCostoCentavos === null || i.ultimoCostoCentavos === 0 ? '—' : formatearPantalla(importeLinea(i.ultimoCostoCentavos, i.cantidadMilesimas)))
+
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+  /** «el martes 23/12» a partir de AAAA-MM-DD. */
+  function diaLlega(iso: string): string {
+    const [a, m, d] = iso.split('-').map(Number)
+    return `el ${DIAS[new Date(Date.UTC(a!, m! - 1, d!)).getUTCDay()]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+  }
+  /** «por WhatsApp a Laura»; los enviados antes de guardar el medio no lo dicen. */
+  const como = $derived.by(() => {
+    const a = pedido.contactoEnvio ? ` a ${pedido.contactoEnvio}` : ''
+    if (pedido.medioEnvio === 'WHATSAPP') return ` por WhatsApp${a}`
+    if (pedido.medioEnvio === 'COPIADO') return ` copiando el texto${a}`
+    return ''
+  })
 
   const audio = crearAudioWeb()
   let copiado = $state(false)
@@ -133,7 +153,7 @@
 
   const fecha = (iso: string | null): string => (iso ? fechaFila({ enviadoEn: iso, createdAt: pedido.createdAt }) : '')
   const texto = $derived(pedido.textoEnviado ?? pedido.textoVistaPrevia)
-  const dia = $derived(fecha(pedido.enviadoEn).slice(0, 5))
+  const dia = $derived(fecha(pedido.enviadoEn || pedido.createdAt).slice(0, 5))
 
   async function copiar(): Promise<void> {
     try {
@@ -176,7 +196,8 @@
       {:else if pedido.estado === 'ANULADO'}
         <b data-testid="pedido-insignia-estado">Anulado</b> <span class="text-tinta-suave">el {fecha(pedido.cerradoEn)}.</span>
       {:else}
-        <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn)} por {pedido.usuarioNombre}.</b> <span class="text-tinta-suave">Ya no se puede cambiar.</span>
+        <b data-testid="pedido-insignia-estado">Enviado el {fecha(pedido.enviadoEn).slice(0, 5)}{como}.</b>
+        <span class="text-tinta-suave">Ya no se puede cambiar.{pedido.llega ? ` Llega ${diaLlega(pedido.llega)}.` : ''}</span>
       {/if}
     </Aviso>
     {#if pedido.estado === 'ENVIADO' && conCompras}
@@ -188,9 +209,13 @@
     {:else}
       <Tabla columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
         {#snippet celda(i, c)}
-          {#if c.id === 'producto'}{i.descripcion}{:else}{pediste(i)}{/if}
+          {#if c.id === 'producto'}{i.descripcion}{:else if c.id === 'pediste'}{pediste(i)}{:else if c.id === 'costo'}<span data-testid="pedido-costo">{costo(i)}</span>{:else}{estimado(i)}{/if}
         {/snippet}
       </Tabla>
+      <div class="flex min-h-8 shrink-0 items-center justify-between gap-2.5 rounded-control border border-linea px-2.5">
+        <b>Total estimado</b>
+        <b class="font-extrabold" data-testid="pedido-total">{pedido.totalCostoEstimadoCentavos === null ? '—' : formatearPantalla(pedido.totalCostoEstimadoCentavos)}</b>
+      </div>
     {/if}
 
     {#if comparacion && conCompras}
@@ -209,24 +234,13 @@
       <p class="m-0 text-detalle text-tinta-suave">«Llegó: cargar la compra» abre la compra con estos renglones ya puestos, para corregir lo que vino distinto. «Marcar recibido» lo cierra sin cargar compra.</p>
     {/if}
 
-    <section class="shrink-0" aria-label="Lo que le mandaste">
-      <div class="flex items-center gap-2 border-b border-linea pb-1">
-        <h3 class="m-0 text-detalle font-bold text-azul">Lo que le mandaste</h3>
-        <span class="flex-1"></span>
-        <Boton tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
-        {#if pedido.estado === 'ENVIADO'}
-          {#if pedido.urlWhatsapp}
-            <Boton tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Abrir WhatsApp</Boton>
-          {:else}
-            <Boton tamano="chico" disabled>Sin teléfono</Boton>
-          {/if}
-        {/if}
-      </div>
-      {#if pedido.estado === 'ENVIADO' && !pedido.urlWhatsapp}
-        <p class="m-0 mt-1.5 text-detalle text-tinta-suave" data-testid="pedido-motivo-sin-telefono">El proveedor no tiene un teléfono válido: copiá el texto para mandárselo.</p>
+    <!-- La lámina no muestra el texto mandado; quedan estos dos accesos chicos para volver a mandarlo. -->
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <Boton variante="fantasma" tamano="chico" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? 'Copiado' : 'Copiar el texto'}</Boton>
+      {#if pedido.estado === 'ENVIADO' && pedido.urlWhatsapp}
+        <Boton variante="fantasma" tamano="chico" href={pedido.urlWhatsapp} target="_blank" data-testid="pedido-abrir-whatsapp">Abrir WhatsApp</Boton>
       {/if}
-      <div class="mt-1.5 rounded-control border border-linea bg-fondo px-3 py-2.5 whitespace-pre-line" data-testid="pedido-texto-enviado">{texto}</div>
-    </section>
+    </div>
   </div>
 </section>
 

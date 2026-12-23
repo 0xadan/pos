@@ -247,14 +247,16 @@ test('operador: RN-21 Dueño verificado con U muestra «Dueño ✓» y «Salir»
   const modal = await cambiarA(page, 'Dueño', PIN_E2E)
   await expect(modal).toHaveCount(0)
   await expect(indicador(page)).toContainText('Dueño ✓')
-  const salir = indicador(page).getByRole('button', { name: 'Salir' })
-  await expect(salir).toBeVisible()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Salir del modo Dueño' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.locator('#campo-codigo')).toBeFocused()
   const verificado = (await (await page.request.get('/api/operador')).json()) as OperadorApi
   expect(verificado.operador).toMatchObject({ rol: 'DUENO', dueno_verificado: true })
 
   // «Salir»: sin ventana de PIN, vuelve a «sin verificar» y el foco queda en Código.
-  await salir.click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
+  await page.getByRole('menuitem', { name: 'Salir del modo Dueño' }).click()
   await expect(indicador(page)).toContainText('sin verificar')
   await expect(indicador(page).getByRole('button', { name: 'Salir' })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)

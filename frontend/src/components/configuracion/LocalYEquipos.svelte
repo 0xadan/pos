@@ -1,12 +1,11 @@
 <script lang="ts">
   // «Local y equipos» (lámina H-Local-y-equipos): datos del local, impresora y cajón, balanza y, a la derecha, cómo sale el
   // ticket. Un solo «Guardar» con un solo PIN (RN-21) manda cada parte a su archivo. «Abrir el cajón» pide el PIN siempre
-  // (RN-21). La densidad («Tamaño de las cosas») es de este equipo: se aplica al tocarla y no pasa por «Guardar».
+  // (RN-21). La balanza se muestra por carpeta; lo que se guarda es la ruta del archivo (carpeta + nombre).
   import { onMount, untrack } from 'svelte'
   import { crearClienteConfiguracionPaneles, type EstadoBalanza } from '../../lib/configuracionPanelesApi'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { CHIPS_IMPRESION_DEFAULT } from '../../lib/configuracionVista'
-  import { aplicarDensidad, guardarDensidad, leerDensidad, OPCIONES_DENSIDAD, type Densidad } from '../../lib/densidad'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -26,6 +25,20 @@
   const paneles = crearClienteConfiguracionPaneles(api)
   const dato = <T,>(v: unknown, por: T): T => (v === undefined || v === null ? por : (v as T))
 
+  const carpetaDe = (ruta: string): string => ruta.slice(0, Math.max(0, ruta.lastIndexOf('/')))
+  const nombreArchivo = (ruta: string): string => ruta.split('/').pop() || ruta
+  // Claves en orden para comparar el formato guardado con los que se ofrecen.
+  const canonico = (v: unknown): string =>
+    JSON.stringify(v, (_, x: unknown) => (typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x))
+  type Ean = { prefijos?: string[]; valor?: string; decimales?: number }
+  const eanGuardado = (): Ean | undefined => config.flags.valores.balanza_ean as Ean | undefined
+  const resumenEan = (e: Ean | undefined): string =>
+    e === undefined ? '—' : `Empiezan con ${(e.prefijos ?? []).join(' o ')} · llevan el ${e.valor === 'peso' ? 'peso' : 'importe'}`
+  const eanElegido = (): string => {
+    const guardado = canonico({ decimales: 0, ...eanGuardado() })
+    return config.flags.formatosBalanza?.find((f) => canonico({ decimales: 0, ...(f.valor as object) }) === guardado)?.clave ?? 'otro'
+  }
+
   function inicial() {
     return {
       nombre_fantasia: dato(config.comercio.valores.nombre_fantasia, ''),
@@ -37,24 +50,21 @@
       modo: String(dato(config.flags.valores.impresion_modo, 'nunca')),
       porDefecto: String(dato(config.flags.valores.impresion_default, 'no_imprimir')),
       formato: String(dato(config.balanza?.valores.formato_plu, 'generico-1')),
-      archivo: String(dato(config.balanza?.valores.archivo_plu, '')),
+      carpeta: carpetaDe(String(dato(config.balanza?.valores.archivo_plu, ''))),
+      ean: eanElegido(),
     }
   }
   let b = $state(untrack(inicial))
   let base = $state(untrack(inicial))
   const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
   const hayBalanza = $derived(config.balanza !== undefined)
-  const ean = $derived(config.flags.valores.balanza_ean as { prefijos?: string[]; valor?: string } | undefined)
-  const resumenEan = $derived(ean === undefined ? '—' : `Empiezan con ${(ean.prefijos ?? []).join(' o ')} · llevan el ${ean.valor === 'peso' ? 'peso' : 'importe'}`)
+  const eanEditable = $derived((config.flags.formatosBalanza?.length ?? 0) > 0 && config.flags.catalogo.some((f) => f.clave === 'balanza_ean' && f.editable))
+  const opcionesEan = $derived([
+    ...(config.flags.formatosBalanza ?? []).map((f) => ({ id: f.clave, nombre: f.nombre })),
+    // Un formato escrito a mano en features.json se muestra sin perderlo.
+    ...(b.ean === 'otro' || !eanEditable ? [{ id: b.ean, nombre: resumenEan(eanGuardado()) }] : []),
+  ])
   const nombreFormato = (f: string): string => (f === 'generico-1' ? 'Genérico 1' : f)
-
-  // Tamaño de la interfaz: es de este equipo (localStorage).
-  let densidad = $state<Densidad>(leerDensidad())
-  function elegirDensidad(d: Densidad): void {
-    densidad = d
-    guardarDensidad(d)
-    aplicarDensidad(d)
-  }
 
   let estado = $state('')
   let error = $state('')
@@ -75,7 +85,14 @@
     if (config.balanza !== undefined) void cargarBalanza()
   })
 
-  const nombreArchivo = (ruta: string): string => ruta.split('/').pop() || ruta
+  // Sin carpeta cargada se usa la de fábrica: se muestra la que informa el sistema.
+  const carpetaEnUso = $derived(balanza ? carpetaDe(balanza.archivo) : '')
+  function rutaBalanza(): string {
+    const guardada = String(dato(config.balanza?.valores.archivo_plu, ''))
+    if (b.carpeta === base.carpeta) return guardada
+    const carpeta = b.carpeta.trim().replace(/\/+$/, '')
+    return carpeta === '' ? '' : `${carpeta}/${guardada === '' ? 'plu.csv' : nombreArchivo(guardada)}`
+  }
   function cuando(iso: string): string {
     const d = new Date(iso)
     const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).format(d)
@@ -90,8 +107,15 @@
     const partes = [
       { nombre: 'comercio' as const, cambios: { nombre_fantasia: b.nombre_fantasia, direccion: b.direccion, telefono: b.telefono, mensaje_pie: b.mensaje_pie } },
       { nombre: 'impresora' as const, cambios: { columnas: Number(b.columnas), cajon_pin: Number(b.cajon_pin) } },
-      { nombre: 'flags' as const, cambios: { impresion_modo: b.modo, impresion_default: b.porDefecto } },
-      ...(hayBalanza ? [{ nombre: 'balanza' as const, cambios: { archivo_plu: b.archivo.trim(), formato_plu: b.formato } }] : []),
+      {
+        nombre: 'flags' as const,
+        cambios: {
+          impresion_modo: b.modo,
+          impresion_default: b.porDefecto,
+          ...(b.ean !== base.ean ? { balanza_ean: config.flags.formatosBalanza?.find((f) => f.clave === b.ean)?.valor } : {}),
+        },
+      },
+      ...(hayBalanza ? [{ nombre: 'balanza' as const, cambios: { archivo_plu: rutaBalanza(), formato_plu: b.formato } }] : []),
     ]
     try {
       estado = await guardarVarias(partes)
@@ -215,10 +239,10 @@
       <Panel titulo="Balanza" class="shrink-0">
         <div class="flex items-end gap-2">
           <ListaElegir class="flex-1" rotulo="Formato del archivo" data-testid="balanza-formato-plu" bind:value={b.formato} opciones={[{ id: b.formato, nombre: nombreFormato(b.formato) }]} />
-          <Campo class="flex-[1.6]" rotulo="Archivo donde se guarda" data-testid="balanza-archivo-plu" placeholder="/var/lib/pos/balanza/plu.csv" bind:value={b.archivo} />
+          <Campo class="flex-[1.6]" rotulo="Carpeta donde se guarda" data-testid="balanza-carpeta" placeholder={carpetaEnUso || '/var/lib/pos/balanza'} bind:value={b.carpeta} />
         </div>
         <div class="flex items-end gap-2">
-          <ListaElegir class="flex-1" rotulo="Etiquetas de la balanza" data-testid="balanza-ean" value="actual" disabled opciones={[{ id: 'actual', nombre: resumenEan }]} />
+          <ListaElegir class="flex-1" rotulo="Etiquetas de la balanza" data-testid="balanza-ean" bind:value={b.ean} disabled={!eanEditable} opciones={opcionesEan} />
           <span class="flex-1"></span>
         </div>
         <div class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 {balanza?.actualizada ? 'border-listo-borde bg-listo-fondo' : 'border-linea bg-fondo'}" role="status" data-testid="balanza-estado">
@@ -240,15 +264,6 @@
       </Panel>
     {/if}
 
-    <Panel titulo="Esta pantalla" class="shrink-0" testid="tarjeta-densidad">
-      <div class="flex items-center gap-3">
-        <span class="min-w-0 flex-1">
-          <b class="block text-control">Tamaño de las cosas</b>
-          <span class="block text-detalle text-tinta-suave">Vale solo para este equipo y cambia al tocarlo.</span>
-        </span>
-        <Segmentado opciones={OPCIONES_DENSIDAD} elegido={densidad} onElegir={elegirDensidad} etiqueta="Tamaño de las cosas" testid="chips-densidad" />
-      </div>
-    </Panel>
   </div>
 
   <Panel titulo="Así sale el ticket" class="min-h-110" claseCuerpo="flex flex-col gap-2.5 p-3">

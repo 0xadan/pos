@@ -52,13 +52,8 @@
     { id: 'AGREGAR', nombre: 'Recibís la plata' },
     { id: 'DEVOLVER', nombre: 'La devolvés' },
   ] as const
-  const TIPOS = [
-    { id: 'SENA', nombre: 'Seña' },
-    { id: 'ENVASE', nombre: 'Envase' },
-  ] as const
 
   let accion = $state<Accion>(untrack(() => (modo === 'devolver' ? 'DEVOLVER' : 'AGREGAR')))
-  let tipo = $state<Tipo>(untrack(() => (modo === 'agregar_envase' ? 'ENVASE' : 'SENA')))
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoCantidad: HTMLInputElement | undefined = $state()
   let campoMotivo: HTMLInputElement | undefined = $state()
@@ -69,6 +64,10 @@
   let enviandoLocal = $state(false)
   let errorLocal = $state<string | null>(null)
 
+  // C-Sena-o-envase no tiene selector: el tipo sale de lo que se escribe en «Qué es».
+  const tipo = $derived<Tipo>(
+    /se[ñn]a/i.test(descripcion) ? 'SENA' : /envase|sif[oó]n|botella|bid[oó]n|soda/i.test(descripcion) || modo === 'agregar_envase' ? 'ENVASE' : 'SENA',
+  )
   const esDevolucion = $derived(accion === 'DEVOLVER')
   const enviando = $derived(enviandoLocal || enviandoExterno)
   const errorVisible = $derived(errorLocal ?? errorExterno)
@@ -151,12 +150,6 @@
     campoMonto?.focus()
   }
 
-  function elegirTipo(t: Tipo): void {
-    if (enviando) return
-    tipo = t
-    limpiarErrores()
-  }
-
   export async function confirmar(): Promise<void> {
     if (enviando || ventanaPin.abierta) return
     if (centavos === null || centavos <= 0) {
@@ -226,17 +219,14 @@
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   <FilaBotones opciones={ACCIONES} elegido={accion} onElegir={elegirAccion} etiqueta="Recibir o devolver" semantica="pestanas" testid="sena-accion" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
-  <FilaBotones opciones={TIPOS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo" testid="sena-tipo" deshabilitado={enviando} estirar sinFoco class="[&>button]:flex-auto!" />
-  {#if !esDevolucion}
-    <Campo
-      id="sena-descripcion"
-      rotulo="Qué es (opcional)"
-      placeholder={tipo === 'SENA' ? 'Seña de la torta' : 'Envase de sifón'}
-      maxlength={80}
-      value={descripcion}
-      oninput={(ev) => editarTexto('descripcion', ev)}
-    />
-  {/if}
+  <Campo
+    id="sena-descripcion"
+    rotulo="Qué es"
+    placeholder={modo === 'agregar_sena' ? 'Seña de la torta' : 'Envase de sifón'}
+    maxlength={80}
+    value={descripcion}
+    oninput={(ev) => editarTexto('descripcion', ev)}
+  />
   <div class="flex gap-3">
     <Campo
       id="sena-monto"

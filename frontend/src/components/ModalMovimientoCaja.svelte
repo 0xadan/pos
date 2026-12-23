@@ -1,8 +1,8 @@
 <script lang="ts">
   // Retiro (R) e ingreso (Alt+I) de efectivo (láminas Z-Retiro y Z-Ingreso; RF-20, RF-69, RN-22, CP-15, @PC-1 HU-18).
   // Modo MODAL (el lector se ignora; una ráfaga que llegó al campo se deshace, RN-15). Enter registra (teclado/caja.ts),
-  // Esc / Alt+V / ✕ cierran. Motivo sin preelegido; el ingreso lo exige. El detalle del retiro viaja en el concepto. No
-  // muestra cuánto hay en el cajón (arqueo ciego). El backend valida, abre el cajón e imprime el ticket interno.
+  // Esc / Alt+V / ✕ cierran. Motivo sin preelegido; el ingreso lo exige. El detalle del retiro viaja en el concepto.
+  // Cuánto hay en el cajón lo ve solo el Dueño verificado (EfectivoCajon). El backend valida, abre el cajón e imprime.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -17,6 +17,7 @@
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
   import Circulos from './base/Circulos.svelte'
+  import EfectivoCajon from './cierre/EfectivoCajon.svelte'
   import Ventana from './base/Ventana.svelte'
 
   let {
@@ -177,6 +178,7 @@
   {:else if motivo === 'otro'}
     <Campo rotulo="¿Cuál?" maxlength={80} value={otro} oninput={alEscribirOtro} bind:elemento={campoOtro} error={errorEn === 'otro' ? error : null} />
   {/if}
+  <EfectivoCajon importeCentavos={centavos} signo={retiro ? -1 : 1} />
   <p class="m-0 text-detalle text-tinta-suave">Abre el cajón e imprime un comprobante interno. Queda registrado con tu usuario.</p>
 
   {#snippet pie()}

@@ -37,27 +37,25 @@
 //               Enter o Esc cierran; no guarda nada.
 //       Z, paso 2 «Cierre del turno»: lo mismo, la nota "Cerrar el turno no se puede deshacer." y el botón
 //               «Cerrar turno (cierre Z)» (Enter no cierra, T-PC6-14) → POST /api/caja/turno/cierre-z → cierra el modal, la caja
-//               queda "Sin turno abierto" y, si hubo tickets en espera, avisa "Hay 1 ticket en espera. Pasa al turno
-//               siguiente." (también antes de cerrar, data-testid="cierre-aviso-espera"). 
+//               queda "Sin turno abierto". Si hay tickets en espera, antes de cerrar avisa "Hay 1 ticket en espera. Al
+//               cerrar se cancela." (data-testid="cierre-aviso-espera"); el cierre los cancela (los que tienen plata
+//               cobrada sin cerrar pasan al turno siguiente).
 //               409 esperado_cambio → resumen actualizado y el mensaje del backend (role="alert"); no cierra hasta
 //               confirmar de nuevo. Esc vuelve al conteo.
 //   - Z con un ticket en curso con ítems: no abre el modal; aviso
 //     "Cobrá, cancelá o poné en espera el ticket antes de cerrar." (role="alert").
 //   - ModalCierreX (X): POST /api/caja/turno/cierre-x {imprimir:false, hasta:null}
-//     al abrir; resumen data-testid="resumen-cierre" con filas
-//     data-testid="cierre-movimiento" (concepto o proveedor e importe). Ningún
+//     al abrir; data-testid="resumen-cierre" con totales por medio y del cajón (sin lista de movimientos). Ningún
 //     texto "esperado", "diferencia" ni "contado" (sin «Debería haber»). Enter → POST cierre-x
 //     {imprimir:true, hasta:<el hasta de lo que se vio>} y cierra; Esc cierra sin imprimir.
 //   - ModalReimprimirCierre (F6, con o sin turno): filas data-testid="cierre-fila"
-//     (más reciente primero, aria-selected="true" la resaltada, texto con
-//     "Nº <turno>"); ↑/↓ mueven; Enter → POST /api/caja/cierres/{turno}/reimprimir
+//     (más reciente primero, aria-selected="true" la resaltada, data-turno="<turno>"); ↑/↓ mueven; Enter → POST /api/caja/cierres/{turno}/reimprimir
 //     y cierra el modal.
 //   - ResumenCierre (X / F2 / Z):
-//       [data-testid="cierre-ventas-por-cuenta"] con filas [data-testid="cierre-cuenta-fila"] (nombre + importe).
-//       [data-testid="cierre-lotes-tarjeta"] con filas [data-testid="cierre-lote-fila"] (cuenta, lote, esperado).
+//       filas [data-testid="cierre-medio-<Medio>"], una por medio y cuenta (nombre, ventas, lotes e importe).
 //   - Conciliación de lotes en Cierre Z (T-PC1-23):
 //       en paso 2 de ModalDeclaracion (modo 'cierre_z') cuando hay lotes de tarjeta:
-//       [data-testid="conciliacion-lotes"] con filas [data-testid="conciliacion-lote-fila"],
+//       botón [data-testid="lote-anotar"] y después [data-testid="conciliacion-lotes"] con filas [data-testid="conciliacion-lote-fila"],
 //       input [data-testid="lote-declarado-input"] y checkbox [data-testid="lote-conciliado-check"].
 //       Diferencias y lotes pendientes no bloquean el cierre Z.
 //   - Lector (RN-15): en todos esos modales una lectura se ignora con sonido de
@@ -97,7 +95,7 @@ const TITULO_CONTEO = TITULO_DECLARACION
 const TITULO_Z = TITULO_CIERRE_Z
 const TXT_NO_SE_DESHACE = 'Se cierra solo con el botón: Enter no cierra.'
 const TXT_Z_CON_TICKET = 'Cobralo, mandalo a espera o cancelalo.'
-const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Pasa al turno siguiente.'
+const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Al cerrar se cancela.'
 const MSG_ESPERADO_CAMBIO = 'El efectivo cambió mientras contabas.'
 const MSG_NOMBRE_REPETIDO = 'Ya hay otro con ese nombre.'
 const PROVEEDOR_HU20 = 'Distribuidora Sur'
@@ -344,10 +342,8 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   const hastaVisto = ((await (await respX).json()) as { hasta: string }).hasta
   const resumenX = x.getByTestId('resumen-cierre')
   await expect(resumenX).toBeVisible()
-  const movX = x.getByTestId('cierre-movimiento')
-  await expect(movX).toHaveCount(1)
-  await expect(movX.first()).toContainText('Cambio del banco')
-  await expect(movX.first()).toContainText('$10.000')
+  await expect(resumenX).toContainText('Ingresos')
+  await expect(resumenX).toContainText('$10.000')
   await expect(x).not.toContainText(/esperado|diferencia|contado/i)
   const bytesX = await impresoraQuieta(page)
   await page.keyboard.press('Enter')
@@ -408,9 +404,9 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   expect(typeof mov[0].proveedor_id).toBe('number')
   expect(await esperadoAPI(page)).toBe(1_000_000)
 
-  // X: el pago con el nombre del proveedor.
+  // X: el pago suma en «Pagos a proveedores».
   const x = await abrirConTecla(page, 'x', 'Cómo va el turno')
-  await expect(x.getByTestId('cierre-movimiento').filter({ hasText: PROVEEDOR_HU20 })).toContainText('$40.000')
+  await expect(x.getByTestId('resumen-cierre')).toContainText('−$40.000')
   await page.keyboard.press('Escape')
   await expect(x).toHaveCount(0)
 
@@ -536,7 +532,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   await expect(z.getByTestId('declaracion-contado')).toHaveText('$19.500')
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $200')
   await expect(z.getByTestId('resumen-cierre')).toContainText('$50.000')
-  await expect(z.getByTestId('resumen-cierre')).toContainText(PROVEEDOR_HU20)
+  await expect(z.getByTestId('resumen-cierre')).toContainText('Pagos a proveedores')
   // Todavía no cerró.
   expect(await turnoAbiertoId(page)).toBe(turno)
   // T-PC6-14: Enter no cierra el Z (solo el botón).
@@ -558,21 +554,20 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(ultimo).toMatchObject({ turno_id: turno, diferencia_centavos: -20_000 })
 })
 
-// T-PC4-04 (RF-20, RF-58; decisiones 4 y 5 del Dueño): después del Z el modal queda en «Turno cerrado» («Cierre Z Nº N ·
-// diferencia») sin avisos; «Listo», la ✕, Esc y Enter vuelven a la caja sin turno. El turno recién cerrado figura en «Cierres» (F6).
+// T-PC4-04 (RF-20, RF-58; decisiones 4 y 5 del Dueño): después del Z el modal queda en «Turno cerrado» (lo vendido y la
+// diferencia) sin avisos; «Listo», la ✕, Esc y Enter vuelven a la caja sin turno. El turno recién cerrado figura en «Cierres» (F6).
 test('cierre: el Z queda en «Turno cerrado» y Listo, la ✕, Esc y Enter vuelven a la caja', async ({ page }) => {
   await prepararCaja(page)
   await fijarBackupZ(page, { estado: 'LOCAL', texto: 'Copia local creada' })
   for (const salida of ['listo', 'cerrar', 'Escape', 'Enter'] as const) {
-    const turno = await turnoNuevo(page, 2_000_000)
+    await turnoNuevo(page, 2_000_000)
     const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
     const z = await declarar(page, conteoZ, '19700', TITULO_Z)
     await cerrarTurnoZ(z)
     await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
-    await expect(z.getByTestId('cierre-cerrado-detalle')).toContainText(`Cierre Nº ${turno}`)
-    await expect(z.getByTestId('cierre-cerrado-detalle')).toContainText('Faltan $300')
+    await expect(z.getByTestId('cierre-cerrado-detalle')).toContainText('faltaron $300 en el efectivo')
     await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
-    await expect(z.getByTestId('cierre-cerrado-backup')).toHaveText('Copia de seguridad: Copia local creada')
+    await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('La copia de seguridad se guardó en esta PC.')
     // Todavía no le avisó a la caja: sin turno en el backend, pero la pantalla sigue en el modal.
     expect(await turnoAbiertoId(page)).toBeNull()
     await expect(z.getByTestId('cierre-enviar-resumen')).toBeVisible()
@@ -597,33 +592,31 @@ async function zHastaCerrado(page: Page, backup: { estado: string; texto: string
   return { z, posts }
 }
 
-test('cierre: (a) con la frase cargada el Z no la pide y muestra «Copia de seguridad: Copia local creada» (CP-44)', async ({ page }) => {
+test('cierre: (a) con la frase cargada el Z no la pide y dice que la copia quedó en esta PC (CP-44)', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
   const { z, posts } = await zHastaCerrado(page, { estado: 'LOCAL', texto: 'Copia local creada' })
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => Object.keys(p.cuerpo as object).sort())).toEqual([
     ['contado_efectivo_centavos', 'esperado_visto_centavos'],
   ])
-  await expect(z.getByTestId('cierre-cerrado-backup')).toHaveText('Copia de seguridad: Copia local creada')
+  await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('La copia de seguridad se guardó en esta PC.')
   await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
   await terminarZ(z)
 })
 
-test('cierre: (b) SIN_FRASE: el Dueño ve el aviso con «Cargar frase» (lleva a Configuración › Backup)', async ({ page }) => {
+test('cierre: (b) SIN_FRASE: el Dueño ve que falta la contraseña de las copias y el turno cierra igual', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
   const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
-  await expect(z.getByTestId('linea-aviso')).toHaveAttribute('data-nivel', 'grave')
-  await expect(z.getByTestId('linea-aviso-texto')).toHaveText('No se hizo el backup. Falta cargar la frase.')
-  await expect(z.getByTestId('cierre-cerrado-backup')).toHaveCount(0)
-  // El turno cerró igual.
+  const copia = z.getByTestId('cierre-cerrado-backup')
+  await expect(copia).toHaveAttribute('data-estado', 'SIN_FRASE')
+  await expect(copia).toContainText('Falta la contraseña de las copias:')
+  await expect(copia).toContainText('cargala en Configuración.')
   expect(await turnoAbiertoId(page)).toBeNull()
-  await z.getByRole('button', { name: 'Cargar frase' }).click()
-  await expect(z).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/configuracion\/backup$/)
+  await terminarZ(z)
 })
 
-test('cierre: (b) SIN_FRASE: el Cajero ve solo el aviso, sin «Cargar frase»', async ({ page }) => {
+test('cierre: (b) SIN_FRASE: el Cajero ve el mismo aviso y no ve el resumen por WhatsApp', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
   const nombre = `CajeroZ${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8) || 'abcdefgh'}`
@@ -636,8 +629,8 @@ test('cierre: (b) SIN_FRASE: el Cajero ve solo el aviso, sin «Cargar frase»', 
     await page.reload()
     await expect(page.getByLabel('Código')).toBeFocused()
     const { z } = await zHastaCerrado(page, { estado: 'SIN_FRASE', texto: 'No se hizo: faltó la frase del Dueño' })
-    await expect(z.getByTestId('linea-aviso-texto')).toHaveText('No se hizo el backup. Falta cargar la frase.')
-    await expect(z.getByRole('button', { name: 'Cargar frase' })).toHaveCount(0)
+    await expect(z.getByTestId('cierre-cerrado-backup')).toContainText('Falta la contraseña de las copias:')
+    await expect(z.getByTestId('cierre-enviar-resumen')).toHaveCount(0)
     await terminarZ(z)
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
@@ -651,8 +644,7 @@ test('cierre: (c) NO_CREADO es aviso grave y NO_SUBIDO queda en ámbar; el Z cie
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
   const grave = await zHastaCerrado(page, { estado: 'NO_CREADO', texto: 'No se pudo crear' })
-  await expect(grave.z.getByTestId('linea-aviso-texto')).toHaveText('No se pudo crear el backup.')
-  await expect(grave.z.getByRole('button', { name: 'Cargar frase' })).toHaveCount(0)
+  await expect(grave.z.getByTestId('cierre-cerrado-backup')).toContainText('No se pudo hacer la copia.')
   expect(await turnoAbiertoId(page)).toBeNull()
   await terminarZ(grave.z)
 
@@ -661,7 +653,7 @@ test('cierre: (c) NO_CREADO es aviso grave y NO_SUBIDO queda en ámbar; el Z cie
   const ambar = await zHastaCerrado(page, { estado: 'NO_SUBIDO', texto: 'No se subió a Drive' })
   await expect(ambar.z.getByTestId('linea-aviso')).toHaveCount(0)
   const renglon = ambar.z.getByTestId('cierre-cerrado-backup')
-  await expect(renglon).toHaveText('Copia de seguridad: No se subió a Drive')
+  await expect(renglon).toContainText('No se pudo subir a Google Drive.')
   await expect(renglon.locator('div').first()).toHaveClass(/atencion/)
   await terminarZ(ambar.z)
 })
@@ -684,11 +676,10 @@ test('cierre: (d) Enter no cierra el Z: solo el botón', async ({ page }) => {
   expect(await turnoAbiertoId(page)).toBeNull()
 })
 
-// CP-45 RF-20: un ticket en espera (F3) pasa al turno siguiente: el Z avisa
-// «Hay 1 ticket en espera. Pasa al turno siguiente.» (singular, decisión del
-// orquestador), se abre con F, se retoma con Q y se cobra en efectivo; el
-// cobro cuenta en el turno nuevo (RN-22, supuesto 8).
-test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async ({ page }) => {
+// CP-45 RF-20: un ticket en espera (F3) sin plata cobrada se cancela al cerrar el turno: el Z avisa antes
+// «Hay 1 ticket en espera. Al cerrar se cancela.» y el turno siguiente arranca sin tickets en espera.
+// El que tiene plata cobrada sin cerrar sí pasa (lo cubren las pruebas de Go de contabilidad).
+test('cierre: CP-45 el ticket en espera se cancela al cerrar el turno', async ({ page }) => {
   await prepararCaja(page)
   await turnoNuevo(page, 2_000_000)
 
@@ -701,14 +692,12 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
   const z = await declarar(page, conteoZ, '20000', TITULO_Z)
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  // El aviso de RF-20 / CP-45 también se ve antes de cerrar.
-  await expect(z.getByTestId('cierre-aviso-espera')).toHaveText(TXT_UN_TICKET_EN_ESPERA)
+  await expect(z.getByTestId('cierre-aviso-espera')).toContainText(TXT_UN_TICKET_EN_ESPERA)
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText(TXT_UN_TICKET_EN_ESPERA)).toBeVisible()
   await expect(page.getByText('La caja está cerrada')).toBeVisible()
 
-  // F abre el turno siguiente.
+  // F abre el turno siguiente: no queda nada en espera.
   await pausaHumana(page)
   await page.keyboard.press('f')
   const apertura = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
@@ -717,27 +706,9 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await page.keyboard.press('Enter')
   await expect(apertura).toHaveCount(0)
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
-
-  // Q → retomar → cobrar en efectivo justo.
-  await pausaHumana(page)
-  await page.keyboard.press('q')
-  const espera = page.getByRole('dialog', { name: 'Tickets en espera' })
-  await expect(espera.getByTestId('espera-fila')).toHaveCount(1)
-  await page.keyboard.press('Enter')
-  await expect(espera).toHaveCount(0)
-  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
-  await pausaHumana(page)
-  await page.keyboard.press(' ')
-  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
-  await expect(cobro).toBeVisible()
-  await pausaHumana(page)
-  await elegirMedio(page, 'EFECTIVO')
-  await cobro.getByLabel(LABEL_RECIBIDO).fill('1500')
-  await page.keyboard.press('Enter')
-  await expect(cobro).toHaveCount(0)
-  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.500')
-  expect(await esperadoAPI(page)).toBe(2_150_000)
+  await expect(page.getByTestId('indicador-espera')).toHaveCount(0)
+  const r = await page.request.get('/api/caja/espera')
+  expect(((await r.json()) as { cantidad: number }).cantidad).toBe(0)
 })
 
 // Supuesto 2: Z con un ticket en curso con ítems avisa y no cierra; el backend
@@ -837,7 +808,7 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   const filas = f6.getByTestId('cierre-fila')
   await expect(filas).toHaveCount(Math.min(cierres.length, 10))
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
-  await expect(filas.first()).toContainText(`Nº ${ultimo}`)
+  await expect(filas.first()).toHaveAttribute('data-turno', String(ultimo))
   if (cierres.length > 1) {
     await page.keyboard.press('ArrowDown')
     await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -951,7 +922,7 @@ test('cierre: sin peticiones externas', async ({ page }) => {
   expect(await esperadoAPI(page)).toBe(4_800_000)
 
   const x = await abrirConTecla(page, 'x', 'Cómo va el turno')
-  await expect(x.getByTestId('cierre-movimiento')).toHaveCount(3)
+  await expect(x.getByTestId('resumen-cierre')).toContainText('Pagos a proveedores')
   await page.keyboard.press('Enter')
   await expect(x).toHaveCount(0)
 
@@ -1147,25 +1118,24 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
       },
     ])
 
-    // 1) Cierre X muestra totales por cuenta y lotes de tarjeta esperados.
+    // 1) Cierre X muestra una fila por medio y cuenta, con sus lotes.
     const modalX = await abrirConTecla(page, 'x', 'Cómo va el turno')
-    await expect(modalX.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
-    await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreQR })).toContainText('$1.500')
-    await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombrePosnet })).toContainText('$16.000')
-    await expect(modalX.getByTestId('cierre-lotes-tarjeta')).toBeVisible()
-    await expect(modalX.getByTestId('cierre-lote-fila').filter({ hasText: 'L001' })).toContainText('$11.000')
-    await expect(modalX.getByTestId('cierre-lote-fila').filter({ hasText: 'L002' })).toContainText('$5.000')
+    const filas = modalX.locator('[data-testid^="cierre-medio-"]')
+    await expect(filas.filter({ hasText: nombreQR })).toContainText('$1.500')
+    const posnet = filas.filter({ hasText: nombrePosnet })
+    await expect(posnet).toContainText('$16.000')
+    await expect(posnet).toContainText('L001')
+    await expect(posnet).toContainText('L002')
     await page.keyboard.press('Escape')
     await expect(modalX).toHaveCount(0)
 
     // 2) Cierre Z concilia L001 con diferencia (-$500) y deja L002 pendiente: NO bloquea el cierre.
     const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
     const modalZ = await declarar(page, conteoZ, '20000', TITULO_Z)
-    // Con lotes, el foco arranca en el primer lote.
-    await expect(modalZ.getByTestId('lote-declarado-input').first()).toBeFocused()
+    // Los campos de cada lote se abren con «Anotar».
+    await modalZ.getByTestId('lote-anotar').first().click()
     await expect(modalZ.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
 
-    await expect(modalZ.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
     const panelLotes = modalZ.getByTestId('conciliacion-lotes')
     await expect(panelLotes).toBeVisible()
     const filaL001 = panelLotes.getByTestId('conciliacion-lote-fila').filter({ hasText: 'L001' })

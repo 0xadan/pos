@@ -4,6 +4,7 @@
   // factura». Lo cambiado se guarda junto, con un PIN, desde «Guardar» del encabezado (`guardar()`, lo llama Cuits); cada
   // parte va en su pedido de siempre y la que ya salió no se repite. El certificado nuevo se carga en su ventana.
   import { onMount, tick, untrack, type Snippet } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
   import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
@@ -75,6 +76,8 @@
   let probando = $state(false)
   let probado = $state('')
   let falloPrueba = $state('')
+  // ARCA no contestó (no es un problema de lo cargado).
+  let arcaCaida = $state(false)
   let entornoVisto = $state('')
 
   const rubrosCambiados = $derived(marcados.length !== guardados.length || !marcados.every((id) => guardados.includes(id)))
@@ -86,6 +89,15 @@
 
   const cert = $derived(f?.certificado)
   const vence = $derived(cert?.vence ? fecha.format(new Date(cert.vence)) : '—')
+  const cargado = $derived(cert?.cargadoEn ? fecha.format(new Date(cert.cargadoEn)) : '—')
+  const zona = 'America/Argentina/Buenos_Aires'
+  const ultimaPrueba = $derived.by(() => {
+    if (probado) return `hoy ${probado}`
+    if (!f?.probadoEn) return '—'
+    const d = new Date(f.probadoEn)
+    const hora = d.toLocaleTimeString('es-AR', { timeZone: zona, hour: '2-digit', minute: '2-digit', hour12: false })
+    return fecha.format(d) === fecha.format(new Date()) ? `hoy ${hora}` : `el ${fecha.format(d)} ${hora}`
+  })
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
   const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
 
@@ -181,14 +193,14 @@
     if (probando) return
     onResultado({})
     falloPrueba = ''
+    arcaCaida = false
     probando = true
     try {
       const r = await fiscal.probar(c.cuit)
       entornoVisto = r.entorno
-      // Con el certificado por vencer la ficha no muestra el estado de la conexión: se dice arriba.
-      if (cert?.estado === 'POR_VENCER') onResultado({ estado: 'Conectado con ARCA.' })
       probado = new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
     } catch (e) {
+      arcaCaida = e instanceof ErrorApi && (e.codigo === 'arca_no_disponible' || e.codigo === 'sin_conexion')
       falloPrueba = mensajeDe(e)
     } finally {
       probando = false
@@ -218,7 +230,7 @@
       </p>
     {:else}
       {#if falloPrueba}
-        <Aviso tipo="error" titulo={falloPrueba} texto="No cambia nada de lo cargado." rol="alert" accion={{ texto: 'Probar de nuevo', onclick: () => void probar() }} />
+        <Aviso tipo="error" titulo={arcaCaida ? 'ARCA no respondió.' : falloPrueba} texto={arcaCaida ? 'Puede ser internet o que ARCA esté caído. No cambia nada de lo cargado.' : 'No cambia nada de lo cargado.'} rol="alert" accion={{ texto: 'Probar de nuevo', onclick: () => void probar() }} />
       {/if}
       {#if cert?.estado === 'SIN_CERTIFICADO'}
         <Aviso tipo="error" titulo="Falta cargar el certificado de ARCA." texto="Sin certificado este negocio no puede facturar." testid="cuit-aviso-certificado" />
@@ -235,10 +247,10 @@
           testid="cuit-aviso-certificado"
         />
         <dl class="m-0 rounded-control border border-linea text-control">
-          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Certificado</dt><dd class="m-0 font-bold" data-testid="cuit-certificado">Cargado el —</dd></div>
+          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Certificado</dt><dd class="m-0 font-bold" data-testid="cuit-certificado">Cargado el {cargado}</dd></div>
           <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Punto de venta</dt><dd class="m-0 font-bold">{f.puntoVenta ?? '—'}</dd></div>
         </dl>
-        <div class="flex gap-2">{@render cargar('Renovar el certificado', true)}{@render probarBoton()}</div>
+        <div>{@render cargar('Renovar el certificado', true)}</div>
       {:else}
         {#if faltaPv}
           <Aviso tipo="atencion" titulo="Falta el punto de venta." texto="Sin él, los pagos digitales de este negocio no se facturan." />
@@ -249,9 +261,9 @@
           <p class="m-0 text-detalle text-tinta-suave">Es el que diste de alta en ARCA como «Factura electrónica – Web services».</p>
         {:else if !produccion}
           <Aviso tipo="info" titulo="Conectado con ARCA en Modo prueba." texto="Las facturas no son reales. Sirve para probar antes de empezar." />
-          <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Pasar a Producción se hace una sola vez, al instalar. Si ves esto en el local, avisá a quien te instaló el sistema. El certificado vence el {vence}.</p>
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Pasar a Producción se hace una sola vez, al instalar. Si ves esto en el local, avisá a quien te instaló el sistema.</p>
         {:else}
-          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="Probado {probado ? `hoy ${probado}` : '—'} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
+          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="Probado {ultimaPrueba} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
         {/if}
         <div class="flex gap-2">{@render probarBoton()}{@render cargar('Cambiar el certificado', false)}</div>
       {/if}

@@ -50,6 +50,7 @@ import {
   tituloCaja,
   ventanaPin,
   dialogoCobroCC,
+  LABEL_PIN,
 } from './ayudas'
 import { abrirDevolucion, elegirMotivo } from './consultas-d'
 
@@ -195,9 +196,9 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
     await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
     const dev = await abrirDevolucion(page, 'anular')
     await elegirMotivo(dev, 'Otro', 'Error de carga')
+    // C-Devolucion: el PIN va en la misma ventana.
+    await dev.getByLabel(LABEL_PIN).fill(PIN_E2E)
     await dev.getByTestId('btn-confirmar-devolucion').click()
-    await expect(linea(page)).toHaveText(/^Devolver \$[\d.]+(,\d{2})?$/)
-    await ingresarPin(page, PIN_E2E)
     await expect(dev).toHaveCount(0)
     await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Anulada')
   } finally {
@@ -231,7 +232,8 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await expect.poll(() => leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
   await expect(ventanaPin(page)).toHaveCount(0)
 
-  await page.getByTestId('indicador-operador').getByRole('button', { name: 'Salir' }).click()
+  await page.getByRole('button', { name: 'Caja y turno' }).click()
+  await page.getByRole('menuitem', { name: 'Salir del modo Dueño' }).click()
   await expect(page.getByTestId('indicador-operador')).toContainText('sin verificar')
   await page.keyboard.press('g')
   await expect(linea(page)).toHaveText('Abrir el cajón')
@@ -480,7 +482,7 @@ test('operador-cajero: CP-02 alta rápida del Cajero sin campo de costo y con co
 
 
 // RN-21, RF-21 (H16 de la auditoría de PC-4): un Cajero que fija el límite de fiado desde el modal de cliente
-// recibe la ventana del PIN del Dueño y el cliente se crea con ese PIN.
+// tiene que escribir el PIN del Dueño (en el mismo modal, L-Alta-edicion-y-baja) y el cliente se crea con ese PIN.
 test('operador-cajero: H16 alta de cliente con límite de fiado del Cajero pide el PIN del Dueño en pantalla', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
@@ -496,9 +498,10 @@ test('operador-cajero: H16 alta de cliente con límite de fiado del Cajero pide 
     const primera = page.waitForResponse(crear)
     await alta.getByRole('button', { name: 'Guardar' }).click()
     expect((await primera).status()).toBe(409)
-    await expect(ventanaPin(page)).toBeVisible()
+    await expect(alta).toContainText('Escribí el PIN del Dueño.')
+    await alta.getByTestId('cli-pin').fill(PIN_E2E)
     const segunda = page.waitForResponse(crear)
-    await ingresarPin(page, PIN_E2E)
+    await alta.getByRole('button', { name: 'Guardar' }).click()
     expect((await segunda).status()).toBe(201)
     await expect(alta).toHaveCount(0)
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toBeVisible()

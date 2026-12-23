@@ -34,7 +34,7 @@
     /** Hay turno abierto: sin turno el ticket no admite productos. */
     puedeAgregar?: boolean
     /** «Agregar al ticket»: suma el producto consultado (por su código) y cierra. */
-    onAgregar?: (codigo: string) => void
+    onAgregar?: (codigo: string, ficha: ProductoConsultado) => void
     onCerrar: () => void
   } = $props()
 
@@ -47,6 +47,8 @@
   const esFiambreria = $derived(ficha !== null && ficha.rubroNombre.toLowerCase() === 'fiambrería')
   const precioKg = $derived(ficha !== null && ficha.precioKgCentavos !== null && ficha.precioKgCentavos > 0 ? ficha.precioKgCentavos : null)
   const pack = $derived(ficha !== null ? textoPack(ficha) : null)
+  // Elegido de la lista por nombre no trae código: sirve el PLU o el código genérico.
+  const codigoFicha = $derived(ficha === null ? '' : ficha.codigo || String(ficha.plu ?? ficha.codigoGenerico ?? ''))
 
   $effect(() => {
     campo?.focus()
@@ -56,7 +58,7 @@
   let extra = $state<FichaExtraConsultor | null>(null)
   let avisoExtra = $state<string | null>(null)
   $effect(() => {
-    const cod = ficha?.codigo
+    const cod = codigoFicha
     extra = null
     avisoExtra = null
     if (!cod) return
@@ -68,8 +70,8 @@
     )
     return () => (vigente = false)
   })
-  // Pesables y precio libre piden peso o importe: se agregan desde el panel o con el código.
-  const agregable = $derived(ficha !== null && puedeAgregar && ficha.tipo !== 'PESABLE' && ficha.tipo !== 'PRECIO_LIBRE')
+  // Precio libre pide el importe: se agrega desde el panel. El pesable abre el recuadro de peso.
+  const agregable = $derived(ficha !== null && puedeAgregar && codigoFicha !== '' && ficha.tipo !== 'PRECIO_LIBRE')
 
   // Al llegar la ficha o el error, el campo queda seleccionado: el próximo código tecleado lo reemplaza. Si el
   // cajero ya escribió otra cosa mientras esperaba, no se le pisa.
@@ -200,7 +202,7 @@
     </div>
     {#snippet pie()}
       <Boton sinFoco onclick={onCerrar}>Cerrar</Boton>
-      <Boton variante="principal" sinFoco icono="mas" data-testid="consultor-agregar" disabled={!agregable} onclick={() => ficha && onAgregar(ficha.codigo)}>Agregar al ticket</Boton>
+      <Boton variante="principal" sinFoco icono="mas" data-testid="consultor-agregar" disabled={!agregable} onclick={() => ficha && onAgregar(codigoFicha, ficha)}>Agregar al ticket</Boton>
     {/snippet}
   </Ventana>
 </div>

@@ -84,13 +84,10 @@ async function listado(page: Page, cuerpo: object | 500): Promise<Locator> {
   return m
 }
 
-test('capturas: Mermas y MermasPorProducto', async ({ page }) => {
+test('capturas: Mermas', async ({ page }) => {
   const m = await listado(page, resumen(BAJAS))
   await expect(m.getByTestId('merma-fila')).toHaveCount(7)
   await foto(page, 'Mermas')
-  await m.getByTestId('mermas-vista-tab-producto').click()
-  await expect(m.getByTestId('merma-producto-fila')).toHaveCount(7)
-  await foto(page, 'MermasPorProducto')
 })
 
 test('capturas: MermasEstimado', async ({ page }) => {

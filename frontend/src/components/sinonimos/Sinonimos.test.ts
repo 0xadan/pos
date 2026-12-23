@@ -15,7 +15,7 @@ const CATS: Categoria[] = [
 const S = (p: Partial<Sinonimo>): Sinonimo => ({ id: 1, termino: 'cloro', tipo: 'PALABRA', equivalente: 'lavandina', categoriaId: null, categoriaNombre: null, ambosSentidos: true, activo: true, ...p })
 
 function html(inicial: Sinonimo[], tolerante: boolean | null = true): string {
-  const api = { listar: vi.fn(), crear: vi.fn(), activar: vi.fn(), desactivar: vi.fn() }
+  const api = { listar: vi.fn(), crear: vi.fn(), activar: vi.fn(), desactivar: vi.fn(), quitar: vi.fn() }
   return render(Sinonimos, { props: { sinonimosApi: api, categorias: CATS, rubros: RUBROS, tolerante, inicial } }).body
 }
 

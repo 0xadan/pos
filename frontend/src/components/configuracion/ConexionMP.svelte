@@ -4,6 +4,7 @@
   // clave no se enlaza al estado: se lee al enviar y se vacía al conectar bien o al cerrar (RNF-04); el PIN tampoco queda.
   import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
+  import { cuitConGuiones } from '../../lib/conciliacionVista'
   import type { CuentaCobro } from '../../lib/cuentasApi'
   import { textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP } from '../../lib/cuentasMP'
   import { pinDirecto } from '../../lib/ventanaPin'
@@ -45,6 +46,8 @@
   let ocupado = $state(false)
   let cargando = $state(false)
   let error = $state('')
+  // Si el sistema rechaza la clave por ser de otro CUIT, se dice de cuál es la de esta cuenta.
+  let otroCuit = $state(false)
   let avisos = $state<string[]>([])
   let sucursales = $state<SucursalMP[]>([])
   let cajas = $state<CajaMP[]>([])
@@ -78,6 +81,7 @@
     ev.preventDefault()
     if (ocupado || !campo) return
     error = ''
+    otroCuit = false
     const token = campo.value.trim()
     if (token === '') {
       campo.value = ''
@@ -105,6 +109,7 @@
       pin = ''
       // El PIN mal no borra la clave: queda para reintentar.
       if (e instanceof ErrorApi && e.codigo === 'pin_requerido') await operador.alPinRequerido()
+      otroCuit = e instanceof ErrorApi && e.codigo === 'cuit_distinto'
       error = mensajeDe(e)
     } finally {
       ocupado = false
@@ -145,7 +150,7 @@
           <input {id} bind:this={campo} data-foco-inicial class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-texto font-medium outline-none" type="password" autocomplete="off" aria-describedby={describe} />
         {/snippet}
       </Campo>
-      {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} rol="alert" />{/if}
+      {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} texto={otroCuit ? `Esta cuenta factura con ${cuitConGuiones(cuenta.cuit)}. Usá la clave de esa cuenta de Mercado Pago.` : ''} rol="alert" />{/if}
       <PinEnLinea bind:value={pin} bind:elemento={campoPin} deshabilitado={ocupado} />
     </form>
     {#snippet pie()}

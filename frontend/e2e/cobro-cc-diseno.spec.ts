@@ -1,7 +1,7 @@
 // Cobro de cuenta (Alt+W) como las láminas L-Cobrar-efectivo y L-Cobrar-transferencia. RF-21, RF-44, RN-15, ADR 0028,
 // @PC-1. Contrato: ventana-cobro-cc; «Cambiar cliente» (cc-cambiar) abre el buscador (cc-deudor-{id}); «Cuánto paga»
-// con «Todo» (cc-todo); «Con qué paga» (radiogroup cc-medio); «Cómo queda la cuenta» (cc-cliente-debe, cc-va-a-deber,
-// cc-linea-saldo); «Recibió» y vuelto en efectivo; «Nota» y cobro-cc-confirmar en el pie.
+// con «Todo» (cc-todo); «Con qué paga» (radiogroup cc-medio); «Qué se paga» (cc-que-se-paga, cc-cliente-debe,
+// cc-va-a-deber); «Recibió» y vuelto en efectivo; «Agregar nota» (cc-agregar-nota) y cobro-cc-confirmar en el pie.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, dialogoCobroCC, escanearConLector, tonosError, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, elegirClienteCC, elegirMedioCC } from './ayudas'
 
@@ -43,7 +43,7 @@ async function alto(loc: Locator): Promise<number> {
 }
 
 for (const vista of [{ width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
-  test(`cobro-cc-diseno ${vista.width}: monto, medio, cómo queda la cuenta y «Cobrar $X», sin salirse de la pantalla`, async ({ page }) => {
+  test(`cobro-cc-diseno ${vista.width}: monto, medio, qué se paga y «Cobrar $X», sin salirse de la pantalla`, async ({ page }) => {
     const { d } = await abrir(page, vista)
     const caja = (await d.boundingBox())!
     expect(caja.y + caja.height).toBeLessThanOrEqual(vista.height)
@@ -53,14 +53,13 @@ for (const vista of [{ width: 1024, height: 768 }, { width: 1366, height: 768 },
     await expect(d.getByTestId('cc-cliente-debe')).toHaveText('$1.234,50')
     await expect(d.getByTestId('cc-medio')).toHaveAttribute('role', 'radiogroup')
     await expect(d.getByTestId('cc-medio-EFECTIVO')).toHaveAttribute('aria-checked', 'true')
-    await expect(d.getByText('✓ Queda al día.')).toBeVisible()
+    await expect(d.getByTestId('cc-va-a-deber')).toHaveText('$0')
     const boton = d.getByTestId(TESTID_COBRAR_CC)
     await expect(boton).toHaveAccessibleName('Cobrar $1.234,50')
     await expect(d.getByTestId('cobro-cc-total')).toHaveText('$1.234,50')
     await monto.fill('1000')
     await expect(monto).toHaveValue('1.000')
     await expect(d.getByTestId('cc-va-a-deber')).toHaveText('$234,50')
-    await expect(d.getByText('Queda debiendo $234,50.')).toBeVisible()
     await d.getByTestId('cc-todo').click()
     await expect(monto).toHaveValue('1.234,50')
     await d.getByTestId('marco-cobro-cerrar').click()
@@ -151,6 +150,7 @@ test('cobro-cc-diseno: una lectura en «Cuánto paga» y en la nota no los ensuc
   page.on('request', (r) => {
     if (r.method() === 'POST' && /cuenta-corriente|cobro-cc|\/cobros?$/.test(new URL(r.url()).pathname)) cobros.push(r.url())
   })
+  await d.getByTestId('cc-agregar-nota').click()
   // Sin cuenta con tarjeta en la semilla: los campos de tarjeta usan el mismo manejador que la nota (alEscribirTexto).
   for (const [id, valor] of [['#cc-monto', '12'], ['#cc-nota', '12']] as const) {
     const campo = d.locator(id)

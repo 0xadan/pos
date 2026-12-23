@@ -206,7 +206,8 @@ export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sen
   }
   await page.getByTestId('boton-mas').click()
   await page.getByTestId('menu-mas').getByTestId(`menu-item-${id === 'cancelar-ticket' ? id : 'sena-envase'}`).click()
-  if (id === 'envase') await page.getByRole('dialog').getByRole('radio', { name: 'Envase' }).click()
+  // Sin selector de tipo (C-Sena-o-envase): lo decide lo escrito en «Qué es».
+  if (id === 'envase') await page.getByRole('dialog').getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Envase')
   if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'La devolvés' }).click()
 }
 
@@ -672,9 +673,8 @@ export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
 export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno$/
 export const TITULO_SENA_ENVASE = 'Seña o envase'
 export const PESTANAS_SENA_ENVASE = ['Recibís la plata', 'La devolvés'] as const
-export const TIPOS_SENA_ENVASE = ['Seña', 'Envase'] as const
 export const LABEL_CANTIDAD = 'Cantidad'
-export const LABEL_DESCRIPCION_OPCIONAL = 'Qué es (opcional)'
+export const LABEL_DESCRIPCION_OPCIONAL = 'Qué es'
 /** El botón principal de «Recibís la plata». */
 export const NOMBRE_AGREGAR_SENA_ENVASE = 'Agregar al ticket'
 /** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
@@ -691,7 +691,7 @@ export const TITULO_ARQUEO = 'Resultado del arqueo'
 /** Frase del backup que usan las specs que la cargan por API (el Cierre Z ya no la pide, T-PC6-14). */
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
-export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
+export const DENOMINACIONES = ['$20.000', '$10.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
 export const TITULO_CIERRE_Z = /^Cerrar el turno|^Turno cerrado/ // el mismo diálogo, antes y después de cerrar
 export const BOTON_CERRAR_TURNO = 'Cerrar el turno'
 export const BOTON_SOLO_IMPRIMIR_X = 'Imprimir sin cerrar'

@@ -11,24 +11,21 @@ const dibujar = (estado: EstadoPanel) => render(PanelResultado, { props: { estad
 const listo = (k: keyof typeof fixture): EstadoPanel => ({ tipo: 'listo', resultado: mapearResultado(fixture[k]) })
 
 describe('PanelResultado', () => {
-  it('parcial: renglones, lo que va dejando y el margen real contra el mínimo', () => {
+  it('parcial: lo vendido, lo que se ganó y lo que ofreció la caja', () => {
     const h = dibujar(listo('parcial'))
-    expect(texto(h)).toContain('Ventas 12 Vendido $73.200 Costo real $62.400 Ganancia $10.800')
-    expect(texto(h)).toContain('Va dejando (parcial) $10.150')
+    expect(texto(h)).toContain('Antes de la oferta')
+    expect(texto(h)).toContain('Ganaste con la oferta $10.150 Habrías ganado sin ella —')
     expect(texto(h)).toContain('La caja la ofreció 31 veces y la aceptaron 12.')
-    expect(texto(h)).toContain('Margen real')
     expect(h).toContain('data-bajo-piso="false"')
   })
-  it('final: «La oferta dejó (final)» con costo estimado', () => {
+  it('final: con costo estimado', () => {
     const t = texto(dibujar(listo('final')))
-    expect(t).toContain('La oferta dejó (final) $14.150')
-    expect(t).toContain('Costo estimado $76.000')
+    expect(t).toContain('Ganaste con la oferta $14.150')
     expect(t).toContain('Con costo estimado.')
   })
-  it('bajo el piso: lo dice con texto, no solo color', () => {
+  it('bajo el piso: queda marcado', () => {
     const h = dibujar(listo('bajoPiso'))
     expect(h).toContain('data-bajo-piso="true"')
-    expect(texto(h)).toContain('menos que tu mínimo')
   })
   it('sin comisión: aviso con el mensaje y «Cargar comisiones» a Configuración', () => {
     const h = dibujar(listo('sinComision'))

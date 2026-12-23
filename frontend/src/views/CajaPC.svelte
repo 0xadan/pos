@@ -10,6 +10,7 @@
   import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import Icono from '../components/base/Icono.svelte'
+  import { formatearPantalla } from '../lib/dinero'
   import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
   import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
   import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
@@ -85,6 +86,7 @@
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
+  import { descarteEspera } from '../stores/descarteEspera.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
@@ -636,6 +638,14 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     }
     enfocarCampo()
   }
+  // El aviso de «Descartaste el ticket…» se va con el próximo producto.
+  let ultimoAlDescartar: number | null | undefined
+  $effect(() => {
+    const ultimo = ticket.estado.venta?.ultimoItemId ?? null
+    if (descarteEspera.descartado === null) ultimoAlDescartar = undefined
+    else if (ultimoAlDescartar === undefined) ultimoAlDescartar = ultimo
+    else if (ultimo !== null && ultimo !== ultimoAlDescartar) descarteEspera.olvidar()
+  })
   async function guardarNotaTicket(nota: string): Promise<void> {
     const v = ticket.estado.venta
     if (v !== null) ticket.establecerVenta(await ventaExtra.guardarNota(v.id, nota))
@@ -919,6 +929,9 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       items: [
         { id: 'avisos-salud', texto: 'Cómo está el sistema', icono: 'info', onElegir: () => modales.abrirAvisosSalud() },
         { id: 'cambiar-usuario', texto: 'Cambiar de usuario', icono: 'usuario', tecla: teclaOperadorTexto, onElegir: () => modales.abrirOperador() },
+        ...(operador.operador?.rol === 'DUENO' && operador.operador.duenoVerificado
+          ? [{ id: 'salir-dueno', texto: 'Salir del modo Dueño', icono: 'candado' as const, onElegir: () => void salirOperador() }]
+          : []),
       ],
     },
   ])
@@ -991,11 +1004,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   teclaAyuda={teclaAyuda || 'H'}
   {gruposCaja}
   operador={operador.operador}
-  teclaOperador={teclaOperadorTexto}
   notas={notasTurno.estado.pendientes.length}
   onAbrirNotas={() => modales.abrirNotas()}
-  onCambiarOperador={() => modales.abrirOperador()}
-  onSalirOperador={salirOperador}
   onAbrirAyuda={() => (modales.ayudaAbierta = true)}
   onMenuCerrado={enfocarCampo}
 />
@@ -1029,8 +1039,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onVerNotas={() => modales.abrirNotas()}
       onCerrarNota={() => notasTurno.cerrarBanda()}
       onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
-      onCambiarOperador={() => modales.abrirOperador()}
-      onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
+          onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
@@ -1164,6 +1173,15 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
             <Icono nombre="cerrar" tamano={16} />
             <span class="min-w-0 flex-1"><b>{quitado.texto}</b> <span class="text-tinta-suave">Se puede deshacer hasta el próximo producto.</span></span>
             <Boton tamano="chico" sinFoco data-testid="deshacer-quitado" onclick={() => void deshacerQuitado()}>Deshacer</Boton>
+          </div>
+        {/if}
+        {#if descarteEspera.descartado !== null}
+          <!-- C-En-espera: lo descartado se puede deshacer hasta el próximo producto. -->
+          <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-descartado">
+            <Icono nombre="cerrar" tamano={16} />
+            <span class="min-w-0 flex-1"><b>Descartaste el ticket de las {descarteEspera.descartado.hora} ({formatearPantalla(descarteEspera.descartado.totalCentavos)}).</b>
+              {#if descarteEspera.descartado.error}<span class="text-error">{descarteEspera.descartado.error}</span>{/if}</span>
+            <Boton tamano="chico" sinFoco data-testid="deshacer-descartado" onclick={() => void descarteEspera.deshacer().then(() => enfocarCampo())}>Deshacer</Boton>
           </div>
         {/if}
         {#if teclasVisibles.estado.visible}
@@ -1333,9 +1351,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cargando={ops.consultorCargando}
     respuesta={ops.consultorRespuesta}
     puedeAgregar={conTurno}
-    onAgregar={(cod) => {
+    onAgregar={(cod, ficha) => {
       ops.cerrarConsultor()
-      void ticket.escanear(cod, 'teclado')
+      // Un pesable abre el recuadro de peso, como desde los rápidos.
+      if (ficha.tipo === 'PESABLE') entrada.alElegirProductoPanel({ ...ficha, activo: true, posicion: 0, categoriaId: 0, fotoUrl: null })
+      else void ticket.escanear(cod, 'teclado')
     }}
     onCerrar={ops.cerrarConsultor}
   />
@@ -1462,7 +1482,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 {#if modales.cancelarAbierto}
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
-    articulos={resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
+    articulos={ticket.estado.venta?.unidades ?? resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}

@@ -41,7 +41,8 @@ export function partirAviso(a: Aviso): AvisoPartido {
 
 /** Los dos grupos, en orden, sin los vacíos. */
 export function agruparAvisos(avisos: readonly Aviso[]): { grupo: GrupoAviso; titulo: string; avisos: AvisoPartido[] }[] {
-  const partidos = avisos.map(partirAviso)
+  // En «Cómo está el sistema» (Z-Salud) lo grave se resuelve y lo demás se tiene en cuenta.
+  const partidos = avisos.map((a): AvisoPartido => ({ ...partirAviso(a), grupo: a.nivel === 'grave' ? 'resolver' : 'tener-en-cuenta' }))
   return [
     { grupo: 'resolver' as const, titulo: 'Hay que resolver', avisos: partidos.filter((p) => p.grupo === 'resolver') },
     { grupo: 'tener-en-cuenta' as const, titulo: 'Para tener en cuenta', avisos: partidos.filter((p) => p.grupo === 'tener-en-cuenta') },

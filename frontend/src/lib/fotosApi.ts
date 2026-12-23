@@ -21,6 +21,8 @@ export interface ClienteFotos {
   subir(id: number, foto: Blob): Promise<FotoGuardada>
   /** «Usar esta foto» (solo el Dueño): el backend baja la foto sugerida del código y la deja como foto del producto. */
   usarSugerida(id: number, codigo: string): Promise<FotoSugeridaGuardada>
+  /** «Usar la foto sugerida» de un producto guardado (ADR 0095): sale a internet; solo cuando el Dueño lo toca. */
+  buscarSugerida(id: number): Promise<{ codigo: string; url: string }>
   quitarFondo(id: number): Promise<FotoGuardada>
   quitar(id: number): Promise<void>
   /** La foto como `data:` (null si no se pudo leer o la ruta no es propia). */
@@ -48,6 +50,9 @@ function mapear(v: unknown): FotoGuardada {
   return { fotoUrl, formato: o.formato, ancho: entero(o.ancho), alto: entero(o.alto) }
 }
 
+/** La miniatura sugerida tiene que ser una ruta de este sistema. */
+const fotoUrlPropiaEan = (v: unknown): string | null => (typeof v === 'string' && /^\/api\/catalogo\/ean\/[0-9]{8,14}\/foto-sugerida$/.test(v) ? v : null)
+
 function base64(bytes: Uint8Array): string {
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -66,6 +71,14 @@ export function crearClienteFotos(api: Api, buscar: typeof fetch = (...a) => glo
       if (!/^[0-9]{8,14}$/.test(codigo)) throw new ErrorApi('datos_invalidos', 'Ese código no es válido.', 0)
       const r = await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida`, { codigo })
       return { ...mapear(r), atribucion: mapearAtribucion((r as Record<string, unknown>).atribucion) }
+    },
+
+    async buscarSugerida(id) {
+      exigirId(id)
+      const o = (await api.pedir<unknown>('POST', `/api/productos/${id}/foto/sugerida/buscar`)) as Record<string, unknown> | null
+      const url = fotoUrlPropiaEan(o?.url)
+      if (o === null || typeof o.codigo !== 'string' || url === null) throw invalido()
+      return { codigo: o.codigo, url }
     },
 
     async quitarFondo(id) {

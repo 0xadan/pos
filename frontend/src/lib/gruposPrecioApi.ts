@@ -52,6 +52,8 @@ export interface PedidoModificarGrupo {
   precioVentaCentavos?: number | null
   costoCentavos?: number | null
   confirmarGrupo?: boolean
+  /** `false`: el cambio de precio no encola etiquetas (ADR 0095). */
+  mandarEtiquetas?: boolean
 }
 
 export interface ClienteGruposPrecio {
@@ -60,10 +62,10 @@ export interface ClienteGruposPrecio {
   crear(nombre: string, productoId?: number): Promise<GrupoPrecio>
   modificar(id: number, p: PedidoModificarGrupo): Promise<GrupoPrecio>
   borrar(id: number): Promise<void>
-  sumar(id: number, productoId: number, confirmarDiferencia: boolean): Promise<GrupoPrecio>
+  sumar(id: number, productoId: number, confirmarDiferencia: boolean, mandarEtiquetas?: boolean): Promise<GrupoPrecio>
   sacar(id: number, productoId: number): Promise<GrupoPrecio>
   /** Crea un grupo con 2 a 200 productos; `precioCentavos` tiene que ser el de alguno (ADR 0086). */
-  juntar(p: { nombre: string; productoIds: number[]; precioCentavos: number }): Promise<{ id: number }>
+  juntar(p: { nombre: string; productoIds: number[]; precioCentavos: number; mandarEtiquetas?: boolean }): Promise<{ id: number }>
   sugeridos(): Promise<GrupoSugerido[]>
   /** Grupos cuyo costo subió con una compra, por id. Solo avisa: no escribe nada. */
   costoNuevo(): Promise<Record<number, CostoNuevoGrupo>>
@@ -194,6 +196,7 @@ export function crearClienteGruposPrecio(api: Api): ClienteGruposPrecio {
       const cuerpo: Obj = { nombre: p.nombre.trim(), confirmar_grupo: p.confirmarGrupo === true }
       if (p.precioVentaCentavos !== undefined && p.precioVentaCentavos !== null) cuerpo.precio_venta_centavos = p.precioVentaCentavos
       if (p.costoCentavos !== undefined && p.costoCentavos !== null) cuerpo.costo_centavos = p.costoCentavos
+      if (p.mandarEtiquetas === false) cuerpo.mandar_etiquetas = false
       return mapearGrupo(await api.pedir<unknown>('PUT', `/api/grupos-precio/${id}`, cuerpo))
     },
 
@@ -202,15 +205,19 @@ export function crearClienteGruposPrecio(api: Api): ClienteGruposPrecio {
       await api.pedir<void>('DELETE', `/api/grupos-precio/${id}`)
     },
 
-    async sumar(id, productoId, confirmarDiferencia) {
+    async sumar(id, productoId, confirmarDiferencia, mandarEtiquetas) {
       exigirId(id)
       exigirId(productoId)
-      return grupoDeSumar(await api.pedir<unknown>('POST', `/api/grupos-precio/${id}/productos`, { producto_id: productoId, confirmar_diferencia: confirmarDiferencia }))
+      return grupoDeSumar(await api.pedir<unknown>('POST', `/api/grupos-precio/${id}/productos`, {
+        producto_id: productoId,
+        confirmar_diferencia: confirmarDiferencia,
+        ...(mandarEtiquetas === false ? { mandar_etiquetas: false } : {}),
+      }))
     },
 
     async juntar(p) {
       p.productoIds.forEach(exigirId)
-      const o = obj(await api.pedir<unknown>('POST', '/api/grupos-precio/juntar', { nombre: p.nombre.trim(), producto_ids: p.productoIds, precio_centavos: p.precioCentavos }))
+      const o = obj(await api.pedir<unknown>('POST', '/api/grupos-precio/juntar', { nombre: p.nombre.trim(), producto_ids: p.productoIds, precio_centavos: p.precioCentavos, ...(p.mandarEtiquetas === false ? { mandar_etiquetas: false } : {}) }))
       return { id: entero(o.id) }
     },
 

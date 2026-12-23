@@ -179,12 +179,13 @@ describe('pestañas de Informes (propuesta 0053)', () => {
   it('el Dueño ve las cuatro; el Cajero solo Ventas (RN-21)', () => {
     expect(pestanasInformesPara('DUENO').map((p) => p.id)).toEqual(['ventas', 'rentabilidad', 'mapa', 'mermas', 'control'])
     expect(pestanasInformesPara(null)).toHaveLength(5)
-    expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas'])
+    expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas', 'mermas'])
   })
   it('sin subruta o desconocida entra por Ventas; una vedada al Cajero también', () => {
     expect(pestanaInformesPermitida([], 'DUENO')).toBe('ventas')
     expect(pestanaInformesPermitida(['xx'], 'DUENO')).toBe('ventas')
     expect(pestanaInformesPermitida(['mermas'], 'DUENO')).toBe('mermas')
-    expect(pestanaInformesPermitida(['mermas'], 'CAJERO')).toBe('ventas')
+    expect(pestanaInformesPermitida(['mermas'], 'CAJERO')).toBe('mermas')
+    expect(pestanaInformesPermitida(['mapa'], 'CAJERO')).toBe('ventas')
   })
 })

@@ -4,7 +4,7 @@
 // salen de `importeLinea` y `costoUnitarioDePack` (lib/dinero). Lo que trae la IA es texto (RN-24).
 //
 // El estado se muta en el lugar (vive en un `$state` del store); cada función documenta qué cambia.
-import { armarLinea, MENSAJE_VENCE, pagoDeCuerpo, pagoPorDefecto, type CamposLinea, type LineaBorrador, type PagoBorrador } from './compra'
+import { armarLinea, MENSAJE_VENCE, pagoDeCuerpo, pagoPorDefecto, type CamposLinea, type LineaBorrador, type PagoBorrador, desglose, type Desglose, type RenglonDesglose } from './compra'
 import type { Lectura, LineaLeida, ProductoLeido, PropuestaLinea } from './boletaApi'
 import { MOTIVOS } from './boletaVista'
 import type { Compra, RevisionCosto } from './comprasApi'
@@ -50,6 +50,8 @@ export interface LineaEstado {
   precioProveedorCentavos: number | null
   /** IVA de este producto si no es el de la boleta. */
   ivaPropioPb: number | null
+  /** IVA que calculó el backend sobre el precio del proveedor (para el desglose). */
+  ivaProveedorCentavos?: number
 }
 
 export interface EstadoBoleta {
@@ -357,6 +359,7 @@ export function aplicarFinalesBoleta(e: EstadoBoleta, indices: number[], resulta
     const r = resultados[k]
     if (l === undefined || r === undefined || l.propuesta === null) return
     l.propuesta = propuestaConPrecio(l.propuesta, r.finalCentavos)
+    l.ivaProveedorCentavos = r.ivaCentavos
     tocadas.push(i)
   })
   return tocadas
@@ -399,6 +402,27 @@ export function contarTildadas(e: EstadoBoleta): number {
 /** Suma de `importeLinea` de las tildadas (la vista previa; el backend calcula el total al guardar). */
 export function totalTildadas(e: EstadoBoleta): number {
   return e.lineas.reduce((t, l, i) => (enviable(e, i) ? t + importeDe(l) : t), 0)
+}
+
+/** Las bonificaciones de la boleta: bajan el total y la deuda, no los costos. */
+export function descuentoBoleta(e: EstadoBoleta): number {
+  return e.lineas.reduce((t, l) => t + (l.leida.descuentoCentavos ?? 0), 0)
+}
+
+/** Lo que suman los renglones que se pudieron leer, menos las bonificaciones (para comparar con el total leído). */
+export function sumaLeida(e: EstadoBoleta): number {
+  return e.lineas.reduce((t, l, i) => (l.producto !== null && !bloqueada(e, i) ? t + importeDe(l) : t), 0) - descuentoBoleta(e)
+}
+
+/** Desglose de lo tildado cuando se suman impuestos; null si son finales o falta el cálculo de algún renglón. */
+export function desgloseBoleta(e: EstadoBoleta): Desglose | null {
+  if (e.impuestos.modo !== 'SUMAR') return null
+  const renglones: RenglonDesglose[] = []
+  for (const l of lineasEnviables(e)) {
+    if (l.propuesta === null || l.precioProveedorCentavos === null || l.ivaProveedorCentavos === undefined) return null
+    renglones.push({ ...l.propuesta, precioCentavos: l.precioProveedorCentavos, ivaCentavos: l.ivaProveedorCentavos })
+  }
+  return renglones.length === 0 ? null : desglose(renglones, totalTildadas(e), e.impuestos.otros)
 }
 
 /** Cambiar proveedor, número o fecha reinicia la aceptación del número repetido (AdD 7). */
@@ -457,6 +481,8 @@ export function pedidoConfirmarBoleta(
   const pago = pagoDeCuerpo(e.pago)
   if (pago === null) return { ok: false, error: MENSAJE_VENCE }
   const numero = e.numero.trim()
+  const descuento = descuentoBoleta(e)
+  const partes = desgloseBoleta(e)
   return {
     ok: true,
     pedido: {
@@ -470,6 +496,8 @@ export function pedidoConfirmarBoleta(
       aceptar_numero_repetido: aceptaciones.aceptarNumeroRepetido ?? e.aceptarNumeroRepetido,
       aceptar_boleta_repetida: aceptaciones.aceptarBoletaRepetida ?? e.aceptarBoletaRepetida,
       lineas,
+      ...(descuento > 0 && descuento < total ? { descuento_centavos: descuento } : {}),
+      ...(partes === null ? {} : { iva_centavos: partes.ivaCentavos, percepciones_centavos: partes.percepcionesCentavos }),
     },
   }
 }

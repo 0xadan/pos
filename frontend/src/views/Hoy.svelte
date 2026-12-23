@@ -22,6 +22,7 @@
   import { hrefGestion } from '../lib/gestion'
   import {
     accionDeAviso,
+    partirAvisoHoy,
     cierraLosDomingos,
     cobradoSinEfectivo,
     comoVieneLaSemana,
@@ -35,14 +36,12 @@
   import { periodoAnterior, variacionConDecimal } from '../lib/informeVentasVista'
   import { crearClienteInformes, type InformeVentas } from '../lib/informesApi'
   import { restarDias } from '../lib/periodo'
-  import { crearClientePrecios } from '../lib/preciosDesactualizadosApi'
   import { crearClienteRentabilidad } from '../lib/rentabilidadApi'
   import { crearClienteReposicion } from '../lib/reposicionApi'
   import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { partirAviso } from '../lib/saludVista'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
-  import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { api } from '../stores/sesion.svelte'
 
   const hoy = hoyLocal()
@@ -56,7 +55,7 @@
   }
 
   /** Cada bloque que puede fallar y volver a pedirse solo. */
-  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'cajon' | 'avisos' | 'precios' | 'semana' | 'reponer' | 'pagos'
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'cajon' | 'avisos' | 'semana' | 'reponer' | 'pagos'
   let errores = $state<Partial<Record<Bloque, string>>>({})
 
   let hoyInforme = $state<InformeVentas | null>(null)
@@ -68,7 +67,6 @@
   let semana = $state<InformeVentas | null>(null)
   let avisos = $state<AvisoSalud[] | null>(null)
   let avisosPago = $state<AvisoPago[]>([])
-  let viejos = $state(0)
   let reponer = $state<ReturnType<typeof paraReponer> | null>(null)
   let pagos = $state<FilaPago[] | null>(null)
   let actualizado = $state('')
@@ -89,7 +87,6 @@
     const ultimo = montos.pop()
     return `${montos.length > 0 ? `${montos.join(', ')} y ` : ''}${ultimo}, sin venta.`
   })
-  const alertasFacturas = $derived(facturacionPendiente.alertas)
 
   interface Renglon {
     clave: string
@@ -99,15 +96,24 @@
     testid: string
   }
 
-  const partidos = $derived((avisos ?? []).map(partirAviso))
+  // El orden de la lámina; lo que no está dibujado va al final.
+  const ORDEN = ['FACTURA_RECHAZADA', 'cobros', 'PAGO_PROVEEDOR_VENCIDO', 'TOPE_ANUAL_ALTO', 'reponer', 'DEUDA_VENCIDA', 'BACKUP_NO_SUBIDO']
+  const orden = (r: Renglon): number => {
+    const i = ORDEN.findIndex((c) => r.clave.startsWith(c))
+    return i < 0 ? ORDEN.length : i
+  }
+
+  const partidos = $derived((avisos ?? []).map(partirAvisoHoy))
   const resolver = $derived.by((): Renglon[] => {
     const lista: Renglon[] = partidos
       .filter((p) => p.grupo === 'resolver')
-      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo), testid: 'hoy-aviso' }))
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso' }))
     avisosPago
       .filter((a) => a.codigo === 'PAGO_PROVEEDOR_VENCIDO')
       .forEach((a, i) => {
         const p = partirAviso({ ...a, datos: {} })
+        // La lámina no aclara dónde está: el botón ya lo dice.
+        p.detalle = p.detalle.replace(' Está en la agenda de pagos.', '')
         lista.push({ clave: `${a.codigo}-agenda-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(a.codigo), testid: 'hoy-aviso' })
       })
     if (cobrosPorRevisar > 0) {
@@ -119,21 +125,12 @@
         testid: 'hoy-aviso',
       })
     }
-    if (alertasFacturas > 0 && !partidos.some((p) => p.aviso.codigo === 'PENDIENTE_CAE')) {
-      lista.push({
-        clave: 'facturas',
-        titulo: `${alertasFacturas} ${alertasFacturas === 1 ? 'factura sin emitir.' : 'facturas sin emitir.'}`,
-        detalle: '',
-        accion: { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') },
-        testid: 'hoy-aviso',
-      })
-    }
-    return lista
+    return lista.sort((a, b) => orden(a) - orden(b))
   })
   const enCuenta = $derived.by((): Renglon[] => {
     const lista: Renglon[] = partidos
       .filter((p) => p.grupo === 'tener-en-cuenta')
-      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo), testid: 'hoy-aviso-info' }))
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo, p.aviso.datos), testid: 'hoy-aviso-info' }))
     if (reponer && reponer.total > 0) {
       lista.push({
         clave: 'reponer',
@@ -143,16 +140,7 @@
         testid: 'hoy-aviso-reponer',
       })
     }
-    if (viejos > 0) {
-      lista.push({
-        clave: 'precios',
-        titulo: `${viejos} ${viejos === 1 ? 'producto con el precio sin cambiar' : 'productos con el precio sin cambiar'} hace mucho.`,
-        detalle: '',
-        accion: { rotulo: 'Ir a Precios', href: hrefGestion('informes', 'control', 'precios') },
-        testid: 'hoy-aviso-precios',
-      })
-    }
-    return lista
+    return lista.sort((a, b) => orden(a) - orden(b))
   })
 
   // Cada bloque lleva su número: la respuesta de un pedido viejo (antes de reconectar o de «Actualizar») se descarta.
@@ -210,7 +198,6 @@
       pedir('avisos', () => crearClienteSalud(api).avisos(), (r) => (avisos = r))
       void pagosAvisos.cargar().then(() => (avisosPago = [...pagosAvisos.avisos]), () => {})
     },
-    precios: () => pedir('precios', () => crearClientePrecios(api).obtener(0, 1), (r) => (viejos = r.total)),
     semana: () => pedir('semana', () => informes.ventas({ desde: restarDias(hoy, 13), hasta: hoy }), (r) => (semana = r)),
     reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
     pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
@@ -227,10 +214,8 @@
   onMount(() => {
     viva = true
     cargar()
-    const dejar = facturacionPendiente.observar()
     return () => {
       viva = false
-      dejar()
     }
   })
 
@@ -338,7 +323,7 @@
 </div>
 
 <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_23.75rem] xl:overflow-visible">
-  <div class="flex min-h-0 flex-col gap-3 overflow-y-auto" data-testid="hoy-avisos">
+  <div class="flex flex-col gap-3 xl:min-h-0 xl:overflow-y-auto" data-testid="hoy-avisos">
     <Panel titulo="Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}" class="shrink-0" claseCuerpo="flex flex-col px-3 py-2">
       {#if errores.avisos}
         {@render falla('los avisos', 'hoy-avisos-error', ['avisos'])}
@@ -347,15 +332,14 @@
       {/if}
       {@render renglones(resolver, 'error')}
     </Panel>
-    {#if enCuenta.length > 0 || errores.precios}
-      <Panel titulo="Para tener en cuenta{enCuenta.length > 0 ? ` · ${enCuenta.length}` : ''}" class="min-h-0 flex-1" claseCuerpo="flex flex-col overflow-y-auto px-3 py-2">
-        {#if errores.precios}{@render falla('los precios sin cambiar', 'hoy-precios-error', ['precios'])}{/if}
+    {#if enCuenta.length > 0}
+      <Panel titulo="Para tener en cuenta{enCuenta.length > 0 ? ` · ${enCuenta.length}` : ''}" class="shrink-0 xl:min-h-0 xl:flex-1 xl:shrink" claseCuerpo="flex flex-col overflow-y-auto px-3 py-2">
         {@render renglones(enCuenta, 'atencion')}
       </Panel>
     {/if}
   </div>
 
-  <div class="flex min-h-0 flex-col gap-3">
+  <div class="flex flex-col gap-3 xl:min-h-0">
     <Panel titulo="Cómo viene la semana" class="shrink-0" testid="hoy-semana" claseCuerpo="flex flex-col gap-2.5 p-3">
       {#if errores.semana}
         {@render falla('la semana', 'hoy-semana-error', ['semana'])}
@@ -363,9 +347,10 @@
         <div role="img" aria-label="Vendido en los últimos días: {barras.map((b) => `${b.rotulo} ${b.monto}`).join(', ')}" class="flex h-37.5 items-stretch gap-3.5 border-b border-linea px-1.5">
           {#each barras as b (b.fecha)}
             <div class="flex min-w-0 flex-1 flex-col items-center justify-end gap-0.75" data-testid="hoy-semana-dia">
-              <span class="text-minimo font-bold whitespace-nowrap">{b.monto}</span>
               <div class="flex h-24 w-full items-end justify-center">
-                <div class="w-full max-w-11.5 rounded-t-[0.1875rem] {b.paso === 0 ? 'h-0.75' : ALTOS_BARRA[b.paso]} {b.hoy ? 'bg-azul' : 'bg-[#A9BBD6]'}"></div>
+                <div class="relative w-full max-w-11.5 rounded-t-[0.1875rem] {b.paso === 0 ? 'h-0.75' : ALTOS_BARRA[b.paso]} {b.hoy ? 'bg-azul' : 'bg-[#A9BBD6]'}">
+                  <span class="absolute -right-1.5 bottom-full -left-1.5 pb-0.75 text-center text-minimo leading-tight font-bold">{b.monto}</span>
+                </div>
               </div>
               <span class="text-minimo text-tinta-suave">{b.rotulo}</span>
             </div>
@@ -392,7 +377,7 @@
     </Panel>
   </div>
 
-  <div class="flex min-h-0 flex-col gap-3 overflow-y-auto lg:col-span-2 xl:col-span-1">
+  <div class="flex flex-col gap-3 lg:col-span-2 xl:col-span-1 xl:min-h-0 xl:overflow-y-auto">
     <Panel titulo="Pagos de esta semana" class="shrink-0" testid="hoy-pagos" claseCuerpo="flex flex-col items-start gap-2.5 p-3">
       {#if errores.pagos}
         {@render falla('los pagos', 'hoy-pagos-error', ['pagos'])}
@@ -403,7 +388,7 @@
           <table class={TABLA} aria-label="Pagos de esta semana">
             <thead class="sobre-azul">
               <tr>
-                <th scope="col" class="{TH} w-32">Vence</th>
+                <th scope="col" class="{TH} w-33">Vence</th>
                 <th scope="col" class={TH}>A quién</th>
                 <th scope="col" class="{TH} w-28 text-right">Importe</th>
               </tr>

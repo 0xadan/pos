@@ -17,7 +17,7 @@ function flags(editables: string[], valores: Record<string, unknown> = VALORES, 
   return { huella: 'h1', pendienteReinicio, valores, catalogo }
 }
 
-const iaFalsa = (): ClienteIA => ({ estado: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
+const iaFalsa = (): ClienteIA => ({ estado: vi.fn(), ficha: vi.fn(), guardarClave: vi.fn(), borrarClave: vi.fn() })
 const html = (f: Configuracion['flags'], conClave = false) =>
   render(AsistenteIA, { props: { flags: f, guardar: vi.fn(), clave: conClave ? { ia: iaFalsa(), pedirPin: vi.fn() } : undefined } }).body
 const htmlClave = (inicial: EstadoClaveIA) => render(ClaveIA, { props: { ia: iaFalsa(), pedirPin: vi.fn(), inicial } }).body

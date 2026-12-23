@@ -468,7 +468,7 @@ test('cobroQR_429_aviso: muestra el aviso de espera (no de error) con cuenta reg
     // Esperar un 429 no es un corte: sin Manual, y con los botones de siempre.
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     await expect(espera(page).getByRole('button', { name: 'Cancelar el cobro' })).toBeEnabled()
-    await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toBeEnabled()
+    await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toHaveCount(0)
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
     // Con la espera ya cumplida el número no pasa a negativo.
     await expect.poll(segundos, { timeout: 15_000 }).toBeLessThanOrEqual(1)

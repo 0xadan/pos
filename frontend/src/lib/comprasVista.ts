@@ -102,13 +102,16 @@ export function lecturaIdDeRuta(partes: readonly string[]): number | null {
   return n > 0 ? n : null
 }
 
-/** Columna «Pago» de la lista (lienzo 64be): «✓ Pagada», «Queda a pagar · vence 02/01» o «! Vencida el 15/12»; sin dato, «—». */
+/** Columna «Pago» de la lista (lienzo 64be): «✓ Pagada», «Queda a pagar · vence 02/01» o «! Vencida hace 2 días»; sin dato, «—». */
 export function textoPagoCompra(pago: Compra['pago'], hoy: string): { texto: string; tono: 'pagada' | 'debe' | 'vencida' | 'sin-dato' } {
   if (pago == null) return { texto: '—', tono: 'sin-dato' }
   if (pago.estado === 'PAGADA') return { texto: '✓ Pagada', tono: 'pagada' }
   if (pago.vence === null) return { texto: 'Queda a pagar', tono: 'debe' }
   const corta = fechaDiaMes(pago.vence, hoy).slice(0, 5)
-  return pago.vence < hoy ? { texto: `! Vencida el ${corta}`, tono: 'vencida' } : { texto: `Queda a pagar · vence ${corta}`, tono: 'debe' }
+  if (pago.vence >= hoy) return { texto: `Queda a pagar · vence ${corta}`, tono: 'debe' }
+  // Días de calendario entre dos AAAA-MM-DD (sin zona).
+  const dias = Math.round((Date.parse(hoy) - Date.parse(pago.vence)) / 86_400_000)
+  return { texto: `! Vencida hace ${dias} ${dias === 1 ? 'día' : 'días'}`, tono: 'vencida' }
 }
 
 /** «1 compra», «8 compras». */

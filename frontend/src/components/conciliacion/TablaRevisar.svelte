@@ -21,6 +21,8 @@
   }
   let { filas, negocio, sinFilas, etiqueta = 'Para revisar', alIr, cobroDe }: Props = $props()
 
+  const MEDIOS: Record<string, string> = { TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta', OTRO: 'otro cobro' }
+
   const COLUMNAS = 'grid-cols-[5.625rem_minmax(0,1fr)_8.125rem_6.25rem_20rem_9.375rem] max-[1279px]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,6rem)_5.5rem_minmax(0,9rem)_7.5rem]'
 </script>
 
@@ -39,12 +41,13 @@
     {@const destino = destinoAccion(i)}
     {@const esCobro = i.tipo === 'cobro_sin_factura'}
     {@const cobro = esCobro ? cobroDe(i.cobroRecibidoId) : null}
-    {@const medio = cobro ? detalleCobro(cobro) : '—'}
+    {@const medio = cobro ? detalleCobro(cobro) : (MEDIOS[i.medio ?? ''] ?? i.medio ?? '—')}
+    {@const fechaHora = i.fechaHora || (i.fecha.includes('T') ? i.fecha : (cobro?.fechaPago ?? ''))}
     <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-inconsistencia" data-tipo={i.tipo} data-cobro={String(i.cobroRecibidoId ?? '')}>
-      <span role="cell">{i.fecha.includes('T') ? fechaHoraBA(i.fecha) : cobro ? fechaHoraBA(cobro.fechaPago) : `${diaCorto(i.fecha)} —`}</span>
+      <span role="cell">{fechaHora ? fechaHoraBA(fechaHora) : `${diaCorto(i.fecha)} —`}</span>
       <span role="cell" class="min-w-0">
         {#if esCobro}
-          <span data-testid="inconsistencia-titulo">Cobro en {cobro?.cuentaNombre ?? '—'} · {medio === 'Transferencia' || medio.startsWith('Transferencia ') ? `t${medio.slice(1)}` : medio.replace(/^Pago con /, '')}</span>
+          <span data-testid="inconsistencia-titulo">Cobro en {i.cuentaNombre || cobro?.cuentaNombre || '—'} · {medio === 'Transferencia' || medio.startsWith('Transferencia ') ? `t${medio.slice(1)}` : medio.replace(/^Pago con /, '')}</span>
         {:else}
           <span data-testid="inconsistencia-titulo">{x.titulo}</span>{#if x.detalle}<span class="text-tinta-suave" data-testid="inconsistencia-detalle"> · {x.detalle}</span>{/if}
         {/if}

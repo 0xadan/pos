@@ -144,6 +144,7 @@ describe('asistenteApi con adjunto y borradores', () => {
     expect(cuerpo.get('conversacion_id')).toBe('8')
     expect(cuerpo.get('proveedor_id')).toBe('7')
     expect((cuerpo.get('foto') as Blob).type).toBe('image/png')
+    expect((cuerpo.get('foto') as File).name).toBe('boleta')
     await crearClienteAsistente(api).enviar(null, 'Cargala', undefined, { foto, proveedorId: 7 })
     expect((pedir.mock.calls[1]![2] as FormData).has('conversacion_id')).toBe(false)
   })

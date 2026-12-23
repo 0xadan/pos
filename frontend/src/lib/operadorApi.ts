@@ -18,7 +18,8 @@ export interface ClienteOperador {
   obtener(): Promise<Operador>
   cambiar(usuarioId: number, pin: string): Promise<Operador>
   salir(): Promise<Operador>
-  listarUsuarios(): Promise<UsuarioLista[]>
+  /** `incluirBajas`: también los dados de baja (solo Configuración; la caja elige de los activos). */
+  listarUsuarios(incluirBajas?: boolean): Promise<UsuarioLista[]>
   crear(nombre: string, pinCajero: string, pin: string): Promise<UsuarioLista>
   baja(id: number, pin: string): Promise<void>
   cambiarPin(id: number, pinNuevo: string, pin: string): Promise<void>
@@ -65,8 +66,8 @@ export function crearClienteOperador(api: Api): ClienteOperador {
     async salir() {
       return aOperador(await api.pedir<{ operador: OperadorDto }>('POST', '/api/operador/salir'))
     },
-    async listarUsuarios() {
-      const r = await api.pedir<{ usuarios: UsuarioDto[] }>('GET', '/api/usuarios')
+    async listarUsuarios(incluirBajas) {
+      const r = await api.pedir<{ usuarios: UsuarioDto[] }>('GET', incluirBajas ? '/api/usuarios?incluir_bajas=1' : '/api/usuarios')
       return r.usuarios.map(aUsuario)
     },
     async crear(nombre, pinCajero, pin) {

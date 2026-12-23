@@ -230,7 +230,7 @@ export const PESTANAS_INFORMES: readonly { id: PestanaInformes; nombre: string }
 ]
 
 export function pestanasInformesPara(rol: RolGestion): readonly { id: PestanaInformes; nombre: string }[] {
-  return rol === 'CAJERO' ? PESTANAS_INFORMES.filter((p) => p.id === 'ventas') : PESTANAS_INFORMES
+  return rol === 'CAJERO' ? PESTANAS_INFORMES.filter((p) => p.id === 'ventas' || p.id === 'mermas') : PESTANAS_INFORMES
 }
 
 /** Pestaña que pide la ruta; una que el rol no ve (o desconocida) entra por «Ventas». */

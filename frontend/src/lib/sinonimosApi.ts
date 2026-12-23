@@ -1,5 +1,5 @@
 // Cliente HTTP de los sinónimos de búsqueda (RF-87, T-PC5-11). Solo Dueño.
-// Sin edición: se crea y se activa o desactiva. Sin reintentos automáticos en POST.
+// Sin edición: se crea, se activa o desactiva y se quita (baja lógica). Sin reintentos automáticos en POST.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
 export type TipoSinonimo = 'PALABRA' | 'CATEGORIA'
@@ -29,6 +29,7 @@ export interface ClienteSinonimos {
   crear(datos: DatosSinonimo): Promise<Sinonimo>
   activar(id: number): Promise<Sinonimo>
   desactivar(id: number): Promise<Sinonimo>
+  quitar(id: number): Promise<void>
 }
 
 function invalido(): ErrorApi {
@@ -77,6 +78,10 @@ export function crearClienteSinonimos(api: Api): ClienteSinonimos {
     async desactivar(id) {
       exigirId(id)
       return mapear(await api.pedir<unknown>('POST', `/api/sinonimos/${id}/desactivar`))
+    },
+    async quitar(id) {
+      exigirId(id)
+      await api.pedir<void>('DELETE', `/api/sinonimos/${id}`)
     },
   }
 }

@@ -119,10 +119,10 @@
             <tr>
               <th scope="col" class={TH}>{vista === 'producto' ? 'Producto' : 'Rubro'}</th>
               <th scope="col" class="{TH} w-28 text-right">Vendido</th>
-              <th scope="col" class="{TH} w-28 text-right">Costo</th>
+              <th scope="col" class="{TH} w-28 text-right 2xl:w-40">Costo</th>
               <th scope="col" class="{TH} w-28 text-right">Comisiones</th>
-              <th scope="col" class="{TH} w-28 text-right">Ganancia</th>
-              <th scope="col" class="{TH} w-20 text-right">Margen</th>
+              <th scope="col" class="{TH} w-28 text-right 2xl:w-30">Ganancia</th>
+              <th scope="col" class="{TH} w-20 text-right 2xl:w-22">Margen</th>
             </tr>
           </thead>
           <tbody>

@@ -368,7 +368,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await page.getByTestId('cobrar-cuenta').click()
   const cobro = page.getByTestId('ventana-cobro-cc')
   await expect(cobro.getByLabel('Cuánto paga')).toHaveValue('5.000')
-  await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('✓ Queda al día.')
+  await expect(cobro.getByTestId('cc-va-a-deber')).toHaveText('$0')
   await cobro.getByTestId('cobro-cc-confirmar').click()
   await cobro.getByTestId('cobro-cc-cerrar').click()
   await expect(cobro).toHaveCount(0)

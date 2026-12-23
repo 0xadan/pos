@@ -122,7 +122,7 @@
 
 <div class="flex flex-col gap-2.5" data-testid="topes-categoria">
   {#if !abierta}<Resultado {estado} {error} />{/if}
-  <Tabla columnas={COLUMNAS} filas={vigentes} clave={(t) => t.categoria} {celda} etiqueta="Topes" elegida={elegida || null} vacio={sinTopes} />
+  <Tabla class="[&_.fila-tabla]:h-7.5" columnas={COLUMNAS} filas={vigentes} clave={(t) => t.categoria} {celda} etiqueta="Topes" elegida={elegida || null} vacio={sinTopes} />
   <div><Boton tamano="chico" onclick={() => ((estado = ''), (abierta = true))}>Cambiar los topes</Boton></div>
 </div>
 

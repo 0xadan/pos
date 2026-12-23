@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  import Icono from '../base/Icono.svelte'
   // Paso del cobro con radios en tarjetas (lienzo K-Negocio y K-Rubro): el elegido con fondo, barra azul a la
   // izquierda y «Sugerida» como palabra. Radios nativos: las flechas cambian solas.
   interface Opcion {
@@ -41,7 +42,7 @@
       <span class="min-w-0 flex-1">
         <b class="block leading-[1.25]">{o.nombre}</b>
         {#if o.detalle}<span class="block text-detalle text-tinta-suave">{o.detalle}</span>{/if}
-        {#if o.aviso}<span class="mt-0.5 block text-control font-bold text-atencion">{o.aviso}</span>{/if}
+        {#if o.aviso}<span class="mt-0.5 flex items-center gap-1.5 text-control font-bold text-atencion"><Icono nombre="atencion" tamano={15} />{o.aviso}</span>{/if}
       </span>
       {#if o.sugerida}
         <span class="shrink-0 rounded-etiqueta border border-azul bg-superficie px-1.5 text-minimo font-bold text-azul">Sugerida</span>

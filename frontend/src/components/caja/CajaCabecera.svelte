@@ -13,7 +13,7 @@
   import IndicadorModo from '../IndicadorModo.svelte'
   import BotonNotas from './BotonNotas.svelte'
   import CajaResumenTurno from './CajaResumenTurno.svelte'
-  import IndicadorOperador from './IndicadorOperador.svelte'
+  import { textoIndicador } from '../../lib/operador'
   import MenuCaja, { type GrupoMenuCaja } from './MenuCaja.svelte'
 
   onMount(() => observarInternet())
@@ -29,11 +29,8 @@
     teclaAyuda = 'H',
     gruposCaja,
     operador = null,
-    teclaOperador = 'U',
     notas = 0,
     onAbrirNotas,
-    onCambiarOperador,
-    onSalirOperador,
     onAbrirAyuda,
     onMenuCerrado,
   }: {
@@ -51,12 +48,9 @@
     gruposCaja: GrupoMenuCaja[]
     /** Quién opera (RF-32); null mientras no cargó: no se dibuja el indicador. */
     operador?: Operador | null
-    teclaOperador?: string
     /** Notas pendientes del turno (T-PC4-08). */
     notas?: number
     onAbrirNotas?: () => void
-    onCambiarOperador: () => void
-    onSalirOperador: () => void
     onAbrirAyuda: () => void
     /** Se cerró un menú por Esc o por tocar afuera: devolver el foco a Código. */
     onMenuCerrado: () => void
@@ -94,11 +88,10 @@
 
   <div class="min-w-0 flex-1"></div>
   <div class="flex shrink-0 items-center gap-3">
-    <!-- El Cajero cambia de usuario desde «Caja y turno» (C-Venta: el nombre queda al pie del menú); acá solo para lectores. -->
-    {#if operador?.rol === 'CAJERO'}
-      <span class="sr-only" data-testid="indicador-operador">{operador.nombre} · Cajero</span>
-    {:else if operador}
-      <IndicadorOperador {operador} tecla={teclaOperador} onCambiar={onCambiarOperador} onSalir={onSalirOperador} />
+    <!-- C-Venta: quién opera no va en el encabezado (se cambia desde «Caja y turno»); queda para lectores. -->
+    {#if operador}
+      {@const quien = textoIndicador(operador)}
+      <span class="sr-only" data-testid="indicador-operador">{quien.nombre}{quien.estado === '✓' ? '' : ' ·'} {quien.estado}</span>
     {/if}
     <BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />
     <Boton variante="fantasma" tamano="chico" class="h-8!" sinFoco icono="teclado" atajo={teclaAyuda} data-testid="boton-teclas" onclick={onAbrirAyuda}>Teclas</Boton>

@@ -21,7 +21,7 @@ describe('ListasCorredores (HTML inicial)', () => {
   it('buscador por nombre y los filtros', () => {
     expect(h).toContain('placeholder="Buscar un producto"')
     expect(h).toContain('aria-label="Buscar producto"')
-    expect(texto(h)).toContain('Todos Donde hay diferencia Los que compro Más barato que lo que pagás')
+    expect(texto(h)).toContain('Todos Donde hay diferencia Los que compro')
   })
 
   it('no pide nada al renderizar en el servidor y arranca sin avisos ni vacío (está cargando)', () => {

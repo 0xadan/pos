@@ -1,8 +1,8 @@
 <script lang="ts">
   // «Usuarios y PIN» (T-PC4-02 tanda 4; RN-21, RF-32; lámina H-Usuarios-y-PIN): solo con el Dueño verificado. Tabla con
   // todos, los permisos del cajero elegido (lo que puede sin el PIN del Dueño, ADR 0087) y lo que vale para todos. Los
-  // modales de alta, PIN y baja los abre y los pinta Configuración (fuera del fondo inerte). «De baja», «Entró» y
-  // «Reactivar» esperan al backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»).
+  // modales de alta, PIN y baja los abre y los pinta Configuración (fuera del fondo inerte). Los dados de baja se ven
+  // en gris con «Reactivar».
   import { horaBloqueo } from '../../lib/operador'
   import type { UsuarioLista } from '../../lib/operadorApi'
   import { crearClienteConfiguracionPaneles, type PermisosCajero } from '../../lib/configuracionPanelesApi'
@@ -54,10 +54,12 @@
   const zona = 'America/Argentina/Buenos_Aires'
   function entro(u: UsuarioLista): string {
     if (u.ultimoIngreso === undefined) return '—'
+    // De un dado de baja alcanza con el día.
     const d = new Date(u.ultimoIngreso)
     const dia = (x: Date): string => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: zona }).format(x)
     const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zona }).format(d)
-    return dia(d) === dia(new Date()) ? `Hoy ${hora}` : `${dia(d)} ${hora}`
+    if (dia(d) === dia(new Date())) return `Hoy ${hora}`
+    return activo(u) ? `${dia(d)} ${hora}` : dia(d)
   }
 
   let avisoError = $state('')
@@ -151,7 +153,7 @@
         <table class="w-full border-collapse text-control" aria-label="Usuarios">
           <thead class="bg-azul text-left text-detalle text-white">
             <tr>
-              <th class="h-8 w-20 px-3 font-bold">Usuario</th>
+              <th class="h-6.5 w-20 px-3 font-bold">Usuario</th>
               <th class="w-17.5 px-3 font-bold">Es</th>
               <th class="w-40 px-3 font-bold">Estado</th>
               <th class="w-25 px-3 font-bold">Entró</th>
@@ -182,13 +184,13 @@
                 <td class="px-3 py-1">
                   <div class="flex flex-wrap gap-2">
                     {#if u.rol === 'DUENO'}
-                      <Boton tamano="encabezado" href="#/configuracion/pin" data-testid="usuario-cambiar-pin-dueno">Cambiar el PIN</Boton>
+                      <Boton tamano="renglon" href="#/configuracion/pin" data-testid="usuario-cambiar-pin-dueno">Cambiar el PIN</Boton>
                     {:else if !activo(u)}
-                      <Boton tamano="encabezado" onclick={() => void reactivar(u)}>Reactivar</Boton>
+                      <Boton tamano="renglon" onclick={() => void reactivar(u)}>Reactivar</Boton>
                     {:else}
-                      {#if b}<Boton tamano="encabezado" icono="candado" data-testid="usuario-desbloquear-{u.id}" onclick={() => void desbloquear(u)}>Desbloquear</Boton>{/if}
-                      <Boton tamano="encabezado" data-testid="usuario-cambiar-pin-{u.id}" onclick={(ev: MouseEvent) => abrirCambioPin(u, ev.currentTarget as HTMLElement)}>Cambiar el PIN</Boton>
-                      <Boton tamano="encabezado" variante="peligro" data-testid="usuario-dar-de-baja-{u.id}" onclick={(ev: MouseEvent) => abrirBaja(u, ev.currentTarget as HTMLElement)}>Dar de baja</Boton>
+                      {#if b}<Boton tamano="renglon" icono="candado" data-testid="usuario-desbloquear-{u.id}" onclick={() => void desbloquear(u)}>Desbloquear</Boton>{/if}
+                      <Boton tamano="renglon" data-testid="usuario-cambiar-pin-{u.id}" onclick={(ev: MouseEvent) => abrirCambioPin(u, ev.currentTarget as HTMLElement)}>Cambiar el PIN</Boton>
+                      <Boton tamano="renglon" variante="peligro" data-testid="usuario-dar-de-baja-{u.id}" onclick={(ev: MouseEvent) => abrirBaja(u, ev.currentTarget as HTMLElement)}>Dar de baja</Boton>
                     {/if}
                   </div>
                 </td>
@@ -230,7 +232,7 @@
         <table class="w-full border-collapse text-control" aria-label="Igual para todos los cajeros">
           <thead class="bg-azul text-left text-detalle text-white">
             <tr>
-              <th class="h-8 px-3"><span class="sr-only">Qué</span></th>
+              <th class="h-6.5 px-3"><span class="sr-only">Qué</span></th>
               <th class="w-23 px-3 font-bold">Cajero</th>
               <th class="w-17 px-3 font-bold">Dueño</th>
             </tr>

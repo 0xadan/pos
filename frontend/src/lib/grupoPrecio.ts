@@ -86,9 +86,10 @@ export function alTomaPrecioDelGrupo(e: EleccionGrupoAlta | null): boolean {
   return e !== null && e.id !== null && e.precioCentavos !== null
 }
 
-/** Ganancia de un grupo para la lista («35 %»): el margen sobre el costo en puntos básicos, redondeado al entero (mitad lejos de cero). */
+/** Ganancia de un grupo para la lista («35 %»): el margen sobre el costo en puntos básicos, redondeado a un decimal (P-Grupos) (mitad lejos de cero). */
 export function textoGanancia(margenPb: number | null): string {
   if (margenPb === null) return '—'
-  const r = Math.floor((Math.abs(margenPb) + 50) / 100)
-  return `${margenPb < 0 && r > 0 ? '-' : ''}${r} %`
+  const decimas = Math.floor((Math.abs(margenPb) + 5) / 10)
+  const resto = decimas % 10
+  return `${margenPb < 0 && decimas > 0 ? '-' : ''}${Math.floor(decimas / 10)}${resto === 0 ? '' : `,${resto}`} %`
 }

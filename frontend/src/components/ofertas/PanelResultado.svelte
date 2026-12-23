@@ -5,10 +5,9 @@
   import { estadoErrorResultado, vistaResultado } from '../../lib/resultadoOferta'
   import type { ResultadoOferta } from '../../lib/combosApi'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
-  import { textoMargenPb } from '../../lib/ofertasVista'
+  import { textoCantidadCorta } from '../../lib/ofertasVista'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
-  import Estado from '../base/Estado.svelte'
   import Panel from '../base/Panel.svelte'
 
   export type EstadoPanel = { tipo: 'cargando' } | { tipo: 'listo'; resultado: ResultadoOferta } | { tipo: 'error'; error: unknown }
@@ -18,27 +17,37 @@
     onReintentar?: () => void
     /** Los botones de abajo (cartel y WhatsApp). */
     acciones?: Snippet
+    /** Ventas por día para ganar lo mismo que sin la oferta (milésimas). */
+    necesitaPorDia?: number | null
+    pesable?: boolean
   }
-  let { estado, onReintentar, acciones }: Props = $props()
+  let { estado, onReintentar, acciones, necesitaPorDia = null, pesable = false }: Props = $props()
+
+  const corta = (m: number): string => textoCantidadCorta(m, pesable)
 
   const vista = $derived(estado.tipo === 'listo' ? vistaResultado(estado.resultado) : null)
-  /** Margen real contra el mínimo y cuántos avisos de la caja se aceptaron. Solo razones enteras, nada de dinero. */
-  const margen = $derived.by(() => {
-    if (estado.tipo !== 'listo' || vista === null || ('sinVentas' in vista && vista.sinVentas)) return null
+  const datos = $derived.by(() => {
+    if (estado.tipo !== 'listo') return null
     const r = estado.resultado
-    const c = r.conjunto
-    // Sobre el costo, como el margen mínimo y «Margen que queda».
-    const realPb = c.costoCentavos > 0 ? Math.trunc((c.netaCentavos * 10000) / c.costoCentavos) : 0
-    const llega = c.cumplePiso
-    const texto = `Margen real ${textoMargenPb(realPb)} · mínimo ${textoMargenPb(r.margenMinimoPb)}${llega ? '' : ' · menos que tu mínimo'}`
-    return { llega, texto, ofrecida: r.avisosMostrados > 0 ? `La caja la ofreció ${r.avisosMostrados} veces y la aceptaron ${r.avisosAceptados}.` : null }
+    const vendidas = r.vendidasMilesimas === undefined ? null : `${corta(r.vendidasMilesimas)}${pesable ? '' : ' u.'} · ${corta(r.vendidasPorDia ?? 0)} por día`
+    const falta = necesitaPorDia !== null && r.vendidasPorDia !== undefined && necesitaPorDia > r.vendidasPorDia ? necesitaPorDia - r.vendidasPorDia : null
+    const texto = [
+      r.avisosMostrados > 0 ? `La caja la ofreció ${r.avisosMostrados} veces y la aceptaron ${r.avisosAceptados}.` : '',
+      falta === null ? '' : `Todavía no llega a compensar: faltan ${corta(falta)} ventas por día.`,
+    ].filter((t) => t !== '')
+    return {
+      rotuloVendidas: r.dias === undefined ? 'Vendidas' : `Vendidas en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
+      vendidas: vendidas ?? '—',
+      antes: r.antesPorDia === undefined ? '—' : `${corta(r.antesPorDia)} por día`,
+      texto: texto.join(' '),
+    }
   })
   const err = $derived(estado.tipo === 'error' ? estadoErrorResultado(estado.error) : null)
 </script>
 
-{#snippet fila(rotulo: string, valor: string, testid: string)}
+{#snippet fila(rotulo: string, valor: string, testid: string, tono = '')}
   <div class="flex min-h-7.5 items-center justify-between gap-3 border-b border-linea-renglon px-2.5 text-control last:border-b-0" data-testid={testid}>
-    <span>{rotulo}</span> <b class="num">{valor}</b>
+    <span>{rotulo}</span> <b class="num {tono}">{valor}</b>
   </div>
 {/snippet}
 
@@ -49,17 +58,17 @@
     <Aviso tipo="error" titulo={err.texto} rol="alert" testid="res-error" accion={err.reintentar ? { texto: 'Reintentar', onclick: () => onReintentar?.(), testid: 'res-reintentar' } : undefined} />
   {:else if vista && 'sinVentas' in vista && vista.sinVentas}
     <p class="m-0 text-control text-tinta-suave" data-testid="res-vacio">Todavía no se vendió con esta oferta.</p>
-  {:else if vista && margen}
+  {:else if vista && !('sinVentas' in vista) && datos}
     <div class="shrink-0 overflow-hidden rounded-control border border-linea" data-testid="res-resumen">
-      {#each vista.filas.filter((f) => f.id !== 'avisos' && f.id !== 'minimo') as f (f.id)}
-        {@render fila(f.rotulo, f.valor, `res-fila-${f.id}`)}
-      {/each}
+      {@render fila(datos.rotuloVendidas, datos.vendidas, 'res-fila-vendidas')}
+      {@render fila('Antes de la oferta', datos.antes, 'res-fila-antes')}
       <div data-testid="res-cifra" data-bajo-piso={vista.bajoPiso ? 'true' : 'false'}>
-        {@render fila(`${vista.rotulo}${vista.estado === 'final' ? ' (final)' : ' (parcial)'}`, vista.cifra, 'res-neta')}
+        {@render fila('Ganaste con la oferta', vista.cifra, 'res-neta')}
       </div>
+      <!-- Falta el backend: lo que se habría ganado sin la oferta. -->
+      {@render fila('Habrías ganado sin ella', '—', 'res-fila-sin-oferta', 'text-atencion')}
     </div>
-    <Estado tono={margen.llega ? 'listo' : 'atencion'} texto={margen.texto} testid="res-rotulo" />
-    {#if margen.ofrecida}<p class="m-0 text-detalle text-tinta-suave" data-testid="res-aceptacion">{margen.ofrecida}</p>{/if}
+    {#if datos.texto}<p class="m-0 text-detalle text-tinta-suave" data-testid="res-aceptacion">{datos.texto}</p>{/if}
     {#if vista.costoEstimado || vista.comisionEstimada}
       <p class="m-0 text-detalle text-tinta-suave">Con {[vista.costoEstimado ? 'costo estimado' : '', vista.comisionEstimada ? 'comisión estimada' : ''].filter((t) => t !== '').join(' y ')}.</p>
     {/if}

@@ -32,6 +32,7 @@
   import ComprobantesVenta from './ComprobantesVenta.svelte'
   import PanelVenta from './consultar/PanelVenta.svelte'
   import TablaVentas from './consultar/TablaVentas.svelte'
+  import VentanaNotaCreditoVenta from './consultar/VentanaNotaCreditoVenta.svelte'
   import VentanaDeshacer, { type OpcionDeshacer } from './consultar/VentanaDeshacer.svelte'
   import ModalDevolucion from './ModalDevolucion.svelte'
 
@@ -102,6 +103,11 @@
   let devolucion = $state<{ anular: boolean } | null>(null)
   let devolucionRef: { confirmar(): void; volver(): boolean } | undefined = $state()
 
+  let corrigiendo = $state(false)
+  let correccionRef: { confirmar(): void } | undefined = $state()
+  const facturasConSaldo = $derived(
+    comprobantes.filter((c) => c.tipoCbte === 11 && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial') && (c.saldoCentavos ?? 0) > 0),
+  )
   const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
   const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
   const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega || pidiendoQR)
@@ -354,8 +360,23 @@
     dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaSeleccionadaId}"]`)?.focus()
   }
 
+  async function alCorregir(montoCentavos: number): Promise<void> {
+    if (!detalle) return
+    const ventaId = detalle.venta.id
+    corrigiendo = false
+    await tick()
+    dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaId}"]`)?.focus()
+    mensajeExito = `Nota de crédito pedida por ${formatearPantalla(montoCentavos)}.`
+    await cargarComprobantes(ventaId)
+    recargarFacturasEnUnRato(ventaId, true)
+  }
+
   function seguirDeshacer(): void {
     deshaciendo = false
+    if (opcionDeshacer === 'corregir') {
+      corrigiendo = facturasConSaldo.length > 0
+      return
+    }
     devolucion = { anular: opcionDeshacer === 'anular' }
   }
 
@@ -417,6 +438,10 @@
 
   /** Esc o Alt+V: con la devolución abierta, vuelve a Ventas (la caja no cierra el modal). */
   export function volver(): boolean {
+    if (corrigiendo) {
+      corrigiendo = false
+      return true
+    }
     if (deshaciendo) {
       void cerrarDeshacer()
       return true
@@ -427,6 +452,7 @@
 
   export async function confirmar(): Promise<void> {
     if (devolucion !== null) return devolucionRef?.confirmar()
+    if (corrigiendo) return correccionRef?.confirmar()
     if (enviando) return
     const activo = document.activeElement
     if (deshaciendo) {
@@ -520,8 +546,17 @@
     onListo={(res) => void alDevolver(res)}
     onVolver={() => void cerrarDevolucion()}
   />
+{:else if corrigiendo && detalle !== null}
+  <VentanaNotaCreditoVenta
+    bind:this={correccionRef}
+    ventaId={detalle.venta.id}
+    numeroTicket={detalle.venta.numeroTicket}
+    facturas={facturasConSaldo}
+    onListo={(m) => void alCorregir(m)}
+    onVolver={() => (corrigiendo = false)}
+  />
 {:else if deshaciendo && detalle !== null}
-  <VentanaDeshacer {detalle} {hoy} bind:elegida={opcionDeshacer} onSeguir={seguirDeshacer} onVolver={() => void cerrarDeshacer()} />
+  <VentanaDeshacer conFactura={facturasConSaldo.length > 0} {detalle} {hoy} bind:elegida={opcionDeshacer} onSeguir={seguirDeshacer} onVolver={() => void cerrarDeshacer()} />
 {:else}
   <Ventana
     bind:dialogo
@@ -632,16 +667,6 @@
         <Boton sinFoco data-testid="btn-whatsapp-ticket" disabled={!detalle || ocupado} onclick={() => void pedirTelefono()}>Mandar el ticket por WhatsApp</Boton>
       {/if}
       <span class="flex-1"></span>
-      <Boton
-        variante="fantasma"
-        sinFoco
-        href="#/facturacion-pendiente"
-        aria-disabled={enviando}
-        data-testid="ir-facturacion-pendiente"
-        onclick={(ev: MouseEvent) => {
-          if (enviando) ev.preventDefault()
-        }}>Ir a Facturas</Boton
-      >
       <Boton variante="peligro" sinFoco data-testid="btn-deshacer-venta" disabled={ocupado || !puedeDevolver} onclick={abrirDeshacer}>Deshacer esta venta…</Boton>
       <Boton variante="principal" sinFoco data-testid="btn-cerrar-ventas" disabled={enviando} onclick={onCerrar}>Cerrar</Boton>
     {/snippet}

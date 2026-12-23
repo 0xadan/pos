@@ -5,6 +5,7 @@
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
   import { onMount } from 'svelte'
+  import { SvelteSet } from 'svelte/reactivity'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
@@ -30,7 +31,6 @@
   import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
-  import IconoGrupo from './IconoGrupo.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -43,33 +43,10 @@
     alContar?: (total: number | null) => void
     /** El producto abierto en el panel (fila marcada). */
     elegidoId?: number | null
-    /** Alta en curso: una fila «Producto nuevo» arriba, marcada. */
-    hayNuevo?: boolean
     /** Chip elegido (la cabecera cambia «+ Nuevo producto» por «+ Nuevo genérico» con «Genéricos»). */
     chip?: ChipLista
-    /** Alta de un genérico nuevo en el código libre que se pasa (fila «+ Agregar genérico NN»). */
-    alNuevoGenerico?: (codigo: string) => void
   }
-  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, hayNuevo = false, chip = $bindable('todos'), alNuevoGenerico }: Props = $props()
-
-  /** Los nueve códigos de genérico (RF-59). */
-  const CODIGOS_GENERICO = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
-
-  /** «Elegir varios» (RF-93): casillas en cada fila; las filas no abren la ficha y «Juntar en un grupo» abre «Grupo nuevo». */
-  let modoJuntar = $state(false)
-  let elegidos = $state<Producto[]>([])
-  /** En un grupo van solo productos por unidad, activos y sin grupo. */
-  const sePuedeJuntar = (p: Producto): boolean => p.tipo === 'NORMAL' && p.activo && !p.grupoPrecio
-
-  function dejarDeElegir(): void {
-    modoJuntar = false
-    elegidos = []
-  }
-
-  function alternar(p: Producto): void {
-    if (!sePuedeJuntar(p)) return
-    elegidos = elegidos.some((x) => x.id === p.id) ? elegidos.filter((x) => x.id !== p.id) : [...elegidos, p]
-  }
+  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar, elegidoId = null, chip = $bindable('todos') }: Props = $props()
 
   /** Con «Dados de baja» se siguen pidiendo páginas hasta juntar esta cantidad (o terminar). */
   const MINIMO_BAJAS = 50
@@ -83,8 +60,12 @@
   let marca = $state('')
   let proveedorId = $state('')
   let productos = $state<Producto[]>([])
-  /** Códigos libres para un genérico nuevo, con la lista de «Genéricos» a la vista (solo los activos). */
-  const codigosLibres = $derived(chip === 'genericos' ? CODIGOS_GENERICO.filter((c) => !productos.some((p) => p.activo && p.codigoGenerico === c)) : [])
+  /** Marcas vistas (no hay ruta que las liste: ver BACKEND-PENDIENTE). */
+  const marcas = new SvelteSet<string>()
+  const anotarMarcas = (l: readonly Producto[]): void => {
+    for (const p of l) if (p.marca) marcas.add(p.marca)
+  }
+  const opcionesMarca = $derived([...marcas].sort((a, b) => a.localeCompare(b, 'es')))
   let hayMas = $state(false)
   let ultimoId = $state<number | null>(null)
   let cargando = $state(false)
@@ -102,7 +83,7 @@
     por_vencer: 'Con nota de vencimiento',
   }
   const ORDEN_REVISAR: readonly FiltroRevisar[] = ['sin_costo', 'precio_viejo', 'sin_foto', 'por_vencer']
-  const botonesRevisar = $derived(ORDEN_REVISAR.flatMap((f) => paraRevisar.filter((x) => x.filtro === f && x.cantidad > 0)))
+  const botonesRevisar = $derived(paraRevisar.length === 0 ? [] : ORDEN_REVISAR.map((f) => ({ filtro: f, cantidad: paraRevisar.find((x) => x.filtro === f)?.cantidad ?? 0 })))
   const ahora = new Date()
 
   function mensajeError(e: unknown): string {
@@ -183,12 +164,14 @@
     void contar(f, soloBajas, sinGenericos).then((n) => {
       if (mio !== pedido) return
       total = n
-      alContar?.(n)
+      // La pestaña «Productos · N» es el total del catálogo: buscar o filtrar no la cambia.
+      if (texto === '' && chip === 'todos' && revisar === null && rubroOCategoria === '' && marca === '' && proveedorId === '') alContar?.(n)
     })
     try {
       const r = await pedirPaginas(f, soloBajas, null, soloBajas ? MINIMO_BAJAS : 1, sinGenericos)
       if (mio !== pedido) return
       productos = r.juntadas
+      anotarMarcas(r.juntadas)
       ultimoId = r.ultimo
       hayMas = r.mas
       error = null
@@ -209,6 +192,7 @@
       const r = await pedirPaginas(f, soloBajas, ultimoId, soloBajas ? MINIMO_BAJAS : 1, sinGenericos)
       if (mio !== pedido) return
       productos = [...productos, ...r.juntadas]
+      anotarMarcas(r.juntadas)
       ultimoId = r.ultimo
       hayMas = r.mas
     } catch (e) {
@@ -221,10 +205,12 @@
   /** Lectura del lector en la lista: busca ese código. */
   export function buscarCodigo(codigo: string): void {
     texto = codigo
+    // El lector repone lo que había en el campo: el código leído queda a la vista (P-Codigo-sin-cargar).
+    if (campoBuscar) campoBuscar.value = codigo
     codigoLeido = codigo
     void recargar().then(() => {
       // Un código que existe abre su ficha (P-Codigo-sin-cargar: «si existe se abre»).
-      if (codigoLeido === codigo && !modoJuntar && productos.length === 1) {
+      if (codigoLeido === codigo && productos.length === 1) {
         if (alAbrir) alAbrir(productos[0].id)
         else irA(hrefGestion('productos', productos[0].id))
       }
@@ -319,21 +305,10 @@
           </optgroup>
         {/each}
       </ListaElegir>
-      <span class="flex min-w-0 items-center rounded-control border border-borde-control px-2.5 focus-within:border-azul">
-        <input
-          class="sin-aro h-8 w-full min-w-0 border-0 bg-transparent p-0 text-texto font-medium outline-none"
-          aria-label="Marca"
-          placeholder="Marca"
-          type="text"
-          autocomplete="off"
-          data-testid="filtro-marca"
-          value={marca}
-          oninput={(ev) => {
-            marca = ev.currentTarget.value
-            cambio()
-          }}
-        />
-      </span>
+      <ListaElegir etiqueta="Marca" value={marca} onchange={(v) => { marca = v; cambio() }} data-testid="filtro-marca">
+        <option value="">Marca</option>
+        {#each opcionesMarca as m (m)}<option value={m}>{m}</option>{/each}
+      </ListaElegir>
       <ListaElegir etiqueta="Proveedor" value={proveedorId} onchange={(v) => { proveedorId = v; cambio() }} data-testid="filtro-proveedor">
         <option value="">Proveedor</option>
         {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
@@ -342,7 +317,7 @@
     {#if !soloLectura && botonesRevisar.length > 0 && (codigoLeido === null || productos.length > 0)}
       <div class="flex flex-col gap-1" data-testid="para-revisar">
         <span class="text-detalle font-semibold text-tinta-suave">Para revisar</span>
-        <div class="grid grid-cols-2 gap-1.5">
+        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.17fr)] gap-1.5">
           {#each botonesRevisar as f (f.filtro)}
             <button
               type="button"
@@ -377,40 +352,18 @@
         </EstadoVacio>
       </div>
     {/if}
-    {#if modoJuntar}
-      <div class="sobre-azul sticky top-0 z-10 flex h-10 items-center gap-2 bg-azul px-3 text-white" data-testid="barra-elegidos">
-        <b class="flex-1 truncate">{elegidos.length === 1 ? '1 elegido' : `${elegidos.length} elegidos`}</b>
-        <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-white underline" onclick={dejarDeElegir}>Cancelar</button>
-        <Boton tamano="renglon" data-testid="juntar-elegidos" disabled={elegidos.length < 2} onclick={() => irA(hrefGestion('productos', 'juntar', elegidos.map((p) => p.id).join('-')))}>Juntar en un grupo</Boton>
-      </div>
-    {/if}
     <ul class="m-0 list-none p-0">
-      {#if hayNuevo}
-        <li class="flex min-h-11.5 items-center gap-2 border-b border-linea-renglon bg-azul-claro px-2.5 py-1 shadow-[inset_4px_0_0_var(--color-azul)]" aria-current="true" data-testid="producto-fila-nueva">
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-texto font-bold">Producto nuevo</span>
-            <span class="block truncate text-minimo text-tinta-suave">Sin guardar todavía</span>
-          </span>
-        </li>
-      {/if}
       {#each productos as p (p.id)}
         {@const rubro = rubroDeCategoria(p.categoriaId, categorias, rubros)}
-        {@const elegido = modoJuntar ? elegidos.some((x) => x.id === p.id) : elegidoId === p.id}
+        {@const elegido = elegidoId === p.id}
         <li class="flex items-stretch border-b border-linea-renglon {elegido ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}">
-          {#if modoJuntar}
-            <input type="checkbox" class="ml-2.5 size-4 flex-none self-center" checked={elegido} disabled={!sePuedeJuntar(p)} aria-label="Elegir {p.nombre}" onchange={() => alternar(p)} />
-          {/if}
-          <svelte:element
-            this={modoJuntar ? 'button' : 'a'}
-            role={modoJuntar ? 'button' : undefined}
-            type={modoJuntar ? 'button' : undefined}
-            href={modoJuntar ? undefined : hrefGestion('productos', p.id)}
-            onclick={modoJuntar ? () => alternar(p) : undefined}
+          <a
+            href={hrefGestion('productos', p.id)}
             aria-label={p.nombre}
-            aria-current={!modoJuntar && elegido ? 'true' : undefined}
+            aria-current={elegido ? 'true' : undefined}
             data-testid="producto-fila"
             data-id={String(p.id)}
-            class="flex min-h-11.5 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent px-2.5 py-1 text-left text-tinta no-underline"
+            class="flex min-h-11.5 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-tinta no-underline"
           >
             {#if p.tipo === 'PRECIO_LIBRE' && p.codigoGenerico !== null}
               <span class="flex size-4.5 flex-none items-center justify-center text-minimo font-extrabold text-tinta-suave" data-testid="codigo-generico-fila">{p.codigoGenerico}</span>
@@ -424,37 +377,27 @@
               <span class="flex min-w-0 items-center gap-1 text-minimo whitespace-nowrap text-tinta-suave">
                 {#if !p.activo}<span class="flex-none font-bold">De baja</span>{/if}
                 <span class="truncate">{detalleDeFila(p)}</span>
-                {#if p.notaVencimiento}
-                  <span class="min-w-0 truncate font-bold text-atencion" data-testid="nota-vencimiento-fila">· {p.notaVencimiento}</span>
-                {:else if p.grupoPrecio}
-                  <span class="inline-flex min-w-0 items-center gap-1" data-testid="insignia-grupo" title="Grupo de precio: {p.grupoPrecio.nombre}">· <IconoGrupo clase="size-3 flex-none" /><span class="truncate">grupo {p.grupoPrecio.nombre}</span></span>
-                {/if}
               </span>
             </span>
             <b class="shrink-0 whitespace-nowrap {p.tipo === 'PRECIO_LIBRE' ? 'text-detalle font-semibold text-tinta-suave' : 'text-texto font-extrabold'}">{precioDeFila(p)}</b>
-          </svelte:element>
+          </a>
         </li>
       {/each}
     </ul>
-    {#if productos.length === 0 && !hayNuevo && !(codigoLeido !== null && !cargando && error === null)}
+    {#if productos.length === 0 && !(codigoLeido !== null && !cargando && error === null)}
       <p class="m-0 p-4 text-center text-control text-tinta-suave">{cargando ? 'Cargando…' : 'No hay productos con esos filtros.'}</p>
-    {/if}
-    {#if chip === 'genericos' && !soloLectura && !modoJuntar && !cargando && error === null && texto.trim() === '' && alNuevoGenerico}
-      <div class="p-2.5">
-        {#if codigosLibres.length > 0}
-          <Boton variante="punteado" class="w-full" data-testid="agregar-generico" onclick={() => alNuevoGenerico(codigosLibres[0])}>+ Agregar genérico {codigosLibres[0]} (quedan {codigosLibres.length})</Boton>
-        {:else}
-          <p class="m-0 text-center text-detalle text-tinta-suave">Ya usaste los 9 códigos (01 a 09). Dá de baja uno para agregar otro.</p>
-        {/if}
-      </div>
     {/if}
   </nav>
 
-  <footer class="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5">
-    <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
-    {#if !modoJuntar && !soloLectura}
-      <button type="button" class="ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 text-detalle font-bold text-azul underline" data-testid="elegir-varios" onclick={() => (modoJuntar = true)}>Elegir varios</button>
-    {/if}
-    {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
-  </footer>
+  <!-- P-Codigo-sin-cargar: sin resultados del lector no hay pie. -->
+  {#if !(codigoLeido !== null && productos.length === 0) || soloLectura}
+    <footer class="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-linea px-2.5">
+      <span class="text-detalle text-tinta-suave" data-testid="contador-productos">{total === null ? '' : `${productos.length.toLocaleString('es-AR')} de ${total.toLocaleString('es-AR')}`}</span>
+      {#if soloLectura}
+        <!-- El Cajero no tiene la pestaña «Balanza» (P-Vista-del-cajero): la exportación queda acá. -->
+        <a class="ml-auto shrink-0 text-detalle font-bold text-azul" href={hrefGestion('productos', 'balanza')} data-testid="ir-balanza">Balanza</a>
+      {/if}
+      {#if hayMas}<Boton disabled={cargando} onclick={() => void mostrarMas()}>Ver más productos</Boton>{/if}
+    </footer>
+  {/if}
 </section>

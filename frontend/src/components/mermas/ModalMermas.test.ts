@@ -4,7 +4,7 @@
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import type { ResumenMermas } from '../../lib/mermasApi'
-import type { EstadoMermas, VistaMermas } from '../../lib/mermasVista'
+import type { EstadoMermas } from '../../lib/mermasVista'
 import CuerpoMermas from './CuerpoMermas.svelte'
 import ModalMermas from './ModalMermas.svelte'
 
@@ -38,8 +38,8 @@ const VACIO: ResumenMermas = { ...MES, mermas: [], porProducto: [], costoMermaCe
 
 const listo = (resumen: ResumenMermas): EstadoMermas => ({ tipo: 'listo', resumen, periodo: PERIODO })
 
-function cuerpo(estado: EstadoMermas, vista: VistaMermas = 'bajas', destacadoId: number | null = null): string {
-  return render(CuerpoMermas, { props: { estado, vista, destacadoId, onReintentar: noop } }).body
+function cuerpo(estado: EstadoMermas, destacadoId: number | null = null): string {
+  return render(CuerpoMermas, { props: { estado, destacadoId, onReintentar: noop } }).body
 }
 
 function limpio(h: string): string {
@@ -61,20 +61,18 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     expect(t.indexOf('16/12 09:40')).toBeGreaterThan(-1)
     expect(t.indexOf('16/12 09:40')).toBeLessThan(t.indexOf('15/12 18:05'))
     expect(t).toContain('Yogur La Serenísima frutilla 190 g 3 u. $2.550 Vencido Dueño')
-    expect(t).toContain('Jamón cocido 0,350 kg $2.940 En mal estado Dueño')
+    expect(t).toContain('Jamón cocido 0,35 kg $2.940 En mal estado Dueño')
     expect(t).toContain('Café La Virginia 250 g 1 u. $3.200 Uso del local Dueño')
     expect((cuerpo(listo(MES)).match(/data-testid="merma-fila"/g) ?? []).length).toBe(4)
   })
 
-  it('Por producto: cuatro columnas en el orden de la API', () => {
-    const h = cuerpo(listo(MES), 'producto')
-    const t = limpio(h)
-    expect(t).toContain('Producto Cantidad Costo Tipo')
-    expect(t).not.toContain('Fecha')
-    expect(t).toContain('Huevos blancos x 30 1 u. $4.800 Merma')
-    expect(t).toContain('Jamón cocido 0,350 kg $2.940 Merma')
-    expect((h.match(/data-testid="merma-producto-fila"/g) ?? []).length).toBe(3)
-    expect(h).not.toContain('data-testid="merma-fila"')
+  it('solo «Cada baja»: sin selector de vistas; sin costos (Cajero, RN-24) no hay tarjetas ni columna Costo', () => {
+    expect(cuerpo(listo(MES))).not.toContain('Por producto')
+    const sin: ResumenMermas = { ...MES, costoMermaCentavos: null, costoConsumoCentavos: null, costoTotalCentavos: null, mermas: MES.mermas.map((m) => ({ ...m, costoCentavos: null, costoUnitarioCentavos: null })) }
+    const h = cuerpo(listo(sin))
+    expect(h).not.toContain('mermas-tarjetas')
+    expect(limpio(h)).toContain('Fecha Producto Cantidad Motivo Quién')
+    expect(h).not.toContain('$')
   })
 
   it('costo estimado: insignia en el total y «Estimado» solo en las filas con costo_real=false', () => {
@@ -83,11 +81,10 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     expect(h).toContain('data-testid="mermas-insignia-estimado"')
     expect(limpio(h)).toContain('Costo estimado')
     expect((h.match(/data-testid="merma-estimado"/g) ?? []).length).toBe(1)
-    expect(cuerpo(listo(r), 'producto')).not.toContain('data-testid="merma-estimado"')
   })
 
   it('la fila destacada lleva data-destacado y el fondo; las demás no', () => {
-    const h = cuerpo(listo(MES), 'bajas', 7)
+    const h = cuerpo(listo(MES), 7)
     expect((h.match(/data-destacado="true"/g) ?? []).length).toBe(1)
     expect((h.match(/data-destacado="false"/g) ?? []).length).toBe(3)
     expect(h).toMatch(/bg-azul-claro[^>]*data-testid="merma-fila" data-destacado="true"/)
@@ -127,11 +124,10 @@ describe('Mermas y consumo: pantalla (RF-51, CP-15)', () => {
   const h = render(ModalMermas, { props: {} }).body
   const t = limpio(h)
 
-  it('abre cargando: período «Este mes», las dos vistas y las tarjetas «—»', () => {
+  it('abre cargando: período «Este mes», sin selector de vistas y las tarjetas «—»', () => {
     expect(t).toContain('Informes')
     expect(h).toContain('data-testid="mermas-modal"')
-    expect(t).toContain('Cada baja')
-    expect(t).toContain('Por producto')
+    expect(t).not.toContain('Por producto')
     expect(t).toContain('Este mes')
     expect(t).toContain('Mes pasado')
     expect(t).toContain('Otro rango')

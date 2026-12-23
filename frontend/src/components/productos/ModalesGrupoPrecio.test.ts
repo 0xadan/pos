@@ -111,8 +111,8 @@ describe('ModalConfirmarGrupo (09): cantidades y filas', () => {
 
   it('cada fila muestra su precio de hoy y el precio nuevo', () => {
     const t = texto(render(ModalConfirmarGrupo, { props: { ...props, filas: dos } }).body)
-    expect(t).toContain('Coca-Cola Original 1,5 L · 7790895000430 $2.500 $2.800')
-    expect(t).toContain('Coca-Cola Zero 1,5 L · 7790895001291 $2.400 $2.800')
+    expect(t).toContain('Coca-Cola Original 1,5 L $2.500 $2.800')
+    expect(t).toContain('Coca-Cola Zero 1,5 L $2.400 $2.800')
   })
 
   it('cambio solo de costo: habla del costo y no manda etiquetas', () => {

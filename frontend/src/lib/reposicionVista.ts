@@ -117,6 +117,7 @@ export function cuerpoDesdePedido(p: Pick<Pedido, 'proveedorId' | 'incluyeCostos
       cantidadMilesimas: i.cantidadMilesimas,
       unidadesPorPack: i.unidadesPorPack,
       cantidadSugeridaMilesimas: i.cantidadSugeridaMilesimas,
+      ...(i.piezas === undefined ? {} : { piezas: i.piezas }),
     })),
   }
 }

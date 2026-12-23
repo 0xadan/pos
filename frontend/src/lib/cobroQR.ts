@@ -15,6 +15,11 @@ export interface CandidataTransferencia {
   e2eFin: string
 }
 
+/** Transferencia del mismo monto que ya cerró otra venta (o un cobro de cuenta, sin número): se ve, no se elige. */
+export interface TransferenciaUsada extends CandidataTransferencia {
+  ventaNumeroTicket: number | null
+}
+
 export type MedioCobro = 'QR' | 'TRANSFERENCIA' | 'POINT'
 
 export interface CobroQR {
@@ -35,6 +40,7 @@ export interface CobroQR {
   medio: MedioCobro
   /** Solo transferencia: los pagos que coinciden. El cajero elige; nunca se elige solo. */
   candidatas: CandidataTransferencia[]
+  usadas?: TransferenciaUsada[]
   /** Solo transferencia: fin de la ventana de búsqueda. */
   ventanaHasta: string | null
   // MP Point (T-PC2-06).
@@ -116,6 +122,10 @@ function candidataDeJSON(o: Objeto): CandidataTransferencia {
   }
 }
 
+function usadaDeJSON(o: Objeto): TransferenciaUsada {
+  return { ...candidataDeJSON(o), ventaNumeroTicket: typeof o.venta_numero_ticket === 'number' ? o.venta_numero_ticket : null }
+}
+
 function cobroDeJSON(o: Objeto): CobroQR {
   const medio: MedioCobro =
     o.medio === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : o.medio === 'POINT' ? 'POINT' : 'QR'
@@ -134,6 +144,7 @@ function cobroDeJSON(o: Objeto): CobroQR {
     reintentoEn: typeof o.reintento_en === 'string' ? o.reintento_en : null,
     medio,
     candidatas: Array.isArray(o.candidatas) ? (o.candidatas as Objeto[]).map(candidataDeJSON) : [],
+    ...(Array.isArray(o.usadas) && o.usadas.length > 0 ? { usadas: (o.usadas as Objeto[]).map(usadaDeJSON) } : {}),
     ventanaHasta: typeof o.ventana_hasta === 'string' ? o.ventana_hasta : null,
     cuotas: typeof o.cuotas === 'number' && Number.isFinite(o.cuotas) ? o.cuotas : 0,
     recargoPb: typeof o.recargo_pb === 'number' && Number.isFinite(o.recargo_pb) ? o.recargo_pb : 0,
@@ -344,7 +355,9 @@ export function botonesDe(c: CobroQR): BotonQR[] {
     if (c.medio === 'POINT') {
       return c.sinConexion || c.requiereAccion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
     }
-    return c.sinConexion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
+    if (c.sinConexion) return ['cancelar', 'verificar', 'manual']
+    // Con Mercado Pago pidiendo esperar (429) no hay qué revisar: se vuelve a consultar solo (lámina K-Espera-fallas).
+    return c.limitado ? ['cancelar'] : ['cancelar', 'verificar']
   }
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? ['otro', 'volver'] : []
 }

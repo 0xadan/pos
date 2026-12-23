@@ -1,14 +1,14 @@
 <script lang="ts">
   // La tarjeta de un cobro recibido sin venta en el panel y en la ventana de la caja (RF-80, RN-23, RNF-03, RNF-04,
   // CP-51). Sus controles no roban el foco del escaneo (RN-15). La pantalla completa usa `TablaCobros.svelte`.
-  // Nunca muestra el nombre de quien paga.
+  // El nombre de quien paga aparece solo si Mercado Pago lo informa (C-Cobros-recibidos).
   import {
     cobroComoFactura,
     etiquetaEstadoCobro,
-    etiquetaTipoCobro,
     etiquetaVinculoCobro,
     type CobroRecibido,
   } from '../../lib/cobrosRecibidos'
+  import { queEsCobro } from '../../lib/cobrosRecibidosVista'
   import { hrefResolverFactura, type AccionesCobro } from '../../lib/cobrosFacturacion'
   import { formatearPantalla } from '../../lib/dinero'
   import Boton from '../base/Boton.svelte'
@@ -44,6 +44,8 @@
   const vinculo = $derived(etiquetaVinculoCobro(c, c.ventaNumeroTicket))
   const resolver = $derived(hrefResolverFactura(cobroComoFactura(c)))
 
+  const medio = $derived(c.medio === 'qr' ? 'QR' : c.medio === 'point' ? 'Tarjeta' : queEsCobro(c.tipo))
+
   function evitarFoco(ev: Event): void {
     ev.preventDefault()
   }
@@ -60,7 +62,7 @@
     <span class="flex-1"></span>
     <span class="text-detalle text-tinta-suave tabular-nums">{horaBA(c.fechaPago)}</span>
   </div>
-  <p class="m-0 text-detalle text-tinta-suave">{etiquetaTipoCobro(c.tipo)} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></p>
+  <p class="m-0 text-detalle text-tinta-suave">{medio}{c.nombrePagador ? ` de ${c.nombrePagador}` : ''} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></p>
   {#if resolver}
     <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={13} />Rechazada por ARCA</p>
   {:else if c.estado !== 'Recibido'}

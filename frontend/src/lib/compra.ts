@@ -39,6 +39,8 @@ export interface LineaBorrador {
    * son siempre el FINAL; cambiar los impuestos recalcula desde este precio, nunca desde el final.
    */
   precioProveedorCentavos?: number
+  /** IVA que calculó el backend sobre `precioProveedorCentavos` (en PACK, el del pack). */
+  ivaProveedorCentavos?: number
   /** IVA de este producto si es distinto al de la boleta; null/ausente = el de la boleta. */
   ivaPropioPb?: number | null
 }
@@ -156,6 +158,51 @@ export function totalBorrador(b: Borrador): number {
   return b.lineas.reduce((t, l) => t + importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas), 0)
 }
 
+export interface Desglose {
+  subtotalCentavos: number
+  ivaCentavos: number
+  percepcionesCentavos: number
+}
+
+/** Un renglón con lo que hace falta para desglosar: precio e IVA del proveedor (en PACK, los del pack). */
+export interface RenglonDesglose {
+  modo: ModoCompra
+  cantidadMilesimas: number
+  unidadesPorPack: number
+  precioCentavos: number
+  ivaCentavos: number
+}
+
+/**
+ * Subtotal sin impuestos, IVA y percepciones (los «otros impuestos») de una boleta a la que se le suman. El IVA es el
+ * que calculó el backend por renglón; las percepciones son el resto, así las tres partes suman `total`.
+ */
+export function desglose(renglones: readonly RenglonDesglose[], total: number, otros: string): Desglose {
+  let subtotal = 0
+  let iva = 0
+  for (const r of renglones) {
+    const pack = r.modo === 'PACK'
+    subtotal += importeLinea(pack ? costoUnitarioDePack(r.precioCentavos, r.unidadesPorPack) : r.precioCentavos, r.cantidadMilesimas)
+    iva += importeLinea(pack ? costoUnitarioDePack(r.ivaCentavos, r.unidadesPorPack) : r.ivaCentavos, r.cantidadMilesimas)
+  }
+  const resto = total - subtotal
+  // Sin otros impuestos, el centavo que sobre del redondeo por pack es IVA, no una percepción.
+  const sinOtros = /^\s*0*([.,]0*)?\s*$/.test(otros)
+  const ivaFinal = sinOtros ? Math.max(0, resto) : Math.max(0, Math.min(iva, resto))
+  return { subtotalCentavos: subtotal, ivaCentavos: ivaFinal, percepcionesCentavos: Math.max(0, resto - ivaFinal) }
+}
+
+/** El desglose del borrador; null si los costos ya son finales o falta el cálculo de algún renglón. */
+export function desgloseBorrador(b: Borrador): Desglose | null {
+  if (b.impuestos.modo !== 'SUMAR' || b.lineas.length === 0) return null
+  const renglones: RenglonDesglose[] = []
+  for (const l of b.lineas) {
+    if (!tienePrecioProveedor(l) || l.ivaProveedorCentavos === undefined) return null
+    renglones.push({ ...l, precioCentavos: precioProveedorDe(l), ivaCentavos: l.ivaProveedorCentavos })
+  }
+  return desglose(renglones, totalBorrador(b), b.impuestos.otros)
+}
+
 /** Cuerpo de POST /api/compras. */
 export function pedidoCompra(
   b: Borrador,
@@ -167,6 +214,7 @@ export function pedidoCompra(
   const pago = pagoDeCuerpo(b.pago)
   if (pago === null) return falla(MENSAJE_VENCE)
   const numero = b.numero.trim()
+  const desglose = desgloseBorrador(b)
   return {
     ok: true,
     pedido: {
@@ -177,6 +225,7 @@ export function pedidoCompra(
       pedido_id: b.pedidoId,
       pago,
       aceptar_numero_repetido: aceptarNumeroRepetido,
+      ...(desglose === null ? {} : { iva_centavos: desglose.ivaCentavos, percepciones_centavos: desglose.percepcionesCentavos }),
       lineas: b.lineas.map((l) =>
         l.modo === 'PACK'
           ? {
@@ -224,7 +273,9 @@ function conFinal(l: LineaBorrador, final: number): LineaBorrador {
 
 /** Línea nueva con el precio que tipeó la persona y el final ya calculado (o el mismo precio si no se suma nada). */
 export function lineaConPrecioProveedor(l: LineaBorrador, precioProveedorCentavos: number, final: number): LineaBorrador {
-  return { ...conFinal(l, final), precioProveedorCentavos, ivaPropioPb: null }
+  const linea = { ...conFinal(l, final), precioProveedorCentavos, ivaPropioPb: null }
+  delete linea.ivaProveedorCentavos
+  return linea
 }
 
 /** Lo que se pide a la API: una línea de cada producto, con su precio del proveedor y su IVA. Null si no hay que calcular. */
@@ -242,12 +293,14 @@ export function pedidoImpuestos(b: Borrador): { productoIds: number[]; lineas: L
 
 /** Aplica lo que devolvió la API (por producto: si una línea se quitó en el medio, se ignora). */
 export function aplicarFinales(b: Borrador, productoIds: number[], resultados: ResultadoCosto[]): Borrador {
-  const finales = new Map(productoIds.map((id, i) => [id, resultados[i]?.finalCentavos]))
+  const finales = new Map(productoIds.map((id, i) => [id, resultados[i]]))
   return {
     ...b,
     lineas: b.lineas.map((l) => {
-      const f = finales.get(l.productoId)
-      return f === undefined || !tienePrecioProveedor(l) ? l : { ...conFinal(l, f), precioProveedorCentavos: precioProveedorDe(l) }
+      const r = finales.get(l.productoId)
+      return r === undefined || !tienePrecioProveedor(l)
+        ? l
+        : { ...conFinal(l, r.finalCentavos), precioProveedorCentavos: precioProveedorDe(l), ivaProveedorCentavos: r.ivaCentavos }
     }),
   }
 }

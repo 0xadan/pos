@@ -75,13 +75,25 @@
     return MENSAJE_GENERICO
   }
 
+  /** C-Cliente: arriba quien tiene deuda vencida; el resto conserva su orden. */
+  function vencidosPrimero(lista: Cliente[]): Cliente[] {
+    const vencido = (c: Cliente): boolean => textoAvisoVencido(c.antiguedad, c.saldoCentavos) !== null
+    return [...lista.filter(vencido), ...lista.filter((c) => !vencido(c))]
+  }
+
+  /** «dd/MM» desde cuándo está vencida; «—» mientras el backend no lo mande. */
+  function desdeVencido(c: Cliente): string {
+    const d = c.antiguedad?.vencidoDesde
+    return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '—'
+  }
+
   function cargar(q: string, elegirId: number | null = null): Promise<void> {
     const mia = ++secuencia
     cargando = true
     errorLocal = null
     const p = (async () => {
       try {
-        const res = ordenarDeudoresPrimero(await clientesApi.listar({ q: q.trim() || undefined }))
+        const res = vencidosPrimero(ordenarDeudoresPrimero(await clientesApi.listar({ q: q.trim() || undefined })))
         if (mia !== secuencia) return
         clientes = res
         const preferido = elegirId ?? (q.trim() === '' ? clienteActualId : null)
@@ -273,7 +285,7 @@
             onkeydown={() => {}}
           >
             <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate font-bold">{c.nombre}{#if c.id === clienteActualId}<span class="text-detalle font-semibold text-tinta-suave"> · Actual</span>{/if}</span>
+              <span class="truncate font-bold">{c.nombre}</span>
               <span class="truncate text-minimo text-tinta-suave tabular-nums">{textoLimite(c.limiteCentavos)}</span>
             </span>
             <span class="flex shrink-0 items-center gap-1 text-detalle font-bold tabular-nums {tono.clase}">
@@ -287,7 +299,7 @@
     {#if elegido?.antiguedad && textoAvisoVencido(elegido.antiguedad, elegido.saldoCentavos) !== null}
       <Aviso
         tipo="atencion"
-        titulo="{elegido.nombre.split(' ')[0]} tiene {formatearPantalla(elegido.antiguedad.vencidoCentavos)} vencidos."
+        titulo="{elegido.nombre.split(' ')[0]} tiene {formatearPantalla(elegido.antiguedad.vencidoCentavos)} vencidos desde el {desdeVencido(elegido)}."
         texto="Podés venderle igual."
         testid="cliente-aviso-vencido"
       />

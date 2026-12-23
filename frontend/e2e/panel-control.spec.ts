@@ -52,22 +52,19 @@ test('HU-15: Arroz con 45 días sale en la lista y «Cambiar el precio» abre la
   await expect(page).toHaveURL(/#\/productos\/7$/)
 })
 
-test('HU-15: «Más de 60 días» pide ese plazo; si el backend todavía no lo atiende, lo avisa', async ({ page }) => {
+test('HU-15: «Más de 60 días» pide ese plazo', async ({ page }) => {
   const pedidos = await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)
   await abrirControl(page)
   await page.getByTestId('cambiar-dias').selectOption('60')
-  await expect(page.getByTestId('precios-pendiente')).toHaveText('Todavía no está disponible.')
-  expect(pedidos.at(-1)).toContain('dias=60')
+  await expect.poll(() => pedidos.at(-1)).toContain('dias=60')
 })
 
-test('«Ver más» trae las que faltan con desde y suma sin repetir', async ({ page }) => {
+test('la tabla trae sola las páginas que faltan, con desde y sin repetir', async ({ page }) => {
   const todas = Array.from({ length: 120 }, (_, i) => fila(100 + i, `Producto ${String(i + 1).padStart(3, '0')}`, 200 - i))
   const pedidos = await simular(page, (desde) => cuerpo(30, 120, todas.slice(desde, desde + 100)))
   await abrirEmparejada(page)
   await abrirControl(page)
-  await expect(page.getByTestId('fila-precio')).toHaveCount(100)
-  await page.getByTestId('precios-ver-mas').click()
   await expect(page.getByTestId('fila-precio')).toHaveCount(120)
   await expect(page.getByTestId('precios-ver-mas')).toHaveCount(0)
   expect(pedidos).toEqual(['?desde=0&limite=100', '?desde=100&limite=100'])

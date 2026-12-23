@@ -4,6 +4,7 @@
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
   import { elegirTransferencia, listarTransferenciasAElegir, tituloTransferencia, type TransferenciaAElegir } from '../../lib/transferenciasAElegir'
+  import Boton from '../base/Boton.svelte'
   import { api } from '../../stores/sesion.svelte'
   import TarjetaPendiente from './TarjetaPendiente.svelte'
 
@@ -53,8 +54,8 @@
   }
 </script>
 
-{#if error}<p class="m-0 text-[0.9375em] text-error-texto" role="alert">{error}</p>{/if}
-<ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-a-elegir">
+{#if error}<p class="m-0 text-control text-error" role="alert">{error}</p>{/if}
+<ul class="m-0 flex list-none flex-col gap-2.5 p-0" data-testid="lista-a-elegir">
   {#each lista as t (t.pagoId)}
     <TarjetaPendiente
       estado="aviso"
@@ -66,19 +67,19 @@
       testid="a-elegir-{t.pagoId}"
     >
       {#snippet acciones()}
-        <button type="button" class="boton-gestion" disabled={enviando || elegidas[t.pagoId] === undefined} onclick={() => void confirmar(t)}>Confirmar</button>
+        <Boton tamano="chico" disabled={enviando || elegidas[t.pagoId] === undefined} onclick={() => void confirmar(t)}>Confirmar</Boton>
       {/snippet}
       {#snippet detalle()}
-        <fieldset class="m-0 flex flex-col gap-[0.25em] border-0 p-0" disabled={enviando}>
+        <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" disabled={enviando}>
           <legend class="sr-only">Transferencias de {formatearPantalla(t.montoCentavos)}</legend>
           {#each t.candidatos as c (c.id)}
-            <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em] tabular-nums">
-              <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
+            <label class="flex min-h-9 cursor-pointer items-center gap-3 tabular-nums">
+              <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
               <b class="font-bold">{fechaHora(c.fechaPago)}</b> · Operación {c.operacionId} · {c.factura}
             </label>
           {/each}
-          <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em]">
-            <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} />
+          <label class="flex min-h-9 cursor-pointer items-center gap-3">
+            <input type="radio" class="size-4" name="transferencia-{t.pagoId}" value="ninguna" bind:group={elegidas[t.pagoId]} />
             Ninguna de estas (se factura aparte)
           </label>
         </fieldset>

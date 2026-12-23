@@ -1,8 +1,8 @@
 <script lang="ts">
   // Cuentas de cobro (RF-07; láminas H-Cuentas-de-cobro y H-Cuenta-para-revisar): la lista «Con qué se cobra» (Efectivo,
   // las cuentas y Fiado) y al lado la ficha de la elegida. «Guardar» del encabezado guarda lo cambiado con un PIN (RN-21).
-  // Las opciones de Mercado Pago (vencimiento del QR, Point, intervalo de cobros) no están en la lámina: van en
-  // «Opciones de Mercado Pago», al pie de la lista.
+  // Las opciones de Mercado Pago (vencimiento del QR, Point, intervalo de cobros) y la tabla de recargo por cuotas no
+  // están en la lámina: van en «Opciones y cuotas», al pie de la lista.
   import { onMount, tick, type Snippet } from 'svelte'
   import type { ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
@@ -107,7 +107,7 @@
   function estadoDe(c: CuentaCobro): { tono: TonoEstado; texto: string } {
     if (!c.activo) return { tono: 'apagado', texto: 'Dada de baja' }
     if (!c.tieneToken) return { tono: 'info', texto: 'A mano' }
-    if (pruebas[c.id]?.estado === 'fallo' || (c.admiteQr && !c.mpExternalPosId)) return { tono: 'error', texto: 'Revisar' }
+    if (c.mpEstado === 'rechazada' || pruebas[c.id]?.rechazada || (c.admiteQr && !c.mpExternalPosId)) return { tono: 'error', texto: 'Revisar' }
     return { tono: 'listo', texto: 'Conectada' }
   }
 
@@ -165,7 +165,7 @@
         <Boton tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
       {/if}
       {#if opciones}
-        <Boton tamano="encabezado" variante="fantasma" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones de Mercado Pago</Boton>
+        <Boton tamano="encabezado" variante="fantasma" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones y cuotas</Boton>
       {/if}
     </div>
   </Panel>

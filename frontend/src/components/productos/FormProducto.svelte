@@ -31,9 +31,9 @@
   import { crearClienteGruposPrecio, esConfirmarGrupo } from '../../lib/gruposPrecioApi'
   import { normalizarNota } from '../../lib/notaVencimiento'
   import { rubroDeCategoria } from '../../lib/productosVista'
-  import type { Categoria, ClienteProductos, DatosProducto, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
+  import type { Categoria, ClienteProductos, ControlStock, DatosProducto, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
-  import { controlaStockAEnviar, vistaFilaStock } from '../../lib/stockFicha'
+  import { vistaFilaStock } from '../../lib/stockFicha'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
@@ -59,6 +59,7 @@
   import EstadoEAN from './EstadoEAN.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
+  import ModalControlStock from './ModalControlStock.svelte'
   import NotaVencimiento from './NotaVencimiento.svelte'
 
   interface Props {
@@ -113,8 +114,6 @@
   let versionHistorial = $state(0)
   /** Aviso de la tarjeta «Foto» (RF-56), arriba de la ficha, con ✕. */
   let avisoFoto = $state<AvisoFoto | null>(null)
-  /** Casilla «Controlar stock» (RF-19): sale del producto guardado y viaja solo si el Dueño verificado la cambió. */
-  let controlaMarca = $state(false)
   let campoCodigo = $state<HTMLInputElement>()
   let campoNombre = $state<HTMLInputElement>()
   let bloque = $state<ReturnType<typeof BloquePrecioProducto>>()
@@ -214,7 +213,6 @@
     try {
       const p = await productosApi.ver(pid)
       producto = p
-      controlaMarca = p.controlaStock
       campos = camposDesdeProducto(p)
       stockMinimo = textoMinimo(p)
     } catch (e) {
@@ -237,6 +235,8 @@
       campos.precio = c.precio
       campos.costo = c.costo
       campos.impuestosIds = c.impuestosIds
+      campos.costoIvaPb = c.costoIvaPb
+      campos.costoOtrosPb = c.costoOtrosPb
       bloque?.reiniciar(true)
       grupo.version++
       versionHistorial++
@@ -321,7 +321,6 @@
         producto = conStock ? await productosApi.ver(creado.id).catch(() => creado) : creado
         id = creado.id
         stockMinimo = textoMinimo(producto)
-        controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         if (errores.length > 0) error = errores.join(' ')
         ok = 'Producto guardado.'
@@ -333,7 +332,6 @@
         const minimoCambiado = vistaStock.ajustar && producto !== null && stockMinimo.trim() !== textoMinimo(producto)
         const minimoNuevo = stockMinimo
         producto = await productosApi.modificar(id, confirmarGrupo ? { ...datos, confirmarGrupo: true } : datos)
-        controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         ok = 'Cambios guardados.'
         vigia.limpiar()
@@ -426,9 +424,15 @@
     const costo = (await bloque?.costoAGuardar()) ?? { ok: true as const, costo: campos.costo }
     const r = costo.ok ? datosDesdeCampos({ ...campos, costo: costo.costo }) : { ok: false as const, error: costo.error }
     // RF-92: si al costo le faltaba sumar impuestos, la ficha recuerda el costo sin impuestos y cuáles se tildaron.
-    if (r.ok && costo.ok && 'netoCentavos' in costo && costo.netoCentavos !== undefined && (costo.impuestosIds ?? []).length > 0) {
-      r.datos.costoNetoCentavos = costo.netoCentavos
-      r.datos.costoImpuestosIds = costo.impuestosIds
+    if (r.ok && costo.ok && 'netoCentavos' in costo && costo.netoCentavos !== undefined) {
+      if ((costo.impuestosIds ?? []).length > 0) {
+        r.datos.costoNetoCentavos = costo.netoCentavos
+        r.datos.costoImpuestosIds = costo.impuestosIds
+      } else if ((costo.ivaPb ?? 0) > 0 || (costo.otrosPb ?? 0) > 0) {
+        r.datos.costoNetoCentavos = costo.netoCentavos
+        r.datos.costoIvaPb = costo.ivaPb
+        r.datos.costoOtrosImpuestosPb = costo.otrosPb
+      }
     }
     if (!r.ok) {
       guardando = false
@@ -436,9 +440,6 @@
       else error = r.error
       return false
     }
-    // RN-21: solo el Dueño verificado manda `controla_stock`, y solo si cambió la casilla (en el alta no hay casilla).
-    const marca = controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, controlaMarca, producto?.controlaStock ?? false)
-    if (marca !== undefined) r.datos.controlaStock = marca
     // CP-77: cambiar el precio o el costo de un producto agrupado cambia todo el grupo: se confirma antes.
     const antes = { precioCentavos: producto?.precioVentaCentavos ?? null, costoCentavos: producto?.costoCentavos ?? null }
     if (id !== null && necesitaConfirmarGrupo(producto?.grupoPrecio ?? null, antes, { precioCentavos: r.datos.precioVentaCentavos, costoCentavos: r.datos.costoCentavos })) {
@@ -476,6 +477,38 @@
     }
   }
 
+  /** «Stock de …» (T-NUE-27): se guarda en el momento, sobre lo que ya está guardado; lo que se está editando no se toca. */
+  let guardandoControl = $state(false)
+  async function guardarControlStock(control: ControlStock): Promise<void> {
+    if (id === null || producto === null || guardandoControl) return
+    const r = datosDesdeCampos(camposDesdeProducto(producto))
+    if (!r.ok) {
+      error = r.error
+      return
+    }
+    const p = producto
+    if (p.costoNetoCentavos != null) {
+      r.datos.costoNetoCentavos = p.costoNetoCentavos
+      r.datos.costoImpuestosIds = p.costoImpuestosIds
+      r.datos.costoIvaPb = p.costoIvaPb
+      r.datos.costoOtrosImpuestosPb = p.costoOtrosImpuestosPb
+    }
+    r.datos.controlStock = control
+    guardandoControl = true
+    error = null
+    try {
+      producto = await productosApi.modificar(id, r.datos)
+      controlAbierto = false
+      alGuardado?.()
+    } catch (e) {
+      controlAbierto = false
+      error = mensajeError(e)
+    } finally {
+      guardandoControl = false
+    }
+  }
+  let controlAbierto = $state(false)
+
   async function releerStock(): Promise<number> {
     const p = await productosApi.ver(id!)
     if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo }
@@ -506,9 +539,6 @@
       : [
           ...(vistaStock.ajustar && stockMinimo.trim() !== textoMinimo(producto)
             ? [{ rotulo: 'Avisar cuando queden', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
-            : []),
-          ...(controlaMarca !== producto.controlaStock
-            ? [{ rotulo: 'Control de stock', enFrase: { articulo: 'el' as const, nombre: 'control de stock' }, antes: producto.controlaStock ? 'Siempre' : 'Como su categoría', despues: controlaMarca ? 'Siempre' : 'Como su categoría' }]
             : []),
           ...(nota?.haCambiado() ? [{ rotulo: 'Nota de vencimiento', enFrase: { articulo: 'la' as const, nombre: 'nota de vencimiento' }, antes: producto.notaVencimiento ?? '—', despues: 'cambiada' }] : []),
           ...(codigos?.haCambiado() ? [{ rotulo: 'Códigos de barras', enFrase: { articulo: 'los' as const, nombre: 'códigos' }, antes: '—', despues: 'cambiados' }] : []),
@@ -573,7 +603,6 @@
       nombre={producto.nombre}
       {esDueno}
       atribucion={producto.fotoAtribucion ?? null}
-      codigo={codigo.trim()}
       alCambiar={(u, conserva, nueva) => {
         if (producto) producto = { ...producto, fotoUrl: u, fotoAtribucion: nueva ?? (conserva ? (producto.fotoAtribucion ?? null) : null) }
         poneParcial(null)
@@ -595,7 +624,7 @@
       nuevoPrecioCentavos={datos.precioVentaCentavos !== producto.precioVentaCentavos ? datos.precioVentaCentavos : null}
       nuevoCostoCentavos={datos.costoCentavos !== producto.costoCentavos ? datos.costoCentavos : null}
       filas={(grupo.detalle?.productos ?? []).map((h) => ({ id: h.id, nombre: h.nombre, codigo: h.codigoPrincipal, antesCentavos: h.precioVentaCentavos, antesCostoCentavos: h.costoCentavos }))}
-      alConfirmar={() => void enviar(datos, true)}
+      alConfirmar={(mandar) => void enviar(mandar ? datos : { ...datos, mandarEtiquetas: false }, true)}
       alCancelar={() => (grupo.pendiente = null)}
       ocupado={guardando}
     />
@@ -661,8 +690,7 @@
         alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
         alBorrarErrorContenido={() => (errorContenido = null)}
         {vistaStock}
-        controla={controlaMarca}
-        onControla={(v) => (controlaMarca = v)}
+        onControlStock={() => (controlAbierto = true)}
         onAjustar={() => (ajustando = true)}
         {altaConStock}
         {versionHistorial}
@@ -699,6 +727,16 @@
     />
   {/if}
   {@render modalGrupo()}
+  {#if controlAbierto && producto !== null}
+    <ModalControlStock
+      nombre={producto.nombre}
+      control={producto.controlStock ?? (producto.controlaStock ? 'siempre' : 'categoria')}
+      categoria={categoriaElegida === null ? null : { nombre: categoriaElegida.nombre, controlaStock: producto.categoriaControlaStock ?? categoriaElegida.controlaStock }}
+      onGuardar={(v) => void guardarControlStock(v)}
+      onCerrar={() => (controlAbierto = false)}
+      ocupado={guardandoControl}
+    />
+  {/if}
 {:else}
   <MarcoModal titulo="Nuevo producto" onCerrar={alCerrar} tamano="h-[38.75em] max-w-[61.25em]" ariaCerrar={textoVolver} {testid}>
     <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>

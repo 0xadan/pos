@@ -1,10 +1,11 @@
 <script lang="ts">
   // Pago a proveedor (Y) (lámina Z-Pago-a-proveedor; RF-50, @PC-1 HU-20). Modo MODAL (el lector se ignora). Sin
   // proveedor elegido, el buscador con la lista (↑/↓ y Enter eligen) o el alta rápida («Proveedor nuevo», solo el
-  // nombre); elegido, el campo con «Cambiar», que vuelve a la lista sin perder el importe. El número de factura viaja en
+  // nombre); elegido, el campo con el nombre: tocarlo vuelve a la lista sin perder el importe. El número de factura viaja en
   // el concepto del movimiento (sin columna propia). Esc / Alt+V / ✕ cierran.
   // Al Dueño le ofrece los pagos pendientes de la agenda de ese proveedor (propuesta 0067): elegir uno trae el importe y,
-  // registrado el egreso por ese mismo importe, lo marca pagado. No muestra cuánto hay en el cajón (arqueo ciego).
+  // registrado el egreso por ese mismo importe, lo marca pagado. Cuánto hay en el cajón lo ve solo el Dueño
+  // verificado (EfectivoCajon).
   // El backend valida, abre el cajón e imprime el ticket interno.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
@@ -25,6 +26,7 @@
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
+  import EfectivoCajon from './cierre/EfectivoCajon.svelte'
   import Ventana from './base/Ventana.svelte'
 
   let {
@@ -363,13 +365,13 @@
         <button
           type="button"
           tabindex="-1"
+          aria-label="Cambiar proveedor: {elegido?.nombre ?? ''}"
           class="flex h-8.5 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-control border border-borde-control bg-superficie px-2.5 font-medium enabled:hover:bg-azul-muy-claro disabled:cursor-default disabled:opacity-45"
           disabled={enviando}
           onmousedown={(ev) => ev.preventDefault()}
           onclick={cambiar}
         >
           <span class="truncate" data-testid="proveedor-elegido">{elegido?.nombre ?? ''}</span>
-          <span class="shrink-0 text-detalle font-semibold text-azul">Cambiar</span>
         </button>
       </div>
       <Boton tamano="encabezado" icono="mas" sinFoco disabled={enviando} onclick={abrirAlta}>Proveedor nuevo</Boton>
@@ -403,9 +405,10 @@
         </div>
       </fieldset>
     {/if}
-    <p class="m-0 text-detalle text-tinta-suave">
-      Abre el cajón e imprime un comprobante interno.{#if pagoAgenda !== null}{centavos === pagoAgenda.montoCentavos ? ' El pago queda «Pagado» en la agenda.' : ' El importe no es el del pago elegido: en la agenda sigue pendiente.'}{/if}
-    </p>
+    <EfectivoCajon importeCentavos={centavos} signo={-1} />
+    {#if pagoAgenda !== null && centavos !== pagoAgenda.montoCentavos}
+      <p class="m-0 text-detalle text-tinta-suave">El importe no es el del pago elegido: en la agenda sigue pendiente.</p>
+    {/if}
   {:else if paso === 'buscar'}
     <div class="flex shrink-0 items-end gap-2.5">
       <Campo rotulo="Proveedor" aria-label="Buscar proveedor" class="flex-1" placeholder="Nombre del proveedor" data-foco-inicial value={filtro} oninput={alFiltrar} bind:elemento={campoBuscar} />

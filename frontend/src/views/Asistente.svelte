@@ -215,7 +215,7 @@
 
 {#snippet aviso()}
   {#if e.aviso}
-    {@const [titulo, texto] = titularAviso(e.aviso.texto)}
+    {@const [titulo, texto] = e.aviso.sinRespuesta && !e.aviso.texto.startsWith('No pude') ? ['No pude responder eso.', e.aviso.texto] : titularAviso(e.aviso.texto)}
     <div class="shrink-0" data-testid="asistente-aviso" data-tono={e.aviso.tono}>
       <Aviso
         tipo={e.aviso.tono === 'azul' ? 'info' : e.aviso.tono === 'neutro' ? 'apagado' : agotado ? 'atencion' : 'error'}
@@ -244,7 +244,7 @@
   {:else}
     <Panel titulo="Conversación" class="flex-1" claseCuerpo="flex flex-col gap-2.5 p-3">
       {#snippet acciones()}
-        <Boton tamano="chico" disabled={responde || e.fase === 'cargando'} data-testid="asistente-nueva" onclick={() => ctl?.nuevaConsulta()}>Empezar de nuevo</Boton>
+        <Boton tamano="chico" class={responde ? 'disabled:opacity-100!' : ''} disabled={responde || e.fase === 'cargando'} data-testid="asistente-nueva" onclick={() => ctl?.nuevaConsulta()}>Empezar de nuevo</Boton>
       {/snippet}
       <Conversacion
         mensajes={e.mensajes}
@@ -297,7 +297,7 @@
       {#if e.cupo}
         <Panel titulo="Cupo" class="shrink-0">
           <div class="flex items-baseline gap-2" data-testid="asistente-cupo">
-            <span class="text-cifra leading-normal font-black">{e.cupo.usados} de {e.cupo.total}</span>
+            <span class="text-cifra leading-[1.3] font-black">{e.cupo.usados} de {e.cupo.total}</span>
             <span class="text-control text-tinta-suave">consultas de hoy</span>
           </div>
           <div class="h-2 overflow-hidden rounded-etiqueta border border-linea bg-fondo" aria-hidden="true">
@@ -312,7 +312,7 @@
             <button
               type="button"
               disabled={responde || agotado || e.fase === 'cargando'}
-              class="cursor-pointer rounded-control border border-borde-control bg-superficie px-2.5 py-1.75 text-left text-control text-tinta enabled:hover:bg-azul-muy-claro disabled:cursor-default disabled:opacity-45"
+              class="cursor-pointer rounded-control border border-borde-control bg-superficie px-2.5 py-1.75 text-left text-control text-tinta enabled:hover:bg-azul-muy-claro disabled:cursor-default {agotado ? 'disabled:opacity-45' : ''}"
               data-testid="asistente-ejemplo"
               onclick={() => {
                 ctl?.usarEjemplo(ej)

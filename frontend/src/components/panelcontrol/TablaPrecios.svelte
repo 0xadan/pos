@@ -1,8 +1,8 @@
 <script lang="ts">
   // «Precios que se quedaron viejos» (I-Precios-sin-cambiar; RF-45, HU-15): aviso, buscador y filtros sobre lo cargado y
   // la tabla en el orden de la API (el más viejo primero). «Cambiar el precio» aparece en el renglón elegido y abre la
-  // ficha. «Ver más» al pie.
-  import { filtrarPrecios, hayMas, textoDias, textoPrecioFila, textoSobreTabla, textoVacioPrecios, textoVariacionCosto, type FiltroPrecios } from '../../lib/panelControl'
+  // ficha.
+  import { filtrarPrecios, textoDias, textoPrecioFila, textoSobreTabla, textoVacioPrecios, textoVariacionCosto, type FiltroPrecios } from '../../lib/panelControl'
   import type { ProductoDesactualizado } from '../../lib/preciosDesactualizadosApi'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -18,13 +18,9 @@
     filas: readonly ProductoDesactualizado[]
     total: number
     dias: number
-    cargandoMas: boolean
     alCambiar: (productoId: number) => void
-    alVerMas: () => void
-    /** Un filtro pide mirar todo: la pantalla trae las páginas que falten. */
-    alFiltrar?: () => void
   }
-  let { filas, total, dias, cargandoMas, alCambiar, alVerMas, alFiltrar }: Props = $props()
+  let { filas, total, dias, alCambiar }: Props = $props()
 
   /** A partir de acá el atraso va en rojo. */
   const MUY_VIEJO_DIAS = 100
@@ -39,7 +35,6 @@
   let filtro = $state<FiltroPrecios>('todos')
   let elegido = $state<number | null>(null)
 
-  const filtrando = $derived(texto.trim() !== '' || rubro !== '' || filtro !== 'todos')
   const visibles = $derived(filtrarPrecios(filas, { texto, rubro, filtro }))
   const marcado = $derived(visibles.some((p) => p.productoId === elegido) ? elegido : (visibles[0]?.productoId ?? null))
   const subieron = $derived(filas.length >= total ? filas.filter((p) => (p.costoVariacionPb ?? 0) > 0).length : null)
@@ -48,10 +43,6 @@
     { id: '', nombre: 'Todos los rubros' },
     ...[...new Set(filas.map((p) => p.rubroNombre))].sort((a, b) => a.localeCompare(b, 'es')).map((r) => ({ id: r, nombre: r })),
   ])
-
-  $effect(() => {
-    if (filtrando) alFiltrar?.()
-  })
 </script>
 
 <Panel titulo="Precios que se quedaron viejos · {total}" class="min-h-0 flex-1" testid="tabla-precios" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
@@ -82,7 +73,7 @@
           {#each visibles as p (p.productoId)}
             {@const si = p.productoId === marcado}
             <tr
-              class="{TR} h-10 cursor-pointer {si ? 'bg-azul-claro font-bold' : 'hover:bg-azul-muy-claro'}"
+              class="{TR} h-10 cursor-pointer {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'hover:bg-azul-muy-claro'}"
               data-testid="fila-precio"
               data-id={p.productoId}
               aria-selected={si}
@@ -113,10 +104,5 @@
         <EstadoVacio titulo="Ningún producto coincide." texto="Probá con otros filtros." class="border-0" testid="precios-sin-coincidencias" />
       {/if}
     </div>
-    {#if hayMas(filas.length, total)}
-      <div class="flex shrink-0 items-center gap-2.5">
-        <Boton tamano="encabezado" data-testid="precios-ver-mas" disabled={cargandoMas} onclick={alVerMas}>Ver más</Boton>
-      </div>
-    {/if}
   {/if}
 </Panel>

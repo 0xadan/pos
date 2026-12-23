@@ -93,9 +93,7 @@
                 </td>
               {/if}
               <td class="pr-3 text-right">
-                {#if !deshabilitado}
-                  <Boton tamano="renglon" data-testid="oferta-producto-quitar" aria-label="Sacar {nombreDe(it)}" onclick={() => onQuitar(x.i)}>Sacar</Boton>
-                {/if}
+                <Boton tamano="renglon" disabled={deshabilitado} data-testid="oferta-producto-quitar" aria-label="Sacar {nombreDe(it)}" onclick={() => onQuitar(x.i)}>Sacar</Boton>
               </td>
             </tr>
           {/each}
@@ -107,16 +105,12 @@
 
 <div class="flex shrink-0 flex-col gap-2.5" data-testid="productos-oferta">
   {#if tipo === 'CRUZADA'}<span class="text-detalle font-bold text-tinta-suave">Si lleva</span>{/if}
-  {#if !deshabilitado}
-    <BuscarProductoOferta bind:this={principal} {productosApi} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
-  {/if}
+  <BuscarProductoOferta bind:this={principal} {productosApi} {deshabilitado} onElegir={(p) => onElegir(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM', p)} />
   {@render tabla(tipo === 'CRUZADA' ? 'DISPARADOR' : 'ITEM')}
   {#if tipo === 'CRUZADA'}
     <div class="flex flex-col gap-2.5" bind:this={cajaComplemento}>
       <span class="text-detalle font-bold text-tinta-suave">Se le ofrece</span>
-      {#if !deshabilitado}
-        <BuscarProductoOferta bind:this={complemento} {productosApi} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
-      {/if}
+      <BuscarProductoOferta bind:this={complemento} {productosApi} {deshabilitado} onElegir={(p) => onElegir('COMPLEMENTO', p)} etiqueta="Escaneá o buscá el producto que se ofrece" testid="buscar-producto-complemento" />
       {@render tabla('COMPLEMENTO')}
     </div>
   {/if}

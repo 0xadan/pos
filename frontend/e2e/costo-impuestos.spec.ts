@@ -70,7 +70,7 @@ test('costo con impuestos: $1.200 + IVA 21 % + otros 3 % se guarda como $1.488',
   await abrirImpuestos(page, 'SUMAR')
   await ventana(page).getByTestId('impuestos-costo').fill('1200')
   await ventana(page).getByTestId('impuestos-iva').selectOption({ label: '21 %' })
-  await ventana(page).getByRole('checkbox', { name: new RegExp(OTRO) }).check()
+  await ventana(page).getByTestId('impuestos-otros').fill('3')
   await expect(ventana(page).getByTestId('impuestos-final')).toHaveText('$1.488')
   await ventana(page).getByTestId('impuestos-usar').click()
   await expect(costoFinal(page)).toContainText('$1.488')
@@ -210,7 +210,6 @@ test('compra: franja de impuestos, un producto al 21 % y otro al 10,5 %, y «Rec
   await agregarLinea(page, nombre2, '1200')
   const filas = page.getByTestId('compra-linea')
   await expect(filas).toHaveCount(2)
-  await expect(filas.nth(0).getByTestId('linea-costo-boleta')).toContainText('$1.200')
   await expect(filas.nth(0).getByTestId('linea-costo-final')).toHaveText('$1.488')
   // El segundo producto va al 10,5 %: su final es $1.362 y el total usa los finales.
   await filas.nth(1).getByTestId('linea-iva').selectOption('1050')
@@ -315,13 +314,12 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await page.getByTestId('leer-boleta').click()
     await expect(page.getByTestId('revision-boleta')).toBeVisible()
 
+    await page.getByTestId('pasar-compra').click()
     // La preferencia del proveedor se ve antes de confirmar y el precio leído se toma como precio del proveedor.
     await expect(franja(page)).toHaveAttribute('data-modo', 'SUMAR')
     await expect(page.getByTestId('costo-otros')).toHaveValue('3')
     const filas = page.getByTestId('boleta-linea')
     await expect(filas.nth(0).getByTestId('boleta-costo')).toHaveText('$1.488')
-    await expect(filas.nth(0).getByTestId('boleta-costo-iva')).toHaveText('$1.200 · IVA 21 %')
-    await expect(filas.nth(0).getByTestId('boleta-tildar')).toBeChecked()
 
     // Editar la segunda línea: IVA de este producto al 10,5 %.
     await filas.nth(1).getByTestId('boleta-editar').click()
@@ -332,6 +330,7 @@ test('boleta leída: precarga lo del proveedor, el IVA se cambia por producto y 
     await expect(page.getByTestId('editar-adelanto')).toContainText('$1.362')
     await page.getByTestId('editar-listo').click()
     await expect(filas.nth(1).getByTestId('boleta-costo')).toHaveText('$1.362')
+    await expect(filas.nth(0).getByTestId('boleta-tildar')).toBeChecked()
     await expect(filas.nth(1).getByTestId('boleta-costo-iva')).toHaveText('$1.200 · IVA 10,5 %')
     await filas.nth(1).getByTestId('boleta-tildar').check()
     await expect(page.getByTestId('boleta-total')).toHaveText('$2.850')

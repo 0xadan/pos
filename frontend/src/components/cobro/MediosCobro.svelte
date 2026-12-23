@@ -34,7 +34,7 @@
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onTocar(it.medio)}
       class="relative -ml-px inline-flex h-9.5 min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 border px-2 text-control font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-45 {it.elegido
-        ? 'kbd-clara z-1 border-azul bg-azul text-white'
+        ? 'z-1 border-azul bg-azul text-white'
         : no
           ? 'border-dashed border-borde-control bg-fondo text-tinta-suave'
           : 'border-borde-control bg-superficie text-tinta enabled:hover:bg-azul-muy-claro'}"

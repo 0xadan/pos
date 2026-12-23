@@ -228,8 +228,8 @@
         {#snippet pie()}
           <div class="flex shrink-0 items-center gap-2">
             {#if actual.activo}
-              <Boton variante="peligro" data-testid="cuit-baja" onclick={() => darBaja(actual)}>Dar de baja el CUIT</Boton>
-              <p class="m-0 text-detalle text-tinta-suave">Sus cuentas dejan de facturar; lo ya facturado queda.</p>
+              <!-- No está en la lámina: al pie y discreto, es la única forma de dar de baja un CUIT. -->
+              <Boton variante="fantasma" tamano="chico" data-testid="cuit-baja" onclick={() => darBaja(actual)}>Dar de baja este CUIT</Boton>
             {:else}
               <Boton data-testid="cuit-baja" onclick={() => darBaja(actual)}>Reactivar</Boton>
               <p class="m-0 text-detalle text-tinta-suave">Dado de baja: no factura.</p>

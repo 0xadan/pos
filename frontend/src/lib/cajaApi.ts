@@ -35,6 +35,15 @@ export interface VentaPorCuenta {
   montoCentavos: number
 }
 
+/** Ventas por medio y cuenta, con cuántas fueron (T-NUE-19). */
+export interface VentaDetalle {
+  medio: string
+  cuentaNombre: string | null
+  cantidadVentas: number
+  montoCentavos: number
+  lotes: string[]
+}
+
 export interface LoteTarjetaEsperado {
   cuentaCobroId: number
   cuentaNombre: string
@@ -71,6 +80,7 @@ export interface ResumenTurnoCaja {
   ventasPorMedio: VentaPorMedio[]
   ventasPorCuenta?: VentaPorCuenta[]
   lotesTarjeta?: LoteTarjetaEsperado[]
+  ventasDetalle?: VentaDetalle[]
   cobrosCcEfectivoCentavos: number
   ingresosCentavos: number
   retirosCentavos: number
@@ -91,6 +101,8 @@ export interface PreviaZ {
   esperadoEfectivoCentavos: number
   contadoEfectivoCentavos: number
   diferenciaCentavos: number
+  /** En la previa del Z: los que se van a cancelar al cerrar (T-NUE-20). */
+  ticketsEnEspera?: number
 }
 
 /** Backup de ese Z (T-PC6-14): `estado` LOCAL, PENDIENTE, SUBIDO, NO_SUBIDO, NO_CREADO, SIN_FRASE o SIN_DATO. `frase_ignorada` no se mapea. */
@@ -114,19 +126,29 @@ export interface CierreListado {
   apertura: string
   cierre: string
   diferenciaCentavos: number
+  /** T-NUE-18. */
+  abiertoPor?: string
+  cerradoPor?: string
+  contadoEfectivoCentavos?: number
+  vendidoCentavos?: number
+  cantidadVentas?: number
 }
 
 export interface ClienteCaja {
   registrarMovimiento(p: PedidoMovimiento): Promise<MovimientoCaja>
   cierreX(op: { imprimir: boolean; hasta?: string | null }): Promise<CierreX>
   /** `detalle` (N6): billete por billete; tiene que sumar lo contado. */
-  previaZ(contadoCentavos: number, detalle?: RenglonConteo[]): Promise<PreviaZ>
+  /** `anotar` (T-NUE-24): «Declarar», deja auditado lo contado sin cerrar. */
+  previaZ(contadoCentavos: number, detalle?: RenglonConteo[], anotar?: boolean): Promise<PreviaZ>
   cerrarZ(
     contadoCentavos: number,
     esperadoVistoCentavos: number,
     conciliacionesLote?: DeclaracionLote[],
     detalle?: RenglonConteo[],
+    nota?: string,
   ): Promise<ResultadoCierreZ>
+  /** Efectivo que tendría que haber ahora (T-NUE-21): solo Dueño; cada consulta queda auditada. */
+  efectivoEnCajon(pin: string): Promise<number>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
 }
@@ -227,17 +249,31 @@ function mapearResumen(v: unknown): ResumenTurnoCaja {
       }
     })
   }
+  if (r.ventas_detalle !== undefined) {
+    out.ventasDetalle = lista(r.ventas_detalle).map((x) => {
+      const o = objeto(x)
+      return {
+        medio: texto(o.medio),
+        cuentaNombre: textoONulo(o.cuenta_nombre ?? null),
+        cantidadVentas: entero(o.cantidad_ventas, 0),
+        montoCentavos: entero(o.monto_centavos),
+        lotes: lista(o.lotes ?? []).map(texto),
+      }
+    })
+  }
   return out
 }
 
 function mapearPrevia(v: unknown): PreviaZ {
   const p = objeto(v)
-  return {
+  const out: PreviaZ = {
     resumen: mapearResumen(p.resumen),
     esperadoEfectivoCentavos: entero(p.esperado_efectivo_centavos),
     contadoEfectivoCentavos: entero(p.contado_efectivo_centavos, 0),
     diferenciaCentavos: entero(p.diferencia_centavos),
   }
+  if (p.tickets_en_espera !== undefined) out.ticketsEnEspera = entero(p.tickets_en_espera, 0)
+  return out
 }
 
 export function crearClienteCaja(api: Api): ClienteCaja {
@@ -259,15 +295,16 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return { turnoId: entero(r.turno_id, 1), hasta: texto(r.hasta), resumen: mapearResumen(r.resumen) }
     },
 
-    async previaZ(contadoCentavos, detalle) {
+    async previaZ(contadoCentavos, detalle, anotar) {
       const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', {
         contado_efectivo_centavos: contadoCentavos,
         ...(detalle && detalle.length > 0 ? { detalle } : {}),
+        ...(anotar ? { anotar: true } : {}),
       })
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle, nota) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
@@ -278,11 +315,13 @@ export function crearClienteCaja(api: Api): ClienteCaja {
           conciliado: boolean
         }>
         detalle?: RenglonConteo[]
+        nota?: string
       } = {
         contado_efectivo_centavos: contadoCentavos,
         esperado_visto_centavos: esperadoVistoCentavos,
       }
       if (detalle && detalle.length > 0) cuerpo.detalle = detalle
+      if (nota !== undefined && nota.trim() !== '') cuerpo.nota = nota.trim()
       if (conciliacionesLote !== undefined) {
         cuerpo.conciliaciones_lote = conciliacionesLote.map((c) => ({
           cuenta_cobro_id: c.cuentaCobroId,
@@ -327,13 +366,24 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       const r = await api.pedir<unknown>('GET', `/api/caja/cierres?limite=${limite}`)
       return lista(r).map((x) => {
         const c = objeto(x)
-        return {
+        const out: CierreListado = {
           turnoId: entero(c.turno_id, 1),
           apertura: texto(c.apertura),
           cierre: texto(c.cierre),
           diferenciaCentavos: entero(c.diferencia_centavos),
         }
+        if (typeof c.abierto_por === 'string' && c.abierto_por !== '') out.abiertoPor = c.abierto_por
+        if (typeof c.cerrado_por === 'string' && c.cerrado_por !== '') out.cerradoPor = c.cerrado_por
+        if (c.contado_efectivo_centavos !== undefined && c.contado_efectivo_centavos !== null) out.contadoEfectivoCentavos = entero(c.contado_efectivo_centavos)
+        if (c.vendido_centavos !== undefined && c.vendido_centavos !== null) out.vendidoCentavos = entero(c.vendido_centavos)
+        if (c.cantidad_ventas !== undefined && c.cantidad_ventas !== null) out.cantidadVentas = entero(c.cantidad_ventas, 0)
+        return out
       })
+    },
+
+    async efectivoEnCajon(pin) {
+      const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/efectivo-en-cajon', { pin }))
+      return entero(r.esperado_efectivo_centavos)
     },
 
     async reimprimirCierre(turnoId) {

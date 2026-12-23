@@ -40,6 +40,8 @@ export interface Antiguedad {
   vencidoCentavos: number
   diasDeudaMasVieja: number
   deudaMasViejaDesde: string
+  /** Fecha (AAAA-MM-DD) en que venció lo más viejo; falta el backend. */
+  vencidoDesde?: string
 }
 
 export interface MovimientoCC {
@@ -58,7 +60,67 @@ export interface MovimientoCC {
   ventaNumeroTicket?: number | null
   /** Solo en la cuenta del cliente (T-DIS-06): saldo después de este movimiento, en centavos. */
   saldoDespuesCentavos?: number
+  /** T-NUE-48: el cobro y con qué pagó (solo en los cobros de la cuenta del cliente). */
+  pagoId?: number | null
+  medio?: string | null
+  factura?: FacturaCobroCC | null
 }
+
+/** T-NUE-43: la factura de un cobro de cuenta. */
+export interface FacturaCobroCC {
+  estado: 'en_tramite' | 'emitida' | 'rechazada'
+  comprobanteId: number | null
+  puntoVenta: number | null
+  numero: number | null
+  cae: string | null
+  montoCentavos: number
+}
+
+/** T-NUE-41: «Qué se paga» antes de cobrar. */
+export interface PreviaCobroCC {
+  debeCentavos: number
+  pagaCentavos: number
+  vaADeberCentavos: number
+  aFavorCentavos: number
+  filas: Array<{
+    movimientoId: number
+    fechaHora: string
+    tipo: string
+    ventaNumeroTicket: number | null
+    debiaCentavos: number
+    pagaCentavos: number
+    quedaCentavos: number
+  }>
+  facturableCentavos: number
+  exigeReceptor: boolean
+  topeCentavos: number
+}
+
+/** T-NUE-45: la espera de una transferencia en el cobro de cuenta. */
+export interface EsperaCC {
+  id: number
+  estado: 'EsperandoPago' | 'Aprobado' | 'Cancelado'
+  cuentaCobroId: number
+  montoCentavos: number
+  desde: string
+  venceEn: string
+  buscando: boolean
+  aviso: 'sin_conexion' | 'limite' | null
+  pagoId: number | null
+  candidatas: Array<{ id: number; montoCentavos: number; creado: string; e2eFin: string }>
+}
+
+export interface PedidoEsperaCC {
+  claveSolicitud: string
+  montoCentavos: number
+  cuentaCobroId: number
+  nota?: string | null
+  receptor?: ReceptorCobro
+  aFavor?: boolean
+  imprimir?: boolean
+}
+
+export type FiltroDeudores = 'todos' | 'vencidos' | 'limite'
 
 export interface PagoCC {
   id: number
@@ -97,6 +159,7 @@ export interface FeaturesCaja {
 export interface ResultadoMovimientosCliente {
   cliente: Cliente
   movimientos: MovimientoCC[]
+  ultimoPago?: { montoCentavos: number; fechaHora: string } | null
 }
 
 export interface ResultadoCobroCC {
@@ -106,6 +169,8 @@ export interface ResultadoCobroCC {
   efectivoRecibidoCentavos: number
   saldoAnteriorCentavos: number
   saldoActualCentavos: number
+  /** T-NUE-43: null si el cobro no se factura. */
+  factura?: FacturaCobroCC | null
   /** T-PC6-15: true si el backend respondió 200 (la clave ya estaba con los mismos datos); false con 201. */
   yaRegistrado: boolean
 }
@@ -148,8 +213,15 @@ export interface PedidoCobroCC {
   cupon?: string | null
   /** T-PC4-02 (RN-21): PIN del Dueño para el cobro digital a mano con un Cajero; vacío = Dueño verificado. */
   pin?: string
-  /** T-PC3-12 (RN-09, RN-11): receptor de la factura; solo con medio digital. */
+  /** T-PC3-12 (RN-09, RN-11): receptor de la factura; con medio digital o con `facturar`. */
   receptor?: ReceptorCobro
+  /** T-NUE-42: «Hacer factura por este pago» (efectivo). */
+  facturar?: boolean
+  cuitFactura?: string | null
+  /** T-NUE-43: comprobante del cobro por la impresora. */
+  imprimir?: boolean
+  /** T-NUE-44: el importe supera la deuda y el cajero vio que lo que sobra queda a favor. */
+  aFavor?: boolean
 }
 
 /** GET /api/clientes/{id}/aptitud-cobro-cc (T-PC3-12): si el facturable del cobro exige receptor. */
@@ -172,6 +244,15 @@ export interface ClienteClientesApi {
   listarMovimientos(id: number): Promise<ResultadoMovimientosCliente>
   listarDeudores(minDias?: number, orden?: 'saldo' | 'antiguedad'): Promise<Deudor[]>
   registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
+  previaCobroCC(id: number, montoCentavos: number, medio: string, facturar?: boolean): Promise<PreviaCobroCC>
+  detallePago(id: number, pagoId: number): Promise<ResultadoCobroCC>
+  imprimirPago(id: number, pagoId: number): Promise<void>
+  imprimirDeudores(filtro: FiltroDeudores): Promise<void>
+  verEsperaCC(id: number): Promise<EsperaCC | null>
+  iniciarEsperaCC(id: number, p: PedidoEsperaCC): Promise<EsperaCC>
+  confirmarEsperaCC(id: number, esperaId: number, pagoMpId: number): Promise<ResultadoCobroCC>
+  cancelarEsperaCC(id: number, esperaId: number): Promise<EsperaCC>
+  revisarEsperaCC(id: number, esperaId: number): Promise<EsperaCC>
 }
 
 interface ClienteJSON {
@@ -205,6 +286,31 @@ interface MovimientoCCJSON {
   created_at: string
   venta_numero_ticket?: number | null
   saldo_despues_centavos?: number
+  pago_id?: number | null
+  medio?: string | null
+  factura?: FacturaCobroJSON | null
+}
+
+interface FacturaCobroJSON {
+  estado: FacturaCobroCC['estado']
+  comprobante_id: number | null
+  punto_venta: number | null
+  numero: number | null
+  cae: string | null
+  monto_centavos: number
+}
+
+interface EsperaCCJSON {
+  id: number
+  estado: EsperaCC['estado']
+  cuenta_cobro_id: number
+  monto_centavos: number
+  desde: string
+  vence_en: string
+  buscando: boolean
+  aviso?: 'sin_conexion' | 'limite'
+  pago_id?: number
+  candidatas: Array<{ id: number; monto_centavos: number; creado: string; e2e_fin: string }>
 }
 
 interface PagoCCJSON {
@@ -242,6 +348,7 @@ interface CobroCCJSON {
   efectivo_recibido_centavos: number
   saldo_anterior_centavos: number
   saldo_actual_centavos: number
+  factura?: FacturaCobroJSON | null
 }
 
 const MSG_PLAZO = 'El plazo de pago tiene que estar entre 1 y 365 días.'
@@ -269,6 +376,7 @@ function mapearAntiguedad(a: Record<string, unknown> | null | undefined, saldo: 
     vencidoCentavos: venc,
     diasDeudaMasVieja: dias,
     deudaMasViejaDesde: typeof desde === 'string' ? desde : '',
+    ...(typeof a.vencido_desde === 'string' ? { vencidoDesde: a.vencido_desde } : {}),
   }
 }
 
@@ -311,6 +419,48 @@ function mapearMovimiento(m: MovimientoCCJSON): MovimientoCC {
     createdAt: m.created_at,
     ...(m.venta_numero_ticket !== undefined ? { ventaNumeroTicket: m.venta_numero_ticket } : {}),
     ...(m.saldo_despues_centavos !== undefined ? { saldoDespuesCentavos: m.saldo_despues_centavos } : {}),
+    ...(m.pago_id !== undefined ? { pagoId: m.pago_id } : {}),
+    ...(m.medio !== undefined ? { medio: m.medio } : {}),
+    ...(m.factura !== undefined ? { factura: mapearFactura(m.factura) } : {}),
+  }
+}
+
+function mapearFactura(f: FacturaCobroJSON | null): FacturaCobroCC | null {
+  if (f === null) return null
+  return { estado: f.estado, comprobanteId: f.comprobante_id, puntoVenta: f.punto_venta, numero: f.numero, cae: f.cae, montoCentavos: f.monto_centavos }
+}
+
+function mapearCobro(r: CobroCCJSON, yaRegistrado: boolean): ResultadoCobroCC {
+  return {
+    yaRegistrado,
+    cliente: mapearCliente(r.cliente),
+    movimiento: mapearMovimiento(r.movimiento),
+    pago: mapearPago(r.pago),
+    efectivoRecibidoCentavos: r.efectivo_recibido_centavos,
+    saldoAnteriorCentavos: r.saldo_anterior_centavos,
+    saldoActualCentavos: r.saldo_actual_centavos,
+    ...(r.factura !== undefined ? { factura: mapearFactura(r.factura) } : {}),
+  }
+}
+
+function mapearEspera(e: EsperaCCJSON): EsperaCC {
+  return {
+    id: e.id,
+    estado: e.estado,
+    cuentaCobroId: e.cuenta_cobro_id,
+    montoCentavos: e.monto_centavos,
+    desde: e.desde,
+    venceEn: e.vence_en,
+    buscando: e.buscando,
+    aviso: e.aviso ?? null,
+    pagoId: e.pago_id ?? null,
+    candidatas: e.candidatas.map((c) => ({ id: c.id, montoCentavos: c.monto_centavos, creado: c.creado, e2eFin: c.e2e_fin })),
+  }
+}
+
+function exigirClave(clave: string): void {
+  if (typeof clave !== 'string' || !/^[\x21-\x7e]{1,100}$/.test(clave)) {
+    throw new ErrorApi('datos_invalidos', 'La clave de la solicitud no es válida.', 0)
   }
 }
 
@@ -460,13 +610,20 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
 
     async listarMovimientos(id) {
       exigirId(id)
-      const r = await api.pedir<{ cliente: ClienteJSON; movimientos: MovimientoCCJSON[] }>(
+      const r = await api.pedir<{
+        cliente: ClienteJSON
+        movimientos: MovimientoCCJSON[]
+        ultimo_pago?: { monto_centavos: number; fecha_hora: string } | null
+      }>(
         'GET',
         `/api/clientes/${id}/movimientos`,
       )
       return {
         cliente: mapearCliente(r.cliente),
         movimientos: r.movimientos.map(mapearMovimiento),
+        ...(r.ultimo_pago !== undefined
+          ? { ultimoPago: r.ultimo_pago === null ? null : { montoCentavos: r.ultimo_pago.monto_centavos, fechaHora: r.ultimo_pago.fecha_hora } }
+          : {}),
       }
     },
 
@@ -497,9 +654,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
 
     async registrarPago(id, p) {
       exigirId(id)
-      if (typeof p.claveSolicitud !== 'string' || !/^[\x21-\x7e]{1,100}$/.test(p.claveSolicitud)) {
-        throw new ErrorApi('datos_invalidos', 'La clave de la solicitud no es válida.', 0)
-      }
+      exigirClave(p.claveSolicitud)
       exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
       const recibido = p.efectivoRecibidoCentavos ?? null
       if (recibido !== null) {
@@ -540,6 +695,13 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         }
         if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       }
+      if (medio === 'EFECTIVO' && p.facturar) {
+        cuerpo.facturar = true
+        if (p.cuitFactura) cuerpo.cuit_factura = p.cuitFactura
+        if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
+      }
+      if (p.imprimir) cuerpo.imprimir = true
+      if (p.aFavor) cuerpo.a_favor = true
       if (p.pin !== undefined) cuerpo.pin = p.pin
       let estado = 0
       const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo, {
@@ -548,15 +710,100 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
           estado = e
         },
       })
+      return mapearCobro(r, estado === 200)
+    },
+
+    async previaCobroCC(id, montoCentavos, medio, facturar) {
+      exigirId(id)
+      exigirEnteroEnRango(montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+      const r = await api.pedir<{
+        debe_centavos: number
+        paga_centavos: number
+        va_a_deber_centavos: number
+        a_favor_centavos: number
+        filas: Array<{ movimiento_id: number; fecha_hora: string; tipo: string; venta_numero_ticket: number | null; debia_centavos: number; paga_centavos: number; queda_centavos: number }>
+        facturable_centavos: number
+        exige_receptor: boolean
+        tope_centavos: number
+      }>('GET', `/api/clientes/${id}/cobro-previa?monto=${montoCentavos}&medio=${encodeURIComponent(medio)}${facturar ? '&facturar=true' : ''}`)
       return {
-        yaRegistrado: estado === 200,
-        cliente: mapearCliente(r.cliente),
-        movimiento: mapearMovimiento(r.movimiento),
-        pago: mapearPago(r.pago),
-        efectivoRecibidoCentavos: r.efectivo_recibido_centavos,
-        saldoAnteriorCentavos: r.saldo_anterior_centavos,
-        saldoActualCentavos: r.saldo_actual_centavos,
+        debeCentavos: r.debe_centavos,
+        pagaCentavos: r.paga_centavos,
+        vaADeberCentavos: r.va_a_deber_centavos,
+        aFavorCentavos: r.a_favor_centavos,
+        filas: r.filas.map((f) => ({
+          movimientoId: f.movimiento_id,
+          fechaHora: f.fecha_hora,
+          tipo: f.tipo,
+          ventaNumeroTicket: f.venta_numero_ticket,
+          debiaCentavos: f.debia_centavos,
+          pagaCentavos: f.paga_centavos,
+          quedaCentavos: f.queda_centavos,
+        })),
+        facturableCentavos: r.facturable_centavos,
+        exigeReceptor: r.exige_receptor,
+        topeCentavos: r.tope_centavos,
       }
+    },
+
+    async detallePago(id, pagoId) {
+      exigirId(id)
+      return mapearCobro(await api.pedir<CobroCCJSON>('GET', `/api/clientes/${id}/pagos/${pagoId}`), false)
+    },
+
+    async imprimirPago(id, pagoId) {
+      exigirId(id)
+      await api.pedir('POST', `/api/clientes/${id}/pagos/${pagoId}/imprimir`, {})
+    },
+
+    async imprimirDeudores(filtro) {
+      await api.pedir('POST', '/api/clientes/deudores/imprimir', { filtro })
+    },
+
+    async verEsperaCC(id) {
+      exigirId(id)
+      const r = await api.pedir<{ espera: EsperaCCJSON | null }>('GET', `/api/clientes/${id}/transferencia`)
+      return r.espera ? mapearEspera(r.espera) : null
+    },
+
+    async iniciarEsperaCC(id, p) {
+      exigirId(id)
+      exigirClave(p.claveSolicitud)
+      exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+      const r = await api.pedir<{ espera: EsperaCCJSON }>('POST', `/api/clientes/${id}/transferencia`, {
+        clave_solicitud: p.claveSolicitud,
+        monto_centavos: p.montoCentavos,
+        cuenta_cobro_id: p.cuentaCobroId,
+        ...(p.nota ? { nota: p.nota } : {}),
+        ...(p.receptor !== undefined ? { receptor: receptorAJSON(p.receptor) } : {}),
+        ...(p.aFavor ? { a_favor: true } : {}),
+        ...(p.imprimir ? { imprimir: true } : {}),
+      })
+      return mapearEspera(r.espera)
+    },
+
+    async confirmarEsperaCC(id, esperaId, pagoMpId) {
+      exigirId(id)
+      let estado = 0
+      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/transferencia/${esperaId}/confirmar`, { pago_mp_id: pagoMpId }, {
+        signal: AbortSignal.timeout(PLAZO_COBRO_CC_MS),
+        alEstado: (e) => {
+          estado = e
+        },
+      })
+      return mapearCobro(r, estado === 200)
+    },
+
+    async cancelarEsperaCC(id, esperaId) {
+      exigirId(id)
+      const r = await api.pedir<{ espera: EsperaCCJSON }>('POST', `/api/clientes/${id}/transferencia/${esperaId}/cancelar`, {})
+      return mapearEspera(r.espera)
+    },
+
+    async revisarEsperaCC(id, esperaId) {
+      exigirId(id)
+      const r = await api.pedir<{ espera: EsperaCCJSON }>('POST', `/api/clientes/${id}/transferencia/${esperaId}/revisar`, {})
+      return mapearEspera(r.espera)
     },
   }
 }

@@ -148,7 +148,8 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await panel.getByLabel('Recargo (%)').fill('15')
     await expect(panel.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.500')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
-    await expect(dialogo(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toBeVisible()
+    // Lámina K-Tarjeta-Point: en el cobro no va «cargar a mano», está «A mano» arriba.
+    await expect(dialogo(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
 
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()

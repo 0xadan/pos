@@ -1,6 +1,6 @@
 <script lang="ts">
   // Aviso de ofertas bajo el piso de margen después de guardar una compra (CP-60, RN-25). Al montar pide las alertas
-  // (`ofertasAlertas.cargar()`, que también refresca el contador). Con alguna, avisa en ámbar con «Ver ofertas»; si el
+  // (`ofertasAlertas.cargar()`, que también refresca el contador). Con alguna, avisa en ámbar con «Ver la oferta»; si el
   // pedido falla no muestra nada y no bloquea.
   import { onMount } from 'svelte'
   import { textoOfertasBajoPiso } from '../../lib/boletaVista'
@@ -16,8 +16,8 @@
 {#if ofertasAlertas.cantidad > 0}
   <Aviso
     tipo="atencion"
-    titulo={textoOfertasBajoPiso(ofertasAlertas.cantidad)}
+    titulo={textoOfertasBajoPiso(ofertasAlertas.cantidad, ofertasAlertas.titulos[0])}
     testid="aviso-ofertas-bajo-piso"
-    accion={{ texto: 'Ver ofertas', href: hrefGestion('ofertas'), testid: 'aviso-ofertas-ver' }}
+    accion={{ texto: ofertasAlertas.cantidad === 1 ? 'Ver la oferta' : 'Ver ofertas', href: hrefGestion('ofertas'), testid: 'aviso-ofertas-ver' }}
   />
 {/if}

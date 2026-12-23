@@ -16,13 +16,11 @@ describe('CombosSugeridos con datos', () => {
   it('título, período del backend y las 7 filas con sus textos', () => {
     const t = texto(h)
     expect(t).toContain('Ideas: se llevan juntos')
-    expect(t).toContain(`Últimos ${mapearSugerencias(fixture).dias} días`)
     expect(t).toContain('Se llevan juntos Cuántas veces Cuánto podés rebajar Armar la oferta')
     expect(h.match(/data-testid="combo-fila"/g)).toHaveLength(7)
-    expect(t).toContain('35 de 120 ventas · 29,2 %')
-    expect(t).toContain('31 de 412 ventas · 7,5 %')
+    expect(t).toContain('35 de 120 ventas')
+    expect(t).toContain('31 de 412 ventas')
     expect(t).toContain('$1.150')
-    expect(t).toContain('$575')
   })
   it('«No da para rebajar» apagado; dos «Ver oferta» y cuatro «Armar la oferta»', () => {
     expect(h).toMatch(/<button[^>]*disabled[^>]*data-testid="combo-sin-margen"|<button[^>]*data-testid="combo-sin-margen"[^>]*disabled/)

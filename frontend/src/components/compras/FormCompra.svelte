@@ -16,6 +16,7 @@
     aplicarPrecioFinal,
     armarLinea,
     cambiarIvaLinea,
+    desgloseBorrador,
     esLaMismaCompra,
     ivaDeLinea,
     lineaConPrecioProveedor,
@@ -30,7 +31,7 @@
     type LineaBorrador,
   } from '../../lib/compra'
   import { crearClienteCostoImpuestos, OPCIONES_IVA } from '../../lib/costoImpuestos'
-  import { puedeSumarImpuestos } from '../../lib/formProducto'
+  import { pbAEntrada, puedeSumarImpuestos } from '../../lib/formProducto'
   import {
     impuestosDesdePreferencia,
     lineaDeImpuestos,
@@ -41,7 +42,7 @@
   } from '../../lib/impuestosBoleta'
   import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, Compra, RevisionCosto } from '../../lib/comprasApi'
-  import { alertaVisible, alertasDesdeRevisiones, textoPreciosVistaPrevia } from '../../lib/costoVista'
+  import { alertaVisible, alertasDesdeRevisiones } from '../../lib/costoVista'
   import { costoUnitarioDePack, centavosAEntrada, formatearCantidadEntera, formatearPantalla, importeLinea, parsearCentavos } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
@@ -549,13 +550,14 @@
     return pb === null ? '' : `: ${Math.round(pb / 100)} %`
   }
 
-  /** Vista previa sin impuestos (lo que dice la boleta); lo que suman sale de restarlo al total. */
-  const subtotal = $derived(
-    borrador.lineas.reduce((t, l) => {
-      const precio = precioProveedorDe(l)
-      return t + importeLinea(l.modo === 'PACK' ? costoUnitarioDePack(precio, l.unidadesPorPack) : precio, l.cantidadMilesimas)
-    }, 0),
-  )
+  /** Subtotal, IVA y otros impuestos de la boleta cuando se le suman (RF-92). */
+  const desglose = $derived(sumando ? desgloseBorrador(borrador) : null)
+  /** «IVA 21 %» si todos los renglones van con la misma alícuota; mezcladas, «IVA». */
+  const rotuloIva = $derived.by(() => {
+    const ivas = new Set(borrador.lineas.map((l) => ivaDeLinea(borrador, l)))
+    const pb = ivas.size === 1 ? [...ivas][0] : null
+    return pb === null || pb === 0 ? 'IVA' : `IVA ${pbAEntrada(pb)} %`
+  })
 
   /** El primer costo que sube y todavía no se vio: se avisa debajo de la tabla. */
   const avisoCosto = $derived.by(() => {
@@ -611,7 +613,6 @@
         testid="aviso-numero-repetido"
       >
         {#snippet acciones()}
-          <Boton tamano="chico" disabled={guardando} onclick={() => void guardar(true)}>Guardar igual</Boton>
           {#if otra !== null}<Boton tamano="chico" href={hrefGestion('compras', otra.id)}>Abrir esa compra</Boton>{/if}
         {/snippet}
       </Aviso>
@@ -620,7 +621,7 @@
     {:else if avisoPrecarga}
       <Aviso tipo="info" titulo={avisoPrecarga} testid="compra-precargada" onCerrar={() => (avisoPrecarga = null)} />
     {:else if conDatos}
-      <Aviso tipo="info" titulo="Borrador guardado solo." texto="Si vas a otra pantalla, lo encontrás acá cuando vuelvas." />
+      <Aviso tipo="info" titulo="Borrador guardado solo." texto="Si cerrás, lo encontrás acá cuando vuelvas." />
     {/if}
 
     <div class="grid shrink-0 grid-cols-[1.6fr_1fr_1fr_1.2fr] items-start gap-2 max-[1535px]:grid-cols-2">
@@ -714,9 +715,7 @@
         {@const rev = revisiones[l.productoId]}
         {@const u = l.pesable ? '/kg' : ''}
         {#if col.id === 'producto'}
-          {@const precios = rev !== undefined && alertaVisible(rev) ? textoPreciosVistaPrevia(rev, l.pesable === true) : null}
           <button type="button" class="max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-[inherit] hover:underline" data-testid="linea-cambiar" aria-label="Cambiar {l.descripcion}" onclick={() => void editarLinea(l)}>{l.descripcion}</button>
-          {#if precios !== null}<span class="block truncate text-minimo font-normal text-tinta-suave" data-testid="linea-precios">{precios}</span>{/if}
         {:else if col.id === 'viene'}
           {l.modo === 'PACK' ? `Pack de ${l.unidadesPorPack}` : l.pesable ? 'Por kg' : 'Unidad'}
         {:else if col.id === 'cantidad'}
@@ -724,12 +723,7 @@
         {:else if col.id === 'son'}
           {l.pesable ? kg(l, l.cantidadMilesimas) : `${formatearCantidadEntera(l.cantidadMilesimas)} u.`}
         {:else if col.id === 'costo'}
-          {#if sumando}
-            <span class="block truncate" data-testid="linea-costo-final">{formatearPantalla(l.costoUnitarioCentavos)}{u}</span>
-            <span class="block truncate text-minimo font-normal text-tinta-suave" data-testid="linea-costo-boleta">boleta {formatearPantalla(precioProveedorDe(l))}{u}</span>
-          {:else}
-            {formatearPantalla(l.costoUnitarioCentavos)}{u}
-          {/if}
+          <span data-testid="linea-costo-final">{formatearPantalla(l.costoUnitarioCentavos)}{u}</span>
         {:else if col.id === 'iva'}
           <select
             class="h-7 w-full cursor-pointer rounded-control border bg-superficie px-1 text-control {(l.ivaPropioPb ?? null) !== null ? 'border-azul font-bold shadow-[inset_0_0_0_1px_var(--color-azul)]' : 'border-borde-control'}"
@@ -785,15 +779,21 @@
       <FranjaImpuestos impuestos={borrador.impuestos} proveedor={nombreProveedor === '' ? null : nombreProveedor} {calculo} alAplicar={aplicarImpuestos} alReintentar={() => void recalcular()} bind:bloqueo={bloqueoImpuestos} />
     {/if}
     <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
-      {#if sumando}
+      {#if desglose !== null}
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
           <dt>Subtotal</dt>
-          <dd class="m-0 font-bold" data-testid="compra-subtotal">{formatearPantalla(subtotal)}</dd>
+          <dd class="m-0 font-bold" data-testid="compra-subtotal">{formatearPantalla(desglose.subtotalCentavos)}</dd>
         </div>
         <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-          <dt>IVA y otros impuestos</dt>
-          <dd class="m-0 font-bold">{formatearPantalla(total - subtotal)}</dd>
+          <dt>{rotuloIva}</dt>
+          <dd class="m-0 font-bold" data-testid="compra-iva">{formatearPantalla(desglose.ivaCentavos)}</dd>
         </div>
+        {#if desglose.percepcionesCentavos > 0}
+          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
+            <dt>Otros impuestos {borrador.impuestos.otros.trim().replace('.', ',')} %</dt>
+            <dd class="m-0 font-bold" data-testid="compra-otros">{formatearPantalla(desglose.percepcionesCentavos)}</dd>
+          </div>
+        {/if}
       {/if}
       <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold" data-testid="compra-total">
         <dt>Total de la boleta</dt>
@@ -812,6 +812,10 @@
       onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar la compra'}</Boton
     >
     <p class="m-0 text-detalle text-tinta-suave">Guardar suma el stock y actualiza los costos. Los precios de venta no cambian solos.</p>
+    {#if repetidoVisible !== null}
+      <!-- La lámina deja «Guardar la compra» apagado; la salida para una factura que sí es otra queda acá, chica. -->
+      <Boton variante="fantasma" tamano="chico" class="shrink-0 self-center" disabled={guardando} onclick={() => void guardar(true)}>Guardar igual</Boton>
+    {/if}
   </Panel>
 </div>
 

@@ -1,15 +1,15 @@
 <script lang="ts">
-  // Columna izquierda de Proveedores (lienzo Q-Proveedores): buscador, «Todos · Por pagar N · Dados de baja» y una fila
-  // por proveedor (nombre, «días · contacto» y, a la derecha, lo que le debés o «al día»). La fila abre la ficha al lado
-  // (#/compras/proveedores/<id>).
+  // Columna izquierda de Proveedores (lámina Q-Proveedores): buscador y una fila por proveedor (nombre, rubro y, a la
+  // derecha, lo que le debés o «al día»). La fila abre la ficha al lado (#/compras/proveedores/<id>). Los dados de baja,
+  // que la lámina no dibuja, se ven desde un enlace al final (solo si hay alguno).
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
-  import { CHIPS_PROVEEDORES, filtrarProveedores, subProveedor, type ChipProveedores, type DeudaProveedor } from '../../lib/proveedoresVista'
+  import { filtrarProveedores, type DeudaProveedor } from '../../lib/proveedoresVista'
+  import Boton from '../base/Boton.svelte'
   import Buscador from '../base/Buscador.svelte'
   import Estado from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
-  import FilaBotones from '../base/FilaBotones.svelte'
   import ItemLista from '../base/ItemLista.svelte'
   import Lista from '../base/Lista.svelte'
 
@@ -23,32 +23,26 @@
   let { lista, deudas, elegidoId, hayNuevo, cargando }: Props = $props()
 
   let texto = $state('')
-  let chip = $state<ChipProveedores>('todos')
-  const visibles = $derived(filtrarProveedores(lista, chip, texto, deudas))
-  const porPagar = $derived(lista.filter((p) => p.activo && (deudas.get(p.id)?.cantidad ?? 0) > 0).length)
-  const chips = $derived(CHIPS_PROVEEDORES.map((c) => ({ id: c.id, nombre: c.id === 'por-pagar' && porPagar > 0 ? `${c.texto} ${porPagar}` : c.texto })))
+  let bajas = $state(false)
+  const cantidadBajas = $derived(lista.filter((p) => !p.activo).length)
+  const visibles = $derived(filtrarProveedores(lista, bajas && cantidadBajas > 0 ? 'bajas' : 'todos', texto, deudas))
 </script>
 
 <div class="flex shrink-0 flex-col gap-2 border-b border-linea p-2.5">
   <Buscador bind:value={texto} etiqueta="Buscar proveedor" placeholder="Buscar un proveedor" data-testid="buscar-proveedores" />
-  <FilaBotones opciones={chips} elegido={chip} onElegir={(c) => (chip = c)} etiqueta="Mostrar" variante="pildoras" testid="chips-proveedores" />
 </div>
 <nav aria-label="Proveedores" class="min-h-0 flex-1 overflow-y-auto" data-testid="lista-proveedores">
   <Lista etiqueta="Proveedores">
     {#each visibles as p (p.id)}
       {@const d = deudas.get(p.id)}
-      <ItemLista titulo={p.nombre} detalle={subProveedor(p)} href={hrefGestion('compras', 'proveedores', p.id)} elegido={elegidoId === p.id} testid="proveedor-fila">
+      <ItemLista titulo={p.nombre} detalle={p.rubro ?? ''} href={hrefGestion('compras', 'proveedores', p.id)} elegido={elegidoId === p.id} testid="proveedor-fila">
         {#snippet fin()}
           {#if !p.activo}
             <Estado tono="apagado" texto="De baja" />
           {:else if d !== undefined && d.cantidad > 0}
             <span class="flex shrink-0 flex-col items-end" data-testid="proveedor-deuda">
               <b class="text-texto">{formatearPantalla(d.pendienteCentavos)}</b>
-              {#if d.situacion === 'VENCIDO'}
-                <Estado tono="error" texto="vencido" />
-              {:else}
-                <span class="text-minimo font-semibold text-atencion">le debés</span>
-              {/if}
+              <span class="text-minimo font-semibold text-atencion">le debés</span>
             </span>
           {:else}
             <span class="shrink-0 text-minimo text-tinta-suave">al día</span>
@@ -63,5 +57,8 @@
       testid="proveedores-vacio"
       class="border-0"
     />
+  {/if}
+  {#if cantidadBajas > 0}
+    <Boton variante="fantasma" tamano="chico" class="m-2" data-testid="proveedores-ver-bajas" onclick={() => (bajas = !bajas)}>{bajas ? 'Volver a los activos' : `Ver dados de baja (${cantidadBajas})`}</Boton>
   {/if}
 </nav>

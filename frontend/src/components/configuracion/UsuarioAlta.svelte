@@ -103,8 +103,6 @@
     </div>
     {#if errorPin}
       <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{errorPin}</p>
-    {:else}
-      <p class="m-0 text-detalle text-tinta-suave">De 4 a 8 números.</p>
     {/if}
     <PinDuenoEnLinea texto="Crear un usuario pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
     {#if errorGeneral || aviso}

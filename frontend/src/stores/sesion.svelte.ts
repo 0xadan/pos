@@ -13,6 +13,10 @@ export interface Dispositivo {
 export interface RespuestaSesion {
   emparejado: boolean
   dispositivo?: Dispositivo
+  /** Solo sin emparejar: el nombre de fantasía del local, si está cargado. */
+  nombre_local?: string
+  /** Solo sin emparejar y mientras el Dueño no tiene PIN. */
+  falta_pin_dueno?: boolean
 }
 
 export type EstadoSesion = 'cargando' | 'no_emparejado' | 'emparejado'

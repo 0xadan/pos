@@ -49,16 +49,19 @@ export interface ComprobantePendiente {
   alerta: boolean
   /** T-DIS-06: «Reintentar ahora» disponible (PendienteCAE no vencido con su reintento automático en marcha). */
   reintentable?: boolean
+  /** Con `ESPERA_ANTERIOR`: el comprobante que traba la serie (T-NUE-52). */
+  esperaAId?: number
 }
 
-/** Cobro de una venta sin factura (BACKEND-PENDIENTE «Fidelidad al lienzo»; hoy el backend no lo manda). */
+/** Cobro de una venta sin factura (T-NUE-53). */
 export interface CobroSinFactura {
   medio?: string
   cuentaNombre?: string
   montoCentavos?: number
+  numeroTicket?: number
 }
 
-/** Factura descartada (BACKEND-PENDIENTE «Fidelidad al lienzo»; hoy el backend no la lista). */
+/** Factura descartada en los últimos 30 días (T-NUE-53). */
 export interface DescartadoPendiente extends CobroSinFactura {
   comprobanteId: number
   ventaId: number | null
@@ -127,10 +130,10 @@ export class ErrorConflictoArca extends ErrorApi {
 export interface ClientePendientes {
   listar(): Promise<Pendientes>
   leerReceptor(id: number, pin: string): Promise<ReceptorCompleto>
-  /** `motivo`: `guardado: false` si el backend todavía no lo recibe (se reenvía igual). */
-  reenviar(id: number, pin: string, receptor: ReceptorCompleto | null, motivo?: string): Promise<{ guardado: boolean }>
+  /** `motivo` es opcional y queda en la auditoría (T-NUE-50). */
+  reenviar(id: number, pin: string, receptor: ReceptorCompleto | null, motivo?: string): Promise<void>
   descartar(id: number, pin: string, motivo: string): Promise<void>
-  /** `numeroArca`: solo en una `DETENIDA` que ya estaba en ARCA (queda facturada con ese número). */
+  /** `numeroArca`: en una `DETENIDA` o en un conflicto, queda facturada con ese número (ADR 0099). */
   destrabar(id: number, pin: string, motivo: string, confirmarConflicto?: boolean, numeroArca?: number): Promise<ResultadoDestrabe>
   /** T-DIS-06: adelanta el reintento automático (sin PIN). EN_CURSO = ya se estaba probando. */
   reintentar?(id: number): Promise<ResultadoReintento>
@@ -165,12 +168,14 @@ interface ComprobanteJSON {
   acciones?: AccionPendiente[] | null
   alerta: boolean
   reintentable?: boolean
+  espera_a_id?: number | null
 }
 
 interface CobroJSON {
   medio?: string
-  cuenta_nombre?: string
+  cuenta_nombre?: string | null
   monto_centavos?: number
+  numero_ticket?: number | null
 }
 
 interface ListadoJSON {
@@ -214,14 +219,16 @@ function comprobante(c: ComprobanteJSON): ComprobantePendiente {
     acciones: c.acciones ?? [],
     alerta: c.alerta,
     ...(c.reintentable !== undefined ? { reintentable: c.reintentable } : {}),
+    ...(c.espera_a_id != null ? { esperaAId: c.espera_a_id } : {}),
   }
 }
 
 function cobro(c: CobroJSON): CobroSinFactura {
   return {
-    ...(c.medio !== undefined ? { medio: c.medio } : {}),
-    ...(c.cuenta_nombre !== undefined ? { cuentaNombre: c.cuenta_nombre } : {}),
+    ...(c.medio ? { medio: c.medio } : {}),
+    ...(c.cuenta_nombre ? { cuentaNombre: c.cuenta_nombre } : {}),
     ...(c.monto_centavos !== undefined ? { montoCentavos: c.monto_centavos } : {}),
+    ...(c.numero_ticket != null ? { numeroTicket: c.numero_ticket } : {}),
   }
 }
 
@@ -295,21 +302,8 @@ export function crearClientePendientes(api: Api): ClientePendientes {
         pin,
         receptor: receptor === null ? null : { doc_tipo: receptor.docTipo, doc_nro: receptor.docNro, condicion_iva: receptor.condicionIva },
       }
-      const ruta = `${base(id)}/reenviar`
       const texto = motivo?.trim() ?? ''
-      if (texto === '') {
-        await api.pedir('POST', ruta, cuerpo)
-        return { guardado: true }
-      }
-      try {
-        await api.pedir('POST', ruta, { ...cuerpo, motivo: texto })
-        return { guardado: true }
-      } catch (e) {
-        // El backend rechaza campos que no conoce antes de hacer nada: se reenvía sin el motivo.
-        if (!(e instanceof ErrorApi && e.codigo === 'datos_invalidos')) throw e
-        await api.pedir('POST', ruta, cuerpo)
-        return { guardado: false }
-      }
+      await api.pedir('POST', `${base(id)}/reenviar`, texto === '' ? cuerpo : { ...cuerpo, motivo: texto })
     },
     async descartar(id, pin, motivo) {
       exigirId(id)

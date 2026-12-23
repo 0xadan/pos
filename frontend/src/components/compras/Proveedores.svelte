@@ -40,7 +40,9 @@
   let hecho = $state<string | null>(null)
   let consulta = 0
 
-  const elegido = $derived(typeof abierto === 'number' ? (proveedores.find((p) => p.id === abierto) ?? null) : null)
+  /** Sin id en la ruta se muestra el primero, como en la lámina. */
+  const abiertoId = $derived(typeof abierto === 'number' ? abierto : abierto === null ? (proveedores.find((p) => p.activo)?.id ?? null) : null)
+  const elegido = $derived(proveedores.find((p) => p.id === abiertoId) ?? null)
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
@@ -90,7 +92,7 @@
 
 <div class="flex min-h-0 flex-1 gap-3 text-texto max-[1099px]:flex-none max-[1099px]:flex-col" data-testid="proveedores-panel">
   <Panel etiqueta="Lista de proveedores" class="w-95 shrink-0 max-[1365px]:w-72 max-[1099px]:h-64 max-[1099px]:w-full" claseCuerpo="flex min-h-0 flex-col">
-    <ListaProveedores lista={proveedores} {deudas} elegidoId={typeof abierto === 'number' ? abierto : null} hayNuevo={abierto === 'nuevo'} {cargando} />
+    <ListaProveedores lista={proveedores} {deudas} elegidoId={abiertoId} hayNuevo={abierto === 'nuevo'} {cargando} />
   </Panel>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col max-[1099px]:flex-none">
     {#if abierto === 'nuevo'}
@@ -109,7 +111,7 @@
         />
       {/key}
     {:else if elegido !== null}
-      {#key `${elegido.id}-${elegido.activo}-${elegido.nombre}-${elegido.telefono}-${elegido.contacto}-${elegido.diasVisita}-${elegido.cuit}-${elegido.ivaPb}-${elegido.costoSinImpuestos}-${elegido.otrosImpuestosPb}-${elegido.pedidoMinimoCentavos}-${elegido.notas}`}
+      {#key `${elegido.rubro}-${elegido.id}-${elegido.activo}-${elegido.nombre}-${elegido.telefono}-${elegido.contacto}-${elegido.diasVisita}-${elegido.cuit}-${elegido.ivaPb}-${elegido.costoSinImpuestos}-${elegido.otrosImpuestosPb}-${elegido.pedidoMinimoCentavos}-${elegido.notas}`}
         <FichaProveedorPanel
           proveedor={elegido}
           deuda={deudas.get(elegido.id)}

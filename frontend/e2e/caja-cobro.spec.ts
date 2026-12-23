@@ -20,7 +20,7 @@
 //           selector getByLabel('Cuenta de cobro'); en mixto getByLabel('Monto de esta parte · Transferencia|QR|Tarjeta').
 //           En los subpaneles digitales con Mercado Pago o tarjeta (y en el mixto): «Pagar solo una parte» → [data-testid="sumar-medio-*"]; en Efectivo (y QR manual) no hay: el efectivo que no alcanza ofrece [data-testid="pagar-resto"] y se elige el medio de esa parte.
 //           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas'), getByLabel('Recargo (%)'),
-//           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4 (opcional)'),
+//           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4'),
 //           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
 //           En todos los subpasos 2/3/4: la ráfaga del lector se ignora con sonido de error y [data-testid="aviso-lector"].
 //       - Paso efectivo (data-testid="cobro-efectivo"):
@@ -929,13 +929,14 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
       .poll(() => leerImpresoraFalsa().subarray(impresoraMixtoAntes).indexOf(PULSO_PIN2), { timeout: 10_000 })
       .toBeGreaterThanOrEqual(0)
 
-    // CP-39: aparece en el arqueo por cuenta (Cierre X: $13.000 transf + $13.000 QR = $26.000).
+    // CP-39: aparece en el arqueo por cuenta (Cierre X: una fila por medio, $13.000 transf y $13.000 QR).
     await pausaHumana(page)
     await page.keyboard.press('x')
     const modalX = page.getByRole('dialog', { name: 'Cómo va el turno' })
     await expect(modalX).toBeVisible()
-    const filaCuenta = modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreCuentaB })
-    await expect(filaCuenta).toContainText('$26.000')
+    const filaCuenta = modalX.getByTestId('cierre-medio-QR').filter({ hasText: nombreCuentaB })
+    await expect(filaCuenta).toContainText('$13.000')
+    await expect(modalX.getByTestId('cierre-medio-Transferencia').filter({ hasText: nombreCuentaB })).toContainText('$13.000')
     await page.keyboard.press('Escape')
     await expect(modalX).toHaveCount(0)
 

@@ -230,7 +230,6 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
     const modal = page.getByRole('dialog', { name: 'Editar cliente' })
     const campo = modal.getByLabel('Plazo para pagar')
-    await expect(campo).toHaveAttribute('placeholder', '30 (general)')
     await expect(campo).toHaveValue('')
 
     await campo.fill('45')

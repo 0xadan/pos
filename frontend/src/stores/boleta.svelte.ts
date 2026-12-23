@@ -87,6 +87,8 @@ export interface BoletaEnCurso {
   venceEn: string | null
   /** Cálculo de los costos finales con impuestos (RF-92): mientras no está «inactivo» no se puede guardar. */
   calculo: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
+  /** Ya se tocó «Pasar a la compra»: se ve la compra en vez de la revisión. */
+  pasada?: boolean
 }
 
 function vacia(): BoletaEnCurso {
@@ -94,6 +96,7 @@ function vacia(): BoletaEnCurso {
     proveedorId: null, foto: null, leyendo: false, lectura: null, estado: null, claveSolicitud: null, error: null,
     guardando: false, avisoGuardar: null, confirmacionIncierta: false, guardadaId: null, fallaPedido: 0, lecturaId: null, venceEn: null,
     calculo: { fase: 'inactivo', mensaje: null },
+    pasada: false,
   }
 }
 
@@ -149,6 +152,7 @@ export async function leerBoleta(cliente: ClienteBoleta): Promise<void> {
   b.error = null
   b.lectura = null
   b.estado = null
+  b.pasada = false
   b.claveSolicitud = null
   b.avisoGuardar = null
   b.confirmacionIncierta = false

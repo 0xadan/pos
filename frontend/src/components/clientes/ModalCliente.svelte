@@ -5,19 +5,19 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cliente, ClienteClientesApi } from '../../lib/clientesApi'
-  import { indicacionPlazo, MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
+  import { MENSAJE_PLAZO, parsearPlazo } from '../../lib/clientesVista'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
-  import { esErrorDePin } from '../../lib/ventanaPin'
+  import { esErrorDePin, pinDesdeTexto } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
   import Icono from '../base/Icono.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import ModalPIN from '../configuracion/ModalPIN.svelte'
 
   interface Props {
     /** null: alta. */
@@ -25,11 +25,15 @@
     clientesApi: ClienteClientesApi
     /** Plazo general en días, para la indicación del campo vacío (null: no se sabe). */
     plazoGeneralDias?: number | null
+    /** Con el fiado apagado no se carga saldo inicial (409). */
+    fiadoHabilitado?: boolean
+    /** Edición: el saldo con el que se creó (se muestra, no se cambia). */
+    saldoInicialCentavos?: number
     /** Se guardó. */
     alGuardar: () => void
     alCerrar: () => void
   }
-  let { cliente, clientesApi, plazoGeneralDias = null, alGuardar, alCerrar }: Props = $props()
+  let { cliente, clientesApi, plazoGeneralDias = null, fiadoHabilitado = true, saldoInicialCentavos: saldoDeAlta = 0, alGuardar, alCerrar }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   const editando = cliente
@@ -42,19 +46,23 @@
   let tipoDoc = $state<'DNI' | 'CUIT'>(editando?.docNro?.length === 11 ? 'CUIT' : 'DNI')
   let plazo = $state(editando?.plazoDias != null ? String(editando.plazoDias) : '')
   let errorPlazo = $state<string | null>(null)
-  let saldoInicial = $state('')
+  // svelte-ignore state_referenced_locally
+  let saldoInicial = $state(cliente ? centavosAEntrada(saldoDeAlta) : '')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
   let campoNombre = $state<HTMLInputElement>()
-  // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el pedido queda guardado y se reenvía con él.
-  let pedidoConPin = $state.raw<((pin: string) => Promise<unknown>) | null>(null)
+  // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el campo está a la vista en la ventana.
+  let pin = $state('')
+  let campoPin = $state<HTMLInputElement>()
+  let pidioPin = $state(false)
+  const conPin = $derived(operador.estado.rol === 'CAJERO' || pidioPin)
 
   function mensaje(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
     return MENSAJE_GENERICO
   }
 
-  async function ejecutar(accion: () => Promise<unknown>, conPin?: (pin: string) => Promise<unknown>): Promise<void> {
+  async function ejecutar(accion: () => Promise<unknown>): Promise<void> {
     if (ocupado) return
     ocupado = true
     error = null
@@ -62,8 +70,11 @@
       await accion()
       alGuardar()
     } catch (e) {
-      if (conPin !== undefined && e instanceof ErrorApi && esErrorDePin(e.codigo)) {
-        pedidoConPin = conPin
+      if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+        pidioPin = true
+        error = e.codigo === 'pin_requerido' ? 'Escribí el PIN del Dueño.' : e.message
+        pin = ''
+        queueMicrotask(() => campoPin?.focus())
         return
       }
       const m = mensaje(e)
@@ -73,6 +84,9 @@
       ocupado = false
     }
   }
+
+  /** DNI con puntos («14.552.871»); lo escrito se guarda sin ellos. */
+  const conPuntos = (d: string): string => (tipoDoc === 'DNI' && /^\d{5,8}$/.test(d) ? d.replace(/\B(?=(\d{3})+$)/g, '.') : d)
 
   /** Importe con separadores mientras se escribe; el «$» va como unidad del campo. */
   const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
@@ -122,17 +136,11 @@
       editando === null
         ? clientesApi.crear({ nombre: n, telefono: tel, docNro: doc, ...(limiteTocado ? { limiteCentavos } : {}), saldoInicialCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
         : clientesApi.actualizar(editando.id, { nombre: n, telefono: tel, docNro: doc, limiteCentavos, plazoDias: pz.valor, ...(pin !== undefined ? { pin } : {}) })
-    void ejecutar(() => pedido(), (pin) => pedido(pin))
-  }
-
-  function alTerminarPin(r: { hecho: boolean; error?: unknown }): void {
-    pedidoConPin = null
-    if (r.hecho) alGuardar()
-    else if (r.error !== undefined) error = mensaje(r.error)
+    void ejecutar(() => pedido(pin === '' ? undefined : pin))
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented && pedidoConPin === null) {
+    if (ev.key === 'Escape' && !ev.defaultPrevented) {
       ev.preventDefault()
       if (!ocupado) alCerrar()
     }
@@ -177,7 +185,11 @@
           { id: 'CUIT', nombre: 'CUIT' },
         ]}
       />
-      <Campo id="cli-doc" rotulo="Número" bind:value={docNro} inputmode="numeric" placeholder={tipoDoc === 'DNI' ? '7 u 8 dígitos' : '11 dígitos'} class="flex-1" />
+      <Campo id="cli-doc" rotulo="Número" value={conPuntos(docNro)} oninput={(ev) => {
+        const c = ev.currentTarget as HTMLInputElement
+        docNro = c.value.replace(/[.\s]/g, '')
+        c.value = conPuntos(docNro)
+      }} inputmode="numeric" placeholder={tipoDoc === 'DNI' ? '7 u 8 dígitos' : '11 dígitos'} class="flex-1" />
     </div>
     <div class="flex gap-2">
       <Campo
@@ -199,34 +211,33 @@
         unidad="días"
         bind:value={plazo}
         inputmode="numeric"
-        placeholder={indicacionPlazo(plazoGeneralDias)}
         invalido={errorPlazo !== null}
         aria-describedby={errorPlazo ? 'cli-plazo-error' : undefined}
         class="flex-1"
       />
-      {#if editando === null}
         <Campo
           id="cli-saldo-inicial"
           rotulo="Ya debía (saldo inicial)"
           unidad="$"
           value={sinSigno(saldoInicial)}
           oninput={(ev) => (saldoInicial = monto(ev))}
+          disabled={editando !== null || !fiadoHabilitado}
           inputmode="decimal"
           placeholder="0"
           class="flex-1"
         />
-      {/if}
     </div>
     {#if errorPlazo}
       <p id="cli-plazo-error" data-testid="cli-plazo-error" role="alert" class="m-0 flex items-center gap-1 text-minimo font-semibold text-error"><Icono nombre="atencion" tamano={13} />{errorPlazo}</p>
     {/if}
     <p class="m-0 text-detalle text-tinta-suave">
-      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}.{editando === null ? ' El saldo inicial se carga una sola vez, al crear el cliente.' : ''}
+      Plazo vacío: usa el general{plazoGeneralDias === null ? '' : ` (${plazoGeneralDias} días)`}. El saldo inicial se carga una sola vez, al crear el cliente.
     </p>
-    {#if operador.estado.rol === 'CAJERO'}
-      <p class="m-0 flex items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-detalle text-tinta-suave">
-        <Icono nombre="candado" tamano={15} />Cambiar el límite de fiado pide el PIN del Dueño.
-      </p>
+    {#if conPin}
+      <div class="flex min-h-13 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-detalle text-tinta-suave">
+        <Icono nombre="candado" tamano={15} /><span class="min-w-0 flex-1">Cambiar el límite de fiado pide el PIN del Dueño.</span>
+        <CampoPin bind:value={pin} bind:elemento={campoPin} data-testid="cli-pin" oninput={(ev) => (pin = (ev.currentTarget.value = pinDesdeTexto(ev.currentTarget.value)))} />
+      </div>
     {/if}
   </form>
   {#if error}
@@ -239,6 +250,3 @@
   {/snippet}
 </Ventana>
 
-{#if pedidoConPin !== null}
-  <ModalPIN accion={pedidoConPin} alTerminar={alTerminarPin} motivo={{ para: 'Para cambiar', que: 'el límite de fiado' }} />
-{/if}

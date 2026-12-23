@@ -4,7 +4,7 @@
   // Descartar y Destrabar con PIN del Dueño. Sin atajos propios; el lector se ignora (RN-15).
   import { onMount, tick } from 'svelte'
   import { cobroPedido as idDeRuta } from '../lib/cobrosRecibidosVista'
-  import { ruta } from '../stores/ruta.svelte'
+  import { irA, ruta } from '../stores/ruta.svelte'
   import { esTeclaVolver, usarTecla } from '../lib/volver'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
@@ -23,9 +23,7 @@
   import ModalReceptorReenvio from '../components/pendientes/ModalReceptorReenvio.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { formatearPantalla } from '../lib/dinero'
-  import { MENSAJE_PENDIENTE_BACKEND } from '../lib/pendienteBackend'
   import {
     accionDeFila,
     accionesVisibles,
@@ -55,6 +53,8 @@
     type ConflictoArca,
     type ReceptorCompleto,
   } from '../lib/pendientesApi'
+  import { hoyLocal } from '../lib/fecha'
+  import { pedir as pedirConsulta } from '../stores/consultaPedida.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { clientePendientes, facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -80,7 +80,6 @@
   }
 
   const audio = crearAudioWeb()
-  const devoluciones = crearClienteDevoluciones(api)
 
   let flujo = $state<Flujo | null>(null)
   let enviando = $state(false)
@@ -134,23 +133,6 @@
   // Nombre del negocio de cada CUIT; si no se puede leer, se muestra el CUIT.
   let negocios = $state<Record<string, string>>({})
   const negocio = (cuit: string): string => negocios[cuit] || `CUIT ${cuit}`
-
-  // Medio e importe de las ventas sin factura, del detalle de cada venta.
-  let ventas = $state<Record<number, { medios: string; total: number } | null>>({})
-  $effect(() => {
-    for (const s of sinFactura) {
-      const id = s.ventaId
-      if (id === null || id in ventas) continue
-      ventas[id] = null
-      void devoluciones.detalleVenta(id).then(
-        (d) => {
-          const medios = [...new Set(d.pagos.filter((p) => p.estado.toUpperCase() === 'APROBADO').map((p) => p.medio))]
-          ventas[id] = { medios: medios.map((m) => m.charAt(0).toUpperCase() + m.slice(1).toLowerCase()).join(' + '), total: d.venta.totalFinalCentavos }
-        },
-        () => {},
-      )
-    }
-  })
 
   $effect(() => {
     void facturacionPendiente.estado.datos
@@ -212,6 +194,12 @@
     enviando = false
     if (texto !== null) aviso = { texto, error }
     void facturacionPendiente.cargar()
+  }
+
+  /** El detalle de la venta es el de «Consultar ventas» de la caja (Alt+T). */
+  function verVenta(s: SinFactura): void {
+    pedirConsulta({ ventaId: s.ventaId, dia: hoyLocal(new Date(s.creado)) })
+    irA('#/')
   }
 
   function textoError(e: unknown): string {
@@ -339,7 +327,7 @@
 {/if}
 
 {#snippet panelSinFactura(crece: boolean)}
-  <Panel titulo={sinFactura.length > 0 ? `Ventas sin factura · ${sinFactura.length}` : 'Ventas sin factura'} class="{crece ? 'flex-1' : 'max-h-[45%] shrink-0'}" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+  <Panel titulo={sinFactura.length > 0 ? `Ventas sin factura · ${sinFactura.length}` : 'Ventas sin factura'} class={crece ? 'flex-1' : 'max-h-[45%] shrink-0'} claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#if datos?.eventos.some((e) => e.motivo === 'ELEGIR_TRANSFERENCIA')}
       <ElegirTransferencia
         marca={datos}
@@ -354,19 +342,17 @@
       {#snippet celda(s, col)}
         <div class="flex h-10.75 items-center {col.derecha ? 'justify-end' : ''}">
           {#if col.id === 'venta'}
-            <span class="truncate">{s.ventaId === null ? 'Cobro de cuenta' : numeroDeVenta(s.ventaId)} · {cuandoFue(s.creado, ahora)}</span>
+            <span class="truncate">{s.ventaId === null ? 'Cobro de cuenta' : numeroDeVenta(s.numeroTicket ?? s.ventaId)} · {cuandoFue(s.creado, ahora)}</span>
           {:else if col.id === 'medio'}
-            {@const medio = s.medio ?? (s.ventaId === null ? '' : ventas[s.ventaId]?.medios)}
-            <span class="truncate">{medio || '—'} · {s.cuentaNombre ?? '—'}</span>
+            <span class="truncate">{[s.medio, s.cuentaNombre].filter(Boolean).join(' · ') || '—'}</span>
           {:else if col.id === 'importe'}
-            {@const total = s.montoCentavos ?? (s.ventaId === null ? undefined : ventas[s.ventaId]?.total)}
-            {total === undefined ? '—' : formatearPantalla(total)}
+            {s.montoCentavos === undefined ? '—' : formatearPantalla(s.montoCentavos)}
           {:else if col.id === 'porque'}
             <Estado tono={s.porQue.tono} icono={s.porQue.icono} texto={s.porQue.texto} />
           {:else if s.configurar}
             <Boton tamano="chico" href="#/configuracion/facturacion">Ir a Configuración</Boton>
-          {:else}
-            <Boton tamano="chico" onclick={() => (aviso = { texto: MENSAJE_PENDIENTE_BACKEND, error: true })}>Ver la venta</Boton>
+          {:else if s.ventaId !== null}
+            <Boton tamano="chico" data-testid="ver-venta-{s.ventaId}" onclick={() => verVenta(s)}>Ver la venta</Boton>
           {/if}
         </div>
       {/snippet}
@@ -432,7 +418,7 @@
                 {:else if a === 'destrabar'}
                   <Boton tamano="chico" disabled={ocupado} data-testid="destrabar-{c.id}" onclick={() => pedirMotivo('destrabar', c)}>Destrabar</Boton>
                 {:else}
-                  <Boton tamano="chico" data-testid="ver-detalle-{c.id}" onclick={() => (elegida = c.id)}>Ver por qué</Boton>
+                  <Boton tamano="chico" data-testid="ver-detalle-{c.id}" onclick={() => (elegida = c.esperaAId ?? c.id)}>Ver por qué</Boton>
                 {/if}
               {/if}
             </div>
@@ -538,8 +524,8 @@
     contexto={[f.c.ventaId !== null ? `venta ${numeroDeVenta(f.c.ventaId)}` : '', negocio(f.c.cuit)].filter(Boolean).join(' · ')}
     rechazo={f.c.rechazo[0]?.mensaje ?? ''}
     enviar={async (pin, receptor, motivo) => {
-      const r = await clientePendientes.reenviar(f.c.id, pin, receptor, motivo)
-      resultado = r.guardado ? 'Se reenvió a ARCA.' : `Se reenvió a ARCA. Guardar el motivo: ${MENSAJE_PENDIENTE_BACKEND.toLowerCase()}`
+      await clientePendientes.reenviar(f.c.id, pin, receptor, motivo)
+      resultado = 'Se reenvió a ARCA.'
     }}
     alTerminar={(r) => (r.hecho ? terminar(resultado) : alFallar(r.error))}
     alCancelar={() => (flujo = null)}

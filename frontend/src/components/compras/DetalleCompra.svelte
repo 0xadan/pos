@@ -15,7 +15,7 @@
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import type { TipoReposicion } from '../../lib/reposicionApi'
   import { textoCantidad } from '../../lib/reposicionVista'
-  import { fechaDiaMes, textoPagoCompra } from '../../lib/comprasVista'
+  import { textoPagoCompra } from '../../lib/comprasVista'
   import { hoyAR } from './fecha'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
@@ -75,6 +75,31 @@
   ]
   const ROTULO = 'm-0 border-b border-linea pb-1 text-detalle font-bold text-azul'
   const HORA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
+
+  /** «IVA 21 %» solo si el importe lo confirma (centavos de redondeo por renglón); si hay varias tasas, «IVA». */
+  function rotuloIva(c: Compra): string {
+    const { subtotalCentavos: sub, ivaCentavos: iva } = c
+    if (sub === undefined || iva === undefined) return 'IVA'
+    const margen = 100 * Math.max(1, c.items.length)
+    if (Math.abs(iva * 100 - sub * 21) <= margen * 2) return 'IVA 21 %'
+    if (Math.abs(iva * 1000 - sub * 105) <= margen * 20) return 'IVA 10,5 %'
+    return 'IVA'
+  }
+
+  const momento = (instante: string): string => HORA.format(new Date(instante)).replace(',', '')
+  const importe = (centavos: number | undefined): string => (centavos === undefined ? '—' : formatearPantalla(centavos))
+
+  function resumen(c: Compra): { rotulo: string; valor: string }[] {
+    const cargada = [c.usuarioNombre, c.cargadaEn === undefined ? undefined : momento(c.cargadaEn)].filter((t) => t !== undefined).join(' · ')
+    const filas = [
+      { rotulo: 'Cargada por', valor: cargada || '—' },
+      { rotulo: 'Subtotal', valor: importe(c.subtotalCentavos) },
+      { rotulo: rotuloIva(c), valor: importe(c.ivaCentavos) },
+      { rotulo: 'Percepciones', valor: importe(c.percepcionesCentavos) },
+    ]
+    if (c.descuentoCentavos !== undefined) filas.push({ rotulo: 'Descuento', valor: `−${formatearPantalla(c.descuentoCentavos)}` })
+    return filas
+  }
 
   const proveedor = $derived(compra ? (proveedores.find((p) => p.id === compra?.proveedorId)?.nombre ?? 'Compra') : 'Compra')
 
@@ -216,7 +241,9 @@
 {/if}
 
 {#if compra?.anulada}
-  <Aviso tipo="apagado" titulo="Esta compra está anulada: no suma en los totales." testid="compra-anulada" class="shrink-0 text-texto" />
+  {@const cuando = compra.anuladaEn === undefined ? '' : ` el ${momento(compra.anuladaEn).slice(0, 5)}`}
+  {@const quien = compra.anuladaPor === undefined ? '' : ` por ${compra.anuladaPor}`}
+  <Aviso tipo="apagado" titulo="{cuando || quien ? `Anulada${cuando}${quien}` : 'Esta compra está anulada'}: no suma en los totales." testid="compra-anulada" class="shrink-0 text-texto" />
 {/if}
 
 {#if error}
@@ -347,22 +374,12 @@
           <dt>Fecha</dt>
           <dd class="m-0 font-bold">{c.fecha.split('-').reverse().join('/')}</dd>
         </div>
-        {#if c.cargadaEn}
+        {#each resumen(c) as r (r.rotulo)}
           <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-            <dt>Cargada</dt>
-            <dd class="m-0 font-bold">{HORA.format(new Date(c.cargadaEn)).replace(',', '')}</dd>
+            <dt>{r.rotulo}</dt>
+            <dd class="m-0 text-right font-bold">{r.valor}</dd>
           </div>
-        {/if}
-        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-          <dt>Productos</dt>
-          <dd class="m-0 font-bold">{c.items.length}</dd>
-        </div>
-        {#if pago !== null && c.pago?.estado === 'PENDIENTE' && c.pago.vence !== null}
-          <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5">
-            <dt>Vence</dt>
-            <dd class="m-0 font-bold">{fechaDiaMes(c.pago.vence, hoyAR())}</dd>
-          </div>
-        {/if}
+        {/each}
         <div class="flex min-h-7.5 items-center justify-between gap-2 px-2.5 font-bold">
           <dt>Total</dt>
           <dd class="m-0" data-testid="compra-detalle-total">{formatearPantalla(c.totalCentavos)}</dd>

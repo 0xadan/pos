@@ -10,6 +10,7 @@
   import { cambiarCodigo } from '../../lib/cambiarCodigo'
   import { planificarCodigos, type EntradaCodigo, type OperacionCodigo } from '../../lib/codigosFicha'
   import { centavosAEntrada } from '../../lib/dinero'
+  import { importeVisible } from '../../lib/formProducto'
   import type { ClienteProductos } from '../../lib/productosApi'
 
   interface Props {
@@ -67,7 +68,7 @@
       const p = lista.find((c) => c.unidadesPorPack === 1)
       principal = p?.codigo ?? ''
       origenPrincipal = p ? { codigo: p.codigo, unidades: 1, pack: p.precioPackCentavos } : null
-      packPrincipal = p?.precioPackCentavos == null ? '' : centavosAEntrada(p.precioPackCentavos)
+      packPrincipal = p?.precioPackCentavos == null ? '' : importeVisible(centavosAEntrada(p.precioPackCentavos))
       filas = lista
         .filter((c) => c !== p)
         .map((c) => ({
@@ -75,7 +76,7 @@
           original: { codigo: c.codigo, unidades: c.unidadesPorPack, pack: c.precioPackCentavos },
           codigo: c.codigo,
           unidades: String(c.unidadesPorPack),
-          pack: c.precioPackCentavos === null ? '' : centavosAEntrada(c.precioPackCentavos),
+          pack: c.precioPackCentavos === null ? '' : importeVisible(centavosAEntrada(c.precioPackCentavos)),
         }))
       errores = {}
       errorCarga = null
@@ -224,7 +225,7 @@
       spellcheck="false"
       placeholder={soloLectura ? '' : alta ? 'Escaneá y Enter' : 'Escaneá o escribí'}
     />
-    <input class={CAMPO} value="1" disabled aria-label="Unidades del código principal" />
+    <input class="{CAMPO} disabled:bg-superficie! disabled:text-tinta!" value="1" disabled aria-label="Unidades del código principal" />
     <input bind:value={packPrincipal} disabled={soloLectura || alta} aria-label="Precio pack del código principal" class={CAMPO} type="text" inputmode="decimal" autocomplete="off" />
     {#if errores[0]}<p class="col-span-3 m-0 text-minimo font-semibold text-error" role="alert">✕ {errores[0]}</p>{/if}
   </div>
@@ -256,7 +257,5 @@
       {#if errores[f.clave]}<p class="col-span-3 m-0 text-minimo font-semibold text-error" role="alert">✕ {errores[f.clave]}</p>{/if}
     </div>
   {/each}
-  {#if !soloLectura}
-    <Boton class="self-start" icono="mas" data-testid="agregar-codigo" onclick={() => void agregarRenglon()}>Agregar código o pack</Boton>
-  {/if}
+  <Boton class="self-start" icono="mas" data-testid="agregar-codigo" disabled={soloLectura} onclick={() => void agregarRenglon()}>Agregar código o pack</Boton>
 </div>

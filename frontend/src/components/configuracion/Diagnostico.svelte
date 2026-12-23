@@ -198,11 +198,11 @@
         onfocus={(ev) => ev.currentTarget.select()}
       />
       <dl class="m-0 rounded-bloque border border-linea text-control">
-        <div class="flex min-h-9 items-center justify-between gap-2 border-b border-linea-renglon px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3">
           <dt>Tiempo entre teclas del lector</dt>
           <dd class="num m-0 font-bold">{medida ? `${medida.media} ms` : '—'}</dd>
         </div>
-        <div class="flex min-h-9 items-center justify-between gap-2 px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 px-3">
           <dt>Lo más lento que escribió</dt>
           <dd class="num m-0 font-bold">{medida ? `${medida.max} ms` : '—'}</dd>
         </div>
@@ -236,36 +236,35 @@
       <ul class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Teclas probadas">
         {#each TECLAS as t (t)}
           {@const ok = probadas.includes(t)}
-          <li class="flex h-7.5 min-w-7.5 items-center justify-center rounded-control border px-2 text-control font-bold {ok ? 'border-azul bg-azul-claro' : 'border-borde-control'}">
+          <li class="flex h-7.5 min-w-7.5 items-center justify-center rounded-control border px-1.75 text-control font-bold {ok ? 'border-azul bg-azul-claro' : 'border-borde-control'}">
             {t}{#if ok}<span class="sr-only"> (probada)</span>{/if}
           </li>
         {/each}
       </ul>
       <dl class="m-0 rounded-bloque border border-linea text-control" data-testid="diagnostico-ultima">
-        <div class="flex min-h-9 items-center justify-between gap-2 border-b border-linea-renglon px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3">
           <dt>Última tecla</dt>
           <dd class="m-0 font-bold">{ultima || '—'}</dd>
         </div>
-        <div class="flex min-h-9 items-center justify-between gap-2 px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 px-3">
           <dt>Qué hace en la caja</dt>
           <dd class="m-0 text-right font-bold">{queHace || '—'}</dd>
         </div>
       </dl>
       <p class="m-0 text-detalle text-tinta-suave">Apretá cualquier tecla para ver si llega. Las marcadas ya se probaron.</p>
-      <Boton class="self-start" variante="fantasma" tamano="chico" href="#/prueba-teclas" data-testid="diagnostico-abrir-prueba-teclas">Prueba completa de teclas</Boton>
     </Panel>
 
     <Panel titulo="Prueba con un ticket largo" class="col-span-2 max-[1099px]:col-span-1" testid="diagnostico-ticket">
       <dl class="m-0 rounded-bloque border border-linea text-control">
-        <div class="flex min-h-9 items-center justify-between gap-2 border-b border-linea-renglon px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3">
           <dt>Ticket de prueba</dt>
           <dd class="num m-0 font-bold">{PRODUCTOS} productos</dd>
         </div>
-        <div class="flex min-h-9 items-center justify-between gap-2 border-b border-linea-renglon px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-3">
           <dt>Agregar cada producto</dt>
           <dd class="num m-0 font-bold">{ticket ? `${ticket.media} ms` : '—'}</dd>
         </div>
-        <div class="flex min-h-9 items-center justify-between gap-2 px-3">
+        <div class="flex min-h-7.5 items-center justify-between gap-2 px-3">
           <dt>Lo más lento</dt>
           <dd class="num m-0 font-bold">{ticket ? `${ticket.max} ms` : '—'}</dd>
         </div>
@@ -273,10 +272,7 @@
       {#if ticket}
         <Aviso tipo={ticket.max < 100 ? 'listo' : 'atencion'} titulo={ticket.max < 100 ? 'La caja responde rápido con un ticket largo.' : 'La pantalla tarda con un ticket largo.'} />
       {/if}
-      <div class="flex items-center gap-2">
-        <Boton disabled={probandoTicket} onclick={() => void probarTicket()}>Probar de nuevo</Boton>
-        <Boton variante="fantasma" tamano="chico" href="#/prueba-ram" data-testid="diagnostico-abrir-prueba-ram">Prueba de memoria</Boton>
-      </div>
+      <Boton class="self-start" disabled={probandoTicket} onclick={() => void probarTicket()}>Probar de nuevo</Boton>
       <p class="m-0 text-detalle text-tinta-suave">Arma un ticket de {PRODUCTOS} productos de mentira para ver si la pantalla se pone lenta. No toca las ventas.</p>
       <div class="invisible h-0 overflow-hidden" aria-hidden="true" bind:this={lista}>
         {#each { length: renglones }, i (i)}<div class="flex justify-between"><span>Producto {i + 1}</span><span>$1.000</span></div>{/each}
@@ -290,7 +286,7 @@
       <div class="overflow-hidden rounded-bloque border border-linea">
         <table class="w-full border-collapse text-control" aria-label="Cómo está todo">
           <thead class="bg-azul text-left text-detalle text-white">
-            <tr><th class="h-8 w-40 px-3 font-bold">Qué</th><th class="px-3 font-bold">Cómo está</th></tr>
+            <tr><th class="h-6.5 w-40 px-3 font-bold">Qué</th><th class="px-3 font-bold">Cómo está</th></tr>
           </thead>
           <tbody>
             {#each todo as r (r.que)}

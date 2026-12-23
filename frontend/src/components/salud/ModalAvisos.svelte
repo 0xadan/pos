@@ -4,9 +4,12 @@
   // resuelve quien la monta (teclado/caja.ts). Modo MODAL: el lector se ignora.
   import { onMount } from 'svelte'
   import { textoAviso } from '../../lib/agendaVista'
+  import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
+  import { crearClienteBackups } from '../../lib/backupsApi'
+  import { formatearPantalla } from '../../lib/dinero'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import type { Aviso } from '../../lib/saludApi'
-  import { agruparAvisos } from '../../lib/saludVista'
+  import { agruparAvisos, type AvisoPartido } from '../../lib/saludVista'
   import { operador } from '../../stores/operador.svelte'
   import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
   import { api } from '../../stores/sesion.svelte'
@@ -38,11 +41,56 @@
   ])
   const grupos = $derived(agruparAvisos(todos))
 
+  /** Días desde la última subida a Drive que salió bien; null si no se sabe. */
+  let diasSinSubir = $state<number | null>(null)
+  /** Cómo salió «Probar» la impresora. */
+  let prueba = $state<string | null>(null)
+
+  function ticketRechazado(v: unknown): string {
+    const f = (typeof v === 'object' && v !== null ? v : {}) as { numero_ticket?: unknown; monto_centavos?: unknown }
+    const venta = typeof f.numero_ticket === 'number' && f.numero_ticket > 0 ? `Venta ${f.numero_ticket.toLocaleString('es-AR')} · ` : ''
+    return Number.isSafeInteger(f.monto_centavos) ? `${venta}${formatearPantalla(f.monto_centavos as number)}` : ''
+  }
+
+  /** Título y renglón de cada aviso como la lámina Z-Salud; los que no dibuja quedan como vienen. */
+  function renglon(p: AvisoPartido): { titulo: string; detalle: string } {
+    const { codigo, datos, texto } = p.aviso
+    if (codigo === 'FACTURA_RECHAZADA') {
+      const n = typeof datos.cantidad === 'number' ? datos.cantidad : 1
+      const primera = Array.isArray(datos.facturas) ? ticketRechazado(datos.facturas[0]) : ''
+      return { titulo: n === 1 ? '1 factura rechazada por ARCA.' : `${n} facturas rechazadas por ARCA.`, detalle: primera ? `${primera}.` : '' }
+    }
+    if (codigo === 'IMPRESORA_SIN_RESPUESTA') return { titulo: texto, detalle: prueba ?? 'Revisá el cable y que esté prendida.' }
+    if (codigo === 'TOPE_ANUAL_ALTO') return { titulo: texto, detalle: 'Conviene cobrar con otra cuenta.' }
+    if (codigo === 'BACKUP_NO_SUBIDO') {
+      const n = diasSinSubir
+      return { titulo: n !== null && n >= 2 ? `Hace ${n} días que no se sube la copia a Google Drive.` : texto, detalle: '' }
+    }
+    if (codigo === 'CERTIFICADO_POR_VENCER') return { titulo: texto, detalle: '' }
+    if (codigo === 'DISCO_CASI_LLENO') {
+      const libre = /\(([^)]*?)\s+libre\)/.exec(texto)?.[1]
+      return { titulo: libre ? `El disco está casi lleno: queda el ${libre}.` : 'El disco está casi lleno.', detalle: 'Avisá a quien te instaló el sistema.' }
+    }
+    return p
+  }
+
+  async function probarImpresora(): Promise<void> {
+    prueba = null
+    try {
+      await api.pedir<unknown>('POST', '/api/diagnostico/imprimir')
+      prueba = 'Se mandó la página de prueba.'
+    } catch (e) {
+      prueba = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    }
+  }
+
   function accion(codigo: string): { texto: string; href: string } | null {
+    if (codigo === 'FACTURA_RECHAZADA') return { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' }
     if (codigo === 'PENDIENTE_CAE') return { texto: 'Ir a Facturas', href: '#/facturacion-pendiente' }
     if (codigo.startsWith('PAGO_')) return { texto: 'Ver la agenda', href: '#/compras' }
     if (!esDueno) return null
     if (codigo.startsWith('BACKUP_')) return { texto: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
+    if (codigo === 'TOPE_ANUAL_ALTO') return { texto: 'Ver el tope', href: hrefSeccionConfiguracion('facturacion') }
     if (codigo.startsWith('CERTIFICADO_')) return { texto: 'Ver el certificado', href: hrefSeccionConfiguracion('facturacion') }
     return null
   }
@@ -68,6 +116,17 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
+    if (esDueno && avisos.some((a) => a.codigo === 'BACKUP_NO_SUBIDO')) {
+      void crearClienteBackups(api)
+        .listar()
+        .then((l) => {
+          const subidas = l.map((b) => (b.subida?.subidoEn ? Date.parse(b.subida.subidoEn) : NaN)).filter(Number.isFinite)
+          if (subidas.length > 0) diasSinSubir = Math.floor((Date.now() - Math.max(...subidas)) / 86_400_000)
+        })
+        .catch(() => {
+          // Sin el dato queda la frase del aviso.
+        })
+    }
     return () => {
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -93,6 +152,7 @@
       <h3 class="m-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul" data-testid="avisos-grupo-{g.grupo}">{g.titulo}</h3>
       {#each g.avisos as p (p.aviso.codigo + p.titulo)}
         {@const a = enCierre ? null : accion(p.aviso.codigo)}
+        {@const r = renglon(p)}
         <div
           role={g.grupo === 'resolver' ? 'alert' : 'status'}
           data-testid="linea-aviso"
@@ -102,11 +162,14 @@
         >
           <Icono nombre="atencion" tamano={18} class={g.grupo === 'resolver' ? 'text-error' : 'text-atencion'} />
           <span class="min-w-0 flex-1">
-            <b data-testid="linea-aviso-texto">{p.titulo}</b>
-            {#if p.detalle}<span class="text-tinta-suave">{p.detalle}</span>{/if}
+            <b data-testid="linea-aviso-texto">{r.titulo}</b>
+            {#if r.detalle}<span class="text-tinta-suave">{r.detalle}</span>{/if}
           </span>
           {#if a}
             <Boton tamano="chico" sinFoco onclick={() => ir(a.href)}>{a.texto}</Boton>
+          {/if}
+          {#if p.aviso.codigo === 'IMPRESORA_SIN_RESPUESTA' && esDueno && !enCierre}
+            <Boton tamano="chico" sinFoco data-testid="aviso-probar-impresora" onclick={() => void probarImpresora()}>Probar</Boton>
           {/if}
           {#if p.aviso.codigo === 'RESTAURACION_SIN_PROBAR' && esDueno && !enCierre}
             <Boton tamano="chico" sinFoco data-testid="aviso-ya-lo-probe" onclick={yaLoProbe}>Ya lo probé</Boton>

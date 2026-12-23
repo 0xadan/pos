@@ -9,7 +9,7 @@
   import { hrefGestion } from '../../../lib/gestion'
   import type { FichaProveedor } from '../../../lib/proveedores'
   import type { ClienteReposicion, CuerpoPedido, ItemReposicion, Reposicion } from '../../../lib/reposicionApi'
-  import { borradorPorProveedor, puedeRestar, rangoTexto, restarPack, sumarPack, textoCantidad, textoVacio, validarDias } from '../../../lib/reposicionVista'
+  import { borradorPorProveedor, puedeRestar, restarPack, sumarPack, textoCantidad, textoVacio, validarDias } from '../../../lib/reposicionVista'
   import { irA } from '../../../stores/ruta.svelte'
   import Aviso from '../../base/Aviso.svelte'
   import Boton from '../../base/Boton.svelte'
@@ -208,9 +208,6 @@
 <div class="flex min-h-0 flex-1 flex-col gap-3 text-texto">
   <ComprasTabs activa="reposicion">
     {#snippet acciones()}
-      {#if datos && !errorDias}
-        <span class="text-detalle whitespace-nowrap text-tinta-suave max-xl:hidden" data-testid="reposicion-rango">{rangoTexto(datos.desdeFecha, datos.hastaFecha)}</span>
-      {/if}
       {#if dias === 'otro'}
         <input
           class="h-8.5 w-16 rounded-control border border-borde-control bg-superficie text-center"
@@ -282,8 +279,6 @@
           <section class="flex min-h-64 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" data-testid="reposicion-grupo" data-proveedor={actual.nombre} aria-label="Para pedir a {actual.nombre}">
             <header class="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-linea px-3 py-1">
               <h2 class="m-0 min-w-0 truncate text-panel font-extrabold">{actual.nombre} · {items.length === 1 ? '1 producto' : `${items.length} productos`} para pedir</h2>
-              {#if actual.grupo && !actual.grupo.telefonoValido}<Estado tono="apagado" texto="Sin teléfono" />{/if}
-              {#if borrador !== null}<Estado tono="info" texto="Borrador" />{/if}
               <span class="flex-1"></span>
               {#if actual.grupo}
                 <span class="text-detalle whitespace-nowrap text-tinta-suave" data-testid="reposicion-estimado" title={estimado.parcial ? 'Falta el costo de algún producto' : undefined}>

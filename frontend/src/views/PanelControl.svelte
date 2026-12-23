@@ -29,12 +29,11 @@
   let error = $state(false)
   let cargando = $state(false)
   let cargandoMas = $state(false)
-  // «Ver más» que falló: lo ya cargado se conserva y el error va abajo, con «Reintentar».
+  // Una página siguiente que falló: lo ya cargado se conserva y el error va abajo, con «Reintentar».
   let errorMas = $state(false)
 
-  // El plazo que se está mirando (null: el configurado). El backend todavía no atiende `dias`: si responde otro, se dice.
+  // El plazo que se está mirando (null: el configurado).
   let pedidos = $state<number | null>(null)
-  let pendiente = $state(false)
   const PLAZOS = [15, 30, 60, 90, 180]
   const plazos = $derived(
     [...new Set([...PLAZOS, dias])].filter((d) => d > 0).sort((a, b) => a - b).map((d) => ({ id: d, nombre: `Más de ${d} días` })),
@@ -52,7 +51,6 @@
     try {
       const r = await cliente.obtener(0, FILAS_POR_PEDIDO, undefined, pedidos ?? undefined)
       if (!vigencia.esVigente(token)) return
-      pendiente = pedidos !== null && r.dias !== pedidos
       filas = r.productos
       total = r.total
       dias = r.dias
@@ -86,10 +84,9 @@
     }
   }
 
-  let filtrando = $state(false)
-  // Con un filtro puesto se traen las páginas que falten, de a una.
+  // La tabla va entera (la lámina no tiene «Ver más»): se traen las páginas que falten, de a una.
   $effect(() => {
-    if (filtrando && total !== null && hayMas(filas.length, total) && !cargandoMas && !errorMas) void verMas()
+    if (total !== null && !cargando && hayMas(filas.length, total) && !cargandoMas && !errorMas) void verMas()
   })
 
   // Los precios se piden solo al entrar a su subpestaña (las otras dos no los usan).
@@ -108,7 +105,6 @@
   <section class="flex min-h-0 flex-1 flex-col gap-3" aria-label="Precios sin cambiar">
     <EncabezadoPantalla titulo="Informes" {pestanas} class="-mx-3 -mt-3">
       {#snippet acciones()}
-        {#if pendiente}<span role="status" class="text-control text-tinta-suave" data-testid="precios-pendiente">Todavía no está disponible.</span>{/if}
         {#if total !== null}
           <ListaElegir etiqueta="Sin cambiar hace" value={dias} opciones={plazos} data-testid="cambiar-dias" class="w-42.5" onchange={elegirPlazo} />
         {/if}
@@ -119,7 +115,7 @@
     {:else if total === null}
       <p class="m-0 py-6 text-center text-tinta-suave">Cargando…</p>
     {:else}
-      <TablaPrecios {filas} {total} {dias} {cargandoMas} alCambiar={(id) => irA(`#/productos/${id}`)} alVerMas={() => void verMas()} alFiltrar={() => (filtrando = true)} />
+      <TablaPrecios {filas} {total} {dias} alCambiar={(id) => irA(`#/productos/${id}`)} />
       {#if errorMas}
         <Aviso tipo="error" rol="alert" titulo={TEXTO_ERROR_PRECIOS} testid="control-error-mas" accion={{ texto: 'Reintentar', onclick: () => void verMas(), testid: 'control-reintentar-mas' }} />
       {/if}

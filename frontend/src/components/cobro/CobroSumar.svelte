@@ -13,8 +13,12 @@
     texto?: string
     /** Ocupa todo el ancho (columna de partes). */
     ancho?: boolean
+    /** Enlace chico en lugar del botón punteado. */
+    discreto?: boolean
+    /** El discreto, todavía más bajo (tarjeta a mano). */
+    chico?: boolean
   }
-  const { medios, enviando, fiadoEnabled, onSumar, texto = 'Pagar solo una parte', ancho = false }: Props = $props()
+  const { medios, enviando, fiadoEnabled, onSumar, texto = 'Pagar solo una parte', ancho = false, discreto = false, chico = false }: Props = $props()
   let abierto = $state(false)
   let raiz: HTMLDivElement | undefined = $state()
 
@@ -28,11 +32,11 @@
 {#if medios.length > 0}
   <div class="relative flex shrink-0 flex-col" bind:this={raiz}>
     <Boton
-      variante="punteado"
-      tamano={ancho ? 'codigo' : 'normal'}
-      icono="mas"
+      variante={discreto ? 'fantasma' : 'punteado'}
+      tamano={discreto ? 'chico' : ancho ? 'codigo' : 'normal'}
+      icono={discreto ? undefined : 'mas'}
       sinFoco
-      class={ancho ? 'h-11!' : ''}
+      class={discreto ? `${chico ? 'h-7!' : 'h-9!'} text-detalle! font-semibold!` : ancho ? 'h-11!' : ''}
       aria-expanded={abierto}
       aria-haspopup="true"
       disabled={enviando}
@@ -40,7 +44,7 @@
       data-testid="boton-pagar-una-parte">{texto}</Boton
     >
     {#if abierto}
-      <div class="absolute top-full left-0 z-10 mt-1 flex min-w-60 flex-col gap-1 rounded-bloque border border-borde-control bg-superficie p-1.5" data-testid="menu-sumar-medio">
+      <div class="absolute z-10 flex {discreto ? 'right-0 bottom-full mb-1' : 'top-full left-0 mt-1'} min-w-60 flex-col gap-1 rounded-bloque border border-borde-control bg-superficie p-1.5" data-testid="menu-sumar-medio">
         {#each medios as m (m)}
           <Boton
             tamano="codigo"

@@ -20,7 +20,6 @@
   import Boton from './base/Boton.svelte'
   import EncabezadoPantalla from './base/EncabezadoPantalla.svelte'
   import EstadoVacio from './base/EstadoVacio.svelte'
-  import Menu from './base/Menu.svelte'
   import Panel from './base/Panel.svelte'
   import Pestanas from './base/Pestanas.svelte'
   import Ventana from './base/Ventana.svelte'
@@ -294,8 +293,6 @@
     void cargar()
   })
 
-  const itemsDescarga = $derived(VISTAS.map((v) => ({ id: v.id, texto: v.nombre, testid: `informe-descargar-${v.id}`, onElegir: () => descargar(v.id) })))
-  const itemsImprimir = $derived(VISTAS.map((v) => ({ id: v.id, texto: v.nombre, testid: `informe-imprimir-${v.id}`, onElegir: () => void imprimir(v.id) })))
 </script>
 
 {#snippet barrasHorizontales(filas: FilaBarra[], ancho: string)}
@@ -330,8 +327,8 @@
         <div class="flex items-center gap-2" data-testid="informe-barra-filtros">
           <SelectorPeriodo id="informe" bind:desde bind:hasta {hoy} onCambio={() => void cargar()} />
           <!-- La lámina no dibuja la flecha; el menú elige cuál de las cuatro vistas baja. -->
-          <Menu texto="Descargar planilla" tamano="encabezado" alinear="derecha" items={itemsDescarga} deshabilitado={periodo === null} testid="informe-descargar" class="[&>button>svg]:hidden" />
-          <Menu texto={imprimiendo ? 'Imprimiendo…' : 'Imprimir'} icono="impresora" tamano="encabezado" alinear="derecha" items={itemsImprimir} deshabilitado={periodo === null || imprimiendo} testid="informe-imprimir" />
+          <Boton tamano="encabezado" disabled={periodo === null} data-testid="informe-descargar" onclick={() => descargar()}>Descargar planilla</Boton>
+          <Boton icono="impresora" tamano="encabezado" disabled={periodo === null || imprimiendo} data-testid="informe-imprimir" onclick={() => void imprimir()}>{imprimiendo ? 'Imprimiendo…' : 'Imprimir'}</Boton>
         </div>
       {/snippet}
     </EncabezadoPantalla>
@@ -373,9 +370,10 @@
         >
           {#each barras as b (b.fecha)}
             <div class="flex min-w-6 flex-1 flex-col items-center justify-end gap-0.75" data-testid="informe-barra-dia" data-mejor={b.mejor ? 'si' : undefined}>
-              <span class="text-minimo font-bold whitespace-nowrap">{b.paso === 0 ? '' : b.cifra}</span>
               <div class="flex h-35 w-full items-end justify-center">
-                <div class="w-full max-w-11.5 rounded-t-[0.1875rem] {b.paso === 0 ? 'h-0.75' : ALTOS_BARRA[b.paso]} {b.destacada ? 'bg-azul' : 'bg-[#A9BBD6]'}"></div>
+                <div class="relative w-full max-w-11.5 rounded-t-[0.1875rem] {b.paso === 0 ? 'h-0.75' : ALTOS_BARRA[b.paso]} {b.destacada ? 'bg-azul' : 'bg-[#A9BBD6]'}">
+                  <span class="absolute bottom-full left-1/2 -translate-x-1/2 pb-0.75 text-minimo font-bold whitespace-nowrap">{b.paso === 0 ? '' : b.cifra}</span>
+                </div>
               </div>
               <span class="text-minimo whitespace-nowrap text-tinta-suave">{b.rotulo}</span>
             </div>

@@ -2,7 +2,7 @@
   // Deudores (L-Deudores; RF-71, RF-86, CP-62): quién debe y hace cuánto, con tramos, totales y el envío del saldo por
   // WhatsApp a los marcados. Los importes los trae el backend en centavos; acá solo se suman para la fila de totales.
   import { onMount } from 'svelte'
-  import type { Cliente, ClienteClientesApi, Deudor } from '../../lib/clientesApi'
+  import type { Cliente, ClienteClientesApi, Deudor, FiltroDeudores } from '../../lib/clientesApi'
   import { celdaTramo, estadoDeudor, filtrarDeudores, textoVacioDeudores, totalesDeudores } from '../../lib/clientesVista'
   import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
@@ -20,14 +20,12 @@
   import ModalEnviarSaldo from './ModalEnviarSaldo.svelte'
   import { mensajeError } from './errores'
 
-  let { clientesApi, comercio }: { clientesApi: ClienteClientesApi; comercio: string } = $props()
+  let { clientesApi, comercio, filtro = $bindable('todos') }: { clientesApi: ClienteClientesApi; comercio: string; filtro?: FiltroDeudores } = $props()
 
-  type Filtro = 'todos' | 'vencidos' | 'limite'
   let deudores = $state<Deudor[]>([])
   let cargando = $state(true)
   let error = $state<string | null>(null)
   let texto = $state('')
-  let filtro = $state<Filtro>('todos')
   let elegido = $state<number | null>(null)
   const marcados = new SvelteSet<number>()
   let cola = $state<Cliente[] | null>(null)
@@ -47,8 +45,8 @@
     { id: 't0', titulo: 'Hasta 30 días', ancho: angosto ? 90 : 100, derecha: true },
     { id: 't31', titulo: '31 a 60', ancho: angosto ? 66 : 90, derecha: true },
     { id: 't61', titulo: 'Más de 60', ancho: angosto ? 66 : 90, derecha: true },
-    { id: 'estado', titulo: 'Estado', ancho: angosto ? 174 : 220, tituloOculto: true },
-    { id: 'accion', titulo: 'Acciones', ancho: angosto ? 126 : 150, derecha: true, tituloOculto: true },
+    { id: 'estado', titulo: 'Estado', ancho: angosto ? 160 : 220, tituloOculto: true },
+    { id: 'accion', titulo: 'Acciones', ancho: angosto ? 140 : 157, derecha: true, tituloOculto: true },
   ])
   const conTelefono = (c: Cliente): boolean => normalizarTelefonoAR(c.telefono) !== null
   const plural = (n: number): string => (n === 1 ? '1 cliente' : `${n} clientes`)
@@ -68,11 +66,6 @@
   function marcar(id: number, si: boolean): void {
     if (si) marcados.add(id)
     else marcados.delete(id)
-  }
-
-  function marcarTodas(si: boolean): void {
-    marcados.clear()
-    if (si) for (const c of filas) marcados.add(c.id)
   }
 
   /** El primer toque elige el renglón (aparece «Enviar el saldo»); el segundo (o Enter) abre la cuenta. */
@@ -126,7 +119,7 @@
     etiqueta="Deudores"
     testid="tabla-deudores"
     testidFila={() => 'deudor-fila'}
-    class="shrink"
+    class="shrink [&_tbody_tr]:h-10 [&_thead_tr]:h-6.5"
     {columnas}
     {filas}
     clave={(c: Cliente) => c.id}
@@ -134,7 +127,6 @@
     onElegir={elegir}
     seleccion={marcados}
     onSeleccionar={marcar}
-    onSeleccionarTodas={marcarTodas}
     nombreFila={(c) => c.nombre}
   >
     {#snippet celda(c: Cliente, col: ColumnaTabla)}
@@ -157,6 +149,7 @@
       {:else if elegido === c.id}
         <Boton
           tamano="chico"
+          class="mr-7 max-[1279px]:mr-0"
           data-testid="enviar-saldo-fila"
           onclick={(ev) => {
             ev.stopPropagation()

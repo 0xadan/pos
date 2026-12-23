@@ -1,7 +1,7 @@
 // Ayudantes de las specs de Consultar ventas y Devolución como el lienzo (T-DIS-04 carril D). Archivo del carril:
 // al integrar, se pueden mudar a e2e/ayudas.ts (que los carriles solo leen).
 import { expect, type Locator, type Page } from '@playwright/test'
-import { PIN_E2E, TITULO_VENTAS, ingresarPin } from './ayudas'
+import { PIN_E2E, TITULO_VENTAS, LABEL_PIN } from './ayudas'
 
 /** El modal Consultar ventas. */
 export function modalVentas(page: Page): Locator {
@@ -54,8 +54,8 @@ export async function elegirMotivo(dev: Locator, motivo: 'Vencido o en mal estad
   if (motivo === 'Otro') await dev.getByLabel('Otro motivo').fill(texto)
 }
 
-/** «Devolver $X» o «Anular la venta» y el PIN en la ventanita. Con el PIN correcto vuelve a Consultar ventas. */
+/** El PIN en la misma ventana y «Devolver $X» o «Anular la venta». Con el PIN correcto vuelve a Consultar ventas. */
 export async function confirmarDevolucion(page: Page, dev: Locator, pin = PIN_E2E): Promise<void> {
+  await dev.getByLabel(LABEL_PIN).fill(pin)
   await dev.getByTestId('btn-confirmar-devolucion').click()
-  await ingresarPin(page, pin)
 }

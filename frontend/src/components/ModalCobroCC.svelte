@@ -1,24 +1,27 @@
 <script lang="ts">
   // Modal de cobro de cuenta corriente (Alt+W; RF-21, RF-44, RN-15, RN-22, CP-29). Modo MODAL (el lector se
   // ignora). Enter confirma el cobro (o elige el primero del buscador), Esc / Alt+V cierran. Plan T-PC1-15.
-  // Diseño L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado. Los medios digitales se anotan a mano (RF-77):
-  // no hay espera ni consulta a Mercado Pago, ni comprobante impreso; el cobro nunca supera la deuda.
+  // Diseño L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado. La transferencia a una cuenta de Mercado Pago
+  // se espera sola (T-NUE-45); QR y Tarjeta se anotan a mano (RF-77). «Qué se paga» sale de cobro-previa; el efectivo se
+  // factura solo si se pide, y lo que se paga de más queda a favor (ADR 0096, 0097).
   // T-DIS-12 (propuesta 0058): es el único modal de cobro de cuenta. La ficha del cliente (Gestión) lo abre con el cliente
   // fijo (`clienteFijo`: sin «Cambiar») y le pone las teclas y la ventanita del PIN (components/clientes/ModalCobroCuenta).
   import { parsearCuotas } from '../lib/tramosCobro'
   import { onMount } from 'svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type ResultadoCobroCC } from '../lib/clientesApi'
+  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
   import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, type CondicionIvaOpcion } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
-  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, lineaSaldoCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
+  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
+  import { textoDocumento } from '../lib/clientesVista'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { esEstadoPanelCC, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
   import { crearFlujoCobroCC, mensajeErrorCC } from '../stores/flujoCobroCC.svelte'
+  import { crearEsperaCC } from '../stores/esperaCC.svelte'
   import { operador } from '../stores/operador.svelte'
   import { irA } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
@@ -27,12 +30,15 @@
   import Aviso from './base/Aviso.svelte'
   import Boton from './base/Boton.svelte'
   import Campo from './base/Campo.svelte'
+  import Casilla from './base/Casilla.svelte'
   import FilaBotones from './base/FilaBotones.svelte'
   import ListaElegir from './base/ListaElegir.svelte'
   import Ventana from './base/Ventana.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
   import PanelCobroCC from './cobrocc/PanelCobroCC.svelte'
   import PiePanelCobroCC from './cobrocc/PiePanelCobroCC.svelte'
+  import EsperaTransferenciaCC from './cobrocc/EsperaTransferenciaCC.svelte'
+  import TablaQueSePaga from './cobrocc/TablaQueSePaga.svelte'
 
   let {
     clientePreseleccionadoId = null,
@@ -65,8 +71,26 @@
     pedirPin: (p) => ventanaPin.pedir(p),
     exigePin: (m) => m !== 'EFECTIVO' && operador.estado.rol === 'CAJERO',
   })
+  const transferencia = crearEsperaCC(clientesApi, async (id, res, e) => {
+    await flujo.registradoPorEspera(
+      id,
+      { montoCentavos: e.montoCentavos, efectivoRecibidoCentavos: null, nota: null, medio: 'TRANSFERENCIA', cuentaCobroId: e.cuentaCobroId, marcaTarjeta: null, cuotas: null, lote: null, cupon: null, receptor: null, imprimir },
+      deudores.find((d) => d.cliente.id === id)?.cliente.nombre ?? res.cliente.nombre,
+      res,
+    )
+  })
   /** Mientras se envía, todo apagado (la ✕ y Esc también). */
-  const enviando = $derived(flujo.cobrando)
+  const enviando = $derived(flujo.cobrando || transferencia.enviando)
+
+  let imprimir = $state(true)
+  let facturar = $state(false)
+  let cuitFactura = $state('')
+  let pedirCuit = $state(false)
+  let notaVisible = $state(false)
+  let aMano = $state(false)
+  let previa = $state.raw<PreviaCobroCC | null>(null)
+  let imprimiendo = $state(false)
+  let enLinea = $state(navigator.onLine)
 
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoRecibido: HTMLInputElement | undefined = $state()
@@ -106,17 +130,24 @@
   let condicionesPedidas = false
   const consultor = crearConsultorAptitudCC(clientesApi)
   const estadoReceptor = $derived(estadoReceptorCC({ medio, aptitud, faltaReceptor }))
+  const receptorEfectivo = $derived(medio === 'EFECTIVO' && facturar)
   const receptorEnvio = $derived(
-    receptorAEnviarCC(estadoReceptor, { docTipo, docNro, condicionIva: Number(condicionIva) || 5 }),
+    receptorAEnviarCC(receptorEfectivo ? { visible: true, obligatorio: faltaReceptor || previa?.exigeReceptor === true } : estadoReceptor, { docTipo, docNro, condicionIva: Number(condicionIva) || 5 }),
   )
   const cuentasDelMedio = $derived(medio === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, medio))
+  // La lámina muestra los cuatro medios: sin cuenta cargada, apagado.
   const mediosVisibles = $derived(
-    MEDIOS.filter((m) => m.id === 'EFECTIVO' || cuentasParaMedio(cuentas, m.id).length > 0),
+    MEDIOS.map((m) => ({ ...m, deshabilitado: m.id !== 'EFECTIVO' && cuentasParaMedio(cuentas, m.id).length === 0 })),
   )
+  const cuentaElegida = $derived(cuentasDelMedio.find((c) => String(c.id) === cuentaIdStr) ?? null)
+  const esperaSola = $derived(medio === 'TRANSFERENCIA' && !aMano && !transferencia.sinAuto && enLinea && cuentaElegida?.tieneToken === true)
+  /** CUIT con los que se puede facturar el efectivo: los de las cuentas cargadas. */
+  const cuits = $derived([...new Map(cuentas.map((c) => [c.cuit, c])).values()])
 
   function elegirMedio(m: MedioCC): void {
     medio = m
     error = null
+    aMano = false
     faltaReceptor = false
     const lista = m === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, m)
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
@@ -127,9 +158,6 @@
   const deudoresFiltrados = $derived(filtrarDeudoresCC(deudores, textoBuscar))
   const montoCentavos = $derived(centavosDeEntradaCC(entradaMonto))
   const recibidoCentavos = $derived(centavosDeEntradaCC(entradaRecibido))
-  const lineaSaldo = $derived(
-    deudorSeleccionado === null ? null : lineaSaldoCC(deudorSeleccionado.cliente.saldoCentavos, montoCentavos),
-  )
   const totalTexto = $derived(montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0')
 
   const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
@@ -217,6 +245,11 @@
     error = null
     faltaReceptor = false
     const d = deudores.find((x) => String(x.cliente.id) === idStr)
+    facturar = false
+    pedirCuit = false
+    cuitFactura = ''
+    aMano = false
+    if (d) void transferencia.reanudar(d.cliente.id)
     if (d) entradaMonto = entradaDeCentavosCC(d.cliente.saldoCentavos)
     const pre = precargarReceptorCC(d?.cliente.docNro ?? null)
     docTipo = pre?.docTipo ?? 96
@@ -281,9 +314,31 @@
     })
   })
 
+  // «Qué se paga» (T-NUE-41): se pide al cambiar cliente, medio, monto o factura; las respuestas viejas se descartan.
+  let pedidoPrevia = 0
+  $effect(() => {
+    const id = deudorSeleccionado?.cliente.id ?? 0
+    const monto = montoCentavos ?? 0
+    const m = medio
+    const conFactura = m === 'EFECTIVO' && facturar
+    const mia = ++pedidoPrevia
+    if (id === 0 || monto <= 0) {
+      previa = null
+      return
+    }
+    void clientesApi
+      .previaCobroCC(id, monto, m, conFactura)
+      .then((p) => {
+        if (mia === pedidoPrevia) previa = p
+      })
+      .catch(() => {
+        if (mia === pedidoPrevia) previa = null
+      })
+  })
+
   // Condiciones frente al IVA: una sola vez, al mostrarse el bloque; sin ellas queda Consumidor Final.
   $effect(() => {
-    if (!estadoReceptor.visible || condicionesPedidas) return
+    if (!bloqueReceptor.visible || condicionesPedidas) return
     condicionesPedidas = true
     api
       .pedir<{ condiciones: CondicionIvaOpcion[] | null }>('GET', '/api/fiscal/condiciones-iva')
@@ -306,7 +361,11 @@
     if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
       faltaReceptor = true
       error = 'Pedí DNI, CUIT o CUIL del cliente.'
+    } else if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && facturar) {
+      faltaReceptor = true
+      error = 'Pedí DNI, CUIT o CUIL del cliente.'
     } else {
+      if (e instanceof ErrorApi && e.codigo === 'cuit_factura_requerido') pedirCuit = true
       error = m
     }
     flujo.limpiarMensaje()
@@ -323,7 +382,14 @@
       : flujo.primerClienteConPendiente()
     if (pendienteDe !== null) void flujo.revisar(pendienteDe)
     void cargarDeudores().then(() => campoMonto?.focus())
+    void clientesApi
+      .obtenerFeatures()
+      .then((f) => {
+        if (f.impresionModo === 'nunca') imprimir = false
+      })
+      .catch(() => {})
     return () => {
+      transferencia.detener()
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -343,7 +409,18 @@
   const hecho = $derived(flujo.estado === 'registrado' || flujo.estado === 'yaRegistrado')
   const titulo = $derived(hecho ? 'Cobro registrado' : nombreCliente ? `Cobrar a ${nombreCliente}` : 'Cobrar deuda')
   const formulario = $derived(!enPanel && !cargando && deudores.length > 0)
-  const facturableCentavos = $derived(aptitud?.facturableCentavos ?? null)
+  const facturableCentavos = $derived(medio === 'EFECTIVO' ? (facturar ? (previa?.facturableCentavos ?? null) : 0) : (previa?.facturableCentavos ?? aptitud?.facturableCentavos ?? null))
+  const bloqueReceptor = $derived(receptorEfectivo ? { visible: faltaReceptor || previa?.exigeReceptor === true, obligatorio: true } : estadoReceptor)
+  // El backend guarda el receptor solo si la factura lo exige o no hay tope (ADR 0041); si no, sale a Consumidor Final.
+  const nombreFactura = $derived.by(() => {
+    const exige = previa?.exigeReceptor ?? aptitud?.exigeReceptor ?? false
+    const tope = previa?.topeCentavos ?? aptitud?.topeCentavos ?? null
+    const r = receptorEnvio.receptor
+    if (r === undefined || deudorSeleccionado === null || !(exige || tope === 0)) return 'Consumidor Final'
+    return `${deudorSeleccionado.cliente.nombre} (${textoDocumento(r.docNro)})`
+  })
+  const esperando = $derived(formulario && !buscando && transferencia.espera !== null)
+  const cuentaEspera = $derived(cuentas.find((c) => c.id === transferencia.espera?.cuentaCobroId) ?? null)
 
   function pagarTodo(): void {
     if (deudorSeleccionado === null) return
@@ -355,7 +432,42 @@
   /** «Mercado Pago · Local · CUIT 27-18456789-3». */
   const nombreCuenta = (c: CuentaCobro): string => `${c.nombre} · CUIT ${c.cuit.replace(/^(\d{2})(\d{8})(\d)$/, '$1-$2-$3')}`
 
+  async function reimprimir(): Promise<void> {
+    const r = flujo.resultado
+    if (r === null || imprimiendo) return
+    imprimiendo = true
+    try {
+      await clientesApi.imprimirPago(r.cliente.id, r.pago.id)
+      facturaError = null
+    } catch (e) {
+      audio.error()
+      facturaError = mensajeErrorCC(e)
+    } finally {
+      imprimiendo = false
+    }
+  }
+
+  // La factura en trámite se vuelve a consultar hasta que ARCA responda.
+  let detalle = $state.raw<ResultadoCobroCC | null>(null)
+  let facturaError = $state<string | null>(null)
+  const resultadoVisto = $derived(flujo.resultado !== null && detalle !== null && detalle.pago.id === flujo.resultado.pago.id ? { ...flujo.resultado, factura: detalle.factura } : flujo.resultado)
+  $effect(() => {
+    const r = flujo.resultado
+    if (r === null || resultadoVisto?.factura?.estado !== 'en_tramite') return
+    const t = setTimeout(() => {
+      void clientesApi
+        .detallePago(r.cliente.id, r.pago.id)
+        .then((d) => (detalle = d))
+        .catch(() => {})
+    }, 2000)
+    return () => clearTimeout(t)
+  })
+
   export async function confirmar(): Promise<void> {
+    if (transferencia.espera !== null && flujo.estado === 'formulario') {
+      await transferencia.confirmar()
+      return
+    }
     switch (flujo.estado) {
       case 'registrado':
       case 'yaRegistrado':
@@ -391,11 +503,6 @@
       error = 'Ingresá un monto mayor a $0.'
       return
     }
-    if (montoCentavos > deudorSeleccionado.cliente.saldoCentavos) {
-      audio.error()
-      error = 'El monto a cobrar no puede superar la deuda actual.'
-      return
-    }
     const conRecibido = medio === 'EFECTIVO' && entradaRecibido !== ''
     if (medio !== 'EFECTIVO' && cuentaIdStr === '') {
       audio.error()
@@ -428,6 +535,21 @@
     }
 
     error = null
+    const aFavor = montoCentavos > deudorSeleccionado.cliente.saldoCentavos
+    if (esperaSola) {
+      await transferencia.iniciar(deudorSeleccionado.cliente.id, {
+        montoCentavos,
+        cuentaCobroId: Number(cuentaIdStr),
+        nota: textoNota.trim() === '' ? null : textoNota.trim(),
+        ...(receptorEnvio.receptor ? { receptor: receptorEnvio.receptor } : {}),
+        aFavor,
+        imprimir,
+      })
+      if (transferencia.error !== null) audio.error()
+      return
+    }
+    // Sin nada para facturar no se pide la factura (409 `nada_para_facturar`).
+    const conFactura = medio === 'EFECTIVO' && facturar && previa?.facturableCentavos !== 0
     const pedido: PedidoGuardado = {
       montoCentavos,
       efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,
@@ -439,6 +561,9 @@
       lote: medio === 'TARJETA' ? textoLote.trim() : null,
       cupon: medio === 'TARJETA' ? textoCupon.trim() : null,
       receptor: receptorEnvio.receptor ?? null,
+      ...(conFactura ? { facturar: true, ...(cuitFactura !== '' ? { cuitFactura } : {}) } : {}),
+      ...(imprimir ? { imprimir: true } : {}),
+      ...(aFavor ? { aFavor: true } : {}),
     }
     const nombreMedioCobro = MEDIOS.find((m) => m.id === medio)?.nombre ?? medio
     const cuentaNombre = medio === 'EFECTIVO' ? undefined : cuentasDelMedio.find((c) => String(c.id) === cuentaIdStr)?.nombre
@@ -484,9 +609,10 @@
       nombre={flujo.pendiente.nombre}
       montoCentavos={flujo.pendiente.pedido.montoCentavos}
       nombreMedio={flujo.pendiente.nombreMedio}
-      resultado={flujo.resultado}
-      aviso={flujo.avisoCaja}
-      {facturableCentavos}
+      resultado={resultadoVisto}
+      aviso={facturaError ?? flujo.avisoCaja}
+      facturableCentavos={flujo.resultado?.pago.medio === 'EFECTIVO' ? null : facturableCentavos}
+      imprimio={flujo.pendiente.pedido.imprimir === true}
     />
   {:else if cargando}
     <p class="m-0 text-control text-tinta-suave">Cargando clientes con deuda…</p>
@@ -496,6 +622,22 @@
     <p class="m-0 text-control text-tinta-suave">No hay clientes con saldo pendiente.</p>
     {#if error}
       <Aviso tipo="error" rol="alert" titulo={error} />
+    {/if}
+  {:else if esperando && transferencia.espera !== null}
+    <EsperaTransferenciaCC
+      espera={transferencia.espera}
+      elegida={transferencia.elegida}
+      destino={cuentaEspera?.alias ?? cuentaEspera?.cvu ?? ''}
+      enviando={transferencia.enviando}
+      onElegir={(id) => transferencia.elegir(id)}
+      onRevisar={() => void transferencia.revisar()}
+      onAMano={() => {
+        aMano = true
+        transferencia.dejar()
+      }}
+    />
+    {#if transferencia.error}
+      <Aviso tipo="error" rol="alert" titulo={transferencia.error} />
     {/if}
   {:else if buscando}
     <BuscadorClienteCC
@@ -534,7 +676,7 @@
             deshabilitado={enviando}
             estirar
             sinFoco
-            class="[&>button]:h-8"
+            class="[&>button]:h-8 [&>button]:flex-auto"
           />
         </div>
         {#if medio === 'EFECTIVO'}
@@ -553,7 +695,27 @@
             />
             <div class="flex h-8.5 flex-1 items-center gap-1 text-texto font-bold">Vuelto <span data-testid="cobro-cc-vuelto">{vueltoTexto}</span></div>
           </div>
-          <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura." testid="cc-factura" />
+          {#if facturar && facturableCentavos !== null && facturableCentavos > 0}
+            <Aviso tipo="listo" titulo="Se factura:" texto="Factura C por {formatearPantalla(facturableCentavos)} a nombre de {nombreFactura}." testid="cc-factura" />
+          {:else if facturar && facturableCentavos === 0}
+            <Aviso tipo="info" titulo="Sin factura." texto="Ese pago no tiene nada para facturar." testid="cc-factura" />
+          {:else}
+            <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura salvo que lo pida." testid="cc-factura" />
+          {/if}
+          <Casilla bind:checked={facturar} texto="Hacer factura por este pago" disabled={enviando} data-testid="cc-facturar" onchange={() => { error = null; faltaReceptor = false }} />
+          {#if facturar && pedirCuit}
+            <ListaElegir
+              rotulo="CUIT que factura"
+              value={cuitFactura}
+              opciones={[{ id: '', nombre: 'Elegí el CUIT' }, ...cuits.map((c) => ({ id: c.cuit, nombre: nombreCuenta(c) }))]}
+              disabled={enviando}
+              data-testid="cc-cuit-factura"
+              onchange={(v) => {
+                cuitFactura = v
+                error = null
+              }}
+            />
+          {/if}
         {:else}
           <ListaElegir
             rotulo="Cuenta que recibe"
@@ -566,9 +728,7 @@
               error = null
             }}
           />
-          {#if medio !== 'TARJETA'}
-            <p class="m-0 text-detalle text-tinta-suave">Se anota a mano, sin consultar a Mercado Pago.</p>
-          {:else}
+          {#if medio === 'TARJETA'}
             <div class="grid grid-cols-4 gap-2">
               <Campo id="cc-marca" rotulo="Marca" disabled={enviando} value={textoMarca} oninput={(ev) => { textoMarca = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
               <Campo id="cc-cuotas" rotulo="Cuotas" inputmode="numeric" disabled={enviando} value={textoCuotas} oninput={(ev) => { textoCuotas = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
@@ -576,91 +736,73 @@
               <Campo id="cc-cupon" rotulo="Cupón" inputmode="numeric" disabled={enviando} value={textoCupon} oninput={(ev) => { textoCupon = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
             </div>
           {/if}
-          {#if estadoReceptor.visible}
-            <fieldset class="m-0 flex min-w-0 flex-col gap-2.5 rounded-control border border-linea bg-fondo p-3" data-testid="bloque-receptor">
-              <legend class="px-1 text-detalle font-bold text-azul">Datos del cliente para la factura{estadoReceptor.obligatorio ? ' (obligatorio)' : ' (opcional)'}</legend>
-              <FilaBotones
-                etiqueta="Tipo de documento"
-                testid="receptor-doc-tipo"
-                opciones={OPCIONES_DOC}
-                elegido={String(docTipo)}
-                onElegir={(t) => {
-                  docTipo = Number(t) as 80 | 86 | 96
-                  error = null
-                }}
-                deshabilitado={enviando}
-                estirar
-                sinFoco
-                class="[&>button]:h-8"
-              />
-              <div class="flex items-start gap-2">
-                <Campo
-                  rotulo="Número"
-                  class="min-w-0 flex-1"
-                  data-texto-libre="true"
-                  inputmode="numeric"
-                  aria-label="Número de documento"
-                  disabled={enviando}
-                  value={docNro}
-                  oninput={(ev) => {
-                    docNro = (ev.currentTarget as HTMLInputElement).value
-                    alEscribirTexto(ev)
-                  }}
-                />
-                <ListaElegir
-                  rotulo="Condición frente al IVA"
-                  class="min-w-0 flex-1"
-                  value={condicionIva}
-                  opciones={(condiciones.length > 0 ? condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]).map((c) => ({ id: String(c.id), nombre: c.descripcion }))}
-                  disabled={enviando}
-                  data-testid="receptor-condicion"
-                  onchange={(c) => {
-                    condicionIva = c
-                    error = null
-                  }}
-                />
-              </div>
-              {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
-                <p class="m-0 text-detalle font-semibold text-error" role="alert">{receptorEnvio.bloqueo}</p>
-              {:else if estadoReceptor.obligatorio && docNro.trim() === '' && !faltaReceptor}
-                <p class="m-0 text-detalle text-tinta-suave">Pedí DNI, CUIT o CUIL del cliente.</p>
-              {/if}
-            </fieldset>
-          {/if}
           {#if facturableCentavos !== null}
             {#if facturableCentavos > 0}
-              <Aviso tipo="listo" titulo="Se factura sola:" texto="Factura C por {formatearPantalla(facturableCentavos)} a nombre de {receptorEnvio.receptor || docNro.trim() !== '' ? deudorSeleccionado.cliente.nombre : 'Consumidor Final'}." testid="cc-factura" />
+              <Aviso tipo="listo" titulo="Se factura sola:" texto="Factura C por {formatearPantalla(facturableCentavos)} a nombre de {nombreFactura}." testid="cc-factura" />
             {:else}
               <Aviso tipo="info" titulo="Sin factura." texto="Lo que paga ya estaba facturado." testid="cc-factura" />
             {/if}
           {/if}
         {/if}
-        {#if error}
-          <Aviso tipo="error" rol="alert" titulo={error} />
+          {#if bloqueReceptor.visible}
+          <fieldset class="m-0 flex min-w-0 flex-col gap-2.5 rounded-control border border-linea bg-fondo p-3" data-testid="bloque-receptor">
+            <legend class="px-1 text-detalle font-bold text-azul">Datos del cliente para la factura{bloqueReceptor.obligatorio ? ' (obligatorio)' : ' (opcional)'}</legend>
+            <FilaBotones
+              etiqueta="Tipo de documento"
+              testid="receptor-doc-tipo"
+              opciones={OPCIONES_DOC}
+              elegido={String(docTipo)}
+              onElegir={(t) => {
+                docTipo = Number(t) as 80 | 86 | 96
+                error = null
+              }}
+              deshabilitado={enviando}
+              estirar
+              sinFoco
+              class="[&>button]:h-8"
+            />
+            <div class="flex items-start gap-2">
+              <Campo
+                rotulo="Número"
+                class="min-w-0 flex-1"
+                data-texto-libre="true"
+                inputmode="numeric"
+                aria-label="Número de documento"
+                disabled={enviando}
+                value={docNro}
+                oninput={(ev) => {
+                  docNro = (ev.currentTarget as HTMLInputElement).value
+                  alEscribirTexto(ev)
+                }}
+              />
+              <ListaElegir
+                rotulo="Condición frente al IVA"
+                class="min-w-0 flex-1"
+                value={condicionIva}
+                opciones={(condiciones.length > 0 ? condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]).map((c) => ({ id: String(c.id), nombre: c.descripcion }))}
+                disabled={enviando}
+                data-testid="receptor-condicion"
+                onchange={(c) => {
+                  condicionIva = c
+                  error = null
+                }}
+              />
+            </div>
+            {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
+              <p class="m-0 text-detalle font-semibold text-error" role="alert">{receptorEnvio.bloqueo}</p>
+            {:else if bloqueReceptor.obligatorio && docNro.trim() === '' && !faltaReceptor}
+              <p class="m-0 text-detalle text-tinta-suave">Pedí DNI, CUIT o CUIL del cliente.</p>
+            {/if}
+          </fieldset>
+        {/if}
+        {#if error ?? transferencia.error}
+          <Aviso tipo="error" rol="alert" titulo={error ?? transferencia.error ?? ''} />
         {/if}
       </div>
 
-      <section class="flex min-w-0 flex-1 flex-col gap-2" aria-label="Cómo queda la cuenta">
-        <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">Cómo queda la cuenta</h3>
-        <p class="m-0 text-detalle text-tinta-suave">Se paga de lo más viejo a lo más nuevo.</p>
-        <dl class="m-0 rounded-control border border-linea text-control">
-          <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
-            <dt class="flex-1">Debe ahora</dt>
-            <dd class="m-0 font-bold" data-testid="cc-cliente-debe">{formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</dd>
-          </div>
-          <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
-            <dt class="flex-1">Paga</dt>
-            <dd class="m-0 font-bold">{montoCentavos !== null && montoCentavos > 0 ? `−${formatearPantalla(montoCentavos)}` : '—'}</dd>
-          </div>
-          <div class="flex min-h-8 items-center gap-2 px-2.5 font-bold">
-            <dt class="flex-1">Va a deber</dt>
-            <dd class="m-0 text-panel font-black" data-testid="cc-va-a-deber">{montoCentavos !== null && montoCentavos > 0 && montoCentavos <= deudorSeleccionado.cliente.saldoCentavos ? formatearPantalla(deudorSeleccionado.cliente.saldoCentavos - montoCentavos) : '—'}</dd>
-          </div>
-        </dl>
-        {#if lineaSaldo}
-          <p class="m-0 text-detalle font-semibold {lineaSaldo.tipo === 'al_dia' ? 'text-listo' : lineaSaldo.tipo === 'supera' ? 'text-error' : 'text-tinta-suave'}" data-testid="cc-linea-saldo">{lineaSaldo.texto}</p>
-        {/if}
-      </section>
+      <div class="min-w-0 flex-1">
+        <TablaQueSePaga {previa} deudaCentavos={deudorSeleccionado.cliente.saldoCentavos} {montoCentavos} />
+      </div>
     </div>
   {/if}
 
@@ -669,30 +811,43 @@
       <PiePanelCobroCC
         estado={flujo.estado}
         conPin={flujo.reintentaConPin}
-        resultado={flujo.resultado}
+        resultado={resultadoVisto}
         onReintentar={() => void flujo.reintentar()}
         onVerCuenta={verCuenta}
         onCerrar={onCerrar}
+        onReimprimir={() => void reimprimir()}
+        {imprimiendo}
       />
+    {:else if esperando}
+      <Boton variante="peligro" sinFoco disabled={enviando} data-testid="cc-espera-cancelar" onclick={() => void transferencia.cancelar()}>Cancelar el cobro</Boton>
+      <span class="flex-1"></span>
+      <Boton variante="principal" tamano="grande" sinFoco atajo="Enter" data-testid="cc-espera-confirmar" disabled={enviando || transferencia.elegida === null} onclick={() => void transferencia.confirmar()}>Confirmar esta transferencia</Boton>
     {:else}
       {#if formulario && !buscando}
-        <Campo id="cc-nota" rotulo="Nota (opcional)" rotuloOculto placeholder="Nota (opcional)" class="min-w-0 flex-1" disabled={enviando} value={textoNota} oninput={(ev) => { textoNota = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+        <Casilla bind:checked={imprimir} texto="Imprimir el comprobante" disabled={enviando} data-testid="cc-imprimir" />
+        {#if notaVisible}
+          <Campo id="cc-nota" rotulo="Nota (opcional)" rotuloOculto placeholder="Nota (opcional)" class="min-w-0 flex-1" disabled={enviando} value={textoNota} oninput={(ev) => { textoNota = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+        {:else}
+          <Boton variante="fantasma" tamano="chico" sinFoco disabled={enviando} data-testid="cc-agregar-nota" onclick={() => (notaVisible = true)}>Agregar nota</Boton>
+        {/if}
       {/if}
       <span class="flex-1"></span>
       <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
       <Boton
         variante="principal"
         tamano="codigo"
-        icono={conCandado ? 'candado' : 'listo'}
+        icono={conCandado && !esperaSola ? 'candado' : 'listo'}
         sinFoco
         atajo="Enter"
         data-testid="cobro-cc-confirmar"
-        aria-label={enviando ? `Cobrando ${totalTexto}…` : `Cobrar ${totalTexto}${conCandado ? ' · PIN' : ''}`}
+        aria-label={enviando ? `Cobrando ${totalTexto}…` : esperaSola ? 'Esperar transferencia' : `Cobrar ${totalTexto}${conCandado ? ' · PIN' : ''}`}
         disabled={enviando || cargando || deudores.length === 0 || buscando || receptorEnvio.bloqueo !== undefined}
         onclick={() => void confirmar()}
       >
-        {#if enviando}Cobrando…{:else}Cobrar{/if} <span data-testid="cobro-cc-total">{totalTexto}</span>
+        {#if enviando}Cobrando…{:else if esperaSola}Esperar transferencia{:else}<span>Cobrar <span data-testid="cobro-cc-total">{totalTexto}</span></span>{/if}
       </Boton>
     {/if}
   {/snippet}
 </Ventana>
+
+<svelte:window ononline={() => (enLinea = true)} onoffline={() => (enLinea = false)} />

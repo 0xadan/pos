@@ -5,7 +5,7 @@
   // vuelve. El último cierre sale de GET /api/caja/cierres?limite=1 (no exige turno).
   import { onMount } from 'svelte'
   import { crearClienteCaja } from '../lib/cajaApi'
-  import { parsearCentavos } from '../lib/dinero'
+  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { textoDiferenciaLienzo } from '../lib/cierre'
   import { ATAJOS_FONDO, entradaDeCentavos, textoUltimoCierre } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
@@ -42,7 +42,7 @@
   const caja = crearClienteCaja(api)
   let campo: HTMLInputElement | undefined = $state()
   let dialogo: HTMLDivElement | undefined = $state()
-  let ultimoCierre = $state<{ cuando: string; diferencia: string } | null>(null)
+  let ultimoCierre = $state<{ cuando: string; quedo: string; diferencia: string } | null>(null)
 
   // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
@@ -56,7 +56,15 @@
         if (l.length === 0) return
         const frase = textoUltimoCierre(l[0].cierre, new Date())
         // «El último turno cerró ayer a las 21:10.» → «ayer 21:10».
-        if (frase !== null) ultimoCierre = { cuando: frase.replace('El último turno cerró ', '').replace(' a las ', ' ').replace(/\.$/, ''), diferencia: textoDiferenciaLienzo(l[0].diferenciaCentavos) }
+        if (frase === null) return
+        const cuando = frase.replace('El último turno cerró ', '').replace(' a las ', ' ').replace(/\.$/, '')
+        const c = l[0]
+        ultimoCierre = {
+          cuando: c.cerradoPor === undefined ? cuando : `${cuando} · ${c.cerradoPor}`,
+          // Lo contado al cerrar.
+          quedo: c.contadoEfectivoCentavos === undefined ? '—' : formatearPantalla(c.contadoEfectivoCentavos),
+          diferencia: textoDiferenciaLienzo(c.diferenciaCentavos),
+        }
       })
       .catch(() => {
         // Sin el dato no se muestra la línea: abrir el turno no depende de esto.
@@ -151,6 +159,9 @@
     <div class="shrink-0 rounded-control border border-linea text-control" data-testid="fondo-ultimo-cierre">
       <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
         <span class="flex-1">Último cierre</span><b>{ultimoCierre.cuando}</b>
+      </div>
+      <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+        <span class="flex-1">Quedó en el cajón</span><b>{ultimoCierre.quedo}</b>
       </div>
       <div class="flex min-h-7.5 items-center gap-2 px-2.5">
         <span class="flex-1">Diferencia de ese cierre</span><b>{ultimoCierre.diferencia}</b>

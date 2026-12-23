@@ -74,7 +74,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $300')
   await cerrarTurnoZ(z)
   await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
-  await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Nº ${esperado.turno_id} · Faltan $300`)
+  await expect(z.getByTestId('cierre-cerrado-detalle')).toContainText('faltaron $300 en el efectivo')
 
   // Enviar resumen: el texto del backend en el recuadro.
   await z.getByTestId('cierre-enviar-resumen').click()
@@ -121,7 +121,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   const cierres = page.getByRole('dialog', { name: TITULO_REIMPRIMIR_CIERRE })
   await expect(cierres).toBeVisible()
   const primera = cierres.getByTestId('cierre-fila').first()
-  await expect(primera).toContainText(`Nº ${esperado.turno_id}`)
+  await expect(primera).toHaveAttribute('data-turno', String(esperado.turno_id))
   await primera.getByTestId('cierre-enviar-resumen').click()
   await expect(resumen).toBeVisible()
   expect(await textoDe(page)).toBe(texto)
@@ -243,7 +243,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
 
   // Observación 1: la previa del Z del turno nuevo (backend real, sin route) trae la misma línea.
   const zReal = await abrirPreviaZ(page)
-  await expect(zReal.getByTestId('linea-aviso-texto')).toHaveText('El último backup no se pudo crear.')
+  await expect(zReal.getByTestId('linea-aviso-texto')).toContainText('El último backup no se pudo crear y ')
   await expect(zReal.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, zReal)
 
@@ -259,7 +259,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   await expect(lista).not.toContainText('facturas trabadas')
   await tecla(page, 'Escape')
   const z = await abrirPreviaZ(page)
-  await expect(z.getByTestId('linea-aviso-texto')).toHaveText('El último backup no se pudo crear.')
+  await expect(z.getByTestId('linea-aviso-texto')).toContainText('El último backup no se pudo crear y ')
   await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, z)
   await page.unroute('**/api/salud/avisos')

@@ -149,7 +149,7 @@ describe('PiePregunta con adjunto', () => {
   it('con foto: el proveedor, «Quitar la foto» y el nombre del archivo', () => {
     const h = render(PiePregunta, { props: { ...base, adjunto: adjuntoBase } }).body
     expect(texto(h)).toContain('Proveedor:')
-    expect(h).toContain('asistente-adjunto-quitar')
+    expect(h).toMatch(/<option value="quitar"[^>]*>Quitar la foto/)
     expect(texto(h)).toContain('boleta-sur.jpg')
     expect(h).not.toContain('aria-invalid="true"')
   })

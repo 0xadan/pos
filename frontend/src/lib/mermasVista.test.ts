@@ -47,15 +47,15 @@ async function resumen(): Promise<ResumenMermas> {
 const PERIODO = { desde: '2026-12-01', hasta: '2026-12-17' }
 
 describe('mermasVista: textos (RF-51, CP-15)', () => {
-  it('textoCantidad: unidades enteras y kilos con tres decimales', () => {
+  it('textoCantidad: unidades enteras y kilos sin ceros de más', () => {
     expect(textoCantidad(3000, false)).toBe('3 u.')
     expect(textoCantidad(1000, false)).toBe('1 u.')
-    expect(textoCantidad(350, true)).toBe('0,350 kg')
-    expect(textoCantidad(2400, true)).toBe('2,400 kg')
-    expect(textoCantidad(1250, true)).toBe('1,250 kg')
+    expect(textoCantidad(350, true)).toBe('0,35 kg')
+    expect(textoCantidad(2400, true)).toBe('2,4 kg')
+    expect(textoCantidad(1250, true)).toBe('1,25 kg')
     // Gramos redondos: sigue siendo kilos (no «2» ni «1»).
-    expect(textoCantidad(2000, true)).toBe('2,000 kg')
-    expect(textoCantidad(1000, true)).toBe('1,000 kg')
+    expect(textoCantidad(2000, true)).toBe('2 kg')
+    expect(textoCantidad(1000, true)).toBe('1 kg')
   })
 
   it('textoTipo', () => {
@@ -90,7 +90,7 @@ describe('mermasVista: filas (RF-51, CP-15)', () => {
   it('filasBajas: fecha en Buenos Aires, cantidad por unidad o en kg, «Estimado» solo con costo_real=false', async () => {
     const f = filasBajas(await resumen())
     expect(f.map((x) => [x.fecha, x.producto, x.tipo, x.cantidad, x.costo, x.estimado, x.motivo, x.usuario])).toEqual([
-      ['15/12 18:05', 'Jamón cocido', 'Merma', '0,350 kg', '$2.940', true, 'En mal estado', 'Dueño'],
+      ['15/12 18:05', 'Jamón cocido', 'Merma', '0,35 kg', '$2.940', true, 'En mal estado', 'Dueño'],
       ['16/12 09:40', 'Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550', false, 'Vencido', 'Dueño'],
     ])
     expect(f.map((x) => x.clave)).toEqual([2, 1])
@@ -117,7 +117,7 @@ describe('mermasVista: filas (RF-51, CP-15)', () => {
   it('filasPorProducto: en el orden de la API, con tipo, cantidad y costo', async () => {
     const f = filasPorProducto(await resumen())
     expect(f.map((x) => [x.producto, x.tipo, x.cantidad, x.costo])).toEqual([
-      ['Jamón cocido', 'Merma', '0,350 kg', '$2.940'],
+      ['Jamón cocido', 'Merma', '0,35 kg', '$2.940'],
       ['Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550'],
     ])
     expect(f[0].paso).toBe(20)

@@ -65,7 +65,7 @@
   async function cargar(): Promise<void> {
     errorLista = null
     try {
-      const lista = await cliente.listarUsuarios()
+      const lista = [...(await cliente.listarUsuarios())].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
       usuarios = lista
       // De entrada, el primero que puede entrar y no está operando.
       const inicial = lista.find((u) => u.id !== operador.estado.usuarioId && hastaDe(u) === null) ?? lista[0]

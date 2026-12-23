@@ -7,7 +7,8 @@
 //   - Borrador: h2 «<proveedor> · borrador», buscador pedido-buscar, filas pedido-item con «Menos», «Más», «Cantidad» (en
 //     packs si entra justo), «Unidades por pack» en el renglón elegido y «Quitar»; a la derecha «Así le llega» con la vista
 //     previa, «Incluir el último costo», «Copiar el texto» y «Enviar por WhatsApp» o «Marcar como enviado».
-//   - Enviado: [data-testid="pedido-enviado-estado"] = «Enviado el dd/mm hh:mm por <usuario>.», solo lectura.
+//   - Enviado: [data-testid="pedido-enviado-estado"] = «Enviado el dd/mm por WhatsApp a <contacto>. Ya no se puede
+//     cambiar.», solo lectura, con «Copiar el texto» y «Abrir WhatsApp».
 //   - Historial: #/compras/reposicion/pedidos: lista con «Todos · Borradores · Enviados · Recibidos».
 // Datos por API con nombres únicos: el backend se comparte entre specs y la lista de reposición trae todas las ventas.
 import { expect, test, type Page } from '@playwright/test'
@@ -184,7 +185,6 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); e
   await expect(filas.nth(0)).toContainText('24')
   await expect(filas.nth(0)).toContainText('12')
   await expect(filas.nth(1)).toContainText(d.azucar)
-  await expect(page.getByTestId('reposicion-rango')).toContainText(/^Del \d{2}\/\d{2} al \d{2}\/\d{2}$/)
   await expect(page.getByTestId('reposicion-grupo')).toContainText('2 productos')
 
   await page.getByRole('button', { name: 'Armar el pedido' }).click()
@@ -203,28 +203,27 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); e
   await esperarGuardado(page)
 
   const vista = page.getByTestId('enviar-vista-previa')
-  await expect(vista).toContainText(`${d.yerba} x 36`)
-  await expect(vista).toContainText(`${d.azucar} x 12`)
+  await expect(vista).toContainText(`• 3 packs ${d.yerba}`)
+  await expect(vista).toContainText(`• 12 u. ${d.azucar}`)
   expect(await vista.innerText()).not.toContain('$')
 
   await page.getByRole('button', { name: 'Copiar el texto' }).click()
   await expect(page.getByRole('button', { name: 'Copiado' })).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${d.yerba} x 36`)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 3 packs ${d.yerba}`)
 
   const emergente = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   const wa = await emergente
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   const textoWa = decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')
-  expect(textoWa).toContain(`${d.yerba} x 36`)
+  expect(textoWa).toContain(`• 3 packs ${d.yerba}`)
   expect(textoWa).not.toContain('$')
   await wa.close()
 
-  // Cambio 1: la insignia completa, con fecha y usuario de quien envió.
-  const id = await idPedidoDeUrl(page)
-  const enviado = (await (await page.request.get(`/api/pedidos/${id}`)).json()) as { usuario_nombre: string }
-  await expect(page.getByTestId('pedido-enviado-estado')).toContainText(new RegExp(`Enviado el \\d{2}/\\d{2} \\d{2}:\\d{2} por ${enviado.usuario_nombre}\\.`))
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText(`${d.yerba} x 36`)
+  // Cambio 1: la insignia dice cuándo y cómo se mandó; el texto mandado se puede volver a copiar.
+  await expect(page.getByTestId('pedido-enviado-estado')).toContainText(/Enviado el \d{2}\/\d{2} por WhatsApp/)
+  await page.getByTestId('pedido-copiar').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 3 packs ${d.yerba}`)
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/5491112345678\?text=/)
 
   // Cambio 3 (CP-70, «no se puede editar»): ni botones ni campos editables.
@@ -259,7 +258,8 @@ test('HU-14: «Incluir el último costo» muestra el total estimado y el texto y
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$')
   await wa.close()
   await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
-  await expect(page.getByTestId('pedido-costo')).toHaveCount(0)
+  await expect(fila(page, d.yerba).getByTestId('pedido-costo')).toHaveText('$3.300')
+  await expect(page.getByTestId('pedido-total')).toHaveText('$90.600')
 })
 
 // H19 (AUDITORIA-PC-6): tildar «Incluir último costo» y tocar enviar enseguida no puede perder los costos.
@@ -283,7 +283,8 @@ test(`HU-14: enviar a los ${esperaMs} ms de tildar «Incluir el último costo» 
   await wa.waitForURL(/^https:\/\/wa\.me\/5491112345678\?text=/)
   expect(decodeURIComponent(new URL(wa.url()).searchParams.get('text') ?? '')).toContain('$3.300')
   await wa.close()
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText('$3.300')
+  const enviado = (await (await page.request.get(`/api/pedidos/${await idPedidoDeUrl(page)}`)).json()) as { texto_enviado: string }
+  expect(enviado.texto_enviado).toContain('$3.300')
 })
 }
 
@@ -293,22 +294,21 @@ test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve 
   await entrar(page)
   const d = await prepararDatos(page, null)
   await irAReposicion(page, d)
-  await expect(page.getByTestId('reposicion-grupo')).toContainText('Sin teléfono')
   await page.getByRole('button', { name: 'Armar el pedido' }).click()
   await expect(page.getByRole('heading', { name: `${d.proveedor} · borrador`, level: 2 })).toBeVisible()
 
   await expect(page.getByTestId('enviar-sin-telefono')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enviar por WhatsApp' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Copiar el texto' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${d.yerba} x 24`)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.yerba}`)
 
   let ventanas = 0
   page.context().on('page', () => ventanas++)
   await page.getByRole('button', { name: 'Marcar como enviado' }).click()
   await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
-  await expect(page.getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveCount(0)
-  await expect(page.getByTestId('pedido-texto-enviado')).toContainText(`${d.azucar} x 12`)
+  await page.getByTestId('pedido-copiar').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 12 u. ${d.azucar}`)
   expect(ventanas).toBe(0)
 })
 

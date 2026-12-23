@@ -2,19 +2,18 @@
   // «Leer una boleta con IA» (RF-72, RF-41, CU-03; láminas Q-Boleta-subir, Q-Boleta-leyendo y Q-Boleta-revisar). Elegís
   // la foto y el proveedor; «Leer la boleta» la manda a Google (una sola vez: cada lectura cuenta para el tope diario) y
   // la boleta queda en el store, que es dueño del pedido. Al leer pasa a la revisión (`RevisionBoleta`, «Elegir
-  // producto» y «Editar línea») y «Guardar compra» confirma: un solo pedido en vuelo, con la clave de la lectura en
-  // todo reintento, y cada respuesta tiene su aviso. Lo que devuelve la IA es texto (RN-24): nunca HTML.
+  // producto» y «Editar línea»), «Pasar a la compra» abre `CompraDeBoleta` y «Guardar la compra» confirma: un solo
+  // pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su aviso. Lo que devuelve la IA es texto (RN-24): nunca HTML.
   import type { ClienteReposicion } from '../../lib/reposicionApi'
   import { onMount, untrack } from 'svelte'
-  import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
-  import type { ClienteBoleta } from '../../lib/boletaApi'
+  import { abrirEdicion } from '../../lib/boleta'
+  import type { ClienteBoleta, EstadoBoletas, LecturaAnotada } from '../../lib/boletaApi'
   import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
   import type { CamposLinea } from '../../lib/compra'
   import type { ClienteCompras } from '../../lib/comprasApi'
   import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
   import { puedeSumarImpuestos } from '../../lib/formProducto'
   import { impuestosDesdePreferencia, type ImpuestosBoleta } from '../../lib/impuestosBoleta'
-  import { formatearPantalla } from '../../lib/dinero'
   import type { ClienteEAN } from '../../lib/ean'
   import { hrefGestion } from '../../lib/gestion'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
@@ -56,6 +55,7 @@
   import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
   import PanelArchivo from './PanelArchivo.svelte'
   import RevisionBoleta from './RevisionBoleta.svelte'
+  import CompraDeBoleta from './CompraDeBoleta.svelte'
 
   interface Props {
     proveedores: FichaProveedor[]
@@ -84,6 +84,9 @@
   let cargaFoto = 0
   let webcamAbierta = $state(false)
   let usoIA = $state<UsoIA | null>(null)
+  // Última lectura y «esta foto ya la leíste» (T-NUE-36). Si no se puede saber, no se muestra nada.
+  let anotadas = $state<EstadoBoletas | null>(null)
+  let previa = $state<LecturaAnotada | null>(null)
 
   const b = boletaEnCurso
   const clase = $derived(b.error === null ? null : claseErrorLectura(b.error.codigo))
@@ -107,6 +110,36 @@
     return 'error'
   }
 
+  function cargarAnotadas(sha?: string): void {
+    const foto = b.foto
+    void boletaApi.estado?.(sha).then(
+      (e) => {
+        anotadas = e
+        if (b.foto === foto) previa = sha === undefined ? null : e.lecturaPrevia
+      },
+      () => (anotadas = null),
+    )
+  }
+
+  /** La huella de la foto, para preguntar si ya se leyó (sin `crypto.subtle`, no se pregunta). */
+  async function huella(f: Blob): Promise<string | undefined> {
+    try {
+      const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer())
+      return Array.from(new Uint8Array(h), (x) => x.toString(16).padStart(2, '0')).join('')
+    } catch {
+      return undefined
+    }
+  }
+
+  const HORA = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })
+  const DIA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+  /** «hoy 10:12» o «21/12 10:12». */
+  function cuando(instante: string): { dia: string; hora: string } {
+    const d = new Date(instante)
+    return { dia: DIA.format(d) === DIA.format(new Date()) ? 'hoy' : DIA.format(d), hora: HORA.format(d) }
+  }
+  const proveedorDe = (id: number): string => proveedores.find((p) => p.id === id)?.nombre ?? ''
+
   function cargarUso(): void {
     void estadoUsoIA(api).then(
       (u) => (usoIA = u),
@@ -118,6 +151,7 @@
     // El bloqueo de un tope o de una IA apagada dura «hasta salir de la pantalla».
     limpiarErrorDeLectura()
     cargarUso()
+    cargarAnotadas()
   })
 
   // `#/compras/boleta/lectura/<id>` (RF-83): la compra a revisar que dejó el asistente va directo a la revisión.
@@ -154,6 +188,10 @@
     lector.onload = () => {
       if (mia !== cargaFoto || typeof lector.result !== 'string') return
       b.foto = { blob: f, nombre, vista: lector.result }
+      previa = null
+      void huella(f).then((sha) => {
+        if (mia === cargaFoto && sha !== undefined) cargarAnotadas(sha)
+      })
       if (!bloqueado) b.error = null
     }
     lector.onerror = () => {
@@ -248,7 +286,9 @@
     eligiendo = null
     descartarBoleta()
     b.proveedorId = proveedor
+    previa = null
     cargarUso()
+    cargarAnotadas()
   }
 </script>
 
@@ -295,17 +335,7 @@
 
 {#snippet accionesRevision()}
   <Boton tamano="encabezado" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Descartar</Boton>
-  {#if b.estado !== null}
-    <Boton
-      variante="principal"
-      tamano="encabezado"
-      icono="listo"
-      data-testid="guardar-boleta"
-      disabled={b.guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
-      title={bloqueoImpuestos ?? undefined}
-      onclick={() => void confirmarBoleta(boletaApi, undefined, recordar)}>{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</Boton
-    >
-  {/if}
+  <Boton variante="principal" tamano="encabezado" icono="listo" data-testid="pasar-compra" disabled={b.guardando} onclick={() => (b.pasada = true)}>Pasar a la compra</Boton>
 {/snippet}
 
 <input bind:this={entrada} type="file" class="hidden" accept="image/jpeg,image/png" tabindex="-1" aria-label="Foto de la boleta" data-testid="boleta-foto-input" onchange={elegirArchivo} />
@@ -314,38 +344,60 @@
   {#if b.leyendo}
     <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} class="w-115 max-[1279px]:w-72" />
     <Panel titulo="Leer una boleta con IA" class="flex-1">
-      <EsperaLectura titulo="Leyendo la boleta…" texto="Puede tardar hasta un minuto. Podés seguir usando el sistema: queda acá cuando vuelvas." desde={inicioDeLectura()} testid="boleta-leyendo">
+      <EsperaLectura titulo="Leyendo la boleta…" texto="Puede tardar hasta 45 segundos. Podés seguir usando el sistema: queda acá cuando vuelvas." desde={inicioDeLectura()} maximo={45} testid="boleta-leyendo">
         <Boton tamano="encabezado" data-testid="boleta-cancelar-lectura" onclick={cancelarYCargarAMano}>Cancelar y cargar a mano</Boton>
       </EsperaLectura>
     </Panel>
   {:else if b.estado !== null && b.lectura !== null}
-    <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} detalle={b.foto === null ? 'La foto no está en esta pantalla.' : undefined} />
     <div inert={editando !== null || eligiendo !== null || modalAbierto} class="contents">
-      <RevisionBoleta
-        estado={b.estado}
-        {proveedores}
-        {reposicionApi}
-        fallaPedido={b.fallaPedido}
-        descartadas={b.lectura.descartadas}
-        yaCargada={b.lectura.yaCargada}
-        lecturasRestantes={b.lectura.lecturasRestantesHoy}
-        venceEn={b.venceEn}
-        acciones={accionesRevision}
-        avisos={avisoGuardar}
-        alElegir={(i) => (eligiendo = i)}
-        alEditar={abrirEditar}
-        alReintentar={(i) => void reintentarRevision(i, comprasApi)}
-        {puedeSumar}
-        calculo={b.calculo}
-        alAplicarImpuestos={(i) => void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)}
-        bind:bloqueoImpuestos
-        alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
-        alCambiarProveedor={cambioProveedor}
-      />
+      {#if b.pasada}
+        <CompraDeBoleta
+          estado={b.estado}
+          {proveedores}
+          {reposicionApi}
+          fallaPedido={b.fallaPedido}
+          lecturasRestantes={b.lectura.lecturasRestantesHoy}
+          yaCargada={b.lectura.yaCargada}
+          venceEn={b.venceEn}
+          avisos={avisoGuardar}
+          {puedeSumar}
+          calculo={b.calculo}
+          guardando={b.guardando}
+          {guardarBloqueado}
+          alAplicarImpuestos={(i) => void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)}
+          bind:bloqueoImpuestos
+          alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
+          alCambiarProveedor={cambioProveedor}
+          alReintentar={(i) => void reintentarRevision(i, comprasApi)}
+          alEditar={abrirEditar}
+          alVolver={() => (b.pasada = false)}
+          alGuardar={() => void confirmarBoleta(boletaApi, undefined, recordar)}
+        />
+      {:else}
+        <PanelArchivo titulo="La foto" imagen={b.foto?.vista ?? null} nombre={b.foto?.nombre ?? 'Boleta'} detalle={b.foto === null ? 'La foto no está en esta pantalla.' : undefined} />
+        <RevisionBoleta
+          estado={b.estado}
+          {proveedores}
+          descartadas={b.lectura.descartadas}
+          yaCargada={b.lectura.yaCargada}
+          totalLeidoCentavos={b.lectura.totalLeidoCentavos}
+          acciones={accionesRevision}
+          avisos={avisoGuardar}
+          alElegir={(i) => (eligiendo = i)}
+          alEditar={abrirEditar}
+          alReintentar={(i) => void reintentarRevision(i, comprasApi)}
+          alCambiarProveedor={cambioProveedor}
+        />
+      {/if}
     </div>
   {:else}
     <Panel titulo="Leer una boleta con IA" class="flex-1">
       {#if b.error !== null || previo !== null}{@render avisoLectura()}{/if}
+      {#if previa !== null && previo === null}
+        {@const c = cuando(previa.leidaEn)}
+        {@const id = previa.lecturaId}
+        <Aviso tipo="atencion" titulo="Esta foto ya la leíste {c.dia === 'hoy' ? 'hoy' : `el ${c.dia}`} a las {c.hora}." testid="boleta-ya-leida" accion={{ texto: 'Abrir esa lectura', testid: 'boleta-abrir-lectura', href: hrefGestion('compras', 'boleta', 'lectura', id) }} class="shrink-0" />
+      {/if}
       {#if (previo !== null || clase?.bloquea === true) && b.foto === null}
         <div class="flex min-h-0 flex-1 items-center justify-center text-center text-control text-tinta-suave">Mientras tanto podés cargar la compra a mano.</div>
       {:else if b.foto === null}
@@ -397,6 +449,13 @@
           <div class="flex h-7.5 items-center justify-between gap-2 px-2.5" data-testid="boleta-lecturas-hoy">
             <span>Lecturas de hoy</span><b>{usoIA.boletas.usadas} de {usoIA.boletas.tope}</b>
           </div>
+          {#if anotadas?.ultima}
+            {@const u = anotadas.ultima}
+            {@const c = cuando(u.leidaEn)}
+            <div class="flex h-7.5 items-center justify-between gap-2 border-t border-linea-renglon px-2.5" data-testid="boleta-ultima-lectura">
+              <span class="shrink-0">Última lectura</span><b class="truncate">{c.dia} {c.hora}{proveedorDe(u.proveedorId) ? ` · ${proveedorDe(u.proveedorId)}` : ''}</b>
+            </div>
+          {/if}
         </div>
       {/if}
       <Aviso tipo="info" titulo="La foto se manda a Gemini para leerla." texto="Solo cuando tocás «Leer la boleta»." />

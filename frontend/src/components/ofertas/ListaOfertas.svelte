@@ -4,6 +4,7 @@
   // título abre la ficha; la fila se elige con un clic y se abre con otro (o con Enter). El lector no tiene destino acá
   // (RN-15).
   import { onMount } from 'svelte'
+  import { formatearPantalla } from '../../lib/dinero'
   import { hrefGestion } from '../../lib/gestion'
   import type { Oferta } from '../../lib/ofertasApi'
   import {
@@ -11,6 +12,7 @@
     estadoVisible,
     filtrar,
     marca,
+    textoCantidadCorta,
     TEXTO_TIPO,
     textoFechas,
     textoMargenPb,
@@ -45,10 +47,8 @@
   let busqueda = $state('')
   let filtro = $state<Filtro>('todas')
   let elegida = $state<number | null>(null)
-  /** Ventas asociadas por oferta (se piden de a una, después de la lista). */
-  let ventas = $state<Record<number, number>>({})
+  let gananciaMes = $state<{ centavos: number | null; estimada: boolean }>({ centavos: null, estimada: false })
   let lectura = 0
-  const TOPE_VENTAS = 40
 
   const ids = $derived(ofertasAlertas.ids)
   const activas = $derived(vigentes(ofertas, ahora))
@@ -76,7 +76,7 @@
     { id: 'estado', titulo: 'Estado', ancho: 150 },
     { id: 'fechas', titulo: 'Fechas', ancho: 110 },
     { id: 'gana', titulo: 'Ganás', ancho: 70, derecha: true },
-    { id: 'ventas', titulo: 'Ventas', ancho: 60, derecha: true },
+    { id: 'ventas', titulo: 'Vendido', ancho: 90, derecha: true },
     { id: 'acciones', titulo: 'Acciones', ancho: 170, derecha: true, tituloOculto: true },
   ]
   let ancho = $state(1920)
@@ -96,22 +96,15 @@
     return { tono: 'listo', texto: 'Vigente' }
   }
 
-  /** Lectura del lector (RN-15): en la lista no hay campo de código. */
+  function vendido(o: Oferta): string {
+    if (o.estado === 'BORRADOR' || o.vendidoMilesimas === undefined) return '—'
+    const pesable = o.items[0]?.tipoProducto === 'PESABLE'
+    return `${textoCantidadCorta(o.vendidoMilesimas, pesable)}${pesable ? '' : ' u.'}`
+  }
+
 
   export async function recargar(): Promise<void> {
     await cargar()
-  }
-
-  async function cargarVentas(mia: number, l: readonly Oferta[]): Promise<void> {
-    for (const o of l.filter((x) => x.estado !== 'BORRADOR').slice(0, TOPE_VENTAS)) {
-      try {
-        const n = await clienteOfertas.ventasAsociadas(o.id)
-        if (mia !== lectura) return
-        ventas[o.id] = n
-      } catch {
-        return
-      }
-    }
   }
 
   async function cargar(): Promise<void> {
@@ -119,13 +112,14 @@
     error = false
     void ofertasAlertas.cargar()
     try {
-      const l = await clienteOfertas.listar()
+      const r = await clienteOfertas.listarConGanancia()
       if (mia !== lectura) return
+      const l = r.ofertas
+      gananciaMes = { centavos: r.gananciaMesCentavos, estimada: r.gananciaMesEstimada }
       ofertas = l
       ahora = new Date()
       cargado = true
       alCargar?.(l)
-      void cargarVentas(mia, l)
     } catch {
       if (mia !== lectura) return
       error = true
@@ -180,10 +174,14 @@
 {#if error}
   <Aviso tipo="error" titulo="No se pudieron cargar las ofertas." texto="Probá de nuevo." rol="alert" testid="ofertas-error" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
 {:else if cargado}
-  <div class="grid shrink-0 grid-cols-3 gap-3">
+  <div class="grid shrink-0 grid-cols-2 gap-3 min-[64rem]:grid-cols-4">
     {@render tarjeta('activas', 'Vigentes', activas.length, '', 'normal')}
     {@render tarjeta('vencen', 'Vencen pronto', porVencer.length, porVencer.length > 0 ? textoVence(diasParaVencer(porVencer[0], ahora)).replace('vence ', '') : '', 'atencion')}
     {@render tarjeta('bajo-piso', 'Bajo tu margen', bajas.length, bajas.length > 0 ? 'revisala' : '', 'error')}
+    <div class="flex min-w-0 flex-col items-start rounded-bloque border border-linea bg-superficie px-3.5 py-2.5" data-testid="resumen-ganancia-mes">
+      <span class="text-detalle font-bold text-tinta-suave">Ganaste con ofertas este mes</span>
+      <span class="num max-w-full truncate text-cifra font-black">{gananciaMes.centavos === null ? '—' : `${gananciaMes.estimada ? '≈ ' : ''}${formatearPantalla(gananciaMes.centavos)}`}</span>
+    </div>
   </div>
 
   {#if ofertas.length === 0}
@@ -195,7 +193,7 @@
   {:else}
     <section class="flex min-h-64 flex-1 flex-col gap-2.5 rounded-bloque border border-linea bg-superficie p-3" aria-label="Ofertas">
       <div class="flex flex-wrap items-center gap-2.5">
-        <Buscador bind:value={busqueda} etiqueta="Buscar oferta o producto" class="min-w-60 flex-1" data-testid="buscar-ofertas" />
+        <Buscador bind:value={busqueda} etiqueta="Buscar una oferta" class="min-w-60 flex-1" data-testid="buscar-ofertas" />
         <FilaBotones
           variante="pildoras"
           opciones={FILTROS}
@@ -227,7 +225,7 @@
                 ><span data-testid="oferta-margen">{textoMargenPb(o.evaluacion.margenPb)}</span></span
               >
             {:else if col.id === 'ventas'}
-              <span class="num font-normal">{ventas[o.id] ?? '—'}</span>
+              <span class="num font-normal" data-testid="oferta-vendido">{vendido(o)}</span>
             {:else if actual === o.id && activas.some((a) => a.id === o.id)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span class="flex justify-end gap-1.5" onclick={(ev) => ev.stopPropagation()}>

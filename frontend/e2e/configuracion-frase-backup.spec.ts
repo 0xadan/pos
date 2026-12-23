@@ -101,7 +101,7 @@ test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «C
   expect(guardado).not.toContain(PIN_E2E)
 })
 
-test('frase: @PC-6 RNF-04 cambiar la frase avisa de la anterior, pide el PIN y manda la nueva', async ({ page }) => {
+test('frase: @PC-6 RNF-04 cambiar la frase pide el PIN y manda la nueva', async ({ page }) => {
   const s = await simular(page, true)
   await abrirBackup(page)
   await expect(page.getByTestId('backup-frase-estado')).toContainText('La contraseña de las copias está cargada.')
@@ -109,7 +109,6 @@ test('frase: @PC-6 RNF-04 cambiar la frase avisa de la anterior, pide el PIN y m
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   await tarjeta(page).getByRole('button', { name: 'Cambiar la contraseña', exact: true }).click()
   const m = modal(page, 'Contraseña de las copias')
-  await expect(m.getByTestId('frase-nota-anterior')).toContainText('Las copias de antes se abren con la contraseña anterior.')
   await expect(m.getByTestId('frase-nota')).toBeVisible()
   await expect(m.getByLabel('Contraseña nueva', { exact: true })).toBeVisible()
   await llenar(m, 'otra frase 2027')

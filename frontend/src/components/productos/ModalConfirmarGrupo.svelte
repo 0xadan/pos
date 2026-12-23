@@ -5,6 +5,7 @@
   import { formatearPantalla } from '../../lib/dinero'
   import { textoCantidad } from '../../lib/grupoPrecio'
   import Boton from '../base/Boton.svelte'
+  import Casilla from '../base/Casilla.svelte'
   import Ventana from '../base/Ventana.svelte'
 
   interface FilaGrupo {
@@ -27,11 +28,14 @@
     /** Producto desde cuya ficha se cambia (con `alSacarYCambiar` aparece el botón para cambiar solo ese). */
     nombreProducto?: string
     alSacarYCambiar?: () => void
-    alConfirmar: () => void
+    /** `mandarEtiquetas`: la casilla (ADR 0095); en un cambio solo de costo va `true` y no hay casilla. */
+    alConfirmar: (mandarEtiquetas: boolean) => void
     alCancelar: () => void
     ocupado?: boolean
   }
   let { nombreGrupo, nuevoPrecioCentavos, nuevoCostoCentavos = null, filas, cantidad: total, nombreProducto, alSacarYCambiar, alConfirmar, alCancelar, ocupado = false }: Props = $props()
+
+  let mandar = $state(true)
 
   const cantidad = $derived(total ?? filas.length)
   const cambiaPrecio = $derived(nuevoPrecioCentavos !== null)
@@ -43,7 +47,7 @@
 
 <Ventana titulo="¿Cambiar {cambiaPrecio ? 'el precio' : 'el costo'} del grupo?" onCerrar={alCancelar} tamano="max-w-145" testid="modal-confirmar-grupo" cerrarDeshabilitado={ocupado}>
   <p class="m-0" data-testid="confirmar-grupo-texto">
-    {#if nombreProducto}{nombreProducto} está en el grupo{:else}Grupo{/if} <b>«{nombreGrupo}»</b>. {que} vale para {textoCantidad(cantidad)}:
+    {#if nombreProducto}{nombreProducto} está en el grupo{:else}Grupo{/if} <b>«{nombreGrupo}»</b>. {que} vale para {cantidad === 1 ? textoCantidad(cantidad) : `los ${textoCantidad(cantidad)}`}:
     {#if cambiaPrecio && nuevoCostoCentavos !== null}<span class="text-tinta-suave">(el costo pasa a {importe(nuevoCostoCentavos)})</span>{/if}
   </p>
   {#if filas.length > 0}
@@ -59,7 +63,7 @@
         <tbody>
           {#each filas as f, i (f.id ?? `${i}-${f.codigo ?? f.nombre}`)}
             <tr class="h-9 border-b border-linea-renglon last:border-b-0" data-testid="confirmar-grupo-fila">
-              <td class="truncate pl-3">{f.nombre}{#if f.codigo}<span class="text-tinta-suave">&nbsp;· {f.codigo}</span>{/if}</td>
+              <td class="truncate pl-3">{f.nombre}</td>
               <td class="text-right">{importe(cambiaPrecio ? f.antesCentavos : (f.antesCostoCentavos ?? null))}</td>
               <td class="pr-3 text-right font-bold">{importe(nuevo)}</td>
             </tr>
@@ -68,13 +72,13 @@
       </table>
     </div>
   {/if}
-  {#if cambiaPrecio}<p class="m-0 text-control text-tinta-suave">{cantidad === 1 ? 'Su etiqueta va' : `Las ${cantidad} etiquetas van`} a la cola de impresión.</p>{/if}
+  {#if cambiaPrecio}<Casilla bind:checked={mandar} data-testid="mandar-etiquetas" texto="Mandar {cantidad === 1 ? 'su etiqueta' : `las ${cantidad} etiquetas`} a la cola de impresión" />{/if}
   {#snippet pie()}
     {#if alSacarYCambiar}
       <Boton tamano="codigo" disabled={ocupado} onclick={alSacarYCambiar}>Sacarlo del grupo y cambiar solo este</Boton>
     {/if}
     <span class="flex-1"></span>
     <Boton tamano="codigo" data-foco-inicial onclick={alCancelar}>Volver</Boton>
-    <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado} data-testid="cambiar-grupo" onclick={alConfirmar}>{boton}</Boton>
+    <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado} data-testid="cambiar-grupo" onclick={() => alConfirmar(mandar)}>{boton}</Boton>
   {/snippet}
 </Ventana>

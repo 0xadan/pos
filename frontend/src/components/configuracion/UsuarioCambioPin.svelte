@@ -89,7 +89,7 @@
     {#if error || aviso}
       <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error || aviso}</p>
     {:else}
-      <p class="m-0 text-detalle text-tinta-suave">{usuario.nombre} lo va a usar desde la próxima vez que entre. De 4 a 8 números.</p>
+      <p class="m-0 text-detalle text-tinta-suave">{usuario.nombre} lo va a usar desde la próxima vez que entre.</p>
     {/if}
     <PinDuenoEnLinea texto="Cambiar el PIN de otro pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
   </form>

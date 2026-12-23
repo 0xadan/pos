@@ -398,9 +398,7 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
 
   await expect(page.getByTestId('sim-margen')).toContainText('$600')
   await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'false')
-  await expect(page.getByTestId('sim-margen-pct')).toContainText('20,68 %')
-  await expect(page.getByTestId('sim-seguro')).toContainText('$3.335')
-  await expect(page.getByTestId('sim-costo')).toHaveAttribute('data-estimado', 'false')
+  await expect(page.getByTestId('oferta-margen')).toHaveValue(/^20,/)
   await test.info().attach('OfertaCantidad', { body: await page.screenshot(), contentType: 'image/png' })
 
   try {
@@ -481,9 +479,8 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; el PIN del Dueño fuerza; 
   await page.getByTestId('oferta-descuento-pesos').fill('500')
   await llenarFechas(page)
 
-  // El margen queda marcado y el simulador ofrece el descuento máximo seguro.
+  // El margen queda marcado (el descuento máximo seguro lo dice el 409).
   await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'true')
-  await expect(page.getByTestId('sim-seguro')).toContainText('$420')
   await test.info().attach('OfertaCruzada', { body: await page.screenshot(), contentType: 'image/png' })
 
   try {
@@ -491,10 +488,9 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; el PIN del Dueño fuerza; 
     const caja = page.getByTestId('sim-bajo-piso')
     await expect(caja).toContainText('La oferta queda por debajo del margen mínimo')
     await expect(caja).toContainText('El descuento máximo seguro es $420.')
-    // AD-10: el importe del simulador es el mismo que dice el 409 del backend.
+    // AD-10: el importe es el que dice el 409 del backend.
     const enMensaje = /seguro es (\$[\d.,]+)\./.exec((await caja.textContent()) ?? '')?.[1]
     expect(enMensaje).toBe('$420')
-    await expect(page.getByTestId('sim-seguro')).toContainText(enMensaje!)
     expect((await listarOfertas(page)).some((o) => o.titulo === titulo), 'no se guardó').toBe(false)
     await test.info().attach('OfertaBajoPiso', { body: await page.screenshot(), contentType: 'image/png' })
 
@@ -590,8 +586,8 @@ test('ofertas: AD-5 si /activar falla tras guardar el borrador, avisa y el reint
   }
 })
 
-// AD-4 (sin solapes), dibujo OfertaSolapada: el mensaje del backend va tal cual arriba y no se guarda.
-test('ofertas: AD-4 una oferta con el mismo producto y fechas superpuestas muestra el 409 tal cual y no se guarda', async ({ page }) => {
+// Lámina P-Oferta (ADR 0098): dos ofertas del mismo producto se guardan igual y la ficha avisa con cuál se pisa.
+test('ofertas: AD-4 una oferta con el mismo producto y fechas superpuestas se guarda y avisa que se pisa', async ({ page }) => {
   await abrirEmparejada(page)
   const p = await producto(page, 'Fideos Solape', 100_000, 50_000)
   const tituloA = `Fideos a $900 ${SUF}`
@@ -605,10 +601,12 @@ test('ofertas: AD-4 una oferta con el mismo producto y fechas superpuestas muest
     await elegirProducto(page, 'ITEM', p)
     await llenarFechas(page, 0, 10)
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('oferta-error')).toContainText(`${p.nombre} ya está en la oferta "${tituloA}" en esas fechas. Terminala o cambiá las fechas.`)
-    expect((await listarOfertas(page)).some((o) => o.titulo === tituloB)).toBe(false)
+    await expect(page.getByTestId('oferta-ok')).toBeVisible()
+    await expect(page.getByTestId('oferta-se-pisa')).toContainText(`Se pisa con «${tituloA}»`)
+    expect((await listarOfertas(page)).some((o) => o.titulo === tituloB)).toBe(true)
     await test.info().attach('OfertaSolapada', { body: await page.screenshot(), contentType: 'image/png' })
   } finally {
+    await terminarPorTitulo(page, tituloB)
     await terminar(page, a.id)
   }
 })

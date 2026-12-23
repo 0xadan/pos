@@ -18,6 +18,7 @@
   import FichaGenerico from '../components/productos/FichaGenerico.svelte'
   import ModalOperador from '../components/caja/ModalOperador.svelte'
   import FormProducto, { type GuardadoParcial } from '../components/productos/FormProducto.svelte'
+  import HistorialPrecio from '../components/productos/HistorialPrecio.svelte'
   import ListaGruposPrecio from '../components/productos/ListaGruposPrecio.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
@@ -46,7 +47,7 @@
   const gruposApi = crearClienteGruposPrecio(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'nuevo' | 'ficha' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo'
+  type Vista = 'lista' | 'nuevo' | 'ficha' | 'historial' | 'genericos' | 'aumento' | 'categorias' | 'sinonimos' | 'balanza' | 'grupos' | 'grupo'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
@@ -69,7 +70,9 @@
             : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos' || parte === 'balanza'
               ? parte
               : /^[1-9][0-9]*$/.test(parte)
-                ? 'ficha'
+                ? ruta.partes[1] === 'historial' && !soloLectura
+                  ? 'historial'
+                  : 'ficha'
                 : 'lista',
   )
   const fichaId = $derived(vista === 'ficha' ? Number(parte) : null)
@@ -113,6 +116,17 @@
     return () => {
       vigente = false
     }
+  })
+
+  let nombreHistorial = $state('')
+  $effect(() => {
+    if (vista !== 'historial') return
+    const id = Number(parte)
+    nombreHistorial = ''
+    void productosApi.ver(id).then(
+      (p) => (nombreHistorial = p.nombre),
+      () => {},
+    )
   })
 
   let rubros = $state<Rubro[]>([])
@@ -177,6 +191,16 @@
     }
   }
 
+  async function contarProductos(): Promise<void> {
+    if (!productosApi.contar) return
+    try {
+      const [todos, genericos] = await Promise.all([productosApi.contar({}), productosApi.contar({ tipo: 'PRECIO_LIBRE' })])
+      total ??= todos - genericos
+    } catch {
+      // Informativo, como el de grupos.
+    }
+  }
+
   async function contarGrupos(): Promise<void> {
     try {
       totalGrupos = (await gruposApi.listar()).length
@@ -195,7 +219,7 @@
       ...(dueno ? [con('grupos', textoPestana('Grupos de precio', totalGrupos), 'grupos'), con('aumento', 'Aumentar precios', 'aumento')] : []),
       con('categorias', 'Categorías y rubros', 'categorias'),
       ...(dueno ? [con('genericos', 'Genéricos', 'genericos'), con('sinonimos', 'Sinónimos', 'sinonimos')] : []),
-      con('balanza', dueno ? 'Balanza e importar' : 'Balanza', 'balanza'),
+      ...(dueno ? [con('balanza', 'Balanza e importar', 'balanza')] : []),
     ]
   })
   const pestana = $derived<Pestana>(
@@ -214,6 +238,8 @@
   $effect(() => {
     void vista
     if (!soloLectura) void contarGrupos()
+    // Sin la lista montada (otra pestaña), la cantidad de «Productos» se cuenta acá: igual que la lista, sin genéricos.
+    if (untrack(() => total) === null) void contarProductos()
   })
 
   // El enlace viejo #/productos/etiquetas lleva a la pantalla nueva (T-DIS-18).
@@ -298,10 +324,12 @@
 {#snippet encabezado()}
 <EncabezadoPantalla titulo="Productos" class="-mx-3 -mt-3 text-texto">
   {#snippet pestanas()}
+    {#if vista !== 'historial'}
     <Pestanas pestanas={PESTANAS} elegida={pestana} etiqueta="Secciones de Productos" testid="pestanas-productos" />
+    {/if}
   {/snippet}
   {#snippet acciones()}
-    {#if soloLectura}
+    {#if soloLectura || vista === 'historial'}
       <!-- El Cajero no crea (RN-21). -->
     {:else if pestana === 'grupos'}
       <Boton icono="mas" href={hrefGestion('productos', 'grupos', 'nuevo')}>Grupo nuevo</Boton>
@@ -329,7 +357,6 @@
       texto={parcial.texto}
       testid={parcial.testid}
       accion={parcial.reintentar ? { texto: parcial.reintentar.texto, onclick: parcial.reintentar.accion } : undefined}
-      onCerrar={() => (parcial = null)}
     />
   {/if}
   {#if soloLectura && operador.estado.carga !== 'cargando'}
@@ -351,12 +378,10 @@
         {categorias}
         {proveedores}
         elegidoId={fichaId}
-        hayNuevo={vista === 'nuevo'}
         alAbrir={abrir}
         alNuevo={abrirNuevo}
         alContar={(n) => (total = n)}
         bind:chip={chipLista}
-        alNuevoGenerico={(c) => irA(hrefGestion('productos', 'genericos', 'nuevo', c))}
       />
     </div>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -411,9 +436,11 @@
       {/if}
     </div>
   </div>
+{:else if vista === 'historial'}
+  <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} />
 {:else if vista === 'grupos' || vista === 'grupo'}
   <div class="flex min-h-0 flex-1 gap-3" data-testid="grupos-con-panel">
-    <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} hayNuevo={grupoNuevo} alContar={(n) => (totalGrupos = n)} alCrearSugerido={crearSugerido} />
+    <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} alContar={(n) => (totalGrupos = n)} alCrearSugerido={crearSugerido} />
     {#if grupoId === null}
       <section class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center rounded-bloque border border-linea bg-superficie p-6" aria-label="Ficha del grupo" data-testid="panel-vacio-grupo">
         <EstadoVacio class="w-full max-w-115" titulo="Tocá un grupo para verlo acá" texto="Los productos de un grupo comparten precio y costo." />

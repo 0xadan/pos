@@ -8,6 +8,8 @@ export interface CertificadoFiscal {
   vence: string | null
   diasRestantes: number
   huella: string
+  /** Cuándo se cargó (T-NUE-74). */
+  cargadoEn?: string | null
 }
 
 export interface DatosFiscales {
@@ -23,6 +25,8 @@ export interface CuitFiscal extends DatosFiscales {
   razonSocial: string
   activo: boolean
   certificado: CertificadoFiscal
+  /** Última vez que ARCA entregó un ticket con este certificado. */
+  probadoEn?: string | null
 }
 
 export interface ListaFiscal {
@@ -54,7 +58,8 @@ interface FilaJson {
   iibb: string
   punto_venta: number | null
   categoria: string
-  certificado: { estado: EstadoCertificado; vence: string | null; dias_restantes: number; huella: string }
+  certificado: { estado: EstadoCertificado; vence: string | null; dias_restantes: number; huella: string; cargado_en?: string | null }
+  probado_en?: string | null
 }
 
 function aFila(f: FilaJson): CuitFiscal {
@@ -72,7 +77,9 @@ function aFila(f: FilaJson): CuitFiscal {
       vence: f.certificado.vence,
       diasRestantes: f.certificado.dias_restantes,
       huella: f.certificado.huella,
+      ...(f.certificado.cargado_en !== undefined ? { cargadoEn: f.certificado.cargado_en } : {}),
     },
+    ...(f.probado_en !== undefined ? { probadoEn: f.probado_en } : {}),
   }
 }
 

@@ -6,7 +6,7 @@
   // costado, las llaves de «Más usados» y «Búsqueda y lector» (`pie`).
   import { untrack, type Snippet } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
-  import { ordenarAtajos, textoAtajo } from '../../lib/atajosConfiguracion'
+  import { ACCIONES_LAMINA, ordenarAtajos, textoAtajo } from '../../lib/atajosConfiguracion'
   import type { ClienteConfiguracion, Seccion } from '../../lib/configuracionApi'
   import type { Atajo, ConfigTeclado } from '../../lib/teclado'
   import { CapturaTecla, TECLAS_DE_PASO } from '../../teclado/capturaTecla'
@@ -57,7 +57,13 @@
   const otroCambio = (): boolean => acompanante?.()?.hayCambios?.() === true
   let busqueda = $state('')
   const sinAcentos = (t: string): string => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-  const filas = $derived(ordenarAtajos(config.atajos).filter((a) => sinAcentos(textoAtajo(a)).includes(sinAcentos(busqueda.trim()))))
+  let todas = $state(false)
+  const encontradas = $derived(ordenarAtajos(config.atajos).filter((a) => sinAcentos(textoAtajo(a)).includes(sinAcentos(busqueda.trim()))))
+  // Sin buscar: las de la lámina (y las que se cambiaron); el resto, al pedirlo al pie de la tabla.
+  const filas = $derived(
+    todas || busqueda.trim() !== '' ? encontradas : encontradas.filter((a) => ACCIONES_LAMINA.has(a.accion) || teclas[a.accion] !== guardadas()[a.accion]),
+  )
+  const ocultas = $derived(encontradas.length - filas.length)
   const guardadas = () => ({ ...(atajos.valores.teclas as Record<string, string>) })
 
   let teclas = $state(untrack(guardadas))
@@ -160,13 +166,13 @@
       <Boton aria-label="Volver a las teclas de fábrica · PIN" data-testid="atajos-restaurar" onclick={() => void alRestaurar()}>Volver a las teclas de fábrica</Boton>
     </div>
     {#if enEspera && !asignada}
-      <Aviso tipo="info" titulo="Apretá la tecla nueva para «{textoAtajo(enEspera)}»…" texto="Esc cancela. Si ya la usa otra acción, se avisa al guardar." testid="atajo-esperando" />
+      <Aviso tipo="info" titulo="Apretá la tecla nueva para «{textoAtajo(enEspera)}»…" texto="Esc cancela. Si ya la usa otra acción: «Esa tecla ya abre el cajón. Elegí otra.»" testid="atajo-esperando" />
     {/if}
     <div class="min-h-0 overflow-y-auto rounded-bloque border border-linea">
       <table class="w-full table-fixed border-collapse text-control" aria-label="Teclas de la caja">
         <thead class="sticky top-0 bg-azul text-white">
           <tr class="text-left text-detalle">
-            <th class="h-8 w-[43.6%] px-3 font-bold">Acción</th>
+            <th class="h-6.5 w-[43.6%] px-3 font-bold">Acción</th>
             <th class="px-3 font-bold">Tecla</th>
             <th class="w-28 px-3"><span class="sr-only">Estado</span></th>
             <th class="w-36 px-3"><span class="sr-only">Cambiar</span></th>
@@ -201,6 +207,13 @@
           {:else}
             <tr><td colspan="4" class="p-3 text-tinta-suave">No hay acciones con ese nombre.</td></tr>
           {/each}
+          {#if ocultas > 0}
+            <tr>
+              <td colspan="4" class="h-9 px-3">
+                <Boton variante="fantasma" tamano="renglon" data-testid="atajos-ver-todas" onclick={() => (todas = true)}>Ver las otras {ocultas} teclas</Boton>
+              </td>
+            </tr>
+          {/if}
         </tbody>
       </table>
     </div>

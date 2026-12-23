@@ -22,13 +22,17 @@
     volver?: string
     /** En la columna derecha del cobro en partes. */
     apilado?: boolean
+    avisoError?: boolean
+    /** En partes con algo ya cobrado: «Devolver los $X y salir» en lugar de «Volver al ticket» (ADR 0094). */
+    devolver?: string | null
+    onDevolver?: () => void
     onImprimir: (marcada: boolean) => void
     onVolver: () => void
     onConfirmar: () => void
   }
   const {
     enviando, imprimir, imprimirFijo, teclaImprimir, etiqueta, total, totalConRecargo, bloqueado, aviso = null, avisoTestid,
-    volver = 'Volver al ticket', apilado = false, onImprimir, onVolver, onConfirmar,
+    volver = 'Volver al ticket', apilado = false, avisoError = false, devolver = null, onDevolver, onImprimir, onVolver, onConfirmar,
   }: Props = $props()
 </script>
 
@@ -44,7 +48,7 @@
     variante="principal"
     tamano="grande"
     sinFoco
-    class={apilado ? 'w-full px-2!' : 'w-62.5 max-sm:w-auto px-3!'}
+    class="[&_kbd]:bg-tinta! [&_kbd]:text-white! {apilado ? 'w-full px-2!' : 'w-62.5 max-sm:w-auto px-3!'}"
     data-testid="boton-confirmar-cobro"
     data-total={total}
     aria-label={enviando ? 'Cobrando…' : etiqueta.includes('$') ? etiqueta : `${etiqueta} ${total}`}
@@ -58,12 +62,16 @@
 {/snippet}
 
 {#snippet secundario()}
-  <Boton sinFoco class={apilado ? 'h-9.5! w-full' : 'h-12!'} disabled={enviando} atajo="Esc" onclick={onVolver}>{volver}</Boton>
+  {#if devolver !== null}
+    <Boton variante="peligro" sinFoco class={apilado ? 'h-9.5! w-full' : 'h-12!'} disabled={enviando} data-testid="devolver-partes" onclick={() => onDevolver?.()}>{devolver}</Boton>
+  {:else}
+    <Boton sinFoco class={apilado ? 'h-9.5! w-full' : 'h-12!'} disabled={enviando} atajo="Esc" onclick={onVolver}>{volver}</Boton>
+  {/if}
 {/snippet}
 
 {#snippet falta()}
   {#if aviso !== null}
-    <span class="flex min-w-0 items-center gap-1.5 text-control font-bold text-atencion" data-testid={avisoTestid} role="status">
+    <span class="flex min-w-0 items-center gap-1.5 text-control font-bold {avisoError ? 'text-error' : 'text-atencion'}" data-testid={avisoTestid} role="status">
       <Icono nombre="atencion" tamano={15} />{aviso}
     </span>
   {/if}

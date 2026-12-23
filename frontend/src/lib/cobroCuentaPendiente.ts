@@ -28,6 +28,11 @@ export interface PedidoGuardado {
   lote: string | null
   cupon: string | null
   receptor: ReceptorCobro | null
+  /** «Hacer factura por este pago», su CUIT, «Imprimir el comprobante» y pagar de más (van iguales al reintentar). */
+  facturar?: boolean
+  cuitFactura?: string | null
+  imprimir?: boolean
+  aFavor?: boolean
 }
 
 export interface PendienteCobroCC {
@@ -108,7 +113,18 @@ function validar(v: unknown): PendienteCobroCC | null {
       lote: p.lote as string | null,
       cupon: p.cupon as string | null,
       receptor: r === null ? null : { docTipo: r.docTipo, docNro: r.docNro, condicionIva: r.condicionIva },
+      ...extras(p),
     },
+  }
+}
+
+/** Los campos opcionales del pedido, solo si están puestos. */
+function extras(p: Partial<Record<keyof PedidoGuardado, unknown>>): Pick<PedidoGuardado, 'facturar' | 'cuitFactura' | 'imprimir' | 'aFavor'> {
+  return {
+    ...(p.facturar === true ? { facturar: true } : {}),
+    ...(typeof p.cuitFactura === 'string' && p.cuitFactura !== '' ? { cuitFactura: p.cuitFactura } : {}),
+    ...(p.imprimir === true ? { imprimir: true } : {}),
+    ...(p.aFavor === true ? { aFavor: true } : {}),
   }
 }
 
@@ -131,6 +147,7 @@ export function guardarPendiente(clienteId: number, p: PendienteCobroCC, almacen
       lote: q.lote,
       cupon: q.cupon,
       receptor: q.receptor === null ? null : { docTipo: q.receptor.docTipo, docNro: q.receptor.docNro, condicionIva: q.receptor.condicionIva },
+      ...extras(q),
     },
   }
   if (almacen === null || validar(limpio) === null) throw new ErrorNoGuardado()
@@ -194,6 +211,7 @@ export function pedidoDelPendiente(p: PendienteCobroCC, pin?: string): PedidoCob
     cuentaCobroId: q.cuentaCobroId,
     ...(q.medio === 'TARJETA' ? { marcaTarjeta: q.marcaTarjeta, cuotas: q.cuotas, lote: q.lote, cupon: q.cupon } : {}),
     ...(q.receptor !== null ? { receptor: q.receptor } : {}),
+    ...extras(q),
     ...(pin !== undefined ? { pin } : {}),
   }
 }
@@ -203,7 +221,8 @@ export type ClaseError = 'incierto' | 'clave_repetida' | 'pin' | 'rechazo' | 'no
 /** Códigos de negocio del backend que prueban que el cobro NO se registró (lista blanca; ante la duda, incierto). */
 const CODIGOS_RECHAZO = new Set([
   'datos_invalidos', 'falta_receptor', 'cliente_inactivo', 'sin_deuda', 'abono_supera_deuda', 'no_disponible',
-  'sin_turno', 'cupon_repetido', 'no_existe',
+  'sin_turno', 'cupon_repetido', 'no_existe', 'sin_cuit_facturable', 'cuit_factura_requerido', 'cuit_factura_invalido',
+  'nada_para_facturar',
 ])
 
 function esRechazoDeNegocio(e: ErrorApi): boolean {

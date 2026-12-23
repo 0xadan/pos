@@ -32,7 +32,7 @@
       <span class="block">+ recargo {recargo}</span>
     </span>
   {:else if nota}
-    <span class="text-right text-detalle leading-[1.35] font-semibold max-xl:hidden">{nota}</span>
+    <span class="text-right text-detalle leading-[1.35] font-semibold whitespace-nowrap max-xl:hidden">{nota}</span>
   {/if}
   <span class="text-n40 leading-[1.1] font-black tracking-[-0.03em] whitespace-nowrap">
     {#if totalTicket !== null && ticket === null}

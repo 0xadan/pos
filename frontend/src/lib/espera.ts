@@ -142,6 +142,7 @@ export function detalleEspera(items: readonly ItemTicket[]): string {
   let lista: string
   if (n === 1) lista = nombres[0]
   else if (n <= 3) lista = `${nombres.slice(0, -1).join(', ')} y ${nombres[n - 1]}`
-  else lista = `${nombres.slice(0, 2).join(', ')} y ${n - 2} más`
+  // Con muchos, C-En-espera nombra los dos primeros por su primera palabra.
+  else lista = `${items.slice(0, 2).map((it) => it.descripcion.split(' ')[0]).join(', ')} y ${n - 2} más`
   return `${cuantos} · ${lista}`
 }

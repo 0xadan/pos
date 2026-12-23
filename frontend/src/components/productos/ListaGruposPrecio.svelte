@@ -17,14 +17,12 @@
     gruposApi: ClienteGruposPrecio
     /** Grupo abierto en la ficha (fila marcada). */
     elegidoId?: number | null
-    /** Alta en curso: una fila «Grupo nuevo» arriba, marcada. */
-    hayNuevo?: boolean
     /** Cantidad de grupos sin filtro (para el contador de la pestaña). */
     alContar?: (total: number) => void
     /** «Crear el grupo» de un sugerido. */
     alCrearSugerido?: (s: GrupoSugerido) => void
   }
-  let { gruposApi, elegidoId = null, hayNuevo = false, alContar, alCrearSugerido }: Props = $props()
+  let { gruposApi, elegidoId = null, alContar, alCrearSugerido }: Props = $props()
 
   let buscar = $state('')
   let grupos = $state<GrupoConMuestra[]>([])
@@ -88,9 +86,6 @@
   {#if error}<Aviso tipo="error" texto={error} rol="alert" class="m-2.5" />{/if}
   <nav aria-label="Grupos de precio" class="min-h-0 flex-1 overflow-y-auto" data-testid="tabla-grupos">
     <ul class="m-0 flex list-none flex-col p-0">
-      {#if hayNuevo}
-        <ItemLista titulo="Grupo nuevo" detalle="Sin productos todavía" elegido testid="grupo-fila-nueva" class="min-h-13 px-3" />
-      {/if}
       {#each grupos as g (g.id)}
         {@const nuevoCosto = costos[g.id]}
         <ItemLista
@@ -114,7 +109,7 @@
         </ItemLista>
       {/each}
     </ul>
-    {#if grupos.length === 0 && !hayNuevo}
+    {#if grupos.length === 0}
       <EstadoVacio
         class="m-2.5"
         titulo={cargando ? 'Cargando…' : buscar.trim() === '' ? 'Todavía no hay grupos.' : 'No hay grupos con ese nombre.'}

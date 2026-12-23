@@ -49,6 +49,8 @@ export interface EstadoLista {
   vigenciaDesde: string
   aceptarListaRepetida: boolean
   lineas: LineaListaEstado[]
+  /** Los precios de la lista traen IVA; ausente = no lo aclara (el costo por unidad queda estimado). */
+  preciosConIva?: boolean
 }
 
 type Falla = { ok: false; error: string }
@@ -277,6 +279,7 @@ export function pedidoConfirmarLista(e: EstadoLista, hoy: string): { ok: true; p
       proveedor_id: e.proveedorId,
       vigencia_desde: e.vigenciaDesde,
       aceptar_lista_repetida: e.aceptarListaRepetida,
+      ...(e.preciosConIva === undefined ? {} : { precios_con_iva: e.preciosConIva }),
       lineas,
     },
   }

@@ -34,7 +34,6 @@
   } from '../../stores/lista.svelte'
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import { hoyAR } from './fecha'
   import Aviso, { type TipoAviso } from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
@@ -72,7 +71,6 @@
   const previo = $derived(usoIA === null ? null : motivoSinLectura(usoIA, 'listas'))
   const bloqueado = $derived(previo !== null || clase?.bloquea === true)
   const puedeLeer = $derived(b.proveedorId !== null && b.archivo !== null && !b.leyendo && !bloqueado)
-  const hoy = hoyAR()
 
   const aviso = $derived(b.avisoGuardar)
   // Con la lista vencida o ya guardada no hay nada que guardar: hay que leerla de nuevo o ir a las listas.
@@ -187,6 +185,9 @@
   async function leer(): Promise<void> {
     await leerLista(listasApi)
     cargarUso()
+    // Se propone según cómo pasa los precios ese proveedor.
+    const e = b.estado
+    if (e !== null && proveedores.find((p) => p.id === e.proveedorId)?.costoSinImpuestos === true) e.preciosConIva = false
   }
 
   function guardar(): void {
@@ -249,8 +250,6 @@
         proveedor={nombreProveedor}
         descartadas={b.lectura.descartadas}
         yaCargada={b.lectura.yaCargada !== null}
-        lecturasRestantes={b.lectura.lecturasRestantesHoy}
-        {hoy}
         {errorFecha}
         acciones={accionesRevision}
         avisos={avisoGuardar}

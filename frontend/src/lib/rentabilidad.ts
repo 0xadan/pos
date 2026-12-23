@@ -60,7 +60,7 @@ export function textoCantidad(milesimas: number, unidad: string): string {
   if (unidad !== 'u' && unidad !== 'kg') return SIN_DATO
   const abs = Math.abs(milesimas)
   const resto = String(abs % 1000).padStart(3, '0').replace(/0+$/, '')
-  const cuerpo = `${Math.floor(abs / 1000)}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
+  const cuerpo = `${String(Math.floor(abs / 1000)).replace(/\B(?=(\d{3})+$)/g, '.')}${resto === '' ? '' : `,${resto}`}${unidad === 'kg' ? ' kg' : ''}`
   return milesimas < 0 ? `− ${cuerpo}` : cuerpo
 }
 

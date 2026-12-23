@@ -77,13 +77,13 @@ export function crearEstadoEspera(
     try {
       const res = await cliente.listar()
       if (mia !== lectura) return
-      estado.tickets = res.tickets
+      estado.tickets = porHora(res.tickets)
       estado.cantidad = res.cantidad
       estado.error = null
       if (res.tickets.length === 0) {
         estado.seleccion = -1
       } else if (estado.seleccion < 0 || estado.seleccion >= res.tickets.length) {
-        estado.seleccion = 0
+        estado.seleccion = res.tickets.length - 1
       }
     } catch (e) {
       if (mia !== lectura) return
@@ -97,6 +97,11 @@ export function crearEstadoEspera(
     }
   }
 
+  /** C-En-espera: los más viejos arriba. */
+  function porHora(tickets: VentaTicket[]): VentaTicket[] {
+    return [...tickets].sort((a, b) => a.fechaHora.localeCompare(b.fechaHora))
+  }
+
   async function abrir(): Promise<void> {
     const mia = ++lectura
     estado.abierto = true
@@ -105,9 +110,10 @@ export function crearEstadoEspera(
     try {
       const res = await cliente.listar()
       if (mia !== lectura || !estado.abierto) return
-      estado.tickets = res.tickets
+      estado.tickets = porHora(res.tickets)
       estado.cantidad = res.cantidad
-      estado.seleccion = res.tickets.length > 0 ? 0 : -1
+      // Arranca en el último guardado: Enter lo retoma.
+      estado.seleccion = res.tickets.length - 1
     } catch (e) {
       if (mia !== lectura || !estado.abierto) return
       if (e instanceof ErrorApi && e.codigo === 'sin_turno') {

@@ -317,7 +317,7 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   await page.getByRole('button', { name: 'Ver cómo quedan' }).click()
 
   await expect(page.getByTestId('tabla-aumento')).toBeVisible()
-  await expect(page.getByTestId('barra-aumento')).toContainText('2 productos cambian de precio')
+  await expect(page.getByTestId('barra-aumento')).toContainText('Todavía no se cambió nada')
   const filaAgua = page.getByRole('row').filter({ hasText: AGUA.nombre })
   await expect(filaAgua).toContainText('$1.000')
   await expect(filaAgua).toContainText('$1.100')

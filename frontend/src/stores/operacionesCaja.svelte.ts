@@ -319,7 +319,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     }
   }
 
-  // Z (RF-20, CP-45): la caja queda sin turno; los tickets en espera pasan al siguiente.
+  // Z (RF-20, CP-45): la caja queda sin turno; los tickets en espera se cancelan (los que tienen plata cobrada pasan).
   function alCerrarZ(r: ResultadoCierreZ): void {
     modales.modalCaja = null
     modales.operandoCaja = false
@@ -327,6 +327,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     deps.vaciarCampoCodigo()
     modales.ultimaVentaAviso = null
     void turno.cargar()
+    void espera.cargar() // el cierre cancela tickets: el contador tiene que bajar
     modales.avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
   }
 

@@ -228,6 +228,16 @@ export type TonoAviso = 'ambar' | 'azul' | 'rojo' | 'neutro'
 export interface Aviso {
   tono: TonoAviso
   texto: string
+  /** La consulta llegó y no se pudo contestar: se titula «No pude responder eso.». */
+  sinRespuesta?: true
+}
+
+/** La respuesta en trozos para dibujar las `**negritas**`; el resto queda como texto (nunca HTML del modelo). */
+export function trozosConNegrita(texto: string): Array<{ texto: string; negrita: boolean }> {
+  return texto
+    .split(/\*\*([^*\n]+)\*\*/)
+    .map((t, i) => ({ texto: t, negrita: i % 2 === 1 }))
+    .filter((t) => t.texto !== '')
 }
 
 /** Forma del aviso por `respuesta.estado` (el texto lo manda el backend). RESPONDIDO no lleva aviso. */
@@ -242,7 +252,8 @@ export const TONO_POR_ESTADO: Readonly<Record<string, TonoAviso>> = {
 
 export function avisoDeEstado(estado: string, texto: string): Aviso | null {
   if (estado === 'RESPONDIDO') return null
-  return { tono: TONO_POR_ESTADO[estado] ?? 'ambar', texto }
+  const tono = TONO_POR_ESTADO[estado] ?? 'ambar'
+  return tono === 'neutro' ? { tono, texto } : { tono, texto, sinRespuesta: true }
 }
 
 export type MotivoNoDisponible = 'desactivado' | 'ia_desactivada' | 'sin_clave' | 'clave_danada' | 'sin_verificar'

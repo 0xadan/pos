@@ -22,8 +22,9 @@
 {#if consultando}<Aviso tipo="info" titulo="Buscando los datos del código…" />{/if}
 {#if fuentes.length > 0}
   <Aviso tipo="info" titulo="Encontramos este código." testid="ean-fuentes">
-    <span class="text-tinta-suave" data-testid="ean-revisar">Completamos {completados}. Revisalos antes de guardar.</span>
-    <span class="mt-0.5 block text-minimo text-tinta-suave">
+    <span class="text-tinta-suave" data-testid="ean-revisar">Completamos {completados}. Revisalos.</span>
+    <!-- De qué fuente salió cada campo: la lámina no lo muestra; queda para el lector de pantalla. -->
+    <span class="sr-only">
       {#each fuentes as f (f.campo)}<span class="mr-2" data-testid={`ean-fuente-${f.campo}`}>{f.etiqueta} · {f.fuente}</span>{/each}
     </span>
   </Aviso>

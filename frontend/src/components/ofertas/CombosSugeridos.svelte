@@ -2,7 +2,7 @@
   // «Ideas: se llevan juntos» (lámina P-Ideas; HU-11, RF-85, RN-25, RN-17; T-PC5-12, T-CERO-05). Solo Dueño; sin atajos
   // ni lector (RN-15). Al aceptar solo viajan ids (el servidor recalcula) y se abre el borrador. El período es el que dice
   // el backend (hoy, 90 días).
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import {
     MENSAJE_ERROR_COMBOS,
     accionSugerencia,
@@ -12,9 +12,7 @@
     insignias,
     pideRefrescar,
     textoBorradorCreado,
-    textoFrecuenciaSugerencia,
     textoMaximo,
-    textoPropuesto,
     textoTickets,
   } from '../../lib/combos'
   import { type ClienteCombosApi, type Sugerencia, type Sugerencias } from '../../lib/combosApi'
@@ -48,8 +46,10 @@
     cliente: ClienteCombosApi
     /** Estado de partida (pruebas y capturas); con él no se pide la lista al montar. */
     inicial?: InicialCombos
+    /** Período a mirar; lo elige la cabecera. Sin él, el de la configuración. */
+    dias?: number
   }
-  let { cliente, inicial }: Props = $props()
+  let { cliente, inicial, dias }: Props = $props()
 
   /** Tope del POST: pasado el plazo se corta y se muestra «Sin conexión» (condición 6). */
   const PLAZO_POST_MS = 15000
@@ -76,7 +76,7 @@
       lista = null
     }
     try {
-      const l = await cliente.sugerencias()
+      const l = await cliente.sugerencias(dias)
       if (mia !== seq) return
       lista = l
       estado = 'listo'
@@ -86,8 +86,12 @@
     }
   }
 
-  onMount(() => {
-    if (inicial === undefined) void cargar(false)
+  // Se pide al montar y cada vez que cambia el período.
+  $effect(() => {
+    void dias
+    untrack(() => {
+      if (inicial === undefined) void cargar(false)
+    })
   })
 
   function actualizar(): void {
@@ -104,7 +108,7 @@
     const t = setTimeout(() => ctl.abort(), PLAZO_POST_MS)
     try {
       const c = cuerpoAceptar(s)
-      const oferta = await cliente.aceptar({ disparadores: c.disparadores, complementoId: c.complemento_id }, { signal: ctl.signal })
+      const oferta = await cliente.aceptar({ disparadores: c.disparadores, complementoId: c.complemento_id, tipo: 'COMBO', dias: lista?.dias }, { signal: ctl.signal })
       creadas = { ...creadas, [claveSugerencia(s)]: oferta.id }
       const msg = textoBorradorCreado(s, oferta)
       aviso = { tono: 'exito', texto: msg.texto, resto: msg.resto, verId: oferta.id }
@@ -120,20 +124,22 @@
     }
   }
 
-  const COLUMNAS: readonly ColumnaTabla[] = [
+  const nombres = (s: Sugerencia): string => [...s.disparadores, s.complemento].map((p) => p.nombre).join(' + ')
+
+  let ancho = $state(1920)
+  // En pantallas angostas las columnas fijas se achican para que los nombres entren.
+  const COLUMNAS = $derived<readonly ColumnaTabla[]>([
     { id: 'juntos', titulo: 'Se llevan juntos' },
-    { id: 'veces', titulo: 'Cuántas veces', ancho: 170 },
-    { id: 'rebaja', titulo: 'Cuánto podés rebajar', ancho: 280 },
-    { id: 'accion', titulo: 'Armar la oferta', ancho: 140, derecha: true },
-  ]
+    { id: 'veces', titulo: 'Cuántas veces', ancho: ancho < 1280 ? 110 : 210 },
+    { id: 'rebaja', titulo: 'Cuánto podés rebajar', ancho: ancho < 1280 ? 190 : 340 },
+    { id: 'accion', titulo: 'Armar la oferta', ancho: ancho < 1280 ? 130 : 190, derecha: true, tituloOculto: true },
+  ])
 </script>
 
-<Panel titulo="Ideas: se llevan juntos" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="combos">
-  {#snippet acciones()}
-    {#if lista}<span class="text-detalle font-semibold text-tinta-suave" data-testid="combos-periodo">Últimos {lista.dias} días</span>{/if}
-  {/snippet}
+<svelte:window bind:innerWidth={ancho} />
 
-  <Aviso tipo="info" texto="Productos que tus clientes ya compran juntos. «Armar la oferta» deja un borrador: no activa nada." />
+<Panel titulo="Ideas: se llevan juntos" class="min-h-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" testid="combos">
+  <Aviso tipo="info" titulo="Productos que tus clientes ya compran juntos." texto="«Armar la oferta» deja un borrador de combo, con el título y el texto ya redactados: no activa nada." />
 
   {#if aviso}
     <Aviso tipo={aviso.tono === 'exito' ? 'listo' : 'error'} rol={aviso.tono === 'error' ? 'alert' : 'status'} testid="combos-aviso" onCerrar={aviso.verId !== undefined ? () => (aviso = null) : undefined}>
@@ -160,7 +166,8 @@
         {#if col.id === 'juntos'}
           {@const chapas = insignias(s, mapaCreadas)}
           <span class="flex min-w-0 flex-col py-1" data-clave={claveSugerencia(s)}>
-            <span class="truncate font-bold" title={s.titulo} data-testid="combo-titulo">{s.titulo}</span>
+            <span class="truncate font-bold" title={nombres(s)} data-testid="combo-titulo">{nombres(s)}</span>
+            {#if s.frase}<span class="truncate text-detalle text-tinta-suave" data-testid="combo-frase">«{s.frase}»</span>{/if}
             {#if chapas.length > 0}
               <span class="flex min-w-0 gap-2 text-detalle">
                 {#each chapas as c (c.texto)}<span class={c.tono === 'aviso' ? 'text-atencion' : 'text-tinta-suave'} data-testid="combo-insignia">{c.texto}</span>{/each}
@@ -168,12 +175,9 @@
             {/if}
           </span>
         {:else if col.id === 'veces'}
-          <span class="num" data-testid="combo-tickets">{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)} ventas · {textoFrecuenciaSugerencia(s)}</span>
+          <span class="num" data-testid="combo-tickets">{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)} ventas</span>
         {:else if col.id === 'rebaja'}
-          <span class="num flex min-w-0 flex-col">
-            <span class="truncate">Aguanta hasta <b data-testid="combo-maximo">{textoMaximo(s)}</b> de descuento</span>
-            <span class="truncate text-detalle text-tinta-suave">Sugerido <span data-testid="combo-propuesto">{textoPropuesto(s)}</span></span>
-          </span>
+          <span class="num">Aguanta hasta <b data-testid="combo-maximo">{textoMaximo(s)}</b> de descuento</span>
         {:else}
           {@const accion = accionSugerencia(s, mapaCreadas)}
           {#if accion.tipo === 'ver'}

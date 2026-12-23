@@ -1,8 +1,9 @@
 <script lang="ts">
   // La lista de pedidos a proveedor (lámina Q-Pedido-borrador; RF-90): filtro por estado y hasta 500 pedidos sin
-  // paginar. El listado del backend no trae el total ni la fecha de entrega: a la derecha va la cantidad de productos.
+  // paginar. A la derecha, el total estimado («—» si el pedido no tiene costos).
   import { onMount } from 'svelte'
   import type { ClienteReposicion, ResumenPedido } from '../../../lib/reposicionApi'
+  import { formatearPantalla } from '../../../lib/dinero'
   import { estadoDeChip, fechaFila, type ChipPedidos } from '../../../lib/reposicionVista'
   import Aviso from '../../base/Aviso.svelte'
   import Estado, { type TonoEstado } from '../../base/Estado.svelte'
@@ -49,8 +50,10 @@
 
   function estado(p: ResumenPedido): { tono: TonoEstado; texto: string } {
     const dia = (iso: string | null): string => fechaFila({ enviadoEn: iso, createdAt: p.createdAt }).slice(0, 5)
-    if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null)}` }
-    if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}` }
+    const hoy = fechaFila({ enviadoEn: new Date().toISOString(), createdAt: p.createdAt }).slice(0, 5)
+    const llega = p.llega ? ` · llega el ${p.llega.slice(8, 10)}/${p.llega.slice(5, 7)}` : ''
+    if (p.estado === 'BORRADOR') return { tono: 'info', texto: `Borrador · ${dia(null) === hoy ? 'hoy' : dia(null)}` }
+    if (p.estado === 'ENVIADO') return { tono: 'info', texto: `Enviado el ${dia(p.enviadoEn)}${llega}` }
     if (p.estado === 'RECIBIDO') return { tono: 'listo', texto: `Recibido el ${dia(p.cerradoEn)}` }
     return { tono: 'apagado', texto: `Anulado el ${dia(p.cerradoEn)}` }
   }
@@ -58,7 +61,7 @@
   onMount(() => void recargar())
 </script>
 
-<section class="flex shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie max-lg:max-h-48 lg:w-60 2xl:w-82.5" aria-label="Pedidos" data-testid="tabla-pedidos">
+<section class="flex shrink-0 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie max-lg:max-h-48 lg:w-68 2xl:w-82.5" aria-label="Pedidos" data-testid="tabla-pedidos">
   <div class="flex shrink-0 border-b border-linea px-2 py-2.5">
     <FilaBotones
       opciones={OPCIONES}
@@ -93,9 +96,9 @@
           >
             <span class="min-w-0 flex-1">
               <span class="block truncate {si ? 'font-bold' : 'font-semibold'}">{p.proveedorNombre}</span>
-              <Estado tono={e.tono} texto={e.texto} />
+              <Estado tono={e.tono} texto={e.texto} class="max-w-full" />
             </span>
-            <span class="shrink-0 text-detalle text-tinta-suave">{p.cantidadItems === 1 ? '1 producto' : `${p.cantidadItems} productos`}</span>
+            <b class="shrink-0 font-bold" data-testid="pedido-fila-total">{p.totalCostoEstimadoCentavos === undefined ? '—' : formatearPantalla(p.totalCostoEstimadoCentavos)}</b>
           </button>
         </li>
       {/each}

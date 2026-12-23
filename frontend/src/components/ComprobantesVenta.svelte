@@ -102,7 +102,8 @@
             <p data-testid="comprobante-{c.id}" class="m-0">
               <b>{titulo(c)}</b> · {formatearPantalla(c.montoCentavos)}{c.medio ? ` · ${MEDIO[c.medio]}` : ''}
             </p>
-            <p class="m-0 text-detalle text-tinta-suave">
+            <!-- C-Ventas: una factura sin novedades no lleva segunda línea (queda para lectores de pantalla). -->
+            <p class="m-0 text-detalle text-tinta-suave {!esNC(c) && c.entrega === null && c.ncConCaeCentavos === 0 ? 'sr-only' : ''}">
               <span data-testid="entrega-{c.id}">Entregada: {c.entrega ? TEXTO_ENTREGA[c.entrega] : '—'}</span>
               {#if esNC(c) && textoAsociado(c) !== null}
                 · <span data-testid="nc-asociado-{c.id}">{textoAsociado(c)}</span>

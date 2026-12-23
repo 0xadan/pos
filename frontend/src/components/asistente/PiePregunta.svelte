@@ -24,6 +24,8 @@
   }
   let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
 
+  // La lámina no dibuja cómo sacar la foto: queda como última opción de «Proveedor».
+  const QUITAR = 'quitar'
   let archivo: HTMLInputElement | undefined = $state()
   const bloqueado = $derived(respondiendo || apagado)
   const APAGADO = 'disabled:border-dashed! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!'
@@ -51,19 +53,23 @@
       <label class="flex h-10 items-center gap-1.5 rounded-control border px-2.5 text-detalle whitespace-nowrap {adjunto.error === null ? 'border-borde-control' : 'border-error shadow-[inset_0_0_0_1px_var(--color-error)]'}">
         <span>Proveedor:</span>
         <select
-          class="sin-aro max-w-40 min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent font-bold outline-none"
+          class="sin-aro field-sizing-content max-w-40 min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent font-bold outline-none"
           value={adjunto.proveedorId === null ? '' : String(adjunto.proveedorId)}
           aria-invalid={adjunto.error === 'proveedor' ? 'true' : undefined}
           disabled={bloqueado}
           data-testid="asistente-proveedor"
-          onchange={(ev) => onProveedor?.(ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value))}
+          onchange={(ev) => {
+            const v = ev.currentTarget.value
+            if (v === QUITAR) onQuitar?.()
+            else onProveedor?.(v === '' ? null : Number(v))
+          }}
         >
           <option value="">Elegir…</option>
           {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+          <option value={QUITAR}>Quitar la foto</option>
         </select>
         <Icono nombre="abajo" tamano={14} />
       </label>
-      <Boton tamano="codigo" variante="fantasma" soloIcono icono="cerrar" nombre="Quitar la foto" disabled={bloqueado} data-testid="asistente-adjunto-quitar" onclick={onQuitar} />
       <span class="sr-only" data-testid="asistente-adjunto-nombre">{adjunto.nombre}</span>
     </span>
   {/if}
@@ -86,5 +92,5 @@
       }
     }}
   />
-  <Boton tamano="codigo" variante={bloqueado ? 'secundario' : 'principal'} class={APAGADO} disabled={bloqueado || texto.trim() === ''} data-testid="asistente-enviar" onclick={onEnviar}>Preguntar</Boton>
+  <Boton tamano="codigo" variante={bloqueado ? 'secundario' : 'principal'} class={APAGADO} disabled={bloqueado} data-testid="asistente-enviar" onclick={onEnviar}>Preguntar</Boton>
 </footer>

@@ -4,7 +4,7 @@
   // no se guardan, no se registran y se vacían al cerrar.
   import { onDestroy, tick } from 'svelte'
   import type { ClienteBackups } from '../../lib/backupsApi'
-  import { NOTA_FRASE_ANTERIOR, errorDeFrase, validarFrase, type CampoFrase } from '../../lib/fraseBackup'
+  import { errorDeFrase, validarFrase, type CampoFrase } from '../../lib/fraseBackup'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
@@ -20,7 +20,7 @@
     aviso = '',
   }: {
     backups: ClienteBackups
-    /** true si ya hay una contraseña: se avisa que las copias viejas abren con la anterior. */
+    /** true si ya hay una contraseña. */
     cambiar: boolean
     alGuardar: () => Promise<void>
     onCerrar: () => void
@@ -78,7 +78,6 @@
     <Campo rotulo="Repetila" id="frase-backup-repetida" type="password" value={repetida} oninput={(ev) => ((repetida = ev.currentTarget.value), (error = null))} error={error?.campo === 'repetida' ? error.texto : null} />
     <p class="m-0 text-detalle text-tinta-suave" data-testid="frase-nota">
       Anotala en papel y guardala fuera de esta PC: no se puede recuperar.
-      {#if cambiar}<span data-testid="frase-nota-anterior">{NOTA_FRASE_ANTERIOR}</span>{/if}
     </p>
     {#if errorGeneral || aviso}<Aviso tipo="error" titulo={errorGeneral || aviso} rol="alert" />{/if}
     <PinEnLinea bind:value={pin} bind:elemento={campoPin} deshabilitado={ocupado} />

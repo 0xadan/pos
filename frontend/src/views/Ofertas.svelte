@@ -6,6 +6,7 @@
   // (AD-12). Lector (RN-15): solo llena el buscador de productos de la ficha; en cualquier otro lado se ignora.
   import { onMount } from 'svelte'
   import Boton from '../components/base/Boton.svelte'
+  import ListaElegir from '../components/base/ListaElegir.svelte'
   import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
   import Pestanas from '../components/base/Pestanas.svelte'
   import CombosSugeridos from '../components/ofertas/CombosSugeridos.svelte'
@@ -30,6 +31,9 @@
   let whatsapp = $state<number | null>(null)
   const audio = crearAudioWeb()
   let todas = $state.raw<Oferta[]>([])
+  /** Período de las ideas (RF-85): 90 días salvo que se elija otro. */
+  let diasIdeas = $state(90)
+  const PERIODOS = [30, 90, 180, 365].map((n) => ({ id: n, nombre: `Últimos ${n} días` }))
   const idsVigentes = $derived(vigentes(todas, new Date()).map((o) => o.id))
 
   // Dueño cargado; si el operador no se pudo leer (sin conexión), se deja pasar y el backend decide.
@@ -75,7 +79,9 @@
       />
     {/snippet}
     {#snippet acciones()}
-      {#if sub.tipo === 'ficha'}
+      {#if sub.tipo === 'combos'}
+        <div class="w-53"><ListaElegir etiqueta="Período de las ideas" data-testid="combos-periodo" bind:value={diasIdeas} opciones={PERIODOS} /></div>
+      {:else if sub.tipo === 'ficha'}
         <Boton tamano="encabezado" href={hrefGestion('ofertas')} data-testid="oferta-cerrar">Volver a la lista</Boton>
       {:else if sub.tipo === 'lista'}
         <Boton tamano="encabezado" icono="impresora" disabled={idsVigentes.length === 0} data-testid="ofertas-carteles" onclick={() => pedirCartelesDeOfertas(idsVigentes)}>Imprimir carteles de las vigentes</Boton>
@@ -87,7 +93,7 @@
   {#if sub.tipo === 'ficha'}
     <FichaOferta bind:this={ficha} id={sub.id} alCambiar={() => {}} alWhatsApp={(id) => (whatsapp = id)} />
   {:else if sub.tipo === 'combos'}
-    <CombosSugeridos cliente={combos} />
+    <CombosSugeridos cliente={combos} dias={diasIdeas} />
   {:else}
     <ListaOfertas alCargar={(l) => (todas = l)} alWhatsApp={(id) => (whatsapp = id)} />
   {/if}

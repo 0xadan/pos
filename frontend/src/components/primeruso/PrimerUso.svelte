@@ -7,7 +7,7 @@
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../../lib/cuentasApi'
   import { crearClienteMP } from '../../lib/cuentasMP'
   import { crearClienteOperador, type UsuarioLista } from '../../lib/operadorApi'
-  import { crearClientePrimerUso, hrefPaso, pasoDe, pasosPrimerUso, pendienteDeAvisar, type EstadoPrimerUso, type ResultadoLista } from '../../lib/primerUso'
+  import { crearClientePrimerUso, hrefPaso, pasoDe, pasosPrimerUso, type ClavePaso, type EstadoPrimerUso, type ResultadoLista } from '../../lib/primerUso'
   import { hrefGestion } from '../../lib/gestion'
   import { irA, ruta } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
@@ -48,7 +48,7 @@
   let subiendo = $state(false)
   let aviso = $state('')
   let ocupado = $state(false)
-  let saltados = $state<number[]>([])
+  let saltados = $state<ClavePaso[]>([])
   let local = $state({ nombre_fantasia: '', direccion: '', telefono: '' })
   let archivoLista = $state<HTMLInputElement>()
 
@@ -76,7 +76,7 @@
   const fiadoEditable = $derived(config?.flags.catalogo.some((f) => f.clave === 'fiado_enabled' && f.editable) === true)
   const activas = $derived(cuentas.filter((c) => c.activo))
   const conMP = $derived(activas.some((c) => c.tieneToken))
-  const conTarjeta = $derived(activas.some((c) => c.admiteTarjeta && !c.tieneToken))
+  const conTarjeta = $derived(activas.some((c) => c.admiteTarjetaManual ?? (c.admiteTarjeta && !c.tieneToken)))
 
   async function cargar(): Promise<void> {
     config = await cliente.obtener()
@@ -105,11 +105,9 @@
     void cargarCuentas()
     void cargarUsuarios()
     void primerUso.estado().then(
-      (e) => (starpos = e.starpos),
+      (e) => ([starpos, saltados] = [e.starpos, e.saltados]),
       () => {},
     )
-    aviso = pendienteDeAvisar.texto
-    pendienteDeAvisar.texto = ''
   })
 
   // En «Cobros» se busca la impresora.
@@ -147,21 +145,21 @@
   }
 
   async function terminar(destino = '#/'): Promise<void> {
-    primerUso.terminar().catch(() => {})
+    primerUso.terminar($state.snapshot(saltados)).catch(() => {})
     irA(destino)
   }
 
   function avanzar(): Promise<void> {
     return intentar(async () => {
       if (clave === 'local' && config && !(await guardar('comercio', { ...local }))) return
-      saltados = saltados.filter((n) => n !== paso)
+      saltados = saltados.filter((c) => c !== clave)
       if (ultimo) await terminar()
       else irA(hrefPaso(paso + 1))
     })
   }
 
   function saltar(): void {
-    saltados = [...saltados, paso]
+    saltados = [...saltados.filter((c) => c !== clave), clave]
     irA(hrefPaso(paso + 1))
   }
 
@@ -200,7 +198,7 @@
 
   const FILA = 'flex items-center gap-3 rounded-bloque border border-linea px-3 py-2.5'
   const TARJETA = 'flex flex-col gap-2 rounded-bloque border border-linea p-3.5'
-  const hecho = (n: number): boolean => n < paso && !saltados.includes(n)
+  const hecho = (n: number): boolean => n < paso && !saltados.includes(pasos[n - 1]!.clave)
 </script>
 
 {#snippet fila(titulo: string, detalle: string, testid: string, derecha: import('svelte').Snippet)}

@@ -116,7 +116,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     await abrirEmparejada(page)
     await asegurarProducto(page, { nombre: `AltV ${SUF}`, marca: `MarcaAltV${SUF}`, precioCentavos: 100_000 })
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    await page.locator('#aum-marca').fill(`MarcaAltV${SUF}`)
+    await page.locator('#aum-marca').selectOption(`MarcaAltV${SUF}`)
     await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo' }).click()
     await page.getByLabel('Aumento', { exact: true }).fill('50')
     await page.getByRole('button', { name: 'Ver cómo quedan' }).click()

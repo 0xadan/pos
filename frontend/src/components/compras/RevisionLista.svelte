@@ -1,20 +1,17 @@
 <script lang="ts">
   // Revisión de la lista leída (RF-17, CU-03, CP-17, CP-54, RN-24; lámina Q-Lista-revisar). Como la de la boleta, sin
-  // cantidad ni total: lo que dice la lista, el producto, cómo viene, el precio, el precio por unidad (con el costo
-  // actual y el otro proveedor más barato) y cómo se leyó. Las dudosas no arrancan marcadas y las bloqueadas no se
-  // pueden marcar. Todo lo leído por la IA es texto (RN-24): sin HTML.
+  // cantidad ni total: lo que dice la lista, el producto, cómo viene, el precio, el precio por unidad y cómo se
+  // leyó. Las dudosas no arrancan marcadas y las bloqueadas no se pueden marcar (CP-17). Todo lo leído por la IA es texto (RN-24): sin HTML.
   import type { Snippet } from 'svelte'
-  import { motivoPrincipalLista, textoActual, textoMotivoLista, textoOtroProveedor, textoPorUnidad } from '../../lib/listaVista'
-  import { textoDescartadas, textoRestantes, textoTildadas } from '../../lib/boletaVista'
-  import { formatearPantalla } from '../../lib/dinero'
+  import { motivoPrincipalLista, textoMotivoLista, textoPorUnidad } from '../../lib/listaVista'
+  import { textoDescartadas } from '../../lib/boletaVista'
+  import { costoUnitarioDePack, formatearPantalla } from '../../lib/dinero'
   import {
-    contarTildadas,
     costoUnitario,
     esPesablePorPack,
     estadoFila,
     motivosVigentes,
     puedeTildar,
-    revisionVigente,
     tildar,
     type EstadoLista,
   } from '../../lib/lista'
@@ -23,6 +20,7 @@
   import Campo from '../base/Campo.svelte'
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
 
   interface Props {
@@ -32,9 +30,6 @@
     descartadas: number
     /** El archivo ya se guardó como lista (`ya_cargada`): aviso sin botón (no hay historial de cargas). */
     yaCargada: boolean
-    lecturasRestantes: number
-    /** Hoy (AAAA-MM-DD) para la fecha de «Otro proveedor». */
-    hoy: string
     errorFecha?: string | null
     /** «Descartar» y «Guardar», en la cabecera del panel. */
     acciones?: Snippet
@@ -48,8 +43,6 @@
     proveedor = '',
     descartadas,
     yaCargada,
-    lecturasRestantes,
-    hoy,
     errorFecha = null,
     acciones,
     avisos,
@@ -61,8 +54,8 @@
   let verDescartadas = $state(true)
   let verYaCargada = $state(true)
 
-  // Lámina (px/16 en rem): casilla · «Dice la lista» · Producto · Viene en · Precio · Por unidad · estado · Editar.
-  const COLUMNAS = 'grid-cols-[1.25rem_minmax(0,1.7fr)_minmax(0,2fr)_minmax(0,0.95fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.6fr)_3.75rem] max-[1279px]:gap-1.5 max-[1279px]:grid-cols-[1.25rem_minmax(0,1.3fr)_minmax(0,1.6fr)_3.5rem_4.75rem_4.75rem_minmax(0,1.3fr)_3.25rem]'
+  // Lámina (px/16 en rem): «Dice la lista» · Producto · Viene en · Precio · Por unidad · estado.
+  const COLUMNAS = 'grid-cols-[12.5rem_13rem_minmax(0,5.5rem)_minmax(0,4.25rem)_minmax(0,5rem)_minmax(0,1fr)] max-[1535px]:gap-1.5 max-[1535px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_3.75rem_5rem_5rem_minmax(0,1.6fr)] max-[1279px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_2.75rem_4.25rem_4.25rem_7.5rem]'
 
   const seguras = $derived(estado.lineas.filter((_, i) => estadoFila(estado, i) === 'buena').length)
   const sinProducto = $derived(estado.lineas.filter((l, i) => l.producto === null && estadoFila(estado, i) !== 'buena').length)
@@ -71,23 +64,16 @@
   let tocada = $state<number | null>(null)
   const elegida = $derived(tocada ?? Math.max(0, estado.lineas.findIndex((_, i) => estadoFila(estado, i) !== 'buena')))
 
-  /** Lo leído literal del precio y el pack: «39.600,00 · x12». */
-  function textoLeidoPrecio(i: number): string | null {
-    const l = estado.lineas[i]!.leida
-    const partes = [l.precioTexto, l.packTexto].filter((t): t is string => t !== null && t !== '')
-    return partes.length === 0 ? null : `«${partes.join(' · ')}»`
+  /** El precio del pack; sin producto no hay propuesta y se muestra el que dice la lista. */
+  function precioDe(l: EstadoLista['lineas'][number]): number | null {
+    if (l.precioCostoCentavos !== null || l.producto !== null) return l.precioCostoCentavos
+    const leido = l.leida.precioCostoCentavos
+    return leido !== null && leido >= 0 ? leido : null
   }
 
   function motivoDe(i: number): string | null {
     const m = motivoPrincipalLista(motivosVigentes(estado, i))
     return m === null ? null : textoMotivoLista(m, esPesablePorPack(estado, i))
-  }
-
-  /** «Otro proveedor» es del producto cruzado: si la persona eligió otro producto, no corresponde. */
-  function otraDe(i: number) {
-    const l = estado.lineas[i]!
-    if (l.productoElegido && l.producto?.id !== l.leida.producto?.id) return null
-    return l.leida.mejorOtraCotizacion
   }
 
   function vieneEn(i: number): string {
@@ -142,6 +128,14 @@
         <span class="flex items-center gap-1 text-minimo font-semibold text-error" role="alert" data-testid="guardar-error"><Icono nombre="atencion" tamano={13} />{errorFecha}</span>
       {/if}
     </div>
+    <ListaElegir
+      id="guardar-iva"
+      rotulo="Los precios vienen"
+      data-testid="guardar-iva"
+      value={estado.preciosConIva === true ? 'con' : estado.preciosConIva === false ? 'sin' : ''}
+      opciones={[{ id: 'con', nombre: 'Con IVA' }, { id: 'sin', nombre: 'Sin IVA' }, { id: '', nombre: 'No lo aclara' }]}
+      onchange={(v) => (estado.preciosConIva = v === '' ? undefined : v === 'con')}
+    />
   </div>
 
   <div class="shrink-0">
@@ -153,25 +147,22 @@
   </div>
 
   <div role="grid" aria-label="Renglones de la lista" data-testid="revision-lista" class="max-h-[65vh] shrink-0 overflow-auto rounded-control border border-linea text-control">
-    <div role="row" class="sticky top-0 z-1 grid h-6.5 min-w-[38rem] items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white {COLUMNAS}">
-      <span role="columnheader"><span class="sr-only">Incluir</span></span>
+    <div role="row" class="sticky top-0 z-1 grid h-6.5 min-w-[36rem] max-[1279px]:min-w-0 items-center gap-2.5 bg-azul px-3 text-minimo font-bold text-white {COLUMNAS}">
       <span role="columnheader" class="truncate">Dice la lista</span>
       <span role="columnheader" class="truncate">Producto</span>
       <span role="columnheader" class="truncate">Viene en</span>
       <span role="columnheader" class="truncate text-right">Precio</span>
       <span role="columnheader" class="truncate text-right">Por unidad</span>
       <span role="columnheader"><span class="sr-only">Lectura</span></span>
-      <span role="columnheader"><span class="sr-only">Editar</span></span>
     </div>
     {#each estado.lineas as l, i (l.leida.indice)}
       {@const fila = estadoFila(estado, i)}
       {@const motivo = motivoDe(i)}
       {@const unitario = costoUnitario(l)}
-      {@const rev = revisionVigente(estado, i)}
-      {@const otra = otraDe(i)}
       {@const tipo = l.producto?.tipo ?? 'NORMAL'}
       {@const lectura = lecturaDe(i)}
       {@const si = i === elegida}
+      {@const oculto = `opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 ${si ? 'opacity-100' : ''}`}
       <div
         role="row"
         tabindex={si ? 0 : -1}
@@ -182,73 +173,54 @@
         onfocusin={() => (tocada = i)}
         onclick={() => (tocada = i)}
         onkeydown={(ev) => alTecladoFila(ev, i)}
-        class="grid min-h-10.5 min-w-[38rem] items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS} {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}"
+        class="group grid min-h-10.5 min-w-[36rem] max-[1279px]:min-w-0 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS} {si ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}"
       >
-        <span role="gridcell">
-          <label class="-m-2.75 flex size-10 cursor-pointer items-center justify-center">
-            <input
-              type="checkbox"
-              class="m-0 size-4.5 cursor-pointer accent-azul disabled:cursor-default"
-              aria-label={fila === 'bloqueada' ? 'No se puede incluir' : `Incluir ${l.leida.descripcion}`}
-              aria-describedby={fila === 'bloqueada' && motivo !== null ? `lista-motivo-${i}` : undefined}
-              data-testid="lista-tildar"
-              checked={l.tildada}
-              disabled={!puedeTildar(estado, i)}
-              onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
-            />
-          </label>
-        </span>
-        <span role="gridcell" class="flex min-w-0 flex-col" data-testid="lista-leido">
-          <span class="break-words">{l.leida.descripcion}</span>
-          {#if (l.leida.codigoProveedor ?? '') !== ''}
-            <span class="text-minimo font-normal text-tinta-suave" data-testid="lista-codigo">{l.leida.codigoProveedor}</span>
-          {/if}
-        </span>
-        <span role="gridcell" class="flex min-w-0 flex-col items-start gap-0.5">
+        <span role="gridcell" class="min-w-0 break-words" data-testid="lista-leido" title={l.leida.codigoProveedor ?? undefined}>{l.leida.descripcion}</span>
+        <span role="gridcell" class="flex min-w-0 flex-col items-start">
           {#if l.producto === null}
             <Boton tamano="renglon" data-testid="lista-elegir-producto" onclick={() => alElegir(i)}>Elegir el producto</Boton>
           {:else if si && fila !== 'buena'}
-            <Boton tamano="renglon" class="max-w-full" data-testid="lista-cambiar-producto" title="Cambiar el producto" onclick={() => alElegir(i)}>
+            <Boton tamano="renglon" class="w-full justify-between!" data-testid="lista-cambiar-producto" title="Cambiar el producto" onclick={() => alElegir(i)}>
               <span class="truncate" data-testid="lista-producto">{l.producto.nombre}</span><Icono nombre="abajo" tamano={14} />
             </Boton>
           {:else}
             <span class="max-w-full break-words" data-testid="lista-producto">{l.producto.nombre}</span>
           {/if}
-          <span class="text-minimo font-normal text-tinta-suave" data-testid="lista-otro">
-            {#if otra !== null}
-              Otro: {textoPorUnidad(otra.costoUnitarioCentavos, tipo)} · <span data-testid="lista-otro-quien">{textoOtroProveedor(otra.proveedorNombre, otra.vigenciaDesde, hoy)}</span>
-            {/if}
-          </span>
         </span>
         <span role="gridcell">{vieneEn(i)}</span>
-        <span role="gridcell" class="flex min-w-0 flex-col text-right">
-          <span class="whitespace-nowrap" data-testid="lista-precio">{l.precioCostoCentavos === null ? '—' : formatearPantalla(l.precioCostoCentavos)}</span>
-          {#if textoLeidoPrecio(i) !== null}
-            <span class="text-minimo font-normal text-tinta-suave" data-testid="lista-precio-texto">{textoLeidoPrecio(i)}</span>
+        <span role="gridcell" class="whitespace-nowrap text-right" data-testid="lista-precio">{precioDe(l) === null ? '—' : formatearPantalla(precioDe(l)!)}</span>
+        <span role="gridcell" class="whitespace-nowrap text-right font-bold" data-testid="lista-por-unidad">{unitario !== null ? textoPorUnidad(unitario, tipo) : l.producto === null && precioDe(l) !== null ? textoPorUnidad(costoUnitarioDePack(precioDe(l)!, Math.max(1, l.leida.unidadPack ?? 1)), tipo) : '—'}</span>
+        <span role="gridcell" class="flex min-w-0 items-center justify-between gap-1.5 max-[1279px]:flex-col max-[1279px]:items-start max-[1279px]:justify-center max-[1279px]:gap-0">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <!-- La lámina no dibuja la casilla en las seguras: aparece en el renglón elegido y al pasar el mouse. -->
+            <span class="shrink-0 {l.producto === null ? 'invisible' : fila === 'buena' && l.tildada ? oculto : ''}">
+            <label class="-m-2.75 flex size-10 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                class="m-0 size-4.5 cursor-pointer accent-azul disabled:cursor-default"
+                aria-label={fila === 'bloqueada' ? 'No se puede incluir' : `Incluir ${l.leida.descripcion}`}
+                aria-describedby={fila === 'bloqueada' && motivo !== null ? `lista-motivo-${i}` : undefined}
+                data-testid="lista-tildar"
+                checked={l.tildada}
+                disabled={!puedeTildar(estado, i)}
+                onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
+              />
+            </label>
+            </span>
+            <span class="flex min-w-0 flex-col">
+              <Estado tono={lectura.tono} texto={lectura.texto} class="max-[1279px]:whitespace-normal max-[1279px]:[&>span]:whitespace-normal" />
+              {#if motivo !== null && lectura.tono !== 'apagado'}<span id="lista-motivo-{i}" class="text-minimo font-normal text-tinta-suave" data-testid="lista-motivo">{motivo}</span>{/if}
+            </span>
+          </span>
+          {#if l.producto !== null}
+            <span class="shrink-0 {oculto}">
+              <Boton variante="fantasma" tamano="renglon" data-testid="lista-editar" onclick={() => alEditar(i)}>Editar</Boton>
+            </span>
           {/if}
-        </span>
-        <span role="gridcell" class="flex min-w-0 flex-col text-right">
-          <span class="font-bold whitespace-nowrap" data-testid="lista-por-unidad">{unitario === null ? '—' : textoPorUnidad(unitario, tipo)}</span>
-          {#if rev !== null}
-            <span class="text-minimo font-normal text-tinta-suave" data-testid="lista-actual">{textoActual(rev.costoVigenteCentavos, tipo)}</span>
-          {/if}
-        </span>
-        <span role="gridcell" class="flex min-w-0 flex-col items-start">
-          <Estado tono={lectura.tono} texto={lectura.texto} />
-          {#if motivo !== null}<span id="lista-motivo-{i}" class="text-minimo font-normal text-tinta-suave" data-testid="lista-motivo">{motivo}</span>{/if}
-        </span>
-        <span role="gridcell" class="flex justify-end">
-          <Boton variante="fantasma" tamano="renglon" data-testid="lista-editar" onclick={() => alEditar(i)}>Editar</Boton>
         </span>
       </div>
     {/each}
   </div>
 
-  <p class="m-0 flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 text-detalle text-tinta-suave">
-    <span data-testid="guardar-frase">Guardar las cotizaciones no cambia tus costos ni tus precios.</span>
-    <span>
-      <span data-testid="lista-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span> ·
-      <span data-testid="lista-restantes">{textoRestantes(lecturasRestantes)}</span>
-    </span>
-  </p>
+  <p class="m-0 shrink-0 text-detalle text-tinta-suave" data-testid="guardar-frase">Guardar las cotizaciones no cambia tus costos ni tus precios.</p>
 </Panel>

@@ -1,6 +1,6 @@
 // Primer arranque (H-Primer-PIN, H-Primeros-pasos; ADR 0087): el primer PIN del Dueño, los cuatro pasos que se ofrecen
 // la primera vez y lo que cada uno le pide al backend.
-import { ErrorApi, type Api } from './api'
+import type { Api } from './api'
 
 export type ClavePaso = 'local' | 'cobros' | 'usuarios' | 'productos'
 export interface DefPaso {
@@ -35,18 +35,24 @@ export interface ResultadoLista {
 
 export interface EstadoPrimerUso {
   terminado: boolean
-  /** Lo último traído de StarPOS (todavía sin backend; BACKEND-PENDIENTE «Primeros pasos»). */
+  /** La última importación de StarPOS que trajo productos. */
   starpos: { importados: number; paraRevisar: number } | null
+  /** Los pasos que se saltaron (se avisan en «Hoy»). */
+  saltados: ClavePaso[]
 }
 
 export function crearClientePrimerUso(api: Api) {
   return {
     async estado(): Promise<EstadoPrimerUso> {
-      const r = await api.pedir<{ terminado: boolean; starpos?: { importados: number; para_revisar: number } | null }>('GET', '/api/primer-uso')
-      return { terminado: r.terminado === true, starpos: r.starpos ? { importados: r.starpos.importados, paraRevisar: r.starpos.para_revisar } : null }
+      const r = await api.pedir<{ terminado: boolean; starpos?: { importados: number; para_revisar: number } | null; saltados?: string[] | null }>('GET', '/api/primer-uso')
+      return {
+        terminado: r.terminado === true,
+        starpos: r.starpos ? { importados: r.starpos.importados, paraRevisar: r.starpos.para_revisar } : null,
+        saltados: PASOS.map((p) => p.clave).filter((c) => r.saltados?.includes(c)),
+      }
     },
-    async terminar(): Promise<void> {
-      await api.pedir<void>('POST', '/api/primer-uso/terminado')
+    async terminar(saltados: readonly ClavePaso[]): Promise<void> {
+      await api.pedir<void>('POST', '/api/primer-uso/terminado', { saltados })
     },
     async buscarImpresora(): Promise<boolean> {
       return (await api.pedir<{ encontrada: boolean }>('GET', '/api/impresora/estado')).encontrada === true
@@ -63,32 +69,7 @@ export function crearClientePrimerUso(api: Api) {
   }
 }
 
-/**
- * ¿Todavía no hay PIN del Dueño? Se pregunta con un PIN vacío, que no crea nada: con PIN ya puesto responde 409 sin
- * mirar lo que llegó y, sin PIN, 400 `pin_formato`. Si no se puede saber, se sigue con «Emparejar».
- */
-export async function faltaPinDueno(api: Api): Promise<boolean> {
-  try {
-    await api.pedir<void>('POST', '/api/dueno/pin', { pin: '' })
-  } catch (e) {
-    return e instanceof ErrorApi && e.codigo === 'pin_formato'
-  }
-  return false
-}
-
-export const AVISO_NOMBRE = 'Guardar tu nombre todavía no está disponible.'
-/** Algo que quedó del primer PIN y se avisa una vez en los primeros pasos. */
-export const pendienteDeAvisar = { texto: '' }
-
-/** Crea el primer PIN. El nombre todavía no lo acepta el backend: se reintenta sin él y se avisa después. */
+/** Crea el primer PIN; sin nombre, el Dueño queda como «Dueño». */
 export async function crearPinDueno(api: Api, pin: string, nombre: string): Promise<void> {
-  if (nombre !== '') {
-    try {
-      return await api.pedir<void>('POST', '/api/dueno/pin', { pin, nombre })
-    } catch (e) {
-      if (!(e instanceof ErrorApi && e.codigo === 'datos_invalidos')) throw e
-      pendienteDeAvisar.texto = AVISO_NOMBRE
-    }
-  }
-  await api.pedir<void>('POST', '/api/dueno/pin', { pin })
+  await api.pedir<void>('POST', '/api/dueno/pin', nombre === '' ? { pin } : { pin, nombre })
 }

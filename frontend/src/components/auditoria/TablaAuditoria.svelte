@@ -34,7 +34,7 @@
   <table class={TABLA} aria-label="Auditoría">
     <thead class="sobre-azul">
       <tr>
-        <th scope="col" class="{TH} w-27">Cuándo</th>
+        <th scope="col" class="{TH} w-27 2xl:w-30">Cuándo</th>
         <th scope="col" class="{TH} w-65">Qué se hizo</th>
         <th scope="col" class="{TH} w-22.5">Quién</th>
         <th scope="col" class="{TH} w-25">Autorizó</th>

@@ -249,10 +249,9 @@ test('stock: marcar un producto y ajustar su stock; la ficha muestra el nuevo', 
   await expect(page.getByTestId('fila-stock').getByTestId('stock-ajustar')).toHaveCount(0)
   await page.getByTestId('stock-cambiar').click()
   await page.getByTestId('stock-controlar-siempre').click()
+  // «Guardar» de la ventana lo guarda en el momento.
   await page.getByTestId('stock-usar').click()
-  await page.getByRole('button', { name: 'Guardar' }).first().click()
-  await expect(page.getByText('Cambios guardados.')).toBeVisible()
-  expect((await leerProducto(page, otro.id)).controla_stock).toBe(true)
+  await expect.poll(async () => (await leerProducto(page, otro.id)).controla_stock).toBe(true)
   await ficha(page, normal.id)
   const fila = page.getByTestId('fila-stock')
   await expect(fila.getByTestId('stock-valor')).toHaveText('0')
@@ -375,7 +374,6 @@ test('stock: categorías con columna y casilla; la ficha avisa que lo controla l
   expect(p.status(), await p.text()).toBe(201)
   const pid = ((await p.json()) as { id: number }).id
   await ficha(page, pid)
-  await expect(page.getByTestId('stock-por-categoria')).toHaveText('Lo controla la categoría.')
   await page.getByTestId('stock-cambiar').click()
   await expect(page.getByTestId('stock-controlar-categoria')).toBeChecked()
   await page.keyboard.press('Escape')

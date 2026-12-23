@@ -4,13 +4,12 @@
   // impuestos de las compras (RF-92). Un solo «Guardar» (RN-21).
   import { onMount, untrack } from 'svelte'
   import { pbAEntrada } from '../../lib/formProducto'
-  import { crearClienteImpuestosCompra, pbDeImpuesto, type ImpuestoAGuardar, type ImpuestoCompra } from '../../lib/impuestosCompra'
+  import { conAlicuota, crearClienteImpuestosCompra, pbDeImpuesto, type ImpuestoAGuardar, type ListaImpuestos } from '../../lib/impuestosCompra'
   import { impuestosCompra } from '../../stores/impuestosCompra.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { centavosAEntrada } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
-  import { MENSAJE_NO_DISPONIBLE } from '../../lib/gestionPanelesApi'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -30,39 +29,57 @@
 
   let fiado = $state<ReturnType<typeof Fiado>>()
 
-  // Impuestos de compra (RF-92): los dos de IVA son fijos; los demás se agregan, se cambian o se quitan acá y se
-  // guardan con el «Guardar» de la sección.
+  // Impuestos de compra (RF-92): se agregan, se cambian o se quitan acá (los de IVA solo se quitan y se reponen) y se
+  // guardan con el «Guardar» de la sección. Sin porcentaje es «a mano»: no suma nada al costo.
   const impuestosApi = crearClienteImpuestosCompra(api)
   interface Renglon {
     id?: number
     nombre: string
     pb: string
+    esIva: boolean
     editando: boolean
   }
+  const ROTULO_IVA: Record<number, string> = { 2100: 'IVA 21 %', 1050: 'IVA 10,5 %' }
   let renglones = $state<Renglon[]>([])
   let base = $state('[]')
   let errorImpuestos = $state('')
-  let noSeQuita = $state(false)
-  const fijos = $derived(impuestosCompra.lista.filter((i) => i.esIva))
+  // IVA: lo quitado en el servidor y lo que se quita o repone recién al guardar.
+  let ivaQuitados = $state<number[]>([])
+  let quitarIva = $state<Renglon[]>([])
+  let reponerIva = $state<number[]>([])
   const clave = (r: Renglon[]): string => JSON.stringify(r.filter((x) => x.nombre.trim() !== '' || x.pb.trim() !== '').map((x) => [x.id ?? 0, x.nombre.trim(), x.pb.trim()]))
-  function ponerRenglones(l: ImpuestoCompra[]): void {
-    renglones = l.filter((i) => !i.esIva).map((i) => ({ id: i.id, nombre: i.nombre, pb: pbAEntrada(i.pb), editando: false }))
+  const cambioImpuestos = $derived(clave(renglones) !== base || reponerIva.length > 0)
+  const reponibles = $derived([
+    ...quitarIva.map((r) => ({ nombre: r.nombre, deshacer: () => ((quitarIva = quitarIva.filter((x) => x.id !== r.id)), renglones.unshift(r)) })),
+    ...ivaQuitados.filter((pb) => !reponerIva.includes(pb)).map((pb) => ({ nombre: ROTULO_IVA[pb] ?? `IVA ${pbAEntrada(pb)} %`, deshacer: () => void (reponerIva = [...reponerIva, pb]) })),
+  ])
+  function ponerRenglones(l: ListaImpuestos): void {
+    renglones = l.impuestos.map((i) => ({ id: i.id, nombre: i.nombre, pb: i.pb === null ? '' : pbAEntrada(i.pb), esIva: i.esIva, editando: false }))
     base = clave(renglones)
+    ivaQuitados = l.ivaQuitados
+    quitarIva = []
+    reponerIva = []
+  }
+  function quitar(n: number): void {
+    errorImpuestos = ''
+    const [r] = renglones.splice(n, 1)
+    if (r.esIva) quitarIva = [...quitarIva, r]
   }
   onMount(() => {
     if (pedirPin === undefined) return
-    void impuestosCompra.cargar().then(() => ponerRenglones(impuestosCompra.lista))
+    impuestosApi.listarTodo().then(ponerRenglones, (e: unknown) => (errorImpuestos = mensajeDe(e)))
   })
   /** null = no cambió nada; 'invalido' = hay un renglón mal (el aviso queda debajo). */
   function impuestosAGuardar(): ImpuestoAGuardar[] | null | 'invalido' {
-    if (pedirPin === undefined || clave(renglones) === base) return null
+    if (pedirPin === undefined || !cambioImpuestos) return null
     const salida: ImpuestoAGuardar[] = []
     for (const r of renglones) {
       const nombre = r.nombre.trim()
-      if (nombre === '') continue
-      const pb = pbDeImpuesto(r.pb)
-      if (pb === null) {
-        errorImpuestos = `Poné el porcentaje de «${nombre}» (de 0,01 a 100).`
+      if (r.esIva || nombre === '') continue
+      const aMano = r.pb.trim() === ''
+      const pb = aMano ? null : pbDeImpuesto(r.pb)
+      if (!aMano && pb === null) {
+        errorImpuestos = `Poné el porcentaje de «${nombre}» (de 0,01 a 100) o dejalo vacío.`
         return 'invalido'
       }
       if (salida.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) {
@@ -103,7 +120,7 @@
   let errorPrecio = $state('')
 
   const cambio = $derived(
-    JSON.stringify(b) !== JSON.stringify(baseFlags) || (pedirPin !== undefined && clave(renglones) !== base) || fiado?.hayCambios() === true,
+    JSON.stringify(b) !== JSON.stringify(baseFlags) || (pedirPin !== undefined && cambioImpuestos) || fiado?.hayCambios() === true,
   )
 
   async function alGuardar(): Promise<void> {
@@ -123,8 +140,8 @@
     try {
       if (impuestos !== null && pedirPin !== undefined) {
         const hecho = await pedirPin(async (pin) => {
-          const l = await impuestosApi.guardar(pin, impuestos)
-          impuestosCompra.fijar(l)
+          const l = await impuestosApi.guardar(pin, impuestos, { quitar: quitarIva.flatMap((r) => (r.id === undefined ? [] : [r.id])), reponer: reponerIva })
+          impuestosCompra.fijar(conAlicuota(l.impuestos))
           ponerRenglones(l)
         })
         if (!hecho) return
@@ -227,19 +244,12 @@
           <table class="w-full table-fixed border-collapse text-control">
             <thead class="bg-azul text-left text-detalle text-white">
               <tr>
-                <th class="h-8 px-3 font-bold">Impuesto de las compras</th>
+                <th class="h-6.5 px-3 font-bold">Impuesto de las compras</th>
                 <th class="w-28 px-3 text-right font-bold">Alícuota</th>
                 <th class="w-22 px-2"><span class="sr-only">Quitar</span></th>
               </tr>
             </thead>
             <tbody>
-              {#each fijos as i (i.id)}
-                <tr class="border-b border-linea-renglon last:border-b-0">
-                  <td class="h-8.5 px-3">{i.nombre}</td>
-                  <td class="num px-3 text-right">{pbAEntrada(i.pb)} %</td>
-                  <td class="px-2"><Boton tamano="renglon" aria-label="Quitar {i.nombre}" onclick={() => (noSeQuita = true)}>Quitar</Boton></td>
-                </tr>
-              {/each}
               {#each renglones as r, n (n)}
                 <tr class="border-b border-linea-renglon last:border-b-0">
                   {#if r.editando}
@@ -247,32 +257,29 @@
                       <Campo rotulo={r.nombre.trim() === '' ? 'Nombre del impuesto nuevo' : `Nombre del impuesto ${n + 1}`} rotuloOculto maxlength={40} bind:value={r.nombre} data-testid="impuesto-nombre" />
                     </td>
                     <td class="px-2 py-1">
-                      <Campo rotulo="Porcentaje{r.nombre.trim() === '' ? '' : ` de ${r.nombre.trim()}`}" rotuloOculto unidad="%" inputmode="decimal" derecha bind:value={r.pb} data-testid="impuesto-pb" />
+                      <Campo rotulo="Porcentaje{r.nombre.trim() === '' ? '' : ` de ${r.nombre.trim()}`} (vacío: a mano)" rotuloOculto unidad="%" placeholder="a mano" inputmode="decimal" derecha bind:value={r.pb} data-testid="impuesto-pb" />
                     </td>
                   {:else}
                     <td class="h-8.5 px-3">
-                      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left" title="Cambiar" onclick={() => (r.editando = true)}>{r.nombre}</button>
+                      {#if r.esIva}{r.nombre}{:else}<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left" title="Cambiar" onclick={() => (r.editando = true)}>{r.nombre}</button>{/if}
                     </td>
-                    <td class="num px-3 text-right">{r.pb} %</td>
+                    <td class="num px-3 text-right">{r.pb === '' ? 'a mano' : `${r.pb} %`}</td>
                   {/if}
                   <td class="px-2">
-                    <Boton
-                      tamano="renglon"
-                      aria-label="Quitar {r.nombre.trim() || 'el impuesto nuevo'}"
-                      onclick={() => {
-                        errorImpuestos = ''
-                        renglones.splice(n, 1)
-                      }}>Quitar</Boton
-                    >
+                    <Boton tamano="renglon" aria-label="Quitar {r.nombre.trim() || 'el impuesto nuevo'}" onclick={() => quitar(n)}>Quitar</Boton>
                   </td>
                 </tr>
               {/each}
             </tbody>
           </table>
         </div>
-        {#if noSeQuita}<Aviso tipo="atencion" titulo={MENSAJE_NO_DISPONIBLE} onCerrar={() => (noSeQuita = false)} />{/if}
         {#if errorImpuestos}<Aviso tipo="error" titulo={errorImpuestos} rol="alert" />{/if}
-        <Boton class="self-start" icono="mas" data-testid="impuesto-agregar" onclick={() => renglones.push({ nombre: '', pb: '', editando: true })}>Agregar un impuesto</Boton>
+        <div class="flex flex-wrap items-center gap-2">
+          <Boton icono="mas" data-testid="impuesto-agregar" onclick={() => renglones.push({ nombre: '', pb: '', esIva: false, editando: true })}>Agregar un impuesto</Boton>
+          {#each reponibles as r (r.nombre)}
+            <Boton variante="fantasma" tamano="chico" onclick={r.deshacer}>Reponer {r.nombre}</Boton>
+          {/each}
+        </div>
         <p class="m-0 text-detalle text-tinta-suave">Son los renglones que aparecen al cargar una compra, para llegar al costo real.</p>
       </Panel>
     {/if}

@@ -40,11 +40,13 @@
   interface Props {
     /** Baja registrada (201): el listado se recarga con `baja.id` destacado. */
     onHecha: (baja: BajaMerma) => void
+    /** El Cajero no ve lo que se pierde al costo (RN-24). */
+    sinCostos?: boolean
     /** Clientes de la API; solo se inyectan en pruebas. */
     cliente?: ReturnType<typeof crearClienteMermas>
     busqueda?: ReturnType<typeof crearClienteBusqueda>
   }
-  let { onHecha, cliente = crearClienteMermas(api), busqueda = crearClienteBusqueda(api) }: Props = $props()
+  let { onHecha, sinCostos = false, cliente = crearClienteMermas(api), busqueda = crearClienteBusqueda(api) }: Props = $props()
 
   interface Elegido {
     productoId: number
@@ -341,13 +343,15 @@
     {/if}
 
     {#if elegido}
-      <dl class="m-0 shrink-0 rounded-control border border-linea" data-testid="baja-previa">
-        <div class="flex h-9 items-center justify-between border-b border-linea-renglon px-3"><dt>Stock ahora</dt><dd class="m-0 font-bold">{enUnidad(previa?.stockMilesimas)}</dd></div>
-        <div class="flex h-9 items-center justify-between border-b border-linea-renglon px-3"><dt>Queda</dt><dd class="m-0 font-bold">{enUnidad(previa?.quedaMilesimas)}</dd></div>
-        <div class="flex h-9 items-center justify-between px-3 font-bold">
+      <dl class="m-0 shrink-0 rounded-control border border-linea text-texto" data-testid="baja-previa">
+        <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Stock ahora</dt><dd class="m-0 font-bold">{enUnidad(previa?.stockMilesimas)}</dd></div>
+        <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Queda</dt><dd class="m-0 font-bold">{enUnidad(previa?.quedaMilesimas)}</dd></div>
+        {#if !sinCostos}
+        <div class="flex h-7.5 items-center justify-between px-3 font-bold">
           <dt>Se pierde (al costo)</dt>
           <dd class="m-0 font-black">{previa?.perdidaCentavos === null || previa?.perdidaCentavos === undefined ? '—' : formatearPantalla(previa.perdidaCentavos)}</dd>
         </div>
+        {/if}
       </dl>
     {/if}
 

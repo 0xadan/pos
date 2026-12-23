@@ -28,10 +28,11 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   esperarConectada,
-  ingresarPin,
   limpiarTicketSiExiste,
   tonosError,
   ventanaPin,
+  LABEL_PIN,
+  PIN_E2E,
 } from './ayudas'
 import { AVISO_MODAL, OSC_POR_SONIDO } from './caracterizacion-ayudas'
 import { abrirDevolucion, buscarVenta, confirmarDevolucion, elegirMotivo, modalVentas, sumarDevolucion, ventanaDevolucion } from './consultas-d'
@@ -93,7 +94,6 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m.getByLabel('Período')).toHaveValue('hoy')
     for (const p of PILDORAS_PERIODO) await expect(m.getByLabel('Período').locator('option', { hasText: p })).toHaveCount(1)
     await expect(m.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
-    await expect(m.getByTestId('ir-facturacion-pendiente')).toBeVisible()
     const fila = m.locator(`[data-testid="venta-fila"][data-venta-id="${v.id}"]`)
     await expect(fila).toContainText(String(v.numero))
     await expect(fila).toContainText('Efectivo')
@@ -153,16 +153,12 @@ test.describe('modales como el lienzo — carril D', () => {
 
     await elegirMotivo(d, 'Se equivocó')
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
+    // C-Devolucion: el PIN va en la misma ventana, sin ventanita.
+    await d.getByLabel(LABEL_PIN).fill(PIN_E2E)
     await d.getByTestId('btn-confirmar-devolucion').click()
-    const vp = ventanaPin(page)
-    // T-PC4-02 (cambio a propósito): la ventana del PIN va en una sola línea, sin «Para…».
-    await expect(vp).toContainText('Devolver $1.500')
-    await expect(vp).not.toContainText('Para devolver')
-    await ingresarPin(page)
     const cuerpo = (await post).postDataJSON() as { motivo: string; total: boolean; items: unknown[] }
     expect(cuerpo).toMatchObject({ motivo: 'Se equivocó', total: false })
     expect(cuerpo.items).toHaveLength(1)
-    await expect(vp).toHaveCount(0)
     await expect(modalVentas(page).getByText('Devolución registrada por $1.500.')).toBeVisible()
     await expect(modalVentas(page).getByTestId('venta-detalle-estado')).toHaveText('Devuelta parcial')
   })

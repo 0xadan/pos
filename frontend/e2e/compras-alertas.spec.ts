@@ -3,8 +3,8 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - #/compras/nueva: cada línea con alerta (suba de costo mayor al umbral o margen bajo) muestra bajo el nombre
-//     «Subió X%» (linea-alerta-variacion), «Margen bajo: N %» (linea-margen-bajo) y «Precio $… · Sugerido $…»
-//     (linea-precios, «/kg» en los pesables). Sin «Cambiar precio». El sugerido es el de POST /api/compras/revisar-costos.
+//     «Subió X%» (linea-alerta-variacion) y «Margen bajo: N %» (linea-margen-bajo); debajo de la tabla,
+//     el sugerido de la primera suba (aviso-alerta-costo). Sin «Cambiar precio».
 //   - Al guardar se navega a #/compras/<id>: «Compra guardada.» (compra-guardada-aviso), tarjetas de «Alertas de costo»
 //     (alerta-costo) con el precio nuevo y «Aplicar N precios» (aplicar-precios), y «Cargar otra» (cargar-otra).
 import { expect, test, type Page } from '@playwright/test'
@@ -112,7 +112,7 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   await expect(a.getByTestId('linea-alerta-variacion')).toHaveText('Subió 15%')
   await expect(a.getByTestId('linea-margen-bajo')).toHaveCount(revAceite.margen_bajo ? 1 : 0)
   expect(revAceite.precio_sugerido_centavos).not.toBeNull()
-  await expect(a.getByTestId('linea-precios')).toHaveText(`Precio ${pesos(revAceite.precio_vigente_centavos!)} · Sugerido ${pesos(revAceite.precio_sugerido_centavos!)}`)
+  await expect(page.getByTestId('aviso-alerta-costo')).toContainText(`el precio sugerido es ${pesos(revAceite.precio_sugerido_centavos!)} (hoy ${pesos(revAceite.precio_vigente_centavos!)})`)
   // Sin «Cambiar precio» en la vista previa.
   await expect(page.getByRole('link', { name: 'Cambiar precio' })).toHaveCount(0)
 
@@ -123,13 +123,10 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   await expect(y.getByTestId('linea-margen-bajo')).toHaveText(/^Margen bajo: -?\d+ %$/)
   await expect(y.getByTestId('linea-alerta-variacion')).toHaveText('Subió 80%')
 
-  // El pesable lleva «/kg» en los precios.
   await lineaPorNombre(page, 'Queso Alertas E2E', '4', '8400', 'Costo por kg')
   const revQueso = await revisar(page, queso, 840_000)
   expect(revQueso.alerta_costo).toBe(true)
-  await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-precios')).toHaveText(
-    `Precio ${pesos(revQueso.precio_vigente_centavos!, true)} · Sugerido ${pesos(revQueso.precio_sugerido_centavos!, true)}`,
-  )
+  await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-alerta-variacion')).toBeVisible()
   // Al pie van el pago («Ya la pagué» por defecto) y el total.
   await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
   await captura(page, 'CompraNuevaAlertas')
@@ -150,7 +147,6 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   const tarjeta = page.getByTestId('alerta-costo')
   await expect(tarjeta).toHaveCount(1)
   await expect(tarjeta.getByTestId('alerta-nombre')).toHaveText('Aceite Alertas Guardar E2E')
-  await expect(tarjeta.getByTestId('alerta-variacion')).toHaveText('Subió 15%')
   await expect(tarjeta.getByTestId('alerta-detalle')).toContainText('$1.000 → $1.150')
   await expect(page.getByTestId('cargar-otra')).toBeVisible()
   await expect(page.getByTestId('leer-otra-boleta')).toHaveCount(0)
@@ -255,7 +251,7 @@ async function cantidadBajoPiso(page: Page): Promise<number> {
   return ((await r.json()) as { alertas: unknown[] }).alertas.length
 }
 function textoBajoPiso(n: number): string {
-  return n === 1 ? '1 oferta está bajo el piso.' : `${n} ofertas están bajo el piso.`
+  return n === 1 ? 'queda bajo tu margen mínimo.' : `${n} ofertas quedan bajo tu margen mínimo.`
 }
 
 // CP-60, RN-25: la compra a mano que sube el costo deja una oferta bajo el piso y la pantalla lo avisa.
@@ -292,7 +288,6 @@ test('HU-20: un producto sin suba de costo no muestra insignias ni precios', asy
   await page.waitForTimeout(300) // la vista previa ya respondió: no hay nada que mostrar
   await expect(page.getByTestId('linea-alerta-variacion')).toHaveCount(0)
   await expect(page.getByTestId('linea-margen-bajo')).toHaveCount(0)
-  await expect(page.getByTestId('linea-precios')).toHaveCount(0)
 
   await page.getByTestId('guardar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)

@@ -55,7 +55,7 @@ test.describe('equipo nuevo: «Compacto»', () => {
   // Sin nada guardado en el equipo (la suite fija «Normal» en playwright.config.ts).
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test('Gestión se compacta, la caja no, y el tamaño se cambia desde Configuración sin PIN', async ({ page }) => {
+  test('Gestión se compacta, la caja no, y se aplica el tamaño guardado en el equipo', async ({ page }) => {
     await abrirEmparejada(page)
     await expect(page.locator('html')).toHaveAttribute('data-densidad', 'compacto')
     await expect(page.locator('html')).toHaveAttribute('data-zona', 'caja')
@@ -68,21 +68,16 @@ test.describe('equipo nuevo: «Compacto»', () => {
     const item = page.getByTestId('nav-gestion-clientes')
     expect(Math.round((await item.boundingBox())!.height)).toBe(34)
 
-    const tamano = page.getByRole('radiogroup', { name: 'Tamaño de las cosas' })
-    await expect(tamano.getByRole('radio', { name: 'Compacto' })).toBeChecked()
-    await tamano.getByRole('radio', { name: 'Normal' }).click()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // Sin control en pantalla (la lámina no lo dibuja): el tamaño guardado en el equipo se sigue aplicando.
+    await page.evaluate(() => localStorage.setItem('pos.densidad', 'normal'))
+    await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-densidad', 'normal')
     await expect.poll(() => letraBase(page, '[data-testid="marco-gestion"]')).toBe(16)
     expect(Math.round((await item.boundingBox())!.height)).toBe(44)
 
-    // Queda en el equipo.
-    await page.reload()
-    await expect(page.locator('html')).toHaveAttribute('data-densidad', 'normal')
-    await expect(page.getByRole('radiogroup', { name: 'Tamaño de las cosas' }).getByRole('radio', { name: 'Normal' })).toBeChecked()
-
     // «Grande»: como antes, todo crece en una pantalla grande.
-    await page.getByRole('radiogroup', { name: 'Tamaño de las cosas' }).getByRole('radio', { name: 'Grande' }).click()
+    await page.evaluate(() => localStorage.setItem('pos.densidad', 'grande'))
+    await page.reload()
     await page.setViewportSize({ width: 1920, height: 1080 })
     await expect.poll(() => letraBase(page, '[data-testid="marco-gestion"]')).toBe(20)
   })

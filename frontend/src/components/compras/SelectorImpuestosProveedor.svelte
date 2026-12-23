@@ -31,6 +31,8 @@
 </script>
 
 <ListaElegir class="min-w-0 flex-1" rotulo="Sus precios vienen" data-testid="prov-segmento" value={marcado ?? 'otros'} {opciones} onchange={elegir} />
+<!-- Solo cuando hay que sumar impuestos: con el precio final no se usan (la lámina tampoco lo dibuja). -->
+{#if estado.modo === 'SUMAR'}
 <Campo
   class="w-32"
   rotulo="Otros impuestos"
@@ -45,6 +47,7 @@
     alCambiar()
   }}
 />
+{/if}
 {#if error}
   <p class="m-0 w-full text-detalle font-semibold text-error" role="alert" data-testid="costo-error">✕ {error}</p>
 {/if}

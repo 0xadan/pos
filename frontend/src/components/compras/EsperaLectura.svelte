@@ -10,19 +10,19 @@
     /** Cuándo se mandó (ms). */
     desde?: number
     testid: string
+    /** Lo que espera el backend antes de cortar, en segundos. */
+    maximo?: number
     children?: Snippet
   }
-  let { titulo, texto, desde = 0, testid, children }: Props = $props()
+  let { titulo, texto, desde = 0, testid, maximo = 60, children }: Props = $props()
 
-  /** `timeout_segundos` de config/ia.json. */
-  const MAXIMO_S = 60
   const arranque = Date.now()
   let ahora = $state(Date.now())
   const reloj = setInterval(() => (ahora = Date.now()), 1000)
   onDestroy(() => clearInterval(reloj))
 
   const segundos = $derived(Math.max(0, Math.floor((ahora - (desde || arranque)) / 1000)))
-  const pct = $derived(Math.min(95, Math.round((segundos * 100) / MAXIMO_S)))
+  const pct = $derived(Math.min(95, Math.round((segundos * 100) / maximo)))
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2.5 text-center" role="status" data-testid={testid}>

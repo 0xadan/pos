@@ -5,8 +5,8 @@
   import Pestanas from '../base/Pestanas.svelte'
 
   type Id = 'ventas' | 'ganancia' | 'mapa' | 'mermas' | 'movimientos' | 'auditoria' | 'precios'
-  /** El Cajero ve solo «Ventas»: las demás muestran costos o registros del Dueño (RN-21, RN-24). */
-  let { activa, soloVentas = false }: { activa: Id; soloVentas?: boolean } = $props()
+  /** El Cajero ve «Ventas» y «Mermas»: las demás muestran costos o registros del Dueño (RN-21, RN-24). */
+  let { activa, cajero = false }: { activa: Id; cajero?: boolean } = $props()
 
   const items: ReadonlyArray<{ id: Id; nombre: string; href: string }> = [
     { id: 'ventas', nombre: 'Ventas', href: hrefGestion('informes', 'ventas') },
@@ -19,4 +19,4 @@
   ]
 </script>
 
-<Pestanas pestanas={items.filter((i) => !soloVentas || i.id === 'ventas').map((i) => ({ ...i, testid: `pestana-informes-${i.id}` }))} elegida={activa} etiqueta="Informes" testid="pestana-informes" />
+<Pestanas pestanas={items.filter((i) => !cajero || i.id === 'ventas' || i.id === 'mermas').map((i) => ({ ...i, testid: `pestana-informes-${i.id}` }))} elegida={activa} etiqueta="Informes" testid="pestana-informes" />

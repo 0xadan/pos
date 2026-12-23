@@ -22,7 +22,7 @@ export interface EstadoAsistente {
   maxPasos: number
   plazoSegundos: number
   ocupado: boolean
-  /** Paso en curso y sobre qué busca (todavía sin backend; BACKEND-PENDIENTE «Asistente: en qué paso va»). */
+  /** Paso en curso y sobre qué busca; faltan hasta que corre la primera función. */
   pasoActual?: number
   buscando?: string
 }
@@ -30,18 +30,20 @@ export interface AdjuntoAsistente {
   id: number
   proveedorId: number
   bytes: number
-  /** Nombre del archivo: lo conoce solo quien lo mandó (el backend todavía no lo guarda). */
+  /** Nombre del archivo; falta en los adjuntos de antes o sin nombre. */
   nombre?: string
 }
 /** Lo que dejó una función de borrador (RF-83). Nunca activa, envía ni imprime: solo se abre para revisar. */
 export type Borrador =
   | { tipo: 'ETIQUETAS'; pasoId: number; etiquetaIds: number[]; yaEstaban: string[] }
   | { tipo: 'OFERTA'; pasoId: number; ofertaId: number }
-  | { tipo: 'COMPRA_A_REVISAR'; pasoId: number; lecturaId: number; venceEn: string }
+  | { tipo: 'COMPRA_A_REVISAR'; pasoId: number; lecturaId: number; venceEn: string; totalCentavos?: number }
   | { tipo: 'PEDIDO'; pasoId: number; pedidoId: number; yaHabia: boolean }
 export interface DatosAdjunto {
   foto: Blob
   proveedorId: number
+  /** Nombre del archivo: el backend lo guarda para mostrarlo; no va al modelo. */
+  nombre?: string
 }
 export interface RespuestaMensaje {
   conversacionId: number
@@ -117,7 +119,7 @@ function pasos(ps: PasoJSON[] | null | undefined): PasoAsistente[] {
 function adjuntoDe(a: unknown): AdjuntoAsistente | null {
   if (typeof a !== 'object' || a === null) return null
   const o = a as Record<string, unknown>
-  return { id: entero(o.id, 'adjunto.id'), proveedorId: entero(o.proveedor_id, 'adjunto.proveedor_id'), bytes: entero(o.bytes, 'adjunto.bytes') }
+  return { id: entero(o.id, 'adjunto.id'), proveedorId: entero(o.proveedor_id, 'adjunto.proveedor_id'), bytes: entero(o.bytes, 'adjunto.bytes'), ...(typeof o.nombre === 'string' && o.nombre !== '' ? { nombre: o.nombre } : {}) }
 }
 function enteros(v: unknown, campo: string): number[] {
   return (Array.isArray(v) ? v : []).map((x) => entero(x, campo))
@@ -139,7 +141,7 @@ function borradoresDe(bs: unknown): Borrador[] {
         out.push({ tipo: 'OFERTA', pasoId: entero(o.paso_id, 'borrador.paso_id'), ofertaId: entero(o.oferta_id, 'oferta_id') })
         break
       case 'COMPRA_A_REVISAR':
-        out.push({ tipo: 'COMPRA_A_REVISAR', pasoId: entero(o.paso_id, 'borrador.paso_id'), lecturaId: entero(o.lectura_id, 'lectura_id'), venceEn: texto(o.vence_en, 'vence_en') })
+        out.push({ tipo: 'COMPRA_A_REVISAR', pasoId: entero(o.paso_id, 'borrador.paso_id'), lecturaId: entero(o.lectura_id, 'lectura_id'), venceEn: texto(o.vence_en, 'vence_en'), ...(typeof o.total_centavos === 'number' ? { totalCentavos: entero(o.total_centavos, 'total_centavos') } : {}) })
         break
       case 'PEDIDO':
         out.push({ tipo: 'PEDIDO', pasoId: entero(o.paso_id, 'borrador.paso_id'), pedidoId: entero(o.pedido_id, 'pedido_id'), yaHabia: o.ya_habia === true })
@@ -158,7 +160,7 @@ function cuerpo(conversacionId: number | null, textoPedido: string, adjunto?: Da
   f.append('texto', textoPedido)
   if (conversacionId !== null) f.append('conversacion_id', String(conversacionId))
   f.append('proveedor_id', String(adjunto.proveedorId))
-  f.append('foto', adjunto.foto, 'boleta')
+  f.append('foto', adjunto.foto, adjunto.nombre || 'boleta')
   return f
 }
 

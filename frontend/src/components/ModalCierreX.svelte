@@ -100,7 +100,7 @@
   {:else if visto}
     <ResumenCierre resumen={visto.resumen}>
       {#snippet derecha()}
-        <p class="m-0 text-detalle text-tinta-suave">Acá no se muestra cuánto efectivo debería haber ni la diferencia: eso sale al contar y cerrar. No cierra el turno.</p>
+        <p class="m-0 text-detalle text-tinta-suave">Acá no se muestra cuánto efectivo debería haber ni la diferencia: eso sale al contar y cerrar.</p>
       {/snippet}
     </ResumenCierre>
   {/if}

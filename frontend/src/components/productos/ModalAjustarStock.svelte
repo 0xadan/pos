@@ -27,7 +27,7 @@
     onHecho: (a: AjusteStock) => void
     cliente?: Pick<ClienteStock, 'ajustar'>
   }
-  let { productoId, nombre, pesable, stockActualMilesimas, releerStock, onCerrar, onHecho, cliente = crearClienteStock(api) }: Props = $props()
+  let { productoId, pesable, stockActualMilesimas, releerStock, onCerrar, onHecho, cliente = crearClienteStock(api) }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   const flujo = crearFlujoAjuste({ productoId, pesable, stockActualMilesimas, cliente, releerStock })
@@ -76,7 +76,7 @@
   })
 </script>
 
-<Ventana titulo="Ajustar el stock" tituloSufijo={nombre} onCerrar={cerrar} cerrarDeshabilitado={flujo.enviando} tamano="max-w-95" testid="ajustar-stock-modal">
+<Ventana titulo="Ajustar el stock" onCerrar={cerrar} cerrarDeshabilitado={flujo.enviando} tamano="max-w-95" testid="ajustar-stock-modal">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="flex flex-col gap-3" onkeydown={alTeclear}>
     {#if flujo.aviso}<Aviso tipo="error" titulo={flujo.aviso} rol="alert" testid="ajustar-stock-aviso" />{/if}

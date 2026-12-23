@@ -1,10 +1,9 @@
 <script lang="ts">
   // «Precios para revisar» de una compra recién guardada (lienzo Q-Detalle; HU-20, HU-12, RF-72). Una fila por producto
-  // con alerta: casilla (tildada), nombre con «Subió X%» o «Margen bajo», costo de antes → de ahora, precio de hoy,
+  // con alerta: casilla (tildada si hay precio sugerido), nombre, costo de antes → de ahora, precio de hoy,
   // sugerido (editable: arranca en el que calcula el backend) y margen de hoy → objetivo. «Aplicar N precios» cambia
   // los tildados de una vez. Los que ya se aplicaron quedan marcados y no se vuelven a mandar; si falla, lo dice y no
   // cambia nada (el backend aplica todos o ninguno).
-  import { textoVariacion } from '../../lib/boletaVista'
   import type { ClienteCompras, RevisionCosto } from '../../lib/comprasApi'
   import { textoPrecioVigente } from '../../lib/costoVista'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
@@ -42,12 +41,12 @@
   ]
 
   function inicial(r: RevisionCosto): string {
-    const p = r.precioSugeridoCentavos ?? r.precioVigenteCentavos
+    const p = r.precioSugeridoCentavos
     return p === null ? '' : centavosAEntrada(p)
   }
 
   // svelte-ignore state_referenced_locally
-  let tildados = $state<Record<number, boolean>>(Object.fromEntries(alertas.map((r) => [r.productoId, true])))
+  let tildados = $state<Record<number, boolean>>(Object.fromEntries(alertas.map((r) => [r.productoId, r.precioSugeridoCentavos !== null])))
   // svelte-ignore state_referenced_locally
   let textos = $state<Record<number, string>>(Object.fromEntries(alertas.map((r) => [r.productoId, inicial(r)])))
   let aplicando = $state(false)
@@ -62,8 +61,9 @@
     return parsearCentavos((textos[r.productoId] ?? '').replace(/^\$\s*/, ''))
   }
 
-  function porcentaje(pb: number): string {
-    return `${Math.round(pb / 100)} %`
+  /** «21 %» en el par de → ; solo (sin sugerido), con un decimal: «31,6 %». */
+  function porcentaje(pb: number, decimal = false): string {
+    return `${String(Math.round(pb / (decimal ? 10 : 100)) / (decimal ? 10 : 1)).replace('.', ',')} %`
   }
 
   async function aplicar(): Promise<void> {
@@ -115,15 +115,18 @@
       {#if col.id === 'marca'}
         <Casilla etiqueta="Aplicar precio nuevo de {nombreDe(r.productoId)}" bind:checked={tildados[r.productoId]} disabled={aplicados[r.productoId] === true} />
       {:else if col.id === 'producto'}
-        {@const variacion = r.alertaCosto ? textoVariacion(r.variacionPb) : null}
-        <span class="flex min-w-0 items-center gap-2 max-[1535px]:flex-wrap max-[1535px]:gap-y-0 max-[1535px]:py-0.5">
-          <span class="truncate max-[1535px]:w-full" data-testid="alerta-nombre">{nombreDe(r.productoId)}</span>
-          {#if variacion !== null}<Estado tono="atencion" texto={variacion} testid="alerta-variacion" />{/if}
-          {#if r.margenBajo}<Estado tono="error" texto="Margen bajo" testid="alerta-margen-bajo" />{/if}
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate" data-testid="alerta-nombre">{nombreDe(r.productoId)}</span>
           {#if aplicados[r.productoId] === true}<Estado tono="listo" texto="Precio cambiado" testid="alerta-aplicado" />{/if}
         </span>
       {:else if col.id === 'costo'}
-        <span data-testid="alerta-detalle">{formatearPantalla(r.costoAnteriorCentavos)}{kg} → {formatearPantalla(r.costoNuevoCentavos)}{kg}</span>
+        <span data-testid="alerta-detalle">
+          {#if r.costoAnteriorCentavos === r.costoNuevoCentavos}
+            {formatearPantalla(r.costoNuevoCentavos)}{kg} (igual)
+          {:else}
+            {formatearPantalla(r.costoAnteriorCentavos)}{kg} → {formatearPantalla(r.costoNuevoCentavos)}{kg}
+          {/if}
+        </span>
       {:else if col.id === 'hoy'}
         {textoPrecioVigente(r, pesable)}
       {:else if col.id === 'sugerido'}
@@ -132,11 +135,17 @@
           class="h-7 w-full rounded-control border border-borde-control bg-superficie px-1.5 text-right font-bold disabled:bg-fondo"
           aria-label="Precio nuevo de {nombreDe(r.productoId)}"
           data-testid="alerta-precio"
+          placeholder="—"
+          oninput={() => (tildados[r.productoId] = true)}
           bind:value={textos[r.productoId]}
           disabled={aplicados[r.productoId] === true}
         />
       {:else}
-        {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb)} → {porcentaje(r.margenObjetivoPb)}
+        {#if r.precioSugeridoCentavos === null}
+          {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb, true)}
+        {:else}
+          {r.margenActualPb === null ? '—' : porcentaje(r.margenActualPb)} → {porcentaje(r.margenObjetivoPb)}
+        {/if}
       {/if}
     {/snippet}
   </Tabla>

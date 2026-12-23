@@ -5,6 +5,7 @@ import { ErrorApi } from './api'
 import {
   avisoDeError,
   avisoDeEstado,
+  trozosConNegrita,
   EJEMPLOS,
   estadoDelPaso,
   etiquetaUso,
@@ -131,12 +132,15 @@ describe('cupo, uso e historial', () => {
 describe('avisos', () => {
   it('por estado de la respuesta: la forma, con el texto del backend', () => {
     expect(avisoDeEstado('RESPONDIDO', 'x')).toBeNull()
-    expect(avisoDeEstado('SIN_CONEXION', 't')).toEqual({ tono: 'ambar', texto: 't' })
+    expect(avisoDeEstado('SIN_CONEXION', 't')).toEqual({ tono: 'ambar', texto: 't', sinRespuesta: true })
     expect(avisoDeEstado('CORTADO_PASOS', 't')?.tono).toBe('ambar')
     expect(avisoDeEstado('CORTADO_TIEMPO', 't')?.tono).toBe('ambar')
     expect(avisoDeEstado('RESPUESTA_INVALIDA', 't')?.tono).toBe('ambar')
     expect(avisoDeEstado('CLAVE_RECHAZADA', 't')?.tono).toBe('rojo')
     expect(avisoDeEstado('CANCELADO', 't')?.tono).toBe('neutro')
+    expect(avisoDeEstado('CANCELADO', 't')?.sinRespuesta).toBeUndefined()
+    // RF-82: solo se dibujan las negritas; lo demás queda como texto
+    expect(trozosConNegrita('Hay **3** <b>x</b>')).toEqual([{ texto: 'Hay ', negrita: false }, { texto: '3', negrita: true }, { texto: ' <b>x</b>', negrita: false }])
   })
   it('el fixture trae los textos del contrato para cada estado', () => {
     for (const [estado, m] of Object.entries(datos.porEstado)) {

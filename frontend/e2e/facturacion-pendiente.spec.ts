@@ -4,7 +4,7 @@
 //
 // Contrato de pantalla (#/facturacion-pendiente, views/FacturacionPendiente.svelte):
 //   - Caja: enlace [data-testid="indicador-facturacion"] "N sin facturar" (dibujo Main de Almacén) solo si hay alertas; no toma el foco.
-//   - Alt+T: enlace [data-testid="ir-facturacion-pendiente"] "Ir a Facturas".
+//   - Menú lateral: enlace «Facturas».
 //   - Pantalla: h1 "Facturas"; renglón [data-testid="comprobante-pendiente-{id}"] con [motivo-{id}] y su botón
 //     [reenviar-{id}] / [destrabar-{id}] / [reintentar-{id}]; el renglón elegido muestra abajo [rechazo-{id}] y
 //     [descartar-{id}] (T-CERO-08).
@@ -191,13 +191,10 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
   await esperarSinTarjeta(page, id)
 })
 
-// ADR 0028: la entrada también está en la ventana de Alt+T, con botón visible y sin atajos nuevos.
-test('pendiente: se entra desde Alt+T con el botón', async ({ page }) => {
+// ADR 0028: se entra con un control visible, sin atajos nuevos. La ventana de Ventas no lo dibuja (C-Ventas).
+test('pendiente: se entra desde el menú lateral', async ({ page }) => {
   await page.waitForTimeout(300)
-  await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Ventas' })
-  const entrada = modal.getByTestId('ir-facturacion-pendiente')
-  await expect(entrada).toHaveText('Ir a Facturas')
+  const entrada = page.getByRole('link', { name: /^Facturas/ })
   expect(await alto(entrada)).toBeGreaterThanOrEqual(34)
   await entrada.click()
   await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()

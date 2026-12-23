@@ -71,14 +71,24 @@
 
   const cuit = (c: string): string => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c)
   const porcentaje = (pb: number | null): string => (pb === null ? 'Sin tope' : `${Math.floor(pb / 100)} %`)
-  const TONO_COPIA = (estado: string): 'listo' | 'atencion' | 'error' =>
-    estado === 'SIN_FRASE' || estado === 'NO_CREADO' ? 'error' : estado === 'NO_SUBIDO' ? 'atencion' : 'listo'
+  const hora = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
+  /** Renglón de la copia (lámina: «Hecha a las 20:14. Subida a Google Drive.»; la hora es la del cierre). */
+  function copia(r: ResumenDiario): { tipo: 'listo' | 'atencion' | 'error'; titulo: string; texto: string } {
+    const hecha = `Hecha a las ${hora.format(new Date(r.cierre))}.`
+    const estado = r.backup.estado
+    if (estado === 'SUBIDO') return { tipo: 'listo', titulo: hecha, texto: 'Subida a Google Drive.' }
+    if (estado === 'PENDIENTE') return { tipo: 'listo', titulo: hecha, texto: 'Subiendo a Google Drive.' }
+    if (estado === 'LOCAL') return { tipo: 'listo', titulo: hecha, texto: 'Guardada en esta PC.' }
+    if (estado === 'NO_SUBIDO') return { tipo: 'atencion', titulo: hecha, texto: 'No se subió a Google Drive.' }
+    return { tipo: estado === 'SIN_FRASE' || estado === 'NO_CREADO' ? 'error' : 'atencion', titulo: r.backup.texto, texto: '' }
+  }
 
   const TITULO = 'm-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul'
 </script>
 
 <Ventana
   titulo="Resumen del día"
+  tituloSufijo="Solo el Dueño"
   idTitulo="titulo-resumen"
   tamano="max-w-205"
   capa="encima"
@@ -116,7 +126,10 @@
           </div>
         {/if}
         <h3 class={TITULO}>Copia de seguridad</h3>
-        <Aviso tipo={TONO_COPIA(resumen.backup.estado)} titulo={resumen.backup.texto} />
+        {#if resumen.backup}
+          {@const c = copia(resumen)}
+          <Aviso tipo={c.tipo} titulo={c.titulo} texto={c.texto || undefined} />
+        {/if}
       </div>
     </div>
   {/if}
