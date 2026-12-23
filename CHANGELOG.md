@@ -283,6 +283,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- **Restaurar un backup ya no puede volver a facturar solo.** Después de restaurar, la facturación automática queda en pausa hasta que la reanudes con el PIN, y las facturas que estaban en trámite sin número quedan detenidas: el comando te dice cuáles revisar en ARCA. Se mandan con «Reintentar ahora» en Facturas pendientes.
+- **Abrir el sistema dos veces ya no toca nada.** El segundo se cierra sin repetir tickets ni facturas, y una versión que no llega a arrancar no emite.
 - **Facturas: el pago de una deuda por transferencia ya no sale dos veces.** Si la cuenta de Mercado Pago factura sola, el cobro con `Alt+W` se une con esa transferencia y queda una sola factura. Vale para transferencias de hasta 3 minutos antes de anotar el cobro: si el cliente transfirió mucho antes, todavía puede repetirse, así que no actives la facturación automática en una cuenta donde cobrás deudas.
 - **Conciliación del mes:** un pago ya facturado desde Cobros recibidos no aparece más como «sin comprobante», y avisa si se facturó más de lo que correspondía a la deuda.
 - **Facturas pendientes:** la factura rechazada de un cobro recibido se puede reenviar a Consumidor Final.

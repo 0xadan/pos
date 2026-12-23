@@ -126,6 +126,10 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}); err != nil {
 		return err
 	}
+	freno, err := frenarFacturacion(ctx, iniNueva, autorizadoPor, dispID)
+	if err != nil {
+		return err
+	}
 	fraseCargada := hayFraseCargada(ctx, iniNueva)
 	cerrarNueva = false
 	if err := iniNueva.base.Cerrar(); err != nil {
@@ -140,6 +144,7 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if fraseCargada {
 		fmt.Fprintln(stdout, txtFraseRestaurada)
 	}
+	freno.avisar(stdout)
 	return nil
 }
 

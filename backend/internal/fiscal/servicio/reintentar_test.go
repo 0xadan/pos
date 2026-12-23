@@ -226,3 +226,16 @@ func TestReintentarAhora_NoPermitido(t *testing.T) {
 		t.Errorf("log_auditoria = %d filas; quiero %d", n, auditadas)
 	}
 }
+
+// ADR 0083: una emisión detenida al restaurar un backup (próximo intento muy lejos) la suelta «Reintentar ahora».
+func TestReintentarAhora_SueltaLaDetenidaTrasRestaurar(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.nuevo(0, dniBueno)
+	c.eventoEmisionCon(id, "PENDIENTE", time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC), 0, "")
+	c.nadaPendiente()
+	if res, err := c.svc.ReintentarAhora(c.Ctx, id); err != nil || res != servicio.ReintentoAdelantado {
+		t.Fatalf("ReintentarAhora = (%v, %v); quiero (%s, nil)", res, err, servicio.ReintentoAdelantado)
+	}
+	c.procesar()
+	c.exigirEstado(id, "FacturadaCAE")
+}

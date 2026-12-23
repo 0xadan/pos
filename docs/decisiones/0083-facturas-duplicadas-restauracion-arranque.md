@@ -12,3 +12,17 @@
 - La conciliación cuenta la factura del cobro vinculado como la del pago.
 
 **Límite conocido:** la ventana es la de RN-03, y en `Alt+W` se mide desde el registro del cobro (3 minutos antes, 5 después). Una transferencia hecha mucho antes no se vincula y puede salir con dos facturas. Cambiarlo toca RN-03: necesita una propuesta. Hasta entonces, no activar la facturación automática en una cuenta que también cobra deudas.
+
+## 2. Después de restaurar, nada se factura solo
+La base restaurada no conoce lo facturado después del backup. `pos-server restaurar-backup` (con o sin `--volver-atras`), después de instalar la base y antes de que arranque el servidor:
+- **Pausa la facturación automática** de todas las cuentas que la tenían activa, conserva su rubro y audita cada una con `FACTURACION_COBROS_CAMBIADA` (`motivo: restauracion`). Reanudar es a mano, con PIN, y vale desde ese momento (RN-23.2).
+- **Detiene los comprobantes `PendienteCAE` sin número**: el próximo intento de su `ComprobanteEmisionPedida` pasa a `9999-12-31`. Se sueltan de a uno con «Reintentar ahora» en Facturas pendientes, después de mirar en ARCA. Sin estados ni columnas nuevas.
+- Un comprobante **con número guardado no se detiene**: la emisión consulta `FECompConsultar` antes de reenviar (ADR 0039).
+- El comando dice qué quedó en pausa y cómo seguir.
+
+La vuelta atrás automática de una actualización fallida (`actualizar-guardia`, `REVERTIR`) no pausa nada: restaura el backup hecho un momento antes, y con el punto 3 una versión que no levanta no llega a emitir.
+
+**Límites conocidos:** una detenida que ya estaba en ARCA queda a la vista como pendiente, porque un `PendienteCAE` sin número no se puede descartar; no se vuelve a emitir. Un evento de facturación todavía sin comprobante en el backup (falta el punto de venta, o el backup cayó en ese segundo) no se detiene.
+
+## 3. Orden del arranque
+`run` toma el puerto **antes** de abrir la base, arma todo lo que puede fallar y recién entonces recupera el outbox y arranca los workers, pollers y subidas. Un segundo `pos-server` termina sin tocar el trabajo del primero, como suponía el ADR 0039 (punto 2). Hasta `Serve`, los pedidos esperan en la cola del sistema operativo.

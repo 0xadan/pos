@@ -282,6 +282,15 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
+	// Serve, los pedidos esperan en la cola del sistema.
+	ln, err := servidor.Escuchar(cfg.Direccion)
+	if err != nil {
+		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
+		return err
+	}
+	defer ln.Close()
+
 	// Carpetas, base (abierta y migrada), clave de datos y Dueño antes de
 	// escuchar: si algo falla, no arranca.
 	ini, err := inicializar(ctx, cfg, logger)
@@ -566,52 +575,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	manejadorFacturacion.Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
 
-	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
-		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
-		return err
-	}
-	// Un Z cuyo proceso murió antes de registrar su backup queda FALLIDO (avisa); no frena el arranque.
-	if err := svcBackups.AnotarZSinBackup(ctx); err != nil {
-		logger.Error("no se pudo anotar el Z sin backup", "error", err)
-	}
-	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
-	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
-		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
-		return err
-	}
-	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
-	ticker := time.NewTicker(tickOutbox)
-	finWorker := make(chan error, 1)
-	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
-	workerParado := false
-	pararCola := func() {
-		if workerParado {
-			return
-		}
-		workerParado = true
-		pararWorker()
-		ticker.Stop()
-		if err := <-finWorker; err != nil {
-			logger.Error("el worker del outbox terminó con error", "error", err)
-		}
-	}
-	// Si algo falla antes del apagado ordenado, el worker para antes que la
-	// base (los defer corren al revés).
-	defer pararCola()
-	// El seguidor retoma los cobros abiertos (RNF-08).
-	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
-	defer pararSeguidor()
-	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
-	defer pararPollerCobros()
-	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
-	defer pararSubidorDrive()
-
-	ln, err := servidor.Escuchar(cfg.Direccion)
-	if err != nil {
-		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
-		return err
-	}
-
 	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
 	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
@@ -666,6 +629,47 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)
+	// Los workers, al final: de acá en adelante el arranque solo falla por la base (ADR 0083).
+	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
+		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
+		return err
+	}
+	// Un Z cuyo proceso murió antes de registrar su backup queda FALLIDO (avisa); no frena el arranque.
+	if err := svcBackups.AnotarZSinBackup(ctx); err != nil {
+		logger.Error("no se pudo anotar el Z sin backup", "error", err)
+	}
+	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
+	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
+		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
+		return err
+	}
+	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
+	ticker := time.NewTicker(tickOutbox)
+	finWorker := make(chan error, 1)
+	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
+	workerParado := false
+	pararCola := func() {
+		if workerParado {
+			return
+		}
+		workerParado = true
+		pararWorker()
+		ticker.Stop()
+		if err := <-finWorker; err != nil {
+			logger.Error("el worker del outbox terminó con error", "error", err)
+		}
+	}
+	// Si algo falla antes del apagado ordenado, el worker para antes que la
+	// base (los defer corren al revés).
+	defer pararCola()
+	// El seguidor retoma los cobros abiertos (RNF-08).
+	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
+	defer pararSeguidor()
+	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
+	defer pararPollerCobros()
+	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
+	defer pararSubidorDrive()
+
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 

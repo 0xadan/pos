@@ -112,7 +112,7 @@ func confirmarPerdidas(ctx context.Context, actual *db.Base, staging string, lec
 		}
 	}
 	if p.Facturas > 0 {
-		fmt.Fprintln(stdout, "Esas facturas existen o pueden existir en ARCA, pero el POS no las va a conocer. Anotalas antes de seguir.")
+		fmt.Fprintln(stdout, "Esas facturas existen o pueden existir en ARCA, pero el POS no las va a conocer. Anotalas antes de seguir: si las volvés a facturar, salen dos veces.")
 	}
 	r, err := lector.LeerPIN(ctx, "Para borrarlos y restaurar igual, escribí "+palabraRestaurar+" (no se ve al escribir):")
 	if err != nil {

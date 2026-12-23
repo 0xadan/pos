@@ -105,7 +105,10 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 		return "", err
 	}
 	ahora := s.reloj.Ahora()
-	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || ahora.Sub(ev.ultimoIntento()) < EsperaMinimaReintento {
+	// Un último intento «en el futuro» es una emisión detenida al restaurar un backup (ADR 0083): esto la suelta.
+	ultimo := ev.ultimoIntento()
+	reciente := !ultimo.After(ahora) && ahora.Sub(ultimo) < EsperaMinimaReintento
+	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || reciente {
 		return ReintentoEnCurso, nil
 	}
 	movido, err := s.adel.Adelantar(ctx, ev.ID)
