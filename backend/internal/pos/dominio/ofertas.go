@@ -52,6 +52,7 @@ type OfertaTicket struct {
 	DescuentoCentavos dinero.Centavos
 	DescuentoPB       dinero.PuntosBasicos
 	VigenciaDesde     time.Time
+	VigenciaHasta     time.Time
 	// Vigente: ACTIVA y dentro de su vigencia ahora. Una oferta que solo está porque
 	// ya hay líneas suyas en el ticket (finalizada o vencida) va en falso: no etiqueta líneas nuevas.
 	Vigente bool

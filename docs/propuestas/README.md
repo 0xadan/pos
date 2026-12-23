@@ -82,3 +82,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |
 | 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada, opción 1 (2026-12-23, decisión delegada); falta programar y aplicar | auditoría del backend |
 | 0075 | Probar impresora, cajón y balanza desde la pantalla, subir una lista CSV, hora pico, cobros por medio y margen sobre el costo (RF-39, RF-49, RF-64, RF-22, RN-21, 10.4) | propuesta (2026-12-23; backend ya programado, falta aplicar al maestro) | pedido del Dueño |
+| 0073 | Pendientes del rediseño de Productos (RF-18, RF-19, RF-30, RF-36, RF-54, RF-93, RN-21, 7.2) | decidida (2026-12-23, delegada); ya programada, falta aplicar al maestro | backend pendiente |

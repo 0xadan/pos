@@ -1,0 +1,50 @@
+package dominio
+
+import (
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// SubaDeCosto es la suba de costo por compra que todavía no se trasladó al precio (RF-40, ADR 0086).
+type SubaDeCosto struct {
+	Anterior, Nuevo dinero.Centavos
+	// Compra es la fecha y hora del último cambio de costo hecho por una compra o una boleta.
+	Compra time.Time
+}
+
+// SubaPendiente mira el historial de un producto (en orden de fecha): los cambios de costo posteriores al
+// último cambio de precio. ok=false si no hubo compra, si no subió o si no había costo antes.
+func SubaPendiente(historial []HistorialPrecio) (SubaDeCosto, bool) {
+	var ultimoPrecio time.Time
+	for _, h := range historial {
+		if h.Campo == CampoPrecioVenta && h.FechaHora.After(ultimoPrecio) {
+			ultimoPrecio = h.FechaHora
+		}
+	}
+	var s SubaDeCosto
+	primero := true
+	for _, h := range historial {
+		if h.Campo != CampoCosto || !h.FechaHora.After(ultimoPrecio) || h.ValorAnteriorCentavos == nil || h.ValorNuevoCentavos == nil {
+			continue
+		}
+		if primero {
+			s.Anterior, primero = *h.ValorAnteriorCentavos, false
+		}
+		s.Nuevo = *h.ValorNuevoCentavos
+		if h.Origen == OrigenCompra || h.Origen == OrigenBoletaIA {
+			s.Compra = h.FechaHora
+		}
+	}
+	return s, !s.Compra.IsZero() && s.Anterior > 0 && s.Nuevo > s.Anterior
+}
+
+// PrecioConElMismoMargen lleva el precio en la proporción de la suba del costo y lo redondea hacia arriba
+// al múltiplo (RF-40).
+func PrecioConElMismoMargen(precio, anterior, nuevo, multiplo dinero.Centavos) (dinero.Centavos, error) {
+	p, err := dinero.MultiplicarDividirHaciaArriba(int64(precio), int64(nuevo), int64(anterior))
+	if err != nil {
+		return 0, err
+	}
+	return dinero.RedondearPrecio(dinero.Centavos(p), multiplo)
+}

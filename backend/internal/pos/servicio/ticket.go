@@ -42,6 +42,10 @@ type ProductoRapidoPedido struct {
 	Marca               *string
 	CostoCentavos       dinero.Centavos
 	Multiplicador       int64
+	// Ver AltaProductoRapido.
+	IVAPB               dinero.PuntosBasicos
+	GrupoPrecioID       *int64
+	ConfirmarDiferencia bool
 }
 
 // ResultadoProductoRapido devuelve la venta actualizada y el producto creado.
@@ -861,6 +865,9 @@ func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRa
 			CategoriaID:         p.CategoriaID,
 			Marca:               p.Marca,
 			CostoCentavos:       p.CostoCentavos,
+			IVAPB:               p.IVAPB,
+			GrupoPrecioID:       p.GrupoPrecioID,
+			ConfirmarDiferencia: p.ConfirmarDiferencia,
 		})
 		if err != nil {
 			return err

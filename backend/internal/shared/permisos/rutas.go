@@ -147,6 +147,16 @@ var Vedadas = map[string]bool{
 	"DELETE /api/grupos-precio/{id}":                         true,
 	"POST /api/grupos-precio/{id}/productos":                 true,
 	"DELETE /api/grupos-precio/{id}/productos/{producto_id}": true,
+	// T-PC6-22 (ADR 0086): pendientes del rediseño de Productos, solo el Dueño.
+	"GET /api/productos/para-revisar":        true,
+	"GET /api/productos/{id}/resumen-ventas": true,
+	"POST /api/productos/{id}/stock/inicial": true,
+	"PUT /api/productos/{id}/stock-minimo":   true,
+	"PUT /api/rubros/{id}/ajustes":           true,
+	"DELETE /api/rubros/{id}":                true,
+	"POST /api/grupos-precio/juntar":         true,
+	"GET /api/grupos-precio/sugeridos":       true,
+	"GET /api/grupos-precio/costo-nuevo":     true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los
@@ -311,6 +321,8 @@ var Permitidas = map[string]bool{
 	"POST /api/productos/{id}/reactivar":                  true,
 	"GET /api/proveedores":                                true,
 	"GET /api/rubros":                                     true,
+	"GET /api/rubros/resumen":                             true, // T-PC6-22: color, botón y cantidad, sin costos
+	"GET /api/caja/consultor/{codigo}/extra":              true, // T-PC6-22: el Cajero ya ve el stock con Alt+S
 	"POST /api/rubros":                                    true,
 	"GET /api/rubros/{id}":                                true,
 	"PUT /api/rubros/{id}":                                true,

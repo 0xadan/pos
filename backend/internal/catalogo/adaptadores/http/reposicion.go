@@ -46,6 +46,8 @@ type itemReposicionSalida struct {
 	// StockMilesimas y StockAvisoMilesimas: lo que queda y el límite de aviso; null sin control de stock.
 	StockMilesimas      *int64 `json:"stock_milesimas"`
 	StockAvisoMilesimas *int64 `json:"stock_aviso_milesimas"`
+	// StockMinimoMilesimas es «Avisar con»; null sin mínimo o sin control de stock.
+	StockMinimoMilesimas *int64 `json:"stock_minimo_milesimas"`
 }
 
 func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalida {
@@ -57,6 +59,7 @@ func salidaItemsReposicion(items []dominio.ItemReposicion) []itemReposicionSalid
 			Vendido: int64(it.Vendido), CantidadSugerida: int64(it.CantidadSugerida), Tickets: it.Tickets,
 			UnidadesPorPack: it.UnidadesPorPack, UltimoCosto: int64(it.UltimoCosto), CostoReal: it.CostoReal,
 			StockMilesimas: entero(it.StockMilesimas), StockAvisoMilesimas: entero(it.StockAvisoMilesimas),
+			StockMinimoMilesimas: entero(it.StockMinimoMilesimas),
 		})
 	}
 	return out

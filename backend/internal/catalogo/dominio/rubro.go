@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -27,6 +28,25 @@ type Rubro struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt *time.Time
+	// Color es el color de la guía (nil = sin color propio) y BotonEnCaja dice si el rubro tiene
+	// pestaña en el panel de la caja (RF-54, RF-63).
+	Color       *string
+	BotonEnCaja bool
+}
+
+// coloresRubro son los colores de rubro de la guía Almacén (§1).
+var coloresRubro = []string{"#B94F78", "#A06A1F", "#6F8222", "#4A6FA5", "#24808D", "#7563B0", "#7B706A"}
+
+// ValidarColorRubro acepta nil (sin color) o uno de la guía, y lo devuelve en mayúsculas.
+func ValidarColorRubro(color *string) (*string, error) {
+	if color == nil {
+		return nil, nil
+	}
+	c := strings.ToUpper(strings.TrimSpace(*color))
+	if !slices.Contains(coloresRubro, c) {
+		return nil, DatosInvalidos("Elegí uno de los colores de la lista.")
+	}
+	return &c, nil
 }
 
 // DatosCategoria es lo que se escribe de una categoría.

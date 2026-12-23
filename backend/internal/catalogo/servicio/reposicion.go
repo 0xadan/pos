@@ -21,6 +21,8 @@ type FiltroReposicion struct {
 	Desde       time.Time
 	Hasta       time.Time
 	ProveedorID int64
+	// ConMinimo suma los productos con control de stock que están en su «Avisar con» o abajo.
+	ConMinimo bool
 }
 
 // FilaReposicion es un producto de la lista con su proveedor (nil = «Sin proveedor»).
@@ -34,6 +36,7 @@ type FilaReposicion struct {
 	ProductoControlaStock  bool
 	CategoriaControlaStock bool
 	Saldo                  dinero.Milesimas
+	Minimo                 *dinero.Milesimas
 }
 
 // FiltroPedidos filtra el historial. Los ceros son «sin filtro»; DesdeID es exclusivo (se pide
@@ -98,7 +101,8 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		}
 	}
 	desde, hasta, df, hf := ventanaReposicion(s.ahora(), dias)
-	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID})
+	filas, err := s.repo.ListarReposicion(ctx, q, FiltroReposicion{Desde: desde, Hasta: hasta, ProveedorID: proveedorID,
+		ConMinimo: s.StockGlobal()})
 	if err != nil {
 		return dominio.Reposicion{}, err
 	}
@@ -113,6 +117,13 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		}
 		if dominio.ControlaStockEfectivo(s.StockGlobal(), f.ProductoControlaStock, f.CategoriaControlaStock, it.Tipo) {
 			saldo, aviso := f.Saldo, it.Vendido
+			if f.Minimo != nil {
+				aviso = *f.Minimo
+				it.StockMinimoMilesimas = f.Minimo
+				if it.Vendido == 0 {
+					it.CantidadSugerida = dominio.SugeridaPorMinimo(*f.Minimo, saldo, it.Tipo)
+				}
+			}
 			it.StockMilesimas, it.StockAvisoMilesimas = &saldo, &aviso
 		}
 		if f.ProveedorID == nil {

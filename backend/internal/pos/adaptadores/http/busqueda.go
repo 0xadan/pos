@@ -148,3 +148,27 @@ func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
 		GramosEtiquetaMilesimas: gramos,
 	}})
 }
+
+// consultorExtra atiende GET /api/caja/consultor/{codigo}/extra?origen=… (RF-30, ADR 0086): stock, grupo de
+// precio y oferta vigente, sin costos.
+func (m *manejador) consultorExtra(w http.ResponseWriter, r *http.Request) {
+	extra, err := m.svc.ExtraConsultor(r.Context(), r.PathValue("codigo"), dominio.OrigenCodigo(r.URL.Query().Get("origen")))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	nulo := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	var milesimas *int64
+	if extra.StockMilesimas != nil {
+		v := int64(*extra.StockMilesimas)
+		milesimas = &v
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"stock": nulo(extra.Stock), "stock_milesimas": milesimas, "grupo": nulo(extra.Grupo), "oferta": nulo(extra.Oferta),
+	})
+}

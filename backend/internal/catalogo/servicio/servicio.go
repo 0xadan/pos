@@ -30,6 +30,8 @@ const (
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
 	AccionCompraAnulada = "COMPRA_ANULADA"
+	// AccionRubroBorrado: baja de un rubro vacío desde Productos (RN-21, sin PIN), entidad rubro.
+	AccionRubroBorrado = "RUBRO_BORRADO"
 	// Grupos de precio (T-DIS-23, RF-93, ADR 0081): sin PIN, entidad grupo_precio.
 	AccionGrupoCreado         = "GRUPO_PRECIO_CREADO"
 	AccionGrupoRenombrado     = "GRUPO_PRECIO_RENOMBRADO"
@@ -40,7 +42,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada,
+	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -71,6 +73,9 @@ type FiltroProductos struct {
 	IncluirBajas bool
 	// PrecioDesde deja los productos cuyo precio cambió desde ese momento (pantalla Etiquetas); cero = sin filtro.
 	PrecioDesde time.Time
+	// Revisar es un filtro de «Para revisar» (ADR 0086); PrecioAntes lo fija el servicio para precio_viejo.
+	Revisar     string
+	PrecioAntes time.Time
 	DesdeID     int64
 	Limite      int
 }
@@ -109,6 +114,8 @@ type ProductoPanel struct {
 	RubroNombre         string
 	Activo              bool
 	FotoPath            *string
+	// SinBotonEnCaja: el rubro tiene apagado el «Botón en la caja» (RF-54, ADR 0086).
+	SinBotonEnCaja bool
 }
 
 // Repositorio es el puerto de persistencia del catálogo. Cada método recibe
@@ -282,6 +289,15 @@ type Repositorio interface {
 	// la cantidad de productos; InsertarGrupoPrecio y ActualizarGrupoPrecio dan dominio.ErrGrupoRepetido si el
 	// nombre ya existe (sin distinguir mayúsculas ni tildes); MuestraGrupos trae hasta «limite» nombres de
 	// productos por grupo; FijarGrupoProducto es el único que escribe producto.grupo_precio_id (nil = sin grupo).
+	// Pendientes de Productos (T-PC6-22, ADR 0086).
+	ListarSueltos(ctx context.Context, q db.Ejecutor) ([]dominio.Producto, error)
+	HistorialDeComprasPorGrupo(ctx context.Context, q db.Ejecutor) ([]HistorialDeGrupo, error)
+	ContarProductosPorRubro(ctx context.Context, q db.Ejecutor) (map[int64]int, error)
+	FijarAjustesRubro(ctx context.Context, q db.Ejecutor, id int64, color *string, botonEnCaja bool, ahora time.Time) error
+	RubroEnCuit(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	TieneMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64) (bool, error)
+	FijarStockMinimo(ctx context.Context, q db.Ejecutor, productoID int64, minimo *dinero.Milesimas, ahora time.Time) error
+	ResumenVentasProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (ResumenVentas, error)
 	LeerGrupoPrecio(ctx context.Context, q db.Ejecutor, id int64) (dominio.GrupoPrecio, error)
 	ListarGruposPrecio(ctx context.Context, q db.Ejecutor, buscar string) ([]dominio.GrupoPrecio, error)
 	MuestraGrupos(ctx context.Context, q db.Ejecutor, limite int) (map[int64][]string, error)

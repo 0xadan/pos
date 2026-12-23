@@ -31,6 +31,9 @@ var (
 	ErrNombreRepetido         = &Error{"nombre_repetido", "Ya hay otro con ese nombre."}
 	ErrSinonimoRepetido       = &Error{"sinonimo_repetido", "Ese sinónimo ya está cargado."}
 	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
+	ErrRubroConProductos      = &Error{"tiene_activos", "Este rubro todavía tiene productos: movelos o dalos de baja."}
+	ErrRubroEnCuit            = &Error{"rubro_en_cuit", "Un CUIT tiene habilitado este rubro: sacalo en Configuración › ARCA y probá de nuevo."}
+	ErrStockConMovimientos    = &Error{"stock_con_movimientos", "Este producto ya tiene movimientos de stock: corregilo con un ajuste."}
 	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrCodigoBarraRepetido    = &Error{"codigo_barra_repetido", "Ese código de barras ya está cargado."}
@@ -85,6 +88,7 @@ var (
 	ErrNoEstaEnGrupo     = &Error{"no_esta_en_grupo", "Ese producto no está en este grupo."}
 	ErrProductoEnGrupo   = &Error{"producto_en_grupo", "Sacalo del grupo de precio antes de cambiarle el tipo."}
 	ErrConfirmarGrupo    = &Error{"confirmar_grupo", "Confirmá el cambio de precio del grupo."}
+	ErrExtrasSoloDueno   = &Error{"sin_permiso", "El IVA del costo y el grupo los carga solo el Dueño."}
 	ErrGrupoSoloDueno    = &Error{"sin_permiso", "El precio del grupo lo cambia solo el Dueño."}
 )
 

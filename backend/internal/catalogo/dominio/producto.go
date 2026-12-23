@@ -100,7 +100,9 @@ func validarContenido(d DatosProducto) error {
 
 // Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
 type Producto struct {
-	ID int64
+	// StockMinimo es «Avisar con» (RF-18, RF-19): con ese stock o menos aparece en Reposición; nil = sin aviso.
+	StockMinimo *dinero.Milesimas
+	ID          int64
 	DatosProducto
 	CostoReal           bool
 	PrecioActualizadoEn time.Time

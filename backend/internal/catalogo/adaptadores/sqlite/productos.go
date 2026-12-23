@@ -18,7 +18,7 @@ import (
 var columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
 	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
-	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido,
+	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas,
 	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0),
 	` + costoNetoSQL("producto") + `,
 	grupo_precio_id,
@@ -73,7 +73,7 @@ func columnasProductoPrefijo(prefijo string) string {
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
 		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
-		"contenido_milesimas", "unidad_contenido",
+		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
@@ -113,18 +113,20 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		contenido                   sql.NullInt64
 		unidadContenido             sql.NullString
 		marcaStock, stock, catMarca int64
+		minimo                      sql.NullInt64
 		neto                        sql.NullInt64
 		idsImpuestos                sql.NullString
 	)
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &catMarca, &neto, &idsImpuestos,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &catMarca, &neto, &idsImpuestos,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
 		return p, err
 	}
+	p.StockMinimo = enteroNulo[dinero.Milesimas](minimo)
 	p.Referencia = textoNulo(ref)
 	p.Marca = textoNulo(marca)
 	p.ProveedorID = enteroNulo[int64](proveedor)
@@ -182,6 +184,20 @@ func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 		cond []string
 		args []any
 	)
+	if f.Revisar != "" {
+		cond = append(cond, "activo = 1", "tipo IN ('NORMAL', 'PESABLE')")
+		switch f.Revisar {
+		case servicio.RevisarPorVencer:
+			cond = append(cond, "nota_vencimiento IS NOT NULL")
+		case servicio.RevisarSinCosto:
+			cond = append(cond, "costo_centavos = 0")
+		case servicio.RevisarSinFoto:
+			cond = append(cond, "foto_path IS NULL")
+		case servicio.RevisarPrecioViejo:
+			cond = append(cond, "precio_actualizado_en < ?")
+			args = append(args, db.Fecha(f.PrecioAntes))
+		}
+	}
 	if !f.IncluirBajas {
 		cond = append(cond, "activo = 1")
 	}
@@ -505,7 +521,7 @@ const selectProductoPanel = `SELECT p.id, p.nombre, p.tipo, p.codigo_generico, p
 	p.precio_venta_centavos, p.precio_kg_centavos,
 	p.categoria_id, c.nombre, c.rubro_id, r.nombre,
 	(p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL),
-	p.foto_path
+	p.foto_path, r.boton_en_caja
 	FROM producto p
 	JOIN categoria c ON c.id = p.categoria_id
 	JOIN rubro r ON r.id = c.rubro_id`
@@ -520,16 +536,18 @@ func leerProductoPanel(f escaneable) (servicio.ProductoPanel, error) {
 		precioKg  sql.NullInt64
 		activo    int64
 		foto      sql.NullString
+		boton     int64
 	)
 	if err := f.Scan(
 		&p.ProductoID, &p.Nombre, &tipo, &gen, &plu,
 		&precioVta, &precioKg,
 		&p.CategoriaID, &p.CategoriaNombre, &p.RubroID, &p.RubroNombre,
-		&activo, &foto,
+		&activo, &foto, &boton,
 	); err != nil {
 		return p, err
 	}
 	p.FotoPath = textoNulo(foto)
+	p.SinBotonEnCaja = boton == 0
 	p.Tipo = dominio.Tipo(tipo)
 	p.CodigoGenerico = textoNulo(gen)
 	p.PLU = enteroNulo[int64](plu)

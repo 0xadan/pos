@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -136,8 +137,10 @@ type productoSalida struct {
 	ControlaStockEfectivo bool    `json:"controla_stock_efectivo"`
 	StockMilesimas        *int64  `json:"stock_milesimas"`
 	NotaVencimiento       *string `json:"nota_vencimiento"`
-	ContenidoMilesimas    *int64  `json:"contenido_milesimas"`
-	UnidadContenido       *string `json:"unidad_contenido"`
+	// StockMinimo es «Avisar con», en unidades (null = sin aviso).
+	StockMinimo        *int64  `json:"stock_minimo"`
+	ContenidoMilesimas *int64  `json:"contenido_milesimas"`
+	UnidadContenido    *string `json:"unidad_contenido"`
 	// Costo sin impuestos y los impuestos que se le suman (RF-92); null y [] si el costo es el final.
 	CostoNetoCentavos *int64  `json:"costo_neto_centavos"`
 	CostoImpuestosIDs []int64 `json:"costo_impuestos_ids"`
@@ -158,6 +161,11 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		v := int64(p.StockMilesimas)
 		stock = &v
 	}
+	var minimo *int64
+	if p.StockMinimo != nil {
+		v := int64(*p.StockMinimo) / 1000
+		minimo = &v
+	}
 	var grupo *grupoProductoSalida
 	if g := p.GrupoPrecio; g != nil {
 		grupo = &grupoProductoSalida{ID: g.ID, Nombre: g.Nombre, CantidadProductos: g.CantidadProductos}
@@ -170,6 +178,7 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		CostoNetoCentavos:     plano(p.CostoNetoCentavos),
 		CostoImpuestosIDs:     ids,
 		GrupoPrecio:           grupo,
+		StockMinimo:           minimo,
 		ControlaStock:         p.ControlaStock,
 		ControlaStockEfectivo: p.ControlaStockEfectivo,
 		StockMilesimas:        stock,
@@ -234,6 +243,13 @@ func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroPro
 			return f, false
 		}
 		f.PrecioDesde = t
+	}
+	// «Para revisar» (ADR 0086): solo el Dueño (sin_costo muestra qué productos no tienen costo).
+	if f.Revisar = q.Get("revisar"); f.Revisar != "" {
+		if op, ok := operador.De(r.Context()); ok && op.Rol != operador.RolDueno {
+			servidor.ResponderError(w, http.StatusForbidden, "sin_permiso", "Esto lo puede hacer solo el Dueño.")
+			return f, false
+		}
 	}
 	return f, true
 }

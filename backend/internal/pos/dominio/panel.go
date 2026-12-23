@@ -25,6 +25,8 @@ type ProductoPanel struct {
 	RubroNombre         string
 	Activo              bool
 	FotoURL             *string // foto opcional del botón (RF-56, RF-63)
+	// SinBotonEnCaja: su rubro no tiene pestaña en el panel (RF-54, ADR 0086); sigue en Más usados.
+	SinBotonEnCaja bool
 }
 
 // CategoriaPanel agrupa los botones de una categoría activa en el panel lateral.
@@ -118,7 +120,7 @@ func ArmarPanelLateral(turnoID int64, masUsados, productos []ProductoPanel) Pane
 
 	porCat := make(map[int64]*CategoriaPanel)
 	for _, p := range productos {
-		if !p.Activo || (p.Tipo != "PRECIO_LIBRE" && p.Tipo != "PESABLE") {
+		if !p.Activo || p.SinBotonEnCaja || (p.Tipo != "PRECIO_LIBRE" && p.Tipo != "PESABLE") {
 			continue
 		}
 		cat, ok := porCat[p.CategoriaID]

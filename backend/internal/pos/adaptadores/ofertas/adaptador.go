@@ -31,6 +31,7 @@ func aOfertaTicket(o ofservicio.Oferta) dominio.OfertaTicket {
 		DescuentoCentavos: o.DescuentoCentavos,
 		DescuentoPB:       o.DescuentoPB,
 		VigenciaDesde:     o.VigenciaDesde,
+		VigenciaHasta:     o.VigenciaHasta,
 		Vigente:           o.Vigente,
 		Items:             make([]dominio.ItemOfertaTicket, 0, len(o.Items)),
 	}

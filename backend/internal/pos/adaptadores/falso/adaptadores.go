@@ -264,6 +264,9 @@ func (c *Catalogo) LeerProductosPanelPorIDs(_ context.Context, _ db.Ejecutor, id
 	return out, nil
 }
 
+// NombreGrupo: el catálogo falso no tiene grupos de precio.
+func (c *Catalogo) NombreGrupo(context.Context, db.Ejecutor, int64) (string, error) { return "", nil }
+
 // CrearProductoConCodigoTx crea en memoria el producto rápido y lo registra por código.
 func (c *Catalogo) CrearProductoConCodigoTx(_ context.Context, _ db.Ejecutor, d servicio.AltaProductoRapido) (servicio.ProductoRapidoCreado, error) {
 	c.mu.Lock()
