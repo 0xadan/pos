@@ -354,6 +354,10 @@ type Repositorio interface {
 	ProductosPorTicket(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.TicketProductos, error)
 	VentasDeOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) ([]int64, error)
 	DatosRentabilidadVentas(ctx context.Context, q db.Ejecutor, ids []int64) (dominio.DatosRentabilidad, error)
+	// VendidoPorOferta, VentasConOfertas y VendidoDeProducto alimentan la lista y el simulador de ofertas (T-NUE-32).
+	VendidoPorOferta(ctx context.Context, q db.Ejecutor) (map[int64]dinero.Milesimas, error)
+	VentasConOfertas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (map[int64][]int64, error)
+	VendidoDeProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde, hasta time.Time) (dinero.Milesimas, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)

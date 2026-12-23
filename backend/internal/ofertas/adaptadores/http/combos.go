@@ -6,6 +6,7 @@ import (
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -134,7 +135,16 @@ func (m *manejador) resultado(w http.ResponseWriter, r *http.Request) {
 		"vigencia_desde": db.Fecha(res.VigenciaDesde), "vigencia_hasta": db.Fecha(res.VigenciaHasta), "final": res.Final,
 		"avisos_mostrados": res.AvisosMostrados, "avisos_aceptados": res.AvisosAceptados, "ventas_asociadas": res.VentasAsociadas,
 		"margen_minimo_pb": int64(res.MargenMinimoPB), "oferta": aImportes(res.Oferta),
-		"conjunto":        conjuntoVentasSalida{aImportes(res.Conjunto.ImportesVentas), int64(res.Conjunto.MargenRequeridoCentavos), res.Conjunto.CumplePiso},
-		"avisos_comision": avisos,
+		"conjunto":           conjuntoVentasSalida{aImportes(res.Conjunto.ImportesVentas), int64(res.Conjunto.MargenRequeridoCentavos), res.Conjunto.CumplePiso},
+		"avisos_comision":    avisos,
+		"vendidas_milesimas": int64(res.Vendidas), "dias": res.Dias,
+		"vendidas_por_dia_milesimas": porDia(res.Vendidas, res.Dias), "antes_por_dia_milesimas": int64(res.AntesPorDia),
 	})
+}
+
+func porDia(vendidas dinero.Milesimas, dias int) int64 {
+	if dias <= 0 {
+		return 0
+	}
+	return int64(vendidas) / int64(dias)
 }

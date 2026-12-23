@@ -423,3 +423,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 - Campo opcional `mandar_etiquetas` (ausente = `true`, como hasta ahora) en `POST /api/grupos-precio/juntar`, `POST /api/grupos-precio/{id}/productos`, `PUT /api/grupos-precio/{id}` y `PUT /api/productos/{id}`.
 - Con `false`, ese cambio de precio no encola etiquetas; el historial y la auditoría quedan igual. Sin errores nuevos.
+
+## Ofertas: días, ritmo y lo ganado (T-NUE-32, RF-14, RF-85). Backend hecho; falta conectar la pantalla
+
+Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofertas`.
+
+- `POST /api/ofertas`, `PUT /api/ofertas/{id}` y `POST /api/ofertas/simular`: campo opcional `dias_semana` (`[1..7]`, 1 = lunes; vacío o ausente = todos los días). Otro valor: 400 `datos_invalidos` «Los días van del 1 (lunes) al 7 (domingo).». En `PUT` hay que mandarlo siempre (ausente = todos). Con ventas, cambiarlo se rechaza como cualquier otro campo (solo título y fin).
+- Toda oferta devuelta trae `dias_semana`; `vigente` es `false` los días que no rige y la caja no la aplica ni la avisa. El cartel agrega «, lunes y sábados» a la vigencia.
+- `GET /api/ofertas`: cada oferta suma `vendido_milesimas` (unidades en milésimas o gramos en pesables, sin devoluciones) y el cuerpo `ganancia_mes_centavos` y `ganancia_mes_tipo` (`real`|`estimada`), del mes en curso en hora de Argentina, neta de costo y comisiones.
+- `GET /api/ofertas/{id}`: suma `ritmo: {vendia_por_dia_milesimas, necesita_por_dia_milesimas|null}`. `POST /api/ofertas/simular` devuelve `{evaluacion, ritmo}`. Ritmo = producto principal (el complemento en venta cruzada) en los 30 días antes del inicio (o antes de hoy si no empezó). `necesita` es `null` si no venía vendiendo o la oferta no deja margen.
+- `GET /api/ofertas/{id}/resultado`: suma `vendidas_milesimas`, `dias` (corridos desde el inicio), `vendidas_por_dia_milesimas` y `antes_por_dia_milesimas`. La ganancia con y sin oferta ya venía.

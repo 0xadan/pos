@@ -65,7 +65,9 @@ type Oferta struct {
 	MargenMinimoPB    dinero.PuntosBasicos
 	VigenciaDesde     time.Time
 	VigenciaHasta     time.Time
-	Items             []ItemOferta
+	// DiasSemana limita los días en que la caja la aplica (ver dias.go); 0 = todos.
+	DiasSemana uint8
+	Items      []ItemOferta
 }
 
 const (

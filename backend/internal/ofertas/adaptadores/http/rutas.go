@@ -100,19 +100,21 @@ type itemEntrada struct {
 }
 
 type ofertaEntrada struct {
-	Titulo            string           `json:"titulo"`
-	Tipo              string           `json:"tipo"`
-	PrecioCentavos    int64            `json:"precio_centavos"`
-	CantidadMinima    int64            `json:"cantidad_minima"`
-	DescuentoCentavos int64            `json:"descuento_centavos"`
-	DescuentoPB       int64            `json:"descuento_pb"`
-	MargenMinimoPB    *int64           `json:"margen_minimo_pb"`
-	VigenciaDesde     string           `json:"vigencia_desde"`
-	VigenciaHasta     string           `json:"vigencia_hasta"`
-	Items             []itemEntrada    `json:"items"`
-	Estado            string           `json:"estado"`
-	ForzarBajoPiso    bool             `json:"forzar_bajo_piso"`
-	PIN               registro.Secreto `json:"pin"`
+	Titulo            string `json:"titulo"`
+	Tipo              string `json:"tipo"`
+	PrecioCentavos    int64  `json:"precio_centavos"`
+	CantidadMinima    int64  `json:"cantidad_minima"`
+	DescuentoCentavos int64  `json:"descuento_centavos"`
+	DescuentoPB       int64  `json:"descuento_pb"`
+	MargenMinimoPB    *int64 `json:"margen_minimo_pb"`
+	VigenciaDesde     string `json:"vigencia_desde"`
+	VigenciaHasta     string `json:"vigencia_hasta"`
+	// DiasSemana son los días en que rige, 1 = lunes … 7 = domingo; vacío = todos.
+	DiasSemana     []int            `json:"dias_semana"`
+	Items          []itemEntrada    `json:"items"`
+	Estado         string           `json:"estado"`
+	ForzarBajoPiso bool             `json:"forzar_bajo_piso"`
+	PIN            registro.Secreto `json:"pin"`
 }
 
 func fecha(texto string) (time.Time, bool) {
@@ -136,7 +138,12 @@ func (m *manejador) pedido(w http.ResponseWriter, r *http.Request) (servicio.Ped
 		m.fallo(w, r, dominio.DatosInvalidos("La vigencia tiene que tener fecha de inicio y de fin."))
 		return servicio.PedidoOferta{}, false
 	}
-	p := servicio.PedidoOferta{
+	dias, err := dominio.MascaraDias(e.DiasSemana)
+	if err != nil {
+		m.fallo(w, r, err)
+		return servicio.PedidoOferta{}, false
+	}
+	p := servicio.PedidoOferta{DiasSemana: dias,
 		Titulo: e.Titulo, Tipo: dominio.TipoOferta(e.Tipo), PrecioCentavos: dinero.Centavos(e.PrecioCentavos),
 		CantidadMinima: e.CantidadMinima, DescuentoCentavos: dinero.Centavos(e.DescuentoCentavos),
 		DescuentoPB: dinero.PuntosBasicos(e.DescuentoPB), VigenciaDesde: desde, VigenciaHasta: hasta,
@@ -175,11 +182,29 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
+	resumen, err := m.svc.ResumenDeLista(r.Context())
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
 	salida := make([]ofertaSalida, 0, len(lista))
 	for _, o := range lista {
-		salida = append(salida, aSalida(o))
+		x := aSalida(o)
+		if resumen != nil {
+			v := int64(resumen.Vendido[o.ID])
+			x.VendidoMilesimas = &v
+		}
+		salida = append(salida, x)
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ofertas": salida})
+	cuerpo := map[string]any{"ofertas": salida}
+	if resumen != nil {
+		tipo := "real"
+		if resumen.GananciaEstimada {
+			tipo = "estimada"
+		}
+		cuerpo["ganancia_mes_centavos"], cuerpo["ganancia_mes_tipo"] = int64(resumen.GananciaMes), tipo
+	}
+	servidor.ResponderJSON(w, http.StatusOK, cuerpo)
 }
 
 func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +217,14 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, aSalida(o))
+	ritmo, err := m.svc.RitmoDeOferta(r.Context(), o)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x := aSalida(o)
+	x.Ritmo = aRitmo(ritmo)
+	servidor.ResponderJSON(w, http.StatusOK, x)
 }
 
 func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
@@ -267,12 +299,12 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ev, err := m.svc.Simular(r.Context(), p)
+	ev, ritmo, err := m.svc.SimularConRitmo(r.Context(), p)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev)})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev), "ritmo": aRitmo(ritmo)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {

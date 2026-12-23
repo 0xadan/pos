@@ -25,7 +25,7 @@ var _ servicio.Repositorio = (*Repositorio)(nil)
 func NuevoRepositorio(base *db.Base) *Repositorio { return &Repositorio{base: base} }
 
 const columnas = `id, titulo, tipo, estado, origen, precio_centavos, cantidad_minima, descuento_centavos,
-	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id`
+	descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, asistente_paso_id, dias_semana`
 
 func nulo(n int64) any {
 	if n == 0 {
@@ -42,11 +42,11 @@ func (r *Repositorio) Insertar(ctx context.Context, q db.Ejecutor, g servicio.Gu
 		origen = "MANUAL"
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO oferta (titulo, tipo, estado, origen, precio_centavos, cantidad_minima,
-		descuento_centavos, descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		descuento_centavos, descuento_pb, margen_minimo_pb, vigencia_desde, vigencia_hasta, created_at, updated_at, dias_semana)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		g.Titulo, string(g.Tipo), string(g.Estado), origen, nulo(int64(g.PrecioCentavos)), nulo(g.CantidadMinima),
 		nulo(int64(g.DescuentoCentavos)), nulo(int64(g.DescuentoPB)), int64(g.MargenMinimoPB),
-		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f)
+		db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta), f, f, int64(g.DiasSemana))
 	if err != nil {
 		return 0, fmt.Errorf("insertar oferta: %w", err)
 	}
@@ -70,11 +70,11 @@ func (r *Repositorio) insertarItems(ctx context.Context, q db.Ejecutor, id int64
 // Actualizar reescribe los campos de la oferta y reemplaza sus ítems.
 func (r *Repositorio) Actualizar(ctx context.Context, q db.Ejecutor, g servicio.Guardada, ahora time.Time) error {
 	res, err := q.ExecContext(ctx, `UPDATE oferta SET titulo = ?, tipo = ?, precio_centavos = ?, cantidad_minima = ?,
-		descuento_centavos = ?, descuento_pb = ?, margen_minimo_pb = ?, vigencia_desde = ?, vigencia_hasta = ?, updated_at = ?
+		descuento_centavos = ?, descuento_pb = ?, margen_minimo_pb = ?, vigencia_desde = ?, vigencia_hasta = ?, updated_at = ?, dias_semana = ?
 		WHERE id = ?`,
 		g.Titulo, string(g.Tipo), nulo(int64(g.PrecioCentavos)), nulo(g.CantidadMinima), nulo(int64(g.DescuentoCentavos)),
 		nulo(int64(g.DescuentoPB)), int64(g.MargenMinimoPB), db.Fecha(g.VigenciaDesde), db.Fecha(g.VigenciaHasta),
-		db.Fecha(ahora), g.ID)
+		db.Fecha(ahora), int64(g.DiasSemana), g.ID)
 	if err != nil {
 		return fmt.Errorf("actualizar oferta: %w", err)
 	}
@@ -126,15 +126,17 @@ func leer(f escaneable) (servicio.Guardada, error) {
 		margen                      int64
 		desde, hasta, creada, modif string
 		paso                        sql.NullInt64
+		dias                        int64
 	)
 	if err := f.Scan(&g.ID, &g.Titulo, &tipo, &estado, &g.Origen, &precio, &cant, &descC, &descPB, &margen,
-		&desde, &hasta, &creada, &modif, &paso); err != nil {
+		&desde, &hasta, &creada, &modif, &paso, &dias); err != nil {
 		return g, err
 	}
 	g.Tipo, g.Estado = dominio.TipoOferta(tipo), servicio.Estado(estado)
 	g.PrecioCentavos, g.CantidadMinima = dinero.Centavos(precio.Int64), cant.Int64
 	g.DescuentoCentavos, g.DescuentoPB = dinero.Centavos(descC.Int64), dinero.PuntosBasicos(descPB.Int64)
 	g.MargenMinimoPB = dinero.PuntosBasicos(margen)
+	g.DiasSemana = uint8(dias)
 	if paso.Valid {
 		v := paso.Int64
 		g.AsistentePasoID = &v

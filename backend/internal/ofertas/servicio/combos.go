@@ -404,6 +404,10 @@ type ResultadoOferta struct {
 	Oferta          ImportesVentas
 	Conjunto        ConjuntoVentas
 	Avisos          []AvisoComision
+	// «Vendidas en N días» y «Antes de la oferta» (T-NUE-32); Dias en 0 = sin el puerto de ventas.
+	Vendidas    dinero.Milesimas
+	Dias        int
+	AntesPorDia dinero.Milesimas
 }
 
 // Resultado devuelve los avisos de la oferta (SQLite) y sus ventas y margen (puerto Ventas). Un borrador no tiene.
@@ -442,8 +446,30 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 	if err != nil {
 		return ResultadoOferta{}, err
 	}
-	return ResultadoOferta{OfertaID: id, Titulo: g.Titulo, Tipo: g.Tipo, Estado: g.Estado, VigenciaDesde: g.VigenciaDesde, VigenciaHasta: g.VigenciaHasta,
+	res := ResultadoOferta{OfertaID: id, Titulo: g.Titulo, Tipo: g.Tipo, Estado: g.Estado, VigenciaDesde: g.VigenciaDesde, VigenciaHasta: g.VigenciaHasta,
 		Final:           g.Estado == EstadoFinalizada || g.VigenciaHasta.Before(s.ahora()),
 		AvisosMostrados: mostrados, AvisosAceptados: aceptados, VentasAsociadas: v.VentasAsociadas, MargenMinimoPB: g.MargenMinimoPB,
-		Oferta: v.Oferta, Conjunto: v.Conjunto, Avisos: v.Avisos}, nil
+		Oferta: v.Oferta, Conjunto: v.Conjunto, Avisos: v.Avisos}
+	if d, ok := s.ventas.(VentasDetalle); ok {
+		vendido, err := d.VendidoPorOferta(ctx)
+		if err != nil {
+			return ResultadoOferta{}, err
+		}
+		res.Vendidas = vendido[id]
+		hasta := s.ahora()
+		if g.VigenciaHasta.Before(hasta) {
+			hasta = g.VigenciaHasta
+		}
+		if hasta.After(g.VigenciaDesde) {
+			res.Dias = int(hasta.Sub(g.VigenciaDesde)/(24*time.Hour)) + 1
+		}
+		r, err := s.ritmoDe(ctx, g.Oferta, dominio.Evaluacion{})
+		if err != nil {
+			return ResultadoOferta{}, err
+		}
+		if r != nil {
+			res.AntesPorDia = r.VendiaPorDia
+		}
+	}
+	return res, nil
 }

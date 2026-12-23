@@ -34,6 +34,7 @@ type PedidoOferta struct {
 	MargenMinimoPB    *dinero.PuntosBasicos // nil = el del flag oferta_margen_minimo_pb
 	VigenciaDesde     time.Time
 	VigenciaHasta     time.Time
+	DiasSemana        uint8 // 0 = todos los días
 	Items             []ItemPedido
 	Estado            Estado // "" = ACTIVA; solo en el alta
 	ForzarBajoPiso    bool
@@ -123,7 +124,7 @@ func (s *Servicio) armar(ctx context.Context, q db.Ejecutor, p PedidoOferta) (do
 		Titulo: strings.TrimSpace(p.Titulo), Tipo: p.Tipo, PrecioCentavos: p.PrecioCentavos,
 		CantidadMinima: p.CantidadMinima, DescuentoCentavos: p.DescuentoCentavos, DescuentoPB: p.DescuentoPB,
 		MargenMinimoPB: margen, VigenciaDesde: p.VigenciaDesde.UTC().Truncate(time.Millisecond),
-		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), Items: items,
+		VigenciaHasta: p.VigenciaHasta.UTC().Truncate(time.Millisecond), DiasSemana: p.DiasSemana, Items: items,
 	}
 	if err := o.Validar(); err != nil {
 		return dominio.Oferta{}, err
@@ -157,7 +158,7 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 	}
 	ahora := s.ahora()
 	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
-		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta),
+		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, nil
 }
 
@@ -398,7 +399,7 @@ func (s *Servicio) modificarConVentas(ctx context.Context, g Guardada, o dominio
 	errVentas := dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
 	if o.Tipo != g.Tipo || o.PrecioCentavos != g.PrecioCentavos || o.CantidadMinima != g.CantidadMinima ||
 		o.DescuentoCentavos != g.DescuentoCentavos || o.DescuentoPB != g.DescuentoPB ||
-		o.MargenMinimoPB != g.MargenMinimoPB || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
+		o.MargenMinimoPB != g.MargenMinimoPB || o.DiasSemana != g.DiasSemana || !o.VigenciaDesde.Equal(g.VigenciaDesde) || !mismosItems(o.Items, g.Items) {
 		return Oferta{}, errVentas
 	}
 	ahora := s.ahora()
@@ -561,15 +562,21 @@ func (s *Servicio) Ofertas(ctx context.Context, estado Estado) ([]Oferta, error)
 
 // Simular evalúa el piso y el simulador de un pedido sin guardar ni auditar (RF-85 b).
 func (s *Servicio) Simular(ctx context.Context, p PedidoOferta) (dominio.Evaluacion, error) {
+	_, ev, err := s.simular(ctx, p)
+	return ev, err
+}
+
+func (s *Servicio) simular(ctx context.Context, p PedidoOferta) (dominio.Oferta, dominio.Evaluacion, error) {
 	var o dominio.Oferta
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
 		o, err = s.armar(ctx, q, p)
 		return err
 	}); err != nil {
-		return dominio.Evaluacion{}, err
+		return o, dominio.Evaluacion{}, err
 	}
-	return dominio.Evaluar(o)
+	ev, err := dominio.Evaluar(o)
+	return o, ev, err
 }
 
 // Alertas lista las ofertas ACTIVA no vencidas que, con el costo vigente, quedaron bajo
