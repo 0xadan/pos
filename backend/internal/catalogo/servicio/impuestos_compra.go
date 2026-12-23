@@ -164,7 +164,18 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 				return dominio.DatosInvalidos("Hay dos impuestos con el mismo nombre.")
 			}
 		}
-		// Primero las bajas y los cambios (liberan nombres), después las altas.
+		// Cambiar el porcentaje es dar de baja el impuesto y crear otro (M8): los productos que lo tenían
+		// conservan su costo y dejan de tener el tilde. El nombre solo se cambia en el mismo.
+		viejos := map[int64]dominio.ImpuestoCompra{}
+		for _, a := range antes {
+			if !a.EsIVA {
+				viejos[a.ID] = a
+			}
+		}
+		seRecrea := func(e EntradaImpuestoCompra) bool {
+			return e.ID != nil && viene[*e.ID] && viejos[*e.ID].PB != dinero.PuntosBasicos(e.PB)
+		}
+		// Primero las bajas, después los cambios de nombre y al final las altas.
 		for _, a := range antes {
 			if !a.EsIVA && !viene[a.ID] {
 				if err := c.s.repo.BajarImpuestoCompra(ctx, tx, a.ID); err != nil {
@@ -172,6 +183,7 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 				}
 			}
 		}
+		var renombrados []int
 		for i, e := range entradas {
 			if e.ID == nil || esIVA[*e.ID] {
 				continue
@@ -179,12 +191,29 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 			if !viene[*e.ID] {
 				return dominio.ErrNoExiste
 			}
-			if err := c.s.repo.ActualizarImpuestoCompra(ctx, tx, *e.ID, nombres[i], dinero.PuntosBasicos(e.PB)); err != nil {
+			if seRecrea(e) {
+				if err := c.s.repo.BajarImpuestoCompra(ctx, tx, *e.ID); err != nil {
+					return err
+				}
+			} else if viejos[*e.ID].Nombre != nombres[i] {
+				renombrados = append(renombrados, i)
+			}
+		}
+		// En dos vueltas, con un nombre de paso, para poder intercambiar nombres (B2).
+		for _, i := range renombrados {
+			id := *entradas[i].ID
+			if err := c.s.repo.ActualizarImpuestoCompra(ctx, tx, id, fmt.Sprintf("\x01%d", id), viejos[id].PB); err != nil {
+				return err
+			}
+		}
+		for _, i := range renombrados {
+			id := *entradas[i].ID
+			if err := c.s.repo.ActualizarImpuestoCompra(ctx, tx, id, nombres[i], viejos[id].PB); err != nil {
 				return err
 			}
 		}
 		for i, e := range entradas {
-			if e.ID != nil {
+			if e.ID != nil && !seRecrea(e) {
 				continue
 			}
 			if _, err := c.s.repo.InsertarImpuestoCompra(ctx, tx, nombres[i], dinero.PuntosBasicos(e.PB)); err != nil {
