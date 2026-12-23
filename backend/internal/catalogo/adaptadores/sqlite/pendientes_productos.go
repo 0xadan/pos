@@ -101,6 +101,11 @@ func (*Repositorio) RubroEnCuit(ctx context.Context, q db.Ejecutor, id int64) (b
 	return existe(ctx, q, "SELECT 1 FROM cuit_rubro WHERE rubro_id = ?", id)
 }
 
+// RubroEnCuentaCobro dice si alguna cuenta de cobro activa usa el rubro para sus facturas (RN-23).
+func (*Repositorio) RubroEnCuentaCobro(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	return existe(ctx, q, "SELECT 1 FROM cuenta_cobro WHERE rubro_id = ? AND activo = 1", id)
+}
+
 // TieneMovimientosStock dice si el producto ya tuvo algún movimiento de stock.
 func (*Repositorio) TieneMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64) (bool, error) {
 	return existe(ctx, q, "SELECT 1 FROM movimiento_stock WHERE producto_id = ?", productoID)

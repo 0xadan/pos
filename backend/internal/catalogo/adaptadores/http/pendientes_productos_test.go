@@ -264,3 +264,60 @@ func TestHTTP_ResumenVentasProducto(t *testing.T) {
 	}
 	a.pedir("GET", "/api/productos/9999/resumen-ventas", nil).quiereError(t, 404, "no_existe")
 }
+
+// RF-93 RF-40: la suba de un producto suelto no se avisa en el grupo si el costo del grupo es otro.
+func TestHTTP_GruposCostoNuevo_CostoDeOtroNoAvisa_RF40(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.svc.FijarRedondeoPrecio(1000)
+	pa := a.alta(map[string]any{"nombre": "Yerba A", "precio_venta_centavos": 150_000, "costo_centavos": 80_000})
+	a.reloj.Avanzar(24 * 3600e9)
+	a.exec(`INSERT INTO historial_precio (producto_id, usuario_id, campo, valor_anterior_centavos, valor_nuevo_centavos, origen, fecha_hora, created_at)
+		VALUES (?, ?, 'COSTO', 80000, 100000, 'COMPRA', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:00.000Z')`, pa, a.dueno)
+	a.exec("UPDATE producto SET costo_centavos = 100000 WHERE id = ?", pa)
+	pb := a.alta(map[string]any{"nombre": "Yerba B", "precio_venta_centavos": 150_000, "costo_centavos": 120_000})
+	a.reloj.Avanzar(72 * 3600e9)
+	a.pedir("POST", "/api/grupos-precio/juntar", map[string]any{"nombre": "Yerbas", "producto_ids": []int64{pa, pb}, "precio_centavos": 150_000}).quiere(t, 201)
+	if m := a.pedir("GET", "/api/grupos-precio/costo-nuevo", nil).quiere(t, 200).objeto(t); len(m) != 0 {
+		t.Errorf("costo nuevo = %v; quiero vacío", m)
+	}
+}
+
+// RF-54: un rubro que usa una cuenta de cobro activa no se borra.
+func TestHTTP_Rubros_BorrarConCuentaDeCobro_RF54(t *testing.T) {
+	a := nuevaAPI(t, true)
+	nuevo := id(t, a.pedir("POST", "/api/rubros", map[string]any{"nombre": "Kiosco"}).quiere(t, 201).objeto(t))
+	a.exec("INSERT INTO cuit_monotributo (cuit, razon_social, created_at, updated_at) VALUES ('20123456786', 'x', '2026-11-30T12:00:00.000Z', '2026-11-30T12:00:00.000Z')")
+	a.exec(`INSERT INTO cuenta_cobro (cuit, tipo, nombre, admite_transferencia, rubro_id, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Banco', 1, ?, '2026-11-30T12:00:00.000Z', '2026-11-30T12:00:00.000Z')`, nuevo)
+	ruta := fmt.Sprintf("/api/rubros/%d", nuevo)
+	a.pedir("DELETE", ruta, nil).quiereError(t, 409, "rubro_en_cuenta")
+	a.exec("UPDATE cuenta_cobro SET activo = 0, deleted_at = '2026-11-30T12:00:00.000Z'")
+	a.pedir("DELETE", ruta, nil).quiere(t, 204)
+}
+
+// RF-18: en el mínimo o abajo se sugiere lo mayor entre lo vendido y lo que falta.
+func TestHTTP_StockMinimo_ReposicionConVentas_RF18(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.conGlobal(true)
+	a.como(operador.RolDueno, true)
+	alta := func(nombre string, minimo int) int64 {
+		pid := a.alta(map[string]any{"nombre": nombre, "precio_venta_centavos": 100_000, "controla_stock": true})
+		a.pedir("PUT", fmt.Sprintf("/api/productos/%d/stock-minimo", pid), map[string]any{"unidades": minimo}).quiere(t, 204)
+		a.vender(pid, 2000, 1, a.reloj.Ahora())
+		return pid
+	}
+	falta := alta("Falta más", 10) // sin stock: faltan 10, vendió 2.
+	venta := alta("Vende más", 1)  // sin stock: falta 1, vendió 2.
+	quiero := map[int64]int64{falta: 10_000, venta: 2000}
+	filas := a.pedir("GET", "/api/reposicion", nil).quiere(t, 200).objeto(t)["sin_proveedor"].([]any)
+	if len(filas) != len(quiero) {
+		t.Fatalf("filas = %v", filas)
+	}
+	for _, x := range filas {
+		f := x.(map[string]any)
+		pid := num(t, f, "producto_id")
+		if num(t, f, "cantidad_sugerida_milesimas") != quiero[pid] {
+			t.Errorf("producto %d sugerida = %v; quiero %d", pid, f["cantidad_sugerida_milesimas"], quiero[pid])
+		}
+	}
+}
