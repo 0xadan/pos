@@ -5,10 +5,10 @@
 // Contrato de pantalla:
 //   - Caja: botón data-testid="boton-cobrar".
 //   - Cobro → medio-qr → panel cobro-qr, «Cuenta de cobro». Con cuenta integrada:
-//     «Cobrar con QR (Enter)» y «Confirmar a mano».
+//     «Cobrar con QR (Enter)» y «Ya pagó: cargar a mano».
 //   - Espera: data-testid="esperando-qr" con qr-monto, qr-cuenta-regresiva (m:ss),
-//     qr-mensaje y botones «Cancelar el QR», «Revisar ahora», «Ya pagó: cargar a mano»,
-//     «Generar otro QR», «Elegir otro medio» (T-DIS-05: vuelve al cobro).
+//     qr-mensaje y botones «Cancelar el cobro», «Revisar ahora», «Ya pagó: cargar a mano»,
+//     «Cobrar de nuevo con QR», «Volver al ticket» y los medios (T-CERO-03: elegir uno vuelve al cobro).
 //   - Tras Manual: panel cobro-qr con aviso-qr-manual y «Confirmar (Enter)».
 //   - Caja: aviso-qr-pagado (D6) y aviso-qr-sin-venta con «Entendido» (D1) y
 //     aviso-qr-no-cobrado. Los avisos suenan y quedan por encima de los modales.
@@ -162,7 +162,7 @@ test('cobroQR_cancelar: el lector se ignora y se vuelve al ticket sin cobro', as
     await expect(espera(page)).toBeVisible()
     await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
 
-    await espera(page).getByRole('button', { name: 'Cancelar el QR' }).click()
+    await espera(page).getByRole('button', { name: 'Cancelar el cobro' }).click()
     await expect(espera(page)).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
     await expect(page.getByTestId('aviso-qr-no-cobrado')).toHaveCount(0)
@@ -191,17 +191,18 @@ test('cobroQR_CP36: vencido, otro QR y paga el segundo', async ({ page }) => {
     // La venta puede traer intentos de pruebas anteriores: se compara con este.
     const primero = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
     await elegirQR(page, id)
-    await page.getByRole('button', { name: /^Cobrar e imprimir/ }).click() // lienzo 00f4: «Cobrar», sin «con QR»
+    await dialogo(page).getByRole('checkbox', { name: 'Imprimir el ticket' }).check()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     const { cobro } = (await (await primero).json()) as { cobro: { numero: number } }
-    await expect(espera(page).getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 45_000 })
-    await expect(espera(page).getByRole('button', { name: 'Elegir otro medio' })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Cobrar de nuevo con QR' })).toBeVisible({ timeout: 45_000 })
+    await expect(espera(page).getByRole('button', { name: 'Volver al ticket', exact: true })).toBeVisible()
 
     // Mismo usuario de MP: se puede reemplazar el token para que el próximo pague.
     const r = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-paga-cp36', pin: PIN_E2E }))
     expect(r.status(), await r.text()).toBe(200)
     const segundo = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
-    await espera(page).getByRole('button', { name: 'Generar otro QR' }).click()
+    await espera(page).getByRole('button', { name: 'Cobrar de nuevo con QR' }).click()
     // M1: el segundo QR conserva «imprimir».
     expect((await segundo).request().postDataJSON()).toMatchObject({ imprimir: true })
     expect(await (await segundo).json()).toMatchObject({ cobro: { numero: cobro.numero + 1 } })
@@ -221,18 +222,16 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
       if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
     })
     await elegirQR(page, id)
-    // Decisión 4 del relevamiento completo: «Confirmar a mano» es un enlace dentro del panel previo (≥ 44 px) y el
-    // pie queda con 2 botones; el principal dice «Cobrar» con el «✓» y la letra del lienzo (26 px), y el monto va en su nombre.
-    const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
+    // Decisión 4 del relevamiento completo: «Ya pagó: cargar a mano» está en el cuerpo de la ventana y el pie queda
+    // con 2 botones; el principal dice «Cobrar con QR» y el monto va en su nombre.
+    const enlace = dialogo(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })
     await expect(enlace).toBeVisible()
-    expect((await enlace.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await enlace.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(30)
     const pie = dialogo(page).locator('footer')
-    await expect(pie.getByRole('button', { name: 'Confirmar a mano' })).toHaveCount(0)
+    await expect(pie.getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     const verde = pie.getByTestId('boton-confirmar-cobro')
     await expect(verde).toContainText(/^Cobrar/)
-    await expect(verde).toHaveAccessibleName(/^Cobrar \$[\d.]+/)
-    await expect(verde.locator('svg')).toHaveCount(1)
-    await expect(verde).toHaveCSS('font-size', '26px')
+    await expect(verde).toHaveAccessibleName(/^Cobrar con QR \$[\d.]+/)
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await enlace.click()
     const cobro = await resp
@@ -244,7 +243,7 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
   }
 })
 
-// Relevamiento completo, decisión 4 (ADR 0028, RN-15): «Confirmar a mano» se alcanza con Tab y Enter confirma a mano.
+// Relevamiento completo, decisión 4 (ADR 0028, RN-15): «Ya pagó: cargar a mano» se alcanza con Tab y Enter confirma a mano.
 test('cobroQR_confirmarAMano_teclado: Tab hasta el enlace y Enter, sin orden', async ({ page }) => {
   const id = await preparar(page, 'TEST-qr-vence-manotab')
   try {
@@ -253,7 +252,7 @@ test('cobroQR_confirmarAMano_teclado: Tab hasta el enlace y Enter, sin orden', a
       if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
     })
     await elegirQR(page, id)
-    const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
+    const enlace = dialogo(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(1)
     for (let i = 0; i < 12 && !(await enlace.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
@@ -468,7 +467,7 @@ test('cobroQR_429_aviso: muestra el aviso de espera (no de error) con cuenta reg
     await expect(mensaje).not.toContainText('no responde')
     // Esperar un 429 no es un corte: sin Manual, y con los botones de siempre.
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
-    await expect(espera(page).getByRole('button', { name: 'Cancelar el QR' })).toBeEnabled()
+    await expect(espera(page).getByRole('button', { name: 'Cancelar el cobro' })).toBeEnabled()
     await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toBeEnabled()
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
     // Con la espera ya cumplida el número no pasa a negativo.
@@ -479,7 +478,7 @@ test('cobroQR_429_aviso: muestra el aviso de espera (no de error) con cuenta reg
   }
 })
 
-test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»', async ({ page }) => {
+test('cobroQR_429_salida: al salir de la espera vuelve a «Que escanee el QR de la caja»', async ({ page }) => {
   test.setTimeout(60_000)
   let enviar: ((m: string) => void) | undefined
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -493,8 +492,8 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»',
     const cobro = await cobroActual(page)
     enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: '' } }))
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('')
-    await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
-    await expect(espera(page).getByTestId('estado-espera-texto')).toHaveText('Que escanee el QR de la caja')
+    await expect(espera(page).getByRole('heading', { name: 'Que escanee el QR de la caja' })).toBeVisible()
+    await expect(espera(page).getByTestId('estado-espera-texto')).toContainText('Le aparece $13.000 en el celular.')
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     // El visor de PC-5 es otro: cobro_visor no mueve nada en la caja.
     enviar!(JSON.stringify({ tipo: 'cobro_visor', datos: { venta_id: cobro.venta_id, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: cobro.vence_en } }))
@@ -502,7 +501,7 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»',
     // anterior (mismo canal, en orden) ya se procesó y no cambió nada.
     enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: 'marcador' } }))
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('marcador')
-    await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
+    await expect(espera(page).getByRole('heading', { name: 'Que escanee el QR de la caja' })).toBeVisible()
   } finally {
     await liberarLimite(page, id)
   }

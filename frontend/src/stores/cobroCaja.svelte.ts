@@ -4,7 +4,7 @@
 // dueño del componente). Se usa el objeto devuelto con sus getters; nunca se desestructura.
 import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
-import { cuentasParaMedio, mensajeErrorFiscal } from '../lib/cobro'
+import { cuentasParaMedio, mensajeErrorFiscal, type MedioPago } from '../lib/cobro'
 import { botonesDe, crearClienteCobroQR, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
 import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
@@ -105,7 +105,10 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     }
   }
 
-  async function abrirModalCobro(): Promise<void> {
+  // Medio con el que abrir el cobro (lo pide una espera terminada sin pago); null = Efectivo.
+  let medioInicial = $state<MedioPago | null>(null)
+
+  async function abrirModalCobro(medio: MedioPago | null = null): Promise<void> {
     if (abriendoCobro || deps.operandoEspera() || deps.modalAbierto()) return
     abriendoCobro = true
     try {
@@ -135,6 +138,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       manualTransferencia = null
       manualPoint = null
       noCobradoQR = null
+      medioInicial = medio
       cobroAbierto = true
     } finally {
       abriendoCobro = false
@@ -518,6 +522,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     manualTransferencia = null
     manualPoint = null
     noCobradoQR = null
+    medioInicial = null
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
     cobroAbierto = true
@@ -533,6 +538,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     get transferenciaHabilitada() { return transferenciaHabilitada },
     get qrHabilitado() { return qrHabilitado },
     get tarjetaHabilitada() { return tarjetaHabilitada },
+    get medioInicial() { return medioInicial },
     get abierto() { return cobroAbierto },
     set abierto(v: boolean) { cobroAbierto = v },
     get reabriendo() { return reabriendoCobro },

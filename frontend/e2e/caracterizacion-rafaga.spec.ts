@@ -18,6 +18,7 @@ import {
   limpiarTicketSiExiste,
   tonosError, TITULO_COBRO,
   LABEL_PIN, TITULO_VENTAS, ventanaPin,
+  pagarRestoCon,
 } from './ayudas'
 import { abrirDevolucion } from './consultas-d'
 import {
@@ -115,7 +116,7 @@ test('ráfaga: ModalCobro conserva el monto de un segundo medio', async ({ page 
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
   // Lienzo 00f4: el mixto desde Efectivo se arma con «resto con…» (no hay «Pagar solo una parte» en Efectivo).
   await dialogoCobro(page).locator('[data-campo="recibido"]').fill('500')
-  await dialogoCobro(page).getByTestId('resto-con-transferencia').click()
+  await pagarRestoCon(dialogoCobro(page), 'transferencia')
   await afirmarRafaga(page, dialogoCobro(page).getByTestId('tramo-cobro').nth(1).locator('[data-campo="monto"]'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()
 })

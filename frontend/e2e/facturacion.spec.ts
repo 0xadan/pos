@@ -217,7 +217,9 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
   const selector = page.getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
   await expect(selector).toBeFocused()
-  await expect(selector.getByRole('radio')).toHaveCount(2)
+  // El negocio se elige en un paso de la misma ventana (lámina K-Negocio).
+  await selector.getByTestId('cuit-factura-cambiar').click()
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2)
 })
 
 // RN-04 CP-07 @PC-3 corrección C1 de PC-3: con un cliente asignado, marcar la factura (botón gráfico) no le saca el cliente

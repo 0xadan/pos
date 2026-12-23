@@ -6,18 +6,18 @@
 // Contrato de pantalla (nuevo):
 //   - Cobro → medio-transferencia → panel cobro-transferencia, «Cuenta de cobro». Con cuenta integrada
 //     (flag + cuenta MP con token que admite transferencia, sin exigir caja): botón
-//     «Esperar transferencia (Enter)» y «Confirmar a mano».
-//   - Espera: data-testid="esperando-transferencia" con transf-monto, transf-cuenta (alias), transf-ventana
-//     (hora de fin «hasta HH:MM», Buenos Aires), transf-mensaje y botones «Cancelar», «Ya llegó: cargar a mano»
+//     «Esperar transferencia (Enter)» y «Ya pagó: cargar a mano».
+//   - Espera: data-testid="esperando-transferencia" con transf-monto, transf-cuenta (alias, sin candidatas), transf-ventana
+//     (hora de fin «hasta HH:MM», Buenos Aires), transf-mensaje y botones «Cancelar el cobro», «Ya pagó: cargar a mano»
 //     (siempre) y «Revisar ahora» (T-DIS-05, como el lienzo; transf-monto va en el pie «Esperando $X…»).
 //   - Cada candidata: data-testid="transf-tarjeta" con transf-tarjeta-monto, transf-tarjeta-hora (HH:MM:SS),
-//     transf-tarjeta-coelsa (6 caracteres), transf-tarjeta-operacion y el botón «Confirmar». Nunca
+//     transf-tarjeta-coelsa (6 caracteres), transf-tarjeta-operacion (role=radio) y «Confirmar esta transferencia». Nunca
 //     muestra al pagador. Con dos o más, el cajero elige con el mouse (botón) o con ↑/↓ + Enter
 //     (aria-current="true" en la elegida; con 2+ sin elegida, Enter no hace nada; con 1 queda preseleccionada).
 //   - Pasada la ventana: transf-mensaje dice «La ventana de búsqueda terminó» y sigue abierta.
 //   - Tras Pasar a Manual: panel cobro-transferencia con aviso-transferencia-manual y «Confirmar (Enter)».
 //   - Confirmar cierra el cobro (aviso-ultima-venta) sin pulso de cajón.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Locator } from '@playwright/test'
 import {
   ORIGEN,
   PIN_E2E,
@@ -93,6 +93,11 @@ async function limpiar(page: Page, id: number): Promise<void> {
 const espera = (page: Page) => page.getByTestId('esperando-transferencia')
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const tarjetas = (page: Page) => espera(page).getByTestId('transf-tarjeta')
+/** Lámina K-Espera-transferencia: se elige la fila y se confirma con el botón del pie. */
+async function confirmar(page: Page, tarjeta: Locator): Promise<void> {
+  await tarjeta.click()
+  await espera(page).getByRole('button', { name: 'Confirmar esta transferencia' }).click()
+}
 
 async function pedirTransferencia(page: Page, id: number): Promise<void> {
   await escanearConLector(page, EAN)
@@ -112,8 +117,8 @@ test('transferenciaAutomatica_CP06: una tarjeta a los 10 s y Confirmar cierra si
     const cajonAntes = leerImpresoraFalsa().length
     await pedirTransferencia(page, id)
     await expect(espera(page).getByTestId('transf-monto')).toHaveText('$13.000')
-    await expect(espera(page).getByTestId('transf-ventana')).toContainText(/hasta \d{2}:\d{2}/)
-    await expect(espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' })).toBeVisible()
+    await expect(espera(page).getByTestId('transf-ventana')).toContainText(/hasta las \d{2}:\d{2}/)
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(0)
 
     // RN-15: el lector se ignora con sonido de error.
@@ -132,7 +137,7 @@ test('transferenciaAutomatica_CP06: una tarjeta a los 10 s y Confirmar cierra si
     await expect(t).not.toContainText(/payer|pagador/i) // RN-03: solo si MP lo informa; nunca llega
 
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobro-transferencia/confirmar')
-    await t.getByRole('button', { name: /^Confirmar transferencia de \$13\.000 a las \d{2}:\d{2}:\d{2}$/ }).click()
+    await confirmar(page, t)
     expect((await resp).status()).toBe(200)
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
     await expect(espera(page)).toHaveCount(0)
@@ -150,7 +155,7 @@ test('transferenciaAutomatica_CP06: una tarjeta preseleccionada, no cierra sola 
   try {
     await pedirTransferencia(page, id)
     await expect(tarjetas(page)).toHaveCount(1, { timeout: 30_000 })
-    await expect(tarjetas(page).first()).toHaveAttribute('aria-current', 'true')
+    await expect(tarjetas(page).first()).toHaveAttribute('aria-checked', 'true')
     await page.waitForTimeout(1_500)
     await expect(espera(page)).toBeVisible() // nunca cierra sola
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobro-transferencia/confirmar')
@@ -175,7 +180,7 @@ test('transferenciaAutomatica_CP06: dos tarjetas, no cierra sola y se elige con 
     const segunda = tarjetas(page).nth(1)
     const operacion = await segunda.getByTestId('transf-tarjeta-operacion').innerText()
     const resp = page.waitForRequest((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobro-transferencia/confirmar')
-    await segunda.getByRole('button', { name: /^Confirmar transferencia de \$13\.000 a las \d{2}:\d{2}:\d{2}$/ }).click()
+    await confirmar(page, segunda)
     expect((await resp).postDataJSON()).toEqual({ pago_id: Number(operacion) })
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
     await expect(espera(page)).toHaveCount(0)
@@ -197,10 +202,10 @@ test('transferenciaAutomatica_CP06: dos tarjetas elegidas con ↑/↓ y Enter', 
 
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
-    await expect(tarjetas(page).nth(1)).toHaveAttribute('aria-current', 'true')
-    await expect(tarjetas(page).nth(0)).not.toHaveAttribute('aria-current', 'true')
+    await expect(tarjetas(page).nth(1)).toHaveAttribute('aria-checked', 'true')
+    await expect(tarjetas(page).nth(0)).not.toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('ArrowUp')
-    await expect(tarjetas(page).nth(0)).toHaveAttribute('aria-current', 'true')
+    await expect(tarjetas(page).nth(0)).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('ArrowDown')
     const operacion = await tarjetas(page).nth(1).getByTestId('transf-tarjeta-operacion').innerText()
     const resp = page.waitForRequest((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobro-transferencia/confirmar')
@@ -220,7 +225,7 @@ test('transferenciaAutomatica_CP21: Pasar a Manual con candidata avisa en el Man
   try {
     await pedirTransferencia(page, id)
     await expect(tarjetas(page)).toHaveCount(1, { timeout: 30_000 })
-    await espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' }).click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click()
     await expect(espera(page)).toHaveCount(0)
     const panel = dialogo(page).getByTestId('cobro-transferencia')
     await expect(panel.getByTestId('aviso-transferencia-manual')).toBeVisible()
@@ -242,7 +247,7 @@ test('transferenciaAutomatica_RF77: recargar (F5) conserva las candidatas y se c
     await expect(espera(page)).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(1)
     await expect(tarjetas(page).first().getByTestId('transf-tarjeta-operacion')).toHaveText(operacion)
-    await tarjetas(page).first().getByRole('button', { name: /^Confirmar transferencia de \$13\.000 a las \d{2}:\d{2}:\d{2}$/ }).click()
+    await confirmar(page, tarjetas(page).first())
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
   } finally {
     await limpiar(page, id)
@@ -257,7 +262,7 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
   try {
     await pedirTransferencia(page, id)
     await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toBeVisible()
-    await expect(espera(page).getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Cancelar el cobro', exact: true })).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(0)
 
     await expect(espera(page).getByTestId('transf-mensaje')).toContainText('La ventana de búsqueda terminó', { timeout: 100_000 })
@@ -265,9 +270,9 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await expect(tarjetas(page)).toHaveCount(0)
     await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()
     await expect(espera(page)).toBeVisible()
-    await expect(espera(page).getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Cancelar el cobro', exact: true })).toBeVisible()
 
-    await espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' }).click()
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click()
     await expect(espera(page)).toHaveCount(0)
     const panel = dialogo(page).getByTestId('cobro-transferencia')
     await expect(panel.getByTestId('aviso-transferencia-manual')).toBeVisible()

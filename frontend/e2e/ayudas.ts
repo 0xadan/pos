@@ -491,17 +491,24 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
 /** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
 export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
 /** Botón punteado que despliega los medios para sumar al cobro (T-DIS-03, tanda 5). */
-export const NOMBRE_SUMAR_MEDIO = 'Pagar solo una parte'
+export const NOMBRE_SUMAR_MEDIO = /^(Pagar solo una parte|Agregar otro pago)$/
 export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
-export const NOMBRE_CONFIRMAR_IMPRIMIR = /^Confirmar e imprimir\b|^Cobrar e imprimir\b/
+/** Casilla «Imprimir el ticket» del pie del cobro (RF-47). */
+export const NOMBRE_IMPRIMIR = 'Imprimir el ticket'
+/** «Pagar el resto con otro medio» (efectivo que no alcanza) y cambio al medio pedido. */
+export async function pagarRestoCon(modal: Locator, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await modal.getByTestId('pagar-resto').click()
+  await modal.getByTestId(`medio-${medio}`).click()
+  await expect(modal.getByTestId(`medio-${medio}`)).toHaveAttribute('aria-pressed', 'true')
+}
 
 // T-DIS-05, tanda 1: textos y pasos del cobro que las tandas siguientes van a cambiar, en un solo lugar.
-/** Nombre accesible del diálogo de cobro («Cobrar», como el lienzo; exacto para no confundirlo con otros «Cobrar…»). */
-export const TITULO_COBRO = /^Cobrar$/
-/** Campo «Recibido en efectivo» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
-export const LABEL_RECIBIDO = 'Recibido en efectivo'
+/** Nombre accesible del diálogo de cobro («Cobrar el ticket» y su sufijo; anclado para no confundirlo con otros «Cobrar…»). */
+export const TITULO_COBRO = /^Cobrar( el ticket\b.*)?$/
+/** Campo «Recibió» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
+export const LABEL_RECIBIDO = 'Recibió'
 export type MedioCobro = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
 const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: 'Alt+1', TRANSFERENCIA: 'Alt+2', QR: 'Alt+3', TARJETA: 'Alt+4', FIADO: 'Alt+5' }
 /**
@@ -511,26 +518,23 @@ const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: 'Alt+1', TRANSFERENC
 export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> {
   await page.keyboard.press(TECLA_MEDIO[medio])
 }
-/** Elige la cuenta de cobro dentro de un panel del cobro (hoy un `<select>` «Cuenta de cobro»). */
+/** Elige la cuenta de cobro de un panel del cobro: «Cambiar la cuenta», la opción y «Usar …» (T-CERO-03). */
 export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
-  // T-DIS-05, tanda 5: chips role="radio" (hasta 4 cuentas) o <select> (más de 4) en data-campo="cuenta".
-  const campo = panel.locator('[data-campo="cuenta"]')
-  await expect(campo).toBeVisible()
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') {
-    await campo.selectOption(String(id))
-    return
+  const cuenta = panel.locator('[data-testid="cobro-cuenta"]')
+  await expect(cuenta).toBeVisible()
+  const abrir = cuenta.locator('[data-campo="cuenta"]')
+  if ((await abrir.count()) > 0) {
+    const page = panel.page()
+    await abrir.click()
+    await page.locator(`input[data-opcion="${id}"]`).check()
+    await page.getByTestId('cuenta-usar').click()
   }
-  const chip = campo.locator(`[role="radio"][data-cuenta-id="${id}"]`)
-  await chip.click()
-  await expect(chip).toHaveAttribute('aria-checked', 'true')
+  await expect(cuenta).toHaveAttribute('data-cuenta', String(id))
 }
 
-/** Id de la cuenta elegida en un panel del cobro (chip marcado o valor del <select>); '' si no hay. */
+/** Id de la cuenta elegida en un panel del cobro; '' si no hay. */
 export async function cuentaElegida(panel: Locator): Promise<string> {
-  const campo = panel.locator('[data-campo="cuenta"]')
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') return campo.inputValue()
-  const marcado = campo.locator('[role="radio"][aria-checked="true"]')
-  return (await marcado.count()) === 1 ? ((await marcado.getAttribute('data-cuenta-id')) ?? '') : ''
+  return (await panel.locator('[data-testid="cobro-cuenta"]:visible').first().getAttribute('data-cuenta')) ?? ''
 }
 // T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
 /** Nombre accesible del diálogo. */

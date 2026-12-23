@@ -4,6 +4,7 @@
 // Contrato de pantalla (dev-frontend lo implementa; ninguna acción depende de atajos):
 //   - ModalCobro, Transferencia (Manual): la cuenta (chips, T-DIS-05) llega preseleccionada con la
 //     primera cuenta APTA (GET /api/caja/ticket/aptitud-cobro); sin cuenta apta queda en «Elegí una cuenta…».
+//   - (T-CERO-03: es un paso de la ventana; botón principal data-testid="rubro-seguir" y «Volver al cobro»).
 //   - Elegir una cuenta no apta muestra data-testid="aviso-rubro" (role="alert") con el nombre de los
 //     rubros que faltan y los botones «Cobrar igual» y «Elegir otra cuenta». «Cobrar igual» lo cierra y
 //     deja confirmar con confirmo_rubro; «Elegir otra cuenta» devuelve la selección a «Elegí una cuenta…».
@@ -121,11 +122,11 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
     await elegirCuenta(panel, cuentaA)
     const aviso = page.getByTestId('aviso-rubro')
     await expect(aviso).toBeVisible()
-    // C3: el foco pasa solo al aviso, así Enter lo activa.
-    await expect(aviso.getByRole('button', { name: 'Cobrar igual' })).toBeFocused()
+    // C3: el foco pasa solo al botón del paso, así Enter lo activa.
+    const igual = dialogo(page).getByRole('button', { name: 'Cobrar igual', exact: true })
+    await expect(igual).toBeFocused()
     await expect(aviso).toContainText('Fiambrería')
-    const igual = aviso.getByRole('button', { name: 'Cobrar igual' })
-    const otra = aviso.getByRole('button', { name: 'Elegir otra cuenta' })
+    const otra = dialogo(page).getByRole('button', { name: 'Volver al cobro' })
     expect(await alto(igual)).toBeGreaterThanOrEqual(44) // ADR 0028
     expect(await alto(otra)).toBeGreaterThanOrEqual(44)
 
@@ -134,7 +135,7 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
     await expect.poll(() => cuentaElegida(panel)).toBe('')
 
     await elegirCuenta(panel, cuentaA)
-    await page.getByTestId('aviso-rubro').getByRole('button', { name: 'Cobrar igual' }).click()
+    await page.getByTestId('rubro-seguir').click()
     await expect(page.getByTestId('aviso-rubro')).toHaveCount(0)
     await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.000', { timeout: 20_000 })
@@ -154,7 +155,7 @@ test('validacionCobro_C3: Enter en el aviso de rubro equivale a «Cobrar igual»
     const panel = await abrirTransferencia(page, EAN_QUESO, '$1.000')
     await elegirCuenta(panel, cuentaA)
     const aviso = page.getByTestId('aviso-rubro')
-    await expect(aviso.getByRole('button', { name: 'Cobrar igual' })).toBeFocused()
+    await expect(page.getByTestId('rubro-seguir')).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(aviso).toHaveCount(0)
     await page.getByTestId('boton-confirmar-cobro').click()

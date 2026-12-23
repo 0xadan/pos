@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Varias transferencias iguales ya facturadas (RN-23.3, ADR 0084): la factura del pago espera hasta que se elige a
+  // Transferencias iguales ya facturadas (una o varias, incluso de días antes) (RN-23.3, ADR 0084): la factura del pago espera hasta que se elige a
   // cuál corresponde. Sin boceto propio: usa la tarjeta de Facturación pendiente. Dos pasos (marcar y confirmar).
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { formatearPantalla } from '../../lib/dinero'
@@ -60,8 +60,8 @@
       estado="aviso"
       simbolo="!"
       titulo="{tituloTransferencia(t)}: ¿cuál es su transferencia?"
-      frase="Hay más de una de {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre} y no sabemos cuál es. Comparala con el comprobante del cliente."
-      datos="Cobrado {fechaHora(t.creado)}"
+      frase="Puede ser una transferencia anterior. Elegila solo si es la de este cobro."
+      datos="Cobrado {fechaHora(t.creado)} · {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre}"
       detalleAbierto
       testid="a-elegir-{t.pagoId}"
     >
@@ -74,7 +74,7 @@
           {#each t.candidatos as c (c.id)}
             <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em] tabular-nums">
               <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
-              {fechaHora(c.fechaPago)} · Operación {c.operacionId} · {c.factura}
+              <b class="font-bold">{fechaHora(c.fechaPago)}</b> · Operación {c.operacionId} · {c.factura}
             </label>
           {/each}
           <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em]">

@@ -142,7 +142,12 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const clientesApi = crearClienteClientesApi(api)
   // T-PC4-07: saldo vencido del cliente de la venta (el ticket no trae la antigüedad); solo avisa.
   let vencidoCliente = $state<number | null>(null)
-  const vencidoCaja = crearVencidoCaja({ obtener: (id) => clientesApi.obtener(id), alCambiar: (v) => (vencidoCliente = v) })
+  let debeDesdeCliente = $state<string | null>(null)
+  const vencidoCaja = crearVencidoCaja({
+    obtener: (id) => clientesApi.obtener(id),
+    alCambiar: (v) => (vencidoCliente = v),
+    alDeuda: (desde) => (debeDesdeCliente = desde),
+  })
   $effect(() => {
     const v = ticket.estado.venta
     vencidoCaja.actualizar({
@@ -182,6 +187,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         medioCambiable(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
+        volver(): boolean
         mostrarAviso(mensaje: string): void
       }
     | undefined = $state()
@@ -309,6 +315,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     justo: teclaMapa('justo', 'J'),
     confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
     asignarCliente: teclaMapa('asignar_cliente', 'W'),
+    facturarC: teclaMapa('alternar_factura', 'C'),
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -729,7 +736,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
       case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
-      case 'cobro': return cobro.cerrarModalCobro()
+      case 'cobro': return modalCobroRef?.volver() ? undefined : cobro.cerrarModalCobro()
       case 'cancelar': return ops.cerrarModalCancelar()
       case 'fondo': return ops.cerrarModalFondo()
       case 'generico': return entrada.cerrarModalGenerico()
@@ -1397,6 +1404,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     manualTransferencia={cobro.manualTransferencia}
     manualPoint={cobro.manualPoint}
     cargarAptitud={cargarAptitud}
+    articulos={ticket.estado.venta.unidades ?? null}
+    onFacturar={() => void ops.alternarFacturaTicket()}
+    medioInicial={cobro.medioInicial}
+    debeDesde={debeDesdeCliente}
     onPedirQR={cobro.pedirQR}
     onPedirTransferencia={cobro.pedirTransferencia}
     onPedirPoint={cobro.pedirPoint}
@@ -1414,7 +1425,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
     onConfirmar={(id) => void cobro.confirmarTransferencia(id)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
   />
 {:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
   <EsperaPoint
@@ -1427,7 +1438,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     enviando={cobro.operandoQR}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
   />
 {:else if esperaQR && botonesDe(esperaQR).length > 0}
   <EsperaQR
@@ -1439,7 +1450,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     enviando={cobro.operandoQR}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
-    onOtroMedio={() => void cobro.abrirModalCobro()}
+    onOtroMedio={(m) => void cobro.abrirModalCobro(m)}
   />
 {/if}
 

@@ -758,7 +758,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  // 2) Subpanel Efectivo con importe parcial: no contamina "Recibido en efectivo".
+  // 2) Subpanel Efectivo con importe parcial: no contamina «Recibió».
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
   const recibido = modal.getByLabel(LABEL_RECIBIDO)
@@ -768,7 +768,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
   await escanearConLector(page, EAN_COCA)
   await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos2)
-  await expect(recibido).toHaveValue('$2')
+  await expect(recibido).toHaveValue('2')
   await expect(modal).toBeVisible()
 
   // Volver al selector para pasar a Fiado y subpaso PIN.

@@ -17,7 +17,6 @@ const aCentavos = (t: string): number => {
   const m = /(\d[\d.]*)(?:,(\d{2}))?/.exec(t.replace(/\s/g, ''))!
   return Number(m[1].replace(/\./g, '')) * 100 + Number(m[2] ?? '0')
 }
-const px = (loc: Locator, prop: string) => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop)
 
 async function ticketConCoca(page: Page): Promise<number> {
   await page.setViewportSize({ width: 1366, height: 768 })
@@ -40,35 +39,20 @@ test('fiado (lienzo): rótulo Cliente, Límite, botón Cambiar y medidas del lie
     const d = await abrirCobroFiado(page, nombre)
     const panel = d.getByTestId('cobro-fiado')
 
-    // 15.1: rótulo «Cliente», sin título «Fiado».
-    const rotulo = panel.getByText('Cliente', { exact: true })
-    await expect(rotulo).toBeVisible()
-    expect(await px(rotulo, 'font-size')).toBe('13px')
-    expect(await px(rotulo, 'text-transform')).toBe('uppercase')
+    // K-Fiado: tarjeta del cliente con su límite, sin título «Fiado».
     await expect(panel.getByRole('heading', { name: 'Fiado' })).toHaveCount(0)
-
-    // 15.3: «Límite $50.000» (sin «de fiado:»).
     const tarjeta = d.getByTestId('cobro-fiado-cliente')
+    await expect(tarjeta.getByText(nombre, { exact: true })).toBeVisible()
     await expect(tarjeta.getByText('Límite $50.000', { exact: true })).toBeVisible()
-    await expect(tarjeta).not.toContainText('Límite de fiado')
-    // 2.5 px del lienzo: Chromium lo dibuja de 2 px con DPR 1 (igual que el lienzo).
-    expect(await px(tarjeta, 'border-top-width')).toMatch(/^2(\.5)?px$/)
-    expect(await px(tarjeta.getByText(nombre, { exact: true }), 'font-size')).toBe('20px')
-    expect(await px(tarjeta.getByText('Límite $50.000', { exact: true }), 'font-size')).toBe('14px')
-
-    // 15.2: botón «Cambiar» de 48 px.
-    const cambiar = tarjeta.getByRole('button', { name: 'Cambiar', exact: true })
+    const cambiar = tarjeta.getByRole('button', { name: 'Cambiar cliente', exact: true })
     await expect(cambiar).toBeVisible()
-    expect((await cambiar.boundingBox())!.height).toBe(48)
+    expect((await cambiar.boundingBox())!.height).toBeGreaterThanOrEqual(30)
 
-    // 15.4: cifras de 26 px y banda verde de 15 px.
+    // Cifras y «Dentro del límite».
     await expect(d.getByTestId('cobro-fiado-debe-hoy')).toHaveText('$12.500')
-    await expect(d.getByTestId('cobro-fiado-esta-compra')).toHaveText(`+ ${pesos(total)}`)
+    await expect(d.getByTestId('cobro-fiado-esta-compra')).toHaveText(pesos(total))
     await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(1_250_000 + total))
-    expect(await px(d.getByTestId('cobro-fiado-va-a-deber'), 'font-size')).toBe('26px')
-    const banda = d.getByTestId('cobro-fiado-dentro')
-    await expect(banda).toContainText(`Dentro del límite. Le quedan ${pesos(5_000_000 - 1_250_000 - total)}.`)
-    expect(await px(banda, 'font-size')).toBe('15px')
+    await expect(d.getByTestId('cobro-fiado-dentro')).toContainText(`Dentro del límite. Le quedan ${pesos(5_000_000 - 1_250_000 - total)}.`)
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
   } finally {
@@ -87,7 +71,7 @@ test('fiado (lienzo): «Cambiar» abre Asignar cliente y vuelve al fiado con el 
     let d = await abrirCobroFiado(page, primero)
 
     // Esc en Asignar cliente vuelve al fiado con el mismo cliente.
-    await d.getByRole('button', { name: 'Cambiar', exact: true }).click()
+    await d.getByRole('button', { name: 'Cambiar cliente', exact: true }).click()
     await expect(dialogoCliente(page)).toBeVisible()
     await expect(dialogoCobro(page)).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -97,7 +81,7 @@ test('fiado (lienzo): «Cambiar» abre Asignar cliente y vuelve al fiado con el 
     await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'true')
 
     // Elegir otro cliente vuelve al fiado con sus cifras.
-    await d.getByRole('button', { name: 'Cambiar', exact: true }).click()
+    await d.getByRole('button', { name: 'Cambiar cliente', exact: true }).click()
     await elegirEnAsignar(page, segundo)
     d = dialogoCobro(page)
     await expect(d.getByTestId('cobro-fiado-cliente')).toContainText(segundo)

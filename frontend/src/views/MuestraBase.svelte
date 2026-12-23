@@ -1,6 +1,7 @@
 <script lang="ts">
   // Muestra de las piezas de components/base, ordenada como las láminas S1–S4. Solo en desarrollo (#/muestra-base);
   // #/muestra-base/s1 … s4 abre esa hoja. Sirve para comparar lado a lado con el lienzo «POS desde cero».
+  import { SvelteSet } from 'svelte/reactivity'
   import { onMount } from 'svelte'
   import Aviso from '../components/base/Aviso.svelte'
   import BloqueFicha from '../components/base/BloqueFicha.svelte'
@@ -134,14 +135,12 @@
     { id: 'precio', titulo: 'Precio', ancho: 90, derecha: true, ordenable: true },
   ]
   let elegido = $state<number>(2)
-  let seleccion = $state(new Set<number>([2]))
+  let seleccion = new SvelteSet<number>([2])
   let orden = $state({ columna: 'nombre', descendente: false })
 
   function marcar(id: number, si: boolean): void {
-    const n = new Set(seleccion)
-    if (si) n.add(id)
-    else n.delete(id)
-    seleccion = n
+    if (si) seleccion.add(id)
+    else seleccion.delete(id)
   }
 
   const MENU: readonly ItemMenu[] = [

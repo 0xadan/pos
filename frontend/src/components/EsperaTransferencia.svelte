@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { PagoParcialCobro } from '../lib/cobro'
-  // Espera de la transferencia (RF-08, RN-03, CP-06, RF-77), dibujada como el cobro del lienzo (T-DIS-05,
-  // tanda 5). Solo vista: el cajero elige la candidata con el mouse o con ↑/↓ + Enter; nunca se elige sola.
+  import type { PagoParcialCobro, MedioPago } from '../lib/cobro'
+  // Espera de la transferencia (RF-08, RN-03, CP-06, RF-77), lámina K-Espera-transferencia. Solo vista: el cajero
+  // elige la candidata con el mouse o con ↑/↓ y confirma con el botón o con Enter; nunca se elige sola entre varias.
   import { onMount } from 'svelte'
   import {
     botonesDe,
@@ -16,15 +16,17 @@
   } from '../lib/cobroQR'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
-  import { botonesEspera, estadoVisualEspera, pieEspera, textoBotonEspera } from '../lib/estadoVisualEspera'
+  import { botonesEspera, estadoVisualEspera, textoBotonEspera, tituloBanda } from '../lib/estadoVisualEspera'
+  import { etiquetaMedio } from '../lib/resumenMixto'
+  import Boton from './base/Boton.svelte'
   import EstadoEspera from './cobro/EstadoEspera.svelte'
   import MarcoEspera from './cobro/MarcoEspera.svelte'
+  import MediosEspera from './cobro/MediosEspera.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   let {
     cobro,
     restoCentavos = 0,
-    totalCentavos = 0,
     pagados = [],
     cuenta = null,
     enviando,
@@ -36,8 +38,9 @@
     cobro: CobroQR
     /** Lo que falta cobrar después de este tramo (cobro mixto). */
     restoCentavos?: number
-    /** Total del ticket y pagos ya aprobados: la tarjeta del total de la franja verde. */
+    /** Total del ticket (la franja muestra lo que se cobra en este pago). */
     totalCentavos?: number
+    /** Pagos ya aprobados de este ticket. */
     pagados?: readonly PagoParcialCobro[]
     cuenta?: CuentaCobro | null
     enviando: boolean
@@ -45,10 +48,9 @@
     onAccion: (b: BotonQR) => void
     onConfirmar: (pagoId: number) => void
     /** Después de «Elegir otro medio» (volver): abre el cobro de nuevo. */
-    onOtroMedio?: () => void
+    onOtroMedio?: (medio: MedioPago) => void
   } = $props()
 
-  let dialogo: HTMLDivElement | undefined = $state()
   let ahora = $state(Date.now())
   let elegidaId = $state<number | null>(null)
 
@@ -57,10 +59,22 @@
   const tarjetas = $derived(cobro.candidatas.map(tarjetaDeCandidata))
   const elegida = $derived(candidataElegida(tarjetas.map((t) => t.id), elegidaId))
   const visual = $derived(estadoVisualEspera(cobro, ahora, { alias: cuenta?.alias, cvu: cuenta?.cvu }))
-  const reparto = $derived(botonesEspera(cobro, botones))
+  const reparto = $derived(botonesEspera(botones))
+  const pagado = $derived(
+    pagados.filter((p) => p.pasadoManual !== true).map((p) => `${etiquetaMedio(p.medio)} ${formatearPantalla(p.montoCentavos)}`).join(' · '),
+  )
+  const comoBoton = (b: BotonQR) => ({ id: b, texto: textoBotonEspera(cobro, b) })
   const terminada = $derived(ventanaTerminada(cobro, ahora))
 
-  // Sin el «Buscando la transferencia…» de antes: el título ya lo dice (lienzo).
+  // Con transferencias encontradas y solo la ventana vencida no hay problema que avisar: lo dice el mensaje.
+  const soloVentana = $derived(!cobro.sinConexion && !cobro.limitado && !cobro.revisarPago)
+  const vista = $derived(tarjetas.length > 0 && soloVentana ? { ...visual, tono: 'espera' as const } : visual)
+  const encabezado = $derived({
+    titulo: `Encontramos ${tarjetas.length} ${tarjetas.length === 1 ? 'transferencia' : 'transferencias'} de ${formatearPantalla(cobro.montoCentavos)}`,
+    texto: tarjetas.length === 1 ? 'Confirmá que es la de este cliente.' : 'Elegí cuál es la de este cliente. Nunca se elige sola.',
+  })
+  const destino = $derived(cuenta?.alias || cuenta?.cvu || cuenta?.nombre || '')
+
   const mensaje = $derived.by(() => {
     if (cobro.limitado || cobro.sinConexion || cobro.revisarPago) return mensajeEspera(cobro, ahora)
     if (terminada) {
@@ -68,12 +82,12 @@
         ? 'La ventana de búsqueda terminó. Elegí la transferencia o cargala a mano.'
         : 'La ventana de búsqueda terminó. Podés revisar ahora, cancelar o cargarla a mano.'
     }
-    return mensajeEspera(cobro, ahora) || (tarjetas.length > 0 ? 'Elegí la transferencia del cliente.' : '')
+    return mensajeEspera(cobro, ahora)
   })
 
-  function accion(b: BotonQR): void {
-    onAccion(b)
-    if (b === 'volver') onOtroMedio?.()
+  function otroMedio(medio: MedioPago): void {
+    onAccion('volver')
+    onOtroMedio?.(medio)
   }
 
   function alTeclear(ev: KeyboardEvent): void {
@@ -89,7 +103,6 @@
   }
 
   onMount(() => {
-    dialogo?.focus()
     const reloj = setInterval(() => (ahora = Date.now()), 500)
     return () => clearInterval(reloj)
   })
@@ -98,72 +111,81 @@
 <svelte:window onkeydown={alTeclear} />
 
 <MarcoEspera
-  medio="transferencia"
+  subtitulo="Transferencia"
   idTitulo="titulo-espera-transf"
   testid="esperando-transferencia"
-  bind:dialogo
   {enviando}
-  subtitulo="Transferencia con Mercado Pago"
+  {final}
+  onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
+  banda={tituloBanda(cobro)}
+  detalleBanda={destino ? [destino] : []}
   monto={formatearPantalla(cobro.montoCentavos)}
-  montoCentavos={cobro.montoCentavos}
-  {totalCentavos}
-  {pagados}
-  {restoCentavos}
   idMonto="transf-monto"
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
-  estadoPie={pieEspera(botones)}
-  onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
+  {pagado}
+  falta={formatearPantalla(cobro.montoCentavos + restoCentavos)}
+  botonesPie={reparto.pie.map(comoBoton)}
+  onBoton={(id) => onAccion(id as BotonQR)}
+  principal={!final && tarjetas.length > 0 ? confirmar : undefined}
 >
+  {#if final}<MediosEspera medio="transferencia" {enviando} onElegir={otroMedio} />{/if}
   <EstadoEspera
-    {visual}
+    visual={vista}
+    iconoMedio="transferencia"
+    deTiempo={soloVentana ? terminada : cobro.limitado && !cobro.sinConexion}
     idDestacado="transf-cuenta"
     {mensaje}
     idMensaje="transf-mensaje"
     {error}
     lista={tarjetas.length > 0 ? lista : undefined}
-    botones={reparto.principales.map((b) => ({ id: b, texto: textoBotonEspera(cobro, b) }))}
-    secundario={reparto.secundario ? { id: reparto.secundario, texto: textoBotonEspera(cobro, reparto.secundario) } : null}
+    {encabezado}
+    botones={reparto.cuerpo.map(comoBoton)}
     {enviando}
-    onBoton={(id) => accion(id as BotonQR)}
+    onBoton={(id) => onAccion(id as BotonQR)}
     linea={cobro.ventanaHasta && !final ? ventana : undefined}
   />
 </MarcoEspera>
 
 {#snippet ventana()}
-  <span data-testid="transf-ventana">Buscamos hasta {horaVentana(cobro.ventanaHasta ?? '')}</span>
+  <span data-testid="transf-ventana">Buscamos hasta las {horaVentana(cobro.ventanaHasta ?? '')}</span>
 {/snippet}
 
 {#snippet lista()}
-  <ul class="w-full max-w-[34em] space-y-[0.5em] text-left" aria-label="Transferencias encontradas">
+  <div class="shrink-0 overflow-hidden rounded-control border border-linea" role="radiogroup" aria-label="Transferencias encontradas">
     {#each tarjetas as t (t.id)}
-      <li
-        class="flex items-center justify-between gap-[0.75em] rounded-[0.75em] border-2 px-[1em] py-[0.625em] {t.id === elegida
-          ? 'border-exito-texto bg-exito-fondo'
-          : 'border-borde bg-white'}"
-        aria-current={t.id === elegida ? 'true' : undefined}
+      {@const si = t.id === elegida}
+      <button
+        type="button"
+        role="radio"
+        aria-checked={si}
+        aria-label="Transferencia de {t.monto} a las {t.hora}, operación {t.operacion}"
+        tabindex="-1"
+        disabled={enviando}
         data-testid="transf-tarjeta"
+        class="flex min-h-11.5 w-full cursor-pointer items-center gap-3 border-0 border-b border-linea-renglon px-3 py-1 text-left last:border-b-0 disabled:cursor-default {si
+          ? 'bg-azul-claro shadow-[inset_0.25rem_0_0_var(--color-azul)]'
+          : 'bg-superficie enabled:hover:bg-azul-muy-claro'}"
+        onmousedown={(ev) => ev.preventDefault()}
+        onclick={() => (elegidaId = t.id)}
       >
-        <div>
-          <p class="text-[1.375em] font-extrabold tabular-nums text-tinta" data-testid="transf-tarjeta-monto">{t.monto}</p>
-          <p class="text-[0.875em] text-tinta-2">
-            <span data-testid="transf-tarjeta-hora">{t.hora}</span> · COELSA
-            <span class="font-mono" data-testid="transf-tarjeta-coelsa">{t.coelsa}</span> · Operación
-            <span class="font-mono" data-testid="transf-tarjeta-operacion">{t.operacion}</span>
-          </p>
-        </div>
-        <button
-          type="button"
-          tabindex="-1"
-          class="h-[3em] rounded-[0.625em] bg-cobrar px-[1.25em] text-[1em] font-semibold text-white hover:bg-cobrar-oscuro disabled:opacity-60"
-          disabled={enviando}
-          aria-label="Confirmar transferencia de {t.monto} a las {t.hora}"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={() => onConfirmar(t.id)}
-        >
-          Confirmar
-        </button>
-      </li>
+        <span aria-hidden="true" class="size-4 shrink-0 rounded-full {si ? 'border-[0.3125rem] border-azul' : 'border-[1.5px] border-borde-control'}"></span>
+        <b class="w-27.5 shrink-0 text-panel tabular-nums" data-testid="transf-tarjeta-monto">{t.monto}</b>
+        <span class="min-w-0 flex-1 text-control text-tinta-suave tabular-nums">
+          <span data-testid="transf-tarjeta-hora">{t.hora}</span> · operación <span data-testid="transf-tarjeta-operacion">{t.operacion}</span>
+          · COELSA <span data-testid="transf-tarjeta-coelsa">{t.coelsa}</span>
+        </span>
+      </button>
     {/each}
-  </ul>
-  <p class="text-[0.875em] text-tinta-2">{tarjetas.length > 1 ? 'Elegí con ↑ ↓ y Enter, o tocá Confirmar.' : 'Enter o tocá Confirmar.'}</p>
+  </div>
+{/snippet}
+
+{#snippet confirmar()}
+  <Boton
+    variante="principal"
+    tamano="grande"
+    class="w-62.5"
+    sinFoco
+    disabled={enviando || elegida === null}
+    onclick={() => elegida !== null && onConfirmar(elegida)}>Confirmar esta transferencia</Boton
+  >
 {/snippet}
