@@ -168,25 +168,21 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Reglas del maestro:** solo lectura de ventas y compras (RF-19, RF-41). No cambia reglas.
 
 ## Local y equipos: «Imprimir prueba»
-- **Artboard:** ConfComercio (tarjeta «Impresora de tickets») y PrimerUso paso 2.
-- **Qué hace:** saca un ticket de prueba por la impresora (encabezado, acentos y corte), sin abrir el cajón.
-- **Endpoint propuesto:** `POST /api/impresora/prueba` sin cuerpo → `202`. Hoy es `pos-server prueba-impresora` por terminal (no pide PIN).
-- **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`imprimirPrueba`), `components/configuracion/LocalYEquipos.svelte`, `components/primeruso/PrimerUso.svelte`. Avisa en ámbar «Todavía no está disponible.».
-- **Reglas del maestro:** RF-39 (impresora); no cambia reglas.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** `POST /api/impresora/prueba` sin cuerpo → `202 {"enviado":true}`. Solo el Dueño (Cajero: 403 `sin_permiso`). Sin PIN, sin pulso de cajón. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte).
+- **Frontend:** `configuracionPanelesApi.ts` (`imprimirPrueba`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Abrir cajón»
-- **Artboard:** ConfComercio («Cajón de la plata») y PrimerUso paso 2.
-- **Qué hace:** abre el cajón de la plata para probar la «Conexión 1 / 2». Pide el PIN del Dueño (el botón lleva candado) y queda auditado `CAJON_ABIERTO` (RN-21).
-- **Endpoint propuesto:** `POST /api/impresora/cajon` con `{ "pin": "…" }` → `202`. Hoy es `pos-server prueba-impresora cajon`.
-- **Frontend que la usa:** `configuracionPanelesApi.ts` (`abrirCajon`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
-- **Reglas del maestro:** RN-21 y ADR 0018; no cambia reglas. Ojo: probar la conexión 2 sin guardar exige que el endpoint acepte `cajon_pin` opcional (`{ "pin": "…", "cajon_pin": 5 }`).
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** `POST /api/impresora/cajon` `{"pin":"…","cajon_pin":2|5}` (`cajon_pin` opcional, no se guarda) → `202 {"enviado":true}`. Solo el Dueño, con PIN siempre; audita `CAJON_ABIERTO`. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte): en este caso no se sabe si abrió y queda auditado. Además 400 `datos_invalidos` (conexión), 400 `pin_formato`, 403 `pin_incorrecto`, 409 `falta_dueno`, 429 por bloqueo de PIN, 500 `sin_auditar`.
+- **Frontend:** `configuracionPanelesApi.ts` (`abrirCajon`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Probar balanza» y tipo de balanza
-- **Artboard:** ConfComercio (tarjeta «Balanza»).
-- **Qué hace:** «Probar balanza» escribe la lista de productos y avisa cuántos salieron y dónde quedó; la línea «plu.csv · actualizada hoy 08:02 · 48 productos» sale de ese dato. «Cambiar» (tipo de balanza) elige el formato de la lista.
-- **Endpoint propuesto:** `GET /api/balanza/plu/estado` → `{ "archivo": "plu.csv", "actualizada": "2026-12-20T08:02:00-03:00", "productos": 48 }`; `POST /api/balanza/plu/exportar` ya existe y puede servir de prueba; el tipo se cambia con `PUT /api/configuracion/balanza` (`formato_plu`) cuando haya más de un formato.
-- **Frontend que la usa:** `configuracionPanelesApi.ts` (`probarBalanza`, `cambiarTipoBalanza`), `LocalYEquipos.svelte`. «Elegir archivo» abre el campo de la ruta (el navegador no da rutas de disco); un selector de archivos del lado del servidor queda para después.
-- **Reglas del maestro:** ADR 0050; no cambia reglas.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** `GET /api/balanza/plu/estado` → `{"archivo":"plu.csv","actualizada":"2026-12-20T08:02:00-03:00"|null,"productos":48,"formato":"generico-1"}`. Solo el Dueño. `actualizada` es la última vez que cambió la lista; `null` si no hay archivo. 500 `exportacion_plu_fallida` si no se puede leer.
+- «Probar balanza»: `POST /api/balanza/plu/exportar` (ya estaba; devuelve `archivo`, `cantidad`, `sin_precio`, `formato`, `cambiado`).
+- Tipo: `PUT /api/configuracion/balanza` (`formato_plu`), ya validado; hoy solo existe `generico-1`.
+- **Frontend:** `configuracionPanelesApi.ts` (`probarBalanza`, `cambiarTipoBalanza`), `LocalYEquipos.svelte`. «Elegir archivo» abre el campo de la ruta.
 
 ## Permisos del cajero a la vista (etiquetas ✓ / candado)
 - **Artboard:** ConfUsuarios (una etiqueta por permiso bajo cada cajero).
@@ -211,30 +207,22 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Reglas del maestro:** ADR 0006 (primer arranque y PIN del Dueño); no cambia reglas.
 
 ## Primer uso: detectar la impresora, crear el PIN del Dueño y subir una lista
-- **Artboard:** PrimerUso pasos 2, 4 y 5.
-- **Qué hace:** (a) «Encontramos una impresora de tickets conectada.» necesita saber si hay impresora; (b) «Crear PIN» del Dueño desde la pantalla (hoy se crea por terminal con `pos-server dueno-pin`; la pantalla manda a «Cambiar PIN»); (c) «Subir una lista o planilla» da de alta productos desde un archivo (CSV/Excel).
-- **Endpoint propuesto:** (a) `GET /api/impresora/estado` → `{ "encontrada": true }`; (b) `POST /api/dueno/pin` con `{ "pin": "…" }` solo mientras no haya Dueño con PIN; (c) `POST /api/productos/importar` (multipart `archivo`) → `{ "productos": 24, "con_error": 1 }`.
-- **Frontend que la usa:** `lib/primerUso.ts` (`buscarImpresora`, `subirLista`), `components/primeruso/PrimerUso.svelte`.
-- **Reglas del maestro:** (b) toca RN-21 y ADR 0006 (el PIN del Dueño se crea por terminal por diseño): hacer la propuesta antes de programarlo; (c) es importación nueva (RF-12/RF-40 no la describen): propuesta antes de programarla.
-
+- **(a) Backend hecho; falta conectar la pantalla:** `GET /api/impresora/estado` → `{"encontrada":true}`. Solo el Dueño; no escribe en el dispositivo.
+- **(b) Crear el PIN del Dueño:** lo lleva otra tanda (toca RN-21 y ADR 0006).
+- **(c) Backend hecho; falta conectar la pantalla:** `POST /api/productos/importar` (multipart `archivo`, CSV hasta 10 MiB, columnas «nombre» y «precio») → `{"productos":24,"con_error":1,"sin_cambios":0,"duplicados":0,"descartados":0,"errores":[{"fila":4,"mensaje":"…"}]}` (hasta 50 errores). Solo el Dueño. Solo da de alta; repetir el archivo no duplica. Errores: 400 `datos_invalidos` (vacío, faltan columnas, Excel: «Guardalo como CSV»), 413 archivo muy grande.
+- **Frontend:** `lib/primerUso.ts` (`buscarImpresora`, `subirLista`), `PrimerUso.svelte`.
 
 ## Informes › Ventas: hora pico
-- **Artboard:** GestInformesVentas (Gestión, lienzo 64be).
-- **Qué hace:** sobre el gráfico de ventas por día dice «Hora pico: de 18 a 20 h · 31 % de las ventas» (la franja de dos horas con más ventas del período).
-- **Endpoint propuesto:** `GET /api/informes/ventas/hora-pico?desde=&hasta=` → `{ "hora_desde": 18, "hora_hasta": 20, "porcentaje_pb": 3100 }` (hora argentina; `null` si no hubo ventas).
-- **Frontend que la usa:** `lib/gestionPendienteApi.ts` (`horaPicoVentas`, marcada `PENDIENTE-BACKEND`) y `components/ModalInformeVentas.svelte` (hoy muestra «Hora pico: Todavía no está disponible.» en ámbar).
-- **Reglas del maestro:** RF-64 (informe de ventas). No cambia reglas.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** `GET /api/informes/ventas/hora-pico?desde=&hasta=` → `{"hora_desde":18,"hora_hasta":20,"porcentaje_pb":3100}` o `null`. Mismos permisos, período y errores que `GET /api/informes/ventas`.
+- **Frontend:** `lib/gestionPendienteApi.ts` (`horaPicoVentas`, pasa a `desdeHora`/`hastaHora`/`porcentajePb`), `ModalInformeVentas.svelte`.
 
 ## Hoy: cantidad de cobros digitales
-- **Artboard:** GestInicio («Cobrado digital · Transferencia, QR y tarjeta · 31 cobros»), Gestión, lienzo 64be.
-- **Qué hace:** la tarjeta del día suma cuántos cobros digitales hubo. El monto sale de `GET /api/informes/ventas` (suma de los medios digitales); la cantidad no está en ese informe.
-- **Endpoint propuesto:** `GET /api/informes/ventas` suma a cada medio `"cobros": 31`.
-- **Frontend que la usa:** `views/Hoy.svelte` (hoy no dibuja la cantidad; el renglón dice solo «Transferencia, QR y tarjeta»).
-- **Reglas del maestro:** RF-64. No cambia reglas.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** cada renglón de `medios` en `GET /api/informes/ventas` suma `"cobros":31` (pagos de ventas; una devolución no cuenta). Un medio devuelto entero viene con `monto_centavos` 0.
+- **Frontend:** `views/Hoy.svelte`: sumar `cobros` de TRANSFERENCIA, QR y TARJETA.
 
 ## Mapa de productos: margen sobre el costo
-- **Artboard:** GestMapaProductos (nota `gestion-f7n`: «El margen del Mapa se calcula sobre el costo, igual que en la ficha del producto»).
-- **Qué hace:** la columna «Margen» del Mapa muestra el margen sobre el costo, como la ficha del producto, en lugar del margen neto sobre la venta.
-- **Endpoint propuesto:** sumar a cada producto de `GET /api/informes/mapa-productos` el campo `margen_sobre_costo_pb` (ganancia ÷ costo, en puntos básicos, calculado en el backend con `shared/dinero`; `null` sin costo). El frontend no lo puede derivar: `margenNetoPb` ya descuenta comisiones y el costo no viaja.
-- **Frontend que la usa:** `frontend/src/lib/rentabilidad.ts` (`filaMapa`, hoy sigue mostrando `margenNetoPb`).
-- **Reglas del maestro:** RF-22 y RN-26 definen las categorías del Mapa con umbrales sobre el margen (`config/rentabilidad.json`); cambiar la base del margen mostrado no debe cambiar la clasificación. Confirmar con el Dueño qué margen se muestra antes de programarlo.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Contrato:** cada producto de `GET /api/informes/mapa-productos` suma `"margen_sobre_costo_pb":5000|null` (bruto, sobre el costo, como la ficha; `null` sin ventas o sin costo). La categoría no cambia.
+- **Frontend:** `lib/rentabilidad.ts` (`filaMapa`).
