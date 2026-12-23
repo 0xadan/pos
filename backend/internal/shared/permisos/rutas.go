@@ -245,6 +245,9 @@ var Permitidas = map[string]bool{
 	"POST /api/transferencias-a-elegir/{pago}":            true,
 	"DELETE /api/codigos/{codigo}":                        true,
 	"PUT /api/codigos/{codigo}":                           true,
+	"POST /api/dueno/pin":                                 true, // el primer PIN, antes de emparejar
+	"GET /api/primer-uso":                                 true,
+	"POST /api/primer-uso/terminado":                      true,
 	"GET /api/configuracion":                              true,
 	"POST /api/configuracion/atajos/restaurar":            true,
 	"GET /api/configuracion/fiado/limite":                 true, // RF-71: el Cajero ve el límite que se le propone
