@@ -3,8 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import PreciosStock from './PreciosStock.svelte'
-import FlagsSoloLectura from './FlagsSoloLectura.svelte'
-import { ATRIBUCION_FUENTES_CODIGOS, fuentesCodigosDe, soloLecturaDe } from './flagsComun'
+import { ATRIBUCION_FUENTES_CODIGOS, fuentesCodigosDe } from './flagsComun'
 import type { Configuracion, FlagCatalogo } from '../../lib/configuracionApi'
 
 function flags(editable: boolean, fuentes: unknown = { openfoodfacts: true, preciosclaros: false }): Configuracion['flags'] {
@@ -18,23 +17,19 @@ function flags(editable: boolean, fuentes: unknown = { openfoodfacts: true, prec
   return { huella: 'h1', pendienteReinicio: false, valores, catalogo }
 }
 const html = (f: Configuracion['flags']) => render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body
-const casilla = (h: string, clave: string) => h.match(new RegExp(`data-testid="fuente-${clave}"[\\s\\S]*?</label>`))
 
 describe('Configuración: fuentes de códigos de barras (RF-12)', () => {
-  it('una casilla por fuente, con su valor, dentro de la tarjeta «Códigos de barras»', () => {
+  it('un interruptor para las fuentes, con su valor, en la fila «Buscar nombre y foto»', () => {
     const h = html(flags(true))
     expect(h).toMatch(/data-testid="flag-fuentes_codigos"/)
-    expect(h).toMatch(/<h3[^>]*>Códigos de barras<\/h3>/)
-    const off = casilla(h, 'openfoodfacts')
-    const pc = casilla(h, 'preciosclaros')
-    expect(off?.[0]).toContain('Open Food Facts')
-    expect(off?.[0]).toMatch(/checked/)
-    expect(pc?.[0]).toContain('Precios Claros')
-    expect(pc?.[0]).not.toMatch(/checked/)
+    expect(h).toContain('Buscar nombre y foto cuando escaneás algo nuevo')
+    expect(h.match(/data-testid="flag-fuentes_codigos"[\s\S]*$/)![0]).toMatch(/type="checkbox"[^>]*checked/)
+    const apagadas = html(flags(true, { openfoodfacts: false, preciosclaros: false }))
+    expect(apagadas.match(/data-testid="flag-fuentes_codigos"[\s\S]*$/)![0]).not.toMatch(/type="checkbox"[^>]*checked/)
   })
 
   it('un solo «Guardar · PIN» en la sección', () => {
-    expect(html(flags(true)).match(/Guardar · PIN/g)).toHaveLength(1)
+    expect(html(flags(true)).match(/aria-label="Guardar · PIN"/g)).toHaveLength(1)
   })
 
   it('la atribución va detrás del «?»: hay botón de ayuda y la frase no está fija en la pantalla', () => {
@@ -50,10 +45,9 @@ describe('Configuración: fuentes de códigos de barras (RF-12)', () => {
     expect(fuentesCodigosDe({ openfoodfacts: false })).toEqual({ openfoodfacts: false, preciosclaros: true })
   })
 
-  it('si no es editable no hay casillas: va con lo de solo lectura de «Precios y stock»', () => {
+  it('si no es editable no hay casillas (y ya no hay bloque «Solo lectura»)', () => {
     const f = flags(false)
     expect(html(f)).not.toMatch(/data-testid="flag-fuentes_codigos"/)
-    expect(soloLecturaDe(f, 'precios-y-stock')).toContain('fuentes_codigos')
-    expect(render(FlagsSoloLectura, { props: { flags: f, claves: soloLecturaDe(f, 'precios-y-stock') } }).body).toContain('Códigos de barras')
+    expect(html(f)).not.toContain('Solo lectura')
   })
 })

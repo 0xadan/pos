@@ -234,17 +234,11 @@ test('RF-43: avisos de vencido, vence hoy y vence mañana en Compras; pasado ma�
       await pagoAPI(page, proveedorId, `Pasado ${s}`, fechaAR(2)),
     ]
     try {
+      // Lienzo 00f4: los avisos ya no van sueltos en Compras; la cuenta está en la pestaña «Agenda de pagos» y en la barra.
       await ir(page, '/#/compras')
-      const avisos = page.getByTestId('aviso-pago').filter({ hasText: proveedor })
-      await expect(avisos).toHaveCount(3)
-      await expect(avisos.filter({ hasText: `Venció el pago a ${proveedor}` })).toContainText(`Ayer ${s}`)
-      await expect(avisos.filter({ hasText: `Vence hoy el pago a ${proveedor}` })).toContainText(`Hoy ${s}`)
-      await expect(avisos.filter({ hasText: `Vence mañana el pago a ${proveedor}` })).toContainText(`Mañana ${s}`)
-      await expect(avisos.filter({ hasText: `Pasado ${s}` })).toHaveCount(0)
-      await expect(avisos.filter({ hasText: '150.000' })).toHaveCount(3)
-
       const api = (await (await page.request.get('/api/pagos-pendientes/avisos')).json()) as { avisos: unknown[] }
       await expect(page.getByTestId('contador-nav-compras')).toHaveText(String(api.avisos.length))
+      await expect(page.getByTestId('pestanas-compras-agenda-aviso')).toHaveText(String(api.avisos.length))
 
       await ir(page, '/#/compras/reposicion/agenda')
       await expect(page.locator(`[data-testid="agenda-grupo"][data-proveedor="${proveedor}"]`)).toBeVisible()
@@ -368,6 +362,7 @@ test('RF-43/HU-14: anular pedido sin compras, 409 pedido_con_compras y «Armar p
   const sin = await nuevoProveedorConProductos(page)
   await ir(page, '/#/compras/reposicion/agenda')
   const grupo = page.locator(`[data-testid="agenda-grupo"][data-proveedor="${sin.proveedor}"]`)
+  await grupo.locator('[data-testid^="agenda-mas-"]').click()
   await grupo.getByTestId('agenda-armar').click()
   await expect(page).toHaveURL(/#\/compras\/reposicion\/pedidos\/nuevo/)
   const buscar = page.getByTestId('pedido-buscar')

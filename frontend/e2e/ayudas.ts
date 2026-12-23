@@ -199,7 +199,18 @@ export async function asegurarTurnoAbierto(page: Page): Promise<void> {
 /** Abre el menú «Más» de la barra del ticket y elige una opción por su id (T-DIS-02): 'sena', 'envase', 'devolver-sena-envase', 'recargo', 'descuento', 'cancelar-ticket'. */
 export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sena-envase' | 'recargo' | 'descuento' | 'cancelar-ticket'): Promise<void> {
   await page.getByTestId('boton-mas').click()
-  await page.getByTestId('menu-mas').getByTestId(`menu-item-${id}`).click()
+  // Lienzo 00f4: «Descuento o recargo» y «Seña o envase» son una entrada cada una; la solapa o el radio se elige adentro.
+  const entrada = id === 'recargo' || id === 'descuento' ? 'ajuste' : id === 'cancelar-ticket' ? id : 'sena-envase'
+  await page.getByTestId('menu-mas').getByTestId(`menu-item-${entrada}`).click()
+  if (id === 'descuento') await page.getByRole('dialog').getByRole('tab', { name: 'Descuento' }).click()
+  if (id === 'envase') await page.getByRole('dialog').getByRole('radio', { name: 'Envase' }).click()
+  if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'Devolver' }).click()
+}
+
+/** Alterna la marca de factura con «Más › Factura en efectivo» (lienzo 64be: el botón «Factura» salió de la barra; la tecla C sigue). */
+export async function alternarFacturaConMenu(page: Page): Promise<void> {
+  await page.getByTestId('boton-mas').click()
+  await page.getByTestId('menu-mas').getByTestId('menu-item-factura-efectivo').click()
 }
 
 /** La fila del último ítem agregado (fondo amarillo, `data-ultimo`). T-DIS-02. */
@@ -478,7 +489,7 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
 /** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
 export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
 /** Botón punteado que despliega los medios para sumar al cobro (T-DIS-03, tanda 5). */
-export const NOMBRE_SUMAR_MEDIO = '+ Pagar una parte con otro medio'
+export const NOMBRE_SUMAR_MEDIO = 'Pagar solo una parte'
 export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
@@ -521,7 +532,7 @@ export async function cuentaElegida(panel: Locator): Promise<string> {
 }
 // T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
 /** Nombre accesible del diálogo. */
-export const TITULO_COBRO_CC = 'Cobro de cuenta corriente'
+export const TITULO_COBRO_CC = 'Cobrar deuda'
 /** Campo grande del monto («Paga ahora», como el lienzo; antes «Monto a cobrar»). */
 export const LABEL_PAGA_AHORA = 'Paga ahora'
 /** Campo del efectivo que entrega el cliente (no está en el lienzo; se conserva para el vuelto). */
@@ -636,7 +647,7 @@ export const MODOS_AJUSTE = ['Porcentaje', 'Importe'] as const
 /** Ajuste por ítem (desvío declarado: solo con una línea elegida). */
 export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea'] as const
 export const LABEL_CUANTO = 'Cuánto'
-export const BOTON_APLICAR_DESCUENTO = 'Aplicar descuento'
+export const BOTON_APLICAR_DESCUENTO = /^Aplicar descuento( · PIN)?$/
 export const BOTON_APLICAR_RECARGO = 'Aplicar recargo'
 export const TITULO_MOVIMIENTO = 'Movimiento de caja'
 export const PESTANAS_MOVIMIENTO = ['Retiro', 'Ingreso'] as const
@@ -645,7 +656,7 @@ export const ETIQUETA_MOTIVO = 'Motivo'
 export const MOTIVOS_RETIRO = ['Pago de un servicio', 'Cambio', 'Otro'] as const
 export const MOTIVOS_INGRESO = ['Cambio', 'Aporte del Dueño', 'Otro'] as const
 /** «Retirar $5.000» / «Ingresar $5.000». */
-export const NOMBRE_RETIRAR = /^Retirar \$/
+export const NOMBRE_RETIRAR = /^Retirar$/ // lienzo 64be: sin importe en el botón
 export const NOMBRE_INGRESAR = /^Ingresar \$/
 export const TITULO_PAGO_PROVEEDOR = 'Pago a proveedor'
 export const BOTON_NUEVO_PROVEEDOR = '+ Nuevo'
@@ -656,8 +667,8 @@ export const NOMBRE_PAGAR = /^Pagar \$/
 export const TITULO_ABRIR_TURNO = 'Abrí el turno para vender'
 export const LABEL_FONDO_FIJO = '¿Con cuánto efectivo arranca el cajón?'
 export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
-/** «Abrir turno con $20.000». */
-export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno con \$/
+/** «Abrir turno» (botón del modal de fondo fijo; lienzo 00f4). */
+export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno$/
 export const TITULO_SENA_ENVASE = 'Seña o envase'
 export const PESTANAS_SENA_ENVASE = ['Agregar', 'Devolver'] as const
 export const TIPOS_SENA_ENVASE = ['Seña', 'Envase'] as const
@@ -671,7 +682,7 @@ export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
 export const TXT_SE_ABRE_EL_CAJON = 'Se abre el cajón al registrarlo.'
 
 // Carril C — cierres e informe.
-export const TITULO_DECLARACION = 'Contá el efectivo del cajón'
+export const TITULO_DECLARACION = /contá el efectivo/i // F2: «Contá el efectivo del cajón»; Z, paso 1: «Cerrar el turno · 1 de 2: contá el efectivo»
 export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
 /** F2, paso 2: resultado después de declarar. */
@@ -680,15 +691,15 @@ export const TITULO_ARQUEO = 'Resultado del arqueo'
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
 export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
-export const TITULO_CIERRE_Z = 'Cierre del turno'
-export const BOTON_CERRAR_TURNO = 'Cerrar turno (cierre Z)'
-export const BOTON_SOLO_IMPRIMIR_X = 'Solo imprimir (cierre X)'
-export const TITULO_CIERRE_X = 'Cierre X'
+export const TITULO_CIERRE_Z = /2 de 2: revisá y cerrá|Turno cerrado/ // el mismo diálogo, antes y después de cerrar
+export const BOTON_CERRAR_TURNO = 'Cerrar el turno'
+export const BOTON_SOLO_IMPRIMIR_X = 'Imprimir sin cerrar'
+export const TITULO_CIERRE_X = 'Cómo va el turno'
 export const BOTON_IMPRIMIR = 'Imprimir'
 export const TITULO_REIMPRIMIR_CIERRE = 'Cierres'
 export const TITULO_INFORME = 'Informe de ventas'
 export const PESTANAS_INFORME = ['Por día', 'Por medio', 'Por producto', 'Por rubro'] as const
-export const BOTON_DESCARGAR_CSV = 'Descargar CSV'
+export const BOTON_DESCARGAR_CSV = 'Descargar planilla'
 /** Píldoras de período del Informe y de Ventas (components/marco/PildorasPeriodo; decisión 8). */
 export const PILDORAS_PERIODO = ['Hoy', 'Ayer', 'Esta semana'] as const
 export const BOTON_OTRO_RANGO = 'Otro rango'
@@ -711,7 +722,7 @@ export const TITULO_DEVOLUCION = (numero: number): string => `Devolver de la ven
 export const MOTIVOS_DEVOLUCION = ['Vencido o en mal estado', 'Se equivocó', 'Otro'] as const
 export const TITULO_CONSULTOR = 'Consultar precio'
 export const LABEL_CODIGO_O_NOMBRE = 'Código o nombre'
-export const TITULO_ETIQUETAS = 'Etiquetas y carteles'
+export const TITULO_ETIQUETAS = 'Etiquetas'
 export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 /** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
@@ -725,18 +736,19 @@ export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros']
 // ventanita de la caja (ver `ventanaPin` e `ingresarPin` más arriba; Enter acepta, Esc cancela).
 
 /** Enlace verde de la barra lateral (también el que usaban las pantallas como «Volver a caja»). */
-export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
+export const NOMBRE_VOLVER_A_LA_CAJA = 'Ir a la caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
 export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
 
-export type PantallaGestionE2E = 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
+export type PantallaGestionE2E = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
 /** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
 export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
+  { id: 'hoy', texto: 'Hoy', ruta: '#/hoy' }, // lienzo 64be: primera del menú del Dueño (el Cajero no la ve)
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
   { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
-  { id: 'etiquetas', texto: 'Etiquetas y carteles', ruta: '#/etiquetas' },
+  { id: 'etiquetas', texto: 'Etiquetas', ruta: '#/etiquetas' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
   { id: 'facturacion-pendiente', texto: 'Facturas pendientes', ruta: '#/facturacion-pendiente' },
@@ -792,22 +804,25 @@ export type SeccionConfiguracionE2E =
  * `region`: nombre accesible de la región que muestra HOY esa sección. Las llaves de «Caja y teclas» y «Cuentas de cobro» van en tarjetas
  * (`flags-caja`, `flags-cobros`) dentro de esas secciones.
  */
-export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
-  { id: 'comercio', texto: 'Comercio', region: 'Datos del comercio' },
-  { id: 'impresora', texto: 'Impresora', region: 'Impresora' },
-  { id: 'impresion', texto: 'Impresión', region: 'Impresión' },
-  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
+export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string; madre?: SeccionConfiguracionE2E; enlace?: string; en?: SeccionConfiguracionE2E }> = [
+  // Lienzo 64be: 11 secciones. Comercio, Impresora, Impresión y Balanza son una sola, «Local y equipos» (id `comercio`);
+  // las tres últimas siguen como alias (`en`) para las pruebas que las nombran: abren esa misma sección.
+  { id: 'comercio', texto: 'Local y equipos', region: 'Local y equipos' },
+  { id: 'impresora', texto: 'Impresora', region: 'Local y equipos', en: 'comercio' },
+  { id: 'impresion', texto: 'Impresión', region: 'Local y equipos', en: 'comercio' },
+  { id: 'balanza', texto: 'Balanza', region: 'Local y equipos', en: 'comercio' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
   { id: 'fiado', texto: 'Fiado', region: 'Fiado' },
   { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Precios y stock' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
-  { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
-  { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
-  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
-  { id: 'usuarios', texto: 'Usuarios', region: 'Usuarios' },
-  { id: 'backup', texto: 'Backup', region: 'Backup' },
+  // Lienzo 00f4: 14 secciones en el menú; estas tres son pantallas secundarias que se abren desde su sección (`madre`, por el `enlace`).
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos', madre: 'cuentas-de-cobro', enlace: 'ir-cobros-recibidos' },
+  { id: 'facturacion', texto: 'Facturación y tope', region: 'CUITs' },
+  { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual', madre: 'facturacion', enlace: 'ir-tope-anual' },
+  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño', madre: 'usuarios', enlace: 'usuario-cambiar-pin-dueno' },
+  { id: 'usuarios', texto: 'Usuarios y PIN', region: 'Usuarios' },
+  { id: 'backup', texto: 'Copias de seguridad', region: 'Copias de seguridad' },
   { id: 'asistente-e-ia', texto: 'Asistente e IA', region: 'Asistente e IA' },
   { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },
 ]
@@ -838,9 +853,13 @@ export function seccionesConfiguracion(page: Page): Locator {
 export async function irASeccionConfiguracion(page: Page, seccion: SeccionConfiguracionE2E | string): Promise<void> {
   const s = SECCIONES_CONFIGURACION.find((x) => x.id === seccion || x.texto === seccion)
   if (!s) throw new Error(`Sección de Configuración desconocida: ${seccion}`)
-  await page.getByTestId(`secciones-configuracion-${s.id}`).click()
-  await expect(page.getByTestId(`secciones-configuracion-${s.id}`)).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', s.id)
+  const destino = s.en ?? s.id
+  const menu = s.madre ?? destino
+  await page.getByTestId(`secciones-configuracion-${menu}`).click()
+  await expect(page.getByTestId(`secciones-configuracion-${menu}`)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', menu)
+  if (s.enlace) await page.getByTestId(s.enlace).click()
+  await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', destino)
 }
 
 /** Sección de Configuración que muestra la región de hoy (`region` de SECCIONES_CONFIGURACION). */
@@ -874,14 +893,14 @@ export async function cancelarPinGestion(page: Page): Promise<void> {
 }
 
 /** T-DIS-07 (D8): rótulo del botón de cobros recibidos en la caja (la ventana y Gestión conservan «Cobros recibidos»). */
-export const TXT_BOTON_COBROS = 'Pagos que no pasaron por la caja'
+export const TXT_BOTON_COBROS = 'Cobros recibidos'
 
 /**
  * T-PC4-04: el Cierre Z ya no cierra el modal solo: queda en «Turno cerrado» hasta «Listo» (RF-20, RF-58).
  * Espera ese estado y toca «Listo»; el modal se va y la caja recarga el turno.
  */
 export async function terminarZ(z: Locator): Promise<void> {
-  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+  await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
   await z.getByRole('button', { name: 'Listo', exact: true }).click()
   await expect(z).toHaveCount(0)
 }

@@ -15,6 +15,18 @@ export interface ModeloEtiqueta {
   predeterminado: boolean
   marcas: MarcaEtiqueta[]
   tiene_codigo_barras: boolean
+  /** Clave del modelo que trae el sistema (eliminado se puede volver a poner); ausente en la clásica y en los subidos. */
+  fabrica?: string
+}
+
+/** «Fiambre» sirve solo para pesables. */
+export function soloPesables(m: Pick<ModeloEtiqueta, 'fabrica'>): boolean {
+  return m.fabrica === 'fiambre'
+}
+
+/** El modelo sirve para un producto por kilo o para uno común. */
+export function sirvePara(m: Pick<ModeloEtiqueta, 'fabrica' | 'clasica' | 'para_pesables'>, pesable: boolean): boolean {
+  return pesable ? m.clasica || m.para_pesables : !soloPesables(m)
 }
 
 /** El modelo con su SVG (null en la clásica). */
@@ -77,6 +89,9 @@ export interface PruebaModelo {
 
 export interface ClienteModelosEtiqueta {
   listar(): Promise<ModeloEtiqueta[]>
+  /** Los del sistema que se eliminaron: se pueden volver a poner (ADR 0082). */
+  eliminados(): Promise<ModeloEtiqueta[]>
+  restaurar(id: number): Promise<ModeloEtiqueta>
   ver(id: number): Promise<ModeloConSvg>
   validar(svg: string): Promise<AnalisisModelo>
   subir(nombre: string, svg: string): Promise<{ modelo: ModeloEtiqueta; avisos: string[] }>
@@ -122,6 +137,7 @@ function modelo(v: unknown): ModeloEtiqueta {
     predeterminado: o.predeterminado,
     marcas: o.marcas as MarcaEtiqueta[],
     tiene_codigo_barras: o.tiene_codigo_barras === true,
+    ...(typeof o.fabrica === 'string' && o.fabrica !== '' ? { fabrica: o.fabrica } : {}),
   }
 }
 
@@ -152,6 +168,14 @@ export function crearClienteModelosEtiqueta(api: Api): ClienteModelosEtiqueta {
       const o = objeto(await api.pedir<unknown>('GET', '/api/etiquetas/modelos'))
       if (!Array.isArray(o.modelos)) throw invalido()
       return o.modelos.map(modelo)
+    },
+    async eliminados() {
+      const o = objeto(await api.pedir<unknown>('GET', '/api/etiquetas/modelos'))
+      return Array.isArray(o.eliminados) ? o.eliminados.map(modelo) : []
+    },
+    async restaurar(id) {
+      exigirId(id)
+      return modelo(await api.pedir<unknown>('POST', `/api/etiquetas/modelos/${id}/restaurar`))
     },
     async ver(id) {
       exigirId(id)

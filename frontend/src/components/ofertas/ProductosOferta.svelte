@@ -5,6 +5,7 @@
   // enteras, o gramos enteros si el producto es pesable. El buscador se abre en línea bajo la sección que lo pidió.
   import type { Snippet } from 'svelte'
   import type { TipoOferta } from '../../lib/ofertasApi'
+  import { formatearPantalla } from '../../lib/dinero'
   import type { FormOferta, ItemForm } from '../../lib/ofertasVista'
   import CampoOferta from './CampoOferta.svelte'
 
@@ -12,6 +13,9 @@
     nombre: string
     /** «$850 c/u» o «$13.000/kg»; vacío si no se pudo leer. */
     precio: string
+    /** Costo final por unidad (o kg) y precio normal por unidad (o kg), en centavos; solo para el margen del Dueño. */
+    costoCentavos?: number
+    normalCentavos?: number | null
   }
 
   interface Props {
@@ -24,8 +28,10 @@
     buscador: Snippet
     onAgregar: (rol: string) => void
     onQuitar: (indice: number) => void
+    /** Solo el Dueño ve el costo de cada producto. */
+    verCostos?: boolean
   }
-  let { form = $bindable(), tipo, info, deshabilitado, buscandoRol, buscador, onAgregar, onQuitar }: Props = $props()
+  let { form = $bindable(), tipo, info, deshabilitado, buscandoRol, buscador, onAgregar, onQuitar, verCostos = false }: Props = $props()
 
   const indices = (rol: string) => form.items.map((it, i) => ({ it, i })).filter((x) => x.it.rol === rol)
   const nombreDe = (it: ItemForm) => info[it.productoId]?.nombre ?? it.nombre ?? `Producto ${it.productoId}`
@@ -35,7 +41,9 @@
   <div class="flex items-center gap-[0.75em]" data-testid="oferta-producto" data-rol={it.rol} data-producto-id={it.productoId}>
     <div class="flex min-h-[3.5em] min-w-0 flex-1 items-center justify-between gap-[0.75em] rounded-[0.75em] bg-superficie-2 px-[1em] {deshabilitado ? 'text-tinta-3' : ''}">
       <span class="truncate text-[1.0625em]">{nombreDe(it)}</span>
-      <span class="shrink-0 text-[0.875em] text-tinta-2">{info[it.productoId]?.precio ?? ''}</span>
+      <span class="shrink-0 text-[0.875em] text-tinta-2">
+        {#if verCostos && (info[it.productoId]?.costoCentavos ?? 0) > 0}<span data-testid="oferta-producto-costo">costo {formatearPantalla(info[it.productoId].costoCentavos ?? 0)}</span> · {/if}{info[it.productoId]?.precio ?? ''}
+      </span>
     </div>
     {#if conCantidad}
       <div class="w-[6.5em] shrink-0">
@@ -66,45 +74,35 @@
   {/if}
 {/snippet}
 
+{#snippet unico(rol: string, titulo: string, conTestid: boolean)}
+  {@const hay = indices(rol)}
+  <section class="flex flex-col gap-[0.5em]" data-testid={conTestid ? 'productos-oferta' : undefined}>
+    <div class="etiqueta-campo !mb-0">{titulo}</div>
+    {#each hay as x (x.i)}
+      {@render fila(x.it, x.i, rol === 'COMPLEMENTO', true)}
+    {:else}
+      <div>{@render agregar(rol)}</div>
+    {/each}
+    {#if buscandoRol === rol}{@render buscador()}{/if}
+  </section>
+{/snippet}
+
+{#snippet lista(rol: string, titulo: string, conTestid: boolean)}
+  <section class="flex flex-col gap-[0.5em]" data-testid={conTestid ? 'productos-oferta' : undefined}>
+    <div class="etiqueta-campo !mb-0">{titulo}</div>
+    {#each indices(rol) as x (x.i)}
+      {@render fila(x.it, x.i, true, false)}
+    {/each}
+    <div>{@render agregar(rol)}</div>
+    {#if buscandoRol === rol}{@render buscador()}{/if}
+  </section>
+{/snippet}
+
 {#if tipo === 'PRECIO' || tipo === 'CANTIDAD'}
-  <section class="flex flex-col gap-[0.5em]" data-testid="productos-oferta">
-    <div class="etiqueta-campo !mb-0">Producto</div>
-    {#if form.items.length === 0}
-      <div>{@render agregar('ITEM')}</div>
-    {:else}
-      {@render fila(form.items[0], 0, false, true)}
-    {/if}
-    {#if buscandoRol === 'ITEM'}{@render buscador()}{/if}
-  </section>
+  {@render unico('ITEM', 'Producto', true)}
 {:else if tipo === 'COMBO'}
-  <section class="flex flex-col gap-[0.5em]" data-testid="productos-oferta">
-    <div class="flex items-center justify-between">
-      <div class="etiqueta-campo !mb-0">Productos</div>
-      {@render agregar('ITEM')}
-    </div>
-    {#each indices('ITEM') as x (x.i)}
-      {@render fila(x.it, x.i, true, false)}
-    {/each}
-    {#if buscandoRol === 'ITEM'}{@render buscador()}{/if}
-  </section>
+  {@render lista('ITEM', 'Productos del combo', true)}
 {:else}
-  <section class="flex flex-col gap-[0.5em]" data-testid="productos-oferta">
-    <div class="flex items-center justify-between">
-      <div class="etiqueta-campo !mb-0">Si lleva</div>
-      {@render agregar('DISPARADOR')}
-    </div>
-    {#each indices('DISPARADOR') as x (x.i)}
-      {@render fila(x.it, x.i, true, false)}
-    {/each}
-    {#if buscandoRol === 'DISPARADOR'}{@render buscador()}{/if}
-  </section>
-  <section class="flex flex-col gap-[0.5em]">
-    <div class="etiqueta-campo !mb-0">Se le ofrece</div>
-    {#each indices('COMPLEMENTO') as x (x.i)}
-      {@render fila(x.it, x.i, true, true)}
-    {:else}
-      <div>{@render agregar('COMPLEMENTO')}</div>
-    {/each}
-    {#if buscandoRol === 'COMPLEMENTO'}{@render buscador()}{/if}
-  </section>
+  {@render lista('DISPARADOR', 'Si lleva', true)}
+  {@render unico('COMPLEMENTO', 'Se le ofrece', false)}
 {/if}

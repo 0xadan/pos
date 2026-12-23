@@ -8,6 +8,7 @@
   import { formatearPantalla } from '../lib/dinero'
   import { detalleEspera, formatearHoraEspera } from '../lib/espera'
   import type { VentaTicket } from '../lib/ticket'
+  import ErrorCarga from './caja/ErrorCarga.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
@@ -18,6 +19,7 @@
     error,
     hayTicketActual = false,
     onGuardarActual,
+    onReintentar,
     onSeleccionar,
     onRetomar,
     onCerrar,
@@ -31,6 +33,8 @@
     hayTicketActual?: boolean
     /** Pone el ticket en curso en espera (lo mismo que F3). */
     onGuardarActual?: () => void
+    /** Vuelve a pedir la lista cuando falló la carga. */
+    onReintentar?: () => void
     onSeleccionar: (indice: number) => void
     onRetomar: (id: number) => void
     /** Enter: retoma la fila marcada. */
@@ -40,6 +44,7 @@
 
   let dialogo: HTMLDivElement | undefined = $state()
   let lista: HTMLDivElement | undefined = $state()
+  const fallaCarga = $derived(error !== null && !cargando && tickets.length === 0 && onReintentar !== undefined)
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -70,11 +75,13 @@
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" onmousedown={retenerFoco}>
-    {#if error}
+    {#if error && !fallaCarga}
       <p class="font-semibold text-error" role="alert">{error}</p>
     {/if}
     {#if cargando && tickets.length === 0}
       <p class="py-[1em] text-center text-tinta-2">Cargando…</p>
+    {:else if fallaCarga && error !== null}
+      <ErrorCarga mensaje={error} testid="espera-error-carga" onReintentar={() => onReintentar?.()} />
     {:else if tickets.length === 0}
       <p class="py-[1em] text-center text-tinta-2">No hay tickets en espera.</p>
     {:else}
@@ -98,12 +105,12 @@
               </p>
               <p class="truncate text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{detalleEspera(t.items)}</p>
             </div>
-            <span class="shrink-0 text-[1.5em] font-extrabold tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</span>
+            <span class="shrink-0 text-[1.375em] font-extrabold tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</span>
             <button
               type="button"
               tabindex="-1"
               disabled={enviando}
-              class="h-[3.5em] shrink-0 rounded-[0.625em] bg-marca px-[1.25em] font-bold text-white hover:bg-marca-oscuro disabled:opacity-60"
+              class="h-[3em] min-h-[44px] shrink-0 rounded-[0.625em] border border-borde bg-superficie px-[1.25em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-60"
               onclick={(ev) => {
                 ev.stopPropagation()
                 onSeleccionar(i)
@@ -115,7 +122,7 @@
       </div>
     {/if}
     <div class="flex-1"></div>
-    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[calc(0.875em+1px)] text-[0.9375em] leading-[normal] text-tinta-suave">
+    <p class="shrink-0 text-[0.9375em] leading-[normal] text-tinta-2">
       Al retomar uno, el ticket que tenés abierto pasa a espera.
     </p>
   </div>

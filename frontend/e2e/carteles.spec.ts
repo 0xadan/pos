@@ -1,4 +1,4 @@
-// T-PC5-03 tanda 3 y T-DIS-18: carteles de ofertas, ahora en la pestaña «Carteles de oferta» de #/etiquetas/carteles, a la que llevan
+// T-PC5-03 tanda 3 y T-DIS-18: carteles de ofertas, ahora en la pestaña «Carteles» de #/etiquetas/carteles, a la que llevan
 // el «Cartel» de cada oferta y la selección de Ofertas (RF-16, ADR 0068; CP-73; RN-15, RN-21).
 // Dibujos Almacén: OfertasSeleccion, OfertaGuardada, CartelMostrador, CartelVidriera, CartelFiambre, CartelLote,
 // CartelLista, CartelNoExiste, CartelError, CartelNoImprimible, CartelSinPermiso, CartelColaLlena, CartelCopiasTope.
@@ -88,7 +88,8 @@ async function irALista(page: Page): Promise<void> {
 }
 const filaDe = (page: Page, titulo: string) => page.locator('[data-testid="oferta-fila"]', { hasText: titulo })
 async function abrirCartel(page: Page, titulo: string): Promise<void> {
-  await filaDe(page, titulo).getByTestId('oferta-cartel').click()
+  await filaDe(page, titulo).click()
+    await page.getByTestId('oferta-publicar-ficha').click()
   await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
   await expect(page.getByTestId('pestana-carteles')).toBeVisible()
   await expect(page.getByTestId('cartel-molde')).toBeVisible()
@@ -167,7 +168,7 @@ test('carteles: RF-16 Vidriera de a 2 baja un PDF que empieza con %PDF-', async 
   }
 })
 
-test('carteles: RF-16 el lote saltea la venta cruzada y «Quitar de la lista» suelta la selección', async ({ page }) => {
+test('carteles: RF-16 el lote saltea la venta cruzada y la casilla de arriba suelta la selección', async ({ page }) => {
   await abrirEmparejada(page)
   const a = await porCantidad(page, 'Fideo')
   const b = await porCantidad(page, 'Arroz')
@@ -184,14 +185,9 @@ test('carteles: RF-16 el lote saltea la venta cruzada y «Quitar de la lista» s
   })
   const ofertas = [a, b, c]
   try {
-    await irALista(page)
-    await expect(page.getByTestId('ofertas-barra-seleccion')).toHaveCount(0)
-    for (const o of ofertas) await filaDe(page, o.titulo).getByTestId('oferta-casilla').check()
-    await expect(page.getByTestId('ofertas-elegidas')).toHaveText('3 elegidas')
-    await expect(page.getByTestId('lista-de-ofertas')).toHaveCount(0)
-    await captura('OfertasSeleccion', page)
-    await page.getByTestId('imprimir-carteles').click()
-    await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
+    await page.goto('/#/etiquetas/carteles')
+    await expect(page.getByTestId('pestana-carteles')).toBeVisible()
+    for (const o of ofertas) await page.getByTestId('pestana-carteles').getByRole('listitem').filter({ hasText: o.titulo }).getByRole('checkbox').check()
     await expect(page.getByTestId('carteles-elegidas')).toHaveText('3 elegidas')
     await page.getByTestId('cartel-medio-mostrador').click()
     await expect(page.getByTestId('cartel-imprimir')).toHaveText('Imprimir 2 carteles')
@@ -200,22 +196,24 @@ test('carteles: RF-16 el lote saltea la venta cruzada y «Quitar de la lista» s
     await expect.poll(async () => deOferta(await cola(page), a.id).length + deOferta(await cola(page), b.id).length, { timeout: 60_000 }).toBe(2)
     expect(deOferta(await cola(page), c.id)).toHaveLength(0)
     await expect(page.getByTestId('cartel-pie').getByTestId('cartel-impreso')).toBeVisible()
-    await page.getByTestId('carteles-quitar').click()
+    await page.getByTestId('carteles-todas').click()
     await expect(page.getByTestId('carteles-elegidas')).toHaveText('0 elegidas')
   } finally {
     for (const o of ofertas) await terminar(page, o.id)
   }
 })
 
-test('carteles: RF-16 «Imprimir lista de ofertas» de la pestaña sale con oferta_id nulo', async ({ page }) => {
+test('carteles: RF-16 «Lista de todas» sale con oferta_id nulo', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Yerba')
   try {
     await page.goto('/#/etiquetas/carteles')
     await expect(page.getByTestId('pestana-carteles')).toBeVisible()
     const antes = deOferta(await cola(page), null).length
-    await page.getByTestId('lista-de-ofertas').click()
-    await expect(page.getByTestId('lista-pie').getByTestId('cartel-impreso')).toBeVisible()
+    // Con una sola oferta vigente entra tildada y «Lista de todas» es un modelo de la galería; con varias, el botón del panel.
+    await page.getByTestId('carteles-lista-sola').or(page.getByTestId('cartel-modelo-lista')).first().click()
+    await page.getByTestId('cartel-imprimir').click()
+    await expect(page.getByTestId('cartel-impreso')).toBeVisible()
     await captura('CartelLista', page)
     expect(deOferta(await cola(page), null)).toHaveLength(antes + 1)
   } finally {
@@ -292,7 +290,7 @@ test('carteles: RN-15 el lector no llega a la caja desde la pestaña de carteles
   }
 })
 
-test('carteles: Esc y Alt+V vuelven de Carteles de oferta a Etiquetas de góndola', async ({ page }) => {
+test('carteles: Esc vuelve de «Carteles» a «Etiquetas»', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Teclas')
   try {
@@ -300,11 +298,6 @@ test('carteles: Esc y Alt+V vuelven de Carteles de oferta a Etiquetas de góndol
     await abrirCartel(page, o.titulo)
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/etiquetas$/)
-    await page.goto('/#/etiquetas/carteles')
-    await expect(page.getByTestId('pestana-carteles')).toBeVisible()
-    await page.keyboard.press('Alt+v')
-    await expect(page).toHaveURL(/#\/etiquetas$/)
-    await expect(page.getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
   } finally {
     await terminar(page, o.id)
   }
@@ -315,8 +308,8 @@ test('carteles: la ficha tiene «Cartel» y, al guardar una oferta vigente, «Of
   const o = await porCantidad(page, 'Ficha')
   try {
     await page.goto(`/#/ofertas/${o.id}`)
-    await expect(page.getByTestId('oferta-cartel-ficha')).toBeVisible()
-    await page.getByTestId('oferta-cartel-ficha').click()
+    await expect(page.getByTestId('oferta-publicar-ficha')).toBeVisible()
+    await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
     await expect(page.getByTestId('cartel-molde')).toBeVisible()
     await page.goto(`/#/ofertas/${o.id}`)
@@ -378,7 +371,8 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
     // 404 y 500 al abrir.
     const rutaPartes = new RegExp(`/api/ofertas/${o.id}/cartel$`)
     await page.route(rutaPartes, (r) => r.fulfill({ status: 404, json: errorApi('no_existe', 'Esa oferta no existe.') }))
-    await filaDe(page, o.titulo).getByTestId('oferta-cartel').click()
+    await filaDe(page, o.titulo).click()
+    await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page.getByTestId('cartel-carga-error')).toContainText('Esa oferta no existe.')
     await expect(page.getByTestId('cartel-imprimir')).toBeDisabled()
     await captura('CartelNoExiste', page)
@@ -387,7 +381,8 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
 
     let fallar = true
     await page.route(rutaPartes, (r) => (fallar ? r.fulfill({ status: 500, json: errorApi('error_interno', 'Algo falló. Probá de nuevo.') }) : r.fallback()))
-    await filaDe(page, o.titulo).getByTestId('oferta-cartel').click()
+    await filaDe(page, o.titulo).click()
+    await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page.getByTestId('cartel-carga-error')).toContainText('Algo falló. Probá de nuevo.')
     await captura('CartelError', page)
     fallar = false
@@ -398,7 +393,7 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
   }
 })
 
-// RN-21: el Cajero no entra a Ofertas ni a las pestañas de carteles y modelos: solo ve «Etiquetas de góndola».
+// RN-21: el Cajero no entra a Ofertas ni a las pestañas de carteles y modelos: solo ve «Etiquetas».
 test('carteles: RN-21 el Cajero no ve carteles', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Cajero')
@@ -416,9 +411,9 @@ test('carteles: RN-21 el Cajero no ve carteles', async ({ page }) => {
     for (const ruta of ['#/ofertas', `#/ofertas/${o.id}`]) {
       await page.goto(`/${ruta}`)
       await expect(tituloCaja(page)).toBeVisible()
-      for (const t of ['oferta-cartel', 'oferta-cartel-ficha', 'oferta-casilla', 'lista-de-ofertas', 'imprimir-carteles']) await expect(page.getByTestId(t)).toHaveCount(0)
+      for (const t of ['oferta-cartel', 'oferta-publicar-ficha', 'oferta-casilla', 'lista-de-ofertas', 'imprimir-carteles']) await expect(page.getByTestId(t)).toHaveCount(0)
     }
-    for (const ruta of ['#/etiquetas/carteles', '#/etiquetas/modelos']) {
+    for (const ruta of ['#/etiquetas', '#/etiquetas/modelos']) {
       await page.goto(`/${ruta}`)
       await expect(page.getByTestId('pestana-etiquetas')).toBeVisible()
       for (const t of ['pestana-carteles', 'pestana-modelos', 'pestanas-etiquetas', 'lista-de-ofertas']) await expect(page.getByTestId(t)).toHaveCount(0)

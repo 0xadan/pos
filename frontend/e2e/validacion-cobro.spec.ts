@@ -8,7 +8,7 @@
 //     rubros que faltan y los botones «Cobrar igual» y «Elegir otra cuenta». «Cobrar igual» lo cierra y
 //     deja confirmar con confirmo_rubro; «Elegir otra cuenta» devuelve la selección a «Elegí una cuenta…».
 //   - Si el monto del comprobante alcanza el tope (RN-09, «igual o superior»): data-testid="bloque-receptor"
-//     con «Tipo de documento» (select DNI / CUIT / CUIL), «Número de documento» (input) y «Condición frente
+//     con «Tipo de documento» (segmentado DNI / CUIT / CUIL), «Número de documento» (input) y «Condición frente
 //     al IVA» (select, 5 = Consumidor Final por defecto). data-testid="boton-confirmar-cobro" queda
 //     deshabilitado hasta que el documento valide. Bajo el tope el bloque no existe (count 0).
 //   - Configuración → CUITs: cada fila suma el botón «Rubros habilitados»; abre el diálogo
@@ -203,11 +203,11 @@ test('validacionCobro_CP08: el tope exige documento y condición; debajo no los 
     await expect(bloque).toBeVisible()
     const confirmar = page.getByTestId('boton-confirmar-cobro')
     await expect(confirmar).toBeDisabled()
-    await expect(bloque.getByLabel('Condición frente al IVA')).toHaveValue('5')
+    await expect(bloque.getByRole('tab', { name: 'Consumidor final' })).toHaveAttribute('aria-selected', 'true')
     expect(await alto(bloque.getByLabel('Número de documento'))).toBeGreaterThanOrEqual(44)
-    expect(await alto(bloque.getByLabel('Tipo de documento'))).toBeGreaterThanOrEqual(44)
+    expect(await alto(bloque.getByRole('tab', { name: 'DNI' }))).toBeGreaterThanOrEqual(44)
 
-    await bloque.getByLabel('Tipo de documento').selectOption({ label: 'DNI' })
+    await bloque.getByRole('tab', { name: 'DNI' }).click()
     await bloque.getByLabel('Número de documento').fill('123')
     await expect(confirmar).toBeDisabled()
     await expect(bloque.getByRole('alert')).toBeVisible()
@@ -302,12 +302,14 @@ test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubro
   await irAGestion(page, 'Configuración')
   await irASeccionConfiguracion(page, 'facturacion')
   const region = page.getByRole('region', { name: 'CUITs', exact: true })
-  const fila = region.getByRole('listitem').filter({ hasText: CUIT_SIN_RUBROS })
-  const abrir = fila.getByRole('button', { name: 'Rubros habilitados' })
-  expect(await alto(abrir)).toBeGreaterThanOrEqual(44)
-  await abrir.click()
+  await region.getByTestId(`cuit-fila-${CUIT_SIN_RUBROS}`).click()
+  // Lienzo 00f4: «Rubros habilitados» está en el «⋯» de la ficha del CUIT.
+  const menu = region.getByTestId('cuit-menu')
+  expect(await alto(menu)).toBeGreaterThanOrEqual(44)
+  await menu.click()
+  await page.getByTestId('cuit-rubros').click()
 
-  const modal = page.getByRole('dialog', { name: `Rubros habilitados: ${CUIT_SIN_RUBROS}` })
+  const modal = page.getByRole('dialog', { name: 'Rubros que factura Sin rubros e2e' })
   await expect(modal).toBeVisible()
   await expect(modal.getByTestId('aviso-sin-rubros')).toContainText('Sin rubros cargados')
   const guardar = modal.getByRole('button', { name: 'Guardar rubros' })
@@ -329,6 +331,6 @@ test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubro
 
   await modal.getByRole('checkbox', { name: 'Almacén' }).uncheck()
   await expect(guardar).toBeDisabled()
-  await modal.getByRole('button', { name: 'Cerrar' }).click()
+  await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await expect(modal).toHaveCount(0)
 })

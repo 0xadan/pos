@@ -24,7 +24,7 @@
 //     Alt/Teclas). «Más» abre data-testid="menu-mas" con role=menuitem: «Recargo», «Descuento»,
 //     «Cancelar ticket», «Seña», «Envase» y «Devolver seña/envase». Abrirlo no saca el foco de Código; Esc lo
 //     cierra y devuelve el foco a Código.
-//   - Cobros recibidos sin venta: franja al pie del panel de productos, data-testid="boton-cobros-recibidos"
+//   - Cobros recibidos sin venta: botón de la fila «Avisos», data-testid="boton-cobros-recibidos"
 //     («Cobros recibidos sin venta») con la píldora data-testid="contador-cobros-recibidos" («N nuevos», no
 //     se ve sin pendientes; relevamiento completo, decisión 2); al tocarlo abre un
 //     role=dialog de nombre «Cobros recibidos» (data-testid="ventana-cobros-recibidos") con la lista
@@ -149,14 +149,14 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await expect(page.getByTestId('item-restar')).toHaveCount(0)
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(1)
-  // T-DIS-07 D5: la fila elegida lleva «Quitar» o «− cantidad +», según su tipo; una sola con controles.
-  await expect(page.locator('[data-testid="quitar-item"], [data-testid="item-restar"]')).toHaveCount(1)
+  // La fila elegida lleva siempre el mismo tacho (y «− cantidad +» si es un común o un pack); una sola con controles.
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
   expect(await enCodigo(page)).toBe('campo-codigo')
 
   // T-DIS-07 D5/D6: la Coca (×2) no tiene ✕: su «−» baja a 1 y, con 1, la saca (como Supr); foco a Código.
   const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
   await coca.click()
-  await expect(coca.getByTestId('quitar-item')).toHaveCount(0)
+  await expect(coca.getByTestId('quitar-item')).toHaveCount(1)
   await coca.getByTestId('item-restar').click()
   await expect(coca.getByTestId('item-cantidad')).toHaveText('1')
   await coca.getByTestId('item-restar').click()
@@ -225,7 +225,7 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   await coca.click()
   await expect(page.getByTestId('item-sumar')).toHaveCount(1)
   await expect(page.getByTestId('item-restar')).toHaveCount(1)
-  await expect(page.getByTestId('quitar-item')).toHaveCount(0)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
   for (const id of ['item-sumar', 'item-restar']) {
     const caja = await coca.getByTestId(id).boundingBox()
     expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(48)
@@ -244,7 +244,7 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   for (const texto of ['0,250 kg', 'Importe libre']) {
     await filas.filter({ hasText: texto }).click()
     await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-    await expect(page.getByTestId('quitar-item')).toContainText('Quitar')
+    await expect(page.getByTestId('quitar-item')).toHaveAccessibleName(/^Quitar /)
     await expect(page.getByTestId('item-sumar')).toHaveCount(0)
     await expect(page.getByTestId('item-restar')).toHaveCount(0)
   }
@@ -267,14 +267,15 @@ test('ticket: pesables como el lienzo (nombre normal y detalle «0,250 kg × $/k
 })
 
 // Decisión 3: barra de 4 acciones y menú «Más» con todo lo que el diseño no dibuja.
-test('acciones: barra Cliente / Factura / En espera / Más sin atajos y menú Más sin robar el foco', async ({ page }) => {
+test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Factura» salió) y menú Más sin robar el foco', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   const barra = page.getByTestId('barra-acciones')
-  for (const nombre of ['Cliente', 'Factura', 'En espera', 'Más']) {
+  for (const nombre of ['Cliente', 'En espera', 'Más']) {
     await expect(barra.getByRole('button', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
-  await expect(barra.getByRole('button')).toHaveCount(4)
+  await expect(barra.getByRole('button')).toHaveCount(3)
+  await expect(barra.getByRole('button', { name: /^Factura/ })).toHaveCount(0)
   await expect(barra.getByRole('button', { name: /\((W|C|F3|Espacio)\)/ })).toHaveCount(0)
   for (const nombre of ['+ Seña', '+ Envase', 'Devolver seña/envase', 'Consultar ventas', 'Cobro de cuenta']) {
     await expect(barra.getByText(nombre), `${nombre} ya no está suelto en la barra`).toHaveCount(0)
@@ -287,7 +288,7 @@ test('acciones: barra Cliente / Factura / En espera / Más sin atajos y menú M�
   await barra.getByRole('button', { name: /^Más/ }).click()
   const menu = page.getByTestId('menu-mas')
   await expect(menu).toBeVisible()
-  for (const nombre of ['Recargo', 'Descuento', 'Cancelar ticket', 'Seña', 'Envase', 'Devolver seña/envase']) {
+  for (const nombre of ['Descuento o recargo', 'Factura en efectivo', 'Cancelar ticket', 'Seña o envase']) {
     await expect(menu.getByRole('menuitem', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
   expect(await enCodigo(page)).toBe('campo-codigo')
@@ -343,6 +344,10 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     const cfg = await page.request.put(`/api/cuentas-cobro/${id}/cobros`, con({ ver_cobros: true, sonido_cobros: false, pin: PIN_E2E }))
     expect(cfg.status(), await cfg.text()).toBeLessThan(300)
     expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: `TEST-usuario-${uid}-recibidos-1`, pin: PIN_E2E }))).status()).toBe(200)
+    // Con rubro y sin facturación automática: «Facturar» queda disponible a mano.
+    const rubros = (await (await page.request.get('/api/rubros')).json()) as Array<{ id: number; nombre: string }>
+    const rubro = rubros.find((r) => r.nombre === 'Almacén')!.id
+    expect((await page.request.put(`/api/cuentas-cobro/${id}/facturacion`, con({ activo: false, rubro_id: rubro, pin: PIN_E2E }))).status()).toBe(200)
     expect((await page.request.post('/api/cobros-recibidos/actualizar', con({}))).status()).toBe(200)
     await page.reload()
 
@@ -351,8 +356,8 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await expect(boton).toBeVisible()
     await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
     await expect(boton).toHaveAccessibleName(new RegExp(`^${TXT_BOTON_COBROS}`))
-    // T-DIS-07 tanda 3: el pie va bajo el panel, en la misma columna (no dentro del panel).
-    await expect(page.getByTestId('panel-lateral').locator('xpath=..').getByTestId('boton-cobros-recibidos')).toBeVisible()
+    // Lienzo 00f4: el botón va en la fila «Avisos», arriba del campo Código, en la columna de productos.
+    await expect(page.getByTestId('fila-avisos').getByTestId('boton-cobros-recibidos')).toBeVisible()
 
     await boton.click()
     const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })
@@ -360,6 +365,21 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await expect(ventana.getByTestId('cobro-recibido-item')).toHaveCount(3)
     await expect(ventana.getByRole('button', { name: 'Facturar' }).first()).toBeVisible()
     await expect(ventana.getByRole('button', { name: 'No es venta' }).first()).toBeVisible()
+    // «Facturar» pregunta antes; Esc cierra solo la pregunta.
+    await ventana.locator('[data-testid="boton-facturar-cobro"]:enabled').first().click()
+    const pregunta = page.getByTestId('modal-facturar-cobro')
+    await expect(pregunta).toContainText('Factura C a Consumidor Final')
+    await page.keyboard.press('Escape')
+    await expect(pregunta).toHaveCount(0)
+    await expect(ventana).toBeVisible()
+    // Confirmar sí factura: ese cobro dice «Factura pedida…» y deja de ofrecer los botones.
+    const habilitados = ventana.locator('[data-testid="boton-facturar-cobro"]:enabled')
+    const antes = await habilitados.count()
+    await habilitados.first().click()
+    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await expect(ventana.getByTestId('cobro-factura-pedida')).toHaveCount(1)
+    await expect(habilitados).toHaveCount(antes - 1)
+    await expect(ventana.getByTestId('error-accion-cobro')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(ventana).toHaveCount(0)
     expect(await enCodigo(page)).toBe('campo-codigo')

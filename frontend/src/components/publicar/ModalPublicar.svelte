@@ -27,8 +27,10 @@
     cliente?: ClientePublicacion
     /** Para pruebas: nombre del comercio. */
     obtenerComercio?: () => Promise<string>
+    /** En la página «Difundir ofertas › WhatsApp» (lienzo 00f4): sin marco de ventana; las tres acciones van arriba, a la derecha. */
+    enPagina?: boolean
   }
-  let { ofertaId, onCerrar, cliente = crearClientePublicacion(api), obtenerComercio = nombreDelComercio }: Props = $props()
+  let { ofertaId, onCerrar, cliente = crearClientePublicacion(api), obtenerComercio = nombreDelComercio, enPagina = false }: Props = $props()
 
   const FORMATOS: readonly { id: Formato; nombre: string }[] = [
     { id: 'posteo', nombre: 'Posteo' },
@@ -124,14 +126,14 @@
     control.imagenCambio()
   }
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented) {
+    if (!enPagina && ev.key === 'Escape' && !ev.defaultPrevented) {
       ev.preventDefault()
       onCerrar()
     }
   }
 
   onMount(() => {
-    dialogo?.focus()
+    if (!enPagina) dialogo?.focus()
     const baja = suscribirRed((v) => control.cambioRed(v))
     void control.cargar()
     return () => {
@@ -149,18 +151,7 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal
-  titulo={publicacion ? `Publicar · ${publicacion.titulo}` : 'Publicar'}
-  idTitulo="titulo-publicar"
-  tamano="h-[43.75em] max-w-[68.75em]"
-  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
-  alinearPie="libre"
-  ariaCerrar="Cerrar"
-  testid="modal-publicar"
-  testidCerrar="modal-publicar-cerrar"
-  bind:dialogo
-  {onCerrar}
->
+{#snippet cuerpo()}
   {#if aviso}
     <AvisoGestion tono={aviso.tono} texto={aviso.texto} testid="publicar-aviso">
       {#snippet accion()}
@@ -183,14 +174,14 @@
   {/if}
 
   {#if lista && publicacion}
-    <div class="flex min-h-0 flex-1 gap-[1.5em]">
-      <div class="flex w-[17.5em] shrink-0 flex-col gap-[0.375em]">
+    <div class="min-h-0 flex-1 {enPagina ? 'grid grid-cols-[minmax(0,1fr)_13em] grid-rows-[auto_minmax(0,1fr)] gap-[0.875em]' : 'flex gap-[1.5em]'}">
+      <div class="flex shrink-0 flex-col gap-[0.375em] {enPagina ? 'col-span-2' : 'w-[17.5em]'}">
         <span class={ETIQUETA}>Formato</span>
         <div class="mb-[0.5em]">
           <Segmentado opciones={FORMATOS} elegido={formato} onElegir={elegirFormato} etiqueta="Formato" testid="publicar-formato" />
         </div>
         <span class={ETIQUETA}>Plantilla</span>
-        <div class="flex flex-col gap-[0.5em]">
+        <div class="flex gap-[0.5em] {enPagina ? 'flex-row' : 'flex-col'}">
           {#each opciones as o (o.id)}
             {@const elegida = o.id === plantilla}
             <button
@@ -199,10 +190,10 @@
               disabled={!o.habilitada}
               aria-pressed={elegida}
               data-testid="publicar-plantilla-{o.id}"
-              class="flex h-[3.2941em] shrink-0 items-center gap-[0.8235em] rounded-[0.7059em] px-[0.8235em] text-left text-[1.0625em] font-bold {!o.habilitada
+              class="flex h-[3.2941em] shrink-0 items-center gap-[0.8235em] {enPagina ? 'flex-1' : ''} rounded-[0.7059em] px-[0.8235em] text-left text-[1.0625em] font-bold {!o.habilitada
                 ? 'bg-superficie-2 text-tinta-3'
                 : elegida
-                  ? 'border-[2.5px] border-foco bg-seleccion text-tinta'
+                  ? 'border-2 border-marca bg-marca-tinte text-tinta'
                   : 'border border-borde bg-white text-tinta hover:bg-fondo'}"
               onmousedown={(ev) => ev.preventDefault()}
               onclick={() => elegirPlantilla(o.id)}
@@ -226,7 +217,7 @@
         ></canvas>
       </div>
 
-      <label class="flex w-[21.25em] shrink-0 flex-col gap-[0.375em]">
+      <label class="flex shrink-0 flex-col gap-[0.375em] {enPagina ? 'min-h-0 w-full' : 'w-[21.25em]'}">
         <span class={ETIQUETA}>Texto</span>
         <textarea
           bind:value={texto}
@@ -238,7 +229,9 @@
     </div>
   {/if}
 
-  {#snippet pie()}
+{/snippet}
+
+{#snippet acciones()}
     {#if publicada}<span class="tabular-nums"><Insignia tono="exito" texto={`✓ ${textoPublicada(publicada)}`} testid="publicar-publicada" /></span>{/if}
     <div class="flex-1"></div>
     <button
@@ -275,5 +268,29 @@
     {:else}
       <span role="link" aria-disabled="true" data-testid="publicar-whatsapp" class="boton-primario border-0 bg-superficie-2 text-tinta-3 opacity-100">Abrir WhatsApp Web</span>
     {/if}
+{/snippet}
+
+{#if enPagina}
+  <section class="flex min-h-0 flex-1 flex-col gap-[0.875em]" aria-label="Publicar" data-testid="publicar-pagina">
+    <div class="flex flex-none items-center gap-[0.625em]">{@render acciones()}</div>
+    {@render cuerpo()}
+  </section>
+{:else}
+<MarcoModal
+  titulo={publicacion ? `Publicar · ${publicacion.titulo}` : 'Publicar'}
+  idTitulo="titulo-publicar"
+  tamano="h-[43.75em] max-w-[68.75em]"
+  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
+  alinearPie="libre"
+  ariaCerrar="Cerrar"
+  testid="modal-publicar"
+  testidCerrar="modal-publicar-cerrar"
+  bind:dialogo
+  {onCerrar}
+>
+  {@render cuerpo()}
+  {#snippet pie()}
+    {@render acciones()}
   {/snippet}
 </MarcoModal>
+{/if}

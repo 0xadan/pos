@@ -20,10 +20,12 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="¿Descartar el pedido?" onCerrar={alCerrar} cerrarDeshabilitado={ocupado} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" testid="modal-descartar-pedido">
+<MarcoModal titulo="¿Descartar el pedido?" onCerrar={alCerrar} cerrarDeshabilitado={ocupado} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" testid="modal-descartar-pedido" alinearPie="libre">
   <div class="text-[1.25em] font-bold">No se puede deshacer.</div>
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" data-foco-inicial data-testid="descartar-volver" disabled={ocupado} onclick={alCerrar}>Volver</button>
+    <span class="flex-1"></span>
     <button type="button" class="boton-peligro" disabled={ocupado} data-testid="descartar-confirmar" onclick={alConfirmar}>Descartar pedido</button>
   {/snippet}
 </MarcoModal>

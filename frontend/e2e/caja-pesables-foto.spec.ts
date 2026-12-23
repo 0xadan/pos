@@ -139,10 +139,10 @@ for (const [ancho, alto, captura] of [
     const mini = (await conFoto.getByTestId('boton-foto').boundingBox())!
     expect(Math.abs(hueco.width - mini.width)).toBeLessThan(1)
     expect(Math.abs(hueco.height - mini.height)).toBeLessThan(1)
-    // Como el dibujo Almacén: letra de 1,12em y 2,5em (1366: 44,8 px) o 2,25em (1920: 50,4 px).
+    // Como el dibujo Almacén: letra de 1,12em y 2,5em (1366: 44,8 px; 1920, con la letra de la caja en 18 px: 50,4 px).
     const letra = await conFoto.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    expect(mini.width / letra).toBeGreaterThan(ancho === 1920 ? 2.4 : 2.7)
-    expect(mini.width / letra).toBeLessThan(ancho === 1920 ? 2.7 : 2.9)
+    expect(mini.width / letra).toBeGreaterThan(2.7)
+    expect(mini.width / letra).toBeLessThan(2.9)
     if (ancho === 1366) expect(Math.abs(mini.width - 44.8)).toBeLessThan(2)
     if (ancho === 1920) expect(Math.abs(mini.width - 50.4)).toBeLessThan(2)
 

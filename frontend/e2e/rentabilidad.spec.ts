@@ -142,6 +142,14 @@ async function abrirRentabilidad(page: Page): Promise<Locator> {
   return m
 }
 
+// Lienzo 00f4: el mapa es su propia pestaña de Informes («Mapa de productos»), no una vista del modal de ganancia.
+async function abrirMapa(page: Page): Promise<Locator> {
+  await page.goto('#/informes/mapa')
+  const m = page.getByRole('region', { name: 'Rentabilidad' })
+  await expect(m).toBeVisible()
+  return m
+}
+
 const esRent = (url: string): boolean => new URL(url).pathname === '/api/informes/rentabilidad'
 const esMapa = (url: string): boolean => new URL(url).pathname === '/api/informes/mapa-productos'
 
@@ -204,9 +212,8 @@ test('HU-12 @PC-5 «Mapa de productos» CP-67 RF-22: Fideos con costo mayor que 
   await prepararCaja(page)
   const fideos = await crearProducto(page, `Fideos ${unico()}`, 100_000, 200_000)
   await vender(page, fideos.codigo, { efectivo: true })
-  const modal = await abrirRentabilidad(page)
   const pedido30 = page.waitForRequest((r) => esMapa(r.url()))
-  await modal.getByTestId('rent-vista-mapa').click()
+  const modal = await abrirMapa(page)
   expect(new URL((await pedido30).url()).searchParams.get('dias')).toBe('30')
 
   const idsPorGrupo = new Map<string, string[]>()
@@ -231,8 +238,7 @@ test('HU-12 @PC-5 «Mapa de productos» CP-67 RF-22: Fideos con costo mayor que 
   // Se vuelve a cargar: mismas tablas (determinista).
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  const otra = await abrirRentabilidad(page)
-  await otra.getByTestId('rent-vista-mapa').click()
+  const otra = await abrirMapa(page)
   for (const [g, texto] of textoPorGrupo) {
     await otra.getByTestId(`mapa-grupo-${g}`).click()
     await expect.poll(() => otra.getByTestId('mapa-tabla').textContent()).toBe(texto)
@@ -360,8 +366,7 @@ test('ADR 0028 MapaProductos: A revisar y grupo vacío con los datos del dibujo'
   await prepararCaja(page)
   const mapa = fixture<MapaFix>('mapaProductos')
   await page.route('**/api/informes/mapa-productos*', (route) => route.fulfill({ json: mapa }))
-  const modal = await abrirRentabilidad(page)
-  await modal.getByTestId('rent-vista-mapa').click()
+  const modal = await abrirMapa(page)
   await expect(modal.getByTestId('mapa-grupo-ESTRELLA')).toHaveAttribute('aria-pressed', 'true')
   await expect(modal.getByTestId('mapa-fila')).toHaveCount(mapa.productos.filter((p) => p.categoria === 'ESTRELLA').length)
   await modal.getByTestId('mapa-grupo-A_REVISAR').click()
@@ -412,9 +417,9 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   )
   await page.route('**/api/informes/mapa-productos*', (route) => route.fulfill({ json: mapaActual }))
   const foto = (n: string) => page.screenshot({ path: `${carpeta}/${n}.png` })
-  const recargar = async (): Promise<Locator> => {
+  const recargar = async (mapa = false): Promise<Locator> => {
     await page.keyboard.press('Escape')
-    return abrirRentabilidad(page)
+    return mapa ? abrirMapa(page) : abrirRentabilidad(page)
   }
 
   informe = { ...base, avisos: [] }
@@ -453,15 +458,13 @@ test('capturas de Rentabilidad y Mapa de productos', async ({ page }) => {
   await page.mouse.move(2, 2)
   await foto('RentabilidadFecha')
 
-  modal = await recargar()
-  await modal.getByTestId('rent-vista-mapa').click()
+  modal = await recargar(true)
   await expect(modal.getByTestId('mapa-fila').first()).toBeVisible()
   await foto('MapaProductos')
   await modal.getByTestId('mapa-grupo-A_REVISAR').click()
   await foto('MapaProductosARevisar')
   mapaActual = { ...mapa, productos: mapa.productos.filter((p) => p.categoria !== 'ESTRELLA') }
-  modal = await recargar()
-  await modal.getByTestId('rent-vista-mapa').click()
+  modal = await recargar(true)
   await expect(modal.getByTestId('mapa-vacio')).toBeVisible()
   await foto('MapaProductosGrupoVacio')
 })

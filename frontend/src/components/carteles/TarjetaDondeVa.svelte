@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Los cuatro botones «Dónde va» de «Carteles de oferta» (boceto 04): Góndola, Mostrador, Estante y Vidriera A4, con el
+  // Los cuatro botones «Dónde va» de «Carteles» (boceto 04): Góndola, Mostrador, Estante y Vidriera A4, con el
   // dibujito del papel. Uno apagado (la venta cruzada no sale en la Epson) no se puede elegir.
   import { MEDIOS, type Medio } from '../../lib/cartelesModelos'
 
@@ -9,8 +9,10 @@
     disponibles: readonly Medio[]
     onElegir: (m: Medio) => void
     deshabilitado?: boolean
+    /** Ninguno marcado (con el modelo «Lista de todas» el medio no cuenta). */
+    sinElegir?: boolean
   }
-  let { elegido, disponibles, onElegir, deshabilitado = false }: Props = $props()
+  let { elegido, disponibles, onElegir, deshabilitado = false, sinElegir = false }: Props = $props()
 
   // Posición y tamaño del papel en el dibujito de 18 × 20.
   const PAPEL: Record<Medio, { x: number; y: number; w: number; h: number }> = {
@@ -22,25 +24,31 @@
   const NOMBRE: Record<Medio, string> = { gondola: 'Góndola', mostrador: 'Mostrador', estante: 'Estante', vidriera: 'Vidriera A4' }
 </script>
 
-<div class="grid shrink-0 grid-cols-4 gap-[0.5em]" role="group" aria-label="Dónde va" data-testid="cartel-donde-va">
+<div class="grid shrink-0 grid-cols-[1fr_1.1fr_1fr_1.3fr] gap-[0.5em]" role="group" aria-label="Dónde va" data-testid="cartel-donde-va">
   {#each MEDIOS as m (m.id)}
     {@const libre = disponibles.includes(m.id)}
     {@const papel = PAPEL[m.id]}
+    {@const marcado = !sinElegir && m.id === elegido}
     <button
       type="button"
-      aria-pressed={m.id === elegido}
+      aria-pressed={marcado}
       disabled={deshabilitado || !libre}
       title={m.detalle}
       data-testid="cartel-medio-{m.id}"
-      class="flex h-[3em] min-w-0 items-center justify-center gap-[0.5em] rounded-[0.75em] px-[0.5em] disabled:opacity-40 {m.id === elegido
-        ? 'border-[2.5px] border-foco bg-seleccion font-bold text-info-texto'
+      class="flex h-[3em] min-w-0 items-center justify-center gap-[0.375em] rounded-[0.75em] px-[0.375em] disabled:opacity-40 {marcado
+        ? 'border-2 border-marca bg-marca-tinte font-bold text-marca'
         : 'border border-borde bg-white font-semibold text-tinta hover:bg-fondo'}"
       onclick={() => onElegir(m.id)}
     >
-      <svg width="18" height="20" viewBox="0 0 18 20" class="shrink-0" aria-hidden="true">
-        <g transform="translate({papel.x} {papel.y})"><rect x="0.5" y="0.5" width={papel.w} height={papel.h} fill="#FFF" stroke="currentColor" /></g>
-      </svg>
-      <span class="truncate text-[0.9375em]">{m.id === elegido ? '✓ ' : ''}{NOMBRE[m.id]}</span>
+      <!-- El ✓ va en lugar del dibujito: al lado no entraba y cortaba el nombre. -->
+      {#if marcado}
+        <span class="shrink-0" aria-hidden="true">✓</span>
+      {:else}
+        <svg width="18" height="20" viewBox="0 0 18 20" class="shrink-0" aria-hidden="true">
+          <g transform="translate({papel.x} {papel.y})"><rect x="0.5" y="0.5" width={papel.w} height={papel.h} fill="#FFF" stroke="currentColor" /></g>
+        </svg>
+      {/if}
+      <span class="truncate text-[0.9375em]">{NOMBRE[m.id]}</span>
     </button>
   {/each}
 </div>

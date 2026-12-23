@@ -83,6 +83,12 @@ function completarTexto(t: Element, datos: RellenoModelo, medir: (e: Element) =>
     })
     return
   }
+  // Un renglón cuyas marcas están todas sin dato no sale: «Antes {{antes}}» sin precio anterior queda vacío.
+  const marcas = Array.from(bruto.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}/g), (m) => m[1])
+  if (t.localName === 'text' && marcas.length > 0 && marcas.every((k) => Object.hasOwn(datos.textos, k) && !datos.textos[k])) {
+    t.textContent = ''
+    return
+  }
   // Una sola pasada por nodo de texto (A7).
   const hojas: Node[] = []
   const recorrer = (n: Node) => {

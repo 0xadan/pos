@@ -248,7 +248,7 @@
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" onmousedown={retenerFoco}>
-    <p class="text-[1.125em] leading-[normal] tabular-nums text-tinta-2" data-testid="pesable-precio-kg">
+    <p class="text-[1.125em] leading-[normal] font-semibold tabular-nums text-tinta-2" data-testid="pesable-precio-kg">
       {precioKgValido ? `${formatearPantalla(producto.precioKgCentavos)} el kilo` : 'Sin precio por kilo'}
     </p>
     <Segmentado opciones={PESTANAS} elegido={pestana} onElegir={(p) => void elegirPestana(p)} etiqueta="Cómo se carga" testid="pesable-pestana" />
@@ -264,14 +264,18 @@
             inputmode="numeric"
             bind:campo={campoGramos}
           />
-          <div class="grid grid-cols-4 gap-[0.5em]">
+          <div class="flex flex-wrap gap-[0.5em]" role="radiogroup" aria-label="Pesos rápidos">
             {#each ATAJOS_PESO as a (a.rotulo)}
               <button
                 type="button"
+                role="radio"
+                aria-checked={textoGramos === String(a.gramos)}
                 tabindex="-1"
                 disabled={enviando}
                 data-testid="atajo-valor"
-                class="h-[3.5em] rounded-[0.625em] border border-borde bg-white font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
+                class="h-[3em] min-h-[44px] rounded-full px-[1em] text-[0.9375em] font-semibold tabular-nums disabled:opacity-60 {textoGramos === String(a.gramos)
+                  ? 'border-2 border-marca bg-marca-tinte text-marca'
+                  : 'border border-borde bg-white text-tinta hover:bg-fondo'}"
                 onmousedown={(ev) => ev.preventDefault()}
                 onclick={() => ponerGramos(String(a.gramos))}>{a.rotulo}</button
               >
@@ -290,9 +294,9 @@
         {#if errorVisible}
           <p class="font-semibold text-error" role="alert">{errorVisible}</p>
         {/if}
-        <div class="recuadro-resultado min-h-[5em] flex-1 gap-0">
+        <div class="recuadro-resultado mt-auto h-[4em] shrink-0 flex-row items-center justify-between gap-0">
           <span class="font-semibold leading-[normal] text-tinta-2">{pestana === 'peso' ? 'Importe' : 'Peso'}</span>
-          <span class="text-[2.75em] font-extrabold leading-[normal] tracking-[-0.02em] tabular-nums" data-testid="vista-previa-pesable"
+          <span class="text-[1.75em] font-extrabold leading-[normal] tabular-nums" data-testid="vista-previa-pesable"
             >{vistaPrevia === null ? '—' : pestana === 'peso' ? formatearPantalla(vistaPrevia.importe) : formatearGramos(vistaPrevia.gramos)}</span
           >
         </div>

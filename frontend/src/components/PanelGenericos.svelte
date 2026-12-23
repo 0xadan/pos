@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Panel de productos: píldoras por rubro y grilla de 3 columnas (RF-28, RF-63, RNF-09, HU-02;
+  // Panel de productos: píldoras por rubro y grilla de 3 columnas (4 o más cuando la pantalla es ancha: cada botón mide al menos 14 em) (RF-28, RF-63, RNF-09, HU-02;
   // T-DIS-07, estilo Almacén). Todas las píldoras y botones usan tabindex="-1" para no robar el foco
   // del campo de código (RN-15). Las píldoras son rubros (lib/panelRubros).
   import type { PanelLateral, ProductoPanel } from '../lib/panel'
@@ -7,6 +7,7 @@
   import { teclaDe, type MapaTeclas } from '../teclado/mapa'
   import { pestanaConFotos } from '../lib/panelFotos'
   import BotonProducto from './caja/BotonProducto.svelte'
+  import IconoRubro from './caja/IconoRubro.svelte'
 
   const ACCIONES_PESTANA = [
     'panel_pestana_1',
@@ -60,7 +61,7 @@
     ev.preventDefault()
   }
 
-  const PILDORA = 'flex min-h-[3.4em] items-center gap-[0.5em] rounded-full border px-[1.1em] text-[0.875em] font-semibold transition'
+  const PILDORA = 'flex min-h-[3.4em] items-center whitespace-nowrap gap-[0.5em] rounded-full border px-[1.1em] text-[0.875em] font-semibold transition'
 </script>
 
 <aside class="flex min-h-0 flex-1 flex-col" data-testid="panel-lateral" aria-label="Panel rápido de productos">
@@ -82,7 +83,7 @@
   {:else if cargando && !datos}
     <p class="py-8 text-center text-sm text-tinta-3">Cargando panel…</p>
   {:else if datos}
-    <div class="flex shrink-0 flex-wrap gap-[0.5em]" role="tablist" aria-label="Rubros del panel">
+    <div class="rubros-panel flex shrink-0 flex-wrap gap-[0.5em]" role="tablist" aria-label="Rubros del panel">
       <button
         type="button"
         role="tab"
@@ -92,6 +93,7 @@
         onclick={() => onSeleccionarPestana(0)}
         class="{PILDORA} {pestanaActiva === 0 ? 'border-marca bg-marca text-white' : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
       >
+        <span class="flex {pestanaActiva === 0 ? 'text-white' : 'text-marca'}"><IconoRubro rubro="mas" clasePunto="bg-marca" /></span>
         <span>Más usados</span>
         {#if teclaMasUsados}<kbd>{teclaMasUsados}</kbd>{/if}
       </button>
@@ -109,7 +111,7 @@
           onclick={() => onSeleccionarPestana(indice)}
           class="{PILDORA} {activa ? 'border-marca bg-marca text-white' : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
         >
-          <span aria-hidden="true" class="inline-block h-[0.65em] w-[0.65em] flex-none rounded-[3px] {clasesRubro(cat.rubroNombre).punto}"></span>
+          <span class="flex {activa ? 'text-white' : clasesRubro(cat.rubroNombre).icono}"><IconoRubro rubro={cat.rubroNombre} clasePunto={clasesRubro(cat.rubroNombre).punto} /></span>
           <span>{cat.categoriaNombre}</span>
           {#if atajo}<kbd>{atajo}</kbd>{/if}
         </button>
@@ -123,7 +125,7 @@
         </p>
       {:else}
         <div
-          class="grid grid-cols-[repeat(3,minmax(0,1fr))] content-start gap-[0.75em] {conFotos ? 'h-full auto-rows-[minmax(6.2em,7.8em)]' : 'auto-rows-[minmax(4.5em,7.8em)]'}"
+          class="grid grid-cols-[repeat(auto-fill,minmax(14em,1fr))] content-start gap-[0.75em] {conFotos ? 'h-full auto-rows-[minmax(6.2em,7.8em)]' : 'auto-rows-[minmax(4.75em,6.6em)]'}"
         >
           {#each productosActivos as prod (prod.productoId)}
             <BotonProducto

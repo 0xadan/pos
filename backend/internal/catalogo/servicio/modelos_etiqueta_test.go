@@ -265,8 +265,8 @@ func TestModelos_RechazosCP76(t *testing.T) {
 	_, _, err = s.svc.SubirModelo(conCaja(t), "Con enlace", svgPrueba(t, "modelo-con-href.svg"))
 	quiereCodModelo(t, err, "svg_enlace")
 	l, err := s.svc.ModelosEtiqueta(conCaja(t))
-	if err != nil || len(l) != 1 || !l[0].Clasica {
-		t.Fatalf("modelos = %+v, %v; quiero solo la clásica", l, err)
+	if err != nil || len(l) != 5 || !l[0].Clasica {
+		t.Fatalf("modelos = %+v, %v; quiero la clásica y los del sistema", l, err)
 	}
 	_, err = s.svc.BajaModelo(conCaja(t), l[0].ID)
 	quiereCodModelo(t, err, "modelo_clasico")
@@ -282,8 +282,8 @@ func TestModelos_ValidarNoGuarda(t *testing.T) {
 	if a.AltoPx != 200 || a.ParaPesables || !a.TieneCodigoBarras || !slices.Contains(a.Marcas, "nombre") {
 		t.Errorf("análisis = %+v", a)
 	}
-	if l, _ := s.svc.ModelosEtiqueta(conCaja(t)); len(l) != 1 {
-		t.Errorf("tras validar hay %d modelos; quiero 1 (no guarda)", len(l))
+	if l, _ := s.svc.ModelosEtiqueta(conCaja(t)); len(l) != 5 {
+		t.Errorf("tras validar hay %d modelos; quiero 5 (no guarda)", len(l))
 	}
 	_, err = s.svc.ValidarModelo(svgPrueba(t, "modelo-sin-precio.svg"))
 	quiereCodModelo(t, err, "svg_sin_precio")
@@ -341,17 +341,17 @@ func TestModelos_NombreYTope(t *testing.T) {
 	_, _, err = s.svc.SubirModelo(conCaja(t), "Modelo 21", svg)
 	quiereCodModelo(t, err, "modelos_tope")
 	l, _ := s.svc.ModelosEtiqueta(conCaja(t))
-	if len(l) != 21 || !l[0].Clasica {
-		t.Fatalf("hay %d modelos (clásica primero: %v); quiero 21", len(l), len(l) > 0 && l[0].Clasica)
+	if len(l) != 25 || !l[0].Clasica || l[4].Fabrica == "" || l[5].Fabrica != "" {
+		t.Fatalf("hay %d modelos (clásica primero: %v); quiero 25, los del sistema antes que los subidos", len(l), len(l) > 0 && l[0].Clasica)
 	}
 	// Una baja libera un lugar y el nombre.
-	if _, err := s.svc.BajaModelo(conCaja(t), l[1].ID); err != nil {
+	if _, err := s.svc.BajaModelo(conCaja(t), l[5].ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.svc.SubirModelo(conCaja(t), "Modelo 21", svg); err != nil {
 		t.Errorf("tras la baja, el 21 tiene que entrar: %v", err)
 	}
-	if _, _, err := s.svc.SubirModelo(conCaja(t), l[1].Nombre, svg); err == nil {
+	if _, _, err := s.svc.SubirModelo(conCaja(t), l[5].Nombre, svg); err == nil {
 		t.Errorf("el tope vuelve a estar lleno; quiero modelos_tope")
 	}
 }
@@ -390,7 +390,7 @@ func TestModelos_BajaYPredeterminado(t *testing.T) {
 		t.Errorf("baja dos veces tiene que ser idempotente: %v", err)
 	}
 	l, _ = s.svc.ModelosEtiqueta(conCaja(t))
-	if len(l) != 2 || !l[0].Clasica || !l[0].Predeterminado {
+	if len(l) != 6 || !l[0].Clasica || !l[0].Predeterminado {
 		t.Errorf("modelos = %+v; quiero la clásica predeterminada y B", l)
 	}
 	_, err = s.svc.PredeterminarModelo(conCaja(t), a.ID)
@@ -722,7 +722,7 @@ func TestModelos_PruebaSVGSinGuardar(t *testing.T) {
 	if err != nil || !r.Impresa || r.Repetida || s.imp.nImagenes() != 1 {
 		t.Fatalf("prueba = %+v, %v, imágenes %d; quiero impresa", r, err, s.imp.nImagenes())
 	}
-	if l, _ := s.svc.ModelosEtiqueta(conCaja(t)); len(l) != 1 {
+	if l, _ := s.svc.ModelosEtiqueta(conCaja(t)); len(l) != 5 {
 		t.Errorf("la prueba guardó un modelo: %d", len(l))
 	}
 	// Mismo SVG con otro espaciado: re-serializado igual, misma huella.
@@ -859,4 +859,51 @@ func TestModelos_TopeDeEtiquetas(t *testing.T) {
 	quiereCodModelo(t, err, "datos_invalidos")
 	_, err = s.svc.DatosEtiquetas(conCaja(t), make([]int64, 21))
 	quiereCodModelo(t, err, "datos_invalidos")
+}
+
+// RF-15 (propuesta 0068, ADR 0082): un modelo del sistema se elimina y se vuelve a poner; si era el de siempre, vuelve la
+// clásica. La baja de uno subido es final y no aparece entre los eliminados.
+func TestModelos_SistemaEliminarYVolverAPoner(t *testing.T) {
+	s := nuevoEscenarioModelos(t)
+	l, err := s.svc.ModelosEtiqueta(conCaja(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oferta := l[slices.IndexFunc(l, func(m dominio.ModeloEtiqueta) bool { return m.Fabrica == "oferta" })]
+	if _, err := s.svc.PredeterminarModelo(conCaja(t), oferta.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // idempotente
+		if m, err := s.svc.BajaModelo(conCaja(t), oferta.ID); err != nil || m.Activo {
+			t.Fatalf("baja = %+v, %v", m, err)
+		}
+	}
+	mio := s.subir("Mío", "modelo-valido.svg")
+	if _, err := s.svc.BajaModelo(conCaja(t), mio.ID); err != nil {
+		t.Fatal(err)
+	}
+	el, err := s.svc.ModelosEtiquetaEliminados(conCaja(t))
+	if err != nil || len(el) != 1 || el[0].ID != oferta.ID {
+		t.Fatalf("eliminados = %+v, %v; quiero solo Oferta", el, err)
+	}
+	if l, _ = s.svc.ModelosEtiqueta(conCaja(t)); len(l) != 4 || !l[0].Predeterminado {
+		t.Errorf("modelos = %+v; quiero 4, con la clásica de siempre", l)
+	}
+	_, err = s.svc.RestaurarModelo(conCaja(t), mio.ID)
+	quiereCodModelo(t, err, "modelo_de_baja")
+
+	// Con otro que se llama igual no se puede volver a poner.
+	otro := s.subir("oferta", "modelo-valido.svg")
+	_, err = s.svc.RestaurarModelo(conCaja(t), oferta.ID)
+	quiereCodModelo(t, err, "modelo_repetido")
+	if _, err := s.svc.BajaModelo(conCaja(t), otro.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if m, err := s.svc.RestaurarModelo(conCaja(t), oferta.ID); err != nil || !m.Activo || m.Predeterminado {
+			t.Fatalf("volver a poner = %+v, %v", m, err)
+		}
+	}
+	_, err = s.svc.RestaurarModelo(conCaja(t), 9999)
+	quiereCodModelo(t, err, "no_existe")
 }

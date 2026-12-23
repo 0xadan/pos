@@ -342,14 +342,23 @@ describe('ticket API: listarCategoriasActivas', () => {
         { id: 1, rubro_id: 1, nombre: 'General', margen_objetivo_pb: 3000, activo: true, created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', deleted_at: null },
         { id: 2, rubro_id: 1, nombre: 'Almacén', margen_objetivo_pb: 3000, activo: true, created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', deleted_at: null },
       ]),
+      respuesta(200, [{ id: 1, nombre: 'ALMACÉN', activo: true }]),
     )
     const cats = await cliente(f).listarCategoriasActivas()
     expect(f.mock.calls[0][0]).toBe('/api/categorias')
     expect(f.mock.calls[0][1]?.method).toBe('GET')
+    // El rubro (rótulo del alta rápida) sale de /api/rubros.
+    expect(f.mock.calls[1][0]).toBe('/api/rubros')
     expect(cats).toEqual([
-      { id: 1, rubroId: 1, nombre: 'General', margenObjetivoPb: 3000 },
-      { id: 2, rubroId: 1, nombre: 'Almacén', margenObjetivoPb: 3000 },
+      { id: 1, rubroId: 1, nombre: 'General', margenObjetivoPb: 3000, rubroNombre: 'ALMACÉN' },
+      { id: 2, rubroId: 1, nombre: 'Almacén', margenObjetivoPb: 3000, rubroNombre: 'ALMACÉN' },
     ])
+  })
+
+  it('si /api/rubros falla, las categorías llegan igual con el rubro vacío', async () => {
+    const f = fetchFalso(respuesta(200, [{ id: 1, rubro_id: 1, nombre: 'General', margen_objetivo_pb: 3000, activo: true }]), respuesta(500, { error: 'x' }))
+    const cats = await cliente(f).listarCategoriasActivas()
+    expect(cats[0].rubroNombre).toBe('')
   })
 })
 

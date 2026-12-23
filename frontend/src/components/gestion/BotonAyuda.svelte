@@ -25,14 +25,14 @@
 
 <button
   type="button"
-  class="inline-flex h-[2.75em] w-[2.75em] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[1em] font-bold text-info-fuerte"
+  class="inline-flex h-[2.75em] w-[2.75em] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[1em] font-bold text-marca"
   aria-label="Ayuda"
   aria-expanded={abierta}
   aria-controls={idGlobo}
   data-testid={`ayuda-${id}`}
   onclick={() => (abierta = !abierta)}
 >
-  <span class="inline-flex h-[2em] w-[2em] items-center justify-center rounded-full border border-info-borde bg-superficie text-[0.875em]" aria-hidden="true">?</span>
+  <span class="inline-flex h-[2em] w-[2em] items-center justify-center rounded-full border border-[#cfc4ae] bg-superficie text-[0.875em]" aria-hidden="true">?</span>
 </button>
 {#if abierta}
   <div

@@ -45,6 +45,16 @@ export const TEXTO_TIPO: Record<TipoOferta, string> = {
   CRUZADA: 'Venta cruzada',
 }
 
+/** «hasta 20/12» (la lista de ofertas elegidas). */
+export function textoHasta(o: Oferta): string {
+  return `hasta ${diaMes(o.vigenciaHasta)}`
+}
+
+/** «18/12 al 22/12» (el segundo renglón de la lista de ofertas; el tipo va aparte). */
+export function textoFechas(o: Oferta): string {
+  return `${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
+}
+
 export function subtitulo(o: Oferta): string {
   return `${TEXTO_TIPO[o.tipo]} · ${diaMes(o.vigenciaDesde)} al ${diaMes(o.vigenciaHasta)}`
 }
@@ -200,7 +210,7 @@ export function formDesdeOferta(o: Oferta): FormOferta {
 }
 
 /** Unidades enteras (≥ 1) o gramos enteros del campo → milésimas; null si no sirve. */
-function milesimasDe(i: ItemForm): number | null {
+export function milesimasDe(i: ItemForm): number | null {
   const n = parsearGramosEnteros(i.cantidad)
   if (n === null) return null
   return i.tipoProducto === 'PESABLE' ? n : n * 1000
@@ -339,4 +349,86 @@ export const forzadoEditar = (_f: Forzado): Forzado => ({ mensaje: null, pendien
 /** El pedido con PIN se arma siempre del formulario vigente. */
 export function cuerpoForzado(f: FormOferta, pin: string): Record<string, unknown> {
   return { ...cuerpoOferta(f), forzar_bajo_piso: true, pin }
+}
+
+// --- Atajos de «Cuándo» (lienzo 00f4, OfeFichaPanel): Hoy | Este finde | Hasta fin de mes ---
+
+export type AtajoCuando = 'hoy' | 'finde' | 'mes'
+
+export const ATAJOS_CUANDO: readonly { id: AtajoCuando; nombre: string }[] = [
+  { id: 'hoy', nombre: 'Hoy' },
+  { id: 'finde', nombre: 'Este finde' },
+  { id: 'mes', nombre: 'Hasta fin de mes' },
+]
+
+/**
+ * El día en que termina la oferta con cada atajo, como 'YYYY-MM-DD' (`hoy` también). «Hoy»: hoy; «Este finde»: el domingo
+ * que viene (hoy, si es domingo); «Hasta fin de mes»: el último día del mes. Solo aritmética de calendario, sin zona horaria.
+ */
+export function hastaDeAtajo(atajo: AtajoCuando, hoy: string): string {
+  const [a, m, d] = hoy.split('-').map(Number)
+  const dia = new Date(Date.UTC(a, m - 1, d))
+  if (atajo === 'finde') dia.setUTCDate(dia.getUTCDate() + ((7 - dia.getUTCDay()) % 7))
+  else if (atajo === 'mes') return `${a}-${dos(m)}-${dos(new Date(Date.UTC(a, m, 0)).getUTCDate())}`
+  return `${dia.getUTCFullYear()}-${dos(dia.getUTCMonth() + 1)}-${dos(dia.getUTCDate())}`
+}
+
+/** «2026-12-11» → «11/12» (para el renglón de detalle de la ficha). */
+export function diaMesDeFecha(fecha: string): string {
+  const [, m, d] = fecha.split('-')
+  return m && d ? `${d}/${m}` : ''
+}
+
+// --- Resumen del panel sin oferta abierta ---
+
+export interface PendienteOferta {
+  id: number
+  texto: string
+}
+
+/** Vigentes ahora (filtro «Activas»). */
+export function vigentes(ofertas: readonly Oferta[], ahora: Date): Oferta[] {
+  return filtrar(ofertas, 'activas', [], ahora)
+}
+
+/** Cuándo vence una vigente: 'hoy' o 'manana' (día de Buenos Aires), o null. */
+export function venceEn(o: Oferta, ahora: Date): 'hoy' | 'manana' | null {
+  const fin = diaBA(o.vigenciaHasta)
+  const hoy = hoyBA(ahora)
+  if (fin === hoy) return 'hoy'
+  const [a, m, d] = hoy.split('-').map(Number)
+  const s = new Date(Date.UTC(a, m - 1, d + 1))
+  return fin === `${s.getUTCFullYear()}-${dos(s.getUTCMonth() + 1)}-${dos(s.getUTCDate())}` ? 'manana' : null
+}
+
+export interface ResumenOfertas {
+  vigentes: number
+  vencenPronto: number
+  bajoMargen: number
+  pendientes: PendienteOferta[]
+  /** Renglones que no entraron en `pendientes`. */
+  masPendientes: number
+}
+
+/** Todo se cuenta en pantalla sobre la lista entera ya cargada. */
+export function resumenOfertas(ofertas: readonly Oferta[], idsBajoMargen: readonly number[], ahora: Date, tope = 6): ResumenOfertas {
+  const vig = vigentes(ofertas, ahora)
+  const todos: PendienteOferta[] = []
+  let vencen = 0
+  for (const o of vig) {
+    const v = venceEn(o, ahora)
+    if (v !== null) vencen++
+    if (v === 'hoy') todos.push({ id: o.id, texto: `${o.titulo} vence hoy` })
+    else if (v === 'manana') todos.push({ id: o.id, texto: `${o.titulo} vence mañana (${diaMes(o.vigenciaHasta)})` })
+  }
+  const bajas = vig.filter((o) => idsBajoMargen.includes(o.id))
+  for (const o of bajas) todos.push({ id: o.id, texto: `${o.titulo} gana ${textoMargenPb(o.evaluacion.margenPb)}, menos que tu mínimo` })
+  for (const o of ofertas) if (o.estado === 'BORRADOR') todos.push({ id: o.id, texto: `${o.titulo} está en borrador, sin activar` })
+  return {
+    vigentes: vig.length,
+    vencenPronto: vencen,
+    bajoMargen: idsBajoMargen.length,
+    pendientes: todos.slice(0, tope),
+    masPendientes: Math.max(0, todos.length - tope),
+  }
 }

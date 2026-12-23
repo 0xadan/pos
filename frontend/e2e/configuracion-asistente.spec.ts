@@ -96,7 +96,7 @@ test('clave de la IA: @PC-5 RF-82 RN-21 RNF-04 se carga, se cambia y se borra co
   expect((await r.json()).clave).toBe('falta')
 })
 
-test('asistente: @PC-5 RF-82 RN-21 la casilla «Asistente de consultas» se prende con PIN y avisa el reinicio', async ({ page }) => {
+test('asistente: @PC-5 RF-82 RN-21 el interruptor «Usar el asistente con IA» se prende con PIN y avisa el reinicio', async ({ page }) => {
   let guardado: Record<string, unknown> | null = null
   await page.route('**/api/configuracion', async (route: Route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -114,15 +114,6 @@ test('asistente: @PC-5 RF-82 RN-21 la casilla «Asistente de consultas» se pren
   await abrirSeccion(page)
   const casilla = seccion(page).getByTestId('flag-asistente_enabled').getByRole('checkbox')
   await expect(casilla).not.toBeChecked()
-
-  // Con la IA apagada, la nota.
-  const ia = seccion(page).getByTestId('flag-ia_module_enabled').getByRole('checkbox')
-  if (await ia.isChecked()) {
-    await ia.uncheck()
-    await expect(seccion(page).getByTestId('nota-asistente-sin-ia')).toBeVisible()
-    await ia.check()
-  }
-  await expect(seccion(page).getByTestId('nota-asistente-sin-ia')).toHaveCount(0)
 
   await casilla.check()
   await seccion(page).getByRole('button', { name: 'Guardar · PIN', exact: true }).click()

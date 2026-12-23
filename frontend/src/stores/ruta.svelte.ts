@@ -3,10 +3,11 @@
 // de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
 import { hashControlRedirigido, partesDeHash } from '../lib/gestion'
 import { guardarUltimaGestion } from '../lib/ultimaGestion'
+import { alIntentarSalir } from './sinGuardar.svelte'
 
-export type Ruta = 'inicio' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
+export type Ruta = 'inicio' | 'hoy' | 'clientes' | 'productos' | 'ofertas' | 'etiquetas' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'primer-uso' | 'prueba-ram' | 'prueba-teclas' | 'visor-cliente'
 
-const RUTAS = new Set<string>(['clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
+const RUTAS = new Set<string>(['hoy', 'clientes', 'productos', 'ofertas', 'etiquetas', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'conciliacion', 'informes', 'asistente', 'primer-uso', 'prueba-ram', 'prueba-teclas', 'visor-cliente'])
 
 export function rutaDe(hash: string): Ruta {
   const { pantalla } = partesDeHash(hash)
@@ -27,8 +28,15 @@ export const ruta = $state<{ actual: Ruta; partes: string[] }>({ actual: rutaDe(
 
 /** Sigue los cambios del hash; devuelve la función que deja de seguirlos. */
 export function seguirRuta(): () => void {
+  let anterior = location.hash
   const alCambiar = () => {
     const hash = hashVigente()
+    // Cambios sin guardar: se vuelve al hash anterior y se pregunta (stores/sinGuardar).
+    if (!alIntentarSalir(anterior, hash)) {
+      location.replace(anterior === '' ? '#/' : anterior)
+      return
+    }
+    anterior = hash
     ruta.actual = rutaDe(hash)
     guardarUltimaGestion(ruta.actual)
     const partes = partesDeHash(hash).partes

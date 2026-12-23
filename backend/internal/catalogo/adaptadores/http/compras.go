@@ -29,6 +29,27 @@ type compraEntrada struct {
 	AceptarNumeroRepetido bool                 `json:"aceptar_numero_repetido"`
 	Lineas                []lineaCompraEntrada `json:"lineas"`
 	PedidoID              *int64               `json:"pedido_id"`
+	// Pago es opcional (RF-65, RF-43): {"estado":"PAGADA"} o {"estado":"PENDIENTE","vence":"AAAA-MM-DD"}.
+	Pago *pagoCompraEntrada `json:"pago"`
+}
+
+type pagoCompraEntrada struct {
+	Estado string `json:"estado"`
+	Vence  string `json:"vence"`
+}
+
+// pagoCompraSalida es cómo está pagada la compra; Vence es null salvo PENDIENTE.
+type pagoCompraSalida struct {
+	Estado string  `json:"estado"`
+	Vence  *string `json:"vence"`
+}
+
+// SalidaPagoCompra pasa el pago de una compra a su forma de la API (nil = null).
+func SalidaPagoCompra(p *dominio.PagoCompra) *pagoCompraSalida {
+	if p == nil {
+		return nil
+	}
+	return &pagoCompraSalida{Estado: p.Estado, Vence: p.Vence}
 }
 
 var camposCompra = map[string]bool{
@@ -56,6 +77,8 @@ type compraSalida struct {
 	ArchivoPath       *string            `json:"archivo_path"`
 	PedidoID          *int64             `json:"pedido_id"`
 	CreatedAt         string             `json:"created_at"`
+	Pago              *pagoCompraSalida  `json:"pago"`
+	Anulada           bool               `json:"anulada"`
 	Items             []itemCompraSalida `json:"items,omitempty"`
 }
 
@@ -63,7 +86,7 @@ func salidaCompra(c dominio.Compra) compraSalida {
 	out := compraSalida{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha,
 		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen, ArchivoPath: c.ArchivoPath,
-		PedidoID: c.PedidoID, CreatedAt: fecha(c.CreatedAt),
+		PedidoID: c.PedidoID, CreatedAt: fecha(c.CreatedAt), Pago: SalidaPagoCompra(c.Pago), Anulada: c.Anulada,
 	}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, itemCompraSalida(it))
@@ -107,17 +130,21 @@ func (m *manejador) verCompra(w http.ResponseWriter, r *http.Request) {
 // registrarCompra responde 201, o 200 si la clave ya se había usado.
 func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	var e compraEntrada
-	if !leerCompleto(w, r, &e, camposCompra, "pedido_id") {
+	if !leerCompleto(w, r, &e, camposCompra, "pedido_id", "pago") {
 		return
 	}
 	lineas := make([]dominio.LineaCompra, 0, len(e.Lineas))
 	for _, l := range e.Lineas {
 		lineas = append(lineas, dominio.LineaCompra(l))
 	}
+	var pago *servicio.PagoDeCompra
+	if e.Pago != nil {
+		pago = &servicio.PagoDeCompra{Estado: e.Pago.Estado, Vence: e.Pago.Vence}
+	}
 	c, nueva, alertas, err := m.svc.RegistrarCompraConAlertas(r.Context(), servicio.PedidoCompra{
 		ClaveSolicitud: e.ClaveSolicitud, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
-		Lineas: lineas, PedidoID: e.PedidoID,
+		Lineas: lineas, PedidoID: e.PedidoID, Pago: pago,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
@@ -210,4 +237,69 @@ func (m *manejador) revisarCostos(w http.ResponseWriter, r *http.Request) {
 		"umbral_pb": int64(res.UmbralPB), "multiplo_centavos": int64(res.MultiploCentavos),
 		"revisiones": salidasRevision(res.Revisiones),
 	})
+}
+
+type aplicarPreciosEntrada struct {
+	Precios []struct {
+		ProductoID int64           `json:"producto_id"`
+		Precio     dinero.Centavos `json:"precio_centavos"`
+	} `json:"precios"`
+}
+
+var camposAplicarPrecios = map[string]bool{"precios": false}
+
+// aplicarPrecios es POST /api/compras/{id}/aplicar-precios: 200 {"cambiados": N} (RF-72).
+func (m *manejador) aplicarPrecios(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	var e aplicarPreciosEntrada
+	if !leerCompleto(w, r, &e, camposAplicarPrecios) {
+		return
+	}
+	precios := make([]servicio.PrecioAAplicar, 0, len(e.Precios))
+	for _, p := range e.Precios {
+		precios = append(precios, servicio.PrecioAAplicar{ProductoID: p.ProductoID, Precio: p.Precio})
+	}
+	n, err := m.svc.AplicarPreciosCompra(r.Context(), id, precios)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]int{"cambiados": n})
+}
+
+// anularCompra es POST /api/compras/{id}/anular (propuesta 0067): 200 con la compra anulada.
+func (m *manejador) anularCompra(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok || !sinDatos(w, r) {
+		return
+	}
+	c, err := m.svc.AnularCompra(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaCompra(c))
+}
+
+type asignarProveedorEntrada struct {
+	ProductoID  int64 `json:"producto_id"`
+	ProveedorID int64 `json:"proveedor_id"`
+}
+
+var camposAsignarProveedor = map[string]bool{"producto_id": false, "proveedor_id": false}
+
+// asignarProveedor es POST /api/reposicion/asignar-proveedor: 204. No cambia un proveedor ya puesto.
+func (m *manejador) asignarProveedor(w http.ResponseWriter, r *http.Request) {
+	var e asignarProveedorEntrada
+	if !leerCompleto(w, r, &e, camposAsignarProveedor) {
+		return
+	}
+	if err := m.svc.AsignarProveedor(r.Context(), e.ProductoID, e.ProveedorID); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

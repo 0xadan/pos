@@ -6,14 +6,23 @@
   // «Etiquetas y carteles» (#/etiquetas, T-DIS-18). «Exportar a la balanza» va en «Más» y su resultado bajo la cabecera.
   // Sin modos de la caja: la lectura del lector va al campo de código de lo que está abierto (alta → consulta
   // del EAN; ficha → «Agregar código»; lista → busca el código). RN-15.
-  // T-DIS-23 (RF-93): el Dueño ve las pestañas «Productos | Grupos de precio» (#/productos y #/productos/grupos) y la ficha
-  // del grupo (#/productos/grupos/<id> y #/productos/grupos/nuevo); el Cajero no (las rutas de grupos son del Dueño).
-  import { onMount } from 'svelte'
+  // T-DIS-23 (RF-93): el Dueño ve las pestañas «Productos | Grupos de precio | Categorías y rubros» (#/productos, #/productos/grupos
+  // y #/productos/categorias) y la ficha del grupo (#/productos/grupos/<id> y #/productos/grupos/nuevo); el Cajero no ve los grupos
+  // (esas rutas son del Dueño). Lienzo 00f4: la lista, los grupos y los rubros van a la izquierda y su ficha en un panel a la
+  // derecha, en la misma pantalla (`ListaConPanel`): #/productos/<id>, #/productos/nuevo, #/productos/grupos/<id> y
+  // #/productos/categorias/<rubro | nuevo>. «Etiquetas», «Aumento masivo» y «Sinónimos» están en «Más».
+  import { onMount, untrack } from 'svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import GruposSugeridos from '../components/productos/GruposSugeridos.svelte'
+  import JuntarGrupoPanel from '../components/productos/JuntarGrupoPanel.svelte'
+  import ParaRevisar from '../components/productos/ParaRevisar.svelte'
+  import ListaConPanel from '../components/gestion/ListaConPanel.svelte'
   import MenuMas from '../components/gestion/MenuMas.svelte'
+  import PanelVacio from '../components/gestion/PanelVacio.svelte'
   import AumentoMasivo from '../components/productos/AumentoMasivo.svelte'
   import ExportarPLU from '../components/productos/ExportarPLU.svelte'
   import FichaGrupoPrecio from '../components/productos/FichaGrupoPrecio.svelte'
+  import FichaGenerico from '../components/productos/FichaGenerico.svelte'
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaGruposPrecio from '../components/productos/ListaGruposPrecio.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
@@ -30,7 +39,8 @@
   import { hrefGestion } from '../lib/gestion'
   import { crearClienteGruposPrecio } from '../lib/gruposPrecioApi'
   import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
-  import { subtituloProductos, textoBotonEtiquetas, textoPestana } from '../lib/productosVista'
+  import { PENDIENTE } from '../lib/pendientesProductos'
+  import { textoPestana, type ChipLista } from '../lib/productosVista'
   import { crearClienteSinonimos } from '../lib/sinonimosApi'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { operador } from '../stores/operador.svelte'
@@ -48,32 +58,72 @@
   const gruposApi = crearClienteGruposPrecio(api)
   const audio = crearAudioWeb()
 
-  type Vista = 'lista' | 'nuevo' | 'ficha' | 'aumento' | 'categorias' | 'sinonimos' | 'grupos' | 'grupo'
+  type Vista = 'lista' | 'nuevo' | 'ficha' | 'generico-nuevo' | 'aumento' | 'categorias' | 'sinonimos' | 'grupos' | 'grupo' | 'juntar'
 
   const parte = $derived(ruta.partes[0])
   /** RN-21: alta y Aumento masivo son del Dueño; sin cargar (rol null) se trata como Cajero. */
   const soloLectura = $derived(operador.estado.rol !== 'DUENO')
   /** Ya cargó y no es el Dueño: las rutas #/productos/nuevo y /aumento vuelven a la lista. */
-  const sinAlta = $derived(soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento' || parte === 'sinonimos' || parte === 'grupos'))
+  const sinAlta = $derived(
+    (!PENDIENTE.juntarGrupo && parte === 'juntar') ||
+      (soloLectura && operador.estado.carga !== 'cargando' && (parte === 'nuevo' || parte === 'aumento' || parte === 'sinonimos' || parte === 'grupos' || parte === 'juntar' || (parte === 'genericos' && ruta.partes[1] === 'nuevo'))),
+  )
   const vista = $derived<Vista>(
     parte === undefined || sinAlta
       ? 'lista'
+      : parte === 'genericos'
+        ? ruta.partes[1] === 'nuevo'
+          ? 'generico-nuevo'
+          : 'lista'
       : parte === 'grupos'
         ? ruta.partes[1] === undefined
           ? 'grupos'
           : ruta.partes[1] === 'nuevo' || /^[1-9][0-9]*$/.test(ruta.partes[1])
             ? 'grupo'
             : 'grupos'
-        : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos'
+        : parte === 'nuevo' || parte === 'aumento' || parte === 'categorias' || parte === 'sinonimos' || parte === 'juntar'
           ? parte
           : /^[1-9][0-9]*$/.test(parte)
             ? 'ficha'
             : 'lista',
   )
   const fichaId = $derived(vista === 'ficha' ? Number(parte) : null)
+  /** Rubro abierto en «Categorías y rubros» (#/productos/categorias/<id | nuevo>); null = ninguno. */
+  const rubroElegido = $derived<number | 'nuevo' | null>(
+    vista !== 'categorias' || ruta.partes[1] === undefined ? null : ruta.partes[1] === 'nuevo' ? 'nuevo' : /^[1-9][0-9]*$/.test(ruta.partes[1]) ? Number(ruta.partes[1]) : null,
+  )
   /** Ficha del grupo: su id, o null si es «nuevo». */
   const grupoId = $derived(vista === 'grupo' && ruta.partes[1] !== 'nuevo' ? Number(ruta.partes[1]) : null)
 
+  /** Chip de la lista (Todos, Pesables, Genéricos, Dados de baja); #/productos/genericos entra con «Genéricos». */
+  let chipLista = $state<ChipLista>('todos')
+  $effect(() => {
+    if (parte === 'genericos') untrack(() => (chipLista = 'genericos'))
+  })
+  /** Código propuesto para el genérico nuevo (#/productos/genericos/nuevo/<código>). */
+  const codigoGenericoNuevo = $derived(vista === 'generico-nuevo' ? (ruta.partes[2] ?? '') : '')
+  /** La ficha abierta es de un genérico (precio libre): va su ficha corta. null = todavía no se sabe. */
+  let fichaEsGenerico = $state<boolean | null>(null)
+  $effect(() => {
+    const id = fichaId
+    fichaEsGenerico = null
+    if (id === null) return
+    let vigente = true
+    productosApi
+      .ver(id)
+      .then((p) => {
+        if (vigente) fichaEsGenerico = p.tipo === 'PRECIO_LIBRE'
+      })
+      .catch(() => {
+        if (vigente) fichaEsGenerico = false
+      })
+    return () => {
+      vigente = false
+    }
+  })
+
+  /** Productos tildados en «Elegir varios» (#/productos/juntar[/<id>-<id>…]). */
+  let elegidosJuntar = $state<Producto[]>([])
   let rubros = $state<Rubro[]>([])
   let categorias = $state<Categoria[]>([])
   let proveedores = $state<Proveedor[]>([])
@@ -88,11 +138,29 @@
   let codigoNuevo = $state('')
   /** Recién creado: la ruta pasa de «nuevo» a su id sin rearmar la ficha (se ve «Producto guardado.»). */
   let recienCreado = $state<number | null>(null)
-  const claveFicha = $derived(vista === 'nuevo' || (fichaId !== null && fichaId === recienCreado) ? 'nuevo' : String(fichaId))
+  /** Sube cada vez que se entra a «nuevo»: la ficha en blanco se arma de nuevo y no queda el producto anterior. */
+  let contadorNuevo = $state(0)
+  let vistaAnterior: Vista | null = null
+  const claveFicha = $derived(vista === 'nuevo' || (fichaId !== null && fichaId === recienCreado) ? `nuevo-${contadorNuevo}` : String(fichaId))
+  // Entrar a «nuevo» desde cualquier lado (botón, enlace, hash) arma una ficha en blanco. Pasar de «nuevo» al producto recién
+  // creado conserva la ficha (se ve «Producto guardado.»).
+  $effect.pre(() => {
+    const v = vista
+    untrack(() => {
+      if (v === 'nuevo' && vistaAnterior !== 'nuevo') {
+        contadorNuevo++
+        recienCreado = null
+      }
+      vistaAnterior = v
+    })
+  })
+  /** Grupo recién creado: su ficha abre con «Grupo creado.». */
+  let grupoRecienCreado = $state<number | null>(null)
 
-  let lista = $state<ReturnType<typeof ListaProductos>>()
+  let listaProd = $state<ReturnType<typeof ListaProductos>>()
   let form = $state<ReturnType<typeof FormProducto>>()
   let fichaGrupo = $state<ReturnType<typeof FichaGrupoPrecio>>()
+  let listaGrupos = $state<ReturnType<typeof ListaGruposPrecio>>()
   let exportar = $state<ReturnType<typeof ExportarPLU>>()
 
   function mensajeError(e: unknown): string {
@@ -131,11 +199,12 @@
 
   const PESTANAS = $derived([
     { id: 'productos' as const, nombre: textoPestana('Productos', total) },
-    { id: 'grupos' as const, nombre: textoPestana('Grupos de precio', totalGrupos) },
+    ...(soloLectura ? [] : [{ id: 'grupos' as const, nombre: textoPestana('Grupos de precio', totalGrupos) }]),
+    { id: 'categorias' as const, nombre: 'Categorías y rubros' },
   ])
 
-  function elegirPestana(p: 'productos' | 'grupos'): void {
-    irA(p === 'productos' ? hrefGestion('productos') : hrefGestion('productos', 'grupos'))
+  function elegirPestana(p: 'productos' | 'grupos' | 'categorias'): void {
+    irA(p === 'productos' ? hrefGestion('productos') : hrefGestion('productos', p === 'grupos' ? 'grupos' : 'categorias'))
   }
 
   async function contarEtiquetas(): Promise<void> {
@@ -150,9 +219,26 @@
     if (vista === 'sinonimos') void cargarTolerante()
   })
 
+  // Los grupos sugeridos abren «Elegir varios» con sus productos ya tildados (ids separados por guiones en la ruta).
+  $effect(() => {
+    if (vista !== 'juntar') return
+    const ids = (ruta.partes[1] ?? '').split('-').filter((x) => /^[1-9][0-9]*$/.test(x)).map(Number)
+    if (ids.length === 0) return
+    let vigente = true
+    void Promise.all(ids.map((i) => productosApi.ver(i).catch(() => null))).then((ps) => {
+      if (vigente) elegidosJuntar = ps.filter((x): x is Producto => x !== null)
+    })
+    return () => {
+      vigente = false
+    }
+  })
+  $effect(() => {
+    if (vista !== 'juntar') elegidosJuntar = []
+  })
+
   // Las pestañas llevan la cantidad de grupos: se vuelve a contar al entrar a la lista (los grupos cambian en su ficha).
   $effect(() => {
-    if ((vista === 'lista' || vista === 'grupos') && !soloLectura) void contarGrupos()
+    if ((vista === 'lista' || vista === 'grupos' || vista === 'nuevo' || vista === 'ficha' || vista === 'grupo' || vista === 'categorias') && !soloLectura) void contarGrupos()
   })
 
   // El enlace viejo #/productos/etiquetas lleva a la pantalla nueva (T-DIS-18).
@@ -171,6 +257,7 @@
   function abrirNuevo(codigo = ''): void {
     codigoNuevo = codigo
     recienCreado = null
+    if (vista === 'nuevo') contadorNuevo++
     irA(hrefGestion('productos', 'nuevo'))
   }
 
@@ -194,7 +281,7 @@
     if (vista === 'grupo' && fichaGrupo?.recibirLectura(codigo)) return
     if (hayOtroDialogo()) audio.error()
     else if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
-    else if (vista === 'lista') lista?.buscarCodigo(codigo)
+    else if (vista === 'lista' || vista === 'juntar') listaProd?.buscarCodigo(codigo)
     else audio.error()
   }
 
@@ -213,89 +300,150 @@
 {#snippet menuMas()}
   <MenuMas
     items={[
-      { id: 'categorias', texto: 'Categorías y rubros', href: hrefGestion('productos', 'categorias') },
+      ...(soloLectura ? [] : [{ id: 'aumento', texto: 'Aumento masivo', href: hrefGestion('productos', 'aumento') }]),
+      { id: 'etiquetas', texto: 'Etiquetas para imprimir', detalle: pendientesEtiquetas > 0 ? String(pendientesEtiquetas) : undefined, href: hrefGestion('etiquetas'), testid: 'boton-etiquetas' },
       ...(soloLectura ? [] : [{ id: 'sinonimos', texto: 'Sinónimos de búsqueda', href: hrefGestion('productos', 'sinonimos') }]),
-      { id: 'exportar', texto: TEXTO_BOTON_EXPORTAR_PLU, deshabilitado: exportando, onElegir: () => void exportar?.exportar() },
+      { id: 'exportar', texto: TEXTO_BOTON_EXPORTAR_PLU, separador: true, deshabilitado: exportando, onElegir: () => void exportar?.exportar() },
     ]}
     testid="productos-mas"
   />
-  {#if !soloLectura}<a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>{/if}
-  <a class="boton-gestion" href={hrefGestion('etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
 {/snippet}
 
-{#snippet pestanas(elegida: 'productos' | 'grupos')}
-  {#if !soloLectura}
-    <div class="w-[27.5em] shrink-0 text-[0.9375em]">
-      <Segmentado opciones={PESTANAS} elegido={elegida} etiqueta="Productos y grupos de precio" testid="pestanas-productos" onElegir={elegirPestana} />
-    </div>
-  {/if}
+{#snippet pestanas(elegida: 'productos' | 'grupos' | 'categorias')}
+  <div class="w-[37.3333em] max-w-full min-w-0 shrink text-[0.9375em]">
+    <Segmentado opciones={PESTANAS} elegido={elegida} etiqueta="Productos, grupos de precio y categorías" testid="pestanas-productos" onElegir={elegirPestana} />
+  </div>
 {/snippet}
 
-{#if vista === 'lista'}
-  <CabeceraGestion titulo="Productos" subtitulo={total === null ? undefined : subtituloProductos(total, soloLectura ? null : totalGrupos)}>
+{#snippet cabecera(elegida: 'productos' | 'grupos' | 'categorias')}
+  <CabeceraGestion titulo="Productos" grande>
+    {#snippet centro()}{@render pestanas(elegida)}{/snippet}
     {#snippet acciones()}
       {@render menuMas()}
-      {#if !soloLectura}<a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>{/if}
+      {#if elegida === 'grupos'}
+        <a class="boton-gestion-primario" href={hrefGestion('productos', 'grupos', 'nuevo')}>+ Nuevo grupo</a>
+      {:else if !soloLectura && chipLista === 'genericos'}
+        <a class="boton-gestion-primario" href={hrefGestion('productos', 'genericos', 'nuevo')} data-testid="nuevo-generico">+ Nuevo genérico</a>
+      {:else if !soloLectura}
+        <a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>
+      {/if}
     {/snippet}
   </CabeceraGestion>
-  {@render pestanas('productos')}
   <ExportarPLU bind:this={exportar} {productosApi} bind:enVuelo={exportando} />
+{/snippet}
+
+{#if vista === 'juntar'}
+  {@render cabecera('productos')}
+  <ListaConPanel testid="juntar-con-panel">
+    {#snippet lista()}
+      <ListaProductos bind:this={listaProd} {productosApi} {rubros} {categorias} {proveedores} modoJuntar bind:elegidos={elegidosJuntar} alNuevo={abrirNuevo} alContar={(n) => (total = n)} />
+    {/snippet}
+    {#snippet panel()}
+      <JuntarGrupoPanel elegidos={elegidosJuntar} alCreado={(id) => irA(hrefGestion('productos', 'grupos', id))} />
+    {/snippet}
+  </ListaConPanel>
+{:else if vista === 'lista' || vista === 'nuevo' || vista === 'ficha' || vista === 'generico-nuevo'}
+  {@render cabecera('productos')}
   {#if errorGeneral}
     <AvisoGestion tono="error" texto={errorGeneral} />
   {/if}
-  <ListaProductos
-    bind:this={lista}
-    {productosApi}
-    {rubros}
-    {categorias}
-    {proveedores}
-    alAbrir={abrir}
-    alNuevo={abrirNuevo}
-    alContar={(n) => (total = n)}
-  />
-{:else if vista === 'nuevo' || vista === 'ficha'}
-  {#if errorGeneral}
-    <AvisoGestion tono="error" texto={errorGeneral} />
-  {/if}
-  {#key claveFicha}
-    <FormProducto
-      bind:this={form}
-      variante="pagina"
-      productoId={fichaId}
-      codigoInicial={vista === 'nuevo' ? codigoNuevo : ''}
-      {categorias}
-      {rubros}
-      {proveedores}
-      {productosApi}
-      {eanApi}
-      alAbrir={abrir}
-      alCerrar={aLaLista}
-      {alCrear}
-    />
-  {/key}
-{:else if vista === 'grupos'}
-  <CabeceraGestion titulo="Productos" subtitulo={total === null ? undefined : subtituloProductos(total, totalGrupos)}>
-    {#snippet acciones()}
-      {@render menuMas()}
-      <a class="boton-gestion-primario" href={hrefGestion('productos', 'grupos', 'nuevo')}>+ Nuevo grupo</a>
+  <ListaConPanel testid="productos-con-panel">
+    {#snippet lista()}
+      <ListaProductos
+        bind:this={listaProd}
+        {productosApi}
+        {rubros}
+        {categorias}
+        {proveedores}
+        elegidoId={fichaId}
+        hayNuevo={vista === 'nuevo'}
+        alAbrir={abrir}
+        alNuevo={abrirNuevo}
+        alContar={(n) => (total = n)}
+        bind:chip={chipLista}
+        alNuevoGenerico={(c) => irA(hrefGestion('productos', 'genericos', 'nuevo', c))}
+      />
     {/snippet}
-  </CabeceraGestion>
-  {@render pestanas('grupos')}
-  <ExportarPLU bind:this={exportar} {productosApi} bind:enVuelo={exportando} />
-  <ListaGruposPrecio {gruposApi} alAbrir={(id) => irA(hrefGestion('productos', 'grupos', id))} alContar={(n) => (totalGrupos = n)} />
-{:else if vista === 'grupo'}
-  {#key grupoId}
-    <FichaGrupoPrecio
-      bind:this={fichaGrupo}
-      {grupoId}
-      {gruposApi}
-      {productosApi}
-      alVolver={() => irA(hrefGestion('productos', 'grupos'))}
-      alCrear={(id) => irA(hrefGestion('productos', 'grupos', id))}
-    />
-  {/key}
+    {#snippet panel()}
+      {#if vista === 'lista'}
+        <PanelVacio etiqueta="Ficha del producto" titulo={chipLista === 'genericos' ? 'Tocá un genérico para verlo acá' : 'Tocá un producto para verlo acá'} testid="panel-vacio">
+          {#if PENDIENTE.paraRevisar && chipLista !== 'genericos'}<ParaRevisar />{/if}
+        </PanelVacio>
+      {:else if vista === 'generico-nuevo' || (vista === 'ficha' && fichaEsGenerico === true)}
+        {#key vista === 'generico-nuevo' ? `gen-nuevo-${codigoGenericoNuevo}` : `gen-${fichaId}`}
+          <FichaGenerico
+            productoId={vista === 'generico-nuevo' ? null : fichaId}
+            codigoNuevo={codigoGenericoNuevo}
+            {categorias}
+            {rubros}
+            {soloLectura}
+            alCreado={(id) => {
+              void listaProd?.recargar()
+              irA(hrefGestion('productos', id))
+            }}
+            alGuardado={() => void listaProd?.recargar()}
+            alBaja={() => {
+              void listaProd?.recargar()
+              irA(hrefGestion('productos', 'genericos'))
+            }}
+          />
+        {/key}
+      {:else if vista === 'ficha' && fichaEsGenerico === null}
+        <PanelVacio etiqueta="Ficha del producto" titulo="Cargando…" testid="panel-cargando" />
+      {:else}
+        {#key claveFicha}
+          <FormProducto
+            bind:this={form}
+            variante="panel"
+            productoId={fichaId}
+            codigoInicial={vista === 'nuevo' ? codigoNuevo : ''}
+            {categorias}
+            {rubros}
+            {proveedores}
+            {productosApi}
+            {eanApi}
+            alAbrir={abrir}
+            alCerrar={aLaLista}
+            {alCrear}
+            alGuardado={() => void listaProd?.recargar()}
+          />
+        {/key}
+      {/if}
+    {/snippet}
+  </ListaConPanel>
+{:else if vista === 'grupos' || vista === 'grupo'}
+  {@render cabecera('grupos')}
+  <ListaConPanel testid="grupos-con-panel">
+    {#snippet lista()}
+      <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} hayNuevo={vista === 'grupo' && grupoId === null} alContar={(n) => (totalGrupos = n)} />
+    {/snippet}
+    {#snippet panel()}
+      {#if vista === 'grupos'}
+        <PanelVacio etiqueta="Ficha del grupo" titulo="Tocá un grupo para verlo acá" testid="panel-vacio-grupo">
+          {#if PENDIENTE.gruposSugeridos}<GruposSugeridos />{/if}
+        </PanelVacio>
+      {:else}
+        {#key grupoId}
+          <FichaGrupoPrecio
+            bind:this={fichaGrupo}
+            {grupoId}
+            {gruposApi}
+            {productosApi}
+            alVolver={() => irA(hrefGestion('productos', 'grupos'))}
+            alCrear={(id) => {
+              grupoRecienCreado = id
+              irA(hrefGestion('productos', 'grupos', id))
+            }}
+            recienCreado={grupoId !== null && grupoId === grupoRecienCreado}
+            alGuardado={() => void listaGrupos?.recargar()}
+          />
+        {/key}
+      {/if}
+    {/snippet}
+  </ListaConPanel>
 {:else if vista === 'categorias'}
-  <RubrosCategorias {productosApi} {rubros} {categorias} alCambiar={cargarListas} alVolver={aLaLista} />
+  {@render cabecera('categorias')}
+  <RubrosCategorias {soloLectura} {productosApi} {rubros} {categorias} elegido={rubroElegido} alCambiar={cargarListas} alCrear={(id) => irA(hrefGestion('productos', 'categorias', id))} />
 {:else if vista === 'sinonimos'}
   <Sinonimos {sinonimosApi} {categorias} {rubros} {tolerante} alVolver={aLaLista} />
 {:else}

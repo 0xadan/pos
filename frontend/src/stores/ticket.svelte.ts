@@ -61,6 +61,8 @@ export interface EstadoTicket {
   /** Devuelve el multiplicador vigente y lo deja en 1 (la lectura se lo lleva). */
   tomarMultiplicador(): number
   limpiarEntrada(): void
+  /** Solo el error y el código inexistente: no toca el multiplicador «3×». */
+  limpiarError(): void
   cerrarAviso(): void
   moverSeleccion(delta: -1 | 1): void
   seleccionarItem(itemId: number): void
@@ -207,6 +209,12 @@ export function crearEstadoTicket(
 
     limpiarEntrada() {
       estado.multiplicador = 1
+      estado.codigoInexistente = null
+      estado.error = null
+      estado.codigoError = null
+    },
+
+    limpiarError() {
       estado.codigoInexistente = null
       estado.error = null
       estado.codigoError = null

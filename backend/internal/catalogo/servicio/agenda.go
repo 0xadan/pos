@@ -145,6 +145,8 @@ type NuevoPago struct {
 	Vence       string
 	Clave       string
 	Ahora       time.Time
+	// CompraID es la compra de la que nace el pago (RF-65); nil en un pago anotado a mano.
+	CompraID *int64
 }
 
 // FiltroPagos filtra el listado. Limite 0 = sin tope (uso interno).

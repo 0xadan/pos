@@ -30,6 +30,10 @@ type FilaReposicion struct {
 	ProveedorNombre   string
 	ProveedorActivo   bool
 	ProveedorTelefono *string
+	// Marcas de stock del producto y su categoría, y el saldo guardado (RF-19).
+	ProductoControlaStock  bool
+	CategoriaControlaStock bool
+	Saldo                  dinero.Milesimas
 }
 
 // FiltroPedidos filtra el historial. Los ceros son «sin filtro»; DesdeID es exclusivo (se pide
@@ -106,6 +110,10 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 		it.CantidadSugerida = it.Vendido
 		if it.Tipo == dominio.TipoPesable || it.UnidadesPorPack < 1 {
 			it.UnidadesPorPack = 1
+		}
+		if dominio.ControlaStockEfectivo(s.StockGlobal(), f.ProductoControlaStock, f.CategoriaControlaStock, it.Tipo) {
+			saldo, aviso := f.Saldo, it.Vendido
+			it.StockMilesimas, it.StockAvisoMilesimas = &saldo, &aviso
 		}
 		if f.ProveedorID == nil {
 			rep.SinProveedor = append(rep.SinProveedor, it)

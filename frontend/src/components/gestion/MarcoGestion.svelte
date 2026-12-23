@@ -2,7 +2,7 @@
   // Marco de las pantallas de gestión (T-DIS-06 tanda 0; lienzo Productos, Clientes, Compras, Configuracion,
   // CobrosRecibidos, FacturacionPendiente; guía §2.1): fondo de pantalla completa sin desplazamiento, barra
   // lateral de 248 px y `main` con relleno 20×24 y separación 16. El contenido decide qué se desplaza (una tabla
-  // con `flex-1 min-h-0`); si no entra, se desplaza el `main` entero. Dentro de `.caja`: crece ×1,25 desde 1600 px.
+  // con `flex-1 min-h-0`); si no entra, se desplaza el `main` entero. Dentro de `.caja`: sigue su escala (app.css).
   // Contadores desde los stores que ya usa la caja (sin API nueva). Esc (o la tecla «volver») sin modal abierto
   // y fuera de un campo: de una subpantalla a la lista; de la lista, a la caja (lib/gestion.hashAlVolver). En un
   // campo, el primer Esc suelta el foco y el segundo vuelve.
@@ -17,8 +17,10 @@
   import { ofertasAlertas } from '../../stores/ofertasAlertas.svelte'
   import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
   import { irA, ruta } from '../../stores/ruta.svelte'
+  import { sinGuardar } from '../../stores/sinGuardar.svelte'
   import IndicadorConexion from '../IndicadorConexion.svelte'
   import BarraGestion from './BarraGestion.svelte'
+  import ModalSinGuardar from './ModalSinGuardar.svelte'
 
   let { activa, children }: { activa: PantallaGestion; children: Snippet } = $props()
 
@@ -73,7 +75,9 @@
   <BarraGestion {activa} {contadores}>
     {#snippet pie()}<IndicadorConexion estado={conexion.estado} />{/snippet}
   </BarraGestion>
-  <main class="flex min-h-0 min-w-0 flex-1 flex-col gap-[1em] overflow-y-auto px-[1.5em] py-[1.25em]" data-testid="contenido-gestion">
+  <main class="g-main flex min-h-0 min-w-0 flex-1 flex-col gap-[1em] overflow-y-auto px-[1.5em] py-[1.25em]" data-testid="contenido-gestion">
     {@render children()}
   </main>
 </div>
+
+{#if sinGuardar.destino !== null}<ModalSinGuardar />{/if}

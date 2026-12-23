@@ -30,6 +30,15 @@ type PedidoCompra struct {
 	// PedidoID es el pedido ENVIADO del mismo proveedor al que responde la compra (RF-90); nil = ninguno.
 	// Se fija al crear la compra y no cambia.
 	PedidoID *int64
+	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato (todo sigue como antes).
+	Pago *PagoDeCompra
+}
+
+// PagoDeCompra es cómo se paga la compra al cargarla. Con PENDIENTE hace falta Vence (YYYY-MM-DD) y se anota
+// un pago pendiente en la agenda de proveedores por el total; con PAGADA no se crea nada (Vence se ignora).
+type PagoDeCompra struct {
+	Estado string
+	Vence  string
 }
 
 // FiltroCompras filtra la lista. Los ceros son "sin filtro"; Desde y Hasta
@@ -100,6 +109,20 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 	default:
 		return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Ese origen de compra no es válido.")
 	}
+	var pagoCompra *dominio.PagoCompra
+	if p.Pago != nil {
+		switch p.Pago.Estado {
+		case dominio.PagoCompraPagada:
+			pagoCompra = &dominio.PagoCompra{Estado: dominio.PagoCompraPagada}
+		case dominio.PagoCompraPendiente:
+			if !fechaValida(p.Pago.Vence) {
+				return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Elegí cuándo vence el pago.")
+			}
+			pagoCompra = &dominio.PagoCompra{Estado: dominio.PagoCompraPendiente}
+		default:
+			return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Elegí si ya la pagaste o si queda a pagar.")
+		}
+	}
 	var numero *string
 	if p.NumeroComprobante != nil {
 		if n := strings.TrimSpace(*p.NumeroComprobante); n != "" {
@@ -162,10 +185,23 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
 			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
-			CreatedAt: ahora, Items: items,
+			CreatedAt: ahora, Items: items, Pago: pagoCompra,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err
+		}
+		if pagoCompra != nil && pagoCompra.Estado == dominio.PagoCompraPendiente {
+			// RF-43: el pago pendiente nace en la misma transacción que la compra. Su clave sale de la de
+			// la compra: reintentar la compra devuelve la primera y no pasa por acá, así que no se duplica.
+			concepto := dominio.ConceptoPagoCompra(p.Fecha, numero)
+			if err := dominio.ValidarPagoPendiente(concepto, total, p.Pago.Vence, dominio.DiaLocal(ahora)); err != nil {
+				return err
+			}
+			if _, err := s.repo.InsertarPago(ctx, tx, NuevoPago{ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID,
+				Concepto: concepto, Monto: total, Vence: p.Pago.Vence, Clave: "compra:" + p.ClaveSolicitud,
+				Ahora: ahora, CompraID: &id}); err != nil {
+				return err
+			}
 		}
 		lote := fmt.Sprintf("compra-%d", id)
 		origenPrecio := dominio.OrigenCompra

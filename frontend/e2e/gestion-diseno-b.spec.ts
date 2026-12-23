@@ -61,13 +61,12 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
 
     const filaMaria = page.getByTestId('cliente-fila').filter({ hasText: maria })
     await expect(filaMaria).toContainText('Debe $12.500')
-    await expect(filaMaria).toContainText('$50.000')
-    await expect(filaMaria.getByRole('link', { name: 'Enviar saldo' })).toHaveAttribute('href', /^https:\/\/wa\.me\/5491155551234/)
+    // Lienzo 00f4: la fila dice el teléfono (o «Pasó el límite») y lo que debe; el límite y el WhatsApp van en la cuenta.
+    await expect(filaMaria).toContainText('11 5555-1234')
     const filaRosa = page.getByTestId('cliente-fila').filter({ hasText: rosa })
-    await expect(filaRosa.locator('[data-tono="error"]')).toHaveText('Debe $15.000 · pasó el límite')
-    await expect(filaRosa.getByRole('link', { name: 'Enviar saldo' })).toHaveCount(0)
+    await expect(filaRosa.getByTestId('cliente-chip')).toHaveText('Debe $15.000')
+    await expect(filaRosa).toContainText('Pasó el límite de $10.000')
     const filaJuan = page.getByTestId('cliente-fila').filter({ hasText: juan })
-    await expect(filaJuan).toContainText('Sin tope')
     await expect(filaJuan).toContainText('✓ Al día')
 
     // Alta en modal; Esc cierra solo el modal.
@@ -88,20 +87,17 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
 
     // Con deuda: la lista de deudores con antigüedad; sin teléfono, botón deshabilitado.
     await page.getByTestId('filtro-clientes-deuda').click()
-    const deudorCarlos = page.getByTestId('deudor-fila').filter({ hasText: carlos })
-    await expect(deudorCarlos.getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
-    await expect(page.getByTestId('deudor-fila').filter({ hasText: maria }).getByRole('link', { name: 'Enviar WhatsApp' })).toBeVisible()
-    await page.getByTestId('filtro-mas-30-dias').click()
-    await expect(page.getByTestId('deudor-fila').filter({ hasText: SUF })).toHaveCount(0)
-    await page.getByTestId('filtro-mas-30-dias').click()
+    const deudorCarlos = page.getByTestId('deudor-fila-lista').filter({ hasText: carlos })
+    await expect(deudorCarlos).toBeVisible()
+    await expect(page.getByTestId('tabla-deudores')).toBeVisible()
     await page.getByLabel('Buscar clientes').fill(`Rosa Límite ${SUF}`)
-    await expect(page.getByTestId('deudor-fila')).toHaveCount(1)
+    await expect(page.getByTestId('deudor-fila-lista')).toHaveCount(1)
     await page.getByLabel('Buscar clientes').fill('')
 
-    // «Ver movimientos» abre la cuenta.
-    await deudorCarlos.click() // T-PC4-07: la fila abre la cuenta (sin botón «Ver movimientos»)
-    await expect(page.getByRole('heading', { name: carlos, level: 1 })).toBeVisible()
-    await expect(page.getByTestId('miga-gestion')).toHaveText(/^\s*Clientes\s*›\s*Movimientos de la cuenta\s*$/)
+    // La fila abre la cuenta en el panel de la derecha; sin teléfono no hay «Enviar el saldo».
+    await deudorCarlos.click()
+    await expect(page.getByTestId('cuenta-cliente').getByRole('heading', { name: carlos, level: 2 })).toBeVisible()
+    await expect(page.getByTestId('enviar-saldo')).toHaveCount(0)
   })
 
   // RF-21 RF-44 RF-71 RN-22 (lienzo ClienteFicha): tarjetas, saldo corrido del backend, cobro en efectivo, edición y baja.
@@ -114,7 +110,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await page.goto(`/${RUTA_GESTION.clientes}`)
     await page.getByTestId('cliente-fila').filter({ hasText: nombre }).click()
     await expect(page).toHaveURL(new RegExp(`#/clientes/${id}$`))
-    await expect(page.getByRole('heading', { name: nombre, level: 1 })).toBeVisible()
+    await expect(page.getByTestId('cuenta-cliente').getByRole('heading', { name: nombre, level: 2 })).toBeVisible()
     const tarjetas = page.getByTestId('tarjetas-cuenta')
     await expect(tarjetas).toContainText(/Debe\s*\$8\.000/)
     await expect(tarjetas).toContainText(/Límite de fiado\s*\$20\.000/)
@@ -122,20 +118,21 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
     await expect(movs.first()).toContainText('Saldo inicial')
-    await expect(movs.first()).toContainText(/\d{2}\/\d{2} \d{2}:\d{2}/)
-    await expect(page.getByRole('link', { name: 'Enviar saldo por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\//)
+    await expect(movs.first()).toContainText(/Hoy|\d{2}\/\d{2}/) // lienzo 00f4: la fecha va sin hora
+    await expect(page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\//)
 
     // Baja con deuda: el backend la rechaza y el modal queda abierto con el motivo.
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Editar' }).click()
+    await page.getByTestId('cliente-editar').click()
     const editar = page.getByRole('dialog', { name: 'Editar cliente' })
     await editar.getByRole('button', { name: 'Dar de baja' }).click()
+    await page.getByTestId('modal-baja-cliente-confirmar').click()
     await expect(editar.getByRole('alert')).toContainText(/saldo|deuda/i)
     await page.keyboard.press('Escape')
     await expect(editar).toHaveCount(0)
 
     // Cobro en efectivo: paga $5.000 con $10.000.
     await page.getByTestId('cobrar-cuenta').click()
-    const cobro = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+    const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
     await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$8.000')
     await cobro.getByLabel('Paga ahora').fill('5000')
     await cobro.getByLabel('Efectivo recibido').fill('10000')
@@ -169,14 +166,15 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('cobrar-cuenta')).toHaveCount(0)
 
     // Con saldo $0 la baja pasa; la cuenta avisa y la lista la muestra en «Dados de baja», donde se reactiva.
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Editar' }).click()
+    await page.getByTestId('cliente-editar').click()
     await editar.getByRole('button', { name: 'Dar de baja' }).click()
+    await page.getByTestId('modal-baja-cliente-confirmar').click()
     await expect(editar).toHaveCount(0)
     await expect(page.getByText('Este cliente está dado de baja.')).toBeVisible()
-    await page.getByTestId('miga-gestion').getByRole('link', { name: 'Clientes' }).click()
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(0)
     await page.getByTestId('filtro-clientes-bajas').click()
-    await page.getByTestId('cliente-fila').filter({ hasText: nombre }).getByRole('button', { name: 'Reactivar' }).click()
+    await page.getByTestId('cliente-fila').filter({ hasText: nombre }).click()
+    await page.getByTestId('cliente-reactivar').click()
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(0)
     await page.getByTestId('filtro-clientes-todos').click()
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(1)
@@ -218,13 +216,13 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await page.goto(`/${RUTA_GESTION.cliente(id)}`)
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(3)
-    await expect(movs.nth(0)).toContainText('12/12 13:41')
+    await expect(movs.nth(0)).toContainText('12/12')
     await expect(movs.nth(0)).toContainText('Compra · ticket 0081')
-    await expect(movs.nth(0).getByRole('cell')).toHaveText(['12/12 13:41', 'Compra · ticket 0081', '$4.200', '', '$12.500'])
-    await expect(movs.nth(1).getByRole('cell')).toHaveText(['10/12 18:05', 'Pago', '', '$5.000', '$8.300'])
+    await expect(movs.nth(0).getByRole('cell')).toHaveText(['12/12', 'Compra · ticket 0081', '$4.200', '', '$12.500'])
+    await expect(movs.nth(1).getByRole('cell')).toHaveText(['10/12', 'Pago', '', '$5.000', '$8.300'])
 
-    await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/#\/clientes$/)
+    // Lienzo 00f4: la cuenta es el panel de la derecha de la lista (no hay «volver»).
+    await expect(page.getByTestId('tabla-clientes')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
   })
 
@@ -244,7 +242,8 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('resumen-comprado')).toContainText('Comprado este mes')
     await expect(page.getByTestId('resumen-compras')).toContainText('Compras del mes')
     await expect(page.getByTestId('periodo-compras-este-mes')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByText(/Pagada|A pagar/)).toHaveCount(0)
+    // La columna «Pago» dice cómo quedó cada compra (RF-65, RF-43): las cargadas sin deuda, «✓ Pagada».
+    await expect(page.getByTestId('compra-pago').first()).toHaveText(/Pagada|Se debe|Vencida|—/)
 
     await page.getByTestId('periodo-compras-otro').click()
     await expect(page.getByLabel('Desde')).toBeVisible()
@@ -254,22 +253,17 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('compra-fila')).toHaveCount(0)
     await expect(page.getByTestId('compras-vacio')).toContainText('Ninguna compra coincide')
 
-    // Proveedores: subpantalla con miga; la ficha es una página (T-DIS-21); Esc vuelve a Compras.
-    await page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Proveedores' }).click()
-    await expect(page.getByTestId('miga-gestion')).toContainText(/Compras\s*›\s*Proveedores/)
+    // Proveedores (lienzo 00f4): pestaña de Compras, lista a la izquierda y ficha en el panel de la derecha.
+    await page.getByTestId('pestanas-compras-proveedores').click()
     const tarjeta = page.getByTestId('proveedor-fila').filter({ hasText: prov })
-    await expect(tarjeta).toContainText('Carlos · 3415559876')
-    await tarjeta.getByRole('link', { name: 'Editar' }).click()
+    await expect(tarjeta).toContainText('Carlos')
+    await tarjeta.click()
     await expect(page).toHaveURL(/#\/compras\/proveedores\/\d+$/)
-    await expect(page.getByTestId('miga-gestion')).toContainText(/Compras\s*›\s*Proveedores\s*›\s*Ficha/)
-    await expect(page.getByLabel('Nombre')).toHaveValue(prov)
+    const panel = page.getByTestId('ficha-proveedor')
+    await expect(panel.getByLabel('Nombre')).toHaveValue(prov)
     await expect(page.getByTestId('ultimas-compras')).toBeVisible()
-    await page.getByLabel('Días de visita (opcional)').fill('martes')
-    await page.getByRole('button', { name: 'Guardar' }).click()
-    await expect(page).toHaveURL(/#\/compras\/proveedores$/)
+    await panel.getByLabel('Días de visita').fill('martes')
+    await panel.getByTestId('proveedor-guardar').click()
     await expect(tarjeta).toContainText('martes')
-    await tarjeta.getByRole('link', { name: 'Editar' }).click()
-    await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/#\/compras$/)
   })
 })

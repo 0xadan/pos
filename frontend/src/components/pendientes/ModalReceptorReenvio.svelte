@@ -8,7 +8,10 @@
   import { opcionesCondicion, validarReceptorReenvio } from '../../lib/pendientes'
   import type { ReceptorCompleto } from '../../lib/pendientesApi'
   import { esTeclaVolver } from '../../lib/volver'
+  import Candado from '../configuracion/Candado.svelte'
+  import CondicionIva from '../cobro/CondicionIva.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
+  import Segmentado from '../marco/Segmentado.svelte'
 
   let {
     inicial,
@@ -62,39 +65,38 @@
   }
 
   // Campo de 56 (lienzo): `.campo-gestion` con el alto del boceto.
+  const OPCIONES_DOC = TIPOS_DOCUMENTO.map((t) => ({ id: String(t.tipo), nombre: t.nombre }))
   const CAMPO = 'campo-gestion h-[3.2941em]'
 </script>
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Reenviar a ARCA" onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-receptor-reenvio">
+<MarcoModal titulo="Corregir y volver a mandar" onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-receptor-reenvio">
   {#if resumen}<p class="m-0 text-[1.25em] font-bold tabular-nums">{resumen}</p>{/if}
   {#if editable}
-    <p class="m-0 text-[0.9375em] text-tinta-suave">Corregí los datos del cliente y reenviá.</p>
+    <p class="m-0 text-[0.9375em] text-tinta-suave">Corregí el documento del cliente y la mandamos de nuevo a ARCA.</p>
   {:else}
     <p class="m-0 text-[0.9375em] text-tinta-suave" data-testid="aviso-receptor-nc">En una nota de crédito el cliente es el mismo de la factura y no se cambia.</p>
   {/if}
   <form id={ID_FORM} class="flex flex-col gap-[0.875em]" onsubmit={seguir}>
-    <div class="grid grid-cols-[13.75em_minmax(0,1fr)] items-start gap-[0.75em]">
+    <div class="grid grid-cols-[11.5em_minmax(0,1fr)] items-start gap-[0.75em]">
       <div class="min-w-0">
-        <label class="etiqueta-campo" for="reenvio-doc-tipo">Tipo de documento</label>
-        <div class="relative">
-          <select id="reenvio-doc-tipo" class="{CAMPO} appearance-none pr-[2.4706em]" bind:value={docTipo} disabled={!editable}>
-            {#each TIPOS_DOCUMENTO as t (t.tipo)}
-              <option value={String(t.tipo)}>{t.nombre}</option>
-            {/each}
-          </select>
-          {@render chevron()}
-        </div>
+        <span class="etiqueta-campo">Documento</span>
+        <Segmentado opciones={OPCIONES_DOC} elegido={docTipo} onElegir={(t) => {
+          docTipo = t
+          error = ''
+        }} etiqueta="Tipo de documento" testid="reenvio-doc-tipo" deshabilitado={!editable} compacto />
       </div>
       <div class="min-w-0">
-        <label class="etiqueta-campo" for="reenvio-doc-nro">Número de documento</label>
+        <label class="etiqueta-campo" for="reenvio-doc-nro">Número</label>
         <input
           id="reenvio-doc-nro"
           bind:this={campo}
           bind:value={docNro}
           class="{CAMPO} tabular-nums"
+          aria-label="Número de documento"
           inputmode="numeric"
+          oninput={() => (error = '')}
           autocomplete="off"
           aria-invalid={error ? 'true' : undefined}
           disabled={!editable}
@@ -102,32 +104,15 @@
       </div>
     </div>
     <div>
-      <label class="etiqueta-campo" for="reenvio-condicion">Condición frente al IVA</label>
-      <div class="relative">
-        <select id="reenvio-condicion" class="{CAMPO} appearance-none pr-[2.4706em]" bind:value={condicion} disabled={!editable}>
-          {#each opcionesCondicion(Number(condicion)) as c (c.id)}
-            <option value={String(c.id)}>{c.descripcion}</option>
-          {/each}
-        </select>
-        {@render chevron()}
-      </div>
+      <span class="etiqueta-campo">¿Cómo factura él?</span>
+      <CondicionIva condiciones={opcionesCondicion(Number(condicion))} valor={condicion} onElegir={(c) => {
+          condicion = c
+          error = ''
+        }} deshabilitado={!editable} />
     </div>
     {#if error}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
   </form>
   {#snippet pie()}
-    <button type="submit" form={ID_FORM} class="boton-primario boton-18" data-testid="receptor-seguir">Reenviar · PIN</button>
+    <button type="submit" form={ID_FORM} class="boton-primario boton-18 inline-flex items-center gap-[0.5em]" aria-label="Reenviar · PIN" data-testid="receptor-seguir"><Candado />Reenviar</button>
   {/snippet}
 </MarcoModal>
-
-{#snippet chevron()}
-  <svg
-    class="pointer-events-none absolute top-1/2 right-[0.875em] size-[1.25em] -translate-y-1/2 text-tinta-2"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2.5"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
-  >
-{/snippet}

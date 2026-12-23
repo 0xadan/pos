@@ -7,6 +7,7 @@
   // la factura que corresponde, con la elección de factura cuando hay varias. El PIN del Dueño se pide en la
   // ventanita (stores/ventanaPin) y viaja en el mismo POST /api/ventas/{id}/devoluciones de siempre. «Anular venta»
   // abre esta misma ventana con todo al máximo: el pedido sale como devolución total.
+  import Candado from './configuracion/Candado.svelte'
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -446,7 +447,8 @@
       class="boton-primario"
       disabled={enviando || bloqueo !== null}
       onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => confirmar()}>{enviando ? 'Registrando…' : `Devolver ${formatearPantalla(monto)} · PIN`}</button
+      aria-label={enviando ? undefined : `Devolver ${formatearPantalla(monto)} · PIN`}
+      onclick={() => confirmar()}>{#if !enviando}<Candado />{/if}{enviando ? 'Registrando…' : `Devolver ${formatearPantalla(monto)}`}</button
     >
   {/snippet}
 </MarcoModal>

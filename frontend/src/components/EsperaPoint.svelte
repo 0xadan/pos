@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PagoParcialCobro } from '../lib/cobro'
   // Espera del pago con tarjeta en Mercado Pago Point (RF-53, RN-14, CP-22), dibujada como el cobro del
   // lienzo (T-DIS-05, tanda 5). Solo vista: los botones salen del estado del intento; «Elegir otro medio»
   // cierra la espera y vuelve al cobro.
@@ -15,6 +16,8 @@
   let {
     cobro,
     restoCentavos = 0,
+    totalCentavos = 0,
+    pagados = [],
     cuenta = null,
     cuentas = [],
     enviando,
@@ -25,6 +28,9 @@
     cobro: CobroQR
     /** Lo que falta cobrar después de este tramo (cobro mixto). */
     restoCentavos?: number
+    /** Total del ticket y pagos ya aprobados: la tarjeta del total de la franja verde. */
+    totalCentavos?: number
+    pagados?: readonly PagoParcialCobro[]
     cuenta?: CuentaCobro | null
     /** Las cuentas de cobro: la terminal del intento se ve marcada (chips bloqueados, como el lienzo). */
     cuentas?: CuentaCobro[]
@@ -64,7 +70,12 @@
   testid="esperando-point"
   bind:dialogo
   {enviando}
+  subtitulo="Tarjeta con Mercado Pago Point"
   monto={formatearPantalla(cobro.montoCentavos)}
+  montoCentavos={cobro.montoCentavos}
+  {totalCentavos}
+  {pagados}
+  {restoCentavos}
   idMonto="point-monto"
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
   estadoPie={pieEspera(botones)}

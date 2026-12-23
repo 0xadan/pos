@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -21,6 +22,19 @@ type proveedorEntrada struct {
 	CostoSinImpuestos *bool  `json:"costo_sin_impuestos"`
 	IVAPB             *int64 `json:"iva_pb"`
 	OtrosImpuestosPB  *int64 `json:"otros_impuestos_pb"`
+	// RF-66: pedido mínimo en centavos. Ausente = conservar (en el alta, sin mínimo); null = borrarlo.
+	PedidoMinimo pedidoMinimoEntrada `json:"pedido_minimo_centavos"`
+}
+
+// pedidoMinimoEntrada distingue «no vino» de «vino null»: UnmarshalJSON solo corre si la clave viene.
+type pedidoMinimoEntrada struct {
+	Vino  bool
+	Valor *int64
+}
+
+func (p *pedidoMinimoEntrada) UnmarshalJSON(b []byte) error {
+	p.Vino = true
+	return json.Unmarshal(b, &p.Valor)
 }
 
 var camposProveedor = map[string]bool{
@@ -28,7 +42,7 @@ var camposProveedor = map[string]bool{
 }
 
 // camposImpuestos son los opcionales de POST y PUT de proveedor (RF-92).
-var camposImpuestos = []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb"}
+var camposImpuestos = []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb", "pedido_minimo_centavos"}
 
 // datos arma los datos del proveedor; false con la respuesta ya escrita si
 // vino solo una parte de la preferencia de impuestos.
@@ -36,6 +50,13 @@ func (e proveedorEntrada) datos(w http.ResponseWriter) (dominio.DatosProveedor, 
 	d := dominio.DatosProveedor{
 		Nombre: e.Nombre, CUIT: e.CUIT, Telefono: e.Telefono, Contacto: e.Contacto,
 		DiasVisita: e.DiasVisita, Notas: e.Notas,
+	}
+	if e.PedidoMinimo.Vino {
+		d.TocaPedidoMinimo = true
+		if e.PedidoMinimo.Valor != nil {
+			v := dinero.Centavos(*e.PedidoMinimo.Valor)
+			d.PedidoMinimo = &v
+		}
 	}
 	if e.CostoSinImpuestos != nil || e.IVAPB != nil || e.OtrosImpuestosPB != nil {
 		if e.CostoSinImpuestos == nil || e.IVAPB == nil || e.OtrosImpuestosPB == nil {
@@ -60,6 +81,8 @@ type proveedorSalida struct {
 	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
 	DeletedAt  *string `json:"deleted_at"`
+	// PedidoMinimoCentavos es lo mínimo que acepta por pedido (RF-66); null = sin mínimo.
+	PedidoMinimoCentavos *int64 `json:"pedido_minimo_centavos"`
 
 	CostoSinImpuestos bool  `json:"costo_sin_impuestos"`
 	IVAPB             int64 `json:"iva_pb"`
@@ -75,7 +98,8 @@ func salidaProveedor(p dominio.Proveedor) proveedorSalida {
 		CostoSinImpuestos: pref.CostoSinImpuestos, IVAPB: int64(pref.IVAPB), OtrosImpuestosPB: int64(pref.OtrosPB),
 		ID: p.ID, Nombre: p.Nombre, CUIT: p.CUIT, Telefono: p.Telefono, Contacto: p.Contacto,
 		DiasVisita: p.DiasVisita, Notas: p.Notas, Activo: p.Activo,
-		CreatedAt: fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt), DeletedAt: fechaNula(p.DeletedAt),
+		PedidoMinimoCentavos: entero(p.PedidoMinimo),
+		CreatedAt:            fecha(p.CreatedAt), UpdatedAt: fecha(p.UpdatedAt), DeletedAt: fechaNula(p.DeletedAt),
 	}
 }
 
@@ -157,4 +181,58 @@ func (m *manejador) reactivarProveedor(w http.ResponseWriter, r *http.Request) {
 	if id, ok := idDe(w, r); ok {
 		m.sinCuerpo(w, r, m.svc.ReactivarProveedor(r.Context(), id))
 	}
+}
+
+type pedidoMinimoCuerpo struct {
+	PedidoMinimo *int64 `json:"pedido_minimo_centavos"`
+}
+
+var camposPedidoMinimo = map[string]bool{"pedido_minimo_centavos": true}
+
+// guardarPedidoMinimo es PUT /api/proveedores/{id}/pedido-minimo: 204; null lo borra (RF-66).
+func (m *manejador) guardarPedidoMinimo(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	var e pedidoMinimoCuerpo
+	if !leerCompleto(w, r, &e, camposPedidoMinimo) {
+		return
+	}
+	var minimo *dinero.Centavos
+	if e.PedidoMinimo != nil {
+		v := dinero.Centavos(*e.PedidoMinimo)
+		minimo = &v
+	}
+	_, err := m.svc.GuardarPedidoMinimoProveedor(r.Context(), id, minimo)
+	m.sinCuerpo(w, r, err)
+}
+
+type productoDeProveedorSalida struct {
+	ID             int64  `json:"id"`
+	Nombre         string `json:"nombre"`
+	CadaDias       *int   `json:"cada_dias"`
+	UltimaCompra   string `json:"ultima_compra"`
+	CostoCentavos  int64  `json:"costo_centavos"`
+	StockMilesimas *int64 `json:"stock_milesimas"`
+	PorTerminar    bool   `json:"por_terminar"`
+}
+
+// productosDelProveedor es GET /api/proveedores/{id}/productos: lo que se le compra, de las compras (RF-66).
+func (m *manejador) productosDelProveedor(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	ps, err := m.svc.ProductosDeProveedor(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]productoDeProveedorSalida, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, productoDeProveedorSalida{ID: p.ID, Nombre: p.Nombre, CadaDias: p.CadaDias,
+			UltimaCompra: p.UltimaCompra, CostoCentavos: int64(p.Costo), StockMilesimas: entero(p.Stock), PorTerminar: p.PorTerminar})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"productos": out})
 }

@@ -19,7 +19,7 @@ const productosApi = { precioSugerido: async () => ({ precioCentavos: 0, margenP
 const gruposApi = {} as never
 const TIPOS = [
   { id: 'NORMAL', nombre: 'Por unidad' },
-  { id: 'PESABLE', nombre: 'Pesable (por kg)' },
+  { id: 'PESABLE', nombre: 'Pesable (kg)' },
   { id: 'PRECIO_LIBRE', nombre: 'Precio libre' },
 ] as const
 

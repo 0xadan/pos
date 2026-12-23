@@ -8,8 +8,11 @@
   import { crearAudioWeb } from '../../../lib/audio'
   import { formatearPantalla } from '../../../lib/dinero'
   import { hrefGestion } from '../../../lib/gestion'
+  import type { ClienteProductos } from '../../../lib/productosApi'
+  import { llegoPedido } from '../llegoPedido'
   import type { Pedido, TipoReposicion } from '../../../lib/reposicionApi'
   import { fechaFila, textoCantidad, textoPack } from '../../../lib/reposicionVista'
+  import ComprasTabs from '../ComprasTabs.svelte'
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
   import Insignia from '../../gestion/Insignia.svelte'
@@ -25,10 +28,11 @@
     /** Aviso ámbar cuando se llegó acá por un 409 («Ese pedido ya fue enviado.»). */
     aviso?: string | null
     agendaApi: ClienteAgenda
+    productosApi: Pick<ClienteProductos, 'ver'>
     /** Recarga el pedido (tras cerrarlo o ante un 409) y deja el aviso ámbar; null = sin aviso. */
     alRecargar: (p: Pedido | null, aviso: string | null) => void
   }
-  let { pedido, aviso = null, agendaApi, alRecargar }: Props = $props()
+  let { pedido, aviso = null, agendaApi, productosApi, alRecargar }: Props = $props()
   let avisoCerrado = $state(false)
   let comparacion = $state<Comparacion | null>(null)
   let falloComparacion = $state<string | null>(null)
@@ -61,10 +65,29 @@
     }
   }
 
+  // Un aviso nuevo (otro texto) se muestra aunque se haya cerrado el anterior.
+  $effect(() => {
+    void aviso
+    avisoCerrado = false
+  })
+
   $effect(() => {
     void pedido
     void cargarComparacion()
   })
+
+  async function llego(): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    errorAccion = null
+    try {
+      await llegoPedido(pedido, productosApi)
+    } catch (e) {
+      errorAccion = mensajeError(e)
+    } finally {
+      ocupado = false
+    }
+  }
 
   async function cerrar(): Promise<void> {
     if (ocupado || modal === null) return
@@ -121,12 +144,8 @@
   })
 </script>
 
-<CabeceraGestion
-  titulo="Pedido a {pedido.proveedorNombre}"
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }, { texto: 'Pedidos' }]}
->
+<CabeceraGestion titulo="Pedido a {pedido.proveedorNombre}">
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion', 'pedidos')}>Volver a Pedidos</a>
     <button type="button" class="boton-gestion" data-testid="pedido-copiar" onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar texto'}</button>
     {#if pedido.estado !== 'ENVIADO'}
       <!-- Recibido y anulado: solo se copia el texto. -->
@@ -135,8 +154,13 @@
     {:else}
       <button type="button" class="boton-gestion" disabled>Sin teléfono</button>
     {/if}
+    {#if pedido.estado === 'ENVIADO'}
+      <button type="button" class="boton-gestion-primario" disabled={ocupado} data-testid="pedido-llego" onclick={() => void llego()}>Llegó: cargar compra</button>
+    {/if}
   {/snippet}
 </CabeceraGestion>
+
+<ComprasTabs activa="reposicion" />
 
 {#key aviso}
   {#if aviso && !avisoCerrado}<AvisoGestion tono="aviso" texto={aviso} testid="pedido-aviso-enviado" onCerrar={() => (avisoCerrado = true)} />{/if}
@@ -164,9 +188,16 @@
   <span class="flex-1"></span>
   {#if pedido.estado === 'ENVIADO'}
     <button type="button" class="boton-fila-peligro" disabled={conCompras || ocupado} data-testid="pedido-anular" onclick={() => (modal = 'anular')}>Anular pedido</button>
-    <button type="button" class="boton-fila" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Recibido</button>
+    <button type="button" class="boton-fila" disabled={ocupado} data-testid="pedido-recibido" onclick={() => (modal = 'recibir')}>Marcar recibido</button>
   {/if}
 </div>
+
+{#if pedido.estado === 'ENVIADO' && (conCompras || !pedido.urlWhatsapp)}
+  <div class="-mt-[0.5em] flex shrink-0 flex-col gap-[0.125em] text-[0.9375em] text-tinta-2" data-testid="pedido-motivos-apagados">
+    {#if conCompras}<span data-testid="pedido-motivo-anular">No se puede anular: ya tiene compras cargadas.</span>{/if}
+    {#if !pedido.urlWhatsapp}<span data-testid="pedido-motivo-sin-telefono">El proveedor no tiene un teléfono válido: copiá el texto para mandárselo.</span>{/if}
+  </div>
+{/if}
 
 <div class="flex min-h-0 flex-1 gap-[1em]">
   {#if verComparacion && comparacion}

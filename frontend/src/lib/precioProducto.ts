@@ -58,8 +58,11 @@ export type EstadoPrecio =
   | { fase: 'error'; mensaje: string; costoFinalCentavos: number | null }
 
 export interface CalculoPrecio {
-  /** Pide el cálculo con espera corta; reemplaza al pedido anterior. */
-  programar(entrada: EntradaPrecio): void
+  /**
+   * Pide el cálculo con espera corta; reemplaza al pedido anterior. Con `soloCosto` calcula únicamente el costo final y
+   * nunca pide ni escribe el precio (guardar con el precio escrito a mano, RF-40).
+   */
+  programar(entrada: EntradaPrecio, opciones?: { soloCosto?: boolean }): void
   /** El Dueño escribió el precio a mano: el cálculo en curso o pendiente no lo pisa (sí deja el costo final). */
   precioAMano(): void
   /** Dispara ya lo pendiente y espera a que termine; devuelve el estado final. */
@@ -152,10 +155,10 @@ export function crearCalculoPrecio(
   }
 
   return {
-    programar(entrada) {
+    programar(entrada, opciones) {
       clearTimeout(temporizador)
       pendiente = entrada
-      sinPrecio = false
+      sinPrecio = opciones?.soloCosto === true
       temporizador = setTimeout(disparar, esperaMs)
     },
     precioAMano() {

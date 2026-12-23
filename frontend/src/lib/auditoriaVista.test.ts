@@ -102,7 +102,7 @@ describe('rotuloClave', () => {
     expect(rotuloClave('devolucion_id')).toBe('Devolución')
     expect(rotuloClave('venta_id')).toBe('Venta')
     expect(rotuloClave('monto_centavos')).toBe('Monto')
-    expect(rotuloClave('sin_nota_credito')).toBe('Sin nota de crédito')
+    expect(rotuloClave('sin_nota_credito')).toBe('Factura sin anular')
     expect(rotuloClave('motivo')).toBe('Motivo')
     expect(rotuloClave('precio_anterior')).toBe('Precio anterior')
   })
@@ -120,14 +120,15 @@ describe('itemsDetalle (regla única)', () => {
       motivo: 'Vencido',
       tramos: [{ medio: 'EFECTIVO', monto_centavos: 120000, sin_nota_credito: true }],
     })
+    // Lienzo 64be (GestControlAuditoria): la devolución se lee en claro, con «Cómo se devolvió la plata».
     expect(r.map((x) => [x.rotulo, x.lineas])).toEqual([
-      ['Devolución', ['312']],
-      ['Venta', ['845']],
-      ['Tipo', ['VENTA']],
-      ['Total', ['No']],
+      ['Devolución n.º', ['312']],
+      ['De la venta n.º', ['845']],
+      ['Qué se devolvió', ['Una parte']],
+      ['Factura', ['No se anuló']],
       ['Monto', ['$1.200']],
       ['Motivo', ['Vencido']],
-      ['Tramos', ['Medio: EFECTIVO · Monto: $1.200 · Sin nota de crédito: Sí']],
+      ['Cómo se devolvió la plata', ['$1.200 en efectivo']],
     ])
     expect(r.map((x) => x.ancho)).toEqual([false, false, false, false, false, false, true])
   })

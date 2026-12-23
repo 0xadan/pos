@@ -39,7 +39,7 @@
   tabindex={onElegir ? 0 : undefined}
   data-testid={testid}
   {...datos}
-  class="grid {columnas} {ajustada ? 'min-h-[4.0625em] gap-[0.75em] pl-[0.5em] pr-[1.125em]' : alta ? 'min-h-[3.9375em] gap-[1em] px-[1.125em]' : compacta ? 'min-h-[3.3125em] gap-[0.75em] px-[0.875em]' : 'min-h-[3.5625em] gap-[1em] px-[1.125em]'} items-center border-b border-superficie-2 text-[1em] transition-colors duration-[120ms] {elegida
+  class="g-fila grid {columnas} {ajustada ? 'min-h-[4.0625em] gap-[0.75em] pl-[0.5em] pr-[1.125em]' : alta ? 'min-h-[3.9375em] gap-[1em] px-[1.125em]' : compacta ? 'min-h-[3.3125em] gap-[0.75em] px-[0.875em]' : 'min-h-[3.5625em] gap-[1em] px-[1.125em]'} items-center border-b border-superficie-2 text-[1em] transition-colors duration-[120ms] {elegida
     ? ajustada
       ? 'bg-seleccion'
       : 'bg-seleccion shadow-[inset_0.25em_0_0_var(--color-foco)]'

@@ -55,6 +55,7 @@ type modeloSalida struct {
 	Predeterminado    bool     `json:"predeterminado"`
 	Marcas            []string `json:"marcas"`
 	TieneCodigoBarras bool     `json:"tiene_codigo_barras"`
+	Fabrica           string   `json:"fabrica,omitempty"`
 }
 
 type modeloConSVG struct {
@@ -67,7 +68,7 @@ func salidaModelo(m dominio.ModeloEtiqueta) modeloSalida {
 	if marcas == nil {
 		marcas = []string{}
 	}
-	return modeloSalida{m.ID, m.Nombre, m.Clasica, m.AltoPx, m.ParaPesables, m.Predeterminado, marcas, m.TieneCodigoBarras}
+	return modeloSalida{m.ID, m.Nombre, m.Clasica, m.AltoPx, m.ParaPesables, m.Predeterminado, marcas, m.TieneCodigoBarras, m.Fabrica}
 }
 
 func listaNoNula(v []string) []string {
@@ -87,7 +88,17 @@ func (m *manejador) listarModelos(w http.ResponseWriter, r *http.Request) {
 	for _, x := range ls {
 		out = append(out, salidaModelo(x))
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"modelos": out})
+	el, err := m.svc.ModelosEtiquetaEliminados(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	eliminados := make([]modeloSalida, 0, len(el))
+	for _, x := range el {
+		eliminados = append(eliminados, salidaModelo(x))
+	}
+	// eliminados: los del sistema que el Dueño sacó y puede volver a poner (ADR 0082).
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"modelos": out, "eliminados": eliminados})
 }
 
 func (m *manejador) verModelo(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +182,20 @@ func (m *manejador) bajaModelo(w http.ResponseWriter, r *http.Request) {
 		servidor.ResponderError(w, http.StatusConflict, e.Codigo, e.Mensaje)
 		return
 	}
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaModelo(x))
+}
+
+// restaurarModelo vuelve a poner un modelo del sistema eliminado (ADR 0082).
+func (m *manejador) restaurarModelo(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	x, err := m.svc.RestaurarModelo(r.Context(), id)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

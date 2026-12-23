@@ -94,6 +94,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"costo_sin_impuestos", "INTEGER", 1, 0}, // migración 0058_proveedor_impuestos (RF-92)
 			{"iva_pb", "INTEGER", 1, 0},
 			{"otros_impuestos_pb", "INTEGER", 1, 0},
+			{"pedido_minimo_centavos", "INTEGER", 0, 0}, // migración 0062_compra_pago_pedido_minimo (RF-66)
 			{"notas", "TEXT", 0, 0},
 			{"activo", "INTEGER", 1, 0},
 		}, fechas...), true},
@@ -121,6 +122,8 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"contenido_milesimas", "INTEGER", 0, 0}, // migración 0055_carteles_contenido_neto (RF-16)
 			{"unidad_contenido", "TEXT", 0, 0},       // migración 0055_carteles_contenido_neto (RF-16)
 			{"grupo_precio_id", "INTEGER", 0, 0},     // migración 0061_grupo_precio (RF-93)
+			{"costo_neto_centavos", "INTEGER", 0, 0}, // migración 0063_impuestos_compra (RF-92)
+			{"costo_impuestos_ids", "TEXT", 0, 0},
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{

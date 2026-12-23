@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Grupo «De etiqueta» de «Mis modelos» (T-DIS-18, propuesta 0061, RF-15, T-PC6-21 tanda 4; boceto 05): tarjetas con la
-  // miniatura, el nombre, «Probar» y «Dar de baja» (no la clásica) y «+ Subir un modelo». Abre los modales de subir, probar y
-  // dar de baja (con su confirmación). Solo el Dueño. Mientras uno está abierto, el lector se ignora (RN-15, modales).
+  // Grupo «De etiqueta» de «Modelos» (T-DIS-18, propuestas 0061 y 0068, RF-15, T-PC6-21 tanda 4): tarjetas con la miniatura, el
+  // nombre, «Usar siempre», «Probar» y el tacho (no en la clásica), y «+ Subir un modelo». Los del sistema eliminados quedan
+  // abajo, con «Volver a poner» (ADR 0082). Solo el Dueño. Mientras uno está abierto, el lector se ignora (RN-15, modales).
   import { onMount } from 'svelte'
-  import { muestraDe } from '../../lib/etiquetaModeloMuestra'
-  import type { ClienteModelosEtiqueta, ModeloConSvg, ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
+  import { ErrorApi } from '../../lib/api'
+  import { descripcionModelo, muestraDe } from '../../lib/etiquetaModeloMuestra'
+  import { soloPesables, type ClienteModelosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
   import { crearClienteProductos } from '../../lib/productosApi'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { api } from '../../stores/sesion.svelte'
-  import EliminarModeloEtiqueta from '../productos/EliminarModeloEtiqueta.svelte'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
+  import ModelosEliminados from './ModelosEliminados.svelte'
+  import TarjetaModeloGrande from './TarjetaModeloGrande.svelte'
   import ProbarModeloEtiqueta from '../productos/ProbarModeloEtiqueta.svelte'
   import SubirModeloEtiqueta from '../productos/SubirModeloEtiqueta.svelte'
   import VistaEtiquetaModelo from '../productos/VistaEtiquetaModelo.svelte'
@@ -23,18 +26,21 @@
 
   type Sub = { tipo: 'subir' } | { tipo: 'probar'; modelo: ModeloEtiqueta } | { tipo: 'eliminar'; modelo: ModeloEtiqueta }
   let modelos = $state<ModeloConSvg[]>([])
+  let eliminados = $state<ModeloEtiqueta[]>([])
+  let ocupado = $state(false)
   let cargando = $state(true)
   let error = $state(false)
   let sub = $state<Sub | null>(null)
   let aviso = $state<{ tono: 'ok' | 'aviso'; titulo: string; resto: string } | null>(null)
 
-  const subidos = $derived(modelos.filter((m) => !m.clasica).length)
+  const subidos = $derived(modelos.filter((m) => !m.clasica && m.fabrica === undefined).length)
 
   async function cargar(): Promise<void> {
     cargando = true
     error = false
     try {
-      const lista = await modelosApi.listar()
+      const [lista, sacados] = await Promise.all([modelosApi.listar(), modelosApi.eliminados()])
+      eliminados = sacados
       // El SVG de cada uno para la miniatura; si uno no se puede leer, se muestra sin dibujo.
       modelos = await Promise.all(
         lista.map((m) => (m.clasica ? Promise.resolve({ ...m, svg: null }) : modelosApi.ver(m.id).catch(() => ({ ...m, svg: null })))),
@@ -84,7 +90,55 @@
   }
 
   function textoSub(m: ModeloEtiqueta): string {
-    return m.para_pesables ? 'Sirve para fiambres' : 'No sirve para fiambres'
+    return soloPesables(m) ? 'Solo para pesables (por kilo)' : m.para_pesables ? 'También para pesables (por kilo)' : ''
+  }
+
+  function falla(e: unknown, si: string): void {
+    aviso = { tono: 'aviso', titulo: e instanceof ErrorApi ? e.message : si, resto: '' }
+  }
+
+  async function eliminar(m: ModeloEtiqueta): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    try {
+      await modelosApi.baja(m.id)
+      aviso = { tono: 'ok', titulo: `Se eliminó «${m.nombre}».`, resto: m.fabrica !== undefined ? 'Quedó abajo, en «Eliminados».' : '' }
+      await cargar()
+    } catch (e) {
+      falla(e, 'No se pudo eliminar el modelo.')
+    } finally {
+      cerrarSub()
+      ocupado = false
+    }
+  }
+
+  async function restaurar(id: number): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    try {
+      const m = await modelosApi.restaurar(id)
+      aviso = { tono: 'ok', titulo: `Volvió «${m.nombre}».`, resto: '' }
+      await cargar()
+    } catch (e) {
+      falla(e, 'No se pudo volver a poner el modelo.')
+    } finally {
+      ocupado = false
+    }
+  }
+
+  let fijando = $state(false)
+  async function usarSiempre(m: ModeloEtiqueta): Promise<void> {
+    if (fijando) return
+    fijando = true
+    try {
+      await modelosApi.predeterminado(m.id)
+      modelos = modelos.map((x) => ({ ...x, predeterminado: x.id === m.id }))
+      aviso = { tono: 'ok', titulo: `Desde ahora se usa «${m.nombre}».`, resto: '' }
+    } catch (e) {
+      aviso = { tono: 'aviso', titulo: e instanceof ErrorApi ? e.message : 'No se pudo cambiar el modelo.', resto: '' }
+    } finally {
+      fijando = false
+    }
   }
 
   function subir(): void {
@@ -131,32 +185,22 @@
   {:else}
     <div class="grid grid-cols-4 gap-[1em]" data-testid="lista-modelos">
       {#each modelos as m (m.id)}
-        <div
-          class="flex flex-col overflow-hidden rounded-[1em] bg-superficie {m.predeterminado ? 'border-2 border-foco' : 'border border-borde'}"
-          data-testid="modelo-tarjeta"
-          data-modelo={m.nombre}
+        <TarjetaModeloGrande
+          nombre={m.nombre}
+          siempre={m.predeterminado ? 'La que se usa siempre' : null}
+          descripcion={descripcionModelo(m)}
+          nota={textoSub(m)}
+          verboProbar={m.clasica ? 'Ver' : 'Probar'}
+          deshabilitado={fijando || ocupado}
+          testid="modelo"
+          onUsarSiempre={m.predeterminado ? undefined : () => void usarSiempre(m)}
+          onProbar={() => (sub = { tipo: 'probar', modelo: m })}
+          onEliminar={m.clasica ? undefined : () => (sub = { tipo: 'eliminar', modelo: m })}
         >
-          <div class="relative flex h-[9em] flex-none items-center justify-center overflow-hidden bg-superficie-2 px-[0.5em]">
-            {#if m.predeterminado}
-              <span class="absolute top-[0.5em] left-[0.5em] rounded-full bg-foco px-[0.625em] py-[0.125em] text-[0.8125em] font-bold text-white" data-testid="modelo-predeterminado">✓ La que se usa siempre</span>
-            {/if}
-            <div class="flex max-h-full w-full justify-center text-[0.8em]">
-              <VistaEtiquetaModelo svg={m.svg} alto={m.alto_px} datos={muestraDe(m)} alt={`Modelo ${m.nombre}`} testid="modelo-miniatura" />
-            </div>
+          <div class="flex max-h-full w-full justify-center text-[0.8em]">
+            <VistaEtiquetaModelo svg={m.svg} alto={m.alto_px} datos={muestraDe(m)} alt={`Modelo ${m.nombre}`} testid="modelo-miniatura" />
           </div>
-          <div class="flex flex-col gap-[0.5em] px-[0.875em] py-[0.75em]">
-            <div class="min-w-0">
-              <b class="block truncate text-[1.0625em]">{m.nombre}</b>
-              <div class="truncate text-[0.8125em] text-tinta-2">{textoSub(m)}</div>
-            </div>
-            <div class="flex gap-[0.5em]">
-              <button type="button" class="boton-secundario flex-1 font-semibold" data-testid="modelo-probar" onclick={() => (sub = { tipo: 'probar', modelo: m })}>Probar</button>
-              {#if !m.clasica}
-                <button type="button" class="boton-peligro-claro flex-1 font-semibold" data-testid="modelo-eliminar" onclick={() => (sub = { tipo: 'eliminar', modelo: m })}>Dar de baja</button>
-              {/if}
-            </div>
-          </div>
-        </div>
+        </TarjetaModeloGrande>
       {/each}
       <button
         type="button"
@@ -167,6 +211,7 @@
         <span class="block text-[1.9em] leading-none font-normal" aria-hidden="true">+</span>Subir un modelo
       </button>
     </div>
+    <ModelosEliminados modelos={eliminados.map((m) => ({ clave: String(m.id), nombre: m.nombre }))} deshabilitado={ocupado} testid="modelos-etiqueta-eliminados" onRestaurar={(c) => void restaurar(Number(c))} />
   {/if}
 </section>
 
@@ -194,15 +239,15 @@
   />
 {:else if sub?.tipo === 'eliminar'}
   {@const objetivo = sub.modelo}
-  <EliminarModeloEtiqueta
-    modelo={objetivo}
-    svg={modelos.find((x) => x.id === objetivo.id)?.svg ?? null}
-    {modelosApi}
-    onVolver={cerrarSub}
-    onEliminado={(m) => {
-      cerrarSub()
-      aviso = { tono: 'ok', titulo: `Se eliminó «${m.nombre}».`, resto: '' }
-      void cargar()
-    }}
+  <ModalConfirmarSimple
+    titulo={`¿Eliminar «${objetivo.nombre}»?`}
+    texto={objetivo.fabrica !== undefined ? 'Deja de aparecer entre los modelos. Lo podés volver a poner cuando quieras.' : 'Se elimina para siempre. Para usarlo de nuevo hay que volver a subir el archivo.'}
+    detalle={objetivo.predeterminado ? 'Es el que se usa siempre: vuelve a usarse la etiqueta clásica.' : 'Las etiquetas que ya salieron no cambian.'}
+    verbo="Eliminar modelo"
+    peligro
+    {ocupado}
+    testid="modal-eliminar-modelo"
+    alCerrar={cerrarSub}
+    alConfirmar={() => void eliminar(objetivo)}
   />
 {/if}

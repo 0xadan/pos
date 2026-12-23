@@ -101,6 +101,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/proveedores/{id}", m.verProveedor)
 		mux.HandleFunc("PUT /api/proveedores/{id}", m.modificarProveedor)
 		mux.HandleFunc("PUT /api/proveedores/{id}/impuestos", m.guardarImpuestosProveedor)
+		mux.HandleFunc("PUT /api/proveedores/{id}/pedido-minimo", m.guardarPedidoMinimo)
 		mux.HandleFunc("POST /api/proveedores/{id}/baja", m.bajaProveedor)
 		mux.HandleFunc("POST /api/proveedores/{id}/reactivar", m.reactivarProveedor)
 
@@ -109,6 +110,10 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/compras", m.registrarCompra)
 		mux.HandleFunc("POST /api/compras/revisar-costos", m.revisarCostos)
 		mux.HandleFunc("GET /api/compras/{id}", m.verCompra)
+		mux.HandleFunc("POST /api/compras/{id}/aplicar-precios", m.aplicarPrecios)
+		mux.HandleFunc("POST /api/compras/{id}/anular", m.anularCompra)
+		mux.HandleFunc("POST /api/reposicion/asignar-proveedor", m.asignarProveedor)
+		mux.HandleFunc("GET /api/proveedores/{id}/productos", m.productosDelProveedor)
 		// T-PC6-01: comparación de listas de corredores (RF-17).
 		mux.HandleFunc("GET /api/compras/listas/comparar", m.compararListas)
 
@@ -138,6 +143,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/etiquetas/modelos/prueba", m.pruebaSVG)
 		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/predeterminado", m.predeterminarModelo)
 		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/baja", m.bajaModelo)
+		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/restaurar", m.restaurarModelo)
 		mux.HandleFunc("POST /api/etiquetas/modelos/{id}/prueba", m.pruebaModelo)
 		mux.HandleFunc("GET /api/etiquetas/datos", m.datosEtiquetas)
 		mux.HandleFunc("POST /api/etiquetas/imprimir-modelo", m.imprimirConModelo)
@@ -148,6 +154,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/carteles/modelos/validar", m.validarModeloCartel)
 		mux.HandleFunc("POST /api/carteles/modelos", m.subirModeloCartel)
 		mux.HandleFunc("POST /api/carteles/modelos/prueba", m.pruebaCartelSVG)
+		mux.HandleFunc("POST /api/carteles/modelos-fijos/prueba", m.pruebaCartelFijo)
 		mux.HandleFunc("POST /api/carteles/modelos/{id}/baja", m.bajaModeloCartel)
 		mux.HandleFunc("POST /api/carteles/modelos/{id}/prueba", m.pruebaModeloCartel)
 

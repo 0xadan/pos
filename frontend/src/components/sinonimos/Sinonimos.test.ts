@@ -27,21 +27,21 @@ describe('Sinonimos', () => {
     expect(h).toContain('href="#/productos"')
   })
 
-  it('fila de palabra: sentido ↔, equivalente, «✓ Activo» y «Desactivar»', () => {
+  it('fila de palabra: sentido ↔, equivalente, el switch «Usarlo» prendido', () => {
     const h = html([S({})])
     expect(h).toContain('data-testid="sinonimo-cloro"')
     expect(h).toContain('↔')
     expect(h).toContain('en los dos sentidos')
     expect(h).toContain('lavandina')
-    expect(h).toContain('✓ Activo')
-    expect(h).toMatch(/data-testid="sinonimo-alternar-cloro"[^>]*>Desactivar</)
+    expect(h).toContain('Usarlo')
+    expect(h).toMatch(/role="switch"[^>]*checked|checked[^>]*role="switch"/)
   })
 
-  it('un solo sentido va con → y la inactiva con «Inactivo», «Activar» y tinta-2', () => {
+  it('un solo sentido va con → y la inactiva con el switch apagado y tinta-2', () => {
     const h = html([S({ termino: 'birra', equivalente: 'cerveza', ambosSentidos: false, activo: false })])
     expect(h).toContain('en un solo sentido')
     expect(h).toContain('Inactivo')
-    expect(h).toMatch(/data-testid="sinonimo-alternar-birra"[^>]*>Activar</)
+    expect(h).toMatch(/data-testid="sinonimo-alternar-birra"/)
     expect(h).toMatch(/data-testid="sinonimo-birra"[^>]*>/)
     expect(h).toContain('text-tinta-2')
   })

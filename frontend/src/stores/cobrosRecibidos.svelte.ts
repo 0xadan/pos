@@ -18,12 +18,23 @@ import { api } from './sesion.svelte'
 
 const RESALTE_MS = 15_000
 const LIMITE_LISTADO = 200
+// «Facturar» solo deja el pedido: el worker fiscal cambia el cobro un instante después. Se relee hasta verlo.
+const PEDIDA_CADA_MS = 1_500
+const PEDIDA_TOPE_MS = 30_000
+// Tope del backend (GET /api/cobros-recibidos?limite=): no hay pedido por id.
+const LIMITE_AMPLIADO = 500
 
 export interface EstadoCobrosRecibidosDatos {
   cobros: CobroRecibido[]
   cuentas: EstadoCuentaCobros[]
   resaltados: number[]
+  /** Cobros con la factura recién pedida, hasta que el worker los toma (sin botones mientras tanto). */
+  pedidas: number[]
   cargando: boolean
+  /** Ya hubo una lectura buena (distingue «todavía no cargó» de «no hay»). */
+  cargado: boolean
+  /** La lista se pidió con el tope más alto del backend. */
+  ampliado: boolean
   actualizando: boolean
   error: string | null
   modalCobroAbierto: boolean
@@ -44,7 +55,10 @@ export function crearEstadoCobrosRecibidos(
     cobros: [],
     cuentas: [],
     resaltados: [],
+    pedidas: [],
     cargando: false,
+    cargado: false,
+    ampliado: false,
     actualizando: false,
     error: null,
     modalCobroAbierto: false,
@@ -53,6 +67,37 @@ export function crearEstadoCobrosRecibidos(
   let lectura = 0
   let versionWS = 0
   let timerResalte: ReturnType<typeof setTimeout> | null = null
+
+  let timerPedidas: ReturnType<typeof setInterval> | null = null
+  let pedidaEn: { id: number; desde: number }[] = []
+
+  function frenarPedidas(): void {
+    if (timerPedidas !== null) clearInterval(timerPedidas)
+    timerPedidas = null
+    pedidaEn = []
+    estado.pedidas = []
+  }
+
+  /** Suelta las que ya cambiaron de estado y las que pasaron el tope (el worker puede omitir el pedido: vuelve el botón). */
+  function revisarPedidas(): void {
+    pedidaEn = pedidaEn.filter(({ id, desde }) => {
+      const c = estado.cobros.find((x) => x.id === id)
+      const espera = c !== undefined && (c.estado === 'Recibido' || c.estado === 'ARevisar')
+      return espera && Date.now() - desde < PEDIDA_TOPE_MS
+    })
+    if (pedidaEn.length === 0) frenarPedidas()
+    else estado.pedidas = pedidaEn.map((p) => p.id)
+  }
+
+  /** Tras «Facturar»: marca el cobro y relee la lista hasta que el worker lo toma. */
+  function seguirFactura(id: number): void {
+    pedidaEn = [...pedidaEn.filter((p) => p.id !== id), { id, desde: Date.now() }]
+    estado.pedidas = pedidaEn.map((p) => p.id)
+    timerPedidas ??= setInterval(() => {
+      if (estado.cargando) return
+      void cargar().then(revisarPedidas)
+    }, PEDIDA_CADA_MS)
+  }
 
   function limpiarTimer(): void {
     if (timerResalte !== null) {
@@ -77,7 +122,7 @@ export function crearEstadoCobrosRecibidos(
     const wsAntes = versionWS
     estado.cargando = true
     try {
-      const res = await cliente.listar({ limite: LIMITE_LISTADO })
+      const res = await cliente.listar({ limite: estado.ampliado ? LIMITE_AMPLIADO : LIMITE_LISTADO })
       if (mia !== lectura) return
       estado.cobros =
         wsAntes === versionWS
@@ -94,12 +139,20 @@ export function crearEstadoCobrosRecibidos(
         })
       }
       estado.error = null
+      estado.cargado = true
     } catch (e) {
       if (mia !== lectura) return
       estado.error = mensajeError(e)
     } finally {
       if (mia === lectura) estado.cargando = false
     }
+  }
+
+  /** Vuelve a pedir la lista con el tope más alto (para hallar un cobro viejo pedido por la ruta). */
+  async function ampliar(): Promise<void> {
+    if (estado.ampliado) return
+    estado.ampliado = true
+    await cargar()
   }
 
   async function actualizar(): Promise<void> {
@@ -174,10 +227,13 @@ export function crearEstadoCobrosRecibidos(
     lectura++
     versionWS++
     limpiarTimer()
+    frenarPedidas()
     estado.cobros = []
     estado.cuentas = []
     estado.resaltados = []
     estado.cargando = false
+    estado.cargado = false
+    estado.ampliado = false
     estado.actualizando = false
     estado.error = null
     estado.modalCobroAbierto = false
@@ -188,7 +244,9 @@ export function crearEstadoCobrosRecibidos(
       return estado
     },
     cargar,
+    ampliar,
     actualizar,
+    seguirFactura,
     alMensajeWS,
     fijarModalCobroAbierto,
     limpiar,

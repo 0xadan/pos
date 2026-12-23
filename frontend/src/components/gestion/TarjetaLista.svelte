@@ -37,7 +37,7 @@
 </script>
 
 <div
-  class="flex items-center gap-[1em] rounded-[0.75em] border border-borde px-[1.125em] py-[1em] leading-[normal] {enModal ? 'bg-suave' : 'bg-superficie'}"
+  class="g-tarjeta-lista flex items-center gap-[1em] rounded-[0.75em] border border-borde px-[1.125em] py-[1em] leading-[normal] {enModal ? 'bg-suave' : 'bg-superficie'}"
   data-testid={testid}
   data-estado={estado}
 >

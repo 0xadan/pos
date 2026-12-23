@@ -49,6 +49,7 @@ import {
   limpiarTicketSiExiste,
   tituloCaja,
   ventanaPin,
+  TITULO_COBRO_CC,
 } from './ayudas'
 import { abrirDevolucion, elegirMotivo } from './consultas-d'
 
@@ -316,7 +317,7 @@ test('operador-cajero: RF-77 cobro de cuenta Alt+W por QR manual del Cajero pide
   try {
     await recargarComo(page, cajero)
     await page.keyboard.press('Alt+w')
-    const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
+    const dialogo = page.getByRole('dialog', { name: TITULO_COBRO_CC })
     await expect(dialogo).toBeVisible()
     await elegirClienteCC(dialogo, cliente.id)
     await elegirMedioCC(dialogo, 'QR')
@@ -383,7 +384,7 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await expect(menu.getByRole('link', { name: 'Compras' })).toHaveCount(0)
     await expect(menu.getByRole('link', { name: 'Informes' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
-    await page.getByRole('link', { name: 'Volver a la caja' }).click()
+    await page.getByRole('link', { name: 'Ir a la caja' }).click()
     await expect(tituloCaja(page)).toBeVisible()
     // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.
     await page.getByRole('button', { name: 'Caja y cierres' }).click()

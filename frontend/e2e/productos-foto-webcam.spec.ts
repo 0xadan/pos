@@ -30,6 +30,7 @@ async function entrar(page: Page): Promise<void> {
   await abrirEmparejada(page)
   productoId = await asegurarProducto(page, { nombre: NOMBRE, precioCentavos: 90_000 })
   await page.goto(`/#/productos/${productoId}`)
+  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
 }

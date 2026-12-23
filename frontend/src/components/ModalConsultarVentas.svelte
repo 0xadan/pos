@@ -174,17 +174,22 @@
     return unirVentas(porNumero, porImporte)
   }
 
+  // Una respuesta vieja (otro período) no pisa a la nueva.
+  let secuenciaLista = 0
+
   async function cargarLista(): Promise<void> {
+    const n = ++secuenciaLista
     cargandoLista = true
-    error = null
+    limpiarMensajes() // un solo aviso vigente: los de la lista anterior se van
     try {
       const r = await listar()
-      if (r !== null) ventas = r
+      if (n === secuenciaLista && r !== null) ventas = r
     } catch (e) {
+      if (n !== secuenciaLista) return
       audio.error()
       error = mensajeError(e)
     } finally {
-      cargandoLista = false
+      if (n === secuenciaLista) cargandoLista = false
     }
   }
 
@@ -318,12 +323,15 @@
     if (!detalle) return
     const ventaId = detalle.venta.id
     await cerrarDevolucion()
+    const n = ++secuenciaLista
     try {
       detalle = await devolucionesApi.detalleVenta(ventaId)
       const r = await listar()
-      if (r !== null) ventas = r
+      if (n === secuenciaLista && r !== null) ventas = r
     } catch (e) {
       error = mensajeError(e)
+    } finally {
+      if (n === secuenciaLista) cargandoLista = false
     }
     mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
     resumenNC = resumenNotasCredito(res.notasCredito)
@@ -437,7 +445,7 @@
     claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
     onkeydown={alTeclearModal}
   >
-    <div class="flex shrink-0 items-start gap-[0.5em]">
+    <div class="flex shrink-0 flex-wrap items-center gap-[0.5em]">
       <input
         id="ventas-buscar"
         bind:this={campoBuscar}
@@ -451,7 +459,7 @@
           error = null
           if (v.trim() === '') void cargarLista()
         }}
-        class="num h-[3.3889em] min-w-0 flex-1 rounded-[0.6667em] border border-borde-fuerte bg-white px-[0.8889em] text-[1.125em] text-tinta"
+        class="num h-[3em] w-[13em] min-w-0 shrink-0 rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] text-[1.0625em] text-tinta"
         type="text"
         inputmode="decimal"
         autocomplete="off"
@@ -459,7 +467,7 @@
       />
       <PildorasPeriodo id="ventas" bind:desde bind:hasta onCambio={() => void cargarLista()} />
       <a
-        class="flex h-[3.5em] shrink-0 items-center px-[0.25em] text-[0.875em] font-semibold text-tinta-2 underline hover:text-tinta"
+        class="ml-auto flex h-[3em] min-h-[44px] shrink-0 items-center px-[0.25em] font-bold text-marca underline hover:text-marca-oscuro"
         href="#/facturacion-pendiente"
         tabindex="-1"
         aria-disabled={enviando}

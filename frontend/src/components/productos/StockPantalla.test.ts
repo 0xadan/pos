@@ -17,16 +17,16 @@ const categorias: Categoria[] = [
   { id: 2, rubroId: 1, nombre: 'Fiambrería', margenObjetivoPb: 3000, activo: true, controlaStock: true },
 ]
 function cats(p: { stockActivo: boolean; duenoVerificado: boolean }): string {
-  return render(RubrosCategorias, { props: { productosApi: {} as ClienteProductos, rubros, categorias, alCambiar: async () => {}, alVolver: noop, ...p } }).body
+  return render(RubrosCategorias, { props: { productosApi: {} as ClienteProductos, rubros, categorias, elegido: 1, alCambiar: async () => {}, ...p } }).body
 }
 
 describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
   it('Dueño verificado con control global: columna Sí/No y casilla', () => {
     const h = cats({ stockActivo: true, duenoVerificado: true })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect([...h.matchAll(/data-testid="cat-stock"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['No', 'Sí'])
-    expect(h).toContain('data-testid="cat-controlar"')
-    expect(txt(h)).toContain('Controlar stock')
+    expect([...h.matchAll(/data-testid="cat-controlar"/g)]).toHaveLength(2)
+    expect(h).not.toContain('data-testid="cat-stock"')
+    expect(h).toContain('aria-label="Controlar stock"')
   })
   it('control global apagado con Dueño verificado: sin columna ni casilla', () => {
     const h = cats({ stockActivo: false, duenoVerificado: true })
@@ -37,7 +37,7 @@ describe('Categorías: columna y casilla de stock (RF-19, RN-21)', () => {
   it('Cajero o Dueño sin verificar: columna sí, casilla no', () => {
     const h = cats({ stockActivo: true, duenoVerificado: false })
     expect(h).toContain('data-testid="cat-col-stock"')
-    expect(h).toContain('data-testid="cat-stock"')
+    expect([...h.matchAll(/data-testid="cat-stock"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['No', 'Sí'])
     expect(h).not.toContain('cat-controlar')
   })
   it('el cuerpo del POST/PUT de categoría solo lleva controla_stock si puede y cambió', () => {

@@ -1,6 +1,6 @@
 // T-DIS-06 tanda 0: marco de las pantallas de gestión, navegación y PIN (relevamiento §(a), §(c), b.12; decisiones 3
 // y 4 del Dueño). RN-21, RN-15, RNF-10, HU-04, ADR 0028, @PC-1. Contrato de pantalla que asume la spec:
-//   - Las seis pantallas de gestión llevan la barra lateral «Gestión» (248 px a 1366 × 768; ×1,25 desde 1600 px):
+//   - Las seis pantallas de gestión llevan la barra lateral «Gestión» (256 px a 1366 × 768; no crece en pantallas grandes, lib/densidad.ts):
 //     «Volver a la caja» (verde, vuelve a #/), Productos, Clientes, Compras, Cobros recibidos, Facturación pendiente,
 //     Configuración (la actual con aria-current="page") y, al pie, «Sesión: Dueño».
 //   - El menú «Gestión» de la caja suma Cobros recibidos y Facturación pendiente (decisión 4).
@@ -44,21 +44,22 @@ async function comercio(page: Page): Promise<{ huella: string; valores: Record<s
 }
 
 test.describe('gestión: marco y navegación', () => {
-  test('barra lateral en el orden del lienzo, la actual marcada y «Volver a la caja»', async ({ page }) => {
+  test('barra lateral en el orden del lienzo, la actual marcada y «Ir a la caja»', async ({ page }) => {
     await abrirEmparejada(page)
     await irAGestion(page, 'Productos')
     const barra = barraGestion(page)
     await expect(barra).toBeVisible()
-    await expect(barra.getByTestId('grupo-nav-dia')).toHaveText('Día a día')
+    // Lienzo 64be: con «Hoy» arriba (Dueño) el rótulo «Día a día» no va.
+    await expect(barra.getByTestId('grupo-nav-dia')).toHaveCount(0)
     await expect(barra.getByTestId('grupo-nav-plata')).toHaveText('Plata y facturas')
     await expect(barra.getByTestId('grupo-nav-dueno')).toHaveText('Dueño')
-    // Las diez pantallas y los tres rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
+    // Las doce pantallas y los dos rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
     expect(await barra.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
-    await expect(barra.getByRole('link')).toHaveText(['Volver a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
+    await expect(barra.getByRole('link')).toHaveText(['Ir a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
     await expect(barra).toContainText(TEXTO_SESION_GESTION)
     await expect(page.getByTestId('nav-gestion-productos')).toHaveAttribute('aria-current', 'page')
     const caja = await barra.boundingBox()
-    expect(Math.round(caja!.width)).toBe(248)
+    expect(Math.round(caja!.width)).toBe(256)
     const volver = await page.getByTestId('volver-a-la-caja').boundingBox()
     expect(Math.round(volver!.height)).toBe(48)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
@@ -95,22 +96,18 @@ test.describe('gestión: marco y navegación', () => {
     await expect(page.getByTestId('miga-gestion')).toContainText(/Productos\s*›\s*Aumento masivo/)
     await page.getByTestId('miga-gestion').getByRole('link', { name: 'Productos' }).click()
     await expect(page).toHaveURL(/#\/productos$/)
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Más' }).click()
-    await page.getByRole('menuitem', { name: 'Categorías y rubros' }).click()
+    await page.getByRole('tab', { name: 'Categorías y rubros' }).click()
     await expect(page).toHaveURL(/#\/productos\/categorias$/)
-    await expect(page.getByRole('heading', { name: 'Categorías y rubros', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('rubros-con-panel')).toBeVisible()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/productos$/)
     await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
 
-    // Carril B: Proveedores es subpantalla de Compras con miga.
+    // Carril B (lienzo 00f4): Proveedores es una pestaña de Compras, sin miga: el título es «Compras».
     await page.goto(`/${RUTA_GESTION.comprasProveedores}`)
-    await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible()
-    await page.getByTestId('miga-gestion').getByRole('link', { name: 'Compras' }).click()
-    await expect(page).toHaveURL(/#\/compras$/)
-    await page.goto(`/${RUTA_GESTION.comprasProveedores}`)
-    await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Proveedores' })).toHaveAttribute('aria-selected', 'true')
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/compras$/)
@@ -119,28 +116,45 @@ test.describe('gestión: marco y navegación', () => {
     await expect(tituloCaja(page)).toBeVisible()
   })
 
-  test('a 1920 × 1080 todo crece ×1,25 (barra de 310 px, ítems de 55)', async ({ page }) => {
+  test('«Achicar menú»: menú corto de 76 px solo con íconos, la inicial de la sesión y la elección queda guardada (lienzo 00f4)', async ({ page }) => {
+    await abrirEmparejada(page)
+    await page.goto(`/${RUTA_GESTION.clientes}`)
+    const barra = barraGestion(page)
+    await page.getByTestId('achicar-menu').click()
+    await expect(page.getByTestId('achicar-menu')).toHaveAttribute('aria-label', 'Agrandar menú')
+    expect(Math.round((await barra.boundingBox())!.width)).toBe(76)
+    await expect(page.getByTestId('sesion-corta')).toHaveText('D')
+    await expect(barra.getByRole('link', { name: 'Productos' })).toBeVisible()
+    await page.reload()
+    expect(Math.round((await barraGestion(page).boundingBox())!.width)).toBe(76)
+    await page.getByTestId('achicar-menu').click()
+    expect(Math.round((await barraGestion(page).boundingBox())!.width)).toBe(256)
+  })
+
+  test('a 1920 × 1080 Gestión no se agranda: entra más (barra de 256 px, ítems de 44)', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.clientes}`)
     const barra = await barraGestion(page).boundingBox()
-    expect(Math.round(barra!.width)).toBe(310)
+    expect(Math.round(barra!.width)).toBe(256)
     const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(55)
+    expect(Math.round(item!.height)).toBe(44)
   })
 })
 
 // «Usuarios» solo se ve con el Dueño verificado (T-PC4-02; lo cubre usuarios.spec.ts).
-const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios')
+// El menú del lienzo 64be tiene 11 (Comercio, Impresora, Impresión y Balanza son «Local y equipos»; los alias `en` no cuentan); «PIN del Dueño» cuelga de Usuarios (que el Dueño sin verificar no ve).
+const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios' && s.id !== 'pin' && s.en === undefined)
+const ITEMS_DEL_MENU = SECCIONES_VISIBLES.filter((s) => s.madre === undefined)
 
 test.describe('gestión: Configuración por secciones', () => {
-  test('16 secciones (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por Comercio y la sección queda en la ruta', async ({ page }) => {
+  test('secciones del lienzo 64be (sin Usuarios: el Dueño sin verificar no la ve), una por vez; entra por «Local y equipos» y la sección queda en la ruta', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page)
     const nav = seccionesConfiguracion(page)
-    await expect(nav.getByRole('link')).toHaveText(SECCIONES_VISIBLES.map((s) => s.texto))
+    await expect(nav.getByRole('link')).toHaveText(ITEMS_DEL_MENU.map((s) => s.texto))
     await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
-    await expect(page.getByRole('region', { name: 'Datos del comercio', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Impresora', exact: true })).toHaveCount(0)
 
     for (const s of SECCIONES_VISIBLES) {
@@ -153,10 +167,11 @@ test.describe('gestión: Configuración por secciones', () => {
       }
     }
 
-    await irASeccionConfiguracion(page, 'impresora')
+    // Lienzo 64be: la ruta vieja #/configuracion/impresora entra a «Local y equipos» y sobrevive a recargar.
+    await page.goto('/#/configuracion/impresora')
     await page.reload()
-    await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'impresora')
-    await expect(page.getByRole('region', { name: 'Impresora', exact: true })).toBeVisible()
+    await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', 'comercio')
+    await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
   })
 })
 
@@ -165,8 +180,8 @@ test.describe('gestión: PIN del Dueño con la ventanita de la caja (RN-21)', ()
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'comercio')
     const antes = await comercio(page)
-    const region = page.getByRole('region', { name: 'Datos del comercio', exact: true })
-    const campo = region.getByLabel('Nombre de fantasía')
+    const region = page.getByRole('region', { name: 'Local y equipos', exact: true })
+    const campo = region.getByLabel('Nombre del local') // lienzo 64be (antes «Nombre de fantasía»)
     const original = await campo.inputValue()
     await campo.fill(`${original} prueba-pin`)
     await region.getByRole('button', { name: /Guardar/ }).click()

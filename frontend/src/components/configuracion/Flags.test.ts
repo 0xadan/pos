@@ -49,7 +49,7 @@ describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
     const h = html(flags(['fiado_plazo_dias', 'fiado_enabled']))
     const bloque = h.match(/data-testid="flag-fiado_plazo_dias"[\s\S]*?<\/div>/)
     expect(bloque, h).not.toBeNull()
-    expect(bloque![0]).toContain('Plazo de pago del fiado (días)')
+    expect(bloque![0]).toContain('Plazo para pagar')
     const campo = h.match(/<input[^>]*id="flag-plazo-fiado"[^>]*>/)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="30"')
@@ -75,16 +75,16 @@ describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
 describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
   it('muestra el campo de días con el valor guardado y la casilla marcada', () => {
     const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: true, dias_mas_vendidos: 45 } }))
-    expect(h).toContain('Búsqueda: más vendidos (días)')
+    expect(h).toContain('Al buscar, primero lo más vendido')
     expect(h.match(/<input[^>]*id="flag-busqueda-dias"[^>]*>/)![0]).toContain('value="45"')
-    const casilla = h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)
-    expect(casilla![0]).toContain('Búsqueda tolerante')
+    const casilla = h.match(/data-testid="flag-busqueda"[\s\S]*?<\/div><\/span><\/div>|data-testid="flag-busqueda"[\s\S]*$/)
+    expect(casilla![0]).toContain('Encontrar aunque esté mal escrito')
     expect(casilla![0]).toContain('checked')
   })
 
   it('la casilla sale sin marcar si está apagada', () => {
     const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: false, dias_mas_vendidos: 30 } }))
-    expect(h.match(/data-testid="flag-busqueda"[\s\S]*?<\/label>/)![0]).not.toContain('checked')
+    expect(h.match(/data-testid="flag-busqueda"[\s\S]*$/)![0]).not.toContain('checked')
   })
 
   it('no dibuja nada si no es editable', () => {
@@ -104,8 +104,7 @@ describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', ()
     const h = htmlPrecios(flags(['precio_desactualizado_dias'], { ...VALORES, precio_desactualizado_dias: 45 }))
     const bloque = h.match(/data-testid="flag-precio_desactualizado_dias"[\s\S]*?<\/div>/)
     expect(bloque, h).not.toBeNull()
-    expect(bloque![0]).toContain('Precio desactualizado (días, de 1 a 365)')
-    expect(bloque![0]).toContain('Se aplica al instante.')
+    expect(bloque![0]).toContain('Avisarme si un precio no cambia en')
     const campo = h.match(/<input[^>]*id="flag-precio-dias"[^>]*>/)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="45"')

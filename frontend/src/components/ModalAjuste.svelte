@@ -16,6 +16,8 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
+  import Candado from './configuracion/Candado.svelte'
+  import { operador } from '../stores/operador.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import CampoGrande from './marco/CampoGrande.svelte'
@@ -23,7 +25,7 @@
   import Pildoras from './marco/Pildoras.svelte'
   import Segmentado from './marco/Segmentado.svelte'
   import TecladoNumerico from './marco/TecladoNumerico.svelte'
-  import { LINEA_PIN, esErrorDePin, resultadoErrorPin } from '../lib/ventanaPin'
+  import { LINEA_PIN, esErrorDePin, pinDirecto, resultadoErrorPin } from '../lib/ventanaPin'
 
   let {
     tipoInicial,
@@ -75,6 +77,8 @@
   let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
+  // El descuento pide el PIN salvo con el Dueño verificado (la ventanita no se pinta): solo ahí va el candado.
+  const conCandado = $derived(esDescuento && !pinDirecto(operador.operador))
   const errorVisible = $derived(errorLocal ?? errorExterno)
   const valorEntero = $derived(
     modo === 'IMPORTE' ? parsearCentavos(sinComaFinal(valor)) : parsearPuntosBasicos(sinComaFinal(valor)),
@@ -160,8 +164,10 @@
 
   function elegirModo(m: ModoAjuste): void {
     if (enviando) return
+    if (m !== modo) valor = '' // 10 % no pasa a $10: el valor era de otro tipo
     modo = m
     limpiarErrores()
+    campoValor?.focus()
   }
 
   function elegirAlcance(a: AlcanceAjuste): void {
@@ -233,12 +239,12 @@
         {/if}
       </div>
       <CampoGrande id="ajuste-valor" etiqueta="Cuánto" valor={textoValor} onInput={alEscribir} bind:campo={campoValor} />
-      <div class="recuadro-resultado min-h-[5em] flex-1" data-testid="ajuste-previa">
+      <div class="recuadro-resultado min-h-[4.5em] shrink-0" data-testid="ajuste-previa">
         {#if alcance === 'ITEM' && itemSeleccionado !== null}
           <div class="truncate text-[0.9375em] text-tinta-2">Línea: <span class="font-semibold text-tinta">{itemSeleccionado.descripcion}</span></div>
         {/if}
         <div class="text-[1em] leading-[normal] tabular-nums text-tinta-2" data-testid="ajuste-previa-cuenta">{recuadro?.cuenta ?? ''}</div>
-        <div class="text-[2.125em] font-extrabold tabular-nums leading-[normal]" data-testid="ajuste-nuevo-total">
+        <div class="text-[1.375em] font-extrabold tabular-nums leading-[normal]" data-testid="ajuste-nuevo-total">
           {recuadro?.nuevo ?? `Nuevo total ${formatearPantalla(totalCentavos)}`}
         </div>
       </div>
@@ -246,7 +252,7 @@
         <p class="text-[0.9375em] font-semibold text-error" role="alert">{errorVisible}</p>
       {/if}
       {#if esDescuento}
-        <p class="nota-modal">El descuento pide el PIN del Dueño.</p>
+        <p class="nota-modal mt-auto">El descuento pide el PIN del Dueño.</p>
       {/if}
     </div>
     <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
@@ -260,7 +266,8 @@
       data-testid="ajuste-confirmar"
       disabled={enviando}
       onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar descuento' : 'Aplicar recargo'}</button
+      aria-label={conCandado && !enviando ? 'Aplicar descuento · PIN' : undefined}
+      onclick={() => void confirmar()}>{#if conCandado && !enviando}<Candado />{/if}{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar descuento' : 'Aplicar recargo'}</button
     >
   {/snippet}
 </MarcoModal>

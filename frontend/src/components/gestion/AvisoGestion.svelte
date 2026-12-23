@@ -4,7 +4,7 @@
   // de dos: título 700 + detalle 14) y, a la
   // derecha, una acción de 44 (`.boton-fila` con borde currentColor) y ✕ de 44 para cerrar. No flota ni tapa.
   // De un renglón mide 52: 44 + 3 + 3 + el borde de 1 arriba y abajo (relevamiento completo 67, 74).
-  import type { Snippet } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
 
   export type TonoAviso = 'info' | 'exito' | 'aviso' | 'error'
 
@@ -21,8 +21,22 @@
     testidTexto?: string
     /** Sin círculo con el símbolo (barra «N elegidas» de Ofertas, lienzo OfertasSeleccion): relleno 4 4 4 16. */
     sinIcono?: boolean
+    /**
+     * Cuánto dura un aviso de éxito antes de cerrarse solo (ms; 0 = no se cierra solo). Solo los de éxito, con
+     * `onCerrar` y sin acción: un error o un aviso con un botón se quedan hasta que se los cierra.
+     */
+    duraMs?: number
   }
-  let { tono, texto, titulo, resto, accion, onCerrar, testid, testidTexto, sinIcono = false }: Props = $props()
+  let { tono, texto, titulo, resto, accion, onCerrar, testid, testidTexto, sinIcono = false, duraMs = 6000 }: Props = $props()
+
+  let reloj: ReturnType<typeof setTimeout> | undefined
+  $effect(() => {
+    void texto
+    clearTimeout(reloj)
+    if (tono !== 'exito' || onCerrar === undefined || accion !== undefined || duraMs <= 0) return
+    reloj = setTimeout(() => onCerrar?.(), duraMs)
+  })
+  onDestroy(() => clearTimeout(reloj))
 
   const CLASE: Record<TonoAviso, string> = {
     info: 'border-info-borde bg-info-fondo text-info-texto',

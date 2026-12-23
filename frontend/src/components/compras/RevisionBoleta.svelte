@@ -27,6 +27,9 @@
   import SelectorPedido from './SelectorPedido.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
   import FranjaImpuestos from '../costo/FranjaImpuestos.svelte'
+  import PagoDeCompra from './PagoDeCompra.svelte'
+  import { hoyAR } from './fecha'
+  import type { ImpuestosBoleta } from '../../lib/impuestosBoleta'
 
   interface Props {
     estado: EstadoBoleta
@@ -44,7 +47,9 @@
     /** Solo el Dueño ve y cambia los impuestos de la boleta (RN-21, RF-92). */
     puedeSumar?: boolean
     calculo?: { fase: 'inactivo' | 'calculando' | 'error'; mensaje: string | null }
-    alCambiarImpuestos?: () => void
+    alAplicarImpuestos?: (i: ImpuestosBoleta) => void
+    /** Lo que la franja de impuestos todavía no aplicó o no entiende: el que guarda lo mira antes. */
+    bloqueoImpuestos?: string | null
     alReintentarCalculo?: () => void
     /** Cambió el proveedor: la pantalla precarga cómo pasa los precios (RF-92). */
     alCambiarProveedor?: (id: number | null) => void
@@ -63,7 +68,8 @@
     alReintentar,
     puedeSumar = false,
     calculo = { fase: 'inactivo', mensaje: null },
-    alCambiarImpuestos = () => {},
+    alAplicarImpuestos = () => {},
+    bloqueoImpuestos = $bindable(null),
     alReintentarCalculo = () => {},
     alCambiarProveedor = () => {},
   }: Props = $props()
@@ -78,7 +84,6 @@
   const total = $derived(totalTildadas(estado))
   const sumando = $derived(puedeSumar && estado.impuestos.modo === 'SUMAR')
   const ficha = $derived(proveedores.find((p) => p.id === estado.proveedorId) ?? null)
-  const preferencia = $derived(ficha === null ? null : { costoSinImpuestos: ficha.costoSinImpuestos, ivaPb: ficha.ivaPb, otrosImpuestosPb: ficha.otrosImpuestosPb })
 
   function cantidadDe(i: number): string {
     const l = estado.lineas[i]
@@ -182,20 +187,13 @@
 </div>
 
 {#if puedeSumar}
-  <FranjaImpuestos
-    impuestos={estado.impuestos}
-    {preferencia}
-    proveedor={ficha?.nombre ?? null}
-    {calculo}
-    alCambiar={alCambiarImpuestos}
-    alReintentar={alReintentarCalculo}
-  />
+  <FranjaImpuestos impuestos={estado.impuestos} proveedor={ficha?.nombre ?? null} {calculo} alAplicar={alAplicarImpuestos} alReintentar={alReintentarCalculo} bind:bloqueo={bloqueoImpuestos} />
 {/if}
 
 <div role="table" aria-label="Renglones de la boleta" data-testid="revision-boleta" class="flex min-h-0 flex-1 flex-col overflow-auto rounded-[0.75em] border border-borde bg-superficie">
   <div role="rowgroup" class="sticky top-0 z-[1]">
     <div role="row" class="grid {COLUMNAS} gap-[0.75em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]">
-      {#each [{ t: '' }, { t: 'Leído' }, { t: 'Producto' }, { t: 'Cantidad', d: true }, { t: 'Costo unitario', d: true }, { t: 'Subtotal', d: true }, { t: '' }] as c, k (k)}
+      {#each [{ t: '' }, { t: 'En la boleta' }, { t: 'Producto' }, { t: 'Cantidad', d: true }, { t: 'Costo unitario', d: true }, { t: 'Subtotal', d: true }, { t: '' }] as c, k (k)}
         <span role="columnheader" class="celda-gestion overflow-visible whitespace-nowrap text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {c.d ? 'text-right' : ''}">{c.t}</span>
       {/each}
     </div>
@@ -214,16 +212,18 @@
         class="grid {COLUMNAS} min-h-[3.5em] items-center gap-[0.75em] border-b px-[1.125em] py-[0.3125em] leading-[normal] {fila === 'buena' ? 'border-superficie-2' : 'border-aviso-halo bg-aviso-fondo'}"
       >
         <span role="cell">
-          <input
-            type="checkbox"
-            class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
-            aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
-            aria-describedby={fila === 'bloqueada' && motivo !== null ? `boleta-motivo-${i}` : undefined}
-            data-testid="boleta-tildar"
-            checked={l.tildada}
-            disabled={!puedeTildar(estado, i)}
-            onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
-          />
+          <label class="flex size-[2.75em] cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
+              aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
+              aria-describedby={fila === 'bloqueada' && motivo !== null ? `boleta-motivo-${i}` : undefined}
+              data-testid="boleta-tildar"
+              checked={l.tildada}
+              disabled={!puedeTildar(estado, i)}
+              onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
+            />
+          </label>
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-left tabular-nums" data-testid="boleta-leido">
           <span class="line-clamp-2 break-words" data-testid="boleta-leido-descripcion">{l.leida.descripcion}</span>
@@ -279,7 +279,8 @@
   </div>
 </div>
 
-<div class="flex shrink-0 items-center justify-between gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
+<div class="flex shrink-0 flex-wrap items-center justify-between gap-x-[1em] gap-y-[0.5em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.625em] leading-[normal]">
+  <PagoDeCompra bind:pago={estado.pago} hoy={hoyAR()} idBase="boleta" />
   <span class="flex items-baseline gap-[1em] tabular-nums">
     <span data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), estado.lineas.length)}</span>
     <span class="text-[0.875em] text-tinta-2" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</span>

@@ -147,7 +147,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
     ultimoCodigoQR = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
   }
 
   /** RF-77, RN-21: el cobro a mano del Cajero pide el PIN del Dueño; se reenvía el MISMO pedido con `pin`. */

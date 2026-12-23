@@ -82,7 +82,7 @@
 </script>
 
 <MarcoModal
-  titulo="Cierre X"
+  titulo="Cómo va el turno"
   idTitulo="titulo-cierre-x"
   tamano="h-[41.25em] max-w-[61.25em]"
   bind:dialogo

@@ -37,13 +37,38 @@ export interface DatosProveedor {
   impuestos?: PreferenciaImpuestosProveedor
 }
 
-export type FichaProveedor = Proveedor & Omit<DatosProveedor, 'impuestos'> & PreferenciaImpuestosProveedor
+export type FichaProveedor = Proveedor &
+  Omit<DatosProveedor, 'impuestos'> &
+  PreferenciaImpuestosProveedor & {
+    /** Lo mínimo que acepta por pedido (RF-66), en centavos; null = sin mínimo. */
+    pedidoMinimoCentavos: number | null
+  }
+
+/** Un producto que se le compra a un proveedor (ficha del proveedor: «Lo que le comprás», RF-66). */
+export interface ProductoDeProveedor {
+  id: number
+  nombre: string
+  /** Cada cuántos días se le compra, en promedio; null con una sola compra. */
+  cadaDias: number | null
+  /** Día de la última compra (AAAA-MM-DD). */
+  ultimaCompra: string
+  /** Costo de la última compra, en centavos. */
+  costoCentavos: number
+  /** Lo que queda, en milésimas; null sin control de stock. */
+  stockMilesimas: number | null
+  /** Se está por terminar: va en ámbar. */
+  porTerminar: boolean
+}
 
 export interface ClienteProveedoresABM extends ClienteProveedores {
   listarFichas(incluirBajas: boolean): Promise<FichaProveedor[]>
   guardar(id: number | null, d: DatosProveedor): Promise<void>
   /** PUT /api/proveedores/{id}/impuestos: recuerda cómo pasa los precios (RF-92). */
   guardarImpuestos(id: number, pref: PreferenciaImpuestosProveedor): Promise<FichaProveedor>
+  /** PUT /api/proveedores/{id}/pedido-minimo: el mínimo por pedido, en centavos (null lo borra). */
+  guardarPedidoMinimo(id: number, centavos: number | null): Promise<void>
+  /** GET /api/proveedores/{id}/productos: lo que se le compra, con cada cuánto, a qué costo y cuánto queda. */
+  productos(id: number): Promise<ProductoDeProveedor[]>
   baja(id: number): Promise<void>
   reactivar(id: number): Promise<void>
 }
@@ -87,6 +112,29 @@ function mapearFicha(v: unknown): FichaProveedor {
     costoSinImpuestos: o.costo_sin_impuestos === true,
     ivaPb: enteroODefecto(o.iva_pb, PREFERENCIA_IMPUESTOS_DEFECTO.ivaPb),
     otrosImpuestosPb: enteroODefecto(o.otros_impuestos_pb, PREFERENCIA_IMPUESTOS_DEFECTO.otrosImpuestosPb),
+    pedidoMinimoCentavos: enteroONulo(o.pedido_minimo_centavos),
+  }
+}
+
+function enteroONulo(v: unknown): number | null {
+  if (v === null || v === undefined) return null
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
+  return v
+}
+
+function mapearProductoDeProveedor(v: unknown): ProductoDeProveedor {
+  if (typeof v !== 'object' || v === null) throw invalido()
+  const o = v as Record<string, unknown>
+  if (typeof o.id !== 'number' || !Number.isSafeInteger(o.id) || typeof o.nombre !== 'string') throw invalido()
+  if (typeof o.ultima_compra !== 'string' || typeof o.costo_centavos !== 'number' || !Number.isSafeInteger(o.costo_centavos)) throw invalido()
+  return {
+    id: o.id,
+    nombre: o.nombre,
+    cadaDias: enteroONulo(o.cada_dias),
+    ultimaCompra: o.ultima_compra,
+    costoCentavos: o.costo_centavos,
+    stockMilesimas: enteroONulo(o.stock_milesimas),
+    porTerminar: o.por_terminar === true,
   }
 }
 
@@ -121,6 +169,15 @@ export function crearClienteProveedores(api: Api): ClienteProveedoresABM {
         otros_impuestos_pb: pref.otrosImpuestosPb,
       })
       return mapearFicha(r)
+    },
+    async guardarPedidoMinimo(id, centavos) {
+      await api.pedir<void>('PUT', `/api/proveedores/${id}/pedido-minimo`, { pedido_minimo_centavos: centavos })
+    },
+    async productos(id) {
+      const r = await api.pedir<unknown>('GET', `/api/proveedores/${id}/productos`)
+      const lista = typeof r === 'object' && r !== null ? (r as Record<string, unknown>).productos : null
+      if (!Array.isArray(lista)) throw invalido()
+      return lista.map(mapearProductoDeProveedor)
     },
     async baja(id) {
       await api.pedir<void>('POST', `/api/proveedores/${id}/baja`)

@@ -3,6 +3,7 @@
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { exigeReceptor } from './cobro'
 import type { EstadoComprobante } from './comprobantesApi'
+import { formatearPantalla } from './dinero'
 
 export type EstadoCobro = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
 export const MOTIVOS_A_REVISAR = [
@@ -117,6 +118,22 @@ export function etiquetaFiscalCobro(cobro: CobroConFactura): string | null {
       return `${fact} · con nota de crédito parcial`
     case 'AnuladaConNC':
       return `${fact} · anulada con nota de crédito`
+  }
+}
+
+/** Factura rechazada por ARCA de este cobro: se corrige o se descarta en Facturas pendientes («Resolver»). */
+export function hrefResolverFactura(cobro: Pick<CobroConFactura, 'comprobante'>): string | null {
+  const c = cobro.comprobante
+  return c !== null && c.estado === 'RechazadaARCA' ? `#/facturacion-pendiente/${c.id}` : null
+}
+
+/** Textos de «¿Facturar $X?»: facturar no pide PIN, pero deshacerlo exige una nota de crédito con PIN (RN-21). */
+export function confirmacionFacturar(cobro: { montoCentavos: number; cuentaNombre: string }): { titulo: string; texto: string; detalle: string; verbo: string } {
+  return {
+    titulo: `¿Facturar ${formatearPantalla(cobro.montoCentavos)}?`,
+    texto: `Sale una Factura C a Consumidor Final por lo que entró en ${cobro.cuentaNombre}.`,
+    detalle: 'Si te equivocás, para deshacerla hay que hacer una nota de crédito con el PIN del Dueño.',
+    verbo: 'Facturar',
   }
 }
 

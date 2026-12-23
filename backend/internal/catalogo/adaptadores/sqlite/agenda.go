@@ -28,7 +28,7 @@ func (*Repositorio) LeerEstadoPedido(ctx context.Context, q db.Ejecutor, id int6
 // ContarComprasDePedido cuenta las compras vinculadas al pedido.
 func (*Repositorio) ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra WHERE pedido_id = ?", id).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM compra c WHERE c.pedido_id = ?"+sinAnular, id).Scan(&n); err != nil {
 		return 0, fmt.Errorf("contar compras del pedido: %w", err)
 	}
 	return n, nil
@@ -47,7 +47,7 @@ func (*Repositorio) CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, d
 
 // ComprasDePedido lista las compras vinculadas al pedido, sin ítems.
 func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE pedido_id = ? ORDER BY id", id)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasCompra+" FROM compra WHERE pedido_id = ? AND NOT EXISTS (SELECT 1 FROM compra_anulacion x WHERE x.compra_id = compra.id) ORDER BY id", id)
 	if err != nil {
 		return nil, fmt.Errorf("listar compras del pedido: %w", err)
 	}
@@ -66,7 +66,7 @@ func (*Repositorio) ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64
 // RecibidoDePedido devuelve los ítems de las compras vinculadas, en el orden en que se cargaron.
 func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CantidadProducto, error) {
 	filas, err := q.QueryContext(ctx, `SELECT ci.producto_id, ci.descripcion, ci.cantidad_milesimas
-		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE c.pedido_id = ? ORDER BY ci.id`, id)
+		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE c.pedido_id = ?`+sinAnular+` ORDER BY ci.id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listar lo recibido del pedido: %w", err)
 	}
@@ -110,8 +110,8 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 // InsertarPago guarda un pago PENDIENTE.
 func (*Repositorio) InsertarPago(ctx context.Context, q db.Ejecutor, n servicio.NuevoPago) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO pago_pendiente_proveedor (proveedor_id, usuario_id, concepto, monto_centavos,
-		vence, estado, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?)`,
-		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora))
+		vence, estado, clave_solicitud, created_at, compra_id) VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?)`,
+		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID))
 	if err != nil {
 		return 0, fmt.Errorf("insertar pago pendiente: %w", err)
 	}

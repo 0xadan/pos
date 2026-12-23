@@ -166,7 +166,7 @@ test('RF-83 @PC-6: «La armó el asistente» se ve en la cola de etiquetas y en 
   await page.goto('/#/ofertas')
   await expect(page.getByTestId('oferta-armada-asistente').first()).toContainText('La armó el asistente')
   await page.getByTestId('oferta-fila').first().click()
-  await expect(page.getByTestId('oferta-armada-asistente')).toHaveText('La armó el asistente')
+  await expect(page.getByTestId('ficha-oferta').getByTestId('oferta-armada-asistente')).toHaveText('La armó el asistente')
 
   await page.goto('/#/etiquetas')
   const cola = page.getByTestId('etiqueta-armada-asistente').first()

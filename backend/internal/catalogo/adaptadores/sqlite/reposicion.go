@@ -22,8 +22,10 @@ func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servi
 	consulta := `
 SELECT p.id, p.nombre, p.marca, p.tipo, r.id, r.nombre, c.id, c.nombre, p.costo_centavos, p.costo_real,
        p.proveedor_id, pr.nombre, pr.activo, pr.telefono, v.vendido, v.tickets,
+       p.controla_stock, c.controla_stock, p.stock_milesimas,
        COALESCE(
-         (SELECT NULLIF(ci.unidades_por_pack, 1) FROM compra_item ci WHERE ci.producto_id = p.id ORDER BY ci.id DESC LIMIT 1),
+         (SELECT NULLIF(ci.unidades_por_pack, 1) FROM compra_item ci WHERE ci.producto_id = p.id
+            AND NOT EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = ci.compra_id) ORDER BY ci.id DESC LIMIT 1),
          (SELECT MAX(cb.unidades_por_pack) FROM codigo_barra cb WHERE cb.producto_id = p.id AND cb.unidades_por_pack > 1
             HAVING COUNT(DISTINCT cb.unidades_por_pack) = 1),
          1)
@@ -58,20 +60,21 @@ WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')`
 	var out []servicio.FilaReposicion
 	for filas.Next() {
 		var (
-			fr          servicio.FilaReposicion
-			marca, pnom sql.NullString
-			ptel        sql.NullString
-			tipo        string
-			costoReal   int64
-			prov        sql.NullInt64
-			pactivo     sql.NullInt64
-			vendido     int64
-			costo       int64
+			fr                    servicio.FilaReposicion
+			marca, pnom           sql.NullString
+			ptel                  sql.NullString
+			tipo                  string
+			costoReal             int64
+			prov                  sql.NullInt64
+			pactivo               sql.NullInt64
+			vendido               int64
+			pStock, cStock, saldo int64
+			costo                 int64
 		)
 		it := &fr.ItemReposicion
 		if err := filas.Scan(&it.ProductoID, &it.Nombre, &marca, &tipo, &it.RubroID, &it.RubroNombre,
 			&it.CategoriaID, &it.CategoriaNombre, &costo, &costoReal, &prov, &pnom, &pactivo, &ptel,
-			&vendido, &it.Tickets, &it.UnidadesPorPack); err != nil {
+			&vendido, &it.Tickets, &pStock, &cStock, &saldo, &it.UnidadesPorPack); err != nil {
 			return nil, fmt.Errorf("leer reposición: %w", err)
 		}
 		it.Marca = textoNulo(marca)
@@ -79,6 +82,7 @@ WHERE p.activo = 1 AND p.tipo IN ('NORMAL', 'PESABLE')`
 		it.UltimoCosto = dinero.Centavos(costo)
 		it.CostoReal = costoReal == 1
 		it.Vendido = dinero.Milesimas(vendido)
+		fr.ProductoControlaStock, fr.CategoriaControlaStock, fr.Saldo = pStock == 1, cStock == 1, dinero.Milesimas(saldo)
 		if prov.Valid {
 			id := prov.Int64
 			fr.ProveedorID = &id

@@ -132,7 +132,7 @@ test('devolución errores: + no pasa de lo disponible y − no baja de 0', async
   await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('1')
   await expect(fila.getByRole('button', { name: 'Más', exact: true })).toBeDisabled()
   await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$4.000')
-  await expect(dev.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.000 · PIN')
+  await expect(dev.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.000')
   await fila.getByRole('button', { name: 'Menos', exact: true }).click()
   await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('0')
 })

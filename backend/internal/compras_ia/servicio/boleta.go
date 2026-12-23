@@ -139,6 +139,14 @@ type PedidoCompraBoleta struct {
 	ArchivoPath           string
 	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil = ninguno.
 	PedidoID *int64
+	// Pago es «Ya la pagué» o «Queda a pagar» (RF-65, RF-43); nil = sin el dato.
+	Pago *PagoCompraBoleta
+}
+
+// PagoCompraBoleta es cómo se paga la compra: Estado PAGADA o PENDIENTE (con Vence, AAAA-MM-DD).
+type PagoCompraBoleta struct {
+	Estado string
+	Vence  string
 }
 
 // ItemCompraBoleta es un ítem guardado de la compra.
@@ -162,7 +170,10 @@ type CompraBoleta struct {
 	ArchivoPath       *string
 	PedidoID          *int64
 	CreatedAt         time.Time
-	Items             []ItemCompraBoleta
+	// PagoEstado y PagoVence son el pago de la compra (RF-65); vacío/nil = sin el dato.
+	PagoEstado string
+	PagoVence  *string
+	Items      []ItemCompraBoleta
 }
 
 // CatalogoBoleta es lo que la lectura de boletas necesita del catálogo. Los errores del catálogo
@@ -617,6 +628,7 @@ type PedidoConfirmacion struct {
 	AceptarBoletaRepetida bool
 	Lineas                []LineaConfirmada
 	PedidoID              *int64
+	Pago                  *PagoCompraBoleta
 }
 
 // ResultadoConfirmacion es la compra registrada. Nueva es false si la clave ya se había usado.
@@ -671,7 +683,7 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 	compra, nueva, alertas, err := s.d.Boletas.RegistrarCompra(ctx, PedidoCompraBoleta{
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
-		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID,
+		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID, Pago: p.Pago,
 	})
 	if err != nil {
 		return ResultadoConfirmacion{}, err

@@ -7,6 +7,7 @@
   // «Dar de baja» (o «Reactivar» si ya está dada de baja: sus datos se siguen pudiendo cambiar, como antes). Los
   // borradores de cobros y facturación se resincronizan cuando la cuenta cambia tras recargar. El token nunca se
   // muestra (RNF-04); la terminal Point se ve por su id.
+  import Candado from './Candado.svelte'
   import { onMount, untrack } from 'svelte'
   import { accionesCuenta, estadoFacturacionCuenta, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
@@ -16,7 +17,7 @@
   import Desplegable from '../gestion/Desplegable.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, GUARDADO, SIN_CAMBIOS, mensajeDe, type ConfirmarAccion, type PedirPin } from './comun'
   import { BOTON_PIE, recuperarFoco, teclaModal } from './foco'
   import Resultado from './Resultado.svelte'
 
@@ -75,13 +76,24 @@
   let fact = $state(untrack(() => ({ activo: cuenta?.facturarAutomatico ?? false, rubroId: cuenta?.rubroId == null ? '' : String(cuenta.rubroId) })))
   let listaRubros = $state<Array<{ id: number; nombre: string }>>([])
 
-  // Tras recargar llega otro objeto de la cuenta: los borradores de cobros y facturación vuelven a lo guardado.
+  // Tras recargar llega otro objeto de la cuenta: solo vuelve a lo guardado el borrador de la tarjeta cuyo dato guardado cambió
+  // (la que se acaba de guardar); lo que se estaba editando en las otras tarjetas queda como está.
+  let guardadoCobros = untrack(() => JSON.stringify([cuenta?.verCobros ?? false, cuenta?.sonidoCobros ?? true]))
+  let guardadoFact = untrack(() => JSON.stringify([cuenta?.facturarAutomatico ?? false, cuenta?.rubroId ?? null]))
   $effect(() => {
     const c = cuenta
     if (c === null) return
+    const nuevoCobros = JSON.stringify([c.verCobros ?? false, c.sonidoCobros ?? true])
+    const nuevoFact = JSON.stringify([c.facturarAutomatico ?? false, c.rubroId ?? null])
     untrack(() => {
-      cobros = { verCobros: c.verCobros ?? false, sonidoCobros: c.sonidoCobros ?? true }
-      fact = { activo: c.facturarAutomatico ?? false, rubroId: c.rubroId == null ? '' : String(c.rubroId) }
+      if (nuevoCobros !== guardadoCobros) {
+        guardadoCobros = nuevoCobros
+        cobros = { verCobros: c.verCobros ?? false, sonidoCobros: c.sonidoCobros ?? true }
+      }
+      if (nuevoFact !== guardadoFact) {
+        guardadoFact = nuevoFact
+        fact = { activo: c.facturarAutomatico ?? false, rubroId: c.rubroId == null ? '' : String(c.rubroId) }
+      }
     })
   })
 
@@ -108,13 +120,13 @@
   })
 
   /** Pide el PIN, ejecuta y recarga; el mensaje queda en el modal. */
-  async function conPin(accion: (pin: string) => Promise<unknown>, mensaje = GUARDADO): Promise<boolean> {
+  async function conPin(accion: (pin: string) => Promise<unknown>, mensaje = GUARDADO, confirmar?: ConfirmarAccion): Promise<boolean> {
     if (ocupado) return false
     estado = ''
     error = ''
     ocupado = true
     try {
-      if (!(await pedirPin(accion))) return false
+      if (!(await pedirPin(accion, undefined, confirmar))) return false
       await recargar()
       estado = mensaje
       return true
@@ -171,7 +183,8 @@
   async function darDeBaja(): Promise<void> {
     if (cuenta === null) return
     const id = cuenta.id
-    if (await conPin((pin) => admin.activarCuenta(id, false, pin))) onCerrar()
+    const confirmar = { titulo: `¿Dar de baja ${cuenta.nombre}?`, texto: 'Deja de aparecer al cobrar. Lo ya cobrado y facturado queda guardado, y la podés reactivar.', boton: 'Dar de baja', peligro: true }
+    if (await conPin((pin) => admin.activarCuenta(id, false, pin), GUARDADO, confirmar)) onCerrar()
   }
 
   async function reactivar(): Promise<void> {
@@ -243,7 +256,7 @@
       Después de agregarla, «Editar» la conecta a Mercado Pago.
     </p>
     {#snippet pie()}
-      <button type="submit" form="form-cuenta-alta" class={BOTON_PIE} disabled={ocupado}>Agregar · PIN</button>
+      <button type="submit" form="form-cuenta-alta" class={BOTON_PIE} disabled={ocupado} aria-label="Agregar · PIN"><Candado />Agregar</button>
     {/snippet}
   </MarcoModal>
 {:else}
@@ -262,19 +275,19 @@
         <form class={TARJETA} aria-labelledby="titulo-cuenta-datos" onsubmit={guardarDatos}>
           <div class="flex items-center justify-between gap-[0.75em]">
             <h3 id="titulo-cuenta-datos" class="m-0 text-[1.125em] font-bold">Datos de la cuenta</h3>
-            <button type="submit" class={CLASE_BOTON} disabled={ocupado}>Guardar datos · PIN</button>
+            <button type="submit" class={CLASE_BOTON} disabled={ocupado} aria-label="Guardar datos · PIN"><Candado />Guardar datos</button>
           </div>
           {@render campos()}
         </form>
         {#if cuenta.activo}
           <div class="flex shrink-0 items-center justify-between gap-[0.75em] rounded-[0.75em] border border-error-borde px-[1.125em] py-[0.75em]">
             <span class="text-[0.9375em] text-tinta-suave">Deja de ofrecerse en la caja.</span>
-            <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void darDeBaja()}>Dar de baja · PIN</button>
+            <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void darDeBaja()} aria-label="Dar de baja · PIN"><Candado />Dar de baja</button>
           </div>
         {:else}
           <div class="flex shrink-0 items-center justify-between gap-[0.75em] rounded-[0.75em] border border-borde px-[1.125em] py-[0.75em]">
             <span class="text-[0.9375em] text-tinta-suave">Dada de baja: no se ofrece en la caja.</span>
-            <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void reactivar()}>Reactivar · PIN</button>
+            <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void reactivar()} aria-label="Reactivar · PIN"><Candado />Reactivar</button>
           </div>
         {/if}
       </div>
@@ -297,7 +310,7 @@
           <div class={TARJETA} role="group" aria-labelledby="titulo-cuenta-cobros">
             <div class="flex items-center justify-between gap-[0.75em]">
               <h3 id="titulo-cuenta-cobros" class="m-0 text-[1.125em] font-bold">Cobros recibidos</h3>
-              <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void guardarCobros()}>Guardar cobros · PIN</button>
+              <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void guardarCobros()} aria-label="Guardar cobros · PIN"><Candado />Guardar cobros</button>
             </div>
             <div class="flex flex-wrap gap-x-[1.5em]">
               <label class="flex min-h-[2.75em] items-center gap-[0.75em]"><input type="checkbox" class={CASILLA} bind:checked={cobros.verCobros} />Ver cobros</label>
@@ -308,7 +321,7 @@
             <div class="flex items-center justify-between gap-[0.75em]">
               <h3 id="titulo-cuenta-fact" class="m-0 text-[1.125em] font-bold">Facturación automática</h3>
               {#if estadoFact !== 'PAUSADA'}
-                <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void configurarFacturacion(fact.activo)}>Guardar facturación · PIN</button>
+                <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void configurarFacturacion(fact.activo)} aria-label="Guardar facturación · PIN"><Candado />Guardar facturación</button>
               {/if}
             </div>
             <div class="flex items-center justify-between gap-[0.75em]">
@@ -334,10 +347,10 @@
                 </CampoGestion>
               </div>
               {#if accionesFact.pausar}
-                <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(false, true)}>Pausar facturación · PIN</button>
+                <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(false, true)} aria-label="Pausar facturación · PIN"><Candado />Pausar facturación</button>
               {/if}
               {#if accionesFact.reanudar}
-                <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(true, true)}>Reanudar facturación · PIN</button>
+                <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(true, true)} aria-label="Reanudar facturación · PIN"><Candado />Reanudar facturación</button>
               {/if}
             </div>
           </div>

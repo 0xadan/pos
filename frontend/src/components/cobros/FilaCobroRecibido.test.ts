@@ -35,7 +35,8 @@ describe('FilaCobroRecibido', () => {
   it('pantalla: fila de la tabla con los mismos datos y la línea de operación', () => {
     const h = render(FilaCobroRecibido, { props: { variante: 'pantalla', cobro, acciones, columnas: 'grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr]' } }).body
     expect(h).toContain('data-testid="fila-cobro-recibido"')
-    expect(h).toContain('data-testid="cobro-operacion"')
+    // Lienzo 00f4: la operación se ve al tocar la fila (no al renderizar).
+    expect(h).not.toContain('data-testid="cobro-operacion"')
     expect(texto(h)).toContain('$1.250,50')
     expect(texto(h)).toContain('Cuenta Mostrador')
   })
@@ -44,6 +45,21 @@ describe('FilaCobroRecibido', () => {
     const conPagador = { ...cobro, pagador: 'Juan Pérez', nombrePagador: 'Juan Pérez' } as unknown as CobroRecibido
     for (const variante of ['caja', 'pantalla'] as const) {
       expect(render(FilaCobroRecibido, { props: { variante, cobro: conPagador, acciones } }).body).not.toContain('Juan')
+    }
+  })
+
+  it('RF-81: con la factura rechazada, «Resolver» lleva a esa factura; en trámite no aparece', () => {
+    const con = (estado: 'RechazadaARCA' | 'PendienteCAE'): CobroRecibido => ({
+      ...cobro,
+      estado: 'AFacturar',
+      comprobante: { id: 45, estado, numero: null, montoCentavos: 125050, cobroRecibidoId: 7 },
+    })
+    for (const variante of ['caja', 'pantalla'] as const) {
+      const h = render(FilaCobroRecibido, { props: { variante, cobro: con('RechazadaARCA'), acciones } }).body
+      expect(h).toContain('href="#/facturacion-pendiente/45"')
+      expect(texto(h)).toContain('Resolver')
+      expect(texto(h)).toContain('Rechazada')
+      expect(render(FilaCobroRecibido, { props: { variante, cobro: con('PendienteCAE'), acciones } }).body).not.toContain('resolver-factura-cobro')
     }
   })
 })

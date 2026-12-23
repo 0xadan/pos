@@ -24,20 +24,24 @@
     /** Texto explicativo fijo: no se muestra, sale al tocar el «?» junto al título. */
     ayuda?: string
     idTitulo?: string
+    /** Entre el título y las acciones (lienzo 00f4: las pestañas «Productos | Grupos de precio | Categorías y rubros»). */
+    centro?: Snippet
+    /** Título de 30 px (lienzo 00f4: Productos, Clientes y Etiquetas); por defecto, 28. */
+    grande?: boolean
   }
-  let { titulo, subtitulo, miga, acciones, insignia, insigniaMiga, ayuda, idTitulo }: Props = $props()
+  let { titulo, subtitulo, miga, acciones, insignia, insigniaMiga, ayuda, idTitulo, centro, grande = false }: Props = $props()
 </script>
 
-<header class="relative flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
-  <div class="min-w-0 flex-1 leading-[normal]">
+<header class="g-cabecera relative flex min-h-[3em] shrink-0 items-center gap-[0.75em]" data-testid="cabecera-gestion">
+  <div class="min-w-0 {centro ? 'shrink-0' : 'flex-1'} leading-[normal]">
     {#if insignia || ayuda}
       <div class="flex min-w-0 items-center gap-[0.75em]">
-        <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
+        <h1 id={idTitulo} class="g-titulo m-0 truncate {grande ? 'text-[1.875em]' : 'text-[1.75em]'} font-extrabold tracking-[-0.02em]">{titulo}</h1>
         {#if ayuda}<BotonAyuda texto={ayuda} />{/if}
         {#if insignia}{@render insignia()}{/if}
       </div>
     {:else}
-      <h1 id={idTitulo} class="m-0 truncate text-[1.75em] font-extrabold tracking-[-0.02em]">{titulo}</h1>
+      <h1 id={idTitulo} class="g-titulo m-0 truncate {grande ? 'text-[1.875em]' : 'text-[1.75em]'} font-extrabold tracking-[-0.02em]">{titulo}</h1>
     {/if}
     {#if miga && miga.length > 0}
       <div class="flex min-w-0 items-center gap-[0.75em]">
@@ -54,6 +58,10 @@
       <div class="nota-gestion" data-testid="subtitulo-gestion">{subtitulo}</div>
     {/if}
   </div>
+  {#if centro}
+    {@render centro()}
+    <span class="flex-1"></span>
+  {/if}
   {#if acciones}
     <div class="flex shrink-0 flex-wrap items-center justify-end gap-[0.75em]">{@render acciones()}</div>
   {/if}

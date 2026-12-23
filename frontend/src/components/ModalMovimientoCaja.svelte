@@ -9,7 +9,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
   import { parsearCentavos } from '../lib/dinero'
-  import { conceptoMovimiento, motivosDe, rotuloConImporte, type MotivoMovimiento, type TipoMovimiento } from '../lib/modalesDinero'
+  import { conceptoMovimiento, motivosDe, type MotivoMovimiento, type TipoMovimiento } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
@@ -51,7 +51,8 @@
   let error = $state<string | null>(null)
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
-  const rotulo = $derived(rotuloConImporte(tipo === 'RETIRO' ? 'Retirar' : 'Ingresar', centavos !== null && centavos > 0 ? centavos : null))
+  // Lienzo 64be: el botón dice solo la acción, sin el importe.
+  const rotulo = $derived(tipo === 'RETIRO' ? 'Retirar' : 'Ingresar')
 
   const guarda = crearGuardaRafaga<{ monto: string; otro: string; error: string | null }>({
     capturar: () => ({ monto, otro, error }),
@@ -180,7 +181,6 @@
       {#if error}
         <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
       {/if}
-      <p class="nota-modal">Se abre el cajón al registrarlo.</p>
     </div>
     <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
   </div>

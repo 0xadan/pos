@@ -176,7 +176,7 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
   await expect(nombre).toBeFocused()
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
   await expect(modal.getByLabel('Costo (opcional)')).toBeVisible()
-  await expect(modal.getByText('El resto de la ficha se completa después en Productos.')).toBeVisible()
+  await expect(modal.getByText('La foto, el proveedor y el stock se completan después en Productos.')).toHaveCount(0) // lienzo 64be: sin la nota del pie
 
   // RN-15: con el modal de código, una lectura reemplaza el código y el foco sigue en Nombre.
   await escanearConLector(page, `${EAN_NUEVO_A.slice(0, -1)}2`)

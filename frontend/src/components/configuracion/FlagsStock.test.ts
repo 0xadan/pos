@@ -2,8 +2,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import PreciosStock from './PreciosStock.svelte'
-import FlagsSoloLectura from './FlagsSoloLectura.svelte'
-import { soloLecturaDe } from './flagsComun'
 import type { Configuracion, FlagCatalogo } from '../../lib/configuracionApi'
 
 const VALORES = {
@@ -30,27 +28,25 @@ function flags(editable: boolean, valor = true): Configuracion['flags'] {
   }))
   return { huella: 'h1', pendienteReinicio: false, valores: { ...VALORES, stock_control_global: valor }, catalogo }
 }
-// T-DIS-10: la casilla vive en «Precios y stock»; lo de solo lectura lo dibuja FlagsSoloLectura.
-const html = (f: Configuracion['flags']) =>
-  render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body +
-  render(FlagsSoloLectura, { props: { flags: f, claves: soloLecturaDe(f, 'precios-y-stock') } }).body
+// T-DIS-10: la casilla vive en «Precios y stock» (lienzo 00f4: ya no hay bloque «Solo lectura»).
+const html = (f: Configuracion['flags']) => render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body
 
 describe('Flags: control de stock (RF-19, RN-05)', () => {
   it('editable: casilla «Control de stock» marcada, fuera de «Solo lectura»', () => {
     const h = html(flags(true))
-    const b = h.match(/data-testid="flag-stock_control_global"[\s\S]*?<\/label>/)
+    const b = h.match(/data-testid="flag-stock_control_global"[\s\S]*?<\/span><\/div>/)
     expect(b, h).not.toBeNull()
-    expect(b![0]).toContain('Control de stock')
+    expect(b![0]).toContain('Controlar el stock')
     expect(b![0]).toMatch(/type="checkbox"[^>]*checked|checked[^>]*type="checkbox"/)
     expect(h).not.toMatch(/flag-stock_control_global[^>]*><span[^>]*>Control de stock/)
   })
   it('editable y apagado: casilla sin marcar', () => {
-    const b = html(flags(true, false)).match(/data-testid="flag-stock_control_global"[\s\S]*?<\/label>/)!
+    const b = html(flags(true, false)).match(/data-testid="flag-stock_control_global"[\s\S]*?<\/span><\/div>/)!
     expect(b[0]).not.toMatch(/checked/)
   })
-  it('no editable: sigue en solo lectura', () => {
+  it('no editable: no hay bloque «Solo lectura» ni casilla', () => {
     const h = html(flags(false))
     expect(h).not.toMatch(/<input[^>]*type="checkbox"[^>]*>\s*Control de stock/)
-    expect(h).toContain('Solo lectura')
+    expect(h).not.toContain('Solo lectura')
   })
 })

@@ -238,6 +238,18 @@ type confirmarEntrada struct {
 	AceptarBoletaRepetida bool                    `json:"aceptar_boleta_repetida"`
 	Lineas                []lineaConfirmarEntrada `json:"lineas"`
 	PedidoID              *int64                  `json:"pedido_id"`
+	// Pago es opcional (RF-65, RF-43): {"estado":"PAGADA"} o {"estado":"PENDIENTE","vence":"AAAA-MM-DD"}.
+	Pago *pagoCompraEntrada `json:"pago"`
+}
+
+type pagoCompraEntrada struct {
+	Estado string `json:"estado"`
+	Vence  string `json:"vence"`
+}
+
+type pagoCompraJSON struct {
+	Estado string  `json:"estado"`
+	Vence  *string `json:"vence"`
 }
 
 type itemCompraJSON struct {
@@ -259,6 +271,7 @@ type compraConfirmadaJSON struct {
 	ArchivoPath       *string          `json:"archivo_path"`
 	PedidoID          *int64           `json:"pedido_id"`
 	CreatedAt         string           `json:"created_at"`
+	Pago              *pagoCompraJSON  `json:"pago"`
 	Items             []itemCompraJSON `json:"items,omitempty"`
 	AlertasCosto      []revisionJSON   `json:"alertas_costo"`
 	AvisoFoto         *string          `json:"aviso_foto"`
@@ -278,10 +291,14 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack,
 		}
 	}
+	var pago *servicio.PagoCompraBoleta
+	if e.Pago != nil {
+		pago = &servicio.PagoCompraBoleta{Estado: e.Pago.Estado, Vence: e.Pago.Vence}
+	}
 	res, err := m.svc.ConfirmarBoleta(r.Context(), servicio.PedidoConfirmacion{
 		ClaveSolicitud: e.ClaveSolicitud, BoletaToken: e.BoletaToken, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
-		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas, PedidoID: e.PedidoID,
+		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas, PedidoID: e.PedidoID, Pago: pago,
 	})
 	if err != nil {
 		m.responderErrorBoleta(w, err)
@@ -292,6 +309,9 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha, NumeroComprobante: c.NumeroComprobante,
 		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath, PedidoID: c.PedidoID,
 		CreatedAt: c.CreatedAt.UTC().Format(formatoFechaCompras), AlertasCosto: make([]revisionJSON, 0, len(res.Alertas)),
+	}
+	if c.PagoEstado != "" {
+		out.Pago = &pagoCompraJSON{Estado: c.PagoEstado, Vence: c.PagoVence}
 	}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, itemCompraJSON{ProductoID: it.ProductoID, Descripcion: it.Descripcion,

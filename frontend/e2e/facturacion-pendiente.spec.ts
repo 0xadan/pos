@@ -143,7 +143,7 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
 
   await page.getByTestId(`reenviar-${id}`).click()
   await pedirPin(page) // lee el receptor
-  const form = page.getByRole('dialog', { name: 'Reenviar a ARCA' })
+  const form = page.getByRole('dialog', { name: 'Corregir y volver a mandar' })
   await expect(form.getByLabel('Número de documento')).toHaveValue('11111111')
   await form.getByLabel('Número de documento').fill('22222222')
   // RN-15: una ráfaga de lector + Enter en el campo no lo cambia, avisa y no avanza el paso.

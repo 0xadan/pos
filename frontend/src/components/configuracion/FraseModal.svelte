@@ -1,8 +1,9 @@
 <script lang="ts">
   // Cargar o cambiar la frase del backup (T-PC6-14 tanda 1; RNF-04, RN-21, RN-15; dibujos FraseCargar*, FraseCambiar,
-  // FrasePin, FrasePinCambiar): modal de 640. Dos campos y «Ver la frase»; «… · PIN» valida «vacía» y «distintas» acá y
+  // FrasePin, FrasePinCambiar): modal de 640. Dos campos y «Ver la contraseña»; «… · PIN» valida «vacía» y «distintas» acá y
   // recién después abre el PIN (siempre, aunque el Dueño esté verificado). La frase y el PIN viajan solo en el pedido:
   // no se guardan, no se registran y se vacían al cerrar. El lector se ignora con sonido de error (lo hace la pantalla).
+  import Candado from './Candado.svelte'
   import { onDestroy, onMount } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import type { ClienteBackups } from '../../lib/backupsApi'
@@ -36,8 +37,8 @@
   let error = $state<{ campo: CampoFrase; texto: string } | null>(null)
   let errorGeneral = $state('')
 
-  const titulo = $derived(cambiar ? 'Cambiar frase' : 'Cargar frase')
-  const boton = $derived(cambiar ? 'Cambiar frase · PIN' : 'Cargar frase · PIN')
+  const titulo = $derived(cambiar ? 'Cambiar contraseña' : 'Cargar contraseña')
+  const boton = $derived(cambiar ? 'Cambiar contraseña' : 'Cargar contraseña')
   const motivo = $derived(cambiar ? MOTIVO_PIN_CAMBIAR_FRASE : MOTIVO_PIN_CARGAR_FRASE)
   const tipo = $derived(ver && !pidiendoPin ? 'text' : 'password')
 
@@ -104,7 +105,7 @@
           <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{NOTA_FRASE_ANTERIOR}</b>
         </div>
       {/if}
-      <CampoGestion etiqueta={cambiar ? 'Frase nueva' : 'Frase'} para="frase-backup-frase" error={error?.campo === 'frase' ? error.texto : ''}>
+      <CampoGestion etiqueta={cambiar ? 'Contraseña nueva' : 'Contraseña'} para="frase-backup-frase" error={error?.campo === 'frase' ? error.texto : ''}>
         <input
           id="frase-backup-frase"
           class="campo-gestion mt-[0.375em] h-[3.5em] px-[0.8235em] aria-[invalid=true]:[box-shadow:inset_0_0_0_1px_var(--color-error)]!"
@@ -131,7 +132,7 @@
         />
       </CampoGestion>
       <label class="flex min-h-[2.75em] items-center gap-[0.75em] text-[1em]">
-        <input type="checkbox" class="m-0 size-[1.5em] flex-none accent-tinta" bind:checked={ver} />Ver la frase
+        <input type="checkbox" class="m-0 size-[1.5em] flex-none accent-tinta" bind:checked={ver} />Ver la contraseña
       </label>
       <p class="m-0 rounded-[0.75em] bg-fondo px-[0.875em] py-[0.75em] text-[0.9375em] text-tinta-2" data-testid="frase-nota">{NOTA_ANOTALA}</p>
       {#if errorGeneral || (aviso && !pidiendoPin)}
@@ -139,7 +140,7 @@
       {/if}
     </form>
     {#snippet pie()}
-      <button type="submit" form="form-frase-backup" class={BOTON_PIE} disabled={pidiendoPin}>{boton}</button>
+      <button type="submit" form="form-frase-backup" class={BOTON_PIE} disabled={pidiendoPin} aria-label="{boton} · PIN"><Candado />{boton}</button>
     {/snippet}
   </MarcoModal>
 </div>

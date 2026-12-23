@@ -7,9 +7,11 @@
   import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import { rellenoDeCartel, subidoDe } from '../../lib/cartelModelo'
+  import type { ModoLista } from '../../lib/cartelesLista.svelte'
   import { modeloAPng } from '../../lib/etiquetaModeloRaster'
   import type { ModeloCartelConSvg } from '../../lib/modelosCartelApi'
   import VistaModeloCartel from './VistaModeloCartel.svelte'
+  import VistaLista from './VistaLista.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
   import ContadorCopias from './ContadorCopias.svelte'
   import GaleriaModelos from './GaleriaModelos.svelte'
@@ -42,7 +44,6 @@
     guardarUltimoModelo,
     MEDIOS,
     mediosDisponibles,
-    moldeDe,
     opcionesDestacar,
     orientacionFija,
     porHojaPosibles,
@@ -63,8 +64,10 @@
     alImprimir?: () => void
     /** Para pruebas y para quien ya tiene las `Partes`: arranca con esto en vez de pedirlas. */
     cargaInicial?: CargaCartel
+    /** Modelo «Lista de todas» (un modelo más de la galería); sin esto no se ofrece. */
+    lista?: ModoLista
   }
-  let { api, ofertaId, subidos = [], recargarSubidos, alImprimir, cargaInicial }: Props = $props()
+  let { api, ofertaId, subidos = [], recargarSubidos, alImprimir, cargaInicial, lista }: Props = $props()
 
   const idsSubidos = $derived(subidos.map((m) => m.id))
 
@@ -83,7 +86,6 @@
     const n = subidoDe(sel?.modelo)
     return n === null ? null : (subidos.find((m) => m.id === n) ?? null)
   })
-  const molde = $derived(sel !== null && sel.modelo !== null && subidoDe(sel.modelo) === null ? moldeDe(sel.medio, sel.modelo) : null)
   const orientacion = $derived<Orientacion>(sel === null ? 'vertical' : orientacionDe(sel))
   const tamano = $derived.by(() => {
     if (sel === null || sel.modelo === null) return null
@@ -108,7 +110,7 @@
     carga = { estado: 'cargando' }
     try {
       const p = await api.partes(ofertaId)
-      sel = seleccionInicial(p)
+      sel = seleccionInicial(p, undefined, idsSubidos)
       carga = { estado: 'listo', partes: p }
     } catch (e) {
       carga = cargaConError(e)
@@ -131,7 +133,7 @@
   /** El cartel cambió: se piden las partes otra vez, se redibuja y se conserva lo elegido si sigue sirviendo. */
   async function rearmarPartes(): Promise<void> {
     const p = await api.partes(ofertaId)
-    sel = sel === null ? seleccionInicial(p) : rearmar(sel, p, undefined, idsSubidos)
+    sel = sel === null ? seleccionInicial(p, undefined, idsSubidos) : rearmar(sel, p, undefined, idsSubidos)
     carga = { estado: 'listo', partes: p }
   }
 
@@ -191,19 +193,9 @@
     }
   }
 
-  const CHIP_ELEGIDO = 'border-2 border-foco bg-seleccion text-info-texto'
+  const CHIP_ELEGIDO = 'border-2 border-marca bg-marca-tinte text-marca'
   const CHIP_LIBRE = 'border border-borde bg-white text-tinta hover:bg-fondo'
   const CHIP_APAGADO = 'border-0 bg-superficie-2 text-tinta-3'
-
-  // Ancho de la vista previa (px del lienzo ÷ 16).
-  const ANCHO_VISTA: Record<string, string> = {
-    vertical80: '[&>svg]:w-[12em]',
-    horizontal80: '[&>svg]:w-[22em]',
-    tira: '[&>svg]:w-[24em]',
-    a4: '[&>svg]:w-[13em]',
-    fiambre: '[&>svg]:w-[13em]',
-  }
-  const anchoVista = $derived(molde === null ? '' : molde === 'a4' && orientacion === 'horizontal' && sel?.porHoja === 1 ? '[&>svg]:w-[19em]' : ANCHO_VISTA[molde])
 </script>
 
 {#if carga.estado === 'error'}
@@ -225,11 +217,13 @@
   elegido={sel?.medio ?? 'mostrador'}
   disponibles={partes === null ? (carga.estado === 'cargando' ? MEDIOS.map((m) => m.id) : []) : mediosDisponibles(partes)}
   deshabilitado={ocupado}
+  sinElegir={lista?.activa === true}
   onElegir={(m) => {
-    if (partes !== null && sel !== null) sel = elegirMedio(sel, partes, m)
+    lista?.salir()
+    if (partes !== null && sel !== null) sel = elegirMedio(sel, partes, m, undefined, idsSubidos)
   }}
 />
-{#if partes !== null && sel !== null && sel.medio === 'vidriera' && sel.modelo !== null}
+{#if lista?.activa !== true && partes !== null && sel !== null && sel.medio === 'vidriera' && sel.modelo !== null}
   {@const fija = orientacionFija(sel.modelo, sel.porHoja)}
   <div class="flex shrink-0 flex-wrap items-center gap-[0.75em]">
     <span class="text-[0.875em] text-tinta-2">Por hoja</span>
@@ -268,33 +262,35 @@
 <span class="shrink-0 text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Modelo</span>
 <div class="flex min-h-0 flex-1 gap-[0.75em]">
   {#if carga.estado !== 'cargando' && partes !== null && sel !== null}
-    <div class="flex w-[13.5em] shrink-0 flex-col">
       <GaleriaModelos
         {partes}
         medio={sel.medio}
         elegido={sel.modelo}
         deshabilitado={ocupado}
         {subidos}
+        {lista}
         onElegir={(m) => {
+          lista?.salir()
           if (partes !== null && sel !== null) sel = elegirModelo(sel, partes, m, idsSubidos)
         }}
       />
-    </div>
   {/if}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-[0.75em] overflow-auto rounded-[0.875em] bg-superficie-2 p-[0.75em]" data-testid="cartel-vista">
+  {#if lista?.activa === true}
+    <VistaLista modo={lista} />
+  {:else}
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-[0.5em] rounded-[0.875em] bg-superficie-2 p-[0.75em]" data-testid="cartel-vista">
     {#if carga.estado === 'cargando'}
-      <div data-testid="cartel-cargando" class="text-[1.25em] font-bold text-tinta">Cargando…</div>
+      <div data-testid="cartel-cargando" class="flex min-h-0 flex-1 items-center text-[1.25em] font-bold text-tinta">Cargando…</div>
     {:else if partes !== null && sel !== null && sel.modelo !== null}
       {#if subido !== null}
-        <div class="w-[12em] max-w-full" data-testid="cartel-molde">
+        <div class="min-h-0 w-[14em] max-w-full flex-1 overflow-auto" data-testid="cartel-molde">
           <VistaModeloCartel svg={subido.svg} alto={subido.alto_px} relleno={rellenoDeCartel(partes)} alt={`Cartel ${subido.nombre}`} testid="cartel-vista-subido" />
         </div>
       {:else}
-        <div bind:this={vista} class="{anchoVista} [&>svg]:h-auto [&>svg]:max-w-full" data-testid="cartel-molde">
+        <div bind:this={vista} class="min-h-0 w-full flex-1 [&>svg]:mx-auto [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:rounded-[0.5em]" data-testid="cartel-molde">
           <VistaMolde {partes} medio={sel.medio} modelo={sel.modelo} porHoja={sel.porHoja} orientacion={sel.orientacion} destacar={sel.destacar} />
         </div>
       {/if}
-      <span class="num text-[0.9375em] text-tinta-2" data-testid="cartel-n-de">1 de 1</span>
       {#if sel.medio === 'vidriera'}
         <div class="flex items-center gap-[0.5em]" data-testid="cartel-destacar">
           <span class="text-[0.875em] text-tinta-2">Destacar</span>
@@ -315,8 +311,15 @@
       {/if}
     {/if}
   </div>
+  {/if}
 </div>
-<PieCartel pie={estadoPie} />
+<!-- En su propia fila: PieCartel crece (flex-1) y suelto en la columna se quedaba con media pantalla. -->
+<div class="flex shrink-0"><PieCartel pie={lista?.activa === true ? lista.pie : estadoPie} /></div>
+{#if lista?.activa === true}
+  <div class="flex shrink-0 items-center gap-[0.75em]">
+    <button type="button" class="boton-primario h-[3.5em] min-w-0 flex-1 text-[1.125em]" data-testid="cartel-imprimir" disabled={!lista.puedeImprimir} onclick={() => void lista.imprimir()}>Imprimir la lista</button>
+  </div>
+{:else}
 <div class="flex shrink-0 items-center gap-[0.75em]">
   {#if sel !== null && llevaCopias(sel.medio)}
     <ContadorCopias
@@ -327,9 +330,9 @@
       }}
     />
   {/if}
-  <span class="flex-1"></span>
   {#if sel?.medio === 'vidriera' && carga.estado === 'listo'}
     <button type="button" class="boton-secundario boton-60" data-testid="cartel-guardar-pdf" disabled={!habilitado} onclick={() => void imprimir('guardar')}>Guardar PDF</button>
   {/if}
-  <button type="button" class="boton-primario h-[3.5em] min-w-[14em] text-[1.125em]" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(1)}</button>
+  <button type="button" class="boton-primario h-[3.5em] min-w-0 flex-1 text-[1.125em]" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(1)}</button>
 </div>
+{/if}

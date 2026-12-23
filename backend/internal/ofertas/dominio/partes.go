@@ -77,6 +77,8 @@ type PartesCartel struct {
 	PrecioUnidad      *PrecioUnidad    `json:"precio_unidad"`
 	Vigencia          VigenciaCartel   `json:"vigencia"`
 	Modelos           Modelos          `json:"modelos"`
+	// ModeloPredeterminado es el que se usa siempre (clave fija o "subido:<id>"); null = el último usado (ADR 0082).
+	ModeloPredeterminado *string `json:"modelo_predeterminado"`
 
 	// ActualizadaEn es el updated_at de la oferta (entra en la versión; no se expone).
 	ActualizadaEn string `json:"-"`

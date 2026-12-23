@@ -1,6 +1,6 @@
 <script lang="ts">
   // Anotar un pago a un proveedor (RF-43; T-PC6-03, dibujos PagoNuevo, PagoNuevoRepetido y PagoNuevoError). Modo MODAL
-  // (el lector se ignora, RN-15). «Para» fijo, «Concepto», «Monto» con teclado numérico y «Vence». La clave de la
+  // (el lector se ignora, RN-15). «Para» (el proveedor), «Concepto», «Monto» con teclado numérico y «Vence». La clave de la
   // solicitud nace al abrir y se reusa en todo reintento del mismo modal (un 409 repetido, un corte de red): un modal
   // nuevo lleva clave nueva. No mueve la caja: el backend solo anota. Importes en centavos, sin float.
   import { onMount } from 'svelte'
@@ -13,21 +13,25 @@
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../../lib/montoEntrada'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../../../lib/tecladoNumerico'
   import { mensajeError } from '../errores'
+  import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import CampoGrande from '../../marco/CampoGrande.svelte'
+  import Desplegable from '../../gestion/Desplegable.svelte'
   import MarcoModal from '../../marco/MarcoModal.svelte'
   import TecladoNumerico from '../../marco/TecladoNumerico.svelte'
 
   interface Props {
     agendaApi: ClienteAgenda
-    proveedor: { id: number; nombre: string }
+    proveedores: ReadonlyArray<{ id: number; nombre: string }>
     alHecho: () => void
     alCerrar: () => void
   }
-  let { agendaApi, proveedor, alHecho, alCerrar }: Props = $props()
+  let { agendaApi, proveedores, alHecho, alCerrar }: Props = $props()
 
   const audio = crearAudioWeb()
   const clave = crypto.randomUUID()
 
+  let proveedorId = $state('')
+  let errorProveedor = $state<string | null>(null)
   let concepto = $state('')
   let monto = $state('')
   let vence = $state('')
@@ -43,10 +47,10 @@
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
   const rotulo = $derived(enviando ? 'Enviando…' : rotuloConImporte('Anotar', centavos !== null && centavos > 0 ? centavos : null))
 
-  onMount(() => campoConcepto?.focus())
+  onMount(() => document.getElementById('pago-para')?.focus())
 
   function limpiar(): void {
-    errorConcepto = errorMonto = errorVence = errorGeneral = null
+    errorProveedor = errorConcepto = errorMonto = errorVence = errorGeneral = null
     repetido = null
   }
 
@@ -81,6 +85,12 @@
   async function anotar(aceptarRepetido: boolean): Promise<void> {
     if (enviando) return
     limpiar()
+    if (proveedorId === '') {
+      audio.error()
+      errorProveedor = 'Elegí el proveedor.'
+      document.getElementById('pago-para')?.focus()
+      return
+    }
     if (concepto.trim() === '') {
       audio.error()
       errorConcepto = 'Escribí el concepto (hasta 120 letras).'
@@ -93,9 +103,14 @@
       campoMonto?.focus()
       return
     }
+    if (vence === '') {
+      audio.error()
+      errorVence = 'Elegí cuándo vence.'
+      return
+    }
     enviando = true
     try {
-      await agendaApi.crearPago({ claveSolicitud: clave, proveedorId: proveedor.id, concepto: concepto.trim(), montoCentavos: centavos, vence, aceptarRepetido })
+      await agendaApi.crearPago({ claveSolicitud: clave, proveedorId: Number(proveedorId), concepto: concepto.trim(), montoCentavos: centavos, vence, aceptarRepetido })
       alHecho()
     } catch (e) {
       audio.error()
@@ -116,20 +131,24 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Anotar pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[40em] max-w-[51.25em]" ariaCerrar="Cerrar" testid="modal-pago-nuevo">
+<MarcoModal titulo="Anotar pago" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[42em] max-w-[51.25em]" ariaCerrar="Cerrar" testid="modal-pago-nuevo" alinearPie="libre">
   {#if repetido}
     <!-- El aviso va arriba, a todo el ancho del modal (dibujo PagoNuevoRepetido). -->
-    <div class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo py-[0.1875em] pr-[0.5em] pl-[0.75em] text-aviso-texto" role="alert" data-testid="pago-repetido">
-      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
-      <b class="min-w-0 flex-1 text-[0.9375em]">{repetido}</b>
-      <button type="button" class="boton-fila border-current! font-bold text-inherit!" disabled={enviando} data-testid="pago-cargar-igual" onclick={() => void anotar(true)}>Cargar igual</button>
-    </div>
+    <AvisoGestion tono="aviso" texto={repetido} testid="pago-repetido">
+      {#snippet accion()}
+        <button type="button" class="boton-fila border-current! font-bold text-inherit!" disabled={enviando} data-testid="pago-cargar-igual" onclick={() => void anotar(true)}>Cargar igual</button>
+      {/snippet}
+    </AvisoGestion>
   {/if}
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
-      <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-        <span class="text-[0.9375em] text-tinta-2">Para</span>
-        <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold" data-testid="pago-proveedor">{proveedor.nombre}</span>
+      <div class="flex flex-col">
+        <label class="etiqueta-campo" for="pago-para">Para</label>
+        <Desplegable id="pago-para" modal bind:valor={proveedorId} invalido={errorProveedor !== null} testid="pago-proveedor" onchange={limpiar}>
+          <option value="">Elegí el proveedor</option>
+          {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+        </Desplegable>
+        {#if errorProveedor}<span class="mt-[0.25em] text-[0.875em] font-semibold text-error" role="alert" data-testid="pago-error-proveedor">✕ {errorProveedor}</span>{/if}
       </div>
       <div class="flex flex-col">
         <label class="etiqueta-campo" for="pago-concepto">Concepto</label>
@@ -178,6 +197,8 @@
   </div>
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" disabled={enviando} data-testid="pago-cancelar" onclick={alCerrar}>Cancelar</button>
+    <span class="flex-1"></span>
     <button type="button" class="boton-primario" disabled={enviando} data-testid="pago-anotar" onclick={() => void anotar(false)}>{rotulo}</button>
   {/snippet}
 </MarcoModal>

@@ -30,9 +30,9 @@ describe('CuerpoMapa', () => {
     expect(t).toContain('Estrella 2 Se vende mucho y deja. Que no falte.')
     expect(t).toContain('A revisar 1 Da pérdida. Revisá precio y costo.')
   })
-  it('tabla del grupo elegido: Producto, Tickets, Vendido, Neta y Margen', async () => {
+  it('tabla del grupo elegido: Producto, Tickets, Vendido, Neta y Margen neto', async () => {
     const h = dibujar(listo(await mapa()))
-    expect(texto(h)).toContain('Producto Tickets Vendido Neta Margen')
+    expect(texto(h)).toContain('Producto Tickets Vendido Ganancia Margen neto')
     expect(h.match(/data-testid="mapa-fila"/g)).toHaveLength(2)
     expect(texto(h)).toContain('Queso cremoso')
     expect(texto(h)).toContain('29 %')

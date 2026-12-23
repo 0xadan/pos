@@ -12,6 +12,7 @@
     type EstadoControl,
     type VistaControl,
   } from '../../lib/informeControl'
+  import EstadoVacio from '../gestion/EstadoVacio.svelte'
 
   interface Props {
     estado: EstadoControl
@@ -89,26 +90,16 @@
       {/each}
     </div>
     {#if vacio}
-      <div
-        class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5556em] text-[1.125em] text-tinta-2"
-        data-testid="control-vacio"
-      >
-        <svg
-          class="h-[1.5556em] w-[1.5556em] text-tinta-3"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg
-        >
-        {MENSAJE_VACIO_CONTROL}
-      </div>
+      <EstadoVacio icono="rayas" texto={MENSAJE_VACIO_CONTROL} ayuda="Probá con otro período." testid="control-vacio" />
     {:else if informe === null}
-      <p class="px-[1em] py-[1.5em] text-center text-tinta-2" data-testid="control-cargando">
-        {estado.tipo === 'incompleto' ? 'Completá las dos fechas.' : 'Cargando informe…'}
-      </p>
+      {#if estado.tipo === 'invertido'}
+        <!-- El aviso va junto a las fechas (como Ganancia): acá no hay nada que mostrar. -->
+        <div class="min-h-0 flex-1"></div>
+      {:else}
+        <p class="px-[1em] py-[1.5em] text-center text-tinta-2" data-testid="control-cargando">
+          {estado.tipo === 'incompleto' ? 'Completá las dos fechas.' : 'Cargando informe…'}
+        </p>
+      {/if}
     {:else if vista === 'eventos'}
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#each eventos as f (f.clave)}

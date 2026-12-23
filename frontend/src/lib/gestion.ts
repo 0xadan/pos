@@ -4,7 +4,7 @@
 
 import { puedeVer, type Operador, type Visible } from './operador'
 
-export type PantallaGestion = 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
+export type PantallaGestion = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
 /** Grupos de la barra (propuesta 0055): «Día a día», «Plata y facturas» y «Dueño». */
 export type GrupoNav = 'dia' | 'plata' | 'dueno'
@@ -26,13 +26,15 @@ export interface ItemNavGestion {
   contador?: ContadorNav
 }
 
-export const TEXTO_VOLVER_CAJA = 'Volver a la caja'
+export const TEXTO_VOLVER_CAJA = 'Ir a la caja'
 
 export const NAV_GESTION: readonly ItemNavGestion[] = [
+  // «Hoy» (lienzo 64be, GestInicio): lo primero que ve el Dueño; el Cajero no la ve (RN-21).
+  { id: 'hoy', texto: 'Hoy', href: '#/hoy', grupo: 'dia' },
   { id: 'productos', texto: 'Productos', href: '#/productos', grupo: 'dia' },
   { id: 'clientes', texto: 'Clientes', href: '#/clientes', grupo: 'dia' },
   { id: 'ofertas', texto: 'Ofertas', href: '#/ofertas', grupo: 'dia', contador: 'ofertas' },
-  { id: 'etiquetas', texto: 'Etiquetas y carteles', href: '#/etiquetas', grupo: 'dia' },
+  { id: 'etiquetas', texto: 'Etiquetas', href: '#/etiquetas', grupo: 'dia' },
   { id: 'compras', texto: 'Compras', href: '#/compras', grupo: 'dia', contador: 'pagos' },
   { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos', grupo: 'plata', contador: 'cobros' },
   { id: 'facturacion-pendiente', texto: 'Facturas pendientes', href: '#/facturacion-pendiente', grupo: 'plata', contador: 'facturacion' },
@@ -88,22 +90,22 @@ export function pestanaDe<T extends string>(partes: readonly string[], validas: 
 
 export type SeccionConfiguracion =
   | 'comercio'
-  | 'impresora'
-  | 'impresion'
-  | 'balanza'
   | 'caja-y-teclas'
   | 'genericos'
   | 'fiado'
   | 'precios-y-stock'
   | 'cuentas-de-cobro'
-  | 'cobros-recibidos'
   | 'facturacion'
-  | 'tope-anual'
-  | 'pin'
   | 'usuarios'
   | 'backup'
   | 'asistente-e-ia'
   | 'diagnostico'
+
+/**
+ * Pantallas de Configuración que no están en el menú (lienzo 00f4, ConfSecciones: 14 secciones; 11 desde el lienzo 64be): se llega por un botón de
+ * su sección y el menú deja marcada la sección madre. Siguen con su ruta de siempre.
+ */
+export type SubSeccionConfiguracion = 'cobros-recibidos' | 'tope-anual' | 'pin'
 
 export type GrupoConfiguracion = 'El local' | 'La caja' | 'Cobros y facturas' | 'Seguridad y sistema'
 
@@ -114,27 +116,31 @@ export interface ItemSeccionConfiguracion {
 }
 
 export const SECCIONES_CONFIGURACION: readonly ItemSeccionConfiguracion[] = [
-  { id: 'comercio', texto: 'Comercio', grupo: 'El local' },
-  { id: 'impresora', texto: 'Impresora', grupo: 'El local' },
-  { id: 'impresion', texto: 'Impresión', grupo: 'El local' },
-  { id: 'balanza', texto: 'Balanza', grupo: 'El local' },
+  { id: 'comercio', texto: 'Local y equipos', grupo: 'El local' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', grupo: 'La caja' },
-  { id: 'genericos', texto: 'Genéricos', grupo: 'La caja' },
+  // Los genéricos se manejan en Productos › Genéricos (#/configuracion/genericos lleva ahí).
   { id: 'fiado', texto: 'Fiado', grupo: 'La caja' },
   { id: 'precios-y-stock', texto: 'Precios y stock', grupo: 'La caja' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', grupo: 'Cobros y facturas' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', grupo: 'Cobros y facturas' },
-  { id: 'facturacion', texto: 'Facturación', grupo: 'Cobros y facturas' },
-  { id: 'tope-anual', texto: 'Tope anual', grupo: 'Cobros y facturas' },
-  { id: 'pin', texto: 'PIN del Dueño', grupo: 'Seguridad y sistema' },
-  { id: 'usuarios', texto: 'Usuarios', grupo: 'Seguridad y sistema' },
-  { id: 'backup', texto: 'Backup', grupo: 'Seguridad y sistema' },
+  { id: 'facturacion', texto: 'Facturación y tope', grupo: 'Cobros y facturas' },
+  { id: 'usuarios', texto: 'Usuarios y PIN', grupo: 'Seguridad y sistema' },
+  { id: 'backup', texto: 'Copias de seguridad', grupo: 'Seguridad y sistema' },
   { id: 'asistente-e-ia', texto: 'Asistente e IA', grupo: 'Seguridad y sistema' },
   { id: 'diagnostico', texto: 'Diagnóstico', grupo: 'Seguridad y sistema' },
 ]
 
+/** La sección del menú que queda marcada por cada pantalla fuera del menú. */
+export const MADRE_DE_SUBSECCION: Record<SubSeccionConfiguracion, SeccionConfiguracion> = {
+  'cobros-recibidos': 'cuentas-de-cobro',
+  'tope-anual': 'facturacion',
+  pin: 'usuarios',
+}
+
+export type PantallaConfiguracion = SeccionConfiguracion | SubSeccionConfiguracion
+
 /** Enlaces viejos: «Opciones» ya no existe y lleva a «Caja y teclas». */
-const SECCION_ANTERIOR: Record<string, SeccionConfiguracion> = { opciones: 'caja-y-teclas' }
+// Lienzo 64be: Comercio, Impresora, Impresión y Balanza son una sola sección, «Local y equipos» (id `comercio`).
+const SECCION_ANTERIOR: Record<string, SeccionConfiguracion> = { opciones: 'caja-y-teclas', impresora: 'comercio', impresion: 'comercio', balanza: 'comercio' }
 
 function conAnteriores(partes: readonly string[]): readonly string[] {
   const nueva = partes[0] === undefined ? undefined : SECCION_ANTERIOR[partes[0]]
@@ -143,22 +149,24 @@ function conAnteriores(partes: readonly string[]): readonly string[] {
 
 export const SECCION_CONFIGURACION_INICIAL: SeccionConfiguracion = 'comercio'
 
-export function seccionConfiguracionDe(partes: readonly string[]): SeccionConfiguracion {
-  return pestanaDe(
-    conAnteriores(partes),
-    SECCIONES_CONFIGURACION.map((s) => s.id),
-    SECCION_CONFIGURACION_INICIAL,
-  )
+const TODAS_LAS_PANTALLAS: readonly PantallaConfiguracion[] = [...SECCIONES_CONFIGURACION.map((s) => s.id), 'cobros-recibidos', 'tope-anual', 'pin']
+
+export function seccionConfiguracionDe(partes: readonly string[]): PantallaConfiguracion {
+  return pestanaDe(conAnteriores(partes), TODAS_LAS_PANTALLAS, SECCION_CONFIGURACION_INICIAL)
+}
+
+/** La sección del menú que se marca para una pantalla (la misma, o su madre si no está en el menú). */
+export function seccionDelMenu(pantalla: PantallaConfiguracion): SeccionConfiguracion {
+  return pantalla in MADRE_DE_SUBSECCION ? MADRE_DE_SUBSECCION[pantalla as SubSeccionConfiguracion] : (pantalla as SeccionConfiguracion)
 }
 
 const VISIBLE_DE: Partial<Record<SeccionConfiguracion, Visible>> = {
   usuarios: 'usuarios',
   facturacion: 'facturacion',
-  'tope-anual': 'tope-anual',
 }
 
 /**
- * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios», «Facturación» ni «Tope anual»; «Usuarios» pide
+ * Secciones que ve el operador (RN-21): el Cajero no ve «Usuarios y PIN» ni «Facturación y tope»; «Usuarios y PIN» pide
  * además al Dueño verificado. Sin cargar (null) se ve todo menos «Usuarios»; el backend igual valida.
  */
 export function seccionesConfiguracionPara(op: Operador | null): readonly ItemSeccionConfiguracion[] {
@@ -170,17 +178,15 @@ export function seccionesConfiguracionPara(op: Operador | null): readonly ItemSe
   })
 }
 
-/** Como `seccionConfiguracionDe`, pero una sección que el rol no ve entra por Comercio. */
-export function seccionConfiguracionPermitida(partes: readonly string[], op: Operador | null): SeccionConfiguracion {
-  return pestanaDe(
-    conAnteriores(partes),
-    seccionesConfiguracionPara(op).map((s) => s.id),
-    SECCION_CONFIGURACION_INICIAL,
-  )
+/** Como `seccionConfiguracionDe`, pero una pantalla que el rol no ve (ni su madre) entra por Comercio. */
+export function seccionConfiguracionPermitida(partes: readonly string[], op: Operador | null): PantallaConfiguracion {
+  const permitidas = seccionesConfiguracionPara(op).map((s) => s.id)
+  const pantalla = seccionConfiguracionDe(partes)
+  return permitidas.includes(seccionDelMenu(pantalla)) ? pantalla : SECCION_CONFIGURACION_INICIAL
 }
 
 /** `'opciones'` (anterior) sigue valiendo: la ruta lleva a «Caja y teclas». */
-export function hrefSeccionConfiguracion(id: SeccionConfiguracion | 'opciones'): string {
+export function hrefSeccionConfiguracion(id: PantallaConfiguracion | 'opciones'): string {
   return hrefGestion('configuracion', id)
 }
 
@@ -188,7 +194,7 @@ export function hrefSeccionConfiguracion(id: SeccionConfiguracion | 'opciones'):
 export type RolGestion = 'DUENO' | 'CAJERO' | null
 
 /** Pantallas vedadas al Cajero (RN-21; la Conciliación del mes, RF-89, es solo del Dueño): sus rutas dan 403. */
-const VEDADAS_AL_CAJERO: readonly string[] = ['compras', 'ofertas', 'conciliacion', 'control', 'asistente']
+const VEDADAS_AL_CAJERO: readonly string[] = ['hoy', 'compras', 'ofertas', 'conciliacion', 'control', 'asistente']
 
 /** Barra de gestión sin «Compras», «Ofertas», «Conciliación» ni «Asistente» para el Cajero (RN-21). */
 export function navGestionPara(rol: RolGestion): readonly ItemNavGestion[] {
@@ -207,13 +213,14 @@ export function gruposNavGestionPara(rol: RolGestion): readonly { id: GrupoNav; 
 
 // --- Informes (propuesta 0053): pestañas de #/informes/<pestaña>. El Cajero ve solo «Ventas» (RN-21). ---
 
-export type PestanaInformes = 'ventas' | 'control' | 'rentabilidad' | 'mermas'
+export type PestanaInformes = 'ventas' | 'control' | 'rentabilidad' | 'mapa' | 'mermas'
 
 export const PESTANAS_INFORMES: readonly { id: PestanaInformes; nombre: string }[] = [
   { id: 'ventas', nombre: 'Ventas' },
-  { id: 'control', nombre: 'Control' },
-  { id: 'rentabilidad', nombre: 'Rentabilidad' },
+  { id: 'rentabilidad', nombre: 'Ganancia' },
+  { id: 'mapa', nombre: 'Mapa de productos' },
   { id: 'mermas', nombre: 'Mermas' },
+  { id: 'control', nombre: 'Movimientos de caja' },
 ]
 
 export function pestanasInformesPara(rol: RolGestion): readonly { id: PestanaInformes; nombre: string }[] {

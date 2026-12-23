@@ -61,6 +61,8 @@ export interface Partes {
   precio_unidad: PrecioUnidad | null
   vigencia: VigenciaCartel
   modelos: ModelosCartel
+  /** El modelo que se usa siempre (uno fijo o `subido:<id>`); null o ausente = el último usado (ADR 0082). */
+  modelo_predeterminado?: string | null
 }
 
 export interface LoteCarteles {

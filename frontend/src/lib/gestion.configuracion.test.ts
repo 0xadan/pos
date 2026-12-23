@@ -18,15 +18,15 @@ const CAJERO: Operador = { usuarioId: 2, nombre: 'Ana', rol: 'CAJERO', duenoVeri
 const ids = (op: Operador | null) => seccionesConfiguracionPara(op).map((s) => s.id)
 
 describe('seccionesConfiguracionPara', () => {
-  it('Usuarios va después de «PIN del Dueño»', () => {
+  it('«Usuarios y PIN» va después de «Facturación y tope»', () => {
     const i = SECCIONES_CONFIGURACION.findIndex((s) => s.id === 'usuarios')
-    expect(SECCIONES_CONFIGURACION[i].texto).toBe('Usuarios')
-    expect(SECCIONES_CONFIGURACION[i - 1].id).toBe('pin')
+    expect(SECCIONES_CONFIGURACION[i].texto).toBe('Usuarios y PIN')
+    expect(SECCIONES_CONFIGURACION[i - 1].id).toBe('facturacion')
     expect(SECCIONES_CONFIGURACION[i + 1].id).toBe('backup')
-    expect(SECCIONES_CONFIGURACION).toHaveLength(17)
+    expect(SECCIONES_CONFIGURACION).toHaveLength(11)
   })
 
-  it('Dueño verificado: las 17', () => {
+  it('Dueño verificado: las 14', () => {
     expect(seccionesConfiguracionPara(DUENO_VERIFICADO)).toEqual(SECCIONES_CONFIGURACION)
   })
 
@@ -36,11 +36,11 @@ describe('seccionesConfiguracionPara', () => {
     expect(ids(null)).toEqual(esperadas)
   })
 
-  it('Cajero: sin Usuarios, Facturación ni Tope anual', () => {
+  it('Cajero: sin Usuarios ni Facturación', () => {
     const v = ids(CAJERO)
-    for (const s of ['usuarios', 'facturacion', 'tope-anual']) expect(v).not.toContain(s)
-    expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion', 'tope-anual'].includes(s)))
-    expect(v).toHaveLength(14)
+    for (const s of ['usuarios', 'facturacion']) expect(v).not.toContain(s)
+    expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion'].includes(s)))
+    expect(v).toHaveLength(9)
   })
 })
 

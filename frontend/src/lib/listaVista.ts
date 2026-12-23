@@ -4,7 +4,6 @@
 import { fechaCorta } from '../components/compras/fecha'
 import { formatearPantalla } from './dinero'
 import type { ProductoComparado, TipoProductoLista } from './listasApi'
-import { textoPorcentajePB } from './topeVista'
 
 export const MOTIVOS_LISTA: readonly string[] = [
   'confianza_baja',
@@ -120,7 +119,11 @@ export const TEXTO_HAY_MAS = 'Hay más productos. Buscá por nombre para verlos.
 /** Diferencia máxima en %: «—» sin dato o con un solo proveedor; si no, sale de los puntos básicos (sin float). */
 export function textoDiferenciaPb(pb: number | null, cantidadProveedores: number): string {
   if (pb === null || cantidadProveedores < 2) return '—'
-  return textoPorcentajePB(pb)
+  // Lienzo 00f4: un decimal y un espacio antes del %, «4,7 %» (mitad hacia arriba, con enteros).
+  const decimas = Math.floor((pb + 5) / 10)
+  const entero = Math.floor(decimas / 10)
+  const dec = decimas % 10
+  return `${entero.toLocaleString('es-AR')}${dec === 0 ? '' : `,${dec}`} %`
 }
 
 /** «$300» (la diferencia en pesos); null si no se muestra. */

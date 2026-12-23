@@ -21,7 +21,6 @@ test('la lista encuentra «Yerba» tecleando «yrba», con filtros y entre los d
     await expect(fila).toContainText('$4.500')
     // T-DIS-20: la fila que entra solo por tolerancia trae su fecha de precio, y el contador vuelve.
     await expect(fila).toContainText('hoy')
-    await expect(page.getByTestId('subtitulo-gestion')).toHaveText(/^1 producto( · \d+ grupos? de precio)?$/) // T-DIS-23: con grupos el subtítulo los suma
 
     // Con un filtro de «Filtros» sigue encontrando; con el rubro equivocado, no.
     await page.getByRole('button', { name: 'Filtros' }).click()

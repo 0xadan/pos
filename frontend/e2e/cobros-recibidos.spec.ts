@@ -144,7 +144,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await cuentaA.getByRole('button', { name: 'Guardar cobros' }).click()
     await confirmarPin(page)
     await expect(cuentaA.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaA.getByRole('button', { name: 'Cerrar' }).click()
+    await cuentaA.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(cuentaA).toHaveCount(0)
 
     await region.getByRole('listitem').filter({ hasText: nombreB }).getByRole('button', { name: 'Editar' }).click()
@@ -154,10 +154,10 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await cuentaB.getByRole('button', { name: 'Guardar cobros' }).click()
     await confirmarPin(page)
     await expect(cuentaB.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaB.getByRole('button', { name: 'Cerrar' }).click()
+    await cuentaB.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(cuentaB).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'Volver a la caja' }).click()
+    await page.getByRole('link', { name: 'Ir a la caja' }).click()
     const panel = await abrirPanelCobros(page)
 
     // 2. Entra cobro nuevo en cuenta con sonido (sin modal abierto) -> aparece 1 vez, resalta y suena.
@@ -184,18 +184,17 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     expect(await tonosOk(page)).toBe(okAntesB)
 
     // 4. Filtro por cuenta en el panel.
-    const filtro = panel.getByTestId('filtro-cuenta-cobros')
-    await filtro.selectOption(String(idA))
+    await panel.getByTestId(`filtro-cuenta-cobros-${idA}`).click()
     await expect(items).toHaveCount(3)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreA })).toHaveCount(3)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreB })).toHaveCount(0)
 
-    await filtro.selectOption(String(idB))
+    await panel.getByTestId(`filtro-cuenta-cobros-${idB}`).click()
     await expect(items).toHaveCount(3)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreB })).toHaveCount(3)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreA })).toHaveCount(0)
 
-    await filtro.selectOption('')
+    await panel.getByTestId('filtro-cuenta-cobros-todas').click()
     await expect(items).toHaveCount(6)
 
     // 5. Con el modal de cobro abierto: no suena ni interrumpe, pero entra al panel.
@@ -263,8 +262,8 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     expect(textoTabla).toContain('$1.200')
     expect(textoTabla).toContain('$800')
     expect(textoTabla).toContain(nombre)
-    expect(textoTabla).toContain('Recibido')
-    expect(textoTabla).toContain('A revisar')
+    expect(textoTabla).toContain('Para facturar')
+    expect(textoTabla).toContain('Para revisar')
     expect(textoTabla).not.toContain('$500')
     expect(textoTabla).not.toMatch(/payer|pagador/i)
     await expect(filas.first()).toContainText(/\d{2}\/\d{2}/) // T-DIS-06: «14/12 13:52» (boceto)
@@ -290,7 +289,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(filas).toHaveCount(3)
 
     // Volver a Caja: el panel también conserva cobros y muestra aviso offline.
-    await page.getByRole('link', { name: 'Volver a la caja' }).click()
+    await page.getByRole('link', { name: 'Ir a la caja' }).click()
     await abrirPanelCobros(page)
     await expect(panel.getByTestId('aviso-cobros-offline')).toBeVisible()
     await expect(panel.getByTestId('cobro-recibido-item')).toHaveCount(3)
@@ -341,7 +340,7 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
         }),
   )
   await abrirEmparejada(page)
-  const texto = 'A revisar · vinculado a la venta 22'
+  const texto = 'Para revisar · vinculado a la venta 22'
   const panel = await abrirPanelCobros(page)
   const items = panel.getByTestId('cobro-recibido-item')
   await expect(items).toHaveCount(3)
@@ -355,7 +354,7 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
   await expect(page).toHaveURL(/#\/cobros-recibidos$/)
   const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
   await expect(fila.getByTestId('cobro-vinculo')).toHaveText(texto)
-  await expect(fila).toContainText('A revisar')
+  await expect(fila).toContainText('Para revisar')
   await expect(page.getByTestId('fila-cobro-recibido').filter({ hasText: '$1.200' }).getByTestId('cobro-vinculo')).toHaveCount(0)
 })
 
@@ -399,8 +398,8 @@ test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y si
   await panel.getByTestId('ver-todos-cobros').click()
   const fila = page.getByTestId('fila-cobro-recibido')
   await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 21')
-  await expect(fila).not.toContainText('A revisar')
-  await expect(fila).toContainText('Recibido')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('Con la venta 21 de la caja')
+  await expect(fila).not.toContainText('Para revisar')
+  await expect(fila).toContainText('✓ Facturado')
   expect(await tonosOk(page)).toBe(0)
 })

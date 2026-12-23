@@ -23,10 +23,10 @@ const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, 
 const fragmento = (html: string) => createRawSnippet(() => ({ render: () => html }))
 
 describe('BarraGestion', () => {
-  it('«Volver a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
+  it('«Ir a la caja», las pantallas en tres grupos y «Sesión: Dueño»; la activa con aria-current', () => {
     const h = render(BarraGestion, { props: { activa: 'clientes', contadores: { cobros: 0, facturacion: 0, ofertas: 0, pagos: 0 } } }).body
     expect(texto(h)).toBe(
-      'Volver a la caja Día a día Productos Clientes Ofertas Etiquetas y carteles Compras Plata y facturas Cobros recibidos Facturas pendientes Conciliación Dueño Informes Asistente Configuración Sesión: Dueño',
+      'Ir a la caja Hoy Productos Clientes Ofertas Etiquetas Compras Plata y facturas Cobros recibidos Facturas pendientes Conciliación Dueño Informes Asistente Configuración Achicar menú Sesión: Dueño',
     )
     expect(h).toContain('href="#/"')
     const activos = [...h.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
@@ -53,12 +53,12 @@ describe('BarraGestion', () => {
     expect(sin).not.toContain('contador-nav-compras')
   })
 
-  it('contadores: azul en Cobros recibidos, ámbar en Facturación pendiente; con 0 no se ven', () => {
+  it('contadores: crema en Cobros recibidos, ámbar en Facturación pendiente; con 0 no se ven', () => {
     const h = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 2, facturacion: 3, ofertas: 0, pagos: 0 } } }).body
     const cobros = h.match(/<span[^>]*data-testid="contador-nav-cobros-recibidos"[^>]*>(\d+)<\/span>/)
     const fact = h.match(/<span[^>]*data-testid="contador-nav-facturacion-pendiente"[^>]*>(\d+)<\/span>/)
     expect(cobros?.[1]).toBe('2')
-    expect(cobros?.[0]).toContain('bg-info-fondo')
+    expect(cobros?.[0]).toContain('bg-superficie-2')
     expect(fact?.[1]).toBe('3')
     expect(fact?.[0]).toContain('bg-aviso-fondo')
     const sin = render(BarraGestion, { props: { activa: 'productos', contadores: { cobros: 0, facturacion: 1, ofertas: 0, pagos: 0 } } }).body
@@ -141,11 +141,11 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
 })
 
 describe('SubNavegacion (Configuración)', () => {
-  it('las 17 secciones como enlaces, la activa marcada', () => {
+  it('las 11 secciones como enlaces, la activa marcada', () => {
     const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
-    const h = render(SubNavegacion, { props: { items, activa: 'impresora' } }).body
-    expect([...h.matchAll(/<a /g)]).toHaveLength(17)
-    expect(h).toMatch(/<a[^>]*href="#\/configuracion\/impresora"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/impresora"/)
+    const h = render(SubNavegacion, { props: { items, activa: 'fiado' } }).body
+    expect([...h.matchAll(/<a /g)]).toHaveLength(11)
+    expect(h).toMatch(/<a[^>]*href="#\/configuracion\/fiado"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/fiado"/)
     expect(h).toContain('aria-label="Secciones"')
     expect(h).not.toContain('-grupo-')
   })

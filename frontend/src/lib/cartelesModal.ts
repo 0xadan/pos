@@ -126,9 +126,9 @@ export interface Seleccion {
   destacar: Destacar
 }
 
-export function seleccionInicial(p: Partes, almacen?: Almacen | null): Seleccion {
+export function seleccionInicial(p: Partes, almacen?: Almacen | null, subidos: readonly number[] = []): Seleccion {
   const medio = medioInicial(p)
-  return { medio, modelo: modeloInicial(p, medio, almacen), copias: 1, porHoja: 1, orientacion: 'vertical', destacar: 'precio' }
+  return { medio, modelo: modeloInicial(p, medio, almacen, subidos), copias: 1, porHoja: 1, orientacion: 'vertical', destacar: 'precio' }
 }
 
 /** Ajusta lo que depende del modelo (por hoja posible, Destacar que exista). */
@@ -138,9 +138,9 @@ function normalizar(s: Seleccion, p: Partes): Seleccion {
   return { ...s, porHoja, destacar }
 }
 
-export function elegirMedio(s: Seleccion, p: Partes, medio: Medio, almacen?: Almacen | null): Seleccion {
+export function elegirMedio(s: Seleccion, p: Partes, medio: Medio, almacen?: Almacen | null, subidos: readonly number[] = []): Seleccion {
   if (!mediosDisponibles(p).includes(medio)) return s
-  return normalizar({ ...s, medio, modelo: modeloInicial(p, medio, almacen) }, p)
+  return normalizar({ ...s, medio, modelo: modeloInicial(p, medio, almacen, subidos) }, p)
 }
 
 /** El modelo sirve en el medio: uno fijo de `Partes.modelos` o uno subido por el Dueño (T-DIS-14) en la Epson. */
@@ -171,7 +171,7 @@ export function orientacionDe(s: Seleccion): Orientacion {
 export function rearmar(s: Seleccion, nuevas: Partes, almacen?: Almacen | null, subidos: readonly number[] = []): Seleccion {
   const medios = mediosDisponibles(nuevas)
   const medio = medios.includes(s.medio) ? s.medio : medioInicial(nuevas)
-  const modelo = s.modelo !== null && sirve(nuevas, medio, s.modelo, subidos) ? s.modelo : modeloInicial(nuevas, medio, almacen)
+  const modelo = s.modelo !== null && sirve(nuevas, medio, s.modelo, subidos) ? s.modelo : modeloInicial(nuevas, medio, almacen, subidos)
   return normalizar({ ...s, medio, modelo }, nuevas)
 }
 

@@ -94,6 +94,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
     const parsed = parsearEntradaCodigo(entrada)
     if (parsed !== null && (parsed.esGenerico || parsed.esPLU)) {
       const res = await ticket.consultarCodigo(entrada)
+      if (modales.abierto) return // mientras consultaba se abrió otro modal: no se apila otro
       if (res.tipo === 'generico') {
         abrirGenerico(res.producto.codigoGenerico ?? parsed.codigo, res.producto.nombre)
         entradaCodigo = ''
@@ -108,6 +109,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
 
     const res = await ticket.escanear(entrada, 'teclado')
     if (res === 'pedir_importe' && parsed !== null) {
+      if (modales.abierto) return
       abrirGenerico(parsed.codigo, null)
       entradaCodigo = ''
     } else if (res === 'agregado' || res === 'inexistente' || res === 'aviso') {

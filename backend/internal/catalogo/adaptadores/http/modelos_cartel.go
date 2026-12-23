@@ -129,6 +129,23 @@ func (m *manejador) pruebaModeloCartel(w http.ResponseWriter, r *http.Request) {
 	m.responderPrueba(w, r, res, err)
 }
 
+// pruebaCartelFijo imprime una prueba de un modelo del sistema: la pantalla lo dibuja y manda la imagen (ADR 0082).
+func (m *manejador) pruebaCartelFijo(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PNG string `json:"png"`
+	}
+	if !leerJSONHasta(w, r, &e, maxCuerpoPrueba, dominio.ErrImagenMuyGrande) {
+		return
+	}
+	png, err := pngDe(e.PNG)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	res, err := m.svc.ImprimirPruebaCartelFijo(r.Context(), png)
+	m.responderPrueba(w, r, res, err)
+}
+
 func (m *manejador) pruebaCartelSVG(w http.ResponseWriter, r *http.Request) {
 	var e pruebaCartelEntrada
 	if !leerJSONHasta(w, r, &e, maxCuerpoPruebaSVG, dominio.ErrImagenMuyGrande) {

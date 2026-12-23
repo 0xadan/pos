@@ -483,3 +483,18 @@ describe('forzado de «bajo el piso» (AD-4)', () => {
     expect(cuerpoForzado(form, '123456').descuento_centavos).toBe(50_000)
   })
 })
+
+// Lienzo 00f4, OfeFichaPanel: atajos de «Cuándo».
+describe('atajos de «Cuándo»', () => {
+  it('«Hoy» es hoy; «Este finde», el domingo que viene (hoy si es domingo); «Hasta fin de mes», el último día', async () => {
+    const { hastaDeAtajo, diaMesDeFecha } = await import('./ofertasVista')
+    expect(hastaDeAtajo('hoy', '2026-12-20')).toBe('2026-12-20')
+    expect(hastaDeAtajo('finde', '2026-12-16')).toBe('2026-12-20') // miércoles
+    expect(hastaDeAtajo('finde', '2026-12-19')).toBe('2026-12-20') // sábado
+    expect(hastaDeAtajo('finde', '2026-12-20')).toBe('2026-12-20') // domingo
+    expect(hastaDeAtajo('finde', '2026-12-28')).toBe('2027-01-03') // cruza el año
+    expect(hastaDeAtajo('mes', '2026-12-11')).toBe('2026-12-31')
+    expect(hastaDeAtajo('mes', '2028-02-03')).toBe('2028-02-29')
+    expect(diaMesDeFecha('2026-12-11')).toBe('11/12')
+  })
+})

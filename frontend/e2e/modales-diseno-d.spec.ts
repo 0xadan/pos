@@ -151,7 +151,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(filaA.getByTestId('devolucion-item-subtotal')).toHaveText('$1.500')
     await expect(d.getByTestId('devolucion-resumen')).toHaveText('Devolvele $1.500 en efectivo.')
     await expect(d.getByTestId('devolucion-resumen')).not.toContainText('cuenta del cliente')
-    await expect(d.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.500 · PIN')
+    await expect(d.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.500')
 
     await elegirMotivo(d, 'Se equivocó')
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
@@ -175,7 +175,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await abrirVentas(page, v.id)
     const d = await abrirDevolucion(page, 'anular')
     await expect(d.getByTestId('devolucion-item').filter({ hasText: PROD_A }).getByTestId('devolucion-item-cantidad')).toHaveText('2')
-    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.300 · PIN')
+    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.300')
     await elegirMotivo(d, 'Vencido o en mal estado')
     const post = page.waitForRequest((r) => r.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && r.method() === 'POST')
     await confirmarDevolucion(page, d)
@@ -221,7 +221,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await kilos.fill('0,25')
     await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$2.499,75')
     await expect(d.getByTestId('devolucion-resumen')).toHaveText('Devolvele $2.499,75 en efectivo.')
-    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $2.499,75 · PIN')
+    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $2.499,75')
 
     // RN-15: la lectura en el campo de kilos no lo cambia.
     await kilos.focus()
@@ -266,7 +266,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await lista.filter({ hasText: PROD_B }).click()
     await expect(m.getByTestId('ficha-consultor')).toContainText(PROD_B)
     await expect(m.getByTestId('ficha-consultor')).toContainText('$1.300')
-    await expect(m.getByTestId('ficha-consultor')).toContainText('No se suma al ticket.')
+    await expect(m).toContainText('Consultar no lo suma al ticket.')
 
     await campo.fill('')
     await page.keyboard.type('Mermelada Dise', { delay: MS_HUMANO })
@@ -292,7 +292,7 @@ test.describe('modales como el lienzo — carril D', () => {
       await page.request.post(`/api/etiquetas/${e.id}/descartar`, { headers: { Origin: ORIGEN } })
     }
     await tecla(page, 'Alt+e')
-    // T-DIS-18: Alt+E lleva a la pantalla «Etiquetas y carteles» (pestaña «Etiquetas de góndola»).
+    // T-DIS-18: Alt+E lleva a la pantalla «Etiquetas» (pestaña «Etiquetas»).
     await expect(page).toHaveURL(/#\/etiquetas$/)
     const m = page.getByTestId('pestana-etiquetas')
     await expect(m).toBeVisible()
@@ -306,6 +306,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await filas.filter({ hasText: PROD_B }).getByRole('checkbox').uncheck()
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 1 etiqueta')
     await m.getByRole('button', { name: BOTON_QUITAR_DE_LA_LISTA, exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click()
     await expect(filas).toHaveCount(1)
     await expect(filas).toContainText(PROD_B)
   })

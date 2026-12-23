@@ -1,4 +1,4 @@
-// T-DIS-18 (propuesta 0061): la pantalla «Etiquetas y carteles» (#/etiquetas) con sus tres pestañas. Alt+E la abre desde
+// T-DIS-18 (propuesta 0061): la pantalla «Etiquetas» (#/etiquetas) con sus tres pestañas. Alt+E la abre desde
 // la caja; los atajos de Productos y Ofertas llegan con los productos u ofertas ya tildados. RF-15, RF-16, RN-15, RN-21.
 // Los flujos finos (modelos, cola de carteles, lote) están en etiquetas-modelos, carteles-cola y carteles.spec.ts.
 import { expect, test, type Page } from '@playwright/test'
@@ -54,14 +54,13 @@ async function altE(page: Page): Promise<void> {
   await page.waitForTimeout(150)
   await page.keyboard.press('Alt+e')
   await expect(page).toHaveURL(/#\/etiquetas$/)
-  await expect(page.getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Etiquetas', level: 1 })).toBeVisible()
 }
 
 test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', async ({ page }) => {
   await abrirCaja(page)
   await altE(page)
   await expect(pestana(page, 'etiquetas')).toHaveAttribute('aria-selected', 'true')
-  await expect(pestana(page, 'carteles')).toBeVisible()
   await expect(pestana(page, 'modelos')).toBeVisible()
   await page.getByRole('link', { name: NOMBRE_VOLVER_A_LA_CAJA }).click()
   await expect(tituloCaja(page)).toBeVisible()
@@ -73,7 +72,7 @@ test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', a
   await expect(tituloCaja(page)).toBeVisible()
 })
 
-test('Etiquetas de góndola: el lector suma, se elige de «Todos los productos», se quita y se imprime', async ({ page }) => {
+test('Etiquetas: el lector suma, se elige de «Todos los productos», se quita y se imprime', async ({ page }) => {
   await abrirCaja(page)
   await asegurarCocaCola(page)
   const idFideos = await asegurarProducto(page, FIDEOS)
@@ -87,19 +86,22 @@ test('Etiquetas de góndola: el lector suma, se elige de «Todos los productos»
   await expect(etiquetas(page).getByTestId('etiqueta-pendiente').filter({ hasText: 'Coca-Cola' })).toBeVisible()
   expect((await pendientes(page)).length).toBe(1)
 
-  // «Todos los productos»: tildar un producto lo suma a «N elegidos».
+  // «Todos los productos»: tildar un producto lo suma a «N elegidas».
   await etiquetas(page).getByTestId('etiquetas-buscar').fill(FIDEOS.nombre)
   const fila = etiquetas(page).getByTestId('etiqueta-producto').filter({ hasText: FIDEOS.nombre })
   await expect(fila).toHaveCount(1)
   await fila.getByRole('checkbox').check()
-  await expect(etiquetas(page).getByTestId('etiquetas-elegidos')).toContainText('2 elegidos')
+  await expect(etiquetas(page).getByTestId('etiquetas-elegidos')).toContainText('2 elegidas')
   await expect(etiquetas(page).getByTestId('etiquetas-imprimir')).toHaveText('Imprimir 2 etiquetas')
   await expect(etiquetas(page).getByTestId('etiquetas-n-de')).toContainText(/ de 2$/)
 
   // «Quitar de la lista» saca de la cola las tildadas.
   await etiquetas(page).getByTestId('etiquetas-buscar').fill('')
   await etiquetas(page).getByTestId('etiquetas-quitar').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click()
   await expect.poll(async () => (await pendientes(page)).length).toBe(0)
+  await expect(etiquetas(page).getByText(/^✓? ?Se quit(ó|aron) /)).toBeVisible()
+  await page.waitForTimeout(500) // que termine de redibujar: si no, corta la ráfaga simulada
 
   // Imprimir: sale por la impresora falsa y la cola queda vacía.
   await escanearConLector(page, EAN_COCA)
@@ -116,6 +118,7 @@ test('Productos: «Etiquetas · N» lleva a la pantalla y la ficha deja el produ
   const id = await asegurarProducto(page, YERBA)
   await vaciarCola(page)
   await page.goto('/#/productos')
+  await page.getByTestId('productos-mas').click()
   await page.getByTestId('boton-etiquetas').click()
   await expect(page).toHaveURL(/#\/etiquetas$/)
   // Una dirección vieja sigue funcionando.
@@ -124,28 +127,54 @@ test('Productos: «Etiquetas · N» lleva a la pantalla y la ficha deja el produ
   expect(id).toBeGreaterThan(0)
 })
 
-test('Carteles de oferta: el «Cartel» de Ofertas llega con la oferta tildada; la lectura se ignora con error', async ({ page }) => {
+test('Carteles: el «Cartel» de Ofertas llega con la oferta tildada; la lectura se ignora con error', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
   await page.goto('/#/etiquetas/carteles')
   await expect(page.getByTestId('pestana-carteles')).toBeVisible()
-  await expect(pestana(page, 'carteles')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('pestanas-etiquetas-carteles')).toHaveAttribute('aria-selected', 'true')
+  await page.waitForTimeout(500) // que termine de dibujarse: si no, corta la ráfaga simulada
   const tonos = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos)
-  await expect(page.getByTestId('carteles-elegidas')).toBeVisible()
+  await expect(page.getByTestId('pestana-carteles')).toBeVisible()
 })
 
-test('Mis modelos: los dos grupos con su alta', async ({ page }) => {
+test('Modelos: los dos grupos con su alta; uno del sistema se elimina y se vuelve a poner', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/etiquetas/modelos')
   await expect(page.getByTestId('pestana-modelos')).toBeVisible()
   await expect(page.getByTestId('modelos-etiqueta-grupo')).toBeVisible()
   await expect(page.getByTestId('modelos-cartel-grupo')).toBeVisible()
   await expect(page.getByTestId('modelos-cartel-subir')).toBeVisible()
+
+  // Propuesta 0068: los del sistema se eliminan (menos la clásica y los que hacen falta) y se vuelven a poner.
+  for (const [grupo, tarjeta, nombre, fijo] of [
+    ['modelos-etiqueta', 'modelo', 'Chica', 'Etiqueta clásica'],
+    ['modelos-cartel', 'modelo-cartel', 'Estrella', 'Combo'],
+  ]) {
+    const de = (n: string) => page.locator(`[data-testid="${tarjeta}-tarjeta"][data-modelo="${n}"]`)
+    await expect(de(fijo)).toBeVisible()
+    await expect(de(fijo).getByTestId(`${tarjeta}-eliminar`)).toHaveCount(0)
+    await de(nombre).getByTestId(`${tarjeta}-eliminar`).click()
+    await page.getByRole('button', { name: 'Eliminar modelo' }).click()
+    await expect(de(nombre)).toHaveCount(0)
+    const eliminados = page.getByTestId(`${grupo}-eliminados`)
+    await expect(eliminados).toContainText(nombre)
+    await eliminados.getByRole('button', { name: 'Volver a poner' }).click()
+    await expect(de(nombre)).toBeVisible()
+    await expect(eliminados).toHaveCount(0)
+  }
+
+  // «Usar siempre» un cartel: queda marcado y se puede sacar.
+  const estrella = page.locator('[data-testid="modelo-cartel-tarjeta"][data-modelo="Estrella"]')
+  await estrella.getByTestId('modelo-cartel-usar-siempre').click()
+  await expect(estrella.getByTestId('modelo-cartel-predeterminado')).toBeVisible()
+  await estrella.getByRole('button', { name: 'No usar siempre' }).click()
+  await expect(estrella.getByTestId('modelo-cartel-predeterminado')).toHaveCount(0)
 })
 
-test('Cajero: solo «Etiquetas de góndola», sin pestañas', async ({ page }) => {
+test('Cajero: solo «Etiquetas», sin pestañas', async ({ page }) => {
   await abrirCaja(page)
   const nombre = `CajeroEyC${Math.floor(Math.random() * 1e6)}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))

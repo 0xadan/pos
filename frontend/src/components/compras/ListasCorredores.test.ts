@@ -9,16 +9,13 @@ const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, 
 const clienteFalso = (): ClienteListas => ({ leer: vi.fn(), confirmar: vi.fn(), comparar: vi.fn() })
 
 describe('ListasCorredores (HTML inicial)', () => {
-  const h = render(ListasCorredores, { props: { listasApi: clienteFalso() } }).body
+  const h = render(ListasCorredores, { props: { listasApi: clienteFalso(), reposicionApi: { pedidos: vi.fn(), pedido: vi.fn(), crear: vi.fn(), guardar: vi.fn() } } }).body
 
   it('título, miga, «Volver a Compras» y «+ Subir lista»', () => {
     const t = texto(h)
-    expect(t).toContain('Listas de corredores')
-    expect(t).toContain('Compras › Listas de corredores')
-    expect(t).toContain('Volver a Compras')
+    expect(t).toContain('Compras Proveedores Reposición y pedidos Agenda de pagos Listas de precios')
     expect(t).toContain('+ Subir lista')
     expect(h).toContain('href="#/compras/listas/subir"')
-    expect(h).toContain('href="#/compras"')
   })
 
   it('buscador por nombre y las seis columnas', () => {

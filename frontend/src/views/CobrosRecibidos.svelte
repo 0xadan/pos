@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FiltroCuentaCobros from '../components/FiltroCuentaCobros.svelte'
   // Pantalla completa de cobros recibidos sin venta (#/cobros-recibidos; RF-80,
   // RN-23, RN-15, RNF-03, RNF-04). El lector se ignora con sonido de error.
   // T-DIS-06 carril D: lienzo CobrosRecibidos y bocetos CobrosRecibidos{Filtro,Vacia,SinRed}. Filtro de estado con
@@ -6,7 +7,9 @@
   // «Pausar la facturación · PIN» (relevamiento 8.3, ADR 0047): el mismo PUT por cuenta que Configuración.
   import { onMount, tick } from 'svelte'
   import { ruta } from '../stores/ruta.svelte'
+  import ModalConfirmarSimple from '../components/ModalConfirmarSimple.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
+  import Candado from '../components/configuracion/Candado.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import FilaCobroRecibido from '../components/cobros/FilaCobroRecibido.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
@@ -17,6 +20,7 @@
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
+    confirmacionFacturar,
     crearClienteCobrosFacturacion,
     leerTopeConsumidorFinal,
   } from '../lib/cobrosFacturacion'
@@ -24,13 +28,14 @@
   import { esErrorDePin } from '../lib/ventanaPin'
   import {
     cobroComoFactura,
+    type CobroRecibido,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
   } from '../lib/cobrosRecibidos'
   import {
     accionFacturacionGlobal,
     cobroPedido,
-    contarARevisar,
+    contarPorCategoria,
     filtrarCobrosVista,
     opcionesFiltroEstado,
     textoCambioParcial,
@@ -40,6 +45,7 @@
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
+  import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -52,10 +58,10 @@
   const ENCABEZADOS = [
     { texto: 'Fecha' },
     { texto: 'Cuenta' },
-    { texto: 'Tipo y operación' },
+    { texto: 'Qué es' },
     { texto: 'Monto', alinear: 'derecha' as const },
     { texto: 'Estado' },
-    { texto: 'Facturación' },
+    { texto: 'Qué hacer' },
   ]
 
   const audio = crearAudioWeb()
@@ -76,36 +82,60 @@
 
   const facturacion = crearClienteCobrosFacturacion(api)
   let ncPara = $state<number | null>(null)
+  let facturarPara = $state<CobroRecibido | null>(null)
+  let pausa = $state<AccionFacturacionGlobal | null>(null)
   let topeCentavos = $state<number | null>(null)
   onMount(() => {
     void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
   })
-  let errorAccion = $state('')
-  let ocupado = $state(false)
+  // Un solo aviso de acción vigente (éxito o error): se reemplaza con la acción siguiente y se limpia al cambiar de filtro.
+  let aviso = $state<{ tono: 'exito' | 'error'; texto: string } | null>(null)
+  // `corriendo`: una acción directa en vuelo. `ocupado` suma las ventanitas de PIN abiertas (modo directo: no se ve nada).
+  let corriendo = $state(false)
+  const ocupado = $derived(corriendo || ncPara !== null || pausa !== null)
+  // Facturar deja la factura «en trámite» hasta que llega el CAE: no hay evento, se vuelve a preguntar un rato.
+  let tandaTramite = $state(0)
+  const TRAMITE_CADA_MS = 3_000
+  const TRAMITE_TOPE_MS = 30_000
+
+  function avisarHecho(texto: string): void {
+    aviso = { tono: 'exito', texto }
+  }
+  function avisarError(texto: string): void {
+    audio.error()
+    aviso = { tono: 'error', texto }
+  }
+  function refrescarTodo(): void {
+    tandaTramite++
+    void cobrosRecibidos.cargar()
+    void facturacionPendiente.cargar()
+  }
 
   function rubroDeCuenta(id: number): number | null {
     return cobrosRecibidos.estado.cuentas.find((x) => x.cuentaCobroId === id)?.rubroId ?? null
   }
 
-  async function ejecutar(accion: () => Promise<void>): Promise<void> {
+  async function ejecutar(accion: () => Promise<void>, hecho: string): Promise<void> {
     if (ocupado) return
-    ocupado = true
-    errorAccion = ''
+    corriendo = true
+    aviso = null
     try {
       await accion()
-      await cobrosRecibidos.cargar()
+      avisarHecho(hecho)
+      tandaTramite++
+      await Promise.all([cobrosRecibidos.cargar(), facturacionPendiente.cargar()])
     } catch (e) {
-      audio.error()
-      errorAccion = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+      avisarError(e instanceof ErrorApi ? e.message : MENSAJE_GENERICO)
     } finally {
-      ocupado = false
+      corriendo = false
     }
   }
 
   let filtroCuentaTexto = $state('')
   let filtroEstado = $state<FiltroEstadoVista>('todos')
   // `#/cobros-recibidos/<id>` (HU-12): todos los estados y todas las cuentas, y la fila del cobro resaltada.
-  // Solo marca y desplaza; no ejecuta ninguna acción. Si el cobro no está entre los cargados, no marca nada.
+  // Solo marca y desplaza; no ejecuta ninguna acción. Si no está entre los cargados se pide la lista más larga
+  // que admite el backend (no hay pedido por id) y, si tampoco aparece, se avisa.
   const pedido = $derived(cobroPedido(ruta.partes))
   $effect(() => {
     if (pedido === null) return
@@ -117,6 +147,42 @@
     void filas
     void tick().then(() => document.querySelector('[data-elegida="true"]')?.scrollIntoView({ block: 'center' }))
   })
+  const hayPedidoCargado = $derived(pedido !== null && cobrosRecibidos.estado.cobros.some((c) => c.id === pedido))
+  $effect(() => {
+    if (pedido === null || hayPedidoCargado) return
+    const e = cobrosRecibidos.estado
+    if (!e.cargado || e.cargando || e.ampliado) return
+    void cobrosRecibidos.ampliar()
+  })
+  const pedidoAusente = $derived(
+    pedido !== null &&
+      !hayPedidoCargado &&
+      cobrosRecibidos.estado.cargado &&
+      !cobrosRecibidos.estado.cargando &&
+      cobrosRecibidos.estado.ampliado,
+  )
+  // Mientras haya una factura en trámite se vuelve a leer la lista cada 3 s, hasta 30 s por tanda.
+  const hayTramite = $derived(cobrosRecibidos.estado.cobros.some((c) => c.comprobante?.estado === 'PendienteCAE'))
+  let huboTramite = false
+  $effect(() => {
+    void tandaTramite
+    if (!hayTramite) {
+      if (huboTramite) void facturacionPendiente.cargar()
+      huboTramite = false
+      return
+    }
+    huboTramite = true
+    const desde = Date.now()
+    const t = setInterval(() => {
+      if (Date.now() - desde >= TRAMITE_TOPE_MS) {
+        clearInterval(t)
+        return
+      }
+      if (!cobrosRecibidos.estado.cargando) void cobrosRecibidos.cargar()
+    }, TRAMITE_CADA_MS)
+    return () => clearInterval(t)
+  })
+
   let ahora = $state(new Date())
   $effect(() => {
     void cobrosRecibidos.estado.cobros
@@ -136,12 +202,11 @@
   const filas = $derived(
     filtrarCobrosVista(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId, estado: filtroEstado }),
   )
-  const aRevisar = $derived(contarARevisar(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId }))
+  const contadores = $derived(contarPorCategoria(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId }))
 
   // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
   const cuentasApi = crearClienteCuentas(api)
   let cuentasCobro = $state<CuentaCobro[]>([])
-  let pausa = $state<AccionFacturacionGlobal | null>(null)
   const accionGlobal = $derived(
     accionFacturacionGlobal(
       cuentasCobro.map((c) => ({
@@ -182,8 +247,6 @@
       hechas.push(c.nombre ?? `Cuenta ${c.id}`)
     }
   }
-
-  let avisoHecho = $state('')
 
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, filtroCuentaId))
   const tokenRechazado = $derived(
@@ -230,43 +293,44 @@
     <button
       type="button"
       class="boton-gestion"
-      disabled={cobrosRecibidos.estado.actualizando}
+      disabled={cobrosRecibidos.estado.actualizando || ocupado}
       onclick={() => void cobrosRecibidos.actualizar()}
     >
       {cobrosRecibidos.estado.actualizando ? 'Actualizando…' : 'Actualizar'}
     </button>
     {#if accionGlobal}
       {@const a = accionGlobal}
-      <button type="button" class="boton-gestion" data-testid="boton-pausar-facturacion" onclick={() => (pausa = a)}>
-        {a.accion === 'pausar' ? 'Pausar la facturación · PIN' : 'Reanudar la facturación · PIN'}
+      <button type="button" class="boton-gestion inline-flex items-center gap-[0.5em]" aria-label="{a.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación'} · PIN" data-testid="boton-pausar-facturacion" disabled={ocupado} onclick={() => (pausa = a)}>
+        <Candado />{a.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación'}
       </button>
     {/if}
   {/snippet}
 </CabeceraGestion>
 
 {#if sinConexion}
-  <div
-    class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo pr-[0.5em] pl-[0.75em] leading-[normal] text-aviso-texto"
-    role="status"
-    data-testid="aviso-cobros-offline"
-  >
-    <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
-    <span class="flex-1 text-[0.9375em] tabular-nums">
-      <b>Sin conexión con Mercado Pago · {ultima ? `Última consulta: ${horaBA(ultima)}.` : 'Sin consultas previas.'}</b>
-      Lo que ya llegó se puede revisar igual.
-    </span>
-  </div>
+  <AvisoGestion
+    tono="aviso"
+    texto="Sin conexión con Mercado Pago · {ultima ? `Última consulta: ${horaBA(ultima)}.` : 'Sin consultas previas.'}"
+    resto="Lo que ya llegó se puede revisar igual."
+    testid="aviso-cobros-offline"
+  />
 {/if}
 
 {#if tokenRechazado}
   <AvisoGestion tono="error" texto="Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración." />
 {/if}
 
-{#if errorAccion}
-  <AvisoGestion tono="error" texto={errorAccion} testid="error-accion-cobro" onCerrar={() => (errorAccion = '')} />
+{#if aviso}
+  <AvisoGestion
+    tono={aviso.tono}
+    texto={aviso.texto}
+    testid={aviso.tono === 'error' ? 'error-accion-cobro' : 'aviso-cobros'}
+    onCerrar={() => (aviso = null)}
+  />
 {/if}
-{#if avisoHecho}
-  <AvisoGestion tono="exito" texto={avisoHecho} testid="aviso-cobros" onCerrar={() => (avisoHecho = '')} />
+
+{#if pedidoAusente}
+  <AvisoGestion tono="aviso" texto="Ese cobro es anterior a los que se muestran acá." testid="aviso-cobro-anterior" />
 {/if}
 
 {#if cobrosRecibidos.estado.error}
@@ -276,39 +340,23 @@
 <div class="flex shrink-0 items-center gap-[0.5em]">
   <div class="min-w-0 flex-1">
     <Chips
-      opciones={opcionesFiltroEstado(aRevisar)}
+      opciones={opcionesFiltroEstado()}
+      cuentas={{ ARevisar: contadores.ARevisar, AFacturar: contadores.AFacturar }}
       elegido={filtroEstado}
-      onElegir={(id) => (filtroEstado = id)}
+      onElegir={(id) => {
+          filtroEstado = id
+          aviso = null
+        }}
       etiqueta="Estado"
       testid="filtro-estado-cobros"
     />
   </div>
-  <label
-    class="buscador-gestion relative inline-flex h-[3.2em] shrink-0 items-center gap-[0.6667em] rounded-[0.6667em] border border-borde-fuerte bg-superficie pl-[1.0667em] text-[0.9375em] leading-[normal] font-semibold"
-  >
-    <span class="font-normal text-tinta-2">Cuenta:</span>
-    <select
-      class="sin-aro h-full max-w-[16em] cursor-pointer appearance-none truncate bg-transparent pr-[2.4em] font-semibold outline-none"
-      data-testid="filtro-cuenta-cobros"
-      aria-label="Cuenta"
-      bind:value={filtroCuentaTexto}
-    >
-      <option value="">Todas las cuentas</option>
-      {#each cuentasMonitoreadas as cta (cta.cuentaCobroId)}
-        <option value={String(cta.cuentaCobroId)}>{cta.cuentaNombre}</option>
-      {/each}
-    </select>
-    <svg
-      class="pointer-events-none absolute top-1/2 right-[0.9333em] size-[1.3333em] -translate-y-1/2 text-tinta-2"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
-    >
-  </label>
+  <div class="ml-auto max-w-full shrink-0">
+    <FiltroCuentaCobros cuentas={cuentasMonitoreadas} valor={filtroCuentaTexto} onElegir={(v) => {
+        filtroCuentaTexto = v
+        aviso = null
+      }} />
+  </div>
 </div>
 
 <TablaGestion
@@ -322,12 +370,21 @@
     {#if cobrosRecibidos.estado.cargando}
       <EstadoVacio texto="Cargando cobros recibidos…" />
     {:else}
-      <EstadoVacio
-        icono="tarjeta"
-        texto="No hay cobros recibidos para mostrar."
-        ayuda="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá."
-        testid="cobros-vacio"
-      />
+      {#if cobrosRecibidos.estado.cobros.length === 0}
+        <EstadoVacio
+          icono="tarjeta"
+          texto="Todavía no entró ningún cobro."
+          ayuda="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá."
+          testid="cobros-vacio"
+        />
+      {:else}
+        <EstadoVacio
+          icono="lupa"
+          texto="Ningún cobro coincide con el filtro."
+          ayuda="Probá con otro estado u otra cuenta."
+          testid="cobros-vacio"
+        />
+      {/if}
     {/if}
   {/snippet}
   {#each filas as c (c.id)}
@@ -341,9 +398,10 @@
       {ocupado}
       resaltado={cobrosRecibidos.estado.resaltados.includes(c.id)}
       elegida={c.id === pedido}
-      onFacturar={(id) => void ejecutar(() => facturacion.facturar(id))}
-      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id))}
-      onVolverARevisar={(id) => void ejecutar(() => facturacion.volverARevisar(id))}
+      pedida={cobrosRecibidos.estado.pedidas.includes(c.id)}
+      onFacturar={() => (facturarPara = c)}
+      onNoEsVenta={(id) => void ejecutar(() => facturacion.noEsVenta(id), 'Marcado como «No es venta».')}
+      onVolverARevisar={(id) => void ejecutar(() => facturacion.volverARevisar(id), 'Vuelve a revisar.')}
       onNotaCredito={(id) => (ncPara = id)}
     />
   {/each}
@@ -355,6 +413,28 @@
   {/key}
 {/if}
 
+{#if facturarPara !== null}
+  {@const c = facturarPara}
+  {@const t = confirmacionFacturar(c)}
+  <ModalConfirmarSimple
+    titulo={t.titulo}
+    texto={t.texto}
+    detalle={t.detalle}
+    verbo={t.verbo}
+    testid="modal-facturar-cobro"
+    alCerrar={() => (facturarPara = null)}
+    alConfirmar={() => {
+      // {@const} es derivado: el id se lee antes de cerrar la pregunta.
+      const id = c.id
+      facturarPara = null
+      void ejecutar(async () => {
+        await facturacion.facturar(id)
+        cobrosRecibidos.seguirFactura(id)
+      }, 'Factura pedida.')
+    }}
+  />
+{/if}
+
 {#if ncPara !== null}
   {@const id = ncPara}
   {@const cbte = cobrosRecibidos.estado.cobros.find((x) => x.id === id)?.comprobante ?? null}
@@ -363,8 +443,18 @@
     motivo={{ para: 'Para hacer', que: 'la nota de crédito' }}
     alTerminar={(r) => {
       ncPara = null
-      if (r.hecho) void cobrosRecibidos.cargar()
-      else if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+      if (r.hecho) {
+        avisarHecho('Nota de crédito pedida.')
+        refrescarTodo()
+      } else if (r.error) avisarError(r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO)
+    }}
+    confirmar={{
+      titulo: '¿Hacer la nota de crédito?',
+      texto: cbte
+        ? `Se anula la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`} por ${formatearPantalla(cbte.montoCentavos)}. No se puede deshacer.`
+        : 'Se anula la factura por el total. No se puede deshacer.',
+      boton: 'Hacer nota de crédito',
+      peligro: true,
     }}
     aviso={cbte
       ? `Nota de crédito por ${formatearPantalla(cbte.montoCentavos)} de la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`}.`
@@ -385,15 +475,21 @@
       // {@const} es derivado: se lee antes de cerrar la ventanita.
       const hecha = p.accion
       pausa = null
-      if (r.hecho) avisoHecho = hecha === 'pausar' ? 'Facturación pausada.' : 'Facturación reanudada.'
-      else if (r.error) {
-        audio.error()
-        errorAccion = r.error instanceof ErrorApi || r.error instanceof CambioParcial ? r.error.message : MENSAJE_GENERICO
-      }
+      if (r.hecho) avisarHecho(hecha === 'pausar' ? 'Facturación pausada.' : 'Facturación reanudada.')
+      else if (r.error) avisarError(r.error instanceof ErrorApi || r.error instanceof CambioParcial ? r.error.message : MENSAJE_GENERICO)
       if (r.hecho || r.error) {
         void leerCuentas()
-        void cobrosRecibidos.cargar()
+        refrescarTodo()
       }
+    }}
+    confirmar={{
+      titulo: p.accion === 'pausar' ? '¿Pausar la facturación?' : '¿Reanudar la facturación?',
+      texto:
+        p.accion === 'pausar'
+          ? `No se factura nada solo en ${n === 1 ? (p.cuentas[0]?.nombre ?? 'la cuenta') : `${n} cuentas`} hasta que la reanudes.`
+          : `Vuelve a facturar solo en ${n === 1 ? (p.cuentas[0]?.nombre ?? 'la cuenta') : `${n} cuentas`}.`,
+      boton: p.accion === 'pausar' ? 'Pausar la facturación' : 'Reanudar la facturación',
+      peligro: p.accion === 'pausar',
     }}
   />
 {/if}

@@ -37,18 +37,18 @@ describe('tarjeta de cuenta de cobro (RF-07, lienzo Configuracion)', () => {
 
   it('segunda línea: CUIT, medios, caja, Point y cobros sin venta', () => {
     const c = { ...base, tieneToken: true, admiteQr: true, mpExternalPosId: 'CAJA1', admiteTarjeta: true, terminalId: 'T1', verCobros: true }
-    expect(detalleCuenta(c)).toBe('CUIT 20111111112 · QR de la caja · Point · ve cobros sin venta')
+    expect(detalleCuenta(c)).toBe('CUIT 20-11111111-2 · QR de la caja · Point · avisa cobros que no son de una venta')
   })
 
   it('manual con transferencia: lo dice; QR sin caja también', () => {
-    expect(detalleCuenta({ ...base, admiteTransferencia: true })).toBe('CUIT 20111111112 · Solo transferencias cargadas a mano')
-    expect(detalleCuenta({ ...base, admiteTransferencia: true, admiteQr: true })).toBe('CUIT 20111111112 · Transferencias cargadas a mano · QR')
+    expect(detalleCuenta({ ...base, admiteTransferencia: true })).toBe('CUIT 20-11111111-2 · Solo transferencias cargadas a mano')
+    expect(detalleCuenta({ ...base, admiteTransferencia: true, admiteQr: true })).toBe('CUIT 20-11111111-2 · Transferencias cargadas a mano · QR')
     expect(detalleCuenta({ ...base, tieneToken: true, admiteQr: true, admiteTransferencia: true })).toBe(
-      'CUIT 20111111112 · Transferencia · QR sin caja elegida',
+      'CUIT 20-11111111-2 · Transferencia · QR sin caja elegida',
     )
-    expect(detalleCuenta({ ...base, admiteTarjeta: true })).toBe('CUIT 20111111112 · Tarjeta')
+    expect(detalleCuenta({ ...base, admiteTarjeta: true })).toBe('CUIT 20-11111111-2 · Tarjeta')
     // Con terminal elegida dice «Point» (como el lienzo), aunque la tarjeta no esté marcada.
-    expect(detalleCuenta({ ...base, tieneToken: true, terminalId: 'TERM-1' })).toBe('CUIT 20111111112 · Point')
+    expect(detalleCuenta({ ...base, tieneToken: true, terminalId: 'TERM-1' })).toBe('CUIT 20-11111111-2 · Point')
   })
 
   it('nunca muestra el token ni el usuario de Mercado Pago (RNF-04)', () => {

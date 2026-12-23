@@ -6,8 +6,10 @@
   // Modo MODAL 'ignorar' (lo maneja la caja). Diseño: docs/tareas/T-PC4-05/diseno.md.
   import { onMount } from 'svelte'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
-  import { crearCargaControl, crearMarcaDescarga, urlCsvControl, VISTAS_CONTROL, type EstadoControl, type VistaControl } from '../lib/informeControl'
+  import { crearCargaControl, urlCsvControl, VISTAS_CONTROL, type EstadoControl, type VistaControl } from '../lib/informeControl'
   import { crearClienteInformes } from '../lib/informesApi'
+  import { MENSAJE_RANGO_INVERTIDO } from '../lib/rangoFechas'
+  import { periodoInformes } from '../stores/periodoInformes.svelte'
   import { api } from '../stores/sesion.svelte'
   import BotonCsvControl from './control/BotonCsvControl.svelte'
   import CuerpoControl from './control/CuerpoControl.svelte'
@@ -21,27 +23,26 @@
   const informes = crearClienteInformes(api)
 
   let dialogo: HTMLDivElement | undefined = $state()
-  let enlaceCsv: HTMLAnchorElement | undefined = $state()
+  let botonCsv: HTMLButtonElement | undefined = $state()
   const hoy = hoyLocal()
 
-  let desde = $state(hoy)
-  let hasta = $state(hoy)
+  // Si en otra pestaña de Informes ya se eligió un período, sigue ese.
+  let desde = $state(periodoInformes.periodo?.desde ?? hoy)
+  let hasta = $state(periodoInformes.periodo?.hasta ?? hoy)
   let vista = $state<VistaControl>('eventos')
   let estado = $state<EstadoControl>({ tipo: 'cargando' })
-  let descargado = $state(false)
 
   const carga = crearCargaControl({
     pedir: (p) => informes.control(p),
     alCambiar: (e) => (estado = e),
     completo: (p) => periodoCompleto(p.desde, p.hasta),
   })
-  const marca = crearMarcaDescarga((d) => (descargado = d))
 
   // El CSV sale con el período en pantalla; apagado sin eventos, con error o cargando.
   const urlCsv = $derived(urlCsvControl(estado, (p) => informes.urlCsvControl(p)))
 
   function cargar(): void {
-    marca.limpiar()
+    periodoInformes.guardar(desde, hasta)
     void carga.cargar({ desde, hasta })
   }
 
@@ -56,11 +57,10 @@
   /** Enter (lo reparte la caja, que no deja pasar el click nativo): sobre «Descargar CSV» descarga; si no, vuelve a
    *  cargar (también con error y con el foco en «Reintentar»: un solo pedido, lo prueba el e2e). */
   export async function confirmar(): Promise<void> {
-    if (enlaceCsv && document.activeElement === enlaceCsv) {
-      enlaceCsv.click()
+    if (botonCsv && document.activeElement === botonCsv) {
+      botonCsv.click()
       return
     }
-    marca.limpiar()
     await carga.cargar({ desde, hasta })
   }
 
@@ -69,13 +69,16 @@
     dialogo?.focus()
     cargar()
     return () => {
-      marca.limpiar()
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
 
   const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
+
+{#snippet csv()}
+  <BotonCsvControl url={urlCsv} bind:boton={botonCsv} />
+{/snippet}
 
 <Marco
   titulo="Informe de control"
@@ -85,19 +88,21 @@
   bind:dialogo
   {onCerrar}
   onkeydown={alTeclear}
+  pie={enPagina ? undefined : csv}
   claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
-  <Segmentado
-    opciones={VISTAS_CONTROL}
-    elegido={vista}
-    onElegir={(v) => (vista = v)}
-    etiqueta="Vistas del informe de control"
-    testid="control-vista"
-  />
-  <PildorasPeriodo id="control" bind:desde bind:hasta {hoy} onCambio={cargar} />
+  <!-- En la página de Informes: vista, período y «Descargar planilla» en una sola barra, sin pie (guía §8). -->
+  <div class={enPagina ? 'flex shrink-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em]' : 'contents'}>
+    <Segmentado
+      angosto
+      opciones={VISTAS_CONTROL}
+      elegido={vista}
+      onElegir={(v) => (vista = v)}
+      etiqueta="Vistas del informe de control"
+      testid="control-vista"
+    />
+    <PildorasPeriodo id="control" bind:desde bind:hasta {hoy} error={estado.tipo === 'invertido' ? MENSAJE_RANGO_INVERTIDO : ''} onCambio={cargar} />
+    {#if enPagina}<span class="ml-auto flex shrink-0 items-center gap-[0.75em]">{@render csv()}</span>{/if}
+  </div>
   <CuerpoControl {estado} {vista} onReintentar={() => void carga.reintentar()} />
-
-  {#snippet pie()}
-    <BotonCsvControl url={urlCsv} {descargado} onDescargar={() => marca.marcar()} bind:enlace={enlaceCsv} />
-  {/snippet}
 </Marco>

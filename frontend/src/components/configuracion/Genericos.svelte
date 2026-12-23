@@ -1,15 +1,16 @@
 <script lang="ts">
-  // Genéricos 01–09 (RF-59, RN-20): nombre, categoría, margen estimado, alta
-  // en códigos libres y baja, con PIN (RN-21). T-PC1-24.
-  // T-DIS-06: boceto ConfigGenericos (tabla con campos de 44, «Dar de baja» peligro secundario, tarjeta «Nuevo genérico»).
+  // Genéricos 01–09 (RF-59, RN-20): nombre, rubro, margen estimado, alta en códigos libres y baja, con PIN (RN-21).
+  // Lienzo 00f4 (ConfGenericos): una sola tabla editable y un «Guardar» arriba (gris hasta que cambiás algo) que manda
+  // todas las filas tocadas con un solo PIN; «+ Agregar genérico NN» suma una fila al final y «⋯» de cada fila da de baja.
+  // Con un Cajero (ConfCajeroGenericos) la tabla es de lectura, sin margen ni botones.
   import { onMount } from 'svelte'
   import type { ClienteConfiguracion, Generico } from '../../lib/configuracionApi'
   import { mezclarFilas, type FilaGenerico as Fila } from '../../lib/configuracionVista'
   import { parsearMargenPb } from '../../lib/formProducto'
   import type { Categoria } from '../../lib/productosApi'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_SECCION, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
+  import MenuMas from '../gestion/MenuMas.svelte'
+  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
+  import BotonGuardar from './BotonGuardar.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -26,29 +27,33 @@
     soloLectura?: boolean
   } = $props()
 
-  // Tabla del boceto ConfigGenericos: código, nombre, categoría, margen y los dos botones de la fila.
-  // Separación de 12 como el boceto (relevamiento completo 90): el nombre arranca a 86. Los campos de la fila llevan
-  // el padding de 12 del boceto + 2 nativos (14).
-  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,14.5em)_10.75em_7.5em_minmax(12.25em,1fr)]'
-  const ENCABEZADOS = [{ texto: 'Código' }, { texto: 'Nombre' }, { texto: 'Categoría' }, { texto: 'Margen est.' }, { texto: '' }]
+  // 64 / 1,2fr / 1fr / 140 / 44 del lienzo, con separación de 12.
+  const COLUMNAS = 'grid-cols-[4em_minmax(0,1.2fr)_minmax(0,1fr)_8.75em_2.75em]'
   const CODIGOS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
-  const filaVacia = (): Fila => ({ codigo: '', nombre: '', categoriaId: 0, margen: '' })
 
   let originales = $state<Generico[]>([])
   let filas = $state<Fila[]>([])
+  // Las filas agregadas con «+ Agregar genérico» y todavía sin guardar.
+  let nuevas = $state<Fila[]>([])
   let categorias = $state<Categoria[]>([])
-  let alta = $state<Fila>(filaVacia())
   let estado = $state('')
   let error = $state('')
 
-  const libres = $derived(CODIGOS.filter((c) => !originales.some((g) => g.codigo === c)))
+  const usados = $derived(new Set([...originales.map((g) => g.codigo), ...nuevas.map((f) => f.codigo)]))
+  const siguiente = $derived(CODIGOS.find((c) => !usados.has(c)) ?? '')
+
+  function cambiada(f: Fila): boolean {
+    const o = originales.find((g) => g.codigo === f.codigo)
+    if (o === undefined) return false
+    return f.nombre.trim() !== o.nombre || f.categoriaId !== o.categoriaId || parsearMargenPb(f.margen) !== o.margenEstimadoPb
+  }
+  const hayCambios = $derived(nuevas.length > 0 || filas.some(cambiada))
 
   async function cargar(guardada = ''): Promise<void> {
-    const nuevos = await cliente.genericos()
-    filas = mezclarFilas(filas, originales, nuevos, guardada)
-    originales = nuevos
-    // El alta propone el primer código libre (boceto ConfigGenericos).
-    if (alta.codigo === '' || nuevos.some((g) => g.codigo === alta.codigo)) alta.codigo = CODIGOS.find((c) => !nuevos.some((g) => g.codigo === c)) ?? ''
+    const nuevosDatos = await cliente.genericos()
+    filas = mezclarFilas(filas, originales, nuevosDatos, guardada)
+    originales = nuevosDatos
+    nuevas = nuevas.filter((f) => !nuevosDatos.some((g) => g.codigo === f.codigo))
   }
 
   onMount(() => {
@@ -60,22 +65,10 @@
   function datos(f: Fila) {
     const margenEstimadoPb = parsearMargenPb(f.margen)
     if (f.nombre.trim() === '' || f.categoriaId === 0 || margenEstimadoPb === null) {
-      error = 'Completá nombre, categoría y margen.'
+      error = 'Completá nombre, rubro y margen.'
       return null
     }
     return { nombre: f.nombre.trim(), categoriaId: f.categoriaId, margenEstimadoPb }
-  }
-
-  async function conPin(codigo: string, accion: (pin: string) => Promise<unknown>): Promise<boolean> {
-    try {
-      if (!(await pedirPin(accion))) return false
-      await cargar(codigo)
-      estado = GUARDADO
-      return true
-    } catch (e) {
-      error = mensajeDe(e)
-      return false
-    }
   }
 
   function limpiar(): void {
@@ -83,34 +76,60 @@
     error = ''
   }
 
-  async function guardar(f: Fila): Promise<void> {
+  function agregar(): void {
     limpiar()
-    const d = datos(f)
-    const o = originales.find((g) => g.codigo === f.codigo)
-    if (d === null || o === undefined) return
-    if (d.nombre === o.nombre && d.categoriaId === o.categoriaId && d.margenEstimadoPb === o.margenEstimadoPb) {
+    if (siguiente === '') return
+    nuevas = [...nuevas, { codigo: siguiente, nombre: '', categoriaId: 0, margen: '' }]
+  }
+
+  async function guardarTodo(): Promise<void> {
+    limpiar()
+    const trabajos: Array<{ codigo: string; nuevo: boolean; d: NonNullable<ReturnType<typeof datos>> }> = []
+    for (const f of [...filas.filter(cambiada), ...nuevas]) {
+      const d = datos(f)
+      if (d === null) return
+      trabajos.push({ codigo: f.codigo, nuevo: nuevas.includes(f), d })
+    }
+    if (trabajos.length === 0) {
       estado = SIN_CAMBIOS
       return
     }
-    await conPin(f.codigo, (pin) => cliente.modificarGenerico(f.codigo, d, pin))
+    // Un solo PIN para todo; si una falla, las que siguen no se mandan y lo ya guardado no se repite.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local a la función, no es estado
+    const hechos = new Set<string>()
+    try {
+      const hecho = await pedirPin(async (pin) => {
+        for (const t of trabajos) {
+          if (hechos.has(t.codigo)) continue
+          if (t.nuevo) await cliente.crearGenerico({ codigo: t.codigo, ...t.d }, pin)
+          else await cliente.modificarGenerico(t.codigo, t.d, pin)
+          hechos.add(t.codigo)
+        }
+      })
+      if (hecho) estado = GUARDADO
+    } catch (e) {
+      error = mensajeDe(e)
+    } finally {
+      if (hechos.size > 0) {
+        filas = filas.filter((f) => !hechos.has(f.codigo))
+        await cargar()
+      }
+    }
   }
 
   async function baja(codigo: string): Promise<void> {
     limpiar()
-    await conPin(codigo, (pin) => cliente.bajaGenerico(codigo, pin))
+    try {
+      const confirmar = { titulo: '¿Dar de baja este genérico?', texto: 'Su botón deja de aparecer en la caja. Las ventas ya hechas no cambian.', boton: 'Dar de baja', peligro: true }
+      if (!(await pedirPin((pin) => cliente.bajaGenerico(codigo, pin), undefined, confirmar))) return
+      await cargar(codigo)
+      estado = GUARDADO
+    } catch (e) {
+      error = mensajeDe(e)
+    }
   }
 
-  async function agregar(): Promise<void> {
-    limpiar()
-    if (alta.codigo === '') {
-      error = 'Elegí el código.'
-      return
-    }
-    const d = datos(alta)
-    if (d === null) return
-    const codigo = alta.codigo
-    if (await conPin(codigo, (pin) => cliente.crearGenerico({ codigo, ...d }, pin))) alta = { ...filaVacia(), codigo: libres[0] ?? '' }
-  }
+  const nombreRubro = (id: number): string => categorias.find((c) => c.id === id)?.nombre ?? '—'
 </script>
 
 {#snippet chevron()}
@@ -126,86 +145,63 @@
   >
 {/snippet}
 
-{#snippet categoria(f: Fila, id: string | undefined, alto: string)}
-  <span class="relative block min-w-0">
-    <select {id} disabled={soloLectura} class="campo-gestion {alto} appearance-none pr-[2.2em]" aria-label={id ? undefined : 'Categoría'} bind:value={f.categoriaId}>
-      <option value={0}>Elegí…</option>
-      {#each categorias as c (c.id)}
-        <option value={c.id}>{c.nombre}</option>
-      {/each}
-    </select>
-    {@render chevron()}
-  </span>
+{#snippet filaEditable(f: Fila, esNueva: boolean)}
+  <div role="row" class="grid {COLUMNAS} min-h-[4em] items-center gap-[0.75em] border-b border-superficie-2 px-[1.125em]" data-testid="generico-{f.codigo}">
+    <b role="cell" class="num">{f.codigo}</b>
+    <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.8235em]" aria-label="Nombre del genérico {f.codigo}" placeholder={esNueva ? 'Ej.: Pollo' : undefined} bind:value={f.nombre} /></span>
+    <span role="cell" class="relative block min-w-0">
+      <select class="campo-gestion h-[2.8235em] appearance-none pr-[2.2em]" aria-label="Rubro del genérico {f.codigo}" bind:value={f.categoriaId}>
+        <option value={0}>Elegí…</option>
+        {#each categorias as c (c.id)}
+          <option value={c.id}>{c.nombre}</option>
+        {/each}
+      </select>
+      {@render chevron()}
+    </span>
+    <span role="cell" class="flex items-center gap-[0.5em] text-tinta-2">
+      <input class="campo-gestion num h-[2.8235em] w-[5.625em] text-right" inputmode="decimal" aria-label="Margen estimado del {f.codigo}" placeholder={esNueva ? '30' : undefined} bind:value={f.margen} />%
+    </span>
+    <span role="cell" class="flex justify-end">
+      {#if esNueva}
+        <button type="button" class="boton-gestion !size-[2.75em] !p-0 !text-[1.375em] leading-none" aria-label="Sacar el genérico {f.codigo} de la lista" title="Sacar de la lista" onclick={() => (nuevas = nuevas.filter((n) => n !== f))}><span aria-hidden="true">✕</span></button>
+      {:else}
+        <MenuMas soloIcono texto="Más acciones: dar de baja" testid="menu-generico-{f.codigo}" items={[{ id: 'baja', texto: 'Dar de baja', peligro: true, testid: `baja-generico-${f.codigo}`, onElegir: () => void baja(f.codigo) }]} />
+      {/if}
+    </span>
+  </div>
 {/snippet}
 
-{#snippet margen(f: Fila, id: string | undefined, alto: string, indicacion?: string, fila = false)}
-  <span class="relative block min-w-0">
-    <input
-      {id}
-      class="campo-gestion {alto} {fila ? 'pl-[0.8235em]' : ''} pr-[2em]"
-      inputmode="decimal"
-      aria-label={id ? undefined : 'Margen estimado (%)'}
-      placeholder={indicacion}
-      bind:value={f.margen}
-    />
-    <!-- «30 %» junto, como el boceto: el valor invisible empuja el signo hasta después del número. Vacío, solo la
-         indicación «30», sin «%» (boceto ConfigGenericos, Nuevo genérico). -->
-    {#if f.margen !== ''}
-      <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 flex items-center overflow-hidden {fila
-          ? 'pl-[0.8235em]'
-          : 'pl-[0.9412em]'} text-[1.0625em] whitespace-pre"
-        ><span class="invisible">{f.margen}</span><span class="text-tinta-2">&nbsp;%</span></span
-      >
-    {/if}
-  </span>
-{/snippet}
-
-<SeccionConfig titulo="Genéricos" descripcion={soloLectura ? 'Los botones de importe libre del panel de la caja.' : 'Los botones de importe libre del panel de la caja. Los cambios piden el PIN del Dueño.'}>
+<SeccionConfig titulo="Genéricos" descripcion="Son los botones de importe libre de la caja: se cobra lo que escribís y se cuenta en su rubro.">
+  {#snippet accion()}
+    {#if !soloLectura}<BotonGuardar inactivo={!hayCambios} onclick={() => void guardarTodo()} />{/if}
+  {/snippet}
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
-  <TablaGestion columnas={COLUMNAS} separacion="gap-[0.75em]" encabezados={ENCABEZADOS} etiqueta="Genéricos" llenar={false} testid="tabla-genericos">
-    {#each filas as f (f.codigo)}
-      <div role="row" class="grid {COLUMNAS} min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
-        <span role="cell" class="text-[1em] font-bold">{f.codigo}</span>
-        <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.5882em] px-[0.8235em]" aria-label="Nombre" disabled={soloLectura} bind:value={f.nombre} /></span>
-        <span role="cell" class="min-w-0">{@render categoria(f, undefined, 'h-[2.5882em]')}</span>
-        <span role="cell" class="min-w-0">
-          {#if soloLectura}<span class="px-[0.8235em] text-tinta-2">—</span>{:else}{@render margen(f, undefined, 'h-[2.5882em]', undefined, true)}{/if}
-        </span>
-        <span role="cell" class="flex justify-end gap-[0.5em]">
-          {#if !soloLectura}
-            <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardar(f)}>Guardar</button>
-            <button type="button" class="boton-fila-peligro" onclick={() => void baja(f.codigo)}>Dar de baja</button>
-          {/if}
-        </span>
-      </div>
-    {/each}
-  </TablaGestion>
-  {#if libres.length > 0 && !soloLectura}
-    <div class="{CLASE_SECCION} shrink-0 gap-[0.625em] px-[1.125em] py-[1em]" role="group" aria-labelledby="titulo-nuevo-generico">
-      <h3 id="titulo-nuevo-generico" class="etiqueta-campo m-0">Nuevo genérico</h3>
-      <div class="grid grid-cols-[6em_minmax(0,1fr)_12.375em_7.5em_auto] items-end gap-[0.75em]">
-        <CampoGestion etiqueta="Código" para="generico-alta-codigo">
-          <span class="relative block">
-            <select id="generico-alta-codigo" class="campo-gestion h-[2.8235em] appearance-none pr-[2.2em]" bind:value={alta.codigo}>
-              <option value="">—</option>
-              {#each libres as c (c)}
-                <option value={c}>{c}</option>
-              {/each}
-            </select>
-            {@render chevron()}
-          </span>
-        </CampoGestion>
-        <CampoGestion etiqueta="Nombre" para="generico-alta-nombre">
-          <input id="generico-alta-nombre" class="campo-gestion h-[2.8235em]" placeholder="Ej.: Pollo" bind:value={alta.nombre} />
-        </CampoGestion>
-        <CampoGestion etiqueta="Categoría" para="generico-alta-categoria">
-          {@render categoria(alta, 'generico-alta-categoria', 'h-[2.8235em]')}
-        </CampoGestion>
-        <CampoGestion etiqueta="Margen %" para="generico-alta-margen">
-          {@render margen(alta, 'generico-alta-margen', 'h-[2.8235em]', '30')}
-        </CampoGestion>
-        <button type="button" class="{CLASE_BOTON} h-[3.2em]" onclick={() => void agregar()}>Agregar</button>
-      </div>
+  <div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie" role="table" aria-label="Genéricos" data-testid="tabla-genericos">
+    <div role="row" class="grid {COLUMNAS} items-center gap-[0.75em] rounded-t-[0.75em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">
+      <span role="columnheader">Código</span>
+      <span role="columnheader">Nombre en la caja</span>
+      <span role="columnheader">Rubro</span>
+      <span role="columnheader">Margen estimado</span>
+      <span role="columnheader"></span>
     </div>
-  {/if}
+    {#if soloLectura}
+      {#each filas as f (f.codigo)}
+        <div role="row" class="grid {COLUMNAS} min-h-[4em] items-center gap-[0.75em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
+          <b role="cell" class="num">{f.codigo}</b>
+          <b role="cell" class="min-w-0 truncate">{f.nombre}</b>
+          <span role="cell" class="text-tinta-suave">{nombreRubro(f.categoriaId)}</span>
+          <span role="cell" class="text-tinta-3">—</span>
+          <span role="cell"></span>
+        </div>
+      {/each}
+    {:else}
+      {#each filas as f (f.codigo)}{@render filaEditable(f, false)}{/each}
+      {#each nuevas as f (f.codigo)}{@render filaEditable(f, true)}{/each}
+      {#if siguiente !== ''}
+        <div class="px-[1.125em] py-[0.75em]">
+          <button type="button" class="h-[3em] rounded-[0.625em] border border-dashed border-borde-fuerte bg-superficie px-[1.125em] text-[0.9375em] font-bold text-tinta-suave" onclick={agregar}>+ Agregar genérico {siguiente}</button>
+        </div>
+      {/if}
+    {/if}
+  </div>
 </SeccionConfig>

@@ -6,11 +6,13 @@
   import type { ClienteAgenda, PagoPendiente } from '../../../lib/agendaApi'
   import { mezclarCerrados, TOPE_CERRADOS } from '../../../lib/agendaVista'
   import { formatearPantalla } from '../../../lib/dinero'
-  import { hrefGestion } from '../../../lib/gestion'
+  import ComprasTabs from '../ComprasTabs.svelte'
   import type { FichaProveedor } from '../../../lib/proveedores'
   import { fechaFila } from '../../../lib/reposicionVista'
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
+  import SubVistas from '../../gestion/SubVistas.svelte'
+  import { hrefGestion } from '../../../lib/gestion'
   import Chips from '../../gestion/Chips.svelte'
   import Desplegable from '../../gestion/Desplegable.svelte'
   import EstadoVacio from '../../gestion/EstadoVacio.svelte'
@@ -40,6 +42,8 @@
   let error = $state<string | null>(null)
   let consulta = 0
 
+  const filtrado = $derived(chip !== 'Todos' || proveedorId !== '')
+
   async function cargar(): Promise<void> {
     const mia = ++consulta
     const proveedor = proveedorId === '' ? null : Number(proveedorId)
@@ -63,14 +67,16 @@
   onMount(() => void cargar())
 </script>
 
-<CabeceraGestion
-  titulo="Pagos cerrados"
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }, { texto: 'Agenda', href: hrefGestion('compras', 'reposicion', 'agenda') }]}
->
+<CabeceraGestion titulo="Compras">
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion', 'agenda')}>Volver a la agenda</a>
+    <SubVistas items={[
+      { id: 'pendientes' as const, texto: 'Por pagar', href: hrefGestion('compras', 'reposicion', 'agenda') },
+      { id: 'cerrados' as const, texto: 'Pagos cerrados', href: hrefGestion('compras', 'reposicion', 'agenda', 'cerrados') },
+    ]} activa="cerrados" etiqueta="Vistas de la agenda" testid="vistas-agenda" />
   {/snippet}
 </CabeceraGestion>
+
+<ComprasTabs activa="agenda" />
 
 <div class="flex shrink-0 items-end gap-[1em]">
   <div class="flex min-h-[3.25em] items-center">
@@ -108,7 +114,7 @@
   encabezados={[{ texto: 'Cerrado' }, { texto: 'Proveedor' }, { texto: 'Concepto' }, { texto: 'Monto', alinear: 'derecha' }, { texto: 'Estado' }, { texto: 'Usuario' }]}
   etiqueta="Pagos cerrados"
   testid="tabla-pagos-cerrados"
-  vacia={!cargando && pagos.length === 0}
+  vacia={!cargando && !error && pagos.length === 0}
 >
   {#each pagos as p (p.id)}
     <FilaGestion columnas={COLUMNAS} testid="cerrado-fila" etiqueta="Pago a {p.proveedorNombre}: {p.concepto}">
@@ -123,6 +129,6 @@
     </FilaGestion>
   {/each}
   {#snippet vacio()}
-    <EstadoVacio texto="Todavía no hay pagos cerrados." testid="cerrados-vacio" />
+    <EstadoVacio texto={filtrado ? 'No hay pagos cerrados con ese filtro.' : 'Todavía no hay pagos cerrados.'} testid="cerrados-vacio" />
   {/snippet}
 </TablaGestion>

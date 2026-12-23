@@ -4,14 +4,14 @@ import { ErrorApi } from './api'
 import type { EstadoFrase } from './backupsApi'
 import type { InsigniaBackup } from './backupDrive'
 
-export const TEXTO_FRASE_VACIA = 'Escribí la frase.'
-export const TEXTO_FRASES_DISTINTAS = 'Las dos frases no coinciden.'
+export const TEXTO_FRASE_VACIA = 'Escribí la contraseña.'
+export const TEXTO_FRASES_DISTINTAS = 'Las dos contraseñas no coinciden.'
 export const TEXTO_FRASE_INVALIDA = 'Sin espacios al principio o al final y hasta 200 caracteres.'
-export const AVISO_SIN_FRASE = 'Los Cierres Z no hacen backup.'
-export const NOTA_ANOTALA = 'Anotala fuera de la PC. Sin ella no se puede restaurar.'
-export const NOTA_FRASE_ANTERIOR = 'Los backups de antes se abren con la frase anterior.'
-export const MOTIVO_PIN_CARGAR_FRASE = { para: '', que: 'Cargar la frase del backup' } as const
-export const MOTIVO_PIN_CAMBIAR_FRASE = { para: '', que: 'Cambiar la frase del backup' } as const
+export const AVISO_SIN_FRASE = 'Al cerrar el turno no se guarda ninguna copia.'
+export const NOTA_ANOTALA = 'Anotala fuera de la computadora. Sin ella no se puede recuperar una copia.'
+export const NOTA_FRASE_ANTERIOR = 'Las copias de antes se abren con la contraseña anterior.'
+export const MOTIVO_PIN_CARGAR_FRASE = { para: '', que: 'Cargar la contraseña de las copias' } as const
+export const MOTIVO_PIN_CAMBIAR_FRASE = { para: '', que: 'Cambiar la contraseña de las copias' } as const
 
 export type CampoFrase = 'frase' | 'repetida'
 export interface ErrorCampoFrase {
@@ -49,7 +49,7 @@ export function fechaCargada(iso: string): string {
 }
 
 export function tarjetaFrase(e: EstadoFrase): { insignia: InsigniaBackup; boton: string; detalle: string } {
-  if (!e.cargada) return { insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase', detalle: '' }
+  if (!e.cargada) return { insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar contraseña', detalle: '' }
   const detalle = e.cargadaEn === null ? '' : `Cargada el ${fechaCargada(e.cargadaEn)}`
   return { insignia: { tono: 'exito', texto: '✓ Cargada' }, boton: 'Cambiar', detalle }
 }

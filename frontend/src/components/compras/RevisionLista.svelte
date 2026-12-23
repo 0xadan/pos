@@ -70,7 +70,7 @@
 <div role="table" aria-label="Renglones de la lista" data-testid="revision-lista" class="flex min-h-0 flex-1 flex-col overflow-auto rounded-[0.75em] border border-borde bg-superficie">
   <div role="rowgroup" class="sticky top-0 z-[1]">
     <div role="row" class="grid {COLUMNAS} gap-[0.75em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]">
-      {#each [{ t: '' }, { t: 'Leído' }, { t: 'Producto' }, { t: 'Precio de lista', d: true }, { t: 'Por unidad', d: true }, { t: 'Otro proveedor', d: true }, { t: '' }] as c, k (k)}
+      {#each [{ t: '' }, { t: 'En la lista' }, { t: 'Producto' }, { t: 'Precio de lista', d: true }, { t: 'Por unidad', d: true }, { t: 'Otro proveedor', d: true }, { t: '' }] as c, k (k)}
         <span role="columnheader" class="celda-gestion overflow-visible whitespace-nowrap text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {c.d ? 'text-right' : ''}">{c.t}</span>
       {/each}
     </div>
@@ -91,16 +91,18 @@
         class="grid {COLUMNAS} min-h-[3.5em] items-center gap-[0.75em] border-b px-[1.125em] py-[0.3125em] leading-[normal] {fila === 'buena' ? 'border-superficie-2' : 'border-aviso-halo bg-aviso-fondo'}"
       >
         <span role="cell">
-          <input
-            type="checkbox"
-            class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
-            aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
-            aria-describedby={fila === 'bloqueada' && motivo !== null ? `lista-motivo-${i}` : undefined}
-            data-testid="lista-tildar"
-            checked={l.tildada}
-            disabled={!puedeTildar(estado, i)}
-            onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
-          />
+          <label class="flex size-[2.75em] cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              class="m-0 size-[1.5em] accent-tinta {fila === 'bloqueada' ? 'appearance-none rounded-[0.25em] border border-dashed border-punto-vacio bg-superficie-2' : 'disabled:appearance-none disabled:rounded-[0.25em] disabled:border disabled:border-tinta disabled:bg-white'}"
+              aria-label={fila === 'bloqueada' ? 'No se puede incluir' : 'Incluir'}
+              aria-describedby={fila === 'bloqueada' && motivo !== null ? `lista-motivo-${i}` : undefined}
+              data-testid="lista-tildar"
+              checked={l.tildada}
+              disabled={!puedeTildar(estado, i)}
+              onchange={(ev) => tildar(estado, i, ev.currentTarget.checked)}
+            />
+          </label>
         </span>
         <span role="cell" class="flex min-w-0 flex-col text-left tabular-nums" data-testid="lista-leido">
           <span class="truncate">{l.leida.descripcion}</span>

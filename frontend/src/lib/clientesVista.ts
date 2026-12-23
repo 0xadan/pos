@@ -188,3 +188,70 @@ export function clienteIdDeRuta(partes: readonly string[]): number | null {
   const n = Number(p)
   return n > 0 ? n : null
 }
+
+// --- Lista con panel (lienzo 00f4: CliListaPanel y CliCuentaPanel) ---
+
+/** Fecha corta de un movimiento: «Hoy» o «14/12» (el lienzo no lleva la hora). `hoy` es AAAA-MM-DD en Buenos Aires. */
+export function fechaMovimiento(iso: string, hoy: string): string {
+  const f = new Date(iso)
+  if (Number.isNaN(f.getTime())) return iso
+  const p = Object.fromEntries(FORMATO_CORTO.formatToParts(f).map((x) => [x.type, x.value]))
+  const dd = (v: string | undefined) => (v ?? '').padStart(2, '0')
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(f)
+  return ymd === hoy ? 'Hoy' : `${dd(p.day)}/${dd(p.month)}`
+}
+
+/** Renglón de detalle de la fila: el teléfono; pasado del límite, «! Pasó el límite de $20.000»; en «Con deuda», lo vencido. */
+export function subCliente(c: Cliente, conDeuda: boolean): { texto: string; aviso: boolean } {
+  if (c.estadoDeuda === 'limite_superado') return { texto: `! Pasó el límite de ${formatearPantalla(c.limiteCentavos)}`, aviso: true }
+  if (conDeuda) {
+    const v = c.antiguedad?.vencidoCentavos ?? 0
+    return v > 0 ? { texto: `! ${formatearPantalla(v)} vencido`, aviso: true } : { texto: 'Nada vencido', aviso: false }
+  }
+  return { texto: c.telefono && c.telefono.trim() !== '' ? c.telefono : 'Sin teléfono', aviso: false }
+}
+
+/** Chip de la derecha de la fila: «Debe $12.500» (ámbar), «A favor $200» o «✓ Al día» (verde). */
+export function chipCliente(c: Pick<Cliente, 'saldoCentavos'>): { texto: string; debe: boolean } {
+  if (c.saldoCentavos > 0) return { texto: `Debe ${formatearPantalla(c.saldoCentavos)}`, debe: true }
+  if (c.saldoCentavos < 0) return { texto: `A favor ${formatearPantalla(-c.saldoCentavos)}`, debe: false }
+  return { texto: '✓ Al día', debe: false }
+}
+
+export interface PendienteHoy {
+  clienteId: number
+  texto: string
+  /** «Enviar saldo» (WhatsApp) o «Ver cuenta». */
+  boton: 'saldo' | 'cuenta'
+}
+
+/** «Para hacer hoy»: los que pasaron el límite, los que tienen algo vencido y los que deben sin vencido. Hasta 5. */
+export function paraHacerHoy(clientes: readonly Cliente[]): PendienteHoy[] {
+  const deben = clientes.filter((c) => c.activo && c.saldoCentavos > 0)
+  const rango = (c: Cliente): number => (c.estadoDeuda === 'limite_superado' ? 0 : (c.antiguedad?.vencidoCentavos ?? 0) > 0 ? 1 : 2)
+  return [...deben]
+    .sort((a, b) => rango(a) - rango(b) || b.saldoCentavos - a.saldoCentavos)
+    .slice(0, 5)
+    .map((c) => {
+      const venc = c.antiguedad?.vencidoCentavos ?? 0
+      if (c.estadoDeuda === 'limite_superado') return { clienteId: c.id, texto: `${c.nombre} pasó su límite: debe ${formatearPantalla(c.saldoCentavos)}`, boton: 'saldo' as const }
+      if (venc > 0) return { clienteId: c.id, texto: `${c.nombre} tiene ${formatearPantalla(venc)} vencido`, boton: 'saldo' as const }
+      return { clienteId: c.id, texto: `${c.nombre} debe ${formatearPantalla(c.saldoCentavos)} (nada vencido)`, boton: 'cuenta' as const }
+    })
+}
+
+/** Resumen de «Con deuda»: cuánto se debe, cuánto está vencido y cuántos pasaron el límite. */
+export function resumenDeuda(clientes: readonly Cliente[]): { deudaCentavos: number; vencidoCentavos: number; pasaron: number; conDeuda: number } {
+  let deudaCentavos = 0
+  let vencidoCentavos = 0
+  let pasaron = 0
+  let conDeuda = 0
+  for (const c of clientes) {
+    if (!c.activo || c.saldoCentavos <= 0) continue
+    conDeuda++
+    deudaCentavos += c.saldoCentavos
+    vencidoCentavos += c.antiguedad?.vencidoCentavos ?? 0
+    if (c.estadoDeuda === 'limite_superado') pasaron++
+  }
+  return { deudaCentavos, vencidoCentavos, pasaron, conDeuda }
+}

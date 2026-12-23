@@ -212,6 +212,16 @@ describe('crearCalculoPrecio', () => {
     expect(estados.at(-1)).toMatchObject({ precioCentavos: 337500 })
   })
 
+  it('guardar con precio a mano e impuestos por sumar: se calcula solo el costo final y el precio no se pide ni cambia (RF-40)', async () => {
+    const { calculo, precioSugerido, estados } = armar()
+    calculo.precioAMano()
+    calculo.programar({ ...BASE, modo: 'SUMAR', costo: '1000' }, { soloCosto: true })
+    const f = await calculo.terminar()
+    expect(precioSugerido).not.toHaveBeenCalled()
+    expect(f).toMatchObject({ fase: 'listo', costoFinalCentavos: 121000, precioCentavos: null })
+    expect(estados.every((e) => e.fase !== 'listo' || e.precioCentavos === null)).toBe(true)
+  })
+
   it('terminar() dispara lo pendiente sin esperar la espera corta', async () => {
     const { calculo, estados } = armar()
     calculo.programar({ ...BASE, modo: 'SUMAR', costo: '1000' })

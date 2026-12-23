@@ -6,7 +6,6 @@
   import type { Operador } from '../../lib/operador'
   import type { Turno } from '../../lib/turno'
   import IndicadorConexion from '../IndicadorConexion.svelte'
-  import IndicadorFacturacion from '../IndicadorFacturacion.svelte'
   import IndicadorModo from '../IndicadorModo.svelte'
   import BotonNotas from './BotonNotas.svelte'
   import CajaResumenTurno from './CajaResumenTurno.svelte'
@@ -85,7 +84,6 @@
   <div class="flex items-center gap-[0.4em]">
     <IndicadorConexion estado={conexion} />
     {#if notas > 0}<BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />{/if}
-    <IndicadorFacturacion />
     <button
       type="button"
       tabindex="-1"

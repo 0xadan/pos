@@ -146,6 +146,11 @@ func (s *Servicio) ImprimirPruebaCartelSVG(ctx context.Context, svg []byte, png 
 	return s.imprimirPruebaCartel(ctx, a.SVG, a.AltoPx, 0, png)
 }
 
+// ImprimirPruebaCartelFijo imprime una prueba de un modelo del sistema, que la pantalla ya dibujó (ADR 0082).
+func (s *Servicio) ImprimirPruebaCartelFijo(ctx context.Context, png []byte) (ResultadoPrueba, error) {
+	return s.imprimirPruebaCartel(ctx, nil, 0, 0, png)
+}
+
 func (s *Servicio) imprimirPruebaCartel(ctx context.Context, svg []byte, alto int, modeloID int64, png []byte) (ResultadoPrueba, error) {
 	mapa, err := decodificarPNG(ctx, png, alto)
 	if err != nil {

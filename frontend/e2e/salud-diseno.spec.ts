@@ -122,7 +122,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await fijarBackupZ(page, { estado: 'PENDIENTE', texto: 'Subida a Drive pendiente' })
   await page.waitForTimeout(MS_HUMANO)
   await cerrarTurnoZ(z)
-  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+  await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
   await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
   await medidas(z, 303, 124, 760, 520)
   await foto(page, 'CierreZCerrado')
@@ -180,7 +180,7 @@ test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como lo
     await expect(page.getByLabel('Código')).toBeFocused()
     await expect(page.getByTestId('aviso-salud')).toBeVisible()
   }
-  /** La banda mide como el dibujo (770×54 a 1366; a 1920 la letra es de 20 px y mide 67) y sale de una sola línea. */
+  /** La banda mide como el dibujo (770×54 a 1366; a 1920 la letra de la caja es de 18 px y mide 61) y sale de una sola línea. */
   async function banda(alto = 54): Promise<void> {
     const b = (await page.getByTestId('linea-aviso').boundingBox())!
     expect(Math.round(b.height)).toBe(alto)
@@ -192,11 +192,12 @@ test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como lo
   await expect(page.getByTestId('linea-aviso-ver')).toHaveCount(0)
   await expect(page.getByTestId('linea-aviso-cerrar')).toBeVisible()
   const b1 = (await page.getByTestId('linea-aviso').boundingBox())!
-  expect([Math.round(b1.x), Math.round(b1.y), Math.round(b1.width)]).toEqual([16, 154, 770])
+  // Lienzo 00f4: la fila «Avisos» va arriba del campo Código, así que la banda baja de 154 a 211.
+  expect([Math.round(b1.x), Math.round(b1.y), Math.round(b1.width)]).toEqual([16, 211, 770])
   await banda()
   await foto(page, 'CajaAvisoAdvertencia')
   await recargar(1920, 1080)
-  await banda(67)
+  await banda(61)
   await foto(page, 'CajaAvisoAdvertencia1920')
 
   avisos = [GRAVE]
@@ -211,7 +212,7 @@ test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como lo
   await banda()
   await foto(page, 'CajaAvisosVarios')
   await recargar(1920, 1080)
-  await banda(67)
+  await banda(61)
   await foto(page, 'CajaAvisosVarios1920')
 
   await recargar(1366, 768)

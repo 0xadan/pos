@@ -6,7 +6,7 @@
 //     «Subió X%» (linea-alerta-variacion), «! Margen bajo» (linea-margen-bajo) y «Precio $… · Sugerido $…»
 //     (linea-precios, «/kg» en los pesables). Sin «Cambiar precio». El sugerido es el de POST /api/compras/revisar-costos.
 //   - Al guardar se navega a #/compras/<id>: «Compra guardada.» (compra-guardada-aviso), tarjetas de «Alertas de costo»
-//     (alerta-costo) con «Cambiar precio» (alerta-cambiar-precio → #/productos/<id>) y «Cargar otra» (cargar-otra).
+//     (alerta-costo) con el precio nuevo y «Aplicar N precios» (aplicar-precios), y «Cargar otra» (cargar-otra).
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada } from './ayudas'
 
@@ -130,7 +130,8 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-precios')).toHaveText(
     `Precio ${pesos(revQueso.precio_vigente_centavos!, true)} · Sugerido ${pesos(revQueso.precio_sugerido_centavos!, true)}`,
   )
-  await expect(page.getByText('Al guardar se actualiza el costo de los productos.')).toBeVisible()
+  // Al pie van el pago («Ya la pagué» por defecto) y el total.
+  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
   await captura(page, 'CompraNuevaAlertas')
 })
 
@@ -155,11 +156,17 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   await expect(page.getByTestId('leer-otra-boleta')).toHaveCount(0)
   await captura(page, 'CompraGuardadaAlertas')
 
-  // «Cambiar precio» lleva a la ficha y «Atrás» vuelve con las tarjetas.
-  await tarjeta.getByTestId('alerta-cambiar-precio').click()
-  await expect(page).toHaveURL(new RegExp(`#/productos/${aceite}$`))
-  await page.goBack()
-  await expect(page.getByTestId('alerta-costo')).toHaveCount(1)
+  // Lienzo 64be: la tarjeta trae el precio nuevo editable (arranca en el sugerido) y «Aplicar N precios».
+  // RF-72, HU-20: «Aplicar» cambia el precio de venta de los tildados de una vez y lo dice; el precio queda en el producto.
+  await expect(page.getByText('Precios de venta para revisar · 1')).toBeVisible()
+  await tarjeta.getByTestId('alerta-precio').fill('2350')
+  await page.getByTestId('aplicar-precios').click()
+  await expect(page.getByTestId('aplicar-precios-hecho')).toContainText('Se cambió 1 precio.')
+  await expect(tarjeta.getByTestId('alerta-aplicado')).toHaveText('✓ Precio cambiado')
+  await expect(page.getByTestId('aplicar-precios')).toBeDisabled()
+  const despues = (await (await page.request.get(`/api/productos/${aceite}`)).json()) as { precio_venta_centavos: number; costo_centavos: number }
+  expect(despues.precio_venta_centavos).toBe(235_000)
+  expect(despues.costo_centavos).toBe(115_000)
 
   // «Cargar otra» abre una compra nueva, vacía.
   await page.getByTestId('cargar-otra').click()
@@ -167,6 +174,52 @@ test('HU-20: al guardar se navega al detalle con «Compra guardada.», la tarjet
   await expect(page.getByTestId('compra-linea')).toHaveCount(0)
 })
 
+
+// RF-65, RF-43 (decisión del Dueño, 2026-12-20): al cargar la compra se dice si ya se pagó o si queda a pagar; solo
+// «Queda a pagar» anota el pago en la agenda, y la lista de compras lo muestra en la columna «Pago».
+test('RF-65, RF-43: «Queda a pagar» anota el pago en la agenda; «Ya la pagué» no anota nada', async ({ page }) => {
+  await abrirEmparejada(page)
+  const sufijo = Date.now().toString(36)
+  const proveedor = `Distribuidora Pago ${sufijo}`
+  const nombre = `Arroz Pago ${sufijo}`
+  await crearProveedor(page, proveedor)
+  await producto(page, nombre, 'NORMAL', 200_000, 100_000, null)
+  const pagosDe = async () =>
+    ((await (await page.request.get('/api/pagos-pendientes')).json()) as Array<{ proveedor_nombre: string; monto_centavos: number; vence: string; estado: string }>).filter(
+      (x) => x.proveedor_nombre === proveedor,
+    )
+  const vence = diaBA(10)
+
+  // Por defecto «Ya la pagué»: no pide fecha ni anota nada.
+  await nuevaCompra(page, proveedor)
+  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
+  await expect(page.getByTestId('pago-compra-vence')).toHaveCount(0)
+  await lineaPorNombre(page, nombre, '2', '1000')
+  await page.getByTestId('guardar-compra').click()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  expect(await pagosDe()).toHaveLength(0)
+
+  // «Queda a pagar» sin fecha no guarda y dice qué falta; con fecha, la compra y su pago nacen juntos.
+  await nuevaCompra(page, proveedor)
+  await page.getByTestId('pago-compra-pendiente').click()
+  await lineaPorNombre(page, nombre, '3', '1000')
+  await page.getByTestId('guardar-compra').click()
+  await expect(page.getByText('Elegí cuándo vence el pago.')).toBeVisible()
+  await expect(page).toHaveURL(/#\/compras\/nueva$/)
+  await page.getByTestId('pago-compra-vence').fill(vence)
+  await page.getByTestId('guardar-compra').click()
+  await expect(page).toHaveURL(/#\/compras\/\d+$/)
+  const pagos = await pagosDe()
+  expect(pagos).toHaveLength(1)
+  expect(pagos[0]).toMatchObject({ monto_centavos: 300_000, vence, estado: 'PENDIENTE' })
+
+  // La lista de compras dice cómo está cada una.
+  await page.getByTestId('pestanas-compras-compras').click()
+  const filas = page.getByTestId('compra-fila').filter({ hasText: proveedor })
+  await expect(filas).toHaveCount(2)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: 'Se debe · vence' })).toHaveCount(1)
+  await expect(filas.getByTestId('compra-pago').filter({ hasText: '✓ Pagada' })).toHaveCount(1)
+})
 
 // --- CP-60 (tanda 5): una oferta por API que cumple el piso con el costo de hoy y deja de cumplirlo con el de la compra ---
 function diaBA(offsetDias: number): string {

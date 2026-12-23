@@ -35,6 +35,7 @@ function comprasFalsas(): ClienteCompras & { revisarCostos: ReturnType<typeof vi
   return {
     listar: vi.fn(),
     ver: vi.fn(),
+    aplicarPrecios: vi.fn(), anular: vi.fn(),
     registrar: vi.fn(),
     revisarCostos: vi.fn(async (ls: Array<{ productoId: number; costoUnitarioCentavos: number }>): Promise<RespuestaRevision> => ({
       umbralPb: 1000,

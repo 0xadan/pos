@@ -3,6 +3,7 @@
 // da formato con lib/dinero. Sin sonido de error (decisión 8 del diseño: el sonido queda para el lector, RN-15).
 import { formatearPantalla } from './dinero'
 import type { InformeControl, Periodo, TipoEventoControl } from './informesApi'
+import { rangoInvertido } from './rangoFechas'
 
 export type VistaControl = 'eventos' | 'usuarios'
 
@@ -26,6 +27,7 @@ export const MS_DESCARGADO = 2000
 export type EstadoControl =
   | { tipo: 'cargando' }
   | { tipo: 'incompleto' }
+  | { tipo: 'invertido' }
   | { tipo: 'error' }
   | { tipo: 'listo'; informe: InformeControl; periodo: Periodo }
 
@@ -136,6 +138,10 @@ export function crearCargaControl(opciones: {
     ultimo = p
     if (!opciones.completo(p)) {
       opciones.alCambiar({ tipo: 'incompleto' })
+      return
+    }
+    if (rangoInvertido(p.desde, p.hasta)) {
+      opciones.alCambiar({ tipo: 'invertido' })
       return
     }
     opciones.alCambiar({ tipo: 'cargando' })

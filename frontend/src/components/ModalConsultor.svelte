@@ -7,6 +7,7 @@
   // por kilo y para un pack se ve el del pack y el de la unidad: nunca un precio a secas que engañe.
   import { productoDeFila, textoPack, type FilaBusqueda, type ProductoConsultado } from '../lib/busqueda'
   import { formatearPantalla, precioCada100g } from '../lib/dinero'
+  import { consultarFichaExtra, type FichaExtraConsultor } from '../lib/consultorFichaApi'
   import { consultorNombre } from '../stores/consultorNombre.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
 
@@ -16,6 +17,8 @@
     error,
     cargando,
     respuesta,
+    puedeAgregar = false,
+    onAgregar = () => {},
     onCerrar,
   }: {
     codigo: string
@@ -24,6 +27,10 @@
     cargando: boolean
     /** Código de la última consulta respondida (ficha o error) y una marca por respuesta. */
     respuesta: { codigo: string; marca: number } | null
+    /** Hay turno abierto: sin turno el ticket no admite productos. */
+    puedeAgregar?: boolean
+    /** «Agregar al ticket»: suma el producto consultado (por su código) y cierra. */
+    onAgregar?: (codigo: string) => void
     onCerrar: () => void
   } = $props()
 
@@ -40,6 +47,22 @@
   $effect(() => {
     campo?.focus()
   })
+
+  // Stock, grupo y oferta: el backend todavía no los manda; el aviso va en ámbar (BACKEND-PENDIENTE).
+  let extra = $state<FichaExtraConsultor | null>(null)
+  let avisoExtra = $state<string | null>(null)
+  $effect(() => {
+    const cod = ficha?.codigo
+    extra = null
+    avisoExtra = null
+    if (!cod) return
+    consultarFichaExtra(cod).then(
+      (e) => (extra = e),
+      (e: unknown) => (avisoExtra = e instanceof Error ? e.message : 'Todavía no está disponible.'),
+    )
+  })
+  // Pesables y precio libre piden peso o importe: se agregan desde el panel o con el código.
+  const agregable = $derived(ficha !== null && puedeAgregar && ficha.tipo !== 'PESABLE' && ficha.tipo !== 'PRECIO_LIBRE')
 
   // Al llegar la ficha o el error, el campo queda seleccionado: el próximo código tecleado lo reemplaza. Si el
   // cajero ya escribió otra cosa mientras esperaba, no se le pisa.
@@ -61,19 +84,19 @@
     return f.precioVentaCentavos !== null ? formatearPantalla(f.precioVentaCentavos) : 'Sin precio'
   }
 
-  const CLASE_PRECIO = 'num text-[4em] leading-[1.1] font-extrabold tracking-[-0.02em]'
+  const CLASE_PRECIO = 'num text-[3em] leading-[1.1] font-extrabold tracking-[-0.02em]'
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="contents" onmousedown={retenerFoco} onpointerdown={retenerFoco}>
-  <MarcoModal titulo="Consultar precio" idTitulo="titulo-consultor" {onCerrar} tamano="h-[27em] max-w-[47.5em]" testid="modal-consultor">
+  <MarcoModal titulo="Consultar precio" idTitulo="titulo-consultor" {onCerrar} tamano="h-[29.5em] max-w-[47.5em]" altoPie="h-[5em]" testid="modal-consultor">
     <div>
       <label class="etiqueta-campo" for="campo-consultor">Código o nombre</label>
       <input
         id="campo-consultor"
         bind:this={campo}
         bind:value={codigo}
-        class="num h-[2.5417em] w-full rounded-[0.5em] border border-borde-fuerte bg-white px-[0.75em] text-[1.5em] text-tinta"
+        class="num h-[3.5em] w-full rounded-[0.625em] border-[2.5px] border-foco bg-white px-[1em] text-[1.0625em] text-tinta shadow-[0_0_0_4px_var(--color-foco-halo)]"
         type="text"
         autocomplete="off"
         spellcheck="false"
@@ -81,7 +104,7 @@
     </div>
 
     <div
-      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.375em] rounded-[0.875em] bg-fondo px-[1.25em] text-center"
+      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.375em] rounded-[0.75em] bg-suave px-[1.25em] text-center {ficha ? 'items-stretch text-left' : ''}"
       data-testid="ficha-consultor"
       aria-live="polite"
     >
@@ -89,7 +112,12 @@
         <p class="text-[1.25em] font-bold text-error"><span aria-hidden="true">✕ </span><span role="alert">{error}</span></p>
         <p class="text-[0.9375em] text-tinta-2">Probá con otro código o con el nombre.</p>
       {:else if ficha}
-        <p class="text-[1.375em] font-bold">{ficha.nombre}</p>
+        <div class="flex items-center gap-[1.25em] py-[1em]">
+          <span aria-hidden="true" class="flex size-[4.5em] flex-none items-center justify-center rounded-[14px] bg-rubro-bebidas-tinte text-rubro-bebidas">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4v3l2 3v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3zM8 13h8"></path></svg>
+          </span>
+          <div class="min-w-0 flex-1">
+        <p class="text-[1.25em] font-bold">{ficha.nombre}</p>
         {#if ficha.tipo === 'PRECIO_LIBRE'}
           <p class={CLASE_PRECIO}>Precio libre</p>
         {:else if ficha.tipo === 'PESABLE'}
@@ -109,7 +137,20 @@
         {:else}
           <p class="text-[1.5em] font-bold text-aviso-texto">Sin precio</p>
         {/if}
-        <p class="text-[0.9375em] text-tinta-2">No se suma al ticket.</p>
+        {#if avisoExtra}
+          <p class="text-[0.875em] font-semibold text-aviso-texto" data-testid="consultor-extra-aviso">Stock, grupo y oferta: {avisoExtra}</p>
+        {:else if extra}
+          <p class="flex flex-wrap gap-[0.5em] text-[0.9375em] text-tinta-2 tabular-nums">
+            {#if extra.stock !== null}<span>Stock {extra.stock}</span>{/if}
+            {#if extra.stock !== null && extra.grupo !== null}<span>·</span>{/if}
+            {#if extra.grupo !== null}<span>Grupo {extra.grupo}</span>{/if}
+          </p>
+          {#if extra.oferta !== null}
+            <p class="inline-flex w-fit rounded-full border border-aviso-borde-suave bg-aviso-fondo px-[0.7em] py-[0.25em] text-[0.875em] font-bold text-aviso-texto tabular-nums">Oferta: {extra.oferta}</p>
+          {/if}
+        {/if}
+          </div>
+        </div>
       {:else if lista.length > 0}
         <ul class="max-h-[calc(9.75em+3px)] w-full shrink-0 self-stretch overflow-y-auto text-[1.0625em]" aria-label="Productos encontrados" data-testid="consultor-lista">
           {#each lista as f (f.productoId)}
@@ -140,5 +181,16 @@
         <p class="text-[0.9375em] text-tinta-2">No se suma al ticket.</p>
       {/if}
     </div>
+    {#snippet pie()}
+      <span class="flex-1 text-[0.9375em] text-tinta-2">Consultar no lo suma al ticket.</span>
+      <button
+        type="button"
+        tabindex="-1"
+        data-testid="consultor-agregar"
+        class="boton-secundario"
+        disabled={!agregable}
+        onclick={() => ficha && onAgregar(ficha.codigo)}>Agregar al ticket</button
+      >
+    {/snippet}
   </MarcoModal>
 </div>

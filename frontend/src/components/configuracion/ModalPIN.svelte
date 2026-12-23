@@ -13,6 +13,7 @@
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
   import VentanaPin from '../marco/VentanaPin.svelte'
 
   let {
@@ -21,6 +22,7 @@
     aviso = '',
     motivo = MOTIVO_PIN_POR_DEFECTO,
     siempre = false,
+    confirmar,
   }: {
     accion: (pin: string) => Promise<unknown>
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
@@ -29,12 +31,20 @@
     motivo?: MotivoPin
     /** Pide el PIN aunque el Dueño esté verificado (el backend lo exige siempre; T-PC6-14, frase del backup). */
     siempre?: boolean
+    /**
+     * Acción que no se deshace (nota de crédito, baja, desconectar…): con el Dueño ya verificado no aparece la ventana
+     * del PIN, así que antes se pregunta con esta confirmación (foco en «Cancelar»). Sin verificar, la ventana del PIN
+     * ya es el freno y dice para qué es.
+     */
+    confirmar?: { titulo: string; texto: string; boton: string; peligro?: boolean }
   } = $props()
 
   let enviando = $state(false)
   // Modo directo: hay pedido pero la ventanita no se pinta.
   // svelte-ignore state_referenced_locally
   let oculta = $state(!siempre && pinDirecto(operador.operador))
+  // svelte-ignore state_referenced_locally
+  let preguntando = $state(oculta && confirmar !== undefined)
   let errorInicial = $state.raw<ErrorPinInicial | null>(null)
   let ventana: { confirmar(): Promise<void> } | undefined = $state()
   // Error que no es de PIN: la ventanita se cierra y la pantalla lo recibe en `alTerminar`.
@@ -57,18 +67,28 @@
   }
 
   onMount(() => {
-    if (!oculta) return
+    if (!preguntando) arrancarDirecto()
+  })
+
+  function aceptarConfirmacion(): void {
+    if (!preguntando || enviando) return
+    arrancarDirecto()
+  }
+
+  function arrancarDirecto(): void {
+    if (!oculta || enviando) return
     enviando = true
     void arrancarDirectoGestion(accion, () => operador.alPinRequerido(), (e) => (errorInicial = e)).then((r) => {
       enviando = false
       if (terminado) return
+      preguntando = false
       if (r.tipo === 'ventana') oculta = false
       else {
         if (r.tipo === 'error') errorPendiente = { error: r.error }
         terminar()
       }
     })
-  })
+  }
 
   function terminar(): void {
     if (terminado) return
@@ -85,7 +105,16 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (oculta || teclaUsada(ev) || ev.isComposing) return
+    if (teclaUsada(ev) || ev.isComposing) return
+    if (preguntando) {
+      // Enter lo resuelve el botón enfocado (arranca en «Cancelar»); acá solo Esc y la tecla de volver.
+      if (esTeclaVolver(ev)) {
+        usarTecla(ev)
+        cancelar()
+      }
+      return
+    }
+    if (oculta) return
     if (ev.key === 'Enter') {
       ev.preventDefault()
       void ventana?.confirmar()
@@ -98,7 +127,17 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-{#if !oculta}
+{#if preguntando && confirmar}
+  <MarcoModal titulo={confirmar.titulo} onCerrar={cancelar} cerrarDeshabilitado={enviando} tamano="h-auto max-w-[35em]" ariaCerrar="Cancelar" capa="encima" testid="confirmar-accion">
+    <p class="m-0 text-[1.0625em] whitespace-pre-line text-tinta" data-testid="confirmar-accion-texto">{confirmar.texto}</p>
+    {#snippet pie()}
+      <button type="button" class="boton-secundario boton-60" data-foco-inicial data-testid="confirmar-accion-cancelar" disabled={enviando} onclick={cancelar}>Cancelar</button>
+      <button type="button" class="{confirmar.peligro ? 'boton-peligro' : 'boton-primario'} boton-18" data-testid="confirmar-accion-aceptar" disabled={enviando} onclick={aceptarConfirmacion}
+        >{enviando ? 'Un momento…' : confirmar.boton}</button
+      >
+    {/snippet}
+  </MarcoModal>
+{:else if !oculta}
   <VentanaPin
     bind:this={ventana}
     {pedido}

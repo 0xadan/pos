@@ -4,8 +4,7 @@
   // El lector se ignora con sonido de error (RN-15): la ráfaga no queda en los campos y su Enter no envía nada.
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
-  import ClienteFicha from '../components/clientes/ClienteFicha.svelte'
-  import ListaClientes from '../components/clientes/ListaClientes.svelte'
+  import ClientesPantalla from '../components/clientes/ClientesPantalla.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi } from '../lib/clientesApi'
   import { clienteIdDeRuta } from '../lib/clientesVista'
@@ -40,13 +39,7 @@
   })
 </script>
 
-{#if clienteId !== null}
-  {#key clienteId}
-    <ClienteFicha id={clienteId} {clientesApi} />
-  {/key}
-{:else}
-  <ListaClientes {clientesApi} {fiadoHabilitado} />
-{/if}
+<ClientesPantalla {clientesApi} {fiadoHabilitado} {clienteId} />
 
 {#if avisoLector}
   {#key avisoLector.marca}

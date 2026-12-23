@@ -3,6 +3,7 @@
   // Hoy / Ayer / Esta semana y un botón chico «Otro rango» que despliega Desde / Hasta (los mismos campos de
   // fecha que tenía FiltroPeriodo, con los mismos id `{id}-desde` / `{id}-hasta`). Fechas en hora de Buenos
   // Aires (lib/periodo.ts). Reemplazó a FiltroPeriodo.svelte (borrado al integrar T-DIS-04).
+  import { crearTabDeZona } from '../../lib/focoZona.svelte'
   import { hoyLocal } from '../../lib/fecha'
   import {
     periodoElegido,
@@ -67,6 +68,8 @@
   const claseFecha = $derived(
     `h-[3em] ${anchoFecha} rounded-[0.625em] border bg-white px-[0.75em] text-[1em] text-tinta ${error ? 'border-2 border-error' : 'border-borde-fuerte'}`,
   )
+
+  const tab = crearTabDeZona()
 </script>
 
 <div class="flex flex-col gap-[0.375em]">
@@ -77,13 +80,14 @@
     onElegir={elegir}
     etiqueta="Período"
     testid="{id}-periodo-pildora"
+    tono="marca"
   />
   <button
     type="button"
-    tabindex="-1"
+    tabindex={tab.valor}
     aria-expanded={verRango}
     data-testid="{id}-otro-rango"
-    class="h-[3.4286em] rounded-full px-[0.8571em] text-[0.875em] font-semibold underline {verRango ? 'text-info-texto' : 'text-tinta-2'} hover:text-tinta"
+    class="g-pildora h-[3.4286em] rounded-full px-[0.8571em] text-[0.875em] font-semibold underline {verRango ? 'text-marca' : 'text-tinta-2'} hover:text-tinta"
     onmousedown={(ev) => ev.preventDefault()}
     onclick={() => (rangoAbierto = !verRango)}>Otro rango</button
   >

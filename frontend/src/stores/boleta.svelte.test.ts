@@ -20,7 +20,7 @@ const revision = (o: Partial<RevisionCosto> = {}): RevisionCosto => ({
 const respuesta = (r: RevisionCosto): RespuestaRevision => ({ umbralPb: 1000, multiploCentavos: 100, revisiones: [r] })
 
 function comprasCon(revisar: ClienteCompras['revisarCostos']): ClienteCompras {
-  return { listar: vi.fn(), ver: vi.fn(), registrar: vi.fn(), revisarCostos: revisar }
+  return { listar: vi.fn(), ver: vi.fn(), registrar: vi.fn(), revisarCostos: revisar, aplicarPrecios: vi.fn(), anular: vi.fn() }
 }
 
 async function conLectura(): Promise<void> {

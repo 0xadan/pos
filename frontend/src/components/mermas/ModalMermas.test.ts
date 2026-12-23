@@ -99,6 +99,7 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     const h = cuerpo(listo(VACIO))
     expect(limpio(h)).toContain('Sin bajas en el período.')
     expect(h).toContain('data-testid="mermas-vacio"')
+    expect(limpio(h)).toContain('Probá con otro período.')
     expect(h).toMatch(/data-testid="mermas-total"[^>]*>\$0</)
     expect(h).not.toContain('data-testid="merma-fila"')
   })
@@ -118,7 +119,8 @@ describe('Mermas y consumo: cuerpo (RF-51, CP-15)', () => {
     expect(h).toContain('data-testid="mermas-cargando"')
     expect(h).not.toContain('role="alert"')
     expect(limpio(cuerpo({ tipo: 'incompleto' }))).toContain('Completá las dos fechas.')
-    expect(limpio(cuerpo({ tipo: 'invertido' }))).toContain('Revisá las fechas.')
+    // Período invertido: el aviso va junto a las fechas (como Ganancia); el cuerpo queda vacío, sin «Cargando».
+    expect(cuerpo({ tipo: 'invertido' })).not.toContain('data-testid="mermas-cargando"')
   })
 })
 

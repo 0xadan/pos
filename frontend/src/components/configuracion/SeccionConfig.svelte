@@ -26,7 +26,7 @@
     {#if accion}<div class="flex shrink-0 items-center gap-[0.75em]">{@render accion()}</div>{/if}
   </div>
   {#if avisos}{@render avisos()}{/if}
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-y-auto">
+  <div class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-y-auto [&_.campo-gestion]:!h-[2.8235em]">
     {@render children()}
   </div>
 </section>

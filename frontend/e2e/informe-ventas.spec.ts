@@ -3,10 +3,10 @@
 //   role="dialog" "Informe de ventas"; píldora "Hoy" (role=radio) y, tras «Otro rango»
 //   (data-testid="informe-otro-rango"), getByLabel('Desde'/'Hasta') (type=date);
 //   role="tab" "Por día" | "Por medio" | "Por producto" | "Por rubro" (aria-selected), ←/→ cambian;
-//   [data-testid="informe-neto"]; Por día: [data-testid="informe-tabla"] (<table>) con los
+//   [data-testid="informe-vendido"] (lienzo 64be); Por día: [data-testid="informe-tabla"] (<table>) con los
 //   mismos encabezados, columnas, filas y orden que el CSV; las demás vistas, barras
-//   [data-testid="informe-fila"] con las celdas del CSV en [data-celda] (T-DIS-04); botón "Descargar CSV".
-//   La fecha se muestra DD/MM/AAAA; importes con formatearPantalla.
+//   [data-testid="informe-fila"] con las celdas del CSV en [data-celda] (T-DIS-04); botón "Descargar planilla".
+//   La fecha se muestra DD/MM; importes con formatearPantalla.
 import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -27,11 +27,11 @@ import {
 const EAN = '7798001022026'
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 
-/** Iguala pantalla y CSV: "$1.234" = "1234,00", "07/12/2026" = "2026-12-07". */
+/** Iguala pantalla y CSV: "$1.234" = "1234,00", "07/12" = "<año de hoy>-12-07" (la pantalla no muestra el año). */
 function normalizar(celda: string): string {
   const s = celda.trim()
-  const fecha = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s)
-  if (fecha) return `${fecha[3]}-${fecha[2]}-${fecha[1]}`
+  const fecha = /^(\d{2})\/(\d{2})$/.exec(s)
+  if (fecha) return `${hoy().slice(0, 4)}-${fecha[2]}-${fecha[1]}`
   const n = s.replace(/\$/g, '').replace(/\s?kg$/, '')
   if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(n)) {
     return String(Number(n.replace(/\./g, '').replace(',', '.')))
@@ -53,7 +53,7 @@ async function filasPantalla(modal: Locator, vista: string): Promise<string[][]>
 async function descargarCSV(page: Page, modal: Locator, vista: string): Promise<string[][]> {
   const [descarga] = await Promise.all([
     page.waitForEvent('download'),
-    modal.getByRole('button', { name: 'Descargar CSV' }).click(),
+    modal.getByRole('button', { name: 'Descargar planilla' }).click(),
   ])
   expect(descarga.suggestedFilename()).toBe(`ventas-${vista}-${hoy()}-a-${hoy()}.csv`)
   const texto = readFileSync(await descarga.path(), 'utf8')
@@ -70,6 +70,12 @@ async function netoAPI(page: Page): Promise<number> {
   const r = await page.request.get(`${ORIGEN}/api/informes/ventas?desde=${hoy()}&hasta=${hoy()}`)
   expect(r.status()).toBe(200)
   return ((await r.json()) as { neto_centavos: number }).neto_centavos
+}
+
+async function ventasAPI(page: Page): Promise<number> {
+  const r = await page.request.get(`${ORIGEN}/api/informes/ventas?desde=${hoy()}&hasta=${hoy()}`)
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { ventas_centavos: number }).ventas_centavos
 }
 
 test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera de las ventas', async ({ page }) => {
@@ -109,10 +115,13 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   // T-DIS-04: el período arranca en la píldora «Hoy» (Desde / Hasta quedan detrás de «Otro rango»).
   await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
-  const neto = await netoAPI(page)
+  // Lienzo 64be: la tarjeta muestra lo vendido (sin «Neto»); el neto sigue en la tabla Por día y en el CSV.
+  const vendido = await ventasAPI(page)
   await expect
-    .poll(async () => normalizar(await modal.getByTestId('informe-neto').innerText()))
-    .toBe(String(neto / 100))
+    .poll(async () => normalizar(await modal.getByTestId('informe-vendido').innerText()))
+    .toBe(String(vendido / 100))
+  await expect(modal.getByTestId('informe-neto')).toHaveCount(0)
+  await expect(modal.getByTestId('informe-grafico')).toBeVisible()
 
   // RN-15: el lector se ignora con aviso.
   const errores = await tonosError(page)

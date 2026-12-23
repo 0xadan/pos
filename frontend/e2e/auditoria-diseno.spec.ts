@@ -95,8 +95,8 @@ async function abrir(page: Page, respuesta: Respuesta): Promise<void> {
   await abrirEmparejada(page)
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-  await expect(page.getByTestId('pestana-control-auditoria')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('pestana-control-precios')).toContainText('14')
+  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('pestana-informes-precios')).toContainText('14')
 }
 const idDevolucion = HOY[2].id
 

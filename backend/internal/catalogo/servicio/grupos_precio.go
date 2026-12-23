@@ -307,6 +307,9 @@ func (s *Servicio) sumarAGrupoTx(ctx context.Context, tx db.Ejecutor, grupoID, p
 		if err != nil {
 			return dominio.Producto{}, err
 		}
+		if d.CostoCentavos != actual.CostoCentavos {
+			d = sinCostoNeto(d)
+		}
 		if _, err := s.guardar(ctx, tx, actual, d, dominio.OrigenManual, ""); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -431,6 +434,9 @@ func (s *Servicio) cambiarPreciosGrupoTx(ctx context.Context, tx db.Ejecutor, gr
 		if len(dominio.CambiosDePrecio(m.Precios(), d.Precios())) == 0 {
 			continue
 		}
+		if d.CostoCentavos != m.CostoCentavos {
+			d = sinCostoNeto(d)
+		}
 		if _, err := s.guardar(ctx, tx, m, d, origen, lote); err != nil {
 			return 0, err
 		}
@@ -471,6 +477,10 @@ func (s *Servicio) modificarAgrupadoTx(ctx context.Context, tx db.Ejecutor, actu
 	}
 	pedido := dominio.PreciosACambiar{CostoCentavos: &d.CostoCentavos, PrecioVentaCentavos: d.PrecioVentaCentavos}
 	if _, err := s.cambiarPreciosGrupoTx(ctx, tx, *actual.GrupoPrecioID, pedido, dominio.OrigenManual, ""); err != nil {
+		return dominio.Producto{}, err
+	}
+	// El producto que se está editando conserva su costo sin impuestos; los demás del grupo quedan sin él.
+	if err := s.repo.FijarCostoNeto(ctx, tx, actual.ID, d.CostoNetoCentavos, d.CostoImpuestosIDs); err != nil {
 		return dominio.Producto{}, err
 	}
 	return s.repo.LeerProducto(ctx, tx, actual.ID)

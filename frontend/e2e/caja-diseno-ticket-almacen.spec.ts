@@ -3,9 +3,10 @@
 // RF-06, RF-27, RF-35, RF-60, RF-63, RN-08, RN-15, RN-22, ADR 0028, ADR 0076. Pruebas escritas antes del código.
 //
 // Contrato (CajaTicket.svelte, CajaCobrar.svelte, CajaAccionesTicket.svelte):
-//   - Fila elegida de un común o pack: data-testid="item-restar" (−) y "item-sumar" (+), 48 px, sin «quitar-item».
+//   - Fila elegida de un común o pack: data-testid="item-restar" (−) y "item-sumar" (+), 48 px, y el mismo tacho
+//     "quitar-item" que el resto (consistencia de la caja, 2026-12-20). El renglón elegido no cambia de alto.
 //     − usa POST /api/caja/ticket/items/{id}/supr con 1 unidad (como Supr) o la resta; + usa .../sumar.
-//   - Pesable, ajuste, seña y envase elegidos: data-testid="quitar-item" con el texto «Quitar», sin − ni +.
+//   - Pesable, ajuste, seña y envase elegidos: data-testid="quitar-item" (tacho solo, nombre accesible «Quitar <nombre>»), sin − ni +.
 //   - Total: data-testid="ticket-total" fuera del botón; «Falta cobrar» con data-testid="ticket-restante" solo con pago parcial.
 //   - Cobrar: data-testid="boton-cobrar", botón propio ≥ 72 px, debajo de la barra de acciones; deshabilitado con ticket vacío.
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -76,10 +77,13 @@ test('ticket Almacén: − y + del común usan /sumar y /supr; − con 1 quita l
   const coca = filas.first()
   await expect(coca.getByTestId('item-cantidad')).toHaveText('2')
   await expect(page.getByTestId('item-restar')).toHaveCount(0)
+  const altoAntes = (await coca.boundingBox())!.height
   await coca.click()
   await expect(coca.getByTestId('item-restar')).toBeVisible()
   await expect(coca.getByTestId('item-sumar')).toBeVisible()
-  await expect(coca.getByTestId('quitar-item')).toHaveCount(0)
+  // El mismo tacho de todos los renglones, y el renglón elegido mide lo mismo que antes de elegirlo.
+  await expect(coca.getByTestId('quitar-item')).toBeVisible()
+  expect((await coca.boundingBox())!.height).toBe(altoAntes)
   expect(await coca.getByText('✕').count()).toBe(0)
 
   const sumar = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/caja\/ticket\/items\/\d+\/sumar$/.test(r.url()))
@@ -122,7 +126,8 @@ test('ticket Almacén: «Quitar» en pesable, ajuste, seña y envase', async ({ 
     await fila.first().click()
     const quitar = fila.first().getByTestId('quitar-item')
     await expect(quitar, tipo).toBeVisible()
-    await expect(quitar).toContainText('Quitar')
+    await expect(quitar).toHaveAccessibleName(/^Quitar /)
+    await expect(quitar).toHaveText(/^\s*\S{0,6}\s*$/) // sin la palabra «Quitar»: solo el tacho (y la tecla)
     await expect(fila.first().getByTestId('item-restar')).toHaveCount(0)
     await expect(fila.first().getByTestId('item-sumar')).toHaveCount(0)
     expect((await quitar.boundingBox())?.height ?? 0, tipo).toBeGreaterThanOrEqual(44)

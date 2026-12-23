@@ -191,7 +191,7 @@ test('cobroQR_CP36: vencido, otro QR y paga el segundo', async ({ page }) => {
     // La venta puede traer intentos de pruebas anteriores: se compara con este.
     const primero = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
     await elegirQR(page, id)
-    await page.getByRole('button', { name: /^Cobrar con QR e imprimir/ }).click()
+    await page.getByRole('button', { name: /^Cobrar e imprimir/ }).click() // lienzo 00f4: «Cobrar», sin «con QR»
     await expect(espera(page)).toBeVisible()
     const { cobro } = (await (await primero).json()) as { cobro: { numero: number } }
     await expect(espera(page).getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 45_000 })
@@ -222,14 +222,15 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
     })
     await elegirQR(page, id)
     // Decisión 4 del relevamiento completo: «Confirmar a mano» es un enlace dentro del panel previo (≥ 44 px) y el
-    // pie queda con 2 botones; el verde lleva «Cobrar con QR $X», el «✓» y la letra del lienzo (26 px).
+    // pie queda con 2 botones; el principal dice «Cobrar» con el «✓» y la letra del lienzo (26 px), y el monto va en su nombre.
     const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
     await expect(enlace).toBeVisible()
     expect((await enlace.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     const pie = dialogo(page).locator('footer')
     await expect(pie.getByRole('button', { name: 'Confirmar a mano' })).toHaveCount(0)
     const verde = pie.getByTestId('boton-confirmar-cobro')
-    await expect(verde).toContainText(/^Cobrar con QR.*\$[\d.]+/)
+    await expect(verde).toContainText(/^Cobrar/)
+    await expect(verde).toHaveAccessibleName(/^Cobrar \$[\d.]+/)
     await expect(verde.locator('svg')).toHaveCount(1)
     await expect(verde).toHaveCSS('font-size', '26px')
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
@@ -403,14 +404,12 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const opciones = page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })
     const integracion = opciones.getByLabel('Integración con Mercado Pago')
-    const vence = opciones.getByLabel('Vencimiento del QR (segundos)')
+    // Lienzo 00f4: el vencimiento es un selector de 5, 10 o 15 min («El QR de la caja dura»), ya no un campo en segundos.
+    const dura = opciones.getByRole('radiogroup', { name: 'Duración del QR' })
     await expect(integracion).toBeEnabled()
-    await expect(vence).toHaveValue('600')
-    await vence.fill('29')
-    await opciones.getByRole('button', { name: 'Guardar' }).click()
-    await expect(opciones.getByRole('alert')).toContainText('30 segundos')
+    await expect(dura.getByRole('radio', { name: '10 min' })).toBeChecked()
     await integracion.check()
-    await vence.fill('45')
+    await dura.getByRole('radio', { name: '15 min' }).click()
     await opciones.getByRole('button', { name: 'Guardar' }).click()
     const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
@@ -418,7 +417,7 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await expect(pin).toHaveCount(0)
     await page.reload()
     await expect(integracion).toBeChecked()
-    await expect(vence).toHaveValue('45')
+    await expect(dura.getByRole('radio', { name: '15 min' })).toBeChecked()
   } finally {
     await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
   }

@@ -21,6 +21,16 @@ export function textoPreciosVistaPrevia(r: RevisionCosto, pesable: boolean): str
   return partes.length === 0 ? null : partes.join(' · ')
 }
 
+/** «Costo $1.150 · antes $1.000» (con «/kg» en los pesables): lo que dice cada renglón de «Precios de venta para revisar». */
+export function textoCostoAlerta(r: RevisionCosto, pesable: boolean): string {
+  return `Costo ${importe(r.costoNuevoCentavos, pesable)} · antes ${importe(r.costoAnteriorCentavos, pesable)}`
+}
+
+/** El precio vigente con «/kg» en los pesables; sin precio, «—». */
+export function textoPrecioVigente(r: RevisionCosto, pesable: boolean): string {
+  return r.precioVigenteCentavos === null ? '—' : importe(r.precioVigenteCentavos, pesable)
+}
+
 /** «Costo $1.150 · antes $1.000 · Precio $1.300 · Sugerido $1.500» (con «/kg» en los pesables). */
 export function detalleAlerta(r: RevisionCosto, pesable: boolean): string {
   const base = `Costo ${importe(r.costoNuevoCentavos, pesable)} · antes ${importe(r.costoAnteriorCentavos, pesable)}`

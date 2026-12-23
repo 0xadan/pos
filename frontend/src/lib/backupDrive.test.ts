@@ -46,7 +46,7 @@ describe('insigniaBackup (decisión 6)', () => {
   it.each([
     ['SUBIENDO', 'info', '… Subiendo'],
     ['PENDIENTE', 'aviso', '! Pendiente'],
-    ['ERROR', 'error', '✕ Falló'],
+    ['ERROR', 'error', '✕ No se guardó'],
     ['SUBIDO', 'exito', '✓ Subido'],
   ] as const)('CREADO con subida %s → %s «%s»', (estado, tono, texto) => {
     expect(insigniaBackup(fila({ subida: subida(estado) }))).toEqual({ tono, texto })

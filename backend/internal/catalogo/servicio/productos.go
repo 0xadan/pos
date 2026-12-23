@@ -197,6 +197,9 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
 			return err
 		}
+		if d, err = s.resolverCostoNeto(ctx, tx, d); err != nil {
+			return err
+		}
 		marca, err := resolverMarca(ctx, false, d.ControlaStock)
 		if err != nil {
 			return err
@@ -259,6 +262,9 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		actual, err := s.repo.LeerProducto(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if d, err = s.resolverCostoNeto(ctx, tx, d); err != nil {
 			return err
 		}
 		if actual.GrupoPrecioID != nil {
@@ -326,6 +332,9 @@ func (s *Servicio) cambiarPreciosContandoTx(ctx context.Context, tx db.Ejecutor,
 	}
 	if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
 		return actual, 0, nil // nada cambió: no se escribe ni se toca updated_at
+	}
+	if d.CostoCentavos != actual.CostoCentavos {
+		d = sinCostoNeto(d) // el neto guardado ya no corresponde
 	}
 	p, err := s.guardar(ctx, tx, actual, d, origen, lote)
 	return p, 1, err

@@ -1,5 +1,5 @@
-// Lo que otra pantalla deja tildado al abrir «Etiquetas y carteles» (T-DIS-18, propuesta 0061): la ficha de un producto
-// pide una etiqueta; una oferta o la selección de Ofertas piden carteles; el asistente, un cartel. Es un pedido de una
+// Lo que otra pantalla deja tildado al abrir «Etiquetas» (T-DIS-18, propuesta 0061; lienzo 00f4): la ficha de un producto
+// pide una etiqueta; una oferta o la selección de Ofertas piden carteles (pestaña «Carteles de oferta»); el asistente, un cartel. Es un pedido de una
 // sola vez: la pantalla lo consume al montarse y queda vacío.
 import { irA } from './ruta.svelte'
 
@@ -12,7 +12,7 @@ export function pedirEtiquetasDeProductos(ids: readonly number[]): void {
   irA('#/etiquetas')
 }
 
-/** Ofertas para tildar en «Carteles de oferta». */
+/** Ofertas para tildar en «Etiquetas › Carteles de oferta» (desde Ofertas, su ficha o el asistente). */
 export function pedirCartelesDeOfertas(ids: readonly number[]): void {
   pedido.ofertas = [...ids]
   pedido.productos = []

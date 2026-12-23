@@ -143,7 +143,7 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     const cajonAntes = leerImpresoraFalsa().length
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
-    await expect(panel.getByRole('heading', { name: 'Tarjeta con Mercado Pago Point' })).toBeVisible()
+    await expect(dialogo(page).getByTestId('cobro-subtitulo')).toHaveText('Tarjeta con Mercado Pago Point')
     await panel.getByLabel('Cuotas').fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
     await expect(panel.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.500')

@@ -2,7 +2,7 @@
   // Enviar pedido (RF-90, CP-70; T-PC6-02, dibujos PedidoEnviar, PedidoEnviarCostos, PedidoEnviarCopiado y
   // PedidoEnviarSinTelefono). El texto y el enlace los arma el backend. La ventana de WhatsApp se abre en el mismo
   // clic, antes de cualquier espera, para que el navegador no la bloquee; si no hay enlace o falla, se cierra.
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy } from 'svelte'
   import { crearAudioWeb } from '../../../lib/audio'
   import type { ClienteReposicion, Pedido } from '../../../lib/reposicionApi'
   import MarcoModal from '../../marco/MarcoModal.svelte'
@@ -21,7 +21,6 @@
   let enviando = $state(false)
   let copiado = $state(false)
   let timer: ReturnType<typeof setTimeout> | null = null
-  let primario = $state<HTMLButtonElement>()
 
   async function copiar(): Promise<void> {
     try {
@@ -60,7 +59,6 @@
     }
   }
 
-  onMount(() => primario?.focus())
   onDestroy(() => {
     if (timer !== null) clearTimeout(timer)
   })
@@ -68,7 +66,7 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Enviar pedido" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[37.5em] max-w-[40em]" ariaCerrar="Cerrar" testid="modal-enviar-pedido">
+<MarcoModal titulo="Enviar pedido" onCerrar={alCerrar} cerrarDeshabilitado={enviando} tamano="h-[37.5em] max-w-[40em]" ariaCerrar="Cerrar" testid="modal-enviar-pedido" alinearPie="libre">
   <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
     <span class="text-[0.9375em] text-tinta-2">Para</span>
     <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold" data-testid="enviar-para">{pedido.proveedorNombre}</span>
@@ -76,11 +74,14 @@
   </div>
   <div class="min-h-[6em] flex-1 overflow-y-auto rounded-[0.75em] bg-fondo px-[1.125em] py-[1em] leading-[1.5] whitespace-pre-line tabular-nums" data-testid="enviar-vista-previa">{pedido.textoVistaPrevia}</div>
   <div class="shrink-0 text-[0.9375em] text-tinta-2">Después de enviarlo no se puede editar.</div>
+  {#if !pedido.telefonoValido}<div class="shrink-0 text-[0.9375em] font-semibold text-aviso-texto" data-testid="enviar-sin-telefono">Este proveedor no tiene un teléfono válido: copiá el texto y marcá el pedido como enviado.</div>{/if}
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" data-foco-inicial data-testid="enviar-volver" disabled={enviando} onclick={alCerrar}>Volver</button>
+    <span class="flex-1"></span>
     {#if !pedido.telefonoValido}<button type="button" class="boton-secundario" disabled>Sin teléfono</button>{/if}
     <button type="button" class="boton-secundario {copiado ? 'border-exito-borde! bg-exito-fondo! text-exito-texto!' : ''}" data-testid="enviar-copiar" onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar texto'}</button>
-    <button bind:this={primario} type="button" class="boton-primario" disabled={enviando} data-testid="enviar-confirmar" onclick={() => void enviar()}
+    <button type="button" class="boton-primario" disabled={enviando} data-testid="enviar-confirmar" onclick={() => void enviar()}
       >{pedido.telefonoValido ? 'Enviar por WhatsApp' : 'Marcar como enviado'}</button
     >
   {/snippet}

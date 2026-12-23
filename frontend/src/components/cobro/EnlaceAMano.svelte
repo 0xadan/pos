@@ -12,7 +12,7 @@
 
 <button
   type="button"
-  class="inline-flex min-h-[2.75em] items-center self-center px-[0.75em] text-[1em] font-semibold text-info-texto underline underline-offset-[0.2em] enabled:hover:text-tinta disabled:opacity-60"
+  class="inline-flex min-h-[2.75em] items-center self-center px-[0.75em] text-[1em] font-semibold text-marca underline underline-offset-[0.2em] enabled:hover:text-tinta disabled:opacity-60"
   disabled={enviando}
   data-testid="boton-confirmar-a-mano"
   onmousedown={(ev) => ev.preventDefault()}

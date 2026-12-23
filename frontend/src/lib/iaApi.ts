@@ -49,7 +49,7 @@ export function tarjetaClaveIA(estado: EstadoClaveIA): TarjetaClaveIA {
     case 'danada':
       return { insignia: { tono: 'error', texto: '! No se puede leer' }, detalle: 'La clave guardada no se puede leer: cargala de nuevo.', boton: 'Cambiar clave', puedeBorrar: true }
     default:
-      return { insignia: { tono: 'neutra', texto: '✕ Sin clave' }, detalle: 'Sin clave, el asistente y las ayudas con IA no funcionan.', boton: 'Cargar clave', puedeBorrar: false }
+      return { insignia: { tono: 'neutra', texto: '✕ Sin clave' }, detalle: 'Sin la clave, el asistente no funciona. La carga el técnico.', boton: 'Cargar clave', puedeBorrar: false }
   }
 }
 

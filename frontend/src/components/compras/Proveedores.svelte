@@ -1,93 +1,140 @@
 <script lang="ts">
-  // Proveedores (RF-66; T-DIS-06 carril B, boceto Proveedores): subpantalla #/compras/proveedores con miga, lista de
-  // tarjetas y la ficha en su propia página (ProveedorFicha). «Mostrar bajas» es una casilla en la cabecera, junto a la primaria.
+  // Proveedores (RF-66; lienzo 00f4: GestProveedores, ProvListaPanel y ProvFichaPanel): «Compras» con sus pestañas y, debajo, la
+  // lista a la izquierda y la ficha del proveedor a la derecha (#/compras/proveedores, …/<id> y …/nuevo). «Armar pedido»
+  // abre el borrador del proveedor o lo crea con lo sugerido, como en la agenda.
   import { onMount } from 'svelte'
-  import { detalleProveedor } from '../../lib/comprasVista'
+  import type { ClienteAgenda } from '../../lib/agendaApi'
+  import type { ClienteCompras } from '../../lib/comprasApi'
   import { hrefGestion } from '../../lib/gestion'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import { deudasPorProveedor } from '../../lib/proveedoresVista'
   import type { ClienteProveedoresABM, FichaProveedor } from '../../lib/proveedores'
+  import { irA } from '../../stores/ruta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import TarjetaLista from '../gestion/TarjetaLista.svelte'
+  import ListaConPanel from '../gestion/ListaConPanel.svelte'
+  import PanelVacio from '../gestion/PanelVacio.svelte'
+  import ComprasTabs from './ComprasTabs.svelte'
+  import { armarPedido } from './armarPedido'
   import { mensajeError } from './errores'
+  import FichaProveedorPanel from './FichaProveedorPanel.svelte'
+  import ListaProveedores from './ListaProveedores.svelte'
 
   interface Props {
     proveedoresApi: ClienteProveedoresABM
+    comprasApi: ClienteCompras
+    reposicionApi: ClienteReposicion
+    agendaApi: ClienteAgenda
+    /** La ficha abierta en el panel: 'nuevo', el id o null (ninguna). */
+    abierto: 'nuevo' | number | null
+    /** Algo cambió en los proveedores (la pantalla de Compras refresca sus listas). */
     alCambiar: () => void
   }
-  let { proveedoresApi, alCambiar }: Props = $props()
+  let { proveedoresApi, comprasApi, reposicionApi, agendaApi, abierto, alCambiar }: Props = $props()
 
-  let lista = $state<FichaProveedor[]>([])
-  let mostrarBajas = $state(false)
-  let ocupado = $state(false)
+  let proveedores = $state<FichaProveedor[]>([])
+  let deudas = $state(deudasPorProveedor([]))
   let cargando = $state(true)
+  let armando = $state(false)
   let error = $state<string | null>(null)
+  let hecho = $state<string | null>(null)
   let consulta = 0
+
+  const elegido = $derived(typeof abierto === 'number' ? (proveedores.find((p) => p.id === abierto) ?? null) : null)
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
     try {
-      const r = await proveedoresApi.listarFichas(mostrarBajas)
-      if (mia === consulta) lista = r
+      const r = await proveedoresApi.listarFichas(true)
+      if (mia === consulta) proveedores = r
     } catch (e) {
       if (mia === consulta) error = mensajeError(e)
     } finally {
       if (mia === consulta) cargando = false
     }
+    try {
+      const pagos = await agendaApi.pagos({ estado: 'PENDIENTE', limite: 500 })
+      if (mia === consulta) deudas = deudasPorProveedor(pagos)
+    } catch {
+      // Sin las deudas la lista sigue sirviendo: no se ven los chips ámbar.
+    }
   }
 
-  async function bajaOAlta(p: FichaProveedor): Promise<void> {
-    if (ocupado) return
-    ocupado = true
+  async function armar(id: number): Promise<void> {
+    if (armando) return
+    armando = true
     error = null
     try {
-      await (p.activo ? proveedoresApi.baja(p.id) : proveedoresApi.reactivar(p.id))
-      await cargar()
-      alCambiar()
+      await armarPedido(reposicionApi, id)
     } catch (e) {
       error = mensajeError(e)
     } finally {
-      ocupado = false
+      armando = false
     }
   }
 
   onMount(() => void cargar())
 </script>
 
-<CabeceraGestion titulo="Proveedores" miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Proveedores' }]}>
+<CabeceraGestion titulo="Compras">
   {#snippet acciones()}
-    <label class="flex min-h-[2.75em] items-center gap-[0.75em] pr-[0.25em] text-[1em]">
-      <input type="checkbox" class="size-[1.5em] accent-tinta" bind:checked={mostrarBajas} onchange={() => void cargar()} />Mostrar bajas
-    </label>
-    <a class="boton-gestion" href={hrefGestion('compras', 'listas')} data-testid="ir-listas-corredores">Listas de corredores</a>
-    <a class="boton-gestion" href={hrefGestion('compras')}>Volver a Compras</a>
-    <a class="boton-gestion-primario" href={hrefGestion('compras', 'proveedores', 'nuevo')}>+ Nuevo proveedor</a>
+    <a class="boton-gestion-primario" href={hrefGestion('compras', 'proveedores', 'nuevo')} data-testid="nuevo-proveedor">+ Nuevo proveedor</a>
   {/snippet}
 </CabeceraGestion>
 
+<ComprasTabs activa="proveedores" />
+
 {#if error}
   <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+{:else if hecho}
+  <AvisoGestion tono="exito" texto={hecho} testid="proveedor-hecho" onCerrar={() => (hecho = null)} />
 {/if}
 
-<div class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="lista-proveedores">
-  {#each lista as p (p.id)}
-    <TarjetaLista titulo={p.nombre} detalle={detalleProveedor(p) || undefined} testid="proveedor-fila">
-      {#snippet acciones()}
-        {#if !p.activo}<Insignia tono="neutra" texto="De baja" />{/if}
-        <!-- Boceto Proveedores: 15 entre «Editar» y «Dar de baja» (10 del contenedor + 5; relevamiento completo 70). -->
-        <a class="boton-fila mr-[0.3571em]" href={hrefGestion('compras', 'proveedores', p.id)}>Editar</a>
-        <button type="button" class="boton-fila" disabled={ocupado} onclick={() => void bajaOAlta(p)}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button>
-      {/snippet}
-    </TarjetaLista>
-  {:else}
-    {#if !cargando}
-      <div class="flex flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie">
-        <EstadoVacio texto="Todavía no hay proveedores." testid="proveedores-vacio">
-          <a class="boton-agregar" href={hrefGestion('compras', 'proveedores', 'nuevo')}>+ Nuevo proveedor</a>
-        </EstadoVacio>
-      </div>
+<ListaConPanel testid="proveedores-panel">
+  {#snippet lista()}
+    <ListaProveedores lista={proveedores} {deudas} elegidoId={typeof abierto === 'number' ? abierto : null} hayNuevo={abierto === 'nuevo'} {cargando} />
+  {/snippet}
+  {#snippet panel()}
+    {#if abierto === 'nuevo'}
+      {#key 'nuevo'}
+        <FichaProveedorPanel
+          proveedor={null}
+          {proveedoresApi}
+          {comprasApi}
+          alGuardar={() => {
+            void cargar()
+            alCambiar()
+            irA(hrefGestion('compras', 'proveedores'))
+          }}
+          alCambiarBaja={() => {}}
+          alArmarPedido={() => {}}
+        />
+      {/key}
+    {:else if elegido !== null}
+      {#key `${elegido.id}-${elegido.activo}-${elegido.nombre}-${elegido.telefono}-${elegido.contacto}-${elegido.diasVisita}-${elegido.cuit}-${elegido.ivaPb}-${elegido.costoSinImpuestos}-${elegido.otrosImpuestosPb}-${elegido.pedidoMinimoCentavos}-${elegido.notas}`}
+        <FichaProveedorPanel
+          proveedor={elegido}
+          deuda={deudas.get(elegido.id)}
+          {proveedoresApi}
+          {comprasApi}
+          {armando}
+          alGuardar={() => {
+            hecho = 'Proveedor guardado.'
+            void cargar()
+            alCambiar()
+          }}
+          alCambiarBaja={(activo) => {
+            hecho = activo ? 'Proveedor reactivado.' : 'Proveedor dado de baja.'
+            void cargar()
+            alCambiar()
+          }}
+          alArmarPedido={() => void armar(elegido.id)}
+        />
+      {/key}
+    {:else if typeof abierto === 'number' && !cargando}
+      <PanelVacio etiqueta="Proveedor" titulo="No encontramos ese proveedor" sub="Tocá uno de la lista para verlo acá." testid="proveedor-no-existe" />
+    {:else}
+      <PanelVacio etiqueta="Proveedor" titulo="Tocá un proveedor para verlo acá" sub="Ahí ves sus datos, lo que le comprás y sus últimas compras." testid="proveedor-vacio" />
     {/if}
-  {/each}
-</div>
-
+  {/snippet}
+</ListaConPanel>

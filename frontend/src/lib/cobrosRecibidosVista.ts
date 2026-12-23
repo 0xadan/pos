@@ -6,15 +6,43 @@ import type { CobroRecibido, EstadoCobroRecibido } from './cobrosRecibidos'
 
 export type FiltroEstadoVista = EstadoCobroRecibido | 'todos'
 
-/** Chips del filtro de estado (boceto CobrosRecibidosFiltro): «A revisar · N» lleva la cantidad. */
-export function opcionesFiltroEstado(aRevisar: number): { id: FiltroEstadoVista; texto: string }[] {
+/**
+ * Chips del filtro de estado (lienzo 00f4, CobroRecibidos): «Para revisar», «Para facturar», «Facturado», «No es venta» y
+ * «Todos». La cantidad va aparte (`cuentas` de `Chips`). El id `Recibido` es «Facturado».
+ */
+export function opcionesFiltroEstado(): { id: FiltroEstadoVista; texto: string }[] {
   return [
-    { id: 'ARevisar', texto: aRevisar > 0 ? `A revisar · ${aRevisar}` : 'A revisar' },
-    { id: 'AFacturar', texto: 'A facturar' },
-    { id: 'Recibido', texto: 'Recibido' },
+    { id: 'ARevisar', texto: 'Para revisar' },
+    { id: 'AFacturar', texto: 'Para facturar' },
+    { id: 'Recibido', texto: 'Facturado' },
     { id: 'NoEsVenta', texto: 'No es venta' },
     { id: 'todos', texto: 'Todos' },
   ]
+}
+
+/**
+ * En qué chip cae un cobro: lo que espera una decisión o un comprobante es «Para facturar»; lo que ya tiene factura con CAE o
+ * está atado a una venta de la caja es «Facturado» (id `Recibido`).
+ */
+export function categoriaCobro(c: Pick<CobroRecibido, 'estado' | 'pagoId' | 'comprobante'>): FiltroEstadoVista {
+  if (c.estado === 'ARevisar' || c.estado === 'NoEsVenta') return c.estado
+  if (c.estado === 'Recibido') return c.pagoId !== null ? 'Recibido' : 'AFacturar'
+  const e = c.comprobante?.estado
+  return e === 'FacturadaCAE' || e === 'ConNCParcial' || e === 'AnuladaConNC' ? 'Recibido' : 'AFacturar'
+}
+
+/** Cantidades de los chips «Para revisar» y «Para facturar». */
+export function contarPorCategoria(cobros: readonly CobroRecibido[], f: Pick<FiltroVista, 'cuentas' | 'cuenta'>): { ARevisar: number; AFacturar: number } {
+  const propios = cobros.filter((c) => deLaCuenta(c, f))
+  return {
+    ARevisar: propios.filter((c) => categoriaCobro(c) === 'ARevisar').length,
+    AFacturar: propios.filter((c) => categoriaCobro(c) === 'AFacturar').length,
+  }
+}
+
+/** «Qué es» de la fila (lienzo 00f4): el tipo de cobro en llano; la operación se ve al tocar la fila. */
+export function queEsCobro(tipo: CobroRecibido['tipo']): string {
+  return tipo === 'TRANSFERENCIA_CVU' ? 'Transferencia' : tipo === 'ENVIO_MP' ? 'Envío de dinero' : 'Otro ingreso'
 }
 
 export interface FiltroVista {
@@ -31,7 +59,7 @@ function deLaCuenta(c: CobroRecibido, f: Pick<FiltroVista, 'cuentas' | 'cuenta'>
 }
 
 export function filtrarCobrosVista(cobros: readonly CobroRecibido[], f: FiltroVista): CobroRecibido[] {
-  return cobros.filter((c) => deLaCuenta(c, f) && (f.estado === 'todos' || c.estado === f.estado))
+  return cobros.filter((c) => deLaCuenta(c, f) && (f.estado === 'todos' || categoriaCobro(c) === f.estado))
 }
 
 export function contarARevisar(cobros: readonly CobroRecibido[], f: Pick<FiltroVista, 'cuentas' | 'cuenta'>): number {
@@ -70,25 +98,28 @@ export function lineaOperacion(c: Pick<CobroRecibido, 'operacionId' | 'e2eFin'>)
   return c.e2eFin ? `Op. ${c.operacionId} · COELSA ···${c.e2eFin}` : `Op. ${c.operacionId}`
 }
 
-export type TonoInsigniaCobro = 'info' | 'exito' | 'neutra'
+export type TonoInsigniaCobro = 'info' | 'exito' | 'neutra' | 'error'
 
-/** Insignia de estado (relevamiento 8.7): A revisar azul; A facturar con CAE «✓» verde, sin CAE azul; el resto neutra. */
-export function insigniaCobro(c: Pick<CobroConFactura, 'estado'> & { comprobante?: CobroConFactura['comprobante'] }): {
+/** Insignia de estado (relevamiento 8.7): A revisar azul; A facturar según su factura: con CAE «✓» verde, rechazada «✕» rojo, en trámite azul; el resto neutra. */
+export function insigniaCobro(c: Pick<CobroConFactura, 'estado'> & { comprobante?: CobroConFactura['comprobante']; pagoId?: number | null }): {
   tono: TonoInsigniaCobro
   texto: string
 } {
   switch (c.estado) {
     case 'ARevisar':
-      return { tono: 'info', texto: 'A revisar' }
+      return { tono: 'info', texto: 'Para revisar' }
     case 'AFacturar': {
       const e = c.comprobante?.estado
       const conCAE = e === 'FacturadaCAE' || e === 'ConNCParcial' || e === 'AnuladaConNC'
-      return conCAE ? { tono: 'exito', texto: '✓ A facturar' } : { tono: 'info', texto: 'A facturar' }
+      if (e === 'RechazadaARCA') return { tono: 'error', texto: '✕ Rechazada' }
+      if (e === 'PendienteCAE') return { tono: 'info', texto: '… En trámite' }
+      return conCAE ? { tono: 'exito', texto: '✓ Facturado' } : { tono: 'info', texto: 'Para facturar' }
     }
     case 'NoEsVenta':
       return { tono: 'neutra', texto: 'No es venta' }
     default:
-      return { tono: 'neutra', texto: 'Recibido' }
+      // Recibido: atado a una venta de la caja = «✓ Facturado»; sin venta espera que el Dueño decida = «Para facturar».
+      return c.pagoId != null ? { tono: 'exito', texto: '✓ Facturado' } : { tono: 'info', texto: 'Para facturar' }
   }
 }
 

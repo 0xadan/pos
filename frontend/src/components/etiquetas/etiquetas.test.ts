@@ -24,22 +24,21 @@ describe('FilaElegible', () => {
 })
 
 describe('pestañas', () => {
-  it('Etiquetas de góndola: buscador, «0 elegidos», «Quitar de la lista» e «Imprimir 0 etiquetas» apagados, sin frases fijas', () => {
+  it('Etiquetas: buscador, la indicación sin pendientes y el botón de imprimir apagado, sin frases fijas', () => {
     const h = render(PestanaEtiquetas, { props: { etiquetasApi: {} as ClienteEtiquetas, modelosApi: {} as ClienteModelosEtiqueta, productosApi: { listar: async () => [] } } }).body
     expect(h).toContain('Nombre o código')
-    expect(h).toContain('0 elegidos')
-    expect(h).toContain('Quitar de la lista')
-    expect(h).toContain('Imprimir 0 etiquetas')
+    expect(h).toContain('No hay etiquetas pendientes.')
+    expect(h).toContain('Elegí qué imprimir')
     expect(h).toMatch(/data-testid="etiquetas-imprimir"[^>]*disabled=""|disabled=""[^>]*data-testid="etiquetas-imprimir"/)
     expect(h).not.toContain('Elegí cuáles imprimir')
   })
 
-  it('Carteles de oferta: buscador, «0 elegidas», «Dónde va» no hasta elegir, y «Imprimir lista de ofertas»', () => {
+  it('Carteles: buscador, «0 elegidas» y «Elegí una oferta…»; sin pendientes no ofrece «Quitar de la lista»', () => {
     const h = render(PestanaCarteles, { props: { cartelesApi: {} as ClienteCarteles, modelosApi: {} as never, ofertasApi: { listar: async () => [] } } }).body
     expect(h).toContain('Nombre de la oferta o código')
     expect(h).toContain('0 elegidas')
-    expect(h).toContain('Imprimir lista de ofertas')
-    expect(h).toContain('Elegí una oferta para ver su cartel.')
+    expect(h).toContain('Elegí una oferta')
+    expect(h).not.toContain('Quitar de la lista')
   })
 })
 
@@ -54,15 +53,15 @@ describe('lo que reemplaza a las ventanas de antes', () => {
     const lista = leer('../ofertas/ListaOfertas.svelte')
     expect(lista).not.toContain('ModalCartel')
     expect(lista).not.toContain('lista-de-ofertas')
-    expect(lista).toContain('pedirCartelesDeOfertas')
+    expect(leer('../../views/Ofertas.svelte')).toContain('pedirCartelesDeOfertas')
     expect(leer('../ofertas/FichaOferta.svelte')).toContain('pedirCartelesDeOfertas([oferta.id])')
   })
 
   it('Productos: «Etiquetas · N» navega a #/etiquetas', () => {
-    expect(leer('../../views/Productos.svelte')).toContain("href={hrefGestion('etiquetas')}")
+    expect(leer('../../views/Productos.svelte')).toContain("href: hrefGestion('etiquetas')")
   })
 
-  it('el lector se ignora con diálogo abierto o fuera de «Etiquetas de góndola» (RN-15)', () => {
+  it('el lector se ignora con diálogo abierto o fuera de «Etiquetas» (RN-15)', () => {
     const v = leer('../../views/Etiquetas.svelte')
     expect(v).toContain("if (hayDialogo() || pestana !== 'etiquetas' || etiquetas === undefined) audio.error()")
   })

@@ -9,8 +9,14 @@
     cifra: string
     tono?: TonoResumen
     testid?: string
+    /** Cifra de 26 (lienzo 00f4, resumen de Clientes); por defecto, 28. */
+    chica?: boolean
+    /** Línea chica debajo de la cifra. */
+    detalle?: string
+    /** Con enlace, la tarjeta entera se toca. */
+    href?: string
   }
-  let { rotulo, cifra, tono = 'neutro', testid }: Props = $props()
+  let { rotulo, cifra, tono = 'neutro', testid, chica = false, detalle, href }: Props = $props()
 
   const CLASE: Record<TonoResumen, string> = {
     neutro: 'border border-borde bg-superficie text-tinta',
@@ -19,7 +25,14 @@
   }
 </script>
 
-<div class="rounded-[0.75em] px-[1.125em] py-[0.875em] leading-[normal] {CLASE[tono]}" data-testid={testid} data-tono={tono}>
+<svelte:element
+  this={href ? 'a' : 'div'}
+  {href}
+  class="block rounded-[0.75em] px-[1.125em] py-[0.875em] leading-[normal] {CLASE[tono]} {href ? 'text-inherit no-underline hover:brightness-[0.98]' : ''}"
+  data-testid={testid}
+  data-tono={tono}
+>
   <div class="text-[0.875em] opacity-85">{rotulo}</div>
-  <div class="text-[1.75em] font-extrabold tabular-nums">{cifra}</div>
-</div>
+  <div class="{chica ? 'text-[1.625em]' : 'text-[1.75em]'} font-extrabold tabular-nums">{cifra}</div>
+  {#if detalle}<div class="text-[0.875em] tabular-nums opacity-85">{detalle}{#if href}<span aria-hidden="true">&nbsp;›</span>{/if}</div>{/if}
+</svelte:element>

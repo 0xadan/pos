@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Pie de la columna de productos (T-DIS-07, estilo Almacén; lienzo Main/CajaVacia): «Pagos que no pasaron por la
-  // caja». En reposo es blanco con la píldora «N nuevos»; mientras hay cobros resaltados (RESALTE_MS, D11) se
-  // ilumina (borde foco, fondo info) y no hay aviso flotante arriba (ADR 0076.4). El sonido de RF-80 lo da el store.
+  // Botón «Cobros recibidos · N nuevo» de la fila «Avisos» (lienzo 00f4, CajaVacia; los pagos que no pasaron por la
+  // caja, RF-80). En reposo es blanco con la píldora verde «N nuevo(s)»; mientras hay cobros resaltados (RESALTE_MS, D11)
+  // se ilumina (borde foco, fondo info) y no hay aviso flotante arriba (ADR 0076.4). El sonido de RF-80 lo da el store.
   // Sin foco propio (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import { estadoBotonCobros, textoCobrosNuevos } from '../../lib/cobrosRecibidos'
 
@@ -24,7 +24,9 @@
 <button
   type="button"
   tabindex="-1"
-  class="flex h-[3em] min-h-[44px] w-full shrink-0 items-center justify-between gap-[0.75em] rounded-[10px] px-[0.9em] text-[0.9375em] font-semibold disabled:opacity-50 {iluminado
+  class="inline-flex min-h-[44px] items-center gap-[0.5em] rounded-[10px] px-[1em] text-[0.9375em] font-semibold whitespace-nowrap disabled:opacity-50 {cantidad > 0
+    ? 'pr-[0.6em]'
+    : ''} {iluminado
     ? 'border-2 border-foco bg-info-fondo text-info-fuerte'
     : 'border border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
   data-testid="boton-cobros-recibidos"
@@ -33,10 +35,10 @@
   onmousedown={(ev) => ev.preventDefault()}
   onclick={onAbrir}
 >
-  <span>Pagos que no pasaron por la caja</span>
+  <span>Cobros recibidos</span>
   {#if cantidad > 0}
     <span
-      class="rounded-full px-[0.55em] py-[0.1em] text-[0.85em] leading-[normal] tabular-nums {iluminado ? 'bg-foco text-white' : 'bg-info-fondo text-info-texto'}"
+      class="rounded-full px-[0.6em] py-[0.15em] text-[0.85em] leading-[normal] font-bold tabular-nums {iluminado ? 'bg-foco text-white' : 'bg-marca text-white'}"
       data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cantidad)}</span
     >
   {/if}

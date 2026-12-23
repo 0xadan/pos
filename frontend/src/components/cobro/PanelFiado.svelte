@@ -55,8 +55,8 @@
   </div>
 
   {#if cliente && cifras}
-    <div class="flex items-center gap-[1em] rounded-[0.75em] border-[0.15625em] border-foco bg-seleccion py-[1em] pl-[1.25em] pr-[1em]" data-testid="cobro-fiado-cliente">
-      <div class="flex h-[3em] w-[3em] flex-none items-center justify-center rounded-full bg-foco font-extrabold text-white" aria-hidden="true">{iniciales}</div>
+    <div class="flex items-center gap-[1em] rounded-[0.75em] border-[0.15625em] border-marca bg-marca-tinte py-[1em] pl-[1.25em] pr-[1em]" data-testid="cobro-fiado-cliente">
+      <div class="flex h-[3em] w-[3em] flex-none items-center justify-center rounded-full bg-marca font-extrabold text-white" aria-hidden="true">{iniciales}</div>
       <div class="min-w-0 flex-1">
         <div class="truncate text-[1.25em] font-bold text-tinta">{cliente.nombre}</div>
         <div class="text-[0.875em] tabular-nums text-tinta-2">{cifras.sinTope ? 'Sin tope' : `Límite ${formatearPantalla(cliente.limiteCentavos)}`}</div>
@@ -84,9 +84,9 @@
         <dt class="text-[0.875em] text-tinta-2">Esta compra</dt>
         <dd class="text-[1.625em] font-extrabold tabular-nums text-tinta" data-testid="cobro-fiado-esta-compra">+ {formatearPantalla(cifras.estaCompraCentavos)}</dd>
       </div>
-      <div class="rounded-[0.75em] px-[1em] py-[0.875em] {cifras.supera ? 'bg-error-fondo' : 'bg-aviso-fondo'}">
-        <dt class="text-[0.875em] {cifras.supera ? 'text-error-texto' : 'text-aviso-texto'}">Va a deber</dt>
-        <dd class="text-[1.625em] font-extrabold tabular-nums {cifras.supera ? 'text-error-texto' : 'text-aviso-texto'}" data-testid="cobro-fiado-va-a-deber">{formatearPantalla(cifras.vaADeberCentavos)}</dd>
+      <div class="rounded-[0.75em] bg-aviso-fondo px-[1em] py-[0.875em]">
+        <dt class="text-[0.875em] text-aviso-texto">Va a deber</dt>
+        <dd class="text-[1.625em] font-extrabold tabular-nums text-aviso-texto" data-testid="cobro-fiado-va-a-deber">{formatearPantalla(cifras.vaADeberCentavos)}</dd>
       </div>
     </dl>
   {/if}
@@ -96,8 +96,9 @@
   {/if}
 
   {#if cifras?.supera}
-    <div class="{banda} border border-error-borde bg-error-fondo font-semibold text-error-texto" data-testid="cobro-alerta-limite">
-      Supera el límite de fiado. Al confirmar se pedirá el PIN del Dueño.
+    <!-- Lienzo 00f4 (CobroFiadoSupera): ámbar, no rojo: se puede fiar igual con el PIN. -->
+    <div class="{banda} border border-aviso-borde bg-aviso-fondo font-semibold text-aviso-texto" data-testid="cobro-alerta-limite">
+      Ya pasó su límite de fiado. Al confirmar se pedirá el PIN del Dueño.
     </div>
   {:else if cifras && cifras.leQuedanCentavos !== null}
     <div class="{banda} bg-exito-fondo text-exito-texto" data-testid="cobro-fiado-dentro">

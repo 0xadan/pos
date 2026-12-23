@@ -5,6 +5,8 @@
   // Conectar y desconectar piden el PIN (RN-21, lo valida el backend). El ID y el secreto de cliente no se enlazan al
   // estado: se leen de los campos al enviar y se vacían al recibir el código. La lista se vuelve a pedir cada 5 s
   // (API local) solo mientras hay filas por subir o subiendo y la sección está a la vista.
+  import { PENDIENTE } from '../../lib/pendientesGestion'
+  import Candado from './Candado.svelte'
   import { onMount } from 'svelte'
   import {
     MOTIVO_PIN_CONECTAR,
@@ -22,7 +24,9 @@
   } from '../../lib/backupDrive'
   import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive, EstadoFrase } from '../../lib/backupsApi'
   import { AVISO_SIN_FRASE } from '../../lib/fraseBackup'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { crearClienteConfiguracionPaneles, mensajePendiente } from '../../lib/configuracionPanelesApi'
   import Insignia from '../gestion/Insignia.svelte'
   import BackupEsperando from './BackupEsperando.svelte'
   import FraseBackup from './FraseBackup.svelte'
@@ -39,6 +43,19 @@
     pedirPin: PedirPin
     frase?: { estado: EstadoFrase | null; noCarga: boolean; abrir: (origen: HTMLElement) => void; reintentar: () => void }
   } = $props()
+
+  const paneles = crearClienteConfiguracionPaneles()
+  let avisoPendiente = $state('')
+
+  /** «Recuperar una copia» y «Hacer copia ahora»: sin backend todavía, avisan en ámbar. */
+  async function pendiente(accion: () => Promise<unknown>): Promise<void> {
+    avisoPendiente = ''
+    try {
+      await accion()
+    } catch (e) {
+      avisoPendiente = mensajePendiente(e)
+    }
+  }
 
   let drive = $state<EstadoBackupDrive | null>(null)
   let lista = $state<Backup[]>([])
@@ -117,12 +134,28 @@
     }
   }
 
+  /** Enter en cualquiera de los dos campos conecta, como el botón de arriba. */
+  function alTeclearDatos(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || ev.isComposing) return
+    ev.preventDefault()
+    void conectar()
+  }
+
+  /** «Cambiar datos» se puede dejar: vuelve a la tarjeta de antes y no guarda nada. */
+  function cancelarCambioDatos(): void {
+    cambiarDatos = false
+    errorDatos = ''
+    if (campoId) campoId.value = ''
+    if (campoSecreto) campoSecreto.value = ''
+  }
+
   async function desconectar(): Promise<void> {
     if (ocupado) return
     aviso = ''
     ocupado = true
     try {
-      if (await pedirPin((pin) => backups.desconectar(pin), MOTIVO_PIN_DESCONECTAR)) await cargar()
+      const confirmar = { titulo: '¿Desconectar Google Drive?', texto: 'Las copias dejan de subirse a Drive. Las que ya están subidas no se borran.', boton: 'Desconectar', peligro: true }
+      if (await pedirPin((pin) => backups.desconectar(pin), MOTIVO_PIN_DESCONECTAR, confirmar)) await cargar()
     } catch (e) {
       aviso = mensajeDe(e)
     } finally {
@@ -178,15 +211,22 @@
   })
 </script>
 
-<SeccionConfig titulo="Backup" testid="seccion-backup">
+<SeccionConfig titulo="Copias de seguridad" testid="seccion-backup">
   {#snippet accion()}
     {#if drive && !noCarga && drive.estado !== 'CONECTADA'}
-      <button type="button" class="boton-gestion-primario bg-marca hover:bg-marca-oscuro" disabled={ocupado} onclick={() => void conectar()}
-        >Conectar Google Drive · PIN</button
-      >
+      <button type="button" class="boton-gestion-primario bg-marca hover:bg-marca-oscuro" disabled={ocupado} onclick={() => void conectar()} aria-label="Conectar Google Drive · PIN"><Candado />Conectar Google Drive</button>
+    {:else if drive && !noCarga}
+      <!-- Lienzo 00f4 (ConfBackupConectada): «Recuperar una copia» y «Hacer copia ahora»; el backend todavía no los tiene (PENDIENTE). -->
+      {#if PENDIENTE.recuperarCopia}
+        <button type="button" class="boton-gestion" data-testid="backup-recuperar" onclick={() => void pendiente(() => paneles.recuperarCopia())}>Recuperar una copia</button>
+      {/if}
+      {#if PENDIENTE.copiaAhora}
+        <button type="button" class="boton-gestion-primario" data-testid="backup-ahora" onclick={() => void pendiente(() => paneles.hacerCopiaAhora())}>Hacer copia ahora</button>
+      {/if}
     {/if}
   {/snippet}
   {#snippet avisos()}
+    {#if avisoPendiente}<AvisoGestion tono="aviso" texto={avisoPendiente} testid="backup-pendiente" onCerrar={() => (avisoPendiente = '')} />{/if}
     {#if frase?.estado && !frase.estado.cargada && !noCarga}
       <div
         class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
@@ -237,6 +277,7 @@
               type="text"
               autocomplete="off"
               spellcheck="false"
+              onkeydown={alTeclearDatos}
               aria-invalid={errorDatos ? 'true' : undefined}
               aria-describedby={errorDatos ? 'backup-datos-error' : undefined}
             />
@@ -248,11 +289,17 @@
               class={CLASE_CAMPO_GOOGLE}
               type="password"
               autocomplete="off"
+              onkeydown={alTeclearDatos}
               aria-invalid={errorDatos ? 'true' : undefined}
               aria-describedby={errorDatos ? 'backup-datos-error' : undefined}
             />
           </CampoGestion>
         </div>
+        {#if cambiarDatos}
+          <div class="flex justify-end">
+            <button type="button" class={CLASE_BOTON_SUAVE} data-testid="backup-datos-cancelar" disabled={ocupado} onclick={cancelarCambioDatos}>Cancelar</button>
+          </div>
+        {/if}
         {#if errorDatos}
           <p id="backup-datos-error" class="m-0 text-[0.875em] leading-[normal] font-semibold text-error" role="alert">✕ {errorDatos}</p>
         {/if}
@@ -269,7 +316,7 @@
         </div>
         <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="backup-drive-estado" />
         {#if drive.estado === 'CONECTADA'}
-          <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void desconectar()}>Desconectar · PIN</button>
+          <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void desconectar()} aria-label="Desconectar · PIN"><Candado />Desconectar</button>
         {:else if drive.estado === 'DESCONECTADA'}
           <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => (cambiarDatos = true)}>Cambiar datos</button>
         {/if}
@@ -290,7 +337,7 @@
       </div>
     {/if}
 
-    <h3 class="m-0 mt-[0.3077em] shrink-0 text-[0.8125em] leading-[normal] font-bold tracking-[0.05em] text-tinta-2 uppercase">Últimos backups</h3>
+    <h3 class="m-0 mt-[0.3077em] shrink-0 text-[0.8125em] leading-[normal] font-bold tracking-[0.05em] text-tinta-2 uppercase">Últimas copias</h3>
     {#if lista.length === 0}
       <div
         class="flex min-h-[12em] flex-1 flex-col items-center justify-center gap-[0.625em] rounded-[0.75em] border border-borde bg-superficie text-center leading-[normal]"
@@ -299,7 +346,7 @@
         <svg class="size-[1.75em] text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
           ><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a3.75 3.75 0 0 1-.5 7.5"></path><path d="M12 20v-8M9 15l3-3 3 3"></path></svg
         >
-        <p class="m-0 text-[1.125em] text-tinta-2">Todavía no hay backups.</p>
+        <p class="m-0 text-[1.125em] text-tinta-2">Todavía no hay copias.</p>
       </div>
     {:else}
       <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.625em] p-0" data-testid="backup-lista">

@@ -480,7 +480,9 @@ test('consultor: Acepta V + código tecleado muestra el precio sin sumarlo', asy
   await expect(ficha).toContainText('Yerba Mate Playadito 1 kg')
   await expect(ficha).toContainText('$4.500')
   await expect(modal).toBeVisible()
-  await expect(modal.getByRole('button', { name: /Agregar/ })).toHaveCount(0)
+  // El lienzo nuevo ofrece «Agregar al ticket» como acción aparte; consultar solo no suma (se verifica abajo).
+  await expect(modal.getByTestId('consultor-agregar')).toHaveCount(1)
+  await expect(modal).toContainText('Consultar no lo suma al ticket.')
 
   const consultas = ps.filter((p) => p.ruta === '/api/caja/consultor/7793704000928')
   expect(consultas).toHaveLength(1)

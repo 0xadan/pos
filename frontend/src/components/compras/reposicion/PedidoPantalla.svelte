@@ -4,12 +4,12 @@
   // PedidoNoEditable). T-PC6-02.
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../../lib/api'
-  import { hrefGestion } from '../../../lib/gestion'
   import type { ClienteProductos } from '../../../lib/productosApi'
   import type { ClienteReposicion, Pedido } from '../../../lib/reposicionApi'
   import { clienteAgenda } from '../../../stores/pagosAvisos.svelte'
   import type { ClienteAgenda } from '../../../lib/agendaApi'
   import { accionError } from '../../../lib/reposicionVista'
+  import ComprasTabs from '../ComprasTabs.svelte'
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
   import EstadoVacio from '../../gestion/EstadoVacio.svelte'
@@ -86,13 +86,10 @@
     alYaEnviado={(m) => void recargarEnviado(m)}
   />
 {:else if pedido}
-  <PedidoEnviado {pedido} {aviso} {agendaApi} alRecargar={(p, m) => void recargarCerrado(p, m)} />
+  <PedidoEnviado {pedido} {aviso} {agendaApi} {productosApi} alRecargar={(p, m) => void recargarCerrado(p, m)} />
 {:else if noExiste || falla}
-  <CabeceraGestion titulo="Pedido" miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }]}>
-    {#snippet acciones()}
-      <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')}>Volver a Reposición</a>
-    {/snippet}
-  </CabeceraGestion>
+  <CabeceraGestion titulo="Pedido" />
+  <ComprasTabs activa="reposicion" />
   {#if falla}
     <AvisoGestion tono="error" texto={falla} testid="pedido-no-carga">
       {#snippet accion()}

@@ -9,7 +9,7 @@
   import { onMount } from 'svelte'
   import { crearClienteCaja } from '../lib/cajaApi'
   import { parsearCentavos } from '../lib/dinero'
-  import { ATAJOS_FONDO, entradaDeCentavos, rotuloConImporte, textoUltimoCierre } from '../lib/modalesDinero'
+  import { ATAJOS_FONDO, entradaDeCentavos, textoUltimoCierre } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
@@ -45,7 +45,8 @@
   // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
   const atajo = $derived(ATAJOS_FONDO.find((a) => a.centavos === centavos)?.id ?? null)
-  const rotulo = $derived(rotuloConImporte('Abrir turno con', centavos))
+  // Lienzo 00f4 (CajaFondoFijo): el botón dice solo «Abrir turno»; el importe ya está en el campo.
+  const rotulo = 'Abrir turno'
 
   onMount(() => {
     void caja

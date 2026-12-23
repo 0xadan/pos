@@ -19,6 +19,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
   import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'; import EnlaceAMano from './cobro/EnlaceAMano.svelte'; import PanelTransferencia from './cobro/PanelTransferencia.svelte'; import PanelQR from './cobro/PanelQR.svelte'; import PanelTarjeta from './cobro/PanelTarjeta.svelte'
+  import { pinListo } from '../lib/ventanaPin'
   import CobroPin from './cobro/CobroPin.svelte'; import PanelFiado from './cobro/PanelFiado.svelte'; import CobroReceptor from './cobro/CobroReceptor.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
@@ -28,7 +29,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { conComaDecimal, entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
-  import { resumenMixto, tramoAlTocarMedio, tramoDeSelector, tramoVecino } from '../lib/resumenMixto'
+  import { etiquetaMedio, totalCobro, tramoAlTocarMedio, tramoDeSelector, tramoVecino } from '../lib/resumenMixto'
+  import TotalCobro from './cobro/TotalCobro.svelte'
 
   let {
     totalFinalCentavos, pagosParciales = [], cliente = null, fiadoEnabled = true, cuentas = [], facturar = false,
@@ -74,6 +76,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const montoOCero = (t: TramoEd | null): number => (t === null ? 0 : (montoDe(t) ?? 0))
 
   let cuitFacturaElegido = $state('')
+  const facturaEfectivo = $derived(montoOCero(tramoEfectivo) > 0)
   const pedirCuitFactura = $derived(
     necesitaCuitFactura({
       facturar,
@@ -118,6 +121,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     }),
   )
   const hayComprobante = $derived(digitales.length > 0 || facturar)
+  // Lienzo 64be (CobroTotal): qué pasa con la factura de este cobro, a la vista bajo el total.
+  const estadoFactura = $derived<'auto' | 'si' | 'parte' | 'no'>(
+    facturar ? 'si' : digitales.length === 0 ? 'no' : digitales.length < tramos.length ? 'parte' : 'auto',
+  )
   const receptor = $derived(
     derivarReceptor({
       aptitud, receptorForzado, receptorAbierto, hayComprobante, montoComprobanteCentavos: montoComprobante, docTipo, docNro, condicionIva,
@@ -545,6 +552,11 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         void tick().then(() => campoPin?.focus())
         return
       }
+      if (!pinListo(pinLimpio)) {
+        mostrarAviso('El PIN tiene entre 4 y 8 números.')
+        void tick().then(() => campoPin?.focus())
+        return
+      }
       limpiarError()
       await enviarCobro(tramosPendientes, imprimirPendiente, pinLimpio)
       return
@@ -655,22 +667,77 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     return !enviando && paso !== 'selector' && paso !== 'pin' && tramos.length >= 1
   }
 
-  // Columna izquierda (16.1): «Ya pagado» (parciales), los otros tramos y «Falta», con los montos formateados.
-  const resumen = $derived.by(() => {
-    const r = resumenMixto({
+  // Franja verde (lienzo «Todas las pantallas y flujos», CobroTotal): el total del ticket y, con varios medios o
+  // un efectivo que no alcanza, una fila por parte y «Falta / Esperando / ✓ Completo».
+  const tarjetaTotal = $derived.by(() => {
+    const unicoEfectivo = tramos.length === 1 && tramos[0].medio === 'EFECTIVO' ? tramos[0] : null
+    const r = totalCobro({
       parciales: pagosParciales,
-      tramos: tramos.map((t) => ({ id: t.id, medio: t.medio, montoCentavos: montoDe(t) })),
+      tramos: tramos.map((t) => ({ id: t.id, medio: t.medio, montoCentavos: montoDe(t), integrado: esIntegrado(t) })),
       visibleId: tramoVisible?.id ?? null,
       aCobrarCentavos,
+      recibidoEfectivoCentavos: unicoEfectivo === null ? null : recibidoDe(unicoEfectivo),
     })
-    if (r === null) return null
     return {
-      pagados: r.pagados.map((p) => ({ etiqueta: p.etiqueta, monto: formatearPantalla(p.montoCentavos) })),
-      yaPagado: formatearPantalla(r.yaPagadoCentavos),
-      otros: r.otros.map((o) => ({ etiqueta: o.etiqueta, monto: o.montoCentavos === null ? '—' : formatearPantalla(o.montoCentavos) })),
-      falta: formatearPantalla(r.faltaCentavos),
+      partes: r.partes.map((p) => ({ etiqueta: p.etiqueta, monto: formatearPantalla(p.montoCentavos), estado: p.estado })),
+      estado: r.estado === null ? null : { tipo: r.estado.tipo, monto: formatearPantalla(r.estado.montoCentavos) },
     }
   })
+
+  // Un solo medio en efectivo y el recibido no alcanza: «Falta $X» y los botones para el resto (CobroEfectivoFalta).
+  const faltaEfectivoCentavos = $derived.by(() => {
+    if (paso === 'pin' || tramos.length !== 1 || tramos[0].medio !== 'EFECTIVO') return null
+    const rec = recibidoDe(tramos[0])
+    return rec !== null && rec > 0 && rec < aCobrarCentavos ? aCobrarCentavos - rec : null
+  })
+  const mediosResto = $derived(
+    (['TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'] as const).map((m) => ({
+      medio: m as MedioPago,
+      etiqueta: etiquetaMedio(m),
+      habilitado: mediosDisponiblesParaSumar.includes(m) && (m !== 'FIADO' || errorFiado() === null),
+    })),
+  )
+
+  /** «¿Con qué paga el resto?»: el recibido queda como la parte en efectivo y el otro medio cubre lo que falta. */
+  function pagarRestoCon(m: MedioPago): void {
+    const t = tramos.length === 1 && tramos[0].medio === 'EFECTIVO' ? tramos[0] : null
+    const rec = t === null ? null : recibidoDe(t)
+    if (t === null || rec === null || rec <= 0 || rec >= aCobrarCentavos) return
+    sumarMedio(m)
+    if (tramos.length !== 2) return
+    t.monto = centavosAEntrada(rec)
+    tramos[1].monto = centavosAEntrada(aCobrarCentavos - rec)
+  }
+
+  // Cabecera de la derecha: el nombre del medio que se ve (lienzo: «Efectivo», «QR de Mercado Pago»…).
+  const subtitulo = $derived.by(() => {
+    if (paso === 'pin') return 'PIN del Dueño'
+    const t = tramoVisible
+    if (paso === 'selector' || t === null) return 'Elegí el medio de pago'
+    const integ = esIntegrado(t)
+    if (t.medio === 'TRANSFERENCIA') return integ ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'
+    if (t.medio === 'QR') return integ ? 'QR de Mercado Pago' : 'QR (Manual)'
+    if (t.medio === 'TARJETA') return integ ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'
+    return etiquetaMedio(t.medio)
+  })
+
+  // Botón principal: «Cobrar», «Esperar transferencia», «Cobrar $X» con Point (con recargo) o «Anotar en su cuenta».
+  const etiquetaPie = $derived.by(() => {
+    if (medioIntegrado === 'TARJETA') {
+      const t = tramos[indiceIntegrado]
+      const m = montoDe(t)
+      const r = recargoDe(t)
+      return m !== null && r !== null ? `Cobrar ${formatearPantalla(m + r)}` : 'Cobrar'
+    }
+    if (medioIntegrado === null && tramos.length === 1 && tramos[0].medio === 'FIADO') return 'Anotar en su cuenta'
+    return etiquetaPrincipal(medioIntegrado)
+  })
+  // Con un solo medio digital el importe va en el panel con «Pagar solo una parte» (lienzo 00f4: Transferencia, QR de
+  // Mercado Pago y Tarjeta; no en QR manual). Efectivo y fiado no lo llevan: el efectivo que no alcanza sigue con su
+  // «Falta» y los botones «resto con…»; con dos o más medios, el botón queda en el pie para sumar otro.
+  const importeEnPanel = $derived(
+    !enMixto && tramoVisible !== null && tramoVisible.medio !== 'EFECTIVO' && tramoVisible.medio !== 'FIADO' && !(tramoVisible.medio === 'QR' && !esIntegrado(tramoVisible)),
+  )
   const verSumar = $derived(paso !== 'selector' && paso !== 'pin')
 
   function volverDePin(): void {
@@ -681,6 +748,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   }
 </script>
 
+{#snippet sumarEnPanel()}
+  {#if verSumar}
+    <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} />
+  {/if}
+{/snippet}
+
 <MarcoCobro
   titulo="Cobrar"
   idTitulo="titulo-modal-cobro"
@@ -689,21 +762,20 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   bind:dialogo={dialogoEl}
   cuerpoLibre
   tamano="h-[43em] max-w-[65em]"
+  {subtitulo}
   onkeydown={alTeclearModal}
   onfocusin={actualizarFocoTexto}
   onfocusout={() => queueMicrotask(actualizarFocoTexto)}
 >
-  <CobroSelector items={itemsMedios} onTocar={tocarMedio} {resumen}>
-    {#snippet sumar()}
-      {#if verSumar && resumen === null}
-        <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} />
-      {/if}
-    {/snippet}
-  </CobroSelector>
+  {#snippet aside()}
+    <TotalCobro total={formatearPantalla(totalFinalCentavos)} partes={tarjetaTotal.partes} estado={tarjetaTotal.estado} factura={estadoFactura} teclaFactura={teclas.facturarC ?? 'C'} />
+    <CobroSelector items={itemsMedios} onTocar={tocarMedio} />
+  {/snippet}
   <div class="-mx-[0.25em] -mt-[0.25em] flex min-w-0 flex-1 flex-col gap-[0.875em] overflow-y-auto px-[0.25em] pt-[0.25em]">
 
     {#if errorVisible}
-      <p class="shrink-0 rounded-lg bg-error-fondo px-4 py-2 font-medium text-error" role="alert">{errorVisible}</p>
+      <!-- Lienzo 00f4 (CobroFiadoSinCliente): el aviso del cobro va en ámbar, arriba del panel. -->
+      <p class="shrink-0 rounded-[0.5em] bg-aviso-fondo px-[1em] py-[0.3em] font-medium text-aviso-texto" role="alert">{errorVisible}</p>
     {/if}
 
     {#if paso === 'selector'}
@@ -722,22 +794,32 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     {:else}
       <div class="flex flex-1 flex-col gap-[1em]" data-testid="tramos-cobro">
         {#if pedirCuitFactura}
-          <div class="rounded-[0.75em] border border-factura/30 bg-violeta-fondo p-[1em]">
-            <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-factura" for="cuit-factura">
-              Factura de la parte en efectivo o fiado: ¿con qué CUIT?
-            </label>
-            <select
-              id="cuit-factura"
-              data-testid="selector-cuit-factura"
-              class="mt-[0.375em] h-[3.25em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.875em] text-[1.0625em] font-semibold text-tinta"
-              bind:value={cuitFacturaElegido}
-              onchange={() => (errorLocal = null)}
-            >
-              <option value="">Elegí un CUIT</option>
+          <!-- Lienzo 00f4 (CobroFacturaC): una tarjeta por negocio; la elegida va en verde con ✓. -->
+          <div role="radiogroup" aria-labelledby="cuit-factura-rotulo" data-testid="selector-cuit-factura" tabindex="-1" class="outline-none">
+            <span id="cuit-factura-rotulo" class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">
+              ¿Qué negocio factura {facturaEfectivo ? 'el efectivo' : 'el fiado'}?
+            </span>
+            <div class="mt-[0.375em] grid grid-cols-[repeat(auto-fit,minmax(14em,1fr))] gap-[0.5em]">
               {#each cuitsFacturables as c (c.cuit)}
-                <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
+                {@const elegido = cuitFacturaElegido === c.cuit}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={elegido}
+                  tabindex="-1"
+                  data-testid="cuit-factura-{c.cuit}"
+                  class="flex min-h-[3.5em] min-w-0 flex-col justify-center rounded-[0.75em] border px-[1em] py-[0.5em] text-left {elegido ? 'border-2 border-marca bg-marca-tinte' : 'border-borde bg-superficie hover:bg-suave'}"
+                  onmousedown={(ev) => ev.preventDefault()}
+                  onclick={() => {
+                    cuitFacturaElegido = c.cuit
+                    errorLocal = null
+                  }}
+                >
+                  <span class="truncate font-bold text-tinta">{#if elegido}<span aria-hidden="true">✓ </span>{/if}{c.razonSocial}</span>
+                  <span class="truncate text-[0.8125em] text-tinta-2">CUIT {c.cuit}</span>
+                </button>
               {/each}
-            </select>
+            </div>
           </div>
         {/if}
         {#each tramos as t (t.id)}
@@ -761,6 +843,9 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               onBillete={aplicarBillete}
               onTecla={teclaNumerica}
               onQuitar={() => quitarTramo(t.id)}
+              falta={faltaEfectivoCentavos === null ? null : formatearPantalla(faltaEfectivoCentavos)}
+              {mediosResto}
+              onResto={pagarRestoCon}
             />
           {:else if medio === 'TRANSFERENCIA'}
             <PanelTransferencia
@@ -773,6 +858,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualTransferencia}
+              importe={importeEnPanel ? formatearPantalla(aCobrarCentavos) : ''}
+              sumar={sumarEnPanel}
               onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
@@ -789,6 +876,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualQR}
+              importe={importeEnPanel ? formatearPantalla(aCobrarCentavos) : ''}
+              sumar={sumarEnPanel}
               onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
@@ -805,6 +894,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualPoint}
+              importe={importeEnPanel ? formatearPantalla(aCobrarCentavos) : ''}
+              sumar={sumarEnPanel}
               rotuloCuenta={rotuloCuentaTarjeta(cuentasTarjeta, { qrIntegrado, pointIntegrado, manualPoint: manualPoint !== null })}
               onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               valores={t}
@@ -847,23 +938,36 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           {condicionIva}
           condiciones={aptitud !== null && aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]}
           errorDoc={!resultadoDoc.valido && docNro.trim() !== '' ? resultadoDoc.mensaje : null}
-          onAbrir={() => (receptorAbierto = true)}
-          onTipo={(t) => (docTipo = t)}
-          onNro={(n) => (docNro = n)}
-          onCondicion={(c) => (condicionIva = c)}
+          onAbrir={() => {
+            receptorAbierto = true
+            enfocar('[data-testid="bloque-receptor"] input')
+          }}
+          onTipo={(t) => {
+            docTipo = t
+            limpiarError()
+          }}
+          onNro={(n) => {
+            docNro = n
+            limpiarError()
+          }}
+          onCondicion={(c) => {
+            condicionIva = c
+            limpiarError()
+          }}
         />
       {/if}
     {/if}
   </div>
   {#snippet pie()}
-    {#if verSumar && resumen !== null}
-      <!-- Con «Ya pagado / Falta» la columna izquierda queda como el lienzo; sumar otro medio pasa al pie. -->
-      <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} enPie />
+    {#if verSumar && enMixto && faltaEfectivoCentavos === null && !enviando}
+      <!-- Mixto: «Pagar solo una parte» queda a mano en el pie para sumar otro medio (ADR 0028). -->
+      <div class="flex-1"><CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} enPie /></div>
     {/if}
     <CobroPie
       {enviando}
       {impresionModo}
-      etiqueta={etiquetaPrincipal(medioIntegrado)}
+      etiqueta={etiquetaPie}
+      falta={faltaEfectivoCentavos === null ? null : formatearPantalla(faltaEfectivoCentavos)}
       teclaImprimir={teclas.confirmarImprimir}
       bloqueado={faltaAlgoFiscal || paso === 'selector' || paso === 'pin'}
       enDetalle={paso !== 'selector' && paso !== 'pin'}

@@ -48,8 +48,12 @@ var (
 	ErrPedidoOtroProveedor = &Error{"pedido_otro_proveedor", "Ese pedido es de otro proveedor."}
 	ErrPedidoAnulado       = &Error{"pedido_anulado", "Ese pedido está anulado."}
 	ErrPedidoConCompras    = &Error{"pedido_con_compras", "Ese pedido ya tiene compras: marcalo como recibido."}
+	// Aplicar los precios sugeridos de una compra (RF-72, RF-65).
+	ErrProductoFueraDeCompra = &Error{"producto_fuera_de_compra", "Ese producto no es de esta compra."}
+	ErrPreciosSinCambio      = &Error{"precios_sin_cambio", "Esos precios ya estaban así."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
+	ErrCompraAnulada   = &Error{"compra_anulada", "Esa compra ya está anulada."}
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}
 	// Categoría de un sinónimo (T-PC5-11, textos aprobados por el Dueño el 2026-12-16).
 	ErrCategoriaDeBaja   = &Error{CodigoPadreInactivo, "Esa categoría está dada de baja."}

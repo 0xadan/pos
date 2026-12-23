@@ -6,7 +6,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
   import { lineaProducto, partirMensaje, productoInicial, queTrae } from '../../lib/etiquetaModeloMuestra'
-  import { pngABase64, type ClienteModelosEtiqueta, type DatosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
+  import { pngABase64, soloPesables, type ClienteModelosEtiqueta, type DatosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import ElegirProductoModelo from './ElegirProductoModelo.svelte'
@@ -34,7 +34,8 @@
   let botonVolver = $state<HTMLButtonElement>()
 
   const noApto = $derived(datos !== null && datos.pesable && !modelo.clasica && !modelo.para_pesables)
-  const puedeProbar = $derived(!modelo.clasica && datos !== null && !noApto && !trabajando && conSvg?.svg != null)
+  const soloKilo = $derived(datos !== null && !datos.pesable && soloPesables(modelo))
+  const puedeProbar = $derived(!modelo.clasica && datos !== null && !noApto && !soloKilo && !trabajando && conSvg?.svg != null)
 
   function mensaje(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -55,7 +56,7 @@
     cargando = true
     try {
       conSvg = await modelosApi.ver(modelo.id)
-      const lista = await productosApi.listar({})
+      const lista = await productosApi.listar(soloPesables(modelo) ? { tipo: 'PESABLE' } : {})
       const p = productoInicial(lista, !modelo.clasica && !modelo.para_pesables)
       if (p === undefined) sinProductos = true
       else await cargarDatos(p)
@@ -113,7 +114,7 @@
 </script>
 
 <MarcoModal
-  titulo={`Probar «${modelo.nombre}»`}
+  titulo={modelo.clasica ? modelo.nombre : `Probar «${modelo.nombre}»`}
   idTitulo="titulo-probar-modelo"
   capa="encima"
   onCerrar={onVolver}
@@ -148,6 +149,9 @@
       <span class="text-[0.9375em]"><b>Este modelo no sirve para fiambres.</b> Le falta el precio por kilo y cada 100 g.</span>
     </div>
   {/if}
+  {#if soloKilo}
+    <div class="flex-none rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-[0.9375em] text-aviso-texto" role="status"><b>Este modelo es solo para productos por kilo.</b> Elegí un pesable.</div>
+  {/if}
   {#if eligiendo}
     <ElegirProductoModelo {productosApi} onElegir={(p) => void elegir(p)} onCancelar={() => (eligiendo = false)} />
   {:else if cargando}
@@ -179,7 +183,7 @@
           <div class="flex items-center gap-[0.5em] font-semibold text-exito-texto" data-testid="es-predeterminado"><span aria-hidden="true" class="font-black">✓</span>Es la que se usa siempre</div>
         {:else}
           <label class="flex h-[3em] items-center gap-[0.75em] font-semibold">
-            <input type="checkbox" class="h-[1.5em] w-[1.5em] accent-tinta" checked={trabajando} disabled={trabajando} onchange={() => void usarSiempre()} />
+            <input type="checkbox" class="casilla-marca m-0 size-[1.5em]" checked={trabajando} disabled={trabajando} onchange={() => void usarSiempre()} />
             Usar siempre este modelo
           </label>
         {/if}
@@ -199,6 +203,6 @@
       <span class="mr-auto text-[0.9375em] text-tinta-2">La clásica se prueba imprimiendo una etiqueta desde la lista.</span>
     {/if}
     <button bind:this={botonVolver} type="button" class="boton-secundario" data-testid="probar-modelo-volver" onclick={onVolver}>Volver a los modelos</button>
-    <button type="button" class="boton-primario" data-primario disabled={!puedeProbar} data-testid="probar-modelo-imprimir" onclick={() => void imprimirPrueba()}>Imprimir una de prueba</button>
+    {#if !modelo.clasica}<button type="button" class="boton-primario" data-primario disabled={!puedeProbar} data-testid="probar-modelo-imprimir" onclick={() => void imprimirPrueba()}>Imprimir una de prueba</button>{/if}
   {/snippet}
 </MarcoModal>

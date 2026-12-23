@@ -38,6 +38,22 @@ type ModeloEtiqueta struct {
 	Activo            bool
 	Marcas            []string
 	TieneCodigoBarras bool
+	// Fabrica es la clave del modelo que trae el sistema; vacía en la clásica y en los subidos.
+	Fabrica string
+}
+
+// FabricaFiambre es el modelo de fábrica que sirve solo para pesables.
+const FabricaFiambre = "fiambre"
+
+// AdmiteTipo revisa que el modelo sirva para un producto pesable o común.
+func (m ModeloEtiqueta) AdmiteTipo(pesable bool) error {
+	if pesable && !m.ParaPesables {
+		return ErrModeloNoSirvePesable
+	}
+	if !pesable && m.Fabrica == FabricaFiambre {
+		return ErrModeloSoloPesable
+	}
+	return nil
 }
 
 // MarcasClasica son las marcas que informa la clásica (todas salvo antes).
@@ -49,6 +65,8 @@ var (
 	ErrModeloDeBaja         = &Error{"modelo_de_baja", "Ese modelo ya se eliminó."}
 	ErrModeloClasico        = &Error{"modelo_clasico", "La clásica se imprime sin imagen."}
 	ErrModeloClasicoBaja    = &Error{"modelo_clasico", "La etiqueta clásica no se puede eliminar."}
+	ErrModeloBajaFinal      = &Error{"modelo_de_baja", "Ese modelo se eliminó para siempre. Subilo de nuevo."}
+	ErrModeloSoloPesable    = &Error{"modelo_no_sirve_pesable", "Este modelo es solo para productos por kilo."}
 	ErrModeloNoSirvePesable = &Error{"modelo_no_sirve_pesable", "Este modelo no sirve para fiambres. Le falta el precio por kilo y cada 100 g."}
 	ErrModelosTope          = &Error{"modelos_tope", "Ya hay 20 modelos. Eliminá uno para subir otro."}
 	ErrImagenInvalida       = &Error{"imagen_invalida", "La imagen no tiene el tamaño del modelo."}

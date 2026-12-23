@@ -38,7 +38,7 @@ const SVG_SIN_PRECIO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576
 const SVG_CON_HREF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 200"><a href="https://ejemplo.com"><text x="20" y="60" font-size="40" fill="#000">{{nombre}}</text></a><text x="20" y="150" font-size="60" fill="#000">{{precio}}</text></svg>`
 
 const archivo = (nombre: string, svg: string) => ({ name: nombre, mimeType: 'image/svg+xml', buffer: Buffer.from(svg) })
-// T-DIS-18: la cola y los modelos son pestañas de #/etiquetas (la cola de siempre y «Mis modelos» › «De etiqueta»), ya no ventanas.
+// T-DIS-18: la cola y los modelos son pestañas de #/etiquetas (la cola de siempre y «Modelos» › «De etiqueta»), ya no ventanas.
 const modal = (page: Page): Locator => page.getByTestId('pestana-etiquetas')
 const modelos = (page: Page): Locator => page.getByTestId('modelos-etiqueta-grupo')
 const subir = (page: Page): Locator => page.getByRole('dialog', { name: 'Subir un modelo de etiqueta' })
@@ -76,7 +76,7 @@ async function abrirAltE(page: Page): Promise<void> {
   await expect(modal(page)).toBeVisible()
 }
 
-/** «Mis modelos» (solo el Dueño). */
+/** «Modelos» (solo el Dueño). */
 async function irAModelos(page: Page): Promise<void> {
   await page.goto('/#/etiquetas/modelos')
   await expect(modelos(page)).toBeVisible()
@@ -104,16 +104,16 @@ test('CP-76 Dueño: Modelos → subir (Qué trae, vista previa y prueba sin guar
   await vaciarCola(page)
   await encolar(page, idFideos)
   await abrirAltE(page)
-  await expect(page.getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Etiquetas', level: 1 })).toBeVisible()
   await expect(modal(page).getByTestId('modelos-etiqueta-columna')).toBeVisible()
 
-  // «Mis modelos» › «De etiqueta»: solo la clásica, sin «Dar de baja».
+  // «Modelos» › «De etiqueta»: la clásica (sin tacho) y las cuatro del sistema.
   await irAModelos(page)
-  await expect(modelos(page).getByTestId('modelo-tarjeta')).toHaveCount(1)
-  await expect(modelos(page).getByTestId('modelo-tarjeta')).toContainText('Sirve para fiambres')
-  await expect(modelos(page).getByRole('button', { name: 'Dar de baja' })).toHaveCount(0)
+  await expect(modelos(page).getByTestId('modelo-tarjeta')).toHaveCount(5)
+  await expect(modelos(page).getByTestId('modelo-tarjeta').first()).toContainText('También para pesables')
+  await expect(modelos(page).getByTestId('modelo-tarjeta').first().getByTestId('modelo-eliminar')).toHaveCount(0)
 
-  // RN-15: en «Mis modelos» la lectura se ignora con sonido de error y no suma etiquetas.
+  // RN-15: en «Modelos» la lectura se ignora con sonido de error y no suma etiquetas.
   const antes = await tonosError(page)
   await escanearConLector(page, FIDEOS.codigos[0].codigo)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
@@ -142,16 +142,16 @@ test('CP-76 Dueño: Modelos → subir (Qué trae, vista previa y prueba sin guar
   await expect(subir(page).getByTestId('que-trae')).toContainText('Por kilo y cada 100 g: no tiene')
   await expect(subir(page).getByTestId('subir-modelo-vista')).toBeVisible()
   await expect(subir(page).getByTestId('subir-modelo-vista')).toHaveJSProperty('tagName', 'IMG')
-  expect(await page.locator('svg text').count()).toBe(0)
+  expect(await subir(page).locator('svg text').count()).toBe(0)
   await expect(subir(page).getByTestId('subir-modelo-error')).toHaveCount(0)
-  expect((await listaAPI(page)).filter((m) => !m.clasica)).toHaveLength(0)
+  expect((await listaAPI(page)).filter((m) => m.nombre === NOMBRE_MODELO)).toHaveLength(0)
 
   // Prueba impresa sin guardar: sale la imagen y todavía no hay modelo guardado.
   await subir(page).getByLabel('Nombre', { exact: true }).fill(NOMBRE_MODELO)
   await subir(page).getByTestId('subir-modelo-probar').click()
   await expect(subir(page).getByTestId('aviso-subir-modelo')).toContainText('Salió la etiqueta de prueba.')
   await expect.poll(() => leerImpresoraFalsa().subarray(bytesAntes).includes(GS_V_0)).toBe(true)
-  expect((await listaAPI(page)).filter((m) => !m.clasica)).toHaveLength(0)
+  expect((await listaAPI(page)).filter((m) => m.nombre === NOMBRE_MODELO)).toHaveLength(0)
 
   // Guardar: vuelve a la lista con el modelo nuevo.
   await subir(page).getByTestId('subir-modelo-guardar').click()
@@ -170,11 +170,11 @@ test('CP-76 Dueño: Modelos → subir (Qué trae, vista previa y prueba sin guar
   await expect(subir(page)).toHaveCount(0)
   await expect(modelos(page)).toBeVisible()
 
-  // La clásica no se da de baja; el nuevo sí tiene «Dar de baja».
-  await expect(modelos(page).getByTestId('modelo-tarjeta').filter({ hasText: NOMBRE_MODELO }).getByRole('button', { name: 'Dar de baja' })).toBeVisible()
-  await expect(modelos(page).getByTestId('modelo-tarjeta').filter({ hasText: /clásica/i }).getByRole('button', { name: 'Dar de baja' })).toHaveCount(0)
+  // La clásica no se elimina; el nuevo sí tiene el tacho.
+  await expect(modelos(page).getByTestId('modelo-tarjeta').filter({ hasText: NOMBRE_MODELO }).getByTestId('modelo-eliminar')).toBeVisible()
+  await expect(modelos(page).getByTestId('modelo-tarjeta').filter({ hasText: /clásica/i }).getByTestId('modelo-eliminar')).toHaveCount(0)
 
-  // «Etiquetas de góndola»: la cola de siempre, con el modelo en la columna.
+  // «Etiquetas»: la cola de siempre, con el modelo en la columna.
   await page.goto('/#/etiquetas')
   await expect(modal(page).getByTestId('modelo-etiqueta-opcion').filter({ hasText: NOMBRE_MODELO })).toBeVisible()
 })
@@ -209,7 +209,7 @@ test('CP-76 Dueño: en la elección de producto Enter elige la primera fila (no 
   await expect(probar).toBeVisible()
 })
 
-test('CP-76 Dueño: con un fiambre tildado el selector vuelve a la clásica; imprimir con modelo vacía la cola', async ({ page }) => {
+test('CP-76 Dueño: con un fiambre en la lista el modelo se elige igual: avisa y el fiambre sale con la clásica', async ({ page }) => {
   await abrirCaja(page)
   const idFideos = await asegurarProducto(page, FIDEOS)
   const idQueso = await asegurarProducto(page, QUESO)
@@ -219,35 +219,25 @@ test('CP-76 Dueño: con un fiambre tildado el selector vuelve a la clásica; imp
   await abrirAltE(page)
   const cola = modal(page).getByTestId('etiquetas-lista')
   await expect(cola.getByTestId('etiqueta-pendiente')).toHaveCount(2)
-  const queso = cola.getByTestId('etiqueta-pendiente').filter({ hasText: new RegExp(QUESO.nombre, 'i') }).getByRole('checkbox')
   const opcionModelo = modal(page).getByTestId('modelo-etiqueta-opcion').filter({ hasText: NOMBRE_MODELO })
 
-  // El modelo del Dueño no sirve para fiambres: con el queso tildado no se puede elegir y se ve el motivo.
-  await expect(opcionModelo).toBeDisabled()
-  await expect(opcionModelo).toHaveAttribute('title', 'No sirve para fiambres')
-
-  // Sin el queso se puede elegir; al tildarlo de nuevo vuelve a la clásica con aviso.
-  await queso.uncheck()
+  // El modelo del Dueño no trae el precio por kilo: se elige igual y avisa cuántas salen con la clásica (propuesta 0068).
+  await expect(opcionModelo).toBeEnabled()
   await elegirModelo(page, NOMBRE_MODELO)
   await expect(opcionModelo).toHaveAttribute('aria-checked', 'true')
-  await queso.check()
-  await expect(opcionModelo).toHaveAttribute('aria-checked', 'false')
-  await expect(modal(page).getByTestId('aviso-modelo-etiqueta')).toContainText('no sirve para fiambres')
+  await expect(modal(page).getByTestId('etiquetas-con-clasica')).toContainText('1 sale con «Etiqueta clásica»')
 
-  // Imprimir con el modelo (sin el queso): la cola queda con el queso y la impresora recibe una imagen.
-  await queso.uncheck()
-  await elegirModelo(page, NOMBRE_MODELO)
   const bytesAntes = leerImpresoraFalsa().length
-  await modal(page).getByRole('button', { name: /^Imprimir 1 etiqueta$/ }).click()
-  await expect(cola.getByTestId('etiqueta-pendiente')).toHaveCount(1)
-  // Los fideos siguen en «Todos los productos»: lo que ya no está es su etiqueta pendiente.
-  await expect(cola.getByTestId('etiqueta-pendiente').filter({ hasText: new RegExp(FIDEOS.nombre, 'i') })).toHaveCount(0)
-  await expect.poll(() => leerImpresoraFalsa().subarray(bytesAntes).includes(GS_V_0)).toBe(true)
-  await expect(modal(page).getByTestId('aviso-modelo-etiqueta')).toHaveCount(0)
+  await modal(page).getByRole('button', { name: /^Imprimir 2 etiquetas$/ }).click()
+  await expect(cola.getByTestId('etiqueta-pendiente')).toHaveCount(0)
+  await expect(modal(page).getByText(/Se imprimieron 2 etiquetas: 1 con «.+» y 1 con la clásica\./)).toBeVisible()
+  const salida = leerImpresoraFalsa().subarray(bytesAntes)
+  expect(salida.includes(GS_V_0)).toBe(true)
+  expect(salida.toString('latin1').toLowerCase()).toContain('100 g')
   await vaciarCola(page)
 })
 
-test('CP-76 Cajero: ve los modelos sin «Mis modelos» e imprime con uno; no puede subir', async ({ page }) => {
+test('CP-76 Cajero: ve los modelos sin «Modelos» e imprime con uno; no puede subir', async ({ page }) => {
   await abrirCaja(page)
   const idFideos = await asegurarProducto(page, FIDEOS)
   const nombre = `Cajero${SUFIJO}`
@@ -264,7 +254,7 @@ test('CP-76 Cajero: ve los modelos sin «Mis modelos» e imprime con uno; no pue
     await esperarConectada(page)
     await esperarLetra(page)
     await abrirAltE(page)
-    await expect(page.getByRole('heading', { name: 'Etiquetas y carteles', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Etiquetas', level: 1 })).toBeVisible()
     await expect(modal(page).getByTestId('modelos-etiqueta-columna')).toBeVisible()
     await expect(page.getByTestId('pestanas-etiquetas')).toHaveCount(0)
     expect((await page.request.post('/api/etiquetas/modelos/validar', con({ svg: SVG_VALIDO }))).status()).toBe(403)

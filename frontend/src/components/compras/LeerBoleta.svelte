@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MarcoModal from '../marco/MarcoModal.svelte'
   // Subpantalla «Compras › Leer boleta» (RF-72, RF-41, CU-03; dibujos Almacén ComprasLeerBoleta, BoletaSubir,
   // BoletaLista, BoletaLeyendo y BoletaError*). Elegís el proveedor y la foto; «Leer boleta» manda la foto a Google
   // (una sola vez: cada lectura cuenta para el tope diario) y la boleta queda en el store, que es dueño del pedido.
@@ -7,6 +8,7 @@
   // aviso (BoletaRepetida, BoletaVencida, BoletaErrorYaCargada). Lo que devuelve la IA es texto (RN-24): se muestra
   // siempre como texto. Plan T-PC5-09, tandas 1 a 3.
   import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import ComoCargarla from './ComoCargarla.svelte'
   import { onMount, untrack } from 'svelte'
   import { abrirEdicion, contarTildadas, totalTildadas } from '../../lib/boleta'
   import type { ClienteBoleta } from '../../lib/boletaApi'
@@ -40,7 +42,6 @@
   import { operador } from '../../stores/operador.svelte'
   import { irA } from '../../stores/ruta.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import ModalImpuestosBoleta from '../costo/ModalImpuestosBoleta.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
@@ -67,7 +68,6 @@
 
   // Modales de la revisión: «Editar línea» (índice y campos con que se abrió) y «Elegir producto» (índice de la línea).
   let editando = $state<{ i: number; campos: CamposLinea } | null>(null)
-  let modalImpuestos = $state(false)
   // Impuestos de la boleta (RF-92): el cálculo es del backend; solo el Dueño ve y cambia la elección.
   const costoApi = crearClienteCostoImpuestos(api)
   const proveedoresApi = crearClienteProveedores(api)
@@ -86,8 +86,10 @@
 
   const aviso = $derived(b.avisoGuardar)
   // Con la boleta vencida o ya cargada no hay nada que guardar: hay que leerla de nuevo o ir a Compras.
+  /** Lo que la franja de impuestos todavía no aplicó o no entiende. */
+  let bloqueoImpuestos = $state<string | null>(null)
   const guardarBloqueado = $derived(aviso !== null && (aviso.tipo === 'vencida' || aviso.tipo === 'ya_cargada' || aviso.tipo === 'distinta'))
-  const modalAbierto = $derived((aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida')) || modalImpuestos)
+  const modalAbierto = $derived((aviso !== null && (aviso.tipo === 'numero_repetido' || aviso.tipo === 'boleta_repetida')))
   const nombreProveedor = $derived(proveedores.find((p) => p.id === b.estado?.proveedorId)?.nombre ?? '')
 
   onMount(() => {
@@ -205,7 +207,11 @@
     return null
   }
 
+  // «Leer otra» tira la revisión entera (y la lectura del día ya se gastó): se confirma.
+  let confirmandoOtra = $state(false)
+
   function leerOtra(): void {
+    confirmandoOtra = false
     const proveedor = b.proveedorId
     editando = null
     eligiendo = null
@@ -214,25 +220,22 @@
   }
 </script>
 
-<CabeceraGestion
-  titulo={b.estado !== null ? 'Revisar boleta' : 'Leer boleta'}
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Leer boleta' }]}
->
+<CabeceraGestion titulo={b.estado !== null ? 'Revisar boleta' : 'Leer boleta'}>
   {#snippet acciones()}
+    {#if b.estado === null && !b.leyendo}<ComoCargarla activa="boleta" />{/if}
+    <a class="boton-gestion" href={hrefGestion('compras')} data-testid="cancelar-boleta">Cancelar</a>
     {#if b.estado !== null}
-      <button type="button" class="boton-gestion" data-testid="leer-otra" disabled={b.guardando} onclick={leerOtra}>Leer otra</button>
+      <button type="button" class="boton-gestion" data-testid="leer-otra" disabled={b.guardando} onclick={() => (confirmandoOtra = true)}>Leer otra</button>
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
         data-testid="guardar-boleta"
-        disabled={b.guardando || guardarBloqueado || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
+        disabled={b.guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(b.estado) === 0 || b.calculo.fase !== 'inactivo'}
+        title={bloqueoImpuestos ?? undefined}
         onclick={() => void confirmarBoleta(boletaApi, undefined, recordar)}
         >{b.guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(totalTildadas(b.estado))}`}</button
       >
     {:else}
-      {#if !b.leyendo}
-        <a class="boton-gestion" href={hrefGestion('compras')}>Volver a la lista</a>
-      {/if}
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
@@ -305,7 +308,8 @@
       alReintentar={(i) => void reintentarRevision(i, comprasApi)}
       {puedeSumar}
       calculo={b.calculo}
-      alCambiarImpuestos={() => (modalImpuestos = true)}
+      alAplicarImpuestos={(i) => void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)}
+      bind:bloqueoImpuestos
       alReintentarCalculo={() => void recalcularImpuestos(costoApi, comprasApi)}
       alCambiarProveedor={cambioProveedor}
     />
@@ -402,21 +406,16 @@
   <ModalBoletaRepetida mensaje={aviso.mensaje} alVolver={cerrarAvisoGuardar} alGuardarIgual={() => void confirmarBoleta(boletaApi, 'foto', recordar)} />
 {/if}
 
-{#if b.estado !== null && modalImpuestos}
-  {@const e = b.estado}
-  <ModalImpuestosBoleta
-    inicial={e.impuestos}
-    proveedor={nombreProveedor === '' ? null : nombreProveedor}
-    productos={e.lineas.flatMap((l) => (l.producto !== null && l.precioProveedorCentavos !== null ? [{ nombre: l.producto.nombre, netoCentavos: l.precioProveedorCentavos, ivaPropioPb: l.ivaPropioPb }] : []))}
-    cliente={costoApi}
-    alAplicar={(i) => {
-      modalImpuestos = false
-      void cambiarImpuestosDeBoleta(i, costoApi, comprasApi)
-    }}
-    alCerrar={() => (modalImpuestos = false)}
-  />
-{/if}
-
 {#if webcamAbierta}
   <ModalWebcam onCapturar={desdeWebcam} onSubirArchivo={webcamASelector} onCerrar={() => (webcamAbierta = false)} />
+{/if}
+
+{#if confirmandoOtra}
+  <MarcoModal titulo="¿Leer otra boleta?" onCerrar={() => (confirmandoOtra = false)} tamano="h-auto max-w-[35em]" ariaCerrar="Volver a la revisión" testid="leer-otra-confirmar">
+    <p class="m-0 text-[1.0625em]">Se pierde lo que revisaste de esta boleta y no se guarda como compra. Leer otra usa una lectura más del día.</p>
+    {#snippet pie()}
+      <button type="button" class="boton-secundario boton-60" data-foco-inicial onclick={() => (confirmandoOtra = false)}>Volver</button>
+      <button type="button" class="boton-primario boton-18" data-testid="leer-otra-aceptar" onclick={leerOtra}>Leer otra</button>
+    {/snippet}
+  </MarcoModal>
 {/if}

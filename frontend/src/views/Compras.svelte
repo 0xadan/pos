@@ -6,7 +6,6 @@
   import FormCompra from '../components/compras/FormCompra.svelte'
   import ListaCompras from '../components/compras/ListaCompras.svelte'
   import Proveedores from '../components/compras/Proveedores.svelte'
-  import ProveedorFicha from '../components/compras/ProveedorFicha.svelte'
   import DetalleCompra from '../components/compras/DetalleCompra.svelte'
   import LeerBoleta from '../components/compras/LeerBoleta.svelte'
   import Reposicion from '../components/compras/reposicion/Reposicion.svelte'
@@ -27,8 +26,8 @@
   import { compraEnCurso, olvidarCompraGuardada, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
   import { compraIdDeRuta, lecturaIdDeRuta, subrutaListas } from '../lib/comprasVista'
   import { fichaProveedorDeRuta } from '../lib/proveedorFicha'
-  import { hrefGestion, pestanaDe } from '../lib/gestion'
-  import { irA, ruta } from '../stores/ruta.svelte'
+  import { pestanaDe } from '../lib/gestion'
+  import { ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -124,10 +123,10 @@
 
 {#if compraId !== null}
   {#key compraId}
-    <DetalleCompra id={compraId} {comprasApi} {proveedores} {agendaApi} />
+    <DetalleCompra id={compraId} {comprasApi} {proveedores} {productosApi} {agendaApi} />
   {/key}
 {:else if pestana === 'compras'}
-  <ListaCompras {comprasApi} {proveedores} />
+  <ListaCompras {comprasApi} {proveedores} {agendaApi} {reposicionApi} />
 {:else if pestana === 'nueva'}
   <FormCompra
     bind:this={form}
@@ -169,20 +168,8 @@
       alAbrirAlta={() => void cargarListas()}
     />
   {:else}
-    <ListasCorredores {listasApi} />
+    <ListasCorredores {listasApi} {reposicionApi} />
   {/if}
-{:else if fichaProveedor !== null}
-  {#key fichaProveedor}
-    <ProveedorFicha
-      id={fichaProveedor === 'nuevo' ? null : fichaProveedor}
-      {proveedoresApi}
-      {comprasApi}
-      alGuardar={() => {
-        void cargarListas()
-        irA(hrefGestion('compras', 'proveedores'))
-      }}
-    />
-  {/key}
 {:else}
-  <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
+  <Proveedores {proveedoresApi} {comprasApi} {reposicionApi} {agendaApi} abierto={fichaProveedor} alCambiar={() => void cargarListas()} />
 {/if}

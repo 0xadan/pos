@@ -12,7 +12,7 @@
 //     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
 //     deshabilitado: una sola llamada a POST /api/balanza/plu/exportar.
 //     Una falla se muestra con role="alert" (cubierta en cmd/server/balanza_test.go y los Vitest).
-//   - Configuración (#/configuracion): región «Balanza» (aria-label) con el campo «Archivo de PLU de la balanza»
+//   - Configuración (#/configuracion): región «Balanza» (aria-label) con el campo «Archivo de productos de la balanza»
 //     y «Guardar»; con cambios pide el PIN (diálogo «PIN del Dueño», campo «PIN», «Confirmar»); resultado «Guardado.».
 //   - Limpieza: baja del PLU 101 y ruta de la balanza vuelta a la de por defecto (vacía).
 import { existsSync, readFileSync, rmSync } from 'node:fs'
@@ -113,18 +113,21 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 test('configuración: la sección Balanza cambia el archivo con PIN y rige al instante (ADR 0025, RN-21)', async ({ page }) => {
   const otraCarpeta = join(carpetaBalanza(), '..', 'balanza-otra')
   const otroArchivo = join(otraCarpeta, 'plu.csv')
-  await abrirEmparejada(page)
-  await page.goto('/#/configuracion/balanza')
-  await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
-
-  const region = page.getByRole('region', { name: 'Balanza', exact: true })
-  const campo = region.getByLabel('Archivo de PLU de la balanza')
-  await expect(campo).toBeVisible()
-  await expect(region).toContainText('generico-1')
-
+  // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN); «Elegir archivo» muestra el campo.
+  const region = page.getByRole('region', { name: 'Local y equipos', exact: true })
+  const campo = region.getByTestId('balanza-archivo-plu')
+  async function abrirCampo(): Promise<void> {
+    await page.goto('/#/configuracion/balanza')
+    await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
+    await expect(region).toContainText('Genérica')
+    // «Elegir archivo» abre y cierra el campo; con el mismo hash la página no se recarga y puede seguir abierto.
+    const boton = region.getByTestId('elegir-archivo')
+    if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+    await expect(campo).toBeVisible()
+  }
   async function guardarConPin(ruta: string): Promise<void> {
     await campo.fill(ruta)
-    await region.getByRole('button', { name: 'Guardar' }).click()
+    await region.getByRole('button', { name: 'Guardar · PIN' }).click()
     const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await expect(d).toBeVisible()
     await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
@@ -132,6 +135,8 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     await expect(region.getByRole('status')).toContainText('Guardado.')
   }
 
+  await abrirEmparejada(page)
+  await abrirCampo()
   try {
     await guardarConPin(otroArchivo)
     const r = await page.request.post('/api/balanza/plu/exportar', { headers: { Origin: ORIGEN } })
@@ -139,16 +144,8 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     expect(((await r.json()) as { archivo: string }).archivo).toBe(otroArchivo)
     expect(existsSync(otroArchivo)).toBe(true)
   } finally {
-    await page.goto('/#/configuracion/balanza')
-    const c2 = page.getByRole('region', { name: 'Balanza', exact: true }).getByLabel('Archivo de PLU de la balanza')
-    if ((await c2.inputValue()) !== '') {
-      await c2.fill('')
-      await page.getByRole('region', { name: 'Balanza', exact: true }).getByRole('button', { name: 'Guardar' }).click()
-      const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
-      await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
-      await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
-      await expect(page.getByRole('region', { name: 'Balanza', exact: true }).getByRole('status')).toContainText('Guardado.')
-    }
+    await abrirCampo()
+    if ((await campo.inputValue()) !== '') await guardarConPin('')
     rmSync(otraCarpeta, { recursive: true, force: true })
   }
 })

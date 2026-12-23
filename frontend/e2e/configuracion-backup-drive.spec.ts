@@ -30,7 +30,7 @@ const BOTON_DESCONECTAR = 'Desconectar · PIN'
 const ID_CLIENTE = '123456789012-ab3cd4ef5gh6.apps.googleusercontent.com'
 const SECRETO_CLIENTE = 'GOCSPX-secreto-e2e-1234'
 
-const seccion = (page: Page) => page.getByRole('region', { name: 'Backup', exact: true })
+const seccion = (page: Page) => page.getByRole('region', { name: 'Copias de seguridad', exact: true })
 const tarjeta = (page: Page) => page.getByTestId('backup-drive')
 
 /** PIN con el teclado en pantalla y «Aceptar» (mouse). */
@@ -252,7 +252,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(insignia(213)).toHaveText('! Pendiente')
     await expect(page.getByTestId('backup-fila-213')).toContainText('13/12 21:38')
     await expect(page.getByTestId('backup-fila-213')).toContainText('Turno 213 · 3,2 MB · vuelve a probar 21:52')
-    await expect(insignia(212)).toHaveText('✕ Falló')
+    await expect(insignia(212)).toHaveText('✕ No se guardó')
     await expect(page.getByTestId('backup-fila-212')).toContainText('Turno 212 · 3,1 MB · Drive lleno')
     await expect(insignia(211)).toHaveText('✓ Subido')
     await expect(insignia(210)).toHaveText('✕ Sin backup')
@@ -277,7 +277,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     // Lista vacía.
     sim.lista = []
     await reentrar(page)
-    await expect(page.getByTestId('backup-vacio')).toHaveText('Todavía no hay backups.')
+    await expect(page.getByTestId('backup-vacio')).toHaveText('Todavía no hay copias.')
 
     // REAUTORIZAR.
     sim.drive = { estado: 'REAUTORIZAR', tiene_cliente: true, conexion: null }
@@ -349,7 +349,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(modal.getByTestId('backup-codigo')).toHaveText('WDJB-MJHT')
     await expect(modal).toContainText('Vence 22:10')
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: null }
-    await modal.getByRole('button', { name: 'Cerrar' }).click()
+    await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(modal).toHaveCount(0)
   })
 

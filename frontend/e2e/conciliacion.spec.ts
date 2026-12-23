@@ -77,7 +77,8 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await expect(tarjeta.getByTestId('cuit-facturado')).toHaveText(formatearPantalla(cuitApi.facturado_centavos))
     await expect(tarjeta.getByTestId('cuit-cobrado')).toHaveText(formatearPantalla(cuitApi.cobrado_digital_centavos))
     await expect(tarjeta.getByTestId('cuit-facturado-c')).toHaveText(formatearPantalla(cuitApi.facturado_por_c_centavos))
-    const fila = page.getByTestId('fila-inconsistencia').filter({ has: page.locator('[data-testid="accion-facturar"]') }).filter({ hasText: formatearPantalla(sinFactura!.monto_centavos) }).first()
+    // Por el id del cobro: con la suite entera otras specs dejan cobros del mismo monto en el mismo CUIT.
+    const fila = page.locator(`[data-testid="fila-inconsistencia"][data-cobro="${sinFactura!.cobro_recibido_id}"]`).filter({ has: page.locator('[data-testid="accion-facturar"]') })
     await expect(fila).toContainText('Cobro recibido sin factura')
     await expect(fila.getByTestId('accion-facturar')).toBeVisible()
     await expect(fila.getByTestId('accion-marcar_no_es_venta')).toBeVisible()
@@ -113,7 +114,8 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
 
     // HU-12 (tanda 2): «Facturar ›» abre Cobros recibidos en ese cobro, resaltado y sin ejecutar nada.
     const antes = await (await page.request.get('/api/cobros-recibidos')).json()
-    const propia = page.getByTestId('fila-inconsistencia').nth(api.inconsistencias.indexOf(sinFactura!))
+    // La lista de la pantalla puede ir filtrada por CUIT u ordenada distinto a la de la API: se ubica la fila por el id del cobro.
+    const propia = fila
     await propia.getByTestId('accion-facturar').click()
     await expect(page).toHaveURL(/\/#\/cobros-recibidos\/\d+$/)
     expect(page.url().endsWith(`/#/cobros-recibidos/${sinFactura!.cobro_recibido_id}`)).toBe(true)

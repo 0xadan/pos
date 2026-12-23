@@ -34,19 +34,20 @@ export function textoBotonEtiquetas(pendientes: number): string {
   return pendientes > 0 ? `Etiquetas · ${pendientes}` : 'Etiquetas'
 }
 
-export type ChipLista = 'todos' | 'pesables' | 'bajas'
+export type ChipLista = 'todos' | 'pesables' | 'genericos' | 'bajas'
 
 /** Chips del lienzo; «Sin rubro» no puede existir (el rubro es de la categoría): va «Dados de baja» (1.6). */
 export const CHIPS_LISTA: readonly { id: ChipLista; texto: string }[] = [
   { id: 'todos', texto: 'Todos' },
   { id: 'pesables', texto: 'Pesables' },
-  { id: 'bajas', texto: 'Dados de baja' },
+  { id: 'genericos', texto: 'Genéricos' },
+  { id: 'bajas', texto: 'De baja' },
 ]
 
 /** Filtro de la API para cada chip. «Dados de baja» pide todos y la pantalla deja solo los de baja. */
 export function filtroDeChip(c: ChipLista): { tipo: TipoProducto | undefined; incluirBajas: boolean; soloBajas: boolean } {
   return {
-    tipo: c === 'pesables' ? 'PESABLE' : undefined,
+    tipo: c === 'pesables' ? 'PESABLE' : c === 'genericos' ? 'PRECIO_LIBRE' : undefined,
     incluirBajas: c === 'bajas',
     soloBajas: c === 'bajas',
   }
@@ -64,12 +65,12 @@ export function codigoDeFila(p: Producto): string {
   return p.codigoPrincipal ?? '—'
 }
 
-/** Columna Precio (1.9, 1.11): «$12.000 / kg», «Precio libre», «—» sin precio. */
+/** Columna Precio (1.9, 1.11): «$12.000/kg», «Precio libre», «—» sin precio. */
 export function precioDeFila(p: Producto): string {
-  if (p.tipo === 'PRECIO_LIBRE') return 'Precio libre'
+  if (p.tipo === 'PRECIO_LIBRE') return 'Importe libre'
   const c = p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos
   if (c === null) return '—'
-  return p.tipo === 'PESABLE' ? `${formatearPantalla(c)} / kg` : formatearPantalla(c)
+  return p.tipo === 'PESABLE' ? `${formatearPantalla(c)}/kg` : formatearPantalla(c)
 }
 
 /** Texto del chip de un código (2.6): «7790895000997 · pack ×6 · $8.500». */

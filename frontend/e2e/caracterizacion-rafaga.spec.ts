@@ -8,7 +8,6 @@
 // confianza): lo cubre rafaga.referencia.test.ts. RN-15 ADR-0013 F6 @PC-1 T-DIS-01.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
-  NOMBRE_SUMAR_MEDIO,
   EAN_COCA,
   PIN_E2E,
   abrirEmparejada,
@@ -114,8 +113,9 @@ test('ráfaga: ModalCobro conserva el monto de un segundo medio', async ({ page 
   await ticketConCoca(page)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
-  await dialogoCobro(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-  await dialogoCobro(page).getByTestId('sumar-medio-transferencia').click()
+  // Lienzo 00f4: el mixto desde Efectivo se arma con «resto con…» (no hay «Pagar solo una parte» en Efectivo).
+  await dialogoCobro(page).locator('[data-campo="recibido"]').fill('500')
+  await dialogoCobro(page).getByTestId('resto-con-transferencia').click()
   await afirmarRafaga(page, dialogoCobro(page).getByTestId('tramo-cobro').nth(1).locator('[data-campo="monto"]'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()
 })

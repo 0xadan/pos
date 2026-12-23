@@ -2,37 +2,54 @@
   // Raíz: si la pantalla no está emparejada pide el PIN; si lo está, abre la
   // conexión en vivo y muestra la pantalla del hash (la caja o una de las
   // pantallas de prueba). T-PC1-08 (a) y (b); turno en T-PC1-09; ticket en T-PC1-10.
-  import { onMount } from 'svelte'
+  import { onMount, type Component } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import MarcoGestion from './components/gestion/MarcoGestion.svelte'
+  import VistaDiferida from './components/VistaDiferida.svelte'
+  import { aplicarZona } from './lib/densidad'
   import { esPantallaGestion, pantallaPermitida } from './lib/gestion'
   import CajaPC from './views/CajaPC.svelte'
-  import Clientes from './views/Clientes.svelte'
-  import CobrosRecibidos from './views/CobrosRecibidos.svelte'
-  import Asistente from './views/Asistente.svelte'
-  import Informes from './views/Informes.svelte'
-  import Conciliacion from './views/Conciliacion.svelte'
-  import Compras from './views/Compras.svelte'
-  import Configuracion from './views/Configuracion.svelte'
-  import FacturacionPendiente from './views/FacturacionPendiente.svelte'
   import Emparejar from './views/Emparejar.svelte'
-  import Ofertas from './views/Ofertas.svelte'
-  import Etiquetas from './views/Etiquetas.svelte'
   import VisorCliente from './views/VisorCliente.svelte'
-  import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
+  import PrimerUso from './components/primeruso/PrimerUso.svelte'
+  import { crearClienteConfiguracion } from './lib/configuracionApi'
+  import { debeMostrarsePrimerUso, hrefPaso } from './lib/primerUso'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { operador } from './stores/operador.svelte'
   import { panel } from './stores/panel.svelte'
   import { irA, ruta, seguirRuta } from './stores/ruta.svelte'
-  import { cargarSesion, sesion } from './stores/sesion.svelte'
+  import { api, cargarSesion, sesion } from './stores/sesion.svelte'
   import { ticket } from './stores/ticket.svelte'
   import { turno } from './stores/turno.svelte'
+
+  // Las pantallas de Gestión se bajan aparte (un archivo por pantalla): la caja abre con menos código que leer.
+  // Cada una se trae recién al abrirla; no se adelantan, para no sacarle tiempo a la caja mientras se escanea (RNF-01).
+  type Vista = () => Promise<{ default: Component }>
+  const VISTAS_GESTION: Record<string, Vista> = {
+    hoy: () => import('./views/Hoy.svelte'),
+    clientes: () => import('./views/Clientes.svelte'),
+    productos: () => import('./views/Productos.svelte'),
+    ofertas: () => import('./views/Ofertas.svelte'),
+    etiquetas: () => import('./views/Etiquetas.svelte'),
+    compras: () => import('./views/Compras.svelte'),
+    configuracion: () => import('./views/Configuracion.svelte'),
+    'cobros-recibidos': () => import('./views/CobrosRecibidos.svelte'),
+    conciliacion: () => import('./views/Conciliacion.svelte'),
+    informes: () => import('./views/Informes.svelte'),
+    asistente: () => import('./views/Asistente.svelte'),
+  }
+  const vistaFacturacion: Vista = () => import('./views/FacturacionPendiente.svelte')
 
   onMount(() => {
     void cargarSesion()
     return seguirRuta()
+  })
+
+  // Zona de la pantalla para el tamaño (lib/densidad): Gestión se compacta; la caja, el cobro y el visor no.
+  $effect(() => {
+    aplicarZona(esPantallaGestion(ruta.actual) ? 'gestion' : 'caja')
   })
 
   $effect(() => {
@@ -63,6 +80,21 @@
     if (!pantallaPermitida(ruta.actual, operador.estado.rol)) irA('#/')
   })
 
+  // Primer uso (lienzo 64be): la primera vez que se abre el sistema, sin datos del local, se ofrecen los 5 pasos. Una sola
+  // vez por arranque y solo desde la caja; el Cajero no lo ve. «Terminado» se recuerda en esta PC (PENDIENTE-BACKEND).
+  let primerUsoVisto = false
+  $effect(() => {
+    if (primerUsoVisto || sesion.estado !== 'emparejado' || ruta.actual !== 'inicio') return
+    if (operador.estado.carga === 'cargando' || operador.estado.rol === 'CAJERO') return
+    primerUsoVisto = true
+    crearClienteConfiguracion(api)
+      .obtener()
+      .then((c) => {
+        if (debeMostrarsePrimerUso(String(c.comercio.valores.nombre_fantasia ?? ''))) irA(hrefPaso(1))
+      })
+      .catch(() => {})
+  })
+
   $effect(() => {
     ticket.alCambiarEstadoTurno(turno.estado.carga)
     panel.alCambiarEstadoTurno(turno.estado.carga)
@@ -79,30 +111,19 @@
 {#if sesion.estado === 'emparejado' && ruta.actual === 'visor-cliente'}
   <!-- Segunda pantalla del cliente (RF-52, T-PC5-05): a pantalla completa, sin marco ni controles. -->
   <VisorCliente />
+{:else if sesion.estado === 'emparejado' && ruta.actual === 'primer-uso'}
+  <PrimerUso />
 {:else if sesion.estado === 'emparejado' && esPantallaGestion(ruta.actual)}
   <MarcoGestion activa={ruta.actual}>
-    {#if ruta.actual === 'clientes'}
-      <Clientes />
-    {:else if ruta.actual === 'productos'}
-      <Productos />
-    {:else if ruta.actual === 'ofertas'}
-      <Ofertas />
-    {:else if ruta.actual === 'etiquetas'}
-      <Etiquetas />
-    {:else if ruta.actual === 'compras'}
-      <Compras />
-    {:else if ruta.actual === 'configuracion'}
-      <Configuracion />
-    {:else if ruta.actual === 'cobros-recibidos'}
-      <CobrosRecibidos />
-    {:else if ruta.actual === 'conciliacion'}
-      <Conciliacion />
-    {:else if ruta.actual === 'informes'}
-      <Informes />
-    {:else if ruta.actual === 'asistente'}
-      <Asistente />
+    <!-- Con `key`, la pantalla anterior se desmonta en el mismo cambio de ruta (antes de que corran sus efectos):
+         si no, Conciliación volvía a poner su ruta mientras se bajaba la siguiente. -->
+    {#if operador.estado.carga === 'cargando' && !pantallaPermitida(ruta.actual, 'CAJERO')}
+      <!-- Pantalla solo del Dueño y todavía no se sabe quién opera (recarga): no se monta ni pide nada hasta saberlo. -->
+      <p class="m-0 pt-[4em] text-center text-tinta-2" role="status">Cargando…</p>
     {:else}
-      <FacturacionPendiente />
+      {#key ruta.actual}
+        <VistaDiferida cargar={VISTAS_GESTION[ruta.actual] ?? vistaFacturacion} />
+      {/key}
     {/if}
   </MarcoGestion>
 {:else}

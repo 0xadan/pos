@@ -8,7 +8,7 @@ import { MENSAJE_SIN_TURNO_COBRO } from '../../lib/cobroCuentaVista'
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), 'utf8')
 const ficha = leer('./ModalCobroCuenta.svelte')
 const caja = leer('../ModalCobroCC.svelte')
-const clienteFicha = leer('./ClienteFicha.svelte')
+const clienteFicha = leer('./CuentaClientePanel.svelte')
 
 describe('ModalCobroCuenta (ficha) = ModalCobroCC con el cliente fijo', () => {
   it('abre el modal de la caja con el cliente de la ficha, sin «Cambiar», y le pasa las cuentas de cobro', () => {
@@ -45,7 +45,7 @@ describe('ModalCobroCuenta (ficha) = ModalCobroCC con el cliente fijo', () => {
   })
 })
 
-describe('ClienteFicha: «Cobrar» sin turno', () => {
+describe('CuentaClientePanel: «Cobrar» sin turno', () => {
   it('avisa «Abrí el turno para cobrar.» y no abre el modal', () => {
     expect(MENSAJE_SIN_TURNO_COBRO).toBe('Abrí el turno para cobrar.')
     expect(clienteFicha).toContain('onclick={() => void abrirCobro()}')

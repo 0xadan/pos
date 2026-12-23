@@ -64,9 +64,9 @@ describe('columnas Código y Precio (1.7, 1.9, 1.11)', () => {
     expect(codigoDeFila(prod({ tipo: 'PRECIO_LIBRE', codigoGenerico: '03', codigoPrincipal: null }))).toBe('03')
     expect(codigoDeFila(prod({ codigoPrincipal: null }))).toBe('—')
   })
-  it('precio: «$12.000 / kg», «Precio libre» y sin precio «—»', () => {
+  it('precio: «$12.000/kg», «Precio libre» y sin precio «—»', () => {
     expect(precioDeFila(prod({}))).toBe('$4.500')
-    expect(precioDeFila(prod({ tipo: 'PESABLE', precioKgCentavos: 1_200_000 }))).toBe('$12.000 / kg')
+    expect(precioDeFila(prod({ tipo: 'PESABLE', precioKgCentavos: 1_200_000 }))).toBe('$12.000/kg')
     expect(precioDeFila(prod({ tipo: 'PRECIO_LIBRE' }))).toBe('Precio libre')
     expect(precioDeFila(prod({ precioVentaCentavos: null }))).toBe('—')
   })

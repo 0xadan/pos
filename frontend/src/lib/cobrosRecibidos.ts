@@ -221,7 +221,7 @@ export function filtrarCobrosPanel(
 export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
   if (c.pagoId === null) return null
   const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
-  return `${c.estado === 'ARevisar' ? 'A revisar · ' : ''}vinculado a ${venta}`
+  return `${c.estado === 'ARevisar' ? 'Para revisar · ' : ''}vinculado a ${venta}`
 }
 
 export function evaluarAvisoCobrosNuevos(op: {
@@ -287,9 +287,9 @@ export function etiquetaEstadoCobro(estado: EstadoCobroRecibido): string {
     case 'Recibido':
       return 'Recibido'
     case 'ARevisar':
-      return 'A revisar'
+      return 'Para revisar'
     case 'AFacturar':
-      return 'A facturar'
+      return 'Para facturar'
     case 'NoEsVenta':
       return 'No es venta'
   }
@@ -306,13 +306,16 @@ export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
   }
 }
 
-/** Cobros que piden una decisión (Recibido o A revisar) de las cuentas con `ver_cobros`: el contador del botón de la caja. */
+/**
+ * Cobros que piden una decisión de las cuentas con `ver_cobros`: el contador del botón de la caja y del menú. Son los «A revisar» y los
+ * «Recibido» sin venta; un «Recibido» atado a una venta de la caja ya está resuelto (la pantalla lo muestra «Facturado»).
+ */
 export function contarCobrosPendientes(
   cobros: ReadonlyArray<CobroRecibido>,
   cuentas: ReadonlyArray<EstadoCuentaCobros>,
 ): number {
   const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
-  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'Recibido' || c.estado === 'ARevisar')).length
+  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'ARevisar' || (c.estado === 'Recibido' && c.pagoId === null))).length
 }
 
 /** Píldora del botón de la caja (lienzo Main: «2 nuevos»). */

@@ -2,7 +2,7 @@
 // Derivados puros del cobro mixto: el resumen «Ya pagado / Falta» de la columna izquierda y qué tramo se
 // ve en el panel (un medio por vez). Todo en centavos enteros; tramosCobro no cambia.
 import { describe, expect, it } from 'vitest'
-import { etiquetaMedio, resumenMixto, tramoAlTocarMedio, tramoDeSelector, tramoVecino } from './resumenMixto'
+import { etiquetaMedio, resumenMixto, tramoAlTocarMedio, tramoDeSelector, tramoVecino, totalCobro } from './resumenMixto'
 
 const t = (id: number, medio: 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO', montoCentavos: number | null = null) => ({ id, medio, montoCentavos })
 
@@ -120,5 +120,48 @@ describe('tramoDeSelector: el error que apunta a un tramo lo trae al panel', () 
   it('sin tramo en el selector: null', () => {
     expect(tramoDeSelector('[data-testid="selector-cuit-factura"]')).toBeNull()
     expect(tramoDeSelector(null)).toBeNull()
+  })
+})
+
+// RF-06: tarjeta del total de la franja verde (lienzo «Todas las pantallas y flujos», CobroTotal).
+describe('totalCobro', () => {
+  const tramo = (id: number, medio: 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'FIADO', monto: number | null, integrado = false) => ({ id, medio, montoCentavos: monto, integrado })
+
+  it('un solo medio que cubre todo: sin partes ni estado', () => {
+    expect(totalCobro({ parciales: [], tramos: [tramo(1, 'EFECTIVO', 2_005_000)], visibleId: 1, aCobrarCentavos: 2_005_000, recibidoEfectivoCentavos: 2_005_000 })).toEqual({ partes: [], estado: null })
+  })
+
+  it('efectivo que no alcanza: la parte recibida y «Falta» exacto', () => {
+    expect(totalCobro({ parciales: [], tramos: [tramo(1, 'EFECTIVO', 2_005_000)], visibleId: 1, aCobrarCentavos: 2_005_000, recibidoEfectivoCentavos: 2_000_000 })).toEqual({
+      partes: [{ etiqueta: 'Efectivo', montoCentavos: 2_000_000, estado: 'ahora' }],
+      estado: { tipo: 'falta', montoCentavos: 5_000 },
+    })
+  })
+
+  it('mixto con transferencia de Mercado Pago sin ver: «…» y «Esperando» por su monto', () => {
+    const r = totalCobro({ parciales: [], tramos: [tramo(1, 'EFECTIVO', 1_000_000), tramo(2, 'TRANSFERENCIA', 1_005_000, true)], visibleId: 1, aCobrarCentavos: 2_005_000, recibidoEfectivoCentavos: null })
+    expect(r.partes.map((p) => p.estado)).toEqual(['ahora', 'espera'])
+    expect(r.estado).toEqual({ tipo: 'espera', montoCentavos: 1_005_000 })
+  })
+
+  it('pago aprobado con ✓ y lo que falta después de los tramos', () => {
+    const r = totalCobro({
+      parciales: [{ medio: 'QR', montoCentavos: 1_500_000, cuentaCobroId: 1 }],
+      tramos: [tramo(1, 'EFECTIVO', 300_000), tramo(2, 'FIADO', 100_000)],
+      visibleId: 2,
+      aCobrarCentavos: 505_000,
+      recibidoEfectivoCentavos: null,
+    })
+    expect(r.partes).toEqual([
+      { etiqueta: 'QR', montoCentavos: 1_500_000, estado: 'ok' },
+      { etiqueta: 'Efectivo', montoCentavos: 300_000, estado: 'ok' },
+      { etiqueta: 'Fiado', montoCentavos: 100_000, estado: 'ahora' },
+    ])
+    expect(r.estado).toEqual({ tipo: 'falta', montoCentavos: 105_000 })
+  })
+
+  it('mixto que cubre todo sin Mercado Pago: «Completo»', () => {
+    const r = totalCobro({ parciales: [], tramos: [tramo(1, 'EFECTIVO', 400_000), tramo(2, 'FIADO', 100_000)], visibleId: 1, aCobrarCentavos: 500_000, recibidoEfectivoCentavos: null })
+    expect(r.estado).toEqual({ tipo: 'completo', montoCentavos: 0 })
   })
 })

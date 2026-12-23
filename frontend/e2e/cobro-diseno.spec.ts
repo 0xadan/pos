@@ -37,7 +37,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, NOMBRE_SUMAR_MEDIO,
   TITULO_CLIENTE,
 } from './ayudas'
 
@@ -160,16 +160,18 @@ test('cobro: un medio sin cuenta queda deshabilitado con su nota escrita', async
   await limpiarTicketSiExiste(page)
 })
 
-// RF-06: el botón verde del pie lleva el monto (cobro-total adentro) en el selector y en el detalle.
+// RF-06: el total del ticket va en la franja verde (lienzo «Todas las pantallas y flujos», CobroTotal) y el
+// botón del pie dice «Cobrar» con el monto en su nombre accesible.
 for (const vista of VISTAS) {
-  test(`cobro: el botón de confirmar contiene el monto y el pie se ve sin scroll a ${vista.width}x${vista.height}`, async ({ page }) => {
+  test(`cobro: el total va en la franja verde, el botón lo nombra y el pie se ve sin scroll a ${vista.width}x${vista.height}`, async ({ page }) => {
     const d = await abrirCobro(page, vista)
     await aEfectivo(page, d)
     const total = (await page.getByTestId('ticket-total').textContent())!.trim()
     const boton = d.getByTestId(TESTID_CONFIRMAR_COBRO)
     await expect(boton).toBeVisible()
-    await expect(boton.getByTestId('cobro-total')).toHaveText(total)
+    await expect(d.getByRole('complementary', { name: 'Total y medio de pago' }).getByTestId('cobro-total')).toHaveText(total)
     await expect(d.getByTestId('cobro-total')).toHaveCount(1)
+    await expect(boton).toHaveAccessibleName(`Cobrar ${total}`)
     // Pie visible sin scroll de página: el botón y el diálogo entran en el viewport.
     const b = await caja(boton)
     expect(b.y).toBeGreaterThanOrEqual(0)
@@ -484,34 +486,27 @@ for (const vista of VISTAS) {
       const total = (await d.getByTestId('cobro-total').textContent())!.trim()
       const totalC = aCentavos(total)
       await expect(d.getByTestId('sumar-medio-qr')).toHaveCount(0)
-      await expect(d.getByTestId('cobro-resumen')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-parte')).toHaveCount(0)
       const antes: Array<{ y: number; height: number }> = []
       for (const m of MEDIOS) antes.push(await caja(d.getByTestId(`medio-${m}`)))
-      const abrir = d.getByRole('button', { name: '+ Pagar una parte con otro medio' })
-      expect((await caja(abrir)).height).toBeGreaterThanOrEqual(44)
-      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
-      await abrir.click()
-      await expect(abrir).toHaveAttribute('aria-expanded', 'true')
-      await expect(d.getByTestId('menu-sumar-medio')).toBeVisible()
+      // Lienzo 00f4: Efectivo no lleva «Pagar solo una parte»; el efectivo que no alcanza muestra «Falta» y «resto con…».
+      await expect(d.getByRole('button', { name: NOMBRE_SUMAR_MEDIO })).toHaveCount(0)
+      await expect(d.getByTestId('cobro-falta-efectivo')).toHaveCount(0)
+      await d.getByLabel(LABEL_RECIBIDO).fill('100')
+      await expect(d.getByTestId('cobro-falta-efectivo')).toBeVisible()
       for (const m of ['qr', 'transferencia', 'tarjeta', 'fiado']) {
-        const b = d.getByTestId(`sumar-medio-${m}`)
+        const b = d.getByTestId(`resto-con-${m}`)
         await expect(b).toBeVisible()
-        expect((await caja(b)).height, `sumar-medio-${m}`).toBeGreaterThanOrEqual(44)
+        expect((await caja(b)).height, `resto-con-${m}`).toBeGreaterThanOrEqual(44)
       }
-      // 16.4: el menú flota; la lista de medios no cambia de tamaño ni de lugar.
+      // 16.4: la lista de medios no cambia de tamaño.
       for (const [i, m] of MEDIOS.entries()) {
         const c = await caja(d.getByTestId(`medio-${m}`))
-        expect(c.height, `medio-${m} con el menú abierto`).toBeGreaterThanOrEqual(56)
-        expect(Math.abs(c.y - antes[i].y), `medio-${m} no se mueve`).toBeLessThan(1)
+        expect(c.height, `medio-${m} con «Falta»`).toBeGreaterThanOrEqual(56)
+        // La franja verde crece con «Falta» y baja la lista; el alto de cada medio no cambia.
+        expect(Math.abs(c.height - antes[i].height), `medio-${m} mantiene su alto`).toBeLessThan(1)
       }
-      await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
-      // Tocar fuera cierra el menú sin sumar nada.
-      await d.getByRole('heading', { name: TITULO_COBRO }).click()
-      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
-      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
-      await abrir.click()
-      await d.getByTestId('sumar-medio-qr').click()
-      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
+      await d.getByTestId('resto-con-qr').click()
       await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
       // 16.1/16.3: un medio por vez en el panel y un solo medio marcado.
       await expect(d.locator('[data-testid="tramo-cobro"]:visible')).toHaveCount(1)
@@ -521,23 +516,43 @@ for (const vista of VISTAS) {
       for (const m of ['transferencia', 'tarjeta', 'fiado'] as const) await expect(d.getByTestId(`medio-${m}`)).toBeDisabled()
       await expect(d.getByTestId('medio-efectivo')).toBeEnabled()
       await expect(d.getByTestId('medio-qr')).toBeEnabled()
-      // Columna izquierda: «Otros medios» con el efectivo y «Falta»; el botón verde cobra lo que falta (sin parciales, el total).
-      const resumen = d.getByTestId('cobro-selector').getByTestId('cobro-resumen')
-      await expect(resumen).toBeVisible()
-      await expect(resumen).toContainText('Otros medios')
-      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText([/^Efectivo/])
-      await expect(resumen.getByTestId('cobro-restante')).toHaveText(total)
-      await expect(d.getByTestId('cobro-ya-cobrado')).toHaveCount(0)
+      // Con dos medios, «Pagar solo una parte» queda en el pie y abre un menú flotante (no achica la lista).
+      const abrir = d.getByRole('button', { name: NOMBRE_SUMAR_MEDIO })
+      expect((await caja(abrir)).height).toBeGreaterThanOrEqual(44)
+      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
+      const yAntesMenu: number[] = []
+      for (const m of MEDIOS) yAntesMenu.push((await caja(d.getByTestId(`medio-${m}`))).y)
+      await abrir.click()
+      await expect(abrir).toHaveAttribute('aria-expanded', 'true')
+      await expect(d.getByTestId('menu-sumar-medio')).toBeVisible()
+      for (const m of ['transferencia', 'tarjeta', 'fiado']) {
+        const b = d.getByTestId(`sumar-medio-${m}`)
+        await expect(b).toBeVisible()
+        expect((await caja(b)).height, `sumar-medio-${m}`).toBeGreaterThanOrEqual(44)
+      }
+      // El menú flota: con el menú abierto la lista de medios queda donde estaba.
+      for (const [i, m] of MEDIOS.entries()) {
+        const c = await caja(d.getByTestId(`medio-${m}`))
+        expect(Math.abs(c.y - yAntesMenu[i]), `medio-${m} no se mueve con el menú`).toBeLessThan(1)
+      }
+      // Tocar fuera cierra el menú sin sumar nada.
+      await d.getByRole('heading', { name: TITULO_COBRO }).click()
+      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
+      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
+      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
+      // El QR sumado completa el total: el efectivo con lo recibido y el QR con el resto (✓ Completo).
+      const tarjeta = d.getByTestId('cobro-total-ticket')
+      await expect(tarjeta.getByTestId('cobro-parte')).toHaveText([/^✓ Efectivo/, /^● QR/])
       await expect(d.getByTestId('cobro-total')).toHaveText(total)
-      // «+ Pagar una parte…» sigue a mano (≥ 44 px) aunque el resumen ocupe su lugar.
-      expect((await caja(d.getByRole('button', { name: '+ Pagar una parte con otro medio' }))).height).toBeGreaterThanOrEqual(44)
+      // «Pagar solo una parte» sigue a mano (≥ 44 px) en el pie.
+      expect((await caja(d.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }))).height).toBeGreaterThanOrEqual(44)
       const quitar = d.getByRole('button', { name: 'Quitar' })
       await expect(quitar).toHaveCount(1)
       expect((await caja(quitar)).height, 'Quitar').toBeGreaterThanOrEqual(44)
-      // Monto del QR: el efectivo se completa solo y el resumen lo refleja.
+      // Monto del QR: el efectivo se completa solo y la tarjeta queda «✓ Completo» (QR a mano, sin espera).
       await d.getByLabel('Monto QR').fill('100')
-      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText([`Efectivo${pesos(totalC - 10_000)}`])
-      await expect(resumen.getByTestId('cobro-restante')).toHaveText('$100')
+      await expect(tarjeta.getByTestId('cobro-parte')).toHaveText([`✓ Efectivo${pesos(totalC - 10_000)}`, '● QR$100'])
+      await expect(tarjeta.getByTestId('cobro-estado-total')).toHaveText('✓ Completo')
       // Tocar Efectivo en la lista muestra su tramo, con el teclado numérico como el efectivo simple.
       await d.getByTestId('medio-efectivo').click()
       await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
@@ -546,10 +561,10 @@ for (const vista of VISTAS) {
       await expect(d.getByTestId('medio-qr')).toHaveAttribute('aria-pressed', 'false')
       await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
       await expect(d.getByLabel('Monto efectivo')).toHaveValue(String((totalC - 10_000) / 100))
-      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText(['QR$100'])
-      await expect(resumen.getByTestId('cobro-restante')).toHaveText(pesos(totalC - 10_000))
+      await expect(tarjeta.getByTestId('cobro-parte')).toHaveText([`● Efectivo${pesos(totalC - 10_000)}`, '✓ QR$100'])
       const teclado = d.getByTestId('teclado-numerico')
       await expect(teclado).toBeVisible()
+      await d.getByLabel(LABEL_RECIBIDO).fill('')
       await teclado.locator('[data-tecla="5"]').click()
       await teclado.locator('[data-tecla="00"]').click()
       await teclado.locator('[data-tecla="00"]').click()
@@ -575,8 +590,7 @@ for (const vista of VISTAS) {
       for (const m of MEDIOS) expect((await caja(d.getByTestId(`medio-${m}`))).height, `medio-${m}`).toBeGreaterThanOrEqual(56)
       await quitar.click()
       await expect(d.getByTestId('tramo-cobro')).toHaveCount(1)
-      await expect(d.getByTestId('cobro-resumen')).toHaveCount(0)
-      await expect(d.getByTestId('medio-qr')).toBeEnabled()
+      await expect(d.getByTestId('cobro-parte')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(d).toHaveCount(0)
     } finally {
@@ -664,7 +678,7 @@ test('espera Point: sin conexión = «!» ámbar con «Mercado Pago no responde�
 // ---- T-DIS-05, tanda 4: cobro como el lienzo (efectivo al abrir, teclado numérico, monto con formato) ----
 
 // Decisión 1: abre en «Cobrar» con Efectivo elegido, el foco en «Recibido en efectivo», el pie del lienzo y el ✓ en el verde.
-test('cobro (lienzo): abre con Efectivo elegido, el foco en Recibido y el pie «Cobrar e imprimir» + verde «$X ✓»', async ({ page }) => {
+test('cobro (lienzo): abre con Efectivo elegido, el foco en Recibido y el pie «Cobrar e imprimir» + «Cobrar ✓»', async ({ page }) => {
   const d = await abrirCobro(page)
   await expect(d.getByRole('heading', { name: 'Cobrar', exact: true })).toBeVisible()
   await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
@@ -679,9 +693,8 @@ test('cobro (lienzo): abre con Efectivo elegido, el foco en Recibido y el pie «
   await expect(verde).toHaveAccessibleName(`Cobrar ${total}`)
   await expect(verde.locator('svg')).toHaveCount(1)
   await expect(verde).toBeEnabled()
-  // Texto del botón final como el lienzo: «Cobrar $X», con un solo espacio (sin la tecla, que está oculta).
-  await expect(verde.getByTestId('cobro-total')).toHaveText(total)
-  expect(((await verde.innerText()) ?? '').replace(/\s+/g, ' ').trim()).toBe(`Cobrar ${total}`)
+  // Texto del botón final como el lienzo 00f4: «Cobrar» sin el monto, que está grande en la franja verde.
+  expect(((await verde.innerText()) ?? '').replace(/\s+/g, ' ').trim()).toBe('Cobrar')
   // G1 (ADR 0076): el modal (portal fuera de la caja) usa Inter, y los importes van en 800.
   const letra = async (l: Locator) => l.evaluate((e) => ({ f: getComputedStyle(e).fontFamily, w: getComputedStyle(e).fontWeight }))
   expect((await letra(d)).f).toContain('Inter')

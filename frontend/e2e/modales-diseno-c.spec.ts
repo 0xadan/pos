@@ -93,7 +93,7 @@ test('carril C: F2 cuenta por billete como el lienzo y manda solo el total', asy
   await tecla(page, 'F2')
   const modal = page.getByRole('dialog', { name: TITULO_DECLARACION })
   await expect(modal).toBeVisible()
-  await expect(modal.getByText('Anotá cuántos billetes hay de cada uno.')).toBeVisible()
+  await expect(modal.getByText('Tocá un billete y escribí cuántos hay.')).toBeVisible()
   await expect(modal.getByTestId('conteo-fila')).toHaveCount(DENOMINACIONES.length)
   for (const [i, d] of DENOMINACIONES.entries()) await expect(modal.getByTestId('conteo-fila').nth(i)).toContainText(d)
   await expect(modal.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
@@ -204,7 +204,7 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   for (const m of ['Efectivo', 'Transferencia', 'QR', 'Tarjeta', 'Fiado']) await expect(z.getByTestId(`cierre-medio-${m}`)).toBeVisible()
   await expect(z.getByTestId('declaracion-esperado')).toBeVisible()
   await expect(z.getByText('Debería haber')).toBeVisible()
-  await expect(z.getByText('Declarado', { exact: true })).toBeVisible()
+  await expect(z.getByText('Contado', { exact: true })).toBeVisible()
   if (esperado.esperado_efectivo_centavos >= 30_000) await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $300')
   await expect(z.getByText('Cerrar el turno no se puede deshacer.')).toBeVisible()
 

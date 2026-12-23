@@ -26,6 +26,7 @@
     textoPack,
   } from '../../../lib/reposicionVista'
   import { irA } from '../../../stores/ruta.svelte'
+  import MenuMas from '../../gestion/MenuMas.svelte'
   import AvisoGestion from '../../gestion/AvisoGestion.svelte'
   import Buscador from '../../gestion/Buscador.svelte'
   import CabeceraGestion from '../../gestion/CabeceraGestion.svelte'
@@ -137,6 +138,7 @@
       return
     }
     delete invalidos[k]
+    if (error === 'Cantidad no válida.') error = null
     i.cantidadMilesimas = mil
     cambiar()
   }
@@ -149,10 +151,13 @@
       return
     }
     delete invalidos[k]
+    if (error === 'Unidades por pack no válidas.') error = null
     i.unidadesPorPack = n
     cambiar()
   }
   function soltar(i: ItemPedido, campo: 'c' | 'p'): void {
+    // Un valor que no sirve vuelve al anterior: se avisa en vez de revertir en silencio.
+    if (invalidos[clave(i, campo)]) error = campo === 'c' ? 'Cantidad no válida.' : 'Unidades por pack no válidas.'
     delete textos[clave(i, campo)]
     delete invalidos[clave(i, campo)]
   }
@@ -273,13 +278,15 @@
   })
 </script>
 
-<CabeceraGestion
-  titulo="Pedido a {p.proveedorNombre}"
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }, { texto: 'Borrador' }]}
->
+<CabeceraGestion titulo="Pedido a {p.proveedorNombre}">
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')} data-testid="pedido-volver" onclick={(ev) => void volver(ev)}>Volver a Reposición</a>
-    <button type="button" class="boton-gestion border-error-borde text-error" disabled={ocupado} data-testid="pedido-descartar" onclick={() => (modal = 'descartar')}>Descartar</button>
+    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion')} data-testid="pedido-volver" onclick={(ev) => void volver(ev)}>Volver</a>
+    <MenuMas
+      soloIcono
+      texto="Más acciones: descartar el borrador"
+      testid="pedido-mas"
+      items={[{ id: 'descartar', texto: 'Descartar el borrador', peligro: true, deshabilitado: ocupado, testid: 'pedido-descartar', onElegir: () => (modal = 'descartar') }]}
+    />
     <button type="button" class="boton-gestion-primario" disabled={ocupado} data-testid="pedido-enviar" onclick={() => void pedirEnvio()}>Enviar pedido</button>
   {/snippet}
 </CabeceraGestion>

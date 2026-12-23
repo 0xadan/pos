@@ -79,7 +79,9 @@ export function textoOfertasBajoPiso(n: number): string {
 }
 
 export function textoTildadas(tildadas: number, total: number): string {
-  return `${tildadas} de ${total} tildadas`
+  // Lienzo 00f4: «Faltan revisar 2» (las que quedan sin tildar).
+  const faltan = Math.max(0, total - tildadas)
+  return faltan === 0 ? 'No falta revisar nada' : `Faltan revisar ${faltan}`
 }
 
 /** Cómo se muestra un error al leer la boleta. */

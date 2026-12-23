@@ -16,6 +16,8 @@
     onTexto: (t: string) => void
     onEnviar: () => void
     onCancelar: () => void
+    /** Se pidió cancelar y todavía no terminó: el botón dice «Cancelando…» y no se toca. */
+    cancelando?: boolean
     campo?: HTMLInputElement
     /** La boleta elegida (RF-83); la tira se ve solo mientras no se está respondiendo. */
     adjunto?: AdjuntoVista | null
@@ -24,7 +26,7 @@
     onQuitar?: () => void
     onProveedor?: (id: number | null) => void
   }
-  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
+  let { texto, respondiendo, apagado, bordeRojo, onTexto, onEnviar, onCancelar, cancelando = false, campo = $bindable(), adjunto = null, proveedores = [], onAdjuntar, onQuitar, onProveedor }: Props = $props()
 
   let archivo: HTMLInputElement | undefined = $state()
   const conTira = $derived(adjunto !== null && !respondiendo)
@@ -95,7 +97,9 @@
       type="button"
       class="h-[3.5em] shrink-0 rounded-[0.625em] border border-borde bg-white px-[1.5em] text-[1.0625em] font-semibold text-tinta hover:bg-suave"
       data-testid="asistente-cancelar"
-      onclick={onCancelar}>Cancelar</button
+      disabled={cancelando}
+      aria-live="polite"
+      onclick={onCancelar}>{cancelando ? 'Cancelando…' : 'Cancelar'}</button
     >
   {:else}
     <button

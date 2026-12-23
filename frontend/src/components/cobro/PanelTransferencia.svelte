@@ -7,9 +7,12 @@
   import CampoMontoMedio from './CampoMontoMedio.svelte'
   import EnlaceAMano from './EnlaceAMano.svelte'
   import ResumenMedio from './ResumenMedio.svelte'
+  import ImporteCobro from './ImporteCobro.svelte'
+  import type { Snippet } from 'svelte'
 
   interface Props {
     tramoId: number | string
+    /** Con Mercado Pago o Manual: el nombre lo pone la cabecera del cobro; se recibe igual que en los otros paneles. */
     integrada: boolean
     enMixto: boolean
     enviando: boolean
@@ -23,13 +26,16 @@
     onQuitar: () => void
     /** «Confirmar a mano» dentro del panel (con Mercado Pago); null sin él. */
     onAMano?: (() => void) | null
+    /** Con un solo medio: el importe a cobrar y «Pagar solo una parte» (lienzo «Todas las pantallas y flujos»). */
+    importe?: string
+    sumar?: Snippet
   }
-  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar, onAMano = null }: Props = $props()
+  const { tramoId, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar, onAMano = null, importe = '', sumar }: Props = $props()
 </script>
 
 <div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-transferencia">
   {#if enMixto}
-    <CabeceraMedio titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'} {enMixto} {enviando} {onQuitar} />
+    <CabeceraMedio titulo="" {enMixto} {enviando} {onQuitar} />
     <CampoMontoMedio id="cobro-monto-transferencia-{tramoId}" etiqueta="Monto transferencia" valor={monto} onInput={onMontoInput} />
   {/if}
   {#if manual}
@@ -40,11 +46,20 @@
       </p>
     {/if}
   {/if}
-  <CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" titulo="Cuenta que recibe" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
+  {#if !enMixto && importe}
+    <!-- Con 3 cuentas o más, las píldoras van a lo ancho y el importe abajo (antes se apilaban y había que desplazarse). -->
+    <div class="flex shrink-0 gap-[1em] {cuentas.length > 2 ? 'flex-col [&>:last-child]:self-end' : 'items-end'}">
+      <div class="min-w-0 flex-1"><CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" titulo="Cuenta que recibe" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} /></div>
+      <ImporteCobro monto={importe} {sumar} />
+    </div>
+  {:else}
+    <CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" titulo="Cuenta que recibe" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
+  {/if}
   {#if !enMixto}
     <ResumenMedio
       llenar
-      titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
+      centrado={false}
+      titulo=""
       texto={cuentaElegida?.alias ? 'Por el monto exacto, al alias ' : cuentaElegida?.cvu ? 'Por el monto exacto, al CVU ' : 'Por el monto exacto'}
       destacado={cuentaElegida?.alias ?? cuentaElegida?.cvu ?? ''}
     >

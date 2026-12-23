@@ -28,15 +28,15 @@
   }
 </script>
 
-<section class="mx-auto mt-24 w-full max-w-md rounded-xl bg-white p-8 shadow">
-  <h1 class="text-2xl font-bold">Emparejar esta pantalla</h1>
-  <p class="mt-2 text-slate-600">Ingresá el PIN del Dueño para usar esta pantalla como caja.</p>
-  <form class="mt-6 flex flex-col gap-4" onsubmit={enviar}>
-    <label class="flex flex-col gap-1 text-lg font-medium">
+<section class="mx-auto mt-[6em] w-full max-w-[28em] rounded-[1em] border border-borde bg-superficie p-[2em] leading-[normal] text-tinta">
+  <h1 class="m-0 text-[1.5em] font-bold">Emparejar esta pantalla</h1>
+  <p class="m-0 mt-[0.5em] text-tinta-2">Ingresá el PIN del Dueño para usar esta pantalla como caja.</p>
+  <form class="mt-[1.5em] flex flex-col gap-[1em]" onsubmit={enviar}>
+    <label class="flex flex-col gap-[0.25em] font-semibold">
       PIN
       <!-- svelte-ignore a11y_autofocus -->
       <input
-        class="rounded-lg border border-slate-400 px-4 py-3 text-2xl tracking-widest"
+        class="campo-gestion tracking-[0.3em]"
         type="password"
         inputmode="numeric"
         autocomplete="off"
@@ -45,14 +45,8 @@
       />
     </label>
     {#if error}
-      <p class="font-medium text-red-700" role="alert">{error}</p>
+      <p class="m-0 font-semibold text-error" role="alert">{error}</p>
     {/if}
-    <button
-      type="submit"
-      class="rounded-lg bg-slate-900 px-4 py-3 text-lg font-semibold text-white disabled:opacity-60"
-      disabled={enviando}
-    >
-      Emparejar
-    </button>
+    <button type="submit" class="boton-gestion-primario" disabled={enviando}>Emparejar</button>
   </form>
 </section>

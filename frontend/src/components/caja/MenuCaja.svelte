@@ -4,6 +4,10 @@
     texto: string
     /** Nota chica («pide PIN»): en el menú de la cabecera va debajo del texto, en el «Más» a la derecha. */
     nota?: string
+    /** Pide el PIN del Dueño: candado antes del texto (« · PIN» solo en el nombre accesible). */
+    candado?: boolean
+    /** Renglón chico debajo del texto («sin cerrar», «Cobrar o devolver»; lienzo 00f4). */
+    subtexto?: string
     /** Atajo; se ve solo con Alt o con el botón «Teclas». */
     tecla?: string
     /** Enlace de navegación (Gestión). Sin href es un botón. */
@@ -21,6 +25,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Candado from '../configuracion/Candado.svelte'
   import { contarMenu, menusCaja } from '../../lib/menusCaja.svelte'
   // Menú desplegable de la cabecera de la caja (T-DIS-02, tanda 1). No toma el foco: el lector sigue
   // escribiendo en Código (RN-15). Cierra con Esc o tocando afuera. Solo presentación.
@@ -115,7 +120,7 @@
   // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos. El lienzo no fija
   // interlineado: rótulos y baldosas van con `leading-[normal]` (relevamiento completo, Caja y cierres y Gestión).
   const claseItemLista =
-    'flex h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
+    'flex min-h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
   const clasePeligro = 'mt-[0.35em] bg-error-fondo text-error hover:brightness-95'
   const claseItem =
     'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left leading-[normal] font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
@@ -154,8 +159,8 @@
       role={rolItem === 'menuitem' ? 'menu' : undefined}
       aria-label={rolItem === 'menuitem' ? etiqueta : undefined}
       class="{variante === 'barra'
-        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[22em] max-w-[calc(100vw-1.5em)] flex-col overflow-y-auto rounded-[14px] p-[0.5em]'
-        : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] p-[1.25em]'} bg-superficie shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
+        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[23em] max-w-[calc(100vw-1.5em)] flex-col overflow-y-auto rounded-[14px] p-[0.5em]'
+        : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[50.5em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] p-[1.25em]'} bg-superficie shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
     >
       {#each grupos as grupo (grupo.titulo)}
         <div>
@@ -174,6 +179,7 @@
                   onclick={() => onCerrar(false)}
                 >
                   <span>{item.texto}</span>
+                  {#if item.subtexto}<span class="text-[0.75em] font-semibold text-tinta-2">{item.subtexto}</span>{/if}
                 </a>
               {:else}
                 <button
@@ -183,11 +189,12 @@
                   role={rolItem}
                   class={variante === 'barra' ? `${claseItemLista} ${item.peligro ? clasePeligro : 'text-tinta'}` : claseItem}
                   aria-disabled={item.deshabilitado ? 'true' : undefined}
+                  aria-label={item.candado ? `${item.texto} · PIN` : undefined}
                   disabled={item.deshabilitado}
                   onmousedown={sinFoco}
                   onclick={() => elegir(item)}
                 >
-                  <span class={variante === 'barra' ? 'flex-1' : ''}>{item.texto}</span>
+                  <span class="{variante === 'barra' ? 'flex-1' : ''} {item.candado ? 'inline-flex items-center gap-[0.4em]' : ''}">{#if item.candado}<Candado />{/if}{item.texto}{#if item.subtexto}<span class="block text-[0.8em] font-semibold text-tinta-2">{item.subtexto}</span>{/if}</span>
                   {#if item.nota}
                     <span class={variante === 'barra' ? 'text-[0.8125em] font-semibold opacity-80' : 'text-[0.75em] font-semibold text-aviso-texto'}>{item.nota}</span>
                   {/if}

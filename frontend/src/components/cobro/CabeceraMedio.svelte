@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Título del detalle de un medio digital y «Quitar» (en cobro mixto). T-DIS-03, tanda 3: solo presentación.
+  // «Quitar» de un medio digital en cobro mixto (T-DIS-03, tanda 3). Con la franja verde el nombre del medio va en
+  // la cabecera del marco: `titulo` vacío deja solo «Quitar» a la derecha (lienzo CobroMixtoTransferencia).
   interface Props {
     titulo: string
     enMixto: boolean
@@ -9,8 +10,8 @@
   const { titulo, enMixto, enviando, onQuitar }: Props = $props()
 </script>
 
-<div class="flex items-center justify-between">
-  <h3 class="text-[1.25em] font-bold text-tinta">{titulo}</h3>
+<div class="flex items-center {titulo ? 'justify-between' : 'justify-end'}">
+  {#if titulo}<h3 class="text-[1.25em] font-bold text-tinta">{titulo}</h3>{/if}
   {#if enMixto}
     <button
       type="button"

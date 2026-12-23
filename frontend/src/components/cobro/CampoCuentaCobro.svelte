@@ -66,7 +66,7 @@
           onmousedown={(ev) => ev.preventDefault()}
           onclick={onElegir}
           class="flex h-[3.25em] items-center rounded-full px-[1.125em] text-[1em] font-semibold disabled:cursor-default {marcada
-            ? 'border-2 border-foco bg-seleccion text-info-texto group-focus-visible:shadow-[0_0_0_4px_var(--color-foco-halo)]'
+            ? 'border-2 border-marca bg-marca-tinte text-marca group-focus-visible:shadow-[0_0_0_4px_var(--color-foco-halo)]'
             : 'border border-borde bg-white text-tinta enabled:hover:bg-suave'}"
         >
           {marcada ? '✓ ' : ''}{c.nombre}

@@ -3,7 +3,7 @@
 //
 // Contrato de pantalla que asume la spec (ModalCobroCC.svelte, mismo bloque que ModalCobro):
 //   - Medio digital + monto cuyo facturable alcanza el tope: aparece data-testid="bloque-receptor" (obligatorio) con
-//     «Tipo de documento», «Número de documento», «Condición frente al IVA» (5 por defecto); el botón «Cobrar $X» queda
+//     segmentado «Tipo de documento» (DNI / CUIT / CUIL), «Número de documento» y «¿Cómo factura él?» (Consumidor final por defecto); el botón «Cobrar $X» queda
 //     deshabilitado hasta que el documento valide; sin tocar nada más el cobro sale.
 //   - Bajo el tope, o en efectivo, el bloque no existe (count 0) y el cobro sale como hoy (CP-47: 99/0/5).
 //   - Precarga: si cliente.doc_nro valida como DNI, CUIT o CUIL, el campo viene lleno; si no, vacío.
@@ -90,7 +90,7 @@ async function clienteConDeuda(page: Page, totalCentavos: number, docNro?: strin
 
 async function abrirCobroQR(page: Page, cli: { id: number; cuenta: number }, monto: string) {
   await page.keyboard.press('Alt+w')
-  const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
+  const dialogo = page.getByRole('dialog', { name: 'Cobrar deuda' })
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cli.id)
   await elegirMedioCC(dialogo, 'QR')
@@ -116,9 +116,9 @@ test('cobro-cc-receptor: QR sobre el tope pide DNI y la factura sale con el rece
   await expect(bloque).toBeVisible()
   const cobrar = dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC })
   await expect(cobrar).toBeDisabled()
-  await expect(bloque.getByLabel('Condición frente al IVA')).toHaveValue('5')
+  await expect(bloque.getByRole('tab', { name: 'Consumidor final' })).toHaveAttribute('aria-selected', 'true')
 
-  await bloque.getByLabel('Tipo de documento').selectOption({ label: 'DNI' })
+  await bloque.getByRole('tab', { name: 'DNI' }).click()
   await bloque.getByLabel('Número de documento').fill('123')
   await expect(cobrar).toBeDisabled()
   await expect(bloque.getByRole('alert')).toBeVisible()
@@ -176,7 +176,7 @@ test('cobro-cc-receptor: sin aptitud, falta_receptor abre el bloque y se reenví
   await expect(dialogo.getByTestId('cobro-cc-panel')).toHaveCount(0)
   expect(comprobantes().length).toBe(antes)
 
-  await bloque.getByLabel('Tipo de documento').selectOption({ label: 'DNI' })
+  await bloque.getByRole('tab', { name: 'DNI' }).click()
   await bloque.getByLabel('Número de documento').fill('30123456')
   await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   await expect(dialogo.getByTestId('cobro-cc-panel')).toBeVisible()

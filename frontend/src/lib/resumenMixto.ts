@@ -60,6 +60,62 @@ export function resumenMixto(e: {
   }
 }
 
+/** Una fila de la tarjeta del total: ✓ ya cobrado, ● el medio que se ve, … el que espera a Mercado Pago. */
+export interface ParteTotal {
+  etiqueta: string
+  montoCentavos: number
+  estado: 'ok' | 'ahora' | 'espera'
+}
+export interface TotalCobro {
+  /** Vacío con un solo medio que cubre todo: la tarjeta muestra solo el total del ticket. */
+  partes: ParteTotal[]
+  /** Pie de la tarjeta (solo con partes): lo que falta, lo que espera a Mercado Pago o «Completo». */
+  estado: { tipo: 'falta' | 'espera' | 'completo'; montoCentavos: number } | null
+}
+
+/**
+ * Tarjeta «Total del ticket» de la franja verde del cobro (lienzo, CobroTotal). Los pagos aprobados van con ✓,
+ * el tramo que se ve con ●, un tramo de Mercado Pago que no se ve con … y los demás tramos con ✓ (ya cargados).
+ * Un solo tramo de efectivo con menos recibido que el monto también se parte («Efectivo $20.000 · Falta $50»).
+ * Todo en centavos enteros; `aCobrarCentavos` ya descuenta los parciales.
+ */
+export function totalCobro(e: {
+  parciales: readonly PagoParcialCobro[]
+  tramos: readonly (TramoResumen & { integrado: boolean })[]
+  visibleId: number | null
+  aCobrarCentavos: number
+  /** Efectivo recibido del único tramo de efectivo (null si no hay o está vacío). */
+  recibidoEfectivoCentavos: number | null
+}): TotalCobro {
+  const aprobados = e.parciales.filter((p) => p.pasadoManual !== true)
+  const partes: ParteTotal[] = aprobados.map((p) => ({ etiqueta: etiquetaMedio(p.medio), montoCentavos: p.montoCentavos, estado: 'ok' }))
+  let cubierto = 0
+  let enEspera = 0
+  if (e.tramos.length >= 2) {
+    for (const t of e.tramos) {
+      const monto = t.montoCentavos !== null && t.montoCentavos > 0 ? t.montoCentavos : 0
+      const estado = t.id === e.visibleId ? 'ahora' : t.integrado ? 'espera' : 'ok'
+      partes.push({ etiqueta: etiquetaMedio(t.medio), montoCentavos: monto, estado })
+      cubierto += monto
+      if (estado === 'espera') enEspera += monto
+    }
+  } else if (e.tramos.length === 1) {
+    const t = e.tramos[0]
+    const rec = e.recibidoEfectivoCentavos
+    const parcialEfectivo = t.medio === 'EFECTIVO' && rec !== null && rec > 0 && rec < e.aCobrarCentavos
+    if (parcialEfectivo || partes.length > 0) {
+      const monto = parcialEfectivo ? rec : e.aCobrarCentavos
+      partes.push({ etiqueta: etiquetaMedio(t.medio), montoCentavos: monto, estado: 'ahora' })
+      cubierto += monto
+    }
+  }
+  if (partes.length === 0) return { partes, estado: null }
+  const falta = e.aCobrarCentavos - cubierto
+  if (falta > 0) return { partes, estado: { tipo: 'falta', montoCentavos: falta } }
+  if (enEspera > 0) return { partes, estado: { tipo: 'espera', montoCentavos: enEspera } }
+  return { partes, estado: { tipo: 'completo', montoCentavos: 0 } }
+}
+
 /**
  * Tocar un medio de la lista en mixto: muestra su tramo. Si ya se ve uno de ese medio, pasa al siguiente del
  * mismo medio (dos QR de distintas cuentas). null si el medio no tiene tramo (la lista lo tiene bloqueado).

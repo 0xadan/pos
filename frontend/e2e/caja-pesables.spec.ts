@@ -212,7 +212,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
 
   const jamonId = await prepararCajaConJamon(page)
 
-  // Panel derecho muestra Fiambrería (Alt+2) con Jamón cocido, PLU 101, $12.000/kg y $1.200 / 100 g.
+  // Panel derecho muestra Fiambrería (Alt+2) con Jamón cocido, PLU 101, $12.000/kg (lienzo 64be: sin $/100 g).
   const panel = page.getByTestId('panel-lateral')
   await page.keyboard.press('Alt+2')
   const tabFiam = panel.getByRole('tab', { name: /Fiambrería/ })
@@ -220,7 +220,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   const btnJamon = panel.getByRole('tabpanel').getByRole('button', { name: /Jamón cocido/ })
   await expect(btnJamon).toContainText('101')
   await expect(btnJamon).toContainText('$12.000/kg')
-  await expect(btnJamon).toContainText('$1.200/100 g')
+  await expect(btnJamon).not.toContainText('/100 g') // lienzo 64be: el pie del pesable es solo $/kg (el $/100 g sigue en etiquetas y ficha)
 
   // 1) HU-02 "Fiambre desde el panel lateral por gramos": toque → foco en Gramos → 250 → $3.000 → Enter (< 300 ms).
   await btnJamon.click()

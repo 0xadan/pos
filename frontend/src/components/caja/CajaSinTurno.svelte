@@ -46,7 +46,7 @@
 </script>
 
 <div
-  class="mx-auto mt-[2.5em] flex w-full max-w-[28em] flex-col items-center gap-[1em] rounded-[12px] border border-borde bg-superficie px-[1.5em] py-[2em] text-center"
+  class="mx-auto mt-[2.5em] flex w-full max-w-[31.125em] flex-col items-center gap-[1em] rounded-[12px] border border-borde bg-superficie px-[1.5em] py-[2em] text-center"
   data-testid="caja-sin-turno"
 >
   <svg class="text-tinta-3" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><circle cx="12" cy="12" r="2.5"></circle><path d="M6 9v.01M18 15v.01"></path></svg>
@@ -58,7 +58,7 @@
     onmousedown={(ev) => ev.preventDefault()}
     onclick={onAbrirTurno}
   >
-    Abrir turno (F)
+    Abrir turno <kbd>F</kbd>
   </button>
   {#if hayPendientes}
     <ul class="m-0 flex w-full list-none flex-col gap-[0.5em] border-t border-borde p-0 pt-[1em]" data-testid="sin-turno-pendientes" aria-label="Pendientes">

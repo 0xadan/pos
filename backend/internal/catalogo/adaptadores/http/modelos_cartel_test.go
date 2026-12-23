@@ -51,8 +51,8 @@ func TestHTTP_ModelosCartel_Flujo(t *testing.T) {
 	if s, _ := ver["svg"].(string); !strings.Contains(s, "{{precio}}") {
 		t.Errorf("ver = %v; quiero el svg", ver)
 	}
-	// Los de etiqueta no cambian: solo la clásica.
-	if et := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(et) != 1 {
+	// Los de etiqueta no cambian: la clásica y los cuatro del sistema.
+	if et := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(et) != 5 {
 		t.Errorf("modelos de etiqueta = %v", et)
 	}
 

@@ -106,32 +106,34 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(4)
     const tabla = page.getByTestId('tabla-cobros-recibidos')
-    for (const t of ['Fecha', 'Cuenta', 'Tipo y operación', 'Monto', 'Estado', 'Facturación']) {
+    for (const t of ['Fecha', 'Cuenta', 'Qué es', 'Monto', 'Estado', 'Qué hacer']) {
       await expect(tabla.getByRole('columnheader', { name: t, exact: true })).toBeVisible()
     }
     await expect(filas.first()).toContainText(/\d{2}\/\d{2} \d{2}:\d{2}/)
     await expect(filas.first()).toContainText('Transferencia')
+    // Lienzo 00f4: la operación se ve al tocar la fila.
+    await filas.first().click()
     await expect(filas.first()).toContainText('Op. 89887700009004 · COELSA ···4821')
     expect(await page.locator('main').innerText()).not.toMatch(/ de [A-Z]\. |payer|pagador/i)
 
-    // Insignias con palabra (nunca solo color): «✓ A facturar» solo con CAE.
-    await expect(filas.nth(2).locator('[data-tono="exito"]')).toHaveText('✓ A facturar')
+    // Insignias con palabra (nunca solo color): «✓ Facturado» solo con CAE.
+    await expect(filas.nth(2).locator('[data-tono="exito"]')).toHaveText('✓ Facturado')
     await expect(filas.nth(2).getByTestId('cobro-factura-estado')).toHaveText('Factura C N° 46')
-    await expect(filas.nth(2).getByTestId('boton-nc-cobro')).toHaveText('Nota de crédito · PIN')
-    await expect(filas.nth(1).getByTestId('cobro-motivo-revisar')).toContainText('!')
+    await expect(filas.nth(2).getByTestId('boton-nc-cobro')).toHaveText('Nota de crédito')
+    await expect(filas.nth(1).getByTestId('cobro-motivo-revisar')).toContainText('No es una transferencia')
 
     // Chips: «A revisar · 2» filtra; Todos vuelve; botones de fila de 44.
     const chips = page.getByTestId('filtro-estado-cobros')
     await expect(chips.getByRole('radio', { name: 'Todos' })).toHaveAttribute('aria-checked', 'true')
-    await chips.getByRole('radio', { name: 'A revisar · 2' }).click()
+    await chips.getByRole('radio', { name: 'Para revisar 2' }).click()
     await expect(filas).toHaveCount(2)
     const boton = filas.first().getByTestId('boton-no-es-venta')
     expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     // Por cuenta: el contador acompaña a la cuenta elegida.
-    await page.getByTestId('filtro-cuenta-cobros').selectOption('72')
-    await expect(chips.getByRole('radio', { name: 'A revisar', exact: true })).toBeVisible()
-    await expect(page.getByTestId('cobros-vacio')).toContainText('No hay cobros recibidos para mostrar.')
+    await page.getByTestId('filtro-cuenta-cobros-72').click()
+    await expect(chips.getByRole('radio', { name: 'Para revisar', exact: true })).toBeVisible()
+    await expect(page.getByTestId('cobros-vacio')).toContainText('Ningún cobro coincide con el filtro.')
     await chips.getByRole('radio', { name: 'Todos' }).click()
     await expect(filas).toHaveCount(1)
   })
@@ -143,7 +145,39 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     const aviso = page.getByTestId('aviso-cobros-offline')
     await expect(aviso).toContainText(/Sin conexión con Mercado Pago · Última consulta: \d{2}:\d{2}\./)
     await expect(aviso).toContainText('Lo que ya llegó se puede revisar igual.')
+    await expect(page.getByTestId('cobros-vacio')).toContainText('Todavía no entró ningún cobro.')
     await expect(page.getByTestId('cobros-vacio')).toContainText('Cuando entre plata a una cuenta sin pasar por la caja, aparece acá.')
+  })
+
+  // Auditoría 2026-12-20: «Facturar ›» desde Conciliación a un cobro viejo: se pide la lista larga y, si no está, se avisa.
+  test('cobros recibidos: un cobro pedido por la ruta que no está en la lista avisa que es anterior', async ({ page }) => {
+    const limites: string[] = []
+    await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) => {
+      limites.push(new URL(r.request().url()).searchParams.get('limite') ?? '')
+      return json(r, { cobros: [cobroJSON(1)], cuentas: [cuentaEstado(71, 'Mercado Pago Adán')] })
+    })
+    await page.route(/\/api\/cobros-recibidos\/actualizar$/, (r) => json(r, {}))
+    await irA(page, '#/cobros-recibidos/999', 'Cobros recibidos')
+    await expect(page.getByTestId('aviso-cobro-anterior')).toContainText('Ese cobro es anterior a los que se muestran acá.')
+    expect(limites).toContain('500')
+  })
+
+  // Auditoría 2026-12-20: tras «Facturar» la fila queda «en trámite» y se resuelve sola cuando llega el CAE.
+  test('cobros recibidos: una factura en trámite se vuelve a consultar sola hasta tener número', async ({ page }) => {
+    let lecturas = 0
+    const cbte = (estado: string, numero: number | null) => ({ id: 9, estado, numero, monto_centavos: 830_000, cobro_recibido_id: 1 })
+    await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) => {
+      lecturas++
+      const listo = lecturas > 2
+      return json(r, {
+        cobros: [cobroJSON(1, { estado: 'AFacturar', comprobante: listo ? cbte('FacturadaCAE', 51) : cbte('PendienteCAE', null) })],
+        cuentas: [cuentaEstado(71, 'Mercado Pago Adán')],
+      })
+    })
+    await page.route(/\/api\/cobros-recibidos\/actualizar$/, (r) => json(r, {}))
+    await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
+    await expect(page.getByTestId('cobro-factura-estado')).toHaveText('Factura en trámite')
+    await expect(page.getByTestId('cobro-factura-estado')).toHaveText('Factura C N° 51', { timeout: 10_000 })
   })
 
   // Relevamiento 8.3, ADR 0047, RN-21: pausar con un PIN = el mismo PUT por cuenta que Configuración.
@@ -166,14 +200,14 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     })
     await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
     const pausar = page.getByTestId('boton-pausar-facturacion')
-    await expect(pausar).toHaveText('Pausar la facturación · PIN')
+    await expect(pausar).toHaveText('Pausar la facturación')
     await pausar.click()
     pausadas = true
     await confirmarPinGestion(page)
     await expect(page.getByTestId('aviso-cobros')).toContainText('Facturación pausada.')
     expect(pedidos.map((p) => p.url.replace(/.*cuentas-cobro\//, ''))).toEqual(['71/facturacion', '72/facturacion'])
     for (const p of pedidos) expect(p.cuerpo).toMatchObject({ activo: false, rubro_id: 1 })
-    await expect(pausar).toHaveText('Reanudar la facturación · PIN')
+    await expect(pausar).toHaveText('Reanudar la facturación')
   })
 
   // Revisión F4 (8.3): si una cuenta falla a mitad, el aviso dice cuántas quedaron pausadas y cuáles no.
@@ -262,6 +296,23 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       omitidos: [{ evento_id: 21, venta_id: 81, creado: haceMin(360), alerta: false }],
     }
 
+    // RF-81: «Resolver» de un cobro con la factura rechazada abre esa factura, con su detalle; una que ya no está se avisa.
+    test('Resolver: de Cobros recibidos a la factura rechazada', async ({ page }) => {
+      await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, LISTA))
+      const cbte = { id: 2, estado: 'RechazadaARCA', numero: null, monto_centavos: 830_000, cobro_recibido_id: 1 }
+      await simularCobros(page, [cobroJSON(1, { estado: 'AFacturar', comprobante: cbte })], [cuentaEstado(71, 'Mercado Pago Adán')])
+      await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
+      await expect(page.getByTestId('fila-cobro-recibido')).toContainText('✕ Rechazada')
+      await page.getByTestId('resolver-factura-cobro').click()
+      const t = page.getByTestId('comprobante-pendiente-2')
+      await expect(t).toHaveAttribute('data-elegida', 'true')
+      await expect(page.getByTestId('rechazo-2')).toContainText('el DNI del cliente no es válido.')
+      await expect(page.getByTestId('reenviar-2')).toBeVisible()
+      await expect(page.getByTestId('aviso-factura-ausente')).toHaveCount(0)
+      await page.goto('/#/facturacion-pendiente/999')
+      await expect(page.getByTestId('aviso-factura-ausente')).toContainText('Esa factura ya no está pendiente.')
+    })
+
     // 7.4 ADR 0045: círculo con símbolo (nunca solo color), frase llana, «Reintentar ahora» solo si es reintentable.
     test('tarjetas del lienzo, Reintentar ahora (200 y 409) y Ver detalle', async ({ page }) => {
       await page.route(/\/api\/fiscal\/pendientes$/, (r) => json(r, LISTA))
@@ -275,21 +326,27 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await irA(page, '#/facturacion-pendiente', 'Facturas pendientes')
       await page.getByTestId('ayuda-gestion').click() // T-DIS-19: la descripción está detrás del «?»
       await expect(page.getByTestId('ayuda-texto-gestion')).toContainText('Facturas de pagos digitales que ARCA todavía no aprobó.')
+      await page.getByTestId('ayuda-gestion').click() // lienzo 64be: el globo tapa las pestañas; se cierra antes de seguir
 
       const t1 = page.getByTestId('comprobante-pendiente-1')
       await expect(t1).toHaveAttribute('data-estado', 'aviso')
       await expect(t1).toContainText('Factura C · $6.100 · venta 81 · hace 3 h')
       await expect(page.getByTestId('motivo-1')).toHaveText('Reintentando: ARCA no respondió. Se vuelve a probar sola.')
+      // Lienzo 00f4: los datos (número, CUIT, punto de venta, intentos, cliente) van en «Ver detalle».
+      await page.getByTestId('ver-detalle-1').click()
       await expect(t1).toContainText('N° 0003-00000041 · CUIT 20300000011 · Punto de venta 3 · Intentos: 2 · Cliente: DNI ****1111')
-      await expect(page.getByTestId('motivo-4')).toHaveText('En trámite. Espera la respuesta de ARCA.')
+      await expect(page.getByTestId('motivo-4')).toHaveText('Mandada. Esperando que ARCA la apruebe.')
       await expect(page.getByTestId('reintentar-4')).toHaveCount(0)
       await expect(page.getByTestId('comprobante-pendiente-3')).toHaveAttribute('data-estado', 'error')
-      await expect(page.getByTestId('destrabar-3')).toHaveText('Destrabar · PIN')
+      await expect(page.getByTestId('destrabar-3')).toHaveText('Destrabar')
       await expect(page.getByTestId('reintentar-3')).toHaveCount(0)
+      // Lienzo 64be: los eventos están en «Avisos» y las ventas omitidas en «Ventas sin factura».
+      await page.getByTestId('pestana-avisos').click()
       await expect(page.getByTestId('evento-pendiente-11')).toContainText('Falló y no se reintenta solo')
       await expect(page.getByTestId('evento-pendiente-11')).toContainText('Venta 86 · Intentos: 4 · hace 3 h')
+      await page.getByTestId('pestana-sin').click() // lienzo 64be: la frase de ayuda de esta lista se fue; la pestaña la nombra
       await expect(page.getByTestId('omitido-21')).toContainText('Venta 81 sin factura por falta de cliente')
-      await expect(page.getByText('No se les hizo la factura porque faltaba el cliente.')).toBeVisible()
+      await page.getByTestId('pestana-facturas').click()
 
       const boton = page.getByTestId('reintentar-1')
       expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
@@ -301,8 +358,8 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       expect(reintentos).toHaveLength(2)
 
       // Rechazado: frase con el texto de ARCA; el código y Descartar están en Ver detalle.
-      await expect(page.getByTestId('motivo-2')).toHaveText('ARCA la rechazó: el DNI del cliente no es válido.')
-      await expect(page.getByTestId('reenviar-2')).toHaveText('Corregir y reenviar · PIN')
+      await expect(page.getByTestId('motivo-2')).toHaveText('ARCA la rechazó: el DNI del cliente no es válido. Corregilo y volvé a mandarla.')
+      await expect(page.getByTestId('reenviar-2')).toHaveText('Corregir y reenviar')
       await expect(page.getByTestId('descartar-2')).toHaveCount(0)
       await page.getByTestId('ver-detalle-2').click()
       await expect(page.getByTestId('ver-detalle-2')).toHaveAttribute('aria-expanded', 'true')
@@ -310,7 +367,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await page.getByTestId('descartar-2').click()
       const motivo = page.getByRole('dialog', { name: 'Descartar comprobante' })
       await expect(motivo.getByText('Queda registrado con el motivo.')).toBeVisible()
-      await expect(motivo.getByTestId('motivo-seguir')).toHaveText('Seguir · PIN')
+      await expect(motivo.getByTestId('motivo-seguir')).toHaveText('Seguir')
       await page.keyboard.press('Escape')
       await expect(motivo).toHaveCount(0)
     })
@@ -336,7 +393,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await irA(page, '#/facturacion-pendiente', 'Facturas pendientes')
 
       await page.getByTestId('destrabar-3').click()
-      const motivo = page.getByRole('dialog', { name: 'Destrabar serie' })
+      const motivo = page.getByRole('dialog', { name: 'Destrabar la factura' })
       await motivo.getByTestId('campo-motivo').fill('ARCA respondió tarde')
       await motivo.getByRole('button', { name: 'Seguir · PIN' }).click()
       await confirmarPinGestion(page)
@@ -351,20 +408,24 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await expect(conflicto.getByTestId('liberar-numero')).not.toBeFocused()
       await expect(conflicto.getByTestId('conflicto-inicio')).toBeFocused()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('dialog', { name: 'Liberar el número' })).toHaveCount(0)
+      await expect(page.getByRole('dialog', { name: 'Destrabar la factura' })).toHaveCount(0)
       await expect(conflicto).toBeVisible()
       await conflicto.getByTestId('liberar-numero').click()
-      await expect(page.getByRole('dialog', { name: 'Liberar el número' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Destrabar la factura' })).toBeVisible()
       await page.keyboard.press('Escape')
 
       await page.getByTestId('reenviar-2').click()
       await confirmarPinGestion(page)
-      const form = page.getByRole('dialog', { name: 'Reenviar a ARCA' })
+      const form = page.getByRole('dialog', { name: 'Corregir y volver a mandar' })
       await expect(form.getByText('Factura C · $8.300 · venta 82')).toBeVisible()
       await expect(form.getByLabel('Número de documento')).toHaveValue('11111111')
       expect((await form.getByLabel('Número de documento').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(55.5)
+      // Lienzo 00f4: documento en segmentado (DNI elegido) y «¿Cómo factura él?» en tres botones.
+      await expect(form.getByRole('tab', { name: 'DNI' })).toHaveAttribute('aria-selected', 'true')
+      await expect(form.getByRole('tab', { name: 'Consumidor final' })).toHaveAttribute('aria-selected', 'true')
+      await expect(form.getByRole('tab', { name: 'Responsable inscripto' })).toBeVisible()
       await expect(form.getByRole('button', { name: 'Reenviar · PIN' })).toBeVisible()
-      await form.getByRole('button', { name: 'Cerrar' }).click()
+      await form.getByRole('button', { name: 'Cerrar', exact: true }).click()
       await expect(form).toHaveCount(0)
     })
 

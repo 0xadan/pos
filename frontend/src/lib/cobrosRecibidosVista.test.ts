@@ -31,10 +31,9 @@ function cobro(p: Partial<CobroRecibido> = {}): CobroRecibido {
 }
 
 describe('opcionesFiltroEstado', () => {
-  it('A revisar lleva la cantidad solo si hay; Todos va al final', () => {
-    expect(opcionesFiltroEstado(2).map((o) => o.texto)).toEqual(['A revisar · 2', 'A facturar', 'Recibido', 'No es venta', 'Todos'])
-    expect(opcionesFiltroEstado(0)[0].texto).toBe('A revisar')
-    expect(opcionesFiltroEstado(0).map((o) => o.id)).toEqual(['ARevisar', 'AFacturar', 'Recibido', 'NoEsVenta', 'todos'])
+  it('Para revisar, Para facturar, Facturado, No es venta; Todos va al final', () => {
+    expect(opcionesFiltroEstado().map((o) => o.texto)).toEqual(['Para revisar', 'Para facturar', 'Facturado', 'No es venta', 'Todos'])
+    expect(opcionesFiltroEstado().map((o) => o.id)).toEqual(['ARevisar', 'AFacturar', 'Recibido', 'NoEsVenta', 'todos'])
   })
 })
 
@@ -81,20 +80,24 @@ describe('lineaOperacion (RNF-03, CP-51: nunca el nombre de quien paga)', () => 
 describe('insigniaCobro', () => {
   const cbte = { id: 5, numero: 46, montoCentavos: 1_500_000, cobroRecibidoId: 1 }
   it('colores del lienzo, siempre con palabra', () => {
-    expect(insigniaCobro(cobro({ estado: 'ARevisar' }))).toEqual({ tono: 'info', texto: 'A revisar' })
-    expect(insigniaCobro(cobro({ estado: 'Recibido' }))).toEqual({ tono: 'neutra', texto: 'Recibido' })
+    expect(insigniaCobro(cobro({ estado: 'ARevisar' }))).toEqual({ tono: 'info', texto: 'Para revisar' })
+    expect(insigniaCobro(cobro({ estado: 'Recibido' }))).toEqual({ tono: 'info', texto: 'Para facturar' })
     expect(insigniaCobro(cobro({ estado: 'NoEsVenta' }))).toEqual({ tono: 'neutra', texto: 'No es venta' })
   })
-  it('A facturar con CAE lleva ✓ en verde; sin CAE, azul', () => {
+  it('A facturar: con CAE ✓ verde, en trámite azul, rechazada ✕ rojo', () => {
     expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'FacturadaCAE' } }))).toEqual({
       tono: 'exito',
-      texto: '✓ A facturar',
+      texto: '✓ Facturado',
     })
     expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'PendienteCAE' } }))).toEqual({
       tono: 'info',
-      texto: 'A facturar',
+      texto: '… En trámite',
     })
-    expect(insigniaCobro(cobro({ estado: 'AFacturar' }))).toEqual({ tono: 'info', texto: 'A facturar' })
+    expect(insigniaCobro(cobro({ estado: 'AFacturar', comprobante: { ...cbte, estado: 'RechazadaARCA' } }))).toEqual({
+      tono: 'error',
+      texto: '✕ Rechazada',
+    })
+    expect(insigniaCobro(cobro({ estado: 'AFacturar' }))).toEqual({ tono: 'info', texto: 'Para facturar' })
   })
 })
 

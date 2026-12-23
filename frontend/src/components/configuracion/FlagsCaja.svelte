@@ -3,11 +3,11 @@
   // más usados y búsqueda. Mismo guardado con PIN de siempre (RN-21). T-DIS-10 (propuesta 0057); antes en «Opciones».
   import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
-  import { MENSAJE_DIAS_MAS_VENDIDOS, UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearDiasMasVendidos, parsearUmbralLector } from '../../lib/configuracionVista'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { CLASE_SECCION, type GuardarSeccion, type ParteGuardado } from './comun'
-  import { CASILLA, NOMBRES } from './flagsComun'
+  import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
+  import type { GuardarSeccion, ParteGuardado } from './comun'
   import AvisoReinicio from './AvisoReinicio.svelte'
+  import FilaAjuste from './FilaAjuste.svelte'
+  import Interruptor from './Interruptor.svelte'
   import Resultado from './Resultado.svelte'
 
   // `guardar` ya no se usa: el botón de la sección («Guardar · PIN» arriba, en Atajos) guarda todo con un solo PIN (T-DIS-19).
@@ -21,7 +21,6 @@
     const busq = (v.busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }) as { tolerante: boolean; dias_mas_vendidos: number }
     return {
       agrupar_escaneos: v.agrupar_escaneos as boolean,
-      umbral: String(v.lector_umbral_ms),
       cantidad: String(mas.cantidad),
       dias: String(mas.dias),
       busqueda_tolerante: busq.tolerante,
@@ -44,15 +43,9 @@
     estado = ''
     error = ''
     errorBusqueda = ''
-    // El rango se exige solo si se cambia, igual que en el backend.
-    const guardado = inicial().umbral
-    const umbral = b.umbral === guardado ? Number(guardado) : parsearUmbralLector(b.umbral)
+    // La velocidad del lector pasó a Diagnóstico (lienzo 00f4).
     const cantidad = enteroDe(b.cantidad)
     const dias = enteroDe(b.dias)
-    if (umbral === null) {
-      error = `La velocidad del lector va de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS} ms.`
-      return 'invalido'
-    }
     if (cantidad === null || dias === null) {
       error = 'Revisá los números.'
       return 'invalido'
@@ -66,78 +59,62 @@
       nombre: 'flags',
       cambios: {
         agrupar_escaneos: b.agrupar_escaneos,
-        lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
         ...(diasBusqueda !== null ? { busqueda: { tolerante: b.busqueda_tolerante, dias_mas_vendidos: diasBusqueda } } : {}),
       },
     }
   }
 
-  /** Resultado del guardado compartido: con éxito, el formulario vuelve a los valores guardados. */
-  export function terminar(e: string, err: string): void {
-    estado = e
-    error = err
+  /** Resultado del guardado compartido: con éxito, el formulario vuelve a los valores guardados. El «Guardado.» y los errores
+   * los muestra una sola vez el aviso de la sección (Atajos); acá solo queda el error de cada campo. */
+  export function terminar(e: string, _err: string): void {
+    estado = ''
+    error = ''
     if (e !== '') b = inicial()
   }
 </script>
 
-{#snippet campo(clave: string, id: string, etiqueta: string, valor: () => string, poner: (v: string) => void)}
-  <CampoGestion {etiqueta} para={id}>
-    <input {id} class="campo-gestion h-[2.8235em]" inputmode="numeric" value={valor()} oninput={(ev) => poner(ev.currentTarget.value)} data-clave={clave} />
-  </CampoGestion>
-{/snippet}
-
-<section aria-label="Lector y búsqueda" class="{CLASE_SECCION} shrink-0 gap-[0.75em] px-[1.125em] pt-[1em] pb-[1.25em]" data-testid="flags-caja">
-  <div class="flex items-center justify-between gap-[0.75em]">
-    <h3 class="etiqueta-campo m-0">Lector y búsqueda</h3>
-  </div>
-  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-  <Resultado {estado} {error} />
-  <div class="grid grid-cols-3 items-start gap-x-[0.875em] gap-y-[0.75em]">
-    {#if editables.has('lector_umbral_ms')}
-      <div data-testid="flag-lector_umbral_ms">
-        {@render campo('lector_umbral_ms', 'flag-umbral', NOMBRES.lector_umbral_ms, () => b.umbral, (v) => (b.umbral = v))}
-      </div>
-    {/if}
-    {#if editables.has('mas_usados')}
-      <div class="grid grid-cols-2 gap-[0.75em]" data-testid="flag-mas_usados">
-        {@render campo('mas_usados', 'flag-mas-cantidad', 'Más usados: cantidad', () => b.cantidad, (v) => (b.cantidad = v))}
-        {@render campo('mas_usados', 'flag-mas-dias', 'Más usados: días', () => b.dias, (v) => (b.dias = v))}
-      </div>
-    {/if}
-    {#if editables.has('busqueda')}
-      <div data-testid="flag-busqueda_dias">
-        <CampoGestion etiqueta="Búsqueda: más vendidos (días)" para="flag-busqueda-dias" error={errorBusqueda || undefined}>
-          <input
-            id="flag-busqueda-dias"
-            class="campo-gestion h-[2.8235em]"
-            inputmode="numeric"
-            autocomplete="off"
-            value={b.busqueda_dias}
-            oninput={(ev) => {
-              b.busqueda_dias = ev.currentTarget.value
-              errorBusqueda = ''
-            }}
-            aria-invalid={errorBusqueda ? 'true' : undefined}
-            aria-describedby={errorBusqueda ? 'flag-busqueda-dias-error' : undefined}
-            data-clave="busqueda"
-          />
-        </CampoGestion>
-      </div>
-    {/if}
-  </div>
-  <div class="grid grid-cols-3 items-start gap-[0.25em]">
-    {#if editables.has('agrupar_escaneos')}
-      <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-agrupar_escaneos">
-        <input type="checkbox" class={CASILLA} bind:checked={b.agrupar_escaneos} />
-        {NOMBRES.agrupar_escaneos}
-      </label>
-    {/if}
-    {#if editables.has('busqueda')}
-      <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-busqueda">
-        <input type="checkbox" class={CASILLA} bind:checked={b.busqueda_tolerante} />
-        {NOMBRES.busqueda}
-      </label>
-    {/if}
-  </div>
+<section aria-label="Lector y búsqueda" class="flex shrink-0 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="flags-caja">
+  <h3 class="m-0 border-b border-superficie-2 bg-suave px-[1.3846em] pt-[0.7692em] pb-[0.6154em] text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Lector y búsqueda</h3>
+  {#if flags.pendienteReinicio}<div class="p-[0.75em]"><AvisoReinicio /></div>{/if}
+  {#if error || estado}<div class="p-[0.75em]"><Resultado {estado} {error} /></div>{/if}
+  {#if editables.has('mas_usados')}
+    <FilaAjuste titulo="Botones de lo más vendido" detalle="Los que aparecen en la caja para tocar rápido." testid="flag-mas_usados">
+      Mostrar los
+      <input id="flag-mas-cantidad" class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right" inputmode="numeric" aria-label="Cuántos productos" value={b.cantidad} oninput={(ev) => (b.cantidad = ev.currentTarget.value)} data-clave="mas_usados" />
+      de los últimos
+      <input id="flag-mas-dias" class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right" inputmode="numeric" aria-label="Días" value={b.dias} oninput={(ev) => (b.dias = ev.currentTarget.value)} data-clave="mas_usados" />
+      días
+    </FilaAjuste>
+  {/if}
+  {#if editables.has('busqueda')}
+    <FilaAjuste titulo="Al buscar, primero lo más vendido" detalle="Ordena los resultados por lo vendido en estos días." error={errorBusqueda || undefined} idError="flag-busqueda-dias-error" testid="flag-busqueda_dias">
+      <input
+        id="flag-busqueda-dias"
+        class="campo-gestion num h-[2.8235em] w-[4.2353em] text-right"
+        inputmode="numeric"
+        autocomplete="off"
+        aria-label="Días para ordenar la búsqueda"
+        value={b.busqueda_dias}
+        oninput={(ev) => {
+          b.busqueda_dias = ev.currentTarget.value
+          errorBusqueda = ''
+        }}
+        aria-invalid={errorBusqueda ? 'true' : undefined}
+        aria-describedby={errorBusqueda ? 'flag-busqueda-dias-error' : undefined}
+        data-clave="busqueda"
+      />
+      días
+    </FilaAjuste>
+  {/if}
+  {#if editables.has('agrupar_escaneos')}
+    <FilaAjuste titulo="Juntar escaneos repetidos" detalle="Si pasás dos veces el mismo producto, suma 2 en la misma línea." ultima={!editables.has('busqueda')} testid="flag-agrupar_escaneos">
+      <Interruptor bind:checked={b.agrupar_escaneos} etiqueta="Juntar escaneos repetidos" />
+    </FilaAjuste>
+  {/if}
+  {#if editables.has('busqueda')}
+    <FilaAjuste titulo="Encontrar aunque esté mal escrito" detalle="Por ejemplo, «yerva» encuentra «Yerba»." ultima testid="flag-busqueda">
+      <Interruptor bind:checked={b.busqueda_tolerante} etiqueta="Encontrar aunque esté mal escrito" />
+    </FilaAjuste>
+  {/if}
 </section>

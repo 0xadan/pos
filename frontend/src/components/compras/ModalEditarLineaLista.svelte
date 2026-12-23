@@ -72,10 +72,10 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<MarcoModal titulo="Editar línea" onCerrar={alCerrar} tamano="h-[36.25em] max-w-[47.5em]" ariaCerrar="Volver a la lista" testid="modal-editar-linea-lista">
+<MarcoModal titulo="Editar línea" onCerrar={alCerrar} tamano="h-[36.25em] max-w-[47.5em]" ariaCerrar="Volver a la lista" testid="modal-editar-linea-lista" alinearPie="libre">
   <form class="contents" onsubmit={listo} id="form-editar-linea-lista">
     <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <span class="text-[0.9375em] text-tinta-2">Leído</span>
+      <span class="text-[0.9375em] text-tinta-2">En la lista</span>
       <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="editar-leido">{descripcion}</span>
       {#if textosLeidos.length > 0}
         <span class="text-[0.9375em] whitespace-nowrap text-tinta-2 tabular-nums" data-testid="editar-textos">{textosLeidos.join(' · ')}</span>
@@ -115,6 +115,8 @@
   </form>
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" data-testid="editar-cancelar" onclick={alCerrar}>Cancelar</button>
+    <span class="flex-1"></span>
     <button type="submit" form="form-editar-linea-lista" class="boton-primario" data-testid="editar-listo">Listo</button>
   {/snippet}
 </MarcoModal>

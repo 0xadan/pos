@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
@@ -37,6 +38,9 @@ type productoEntrada struct {
 	// Grupo de precio (RF-93): grupo_precio_id solo en el alta; confirmar_grupo solo en la modificación.
 	GrupoPrecioID  *int64 `json:"grupo_precio_id"`
 	ConfirmarGrupo bool   `json:"confirmar_grupo"`
+	// Costo sin impuestos y los impuestos que se le suman (RF-92): opcionales; sin ellos se guardan en NULL.
+	CostoNetoCentavos *int64  `json:"costo_neto_centavos"`
+	CostoImpuestosIDs []int64 `json:"costo_impuestos_ids"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -101,6 +105,8 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		UnidadContenido:     e.UnidadContenido.Valor,
 		ContenidoEnPedido:   e.ContenidoMilesimas.Presente || e.UnidadContenido.Presente,
 		ConfirmarGrupo:      e.ConfirmarGrupo,
+		CostoNetoCentavos:   convertir[dinero.Centavos](e.CostoNetoCentavos),
+		CostoImpuestosIDs:   e.CostoImpuestosIDs,
 	}
 }
 
@@ -132,6 +138,9 @@ type productoSalida struct {
 	NotaVencimiento       *string `json:"nota_vencimiento"`
 	ContenidoMilesimas    *int64  `json:"contenido_milesimas"`
 	UnidadContenido       *string `json:"unidad_contenido"`
+	// Costo sin impuestos y los impuestos que se le suman (RF-92); null y [] si el costo es el final.
+	CostoNetoCentavos *int64  `json:"costo_neto_centavos"`
+	CostoImpuestosIDs []int64 `json:"costo_impuestos_ids"`
 	// GrupoPrecio es el grupo de precio del producto (RF-93); null = sin grupo. Sin claves de costo: lo ve el Cajero.
 	GrupoPrecio *grupoProductoSalida `json:"grupo_precio"`
 }
@@ -153,7 +162,13 @@ func salidaProducto(p dominio.Producto) productoSalida {
 	if g := p.GrupoPrecio; g != nil {
 		grupo = &grupoProductoSalida{ID: g.ID, Nombre: g.Nombre, CantidadProductos: g.CantidadProductos}
 	}
+	ids := p.CostoImpuestosIDs
+	if ids == nil {
+		ids = []int64{}
+	}
 	return productoSalida{
+		CostoNetoCentavos:     plano(p.CostoNetoCentavos),
+		CostoImpuestosIDs:     ids,
 		GrupoPrecio:           grupo,
 		ControlaStock:         p.ControlaStock,
 		ControlaStockEfectivo: p.ControlaStockEfectivo,
@@ -211,6 +226,14 @@ func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroPro
 	}
 	if f.IncluirBajas, ok = booleano(w, r, "incluir_bajas"); !ok {
 		return f, false
+	}
+	if v := q.Get("precio_desde"); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			invalido(w, "La fecha no es válida.")
+			return f, false
+		}
+		f.PrecioDesde = t
 	}
 	return f, true
 }
@@ -297,7 +320,7 @@ type productoDetalleSalida struct {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids") {
 		return
 	}
 	var (
@@ -323,7 +346,7 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 	}
 	var e productoEntrada
 	// grupo_precio_id no se acepta acá: la pertenencia al grupo va por /api/grupos-precio (da 400).
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids") {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())

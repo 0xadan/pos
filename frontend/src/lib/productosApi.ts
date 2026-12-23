@@ -25,6 +25,9 @@ export interface Producto {
   codigoGenerico: string | null
   plu: number | null
   costoCentavos: number
+  /** Costo antes de impuestos y los impuestos de compra que se le suman (RF-92); null / vacío = el costo ya es el final. */
+  costoNetoCentavos?: number | null
+  costoImpuestosIds?: number[]
   costoReal: boolean
   precioVentaCentavos: number | null
   precioKgCentavos: number | null
@@ -90,6 +93,8 @@ export interface FiltroProductos {
   marca?: string
   proveedorId?: number | null
   incluirBajas?: boolean
+  /** Solo los que cambiaron de precio desde ese momento (ISO). */
+  precioDesde?: string
   /** Filtro por tipo (T-DIS-06: píldora «Pesables»). */
   tipo?: TipoProducto
   /** Página siguiente: el id de la última fila recibida (la lista trae hasta 500 por pedido; en orden de id o, con `buscar`, de coincidencia). */
@@ -256,6 +261,8 @@ function mapearProducto(v: unknown): Producto {
     plu: enteroONulo(o.plu),
     // RN-21: con un Cajero operando el backend saca el costo y el margen; sin la clave, 0 / false / null.
     costoCentavos: o.costo_centavos === undefined ? 0 : entero(o.costo_centavos),
+    costoNetoCentavos: typeof o.costo_neto_centavos === 'number' ? o.costo_neto_centavos : null,
+    costoImpuestosIds: Array.isArray(o.costo_impuestos_ids) ? o.costo_impuestos_ids.filter((x): x is number => typeof x === 'number') : [],
     costoReal: o.costo_real === undefined ? false : booleano(o.costo_real),
     precioVentaCentavos: enteroONulo(o.precio_venta_centavos),
     precioKgCentavos: enteroONulo(o.precio_kg_centavos),
@@ -356,6 +363,7 @@ function cuerpoProducto(d: DatosProducto): Obj {
     codigo_generico: d.codigoGenerico,
     plu: d.plu,
     costo_centavos: d.costoCentavos,
+    ...(d.costoNetoCentavos != null && (d.costoImpuestosIds ?? []).length > 0 ? { costo_neto_centavos: d.costoNetoCentavos, costo_impuestos_ids: d.costoImpuestosIds } : {}),
     precio_venta_centavos: d.precioVentaCentavos,
     precio_kg_centavos: d.precioKgCentavos,
     margen_estimado_pb: d.margenEstimadoPb,
@@ -396,6 +404,7 @@ function paramsProductos(f?: FiltroProductos): string {
   if (marca) p.set('marca', marca)
   if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
   if (f?.incluirBajas) p.set('incluir_bajas', 'true')
+  if (f?.precioDesde) p.set('precio_desde', f.precioDesde)
   if (f?.tipo) p.set('tipo', f.tipo)
   if (f?.desdeId != null) p.set('desde_id', String(f.desdeId))
   return p.toString()

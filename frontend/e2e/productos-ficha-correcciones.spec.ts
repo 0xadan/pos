@@ -1,0 +1,93 @@
+// Correcciones de la ficha de Productos (auditoría 2026-12-20): «+ Nuevo producto» después de crear abre una ficha en
+// blanco (no la del recién creado), Enter en «Agregar código» no manda el formulario del producto, producto y grupo
+// inexistentes muestran su aviso con «Volver a la lista» y «Dar de baja» pide confirmar. Sin pruebas de teclado de la caja.
+import { expect, test, type Page } from '@playwright/test'
+import { abrirEmparejada, asegurarProducto } from './ayudas'
+
+const S = `${Date.now() % 100000}`
+const NOMBRE = `Ficha Corr ${S}`
+
+async function irAProductos(page: Page): Promise<void> {
+  await page.goto('/#/productos')
+  await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
+}
+
+test('«+ Nuevo producto» después de crear deja la ficha en blanco y lo creado no se pisa', async ({ page }) => {
+  await abrirEmparejada(page)
+  await irAProductos(page)
+  await page.getByRole('link', { name: '+ Nuevo producto' }).click()
+  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 2 })).toBeVisible()
+  await page.getByLabel('Nombre', { exact: true }).fill(NOMBRE)
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
+  await page.getByLabel('Precio de venta', { exact: true }).fill('800')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
+  await expect(page.getByTestId('ficha-panel').getByRole('heading', { name: NOMBRE, level: 2 })).toBeVisible()
+
+  await page.getByRole('link', { name: '+ Nuevo producto' }).click()
+  await expect(page).toHaveURL(/#\/productos\/nuevo$/)
+  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 2 })).toBeVisible()
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Precio de venta', { exact: true })).toHaveValue('')
+})
+
+test('producto inexistente por enlace: «No encontramos ese producto.» y «Volver a la lista», sin formulario', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos/999999999')
+  await expect(page.getByText('No encontramos ese producto.')).toBeVisible()
+  await expect(page.getByTestId('producto-error-carga').getByRole('button', { name: 'Volver a la lista' })).toBeVisible()
+  await expect(page.getByTestId('ficha-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Volver a la lista' }).click()
+  await expect(page).toHaveURL(/#\/productos$/)
+})
+
+test('grupo inexistente por enlace: aviso con «Volver a la lista» y sin Guardar', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos/grupos/999999999')
+  await expect(page.getByTestId('grupo-error-carga')).toBeVisible()
+  await expect(page.getByTestId('ficha-grupo-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Volver a la lista' }).click()
+  await expect(page).toHaveURL(/#\/productos\/grupos$/)
+})
+
+test('Enter en «Agregar código» agrega el código sin guardar el formulario; Esc cierra solo esos campos', async ({ page }) => {
+  await abrirEmparejada(page)
+  const id = await asegurarProducto(page, { nombre: `Codigo Enter ${S}`, precioCentavos: 100_000 })
+  await page.goto(`/#/productos/${id}`)
+  const panel = page.getByTestId('ficha-panel')
+  await expect(panel.getByRole('heading', { name: `Codigo Enter ${S}`, level: 2 })).toBeVisible()
+  await panel.getByRole('button', { name: 'Agregar otro código' }).click()
+  const campo = panel.getByLabel('Agregar código')
+  await campo.fill(`77988${S}`.padEnd(13, '0'))
+  await campo.press('Enter')
+  await expect(panel.getByTestId('codigo-chip').filter({ hasText: `77988${S}` })).toBeVisible()
+  await expect(page.getByText('Cambios guardados.')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Agregar otro código' }).click()
+  await panel.getByLabel('Agregar código').press('Escape')
+  await expect(panel.getByTestId('codigo-formulario')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+})
+
+test('«Dar de baja» pide confirmar (foco en Cancelar) y solo cambia el estado, sin pisar lo escrito', async ({ page }) => {
+  await abrirEmparejada(page)
+  const id = await asegurarProducto(page, { nombre: `Baja Conf ${S}`, precioCentavos: 100_000 })
+  await page.goto(`/#/productos/${id}`)
+  const panel = page.getByTestId('ficha-panel')
+  await expect(panel.getByRole('heading', { name: `Baja Conf ${S}`, level: 2 })).toBeVisible()
+  await panel.getByLabel('Marca', { exact: true }).fill('Escrita sin guardar')
+  await page.getByTestId('ficha-mas').click()
+  await page.getByRole('menuitem', { name: 'Dar de baja' }).click()
+  const modal = page.getByTestId('modal-baja-producto')
+  await expect(modal).toBeVisible()
+  await expect(page.getByTestId('baja-cancelar')).toBeFocused()
+  await page.getByTestId('baja-cancelar').click()
+  await expect(modal).toHaveCount(0)
+  expect(((await (await page.request.get(`/api/productos/${id}`)).json()) as { activo: boolean }).activo).toBe(true)
+
+  await page.getByTestId('ficha-mas').click()
+  await page.getByRole('menuitem', { name: 'Dar de baja' }).click()
+  await page.getByTestId('baja-confirmar').click()
+  await expect(modal).toHaveCount(0)
+  await expect(panel.getByLabel('Marca', { exact: true })).toHaveValue('Escrita sin guardar')
+  expect(((await (await page.request.get(`/api/productos/${id}`)).json()) as { activo: boolean }).activo).toBe(false)
+})

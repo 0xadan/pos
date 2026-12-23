@@ -116,19 +116,19 @@ describe('textoPeso', () => {
 
 describe('comparación (CP-17)', () => {
   it('la diferencia sale de los puntos básicos, con un solo proveedor o sin dato es «—»', () => {
-    expect(textoDiferenciaPb(1000, 3)).toBe('10%')
-    expect(textoDiferenciaPb(500, 2)).toBe('5%')
-    expect(textoDiferenciaPb(1234, 2)).toBe('12,34%')
-    expect(textoDiferenciaPb(1250, 2)).toBe('12,5%')
-    expect(textoDiferenciaPb(0, 2)).toBe('0%')
+    expect(textoDiferenciaPb(1000, 3)).toBe('10 %')
+    expect(textoDiferenciaPb(500, 2)).toBe('5 %')
+    expect(textoDiferenciaPb(1234, 2)).toBe('12,3 %')
+    expect(textoDiferenciaPb(1250, 2)).toBe('12,5 %')
+    expect(textoDiferenciaPb(0, 2)).toBe('0 %')
     expect(textoDiferenciaPb(null, 2)).toBe('—')
     expect(textoDiferenciaPb(1000, 1)).toBe('—')
     expect(textoDiferenciaPb(1000, 0)).toBe('—')
   })
 
   it('el % no pasa por float: un valor grande y uno con resto no se corrompen', () => {
-    expect(textoDiferenciaPb(10_000_001, 2)).toBe('100000,01%')
-    expect(textoDiferenciaPb(7, 2)).toBe('0,07%')
+    expect(textoDiferenciaPb(10_000_001, 2)).toBe('100.000 %')
+    expect(textoDiferenciaPb(7, 2)).toBe('0,1 %')
   })
 
   it('la diferencia en pesos solo si hay dato', () => {

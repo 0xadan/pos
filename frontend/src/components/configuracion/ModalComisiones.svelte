@@ -4,6 +4,7 @@
   // a la izquierda «Vigentes | Historial», a la derecha la tarjeta «Nueva comisión». El porcentaje se convierte
   // a puntos básicos sobre el texto (lib/comisiones, sin float). Guardar pide el PIN del Dueño en el mismo POST
   // (el backend valida y audita). Una ráfaga del lector nunca llega al POST: la deshace lectorDom y suena el error.
+  import Candado from './Candado.svelte'
   import { onMount, tick, untrack } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import {
@@ -349,6 +350,6 @@
     </div>
   </form>
   {#snippet pie()}
-    <button type="submit" form="form-comisiones" class={BOTON_PIE} disabled={!puedeGuardar} data-testid="comisiones-guardar">Guardar comisión · PIN</button>
+    <button type="submit" form="form-comisiones" class={BOTON_PIE} disabled={!puedeGuardar} data-testid="comisiones-guardar" aria-label="Guardar comisión · PIN"><Candado />Guardar comisión</button>
   {/snippet}
 </MarcoModal>

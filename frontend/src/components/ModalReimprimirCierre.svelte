@@ -5,6 +5,7 @@
   // abierto, Esc lo cierra a él primero y Enter no reimprime. Anda sin turno abierto. Modo MODAL (el lector se
   // ignora). Plan T-PC1-18, tanda 3. T-DIS-04 (relevamiento §20.2): marco tipo
   // Espera (780 de ancho, sin pie) con filas de 80 px y «Reimprimir» por fila.
+  import ErrorCarga from './caja/ErrorCarga.svelte'
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -44,6 +45,8 @@
   let cargando = $state(true)
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  /** La lista no se pudo traer: se dice y se ofrece reintentar, no se muestra como vacía. */
+  let fallaCarga = $state(false)
   /** Turno cuyo resumen está abierto encima, o null. */
   let resumenDe = $state<number | null>(null)
 
@@ -55,12 +58,14 @@
   async function cargar(): Promise<void> {
     cargando = true
     error = null
+    fallaCarga = false
     try {
       cierres = await caja.listarCierres()
       seleccion = 0
     } catch (e) {
       audio.error()
       error = mensajeError(e)
+      fallaCarga = true
     } finally {
       cargando = false
     }
@@ -126,11 +131,13 @@
   {onCerrar}
   cerrarDeshabilitado={enviando}
 >
-  {#if error}
+  {#if error && !(fallaCarga && cierres.length === 0)}
     <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
   {/if}
   {#if cargando}
     <p class="py-[1.5em] text-center text-tinta-2">Cargando cierres…</p>
+  {:else if fallaCarga && cierres.length === 0}
+    <ErrorCarga mensaje={error ?? MENSAJE_GENERICO} testid="cierres-error-carga" onReintentar={() => void cargar()} />
   {:else if cierres.length === 0}
     <p class="flex flex-1 items-center justify-center rounded-[0.75em] bg-fondo text-[1.125em] text-tinta-2">Todavía no hay cierres.</p>
   {:else}
@@ -150,7 +157,7 @@
           onkeydown={() => {}}
         >
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[1.125em] font-bold tabular-nums">Cierre Z Nº {c.turnoId} · {fechaHora.format(new Date(c.cierre))}</p>
+            <p class="truncate text-[1.125em] font-bold tabular-nums">Cierre Nº {c.turnoId} · {fechaHora.format(new Date(c.cierre))}</p>
             <p class="flex items-center gap-[0.5em] text-[0.875em] tabular-nums text-tinta-2">
               <span>Abrió {fechaHora.format(new Date(c.apertura))}</span>
               <span>·</span>

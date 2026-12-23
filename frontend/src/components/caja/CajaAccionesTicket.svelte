@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Barra de acciones del ticket (T-DIS-02, tanda 2; T-DIS-05: solo texto, sin íconos): Cliente, Factura, En espera y Más. Seña, Envase,
+  // Barra de acciones del ticket (T-DIS-02, tanda 2; T-DIS-05: solo texto, sin íconos): Cliente, En espera y Más (la factura en efectivo va en «Más»). Seña, Envase,
   // Devolver seña/envase, Recargo, Descuento y Cancelar ticket viven en «Más». Ningún control toma el
   // foco (RN-15): el lector sigue escribiendo en Código. Los atajos se ven con Alt o «Teclas». Solo
   // presentación: cada botón llama a lo mismo que su atajo.
@@ -62,11 +62,11 @@
     {
       titulo: '',
       items: [
-        { id: 'recargo', texto: 'Recargo', tecla: 'E', deshabilitado: enviando, onElegir: () => onAjuste('RECARGO') },
-        { id: 'descuento', texto: 'Descuento', nota: 'pide PIN', tecla: 'D', deshabilitado: enviando, onElegir: () => onAjuste('DESCUENTO') },
-        { id: 'sena', texto: 'Seña', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_sena') },
-        { id: 'envase', texto: 'Envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_envase') },
-        { id: 'devolver-sena-envase', texto: 'Devolver seña/envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('devolver') },
+        // Lienzo 00f4: una sola entrada para descuento y recargo (el modal tiene las dos solapas) y otra para seña y envase.
+        { id: 'ajuste', texto: 'Descuento o recargo', tecla: 'E', deshabilitado: enviando, onElegir: () => onAjuste('RECARGO') },
+        // Lienzo 64be: «Factura» salió de la barra; en efectivo se pide con la tecla C o desde acá.
+        { id: 'factura-efectivo', texto: 'Factura en efectivo', tecla: teclaFactura, deshabilitado: venta === null || enviando, onElegir: onAlternarFactura },
+        { id: 'sena-envase', texto: 'Seña o envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_sena') },
         { id: 'cancelar-ticket', texto: 'Cancelar ticket', tecla: 'F11', peligro: true, deshabilitado: enviando, onElegir: onCancelarTicket },
       ],
     },
@@ -74,13 +74,12 @@
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
   const clase =
-    'flex h-full min-h-[44px] w-full min-w-0 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
+    'flex h-full min-h-[44px] w-full min-w-0 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.5em] text-[0.9375em] whitespace-nowrap font-semibold disabled:cursor-not-allowed disabled:opacity-50'
   const claseNeutra = 'border-borde bg-superficie text-tinta hover:bg-superficie-2'
-  const facturaActiva = $derived(venta?.facturarManual === true)
 </script>
 
-<!-- Lienzo Main: 4 columnas iguales (relevamiento completo, M1). -->
-<div class="mt-[0.65em] grid h-[3.5em] shrink-0 grid-cols-4 gap-[0.5em]" data-testid="barra-acciones">
+<!-- Lienzo Main: 3 columnas iguales (lienzo 64be) (relevamiento completo, M1). -->
+<div class="mt-[0.65em] grid h-[3.5em] shrink-0 grid-cols-3 gap-[0.5em]" data-testid="barra-acciones">
   <button
     type="button"
     data-testid={venta?.cliente ? 'boton-cliente' : 'boton-asignar-cliente'}
@@ -92,20 +91,6 @@
   >
     <span>Cliente</span>
     <kbd>{teclaCliente}</kbd>
-  </button>
-
-  <button
-    type="button"
-    data-testid="boton-factura"
-    tabindex="-1"
-    aria-pressed={facturaActiva}
-    class="{clase} {facturaActiva ? 'border-factura bg-factura text-white hover:brightness-110' : claseNeutra}"
-    disabled={venta === null || enviando}
-    onmousedown={sinFoco}
-    onclick={onAlternarFactura}
-  >
-    <span>Factura</span>
-    <kbd>{teclaFactura}</kbd>
   </button>
 
   <button

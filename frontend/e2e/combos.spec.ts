@@ -217,7 +217,7 @@ test('combos: HU-11 CP-61 de las ventas al borrador, sin tocar la caja, y «Guar
     await expect(page).toHaveURL(/#\/ofertas\/combos$/)
     const fila = filaDe(page, t)
     await expect(fila).toBeVisible()
-    await expect(page.getByTestId('tabla-combos')).toContainText('Tickets · 90 días')
+    await expect(page.getByTestId('tabla-combos')).toContainText(/Se llevan juntos.*Aguanta hasta.*Sugerido/) // lienzo 64be: cabeceras nuevas
 
     // Valores exactos calculados a mano (ver arriba) y los mismos que muestra la pantalla.
     const s = await sugerenciaAPI(page, t)

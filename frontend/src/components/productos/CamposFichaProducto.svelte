@@ -284,12 +284,9 @@
     </div>
 
     {#if !alta}
-      <div class="grid grid-cols-[20.125em_minmax(0,1fr)] gap-x-[0.875em]">
-        {@render campoTipo()}
-        {#if id !== null}
-          <CodigosProducto bind:this={codigos} productoId={id} {productosApi} {soloLectura} />
-        {/if}
-      </div>
+      {#if id !== null}
+        <CodigosProducto bind:this={codigos} productoId={id} {productosApi} {soloLectura} tipo={campoTipo} />
+      {/if}
     {/if}
   </fieldset>
 

@@ -11,7 +11,7 @@
 >
   <div class="mb-[0.75em] flex items-baseline justify-between gap-4 leading-[normal]">
     <span class="font-extrabold">Teclas de la caja</span>
-    <span class="text-[0.8125em] text-marca-suave">Las amarillas son las de cada botón · soltá Alt para cerrar · H: ayuda completa</span>
+    <span class="text-[0.8125em] text-marca-suave">Las amarillas son las de cada botón · soltá Alt para cerrar · <span class="underline">H: ayuda completa</span></span>
   </div>
   <ul class="grid grid-cols-3 gap-x-[1.25em] gap-y-[0.45em] text-[0.875em] leading-[normal]">
     {#each filas as fila (fila.tecla + fila.accion)}

@@ -72,7 +72,7 @@ describe('TablaAuditoria', () => {
   const base = { hayMas: false, onVerMas: noop }
   it('cabecera, filas y «Detalle» cerrado (aria-expanded=false)', () => {
     const h = render(TablaAuditoria, { props: { ...base, filas: [fila(1, { motivo: 'x' }), fila(2, {}, { autorizo: '—', accion: 'Retiro' })] } }).body
-    expect(texto(h)).toContain('Fecha Acción Usuario Autorizó Dispositivo')
+    expect(texto(h)).toContain('Fecha Acción Usuario Autorizó Dónde')
     expect(texto(h)).toContain('16/12 10:05 Devolución Ana Dueño Caja PC Detalle')
     expect(texto(h)).toContain('Retiro Ana — Caja PC Detalle')
     expect(h.match(/aria-expanded="false"/g)).toHaveLength(2)
@@ -106,9 +106,14 @@ describe('TablaAuditoria', () => {
   })
   it('vacía: cabecera y «No hay acciones en ese período.»', () => {
     const h = render(TablaAuditoria, { props: { ...base, filas: [] } }).body
-    expect(texto(h)).toContain('Fecha Acción Usuario Autorizó Dispositivo')
+    expect(texto(h)).toContain('Fecha Acción Usuario Autorizó Dónde')
     expect(texto(h)).toContain('No hay acciones en ese período.')
     expect(h).toContain('aria-live="polite"')
+  })
+  it('vacía con un filtro elegido: «Ninguna acción coincide», no «No hay acciones»', () => {
+    const h = render(TablaAuditoria, { props: { ...base, filas: [], conFiltro: true } }).body
+    expect(texto(h)).toContain('Ninguna acción coincide con el filtro.')
+    expect(texto(h)).not.toContain('No hay acciones en ese período.')
   })
   it('«Ver más» solo si hay otra página; con error de «Ver más» lo avisa sin borrar filas', () => {
     expect(render(TablaAuditoria, { props: { ...base, filas: [fila(1)] } }).body).not.toContain('Ver más')

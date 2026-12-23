@@ -351,7 +351,7 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
 
   await pausaHumana(page)
   await page.keyboard.press('x')
-  const modalX = page.getByRole('dialog', { name: 'Cierre X' })
+  const modalX = page.getByRole('dialog', { name: 'Cómo va el turno' })
   await expect(modalX.getByTestId('resumen-cierre')).toContainText('Devoluciones en efectivo')
   await expect(modalX.getByTestId('resumen-cierre')).not.toContainText('Devoluciones en efectivo$0')
   await page.keyboard.press('Escape')
@@ -495,7 +495,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await modalDevSena.getByRole('radio', { name: 'Envase' }).click()
   await modalDevSena.getByLabel(LABEL_IMPORTE).fill('1000')
   await modalDevSena.getByLabel('Motivo').fill('Devolvió envases')
-  await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000 · PIN')
+  await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000')
   await page.keyboard.press('Enter')
   const vPin = ventanaPin(page)
   await expect(vPin.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_ENVASE)

@@ -17,6 +17,7 @@
     type CamposLineaLista,
   } from '../../lib/lista'
   import type { ClienteListas } from '../../lib/listasApi'
+  import { hayTrabajoEnLista } from '../../lib/comprasVista'
   import { MAX_LISTA_BYTES, claseErrorLeerLista, textoActual, textoPeso, validarArchivoLista, MENSAJE_LISTA_PESADA } from '../../lib/listaVista'
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import type { FichaProveedor } from '../../lib/proveedores'
@@ -36,6 +37,7 @@
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ModalEditarLineaLista from './ModalEditarLineaLista.svelte'
   import ModalElegirProducto from './ModalElegirProducto.svelte'
   import ModalGuardarLista from './ModalGuardarLista.svelte'
@@ -136,7 +138,16 @@
     return null
   }
 
+  let confirmandoOtra = $state(false)
+
+  /** La lectura del día ya se gastó: si hay trabajo a mano se pregunta antes de tirarla. */
+  function pedirSubirOtra(): void {
+    if (hayTrabajoEnLista(b.estado)) confirmandoOtra = true
+    else subirOtra()
+  }
+
   function subirOtra(): void {
+    confirmandoOtra = false
     const proveedor = b.proveedorId
     editando = null
     eligiendo = null
@@ -160,13 +171,11 @@
   }
 </script>
 
-<CabeceraGestion
-  titulo={b.estado !== null ? 'Revisar lista' : 'Subir lista'}
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Listas de corredores', href: hrefGestion('compras', 'listas') }]}
->
+<CabeceraGestion titulo={b.estado !== null ? 'Revisar lista' : 'Subir lista'}>
   {#snippet acciones()}
+    <a class="boton-gestion" href={hrefGestion('compras', 'listas')} data-testid="cancelar-lista">Cancelar</a>
     {#if b.estado !== null}
-      <button type="button" class="boton-gestion" data-testid="subir-otra" disabled={b.guardando} onclick={subirOtra}>Subir otra</button>
+      <button type="button" class="boton-gestion" data-testid="subir-otra" disabled={b.guardando} onclick={pedirSubirOtra}>Subir otra</button>
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
@@ -175,9 +184,6 @@
         onclick={abrirGuardar}>Guardar lista</button
       >
     {:else}
-      {#if !b.leyendo}
-        <a class="boton-gestion" href={hrefGestion('compras', 'listas')}>Volver a las listas</a>
-      {/if}
       <button
         type="button"
         class="boton-gestion-primario bg-marca disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
@@ -314,6 +320,18 @@
       eligiendo = null
     }}
     alCerrar={() => (eligiendo = null)}
+  />
+{/if}
+
+{#if confirmandoOtra}
+  <ModalConfirmarSimple
+    titulo="¿Subir otra lista?"
+    texto="Se pierde lo que corregiste en esta."
+    detalle="La lectura de hoy ya se usó: para leer otra hay que volver a subir el archivo."
+    verbo="Subir otra"
+    testid="modal-subir-otra"
+    alCerrar={() => (confirmandoOtra = false)}
+    alConfirmar={subirOtra}
   />
 {/if}
 

@@ -5,6 +5,9 @@ import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
 import {
   celdaTramo,
+  chipCliente,
+  paraHacerHoy,
+  subCliente,
   clienteIdDeRuta,
   columnasMovimiento,
   fechaHoraCorta,
@@ -257,5 +260,23 @@ describe('plazo de pago (RF-86)', () => {
     expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 }), cliente({ plazoDias: null, plazoEfectivoDias: 30 })])).toBe(30)
     expect(plazoGeneral([cliente({ plazoDias: 45, plazoEfectivoDias: 45 })])).toBeNull()
     expect(plazoGeneral([])).toBeNull()
+  })
+})
+
+describe('lista con panel (lienzo 00f4)', () => {
+  const base = { id: 1, nombre: 'Rosa Gómez', telefono: '11 5555-8811', docNro: null, limiteCentavos: 2_000_000, saldoCentavos: 2_140_000, estadoDeuda: 'limite_superado', activo: true, antiguedad: null } as unknown as Cliente
+  it('detalle y chip de la fila', () => {
+    expect(subCliente(base, false)).toEqual({ texto: '! Pasó el límite de $20.000', aviso: true })
+    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, false).texto).toBe('11 5555-8811')
+    expect(subCliente({ ...base, estadoDeuda: 'dentro_limite' }, true).texto).toBe('Nada vencido')
+    expect(chipCliente(base)).toEqual({ texto: 'Debe $21.400', debe: true })
+    expect(chipCliente({ saldoCentavos: 0 }).texto).toBe('✓ Al día')
+  })
+  it('«Para hacer hoy» pone primero a los que pasaron el límite', () => {
+    const otro = { ...base, id: 2, nombre: 'María', estadoDeuda: 'dentro_limite', saldoCentavos: 1_250_000 } as Cliente
+    const h = paraHacerHoy([otro, base])
+    expect(h.map((x) => x.clienteId)).toEqual([1, 2])
+    expect(h[1].texto).toBe('María debe $12.500 (nada vencido)')
+    expect(h[1].boton).toBe('cuenta')
   })
 })

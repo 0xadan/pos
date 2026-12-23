@@ -3,7 +3,7 @@
 // «Crear producto ahora» de la caja, un EAN encontrado completa nombre y marca
 // y deja el foco en costo (caja) o en el precio de venta (#/productos, T-DIS-21); «sin conexión» deja los campos vacíos y se guarda
 // igual. Aumento +10% a Bebidas con vista previa, historial y cola. Alt+E en
-// la caja lleva a «Etiquetas y carteles» (T-DIS-18: el modal pasó a la pantalla; sus flujos están en
+// la caja lleva a «Etiquetas» (T-DIS-18: el modal pasó a la pantalla; sus flujos están en
 // etiquetas-y-carteles.spec.ts); con el cobro abierto no navega. Enlace a
 // #/productos en la barra de la caja.
 // RF-12, RF-13, RF-15, RN-15, CP-13, CP-38, @PC-1 HU-06.
@@ -126,7 +126,7 @@ async function irAProductos(page: Page): Promise<void> {
 /** Lista → «+ Nuevo producto» (T-DIS-06: página #/productos/nuevo): el campo de código queda con foco. */
 async function nuevoProducto(page: Page): Promise<void> {
   await page.getByRole('link', { name: '+ Nuevo producto' }).click()
-  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 2 })).toBeVisible()
   await expect(page.getByLabel('Código de barras')).toBeFocused()
 }
 
@@ -234,6 +234,8 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   // T-DIS-22 (RF-12, ADR 0080): cada dato completado dice su fuente y la foto sugerida no se usa sola.
   await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveText('Marca · Datos de prueba')
+  // Lienzo 00f4: la foto sugerida se ve en la ventana de la foto, que abre la miniatura «Sugerida» de la cabecera.
+  await page.getByTestId('foto-abrir').click()
   const sugerida = page.getByTestId('foto-sugerida')
   await expect(sugerida).toBeVisible()
   await expect(page.getByTestId('foto-vacia')).toBeVisible()
@@ -243,6 +245,7 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(sugerida).toHaveCount(0)
   await expect(page.getByTestId('foto-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
   await expect(page.getByTestId('foto-atribucion')).toContainText('Datos de prueba')
+  await page.getByTestId('modal-foto-producto').getByRole('button', { name: 'Cerrar', exact: true }).click()
   // Editar la marca saca su indicador; el del nombre sigue.
   await page.getByLabel('Marca', { exact: true }).fill('Otra marca')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveCount(0)
@@ -309,14 +312,16 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   expect(await precioAPI(page, idGaseosa)).toBe(125_000)
 
   await irAProductos(page)
-  await page.getByRole('link', { name: 'Aumento masivo' }).click()
+  await page.getByTestId('productos-mas').click()
+  await page.getByRole('menuitem', { name: /Aumento masivo/ }).click()
   await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
   await page.locator('#aum-categoria').selectOption({ label: 'Bebidas' })
   await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje (%)' }).click()
   await page.getByLabel('Aumento (%)').fill('10')
   await page.getByRole('button', { name: 'Ver vista previa' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Vista previa: 2 productos' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Así quedan' })).toBeVisible()
+  await expect(page.getByTestId('barra-aumento')).toContainText('2 productos cambian de precio')
   const filaAgua = page.getByRole('row').filter({ hasText: AGUA.nombre })
   await expect(filaAgua).toContainText('$1.000')
   await expect(filaAgua).toContainText('$1.100')
@@ -326,24 +331,26 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   await expect(page.getByRole('row').filter({ hasText: SODA.nombre })).toHaveCount(0)
 
   // T-DIS-06: la confirmación es un modal (antes, confirm() del navegador).
-  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Aplicar aumento' }).click()
+  await page.getByTestId('aumento-aplicar').click()
   await page.getByRole('dialog', { name: 'Aplicar aumento' }).getByRole('button', { name: 'Aplicar aumento' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Listo: 2 precios actualizados.' })).toBeVisible()
   expect(await precioAPI(page, idAgua)).toBe(110_000)
   expect(await precioAPI(page, idGaseosa)).toBe(137_500)
 
   // Historial del Agua: origen «Aumento», $1.000 → $1.100.
-  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()
+  await page.goto('/#/productos')
   await page.getByLabel('Buscar productos').fill(AGUA.nombre)
   const filaLista = page.getByTestId('producto-fila').filter({ hasText: AGUA.nombre })
   await expect(filaLista).toContainText('$1.100')
   await filaLista.click()
+  await page.getByTestId('abrir-historial').click()
   const filaHist = page.getByTestId('historial-fila').filter({ hasText: 'Aumento' })
   await expect(filaHist).toHaveCount(1)
   await expect(filaHist).toContainText('$1.000 → $1.100')
+  await page.keyboard.press('Escape')
 
   // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.
-  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()
+  await page.getByTestId('productos-mas').click()
   await page.getByTestId('boton-etiquetas').click()
   await expect(page).toHaveURL(/#\/etiquetas$/)
   const lista = page.getByTestId('etiquetas-lista')
@@ -379,12 +386,13 @@ test('caja: con el cobro abierto Alt+E no navega a las etiquetas', async ({ page
   await limpiarTicketSiExiste(page)
 })
 
-// RF-13 (plan T-PC1-20, Frontend; T-DIS-15): el botón «Gestión» de la caja entra directo (por defecto a #/productos).
-test('caja: el botón Gestión lleva a #/productos y se vuelve a la caja', async ({ page }) => {
+// RF-13 (plan T-PC1-20, Frontend; T-DIS-15): el botón «Gestión» de la caja entra directo. Lienzo 64be: el Dueño, sin última
+// pantalla guardada, entra por «Hoy» (#/hoy); el Cajero sigue entrando por Productos.
+test('caja: el botón Gestión lleva a #/hoy y se vuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
   await page.getByRole('button', { name: 'Gestión' }).click()
-  await expect(page).toHaveURL(/#\/productos$/)
-  await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'Volver a la caja' }).click()
+  await expect(page).toHaveURL(/#\/hoy$/)
+  await expect(page.getByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Ir a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
 })

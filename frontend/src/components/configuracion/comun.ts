@@ -10,7 +10,15 @@ export const GUARDADO = 'Guardado.'
 export const SIN_CAMBIOS = 'No hay cambios para guardar.'
 
 /** Pide el PIN y ejecuta; false si se canceló. `motivo`: para qué es (por defecto «Para guardar» / «los cambios»). */
-export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: MotivoPin) => Promise<boolean>
+/** Pregunta previa de una acción que no se deshace: con el Dueño ya verificado no aparece la ventana del PIN. */
+export interface ConfirmarAccion {
+  titulo: string
+  texto: string
+  boton: string
+  peligro?: boolean
+}
+
+export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: MotivoPin, confirmar?: ConfirmarAccion) => Promise<boolean>
 
 /** Guarda las claves cambiadas de una sección; devuelve el mensaje ('' si se canceló). */
 export type GuardarSeccion = (nombre: NombreSeccion, cambios: Record<string, unknown>) => Promise<string>
@@ -47,3 +55,8 @@ export const CLASE_BOTON = 'boton-gestion-primario'
 /** Botón chico de fila o tarjeta: 44, blanco con borde, 14/600. */
 export const CLASE_BOTON_SUAVE = 'boton-fila'
 export const AVISO_REINICIO = 'Se aplica al reiniciar el programa.'
+
+/** Confirmación de «Quitar Mercado Pago» (lista de cuentas y ventana de conexión). */
+export function confirmarQuitarMP(nombre: string): ConfirmarAccion {
+  return { titulo: `¿Quitar Mercado Pago de ${nombre}?`, texto: 'La cuenta deja de cobrar con QR, Point y transferencias automáticas. Para volver a usarla hay que conectarla de nuevo.', boton: 'Quitar Mercado Pago', peligro: true }
+}

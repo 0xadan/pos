@@ -410,9 +410,9 @@ const PANTALLAS: Array<[string, string, string, string]> = [
   ['66', '#/configuracion/asistente-e-ia', 'config-asistente-e-ia', 'Configuración › Asistente e IA con la casilla del asistente y la clave'],
   ['67', '#/conciliacion', 'conciliacion', 'Conciliación con la ayuda detrás del «?»'],
   // T-DIS-18 a T-DIS-21 (tercera tanda, propuesta 0061).
-  ['70', '#/etiquetas', 'etiquetas-gondola', 'Etiquetas y carteles › Etiquetas de góndola'],
-  ['71', '#/etiquetas/carteles', 'etiquetas-carteles', 'Etiquetas y carteles › Carteles de oferta'],
-  ['72', '#/etiquetas/modelos', 'etiquetas-modelos', 'Etiquetas y carteles › Mis modelos'],
+  ['70', '#/etiquetas', 'etiquetas-gondola', 'Etiquetas › Etiquetas de góndola'],
+  ['71', '#/ofertas/difundir', 'etiquetas-carteles', 'Ofertas › Difundir ofertas'],
+  ['72', '#/etiquetas/modelos', 'etiquetas-modelos', 'Etiquetas › Mis modelos'],
   ['73', '#/productos/nuevo', 'producto-alta', 'Alta de producto con el precio arriba'],
   ['74', '#/compras/proveedores/nuevo', 'proveedor-alta', 'Proveedor como página (alta)'],
   ['75', '#/informes/control/auditoria', 'informes-control-auditoria', 'Informes › Control › Auditoría'],
@@ -504,6 +504,8 @@ test('76 alta con foto sugerida', async ({ page }) => {
   const codigo = page.getByLabel('Código de barras')
   await codigo.fill('7790000000010')
   await codigo.press('Enter')
+  // Lienzo 00f4: la sugerida se ve en la ventana de la foto, que abre la miniatura «Sugerida» de la cabecera.
+  await page.getByTestId('foto-abrir').click({ timeout: 8_000 })
   await expect(page.getByTestId('foto-sugerida')).toBeVisible({ timeout: 8_000 })
   await page.waitForTimeout(600)
   await foto(page, 'producto-alta-foto-sugerida', 'Alta por código: de dónde vino cada dato y la foto sugerida con «Usar esta foto»')

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // «Etiquetas y carteles» (#/etiquetas, #/etiquetas/carteles, #/etiquetas/modelos; T-DIS-18, propuesta 0061, RF-13,
-  // RF-15, RF-16, RN-15; bocetos 03 a 05). Una sola pantalla con tres pestañas: «Etiquetas de góndola» (la cola de siempre,
-  // para el Dueño y el Cajero), «Carteles de oferta» y «Mis modelos» (solo el Dueño, RN-21). Productos, Ofertas, el
-  // asistente y `Alt+E` de la caja llegan acá con lo que corresponde ya tildado (stores/eleccionEtiquetas). Lector (RN-15):
-  // en «Etiquetas de góndola» el código se suma a la cola; en las otras dos se ignora con sonido de error, igual que con
+  // «Etiquetas» (#/etiquetas, #/etiquetas/carteles y #/etiquetas/modelos; T-DIS-18, propuesta 0061, RF-13, RF-15, RF-16,
+  // RN-15; lienzo 00f4). Tres pestañas: «Etiquetas · N» (la cola de siempre, para el Dueño y el Cajero),
+  // «Carteles · N» (los que faltan imprimir) y «Modelos» (las dos últimas, solo el Dueño, RN-21). Productos, Ofertas y
+  // `Alt+E` de la caja llegan acá con lo que corresponde ya tildado (stores/eleccionEtiquetas). Lector (RN-15): en
+  // «Etiquetas» el código se suma a la cola; en las demás pestañas se ignora con sonido de error, igual que con
   // un diálogo abierto encima.
   import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
@@ -11,6 +11,7 @@
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { hrefPestanaEtiquetas, pestanaEtiquetasPermitida, pestanasEtiquetasPara, textoPestanaConCuenta, type PestanaEtiquetas } from '../lib/etiquetasPantalla'
   import { crearClienteModelosCartel } from '../lib/modelosCartelApi'
+  import { crearClienteModelosFijos } from '../lib/modelosFijosApi'
   import { crearClienteModelosEtiqueta } from '../lib/modelosEtiquetaApi'
   import { crearClienteProductos } from '../lib/productosApi'
   import { tomarOfertasPedidas, tomarProductosPedidos } from '../stores/eleccionEtiquetas.svelte'
@@ -22,8 +23,8 @@
   import { instalarLector } from '../teclado/lectorDom'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import Segmentado from '../components/marco/Segmentado.svelte'
-  import PanelCarteles from '../components/etiquetas/PestanaCarteles.svelte'
   import PanelEtiquetas from '../components/etiquetas/PestanaEtiquetas.svelte'
+  import PanelCarteles from '../components/etiquetas/PestanaCarteles.svelte'
   import PanelModelos from '../components/etiquetas/PestanaModelos.svelte'
 
   const etiquetasApi = crearClienteEtiquetas(api)
@@ -31,6 +32,7 @@
   const productosApi = crearClienteProductos(api)
   const cartelesApi = crearClienteCarteles(api, globalThis.fetch.bind(globalThis))
   const modelosCartelApi = crearClienteModelosCartel(api)
+  const modelosFijosApi = crearClienteModelosFijos(api)
   const audio = crearAudioWeb()
 
   // Lo que pidió otra pantalla se toma una sola vez, al montar (la ficha pide etiquetas; Ofertas y el asistente, carteles).
@@ -39,7 +41,7 @@
 
   let nEtiquetas = $state(0)
   let nCarteles = $state(0)
-  let carteles: { cargarSubidos(): Promise<void> } | undefined = $state()
+  let carteles: { refrescar(): Promise<void> } | undefined = $state()
   let etiquetas: { agregarCodigo(c: string): Promise<void>; cargarModelos(): Promise<void> } | undefined = $state()
 
   const rol = $derived(operador.estado.rol)
@@ -66,10 +68,16 @@
     else void etiquetas.agregarCodigo(codigo)
   }
 
-  // Los modelos se suben y se dan de baja en «Mis modelos»: al volver a «Etiquetas de góndola» la columna se refresca.
+  // Los modelos se suben y se dan de baja en «Modelos»: al volver a «Etiquetas» la columna se refresca.
   $effect(() => {
     if (pestana === 'etiquetas') untrack(() => void etiquetas?.cargarModelos())
-    else if (pestana === 'carteles') untrack(() => void carteles?.cargarSubidos())
+  })
+
+  // Al volver de «Modelos» a «Carteles» se vuelven a leer los modelos de cartel (pudo cambiar cuáles hay o cuál se usa siempre).
+  let anterior: PestanaEtiquetas | null = null
+  $effect(() => {
+    if (pestana === 'carteles' && anterior === 'modelos') untrack(() => void carteles?.refrescar())
+    anterior = pestana
   })
 
   onMount(() => {
@@ -82,9 +90,9 @@
   })
 </script>
 
-<CabeceraGestion titulo="Etiquetas y carteles" />
+<CabeceraGestion titulo="Etiquetas" grande />
 {#if pestanas.length > 1}
-  <div class="w-[45em] max-w-full shrink-0">
+  <div class="w-[44em] max-w-full shrink-0">
     <Segmentado opciones={pestanas} elegido={pestana} etiqueta="Etiquetas, carteles o modelos" testid="pestanas-etiquetas" onElegir={elegir} />
   </div>
 {/if}
@@ -96,6 +104,6 @@
     <PanelCarteles bind:this={carteles} {cartelesApi} modelosApi={modelosCartelApi} {ofertasPedidas} bind:nPendientes={nCarteles} />
   </div>
   {#if pestana === 'modelos'}
-    <PanelModelos {modelosEtiquetaApi} {modelosCartelApi} {cartelesApi} />
+    <PanelModelos {modelosEtiquetaApi} {modelosCartelApi} {modelosFijosApi} {cartelesApi} />
   {/if}
 {/if}

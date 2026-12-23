@@ -263,9 +263,7 @@ const ETIQUETAS_SUMAR: Record<MedioPago, string> = {
 export const etiquetaSumar = (m: MedioPago): string => ETIQUETAS_SUMAR[m]
 export const testidSumar = (m: MedioPago): string => `sumar-medio-${m.toLowerCase()}`
 
+/** Botón principal del cobro (lienzo «Todas las pantallas y flujos»): «Esperar transferencia» o «Cobrar». */
 export function etiquetaPrincipal(medioIntegrado: MedioPago | null): string {
-  if (medioIntegrado === 'QR') return 'Cobrar con QR'
-  if (medioIntegrado === 'TRANSFERENCIA') return 'Esperar transferencia'
-  if (medioIntegrado === 'TARJETA') return 'Cobrar con Point'
-  return 'Confirmar'
+  return medioIntegrado === 'TRANSFERENCIA' ? 'Esperar transferencia' : 'Cobrar'
 }

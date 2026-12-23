@@ -129,7 +129,7 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
       await expect(filas(page)).toHaveCount(Number(valor))
       break
     case 'factura':
-      await expect(page.getByTestId('boton-factura')).toHaveAttribute('aria-pressed', 'true')
+      // Lienzo 64be: el botón «Factura» salió de la barra; la marca del ticket es la señal.
       await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
       break
     case 'recibido':

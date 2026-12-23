@@ -1,7 +1,11 @@
 <script lang="ts">
   // Indicador de conexión con el sistema (hueco 10). T-PC1-08 (a). T-DIS-02 (decisión 4): cuando
   // anda bien no dice nada; avisa solo cuando falla.
+  import { onMount } from 'svelte'
+  import { internet, observarInternet } from '../lib/enLinea.svelte'
   import type { EstadoConexion } from '../lib/ws'
+
+  onMount(() => observarInternet())
 
   let { estado }: { estado: EstadoConexion } = $props()
 
@@ -21,6 +25,19 @@
   )
 </script>
 
+{#if texto === '' && !internet.enLinea}
+  <!-- Lienzo 64be (CajaSinConexion): sin internet, pastilla ámbar; el sistema sigue andando y se cobra en efectivo y fiado. -->
+  <p
+    role="status"
+    aria-live="polite"
+    title="Internet, impresora y Mercado Pago"
+    class="mr-[0.4em] inline-flex h-[2em] min-h-[2em] items-center gap-[0.5em] rounded-full bg-aviso-fondo px-[0.8em] text-[0.8125em] font-bold text-aviso-texto"
+    data-testid="indicador-conexion"
+    data-estado="sin-internet"
+  >
+    <span aria-hidden="true" class="font-black">!</span>Sin internet
+  </p>
+{:else}
 <p
   role="status"
   aria-live="polite"
@@ -35,3 +52,4 @@
     </span>
   {/if}
 </p>
+{/if}

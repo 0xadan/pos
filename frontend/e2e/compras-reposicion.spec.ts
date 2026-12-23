@@ -139,7 +139,7 @@ async function irAReposicion(page: Page, d: Datos): Promise<void> {
   // Recarga: la lista de proveedores de Compras se pide al montar y esta spec da de alta proveedores por API.
   await page.goto('/#/compras/reposicion')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Reposición', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('pestanas-compras-reposicion')).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('reposicion-proveedor').selectOption({ label: d.proveedor })
   await expect(page.getByTestId('reposicion-grupo')).toHaveCount(1)
 }
@@ -361,7 +361,8 @@ test('descartar: el modal pide confirmar y el borrador desaparece (el grupo vuel
   const d = await prepararDatos(page)
   await armar(page, d)
   const id = await idPedidoDeUrl(page)
-  await page.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await page.getByTestId('pedido-mas').click()
+  await page.getByTestId('pedido-descartar').click()
   const modal = page.getByRole('dialog', { name: '¿Descartar el pedido?' })
   await expect(modal.getByText('No se puede deshacer.')).toBeVisible()
   await modal.getByRole('button', { name: 'Descartar pedido' }).click()
@@ -379,7 +380,7 @@ test('«Otro» con 91 días muestra el error sin pedir al backend y la tabla no 
     if (new URL(r.url()).pathname === '/api/reposicion') pedidos.push(new URL(r.url()).search)
   })
   await page.goto('/#/compras/reposicion')
-  await expect(page.getByRole('heading', { name: 'Reposición', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('pestanas-compras-reposicion')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('tabla-reposicion')).toBeVisible()
   await page.getByRole('radio', { name: 'Otro' }).click()
   await page.getByTestId('reposicion-otro').fill('91')
@@ -402,8 +403,10 @@ test('historial: chips Todos, Borradores y Enviados con «Ver» y «Editar»', a
   const b = await prepararDatos(page)
   await armar(page, b)
   await page.goto('/#/compras/reposicion')
-  await page.getByRole('link', { name: 'Pedidos', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Pedidos', level: 1 })).toBeVisible()
+  // «Para reponer | Pedidos» es un segmentado en la cabecera (misma pieza que «A mano | Con foto»); el título sigue siendo «Compras».
+  await page.getByTestId('vistas-reposicion-pedidos').click()
+  await expect(page.getByTestId('vistas-reposicion-pedidos')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   const filas = page.getByTestId('pedido-fila')
   await expect(filas.filter({ hasText: a.proveedor })).toContainText('✓ Enviado')
   await expect(filas.filter({ hasText: b.proveedor })).toContainText('Borrador')
@@ -465,7 +468,7 @@ test('lector: en el borrador suma el producto y en la lista se ignora con sonido
 
   // En la lista: se ignora, suena el error y no pasa nada más.
   const antes = await tonosError(page)
-  await page.getByRole('heading', { name: 'Reposición', level: 1 }).click()
+  await page.getByRole('heading', { name: 'Compras', level: 1 }).click()
   await escanearConLector(page, eanFideos)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
   await expect(page.getByTestId('reposicion-fila')).toHaveCount(2)

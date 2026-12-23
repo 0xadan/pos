@@ -7,9 +7,9 @@ import { otrosPbDeTexto, type EstadoCosto } from './costoImpuestos'
 export type SegmentoImpuestos = 'incluidos' | 'iva21' | 'iva105'
 
 export const SEGMENTOS_IMPUESTOS: readonly { id: SegmentoImpuestos; texto: string }[] = [
-  { id: 'incluidos', texto: 'Ya incluidos' },
-  { id: 'iva21', texto: '+ IVA 21 %' },
-  { id: 'iva105', texto: '+ IVA 10,5 %' },
+  { id: 'incluidos', texto: 'Incluido' },
+  { id: 'iva21', texto: '+ 21 %' },
+  { id: 'iva105', texto: '+ 10,5 %' },
 ]
 
 /** Segmento marcado; null si el IVA es «Sin IVA» (solo otros impuestos). */

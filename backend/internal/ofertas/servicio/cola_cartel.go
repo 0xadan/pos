@@ -75,6 +75,7 @@ type NuevaFilaCartel struct {
 
 // RepositorioCartel persiste cola_cartel. Todo corre en el ejecutor de quien llama.
 type RepositorioCartel interface {
+	RepositorioModelosFijos
 	InsertarCartel(ctx context.Context, q db.Ejecutor, f NuevaFilaCartel, ahora time.Time) (int64, error)
 	ContarPendientesCartel(ctx context.Context, q db.Ejecutor) (int, error)
 	PendientePorHuella(ctx context.Context, q db.Ejecutor, huella string) (FilaCartel, bool, error)
@@ -212,7 +213,7 @@ func (s *Servicio) comprobarCartel(ctx context.Context, ofertaID, modeloID *int6
 	if string(o.Estado) != dominio.EstadoOfertaActiva || !s.ahora().Before(o.VigenciaHasta) {
 		return "", errNoImprimible()
 	}
-	p, err := s.partesDe(o)
+	p, err := s.partesDe(o, dominio.AjusteModelos{}) // solo se mira la versión
 	if err != nil {
 		return "", err
 	}

@@ -63,7 +63,9 @@ describe('PiePanelCobroCC', () => {
   it('incierto: «Reintentar» o «Reintentar · PIN»', () => {
     expect(texto(pie({ estado: 'incierto' }))).toContain('Reintentar')
     expect(texto(pie({ estado: 'incierto' }))).not.toContain('PIN')
-    expect(texto(pie({ estado: 'incierto', conPin: true }))).toContain('Reintentar · PIN')
+    // Con PIN: candado a la vista y « · PIN» solo en el nombre accesible (como el resto de los botones con PIN).
+    expect(pie({ estado: 'incierto', conPin: true })).toContain('aria-label="Reintentar · PIN"')
+    expect(texto(pie({ estado: 'incierto', conPin: true }))).not.toContain('PIN')
   })
   it('revisando: «Revisando…» apagado', () => {
     const h = pie({ estado: 'revisando' })

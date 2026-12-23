@@ -53,6 +53,11 @@ type ItemReposicion struct {
 	UnidadesPorPack  int64
 	UltimoCosto      dinero.Centavos
 	CostoReal        bool
+	// StockMilesimas es lo que queda en el local y StockAvisoMilesimas el límite de aviso (RF-18, RF-19);
+	// nil si el producto no controla stock. Hoy el aviso es lo vendido en la ventana: con menos que eso
+	// no alcanza para otro período igual (no hay todavía un «stock mínimo» propio del producto).
+	StockMilesimas      *dinero.Milesimas
+	StockAvisoMilesimas *dinero.Milesimas
 }
 
 // GrupoReposicion son los productos de un proveedor.

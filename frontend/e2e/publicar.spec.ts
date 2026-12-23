@@ -87,8 +87,16 @@ function filaDe(page: Page, titulo: string) {
   return page.locator('[data-testid="oferta-fila"]', { hasText: titulo })
 }
 async function abrirModal(page: Page, titulo: string): Promise<void> {
-  await filaDe(page, titulo).getByTestId('oferta-publicar').click()
-  await expect(page.getByTestId('modal-publicar')).toBeVisible()
+  // «Publicar» sale del panel «ofertas elegidas» (con la lista tal como estaba: puede estar vieja).
+  if (await page.getByTestId('elegidas-quitar').isVisible()) await page.getByTestId('elegidas-quitar').click()
+  await filaDe(page, titulo).getByTestId('oferta-casilla').check()
+  await page.getByTestId('elegidas-publicar').click()
+  await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+}
+// Lienzo 00f4: «Publicar» ya no es un modal: es la pestaña WhatsApp de «Difundir ofertas». «Cerrar» = volver a la lista de Ofertas.
+async function volverALista(page: Page): Promise<void> {
+  await page.goto('/#/ofertas')
+  await expect(page.getByRole('heading', { name: 'Ofertas', level: 1 })).toBeVisible()
 }
 async function esperarLienzo(page: Page): Promise<void> {
   await expect(page.getByTestId('publicar-canvas')).toBeVisible()
@@ -173,13 +181,14 @@ test('publicar: HU-11 copia imagen y texto, abre WhatsApp Web y marca la oferta 
 test('publicar: HU-22 formato Estado dibuja 1080×1920, pide la foto y la copia con esa medida', async ({ page }) => {
   await espiarPortapapeles(page)
   await abrirEmparejada(page)
+  // La caja ya baja las fotos de los productos nuevos antes de abrir el modal (y el navegador las reutiliza): se mira todo el recorrido.
+  const fotos: string[] = []
+  page.on('request', (r) => {
+    if (/^\/api\/productos\/\d+\/foto$/.test(new URL(r.url()).pathname)) fotos.push(r.url())
+  })
   const o = await yogures(page, 'Estado')
   try {
     await irALista(page)
-    const fotos: string[] = []
-    page.on('request', (r) => {
-      if (new URL(r.url()).pathname === `/api/productos/${o.yogur.id}/foto`) fotos.push(r.url())
-    })
     await abrirModal(page, o.titulo)
     await esperarLienzo(page)
     await page.getByTestId('publicar-formato-estado').click()
@@ -247,7 +256,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
     await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('✓ Texto copiado')
     await expect(page.getByTestId('publicar-publicada')).toHaveCount(0)
     await captura('PublicarFinalizada', page)
-    await page.getByTestId('modal-publicar-cerrar').click()
+    await volverALista(page)
 
     // Terminada con el modal abierto: el POST da 409 y sale el mismo aviso.
     await abrirModal(page, o2.titulo)
@@ -257,7 +266,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
     await page.getByTestId('publicar-copiar-texto').click()
     await expect(page.getByTestId('publicar-aviso')).toContainText('Esta oferta ya terminó.')
     await expect(page.getByTestId('publicar-publicada')).toHaveCount(0)
-    await page.getByTestId('modal-publicar-cerrar').click()
+    await volverALista(page)
 
     // No vigente (la respuesta dice vigente: false).
     const o3 = await yogures(page, 'Aviso3')
@@ -272,7 +281,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
       await expect(page.getByTestId('publicar-aviso')).toContainText('Esta oferta no está vigente.')
       await captura('PublicarBorrador', page)
       await page.unroute(`**/api/ofertas/${o3.id}/publicacion`)
-      await page.getByTestId('modal-publicar-cerrar').click()
+      await volverALista(page)
 
       // El portapapeles rechaza la imagen: aviso y ningún POST.
       let posts = 0
@@ -288,7 +297,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
       expect(posts).toBe(0)
       await captura('PublicarSinPortapapeles', page)
       await page.evaluate(() => ((window as unknown as { __rechazarImagen: boolean }).__rechazarImagen = false))
-      await page.getByTestId('modal-publicar-cerrar').click()
+      await volverALista(page)
       await abrirModal(page, o3.titulo)
       await esperarLienzo(page)
 
@@ -306,7 +315,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
         Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
         window.dispatchEvent(new Event('online'))
       })
-      await page.getByTestId('modal-publicar-cerrar').click()
+      await volverALista(page)
 
       // Falla la carga (500): aviso con «Reintentar», que la carga.
       let fallar = true
@@ -340,17 +349,19 @@ test('publicar: abre desde la ficha y el lector se ignora con error en la ficha 
     const antesLista = await tonosError(page)
     await escanearConLector(page, '7791234567890')
     expect(await tonosError(page)).toBe(antesLista + 2) // un tono de error = 2 osciladores
-    await expect(page.getByTestId('modal-publicar')).toBeVisible()
-    await page.getByTestId('modal-publicar-cerrar').click()
+    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+    await volverALista(page)
+    await page.getByTestId('elegidas-quitar').click()
 
     await page.evaluate((id) => (location.hash = `#/ofertas/${id}`), o.id)
     await page.getByTestId('oferta-publicar-ficha').click()
-    await expect(page.getByTestId('modal-publicar')).toBeVisible()
+    await page.getByTestId('pestanas-difundir-whatsapp').click()
+    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
     await esperarLienzo(page)
     const antesFicha = await tonosError(page)
     await escanearConLector(page, '7791234567890')
     expect(await tonosError(page)).toBe(antesFicha + 2)
-    await expect(page.getByTestId('modal-publicar')).toBeVisible()
+    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
   } finally {
     await terminar(page, o.id)
   }
@@ -376,7 +387,7 @@ test('publicar: RN-21 el Cajero no ve Publicar', async ({ page }) => {
       await expect(tituloCaja(page)).toBeVisible()
       await expect(page.getByTestId('oferta-publicar')).toHaveCount(0)
       await expect(page.getByTestId('oferta-publicar-ficha')).toHaveCount(0)
-      await expect(page.getByTestId('modal-publicar')).toHaveCount(0)
+      await expect(page.getByTestId('publicar-pagina')).toHaveCount(0)
     }
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }

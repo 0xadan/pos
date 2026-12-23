@@ -2,6 +2,7 @@
   // Rubros que puede facturar cada CUIT (RF-54, RN-21: con PIN del Dueño). Sin ninguno cargado el CUIT factura todos;
   // una vez configurado no se puede dejar vacío. T-PC3-05. Controles táctiles (ADR 0028).
   // T-DIS-06: boceto ModalRubros (MarcoModal 640×460, ✕ en lugar de «Cerrar», una sola acción en el pie).
+  import Candado from './Candado.svelte'
   import { onMount } from 'svelte'
   import type { crearClienteFiscal } from '../../lib/fiscalApi'
   import type { Rubro } from '../../lib/productosApi'
@@ -13,6 +14,7 @@
   let {
     fiscal,
     cuit,
+    nombre = '',
     rubros,
     pedirPin,
     onCerrar,
@@ -20,6 +22,8 @@
   }: {
     fiscal: ReturnType<typeof crearClienteFiscal>
     cuit: string
+    /** Razón social: el lienzo 00f4 titula «Rubros que factura <nombre>». */
+    nombre?: string
     rubros: () => Promise<Rubro[]>
     pedirPin: PedirPin
     onCerrar: () => void
@@ -79,7 +83,7 @@
 </script>
 
 <MarcoModal
-  titulo="Rubros habilitados: {cuit}"
+  titulo={nombre ? `Rubros que factura ${nombre}` : `Rubros habilitados: ${cuit}`}
   onCerrar={() => (ocupado ? undefined : onCerrar())}
   bind:dialogo
   tamano="h-[28.75em] max-w-[40em]"
@@ -118,8 +122,8 @@
     <Resultado {estado} error={error || aviso} />
   </div>
   {#snippet pie()}
-    <button type="button" class={BOTON_PIE} disabled={ocupado || marcados.length === 0 || igual} onclick={() => void guardar()}>
-      Guardar rubros · PIN
+    <button type="button" class={BOTON_PIE} disabled={ocupado || marcados.length === 0 || igual} onclick={() => void guardar()} aria-label="Guardar rubros · PIN">
+      <Candado />Guardar rubros
     </button>
   {/snippet}
 </MarcoModal>

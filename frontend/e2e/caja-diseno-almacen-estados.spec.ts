@@ -2,8 +2,8 @@
 // Dibujos Main/CajaVacia (pie), CajaBusqueda, CajaError, CajaSinRed, CajaMas, CajaTeclas.
 // RF-80 RN-23 CP-51 RN-15 ADR-0028 @PC-2 HU-02 "Cobros recibidos sin venta" / "Cabecera y estados".
 // Contrato (02-plan.md, D8 y D11): el botón conserva `boton-cobros-recibidos` y `contador-cobros-recibidos`, dice
-// «Pagos que no pasaron por la caja», va al pie de la columna de productos a ancho completo y se ilumina durante
-// RESALTE_MS (15 s) al llegar un cobro; después vuelve a reposo con la píldora «N nuevos». Sin aviso flotante.
+// «Cobros recibidos», va en la fila «Avisos» arriba del campo Código (lienzo 00f4) y se ilumina durante
+// RESALTE_MS (15 s) al llegar un cobro; después vuelve a reposo con la píldora verde «N nuevos». Sin aviso flotante.
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   EAN_COCA,
@@ -76,16 +76,13 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     await expect(boton).toContainText(TXT_BOTON_COBROS)
     await expect(boton).not.toContainText('sin venta')
 
-    // Posición: al pie de la columna de productos, a ancho completo (como el campo Código), sin tocar el ticket.
+    // Posición: en la fila «Avisos», arriba del campo Código y a la izquierda del ticket.
     const b = (await boton.boundingBox())!
     const campo = (await page.getByTestId('campo-codigo-caja').boundingBox())!
-    const panel = (await page.getByTestId('panel-lateral').boundingBox())!
     const ticket = (await page.getByTestId('ticket-lista').boundingBox())!
-    expect(b.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
-    // Ancho completo de la columna de productos (la fila del campo es campo + «Buscar»; el panel ocupa todo el ancho).
-    expect(Math.abs(b.width - panel.width)).toBeLessThan(2)
-    expect(b.width).toBeGreaterThan(campo.width)
+    expect(b.y + b.height).toBeLessThanOrEqual(campo.y)
     expect(b.x + b.width).toBeLessThanOrEqual(ticket.x)
+    await expect(page.getByTestId('fila-avisos')).toContainText('Avisos')
     expect(b.height).toBeGreaterThanOrEqual(44)
     // RN-15: sin foco propio.
     await expect(boton).toHaveAttribute('tabindex', '-1')
@@ -120,7 +117,7 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     expect(await css(boton, 'border-top-color')).toBe(BORDE)
     expect(await css(boton, 'border-top-width')).toBe('1px')
     await expect(pildora).toHaveText('3 nuevos')
-    expect(await css(pildora, 'background-color')).toBe(INFO_FONDO)
+    expect(await css(pildora, 'background-color')).toBe(MARCA)
 
     // Abre la ventana «Cobros recibidos» (el nombre de la ventana no cambia, D8) y Esc devuelve el foco a Código.
     await boton.click()
@@ -183,15 +180,16 @@ test('error de código: banda del lienzo (fondo, borde, alto y botones ≥ 44 px
   await escanearConLector(page, '7790000000001')
   const aviso = page.getByTestId('banda-avisos').getByTestId('aviso-codigo-inexistente')
   await expect(aviso).toBeVisible()
-  expect(await css(aviso, 'background-color')).toBe('rgb(251, 231, 229)')
-  expect(await css(aviso, 'border-top-color')).toBe('rgb(227, 163, 158)')
-  expect(await css(aviso, 'color')).toBe('rgb(126, 26, 21)')
+  // Lienzo 00f4 (CajaCodigoInexistente): ámbar, no rojo.
+  expect(await css(aviso, 'background-color')).toBe('rgb(252, 239, 217)')
+  expect(await css(aviso, 'border-top-color')).toBe('rgb(232, 163, 61)')
+  expect(await css(aviso, 'color')).toBe('rgb(122, 66, 0)')
   expect(Math.round((await aviso.boundingBox())!.height)).toBe(54)
   for (const b of await aviso.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const campo = page.getByTestId('campo-codigo-caja')
   await expect(campo).toHaveAttribute('data-error', 'true')
-  expect(await css(campo, 'border-top-color')).toBe(ROJO)
-  expect(await css(campo, 'box-shadow')).toContain('rgb(242, 201, 197)')
+  expect(await css(campo, 'border-top-color')).toBe('rgb(232, 163, 61)')
+  expect(await css(campo, 'box-shadow')).toContain('rgb(245, 217, 168)')
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
@@ -236,7 +234,8 @@ test('menú Más: tarjeta del lienzo con filas ≥ 56 px y teclas a la derecha',
   expect(await css(mas, 'background-color')).toBe(BLANCO)
   expect(await css(mas, 'border-top-left-radius')).toBe('14px')
   for (const f of await mas.getByRole('menuitem').all()) expect((await f.boundingBox())!.height).toBeGreaterThanOrEqual(56)
-  await expect(mas.getByTestId('menu-item-descuento')).toContainText('pide PIN')
+  await expect(mas.getByTestId('menu-item-ajuste')).toContainText('Descuento o recargo') // lienzo 64be: sin texto chico «pide PIN»
+  await expect(mas.getByTestId('menu-item-ajuste')).not.toContainText('pide PIN')
   expect(await css(mas.getByTestId('menu-item-cancelar-ticket'), 'color')).toBe(ROJO)
   await page.keyboard.press('Escape')
   expect(await enCodigo(page)).toBe('campo-codigo')

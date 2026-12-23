@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Botón de la cabecera de la caja: aparece solo si hay facturación pendiente que mirar (T-PC3-08, ADR 0028).
-  // No toma el foco (tabindex -1, como el resto de la cabecera) ni tapa la caja. Sin atajo propio.
+  // Chip ámbar «N sin facturar» de la fila «Avisos» de la caja (lienzo 00f4: CajaVacia). Aparece solo si hay
+  // facturación pendiente que mirar (T-PC3-08, ADR 0028). No toma el foco (tabindex -1) ni tapa la caja. Sin atajo propio.
   import { onMount } from 'svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
 
@@ -11,7 +11,7 @@
 
 {#if cantidad > 0}
   <a
-    class="flex h-[3.15em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-aviso-borde bg-aviso-fondo px-[0.8em] text-[0.875em] font-semibold text-aviso-texto hover:brightness-95"
+    class="inline-flex min-h-[44px] items-center gap-[0.5em] rounded-[10px] border border-aviso-borde bg-aviso-fondo px-[1em] text-[0.9375em] font-semibold whitespace-nowrap text-aviso-texto hover:brightness-95"
     href="#/facturacion-pendiente"
     tabindex="-1"
     data-testid="indicador-facturacion"

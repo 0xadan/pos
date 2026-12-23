@@ -249,13 +249,14 @@ describe('TarjetasBorrador (RF-83, tanda 3)', () => {
     const h = render(TarjetaOferta, { props: { borrador: { tipo: 'OFERTA', pasoId: 2, ofertaId: 9 }, onVerImagen: noop, onCartel: noop, onRevisarOferta: noop } }).body
     expect(texto(h)).toContain('Ver imagen Cartel Revisar oferta')
   })
-  it('compra con 410: «✕ Vencida», botón apagado y aviso con «Leer boleta»', () => {
+  it('compra con 410: «! Vencida» y «Leer de nuevo» en lugar de «Revisar compra» (lienzo 00f4), sin la barra roja', () => {
     const h = render(TarjetaCompra, { props: { borrador: todos[2] as never, estado: { tipo: 'vencida' }, proveedor: 'Distribuidora Sur', onRevisarCompra: noop, onVerCompra: noop, onLeerBoleta: noop, onComprobar: noop } }).body
     const t = texto(h)
-    expect(t).toContain('✕ Vencida')
-    expect(t).toContain('Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo.')
-    expect(t).toContain('Leer boleta')
-    expect(h).toMatch(/<button[^>]*\sdisabled(=|\s|>)[^>]*data-testid="asistente-revisar-compra"/)
+    expect(t).toContain('! Vencida')
+    expect(t).toContain('Leer de nuevo')
+    expect(t).not.toContain('Pasaron más de 24 horas')
+    expect(t).not.toContain('Revisar compra')
+    expect(h).toContain('data-testid="asistente-leer-boleta"')
   })
   it('compra con 409: «✓ Cargada», botón apagado y aviso con «Ver compra»', () => {
     const h = render(TarjetaCompra, { props: { borrador: todos[2] as never, estado: { tipo: 'cargada', compraId: 41 }, proveedor: 'Distribuidora Sur', onRevisarCompra: noop, onVerCompra: noop, onLeerBoleta: noop, onComprobar: noop } }).body

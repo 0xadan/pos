@@ -215,7 +215,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     if (ticket.estado.enviando) return
     modales.clienteAbierto = false
     clienteError = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
   }
 
   async function asignarClienteATicket(clienteId: number | null): Promise<void> {
@@ -234,6 +234,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     if (modales.abierto) return
     modales.avisoCaja = null
     await cobro.recargarCuentas(true)
+    if (modales.abierto) return // mientras cargaba se abrió otro modal (Alt+W y enseguida R)
     modales.cobroCCAbierto = true
   }
 
@@ -287,19 +288,19 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       await ticket.cancelar()
       if (ticket.estado.error !== null) {
         modales.avisoCaja = ticket.estado.error
-        ticket.limpiarEntrada()
+        ticket.limpiarError()
       }
       return
     }
     modales.avisoCaja = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
     modales.cancelarAbierto = true
   }
 
   function cerrarModalCancelar(): void {
     if (ticket.estado.enviando) return
     modales.cancelarAbierto = false
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
   }
 
   async function confirmarCancelacion(motivo: string): Promise<void> {
@@ -337,14 +338,14 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       return
     }
     modales.avisoCaja = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
     modales.modalAjuste = tipo
   }
 
   function cerrarModalAjuste(): void {
     if (ticket.estado.enviando) return
     modales.modalAjuste = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
   }
 
   async function confirmarAjuste(pedido: PedidoAgregarAjuste): Promise<void> {
@@ -358,14 +359,14 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
   function abrirModalSenaEnvase(m: ModoModalSenaEnvase): void {
     if (modales.abierto) return
     modales.avisoCaja = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
     modales.modalSenaEnvase = m
   }
 
   function cerrarModalSenaEnvase(): void {
     if (ticket.estado.enviando || modales.operandoDevoluciones) return
     modales.modalSenaEnvase = null
-    ticket.limpiarEntrada()
+    ticket.limpiarError()
   }
 
   async function confirmarAgregarSenaEnvase(pedido: PedidoAgregarSenaEnvase): Promise<void> {

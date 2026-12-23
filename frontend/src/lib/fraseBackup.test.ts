@@ -4,11 +4,11 @@ import { ErrorApi } from './api'
 import { TEXTO_FRASE_INVALIDA, errorDeFrase, fechaCargada, tarjetaFrase, validarFrase } from './fraseBackup'
 
 describe('validarFrase', () => {
-  it('vacía: «Escribí la frase.» bajo Frase', () => {
-    expect(validarFrase('', '')).toEqual({ campo: 'frase', texto: 'Escribí la frase.' })
+  it('vacía: «Escribí la contraseña.» bajo Frase', () => {
+    expect(validarFrase('', '')).toEqual({ campo: 'frase', texto: 'Escribí la contraseña.' })
   })
-  it('distintas: «Las dos frases no coinciden.» bajo Repetila', () => {
-    expect(validarFrase('uno dos', 'uno dos ')).toEqual({ campo: 'repetida', texto: 'Las dos frases no coinciden.' })
+  it('distintas: «Las dos contraseñas no coinciden.» bajo Repetila', () => {
+    expect(validarFrase('uno dos', 'uno dos ')).toEqual({ campo: 'repetida', texto: 'Las dos contraseñas no coinciden.' })
   })
   it('iguales: sin error', () => {
     expect(validarFrase('caballo verde', 'caballo verde')).toBeNull()
@@ -32,8 +32,8 @@ describe('errorDeFrase', () => {
 })
 
 describe('tarjetaFrase', () => {
-  it('sin cargar: insignia roja y «Cargar frase»', () => {
-    expect(tarjetaFrase({ cargada: false, cargadaEn: null })).toEqual({ insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar frase', detalle: '' })
+  it('sin cargar: insignia roja y «Cargar contraseña»', () => {
+    expect(tarjetaFrase({ cargada: false, cargadaEn: null })).toEqual({ insignia: { tono: 'error', texto: '✕ Sin cargar' }, boton: 'Cargar contraseña', detalle: '' })
   })
   it('cargada: insignia verde con fecha en Buenos Aires y «Cambiar»', () => {
     expect(tarjetaFrase({ cargada: true, cargadaEn: '2026-12-15T02:00:00Z' })).toEqual({

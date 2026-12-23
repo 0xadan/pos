@@ -58,7 +58,7 @@ test('offline: informe de ventas (Alt+Z) y consultar ventas (Alt+T)', async ({ p
 
   await page.keyboard.press('Alt+z')
   const informe = page.getByRole('dialog', { name: 'Informe de ventas' })
-  await expect(informe.getByTestId('informe-neto')).toBeVisible()
+  await expect(informe.getByTestId('informe-vendido')).toBeVisible() // lienzo 64be: la tarjeta ya no tiene «Neto»
   await expect(informe.getByRole('alert')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(informe).toHaveCount(0)

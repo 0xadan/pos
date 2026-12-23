@@ -4,10 +4,12 @@
   import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { VENCIMIENTO_QR_MIN_S, segundosAVencimiento, vencimientoASegundos } from '../../lib/configuracionVista'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
-  import { CASILLA, NOMBRES } from './flagsComun'
+  import { mensajeDe, type GuardarSeccion } from './comun'
   import AvisoReinicio from './AvisoReinicio.svelte'
+  import BotonGuardar from './BotonGuardar.svelte'
+  import FilaAjuste from './FilaAjuste.svelte'
+  import Interruptor from './Interruptor.svelte'
+  import Segmentado from './Segmentado.svelte'
   import Resultado from './Resultado.svelte'
 
   let { flags, guardar }: { flags: Configuracion['flags']; guardar: GuardarSeccion } = $props()
@@ -23,6 +25,14 @@
       vencimiento: vencimientoASegundos(String(v.mp_qr_vencimiento)),
     }
   }
+
+  // «El QR de la caja dura»: 5, 10 o 15 min (lienzo 00f4). Un vencimiento guardado distinto se suma como opción para no perderlo.
+  const opcionesVencimiento = $derived.by(() => {
+    const guardado = Number(vencimientoASegundos(String(flags.valores.mp_qr_vencimiento)))
+    const todos = [300, 600, 900]
+    if (Number.isFinite(guardado) && guardado > 0 && !todos.includes(guardado)) todos.push(guardado)
+    return todos.sort((x, y) => x - y).map((s) => ({ id: String(s), texto: s % 60 === 0 ? `${s / 60} min` : `${s} s` }))
+  })
 
   let b = $state(untrack(inicial))
   let estado = $state('')
@@ -49,32 +59,26 @@
   }
 </script>
 
-<section aria-label="Cobro con Mercado Pago" class="{CLASE_SECCION} shrink-0 gap-[0.75em] px-[1.125em] pt-[1em] pb-[1.25em]" data-testid="flags-cobros">
-  <div class="flex min-h-[3em] items-center justify-between gap-[0.75em]">
+<section aria-label="Cobro con Mercado Pago" class="shrink-0 rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="flags-cobros">
+  <div class="flex min-h-[4.5em] items-center justify-between gap-[0.75em] px-[1.125em] py-[0.75em]">
     <h3 class="etiqueta-campo m-0">Cobro con Mercado Pago</h3>
-    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+    <BotonGuardar onclick={() => void alGuardar()} />
   </div>
-  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
-  <Resultado {estado} {error} />
-  <div class="grid grid-cols-3 items-start gap-x-[0.875em] gap-y-[0.25em]">
-    {#if editables.has('mp_qr_vencimiento')}
-      <div data-testid="flag-mp_qr_vencimiento">
-        <CampoGestion etiqueta={NOMBRES.mp_qr_vencimiento} para="flag-vencimiento">
-          <input id="flag-vencimiento" class="campo-gestion h-[2.8235em]" inputmode="numeric" bind:value={b.vencimiento} data-clave="mp_qr_vencimiento" />
-        </CampoGestion>
-      </div>
-    {/if}
-    {#if editables.has('mp_integracion_enabled')}
-      <label class="flex min-h-[2.75em] items-center gap-[0.75em] self-end" data-testid="flag-mp_integracion_enabled">
-        <input type="checkbox" class={CASILLA} bind:checked={b.mp_integracion_enabled} />
-        {NOMBRES.mp_integracion_enabled}
-      </label>
-    {/if}
-    {#if editables.has('terminales')}
-      <label class="flex min-h-[2.75em] items-center gap-[0.75em] self-end" data-testid="flag-terminales">
-        <input type="checkbox" class={CASILLA} bind:checked={b.terminales_mp_point} />
-        {NOMBRES.terminales}: Mercado Pago Point
-      </label>
-    {/if}
-  </div>
+  {#if flags.pendienteReinicio}<div class="px-[1.125em] pb-[0.75em]"><AvisoReinicio /></div>{/if}
+  {#if estado || error}<div class="px-[1.125em] pb-[0.75em]"><Resultado {estado} {error} /></div>{/if}
+  {#if editables.has('mp_qr_vencimiento')}
+    <FilaAjuste compacta titulo="El QR de la caja dura" ultima={!editables.has('terminales') && !editables.has('mp_integracion_enabled')} testid="flag-mp_qr_vencimiento">
+      <Segmentado opciones={opcionesVencimiento} elegido={b.vencimiento} onElegir={(id) => (b.vencimiento = id)} etiqueta="Duración del QR" testid="duracion-qr" />
+    </FilaAjuste>
+  {/if}
+  {#if editables.has('terminales')}
+    <FilaAjuste compacta titulo="Cobrar con tarjeta en el Point" ultima={!editables.has('mp_integracion_enabled')} testid="flag-terminales">
+      <Interruptor bind:checked={b.terminales_mp_point} etiqueta="Cobrar con tarjeta en el Point" />
+    </FilaAjuste>
+  {/if}
+  {#if editables.has('mp_integracion_enabled')}
+    <FilaAjuste compacta titulo="Integración con Mercado Pago" ultima testid="flag-mp_integracion_enabled">
+      <Interruptor bind:checked={b.mp_integracion_enabled} etiqueta="Integración con Mercado Pago" />
+    </FilaAjuste>
+  {/if}
 </section>

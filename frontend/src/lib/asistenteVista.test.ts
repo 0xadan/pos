@@ -4,7 +4,7 @@ import { ErrorApi } from './api'
 import { MOTIVOS_NO_DISPONIBLE } from './asistente'
 import type { ClienteAsistente, EstadoAsistente, RespuestaMensaje } from './asistenteApi'
 import { crearClienteAsistente } from './asistenteApi'
-import { crearAsistente, PERIODO_SONDEO_MS, type EstadoVista } from './asistenteVista'
+import { crearAsistente, MAX_FALLOS_SONDEO, MENSAJE_NO_SE_PUDO_CANCELAR, MENSAJE_SE_CORTO, PERIODO_SONDEO_MS, type EstadoVista } from './asistenteVista'
 import datos from './fixtures/asistente.json'
 import type { Api } from './api'
 
@@ -257,6 +257,37 @@ describe('cancelar y cerrar', () => {
     await x.a.cancelar()
     expect(x.cliente.cancelar).not.toHaveBeenCalled()
   })
+  it('Cancelar dice «Cancelando…» y un segundo toque no vuelve a pedir', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })) })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    const p = x.a.enviar()
+    expect(x.estado().cancelando).toBe(false)
+    await x.a.cancelar()
+    expect(x.estado().cancelando).toBe(true)
+    await x.a.cancelar()
+    expect(x.cliente.cancelar).toHaveBeenCalledTimes(1)
+    cerrar(await respuesta(datos.porEstado.CANCELADO))
+    await p
+    expect(x.estado().cancelando).toBe(false)
+  })
+  it('si /cancelar falla, vuelve «Cancelar» y avisa en rojo (no se traga el error)', async () => {
+    let cerrar!: (r: RespuestaMensaje) => void
+    const x = armar({
+      enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })),
+      cancelar: vi.fn().mockRejectedValue(new ErrorApi('error_interno', 'x', 500)),
+    })
+    await x.a.iniciar()
+    x.a.escribir('hola')
+    const p = x.a.enviar()
+    await x.a.cancelar()
+    expect(x.estado().cancelando).toBe(false)
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: MENSAJE_NO_SE_PUDO_CANCELAR })
+    cerrar(await respuesta())
+    await p
+    expect(x.estado().aviso).toBeNull()
+  })
   it('cerrar durante el POST no cancela ni pisa el estado; la respuesta tardía se descarta', async () => {
     let cerrar!: (r: RespuestaMensaje) => void
     const x = armar({ enviar: vi.fn(() => new Promise<RespuestaMensaje>((r) => { cerrar = r })) })
@@ -276,6 +307,41 @@ describe('cancelar y cerrar', () => {
     x.a.destruir()
     await asentar()
     expect(x.cliente.estado).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('espera de la respuesta: conexión cortada', () => {
+  it('tras 5 consultas de estado seguidas que fallan sale de «respondiendo» con un aviso', async () => {
+    const estado = vi.fn().mockResolvedValueOnce(estadoOk({ ocupado: true })).mockRejectedValue(new ErrorApi('sin_conexion', 'x', 0))
+    const x = armar({ estado })
+    await x.a.iniciar() // ocupado: respondiendo y sondeando
+    expect(x.estado().fase).toBe('respondiendo')
+    for (let i = 0; i < MAX_FALLOS_SONDEO - 1; i++) {
+      x.liberar()
+      await asentar()
+      expect(x.estado().fase).toBe('respondiendo')
+    }
+    x.liberar()
+    await asentar()
+    expect(x.estado().fase).toBe('aviso')
+    expect(x.estado().aviso).toEqual({ tono: 'rojo', texto: MENSAJE_SE_CORTO })
+    expect(x.estado().pendiente).toBeNull()
+  })
+  it('un acierto en el medio reinicia la cuenta', async () => {
+    const estado = vi
+      .fn()
+      .mockResolvedValueOnce(estadoOk({ ocupado: true }))
+      .mockRejectedValueOnce(new ErrorApi('sin_conexion', 'x', 0))
+      .mockRejectedValueOnce(new ErrorApi('sin_conexion', 'x', 0))
+      .mockResolvedValueOnce(estadoOk({ ocupado: true }))
+      .mockRejectedValue(new ErrorApi('sin_conexion', 'x', 0))
+    const x = armar({ estado })
+    await x.a.iniciar()
+    for (let i = 0; i < 6; i++) {
+      x.liberar()
+      await asentar()
+    }
+    expect(x.estado().fase).toBe('respondiendo') // 3 fallos desde el último acierto: todavía espera
   })
 })
 

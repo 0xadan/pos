@@ -4,6 +4,7 @@
 import { ErrorApi } from './api'
 import { pasoBarra } from './barras'
 import { formatearPantalla } from './dinero'
+import { MENSAJE_RANGO_INVERTIDO, rangoInvertido } from './rangoFechas'
 import type { CategoriaMapa, InformeRentabilidad, MapaProductos, ProductoMapa, TipoImporte } from './rentabilidadApi'
 
 export const SIN_DATO = '—'
@@ -101,9 +102,9 @@ export function tarjetasRentabilidad(inf: InformeRentabilidad | null): TarjetaRe
   const t = inf?.totales
   const c = (v: number | undefined): string => (v === undefined ? SIN_DATO : importeConSigno(v))
   return [
-    { id: 'neta', rotulo: 'Ganancia neta', cifra: c(t?.netaCentavos) },
+    { id: 'neta', rotulo: 'Ganancia', cifra: c(t?.netaCentavos) },
     { id: 'vendido', rotulo: 'Vendido', cifra: c(t?.montoCentavos) },
-    { id: 'ganancia', rotulo: 'Ganancia', cifra: c(t?.gananciaCentavos) },
+    { id: 'ganancia', rotulo: 'Margen', cifra: c(t?.gananciaCentavos) },
     { id: 'comisiones', rotulo: 'Comisiones', cifra: c(t?.comisionCentavos) },
   ]
 }
@@ -255,6 +256,10 @@ export function crearCargaRentabilidad(opciones: {
     ultimo = p
     if (!opciones.completo(p)) {
       opciones.alCambiar({ tipo: 'incompleto' })
+      return
+    }
+    if (rangoInvertido(p.desde, p.hasta)) {
+      opciones.alCambiar({ tipo: 'fecha', mensaje: MENSAJE_RANGO_INVERTIDO })
       return
     }
     opciones.alCambiar({ tipo: 'cargando' })

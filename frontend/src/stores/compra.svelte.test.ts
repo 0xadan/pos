@@ -38,3 +38,15 @@ describe('compraGuardada', () => {
     expect(compraGuardadaDe(5)).toBeNull()
   })
 })
+
+// Auditoría 2026-12-20: al volver a la compra recién guardada, los precios ya aplicados no se ofrecen de nuevo.
+describe('anotarPreciosAplicados', () => {
+  it('los anota en la compra guardada, sin repetir, y solo si sigue siendo esa compra', async () => {
+    const { anotarPreciosAplicados } = await import('./compra.svelte')
+    recordarCompraGuardada({ id: 5, origen: 'mano', alertasCosto: [], avisoFoto: null, pesables: [], alertasNoDisponibles: false })
+    anotarPreciosAplicados(5, [13, 14])
+    anotarPreciosAplicados(5, [14, 15])
+    anotarPreciosAplicados(9, [99])
+    expect(compraGuardadaDe(5)?.preciosAplicados).toEqual([13, 14, 15])
+  })
+})

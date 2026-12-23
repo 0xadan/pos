@@ -1,7 +1,8 @@
 // T-DIS-06 carril B: presentación de Compras (lienzo Compras y CompraNueva, boceto CompraDetalle). RF-65, RF-66.
 import { describe, expect, it } from 'vitest'
+import type { EstadoLista } from './lista'
 import type { Compra } from './comprasApi'
-import { compraIdDeRuta, detalleProveedor, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
+import { compraIdDeRuta, errorOtroRango, hayTrabajoEnLista, lecturaIdDeRuta, fechaDiaMes, filtrarCompras, rangoPeriodoCompras, resumenCompras, subrutaListas, subtituloDetalle } from './comprasVista'
 
 const compra = (p: Partial<Compra>): Compra => ({ id: 1, proveedorId: 1, fecha: '2026-12-12', numeroComprobante: null, totalCentavos: 0, pedidoId: null, items: [], ...p })
 
@@ -53,13 +54,6 @@ describe('fechas', () => {
   })
 })
 
-describe('detalleProveedor (boceto Proveedores)', () => {
-  it('une los datos que hay con «·»', () => {
-    expect(detalleProveedor({ contacto: 'Carlos', telefono: '3415559876', diasVisita: null, cuit: '', notas: null })).toBe('Carlos · 3415559876')
-    expect(detalleProveedor({ contacto: null, telefono: null, diasVisita: null, cuit: null, notas: null })).toBe('')
-  })
-})
-
 describe('compraIdDeRuta (#/compras/<id>)', () => {
   it.each([
     [[], null],
@@ -96,5 +90,34 @@ describe('lecturaIdDeRuta (RF-83: #/compras/boleta/lectura/<id>)', () => {
     expect(lecturaIdDeRuta(['boleta', 'lectura', 'x'])).toBeNull()
     expect(lecturaIdDeRuta(['boleta', 'lectura', '5', '6'])).toBeNull()
     expect(lecturaIdDeRuta(['nueva', 'lectura', '5'])).toBeNull()
+  })
+})
+
+describe('errorOtroRango («Otro rango» de Compras)', () => {
+  it('pide las dos fechas', () => {
+    expect(errorOtroRango('', '')).toBe('Elegí las dos fechas.')
+    expect(errorOtroRango('2026-12-01', '')).toBe('Elegí las dos fechas.')
+    expect(errorOtroRango('', '2026-12-01')).toBe('Elegí las dos fechas.')
+  })
+  it('rechaza desde posterior a hasta', () => {
+    expect(errorOtroRango('2026-12-10', '2026-12-01')).toBe('La fecha "Desde" es posterior a "Hasta".')
+  })
+  it('acepta un rango en orden (también un solo día)', () => {
+    expect(errorOtroRango('2026-12-01', '2026-12-10')).toBeNull()
+    expect(errorOtroRango('2026-12-01', '2026-12-01')).toBeNull()
+  })
+})
+
+describe('hayTrabajoEnLista («Subir otra» confirma si hay trabajo a mano)', () => {
+  const estado = (l: Partial<EstadoLista['lineas'][number]>): EstadoLista =>
+    ({ lineas: [{ corregida: false, productoElegido: false, editadaDeVerdad: false, ...l }] }) as unknown as EstadoLista
+  it('sin estado o sin cambios no hay trabajo', () => {
+    expect(hayTrabajoEnLista(null)).toBe(false)
+    expect(hayTrabajoEnLista(estado({}))).toBe(false)
+  })
+  it('una línea corregida, con producto elegido o editada sí', () => {
+    expect(hayTrabajoEnLista(estado({ corregida: true }))).toBe(true)
+    expect(hayTrabajoEnLista(estado({ productoElegido: true }))).toBe(true)
+    expect(hayTrabajoEnLista(estado({ editadaDeVerdad: true }))).toBe(true)
   })
 })

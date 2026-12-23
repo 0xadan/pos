@@ -1,24 +1,20 @@
 <script lang="ts">
-  // Datos fiscales y certificado de un CUIT (RF-09), con PIN del Dueño (RN-21).
-  // La clave se lee del archivo a memoria, nunca se muestra y se descarta al
-  // enviar o cerrar (RNF-04). El entorno de ARCA es solo texto. T-PC3-01.
-  // T-DIS-06: boceto ModalDatosFiscales (980×580, dos tarjetas con su botón arriba, sin pie; ✕ en lugar de «Cerrar»).
+  // Certificado nuevo de un CUIT (RF-09), con PIN del Dueño (RN-21): lienzo 00f4 (ConfDatosFiscales). Los datos para la
+  // factura y la prueba de la conexión viven ahora en la ficha del CUIT. La clave se lee del archivo a memoria, nunca se
+  // muestra y se descarta al enviar o cerrar (RNF-04). T-PC3-01.
+  import Candado from './Candado.svelte'
   import { onMount } from 'svelte'
   import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
-  import { AVISO_PUNTO_VENTA } from '../../lib/pendientes'
-  import { insigniaCertificado } from '../../lib/configuracionVista'
-  import { etiquetaEntorno, leerPEM, validarFormFiscal } from '../../lib/fiscalVista'
   import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
+  import { leerPEM } from '../../lib/fiscalVista'
   import MarcoModal from '../marco/MarcoModal.svelte'
-  import { CLASE_BOTON, GUARDADO, mensajeDe, type PedirPin } from './comun'
+  import { mensajeDe, type PedirPin } from './comun'
   import { recuperarFoco, teclaModal } from './foco'
   import Resultado from './Resultado.svelte'
 
   let {
     fiscal,
     cuit,
-    entorno,
     recargar,
     pedirPin,
     onCerrar,
@@ -26,7 +22,6 @@
   }: {
     fiscal: ReturnType<typeof crearClienteFiscal>
     cuit: CuitFiscal
-    entorno: string
     recargar: () => Promise<void>
     pedirPin: PedirPin
     onCerrar: () => void
@@ -36,19 +31,7 @@
   const MAX_ARCHIVO = 64 * 1024
 
   let dialogo: HTMLDivElement | undefined = $state()
-  /* svelte-ignore state_referenced_locally */
-  let domicilio = $state(cuit.domicilio)
-  /* svelte-ignore state_referenced_locally */
-  let inicio = $state(cuit.inicioActividades)
-  /* svelte-ignore state_referenced_locally */
-  let iibb = $state(cuit.iibb)
-  /* svelte-ignore state_referenced_locally */
-  let puntoVenta = $state(cuit.puntoVenta === null ? '' : String(cuit.puntoVenta))
-  /* svelte-ignore state_referenced_locally */
-  let categoria = $state(cuit.categoria)
-  let errores = $state<Record<string, string>>({})
   let certPegado = $state('')
-  let clavePegada = $state('')
   // Contenido de los archivos: en memoria, sin mostrarse.
   let certArchivo = ''
   let claveArchivo = ''
@@ -57,9 +40,8 @@
   let estado = $state('')
   let error = $state('')
   let ocupado = $state(false)
-  let entornoVisto = $state('')
-
-  const insignia = $derived(insigniaCertificado(cuit.certificado))
+  let pegar = $state(false)
+  const hayAlgo = $derived(nombreCert !== '' || nombreClave !== '' || certPegado.trim() !== '')
 
   onMount(() => {
     dialogo?.focus()
@@ -72,7 +54,6 @@
     certArchivo = ''
     claveArchivo = ''
     certPegado = ''
-    clavePegada = ''
     nombreCert = ''
     nombreClave = ''
     for (const i of dialogo?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []) i.value = ''
@@ -81,7 +62,6 @@
   function empezar(): void {
     estado = ''
     error = ''
-    errores = {}
   }
 
   async function elegir(ev: Event, tipo: 'certificado' | 'clave'): Promise<void> {
@@ -104,28 +84,6 @@
     }
   }
 
-  async function guardarDatos(): Promise<void> {
-    if (ocupado) return
-    empezar()
-    const v = validarFormFiscal({ domicilio, inicioActividades: inicio, iibb, puntoVenta, categoria })
-    if (!v.ok) {
-      errores = v.errores
-      return
-    }
-    const d = v.datos
-    ocupado = true
-    try {
-      if (!(await pedirPin((pin) => fiscal.guardarDatos(cuit.cuit, d, pin)))) return
-      await recargar()
-      estado = GUARDADO
-    } catch (e) {
-      error = mensajeDe(e)
-    } finally {
-      ocupado = false
-      void recuperarFoco(dialogo)
-    }
-  }
-
   async function cargarCertificado(): Promise<void> {
     if (ocupado) return
     empezar()
@@ -134,7 +92,7 @@
       error = cert.error
       return
     }
-    const clave = leerPEM(clavePegada.trim() !== '' ? clavePegada : claveArchivo, 'clave')
+    const clave = leerPEM(claveArchivo, 'clave')
     if (!clave.ok) {
       error = clave.error
       return
@@ -148,22 +106,6 @@
       estado = 'Certificado cargado.'
     } catch (e) {
       olvidarSecretos()
-      error = mensajeDe(e)
-    } finally {
-      ocupado = false
-      void recuperarFoco(dialogo)
-    }
-  }
-
-  async function probar(): Promise<void> {
-    if (ocupado) return
-    empezar()
-    ocupado = true
-    try {
-      const r = await fiscal.probar(cuit.cuit)
-      entornoVisto = r.entorno
-      estado = `Conexión con ARCA lista. Vence ${new Date(r.vence).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })}.`
-    } catch (e) {
       error = mensajeDe(e)
     } finally {
       ocupado = false
@@ -190,83 +132,31 @@
 {/snippet}
 
 <MarcoModal
-  titulo="Datos fiscales: {cuit.cuit}"
+  titulo="Certificado nuevo de {cuit.razonSocial}"
   onCerrar={() => (ocupado ? undefined : onCerrar())}
   bind:dialogo
-  tamano="h-[36.25em] max-w-[61.25em]"
+  tamano="h-[33.75em] max-w-[43.75em]"
   ariaCerrar="Cerrar"
   cerrarDeshabilitado={ocupado}
   onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, ocupado)}
 >
-  <div class="flex shrink-0 flex-wrap items-center gap-[0.5em]">
-    <span class="mr-auto font-semibold">{cuit.razonSocial}</span>
-    <Insignia tono="neutra" texto={etiquetaEntorno(entornoVisto || entorno)} testid="entorno-arca" />
-    {#if insignia}
-      <Insignia tono={insignia.tono} texto={insignia.texto} />
-    {:else if cuit.certificado.huella}
-      <Insignia tono="exito" texto="✓ Certificado vigente" />
-    {/if}
-  </div>
+  <p class="m-0 text-[1em] text-tinta-2">Elegí los dos archivos que te dio ARCA: el certificado y la clave. La clave solo se carga desde su archivo y no se muestra.</p>
   <Resultado {estado} error={error || aviso} />
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <form
-      class="flex min-w-0 flex-1 flex-col gap-[0.75em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]"
-      aria-labelledby="titulo-datos-factura"
-      onsubmit={(ev) => {
-        ev.preventDefault()
-        void guardarDatos()
-      }}
-    >
-      <div class="flex items-center justify-between gap-[0.75em]">
-        <h3 id="titulo-datos-factura" class="m-0 text-[1.125em] font-bold">Datos para la factura</h3>
-        <button type="submit" class={CLASE_BOTON} disabled={ocupado}>Guardar datos · PIN</button>
-      </div>
-      <CampoGestion etiqueta="Domicilio" para="fiscal-domicilio" error={errores.domicilio}>
-        <input id="fiscal-domicilio" class="campo-gestion h-[2.8235em]" bind:value={domicilio} aria-invalid={errores.domicilio ? 'true' : undefined} />
-      </CampoGestion>
-      <div class="grid grid-cols-2 gap-x-[0.875em] gap-y-[0.75em]">
-        <CampoGestion etiqueta="Inicio de actividades" para="fiscal-inicio" error={errores.inicioActividades}>
-          <input id="fiscal-inicio" class="campo-gestion h-[2.8235em]" placeholder="AAAA-MM-DD" bind:value={inicio} aria-invalid={errores.inicioActividades ? 'true' : undefined} />
-        </CampoGestion>
-        <CampoGestion etiqueta="Ingresos Brutos" para="fiscal-iibb" error={errores.iibb}>
-          <input id="fiscal-iibb" class="campo-gestion h-[2.8235em]" bind:value={iibb} aria-invalid={errores.iibb ? 'true' : undefined} />
-        </CampoGestion>
-        <CampoGestion etiqueta="Punto de venta" para="fiscal-pv" error={errores.puntoVenta}>
-          <input id="fiscal-pv" class="campo-gestion h-[2.8235em]" inputmode="numeric" bind:value={puntoVenta} aria-invalid={errores.puntoVenta ? 'true' : undefined} />
-        </CampoGestion>
-        <CampoGestion etiqueta="Categoría" para="fiscal-categoria" error={errores.categoria}>
-          <input id="fiscal-categoria" class="campo-gestion h-[2.8235em]" maxlength="1" bind:value={categoria} aria-invalid={errores.categoria ? 'true' : undefined} />
-        </CampoGestion>
-      </div>
-      <p class="m-0 text-[0.875em] text-tinta-2" data-testid="aviso-pv-pendiente">{AVISO_PUNTO_VENTA}</p>
-    </form>
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]" role="group" aria-labelledby="titulo-certificado">
-      <div class="flex items-center justify-between gap-[0.75em]">
-        <h3 id="titulo-certificado" class="m-0 text-[1.125em] font-bold">Certificado de ARCA</h3>
-        <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void cargarCertificado()}>Cargar certificado · PIN</button>
-      </div>
-      <p class="m-0 text-[0.875em] text-tinta-2">Elegí el .crt y el .key (la clave sin frase) o pegá su contenido. La clave no se muestra.</p>
-      <div class="grid grid-cols-2 items-start gap-[0.75em]">
-        {@render archivo('fiscal-crt', 'Archivo del certificado', 'Archivo del certificado (.crt)', 'Elegir .crt', nombreCert, '.crt,.pem,.cer', 'certificado')}
-        {@render archivo('fiscal-key', 'Archivo de la clave', 'Archivo de la clave (.key)', 'Elegir .key', nombreClave, '.key,.pem', 'clave')}
-        <CampoGestion etiqueta="Certificado (PEM)" para="fiscal-cert-pem">
-          <textarea id="fiscal-cert-pem" class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"
-          ></textarea>
-        </CampoGestion>
-        <CampoGestion etiqueta="Clave privada (PEM)" para="fiscal-clave-pem">
-          <textarea
-            id="fiscal-clave-pem"
-            class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja"
-            placeholder="o pegala acá"
-            bind:value={clavePegada}
-            spellcheck="false"
-            autocomplete="off"
-          ></textarea>
-        </CampoGestion>
-      </div>
-      <div class="flex justify-end">
-        <button type="button" class="boton-gestion h-[3.2em]" disabled={ocupado} onclick={() => void probar()}>Probar conexión con ARCA</button>
-      </div>
-    </div>
+  <div class="grid grid-cols-2 items-start gap-[0.75em]">
+    {@render archivo('fiscal-crt', 'Archivo del certificado', 'Archivo del certificado (.crt)', 'Elegir archivo', nombreCert, '.crt,.pem,.cer', 'certificado')}
+    {@render archivo('fiscal-key', 'Archivo de la clave', 'Archivo de la clave (.key)', 'Elegir archivo', nombreClave, '.key,.pem', 'clave')}
   </div>
+  <div>
+    <button type="button" class="boton-gestion" aria-expanded={pegar} onclick={() => (pegar = !pegar)}>Otra forma: pegar el certificado</button>
+  </div>
+  {#if pegar}
+    <CampoGestion etiqueta="Certificado (PEM)" para="fiscal-cert-pem">
+      <textarea id="fiscal-cert-pem" class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"></textarea>
+    </CampoGestion>
+  {/if}
+  <p class="m-0 text-[0.9375em] text-tinta-2">Después de cargarlo, probá la conexión desde la ficha.</p>
+  {#snippet pie()}
+    <button type="button" class="boton-gestion" disabled={ocupado} onclick={onCerrar}>Cancelar</button>
+    <button type="button" class="boton-gestion-primario" disabled={ocupado || !hayAlgo} onclick={() => void cargarCertificado()} aria-label="Cargar certificado · PIN"><Candado />Cargar certificado</button>
+  {/snippet}
 </MarcoModal>

@@ -44,7 +44,7 @@
   <div role="rowgroup" class="sticky top-0 z-[1]">
     <div
       role="row"
-      class="grid {columnas} {separacion} border-b border-borde bg-suave {ajustada ? 'pl-[0.5em] pr-[1.125em] py-[0.75em]' : compacta ? 'px-[0.875em] py-[0.625em]' : 'px-[1.125em] py-[0.75em]'} leading-[normal]"
+      class="g-tabla-cab grid {columnas} {separacion} border-b border-borde bg-suave {ajustada ? 'pl-[0.5em] pr-[1.125em] py-[0.75em]' : compacta ? 'px-[0.875em] py-[0.625em]' : 'px-[1.125em] py-[0.75em]'} leading-[normal]"
     >
       {#each encabezados as e, i (i)}
         <span role="columnheader" class="celda-gestion text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {ALINEAR[e.alinear ?? 'izquierda']}"

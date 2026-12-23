@@ -22,14 +22,16 @@
     /** El detalle se ve (Ver detalle). */
     detalleAbierto?: boolean
     testid?: string
+    /** La que pidió la ruta (`#/facturacion-pendiente/<id>`): borde de foco. */
+    elegida?: boolean
   }
-  let { estado, simbolo, titulo, frase, tonoFrase = 'estado', testidFrase, datos, acciones, detalle, detalleAbierto = false, testid }: Props = $props()
+  let { estado, simbolo, titulo, frase, tonoFrase = 'estado', testidFrase, datos, acciones, detalle, detalleAbierto = false, testid, elegida = false }: Props = $props()
 
   const CIRCULO: Record<EstadoTarjetaPendiente, string> = { aviso: 'bg-aviso', error: 'bg-error', info: 'bg-foco' }
   const FRASE: Record<EstadoTarjetaPendiente, string> = { aviso: 'text-aviso-texto', error: 'text-error-texto', info: 'text-info-texto' }
 </script>
 
-<li class="flex shrink-0 flex-col rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[1em] leading-[normal]" data-testid={testid} data-estado={estado}>
+<li class="flex shrink-0 flex-col rounded-[0.75em] border {elegida ? 'border-foco ring-2 ring-foco' : 'border-borde'} bg-superficie px-[1.125em] py-[1em] leading-[normal]" data-testid={testid} data-estado={estado} data-elegida={elegida ? 'true' : undefined}>
   <div class="flex items-center gap-[1em]">
     <span
       aria-hidden="true"

@@ -400,11 +400,11 @@ describe('mediosParaSumar y etiquetas', () => {
     expect(testidSumar('FIADO')).toBe('sumar-medio-fiado')
   })
   it('etiqueta del botón principal', () => {
-    expect(etiquetaPrincipal('QR')).toBe('Cobrar con QR')
+    expect(etiquetaPrincipal('QR')).toBe('Cobrar')
     expect(etiquetaPrincipal('TRANSFERENCIA')).toBe('Esperar transferencia')
-    expect(etiquetaPrincipal('TARJETA')).toBe('Cobrar con Point')
-    expect(etiquetaPrincipal(null)).toBe('Confirmar')
-    expect(etiquetaPrincipal('EFECTIVO')).toBe('Confirmar')
+    expect(etiquetaPrincipal('TARJETA')).toBe('Cobrar')
+    expect(etiquetaPrincipal(null)).toBe('Cobrar')
+    expect(etiquetaPrincipal('EFECTIVO')).toBe('Cobrar')
   })
 })
 

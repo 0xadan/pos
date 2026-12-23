@@ -23,6 +23,8 @@ export interface CamposProducto {
   /** Contenido neto en g o ml enteros, con miles opcionales («2.250»); vacío = ninguno. */
   contenido: string
   unidadContenido: UnidadContenido
+  /** Impuestos de compra tildados (ids): lo que le falta sumar a `costo`. Vacío = `costo` ya es el final. */
+  impuestosIds?: number[]
 }
 
 export const CAMPOS_VACIOS: CamposProducto = {
@@ -153,6 +155,10 @@ function opcional(s: string): string | null {
   return t === '' ? null : t
 }
 
+function conNeto(p: Producto): boolean {
+  return p.costoNetoCentavos != null && (p.costoImpuestosIds ?? []).length > 0
+}
+
 export function camposDesdeProducto(p: Producto): CamposProducto {
   return {
     nombre: p.nombre,
@@ -161,7 +167,9 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
     categoriaId: p.categoriaId,
     proveedorId: p.proveedorId,
     tipo: p.tipo,
-    costo: centavosAEntrada(p.costoCentavos),
+    // Si el producto recuerda su costo sin impuestos, la ficha muestra ese y los impuestos tildados (RF-92).
+    costo: centavosAEntrada(conNeto(p) ? (p.costoNetoCentavos as number) : p.costoCentavos),
+    impuestosIds: conNeto(p) ? [...(p.costoImpuestosIds ?? [])] : [],
     precio: p.precioVentaCentavos === null ? '' : centavosAEntrada(p.precioVentaCentavos),
     precioKg: p.precioKgCentavos === null ? '' : centavosAEntrada(p.precioKgCentavos),
     plu: p.plu === null ? '' : String(p.plu),

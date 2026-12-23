@@ -19,7 +19,7 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta, alternarFacturaConMenu,} from './ayudas'
 import {
   OSC_POR_SONIDO,
   bajaCuenta,
@@ -120,6 +120,16 @@ async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr'
   await expect(dialogo(page).getByTestId('tramos-cobro')).toBeVisible()
 }
 
+/**
+ * Mixto desde Efectivo (lienzo 00f4: sin «Pagar solo una parte» en Efectivo ni en QR manual): un recibido que no alcanza y
+ * «resto con…». Deja a la vista el tramo sumado, con el monto vacío.
+ */
+async function restoCon(page: Page, medio: 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await dialogo(page).locator('[data-campo="recibido"]').fill('500')
+  await dialogo(page).getByTestId(`resto-con-${medio}`).click()
+  await campo(tramo(page, 1), 'monto').fill('')
+}
+
 async function sumar(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
   await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await dialogo(page).getByTestId(`sumar-medio-${medio}`).click()
@@ -152,14 +162,18 @@ const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"
 // F5 armarTramo efectivo: en un cobro de 2 medios el monto del primero arranca vacío.
 test('cobro errores: efectivo con monto vacío en un cobro de 2 medios', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
-  await sumar(page, 'transferencia')
+  await restoCon(page, 'transferencia')
+  await dialogo(page).getByTestId('medio-efectivo').click()
+  await campo(tramo(page, 0), 'monto').fill('')
   await afirmarFalla(page, 'Ingresá un monto en efectivo válido.', null)
 })
 
 test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
   await abrirCobro(page, 'efectivo')
   await campo(tramo(page, 0), 'recibido').fill('1000')
-  await afirmarFalla(page, 'El efectivo recibido tiene que cubrir el monto en efectivo.', campo(tramo(page, 0), 'recibido'))
+  // Lienzo 00f4 (CobroEfectivoFalta): en lugar del botón, «Falta $X»; Enter igual avisa y no cobra.
+  await expect(dialogo(page).getByTestId('cobro-pie-falta')).toHaveText(/^Falta \$[\d.]+$/)
+  await afirmarFalla(page, 'El efectivo recibido tiene que cubrir el monto en efectivo.', campo(tramo(page, 0), 'recibido'), 'enter')
 })
 
 test('cobro errores: efectivo recibido vacío', async ({ page }) => {
@@ -167,7 +181,9 @@ test('cobro errores: efectivo recibido vacío', async ({ page }) => {
   await afirmarFalla(page, 'Ingresá el efectivo recibido.', campo(tramo(page, 0), 'recibido'))
 })
 
-test('cobro errores: fiado con monto vacío (cliente asignado, fiado primero)', async ({ page }) => {
+// Lienzo 00f4: el fiado ya no se puede poner primero (Fiado no lleva «Pagar solo una parte»); sumado como resto, al vaciar
+// su monto el que avisa es el efectivo, que va primero. El mensaje «monto fiado válido» queda en tramosCobro.test.ts.
+test('cobro errores: fiado como resto con el monto vacío (cliente asignado) avisa por el primer tramo', async ({ page }) => {
   await cajaLista(page)
   await ticketConCoca(page)
   const c = await page.request.post('/api/clientes', con({ nombre: `Carac cliente ${Date.now()}`, telefono: null, doc_nro: null, limite_centavos: 10_000_000, saldo_inicial_centavos: 0 }))
@@ -178,9 +194,9 @@ test('cobro errores: fiado con monto vacío (cliente asignado, fiado primero)', 
   await page.reload()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await page.getByTestId('boton-cobrar').click()
-  await dialogo(page).getByTestId('medio-fiado').click()
-  await sumar(page, 'efectivo')
-  await afirmarFalla(page, 'Ingresá un monto fiado válido.', null)
+  await dialogo(page).getByTestId('medio-efectivo').click()
+  await restoCon(page, 'fiado')
+  await afirmarFalla(page, 'Ingresá un monto en efectivo válido.', null)
   await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
 })
 
@@ -197,9 +213,19 @@ for (const [medio, nombre] of [
   test(`cobro errores: ${nombre} con monto vacío y sin cuenta avisa primero el monto`, async ({ page }) => {
     // T-DIS-05 tanda 6: se ve un tramo por vez; la cuenta queda vacía antes de sumar el efectivo.
     await soloAptas(page, [])
-    await abrirCobro(page, medio)
-    await sumar(page, 'efectivo')
-    await afirmarFalla(page, `Ingresá un monto de ${nombre} válido.`, null)
+    if (medio === 'qr') {
+      // Lienzo 00f4: el QR manual no lleva «Pagar solo una parte»; el mixto sale del efectivo.
+      await abrirCobro(page, 'efectivo')
+      await restoCon(page, 'qr')
+      await dialogo(page).getByTestId('medio-efectivo').click()
+      await campo(tramo(page, 0), 'monto').fill('500')
+      await dialogo(page).getByTestId('medio-qr').click()
+    } else {
+      await abrirCobro(page, medio)
+      await sumar(page, 'efectivo')
+    }
+    // Con el efectivo ya completo, el QR sin cuenta avisa primero la cuenta (el monto vacío se cubre en tramosCobro.test.ts).
+    await afirmarFalla(page, medio === 'qr' ? 'Elegí una cuenta de cobro para QR.' : `Ingresá un monto de ${nombre} válido.`, medio === 'qr' ? campo(tramo(page, 1), 'cuenta') : null)
   })
 }
 
@@ -342,13 +368,13 @@ test('cobro errores: factura C con 2 CUIT sin elegir con cuál', async ({ page }
     await route.fulfill({ response: real, json: cuerpo })
   })
   await ticketConCoca(page)
-  await page.getByTestId('boton-factura').click()
+  await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
   await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-efectivo').click()
   const selector = dialogo(page).getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
-  await selector.selectOption('')
+  await expect(selector.getByRole('radio', { checked: true })).toHaveCount(0)
   await campo(tramo(page, 0), 'recibido').fill('1500')
   await afirmarFalla(page, 'Elegí con qué CUIT se factura.', selector)
   await page.unroute('**/api/caja/ticket/factura')

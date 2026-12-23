@@ -140,7 +140,7 @@ test('informe de control: HU-19 período sin eventos y error con reintento', asy
 
   const m = await abrirInforme(page)
   await elegirOtroRango(m, 'control', '2001-01-01', '2001-01-07')
-  await expect(m.getByTestId('control-vacio')).toHaveText('Sin eventos en el período.')
+  await expect(m.getByTestId('control-vacio')).toContainText('Sin eventos en el período.')
   await expect(m.getByTestId('control-tarjeta-cajones-cantidad')).toHaveText('0')
   await expect(m.getByTestId('control-csv')).toBeDisabled()
 

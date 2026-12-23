@@ -44,8 +44,8 @@ func TestModelosCartel_Subir(t *testing.T) {
 	}
 	// Los modelos de etiqueta no se mezclan con los de cartel.
 	et, err := s.svc.ModelosEtiqueta(conCaja(t))
-	if err != nil || len(et) != 1 || !et[0].Clasica {
-		t.Errorf("modelos de etiqueta = %+v, %v; quiero solo la clásica", et, err)
+	if err != nil || len(et) != 5 || !et[0].Clasica {
+		t.Errorf("modelos de etiqueta = %+v, %v; quiero la clásica y los del sistema", et, err)
 	}
 }
 

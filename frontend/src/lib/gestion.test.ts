@@ -25,10 +25,11 @@ describe('NAV_GESTION', () => {
   // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
   it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturas pendientes (aviso)', () => {
     expect(NAV_GESTION.map((i) => i.texto)).toEqual([
+      'Hoy',
       'Productos',
       'Clientes',
       'Ofertas',
-      'Etiquetas y carteles',
+      'Etiquetas',
       'Compras',
       'Cobros recibidos',
       'Facturas pendientes',
@@ -38,6 +39,7 @@ describe('NAV_GESTION', () => {
       'Configuración',
     ])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
+      '#/hoy',
       '#/productos',
       '#/clientes',
       '#/ofertas',
@@ -55,7 +57,7 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
     expect(NAV_GESTION.find((i) => i.id === 'compras')?.contador).toBe('pagos')
     expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(4)
-    expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
+    expect(TEXTO_VOLVER_CAJA).toBe('Ir a la caja')
   })
 
   it('reconoce las pantallas de gestión y nada más', () => {
@@ -117,21 +119,21 @@ describe('hashAlVolver (Esc)', () => {
 })
 
 describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
-  it('17 secciones en cuatro grupos, la primera es Comercio y «Opciones» ya no está', () => {
+  it('11 secciones en cuatro grupos, la primera es «Local y equipos» y «Opciones» ya no está (lienzo 64be)', () => {
     const porGrupo = (g: string) => SECCIONES_CONFIGURACION.filter((s) => s.grupo === g).map((s) => s.texto)
-    expect(porGrupo('El local')).toEqual(['Comercio', 'Impresora', 'Impresión', 'Balanza'])
+    expect(porGrupo('El local')).toEqual(['Local y equipos'])
     expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Genéricos', 'Fiado', 'Precios y stock'])
-    expect(porGrupo('Cobros y facturas')).toEqual(['Cuentas de cobro', 'Cobros recibidos', 'Facturación', 'Tope anual'])
-    expect(porGrupo('Seguridad y sistema')).toEqual(['PIN del Dueño', 'Usuarios', 'Backup', 'Asistente e IA', 'Diagnóstico'])
+    expect(porGrupo('Cobros y facturas')).toEqual(['Cuentas de cobro', 'Facturación y tope'])
+    expect(porGrupo('Seguridad y sistema')).toEqual(['Usuarios y PIN', 'Copias de seguridad', 'Asistente e IA', 'Diagnóstico'])
     expect(SECCIONES_CONFIGURACION.map((s) => s.grupo)).toEqual([...SECCIONES_CONFIGURACION.map((s) => s.grupo)].sort((x, y) => GRUPOS.indexOf(x) - GRUPOS.indexOf(y)))
     expect(SECCIONES_CONFIGURACION.some((s) => s.texto === 'Opciones')).toBe(false)
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(17)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(11)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 
   it('la sección se lee de la ruta; una desconocida o vacía entra por Comercio', () => {
     expect(seccionConfiguracionDe([])).toBe('comercio')
-    expect(seccionConfiguracionDe(['impresora'])).toBe('impresora')
+    for (const v of ['impresora', 'impresion', 'balanza']) expect(seccionConfiguracionDe([v])).toBe('comercio')
     expect(seccionConfiguracionDe(['tope-anual'])).toBe('tope-anual')
     expect(seccionConfiguracionDe(['no-existe'])).toBe('comercio')
     for (const s of SECCIONES_CONFIGURACION) {
@@ -169,7 +171,7 @@ describe('pestanaDe', () => {
 describe('barra en tres grupos (propuesta 0055)', () => {
   it('Dueño: Día a día, Plata y facturas y Dueño, con sus pantallas en orden', () => {
     expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
-      ['Día a día', ['productos', 'clientes', 'ofertas', 'etiquetas', 'compras']],
+      ['Día a día', ['hoy', 'productos', 'clientes', 'ofertas', 'etiquetas', 'compras']],
       ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
       ['Dueño', ['informes', 'asistente', 'configuracion']],
     ])
@@ -185,8 +187,8 @@ describe('barra en tres grupos (propuesta 0055)', () => {
 
 describe('pestañas de Informes (propuesta 0053)', () => {
   it('el Dueño ve las cuatro; el Cajero solo Ventas (RN-21)', () => {
-    expect(pestanasInformesPara('DUENO').map((p) => p.id)).toEqual(['ventas', 'control', 'rentabilidad', 'mermas'])
-    expect(pestanasInformesPara(null)).toHaveLength(4)
+    expect(pestanasInformesPara('DUENO').map((p) => p.id)).toEqual(['ventas', 'rentabilidad', 'mapa', 'mermas', 'control'])
+    expect(pestanasInformesPara(null)).toHaveLength(5)
     expect(pestanasInformesPara('CAJERO').map((p) => p.id)).toEqual(['ventas'])
   })
   it('sin subruta o desconocida entra por Ventas; una vedada al Cajero también', () => {

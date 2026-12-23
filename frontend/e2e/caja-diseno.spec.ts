@@ -40,12 +40,12 @@ test('cabecera: resumen del turno «Abrió <nombre> · hh:mm» solo para lectore
   await expect(resumen).not.toContainText('Efectivo esperado')
 })
 
-// T-DIS-02 decisión 6: etiqueta MODAL fuera del todo. El elemento indicador-modo sigue en el DOM con su
-// texto (las specs de modos lo leen) pero visualmente oculto: su caja no ocupa espacio (sr-only, 1×1 px).
+// Lienzo 00f4: la píldora de modo se conserva con un modal abierto y dice «MODAL» (en gris), para no mentir con
+// ESCANEO cuando las letras no son comandos (RN-15).
 async function cajaDelIndicador(page: Page): Promise<{ width: number; height: number } | null> {
   return page.getByTestId('indicador-modo').boundingBox()
 }
-test('cabecera: no hay etiqueta MODAL visible ni con un modal abierto', async ({ page }) => {
+test('cabecera: la píldora de modo sigue visible con un modal abierto y dice MODAL', async ({ page }) => {
   await prepararCaja(page)
   await expect(page.getByText('MODAL', { exact: true })).toHaveCount(0)
   const visible = await cajaDelIndicador(page)
@@ -53,11 +53,12 @@ test('cabecera: no hay etiqueta MODAL visible ni con un modal abierto', async ({
   await page.keyboard.press('Alt+t') // Consultar ventas (modal)
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  const oculta = await cajaDelIndicador(page)
-  expect(oculta?.width ?? 0).toBeLessThanOrEqual(1)
-  expect(oculta?.height ?? 0).toBeLessThanOrEqual(1)
+  const conModal = await cajaDelIndicador(page)
+  expect(conModal?.width ?? 0).toBeGreaterThan(20)
+  expect(conModal?.height ?? 0).toBeGreaterThan(20)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
 })
 
 // Los menús no roban el foco del lector (RN-15): el lector sigue escribiendo en Código.

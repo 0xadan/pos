@@ -159,19 +159,20 @@ describe('Informe de control: CSV (RF-76)', () => {
     expect(urlCsvControl({ tipo: 'incompleto' }, urlDe)).toBeNull()
   })
 
-  it('con URL es un enlace con download; sin URL, botón apagado', () => {
-    // RF-76
+  it('con URL es un botón que baja con fetch (no un enlace suelto); sin URL, apagado', () => {
+    // RF-76: un <a download> no sabe si falló; el botón baja el archivo y recién ahí dice «✓ Descargado».
     const url = '/api/informes/control.csv?desde=2026-12-07&hasta=2026-12-13'
-    const con = render(BotonCsvControl, { props: { url, descargado: false, onDescargar: noop } }).body
-    expect(con).toMatch(/<a[^>]*href="\/api\/informes\/control\.csv\?desde=2026-12-07&amp;hasta=2026-12-13"/)
-    expect(con).toMatch(/<a[^>]*download=""/)
-    expect(limpio(con)).toBe('Descargar CSV')
-    const sin = render(BotonCsvControl, { props: { url: null, descargado: false, onDescargar: noop } }).body
+    const con = render(BotonCsvControl, { props: { url } }).body
+    expect(con).toMatch(/<button[^>]*data-testid="control-csv"/)
+    expect(con).not.toMatch(/<button[^>]*disabled/)
+    expect(con).not.toContain('<a')
+    expect(limpio(con)).toBe('Descargar planilla')
+    const sin = render(BotonCsvControl, { props: { url: null } }).body
     expect(sin).toMatch(/<button[^>]*disabled/)
     expect(sin).not.toContain('<a')
   })
 
-  it('al descargar pasa a «✓ Descargado» unos 2 s y vuelve, sin agregar avisos', () => {
+  it('«✓ Descargado» dura unos 2 s y vuelve, sin agregar avisos', () => {
     // RF-76
     vi.useFakeTimers()
     try {
@@ -179,9 +180,6 @@ describe('Informe de control: CSV (RF-76)', () => {
       const marca = crearMarcaDescarga((d) => cambios.push(d))
       marca.marcar()
       expect(cambios).toEqual([true])
-      const h = render(BotonCsvControl, { props: { url: '/x.csv', descargado: true, onDescargar: noop } }).body
-      expect(limpio(h)).toBe('✓ Descargado')
-      expect(h).not.toContain('role="status"')
       vi.advanceTimersByTime(1999)
       expect(cambios).toEqual([true])
       vi.advanceTimersByTime(1)
@@ -228,6 +226,16 @@ describe('Informe de control: carga y error único (RF-76)', () => {
     resolverViejo(SEMANA)
     await viejo
     expect(estados.at(-1)).toEqual({ tipo: 'listo', informe: VACIO, periodo: { desde: '2026-12-13', hasta: '2026-12-13' } })
+  })
+
+  it('período invertido: no pide, avisa «invertido» y «Reintentar» no repite un pedido inválido', async () => {
+    // RF-76: como Ganancia y Mermas, el error va junto a las fechas.
+    const pedir = vi.fn<(p: typeof PERIODO) => Promise<InformeControl>>()
+    const { estados, carga } = cargador(pedir)
+    await carga.cargar({ desde: '2026-12-10', hasta: '2026-12-01' })
+    await carga.reintentar()
+    expect(pedir).not.toHaveBeenCalled()
+    expect(estados).toEqual([{ tipo: 'invertido' }, { tipo: 'invertido' }])
   })
 
   it('«Otro rango» incompleto no pide nada', async () => {

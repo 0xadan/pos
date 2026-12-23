@@ -44,7 +44,7 @@ describe('GaleriaModelos con modelos subidos', () => {
     expect(h.indexOf('cartel-modelo-precio_gigante')).toBeLessThan(h.indexOf('cartel-modelo-subido:3'))
   })
   it('elegido, queda marcado', () => {
-    expect(galeria('mostrador', 'subido:3')).toMatch(/aria-pressed="true"[^>]*data-testid="cartel-modelo-subido:3"/)
+    expect(galeria('mostrador', 'subido:3')).toMatch(/aria-checked="true"[^>]*data-testid="cartel-modelo-subido:3"/)
   })
   it('en la Vidriera (A4) no', () => {
     expect(galeria('vidriera')).not.toContain('subido:3')

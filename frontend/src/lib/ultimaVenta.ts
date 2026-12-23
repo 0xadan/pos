@@ -28,11 +28,17 @@ export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltima
   const dato = u.efectivoRecibidoCentavos
   if (u.soloEfectivo === true) {
     const recibido = dato ?? u.totalCentavos + u.vueltoCentavos
-    return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle: `Cobrado ${formatearPantalla(recibido)} en efectivo · ${hora}` }
+    return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle: `Cobrado ${total} · recibió ${formatearPantalla(recibido)} en efectivo · ${hora}` }
   }
   const detalle =
     dato === undefined || dato === null
       ? `Cobrado ${total} · ${hora}`
-      : `Cobrado ${total} · recibido ${formatearPantalla(dato)} en efectivo · ${hora}`
+      : `Cobrado ${total} · recibió ${formatearPantalla(dato)} en efectivo · ${hora}`
   return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle }
+}
+
+/** Renglón de la última venta con el ticket vacío (lienzo 64be): «Efectivo · vuelto $4.950». */
+export function textoResumenUltima(u: DatosUltimaVenta): string {
+  if (u.soloEfectivo === true) return u.vueltoCentavos > 0 ? `Efectivo · vuelto ${formatearPantalla(u.vueltoCentavos)}` : 'Efectivo'
+  return u.tuvoEfectivo ? 'Con efectivo' : 'Sin efectivo'
 }

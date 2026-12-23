@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Panel de efectivo del cobro (T-DIS-03, tanda 2). Solo presentación: el vuelto y los handlers
+  // Panel de efectivo del cobro (T-DIS-03, tanda 2; «Falta» con los medios para el resto, lienzo «Todas las
+  // pantallas y flujos», CobroEfectivoFalta). Solo presentación: el vuelto y los handlers
   // llegan de ModalCobro (tramosCobro). Botones con tabindex -1 y mousedown sin foco (RN-15).
-  import type { AccionBillete } from '../../lib/cobro'
+  import type { AccionBillete, MedioPago } from '../../lib/cobro'
   import { formatearEntrada } from '../../lib/montoEntrada'
   import type { TeclaNumerica } from '../../lib/tecladoNumerico'
   import TecladoNumerico from '../marco/TecladoNumerico.svelte'
@@ -21,8 +22,17 @@
     onBillete: (accion: AccionBillete) => void
     onTecla: (tecla: TeclaNumerica) => void
     onQuitar: () => void
+    /** Un solo medio y el recibido no alcanza: lo que falta (lienzo CobroEfectivoFalta); null si alcanza. */
+    falta?: string | null
+    /** Botones «¿Con qué paga el resto?»: el medio y si se puede (con cuenta, fiado habilitado). */
+    mediosResto?: { medio: MedioPago; etiqueta: string; habilitado: boolean }[]
+    onResto?: (m: MedioPago) => void
   }
-  const { tramoId, recibido, monto, enMixto, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onMontoInput, onBillete, onTecla, onQuitar }: Props = $props()
+  const {
+    tramoId, recibido, monto, enMixto, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onMontoInput, onBillete, onTecla, onQuitar,
+    falta = null, mediosResto = [], onResto,
+  }: Props = $props()
+  const sinFoco = (ev: MouseEvent) => ev.preventDefault()
 
   // Como el lienzo: 56 px de alto (los da la grilla), 18 px, «Justo» verde claro y «Borrar» gris.
   const claseBoton =
@@ -39,8 +49,8 @@
 
 <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" data-testid="cobro-efectivo">
   {#if enMixto}
-    <!-- Mixto (T-DIS-05 tanda 6): la parte en efectivo en una sola fila de 48 px, para que el resto quede como el
-         efectivo simple del lienzo (Recibido, billetes, vuelto y teclado numérico). -->
+    <!-- Mixto (lienzo CobroMixto): «Quitar esta parte» como enlace. El monto de la parte en efectivo sigue a la
+         vista (diferencia deliberada: sin él no hay vuelto cuando paga su parte con un billete más grande). -->
     <div class="flex shrink-0 items-center gap-[0.75em]">
       <label class="shrink-0 text-[0.8125em] font-bold uppercase leading-[normal] tracking-[0.05em] text-tinta-2" for="cobro-monto-efectivo-{tramoId}">Monto efectivo</label>
       <input
@@ -58,11 +68,11 @@
         type="button"
         tabindex="-1"
         disabled={enviando}
-        onmousedown={(ev) => ev.preventDefault()}
+        onmousedown={sinFoco}
         onclick={onQuitar}
-        class="inline-flex h-[3em] shrink-0 items-center rounded-[0.625em] border border-borde bg-white px-[1em] text-[1em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
+        class="inline-flex min-h-[2.75em] shrink-0 items-center px-[0.75em] text-[1em] font-semibold text-marca underline hover:text-marca-oscuro disabled:opacity-60"
       >
-        Quitar
+        Quitar esta parte
       </button>
     </div>
   {/if}
@@ -106,10 +116,37 @@
         {/each}
       </div>
 
-      <div class="flex flex-1 flex-col justify-center {enMixto ? 'min-h-[5.5em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
-        <span class="text-[1em] font-semibold leading-[normal] text-exito-texto">Vuelto</span>
-        <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] tabular-nums text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
-      </div>
+      {#if falta !== null}
+        <div role="status" class="flex flex-1 flex-col justify-center gap-[0.5em] rounded-[0.75em] border border-aviso-borde-suave bg-aviso-fondo px-[0.875em] py-[0.75em] text-aviso-texto" data-testid="cobro-falta-efectivo">
+          <span class="flex items-center justify-between gap-[0.5em]">
+            <span class="flex flex-col leading-[1.2]">
+              <span class="font-bold">Falta</span>
+              <span class="text-[0.8125em] font-semibold text-aviso-texto-2">¿Con qué paga el resto?</span>
+            </span>
+            <span class="text-[2.125em] font-extrabold tracking-[-0.02em] tabular-nums" data-testid="cobro-vuelto">{falta}</span>
+          </span>
+          <span class="grid grid-cols-2 gap-[0.375em]">
+            {#each mediosResto as m (m.medio)}
+              <button
+                type="button"
+                tabindex="-1"
+                disabled={enviando || !m.habilitado}
+                onmousedown={sinFoco}
+                onclick={() => onResto?.(m.medio)}
+                data-testid="resto-con-{m.medio.toLowerCase()}"
+                class="flex h-[2.8em] min-h-[44px] items-center justify-center rounded-[0.6667em] border border-aviso-boton bg-white text-[0.9375em] font-bold text-tinta hover:bg-suave disabled:opacity-50"
+              >
+                {m.etiqueta}
+              </button>
+            {/each}
+          </span>
+        </div>
+      {:else}
+        <div class="flex flex-1 flex-col justify-center {enMixto ? 'min-h-[5.5em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
+          <span class="text-[1em] font-semibold leading-[normal] text-exito-texto">Vuelto</span>
+          <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] tabular-nums text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
+        </div>
+      {/if}
     </div>
 
     <TecladoNumerico {onTecla} deshabilitado={enviando} />

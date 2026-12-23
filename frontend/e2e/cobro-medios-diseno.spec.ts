@@ -89,7 +89,8 @@ async function verificarMarcoEspera(espera: Locator, medio: 'transferencia' | 'q
   expect(Math.round(icono.width)).toBe(64)
   expect(Math.round(icono.height)).toBe(64)
   await expect(espera.getByTestId('espera-pie')).toHaveText(pie)
-  await expect(espera.getByRole('button', { name: /^Cobrar e imprimir/ })).toBeVisible()
+  // Lienzo 00f4: el pie de la espera solo tiene la píldora gris; el total va en la franja verde.
+  await expect(espera.getByTestId('cobro-total')).toHaveText(/^\$[\d.]+$/)
   await expect(espera).not.toContainText(SIN_PROMESAS)
 }
 

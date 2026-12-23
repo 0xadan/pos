@@ -536,3 +536,52 @@ func TestAPIBoleta_FormaDeClaves_RF72(t *testing.T) {
 		t.Errorf("claves de la revision = %s; quiero %s", got, quieroRevision)
 	}
 }
+
+// RF-43 RF-65 RF-41: la compra de una boleta también recuerda su pago; «Queda a pagar» anota el pago
+// pendiente en la agenda una sola vez, aunque se repita la confirmación con la misma clave.
+func TestBoletaConfirmada_ConPago_RF43(t *testing.T) {
+	c := arrancarBoleta(t, "")
+	c.cargarClaveIA()
+	c.producto("Yerba Playadito 1 kg", "NORMAL", 30_000, 26_000, "7790387000013", 0)
+	c.producto("Fideos Matarazzo 500 g", "NORMAL", 200_000, 100_000, "", 0)
+	c.producto("Jamón cocido", "PESABLE", 1_200_000, 800_000, "", 101)
+	l := c.leerOK(fotoBoleta)
+	lineas := lineasConfirmar(t, l)
+
+	vence := time.Now().AddDate(0, 0, 15).Format(time.DateOnly)
+	if s, b := c.confirmar("pg-0", l.Token, lineas, map[string]any{"pago": map[string]any{"estado": "PENDIENTE"}}); s != http.StatusBadRequest || codigoDe(b) != "datos_invalidos" {
+		t.Fatalf("PENDIENTE sin vence = %d %s; quiero 400 datos_invalidos", s, b)
+	}
+	if _, b := c.get("/api/compras"); strings.TrimSpace(string(b)) != "[]" {
+		t.Fatalf("el rechazo dejó compras: %s", b)
+	}
+	s, b := c.confirmar("pg-1", l.Token, lineas, map[string]any{"pago": map[string]any{"estado": "PENDIENTE", "vence": vence}})
+	if s != http.StatusCreated {
+		t.Fatalf("confirmar con pago = %d %s", s, b)
+	}
+	var comp struct {
+		ID   int64 `json:"id"`
+		Pago *struct {
+			Estado string  `json:"estado"`
+			Vence  *string `json:"vence"`
+		} `json:"pago"`
+	}
+	if err := json.Unmarshal(b, &comp); err != nil || comp.Pago == nil || comp.Pago.Estado != "PENDIENTE" || comp.Pago.Vence == nil || *comp.Pago.Vence != vence {
+		t.Fatalf("compra confirmada = %s (%v)", b, err)
+	}
+	if s, b2 := c.confirmar("pg-1", l.Token, lineas, map[string]any{"pago": map[string]any{"estado": "PENDIENTE", "vence": vence}}); s != http.StatusOK {
+		t.Fatalf("repetir la confirmación = %d %s; quiero 200", s, b2)
+	}
+	_, lista := c.get("/api/pagos-pendientes")
+	var pagos []struct {
+		Concepto string `json:"concepto"`
+		Vence    string `json:"vence"`
+	}
+	if err := json.Unmarshal(lista, &pagos); err != nil || len(pagos) != 1 || pagos[0].Vence != vence || !strings.HasPrefix(pagos[0].Concepto, "Compra del 15/01") {
+		t.Errorf("agenda = %s; quiero un solo pago «Compra del 15/01…» que vence el %s", lista, vence)
+	}
+	_, det := c.get("/api/compras/" + strconv.FormatInt(comp.ID, 10))
+	if !strings.Contains(string(det), `"pago":{"estado":"PENDIENTE","vence":"`+vence+`"}`) {
+		t.Errorf("detalle de la compra = %s", det)
+	}
+}

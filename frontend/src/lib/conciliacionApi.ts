@@ -1,7 +1,8 @@
 // Conciliación del mes (RF-89, HU-12, CP-68, CP-69; ADR 0056): cliente de solo lectura de
 // GET /api/fiscal/conciliacion y de las descargas del contador. Importes en centavos enteros; las listas
 // faltantes llegan como [] y el backend nunca manda null en ellas.
-import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import type { Api } from './api'
+import { descargarArchivo } from './descarga'
 import type { NivelTope } from './topeVista'
 
 export type AccionConciliacion = 'facturar' | 'marcar_no_es_venta' | 'revisar'
@@ -222,33 +223,7 @@ export function crearClienteConciliacion(api: Api): ClienteConciliacion {
   }
 }
 
-/** «attachment; filename="paquete-contador-2026-11.zip"» → el nombre; sin encabezado, uno por defecto. */
-function nombreDe(res: Response, porDefecto: string): string {
-  const cd = res.headers.get('Content-Disposition') ?? ''
-  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd)
-  return m ? decodeURIComponent(m[1].trim()) : porDefecto
-}
-
 /** Baja el archivo del contador. Una respuesta que no es 2xx tira `ErrorApi`. */
-export async function descargarPaquete(f: typeof fetch, url: string): Promise<{ blob: Blob; nombre: string }> {
-  let res: Response
-  try {
-    res = await f(url, { method: 'GET', credentials: 'same-origin' })
-  } catch {
-    throw new ErrorApi('sin_conexion', MENSAJE_GENERICO, 0)
-  }
-  if (!res.ok) {
-    let codigo = 'error'
-    let mensaje = MENSAJE_GENERICO
-    try {
-      const e = obj(obj(await res.json()).error)
-      if (txt(e.codigo)) codigo = txt(e.codigo)
-      if (txt(e.mensaje)) mensaje = txt(e.mensaje)
-    } catch {
-      // cuerpo que no es JSON: queda el genérico
-    }
-    throw new ErrorApi(codigo, mensaje, res.status)
-  }
-  const blob = await res.blob()
-  return { blob, nombre: nombreDe(res, 'paquete-contador.zip') }
+export function descargarPaquete(f: typeof fetch, url: string): Promise<{ blob: Blob; nombre: string }> {
+  return descargarArchivo(f, url, 'paquete-contador.zip')
 }

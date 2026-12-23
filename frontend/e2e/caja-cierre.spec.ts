@@ -274,7 +274,7 @@ async function venderAPI(page: Page, ean: string, pagos: unknown[]): Promise<voi
   expect(c.status(), await c.text()).toBe(200)
 }
 
-async function abrirConTecla(page: Page, tecla: string, titulo: string) {
+async function abrirConTecla(page: Page, tecla: string, titulo: string | RegExp) {
   await pausaHumana(page)
   await page.keyboard.press(tecla)
   const modal = page.getByRole('dialog', { name: titulo })
@@ -287,7 +287,7 @@ async function abrirConTecla(page: Page, tecla: string, titulo: string) {
  * T-DIS-04: escribe el contado en «Monedas» (es un importe; la tabla por billete la cubre
  * modales-diseno-c) y Enter en esa última fila declara. Devuelve el diálogo del paso 2.
  */
-async function declarar(page: Page, conteo: Locator, pesos: string, titulo: string): Promise<Locator> {
+async function declarar(page: Page, conteo: Locator, pesos: string, titulo: string | RegExp): Promise<Locator> {
   await conteo.getByLabel('Monedas', { exact: true }).fill(pesos)
   await pausaHumana(page)
   await page.keyboard.press('Enter')
@@ -340,7 +340,7 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
 
   // X: el movimiento con su concepto; nada de esperado.
   const respX = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_CIERRE_X)
-  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  const x = await abrirConTecla(page, 'x', 'Cómo va el turno')
   const hastaVisto = ((await (await respX).json()) as { hasta: string }).hasta
   const resumenX = x.getByTestId('resumen-cierre')
   await expect(resumenX).toBeVisible()
@@ -409,7 +409,7 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   expect(await esperadoAPI(page)).toBe(1_000_000)
 
   // X: el pago con el nombre del proveedor.
-  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  const x = await abrirConTecla(page, 'x', 'Cómo va el turno')
   await expect(x.getByTestId('cierre-movimiento').filter({ hasText: PROVEEDOR_HU20 })).toContainText('$40.000')
   await page.keyboard.press('Escape')
   await expect(x).toHaveCount(0)
@@ -438,6 +438,9 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   await page.keyboard.press('Enter')
   await expect(y2.getByRole('alert')).toHaveText(MSG_NOMBRE_REPETIDO)
   await expect(y2).toBeVisible()
+  // Esc en el alta vuelve a la lista (conserva lo cargado); el segundo cierra.
+  await page.keyboard.press('Escape')
+  await expect(y2.getByLabel('Buscar proveedor')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(y2).toHaveCount(0)
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS)).toHaveLength(1)
@@ -544,7 +547,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   await cerrarTurnoZ(z)
   await terminarZ(z)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 },
   ])
@@ -565,8 +568,8 @@ test('cierre: el Z queda en «Turno cerrado» y Listo, la ✕, Esc y Enter vuelv
     const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
     const z = await declarar(page, conteoZ, '19700', TITULO_Z)
     await cerrarTurnoZ(z)
-    await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
-    await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Z Nº ${turno} · Faltan $300`)
+    await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
+    await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Nº ${turno} · Faltan $300`)
     await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
     await expect(z.getByTestId('cierre-cerrado-backup')).toHaveText('Backup · Copia local creada')
     const caja = await z.boundingBox()
@@ -591,7 +594,7 @@ async function zHastaCerrado(page: Page, backup: { estado: string; texto: string
   const z = await declarar(page, conteoZ, '20000', TITULO_Z)
   await expect(z.getByText(/frase/i)).toHaveCount(0)
   await cerrarTurnoZ(z)
-  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+  await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
   return { z, posts }
 }
 
@@ -674,7 +677,7 @@ test('cierre: (d) Enter no cierra el Z: solo el botón', async ({ page }) => {
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(z).toBeVisible()
-  await expect(z.getByText('Turno cerrado', { exact: true })).toHaveCount(0)
+  await expect(z.getByTestId('cierre-cerrado')).toHaveCount(0)
   expect(await turnoAbiertoId(page)).toBe(turno)
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z)).toEqual([])
   await cerrarTurnoZ(z)
@@ -864,8 +867,8 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
     { tecla: 'r', titulo: TITULO_MOVIMIENTO, campo: LABEL_IMPORTE },
     { tecla: 'Alt+i', titulo: TITULO_MOVIMIENTO, campo: LABEL_IMPORTE },
     { tecla: 'y', titulo: TITULO_PAGO_PROVEEDOR, campo: 'Buscar proveedor' },
-    { tecla: 'F2', titulo: TITULO_CONTEO, campo: 'Billetes de $20.000' },
-    { tecla: 'x', titulo: 'Cierre X', campo: null },
+    { tecla: 'F2', titulo: 'Contá el efectivo del cajón', campo: 'Billetes de $20.000' },
+    { tecla: 'x', titulo: 'Cómo va el turno', campo: null },
     { tecla: 'F6', titulo: TITULO_REIMPRIMIR_CIERRE, campo: null },
   ]
   for (const c of casos) {
@@ -945,7 +948,7 @@ test('cierre: sin peticiones externas', async ({ page }) => {
   // $50.000 − $1.000 + $2.000 − $3.000 = $48.000.
   expect(await esperadoAPI(page)).toBe(4_800_000)
 
-  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  const x = await abrirConTecla(page, 'x', 'Cómo va el turno')
   await expect(x.getByTestId('cierre-movimiento')).toHaveCount(3)
   await page.keyboard.press('Enter')
   await expect(x).toHaveCount(0)
@@ -1143,7 +1146,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     ])
 
     // 1) Cierre X muestra totales por cuenta y lotes de tarjeta esperados.
-    const modalX = await abrirConTecla(page, 'x', 'Cierre X')
+    const modalX = await abrirConTecla(page, 'x', 'Cómo va el turno')
     await expect(modalX.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
     await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreQR })).toContainText('$1.500')
     await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombrePosnet })).toContainText('$16.000')

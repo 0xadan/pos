@@ -18,6 +18,10 @@ import { ErrorApi } from './api'
 import type { ClienteBoleta } from './boletaApi'
 
 export const MENSAJE_ELEGI_PROVEEDOR = 'Elegí el proveedor.'
+export const MENSAJE_SE_CORTO = 'Se cortó la conexión con el sistema. Probá de nuevo.'
+export const MENSAJE_NO_SE_PUDO_CANCELAR = 'No se pudo cancelar. Probá de nuevo.'
+/** Consultas de estado seguidas que pueden fallar mientras se espera la respuesta antes de darla por cortada. */
+export const MAX_FALLOS_SONDEO = 5
 
 /** La boleta que se va a mandar con la próxima pregunta (RF-83). La foto no se guarda: se manda y se descarta. */
 export interface AdjuntoVista {
@@ -68,6 +72,8 @@ export interface EstadoVista {
   adjunto: AdjuntoVista | null
   /** Estado de cada compra a revisar, por `lecturaId`; falta mientras se consulta. */
   compras: Record<number, EstadoCompra>
+  /** Se pidió cancelar y todavía no terminó la consulta («Cancelando…»). */
+  cancelando: boolean
 }
 
 export interface OpcionesAsistente {
@@ -102,9 +108,10 @@ export function crearAsistente(op: OpcionesAsistente) {
   let cargando = true
   let respondiendo = false
   let sondeando = false
+  let cancelando = false
   const pidiendoCompra = new Set<number>()
 
-  const e: Omit<EstadoVista, 'fase'> = {
+  const e: Omit<EstadoVista, 'fase' | 'cancelando'> = {
     noDisponible: null,
     historial: [],
     siguienteAntesDeId: null,
@@ -132,7 +139,7 @@ export function crearAsistente(op: OpcionesAsistente) {
   }
   function emitir(): void {
     if (!vivo) return
-    op.alCambiar({ ...e, fase: fase(), historial: [...e.historial], mensajes: [...e.mensajes], adjunto: e.adjunto ? { ...e.adjunto } : null, compras: { ...e.compras } })
+    op.alCambiar({ ...e, fase: fase(), cancelando: cancelando && respondiendo, historial: [...e.historial], mensajes: [...e.mensajes], adjunto: e.adjunto ? { ...e.adjunto } : null, compras: { ...e.compras } })
   }
   const clave = (): string => `m${++contador}`
 
@@ -164,6 +171,7 @@ export function crearAsistente(op: OpcionesAsistente) {
   async function sondear(): Promise<void> {
     if (sondeando) return
     sondeando = true
+    let fallos = 0
     try {
       for (;;) {
         await esperar(PERIODO_SONDEO_MS, corte.signal)
@@ -174,8 +182,16 @@ export function crearAsistente(op: OpcionesAsistente) {
           if (!vivo) return
           ocupado = est.ocupado
           e.cupo = { usados: est.usadosHoy, total: est.cupoDiario }
+          fallos = 0
         } catch {
-          continue
+          // Unos fallos seguidos no cortan la espera; muchos sí: se sale de «respondiendo» con un aviso.
+          if (++fallos < MAX_FALLOS_SONDEO) continue
+          respondiendo = false
+          cancelando = false
+          e.pendiente = null
+          avisoRojo(MENSAJE_SE_CORTO)
+          emitir()
+          return
         }
         if (ocupado) continue
         const antes = e.historial[0]?.id ?? null
@@ -314,6 +330,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     }
     const mio = ++seqEnvio
     respondiendo = true
+    cancelando = false
     e.pendiente = pedido
     e.aviso = null
     e.bordeRojo = false
@@ -352,6 +369,7 @@ export function crearAsistente(op: OpcionesAsistente) {
     e.elegida = r.conversacionId
     e.mensajes.push({ clave: clave(), rol: 'DUENO', texto: r.pedido.texto, estado: null, pasos: [], adjunto: r.adjunto, borradores: [] })
     if (r.respuesta.estado === 'RESPONDIDO') {
+      e.aviso = null // un «No se pudo cancelar» de antes ya no corresponde
       e.mensajes.push({ clave: clave(), rol: 'ASISTENTE', texto: r.respuesta.texto, estado: 'RESPONDIDO', pasos: r.pasos, adjunto: null, borradores: r.borradores })
       e.texto = ''
       e.adjunto = null
@@ -378,22 +396,26 @@ export function crearAsistente(op: OpcionesAsistente) {
   }
 
   async function cancelar(): Promise<void> {
-    if (!respondiendo) return
+    if (!respondiendo || cancelando) return
+    cancelando = true
+    emitir()
     try {
       await op.cliente.cancelar()
+      // Sigue «Cancelando…» hasta que el POST pendiente vuelve con CANCELADO.
     } catch (err) {
+      cancelando = false
       if (err instanceof ErrorApi && err.codigo === 'sin_consulta_en_curso') {
         try {
           const est = await op.cliente.estado()
-          if (vivo && !est.ocupado && sondeando === false && e.pendiente === null) {
-            respondiendo = false
-            emitir()
-          }
+          if (vivo && !est.ocupado && sondeando === false && e.pendiente === null) respondiendo = false
         } catch {
           // sigue el sondeo
         }
+      } else if (vivo) {
+        avisoRojo(MENSAJE_NO_SE_PUDO_CANCELAR)
       }
     }
+    if (vivo) emitir()
   }
 
   function nuevaConsulta(): void {

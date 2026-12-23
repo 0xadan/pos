@@ -12,7 +12,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-const columnasModelo = "id, nombre, svg, alto_px, para_pesables, predeterminado, activo"
+const columnasModelo = "id, nombre, svg, alto_px, para_pesables, predeterminado, activo, coalesce(fabrica, '')"
 
 func leerModelo(f escaneable) (dominio.ModeloEtiqueta, error) {
 	var (
@@ -20,7 +20,7 @@ func leerModelo(f escaneable) (dominio.ModeloEtiqueta, error) {
 		svg  sql.NullString
 		alto sql.NullInt64
 	)
-	if err := f.Scan(&m.ID, &m.Nombre, &svg, &alto, &m.ParaPesables, &m.Predeterminado, &m.Activo); err != nil {
+	if err := f.Scan(&m.ID, &m.Nombre, &svg, &alto, &m.ParaPesables, &m.Predeterminado, &m.Activo, &m.Fabrica); err != nil {
 		return m, err
 	}
 	m.Clasica = !svg.Valid
@@ -37,7 +37,30 @@ func leerModelo(f escaneable) (dominio.ModeloEtiqueta, error) {
 
 // ListarModelosEtiqueta devuelve los activos, la clásica primero.
 func (*Repositorio) ListarModelosEtiqueta(ctx context.Context, q db.Ejecutor) ([]dominio.ModeloEtiqueta, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasModelo+" FROM modelo_etiqueta WHERE activo = 1 ORDER BY id")
+	// Primero los del sistema y después los subidos, como en los carteles.
+	return listarModelos(ctx, q, "activo = 1 ORDER BY svg IS NOT NULL, fabrica IS NULL, id")
+}
+
+// ListarModelosFabricaEliminados devuelve los del sistema dados de baja.
+func (*Repositorio) ListarModelosFabricaEliminados(ctx context.Context, q db.Ejecutor) ([]dominio.ModeloEtiqueta, error) {
+	return listarModelos(ctx, q, "activo = 0 AND fabrica IS NOT NULL ORDER BY id")
+}
+
+// RestaurarModeloEtiqueta vuelve a activar uno del sistema; si hay otro activo con su nombre, modelo_repetido.
+func (*Repositorio) RestaurarModeloEtiqueta(ctx context.Context, q db.Ejecutor, m dominio.ModeloEtiqueta, ahora time.Time) error {
+	r, err := q.ExecContext(ctx, "UPDATE modelo_etiqueta SET activo = 1, updated_at = ? WHERE id = ? AND activo = 0 AND fabrica IS NOT NULL",
+		db.Fecha(ahora), m.ID)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return dominio.ErrModeloRepetido(m.Nombre)
+		}
+		return fmt.Errorf("volver a poner el modelo de etiqueta %d: %w", m.ID, err)
+	}
+	return exigirUnaFila(r, "volver a poner el modelo de etiqueta", m.ID)
+}
+
+func listarModelos(ctx context.Context, q db.Ejecutor, donde string) ([]dominio.ModeloEtiqueta, error) {
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasModelo+" FROM modelo_etiqueta WHERE "+donde)
 	if err != nil {
 		return nil, fmt.Errorf("listar modelos de etiqueta: %w", err)
 	}
@@ -65,10 +88,10 @@ func (*Repositorio) LeerModeloEtiqueta(ctx context.Context, q db.Ejecutor, id in
 	return m, nil
 }
 
-// ContarModelosSubidosActivos cuenta los modelos con SVG activos (la clásica no cuenta).
+// ContarModelosSubidosActivos cuenta los modelos con SVG activos (la clásica y los de fábrica no cuentan).
 func (*Repositorio) ContarModelosSubidosActivos(ctx context.Context, q db.Ejecutor) (int, error) {
 	var n int
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM modelo_etiqueta WHERE svg IS NOT NULL AND activo = 1").Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM modelo_etiqueta WHERE svg IS NOT NULL AND fabrica IS NULL AND activo = 1").Scan(&n); err != nil {
 		return 0, fmt.Errorf("contar modelos de etiqueta: %w", err)
 	}
 	return n, nil

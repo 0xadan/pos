@@ -21,7 +21,7 @@
   const columnas = $derived(conCuit ? COLUMNAS_CUIT : COLUMNAS_TODOS)
   const encabezados = $derived([
     { texto: 'Fecha' },
-    ...(conCuit ? [] : [{ texto: 'CUIT' }]),
+    ...(conCuit ? [] : [{ texto: 'Quién factura' }]),
     { texto: 'Detalle' },
     { texto: 'Monto', alinear: 'derecha' as const },
     { texto: '' },
@@ -34,7 +34,7 @@
   {/snippet}
   {#each filas as i, n (n)}
     {@const x = textoInconsistencia(i)}
-    <FilaGestion {columnas} testid="fila-inconsistencia" datos={{ 'data-tipo': i.tipo }}>
+    <FilaGestion {columnas} testid="fila-inconsistencia" datos={{ 'data-tipo': i.tipo, 'data-cobro': String(i.cobroRecibidoId ?? '') }}>
       <span role="cell" class="celda-gestion">{diaCorto(i.fecha)}</span>
       {#if !conCuit}<span role="cell" class="celda-gestion text-[0.90625em] tabular-nums">{cuitConGuiones(i.cuit)}</span>{/if}
       <span role="cell" class="min-w-0 leading-[normal]">

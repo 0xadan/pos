@@ -11,8 +11,17 @@ import (
 	"pos/backend/internal/shared/db"
 )
 
+// columnasCompra incluye el pago de la compra (RF-65, RF-43), que se deduce del dato guardado y del pago
+// de la agenda ligado: PAGADA si se dijo «ya la pagué» o el pago ligado se marcó PAGADO; PENDIENTE (con su
+// vence) mientras el pago ligado sigue pendiente; sin dato si no hay o si el pago ligado se anuló.
 const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
-	total_centavos, origen, archivo_path, pedido_id, created_at`
+	total_centavos, origen, archivo_path, pedido_id, created_at,
+	CASE compra.pago_estado WHEN 'PAGADA' THEN 'PAGADA' WHEN 'PENDIENTE' THEN
+		(SELECT CASE p.estado WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'PAGADO' THEN 'PAGADA' END
+		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id) END,
+	CASE WHEN compra.pago_estado = 'PENDIENTE' THEN
+		(SELECT p.vence FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id AND p.estado = 'PENDIENTE') END,
+	EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = compra.id)`
 
 func leerCompra(f escaneable) (dominio.Compra, error) {
 	var (
@@ -21,14 +30,19 @@ func leerCompra(f escaneable) (dominio.Compra, error) {
 		archivo sql.NullString
 		pedido  sql.NullInt64
 		creado  string
+		pago    sql.NullString
+		vence   sql.NullString
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado, &pago, &vence, &c.Anulada); err != nil {
 		return c, err
 	}
 	c.NumeroComprobante = textoNulo(numero)
 	c.ArchivoPath = textoNulo(archivo)
 	c.PedidoID = enteroNulo[int64](pedido)
+	if pago.Valid {
+		c.Pago = &dominio.PagoCompra{Estado: pago.String, Vence: textoNulo(vence)}
+	}
 	var err error
 	c.CreatedAt, err = db.LeerFecha(creado)
 	return c, err
@@ -127,8 +141,8 @@ func (*Repositorio) ListarCompras(ctx context.Context, q db.Ejecutor, f servicio
 // ExisteNumeroCompra dice si el proveedor ya tiene una compra con ese número.
 func (*Repositorio) ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error) {
 	var existe bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM compra
-		WHERE proveedor_id = ? AND numero_comprobante = ?)`, proveedorID, numero).Scan(&existe)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM compra c
+		WHERE c.proveedor_id = ? AND c.numero_comprobante = ?`+sinAnular+`)`, proveedorID, numero).Scan(&existe)
 	if err != nil {
 		return false, fmt.Errorf("buscar número de compra: %w", err)
 	}
@@ -139,9 +153,9 @@ func (*Repositorio) ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, prove
 func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error) {
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO compra (proveedor_id, usuario_id, fecha, numero_comprobante,
-		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at, pago_estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen,
-		texto(c.ArchivoPath), entero(c.PedidoID), clave, f)
+		texto(c.ArchivoPath), entero(c.PedidoID), clave, f, estadoPagoCompra(c.Pago))
 	if err != nil {
 		if e := traducirUnico(err); errors.Is(e, dominio.ErrBoletaYaCargada) {
 			return 0, e
@@ -161,4 +175,12 @@ func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio
 		}
 	}
 	return id, nil
+}
+
+// estadoPagoCompra es lo que se guarda en compra.pago_estado (NULL sin dato).
+func estadoPagoCompra(p *dominio.PagoCompra) any {
+	if p == nil {
+		return nil
+	}
+	return p.Estado
 }

@@ -28,6 +28,8 @@
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ResumenCierre from './ResumenCierre.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import type { TeclaNumerica } from '../lib/tecladoNumerico'
   import LineaAviso from './salud/LineaAviso.svelte'
   import ModalAvisos from './salud/ModalAvisos.svelte'
   import ModalResumen from './salud/ModalResumen.svelte'
@@ -51,7 +53,7 @@
 
   // Tamaños del lienzo (px ÷ 16). El conteo mide 860 × 736: el lienzo es de 680 con 6 filas y la decisión 7 suma
   // tres ($5.000, $200 y $100); con filas de 46 px entra sin scroll en 1366 × 768.
-  const TAMANO_CONTEO = 'h-[46em] max-w-[53.75em]'
+  const TAMANO_CONTEO = 'h-[46em] max-w-[61.25em]'
   const TAMANO_RESUMEN = 'h-[41.25em] max-w-[61.25em]'
   const TAMANO_CERRADO = 'h-[32.5em] max-w-[47.5em]'
 
@@ -88,7 +90,19 @@
 
   const conteo = $derived(totalContado(textos))
   const titulo = $derived(
-    paso === 'conteo' ? 'Contá el efectivo del cajón' : modo === 'cierre_z' ? 'Cierre del turno' : 'Resultado del arqueo',
+    paso === 'conteo'
+      ? modo === 'cierre_z'
+        ? 'Cerrar el turno'
+        : 'Contá el efectivo del cajón'
+      : paso === 'cerrado'
+        ? 'Turno cerrado'
+        : modo === 'cierre_z'
+          ? 'Cerrar el turno'
+          : 'Resultado del arqueo',
+  )
+  // Lienzo 00f4: la aclaración del paso va más chica y en gris.
+  const tituloSufijo = $derived(
+    modo !== 'cierre_z' || paso === 'cerrado' ? '' : paso === 'conteo' ? '· 1 de 2: contá el efectivo' : '· 2 de 2: revisá y cerrá',
   )
   const verLos = $derived(textoVerLos(avisosSalud.length))
   const avisoPrincipal = $derived(principal(avisosSalud))
@@ -141,6 +155,18 @@
     const primero = dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]')
     // Sin desplazar: el resumen queda arriba a la vista; al escribir en el lote, el navegador lo trae.
     primero?.focus({ preventScroll: true })
+  }
+
+  // Fila elegida (la del campo con foco): el teclado numérico en pantalla escribe ahí (lienzo CajaDeclaracion 00f4).
+  let filaSel = $state(0)
+  function alTecla(tecla: TeclaNumerica): void {
+    const f = FILAS_CONTEO[filaSel]
+    if (!f) return
+    const actual = textos[f.id] ?? ''
+    // «00» solo con algo escrito; el borrar saca el último carácter. Los decimales de Monedas van con el teclado físico.
+    const nuevo = tecla === '⌫' ? actual.slice(0, -1) : tecla === '00' && actual === '' ? '' : (actual + tecla).slice(0, 9)
+    textos = { ...textos, [f.id]: nuevo }
+    error = null
   }
 
   function campoFila(i: number): HTMLInputElement | null {
@@ -406,6 +432,7 @@
 
 <MarcoModal
   {titulo}
+  {tituloSufijo}
   {idTitulo}
   tamano={paso === 'conteo' ? TAMANO_CONTEO : paso === 'cerrado' ? TAMANO_CERRADO : TAMANO_RESUMEN}
   bind:dialogo
@@ -423,43 +450,56 @@
   {/if}
 
   {#if paso === 'conteo'}
-    <p class="shrink-0 text-tinta-suave">Anotá cuántos billetes hay de cada uno.</p>
-    <div class="flex min-h-0 flex-1 flex-col rounded-[0.75em] border border-borde">
-      <div class="min-h-0 overflow-y-auto">
-        {#each FILAS_CONTEO as f, i (f.id)}
-          {@const sub = subtotalFila(f, textos[f.id] ?? '')}
-          <div
-            class="grid h-[2.875em] grid-cols-[1fr_7.5em_8.75em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em]"
-            data-testid="conteo-fila"
-          >
-            <span class="text-[1.125em] font-semibold tabular-nums">{f.rotulo}</span>
-            <input
-              data-fila-conteo={i}
-              aria-label={f.denominacionCentavos === null ? 'Monedas' : `Billetes de ${f.rotulo}`}
-              class="h-[2.2em] w-full rounded-[0.4em] border border-borde-fuerte bg-white px-[0.6em] text-right text-[1.25em] font-bold tabular-nums text-tinta"
-              type="text"
-              inputmode={f.denominacionCentavos === null ? 'decimal' : 'numeric'}
-              autocomplete="off"
-              spellcheck="false"
-              disabled={enviando}
-              value={textos[f.id] ?? ''}
-              oninput={(ev) => {
-                const v = ev.currentTarget.value
-                if (guarda.restaurarSi(ev, (p) => v === (p.textos[f.id] ?? ''))) return
-                textos = { ...textos, [f.id]: v }
-                error = null
-              }}
-              onkeydown={(ev) => alTeclearFila(ev, i)}
-            />
-            <span class="text-right text-[1.125em] tabular-nums text-tinta-2">
-              {#if sub === null}?{:else if (textos[f.id] ?? '').trim() !== ''}{formatearPantalla(sub)}{/if}
-            </span>
-          </div>
-        {/each}
+    <p class="shrink-0 text-tinta-suave">Tocá un billete y escribí cuántos hay.</p>
+    <div class="flex min-h-0 flex-1 gap-[1em]">
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col rounded-[0.75em] border border-borde">
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto" role="group" aria-label="Billetes">
+          {#each FILAS_CONTEO as f, i (f.id)}
+            {@const sub = subtotalFila(f, textos[f.id] ?? '')}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="grid min-h-[2.875em] flex-1 cursor-pointer grid-cols-[1fr_6em_7.5em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] {filaSel === i
+                ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
+                : ''}"
+              data-testid="conteo-fila"
+              data-seleccionada={filaSel === i ? 'true' : 'false'}
+              onclick={() => enfocarFila(i)}
+            >
+              <span class="text-[1.125em] font-semibold tabular-nums">{f.rotulo}</span>
+              <input
+                data-fila-conteo={i}
+                aria-label={f.denominacionCentavos === null ? 'Monedas' : `Billetes de ${f.rotulo}`}
+                class="h-[2.2em] w-full rounded-[0.4em] border bg-white px-[0.6em] text-right text-[1.0625em] font-bold tabular-nums text-tinta {filaSel === i
+                  ? 'border-2 border-marca'
+                  : 'border-borde-fuerte'}"
+                type="text"
+                inputmode={f.denominacionCentavos === null ? 'decimal' : 'numeric'}
+                autocomplete="off"
+                spellcheck="false"
+                disabled={enviando}
+                value={textos[f.id] ?? ''}
+                onfocus={() => (filaSel = i)}
+                oninput={(ev) => {
+                  const v = ev.currentTarget.value
+                  if (guarda.restaurarSi(ev, (p) => v === (p.textos[f.id] ?? ''))) return
+                  textos = { ...textos, [f.id]: v }
+                  error = null
+                }}
+                onkeydown={(ev) => alTeclearFila(ev, i)}
+              />
+              <span class="text-right text-[1.125em] tabular-nums text-tinta-2">
+                {#if sub === null}?{:else if (textos[f.id] ?? '').trim() !== ''}{formatearPantalla(sub)}{/if}
+              </span>
+            </div>
+          {/each}
+        </div>
+        <div class="flex shrink-0 items-baseline justify-between bg-fondo px-[0.875em] py-[0.5em]">
+          <span class="text-[1.125em] font-bold">Contado</span>
+          <span class="text-[1.75em] font-extrabold tabular-nums" data-testid="conteo-contado">{formatearPantalla(conteo.totalCentavos)}</span>
+        </div>
       </div>
-      <div class="mt-auto flex shrink-0 items-baseline justify-between px-[0.875em] py-[0.5em]">
-        <span class="text-[1.125em] font-bold">Contado</span>
-        <span class="text-[2em] font-extrabold tabular-nums" data-testid="conteo-contado">{formatearPantalla(conteo.totalCentavos)}</span>
+      <div class="grid w-[16.5em] flex-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+        <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
       </div>
     </div>
   {:else if paso === 'cerrado' && resultado}
@@ -473,11 +513,11 @@
       <span aria-hidden="true" class="flex h-[2.1333em] w-[2.1333em] items-center justify-center rounded-full bg-exito text-[1.875em] font-black text-white">✓</span>
       <div class="mt-[0.1667em] text-[1.5em] font-bold">Turno cerrado</div>
       <div class="tabular-nums text-tinta-suave" data-testid="cierre-cerrado-detalle">
-        Cierre Z Nº {resultado.turnoId} · {textoDiferenciaLienzo(resultado.diferenciaCentavos)}
+        Cierre Nº {resultado.turnoId} · {textoDiferenciaLienzo(resultado.diferenciaCentavos)}
       </div>
       {#if renglonBackup}
         <div
-          class="mt-[0.25em] text-[0.9375em] tabular-nums {renglonBackup.ambar ? 'font-semibold text-aviso-texto' : 'text-[#50564D]'}"
+          class="mt-[0.25em] text-[0.9375em] tabular-nums {renglonBackup.ambar ? 'font-semibold text-aviso-texto' : 'text-tinta-2'}"
           data-testid="cierre-cerrado-backup"
           data-estado={resultado.backup?.estado}
         >
@@ -561,7 +601,7 @@
         {#if previa}
       <div class="grid shrink-0 grid-cols-2 gap-[1em]">
         <div class="rounded-[0.75em] bg-fondo px-[1.25em] py-[0.78125em]">
-          <p class="text-[0.9375em] leading-[1.2] text-tinta-2">Declarado</p>
+          <p class="text-[0.9375em] leading-[1.2] text-tinta-2">Contado</p>
           <p class="text-[1.875em] leading-[1.2] font-extrabold tabular-nums" data-testid="declaracion-contado">
             {formatearPantalla(previa.contadoEfectivoCentavos)}
           </p>
@@ -602,10 +642,10 @@
       <button type="button" class="boton-primario" tabindex="-1" onclick={onCerrar}>Listo</button>
     {:else}
       <button type="button" class="boton-secundario" tabindex="-1" disabled={enviando} onclick={() => void imprimirX()}>
-        Solo imprimir (cierre X)
+        Imprimir sin cerrar
       </button>
       <button type="button" class="boton-primario" tabindex="-1" disabled={enviando} onclick={() => void cerrar()}>
-        {enviando ? 'Enviando…' : 'Cerrar turno (cierre Z)'}
+        {enviando ? 'Enviando…' : 'Cerrar el turno'}
       </button>
     {/if}
   {/snippet}

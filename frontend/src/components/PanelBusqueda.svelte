@@ -149,7 +149,7 @@
             >
               <p class="min-w-0 truncate">
                 {f.nombre}
-                {#if f.marca}<span class="ml-1 text-[0.9em] font-normal text-tinta-3">· {f.marca}</span>{/if}
+                {#if f.marca}<span class="ml-1 font-normal text-tinta-2">· {f.marca}</span>{/if}
               </p>
               {#if elegida && verStock && f.controlaStockEfectivo && f.stockMilesimas !== null}
                 <span
@@ -157,7 +157,7 @@
                   data-testid="insignia-stock"
                 >Stock {formatearStock(f.stockMilesimas, f.tipo === 'PESABLE')}</span>
               {/if}
-              <p class="min-w-[5.75em] shrink-0 text-right font-bold tabular-nums">{precio(f)}</p>
+              <p class="min-w-[5.75em] shrink-0 text-right tabular-nums {elegida ? 'font-bold' : ''}">{precio(f)}</p>
             </li>
           {/each}
         </ul>
@@ -166,8 +166,8 @@
       {#if estado.hayMas}
         <p class="px-[0.75em] pt-[0.4em] text-[0.875em] text-tinta-2">Hay más resultados: escribí más</p>
       {/if}
-      <div class="flex items-center justify-between gap-[0.75em] pt-[0.4em] pl-[0.75em]">
-        <p class="text-[0.8125em] text-tinta-2">Tocá uno para agregarlo · Esc vuelve a escanear</p>
+      <!-- Lienzo 00f4: el pie lleva una línea divisoria y ningún texto fijo. -->
+      <div class="mt-[0.4em] flex items-center justify-end gap-[0.75em] border-t border-borde pt-[0.4em]">
         {#if hayBotonStock}
           <button
             type="button"

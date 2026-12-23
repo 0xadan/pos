@@ -4,6 +4,7 @@
   // Agregar suma la línea al ticket en curso; Devolver (sin ticket) pide el motivo y el PIN del Dueño en la
   // ventanita (stores/ventanaPin), con POST /api/caja/senas-envases/devolucion como siempre (misma auditoría).
   // Modo MODAL 'ignorar': una ráfaga del lector que llegó a un campo se deshace.
+  import Candado from './configuracion/Candado.svelte'
   import { onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -78,7 +79,7 @@
   const importeBoton = $derived(centavos !== null && centavos > 0 ? ` ${formatearPantalla(centavos)}` : '')
   const nombreTipo = $derived(tipo === 'SENA' ? 'seña' : 'envase')
   const rotulo = $derived(
-    esDevolucion ? `Devolver${importeBoton} · PIN` : `Agregar ${nombreTipo}${importeBoton === '' ? '' : ` de${importeBoton}`}`,
+    esDevolucion ? `Devolver${importeBoton}` : `Agregar ${nombreTipo}${importeBoton === '' ? '' : ` de${importeBoton}`}`,
   )
   const idTitulo = $derived(
     esDevolucion ? 'titulo-devolver-sena-envase' : tipo === 'SENA' ? 'titulo-agregar-sena' : 'titulo-agregar-envase',
@@ -322,7 +323,8 @@
       data-testid="sena-confirmar"
       disabled={enviando}
       onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{enviando ? 'Enviando…' : rotulo}</button
+      aria-label={esDevolucion && !enviando ? `${rotulo} · PIN` : undefined}
+      onclick={() => void confirmar()}>{#if esDevolucion && !enviando}<Candado />{/if}{enviando ? 'Enviando…' : rotulo}</button
     >
   {/snippet}
 </MarcoModal>

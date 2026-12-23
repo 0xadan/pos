@@ -2,7 +2,6 @@
   // Cuerpo del mapa de productos (RF-22, HU-12; T-PC5-06): cuatro tarjetas que se tocan (nombre, cantidad y dos frases)
   // y abajo la tabla del grupo elegido. Dibujos MapaProductos, MapaProductosARevisar y MapaProductosGrupoVacio
   // (px ÷ 16), sin style (CSP). `SIN_CLASIFICAR` no se muestra.
-  import { ANCHOS_BARRA } from '../../lib/barras'
   import { filasGrupo, gruposMapa, MENSAJE_VACIO_GRUPO, type EstadoMapa, type GrupoMapa } from '../../lib/rentabilidad'
   import AvisosRentabilidad from './AvisosRentabilidad.svelte'
   import CeldaImporte from './CeldaImporte.svelte'
@@ -29,10 +28,10 @@
 
   // Columnas del dibujo (px ÷ 16): 1fr·110·140·140·110 (+150 de capital parado).
   const GRILLA = $derived(
-    conCapital ? 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em_9.375em]' : 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_6.875em]',
+    conCapital ? 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_8em_9.375em]' : 'grid-cols-[minmax(0,1fr)_6.875em_8.75em_8.75em_8em]',
   )
-  const CABECERA = $derived(conCapital ? ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen', 'Capital parado'] : ['Producto', 'Tickets', 'Vendido', 'Neta', 'Margen'])
-  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
+  const CABECERA = $derived(conCapital ? ['Producto', 'Tickets', 'Vendido', 'Ganancia', 'Margen neto', 'Capital parado'] : ['Producto', 'Tickets', 'Vendido', 'Ganancia', 'Margen neto'])
+  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] py-[0.5em]'
   const CELDA = 'truncate tabular-nums text-right'
 </script>
 
@@ -95,9 +94,6 @@
             {#if conCapital}
               <span class={CELDA} data-testid="mapa-celda-capital">{#if f.capital === null}—{:else}<CeldaImporte celda={f.capital} />{/if}</span>
             {/if}
-            <i aria-hidden="true" class="absolute right-[0.875em] bottom-[0.1875em] left-[0.875em] h-[0.3125em] rounded-[0.5625em] bg-fondo">
-              <i class="block h-full rounded-[0.5625em] bg-cobrar {ANCHOS_BARRA[f.paso]}"></i>
-            </i>
           </div>
         {/each}
       </div>

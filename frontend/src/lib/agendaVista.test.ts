@@ -4,12 +4,10 @@ import type { PagoPendiente } from './agendaApi'
 import {
   accionErrorPago,
   accionErrorPedido,
-  armarAgenda,
   esErrorDePedidoElegido,
   fechaDiaMes,
   insigniaComparacion,
   insigniaPago,
-  lineaProveedor,
   mezclarCerrados,
   textoAviso,
   textoCompraPedido,
@@ -17,16 +15,7 @@ import {
   textoFaltantes,
   textoOpcionPedido,
 } from './agendaVista'
-import type { FichaProveedor } from './proveedores'
-import type { ResumenPedido } from './reposicionApi'
 
-const ficha = (id: number, o: Partial<FichaProveedor> = {}): FichaProveedor => ({
-  id, nombre: `P${id}`, activo: true, cuit: null, telefono: null, contacto: null, diasVisita: null, notas: null, costoSinImpuestos: false, ivaPb: 2100, otrosImpuestosPb: 0, ...o,
-})
-const resumen = (id: number, proveedorId: number, o: Partial<ResumenPedido> = {}): ResumenPedido => ({
-  id, proveedorId, proveedorNombre: `P${proveedorId}`, telefonoValido: true, usuarioId: 1, usuarioNombre: 'D', estado: 'ENVIADO',
-  incluyeCostos: false, cantidadItems: 2, enviadoEn: '2026-12-16T15:00:00Z', cerradoEn: null, createdAt: '2026-12-16T14:00:00Z', updatedAt: '2026-12-16T15:00:00Z', ...o,
-})
 const pago = (id: number, proveedorId: number, o: Partial<PagoPendiente> = {}): PagoPendiente => ({
   id, proveedorId, proveedorNombre: `P${proveedorId}`, concepto: 'Factura', montoCentavos: 15000000, vence: '2026-12-20', estado: 'PENDIENTE',
   situacion: 'AL_DIA', diasParaVencer: 2, usuarioId: 1, usuarioNombre: 'D', cerradoPorUsuarioId: null, cerradoEn: null, createdAt: '2026-12-10T10:00:00Z', ...o,
@@ -71,49 +60,6 @@ describe('textoAviso (RF-43)', () => {
     expect(textoAviso({ texto: 'Vence mañana el pago a Sur: $ 150.000,00 (Factura)' })).toBe('Vence mañana el pago a Sur: $ 150.000,00 (Factura).')
     expect(textoAviso({ texto: 'Ya tiene punto.' })).toBe('Ya tiene punto.')
     expect(textoAviso({ texto: '  Venció el pago a Sur  ' })).toBe('Venció el pago a Sur.')
-  })
-})
-
-describe('armarAgenda', () => {
-  it('orden de la API con los vacíos al final; pedidos por envío, pagos por vence e id', () => {
-    const g = armarAgenda(
-      [ficha(1), ficha(2), ficha(3)],
-      [resumen(20, 3, { enviadoEn: '2026-12-17T10:00:00Z' }), resumen(10, 3, { enviadoEn: '2026-12-16T10:00:00Z' })],
-      [pago(5, 3, { vence: '2026-12-22' }), pago(4, 3, { vence: '2026-12-20' }), pago(6, 2, { vence: '2026-12-21' })],
-    )
-    expect(g.map((x) => x.proveedor.id)).toEqual([2, 3, 1])
-    expect(g[1].pedidos.map((p) => p.id)).toEqual([10, 20])
-    expect(g[1].pagos.map((p) => p.id)).toEqual([4, 5])
-  })
-
-  it('un pedido sin envío se ordena por su creación; a igual instante, por id', () => {
-    const g = armarAgenda(
-      [ficha(1)],
-      [
-        resumen(3, 1, { enviadoEn: null, createdAt: '2026-12-16T09:00:00Z' }),
-        resumen(2, 1, { enviadoEn: '2026-12-16T10:00:00Z' }),
-        resumen(1, 1, { enviadoEn: '2026-12-16T10:00:00Z' }),
-        resumen(4, 1, { enviadoEn: '2026-12-15T10:00:00Z' }),
-      ],
-      [],
-    )
-    expect(g[0].pedidos.map((p) => p.id)).toEqual([4, 3, 1, 2])
-  })
-
-  it('los dados de baja solo aparecen si tienen algo abierto', () => {
-    const baja = ficha(9, { activo: false })
-    expect(armarAgenda([ficha(1), baja], [], [])).toHaveLength(1)
-    expect(armarAgenda([baja], [resumen(1, 9)], []).map((x) => x.proveedor.id)).toEqual([9])
-    expect(armarAgenda([baja], [], [pago(1, 9)]).map((x) => x.proveedor.id)).toEqual([9])
-  })
-})
-
-describe('lineaProveedor', () => {
-  it('teléfono y días, solo uno o ninguno', () => {
-    expect(lineaProveedor({ telefono: '011 1234-5678', diasVisita: 'Lunes y jueves' })).toEqual({ sinTelefono: false, texto: '011 1234-5678 · Lunes y jueves' })
-    expect(lineaProveedor({ telefono: null, diasVisita: 'Martes' })).toEqual({ sinTelefono: true, texto: 'Martes' })
-    expect(lineaProveedor({ telefono: '011 5', diasVisita: null })).toEqual({ sinTelefono: false, texto: '011 5' })
-    expect(lineaProveedor({ telefono: ' ', diasVisita: ' ' })).toEqual({ sinTelefono: true, texto: '' })
   })
 })
 

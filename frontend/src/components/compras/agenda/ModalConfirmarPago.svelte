@@ -34,6 +34,7 @@
   tamano="h-[28.75em] max-w-[40em]"
   ariaCerrar="Cerrar"
   testid={variante === 'pagado' ? 'modal-pago-pagado' : 'modal-pago-anular'}
+  alinearPie="libre"
 >
   <div class="flex shrink-0 items-center gap-[1em] rounded-[0.75em] bg-fondo px-[1.125em] py-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.125em]">
@@ -53,6 +54,8 @@
   {#if error}<p class="m-0 text-[0.9375em] font-semibold text-error" role="alert" data-testid="pago-confirmar-error">{error}</p>{/if}
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" data-foco-inicial data-testid="pago-confirmar-volver" disabled={ocupado} onclick={alCerrar}>Volver</button>
+    <span class="flex-1"></span>
     <button type="button" class={variante === 'pagado' ? 'boton-primario' : 'boton-peligro'} disabled={ocupado} data-testid="pago-confirmar" onclick={alConfirmar}
       >{variante === 'pagado' ? 'Marcar pagado' : 'Anular pago'}</button
     >

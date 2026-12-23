@@ -20,6 +20,8 @@ export const TIPO_NOTA_CREDITO_C = 13
 export const AVISO_MOTIVO = 'No pongas el DNI ni el CUIT en el motivo.'
 export const DESCRIPCION_PENDIENTES =
   'Facturas de pagos digitales que ARCA todavía no aprobó. La venta ya está cobrada: falta el comprobante. Si está vacía, está todo bien.'
+/** Bajada de «Facturas pendientes» (lienzo 00f4, CobroPendientes). */
+export const SUBTITULO_PENDIENTES = 'Facturas que ARCA todavía no aprobó. Cada una dice qué pasó y qué hacer.'
 export const AVISO_PUNTO_VENTA = 'Antes de cambiar el punto de venta, resolvé la facturación pendiente.'
 
 const MOTIVOS: Record<MotivoComprobante, string> = {
@@ -196,17 +198,19 @@ export function presentarComprobante(c: ComprobantePendiente, ahora: Date): Pres
   switch (c.motivo) {
     case 'RECHAZADO': {
       const m = c.rechazo[0]?.mensaje?.trim()
-      return presentacion('error', titulo, m ? `ARCA la rechazó: ${m}` : 'ARCA la rechazó.')
+      const corregir = puedeEditarReceptor(c) ? ' Corregilo y volvé a mandarla.' : ''
+      const hasta = c.limiteFecha ? ` Tenés hasta el ${c.limiteFecha.split('-').reverse().slice(0, 2).join('/')}.` : ''
+      return presentacion('error', titulo, `${m ? `ARCA la rechazó: ${m.replace(/\.$/, '')}.` : 'ARCA la rechazó.'}${corregir}${hasta}`)
     }
     case 'SERIE_TRABADA':
-      return presentacion('error', titulo, 'Serie trabada: no se vuelve a probar sola.')
+      return presentacion('error', titulo, 'Quedó trabada y no se vuelve a intentar sola. Tocá «Destrabar» para que se mande de nuevo.')
     case 'VENCIDO':
       return presentacion('error', titulo, 'Vencido: pasaron más de 5 días.')
     case 'MAS_DE_24H':
-      return presentacion('aviso', titulo, solo ? 'Sin CAE hace más de 24 horas. Se vuelve a probar sola.' : 'Sin CAE hace más de 24 horas.')
+      return presentacion('aviso', titulo, solo ? 'ARCA tarda más de un día en aprobarla. Se vuelve a intentar sola; no tenés que hacer nada.' : 'Sin CAE hace más de 24 horas.')
     default:
       if (solo && c.intentos > 0) return presentacion('aviso', titulo, 'Reintentando: ARCA no respondió. Se vuelve a probar sola.')
-      return presentacion('info', titulo, 'En trámite. Espera la respuesta de ARCA.')
+      return presentacion('info', titulo, 'Mandada. Esperando que ARCA la apruebe.')
   }
 }
 
@@ -230,14 +234,14 @@ export function datosComprobante(c: ComprobantePendiente): string {
   return partes.join(' · ')
 }
 
-/** «Ver detalle» solo cuando hay algo más que mostrar: el texto de ARCA, la fecha límite o Descartar. */
-export function tieneDetalle(c: ComprobantePendiente): boolean {
-  return c.rechazo.length > 0 || c.limiteFecha !== null || accionesVisibles(c).includes('descartar')
+/** «Ver detalle» (lienzo 00f4): siempre, porque ahí van el número, el CUIT, el punto de venta, los intentos y el cliente. */
+export function tieneDetalle(_c: ComprobantePendiente): boolean {
+  return true
 }
 
-/** Primario de la tarjeta: «Corregir y reenviar · PIN» (en la nota de crédito el cliente no se corrige). */
+/** Primario de la tarjeta (el candado ya dice que pide PIN): «Corregir y reenviar» (en la nota de crédito el cliente no se corrige). */
 export function textoReenviar(c: ComprobantePendiente): string {
-  return puedeEditarReceptor(c) ? 'Corregir y reenviar · PIN' : 'Reenviar · PIN'
+  return puedeEditarReceptor(c) ? 'Corregir y reenviar' : 'Reenviar'
 }
 
 /** «Reintentar ahora» (API T-DIS-06 §3): solo si el backend lo marca reintentable. */

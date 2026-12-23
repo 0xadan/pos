@@ -2,8 +2,8 @@
   "_comentario": "Hasta dónde trabajan los agentes sin el Dueño. Cambialo con /pos:autonomia, con `make autonomia` o a mano: vale desde la próxima vuelta, sin commit ni reinicio. Modos: backend · diseno · frontend · completo. Niveles: 1 con vos · 2 planes tuyos · 3 etapa sola · 4 hasta el límite (.agents/ORQUESTADOR.md §12). Motores: agente CLI de c1, c2… (claude · agy); sin el campo, todos claude. solo_claude: unidades que no se le dan a otro motor (CIERRE = los cierres de etapa).",
   "nivel": 4,
   "limite": "PC-6",
-  "modo": "backend",
-  "carriles": 3,
+  "modo": "frontend",
+  "carriles": 4,
   "hora_corte": "",
   "fuera_de_backend": [
     "T-PC4-06",
@@ -11,8 +11,9 @@
   ],
   "motores": [
     "claude",
-    "agy",
-    "agy"
+    "claude",
+    "claude",
+    "claude"
   ],
   "opciones_motor": {
     "agy": {

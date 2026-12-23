@@ -43,7 +43,7 @@
   {#if cabeceraExtra}
     <div class="flex shrink-0 justify-end border-b border-superficie-2 px-[1.5em] py-[0.5em]">{@render cabeceraExtra()}</div>
   {/if}
-  <div class="min-h-0 flex-1 overflow-y-auto {claseCuerpo}">
+  <div class="g-pagina min-h-0 flex-1 overflow-y-auto {claseCuerpo}">
     {@render children()}
   </div>
   {#if pie}

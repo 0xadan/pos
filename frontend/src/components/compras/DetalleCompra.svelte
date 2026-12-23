@@ -1,6 +1,6 @@
 <script lang="ts">
   // Detalle de una compra (RF-65; T-DIS-06 carril B, boceto CompraDetalle): subpantalla #/compras/<id> con el
-  // proveedor de título, miga «Compras › fecha · factura», la tabla de líneas y el total abajo. Los importes de cada
+  // proveedor de título, la fecha y la factura debajo, la tabla de líneas y el total abajo. Los importes de cada
   // línea son vista previa con la misma aritmética entera que el backend; el total es el que guardó el backend.
   // Recién guardada (T-PC5-09, tandas 3 y 4; BoletaGuardada*, CompraGuardadaAlertas): suma el aviso de éxito (o el de la
   // foto), las alertas de costo y «kg» en los pesables, mientras se vuelva a la misma compra sin pasar por la lista.
@@ -8,21 +8,29 @@
   import { ErrorApi } from '../../lib/api'
   import type { ClienteAgenda, ComparacionPedido as Comparacion } from '../../lib/agendaApi'
   import { accionErrorPedido, diaMesDeInstante, textoFaltantes } from '../../lib/agendaVista'
+  import type { ClienteProductos } from '../../lib/productosApi'
+  import { compraParaCorregir } from '../../lib/compraPrecargada'
+  import { irA } from '../../stores/ruta.svelte'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
+  import MenuMas from '../gestion/MenuMas.svelte'
   import type { ClienteCompras, Compra } from '../../lib/comprasApi'
   import type { TipoReposicion } from '../../lib/reposicionApi'
   import Insignia from '../gestion/Insignia.svelte'
+  import { subtituloDetalle, textoPagoCompra } from '../../lib/comprasVista'
+  import { hoyAR } from './fecha'
   import ComparacionPedido from './reposicion/ComparacionPedido.svelte'
   import ModalCerrarPedido from './reposicion/ModalCerrarPedido.svelte'
-  import { subtituloDetalle } from '../../lib/comprasVista'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import { alertaVisible } from '../../lib/costoVista'
   import { hrefGestion } from '../../lib/gestion'
   import type { FichaProveedor } from '../../lib/proveedores'
+  import ComprasTabs from './ComprasTabs.svelte'
   import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
-  import { compraGuardada, olvidarCompraGuardada } from '../../stores/compra.svelte'
+  import { anotarPreciosAplicados, compraEnCurso, compraGuardada, olvidarCompraGuardada, precargarCompra } from '../../stores/compra.svelte'
+  import { pagosAvisos } from '../../stores/pagosAvisos.svelte'
   import { mensajeError } from './errores'
   import AlertasCosto from './AlertasCosto.svelte'
   import AvisoOfertasBajoPiso from './AvisoOfertasBajoPiso.svelte'
@@ -31,9 +39,10 @@
     id: number
     comprasApi: ClienteCompras
     proveedores: FichaProveedor[]
+    productosApi: Pick<ClienteProductos, 'ver'>
     agendaApi: Pick<ClienteAgenda, 'comparacion' | 'recibido'>
   }
-  let { id, comprasApi, proveedores, agendaApi }: Props = $props()
+  let { id, comprasApi, proveedores, productosApi, agendaApi }: Props = $props()
 
   // Boceto CompraDetalle: 1fr/160/150/150.
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_10em_9.375em_9.375em]'
@@ -96,18 +105,65 @@
     await cargarComparacion(pedidoId)
   }
 
+  /** Recién guardada y sin faltantes: el pedido se cierra solo. Si falta algo, queda abierto con «Recibido». */
+  let pedidoCerrado = $state(false)
+  async function cerrarSiLlegoTodo(): Promise<void> {
+    if (guardada === null || comparacion?.estado !== 'ENVIADO' || textoFaltantes(comparacion.renglones) !== null) return
+    await recibir()
+    pedidoCerrado = avisoPedido === null
+  }
+
+  // Anular o corregir una compra mal cargada (propuesta 0067). «Corregir» anula esta y abre otra con los mismos datos.
+  let confirmando = $state<'anular' | 'corregir' | null>(null)
+  let anulando = $state(false)
+
+  function pedirCorregir(): void {
+    error = null
+    // Antes de anular nada: la compra a medio cargar no se pisa.
+    if (compraEnCurso.borrador.lineas.length > 0) {
+      error = 'Tenés otra compra a medio cargar. Guardala o descartala y volvé a corregir esta.'
+      return
+    }
+    confirmando = 'corregir'
+  }
+
+  async function anular(): Promise<void> {
+    if (anulando || compra === null || confirmando === null) return
+    const corregir = confirmando === 'corregir'
+    anulando = true
+    error = null
+    try {
+      // Los datos de la nueva se arman antes de anular: si eso falla, la compra queda como estaba.
+      const nueva = corregir ? await compraParaCorregir(compra, productosApi, hoyAR()) : null
+      const anulada = await comprasApi.anular(compra.id)
+      olvidarCompraGuardada()
+      void pagosAvisos.cargar()
+      if (nueva !== null) {
+        precargarCompra(nueva)
+        irA(hrefGestion('compras', 'nueva'))
+        return
+      }
+      compra = anulada
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      confirmando = null
+      anulando = false
+    }
+  }
+
   onMount(() => {
     comprasApi.ver(id).then(
       (c) => {
         compra = c
-        if (c.pedidoId !== null) void cargarComparacion(c.pedidoId)
+        if (c.pedidoId !== null) void cargarComparacion(c.pedidoId).then(cerrarSiLlegoTodo)
       },
       (e) => (error = mensajeError(e)),
     )
   })
 </script>
 
-<CabeceraGestion titulo={proveedor} miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: compra ? subtituloDetalle(compra) : 'Detalle' }]}>
+<CabeceraGestion titulo={proveedor} subtitulo={compra ? subtituloDetalle(compra) : undefined}>
   {#snippet acciones()}
     {#if guardada !== null}
       {#if guardada.origen === 'boleta'}
@@ -116,9 +172,19 @@
         <a class="boton-gestion" data-testid="cargar-otra" href={hrefGestion('compras', 'nueva')} onclick={olvidarCompraGuardada}>Cargar otra</a>
       {/if}
     {/if}
-    <a class="boton-gestion" href={hrefGestion('compras')} onclick={olvidarCompraGuardada}>Volver a la lista</a>
+    {#if compra !== null && !compra.anulada}
+      <button type="button" class="boton-gestion" data-testid="compra-corregir" disabled={anulando} onclick={pedirCorregir}>Corregir</button>
+      <MenuMas
+        soloIcono
+        texto="Más acciones: anular la compra"
+        testid="compra-mas"
+        items={[{ id: 'anular', texto: 'Anular compra', peligro: true, deshabilitado: anulando, onElegir: () => (confirmando = 'anular'), testid: 'compra-anular' }]}
+      />
+    {/if}
   {/snippet}
 </CabeceraGestion>
+
+<ComprasTabs activa="compras" />
 
 {#if guardada !== null}
   {#if guardada.avisoFoto !== null && guardada.avisoFoto !== ''}
@@ -126,7 +192,7 @@
       <AvisoGestion tono="aviso" texto={guardada.avisoFoto} testid="aviso-foto" onCerrar={() => (cerrarFoto = true)} />
     {/if}
   {:else if !cerrarExito}
-    <AvisoGestion tono="exito" texto="Compra guardada." testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
+    <AvisoGestion tono="exito" texto={pedidoCerrado ? 'Compra guardada. El pedido llegó completo y quedó como recibido.' : 'Compra guardada.'} testid="compra-guardada-aviso" onCerrar={() => (cerrarExito = true)} />
   {/if}
   {#if guardada.avisoRecordar}
     <AvisoGestion tono="aviso" texto={guardada.avisoRecordar} testid="aviso-recordar" />
@@ -137,6 +203,10 @@
   {/if}
 {/if}
 
+{#if compra?.anulada}
+  <AvisoGestion tono="aviso" texto="Esta compra está anulada: no suma en los totales." testid="compra-anulada" />
+{/if}
+
 {#if error}
   <AvisoGestion tono="error" texto={error} />
 {/if}
@@ -145,9 +215,13 @@
   <div class="flex min-h-0 flex-1 flex-col gap-[1em]" data-testid="compra-detalle">
     {#if alertas.length > 0}
       <AlertasCosto
+        compraId={id}
+        {comprasApi}
         {alertas}
         nombreDe={(pid) => compra?.items.find((i) => i.productoId === pid)?.descripcion ?? 'Producto'}
         pesables={guardada?.pesables ?? []}
+        yaAplicados={guardada?.preciosAplicados ?? []}
+        alAplicados={(ps) => anotarPreciosAplicados(id, ps)}
       />
     {/if}
     {#if compra.pedidoId !== null}
@@ -168,8 +242,6 @@
             {/if}
             <span class="flex-1"></span>
             {#if cmp.estado === 'ENVIADO'}
-              <!-- Anular el pedido con compras no se puede (409 pedido_con_compras): siempre deshabilitado. -->
-              <button type="button" class="boton-fila-peligro" disabled data-testid="compra-pedido-anular">Anular pedido</button>
               <button type="button" class="boton-fila" disabled={ocupado} data-testid="compra-pedido-recibido" onclick={() => (modalRecibir = true)}>Recibido</button>
             {/if}
           </div>
@@ -204,10 +276,34 @@
       {/each}
     </TablaGestion>
     <div class="flex shrink-0 items-baseline justify-end gap-[0.75em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
+      {#if compra.pago != null && !compra.anulada}
+        {@const pago = textoPagoCompra(compra.pago, hoyAR())}
+        <span class="mr-auto flex items-baseline gap-[0.625em]" data-testid="compra-detalle-pago">
+          <span class="font-bold">Pago</span>
+          <span class={pago.tono === 'vencida' ? 'font-bold text-aviso-texto' : 'text-tinta-2'}>{pago.texto}</span>
+          {#if compra.pago.estado === 'PENDIENTE'}
+            <a class="text-[0.9375em] text-tinta-2 underline" href={hrefGestion('compras', 'reposicion', 'agenda')}>ver agenda de pagos</a>
+          {/if}
+        </span>
+      {/if}
       <span class="text-[1.0625em] text-tinta-2">Total</span>
       <span class="text-[1.875em] font-extrabold tabular-nums" data-testid="compra-detalle-total">{formatearPantalla(compra.totalCentavos)}</span>
     </div>
   </div>
+{/if}
+
+{#if confirmando !== null}
+  <ModalConfirmarSimple
+    titulo={confirmando === 'corregir' ? '¿Corregir esta compra?' : '¿Anular esta compra?'}
+    texto={confirmando === 'corregir' ? 'Se anula esta y se abre otra con los mismos datos, para que la corrijas y la guardes.' : 'No se puede deshacer.'}
+    detalle="Los costos que cambió vuelven a los de antes, salvo que después los hayas cambiado de nuevo. Se saca el stock que sumó y se anula su pago pendiente. Los precios de venta no cambian{compra?.pago?.estado === 'PAGADA' ? ', y lo que ya pagaste queda como está' : ''}."
+    verbo={anulando ? 'Un momento…' : confirmando === 'corregir' ? 'Anular y corregir' : 'Anular compra'}
+    peligro
+    ocupado={anulando}
+    alConfirmar={() => void anular()}
+    alCerrar={() => (confirmando = null)}
+    testid="compra-anular-modal"
+  />
 {/if}
 
 {#if modalRecibir}

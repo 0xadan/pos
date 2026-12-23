@@ -5,10 +5,12 @@
   // (decisión 9), «+ Nuevo cliente» con un mini formulario (POST /api/clientes) que deja al cliente elegido, y
   // el pie «Vender sin cliente» / «Asignar a <nombre>». Modo MODAL (el lector se ignora). ↑/↓ eligen, Enter o
   // clic asignan, Esc / Alt+V cierran (o vuelven del alta a la lista, `volver()`).
+  import EstadoVacio from './gestion/EstadoVacio.svelte'
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
   import { textoAvisoVencido } from '../lib/clientesVista'
+  import { formatearPantalla } from '../lib/dinero'
   import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado } from '../lib/iniciales'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
@@ -159,7 +161,8 @@
 
   /** Esc / Alt+V con el alta abierta vuelven a la lista (el modal sigue abierto). */
   export function volver(): boolean {
-    if (!creando || guardandoNuevo) return false
+    if (!creando) return false
+    if (guardandoNuevo) return true // Esc mientras guarda: se ignora, el cliente se asigna al terminar
     creando = false
     errorLocal = null
     void tick().then(() => campoBuscar?.focus())
@@ -286,19 +289,19 @@
       </form>
     {:else}
       <label
-        class="flex h-[4.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
+        class="flex h-[3.5em] shrink-0 items-center gap-[0.6em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
       >
         <svg class="h-[1.375em] w-[1.375em] shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>
           <path d="m20 20-3.5-3.5"></path>
         </svg>
-        <span class="sr-only">Buscar cliente</span>
+        <span class="text-[0.8125em] font-bold tracking-[0.05em] whitespace-nowrap text-tinta-2 uppercase">Buscar cliente</span>
         <input
           id="campo-buscar-cliente"
           bind:this={campoBuscar}
           value={texto}
           oninput={alEscribir}
-          class="sin-aro min-w-0 flex-1 border-0 bg-transparent text-[1.375em] text-tinta outline-0"
+          class="sin-aro min-w-0 flex-1 border-0 bg-transparent text-[1.125em] text-tinta outline-0"
           type="text"
           autocomplete="off"
           spellcheck="false"
@@ -313,8 +316,13 @@
       <div bind:this={lista} class="flex min-h-0 flex-1 flex-col gap-[0.375em] overflow-y-auto">
         {#if cargando && clientes.length === 0}
           <p class="py-[1em] text-center text-tinta-2">Cargando clientes…</p>
-        {:else if clientes.length === 0}
-          <p class="py-[1em] text-center text-tinta-2">No hay clientes que coincidan.</p>
+        {:else if clientes.length === 0 && !errorVisible}
+          <!-- Sin buscar nada, la lista vacía es «todavía no hay»; «no coinciden» solo con algo escrito. -->
+          {#if texto.trim() === ''}
+            <EstadoVacio icono="persona" texto="Todavía no hay clientes." ayuda="Creá el primero con «+ Nuevo cliente»." testid="clientes-vacio" />
+          {:else}
+            <EstadoVacio icono="lupa" texto="No hay clientes que coincidan." ayuda="Probá con otro nombre o teléfono." testid="clientes-sin-coincidencias" />
+          {/if}
         {:else}
           <div class="flex flex-col gap-[0.375em]" role="listbox" aria-label="Clientes disponibles">
             {#each clientes as c, i (c.id)}
@@ -350,11 +358,9 @@
                   </span>
                   <span class="text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{textoLimiteFiado(c.limiteCentavos)}</span>
                 </span>
-                {#if vencido !== null}
-                  <span data-testid="insignia-vencido" class="shrink-0 rounded-[0.5333em] bg-aviso-fondo px-[0.8em] py-[0.4em] text-[0.9375em] font-bold tabular-nums text-aviso-texto">{vencido}</span>
-                {/if}
-                <span class="shrink-0 rounded-[0.5333em] px-[0.8em] py-[0.4em] text-[0.9375em] font-bold tabular-nums {CLASE_INSIGNIA[ins.tono]}"
-                  >{ins.texto}</span
+                <!-- Lienzo 00f4 (CajaClienteModal): una sola insignia, «Debe $12.500 · $4.000 vencido». -->
+                <span class="shrink-0 rounded-full px-[0.8em] py-[0.35em] text-[0.875em] font-bold tabular-nums {CLASE_INSIGNIA[ins.tono]} {marcada && ins.tono === 'deuda' ? 'border border-aviso-borde-suave' : ''}"
+                  >{ins.texto}{#if vencido !== null && c.antiguedad !== null}<span data-testid="insignia-vencido">&nbsp;· {formatearPantalla(c.antiguedad.vencidoCentavos)} vencido</span>{/if}</span
                 >
               </div>
             {/each}
@@ -364,7 +370,7 @@
           type="button"
           tabindex="-1"
           disabled={enviando}
-          class="h-[3.5em] shrink-0 rounded-[0.75em] border border-dashed border-borde-fuerte bg-white font-semibold text-tinta-suave hover:bg-fondo disabled:opacity-60"
+          class="h-[3.5em] shrink-0 rounded-[0.75em] border border-dashed border-borde-fuerte bg-suave font-bold text-tinta hover:bg-fondo disabled:opacity-60"
           onclick={() => void abrirAlta()}>+ Nuevo cliente</button
         >
       </div>
@@ -376,7 +382,7 @@
       type="button"
       tabindex="-1"
       disabled={enviando || creando}
-      class="h-[3.5em] rounded-[0.625em] px-[1.125em] font-semibold text-tinta underline underline-offset-4 hover:bg-fondo disabled:opacity-60"
+      class="boton-secundario"
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => (clienteActualId === null ? onCerrar() : onAsignar(null))}>Vender sin cliente</button
     >

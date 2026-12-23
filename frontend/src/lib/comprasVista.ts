@@ -1,15 +1,17 @@
 // Presentación de Compras (T-DIS-06 carril B; lienzo Compras y CompraNueva, bocetos CompraDetalle y Proveedores).
 // Puro, sin DOM. RF-65, RF-66. Los totales los calcula el backend; acá solo se suman para la tarjeta del mes.
 import type { Compra } from './comprasApi'
-import type { DatosProveedor } from './proveedores'
+import type { EstadoLista } from './lista'
 
-export type PeriodoCompras = 'este-mes' | 'mes-pasado' | 'todo' | 'otro'
+export type PeriodoCompras = 'este-mes' | 'mes-pasado' | 'todo' | 'sin-pagar' | 'otro'
 
-export const PERIODOS_COMPRAS: readonly { id: PeriodoCompras; texto: string }[] = [
+// «Otro rango» va como enlace subrayado, igual que en Informes (marco/PildorasPeriodo).
+export const PERIODOS_COMPRAS: readonly { id: PeriodoCompras; texto: string; enlace?: boolean }[] = [
   { id: 'este-mes', texto: 'Este mes' },
   { id: 'mes-pasado', texto: 'Mes pasado' },
   { id: 'todo', texto: 'Todo' },
-  { id: 'otro', texto: 'Otro rango' },
+  { id: 'sin-pagar', texto: 'Sin pagar' },
+  { id: 'otro', texto: 'Otro rango', enlace: true },
 ]
 
 function dosCifras(n: number): string {
@@ -21,9 +23,9 @@ function ultimoDia(anio: number, mes: number): number {
   return new Date(Date.UTC(anio, mes, 0)).getUTCDate()
 }
 
-/** Desde/Hasta («AAAA-MM-DD», inclusive) de un período rápido; 'todo' y 'otro' sin fechas. `hoy` en Argentina. */
+/** Desde/Hasta («AAAA-MM-DD», inclusive) de un período rápido; 'todo', 'sin-pagar' y 'otro' sin fechas. `hoy` en Argentina. */
 export function rangoPeriodoCompras(p: PeriodoCompras, hoy: string): { desde: string; hasta: string } {
-  if (p === 'todo' || p === 'otro') return { desde: '', hasta: '' }
+  if (p === 'todo' || p === 'sin-pagar' || p === 'otro') return { desde: '', hasta: '' }
   let anio = Number(hoy.slice(0, 4))
   let mes = Number(hoy.slice(5, 7))
   if (p === 'mes-pasado') {
@@ -37,9 +39,19 @@ export function rangoPeriodoCompras(p: PeriodoCompras, hoy: string): { desde: st
   return { desde: `${base}-01`, hasta: `${base}-${dosCifras(ultimoDia(anio, mes))}` }
 }
 
-/** Total comprado y cantidad de compras (centavos enteros). */
+export const MENSAJE_FALTAN_FECHAS = 'Elegí las dos fechas.'
+export const MENSAJE_FECHAS_INVERTIDAS = 'La fecha "Desde" es posterior a "Hasta".'
+
+/** «Otro rango»: null si las dos fechas están y van en orden (AAAA-MM-DD); si no, el mensaje que va junto a los campos. */
+export function errorOtroRango(desde: string, hasta: string): string | null {
+  if (desde === '' || hasta === '') return MENSAJE_FALTAN_FECHAS
+  return desde > hasta ? MENSAJE_FECHAS_INVERTIDAS : null
+}
+
+/** Total comprado y cantidad de compras (centavos enteros); las anuladas no cuentan. */
 export function resumenCompras(compras: readonly Compra[]): { totalCentavos: number; cantidad: number } {
-  return { totalCentavos: compras.reduce((s, c) => s + c.totalCentavos, 0), cantidad: compras.length }
+  const vivas = compras.filter((c) => c.anulada !== true)
+  return { totalCentavos: vivas.reduce((s, c) => s + c.totalCentavos, 0), cantidad: vivas.length }
 }
 
 function normalizar(t: string): string {
@@ -68,11 +80,6 @@ export function subtituloDetalle(c: Compra): string {
   return c.numeroComprobante ? `${fecha} · ${c.numeroComprobante}` : fecha
 }
 
-/** Segunda línea de la tarjeta del proveedor: los datos que tenga, separados por «·». */
-export function detalleProveedor(p: Pick<DatosProveedor, 'contacto' | 'telefono' | 'diasVisita' | 'cuit' | 'notas'>): string {
-  return [p.contacto, p.telefono, p.diasVisita, p.cuit, p.notas].filter((x): x is string => typeof x === 'string' && x.trim() !== '').join(' · ')
-}
-
 /** Id de la compra de la subruta `#/compras/<id>`; null en la lista, «nueva» o «proveedores». */
 export function compraIdDeRuta(partes: readonly string[]): number | null {
   const p = partes[0]
@@ -93,4 +100,23 @@ export function lecturaIdDeRuta(partes: readonly string[]): number | null {
   if (p === undefined || !/^[0-9]{1,15}$/.test(p)) return null
   const n = Number(p)
   return n > 0 ? n : null
+}
+
+/** Columna «Pago» de la lista (lienzo 64be): «✓ Pagada», «Se debe · vence 02/01» o «! Vencida el 15/12»; sin dato, «—». */
+export function textoPagoCompra(pago: Compra['pago'], hoy: string): { texto: string; tono: 'pagada' | 'debe' | 'vencida' | 'sin-dato' } {
+  if (pago == null) return { texto: '—', tono: 'sin-dato' }
+  if (pago.estado === 'PAGADA') return { texto: '✓ Pagada', tono: 'pagada' }
+  if (pago.vence === null) return { texto: 'Se debe', tono: 'debe' }
+  const corta = fechaDiaMes(pago.vence, hoy).slice(0, 5)
+  return pago.vence < hoy ? { texto: `! Vencida el ${corta}`, tono: 'vencida' } : { texto: `Se debe · vence ${corta}`, tono: 'debe' }
+}
+
+/** «1 compra», «8 compras». */
+export function textoCompras(n: number): string {
+  return n === 1 ? '1 compra' : `${n} compras`
+}
+
+/** ¿Hay trabajo hecho a mano en la revisión de una lista (línea editada o producto elegido)? Si sí, «Subir otra» lo confirma. */
+export function hayTrabajoEnLista(estado: EstadoLista | null): boolean {
+  return estado !== null && estado.lineas.some((l) => l.corregida || l.productoElegido || l.editadaDeVerdad)
 }

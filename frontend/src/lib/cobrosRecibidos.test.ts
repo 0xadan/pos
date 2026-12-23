@@ -364,8 +364,8 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
   // RN-23 RF-80: etiquetas en español rioplatense.
   it('etiquetaEstadoCobro y etiquetaTipoCobro devuelven textos claros en español', () => {
     expect(etiquetaEstadoCobro('Recibido')).toBe('Recibido')
-    expect(etiquetaEstadoCobro('ARevisar')).toBe('A revisar')
-    expect(etiquetaEstadoCobro('AFacturar')).toBe('A facturar')
+    expect(etiquetaEstadoCobro('ARevisar')).toBe('Para revisar')
+    expect(etiquetaEstadoCobro('AFacturar')).toBe('Para facturar')
     expect(etiquetaEstadoCobro('NoEsVenta')).toBe('No es venta')
 
     expect(etiquetaTipoCobro('TRANSFERENCIA_CVU')).toBe('Transferencia CVU')
@@ -380,8 +380,8 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
 //   export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null
 //     - pagoId === null -> null (no está vinculado)
 //     - Recibido/NoEsVenta con pagoId (transferencia integrada) -> 'vinculado a la venta N'
-//     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'A revisar · vinculado a la venta N'
-//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' / 'A revisar · vinculado a una venta'
+//     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'Para revisar · vinculado a la venta N'
+//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' / 'Para revisar · vinculado a una venta'
 //   filtrarCobrosPanel NO excluye los vinculados (se muestran en el panel de caja y en Cobros recibidos).
 //   evaluarAvisoCobrosNuevos no suena por cobros con pagoId (ni integrados ni manuales); si entra
 //   alguno sin pagoId junto con ellos, suena como siempre.
@@ -391,7 +391,7 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
   it('las dos etiquetas de vínculo y null si no está vinculado', () => {
     expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), 41)).toBe(
-      'A revisar · vinculado a la venta 41',
+      'Para revisar · vinculado a la venta 41',
     )
     expect(etiquetaVinculoCobro(cobro({ estado: 'NoEsVenta', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: null }), null)).toBeNull()
@@ -401,7 +401,7 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
   it('sin número de venta resuelto no inventa un número', () => {
     expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), null)).toBe('vinculado a una venta')
     expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), null)).toBe(
-      'A revisar · vinculado a una venta',
+      'Para revisar · vinculado a una venta',
     )
   })
 
@@ -460,6 +460,8 @@ describe('contarCobrosPendientes (T-DIS-02, botón de la caja)', () => {
       cobro({ id: 3, cuentaCobroId: 10, estado: 'AFacturar' }),
       cobro({ id: 4, cuentaCobroId: 10, estado: 'NoEsVenta' }),
       cobro({ id: 5, cuentaCobroId: 11, estado: 'Recibido' }),
+      // Atado a una venta de la caja: ya está resuelto, no cuenta.
+      cobro({ id: 6, cuentaCobroId: 10, estado: 'Recibido', pagoId: 90 }),
     ]
     expect(contarCobrosPendientes(cobros, cuentas)).toBe(2)
     expect(contarCobrosPendientes([], cuentas)).toBe(0)

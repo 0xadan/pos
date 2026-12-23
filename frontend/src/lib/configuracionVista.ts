@@ -2,6 +2,7 @@
 // comparación de lo editado. T-PC1-24.
 import type { Generico } from './configuracionApi'
 import type { CuentaCobro, DatosCuenta } from './cuentasApi'
+import { cuitConGuiones } from './conciliacionVista'
 import { formatearPantalla } from './dinero'
 import type { CertificadoFiscal } from './fiscalApi'
 import { alertaCertificado } from './fiscalVista'
@@ -10,6 +11,8 @@ import { textoPorcentajePB, type NivelTope } from './topeVista'
 
 export const UMBRAL_LECTOR_MIN_MS = 20
 export const UMBRAL_LECTOR_MAX_MS = 100
+
+export const MENSAJE_UMBRAL_LECTOR = `La velocidad del lector va de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS} ms.`
 
 export function parsearUmbralLector(texto: string): number | null {
   const t = texto.trim()
@@ -120,7 +123,7 @@ export function insigniaCuenta(c: CuentaCobro, prueba?: 'ok' | 'fallo'): Insigni
  * Sin datos de Mercado Pago. «Point» si tiene terminal elegida (el id se ve en Editar).
  */
 export function detalleCuenta(c: CuentaCobro): string {
-  const partes = [`CUIT ${c.cuit}`]
+  const partes = [`CUIT ${cuitConGuiones(c.cuit)}`]
   if (!c.tieneToken) {
     if (c.admiteTransferencia && !c.admiteQr && !c.admiteTarjeta && !c.terminalId) {
       partes.push('Solo transferencias cargadas a mano')
@@ -136,8 +139,24 @@ export function detalleCuenta(c: CuentaCobro): string {
   if (c.admiteQr) partes.push(c.mpExternalPosId ? 'QR de la caja' : 'QR sin caja elegida')
   if (c.terminalId) partes.push('Point')
   else if (c.admiteTarjeta) partes.push('Tarjeta')
-  if (c.verCobros) partes.push('ve cobros sin venta')
+  if (c.verCobros) partes.push('avisa cobros que no son de una venta')
   return partes.join(' · ')
+}
+
+/** Lo que hace la cuenta, una etiqueta por cosa (lienzo 64be, ConfCuentas); el CUIT va aparte. */
+export function etiquetasCuenta(c: CuentaCobro): string[] {
+  const e: string[] = []
+  if (!c.tieneToken) {
+    if (c.admiteTransferencia) e.push('Transferencia a mano')
+    if (c.admiteQr) e.push('QR')
+  } else {
+    if (c.admiteTransferencia) e.push('Transferencia')
+    if (c.admiteQr) e.push(c.mpExternalPosId ? 'QR de la caja' : 'QR sin caja elegida')
+  }
+  if (c.terminalId) e.push('Point')
+  else if (c.admiteTarjeta) e.push('Tarjeta')
+  if (c.tieneToken && c.verCobros) e.push('Cobros recibidos')
+  return e
 }
 
 /** Insignia del certificado de ARCA (nunca solo color: lleva símbolo o palabra). null = vigente. */
@@ -171,6 +190,14 @@ export const CHIPS_IMPRESION_MODO = [
   { id: 'siempre', texto: 'Siempre' },
   { id: 'nunca', texto: 'Nunca' },
 ] as const
+/** Modos del lienzo 00f4 (ConfImpresion): «Solo si lo pido» es `nunca`; «Preguntar» solo se ofrece si ya estaba guardado. */
+export function opcionesImpresionModo(guardado: string): readonly { id: string; texto: string }[] {
+  const base = [
+    { id: 'nunca', texto: 'Solo si lo pido' },
+    { id: 'siempre', texto: 'Siempre' },
+  ]
+  return guardado === 'preguntar' ? [{ id: 'preguntar', texto: 'Preguntar' }, ...base] : base
+}
 export const CHIPS_IMPRESION_DEFAULT = [
   { id: 'imprimir', texto: 'Imprimir' },
   { id: 'no_imprimir', texto: 'No imprimir' },

@@ -34,7 +34,7 @@ describe('CuerpoRentabilidad', () => {
   it('cuatro tarjetas, la neta primero y oscura', async () => {
     const h = dibujar(listo(await informe()))
     expect(h.indexOf('rent-tarjeta-neta')).toBeLessThan(h.indexOf('rent-tarjeta-vendido'))
-    expect(texto(h)).toContain('Ganancia neta $412.350')
+    expect(texto(h)).toContain('Ganancia $412.350')
     expect(h).toMatch(/data-testid="rent-tarjeta-neta"[^>]*data-tono="oscuro"|data-tono="oscuro"[^>]*data-testid="rent-tarjeta-neta"/)
   })
   it('con avisos: un renglón por mensaje y «Cargar comisiones»', async () => {
@@ -70,7 +70,7 @@ describe('CuerpoRentabilidad', () => {
   it('error de fecha: cuatro «—» y la tabla con encabezados en blanco', () => {
     const h = dibujar({ tipo: 'fecha', mensaje: 'Elegí un período de hasta un año.' })
     expect(h.match(/>—</g)).toHaveLength(4)
-    expect(texto(h)).toContain('Producto Cantidad Vendido Ganancia Comisión Neta')
+    expect(texto(h)).toContain('Producto Cantidad Vendido Margen Comisión Ganancia')
     expect(h).not.toContain('rent-fila')
     expect(h).not.toContain('rent-error')
   })

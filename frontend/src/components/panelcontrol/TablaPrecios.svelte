@@ -1,6 +1,6 @@
 <script lang="ts">
   // Pestaña «Precios desactualizados» del panel Control (RF-45, HU-15; dibujos Almacén ControlPrecios y
-  // ControlPreciosVacia): Producto · Categoría (con el punto del rubro; el nombre siempre acompaña) · Precio ·
+  // ControlPreciosVacia): Producto · Rubro (con el punto del rubro; el nombre siempre acompaña) · Precio ·
   // Sin cambio · «Cambiar precio ›», que abre la ficha. Orden de la API (el más viejo primero). «Ver más» al pie.
   import { hayMas, textoDias, textoPrecioFila, textoVacioPrecios } from '../../lib/panelControl'
   import type { ProductoDesactualizado } from '../../lib/preciosDesactualizadosApi'
@@ -22,7 +22,7 @@
   const COLUMNAS = 'grid-cols-[minmax(0,1fr)_11.25em_7.5em_7.5em_10.25em]'
   const ENCABEZADOS = [
     { texto: 'Producto' },
-    { texto: 'Categoría' },
+    { texto: 'Rubro' },
     { texto: 'Precio', alinear: 'derecha' as const },
     { texto: 'Sin cambio', alinear: 'derecha' as const },
     { texto: '' },
@@ -38,7 +38,7 @@
       <span role="cell" class="celda-gestion font-bold">{p.nombre}</span>
       <span role="cell" class="celda-gestion flex items-center gap-[0.5em] text-tinta-2">
         {#if claveRubro(p.rubroNombre) !== 'neutro'}<span aria-hidden="true" class="size-[0.625em] shrink-0 rounded-[0.1875em] {clasesRubro(p.rubroNombre).punto}"></span>{/if}
-        <span class="truncate">{p.categoriaNombre}</span>
+        <span class="truncate">{p.rubroNombre}</span>
       </span>
       <span role="cell" class="celda-gestion text-right tabular-nums" data-testid="precio-fila">{textoPrecioFila(p)}</span>
       <span role="cell" class="celda-gestion text-right font-bold tabular-nums" data-testid="dias-fila">{textoDias(p.diasSinCambio)}</span>

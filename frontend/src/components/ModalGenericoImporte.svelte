@@ -96,14 +96,14 @@
         onKeydown={alTeclear}
         bind:campo
       />
-      <div class="grid grid-cols-3 gap-[0.5em]">
+      <div class="flex flex-wrap gap-[0.5em]">
         {#each ATAJOS_IMPORTE as a (a.rotulo)}
           <button
             type="button"
             tabindex="-1"
             disabled={enviando}
             data-testid="atajo-valor"
-            class="h-[3.5em] rounded-[0.625em] border border-borde bg-white font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
+            class="h-[3em] min-h-[44px] rounded-full border border-borde bg-white px-[1em] text-[0.9375em] font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
             onmousedown={(ev) => ev.preventDefault()}
             onclick={() => poner(entradaDeAtajoImporte(a))}>{a.rotulo}</button
           >

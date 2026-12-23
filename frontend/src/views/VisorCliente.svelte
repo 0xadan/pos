@@ -17,10 +17,12 @@
     textoRecargo,
   } from '../lib/visor'
   import { conexion } from '../stores/conexion.svelte'
+  import { basePx, leerDensidad, topeBasePx } from '../lib/densidad'
   import { visor } from '../stores/visor.svelte'
 
   const est = visor.estado
   let anchoVentana = $state(0)
+  let altoVentana = $state(0)
   let altoLista = $state(0)
 
   onMount(() => {
@@ -28,7 +30,8 @@
     return () => visor.detener()
   })
 
-  const base = $derived(anchoVentana >= 1600 ? 20 : 16)
+  // La misma letra base que calcula app.css para `.caja` (lib/densidad): el visor es zona caja.
+  const base = $derived(anchoVentana > 0 && altoVentana > 0 ? basePx(anchoVentana, altoVentana, topeBasePx(leerDensidad(), 'caja')) : 16)
   const capacidad = $derived(altoLista > 0 ? capacidadFilas(altoLista, base) : Number.POSITIVE_INFINITY)
   const filas = $derived(filasVisibles(est.ticket.items, capacidad))
   const estirar = $derived(est.ticket.items.length >= capacidad)
@@ -37,7 +40,7 @@
   const hayTicket = $derived(hayTicketVisible(est.ticket))
 </script>
 
-<svelte:window bind:innerWidth={anchoVentana} />
+<svelte:window bind:innerWidth={anchoVentana} bind:innerHeight={altoVentana} />
 
 <div
   class="caja relative box-border flex h-screen w-screen cursor-default gap-[0.75em] overflow-hidden bg-fondo p-[0.75em] leading-[normal] text-tinta"

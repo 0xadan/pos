@@ -21,6 +21,12 @@ export interface ItemReposicion {
   unidadesPorPack: number
   ultimoCostoCentavos: number | null
   costoReal: boolean
+  /**
+   * Stock actual y aviso de stock bajo, en milésimas (columna «Quedan», lienzo 64be); null sin control de stock: la
+   * columna muestra «—».
+   */
+  stockMilesimas?: number | null
+  stockAvisoMilesimas?: number | null
 }
 
 export interface GrupoReposicion {
@@ -122,6 +128,8 @@ export interface ClienteReposicion {
   guardar(id: number, cuerpo: CuerpoPedido): Promise<Pedido>
   descartar(id: number): Promise<void>
   enviar(id: number): Promise<Pedido>
+  /** Le pone proveedor a un producto que no tiene; si ya tiene, no cambia nada. */
+  asignarProveedor(productoId: number, proveedorId: number): Promise<void>
 }
 
 function invalido(): ErrorApi {
@@ -188,6 +196,8 @@ function mapearItemRepo(v: unknown): ItemReposicion {
     unidadesPorPack: entero(o.unidades_por_pack),
     ultimoCostoCentavos: enteroONulo(o.ultimo_costo_centavos),
     costoReal: logico(o.costo_real),
+    stockMilesimas: typeof o.stock_milesimas === 'number' && Number.isSafeInteger(o.stock_milesimas) ? o.stock_milesimas : null,
+    stockAvisoMilesimas: typeof o.stock_aviso_milesimas === 'number' && Number.isSafeInteger(o.stock_aviso_milesimas) ? o.stock_aviso_milesimas : null,
   }
 }
 
@@ -320,6 +330,9 @@ export function crearClienteReposicion(api: Api): ClienteReposicion {
     },
     async enviar(id) {
       return mapearPedido(await api.pedir<unknown>('POST', `/api/pedidos/${id}/enviar`, {}))
+    },
+    async asignarProveedor(productoId, proveedorId) {
+      await api.pedir<void>('POST', '/api/reposicion/asignar-proveedor', { producto_id: productoId, proveedor_id: proveedorId })
     },
   }
 }

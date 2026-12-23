@@ -5,11 +5,9 @@
   import { onMount } from 'svelte'
   import {
     MENSAJE_ERROR_COMBOS,
-    MENSAJE_VACIO_COMBOS,
     accionSugerencia,
     claveSugerencia,
     cuerpoAceptar,
-    encabezadoTickets,
     errorAceptar,
     insignias,
     pideRefrescar,
@@ -22,12 +20,10 @@
   import { type ClienteCombosApi, type Sugerencia, type Sugerencias } from '../../lib/combosApi'
   import { ErrorApi } from '../../lib/api'
   import { hrefGestion } from '../../lib/gestion'
+  import { irA } from '../../stores/ruta.svelte'
+  import BotonAyuda from '../gestion/BotonAyuda.svelte'
   import AvisoGestion, { type TonoAviso } from '../gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
 
   export interface AvisoCombos {
     tono: TonoAviso
@@ -52,7 +48,6 @@
   }
   let { cliente, inicial }: Props = $props()
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_10em_7.875em_6.25em_9.375em]'
   /** Tope del POST: pasado el plazo se corta y se muestra «Sin conexión» (condición 6). */
   const PLAZO_POST_MS = 15000
 
@@ -110,7 +105,7 @@
       creadas = { ...creadas, [claveSugerencia(s)]: oferta.id }
       const msg = textoBorradorCreado(s, oferta)
       aviso = { tono: 'exito', texto: msg.texto, resto: msg.resto, verId: oferta.id }
-      await cargar(true)
+      irA(hrefGestion('ofertas', oferta.id)) // «Armar oferta»: crea el borrador y abre su ficha
     } catch (e) {
       const er = errorAceptar(e)
       aviso = { tono: 'error', texto: er.texto, actualizar: er.actualizar }
@@ -121,17 +116,18 @@
       enVuelo = false
     }
   }
+
+  /** Lo que explican las columnas (lienzo 64be): va en el «?» junto al título. */
+  const AYUDA_COMBOS =
+    '«35 de 120»: de 120 tickets con el primer producto, en 35 también se llevaron el segundo. «Aguanta hasta» es el descuento más grande sin bajar de tu margen.'
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-[1em]" data-testid="combos">
-  <CabeceraGestion
-    titulo="Combos sugeridos"
-    miga={[{ texto: 'Ofertas', href: hrefGestion('ofertas') }, { texto: 'Combos sugeridos' }]}
-  >
-    {#snippet acciones()}
-      <a class="boton-gestion" href={hrefGestion('ofertas')} data-testid="combos-volver">Volver a la lista</a>
-    {/snippet}
-  </CabeceraGestion>
+<!-- Bloque «Ideas: se llevan juntos» dentro del panel vacío de Ofertas (misma lógica que la tabla de antes). -->
+<section class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto leading-[normal]" aria-label="Ideas: se llevan juntos" data-testid="combos">
+  <div class="flex items-center gap-[0.5em]">
+    <h3 class="m-0 text-[0.8125em] font-bold tracking-[0.06em] text-tinta-2 uppercase">Ideas: se llevan juntos</h3>
+    <BotonAyuda texto={AYUDA_COMBOS} />
+  </div>
 
   {#if aviso}
     <AvisoGestion
@@ -158,52 +154,41 @@
         <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="combos-reintentar" onclick={() => void cargar(false)}>Reintentar</button>
       {/snippet}
     </AvisoGestion>
-  {:else}
-    <TablaGestion
-      columnas={COLUMNAS}
-      encabezados={[{ texto: 'Combo' }, { texto: encabezadoTickets(lista?.dias) }, { texto: 'Máximo seguro', alinear: 'derecha' }, { texto: 'Propuesto', alinear: 'derecha' }, { texto: '' }]}
-      etiqueta="Combos sugeridos"
-      testid="tabla-combos"
-      vacia={estado === 'cargando' || (lista?.sugerencias.length ?? 0) === 0}
-    >
-      {#if lista}
-        {#each lista.sugerencias as s (claveSugerencia(s))}
-          {@const clave = claveSugerencia(s)}
-          {@const accion = accionSugerencia(s, mapaCreadas)}
-          {@const chapas = insignias(s, mapaCreadas)}
-          <FilaGestion columnas={COLUMNAS} testid="combo-fila" etiqueta={s.titulo} datos={{ 'data-clave': clave }}>
-            <span role="cell" class="celda-gestion flex min-h-[3.9375em] min-w-0 flex-col items-start justify-center gap-[0.125em] py-[0.5em] leading-[1.3]">
-              <span class="whitespace-normal font-semibold" data-testid="combo-titulo">{s.titulo}</span>
-              {#if chapas.length > 0}
-                <span class="mt-[0.125em] flex flex-wrap gap-[0.375em]">
-                  {#each chapas as c (c.texto)}<Insignia tono={c.tono} texto={c.texto} testid="combo-insignia" />{/each}
-                </span>
-              {/if}
+  {:else if estado === 'cargando'}
+    <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="combos-cargando">Cargando…</p>
+  {:else if (lista?.sugerencias.length ?? 0) === 0}
+    <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="combos-vacio">Cuando haya más ventas, acá vas a ver qué productos se llevan juntos.</p>
+  {:else if lista}
+    <ul class="m-0 flex list-none flex-col p-0" data-testid="tabla-combos">
+      {#each lista.sugerencias as s (claveSugerencia(s))}
+        {@const clave = claveSugerencia(s)}
+        {@const accion = accionSugerencia(s, mapaCreadas)}
+        {@const chapas = insignias(s, mapaCreadas)}
+        <li class="flex items-center gap-[0.75em] border-b border-superficie-2 py-[0.625em]" data-testid="combo-fila" data-clave={clave}>
+          <div class="flex min-w-0 flex-1 flex-col gap-[0.125em]">
+            <span class="font-semibold" data-testid="combo-titulo">{s.titulo}</span>
+            <span class="num text-[0.8125em] text-tinta-2">
+              <span data-testid="combo-tickets">{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)} · {textoFrecuenciaSugerencia(s)}</span>
+              · Aguanta hasta <span data-testid="combo-maximo">{textoMaximo(s)}</span>
             </span>
-            <span role="cell" class="celda-gestion whitespace-nowrap tabular-nums" data-testid="combo-tickets"
-              ><b>{textoTickets(s.ticketsGrupo, s.ticketsDisparadores)}</b> <span class="text-[0.875em] text-tinta-2">· {textoFrecuenciaSugerencia(s)}</span></span
-            >
-            <span role="cell" class="celda-gestion text-right font-bold tabular-nums" data-testid="combo-maximo">{textoMaximo(s)}</span>
-            <span role="cell" class="celda-gestion text-right font-bold tabular-nums" data-testid="combo-propuesto">{textoPropuesto(s)}</span>
-            <span role="cell" class="celda-gestion flex justify-end">
-              {#if accion.tipo === 'ver'}
-                <a class="boton-fila" href={hrefGestion('ofertas', accion.id)} data-testid="combo-ver">Ver oferta</a>
-              {:else if accion.tipo === 'sin-margen'}
-                <button type="button" class="boton-fila disabled:border-0 disabled:bg-superficie-2 disabled:text-tinta-3" disabled data-testid="combo-sin-margen">Sin margen</button>
-              {:else}
-                <button type="button" class="boton-fila" disabled={enVuelo} data-testid="combo-crear" onclick={() => void crear(s)}>Crear borrador</button>
-              {/if}
-            </span>
-          </FilaGestion>
-        {/each}
-      {/if}
-      {#snippet vacio()}
-        {#if estado === 'cargando'}
-          <EstadoVacio texto="Cargando…" icono="etiqueta" testid="combos-cargando" />
-        {:else}
-          <EstadoVacio texto={MENSAJE_VACIO_COMBOS} icono="etiqueta" testid="combos-vacio" />
-        {/if}
-      {/snippet}
-    </TablaGestion>
+            {#if chapas.length > 0}
+              <span class="flex flex-wrap gap-[0.375em]">
+                {#each chapas as c (c.texto)}<Insignia tono={c.tono} texto={c.texto} testid="combo-insignia" />{/each}
+              </span>
+            {/if}
+          </div>
+          <div class="flex flex-none flex-col items-end gap-[0.25em]">
+            <span class="num text-[0.875em] text-tinta-2">Sugerido <b class="text-tinta" data-testid="combo-propuesto">{textoPropuesto(s)}</b></span>
+            {#if accion.tipo === 'ver'}
+              <a class="boton-fila" href={hrefGestion('ofertas', accion.id)} data-testid="combo-ver">Ver oferta</a>
+            {:else if accion.tipo === 'sin-margen'}
+              <button type="button" class="boton-fila disabled:border-0 disabled:bg-superficie-2 disabled:text-tinta-3" disabled data-testid="combo-sin-margen">No da para descuento</button>
+            {:else}
+              <button type="button" class="boton-fila" disabled={enVuelo} data-testid="combo-crear" onclick={() => void crear(s)}>Armar oferta</button>
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
   {/if}
-</div>
+</section>

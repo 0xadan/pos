@@ -1,21 +1,21 @@
-// Pantalla «Etiquetas y carteles» (T-DIS-18, propuesta 0061, RF-15, RF-16): pestañas con subruta
-// (#/etiquetas, #/etiquetas/carteles, #/etiquetas/modelos) y textos de los botones. Puro, sin DOM.
-// Permisos como los de hoy (RN-21): el Cajero solo opera la cola de etiquetas; carteles y modelos son del Dueño.
+// Pantalla «Etiquetas» (T-DIS-18, propuesta 0061, RF-15, RF-16; lienzo 00f4): tres pestañas con subruta (#/etiquetas,
+// #/etiquetas/carteles y #/etiquetas/modelos) y textos de los botones. Puro, sin DOM.
+// Permisos como los de hoy (RN-21): el Cajero solo opera la cola de etiquetas; los carteles y los modelos son del Dueño.
 import { pestanaDe, type RolGestion } from './gestion'
 
 export type PestanaEtiquetas = 'etiquetas' | 'carteles' | 'modelos'
 
 export const PESTANAS_ETIQUETAS: readonly { id: PestanaEtiquetas; nombre: string }[] = [
-  { id: 'etiquetas', nombre: 'Etiquetas de góndola' },
-  { id: 'carteles', nombre: 'Carteles de oferta' },
-  { id: 'modelos', nombre: 'Mis modelos' },
+  { id: 'etiquetas', nombre: 'Etiquetas' },
+  { id: 'carteles', nombre: 'Carteles' },
+  { id: 'modelos', nombre: 'Modelos' },
 ]
 
 export function pestanasEtiquetasPara(rol: RolGestion): readonly { id: PestanaEtiquetas; nombre: string }[] {
   return rol === 'CAJERO' ? PESTANAS_ETIQUETAS.filter((p) => p.id === 'etiquetas') : PESTANAS_ETIQUETAS
 }
 
-/** Pestaña que pide la ruta; una que el rol no ve (o desconocida) entra por «Etiquetas de góndola». */
+/** Pestaña que pide la ruta; una que el rol no ve (o desconocida) entra por «Etiquetas». */
 export function pestanaEtiquetasPermitida(partes: readonly string[], rol: RolGestion): PestanaEtiquetas {
   return pestanaDe(
     partes,
@@ -29,7 +29,7 @@ export function hrefPestanaEtiquetas(p: PestanaEtiquetas): string {
   return p === 'etiquetas' ? '#/etiquetas' : `#/etiquetas/${p}`
 }
 
-/** «Etiquetas de góndola · 5»: sin número cuando no hay nada. */
+/** «Etiquetas · 5»: sin número cuando no hay nada. */
 export function textoPestanaConCuenta(nombre: string, n: number): string {
   return n > 0 ? `${nombre} · ${n}` : nombre
 }

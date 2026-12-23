@@ -8,7 +8,9 @@ export const GESTION_POR_DEFECTO: PantallaGestion = 'productos'
 
 /** Lo que dice el almacenamiento → la pantalla a abrir ('#/productos' si no hay nada válido o no está permitida). */
 export function hrefUltimaGestion(guardada: string | null, rol: RolGestion): string {
-  const p = guardada !== null && esPantallaGestion(guardada) && pantallaPermitida(guardada, rol) ? guardada : GESTION_POR_DEFECTO
+  // Sin nada guardado, el Dueño entra por «Hoy» (lienzo 64be) y el Cajero por Productos.
+  const inicial: PantallaGestion = rol === 'DUENO' ? 'hoy' : GESTION_POR_DEFECTO
+  const p = guardada !== null && esPantallaGestion(guardada) && pantallaPermitida(guardada, rol) ? guardada : inicial
   return hrefGestion(p)
 }
 

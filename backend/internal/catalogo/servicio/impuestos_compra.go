@@ -1,0 +1,211 @@
+package servicio
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+)
+
+// Impuestos de compra con nombre (RF-92).
+
+// ImpuestosCompra devuelve los impuestos activos: primero los de IVA, después por id.
+func (s *Servicio) ImpuestosCompra(ctx context.Context) ([]dominio.ImpuestoCompra, error) {
+	l, err := s.repo.ListarImpuestosCompra(ctx, s.base.Lector())
+	if err != nil {
+		return nil, fmt.Errorf("listar impuestos de compra: %w", err)
+	}
+	return l, nil
+}
+
+// resolverCostoNeto controla costo_neto_centavos e ids contra el costo final pedido y devuelve los datos
+// con los dos campos normalizados (nil si no hay desglose).
+func (s *Servicio) resolverCostoNeto(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto) (dominio.DatosProducto, error) {
+	ids := dominio.IDsUnicos(d.CostoImpuestosIDs)
+	if d.CostoNetoCentavos == nil || len(ids) == 0 {
+		d.CostoNetoCentavos, d.CostoImpuestosIDs = nil, nil
+		return d, nil
+	}
+	if *d.CostoNetoCentavos < 0 {
+		return d, dominio.DatosInvalidos("El costo no puede ser negativo.")
+	}
+	activos, err := s.repo.ListarImpuestosCompra(ctx, tx)
+	if err != nil {
+		return d, err
+	}
+	var elegidos []dominio.ImpuestoCompra
+	for _, id := range ids {
+		hallado := false
+		for _, a := range activos {
+			if a.ID == id {
+				elegidos, hallado = append(elegidos, a), true
+				break
+			}
+		}
+		if !hallado {
+			return d, dominio.DatosInvalidos(dominio.MsgRevisarImpuestos)
+		}
+	}
+	iva, otros, err := dominio.SepararImpuestos(elegidos)
+	if err != nil {
+		return d, err
+	}
+	res, err := dominio.CalcularCostoConImpuestos(*d.CostoNetoCentavos, iva, otros)
+	if err != nil {
+		return d, err
+	}
+	if res.Final != d.CostoCentavos {
+		return d, dominio.DatosInvalidos(dominio.MsgCostoNoCoincide)
+	}
+	d.CostoImpuestosIDs = ids
+	return d, nil
+}
+
+// sinCostoNeto quita el desglose: el costo cambió por otro camino y el neto guardado ya no corresponde.
+func sinCostoNeto(d dominio.DatosProducto) dominio.DatosProducto {
+	d.CostoNetoCentavos, d.CostoImpuestosIDs = nil, nil
+	return d
+}
+
+// ConfigImpuestosCompra cambia la lista de impuestos que no son de IVA, con PIN y auditoría (RN-21).
+type ConfigImpuestosCompra struct {
+	s   *Servicio
+	pin AutorizadorPIN
+}
+
+// NuevaConfigImpuestosCompra arma el caso de uso.
+func NuevaConfigImpuestosCompra(s *Servicio, pin AutorizadorPIN) *ConfigImpuestosCompra {
+	return &ConfigImpuestosCompra{s: s, pin: pin}
+}
+
+// EntradaImpuestoCompra es un renglón del pedido: con ID modifica, sin ID crea.
+type EntradaImpuestoCompra struct {
+	ID     *int64
+	Nombre string
+	PB     int64
+}
+
+type detalleImpuestosCompra struct {
+	Seccion string           `json:"seccion"`
+	Campo   string           `json:"campo"`
+	Antes   []detalleImpItem `json:"antes"`
+	Despues []detalleImpItem `json:"despues"`
+}
+
+type detalleImpItem struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	PB     int64  `json:"pb"`
+}
+
+func itemsImp(l []dominio.ImpuestoCompra) []detalleImpItem {
+	out := make([]detalleImpItem, 0, len(l))
+	for _, i := range l {
+		if !i.EsIVA {
+			out = append(out, detalleImpItem{i.ID, i.Nombre, int64(i.PB)})
+		}
+	}
+	return out
+}
+
+// Reemplazar deja como lista de impuestos que no son de IVA la del pedido (los de IVA se ignoran).
+func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []EntradaImpuestoCompra, pin registro.Secreto) ([]dominio.ImpuestoCompra, error) {
+	vistos := map[string]bool{}
+	nombres := make([]string, len(entradas))
+	for i, e := range entradas {
+		n, err := dominio.ValidarNombreImpuestoCompra(e.Nombre)
+		if err != nil {
+			return nil, err
+		}
+		if e.PB < 1 || e.PB > 10000 {
+			return nil, dominio.DatosInvalidos("El porcentaje va de 0,01 % a 100 %.")
+		}
+		k := strings.ToLower(n)
+		if vistos[k] {
+			return nil, dominio.DatosInvalidos("Hay dos impuestos con el mismo nombre.")
+		}
+		vistos[k] = true
+		nombres[i] = n
+	}
+	quien, err := c.s.actor(ctx, c.s.base.Lector())
+	if err != nil {
+		return nil, err
+	}
+	autorizo, err := c.pin.VerificarDueno(ctx, auditoria.AccionConfiguracionCambiada, quien.UsuarioID, quien.DispositivoID, pin)
+	if err != nil {
+		return nil, err
+	}
+	var nueva []dominio.ImpuestoCompra
+	err = c.s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		antes, err := c.s.repo.ListarImpuestosCompra(ctx, tx)
+		if err != nil {
+			return err
+		}
+		viene := map[int64]bool{}
+		for _, a := range antes {
+			if a.EsIVA {
+				continue
+			}
+			for _, e := range entradas {
+				if e.ID != nil && *e.ID == a.ID {
+					viene[a.ID] = true
+				}
+			}
+		}
+		esIVA := map[int64]bool{}
+		for _, a := range antes {
+			esIVA[a.ID] = a.EsIVA
+			if a.EsIVA && vistos[strings.ToLower(a.Nombre)] {
+				return dominio.DatosInvalidos("Hay dos impuestos con el mismo nombre.")
+			}
+		}
+		// Primero las bajas y los cambios (liberan nombres), después las altas.
+		for _, a := range antes {
+			if !a.EsIVA && !viene[a.ID] {
+				if err := c.s.repo.BajarImpuestoCompra(ctx, tx, a.ID); err != nil {
+					return err
+				}
+			}
+		}
+		for i, e := range entradas {
+			if e.ID == nil || esIVA[*e.ID] {
+				continue
+			}
+			if !viene[*e.ID] {
+				return dominio.ErrNoExiste
+			}
+			if err := c.s.repo.ActualizarImpuestoCompra(ctx, tx, *e.ID, nombres[i], dinero.PuntosBasicos(e.PB)); err != nil {
+				return err
+			}
+		}
+		for i, e := range entradas {
+			if e.ID != nil {
+				continue
+			}
+			if _, err := c.s.repo.InsertarImpuestoCompra(ctx, tx, nombres[i], dinero.PuntosBasicos(e.PB)); err != nil {
+				return err
+			}
+		}
+		if nueva, err = c.s.repo.ListarImpuestosCompra(ctx, tx); err != nil {
+			return err
+		}
+		return c.auditar(ctx, tx, quien, autorizo, detalleImpuestosCompra{"impuestos_compra", "lista", itemsImp(antes), itemsImp(nueva)})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("cambiar los impuestos de compra: %w", err)
+	}
+	return nueva, nil
+}
+
+func (c *ConfigImpuestosCompra) auditar(ctx context.Context, tx db.Ejecutor, quien Actor, autorizo int64, det detalleImpuestosCompra) error {
+	_, err := c.s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID: quien.UsuarioID, AutorizadoPor: &autorizo, DispositivoID: quien.DispositivoID,
+		Accion: auditoria.AccionConfiguracionCambiada, Entidad: "impuesto_compra", Detalle: det,
+	})
+	return err
+}

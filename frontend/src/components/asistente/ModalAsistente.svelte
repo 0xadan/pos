@@ -12,6 +12,7 @@
   import { crearAsistente, type EstadoVista } from '../../lib/asistenteVista'
   import { api } from '../../stores/sesion.svelte'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import MarcoPagina from '../marco/MarcoPagina.svelte'
   import ModalPublicar from '../publicar/ModalPublicar.svelte'
@@ -64,10 +65,29 @@
     cupoCerrado: false,
     adjunto: null,
     compras: {},
+    cancelando: false,
   })
 
-  // Los proveedores activos para elegir a quién es la boleta (RF-83). Si no cargan, la tira queda sin opciones.
+  // Los proveedores activos para elegir a quién es la boleta (RF-83). Si no cargan, se avisa con «Reintentar»: el
+  // desplegable vacío no tendría salida.
   let proveedores = $state<Array<{ id: number; nombre: string }>>([])
+  let errorProveedores = $state(false)
+  let cargandoProveedores = $state(false)
+  let vivoProveedores = true
+
+  async function cargarProveedores(): Promise<void> {
+    if (cargandoProveedores) return
+    cargandoProveedores = true
+    errorProveedores = false
+    try {
+      const ps = await crearClienteProveedores(api).listarFichas(false)
+      if (vivoProveedores) proveedores = ps.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre }))
+    } catch {
+      if (vivoProveedores) errorProveedores = true
+    } finally {
+      cargandoProveedores = false
+    }
+  }
   const ctl = crearAsistente({ cliente: crearClienteAsistente(api), boleta: crearClienteBoleta(api), alCambiar: (nuevo) => (e = nuevo) })
 
   const acciones: AccionesBorrador = {
@@ -107,15 +127,9 @@
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
     void ctl.iniciar().then(() => campo?.focus())
-    let vivo = true
-    crearClienteProveedores(api)
-      .listarFichas(false)
-      .then((ps) => {
-        if (vivo) proveedores = ps.filter((p) => p.activo).map((p) => ({ id: p.id, nombre: p.nombre }))
-      })
-      .catch(() => {})
+    void cargarProveedores()
     return () => {
-      vivo = false
+      vivoProveedores = false
       ctl.destruir()
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -138,7 +152,7 @@
   claseCuerpo="flex min-h-0 flex-1"
   bind:dialogo
   {onCerrar}
-  cabeceraExtra={cupo}
+  cabeceraExtra={verCupo ? cupo : undefined}
 >
   {#if !sinDatosDeUsuario}
     <ListaHistorial
@@ -173,6 +187,15 @@
       {#if e.aviso}
         <div class="flex shrink-0 flex-col px-[1.5em] pb-[0.75em]"><AvisoPie aviso={e.aviso} /></div>
       {/if}
+      {#if errorProveedores && e.adjunto !== null && !responde}
+        <div class="flex shrink-0 flex-col px-[1.5em] pb-[0.75em]">
+          <AvisoGestion tono="aviso" texto="No se pudo cargar la lista de proveedores." testid="asistente-proveedores-error">
+            {#snippet accion()}
+              <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" disabled={cargandoProveedores} data-testid="asistente-proveedores-reintentar" onclick={() => void cargarProveedores()}>Reintentar</button>
+            {/snippet}
+          </AvisoGestion>
+        </div>
+      {/if}
       <PiePregunta
         bind:campo
         texto={e.texto}
@@ -182,6 +205,7 @@
         onTexto={(t) => ctl.escribir(t)}
         onEnviar={() => void ctl.enviar()}
         onCancelar={() => void ctl.cancelar()}
+        cancelando={e.cancelando}
         adjunto={e.adjunto}
         {proveedores}
         onAdjuntar={(f) => ctl.adjuntar(f)}

@@ -7,6 +7,7 @@ import type { FilaBusqueda } from './busqueda'
 import { formatearKg, formatearPantalla, parsearGramosEnteros } from './dinero'
 import { fechaHoraCorta } from './clientesVista'
 import { periodoCompleto } from './fecha'
+import { rangoInvertido } from './rangoFechas'
 import type { BajaMerma, MermaProducto, ResumenMermas, TipoMerma } from './mermasApi'
 import { pasoBarra } from './barras'
 import type { TeclaNumerica } from './tecladoNumerico'
@@ -56,7 +57,9 @@ export interface TarjetaMermas {
 
 /** Las tres tarjetas; «—» mientras carga, con error o sin período válido (`r` nulo). */
 export function tarjetasMermas(r: ResumenMermas | null): TarjetaMermas[] {
-  const imp = (c: number | undefined) => (r ? formatearPantalla(c ?? 0) : SIN_DATO)
+  // Lienzo 00f4 (ProdMermas): las tres tarjetas van en pesos enteros, redondeados al peso (mitad lejos de cero); el detalle sigue con centavos.
+  const aPesos = (c: number): number => Math.sign(c) * Math.floor((Math.abs(c) + 50) / 100) * 100
+  const imp = (c: number | undefined) => (r ? formatearPantalla(aPesos(c ?? 0)) : SIN_DATO)
   return [
     { id: 'total', rotulo: 'Costo total', importe: imp(r?.costoTotalCentavos), estimado: r?.costoEstimado === true },
     { id: 'merma', rotulo: 'Mermas', importe: imp(r?.costoMermaCentavos), estimado: false },
@@ -159,7 +162,7 @@ export function crearCargaMermas(opciones: {
       opciones.alCambiar({ tipo: 'incompleto' })
       return
     }
-    if (p.desde > p.hasta) {
+    if (rangoInvertido(p.desde, p.hasta)) {
       opciones.alCambiar({ tipo: 'invertido' })
       return
     }

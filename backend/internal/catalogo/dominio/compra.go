@@ -1,7 +1,9 @@
 package dominio
 
 import (
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -61,6 +63,42 @@ type Compra struct {
 	PedidoID  *int64
 	CreatedAt time.Time
 	Items     []ItemCompra
+	// Pago dice cómo se paga la compra (RF-65, RF-43); nil = compra sin el dato. Al leer sale del pago de
+	// la agenda ligado; al insertar solo se mira Estado (PAGADA o PENDIENTE).
+	Pago *PagoCompra
+	// Anulada: se anuló por mal cargada (propuesta 0067). Sigue guardada, pero no cuenta.
+	Anulada bool
+}
+
+// Estados del pago de una compra.
+const (
+	PagoCompraPagada    = "PAGADA"
+	PagoCompraPendiente = "PENDIENTE"
+)
+
+// PagoCompra es cómo está pagada una compra. Vence (YYYY-MM-DD) solo va con PENDIENTE.
+type PagoCompra struct {
+	Estado string
+	Vence  *string
+}
+
+// ConceptoPagoCompra es el concepto del pago de agenda nacido de una compra: «Compra del 20/12 · factura
+// 0001-123» (sin número: «Compra del 20/12»). Entra en los 120 caracteres del concepto.
+func ConceptoPagoCompra(fecha string, numero *string) string {
+	f := fecha
+	if t, err := time.Parse(time.DateOnly, fecha); err == nil {
+		f = t.Format("02/01")
+	}
+	c := "Compra del " + f
+	if numero == nil || strings.TrimSpace(*numero) == "" {
+		return c
+	}
+	c += " · factura "
+	n := []rune(strings.TrimSpace(*numero))
+	if hueco := 120 - utf8.RuneCountInString(c); len(n) > hueco {
+		n = n[:max(hueco, 0)]
+	}
+	return c + string(n)
 }
 
 const milesimasPorUnidad = 1000

@@ -31,6 +31,8 @@ export interface PropsModalCobro {
     confirmarImprimir: string
     /** Tecla de asignar cliente (W): la nombra el aviso de fiado sin cliente. */
     asignarCliente?: string
+    /** Tecla de «Con factura» (C): la nombra la línea «Sin factura · C» bajo el total. */
+    facturarC?: string
   }
   /** Flag mp_integracion_enabled (T-PC2-03). */
   qrIntegrado?: boolean

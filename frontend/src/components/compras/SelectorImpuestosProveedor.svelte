@@ -9,8 +9,10 @@
     estado: EstadoCosto
     error?: string | null
     alCambiar: () => void
+    /** 'todo' (por defecto), solo el segmentado de IVA o solo el campo «Otros %» (ficha compacta, lienzo 00f4). */
+    parte?: 'todo' | 'segmento' | 'otros'
   }
-  let { estado = $bindable(), error = null, alCambiar }: Props = $props()
+  let { estado = $bindable(), error = null, alCambiar, parte = 'todo' }: Props = $props()
   const marcado = $derived(segmentoDe(estado))
 
   function elegir(s: SegmentoImpuestos): void {
@@ -19,22 +21,25 @@
   }
 </script>
 
-<div class="flex items-center gap-[0.5em]">
-  <div class="flex gap-[0.25em] rounded-[0.75em] bg-suave p-[0.25em]" role="radiogroup" aria-label="Cómo viene el precio">
+<div class="flex flex-wrap items-end gap-[0.5em]">
+  {#if parte !== 'otros'}
+  <div class="flex gap-[0.25em] rounded-[0.75em] bg-superficie-2 p-[0.25em]" role="radiogroup" aria-label="Cómo viene el precio">
     {#each SEGMENTOS_IMPUESTOS as s (s.id)}
       <button
         type="button"
         role="radio"
         aria-checked={marcado === s.id}
         data-testid="prov-segmento-{s.id}"
-        class="h-[2.75em] rounded-[0.5em] border-0 px-[1em] text-[0.9375em] leading-[normal] font-semibold whitespace-nowrap {marcado === s.id
+        class="h-[2.5em] rounded-[0.5em] border-0 px-[0.875em] text-[0.9375em] leading-[normal] font-semibold whitespace-nowrap {marcado === s.id
           ? 'bg-superficie text-tinta shadow-[0_1px_2px_rgb(0_0_0/0.12)]'
-          : 'bg-transparent text-tinta-2 hover:bg-fondo'}"
+          : 'bg-transparent text-tinta-suave hover:bg-white/60'}"
         onclick={() => elegir(s.id)}>{s.texto}</button
       >
     {/each}
   </div>
-  <span class="text-[1.125em] font-bold" aria-hidden="true">+</span>
+  {/if}
+  {#if parte !== 'segmento'}
+  {#if parte === 'todo'}<span class="text-[1.125em] font-bold" aria-hidden="true">+</span>{/if}
   <div class="flex flex-col">
     <label class="etiqueta-campo" for="prov-otros">Otros</label>
     <div
@@ -60,7 +65,8 @@
       <span aria-hidden="true" class="num pl-[0.25em] text-[1.0625em]">%</span>
     </div>
   </div>
+  {/if}
 </div>
-{#if error}
+{#if error && parte !== 'segmento'}
   <p class="m-0 text-[0.875em] font-bold text-error" role="alert" data-testid="costo-error">✕ {error}</p>
 {/if}

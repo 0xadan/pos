@@ -20,8 +20,10 @@
     extra?: Snippet
     /** «Guardar nota» propio: solo para el Cajero. El Dueño la guarda con el «Guardar» general de la ficha. */
     conBoton?: boolean
+    /** Ficha en el panel (lienzo 00f4): indicación «Ej.: vence el 20/01» y sin el contador a la vista (sale solo si se pasa del límite). */
+    panel?: boolean
   }
-  let { productoId, nota, productosApi, alGuardar, extra, conBoton = true }: Props = $props()
+  let { productoId, nota, productosApi, alGuardar, extra, conBoton = true, panel = false }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   let texto = $state(nota ?? '')
@@ -72,7 +74,7 @@
       <div class="flex items-baseline justify-between gap-[0.75em]">
         <label class="etiqueta-campo m-0 mb-[0.4615em]" for="prod-nota-vencimiento">Nota de vencimiento</label>
         <span
-          class="num text-[0.8125em] {contarLetras(texto.trim()) > LIMITE_NOTA ? 'font-bold text-error' : 'text-tinta-2'}"
+          class="num text-[0.8125em] {contarLetras(texto.trim()) > LIMITE_NOTA ? 'font-bold text-error' : panel ? 'sr-only' : 'text-tinta-2'}"
           data-testid="nota-contador">{contadorNota(texto)}</span
         >
       </div>
@@ -81,7 +83,7 @@
         class="campo-gestion min-w-0"
         type="text"
         autocomplete="off"
-        placeholder="Por ejemplo: vence el 20/01, vender primero"
+        placeholder={panel ? 'Ej.: vence el 20/01' : 'Por ejemplo: vence el 20/01, vender primero'}
         aria-invalid={error !== null ? 'true' : undefined}
         aria-describedby={error !== null ? 'prod-nota-vencimiento-error' : undefined}
         bind:value={texto}

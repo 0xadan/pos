@@ -9,6 +9,7 @@
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { esErrorDePin } from '../../lib/ventanaPin'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ModalPIN from '../configuracion/ModalPIN.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
 
@@ -35,6 +36,7 @@
   let saldoInicial = $state('')
   let error = $state<string | null>(null)
   let ocupado = $state(false)
+  let confirmandoBaja = $state(false)
   let campoNombre = $state<HTMLInputElement>()
   // Un Cajero que cambia el límite de fiado necesita el PIN del Dueño (RN-21): el pedido queda guardado y se reenvía con él.
   let pedidoConPin = $state.raw<((pin: string) => Promise<unknown>) | null>(null)
@@ -120,7 +122,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape' && !ev.defaultPrevented && pedidoConPin === null) {
+    if (ev.key === 'Escape' && !ev.defaultPrevented && pedidoConPin === null && !confirmandoBaja) {
       ev.preventDefault()
       if (!ocupado) alCerrar()
     }
@@ -150,7 +152,7 @@
     </div>
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="cli-telefono">Teléfono</label>
-      <input id="cli-telefono" bind:value={telefono} class={CAMPO} type="text" autocomplete="off" placeholder="Ej: 11 5555-1234" />
+      <input id="cli-telefono" bind:value={telefono} class={CAMPO} type="text" inputmode="tel" autocomplete="off" placeholder="Ej: 11 5555-1234" />
     </div>
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="cli-doc">DNI / CUIT</label>
@@ -191,7 +193,7 @@
   {#snippet pie()}
     {#if editando !== null}
       {#if editando.activo}
-        <button type="button" class="boton-peligro-claro" disabled={ocupado} onclick={() => void ejecutar(() => clientesApi.darDeBaja(editando.id))}>Dar de baja</button>
+        <button type="button" class="boton-peligro-claro" disabled={ocupado} data-testid="cliente-dar-de-baja" onclick={() => (confirmandoBaja = true)}>Dar de baja</button>
       {:else}
         <button type="button" class="boton-secundario" disabled={ocupado} onclick={() => void ejecutar(() => clientesApi.reactivar(editando.id))}>Reactivar</button>
       {/if}
@@ -200,6 +202,24 @@
     <button type="submit" form="form-cliente" class="boton-primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cliente'}</button>
   {/snippet}
 </MarcoModal>
+
+{#if confirmandoBaja && editando !== null}
+  <ModalConfirmarSimple
+    capa="encima"
+    titulo="¿Dar de baja a este cliente?"
+    texto={editando.nombre}
+    detalle="Deja de aparecer en la caja. Después lo podés reactivar."
+    verbo="Dar de baja"
+    peligro
+    {ocupado}
+    testid="modal-baja-cliente"
+    alCerrar={() => (confirmandoBaja = false)}
+    alConfirmar={() => {
+      confirmandoBaja = false
+      void ejecutar(() => clientesApi.darDeBaja(editando.id))
+    }}
+  />
+{/if}
 
 {#if pedidoConPin !== null}
   <ModalPIN accion={pedidoConPin} alTerminar={alTerminarPin} motivo={{ para: 'Para cambiar', que: 'el límite de fiado' }} />

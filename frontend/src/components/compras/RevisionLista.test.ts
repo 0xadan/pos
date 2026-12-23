@@ -32,7 +32,7 @@ describe('RevisionLista (RF-17, CP-17)', () => {
   it('columnas sin cantidad ni total y una fila por línea', async () => {
     const h = await html()
     const t = texto(h)
-    for (const c of ['Leído', 'Producto', 'Precio de lista', 'Por unidad', 'Otro proveedor']) expect(t).toContain(c)
+    for (const c of ['En la lista', 'Producto', 'Precio de lista', 'Por unidad', 'Otro proveedor']) expect(t).toContain(c)
     expect(t).not.toContain('Cantidad')
     expect(t).not.toContain('Subtotal')
     expect(h.match(/data-testid="lista-linea"/g)).toHaveLength(8)
@@ -60,7 +60,7 @@ describe('RevisionLista (RF-17, CP-17)', () => {
     expect(t).toContain('! Un pesable no va por pack.')
     expect(t).toContain('! Ya está en otra línea.')
     expect(t).toContain('Elegir producto')
-    expect(t).toContain('2 de 8 tildadas')
+    expect(t).toContain('Faltan revisar 6')
     expect(t).toContain('Quedan 27 lecturas hoy.')
   })
 

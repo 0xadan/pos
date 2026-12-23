@@ -49,7 +49,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
     await page.getByTestId('cobrar-cuenta').click()
-    const cobro = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+    const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
     const monto = cobro.getByLabel('Paga ahora')
     await expect(monto).toHaveValue('$8.000')
     await monto.click()
@@ -92,7 +92,8 @@ test.describe('T-DIS-06, revisión F4', () => {
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
 
     await page.goto(`/${RUTA_GESTION.producto(id)}`)
-    await expect(page.getByRole('heading', { name: `Lector Prod ${SUF}`, level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: `Lector Prod ${SUF}`, level: 2 })).toBeVisible()
+    await page.getByRole('button', { name: 'Cambiar código 7798006200021' }).click()
     await page.getByRole('button', { name: 'Quitar código 7798006200021' }).click()
     const quitar = page.getByRole('dialog', { name: 'Quitar código' })
     await expect(quitar).toBeVisible()
@@ -102,6 +103,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     await expect(quitar).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(quitar).toHaveCount(0)
+    await page.getByRole('button', { name: 'Cancelar' }).click()
     await expect(page.getByLabel('Agregar código')).toHaveCount(0)
     await expect(page.getByTestId('codigo-chip')).toHaveCount(2)
 
@@ -121,8 +123,8 @@ test.describe('T-DIS-06, revisión F4', () => {
     await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Importe fijo ($)' }).click()
     await page.getByLabel('Aumento ($)').fill('50')
     await page.getByRole('button', { name: 'Ver vista previa' }).click()
-    await expect(page.getByRole('heading', { name: /^Vista previa: \d+ productos?$/ })).toBeVisible()
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Aplicar aumento' }).click()
+    await expect(page.getByRole('heading', { name: 'Así quedan' })).toBeVisible()
+    await page.getByTestId('aumento-aplicar').click()
     const confirmar = page.getByRole('dialog', { name: 'Aplicar aumento' })
     await expect(confirmar).toBeVisible()
     await page.keyboard.press('Alt+v')
@@ -145,34 +147,38 @@ test.describe('T-DIS-06, revisión F4', () => {
   })
 
   // RNF-04: lo pegado del certificado y la clave no queda en el modal si se cancela el PIN.
-  test('datos fiscales: cancelar el PIN borra el certificado y la clave pegados', async ({ page }) => {
+  test('datos fiscales: cancelar el PIN borra el certificado pegado y la clave elegida', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'facturacion')
     const region = page.getByRole('region', { name: 'CUITs', exact: true })
-    const fila = region.getByRole('listitem').first()
-    await fila.getByRole('button', { name: 'Datos fiscales' }).click()
-    const modal = page.getByRole('dialog', { name: /^Datos fiscales: / })
+    await region.locator('[data-testid^="cuit-fila-"]').first().click()
+    await region.getByTestId('cuit-ficha').getByRole('button', { name: /^Cargar (certificado|el nuevo)$/ }).first().click()
+    const modal = page.getByRole('dialog', { name: /^Certificado nuevo de / })
     await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'Otra forma: pegar el certificado' }).click()
     const cert = modal.getByLabel('Certificado (PEM)')
-    const clave = modal.getByLabel('Clave privada (PEM)')
     // Encabezado PEM armado en partes: es un texto de mentira, no una clave.
     const pem = (tipo: string) => `-----BEGIN ${tipo}-----\nMIIE\n-----END ${tipo}-----`
+    // La clave ya no se pega: se elige su archivo.
+    const clave = modal.getByLabel('Archivo de la clave (.key)')
+    const archivoClave = { name: 'clave-prueba.key', mimeType: 'text/plain', buffer: Buffer.from(pem(['PRIVATE', 'KEY'].join(' '))) }
     await cert.fill(pem('CERTIFICATE'))
-    await clave.fill(pem(['PRIVATE', 'KEY'].join(' ')))
+    await clave.setInputFiles(archivoClave)
+    await expect(modal.getByText('clave-prueba.key')).toBeVisible()
     await modal.getByRole('button', { name: 'Cargar certificado · PIN' }).click()
     await expect(ventanaPin(page)).toBeVisible()
     await cancelarPinGestion(page)
     await expect(cert).toHaveValue('')
-    await expect(clave).toHaveValue('')
+    await expect(modal.getByText('clave-prueba.key')).toHaveCount(0)
 
     // Alt+V cancela la ventanita del PIN igual que la ✕ (el bloqueo de atajos ya la había cancelado: RNF-16).
     await cert.fill(pem('CERTIFICATE'))
-    await clave.fill(pem(['PRIVATE', 'KEY'].join(' ')))
+    await clave.setInputFiles(archivoClave)
     await modal.getByRole('button', { name: 'Cargar certificado · PIN' }).click()
     await expect(ventanaPin(page)).toBeVisible()
     await page.keyboard.press('Alt+v')
     await expect(ventanaPin(page)).toHaveCount(0)
     await expect(modal).toBeVisible()
-    await expect(clave).toHaveValue('')
+    await expect(modal.getByText('clave-prueba.key')).toHaveCount(0)
   })
 })

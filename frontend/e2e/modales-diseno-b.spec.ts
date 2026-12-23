@@ -122,11 +122,11 @@ test('movimiento: pestañas, motivos en píldoras y concepto obligatorio en el i
   await expect(m.getByRole('tab', { name: 'Ingreso' })).toHaveAttribute('aria-selected', 'true')
   await expect(m.getByRole('radio')).toHaveText([...MOTIVOS_INGRESO])
   for (const r of await m.getByRole('radio').all()) await expect(r).toHaveAttribute('aria-checked', 'false')
-  await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
+  await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toHaveCount(0) // lienzo 64be: sin la nota del cajón en el movimiento
   await expect(m.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await m.getByLabel(LABEL_IMPORTE).fill('3000')
   await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('$3.000')
-  await expect(m.getByRole('button', { name: /^Ingresar \$/ })).toHaveText('Ingresar $3.000')
+  await expect(m.getByRole('button', { name: 'Ingresar', exact: true })).toHaveText('Ingresar') // lienzo 64be: sin importe en el botón (el importe se ve en su campo)
 
   // Sin motivo no se manda nada.
   await tecla(page, 'Enter')

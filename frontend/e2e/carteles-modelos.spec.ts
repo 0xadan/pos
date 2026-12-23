@@ -83,7 +83,7 @@ test('carteles: RF-16 el Dueño sube su modelo de cartel, lo ve con la oferta y 
   const o = await ofertaDePrecio(page)
   const nombreModelo = `Mi cartel ${SUF}`
   try {
-    // «Mis modelos» (#/etiquetas/modelos) → «De cartel» → «+ Subir un modelo».
+    // «Modelos» (#/etiquetas/modelos) → «De cartel» → «+ Subir un modelo».
     await page.goto('/#/etiquetas/modelos')
     await expect(page.getByTestId('modelos-cartel-grupo')).toBeVisible()
     await page.getByTestId('modelos-cartel-subir').click()
@@ -110,16 +110,17 @@ test('carteles: RF-16 el Dueño sube su modelo de cartel, lo ve con la oferta y 
     await expect(grupo.locator(`[data-testid="modelo-cartel-tarjeta"][data-modelo="${nombreModelo}"]`)).toBeVisible()
     await test.info().attach('ModelosCartel', { body: await page.screenshot(), contentType: 'image/png' })
 
-    // «Carteles de oferta» con la oferta tildada: en la galería del Mostrador, después de los fijos; elegido, la vista previa es el modelo con los datos de la oferta.
+    // «Carteles» con la oferta tildada: en la galería del Mostrador, después de los fijos; elegido, la vista previa es el modelo con los datos de la oferta.
     await irAGestion(page, 'Ofertas')
-    await page.locator('[data-testid="oferta-fila"]', { hasText: o.titulo }).getByTestId('oferta-cartel').click()
+    await page.locator('[data-testid="oferta-fila"]', { hasText: o.titulo }).click()
+    await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
     await expect(page.getByTestId('cartel-molde')).toBeVisible()
     await page.getByTestId('cartel-medio-mostrador').click()
     const propio = page.locator('[data-testid^="cartel-modelo-subido:"]', { hasText: nombreModelo })
     await expect(propio).toBeVisible()
     await propio.click()
-    await expect(propio).toHaveAttribute('aria-pressed', 'true')
+    await expect(propio).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('cartel-vista-subido')).toHaveAttribute('src', /^data:image\/svg\+xml/)
     await test.info().attach('CartelConModelo', { body: await page.screenshot(), contentType: 'image/png' })
 
@@ -134,11 +135,11 @@ test('carteles: RF-16 el Dueño sube su modelo de cartel, lo ve con la oferta y 
     expect(mio[0].modelo_cartel_id).not.toBeNull()
     expect(mio[0].alto_px).toBe(400)
 
-    // «Dar de baja» desde «Mis modelos», deja de estar en la galería.
+    // El tacho de «Modelos», deja de estar en la galería.
     await page.goto('/#/etiquetas/modelos')
     const tarjeta = page.locator(`[data-testid="modelo-cartel-tarjeta"][data-modelo="${nombreModelo}"]`)
     await tarjeta.getByTestId('modelo-cartel-eliminar').click()
-    await page.getByTestId('modelo-cartel-eliminar-si').click()
+    await page.getByRole('button', { name: 'Eliminar modelo' }).click()
     await expect(page.getByTestId('modelos-cartel-grupo').getByTestId('aviso-modelos-cartel')).toContainText(`Se eliminó «${nombreModelo}»`)
     await expect(tarjeta).toHaveCount(0)
     await page.goto('/#/etiquetas/carteles')

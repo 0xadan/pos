@@ -57,8 +57,10 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     const { d } = await abrir(page, vista)
     const caja = (await d.boundingBox())!
     if (vista.width === 1366) {
-      expect(Math.abs(caja.width - 900)).toBeLessThanOrEqual(2)
-      expect(Math.abs(caja.height - 620)).toBeLessThanOrEqual(2)
+      // Lienzo 00f4 (CobroCuenta): el mismo marco de 1040×688 que el cobro, con la franja verde.
+      expect(Math.abs(caja.width - 1040)).toBeLessThanOrEqual(2)
+      expect(Math.abs(caja.height - 688)).toBeLessThanOrEqual(2)
+      await expect(d.getByRole('complementary', { name: 'Cliente y medio de pago' }).getByTestId('cc-cliente-tarjeta')).toBeVisible()
     }
     expect(caja.y + caja.height).toBeLessThanOrEqual(vista.height)
 
@@ -94,7 +96,7 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     await expect(boton).toHaveAccessibleName('Cobrar $1.234,50')
     expect(await alto(boton)).toBeGreaterThanOrEqual(60)
     await expect(d.getByTestId('cobro-cc-total')).toHaveText('$1.234,50')
-    await expect(boton).toHaveCSS('background-color', 'rgb(15, 127, 92)')
+    await expect(boton).toHaveCSS('background-color', 'rgb(18, 63, 51)') // marca, como el lienzo 00f4
 
     // Nota visible sin scroll (en el pie) y controles ≥ 44 px.
     const nota = d.getByLabel('Nota (opcional)')

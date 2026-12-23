@@ -4,17 +4,24 @@
   // el alta rápida («+ Nuevo», solo el nombre); elegido, el botón azul con «Cambiar», que vuelve a la lista sin
   // perder el importe. Importe grande con teclado en pantalla y «Factura del proveedor (opcional)», que viaja en el
   // concepto del movimiento (sin columna propia). Esc / Alt+V / ✕ cierran.
+  // Al Dueño le ofrece los pagos pendientes de la agenda de ese proveedor (propuesta 0067): elegir uno trae el importe y,
+  // registrado el egreso por ese mismo importe, lo marca pagado.
   // El backend valida, abre el cajón e imprime el ticket interno.
+  import EstadoVacio from './gestion/EstadoVacio.svelte'
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
-  import { parsearCentavos } from '../lib/dinero'
+  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { conceptoProveedor, MAX_FACTURA_PROVEEDOR, rotuloConImporte } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import type { PagoPendiente } from '../lib/agendaApi'
+  import { fechaDiaMes } from '../lib/agendaVista'
+  import { operador } from '../stores/operador.svelte'
+  import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import CampoGrande from './marco/CampoGrande.svelte'
@@ -55,9 +62,40 @@
   let errorCarga = $state(false)
   let carga: Promise<void> = Promise.resolve()
 
+  // Pagos pendientes del proveedor elegido (solo Dueño; si no cargan, no se ofrecen y el pago sigue igual).
+  let pendientes = $state<PagoPendiente[]>([])
+  let pagoElegido = $state<number | null>(null)
+  /** El egreso ya se registró pero la agenda no se pudo actualizar: solo queda cerrar, nunca volver a pagar. */
+  let registrado = $state<MovimientoCaja | null>(null)
+  const pagoAgenda = $derived(pendientes.find((p) => p.id === pagoElegido) ?? null)
+
+  async function cargarPendientes(proveedorId: number): Promise<void> {
+    pendientes = []
+    pagoElegido = null
+    if (operador.estado.rol !== 'DUENO') return
+    try {
+      const r = await clienteAgenda.pagos({ estado: 'PENDIENTE', proveedorId, limite: 50 })
+      if (elegido?.id === proveedorId) pendientes = r
+    } catch {
+      // Sin la agenda se paga igual.
+    }
+  }
+
+  function elegirPago(p: PagoPendiente): void {
+    if (enviando || registrado !== null) return
+    error = null
+    if (pagoElegido === p.id) {
+      pagoElegido = null
+      return
+    }
+    pagoElegido = p.id
+    monto = centavosAEntrada(p.montoCentavos)
+  }
+
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
   const rotulo = $derived.by(() => {
     if (enviando) return 'Enviando…'
+    if (registrado !== null) return 'Cerrar'
     if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
     if (paso === 'alta') return 'Crear'
     return rotuloConImporte('Pagar', centavos !== null && centavos > 0 ? centavos : null)
@@ -140,6 +178,7 @@
   function elegir(p: Proveedor): void {
     elegido = p
     error = null
+    void cargarPendientes(p.id)
     void irA('datos')
   }
 
@@ -182,14 +221,14 @@
   }
 
   function abrirAlta(): void {
-    if (enviando) return
+    if (enviando || registrado !== null) return
     error = null
     textoNombre = ''
     void irA('alta')
   }
 
   function cambiar(): void {
-    if (enviando) return
+    if (enviando || registrado !== null) return
     error = null
     filtro = ''
     seleccion = Math.max(0, proveedores.findIndex((p) => p.id === elegido?.id))
@@ -201,7 +240,22 @@
     seleccion = Math.max(0, Math.min(filtrados.length - 1, seleccion + delta))
   }
 
+  /** Esc / Alt+V en el alta vuelven a la lista; el importe y la factura quedan cargados. */
+  export function volver(): boolean {
+    if (paso !== 'alta') return false
+    if (enviando) return true
+    error = null
+    void irA('buscar')
+    return true
+  }
+
   async function crearProveedor(): Promise<void> {
+    if (textoNombre.trim() === '') {
+      audio.error()
+      error = 'Escribí el nombre del proveedor.'
+      campoNombre?.focus()
+      return
+    }
     marcarEnviando(true)
     error = null
     try {
@@ -237,6 +291,17 @@
         concepto: conceptoProveedor(factura),
         proveedorId: elegido.id,
       })
+      if (pagoAgenda !== null && pagoAgenda.montoCentavos === centavos) {
+        try {
+          await clienteAgenda.pagado(pagoAgenda.id)
+          void pagosAvisos.cargar()
+        } catch {
+          audio.error()
+          registrado = m
+          error = 'El pago se registró, pero no se pudo marcar en la agenda. Marcalo «Pagado» desde Compras › Agenda de pagos.'
+          return
+        }
+      }
       onHecho(m)
     } catch (e) {
       audio.error()
@@ -248,6 +313,10 @@
 
   export async function confirmar(): Promise<void> {
     if (enviando) return
+    if (registrado !== null) {
+      onHecho(registrado)
+      return
+    }
     if (paso === 'alta') {
       await crearProveedor()
       return
@@ -277,7 +346,7 @@
 <MarcoModal
   titulo="Pago a proveedor"
   onCerrar={onCerrar}
-  tamano="h-[38.75em] max-w-[53.75em]"
+  tamano="h-[41.5em] max-w-[53.75em]"
   idTitulo="titulo-pago-proveedor"
   testid="modal-pago-proveedor"
   cerrarDeshabilitado={enviando}
@@ -301,6 +370,29 @@
           </button>
           <button type="button" tabindex="-1" class="boton-secundario" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={abrirAlta}>+ Nuevo</button>
         </div>
+        {#if pendientes.length > 0}
+          <div class="flex shrink-0 flex-col gap-[0.375em]" role="group" aria-label="Pagos pendientes de la agenda">
+            <span class="etiqueta-campo mb-0">¿Es por uno de estos pagos?</span>
+            <div class="flex max-h-[5.875em] flex-col gap-[0.375em] overflow-y-auto">
+              {#each pendientes as p (p.id)}
+                <button
+                  type="button"
+                  tabindex="-1"
+                  aria-pressed={pagoElegido === p.id}
+                  data-testid="pago-de-agenda"
+                  class="flex min-h-[2.75em] shrink-0 items-center gap-[0.75em] rounded-[0.7059em] px-[0.9412em] text-left {pagoElegido === p.id ? 'border-2 border-foco bg-seleccion font-bold text-info-texto' : 'border border-borde bg-superficie hover:bg-fondo'}"
+                  disabled={enviando || registrado !== null}
+                  onmousedown={(ev) => ev.preventDefault()}
+                  onclick={() => elegirPago(p)}
+                >
+                  <span class="min-w-0 flex-1 truncate">{pagoElegido === p.id ? '✓ ' : ''}{p.concepto}</span>
+                  <span class="flex-none text-[0.875em] tabular-nums">vence {fechaDiaMes(p.vence)}</span>
+                  <b class="flex-none tabular-nums">{formatearPantalla(p.montoCentavos)}</b>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
         <CampoGrande id="pago-monto" etiqueta="Importe" valor={formatearEntrada(monto)} onInput={alEscribirMonto} bind:campo={campoMonto} />
         <div class="flex flex-col">
           <label class="etiqueta-campo" for="pago-factura">Factura del proveedor (opcional)</label>
@@ -336,8 +428,10 @@
             <p class="px-[1em] py-[1.5em] text-center text-tinta-2">Cargando proveedores…</p>
           {:else if errorCarga && proveedores.length === 0}
             <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No se pudieron cargar los proveedores.</p>
+          {:else if proveedores.length === 0}
+            <EstadoVacio icono="persona" texto="Todavía no hay proveedores." ayuda="Creá el primero con «+ Nuevo»." />
           {:else if filtrados.length === 0}
-            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No hay proveedores que coincidan.</p>
+            <EstadoVacio icono="lupa" texto="No hay proveedores que coincidan." ayuda="Probá con otro nombre." />
           {:else}
             <ul bind:this={lista} role="listbox" aria-label="Proveedores">
               {#each filtrados as p, i (p.id)}
@@ -379,13 +473,26 @@
         <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
       {/if}
       {#if paso === 'datos'}
-        <p class="nota-modal">Se abre el cajón al registrarlo.</p>
+        <p class="nota-modal">
+          Se abre el cajón al registrarlo.{#if pagoAgenda !== null}{centavos === pagoAgenda.montoCentavos ? ' El pago queda «Pagado» en la agenda.' : ' El importe no es el del pago elegido: en la agenda sigue pendiente.'}{/if}
+        </p>
       {/if}
     </div>
     <TecladoNumerico onTecla={alTecla} deshabilitado={enviando || paso !== 'datos'} />
   </div>
 
   {#snippet pie()}
+    {#if paso === 'alta'}
+      <button
+        type="button"
+        tabindex="-1"
+        class="boton-secundario"
+        data-testid="proveedor-volver"
+        disabled={enviando}
+        onmousedown={(ev) => ev.preventDefault()}
+        onclick={() => void volver()}>Volver a la lista</button
+      >
+    {/if}
     <button
       type="button"
       tabindex="-1"

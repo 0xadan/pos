@@ -22,6 +22,7 @@
     type VistaRentabilidad,
   } from '../../lib/rentabilidad'
   import { crearClienteRentabilidad } from '../../lib/rentabilidadApi'
+  import { periodoInformes } from '../../stores/periodoInformes.svelte'
   import { api } from '../../stores/sesion.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import MarcoPagina from '../marco/MarcoPagina.svelte'
@@ -38,17 +39,23 @@
     onCerrar: () => void
     /** «Cargar comisiones»: lleva a Configuración › Cuentas de cobro. */
     onCargarComisiones: () => void
+    /** Lienzo 00f4 (InformesTabs): «ganancia» muestra solo «Por producto | Por rubro» y «mapa» solo el mapa de productos,
+     *  cada uno en su pestaña de Informes. Sin valor, las tres vistas como antes (el modal de la caja). */
+    pestana?: 'ganancia' | 'mapa'
   }
-  let { onCerrar, onCargarComisiones, enPagina = false }: Props = $props()
+  let { onCerrar, onCargarComisiones, enPagina = false, pestana }: Props = $props()
 
   const cliente = crearClienteRentabilidad(api)
   const hoy = hoyLocal()
   const inicial = rangoDe('mes', hoy)
 
   let dialogo: HTMLDivElement | undefined = $state()
-  let desde = $state(inicial.desde)
-  let hasta = $state(inicial.hasta)
-  let vista = $state<VistaRentabilidad>('producto')
+  // Si en otra pestaña de Informes ya se eligió un período, sigue ese.
+  let desde = $state(periodoInformes.periodo?.desde ?? inicial.desde)
+  let hasta = $state(periodoInformes.periodo?.hasta ?? inicial.hasta)
+  // svelte-ignore state_referenced_locally
+  let vista = $state<VistaRentabilidad>(pestana === 'mapa' ? 'mapa' : 'producto')
+  const vistas = $derived(pestana === 'ganancia' ? VISTAS_RENTABILIDAD.filter((v) => v.id !== 'mapa') : VISTAS_RENTABILIDAD)
   let dias = $state<'30' | '60'>('30')
   let grupo = $state<GrupoMapa>('ESTRELLA')
   let estado = $state<EstadoRentabilidad>({ tipo: 'cargando' })
@@ -72,6 +79,7 @@
   })
 
   function cargar(): void {
+    periodoInformes.guardar(desde, hasta)
     void carga.cargar({ desde, hasta })
   }
   function cargarMapa(): void {
@@ -93,9 +101,10 @@
     // En las fechas las flechas son del campo.
     if (ev.target instanceof HTMLInputElement || ev.altKey || ev.ctrlKey || ev.metaKey) return
     ev.preventDefault()
-    const i = VISTAS_RENTABILIDAD.findIndex((x) => x.id === vista)
-    const j = Math.min(VISTAS_RENTABILIDAD.length - 1, Math.max(0, i + (ev.key === 'ArrowRight' ? 1 : -1)))
-    elegirVista(VISTAS_RENTABILIDAD[j].id)
+    if (pestana === 'mapa') return
+    const i = vistas.findIndex((x) => x.id === vista)
+    const j = Math.min(vistas.length - 1, Math.max(0, i + (ev.key === 'ArrowRight' ? 1 : -1)))
+    elegirVista(vistas[j].id)
   }
 
   /** Enter (lo reparte la caja, que no deja pasar el click nativo): con el foco en un botón del modal, lo activa;
@@ -113,7 +122,8 @@
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogo?.focus()
-    cargar()
+    if (pestana === 'mapa') cargarMapa()
+    else cargar()
     if (!stockGlobal.cargado) void stockGlobal.cargar()
     return () => {
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
@@ -133,8 +143,14 @@
   onkeydown={alTeclear}
   claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
-  <Segmentado opciones={VISTAS_RENTABILIDAD} elegido={vista} onElegir={elegirVista} etiqueta="Vistas de rentabilidad" testid="rent-vista" />
-  <div class="flex shrink-0 flex-wrap items-center gap-[0.5em]">
+  <!-- En la página de Informes la vista y el período comparten renglón (auditoría de densidad, 2026-12-20). -->
+  {#if pestana !== 'mapa' && !enPagina}
+  <Segmentado angosto opciones={vistas} elegido={vista} onElegir={elegirVista} etiqueta="Vistas de rentabilidad" testid="rent-vista" />
+  {/if}
+  <div class="flex shrink-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em]">
+    {#if pestana !== 'mapa' && enPagina}
+      <Segmentado angosto opciones={vistas} elegido={vista} onElegir={elegirVista} etiqueta="Vistas de rentabilidad" testid="rent-vista" />
+    {/if}
     {#if vista === 'mapa'}
       <Pildoras opciones={DIAS_MAPA} elegido={dias} onElegir={elegirDias} etiqueta="Días del mapa" testid="mapa-dias" />
     {:else}

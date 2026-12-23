@@ -44,6 +44,17 @@
     ].filter((g) => g.teclas.length > 0),
   )
 
+  // Textos del lienzo 00f4 (CajaAyuda). El catálogo del backend conserva los nombres técnicos; acá solo se muestran distinto.
+  const ROTULOS: Readonly<Record<string, string>> = {
+    'Cobrar e imprimir': 'Cobrar e imprimir el ticket',
+    Declaración: 'Contar el efectivo',
+    'Cierre X': 'Cómo va el turno',
+    'Cierre Z': 'Cerrar el turno',
+    'Cobro de cuenta': 'Cobrar una deuda',
+    'Reimprimir último': 'Imprimir el último ticket',
+  }
+  const rotulo = (texto: string): string => ROTULOS[texto] ?? texto
+
   function cerrar(): void {
     if (onCerrar) return onCerrar()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
@@ -100,9 +111,9 @@
             data-acciones={f.acciones.join(' ')}
             data-tecla={f.tecla}
             aria-disabled={f.disponible ? undefined : 'true'}
-            class="flex h-[2.1333em] items-center justify-between gap-[0.5333em] text-[0.9375em] {f.disponible ? 'text-tinta' : 'text-tinta-3'}"
+            class="flex h-[1.85em] items-center justify-between gap-[0.5333em] border-b border-fondo text-[0.9375em] {f.disponible ? 'text-tinta' : 'text-tinta-3'}"
           >
-            <span class="truncate">{f.texto}</span>
+            <span class="truncate">{rotulo(f.texto)}</span>
             {#if esFlecha(f.tecla)}
               <span class="{CLASE_TECLA} inline-flex items-center gap-[0.3em] {f.disponible ? 'text-tinta-suave' : 'text-tinta-3'}">
                 <span class="sr-only">{f.tecla}</span>

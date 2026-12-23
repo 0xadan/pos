@@ -15,8 +15,8 @@ describe('CombosSugeridos con datos', () => {
   const h = dibujar(listo())
   it('cabecera, miga y las 7 filas con sus textos', () => {
     const t = texto(h)
-    expect(t).toContain('Combos sugeridos Ofertas › Combos sugeridos Volver a la lista')
-    expect(t).toContain('Combo Tickets · 90 días Máximo seguro Propuesto')
+    expect(t).toContain('Combos sugeridos ? Ofertas › Combos sugeridos Volver a la lista')
+    expect(t).toContain('Combo Se llevan juntos Aguanta hasta Sugerido')
     expect(h.match(/data-testid="combo-fila"/g)).toHaveLength(7)
     expect(t).toContain('35 de 120 · 29,2 %')
     expect(t).toContain('31 de 412 · 7,5 %')
@@ -47,7 +47,7 @@ describe('CombosSugeridos con datos', () => {
 describe('CombosSugeridos: estados', () => {
   it('cargando: encabezados y «Cargando…»', () => {
     const t = texto(dibujar({ estado: 'cargando' }))
-    expect(t).toContain('Combo Tickets · 90 días Máximo seguro Propuesto')
+    expect(t).toContain('Combo Se llevan juntos Aguanta hasta Sugerido')
     expect(t).toContain('Cargando…')
   })
   it('vacío: «Todavía no hay combos para sugerir.»', () => {

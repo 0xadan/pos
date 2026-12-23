@@ -26,7 +26,7 @@
   }
   let { sinonimosApi, categorias, rubros, tolerante, alVolver, inicial }: Props = $props()
 
-  const COLS_LISTA = 'grid-cols-[13.75em_2.5em_minmax(0,1fr)_6.875em_7em]'
+  const COLS_LISTA = 'grid-cols-[13.75em_2.5em_minmax(0,1fr)_6em]'
   const CLASE_FILA = 'grid min-h-[3.5625em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em]'
   const CLASE_TITULO_COL = 'text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase'
   const TIPOS: readonly { id: TipoSinonimo; texto: string }[] = [
@@ -116,6 +116,7 @@
     <button type="button" class="boton-gestion" onclick={alVolver}>Volver a la lista</button>
   {/snippet}
 </CabeceraGestion>
+<p class="m-0 text-[0.9375em] leading-[1.4] text-tinta-2">Si buscás una palabra, también aparece lo otro. <b class="text-tinta">→</b> solo en un sentido · <b class="text-tinta">↔</b> en los dos.</p>
 
 {#if tolerante === false}
   <AvisoGestion tono="aviso" texto="Los sinónimos no se usan: la búsqueda tolerante está apagada." testid="sinonimos-apagada" />
@@ -137,8 +138,7 @@
         <span role="columnheader" class={CLASE_TITULO_COL}>Palabra</span>
         <span role="columnheader"><span class="sr-only">Sentido</span></span>
         <span role="columnheader" class={CLASE_TITULO_COL}>Equivale a</span>
-        <span role="columnheader" class={CLASE_TITULO_COL}>Estado</span>
-        <span role="columnheader"><span class="sr-only">Acciones</span></span>
+        <span role="columnheader" class={CLASE_TITULO_COL}>Usarlo</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {#if lista !== null && lista.length === 0}
@@ -158,17 +158,22 @@
                   <span class="truncate">{s.equivalente ?? ''}</span>
                 {/if}
               </span>
-              <span role="cell"><Insignia tono={s.activo ? 'exito' : 'neutra'} texto={s.activo ? '✓ Activo' : 'Inactivo'} testid="sinonimo-estado-{s.termino}" /></span>
-              <span role="cell" class="text-right"
-                ><button
-                  type="button"
-                  class="boton-fila"
-                  disabled={trabajando}
-                  aria-label="{s.activo ? 'Desactivar' : 'Activar'} {s.termino}"
-                  data-testid="sinonimo-alternar-{s.termino}"
-                  onclick={() => void cambiarEstado(s)}>{s.activo ? 'Desactivar' : 'Activar'}</button
-                ></span
-              >
+              <span role="cell" class="flex items-center">
+                <label class="inline-flex min-h-[2.75em] cursor-pointer items-center">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    class="peer sr-only"
+                    checked={s.activo}
+                    disabled={trabajando}
+                    aria-label="Usar este sinónimo: {s.termino}"
+                    data-testid="sinonimo-alternar-{s.termino}"
+                    onchange={() => void cambiarEstado(s)}
+                  />
+                  <span aria-hidden="true" class="flex h-[1.75em] w-[3em] items-center rounded-full p-[0.1875em] transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foco {s.activo ? 'justify-end bg-marca' : 'justify-start bg-borde-fuerte'}"><span class="size-[1.375em] rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2)]"></span></span>
+                  <span class="sr-only" data-testid="sinonimo-estado-{s.termino}">{s.activo ? 'Activo' : 'Inactivo'}</span>
+                </label>
+              </span>
             </div>
           {/each}
         {/if}

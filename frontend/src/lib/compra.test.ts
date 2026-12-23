@@ -157,6 +157,7 @@ describe('pedidoCompra (RF-65)', () => {
         fecha: '2026-12-07',
         numero_comprobante: 'A-0001',
         pedido_id: null,
+        pago: { estado: 'PAGADA' },
         aceptar_numero_repetido: false,
         lineas: [
           { producto_id: 1, modo: 'PACK', packs: 2, unidades_por_pack: 12, costo_pack_centavos: 3_840_000 },
@@ -164,6 +165,17 @@ describe('pedidoCompra (RF-65)', () => {
         ],
       },
     })
+  })
+
+  // RF-65, RF-43: «Queda a pagar» manda el vencimiento (el backend anota el pago en la agenda); sin fecha no se guarda.
+  it('«Queda a pagar» manda estado y vencimiento; sin fecha pide elegirla', () => {
+    expect(pedidoCompra({ ...lleno(), pago: { estado: 'PENDIENTE', vence: '2027-01-05' } })).toMatchObject({
+      ok: true,
+      pedido: { pago: { estado: 'PENDIENTE', vence: '2027-01-05' } },
+    })
+    expect(pedidoCompra({ ...lleno(), pago: { estado: 'PENDIENTE', vence: '' } })).toEqual({ ok: false, error: 'Elegí cuándo vence el pago.' })
+    // «Ya la pagué» no manda una fecha que haya quedado tipeada.
+    expect(pedidoCompra({ ...lleno(), pago: { estado: 'PAGADA', vence: '2027-01-05' } })).toMatchObject({ ok: true, pedido: { pago: { estado: 'PAGADA' } } })
   })
 
   it('el borrador vacío no trae pedido', () => {
@@ -265,6 +277,7 @@ describe('esLaMismaCompra (RF-65)', () => {
     pedidoId: null,
     lineas: [linea(1, 1000, 2000), linea(2, 2000, 500)],
     impuestos: impuestosPorDefecto(),
+    pago: { estado: 'PAGADA' as const, vence: '' },
   }
   const item = (productoId: number, cantidadMilesimas: number, costo: number, unidadesPorPack = 1) => ({
     productoId,

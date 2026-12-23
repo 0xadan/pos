@@ -20,6 +20,19 @@ export interface Compra {
   /** Pedido enviado al que está vinculada (RF-90); null en las compras sin pedido. */
   pedidoId: number | null
   items: ItemCompra[]
+  /**
+   * Cómo está el pago de la compra (columna «Pago», lienzo 64be): lo que se eligió al cargarla y, si quedó a pagar,
+   * cómo sigue su pago en la agenda. Las compras anteriores a este dato vienen en null y la lista muestra «—».
+   */
+  pago?: PagoCompra | null
+  /** Se anuló por mal cargada (propuesta 0067): se ve en la lista, pero no suma. */
+  anulada?: boolean
+}
+
+export interface PagoCompra {
+  estado: 'PAGADA' | 'PENDIENTE'
+  /** AAAA-MM-DD; null si está pagada o no tiene vencimiento. */
+  vence: string | null
 }
 
 export interface FiltroCompras {
@@ -66,6 +79,10 @@ export interface ClienteCompras {
   ver(id: number): Promise<Compra>
   registrar(pedido: Record<string, unknown>): Promise<CompraGuardada>
   revisarCostos(lineas: LineaRevision[]): Promise<RespuestaRevision>
+  /** POST /api/compras/{id}/aplicar-precios: cambia de una vez el precio de venta de los productos tildados (RF-72). */
+  /** POST /api/compras/{id}/anular: devuelve la compra anulada. 409 `compra_anulada` si ya lo estaba. */
+  anular(id: number): Promise<Compra>
+  aplicarPrecios(compraId: number, precios: readonly { productoId: number; precioCentavos: number }[]): Promise<{ cambiados: number }>
 }
 
 function invalido(): ErrorApi {
@@ -145,7 +162,16 @@ export function mapearCompra(v: unknown): Compra {
     totalCentavos: entero(o.total_centavos),
     pedidoId: enteroONulo(o.pedido_id ?? null),
     items: items.map(mapearItem),
+    pago: mapearPagoCompra(o.pago),
+    anulada: o.anulada === true,
   }
+}
+
+function mapearPagoCompra(v: unknown): PagoCompra | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  if (o.estado !== 'PAGADA' && o.estado !== 'PENDIENTE') return null
+  return { estado: o.estado, vence: typeof o.vence === 'string' && o.vence !== '' ? o.vence : null }
 }
 
 const mapear = mapearCompra
@@ -173,6 +199,14 @@ export function crearClienteCompras(api: Api): ClienteCompras {
       const cuerpo = { lineas: lineas.map((l) => ({ producto_id: l.productoId, costo_unitario_centavos: l.costoUnitarioCentavos })) }
       const o = obj(await api.pedir<unknown>('POST', '/api/compras/revisar-costos', cuerpo))
       return { umbralPb: entero(o.umbral_pb), multiploCentavos: entero(o.multiplo_centavos), revisiones: mapearAlertas(o.revisiones) }
+    },
+    async anular(id) {
+      return mapear(await api.pedir<unknown>('POST', `/api/compras/${id}/anular`, {}))
+    },
+    async aplicarPrecios(compraId, precios) {
+      const cuerpo = { precios: precios.map((p) => ({ producto_id: p.productoId, precio_centavos: p.precioCentavos })) }
+      const o = obj(await api.pedir<unknown>('POST', `/api/compras/${compraId}/aplicar-precios`, cuerpo))
+      return { cambiados: entero(o.cambiados) }
     },
   }
 }

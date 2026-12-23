@@ -7,8 +7,8 @@ function memoria() {
 }
 
 describe('última pantalla de Gestión (T-DIS-15)', () => {
-  it('sin nada guardado entra a Productos', () => {
-    expect(hrefUltimaGestion(null, 'DUENO')).toBe('#/productos')
+  it('sin nada guardado: el Dueño entra a Hoy (lienzo 64be)', () => {
+    expect(hrefUltimaGestion(null, 'DUENO')).toBe('#/hoy')
   })
   it('entra a la última visitada', () => {
     expect(hrefUltimaGestion('clientes', 'DUENO')).toBe('#/clientes')
@@ -18,9 +18,9 @@ describe('última pantalla de Gestión (T-DIS-15)', () => {
     for (const p of ['compras', 'ofertas', 'conciliacion', 'control']) expect(hrefUltimaGestion(p, 'CAJERO')).toBe('#/productos')
     expect(hrefUltimaGestion('compras', 'DUENO')).toBe('#/compras')
   })
-  it('un valor roto o ajeno a Gestión cae en Productos', () => {
-    expect(hrefUltimaGestion('prueba-ram', 'DUENO')).toBe('#/productos')
-    expect(hrefUltimaGestion('xx', 'DUENO')).toBe('#/productos')
+  it('un valor roto o ajeno a Gestión cae en Hoy (Dueño)', () => {
+    expect(hrefUltimaGestion('prueba-ram', 'DUENO')).toBe('#/hoy')
+    expect(hrefUltimaGestion('xx', 'DUENO')).toBe('#/hoy')
   })
   it('guarda solo pantallas de Gestión', () => {
     const a = memoria()

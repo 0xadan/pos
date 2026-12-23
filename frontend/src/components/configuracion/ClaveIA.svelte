@@ -15,7 +15,8 @@
     type EstadoClaveIA,
   } from '../../lib/iaApi'
   import Insignia from '../gestion/Insignia.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, mensajeDe, type PedirPin } from './comun'
+  import { mensajeDe, type PedirPin } from './comun'
+  import BotonGuardar from './BotonGuardar.svelte'
   import Resultado from './Resultado.svelte'
 
   let { ia, pedirPin, inicial = null }: { ia: ClienteIA; pedirPin: PedirPin; inicial?: EstadoClaveIA | null } = $props()
@@ -81,7 +82,8 @@
     cargando = false
     texto = ''
     try {
-      const hecho = await pedirPin((pin) => ia.borrarClave(pin), MOTIVO_BORRAR_CLAVE)
+      const confirmar = { titulo: '¿Borrar la clave de la IA?', texto: 'Dejan de funcionar el asistente, la lectura de boletas y listas y «Quitar fondo» hasta que cargues otra.', boton: 'Borrar la clave', peligro: true }
+      const hecho = await pedirPin((pin) => ia.borrarClave(pin), MOTIVO_BORRAR_CLAVE, confirmar)
       if (!hecho) return
       resultado = CLAVE_BORRADA
       await leerEstado()
@@ -97,31 +99,33 @@
   })
 </script>
 
-<div class="tarjeta-gestion shrink-0 gap-[0.75em] px-[1.125em] pt-[1em] pb-[1.25em] leading-[normal]" data-testid="ia-clave" data-estado={estado ?? ''}>
-  <div class="flex min-h-[3em] items-center gap-[1em]">
+<div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="ia-clave" data-estado={estado ?? ''}>
+  <div class="flex min-h-[4.5em] items-center gap-[1em] px-[1.125em] py-[0.75em]">
     <div class="min-w-0 flex-1">
-      <div class="text-[1.125em] font-bold">Clave de la IA</div>
+      <div class="font-semibold">Clave de la IA</div>
       {#if tarjeta}
-        <div class="mt-[0.25em] text-[0.875em] text-tinta-suave" data-testid="ia-clave-detalle">{tarjeta.detalle}</div>
+        <div class="mt-[0.125em] text-[0.875em] text-tinta-2" data-testid="ia-clave-detalle">{tarjeta.detalle}</div>
       {:else if noCarga}
-        <div class="mt-[0.25em] text-[0.875em] text-tinta-suave">No se pudo ver si hay clave.</div>
+        <div class="mt-[0.125em] text-[0.875em] text-tinta-2">No se pudo ver si hay clave.</div>
       {/if}
     </div>
     {#if tarjeta}
       <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="ia-clave-estado" />
       {#if !cargando}
-        <button type="button" class={CLASE_BOTON_SUAVE} onclick={abrirCarga}>{tarjeta.boton}</button>
+        <button type="button" class="boton-gestion" onclick={abrirCarga}>{tarjeta.boton}</button>
       {/if}
       {#if tarjeta.puedeBorrar}
-        <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void borrar()}>Borrar clave</button>
+        <button type="button" class="boton-gestion" onclick={() => void borrar()}>Borrar clave</button>
       {/if}
     {:else if noCarga}
-      <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void leerEstado()}>Reintentar</button>
+      <button type="button" class="boton-gestion" onclick={() => void leerEstado()}>Reintentar</button>
     {/if}
   </div>
-  <Resultado estado={resultado} {error} />
+  {#if resultado || error}
+    <div class="px-[1.125em] pb-[0.75em]"><Resultado estado={resultado} {error} /></div>
+  {/if}
   {#if cargando}
-    <form class="flex items-end gap-[0.75em]" onsubmit={(ev) => void guardar(ev)} data-testid="ia-clave-form" autocomplete="off">
+    <form class="flex items-end gap-[0.75em] border-t border-superficie-2 px-[1.125em] py-[0.875em]" onsubmit={(ev) => void guardar(ev)} data-testid="ia-clave-form" autocomplete="off">
       <label class="flex min-w-0 flex-1 flex-col etiqueta-campo" for="ia-clave-campo">
         Clave de la IA (no se muestra)
         <input
@@ -135,8 +139,8 @@
           bind:value={texto}
         />
       </label>
-      <button type="submit" class={CLASE_BOTON}>Guardar · PIN</button>
-      <button type="button" class={CLASE_BOTON_SUAVE} onclick={cancelar}>Cancelar</button>
+      <BotonGuardar type="submit" />
+      <button type="button" class="boton-gestion" onclick={cancelar}>Cancelar</button>
     </form>
   {/if}
 </div>

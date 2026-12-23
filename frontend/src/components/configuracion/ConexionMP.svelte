@@ -5,6 +5,7 @@
   // campo a como estaba (RN-15). T-PC2-02.
   // T-DIS-06: bocetos ModalConexionMP (640×460, «Conectar · PIN» en el pie) y ModalConexionMPConectada (860×580,
   // tarjetas con su botón arriba, sin pie). La ✕ reemplaza «Cerrar» (mismo nombre accesible).
+  import Candado from './Candado.svelte'
   import { onMount, tick } from 'svelte'
   import type { CuentaCobro } from '../../lib/cuentasApi'
   import {
@@ -18,7 +19,7 @@
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, mensajeDe, type PedirPin } from './comun'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, confirmarQuitarMP, mensajeDe, type PedirPin } from './comun'
   import { BOTON_PIE, teclaModal } from './foco'
   import Resultado from './Resultado.svelte'
 
@@ -182,7 +183,7 @@
   }
 
   function quitar(): void {
-    void ejecutar('Mercado Pago quitado.', () => pedirPin((pin) => mp.quitar(cuenta.id, pin)))
+    void ejecutar('Mercado Pago quitado.', () => pedirPin((pin) => mp.quitar(cuenta.id, pin), undefined, confirmarQuitarMP(cuenta.nombre)))
   }
 
 </script>
@@ -194,7 +195,7 @@
 {/snippet}
 
 {#snippet pieConectar()}
-  <button type="submit" form="form-token-mp" class={BOTON_PIE} disabled={ocupado}>Conectar · PIN</button>
+  <button type="submit" form="form-token-mp" class={BOTON_PIE} disabled={ocupado} aria-label="Conectar · PIN"><Candado />Conectar</button>
 {/snippet}
 
 <!-- Sin conectar, una sola acción en el pie; conectada, sin pie (cada tarjeta tiene su botón). -->
@@ -230,7 +231,7 @@
         <div class="text-[0.875em] text-tinta-2 tabular-nums">Usuario {cuenta.mpUserId}</div>
       </div>
       <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={verificar}>Verificar de nuevo</button>
-      <button bind:this={botonReemplazar} type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado || reemplazando} onclick={() => void reemplazar()}>Reemplazar token</button>
+      <button bind:this={botonReemplazar} type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado || reemplazando} onclick={() => void reemplazar()}>Volver a vincular la cuenta</button>
       <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={quitar}>Quitar Mercado Pago</button>
     </div>
 
@@ -240,7 +241,7 @@
           <h3 id="titulo-token-mp" class="m-0 text-[1.125em] font-bold">Token nuevo</h3>
           <div class="flex gap-[0.75em]">
             <button type="button" class="boton-gestion" disabled={ocupado} onclick={() => void cancelarReemplazo()}>Cancelar</button>
-            <button type="submit" class={CLASE_BOTON} disabled={ocupado}>Guardar token · PIN</button>
+            <button type="submit" class={CLASE_BOTON} disabled={ocupado} aria-label="Guardar token · PIN"><Candado />Guardar token</button>
           </div>
         </div>
         {@render formToken('mp-token-nuevo')}
@@ -250,7 +251,7 @@
     <div class={TARJETA}>
       <div class="flex items-center justify-between gap-[0.75em]">
         <h3 id="titulo-caja-qr" class="m-0 text-[1.125em] font-bold">Caja del QR</h3>
-        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja · PIN</button>
+        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja} aria-label="Guardar caja · PIN"><Candado />Guardar caja</button>
       </div>
       <div class="grid grid-cols-2 gap-[0.75em]">
         <CampoGestion etiqueta="Sucursal" para="mp-sucursal">
@@ -285,7 +286,7 @@
     <div class={TARJETA}>
       <div class="flex items-center justify-between gap-[0.75em]">
         <h3 id="titulo-terminal-point" class="m-0 text-[1.125em] font-bold">Terminal Point</h3>
-        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal · PIN</button>
+        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal} aria-label="Guardar terminal · PIN"><Candado />Guardar terminal</button>
       </div>
       <div>
       <CampoGestion etiqueta="Terminal" para="mp-terminal">

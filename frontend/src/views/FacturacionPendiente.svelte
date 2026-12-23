@@ -2,8 +2,12 @@
   // Facturación pendiente (#/facturacion-pendiente; T-PC3-08, 7.4, RN-19, RN-21, ADR 0028): comprobantes sin CAE,
   // rechazados, trabados o vencidos, eventos en espera o con error y ventas sin factura por falta de receptor.
   // Reenviar, Descartar y Destrabar con PIN del Dueño. Sin atajos propios; el lector se ignora (RN-15).
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { cobroPedido as idDeRuta } from '../lib/cobrosRecibidosVista'
+  import { ruta } from '../stores/ruta.svelte'
+  import { esTeclaVolver, usarTecla } from '../lib/volver'
   import AvisoLector from '../components/AvisoLector.svelte'
+  import Candado from '../components/configuracion/Candado.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
@@ -16,7 +20,6 @@
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import {
-    AVISO_PUNTO_VENTA,
     DESCRIPCION_PENDIENTES,
     accionesVisibles,
     antiguedad,
@@ -73,8 +76,18 @@
   let ahora = $state(new Date())
   let abiertos = $state<number[]>([])
   let reintentando = $state<number | null>(null)
+  // Hay un pedido con PIN en vuelo (leer el receptor, reenviar, descartar o destrabar): no se arranca otro.
+  let enPedido = $state(false)
+  const ocupado = $derived(enPedido || consultando || flujo !== null || reintentando !== null)
 
   const datos = $derived(facturacionPendiente.estado.datos)
+  type Vista = 'facturas' | 'avisos' | 'sin'
+  let vista = $state<Vista>('facturas')
+  const pestanas = $derived<{ id: Vista; nombre: string; cuenta: number }[]>([
+    { id: 'facturas', nombre: 'Facturas', cuenta: datos?.comprobantes.length ?? 0 },
+    { id: 'avisos', nombre: 'Avisos', cuenta: datos?.eventos.length ?? 0 },
+    { id: 'sin', nombre: 'Ventas sin factura', cuenta: datos?.omitidos.length ?? 0 },
+  ])
   const vacio = $derived(datos !== null && datos.comprobantes.length + datos.eventos.length + datos.omitidos.length === 0)
 
   $effect(() => {
@@ -113,12 +126,28 @@
     void facturacionPendiente.cargar()
   })
 
+  // `#/facturacion-pendiente/<id>` («Resolver» de Cobros recibidos): abre esa factura con su detalle y la marca. No ejecuta nada.
+  const pedida = $derived(idDeRuta(ruta.partes))
+  let ubicada = $state<number | null>(null)
+  $effect(() => {
+    const id = pedida
+    if (id === null || ubicada === id || !datos?.comprobantes.some((c) => c.id === id)) return
+    ubicada = id
+    vista = 'facturas'
+    if (!abiertos.includes(id)) abiertos = [...abiertos, id]
+    void tick().then(() => document.querySelector('[data-elegida="true"]')?.scrollIntoView({ block: 'center' }))
+  })
+  const pedidaAusente = $derived(
+    pedida !== null && ubicada !== pedida && datos !== null && !facturacionPendiente.estado.cargando && facturacionPendiente.estado.error === null,
+  )
+
   function fechaHora(iso: string): string {
     const d = new Date(iso)
     return Number.isNaN(d.getTime()) ? iso : formatoFechaHora.format(d).replace(', ', ' ')
   }
 
   function comenzar(accion: AccionPendiente, c: ComprobantePendiente): void {
+    if (ocupado) return
     aviso = null
     let paso: Paso
     if (accion === 'reenviar') paso = puedeEditarReceptor(c) ? 'pin-leer' : 'pin'
@@ -137,29 +166,33 @@
     return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
   }
 
-  async function ejecutarPin(pin: string): Promise<void> {
-    const f = flujo
-    if (f === null) return
-    if (f.paso === 'pin-leer') {
-      f.receptor = await clientePendientes.leerReceptor(f.c.id, pin)
-      return
-    }
-    if (f.accion === 'reenviar') await clientePendientes.reenviar(f.c.id, pin, f.receptor)
-    else if (f.accion === 'descartar') await clientePendientes.descartar(f.c.id, pin, f.motivo)
-    else {
-      consultando = true
-      try {
-        const r = await clientePendientes.destrabar(f.c.id, pin, f.motivo, f.confirmar)
-        aviso = { texto: textoResultadoDestrabe(r.resultado), error: false }
-      } finally {
-        consultando = false
+  // `f` es el flujo que lanzó el pedido (se captura en el cierre del modal): si el actual cambió, no se mezclan.
+  async function ejecutarPin(f: Flujo, pin: string): Promise<void> {
+    if (flujo !== f) return
+    enPedido = true
+    try {
+      if (f.paso === 'pin-leer') {
+        f.receptor = await clientePendientes.leerReceptor(f.c.id, pin)
+        return
       }
+      if (f.accion === 'reenviar') await clientePendientes.reenviar(f.c.id, pin, f.receptor)
+      else if (f.accion === 'descartar') await clientePendientes.descartar(f.c.id, pin, f.motivo)
+      else {
+        consultando = true
+        try {
+          const r = await clientePendientes.destrabar(f.c.id, pin, f.motivo, f.confirmar)
+          aviso = { texto: textoResultadoDestrabe(r.resultado), error: false }
+        } finally {
+          consultando = false
+        }
+      }
+    } finally {
+      enPedido = false
     }
   }
 
-  function alTerminarPin(r: { hecho: boolean; error?: unknown }): void {
-    const f = flujo
-    if (f === null) return
+  function alTerminarPin(f: Flujo, r: { hecho: boolean; error?: unknown }): void {
+    if (flujo !== f) return
     if (r.hecho) {
       if (f.paso === 'pin-leer') {
         f.paso = 'receptor'
@@ -183,6 +216,14 @@
     }
     // Canceló el PIN: se vuelve a cerrar todo (el motivo y el receptor no se guardan).
     flujo = null
+  }
+
+  // Mientras se consulta a ARCA, Esc (o Alt+V) no saca de la pantalla ni cierra nada.
+  function alTeclearCaptura(ev: KeyboardEvent): void {
+    if (consultando && esTeclaVolver(ev)) {
+      usarTecla(ev)
+      ev.stopPropagation()
+    }
   }
 
   function alternarDetalle(id: number): void {
@@ -217,14 +258,14 @@
   }
 
   const TITULO_MOTIVO: Record<AccionPendiente, string> = {
-    reenviar: 'Reenviar',
+    reenviar: 'Corregir y volver a mandar',
     descartar: 'Descartar comprobante',
-    destrabar: 'Destrabar serie',
+    destrabar: 'Destrabar la factura',
   }
   const DETALLE_MOTIVO: Record<AccionPendiente, string> = {
     reenviar: '',
     descartar: 'El comprobante no se vuelve a enviar y queda como descartado.',
-    destrabar: 'Se consulta a ARCA si ya tiene este número y se decide qué hacer.',
+    destrabar: 'Le preguntamos a ARCA si ya la tiene y te mostramos qué hacer.',
   }
   // Para qué es el PIN (lienzo PIN, relevamiento 12.2).
   const MOTIVO_PIN: Record<AccionPendiente, MotivoPin> = {
@@ -234,6 +275,8 @@
   }
   const MOTIVO_LEER_RECEPTOR: MotivoPin = { para: 'Para ver', que: 'los datos del cliente' }
 </script>
+
+<svelte:window onkeydowncapture={alTeclearCaptura} />
 
 <CabeceraGestion titulo="Facturas pendientes" ayuda={DESCRIPCION_PENDIENTES}>
   {#snippet acciones()}
@@ -248,7 +291,26 @@
     </button>
   {/snippet}
 </CabeceraGestion>
-<p class="nota-gestion m-0 shrink-0" data-testid="aviso-pv">{AVISO_PUNTO_VENTA}</p>
+{#if datos !== null && !vacio}
+  <div class="flex shrink-0 gap-[0.25em] rounded-[0.75em] bg-superficie-2 p-[0.25em]" role="tablist" aria-label="Qué ver" data-testid="pestanas-pendientes">
+    {#each pestanas as t (t.id)}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={vista === t.id}
+        data-testid="pestana-{t.id}"
+        class="flex h-[2.75em] min-w-0 flex-1 items-center justify-center gap-[0.5em] rounded-[0.5625em] text-[1em] whitespace-nowrap text-tinta {vista === t.id ? 'bg-white font-bold shadow-[0_1px_2px_rgb(27_29_31/0.15)]' : 'bg-transparent font-semibold hover:bg-white/60'}"
+        onclick={() => {
+          vista = t.id
+          aviso = null
+        }}
+      >
+        {t.nombre}
+        <span class="rounded-full bg-aviso-fondo px-[0.6154em] py-[0.0769em] text-[0.8125em] font-bold text-aviso-texto tabular-nums" data-testid="cuenta-{t.id}">{t.cuenta}</span>
+      </button>
+    {/each}
+  </div>
+{/if}
 
 {#if aviso}
   <AvisoGestion tono={aviso.error ? 'error' : 'exito'} texto={aviso.texto} testid="aviso-pendientes" onCerrar={() => (aviso = null)} />
@@ -260,11 +322,15 @@
   />
 {/if}
 
+{#if pedidaAusente}
+  <AvisoGestion tono="aviso" texto="Esa factura ya no está pendiente." testid="aviso-factura-ausente" />
+{/if}
+
 {#if datos === null && facturacionPendiente.estado.cargando}
   <EstadoVacio texto="Cargando…" tarjeta />
 {:else if vacio}
   <EstadoVacio
-    icono="check"
+    icono="tilde"
     tarjeta
     texto="No hay nada pendiente."
     ayuda="Todas las ventas cobradas con medio digital tienen su factura."
@@ -272,8 +338,10 @@
   />
 {:else if datos}
   <div class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="lista-pendientes">
-    {#if datos.comprobantes.length > 0}
-      {@render grupo('Comprobantes', '')}
+    {#if (pestanas.find((t) => t.id === vista)?.cuenta ?? 0) === 0}
+      <EstadoVacio icono="tilde" tarjeta texto="No hay nada en esta lista." testid="pestana-vacia" />
+    {/if}
+    {#if vista === 'facturas' && datos.comprobantes.length > 0}
       <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-comprobantes">
         {#each datos.comprobantes as c (c.id)}
           {@const p = presentarComprobante(c, ahora)}
@@ -285,16 +353,16 @@
             titulo={p.titulo}
             frase={p.frase}
             testidFrase="motivo-{c.id}"
-            datos={datosComprobante(c)}
             detalleAbierto={abierto}
             testid="comprobante-pendiente-{c.id}"
+            elegida={c.id === pedida}
           >
             {#snippet acciones()}
               {#if puedeReintentar(c) && clientePendientes.reintentar !== undefined}
                 <button
                   type="button"
                   class="boton-gestion"
-                  disabled={reintentando !== null}
+                  disabled={ocupado}
                   data-testid="reintentar-{c.id}"
                   onclick={() => void reintentar(c)}
                 >
@@ -314,13 +382,21 @@
                 </button>
               {/if}
               {#each visibles.filter((a) => a !== 'descartar') as a (a)}
-                <button type="button" class="boton-gestion-primario" data-testid="{a}-{c.id}" onclick={() => comenzar(a, c)}>
-                  {a === 'reenviar' ? textoReenviar(c) : 'Destrabar · PIN'}
+                <button
+                  type="button"
+                  class="boton-gestion-primario inline-flex items-center gap-[0.5em]"
+                  aria-label="{a === 'reenviar' ? textoReenviar(c) : 'Destrabar'} · PIN"
+                  data-testid="{a}-{c.id}"
+                  disabled={ocupado}
+                  onclick={() => comenzar(a, c)}
+                >
+                  <Candado />{a === 'reenviar' ? textoReenviar(c) : 'Destrabar'}
                 </button>
               {/each}
             {/snippet}
             {#snippet detalle()}
               <div id="detalle-pendiente-{c.id}" class="flex flex-col items-start gap-[0.625em]">
+                <p class="m-0 text-[0.875em] text-tinta-2 tabular-nums" data-testid="datos-{c.id}">{datosComprobante(c)}</p>
                 {#if c.rechazo.length > 0}
                   <ul
                     class="m-0 w-full list-none rounded-[0.5714em] bg-error-fondo px-[0.8571em] py-[0.5714em] text-[0.875em] text-error-texto"
@@ -333,8 +409,15 @@
                 {/if}
                 {#if c.limiteFecha}<p class="m-0 text-[0.875em] text-tinta-2">Fecha límite: {fechaLimite(c.limiteFecha)}</p>{/if}
                 {#if visibles.includes('descartar')}
-                  <button type="button" class="boton-fila-peligro" data-testid="descartar-{c.id}" onclick={() => comenzar('descartar', c)}>
-                    Descartar · PIN
+                  <button
+                    type="button"
+                    class="boton-fila-peligro inline-flex items-center gap-[0.5em]"
+                    aria-label="Descartar · PIN"
+                    data-testid="descartar-{c.id}"
+                    disabled={ocupado}
+                    onclick={() => comenzar('descartar', c)}
+                  >
+                    <Candado />Descartar
                   </button>
                 {/if}
               </div>
@@ -344,25 +427,25 @@
       </ul>
     {/if}
 
-    {#if datos.eventos.length > 0}
-      {@render grupo('Eventos de facturación', '')}
+    {#if vista === 'avisos' && datos.eventos.length > 0}
       <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-eventos">
         {#each datos.eventos as e (e.id)}
           {@const p = presentarEvento(e)}
           <TarjetaPendiente
             estado={p.estado}
             simbolo={p.simbolo}
-            titulo={p.titulo}
+            titulo={e.motivo === 'SIN_PUNTO_VENTA' ? `${e.ventaId !== null ? `Venta ${e.ventaId}` : 'Venta'}: falta un dato para facturar` : p.titulo}
             tonoFrase="neutro"
-            frase="{e.ventaId !== null ? `Venta ${e.ventaId} · ` : ''}Intentos: {e.intentos} · {antiguedad(e.creado, ahora)}"
+            frase={e.motivo === 'SIN_PUNTO_VENTA'
+              ? `Hay que cargar el punto de venta de ese CUIT en Configuración · ${antiguedad(e.creado, ahora)}`
+              : `${e.ventaId !== null ? `Venta ${e.ventaId} · ` : ''}Intentos: ${e.intentos} · ${antiguedad(e.creado, ahora)}`}
             testid="evento-pendiente-{e.id}"
           />
         {/each}
       </ul>
     {/if}
 
-    {#if datos.omitidos.length > 0}
-      {@render grupo('Ventas sin factura', 'No se les hizo la factura porque faltaba el cliente.')}
+    {#if vista === 'sin' && datos.omitidos.length > 0}
       <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-omitidos">
         {#each datos.omitidos as o (o.eventoId)}
           <TarjetaPendiente
@@ -379,19 +462,19 @@
   </div>
 {/if}
 
-{#snippet grupo(titulo: string, aclaracion: string)}
-  <h2 class="m-0 mt-[0.4615em] flex shrink-0 items-baseline gap-[0.9231em] text-[0.8125em] leading-[normal] font-bold tracking-[0.05em] text-tinta-2 uppercase">
-    {titulo}
-    {#if aclaracion}<span class="text-[1.0769em] font-normal tracking-normal normal-case">{aclaracion}</span>{/if}
-  </h2>
-{/snippet}
 
 {#if avisoLector}
   <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
 {/if}
 
 {#if consultando}
-  <div class="fixed inset-0 z-30 flex items-center justify-center bg-velo" role="status" data-testid="consultando-arca">
+  <div
+    class="fixed inset-0 z-30 flex items-center justify-center bg-velo"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Consultando a ARCA"
+    data-testid="consultando-arca"
+  >
     <p class="m-0 rounded-modal bg-superficie px-[2em] py-[1.5em] text-center leading-[normal] shadow-modal">
       <span class="block text-[1.375em] font-bold">Consultando a ARCA…</span>
       <span class="nota-gestion mt-[0.25em] block">Puede tardar unos segundos.</span>
@@ -401,10 +484,18 @@
 
 {#if flujo}
   {#if flujo.paso === 'pin-leer' || flujo.paso === 'pin'}
+    {@const f = flujo}
     <ModalPIN
-      accion={ejecutarPin}
-      alTerminar={alTerminarPin}
-      motivo={flujo.paso === 'pin-leer' ? MOTIVO_LEER_RECEPTOR : flujo.confirmar ? { para: 'Para liberar', que: 'el número' } : MOTIVO_PIN[flujo.accion]}
+      accion={(pin) => ejecutarPin(f, pin)}
+      alTerminar={(r) => alTerminarPin(f, r)}
+      confirmar={f.paso === 'pin' && f.accion === 'reenviar' && !puedeEditarReceptor(f.c)
+        ? {
+            titulo: '¿Reenviar la nota de crédito?',
+            texto: `Se manda de nuevo a ARCA: ${resumenComprobante(f.c)}.`,
+            boton: 'Reenviar nota de crédito',
+          }
+        : undefined}
+      motivo={flujo.paso === 'pin-leer' ? MOTIVO_LEER_RECEPTOR : flujo.confirmar ? { para: 'Para destrabar', que: 'la factura' } : MOTIVO_PIN[flujo.accion]}
     />
   {:else if flujo.paso === 'receptor'}
     <ModalReceptorReenvio
@@ -421,8 +512,8 @@
     />
   {:else if flujo.paso === 'motivo'}
     <ModalMotivoPendiente
-      titulo={flujo.confirmar ? 'Liberar el número' : TITULO_MOTIVO[flujo.accion]}
-      detalle={flujo.confirmar ? 'Se vuelve a consultar a ARCA y, si sigue distinto, se libera el número.' : DETALLE_MOTIVO[flujo.accion]}
+      titulo={flujo.confirmar ? 'Destrabar la factura' : TITULO_MOTIVO[flujo.accion]}
+      detalle={flujo.confirmar ? 'Se vuelve a consultar a ARCA y, si sigue siendo otra, se libera el número para poder mandarla de nuevo o descartarla.' : DETALLE_MOTIVO[flujo.accion]}
       motivoInicial={flujo.motivo}
       peligro={flujo.confirmar || flujo.accion === 'descartar'}
       alSeguir={(m) => {

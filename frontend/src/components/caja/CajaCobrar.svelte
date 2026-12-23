@@ -22,7 +22,7 @@
   data-testid="boton-cobrar"
   aria-label="Cobrar {formatearPantalla(venta?.totalFinalCentavos ?? 0)}"
   tabindex="-1"
-  class="mt-[0.65em] flex h-[4.5em] min-h-[72px] w-full shrink-0 items-center justify-center gap-[1em] rounded-[16px] bg-cobrar px-[1.25em] text-white hover:bg-cobrar-oscuro disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-tinta-3"
+  class="mt-[0.65em] flex h-[4.5em] min-h-[72px] w-full shrink-0 items-center justify-center gap-[1em] rounded-[16px] bg-marca px-[1.25em] text-white hover:bg-marca-oscuro disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-tinta-3"
   disabled={!puedeAbrirCobro(venta) || enviando}
   onmousedown={(ev) => ev.preventDefault()}
   onclick={onCobrar}

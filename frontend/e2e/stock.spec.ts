@@ -351,14 +351,17 @@ test('stock: categorías con columna y casilla; la ficha avisa que lo controla l
   expect(cat.status(), await cat.text()).toBe(201)
   const { id: catId, nombre: catNombre } = (await cat.json()) as { id: number; nombre: string }
 
-  await page.goto('/#/productos/categorias')
-  await expect(page.getByRole('heading', { name: 'Categorías y rubros', level: 1 })).toBeVisible()
-  const fila = page.getByRole('row').filter({ hasText: catNombre })
-  await expect(fila.getByTestId('cat-stock')).toHaveText('No')
-  await fila.getByRole('button', { name: `Editar ${catNombre}` }).click()
-  await page.getByTestId('cat-controlar').check()
-  await page.getByRole('button', { name: 'Guardar categoría' }).click()
-  await expect(page.getByRole('row').filter({ hasText: catNombre }).getByTestId('cat-stock')).toHaveText('Sí')
+  // Lienzo 00f4: el rubro abre en el panel de la derecha, con sus categorías en una tabla de campos y un switch por fila.
+  await page.goto(`/#/productos/categorias/${await rubroDe(page, 'General')}`)
+  await expect(page.getByTestId('rubro-panel')).toBeVisible()
+  const filaDeCat = () =>
+    page.getByLabel('Nombre de la categoría', { exact: true }).evaluateAll((els, n) => els.findIndex((e) => (e as HTMLInputElement).value === n), catNombre).then((i) => page.getByTestId('categoria-fila').nth(i))
+  const fila = await filaDeCat()
+  await expect(fila.getByTestId('cat-controlar')).not.toBeChecked()
+  await fila.getByTestId('cat-controlar').check({ force: true })
+  await page.getByTestId('rubro-guardar').click()
+  await expect(page.getByText('Rubro guardado.')).toBeVisible()
+  await expect((await filaDeCat()).getByTestId('cat-controlar')).toBeChecked()
 
   const p = await page.request.post(
     '/api/productos',
@@ -429,10 +432,10 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
     ],
   }
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
-  await page.goto('#/informes/rentabilidad')
+  // Lienzo 00f4: el mapa es la pestaña «Mapa de productos» de Informes (#/informes/mapa), aparte de «Ganancia».
+  await page.goto('#/informes/mapa')
   const m = page.getByRole('region', { name: 'Rentabilidad' })
   await expect(m).toBeVisible()
-  await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-ESTRELLA').click()
   await expect(m.getByTestId('mapa-celda-capital')).toHaveCount(0)
   await m.getByTestId('mapa-grupo-INMOVILIZADO').click()
@@ -489,11 +492,10 @@ test('stock: con el control global apagado no hay nada de stock visible', async 
   await page.goto(`/#/productos/${normal.id}`)
   await expect(page.getByRole('heading', { name: normal.nombre })).toBeVisible()
   await expect(page.getByTestId('fila-stock')).toHaveCount(0)
-  await page.goto('/#/productos/categorias')
-  await expect(page.getByRole('heading', { name: 'Categorías y rubros', level: 1 })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Editar / }).first()).toBeVisible()
+  await page.goto(`/#/productos/categorias/${await rubroDe(page, 'General')}`)
+  await expect(page.getByTestId('rubro-panel')).toBeVisible()
+  await expect(page.getByTestId('categoria-fila').first()).toBeVisible()
   await expect(page.getByTestId('cat-stock')).toHaveCount(0)
-  await page.getByRole('button', { name: /^Editar / }).first().click()
   await expect(page.getByTestId('cat-controlar')).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Stock', exact: true })).toHaveCount(0)
 
@@ -502,9 +504,9 @@ test('stock: con el control global apagado no hay nada de stock visible', async 
   await page.route('**/api/informes/mapa-productos*', (r) => r.fulfill({ json: mapa }))
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await page.goto('#/informes/rentabilidad')
+  // Lienzo 00f4: el mapa es la pestaña «Mapa de productos» de Informes (#/informes/mapa), aparte de «Ganancia».
+  await page.goto('#/informes/mapa')
   const m = page.getByRole('region', { name: 'Rentabilidad' })
-  await m.getByTestId('rent-vista-mapa').click()
   await m.getByTestId('mapa-grupo-INMOVILIZADO').click()
   await expect(m.getByTestId('mapa-fila').first()).toBeVisible()
   await expect(m.getByText('Capital parado', { exact: true })).toHaveCount(0)

@@ -30,11 +30,14 @@
   tamano="h-[28.75em] max-w-[40em]"
   ariaCerrar="Cerrar"
   testid={modo === 'recibir' ? 'modal-recibir-pedido' : 'modal-anular-pedido'}
+  alinearPie="libre"
 >
   <div class="text-[1.25em] font-bold">No se puede deshacer.</div>
   {#if modo === 'recibir' && faltantes}<div class="text-tinta-suave" data-testid="recibir-faltantes">{faltantes}</div>{/if}
 
   {#snippet pie()}
+    <button type="button" class="boton-secundario" data-foco-inicial data-testid="cerrar-pedido-volver" disabled={ocupado} onclick={alCerrar}>Volver</button>
+    <span class="flex-1"></span>
     {#if modo === 'recibir'}
       <button type="button" class="boton-primario" disabled={ocupado} data-testid="cerrar-pedido-confirmar" onclick={alConfirmar}>Marcar recibido</button>
     {:else}

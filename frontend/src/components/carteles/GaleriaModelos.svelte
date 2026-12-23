@@ -1,74 +1,57 @@
 <script lang="ts">
-  // Galería «Modelo» del modal Cartel (lienzo CartelMostrador): miniaturas-botón de los modelos que sirven a la
-  // oferta en el medio elegido, todas con la oferta abierta. Con un solo modelo se ve igual, ya elegido.
-  // T-DIS-14 (RF-16, ADR 0078): en la Epson, después de los fijos van los modelos que subió el Dueño, con su vista.
+  // Columna «Modelo» de los carteles (RF-16; propuesta 0068): las mismas tarjetas que en «Etiquetas», con los modelos que
+  // sirven a la oferta en el lugar elegido. Primero los del sistema, después los que subió el Dueño (en la Epson, ADR 0078)
+  // y al final «Lista de todas».
   import VistaModeloCartel from './VistaModeloCartel.svelte'
   import VistaMolde from './VistaMolde.svelte'
+  import TarjetaModelo from '../etiquetas/TarjetaModelo.svelte'
   import type { Partes } from '../../lib/cartelesApi'
   import { idSubido, rellenoDeCartel, vanEnMedio } from '../../lib/cartelModelo'
   import { galeria, type Medio } from '../../lib/cartelesModelos'
+  import type { ModoLista } from '../../lib/cartelesLista.svelte'
   import type { ModeloCartelConSvg } from '../../lib/modelosCartelApi'
 
   interface Props {
-    partes: Partes
+    /** null con «Lista de todas» sin ninguna oferta elegida. */
+    partes: Partes | null
     medio: Medio
     elegido: string | null
     onElegir: (modelo: string) => void
     deshabilitado?: boolean
     /** Modelos subidos por el Dueño (con su SVG). */
     subidos?: ModeloCartelConSvg[]
+    /** «Lista de todas»: un modelo más, al final (un ticket con todas las ofertas vigentes). Sin esto no se ofrece. */
+    lista?: ModoLista
   }
-  let { partes, medio, elegido, onElegir, deshabilitado = false, subidos = [] }: Props = $props()
+  let { partes, medio, elegido, onElegir, deshabilitado = false, subidos = [], lista }: Props = $props()
 
-  const modelos = $derived(galeria(partes, medio))
-  const propios = $derived(vanEnMedio(medio) ? subidos : [])
-  const relleno = $derived(rellenoDeCartel(partes))
-  // Ancho de cada miniatura (px del lienzo ÷ 16): 92 la vertical y la A4, 150 la horizontal, 316 la tira.
-  const ANCHO: Record<Medio, string> = {
-    mostrador: '[&>svg]:w-[4.5em]',
-    vidriera: '[&>svg]:w-[4.5em]',
-    gondola: '[&>svg]:w-[9.375em]',
-    estante: '[&>svg]:w-[11.5em]',
-  }
+  const modelos = $derived(partes === null ? [] : galeria(partes, medio))
+  const propios = $derived(partes !== null && vanEnMedio(medio) ? subidos : [])
+  const activo = (clave: string): boolean => lista?.activa !== true && clave === elegido
+  const alta = $derived(medio === 'mostrador' || medio === 'vidriera')
 </script>
 
-<div
-  class="grid min-h-0 flex-1 content-start gap-[0.5em] overflow-auto {medio === 'estante' || medio === 'gondola' ? 'grid-cols-1' : 'grid-cols-2'}"
-  data-testid="cartel-galeria"
->
+<div class="flex min-h-0 w-[11em] shrink-0 flex-col gap-[0.5em] overflow-y-auto" role="radiogroup" aria-label="Modelo de cartel" data-testid="cartel-galeria">
   {#each modelos as m (m.id)}
-    <button
-      type="button"
-            aria-pressed={m.id === elegido}
-      disabled={deshabilitado}
-      data-testid="cartel-modelo-{m.id}"
-      class="flex flex-col items-center gap-[0.375em] rounded-[0.75em] px-[0.25em] pb-[0.375em] pt-[0.5em] disabled:opacity-60 {m.id === elegido
-        ? 'border-[2.5px] border-foco bg-seleccion'
-        : 'border border-borde bg-white hover:bg-fondo'}"
-      onclick={() => onElegir(m.id)}
-    >
-      <span class="pointer-events-none block {ANCHO[medio]} [&>svg]:h-auto [&>svg]:max-w-full">
-        <VistaMolde {partes} {medio} modelo={m.id} />
+    <TarjetaModelo nombre={m.nombre} activo={activo(m.id)} {deshabilitado} {alta} testid="cartel-modelo-{m.id}" onElegir={() => onElegir(m.id)}>
+      <span class="flex h-full w-full items-center justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full">
+        {#if partes !== null}<VistaMolde {partes} {medio} modelo={m.id} />{/if}
       </span>
-      <span class="whitespace-nowrap text-[0.8125em] font-bold {m.id === elegido ? 'text-info-texto' : 'text-tinta'}">{m.nombre}</span>
-    </button>
+    </TarjetaModelo>
   {/each}
   {#each propios as m (m.id)}
     {@const clave = idSubido(m.id)}
-    <button
-      type="button"
-            aria-pressed={clave === elegido}
-      disabled={deshabilitado}
-      data-testid="cartel-modelo-{clave}"
-      class="flex flex-col items-center gap-[0.375em] rounded-[0.75em] px-[0.25em] pb-[0.375em] pt-[0.5em] disabled:opacity-60 {clave === elegido
-        ? 'border-[2.5px] border-foco bg-seleccion'
-        : 'border border-borde bg-white hover:bg-fondo'}"
-      onclick={() => onElegir(clave)}
-    >
-      <span class="pointer-events-none block w-full max-w-[4.5em]">
-        <VistaModeloCartel svg={m.svg} alto={m.alto_px} {relleno} alt={`Modelo ${m.nombre}`} testid="cartel-miniatura-subido" />
+    <TarjetaModelo nombre={m.nombre} activo={activo(clave)} {deshabilitado} {alta} testid="cartel-modelo-{clave}" onElegir={() => onElegir(clave)}>
+      <span class="flex h-full w-full items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain">
+        {#if partes !== null}<VistaModeloCartel svg={m.svg} alto={m.alto_px} relleno={rellenoDeCartel(partes)} alt={`Modelo ${m.nombre}`} testid="cartel-miniatura-subido" />{/if}
       </span>
-      <span class="max-w-full truncate text-[0.8125em] font-bold {clave === elegido ? 'text-info-texto' : 'text-tinta'}">{m.nombre}</span>
-    </button>
+    </TarjetaModelo>
   {/each}
+  {#if lista}
+    <TarjetaModelo nombre="Lista de todas" activo={lista.activa} {deshabilitado} {alta} testid="cartel-modelo-lista" onElegir={() => lista.elegir()}>
+      <span class="flex h-full items-center justify-center bg-white px-[0.75em] shadow-papel {lista.activa ? 'text-marca' : 'text-tinta-2'}">
+        <svg class="size-[2.25em]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>
+      </span>
+    </TarjetaModelo>
+  {/if}
 </div>

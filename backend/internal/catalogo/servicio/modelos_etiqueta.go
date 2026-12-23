@@ -68,6 +68,10 @@ func completarModelo(m dominio.ModeloEtiqueta) dominio.ModeloEtiqueta {
 	if m.SVG != nil {
 		if a, err := dominio.ValidarSVGModelo([]byte(*m.SVG)); err == nil {
 			m.Marcas, m.TieneCodigoBarras = a.Marcas, a.TieneCodigoBarras
+			if m.Fabrica == dominio.FabricaFiambre {
+				// Solo para pesables: su {{precio}} es el del kilo.
+				m.Marcas = append(m.Marcas, "precio_kilo")
+			}
 		}
 	}
 	return m
@@ -102,7 +106,7 @@ func (s *Servicio) SubirModelo(ctx context.Context, nombre string, svg []byte) (
 			if strings.EqualFold(x.Nombre, nombre) {
 				return dominio.ErrModeloRepetido(nombre)
 			}
-			if !x.Clasica {
+			if !x.Clasica && x.Fabrica == "" {
 				subidos++
 			}
 		}
@@ -137,6 +141,40 @@ func (s *Servicio) ModelosEtiqueta(ctx context.Context) ([]dominio.ModeloEtiquet
 // ModeloEtiqueta devuelve un modelo con su SVG (nil en la clásica).
 func (s *Servicio) ModeloEtiqueta(ctx context.Context, id int64) (dominio.ModeloEtiqueta, error) {
 	return s.leerModelo(ctx, s.base.Lector(), id)
+}
+
+// ModelosEtiquetaEliminados lista los del sistema que el Dueño eliminó (se pueden volver a poner, ADR 0082).
+func (s *Servicio) ModelosEtiquetaEliminados(ctx context.Context) ([]dominio.ModeloEtiqueta, error) {
+	ls, err := s.repo.ListarModelosFabricaEliminados(ctx, s.base.Lector())
+	for i := range ls {
+		ls[i] = completarModelo(ls[i])
+	}
+	return ls, err
+}
+
+// RestaurarModelo vuelve a poner un modelo del sistema eliminado (idempotente); la baja de uno subido es final.
+func (s *Servicio) RestaurarModelo(ctx context.Context, id int64) (dominio.ModeloEtiqueta, error) {
+	var out dominio.ModeloEtiqueta
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		m, err := s.repo.LeerModeloEtiqueta(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !m.Activo {
+			if m.Fabrica == "" {
+				return dominio.ErrModeloBajaFinal
+			}
+			if err := s.repo.RestaurarModeloEtiqueta(ctx, tx, m, s.ahora()); err != nil {
+				return err
+			}
+		}
+		out, err = s.leerModelo(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.ModeloEtiqueta{}, fmt.Errorf("volver a poner el modelo de etiqueta %d: %w", id, err)
+	}
+	return out, nil
 }
 
 // BajaModelo da de baja un modelo (idempotente). La clásica no se da de baja; si era el
@@ -266,7 +304,8 @@ func (s *Servicio) modeloParaImprimir(ctx context.Context, id int64) (dominio.Mo
 	return m, nil
 }
 
-// decodificarPNG valida el PNG de la pantalla: 576 x alto exacto, ≤ 1 MiB, con negros (A2, A5).
+// decodificarPNG valida el PNG de la pantalla: 576 x alto exacto (0 = cualquiera hasta el tope), ≤ 1 MiB, con negros
+// (A2, A5).
 func decodificarPNG(ctx context.Context, png []byte, alto int) (*raster.Mapa, error) {
 	if len(png) > dominio.MaxBytesPNGEtiqueta {
 		return nil, dominio.ErrImagenMuyGrande
@@ -276,10 +315,11 @@ func decodificarPNG(ctx context.Context, png []byte, alto int) (*raster.Mapa, er
 		return nil, err
 	}
 	defer liberar()
-	m, err := raster.Decodificar(png, raster.Limites{
-		Tamanos:  []raster.Tamano{{Ancho: dominio.AnchoEtiquetaPx, Alto: alto}},
-		MaxBytes: dominio.MaxBytesPNGEtiqueta,
-	})
+	lim := raster.Limites{Ancho: dominio.AnchoEtiquetaPx, AltoMax: dominio.MaxAltoEtiquetaPx, MaxBytes: dominio.MaxBytesPNGEtiqueta}
+	if alto > 0 {
+		lim.Tamanos = []raster.Tamano{{Ancho: dominio.AnchoEtiquetaPx, Alto: alto}}
+	}
+	m, err := raster.Decodificar(png, lim)
 	switch {
 	case errors.Is(err, raster.ErrMuyPesado):
 		return nil, dominio.ErrImagenMuyGrande
@@ -334,8 +374,8 @@ func (s *Servicio) ImprimirConModelo(ctx context.Context, modeloID int64, etique
 		if err != nil {
 			return ResultadoImpresion{}, err
 		}
-		if d.Pesable && !m.ParaPesables {
-			return ResultadoImpresion{}, dominio.ErrModeloNoSirvePesable
+		if err := m.AdmiteTipo(d.Pesable); err != nil {
+			return ResultadoImpresion{}, err
 		}
 		if e.Version != d.Version {
 			return ResultadoImpresion{}, dominio.ErrEtiquetaDesactualizada(d.Textos.Nombre)
@@ -397,7 +437,7 @@ func (s *Servicio) ImprimirPruebaModelo(ctx context.Context, modeloID, productoI
 	if err != nil {
 		return ResultadoPrueba{}, err
 	}
-	return s.imprimirPrueba(ctx, []byte(*m.SVG), m.ParaPesables, *m.AltoPx, productoID, version, png)
+	return s.imprimirPrueba(ctx, []byte(*m.SVG), m, *m.AltoPx, productoID, version, png)
 }
 
 // ImprimirPruebaSVG imprime una prueba con un SVG sin guardar, validado igual que al subir (D13).
@@ -406,16 +446,16 @@ func (s *Servicio) ImprimirPruebaSVG(ctx context.Context, svg []byte, productoID
 	if err != nil {
 		return ResultadoPrueba{}, err
 	}
-	return s.imprimirPrueba(ctx, a.SVG, a.ParaPesables, a.AltoPx, productoID, version, png)
+	return s.imprimirPrueba(ctx, a.SVG, dominio.ModeloEtiqueta{ParaPesables: a.ParaPesables}, a.AltoPx, productoID, version, png)
 }
 
-func (s *Servicio) imprimirPrueba(ctx context.Context, svg []byte, paraPesables bool, alto int, productoID int64, version string, png []byte) (ResultadoPrueba, error) {
+func (s *Servicio) imprimirPrueba(ctx context.Context, svg []byte, m dominio.ModeloEtiqueta, alto int, productoID int64, version string, png []byte) (ResultadoPrueba, error) {
 	d, err := s.DatosEtiquetaProducto(ctx, productoID)
 	if err != nil {
 		return ResultadoPrueba{}, err
 	}
-	if d.Pesable && !paraPesables {
-		return ResultadoPrueba{}, dominio.ErrModeloNoSirvePesable
+	if err := m.AdmiteTipo(d.Pesable); err != nil {
+		return ResultadoPrueba{}, err
 	}
 	if version != d.Version {
 		return ResultadoPrueba{}, dominio.ErrEtiquetaDesactualizada(d.Textos.Nombre)

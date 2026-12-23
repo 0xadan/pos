@@ -65,11 +65,10 @@ describe('PanelCartelUno', () => {
     expect(h).toContain('Reintentar')
   })
 
-  it('Mostrador (el de arranque): «1 de 1», galería, Copias, sin Guardar PDF', () => {
+  it('Mostrador (el de arranque): galería, Copias, sin Guardar PDF', () => {
     const h = html({ estado: 'listo', partes: PARTES })
-    expect(h).toContain('1 de 1')
     expect(h).toContain('Mostrador')
-        expect(h).toContain('Precio gigante')
+    expect(h).toContain('Precio gigante')
     expect(h).toContain('Estrella')
     expect(h).toContain('De la semana')
     expect(h).toContain('Copias')

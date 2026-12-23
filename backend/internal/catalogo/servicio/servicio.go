@@ -28,6 +28,8 @@ const (
 	// código con precio de pack. Va solo a la auditoría, no a HISTORIAL_PRECIO
 	// (decisión del Dueño, parte b).
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
+	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
+	AccionCompraAnulada = "COMPRA_ANULADA"
 	// Grupos de precio (T-DIS-23, RF-93, ADR 0081): sin PIN, entidad grupo_precio.
 	AccionGrupoCreado         = "GRUPO_PRECIO_CREADO"
 	AccionGrupoRenombrado     = "GRUPO_PRECIO_RENOMBRADO"
@@ -38,7 +40,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado,
+	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -67,8 +69,10 @@ type FiltroProductos struct {
 	Marca        string
 	ProveedorID  int64
 	IncluirBajas bool
-	DesdeID      int64
-	Limite       int
+	// PrecioDesde deja los productos cuyo precio cambió desde ese momento (pantalla Etiquetas); cero = sin filtro.
+	PrecioDesde time.Time
+	DesdeID     int64
+	Limite      int
 }
 
 // Unicidad dice qué valores de un producto ya usa otro producto activo.
@@ -140,6 +144,13 @@ type Repositorio interface {
 	BuscarRepetidos(ctx context.Context, q db.Ejecutor, d dominio.DatosProducto, exceptoID int64) (Unicidad, error)
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
+	// FijarCostoNeto guarda (nil = limpia) el costo sin impuestos y los ids de impuesto del producto (RF-92).
+	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64) error
+	// Impuestos de compra (RF-92): ListarImpuestosCompra trae solo los activos, IVA primero.
+	ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
+	InsertarImpuestoCompra(ctx context.Context, q db.Ejecutor, nombre string, pb dinero.PuntosBasicos) (int64, error)
+	ActualizarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64, nombre string, pb dinero.PuntosBasicos) error
+	BajarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
 	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
 	// no toca precios ni precio_actualizado_en.
@@ -191,6 +202,8 @@ type Repositorio interface {
 	InsertarProveedor(ctx context.Context, q db.Ejecutor, d dominio.DatosProveedor, ahora time.Time) (int64, error)
 	ActualizarProveedor(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosProveedor, ahora time.Time) error
 	ActualizarImpuestosProveedor(ctx context.Context, q db.Ejecutor, id int64, p dominio.PreferenciaImpuestos, ahora time.Time) error
+	ListarProductosComprados(ctx context.Context, q db.Ejecutor, proveedorID int64, desde, hasta time.Time) ([]ProductoComprado, error)
+	ActualizarPedidoMinimoProveedor(ctx context.Context, q db.Ejecutor, id int64, minimo *dinero.Centavos, ahora time.Time) error
 	FijarBajaProveedor(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
 
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
@@ -206,6 +219,10 @@ type Repositorio interface {
 	ListarCompras(ctx context.Context, q db.Ejecutor, f FiltroCompras) ([]dominio.Compra, error)
 	ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error)
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
+	// Anulación (propuesta 0067). CostoPrevioACompra: el costo sin esa compra; nil si no llegó a cambiarlo.
+	InsertarAnulacionCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) error
+	AnularPagoDeCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) (bool, error)
+	CostoPrevioACompra(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (*dinero.Centavos, error)
 	// AsignarProveedorSiFalta no toca un producto que ya tiene proveedor.
 	AsignarProveedorSiFalta(ctx context.Context, q db.Ejecutor, productoID, proveedorID int64, ahora time.Time) error
 
@@ -249,6 +266,9 @@ type Repositorio interface {
 	ContarModelosSubidosActivos(ctx context.Context, q db.Ejecutor) (int, error)
 	InsertarModeloEtiqueta(ctx context.Context, q db.Ejecutor, nombre, svg string, altoPx int, paraPesables bool, ahora time.Time) (int64, error)
 	BajaModeloEtiqueta(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// Los del sistema eliminados se listan y se vuelven a poner (ADR 0082).
+	ListarModelosFabricaEliminados(ctx context.Context, q db.Ejecutor) ([]dominio.ModeloEtiqueta, error)
+	RestaurarModeloEtiqueta(ctx context.Context, q db.Ejecutor, m dominio.ModeloEtiqueta, ahora time.Time) error
 	FijarPredeterminadoModelo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	PrecioAnteriorProducto(ctx context.Context, q db.Ejecutor, productoID int64) (*dinero.Centavos, error)
 	// Modelos de cartel del Dueño (MODELO_CARTEL, T-DIS-14, RF-16, ADR 0078). LeerModeloCartel da

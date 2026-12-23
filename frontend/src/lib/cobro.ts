@@ -614,3 +614,20 @@ export function textoSinCuenta(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): strin
 export function textoFiadoSinCliente(tecla = 'W'): string {
   return `Elegí un cliente para fiar (${tecla}).`
 }
+
+/** Condiciones frente al IVA que el lienzo 00f4 muestra como botones; las demás van en «Otra condición». */
+const CONDICIONES_BOTON: ReadonlyArray<{ id: number; nombre: string }> = [
+  { id: 5, nombre: 'Consumidor final' },
+  { id: 6, nombre: 'Monotributo' },
+  { id: 1, nombre: 'Responsable inscripto' },
+]
+
+/** Reparte las condiciones que ofrece el backend en los tres botones del lienzo y el resto («Otra condición»). */
+export function repartirCondiciones(condiciones: ReadonlyArray<{ id: number; descripcion: string }>): {
+  botones: Array<{ id: string; nombre: string }>
+  otras: Array<{ id: string; nombre: string }>
+} {
+  const botones = CONDICIONES_BOTON.filter((b) => condiciones.some((c) => c.id === b.id)).map((b) => ({ id: String(b.id), nombre: b.nombre }))
+  const otras = condiciones.filter((c) => !CONDICIONES_BOTON.some((b) => b.id === c.id)).map((c) => ({ id: String(c.id), nombre: c.descripcion }))
+  return { botones, otras }
+}

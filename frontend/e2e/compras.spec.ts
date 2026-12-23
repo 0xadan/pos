@@ -72,9 +72,9 @@ async function productoAPI(page: Page, id: number) {
   return (await r.json()) as { costo_centavos: number; precio_venta_centavos: number | null }
 }
 
-/** Miga «Compras» de una subpantalla: vuelve a la lista. */
+/** Pestaña «Compras» (lienzo 00f4): vuelve a la lista. */
 async function volverALista(page: Page): Promise<void> {
-  await page.getByTestId('miga-gestion').getByRole('link', { name: 'Compras' }).click()
+  await page.getByTestId('pestanas-compras-compras').click()
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 }
 
@@ -232,30 +232,39 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
 test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await abrirEmparejada(page)
   await irACompras(page)
-  await page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Proveedores' }).click()
-  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Nuevo proveedor' }).click()
+  // Lienzo 00f4: lista a la izquierda y ficha en el panel de la derecha.
+  await page.getByTestId('pestanas-compras-proveedores').click()
+  await page.getByTestId('nuevo-proveedor').click()
   await expect(page).toHaveURL(/#\/compras\/proveedores\/nuevo$/)
-  await page.getByLabel('Nombre').fill('Lácteos E2E')
-  await page.getByLabel('Teléfono (opcional)').fill('11 5555-0000')
-  await page.getByLabel('Días de visita (opcional)').fill('martes')
-  await page.getByRole('button', { name: 'Guardar' }).click()
+  const panel = page.getByTestId('ficha-proveedor')
+  await panel.getByLabel('Nombre').fill('Lácteos E2E')
+  await panel.getByLabel('Teléfono').fill('11 5555-0000')
+  await panel.getByLabel('Días de visita').fill('martes')
+  await panel.getByTestId('proveedor-guardar').click()
   await expect(page).toHaveURL(/#\/compras\/proveedores$/)
   const fila = page.getByTestId('proveedor-fila').filter({ hasText: 'Lácteos E2E' })
   await expect(fila).toBeVisible()
 
-  await fila.getByRole('link', { name: 'Editar' }).click()
-  await expect(page.getByLabel('Teléfono (opcional)')).toHaveValue('11 5555-0000')
-  await page.getByLabel('Contacto (opcional)').fill('Marta')
-  await page.getByRole('button', { name: 'Guardar' }).click()
-  await expect(page).toHaveURL(/#\/compras\/proveedores$/)
+  await fila.click()
+  await expect(panel.getByLabel('Teléfono')).toHaveValue('11 5555-0000')
+  await panel.getByLabel('Contacto').fill('Marta')
+  await panel.getByTestId('proveedor-guardar').click()
   await expect(fila).toContainText('Marta')
-  await expect(fila).toContainText('11 5555-0000')
+  await expect(fila).toContainText('martes')
 
-  await fila.getByRole('button', { name: 'Dar de baja' }).click()
+  await panel.getByTestId('proveedor-mas').click()
+  await page.getByTestId('proveedor-baja').click()
+  // La baja se confirma; el foco arranca en «Volver».
+  await expect(page.getByTestId('proveedor-baja-confirmar').getByRole('button', { name: 'Volver', exact: true }).last()).toBeFocused()
+  await page.getByTestId('proveedor-baja-aceptar').click()
   await expect(fila).toHaveCount(0)
-  await page.getByLabel('Mostrar bajas').check()
-  await fila.getByRole('button', { name: 'Reactivar' }).click()
-  await expect(fila.getByRole('button', { name: 'Dar de baja' })).toBeVisible()
+  await page.getByTestId('chips-proveedores-bajas').click()
+  await expect(fila).toBeVisible()
+  await fila.click()
+  await panel.getByTestId('proveedor-mas').click()
+  await page.getByTestId('proveedor-reactivar').click()
+  await page.getByTestId('chips-proveedores-todos').click()
+  await expect(fila).toBeVisible()
 })
 
 // RF-65: la caja no pierde el ticket al ir a Compras y Y sigue andando.
@@ -273,7 +282,7 @@ test('enlace desde la caja y vuelta con el ticket intacto; Y abre Pago a proveed
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   // En la lista, una lectura no hace nada (RN-15).
   await escanearConLector(page, EAN_COCA)
-  await page.getByRole('link', { name: 'Volver a la caja' }).click()
+  await page.getByRole('link', { name: 'Ir a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByLabel('Código')).toBeFocused()
@@ -298,7 +307,7 @@ test('ir a la caja y volver conserva el borrador de la compra', async ({ page })
   await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '3', '1100')
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
 
-  await page.getByRole('link', { name: 'Volver a la caja' }).click()
+  await page.getByRole('link', { name: 'Ir a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await irAGestion(page, 'Compras')
   await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()

@@ -2,7 +2,7 @@
 // Backend con POS_ARCA=falso y POS_MP=falso (servidor.sh); nada sale a ARCA ni a Mercado Pago.
 //
 // Contrato de pantalla nuevo (CajaPC / ModalCobro / ModalCobroCC):
-//   - Tecla C en Escaneo y botón visible data-testid="boton-factura" («Ticket / Factura») alternan la marca; con la marca
+//   - Tecla C en Escaneo y «Más › Factura en efectivo» (lienzo 64be) alternan la marca; con la marca
 //     encendida el ticket muestra data-testid="ticket-factura-marca" con el texto «Factura».
 //   - Con C, parte efectivo/fiado y más de un CUIT apto, el cobro muestra data-testid="selector-cuit-factura" (no se prueba acá:
 //     hay un solo CUIT con certificado y punto de venta en la semilla).
@@ -24,7 +24,7 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   teclearHumano, TITULO_COBRO, elegirMedio, LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC,
-  TITULO_CLIENTE,
+  TITULO_CLIENTE, alternarFacturaConMenu,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -105,10 +105,10 @@ test('facturación: C y el botón alternan la marca y el cobro mixto con C factu
   await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
   await page.keyboard.press('c')
   await expect(marca).toHaveText(/Factura/)
-  // Botón visible (ADR 0028): apaga y vuelve a encender.
-  await page.getByTestId('boton-factura').click()
+  // Menú «Más» (lienzo 64be, ADR 0028): apaga y vuelve a encender.
+  await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
   await expect(marca).toHaveCount(0)
-  await page.getByTestId('boton-factura').click()
+  await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
   await expect(marca).toHaveText(/Factura/)
 
   // Cobro mixto por la API (un solo CUIT apto: el CUIT de la factura va automático).
@@ -174,7 +174,7 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   const antes = comprobantes().length
 
   await page.keyboard.press('Alt+w')
-  const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
+  const dialogo = page.getByRole('dialog', { name: 'Cobrar deuda' })
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cliente.id)
   await elegirMedioCC(dialogo, 'QR')
@@ -217,7 +217,7 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
   const selector = page.getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
   await expect(selector).toBeFocused()
-  await expect(selector.locator('option')).toHaveCount(3)
+  await expect(selector.getByRole('radio')).toHaveCount(2)
 })
 
 // RN-04 CP-07 @PC-3 corrección C1 de PC-3: con un cliente asignado, marcar la factura (botón gráfico) no le saca el cliente
@@ -241,10 +241,10 @@ test('facturación: C1 de PC-3 — marcar la factura con cliente asignado conser
   const panel = page.getByText(nombre).first()
   await expect(panel).toBeVisible()
 
-  await page.getByTestId('boton-factura').click()
+  await alternarFacturaConMenu(page) // lienzo 64be: «Más › Factura en efectivo»
   await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
   await expect(page.getByText(nombre).first()).toBeVisible()
-  await expect(page.getByTestId('cliente-ticket')).toContainText(`Cliente: ${nombre}`)
+  await expect(page.getByTestId('cliente-ticket')).toContainText(nombre) // lienzo 00f4: iniciales + nombre, sin «Cliente:»
 
   await page.getByRole('button', { name: /^Cobrar/ }).click()
   const modal = page.getByRole('dialog', { name: TITULO_COBRO })

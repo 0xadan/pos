@@ -27,12 +27,21 @@ type LoteCarteles struct {
 	Version   string
 }
 
-// partesDe arma las partes de una oferta ya compuesta con el reloj y el comercio del servicio.
-func (s *Servicio) partesDe(o Oferta) (dominio.PartesCartel, error) {
-	return dominio.ArmarPartes(dominio.EntradaPartes{
+// partesDe arma las partes de una oferta ya compuesta con el reloj y el comercio del servicio, sin los modelos que el
+// Dueño eliminó.
+func (s *Servicio) partesDe(o Oferta, aj dominio.AjusteModelos) (dominio.PartesCartel, error) {
+	p, err := dominio.ArmarPartes(dominio.EntradaPartes{
 		OfertaID: o.ID, Oferta: o.Oferta, Estado: string(o.Estado), ActualizadaEn: o.UpdatedAt,
 		Ahora: s.ahora(), Comercio: s.comercio, Zona: reloj.ZonaAR(),
 	})
+	if err != nil {
+		return p, err
+	}
+	p.Modelos = aj.Aplicar(p.Modelos)
+	if aj.Predeterminado != "" {
+		p.ModeloPredeterminado = &aj.Predeterminado
+	}
+	return p, nil
 }
 
 // PartesCartel arma las partes del cartel de una oferta en cualquier estado y vigencia. Solo lectura.
@@ -41,7 +50,11 @@ func (s *Servicio) PartesCartel(ctx context.Context, id int64) (dominio.PartesCa
 	if err != nil {
 		return dominio.PartesCartel{}, err
 	}
-	return s.partesDe(o)
+	aj, err := s.ajusteModelos(ctx, s.base.Lector())
+	if err != nil {
+		return dominio.PartesCartel{}, err
+	}
+	return s.partesDe(o, aj)
 }
 
 func errLote() error {
@@ -56,6 +69,10 @@ func (s *Servicio) CartelesPorIDs(ctx context.Context, ids []int64) (LoteCartele
 	}
 	var out []dominio.PartesCartel
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		aj, err := s.ajusteModelos(ctx, q)
+		if err != nil {
+			return err
+		}
 		vistos := map[int64]bool{}
 		for _, id := range ids {
 			if vistos[id] {
@@ -73,7 +90,7 @@ func (s *Servicio) CartelesPorIDs(ctx context.Context, ids []int64) (LoteCartele
 			if err != nil {
 				return err
 			}
-			p, err := s.partesDe(o)
+			p, err := s.partesDe(o, aj)
 			if err != nil {
 				return err
 			}
@@ -93,6 +110,10 @@ func (s *Servicio) CartelesVigentes(ctx context.Context) (LoteCarteles, error) {
 	var out []dominio.PartesCartel
 	var total int
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		aj, err := s.ajusteModelos(ctx, q)
+		if err != nil {
+			return err
+		}
 		gs, err := s.repo.Listar(ctx, q, EstadoActiva)
 		if err != nil {
 			return err
@@ -119,7 +140,7 @@ func (s *Servicio) CartelesVigentes(ctx context.Context) (LoteCarteles, error) {
 			if err != nil {
 				return err
 			}
-			p, err := s.partesDe(o)
+			p, err := s.partesDe(o, aj)
 			if err != nil {
 				return err
 			}

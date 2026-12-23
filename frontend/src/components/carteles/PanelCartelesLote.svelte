@@ -10,6 +10,7 @@
   import PieCartel from './PieCartel.svelte'
   import TarjetaDondeVa from './TarjetaDondeVa.svelte'
   import VistaModeloCartel from './VistaModeloCartel.svelte'
+  import VistaLista from './VistaLista.svelte'
   import VistaMolde from './VistaMolde.svelte'
   import type { ClienteCarteles, ImagenPdf, LoteCarteles, Partes } from '../../lib/cartelesApi'
   import { instalarLetrasPagina } from '../../lib/cartelesLetras'
@@ -18,6 +19,7 @@
   import { esEpson, galeria, guardarUltimoModelo, MEDIOS, mediosDisponibles, modeloInicial, tamanoDestino, type Medio } from '../../lib/cartelesModelos'
   import { rellenoDeCartel, subidoDe } from '../../lib/cartelModelo'
   import { modeloAPng } from '../../lib/etiquetaModeloRaster'
+  import type { ModoLista } from '../../lib/cartelesLista.svelte'
   import type { ModeloCartelConSvg } from '../../lib/modelosCartelApi'
 
   interface Props {
@@ -25,8 +27,10 @@
     ids: number[]
     subidos?: ModeloCartelConSvg[]
     alImprimir?: () => void
+    /** Modelo «Lista de todas» (un modelo más de la galería); sin esto no se ofrece. */
+    lista?: ModoLista
   }
-  let { api, ids, subidos = [], alImprimir }: Props = $props()
+  let { api, ids, subidos = [], alImprimir, lista }: Props = $props()
 
   type Carga = { estado: 'cargando' } | { estado: 'listo'; lote: LoteCarteles } | { estado: 'error'; mensaje: string; reintentar: boolean }
   let carga = $state<Carga>({ estado: 'cargando' })
@@ -43,8 +47,10 @@
   const cuenta = $derived(cartelesDelLote(carteles, medio))
   const salen = $derived(cuenta.salen)
   const habilitado = $derived(carga.estado === 'listo' && salen.length > 0 && !ocupado && !apagado)
+  /** Sin elegir ninguno, un modelo subido puede ser el que se usa siempre (los fijos los resuelve `modeloInicial`). */
+  const subidoClave = $derived(elegido ?? carteles[0]?.modelo_predeterminado ?? null)
   const subido = $derived.by(() => {
-    const n = subidoDe(elegido)
+    const n = subidoDe(subidoClave)
     return n === null || !esEpson(medio) ? null : (subidos.find((m) => m.id === n) ?? null)
   })
   /** El modelo de cada oferta: el elegido si le sirve; si no, el último que se usó para su tipo. */
@@ -54,17 +60,22 @@
   }
   const modelos = $derived(salen.map((p) => ({ partes: p, modelo: modeloPara(p) })))
   const medios = $derived(MEDIOS.map((m) => m.id).filter((m) => carteles.some((p) => mediosDisponibles(p).includes(m))))
-  const primero = $derived(modelos[0])
-  const elegidoVista = $derived(subido !== null ? elegido : (primero?.modelo ?? null))
+  /** Cuál se ve: con ‹ › se recorren todas, como en «Etiquetas de góndola». */
+  let indiceVista = $state(0)
+  const posVista = $derived(Math.min(indiceVista, Math.max(0, modelos.length - 1)))
+  const primero = $derived(modelos[posVista])
+  const elegidoVista = $derived(subido !== null ? subidoClave : (primero?.modelo ?? null))
 
   async function cargar(): Promise<void> {
     carga = { estado: 'cargando' }
     try {
       const lote = await api.lote(ids)
       // Mostrador si alguna lo admite; si todas son de Vidriera, Vidriera.
-      const algunaEpson = lote.carteles.some((p) => mediosDisponibles(p).includes('mostrador'))
-      medio = algunaEpson ? 'mostrador' : 'vidriera'
-      elegido = null
+      // Al tildar una más se respeta el lugar y el modelo que ya estaban elegidos, si todavía sirven.
+      if (!lote.carteles.some((p) => mediosDisponibles(p).includes(medio))) {
+        medio = lote.carteles.some((p) => mediosDisponibles(p).includes('mostrador')) ? 'mostrador' : 'vidriera'
+        elegido = null
+      }
       carga = { estado: 'listo', lote }
     } catch (e) {
       const c = cargaConError(e)
@@ -163,7 +174,9 @@
   elegido={medio}
   disponibles={carga.estado === 'listo' ? medios : carga.estado === 'cargando' ? MEDIOS.map((m) => m.id) : []}
   deshabilitado={ocupado || carga.estado !== 'listo'}
+  sinElegir={lista?.activa === true}
   onElegir={(m) => {
+    lista?.salir()
     medio = m
     elegido = null
   }}
@@ -171,22 +184,32 @@
 <span class="shrink-0 text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Modelo</span>
 <div class="flex min-h-0 flex-1 gap-[0.75em]" data-testid="cartel-lote-lista">
   {#if primero !== undefined}
-    <div class="flex w-[13.5em] shrink-0 flex-col">
-      <GaleriaModelos partes={primero.partes} {medio} elegido={elegidoVista} deshabilitado={ocupado} {subidos} onElegir={(m) => (elegido = m)} />
-    </div>
+      <GaleriaModelos partes={primero.partes} {medio} elegido={elegidoVista} deshabilitado={ocupado} {subidos} {lista} onElegir={(m) => {
+          lista?.salir()
+          elegido = m
+        }} />
   {/if}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-[0.75em] overflow-auto rounded-[0.875em] bg-superficie-2 p-[0.75em]" data-testid="cartel-vista">
+  {#if lista?.activa === true}
+    <VistaLista modo={lista} />
+  {:else}
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-[0.5em] rounded-[0.875em] bg-superficie-2 p-[0.75em]" data-testid="cartel-vista">
     {#if carga.estado === 'cargando'}
-      <span data-testid="cartel-cargando" class="text-[1.25em] font-bold text-tinta">Cargando…</span>
+      <span data-testid="cartel-cargando" class="flex min-h-0 flex-1 items-center text-[1.25em] font-bold text-tinta">Cargando…</span>
     {:else if primero !== undefined}
-      <span class="pointer-events-none block [&>svg]:h-auto [&>svg]:w-[12em] [&>svg]:max-w-full" data-testid="cartel-lote-fila-{primero.partes.oferta_id}">
+      <span class="pointer-events-none block min-h-0 w-full flex-1 [&>img]:mx-auto [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>svg]:mx-auto [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:rounded-[0.5em]" data-testid="cartel-lote-fila-{primero.partes.oferta_id}">
         {#if subido !== null}
           <VistaModeloCartel svg={subido.svg} alto={subido.alto_px} relleno={rellenoDeCartel(primero.partes)} alt={`Cartel ${subido.nombre}`} testid="cartel-vista-subido" />
         {:else}
           <VistaMolde partes={primero.partes} {medio} modelo={primero.modelo} />
         {/if}
       </span>
-      <span class="num text-[0.9375em] text-tinta-2" data-testid="cartel-n-de">1 de {salen.length}</span>
+      {#if salen.length > 1}
+        <div class="flex shrink-0 items-center gap-[0.5em]">
+          <button type="button" class="boton-fila !size-[2.75em] !p-0 text-[1.25em]" aria-label="Cartel anterior" disabled={posVista === 0} data-testid="cartel-vista-anterior" onclick={() => (indiceVista = posVista - 1)}>‹</button>
+          <span class="num min-w-[4.5em] text-center text-[0.9375em] font-bold text-tinta" data-testid="cartel-n-de">{posVista + 1} de {salen.length}</span>
+          <button type="button" class="boton-fila !size-[2.75em] !p-0 text-[1.25em]" aria-label="Cartel siguiente" disabled={posVista >= salen.length - 1} data-testid="cartel-vista-siguiente" onclick={() => (indiceVista = posVista + 1)}>›</button>
+        </div>
+      {/if}
     {/if}
     {#if carga.estado === 'listo' && cuenta.salteadas > 0}
       <p data-testid="cartel-lote-salteadas" class="text-[0.875em] text-tinta-2">
@@ -194,20 +217,27 @@
       </p>
     {/if}
   </div>
+  {/if}
 </div>
 <div bind:this={oculto} aria-hidden="true" class="pointer-events-none fixed -left-[9999px] top-0 [&>svg]:h-auto [&>svg]:w-[20em]">
   {#if actual !== null}
     <VistaMolde partes={actual.partes} {medio} modelo={actual.modelo} />
   {/if}
 </div>
-<PieCartel pie={estadoPie} />
+<!-- En su propia fila: PieCartel crece (flex-1) y suelto en la columna se quedaba con media pantalla. -->
+<div class="flex shrink-0"><PieCartel pie={lista?.activa === true ? lista.pie : estadoPie} /></div>
+{#if lista?.activa === true}
+  <div class="flex shrink-0 items-center gap-[0.75em]">
+    <button type="button" class="boton-primario h-[3.5em] min-w-0 flex-1 text-[1.125em]" data-testid="cartel-imprimir" disabled={!lista.puedeImprimir} onclick={() => void lista.imprimir()}>Imprimir la lista</button>
+  </div>
+{:else}
 <div class="flex shrink-0 items-center gap-[0.75em]">
   {#if esEpson(medio)}
     <ContadorCopias {copias} deshabilitado={ocupado} onCambiar={(n) => (copias = n)} />
   {/if}
-  <span class="flex-1"></span>
   {#if medio === 'vidriera' && carga.estado === 'listo'}
     <button type="button" class="boton-secundario boton-60" data-testid="cartel-guardar-pdf" disabled={!habilitado} onclick={() => void imprimir('guardar')}>Guardar PDF</button>
   {/if}
-  <button type="button" class="boton-primario h-[3.5em] min-w-[14em] text-[1.125em]" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(salen.length)}</button>
+  <button type="button" class="boton-primario h-[3.5em] min-w-0 flex-1 text-[1.125em]" data-testid="cartel-imprimir" disabled={!habilitado} onclick={() => void imprimir('imprimir')}>{textoImprimirLote(salen.length)}</button>
 </div>
+{/if}

@@ -9,6 +9,8 @@ import { rangoDe } from './periodo'
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
 export const MENSAJE_VACIO_AUDITORIA = 'No hay acciones en ese período.'
+/** Con una acción o un usuario elegidos: «todavía no hay» (período) se distingue de «no coincide» (filtro). */
+export const MENSAJE_SIN_COINCIDENCIAS_AUDITORIA = 'Ninguna acción coincide con el filtro.'
 export const LIMITE_PAGINA = 100
 
 /** Rótulos de acción: los 21 aprobados por el Dueño (diseno.md) y el resto del catálogo, en rioplatense. */
@@ -37,6 +39,7 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   PIN_RECHAZADO: 'PIN incorrecto',
   // Completados con el catálogo real (accionesAuditoria()).
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
+  COMPRA_ANULADA: 'Compra anulada',
   LIMITE_FIADO_CAMBIADO: 'Cambio de límite de fiado',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',
@@ -132,7 +135,7 @@ export function nombreOGuion(nombre: string | null | undefined): string {
 
 const ACENTOS: Readonly<Record<string, string>> = {
   devolucion: 'Devolución',
-  sin_nota_credito: 'Sin nota de crédito',
+  sin_nota_credito: 'Factura sin anular',
   descripcion: 'Descripción',
   configuracion: 'Configuración',
   cotizacion: 'Cotización',
@@ -184,9 +187,42 @@ function paresEnLinea(o: Record<string, unknown>): string {
     .join(' · ')
 }
 
+const MEDIO_EN_CLARO: Readonly<Record<string, string>> = {
+  EFECTIVO: 'en efectivo',
+  TRANSFERENCIA: 'por transferencia',
+  QR: 'con QR',
+  TARJETA: 'a la tarjeta',
+  FIADO: 'en la cuenta del cliente',
+}
+
+/**
+ * Detalle de una devolución «en claro» (lienzo 64be, GestControlAuditoria): sin claves técnicas. Devuelve null si el detalle
+ * no es de una devolución (sin `devolucion_id` y `tramos`), y entonces rige la regla general.
+ */
+function detalleDevolucion(d: Record<string, unknown>): ItemDetalle[] | null {
+  if (typeof d.devolucion_id !== 'number' || !Array.isArray(d.tramos)) return null
+  const tramos = d.tramos.filter(esObjeto)
+  const item = (clave: string, rotulo: string, lineas: string[], ancho = false): ItemDetalle => ({ clave, rotulo, lineas, ancho })
+  const items: ItemDetalle[] = [item('devolucion_id', 'Devolución n.º', [String(d.devolucion_id)])]
+  if (typeof d.venta_id === 'number') items.push(item('venta_id', 'De la venta n.º', [String(d.venta_id)]))
+  if (typeof d.total === 'boolean') items.push(item('total', 'Qué se devolvió', [d.total ? 'Todo' : 'Una parte']))
+  if (tramos.some((t) => t.sin_nota_credito === true)) items.push(item('sin_nota_credito', 'Factura', ['No se anuló']))
+  if (typeof d.monto_centavos === 'number' && Number.isSafeInteger(d.monto_centavos)) items.push(item('monto_centavos', 'Monto', [formatearPantalla(d.monto_centavos)]))
+  if (!vacio(d.motivo)) items.push(item('motivo', 'Motivo', [String(d.motivo)]))
+  const lineas = tramos.map((t) => {
+    const monto = typeof t.monto_centavos === 'number' && Number.isSafeInteger(t.monto_centavos) ? formatearPantalla(t.monto_centavos) : ''
+    const medio = typeof t.medio === 'string' ? (MEDIO_EN_CLARO[t.medio] ?? t.medio) : ''
+    return [monto, medio].filter((x) => x !== '').join(' ')
+  })
+  if (lineas.some((l) => l !== '')) items.push(item('tramos', 'Cómo se devolvió la plata', lineas.filter((l) => l !== ''), true))
+  return items
+}
+
 /** Detalle de una entrada: un par por clave, en el orden en que llega; nulos y listas vacías no se muestran. */
 export function itemsDetalle(detalle: Record<string, unknown> | null | undefined): ItemDetalle[] {
   if (!esObjeto(detalle)) return []
+  const enClaro = detalleDevolucion(detalle)
+  if (enClaro !== null) return enClaro
   const items: ItemDetalle[] = []
   for (const [clave, v] of Object.entries(detalle)) {
     if (vacio(v)) continue

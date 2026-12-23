@@ -130,7 +130,7 @@ describe('hayEstimadas, barras y tarjetas', () => {
   it('tarjetas: neta primero, y «—» sin informe', async () => {
     const t = tarjetasRentabilidad(await informe())
     expect(t.map((x) => x.id)).toEqual(['neta', 'vendido', 'ganancia', 'comisiones'])
-    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia neta', 'Vendido', 'Ganancia', 'Comisiones'])
+    expect(t.map((x) => x.rotulo)).toEqual(['Ganancia', 'Vendido', 'Margen', 'Comisiones'])
     expect(t[0].cifra).toBe('$412.350')
     expect(tarjetasRentabilidad(null).map((x) => x.cifra)).toEqual(['—', '—', '—', '—'])
   })
@@ -250,6 +250,14 @@ describe('cargas', () => {
     await c.cargar(periodo)
     expect(pedir).not.toHaveBeenCalled()
     expect(estados).toEqual(['incompleto'])
+  })
+  it('período invertido: «fecha» con el aviso de siempre y sin pedir al backend', async () => {
+    const estados: unknown[] = []
+    const pedir = vi.fn()
+    const c = crearCargaRentabilidad({ pedir, alCambiar: (e) => estados.push(e), completo: () => true })
+    await c.cargar({ desde: '2026-12-10', hasta: '2026-12-01' })
+    expect(pedir).not.toHaveBeenCalled()
+    expect(estados).toEqual([{ tipo: 'fecha', mensaje: 'La fecha «Desde» no puede ser posterior a «Hasta».' }])
   })
   it('un 400 datos_invalidos da «fecha» con el mensaje; un 500 y la red dan «error»', async () => {
     const estados: unknown[] = []

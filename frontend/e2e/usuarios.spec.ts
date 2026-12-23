@@ -90,6 +90,11 @@ test.afterEach(async ({ page }) => {
 })
 
 const region = (page: Page): Locator => page.getByRole('region', { name: 'Usuarios', exact: true })
+/** Cambiar PIN y Dar de baja están en el «⋯» de la fila (lienzo 00f4). */
+async function accionDeFila(f: Locator, texto: 'Cambiar PIN' | 'Dar de baja'): Promise<void> {
+  await f.getByRole('button', { name: /^Más acciones/ }).click()
+  await f.page().getByRole('menuitem', { name: texto, exact: true }).click()
+}
 const fila = (page: Page, nombre: string): Locator => region(page).getByTestId('usuario-fila').filter({ hasText: nombre })
 
 async function abrirUsuarios(page: Page): Promise<void> {
@@ -139,7 +144,7 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await expect(alta).toHaveCount(0)
 
     // Cambio de PIN: entra con el PIN nuevo.
-    await fila(page, nombre).getByRole('button', { name: 'Cambiar PIN', exact: true }).click()
+    await accionDeFila(fila(page, nombre), 'Cambiar PIN')
     const cambio = page.getByRole('dialog', { name: `Cambiar el PIN de ${nombre}`, exact: true })
     await expect(cambio).toBeVisible()
     await cambio.getByLabel('PIN nuevo', { exact: true }).fill(PIN_NUEVO)
@@ -151,7 +156,7 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await operarComo(page, await idDueno(page), PIN_E2E)
 
     // Baja: la fila desaparece y el cajero ya no figura.
-    await fila(page, nombre).getByRole('button', { name: 'Dar de baja', exact: true }).click()
+    await accionDeFila(fila(page, nombre), 'Dar de baja')
     const baja = page.getByRole('dialog', { name: `¿Dar de baja a ${nombre}?`, exact: true })
     await expect(baja).toBeVisible()
     await expect(baja).toContainText(`${nombre} no va a poder entrar más.`)
@@ -169,8 +174,9 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
 test('usuarios: @PC-4 RN-21 el Dueño sin verificar no ve la sección Usuarios', async ({ page }) => {
   await prepararCaja(page)
   await irAConfiguracion(page)
-  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'PIN del Dueño', exact: true })).toBeVisible()
-  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Usuarios', exact: true })).toHaveCount(0)
+  // Lienzo 64be: «Comercio» pasó a «Local y equipos». Lienzo 00f4: «PIN del Dueño» cuelga de «Usuarios y PIN», que pide al Dueño verificado.
+  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Usuarios y PIN', exact: true })).toHaveCount(0)
+  await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
 })
 
 // @PC-4 RN-21 ConfigCajero: con un Cajero, barra sin «Compras», «Sesión: Ana (Cajero)», sin Usuarios, Facturación ni Tope anual.
@@ -191,8 +197,8 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     for (const vedada of ['Usuarios', 'Facturación', 'Tope anual']) {
       await expect(seccionesConfiguracion(page).getByRole('link', { name: vedada, exact: true })).toHaveCount(0)
     }
-    await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Comercio', exact: true })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Datos del comercio', exact: true })).toBeVisible()
+    await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
     // Cuentas de cobro y Genéricos cargan sin 403 (no se voltea la pantalla).
     await irASeccionConfiguracion(page, 'genericos')
     await expect(page.getByRole('region', { name: 'Genéricos', exact: true })).toBeVisible()
@@ -205,8 +211,9 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     await expect(genericos.getByTestId('generico-01')).toBeVisible()
     await expect(genericos.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0)
     await expect(genericos.getByRole('button', { name: 'Dar de baja', exact: true })).toHaveCount(0)
-    await expect(genericos.getByText('Nuevo genérico', { exact: true })).toHaveCount(0)
-    await expect(genericos.getByTestId('generico-01').getByLabel('Nombre')).toBeDisabled()
+    await expect(genericos.getByText('+ Agregar genérico', { exact: false })).toHaveCount(0)
+    // Lienzo 00f4 (ConfCajeroGenericos): el nombre y el rubro son texto, sin campos.
+    await expect(genericos.getByTestId('generico-01').locator('input, select')).toHaveCount(0)
     expect(pedidos).not.toContain('/api/cuits')
     expect(pedidos).not.toContain('/api/fiscal/cuits')
     // Una ruta vedada a mano cae en Comercio.
@@ -239,7 +246,7 @@ test('usuarios: @PC-4 RN-21 PIN distinto en «Repetí el PIN» no llama a la API
     await expect(alta.getByRole('alert').filter({ hasText: 'Los PIN no coinciden.' })).toBeVisible()
     await alta.getByRole('button', { name: 'Cerrar', exact: true }).click()
 
-    await fila(page, cajero.nombre).getByRole('button', { name: 'Cambiar PIN', exact: true }).click()
+    await accionDeFila(fila(page, cajero.nombre), 'Cambiar PIN')
     const cambio = page.getByRole('dialog', { name: `Cambiar el PIN de ${cajero.nombre}`, exact: true })
     await cambio.getByLabel('PIN nuevo', { exact: true }).fill(PIN_NUEVO)
     await cambio.getByLabel('Repetí el PIN nuevo', { exact: true }).fill('1111')
@@ -265,8 +272,8 @@ test('usuarios: @PC-4 RN-21 Dueño verificado guarda en Configuración sin venta
     await operarComo(page, await idDueno(page), PIN_E2E)
     await recargar(page)
     await irAConfiguracion(page, 'comercio')
-    const reg = page.getByRole('region', { name: 'Datos del comercio', exact: true })
-    const campo = reg.getByLabel('Nombre de fantasía')
+    const reg = page.getByRole('region', { name: 'Local y equipos', exact: true })
+    const campo = reg.getByLabel('Nombre del local')
     await campo.fill(`${original} directo`)
     await reg.getByRole('button', { name: /Guardar/ }).click()
     await expect(reg.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()

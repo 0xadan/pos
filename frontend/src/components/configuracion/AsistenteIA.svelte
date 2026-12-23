@@ -5,10 +5,13 @@
   import { untrack } from 'svelte'
   import type { Configuracion } from '../../lib/configuracionApi'
   import type { ClienteIA } from '../../lib/iaApi'
-  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
-  import { CASILLA, NOMBRES } from './flagsComun'
+  import { asistenteActivo, cambiosAsistente } from '../../lib/iaLlaves'
+  import { mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
   import AvisoReinicio from './AvisoReinicio.svelte'
   import ClaveIA from './ClaveIA.svelte'
+  import BotonGuardar from './BotonGuardar.svelte'
+  import FilaAjuste from './FilaAjuste.svelte'
+  import Interruptor from './Interruptor.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -21,19 +24,20 @@
   const editables = $derived(new Set(flags.catalogo.filter((f) => f.editable).map((f) => f.clave)))
 
   function inicial() {
-    return { ia: flags.valores.ia_module_enabled === true, asistente: flags.valores.asistente_enabled === true }
+    // Un solo interruptor del lienzo 00f4: prendido si el asistente y el módulo de IA están prendidos (RF-82).
+    return { activo: asistenteActivo(flags.valores) }
   }
 
   let b = $state(untrack(inicial))
+  const cambio = $derived(b.activo !== inicial().activo)
   let estado = $state('')
   let error = $state('')
 
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
-    const cambios: Record<string, unknown> = {}
-    if (editables.has('ia_module_enabled')) cambios.ia_module_enabled = b.ia
-    if (editables.has('asistente_enabled')) cambios.asistente_enabled = b.asistente
+    // Escribe solo `asistente_enabled`; al prenderlo prende también el módulo si estaba apagado. Nunca lo apaga (boletas, listas y fondo siguen).
+    const cambios = cambiosAsistente(b.activo, flags.valores, editables)
     try {
       estado = await guardar('flags', cambios)
       if (estado !== '') b = inicial()
@@ -48,29 +52,21 @@
   descripcion="Las ayudas que usan inteligencia artificial: el asistente de consultas, leer boletas y listas, y quitar el fondo de las fotos."
 >
   {#snippet accion()}
-    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+    <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} />
   {/snippet}
   {#snippet avisos()}
     {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
     <Resultado {estado} {error} />
   {/snippet}
-  {#if editables.has('ia_module_enabled') || editables.has('asistente_enabled')}
-    <div class="{CLASE_SECCION} shrink-0 gap-[0.75em] px-[1.125em] pt-[1em] pb-[1.25em]">
-      {#if editables.has('ia_module_enabled')}
-        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-ia_module_enabled">
-          <input type="checkbox" class={CASILLA} bind:checked={b.ia} />
-          {NOMBRES.ia_module_enabled}
-        </label>
-      {/if}
-      {#if editables.has('asistente_enabled')}
-        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-asistente_enabled">
-          <input type="checkbox" class={CASILLA} bind:checked={b.asistente} />
-          {NOMBRES.asistente_enabled}
-        </label>
-        {#if !b.ia}
-          <p class="nota-gestion m-0" data-testid="nota-asistente-sin-ia">El asistente necesita también la «{NOMBRES.ia_module_enabled}» prendida.</p>
-        {/if}
-      {/if}
+  {#if editables.has('asistente_enabled')}
+    <div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie">
+      <FilaAjuste
+        titulo="Usar el asistente con IA"
+        ultima
+        testid="flag-asistente_enabled"
+      >
+        <Interruptor bind:checked={b.activo} etiqueta="Usar el asistente con IA" />
+      </FilaAjuste>
     </div>
   {/if}
   {#if clave}

@@ -83,6 +83,11 @@
     texto = codigo
     void buscar(codigo)
   }
+  /** «Volver» a donde se vino (Reposición, Agenda o Proveedores); sin historial, a Reposición. */
+  function volver(): void {
+    if (history.length > 1) history.back()
+    else irA(hrefGestion('compras', 'reposicion'))
+  }
   export function modalAbierto(): boolean {
     return creando
   }
@@ -96,7 +101,7 @@
   miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Reposición', href: hrefGestion('compras', 'reposicion') }, { texto: 'Borrador' }]}
 >
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras', 'reposicion', 'agenda')} data-testid="pedido-volver">Volver a la agenda</a>
+    <button type="button" class="boton-gestion" data-testid="pedido-volver" onclick={volver}>Volver</button>
   {/snippet}
 </CabeceraGestion>
 

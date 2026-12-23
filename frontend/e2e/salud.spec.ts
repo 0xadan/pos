@@ -73,8 +73,8 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $300')
   await cerrarTurnoZ(z)
-  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
-  await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Z Nº ${esperado.turno_id} · Faltan $300`)
+  await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
+  await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Nº ${esperado.turno_id} · Faltan $300`)
 
   // Enviar resumen: el texto del backend en el recuadro.
   await z.getByRole('button', { name: 'Enviar resumen' }).click()
@@ -106,7 +106,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   // Esc cierra el resumen y deja el «Turno cerrado»; Enter con el resumen abierto no cierra el Z.
   await resumen.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await expect(resumen).toHaveCount(0)
-  await expect(z.getByText('Turno cerrado', { exact: true })).toBeVisible()
+  await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
   await z.getByRole('button', { name: 'Enviar resumen' }).click()
   await expect(resumen).toBeVisible()
   await tecla(page, 'Enter')

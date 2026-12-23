@@ -6,6 +6,8 @@
   import { EJEMPLOS } from '../../lib/asistente'
   import type { AccionesBorrador } from '../../lib/asistente'
   import type { EstadoCompra, MensajeVista } from '../../lib/asistenteVista'
+  import { crearClienteConfiguracionPaneles, mensajePendiente } from '../../lib/configuracionPanelesApi'
+  import { PENDIENTE } from '../../lib/pendientesGestion'
   import DatosUsados from './DatosUsados.svelte'
   import TarjetasBorrador from './TarjetasBorrador.svelte'
 
@@ -26,6 +28,19 @@
     acciones?: AccionesBorrador
   }
   let { mensajes, pendiente, cargando, vacio, ejemplosActivos, onEjemplo, proveedores = [], adjuntoPendiente = null, compras = {}, acciones }: Props = $props()
+
+  // Lienzo 64be (ConfAsistRespuesta): «Armar oferta con estos» todavía no tiene backend (docs/tareas/BACKEND-PENDIENTE.md).
+  const paneles = crearClienteConfiguracionPaneles()
+  let avisoPendiente = $state('')
+  async function armarOferta(): Promise<void> {
+    avisoPendiente = ''
+    try {
+      await paneles.armarOfertaConEstos()
+    } catch (e) {
+      avisoPendiente = mensajePendiente(e)
+    }
+  }
+  const BOTON_RESPUESTA = 'inline-flex h-[2.75em] items-center justify-center rounded-[0.5em] border border-borde bg-white px-[0.875em] text-[0.875em] font-semibold whitespace-nowrap text-tinta no-underline hover:bg-suave'
 
   const SIN_ACCION = () => {}
   const sinAcciones: AccionesBorrador = {
@@ -93,6 +108,16 @@
       {:else if m.rol === 'ASISTENTE'}
         <div class="max-w-[47.5em] shrink-0 self-start rounded-[0.75em] border border-borde border-l-[0.25em] border-l-marca bg-white px-[1.125em] py-[0.875em] leading-normal whitespace-pre-line tabular-nums" data-testid="asistente-respuesta">{m.texto}</div>
         <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />
+        <!-- «Ver en Informes» y «Imprimir sus etiquetas» llevaban a la pantalla sin la lista de la respuesta, y «Armar oferta con estos»
+             no tiene backend (BACKEND-PENDIENTE.md): los tres se ven recién cuando llegue la ida con contexto. -->
+        {#if PENDIENTE.asistenteArmarOferta}
+          <div class="flex shrink-0 flex-wrap gap-[0.5em]" data-testid="asistente-acciones-respuesta">
+            <a class={BOTON_RESPUESTA} href="#/informes/ventas">Ver en Informes</a>
+            <a class={BOTON_RESPUESTA} href="#/etiquetas">Imprimir sus etiquetas</a>
+            <button type="button" class={BOTON_RESPUESTA} onclick={() => void armarOferta()}>Armar oferta con estos</button>
+          </div>
+          {#if avisoPendiente}<p class="m-0 shrink-0 self-start rounded-[0.5em] bg-aviso-fondo px-[0.75em] py-[0.375em] text-[0.875em] font-bold text-aviso-texto" role="status" data-testid="asistente-pendiente">{avisoPendiente}</p>{/if}
+        {/if}
         <DatosUsados pasos={m.pasos} />
       {:else}
         <TarjetasBorrador borradores={m.borradores} {compras} proveedor={proveedorDe(i)} {...acciones ?? sinAcciones} />

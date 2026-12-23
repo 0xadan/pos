@@ -19,7 +19,10 @@
   let { proveedorId, valor = $bindable(), reposicionApi, recargar = 0, id = 'compra-pedido' }: Props = $props()
 
   let lista = $state<ResumenPedido[]>([])
-  let anterior: number | null = null
+  // Arranca en el proveedor con el que se montó: volver a Cargar compra no pierde el pedido ya elegido.
+  // svelte-ignore state_referenced_locally
+  let anterior: number | null = proveedorId
+  let falla = $state(false)
   let vuelta = 0
 
   $effect(() => {
@@ -34,18 +37,24 @@
     }
     reposicionApi.pedidos({ estado: 'ENVIADO', proveedorId: prov }).then(
       (r) => {
-        if (mia === vuelta) lista = r
+        if (mia !== vuelta) return
+        lista = r
+        falla = false
+        // El pedido elegido ya no está entre los enviados (se cerró o se anuló): vuelve a «Sin pedido».
+        if (valor !== null && !r.some((p) => p.id === valor)) valor = null
       },
       () => {
-        if (mia === vuelta) lista = []
+        if (mia !== vuelta) return
+        lista = []
+        falla = true
       },
     )
     if (recargar > 0) valor = null
   })
 
   const sinProveedor = $derived(proveedorId === null)
-  const sinPedidos = $derived(!sinProveedor && lista.length === 0)
-  const deshabilitado = $derived(sinProveedor || sinPedidos)
+  const sinPedidos = $derived(!sinProveedor && !falla && lista.length === 0)
+  const deshabilitado = $derived(sinProveedor || sinPedidos || falla)
 </script>
 
 <div class="flex min-w-0 flex-col" data-testid="selector-pedido">
@@ -57,7 +66,9 @@
     valor={valor === null ? '' : String(valor)}
     onchange={(v) => (valor = v === '' ? null : Number(v))}
   >
-    {#if sinPedidos}
+    {#if falla}
+      <option value="">No se pudieron cargar</option>
+    {:else if sinPedidos}
       <option value="">Sin pedidos enviados</option>
     {:else}
       <option value="">Sin pedido</option>
@@ -66,7 +77,9 @@
       {/each}
     {/if}
   </Desplegable>
-  {#if !deshabilitado}
+  {#if falla}
+    <span class="mt-[0.375em] text-[0.875em] text-error-texto" role="alert" data-testid="compra-pedido-falla">No se pudieron cargar los pedidos. La compra se guarda sin pedido.</span>
+  {:else if !deshabilitado}
     <span class="mt-[0.375em] text-[0.875em] text-tinta-2">Después de guardar no se puede cambiar.</span>
   {/if}
 </div>

@@ -37,6 +37,28 @@ export function impuestosValidos(i: ImpuestosBoleta): boolean {
   return i.modo === 'FINAL' || otrosBoletaPb(i) !== null
 }
 
+/**
+ * Por qué la compra todavía no se puede guardar por lo tipeado en «Otros» de la franja: no se entiende, o se está
+ * terminando de aplicar. null = nada pendiente. `tipeado` es lo que se ve en el campo (null = lo ya aplicado).
+ */
+export function bloqueoDeOtros(aplicados: ImpuestosBoleta, tipeado: string | null): string | null {
+  if (aplicados.modo !== 'SUMAR' || tipeado === null) return null
+  if (!impuestosValidos({ ...aplicados, otros: tipeado })) return 'Revisá «Otros»: va de 0 a 100 %.'
+  return tipeado !== aplicados.otros ? 'Esperá un momento: se están calculando los impuestos.' : null
+}
+
+/**
+ * Lo que se aplica al tocar un control de la franja con `tipeado` en el campo «Otros». Con «Otros» sin entender, el
+ * modo, el IVA y «Recordar» igual responden: se aplican sobre el último «Otros» bueno (o 0) y `quedaTipeado` dice si el
+ * campo sigue mostrando lo que no se entendió (al pasar a «Ya es el precio final» se descarta).
+ */
+export function impuestosAAplicar(aplicados: ImpuestosBoleta, tipeado: string | null, cambio: Partial<ImpuestosBoleta>): { impuestos: ImpuestosBoleta; quedaTipeado: boolean } {
+  let nuevo: ImpuestosBoleta = { ...aplicados, otros: tipeado ?? aplicados.otros, ...cambio }
+  const seEntiende = impuestosValidos({ ...nuevo, modo: 'SUMAR' })
+  if (!seEntiende) nuevo = { ...nuevo, otros: impuestosValidos({ ...aplicados, modo: 'SUMAR' }) ? aplicados.otros : '0' }
+  return { impuestos: nuevo, quedaTipeado: !seEntiende && nuevo.modo === 'SUMAR' }
+}
+
 /** Pedido a la API para un precio del proveedor, con el IVA de la boleta o el propio del producto. */
 export function lineaDeImpuestos(i: ImpuestosBoleta, netoCentavos: number, ivaPropioPb: number | null): LineaCosto | null {
   if (i.modo !== 'SUMAR') return null

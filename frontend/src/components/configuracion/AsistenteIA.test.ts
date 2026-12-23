@@ -22,39 +22,25 @@ const html = (f: Configuracion['flags'], conClave = false) =>
   render(AsistenteIA, { props: { flags: f, guardar: vi.fn(), clave: conClave ? { ia: iaFalsa(), pedirPin: vi.fn() } : undefined } }).body
 const htmlClave = (inicial: EstadoClaveIA) => render(ClaveIA, { props: { ia: iaFalsa(), pedirPin: vi.fn(), inicial } }).body
 
-function casilla(h: string, testid: string): string {
-  const m = h.match(new RegExp(`data-testid="${testid}"[\\s\\S]*?</label>`))
-  expect(m, h).not.toBeNull()
-  return m![0]
-}
-
 describe('Asistente e IA: interruptor del asistente (RF-82)', () => {
-  it('dibuja «Asistente de consultas» con el valor guardado, junto a «Ayuda con IA»', () => {
+  it('un solo interruptor «Usar el asistente con IA»: apagado si falta alguna de las dos llaves', () => {
     const h = html(flags(['ia_module_enabled', 'asistente_enabled']))
-    expect(casilla(h, 'flag-ia_module_enabled')).toContain('Ayuda con IA')
-    expect(casilla(h, 'flag-ia_module_enabled')).toMatch(/<input[^>]*checked/)
-    const asis = casilla(h, 'flag-asistente_enabled')
-    expect(asis).toContain('Asistente de consultas')
-    expect(asis).not.toMatch(/<input[^>]*checked/)
+    expect(h).toContain('data-testid="flag-asistente_enabled"')
+    expect(h).toContain('Usar el asistente con IA')
+    expect(h).not.toMatch(/<input[^>]*checked/)
   })
 
-  it('marcada si está prendido', () => {
+  it('marcado si las dos llaves están prendidas', () => {
     const h = html(flags(['asistente_enabled'], { ia_module_enabled: true, asistente_enabled: true }))
-    expect(casilla(h, 'flag-asistente_enabled')).toMatch(/<input[^>]*checked/)
+    expect(h).toMatch(/<input[^>]*type="checkbox"[^>]*checked/)
   })
 
-  it('no la dibuja si no es editable', () => {
-    expect(html(flags(['ia_module_enabled']))).not.toContain('flag-asistente_enabled')
+  it('no lo dibuja si ninguna llave es editable', () => {
+    expect(html(flags([]))).not.toContain('flag-asistente_enabled')
   })
 
-  it('con la IA apagada avisa que el asistente necesita las dos llaves', () => {
-    const h = html(flags(['ia_module_enabled', 'asistente_enabled'], { ia_module_enabled: false, asistente_enabled: true }))
-    expect(h).toContain('data-testid="nota-asistente-sin-ia"')
-    expect(h).toContain('El asistente necesita también la «Ayuda con IA» prendida.')
-  })
-
-  it('con la IA prendida no hay nota', () => {
-    expect(html(flags(['ia_module_enabled', 'asistente_enabled']))).not.toContain('nota-asistente-sin-ia')
+  it('«Guardar» arranca inactivo hasta que se cambia algo', () => {
+    expect(html(flags(['ia_module_enabled', 'asistente_enabled']))).toMatch(/<button[^>]*aria-label="Guardar · PIN"[^>]*disabled/)
   })
 
   it('con un cambio pendiente de reinicio muestra el aviso', () => {

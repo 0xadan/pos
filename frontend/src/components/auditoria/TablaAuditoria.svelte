@@ -1,10 +1,10 @@
 <script lang="ts">
   // Tabla de Auditoría (T-PC6-06, decisiones 3, 4 y 7; artboards Auditoria, AuditoriaDetalle, AuditoriaVerMas y
-  // AuditoriaVacia): Fecha · Acción · Usuario · Autorizó · Dispositivo · «Detalle». Cada fila se despliega debajo
+  // AuditoriaVacia): Fecha · Acción · Usuario · Autorizó · Dónde · «Detalle». Cada fila se despliega debajo
   // (fila en `seleccion`, bloque en `suave`), varias a la vez; sin detalle el botón queda apagado. El detalle es
   // dato libre del backend: siempre texto. «Ver más» al final mientras haya otra página.
   import type { FilaAuditoria } from '../../lib/auditoriaVista'
-  import { MENSAJE_VACIO_AUDITORIA } from '../../lib/auditoriaVista'
+  import { MENSAJE_SIN_COINCIDENCIAS_AUDITORIA, MENSAJE_VACIO_AUDITORIA } from '../../lib/auditoriaVista'
   import EstadoVacio from '../gestion/EstadoVacio.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
 
@@ -15,13 +15,15 @@
     /** Error de «Ver más»: no borra lo ya cargado. */
     errorMas?: string
     onVerMas: () => void
+    /** Hay una acción o un usuario elegidos: el vacío dice que nada coincide, no que no hay acciones. */
+    conFiltro?: boolean
     /** Filas desplegadas de entrada (solo en pruebas de render). */
     abiertasInicial?: readonly number[]
   }
-  let { filas, hayMas, cargandoMas = false, errorMas = '', onVerMas, abiertasInicial = [] }: Props = $props()
+  let { filas, hayMas, cargandoMas = false, errorMas = '', onVerMas, conFiltro = false, abiertasInicial = [] }: Props = $props()
 
   const COLUMNAS = 'grid-cols-[7em_minmax(0,1fr)_8.125em_8.125em_8.75em_7.375em]'
-  const ENCABEZADOS = [{ texto: 'Fecha' }, { texto: 'Acción' }, { texto: 'Usuario' }, { texto: 'Autorizó' }, { texto: 'Dispositivo' }, { texto: '' }]
+  const ENCABEZADOS = [{ texto: 'Fecha' }, { texto: 'Acción' }, { texto: 'Usuario' }, { texto: 'Autorizó' }, { texto: 'Dónde' }, { texto: '' }]
   const CELDA = 'overflow-hidden text-ellipsis whitespace-nowrap tabular-nums'
 
   // svelte-ignore state_referenced_locally
@@ -34,7 +36,11 @@
 <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Auditoría" testid="auditoria-tabla" vacia={filas.length === 0}>
   {#snippet vacio()}
     <div aria-live="polite" class="flex flex-1 flex-col">
-      <EstadoVacio texto={MENSAJE_VACIO_AUDITORIA} icono="check" testid="auditoria-vacia" />
+      {#if conFiltro}
+        <EstadoVacio texto={MENSAJE_SIN_COINCIDENCIAS_AUDITORIA} ayuda="Probá con otra acción u otro usuario." icono="lupa" testid="auditoria-vacia" />
+      {:else}
+        <EstadoVacio texto={MENSAJE_VACIO_AUDITORIA} icono="check" testid="auditoria-vacia" />
+      {/if}
     </div>
   {/snippet}
   {#each filas as f (f.id)}
@@ -42,7 +48,7 @@
     <div
       role="row"
       data-testid="auditoria-fila-{f.id}"
-      class="grid {COLUMNAS} min-h-[3.5625em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] leading-[normal] {abierta ? 'bg-seleccion' : ''}"
+      class="g-fila grid {COLUMNAS} min-h-[3.5625em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] leading-[normal] {abierta ? 'bg-seleccion' : ''}"
     >
       <span role="cell" class={CELDA}>{f.fecha}</span>
       <span role="cell" class="{CELDA} font-semibold">{f.accion}</span>

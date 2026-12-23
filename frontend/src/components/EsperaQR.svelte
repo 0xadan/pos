@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PagoParcialCobro } from '../lib/cobro'
   // Espera del pago con QR (RF-08, CP-36, RF-77), dibujada como el cobro del lienzo (T-DIS-05, tanda 5).
   // Solo vista: los botones salen del estado del intento; «Elegir otro medio» cierra la espera y vuelve al cobro.
   import { onMount } from 'svelte'
@@ -14,6 +15,8 @@
   let {
     cobro,
     restoCentavos = 0,
+    totalCentavos = 0,
+    pagados = [],
     cuentas = [],
     enviando,
     error = null,
@@ -22,6 +25,9 @@
   }: {
     cobro: CobroQR
     restoCentavos?: number
+    /** Total del ticket y pagos ya aprobados: la tarjeta del total de la franja verde. */
+    totalCentavos?: number
+    pagados?: readonly PagoParcialCobro[]
     /** Las cuentas de cobro: la del intento se ve marcada (chips bloqueados, como el lienzo). */
     cuentas?: CuentaCobro[]
     enviando: boolean
@@ -60,7 +66,12 @@
   testid="esperando-qr"
   bind:dialogo
   {enviando}
+  subtitulo="QR de Mercado Pago"
   monto={formatearPantalla(cobro.montoCentavos)}
+  montoCentavos={cobro.montoCentavos}
+  {totalCentavos}
+  {pagados}
+  {restoCentavos}
   idMonto="qr-monto"
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
   estadoPie={pieEspera(botones)}

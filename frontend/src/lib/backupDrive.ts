@@ -36,7 +36,7 @@ export function insigniaBackup(b: Backup): InsigniaBackup {
     case 'PENDIENTE':
       return { tono: 'aviso', texto: '! Pendiente' }
     case 'ERROR':
-      return { tono: 'error', texto: '✕ Falló' }
+      return { tono: 'error', texto: '✕ No se guardó' }
     case 'SUBIDO':
       return { tono: 'exito', texto: '✓ Subido' }
   }

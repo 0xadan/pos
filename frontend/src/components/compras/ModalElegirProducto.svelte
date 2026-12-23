@@ -140,7 +140,7 @@
 
 <MarcoModal titulo="Elegir producto" onCerrar={alCerrar} tamano="h-[35em] max-w-[47.5em]" ariaCerrar={textoVolver} testid="modal-elegir-producto">
   <div class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-    <span class="text-[0.9375em] text-tinta-2">Leído</span>
+    <span class="text-[0.9375em] text-tinta-2">En la boleta</span>
     <span class="min-w-0 flex-1 truncate text-[1.25em] font-bold tabular-nums" data-testid="elegir-leido">{leido}</span>
   </div>
 

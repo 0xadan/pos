@@ -123,14 +123,12 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   await page.goto('/#/compras')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 
-  const cabecera = page.getByTestId('cabecera-gestion')
-  const acciones = await cabecera.getByRole('link').allTextContents()
-  expect(acciones.map((t) => t.trim())).toEqual(['Proveedores', 'Listas de corredores', 'Reposición', 'Leer boleta', '+ Cargar compra'])
-  await expect(page.getByTestId('ir-leer-boleta')).toHaveAttribute('href', '#/compras/boleta')
-  await page.getByTestId('ir-leer-boleta').click()
+  // Lienzo 00f4: «Leer boleta» se elige en «Cargar compra» › «Con foto de la boleta».
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()
+  await expect(page.getByTestId('como-cargarla-boleta')).toHaveAttribute('href', '#/compras/boleta')
+  await page.getByTestId('como-cargarla-boleta').click()
 
   await expect(page.getByRole('heading', { name: 'Leer boleta', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('miga-gestion')).toContainText('Compras › Leer boleta')
   await expect(page.getByText('Leer boleta manda la foto a Google.')).toBeVisible()
   // BoletaSubir: sin proveedor ni foto.
   await expect(page.getByTestId('boleta-sin-foto')).toHaveText('Sin foto')
@@ -156,8 +154,8 @@ test('RF-72: el botón «Leer boleta» de la lista abre la pantalla y solo se ha
   await page.getByTestId('boleta-subir-foto').click()
   expect((await selector).isMultiple()).toBe(false)
 
-  // «Volver a la lista».
-  await page.getByRole('link', { name: 'Volver a la lista' }).click()
+  // «Cancelar» vuelve a la lista.
+  await page.getByTestId('cancelar-boleta').click()
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 })
 
@@ -450,7 +448,7 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(filas.nth(5).getByTestId('boleta-subtotal')).toHaveText('—')
   await expect(filas.nth(5).getByTestId('boleta-cantidad')).toHaveText('5 kg')
   // Pie y cabecera.
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('2 de 7 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 5')
   await expect(page.getByTestId('boleta-restantes')).toHaveText('Quedan 27 lecturas hoy.')
   await expect(page.getByTestId('boleta-total')).toHaveText('$58.800')
   await expect(page.getByTestId('guardar-boleta')).toHaveText('Guardar compra · $58.800')
@@ -463,13 +461,16 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
 
   // Tildar una dudosa a mano suma al total y al contador; destildarla lo saca.
   await filas.nth(2).getByTestId('boleta-tildar').check()
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('3 de 7 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 4')
   await expect(page.getByTestId('boleta-total')).toHaveText('$65.700')
   await filas.nth(2).getByTestId('boleta-tildar').uncheck()
   await expect(page.getByTestId('boleta-total')).toHaveText('$58.800')
 
   // «Leer otra» vuelve a subir, con el mismo proveedor.
   await page.getByTestId('leer-otra').click()
+  // Se confirma: tira la revisión y gasta otra lectura. El foco arranca en «Volver».
+  await expect(page.getByTestId('leer-otra-confirmar').getByRole('button', { name: 'Volver', exact: true })).toBeFocused()
+  await page.getByTestId('leer-otra-aceptar').click()
   await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
   await expect(page.getByLabel('Proveedor', { exact: true }).locator('option:checked')).toHaveText(PROVEEDOR)
 })
@@ -536,7 +537,7 @@ test('RF-72, RN-15: «Elegir producto» asigna un parecido; la lectura del lecto
   await expect(fila.getByTestId('boleta-motivo')).toHaveCount(0)
   await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
   await fila.getByTestId('boleta-tildar').check()
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('3 de 7 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 4')
 })
 
 // 8. «+ Nuevo producto».
@@ -658,7 +659,7 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
   await expect(fila.getByTestId('boleta-tildar')).toBeDisabled()
   await expect(fila).toHaveAttribute('data-tildada', 'no')
   await captura(page, 'BoletaRevisionFallo')
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('1 de 7 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 6')
 
   // Sin la ruta que falla, «Reintentar» pide de nuevo y habilita la casilla.
   await page.unroute('**/api/compras/revisar-costos')
@@ -667,7 +668,7 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
   await expect(fila.getByTestId('boleta-revision-fallo')).toHaveCount(0)
   await expect(fila.getByTestId('boleta-tildar')).toBeEnabled()
   await fila.getByTestId('boleta-tildar').check()
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('2 de 7 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 5')
 })
 
 // ───────────────────────────── Parte 3: guardar y alertas (tanda 3) ─────────────────────────────
@@ -833,7 +834,7 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   const fideos = alertas.filter({ hasText: 'Fideos' })
   await expect(fideos.getByTestId('alerta-variacion')).toHaveText('Subió 15,05%')
   await expect(fideos.getByTestId('alerta-detalle')).toContainText('Costo $1.150,50 · antes $1.000')
-  await expect(alertas.filter({ hasText: 'Yerba' }).getByTestId('alerta-margen-bajo')).toHaveText('! Margen bajo')
+  await expect(alertas.filter({ hasText: 'Yerba' }).getByTestId('alerta-margen-bajo')).toHaveText('Margen bajo') // lienzo 64be: el chip ya no lleva «!»
   await captura(page, 'BoletaGuardada')
 
   // HU-12: los costos cambiaron y el precio de venta, no.
@@ -841,15 +842,17 @@ test('HU-12, RF-72: guarda las tildadas, muestra las alertas y las conserva al v
   expect(await productoAPI(page, propios.fideos.id)).toMatchObject({ costo_centavos: 115_050, precio_venta_centavos: 200_000 })
   expect((await productoAPI(page, propios.jamon.id)).costo_centavos).toBe(800_000)
 
-  // AdD 1: «Cambiar precio» lleva a la ficha; volver con «Atrás» conserva las tarjetas.
-  await fideos.getByTestId('alerta-cambiar-precio').click()
+  // Lienzo 64be: la tarjeta trae el precio editable y «Aplicar N precios». Las tarjetas se conservan al ir a la ficha
+  // del producto y volver con «Atrás».
+  await expect(fideos.getByTestId('alerta-precio')).not.toHaveValue('')
+  await page.evaluate((id) => (location.hash = `#/productos/${id}`), propios.fideos.id)
   await expect(page).toHaveURL(new RegExp(`#/productos/${propios.fideos.id}$`))
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`#/compras/${compras[0].id}$`))
   await expect(page.getByTestId('alerta-costo')).toHaveCount(2)
 
   // «Volver a la lista» las pierde: al entrar de nuevo a la compra, no están.
-  await page.getByRole('link', { name: 'Volver a la lista' }).click()
+  await page.getByTestId('pestanas-compras-compras').click()
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   await page.getByTestId('compra-fila').filter({ hasText: 'Distribuidora Boleta Guardar E2E' }).first().click()
   await expect(page.getByTestId('compra-detalle')).toBeVisible()
@@ -944,7 +947,7 @@ test('HU-12: una compra sin alertas no muestra «Alertas de costo» y el pesable
   // Solo el jamón (dudosa por confianza): mismo costo, margen sano, sin alerta.
   await fila(page, 'Yerba').getByTestId('boleta-tildar').uncheck()
   await tildarFila(page, 'Jamón')
-  await expect(page.getByTestId('boleta-tildadas')).toHaveText('1 de 3 tildadas')
+  await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 2')
   await guardarBoleta(page).click()
 
   await expect(page).toHaveURL(/#\/compras\/\d+$/)

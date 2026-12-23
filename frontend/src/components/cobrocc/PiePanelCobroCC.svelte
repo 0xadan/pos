@@ -2,6 +2,7 @@
   // Pie de los paneles del cobro de cuenta (T-PC6-15): «Reintentar» (con « · PIN» si hace falta), «Revisando…»
   // apagado, «Ver cuenta» y, en el hecho, «Enviar comprobante por WhatsApp» secundario y «Cerrar» primario.
   // Los botones no roban el foco (tabindex -1, RN-15). Solo presentación.
+  import Candado from '../configuracion/Candado.svelte'
   import type { ResultadoCobroCC } from '../../lib/clientesApi'
   import { urlWhatsAppPago } from '../../lib/whatsapp'
   import type { EstadoPanelCC } from '../../lib/cobroCuentaPendiente'
@@ -28,8 +29,8 @@
 
 <div class="flex-1"></div>
 {#if estado === 'incierto'}
-  <button type="button" class={PRIMARIO} tabindex="-1" data-testid="cobro-cc-reintentar" onmousedown={(ev) => ev.preventDefault()} onclick={onReintentar}>
-    {conPin ? 'Reintentar · PIN' : 'Reintentar'}
+  <button type="button" class={PRIMARIO} tabindex="-1" data-testid="cobro-cc-reintentar" aria-label={conPin ? 'Reintentar · PIN' : undefined} onmousedown={(ev) => ev.preventDefault()} onclick={onReintentar}>
+    {#if conPin}<Candado />{/if}Reintentar
   </button>
 {:else if estado === 'revisando'}
   <button type="button" class={PRIMARIO} tabindex="-1" disabled data-testid="cobro-cc-revisando">Revisando…</button>

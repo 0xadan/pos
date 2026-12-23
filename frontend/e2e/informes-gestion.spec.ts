@@ -10,9 +10,10 @@ test('informes: cuatro pestañas para el Dueño, con ruta propia, y «Esc» vuel
   await page.goto('#/informes')
   await expect(page.getByRole('heading', { name: 'Informes', level: 1 })).toBeVisible()
   await expect(page.getByTestId('nav-gestion-informes')).toHaveAttribute('aria-current', 'page')
-  for (const [id, nombre] of [['ventas', 'Informe de ventas'], ['control', 'Informe de control'], ['rentabilidad', 'Rentabilidad'], ['mermas', 'Mermas y consumo']] as const) {
+  // Lienzo 00f4 (InformesTabs): siete pestañas en una sola fila.
+  for (const [id, ruta, nombre] of [['ventas', 'ventas', 'Informe de ventas'], ['movimientos', 'control', 'Informe de control'], ['ganancia', 'rentabilidad', 'Rentabilidad'], ['mermas', 'mermas', 'Mermas y consumo']] as const) {
     await page.getByTestId(`pestana-informes-${id}`).click()
-    await expect(page).toHaveURL(new RegExp(`#/informes/${id}$`))
+    await expect(page).toHaveURL(new RegExp(`#/informes/${ruta}$`))
     await expect(page.getByRole('region', { name: nombre })).toBeVisible()
   }
   await page.getByRole('heading', { name: 'Informes', level: 1 }).click()

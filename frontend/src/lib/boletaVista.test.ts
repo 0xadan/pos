@@ -129,7 +129,7 @@ describe('textos de la lectura', () => {
     expect(textoRestantes(0)).toBe('Quedan 0 lecturas hoy.')
   })
   it('tildadas', () => {
-    expect(textoTildadas(2, 7)).toBe('2 de 7 tildadas')
+    expect(textoTildadas(2, 7)).toBe('Faltan revisar 5')
   })
 })
 

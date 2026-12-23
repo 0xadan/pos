@@ -105,7 +105,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
 
     // Desactivar: ya no llega por sinónimo.
     await irASinonimos(page)
-    await page.getByTestId(`sinonimo-alternar-${CLORO}`).click()
+    await page.getByTestId(`sinonimo-alternar-${CLORO}`).click({ force: true })
     await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Inactivo')
     await expect(fila).toHaveAttribute('data-activo', 'false')
     await cajaLista(page)
@@ -117,7 +117,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await agregarPalabra(page, CLORO, LAVANDINA)
     await expect(page.getByTestId('sinonimo-error')).toHaveText('✕ Ese sinónimo ya está cargado.')
     await expect(page.getByTestId(`sinonimo-${CLORO}`)).toHaveCount(1)
-    await page.getByTestId(`sinonimo-alternar-${CLORO}`).click()
+    await page.getByTestId(`sinonimo-alternar-${CLORO}`).click({ force: true })
     await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Activo')
     await cajaLista(page)
     const otra = await buscar(page, LAVANDINA)
@@ -234,10 +234,10 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     // T-DIS-19: un solo «Guardar · PIN» por sección, arriba a la derecha (región «Atajos»).
     const guardarCaja = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: 'Guardar · PIN' })
     const bloque = op.getByTestId('flag-busqueda_dias')
-    const dias = bloque.getByLabel('Búsqueda: más vendidos (días)', { exact: true })
+    const dias = bloque.getByLabel('Días para ordenar la búsqueda', { exact: true })
     await expect(dias).toHaveValue('30')
     const casilla = op.getByTestId('flag-busqueda')
-    await expect(casilla).toContainText('Búsqueda tolerante')
+    await expect(casilla).toContainText('Encontrar aunque esté mal escrito')
     await expect(casilla.getByRole('checkbox')).toBeChecked()
     try {
       await dias.fill('0')

@@ -30,7 +30,6 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   BOTON_CERRAR_AVISO,
   BOTON_CREAR_PRODUCTO,
-  BOTON_REIMPRIMIR,
   BOTON_BUSCAR,
   EAN_COCA,
   TXT_CODIGO_INEXISTENTE,
@@ -98,8 +97,8 @@ test('estados: código inexistente en la banda, con tono de error y foco en Cód
   expect(cajaAviso.y + cajaAviso.height).toBeLessThanOrEqual(cajaPanel.y + 1)
   expect(cajaAviso.x + cajaAviso.width).toBeLessThanOrEqual(cajaTicket.x)
   await expect(page.getByTestId('campo-codigo-caja')).toHaveAttribute('data-error', 'true')
-  expect(await page.getByTestId('campo-codigo-caja').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(164, 35, 28)')
-  await expect(codigoCampo(page)).toHaveAttribute('placeholder', EAN_INEXISTENTE)
+  expect(await page.getByTestId('campo-codigo-caja').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(232, 163, 61)')
+  await expect(codigoCampo(page)).toHaveAttribute('placeholder', `No existe el código ${EAN_INEXISTENTE}`)
   await expect(codigoCampo(page)).toHaveValue('')
   await expect(page.getByTestId('banda-avisos')).toHaveCount(1)
   // Un tono de error (RF-31) son 2 notas 'sawtooth' (audio.error()): +2 en el contador, no +1.
@@ -222,10 +221,10 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   const tam = await tarjeta.getByTestId('ultima-venta-vuelto').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   expect(tam).toBeGreaterThanOrEqual(60)
   // Decisión 3 del relevamiento completo: lo recibido en efectivo, no el total ($1.500).
-  await expect(tarjeta.getByTestId('ultima-venta-detalle')).toHaveText(/^Cobrado \$2\.000 en efectivo · \d{2}:\d{2}$/)
-  const reimprimir = tarjeta.getByRole('button', { name: BOTON_REIMPRIMIR })
-  expect((await reimprimir.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await expect(tarjeta.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
+  await expect(tarjeta.getByTestId('ultima-venta-detalle')).toHaveText(/^Cobrado \$\d[\d.]* · recibió \$2\.000 en efectivo · \d{2}:\d{2}$/)
+  // Lienzo 64be: la tarjeta ya no lleva «Imprimir ticket» (se reimprime con Alt+P o desde «Caja y cierres»).
+  await expect(tarjeta.getByRole('button', { name: 'Imprimir ticket' })).toHaveCount(0)
+  await expect(tarjeta.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0)
   // No está en la banda de avisos.
   await expect(banda(page).getByTestId('aviso-ultima-venta')).toHaveCount(0)
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(1)
@@ -252,7 +251,7 @@ test('estados: sin turno, la apertura es usable con mouse y táctil (>= 44 px)',
   await expect(page.getByTestId('resumen-turno')).toHaveCount(0)
   await expect(page.getByTestId('banda-avisos')).toHaveCount(0)
 
-  const abrir = sinTurno.getByRole('button', { name: 'Abrir turno (F)' })
+  const abrir = sinTurno.getByRole('button', { name: 'Abrir turno', exact: true })
   await altoMinimo(page, abrir)
   await abrir.click()
 
@@ -308,7 +307,7 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')).toContainText('Cobrado $2.000 en efectivo') // lo recibido (decisión 3)
+  await expect(page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')).toContainText('recibió $2.000 en efectivo') // lo recibido (decisión 3)
   await expect(estado).toBeVisible()
 
   // Se libera: reconecta sola y el indicador vuelve a callar.
@@ -343,8 +342,6 @@ test('campo: placeholder y botón «Buscar» del lienzo; Buscar abre el desplega
   await panel.getByLabel('Buscar').fill('coca')
   const lista = page.getByTestId('lista-busqueda')
   await expect(lista.getByTestId('resultado-busqueda').first()).toBeVisible()
-  // Pie del lienzo.
-  await expect(lista).toContainText('Tocá uno para agregarlo · Esc vuelve a escanear')
   // Cada fila: nombre y precio, sin referencia ni código de barras.
   const fila = lista.getByTestId('resultado-busqueda').first()
   await expect(fila).toContainText('$')
@@ -361,17 +358,19 @@ test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del
   await prepararCaja(page)
   await page.getByTestId('boton-mas').click()
   const mas = page.getByTestId('menu-mas')
-  await expect(mas.getByTestId('menu-item-descuento')).toContainText('pide PIN')
-  await expect(mas.getByTestId('menu-item-recargo')).not.toContainText('pide PIN')
+  // Lienzo 64be: «Descuento o recargo» y «Seña o envase» van sin texto chico (el PIN se pide al aplicar).
+  await expect(mas.getByTestId('menu-item-ajuste')).toContainText('Descuento o recargo')
+  await expect(mas.getByTestId('menu-item-ajuste')).not.toContainText('pide PIN')
+  await expect(mas.getByTestId('menu-item-sena-envase')).not.toContainText('pide PIN')
   expect(await mas.getByTestId('menu-item-cancelar-ticket').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(164, 35, 28)')
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Caja y cierres' }).click()
   const menu = page.getByTestId('menu-caja-y-cierres')
   const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Etiquetas', 'Informe de ventas', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Cierres anteriores', 'Notas']
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón', 'Consultar ventas', 'Reimprimir el último ticket', 'Cobrar una deuda', 'Consultar precio', 'Etiquetas', 'Informe de ventas', 'Fondo fijo', 'Contar el efectivo', 'Cómo va el turno sin cerrar', 'Cerrar el turno contás y cerrás', 'Cierres anteriores', 'Notas']
   expect(textos).toEqual(esperados)
-  for (const g of ['Dinero de la caja', 'Ventas', 'Turno']) await expect(menu).toContainText(g)
+  for (const g of ['Plata del cajón', 'Ventas', 'Turno']) await expect(menu).toContainText(g)
   await expect(menu).not.toContainText('Otros')
   await page.keyboard.press('Escape')
 })
@@ -387,7 +386,7 @@ test('teclas: Alt pinta el botón amarillo y el panel centrado lista las accione
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()
   expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 226, 122)')
-  for (const t of ['Retiro', 'Ingreso', 'Pago a proveedor', 'Cierre X', 'Cierre Z', 'Declaración', 'Abrir cajón', 'Reimprimir último', 'Consultar precio', 'Cobro de cuenta', 'Consultar ventas', 'Cancelar ticket', 'Recargo', 'Descuento', 'Ver en espera']) {
+  for (const t of ['Retiro', 'Ingreso', 'Pago a proveedor', 'Cómo va el turno', 'Cerrar el turno', 'Contar el efectivo', 'Abrir cajón', 'Imprimir el último ticket', 'Consultar precio', 'Cobrar una deuda', 'Consultar ventas', 'Cancelar ticket', 'Recargo', 'Descuento', 'Ver en espera']) {
     await expect(panel).toContainText(t)
   }
   const p = (await panel.boundingBox())!
@@ -401,7 +400,7 @@ test('teclas: Alt pinta el botón amarillo y el panel centrado lista las accione
 // Lienzo (barra de acciones): sin íconos y sin fila de enlaces bajo la barra; los enlaces de prueba van a Gestión.
 test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas ya no están en Gestión (T-DIS-09)', async ({ page }) => {
   await prepararCaja(page)
-  for (const id of ['boton-asignar-cliente', 'boton-factura', 'boton-espera', 'boton-mas']) {
+  for (const id of ['boton-asignar-cliente', 'boton-espera', 'boton-mas']) { // lienzo 64be: «Factura» salió de la barra
     await expect(page.getByTestId(id).locator('svg')).toHaveCount(0)
   }
   await expect(page.getByRole('link', { name: 'Prueba de memoria' })).toHaveCount(0)

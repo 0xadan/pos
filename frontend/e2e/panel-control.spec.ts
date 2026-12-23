@@ -34,14 +34,14 @@ async function simular(page: Page, responder: (desde: number) => object | 500): 
 async function abrirControl(page: Page): Promise<void> {
   await page.goto('/#/control') // T-DIS-19: redirige a #/informes/control
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-  await page.getByTestId('pestana-control-precios').click() // abre en «Auditoría» (T-PC6-06)
+  await page.getByTestId('pestana-informes-precios').click() // abre en «Auditoría» (T-PC6-06)
 }
 
 test('HU-15: Arroz con 45 días sale en la lista, el total va en la pestaña y «Cambiar precio» abre la ficha', async ({ page }) => {
   await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)
   await abrirControl(page)
-  await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados · 1')
+  await expect(page.getByTestId('pestana-informes-precios')).toContainText('1')
   await expect(page.getByTestId('precios-sobre-tabla')).toHaveText('Más de 30 días sin cambio')
   const filas = page.getByTestId('fila-precio')
   await expect(filas).toHaveCount(1)
@@ -67,11 +67,12 @@ test('«Ver más» trae las que faltan con desde y suma sin repetir', async ({ p
   await abrirEmparejada(page)
   await abrirControl(page)
   await expect(page.getByTestId('fila-precio')).toHaveCount(100)
-  await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados · 120')
+  await expect(page.getByTestId('pestana-informes-precios')).toContainText('120')
   await page.getByTestId('precios-ver-mas').click()
   await expect(page.getByTestId('fila-precio')).toHaveCount(120)
   await expect(page.getByTestId('precios-ver-mas')).toHaveCount(0)
-  expect(pedidos).toEqual(['?desde=0&limite=100', '?desde=100&limite=100'])
+  // (la barra de Informes pide aparte `limite=1` para el número de la pestaña «Precios sin cambiar»)
+  expect(pedidos.filter((p) => p !== '?desde=0&limite=1')).toEqual(['?desde=0&limite=100', '?desde=100&limite=100'])
 })
 
 test('si no carga: aviso con «Reintentar», que vuelve a pedir', async ({ page }) => {
@@ -92,7 +93,7 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
   await abrirControl(page)
   const vacio = page.getByTestId('precios-vacio')
   await expect(vacio).toContainText(/No hay productos con el precio sin tocar hace más de \d+ días?\./)
-  await expect(page.getByTestId('pestana-control-precios')).toHaveText('Precios desactualizados')
+  await expect(page.getByTestId('pestana-informes-precios')).toHaveText('Precios sin cambiar')
 })
 
 // RF-45, HU-15: X se cambia en Precios y stock con PIN y Control muestra el X nuevo (backend real).
@@ -106,7 +107,7 @@ test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días',
   try {
     await page.goto('/#/configuracion/precios-y-stock')
     const op = page.getByRole('region', { name: 'Precios y stock', exact: true })
-    const campo = op.getByLabel('Precio desactualizado (días, de 1 a 365)')
+    const campo = op.getByLabel('Días sin cambiar el precio')
     await campo.fill('0')
     await op.getByRole('button', { name: 'Guardar' }).click()
     await expect(op.getByRole('alert')).toContainText('Tiene que estar entre 1 y 365 días.')

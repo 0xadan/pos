@@ -18,7 +18,7 @@
 //       - Subpaneles digitales manuales (T-PC1-23):
 //           [data-testid="cobro-transferencia"], [data-testid="cobro-qr"], [data-testid="cobro-tarjeta"]:
 //           selector getByLabel('Cuenta de cobro'); en mixto getByLabel('Monto transferencia' / 'Monto QR' / 'Monto tarjeta').
-//           En cobro-efectivo y subpaneles (si faltan medios): botones [data-testid="sumar-medio-{efectivo|transferencia|qr|tarjeta|fiado}"].
+//           En los subpaneles digitales con Mercado Pago o tarjeta (y en el mixto): «Pagar solo una parte» → [data-testid="sumar-medio-*"]; en Efectivo (y QR manual) no hay: el efectivo que no alcanza ofrece [data-testid="resto-con-{transferencia|qr|tarjeta|fiado}"] (lienzo 00f4).
 //           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas'), getByLabel('Recargo (%)'),
 //           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4 (opcional)'),
 //           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
@@ -45,7 +45,6 @@
 //       Con 0 ítems activos, F11 cancela directo sin pedir motivo.
 import { expect, test, type Page } from '@playwright/test'
 import {
-  NOMBRE_SUMAR_MEDIO,
   EAN_COCA,
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
@@ -213,7 +212,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$0')
-  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('Cobrado $5.000 en efectivo') // lo recibido (relevamiento completo, decisión 3)
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('recibió $5.000 en efectivo') // lo recibido (relevamiento completo, decisión 3)
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$50')
 
   const cobro1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
@@ -409,7 +408,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   // 3) Alt+W cobra $10.000 -> saldo baja a $8.000 y RN-22 sube +$10.000.
   await pausaHumana(page)
   await page.keyboard.press('Alt+w')
-  const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+  const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
   await expect(modalCC).toBeVisible()
   await elegirClienteCC(modalCC, juan.id)
   await modalCC.getByLabel(LABEL_PAGA_AHORA).fill('10000')
@@ -435,13 +434,15 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  await modal.getByLabel(LABEL_RECIBIDO).fill('5000')
-  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-  await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
+  // Lienzo 00f4: el efectivo no lleva «Pagar solo una parte»; el efectivo que no alcanza ofrece «resto con…».
+  await modal.getByLabel(LABEL_RECIBIDO).fill('2000')
+  await modal.getByTestId('resto-con-fiado').click()
   // T-DIS-05 tanda 6: se ve el tramo sumado (fiado); con dos tramos, su monto completa el del efectivo.
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
   await modal.getByLabel('Monto fiado').fill('3000')
   await expect(modal.getByLabel('Monto efectivo')).toHaveValue('2000')
+  await modal.getByTestId('medio-efectivo').click()
+  await modal.getByLabel(LABEL_RECIBIDO).fill('5000')
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -467,11 +468,12 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await elegirMedio(page, 'FIADO')
-  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-  await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
-  await modal.getByLabel('Monto efectivo').fill('4000')
+  await elegirMedio(page, 'EFECTIVO')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('4000')
+  await modal.getByTestId('resto-con-fiado').click()
   await expect(modal.getByLabel('Monto fiado')).toHaveValue('1000')
+  await modal.getByTestId('medio-efectivo').click()
+  await expect(modal.getByLabel('Monto efectivo')).toHaveValue('4000')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -480,8 +482,8 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   const mixto2 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
   expect(mixto2?.cuerpo).toMatchObject({
     pagos: [
-      { medio: 'FIADO', monto_centavos: 100_000 },
       { medio: 'EFECTIVO', monto_centavos: 400_000, efectivo_recibido_centavos: 400_000 },
+      { medio: 'FIADO', monto_centavos: 100_000 },
     ],
   })
 
@@ -576,11 +578,12 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await elegirMedio(page, 'FIADO')
-  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-  await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
-  await modal.getByLabel('Monto efectivo').fill('3500')
+  await elegirMedio(page, 'EFECTIVO')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('3500')
+  await modal.getByTestId('resto-con-fiado').click()
   await expect(modal.getByLabel('Monto fiado')).toHaveValue('1500')
+  await modal.getByTestId('medio-efectivo').click()
+  await expect(modal.getByLabel('Monto efectivo')).toHaveValue('3500')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -891,12 +894,13 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await elegirMedio(page, 'EFECTIVO')
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
-    await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
-    await modal.getByTestId('sumar-medio-qr').click()
+    // Lienzo 00f4: el efectivo que no alcanza ofrece «resto con…» (sin «Pagar solo una parte» en Efectivo).
+    await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
+    await modal.getByTestId('resto-con-qr').click()
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()
     // T-DIS-05 tanda 6: se ve un tramo por vez; el monto del QR completa el del efectivo.
-    await subQR.getByLabel('Monto QR').fill('13000')
+    await expect(subQR.getByLabel('Monto QR')).toHaveValue('13000')
     await elegirCuenta(subQR, cuentaBId)
     await modal.getByTestId('medio-efectivo').click()
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
@@ -927,7 +931,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     // CP-39: aparece en el arqueo por cuenta (Cierre X: $13.000 transf + $13.000 QR = $26.000).
     await pausaHumana(page)
     await page.keyboard.press('x')
-    const modalX = page.getByRole('dialog', { name: 'Cierre X' })
+    const modalX = page.getByRole('dialog', { name: 'Cómo va el turno' })
     await expect(modalX).toBeVisible()
     const filaCuenta = modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreCuentaB })
     await expect(filaCuenta).toContainText('$26.000')

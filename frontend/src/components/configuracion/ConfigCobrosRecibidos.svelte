@@ -4,7 +4,8 @@
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
   import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
+  import { CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
+  import BotonGuardar from './BotonGuardar.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -40,15 +41,14 @@
 
 <SeccionConfig titulo="Cobros recibidos" descripcion="Cada cuánto consulta el sistema los cobros recibidos de las cuentas activadas (se aplica al instante).">
   {#snippet accion()}
-    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+    <BotonGuardar onclick={() => void alGuardar()} />
   {/snippet}
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
   <div class="{CLASE_SECCION} shrink-0">
     <div class="max-w-[27.5em]">
       <CampoGestion
-        etiqueta="Intervalo de consulta (segundos, {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
+        etiqueta="Revisar cobros nuevos cada (segundos, de {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
         para="cobros-intervalo"
-        ayuda="Qué cuentas se consultan se elige en Cuentas de cobro."
       >
         <input id="cobros-intervalo" class="campo-gestion" inputmode="numeric" bind:value={intervaloTexto} aria-invalid={error !== '' ? 'true' : undefined} />
       </CampoGestion>

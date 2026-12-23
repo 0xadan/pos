@@ -3,7 +3,6 @@
   // avisos y la tabla por producto o por rubro con su barra y la franja «Otras comisiones» al pie. Solo presentación:
   // la carga vive en ModalRentabilidad.svelte y lib/rentabilidad.ts. Medidas de los dibujos RentabilidadAvisos,
   // RentabilidadRubro, RentabilidadVacia, RentabilidadFecha y RentabilidadError (px ÷ 16), sin style (CSP).
-  import { ANCHOS_BARRA } from '../../lib/barras'
   import {
     filasProductos,
     filasRubros,
@@ -12,6 +11,7 @@
     tarjetasRentabilidad,
     type EstadoRentabilidad,
   } from '../../lib/rentabilidad'
+  import EstadoVacio from '../gestion/EstadoVacio.svelte'
   import AvisosRentabilidad from './AvisosRentabilidad.svelte'
   import CeldaImporte from './CeldaImporte.svelte'
   import PanelErrorRentabilidad from './PanelErrorRentabilidad.svelte'
@@ -38,10 +38,10 @@
   const grilla = $derived(vista === 'producto' ? GRILLA_PRODUCTO : GRILLA_RUBRO)
   const cabecera = $derived(
     vista === 'producto'
-      ? ['Producto', 'Cantidad', 'Vendido', 'Ganancia', 'Comisión', 'Neta']
-      : ['Rubro', 'Vendido', 'Ganancia', 'Comisión', 'Neta'],
+      ? ['Producto', 'Cantidad', 'Vendido', 'Margen', 'Comisión', 'Ganancia']
+      : ['Rubro', 'Vendido', 'Margen', 'Comisión', 'Ganancia'],
   )
-  const FILA = 'relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] pb-[0.5em]'
+  const FILA = 'g-fila relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] py-[0.5em]'
   const CELDA = 'truncate tabular-nums text-right'
 </script>
 
@@ -77,12 +77,7 @@
       {/each}
     </div>
     {#if vacio}
-      <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5556em] text-[1.125em] text-tinta-2" data-testid="rent-vacio">
-        <svg class="size-[1.5556em] text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-          ><path d="M4 7h16M4 12h16M4 17h16" /></svg
-        >
-        {MENSAJE_VACIO_RENTABILIDAD}
-      </div>
+      <EstadoVacio icono="rayas" texto={MENSAJE_VACIO_RENTABILIDAD} ayuda="Probá con otro período." testid="rent-vacio" />
     {:else if informe === null}
       {#if estado.tipo !== 'fecha'}
         <p class="px-[1em] py-[1.5em] text-center text-tinta-2" data-testid="rent-cargando">
@@ -108,9 +103,6 @@
             <span class={CELDA} data-testid="rent-celda-ganancia"><CeldaImporte celda={f.ganancia} /></span>
             <span class={CELDA} data-testid="rent-celda-comision"><CeldaImporte celda={f.comision} /></span>
             <span class="{CELDA} font-bold" data-testid="rent-celda-neta">{f.neta}</span>
-            <i aria-hidden="true" class="absolute right-[0.875em] bottom-[0.1875em] left-[0.875em] h-[0.3125em] rounded-[0.5625em] bg-fondo">
-              <i class="block h-full rounded-[0.5625em] bg-cobrar {ANCHOS_BARRA[f.paso]}" data-testid="rent-barra"></i>
-            </i>
           </div>
         {/each}
       </div>

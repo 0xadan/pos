@@ -4,7 +4,7 @@
 // salen de `importeLinea` y `costoUnitarioDePack` (lib/dinero). Lo que trae la IA es texto (RN-24).
 //
 // El estado se muta en el lugar (vive en un `$state` del store); cada función documenta qué cambia.
-import { armarLinea, type CamposLinea, type LineaBorrador } from './compra'
+import { armarLinea, MENSAJE_VENCE, pagoDeCuerpo, pagoPorDefecto, type CamposLinea, type LineaBorrador, type PagoBorrador } from './compra'
 import type { Lectura, LineaLeida, ProductoLeido, PropuestaLinea } from './boletaApi'
 import { MOTIVOS } from './boletaVista'
 import type { Compra, RevisionCosto } from './comprasApi'
@@ -61,6 +61,8 @@ export interface EstadoBoleta {
   numero: string
   /** Pedido enviado del proveedor al que se vincula la compra (RF-90); null = sin pedido. */
   pedidoId: number | null
+  /** «Ya la pagué» (por defecto) o «Queda a pagar» con su vencimiento (RF-65, RF-43). */
+  pago: PagoBorrador
   aceptarNumeroRepetido: boolean
   aceptarBoletaRepetida: boolean
   lineas: LineaEstado[]
@@ -89,6 +91,7 @@ export function estadoInicial(lectura: Lectura, hoy: string, clave: string): Est
     fecha: hoy,
     numero: '',
     pedidoId: null,
+    pago: pagoPorDefecto(),
     aceptarNumeroRepetido: false,
     aceptarBoletaRepetida: false,
     lineas: lectura.lineas.map((l) => ({
@@ -451,6 +454,8 @@ export function pedidoConfirmarBoleta(
   })
   if (lineas.length === 0) return { ok: false, error: 'Tildá al menos un producto.' }
   if (total > MAX_IMPORTE_CENTAVOS) return { ok: false, error: 'El total es demasiado grande.' }
+  const pago = pagoDeCuerpo(e.pago)
+  if (pago === null) return { ok: false, error: MENSAJE_VENCE }
   const numero = e.numero.trim()
   return {
     ok: true,
@@ -461,6 +466,7 @@ export function pedidoConfirmarBoleta(
       fecha: e.fecha,
       numero_comprobante: numero === '' ? null : numero,
       pedido_id: e.pedidoId,
+      pago,
       aceptar_numero_repetido: aceptaciones.aceptarNumeroRepetido ?? e.aceptarNumeroRepetido,
       aceptar_boleta_repetida: aceptaciones.aceptarBoletaRepetida ?? e.aceptarBoletaRepetida,
       lineas,

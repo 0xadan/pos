@@ -43,6 +43,8 @@ const (
 	CodigoCartelNoPendiente    = "cartel_no_pendiente"
 	// Modelos de cartel del Dueño (T-DIS-14, ADR 0078).
 	CodigoModeloDeBaja = "modelo_de_baja"
+	// CodigoModeloNecesario: un modelo del sistema que no se puede eliminar (ADR 0082).
+	CodigoModeloNecesario = "modelo_necesario"
 )
 
 // NuevoError arma un error de dominio con código y mensaje.

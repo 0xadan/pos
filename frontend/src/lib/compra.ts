@@ -43,6 +43,24 @@ export interface LineaBorrador {
   ivaPropioPb?: number | null
 }
 
+/** Cómo se paga la compra que se está cargando (RF-65, RF-43). `vence` solo cuenta con PENDIENTE. */
+export interface PagoBorrador {
+  estado: 'PAGADA' | 'PENDIENTE'
+  vence: string
+}
+
+export function pagoPorDefecto(): PagoBorrador {
+  return { estado: 'PAGADA', vence: '' }
+}
+
+export const MENSAJE_VENCE = 'Elegí cuándo vence el pago.'
+
+/** `pago` del cuerpo de POST /api/compras y de confirmar la boleta; null si falta la fecha de «Queda a pagar». */
+export function pagoDeCuerpo(p: PagoBorrador): { estado: 'PAGADA' } | { estado: 'PENDIENTE'; vence: string } | null {
+  if (p.estado === 'PAGADA') return { estado: 'PAGADA' }
+  return /^\d{4}-\d{2}-\d{2}$/.test(p.vence) ? { estado: 'PENDIENTE', vence: p.vence } : null
+}
+
 export interface Borrador {
   claveSolicitud: string
   proveedorId: number | null
@@ -53,6 +71,8 @@ export interface Borrador {
   lineas: LineaBorrador[]
   /** Impuestos de la boleta (RF-92): «Ya es el precio final» hasta que se elija otra cosa. */
   impuestos: ImpuestosBoleta
+  /** «Ya la pagué» (por defecto) o «Queda a pagar» con su vencimiento. */
+  pago: PagoBorrador
 }
 
 type Falla = { ok: false; error: string }
@@ -62,7 +82,7 @@ function falla(error: string): Falla {
 }
 
 export function borradorVacio(claveSolicitud: string, fecha: string): Borrador {
-  return { claveSolicitud, proveedorId: null, fecha, numero: '', pedidoId: null, lineas: [], impuestos: impuestosPorDefecto() }
+  return { claveSolicitud, proveedorId: null, fecha, numero: '', pedidoId: null, lineas: [], impuestos: impuestosPorDefecto(), pago: pagoPorDefecto() }
 }
 
 /** Entero de 1 a 9999, o null. */
@@ -144,6 +164,8 @@ export function pedidoCompra(
   if (b.proveedorId === null) return falla('Elegí el proveedor.')
   if (b.fecha === '') return falla('Poné la fecha.')
   if (b.lineas.length === 0) return falla('Agregá al menos un producto.')
+  const pago = pagoDeCuerpo(b.pago)
+  if (pago === null) return falla(MENSAJE_VENCE)
   const numero = b.numero.trim()
   return {
     ok: true,
@@ -153,6 +175,7 @@ export function pedidoCompra(
       fecha: b.fecha,
       numero_comprobante: numero === '' ? null : numero,
       pedido_id: b.pedidoId,
+      pago,
       aceptar_numero_repetido: aceptarNumeroRepetido,
       lineas: b.lineas.map((l) =>
         l.modo === 'PACK'

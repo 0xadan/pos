@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PagoParcialCobro } from '../lib/cobro'
   // Espera de la transferencia (RF-08, RN-03, CP-06, RF-77), dibujada como el cobro del lienzo (T-DIS-05,
   // tanda 5). Solo vista: el cajero elige la candidata con el mouse o con ↑/↓ + Enter; nunca se elige sola.
   import { onMount } from 'svelte'
@@ -23,6 +24,8 @@
   let {
     cobro,
     restoCentavos = 0,
+    totalCentavos = 0,
+    pagados = [],
     cuenta = null,
     enviando,
     error = null,
@@ -33,6 +36,9 @@
     cobro: CobroQR
     /** Lo que falta cobrar después de este tramo (cobro mixto). */
     restoCentavos?: number
+    /** Total del ticket y pagos ya aprobados: la tarjeta del total de la franja verde. */
+    totalCentavos?: number
+    pagados?: readonly PagoParcialCobro[]
     cuenta?: CuentaCobro | null
     enviando: boolean
     error?: string | null
@@ -97,7 +103,12 @@
   testid="esperando-transferencia"
   bind:dialogo
   {enviando}
+  subtitulo="Transferencia con Mercado Pago"
   monto={formatearPantalla(cobro.montoCentavos)}
+  montoCentavos={cobro.montoCentavos}
+  {totalCentavos}
+  {pagados}
+  {restoCentavos}
   idMonto="transf-monto"
   resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
   estadoPie={pieEspera(botones)}

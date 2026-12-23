@@ -16,64 +16,86 @@
     puedeForzar: boolean
     ocupado: boolean
     onGuardarIgual: () => void
-    /** Pestañas de la ficha: reemplazan el rótulo «Simulador». */
-    cabecera?: Snippet
+    /** «Cómo le fue» (oferta activa o terminada): va debajo, separado por una línea. */
+    pie?: Snippet
+    /** «Tu margen mínimo» al pie (lienzo 00f4): el campo de la ficha, en %. */
+    margenMinimo?: string
+    errorMargen?: string | null
+    margenCongelado?: boolean
   }
-  let { evaluacion, tipo, mensajeBajoPiso, puedeForzar, ocupado, onGuardarIgual, cabecera }: Props = $props()
+  let { evaluacion, tipo, mensajeBajoPiso, puedeForzar, ocupado, onGuardarIgual, pie, margenMinimo = $bindable(''), errorMargen = null, margenCongelado = false }: Props = $props()
 
-  const IDS = ['sim-precio-normal', 'sim-con-oferta', 'sim-costo', 'sim-margen-sin-oferta', 'sim-margen-minimo', 'sim-seguro']
   const bajoPiso = $derived(evaluacion !== null && !evaluacion.cumplePiso)
   const sim = $derived(evaluacion === null ? null : filasSimulador(evaluacion, tipo))
-  const filasVacias = $derived(['Precio normal', 'Con la oferta', 'Costo real', 'Margen sin oferta', 'Margen mínimo', tipo === 'CRUZADA' ? 'Descuento máximo seguro' : 'Precio mínimo seguro'])
-  const filas = $derived(sim === null ? filasVacias.map((rotulo) => ({ rotulo, valor: '—' })) : sim.filas)
+  const valor = (i: number): string => sim?.filas[i]?.valor ?? '—'
+  /** Lo más bajo (o el descuento más grande) que aguanta: lo que dice el simulador, sin pedir nada nuevo. */
+  const seguro = $derived(valor(5))
+  const minimoTexto = $derived(margenMinimo.trim() !== '' ? `${margenMinimo.trim()} %` : 'tu margen')
+  const masVentas = $derived(evaluacion?.ventasExtraCada100 ?? null)
+  /** La oferta no baja el precio: lo que se gana es igual a lo que se ganaba sin ella. */
+  const sinBaja = $derived(evaluacion !== null && (evaluacion.precioOfertaCentavos >= evaluacion.precioNormalCentavos || evaluacion.margenCentavos === evaluacion.margenSinOfertaCentavos))
+  /** «por unidad» solo donde la oferta es de una unidad (un combo es «por combo»; en los demás tipos no se aclara). */
+  const porUnidad = $derived(tipo === 'PRECIO' ? 'por unidad' : tipo === 'COMBO' ? 'por combo' : '')
 </script>
 
-<aside class="flex min-h-0 flex-col gap-[0.875em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie p-[1.25em] leading-[normal]" data-testid="simulador" aria-label="Simulador">
-  {#if cabecera}
-    {@render cabecera()}
-  {:else}
-    <div class="etiqueta-campo !mb-0">Simulador</div>
-  {/if}
+<aside class="flex flex-col gap-[0.5em] rounded-[0.75em] border border-borde bg-suave p-[0.75em] leading-[normal]" data-testid="simulador" aria-label="¿Conviene?">
+  <div class="etiqueta-campo !mb-0 uppercase">¿Conviene?</div>
 
   {#if mensajeBajoPiso !== null}
-    <div class="flex flex-col gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo p-[1em] text-error-texto" data-testid="sim-bajo-piso" role="alert">
-      <b class="text-[0.9375em] font-bold">{mensajeBajoPiso}</b>
+    <div class="flex flex-col gap-[0.625em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo p-[0.75em] text-[0.9375em] leading-[1.3333] text-aviso-texto" data-testid="sim-bajo-piso" role="alert">
+      <span>{mensajeBajoPiso}</span>
       {#if puedeForzar}
-        <button
-          type="button"
-          class="boton-fila w-full border-current font-bold text-error-texto"
-          disabled={ocupado}
-          data-testid="sim-guardar-igual"
-          onclick={onGuardarIgual}>Guardar igual · PIN</button
-        >
+        <button type="button" class="boton-fila w-full gap-[0.375em] border-current font-bold text-aviso-texto" disabled={ocupado} data-testid="sim-guardar-igual" aria-label="Guardar igual · PIN" onclick={onGuardarIgual}>
+          <svg class="size-[1.125em]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" /></svg>Guardar igual
+        </button>
       {/if}
     </div>
   {/if}
 
-  <div class="flex flex-col gap-[0.25em] rounded-[0.75em] px-[1.125em] py-[0.875em] {bajoPiso ? 'bg-aviso-fondo text-aviso-texto' : 'bg-suave'}" data-testid="sim-margen" data-bajo-piso={bajoPiso ? 'true' : 'false'}>
-    <div class="flex justify-between gap-[0.5em] text-[0.875em]">
-      <span class="opacity-85">Margen con la oferta</span>
-      {#if bajoPiso}<b data-testid="sim-alerta">! Bajo el piso</b>{/if}
+  {#if evaluacion === null}
+    <p class="m-0 text-[0.9375em] leading-[1.35] text-tinta-2" data-testid="sim-vacio">Agregá un producto y un precio para ver cuánto ganás.</p>
+  {:else}
+    <div class="flex flex-col gap-[0.125em]">
+      {#if sinBaja}
+        <p class="m-0 px-[0.5em] py-[0.25em] font-semibold" data-testid="sim-sin-baja">Esta oferta no baja el precio.</p>
+      {:else}
+        <div class="flex flex-wrap items-baseline gap-x-[0.375em] rounded-[0.5em] px-[0.5em] py-[0.25em] {bajoPiso ? 'bg-aviso-fondo text-aviso-texto' : 'text-tinta'}" data-testid="sim-margen" data-bajo-piso={bajoPiso ? 'true' : 'false'}>
+          <span class="text-[0.9375em] font-semibold">Ganás</span>
+          <b class="text-[1.25em] tabular-nums">{formatearPantalla(evaluacion.margenCentavos)}</b>
+          {#if porUnidad}<span class="text-[0.9375em] font-semibold">{porUnidad}</span>{/if}
+          <span class="font-bold tabular-nums" data-testid="sim-margen-pct">({textoMargenPb(evaluacion.margenPb)})</span>
+        </div>
+      {/if}
+      {#if bajoPiso}
+        <p class="m-0 px-[0.5em] text-[0.875em] font-bold text-aviso-texto" data-testid="sim-alerta" role="status"><span aria-hidden="true">⚠ </span>Menos que tu mínimo de {minimoTexto}</p>
+      {/if}
+      {#if !sinBaja}
+        <p class="m-0 px-[0.5em] py-[0.125em] text-[0.9375em] text-tinta-2">Sin oferta ganabas <b class="text-tinta tabular-nums" data-testid="sim-margen-sin-oferta">{valor(3)}</b></p>
+      {/if}
     </div>
-    <div class="flex items-baseline justify-between gap-[0.5em]">
-      <span class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums">{evaluacion === null ? '—' : formatearPantalla(evaluacion.margenCentavos)}</span>
-      <span class="text-[1.125em] font-bold tabular-nums" data-testid="sim-margen-pct">{evaluacion === null ? '—' : textoMargenPb(evaluacion.margenPb)}</span>
-    </div>
-  </div>
 
-  <div class="flex flex-col">
-    {#each filas as f, i (i)}
-      <div class="flex items-center justify-between border-b border-superficie-2 py-[0.6em] text-[0.9375em]">
-        <span class="text-tinta-2">{f.rotulo}</span>
-        <b class="tabular-nums" data-testid={IDS[i]} data-estimado={i === 2 ? (evaluacion?.costoEstimado ? 'true' : 'false') : undefined}>{f.valor}</b>
-      </div>
-    {/each}
-  </div>
-
-  {#if sim?.pie}
-    <div class="rounded-[0.75em] bg-suave p-[0.875em] text-[0.875em]" data-testid="sim-ventas-extra">
-      <div class="text-tinta-2">Para ganar lo mismo</div>
-      <b class="text-[1.0714em]">{sim.pie.replace('Para ganar lo mismo: ', '')}</b>
+    <div class="border-t border-borde pt-[0.5em] text-[0.875em] leading-[1.4] text-tinta-2">
+      <span>Normal <b class="text-tinta tabular-nums" data-testid="sim-precio-normal">{valor(0)}</b> · {evaluacion.costoEstimado ? 'Costo estimado' : 'Costo'} <b class="text-tinta tabular-nums" data-testid="sim-costo" data-estimado={evaluacion.costoEstimado ? 'true' : 'false'}>{valor(2)}</b></span>
+      {#if seguro !== '—' && bajoPiso}
+        <p class="m-0 mt-[0.25em]" data-testid="sim-seguro-linea">{tipo === 'CRUZADA' ? 'No des más de' : 'No bajes de'} <b class="text-tinta tabular-nums" data-testid="sim-seguro">{seguro}</b> {tipo === 'CRUZADA' ? 'de descuento' : ''} para ganar tu {minimoTexto}</p>
+      {/if}
     </div>
+
+    {#if masVentas !== null && masVentas > 0}
+      <p class="m-0 text-[0.875em] leading-[1.3571] text-tinta-2" data-testid="sim-ventas-extra">Para ganar lo mismo que sin oferta, tenés que vender <b class="text-tinta">{masVentas} % más</b>.</p>
+    {/if}
+  {/if}
+
+  <label class="flex items-center justify-between gap-[0.5em] text-[0.875em] text-tinta-2" for="oferta-margen-minimo">
+    Tu margen mínimo
+    <span class="campo-gestion buscador-gestion flex !h-[2.75em] !w-[5.5em] flex-none items-center !px-[0.5em] {margenCongelado ? 'bg-superficie-2 text-tinta-3' : ''}">
+      <input id="oferta-margen-minimo" data-testid="oferta-margen-minimo" class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 text-right outline-none" type="text" inputmode="decimal" autocomplete="off" bind:value={margenMinimo} disabled={margenCongelado} aria-invalid={errorMargen ? 'true' : undefined} />
+      <span aria-hidden="true" class="num pl-[0.25em]">%</span>
+    </span>
+  </label>
+  {#if errorMargen}<p class="m-0 text-[0.875em] font-semibold text-error" data-testid="oferta-margen-minimo-error">{errorMargen}</p>{/if}
+
+  {#if pie}
+    <div class="border-t border-borde pt-[0.75em]">{@render pie()}</div>
   {/if}
 </aside>

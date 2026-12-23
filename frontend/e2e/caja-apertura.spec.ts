@@ -75,7 +75,7 @@ function campoFondo(page: Page) {
   return modal(page).getByLabel(LABEL_FONDO_FIJO)
 }
 
-/** «Abrir turno con $20.000» (o «Abrir turno» sin importe). */
+/** «Abrir turno» (lienzo 00f4: sin el importe). */
 function botonConfirmar(page: Page) {
   return modal(page).getByTestId('fondo-confirmar')
 }
@@ -108,7 +108,7 @@ test('caja: sin turno ofrece F', async ({ page }) => {
   await abrirEmparejada(page)
   await expect(tituloCaja(page)).toBeVisible()
   await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   await expect(resumen(page)).toHaveCount(0)
   await expect(modal(page)).toHaveCount(0) // C5: no se abre solo
 
@@ -154,7 +154,7 @@ test('caja: Esc cancela', async ({ page }) => {
   await expect(modal(page)).toHaveCount(0)
 
   // Botón táctil; al reabrir, el campo vuelve vacío.
-  await page.getByRole('button', { name: 'Abrir turno (F)' }).click()
+  await page.getByRole('button', { name: 'Abrir turno', exact: true }).click()
   await expect(modal(page)).toBeVisible()
   await expect(campoFondo(page)).toHaveValue('')
   await page.keyboard.press('Escape')
@@ -177,7 +177,7 @@ test('caja: importe ilegible', async ({ page }) => {
   await expect(modal(page)).toBeVisible()
   await campoFondo(page).fill('20.000')
   await expect(campoFondo(page)).toHaveValue('$20.000')
-  await expect(botonConfirmar(page)).toHaveText('Abrir turno con $20.000')
+  await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await campoFondo(page).fill('')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await page.keyboard.press('Enter')
@@ -305,7 +305,7 @@ test('caja: abre con $20.000', async ({ page }) => {
   await expect(campoFondo(page)).toBeFocused()
   await teclearHumano(campoFondo(page), '20000')
   await expect(campoFondo(page)).toHaveValue('$20.000')
-  await expect(botonConfirmar(page)).toHaveText('Abrir turno con $20.000')
+  await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-checked', 'true')
 
   const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
@@ -319,7 +319,7 @@ test('caja: abre con $20.000', async ({ page }) => {
   await expect(resumen(page)).toContainText('Dueño')
   await expect(resumen(page)).toContainText('Caja PC')
   await expect(page.getByText(TXT_SIN_TURNO)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toHaveCount(0)
   expect(aperturas.n).toBe(1)
 
   const t = (await turnoDelBackend(page)).turno

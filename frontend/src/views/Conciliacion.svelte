@@ -56,6 +56,8 @@
   let todos = $state<Conciliacion | null>(null)
   let error = $state<{ tipo: 'mes'; mensaje: string } | { tipo: 'carga' } | null>(null)
   let errorPaquete = $state(false)
+  // Al cambiar de mes o de CUIT se ven las cifras anteriores atenuadas y un «Cargando…» hasta que llega lo nuevo.
+  let cargando = $state(false)
   let pestana = $state<Pestana>('revisar')
   let reintento = $state(0)
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
@@ -79,6 +81,7 @@
   async function cargar(mes: string, cuit: string): Promise<void> {
     const token = vigencia.nueva()
     errorPaquete = false
+    cargando = true
     try {
       const faltanTodos = untrack(() => todos?.mes !== mes)
       const [filtrada, completa] = await Promise.all([
@@ -98,6 +101,8 @@
       if (!vigencia.esVigente(token)) return
       datos = null
       error = e instanceof ErrorApi && e.estado === 400 ? { tipo: 'mes', mensaje: e.message } : { tipo: 'carga' }
+    } finally {
+      if (vigencia.esVigente(token)) cargando = false
     }
   }
 
@@ -106,7 +111,7 @@
   const opcionesDeMes = $derived(opcionesMes(ahora, mesValido(mesRuta) ? mesRuta : undefined))
   const opcionesCuit = $derived([
     { id: 'todos', texto: 'Todos' },
-    ...(todos?.cuits ?? []).map((c) => ({ id: c.cuit, texto: cuitConGuiones(c.cuit) })),
+    ...(todos?.cuits ?? []).map((c) => ({ id: c.cuit, texto: c.razonSocial || cuitConGuiones(c.cuit) })),
   ])
   const plegar = $derived(datos ? plegarTarjetas(datos.cuits.length, cuitElegido) : false)
 
@@ -117,7 +122,7 @@
   const pestanas = $derived([
     { id: 'revisar' as const, nombre: rotuloPestana('Para revisar', datos?.inconsistencias.length ?? 0) },
     { id: 'otro-mes' as const, nombre: rotuloPestana('Facturado en otro mes', datos?.facturadoEnOtroMes.length ?? 0) },
-    { id: 'nc' as const, nombre: rotuloPestana('Notas de Crédito', datos?.notasCredito.length ?? 0) },
+    { id: 'nc' as const, nombre: rotuloPestana('Facturas anuladas', datos?.notasCredito.length ?? 0) },
     { id: 'devoluciones' as const, nombre: rotuloPestana('Devoluciones', datos?.devoluciones.length ?? 0) },
     { id: 'cuentas' as const, nombre: 'Última consulta' },
   ])
@@ -188,22 +193,25 @@
       opciones={opcionesCuit}
       elegido={cuitElegido ?? 'todos'}
       onElegir={elegirCuit}
-      etiqueta="CUIT"
+      etiqueta="Quién factura"
       testid="conciliacion-cuits"
     />
+  {/if}
+  {#if cargando}
+    <span class="text-tinta-2" role="status" data-testid="conciliacion-cargando">Cargando…</span>
   {/if}
 </div>
 
 {#if error?.tipo === 'carga'}
   <div role="alert" class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-superficie-2 text-center leading-[normal]" data-testid="conciliacion-error">
-    <span aria-hidden="true" class="flex size-[64px] items-center justify-center rounded-full bg-error text-[30px] font-black text-white">✕</span>
+    <span aria-hidden="true" class="flex size-[4em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white">✕</span>
     <div class="mt-[0.1667em] text-[1.5em] font-bold">{TEXTO_ERROR_CARGA}</div>
     <button type="button" class="boton-gestion mt-[0.75em]" data-testid="conciliacion-reintentar" onclick={() => reintento++}>Reintentar</button>
   </div>
 {:else if error?.tipo === 'mes'}
   <div class="min-h-0 flex-1 rounded-[0.75em] border border-borde bg-superficie" data-testid="conciliacion-vacia-mes"></div>
 {:else if datos}
-  <div class={`flex shrink-0 flex-col ${plegar ? 'gap-[0.5em]' : 'gap-[0.625em]'}`}>
+  <div class={`flex shrink-0 flex-col ${plegar ? 'gap-[0.5em]' : 'gap-[0.625em]'} ${cargando ? 'opacity-50' : ''}`} aria-busy={cargando}>
     {#each datos.cuits as c (c.cuit)}
       <TarjetaCuit totales={c} mes={datos.mes} paraRevisar={paraRevisar(c.cuit)} plegada={plegar} />
     {/each}
@@ -215,7 +223,8 @@
     {/if}
   </div>
 
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.75em]">
+  <!-- Con varios CUIT las tarjetas ocupan el alto: la tabla no se achica a la cabecera (la pantalla desplaza). -->
+  <div class="flex min-h-[16em] flex-1 flex-col gap-[0.75em] {cargando ? 'opacity-50' : ''}" aria-busy={cargando}>
     <PestanasConciliacion opciones={pestanas} elegido={pestana} onElegir={(id) => (pestana = id)} etiqueta="Conciliación" testid="pestana" />
     {#if pestana === 'revisar'}
       <TablaRevisar filas={datos.inconsistencias} conCuit={cuitElegido !== null} alIr={ir} />

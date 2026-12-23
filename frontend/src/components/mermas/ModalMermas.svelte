@@ -10,6 +10,8 @@
   import { crearClienteMermas } from '../../lib/mermasApi'
   import { crearCargaMermas, MENSAJE_BAJA_REGISTRADA, MS_BAJA_REGISTRADA, VISTAS_MERMAS, type EstadoMermas, type VistaMermas } from '../../lib/mermasVista'
   import { rangoMes } from '../../lib/periodo'
+  import { MENSAJE_RANGO_INVERTIDO } from '../../lib/rangoFechas'
+  import { periodoInformes } from '../../stores/periodoInformes.svelte'
   import { api } from '../../stores/sesion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
@@ -38,8 +40,9 @@
   const hoy = hoyLocal()
 
   const inicial = rangoMes('mes', hoy)
-  let desde = $state(inicial.desde)
-  let hasta = $state(inicial.hasta)
+  // Si en otra pestaña de Informes ya se eligió un período, sigue ese.
+  let desde = $state(periodoInformes.periodo?.desde ?? inicial.desde)
+  let hasta = $state(periodoInformes.periodo?.hasta ?? inicial.hasta)
   let vista = $state<VistaMermas>('bajas')
   let estado = $state<EstadoMermas>({ tipo: 'cargando' })
   let hecha = $state(false)
@@ -49,6 +52,7 @@
   const carga = crearCargaMermas({ pedir: (p) => cliente.listar(p), alCambiar: (e) => (estado = e) })
 
   function cargar(): void {
+    periodoInformes.guardar(desde, hasta)
     void carga.cargar({ desde, hasta })
   }
 
@@ -108,6 +112,13 @@
   const Marco = $derived(enPagina ? MarcoPagina : MarcoModal)
 </script>
 
+{#snippet acciones(clase: string)}
+  {#if hecha}<span role="status"><Insignia tono="exito" texto={MENSAJE_BAJA_REGISTRADA} testid="mermas-baja-hecha" /></span>{/if}
+  {#if !enPagina}<span class="flex-1"></span>{/if}
+  <button type="button" tabindex="-1" class={clase} data-testid="mermas-dar-de-baja" bind:this={botonBaja} onmousedown={(ev) => ev.preventDefault()} onclick={onDarDeBaja}>+ Dar de baja</button>
+{/snippet}
+{#snippet pieModal()}{@render acciones('boton-primario')}{/snippet}
+
 <Marco
   titulo="Mermas y consumo"
   idTitulo="titulo-mermas"
@@ -117,23 +128,15 @@
   {onCerrar}
   onkeydown={alTeclear}
   alinearPie="libre"
+  pie={enPagina ? undefined : pieModal}
   claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
-  <Segmentado opciones={VISTAS_MERMAS} elegido={vista} onElegir={(v) => (vista = v)} etiqueta="Vistas de mermas y consumo" testid="mermas-vista-tab" />
-  <PildorasPeriodo id="mermas" variante="meses" bind:desde bind:hasta {hoy} onCambio={cargar} />
+  <!-- En la página de Informes: vista, período y «+ Dar de baja» en una sola barra, sin pie (auditoría de densidad). -->
+  <div class={enPagina ? 'flex shrink-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em]' : 'contents'}>
+    <Segmentado angosto opciones={VISTAS_MERMAS} elegido={vista} onElegir={(v) => (vista = v)} etiqueta="Vistas de mermas y consumo" testid="mermas-vista-tab" />
+    <PildorasPeriodo id="mermas" variante="meses" bind:desde bind:hasta {hoy} error={estado.tipo === 'invertido' ? MENSAJE_RANGO_INVERTIDO : ''} onCambio={cargar} />
+    {#if enPagina}<span class="ml-auto flex shrink-0 items-center gap-[0.75em]">{@render acciones('boton-gestion-primario')}</span>{/if}
+  </div>
   <CuerpoMermas {estado} {vista} destacadoId={marcaDe} onReintentar={() => void carga.reintentar()} />
 
-  {#snippet pie()}
-    {#if hecha}<span role="status"><Insignia tono="exito" texto={MENSAJE_BAJA_REGISTRADA} testid="mermas-baja-hecha" /></span>{/if}
-    <span class="flex-1"></span>
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario"
-      data-testid="mermas-dar-de-baja"
-      bind:this={botonBaja}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={onDarDeBaja}>+ Dar de baja</button
-    >
-  {/snippet}
 </Marco>

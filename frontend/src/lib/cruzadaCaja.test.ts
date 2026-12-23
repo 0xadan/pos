@@ -33,6 +33,7 @@ const AVISO: AvisoCruzada = {
   ofertaId: 21,
   titulo: 'Hamburguesa + pan: 100 g de cheddar con $300 menos',
   texto: 'Con 4 hamburguesas y pan, 100 g de cheddar con $300 menos.',
+  motivo: null,
   descuentoCentavos: 30_000,
   yaMostrado: false,
   complemento: { productoId: 33, nombre: 'Cheddar', tipo: 'PESABLE', plu: 101, cantidadMilesimas: 100 },

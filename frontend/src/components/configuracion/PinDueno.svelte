@@ -31,6 +31,11 @@
       campoMalo = actual === '' ? 'actual' : 'nuevo'
       return
     }
+    if (!/^\d{4,8}$/.test(nuevo)) {
+      error = 'El PIN nuevo tiene que tener de 4 a 8 números.'
+      campoMalo = 'nuevo'
+      return
+    }
     if (nuevo !== repetido) {
       error = 'Los PIN nuevos no coinciden.'
       campoMalo = 'repetido'
@@ -42,6 +47,8 @@
       actual = nuevo = repetido = ''
       estado = 'PIN cambiado.'
     } catch (e) {
+      // Ningún PIN queda escrito en pantalla después de un error.
+      actual = nuevo = repetido = ''
       errorServidor = mensajeDe(e)
     } finally {
       enviando = false

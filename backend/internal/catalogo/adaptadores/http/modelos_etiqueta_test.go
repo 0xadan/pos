@@ -128,8 +128,8 @@ func TestHTTP_Modelos_FlujoCP76(t *testing.T) {
 	if num(t, v, "alto_px") != 200 || v["para_pesables"] != false || v["tiene_codigo_barras"] != true || v["avisos"] == nil {
 		t.Errorf("validar = %v; quiero alto 200, no pesables, con código de barras y avisos []", v)
 	}
-	if got := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(got) != 1 {
-		t.Errorf("tras validar hay %d modelos; quiero solo la clásica", len(got))
+	if got := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(got) != 5 {
+		t.Errorf("tras validar hay %d modelos; quiero la clásica y los cuatro del sistema", len(got))
 	}
 
 	r := a.pedir("POST", rutaModelos, map[string]any{"nombre": "Góndola grande", "svg": svg}).quiere(t, 201).objeto(t)
@@ -144,8 +144,8 @@ func TestHTTP_Modelos_FlujoCP76(t *testing.T) {
 	mid := id(t, m)
 
 	l := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any)
-	if len(l) != 2 {
-		t.Fatalf("modelos = %v; quiero 2", l)
+	if len(l) != 6 {
+		t.Fatalf("modelos = %v; quiero 6", l)
 	}
 	cl := l[0].(map[string]any)
 	if cl["clasica"] != true || cl["alto_px"] != nil || cl["predeterminado"] != true || cl["para_pesables"] != true || cl["tiene_codigo_barras"] != true {
@@ -224,8 +224,8 @@ func TestHTTP_Modelos_FlujoCP76(t *testing.T) {
 	a.pedir("POST", fmt.Sprintf("%s/%d/baja", rutaModelos, mid), nil).quiere(t, 200) // idempotente
 	a.pedir("POST", fmt.Sprintf("%s/%d/predeterminado", rutaModelos, mid), nil).quiereError(t, http.StatusConflict, "modelo_de_baja")
 	l2 := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any)
-	if len(l2) != 1 || l2[0].(map[string]any)["predeterminado"] != true {
-		t.Errorf("tras la baja = %v; quiero solo la clásica, predeterminada", l2)
+	if len(l2) != 5 || l2[0].(map[string]any)["predeterminado"] != true {
+		t.Errorf("tras la baja = %v; quiero la clásica, predeterminada, y las del sistema", l2)
 	}
 }
 
@@ -264,7 +264,7 @@ func TestHTTP_Modelos_ErroresDelSVG(t *testing.T) {
 	// Un cuerpo de más de 300 KiB se corta con 413.
 	a.pedir("POST", rutaModelos+"/validar", map[string]any{"svg": strings.Repeat("x", 301*1024)}).quiereError(t, http.StatusRequestEntityTooLarge, "modelo_muy_grande")
 	a.pedir("POST", rutaModelos, "{").quiereError(t, http.StatusBadRequest, "datos_invalidos")
-	if l := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(l) != 1 {
+	if l := a.pedir("GET", rutaModelos, nil).quiere(t, 200).objeto(t)["modelos"].([]any); len(l) != 5 {
 		t.Errorf("los rechazos guardaron modelos: %d", len(l))
 	}
 }

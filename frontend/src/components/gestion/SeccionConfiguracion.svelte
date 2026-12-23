@@ -17,7 +17,7 @@
 </script>
 
 <section aria-labelledby={idTitulo} data-testid={testid} class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] leading-[normal]">
-  <div class="relative flex min-h-[3em] shrink-0 items-center justify-between gap-[0.75em]">
+  <div class="g-cabecera relative flex min-h-[3em] shrink-0 items-center justify-between gap-[0.75em]">
     <div class="flex min-w-0 items-center gap-[0.5em]"><h2 id={idTitulo} class="m-0 text-[1.25em] font-bold">{titulo}</h2>{#if descripcion}<BotonAyuda texto={descripcion} id="seccion" />{/if}</div>
     {#if accion}<div class="flex shrink-0 items-center gap-[0.75em]">{@render accion()}</div>{/if}
   </div>

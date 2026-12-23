@@ -41,7 +41,7 @@ describe('Balanza (Configuración, ADR 0025)', () => {
   it('es una sección «Balanza» con el campo «Archivo de PLU de la balanza»', () => {
     const h = html('/mnt/balanza/plu.csv')
     expect(h).toContain('aria-label="Balanza"')
-    expect(h).toMatch(/Archivo de PLU de la balanza/)
+    expect(h).toMatch(/Archivo de productos de la balanza/)
     const campo = h.match(/<input[^>]*data-testid="balanza-archivo-plu"[^>]*>/)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="/mnt/balanza/plu.csv"')
@@ -56,7 +56,7 @@ describe('Balanza (Configuración, ADR 0025)', () => {
 
   it('muestra el formato de PLU y las etiquetas EAN solo como lectura', () => {
     const h = html('')
-    expect(texto(h, 'balanza-formato-plu')).toContain('generico-1')
+    expect(texto(h, 'balanza-formato-plu')).toContain('Genérica')
     const ean = texto(h, 'balanza-ean')
     expect(ean).toContain('20')
     expect(ean).toContain('importe')
@@ -67,7 +67,7 @@ describe('Balanza (Configuración, ADR 0025)', () => {
     expect(texto(html('', { ...EAN, valor: 'peso', decimales: 3 }), 'balanza-ean')).toContain('peso')
   })
 
-  it('tiene un botón «Guardar · PIN» visible (T-DIS-06, boceto ConfigBalanza)', () => {
-    expect(html('')).toMatch(/<button[^>]*data-testid="balanza-guardar"[^>]*>\s*Guardar · PIN\s*<\/button>/)
+  it('tiene un botón «Guardar · PIN» con candado (lienzo 00f4)', () => {
+    expect(html('')).toMatch(/<button[^>]*aria-label="Guardar · PIN"[^>]*>/)
   })
 })

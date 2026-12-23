@@ -58,13 +58,13 @@ describe('presentarComprobante (una frase por estado, con símbolo)', () => {
     expect(presentarComprobante(cbte({ intentos: 0, reintentable: true }), ahora)).toMatchObject({
       estado: 'info',
       simbolo: '…',
-      frase: 'En trámite. Espera la respuesta de ARCA.',
+      frase: 'Mandada. Esperando que ARCA la apruebe.',
     })
   })
   it('rechazado: «✕» con el texto de ARCA', () => {
     const p = presentarComprobante(cbte({ motivo: 'RECHAZADO', rechazo: [{ codigo: '10015', mensaje: 'El DNI no es válido.' }] }), ahora)
-    expect(p).toMatchObject({ estado: 'error', simbolo: '✕', frase: 'ARCA la rechazó: El DNI no es válido.' })
-    expect(presentarComprobante(cbte({ motivo: 'RECHAZADO' }), ahora).frase).toBe('ARCA la rechazó.')
+    expect(p).toMatchObject({ estado: 'error', simbolo: '✕', frase: 'ARCA la rechazó: El DNI no es válido. Corregilo y volvé a mandarla.' })
+    expect(presentarComprobante(cbte({ motivo: 'RECHAZADO' }), ahora).frase).toBe('ARCA la rechazó. Corregilo y volvé a mandarla.')
   })
   it('serie trabada y vencido: «✕» (ADR 0045)', () => {
     expect(presentarComprobante(cbte({ motivo: 'SERIE_TRABADA' }), ahora)).toMatchObject({ estado: 'error', simbolo: '✕' })
@@ -72,7 +72,7 @@ describe('presentarComprobante (una frase por estado, con símbolo)', () => {
   })
   it('más de 24 h: «!»; dice que se prueba sola solo si es reintentable', () => {
     expect(presentarComprobante(cbte({ motivo: 'MAS_DE_24H' }), ahora).frase).toBe('Sin CAE hace más de 24 horas.')
-    expect(presentarComprobante(cbte({ motivo: 'MAS_DE_24H', reintentable: true }), ahora).frase).toContain('Se vuelve a probar sola')
+    expect(presentarComprobante(cbte({ motivo: 'MAS_DE_24H', reintentable: true }), ahora).frase).toContain('Se vuelve a intentar sola')
   })
 })
 
@@ -91,16 +91,17 @@ describe('datos, detalle y botones', () => {
       'CUIT 20300000011 · Punto de venta 3 · Intentos: 2 · Cliente: CUIT 20*****11',
     )
   })
-  it('Ver detalle solo con texto de ARCA, fecha límite o Descartar (no en la nota de crédito)', () => {
-    expect(tieneDetalle(cbte())).toBe(false)
-    expect(tieneDetalle(cbte({ rechazo: [{ codigo: '1', mensaje: 'x' }] }))).toBe(true)
-    expect(tieneDetalle(cbte({ limiteFecha: '2026-12-19' }))).toBe(true)
-    expect(tieneDetalle(cbte({ acciones: ['descartar'] }))).toBe(true)
-    expect(tieneDetalle(cbte({ acciones: ['descartar'], tipoCbte: 13 }))).toBe(false)
+  it('Ver detalle siempre: ahí van el número, el CUIT, el punto de venta, los intentos y el cliente (lienzo 00f4)', () => {
+    expect(tieneDetalle(cbte())).toBe(true)
+    expect(tieneDetalle(cbte({ acciones: ['descartar'], tipoCbte: 13 }))).toBe(true)
+  })
+  it('rechazado con fecha límite: «Tenés hasta el 24/12.»', () => {
+    const p = presentarComprobante(cbte({ motivo: 'RECHAZADO', limiteFecha: '2026-12-24', rechazo: [{ codigo: '1', mensaje: 'El DNI no es válido.' }] }), ahora)
+    expect(p.frase).toBe('ARCA la rechazó: El DNI no es válido. Corregilo y volvé a mandarla. Tenés hasta el 24/12.')
   })
   it('reenviar: se corrige el cliente salvo en la nota de crédito', () => {
-    expect(textoReenviar(cbte())).toBe('Corregir y reenviar · PIN')
-    expect(textoReenviar(cbte({ tipoCbte: 13 }))).toBe('Reenviar · PIN')
+    expect(textoReenviar(cbte())).toBe('Corregir y reenviar')
+    expect(textoReenviar(cbte({ tipoCbte: 13 }))).toBe('Reenviar')
   })
   it('Reintentar ahora solo si el backend dice reintentable', () => {
     expect(puedeReintentar(cbte())).toBe(false)

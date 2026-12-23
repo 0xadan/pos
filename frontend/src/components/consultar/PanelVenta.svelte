@@ -88,7 +88,7 @@
   }
 </script>
 
-<div class="flex w-[21.25em] shrink-0 flex-col gap-[0.625em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="panel-venta">
+<div class="flex w-[28.125em] shrink-0 flex-col gap-[0.625em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="panel-venta">
   {#if cargando}
     <p class="py-[2em] text-center text-tinta-2">Cargando la venta…</p>
   {:else if !detalle}

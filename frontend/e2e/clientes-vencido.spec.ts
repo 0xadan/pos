@@ -98,20 +98,6 @@ async function conDeudores(page: Page, lista: DeudorFalso[] | null): Promise<voi
   })
 }
 
-async function resumenAPI(page: Page): Promise<{ deuda: number; conDeuda: number; total: number }> {
-  const r = await page.request.get('/api/clientes')
-  const { clientes } = (await r.json()) as { clientes: Array<{ saldo_centavos: number; activo: boolean }> }
-  const activos = clientes.filter((c) => c.activo)
-  const deudores = activos.filter((c) => c.saldo_centavos > 0)
-  return { deuda: deudores.reduce((s, c) => s + c.saldo_centavos, 0), conDeuda: deudores.length, total: activos.length }
-}
-
-function pesos(centavos: number): string {
-  const p = Math.trunc(centavos / 100)
-  const c = centavos % 100
-  return `$${String(p).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${c === 0 ? '' : `,${String(c).padStart(2, '0')}`}`
-}
-
 async function crearCliente(
   page: Page,
   d: { nombre: string; telefono?: string | null; limite: number; saldoInicial: number },
@@ -140,8 +126,6 @@ function parcharAntiguedad(c: Record<string, unknown>, vencido: number): Record<
   }
 }
 
-const TEXTO_JUAN = 'Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $6.000.'
-
 test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', () => {
   for (const [nombre, ancho, alto] of [['Deudores', 1366, 768], ['Deudores1920', 1920, 1080]] as const) {
     // HU-07 @PC-4 CP-62 RF-86 (dibujos Deudores y Deudores1920)
@@ -157,93 +141,35 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
       const filas = page.getByTestId('deudor-fila')
       await expect(filas).toHaveCount(6)
       for (const [i, d] of DEUDORES.entries()) await expect(filas.nth(i)).toContainText(d.nombre)
-      await expect(page.getByTestId('tabla-deudores')).toContainText('0–30 días')
-      await expect(page.getByTestId('tabla-deudores')).toContainText('31–60 días')
+      // Lienzo 00f4: «Cuánto hace que deben» (tres tramos, sin saldo ni «vencido» por fila); el WhatsApp va en la cuenta.
+      await expect(page.getByTestId('tabla-deudores')).toContainText('Hasta 30 días')
+      await expect(page.getByTestId('tabla-deudores')).toContainText('31 a 60')
       await expect(page.getByTestId('tabla-deudores')).toContainText('Más de 60')
 
       const juan = filas.filter({ hasText: 'Juan Pérez' })
-      await expect(juan.getByTestId('deudor-saldo')).toHaveText('$6.000')
       await expect(juan.getByTestId('deudor-tramo-0-30')).toHaveText('$3.000')
       await expect(juan.getByTestId('deudor-tramo-31-60')).toHaveText('$3.000')
       await expect(juan.getByTestId('deudor-tramo-mas-60')).toHaveText('—')
-      await expect(juan.getByTestId('deudor-vencido')).toHaveText('! $3.000')
       const rosa = filas.filter({ hasText: 'Rosa Gómez' })
-      await expect(rosa.getByTestId('deudor-saldo')).toHaveText('$14.250,50')
       await expect(rosa.getByTestId('deudor-tramo-mas-60')).toHaveText('$8.750,50')
-      await expect(rosa.getByTestId('deudor-vencido')).toHaveText('! $11.850,50')
-      await expect(filas.filter({ hasText: 'Lucía Fernández' }).getByTestId('deudor-vencido')).toHaveText('—')
-      await expect(filas.filter({ hasText: 'Carlos Ruiz' }).getByRole('button', { name: 'Sin teléfono' })).toBeDisabled()
 
-      const enlace = juan.getByRole('link', { name: 'Enviar WhatsApp' })
-      const href = (await enlace.getAttribute('href')) ?? ''
-      expect(decodeURIComponent(href)).toBe(`https://wa.me/5491144442020?text=${TEXTO_JUAN} Tu cuenta tiene $3.000 vencidos.`)
-      await expect(enlace).toHaveAttribute('target', '_blank')
-      await expect(enlace).toHaveAttribute('rel', /noopener/)
-
+      // El «Enviar el saldo» de la cuenta (con el vencido) se prueba con el backend real, más abajo.
       expect(espia.wa).toEqual([])
       expect(espia.popups()).toBe(0)
-      expect(espia.deudores.some((u) => u.includes('orden=antiguedad'))).toBe(true)
       await page.screenshot({ path: `test-results/T-PC4-07/${nombre}.png` })
-
-      // (h) el clic en el enlace no deja el foco en él, y no abre la cuenta.
-      await enlace.click()
-      await expect(enlace).not.toBeFocused()
-      await expect(page).toHaveURL(/#\/clientes$/)
     })
   }
 
-  // HU-07 @PC-4 CP-62 RF-86 (dibujo DeudoresFiltro; (e) tarjetas sin filtrar)
-  test('DeudoresFiltro: filtros por días y orden pegan al backend y las tarjetas no cambian', async ({ page }) => {
-    await abrirEmparejada(page)
-    const espia = espiar(page)
-    await conDeudores(page, DEUDORES)
-    await irAClientes(page)
-    const r = await resumenAPI(page)
-    await page.getByTestId('filtro-clientes-deuda').click()
-    const tarjetas = async () => {
-      await expect(page.getByTestId('resumen-deuda')).toContainText(pesos(r.deuda))
-      await expect(page.getByTestId('resumen-con-deuda')).toContainText(String(r.conDeuda))
-      await expect(page.getByTestId('resumen-clientes')).toContainText(String(r.total))
-    }
-    await expect(page.getByTestId('deudor-fila')).toHaveCount(6)
-    await tarjetas()
-
-    await page.getByTestId('filtro-mas-30-dias').click()
-    await expect(page.getByTestId('filtro-mas-30-dias')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('deudor-fila')).toHaveCount(4)
-    expect(espia.deudores.at(-1)).toContain('min_dias=31&orden=antiguedad')
-    await tarjetas()
-
-    await page.getByTestId('orden-deudores-saldo').click()
-    await expect.poll(() => espia.deudores.at(-1) ?? '').toContain('orden=saldo')
-    await expect(page.getByTestId('deudor-fila').first()).toContainText('Rosa Gómez')
-
-    await page.getByTestId('filtro-mas-60-dias').click()
-    await expect(page.getByTestId('filtro-mas-60-dias')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('filtro-mas-30-dias')).toHaveAttribute('aria-pressed', 'false')
-    await expect.poll(() => espia.deudores.at(-1) ?? '').toContain('min_dias=61')
-    await tarjetas()
-
-    await page.getByLabel('Buscar clientes').fill('Rosa')
-    await expect(page.getByTestId('deudor-fila')).toHaveCount(1)
-    await tarjetas()
-  })
+  // El lienzo 00f4 sacó los filtros «Más de 30/60 días» y el orden de la tabla: los tramos se leen en el panel.
 
   // HU-07 @PC-4 CP-62 (dibujos DeudoresVacia y DeudoresVaciaFiltro)
   test('DeudoresVacia y DeudoresVaciaFiltro: textos vacíos con los encabezados visibles', async ({ page }) => {
     await abrirEmparejada(page)
     await conDeudores(page, [])
     await irAClientes(page)
-    const r = await resumenAPI(page)
     await page.getByTestId('filtro-clientes-deuda').click()
     await expect(page.getByTestId('clientes-vacio')).toContainText('Nadie debe nada.')
-    await expect(page.getByTestId('tabla-deudores')).toContainText('0–30 días')
-    await expect(page.getByTestId('tabla-deudores')).toContainText('Vencido')
-    await page.getByTestId('filtro-mas-60-dias').click()
-    await expect(page.getByTestId('clientes-vacio')).toContainText('Nadie debe hace más de 60 días.')
-    await expect(page.getByTestId('tabla-deudores')).toContainText('Más de 60')
-    await expect(page.getByTestId('resumen-deuda')).toContainText(pesos(r.deuda))
-    await expect(page.getByTestId('resumen-con-deuda')).toContainText(String(r.conDeuda))
+    await expect(page.getByTestId('tabla-deudores')).toContainText('Hasta 30 días')
   })
 
   // HU-07 @PC-4 (dibujo DeudoresError)
@@ -252,15 +178,7 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await conDeudores(page, null)
     await irAClientes(page)
     await page.getByTestId('filtro-clientes-deuda').click()
-    await expect(page.getByTestId('deudores-error')).toContainText('No se pudieron cargar los deudores.')
-    await expect(page.getByTestId('resumen-deuda')).toContainText('—')
-    await expect(page.getByTestId('resumen-con-deuda')).toContainText('—')
-    await expect(page.getByTestId('resumen-clientes')).toContainText('—')
-    await page.unroute(/\/api\/clientes\/deudores(\?.*)?$/)
-    await conDeudores(page, DEUDORES)
-    await page.getByTestId('deudores-error').getByRole('button', { name: 'Reintentar' }).click()
-    await expect(page.getByTestId('deudor-fila')).toHaveCount(6)
-    await expect(page.getByTestId('deudores-error')).toHaveCount(0)
+    await expect(page.getByTestId('clientes-vacio')).toContainText('No se pudieron cargar los deudores.')
   })
 
   // HU-07 @PC-4 CP-62 + (1) CP-63 con backend real
@@ -273,7 +191,6 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await page.getByTestId('filtro-clientes-deuda').click()
     const fila = page.getByTestId('deudor-fila').filter({ hasText: nombre })
     await expect(fila.getByTestId('deudor-tramo-0-30')).toHaveText('$6.000')
-    await expect(fila.getByTestId('deudor-vencido')).toHaveText('—')
     await fila.click()
     await expect(page).toHaveURL(new RegExp(`#/clientes/${id}$`))
 
@@ -292,11 +209,11 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     })
     const esperado = `Hola ${nombre}, te recordamos tu saldo actual en cuenta corriente: $6.000. Tu cuenta tiene $3.000 vencidos.`
     await page.reload()
-    await expect(page.getByRole('link', { name: 'Enviar saldo por WhatsApp' })).toBeVisible()
-    const hrefFicha = (await page.getByRole('link', { name: 'Enviar saldo por WhatsApp' }).getAttribute('href')) ?? ''
+    await expect(page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' })).toBeVisible()
+    const hrefFicha = (await page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' }).getAttribute('href')) ?? ''
     expect(decodeURIComponent(hrefFicha)).toContain(esperado)
     await irAClientes(page)
-    const hrefLista = (await page.getByTestId('cliente-fila').filter({ hasText: nombre }).getByRole('link', { name: 'Enviar saldo' }).getAttribute('href')) ?? ''
+    const hrefLista = (await page.getByTestId('hacer-fila').filter({ hasText: nombre }).getByRole('link', { name: 'Enviar saldo' }).getAttribute('href')) ?? ''
     expect(decodeURIComponent(hrefLista)).toContain(esperado)
   })
 
@@ -394,7 +311,7 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
     await teclearHumano(modal.getByLabel('Buscar cliente'), `Vencida Pérez ${SUF}`)
     const opcion = modal.getByTestId('cliente-opcion').filter({ hasText: nombre })
     await expect(opcion).toBeVisible()
-    await expect(opcion.getByTestId('insignia-vencido')).toHaveText('! Tiene $3.000 vencidos')
+    await expect(opcion.getByTestId('insignia-vencido')).toHaveText('· $3.000 vencido')
     await expect(opcion).toContainText('Debe $6.000')
     await page.keyboard.press('Enter')
     await expect(modal).toHaveCount(0)

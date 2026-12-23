@@ -19,6 +19,8 @@
     grande?: boolean
     /** Precio de venta de la ficha (T-DIS-23): 64 de alto, borde verde de 2, 36 px extrabold. */
     precio?: boolean
+    /** Ficha en el panel de la derecha (lienzo 00f4): el precio de 56 de alto y letra de 28; los demás campos, de 44. */
+    chico?: boolean
     importe?: boolean
     modal?: boolean
     derecha?: boolean
@@ -36,6 +38,7 @@
     sufijo,
     grande = false,
     precio = false,
+    chico = false,
     importe = false,
     modal = false,
     derecha = false,
@@ -97,11 +100,15 @@
 </script>
 
 <div
-  class="{modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
+  class="{modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion campo-precio' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
     ? 'buscador-invalido'
     : ''} flex items-center {grande ? '[&>*]:text-[1.2941em]' : ''} {precio
-    ? 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
-    : ''}"
+    ? chico
+      ? 'h-[2em] gap-[0.25em] rounded-[0.4286em] border-2 border-marca px-[0.5em] text-[1.75em] font-extrabold'
+      : 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
+    : chico
+      ? `!h-[2.5882em] ${prefijo ? 'gap-[0.25em]' : ''}`
+      : ''}"
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}

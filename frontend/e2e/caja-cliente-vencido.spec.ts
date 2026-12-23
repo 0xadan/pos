@@ -58,7 +58,7 @@ async function limpiar(page: Page): Promise<void> {
 
 test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
   // HU-07 @PC-4 «Aviso al asignar con W», CP-63 (dibujo CajaClienteVencido) + caso 1 del plan
-  test('CajaClienteVencido: con W la banda muestra «Debe $6.000» y «! Tiene $3.000 vencidos»', async ({ page }) => {
+  test('CajaClienteVencido: con W la banda muestra «Debe $6.000» y «· $3.000 vencido»', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await preparar(page)
     const nombre = `Cliente Aviso ${SUF}`
@@ -66,9 +66,9 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await parchar(page, id, 300_000)
     await asignarConW(page, nombre)
     const banda = page.getByTestId('cliente-ticket')
-    await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveText('Debe $6.000')
+    await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveText('Debe $6.000 · $3.000 vencido')
     await expect(banda.getByTestId('aviso-deuda-cliente')).toHaveAttribute('data-estado-deuda', 'dentro_limite')
-    await expect(banda.getByTestId('aviso-vencido-cliente')).toHaveText('! Tiene $3.000 vencidos')
+    await expect(banda.getByTestId('aviso-vencido-cliente')).toHaveText('· $3.000 vencido')
     expect(await tonosError(page)).toBe(0)
     const dir = `${process.env.TMPDIR ?? '/tmp'}/capturas`
     await page.screenshot({ path: `${dir}/CajaClienteVencido-r1.png` })
@@ -121,7 +121,7 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await expect(modalQ).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(modalQ).toHaveCount(0)
-    await expect(page.getByTestId('aviso-vencido-cliente')).toHaveText('! Tiene $3.000 vencidos')
+    await expect(page.getByTestId('aviso-vencido-cliente')).toHaveText('· $3.000 vencido')
     await limpiar(page)
   })
 

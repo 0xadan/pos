@@ -31,6 +31,8 @@ async function entrar(page: Page, antes?: () => Promise<void>): Promise<void> {
   await abrirEmparejada(page)
   await antes?.()
   await page.goto(`/#/productos/${productoId}`)
+  // Lienzo 00f4: la foto vive en una ventana que abre la miniatura de la cabecera del panel.
+  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
 }
@@ -70,7 +72,6 @@ test('productos-foto: sin foto, subir un PNG por archivo', async ({ page }) => {
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveCount(0)
   await expect(page.getByTestId('foto-quitar')).toHaveCount(0)
   await expect(page.getByTestId('foto-archivo')).toHaveAttribute('accept', '.jpg,.png')
-  await expect(page.getByTestId('historial-precio')).toBeVisible()
   await cap(page, 'ProductoFotoVacia')
 
   await page.getByTestId('foto-archivo').setInputFiles(archivo(page, pngJamon(), 'jamon.png', 'image/png'))
@@ -142,7 +143,7 @@ test('productos-foto: recargar y el 409 ya_sin_fondo (azul)', async ({ page }) =
   await expect(page.getByTestId('foto-quitar-fondo')).toBeDisabled()
   await expect(page.getByTestId('modal-antes-despues')).toHaveCount(0)
   await cap(page, 'ProductoFotoYaSinFondo')
-  await page.getByRole('button', { name: 'Cerrar aviso' }).click()
+  await aviso(page).getByRole('button', { name: 'Cerrar aviso' }).click()
   await expect(aviso(page)).toHaveCount(0)
 })
 
@@ -218,6 +219,8 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
   await page.unroute('**/api/productos/*/foto/quitar-fondo')
 
   await page.reload()
+
+  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-quitar-fondo')).toBeEnabled()
   await expect(page.getByTestId('foto-tope')).toHaveCount(0)
   await page.route('**/api/productos/*/foto/quitar-fondo', (r) =>
@@ -240,6 +243,7 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
   expect(o.status(), await o.text()).toBe(200)
   await page.goto(`/#/productos/${productoId}`)
   await page.reload()
+  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByTestId('foto-vacia')).toBeVisible()
   await expect(page.getByTestId('historial-precio')).toHaveCount(0)

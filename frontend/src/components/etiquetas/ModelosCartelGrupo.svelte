@@ -1,29 +1,39 @@
 <script lang="ts">
-  // Grupo «De cartel» de «Mis modelos» (T-DIS-18, propuesta 0061; antes «Mis modelos de cartel», RF-16, T-DIS-14,
-  // propuesta 0060, ADR 0078; boceto 05): tarjetas con la vista de cada modelo con los datos de una oferta, «Probar»
-  // (imprime uno de prueba), «Dar de baja» (baja lógica, con confirmación) y «+ Subir un modelo»: el archivo se revisa en
-  // el servidor ANTES de guardar (misma lista blanca que las etiquetas), se ve con la oferta y se puede imprimir de prueba
-  // sin guardar. Todo se muestra como imagen (ADR 0077, D12). Solo el Dueño. Una lectura del lector se ignora (RN-15).
+  // Grupo «De cartel» de «Modelos» (propuestas 0060, 0061 y 0068, RF-16, ADR 0078 y 0082): los modelos del sistema y los que
+  // subió el Dueño, con las mismas tarjetas que los de etiqueta: «Usar siempre», «Probar» y el tacho. Los del sistema
+  // eliminados quedan abajo, con «Volver a poner»; los que dejarían ofertas sin cartel no se pueden eliminar. «+ Subir un
+  // modelo»: el archivo se revisa en el servidor ANTES de guardar. Los subidos se muestran como imagen (ADR 0077, D12).
+  // Solo el Dueño. Una lectura del lector se ignora (RN-15).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import type { Partes } from '../../lib/cartelesApi'
-  import { queTraeCartel, rellenoDeCartel } from '../../lib/cartelModelo'
+  import { idSubido, queTraeCartel, rellenoDeCartel } from '../../lib/cartelModelo'
+  import { nombreModelo } from '../../lib/cartelesModelos'
   import { esErrorDeSvg, nombreDeArchivo, partirMensaje } from '../../lib/etiquetaModeloMuestra'
+  import { lugaresDe, partesDeMuestra, textoLugares, type ClienteModelosFijos, type EstadoModelosFijos, type ModeloFijo } from '../../lib/modelosFijosApi'
   import { modeloAPng } from '../../lib/etiquetaModeloRaster'
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
-  import type { AnalisisModeloCartel, ClienteModelosCartel, ModeloCartel, ModeloCartelConSvg } from '../../lib/modelosCartelApi'
+  import type { AnalisisModeloCartel, ClienteModelosCartel, ModeloCartelConSvg } from '../../lib/modelosCartelApi'
+  import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import VistaModeloCartel from '../carteles/VistaModeloCartel.svelte'
+  import VistaMolde from '../carteles/VistaMolde.svelte'
+  import ModelosEliminados from './ModelosEliminados.svelte'
+  import ProbarModeloCartel from './ProbarModeloCartel.svelte'
+  import TarjetaModeloGrande from './TarjetaModeloGrande.svelte'
 
   interface Props {
     modelosApi: ClienteModelosCartel
-    /** Una oferta para ver los modelos con sus datos; sin ninguna no hay vista ni prueba. */
+    fijosApi: ClienteModelosFijos
+    /** Una oferta para ver los modelos subidos con sus datos; sin ninguna se usa una de muestra. */
     partes: Partes | null
   }
-  let { modelosApi, partes }: Props = $props()
+  let { modelosApi, fijosApi, partes: partesOferta }: Props = $props()
+
+  const partes = $derived(partesOferta ?? partesDeMuestra('precio_gigante'))
 
   const TOPE = 20
-  const relleno = $derived(partes === null ? null : rellenoDeCartel(partes))
+  const relleno = $derived(rellenoDeCartel(partes))
 
   type Aviso = { tono: 'ok' | 'error'; titulo: string; resto: string }
   let modo = $state<'lista' | 'subir'>('lista')
@@ -31,7 +41,13 @@
   let cargando = $state(true)
   let errorCarga = $state(false)
   let aviso = $state<Aviso | null>(null)
-  let eliminar = $state<ModeloCartel | null>(null)
+  /** Lo que se elimina o se prueba: uno subido o uno del sistema (por su clave). */
+  type Cual = { subido: ModeloCartelConSvg } | { fijo: ModeloFijo }
+  let eliminar = $state<Cual | null>(null)
+  let probando = $state<Cual | null>(null)
+  let fijos = $state<EstadoModelosFijos>({ modelos: [], predeterminado: null })
+  const activos = $derived(fijos.modelos.filter((m) => m.activo))
+  const nombreDe = (c: Cual): string => ('subido' in c ? c.subido.nombre : nombreModelo(c.fijo.clave, 'PRECIO'))
   let ocupado = $state(false)
 
   // Subir
@@ -61,7 +77,8 @@
     cargando = true
     errorCarga = false
     try {
-      const lista = await modelosApi.listar()
+      const [lista, f] = await Promise.all([modelosApi.listar(), fijosApi.listar()])
+      fijos = f
       const con = await Promise.all(lista.map((m) => modelosApi.ver(m.id).catch(() => null)))
       modelos = con.filter((m): m is ModeloCartelConSvg => m !== null)
     } catch {
@@ -87,11 +104,12 @@
   function aLaLista(): void {
     modo = 'lista'
     eliminar = null
+    probando = null
   }
 
   /** Esc (o Alt+V): cierra la subida o la confirmación de baja; sin ninguna, no hace nada. */
   function alTeclear(ev: KeyboardEvent): void {
-    if (teclaUsada(ev) || ev.repeat || !esTeclaVolver(ev) || (modo !== 'subir' && eliminar === null)) return
+    if (teclaUsada(ev) || ev.repeat || !esTeclaVolver(ev) || (modo !== 'subir' && eliminar === null && probando === null)) return
     usarTecla(ev)
     if (!ocupado) aLaLista()
   }
@@ -152,18 +170,18 @@
     }
   }
 
-  async function probar(m: ModeloCartelConSvg | null): Promise<void> {
-    const s = m?.svg ?? svg
-    const alto = m?.alto_px ?? analisis?.alto_px
-    if (ocupado || s == null || alto == null || relleno === null) return
+  /** Imprime de prueba el archivo que se está subiendo, sin guardarlo. */
+  async function probarNuevo(): Promise<void> {
+    const s = svg
+    const alto = analisis?.alto_px
+    if (ocupado || s === null || alto === undefined) return
     ocupado = true
     aviso = null
     try {
-      const png = await modeloAPng(s, alto, relleno)
-      const r = m !== null ? await modelosApi.probar(m.id, png) : await modelosApi.probarSinGuardar(s, png)
+      const r = await modelosApi.probarSinGuardar(s, await modeloAPng(s, alto, relleno))
       aviso = r.impresa ? { tono: 'ok', titulo: 'Salió el cartel de prueba.', resto: '' } : avisoDe('error', r.mensaje ?? 'La impresora no responde. La prueba no se imprimió.')
     } catch (e) {
-      if (m === null && e instanceof ErrorApi && esErrorDeSvg(e.codigo)) errorSvg = partirMensaje(e.message)
+      if (e instanceof ErrorApi && esErrorDeSvg(e.codigo)) errorSvg = partirMensaje(e.message)
       else aviso = avisoDe('error', e instanceof ErrorApi ? e.message : 'No se pudo armar el cartel de prueba.')
     } finally {
       ocupado = false
@@ -171,19 +189,38 @@
   }
 
   async function confirmarBaja(): Promise<void> {
-    const m = eliminar
-    if (m === null || ocupado) return
+    const c = eliminar
+    if (c === null || ocupado) return
     ocupado = true
     try {
-      await modelosApi.baja(m.id)
-      eliminar = null
-      aviso = { tono: 'ok', titulo: `Se eliminó «${m.nombre}».`, resto: 'Los carteles que ya salieron no cambian.' }
+      if ('subido' in c) await modelosApi.baja(c.subido.id)
+      else await fijosApi.baja(c.fijo.clave)
+      aviso = { tono: 'ok', titulo: `Se eliminó «${nombreDe(c)}».`, resto: 'fijo' in c ? 'Quedó abajo, en «Eliminados».' : '' }
       await cargar()
+    } catch (e) {
+      aviso = avisoDe('error', textoError(e))
+    } finally {
+      eliminar = null
+      ocupado = false
+    }
+  }
+
+  async function cambiarFijos(pedido: Promise<EstadoModelosFijos>, listo: string): Promise<void> {
+    ocupado = true
+    try {
+      fijos = await pedido
+      aviso = { tono: 'ok', titulo: listo, resto: '' }
     } catch (e) {
       aviso = avisoDe('error', textoError(e))
     } finally {
       ocupado = false
     }
+  }
+
+  function usarSiempre(clave: string, nombre: string): void {
+    if (ocupado) return
+    if (fijos.predeterminado === clave) void cambiarFijos(fijosApi.predeterminado(null), 'Desde ahora se usa el último modelo que hayas usado.')
+    else void cambiarFijos(fijosApi.predeterminado(clave), `Desde ahora se usa «${nombre}» donde se pueda.`)
   }
 
   onMount(() => {
@@ -214,7 +251,7 @@
 
 <section aria-label="Modelos de cartel" data-testid="modelos-cartel-grupo">
   <h2 class="m-0 mb-[0.5em] text-[0.8125em] font-bold tracking-[0.08em] text-tinta-2 uppercase">De cartel</h2>
-  {@render avisoBloque()}
+  {#if modo === 'lista'}<div class="mb-[0.75em] empty:hidden">{@render avisoBloque()}</div>{/if}
   {#if cargando}
     <p class="text-tinta-2" data-testid="modelos-cartel-cargando">Cargando los modelos…</p>
   {:else if errorCarga}
@@ -224,34 +261,47 @@
       <button type="button" class="boton-secundario" onclick={() => void cargar()}>Reintentar</button>
     </div>
   {:else}
-    {#if eliminar}
-      <div class="mb-[0.75em] flex flex-none items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.625em] text-error-texto" role="alertdialog" aria-label="Dar de baja el modelo" data-testid="modelo-cartel-confirmar-baja">
-        <span class="min-w-0 flex-1"><b>¿Dar de baja «{eliminar.nombre}»?</b> Deja de aparecer en la galería. Los carteles que ya salieron no cambian.</span>
-        <button type="button" class="boton-secundario" disabled={ocupado} onclick={() => (eliminar = null)}>Cancelar</button>
-        <button type="button" class="boton-primario" data-primario data-testid="modelo-cartel-eliminar-si" disabled={ocupado} onclick={() => void confirmarBaja()}>Dar de baja</button>
-      </div>
-    {/if}
     <div class="grid grid-cols-4 gap-[1em]" data-testid="lista-modelos-cartel">
+      {#each activos as f (f.clave)}
+        {@const nombre = nombreModelo(f.clave, 'PRECIO')}
+        {@const siempre = fijos.predeterminado === f.clave}
+        <TarjetaModeloGrande
+          {nombre}
+          siempre={siempre ? 'El que se usa siempre' : null}
+          descripcion={`Para ${textoLugares(f.clave)}`}
+          nota={f.se_puede_eliminar ? '' : 'No se puede eliminar: hay ofertas que lo necesitan'}
+          verboProbar={lugaresDe(f.clave)[0] === 'vidriera' ? 'Ver' : 'Probar'}
+          verboSiempre={siempre ? 'No usar siempre' : 'Usar siempre'}
+          deshabilitado={ocupado}
+          testid="modelo-cartel"
+          onUsarSiempre={() => usarSiempre(f.clave, nombre)}
+          onProbar={() => (probando = { fijo: f })}
+          onEliminar={f.se_puede_eliminar ? () => (eliminar = { fijo: f }) : undefined}
+        >
+          <span class="flex h-full w-full items-center justify-center [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full" aria-hidden="true">
+            <VistaMolde partes={partesDeMuestra(f.clave)} medio={lugaresDe(f.clave)[0]} modelo={f.clave} />
+          </span>
+        </TarjetaModeloGrande>
+      {/each}
       {#each modelos as m (m.id)}
-        <div class="flex flex-col overflow-hidden rounded-[1em] border border-borde bg-superficie" data-testid="modelo-cartel-tarjeta" data-modelo={m.nombre}>
-          <div class="flex h-[9em] flex-none items-start justify-center overflow-hidden bg-superficie-2 px-[0.75em] pt-[0.75em]">
-            <div class="w-full max-w-[6em]">
-              {#if relleno !== null}
-                <VistaModeloCartel svg={m.svg} alto={m.alto_px} {relleno} alt={`Modelo ${m.nombre}`} testid="modelo-cartel-miniatura" />
-              {/if}
-            </div>
-          </div>
-          <div class="flex flex-col gap-[0.5em] px-[0.875em] py-[0.75em]">
-            <div class="min-w-0">
-              <b class="block truncate text-[1.0625em]">{m.nombre}</b>
-              <div class="truncate text-[0.8125em] text-tinta-2">{queTraeCartel(m.marcas, m.tiene_codigo_barras).join(' · ')}</div>
-            </div>
-            <div class="flex gap-[0.5em]">
-              <button type="button" class="boton-secundario flex-1 font-semibold" data-testid="modelo-cartel-probar" disabled={ocupado || relleno === null} onclick={() => void probar(m)}>Probar</button>
-              <button type="button" class="boton-peligro-claro flex-1 font-semibold" data-testid="modelo-cartel-eliminar" disabled={ocupado} onclick={() => (eliminar = m)}>Dar de baja</button>
-            </div>
-          </div>
-        </div>
+        {@const siempre = fijos.predeterminado === idSubido(m.id)}
+        <TarjetaModeloGrande
+          nombre={m.nombre}
+          siempre={siempre ? 'El que se usa siempre' : null}
+          descripcion={queTraeCartel(m.marcas, m.tiene_codigo_barras).join(' · ')}
+          nota="Lo subiste vos"
+          verboProbar="Probar"
+          verboSiempre={siempre ? 'No usar siempre' : 'Usar siempre'}
+          deshabilitado={ocupado}
+          testid="modelo-cartel"
+          onUsarSiempre={() => usarSiempre(idSubido(m.id), m.nombre)}
+          onProbar={() => (probando = { subido: m })}
+          onEliminar={() => (eliminar = { subido: m })}
+        >
+          <span class="flex h-full w-full items-center justify-center [&>img]:h-full [&>img]:w-auto [&>img]:max-w-full [&>img]:object-contain">
+            <VistaModeloCartel svg={m.svg} alto={m.alto_px} {relleno} alt={`Modelo ${m.nombre}`} testid="modelo-cartel-miniatura" />
+          </span>
+        </TarjetaModeloGrande>
       {/each}
       <button
         type="button"
@@ -262,8 +312,34 @@
         <span class="block text-[1.9em] leading-none font-normal" aria-hidden="true">+</span>Subir un modelo
       </button>
     </div>
+    <ModelosEliminados
+      modelos={fijos.modelos.filter((m) => !m.activo).map((m) => ({ clave: m.clave, nombre: nombreModelo(m.clave, 'PRECIO') }))}
+      deshabilitado={ocupado}
+      testid="modelos-cartel-eliminados"
+      onRestaurar={(c) => void cambiarFijos(fijosApi.restaurar(c), `Volvió «${nombreModelo(c, 'PRECIO')}».`)}
+    />
   {/if}
 </section>
+
+{#if eliminar}
+  {@const esFijo = 'fijo' in eliminar}
+  {@const clave = 'fijo' in eliminar ? eliminar.fijo.clave : idSubido(eliminar.subido.id)}
+  <ModalConfirmarSimple
+    titulo={`¿Eliminar «${nombreDe(eliminar)}»?`}
+    texto={esFijo ? 'Deja de aparecer entre los modelos. Lo podés volver a poner cuando quieras.' : 'Se elimina para siempre. Para usarlo de nuevo hay que volver a subir el archivo.'}
+    detalle={fijos.predeterminado === clave ? 'Es el que se usa siempre: vuelve a usarse el último modelo que hayas usado.' : 'Los carteles que ya salieron no cambian.'}
+    verbo="Eliminar modelo"
+    peligro
+    {ocupado}
+    testid="modelo-cartel-eliminar-modal"
+    alCerrar={() => (eliminar = null)}
+    alConfirmar={() => void confirmarBaja()}
+  />
+{/if}
+
+{#if probando}
+  <ProbarModeloCartel cual={probando} nombre={nombreDe(probando)} {partes} {modelosApi} {fijosApi} onVolver={() => (probando = null)} />
+{/if}
 
 {#if modo === 'subir'}
   <MarcoModal
@@ -347,7 +423,7 @@
       {/if}
     </div>
     <div class="flex min-h-0 flex-col items-center gap-[0.5em] overflow-y-auto rounded-[0.75em] bg-superficie-2 p-[1em]">
-      {#if analisis !== null && svg !== null && relleno !== null && partes !== null}
+      {#if analisis !== null && svg !== null}
         <div class="w-full max-w-[18em]">
           <VistaModeloCartel {svg} alto={analisis.alto_px} {relleno} testid="modelo-cartel-vista" />
         </div>
@@ -359,8 +435,8 @@
   </div>
 
     {#snippet pie()}
-      <button type="button" class="boton-secundario" disabled={ocupado} onclick={aLaLista}>Volver a mis modelos</button>
-      <button type="button" class="boton-secundario" data-testid="modelo-cartel-probar-nuevo" disabled={!puedeProbarNuevo || relleno === null} onclick={() => void probar(null)}>Imprimir uno de prueba</button>
+      <button type="button" class="boton-secundario" disabled={ocupado} onclick={aLaLista}>Volver a los modelos</button>
+      <button type="button" class="boton-secundario" data-testid="modelo-cartel-probar-nuevo" disabled={!puedeProbarNuevo} onclick={() => void probarNuevo()}>Imprimir uno de prueba</button>
       <button type="button" class="boton-primario" data-primario data-testid="modelo-cartel-guardar" disabled={!puedeGuardar} onclick={() => void guardar()}>Guardar modelo</button>
     {/snippet}
   </MarcoModal>

@@ -651,7 +651,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
-		catalogohttp.RutasGenericos(genericos, logger))
+		catalogohttp.RutasGenericos(genericos, logger),
+		catalogohttp.RutasImpuestosCompra(svcCatalogo, catalogo.NuevaConfigImpuestosCompra(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios)), logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.

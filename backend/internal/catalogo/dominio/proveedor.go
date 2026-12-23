@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/cuit"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Topes de texto del proveedor, en caracteres (iguales a 0002_catalogo.sql).
@@ -27,6 +28,11 @@ type DatosProveedor struct {
 	// Impuestos es la preferencia de impuestos (RF-92). nil = en el alta, los
 	// valores por defecto; al modificar, conservar los guardados.
 	Impuestos *PreferenciaImpuestos
+	// PedidoMinimo es lo mínimo que acepta el proveedor por pedido, en centavos (RF-66); nil = sin mínimo.
+	PedidoMinimo *dinero.Centavos
+	// TocaPedidoMinimo dice si una modificación escribe PedidoMinimo (nil incluido, que lo borra). En false
+	// se conserva el guardado. En el alta siempre se escribe PedidoMinimo.
+	TocaPedidoMinimo bool
 }
 
 // Proveedor es un PROVEEDOR guardado (7.2, RF-66). Activo ⇔ sin deleted_at.
@@ -86,6 +92,13 @@ func ValidarProveedor(d DatosProveedor) (DatosProveedor, error) {
 	if d.Notas, err = opcional(d.Notas, MaxNotas, "Las notas son muy largas (hasta 500 letras)."); err != nil {
 		return d, err
 	}
+	if d.PedidoMinimo != nil {
+		if err := ValidarPedidoMinimo(*d.PedidoMinimo); err != nil {
+			return d, err
+		}
+		v := *d.PedidoMinimo
+		d.PedidoMinimo = &v
+	}
 	if d.Impuestos != nil {
 		if err := ValidarPreferenciaImpuestos(*d.Impuestos); err != nil {
 			return d, err
@@ -94,4 +107,12 @@ func ValidarProveedor(d DatosProveedor) (DatosProveedor, error) {
 		d.Impuestos = &v
 	}
 	return d, nil
+}
+
+// ValidarPedidoMinimo controla el pedido mínimo del proveedor: de $0,01 al tope de importes.
+func ValidarPedidoMinimo(c dinero.Centavos) error {
+	if c < 1 || c > dinero.MaxImporteCentavos {
+		return DatosInvalidos("El pedido mínimo no es válido.")
+	}
+	return nil
 }

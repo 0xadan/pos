@@ -14,6 +14,8 @@ export interface AvisoCruzada {
   ofertaId: number
   titulo: string
   texto: string
+  /** «Oferta porque lleva 2 Coca-Cola 2,25 L». El backend todavía no lo manda (lienzo 00f4). */
+  motivo: string | null
   descuentoCentavos: number
   yaMostrado: boolean
   complemento: ComplementoAviso
@@ -23,6 +25,7 @@ interface AvisoJSON {
   oferta_id: number
   titulo: string
   texto: string
+  motivo?: string | null
   descuento_centavos: number
   ya_mostrado: boolean
   complemento: { producto_id: number; nombre: string; tipo: 'NORMAL' | 'PESABLE'; plu: number | null; cantidad_milesimas: number }
@@ -33,6 +36,8 @@ function mapear(a: AvisoJSON): AvisoCruzada {
     ofertaId: a.oferta_id,
     titulo: a.titulo,
     texto: a.texto,
+    // PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md): `motivo` todavía no viene en el aviso.
+    motivo: a.motivo ?? null,
     descuentoCentavos: a.descuento_centavos,
     yaMostrado: a.ya_mostrado,
     complemento: {

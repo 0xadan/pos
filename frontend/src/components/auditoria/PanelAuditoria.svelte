@@ -67,7 +67,7 @@
     {:else if v.estado === 'cargando'}
       <p class="m-0 text-tinta-2" role="status" data-testid="auditoria-cargando">Cargando…</p>
     {:else}
-      <TablaAuditoria {filas} hayMas={v.siguiente !== null} cargandoMas={v.masCargando} errorMas={v.errorMas} onVerMas={() => void carga.verMas()} />
+      <TablaAuditoria {filas} conFiltro={carga.filtros.accion !== '' || carga.filtros.usuarioId !== ''} hayMas={v.siguiente !== null} cargandoMas={v.masCargando} errorMas={v.errorMas} onVerMas={() => void carga.verMas()} />
     {/if}
   {/if}
 </div>

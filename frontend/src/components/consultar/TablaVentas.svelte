@@ -32,7 +32,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde" data-testid="tabla-ventas">
-  <div class="{GRILLA} border-b border-borde px-[0.875em] py-[0.625em] font-bold uppercase text-tinta-2 [&>span]:text-[0.8125em] [&>span]:tracking-[0.04em]">
+  <div class="{GRILLA} border-b border-borde bg-suave px-[0.875em] py-[0.6em] font-bold uppercase text-tinta-2 [&>span]:text-[0.8125em] [&>span]:tracking-[0.04em]">
     <span>Nº</span><span>Hora</span><span>Medio</span><span class="text-right">Total</span><span>Factura</span>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto">
@@ -58,7 +58,7 @@
             : 'hover:bg-suave'}"
           onclick={() => onElegir(v.id)}
         >
-          <span class="truncate">{numeroVenta(v.numeroTicket)}</span>
+          <span class="truncate font-bold">{numeroVenta(v.numeroTicket)}</span>
           <span class="leading-tight">
             {hora.format(fecha)}
             {#if dia.format(fecha) !== hoy}<span class="block text-[0.8125em] text-tinta-2">{diaCorto.format(fecha)}</span>{/if}
@@ -69,10 +69,10 @@
               <span class="shrink-0 rounded-[0.5714em] bg-error-fondo px-[0.5714em] py-[0.2857em] text-[0.875em] font-bold text-error-texto">↩ {estado}</span>
             {/if}
           </span>
-          <span class="truncate text-right {v.estado === 'Anulada' ? 'text-tinta-2 line-through' : ''}">{formatearPantalla(v.totalFinalCentavos)}</span>
+          <span class="truncate text-right font-bold {v.estado === 'Anulada' ? 'text-tinta-2 line-through' : ''}">{formatearPantalla(v.totalFinalCentavos)}</span>
           <span class="flex min-w-0 flex-wrap gap-[0.25em]">
             {#each fs as f (f.texto)}
-              <span data-testid="venta-fila-factura" class="inline-flex truncate rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[f.tono]}">{f.texto}</span>
+              <span data-testid="venta-fila-factura" class="inline-flex truncate rounded-full px-[0.6769em] py-[0.2462em] text-[0.8125em] font-semibold {CLASE_TONO[f.tono]}">{f.texto}</span>
             {/each}
           </span>
         </button>

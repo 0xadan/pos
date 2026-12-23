@@ -30,7 +30,7 @@
   const { visual, idDestacado, mensaje, idMensaje, error = null, mensajeRedundante = false, detalle, lista, linea, botones, secundario = null, enviando, onBoton }: Props = $props()
 
   const CLASE_ICONO = {
-    espera: 'bg-info-fondo text-foco',
+    espera: 'bg-superficie-2 text-marca',
     aviso: 'bg-aviso text-white',
     error: 'bg-error text-white',
   } as const

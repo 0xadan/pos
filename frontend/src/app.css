@@ -99,9 +99,29 @@ textarea {
   --color-marca-borde: rgba(255, 255, 255, 0.32);
   /* Texto secundario sobre la cabecera `marca` (rol del operador; dibujos CajaOperador*). */
   --color-marca-claro: #cfe0d8;
+  /* Gestión (lienzo 64be): barras del gráfico de ventas por día (la del mejor día usa `marca`). */
+  --color-barra-suave: #8fb5a6;
+  /* Franja verde del cobro (lienzo «Todas las pantallas y flujos», CobroTotal): tarjeta del total, su borde y
+     las partes ya cobradas. */
+  --color-marca-total: #1e4b3f;
+  --color-marca-borde-total: #3a6658;
+  --color-exito-claro: #9fe1cb;
+  /* Chip elegido y tarjeta del cliente sobre `marca` claro; «Falta» del efectivo (lienzo CobroEfectivoFalta). */
+  --color-marca-tinte: #e6efea;
+  --color-aviso-borde-suave: #e8c48a;
+  --color-aviso-boton: #d9b57a;
+  --color-aviso-texto-2: #5c3a06;
   --color-violeta-fondo: #eee9f8;
+  /* Caja principal (lienzo 00f4): línea y tarjeta de oferta dentro del ticket. */
+  --color-oferta-fondo: #eef6f1;
+  --color-oferta-borde: #2e7d5b;
+  --color-oferta-texto-2: #2f5a47;
   --color-tecla-fondo: #ffe27a;
   --color-tecla-borde: #b08a00;
+
+  /* lienzo 64be (CompEstados): borde de las teclas (kbd) y círculo del aviso informativo «i». */
+  --color-tecla-linea: #c9c5bb;
+  --color-aviso-info: #8a8f86;
 
   /* Fuentes: nombres propios. No se pisa --font-sans para no mover el
      ancho del texto de las pantallas de gestión; la caja usa font-caja. */
@@ -137,17 +157,45 @@ textarea {
   --shadow-papel: 0 1px 4px rgb(32 37 31 / 0.3);
 }
 
-/* Escala de la caja: dimensiones en em sobre esta base (16 px en 1366,
-   20 px desde 1600 de ancho). Solo dentro de un contenedor .caja. */
+/* Escala: todas las medidas van en em sobre `--caja-base`, dentro de un contenedor .caja. La base es la letra más
+   grande con la que entra el dibujo de 1366 × 768 a 16 px (85,375 × 48 em), mirando ancho y alto, entre 14 px y un
+   tope. Así 1280 × 720 y 1600 × 900 no quedan más chicas que el dibujo, y una pantalla grande muestra más en vez de
+   agrandar todo. El tope sale del tamaño elegido en el equipo (`<html data-densidad>`, lib/densidad.ts) y de la zona
+   (`data-zona`): la caja, el cobro y el visor llegan a 18 px; Gestión a 16 (15 en Compacto); «Grande», 20 en todo. */
+:root {
+  --caja-tope: 18px;
+}
+:root[data-zona='gestion'] {
+  --caja-tope: 16px;
+}
+:root[data-densidad='compacto'][data-zona='gestion'] {
+  --caja-tope: 15px;
+}
+:root[data-densidad='grande'] {
+  --caja-tope: 20px;
+}
 .caja {
-  --caja-base: 16px;
+  --caja-base: clamp(14px, min(100vw / 85.375, 100vh / 48), var(--caja-tope));
   font-size: var(--caja-base);
   /* Inter también en los modales y portales, que se montan fuera del marco de la pantalla (T-DIS-07, G1). */
   font-family: var(--font-caja);
 }
-@media (min-width: 1600px) {
-  .caja {
-    --caja-base: 20px;
+
+/* Números alineados en columnas, precios e importes (GUIA-MOSTRADOR: todo número lleva cifras tabulares). */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sin animaciones para quien las apaga en el sistema (guía Almacén §7): el giro del cobro en curso queda quieto y
+   los cambios de color son instantáneos. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
   }
 }
 
@@ -192,6 +240,8 @@ textarea {
 .aro-foco :focus-visible:not(.sin-aro) {
   outline: 3px solid var(--color-foco);
   outline-offset: 2px;
+  /* Filete blanco entre el aro y el control (guía Almacén §7): el aro azul solo no se ve sobre el verde `marca`. */
+  box-shadow: 0 0 0 2px var(--color-superficie);
 }
 /* Campos dentro de los modales (cobro y caja, marco/MarcoModal): foco del sistema para campos (borde azul + halo), no aro. */
 .marco-modal :is(input, select, textarea):focus-visible:not(.sin-aro) {
@@ -395,8 +445,7 @@ textarea {
 }
 
 /* Pantallas de gestión (T-DIS-06 tanda 0; guía §2.1, §3; relevamiento a.3). Dentro de `.caja` (MarcoGestion):
-   medidas en em sobre el tamaño de letra de cada pieza (px ÷ font-size), así crecen ×1,25 desde 1600 px como
-   la caja. Solo tokens del @theme. En la capa components: las utilidades las pisan. */
+   medidas en em sobre el tamaño de letra de cada pieza (px ÷ font-size), así siguen la escala de `.caja`. Solo tokens del @theme. En la capa components: las utilidades las pisan. */
 @layer components {
   /* Botón de cabecera: 48 alto, padding 0 18, radio 10, 15/600; secundario blanco con borde. */
   .boton-gestion,
@@ -588,8 +637,156 @@ textarea {
     background-color: var(--color-marca);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
   }
+  /* Algunos elegidos y otros no («Elegir todos» a medias): verde con una raya blanca, que no parezca vacía. */
+  .casilla-marca:indeterminate {
+    border-color: var(--color-marca);
+    background-color: var(--color-marca);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+  }
   .casilla-marca:focus-visible {
     outline: 2px solid var(--color-foco);
     outline-offset: 2px;
   }
+}
+
+/* Densidad «Compacto» de Gestión (decisión del Dueño, 2026-12-20; lib/densidad.ts). Gestión se trabaja con mouse y
+   teclado: en Compacto las piezas compartidas bajan de alto y de relleno para que entren más filas y campos sin
+   desplazarse. «Normal» son las medidas del lienzo, que siguen escritas en cada pieza; acá solo se pisan. La caja y
+   el cobro no cambian (RNF-10). Fuera de capa para ganarles a las utilidades; cada medida, en em sobre la letra de
+   su pieza (px a base 16 ÷ font-size). Las piezas llevan una marca `g-…`. */
+:root[data-densidad='compacto'][data-zona='gestion'] {
+  /* Marco: relleno 12×16 y separación 12. */
+  .g-main {
+    gap: 0.75em;
+    padding: 0.75em 1em;
+  }
+  /* Cabecera de pantalla y de sección: 40 de alto; título 22. */
+  .g-cabecera {
+    min-height: 2.5em;
+  }
+  .g-titulo {
+    font-size: 1.375em;
+  }
+  /* Barra lateral y subnavegación: ítems de 36. */
+  .g-nav,
+  .g-subnav {
+    height: auto;
+    min-height: 2.4em;
+  }
+  /* Filas de tabla: 40; de lista con dos renglones: 48. */
+  .g-fila {
+    min-height: 2.5em;
+  }
+  .g-fila-panel {
+    min-height: 3em;
+    padding-block: 0.25em;
+  }
+  .g-tabla-cab {
+    padding-block: 0.5em;
+  }
+  /* Buscador 40, filtros en píldora 36, pestañas 36. */
+  .g-buscador {
+    height: 2.5em;
+  }
+  /* El botón cuadrado pegado al buscador (Filtros) mide lo mismo que él. */
+  .g-junto-buscador {
+    width: 2.5em;
+    height: 2.5em;
+  }
+  .g-chip {
+    height: 2.4em;
+  }
+  .g-pestana,
+  .g-seg {
+    height: 2.1176em;
+    min-height: 0;
+  }
+  .g-segmento {
+    height: 2.4em;
+  }
+  .g-tarjeta-lista {
+    padding-block: 0.625em;
+  }
+  /* Botones: cabecera 40, fila 36. */
+  .boton-gestion,
+  .boton-gestion-primario {
+    height: 2.6667em;
+    padding-inline: 1em;
+  }
+  .boton-gestion-cobrar {
+    height: 2.2222em;
+  }
+  .boton-fila,
+  .boton-fila-peligro,
+  .boton-agregar {
+    height: 2.5714em;
+    padding-inline: 0.8571em;
+  }
+  /* Campo: 40 de alto con letra 16. */
+  .campo-gestion {
+    padding-inline: 0.75em;
+    font-size: 1em;
+  }
+  .campo-gestion:not(textarea) {
+    height: 2.5em;
+  }
+  .etiqueta-campo {
+    margin-bottom: 0.3077em;
+  }
+  .tarjeta-gestion {
+    gap: 0.625em;
+    padding: 0.875em;
+  }
+  /* Informes y demás páginas con marco: relleno 12×16; vistas y píldoras de período de 36 a 40; renglón de 40. */
+  .g-pagina {
+    gap: 0.625em;
+    padding: 0.75em 1em;
+  }
+  .g-seg-angosto {
+    height: 2.5em;
+  }
+  .g-seg-angosto > button {
+    padding-inline: 0.75em;
+  }
+  .g-pildora {
+    height: 2.5em;
+    padding-inline: 0.875em;
+  }
+  .g-renglon {
+    height: 2.5em;
+  }
+  .g-fila {
+    padding-block: 0.25em;
+  }
+  /* Configuración: ajuste con interruptor 52; tecla de la caja 40 con su campo de 32. */
+  .g-ajuste {
+    min-height: 3.25em;
+    padding-block: 0.375em;
+  }
+  .g-atajo {
+    min-height: 2.5em;
+  }
+  .g-tecla {
+    height: 2.1333em;
+  }
+}
+
+/* Caja principal (lienzo 00f4, CajaTeclas): con las teclas visibles, las píldoras de rubro se achican y no
+   saltan de renglón. */
+.con-teclas .rubros-panel {
+  flex-wrap: nowrap;
+  gap: 0.35em;
+}
+.con-teclas .rubros-panel button {
+  padding-inline: 0.55em;
+  gap: 0.3em;
+  font-size: 0.8em;
+}
+.con-teclas .rubros-panel svg {
+  width: 16px;
+  height: 16px;
+}
+.con-teclas .rubros-panel kbd {
+  font-size: 0.72em;
+  padding: 0.05em 0.3em;
 }

@@ -81,10 +81,10 @@
   const hayBloques = $derived(
     (resumen.ventasPorCuenta?.length ?? 0) > 0 || (resumen.lotesTarjeta?.length ?? 0) > 0 || resumen.movimientos.length > 0,
   )
-  const claseTarjeta = 'flex flex-col rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
-  const claseBloque = 'shrink-0 rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
-  const claseTitulo = 'mb-[0.6154em] text-[0.8125em] leading-none font-bold uppercase tracking-[0.05em] text-tinta-2'
-  const claseFila = 'flex items-baseline justify-between gap-[1em] py-[0.375em] leading-[1.15]'
+  const claseTarjeta = 'flex flex-col rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[0.875em]'
+  const claseBloque = 'min-w-0 shrink-0 rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[0.875em]'
+  const claseTitulo = 'mb-[0.4615em] text-[0.8125em] leading-none font-bold uppercase tracking-[0.05em] text-tinta-2'
+  const claseFila = 'flex items-baseline justify-between gap-[1em] py-[0.3em] leading-[1.15]'
 </script>
 
 {#snippet fila(nombre: string, importe: string, testid?: string, fuerte = false, testidImporte?: string)}
@@ -92,6 +92,23 @@
     <span class="min-w-0 truncate">{nombre}</span>
     <span class="shrink-0 tabular-nums" data-testid={testidImporte}>{importe}</span>
   </div>
+{/snippet}
+
+{#snippet movimientos()}
+  {#if resumen.movimientos.length > 0}
+    <section class={claseBloque} aria-label="Detalle de movimientos">
+      <h3 class={claseTitulo}>Detalle de movimientos</h3>
+      {#each resumen.movimientos as m (m.id)}
+        <div class={claseFila} data-testid="cierre-movimiento">
+          <span class="min-w-0 truncate">
+            <span class="text-tinta-2">{hora.format(new Date(m.fechaHora))}</span>
+            {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
+          </span>
+          <span class="shrink-0 tabular-nums">{formatearPantalla(m.montoCentavos)}</span>
+        </div>
+      {/each}
+    </section>
+  {/if}
 {/snippet}
 
 <div class="flex flex-col gap-[0.875em]" data-testid="resumen-cierre">
@@ -112,7 +129,7 @@
       {/if}
       <!-- En el X (relevamiento §20.1) se ven siempre; en F2 y Z, solo si hubo (la tarjeta del Z no crece). -->
       {#if esperadoCentavos === null || resumen.cobrosCcEfectivoCentavos !== 0}
-        {@render fila('Cobros de cuenta', formatearPantalla(resumen.cobrosCcEfectivoCentavos))}
+        {@render fila('Deudas cobradas', formatearPantalla(resumen.cobrosCcEfectivoCentavos))}
       {/if}
       {@render fila('Retiros', importeEgreso(resumen.retirosCentavos))}
       {@render fila('Pagos a proveedores', importeEgreso(resumen.pagosProveedorCentavos))}
@@ -135,6 +152,8 @@
     Abrió {fechaHora.format(new Date(resumen.apertura))} · Hasta {fechaHora.format(new Date(resumen.hasta))} · {resumen.operador}
   </p>
 
+  <!-- Lienzo 00f4: los bloques de detalle van en columnas, para que entren sin quedar cortados contra el pie. -->
+  <div class="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(15em,1fr))] gap-[0.875em]">
   {#if (resumen.ventasPorCuenta?.length ?? 0) > 0}
     <section class={claseBloque} data-testid="cierre-ventas-por-cuenta" aria-label="Por cuenta de cobro">
       <h3 class={claseTitulo}>Por cuenta de cobro</h3>
@@ -152,21 +171,10 @@
       {/each}
     </section>
   {/if}
+    {#if extra === undefined}{@render movimientos()}{/if}
+  </div>
 
   {@render extra?.()}
 
-  {#if resumen.movimientos.length > 0}
-    <section class={claseBloque} aria-label="Detalle de movimientos">
-      <h3 class={claseTitulo}>Detalle de movimientos</h3>
-      {#each resumen.movimientos as m (m.id)}
-        <div class={claseFila} data-testid="cierre-movimiento">
-          <span class="min-w-0 truncate">
-            <span class="text-tinta-2">{hora.format(new Date(m.fechaHora))}</span>
-            {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
-          </span>
-          <span class="shrink-0 tabular-nums">{formatearPantalla(m.montoCentavos)}</span>
-        </div>
-      {/each}
-    </section>
-  {/if}
+  {#if extra !== undefined}{@render movimientos()}{/if}
 </div>

@@ -10,9 +10,10 @@
     etiquetaVinculoCobro,
     type CobroRecibido,
   } from '../../lib/cobrosRecibidos'
-  import { etiquetaFiscalCobro, etiquetaMotivoARevisar, type AccionesCobro } from '../../lib/cobrosFacturacion'
-  import { fechaCortaBA, insigniaCobro, lineaOperacion } from '../../lib/cobrosRecibidosVista'
+  import { etiquetaFiscalCobro, etiquetaMotivoARevisar, hrefResolverFactura, type AccionesCobro } from '../../lib/cobrosFacturacion'
+  import { fechaCortaBA, insigniaCobro, lineaOperacion, queEsCobro } from '../../lib/cobrosRecibidosVista'
   import { formatearPantalla } from '../../lib/dinero'
+  import Candado from '../configuracion/Candado.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
 
@@ -22,6 +23,8 @@
     acciones?: AccionesCobro
     resaltado?: boolean
     ocupado?: boolean
+    /** La factura se acaba de pedir: sin botones hasta que cambie el estado. */
+    pedida?: boolean
     onFacturar?: (id: number) => void
     onNoEsVenta?: (id: number) => void
     /** Solo variante 'pantalla'. */
@@ -31,6 +34,8 @@
     columnas?: string
     ahora?: Date
     elegida?: boolean
+    /** Variante 'caja' dentro de la ventana (lienzo 00f4): tarjeta más grande. */
+    grande?: boolean
   }
   let {
     variante,
@@ -38,10 +43,12 @@
     acciones: a,
     resaltado = false,
     ocupado = false,
+    pedida = false,
     onFacturar,
     onNoEsVenta,
     onVolverARevisar,
     onNotaCredito,
+    grande = false,
     columnas = '',
     ahora = new Date(),
     elegida = false,
@@ -63,8 +70,19 @@
 
   const vinculo = $derived(etiquetaVinculoCobro(c, c.ventaNumeroTicket))
   const fiscal = $derived(etiquetaFiscalCobro(cobroComoFactura(c)))
+  const resolver = $derived(hrefResolverFactura(cobroComoFactura(c)))
   const fecha = $derived(fechaCortaBA(c.fechaPago, ahora))
-  const ins = $derived(insigniaCobro(c))
+  const ins = $derived(insigniaCobro({ ...cobroComoFactura(c), pagoId: c.pagoId }))
+  // Lienzo 00f4: la fila dice «Qué es» en llano; el número de operación se ve al tocarla.
+  let abierta = $state(false)
+  const conVenta = $derived(c.pagoId !== null && c.estado !== 'ARevisar')
+  const textoVenta = $derived(c.ventaNumeroTicket === null ? 'Con una venta de la caja' : `Con la venta ${c.ventaNumeroTicket} de la caja`)
+
+  /** El botón de la fila no abre ni cierra el detalle de la fila. */
+  function solo(ev: Event, accion: ((id: number) => void) | undefined): void {
+    ev.stopPropagation()
+    accion?.(c.id)
+  }
 
   function evitarFoco(ev: Event): void {
     ev.preventDefault()
@@ -75,23 +93,36 @@
   <li
     data-testid="cobro-recibido-item"
     data-resaltado={resaltado ? 'true' : 'false'}
-    class="rounded-lg border px-3 py-2 transition {resaltado ? 'border-exito-borde bg-exito-fondo ring-2 ring-exito-borde' : 'border-borde bg-suave'}"
+    class="rounded-lg border px-3 py-2 transition {grande ? 'rounded-[0.75em] px-[1em] py-[0.75em]' : ''} {resaltado ? (grande ? 'border-borde-fuerte bg-superficie-2' : 'border-exito-borde bg-exito-fondo ring-2 ring-exito-borde') : grande ? 'border-borde bg-white' : 'border-borde bg-suave'}"
   >
     <div class="flex items-baseline justify-between gap-2">
-      <span class="text-base font-extrabold text-tinta" data-testid="cobro-monto">{formatearPantalla(c.montoCentavos)}</span>
+      <span class="{grande ? 'text-[1.375em] font-bold' : 'text-base font-extrabold'} text-tinta" data-testid="cobro-monto">{formatearPantalla(c.montoCentavos)}</span>
       <span class="text-xs font-medium text-tinta-2">{horaBA(c.fechaPago)}</span>
     </div>
     <div class="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-      <span class="rounded bg-info-fondo px-2 py-0.5 text-xs font-bold text-info-texto" data-testid="cobro-cuenta">{c.cuentaNombre}</span>
+      <span class="{grande ? 'text-[0.9375em] font-bold text-tinta' : 'rounded bg-info-fondo px-2 py-0.5 text-xs font-bold text-info-texto'}" data-testid="cobro-cuenta">{c.cuentaNombre}</span>
       <span class="text-xs text-tinta-2">{etiquetaTipoCobro(c.tipo)}</span>
-      {#if c.estado !== 'Recibido'}
+      {#if resolver}
+        <span class="rounded bg-error-fondo px-1.5 py-0.5 text-xs font-semibold text-error-texto">Rechazada por ARCA</span>
+      {:else if c.estado !== 'Recibido'}
         <span class="rounded bg-aviso-fondo px-1.5 py-0.5 text-xs font-semibold text-aviso-texto">{etiquetaEstadoCobro(c.estado)}</span>
       {/if}
     </div>
     {#if vinculo}
       <p class="mt-1 text-xs font-semibold text-tinta-suave" data-testid="cobro-vinculo">{vinculo}</p>
     {/if}
-    {#if a}
+    {#if resolver}
+      <a
+        href={resolver}
+        tabindex="-1"
+        class="mt-2 inline-flex min-h-11 items-center rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2"
+        data-testid="resolver-factura-cobro"
+        onmousedown={evitarFoco}>Resolver</a
+      >
+    {/if}
+    {#if pedida}
+      <p class="mt-1 text-sm font-semibold text-info-texto" role="status" data-testid="cobro-factura-pedida">Factura pedida…</p>
+    {:else if a}
       {#if a.facturar || a.noEsVenta}
         <div class="mt-2 flex flex-wrap gap-2">
           <button
@@ -124,22 +155,32 @@
     {/if}
   </li>
 {:else}
-  <FilaGestion {columnas} resaltada={resaltado || elegida} datos={elegida ? { 'data-elegida': 'true' } : undefined} testid="fila-cobro-recibido">
+  <FilaGestion
+    {columnas}
+    resaltada={resaltado || elegida}
+    datos={{ ...(elegida ? { 'data-elegida': 'true' } : {}), title: 'Tocá para ver el número de operación y el detalle' }}
+    onElegir={() => (abierta = !abierta)}
+    testid="fila-cobro-recibido"
+  >
     <span role="cell" class="celda-gestion">{fecha.dia} <span class="text-tinta-2">{fecha.hora}</span></span>
     <span role="cell" class="celda-gestion">{c.cuentaNombre}</span>
     <span role="cell" class="min-w-0 py-[0.75em] leading-[normal]">
-      <span class="celda-gestion block">{etiquetaTipoCobro(c.tipo)}</span>
-      <!-- «Op. … · COELSA ···1234» entero: pasa a un segundo renglón en vez de cortarse (relevamiento completo 53). -->
-      <span class="block min-w-0 text-[0.875em] break-words text-tinta-2 tabular-nums" data-testid="cobro-operacion">{lineaOperacion(c)}</span>
+      <span class="celda-gestion block">{queEsCobro(c.tipo)}</span>
+      {#if abierta}
+        <!-- «Op. … · COELSA ···1234» entero: pasa a un segundo renglón en vez de cortarse (relevamiento completo 53). -->
+        <span class="block min-w-0 text-[0.875em] break-words text-tinta-2 tabular-nums" data-testid="cobro-operacion">{lineaOperacion(c)}</span>
+      {/if}
     </span>
     <span role="cell" class="celda-gestion text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
     <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.25em] leading-[normal]">
       <Insignia tono={ins.tono} texto={ins.texto} />
-      {#if vinculo}<span class="text-[0.875em] font-semibold text-tinta-2" data-testid="cobro-vinculo">{vinculo}</span>{/if}
     </span>
     <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.375em] py-[0.75em]">
+      {#if vinculo}
+        <span class="text-[0.875em] font-semibold text-tinta-2" data-testid="cobro-vinculo">{conVenta ? textoVenta : vinculo}</span>
+      {/if}
       {#if c.estado === 'ARevisar' && c.motivoARevisar}
-        <span class="text-[0.875em] leading-[1.3] text-aviso-texto" data-testid="cobro-motivo-revisar">! {etiquetaMotivoARevisar(c.motivoARevisar)}</span>
+        <span class="text-[0.875em] leading-[1.3] text-aviso-texto" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}</span>
       {/if}
       {#if fiscal}
         <span class="text-[0.875em] leading-[1.3] text-tinta tabular-nums" data-testid="cobro-factura-estado">{fiscal}</span>
@@ -147,19 +188,24 @@
       {#if a?.aviso}
         <span class="text-[0.875em] leading-[1.3] text-tinta-2" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
       {/if}
-      {#if a && (a.facturar || a.noEsVenta || a.volverARevisar || a.notaCredito)}
+      {#if resolver}
+        <a class="boton-fila" href={resolver} data-testid="resolver-factura-cobro" onclick={(ev) => ev.stopPropagation()}>Resolver</a>
+      {/if}
+      {#if pedida}
+        <span class="text-[0.875em] font-semibold text-info-texto" role="status" data-testid="cobro-factura-pedida">Factura pedida…</span>
+      {:else if a && (a.facturar || a.noEsVenta || a.volverARevisar || a.notaCredito)}
         <span class="flex flex-wrap gap-[0.5em]">
           {#if a.facturar}
-            <button type="button" class="boton-fila" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => onFacturar?.(c.id)}>Facturar</button>
+            <button type="button" class="boton-fila" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={(ev) => solo(ev, onFacturar)}>{c.estado === 'ARevisar' ? 'Sí, facturar' : 'Facturar'}</button>
           {/if}
           {#if a.noEsVenta}
-            <button type="button" class="boton-fila" data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => onNoEsVenta?.(c.id)}>No es venta</button>
+            <button type="button" class="boton-fila" data-testid="boton-no-es-venta" disabled={ocupado} onclick={(ev) => solo(ev, onNoEsVenta)}>No es venta</button>
           {/if}
           {#if a.volverARevisar}
-            <button type="button" class="boton-fila" data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={() => onVolverARevisar?.(c.id)}>Volver a revisar</button>
+            <button type="button" class="boton-fila" data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={(ev) => solo(ev, onVolverARevisar)}>Volver a revisar</button>
           {/if}
           {#if a.notaCredito}
-            <button type="button" class="boton-fila" data-testid="boton-nc-cobro" disabled={ocupado} onclick={() => onNotaCredito?.(c.id)}>Nota de crédito · PIN</button>
+            <button type="button" class="boton-fila inline-flex items-center gap-[0.5em]" aria-label="Nota de crédito · PIN" data-testid="boton-nc-cobro" disabled={ocupado} onclick={(ev) => solo(ev, onNotaCredito)}><Candado />Nota de crédito</button>
           {/if}
         </span>
       {/if}

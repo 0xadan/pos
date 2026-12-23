@@ -43,8 +43,8 @@
         <button type="button" class={claseCerrar} tabindex="-1" aria-label="Cerrar aviso" onmousedown={sinFoco} onclick={onCerrarError}>✕</button>
       </div>
     {:else}
-      <div class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-info-borde bg-info-fondo pr-[0.5em] pl-[0.75em] text-info-texto">
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-foco font-black text-white" aria-hidden="true">i</span>
+      <div class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-borde bg-superficie-2 pr-[0.5em] pl-[0.75em] text-marca">
+        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-marca font-black text-white" aria-hidden="true">i</span>
         <span class="min-w-0 flex-[0_1_auto] truncate text-[0.9375em] font-bold" title={primera.texto}>{primera.texto}</span>
         <span class="flex-none text-[0.875em] whitespace-nowrap tabular-nums">{pieNota(primera, new Date())}</span>
         <span class="flex-1"></span>

@@ -3,7 +3,7 @@
   // (cobro/MarcoCobro.svelte, que ahora lo envuelve sin cambiar cómo se ve): velo, diálogo de ancho y alto fijos
   // por `tamano`, cabecera de 72 px con título 22/700 y ✕ de 48 px, cuerpo y pie opcional de 88 px. Solo
   // presentación: Enter/Esc/flechas los resuelve teclado/caja.ts. La ✕ no toma el foco. Sin style (CSP).
-  import type { Snippet } from 'svelte'
+  import { onMount, tick, type Snippet } from 'svelte'
   import { crearTeclasVisibles } from '../../stores/teclasVisibles.svelte'
 
   interface Props {
@@ -31,6 +31,10 @@
     /** Alineación del pie: a la derecha como el lienzo ('fin') o la decide el snippet ('libre'). */
     alinearPie?: 'fin' | 'libre'
     cerrarDeshabilitado?: boolean
+    /** Aclaración del título en letra chica y gris («· 1 de 2: contá el efectivo», lienzo 00f4); el título accesible la incluye. */
+    tituloSufijo?: string
+    /** Alto del pie (clase literal); por defecto 89 px como el lienzo; Consultar precio usa 80 px. */
+    altoPie?: string
     /** Nombre accesible de la ✕ (el lienzo dice «Volver a la caja»; el cobro conserva «Cerrar»). */
     ariaCerrar?: string
     testidCerrar?: string
@@ -56,6 +60,8 @@
     interlineadoNormal = true,
     alinearPie = 'fin',
     cerrarDeshabilitado = false,
+    tituloSufijo = '',
+    altoPie = 'h-[calc(5.5em+1px)]',
     ariaCerrar = 'Volver a la caja',
     testidCerrar = 'marco-modal-cerrar',
     testid,
@@ -67,6 +73,57 @@
   }: Props = $props()
 
   const teclas = crearTeclasVisibles()
+
+  // Foco (Gestión): el marco lo cuida para todos sus modales. Al abrir, si el modal no enfocó nada por su cuenta, va al
+  // botón marcado `data-foco-inicial` (la salida segura de una confirmación) o al primer campo; Tab no sale del
+  // diálogo; al cerrar, el foco vuelve a donde estaba. En la caja no cambia nada: ahí el foco y las teclas son de
+  // teclado/caja.ts (RN-15), salvo el `data-foco-inicial`, que vale en las dos zonas.
+  const ENFOCABLES = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
+  function enGestion(): boolean {
+    return document.documentElement.dataset.zona === 'gestion'
+  }
+  function enfocables(): HTMLElement[] {
+    if (dialogo === undefined) return []
+    return [...dialogo.querySelectorAll<HTMLElement>(ENFOCABLES)].filter((e) => !(e as HTMLButtonElement).disabled && e.tabIndex !== -1 && e.offsetParent !== null)
+  }
+
+  onMount(() => {
+    const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    void tick().then(() => {
+      if (dialogo === undefined) return
+      const marcado = dialogo.querySelector<HTMLElement>('[data-foco-inicial]:not(:disabled)')
+      const adentro = dialogo.contains(document.activeElement) && document.activeElement !== dialogo
+      if (marcado !== null && (!adentro || document.activeElement === marcado)) marcado.focus()
+      else if (!adentro && enGestion()) (dialogo.querySelector<HTMLElement>('input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled)') ?? dialogo).focus()
+    })
+    return () => {
+      if (!enGestion() || anterior === null || !anterior.isConnected) return
+      // Solo si el foco quedó en el aire: quien cierra y enfoca otra cosa a propósito manda.
+      void tick().then(() => {
+        if (document.activeElement === document.body || document.activeElement === null) anterior.focus()
+      })
+    }
+  })
+
+  function alTeclearMarco(ev: KeyboardEvent): void {
+    onkeydown?.(ev)
+    if (ev.key !== 'Tab' || ev.defaultPrevented || !enGestion() || dialogo === undefined) return
+    const foco = enfocables()
+    if (foco.length === 0) {
+      ev.preventDefault()
+      return
+    }
+    const primero = foco[0]
+    const ultimo = foco[foco.length - 1]
+    const actual = document.activeElement
+    if (ev.shiftKey && (actual === primero || actual === dialogo)) {
+      ev.preventDefault()
+      ultimo.focus()
+    } else if (!ev.shiftKey && (actual === ultimo || !dialogo.contains(actual))) {
+      ev.preventDefault()
+      primero.focus()
+    }
+  }
 </script>
 
 <svelte:window
@@ -83,7 +140,7 @@
     bind:this={dialogo}
     data-testid={testid}
     tabindex="-1"
-    {onkeydown}
+    onkeydown={alTeclearMarco}
     {onfocusin}
     {onfocusout}
     role="dialog"
@@ -92,7 +149,7 @@
     class="marco-modal caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white text-tinta shadow-modal"
   >
     <header class="flex h-[calc(4.5em+1px)] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
-      <h2 id={idTitulo} class="text-[1.375em] leading-[normal] font-bold">{titulo}</h2>
+      <h2 id={idTitulo} class="text-[1.375em] leading-[normal] font-bold">{titulo}{#if tituloSufijo}<span class="text-[0.8em] font-semibold text-tinta-2"> {tituloSufijo}</span>{/if}</h2>
       <div class="flex items-center gap-[0.5em]">
       {#if cabeceraExtra}{@render cabeceraExtra()}{/if}
       <kbd>Esc</kbd>
@@ -112,7 +169,7 @@
       {@render children()}
     </div>
     {#if pie}
-      <footer class="flex h-[calc(5.5em+1px)] shrink-0 items-center {alinearPie === 'fin' ? 'justify-end' : ''} gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
+      <footer class="flex {altoPie} shrink-0 items-center {alinearPie === 'fin' ? 'justify-end' : ''} gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
         {@render pie()}
       </footer>
     {/if}

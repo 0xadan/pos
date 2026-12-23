@@ -102,6 +102,8 @@ export interface CategoriaActiva {
   rubroId: number
   nombre: string
   margenObjetivoPb: number
+  /** Nombre del rubro (de GET /api/rubros); vacío si no se pudo leer. */
+  rubroNombre?: string
 }
 
 export interface PedidoEscanear {
@@ -505,6 +507,14 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
 
     async listarCategoriasActivas() {
       const lista = await api.pedir<CategoriaJSON[]>('GET', '/api/categorias')
+      // El nombre del rubro es solo un rótulo del alta rápida: si no se puede leer, no se muestra.
+      const rubros = new Map<number, string>()
+      try {
+        const rs = await api.pedir<Array<{ id?: unknown; nombre?: unknown }>>('GET', '/api/rubros')
+        if (Array.isArray(rs)) for (const r of rs) if (typeof r.id === 'number' && typeof r.nombre === 'string') rubros.set(r.id, r.nombre)
+      } catch {
+        // sin rubros
+      }
       return lista
         .filter((c) => c.activo !== false)
         .map((c) => ({
@@ -512,6 +522,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
           rubroId: c.rubro_id,
           nombre: c.nombre,
           margenObjetivoPb: c.margen_objetivo_pb,
+          rubroNombre: rubros.get(c.rubro_id) ?? '',
         }))
     },
 

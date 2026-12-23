@@ -1,7 +1,7 @@
 // Lógica pura de la agenda de proveedores (RF-43, RF-90, HU-14, CP-71). Sin DOM, sin fechas propias: la situación de un
 // pago y los avisos los calcula el backend (día local AR). Cantidades en milésimas y centavos, siempre enteros.
 // Plan de pantalla T-PC6-03, tanda 1.
-import type { FichaProveedor } from './proveedores'
+import { formatearPantalla } from './dinero'
 import type { PagoPendiente, RenglonComparacion, SituacionPago, SituacionRenglon } from './agendaApi'
 import { textoCantidad } from './reposicionVista'
 import type { ResumenPedido, TipoReposicion } from './reposicionApi'
@@ -49,40 +49,44 @@ export function textoAviso(a: { texto: string }): string {
   return t.endsWith('.') ? t : `${t}.`
 }
 
-export interface GrupoAgenda {
-  proveedor: FichaProveedor
-  pedidos: ResumenPedido[]
+export interface TramoAgenda {
+  id: 'vencidos' | 'hoy' | 'semana' | 'despues'
+  titulo: string
   pagos: PagoPendiente[]
+  totalCentavos: number
 }
 
-function porInstante(a: string | null, b: string | null): number {
-  return Date.parse(a ?? '') - Date.parse(b ?? '')
+const TITULOS: Record<TramoAgenda['id'], string> = { vencidos: 'Vencidos', hoy: 'Vencen hoy', semana: 'En los próximos 7 días', despues: 'Más adelante' }
+
+function tramoDe(p: Pick<PagoPendiente, 'situacion' | 'diasParaVencer'>): TramoAgenda['id'] {
+  if (p.situacion === 'VENCIDO') return 'vencidos'
+  if (p.situacion === 'VENCE_HOY') return 'hoy'
+  return (p.diasParaVencer ?? 0) <= 7 ? 'semana' : 'despues'
 }
 
-/**
- * Un grupo por proveedor en el orden de la API: los activos siempre; los dados de baja solo si tienen algo abierto.
- * Los que tienen pedidos o pagos van primero y los vacíos al final.
- */
-export function armarAgenda(proveedores: readonly FichaProveedor[], pedidosEnviados: readonly ResumenPedido[], pagosPendientes: readonly PagoPendiente[]): GrupoAgenda[] {
-  const llenos: GrupoAgenda[] = []
-  const vacios: GrupoAgenda[] = []
-  for (const proveedor of proveedores) {
-    const pedidos = pedidosEnviados
-      .filter((p) => p.proveedorId === proveedor.id)
-      .sort((a, b) => porInstante(a.enviadoEn ?? a.createdAt, b.enviadoEn ?? b.createdAt) || a.id - b.id)
-    const pagos = pagosPendientes.filter((p) => p.proveedorId === proveedor.id).sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : a.id - b.id))
-    const g = { proveedor, pedidos, pagos }
-    if (pedidos.length > 0 || pagos.length > 0) llenos.push(g)
-    else if (proveedor.activo) vacios.push(g)
+function sumaPagos(pagos: readonly PagoPendiente[]): number {
+  return pagos.reduce((s, p) => s + p.montoCentavos, 0)
+}
+
+/** Los pagos pendientes por cuándo vencen, cada tramo con su total; los tramos vacíos no van. */
+export function tramosAgenda(pagos: readonly PagoPendiente[]): TramoAgenda[] {
+  const orden = [...pagos].sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : a.id - b.id))
+  return (['vencidos', 'hoy', 'semana', 'despues'] as const).flatMap((id) => {
+    const suyos = orden.filter((p) => tramoDe(p) === id)
+    return suyos.length === 0 ? [] : [{ id, titulo: TITULOS[id], pagos: suyos, totalCentavos: sumaPagos(suyos) }]
+  })
+}
+
+/** Tarjeta «Por pagar» de Compras: el total y lo que apura («$20.000 vencido · $15.000 en 7 días»). */
+export function resumenPorPagar(pagos: readonly PagoPendiente[]): { totalCentavos: number; vencidoCentavos: number; texto: string } {
+  const vencidoCentavos = sumaPagos(pagos.filter((p) => tramoDe(p) === 'vencidos'))
+  const cerca = sumaPagos(pagos.filter((p) => tramoDe(p) === 'hoy' || tramoDe(p) === 'semana'))
+  const partes = [vencidoCentavos > 0 ? `${formatearPantalla(vencidoCentavos)} vencido` : '', cerca > 0 ? `${formatearPantalla(cerca)} en 7 días` : ''].filter((x) => x !== '')
+  return {
+    totalCentavos: sumaPagos(pagos),
+    vencidoCentavos,
+    texto: partes.length > 0 ? partes.join(' · ') : pagos.length === 0 ? 'Sin pagos pendientes' : 'Nada vence esta semana',
   }
-  return [...llenos, ...vacios]
-}
-
-/** Teléfono y días de visita separados por « · »; `sinTelefono` pide la insignia. */
-export function lineaProveedor(p: { telefono: string | null; diasVisita: string | null }): { sinTelefono: boolean; texto: string } {
-  const tel = p.telefono?.trim() ?? ''
-  const dias = p.diasVisita?.trim() ?? ''
-  return { sinTelefono: tel === '', texto: [tel, dias].filter((x) => x !== '').join(' · ') }
 }
 
 /** «2026-12-15» → «15/12». */
@@ -116,6 +120,10 @@ export function textoDetallePago(p: Pick<PagoPendiente, 'concepto' | 'vence'>): 
 export function textoCompraPedido(c: { fecha: string; numeroComprobante: string | null }): string {
   const f = fechaDiaMes(c.fecha)
   return c.numeroComprobante === null || c.numeroComprobante.trim() === '' ? f : `${f} · ${c.numeroComprobante}`
+}
+
+function porInstante(a: string | null, b: string | null): number {
+  return Date.parse(a ?? '') - Date.parse(b ?? '')
 }
 
 export const TOPE_CERRADOS = 500

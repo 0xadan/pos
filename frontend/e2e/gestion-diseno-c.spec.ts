@@ -46,14 +46,15 @@ test.describe('gestión, carril C: Configuración', () => {
   test('cada sección con su h2, «Guardar · PIN» arriba a la derecha y el PIN lo pide al guardar (RN-21)', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'comercio')
-    const r = page.getByRole('region', { name: 'Datos del comercio', exact: true })
-    await expect(r.getByRole('heading', { name: 'Comercio', level: 2 })).toBeVisible()
+    // Lienzo 64be: Comercio, Impresora, Impresión y Balanza son una sola sección, «Local y equipos», con un solo «Guardar».
+    const r = page.getByRole('region', { name: 'Local y equipos', exact: true })
+    await expect(r.getByRole('heading', { name: 'Local y equipos', level: 2 })).toBeVisible()
     const guardar = r.getByRole('button', { name: 'Guardar · PIN' })
     const h2 = await r.getByRole('heading', { level: 2 }).boundingBox()
     const b = await guardar.boundingBox()
     expect(b!.y).toBeLessThan(h2!.y + h2!.height) // misma fila que el título
     expect(await alto(guardar)).toBeGreaterThanOrEqual(44)
-    expect(await alto(r.getByLabel('Nombre de fantasía'))).toBeGreaterThanOrEqual(44)
+    expect(await alto(r.getByLabel('Nombre del local'))).toBeGreaterThanOrEqual(44)
 
     await r.getByLabel('Teléfono').fill(`11 ${secuencia}`)
     await guardar.click()
@@ -62,36 +63,30 @@ test.describe('gestión, carril C: Configuración', () => {
     await expect(r.getByRole('status')).toHaveCount(0)
   })
 
-  test('Impresora e Impresión: los valores fijos son chips de 44 px o más (RF-47)', async ({ page }) => {
+  test('Local y equipos: letra, cajón y ticket son chips de 44 px o más (RF-47)', async ({ page }) => {
     await abrirEmparejada(page)
-    await irAConfiguracion(page, 'impresora')
-    const imp = page.getByRole('region', { name: 'Impresora', exact: true })
-    const columnas = imp.getByRole('radiogroup', { name: 'Columnas' })
-    await expect(columnas.getByRole('radio')).toHaveText(['42', '48'])
-    await expect(imp.getByRole('radiogroup', { name: 'Pin del cajón' }).getByRole('radio')).toHaveText(['2', '5'])
+    await irAConfiguracion(page, 'comercio')
+    const imp = page.getByRole('region', { name: 'Local y equipos', exact: true })
+    const columnas = imp.getByRole('radiogroup', { name: 'Tamaño de la letra' }) // Grande = 42, Chica = 48
+    await expect(columnas.getByRole('radio')).toHaveText([/Grande/, /Chica/])
+    await expect(imp.getByRole('radiogroup', { name: 'Conexión del cajón' }).getByRole('radio')).toHaveText([/Conexión 1/, /Conexión 2/]) // pin 2 / 5
     for (const radio of await columnas.getByRole('radio').all()) expect(await alto(radio)).toBeGreaterThanOrEqual(44)
     await expect(imp.locator('select')).toHaveCount(0)
 
-    await irASeccionConfiguracion(page, 'impresion')
-    const ion = page.getByRole('region', { name: 'Impresión', exact: true })
-    await expect(ion.getByRole('radiogroup', { name: 'Modo de impresión' }).getByRole('radio')).toHaveText(['Preguntar', 'Siempre', 'Nunca'])
-    await expect(ion.getByRole('radiogroup', { name: 'Si pregunta, Enter hace' }).getByRole('radio')).toHaveText(['Imprimir', 'No imprimir'])
-    // Sin cambios no pide el PIN.
-    await ion.getByRole('button', { name: 'Guardar · PIN' }).click()
-    await expect(ion.getByRole('status')).toContainText('No hay cambios para guardar.')
+    const ticket = imp.getByRole('radiogroup', { name: 'Ticket al cobrar' })
+    await expect(ticket.getByRole('radio', { name: /Solo si lo pido/ })).toBeVisible()
+    await expect(ticket.getByRole('radio', { name: /Siempre/ })).toBeVisible()
+    // Sin cambios, «Guardar» está inactivo y no pide el PIN.
+    await expect(imp.getByRole('button', { name: 'Guardar · PIN' })).toBeDisabled()
     await expect(ventanaPin(page)).toHaveCount(0)
   })
 
-  test('Balanza y Fiado: «Solo lectura» con Sí/No y su etapa, y las casillas de 44 (RNF-10, T-DIS-10)', async ({ page }) => {
+  test('Balanza y Fiado: sin bloque «Solo lectura» (lienzo 00f4) y las casillas de 44 (RNF-10, T-DIS-10)', async ({ page }) => {
     await abrirEmparejada(page)
-    await irAConfiguracion(page, 'balanza')
+    await irAConfiguracion(page, 'balanza') // lienzo 64be: la balanza vive en «Local y equipos»
     const op = page.getByTestId('seccion-configuracion')
-    await expect(op.getByRole('heading', { name: 'Solo lectura · se cambian en su etapa' })).toBeVisible()
-    // stock_control_global pasó a editable al instante (T-PC6-04); su interruptor es pantalla diferida.
-    const balanza = op.getByTestId('flag-balanza_serie_enabled')
-    await expect(balanza).toContainText(/desde PC-\d/)
-    await expect(balanza).toContainText(/Sí|No/)
-    await expect(balanza.locator('input')).toHaveCount(0)
+    await expect(op.getByRole('heading', { name: 'Solo lectura · se cambian en su etapa' })).toHaveCount(0)
+    await expect(op.getByTestId('flags-solo-lectura')).toHaveCount(0)
     await irAConfiguracion(page, 'fiado')
     expect(await alto(page.getByTestId('flag-fiado_enabled'))).toBeGreaterThanOrEqual(44)
   })
@@ -109,15 +104,16 @@ test.describe('gestión, carril C: Configuración', () => {
     await expect(campo).toHaveValue('R')
   })
 
-  test('Facturación y Tope anual: tarjetas por CUIT con su insignia y la tarjeta de alta debajo (RF-09, RF-11)', async ({ page }) => {
+  test('Facturación y tope: lista de CUIT a la izquierda y ficha a la derecha; topes por categoría en su pantalla (RF-09, RF-11)', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'facturacion')
     const cu = page.getByRole('region', { name: 'CUITs', exact: true })
-    await expect(cu.getByRole('heading', { name: 'Facturación', level: 2 })).toBeVisible()
-    const fila = cu.getByRole('listitem').filter({ hasText: CUIT })
-    for (const nombre of ['Datos fiscales', 'Rubros habilitados', 'Editar']) {
-      expect(await alto(fila.getByRole('button', { name: nombre }))).toBeGreaterThanOrEqual(44)
-    }
+    await expect(cu.getByRole('heading', { name: 'Facturación y tope', level: 2 })).toBeVisible()
+    await cu.getByTestId(`cuit-fila-${CUIT}`).click()
+    const ficha = cu.getByTestId('cuit-ficha')
+    expect(await alto(ficha.getByRole('button', { name: 'Probar conexión' }))).toBeGreaterThanOrEqual(44)
+    expect(await alto(ficha.getByTestId('cuit-menu'))).toBeGreaterThanOrEqual(44)
+    await cu.getByTestId('cuit-agregar').click()
     await expect(cu.getByRole('heading', { name: 'Nuevo CUIT' })).toBeVisible()
     await expect(cu.getByLabel('CUIT', { exact: true })).toHaveAttribute('placeholder', 'Solo números')
 
@@ -130,30 +126,33 @@ test.describe('gestión, carril C: Configuración', () => {
   test('modales de Facturación: ✕ «Cerrar», Esc cierra y el foco vuelve; la clave nunca se muestra (RF-09, RF-54, RNF-04)', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'facturacion')
-    const fila = page.getByRole('region', { name: 'CUITs', exact: true }).getByRole('listitem').filter({ hasText: CUIT })
+    const region = page.getByRole('region', { name: 'CUITs', exact: true })
+    await region.getByTestId(`cuit-fila-${CUIT}`).click()
+    const fila = region.getByTestId('cuit-ficha')
 
-    const datos = fila.getByRole('button', { name: 'Datos fiscales' })
+    const datos = fila.getByRole('button', { name: /^Cargar (certificado|el nuevo)$/ }).first()
     await datos.click()
-    const df = page.getByRole('dialog', { name: `Datos fiscales: ${CUIT}` })
-    await expect(df.getByRole('button', { name: 'Guardar datos · PIN' })).toBeVisible()
+    const df = page.getByRole('dialog', { name: /^Certificado nuevo de / })
     await expect(df.getByRole('button', { name: 'Cargar certificado · PIN' })).toBeVisible()
-    await expect(df.getByText('Elegir .crt')).toBeVisible()
-    await expect(df.getByLabel('Clave privada (PEM)')).toHaveValue('')
-    expect(await alto(df.getByRole('button', { name: 'Cerrar' }))).toBeGreaterThanOrEqual(44)
+    await expect(df.getByText('Elegir archivo').first()).toBeVisible()
+    await df.getByRole('button', { name: 'Otra forma: pegar el certificado' }).click()
+    await expect(df.getByLabel('Clave privada (PEM)')).toHaveCount(0)
+    expect(await alto(df.getByRole('button', { name: 'Cerrar', exact: true }))).toBeGreaterThanOrEqual(44)
     await page.keyboard.press('Escape')
     await expect(df).toHaveCount(0)
     await expect(datos).toBeFocused()
 
-    const rubros = fila.getByRole('button', { name: 'Rubros habilitados' })
+    const rubros = fila.getByTestId('cuit-menu')
     await rubros.click()
-    const mr = page.getByRole('dialog', { name: `Rubros habilitados: ${CUIT}` })
+    await page.getByTestId('cuit-rubros').click()
+    const mr = page.getByRole('dialog', { name: /^Rubros que factura / })
     await expect(mr.getByRole('button', { name: 'Guardar rubros · PIN' })).toBeVisible()
-    await expect(mr.getByRole('button', { name: 'Cerrar' })).toBeVisible()
+    await expect(mr.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible()
     // Relevamiento completo 98: sin rubros marcados, el aviso queda a la vista sobre el pie aunque la lista desborde.
     await expect(mr.getByRole('checkbox').first()).toBeVisible()
     for (const c of await mr.getByRole('checkbox', { checked: true }).all()) await c.uncheck()
     await expect(mr.getByText('Marcá al menos un rubro.')).toBeInViewport({ ratio: 1 })
-    await mr.getByRole('button', { name: 'Cerrar' }).click()
+    await mr.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(mr).toHaveCount(0)
     await expect(rubros).toBeFocused()
   })
@@ -170,12 +169,13 @@ test.describe('gestión, carril C: Configuración', () => {
       await expect(cc.getByRole('button', { name: '+ Conectar cuenta' })).toBeVisible()
       const fila = cc.getByRole('listitem').filter({ hasText: nombre })
       await expect(fila.getByTestId('insignia-cuenta')).toHaveText('✓ Conectada')
-      await expect(fila.getByTestId('detalle-cuenta')).toHaveText(`CUIT ${CUIT} · QR sin caja elegida`)
+      await expect(fila.getByTestId('detalle-cuenta')).toHaveText(`CUIT ${CUIT.slice(0, 2)}-${CUIT.slice(2, 10)}-${CUIT.slice(10)} QR sin caja elegida`) // lienzo 64be: el CUIT y una etiqueta por cada cosa, sin «·»
       await expect(fila).not.toContainText('TEST-')
 
-      const probar = fila.getByRole('button', { name: 'Probar' })
-      expect(await alto(probar)).toBeGreaterThanOrEqual(44)
-      await probar.click()
+      // Lienzo 00f4: «Probar» está en el «⋯» de la tarjeta.
+      expect(await alto(fila.getByTestId(`cuenta-menu-${id}`))).toBeGreaterThanOrEqual(44)
+      await fila.getByTestId(`cuenta-menu-${id}`).click()
+      await page.getByTestId(`cuenta-probar-${id}`).click()
       await expect(cc.getByRole('status')).toContainText(`${nombre}: conexión verificada.`)
       await expect(ventanaPin(page)).toHaveCount(0)
 
@@ -195,13 +195,13 @@ test.describe('gestión, carril C: Configuración', () => {
       await confirmarPinGestion(page)
       await expect(ed).toHaveCount(0)
       await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Dada de baja')
-      await expect(fila.getByRole('button', { name: 'Editar' })).toBeFocused()
+      await expect(fila.getByTestId(`cuenta-menu-${id}`)).toBeFocused()
 
       // Alta: un solo botón en el pie.
       await cc.getByRole('button', { name: '+ Conectar cuenta' }).click()
       const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
-      await expect(alta.locator('footer').getByRole('button')).toHaveText(['Agregar · PIN'])
-      await alta.getByRole('button', { name: 'Cerrar' }).click()
+      await expect(alta.locator('footer').getByRole('button')).toHaveText(['Agregar'])
+      await alta.getByRole('button', { name: 'Cerrar', exact: true }).click()
       await expect(alta).toHaveCount(0)
     } finally {
       await borrarCuenta(page, id)
@@ -220,8 +220,9 @@ test.describe('gestión, carril C: Configuración', () => {
       await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Dada de baja')
       await expect(fila.getByRole('button', { name: 'Reactivar' })).toBeVisible()
       // Sus datos se siguen pudiendo cambiar (como antes): «Editar» abre la cuenta con «Reactivar · PIN» y sin MP.
-      const editar = fila.getByRole('button', { name: 'Editar' })
+      const editar = fila.getByTestId(`cuenta-menu-${id}`)
       await editar.click()
+      await page.getByTestId(`cuenta-editar-${id}`).click()
       const ed = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
       await expect(ed.getByRole('button', { name: 'Guardar datos · PIN' })).toBeVisible()
       await expect(ed.getByRole('button', { name: 'Reactivar · PIN' })).toBeVisible()

@@ -18,10 +18,8 @@
   data-cargada={estado.cargada}
 >
   <div class="min-w-0 flex-1">
-    <div class="text-[1.125em] font-bold">Frase del backup</div>
-    {#if tarjeta.detalle}
-      <div class="mt-[0.25em] text-[0.875em] text-tinta-suave" data-testid="backup-frase-fecha">{tarjeta.detalle}</div>
-    {/if}
+    <div class="text-[1.125em] font-bold">Contraseña de las copias</div>
+    <div class="mt-[0.25em] text-[0.875em] text-tinta-suave" data-testid="backup-frase-fecha">Sin ella no se puede recuperar una copia.{tarjeta.detalle ? ` ${tarjeta.detalle}.` : ''}</div>
   </div>
   <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="backup-frase-estado" />
   <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrir(ev.currentTarget)}>{tarjeta.boton}</button>

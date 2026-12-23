@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/dinero"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
@@ -113,6 +114,32 @@ func (s *Servicio) GuardarImpuestosProveedor(ctx context.Context, id int64, pref
 	})
 	if err != nil {
 		return dominio.Proveedor{}, fmt.Errorf("guardar impuestos del proveedor %d: %w", id, err)
+	}
+	return p, nil
+}
+
+// GuardarPedidoMinimoProveedor guarda el pedido mínimo del proveedor, o lo borra con nil (RF-66).
+// Mismo control de existencia que ModificarProveedor; sin auditoría.
+func (s *Servicio) GuardarPedidoMinimoProveedor(ctx context.Context, id int64, minimo *dinero.Centavos) (dominio.Proveedor, error) {
+	if minimo != nil {
+		if err := dominio.ValidarPedidoMinimo(*minimo); err != nil {
+			return dominio.Proveedor{}, err
+		}
+	}
+	var p dominio.Proveedor
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.LeerProveedor(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.repo.ActualizarPedidoMinimoProveedor(ctx, tx, id, minimo, s.ahora()); err != nil {
+			return err
+		}
+		var err error
+		p, err = s.repo.LeerProveedor(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.Proveedor{}, fmt.Errorf("guardar pedido mínimo del proveedor %d: %w", id, err)
 	}
 	return p, nil
 }

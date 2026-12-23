@@ -2,6 +2,7 @@
 // salir a la caja y volver; se reinicia al guardar. T-PC1-21.
 import { hoyAR } from '../components/compras/fecha'
 import { borradorVacio, type Borrador } from '../lib/compra'
+import type { CompraPrecargada } from '../lib/compraPrecargada'
 import type { RevisionCosto } from '../lib/comprasApi'
 
 // La clave identifica el borrador: repetir el envío no duplica la compra.
@@ -35,6 +36,8 @@ export interface CompraGuardadaInfo {
   alertasNoDisponibles: boolean
   /** Aviso suave cuando no se pudo recordar cómo pasa los precios el proveedor (RF-92); la compra sí quedó guardada. */
   avisoRecordar?: string | null
+  /** Productos a los que ya se les aplicó el precio desde las alertas: al volver a la compra no se ofrecen de nuevo. */
+  preciosAplicados?: number[]
 }
 
 export const compraGuardada = $state<{ actual: CompraGuardadaInfo | null }>({ actual: null })
@@ -49,6 +52,22 @@ export function compraGuardadaDe(id: number): CompraGuardadaInfo | null {
   return g !== null && g.id === id ? g : null
 }
 
+/** Anota los productos con el precio ya aplicado en la compra recién guardada (si sigue siendo esa). */
+export function anotarPreciosAplicados(id: number, productos: number[]): void {
+  const g = compraGuardadaDe(id)
+  if (g === null) return
+  const antes = g.preciosAplicados ?? []
+  g.preciosAplicados = [...antes, ...productos.filter((p) => !antes.includes(p))]
+}
+
 export function olvidarCompraGuardada(): void {
   compraGuardada.actual = null
+}
+
+/** Una compra con datos ya puestos (pedido que llegó, corrección, ficha del proveedor) que espera a «Cargar compra». */
+export const compraPrecargada = $state<{ actual: CompraPrecargada | null }>({ actual: null })
+
+/** La deja lista; después hay que ir a «Cargar compra», que la toma (y pregunta si hay otra a medio cargar). */
+export function precargarCompra(c: CompraPrecargada): void {
+  compraPrecargada.actual = c
 }

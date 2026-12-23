@@ -92,7 +92,7 @@ async function recargarHasta(page: Page, cuentaId: number, comprobar: () => Prom
 async function irACobros(page: Page, cuentaId: number): Promise<void> {
   await page.goto('/#/cobros-recibidos')
   await expect(page.getByRole('heading', { name: 'Cobros recibidos' })).toBeVisible()
-  await page.getByTestId('filtro-cuenta-cobros').selectOption(String(cuentaId))
+  await page.getByTestId(`filtro-cuenta-cobros-${cuentaId}`).click()
 }
 
 const fila = (page: Page, monto: string) => page.getByTestId('fila-cobro-recibido').filter({ hasText: monto })
@@ -179,7 +179,15 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
 
     // Facturar a mano ignora la pausa (hueco 11) y no pide PIN.
+    // Pregunta antes: «Volver» no factura nada.
     await cobro.getByTestId('boton-facturar-cobro').click()
+    await expect(page.getByRole('dialog', { name: '¿Facturar $3.500?' })).toBeVisible()
+    await page.getByTestId('modal-facturar-cobro-volver').click()
+    await expect(page.getByTestId('modal-facturar-cobro')).toHaveCount(0)
+    await expect(cobro.getByTestId('cobro-factura-estado')).toHaveCount(0)
+    await cobro.getByTestId('boton-facturar-cobro').click()
+    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     // El worker emite después del clic y la lista no se refresca sola: se recarga hasta que aparezca.
     await expect(async () => {
       await page.reload()
@@ -227,9 +235,11 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await expect(mp.getByTestId('cobro-aviso-rubro')).toBeVisible()
     await activarPorApi(page, id, false, rubro)
     await page.reload()
-    await page.getByTestId('filtro-cuenta-cobros').selectOption(String(id))
+    await page.getByTestId(`filtro-cuenta-cobros-${id}`).click()
     const cvu = fila(page, '$3.500')
     await cvu.getByTestId('boton-facturar-cobro').click()
+    await page.getByTestId('modal-facturar-cobro-confirmar').click()
+    await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     await recargarHasta(page, id, async () => {
       await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
     })

@@ -5,8 +5,12 @@
   // sin internet y sin IA: solo lee lo ya guardado. Lo que viene del archivo (descripciones, proveedores) es texto
   // (RN-24): nada de HTML. La diferencia en % sale de `diferencia_max_pb` entero.
   import { onDestroy, onMount } from 'svelte'
+  import ComprasTabs from './ComprasTabs.svelte'
   import { hrefGestion } from '../../lib/gestion'
-  import type { ClienteListas, ProductoComparado } from '../../lib/listasApi'
+  import type { ClienteListas, CotizacionComparada, ProductoComparado } from '../../lib/listasApi'
+  import type { ClienteReposicion } from '../../lib/reposicionApi'
+  import { borradorPorProveedor, cuerpoDesdePedido } from '../../lib/reposicionVista'
+  import Chips from '../gestion/Chips.svelte'
   import {
     TEXTO_HAY_MAS,
     TEXTO_LISTAS_VACIA,
@@ -26,15 +30,16 @@
   import Insignia from '../gestion/Insignia.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
   import { mensajeError } from './errores'
-  import { fechaCorta } from './fecha'
+  import { fechaCorta, hoyAR } from './fecha'
 
   interface Props {
     listasApi: ClienteListas
+    reposicionApi: Pick<ClienteReposicion, 'pedidos' | 'pedido' | 'crear' | 'guardar'>
   }
-  let { listasApi }: Props = $props()
+  let { listasApi, reposicionApi }: Props = $props()
 
   // Dibujo Listas: 1fr / 250 / 170 / 110 / 100 / 96 (px), separación 16.
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_15.625em_10.625em_6.875em_6.25em_6em]'
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_15.625em_10.625em_6.875em_7.5em_6em_7em]'
   const ESPERA_BUSQUEDA_MS = 250
 
   let texto = $state('')
@@ -48,6 +53,49 @@
 
   // Hay un costo actual estimado en pantalla: se explica la marca «≈» (dibujo Listas).
   const hayEstimados = $derived(productos.some((p) => !p.costoActualReal))
+
+  const OPCIONES = [
+    { id: 'todos', texto: 'Todos' },
+    { id: 'baratos', texto: 'Más barato que lo que pago' },
+  ] as const
+  let filtro = $state<'todos' | 'baratos'>('todos')
+  const visibles = $derived(filtro === 'todos' ? productos : productos.filter((p) => p.costoActualCentavos > 0 && p.mejorCostoUnitarioCentavos < p.costoActualCentavos))
+
+  /** Una lista de más de 30 días: el precio puede haber cambiado. */
+  const DIAS_VIEJA = 30
+  const limiteVieja = new Date(Date.parse(hoyAR()) - DIAS_VIEJA * 86_400_000).toISOString().slice(0, 10)
+
+  let sumando = $state(false)
+  let aviso = $state<{ tono: 'exito' | 'aviso' | 'error'; texto: string; pedidoId: number | null } | null>(null)
+
+  /** Suma un pack (o 1 kg) al borrador de ese proveedor; si no tiene, lo crea. */
+  async function sumarAlPedido(p: ProductoComparado, c: CotizacionComparada): Promise<void> {
+    if (sumando) return
+    sumando = true
+    aviso = null
+    try {
+      const pack = p.productoTipo === 'NORMAL' ? Math.max(1, c.unidadesPorPack) : 1
+      const item = { productoId: p.productoId, cantidadMilesimas: pack * 1000, unidadesPorPack: pack, cantidadSugeridaMilesimas: null }
+      const borrador = borradorPorProveedor(await reposicionApi.pedidos({ estado: 'BORRADOR', proveedorId: c.proveedorId, limite: 500 }), c.proveedorId)
+      if (borrador === null) {
+        const nuevo = await reposicionApi.crear({ proveedorId: c.proveedorId, incluyeCostos: false, items: [item] })
+        aviso = { tono: 'exito', texto: `Se armó un pedido a ${c.proveedorNombre} con ${p.productoNombre}.`, pedidoId: nuevo.id }
+        return
+      }
+      const pedido = await reposicionApi.pedido(borrador.id)
+      if (pedido.items.some((i) => i.productoId === p.productoId)) {
+        aviso = { tono: 'aviso', texto: `${p.productoNombre} ya está en el pedido a ${c.proveedorNombre}.`, pedidoId: pedido.id }
+        return
+      }
+      const cuerpo = cuerpoDesdePedido(pedido)
+      await reposicionApi.guardar(pedido.id, { ...cuerpo, items: [...cuerpo.items, item] })
+      aviso = { tono: 'exito', texto: `${p.productoNombre} se sumó al pedido a ${c.proveedorNombre}.`, pedidoId: pedido.id }
+    } catch (e) {
+      aviso = { tono: 'error', texto: mensajeError(e), pedidoId: null }
+    } finally {
+      sumando = false
+    }
+  }
 
   async function cargar(): Promise<void> {
     const mia = ++consulta
@@ -86,18 +134,24 @@
   onDestroy(() => clearTimeout(espera))
 </script>
 
-<CabeceraGestion
-  titulo="Listas de corredores"
-  miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Listas de corredores' }]}
->
+<CabeceraGestion titulo="Compras">
   {#snippet acciones()}
-    <a class="boton-gestion" href={hrefGestion('compras')}>Volver a Compras</a>
     <a class="boton-gestion-primario" href={hrefGestion('compras', 'listas', 'subir')} data-testid="subir-lista">+ Subir lista</a>
   {/snippet}
 </CabeceraGestion>
 
+<ComprasTabs activa="listas" />
+
 {#if guardada}
   <AvisoGestion tono={guardada.archivo ? 'aviso' : 'exito'} texto={guardada.texto} testid="lista-guardada" onCerrar={() => (guardada = null)} />
+{/if}
+{#if aviso}
+  {@const pedidoId = aviso.pedidoId}
+  <AvisoGestion tono={aviso.tono} texto={aviso.texto} testid="listas-pedido" onCerrar={() => (aviso = null)}>
+    {#snippet accion()}
+      {#if pedidoId !== null}<a class="boton-fila" href={hrefGestion('compras', 'reposicion', 'pedidos', pedidoId)}>Ver pedido</a>{/if}
+    {/snippet}
+  </AvisoGestion>
 {/if}
 {#if errorCarga}
   <AvisoGestion tono="error" texto={errorCarga} testid="listas-error">
@@ -111,6 +165,7 @@
 
 <div class="flex shrink-0 items-center gap-[1em]">
   <Buscador bind:valor={texto} indicacion="Nombre del producto" etiqueta="Buscar producto" testid="buscar-listas" oninput={alEscribir} />
+  <Chips opciones={OPCIONES} elegido={filtro} onElegir={(f) => (filtro = f)} etiqueta="Mostrar" testid="listas-filtro" />
   {#if hayEstimados && !errorCarga}<span class="shrink-0 text-[0.875em] text-tinta-2" data-testid="listas-estimado">≈ Estimado</span>{/if}
 </div>
 
@@ -124,12 +179,13 @@
       { texto: 'Por unidad', alinear: 'derecha' },
       { texto: 'Desde', alinear: 'derecha' },
       { texto: 'Diferencia', alinear: 'derecha' },
+      { texto: '' },
     ]}
     etiqueta="Comparación de listas"
     testid="tabla-listas"
-    vacia={!cargando && productos.length === 0}
+    vacia={!cargando && visibles.length === 0}
   >
-    {#each productos as p (p.productoId)}
+    {#each visibles as p (p.productoId)}
       {@const n = p.cotizaciones.length}
       {@const dif = textoDiferenciaCentavos(p.diferenciaMaxCentavos, p.diferenciaMaxPb, p.cantidadProveedores)}
       <div
@@ -148,7 +204,24 @@
           </span>
           <span role="cell" class="celda-gestion text-tinta-2" style="grid-column: 3; grid-row: {i + 1}">{textoPresentacion(c, p.productoTipo)}</span>
           <span role="cell" class="celda-gestion text-right {c.esMejor ? 'font-bold' : ''}" style="grid-column: 4; grid-row: {i + 1}" data-testid="lista-por-unidad">{textoPorUnidad(c.costoUnitarioCentavos, p.productoTipo)}</span>
-          <span role="cell" class="celda-gestion text-right text-tinta-2" style="grid-column: 5; grid-row: {i + 1}" data-testid="lista-desde">{fechaCorta(c.vigenciaDesde)}</span>
+          {@const vieja = c.vigenciaDesde < limiteVieja}
+          <span
+            role="cell"
+            class="celda-gestion text-right {vieja ? 'font-bold text-aviso-texto' : 'text-tinta-2'}"
+            style="grid-column: 5; grid-row: {i + 1}"
+            title={vieja ? 'Lista de hace más de 30 días: el precio puede haber cambiado' : undefined}
+            data-testid="lista-desde">{vieja ? '! ' : ''}{fechaCorta(c.vigenciaDesde)}</span
+          >
+          <span role="cell" class="flex justify-end" style="grid-column: 7; grid-row: {i + 1}">
+            <button
+              type="button"
+              class="boton-fila"
+              data-testid="lista-pedir"
+              disabled={sumando || p.productoTipo === 'PRECIO_LIBRE'}
+              aria-label="Sumar {p.productoNombre} al pedido a {c.proveedorNombre}"
+              onclick={() => void sumarAlPedido(p, c)}>+ Pedido</button
+            >
+          </span>
         {/each}
         <span role="cell" class="flex min-w-0 flex-col text-right font-bold" style="grid-column: 6; grid-row: 1 / span {Math.max(n, 1)}" data-testid="lista-diferencia">
           {textoDiferenciaPb(p.diferenciaMaxPb, p.cantidadProveedores)}
@@ -157,7 +230,9 @@
       </div>
     {/each}
     {#snippet vacio()}
-      {#if texto.trim() !== ''}
+      {#if filtro === 'baratos' && productos.length > 0}
+        <EstadoVacio texto="Ninguna lista mejora lo que pagás hoy." icono="check" testid="listas-sin-baratos" />
+      {:else if texto.trim() !== ''}
         <EstadoVacio texto={textoSinResultados(texto)} icono="lupa" testid="listas-sin-resultados" />
       {:else}
         <EstadoVacio texto={TEXTO_LISTAS_VACIA} icono="documento" testid="listas-vacia">

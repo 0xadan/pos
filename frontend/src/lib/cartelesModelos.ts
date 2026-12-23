@@ -164,7 +164,8 @@ export function tamanoDestino(d: Destino): TamanoDestino {
   }
   const w = Math.round(d.anchoMm * PUNTOS_POR_MM)
   const h = Math.round(d.altoMm * PUNTOS_POR_MM)
-  const girar = w > h && d.sinGirar !== true
+  // La góndola ya mide el ancho del papel (72 mm) aunque sea apaisada: sale derecha. Solo la tira se gira.
+  const girar = w > h && w !== ANCHO_EPSON && d.sinGirar !== true
   const ancho = girar ? h : w
   const alto = girar ? w : h
   return { ancho, alto, girar, dibujoAncho: w, dibujoAlto: h, recortar: false, error: alto > ALTO_MAXIMO_EPSON ? MENSAJE_LARGO : null }
@@ -198,9 +199,14 @@ export function guardarUltimoModelo(medio: Medio, tipo: TipoOfertaCartel, modelo
   }
 }
 
-/** El último usado para el tipo si todavía sirve; si no, el primero de `Partes.modelos` (o null si no hay). */
-export function modeloInicial(p: Partes, medio: Medio, almacen: Almacen | null = almacenPorDefecto()): string | null {
+/**
+ * El que se usa siempre si sirve en ese lugar; si no, el último usado para el tipo; si no, el primero de `Partes.modelos`
+ * (o null si no hay). `subidos` son los ids de los modelos del Dueño que se pueden usar (solo en la Epson).
+ */
+export function modeloInicial(p: Partes, medio: Medio, almacen: Almacen | null = almacenPorDefecto(), subidos: readonly number[] = []): string | null {
   const modelos = modelosDe(p, medio)
+  const siempre = p.modelo_predeterminado ?? null
+  if (siempre !== null && (modelos.includes(siempre) || (esEpson(medio) && modelos.length > 0 && subidos.some((id) => siempre === `subido:${id}`)))) return siempre
   let guardado: string | null
   try {
     guardado = almacen?.getItem(claveUltimoModelo(medio, p.tipo)) ?? null
