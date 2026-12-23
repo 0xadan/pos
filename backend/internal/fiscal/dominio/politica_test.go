@@ -182,3 +182,20 @@ func TestOmitidos(t *testing.T) {
 }
 
 func ptrI64(v int64) *int64 { return &v }
+
+// RF-21 ADR 0097: lo del fiado ya facturado por adelantado no sale de nuevo en la «C».
+func TestDecidir_AnticipoFacturado(t *testing.T) {
+	pol, err := dominio.NuevaPolitica("digitales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := dominio.VentaAFacturar{VentaID: 1, FacturarManual: true, CuitFactura: "20111111112", AnticipoFacturado: 30000,
+		Pagos: []dominio.PagoAFacturar{{ID: 1, Medio: "FIADO", MontoCentavos: 50000}}}
+	if got := pol.Decidir(v); len(got) != 1 || got[0].MontoCentavos != 20000 {
+		t.Errorf("comprobantes = %+v; quiero una C por 20000", got)
+	}
+	v.AnticipoFacturado = 50000
+	if got := pol.Decidir(v); len(got) != 0 {
+		t.Errorf("todo adelantado = %+v; quiero ninguno", got)
+	}
+}

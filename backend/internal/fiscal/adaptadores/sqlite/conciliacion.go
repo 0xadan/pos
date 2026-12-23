@@ -63,7 +63,10 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 
 	filas, err := q.QueryContext(ctx, `SELECT p.id, COALESCE(p.venta_id, 0), COALESCE(p.movimiento_cc_id, 0), COALESCE(p.devolucion_id, 0), p.medio,
 			COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''), p.created_at, p.monto_centavos,
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1
+				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
+					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
+				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
 			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
 				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id

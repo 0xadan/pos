@@ -536,7 +536,9 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
-		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0),
+		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1
+			AND NOT (i.cargo_movimiento_id > m.id
+			AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0) + COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
 		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), p.clave_solicitud
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
@@ -582,6 +584,19 @@ func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, p
 	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`,
 		pagoID, cuit, db.Fecha(ahora)); err != nil {
 		return fmt.Errorf("guardar el pedido de factura del cobro: %w", err)
+	}
+	return nil
+}
+
+// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0081).
+func (*Repositorio) InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error {
+	f := 0
+	if facturado {
+		f = 1
+	}
+	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_excedente (pago_id, excedente_centavos, facturado, created_at) VALUES (?, ?, ?, ?)`,
+		pagoID, int64(monto), f, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("guardar el saldo a favor: %w", err)
 	}
 	return nil
 }

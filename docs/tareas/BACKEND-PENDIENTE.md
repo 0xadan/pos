@@ -386,3 +386,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Respuesta (201 y 200):** suma `"factura": null | {"estado": "en_tramite"|"emitida"|"rechazada", "comprobante_id": int|null, "punto_venta": int|null, "numero": int|null, "cae": "…"|null, "monto_centavos": int}`.
 - **Seguir la factura:** `GET /api/clientes/{id}/pagos/{pago_id}` devuelve lo mismo que el cobro (404 `no_existe` si el pago no es de ese cliente). Los saldos son los del momento del cobro.
 - **Reimprimir:** `POST /api/clientes/{id}/pagos/{pago_id}/imprimir` (cuerpo `{}`) 202 `{"enviado": true}`. Si la impresora falla llega el aviso `impresora` por WebSocket, como los demás impresos de caja.
+
+## Pagar de más: saldo a favor (T-NUE-44, L-Cobrar-efectivo y L-Clientes)
+- **Backend hecho; falta conectar la pantalla** (RF-21, ADR 0097).
+- **Contrato:** `POST /api/clientes/{id}/pagos` suma `"a_favor": true`, que la pantalla manda cuando el importe supera la deuda y el cajero vio «lo que sobra queda a favor». Sin él, 409 `abono_supera_deuda` como hoy. Sin deuda, 409 `sin_deuda`.
+- Después, `saldo_centavos` del cliente es **negativo** («A favor $2.000»). El próximo fiado lo usa solo.
+- `cobro-previa` ya devuelve `a_favor_centavos`; si el cobro se factura, `facturable_centavos` incluye el sobrante.

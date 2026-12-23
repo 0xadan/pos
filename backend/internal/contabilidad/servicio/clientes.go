@@ -492,9 +492,21 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			}
 		}
 
-		facturable, err := s.imputar(ctx, tx, clienteID, mov.ID, val.MontoCentavos, facturaElAbono, ahora)
+		facturable, sobra, err := s.imputar(ctx, tx, clienteID, mov.ID, val.MontoCentavos, facturaElAbono, ahora)
 		if err != nil {
 			return err
+		}
+		// Sin pagar de más no puede sobrar nada: si sobra, las deudas no cierran con el saldo.
+		if sobra > 0 && val.MontoCentavos <= cliAntes.SaldoCentavos {
+			return dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+		}
+		if sobra > 0 {
+			if err := s.repo.InsertarExcedenteCC(ctx, tx, pagoID, sobra, facturaElAbono, ahora); err != nil {
+				return err
+			}
+			if facturaElAbono {
+				facturable += sobra // el pago digital se factura entero (RN-04)
+			}
 		}
 		if facturaElAbono && facturable != facturablePrevio {
 			return fmt.Errorf("contabilidad: lo facturable calculado (%d) difiere del imputado (%d)", facturablePrevio, facturable)
@@ -682,68 +694,90 @@ type detalleCobroDigitalCC struct {
 }
 
 // imputar reparte el abono nuevo FIFO sobre las deudas del cliente (RF-86, RN-01) en la tx del cobro. Antes
-// regulariza los abonos anteriores con remanente (incluidos los previos a 0020) como no facturables. Devuelve lo
-// facturable. El orden es fecha_hora, id.
+// regulariza los abonos anteriores con remanente. Devuelve lo facturable y lo que sobró, que queda a favor (ADR 0097).
+// El orden es fecha_hora, id.
 func (s *Servicio) imputar(ctx context.Context, tx db.Ejecutor, clienteID, abonoID int64, monto dinero.Centavos,
-	digital bool, ahora time.Time) (dinero.Centavos, error) {
+	digital bool, ahora time.Time) (facturable, sobra dinero.Centavos, err error) {
 	deudas, err := s.repo.DeudasConSaldo(ctx, tx, clienteID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	aplicar := func(a dominio.AbonoCC) (dinero.Centavos, error) {
-		r, err := dominio.ImputarFIFO(deudas, a)
-		if errors.Is(err, dominio.ErrAbonoSinDeuda) {
-			return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
-		}
-		if err != nil {
-			return 0, err
-		}
-		for _, im := range r.Imputaciones {
-			if err := s.repo.InsertarImputacion(ctx, tx, im, ahora); err != nil {
-				return 0, err
-			}
-			for i := range deudas {
-				if deudas[i].MovimientoID == im.CargoID {
-					deudas[i].ImputadoCentavos += im.MontoCentavos
-					if im.Facturable {
-						deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
-					}
-				}
-			}
-		}
-		for _, id := range r.CargosCubiertos {
-			if err := s.repo.MarcarCargoFacturado(ctx, tx, id); err != nil {
-				return 0, err
-			}
-			for i := range deudas {
-				if deudas[i].MovimientoID == id {
-					deudas[i].Facturado = true
-				}
-			}
-		}
-		return r.FacturableCentavos, nil
+	if err := s.aplicarRemanentes(ctx, tx, clienteID, abonoID, deudas, ahora); err != nil {
+		return 0, 0, err
 	}
+	toma := min(monto, sinImputar(deudas))
+	if toma <= 0 {
+		return 0, monto, nil
+	}
+	facturable, err = s.aplicarAbono(ctx, tx, deudas, dominio.AbonoCC{MovimientoID: abonoID, MontoCentavos: toma, Digital: digital}, ahora)
+	return facturable, monto - toma, err
+}
+
+func sinImputar(deudas []dominio.DeudaCC) (libre dinero.Centavos) {
+	for _, d := range deudas {
+		libre += d.MontoCentavos - d.ImputadoCentavos
+	}
+	return libre
+}
+
+// aplicarRemanentes usa lo que quedó sin imputar de abonos anteriores. Solo es facturable (ya facturado) el sobrante de
+// un cobro que salió en su factura: así el cargo queda marcado y no se factura de nuevo.
+func (s *Servicio) aplicarRemanentes(ctx context.Context, tx db.Ejecutor, clienteID, excluir int64,
+	deudas []dominio.DeudaCC, ahora time.Time) error {
 	pendientes, err := s.repo.AbonosConRemanente(ctx, tx, clienteID)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	for _, a := range pendientes {
-		if a.MovimientoID == abonoID {
+		if a.MovimientoID == excluir {
 			continue
 		}
-		var libre dinero.Centavos
-		for _, d := range deudas {
-			libre += d.MontoCentavos - d.ImputadoCentavos
-		}
-		resto := min(a.RemanenteCentavos, libre)
+		resto := min(a.RemanenteCentavos, sinImputar(deudas))
 		if resto <= 0 {
 			continue
 		}
-		if _, err := aplicar(dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto}); err != nil {
-			return 0, err
+		abono := dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto, Digital: a.YaFacturado}
+		if _, err := s.aplicarAbono(ctx, tx, deudas, abono, ahora); err != nil {
+			return err
 		}
 	}
-	return aplicar(dominio.AbonoCC{MovimientoID: abonoID, MontoCentavos: monto, Digital: digital})
+	return nil
+}
+
+// aplicarAbono guarda las imputaciones de un abono y actualiza deudas en memoria.
+func (s *Servicio) aplicarAbono(ctx context.Context, tx db.Ejecutor, deudas []dominio.DeudaCC, a dominio.AbonoCC,
+	ahora time.Time) (dinero.Centavos, error) {
+	r, err := dominio.ImputarFIFO(deudas, a)
+	if errors.Is(err, dominio.ErrAbonoSinDeuda) {
+		return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+	}
+	if err != nil {
+		return 0, err
+	}
+	for _, im := range r.Imputaciones {
+		if err := s.repo.InsertarImputacion(ctx, tx, im, ahora); err != nil {
+			return 0, err
+		}
+		for i := range deudas {
+			if deudas[i].MovimientoID == im.CargoID {
+				deudas[i].ImputadoCentavos += im.MontoCentavos
+				if im.Facturable {
+					deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
+				}
+			}
+		}
+	}
+	for _, id := range r.CargosCubiertos {
+		if err := s.repo.MarcarCargoFacturado(ctx, tx, id); err != nil {
+			return 0, err
+		}
+		for i := range deudas {
+			if deudas[i].MovimientoID == id {
+				deudas[i].Facturado = true
+			}
+		}
+	}
+	return r.FacturableCentavos, nil
 }
 
 // EfectivoEsperadoTurnoAbierto calcula el efectivo esperado (RN-22) del turno abierto.
@@ -828,7 +862,6 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 			UsuarioID:     p.UsuarioID,
 			Tipo:          dominio.MovCargo,
 			MontoCentavos: res.MontoFiadoCentavos,
-			Facturado:     p.FacturarManual,
 			FechaHora:     ahora,
 			CreatedAt:     ahora,
 		}
@@ -837,6 +870,28 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 			return dominio.ResultadoCobroVenta{}, err
 		}
 		mov.ID = movID
+		// El saldo a favor se consume primero (ADR 0097). Con «C», el cargo queda marcado después: lo que ya estaba
+		// facturado por adelantado lo descuenta fiscal de la «C».
+		if cliAntes.SaldoCentavos < 0 {
+			deudas, err := s.repo.DeudasConSaldo(ctx, tx, cliAntes.ID)
+			if err != nil {
+				return dominio.ResultadoCobroVenta{}, err
+			}
+			if err := s.aplicarRemanentes(ctx, tx, cliAntes.ID, 0, deudas, ahora); err != nil {
+				return dominio.ResultadoCobroVenta{}, err
+			}
+			for _, d := range deudas {
+				if d.MovimientoID == movID {
+					mov.Facturado = d.Facturado
+				}
+			}
+		}
+		if p.FacturarManual && !mov.Facturado {
+			if err := s.repo.MarcarCargoFacturado(ctx, tx, movID); err != nil {
+				return dominio.ResultadoCobroVenta{}, err
+			}
+			mov.Facturado = true
+		}
 		res.MovimientoCC = &mov
 	}
 
@@ -1052,7 +1107,8 @@ func (s *Servicio) simular(ctx context.Context, q db.Ejecutor, clienteID int64, 
 		if resto <= 0 {
 			continue
 		}
-		if _, err := aplicar(dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto}); err != nil {
+		abono := dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto, Digital: a.YaFacturado}
+		if _, err := aplicar(abono); err != nil {
 			return simulacion{}, err
 		}
 	}
@@ -1074,19 +1130,16 @@ func (s *Servicio) simular(ctx context.Context, q db.Ejecutor, clienteID int64, 
 			out.Pagado[im.CargoID] += im.MontoCentavos
 		}
 	}
+	if digital {
+		out.Facturable += out.Sobra // lo que sobra de un pago que se factura también sale en la factura (ADR 0097)
+	}
 	return out, nil
 }
 
-// facturableDe calcula, sin escribir, lo facturable que imputaría un abono nuevo.
+// facturableDe calcula, sin escribir, lo facturable de un abono nuevo.
 func (s *Servicio) facturableDe(ctx context.Context, q db.Ejecutor, clienteID int64, monto dinero.Centavos, digital bool) (dinero.Centavos, error) {
 	sim, err := s.simular(ctx, q, clienteID, monto, digital)
-	if err != nil {
-		return 0, err
-	}
-	if sim.Sobra > 0 {
-		return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
-	}
-	return sim.Facturable, nil
+	return sim.Facturable, err
 }
 
 // AptitudCobroCC dice, sin escribir nada, si un cobro de cuenta de ese medio y monto exige receptor (RN-09).

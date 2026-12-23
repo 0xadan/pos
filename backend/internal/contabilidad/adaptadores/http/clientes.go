@@ -460,6 +460,8 @@ type cobroCCEntrada struct {
 	PIN registro.Secreto `json:"pin"`
 	// Clave por envío (ADR 0062 punto 7): obligatoria; repetirla devuelve el primer cobro con 200.
 	ClaveSolicitud *string `json:"clave_solicitud"`
+	// Acepta un monto mayor que la deuda: el resto queda a favor (ADR 0097).
+	AFavor bool `json:"a_favor"`
 	// Comprobante del cobro por la impresora (T-NUE-43).
 	Imprimir bool `json:"imprimir"`
 	// «Hacer factura por este pago» en efectivo (ADR 0096).
@@ -501,6 +503,7 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		Receptor:                 rec,
 		Facturar:                 e.Facturar,
 		Imprimir:                 e.Imprimir,
+		AFavor:                   e.AFavor,
 		CuitFactura:              e.CuitFactura,
 		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
 		EfectivoRecibidoCentavos: recibido,

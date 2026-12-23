@@ -287,6 +287,8 @@ type PedidoCobroCC struct {
 	// CuitFactura se elige solo si hay más de un CUIT apto.
 	Facturar    bool
 	CuitFactura string
+	// AFavor acepta un monto mayor que la deuda: lo que sobra queda a favor del cliente (ADR 0097).
+	AFavor bool
 	// Imprimir pide el comprobante del cobro por la impresora (T-NUE-43).
 	Imprimir bool
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
@@ -576,7 +578,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 	if saldoActual <= 0 {
 		return ResultadoValidacionCobroCC{}, ErrSinDeuda
 	}
-	if p.MontoCentavos > saldoActual {
+	if p.MontoCentavos > saldoActual && !p.AFavor {
 		return ResultadoValidacionCobroCC{}, ErrAbonoSuperaDeuda
 	}
 	return ResultadoValidacionCobroCC{
@@ -760,4 +762,6 @@ func (c CuentaCobroCC) Admite(medio string) bool {
 type AbonoPendienteCC struct {
 	MovimientoID      int64
 	RemanenteCentavos dinero.Centavos
+	// YaFacturado: es el sobrante de un cobro que ya salió en su factura (ADR 0097).
+	YaFacturado bool
 }

@@ -25,6 +25,10 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0),
 			COALESCE((SELECT SUM(s.monto_centavos) FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id
 				WHERE s.comprobante_id = c.id AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
+				+ CASE WHEN c.pago_id IS NULL AND c.cobro_recibido_id IS NULL THEN COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i
+					JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id WHERE m.venta_id = c.venta_id AND m.tipo = 'CARGO'
+					AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
+					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)), 0) ELSE 0 END
 		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
 		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
 		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
