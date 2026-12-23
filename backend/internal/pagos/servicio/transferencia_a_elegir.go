@@ -62,20 +62,20 @@ func (s *Servicio) ElegirTransferencia(ctx context.Context, pagoID int64, cobroI
 	})
 }
 
-// resolverSinOpciones suelta los pagos que ya no tienen ningún cobro facturado para elegir: lo tomó otro pago.
+// resolverSinOpciones suelta los pagos que ya no tienen ningún cobro que los haga esperar: lo tomó otro pago o se marcó «No es venta».
 func (s *Servicio) resolverSinOpciones(ctx context.Context, tx db.Ejecutor) error {
 	quedan, err := s.repo.TransferenciasAElegir(ctx, tx, s.ventanaVinculo)
 	if err != nil {
 		return err
 	}
 	for _, t := range quedan {
-		if slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.YaFacturado() }) {
+		if t.SigueEsperando() {
 			continue
 		}
 		if err := s.repo.MarcarSinCobro(ctx, tx, t.PagoID, s.reloj.Ahora()); err != nil {
 			return err
 		}
-		slog.Info("pagos: el pago ya no tiene otra transferencia facturada para elegir; se factura", "pago_id", t.PagoID)
+		slog.Info("pagos: el pago ya no tiene otra transferencia para elegir; se factura", "pago_id", t.PagoID)
 	}
 	return nil
 }

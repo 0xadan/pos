@@ -1,0 +1,168 @@
+// RN-03, RN-23.3 @PC-3 (propuesta 0072, ADR 0085): la transferencia se hizo mucho antes de anotar el pago. No se une sola:
+// la factura espera y una persona elige.
+package servicio_test
+
+import (
+	"testing"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/db"
+)
+
+func entornoAnterior(t *testing.T) *entornoCobros {
+	t.Helper()
+	e := nuevoEntornoCobros(t)
+	e.sinClavesAjenas()
+	e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	return e
+}
+
+// pagoDeCuenta es un cobro de Alt+W por transferencia, confirmado a mano ahora.
+func (e *entornoCobros) pagoDeCuenta(id, monto int64) {
+	e.t.Helper()
+	f := db.Fecha(e.reloj.Ahora())
+	e.sql(`INSERT INTO movimiento_cc (id, cliente_id, turno_id, usuario_id, tipo, monto_centavos, fecha_hora, created_at) VALUES (?, 1, 1, 1, 'PAGO', ?, ?, ?)`, id, -monto, f, f)
+	e.sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, id, id, e.cuentaMP, monto, f)
+}
+
+func TestTransferenciaAnterior_CobroDeCuentaPregunta(t *testing.T) {
+	const horas8 = 8 * time.Hour
+	casos := []struct {
+		nombre string
+		estado dominio.EstadoCobroRecibido
+		antes  time.Duration
+		monto  int64
+		quiero bool
+	}{
+		{"8 horas antes, ya facturada", dominio.CobroRecibidoAFacturar, horas8, montoIgual, true},
+		{"8 horas antes, sin facturar", dominio.CobroRecibidoRecibido, horas8, montoIgual, true},
+		{"8 horas antes, a revisar", dominio.CobroRecibidoARevisar, horas8, montoIgual, true},
+		{"7 días justos", dominio.CobroRecibidoAFacturar, dominio.AntesParaElegir, montoIgual, true},
+		{"más de 7 días", dominio.CobroRecibidoAFacturar, dominio.AntesParaElegir + time.Second, montoIgual, false},
+		{"otro monto", dominio.CobroRecibidoAFacturar, horas8, montoIgual + 1, false},
+		{"marcada No es venta", dominio.CobroRecibidoNoEsVenta, horas8, montoIgual, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := entornoAnterior(t)
+			cobro := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, "7001", c.monto, e.reloj.Ahora().Add(-c.antes))
+			e.pagoDeCuenta(1, montoIgual)
+			res := e.vincular(1)
+			if res.HayQueElegir != c.quiero || len(res.Pares) != 0 {
+				t.Fatalf("resultado = %+v; quiero HayQueElegir=%v y nada unido solo", res, c.quiero)
+			}
+			l := e.aElegir()
+			if !c.quiero {
+				if len(l) != 0 {
+					t.Errorf("a elegir = %+v; quiero ninguna", l)
+				}
+				return
+			}
+			if len(l) != 1 || l[0].VentaID != nil || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != cobro {
+				t.Fatalf("a elegir = %+v; quiero el pago 1 con el cobro %d", l, cobro)
+			}
+			if err := e.svc.ElegirTransferencia(e.ctx, 1, &cobro); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE id = ? AND pago_id = 1`, cobro); n != 1 {
+				t.Error("el cobro elegido no quedó unido al pago")
+			}
+		})
+	}
+}
+
+// En una venta solo espera si esa plata ya se facturó o está por facturarse: si no, cada monto repetido frenaría la caja.
+func TestTransferenciaAnterior_Venta(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		estado dominio.EstadoCobroRecibido
+		cola   string // manual del evento pendiente; vacío = sin evento
+		quiero bool
+	}{
+		{"facturada", dominio.CobroRecibidoAFacturar, "", true},
+		{"sin facturar", dominio.CobroRecibidoRecibido, "", false},
+		{"factura automática en la cola", dominio.CobroRecibidoRecibido, "false", true},
+		{"a revisar: la automática ya no sale", dominio.CobroRecibidoARevisar, "false", false},
+		{"a revisar con «Facturar» tocado", dominio.CobroRecibidoARevisar, "true", true},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := entornoAnterior(t)
+			ahora := e.reloj.Ahora()
+			id := e.cobroEn(c.estado, dominio.TipoCobroTransferenciaCVU, "7001", montoIgual, ahora.Add(-8*time.Hour))
+			if c.cola != "" {
+				f := db.Fecha(ahora)
+				e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json(?)), 'PENDIENTE', 0, ?, ?)`,
+					servicio.EventoCobroRecibidoFacturacionPedida, id, c.cola, f, f)
+			}
+			e.pagoManual(1, 1, 41, montoIgual, ahora.Add(-time.Minute))
+			if res := e.vincular(1); res.HayQueElegir != c.quiero || len(res.Pares) != 0 {
+				t.Errorf("resultado = %+v; quiero HayQueElegir=%v", res, c.quiero)
+			}
+		})
+	}
+}
+
+// La del momento se une sola aunque haya otra igual de días antes.
+func TestTransferenciaAnterior_LaDelMomentoSeUneSola(t *testing.T) {
+	e := entornoAnterior(t)
+	ahora := e.reloj.Ahora()
+	e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "7001", montoIgual, ahora.Add(-8*time.Hour))
+	e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "7002", montoIgual, ahora.Add(-time.Minute))
+	e.pagoDeCuenta(1, montoIgual)
+	if res := e.vincular(1); res.HayQueElegir || len(res.Pares) != 1 {
+		t.Fatalf("resultado = %+v; quiero un par y no esperar", res)
+	}
+	if id, _ := e.idExternoDelPago(1); id != "mp:7002" {
+		t.Errorf("id_externo = %q; quiero mp:7002", id)
+	}
+}
+
+// «No es venta» sobre el único candidato suelta el pago: ya no hay nada que elegir.
+func TestTransferenciaAnterior_NoEsVentaSuelta(t *testing.T) {
+	e := entornoAnterior(t)
+	id := e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "7001", montoIgual, e.reloj.Ahora().Add(-8*time.Hour))
+	e.pagoDeCuenta(1, montoIgual)
+	if !e.vincular(1).HayQueElegir {
+		t.Fatal("tenía que esperar")
+	}
+	if _, err := e.svc.MarcarNoEsVenta(e.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.aElegir(); len(l) != 0 {
+		t.Errorf("a elegir = %+v; quiero ninguna", l)
+	}
+}
+
+// La PC estuvo apagada: la transferencia aparece después de anotar el pago. No se factura sola.
+func TestTransferenciaAnterior_ApareceDespuesDelPago(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		monto  int64
+		estado string
+		pedida int
+	}{{"mismo monto", montoIgual, "ARevisar", 0}, {"otro monto", montoIgual + 100, "Recibido", 1}} {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := entornoAnterior(t)
+			pub := e.conFacturacion()
+			if _, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, true, true, pin); err != nil {
+				t.Fatal(err)
+			}
+			e.activarFacturacion()
+			transferida := e.reloj.Ahora().Add(time.Minute)
+			e.reloj.Avanzar(8 * time.Hour)
+			e.pagoDeCuenta(1, montoIgual)
+			e.vincular(1)
+			e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(7001, c.monto, transferida)}
+			cobros := e.consultar()
+			if got := string(cobros["7001"].Estado); got != c.estado {
+				t.Errorf("estado = %q; quiero %q (%+v)", got, c.estado, cobros)
+			}
+			if n := len(pub.eventos); n != c.pedida {
+				t.Errorf("facturas pedidas = %d; quiero %d", n, c.pedida)
+			}
+		})
+	}
+}

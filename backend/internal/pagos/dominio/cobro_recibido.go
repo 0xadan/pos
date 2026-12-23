@@ -120,6 +120,8 @@ type CobroRecibido struct {
 	MotivoARevisar MotivoARevisar
 	// FacturaPedida: alguien tocó «Facturar» y el pedido todavía no se procesó (solo al buscar vínculos).
 	FacturaPedida bool
+	// FacturaEnCola: la factura automática ya se pidió y el worker todavía no la procesó; sale si el cobro sigue Recibido.
+	FacturaEnCola bool
 }
 
 // YaFacturado: tiene su factura o está por salir.
@@ -205,6 +207,8 @@ type PagoTransferenciaManual struct {
 	CreadoEn          time.Time
 	// SinCobro: ya se dijo que no es ninguno de los cobros facturados que había (ADR 0084).
 	SinCobro bool
+	// DeCuenta: es un cobro de cuenta corriente (Alt+W); el cliente suele transferir mucho antes de avisar.
+	DeCuenta bool
 }
 
 // EsCandidato dice si c puede ser la transferencia de p: misma cuenta y monto, dentro de la ventana y sin vínculo.
@@ -221,11 +225,25 @@ func (p PagoTransferenciaManual) EsCandidato(c CobroRecibido, v VentanaVinculo) 
 	return !c.FechaPago.Before(p.InicioCobro.Add(-v.Antes)) && !c.FechaPago.After(p.CreadoEn.Add(v.Despues))
 }
 
-// HayQueElegir: p sigue sin vínculo y alguno de sus candidatos ya se facturó o está por facturarse. Emitir la factura de
-// p podría facturar dos veces la misma plata (RN-23.3).
+// AntesParaElegir es hasta cuánto antes de anotar el pago pudo hacerse la transferencia (RN-23.3, propuesta 0072).
+// Fuera de la ventana de RN-03 nada se vincula solo: se pregunta.
+const AntesParaElegir = 7 * 24 * time.Hour
+
+// Amplia es la ventana para preguntar.
+func (v VentanaVinculo) Amplia() VentanaVinculo {
+	return VentanaVinculo{Antes: max(v.Antes, AntesParaElegir), Despues: v.Despues}
+}
+
+// obligaAElegir: facturar el pago teniendo a c de candidato puede facturar dos veces la misma plata. En un cobro de cuenta
+// alcanza con que exista el candidato: si no se une, después se puede facturar aparte.
+func (c CobroRecibido) obligaAElegir(deCuenta bool) bool {
+	return deCuenta || c.YaFacturado() || c.FacturaEnCola
+}
+
+// HayQueElegir: p sigue sin vínculo y puede ser uno de los cobros de los últimos días (RN-23.3, ADR 0084 y 0085).
 func HayQueElegir(p PagoTransferenciaManual, cobros []CobroRecibido, v VentanaVinculo) bool {
 	return slices.ContainsFunc(cobros, func(c CobroRecibido) bool {
-		return c.YaFacturado() && p.EsCandidato(c, v)
+		return c.obligaAElegir(p.DeCuenta) && p.EsCandidato(c, v.Amplia())
 	})
 }
 
@@ -240,6 +258,11 @@ type TransferenciaAElegir struct {
 	Monto         dinero.Centavos
 	CreadoEn      time.Time
 	Candidatos    []CobroRecibido
+}
+
+// SigueEsperando: todavía hay un candidato por el que no se puede facturar sin preguntar.
+func (t TransferenciaAElegir) SigueEsperando() bool {
+	return slices.ContainsFunc(t.Candidatos, func(c CobroRecibido) bool { return c.obligaAElegir(t.VentaID == nil) })
 }
 
 // VentanaVinculo es la tolerancia de tiempo para emparejar un pago con un cobro.

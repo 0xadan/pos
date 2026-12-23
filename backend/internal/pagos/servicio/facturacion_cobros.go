@@ -300,8 +300,10 @@ func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dom
 		}); err != nil {
 			return err
 		}
-		out, _, err = s.repo.ObtenerCobroRecibido(ctx, tx, cobroID)
-		return err
+		if out, _, err = s.repo.ObtenerCobroRecibido(ctx, tx, cobroID); err != nil {
+			return err
+		}
+		return s.resolverSinOpciones(ctx, tx)
 	})
 	return out, err
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -681,12 +682,24 @@ func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor
 		return err
 	}
 	cfg := configFacturacion(cuenta)
-	for _, c := range nuevos {
+	pagos, err := s.repo.PagosTransferenciaManualPendientes(ctx, tx, cuentaID)
+	if err != nil {
+		return err
+	}
+	for i, c := range nuevos {
 		if c.Estado != dominio.CobroRecibidoRecibido {
 			continue
 		}
 		elegible, motivo := dominio.ElegibleRN23(c, cfg, 0, s.exigeTope, ahora)
 		if !elegible && motivo != dominio.MotivoVencido {
+			continue
+		}
+		// La PC estuvo apagada: la transferencia aparece después de que alguien la anotó a mano, y ese pago ya tiene su factura.
+		if slices.ContainsFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) }) {
+			if err := s.repo.MarcarCobrosARevisar(ctx, tx, []int64{c.ID}); err != nil {
+				return err
+			}
+			nuevos[i].Estado = dominio.CobroRecibidoARevisar
 			continue
 		}
 		if err := s.publicarFacturacionCobro(ctx, tx, c.ID, false); err != nil {
