@@ -78,6 +78,8 @@ type MasUsadoTurno struct {
 type VerificadorTurno interface {
 	ExigirTurnoAbierto(ctx context.Context, q db.Ejecutor) (int64, error)
 	MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID int64) ([]MasUsadoTurno, error)
+	// MasUsadosPrevistos es la lista que se fijaría si se abriera el turno ahora (caja sin turno).
+	MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]MasUsadoTurno, error)
 }
 
 // AltaProductoRapido son los datos mínimos para dar de alta un producto desde caja (CP-02).

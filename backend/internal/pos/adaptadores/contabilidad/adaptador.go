@@ -82,6 +82,19 @@ func (a *Adaptador) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID
 	return out, nil
 }
 
+// MasUsadosPrevistos devuelve la lista que tendría el turno si se abriera ahora (caja sin turno).
+func (a *Adaptador) MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]servicio.MasUsadoTurno, error) {
+	lista, err := a.svc.MasUsadosPrevistos(ctx, q)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]servicio.MasUsadoTurno, 0, len(lista))
+	for _, p := range lista {
+		out = append(out, servicio.MasUsadoTurno{Posicion: p.Posicion, ProductoID: p.ProductoID, Activo: p.Activo})
+	}
+	return out, nil
+}
+
 // ObtenerCliente delega en contabilidad y traduce errores al dominio de pos.
 func (a *Adaptador) ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error) {
 	cli, activo, err := a.svc.ResumenClienteEn(ctx, q, clienteID)

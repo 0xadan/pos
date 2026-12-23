@@ -358,3 +358,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
+
+# Fidelidad al lienzo: backend hecho
+
+## Panel sin turno y «Más usados» que se pueden ocultar (T-NUE-14)
+- **Backend hecho; falta conectar la pantalla** (C-Sin-turno, H-Caja-y-teclas; RF-63, propuesta 0084). Solo lectura; lo ve el Cajero.
+- **`GET /api/caja/panel` sin turno abierto** ahora responde 200 (antes 409 `sin_turno`), con `"turno_id": null`. `mas_usados` es la lista que tendría la apertura en ese momento y `categorias` las de siempre. La pantalla los muestra apagados: las rutas de venta siguen respondiendo 409 `sin_turno`.
+- **Ocultar:** `mas_usados.ocultar` (bool, falso si falta) en `PUT /api/configuracion/flags`, con PIN del Dueño; se aplica al reiniciar. Con `true`, `mas_usados` llega vacío en el panel y en `GET /api/caja/turno/mas-usados`. La llave de la pantalla «Mostrar los más usados en la caja» es su negación.
+- La lámina de Configuración muestra 16 productos y 7 días: son los valores de fábrica actuales, no cambian.
