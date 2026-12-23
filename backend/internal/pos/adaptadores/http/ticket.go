@@ -18,6 +18,7 @@ type itemVentaSalida struct {
 	VentaID                int64  `json:"venta_id"`
 	ProductoID             *int64 `json:"producto_id"`
 	RubroID                *int64 `json:"rubro_id"`
+	RubroNombre            string `json:"rubro_nombre,omitempty"`
 	OfertaID               *int64 `json:"oferta_id"`
 	ItemAjustadoID         *int64 `json:"item_ajustado_id"`
 	Tipo                   string `json:"tipo"`
@@ -96,6 +97,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			VentaID:                it.VentaID,
 			ProductoID:             it.ProductoID,
 			RubroID:                it.RubroID,
+			RubroNombre:            it.RubroNombre,
 			OfertaID:               it.OfertaID,
 			ItemAjustadoID:         it.ItemAjustadoID,
 			Tipo:                   string(it.Tipo),

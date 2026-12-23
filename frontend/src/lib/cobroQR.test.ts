@@ -279,7 +279,8 @@ describe('mensaje de la espera', () => {
 
 // M4
 it('texto de venta cobrada, con y sin número', () => {
-  expect(textoVentaCobrada(12)).toBe('Venta #12 cobrada')
+  expect(textoVentaCobrada(12)).toBe('Venta 12 cobrada')
+  expect(textoVentaCobrada(1284)).toBe('Venta 1.284 cobrada')
   expect(textoVentaCobrada(null)).toBe('Venta cobrada')
 })
 

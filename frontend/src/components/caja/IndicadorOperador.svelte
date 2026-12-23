@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Indicador del operador en la cabecera de la caja (RF-32, HU-03; dibujos CajaOperador*): a la izquierda, junto al
-  // modo. Táctil: tocarlo abre «Cambiar operador» (como U). Con el Dueño verificado suma «Salir» (sin PIN). Ningún
+  // Quién opera, en el encabezado de la caja (RF-32, HU-03). Táctil: tocarlo abre «Cambiar operador» (como U). Con el Dueño verificado suma «Salir» (sin PIN). Ningún
   // control toma el foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
   import { textoIndicador, type Operador } from '../../lib/operador'
+  import Boton from '../base/Boton.svelte'
 
   let {
     operador,
@@ -19,30 +19,31 @@
 
   const t = $derived(textoIndicador(operador))
   const verificado = $derived(operador.rol === 'DUENO' && operador.duenoVerificado)
-  const sinFoco = (ev: Event): void => ev.preventDefault()
-  const BOTON = 'flex h-[3.15em] items-center gap-[0.45em] rounded-[8px] border border-marca-borde bg-transparent text-[0.875em] font-semibold text-white hover:bg-white/10'
 </script>
 
-<div class="ml-[0.4em] flex items-center gap-[0.6em]" data-testid="indicador-operador">
-  <button
-    type="button"
-    tabindex="-1"
+<div class="flex min-w-0 items-center gap-1.5" data-testid="indicador-operador">
+  <Boton
+    variante="fantasma"
+    tamano="chico"
+    class="h-8!"
+    sinFoco
+    icono="usuario"
+    atajo={tecla}
     aria-label="Operador: {t.nombre}, {verificado ? 'Dueño verificado' : t.estado === 'sin verificar' ? 'Dueño sin verificar' : t.estado}. Cambiar operador"
     title="Cambiar operador"
-    class="{BOTON} {verificado ? 'pl-[0.8em] pr-[0.55em]' : 'px-[0.8em]'}"
-    onmousedown={sinFoco}
     onclick={onCambiar}
   >
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"></path></svg>
-    <span class="font-bold">{t.nombre}</span>
+    <span class="max-w-36 truncate font-bold">{t.nombre}</span>
+    <!-- El estado solo se escribe cuando cambia lo que se puede hacer (Dueño); si no, queda para el lector de pantalla. -->
     {#if verificado}
-      <span class="inline-flex rounded-[8px] leading-[normal] bg-exito-fondo px-[0.6em] py-[0.25em] font-bold text-exito-texto">{t.estado}</span>
+      <span class="inline-flex items-center gap-1 rounded-etiqueta bg-listo-fondo px-1.5 text-minimo font-bold text-listo">{t.estado}</span>
+    {:else if t.estado === 'sin verificar'}
+      <span class="font-medium text-tinta-suave max-xl:sr-only">· {t.estado}</span>
     {:else}
-      <span class="text-marca-claro"><span aria-hidden="true" class="mx-[0.35em]">·</span>{t.estado}</span>
+      <span class="sr-only">· {t.estado}</span>
     {/if}
-    <kbd>{tecla}</kbd>
-  </button>
+  </Boton>
   {#if verificado}
-    <button type="button" tabindex="-1" class="{BOTON} px-[0.9em]" onmousedown={sinFoco} onclick={onSalir}>Salir</button>
+    <Boton tamano="chico" class="h-8!" sinFoco onclick={onSalir}>Salir</Boton>
   {/if}
 </div>

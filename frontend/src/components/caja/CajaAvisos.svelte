@@ -1,18 +1,18 @@
 <script lang="ts">
-  // Banda única de avisos de la caja (T-DIS-02, tanda 3). Muestra solo el aviso de mayor prioridad
-  // (QR > error de código > impresora > tope > reimpresión > informativos > nota del turno, lib/avisosCaja); los demás
-  // quedan pendientes y aparecen apenas se resuelve o se cierra el prioritario. Los data-testid y los
-  // textos son los de siempre. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
+  // Avisos de la caja (C-Errores): de a uno, el más urgente (QR > error de código > impresora > tope > reimpresión >
+  // informativos > nota del turno, lib/avisosCaja); «Ver N avisos más» muestra el resto. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
+  import Aviso_ from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
   import AvisoTope from '../AvisoTope.svelte'
   import AvisoNota from './AvisoNota.svelte'
-  import LineaAviso from '../salud/LineaAviso.svelte'
+  import Icono from '../base/Icono.svelte'
   import { principal, textoVerLos } from '../../lib/salud'
   import type { Aviso } from '../../lib/saludApi'
   import type { NotaTurno } from '../../lib/notasTurno'
   import { TEXTO_SIN_PERMISO } from '../../lib/operador'
-  import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
+  import { avisoPrioritario, avisosOcultos, ordenarAvisos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
   import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
@@ -20,7 +20,6 @@
 
   let {
     modalAbierto,
-    sinMargen = false,
     codigoInexistente,
     avisosImpresora,
     qrPagados,
@@ -49,8 +48,6 @@
     onCerrarErrorNota,
   }: {
     modalAbierto: boolean
-    /** Dentro de la columna de productos el hueco lo da el `gap` (lienzo CajaError: 14 px). */
-    sinMargen?: boolean
     codigoInexistente: string | null
     avisosImpresora: Record<ObjetoImpresora, AvisoImp | null>
     qrPagados: PagoSinCobrar[]
@@ -135,6 +132,12 @@
     informativo: 'informativo',
     nota: 'nota del turno',
   }
+  // «Ver N avisos más»: se muestran todos, apilados, en orden de prioridad.
+  let verTodos = $state(false)
+  $effect(() => {
+    if (ocultos === 0) verTodos = false
+  })
+  const visibles = $derived(verTodos ? ordenarAvisos(candidatos).map((c) => c.tipo) : actual === null ? [] : [actual])
   const textoOcultos = $derived.by(() => {
     const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
     return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
@@ -143,127 +146,93 @@
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
+{#snippet cerrar(onclick: () => void)}
+  <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" {onclick} />
+{/snippet}
+
+{#snippet aviso(tipo: TipoAviso)}
+  {#if tipo === 'codigo'}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-codigo-inexistente" titulo="No encontramos el código {codigoInexistente}.">
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco onclick={onCrearProducto}>Crear producto</Boton>
+        {@render cerrar(onDescartarCodigo)}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'impresora'}
+    <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />
+  {:else if tipo === 'qr'}
+    {#each qrPagados as p (p.ventaId)}
+      <Aviso_ tipo="atencion" rol="alert" testid="aviso-qr-pagado" titulo="{p.mensaje} (ticket #{p.numeroTicket})" />
+    {/each}
+    {#each qrSinVenta as p (p.intentoId)}
+      <Aviso_ tipo="error" rol="alert" testid="aviso-qr-sin-venta" titulo="{p.mensaje} (ticket #{p.numeroTicket})">
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => onEntendidoQR(p.intentoId)}>Entendido</Boton>{/snippet}
+      </Aviso_>
+    {/each}
+    {#if qrNoCobrado}
+      <Aviso_ tipo="error" rol="alert" testid="aviso-qr-no-cobrado" titulo={qrNoCobrado}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={onCerrarNoCobrado}>Cerrar</Boton>{/snippet}
+      </Aviso_>
+    {/if}
+  {:else if tipo === 'tope' && resumenTope}
+    <AvisoTope resumen={resumenTope} onEntendido={topeEntendido} />
+  {:else if tipo === 'reimpresion' && mensajeReimpresion}
+    <Aviso_ tipo={mensajeReimpresion.error ? 'error' : 'info'} testid="mensaje-reimpresion" titulo={mensajeReimpresion.texto} />
+  {:else if tipo === 'informativo' && sinPermiso}
+    <Aviso_ tipo="error" rol="alert" testid="aviso-sin-permiso" titulo={TEXTO_SIN_PERMISO}>
+      {#snippet acciones()}
+        <Boton tamano="chico" sinFoco onclick={() => onCambiarOperador?.()}>Cambiar operador</Boton>
+        {@render cerrar(() => onCerrarSinPermiso?.())}
+      {/snippet}
+    </Aviso_>
+  {:else if tipo === 'informativo' && avisoCaja}
+    <Aviso_ tipo="atencion" rol="alert" testid="aviso-caja" titulo={avisoCaja}>
+      {#snippet acciones()}<Boton tamano="chico" sinFoco atajo="Esc" onclick={onCerrarAvisoCaja}>Cerrar</Boton>{/snippet}
+    </Aviso_>
+  {:else if tipo === 'nota' && nota}
+    <AvisoNota
+      notas={nota.notas}
+      error={nota.error}
+      onHecha={(id) => onHechaNota?.(id)}
+      onVerTodas={() => onVerNotas?.()}
+      onCerrar={() => onCerrarNota?.()}
+      onCerrarError={() => onCerrarErrorNota?.()}
+    />
+  {/if}
+{/snippet}
+
 {#if saludPrincipal}
-  <!-- Banda de salud (T-PC4-04, CajaAvisoAdvertencia/Grave/Varios): el mismo lugar del aviso de una línea; con varios, el
-       primero (el más grave) y «Ver los N». Solo aparece sin otro candidato; al resolverse el otro, vuelve. -->
-  <div class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col" data-testid="aviso-salud">
-    <LineaAviso alto="caja" aviso={saludPrincipal} verLos={textoVerLos(avisosSalud.length)} onVerLos={() => onVerAvisosSalud?.()} onCerrar={() => onCerrarSalud?.()} />
+  <!-- Salud del sistema (T-PC4-04): con varios, el más grave y «Ver los N». Solo aparece sin otro aviso. -->
+  {@const grave = saludPrincipal.nivel === 'grave'}
+  {@const verLos = textoVerLos(avisosSalud.length)}
+  <div class="mx-3 mb-2.5 flex shrink-0 flex-col" data-testid="aviso-salud">
+    <div
+      class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {grave ? 'border-error-borde bg-error-fondo' : 'border-atencion-borde bg-atencion-fondo'}"
+      role="alert"
+      data-testid="linea-aviso"
+      data-nivel={saludPrincipal.nivel}
+      data-codigo={saludPrincipal.codigo}
+    >
+      <Icono nombre="atencion" tamano={18} class={grave ? 'text-error' : 'text-atencion'} />
+      <b class="min-w-0 flex-1" data-testid="linea-aviso-texto">{saludPrincipal.texto}</b>
+      {#if verLos}<Boton tamano="chico" sinFoco data-testid="linea-aviso-ver" onclick={() => onVerAvisosSalud?.()}>{verLos}</Boton>{/if}
+      <Boton variante="fantasma" tamano="chico" sinFoco soloIcono icono="cerrar" nombre="Cerrar aviso" data-testid="linea-aviso-cerrar" onclick={() => onCerrarSalud?.()} />
+    </div>
   </div>
 {:else if actual !== null}
   <div
-    class="{sinMargen ? '' : 'mt-[0.75em]'} flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
+    class="flex gap-2 {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4 pt-2' : 'mx-3 mb-2.5 max-h-44 shrink-0 overflow-y-auto'}"
     data-testid="banda-avisos"
   >
-    {#if actual === 'codigo'}
-      <!-- Lienzo CajaCodigoInexistente (00f4): aviso ámbar bajo el campo, dentro de la columna del ticket. Alto fijo de 3,25 em más el borde
-           como el render del lienzo; el ✕ de 2,75 em cabe justo (relevamiento completo). -->
-      <div
-        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-aviso-borde bg-aviso-fondo pr-[0.5em] pl-[0.75em] text-aviso-texto"
-        role="alert"
-        data-testid="aviso-codigo-inexistente"
-      >
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-aviso-texto font-black text-white" aria-hidden="true">✕</span>
-        <span class="min-w-0 flex-1 text-[0.9375em]"><b>No existe el código {codigoInexistente}.</b> No se agregó nada al ticket.</span>
-        <button
-          type="button"
-          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
-          tabindex="-1"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCrearProducto}
-        >
-          Crear producto
-        </button>
-        <button
-          type="button"
-          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
-          tabindex="-1"
-          aria-label="Cerrar aviso"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onDescartarCodigo}
-        >✕</button>
-      </div>
-    {:else if actual === 'impresora'}
-      <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />
-    {:else if actual === 'qr'}
-      {#each qrPagados as p (p.ventaId)}
-        <p class="rounded-xl border-2 border-aviso-borde bg-aviso-fondo px-5 py-3 text-lg font-bold text-aviso-texto" role="alert" data-testid="aviso-qr-pagado">
-          {p.mensaje} (ticket #{p.numeroTicket})
-        </p>
+    <div class="flex min-w-0 flex-1 flex-col gap-2">
+      {#each visibles as tipo (tipo)}
+        {@render aviso(tipo)}
       {/each}
-      {#each qrSinVenta as p (p.intentoId)}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-sin-venta">
-          <span>{p.mensaje} (ticket #{p.numeroTicket})</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => onEntendidoQR(p.intentoId)}>
-            Entendido
-          </button>
-        </div>
-      {/each}
-      {#if qrNoCobrado}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-no-cobrado">
-          <span>{qrNoCobrado}</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={onCerrarNoCobrado}>
-            Cerrar
-          </button>
-        </div>
-      {/if}
-    {:else if actual === 'tope' && resumenTope}
-      <AvisoTope resumen={resumenTope} onEntendido={topeEntendido} />
-    {:else if actual === 'reimpresion' && mensajeReimpresion}
-      <div
-        class="rounded-[10px] px-4 py-3 text-lg font-medium {mensajeReimpresion.error ? 'bg-error-fondo text-error-texto' : 'bg-info-fondo text-info-texto'}"
-        role="status"
-        data-testid="mensaje-reimpresion"
-      >{mensajeReimpresion.texto}</div>
-    {:else if actual === 'informativo' && sinPermiso}
-      <!-- Dibujo CajaSinPermiso: la misma banda roja del código inexistente, con «Cambiar operador» y ✕. -->
-      <div
-        class="box-content flex h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto before:flex before:size-[1.75em] before:flex-none before:items-center before:justify-center before:rounded-full before:bg-error before:font-black before:text-white before:content-['✕']"
-        role="alert"
-        data-testid="aviso-sin-permiso"
-      ><span class="min-w-0 flex-1 text-[0.9375em]"><b>{TEXTO_SIN_PERMISO}</b></span>
-        <button
-          type="button"
-          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
-          tabindex="-1"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCambiarOperador}
-        >
-          Cambiar operador
-        </button>
-        <button
-          type="button"
-          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
-          tabindex="-1"
-          aria-label="Cerrar aviso"
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={onCerrarSinPermiso}
-        >✕</button>
-      </div>
-    {:else if actual === 'informativo' && avisoCaja}
-      <div role="alert" data-testid="aviso-caja">
-        <button
-          type="button"
-          class="min-h-[44px] w-full rounded-[10px] bg-aviso-fondo px-4 py-3 text-lg font-medium text-aviso-texto"
-          tabindex="-1"
-          onclick={onCerrarAvisoCaja}
-        >
-          {avisoCaja} <span class="text-base font-normal">Cerrar (Esc)</span>
-        </button>
-      </div>
-    {:else if actual === 'nota' && nota}
-      <AvisoNota
-        notas={nota.notas}
-        error={nota.error}
-        onHecha={(id) => onHechaNota?.(id)}
-        onVerTodas={() => onVerNotas?.()}
-        onCerrar={() => onCerrarNota?.()}
-        onCerrarError={() => onCerrarErrorNota?.()}
-      />
-    {/if}
+    </div>
     {#if ocultos > 0}
-      <p class="self-end rounded-full bg-marca px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>
-        +{ocultos} {ocultos === 1 ? 'aviso' : 'avisos'}
-      </p>
+      <Boton sinFoco class="h-auto! min-h-9 self-stretch" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos} aria-expanded={verTodos} onclick={() => (verTodos = !verTodos)}>
+        {verTodos ? 'Ver menos' : `Ver ${ocultos} ${ocultos === 1 ? 'aviso' : 'avisos'} más`}
+      </Boton>
     {/if}
   </div>
 {/if}

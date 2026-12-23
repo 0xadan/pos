@@ -112,7 +112,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await page.keyboard.press('Alt+z')
   const modal = page.getByRole('dialog', { name: 'Informe de ventas' })
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   // T-DIS-04: el período arranca en la píldora «Hoy» (Desde / Hasta quedan detrás de «Otro rango»).
   await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
   // Lienzo 64be: la tarjeta muestra lo vendido (sin «Neto»); el neto sigue en la tabla Por día y en el CSV.
@@ -167,5 +167,5 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 })

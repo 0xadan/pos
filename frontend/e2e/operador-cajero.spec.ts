@@ -13,7 +13,7 @@
 //   - Gestión con un Cajero: el menú «Gestión» de la caja y la barra [data-testid="nav-gestion-*"] sin «Compras»;
 //     Productos sin «Aumento masivo» ni «+ Nuevo producto»; la ficha (#/productos/<id>) de solo lectura: sin
 //     Costo, Margen, «Margen %» y «Calcular», «Historial de precios» ni «Guardar».
-//   - Alta rápida (modal «Producto nuevo») del Cajero: sin el campo «Costo (opcional)»; manda costo_centavos 0.
+//   - Alta rápida (modal «Producto nuevo») del Cajero: sin el campo «Costo»; manda costo_centavos 0.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   ALCANCES_AJUSTE,
@@ -137,10 +137,9 @@ async function abrirDescuento(page: Page): Promise<Locator> {
   await page.keyboard.press('d')
   const modal = page.getByRole('dialog', { name: TITULO_AJUSTE })
   await expect(modal).toBeVisible()
-  await modal.getByRole('radio', { name: ALCANCES_AJUSTE[0], exact: true }).click()
-  await modal.getByRole('radio', { name: 'Porcentaje' }).click()
+  await modal.getByRole('radio', { name: ALCANCES_AJUSTE[0] }).check()
+  await modal.getByRole('radio', { name: '%', exact: true }).click()
   await modal.getByLabel(LABEL_CUANTO).fill('10')
-  await modal.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   return modal
 }
 
@@ -162,11 +161,9 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
     await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
     const totalAntes = await totalTicketAPI(page)
     const modalAjuste = await abrirDescuento(page)
-    await expect(linea(page)).toHaveText('Descuento al ticket')
-    await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveCount(0)
-    await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-    await ingresarPin(page, PIN_E2E)
-    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
+    await modalAjuste.getByTestId('ajuste-pin').fill(PIN_E2E)
+    await modalAjuste.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
     await expect(modalAjuste).toHaveCount(0)
     await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
     expect(await totalTicketAPI(page)).toBe(totalAntes - Math.round(totalAntes / 10))
@@ -177,7 +174,7 @@ test('operador-cajero: @PC-4 HU-03 CP-20 D, G y la anulación con un Cajero pide
     await expect(linea(page)).toHaveText('Abrir el cajón')
     await ingresarPin(page, PIN_E2E)
     await expect(ventanaPin(page)).toHaveCount(0)
-    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
     await expect.poll(() => leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2), { timeout: 10_000 }).toBeGreaterThanOrEqual(0)
 
     // Anulación de una venta en efectivo desde Alt+T.
@@ -223,6 +220,8 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await expect.poll(() => totalTicketAPI(page)).toBeGreaterThan(0)
   const totalAntes = await totalTicketAPI(page)
   const modalAjuste = await abrirDescuento(page)
+  await expect(modalAjuste.getByTestId('ajuste-pin')).toHaveCount(0)
+  await modalAjuste.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   await expect(modalAjuste).toHaveCount(0)
   await expect(ventanaPin(page)).toHaveCount(0)
   expect(await totalTicketAPI(page)).toBe(totalAntes - Math.round(totalAntes / 10))
@@ -358,9 +357,9 @@ test('operador-cajero: RN-21 403 sin_permiso muestra el aviso de una línea y «
     await expect(aviso).toHaveText(new RegExp(`^${TEXTO_SIN_PERMISO}`))
     await expect(aviso).not.toContainText('Esto lo puede hacer solo el Dueño.')
     await aviso.getByRole('button', { name: 'Cambiar operador' }).click()
-    await expect(page.getByRole('dialog', { name: 'Cambiar operador' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Cambiar de usuario' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Cambiar operador' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Cambiar de usuario' })).toHaveCount(0)
     await expect(aviso.getByRole('button', { name: 'Cerrar aviso' })).toBeVisible()
   } finally {
     await restaurarDueno(page)
@@ -376,7 +375,6 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
   const cajero = await crearCajero(page)
   try {
     await recargarComo(page, cajero)
-    await page.getByRole('button', { name: 'Gestión' }).click()
     const menu = page.getByTestId('barra-gestion')
     await expect(menu.getByRole('link', { name: 'Productos' })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Clientes' })).toBeVisible()
@@ -386,9 +384,9 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     await expect(menu.getByRole('link', { name: 'Asistente' })).toHaveCount(0)
     await page.getByTestId('volver-a-la-caja').click()
     await expect(tituloCaja(page)).toBeVisible()
-    // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño; el de ventas sigue.
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    // T-PC4-05 (RF-76, RN-21): «Informe de control» es solo del Dueño.
+    await page.getByRole('button', { name: 'Caja y turno' }).click()
+    await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
     await expect(page.getByTestId('menu-item-informe-control')).toHaveCount(0)
     await expect(page.getByTestId('menu-item-mermas')).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -465,7 +463,7 @@ test('operador-cajero: CP-02 alta rápida del Cajero sin campo de costo y con co
     await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
     const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
     await expect(modal).toBeVisible()
-    await expect(modal.getByLabel('Costo (opcional)')).toHaveCount(0)
+    await expect(modal.getByLabel('Costo', { exact: true })).toHaveCount(0)
     await modal.getByLabel('Nombre', { exact: true }).fill(`Alta Cajero ${letrasAlAzar(5)}`)
     await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('1850')
     const pedido = page.waitForRequest((r) => r.url().endsWith('/api/caja/ticket/producto-rapido') && r.method() === 'POST')

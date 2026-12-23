@@ -133,7 +133,7 @@ test('carril C: F2 cuenta por billete como el lienzo y manda solo el total', asy
   ])
   await tecla(page, 'Enter')
   await expect(resultado).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 })
 
 test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
@@ -243,7 +243,7 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
 
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
   await terminarZ(z)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z').map((p) => (p.cuerpo as { contado_efectivo_centavos: number }).contado_efectivo_centavos)).toEqual([
     contado,
   ])

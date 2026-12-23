@@ -14,11 +14,11 @@
 //   }
 //   data-testid: comprobantes-venta (raíz), sin-comprobantes (lista vacía), comprobante-{id} (fila),
 //   estado-{id}, entrega-{id}, btn-imprimir-factura-{id}, btn-whatsapp-factura-{id}, btn-no-la-quiere-{id}
-//   Fila: "Factura C 00002-00000123 · $4.950 · Autorizada · Entregada: —"; textos de estado: Autorizada (FacturadaCAE),
+//   Fila: "Factura C 00002-00000123 · $4.950 · Facturada · Entregada: —"; textos de estado: Facturada (FacturadaCAE),
 //   En trámite (PendienteCAE), Rechazada (RechazadaARCA); Con NC parcial; Anulada con NC (T-PC3-07); entrega: Impresa, Abierta en WhatsApp, No la quiso, —.
-//   Botones: <button> "Imprimir factura" y "No la quiere", deshabilitados sin CAE o con ocupado.
+//   Botones: <button> "Imprimir" y "No la quiere", deshabilitados sin CAE o con ocupado.
 //   WhatsApp: con CAE y teléfono válido es un <a href="https://wa.me/549…" target="_blank" rel="noopener noreferrer">
-//   "Enviar por WhatsApp"; sin teléfono válido es un <button disabled> "Sin teléfono"; sin CAE, <button disabled> "Enviar por WhatsApp".
+//   «Mandar por WhatsApp»; sin teléfono válido, un <button> que pide el teléfono; sin CAE, <button disabled>.
 import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import ComprobantesVenta from './ComprobantesVenta.svelte'
@@ -36,11 +36,10 @@ const PENDIENTE: ComprobanteVenta = {
 
 const noop = () => {}
 
-function html(comprobantes: ComprobanteVenta[], telefono: string | null = null, ocupado = false, conNC = false): string {
+function html(comprobantes: ComprobanteVenta[], telefono: string | null = null, ocupado = false): string {
   return render(ComprobantesVenta, {
     props: {
       comprobantes, telefono, ocupado, alImprimir: noop, alWhatsApp: noop, alRechazar: noop,
-      ...(conNC ? { alHacerNotaCredito: noop } : {}),
     },
   }).body
 }
@@ -70,14 +69,14 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     const fila = texto(h, 'comprobante-501')
     expect(fila).toContain('Factura C 00002-00000123')
     expect(fila).toContain('$4.950')
-    expect(texto(h, 'estado-501')).toBe('Autorizada')
+    expect(texto(h, 'estado-501')).toBe('Facturada')
     expect(texto(h, 'entrega-501')).toContain('—')
   })
 
   it('estados: En trámite y Rechazada; entrega: Impresa, Abierta en WhatsApp, No la quiso', () => {
     expect(texto(html([PENDIENTE]), 'estado-502')).toBe('En trámite')
     expect(texto(html([{ ...PENDIENTE, estado: 'RechazadaARCA' }]), 'estado-502')).toBe('Rechazada')
-    for (const [entrega, quiero] of [['IMPRESO', 'Impresa'], ['DIGITAL', 'Abierta en WhatsApp'], ['RECHAZADO', 'No la quiso']] as const) {
+    for (const [entrega, quiero] of [['IMPRESO', 'Impresa'], ['DIGITAL', 'Entregada en digital'], ['RECHAZADO', 'No la quiso']] as const) {
       expect(texto(html([{ ...CON_CAE, entrega }]), 'entrega-501')).toContain(quiero)
     }
   })
@@ -91,7 +90,7 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     expect(wa).toContain('href="https://wa.me/5491155551234?text=')
     expect(wa).toContain('target="_blank"')
     expect(wa).toContain('rel="noopener noreferrer"')
-    expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
+    expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Mandar por WhatsApp')
   })
 
   it('el texto del enlace lleva el enlace del QR de ARCA, URL-encoded', () => {
@@ -103,14 +102,14 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     expect(texto).toContain('https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9')
   })
 
-  it('sin teléfono: WhatsApp deshabilitado con "Sin teléfono" (enmienda 2); imprimir y rechazar siguen', () => {
+  it('sin teléfono: WhatsApp es un botón que lo pide, nunca un enlace; imprimir y rechazar siguen', () => {
     for (const tel of [null, '', '   ', '12345']) {
       const h = html([CON_CAE], tel)
       const wa = apertura(h, 'btn-whatsapp-factura-501')
       expect(wa).toMatch(/^<button /)
-      expect(wa).toMatch(/\sdisabled/)
+      expect(wa).not.toMatch(/\sdisabled/)
       expect(wa).not.toContain('href=')
-      expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Sin teléfono')
+      expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Mandar por WhatsApp')
       expect(apertura(h, 'btn-imprimir-factura-501')).not.toMatch(/\sdisabled/)
       expect(apertura(h, 'btn-no-la-quiere-501')).not.toMatch(/\sdisabled/)
     }
@@ -153,17 +152,17 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     expect(h).not.toContain('data-testid="sin-comprobantes"')
   })
 
-  // Revisión ronda 1 (caja menor 1): "Sin teléfono" solo cuando falta el teléfono.
-  it('con CAE pero sin URL del QR no dice "Sin teléfono"', () => {
+  // Sin los datos completos de la factura no hay qué mandar.
+  it('con CAE pero sin URL del QR, WhatsApp queda deshabilitado', () => {
     const h = html([{ ...CON_CAE, urlQr: null }], '11 5555-1234')
-    expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
+    expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Mandar por WhatsApp')
   })
 
-  // Revisión de pruebas r2 (menor 9): sin fecha del comprobante (o sin vencimiento) tampoco dice "Sin teléfono".
-  it('con CAE pero sin fecha o sin vencimiento no dice "Sin teléfono"', () => {
+  // Sin fecha del comprobante (o sin vencimiento) tampoco.
+  it('con CAE pero sin fecha o sin vencimiento, WhatsApp queda deshabilitado', () => {
     for (const falta of [{ fechaCbte: null }, { caeVto: null }]) {
       const h = html([{ ...CON_CAE, ...falta }], '11 5555-1234')
-      expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
+      expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Mandar por WhatsApp')
       expect(apertura(h, 'btn-whatsapp-factura-501')).toMatch(/^<button /)
     }
   })
@@ -184,17 +183,19 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     })
 
     it('anulada con NC se dice completo y no ofrece hacer otra', () => {
-      const h = html([{ ...PARCIAL, estado: 'AnuladaConNC', ncConCaeCentavos: 495_000, saldoCentavos: 0 }], null, false, true)
+      const h = html([{ ...PARCIAL, estado: 'AnuladaConNC', ncConCaeCentavos: 495_000, saldoCentavos: 0 }])
       expect(texto(h, 'estado-501')).toBe('Anulada con NC')
       expect(texto(h, 'saldo-501')).toBe('$0')
-      expect(h).not.toContain('btn-hacer-nc-501')
     })
 
-    it('"Hacer nota de crédito" solo en una factura con saldo y si hay devolución posible', () => {
-      expect(html([CON_CAE], null, false, true)).toContain('data-testid="btn-hacer-nc-501"')
-      expect(html([CON_CAE])).not.toContain('btn-hacer-nc-501')
-      expect(html([PENDIENTE], null, false, true)).not.toContain('btn-hacer-nc-502')
-      expect(apertura(html([CON_CAE], null, true, true), 'btn-hacer-nc-501')).toMatch(/\sdisabled/)
+    it('«Mostrar el QR» solo si la pantalla lo pide y con la factura completa', () => {
+      const conQR = (c: ComprobanteVenta) =>
+        render(ComprobantesVenta, {
+          props: { comprobantes: [c], telefono: null, alImprimir: noop, alWhatsApp: noop, alRechazar: noop, alMostrarQR: noop },
+        }).body
+      expect(apertura(conQR(CON_CAE), 'btn-qr-factura-501')).not.toMatch(/\sdisabled/)
+      expect(apertura(conQR(PENDIENTE), 'btn-qr-factura-502')).toMatch(/\sdisabled/)
+      expect(html([CON_CAE])).not.toContain('btn-qr-factura-501')
     })
 
     it('la NC se muestra como "Nota de crédito C Nº" con su asociado y sus tres botones', () => {

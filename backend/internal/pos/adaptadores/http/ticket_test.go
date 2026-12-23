@@ -795,6 +795,7 @@ func TestPostPesables_GramosEImporte_RF29_CP40(t *testing.T) {
 			Items              []struct {
 				ID                     int64  `json:"id"`
 				RubroID                *int64 `json:"rubro_id"`
+				RubroNombre            string `json:"rubro_nombre"`
 				Tipo                   string `json:"tipo"`
 				CantidadMilesimas      int64  `json:"cantidad_milesimas"`
 				PrecioUnitarioCentavos int64  `json:"precio_unitario_centavos"`
@@ -809,6 +810,10 @@ func TestPostPesables_GramosEImporte_RF29_CP40(t *testing.T) {
 		t.Fatalf("CP-40 venta = %+v; quiero 2 ítems, 2 unidades y $4.000", resp.Venta)
 	}
 	cp40 := resp.Venta.Items[1]
+	// La insignia del ticket necesita el nombre del rubro de cada renglón.
+	if cp40.RubroNombre != "Fiambrería" {
+		t.Errorf("rubro_nombre = %q; quiero Fiambrería", cp40.RubroNombre)
+	}
 	if cp40.Tipo != "PESABLE" || cp40.RubroID == nil || *cp40.RubroID != rubroFiam ||
 		cp40.CantidadMilesimas != 83 || cp40.ImporteCentavos != 100_000 || cp40.PrecioUnitarioCentavos != 1_200_000 {
 		t.Errorf("ítem CP-40 = %+v", cp40)

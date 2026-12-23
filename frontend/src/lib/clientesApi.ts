@@ -114,7 +114,8 @@ export interface PedidoCrearCliente {
   nombre: string
   telefono?: string | null
   docNro?: string | null
-  limiteCentavos: number
+  /** Sin él, el backend pone el límite de fiado por defecto (ADR 0087). */
+  limiteCentavos?: number
   saldoInicialCentavos?: number
   /** Ausente no se manda; null = plazo general; 1 a 365. */
   plazoDias?: number | null
@@ -424,7 +425,8 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
     },
 
     async crear(p) {
-      const base = validarDatosBase(p)
+      const { limite_centavos, ...resto } = validarDatosBase({ ...p, limiteCentavos: p.limiteCentavos ?? 0 })
+      const base = p.limiteCentavos === undefined ? resto : { ...resto, limite_centavos }
       const saldoInicial = p.saldoInicialCentavos ?? 0
       exigirEnteroEnRango(saldoInicial, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá un saldo inicial válido.')
       validarPlazo(p.plazoDias)

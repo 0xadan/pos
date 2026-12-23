@@ -187,7 +187,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   await page.keyboard.press('w')
   const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await expect(modalW).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   const buscar = modalW.getByLabel('Buscar cliente')
   await expect(buscar).toBeFocused()
@@ -198,7 +198,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   await page.keyboard.press('Enter')
   await expect(modalW).toHaveCount(0)
 
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByLabel('Código')).toBeFocused()
   await expect(page.getByTestId('cliente-ticket')).toContainText('Juan Pérez')
   const avisoDeuda = page.getByTestId('aviso-deuda-cliente')
@@ -216,7 +216,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   await page.keyboard.press('Alt+w')
   const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
   await expect(modalCC).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   await elegirClienteCC(modalCC, juan.id)
   const campoMonto = modalCC.getByLabel(LABEL_PAGA_AHORA)
@@ -246,7 +246,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
 
   await page.keyboard.press('Escape')
   await expect(modalCC).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   // El banner del ticket en curso refrescó el saldo de Juan a $5.000.
   await expect(page.getByTestId('aviso-deuda-cliente')).toContainText('$5.000')
 
@@ -426,7 +426,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   // 1) En modal W: letras escriben en Buscar cliente y lector se ignora con sonido y aviso.
   await page.keyboard.press('w')
   await expect(modalW).toBeVisible()
-  await expect(indicador).toHaveText('MODAL')
+  await expect(indicador).toHaveText(/Lector en pausa|Ventana abierta/)
   const buscar = modalW.getByLabel('Buscar cliente')
   await teclearHumano(buscar, 'fam')
   await expect(buscar).toHaveValue('fam')
@@ -442,7 +442,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
 
   await page.keyboard.press('Alt+v')
   await expect(modalW).toHaveCount(0)
-  await expect(indicador).toHaveText('ESCANEO')
+  await expect(indicador).toHaveText('Modo Escaneo')
 
   // 2) Guardia ADR 0013: ráfaga que arranca con W desde ESCANEO no escanea nada al ticket.
   await pausaHumana(page)
@@ -461,7 +461,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   await pausaHumana(page)
   await page.keyboard.press('Alt+w')
   await expect(modalCC).toBeVisible()
-  await expect(indicador).toHaveText('MODAL')
+  await expect(indicador).toHaveText(/Lector en pausa|Ventana abierta/)
   const tonosAntesCC = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
@@ -519,11 +519,11 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(asignar).toHaveCount(0)
 
     // Cobro de cuenta corriente (Alt+W).
-    // T-DIS-02: vive en el menú «Caja y cierres».
-    await page.getByRole('button', { name: 'Caja y cierres' }).tap()
+    // C-Menus: vive en «Más».
+    await page.getByTestId('boton-mas').tap()
     const cobroCC = page.getByTestId('menu-item-cobro-cuenta')
     await expect(cobroCC).toBeVisible()
-    expect((await cobroCC.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await cobroCC.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(34)
     await cobroCC.tap()
     const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
     await expect(modalCC).toBeVisible()
@@ -531,12 +531,12 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(modalCC).toHaveCount(0)
 
     // Consultar ventas (Alt+T).
-    await page.getByRole('button', { name: 'Caja y cierres' }).tap()
+    await page.getByTestId('boton-mas').tap()
     const consultar = page.getByTestId('menu-item-consultar-ventas')
     await expect(consultar).toBeVisible()
-    expect((await consultar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await consultar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(34)
     await consultar.tap()
-    const modalV = page.getByRole('dialog', { name: 'Consultar ventas' })
+    const modalV = page.getByRole('dialog', { name: 'Ventas' })
     await expect(modalV).toBeVisible()
     await modalV.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).tap()
     await expect(modalV).toHaveCount(0)

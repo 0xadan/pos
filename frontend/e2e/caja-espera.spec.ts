@@ -187,7 +187,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await page.keyboard.press('q')
   const modal = page.getByRole('dialog', { name: 'Tickets en espera' })
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   const filas = modal.getByTestId('espera-fila')
   await expect(filas).toHaveCount(1)
@@ -203,7 +203,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(page.getByTestId('ticket-item')).toHaveCount(4)
   expect(performance.now() - tRetoma).toBeLessThan(300)
 
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(campoCodigo).toBeFocused()
   await expect(page.getByTestId('ticket-total')).toHaveText('$12.500')
   await expect(page.getByTestId('contador-unidades')).toHaveText('10')
@@ -300,18 +300,18 @@ test('espera: RN-15 y CP-37 aislamiento en modal Q, Búsqueda y ayuda H', async 
   // 1) Q con lista vacía muestra "No hay tickets en espera." y cierra con Esc y Alt+V.
   await page.keyboard.press('q')
   await expect(modal).toBeVisible()
-  await expect(indicador).toHaveText('MODAL')
+  await expect(indicador).toHaveText(/Lector en pausa|Ventana abierta/)
   await expect(modal.getByText('No hay tickets en espera.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
-  await expect(indicador).toHaveText('ESCANEO')
+  await expect(indicador).toHaveText('Modo Escaneo')
 
   await pausaHumana(page)
   await page.keyboard.press('q')
   await expect(modal).toBeVisible()
   await page.keyboard.press('Alt+v')
   await expect(modal).toHaveCount(0)
-  await expect(indicador).toHaveText('ESCANEO')
+  await expect(indicador).toHaveText('Modo Escaneo')
 
   // 2) Con ticket activo ($1.500), en modal Q las letras no son comandos y el lector se ignora con sonido y aviso.
   await escanearConLector(page, EAN_COCA)
@@ -321,7 +321,7 @@ test('espera: RN-15 y CP-37 aislamiento en modal Q, Búsqueda y ayuda H', async 
   await pausaHumana(page)
   await page.keyboard.press('q')
   await expect(modal).toBeVisible()
-  await expect(indicador).toHaveText('MODAL')
+  await expect(indicador).toHaveText(/Lector en pausa|Ventana abierta/)
 
   for (const letra of ['f', 'm', 'a', 'r', 'q', 'h']) {
     await pausaHumana(page)
@@ -358,16 +358,16 @@ test('espera: RN-15 y CP-37 aislamiento en modal Q, Búsqueda y ayuda H', async 
 
   // 4) En Búsqueda, 'q' escribe letra y F3 no pausa el ticket.
   await page.keyboard.press('m')
-  await expect(indicador).toHaveText('BÚSQUEDA')
+  await expect(indicador).toHaveText('Modo Búsqueda')
   const buscar = page.getByTestId('panel-busqueda').getByLabel('Buscar')
   await teclearHumano(buscar, 'qu')
   await expect(buscar).toHaveValue('qu')
   await expect(modal).toHaveCount(0)
   await page.keyboard.press('F3')
-  await expect(indicador).toHaveText('BÚSQUEDA')
+  await expect(indicador).toHaveText('Modo Búsqueda')
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await page.keyboard.press('Escape')
-  await expect(indicador).toHaveText('ESCANEO')
+  await expect(indicador).toHaveText('Modo Escaneo')
 
   // 5) Ayuda H muestra Q (ver_espera) y F3 (enviar_espera) habilitadas.
   await page.keyboard.press('h')

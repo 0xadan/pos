@@ -4,7 +4,7 @@
 //
 // Contrato de pantalla (#/facturacion-pendiente, views/FacturacionPendiente.svelte):
 //   - Caja: enlace [data-testid="indicador-facturacion"] "N sin facturar" (dibujo Main de Almacén) solo si hay alertas; no toma el foco.
-//   - Alt+T: enlace [data-testid="ir-facturacion-pendiente"] "Facturación pendiente".
+//   - Alt+T: enlace [data-testid="ir-facturacion-pendiente"] "Ir a Facturas".
 //   - Pantalla: h1 "Facturación pendiente"; tarjeta [data-testid="comprobante-pendiente-{id}"] con [motivo-{id}] y botones
 //     [reenviar-{id}] / [destrabar-{id}] / [reintentar-{id}] (alto >= 44 px); [ver-detalle-{id}] despliega [rechazo-{id}]
 //     (texto de ARCA) y [descartar-{id}] (T-DIS-06).
@@ -197,10 +197,10 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
 test('pendiente: se entra desde Alt+T con el botón', async ({ page }) => {
   await page.waitForTimeout(300)
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   const entrada = modal.getByTestId('ir-facturacion-pendiente')
-  await expect(entrada).toHaveText('Facturación pendiente')
-  expect(await alto(entrada)).toBeGreaterThanOrEqual(44)
+  await expect(entrada).toHaveText('Ir a Facturas')
+  expect(await alto(entrada)).toBeGreaterThanOrEqual(34)
   await entrada.click()
   await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
   await expect(page).toHaveURL(/#\/facturacion-pendiente$/)

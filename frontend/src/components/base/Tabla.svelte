@@ -115,7 +115,6 @@
       {#each filas as fila (clave(fila))}
         {@const k = clave(fila)}
         {@const activa = k === elegida}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <tr
           class="fila-tabla h-9 border-b border-linea-renglon {activa ? 'bg-azul-claro font-bold' : onElegir || conCasillas ? 'hover:bg-azul-muy-claro' : ''} {onElegir ? 'cursor-pointer' : ''}"
           data-testid={testidFila?.(fila)}

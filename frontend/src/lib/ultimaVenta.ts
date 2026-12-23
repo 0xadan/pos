@@ -12,6 +12,14 @@ export interface DatosUltimaVenta {
   soloEfectivo?: boolean
   /** Efectivo que entregó el cliente (centavos enteros, lo devuelve el backend al cobrar). */
   efectivoRecibidoCentavos?: number | null
+  /** Solo si la venta se pagó entera con un medio digital: lo que muestra «Después de cobrar» (RF-55). */
+  digital?: {
+    ventaId: number
+    medio: 'QR' | 'TARJETA' | 'TRANSFERENCIA'
+    cuenta: string
+    /** Confirmado por Mercado Pago (no anotado a mano). */
+    automatico: boolean
+  }
 }
 
 export interface TextoUltimaVenta {
@@ -23,17 +31,17 @@ export interface TextoUltimaVenta {
 export function textoUltimaVenta(u: DatosUltimaVenta, hora: string): TextoUltimaVenta {
   const total = formatearPantalla(u.totalCentavos)
   if (!u.tuvoEfectivo) {
-    return { rotulo: textoVentaCobrada(u.numeroTicket), importeCentavos: u.totalCentavos, detalle: `Cobrado ${total} · ${hora}` }
+    return { rotulo: textoVentaCobrada(u.numeroTicket), importeCentavos: u.totalCentavos, detalle: `Total ${total} · ${hora}` }
   }
   const dato = u.efectivoRecibidoCentavos
   if (u.soloEfectivo === true) {
     const recibido = dato ?? u.totalCentavos + u.vueltoCentavos
-    return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle: `Cobrado ${total} · recibió ${formatearPantalla(recibido)} en efectivo · ${hora}` }
+    return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle: `Total ${total} · pagó ${formatearPantalla(recibido)} en efectivo · ${hora}` }
   }
   const detalle =
     dato === undefined || dato === null
-      ? `Cobrado ${total} · ${hora}`
-      : `Cobrado ${total} · recibió ${formatearPantalla(dato)} en efectivo · ${hora}`
+      ? `Total ${total} · ${hora}`
+      : `Total ${total} · pagó ${formatearPantalla(dato)} en efectivo · ${hora}`
   return { rotulo: 'Vuelto', importeCentavos: u.vueltoCentavos, detalle }
 }
 

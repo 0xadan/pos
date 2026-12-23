@@ -279,7 +279,7 @@ async function abrirConTecla(page: Page, tecla: string, titulo: string | RegExp)
   await page.keyboard.press(tecla)
   const modal = page.getByRole('dialog', { name: titulo })
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   return modal
 }
 
@@ -327,7 +327,7 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   await modal.getByLabel('Otro motivo').fill('Cambio del banco')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
     { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
   ])
@@ -483,7 +483,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   const bytesZ = await impresoraQuieta(page)
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   expect(await turnoAbiertoId(page)).toBeNull()
   const impresoZ = await esperarImpreso(page, bytesZ, cierreZN(turno))
   expect(contar(impresoZ, PULSO_PIN2)).toBe(0)
@@ -546,7 +546,7 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z)).toEqual([])
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir turno', exact: true })).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 },
@@ -581,7 +581,7 @@ test('cierre: el Z queda en «Turno cerrado» y Listo, la ✕, Esc y Enter vuelv
     else if (salida === 'cerrar') await z.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
     else await page.keyboard.press(salida)
     await expect(z).toHaveCount(0)
-    await expect(page.getByText('Sin turno abierto')).toBeVisible()
+    await expect(page.getByText('La caja está cerrada')).toBeVisible()
   }
 })
 
@@ -707,7 +707,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await cerrarTurnoZ(z)
   await terminarZ(z)
   await expect(page.getByText(TXT_UN_TICKET_EN_ESPERA)).toBeVisible()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
 
   // F abre el turno siguiente.
   await pausaHumana(page)
@@ -806,7 +806,7 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
   // El botón confirma con el esperado nuevo.
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
     { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000 },
     { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000 },
@@ -821,7 +821,7 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   await limpiarEstadoCaja(page)
   await cerrarTurnoPorAPI(page)
   await page.reload()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await esperarConectada(page)
   const l = await page.request.get('/api/caja/cierres?limite=10')
   expect(l.status()).toBe(200)
@@ -887,7 +887,7 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
     if (c.campo !== null) await expect(modal.getByLabel(c.campo), c.titulo).toHaveValue('')
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
-    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
     await expect(page.locator('#campo-codigo'), c.titulo).toBeFocused()
     await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
     await expect(page.getByTestId('ticket-item')).toHaveCount(1)
@@ -1008,7 +1008,7 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await cerrarTurnoZ(z)
   await terminarZ(z)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
 
   await pausaHumana(page)
   await page.keyboard.press('f')
@@ -1223,7 +1223,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     )
 
     await terminarZ(modalZ)
-    await expect(page.getByText('Sin turno abierto')).toBeVisible()
+    await expect(page.getByText('La caja está cerrada')).toBeVisible()
   } finally {
     await bajarCuentaCierreAPI(page, cuentaQRId)
     await bajarCuentaCierreAPI(page, cuentaTarjetaId)

@@ -145,7 +145,7 @@
   >
     <header class="sobre-azul flex shrink-0 items-center gap-2.5 bg-azul pr-1.5 pl-4 text-white {cabeceraGrande ? 'h-12.5' : 'h-11.5'}">
       <h2 id={idTitulo} class="m-0 min-w-0 truncate font-extrabold {cabeceraGrande ? 'text-pantalla' : 'text-panel'}">
-        {titulo}{#if tituloSufijo}<span class="text-detalle font-semibold text-menu-texto"> {tituloSufijo}</span>{/if}
+        {titulo}{#if tituloSufijo}{' '}<span class="ml-1.5 text-detalle font-normal text-menu-texto">{tituloSufijo}</span>{/if}
       </h2>
       <span class="flex-1"></span>
       {#if cabeceraExtra}{@render cabeceraExtra()}{/if}

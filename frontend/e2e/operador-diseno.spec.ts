@@ -69,20 +69,13 @@ async function cap(page: Page, nombre: string): Promise<void> {
 async function abrirU(page: Page): Promise<void> {
   await page.waitForTimeout(150)
   await page.keyboard.press('u')
-  const m = page.getByRole('dialog', { name: 'Cambiar operador' })
+  const m = page.getByRole('dialog', { name: 'Cambiar de usuario' })
   await expect(m).toBeVisible()
   await expect(m.getByTestId('operador-fila').first()).toBeVisible()
 }
 
 const respuestaPinMalo = (r: Route) => json(r, 403, err('pin_incorrecto', 'PIN incorrecto.'))
 const respuestaBloqueo = (r: Route) => json(r, 429, err('pin_bloqueado', 'Demasiados intentos.'), { 'Retry-After': '300' })
-
-async function pinPantalla(page: Page, pin: string): Promise<void> {
-  const v = page.getByRole('dialog').last()
-  // La ventana del PIN tiene un solo campo; la de operador todavía tiene teclado en pantalla.
-  if (await v.getByTestId('ventana-pin-campo').count()) await v.getByTestId('ventana-pin-campo').fill(pin)
-  else for (const d of pin) await v.locator(`[data-tecla="${d}"]`).click()
-}
 
 test('capturas: la cabecera de la caja según el operador', async ({ page }) => {
   await preparar(page, { op: ANA })
@@ -107,7 +100,7 @@ test('capturas: Cambiar operador (lista, PIN, PIN malo, bloqueado)', async ({ pa
   await preparar(page, { op: ANA })
   await abrirU(page)
   await cap(page, 'OperadorLista')
-  const m = page.getByRole('dialog', { name: 'Cambiar operador' })
+  const m = page.getByRole('dialog', { name: 'Cambiar de usuario' })
   await m.getByTestId('operador-fila').filter({ hasText: 'Lucas' }).click()
   await expect(m.getByLabel('PIN de Lucas')).toBeFocused()
   await cap(page, 'OperadorPin')
@@ -132,30 +125,27 @@ test('capturas: PIN del Dueño con un Cajero operando', async ({ page }) => {
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
 
-  const abrirDescuento = async () => {
-    await page.waitForTimeout(150)
-    await page.keyboard.press('d')
-    const modal = page.getByRole('dialog', { name: 'Descuento o recargo' }).or(page.getByRole('dialog').first())
-    await expect(modal).toBeVisible()
-    await modal.getByRole('radio', { name: 'Porcentaje' }).click()
-    await modal.getByLabel(/^(Cuánto|Porcentaje|Importe)/i).fill('10')
-    await modal.getByRole('button', { name: /^(Aplicar|Descontar)/ }).click()
-    await expect(ventanaPin(page)).toBeVisible()
-  }
-  await abrirDescuento()
+  await page.waitForTimeout(150)
+  await page.keyboard.press('d')
+  const modal = page.getByRole('dialog', { name: 'Descuento o recargo' })
+  await expect(modal).toBeVisible()
+  await modal.getByLabel('Cuánto').fill('10')
   await cap(page, 'PinDuenoCajero')
 
+  // El PIN del descuento va en la misma ventana.
+  const pin = modal.getByTestId('ajuste-pin')
+  const aplicar = modal.getByRole('button', { name: 'Aplicar el descuento' })
   await page.route('**/api/caja/ticket/ajustes', respuestaPinMalo)
-  await pinPantalla(page, '9999')
-  await page.getByRole('dialog').last().getByRole('button', { name: 'Aceptar' }).click()
-  await expect(ventanaPin(page).getByRole('alert')).toBeVisible()
+  await pin.fill('9999')
+  await aplicar.click()
+  await expect(modal.getByRole('alert')).toBeVisible()
   await cap(page, 'PinDuenoMalo')
 
   await page.unroute('**/api/caja/ticket/ajustes')
   await page.route('**/api/caja/ticket/ajustes', respuestaBloqueo)
-  await pinPantalla(page, '9999')
-  await page.getByRole('dialog').last().getByRole('button', { name: 'Aceptar' }).click()
-  await expect(ventanaPin(page).getByText('Demasiados intentos.')).toBeVisible()
+  await pin.fill('9999')
+  await aplicar.click()
+  await expect(modal.getByText('Demasiados intentos.')).toBeVisible()
   await cap(page, 'PinDuenoBloqueado')
 })
 

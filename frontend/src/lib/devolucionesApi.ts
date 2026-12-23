@@ -123,6 +123,10 @@ export interface ClienteDevolucionesApi {
     numeroTicket?: number | null
     /** Total exacto en centavos (AND con los demás filtros). T-DIS-04. */
     totalCentavos?: number | null
+    /** Medio de pago de la venta (N2). */
+    medio?: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | null
+    /** Cliente de la venta (N2). */
+    clienteId?: number | null
     limite?: number
   }): Promise<VentaResumen[]>
   reimprimirVenta(id: number): Promise<{ numero_ticket: number }>
@@ -301,6 +305,8 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         }
         params.set('total_centavos', String(op.totalCentavos))
       }
+      if (op.medio) params.set('medio', op.medio)
+      if (op.clienteId !== undefined && op.clienteId !== null) params.set('cliente_id', String(op.clienteId))
       if (op.limite !== undefined) {
         if (!Number.isSafeInteger(op.limite) || op.limite <= 0) {
           throw new ErrorApi('datos_invalidos', 'El límite de consulta no es válido.', 0)

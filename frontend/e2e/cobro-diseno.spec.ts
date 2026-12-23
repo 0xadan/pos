@@ -301,7 +301,7 @@ test('cobro: la ✕ cierra el cobro y vuelve a la caja', async ({ page }) => {
   const total = (await page.getByTestId('ticket-total').textContent())!.trim()
   await d.getByTestId(TESTID_CERRAR_COBRO).click()
   await expect(d).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText(total)
   await limpiarTicketSiExiste(page)

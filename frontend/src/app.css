@@ -860,22 +860,3 @@ kbd.tecla-alt {
   }
 }
 
-/* Caja principal (lienzo 00f4, CajaTeclas): con las teclas visibles, las píldoras de rubro se achican y no
-   saltan de renglón. */
-.con-teclas .rubros-panel {
-  flex-wrap: nowrap;
-  gap: 0.35em;
-}
-.con-teclas .rubros-panel button {
-  padding-inline: 0.55em;
-  gap: 0.3em;
-  font-size: 0.8em;
-}
-.con-teclas .rubros-panel svg {
-  width: 16px;
-  height: 16px;
-}
-.con-teclas .rubros-panel kbd {
-  font-size: 0.72em;
-  padding: 0.05em 0.3em;
-}

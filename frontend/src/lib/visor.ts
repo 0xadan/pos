@@ -142,9 +142,9 @@ export function hayTicketVisible(t: VisorTicket): boolean {
 }
 
 /** Cuántas filas enteras entran en `alturaPx` con la letra base de `basePx`; al menos 1. */
-export function capacidadFilas(alturaPx: number, basePx: number): number {
+export function capacidadFilas(alturaPx: number, basePx: number, altoFilaEm: number = ALTO_FILA_EM): number {
   if (!(alturaPx > 0) || !(basePx > 0)) return 1
-  return Math.max(1, Math.floor(alturaPx / (ALTO_FILA_EM * basePx)))
+  return Math.max(1, Math.floor(alturaPx / (altoFilaEm * basePx)))
 }
 
 /** Las últimas `capacidad` filas (sin barra de desplazamiento). */

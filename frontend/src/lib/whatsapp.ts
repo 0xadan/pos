@@ -138,3 +138,26 @@ export function urlWhatsAppFactura(telefono: string | null | undefined, d: Datos
     `CAE ${d.cae} (vence ${fechaLatina(d.caeVto)}). Verificala acá: ${d.urlQr}`
   return urlWhatsApp(telefono, texto)
 }
+
+export interface DatosTicketWhatsApp {
+  comercio: string
+  numeroTicket: number
+  items: ReadonlyArray<{ descripcion: string; importeCentavos: number }>
+  totalCentavos: number
+}
+
+/** Ticket de una venta como mensaje de WhatsApp (RF-44). No es una factura: lo dice el texto. Null sin teléfono válido. */
+export function urlWhatsAppTicket(telefono: string | null | undefined, d: DatosTicketWhatsApp): string | null {
+  exigirEnteroSeguro(d.totalCentavos, 'totalCentavos')
+  const lineas = d.items.map((i) => {
+    exigirEnteroSeguro(i.importeCentavos, 'importeCentavos')
+    return `${i.descripcion}: ${formatearPantalla(i.importeCentavos)}`
+  })
+  const texto = [
+    `${d.comercio.trim() ? `${d.comercio.trim()} · ` : ''}Ticket Nº ${d.numeroTicket}`,
+    ...lineas,
+    `Total: ${formatearPantalla(d.totalCentavos)}`,
+    'Documento no válido como factura.',
+  ].join('\n')
+  return urlWhatsApp(telefono, texto)
+}

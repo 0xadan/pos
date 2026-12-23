@@ -3,10 +3,10 @@
 //
 // Contrato de pantalla (ModalConsultarVentas + ComprobantesVenta.svelte):
 //   - En el detalle de una venta con comprobantes: [data-testid="comprobantes-venta"], una fila
-//     [data-testid="comprobante-{id}"] con [data-testid="estado-{id}"] ("Autorizada") y [data-testid="entrega-{id}"]
-//     ("Entregada: Impresa|Abierta en WhatsApp|No la quiso|—").
-//   - Botones: btn-imprimir-factura-{id} "Imprimir factura", btn-whatsapp-factura-{id} (enlace "Enviar por WhatsApp" o,
-//     sin teléfono válido, botón deshabilitado "Sin teléfono"), btn-no-la-quiere-{id} "No la quiere".
+//     [data-testid="comprobante-{id}"] con [data-testid="estado-{id}"] ("Facturada") y [data-testid="entrega-{id}"]
+//     ("Entregada: Impresa|Entregada en digital|No la quiso|—").
+//   - Botones: btn-imprimir-factura-{id} "Imprimir", btn-whatsapp-factura-{id} «Mandar por WhatsApp» (enlace o, sin
+//     teléfono válido, botón que pide el teléfono), btn-qr-factura-{id} «Mostrar el QR», btn-no-la-quiere-{id}.
 //   - Campo opcional getByLabel('Teléfono') en el detalle, precargado con el del cliente de la venta.
 //   - Imprimir factura: POST /api/ventas/{id}/comprobantes/{cid}/imprimir; WhatsApp: abre wa.me y registra DIGITAL;
 //     No la quiere: PUT /api/fiscal/comprobantes/{cid}/entrega {entrega:'RECHAZADO'}.
@@ -124,13 +124,13 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   // Alt+T → la venta → detalle con la factura.
   await page.waitForTimeout(300)
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await buscarVenta(page, String(fila.numero_ticket))
   await modal.locator(`[data-testid="venta-fila"][data-numero="${fila.numero_ticket}"]`).click()
   const lista = modal.getByTestId('comprobantes-venta')
   await expect(lista).toBeVisible()
   const id = fila.id
-  await expect(modal.getByTestId(`estado-${id}`)).toHaveText('Autorizada')
+  await expect(modal.getByTestId(`estado-${id}`)).toHaveText('Facturada')
   await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Impresa')
 
   // Imprimir factura: reimprime solo la factura (sin ticket) y no cambia IMPRESO.
@@ -147,13 +147,12 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   expect(conLatin1(leerImpresoraFalsa().subarray(antesImp), 'Documento no v')).toBe(false)
   expect(ultimoComprobante()?.entrega).toBe('IMPRESO')
 
-  // WhatsApp sin teléfono: deshabilitado, "Sin teléfono". Tipeado el número, es un enlace wa.me.
+  // WhatsApp sin teléfono: el botón pide el número. Tipeado, es un enlace wa.me.
   const wa = modal.getByTestId(`btn-whatsapp-factura-${id}`)
-  await expect(wa).toBeDisabled()
-  await expect(wa).toHaveText('Sin teléfono')
+  await wa.click()
+  await expect(modal.getByLabel('Teléfono')).toBeFocused()
   await modal.getByLabel('Teléfono').fill('11 5555-1234')
-  await expect(wa).toBeEnabled()
-  await expect(wa).toHaveText('Enviar por WhatsApp')
+  await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\//)
   const href = (await wa.getAttribute('href')) ?? ''
   expect(href.startsWith('https://wa.me/5491155551234?text=')).toBe(true)
   expect(decodeURIComponent(href)).toContain('https://www.afip.gob.ar/fe/qr/?p=') // el enlace del QR de ARCA
@@ -163,7 +162,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   const [pestania] = await Promise.all([context.waitForEvent('page'), wa.click()])
   await pestania.close()
   await expect.poll(() => ultimoComprobante()?.entrega ?? null, { timeout: 10_000 }).toBe('DIGITAL')
-  await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Abierta en WhatsApp')
+  await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Entregada en digital')
 
   // "No la quiere" → RECHAZADO (el cliente no quiso la factura).
   await modal.getByTestId(`btn-no-la-quiere-${id}`).click()
@@ -188,7 +187,7 @@ test('factura: una venta en efectivo no tiene facturas ni botones en Alt+T', asy
   expect(cobro.status(), await cobro.text()).toBe(200)
   await page.waitForTimeout(300)
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await buscarVenta(page, '')
   await modal.getByTestId('venta-fila').first().click()
   await expect(modal.getByTestId('venta-detalle')).toBeVisible()
@@ -208,7 +207,7 @@ test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ 
   await page.waitForTimeout(300)
   await page.route('**/api/fiscal/comprobantes?venta_id=*', (r) => r.abort())
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await buscarVenta(page, '')
   await modal.getByTestId('venta-fila').first().click()
   await expect(modal.getByTestId('error-facturas')).toContainText('No pudimos traer las facturas')
@@ -252,7 +251,7 @@ test('factura: la lista de una venta vieja que llega tarde se descarta y al camb
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([falsoComprobante(id)]) })
   })
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await buscarVenta(page, '')
   const filas = modal.getByTestId('venta-fila')
   await expect(filas.nth(1)).toBeVisible()
@@ -271,10 +270,11 @@ test('factura: la lista de una venta vieja que llega tarde se descarta y al camb
   await expect(modal.getByTestId(`comprobante-${9000 + b}`)).toBeVisible()
 
   // Cambiar de venta limpia comprobantes y teléfono: A responde enseguida, el teléfono tipeado en B no se arrastra.
+  await modal.getByTestId(`btn-whatsapp-factura-${9000 + b}`).click()
   await modal.getByLabel('Teléfono').fill('11 5555-1234')
   await filas.nth(0).click()
   await expect(modal.getByTestId(`comprobante-${9000 + a}`)).toBeVisible()
-  await expect(modal.getByLabel('Teléfono')).toHaveValue('')
+  await expect(modal.getByLabel('Teléfono')).toHaveCount(0)
   await expect(modal.getByTestId(`comprobante-${9000 + b}`)).toHaveCount(0)
 })
 
@@ -299,7 +299,7 @@ test('factura: "No la quiere" no se duplica, no cambia de venta en vuelo y Impri
     if (/\/api\/ventas\/\d+$/.test(new URL(r.url()).pathname)) detalles.push(new URL(r.url()).pathname)
   })
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await buscarVenta(page, '')
   const filas = modal.getByTestId('venta-fila')
   await expect(filas.nth(1)).toBeVisible()

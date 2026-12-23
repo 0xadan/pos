@@ -15,7 +15,7 @@
 //     e "Importe" en pestañas «Por peso» / «Por importe» (Tab cambia de pestaña; T-DIS-04), recuadro
 //     data-testid="vista-previa-pesable" («$3.000» por peso, «250 g» por importe), botón «Agregar» y ✕
 //     «Volver a la caja». Error borde 0 g con role="alert".
-//   - ModalGenericoImporte: role="dialog" «Pan · importe libre» (T-DIS-04).
+//   - ModalGenericoImporte: role="dialog" «Pan Importe libre» (T-CERO-02).
 //   - Ticket: filas PESABLE muestran "0,250 kg", "0,083 kg", "1,500 kg" sin "x"
 //     delante y "$12.000/kg"; la fila del último (data-ultimo) muestra "0,250 kg" y "$12.000/kg".
 //   - Limpieza al finalizar: da de baja PLU 101 y productos/categorías extra de
@@ -389,7 +389,8 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
 
   const modalGen = page.getByRole('dialog')
   await expect(modalGen).toBeVisible()
-  await expect(modalGen.getByRole('heading')).toHaveText('Pan · importe libre · ×2')
+  await expect(modalGen.getByRole('heading')).toHaveText('Pan Importe libre')
+  await expect(modalGen.getByLabel('Cantidad')).toHaveValue('2')
   await teclearHumano(modalGen.getByLabel('Importe'), '1500')
   await page.keyboard.press('Enter')
   await expect(modalGen).toHaveCount(0)
@@ -476,16 +477,16 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await expect(tabs).toHaveCount(5)
     await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
     await expect(tabs.nth(0)).toContainText('Más usados')
-    await expect(tabs.nth(0)).toContainText('Alt+1')
+    await expect(tabs.nth(0)).toContainText('1')
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
     await expect(tabs.nth(1)).toContainText('Fiambrería')
-    await expect(tabs.nth(1)).toContainText('Alt+2')
+    await expect(tabs.nth(1)).toContainText('2')
     await expect(tabs.nth(2)).toContainText('Panadería')
-    await expect(tabs.nth(2)).toContainText('Alt+3')
+    await expect(tabs.nth(2)).toContainText('3')
     await expect(tabs.nth(3)).toContainText('Verdulería')
-    await expect(tabs.nth(3)).toContainText('Alt+4')
+    await expect(tabs.nth(3)).toContainText('4')
     await expect(tabs.nth(4)).toContainText('Almacén')
-    await expect(tabs.nth(4)).toContainText('Alt+5')
+    await expect(tabs.nth(4)).toContainText('5')
     await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
 
     // En Más usados: el dado de baja está deshabilitado y el NORMAL sin código agrega respetando N*.
@@ -518,7 +519,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
 
     // En modo Búsqueda, Alt+2 no cambia la pestaña activa.
     await page.keyboard.press('m')
-    await expect(page.getByTestId('indicador-modo')).toHaveText('BÚSQUEDA')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Búsqueda')
     await page.keyboard.press('Alt+2')
     await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Escape')
@@ -643,7 +644,7 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await page.keyboard.press('Enter')
   const modal = page.getByRole('dialog')
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   const campoGramos = modal.getByLabel('Gramos')
   const campoImporte = modal.getByLabel('Importe')
   await expect(campoGramos).toBeFocused()
@@ -684,7 +685,7 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await expect(page.getByTestId('ticket-item').first()).toContainText('$1.000')
   await expect(page.getByTestId('ticket-item').first()).not.toContainText('$996')
   await limpiarTicketSiExiste(page)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
 
   // Ayuda H muestra Alt+1..Alt+5 habilitadas (CP-46, RNF-16).
   await page.keyboard.press('h')

@@ -108,7 +108,6 @@ test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no par
   await esperarConectada(page)
   const dueno = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
   const duenoId = dueno.usuarios.find((u) => u.rol === 'DUENO')!.id
-  await page.getByRole('button', { name: 'Gestión' }).click()
   await expect(page.getByTestId('nav-gestion-conciliacion')).toBeVisible()
   await page.goto('/#/')
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
@@ -119,8 +118,7 @@ test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no par
     await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Gestión' }).click()
-    await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
+      await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
     await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: duenoId, pin: PIN_E2E }))

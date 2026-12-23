@@ -9,23 +9,19 @@
 //   - Error al marcar: dentro de la banda, role="alert" con «No se pudo marcar la nota.»
 //   - Botón de la cabecera: role="button" con aria-label «N notas pendientes. Ver notas» («1 nota pendiente. Ver notas» con una),
 //     texto visible «N notas» / «1 nota». Nunca está junto con la banda.
-//   - Menú «Caja y cierres» → data-testid="menu-item-notas", texto «Notas» y, con pendientes, «N pendientes» (total de pendientes).
-//   - Modal «Notas»: role="dialog" name «Notas»; chips role="tab" «Pendientes · N» y «Hechas» (aria-selected); tarjetas
-//     data-testid="nota-tarjeta" con el texto entero y «Dueño · ayer 21:05» o, si es hecha, «✓ Ana · hoy 8:12»; las pendientes llevan
-//     el botón «Hecha»; pie con el botón «+ Nueva nota»; cierra con «Volver a la caja»; vacío «No hay notas pendientes.»;
-//     error: «No se pudieron cargar las notas.» (role="alert") y el botón «Reintentar».
-//   - Modal «Nueva nota»: role="dialog" name «Nueva nota»; textarea con label «Nota» (con foco al abrir); contador «n / 200»
-//     (data-testid="nota-contador"); botón «Dejar nota» (apagado con el texto vacío o de espacios); error role="alert"
-//     «No se pudo guardar la nota.» con el texto intacto; no entran más de 200 caracteres; Enter = «Dejar nota»; un salto de línea
-//     pegado pasa a espacio; una ráfaga del lector (Enter incluido) no guarda la nota.
-//   - Con «Notas» o «Nueva nota» abiertos una lectura del lector se ignora con tono de error (data-testid="aviso-lector").
+//   - Encabezado: data-testid="boton-notas", «Notas» y, con pendientes, «Notas · N» (total de pendientes).
+//   - Ventana «Notas del turno»: role="dialog"; arriba el campo «Nota nueva (hasta 200 letras)» con su contador
+//     (data-testid="nota-contador") y «Agregar» (apagado con el texto vacío o de espacios; Enter = «Agregar»; no entran más de
+//     200; un salto pegado pasa a espacio; error role="alert" «No se pudo guardar la nota.» con el texto intacto); una sola
+//     lista (data-testid="nota-tarjeta"), pendientes primero, con la casilla «Marcar como hecha» (las hechas, «Hecha»
+//     marcada); vacío «No hay notas pendientes.»; pie «Cerrar».
+//   - Con «Notas» abierto una lectura del lector se ignora con tono de error (data-testid="aviso-lector").
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import {
   BOTON_CERRAR_AVISO,
   EAN_COCA,
   LABEL_FONDO_FIJO,
   NOMBRE_ABRIR_TURNO_CON,
-  NOMBRE_CERRAR_MODAL,
   ORIGEN,
   PIN_E2E,
   RE_CODIGO_INEXISTENTE,
@@ -133,10 +129,12 @@ async function crearClienteAPI(page: Page, nombre: string): Promise<void> {
 
 const banda = (page: Page): Locator => page.getByRole('region', { name: 'Nota para el turno' })
 const botonCabecera = (page: Page): Locator => page.getByRole('button', { name: /^\d+ notas? pendientes?\. Ver notas$/ })
-const modalNotas = (page: Page): Locator => page.getByRole('dialog', { name: 'Notas', exact: true })
-const modalNueva = (page: Page): Locator => page.getByRole('dialog', { name: 'Nueva nota', exact: true })
+const modalNotas = (page: Page): Locator => page.getByRole('dialog', { name: /^Notas del turno/ })
+const campoNota = (m: Locator): Locator => m.getByLabel('Nota nueva (hasta 200 letras)')
+const agregar = (m: Locator): Locator => m.getByRole('button', { name: 'Agregar', exact: true })
+const cerrar = (m: Locator): Locator => m.getByRole('button', { name: 'Cerrar', exact: true }).last()
+const pendientes_ = (m: Locator, n: number): Locator => m.getByRole('heading', { name: new RegExp(`${n} pendientes?$`) })
 const campoCodigo = (page: Page): Locator => page.getByPlaceholder(TXT_PLACEHOLDER_CODIGO)
-const chip = (m: Locator, nombre: string | RegExp): Locator => m.getByRole('tab', { name: nombre })
 
 async function cargarCaja(page: Page): Promise<void> {
   await page.reload()
@@ -146,22 +144,18 @@ async function cargarCaja(page: Page): Promise<void> {
 }
 
 async function abrirMenuNotas(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-notas').click()
+  await page.getByTestId('boton-notas').click()
   const m = modalNotas(page)
   await expect(m).toBeVisible()
   return m
 }
 
 async function dejarNota(page: Page, m: Locator, texto: string): Promise<void> {
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  await expect(n).toBeVisible()
-  const campo = n.getByLabel('Nota', { exact: true })
+  const campo = campoNota(m)
   await expect(campo).toBeFocused()
   await campo.fill(texto)
-  await n.getByRole('button', { name: 'Dejar nota' }).click()
-  await expect(n).toHaveCount(0)
+  await agregar(m).click()
+  await expect(campo).toHaveValue('')
 }
 
 /** F abre el modal de apertura; el resto con mouse. */
@@ -176,8 +170,7 @@ async function abrirTurnoConF(page: Page): Promise<void> {
 }
 
 async function abrirTurnoDesdeMenu(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-fondo-fijo').click()
+  await page.getByTestId('caja-sin-turno').getByRole('button', { name: 'Abrir turno', exact: true }).click()
   const m = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(m.getByLabel(LABEL_FONDO_FIJO)).toBeVisible()
   await m.getByRole('radio', { name: '$20.000' }).click()
@@ -207,7 +200,7 @@ test.afterAll(async ({ browser }) => {
   await page.close()
 })
 
-// 1. Sin turno y con el Dueño: «Caja y cierres» → «Notas» → «+ Nueva nota».
+// 1. Sin turno y con el Dueño: «Caja y cierres» → «Notas» → escribir y «Agregar».
 test('notas: sin turno el Dueño deja una nota desde el menú (HU-06 CP-72)', async ({ page }) => {
   await abrirEmparejada(page)
   await expect(tituloCaja(page)).toBeVisible()
@@ -215,23 +208,21 @@ test('notas: sin turno el Dueño deja una nota desde el menú (HU-06 CP-72)', as
   await expect(banda(page)).toHaveCount(0)
   await expect(botonCabecera(page)).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await expect(page.getByTestId('menu-item-notas')).toBeEnabled() // la nota se deja al cerrar, con o sin turno
-  await expect(page.getByTestId('menu-item-notas')).not.toContainText('pendiente')
-  await page.getByTestId('menu-item-notas').click()
+  await expect(page.getByTestId('boton-notas')).toBeEnabled() // la nota se deja al cerrar, con o sin turno
+  await expect(page.getByTestId('boton-notas')).toHaveText('Notas')
+  await page.getByTestId('boton-notas').click()
   const m = modalNotas(page)
   await expect(m.getByText('No hay notas pendientes.')).toBeVisible()
   await dejarNota(page, m, TEXTO_A)
 
-  await expect(chip(m, 'Pendientes · 1')).toHaveAttribute('aria-selected', 'true')
-  await expect(m.getByTestId('nota-tarjeta')).toHaveCount(1)
-  await expect(m.getByTestId('nota-tarjeta')).toContainText(TEXTO_A)
-  await expect(m.getByTestId('nota-tarjeta')).toContainText(new RegExp(`Dueño · ${RE_HOY.source}`))
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await expect(pendientes_(m, 1)).toBeVisible()
+  await expect(m.getByRole('checkbox', { name: 'Marcar como hecha' })).toHaveCount(1)
+  await expect(m.getByTestId('nota-tarjeta').first()).toContainText(TEXTO_A)
+  await expect(m.getByTestId('nota-tarjeta').first()).toContainText(new RegExp(`Dueño · ${RE_HOY.source}`))
+  await cerrar(m).click()
   await expect(m).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await expect(page.getByTestId('menu-item-notas')).toContainText('1 pendiente')
+  await expect(page.getByTestId('boton-notas')).toContainText('Notas · 1')
 })
 
 // 2. Un Cajero abre el turno con F: aparece la banda y el foco sigue en Código.
@@ -248,7 +239,7 @@ test('notas: al abrir el turno con F aparece la banda y el foco sigue en Código
   await expect(banda(page)).toContainText(TEXTO_A)
   await expect(banda(page)).toContainText(new RegExp(`Dueño · ${RE_HOY.source}`))
   await expect(banda(page).getByRole('button', { name: 'Ver las 2' })).toHaveCount(0)
-  await expect(botonCabecera(page)).toHaveCount(0) // banda y botón nunca juntos
+  await expect(botonCabecera(page)).toBeVisible() // «Notas · N» está siempre en el encabezado
   await expect(campoCodigo(page)).toBeFocused()
 })
 
@@ -305,12 +296,11 @@ test('notas: «Hecha» desaparece la banda y queda «✓ cajero · hoy H:MM» (C
 
   const m = await abrirMenuNotas(page)
   await expect(m.getByText('No hay notas pendientes.')).toBeVisible()
-  await chip(m, 'Hechas').click()
   const tarjeta = m.getByTestId('nota-tarjeta').filter({ hasText: TEXTO_A }).first()
   await expect(tarjeta).toBeVisible()
   await expect(tarjeta).toContainText(new RegExp(`✓ ${cajero.nombre} · ${RE_HOY.source}`))
-  await expect(tarjeta.getByRole('button', { name: 'Hecha' })).toHaveCount(0)
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await expect(tarjeta.getByRole('checkbox', { name: 'Hecha' })).toBeDisabled()
+  await cerrar(m).click()
 
   const hecha = (await listar(page, 'hechas')).find((n) => n.id === idA)!
   expect(hecha.hecha).toBe(true)
@@ -326,7 +316,7 @@ test('notas: la no marcada vuelve en el turno siguiente y la ✕ la deja en el b
   await expect(banda(page)).toHaveCount(0) // no aparece en el turno en curso (decisión del Dueño delegado)
   await cerrarTurnoPorAPI(page)
   await cargarCaja(page)
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await expect(banda(page)).toHaveCount(0)
 
   await abrirTurnoDesdeMenu(page)
@@ -338,12 +328,12 @@ test('notas: la no marcada vuelve en el turno siguiente y la ✕ la deja en el b
   await banda(page).getByRole('button', { name: BOTON_CERRAR_AVISO }).click()
   await expect(banda(page)).toHaveCount(0)
   await expect(botonCabecera(page)).toBeVisible()
-  await expect(botonCabecera(page)).toContainText('1 nota')
+  await expect(botonCabecera(page)).toContainText('Notas · 1')
   await botonCabecera(page).click()
   const m = modalNotas(page)
-  await expect(m.getByTestId('nota-tarjeta')).toHaveCount(1)
-  await expect(m.getByTestId('nota-tarjeta')).toContainText(TEXTO_B)
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await expect(m.getByRole('checkbox', { name: 'Marcar como hecha' })).toHaveCount(1)
+  await expect(m.getByTestId('nota-tarjeta').first()).toContainText(TEXTO_B)
+  await cerrar(m).click()
 
   await cargarCaja(page)
   await expect(banda(page)).toHaveCount(0)
@@ -375,10 +365,10 @@ test('notas: con cliente asignado la nota pasa al botón de la cabecera (RF-91)'
   await limpiarTicketSiExiste(page)
   await cargarCaja(page)
   await expect(banda(page)).toBeVisible()
-  await expect(botonCabecera(page)).toHaveCount(0)
+  await expect(botonCabecera(page)).toBeVisible()
 })
 
-// 8. Con «Notas» abierto una lectura se ignora (RN-15); en «Nueva nota» una ráfaga con Enter no guarda.
+// 8. Con «Notas» abierto una lectura se ignora (RN-15), también en el campo de la nota.
 test('notas: el lector con «Notas» abierto se ignora con tono de error y no cambia el ticket (RN-15)', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
@@ -392,21 +382,16 @@ test('notas: el lector con «Notas» abierto se ignora con tono de error y no ca
   await expect(page.getByTestId('aviso-lector')).toBeVisible()
   await expect(m).toBeVisible()
 
-  // «Nueva nota»: la ráfaga del lector (a 5 ms por tecla, con Enter) no deja ninguna nota.
+  // En el campo de la nota, la ráfaga del lector (a 5 ms por tecla, con Enter) no deja ninguna nota.
   const pendientesAntes = (await listar(page, 'pendientes')).length
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  await expect(n.getByLabel('Nota', { exact: true })).toBeFocused()
+  await expect(campoNota(m)).toBeFocused()
   const antesNueva = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antesNueva)
-  await expect(n).toBeVisible()
-  await expect(n.getByLabel('Nota', { exact: true })).not.toHaveValue(EAN_COCA)
+  await expect(m).toBeVisible()
+  await expect(campoNota(m)).not.toHaveValue(EAN_COCA)
   expect((await listar(page, 'pendientes')).length).toBe(pendientesAntes)
 
-  await page.keyboard.press('Escape') // primero «Nueva nota», después «Notas»
-  await expect(n).toHaveCount(0)
-  await expect(m).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(m).toHaveCount(0)
   await expect(campoCodigo(page)).toBeFocused()
@@ -430,23 +415,21 @@ test('notas: error al guardar → «No se pudo guardar la nota.» y el texto sig
   await abrirEmparejada(page)
   await cargarCaja(page)
   const m = await abrirMenuNotas(page)
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  const campo = n.getByLabel('Nota', { exact: true })
+  const campo = campoNota(m)
   let fallar = true
   await page.route('**/api/notas-turno', (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
     return fallar ? json(r, 500, errorApi('error_interno', 'Falló.')) : r.fallback()
   })
   await campo.fill('Llamar al técnico del freezer')
-  await n.getByRole('button', { name: 'Dejar nota' }).click()
-  await expect(n.getByRole('alert')).toContainText('No se pudo guardar la nota.')
+  await agregar(m).click()
+  await expect(m.getByRole('alert')).toContainText('No se pudo guardar la nota.')
   await expect(campo).toHaveValue('Llamar al técnico del freezer')
 
   fallar = false
-  await n.getByRole('button', { name: 'Dejar nota' }).click()
-  await expect(n).toHaveCount(0)
-  await expect(chip(m, /^Pendientes · 2$/)).toHaveAttribute('aria-selected', 'true')
+  await agregar(m).click()
+  await expect(campo).toHaveValue('')
+  await expect(pendientes_(m, 2)).toBeVisible()
   await expect(m.getByTestId('nota-tarjeta').filter({ hasText: 'Llamar al técnico del freezer' })).toHaveCount(1)
 })
 
@@ -455,8 +438,7 @@ test('notas: error al listar → «No se pudieron cargar las notas.» y «Reinte
   await cargarCaja(page)
   let fallar = true
   await page.route(/\/api\/notas-turno\?estado=pendientes$/, (r) => (fallar ? json(r, 500, errorApi('error_interno', 'Falló.')) : r.fallback()))
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-notas').click()
+  await page.getByTestId('boton-notas').click()
   const m = modalNotas(page)
   await expect(m.getByRole('alert')).toContainText('No se pudieron cargar las notas.')
   fallar = false
@@ -489,19 +471,17 @@ test('notas: con 205 letras pegadas quedan 200 y el contador dice «200 / 200»'
   await abrirEmparejada(page)
   await cargarCaja(page)
   const m = await abrirMenuNotas(page)
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  const campo = n.getByLabel('Nota', { exact: true })
-  await expect(n.getByTestId('nota-contador')).toHaveText('0 / 200')
-  await expect(n.getByRole('button', { name: 'Dejar nota' })).toBeDisabled()
+  const campo = campoNota(m)
+  await expect(m.getByTestId('nota-contador')).toHaveText('0 / 200')
+  await expect(agregar(m)).toBeDisabled()
 
   await campo.fill('   ')
-  await expect(n.getByRole('button', { name: 'Dejar nota' })).toBeDisabled() // solo espacios
+  await expect(agregar(m)).toBeDisabled() // solo espacios
 
   await campo.fill('a'.repeat(205))
   await expect(campo).toHaveValue('a'.repeat(200))
-  await expect(n.getByTestId('nota-contador')).toHaveText('200 / 200')
-  await expect(n.getByRole('button', { name: 'Dejar nota' })).toBeEnabled()
+  await expect(m.getByTestId('nota-contador')).toHaveText('200 / 200')
+  await expect(agregar(m)).toBeEnabled()
 })
 
 test('notas: un texto pegado con saltos de línea queda en una línea (con espacios) y Enter deja la nota', async ({ page }) => {
@@ -509,15 +489,13 @@ test('notas: un texto pegado con saltos de línea queda en una línea (con espac
   await cargarCaja(page)
   await limpiarNotas(page)
   const m = await abrirMenuNotas(page)
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  const campo = n.getByLabel('Nota', { exact: true })
+  const campo = campoNota(m)
   await campo.fill('Primera línea\nsegunda línea\r\ntercera') // un pegado llega al campo como un solo cambio de texto
   await expect(campo).toHaveValue(/^Primera línea\s+segunda línea\s+tercera$/)
   expect(await campo.inputValue()).not.toMatch(/[\r\n]/)
 
-  await campo.press('Enter') // Enter = «Dejar nota»; no inserta un salto
-  await expect(n).toHaveCount(0)
+  await campo.press('Enter') // Enter = «Agregar»; no inserta un salto
+  await expect(campo).toHaveValue('')
   const pendientes = await listar(page, 'pendientes')
   expect(pendientes).toHaveLength(1)
   expect(pendientes[0].texto).toMatch(/^Primera línea\s+segunda línea\s+tercera$/)

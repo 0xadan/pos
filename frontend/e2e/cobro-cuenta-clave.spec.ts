@@ -133,7 +133,7 @@ test('cobro-cuenta-clave: respuesta cortada y recarga de la página: un solo pag
   expect(guardado[0][1]).not.toMatch(/pin/i)
 
   await page.reload()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await page.keyboard.press('Alt+w')
   const d2 = dialogoCaja(page)
   await expect(d2).toBeVisible()

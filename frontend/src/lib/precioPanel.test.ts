@@ -1,4 +1,4 @@
-// Lienzo 64be (CajaBotones): el pie del pesable muestra solo $/kg (antes T-DIS-07 D3 sumaba $/100 g). RF-63 RNF-12 CP-40 HU-02. Centavos enteros, sin float.
+// C-Venta: el pie del pesable muestra $/kg y, en fiambrería, el precio cada 100 g. RF-63 RNF-12 CP-40 HU-02. Centavos enteros, sin float.
 // Contrato esperado en frontend/src/lib/precioPanel.ts:
 //   piePrecio(p: Pick<ProductoPanel,'tipo'|'precioKgCentavos'|'precioVentaCentavos'>): string
 import { describe, expect, it } from 'vitest'
@@ -26,6 +26,11 @@ describe('piePrecio (pie del botón de producto)', () => {
     expect(piePrecio(pesable(1_234_565))).toBe('$12.345,65/kg')
     expect(piePrecio(pesable(1_234_564))).toBe('$12.345,64/kg')
     expect(piePrecio(pesable(1))).toBe('$0,01/kg')
+  })
+
+  it('fiambrería: precio cada 100 g (RF-63)', () => {
+    expect(piePrecio({ ...pesable(1_490_000), rubroNombre: 'Fiambrería' })).toBe('$1.490/100 g')
+    expect(piePrecio({ ...pesable(250_000), rubroNombre: 'Verdulería' })).toBe('$2.500/kg')
   })
 
   it('pesable sin precio por kilo (null o 0) → «Sin precio/kg»', () => {

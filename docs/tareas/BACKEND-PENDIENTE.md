@@ -9,7 +9,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Consultor de precios: stock, grupo de precio y oferta vigente
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-02)** (ADR 0086).
 
 - `GET /api/caja/consultor/{codigo}/extra?origen=teclado|lector` (mismo `origen` que el consultor). Dueño y Cajero; sin turno.
 - 200: `{"stock": "18" | "3,400 kg" | null, "stock_milesimas": 18000 | null, "grupo": "Coca-Cola 2,25 L" | null, "oferta": "2 × $5.800 hasta el 31/12" | null}`.
@@ -65,7 +65,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Alta rápida de producto: IVA del costo y grupo de precio
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-02)** (ADR 0086).
 
 - `POST /api/caja/ticket/producto-rapido` acepta además `iva_pb` (0, 2100 o 1050), `grupo_precio_id` y `confirmar_diferencia`. Respuesta: la de siempre. Solo el Dueño puede mandarlos (403 `sin_permiso`).
 - Con `iva_pb` > 0, `costo_centavos` es el precio sin IVA y se guarda el final (RF-92). Sin costo: 400.
@@ -75,7 +75,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 ## Oferta sugerida: subtítulo «Oferta porque lleva…»
 **Backend hecho; falta conectar la pantalla** (ADR 0089).
 - `GET /api/caja/ofertas/aviso` (Dueño y Cajero): `aviso` suma `motivo` (opcional), p. ej. «Oferta porque lleva 2 Coca-Cola 2,25 L y 200 g de Queso».
-- **Frontend:** `TarjetaCruzada.svelte` y `cruzadaCaja.ts` ya lo leen; sacar la marca `PENDIENTE-BACKEND`.
+- **Frontend:** Conectado (T-CERO-02): la tarjeta muestra `motivo` (a menos de 1280 px pasa abajo).
 
 ## Fiado: «Límite de deuda por cliente»
 - **Artboard:** ConfFiado (Configuración › Fiado, tanda 00f4).
@@ -260,20 +260,20 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 # Funciones nuevas del lienzo «desde cero» (2026-12-23)
 
 ## N1 · Descartar un ticket en espera (T-NUE-01)
-- **Backend hecho; falta conectar la pantalla** (propuesta 0079).
+- **Conectado (T-CERO-02)** (propuesta 0079).
 - **Contrato:** `POST /api/ventas/{id}/descartar` `{ "motivo": "no_lo_lleva" | "error_carga" | "otro" }` → 204.
 - **Errores:** 400 `datos_invalidos` (motivo); 404 `no_existe` (incluye el ticket de otro dispositivo); 409 `sin_turno`, `transicion_invalida` (no está en espera), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `TICKET_CANCELADO` con `motivo` (el texto) y `en_espera: true`.
 
 ## N3 · Nota en el ticket (T-NUE-02)
-- **Backend hecho; falta conectar la pantalla** (propuesta 0080, migración 0075).
+- **Conectado (T-CERO-02)** (propuesta 0080, migración 0075).
 - **Contrato:** `PUT /api/ventas/{id}/nota` `{ "nota": "retira a las 18" }` → 200 `{ "venta": {…} }`. Vacía (`""`) la borra. Se juntan espacios y saltos de línea; máximo 120 letras.
 - Toda venta que devuelve la API (ticket, espera, detalle) suma `"nota": "…" | null`.
 - **Errores:** 400 `datos_invalidos`; 404 `no_existe`; 409 `sin_turno`, `transicion_invalida` (no es el ticket abierto), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño.
 
 ## N5 · Deshacer el último renglón quitado (T-NUE-03)
-- **Backend hecho; falta conectar la pantalla** (propuesta 0081).
+- **Conectado (T-CERO-02)** (propuesta 0081).
 - **Contrato:** `POST /api/ventas/{id}/items/{item_id}/restaurar`, sin cuerpo → 200 `{ "venta": {…} }`. `item_id` es el renglón sobre el que se hizo Supr; deshace ese solo Supr (una unidad o la línea entera, con sus descuentos).
 - **Errores:** 400 `datos_invalidos`; 409 `sin_deshacer` («Ya no se puede deshacer. Cargalo de nuevo.»: se cargó otra cosa, ya se deshizo, el renglón no es el último quitado, el ticket ya no es el abierto o el servidor se reinició), `sin_turno`, `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `ITEM_RESTAURADO` (falta su nombre legible en Informes › Auditoría).
@@ -348,3 +348,6 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `GET /api/ia/estado` suma `"uso": {"boletas": {"usadas": 1, "tope": 30}, "listas": {"usadas": 0, "tope": 30}, "fondos": {"usadas": 0, "tope": 30}}`. Sin errores nuevos.
 - **Cuenta:** por día de Argentina, con las mismas tablas que aplican el tope (un pedido que falló en la IA cuenta; las boletas que lee el asistente también). Los topes salen de `config/ia.json`. `usadas` puede superar `tope` si se bajó el tope durante el día.
 - **Asistente:** su cupo no se repite acá; sigue en `GET /api/asistente/estado`.
+
+## Rubro del renglón del ticket (C-Venta, cierre de la caja)
+- **Conectado.** Cada ítem de la venta que devuelve la API (ticket, espera, detalle) suma `"rubro_nombre"` (se omite si el renglón no tiene rubro); el ticket lo usa para el cuadrado con la letra.

@@ -177,6 +177,16 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
     })
   }
 
+  const nombreCuenta = (id: number | null | undefined): string => cuentasCobro.find((c) => c.id === id)?.nombre ?? ''
+
+  /** Un solo medio digital en el pedido (una venta mixta o fiada muestra el aviso de siempre). */
+  function digitalDe(ventaId: number, pedido: PedidoCobrar): Pick<AvisoVentaCobrada, 'digital'> {
+    const [p, ...resto] = pedido.pagos
+    if (p === undefined || resto.length > 0) return {}
+    if (p.medio !== 'QR' && p.medio !== 'TARJETA' && p.medio !== 'TRANSFERENCIA') return {}
+    return { digital: { ventaId, medio: p.medio, cuenta: nombreCuenta(p.cuentaCobroId), automatico: false } }
+  }
+
   async function alConfirmarCobro(pedido: PedidoCobrar): Promise<boolean> {
     const totalPrevio = ticket.estado.venta?.totalFinalCentavos ?? 0
     let res = await ticket.cobrar(pedido)
@@ -190,6 +200,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       soloEfectivo: res.pagos.length > 0 && res.pagos.every((p) => p.medio === 'EFECTIVO'),
       efectivoRecibidoCentavos: res.efectivoRecibidoCentavos,
       imprimir: res.imprimir,
+      ...digitalDe(res.venta.id, pedido),
     })
     cobroAbierto = false
     cobroPaso = 'selector'
@@ -358,6 +369,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       vueltoCentavos: 0,
       tuvoEfectivo: false,
       imprimir: null,
+      ...(v?.conParciales ? {} : { digital: { ventaId: c.ventaId, medio: c.medio === 'POINT' ? 'TARJETA' : c.medio, cuenta: nombreCuenta(c.cuentaCobroId), automatico: true } }),
     })
     ticket.establecerVenta(null)
     deps.limpiarEntradaCodigo()

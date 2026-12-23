@@ -201,7 +201,7 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
   // Encabezado con rótulos; el resumen de unidades está al pie, junto al Total.
   await expect(page.getByTestId('ticket-resumen')).toContainText('2 artículos · 0,250 kg')
   // Pesable: cantidad en kilos (0,250); el detalle lleva kg × precio.
-  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250')
+  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('0,250 kg')
   await expect(filas.nth(1)).toContainText('0,250 kg × $10.000/kg')
   await limpiarTicketSiExiste(page)
 })
@@ -271,10 +271,10 @@ test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Fact
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   const barra = page.getByTestId('barra-acciones')
-  for (const nombre of ['Cliente', 'En espera', 'Más']) {
+  for (const nombre of ['Cliente', 'En espera', 'Descuento o recargo', 'Más']) {
     await expect(barra.getByRole('button', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
   }
-  await expect(barra.getByRole('button')).toHaveCount(3)
+  await expect(barra.getByRole('button')).toHaveCount(4)
   await expect(barra.getByRole('button', { name: /^Factura/ })).toHaveCount(0)
   await expect(barra.getByRole('button', { name: /\((W|C|F3|Espacio)\)/ })).toHaveCount(0)
   for (const nombre of ['+ Seña', '+ Envase', 'Devolver seña/envase', 'Consultar ventas', 'Cobro de cuenta']) {
@@ -356,8 +356,10 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await expect(boton).toBeVisible()
     await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
     await expect(boton).toHaveAccessibleName(new RegExp(`^${TXT_BOTON_COBROS}`))
-    // Lienzo 00f4: el botón va en la fila «Avisos», arriba del campo Código, en la columna de productos.
-    await expect(page.getByTestId('fila-avisos').getByTestId('boton-cobros-recibidos')).toBeVisible()
+    // C-Venta: el botón va al pie de la columna de rápidos, a la derecha del ticket.
+    const pie = (await boton.boundingBox())!
+    const panel = (await page.getByTestId('panel-lateral').boundingBox())!
+    expect(pie.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
 
     await boton.click()
     const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })

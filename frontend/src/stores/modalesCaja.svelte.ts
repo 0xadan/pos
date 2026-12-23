@@ -44,6 +44,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
   let avisosSaludAbierto = $state(false)
+  let notaTicketAbierta = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -77,6 +78,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     operador: operadorAbierto,
     notas: notasAbierto,
     avisosSalud: avisosSaludAbierto,
+    notaTicket: notaTicketAbierta,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -194,6 +196,17 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  function abrirNotaTicket(): void {
+    if (abierto) return
+    avisoCaja = null
+    notaTicketAbierta = true
+  }
+
+  function cerrarNotaTicket(): void {
+    notaTicketAbierta = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -222,6 +235,9 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
     get avisosSaludAbierto() { return avisosSaludAbierto },
+    get notaTicketAbierta() { return notaTicketAbierta },
+    abrirNotaTicket,
+    cerrarNotaTicket,
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },

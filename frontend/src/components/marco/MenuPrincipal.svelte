@@ -53,7 +53,8 @@
 
   const items = $derived<ItemMenuLateral[]>([
     { id: 'caja', texto: TEXTO_VOLVER_CAJA, href: '#/', grupo: 'vender', testid: 'volver-a-la-caja' },
-    ...navGestionPara(operador.estado.rol),
+    // El Cajero ve Productos, Etiquetas y Clientes en un solo grupo (C-Venta).
+    ...navGestionPara(operador.estado.rol).map((i) => (operador.estado.rol === 'CAJERO' && i.id === 'clientes' ? { ...i, grupo: 'productos' as const } : i)),
   ])
 
   const avisos = $derived.by(() => {
@@ -76,6 +77,7 @@
 
   const detalle = $derived.by(() => {
     const t = turno.estado.carga === 'cargando' ? turnoPropio : turno.estado.turno
+    if (turno.estado.carga === 'sin_turno') return 'Sin turno abierto'
     if (t === null || t.estado !== 'ABIERTO') return ''
     const desde = `desde las ${horaLocal(new Date(t.apertura))}`
     return operador.operador === null || t.usuario.id === operador.operador.usuarioId ? `Turno ${desde}` : `Turno de ${t.usuario.nombre} ${desde}`
@@ -92,5 +94,5 @@
   {usuario}
   {detalle}
   pie={enCaja ? undefined : conexionPie}
-  class={clase}
+  class="pt-3.5! {clase}"
 />

@@ -37,7 +37,7 @@ import {
 } from './ayudas'
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
-const TITULO_OPERADOR = 'Cambiar operador'
+const TITULO_OPERADOR = 'Cambiar de usuario'
 const PIN_CAJERO = '4321'
 const HORA = /\d{2}:\d{2}/
 
@@ -114,7 +114,7 @@ async function abrirConU(page: Page): Promise<Locator> {
   await page.keyboard.press('u')
   const modal = modalOperador(page)
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   await expect(modal.getByTestId('operador-fila').first()).toBeVisible()
   return modal
 }
@@ -181,12 +181,12 @@ test('operador: @PC-4 HU-03 U con un ticket de 4 ítems en espera, PIN de Cajero
     await expect(filaOperador(modal, cajero.nombre)).not.toContainText('Operando ahora')
     await filaOperador(modal, cajero.nombre).click()
     await expect(modal.getByText(`PIN de ${cajero.nombre}`).first()).toBeVisible()
-    await expect(modal.getByRole('button', { name: 'Elegir otro' })).toBeVisible()
+    await expect(modal.getByRole('button', { name: `Entrar como ${cajero.nombre}` })).toBeVisible()
     await escribirPinOperador(page, modal, cajero.nombre, PIN_CAJERO)
 
     // Se cierra, el foco vuelve a Código y la cabecera dice quién opera.
     await expect(modal).toHaveCount(0)
-    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
     await expect(page.locator('#campo-codigo')).toBeFocused()
     await expect(indicador(page)).toContainText(cajero.nombre)
     await expect(indicador(page)).toContainText('Cajero')
@@ -211,26 +211,25 @@ test('operador: @PC-4 HU-03 U con un ticket de 4 ítems en espera, PIN de Cajero
   }
 })
 
-// RN-21, HU-03: PIN malo del cajero → «✕ PIN incorrecto.», el campo se vacía y «Elegir otro» vuelve a la lista.
-test('operador: RN-21 PIN incorrecto del Cajero y «Elegir otro» vuelve a la lista sin cambiar de operador', async ({ page }) => {
+// RN-21, HU-03: PIN malo del cajero → «PIN incorrecto.», el campo se vacía y no cambia el operador.
+test('operador: RN-21 PIN incorrecto del Cajero no cambia de operador', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
   try {
     const modal = await abrirConU(page)
     await filaOperador(modal, cajero.nombre).click()
     await escribirPinOperador(page, modal, cajero.nombre, '9999')
-    await expect(modal.getByRole('alert')).toHaveText('✕ PIN incorrecto.')
+    await expect(modal.getByRole('alert')).toHaveText('PIN incorrecto.')
     await expect(modal.getByLabel(`PIN de ${cajero.nombre}`)).toHaveValue('')
     await expect(modal).toBeVisible()
 
-    await modal.getByRole('button', { name: 'Elegir otro' }).click()
     await expect(filaOperador(modal, cajero.nombre)).toBeVisible()
     await expect(filaOperador(modal, 'Dueño')).toContainText('Operando ahora')
 
     // Esc cierra y sigue operando el Dueño.
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
-    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
     await expect(indicador(page)).toContainText('Dueño')
     await expect(page.locator('#campo-codigo')).toBeFocused()
   } finally {
@@ -277,32 +276,25 @@ test('operador: RN-21 bloqueo con la espera: «Demasiados intentos.» y «Bloque
     const modal = await abrirConU(page)
     await filaOperador(modal, cajero.nombre).click()
     await escribirPinOperador(page, modal, cajero.nombre, '0000')
-    await expect(modal.getByRole('alert')).toHaveText('✕ PIN incorrecto.')
+    await expect(modal.getByRole('alert')).toHaveText('PIN incorrecto.')
 
     // El sexto intento (ya bloqueado, aunque el PIN fuera el bueno) da 429.
     const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/operador' && r.request().method() === 'POST')
     await escribirPinOperador(page, modal, cajero.nombre, PIN_CAJERO)
     expect((await respuesta).status()).toBe(429)
     await expect(modal.getByText('Demasiados intentos.')).toBeVisible()
-    const boton = modal.getByRole('button', { name: /Bloqueado hasta \d{2}:\d{2}/ })
+    const boton = modal.getByRole('button', { name: `Entrar como ${cajero.nombre}` })
     await expect(boton).toBeDisabled()
-    await expect(modal.getByLabel(`PIN de ${cajero.nombre}`)).toBeDisabled()
+    await expect(modal.getByLabel(`PIN de ${cajero.nombre}`)).not.toBeEditable()
 
     // La hora sale de lo que dice el backend (bloqueado_hasta), en Buenos Aires.
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; bloqueado_hasta: string | null }> }
     const hasta = lista.usuarios.find((u) => u.id === cajero.id)!.bloqueado_hasta
     expect(hasta).not.toBeNull()
-    await expect(boton).toHaveText(new RegExp(`Bloqueado hasta ${horasAceptables(hasta!).source}`))
-    expect(await boton.textContent()).toMatch(HORA)
+    await expect(filaOperador(modal, cajero.nombre)).toContainText(new RegExp(`Bloqueado hasta las ${horasAceptables(hasta!).source}`))
+    expect(await filaOperador(modal, cajero.nombre).textContent()).toMatch(HORA)
     // Sigue operando el Dueño: el 429 no cambia a nadie.
-    await modal.getByRole('button', { name: 'Elegir otro' }).click()
     await expect(filaOperador(modal, 'Dueño')).toContainText('Operando ahora')
-
-    // En la lista la fila queda marcada con la misma hora, y tocarla abre el PIN ya bloqueado.
-    await expect(filaOperador(modal, cajero.nombre)).toContainText(new RegExp(`Bloqueado hasta ${horaBA(hasta!)}`))
-    await filaOperador(modal, cajero.nombre).click()
-    await expect(modal.getByText('Demasiados intentos.')).toBeVisible()
-    await expect(modal.getByRole('button', { name: /Bloqueado hasta \d{2}:\d{2}/ })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
     await expect(indicador(page)).toContainText('Dueño')
@@ -326,7 +318,7 @@ test('operador: RN-15 el lector se ignora con error en la lista y en el paso del
     await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
     await expect(page.getByTestId('ticket-item')).toHaveCount(0)
     await expect(modal).toBeVisible()
-    await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+    await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
     // Paso 2: la ráfaga no escribe en el campo PIN ni lo envía.
     await filaOperador(modal, cajero.nombre).click()

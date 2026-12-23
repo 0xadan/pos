@@ -176,8 +176,7 @@ test('capturas del Asistente (24 estados del dibujo)', async ({ page }) => {
     await m.getByTestId('asistente-enviar').click()
   }
 
-  // Gestión (T-DIS-15: el botón entra directo) con «Asistente» en la barra; se vuelve a la caja.
-  await page.getByRole('button', { name: 'Gestión' }).click()
+  // El menú lateral está siempre a la vista, con «Asistente».
   await expect(page.getByTestId('nav-gestion-asistente')).toBeVisible()
   await foto('CajaCierresAsistente')
   await page.getByTestId('volver-a-la-caja').click()

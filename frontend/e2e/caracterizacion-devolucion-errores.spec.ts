@@ -96,7 +96,7 @@ test.afterAll(async ({ browser }) => {
 async function abrirDetalle(page: Page): Promise<Locator> {
   await cajaLista(page)
   await tecla(page, 'Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await expect(modal).toBeVisible()
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
   const dev = await abrirDevolucion(page)

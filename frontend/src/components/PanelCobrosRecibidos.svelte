@@ -1,5 +1,4 @@
 <script lang="ts">
-  import FiltroCuentaCobros from './FiltroCuentaCobros.svelte'
   // Panel de cobros recibidos sin venta en Caja (RF-80, RN-23, RNF-03, CP-51).
   // Usa tabindex="-1" en sus controles para no robar foco del escaneo (RN-15).
   import {
@@ -10,6 +9,9 @@
     type EstadoCuentaCobros,
   } from '../lib/cobrosRecibidos'
   import type { AccionesCobro } from '../lib/cobrosFacturacion'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import FilaBotones from './base/FilaBotones.svelte'
   import ErrorCarga from './caja/ErrorCarga.svelte'
   import FilaCobroRecibido from './cobros/FilaCobroRecibido.svelte'
 
@@ -49,9 +51,11 @@
     onNoEsVenta?: (id: number) => void
     onActualizar?: () => void
     onDespuesDeAccion?: () => void
-    /** Dentro de la ventana de la caja (lienzo 00f4): sin tarjeta ni título propios; botones de 44 px a la derecha. */
+    /** Dentro del panel de la caja (lienzo C-Cobros-recibidos): sin marco ni título propios. */
     enVentana?: boolean
   } = $props()
+
+  const NOTA = 'Es plata que entró sin una venta de la caja. No mostramos quién pagó.'
 
   const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -86,110 +90,93 @@
   )
   const ultima = $derived(ultimaConsultaVisible(cuentasMonitoreadas, cuentaFiltroId))
 
-  function evitarFoco(ev: Event): void {
-    ev.preventDefault()
-  }
+  const opciones = $derived([{ id: 'todas', nombre: 'Todas las cuentas' }, ...cuentasMonitoreadas.map((c) => ({ id: String(c.cuentaCobroId), nombre: c.cuentaNombre }))])
 </script>
 
 <section
-  class={enVentana ? '' : 'rounded-xl bg-white p-4 shadow'}
+  class="flex min-h-0 flex-col {enVentana ? 'flex-1' : 'overflow-hidden rounded-bloque border border-linea bg-superficie'}"
   data-testid="panel-cobros-recibidos"
   aria-label="Cobros recibidos"
 >
-  <div class="flex flex-wrap items-center gap-2 {enVentana ? 'justify-end' : 'justify-between border-b border-borde pb-2.5'}">
-    {#if !enVentana}<h2 class="text-base font-bold text-tinta">Cobros recibidos</h2>{/if}
-    <div class="flex items-center gap-2">
-      {#if onActualizar}
-        <button
-          type="button"
-          class={enVentana
-            ? 'min-h-[44px] rounded-[0.625em] border border-borde-fuerte bg-white px-[1.1em] font-bold text-tinta hover:bg-superficie-2 disabled:opacity-50'
-            : 'rounded-lg border border-borde-fuerte px-2.5 py-1 text-xs font-semibold text-tinta-suave hover:bg-superficie-2 disabled:opacity-50'}
-          tabindex="-1"
-          disabled={actualizando}
-          onmousedown={evitarFoco}
-          onclick={() => {
-            onActualizar()
-            onDespuesDeAccion?.()
-          }}
-        >
-          {actualizando ? 'Actualizando…' : 'Actualizar'}
-        </button>
-      {/if}
-      <a
-        href="#/cobros-recibidos"
-        class={enVentana
-          ? 'inline-flex min-h-[44px] items-center rounded-[0.625em] border border-borde-fuerte bg-white px-[1.1em] font-bold text-tinta hover:bg-superficie-2'
-          : 'rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:bg-marca-oscuro'}
-        tabindex="-1"
-        data-testid="ver-todos-cobros"
-      >
-        Ver todos
-      </a>
-    </div>
-  </div>
-
-  <div class="{enVentana ? 'mt-[1em]' : 'mt-2.5'}">
-    <FiltroCuentaCobros
-      cuentas={cuentasMonitoreadas}
-      valor={cuentaFiltroTexto}
-      sinFoco
+  <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2 {enVentana ? 'border-linea-renglon' : 'border-linea'}">
+    {#if !enVentana}<h2 class="m-0 w-full text-panel font-extrabold">Cobros recibidos</h2>{/if}
+    <FilaBotones
+      opciones={opciones}
+      elegido={cuentaFiltroTexto === '' ? 'todas' : cuentaFiltroTexto}
       onElegir={(v) => {
-        cuentaFiltroTexto = v
+        cuentaFiltroTexto = v === 'todas' ? '' : v
         onDespuesDeAccion?.()
       }}
+      etiqueta="Cuenta"
+      variante="pildoras"
+      testid="filtro-cuenta-cobros"
+      sinFoco
+      class="min-w-0 flex-wrap"
     />
+    <span class="flex-1"></span>
+    {#if onActualizar}
+      <Boton
+        variante="fantasma"
+        tamano="chico"
+        sinFoco
+        disabled={actualizando}
+        onclick={() => {
+          onActualizar()
+          onDespuesDeAccion?.()
+        }}>{actualizando ? 'Actualizando…' : 'Actualizar'}</Boton
+      >
+    {/if}
   </div>
 
-  {#if sinConexion}
-    <div
-      class="mt-2.5 rounded-lg border border-aviso-borde bg-aviso-fondo px-3 py-2 text-xs font-semibold text-aviso-texto"
-      role="status"
-      data-testid="aviso-cobros-offline"
-    >
-      Sin conexión{#if ultima} · Última consulta: {horaBA(ultima)}{:else} · Sin consultas previas{/if}
+  <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="flex flex-col gap-2 px-3 empty:hidden [&:has(*)]:py-2">
+      {#if sinConexion}
+        <Aviso tipo="sin-internet" titulo="Sin conexión{ultima ? ` · Última consulta: ${horaBA(ultima)}` : ' · Sin consultas previas'}" testid="aviso-cobros-offline" />
+      {/if}
+      {#if tokenRechazado}
+        <Aviso tipo="error" titulo="Mercado Pago rechazó la conexión de una cuenta." texto="Revisala en Configuración." rol="alert" />
+      {/if}
+      {#if error && !(visibles.length === 0 && !cargando && onActualizar)}
+        <Aviso tipo="error" titulo={error} rol="alert" />
+      {/if}
+      {#if errorAccion}
+        <Aviso tipo="error" titulo={errorAccion} rol="alert" testid="error-accion-cobro" />
+      {/if}
     </div>
-  {/if}
 
-  {#if tokenRechazado}
-    <div class="mt-2.5 rounded-lg border border-error-borde bg-error-fondo px-3 py-2 text-xs font-semibold text-error-texto" role="alert">
-      Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración.
-    </div>
-  {/if}
+    {#if cargando && visibles.length === 0}
+      <p class="m-0 py-5 text-center text-control text-tinta-suave">Cargando cobros…</p>
+    {:else if error && visibles.length === 0 && onActualizar}
+      <div class="p-3">
+        <ErrorCarga mensaje={error} testid="cobros-error-carga" onReintentar={() => onActualizar?.()} />
+      </div>
+    {:else if visibles.length === 0}
+      <p class="m-0 px-3 py-5 text-center text-control text-tinta-suave" data-testid="cobros-vacio">
+        {cuentaFiltroId !== null && cobrosDeMonitoreadas.length > 0 ? 'No hay cobros de esa cuenta.' : 'Todavía no hay cobros recibidos.'}
+      </p>
+    {:else}
+      <ul class="m-0 list-none p-0">
+        {#each visibles as c (c.id)}
+          <FilaCobroRecibido
+            variante="caja"
+            cobro={c}
+            acciones={accionesDe?.(c)}
+            resaltado={resaltados.includes(c.id)}
+            pedida={pedidas.includes(c.id)}
+            {ocupado}
+            {onFacturar}
+            {onNoEsVenta}
+          />
+        {/each}
+      </ul>
+    {/if}
+    {#if enVentana}
+      <p class="m-0 border-t border-linea-renglon px-3 py-2.5 text-detalle text-tinta-suave">{NOTA}</p>
+    {/if}
+  </div>
 
-  {#if error && !(visibles.length === 0 && !cargando && onActualizar)}
-    <p class="mt-2.5 rounded-lg bg-error-fondo px-3 py-2 text-xs font-medium text-error-texto" role="alert">{error}</p>
-  {/if}
-
-  {#if errorAccion}
-    <p class="mt-2.5 rounded-lg bg-error-fondo px-3 py-2 text-sm font-medium text-error-texto" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
-  {/if}
-
-  {#if cargando && visibles.length === 0}
-    <p class="py-5 text-center text-sm text-tinta-2">Cargando cobros…</p>
-  {:else if error && visibles.length === 0 && onActualizar}
-    <div class="mt-3">
-      <ErrorCarga mensaje={error} testid="cobros-error-carga" onReintentar={() => onActualizar?.()} />
-    </div>
-  {:else if visibles.length === 0}
-    <p class="mt-3 rounded-lg bg-suave px-3 py-4 text-center text-sm text-tinta-2" data-testid="cobros-vacio">
-      {cuentaFiltroId !== null && cobrosDeMonitoreadas.length > 0 ? 'No hay cobros de esa cuenta.' : 'Todavía no hay cobros recibidos.'}
-    </p>
-  {:else}
-    <ul class="mt-[0.75em] space-y-[0.5em]">
-      {#each visibles as c (c.id)}
-        <FilaCobroRecibido
-          variante="caja"
-          cobro={c}
-          acciones={accionesDe?.(c)}
-          resaltado={resaltados.includes(c.id)}
-          pedida={pedidas.includes(c.id)}
-          {ocupado}
-          {onFacturar}
-          {onNoEsVenta}
-          grande={enVentana}
-        />
-      {/each}
-    </ul>
-  {/if}
+  <div class="flex flex-col gap-1.5 border-t border-linea px-3 {enVentana ? 'py-2.5' : 'py-2'}">
+    {#if !enVentana}<p class="m-0 text-detalle text-tinta-suave">{NOTA}</p>{/if}
+    <a href="#/cobros-recibidos" tabindex="-1" class="w-fit text-control font-semibold text-azul underline" data-testid="ver-todos-cobros">Ver todos los cobros</a>
+  </div>
 </section>

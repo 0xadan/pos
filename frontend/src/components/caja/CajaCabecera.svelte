@@ -1,24 +1,32 @@
 <script lang="ts">
-  // Cabecera de la caja (T-DIS-02, tanda 1; T-DIS-07 tanda 3: `marca`): título y modo, resumen del turno, avisos de red y
-  // facturación, botón «Teclas» y el menú «Caja y cierres» y el botón «Gestión» (entra directo a la última pantalla). Ningún control toma el
-  // foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
-  import type { ComponentProps } from 'svelte'
+  // Encabezado de la caja (C-Venta): título, modo del teclado siempre a la vista, lo que traba una venta (sin
+  // internet, sin conexión, sin facturar, caja cerrada), usuario, «Notas», «Teclas» y «Caja y turno». Ningún
+  // control toma el foco (RN-15): el lector sigue escribiendo en Código. Solo presentación.
+  import { onMount, type ComponentProps } from 'svelte'
+  import { internet, observarInternet } from '../../lib/enLinea.svelte'
   import type { Operador } from '../../lib/operador'
   import type { Turno } from '../../lib/turno'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
   import IndicadorConexion from '../IndicadorConexion.svelte'
+  import IndicadorFacturacion from '../IndicadorFacturacion.svelte'
   import IndicadorModo from '../IndicadorModo.svelte'
   import BotonNotas from './BotonNotas.svelte'
   import CajaResumenTurno from './CajaResumenTurno.svelte'
   import IndicadorOperador from './IndicadorOperador.svelte'
   import MenuCaja, { type GrupoMenuCaja } from './MenuCaja.svelte'
 
+  onMount(() => observarInternet())
+
   let {
     nombre,
     modo,
+    ventanaConCampo = false,
+    enPausa = false,
     turno,
+    sinTurno = false,
     conexion,
-    teclasFijas,
-    teclasVisibles,
+    teclaAyuda = 'H',
     gruposCaja,
     operador = null,
     teclaOperador = 'U',
@@ -26,98 +34,74 @@
     onAbrirNotas,
     onCambiarOperador,
     onSalirOperador,
-    onAlternarTeclas,
-    onIrAGestion,
+    onAbrirAyuda,
     onMenuCerrado,
   }: {
     nombre: string
     modo: ComponentProps<typeof IndicadorModo>['modo']
+    /** La ventana abierta tiene campo de código: el lector escribe ahí (RN-15). */
+    ventanaConCampo?: boolean
+    /** Un menú abierto: la lectura se ignora. */
+    enPausa?: boolean
     /** Turno abierto, o null (sin turno, cargando o con error): no hay resumen. */
     turno: Turno | null
+    sinTurno?: boolean
     conexion: ComponentProps<typeof IndicadorConexion>['estado']
-    /** Teclas fijadas con el botón (aria-pressed). */
-    teclasFijas: boolean
-    /** Teclas a la vista (fijas o con Alt): el botón se pinta amarillo, como el lienzo. */
-    teclasVisibles: boolean
+    teclaAyuda?: string
     gruposCaja: GrupoMenuCaja[]
     /** Quién opera (RF-32); null mientras no cargó: no se dibuja el indicador. */
     operador?: Operador | null
     teclaOperador?: string
-    /** Notas del turno que van en el botón azul (T-PC4-08); 0 = sin botón (la nota está en la banda o no hay). */
+    /** Notas pendientes del turno (T-PC4-08). */
     notas?: number
     onAbrirNotas?: () => void
     onCambiarOperador: () => void
     onSalirOperador: () => void
-    onAlternarTeclas: () => void
-    /** Entra directo a la última pantalla de Gestión visitada (T-DIS-15). */
-    onIrAGestion: () => void
+    onAbrirAyuda: () => void
     /** Se cerró un menú por Esc o por tocar afuera: devolver el foco a Código. */
     onMenuCerrado: () => void
   } = $props()
 
-  let menu = $state<'caja' | null>(null)
+  let menu = $state(false)
 
   function alternar(): void {
-    menu = menu === 'caja' ? null : 'caja'
-    if (menu === null) onMenuCerrado()
+    menu = !menu
+    if (!menu) onMenuCerrado()
   }
   function cerrar(devolverFoco: boolean): void {
-    menu = null
+    menu = false
     if (devolverFoco) onMenuCerrado()
   }
-  const sinFoco = (ev: Event): void => ev.preventDefault()
 </script>
 
-<!-- Cabecera `marca` de 3,75 em (lienzo Almacén). -->
-<header class="relative flex h-[3.75em] shrink-0 items-center gap-[0.75em] bg-marca px-[1em] text-white">
-  <div class="flex min-w-0 items-center gap-[0.6em]">
-    <h1 class="text-[1.25em] font-bold tracking-[-0.01em]">Caja</h1>
-    <IndicadorModo {modo} />
-    {#if operador}
+<header class="relative flex h-13 shrink-0 items-center gap-3 border-b border-linea bg-superficie px-4">
+  <h1 class="m-0 text-pantalla font-extrabold">Caja</h1>
+  <!-- Con la caja cerrada no hay nada que leer: queda para lectores de pantalla. -->
+  <span class={sinTurno ? 'sr-only' : 'contents'}><IndicadorModo {modo} {ventanaConCampo} {enPausa} /></span>
+  {#if sinTurno}
+    <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold whitespace-nowrap text-apagado"><Icono nombre="candado" tamano={14} />Caja cerrada</span>
+  {/if}
+  {#if !internet.enLinea}
+    <span role="status" class="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-apagado-fondo px-2.5 text-detalle font-bold text-apagado" data-testid="aviso-sin-internet">
+      <Icono nombre="sin-internet" tamano={15} /><span class="truncate" title="Sin internet: QR, tarjeta y facturas esperan">Sin internet: QR, tarjeta y facturas esperan</span>
+    </span>
+  {/if}
+  {#if conexion !== 'conectado'}<IndicadorConexion estado={conexion} />{/if}
+  <IndicadorFacturacion />
+  <!-- Para lectores de pantalla (T-DIS-05, decisión 1). -->
+  {#if nombre}<span class="sr-only">{nombre}</span>{/if}
+  {#if turno}<CajaResumenTurno {turno} />{/if}
+
+  <div class="min-w-0 flex-1"></div>
+  <div class="flex shrink-0 items-center gap-3">
+    <!-- El Cajero cambia de usuario desde «Caja y turno» (C-Venta: el nombre queda al pie del menú); acá solo para lectores. -->
+    {#if operador?.rol === 'CAJERO'}
+      <span class="sr-only" data-testid="indicador-operador">{operador.nombre} · Cajero</span>
+    {:else if operador}
       <IndicadorOperador {operador} tecla={teclaOperador} onCambiar={onCambiarOperador} onSalir={onSalirOperador} />
     {/if}
-    <!-- El lienzo no los dibuja: quedan para lectores de pantalla (T-DIS-05, decisión 1). -->
-    {#if nombre}<span class="sr-only">{nombre}</span>{/if}
-    {#if turno}<CajaResumenTurno {turno} />{/if}
-  </div>
-  <div class="flex-1"></div>
-  <div class="flex items-center gap-[0.4em]">
-    <IndicadorConexion estado={conexion} />
-    {#if notas > 0}<BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />{/if}
-    <button
-      type="button"
-      tabindex="-1"
-      data-testid="boton-teclas"
-      aria-pressed={teclasFijas}
-      aria-label="Ver teclas"
-      title="Ver teclas (mantené Alt)"
-      class="flex size-[2.75em] min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border {teclasVisibles
-        ? 'border-borde bg-tecla-fondo text-tinta'
-        : 'border-marca-borde bg-transparent text-white hover:bg-white/10'}"
-      onmousedown={sinFoco}
-      onclick={onAlternarTeclas}
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg>
-    </button>
-    <MenuCaja
-      etiqueta="Caja y cierres"
-      icono="lineas"
-      testid="menu-caja-y-cierres"
-      grupos={gruposCaja}
-      abierto={menu === 'caja'}
-      onAlternar={alternar}
-      onCerrar={cerrar}
-    />
-    <button
-      type="button"
-      tabindex="-1"
-      data-testid="boton-gestion"
-      class="flex h-[3.15em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-marca-borde bg-transparent px-[0.9em] text-[0.875em] font-semibold text-white hover:bg-white/10"
-      onmousedown={sinFoco}
-      onclick={onIrAGestion}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
-      Gestión
-    </button>
+    <BotonNotas cantidad={notas} onAbrir={() => onAbrirNotas?.()} />
+    <Boton variante="fantasma" tamano="chico" class="h-8!" sinFoco icono="teclado" atajo={teclaAyuda} data-testid="boton-teclas" onclick={onAbrirAyuda}>Teclas</Boton>
+    <MenuCaja etiqueta="Caja y turno" testid="menu-caja-y-cierres" grupos={gruposCaja} abierto={menu} onAlternar={alternar} onCerrar={cerrar} />
   </div>
 </header>

@@ -36,16 +36,15 @@ export const ORIGEN_WS = `ws://127.0.0.1:${PUERTO_E2E}`
 
 export const TXT_SIN_CONEXION = 'Sin conexión con el sistema'
 // T-DIS-05 tanda 3: textos del lienzo de la caja (aviso de código inexistente, estado vacío, búsqueda).
-/** «No existe el código N.» (el aviso agrega «No se agregó nada al ticket.»). */
-export const TXT_CODIGO_INEXISTENTE = (codigo: string): string => `No existe el código ${codigo}.`
-/** Cualquier «No existe el código N.» (para las specs que no conocen el código). */
-export const RE_CODIGO_INEXISTENTE = /No existe el código \d+\./
-export const TXT_NADA_AGREGADO = 'No se agregó nada al ticket.'
+/** «No encontramos el código N.» (C-Errores). */
+export const TXT_CODIGO_INEXISTENTE = (codigo: string): string => `No encontramos el código ${codigo}.`
+/** Cualquier «No encontramos el código N.» (para las specs que no conocen el código). */
+export const RE_CODIGO_INEXISTENTE = /No encontramos el código \d+\./
 export const BOTON_CREAR_PRODUCTO = 'Crear producto'
 export const BOTON_CERRAR_AVISO = 'Cerrar aviso'
 export const BOTON_BUSCAR = 'Buscar'
 export const BOTON_REIMPRIMIR = 'Reimprimir'
-export const TXT_ESCANEA_EMPEZAR = 'Escaneá un producto para empezar otra venta'
+export const TXT_ESCANEA_EMPEZAR = 'Escaneá un producto para empezar la próxima venta'
 export const TXT_PLACEHOLDER_CODIGO = 'Escaneá o escribí un código'
 
 /**
@@ -199,19 +198,21 @@ export async function asegurarTurnoAbierto(page: Page): Promise<void> {
 
 /** Abre el menú «Más» de la barra del ticket y elige una opción por su id (T-DIS-02): 'sena', 'envase', 'devolver-sena-envase', 'recargo', 'descuento', 'cancelar-ticket'. */
 export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sena-envase' | 'recargo' | 'descuento' | 'cancelar-ticket'): Promise<void> {
+  // «Descuento o recargo» es un botón de la barra; «Seña o envase» y «Cancelar» van en «Más».
+  if (id === 'recargo' || id === 'descuento') {
+    await page.getByTestId('boton-ajuste').click()
+    await page.getByRole('dialog').getByRole('tab', { name: id === 'recargo' ? 'Recargo' : 'Descuento' }).click()
+    return
+  }
   await page.getByTestId('boton-mas').click()
-  // Lienzo 00f4: «Descuento o recargo» y «Seña o envase» son una entrada cada una; la solapa o el radio se elige adentro.
-  const entrada = id === 'recargo' || id === 'descuento' ? 'ajuste' : id === 'cancelar-ticket' ? id : 'sena-envase'
-  await page.getByTestId('menu-mas').getByTestId(`menu-item-${entrada}`).click()
-  if (id === 'descuento') await page.getByRole('dialog').getByRole('tab', { name: 'Descuento' }).click()
+  await page.getByTestId('menu-mas').getByTestId(`menu-item-${id === 'cancelar-ticket' ? id : 'sena-envase'}`).click()
   if (id === 'envase') await page.getByRole('dialog').getByRole('radio', { name: 'Envase' }).click()
-  if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'Devolver' }).click()
+  if (id === 'devolver-sena-envase') await page.getByRole('dialog').getByRole('tab', { name: 'La devolvés' }).click()
 }
 
-/** Alterna la marca de factura con «Más › Factura en efectivo» (lienzo 64be: el botón «Factura» salió de la barra; la tecla C sigue). */
+/** Alterna la marca de factura con el botón «Pedir factura» / «Con factura» del total (la tecla C sigue). */
 export async function alternarFacturaConMenu(page: Page): Promise<void> {
-  await page.getByTestId('boton-mas').click()
-  await page.getByTestId('menu-mas').getByTestId('menu-item-factura-efectivo').click()
+  await page.getByTestId('boton-factura').click()
 }
 
 /** La fila del último ítem agregado (fondo amarillo, `data-ultimo`). T-DIS-02. */
@@ -566,6 +567,8 @@ export async function elegirCuentaCC(modal: Locator, id: number | string): Promi
 /** ✕ del marco común (el cobro conserva «Cerrar» y su testid `marco-cobro-cerrar`). */
 export const NOMBRE_CERRAR_MODAL = 'Volver a la caja'
 export const TESTID_CERRAR_MODAL = 'marco-modal-cerrar'
+/** Ventanas de la caja del diseño desde cero (base/Ventana): la ✕ se llama «Cerrar». */
+export const TESTID_CERRAR_VENTANA = 'ventana-cerrar'
 
 // Ventanita del PIN del Dueño (decisión 3; lienzo PIN): G, descuento, devolución y devolución de seña/envase.
 export const TITULO_VENTANA_PIN = 'PIN del Dueño'
@@ -613,11 +616,10 @@ export const TITULO_PESABLE = (nombre: string): string => nombre
 export const PESTANAS_PESABLE = ['Por peso', 'Por importe'] as const
 export const LABEL_GRAMOS = 'Gramos'
 export const ATAJOS_PESO = ['100 g', '250 g', '500 g', '1 kg'] as const
-/** Genérico: «Fiambres · importe libre», con «· ×N» si hay multiplicador. */
-export const TITULO_GENERICO = (nombre: string, multiplicador = 1): string =>
-  multiplicador > 1 ? `${nombre} · importe libre · ×${multiplicador}` : `${nombre} · importe libre`
+/** Genérico: «Fiambres Importe libre»; el multiplicador va en el campo «Cantidad». */
+export const TITULO_GENERICO = (nombre: string): string => `${nombre} Importe libre`
 export const ATAJOS_IMPORTE = ['$500', '$1.000', '$2.000'] as const
-export const BOTON_AGREGAR = 'Agregar'
+export const BOTON_AGREGAR = 'Agregar al ticket'
 export const TITULO_PRODUCTO_NUEVO = 'Producto nuevo'
 export const BOTON_CREAR_Y_AGREGAR = 'Crear y agregar al ticket'
 export const LABEL_NOMBRE = 'Nombre'
@@ -625,27 +627,27 @@ export const LABEL_PRECIO = 'Precio'
 export const ETIQUETA_RUBRO = 'Rubro'
 export const TITULO_CLIENTE = 'Cliente de la venta'
 export const PLACEHOLDER_BUSCAR_CLIENTE = 'Buscá por nombre o teléfono'
-export const BOTON_NUEVO_CLIENTE = '+ Nuevo cliente'
+export const BOTON_NUEVO_CLIENTE = 'Crear y asignar'
 export const BOTON_VENDER_SIN_CLIENTE = 'Vender sin cliente'
 /** «Asignar a María Gómez». */
 export const NOMBRE_ASIGNAR_A = /^Asignar a /
 export const TITULO_ESPERA = 'Tickets en espera'
 export const BOTON_RETOMAR = 'Retomar'
-export const BOTON_GUARDAR_EN_ESPERA = 'Guardar el actual en espera'
-export const TITULO_CANCELAR_TICKET = '¿Cancelar el ticket?'
-export const BOTON_CANCELAR_TICKET = 'Cancelar ticket'
+export const BOTON_GUARDAR_EN_ESPERA = 'Guardar el ticket actual en espera'
+export const TITULO_CANCELAR_TICKET = 'Cancelar el ticket'
+export const BOTON_CANCELAR_TICKET = 'Cancelar el ticket'
 export const ETIQUETA_POR_QUE = '¿Por qué?'
 export const MOTIVOS_CANCELAR = ['El cliente no lo lleva', 'Error de carga', 'Otro'] as const
 
 // Carril B — dinero y PIN.
-export const TITULO_AJUSTE = 'Ajuste del ticket'
-export const PESTANAS_AJUSTE = ['Recargo', 'Descuento'] as const
-export const MODOS_AJUSTE = ['Porcentaje', 'Importe'] as const
+export const TITULO_AJUSTE = 'Descuento o recargo'
+export const PESTANAS_AJUSTE = ['Descuento', 'Recargo'] as const
+export const MODOS_AJUSTE = ['%', '$'] as const
 /** Ajuste por ítem (desvío declarado: solo con una línea elegida). */
-export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea'] as const
+export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo'] as const
 export const LABEL_CUANTO = 'Cuánto'
-export const BOTON_APLICAR_DESCUENTO = /^Aplicar descuento( · PIN)?$/
-export const BOTON_APLICAR_RECARGO = 'Aplicar recargo'
+export const BOTON_APLICAR_DESCUENTO = 'Aplicar el descuento'
+export const BOTON_APLICAR_RECARGO = 'Aplicar el recargo'
 export const TITULO_MOVIMIENTO = 'Movimiento de caja'
 export const PESTANAS_MOVIMIENTO = ['Retiro', 'Ingreso'] as const
 export const LABEL_IMPORTE = 'Importe'
@@ -667,12 +669,12 @@ export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
 /** «Abrir turno» (botón del modal de fondo fijo; lienzo 00f4). */
 export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno$/
 export const TITULO_SENA_ENVASE = 'Seña o envase'
-export const PESTANAS_SENA_ENVASE = ['Agregar', 'Devolver'] as const
+export const PESTANAS_SENA_ENVASE = ['Recibís la plata', 'La devolvés'] as const
 export const TIPOS_SENA_ENVASE = ['Seña', 'Envase'] as const
 export const LABEL_CANTIDAD = 'Cantidad'
-export const LABEL_DESCRIPCION_OPCIONAL = 'Descripción (opcional)'
-/** «Agregar seña de $2.000» / «Agregar envase de $500». */
-export const NOMBRE_AGREGAR_SENA_ENVASE = /^Agregar (seña|envase) de \$/
+export const LABEL_DESCRIPCION_OPCIONAL = 'Qué es (opcional)'
+/** El botón principal de «Recibís la plata». */
+export const NOMBRE_AGREGAR_SENA_ENVASE = 'Agregar al ticket'
 /** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
 export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
 /** Nota de los modales que abren el cajón. */
@@ -709,13 +711,12 @@ export async function elegirOtroRango(modal: Locator, id: string, desde: string,
 }
 
 // Carril D — consultas y ayuda.
-export const TITULO_VENTAS = 'Consultar ventas'
+export const TITULO_VENTAS = 'Ventas'
 export const PLACEHOLDER_BUSCAR_VENTA = 'Número o importe'
-export const BOTON_REIMPRIMIR_TICKET_FACTURA = 'Reimprimir ticket y factura'
-export const BOTON_DEVOLVER_PRODUCTOS = 'Devolver productos'
-export const BOTON_ANULAR_VENTA = 'Anular venta'
-/** «Devolver de la venta 0086» (número con 4 dígitos). */
-export const TITULO_DEVOLUCION = (numero: number): string => `Devolver de la venta ${String(numero).padStart(4, '0')}`
+export const BOTON_REIMPRIMIR_TICKET_FACTURA = 'Reimprimir el ticket'
+export const BOTON_DESHACER_VENTA = 'Deshacer esta venta…'
+/** «Devolver productos de la venta 86». */
+export const TITULO_DEVOLUCION = (numero: number): string => `Devolver productos de la venta ${numero}`
 export const MOTIVOS_DEVOLUCION = ['Vencido o en mal estado', 'Se equivocó', 'Otro'] as const
 export const TITULO_CONSULTOR = 'Consultar precio'
 export const LABEL_CODIGO_O_NOMBRE = 'Código o nombre'
@@ -723,7 +724,7 @@ export const TITULO_ETIQUETAS = 'Etiquetas'
 export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 /** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
-export const TITULO_AYUDA = 'Teclas de la caja'
+export const TITULO_AYUDA = 'Teclas'
 export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const
 
 // --- T-DIS-06 (pantallas de gestión como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---

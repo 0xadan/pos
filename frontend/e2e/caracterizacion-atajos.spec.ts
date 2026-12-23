@@ -35,6 +35,8 @@ interface Entrada {
   modo: 'ESCANEO' | 'BÚSQUEDA' | 'MODAL'
 }
 
+const TEXTO_MODO = { ESCANEO: 'Modo Escaneo', 'BÚSQUEDA': 'Modo Búsqueda', MODAL: /Lector en pausa|Ventana abierta/ } as const
+
 // T-DIS-18: Alt+E ya no abre un modal sino la pantalla #/etiquetas; esa fila la cubre e2e/etiquetas-y-carteles.spec.ts.
 const TABLA = Object.values(leerTabla<Record<string, Entrada>>('despachoCaja.json')).filter((e) => e.accion !== 'etiquetas')
 
@@ -148,7 +150,7 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
     default:
       throw new Error(`observable desconocido: ${e.observable}`)
   }
-  await expect(indicador(page)).toHaveText(e.modo)
+  await expect(indicador(page)).toHaveText(TEXTO_MODO[e.modo])
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -196,7 +198,7 @@ async function correr(page: Page, e: Entrada): Promise<void> {
   if (e.modo !== 'ESCANEO') {
     await tecla(page, 'Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(indicador(page)).toHaveText('ESCANEO')
+    await expect(indicador(page)).toHaveText('Modo Escaneo')
   }
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 

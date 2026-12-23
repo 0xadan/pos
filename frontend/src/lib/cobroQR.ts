@@ -432,7 +432,8 @@ export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string 
 }
 
 export function textoVentaCobrada(numeroTicket: number | null): string {
-  return numeroTicket === null ? 'Venta cobrada' : `Venta #${numeroTicket} cobrada`
+  // Como en las láminas: «Venta 1.284 cobrada», sin «#».
+  return numeroTicket === null ? 'Venta cobrada' : `Venta ${String(numeroTicket).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} cobrada`
 }
 
 /** Un tramo aprobado que deja resto: se vuelve al modal de cobro por el restante (RF-06). */

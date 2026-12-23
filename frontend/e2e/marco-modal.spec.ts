@@ -49,7 +49,7 @@ test('ventanita de PIN 1366: un solo campo enmascarado, textos, Aceptar y ✕', 
   const v = ventanaPin(page)
   const caja = (await v.boundingBox())!
   expect(Math.abs(caja.width - 460)).toBeLessThanOrEqual(2)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
   await expect(v.getByTestId('ventana-pin-linea')).toHaveText(LINEA_PIN_CAJON)
   await expect(v.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
@@ -66,7 +66,7 @@ test('ventanita de PIN 1366: un solo campo enmascarado, textos, Aceptar y ✕', 
   // Esc cierra solo la ventanita y el foco vuelve a Código.
   await page.keyboard.press('Escape')
   await expect(v).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('campo-codigo')
 })
 

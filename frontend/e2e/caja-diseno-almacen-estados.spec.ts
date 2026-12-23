@@ -1,9 +1,8 @@
-// T-DIS-07 tanda 3 (estilo Almacén, ADR 0076): pie de cobros, cabecera y estados de la caja.
-// Dibujos Main/CajaVacia (pie), CajaBusqueda, CajaError, CajaSinRed, CajaMas, CajaTeclas.
+// Estados de la caja con el diseño «desde cero» (C-Venta, C-Errores, C-Menus, C-Venta-con-Alt): pie de cobros,
+// cabecera y estados. Reemplaza las medidas del estilo Almacén (T-DIS-07 tanda 3, ADR 0076).
 // RF-80 RN-23 CP-51 RN-15 ADR-0028 @PC-2 HU-02 "Cobros recibidos sin venta" / "Cabecera y estados".
-// Contrato (02-plan.md, D8 y D11): el botón conserva `boton-cobros-recibidos` y `contador-cobros-recibidos`, dice
-// «Cobros recibidos», va en la fila «Avisos» arriba del campo Código (lienzo 00f4) y se ilumina durante
-// RESALTE_MS (15 s) al llegar un cobro; después vuelve a reposo con la píldora verde «N nuevos». Sin aviso flotante.
+// El botón conserva `boton-cobros-recibidos` y `contador-cobros-recibidos`, dice «Cobros recibidos», va al pie de la
+// columna de rápidos y se ilumina durante RESALTE_MS (15 s) al llegar un cobro. Sin aviso flotante.
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   EAN_COCA,
@@ -22,13 +21,17 @@ import {
 
 test.use({ actionTimeout: 15_000 })
 
-const MARCA = 'rgb(18, 63, 51)'
+const AZUL = 'rgb(19, 49, 92)'
+const AZUL_CLARO = 'rgb(227, 236, 248)'
 const BLANCO = 'rgb(255, 255, 255)'
-const FOCO = 'rgb(31, 79, 163)'
-const INFO_FONDO = 'rgb(228, 236, 250)'
-const INFO_TEXTO = 'rgb(23, 60, 125)'
-const BORDE = 'rgb(220, 211, 193)'
-const ROJO = 'rgb(164, 35, 28)'
+const TINTA = 'rgb(20, 32, 46)'
+const LINEA = 'rgb(211, 218, 227)'
+const BORDE_CONTROL = 'rgb(135, 147, 163)'
+const ROJO = 'rgb(179, 38, 30)'
+const ERROR_FONDO = 'rgb(251, 237, 236)'
+const ERROR_BORDE = 'rgb(228, 181, 177)'
+const ERROR_CONTORNO = 'rgb(217, 161, 156)'
+const TRANSPARENTE = 'rgba(0, 0, 0, 0)'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 const css = (loc: ReturnType<Page['locator']>, prop: string) => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop)
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
@@ -43,8 +46,8 @@ async function prepararCaja(page: Page): Promise<void> {
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
-// D8, D11, RF-80, CP-51: iluminado al llegar un cobro (borde foco, fondo info, «N nuevos», suena), sin aviso flotante,
-// y a los 15 s reposo blanco con la píldora. Pie a ancho completo bajo el panel de productos, ≥ 44 px, sin foco.
+// D8, D11, RF-80, CP-51: iluminado al llegar un cobro (fondo azul claro, aro azul, «N nuevos», suena), sin aviso
+// flotante, y a los 15 s reposo blanco con la píldora. Pie de la columna de rápidos, ≥ 44 px, sin foco.
 test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo con «N nuevos»', async ({ page }) => {
   test.setTimeout(90_000)
   await contarTonosOk(page)
@@ -76,20 +79,19 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     await expect(boton).toContainText(TXT_BOTON_COBROS)
     await expect(boton).not.toContainText('sin venta')
 
-    // Posición: en la fila «Avisos», arriba del campo Código y a la izquierda del ticket.
+    // Posición: al pie de la columna de rápidos, a la derecha del ticket.
     const b = (await boton.boundingBox())!
-    const campo = (await page.getByTestId('campo-codigo-caja').boundingBox())!
+    const panel = (await page.getByTestId('panel-lateral').boundingBox())!
     const ticket = (await page.getByTestId('ticket-lista').boundingBox())!
-    expect(b.y + b.height).toBeLessThanOrEqual(campo.y)
-    expect(b.x + b.width).toBeLessThanOrEqual(ticket.x)
-    await expect(page.getByTestId('fila-avisos')).toContainText('Avisos')
+    expect(b.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
+    expect(b.x).toBeGreaterThanOrEqual(ticket.x + ticket.width)
     expect(b.height).toBeGreaterThanOrEqual(44)
     // RN-15: sin foco propio.
     await expect(boton).toHaveAttribute('tabindex', '-1')
 
-    // Reposo sin pendientes: blanco con borde claro y sin píldora.
+    // Reposo sin pendientes: blanco con la línea de arriba y sin píldora.
     expect(await css(boton, 'background-color')).toBe(BLANCO)
-    expect(await css(boton, 'border-top-color')).toBe(BORDE)
+    expect(await css(boton, 'border-top-color')).toBe(LINEA)
     await expect(page.getByTestId('contador-cobros-recibidos')).toHaveCount(0)
 
     // Llega un cobro por el WebSocket: se ilumina (D11) y suena (cuenta con sonido).
@@ -98,11 +100,10 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     expect((await page.request.post('/api/cobros-recibidos/actualizar', con({}))).status()).toBe(200)
     const pildora = page.getByTestId('contador-cobros-recibidos')
     await expect(pildora).toHaveText('3 nuevos')
-    expect(await css(boton, 'background-color')).toBe(INFO_FONDO)
-    expect(await css(boton, 'border-top-color')).toBe(FOCO)
-    expect(await css(boton, 'border-top-width')).toBe('2px')
-    expect(await css(boton, 'color')).toBe(INFO_TEXTO)
-    expect(await css(pildora, 'background-color')).toBe(FOCO)
+    expect(await css(boton, 'background-color')).toBe(AZUL_CLARO)
+    expect(await css(boton, 'box-shadow')).toContain(AZUL)
+    expect(await css(boton, 'color')).toBe(AZUL)
+    expect(await css(pildora, 'background-color')).toBe(AZUL)
     expect(await css(pildora, 'color')).toBe(BLANCO)
     await expect.poll(() => tonosOk(page)).toBeGreaterThan(sonidosAntes)
     // Sin aviso flotante arriba (ADR 0076.4): ni en la banda ni en un aviso posicionado.
@@ -114,10 +115,10 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     await expect(async () => {
       expect(await css(boton, 'background-color')).toBe(BLANCO)
     }).toPass({ timeout: 25_000 })
-    expect(await css(boton, 'border-top-color')).toBe(BORDE)
-    expect(await css(boton, 'border-top-width')).toBe('1px')
+    expect(await css(boton, 'box-shadow')).toBe('none')
+    expect(await css(boton, 'color')).toBe(TINTA)
     await expect(pildora).toHaveText('3 nuevos')
-    expect(await css(pildora, 'background-color')).toBe(MARCA)
+    expect(await css(pildora, 'background-color')).toBe(AZUL)
 
     // Abre la ventana «Cobros recibidos» (el nombre de la ventana no cambia, D8) y Esc devuelve el foco a Código.
     await boton.click()
@@ -130,71 +131,64 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
   }
 })
 
-// Dibujos de la cabecera: 3,75 em en `marca`, texto blanco, chip de modo blanco con ícono, «Teclas» solo ícono
-// 2,75 em con borde blanco al 32 %, menús transparentes con borde claro.
-test('cabecera: marca, chip de modo blanco, Teclas solo ícono y menús transparentes (≥ 44 px)', async ({ page }) => {
+// C-Venta: cabecera blanca de 52 px, chip de modo azul claro con ícono, «Teclas» sin borde y menús con borde.
+test('cabecera: blanca, chip de modo azul claro, «Teclas» y «Caja y turno» de 32 px', async ({ page }) => {
   await prepararCaja(page)
   const h = cabecera(page)
-  expect(await css(h, 'background-color')).toBe(MARCA)
-  expect(await css(h, 'color')).toBe(BLANCO)
-  expect(Math.round((await h.boundingBox())!.height)).toBe(60)
+  expect(await css(h, 'background-color')).toBe(BLANCO)
+  expect(await css(h, 'color')).toBe(TINTA)
+  expect(Math.round((await h.boundingBox())!.height)).toBe(52)
 
   const modo = page.getByTestId('indicador-modo')
-  await expect(modo).toHaveText('ESCANEO')
-  expect(await css(modo, 'background-color')).toBe(BLANCO)
-  expect(await css(modo, 'color')).toBe(MARCA)
+  await expect(modo).toHaveText('Modo Escaneo')
+  const chip = modo.locator('> *').first()
+  expect(await css(chip, 'background-color')).toBe(AZUL_CLARO)
+  expect(await css(chip, 'color')).toBe(AZUL)
   await expect(modo.locator('svg')).toHaveCount(1)
 
   const teclas = page.getByTestId('boton-teclas')
-  const t = (await teclas.boundingBox())!
-  expect(t.width).toBeGreaterThanOrEqual(44)
-  expect(Math.abs(t.width - t.height)).toBeLessThan(1)
-  expect((await teclas.innerText()).trim()).toBe('')
-  expect(await css(teclas, 'border-top-color')).toBe('rgba(255, 255, 255, 0.32)')
-  expect(await css(teclas, 'color')).toBe(BLANCO)
+  expect(Math.round((await teclas.boundingBox())!.height)).toBe(32)
+  await expect(teclas).toContainText('Teclas')
+  expect(await css(teclas, 'border-top-color')).toBe(TRANSPARENTE)
+  expect(await css(teclas, 'color')).toBe(AZUL)
 
-  const menu = page.getByRole('button', { name: 'Caja y cierres' })
-  expect((await menu.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  expect(await css(menu, 'background-color')).toBe('rgba(0, 0, 0, 0)')
-  expect(await css(menu, 'border-top-color')).toBe('rgba(255, 255, 255, 0.32)')
-  expect(await css(menu, 'color')).toBe(BLANCO)
+  const menu = page.getByRole('button', { name: 'Caja y turno' })
+  expect(Math.round((await menu.boundingBox())!.height)).toBe(32)
+  expect(await css(menu, 'background-color')).toBe(BLANCO)
+  expect(await css(menu, 'border-top-color')).toBe(BORDE_CONTROL)
+  expect(await css(menu, 'color')).toBe(TINTA)
 
-  // Búsqueda: el chip pasa a ámbar lleno, el campo a crema con borde ámbar de 2,5 px y halo.
+  // Búsqueda: el chip cambia el texto y el campo de búsqueda queda sobre el de código con borde azul de 2 px.
   await page.getByTestId('boton-buscar-nombre').click()
-  await expect(modo).toHaveText('BÚSQUEDA')
-  expect(await css(modo, 'background-color')).toBe('rgb(178, 106, 0)')
-  expect(await css(modo, 'color')).toBe(BLANCO)
+  await expect(modo).toHaveText('Modo Búsqueda')
   const campo = page.getByTestId('campo-busqueda-caja')
-  expect(await css(campo, 'background-color')).toBe('rgb(255, 248, 236)')
-  // 2,5 px del lienzo: Chromium ajusta el borde calculado al píxel de pantalla (2 px a 1×).
+  expect(await css(campo, 'background-color')).toBe(BLANCO)
+  expect(await css(campo, 'border-top-color')).toBe(AZUL)
   expect(await css(campo, 'border-top-width')).toBe('2px')
-  expect(await css(campo, 'box-shadow')).toContain('rgb(245, 217, 168)')
   await page.keyboard.press('Escape')
-  await expect(modo).toHaveText('ESCANEO')
+  await expect(modo).toHaveText('Modo Escaneo')
 })
 
-// CajaError: banda rojo claro de 3,25 em más el borde (54 px, como el dibujo) con borde y texto rojos; sus botones ≥ 44 px; el campo Código con halo rojo.
-test('error de código: banda del lienzo (fondo, borde, alto y botones ≥ 44 px)', async ({ page }) => {
+// C-Errores: aviso rojo al pie del ticket con su botón de 30 px; el campo Código con borde rojo.
+test('error de código: aviso del lienzo (fondo, borde, alto y botón)', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, '7790000000001')
   const aviso = page.getByTestId('banda-avisos').getByTestId('aviso-codigo-inexistente')
   await expect(aviso).toBeVisible()
-  // Lienzo 00f4 (CajaCodigoInexistente): ámbar, no rojo.
-  expect(await css(aviso, 'background-color')).toBe('rgb(252, 239, 217)')
-  expect(await css(aviso, 'border-top-color')).toBe('rgb(232, 163, 61)')
-  expect(await css(aviso, 'color')).toBe('rgb(122, 66, 0)')
-  expect(Math.round((await aviso.boundingBox())!.height)).toBe(54)
-  for (const b of await aviso.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await css(aviso, 'background-color')).toBe(ERROR_FONDO)
+  expect(await css(aviso, 'border-top-color')).toBe(ERROR_BORDE)
+  expect(await css(aviso, 'color')).toBe(TINTA)
+  expect(Math.round((await aviso.boundingBox())!.height)).toBe(48)
+  expect(Math.round((await aviso.getByRole('button', { name: 'Crear producto' }).boundingBox())!.height)).toBe(30)
   const campo = page.getByTestId('campo-codigo-caja')
   await expect(campo).toHaveAttribute('data-error', 'true')
-  expect(await css(campo, 'border-top-color')).toBe('rgb(232, 163, 61)')
-  expect(await css(campo, 'box-shadow')).toContain('rgb(245, 217, 168)')
+  expect(await css(campo, 'border-top-color')).toBe(ERROR_CONTORNO)
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
-// CajaSinRed: «Sin conexión» en rojo lleno (≥ 44 px) sobre la cabecera; la caja sigue con el ticket.
-test('sin conexión: cartel rojo lleno en la cabecera, ≥ 44 px, y el ticket sigue', async ({ page }) => {
+// Sin conexión con el sistema: pastilla roja clara de 28 px en la cabecera; la caja sigue con el ticket.
+test('sin conexión: pastilla roja en la cabecera y el ticket sigue', async ({ page }) => {
   let cortado = false
   const abiertas: WebSocketRoute[] = []
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -211,9 +205,9 @@ test('sin conexión: cartel rojo lleno en la cabecera, ≥ 44 px, y el ticket si
   for (const ws of abiertas.splice(0)) await ws.close({ code: 1011, reason: 'corte de prueba' })
   const estado = page.getByTestId('indicador-conexion')
   await expect(estado).toContainText(TXT_SIN_CONEXION)
-  expect(await css(estado, 'background-color')).toBe(ROJO)
-  expect(await css(estado, 'color')).toBe(BLANCO)
-  expect((await estado.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await css(estado, 'background-color')).toBe(ERROR_FONDO)
+  expect(await css(estado, 'color')).toBe(ROJO)
+  expect(Math.round((await estado.boundingBox())!.height)).toBe(28)
   const e = (await estado.boundingBox())!
   const h = (await cabecera(page).boundingBox())!
   expect(e.y).toBeGreaterThanOrEqual(h.y)
@@ -224,35 +218,36 @@ test('sin conexión: cartel rojo lleno en la cabecera, ≥ 44 px, y el ticket si
   await limpiarTicketSiExiste(page)
 })
 
-// CajaMas: menú blanco de radio 14 con filas ≥ 56 px (ADR 0028), «pide PIN» y Cancelar ticket en rojo.
-test('menú Más: tarjeta del lienzo con filas ≥ 56 px y teclas a la derecha', async ({ page }) => {
+// C-Menus: menú blanco con borde, filas de 34 px y Cancelar el ticket en rojo.
+test('menú Más: tarjeta del lienzo con filas de 34 px y «Cancelar el ticket» en rojo', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await page.getByTestId('boton-mas').click()
   const mas = page.getByTestId('menu-mas')
   await expect(mas).toBeVisible()
   expect(await css(mas, 'background-color')).toBe(BLANCO)
-  expect(await css(mas, 'border-top-left-radius')).toBe('14px')
-  for (const f of await mas.getByRole('menuitem').all()) expect((await f.boundingBox())!.height).toBeGreaterThanOrEqual(56)
-  await expect(mas.getByTestId('menu-item-ajuste')).toContainText('Descuento o recargo') // lienzo 64be: sin texto chico «pide PIN»
-  await expect(mas.getByTestId('menu-item-ajuste')).not.toContainText('pide PIN')
+  expect(await css(mas, 'border-top-left-radius')).toBe('6px')
+  for (const f of await mas.getByRole('menuitem').all()) expect(Math.round((await f.boundingBox())!.height)).toBe(34)
   expect(await css(mas.getByTestId('menu-item-cancelar-ticket'), 'color')).toBe(ROJO)
   await page.keyboard.press('Escape')
   expect(await enCodigo(page)).toBe('campo-codigo')
   await limpiarTicketSiExiste(page)
 })
 
-// CajaTeclas: el panel va en `marca` con texto blanco y radio 14; el botón Teclas se pinta amarillo con Alt.
-test('panel Teclas: fondo marca, texto blanco, radio 14 y sin atrapar toques', async ({ page }) => {
+// C-Venta-con-Alt: la tarjeta de teclas va en el lugar de los avisos, blanca con borde; «Teclas» muestra su tecla.
+test('panel Teclas: tarjeta blanca con borde, sobre la barra, y «Teclas» con su tecla', async ({ page }) => {
   await prepararCaja(page)
   await page.keyboard.down('Alt')
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()
-  expect(await css(panel, 'background-color')).toBe(MARCA)
-  expect(await css(panel, 'color')).toBe(BLANCO)
-  expect(await css(panel, 'border-top-left-radius')).toBe('14px')
-  expect(await css(panel, 'pointer-events')).toBe('none')
-  expect(await css(page.getByTestId('boton-teclas'), 'background-color')).toBe('rgb(255, 226, 122)')
+  expect(await css(panel, 'background-color')).toBe(BLANCO)
+  expect(await css(panel, 'color')).toBe(TINTA)
+  expect(await css(panel, 'border-top-color')).toBe(TINTA)
+  expect(await css(panel, 'border-top-left-radius')).toBe('6px')
+  const p = (await panel.boundingBox())!
+  const barra = (await page.getByTestId('boton-mas').boundingBox())!
+  expect(p.y + p.height).toBeLessThanOrEqual(barra.y)
+  await expect(page.getByTestId('boton-teclas')).toContainText('H')
   await page.keyboard.up('Alt')
   await expect(panel).toHaveCount(0)
 })

@@ -1,15 +1,18 @@
 <script lang="ts">
-  // «¿Cancelar el ticket?» (F11; HU-17, RN-21). Desde T-DIS-04 (carril A) es el lienzo Cancelar: marco común de
-  // 640×460, «Se borran los N artículos ($X).», motivo en píldoras «El cliente no lo lleva / Error de carga /
-  // Otro» sin ninguna elegida al abrir (decisión 9), y con «Otro» un campo obligatorio para escribirlo (1–500
-  // caracteres, queda en LOG_AUDITORIA). Las píldoras también se eligen con 1, 2 y 3. Modo MODAL 'ignorar' (el
+  // «Cancelar el ticket» (F11; HU-17, RN-21), lienzo C-Cancelar: «Se borran los N artículos ($X).», motivo en
+  // círculos «El cliente no lo lleva / Error de carga / Otro» sin ninguno elegido al abrir (decisión 9), y con «Otro»
+  // un campo obligatorio para escribirlo (1–500 caracteres, queda en LOG_AUDITORIA). Los motivos también se eligen con 1, 2 y 3. Modo MODAL 'ignorar' (el
   // lector se ignora); el campo está blindado contra ráfagas con esDeRafaga.
-  import { onMount, tick } from 'svelte'
+  import { tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import { fraseCancelar, MOTIVOS_CANCELAR, motivoCancelacion, type MotivoCancelar } from '../lib/cancelarTicket'
+  import { MOTIVOS_CANCELAR, motivoCancelacion, type MotivoCancelar } from '../lib/cancelarTicket'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import Pildoras from './marco/Pildoras.svelte'
+  import { formatearPantalla } from '../lib/dinero'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import Circulos from './base/Circulos.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
     articulos = 0,
@@ -48,10 +51,6 @@
     return { motivo, errorLocal }
   }
 
-  onMount(() => {
-    dialogo?.focus()
-  })
-
   async function elegir(id: MotivoCancelar): Promise<void> {
     if (enviando) return
     elegido = id
@@ -60,8 +59,6 @@
     if (id === 'otro') {
       await tick()
       campoMotivo?.focus()
-    } else {
-      dialogo?.focus()
     }
   }
 
@@ -116,48 +113,52 @@
   }
 </script>
 
-<MarcoModal
-  titulo="¿Cancelar el ticket?"
+<Ventana
+  titulo="Cancelar el ticket"
   onCerrar={onCancelar}
   idTitulo="titulo-cancelar-ticket"
-  tamano="h-[28.75em] max-w-[40em]"
+  tamano="max-w-105"
   cerrarDeshabilitado={enviando}
   bind:dialogo
   testid="modal-cancelar-ticket"
   onkeydown={alTeclearModal}
 >
-  <p class="text-[1.25em] font-bold leading-[normal] tabular-nums">{fraseCancelar(articulos, totalCentavos)}</p>
-  <p class="etiqueta-campo mb-0" id="cancelar-por-que">¿Por qué?</p>
-  <Pildoras opciones={MOTIVOS_CANCELAR} {elegido} onElegir={(id) => void elegir(id)} etiqueta="¿Por qué?" testid="motivo-cancelar" deshabilitado={enviando} />
+  <!-- El foco arranca acá y no en un motivo: nada queda elegido al abrir (decisión 9). -->
+  <p class="sin-aro outline-none m-0 text-control tabular-nums" tabindex="-1" data-foco-inicial>
+    Se {articulos === 1 ? 'borra el' : 'borran los'} <b>{articulos === 1 ? 'artículo' : `${articulos} artículos`} ({formatearPantalla(totalCentavos)})</b>. No se
+    puede deshacer.
+  </p>
+  <Circulos
+    opciones={MOTIVOS_CANCELAR}
+    {elegido}
+    onElegir={(id) => void elegir(id)}
+    rotulo="¿Por qué?"
+    deshabilitado={enviando}
+    testid="motivo-cancelar"
+  />
   {#if elegido === 'otro'}
-    <div class="flex flex-col">
-      <label class="etiqueta-campo" for="campo-motivo-cancelar">Motivo</label>
-      <input
-        id="campo-motivo-cancelar"
-        bind:this={campoMotivo}
-        value={motivo}
-        oninput={alEditar}
-        class="campo-chico"
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Contá qué pasó"
-      />
-    </div>
+    <Campo
+      id="campo-motivo-cancelar"
+      rotulo="Motivo"
+      placeholder="Contá qué pasó"
+      value={motivo}
+      oninput={alEditar}
+      bind:elemento={campoMotivo}
+    />
   {/if}
   {#if errorVisible}
-    <p class="font-semibold text-error" role="alert">{errorVisible}</p>
+    <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{errorVisible}</p>
   {/if}
-  <div class="flex-1"></div>
-  <p class="nota-modal">Queda registrado con el motivo.</p>
+  <p class="m-0 text-detalle text-tinta-suave">
+    Elegí el motivo para poder cancelar: queda registrado. Si el ticket ya tiene un pago cargado, primero hay que quitarlo.
+  </p>
   {#snippet pie()}
-    <button
-      type="button"
-      class="boton-peligro"
-      tabindex="-1"
+    <Boton sinFoco disabled={enviando} onclick={onCancelar}>Seguir vendiendo</Boton>
+    <Boton
+      variante={elegido === null ? 'peligro' : 'peligro-lleno'}
+      sinFoco
       disabled={enviando || elegido === null}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{enviando ? 'Cancelando…' : 'Cancelar ticket'}</button
+      onclick={() => void confirmar()}>{enviando ? 'Cancelando…' : 'Cancelar el ticket'}</Boton
     >
   {/snippet}
-</MarcoModal>
+</Ventana>

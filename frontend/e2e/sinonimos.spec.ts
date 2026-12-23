@@ -75,7 +75,7 @@ async function buscar(page: Page, texto: string): Promise<string[]> {
   await expect(panel.getByTestId('resultado-busqueda').first().or(panel.getByText('No hay resultados'))).toBeVisible()
   const filas = await panel.getByTestId('resultado-busqueda').allTextContents()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   return filas
 }
 
@@ -157,7 +157,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const filas = await panel.getByTestId('resultado-busqueda').allTextContents()
     expect(filas[0]).toContain('Playadito')
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
     // La escritura exacta también lo deja primero.
     const exacta = await buscar(page, 'yerba playadito')
     expect(exacta[0]).toContain('Playadito')

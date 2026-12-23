@@ -134,6 +134,7 @@ type ItemVenta struct {
 	VentaID                int64
 	ProductoID             *int64
 	RubroID                *int64
+	RubroNombre            string // solo lectura: nombre del rubro para la insignia del ticket
 	OfertaID               *int64
 	ItemAjustadoID         *int64
 	Tipo                   TipoItem
@@ -396,6 +397,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
 		OfertaID:               p.OfertaID,
 		Tipo:                   ItemProducto,
 		Descripcion:            p.Nombre,
@@ -443,6 +445,7 @@ func (v *Venta) AgregarGenerico(p ProductoTicket, importe dinero.Centavos, multi
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
 		Tipo:                   ItemGenerico,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cant,
@@ -493,6 +496,7 @@ func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesima
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,
@@ -533,6 +537,7 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		RubroNombre:            p.RubroNombre,
 		Tipo:                   ItemPesable,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      gramos,

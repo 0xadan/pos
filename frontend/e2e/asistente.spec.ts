@@ -270,8 +270,8 @@ test('RN-21 RF-82: el Cajero no ve «Asistente» en «Caja y cierres»', async (
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    await page.getByRole('button', { name: 'Caja y turno' }).click()
+    await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
     await expect(page.getByTestId('menu-item-asistente')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: dueno, pin: PIN_E2E }))

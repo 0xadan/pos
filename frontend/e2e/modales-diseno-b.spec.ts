@@ -15,7 +15,6 @@ import {
   LABEL_IMPORTE,
   MOTIVOS_INGRESO,
   MOTIVOS_RETIRO,
-  NOMBRE_CERRAR_MODAL,
   NOMBRE_PAGAR,
   NOMBRE_RETIRAR,
   ORIGEN,
@@ -32,6 +31,9 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   ventanaPin,
+  teclearHumano,
+  MODOS_AJUSTE,
+  TESTID_CERRAR_VENTANA,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -76,35 +78,30 @@ test('ajuste: pestañas, previa del backend y PIN solo en el descuento', async (
   await expect(m.getByRole('tab')).toHaveText([...PESTANAS_AJUSTE])
   await expect(m.getByRole('tab', { name: 'Descuento' })).toHaveAttribute('aria-selected', 'true')
   await expect(m.getByLabel(LABEL_CUANTO)).toBeFocused()
-  await expect(m.getByRole('radio', { name: 'Porcentaje' })).toHaveAttribute('aria-checked', 'true')
+  await expect(m.getByRole('radio', { name: MODOS_AJUSTE[0], exact: true })).toHaveAttribute('aria-checked', 'true')
   // Con una línea elegida aparece el alcance (desvío declarado).
-  await expect(m.getByRole('radio', { name: ALCANCES_AJUSTE[0] })).toHaveAttribute('aria-checked', 'true')
+  await expect(m.getByRole('radio', { name: ALCANCES_AJUSTE[0] })).toBeChecked()
   await expect(m.getByTestId('ajuste-nuevo-total')).toHaveText(`Nuevo total ${total}`)
 
-  // Teclado en pantalla: escribe en «Cuánto» sin sacarle el foco.
-  await m.getByTestId('teclado-numerico').locator('[data-tecla="1"]').click()
-  await m.getByTestId('teclado-numerico').locator('[data-tecla="0"]').click()
-  await expect(m.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
-  await expect(m.getByLabel(LABEL_CUANTO)).toBeFocused()
-  await expect(m.getByTestId('ajuste-previa-cuenta')).toContainText(' − ')
+  await teclearHumano(m.getByLabel(LABEL_CUANTO), '10')
+  await expect(m.getByLabel(LABEL_CUANTO)).toHaveValue('10')
+  await expect(m.getByTestId('ajuste-previa-cuenta')).toContainText('Descuento de $')
   await expect.poll(() => previas.at(-1)).toEqual({ tipo: 'DESCUENTO', alcance: 'TOTAL', modo: 'PORCENTAJE', valor: 1000 })
 
-  // Recargo: sin nota de PIN, otro botón, la previa suma.
+  // Recargo: sin PIN, otro botón, la previa suma.
   await m.getByRole('tab', { name: 'Recargo' }).click()
-  await expect(m.getByText('El descuento pide el PIN del Dueño.')).toHaveCount(0)
-  await expect(m.getByTestId('ajuste-previa-cuenta')).toContainText(' + ')
+  await expect(m.getByTestId('ajuste-pin')).toHaveCount(0)
+  await expect(m.getByTestId('ajuste-previa-cuenta')).toContainText('Recargo de $')
   await expect(m.getByRole('button', { name: BOTON_APLICAR_RECARGO, exact: true })).toBeVisible()
 
-  // Descuento: «Aplicar descuento» abre la ventanita; ✕ la cierra y el modal sigue.
+  // Descuento: el PIN va en la misma ventana; sin PIN no se aplica nada.
   await m.getByRole('tab', { name: 'Descuento' }).click()
+  await expect(m.getByTestId('ajuste-pin')).toBeVisible()
   await m.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
-  await expect(ventanaPin(page)).toBeVisible()
-  await tecla(page, 'Escape')
-  await expect(ventanaPin(page)).toHaveCount(0)
-  await expect(m).toBeVisible()
+  await expect(m.getByRole('alert')).toHaveText('Ingresá el PIN del Dueño.')
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(0)
 
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await m.getByTestId(TESTID_CERRAR_VENTANA).click()
   await expect(m).toHaveCount(0)
   await limpiarTicketSiExiste(page)
 })

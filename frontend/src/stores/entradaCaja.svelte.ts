@@ -18,6 +18,7 @@ import {
 import type { ModalesCaja } from './modalesCaja.svelte'
 import { operador } from './operador.svelte'
 import { clienteTicket, ticket } from './ticket.svelte'
+import { productoRapidoExtras } from './productoRapidoExtras.svelte'
 
 export interface PesablePendiente {
   productoId: number
@@ -204,6 +205,7 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
     rapidoMarca = ''
     rapidoCosto = ''
     rapidoError = null
+    productoRapidoExtras.limpiar()
     rapidoCategoriaId = categoriaPorDefecto(categorias)
     modalRapidoAbierto = true
     void cargarCategoriasParaRapido()
@@ -230,7 +232,9 @@ export function crearEntradaCaja(deps: DepsEntradaCaja) {
       return
     }
     rapidoError = null
-    const ok = await ticket.crearProductoRapido(v.pedido)
+    // IVA del costo y grupo de precio (solo el Dueño; los elige la ventana).
+    const extras = operador.estado.rol === 'DUENO' ? productoRapidoExtras.pedido(v.pedido.costoCentavos ?? 0) : {}
+    const ok = await ticket.crearProductoRapido({ ...v.pedido, ...extras })
     if (ok) {
       modalRapidoAbierto = false
       rapidoError = null

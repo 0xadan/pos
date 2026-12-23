@@ -467,7 +467,6 @@ test('RF-17, RN-21: el Cajero no ve «Listas de corredores» ni entra a la ruta'
     await expect(tituloCaja(page)).toBeVisible()
     await esperarConectada(page)
     await esperarLetra(page)
-    await page.getByRole('button', { name: 'Gestión' }).click()
     await expect(page.getByTestId('barra-gestion')).toBeVisible()
     await expect(page.getByTestId('nav-gestion-compras')).toHaveCount(0)
     await page.goto('/#/compras/proveedores')

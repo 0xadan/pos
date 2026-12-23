@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Diseño nuevo: la caja.** La venta, la búsqueda, las ventanas (pesable, importe libre, descuento, cliente, en espera, consultor, notas, seña o envase, usuario, producto nuevo), Ventas, devolución, «Deshacer esta venta», después de cobrar y el visor del cliente pasan al diseño nuevo. Las teclas ya no están escritas en los botones: se ven al mantener Alt y en «Teclas». Novedades: **descartar un ticket en espera** sin retomarlo, **«Deshacer»** el último renglón quitado, **nota en el ticket** (sale impresa al pie), buscar ventas **por medio de pago y por cliente**, mandar el ticket por WhatsApp y mostrar el QR de la factura en el visor. Cada renglón del ticket muestra la letra de su rubro.
 - **Descartar un ticket en espera.** Ya se puede sacar un ticket guardado sin retomarlo, eligiendo el motivo; queda anotado en la auditoría. Falta conectarlo a la pantalla.
 - **Nota en el ticket.** Se puede anotar en la venta un texto corto («retira a las 18») que sale impreso al pie del ticket. Falta conectarlo a la pantalla.
 - **Deshacer un renglón quitado.** Si sacás un producto por error, se puede recuperar tal cual estaba mientras no cargues otra cosa ni empieces a cobrar. Falta conectarlo a la pantalla.

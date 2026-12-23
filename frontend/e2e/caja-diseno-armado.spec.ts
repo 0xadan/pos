@@ -1,7 +1,7 @@
 // T-DIS-07 tanda 1 (ADR 0076, GUIA-ALMACEN §3): armado de la caja en estilo Almacén y panel de productos.
 // Cambios de contrato frente a T-DIS-05: productos a la IZQUIERDA (3 columnas), ticket a la DERECHA (34,25 em),
 // píldoras por rubro (D1; Alt+1 Más usados, Alt+2..5 por orden), botón de producto ≥ 4,5 em, píldora ≥ 44 px (ADR 0028).
-// RF-27 RF-63 HU-02 RN-15 @PC-1. La lógica de color/ícono/precio se prueba en Vitest (lib/rubros, iconoProducto, precioPanel).
+// RF-27 RF-63 HU-02 RN-15 @PC-1. La lógica de color/ícono/precio se prueba en Vitest (lib/rubros, precioPanel).
 import { expect, test, type Page } from '@playwright/test'
 import { abrirEmparejada, asegurarTurnoAbierto, limpiarTicketSiExiste } from './ayudas'
 

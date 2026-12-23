@@ -189,8 +189,8 @@ test('CP-56 @PC-6 RN-21: el Cajero no ve el asistente, la API lo rechaza y no ga
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    await page.getByRole('button', { name: 'Caja y cierres' }).click()
-    await expect(page.getByTestId('menu-item-informe-ventas')).toBeVisible()
+    await page.getByRole('button', { name: 'Caja y turno' }).click()
+    await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
     await expect(page.getByTestId('menu-item-asistente')).toHaveCount(0)
     const m = await page.request.post('/api/asistente/mensajes', {
       headers: { Origin: ORIGEN },

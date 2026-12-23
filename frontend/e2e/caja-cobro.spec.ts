@@ -195,7 +195,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await page.keyboard.press(' ')
   const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   await expect(modal.getByTestId('cobro-selector')).toBeVisible()
 
   await pausaHumana(page)
@@ -209,10 +209,10 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$0')
-  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('recibió $5.000 en efectivo') // lo recibido (relevamiento completo, decisión 3)
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('pagó $5.000 en efectivo') // lo recibido (relevamiento completo, decisión 3)
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$50')
 
   const cobro1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
@@ -665,7 +665,7 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   await page.keyboard.press('F11')
   const modalCancel = page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET })
   await expect(modalCancel).toBeVisible()
-  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
   // T-DIS-04 carril A: motivos en píldoras sin preelegida; «Otro» abre el campo «Motivo» (obligatorio).
   const errAntes = await tonosError(page)
   await page.keyboard.press('Enter')

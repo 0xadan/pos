@@ -2,7 +2,7 @@
 // Backend con POS_ARCA=falso, POS_MP=falso y POS_IMPRESORA=falso (servidor.sh): ni ARCA, ni Mercado Pago ni la impresora reales.
 //
 // Contrato de pantalla (ModalConsultarVentas + ComprobantesVenta): en el detalle de la venta, por comprobante
-// [data-testid="comprobante-{id}"], estado-{id} («Autorizada», «Con NC parcial», «Anulada con NC»), saldo-{id}, nc-con-cae-{id},
+// [data-testid="comprobante-{id}"], estado-{id} («Facturada», «Con NC parcial», «Anulada con NC»), saldo-{id}, nc-con-cae-{id},
 // nc-asociado-{id}, btn-imprimir-nc-{id}, btn-entregue-digital-{id}, btn-no-la-quiso-{id}; en la ventana de devolución
 // (T-DIS-04: ModalDevolucion, − / + y PIN en la ventanita) nc-factura-{medio}-{id} (tarjetas tocables), nc-bloqueo y
 // btn-confirmar-devolucion; de vuelta en Consultar ventas, resumen-nc.
@@ -101,7 +101,7 @@ async function vender(page: Page, eans: string[], pagos: unknown[], opts: { conC
 
 async function abrirVenta(page: Page, ventaId: number): Promise<Locator> {
   await page.keyboard.press('Alt+t')
-  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modal = page.getByRole('dialog', { name: 'Ventas' })
   await expect(modal).toBeVisible()
   await buscarVenta(page, '')
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
@@ -111,7 +111,7 @@ async function abrirVenta(page: Page, ventaId: number): Promise<Locator> {
 
 async function cerrarModal(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Consultar ventas' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Ventas' })).toHaveCount(0)
 }
 
 /** Devolución desde la ventana (T-DIS-04): + en cada producto (o «Anular venta»), motivo y PIN en la ventanita. */
@@ -143,7 +143,7 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
   expect(factura.monto_centavos).toBe(1_000_000)
 
   let modal = await abrirVenta(page, venta)
-  await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Autorizada')
+  await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Facturada')
   await expect(modal.getByTestId(`saldo-${factura.id}`)).toHaveText('$10.000')
 
   await devolver(page, ['Azúcar NC 3000'])
@@ -251,7 +251,7 @@ test('elección de factura: dos transferencias, sin elegir pide elegir y con la 
   const t6 = dev.getByTestId(`nc-factura-TRANSFERENCIA-${f6.id}`)
   await t6.click()
   await expect(t6).toHaveAttribute('aria-pressed', 'true')
-  await expect(dev.getByTestId('devolucion-resumen')).toContainText('Devolvele $4.000 por Transferencia.')
+  await expect(dev.getByTestId('devolucion-resumen')).toContainText(/Devolvele por Transferencia\s*\$4\.000/)
   await expect(dev.getByTestId('devolucion-resumen')).toContainText('Sale la Nota de Crédito C por $4.000 contra la factura')
   await confirmarDevolucion(page, dev, PIN_E2E)
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $4.000')

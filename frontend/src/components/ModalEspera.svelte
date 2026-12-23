@@ -1,15 +1,19 @@
 <script lang="ts">
-  // Tickets en espera (Q; RF-02, RF-27, RF-68, RN-15, CP-30, RNF-15; plan T-PC1-14). Desde T-DIS-04 (carril A)
-  // es el lienzo Espera: marco común de 780×520, una columna de filas de 80 px (hora, «N artículos · …», total
-  // y «Retomar» en cada fila), la nota «Al retomar uno, el ticket que tenés abierto pasa a espera.» y el pie
-  // «Guardar el actual en espera» (lo mismo que F3, y vuelve a la caja). ↑/↓ mueven la fila marcada (borde azul), Enter la retoma,
-  // Esc / Alt+V cierran (teclado/caja.ts). Toma el foco al abrir y lo devuelve al cerrar.
+  // Tickets en espera (Q; RF-02, RF-27, RF-68, RN-15, CP-30, RNF-15; plan T-PC1-14), lienzo C-En-espera: una fila por
+  // ticket (hora y cliente, «N artículos · …», «Descartar», total y «Retomar») y el pie «Guardar el ticket actual en
+  // espera» (lo mismo que F3). ↑/↓ mueven la fila marcada, Enter la retoma, Esc / Alt+V cierran (teclado/caja.ts).
+  // «Descartar» (N1) pregunta el motivo en una ventana encima (stores/descarteEspera).
   import { onMount } from 'svelte'
   import { formatearPantalla } from '../lib/dinero'
   import { detalleEspera, formatearHoraEspera } from '../lib/espera'
   import type { VentaTicket } from '../lib/ticket'
+  import { MOTIVOS_CANCELAR } from '../lib/cancelarTicket'
+  import { descarteEspera } from '../stores/descarteEspera.svelte'
+  import Boton from './base/Boton.svelte'
+  import Circulos from './base/Circulos.svelte'
+  import Icono from './base/Icono.svelte'
+  import Ventana from './base/Ventana.svelte'
   import ErrorCarga from './caja/ErrorCarga.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
     tickets,
@@ -42,17 +46,11 @@
     onCerrar: () => void
   } = $props()
 
-  let dialogo: HTMLDivElement | undefined = $state()
   let lista: HTMLDivElement | undefined = $state()
   const fallaCarga = $derived(error !== null && !cargando && tickets.length === 0 && onReintentar !== undefined)
 
-  onMount(() => {
-    const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    dialogo?.focus()
-    return () => {
-      if (previo?.isConnected && document.activeElement === document.body) previo.focus()
-    }
-  })
+  // La pregunta no sobrevive al cierre de la ventana.
+  onMount(() => () => descarteEspera.cancelar())
 
   $effect(() => {
     if (seleccion < 0 || !lista) return
@@ -65,27 +63,27 @@
   }
 </script>
 
-<MarcoModal
+<Ventana
   titulo="Tickets en espera"
+  tituloSufijo={tickets.length === 0 ? '' : tickets.length === 1 ? '1 guardado' : `${tickets.length} guardados`}
   {onCerrar}
   idTitulo="titulo-espera"
-  tamano="h-[32.5em] max-w-[48.75em]"
-  bind:dialogo
+  tamano="max-w-170"
   testid="modal-espera"
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" onmousedown={retenerFoco}>
+  <div class="sin-aro outline-none flex min-h-0 flex-col gap-3" tabindex="-1" data-foco-inicial onmousedown={retenerFoco}>
     {#if error && !fallaCarga}
-      <p class="font-semibold text-error" role="alert">{error}</p>
+      <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{error}</p>
     {/if}
     {#if cargando && tickets.length === 0}
-      <p class="py-[1em] text-center text-tinta-2">Cargando…</p>
+      <p class="m-0 py-4 text-center text-control text-tinta-suave">Cargando…</p>
     {:else if fallaCarga && error !== null}
       <ErrorCarga mensaje={error} testid="espera-error-carga" onReintentar={() => onReintentar?.()} />
     {:else if tickets.length === 0}
-      <p class="py-[1em] text-center text-tinta-2">No hay tickets en espera.</p>
+      <p class="m-0 py-4 text-center text-control text-tinta-suave">No hay tickets en espera.</p>
     {:else}
-      <div bind:this={lista} class="flex min-h-0 flex-col gap-[0.5em] overflow-y-auto" role="listbox" aria-label="Tickets pausados">
+      <div bind:this={lista} class="max-h-90 overflow-y-auto rounded-control border border-linea" role="listbox" aria-label="Tickets pausados">
         {#each tickets as t, i (t.id)}
           {@const marcada = i === seleccion}
           <div
@@ -93,47 +91,76 @@
             role="option"
             aria-selected={marcada}
             tabindex="-1"
-            class="flex h-[calc(5em+2px)] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] pl-[1.25em] pr-[0.75em] {marcada
-              ? 'border-[2.5px] border-foco bg-seleccion'
-              : 'border border-borde bg-suave hover:bg-fondo'}"
+            class="flex cursor-pointer items-center gap-3 border-b border-linea-renglon px-3 py-2.5 last:border-b-0 {marcada
+              ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]'
+              : 'hover:bg-azul-muy-claro'}"
             onclick={() => onSeleccionar(i)}
             onkeydown={() => {}}
           >
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[1.125em] font-bold leading-[normal]">
-                {formatearHoraEspera(t.fechaHora)}{#if t.cliente}<span class="font-semibold text-tinta-2"> · {t.cliente.nombre}</span>{/if}
-              </p>
-              <p class="truncate text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{detalleEspera(t.items)}</p>
+              <p class="m-0 truncate text-texto font-bold">{formatearHoraEspera(t.fechaHora)} · {t.cliente?.nombre ?? 'Sin cliente'}</p>
+              <p class="m-0 truncate text-detalle text-tinta-suave tabular-nums">{detalleEspera(t.items)}</p>
             </div>
-            <span class="shrink-0 text-[1.375em] font-extrabold tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</span>
-            <button
-              type="button"
-              tabindex="-1"
+            <Boton
+              variante="peligro"
+              sinFoco
+              class="mr-4.5 h-8!"
+              data-testid="espera-descartar"
               disabled={enviando}
-              class="h-[3em] min-h-[44px] shrink-0 rounded-[0.625em] border border-borde bg-superficie px-[1.25em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-60"
-              onclick={(ev) => {
+              onclick={(ev: MouseEvent) => {
+                ev.stopPropagation()
+                onSeleccionar(i)
+                descarteEspera.preguntar(t)
+              }}>Descartar</Boton
+            >
+            <b class="w-20 shrink-0 text-right text-panel tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</b>
+            <Boton
+              sinFoco
+              class="h-8!"
+              disabled={enviando}
+              onclick={(ev: MouseEvent) => {
                 ev.stopPropagation()
                 onSeleccionar(i)
                 onRetomar(t.id)
-              }}>Retomar</button
+              }}>Retomar</Boton
             >
           </div>
         {/each}
       </div>
     {/if}
-    <div class="flex-1"></div>
-    <p class="shrink-0 text-[0.9375em] leading-[normal] text-tinta-2">
-      Al retomar uno, el ticket que tenés abierto pasa a espera.
-    </p>
+    <p class="m-0 text-detalle text-tinta-suave">Al retomar uno, el ticket que tenés abierto pasa a espera solo.</p>
   </div>
   {#snippet pie()}
-    <button
-      type="button"
-      class="boton-secundario"
-      tabindex="-1"
+    <Boton sinFoco onclick={onCerrar}>Cerrar</Boton>
+    <Boton
+      variante="principal"
+      sinFoco
+      icono="reloj"
       disabled={enviando || !hayTicketActual || onGuardarActual === undefined}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => onGuardarActual?.()}>Guardar el actual en espera</button
+      onclick={() => onGuardarActual?.()}>Guardar el ticket actual en espera</Boton
     >
   {/snippet}
-</MarcoModal>
+</Ventana>
+
+{#if descarteEspera.pendiente !== null}
+  {@const t = descarteEspera.pendiente}
+  <Ventana titulo="Descartar el ticket" onCerrar={descarteEspera.cancelar} tamano="max-w-105" capa="encima" testid="modal-descartar-espera">
+    <p class="sin-aro outline-none m-0 text-control tabular-nums" tabindex="-1" data-foco-inicial>
+      Se descarta el ticket de las {formatearHoraEspera(t.fechaHora)} <b>({formatearPantalla(t.totalFinalCentavos)})</b>. No se puede deshacer.
+    </p>
+    <Circulos opciones={MOTIVOS_CANCELAR} elegido={descarteEspera.motivo} onElegir={descarteEspera.elegir} rotulo="¿Por qué?" testid="motivo-descartar" />
+    {#if descarteEspera.error}
+      <p class="m-0 flex items-center gap-1 text-minimo font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={13} />{descarteEspera.error}</p>
+    {/if}
+    {#snippet pie()}
+      <Boton sinFoco disabled={descarteEspera.enviando} onclick={descarteEspera.cancelar}>Volver</Boton>
+      <Boton
+        variante={descarteEspera.motivo === null ? 'peligro' : 'peligro-lleno'}
+        sinFoco
+        data-testid="confirmar-descartar"
+        disabled={descarteEspera.enviando || descarteEspera.motivo === null}
+        onclick={() => void descarteEspera.confirmar()}>{descarteEspera.enviando ? 'Descartando…' : 'Descartar el ticket'}</Boton
+      >
+    {/snippet}
+  </Ventana>
+{/if}

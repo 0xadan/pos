@@ -225,7 +225,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
     chmodSync(dirBackups, 0o700)
   }
   await page.reload()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await abrirTurnoConF(page)
 
   // Banda roja con «Ver los 2» (backup + certificado de la semilla).

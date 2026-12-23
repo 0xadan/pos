@@ -82,7 +82,8 @@ const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta
 	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
 	iv.precio_unitario_centavos, iv.importe_centavos, iv.costo_unitario_centavos,
 	iv.costo_estimado, iv.devuelto_milesimas, iv.created_at,
-	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL)`
+	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL),
+	COALESCE((SELECT r.nombre FROM rubro r WHERE r.id = iv.rubro_id), '')`
 
 type escaner interface {
 	Scan(dest ...any) error
@@ -133,7 +134,7 @@ func escanearItem(s escaner) (dominio.ItemVenta, error) {
 	)
 	if err := s.Scan(&it.ID, &it.VentaID, &prod, &rubro, &oferta, &ajID,
 		&tipo, &it.Descripcion, &cant, &it.UnidadesPorPack,
-		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste); err != nil {
+		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste, &it.RubroNombre); err != nil {
 		return dominio.ItemVenta{}, err
 	}
 	it.ProductoID = enteroNulo(prod)

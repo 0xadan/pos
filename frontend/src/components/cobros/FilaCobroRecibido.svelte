@@ -13,6 +13,8 @@
   import { etiquetaFiscalCobro, etiquetaMotivoARevisar, hrefResolverFactura, type AccionesCobro } from '../../lib/cobrosFacturacion'
   import { fechaCortaBA, insigniaCobro, lineaOperacion, queEsCobro } from '../../lib/cobrosRecibidosVista'
   import { formatearPantalla } from '../../lib/dinero'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
   import Candado from '../configuracion/Candado.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
@@ -34,8 +36,6 @@
     columnas?: string
     ahora?: Date
     elegida?: boolean
-    /** Variante 'caja' dentro de la ventana (lienzo 00f4): tarjeta más grande. */
-    grande?: boolean
   }
   let {
     variante,
@@ -48,7 +48,6 @@
     onNoEsVenta,
     onVolverARevisar,
     onNotaCredito,
-    grande = false,
     columnas = '',
     ahora = new Date(),
     elegida = false,
@@ -93,64 +92,45 @@
   <li
     data-testid="cobro-recibido-item"
     data-resaltado={resaltado ? 'true' : 'false'}
-    class="rounded-lg border px-3 py-2 transition {grande ? 'rounded-[0.75em] px-[1em] py-[0.75em]' : ''} {resaltado ? (grande ? 'border-borde-fuerte bg-superficie-2' : 'border-exito-borde bg-exito-fondo ring-2 ring-exito-borde') : grande ? 'border-borde bg-white' : 'border-borde bg-suave'}"
+    class="flex flex-col gap-1.5 border-b border-linea-renglon px-3 py-2.5 last:border-b-0 {resaltado ? 'bg-azul-muy-claro' : ''}"
   >
-    <div class="flex items-baseline justify-between gap-2">
-      <span class="{grande ? 'text-[1.375em] font-bold' : 'text-base font-extrabold'} text-tinta" data-testid="cobro-monto">{formatearPantalla(c.montoCentavos)}</span>
-      <span class="text-xs font-medium text-tinta-2">{horaBA(c.fechaPago)}</span>
+    <div class="flex items-center gap-2">
+      <b class="text-panel tabular-nums" data-testid="cobro-monto">{formatearPantalla(c.montoCentavos)}</b>
+      {#if resaltado}<span class="sobre-azul rounded-full bg-azul px-2 py-px text-minimo font-bold text-white">Nuevo</span>{/if}
+      <span class="flex-1"></span>
+      <span class="text-detalle text-tinta-suave tabular-nums">{horaBA(c.fechaPago)}</span>
     </div>
-    <div class="mt-1 flex flex-wrap items-center justify-between gap-1.5">
-      <span class="{grande ? 'text-[0.9375em] font-bold text-tinta' : 'rounded bg-info-fondo px-2 py-0.5 text-xs font-bold text-info-texto'}" data-testid="cobro-cuenta">{c.cuentaNombre}</span>
-      <span class="text-xs text-tinta-2">{etiquetaTipoCobro(c.tipo)}</span>
-      {#if resolver}
-        <span class="rounded bg-error-fondo px-1.5 py-0.5 text-xs font-semibold text-error-texto">Rechazada por ARCA</span>
-      {:else if c.estado !== 'Recibido'}
-        <span class="rounded bg-aviso-fondo px-1.5 py-0.5 text-xs font-semibold text-aviso-texto">{etiquetaEstadoCobro(c.estado)}</span>
-      {/if}
-    </div>
+    <p class="m-0 text-detalle text-tinta-suave">{etiquetaTipoCobro(c.tipo)} · Mercado Pago · <span data-testid="cobro-cuenta">{c.cuentaNombre}</span></p>
+    {#if resolver}
+      <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={13} />Rechazada por ARCA</p>
+    {:else if c.estado !== 'Recibido'}
+      <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="info" tamano={13} />{etiquetaEstadoCobro(c.estado)}</p>
+    {/if}
     {#if vinculo}
-      <p class="mt-1 text-xs font-semibold text-tinta-suave" data-testid="cobro-vinculo">{vinculo}</p>
+      <p class="m-0 text-detalle font-semibold text-tinta-suave" data-testid="cobro-vinculo">{vinculo}</p>
     {/if}
     {#if resolver}
       <a
         href={resolver}
         tabindex="-1"
-        class="mt-2 inline-flex min-h-11 items-center rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2"
+        class="inline-flex h-8 w-fit items-center rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold text-tinta no-underline hover:bg-azul-muy-claro"
         data-testid="resolver-factura-cobro"
         onmousedown={evitarFoco}>Resolver</a
       >
     {/if}
     {#if pedida}
-      <p class="mt-1 text-sm font-semibold text-info-texto" role="status" data-testid="cobro-factura-pedida">Factura pedida…</p>
+      <p class="m-0 flex items-center gap-1 text-control font-semibold text-azul" role="status" data-testid="cobro-factura-pedida"><Icono nombre="reloj" tamano={14} />Factura pedida…</p>
     {:else if a}
       {#if a.facturar || a.noEsVenta}
-        <div class="mt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-            tabindex="-1"
-            data-testid="boton-facturar-cobro"
-            disabled={ocupado || !a.facturar}
-            onmousedown={evitarFoco}
-            onclick={() => onFacturar?.(c.id)}
+        <div class="flex flex-wrap gap-2">
+          <Boton tamano="chico" sinFoco data-testid="boton-facturar-cobro" disabled={ocupado || !a.facturar} onclick={() => onFacturar?.(c.id)}>Facturar</Boton>
+          <Boton variante="fantasma" tamano="chico" sinFoco data-testid="boton-no-es-venta" disabled={ocupado || !a.noEsVenta} onclick={() => onNoEsVenta?.(c.id)}
+            >No es venta</Boton
           >
-            Facturar
-          </button>
-          <button
-            type="button"
-            class="min-h-11 rounded-lg border border-borde-fuerte bg-white px-4 py-2 text-base font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-            tabindex="-1"
-            data-testid="boton-no-es-venta"
-            disabled={ocupado || !a.noEsVenta}
-            onmousedown={evitarFoco}
-            onclick={() => onNoEsVenta?.(c.id)}
-          >
-            No es venta
-          </button>
         </div>
       {/if}
       {#if a.aviso}
-        <p class="mt-1 text-xs text-tinta-2" data-testid="cobro-aviso">{a.aviso}</p>
+        <p class="m-0 text-detalle text-tinta-suave" data-testid="cobro-aviso">{a.aviso}</p>
       {/if}
     {/if}
   </li>

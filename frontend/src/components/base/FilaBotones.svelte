@@ -63,7 +63,6 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
   class="min-w-0 {CONTENEDOR[variante]} {clase}"
   role={semantica === 'radio' ? 'radiogroup' : 'tablist'}

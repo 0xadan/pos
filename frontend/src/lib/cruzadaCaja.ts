@@ -36,7 +36,6 @@ function mapear(a: AvisoJSON): AvisoCruzada {
     ofertaId: a.oferta_id,
     titulo: a.titulo,
     texto: a.texto,
-    // PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md): `motivo` todavía no viene en el aviso.
     motivo: a.motivo ?? null,
     descuentoCentavos: a.descuento_centavos,
     yaMostrado: a.ya_mostrado,

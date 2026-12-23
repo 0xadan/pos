@@ -173,7 +173,7 @@ for (const fila of ALCANZABLES) {
     await ABRIR[fila.bandera](page)
     const dialogo = page.locator(`[role="dialog"][aria-labelledby="${fila.dialogo}"]`)
     await expect(dialogo).toBeVisible()
-    await expect(indicador(page)).toHaveText('MODAL')
+    await expect(indicador(page)).toHaveText(/Lector en pausa|Ventana abierta/)
 
     // (b) una lectura del lector
     // La pausa de persona separa la tecla que abrió el modal de la ráfaga (ADR 0013: el contexto
@@ -212,7 +212,7 @@ for (const fila of ALCANZABLES) {
     // (c) Esc cierra y devuelve el foco a Código (sin turno no hay campo Código: solo se afirma el cierre)
     await tecla(page, 'Escape')
     await expect(dialogo).toHaveCount(0)
-    await expect(indicador(page)).toHaveText('ESCANEO')
+    await expect(indicador(page)).toHaveText('Modo Escaneo')
     if (!sinTurno) await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
     if (sinTurno) await page.unroute('**/api/caja/turno')
   })
@@ -226,7 +226,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
   await expect(ayuda).toBeVisible()
   await tecla(page, 'Enter')
   await expect(ayuda).toHaveCount(0)
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
 
   await ABRIR.generico(page)
   const generico = page.locator('[role="dialog"][aria-labelledby="titulo-generico-importe"]')
@@ -239,7 +239,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
 
   await page.route('**/api/caja/turno', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }))
   await page.reload()
-  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText('La caja está cerrada')).toBeVisible()
   await tecla(page, 'f')
   const fondo = page.locator('[role="dialog"][aria-labelledby="titulo-fondo-fijo"]')
   await expect(fondo).toBeVisible()
@@ -265,8 +265,8 @@ test('modales: el foco vuelve a Código tras cobrar en efectivo y tras Esc en B�
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 
   await tecla(page, 'a')
-  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(indicador(page)).toHaveText('Modo Búsqueda')
   await tecla(page, 'Escape')
-  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(indicador(page)).toHaveText('Modo Escaneo')
   await expect.poll(() => idEnFoco(page)).toBe('campo-codigo')
 })

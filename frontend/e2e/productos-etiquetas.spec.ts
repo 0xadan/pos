@@ -18,7 +18,7 @@
 // Contrato de pantalla que asume la spec (lo que falta, tanda D):
 //   - ModalProductoRapido («Crear producto ahora», role="dialog"): al abrir y al
 //     recibir una lectura consulta GET /api/catalogo/ean/{codigo}; si hay datos
-//     rellena solo Nombre y Marca vacíos y pasa el foco a «Costo (opcional)».
+//     rellena solo Nombre y Marca vacíos y pasa el foco a «Costo».
 //     Junto al dato completado va la fuente (T-DIS-22, ADR 0080): con el falso,
 //     «Nombre · Datos de prueba». No encontrado: nada cambia y el foco sigue en
 //     Nombre.
@@ -145,9 +145,9 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await expect(modal.getByLabel('Nombre')).toHaveValue(NOMBRE_OFF)
   // T-DIS-04 carril A: sin campo Marca (la de Open Food Facts se guarda igual al crear).
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
-  await expect(modal.getByLabel('Costo (opcional)')).toBeFocused()
+  await expect(modal.getByLabel('Costo', { exact: true })).toBeFocused()
   // T-DIS-22: de dónde vino el dato; se va cuando el cajero lo cambia.
-  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(modal.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
   await expect(modal.getByTestId('ean-fuente-marca')).toHaveCount(0)
   // Precio a mano: el EAN no trae precio.
   await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')
@@ -232,7 +232,7 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(costo).toBeVisible()
 
   // T-DIS-22 (RF-12, ADR 0080): cada dato completado dice su fuente y la foto sugerida no se usa sola.
-  await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Nombre · Datos de prueba')
+  await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveText('Marca · Datos de prueba')
   // Lienzo 00f4: la foto sugerida se ve en la ventana de la foto, que abre la miniatura «Sugerida» de la cabecera.
   await page.getByTestId('foto-abrir').click()
@@ -386,11 +386,10 @@ test('caja: con el cobro abierto Alt+E no navega a las etiquetas', async ({ page
   await limpiarTicketSiExiste(page)
 })
 
-// RF-13 (plan T-PC1-20, Frontend; T-DIS-15): el botón «Gestión» de la caja entra directo. Lienzo 64be: el Dueño, sin última
-// pantalla guardada, entra por «Hoy» (#/hoy); el Cajero sigue entrando por Productos.
-test('caja: el botón Gestión lleva a #/hoy y se vuelve a la caja', async ({ page }) => {
+// RF-13 (plan T-PC1-20, Frontend; T-CERO-01): desde la caja se navega por el menú lateral.
+test('caja: «Hoy» del menú lateral lleva a #/hoy y se vuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.getByRole('button', { name: 'Gestión' }).click()
+  await page.getByRole('link', { name: 'Hoy', exact: true }).click()
   await expect(page).toHaveURL(/#\/hoy$/)
   await expect(page.getByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
   await page.getByTestId('volver-a-la-caja').click()

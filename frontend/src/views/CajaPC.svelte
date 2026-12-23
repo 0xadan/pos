@@ -7,7 +7,12 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
-  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
+  import Aviso from '../components/base/Aviso.svelte'
+  import Boton from '../components/base/Boton.svelte'
+  import Icono from '../components/base/Icono.svelte'
+  import VentanaNotaTicket from '../components/caja/VentanaNotaTicket.svelte'
+  import { recordarQuitado, sigueEnPie, type RenglonQuitado } from '../lib/deshacerQuitar'
+  import { crearClienteVentaExtra } from '../lib/ventaExtraApi'
   import { onDestroy, onMount, tick } from 'svelte'
   import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
   import CajaAvisos from '../components/caja/CajaAvisos.svelte'
@@ -88,10 +93,10 @@
   import { operador } from '../stores/operador.svelte'
   import { pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { irA } from '../stores/ruta.svelte'
-  import { hashEntradaGestion } from '../lib/ultimaGestion'
   import { notasTurno } from '../stores/notasTurno.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
-  import { pendientesMenu, presentacion } from '../lib/notasTurno'
+  import { presentacion } from '../lib/notasTurno'
+  import type { ItemTicket } from '../lib/ticket'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -294,8 +299,6 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   const teclaEsperaF3 = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'enviar_espera') ?? 'F3') : 'F3')
   const teclaCobrar = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobrar') ?? 'Espacio') : 'Espacio')
   const teclaBorrar = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'borrar_item') ?? 'Supr') : 'Supr')
-  const teclaCobroCC = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobro_cuenta_corriente') ?? 'Alt+W') : 'Alt+W')
-  const teclaConsultarVentas = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'consultar_ventas') ?? 'Alt+T') : 'Alt+T')
   const teclaMapa = (accion: string, defecto: string): string =>
     teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, accion) ?? defecto) : defecto
   const teclasCobro = $derived({
@@ -327,7 +330,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
     const it = v.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
     if (!it || it.tipo === 'AJUSTE') return null
-    return { id: it.id, descripcion: it.descripcion }
+    return { id: it.id, descripcion: it.descripcion, importeCentavos: it.importeCentavos }
   })
 
   // T-PC1-17: el resultado de P (RF-47) se va solo; cada P nuevo reinicia la cuenta.
@@ -595,10 +598,56 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     else void ops.pausarTicket()
   }
 
+  // N5: el último renglón quitado se puede deshacer hasta el próximo producto.
+  const ventaExtra = crearClienteVentaExtra(api)
+  let quitado = $state<RenglonQuitado | null>(null)
+  let notaTicketRef: { confirmar(): Promise<void> } | undefined = $state()
+
+  function renglonActual(): { ventaId: number; item: ItemTicket } | null {
+    const v = ticket.estado.venta
+    const item = v?.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
+    return v && item ? { ventaId: v.id, item } : null
+  }
+  function recordarSiSeFue(antes: { ventaId: number; item: ItemTicket } | null): void {
+    if (antes === null || ticket.estado.error || ticket.estado.venta?.items.some((i) => i.id === antes.item.id)) return
+    quitado = recordarQuitado(antes.ventaId, antes.item, ticket.estado.venta)
+  }
+  async function suprimirUno(): Promise<void> {
+    const antes = renglonActual()
+    await ticket.suprimirSeleccionado()
+    recordarSiSeFue(antes)
+  }
+  async function deshacerQuitado(): Promise<void> {
+    const q = quitado
+    if (q === null || modales.abierto || ops.operandoEspera) return
+    quitado = null
+    try {
+      ticket.establecerVenta(await ventaExtra.restaurarItem(q.ventaId, q.itemId))
+    } catch (e) {
+      modales.avisoCaja = e instanceof Error ? e.message : 'No se pudo deshacer.'
+    }
+    enfocarCampo()
+  }
+  async function guardarNotaTicket(nota: string): Promise<void> {
+    const v = ticket.estado.venta
+    if (v !== null) ticket.establecerVenta(await ventaExtra.guardarNota(v.id, nota))
+  }
+  $effect(() => {
+    if (quitado !== null && (cobro.abierto || modales.cancelarAbierto || !sigueEnPie(quitado, ticket.estado.venta))) quitado = null
+  })
+
+  /** Rubro de la insignia del ticket: el del renglón o, si no llega, el del panel de rápidos. */
+  const rubrosDelPanel = $derived.by(() => {
+    const p = panel.estado.panel
+    return new Map([...(p?.masUsados ?? []), ...(p?.categorias.flatMap((c) => c.productos) ?? [])].map((x) => [x.productoId, x.rubroNombre]))
+  })
+  const rubroDe = (it: ItemTicket): string | null => it.rubroNombre ?? (it.productoId === null ? null : (rubrosDelPanel.get(it.productoId) ?? null))
+
   // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
+    const antes = renglonActual()
     const quitada = await quitarFilaCompleta({
       sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
       seleccionada: () => ticket.estado.itemSeleccionadoId === id,
@@ -610,6 +659,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     })
     if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
+    else if (quitada) recordarSiSeFue(antes)
     enfocarCampo()
   }
 
@@ -667,6 +717,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
+      case 'notaTicket': return modales.cerrarNotaTicket()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
       case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
       case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
@@ -703,6 +754,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
+      case 'notaTicket': return await notaTicketRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
@@ -757,7 +809,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     cerrar_aviso: () => cerrarAvisoActivo(),
     subir: () => ticket.moverSeleccion(-1),
     bajar: () => ticket.moverSeleccion(1),
-    suprimir: () => void ticket.suprimirSeleccionado(),
+    suprimir: () => void suprimirUno(),
     enviar_codigo: () => void entrada.enviarCodigoActual(),
     limpiar_entrada: () => entrada.limpiarTodoEntrada(),
     abrir_busqueda: (ev) => busq.abrirBusqueda(ev),
@@ -827,75 +879,49 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
   const conTurno = $derived(turno.estado.carga === 'abierto')
   const conOSinTurno = $derived(turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno')
-  // Grupos, orden y textos cortos del lienzo (CajaCierres, T-DIS-05). el candado avisa lo que sí lo pide (RN-21).
+  // «Caja y turno» (C-Menus). El candado marca lo que pide PIN (RN-21).
   const gruposCaja = $derived<GrupoMenuCaja[]>([
     {
-      titulo: 'Plata del cajón',
+      titulo: 'Movimientos',
       items: [
-        { id: 'retiro', texto: 'Retiro', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
-        { id: 'ingreso', texto: 'Ingreso', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
-        { id: 'pago-proveedor', texto: 'Pago a proveedor', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
-        { id: 'abrir-cajon', texto: 'Abrir cajón', candado: true, tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
+        { id: 'retiro', texto: 'Retiro de efectivo', icono: 'menos', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
+        { id: 'ingreso', texto: 'Ingreso de efectivo', icono: 'mas', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
+        { id: 'pago-proveedor', texto: 'Pago a proveedor', icono: 'transferencia', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
+        { id: 'abrir-cajon', texto: 'Abrir el cajón', icono: 'cajon', candado: true, tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
       ],
     },
     {
-      titulo: 'Ventas',
+      titulo: 'Cierres',
       items: [
-        { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir el último ticket', tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
-        ...(fiadoHabilitado
-          ? [{ id: 'cobro-cuenta', texto: 'Cobrar una deuda', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
-          : []),
-        { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
-        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => irA(hrefGestion('etiquetas')) },
-        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
-      ],
-    },
-    {
-      titulo: 'Turno',
-      items: [
-        {
-          id: 'fondo-fijo',
-          texto: 'Fondo fijo',
-          tecla: teclaMapa('fondo_fijo', 'F'),
-          deshabilitado: !conOSinTurno,
-          // Con el turno abierto el backend no deja abrir otro: se avisa igual que su respuesta.
-          onElegir: () => (conTurno ? (modales.avisoCaja = 'Ya hay un turno abierto.') : ops.abrirModalFondo()),
-        },
-        { id: 'declaracion', texto: 'Contar el efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
-        { id: 'cierre-x', texto: 'Cómo va el turno', subtexto: 'sin cerrar', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
+        { id: 'declaracion', texto: 'Contar la caja', icono: 'efectivo', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
+        { id: 'cierre-x', texto: 'Cómo va el turno (Cierre X)', icono: 'fiado', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
         {
           id: 'cierre-z',
-          texto: 'Cerrar el turno',
-          subtexto: 'contás y cerrás',
+          texto: 'Cerrar el turno (Cierre Z)',
+          icono: 'candado',
           tecla: teclaMapa('cierre_z', 'Z'),
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
-        { id: 'reimprimir-cierres', texto: 'Cierres anteriores', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
-        // T-PC4-08: sin tecla; con y sin turno (la nota se deja al cerrar). La cuenta es el total de pendientes.
-        { id: 'notas', texto: 'Notas', nota: pendientesMenu(notasTurno.estado.pendientes.length) || undefined, onElegir: () => modales.abrirNotas() },
+        { id: 'reimprimir-cierres', texto: 'Reimprimir cierres', icono: 'impresora', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+      ],
+    },
+    {
+      titulo: '',
+      items: [
+        { id: 'avisos-salud', texto: 'Cómo está el sistema', icono: 'info', onElegir: () => modales.abrirAvisosSalud() },
+        { id: 'cambiar-usuario', texto: 'Cambiar de usuario', icono: 'usuario', tecla: teclaOperadorTexto, onElegir: () => modales.abrirOperador() },
       ],
     },
   ])
-  // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
-  // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
-  const filasTeclas = $derived([
-    { tecla: teclaMapa('retiro', 'R'), accion: 'Retiro' },
-    { tecla: teclaMapa('ingreso_valores', 'Alt+I'), accion: 'Ingreso' },
-    { tecla: teclaMapa('pago_proveedores', 'Y'), accion: 'Pago a proveedor' },
-    { tecla: teclaMapa('cierre_x', 'X'), accion: 'Cómo va el turno' },
-    { tecla: teclaMapa('cierre_z', 'Z'), accion: 'Cerrar el turno' },
-    { tecla: teclaMapa('declaracion_caja', 'F2'), accion: 'Contar el efectivo' },
-    { tecla: teclaMapa('abrir_cajon', 'G'), accion: 'Abrir cajón' },
-    { tecla: teclaMapa('reimprimir_ultimo', 'Alt+P'), accion: 'Imprimir el último ticket' },
-    { tecla: teclaMapa('consultar_precio', 'V'), accion: 'Consultar precio' },
-    { tecla: teclaCobroCC, accion: 'Cobrar una deuda' },
-    { tecla: teclaConsultarVentas, accion: 'Consultar ventas' },
-    { tecla: teclaMapa('cancelar_ticket', 'F11'), accion: 'Cancelar ticket' },
-    { tecla: teclaMapa('recargo', 'E'), accion: 'Recargo' },
-    { tecla: teclaMapa('descuento', 'D'), accion: 'Descuento' },
-    { tecla: teclaEspera, accion: 'Ver en espera' },
+  // Aviso de teclas con Alt (C-Venta-con-Alt): las que no tienen un botón a la vista.
+  const teclasAlt = $derived([
+    { teclas: [teclaMapa('buscar_articulo', 'A')], accion: 'buscar por código' },
+    { teclas: [teclaBorrar], accion: 'quitar uno' },
+    { teclas: ['↑', '↓'], accion: 'renglón' },
+    { teclas: [teclaEsperaF3], accion: 'mandar a espera' },
+    { teclas: [teclaMapa('cancelar_ticket', 'F11')], accion: 'cancelar' },
+    { teclas: [teclaMapa('abrir_cajon', 'G')], accion: 'cajón' },
   ])
 
   function alTeclear(ev: KeyboardEvent): void {
@@ -944,47 +970,38 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   onblur={() => teclasVisibles.alPerderFoco()}
 />
 
-<div class="caja aro-foco flex h-screen flex-col bg-fondo font-caja text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
+<div class="aro-foco flex h-full min-h-0 flex-col bg-fondo font-caja text-texto text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
 
 <CajaCabecera
   nombre={sesion.dispositivo?.nombre ?? ''}
   {modo}
+  ventanaConCampo={modales.tipo === 'campo_codigo' || modales.tipo === 'consultor'}
+  enPausa={menusCaja.abiertos > 0}
   conexion={conexion.estado}
   turno={turno.estado.carga === 'abierto' ? turno.estado.turno : null}
-  teclasFijas={teclasVisibles.estado.fijo}
-  teclasVisibles={teclasVisibles.estado.visible}
+  sinTurno={turno.estado.carga === 'sin_turno'}
+  teclaAyuda={teclaAyuda || 'H'}
   {gruposCaja}
-  onIrAGestion={() => irA(hashEntradaGestion(operador.estado.rol))}
   operador={operador.operador}
   teclaOperador={teclaOperadorTexto}
-  notas={vistaNotas === 'boton' ? notasBanda.length : 0}
+  notas={notasTurno.estado.pendientes.length}
   onAbrirNotas={() => modales.abrirNotas()}
   onCambiarOperador={() => modales.abrirOperador()}
   onSalirOperador={salirOperador}
-  onAlternarTeclas={() => teclasVisibles.alternar()}
+  onAbrirAyuda={() => (modales.ayudaAbierta = true)}
   onMenuCerrado={enfocarCampo}
 />
 
-{#if teclasVisibles.estado.visible}
-  <PanelTeclas filas={filasTeclas} />
-{/if}
-
-<section
-  class="mx-auto flex min-h-0 w-full flex-1 flex-col px-[1em] {turno.estado.carga === 'abierto'
-    ? 'overflow-hidden py-[1em]'
-    : 'max-w-4xl overflow-y-auto pt-4 pb-10'}"
->
   {#if teclado.estado.carga === 'error'}
-    <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-error-fondo px-4 py-3 text-error-texto" role="alert">
-      <span class="text-lg font-medium">{teclado.estado.error}</span>
-      <button type="button" class="rounded-lg px-3 py-2 underline" tabindex="-1" onclick={() => void teclado.cargar()}>Reintentar</button>
+    <div class="mx-3 mt-3 flex shrink-0 flex-col">
+      <Aviso tipo="error" rol="alert" titulo={teclado.estado.error ?? ''}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={() => void teclado.cargar()}>Reintentar</Boton>{/snippet}
+      </Aviso>
     </div>
   {/if}
 
-  <!-- Con el turno abierto el aviso va dentro de la columna del ticket, bajo el campo (lienzo, T-DIS-05). -->
-  {#snippet avisos(sinMargen: boolean)}
+  {#snippet avisos()}
     <CajaAvisos
-      {sinMargen}
       modalAbierto={modales.abierto}
       codigoInexistente={ticket.estado.codigoInexistente}
       avisosImpresora={impresora.estado.avisos}
@@ -1014,13 +1031,175 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
   {/snippet}
-  {#if turno.estado.carga !== 'abierto'}{@render avisos(false)}{/if}
 
-  {#if turno.estado.carga === 'abierto' && turno.estado.turno}
-    {@const venta = ticket.estado.venta}
+  {#if turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno'}
+    {@const abierta = turno.estado.carga === 'abierto'}
+    {@const venta = abierta ? ticket.estado.venta : null}
     {@const items = venta?.items ?? []}
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[1em] md:grid-cols-[minmax(0,1fr)_34.25em]">
+    <div class="flex min-h-0 flex-1 gap-3 p-3">
+      <section aria-label="Ticket" class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie">
+        <!-- Grilla de código y ticket: la búsqueda se superpone a las dos (PanelBusqueda). -->
+        <div class="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)]">
+          <div class="col-start-1 row-start-1 min-w-0 border-b border-linea py-2.5 pr-2 pl-3">
+            {#if abierta}
+              <label class="sr-only" for="campo-codigo">Código</label>
+              <div
+                class="flex h-10 min-w-0 items-center gap-2 rounded-control border-2 bg-superficie px-2.5 {busquedaAbierta ? 'invisible' : ''} {ticket.estado.codigoInexistente !== null
+                  ? 'border-error-contorno'
+                  : 'border-azul'}"
+                data-testid="campo-codigo-caja"
+                data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
+              >
+                <Icono nombre="codigo" tamano={18} class="text-azul" />
+                {#if ticket.estado.multiplicador > 1}
+                  <span class="sobre-azul shrink-0 rounded-etiqueta bg-azul px-1.5 text-panel font-extrabold text-white" data-testid="multiplicador-activo">
+                    {ticket.estado.multiplicador}×
+                  </span>
+                {/if}
+                <input
+                  id="campo-codigo"
+                  bind:this={campoCodigo}
+                  value={entrada.entradaCodigo}
+                  onkeydown={entrada.alTeclearCodigo}
+                  oninput={entrada.alEditarCodigo}
+                  class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-panel font-semibold outline-none placeholder:font-medium placeholder:text-tinta-suave focus:outline-none"
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Escaneá o escribí un código"
+                />
+              </div>
+            {:else}
+              <div class="flex h-10 items-center gap-2 rounded-control border border-borde-control bg-fondo px-3 text-panel text-tinta-suave" data-testid="campo-codigo-cerrado">
+                <Icono nombre="codigo" tamano={18} />Abrí la caja para escanear
+              </div>
+            {/if}
+          </div>
+          <div class="col-start-2 row-start-1 flex items-center gap-2 border-b border-linea py-2.5 pr-3">
+            <Boton tamano="codigo" sinFoco icono="buscar" atajo={teclaMapa('buscar_nombre', 'M')} data-testid="boton-buscar-nombre" disabled={!abierta || modales.abierto || ops.operandoEspera} onclick={busq.abrirBusquedaPorNombre}>Buscar</Boton>
+            <Boton tamano="codigo" sinFoco icono="precio" atajo={teclaMapa('consultar_precio', 'V')} data-testid="boton-consultar-precio" disabled={modales.abierto} onclick={() => ops.abrirConsultor()}>Consultar precio</Boton>
+          </div>
+
+          <div class="col-span-2 col-start-1 row-start-2 flex min-h-0 flex-col">
+            {#snippet cajaCerrada()}
+              <CajaSinTurno
+                onAbrirTurno={ops.abrirModalFondo}
+                notasPendientes={notasTurno.estado.pendientes.length}
+                textoNota={notasTurno.estado.pendientes[0]?.texto ?? null}
+                facturasPendientes={facturacionPendiente.alertas}
+                cobrosSinVenta={tieneCobrosMonitoreados ? cobrosPendientes : 0}
+                pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
+                teclaAbrir={teclaMapa('fondo_fijo', 'F')}
+                onAbrirNotas={() => modales.abrirNotas()}
+                onAbrirCobros={modales.abrirCobrosRecibidos}
+              />
+            {/snippet}
+            <CajaTicket
+              {items}
+              {venta}
+              cuerpo={abierta ? undefined : cajaCerrada}
+              seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
+              enviando={ticket.estado.enviando}
+              {teclaBorrar}
+              teclaReimprimir={teclaMapa('reimprimir_ultimo', 'Alt+P')}
+              {rubroDe}
+              onSeleccionarItem={(id) => {
+                ticket.seleccionarItem(id)
+                enfocarCampo()
+              }}
+              onQuitarItem={(id) => void quitarFila(id)}
+              onSumarItem={(id) => {
+                if (modales.abierto || ops.operandoEspera) return
+                void ticket.sumarItem(id).then(() => enfocarCampo())
+              }}
+              onRestarItem={(id) => {
+                // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
+                if (modales.abierto || ops.operandoEspera) return
+                ticket.seleccionarItem(id)
+                void suprimirUno().then(() => enfocarCampo())
+              }}
+              onReimprimir={() => void impresora.reimprimirUltimo()}
+              onVerVenta={() => modales.abrirModalConsultarVentas()}
+              ultimaVenta={abierta ? modales.ultimaVentaAviso : null}
+            />
+          </div>
+
+          {#if busquedaAbierta}
+            <PanelBusqueda
+              bind:this={panelBusqueda}
+              estado={buscador.estado}
+              onEscribir={(texto) => buscador.escribir(texto)}
+              onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
+              {verStock}
+              onAlternarStock={alternarStock}
+              productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
+            />
+          {/if}
+        </div>
+
+        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
+          <div class="mx-3 mb-2.5 flex shrink-0 flex-col">
+            <Aviso tipo="error" rol="alert" testid="aviso-ticket-error" titulo={ticket.estado.error} />
+          </div>
+        {/if}
+        {#if ticket.estado.venta?.nota}
+          <!-- N3: la nota de la venta se ve acá y sale impresa al pie. -->
+          <p class="mx-3 mb-2 flex shrink-0 items-center gap-2 text-control text-tinta-suave" data-testid="ticket-nota">
+            <Icono nombre="nota" tamano={16} /><span class="min-w-0 truncate"><b class="text-tinta">Nota:</b> {ticket.estado.venta.nota}</span>
+          </p>
+        {/if}
+        {@render avisos()}
+        {#if quitado !== null}
+          <div class="mx-3 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-control border border-borde-control bg-fondo px-2.5 py-2 text-control" role="status" data-testid="aviso-quitado">
+            <Icono nombre="cerrar" tamano={16} />
+            <span class="min-w-0 flex-1"><b>{quitado.texto}</b> <span class="text-tinta-suave">Se puede deshacer hasta el próximo producto.</span></span>
+            <Boton tamano="chico" sinFoco data-testid="deshacer-quitado" onclick={() => void deshacerQuitado()}>Deshacer</Boton>
+          </div>
+        {/if}
+        {#if teclasVisibles.estado.visible}
+          <PanelTeclas teclas={teclasAlt} />
+        {/if}
+        {#if abierta && tarjetaCruzada !== null}
+          <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
+        {/if}
+
+        <CajaAccionesTicket
+          {venta}
+          enviando={ticket.estado.enviando}
+          apagadas={!abierta}
+          {fiadoHabilitado}
+          cantidadEspera={espera.estado.cantidad}
+          {vencidoCliente}
+          {teclaCliente}
+          teclaEspera={teclaEsperaF3}
+          teclaVerEspera={teclaEspera}
+          teclaDescuento={teclaMapa('descuento', 'D')}
+          teclaRecargo={teclaMapa('recargo', 'E')}
+          onAsignarCliente={ops.abrirModalCliente}
+          onEspera={alPulsarEspera}
+          onVerEspera={ops.abrirEspera}
+          onAjuste={ops.abrirModalAjuste}
+          onCancelarTicket={() => void ops.iniciarCancelacionTicket()}
+          onSenaEnvase={ops.abrirModalSenaEnvase}
+          onNota={() => modales.abrirNotaTicket()}
+          onVerVentas={() => modales.abrirModalConsultarVentas()}
+          onReimprimirUltimo={() => void impresora.reimprimirUltimo()}
+          onCobrarCuenta={() => void ops.abrirModalCobroCC()}
+          onMenuCerrado={enfocarCampo}
+        />
+
+        <CajaCobrar
+          {venta}
+          enviando={ticket.estado.enviando}
+          {teclaCobrar}
+          {teclaFactura}
+          onCobrar={() => void cobro.abrirModalCobro()}
+          onAlternarFactura={() => void ops.alternarFacturaTicket()}
+        />
+      </section>
+
       <CajaColumnaProductos
         datos={panel.estado.panel}
         mapa={teclado.estado.mapa}
@@ -1028,6 +1207,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         error={panel.estado.error}
         pestanaActiva={panel.estado.pestanaActiva}
         enviando={ticket.estado.enviando}
+        apagada={!abierta}
         onSeleccionarPestana={(idx) => {
           panel.seleccionarPestana(idx)
           enfocarCampo()
@@ -1039,168 +1219,24 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
         cobrosResaltados={cobrosRecibidos.estado.resaltados.length}
         cobrosDeshabilitado={modales.abierto}
         onAbrirCobros={modales.abrirCobrosRecibidos}
-      >
-        {#snippet cabecera()}
-        <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
-        <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
-          <label class="sr-only" for="campo-codigo">Código</label>
-          <div
-            class="relative col-start-1 row-start-1 flex min-h-[4em] min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] bg-superficie px-[1em] {busquedaAbierta
-              ? 'invisible'
-              : ''} {ticket.estado.codigoInexistente !== null
-              ? 'border-aviso-borde shadow-[0_0_0_4px_var(--color-aviso-halo)]'
-              : 'border-foco shadow-[0_0_0_4px_var(--color-foco-halo)]'}"
-            data-testid="campo-codigo-caja"
-            data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
-          >
-            <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Código</span>
-            <div class="relative min-w-0 flex-1">
-              {#if ticket.estado.multiplicador > 1}
-                <span
-                  class="absolute top-1/2 left-[0.5em] z-10 -translate-y-1/2 rounded-[8px] bg-tinta px-[0.6em] py-[0.15em] text-[1.25em] font-bold text-white"
-                  data-testid="multiplicador-activo"
-                >
-                  {ticket.estado.multiplicador}×
-                </span>
-              {/if}
-              <input
-                id="campo-codigo"
-                bind:this={campoCodigo}
-                value={entrada.entradaCodigo}
-                onkeydown={entrada.alTeclearCodigo}
-                oninput={entrada.alEditarCodigo}
-                class="sin-aro h-[2.4em] w-full min-w-0 border-0 bg-transparent text-[1.5em] outline-none placeholder:text-tinta-3 focus:outline-none {ticket.estado.multiplicador > 1 ? 'pl-[2.6em]' : ''}"
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder={ticket.estado.codigoInexistente !== null ? `No existe el código ${ticket.estado.codigoInexistente}` : 'Escaneá o escribí un código'}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            class="col-start-2 row-start-1 flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1.1em] font-semibold text-tinta {busquedaAbierta ? '' : 'hover:bg-superficie-2'} disabled:cursor-not-allowed disabled:opacity-40"
-            data-testid="boton-buscar-nombre"
-            tabindex="-1"
-            disabled={modales.abierto || ops.operandoEspera}
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={busq.abrirBusquedaPorNombre}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-            <span>Buscar</span>
-            <kbd>{teclaMapa('buscar_articulo', 'A')}</kbd>
-          </button>
-
-          {#if busquedaAbierta}
-            <PanelBusqueda
-              bind:this={panelBusqueda}
-              estado={buscador.estado}
-              onEscribir={(texto) => buscador.escribir(texto)}
-              onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
-              {verStock}
-              onAlternarStock={alternarStock}
-            />
-          {/if}
-        </div>
-
-        {#if ticket.estado.error && !modales.abierto && !operador.estado.sinPermiso}
-          <AvisoGestion tono="error" texto={ticket.estado.error} testid="aviso-ticket-error" />
-        {/if}
-
-        {@render avisos(true)}
-        {/snippet}
-      </CajaColumnaProductos>
-
-      <div class="flex min-h-0 min-w-0 flex-col">
-        <div class="flex min-h-0 flex-1 flex-col">
-          <CajaTicket
-            {items}
-            {venta}
-            seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
-            enviando={ticket.estado.enviando}
-            {teclaCliente}
-            {teclaBorrar}
-            {vencidoCliente}
-            onCambiarCliente={ops.abrirModalCliente}
-            onSeleccionarItem={(id) => {
-              ticket.seleccionarItem(id)
-              enfocarCampo()
-            }}
-            onQuitarItem={(id) => void quitarFila(id)}
-            onSumarItem={(id) => {
-              if (modales.abierto || ops.operandoEspera) return
-              void ticket.sumarItem(id).then(() => enfocarCampo())
-            }}
-            onRestarItem={(id) => {
-              // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
-              if (modales.abierto || ops.operandoEspera) return
-              ticket.seleccionarItem(id)
-              void ticket.suprimirSeleccionado().then(() => enfocarCampo())
-            }}
-            ultimaVenta={modales.ultimaVentaAviso}
-          >
-            {#snippet cruzada()}
-              {#if tarjetaCruzada !== null}
-                <TarjetaCruzada texto={tarjetaCruzada.texto} motivo={tarjetaCruzada.motivo} bloqueada={cruzadaBloqueada} onAgregar={() => void agregarCruzada()} onCerrar={cerrarCruzada} />
-              {/if}
-            {/snippet}
-          </CajaTicket>
-        </div>
-
-        <CajaAccionesTicket
-          {venta}
-          enviando={ticket.estado.enviando}
-          {fiadoHabilitado}
-          cantidadEspera={espera.estado.cantidad}
-          {teclaCliente}
-          {teclaFactura}
-          teclaEspera={teclaEsperaF3}
-          teclaVerEspera={teclaEspera}
-          onAlternarFactura={() => void ops.alternarFacturaTicket()}
-          onAsignarCliente={ops.abrirModalCliente}
-          onEspera={alPulsarEspera}
-          onVerEspera={ops.abrirEspera}
-          onAjuste={ops.abrirModalAjuste}
-          onCancelarTicket={() => void ops.iniciarCancelacionTicket()}
-          onSenaEnvase={ops.abrirModalSenaEnvase}
-          onMenuCerrado={enfocarCampo}
-        />
-
-        <CajaCobrar {venta} enviando={ticket.estado.enviando} {teclaCobrar} onCobrar={() => void cobro.abrirModalCobro()} />
-      </div>
+      />
     </div>
-  {:else if turno.estado.carga === 'sin_turno'}
-    <CajaSinTurno
-      mostrarCobros={tieneCobrosMonitoreados}
-      cobros={cobrosRecibidos.estado.cobros}
-      cuentas={cobrosRecibidos.estado.cuentas}
-      resaltados={cobrosRecibidos.estado.resaltados}
-      cargando={cobrosRecibidos.estado.cargando}
-      actualizando={cobrosRecibidos.estado.actualizando}
-      error={cobrosRecibidos.estado.error}
-      onAbrirTurno={ops.abrirModalFondo}
-      onActualizar={() => void cobrosRecibidos.actualizar()}
-      notasPendientes={notasTurno.estado.pendientes.length}
-      facturasPendientes={facturacionPendiente.alertas}
-      pagosPorVencer={operador.estado.rol === 'DUENO' ? pagosAvisos.cantidad : 0}
-      onAbrirNotas={() => modales.abrirNotas()}
-    />
   {:else if turno.estado.carga === 'error'}
-    <div class="mt-10 text-center">
-      <p class="text-xl text-error">No se pudo saber si la caja está abierta.</p>
-      <button type="button" class="mt-4 rounded-lg px-4 py-3 text-lg underline" tabindex="-1" onclick={() => void turno.cargar()}>
-        Reintentar (Enter)
-      </button>
+    <div class="flex flex-col items-center gap-3 p-6">
+      {@render avisos()}
+      <p class="m-0 text-pantalla font-extrabold">No se pudo saber si la caja está abierta.</p>
+      <Boton sinFoco atajo="Enter" onclick={() => void turno.cargar()}>Reintentar</Boton>
     </div>
   {:else}
-    <p class="mt-10 text-center text-lg text-tinta-2">Cargando…</p>
+    <p class="mt-10 text-center text-panel text-tinta-suave">Cargando…</p>
   {/if}
 
-  <!-- El lienzo no dibuja la fila «H Ayuda · Pruebas»: la ayuda está en «Caja y cierres» y las pruebas en Gestión. -->
   {#if teclaAyuda}<p class="sr-only" data-testid="pie-caja">{teclaAyuda} Ayuda</p>{/if}
-</section>
 </div>
+
+{#if modales.notaTicketAbierta}
+  <VentanaNotaTicket bind:this={notaTicketRef} notaActual={ticket.estado.venta?.nota ?? ''} onGuardar={guardarNotaTicket} onCerrar={() => modales.cerrarNotaTicket()} />
+{/if}
 
 {#if modales.cobrosRecibidosAbierto}
   <VentanaCobrosRecibidos

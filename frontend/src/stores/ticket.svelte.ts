@@ -370,6 +370,7 @@ export function crearEstadoTicket(
       if (estado.enviando) return false
       estado.enviando = true
       estado.error = null
+      estado.codigoError = null
       try {
         const res = await cliente.crearProductoRapido({
           ...p,
@@ -385,6 +386,7 @@ export function crearEstadoTicket(
       } catch (e) {
         audio.error()
         estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return false
       } finally {
         estado.enviando = false

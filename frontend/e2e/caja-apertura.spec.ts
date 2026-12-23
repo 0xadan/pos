@@ -61,7 +61,7 @@ test.beforeAll(async ({ browser }) => {
   }
 })
 
-const TXT_SIN_TURNO = 'Sin turno abierto'
+const TXT_SIN_TURNO = 'La caja está cerrada'
 const TXT_ILEGIBLE = 'Ingresá un importe válido'
 const TXT_YA_ABIERTA = 'La caja ya está abierta.'
 const TXT_ERROR_LECTURA = 'No se pudo saber si la caja está abierta.'

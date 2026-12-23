@@ -23,6 +23,8 @@ export interface ItemTicket {
   unidadesPorPack: number
   precioUnitarioCentavos: number
   importeCentavos: number
+  /** Rubro del producto, para la insignia del ticket; ausente si el backend no lo manda. */
+  rubroNombre?: string
 }
 
 export interface ClienteVentaEnTicket {
@@ -53,6 +55,8 @@ export interface VentaTicket {
   cobroAbierto?: boolean
   /** Marca de factura (tecla C, T-PC3-04). */
   facturarManual?: boolean
+  /** Nota del ticket (N3); sale al pie del ticket impreso. */
+  nota?: string
 }
 
 /** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
@@ -121,6 +125,12 @@ export interface PedidoProductoRapido {
   marca?: string | null
   costoCentavos?: number
   multiplicador?: number
+  /** IVA que se suma al costo, en puntos básicos; con él, `costoCentavos` es sin IVA (RF-92). Solo el Dueño. */
+  ivaPb?: number
+  /** Grupo de precio al que se suma (RF-93). Solo el Dueño. */
+  grupoPrecioId?: number
+  /** Toma el precio y el costo del grupo cuando difieren (409 `precio_distinto`). */
+  confirmarDiferencia?: boolean
 }
 
 export interface PedidoAgregarPesable {
@@ -257,6 +267,7 @@ interface ItemVentaJSON {
   unidades_por_pack: number
   precio_unitario_centavos: number
   importe_centavos: number
+  rubro_nombre?: string
 }
 
 interface ClienteVentaJSON {
@@ -283,6 +294,7 @@ export interface VentaJSON {
   cliente?: ClienteVentaJSON | null
   items: ItemVentaJSON[]
   facturar_manual?: boolean
+  nota?: string | null
 }
 
 interface RespuestaVentaJSON {
@@ -361,6 +373,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
   if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
   if (it.oferta_id !== undefined) item.ofertaId = it.oferta_id
+  if (it.rubro_nombre) item.rubroNombre = it.rubro_nombre
   return item
 }
 
@@ -392,6 +405,7 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   if (v.cliente_id !== undefined) venta.clienteId = v.cliente_id
   if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
   if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
+  if (v.nota) venta.nota = v.nota
   return venta
 }
 
@@ -497,6 +511,9 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         marca,
         costo_centavos: costo,
         multiplicador,
+        ...(p.ivaPb ? { iva_pb: p.ivaPb } : {}),
+        ...(p.grupoPrecioId !== undefined ? { grupo_precio_id: p.grupoPrecioId } : {}),
+        ...(p.confirmarDiferencia ? { confirmar_diferencia: true } : {}),
       })
       if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return {

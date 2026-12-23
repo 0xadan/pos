@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Ventana de cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51). Se abre con
-  // el botón de la caja; muestra la lista y, por cobro, «Facturar» y «No es venta». Es un modal más de la
-  // caja (lib/modalesCaja, bandera `cobrosRecibidos`): Esc la cierra, el lector se ignora (RN-15).
+  // Cobros recibidos sin venta (T-DIS-02, decisión 5; RF-80, RF-81, RN-23, CP-51), lienzo C-Cobros-recibidos: panel a
+  // la derecha que abre el botón de la caja, con «Facturar» y «No es venta» por cobro. Para la caja es un modal más
+  // (lib/modalesCaja, bandera `cobrosRecibidos`): Esc lo cierra y el lector se ignora (RN-15).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import {
@@ -13,7 +13,7 @@
   import { cobroComoFactura, type CobroRecibido, type EstadoCuentaCobros } from '../../lib/cobrosRecibidos'
   import { api } from '../../stores/sesion.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Boton from '../base/Boton.svelte'
   import PanelCobrosRecibidos from '../PanelCobrosRecibidos.svelte'
 
   let {
@@ -91,9 +91,19 @@
   }
 </script>
 
-<!-- Lienzo 00f4 (CajaCobrosRecibidos): MarcoModal de 600 px; «Actualizar» y «Ver todos» a la derecha, filtro por cuenta y tarjetas. -->
-<MarcoModal titulo="Cobros recibidos" {onCerrar} tamano="h-[42.5em] max-w-[37.5em]" ariaCerrar="Cerrar" idTitulo="titulo-ventana-cobros" testid="ventana-cobros-recibidos" claseCuerpo="flex flex-col overflow-y-auto px-[1.25em] py-[1em]">
-  <div class="min-h-0 flex-1 outline-none" tabindex="-1" bind:this={cuerpo}>
+<div class="fixed inset-0 z-20" role="presentation" onclick={(ev) => ev.target === ev.currentTarget && onCerrar()} onmousedown={(ev) => ev.preventDefault()}>
+  <div
+    class="sin-aro absolute top-16 right-3 bottom-3 flex w-120 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto text-tinta outline-none max-xl:w-72.5"
+    role="dialog"
+    aria-labelledby="titulo-ventana-cobros"
+    tabindex="-1"
+    data-testid="ventana-cobros-recibidos"
+    bind:this={cuerpo}
+  >
+    <header class="flex shrink-0 items-center gap-2 border-b border-linea py-2 pr-2 pl-3">
+      <h2 id="titulo-ventana-cobros" class="m-0 min-w-0 flex-1 truncate text-panel font-bold">Cobros recibidos</h2>
+      <Boton tamano="chico" sinFoco icono="derecha" data-testid="ventana-cerrar" onclick={onCerrar}>Productos</Boton>
+    </header>
     <PanelCobrosRecibidos
       {cobros}
       {cuentas}
@@ -112,7 +122,7 @@
       {onActualizar}
     />
   </div>
-</MarcoModal>
+</div>
 
 {#if facturarPara !== null}
   {@const c = facturarPara}

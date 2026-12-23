@@ -21,6 +21,7 @@ import {
 import type { PedidoAgregarAjuste, PedidoAgregarSenaEnvase, TipoAjuste } from '../lib/ticket'
 import { clienteBusqueda } from './busqueda.svelte'
 import { consultorNombre } from './consultorNombre.svelte'
+import { descarteEspera } from './descarteEspera.svelte'
 import type { CobroCaja } from './cobroCaja.svelte'
 import type { EntradaCaja } from './entradaCaja.svelte'
 import { espera } from './espera.svelte'
@@ -137,6 +138,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
       }
       const p = await clienteBusqueda.consultarPrecio(codigo, origen)
       if (mia !== consultaVigente) return
+      consultorNombre.origen = origen
       consultorProducto = p
     } catch (e) {
       if (mia !== consultaVigente) return
@@ -158,6 +160,8 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
 
   function cerrarEspera(): void {
     if (operandoEspera || espera.estado.enviando) return
+    // N1: con la pregunta de «Descartar» abierta, Esc vuelve a la lista.
+    if (descarteEspera.pendiente !== null) return descarteEspera.cancelar()
     espera.cerrar()
   }
 
@@ -190,6 +194,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
   }
 
   async function retomarTicket(id?: number): Promise<void> {
+    if (id === undefined && descarteEspera.pendiente !== null) return descarteEspera.confirmar()
     if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
     operandoEspera = true
     try {

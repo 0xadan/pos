@@ -117,3 +117,27 @@ export function textoArticulos(n: number): string {
 export function numeroComprobante(puntoVenta: number, numero: number): string {
   return `${String(puntoVenta).padStart(5, '0')}-${String(numero).padStart(8, '0')}`
 }
+
+/** «1.283»: número de venta para pantalla (lienzo «POS desde cero»). */
+export function numeroVentaCorto(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+/** «Efectivo + Transferencia»; sin medios, «—». */
+export function mediosConMas(medios: readonly string[] | undefined): string {
+  return (medios ?? []).map(nombreMedio).join(' + ') || '—'
+}
+
+const ZONA_VENTAS = 'America/Argentina/Buenos_Aires'
+const horaCorta = new Intl.DateTimeFormat('es-AR', { timeZone: ZONA_VENTAS, hour: '2-digit', minute: '2-digit', hour12: false })
+const diaISO = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_VENTAS })
+
+export function horaVenta(fechaHora: string): string {
+  return horaCorta.format(new Date(fechaHora))
+}
+
+/** «Hoy 10:35» o «21/12 10:35»; `hoy` en AAAA-MM-DD (Buenos Aires). */
+export function cuandoVenta(fechaHora: string, hoy: string): string {
+  const [, mes, dia] = diaISO.format(new Date(fechaHora)).split('-')
+  return `${diaISO.format(new Date(fechaHora)) === hoy ? 'Hoy' : `${dia}/${mes}`} ${horaVenta(fechaHora)}`
+}

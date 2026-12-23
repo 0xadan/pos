@@ -8,7 +8,7 @@
 // «! $3.000 vencidos» (T-PC4-07), que todavía no están programados; CajaNotasConAviso queda igual a CajaNotasVarias.
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import {
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   ORIGEN,
   TITULO_CLIENTE,
   abrirEmparejada,
@@ -112,8 +112,7 @@ async function cap(page: Page, nombre: string): Promise<void> {
 }
 
 const banda = (page: Page): Locator => page.getByRole('region', { name: 'Nota para el turno' })
-const modalNotas = (page: Page): Locator => page.getByRole('dialog', { name: 'Notas', exact: true })
-const modalNueva = (page: Page): Locator => page.getByRole('dialog', { name: 'Nueva nota', exact: true })
+const modalNotas = (page: Page): Locator => page.getByRole('dialog', { name: /^Notas del turno/ })
 
 async function recargar(page: Page): Promise<void> {
   await page.reload()
@@ -122,8 +121,7 @@ async function recargar(page: Page): Promise<void> {
 }
 
 async function abrirNotas(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await page.getByTestId('menu-item-notas').click()
+  await page.getByTestId('boton-notas').click()
   const m = modalNotas(page)
   await expect(m).toBeVisible()
   return m
@@ -191,10 +189,8 @@ test('capturas: cliente asignado y el menú «Caja y cierres» con «Notas»', a
   const creado = ((await r.json()) as { cliente: { nombre: string } }).cliente.nombre
 
   await expect(banda(page)).toContainText(LACTEOS.texto)
-  await page.getByRole('button', { name: 'Caja y cierres' }).click()
-  await expect(page.getByTestId('menu-item-notas')).toContainText('3 pendientes')
+  await expect(page.getByTestId('boton-notas')).toContainText('Notas · 3')
   await cap(page, 'CajaCierresNotas')
-  await page.keyboard.press('Escape')
 
   await page.getByTestId('boton-asignar-cliente').click()
   const w = page.getByRole('dialog', { name: TITULO_CLIENTE })
@@ -210,31 +206,30 @@ test('capturas: cliente asignado y el menú «Caja y cierres» con «Notas»', a
 test('capturas: el modal «Notas» (pendientes, hechas, vacía y con error)', async ({ page }) => {
   const { fallar } = await preparar(page, { pendientes: TRES, hechas: HECHAS })
   let m = await abrirNotas(page)
-  await expect(m.getByTestId('nota-tarjeta')).toHaveCount(3)
+  await expect(m.getByTestId('nota-tarjeta')).toHaveCount(6) // 3 pendientes y 3 hechas
   await expect(m.getByText('Dueño · ayer 21:05')).toBeVisible()
   await cap(page, 'Notas')
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await m.getByTestId(TESTID_CERRAR_VENTANA).click()
 
-  // Hechas con la recién marcada arriba; la cuenta de «Pendientes» queda en 2.
+  // Las hechas van después de las pendientes, con la recién marcada arriba.
   await page.unroute((u) => u.pathname === '/api/notas-turno')
   await page.route((u) => u.pathname === '/api/notas-turno', (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
     return new URL(r.request().url()).searchParams.get('estado') === 'hechas' ? json(r, 200, { notas: HECHAS }) : json(r, 200, { notas: [SODERO, LARGA] })
   })
   m = await abrirNotas(page)
-  await m.getByRole('tab', { name: 'Hechas' }).click()
   await expect(m.getByText('✓ Ana · hoy 8:12')).toBeVisible()
   await expect(m.getByText('✓ Dueño · 13/12 8:05')).toBeVisible()
   await expect(m.getByText('✓ Ana · 12/12 8:10')).toBeVisible()
   await cap(page, 'NotasHechas')
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await m.getByTestId(TESTID_CERRAR_VENTANA).click()
 
   await page.unroute((u) => u.pathname === '/api/notas-turno')
   await page.route((u) => u.pathname === '/api/notas-turno', (r) => (r.request().method() === 'GET' ? json(r, 200, { notas: [] }) : r.fallback()))
   m = await abrirNotas(page)
   await expect(m.getByText('No hay notas pendientes.')).toBeVisible()
   await cap(page, 'NotasVacia')
-  await m.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).click()
+  await m.getByTestId(TESTID_CERRAR_VENTANA).click()
 
   await page.unroute((u) => u.pathname === '/api/notas-turno')
   void fallar
@@ -245,25 +240,24 @@ test('capturas: el modal «Notas» (pendientes, hechas, vacía y con error)', as
   await cap(page, 'NotasError')
 })
 
-test('capturas: «Nueva nota» (vacía, cerca del tope y con error)', async ({ page }) => {
+test('capturas: la nota nueva (vacía, cerca del tope y con error)', async ({ page }) => {
   await preparar(page, { pendientes: TRES })
   const m = await abrirNotas(page)
-  await m.getByRole('button', { name: '+ Nueva nota' }).click()
-  const n = modalNueva(page)
-  const campo = n.getByLabel('Nota', { exact: true })
+  const campo = m.getByLabel('Nota nueva (hasta 200 letras)')
+  const agregar = m.getByRole('button', { name: 'Agregar', exact: true })
   await expect(campo).toBeFocused()
-  await expect(n.getByTestId('nota-contador')).toHaveText('0 / 200')
-  await expect(n.getByRole('button', { name: 'Dejar nota' })).toBeDisabled()
+  await expect(m.getByTestId('nota-contador')).toHaveText('0 / 200')
+  await expect(agregar).toBeDisabled()
   await cap(page, 'NotaNueva')
 
   await campo.fill(`${TEXTO_LARGO}. Gracias`)
-  await expect(n.getByTestId('nota-contador')).toHaveText('195 / 200')
+  await expect(m.getByTestId('nota-contador')).toHaveText('195 / 200')
   await cap(page, 'NotaNuevaTope')
 
   await page.route('**/api/notas-turno', (r) => (r.request().method() === 'POST' ? json(r, 500, { error: { codigo: 'error_interno', mensaje: 'Falló.' } }) : r.fallback()))
   await campo.fill('Controlar vencimiento de lácteos')
-  await expect(n.getByTestId('nota-contador')).toHaveText('32 / 200')
-  await n.getByRole('button', { name: 'Dejar nota' }).click()
-  await expect(n.getByRole('alert')).toContainText('No se pudo guardar la nota.')
+  await expect(m.getByTestId('nota-contador')).toHaveText('32 / 200')
+  await agregar.click()
+  await expect(m.getByRole('alert')).toContainText('No se pudo guardar la nota.')
   await cap(page, 'NotaNuevaError')
 })

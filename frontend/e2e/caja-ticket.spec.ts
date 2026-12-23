@@ -21,8 +21,8 @@
 //   - Total del ticket: data-testid="ticket-total".
 //   - Código inexistente: oferta con texto "Ese código no existe." y botón
 //     "Crear producto ahora".
-//   - ModalGenericoImporte (T-DIS-04): role="dialog" «Pan · importe libre», campo
-//     "Importe" con el formato adentro («$1.500»), botón «Agregar» y ✕ «Volver a la caja».
+//   - ModalGenericoImporte (T-DIS-04): role="dialog" «Pan Importe libre», campo
+//     "Importe" con el formato adentro («$1.500»), botón «Agregar al ticket» y ✕ «Cerrar».
 //   - ModalProductoRapido (T-DIS-04): role="dialog" «Producto nuevo», campos
 //     «Código leído» (precargado), "Nombre", "Precio", "Categoría" ("General"
 //     preseleccionada), botón «Crear y agregar al ticket» y ✕ «Volver a la caja».
@@ -72,7 +72,7 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   const campoImp = modalGen.getByLabel('Importe')
   await expect(campoImp).toBeFocused()
   await teclearHumano(campoImp, '1500')
-  await expect(campoImp).toHaveValue('$1.500') // T-DIS-04: el formato va dentro del campo
+  await expect(campoImp).toHaveValue('1.500') // T-DIS-04: el formato va dentro del campo
   const t2 = performance.now()
   await page.keyboard.press('Enter')
   await expect(modalGen).toHaveCount(0)

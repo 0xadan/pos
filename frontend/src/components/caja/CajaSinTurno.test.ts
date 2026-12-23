@@ -4,15 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import CajaSinTurno from './CajaSinTurno.svelte'
 
-const base = {
-  mostrarCobros: false, cobros: [], cuentas: [], resaltados: [] as number[], cargando: false, actualizando: false,
-  error: null, onAbrirTurno: () => {}, onActualizar: () => {},
-}
+const base = { onAbrirTurno: () => {} }
 const html = (extra: Record<string, unknown> = {}): string => render(CajaSinTurno, { props: { ...base, ...extra } }).body
 
 describe('CajaSinTurno: pendientes', () => {
   it('sin pendientes queda como siempre: sin lista', () => {
     const h = html()
+    expect(h).toContain('La caja está cerrada')
     expect(h).toContain('Abrir turno')
     expect(h).not.toContain('sin-turno-pendientes')
   })
@@ -29,7 +27,7 @@ describe('CajaSinTurno: pendientes', () => {
 
   it('una sola nota va en singular y sin las demás filas', () => {
     const h = html({ notasPendientes: 1 })
-    expect(h).toContain('1 nota pendiente')
+    expect(h).toContain('1 nota del turno anterior')
     expect(h).not.toContain('pendiente-facturas')
     expect(h).not.toContain('pendiente-pagos')
   })
