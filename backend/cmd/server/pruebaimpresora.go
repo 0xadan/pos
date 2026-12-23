@@ -60,6 +60,11 @@ func impresoraDe(cfg config.Config) (hwservicio.Impresora, string) {
 	return usblp.Nueva(cfg.Impresora, usblp.LimitePorDefecto), cfg.Impresora
 }
 
+// impresoraConectada mira si la impresora está, sin escribirle; la falsa siempre está.
+func impresoraConectada(cfg config.Config) func() bool {
+	return func() bool { return cfg.Impresora == config.ImpresoraFalsa || usblp.Presente(cfg.Impresora) }
+}
+
 // runPruebaImpresora: sin argumentos, la página de prueba (encabezado,
 // acentos, regla de N columnas y corte, sin pulso); con "cajon", solo el
 // pulso, con el PIN del Dueño leído sin eco por lector y auditado como

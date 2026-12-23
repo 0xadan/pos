@@ -27,6 +27,11 @@ func (m *Modulo) FijarComercio(c dominio.Comercio) error { return m.man.FijarCom
 // FijarConfig cambia ancho y pin del cajón sin reiniciar (RF-39).
 func (m *Modulo) FijarConfig(c dominio.ConfigImpresora) error { return m.man.FijarConfig(c) }
 
+// Panel arma las pruebas de impresora y cajón de la pantalla, con la misma impresora, encabezado y ancho.
+func (m *Modulo) Panel(encontrada func() bool, dueno servicio.DuenoPIN, aud servicio.Auditor) *servicio.Panel {
+	return servicio.NuevoPanel(m.man, encontrada, dueno, aud)
+}
+
 // Registrar asocia los manejadores a sus eventos, con el tope de respaldo
 // (la ventana corta antes). Se llama antes de RecuperarHuerfanos.
 func (m *Modulo) Registrar(o *outbox.Outbox) {

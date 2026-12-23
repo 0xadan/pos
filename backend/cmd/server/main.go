@@ -49,6 +49,7 @@ import (
 	"pos/backend/internal/hardware"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
+	hardwarehttp "pos/backend/internal/hardware/adaptadores/http"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
@@ -630,6 +631,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),
 		ofertashttp.Rutas(svcOfertas, logger),
+		hardwarehttp.Rutas(modHardware.Panel(impresoraConectada(cfg), ini.usuarios, ini.auditoria), logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
