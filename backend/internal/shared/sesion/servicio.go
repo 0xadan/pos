@@ -40,6 +40,8 @@ const (
 type Usuarios interface {
 	Dueno(ctx context.Context) (usuarios.Usuario, error)
 	RequierePIN(ctx context.Context, s usuarios.Solicitud) (usuarios.Autorizacion, error)
+	// FijarPINDueno guarda el primer PIN del Dueño (ErrPINYaConfigurado si ya tiene).
+	FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error
 	// OlvidarVerificacion saca la marca de Dueño verificado del dispositivo.
 	OlvidarVerificacion(dispositivoID int64)
 }
@@ -200,4 +202,21 @@ func (s *Servicio) MarcarUso(ctx context.Context, dispositivoID int64) error {
 		return ErrSinSesion
 	}
 	return nil
+}
+
+// CrearPINDueno guarda el primer PIN del Dueño, auditado en Caja PC. Si ya hay uno, ErrPINYaConfigurado: se mira antes
+// que el formato y se vuelve a mirar dentro de la transacción que lo escribe.
+func (s *Servicio) CrearPINDueno(ctx context.Context, pin registro.Secreto) error {
+	d, err := s.usu.Dueno(ctx)
+	if err != nil {
+		return err
+	}
+	if d.TienePIN {
+		return usuarios.ErrPINYaConfigurado
+	}
+	disp, err := CajaPC(ctx, s.base.Lector())
+	if err != nil {
+		return err
+	}
+	return s.usu.FijarPINDueno(ctx, pin, disp.ID)
 }

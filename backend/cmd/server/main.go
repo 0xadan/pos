@@ -208,6 +208,22 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
+	// Serve, los pedidos esperan en la cola del sistema.
+	ln, err := servidor.Escuchar(cfg.Direccion)
+	if err != nil {
+		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
+		return err
+	}
+	defer ln.Close()
+
+	// «Recuperar una copia» de la pantalla: se instala acá, antes de abrir la base y de leer la configuración (que
+	// también viene en la copia).
+	if err := aplicarRestauracionPendiente(ctx, cfg, modoARCA, logger, time.Now()); err != nil {
+		registrarNoArranca(logger, err)
+		return err
+	}
+
 	features, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json"))
 	if err != nil {
 		logger.Error("no arranca: feature flags inválidos", "error", err)
@@ -282,15 +298,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo leer la configuración del importador StarPOS", "error", err)
 		return err
 	}
-
-	// El puerto primero: si ya hay otro pos-server, este no toca la base ni retoma su trabajo (ADR 0039 y 0083). Hasta
-	// Serve, los pedidos esperan en la cola del sistema.
-	ln, err := servidor.Escuchar(cfg.Direccion)
-	if err != nil {
-		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
-		return err
-	}
-	defer ln.Close()
 
 	// Carpetas, base (abierta y migrada), clave de datos y Dueño antes de
 	// escuchar: si algo falla, no arranca.
@@ -617,6 +624,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err
 	}
+	// Confirmar una recuperación apaga el servidor de forma ordenada; systemd lo vuelve a levantar y ahí se instala.
+	ctx, detener := context.WithCancel(ctx)
+	defer detener()
+	recuperador := nuevoRecuperador(cfg, ini, svcBackups, modoARCA, logger, detener)
+	defer recuperador.descartar()
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
@@ -630,6 +642,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
+		recuperador.Rutas(),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),

@@ -25,7 +25,7 @@ var (
 func patronesDelServidor(t *testing.T) []string {
 	t.Helper()
 	vistos := map[string]bool{}
-	err := filepath.WalkDir("../../internal", func(ruta string, d fs.DirEntry, err error) error {
+	recorrer := func(ruta string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(ruta, ".go") || strings.HasSuffix(ruta, "_test.go") {
 			return err
 		}
@@ -50,9 +50,12 @@ func patronesDelServidor(t *testing.T) []string {
 			vistos[p] = true
 		}
 		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+	// Los módulos y, además, las rutas propias de este paquete (recuperar una copia).
+	for _, raiz := range []string{"../../internal", "."} {
+		if err := filepath.WalkDir(raiz, recorrer); err != nil {
+			t.Fatal(err)
+		}
 	}
 	vistos["GET /salud"] = true
 	var out []string

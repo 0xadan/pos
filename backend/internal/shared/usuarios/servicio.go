@@ -30,7 +30,8 @@ const (
 // Acciones devuelve el catálogo de este paquete para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
-		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado}
+		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
+		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado}
 }
 
 // Valores de la tabla usuario.

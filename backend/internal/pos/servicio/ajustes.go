@@ -31,6 +31,7 @@ type detalleAjusteManual struct {
 	Valor           int64           `json:"valor"`
 	ImporteCentavos dinero.Centavos `json:"importe_centavos"`
 	Descripcion     string          `json:"descripcion"`
+	PorPermiso      bool            `json:"por_permiso,omitempty"` // sin PIN, por el permiso del cajero
 }
 
 type snapshotItemTicket struct {
@@ -143,11 +144,12 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 	}
 
 	var (
-		requierePIN   bool
-		snap          snapshotTicket
-		operadorID    int64
-		autorizadoPor *int64
+		requierePIN bool
+		snap        snapshotTicket
+		operadorID  int64
+		aut         autorizacionRN21
 	)
+	faltaPIN := dominio.PINRequerido("Ingresá el PIN del Dueño para aplicar un descuento.")
 	if p.Tipo == dominio.AjusteDescuento {
 		requierePIN = true
 		err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -172,12 +174,10 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			return dominio.Venta{}, err
 		}
 
-		duenoID, err := s.autorizarDueno(ctx, AccionDescuentoManual, operadorID, disp.ID, p.PIN,
-			dominio.PINRequerido("Ingresá el PIN del Dueño para aplicar un descuento."))
+		aut, err = s.autorizarConPermiso(ctx, PermisoDescuentos, AccionDescuentoManual, operadorID, disp.ID, p.PIN, faltaPIN)
 		if err != nil {
 			return dominio.Venta{}, err
 		}
-		autorizadoPor = &duenoID
 	}
 
 	var salida dominio.Venta
@@ -197,6 +197,10 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			return dominio.ErrTicketVacioCobro
 		}
 
+		if err := s.revalidarPermiso(ctx, tx, aut, PermisoDescuentos, faltaPIN); err != nil {
+			return err
+		}
+
 		item, err := v.AgregarAjuste(reqDom, s.ahora())
 		if err != nil {
 			return err
@@ -213,7 +217,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 		itemPersistido := v.Items[len(v.Items)-1]
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     operador.ID(ctx, v.UsuarioID),
-			AutorizadoPor: autorizadoPor,
+			AutorizadoPor: aut.dueno,
 			DispositivoID: disp.ID,
 			Accion:        accion,
 			Entidad:       entidadVenta,
@@ -228,6 +232,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 				Valor:           p.Valor,
 				ImporteCentavos: itemPersistido.ImporteCentavos,
 				Descripcion:     itemPersistido.Descripcion,
+				PorPermiso:      aut.porPermiso,
 			},
 		}); err != nil {
 			return err

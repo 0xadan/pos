@@ -32,10 +32,12 @@ const (
 
 // DatosCliente son los campos editables para crear o actualizar un cliente.
 type DatosCliente struct {
-	Nombre               string
-	Telefono             *string
-	DocNro               *string
-	LimiteCentavos       dinero.Centavos
+	Nombre         string
+	Telefono       *string
+	DocNro         *string
+	LimiteCentavos dinero.Centavos
+	// LimitePorDefecto: el alta no mandó límite y toma el que fijó el Dueño (si no fijó ninguno, queda sin límite).
+	LimitePorDefecto     bool
 	SaldoInicialCentavos dinero.Centavos
 	// PlazoDias es el plazo propio de pago (1 a 365); nil = usa el general. Solo se guarda con CambiarPlazo.
 	PlazoDias    *int
@@ -362,6 +364,7 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 		Telefono:             tel,
 		DocNro:               doc,
 		LimiteCentavos:       d.LimiteCentavos,
+		LimitePorDefecto:     d.LimitePorDefecto,
 		SaldoInicialCentavos: d.SaldoInicialCentavos,
 		PlazoDias:            d.PlazoDias,
 		CambiarPlazo:         d.CambiarPlazo,

@@ -266,6 +266,7 @@ func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
 		Telefono:             e.Telefono,
 		DocNro:               e.DocNro,
 		LimiteCentavos:       limite,
+		LimitePorDefecto:     e.LimiteCentavos == nil,
 		SaldoInicialCentavos: saldoInicial,
 		PIN:                  e.PIN,
 	})

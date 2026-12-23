@@ -98,6 +98,9 @@ var Vedadas = map[string]bool{
 	"GET /api/backups/frase":                                 true,
 	"POST /api/backups/frase":                                true,
 	"POST /api/backups/prueba-restauracion":                  true,
+	"POST /api/backups/{id}/restaurar/preparar":              true, // recuperar una copia: solo el Dueño
+	"POST /api/backups/restaurar/confirmar":                  true,
+	"GET /api/backups/restauracion":                          true,
 	"GET /api/ofertas":                                       true,
 	"GET /api/ofertas/{id}":                                  true,
 	"POST /api/ofertas":                                      true,
@@ -180,6 +183,7 @@ var Permitidas = map[string]bool{
 	"POST /api/notas-turno":                               true,
 	"POST /api/notas-turno/{id}/hecha":                    true,
 	"GET /api/backups":                                    true,
+	"POST /api/backups":                                   true, // copia a mano, con PIN del Dueño
 	"GET /api/backups/drive":                              true,
 	"POST /api/backups/drive/conectar":                    true,
 	"POST /api/backups/drive/conectar/cancelar":           true,
@@ -263,8 +267,13 @@ var Permitidas = map[string]bool{
 	"POST /api/transferencias-a-elegir/{pago}":            true,
 	"DELETE /api/codigos/{codigo}":                        true,
 	"PUT /api/codigos/{codigo}":                           true,
+	"POST /api/dueno/pin":                                 true, // el primer PIN, antes de emparejar
+	"GET /api/primer-uso":                                 true,
+	"POST /api/primer-uso/terminado":                      true,
 	"GET /api/configuracion":                              true,
 	"POST /api/configuracion/atajos/restaurar":            true,
+	"GET /api/configuracion/fiado/limite":                 true, // RF-71: el Cajero ve el límite que se le propone
+	"PUT /api/configuracion/fiado/limite":                 true, // con PIN del Dueño
 	"GET /api/configuracion/genericos":                    true,
 	"POST /api/configuracion/genericos":                   true,
 	"PUT /api/configuracion/genericos/{codigo}":           true,
@@ -340,6 +349,9 @@ var Permitidas = map[string]bool{
 	"POST /api/usuarios":                                  true,
 	"POST /api/usuarios/{id}/baja":                        true,
 	"POST /api/usuarios/{id}/pin":                         true,
+	"POST /api/usuarios/{id}/desbloquear":                 true, // con PIN del Dueño
+	"GET /api/usuarios/{id}/permisos":                     true, // RN-21: la caja sabe si pedir el PIN
+	"PUT /api/usuarios/{id}/permisos":                     true, // con PIN del Dueño
 	"GET /api/ventas":                                     true,
 	"GET /api/ventas/{id}":                                true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":   true,

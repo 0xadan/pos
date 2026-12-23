@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/backups/dominio"
@@ -151,6 +152,8 @@ type Servicio struct {
 	sesiones  map[int64]string // URL de sesion de subida por backup (credencial: solo memoria)
 	carpetaOK string           // carpeta creada o confirmada en esta vida del proceso
 	despertar chan struct{}
+
+	copiando atomic.Bool // una copia a mano a la vez
 
 	muFrase sync.Mutex // cambiar la frase y crear un backup no se cruzan: la copia lleva la clave con que se cifro
 

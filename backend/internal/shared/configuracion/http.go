@@ -54,6 +54,8 @@ func Rutas(s *Servicio, alCambiar func(seccion string), logger *slog.Logger) ser
 		mux.HandleFunc("PUT /api/configuracion/{seccion}", m.guardar)
 		mux.HandleFunc("POST /api/configuracion/atajos/restaurar", m.restaurarAtajos)
 		mux.HandleFunc("POST /api/configuracion/pin-dueno", m.cambiarPIN)
+		mux.HandleFunc("GET /api/primer-uso", m.verPrimerUso)
+		mux.HandleFunc("POST /api/primer-uso/terminado", m.terminarPrimerUso)
 	}
 }
 

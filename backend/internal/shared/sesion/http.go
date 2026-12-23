@@ -25,6 +25,7 @@ const maxEdadCookie = 400 * 24 * 60 * 60
 const (
 	rutaSesion    = "/api/sesion"
 	rutaEmparejar = "/api/sesion/emparejar"
+	rutaPINDueno  = "/api/dueno/pin" // el primer PIN: sin él no se puede emparejar (ADR 0087)
 )
 
 // Mensajes al usuario.
@@ -48,7 +49,7 @@ type Verificador interface {
 // Exigir deja pasar a /api/* y /ws solo con una cookie de sesión válida y
 // pone el dispositivo en el contexto (ConDispositivo). Son públicas GET
 // /api/sesion, POST /api/sesion/emparejar, /salud y los archivos de la
-// interfaz. Sin sesión: 401 sin_sesion. Nunca registra la cookie.
+// interfaz, más POST /api/dueno/pin, que solo crea el primer PIN. Sin sesión: 401 sin_sesion. Nunca registra la cookie.
 func Exigir(v Verificador, h http.Handler, logger *slog.Logger) http.Handler {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -77,7 +78,7 @@ func Exigir(v Verificador, h http.Handler, logger *slog.Logger) http.Handler {
 // cuelan; las excepciones públicas se comparan exactas, sin limpiar.
 func protegida(r *http.Request) bool {
 	p := r.URL.Path
-	if (r.Method == http.MethodGet && p == rutaSesion) || (r.Method == http.MethodPost && p == rutaEmparejar) {
+	if (r.Method == http.MethodGet && p == rutaSesion) || (r.Method == http.MethodPost && (p == rutaEmparejar || p == rutaPINDueno)) {
 		return false
 	}
 	return bajoProtegido(p) || bajoProtegido(path.Clean("/"+p))
@@ -124,6 +125,7 @@ func Rutas(s *Servicio, d Desconectador, logger *slog.Logger) servidor.Registrad
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+rutaSesion, m.estado)
 		mux.HandleFunc("POST "+rutaEmparejar, m.emparejar)
+		mux.HandleFunc("POST "+rutaPINDueno, m.crearPINDueno)
 	}
 }
 
@@ -214,4 +216,23 @@ func recortar(s string) string {
 		return s[:maxValorLog] + "…"
 	}
 	return s
+}
+
+// crearPINDueno guarda el primer PIN del Dueño desde la pantalla (lo mismo que `pos-server dueno-pin`). Con un PIN ya
+// configurado responde 409 siempre, sin mirar lo que llegó: no sirve para cambiarlo ni para probar PINs.
+func (m *manejador) crearPINDueno(w http.ResponseWriter, r *http.Request) {
+	var p pedidoEmparejar
+	if err := servidor.LeerJSON(w, r, &p); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	switch err := m.svc.CrearPINDueno(r.Context(), p.PIN); {
+	case errors.Is(err, usuarios.ErrPINYaConfigurado):
+		servidor.ResponderError(w, http.StatusConflict, "pin_ya_configurado",
+			"El PIN del Dueño ya está creado. Para cambiarlo, andá a Configuración.")
+	case err != nil:
+		m.responderError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
