@@ -1,6 +1,6 @@
 # Propuesta 0104 — Detectar la transferencia en el cobro de cuenta
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: rediseño «POS desde cero» (L-Cobrar-transferencia, T-NUE-45)
 - Secciones del documento maestro: RF-21
 

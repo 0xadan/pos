@@ -1,6 +1,6 @@
 # Propuesta 0098: IVA, percepciones y autor de la compra
 
-Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24.
 
 ## Cambio a RF-65
 Texto actual: «Carga manual de compras: proveedor, ítems, cantidades y costo unitario; actualiza costo e historial.»

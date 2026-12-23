@@ -1,6 +1,6 @@
 # Propuesta 0086 — Salir de un cobro mixto devolviendo lo cobrado
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», lámina K-Mixto-falta (T-NUE-17)
 - Secciones del documento maestro: RF-06, 7.4 y RN-21
 

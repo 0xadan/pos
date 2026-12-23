@@ -1,6 +1,6 @@
 # Propuesta 0100 — Nombre de quien pagó y motivo «monto distinto» en Cobros recibidos
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: rediseño «POS desde cero», lámina I-Cobros-recibidos (T-NUE-54)
 - Secciones del documento maestro: RF-80 y RN-23
 

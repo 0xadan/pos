@@ -91,4 +91,29 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0080 | Nota en el ticket, impresa al pie (11.1, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N3) |
 | 0081 | Deshacer el último renglón quitado (RF-02, RN-21) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N5) |
 | 0082 | Mensaje al pie del ticket (11.1) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N12) |
-| 0107 | Impuestos de las compras: sacar un IVA y un impuesto «a mano» (RF-92) | aprobada por delegación (2026-12-23); pendiente de aplicar al maestro | T-NUE-70 |
+| 0083 | Nota de Crédito de una venta sin devolución | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-40 |
+| 0084 | «Más usados»: verlos sin turno y poder ocultarlos | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-14 |
+| 0085 | El recargo por cuotas lo fija el Dueño | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-15 |
+| 0086 | Salir de un cobro mixto devolviendo lo cobrado | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-17 |
+| 0087 | El Cierre Z cancela los tickets en espera y admite una nota | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-20 |
+| 0088 | «Efectivo en el cajón ahora», solo para el Dueño | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-21 |
+| 0089 | El resumen del día lo ve solo el Dueño | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-23 |
+| 0090 | «No controlar» el stock de un producto | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-27 |
+| 0091 | Aumentar precios: elegir el redondeo, aumentar el costo y bajar precios | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-29 |
+| 0092 | «Hacer factura por este pago» en efectivo | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-42 |
+| 0093 | Cambiar precios de un grupo sin mandar etiquetas | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-31 |
+| 0094 | Pagar de más deja saldo a favor | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-44 |
+| 0095 | días de la semana y ritmo de venta en las ofertas | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0096 | guardar ofertas que se pisan | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0097 | ideas de combos con período elegible, como combo y con título de la IA | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0098 | IVA, percepciones y autor de la compra | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0099 | total leído, bonificaciones y lectura repetida de la boleta | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0100 | Nombre de quien pagó y motivo «monto distinto» en Cobros recibidos | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-54 |
+| 0101 | Con el fiado apagado solo se bloquea fiar | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-46 |
+| 0102 | IVA de las listas de corredores y listas cargadas | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0103 | lo que queda al enviar un pedido y su texto | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0104 | Detectar la transferencia en el cobro de cuenta | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-45 |
+| 0105 | Más avisos de salud y arqueo declarado | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-22 |
+| 0106 | rubro del proveedor y reposición en packs | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0107 | Impuestos de las compras: sacar un IVA y un impuesto «a mano» (RF-92) | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-70 |
+| 0108 | el Cajero registra mermas sin ver costos | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |

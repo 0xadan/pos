@@ -1,6 +1,6 @@
 # Propuesta 0088 — «Efectivo en el cajón ahora», solo para el Dueño
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», láminas Z-Retiro, Z-Ingreso y Z-Pago-a-proveedor (T-NUE-21)
 - Secciones del documento maestro: RF-20 y RN-21
 

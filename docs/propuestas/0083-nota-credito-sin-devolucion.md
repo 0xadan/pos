@@ -1,6 +1,6 @@
 # Propuesta 0083 — Nota de Crédito de una venta sin devolución
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: rediseño «POS desde cero» (F-Nota-de-credito, C-Deshacer, T-NUE-40)
 - Secciones del documento maestro: RF-38 y RN-21
 

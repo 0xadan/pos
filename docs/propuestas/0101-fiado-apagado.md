@@ -1,6 +1,6 @@
 # Propuesta 0101 — Con el fiado apagado solo se bloquea fiar
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: rediseño «POS desde cero» (L-Vacio-y-fiado-apagado, T-NUE-46)
 - Secciones del documento maestro: RF-21
 

@@ -1,6 +1,6 @@
 # Propuesta 0105 — Más avisos de salud y arqueo declarado
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», láminas Z-Salud y Z-Contar (T-NUE-22 y T-NUE-24)
 - Secciones del documento maestro: RF-75 y RF-20
 

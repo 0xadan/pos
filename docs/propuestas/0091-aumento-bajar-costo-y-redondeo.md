@@ -1,6 +1,6 @@
 # Propuesta 0091 — Aumentar precios: elegir el redondeo, aumentar el costo y bajar precios
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lámina P-Aumento (T-NUE-29)
 - Secciones del documento maestro: RF-13, RF-40
 

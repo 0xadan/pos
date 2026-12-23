@@ -1,6 +1,6 @@
 # Propuesta 0107 — Impuestos de las compras: sacar un IVA y un impuesto «a mano»
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: T-NUE-70 (lámina H-Fiado-precios-y-stock del lienzo «POS desde cero»)
 - Sección del documento maestro: RF-92
 

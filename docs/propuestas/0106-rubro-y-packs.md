@@ -1,6 +1,6 @@
 # Propuesta 0106: rubro del proveedor y reposición en packs
 
-Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24.
 
 ## Cambio a RF-66
 Agregar tras «El proveedor puede tener un pedido mínimo en pesos (opcional).»: «También un rubro opcional, texto libre.»

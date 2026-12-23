@@ -1,6 +1,6 @@
 # Propuesta 0087 — El Cierre Z cancela los tickets en espera y admite una nota
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», lámina Z-Cierre-Z (T-NUE-20)
 - Secciones del documento maestro: RF-02, RF-20, CP-45, decisiones de la sección de supuestos y formato del Cierre Z
 

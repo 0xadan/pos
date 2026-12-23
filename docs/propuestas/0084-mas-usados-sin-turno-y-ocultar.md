@@ -1,6 +1,6 @@
 # Propuesta 0084 — «Más usados»: verlos sin turno y poder ocultarlos
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», láminas C-Sin-turno y H-Caja-y-teclas (T-NUE-14)
 - Secciones del documento maestro: RF-63
 

@@ -1,6 +1,6 @@
 # Propuesta 0090 — «No controlar» el stock de un producto
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lámina F-Impuestos-historial-y-stock (T-NUE-27)
 - Sección del documento maestro: RF-19
 

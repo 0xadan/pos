@@ -1,6 +1,6 @@
 # Propuesta 0097: ideas de combos con período elegible, como combo y con título de la IA
 
-Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24.
 
 ## Cambio a RF-85 (a)
 Texto actual: «el sistema analiza las ventas de los últimos 90 días y lista pares o grupos de productos que se compran juntos»

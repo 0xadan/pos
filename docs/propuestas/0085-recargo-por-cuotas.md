@@ -1,6 +1,6 @@
 # Propuesta 0085 — El recargo por cuotas lo fija el Dueño
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: lienzo «POS desde cero», láminas K-Tarjeta-a-mano y K-Tarjeta-Point (T-NUE-15)
 - Secciones del documento maestro: RF-53
 

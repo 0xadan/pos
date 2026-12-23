@@ -1,6 +1,6 @@
 # Propuesta 0092 — «Hacer factura por este pago» en efectivo
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: rediseño «POS desde cero» (L-Cobrar-efectivo, T-NUE-42)
 - Secciones del documento maestro: RF-21
 

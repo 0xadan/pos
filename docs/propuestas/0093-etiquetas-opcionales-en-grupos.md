@@ -1,6 +1,6 @@
 # Propuesta 0093 — Cambiar precios de un grupo sin mandar etiquetas
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24
 - Detectada en: láminas P-Grupo-nuevo, P-Grupo-precio-distinto y P-Cambiar-precio-del-grupo (T-NUE-31)
 - Sección del documento maestro: RF-13
 

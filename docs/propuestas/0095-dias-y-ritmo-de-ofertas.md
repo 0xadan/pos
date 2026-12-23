@@ -1,6 +1,6 @@
 # Propuesta 0095: días de la semana y ritmo de venta en las ofertas
 
-Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+Estado: aprobada por delegación (2026-12-23) y aplicada al maestro v3.24.
 
 ## Por qué
 El lienzo «desde cero» (P-Ofertas, P-Oferta, P-Oferta-con-ventas) tiene el selector «Días» y los datos «Venías vendiendo», «necesitás N por día», «Vendido u.» y «Ganaste con ofertas este mes».
