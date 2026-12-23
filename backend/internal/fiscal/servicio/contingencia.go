@@ -119,7 +119,9 @@ type PendienteComprobante struct {
 	Estado        string
 	Intentos      int
 	Creado        time.Time
-	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, MAS_DE_24H o EN_TRAMITE
+	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, ESPERA_ANTERIOR, MAS_DE_24H o EN_TRAMITE
+	// EsperaAID es el comprobante de la serie que traba a este (solo con ESPERA_ANTERIOR).
+	EsperaAID *int64
 	Codigo        *string
 	Receptor      ReceptorEnmascarado
 	Rechazo       []dominio.MotivoARCA
@@ -190,6 +192,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 			}
 			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], detenidas[f.ID], cierre, ahora))
 		}
+		marcarEsperas(filas, out.Comprobantes)
 		evs, err := s.repo.EventosFacturacion(ctx, q)
 		if err != nil {
 			return err
@@ -283,6 +286,26 @@ func armarPendiente(f FilaPendiente, abierta, detenida bool, cierre string, ahor
 	}
 	p.Reintentable = !trabado && !vencido
 	return p
+}
+
+// marcarEsperas cambia a ESPERA_ANTERIOR el motivo de los que todavía no tienen número y esperan porque otro de su serie
+// (CUIT, punto de venta y tipo) tiene un número trabado o vencido. Es derivado: no es un estado y no tienen acciones.
+func marcarEsperas(filas []FilaPendiente, out []PendienteComprobante) {
+	trabadas := map[dominio.Serie]int64{}
+	for i, p := range out {
+		if p.Estado == string(dominio.PendienteCAE) && p.Numero != nil && (p.Motivo == "SERIE_TRABADA" || p.Motivo == "VENCIDO") {
+			trabadas[filas[i].Comprobante.Serie()] = p.ID
+		}
+	}
+	for i := range out {
+		p := &out[i]
+		id, hay := trabadas[filas[i].Comprobante.Serie()]
+		if !hay || p.Estado != string(dominio.PendienteCAE) || p.Numero != nil || (p.Motivo != "EN_TRAMITE" && p.Motivo != "MAS_DE_24H") {
+			continue
+		}
+		p.Motivo, p.EsperaAID = "ESPERA_ANTERIOR", &id
+		p.Acciones, p.Reintentable = []string{}, false
+	}
 }
 
 func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento, ahora time.Time) PendienteEvento {

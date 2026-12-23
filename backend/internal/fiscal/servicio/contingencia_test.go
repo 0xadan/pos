@@ -1233,3 +1233,19 @@ func TestDestrabar_OtroNumeroSinConflicto(t *testing.T) {
 		})
 	}
 }
+
+// RN-19: el que no tiene número espera a la factura trabada de su serie; no es un estado y no tiene acciones.
+func TestPendientes_EsperaALaAnterior(t *testing.T) {
+	c := nuevoCt(t)
+	trabada := c.perdido() // con número y sin evento abierto
+	sigue := c.nuevo(0, dniBueno)
+	c.pedirEmision(sigue)
+	p := c.pendientes()
+	a, b := buscar(p, trabada), buscar(p, sigue)
+	if a == nil || a.Motivo != "SERIE_TRABADA" || a.EsperaAID != nil {
+		t.Fatalf("la trabada = %+v", a)
+	}
+	if b == nil || b.Motivo != "ESPERA_ANTERIOR" || b.EsperaAID == nil || *b.EsperaAID != trabada || len(b.Acciones) != 0 || b.Reintentable {
+		t.Fatalf("la que sigue = %+v; quiero ESPERA_ANTERIOR sin acciones", b)
+	}
+}

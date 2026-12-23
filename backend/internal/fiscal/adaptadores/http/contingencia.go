@@ -46,6 +46,7 @@ type pendienteSalida struct {
 	Acciones      []string                  `json:"acciones"`
 	Alerta        bool                      `json:"alerta"`
 	Reintentable  bool                      `json:"reintentable"` // T-DIS-06: «Reintentar ahora»
+	EsperaAID     *int64                    `json:"espera_a_id,omitempty"`
 }
 
 type eventoSalida struct {
@@ -85,7 +86,7 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 			TipoCbte: c.TipoCbte, Numero: c.Numero, FechaCbte: c.FechaCbte, LimiteFecha: c.LimiteFecha, MontoCentavos: c.MontoCentavos,
 			Estado: c.Estado, Intentos: c.Intentos, Creado: db.Fecha(c.Creado), Motivo: c.Motivo, Codigo: c.Codigo,
 			Receptor: receptorEnmascaradoSalida{DocTipo: c.Receptor.DocTipo, DocNroEnmascarado: c.Receptor.DocNroEnmascarado, CondicionIVA: c.Receptor.CondicionIVA},
-			Rechazo:  rech, Acciones: c.Acciones, Alerta: c.Alerta, Reintentable: c.Reintentable})
+			Rechazo:  rech, Acciones: c.Acciones, Alerta: c.Alerta, Reintentable: c.Reintentable, EsperaAID: c.EsperaAID})
 	}
 	es := make([]eventoSalida, 0, len(p.Eventos))
 	for _, e := range p.Eventos {
