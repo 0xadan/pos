@@ -136,6 +136,8 @@ type respuestaCobroCC struct {
 	SaldoAnteriorCentavos    int64               `json:"saldo_anterior_centavos"`
 	SaldoActualCentavos      int64               `json:"saldo_actual_centavos"`
 	Factura                  *facturaCobroSalida `json:"factura"`
+	// SinFacturaMotivo: "nada_para_facturar" cuando no lleva factura porque no había qué facturar (T-NUE-94).
+	SinFacturaMotivo string `json:"sin_factura_motivo,omitempty"`
 }
 
 type facturaCobroSalida struct {
@@ -174,6 +176,9 @@ func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	}
 	out.Factura = salidaFactura(res.Factura)
+	if res.NadaParaFacturar {
+		out.SinFacturaMotivo = dominio.ErrNadaParaFacturar.Codigo
+	}
 	return out
 }
 

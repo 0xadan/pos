@@ -475,6 +475,14 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 		}
 
+		// Antes de anotar el cobro: ¿lo que paga tiene algo para facturar, fuera cual fuera el medio?
+		hipotetico := facturablePrevio
+		if !facturaElAbono {
+			if hipotetico, err = s.facturableDe(ctx, tx, clienteID, val.MontoCentavos, true); err != nil {
+				return err
+			}
+		}
+
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
 		mov := dominio.MovimientoCC{
 			ClienteID:     clienteID,
@@ -617,6 +625,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			FacturaPedida:            pideFactura,
 			CuitFactura:              cuitFactura,
 			Factura:                  factura,
+			NadaParaFacturar:         factura == nil && hipotetico == 0,
 		}
 		return nil
 	}()

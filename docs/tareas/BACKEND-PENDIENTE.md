@@ -368,6 +368,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 # Fidelidad al lienzo: backend hecho
 
+### Cobro de cuenta sin nada para facturar (L-Cobrar, fidelidad)
+- **Backend hecho (T-NUE-94); falta conectar la pantalla.** Con «Hacer factura» sobre algo sin nada facturable (saldo inicial, ya facturado), `POST /api/clientes/{id}/pagos` sigue dando 409 `nada_para_facturar` sin cobrar nada.
+- La respuesta del cobro (201, también el digital) suma `"sin_factura_motivo": "nada_para_facturar"` cuando no lleva factura porque no había qué facturar (se omite en los demás casos y al releer un cobro). Con ese campo la pantalla no debe decir «El efectivo no se factura.» ni «ya estaba facturado», sino «Ese pago no tiene nada para facturar.».
+
 ### Buscar sin turno abierto (C-Sin-turno, fidelidad)
 - **Backend hecho (T-NUE-93); falta conectar la pantalla.** `GET /api/caja/busqueda` (misma ruta y respuesta) ya no da 409 `sin_turno`: sin turno también busca, solo lectura. Agregar al ticket sigue exigiendo turno (RF-20).
 

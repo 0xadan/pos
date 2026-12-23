@@ -328,6 +328,9 @@ type ResultadoCobroCC struct {
 	CuitFactura   string
 	// Factura es el comprobante del cobro (T-NUE-43); nil = no lleva.
 	Factura *FacturaCobro
+	// NadaParaFacturar: lo pagado no tenía nada facturable (saldo inicial o ya facturado), con el medio que fuera.
+	// Solo en la respuesta del cobro, no al releerlo (T-NUE-94).
+	NadaParaFacturar bool
 }
 
 // Estados del comprobante de un cobro, como los ve la pantalla.

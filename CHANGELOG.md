@@ -4,6 +4,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- El cobro de cuenta avisa que no había nada para facturar (en lugar de «El efectivo no se factura»).
+
 - Se pueden buscar productos con la caja cerrada (solo para consultar).
 - La conciliación muestra quién pagó un cobro sin factura, cuando Mercado Pago lo informó.
 - La auditoría registra la compra cargada, el producto dado de baja, la cuenta de cobro conectada y la copia subida a Drive.
