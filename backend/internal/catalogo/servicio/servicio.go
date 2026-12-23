@@ -155,7 +155,7 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	// FijarCostoNeto guarda (nil = limpia) el costo sin impuestos y los ids de impuesto del producto (RF-92).
-	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64) error
+	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64, pct *dominio.PorcentajesCosto) error
 	// Impuestos de compra (RF-92): ListarImpuestosCompra trae solo los activos, IVA primero.
 	ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
 	// ListarIVAQuitados, BajarIVA y ReponerIVA sacan y vuelven a ofrecer los renglones fijos de IVA.
@@ -197,6 +197,7 @@ type Repositorio interface {
 	ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error)
 	// InsertarSinonimo: uno repetido da dominio.ErrSinonimoRepetido.
 	InsertarSinonimo(ctx context.Context, q db.Ejecutor, d dominio.DatosSinonimo, ahora time.Time) (int64, error)
+	QuitarSinonimo(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
 	FijarActivoSinonimo(ctx context.Context, q db.Ejecutor, id int64, activo bool, ahora time.Time) error
 	// MasVendidos: tickets distintos por producto desde «desde».
 	MasVendidos(ctx context.Context, q db.Ejecutor, desde time.Time) (map[int64]int, error)
@@ -335,7 +336,7 @@ type Repositorio interface {
 	// DescartarBorrador borra renglones y cabecera de un BORRADOR; false si ya no lo es.
 	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
-	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
+	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, envio DatosEnvio, ahora time.Time) (bool, error)
 
 	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
 	// LeerEstadoPedido: proveedor y estado de un pedido, sin renglones; dominio.ErrNoExiste si no está.
@@ -369,6 +370,8 @@ type Repositorio interface {
 	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
 	// LeerCargaListaPorToken devuelve la carga de esa lectura con sus ítems; ok es false si no hay.
 	LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (c dominio.CargaLista, ok bool, err error)
+	// ListarUltimasCargasLista: la última carga de cada proveedor activo, sin ítems.
+	ListarUltimasCargasLista(ctx context.Context, q db.Ejecutor) ([]dominio.CargaLista, error)
 	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
 	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
 	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
@@ -387,6 +390,9 @@ type CandidatoAumento struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	PacksConPrecio      int
+	// PackUnidades es el pack más chico con precio propio (0 = ninguno).
+	PackUnidades  int
+	CostoCentavos dinero.Centavos
 	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
 	GrupoPrecioID int64
 	GrupoNombre   string

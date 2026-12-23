@@ -280,6 +280,14 @@ func TestCobroTransferencia_PagoUsado_NoSeOfrece_CP21(t *testing.T) {
 		t.Fatalf("la ventana de la venta 2 tiene que cubrir la 77: %+v", e.mpp.ultimo())
 	}
 	quieroIDs(t, e.actual(), 78)
+	// La ya usada se informa aparte, con la venta que la tiene (lienzo, «Esperando la transferencia»).
+	usadas := e.actual().Usadas
+	if len(usadas) != 1 || usadas[0].ID != 77 || usadas[0].VentaNumeroTicket == nil || *usadas[0].VentaNumeroTicket != 1 {
+		t.Fatalf("usadas = %+v; quiero la 77 en la venta 1", usadas)
+	}
+	if _, err := e.confirmar(77); err == nil {
+		t.Fatal("una ya usada no se puede confirmar")
+	}
 	e.quieroEstados(v2.ID, "EsperandoPago/EsperandoPago")
 }
 

@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 
@@ -287,15 +288,20 @@ func (s *Servicio) guardarItemYActualizarVenta(ctx context.Context, tx db.Ejecut
 }
 
 // PanelLateral arma el panel lateral derecho (Más usados + categorías activas con
-// genéricos o pesables) en una única instantánea de lectura exigiendo turno abierto (RF-63).
+// genéricos o pesables) en una única instantánea de lectura (RF-63). Sin turno abierto se puede leer
+// igual (solo lectura): TurnoID es 0 y Más usados es el que tendría el turno si se abriera ahora.
 func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, error) {
 	var out dominio.PanelLateral
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var mu []MasUsadoTurno
 		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, q)
-		if err != nil {
-			return err
+		switch {
+		case errors.Is(err, dominio.ErrSinTurno):
+			turnoID = 0
+			mu, err = s.turno.MasUsadosPrevistos(ctx, q)
+		case err == nil:
+			mu, err = s.turno.MasUsadosDeTurno(ctx, q, turnoID)
 		}
-		mu, err := s.turno.MasUsadosDeTurno(ctx, q, turnoID)
 		if err != nil {
 			return err
 		}
@@ -533,7 +539,8 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 	if err != nil {
 		return nil, err
 	}
-	if !s.fiadoEnabled || s.clientes == nil {
+	// Con el fiado apagado el cliente se puede elegir igual (para su factura); el tramo Fiado lo rechaza el cobro.
+	if s.clientes == nil {
 		return nil, dominio.ErrFiadoDeshabilitado
 	}
 	var salida *dominio.Venta

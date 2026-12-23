@@ -237,6 +237,17 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 	return cobros, cuentas, err
 }
 
+// medioDeCobro: una transferencia o un envío no llevan QR ni Point.
+func medioDeCobro(tipo dominio.TipoCobroRecibido, medio string) string {
+	if tipo != dominio.TipoCobroOtroIngreso {
+		return ""
+	}
+	return medio
+}
+
+// margenOtraVenta es cuánto antes o después de la transferencia se busca la venta anotada con otro monto.
+const margenOtraVenta = 10 * time.Minute
+
 // ConsultarCobrosCuenta trae los cobros de una cuenta desde la última consulta hasta ahora, del más viejo al más nuevo y
 // por tramos. Cada tramo se guarda completo antes de pedir el siguiente, así que un corte no pierde ni saltea nada: la
 // próxima vuelta sigue desde el último tramo guardado. El candado de la cuenta se suelta entre tramos para no frenar la caja.
@@ -408,6 +419,8 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 				Tipo:          tipo,
 				Estado:        estado,
 				E2EFin:        dominio.FinE2E(p.E2EID, 6),
+				NombrePagador: p.NombrePagador,
+				Medio:         medioDeCobro(tipo, p.Medio),
 				CreatedAt:     ahora,
 				ComisionReal:  p.ComisionCentavos,
 			})
@@ -727,9 +740,19 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 	ahora := s.ahora()
 	for i, c := range cobros {
 		if c.Estado == dominio.CobroRecibidoARevisar {
-			if ya, err := s.pagoYaAnotado(ctx, q, c); err == nil && ya {
+			if pago, err := s.pagoAnotadoDe(ctx, q, c); err == nil && pago != nil {
 				cobros[i].MotivoARevisar = dominio.MotivoPagoAnotado
+				if d, err := s.repo.DatosPagoAnotado(ctx, q, pago.ID); err == nil {
+					cobros[i].PagoAnotado = &d
+				}
 				continue
+			}
+			if c.PagoID == nil {
+				t, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
+				if err == nil && t != nil {
+					cobros[i].MotivoARevisar, cobros[i].VentaSugerida = dominio.MotivoMontoDistintoVenta, t
+					continue
+				}
 			}
 			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, s.exigeTope, ahora)
 			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
@@ -747,9 +770,19 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 
 // pagoYaAnotado: hay un pago anotado a mano, sin unir, que puede ser este cobro. Facturarlo puede dar dos facturas (RN-23.3).
 func (s *Servicio) pagoYaAnotado(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (bool, error) {
+	p, err := s.pagoAnotadoDe(ctx, q, c)
+	return p != nil, err
+}
+
+// pagoAnotadoDe devuelve el primer pago anotado a mano que puede ser el cobro; nil si no hay.
+func (s *Servicio) pagoAnotadoDe(ctx context.Context, q db.Ejecutor, c dominio.CobroRecibido) (*dominio.PagoTransferenciaManual, error) {
 	pagos, err := s.repo.PagosTransferenciaManualPendientes(ctx, q, c.CuentaCobroID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) }), nil
+	i := slices.IndexFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) })
+	if i < 0 {
+		return nil, nil
+	}
+	return &pagos[i], nil
 }

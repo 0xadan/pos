@@ -1,11 +1,13 @@
 package servicio
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
+	"slices"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
@@ -184,4 +186,51 @@ func (s *Servicio) guardarAtribucionFoto(ctx context.Context, nombreFoto string,
 		return err
 	}
 	return arch.EscribirAtribucion(ctx, nombreFoto, b)
+}
+
+// BuscarFotoSugeridaProducto busca la foto sugerida de un producto ya guardado
+// (RF-12, T-NUE-28), aunque su código no se haya consultado en el alta: recorre
+// las fuentes con la misma caché. Solo se llama cuando el Dueño lo pide. La
+// foto no se baja acá: la baja el servidor cuando la pantalla muestra la
+// miniatura o el Dueño toca «Usar esta foto».
+func (s *Servicio) BuscarFotoSugeridaProducto(ctx context.Context, productoID int64) (string, dominio.FotoSugeridaEAN, error) {
+	var codigos []dominio.CodigoBarra
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.repo.LeerProducto(ctx, q, productoID); err != nil {
+			return err
+		}
+		var err error
+		codigos, err = s.repo.ListarCodigosProducto(ctx, q, productoID)
+		return err
+	}); err != nil {
+		return "", dominio.FotoSugeridaEAN{}, err
+	}
+	// Primero el código de la unidad.
+	slices.SortStableFunc(codigos, func(a, b dominio.CodigoBarra) int { return cmp.Compare(a.UnidadesPorPack, b.UnidadesPorPack) })
+	sinConexion := false
+	for _, c := range codigos {
+		if !dominio.EsEANConsultable(c.Codigo) {
+			continue
+		}
+		var fila FilaCacheEAN
+		if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+			var err error
+			fila, _, err = s.repo.LeerCacheEAN(ctx, q, c.Codigo)
+			return err
+		}); err != nil {
+			return "", dominio.FotoSugeridaEAN{}, err
+		}
+		resp, err := s.consultarCadenaEAN(ctx, c.Codigo, fila)
+		if err != nil {
+			return "", dominio.FotoSugeridaEAN{}, err
+		}
+		if resp.Foto != nil {
+			return c.Codigo, *resp.Foto, nil
+		}
+		sinConexion = sinConexion || resp.Estado == dominio.EstadoEANSinConexion
+	}
+	if sinConexion {
+		return "", dominio.FotoSugeridaEAN{}, ErrFotoSugeridaNoDisponible
+	}
+	return "", dominio.FotoSugeridaEAN{}, ErrSinFotoSugerida
 }

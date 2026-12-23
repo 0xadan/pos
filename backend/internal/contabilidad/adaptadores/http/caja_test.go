@@ -330,8 +330,12 @@ func TestHTTP_Cierres(t *testing.T) {
 	})
 	t.Run("cierre-z 409 ticket_en_curso", func(t *testing.T) {
 		v := a.venta(turno, "EnCurso", 0)
-		a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`).
-			quiereError(t, http.StatusConflict, "ticket_en_curso", msjEnCurso)
+		// T-NUE-24: dice qué ticket traba.
+		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`)
+		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"ticket_en_curso"`) ||
+			!strings.Contains(string(r.cuerpo), msjEnCurso) || !strings.Contains(string(r.cuerpo), `"productos":1`) {
+			t.Fatalf("ticket_en_curso = %d %s", r.codigo, r.cuerpo)
+		}
 		// Se pone en espera: ya no bloquea (queda para CP-45).
 		a.exec("UPDATE venta SET estado = 'Pausada' WHERE id = ?", v)
 	})
@@ -340,6 +344,14 @@ func TestHTTP_Cierres(t *testing.T) {
 		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3170000,"esperado_visto_centavos":3000000}`)
 		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"esperado_cambio"`) {
 			t.Fatalf("cierre-z con esperado viejo = %d %s; quiero 409 esperado_cambio", r.codigo, r.cuerpo)
+		}
+		if !strings.Contains(string(r.cuerpo), `"cambio_centavos":170000`) {
+			t.Fatalf("sin el cambio: %s", r.cuerpo)
+		}
+		// T-NUE-24: «Declarar» deja anotado lo contado; la vista previa común no.
+		a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":3000000,"anotar":true}`).quiere(t, http.StatusOK)
+		if a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'ARQUEO_DECLARADO'") != 1 {
+			t.Fatal("tiene que quedar un solo arqueo declarado")
 		}
 		if a.contar("SELECT count(*) FROM caja_turno WHERE estado = 'ABIERTO'") != 1 {
 			t.Fatal("cerró con el esperado viejo")
@@ -372,6 +384,11 @@ func TestHTTP_Cierres(t *testing.T) {
 		}
 		if len(l) != 1 || num(t, l[0], "turno_id") != turno || l[0]["apertura"] != "2026-12-02T00:30:00.000Z" ||
 			l[0]["cierre"] != "2026-12-02T00:33:00.000Z" || num(t, l[0], "diferencia_centavos") != -20_000 {
+			t.Fatalf("cierres = %s", r.cuerpo)
+		}
+		// T-NUE-18: quién abrió y cerró, lo que quedó en el cajón y lo vendido.
+		if l[0]["abierto_por"] != "Dueño" || l[0]["cerrado_por"] != "Dueño" || num(t, l[0], "contado_efectivo_centavos") != 3_150_000 ||
+			num(t, l[0], "vendido_centavos") != 170_000 || num(t, l[0], "cantidad_ventas") != 1 {
 			t.Fatalf("cierres = %s", r.cuerpo)
 		}
 		// Sin turno abierto, reimprime.
@@ -417,5 +434,19 @@ func TestHTTP_Caja_SinSesionYOrigenAjeno(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// RF-20, RN-21 (T-NUE-21): «Efectivo en el cajón ahora» sale solo con el PIN del Dueño y queda auditado.
+func TestHTTP_EfectivoEnCajon(t *testing.T) {
+	a := nuevaAPICaja(t)
+	const ruta = "/api/caja/turno/efectivo-en-cajon"
+	a.abrir(2_000_000)
+	r := a.post(ruta, `{}`)
+	if r.codigo == http.StatusOK || !strings.Contains(string(r.cuerpo), `"pin_requerido"`) {
+		t.Fatalf("sin PIN = %d %s", r.codigo, r.cuerpo)
+	}
+	if n := a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'EFECTIVO_ESPERADO_VISTO'"); n != 0 {
+		t.Fatalf("auditorías = %d", n)
 	}
 }

@@ -16,8 +16,16 @@ import (
 
 // Combos sugeridos y resultado de ofertas (RF-85 a y b, RN-25): todo se deriva al leer, sin red ni IA.
 
-// DiasAnalisis es la ventana de ventas que mira el análisis de combos.
-const DiasAnalisis = 90
+// Redactor pide a la IA el título de un combo (T-NUE-34); un error deja el título armado por el sistema.
+type Redactor interface {
+	RedactarTituloCombo(ctx context.Context, nombres []string) (string, error)
+}
+
+// ConRedactor configura quién redacta el título de las sugerencias aceptadas.
+func (s *Servicio) ConRedactor(r Redactor) *Servicio {
+	s.redactor = r
+	return s
+}
 
 // ImportesVentas son los importes de lo vendido; las marcas dicen si algo es estimado.
 type ImportesVentas struct {
@@ -78,6 +86,7 @@ type ProductoCombo struct {
 // Sugerencia es un combo que se compra junto, con el descuento seguro (RN-25).
 type Sugerencia struct {
 	Titulo                        string
+	Frase                         string // «A + B: llevá los dos y ahorrá»
 	Disparadores                  []ProductoCombo
 	Complemento                   ProductoCombo
 	TicketsGrupo                  int
@@ -108,6 +117,9 @@ type Sugerencias struct {
 type PedidoSugerencia struct {
 	Disparadores  []int64
 	ComplementoID int64
+	// Tipo: CRUZADA (por defecto) o COMBO. Dias: el período con que se vio la sugerencia (0 = configuración).
+	Tipo dominio.TipoOferta
+	Dias int
 }
 
 const avisoCostoEstimado = "El costo es estimado: cargá el costo real antes de activarla."
@@ -117,12 +129,12 @@ var errSinVentas = errors.New("ofertas: combos sugeridos sin el puerto Ventas")
 // zonaLocal es America/Argentina/Buenos_Aires.
 var zonaLocal = reloj.ZonaAR()
 
-// rangoAnalisis va del inicio del día local de hace 89 días al inicio de mañana.
-func rangoAnalisis(ahora time.Time) (desde, hasta time.Time, dia time.Time) {
+// rangoAnalisis va del inicio del día local de hace dias−1 al inicio de mañana.
+func rangoAnalisis(ahora time.Time, dias int) (desde, hasta time.Time, dia time.Time) {
 	l := ahora.In(zonaLocal)
 	dia = time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, zonaLocal)
 	hasta = time.Date(l.Year(), l.Month(), l.Day()+1, 0, 0, 0, 0, zonaLocal).UTC()
-	desde = time.Date(l.Year(), l.Month(), l.Day()-(DiasAnalisis-1), 0, 0, 0, 0, zonaLocal).UTC()
+	desde = time.Date(l.Year(), l.Month(), l.Day()-(dias-1), 0, 0, 0, 0, zonaLocal).UTC()
 	return desde, hasta, dia
 }
 
@@ -133,11 +145,11 @@ type analisis struct {
 	datos   map[int64]dominio.ItemOferta
 }
 
-func (s *Servicio) analizar(ctx context.Context, ahora time.Time) (analisis, error) {
+func (s *Servicio) analizar(ctx context.Context, ahora time.Time, dias int) (analisis, error) {
 	if s.ventas == nil {
 		return analisis{}, errSinVentas
 	}
-	desde, hasta, _ := rangoAnalisis(ahora)
+	desde, hasta, _ := rangoAnalisis(ahora, dias)
 	tickets, err := s.ventas.ProductosPorTicket(ctx, desde, hasta)
 	if err != nil {
 		return analisis{}, err
@@ -216,16 +228,25 @@ func propuesto(o dominio.Oferta, ev dominio.Evaluacion) (dinero.Centavos, error)
 	return dinero.Centavos(p), nil
 }
 
-// Sugerencias lista los combos que se compran juntos en los últimos 90 días (RF-85 a).
+// Sugerencias lista los combos que se compran juntos en el período configurado (RF-85 a).
 func (s *Servicio) Sugerencias(ctx context.Context) (Sugerencias, error) {
-	ahora := s.ahora()
-	a, err := s.analizar(ctx, ahora)
+	return s.SugerenciasDe(ctx, 0)
+}
+
+// SugerenciasDe es Sugerencias mirando los últimos pedido días (0 = los de la configuración).
+func (s *Servicio) SugerenciasDe(ctx context.Context, pedido int) (Sugerencias, error) {
+	cfg := s.configCombos()
+	dias, err := cfg.Ventana(pedido)
 	if err != nil {
 		return Sugerencias{}, err
 	}
-	cfg := s.configCombos()
-	desde, _, dia := rangoAnalisis(ahora)
-	salida := Sugerencias{Dias: DiasAnalisis, Desde: desde.In(zonaLocal).Format(time.DateOnly), Hasta: dia.Format(time.DateOnly),
+	ahora := s.ahora()
+	a, err := s.analizar(ctx, ahora, dias)
+	if err != nil {
+		return Sugerencias{}, err
+	}
+	desde, _, dia := rangoAnalisis(ahora, dias)
+	salida := Sugerencias{Dias: dias, Desde: desde.In(zonaLocal).Format(time.DateOnly), Hasta: dia.Format(time.DateOnly),
 		TicketsPeriodo: a.tickets, MinimoTickets: cfg.MinimoTickets, MargenMinimoPB: s.margenPB, Sugerencias: []Sugerencia{}}
 	vig := ahora.AddDate(0, 0, cfg.VigenciaDias)
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -273,6 +294,7 @@ func (s *Servicio) sugerencia(ctx context.Context, q db.Ejecutor, a analisis, g 
 	}
 	sug.Complemento = ProductoCombo{ProductoID: g.Complemento, Nombre: a.datos[g.Complemento].Nombre, Tickets: g.TicketsPorProducto[g.Complemento]}
 	sug.Titulo = strings.Join(nombres, " + ") + " → " + sug.Complemento.Nombre
+	sug.Frase = fraseCombo(append(nombres, sug.Complemento.Nombre))
 	dup, hay, err := s.repo.Duplicada(ctx, q, g.Disparadores, g.Complemento)
 	if err != nil {
 		return Sugerencia{}, err
@@ -293,6 +315,27 @@ func (s *Servicio) sugerencia(ctx context.Context, q db.Ejecutor, a analisis, g 
 	return sug, nil
 }
 
+// fraseCombo es «A + B: llevá los dos y ahorrá».
+func fraseCombo(nombres []string) string {
+	cuantos := "dos"
+	if len(nombres) == 3 {
+		cuantos = "tres"
+	}
+	return strings.Join(nombres, " + ") + ": llevá los " + cuantos + " y ahorrá"
+}
+
+// redactar devuelve el título de la IA, o el de siempre si está apagada o no contesta.
+func (s *Servicio) redactar(ctx context.Context, nombres []string, defecto string) (string, bool) {
+	if s.redactor == nil {
+		return defecto, false
+	}
+	t, err := s.redactor.RedactarTituloCombo(ctx, nombres)
+	if err != nil || t == "" {
+		return defecto, false
+	}
+	return t, true
+}
+
 func errSugerenciaInvalida() error {
 	return dominio.DatosInvalidos("Elegí una sugerencia de la lista.")
 }
@@ -310,8 +353,20 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 		}
 		vistos[id] = true
 	}
+	tipo := p.Tipo
+	switch tipo {
+	case "":
+		tipo = dominio.TipoCruzada
+	case dominio.TipoCruzada, dominio.TipoCombo:
+	default:
+		return Oferta{}, dominio.DatosInvalidos("Elegí si la idea es un combo o una venta cruzada.")
+	}
+	dias, err := s.configCombos().Ventana(p.Dias)
+	if err != nil {
+		return Oferta{}, err
+	}
 	ahora := s.ahora()
-	a, err := s.analizar(ctx, ahora)
+	a, err := s.analizar(ctx, ahora, dias)
 	if err != nil {
 		return Oferta{}, err
 	}
@@ -363,8 +418,18 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 		items = append(items, ItemPedido{ProductoID: id, CantidadMilesimas: 1000, Rol: dominio.RolDisparador})
 	}
 	items = append(items, ItemPedido{ProductoID: grupo.Complemento, CantidadMilesimas: 1000, Rol: dominio.RolComplemento})
-	pedidoOferta := PedidoOferta{Titulo: strings.Join(nombres, " + ") + " → " + a.datos[grupo.Complemento].Nombre, Tipo: dominio.TipoCruzada,
+	complemento := a.datos[grupo.Complemento].Nombre
+	todos := append(slices.Clone(nombres), complemento)
+	titulo, _ := s.redactar(ctx, todos, strings.Join(nombres, " + ")+" → "+complemento)
+	pedidoOferta := PedidoOferta{Titulo: titulo, Tipo: tipo,
 		DescuentoCentavos: prop, VigenciaDesde: o.VigenciaDesde, VigenciaHasta: o.VigenciaHasta, Items: items, Estado: EstadoBorrador}
+	if tipo == dominio.TipoCombo {
+		// El combo es un precio por el conjunto: el normal menos el descuento propuesto.
+		pedidoOferta.DescuentoCentavos, pedidoOferta.PrecioCentavos = 0, ev.PrecioNormalCentavos-prop
+		for i := range pedidoOferta.Items {
+			pedidoOferta.Items[i].Rol = dominio.RolItem
+		}
+	}
 	return s.crear(ctx, pedidoOferta, "SUGERIDA", func(tx db.Ejecutor, nueva dominio.Oferta) error {
 		dup, hay, err := s.repo.Duplicada(ctx, tx, grupo.Disparadores, grupo.Complemento)
 		if err != nil {
@@ -404,6 +469,10 @@ type ResultadoOferta struct {
 	Oferta          ImportesVentas
 	Conjunto        ConjuntoVentas
 	Avisos          []AvisoComision
+	// «Vendidas en N días» y «Antes de la oferta» (T-NUE-32); Dias en 0 = sin el puerto de ventas.
+	Vendidas    dinero.Milesimas
+	Dias        int
+	AntesPorDia dinero.Milesimas
 }
 
 // Resultado devuelve los avisos de la oferta (SQLite) y sus ventas y margen (puerto Ventas). Un borrador no tiene.
@@ -442,8 +511,30 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 	if err != nil {
 		return ResultadoOferta{}, err
 	}
-	return ResultadoOferta{OfertaID: id, Titulo: g.Titulo, Tipo: g.Tipo, Estado: g.Estado, VigenciaDesde: g.VigenciaDesde, VigenciaHasta: g.VigenciaHasta,
+	res := ResultadoOferta{OfertaID: id, Titulo: g.Titulo, Tipo: g.Tipo, Estado: g.Estado, VigenciaDesde: g.VigenciaDesde, VigenciaHasta: g.VigenciaHasta,
 		Final:           g.Estado == EstadoFinalizada || g.VigenciaHasta.Before(s.ahora()),
 		AvisosMostrados: mostrados, AvisosAceptados: aceptados, VentasAsociadas: v.VentasAsociadas, MargenMinimoPB: g.MargenMinimoPB,
-		Oferta: v.Oferta, Conjunto: v.Conjunto, Avisos: v.Avisos}, nil
+		Oferta: v.Oferta, Conjunto: v.Conjunto, Avisos: v.Avisos}
+	if d, ok := s.ventas.(VentasDetalle); ok {
+		vendido, err := d.VendidoPorOferta(ctx)
+		if err != nil {
+			return ResultadoOferta{}, err
+		}
+		res.Vendidas = vendido[id]
+		hasta := s.ahora()
+		if g.VigenciaHasta.Before(hasta) {
+			hasta = g.VigenciaHasta
+		}
+		if hasta.After(g.VigenciaDesde) {
+			res.Dias = int(hasta.Sub(g.VigenciaDesde)/(24*time.Hour)) + 1
+		}
+		r, err := s.ritmoDe(ctx, g.Oferta, dominio.Evaluacion{})
+		if err != nil {
+			return ResultadoOferta{}, err
+		}
+		if r != nil {
+			res.AntesPorDia = r.VendiaPorDia
+		}
+	}
+	return res, nil
 }

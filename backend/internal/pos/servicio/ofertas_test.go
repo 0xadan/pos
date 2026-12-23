@@ -42,6 +42,7 @@ import (
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -412,4 +413,42 @@ func TestDevolucion_ConAjusteDeOferta(t *testing.T) {
 			t.Fatalf("Modificar título y vigencia = %+v, %v; quiero ok con el precio intacto", g, err)
 		}
 	})
+}
+
+// RF-14 (T-NUE-33): dos ofertas sobre el yogur; la caja aplica la que más conviene y devolver a medias se frena.
+func TestOfertasQueSePisan_EnLaCaja(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	y := e.prepararProducto("Yogur", 190_000, "7790387000040")
+	svc := cablearOfertas(t, e, e.pos)
+	if _, err := svc.Crear(ctxDueno(e), yogures2x3500(y.ID)); err != nil { // ahorra $300 cada dos
+		t.Fatal(err)
+	}
+	precio := vigenteOf(ofservicio.PedidoOferta{Titulo: "Yogur a $1.800", Tipo: ofdominio.TipoPrecio, PrecioCentavos: 180_000,
+		Items: []ofservicio.ItemPedido{unItem(y.ID, ofdominio.RolItem)}})
+	if _, err := svc.Crear(ctxDueno(e), precio); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.escanear("7790387000040", 1); v.TotalFinalCentavos != 180_000 {
+		t.Fatalf("una unidad: %d; quiero 180.000", v.TotalFinalCentavos)
+	}
+	if v := e.escanear("7790387000040", 1); v.TotalFinalCentavos != 350_000 {
+		t.Fatalf("dos: %d; quiero 350.000 (2 x)", v.TotalFinalCentavos)
+	}
+	if v := e.escanear("7790387000040", 1); v.TotalFinalCentavos != 530_000 {
+		t.Fatalf("tres: %d; quiero 530.000 (2 x más una a $1.800)", v.TotalFinalCentavos)
+	}
+	venta := e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 530_000, EfectivoRecibidoCentavos: cent(530_000)}).Venta
+	var linea int64
+	for _, it := range venta.Items {
+		if it.Tipo == dominio.ItemProducto && it.CantidadMilesimas > 0 {
+			linea = it.ID
+			break
+		}
+	}
+	_, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{VentaID: venta.ID, Motivo: "Vencido",
+		Items: []dominio.ItemDevolucionSolicitado{{ItemID: linea, CantidadMilesimas: 1000}}, PIN: registro.Secreto(pinDuenoPrueba)})
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != dominio.CodigoOfertaIncompleta {
+		t.Fatalf("devolución a medias: %v; quiero oferta_incompleta", err)
+	}
 }

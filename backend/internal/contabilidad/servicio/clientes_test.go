@@ -309,17 +309,24 @@ func TestServicioClientes_CobroCC_EfectivoRN22YRechazos(t *testing.T) {
 		t.Errorf("log_auditoria tiene %d filas inesperadas", n)
 	}
 
-	// Feature flag fiado_enabled = false rechaza mutaciones y cobros CC con ErrFiadoDeshabilitado (no_disponible).
+	// Con el fiado apagado los clientes se cargan, editan y dan de baja; solo se bloquea fiar (RF-21).
 	eOff := armarClientes(t, duenoConPIN, false)
 	eOff.abrir(2_000_000)
-	if _, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Bloqueado"}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("CrearCliente con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	cliOff, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Para la factura"})
+	if err != nil {
+		t.Fatalf("CrearCliente con fiado_enabled=false = %v", err)
 	}
-	if err := eOff.svc.DarDeBajaCliente(conCaja(t), 1); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("DarDeBaja con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	if _, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Con deuda", SaldoInicialCentavos: 100}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
+		t.Errorf("saldo inicial con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
 	}
-	if _, err := eOff.svc.CobrarCuentaCorriente(conCaja(t), 1, dominio.PedidoCobroCC{MontoCentavos: 10_000}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("CobrarCC con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	if _, err := eOff.svc.CobrarCuentaCorriente(conCaja(t), cliOff.ID, dominio.PedidoCobroCC{MontoCentavos: 10_000}); !errors.Is(err, dominio.ErrSinDeuda) {
+		t.Errorf("CobrarCC sin deuda = %v; quiero ErrSinDeuda", err)
+	}
+	if err := eOff.svc.DarDeBajaCliente(conCaja(t), cliOff.ID); err != nil {
+		t.Errorf("DarDeBaja con fiado_enabled=false = %v", err)
+	}
+	if err := eOff.svc.ReactivarCliente(conCaja(t), cliOff.ID); err != nil {
+		t.Errorf("Reactivar con fiado_enabled=false = %v", err)
 	}
 }
 
@@ -540,5 +547,55 @@ func TestServicioClientes_AbonoSinDeudaEsDatosInvalidos(t *testing.T) {
 	var de *dominio.Error
 	if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos || errors.Is(err, dominio.ErrAbonoSinDeuda) {
 		t.Fatalf("err = %v; quiero DatosInvalidos", err)
+	}
+}
+
+// RF-21 ADR 0097: el saldo a favor se consume con el próximo fiado; lo ya facturado queda marcado y lo demás no.
+func TestSaldoAFavor_SeUsaEnElProximoFiado(t *testing.T) {
+	for nombre, facturado := range map[string]bool{"sobrante sin factura": false, "sobrante facturado": true} {
+		t.Run(nombre, func(t *testing.T) {
+			e := armarClientes(t, duenoConPIN, true)
+			cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Juan", SaldoInicialCentavos: 100_000})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tu := e.abrir(0)
+			res, err := e.svc.CobrarCuentaCorriente(conCaja(t), cli.ID, dominio.PedidoCobroCC{MontoCentavos: 150_000, AFavor: true})
+			if err != nil || res.SaldoActualCentavos != -50_000 {
+				t.Fatalf("cobro = %d, %v; quiero -50000", res.SaldoActualCentavos, err)
+			}
+			if facturado { // como si el sobrante hubiera salido en una factura
+				if _, err := e.base.Escritor().Exec(`DROP TRIGGER cobro_cc_excedente_sin_update`); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := e.base.Escritor().Exec(`UPDATE cobro_cc_excedente SET facturado = 1`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := db.Fecha(e.reloj.Ahora())
+			v := e.exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora,
+				total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+				VALUES (1, ?, ?, ?, ?, ?, 50000, 0, 50000, 'Confirmada', 0, ?)`, tu.ID, e.dueno, e.caja, cli.ID, f, f)
+			if err := e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+				_, err := e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{VentaID: v, TurnoID: tu.ID, UsuarioID: e.dueno,
+					ClienteID: &cli.ID, TotalFinalCentavos: 50_000, AutorizadoPor: &e.dueno,
+					Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 50_000}}})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var imputado, facturable, marcado int
+			if err := e.base.Lector().QueryRow(`SELECT coalesce(sum(i.monto_centavos), 0), coalesce(sum(i.monto_centavos * i.facturable), 0), max(m.facturado)
+				FROM imputacion_cc i JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id WHERE m.tipo = 'CARGO'`).Scan(&imputado, &facturable, &marcado); err != nil {
+				t.Fatal(err)
+			}
+			quiero := 0
+			if facturado {
+				quiero = 50_000
+			}
+			if imputado != 50_000 || facturable != quiero || (marcado == 1) != facturado {
+				t.Errorf("imputado %d, facturable %d, marcado %d", imputado, facturable, marcado)
+			}
+		})
 	}
 }

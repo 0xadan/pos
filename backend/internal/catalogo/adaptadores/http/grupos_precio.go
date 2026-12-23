@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -127,12 +128,13 @@ func (m *manejador) modificarGrupoPrecio(w http.ResponseWriter, r *http.Request)
 		PrecioVentaCentavos *int64 `json:"precio_venta_centavos"`
 		CostoCentavos       *int64 `json:"costo_centavos"`
 		ConfirmarGrupo      bool   `json:"confirmar_grupo"`
+		MandarEtiquetas     *bool  `json:"mandar_etiquetas"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	g, err := m.svc.ModificarGrupo(r.Context(), id, servicio.DatosGrupo{
+	g, err := m.svc.ModificarGrupo(conEtiquetas(r, e.MandarEtiquetas), id, servicio.DatosGrupo{
 		Nombre:              e.Nombre,
 		PrecioVentaCentavos: convertir[dinero.Centavos](e.PrecioVentaCentavos),
 		CostoCentavos:       convertir[dinero.Centavos](e.CostoCentavos),
@@ -159,12 +161,13 @@ func (m *manejador) sumarAGrupoPrecio(w http.ResponseWriter, r *http.Request) {
 	var e struct {
 		ProductoID          int64 `json:"producto_id"`
 		ConfirmarDiferencia bool  `json:"confirmar_diferencia"`
+		MandarEtiquetas     *bool `json:"mandar_etiquetas"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ProductoID <= 0 {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	g, p, err := m.svc.SumarAGrupo(r.Context(), id, e.ProductoID, e.ConfirmarDiferencia)
+	g, p, err := m.svc.SumarAGrupo(conEtiquetas(r, e.MandarEtiquetas), id, e.ProductoID, e.ConfirmarDiferencia)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -188,4 +191,12 @@ func (m *manejador) sacarDeGrupoPrecio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, salidaGrupo(g))
+}
+
+// conEtiquetas aplica «Mandar las etiquetas a la cola» (ausente = sí).
+func conEtiquetas(r *http.Request, mandar *bool) context.Context {
+	if mandar != nil && !*mandar {
+		return servicio.SinEtiquetas(r.Context())
+	}
+	return r.Context()
 }

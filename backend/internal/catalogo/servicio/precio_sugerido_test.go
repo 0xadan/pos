@@ -56,10 +56,27 @@ func TestPrecioSugerido_MargenPropio_RF40(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// «Cómo sale el precio»: costo + margen = sin redondear; + redondeo = precio.
+			if int64(s.SinRedondearCentavos) != c.costo+int64(s.MargenCentavos) || s.SinRedondearCentavos+s.RedondeoCentavos != s.PrecioCentavos {
+				t.Errorf("desglose que no cierra: %+v", s)
+			}
+			s.MargenCentavos, s.SinRedondearCentavos, s.RedondeoCentavos = 0, 0, 0
 			quiero := servicio.SugerenciaPrecio{PrecioCentavos: dinero.Centavos(c.precio), MargenPB: dinero.PuntosBasicos(c.margenPB), MultiploCentavos: multiploPrueba}
 			if s != quiero {
 				t.Errorf("sugerencia = %+v; quiero %+v", s, quiero)
 			}
 		})
+	}
+}
+
+// RF-40: el ejemplo de la ficha: costo final $1.936 + 35 % = $2.613,60 → $2.650 (+$36,40).
+func TestPrecioSugerido_Desglose_RF40(t *testing.T) {
+	ta := nuevaTiendaAumento(t)
+	s, err := ta.svc.PrecioSugerido(t.Context(), 193_600, 0, pb(3500))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.MargenCentavos != 67_760 || s.SinRedondearCentavos != 261_360 || s.RedondeoCentavos != 3_640 || s.PrecioCentavos != 265_000 {
+		t.Errorf("desglose = %+v", s)
 	}
 }

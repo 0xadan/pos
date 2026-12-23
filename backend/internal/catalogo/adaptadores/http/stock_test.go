@@ -257,3 +257,35 @@ func TestHTTP_ControlaStock_SoloDueno_RF19(t *testing.T) {
 		t.Errorf("Dueño verificado apaga = %v", m)
 	}
 }
+
+// RF-19 (T-NUE-27): «No controlar» saca al producto aunque su categoría controle.
+func TestHTTP_Stock_NoControlar_RF19(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.conGlobal(true)
+	a.como(operador.RolDueno, true)
+	cuerpo := a.yerba("7790387000020")
+	cuerpo["control_stock"] = "siempre"
+	p := a.pedir("POST", "/api/productos", cuerpo).quiere(t, 201).objeto(t)
+	ruta := fmt.Sprintf("/api/productos/%d", id(t, p))
+	if p["control_stock"] != "siempre" || p["controla_stock_efectivo"] != true {
+		t.Fatalf("alta = %v", p)
+	}
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE categoria SET controla_stock = 1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		modo     string
+		efectivo bool
+	}{{"no_controlar", false}, {"categoria", true}, {"no_controlar", false}, {"siempre", true}} {
+		m := cuerpoDe(a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t))
+		delete(m, "controla_stock")
+		m["control_stock"] = c.modo
+		g := a.pedir("PUT", ruta, m).quiere(t, 200).objeto(t)
+		if g["control_stock"] != c.modo || g["controla_stock_efectivo"] != c.efectivo || g["categoria_controla_stock"] != true {
+			t.Errorf("%s: %v", c.modo, g)
+		}
+	}
+	m := cuerpoDe(a.pedir("GET", ruta, nil).quiere(t, 200).objeto(t))
+	m["control_stock"] = "a veces"
+	a.pedir("PUT", ruta, m).quiereError(t, 400, "datos_invalidos")
+}

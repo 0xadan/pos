@@ -88,7 +88,8 @@ func (f *Fuente) DatosCierre(ctx context.Context, turnoID int64, hasta *time.Tim
 		d.EsperadoCentavos = imp.Cierre.EsperadoCentavos
 		d.ContadoCentavos = imp.Cierre.ContadoCentavos
 		d.DiferenciaCentavos = imp.Cierre.DiferenciaCentavos
-		d.TicketsEnEspera = imp.TicketsEnEspera
+		d.TicketsEnEspera, d.TicketsCancelados = imp.TicketsEnEspera, imp.TicketsCancelados
+		d.Nota = imp.Cierre.Nota
 		for _, cl := range imp.ConciliacionesLote {
 			d.LotesTarjeta = append(d.LotesTarjeta, dominio.LoteCierre{
 				CuentaNombre:       cl.CuentaNombre,

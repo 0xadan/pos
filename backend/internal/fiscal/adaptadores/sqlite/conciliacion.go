@@ -63,7 +63,10 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 
 	filas, err := q.QueryContext(ctx, `SELECT p.id, COALESCE(p.venta_id, 0), COALESCE(p.movimiento_cc_id, 0), COALESCE(p.devolucion_id, 0), p.medio,
 			COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''), p.created_at, p.monto_centavos,
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1
+				AND NOT (i.cargo_movimiento_id > i.abono_movimiento_id
+					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0)
+				+ COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
 			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
 				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
@@ -233,6 +236,10 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 			EXISTS (SELECT 1 FROM devolucion_nc n JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
 				JOIN comprobante_fiscal c ON c.id = n.comprobante_id AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
 				WHERE n.devolucion_id = d.id)
+			OR EXISTS (SELECT 1 FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id AND n.estado <> 'RechazadaARCA'
+				JOIN comprobante_fiscal c ON c.id = s.comprobante_id JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
+					AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
+				WHERE s.venta_id = d.venta_id)
 		FROM devolucion d JOIN pago p ON p.devolucion_id = d.id
 		WHERE d.venta_id IS NOT NULL AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND d.fecha_hora >= ?1 AND d.fecha_hora < ?2
 		GROUP BY d.id, p.medio ORDER BY d.id, p.medio`, desde, hasta)

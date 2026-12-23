@@ -61,6 +61,7 @@ type EntradaConsulta struct {
 	Entidad     string
 	EntidadID   *int64
 	Detalle     json.RawMessage // objeto JSON ya redactado
+	Resumen     string          // la frase del detalle; la completa Resumir
 }
 
 // PaginaConsulta es una página de entradas, de la más nueva a la más vieja.

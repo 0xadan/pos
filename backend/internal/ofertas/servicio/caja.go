@@ -20,7 +20,7 @@ func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Ofert
 			return err
 		}
 		for _, g := range gs {
-			if ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) {
+			if ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
 				continue
 			}
 			items, err := s.resolverItems(ctx, q, g.Items, false)
@@ -52,7 +52,7 @@ func (s *Servicio) MarcarAviso(ctx context.Context, ventaID, ofertaID int64, ace
 		}
 		ahora := s.ahora()
 		if !ok || g.Estado != EstadoActiva || g.Tipo != dominio.TipoCruzada ||
-			ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) {
+			ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) || !g.RigeEn(ahora, zonaLocal) {
 			return dominio.NuevoError(dominio.CodigoAvisoNoCorresponde, "Ese aviso ya no corresponde.")
 		}
 		if a, hay, err := s.repo.LeerAviso(ctx, tx, ventaID, ofertaID); err != nil {
@@ -112,7 +112,7 @@ func (s *Servicio) ParaCaja(ctx context.Context, q db.Ejecutor, id int64) (Ofert
 		g.Items = items
 		ahora := s.ahora()
 		out = Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen,
-			Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta),
+			Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta) && g.RigeEn(ahora, zonaLocal),
 			CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}
 		ok = true
 		return nil

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 
 	catalogo "pos/backend/internal/catalogo/servicio"
@@ -52,8 +57,12 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 	if err != nil {
 		return nil, err
 	}
+	recargos, err := seccionRecargosCuotas(svcPOS, dir)
+	if err != nil {
+		return nil, err
+	}
 	return configuracion.Nuevo(base, dir, ini.usuarios, ini.auditoria,
-		secFlags, comercio, impresora, cobrosRecibidos, balanza, configuracion.SeccionAtajos())
+		secFlags, comercio, impresora, cobrosRecibidos, balanza, recargos, configuracion.SeccionAtajos())
 }
 
 func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]) (configuracion.Seccion, error) {
@@ -140,4 +149,39 @@ func avisarConfiguracion(difusor *tiemporeal.Difusor, logger *slog.Logger) func(
 			logger.Error("no se pudo avisar el cambio de configuración", "seccion", seccion, "error", err)
 		}
 	}
+}
+
+// seccionRecargosCuotas es recargos_cuotas.json: el recargo por cantidad de cuotas (RF-53).
+func seccionRecargosCuotas(svcPOS *pos.Servicio, dir string) (configuracion.Seccion, error) {
+	porDefecto, err := serializarRecargosCuotas(nil)
+	// Lo guardado rige desde el arranque. Uno ilegible deja la tabla vacía y queda en el registro.
+	if b, errLeer := os.ReadFile(filepath.Join(dir, "recargos_cuotas.json")); errLeer == nil {
+		if t, errDec := decodificarRecargosCuotas(b); errDec != nil {
+			slog.Warn("recargos por cuotas: recargos_cuotas.json inválido; no se usa", "error", errDec)
+		} else {
+			svcPOS.FijarRecargosCuotas(t)
+		}
+	} else if !errors.Is(errLeer, fs.ErrNotExist) {
+		return configuracion.Seccion{}, fmt.Errorf("leer recargos_cuotas.json: %w", errLeer)
+	}
+	return configuracion.Seccion{
+		Nombre:     "recargos_cuotas",
+		Archivo:    "recargos_cuotas.json",
+		PorDefecto: porDefecto,
+		Validar: func(_, nuevo []byte) ([]byte, error) {
+			t, err := decodificarRecargosCuotas(nuevo)
+			if err != nil {
+				return nil, err
+			}
+			return serializarRecargosCuotas(t)
+		},
+		Aplicar: func(b []byte) error {
+			t, err := decodificarRecargosCuotas(b)
+			if err != nil {
+				return err
+			}
+			svcPOS.FijarRecargosCuotas(t)
+			return nil
+		},
+	}, err
 }

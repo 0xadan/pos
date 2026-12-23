@@ -302,3 +302,22 @@ func TestMapa_SinCostoCongeladoNoHayMargen_RF22(t *testing.T) {
 		t.Errorf("producto 3: margen %v; quiero 10000", m)
 	}
 }
+
+// RF-22: cada producto dice cuánto se vendió, en qué unidad y su stock (nil sin control).
+func TestMapa_CantidadYStock(t *testing.T) {
+	ahora := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	vieja := ahora.AddDate(-1, 0, 0)
+	got, err := ClasificarMapa(Rentabilidad{}, []ProductoMapa{
+		{ID: 1, Activo: true, CreatedAt: vieja, ControlaStock: true, StockMilesimas: 14_000},
+		{ID: 2, Activo: true, CreatedAt: vieja, Pesable: true},
+	}, ConfigRentabilidadPorDefecto(), ahora)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("= (%d, %v)", len(got), err)
+	}
+	if got[0].Unidad != "u" || got[0].StockMilesimas == nil || *got[0].StockMilesimas != 14_000 || got[0].CantidadMilesimas != 0 {
+		t.Errorf("con stock = %+v", got[0])
+	}
+	if got[1].Unidad != "kg" || got[1].StockMilesimas != nil {
+		t.Errorf("pesable sin control = %+v", got[1])
+	}
+}

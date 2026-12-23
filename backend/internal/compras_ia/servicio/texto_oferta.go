@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/registro"
 )
 
 // «Proponer con IA» (RF-57, RN-24, ADR 0089): una acción del Dueño que pide a la IA un texto para WhatsApp. Comparte
@@ -56,6 +57,13 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 	if err != nil {
 		return nada, err
 	}
+	return s.pedirTexto(ctx, dispID, clave, datos, instruccionTexto, func(t string) error { return dominio.ValidarTextoOfertas(t, ofertas) })
+}
+
+// pedirTexto es el pedido de texto: uno por vez, dentro del cupo, registrado antes de salir y sin reintento.
+func (s *Asistente) pedirTexto(ctx context.Context, dispID int64, clave registro.Secreto, datos []byte, instruccion string,
+	validar func(string) error) (TextoPropuestoIA, error) {
+	var nada TextoPropuestoIA
 	if !s.tomar() {
 		return nada, dominio.ErrAsistenteOcupado
 	}
@@ -89,7 +97,7 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 	s.mu.Unlock()
 
 	resp, err := s.d.Conversador.Turno(run, clave, dominio.PedidoTurno{
-		Instruccion: instruccionTexto,
+		Instruccion: instruccion,
 		Historial:   []dominio.Entrada{{Tipo: dominio.EntradaDueno, Texto: string(datos)}},
 	})
 	anotarClave(run, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
@@ -101,7 +109,7 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 		err = dominio.ErrTextoCancelado
 	}
 	if err == nil {
-		err = dominio.ValidarTextoOfertas(texto, ofertas)
+		err = validar(texto)
 	}
 	estado, guardado := estadoTexto(err), ""
 	if err == nil {

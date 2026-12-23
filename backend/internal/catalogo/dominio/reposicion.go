@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -53,9 +54,8 @@ type ItemReposicion struct {
 	UnidadesPorPack  int64
 	UltimoCosto      dinero.Centavos
 	CostoReal        bool
-	// StockMilesimas es lo que queda en el local y StockAvisoMilesimas el límite de aviso (RF-18, RF-19);
-	// nil si el producto no controla stock. Sin «Avisar con», el aviso es lo vendido en la ventana: con menos que eso
-	// no alcanza para otro período igual.
+	// StockMilesimas es lo que queda en el local (nil si el producto no controla stock) y StockAvisoMilesimas
+	// el límite de aviso, que es «Avisar con»: nil sin mínimo (RF-18, RF-19).
 	StockMilesimas      *dinero.Milesimas
 	StockAvisoMilesimas *dinero.Milesimas
 	// StockMinimoMilesimas es «Avisar con»; si está, es el límite de aviso y con ese stock o menos el producto
@@ -91,6 +91,16 @@ func SugeridaPorMinimo(minimo, saldo dinero.Milesimas, tipo Tipo) dinero.Milesim
 	return min(falta, MaxCantidadPedido/1000*1000)
 }
 
+// SugeridaEnPacks lleva lo sugerido a packs enteros, hacia arriba (RF-18): se pide como viene.
+func SugeridaEnPacks(cantidad dinero.Milesimas, unidadesPorPack int64) dinero.Milesimas {
+	if unidadesPorPack <= 1 || unidadesPorPack > MaxPackPedido || cantidad <= 0 {
+		return cantidad
+	}
+	pack := dinero.Milesimas(unidadesPorPack * 1000)
+	n := (cantidad + pack - 1) / pack
+	return min(n, MaxCantidadPedido/pack) * pack
+}
+
 // DatosItemPedido es lo que carga el Dueño en un renglón del pedido.
 type DatosItemPedido struct {
 	ProductoID      int64
@@ -98,6 +108,8 @@ type DatosItemPedido struct {
 	UnidadesPorPack int64
 	// Sugerida es la cantidad que sugirió la lista; nil si el renglón es manual.
 	Sugerida *dinero.Milesimas
+	// Piezas: cuántas piezas se piden de un pesable; nil si se pide solo por peso.
+	Piezas *int64
 }
 
 // DatosPedido es el cuerpo de un borrador (alta y reemplazo completo).
@@ -117,6 +129,7 @@ type ItemPedido struct {
 	UnidadesPorPack int64
 	Sugerida        *dinero.Milesimas
 	UltimoCosto     *dinero.Centavos
+	Piezas          *int64
 }
 
 // Pedido es PEDIDO_PROVEEDOR con sus renglones.
@@ -135,6 +148,14 @@ type Pedido struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	Items             []ItemPedido
+	// Del proveedor, para el saludo y la fecha de llegada.
+	ProveedorContacto   *string
+	ProveedorDiasVisita *string
+	// Lo que quedó al enviar (nil en un borrador y en los enviados antes de guardarlo).
+	TotalEnviado  *dinero.Centavos
+	ContactoEnvio *string
+	MedioEnvio    *string
+	Llega         *string // AAAA-MM-DD
 }
 
 // ResumenPedido es una fila del historial de pedidos.
@@ -152,7 +173,16 @@ type ResumenPedido struct {
 	CerradoEn       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// TotalEstimado: el guardado al enviar o, en un borrador, el de los costos de hoy.
+	TotalEstimado *dinero.Centavos
+	Llega         *string
 }
+
+// Medios por los que se manda un pedido.
+const (
+	MedioWhatsApp = "WHATSAPP"
+	MedioCopiado  = "COPIADO"
+)
 
 // ValidarPedido revisa la forma de un borrador: proveedor, renglones sin repetir y rangos. El tipo de
 // cada producto se revisa con ValidarItemPedido.
@@ -181,6 +211,9 @@ func ValidarPedido(d DatosPedido) error {
 		if it.UnidadesPorPack < 1 || it.UnidadesPorPack > MaxPackPedido {
 			return DatosInvalidos("Las unidades por pack no son válidas.")
 		}
+		if it.Piezas != nil && (*it.Piezas < 1 || *it.Piezas > 9999) {
+			return DatosInvalidos("Las piezas no son válidas.")
+		}
 		if it.Sugerida != nil && (*it.Sugerida < 1 || *it.Sugerida > MaxCantidadPedido) {
 			return DatosInvalidos("La cantidad sugerida no es válida.")
 		}
@@ -193,6 +226,9 @@ func ValidarPedido(d DatosPedido) error {
 func ValidarItemPedido(tipo Tipo, it DatosItemPedido) error {
 	switch tipo {
 	case TipoNormal:
+		if it.Piezas != nil {
+			return DatosInvalidos("Solo los pesables se piden por pieza.")
+		}
 		if it.Cantidad%1000 != 0 {
 			return DatosInvalidos("Ese producto se pide en unidades enteras.")
 		}
@@ -213,62 +249,86 @@ type LineaTexto struct {
 	Cantidad        dinero.Milesimas
 	UnidadesPorPack int64
 	UltimoCosto     dinero.Centavos
+	Piezas          *int64
 }
 
-// TextoPedido arma el texto de WhatsApp (RF-90, CP-70, ADR 0064). Sin costos no hay ningún importe;
-// con costos, cada renglón con costo lleva «último costo» y al final el total estimado, que es la suma de
-// costo × cantidad (el pack solo se muestra). total es nil si ningún renglón tiene costo.
-func TextoPedido(comercio string, fecha time.Time, incluyeCostos bool, lineas []LineaTexto) (texto string, total *dinero.Centavos, err error) {
-	var b strings.Builder
-	titulo := "Pedido " + fecha.Format("02/01/2006")
-	if c := strings.TrimSpace(comercio); c != "" {
-		titulo = c + " — " + titulo
-	}
-	b.WriteString(titulo)
+// TotalPedido es la suma de costo × cantidad de los renglones con costo; nil si ninguno lo tiene.
+func TotalPedido(lineas []LineaTexto) (*dinero.Centavos, error) {
 	var suma dinero.Centavos
-	conCosto := false
+	hay := false
 	for _, l := range lineas {
-		b.WriteString("\n- ")
-		b.WriteString(l.Nombre)
-		b.WriteString(" x ")
-		b.WriteString(cantidadTexto(l))
+		if l.UltimoCosto <= 0 {
+			continue
+		}
+		importe, err := dinero.ImporteLinea(l.UltimoCosto, l.Cantidad)
+		if err != nil || importe > dinero.MaxImporteCentavos || suma > dinero.MaxImporteCentavos-importe {
+			return nil, DatosInvalidos("El total del pedido es demasiado grande.")
+		}
+		suma += importe
+		hay = true
+	}
+	if !hay {
+		return nil, nil
+	}
+	return &suma, nil
+}
+
+// TextoPedido arma el texto de WhatsApp (RF-90, CP-70): saludo, un renglón por producto y «Gracias.».
+// Sin costos no hay ningún importe; con costos, cada renglón con costo lleva «último costo» y al final el
+// total estimado. total es nil si ningún renglón tiene costo o si no se incluyen.
+func TextoPedido(comercio, contacto string, incluyeCostos bool, lineas []LineaTexto) (texto string, total *dinero.Centavos, err error) {
+	var b strings.Builder
+	b.WriteString("Hola")
+	if n := strings.Fields(contacto); len(n) > 0 {
+		b.WriteString(" " + n[0])
+	}
+	b.WriteString(", te paso el pedido")
+	if c := strings.TrimSpace(comercio); c != "" {
+		b.WriteString(" de " + c)
+	}
+	b.WriteString(":")
+	for _, l := range lineas {
+		b.WriteString("\n• " + renglonTexto(l))
 		if incluyeCostos && l.UltimoCosto > 0 {
-			importe, err := dinero.ImporteLinea(l.UltimoCosto, l.Cantidad)
-			if err != nil {
-				return "", nil, DatosInvalidos("El total del pedido es demasiado grande.")
-			}
-			if importe > dinero.MaxImporteCentavos || suma > dinero.MaxImporteCentavos-importe {
-				return "", nil, DatosInvalidos("El total del pedido es demasiado grande.")
-			}
-			suma += importe
-			conCosto = true
 			b.WriteString(", último costo " + dinero.FormatearPantalla(l.UltimoCosto))
 		}
 	}
-	if incluyeCostos && conCosto {
-		b.WriteString("\n\nTotal estimado: " + dinero.FormatearPantalla(suma))
-		total = &suma
+	if incluyeCostos {
+		if total, err = TotalPedido(lineas); err != nil {
+			return "", nil, err
+		}
+		if total != nil {
+			b.WriteString("\n\nTotal estimado: " + dinero.FormatearPantalla(*total))
+		}
 	}
+	b.WriteString("\nGracias.")
 	return b.String(), total, nil
 }
 
-// cantidadTexto: unidades enteras («36»), bultos si es múltiplo exacto del pack, y pesables en g o kg.
-func cantidadTexto(l LineaTexto) string {
+// renglonTexto: «8 packs Coca» (múltiplo exacto del pack), «6 u. Salame», «9 kg Jamón» y, por pieza,
+// «2 piezas Jamón (9 kg)».
+func renglonTexto(l LineaTexto) string {
 	if l.Tipo == TipoPesable {
+		peso := decimalAR(int64(l.Cantidad)) + " kg"
 		if l.Cantidad < 1000 {
-			return strconv.FormatInt(int64(l.Cantidad), 10) + " g"
+			peso = strconv.FormatInt(int64(l.Cantidad), 10) + " g"
 		}
-		return decimalAR(int64(l.Cantidad)) + " kg"
+		if l.Piezas != nil {
+			return plural(*l.Piezas, "pieza", "piezas") + " " + l.Nombre + " (" + peso + ")"
+		}
+		return peso + " " + l.Nombre
 	}
-	if l.Cantidad%1000 != 0 {
-		return decimalAR(int64(l.Cantidad))
+	if l.Cantidad%1000 == 0 && l.UnidadesPorPack > 1 && int64(l.Cantidad)/1000%l.UnidadesPorPack == 0 {
+		return plural(int64(l.Cantidad)/1000/l.UnidadesPorPack, "pack", "packs") + " " + l.Nombre
 	}
-	unidades := int64(l.Cantidad) / 1000
-	s := strconv.FormatInt(unidades, 10)
-	if l.UnidadesPorPack > 1 && unidades%l.UnidadesPorPack == 0 {
-		s += fmt.Sprintf(" (%d bultos x %d)", unidades/l.UnidadesPorPack, l.UnidadesPorPack)
+	return decimalAR(int64(l.Cantidad)) + " u. " + l.Nombre
+}
+
+func plural(n int64, uno, varios string) string {
+	if n == 1 {
+		return "1 " + uno
 	}
-	return s
+	return strconv.FormatInt(n, 10) + " " + varios
 }
 
 // decimalAR escribe milésimas con coma y sin ceros de sobra («1,5», «2»).
@@ -279,4 +339,27 @@ func decimalAR(m int64) string {
 	}
 	d := strings.TrimRight(fmt.Sprintf("%03d", dec), "0")
 	return strconv.FormatInt(ent, 10) + "," + d
+}
+
+var diasSemana = map[string]time.Weekday{
+	"domingo": time.Sunday, "domingos": time.Sunday, "lunes": time.Monday, "martes": time.Tuesday, "miercoles": time.Wednesday, "miércoles": time.Wednesday,
+	"jueves": time.Thursday, "viernes": time.Friday, "sabado": time.Saturday, "sábado": time.Saturday, "sabados": time.Saturday, "sábados": time.Saturday,
+}
+
+// ProximaVisita es el primer día posterior a desde que el proveedor visita, según su texto libre
+// («martes y viernes»); nil si el texto no nombra ningún día. desde ya viene en hora local.
+func ProximaVisita(diasVisita string, desde time.Time) *string {
+	visita := map[time.Weekday]bool{}
+	for _, p := range strings.FieldsFunc(strings.ToLower(diasVisita), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if d, ok := diasSemana[p]; ok {
+			visita[d] = true
+		}
+	}
+	for i := 1; i <= 7; i++ {
+		if f := desde.AddDate(0, 0, i); visita[f.Weekday()] {
+			t := f.Format(time.DateOnly)
+			return &t
+		}
+	}
+	return nil
 }

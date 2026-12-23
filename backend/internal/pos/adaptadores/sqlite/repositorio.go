@@ -278,6 +278,24 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor, dispositi
 	return n, nil
 }
 
+// ListarClavesPausadas devuelve las ventas en espera de todos los dispositivos, por id.
+func (*Repositorio) ListarClavesPausadas(ctx context.Context, q db.Ejecutor) ([]servicio.ClaveVenta, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, dispositivo_id FROM venta WHERE estado = 'Pausada' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar ventas en espera: %w", err)
+	}
+	defer filas.Close()
+	var out []servicio.ClaveVenta
+	for filas.Next() {
+		var c servicio.ClaveVenta
+		if err := filas.Scan(&c.VentaID, &c.DispositivoID); err != nil {
+			return nil, fmt.Errorf("leer venta en espera: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
 func (*Repositorio) leerItemsActivos(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ItemVenta, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasItem+`
 		FROM item_venta iv

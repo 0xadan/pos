@@ -94,6 +94,10 @@ type MovimientoCC struct {
 	// saldo después de este movimiento (ConSaldoCorrido).
 	VentaNumeroTicket    *int64
 	SaldoDespuesCentavos dinero.Centavos
+	// Solo lectura, en los PAGO (T-NUE-48): con qué pagó, su pago y el comprobante (nil = no lleva).
+	PagoID  *int64
+	Medio   string
+	Factura *FacturaCobro
 }
 
 // ConSaldoCorrido llena SaldoDespuesCentavos en una lista ordenada de la más nueva a la más vieja (fecha_hora DESC,
@@ -283,6 +287,14 @@ type PedidoCobroCC struct {
 	Cupon         *string
 	// Receptor (T-PC3-12): se guarda solo si el cobro es digital y la regla del tope lo pide o el tope está apagado.
 	Receptor *ReceptorCC
+	// Facturar es «Hacer factura por este pago» en efectivo (ADR 0096); en un cobro digital no cambia nada.
+	// CuitFactura se elige solo si hay más de un CUIT apto.
+	Facturar    bool
+	CuitFactura string
+	// AFavor acepta un monto mayor que la deuda: lo que sobra queda a favor del cliente (ADR 0097).
+	AFavor bool
+	// Imprimir pide el comprobante del cobro por la impresora (T-NUE-43).
+	Imprimir bool
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
 	PIN registro.Secreto
 	// ClaveSolicitud identifica el envío (ADR 0062): repetirla devuelve el primer cobro. nil = sin protección.
@@ -310,6 +322,27 @@ type ResultadoCobroCC struct {
 	FacturableCentavos dinero.Centavos
 	// Repetido: la clave ya estaba y este es el primer cobro; no se escribió nada (ADR 0062).
 	Repetido bool
+	// FacturaPedida y CuitFactura: cobro en efectivo con factura pedida (ADR 0096).
+	FacturaPedida bool
+	CuitFactura   string
+	// Factura es el comprobante del cobro (T-NUE-43); nil = no lleva.
+	Factura *FacturaCobro
+}
+
+// Estados del comprobante de un cobro, como los ve la pantalla.
+const (
+	FacturaCobroEnTramite = "en_tramite"
+	FacturaCobroEmitida   = "emitida"
+	FacturaCobroRechazada = "rechazada"
+)
+
+// FacturaCobro es la factura de un cobro de cuenta. ComprobanteID 0 = todavía no se creó.
+type FacturaCobro struct {
+	Estado             string
+	ComprobanteID      int64
+	PuntoVenta, Numero int64
+	CAE                string
+	MontoCentavos      dinero.Centavos
 }
 
 func textoOpcional(s *string) *string {
@@ -493,6 +526,10 @@ func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC, 
 		!igualOpcional(textoOpcional(pago.Cupon), textoOpcional(p.Cupon))) {
 		return false
 	}
+	if medio == "EFECTIVO" && (primero.FacturaPedida != p.Facturar ||
+		(p.Facturar && p.CuitFactura != "" && p.CuitFactura != primero.CuitFactura)) {
+		return false
+	}
 	if mov.Receptor == nil {
 		return p.Receptor == nil || !sinTope || primero.FacturableCentavos == 0
 	}
@@ -545,7 +582,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 	if saldoActual <= 0 {
 		return ResultadoValidacionCobroCC{}, ErrSinDeuda
 	}
-	if p.MontoCentavos > saldoActual {
+	if p.MontoCentavos > saldoActual && !p.AFavor {
 		return ResultadoValidacionCobroCC{}, ErrAbonoSuperaDeuda
 	}
 	return ResultadoValidacionCobroCC{
@@ -729,4 +766,6 @@ func (c CuentaCobroCC) Admite(medio string) bool {
 type AbonoPendienteCC struct {
 	MovimientoID      int64
 	RemanenteCentavos dinero.Centavos
+	// YaFacturado: es el sobrante de un cobro que ya salió en su factura (ADR 0097).
+	YaFacturado bool
 }

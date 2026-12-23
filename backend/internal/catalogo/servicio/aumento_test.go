@@ -422,7 +422,7 @@ func TestAumento_SinCoincidenciasYValidacion(t *testing.T) {
 	for _, p := range []dominio.PedidoAumento{
 		{Tipo: dominio.AumentoPorcentaje, ValorPB: 1000},
 		{Filtro: dominio.FiltroAumento{CategoriaID: ta.bebidas}, Tipo: dominio.AumentoPorcentaje, ValorPB: 0},
-		{Filtro: dominio.FiltroAumento{CategoriaID: ta.bebidas}, Tipo: dominio.AumentoImporte, ValorCentavos: -100},
+		{Filtro: dominio.FiltroAumento{CategoriaID: ta.bebidas}, Tipo: dominio.AumentoImporte, ValorCentavos: 0},
 	} {
 		_, err := ta.svc.PrevisualizarAumento(ctx, p)
 		quiereCodigo(t, err, "datos_invalidos")
@@ -617,5 +617,34 @@ func TestAumento_Grupo_HuellaCambia(t *testing.T) {
 	}
 	if e.contar("SELECT count(*) FROM historial_precio") != 0 {
 		t.Error("la vista previa vencida escribió")
+	}
+}
+
+// RF-13 RF-40 (T-NUE-29): redondeo elegido, bajas y costo.
+func TestCalcularAumento_Opciones_RF13(t *testing.T) {
+	m := func(v int64) *dinero.Centavos { c := dinero.Centavos(v); return &c }
+	casos := []struct {
+		nombre string
+		base   dinero.Centavos
+		p      dominio.PedidoAumento
+		quiero dinero.Centavos
+	}{
+		{"redondeo elegido", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: 700, Multiplo: m(10_000)}, 110_000},
+		{"sin redondear", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: 700, Multiplo: m(0)}, 107_107},
+		{"baja redondeada hacia arriba", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: -700}, 95_000},
+		{"una baja nunca sube", 98_000, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: -50}, 98_000},
+		{"importe sin redondeo elegido", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: 1_000}, 101_100},
+		{"importe con redondeo elegido", 100_100, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: 1_000, Multiplo: m(5_000)}, 105_000},
+		{"importe negativo", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: -10_000}, 90_000},
+	}
+	for _, c := range casos {
+		got, err := dominio.CalcularAumento(c.base, c.p, 5_000)
+		if err != nil || got != c.quiero {
+			t.Errorf("%s: %d (%v); quiero %d", c.nombre, got, err, c.quiero)
+		}
+	}
+	costo, err := dominio.CalcularCosto(80_005, dominio.PedidoAumento{Tipo: dominio.AumentoPorcentaje, ValorPB: 1000})
+	if err != nil || costo != 88_006 {
+		t.Errorf("costo = %d (%v)", costo, err)
 	}
 }

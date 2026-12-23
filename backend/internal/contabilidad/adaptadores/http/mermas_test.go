@@ -4,7 +4,13 @@ package http_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/sesion"
 )
 
 type bajaJSON struct {
@@ -210,4 +216,50 @@ func TestMermas_Pesable(t *testing.T) {
 			t.Fatalf("por_producto %+v", p)
 		}
 	}
+}
+
+// RF-51: planilla de mermas; sin impresora, imprimir avisa.
+func TestMermas_Planilla(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":2000,"motivo":"Vencida"}`, leche)).quiere(t, 201)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/mermas.csv", nil)
+	req.Host = hostPropio
+	req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: tokenCaja})
+	a.h.ServeHTTP(w, req)
+	if !strings.Contains(w.Body.String(), "Leche 1L;2;u.;Merma;700,00;1400,00;No;Vencida;Dueño") {
+		t.Errorf("csv = %d %q", w.Code, w.Body.String())
+	}
+	a.post("/api/mermas/imprimir", "").quiere(t, 409)
+}
+
+// RF-51 RN-24: la vista previa dice cuánto se pierde; el Cajero registra y ve las bajas sin costos.
+func TestMermas_VistaPreviaYCajero(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	a.get(fmt.Sprintf("/api/mermas/vista-previa?producto_id=%d&cantidad_milesimas=2000", leche)).quiere(t, 200).
+		quiereJSON(t, `{"stock_milesimas":null,"queda_milesimas":null,"perdida_centavos":140000}`)
+	a.get(fmt.Sprintf("/api/mermas/vista-previa?producto_id=%d", leche)).quiere(t, 200).
+		quiereJSON(t, `{"stock_milesimas":null,"queda_milesimas":null,"perdida_centavos":null}`)
+	a.get("/api/mermas/vista-previa?producto_id=999999").quiere(t, 404)
+	a.get(fmt.Sprintf("/api/mermas/vista-previa?producto_id=%d&cantidad_milesimas=x", leche)).quiere(t, 400)
+
+	a.h = comoCajero(a.h, a.dueno)
+	alta := a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":1000,"motivo":"Vencida"}`, leche)).quiere(t, 201)
+	lista := a.get("/api/mermas").quiere(t, 200)
+	previa := a.get(fmt.Sprintf("/api/mermas/vista-previa?producto_id=%d&cantidad_milesimas=1000", leche)).quiere(t, 200)
+	for _, c := range []string{string(alta.cuerpo), string(lista.cuerpo)} {
+		if strings.Contains(c, "costo") {
+			t.Errorf("el cajero ve costos: %s", c)
+		}
+	}
+	previa.quiereJSON(t, `{"stock_milesimas":null,"queda_milesimas":null,"perdida_centavos":null}`)
+}
+
+// comoCajero pone un operador Cajero en cada pedido, como hace el middleware de permisos.
+func comoCajero(h http.Handler, usuario int64) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(operador.Con(r.Context(), operador.Operador{UsuarioID: usuario, Rol: operador.RolCajero})))
+	})
 }

@@ -144,6 +144,63 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 	return out, nil
 }
 
+// FacturasDePago devuelve el estado de la facturación de un pago de cuenta corriente y su Factura C con CAE (la suya o
+// la del cobro recibido ligado, RN-23.3). facturacionEventoID 0 cuenta como resuelta.
+func (f *Fuente) FacturasDePago(ctx context.Context, pagoID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
+	out := servicio.FacturasVenta{Resuelta: facturacionEventoID == 0}
+	var ids []int64
+	err := f.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if facturacionEventoID != 0 {
+			ok, err := outbox.EstaProcesado(ctx, q, facturacionEventoID)
+			if err != nil {
+				return err
+			}
+			out.Resuelta = ok
+			var e sql.NullString
+			err = q.QueryRowContext(ctx, `SELECT ultimo_error FROM outbox WHERE id = ?`, facturacionEventoID).Scan(&e)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hardware: leer el evento de facturación: %w", err)
+			}
+			out.ConError = e.Valid && e.String != "" && e.String != fiscaldominio.CierreOmitidoReceptor
+		}
+		filas, err := q.QueryContext(ctx, `SELECT id FROM comprobante_fiscal WHERE tipo_cbte = 11 AND (pago_id = ?1
+			OR cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE pago_id = ?1)) ORDER BY id`, pagoID)
+		if err != nil {
+			return fmt.Errorf("hardware: leer las facturas del pago: %w", err)
+		}
+		defer filas.Close()
+		for filas.Next() {
+			var id int64
+			if err := filas.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return filas.Err()
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, id := range ids {
+		c, err := f.svc.ComprobanteDe(ctx, id)
+		if err != nil {
+			return out, err
+		}
+		switch {
+		case c.Estado == fiscaldominio.PendienteCAE:
+			out.Pendientes++
+			out.ConError = out.ConError || c.Intentos > 0
+		case c.CAE != "":
+			fi, err := f.armar(ctx, c, 0)
+			if err != nil {
+				return out, err
+			}
+			out.Facturas = append(out.Facturas, fi)
+		}
+	}
+	return out, nil
+}
+
 // Factura devuelve una Factura C o una Nota de Crédito C con CAE; error si no existe, no tiene CAE o no es de una venta.
 func (f *Fuente) Factura(ctx context.Context, comprobanteID int64) (servicio.FacturaImprimible, error) {
 	c, err := f.svc.ComprobanteDe(ctx, comprobanteID)

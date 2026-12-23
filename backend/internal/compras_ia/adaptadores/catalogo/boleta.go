@@ -109,6 +109,7 @@ func (b *Boleta) RegistrarCompra(ctx context.Context, p servicio.PedidoCompraBol
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
 		Lineas: lineas, Origen: catdominio.OrigenCompraBoletaIA, ArchivoPath: &archivo, PedidoID: p.PedidoID, Pago: pago,
+		IVACentavos: p.IVACentavos, PercepcionesCentavos: p.PercepcionesCentavos, DescuentoCentavos: p.DescuentoCentavos,
 	})
 	if err != nil {
 		return servicio.CompraBoleta{}, false, nil, traducirCompra(err)

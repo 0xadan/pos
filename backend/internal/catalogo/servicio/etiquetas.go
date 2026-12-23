@@ -224,3 +224,17 @@ func (s *Servicio) datosEtiqueta(ctx context.Context, productoID int64) (dominio
 	}
 	return d, nil
 }
+
+type claveSinEtiquetas struct{}
+
+// SinEtiquetas marca el pedido en el que el Dueño destildó «Mandar las
+// etiquetas a la cola»: el cambio de precio no encola (RF-13, T-NUE-31). El
+// cartel viejo queda a su cargo; todo lo demás (historial, auditoría) sigue igual.
+func SinEtiquetas(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claveSinEtiquetas{}, true)
+}
+
+func sinEtiquetas(ctx context.Context) bool {
+	v, _ := ctx.Value(claveSinEtiquetas{}).(bool)
+	return v
+}

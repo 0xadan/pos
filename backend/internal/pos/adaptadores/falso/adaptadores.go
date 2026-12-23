@@ -78,6 +78,13 @@ func (t *Turno) MasUsadosDeTurno(_ context.Context, _ db.Ejecutor, turnoID int64
 	return out, nil
 }
 
+// MasUsadosPrevistos simula la lista previa a abrir el turno: la que se fijó con FijarMasUsados.
+func (t *Turno) MasUsadosPrevistos(context.Context, db.Ejecutor) ([]servicio.MasUsadoTurno, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]servicio.MasUsadoTurno(nil), t.masUsados...), nil
+}
+
 // Catalogo es un puerto Catalogo falso programable en memoria.
 type Catalogo struct {
 	mu        sync.Mutex

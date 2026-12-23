@@ -359,3 +359,29 @@ func TestTicketOmitidoEsperaCAE(t *testing.T) {
 		t.Errorf("cierre con otro código = %+v; sigue siendo ConError", r)
 	}
 }
+
+// RF-21 RF-55 (T-NUE-43): la factura de un cobro de cuenta sale por su pago, sin ticket.
+func TestFuente_FacturasDePago(t *testing.T) {
+	x := nuevoFx(t)
+	pago := x.NuevoPagoCCEfectivo(fiscaltest.CuitA, 500000)
+	x.SQL(`INSERT INTO comprobante_fiscal (pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+		monto_centavos, estado, intentos, created_at, updated_at) VALUES (?, ?, 2, 11, 99, '0', 5, 500000, 'PendienteCAE', 0, ?, ?)`,
+		pago, fiscaltest.CuitA, db.Fecha(x.Reloj.Ahora()), db.Fecha(x.Reloj.Ahora()))
+	fv, err := x.f.FacturasDePago(t.Context(), pago, 0)
+	if err != nil || fv.Pendientes != 1 || len(fv.Facturas) != 0 {
+		t.Fatalf("sin CAE = %+v (%v)", fv, err)
+	}
+	var cid int64
+	if err := x.Base.Lector().QueryRowContext(t.Context(), `SELECT id FROM comprobante_fiscal WHERE pago_id = ?`, pago).Scan(&cid); err != nil {
+		t.Fatal(err)
+	}
+	x.facturar(cid, 77)
+	fv, err = x.f.FacturasDePago(t.Context(), pago, 0)
+	if err != nil || fv.Pendientes != 0 || len(fv.Facturas) != 1 || !fv.Resuelta {
+		t.Fatalf("con CAE = %+v (%v)", fv, err)
+	}
+	b, err := hwdominio.ImpresoFactura(fv.Facturas[0].Datos, 42)
+	if err != nil || bytes.Contains(b, []byte("Seg\xa3n ticket")) {
+		t.Errorf("la factura de un cobro no nombra ningún ticket (%v)", err)
+	}
+}

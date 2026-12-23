@@ -342,3 +342,23 @@ func (e *entorno) insertarProductoConCotizacion(proveedor, cat int64) {
 		e.t.Fatal(err)
 	}
 }
+
+// RF-17, RN-17 (T-NUE-37): una lista sin IVA se compara con los impuestos del proveedor; sin aclarar, queda
+// estimada.
+func TestCompararCotizaciones_IVA(t *testing.T) {
+	si, no := true, false
+	imp := dominio.PreferenciaImpuestos{IVAPB: dominio.IVAGeneralPB}
+	c, err := dominio.CompararCotizaciones([]dominio.CotizacionLista{
+		{ID: 1, ProveedorID: 1, UnidadesPorPack: 1, PrecioCostoCentavos: 100_00, VigenciaDesde: "2026-12-01", Impuestos: imp, PreciosConIVA: &no},
+		{ID: 2, ProveedorID: 2, UnidadesPorPack: 1, PrecioCostoCentavos: 110_00, VigenciaDesde: "2026-12-01", Impuestos: imp, PreciosConIVA: &si},
+		{ID: 3, ProveedorID: 3, UnidadesPorPack: 1, PrecioCostoCentavos: 115_00, VigenciaDesde: "2026-12-01", Impuestos: imp},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 110 con IVA < 115 sin aclarar < 121 (100 + 21 %).
+	got := c.Cotizaciones
+	if got[0].ProveedorID != 2 || got[0].Estimado || got[1].ProveedorID != 3 || !got[1].Estimado || got[2].CostoUnitarioCentavos != 121_00 {
+		t.Errorf("comparación = %+v", got)
+	}
+}

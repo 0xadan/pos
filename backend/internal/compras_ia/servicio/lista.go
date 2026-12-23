@@ -143,6 +143,7 @@ type PedidoGuardarLista struct {
 	ProveedorID    int64
 	VigenciaDesde  string
 	Lineas         []LineaGuardar
+	PreciosConIVA  *bool // nil = la lista no lo aclara
 }
 
 // CatalogoLista es lo que la lectura de listas necesita del catálogo. Los errores del catálogo
@@ -476,6 +477,7 @@ type PedidoConfirmacionLista struct {
 	VigenciaDesde        string
 	AceptarListaRepetida bool
 	Lineas               []LineaGuardar
+	PreciosConIVA        *bool // nil = la lista no lo aclara
 }
 
 // ResultadoConfirmacionLista es la carga guardada. Nueva es false si la clave ya se había usado.
@@ -532,7 +534,7 @@ func (s *Servicio) ConfirmarLista(ctx context.Context, p PedidoConfirmacionLista
 	}
 	carga, nueva, err := s.d.Listas.Guardar(ctx, PedidoGuardarLista{
 		ClaveSolicitud: p.ClaveSolicitud, ListaToken: p.ListaToken, ProveedorID: p.ProveedorID,
-		VigenciaDesde: strings.TrimSpace(p.VigenciaDesde), Lineas: p.Lineas,
+		VigenciaDesde: strings.TrimSpace(p.VigenciaDesde), Lineas: p.Lineas, PreciosConIVA: p.PreciosConIVA,
 	})
 	if err != nil {
 		return ResultadoConfirmacionLista{}, err

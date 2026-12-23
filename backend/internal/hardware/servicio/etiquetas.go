@@ -106,3 +106,15 @@ func (e *ImpresoraEtiquetas) ImprimirDiagnostico(ctx context.Context, d dominio.
 	}
 	return nil
 }
+
+// ImprimirDeudores manda la lista de deudores una sola vez, a pedido y sin pulso de cajón (T-NUE-47, RF-71).
+func (e *ImpresoraEtiquetas) ImprimirDeudores(ctx context.Context, d dominio.DatosDeudores) error {
+	b, err := dominio.ImpresoDeudores(d, int(e.columnas.Load()))
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir deudores: %w", err)
+	}
+	return nil
+}

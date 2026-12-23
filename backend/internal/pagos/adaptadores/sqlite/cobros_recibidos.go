@@ -18,7 +18,10 @@ import (
 const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_externo, cr.monto_centavos,
 	cr.fecha_pago, cr.tipo, cr.estado, cr.pago_id, cr.e2e_fin, cr.created_at,
 	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id),
-	f.estado, f.numero, f.id, f.monto_centavos`
+	f.estado, f.numero, f.id, f.monto_centavos, f.punto_venta, cr.nombre_pagador, cr.medio,
+	EXISTS (SELECT 1 FROM comprobante_fiscal fp WHERE fp.pago_id = cr.pago_id AND fp.tipo_cbte = 11 AND fp.cae IS NOT NULL),
+	CASE WHEN cr.estado = 'NoEsVenta' THEN (SELECT u.nombre FROM log_auditoria a JOIN usuario u ON u.id = a.usuario_id
+		WHERE a.entidad = 'cobro_recibido' AND a.entidad_id = cr.id AND a.accion = 'COBRO_NO_ES_VENTA' ORDER BY a.id DESC LIMIT 1) END`
 
 // joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
 // comprobante_fiscal_cobro (0032).
@@ -37,11 +40,16 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		cbteEstado        sql.NullString
 		cbteNumero        sql.NullInt64
 		cbteID, cbteMonto sql.NullInt64
+		pv                sql.NullInt64
+		nombre, medio     sql.NullString
+		marcado           sql.NullString
 	)
 	if err := scan(&c.ID, &c.CuentaCobroID, &c.CuentaNombre, &c.IDExterno, &monto,
-		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto); err != nil {
+		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto,
+		&pv, &nombre, &medio, &c.VentaFacturada, &marcado); err != nil {
 		return dominio.CobroRecibido{}, err
 	}
+	c.NombrePagador, c.Medio, c.MarcadoPor = nombre.String, medio.String, marcado.String
 	c.OperacionID = strings.TrimPrefix(c.IDExterno, "mp:")
 	c.Monto = dinero.Centavos(monto)
 	c.Tipo = dominio.TipoCobroRecibido(tipo)
@@ -58,7 +66,7 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		c.E2EFin = e2e.String
 	}
 	if cbteEstado.Valid {
-		c.Comprobante = &dominio.ComprobanteCobro{ID: cbteID.Int64, Estado: cbteEstado.String, Monto: cbteMonto.Int64, CobroRecibidoID: c.ID}
+		c.Comprobante = &dominio.ComprobanteCobro{ID: cbteID.Int64, Estado: cbteEstado.String, Monto: cbteMonto.Int64, CobroRecibidoID: c.ID, PuntoVenta: int(pv.Int64)}
 		if cbteNumero.Valid {
 			n := cbteNumero.Int64
 			c.Comprobante.Numero = &n
@@ -105,12 +113,12 @@ func (r *Repositorio) InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor,
 		e2e = sql.NullString{String: c.E2EFin, Valid: true}
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at, comision_real_centavos)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at, comision_real_centavos, nombre_pagador, medio)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
 		c.CuentaCobroID, c.IDExterno, int64(c.Monto),
 		db.Fecha(c.FechaPago.UTC().Truncate(time.Millisecond)),
 		string(c.Tipo), string(c.Estado), c.PagoID, e2e,
-		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)), comisionNull(c.ComisionReal),
+		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)), comisionNull(c.ComisionReal), c.NombrePagador, c.Medio,
 	)
 	if err != nil {
 		return dominio.CobroRecibido{}, false, fmt.Errorf("insertar cobro recibido: %w", err)

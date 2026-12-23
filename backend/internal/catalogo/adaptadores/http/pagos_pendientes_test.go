@@ -141,7 +141,7 @@ func TestHTTP_PagosPendientes_CicloEIdempotencia_RF43(t *testing.T) {
 	if pg["estado"] != "PAGADO" || pg["situacion"] != nil || pg["dias_para_vencer"] != nil || num(t, pg, "cerrado_por_usuario_id") != a.dueno || pg["cerrado_en"] == nil {
 		t.Errorf("pagado = %v", pg)
 	}
-	a.pedir("POST", rutaPago(pid, "/pagado"), nil).quiereMsj(t, 409, "pago_cerrado", "Ese pago ya está cerrado.")
+	a.pedir("POST", rutaPago(pid, "/pagado"), nil).quiereMsj(t, 409, "pago_cerrado", "Este pago ya lo marcó Dueño hoy a las 09:01.")
 	a.pedir("POST", rutaPago(pid, "/anular"), nil).quiereError(t, 409, "pago_cerrado")
 	// Anular otro.
 	otroID := id(t, a.pedir("GET", fmt.Sprintf("/api/pagos-pendientes?proveedor_id=%d", norte), nil).quiere(t, 200).lista(t)[0])

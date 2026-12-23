@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -209,6 +210,11 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 			return err
 		}
 		d.ControlaStock = &marca
+		excluido, err := resolverMarca(ctx, false, d.StockExcluido)
+		if err != nil {
+			return err
+		}
+		d.StockExcluido = &excluido
 		ahora := s.ahora()
 		nuevo := dominio.Producto{
 			DatosProducto:       d,
@@ -398,6 +404,14 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 		return dominio.Producto{}, err
 	}
 	d.ControlaStock = &marca
+	if d.StockExcluido == nil && marca && !actual.ControlaStock {
+		d.StockExcluido = new(bool) // prender la marca propia saca el «No controlar»
+	}
+	excluido, err := resolverMarca(ctx, actual.StockExcluido, d.StockExcluido)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.StockExcluido = &excluido
 	if !d.ContenidoEnPedido { // sin los campos se conserva el contenido guardado (RF-16)
 		d.ContenidoMilesimas, d.UnidadContenido = actual.ContenidoMilesimas, actual.UnidadContenido
 		if d.ContenidoMilesimas != nil && d.Tipo != dominio.TipoNormal {
@@ -442,6 +456,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			ValorNuevoCentavos:    c.Nuevo,
 			Origen:                origen,
 			FechaHora:             ahora,
+			CompraID:              compraDelLote(lote),
 		}); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -461,7 +476,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, err
 		}
 	}
-	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre {
+	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre && !sinEtiquetas(ctx) {
 		if _, err := s.encolarTx(ctx, tx, actual.ID, motivo, true, ahora); err != nil {
 			return dominio.Producto{}, err
 		}
@@ -736,4 +751,17 @@ func (s *Servicio) CrearProductoConCodigo(ctx context.Context, d DatosProductoRa
 		return ProductoRapido{}, fmt.Errorf("crear producto con código %s: %w", d.Codigo, err)
 	}
 	return res, nil
+}
+
+// compraDelLote es la compra que dio origen a un lote «compra-N» (o «compra-N-anulada»); nil en los demás.
+func compraDelLote(lote string) *int64 {
+	resto, ok := strings.CutPrefix(lote, "compra-")
+	if !ok {
+		return nil
+	}
+	id, err := strconv.ParseInt(strings.TrimSuffix(resto, "-anulada"), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &id
 }

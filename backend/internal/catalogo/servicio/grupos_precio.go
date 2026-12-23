@@ -480,7 +480,7 @@ func (s *Servicio) modificarAgrupadoTx(ctx context.Context, tx db.Ejecutor, actu
 		return dominio.Producto{}, err
 	}
 	// El producto que se está editando conserva su costo sin impuestos; los demás del grupo quedan sin él.
-	if err := s.repo.FijarCostoNeto(ctx, tx, actual.ID, d.CostoNetoCentavos, d.CostoImpuestosIDs); err != nil {
+	if err := s.repo.FijarCostoNeto(ctx, tx, actual.ID, d.CostoNetoCentavos, d.CostoImpuestosIDs, d.CostoPorcentajes); err != nil {
 		return dominio.Producto{}, err
 	}
 	return s.repo.LeerProducto(ctx, tx, actual.ID)

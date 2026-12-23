@@ -45,6 +45,7 @@ type PedidoLista struct {
 	ProveedorID    int64
 	VigenciaDesde  string // AAAA-MM-DD, no futura en Buenos Aires
 	Items          []ItemListaNuevo
+	PreciosConIVA  *bool // nil = la lista no lo aclara
 }
 
 // FiltroComparacion filtra la comparación; los ceros son «sin filtro». Texto busca en el nombre del
@@ -73,6 +74,10 @@ func hashPedidoLista(p PedidoLista) string {
 	fmt.Fprintf(&b, "lista-v1|%d|%s|%s", p.ProveedorID, p.ListaToken, p.VigenciaDesde)
 	for _, it := range items {
 		fmt.Fprintf(&b, "|%d;%q;%q;%d;%d;%d", it.ProductoID, it.CodigoProveedor, it.Descripcion, it.UnidadesPorPack, it.PrecioCostoCentavos, it.ConfianzaPB)
+	}
+	// Solo si viene: las claves guardadas antes de este campo siguen valiendo.
+	if p.PreciosConIVA != nil {
+		fmt.Fprintf(&b, "|iva=%t", *p.PreciosConIVA)
 	}
 	h := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(h[:])
@@ -138,7 +143,7 @@ func (s *Servicio) GuardarListaProveedor(ctx context.Context, p PedidoLista) (c 
 		}
 		id, err := s.repo.InsertarCargaLista(ctx, tx, dominio.CargaLista{
 			ListaToken: p.ListaToken, ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
-			VigenciaDesde: p.VigenciaDesde, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
+			VigenciaDesde: p.VigenciaDesde, PreciosConIVA: p.PreciosConIVA, ItemsGuardados: len(items), CreatedAt: ahora, Items: items,
 		}, p.ClaveSolicitud, hash)
 		if err != nil {
 			return err
@@ -250,4 +255,9 @@ func (s *Servicio) CompararListasPagina(ctx context.Context, f FiltroComparacion
 // CargaListaPorToken devuelve la carga guardada de esa lectura; ok es false si todavía no se confirmó.
 func (s *Servicio) CargaListaPorToken(ctx context.Context, token string) (dominio.CargaLista, bool, error) {
 	return s.repo.LeerCargaListaPorToken(ctx, s.base.Lector(), token)
+}
+
+// ListasCargadas devuelve la última lista guardada de cada proveedor activo, la más nueva primero.
+func (s *Servicio) ListasCargadas(ctx context.Context) ([]dominio.CargaLista, error) {
+	return s.repo.ListarUltimasCargasLista(ctx, s.base.Lector())
 }

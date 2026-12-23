@@ -22,7 +22,13 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 	var out servicio.DatosNC
 	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, cr.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
 			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
-				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
+				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0),
+			COALESCE((SELECT SUM(s.monto_centavos) FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id
+				WHERE s.comprobante_id = c.id AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
+				+ CASE WHEN c.pago_id IS NULL AND c.cobro_recibido_id IS NULL THEN COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i
+					JOIN movimiento_cc m ON m.id = i.cargo_movimiento_id WHERE m.venta_id = c.venta_id AND m.tipo = 'CARGO'
+					AND i.facturable = 1 AND i.abono_movimiento_id < i.cargo_movimiento_id
+					AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1)), 0) ELSE 0 END
 		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
 		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
 		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
@@ -33,12 +39,13 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 	for filas.Next() {
 		var f dominio.FacturaNC
 		var estado string
-		var monto, saldo int64
-		if err := filas.Scan(&f.ComprobanteID, &f.PagoID, &f.Medio, &f.CUIT, &estado, &monto, &saldo); err != nil {
+		var monto, saldo, absorbido int64
+		if err := filas.Scan(&f.ComprobanteID, &f.PagoID, &f.Medio, &f.CUIT, &estado, &monto, &saldo, &absorbido); err != nil {
 			filas.Close()
 			return out, err
 		}
 		f.Estado, f.MontoCentavos, f.SaldoReservable = dominio.EstadoComprobante(estado), dinero.Centavos(monto), dinero.Centavos(saldo)
+		f.Absorbido = dinero.Centavos(absorbido)
 		out.Facturas = append(out.Facturas, f)
 	}
 	if err := filas.Err(); err != nil {
@@ -149,4 +156,37 @@ func (*Repositorio) LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int6
 		return out, fmt.Errorf("fiscal: leer la factura del cobro: %w", err)
 	}
 	return out, nil
+}
+
+// NCVentaPorClave lee la Nota de Crédito sin devolución que ya se pidió con esa clave de envío.
+func (*Repositorio) NCVentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (servicio.NCVentaGuardada, bool, error) {
+	var g servicio.NCVentaGuardada
+	var monto int64
+	var total int
+	var estado string
+	err := q.QueryRowContext(ctx, `SELECT s.venta_id, s.comprobante_id, s.nota_credito_id, s.monto_centavos, s.total, s.motivo, n.estado
+		FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id WHERE s.clave_solicitud = ?`, clave).
+		Scan(&g.VentaID, &g.ComprobanteID, &g.NCID, &monto, &total, &g.Motivo, &estado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.NCVentaGuardada{}, false, nil
+	}
+	if err != nil {
+		return servicio.NCVentaGuardada{}, false, fmt.Errorf("fiscal: leer la nota de crédito por clave: %w", err)
+	}
+	g.MontoCentavos, g.Total, g.Estado = dinero.Centavos(monto), total == 1, estado
+	return g, true, nil
+}
+
+// RegistrarNCVenta guarda el pedido de una Nota de Crédito sin devolución (solo agregado, 0079).
+func (*Repositorio) RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g servicio.NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error {
+	total := 0
+	if g.Total {
+		total = 1
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO nota_credito_venta (venta_id, comprobante_id, nota_credito_id, monto_centavos, total,
+			motivo, clave_solicitud, usuario_id, autorizado_por, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.VentaID, g.ComprobanteID, g.NCID, int64(g.MontoCentavos), total, g.Motivo, clave, usuarioID, duenoID, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("fiscal: registrar la nota de crédito: %w", err)
+	}
+	return nil
 }

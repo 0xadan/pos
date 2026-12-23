@@ -127,10 +127,9 @@ func (s *Servicio) MasUsados(ctx context.Context) (dominio.MasUsadosTurno, error
 		}
 		productos := []dominio.ProductoMasUsado{}
 		if s.masUsadosPrendido() {
-			productos, err = s.repo.MasUsados(ctx, q, id)
-		}
-		if err != nil {
-			return err
+			if productos, err = s.repo.MasUsados(ctx, q, id); err != nil {
+				return err
+			}
 		}
 		out = dominio.MasUsadosTurno{TurnoID: id, Productos: productos}
 		return nil
@@ -160,6 +159,29 @@ func (s *Servicio) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID 
 		return []dominio.ProductoMasUsado{}, nil
 	}
 	return s.repo.MasUsados(ctx, q, turnoID)
+}
+
+// MasUsadosPrevistos es la lista que se fijaría si el turno se abriera ahora, para la caja sin turno
+// (RF-63): se calcula al leer y no se guarda nada.
+func (s *Servicio) MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMasUsado, error) {
+	if !s.masUsadosPrendido() {
+		return []dominio.ProductoMasUsado{}, nil
+	}
+	ahora := s.reloj.Ahora().UTC()
+	candidatos, err := s.repo.Candidatos(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	ventas, err := s.ventas.Listar(ctx, q, ahora.Add(-time.Duration(s.cfg.Dias)*24*time.Hour), ahora)
+	if err != nil {
+		return nil, err
+	}
+	lista := dominio.CalcularMasUsados(candidatos, ventas, s.cfg.Cantidad)
+	out := make([]dominio.ProductoMasUsado, 0, len(lista))
+	for _, m := range lista {
+		out = append(out, dominio.ProductoMasUsado{Posicion: m.Posicion, ProductoID: m.ProductoID, Activo: true})
+	}
+	return out, nil
 }
 
 // ExigirTurnoAbierto devuelve el id del turno abierto o dominio.ErrSinTurno

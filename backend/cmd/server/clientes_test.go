@@ -186,7 +186,7 @@ func TestRun_ClientesCC_HU07_RN22_Y_Reinicio(t *testing.T) {
 }
 
 // 10.5, RNF-10, RF-21: con fiado_enabled = false en features.json,
-// GET /api/caja/features responde false y las operaciones de fiado/CC dan 409 no_disponible.
+// GET /api/caja/features responde false; los clientes se cargan y se eligen igual, y solo se bloquea fiar.
 func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 	env, dir := envBase(t)
 	escribirFlagFiado(t, env["POS_DIR_CONFIG"], false)
@@ -204,11 +204,11 @@ func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 	if s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), origin); s != http.StatusCreated {
 		t.Fatalf("apertura = %d %s", s, b)
 	}
-	if s, b := c.pedir("POST", "/api/clientes", map[string]any{"nombre": "Juan"}, origin); s != http.StatusConflict || !strings.Contains(string(b), `"no_disponible"`) {
-		t.Errorf("POST /api/clientes con fiado_enabled=false = %d %s; quiero 409 no_disponible", s, b)
+	if s, b := c.pedir("POST", "/api/clientes", map[string]any{"nombre": "Juan"}, origin); s != http.StatusCreated {
+		t.Errorf("POST /api/clientes con fiado_enabled=false = %d %s; quiero 201", s, b)
 	}
-	if s, b := c.pedir("POST", "/api/caja/ticket/cliente", map[string]any{"cliente_id": 1}, origin); s != http.StatusConflict || !strings.Contains(string(b), `"no_disponible"`) {
-		t.Errorf("POST /api/caja/ticket/cliente con fiado_enabled=false = %d %s; quiero 409 no_disponible", s, b)
+	if s, b := c.pedir("POST", "/api/caja/ticket/cliente", map[string]any{"cliente_id": 1}, origin); s != http.StatusOK {
+		t.Errorf("POST /api/caja/ticket/cliente con fiado_enabled=false = %d %s; quiero 200", s, b)
 	}
 }
 

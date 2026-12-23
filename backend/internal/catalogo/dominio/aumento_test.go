@@ -85,17 +85,17 @@ func TestCalcularAumento(t *testing.T) {
 	}
 }
 
-// RF-13 hueco 7: solo aumentos positivos; el desborde de int64 es error.
+// RF-13 (T-NUE-29): se puede bajar, no más del 99,99 %; el desborde de int64 es error.
 func TestCalcularAumento_Errores(t *testing.T) {
 	invalidos := []struct {
 		nombre string
 		pedido dominio.PedidoAumento
 	}{
 		{"pb 0", porcentaje(0)},
-		{"pb negativo", porcentaje(-1000)},
+		{"baja del 100 %", porcentaje(-10_000)},
 		{"pb > 1.000.000", porcentaje(dominio.MaxAumentoPB + 1)},
 		{"importe 0", importe(0)},
-		{"importe negativo", importe(-100)},
+		{"baja fuera de tope", importe(-int64(dinero.MaxImporteCentavos) - 1)},
 		{"tipo desconocido", dominio.PedidoAumento{Filtro: dominio.FiltroAumento{CategoriaID: 1}, Tipo: "BAJA", ValorPB: 1000}},
 	}
 	for _, c := range invalidos {
@@ -151,8 +151,8 @@ func TestPedidoAumento_Validar(t *testing.T) {
 	if err := porcentaje(0).Validar(); codigoDominio(err) != dominio.CodigoDatosInvalidos {
 		t.Errorf("pb 0: err = %v; quiero datos_invalidos", err)
 	}
-	if err := importe(-1).Validar(); codigoDominio(err) != dominio.CodigoDatosInvalidos {
-		t.Errorf("importe -1: err = %v; quiero datos_invalidos", err)
+	if err := importe(-1).Validar(); err != nil {
+		t.Errorf("importe -1 (bajar): err = %v", err)
 	}
 	// Revisión T-PC1-20 ronda 1 (8): el $ tiene tope propio con mensaje propio.
 	if err := importe(int64(dinero.MaxImporteCentavos)).Validar(); err != nil {

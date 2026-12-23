@@ -92,6 +92,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC5-11: sinónimos de búsqueda (RF-87).
 		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
 		mux.HandleFunc("POST /api/sinonimos", m.crearSinonimo)
+		mux.HandleFunc("DELETE /api/sinonimos/{id}", m.quitarSinonimo)
 		mux.HandleFunc("POST /api/sinonimos/{id}/activar", m.fijarSinonimo(true))
 		mux.HandleFunc("POST /api/sinonimos/{id}/desactivar", m.fijarSinonimo(false))
 
@@ -101,6 +102,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("DELETE /api/productos/{id}/foto", m.quitarFoto)
 		// T-DIS-22: foto sugerida por una fuente de códigos (RF-12, ADR 0080). Solo el Dueño.
 		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida", m.usarFotoSugerida)
+		mux.HandleFunc("POST /api/productos/{id}/foto/sugerida/buscar", m.buscarFotoSugerida)
 
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
 		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)
@@ -127,6 +129,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/reposicion/asignar-proveedor", m.asignarProveedor)
 		mux.HandleFunc("GET /api/proveedores/{id}/productos", m.productosDelProveedor)
 		// T-PC6-01: comparación de listas de corredores (RF-17).
+		mux.HandleFunc("GET /api/compras/listas", m.listasCargadas)
 		mux.HandleFunc("GET /api/compras/listas/comparar", m.compararListas)
 
 		// T-PC1-06: importador StarPOS (CSV).
