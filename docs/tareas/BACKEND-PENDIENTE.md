@@ -507,8 +507,9 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/productos/{id}/ventas-resumen` → `{"vendido_mes_milesimas","ultima_compra":fecha|null,"oferta_vigente":{"id","titulo","tipo","precio_centavos"|null,"cantidad_minima","hasta"}|null}`. `precio_centavos` es el de la oferta (por `cantidad_minima` unidades en `CANTIDAD`, el total en `COMBO`; `null` en `CRUZADA`); con varias, gana la de `PRECIO` más barata. `hasta` en UTC. La ruta vieja `.../resumen-ventas` (solo Dueño) no cambia.
 
 ### Grupo de precio: costo sin impuestos (P-Grupos, fidelidad)
-- **Falta el backend.** La lámina muestra «2.480» + «IVA 21 %»; el grupo solo guarda el costo final y la pantalla muestra «3.000,80 · Ya incluidos».
-- `GET /api/grupos-precio/{id}` suma `costo_neto_centavos`, `costo_iva_pb`, `costo_otros_pb`; `PUT` los acepta (con `costo_centavos` calculado por el backend). Errores: `400 datos_invalidos`.
+**Backend hecho (T-NUE-81); falta conectar la pantalla.** Solo Dueño, como el resto de grupos. No se guarda en el grupo: es el desglose que comparten sus productos.
+- `GET /api/grupos-precio/{id}` suma `costo_neto_centavos` (null sin desglose o si los productos no coinciden), `costo_impuestos_ids` (`[]`), `costo_iva_pb`, `costo_otros_impuestos_pb` (mismos nombres que en el producto; no `costo_otros_pb`).
+- `PUT /api/grupos-precio/{id}` acepta esas claves. Con `costo_neto_centavos` presente cambia el desglose (con `costo_impuestos_ids` **o** `costo_iva_pb`+`costo_otros_impuestos_pb`): el `costo_centavos` se calcula y, si viene, tiene que coincidir; `null` borra el desglose; ausente no lo toca. Cambiar el costo final pide `confirmar_grupo` como antes y copia costo y desglose a todos los productos. La respuesta suma las cuatro claves. Errores: `400 datos_invalidos`, `409 confirmar_grupo`, `409 grupo_vacio`.
 
 ### Oferta: cuánto se habría ganado sin ella (P-Oferta, fidelidad)
 - **Falta el backend.** «Habrías ganado sin ella» muestra «—».

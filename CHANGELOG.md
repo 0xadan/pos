@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Grupos de precio: costo sin impuestos.** El sistema ya permite cargar el costo del grupo sin impuestos y sumarle el IVA, como en un producto. Falta conectarlo a la pantalla.
 - **Productos y ficha del cajero: datos que faltaban.** El sistema ya sabe la lista de marcas, y la ficha puede mostrarle al cajero cómo fue cambiando el precio de venta, cuánto se vendió en el mes, la última compra y la oferta vigente, sin costos ni ganancias. Falta conectarlo a la pantalla.
 - **La caja igual al diseño.** Nota de crédito de una venta sin devolver plata, «Facturar igual» en los cobros recibidos, el PIN se escribe en la misma ventana de la devolución, los productos rápidos se ven (apagados) con la caja cerrada y los tickets en espera van del más viejo al más nuevo.
 - **Productos, ofertas y etiquetas como en el diseño.** Se ve cómo sale el precio, se puede poner otro impuesto en porcentaje, no controlar el stock de un producto, usar la foto sugerida, bajar precios con porcentaje negativo, quitar un sinónimo y ver los pesables sin precio antes de exportar a la balanza. En ofertas: los días en que rige, cuánto venías vendiendo y cuánto necesitás vender, lo ganado en el mes y el aviso cuando dos se pisan; las ideas quedan como combo.
