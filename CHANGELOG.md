@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Mapa de productos con cantidad y stock.** Cada producto trae cuánto se vendió y cuánto queda. Falta conectarlo a la pantalla.
 - **Descargar e imprimir los informes.** Ganancia y Mermas se bajan como planilla y se imprimen, Movimientos de caja se imprime y la Auditoría se baja como planilla.
 - **Motivo en la nota de crédito de un cobro.** Queda en la auditoría. Falta conectarlo a la pantalla.
 - **Cobros recibidos dice más.** Cuando Mercado Pago lo informa, muestra quién pagó («Juan P.») y si fue QR o Point; también quién marcó «No es venta», qué pago anotado puede ser el mismo y si el monto no coincide con el de una venta. En las transferencias al CVU Mercado Pago no dice quién envió.

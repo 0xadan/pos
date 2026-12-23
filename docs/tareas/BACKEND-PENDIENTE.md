@@ -402,8 +402,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Errores: 400 `datos_invalidos` (fechas), 409 `no_disponible` (sin impresora o falló), 403 `sin_permiso`. Solo el Dueño. La planilla de Movimientos sigue siendo `GET /api/informes/control.csv`.
 
 ### Mapa de productos: cantidad y stock (T-CERO-08)
-- `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período), `unidad` (`u`/`kg`) y `stock_milesimas` (null sin control de stock).
-- **Falta el backend.** La pantalla muestra «—».
+- **Backend hecho (T-NUE-57); falta conectar la pantalla.** `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período, 0 sin ventas), `unidad` (`"u"` | `"kg"`) y `stock_milesimas` (`null` sin control de stock).
 
 ### Movimientos de caja: cancelaciones, renglones quitados, retiros e ingresos (T-CERO-08)
 - `GET /api/informes/control` (y su CSV): `eventos[].tipo` suma `TICKET_CANCELADO`, `RENGLON_QUITADO`, `RETIRO`, `INGRESO` (mismos campos; `ANULACION` sigue siendo la devolución). El resumen y cada usuario suman `cancelados` y `cancelado_centavos`.

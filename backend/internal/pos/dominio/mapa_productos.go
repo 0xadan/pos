@@ -70,6 +70,7 @@ type ProductoMapa struct {
 	Activo    bool
 	Generico  bool // PRECIO_LIBRE: nunca Inmovilizado
 	CreatedAt time.Time
+	Pesable   bool
 
 	// T-PC6-04: stock opcional. ControlaStock es el efectivo (global y marca).
 	ControlaStock  bool
@@ -80,8 +81,12 @@ type ProductoMapa struct {
 
 // FilaMapa es un producto clasificado.
 type FilaMapa struct {
-	ProductoID    int64
-	Nombre        string
+	ProductoID int64
+	Nombre     string
+	// CantidadMilesimas es lo vendido en el período, en Unidad ("u" o "kg"); StockMilesimas, nil sin control de stock.
+	CantidadMilesimas dinero.Milesimas
+	Unidad            string
+	StockMilesimas    *dinero.Milesimas
 	Categoria     CategoriaMapa
 	Tickets       int
 	MontoCentavos dinero.Centavos
@@ -152,8 +157,18 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 	vistos := map[int64]bool{}
 	armar := func(id int64, nombre string, activo, generico bool, alta time.Time, tieneProducto bool, prod *ProductoMapa) error {
 		v, hay := ventas[id]
-		f := FilaMapa{ProductoID: id, Nombre: nombre, Categoria: MapaSinClasificar}
+		f := FilaMapa{ProductoID: id, Nombre: nombre, Categoria: MapaSinClasificar, Unidad: "u"}
+		if prod != nil {
+			if prod.Pesable {
+				f.Unidad = "kg"
+			}
+			if prod.ControlaStock {
+				stock := prod.StockMilesimas
+				f.StockMilesimas = &stock
+			}
+		}
 		if hay {
+			f.CantidadMilesimas, f.Unidad = v.CantidadMilesimas, v.Unidad
 			f.Tickets, f.MontoCentavos, f.NetaCentavos = v.Tickets, v.MontoCentavos, v.NetaCentavos
 			f.GananciaEstimada, f.ComisionEstimada, f.ConPagosDigitales = v.GananciaEstimada, v.ComisionEstimada, v.TuvoPagosDigitales
 			if v.Tickets > 0 {
