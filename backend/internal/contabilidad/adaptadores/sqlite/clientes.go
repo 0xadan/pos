@@ -509,11 +509,11 @@ func (*Repositorio) FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID i
 	f.Numero, f.CAE, f.MontoCentavos = numero.Int64, cae.String, dinero.Centavos(monto)
 	switch {
 	case cae.String != "":
-		f.Estado = dominio.FacturaEmitida
+		f.Estado = dominio.FacturaCobroEmitida
 	case estado == "RechazadaARCA":
-		f.Estado = dominio.FacturaRechazada
+		f.Estado = dominio.FacturaCobroRechazada
 	default:
-		f.Estado = dominio.FacturaEnTramite
+		f.Estado = dominio.FacturaCobroEnTramite
 	}
 	return &f, true, nil
 }

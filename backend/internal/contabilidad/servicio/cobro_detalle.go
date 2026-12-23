@@ -80,7 +80,7 @@ func (s *Servicio) facturaDe(ctx context.Context, q db.Ejecutor, pagoID int64, f
 		return f, nil
 	}
 	if facturable > 0 {
-		return &dominio.FacturaCobro{Estado: dominio.FacturaEnTramite, MontoCentavos: facturable}, nil
+		return &dominio.FacturaCobro{Estado: dominio.FacturaCobroEnTramite, MontoCentavos: facturable}, nil
 	}
 	return nil, nil
 }

@@ -331,9 +331,9 @@ type ResultadoCobroCC struct {
 
 // Estados del comprobante de un cobro, como los ve la pantalla.
 const (
-	FacturaEnTramite = "en_tramite"
-	FacturaEmitida   = "emitida"
-	FacturaRechazada = "rechazada"
+	FacturaCobroEnTramite = "en_tramite"
+	FacturaCobroEmitida   = "emitida"
+	FacturaCobroRechazada = "rechazada"
 )
 
 // FacturaCobro es la factura de un cobro de cuenta. ComprobanteID 0 = todavía no se creó.
