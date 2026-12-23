@@ -94,3 +94,15 @@ func (e *ImpresoraEtiquetas) ImprimirEtiquetaImagen(ctx context.Context, r *rast
 	}
 	return nil
 }
+
+// ImprimirDiagnostico manda el diagnóstico una sola vez, en el momento y sin outbox ni pulso de cajón (ADR 0092).
+func (e *ImpresoraEtiquetas) ImprimirDiagnostico(ctx context.Context, d dominio.DatosDiagnostico) error {
+	b, err := dominio.ImpresoDiagnostico(d, int(e.columnas.Load()))
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir diagnóstico: %w", err)
+	}
+	return nil
+}

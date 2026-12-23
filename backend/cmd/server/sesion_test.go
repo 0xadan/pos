@@ -113,6 +113,7 @@ func TestRun_RutasExigenSesion(t *testing.T) {
 		{"POST", "/api/catalogo/categorizacion/aplicar"},
 		{"GET", "/api/ia/estado"}, {"PUT", "/api/ia/clave"}, {"POST", "/api/ia/clave/borrar"},
 		{"POST", "/api/ia/categorizacion/sugerir"}, {"POST", "/api/ia/categorizacion/sugerir-filas"},
+		{"GET", "/api/diagnostico"}, {"POST", "/api/diagnostico/imprimir"},
 		{"GET", "/ws"}, {"GET", "/api/no-existe"},
 	}
 	for _, cookie := range []registro.Secreto{"", "token-que-no-existe"} {

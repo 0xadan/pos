@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **«Cómo está todo», listo para la pantalla (falta conectarlo).** Impresora, cajón, red, Mercado Pago, ARCA, Google Drive, reloj, última copia, disco, batería y versión en una sola tabla, que además se puede imprimir para leérsela a quien instaló el sistema.
 - **Traer productos de StarPOS, listo para la pantalla (falta conectarla).** El sistema reconoce solo cómo está armado el archivo, propone qué columna es cada dato, muestra qué productos son nuevos, cuáles ya están y cuáles tienen problemas, y puede sugerir la categoría con la IA antes de importar. Si el archivo trae un solo código por producto, subirlo dos veces ya no duplica los que cambiaron de código.
 - **Backend listo para las pantallas nuevas.** Estas funciones ya andan por dentro; **falta conectarlas a la pantalla** (`docs/tareas/BACKEND-PENDIENTE.md`):
   - **Copias:** «Hacer copia ahora», recuperar una copia desde la pantalla (con PIN, frase y aviso de lo que se pierde) y «Ya lo probé» para el aviso mensual.

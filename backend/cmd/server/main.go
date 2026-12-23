@@ -633,6 +633,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	defer detener()
 	recuperador := nuevoRecuperador(cfg, ini, svcBackups, modoARCA, logger, detener)
 	defer recuperador.descartar()
+	sisDiag, rutasDiag := rutasDiagnostico(cfg)
+	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
+		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
@@ -647,6 +650,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
 		recuperador.Rutas(),
+		diagPantalla.Rutas(),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),

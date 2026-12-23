@@ -94,6 +94,8 @@ var Vedadas = map[string]bool{
 	"GET /api/impresora/estado":                              true, // RF-39: pruebas de impresora y cajón, solo el Dueño
 	"POST /api/impresora/prueba":                             true,
 	"POST /api/impresora/cajon":                              true,
+	"GET /api/diagnostico":                                   true, // RNF-05: cómo está todo, solo el Dueño
+	"POST /api/diagnostico/imprimir":                         true,
 	"GET /api/balanza/plu/estado":                            true, // RF-03: estado del archivo de la balanza, solo el Dueño
 	"POST /api/productos/importar":                           true, // RF-49: subir una lista (primer uso), solo el Dueño
 	"GET /api/backups/frase":                                 true,
