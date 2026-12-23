@@ -1,4 +1,4 @@
--- 0080_cobro_cc_factura: «Hacer factura por este pago» en un cobro de cuenta en efectivo (T-NUE-42, RF-21, ADR 0096).
+-- 0083_cobro_cc_factura: «Hacer factura por este pago» en un cobro de cuenta en efectivo (T-NUE-42, RF-21, ADR 0096).
 -- Solo agregado: que se pidió la factura y con qué CUIT (el efectivo no tiene cuenta de cobro que lo diga).
 
 CREATE TABLE cobro_cc_factura (

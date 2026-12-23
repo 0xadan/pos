@@ -4,7 +4,7 @@
 - Contexto: el cobro de cuenta (`Alt+W`, ADR 0062) solo se anotaba a mano. La pantalla pide la misma detección automática de la caja (ADR 0032).
 
 ## Decisión
-- Tabla propia `espera_transferencia_cc` (migración 0082), de solo agregado: `intento_cobro` exige una venta. Estados `EsperandoPago` → `Aprobado` o `Cancelado`. Una abierta por cliente, con `clave_solicitud` única que después es la del pago.
+- Tabla propia `espera_transferencia_cc` (migración 0085), de solo agregado: `intento_cobro` exige una venta. Estados `EsperandoPago` → `Aprobado` o `Cancelado`. Una abierta por cliente, con `clave_solicitud` única que después es la del pago.
 - Validaciones (deuda, saldo a favor, receptor y tope) al abrirla. La confirmación no las repite: la plata ya llegó. Si la deuda bajó mientras tanto, lo que sobra queda a favor (ADR 0097).
 - Búsqueda: la de la caja (`GET /v1/payments/search`, monto exacto, ventana de RN-03), en una vuelta cada 2 s propia de contabilidad, a lo sumo una consulta por cuenta. Comparte con los otros pollers la espera ante 429 y el candado por cuenta (ADR 0031). Vencida la ventana más 30 s no consulta sola.
 - Confirma el cajero, sin PIN (lo verificó Mercado Pago), en una transacción: movimiento, pago (`aprobado_manual = 0`, `id_externo = mp:<id>`, comisión), imputación, cobro recibido anotado, auditoría `COBRO_CC_TRANSFERENCIA` y pedido de factura. Un pago usado no se ofrece ni se acepta (índice único de `pago.id_externo`).

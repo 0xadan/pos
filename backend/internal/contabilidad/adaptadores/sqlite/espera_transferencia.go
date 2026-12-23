@@ -13,7 +13,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Esperas de transferencia del cobro de cuenta (migración 0082).
+// Esperas de transferencia del cobro de cuenta (migración 0085).
 
 const columnasEspera = `id, cliente_id, cuenta_cobro_id, monto_centavos, estado, clave_solicitud, desde, vence_en, created_at,
 	nota, receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, a_favor, imprimir, usuario_id, candidatas_json, pago_id`

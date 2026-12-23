@@ -1,4 +1,4 @@
--- 0079_nota_credito_venta: Nota de Crédito de una venta sin devolución (T-NUE-40, RF-38, ADR 0093). Registro de solo
+-- 0082_nota_credito_venta: Nota de Crédito de una venta sin devolución (T-NUE-40, RF-38, ADR 0093). Registro de solo
 -- agregado: qué factura se corrigió, por cuánto, por qué y con qué clave de envío. El saldo de la factura lo cuidan los
 -- triggers de comprobante_fiscal (0025, 0026, 0031). No devuelve plata: no hay PAGO ni movimiento.
 

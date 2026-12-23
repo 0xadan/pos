@@ -1,4 +1,4 @@
--- 0081_cobro_cc_excedente: pagar de más deja saldo a favor (T-NUE-44, RF-21, ADR 0097). Solo agregado: cuánto sobró de
+-- 0084_cobro_cc_excedente: pagar de más deja saldo a favor (T-NUE-44, RF-21, ADR 0097). Solo agregado: cuánto sobró de
 -- un cobro de cuenta y si ya salió en su factura (para no facturarlo de nuevo cuando cubra un fiado).
 
 CREATE TABLE cobro_cc_excedente (
