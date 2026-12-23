@@ -76,3 +76,15 @@ func TestInforme_CobrosPorMedio_RF64(t *testing.T) {
 		}
 	}
 }
+
+// Se prueban las 23 franjas: la venta de las 17 devuelta a las 18 deja a 16-18 con 100 netos, más que 10-12.
+func TestInforme_HoraPicoTodasLasFranjas_RF64(t *testing.T) {
+	aLas := func(hora int) time.Time { return time.Date(2026, 12, 10, hora+3, 0, 0, 0, time.UTC) }
+	v1 := ventaInf(t, aLas(17), []dominio.ItemVenta{itemInf(1, dominio.ItemProducto, 1, 1, "Yerba", 1000, 10_000)}, tramo(dominio.MedioEfectivo, 10_000))
+	v2 := ventaInf(t, aLas(10), []dominio.ItemVenta{itemInf(2, dominio.ItemProducto, 1, 1, "Yerba", 1000, 1_000)}, tramo(dominio.MedioEfectivo, 1_000))
+	dev := devolver(t, v1, aLas(18), dominio.PedidoDevolucion{Total: true})
+	h := armar(t, []dominio.VentaInforme{v1, v2}, dev).HoraPico
+	if h == nil || h.HoraDesde != 16 || h.HoraHasta != 18 || h.PorcentajePB != 10_000 {
+		t.Fatalf("hora pico = %+v; quiero 16 a 18", h)
+	}
+}

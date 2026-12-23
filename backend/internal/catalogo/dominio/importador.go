@@ -262,9 +262,22 @@ func detectarSeparador(texto string) (string, error) {
 	return ",", nil
 }
 
+// MaxFilasLista acota las filas de una lista subida desde el primer uso.
+const MaxFilasLista = 20_000
+
+// ParsearCSVLista es ParsearCSVStarPOS con el tope de MaxFilasLista: corta apenas lo pasa.
+func ParsearCSVLista(contenido []byte) (ArchivoCSV, error) {
+	return parsearCSV(contenido, MaxFilasLista)
+}
+
 // ParsearCSVStarPOS detecta codificación (UTF-8 / Windows-1252) y separador
 // (, / ;), y devuelve las columnas y filas con sus números de línea reales.
 func ParsearCSVStarPOS(contenido []byte) (ArchivoCSV, error) {
+	return parsearCSV(contenido, 0)
+}
+
+// parsearCSV es la lectura común; maxFilas 0 = sin tope.
+func parsearCSV(contenido []byte, maxFilas int) (ArchivoCSV, error) {
 	texto, codif, err := decodificarTextoCSV(contenido)
 	if err != nil {
 		return ArchivoCSV{}, err
@@ -304,6 +317,10 @@ func ParsearCSVStarPOS(contenido []byte) (ArchivoCSV, error) {
 		if err != nil {
 			linea, _ := r.FieldPos(0)
 			return ArchivoCSV{}, DatosInvalidos(fmt.Sprintf("El archivo CSV tiene un error de formato cerca de la línea %d.", linea))
+		}
+		if maxFilas > 0 && len(filas) == maxFilas {
+			return ArchivoCSV{}, &Error{CodigoArchivoMuyGrande,
+				"La lista tiene más de 20.000 filas. Partila en archivos más chicos y subilos de a uno."}
 		}
 		linea, _ := r.FieldPos(0)
 		filas = append(filas, FilaCSV{
@@ -354,8 +371,9 @@ type OpcionesImportacion struct {
 	SumarIVAAlCosto      *bool
 	IncluirInactivos     *bool
 	ActualizarExistentes *bool
-	// PorNombre: una fila sin referencia ni código de barras es el producto activo con ese nombre (subir lista),
-	// para que repetir el archivo no duplique. El importador de StarPOS no lo usa.
+	// PorNombre son las reglas de subir una lista (el importador de StarPOS no las usa): los importes se leen a la
+	// argentina; una fila sin referencia ni código de barras es el producto activo con ese nombre, y una con un código
+	// nuevo, el de ese nombre que no tiene código; dos filas sin código con el mismo nombre y distinto precio son error.
 	PorNombre bool
 }
 
@@ -513,6 +531,19 @@ func resolverMapeo(columnas []string, explicito map[string]string) (map[string]s
 		return nil, nil, DatosInvalidos("Falta mapear la columna precio.")
 	}
 	return mapeo, indices, nil
+}
+
+// importeLista pasa un importe escrito a la argentina («1.200», «$ 980») al formato que leen las funciones de
+// shared/dinero. Vacío queda vacío y lo que no se entiende, inválido: nunca se adivina.
+func importeLista(texto string) string {
+	if texto == "" {
+		return ""
+	}
+	v, err := dinero.ParsearImporteAR(texto)
+	if err != nil || v < 0 {
+		return "?"
+	}
+	return fmt.Sprintf("%d.%02d", v/100, v%100)
 }
 
 func campoDe(fila FilaCSV, indices map[string]int, clave string) string {
@@ -713,6 +744,39 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		pasada1[i] = inf
 	}
 
+	// Lista subida: nombres sin código que vienen con más de un precio (no se elige ninguno) y productos cargados sin
+	// código de barras, para reconocerlos cuando la lista lo trae.
+	precioDistinto := map[string]bool{}
+	sinCodigoPorNombre := map[string]ProductoImportable{}
+	if opts.PorNombre {
+		precios := map[string]dinero.Centavos{}
+		for i, inf := range pasada1 {
+			omitida := inf.errorCols || inf.descGen || (inf.inactivo && !incluirInactivos)
+			if omitida || inf.refOrig != "" || ValidarCodigoBarra(campoDe(archivo.Filas[i], indices, "barra")) == nil {
+				continue
+			}
+			precio, err := dinero.ParsearImporteAR(inf.precioStr)
+			nombre, errNombre := ValidarNombre(inf.nombre)
+			if err != nil || errNombre != nil {
+				continue
+			}
+			clave := ClaveNombre(nombre)
+			if otro, ok := precios[clave]; ok && otro != precio {
+				precioDistinto[clave] = true
+			}
+			precios[clave] = precio
+		}
+		conCodigo := make(map[int64]bool, len(estado.Codigos))
+		for _, id := range estado.Codigos {
+			conCodigo[id] = true
+		}
+		for _, p := range estado.Productos {
+			if !conCodigo[p.ID] {
+				sinCodigoPorNombre[ClaveNombre(p.Nombre)] = p
+			}
+		}
+	}
+
 	// Pasada 2: planificación definitiva, renumeración y detección de duplicados.
 	siguienteRef := cfg.ReferenciaInicial
 	asignarNuevaRef := func() string {
@@ -851,8 +915,12 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			marcaVal = m
 		}
 
+		precioTexto, costoTexto := inf.precioStr, inf.costoStr
+		if opts.PorNombre {
+			precioTexto, costoTexto = importeLista(precioTexto), importeLista(costoTexto)
+		}
 		precioNeg := strings.HasPrefix(inf.precioStr, "-")
-		precioCentavos, err := dinero.ParsearCentavos(inf.precioStr)
+		precioCentavos, err := dinero.ParsearCentavos(precioTexto)
 		if err != nil || precioNeg || precioCentavos < 0 || precioCentavos > dinero.MaxImporteCentavos {
 			tot.Errores++
 			msg := fmt.Sprintf("Error fila %d: precio inválido (%q)", fila.Numero, inf.precioStr)
@@ -880,9 +948,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if tieneCosto {
 			costoNeg := strings.HasPrefix(inf.costoStr, "-")
 			if sumarIVA {
-				costoCentavos, err = dinero.ParsearCostoConIVA(inf.costoStr, inf.ivaStr)
+				costoCentavos, err = dinero.ParsearCostoConIVA(costoTexto, inf.ivaStr)
 			} else {
-				costoCentavos, err = dinero.ParsearCentavos(inf.costoStr)
+				costoCentavos, err = dinero.ParsearCentavos(costoTexto)
 			}
 			if err != nil || costoNeg || costoCentavos < 0 || costoCentavos > dinero.MaxImporteCentavos {
 				tot.Errores++
@@ -993,6 +1061,20 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		}
 
 		sinClave := opts.PorNombre && inf.refOrig == "" && barraFinal == ""
+		if sinClave && precioDistinto[ClaveNombre(nombreVal)] {
+			tot.Errores++
+			detalle = append(detalle, DetalleFilaImportacion{
+				Fila:           fila.Numero,
+				Resultado:      ResultadoError,
+				Nombre:         nombreVal,
+				Categoria:      catFinal,
+				Marca:          marcaVal,
+				PrecioCentavos: precioCentavos,
+				CostoCentavos:  costoCentavos,
+				Mensaje:        fmt.Sprintf("Error fila %d: %q está repetido con precios distintos. Dejá una sola fila.", fila.Numero, nombreVal),
+			})
+			continue
+		}
 		if sinClave && vistosNombre[ClaveNombre(nombreVal)] {
 			tot.Duplicados++
 			detalle = append(detalle, DetalleFilaImportacion{
@@ -1035,6 +1117,16 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			vistosNombre[ClaveNombre(nombreVal)] = true
 			if p, ok := prodPorNombre[ClaveNombre(nombreVal)]; ok {
 				existente = &p
+			}
+		}
+
+		if opts.PorNombre && existente == nil && barraFinal != "" {
+			if _, usado := estado.Codigos[barraFinal]; !usado {
+				clave := ClaveNombre(nombreVal)
+				if p, ok := sinCodigoPorNombre[clave]; ok {
+					existente = &p
+					delete(sinCodigoPorNombre, clave) // otra fila con el mismo nombre y otro código es otro producto
+				}
 			}
 		}
 

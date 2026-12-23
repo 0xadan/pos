@@ -280,20 +280,17 @@ func (a *acumInforme) devolucion(d DevolucionInforme, fecha string, hora int) {
 	a.dia(fecha, 0, 0, total)
 }
 
-// horaPico busca la franja de dos horas con más neto. Solo empieza en una hora con ventas (la de las 23 entra en
-// 22 a 24) y, ante un empate, gana la más temprana. nil si el período o la franja no dejan neto positivo.
+// horaPico prueba las 23 franjas de dos horas seguidas y toma la de más neto. Ante un empate, la que empieza con
+// ventas y después la más temprana. nil si el período o la franja no dejan neto positivo.
 func (a *acumInforme) horaPico() (*HoraPico, error) {
 	mejor, desde := dinero.Centavos(0), -1
-	for h, vendio := range a.vendio {
-		if !vendio {
-			continue
-		}
-		ini := min(h, 22)
+	for ini := range len(a.horas) - 1 {
 		franja, err := sumarCentavos(a.horas[ini], a.horas[ini+1])
 		if err != nil {
 			return nil, err
 		}
-		if franja > mejor {
+		empate := desde >= 0 && franja == mejor && a.vendio[ini] && !a.vendio[desde]
+		if franja > mejor || empate {
 			mejor, desde = franja, ini
 		}
 	}

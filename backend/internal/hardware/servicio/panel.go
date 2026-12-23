@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"pos/backend/internal/hardware/dominio"
@@ -22,7 +23,9 @@ var (
 	// ErrPinCajon: la conexión pedida para probar el cajón no es 2 ni 5.
 	ErrPinCajon = errors.New("hardware: el pin del cajón es 2 o 5")
 	// ErrCajonSinRegistrar: salió el pulso y no se pudo auditar.
-	ErrCajonSinRegistrar = errors.New("hardware: el cajón se abrió sin quedar registrado")
+	ErrCajonSinRegistrar = errors.New("hardware: el pulso del cajón no quedó registrado")
+	// ErrPanelOcupado: ya hay otra prueba enviándose.
+	ErrPanelOcupado = errors.New("hardware: ya hay una prueba de impresora en curso")
 )
 
 // DuenoPIN verifica el PIN del Dueño (lo cumple *usuarios.Servicio).
@@ -50,6 +53,8 @@ type Panel struct {
 	encontrada func() bool
 	dueno      DuenoPIN
 	aud        Auditor
+	// enviando deja pasar una prueba a la vez: las demás no se encolan delante del ticket de una venta.
+	enviando sync.Mutex
 }
 
 // NuevoPanel arma el panel; encontrada mira el dispositivo sin escribirle.
@@ -61,6 +66,10 @@ func NuevoPanel(m *Manejadores, encontrada func() bool, dueno DuenoPIN, aud Audi
 func (p *Panel) Encontrada() bool { return p.encontrada() }
 
 func (p *Panel) enviar(ctx context.Context, datos []byte) error {
+	if !p.enviando.TryLock() {
+		return ErrPanelOcupado
+	}
+	defer p.enviando.Unlock()
 	ctx, cancelar := context.WithTimeout(ctx, PlazoPrueba)
 	defer cancelar()
 	return p.m.d.Impresora.Enviar(ctx, datos)

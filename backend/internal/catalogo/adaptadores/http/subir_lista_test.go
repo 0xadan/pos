@@ -3,7 +3,9 @@ package http_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -86,5 +88,89 @@ func TestHTTPSubirLista_Errores_RF49(t *testing.T) {
 				t.Fatalf("= %d %.200s; quiero %d con %q", r.codigo, r.cuerpo, c.codigo, c.contiene)
 			}
 		})
+	}
+}
+
+// RNF-12: los importes de una planilla se leen a la argentina («1.200» son mil doscientos); lo ambiguo es un error.
+func TestHTTPSubirLista_ImportesArgentinos_RF49(t *testing.T) {
+	a := nuevaAPI(t, true)
+	csv := "nombre;precio;costo;iva\n" +
+		"A;1.200;1.000;21\n" +
+		"B;1.200,50;;\n" +
+		"C;$ 980;$ 500;\n" +
+		"D;$ 1200;;\n" +
+		"E;3500.50;;\n" +
+		"F;3500,50;;\n" +
+		"G;1,200.50;;\n" +
+		"H;1.2000;;\n" +
+		"I;100;1,000.5;\n"
+	r := a.pedirMultipart("/api/productos/importar", "l.csv", []byte(csv), "")
+	var l listaSubida
+	if err := json.Unmarshal(r.cuerpo, &l); r.codigo != http.StatusOK || err != nil {
+		t.Fatalf("= %d %s", r.codigo, r.cuerpo)
+	}
+	if l.Productos != 6 || l.ConError != 3 {
+		t.Fatalf("= %+v; quiero 6 productos y 3 errores", l)
+	}
+	quiero := map[string][2]int64{"A": {120_000, 121_000}, "B": {120_050, 0}, "C": {98_000, 50_000},
+		"D": {120_000, 0}, "E": {350_050, 0}, "F": {350_050, 0}}
+	for nombre, q := range quiero {
+		var precio, costo int64
+		if err := a.base.Lector().QueryRowContext(t.Context(),
+			"SELECT precio_venta_centavos, costo_centavos FROM producto WHERE nombre = ?", nombre).Scan(&precio, &costo); err != nil {
+			t.Fatal(err)
+		}
+		if precio != q[0] || costo != q[1] {
+			t.Errorf("%s: precio %d, costo %d; quiero %d y %d", nombre, precio, costo, q[0], q[1])
+		}
+	}
+}
+
+// Más de 20.000 filas: 413 sin cargar nada.
+func TestHTTPSubirLista_DemasiadasFilas_RF49(t *testing.T) {
+	a := nuevaAPI(t, true)
+	var b bytes.Buffer
+	b.WriteString("nombre;precio\n")
+	for i := range 20_001 {
+		fmt.Fprintf(&b, "P%d;100\n", i)
+	}
+	r := a.pedirMultipart("/api/productos/importar", "l.csv", b.Bytes(), "")
+	if r.codigo != http.StatusRequestEntityTooLarge || !bytes.Contains(r.cuerpo, []byte("20.000 filas")) {
+		t.Fatalf("= %d %.200s", r.codigo, r.cuerpo)
+	}
+	var n int
+	if err := a.base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM producto WHERE tipo = 'NORMAL'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("productos = %d (%v); quiero 0", n, err)
+	}
+}
+
+// Mismo nombre sin código y distinto precio: las dos filas van a errores; no se elige una.
+func TestHTTPSubirLista_NombreRepetidoConOtroPrecio_RF49(t *testing.T) {
+	a := nuevaAPI(t, true)
+	r := a.pedirMultipart("/api/productos/importar", "l.csv", []byte("nombre;precio\nPan;100\nLeche;50\n pan ;200\nLeche;50\n"), "")
+	var l listaSubida
+	if err := json.Unmarshal(r.cuerpo, &l); r.codigo != http.StatusOK || err != nil {
+		t.Fatalf("= %d %s", r.codigo, r.cuerpo)
+	}
+	if l.Productos != 1 || l.Duplicados != 1 || l.ConError != 2 || len(l.Errores) != 2 ||
+		l.Errores[0].Fila != 2 || l.Errores[1].Fila != 4 || !strings.Contains(l.Errores[0].Mensaje, "precios distintos") {
+		t.Fatalf("= %+v", l)
+	}
+}
+
+// Un producto cargado sin código que después viene con código de barras no se duplica.
+func TestHTTPSubirLista_LlegaElCodigoDeBarras_RF49(t *testing.T) {
+	a := nuevaAPI(t, true)
+	a.pedirMultipart("/api/productos/importar", "a.csv", []byte("nombre;precio\nYerba;100\n"), "")
+	con := []byte("nombre;precio;barra;referencia\nYerba;100;7790001000014;\nYerba;120;7790001000021;\n")
+	for i, quiero := range [][2]int{{1, 1}, {0, 2}} {
+		r := a.pedirMultipart("/api/productos/importar", "b.csv", con, "")
+		var l listaSubida
+		if err := json.Unmarshal(r.cuerpo, &l); r.codigo != http.StatusOK || err != nil {
+			t.Fatalf("= %d %s", r.codigo, r.cuerpo)
+		}
+		if l.Productos != quiero[0] || l.SinCambios != quiero[1] {
+			t.Fatalf("subida %d = %+v; quiero %d altas y %d sin cambios", i, l, quiero[0], quiero[1])
+		}
 	}
 }
