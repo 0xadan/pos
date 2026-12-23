@@ -303,8 +303,7 @@ func TestPendientesListado_Eventos(t *testing.T) {
 	c.SinPuntoVenta(cuitB)
 	vSin := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 100_000, Cuit: cuitB})
 	evSin := c.pedirVenta(vSin.ID, nil)
-	c.procesar()
-	c.SQL(`UPDATE outbox SET intentos = 1 WHERE id = ?`, evSin)
+	c.procesar() // queda esperando con 0 intentos, como en la caja: se lista igual
 	vErr := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 100_000, Cuit: cuitA})
 	evErr := c.pedirVenta(vErr.ID, nil)
 	c.SQL(`UPDATE outbox SET estado = 'ERROR', intentos = 5, ultimo_error = 'x' WHERE id = ?`, evErr)

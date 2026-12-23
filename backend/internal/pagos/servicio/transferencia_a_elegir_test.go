@@ -1,0 +1,174 @@
+// RN-23.3, RN-04 @PC-3 (auditoría 2026-12-22, M18; ADR 0084; decisión del Dueño D2): con dos transferencias iguales ya
+// facturadas no se sabe cuál es la de la venta. Su factura espera y una persona elige.
+package servicio_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/db"
+)
+
+const montoIgual = 350_000
+
+// dosIguales: un pago a mano (1) y dos cobros iguales, los dos ya AFacturar.
+func dosIguales(t *testing.T) (e *entornoCobros, a, b int64) {
+	t.Helper()
+	e = nuevoEntornoCobros(t)
+	e.sinClavesAjenas()
+	e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	ahora := e.reloj.Ahora()
+	e.pagoManual(1, 1, 41, montoIgual, ahora.Add(-2*time.Minute))
+	a = e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "6001", montoIgual, ahora.Add(-90*time.Second))
+	b = e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "6002", montoIgual, ahora.Add(-60*time.Second))
+	return e, a, b
+}
+
+// sinClavesAjenas: el entorno no tiene turno ni dispositivo para la venta de pagoManual.
+func (e *entornoCobros) sinClavesAjenas() {
+	e.t.Helper()
+	if _, err := e.base.Escritor().ExecContext(e.ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *entornoCobros) vincular(pago int64) dominio.ResultadoVinculo {
+	e.t.Helper()
+	var res dominio.ResultadoVinculo
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) (err error) {
+		res, err = e.svc.VincularTransferenciaManual(e.ctx, tx, pago)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return res
+}
+
+func (e *entornoCobros) aElegir() []dominio.TransferenciaAElegir {
+	e.t.Helper()
+	l, err := e.svc.TransferenciasAElegir(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return l
+}
+
+func TestM18_DosTransferenciasIgualesEsperanEleccion(t *testing.T) {
+	e, a, b := dosIguales(t)
+	if res := e.vincular(1); !res.HayQueElegir || len(res.Pares) != 0 {
+		t.Fatalf("resultado = %+v; quiero HayQueElegir y ningún par", res)
+	}
+	l := e.aElegir()
+	if len(l) != 1 || l[0].PagoID != 1 || l[0].NumeroTicket == nil || *l[0].NumeroTicket != 41 || l[0].Monto != montoIgual || len(l[0].Candidatos) != 2 {
+		t.Fatalf("a elegir = %+v; quiero el pago 1 (ticket 41) con 2 candidatos", l)
+	}
+	otro := e.cobroEn(dominio.CobroRecibidoAFacturar, dominio.TipoCobroTransferenciaCVU, "6003", montoIgual+1, e.reloj.Ahora())
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &otro); !errors.Is(err, dominio.ErrCobroNoCorresponde) {
+		t.Errorf("elegir un cobro de otro monto = %v; quiero ErrCobroNoCorresponde", err)
+	}
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &b); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id = 1 AND id = ?`, b); n != 1 {
+		t.Error("el cobro elegido no quedó vinculado al pago")
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id IS NOT NULL AND id = ?`, a); n != 0 {
+		t.Error("el otro cobro no tenía que vincularse")
+	}
+	if id, nulo := e.idExternoDelPago(1); nulo || id != "mp:6002" {
+		t.Errorf("pago.id_externo = %q; quiero mp:6002", id)
+	}
+	if l := e.aElegir(); len(l) != 0 {
+		t.Errorf("después de elegir quedan %+v", l)
+	}
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); !errors.Is(err, dominio.ErrTransferenciaResuelta) {
+		t.Errorf("elegir dos veces = %v; quiero ErrTransferenciaResuelta", err)
+	}
+	if n := e.auditorias(servicio.AccionTransferenciaElegida); n != 1 {
+		t.Errorf("auditorías = %d; quiero 1", n)
+	}
+}
+
+func TestM18_NingunaDeEstas(t *testing.T) {
+	e, a, b := dosIguales(t)
+	e.vincular(1)
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.aElegir(); len(l) != 0 {
+		t.Errorf("quedan %+v; quiero ninguna", l)
+	}
+	// La próxima consulta del poller no puede volver a unir el pago con un cobro ya descartado por la persona.
+	e.sql(`UPDATE cobro_recibido SET fecha_pago = fecha_pago WHERE id IN (?, ?)`, a, b)
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := e.repo.AplicarVinculos(e.ctx, tx, e.cuentaMP, dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE pago_id IS NOT NULL`); n != 0 {
+		t.Errorf("cobros vinculados = %d; quiero 0", n)
+	}
+}
+
+// Dos ventas iguales y dos cobros: al elegir uno, la otra venta sigue esperando con el que queda.
+func TestM18_DosVentasIguales(t *testing.T) {
+	e, a, b := dosIguales(t)
+	e.vincular(1)
+	e.pagoManual(2, 2, 42, montoIgual, e.reloj.Ahora().Add(-2*time.Minute))
+	e.vincular(2)
+	if l := e.aElegir(); len(l) != 2 {
+		t.Fatalf("a elegir = %d; quiero 2", len(l))
+	}
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); err != nil {
+		t.Fatal(err)
+	}
+	l := e.aElegir()
+	if len(l) != 1 || l[0].PagoID != 2 || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != b {
+		t.Fatalf("a elegir = %+v; quiero solo el pago 2 con el cobro %d", l, b)
+	}
+	if err := e.svc.ElegirTransferencia(e.ctx, 2, &b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Un solo cobro facturado se lo lleva la primera venta: la segunda deja de esperar sola.
+func TestM18_SinOpcionesSeSuelta(t *testing.T) {
+	e, a, b := dosIguales(t)
+	e.vincular(1)
+	e.pagoManual(2, 2, 42, montoIgual, e.reloj.Ahora().Add(-2*time.Minute))
+	e.vincular(2)
+	e.pagoManual(3, 3, 43, montoIgual, e.reloj.Ahora().Add(-2*time.Minute))
+	e.vincular(3)
+	for pago, cobro := range map[int64]int64{1: a, 2: b} {
+		if err := e.svc.ElegirTransferencia(e.ctx, pago, &cobro); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := e.aElegir(); len(l) != 0 {
+		t.Errorf("quedan %+v; el pago 3 ya no tiene qué elegir", l)
+	}
+	if n := e.n(`SELECT count(*) FROM transferencia_a_elegir WHERE pago_id = 3 AND ninguna_en IS NOT NULL`); n != 1 {
+		t.Error("el pago 3 tenía que soltarse para facturarse")
+	}
+}
+
+// Dos transferencias iguales sin facturar no retienen nada: quedan A revisar, como siempre.
+func TestM18_SinFacturarNoRetiene(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	e.sinClavesAjenas()
+	e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	ahora := e.reloj.Ahora()
+	e.pagoManual(1, 1, 41, montoIgual, ahora.Add(-2*time.Minute))
+	e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "6001", montoIgual, ahora.Add(-90*time.Second))
+	e.cobroEn(dominio.CobroRecibidoRecibido, dominio.TipoCobroTransferenciaCVU, "6002", montoIgual, ahora.Add(-60*time.Second))
+	if res := e.vincular(1); res.HayQueElegir {
+		t.Error("sin cobros facturados no hay doble factura posible: no tiene que retener")
+	}
+	if l := e.aElegir(); len(l) != 0 {
+		t.Errorf("a elegir = %+v; quiero ninguna", l)
+	}
+}

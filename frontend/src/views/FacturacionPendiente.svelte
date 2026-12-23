@@ -12,6 +12,7 @@
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
   import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
+  import ElegirTransferencia from '../components/pendientes/ElegirTransferencia.svelte'
   import TarjetaPendiente from '../components/pendientes/TarjetaPendiente.svelte'
   import type { MotivoPin } from '../lib/pinGestion'
   import ModalConflictoArca from '../components/pendientes/ModalConflictoArca.svelte'
@@ -425,6 +426,17 @@
           </TarjetaPendiente>
         {/each}
       </ul>
+    {/if}
+
+    {#if vista === 'avisos' && datos.eventos.some((e) => e.motivo === 'ELEGIR_TRANSFERENCIA')}
+      <ElegirTransferencia
+        marca={datos}
+        {fechaHora}
+        alElegir={(texto) => {
+          aviso = { texto, error: false }
+          void facturacionPendiente.cargar()
+        }}
+      />
     {/if}
 
     {#if vista === 'avisos' && datos.eventos.length > 0}

@@ -71,3 +71,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0076 | Estilo «Almacén» (`GUIA-ALMACEN.md`) y letra Inter incluida en la app, sin internet; reemplaza los colores y la caja de «Mostrador» |
 | 0082 | Los modelos de etiqueta y de cartel del sistema se eliminan y se vuelven a poner; un cartel se puede usar siempre; un pesable sale con la clásica en vez de cambiar el modelo de todos; migración `0066` | aceptada (2026-12-22, Dueño) | T-PC6-21 |
 | 0083 | Sin facturas duplicadas: el cobro de deuda por transferencia se vincula con su cobro recibido; qué queda en pausa después de restaurar; el servidor toma el puerto antes de trabajar | aceptada (2026-12-22) |
+| 0084 | Correcciones de la auditoría: cobros sin confirmar, de qué cuenta sale una devolución, clave por devolución, transferencias iguales y costo al anular una compra | aceptada (2026-12-23) |

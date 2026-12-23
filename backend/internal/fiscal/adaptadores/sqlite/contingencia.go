@@ -228,10 +228,11 @@ func leerEventos(filas *sql.Rows) ([]servicio.FilaEvento, error) {
 	return out, filas.Err()
 }
 
-// EventosFacturacion: VentaFacturacionPedida y CobroCCFacturacionPedida abiertos con intentos o en ERROR.
+// EventosFacturacion: VentaFacturacionPedida y CobroCCFacturacionPedida abiertos con intentos, en ERROR o que siguen
+// esperando algo (el outbox no cuenta ese intento: SeguirEn).
 func (*Repositorio) EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]servicio.FilaEvento, error) {
 	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
-		WHERE evento IN (?, ?) AND estado <> 'PROCESADO' AND (intentos > 0 OR estado = 'ERROR') ORDER BY id`,
+		WHERE evento IN (?, ?) AND estado <> 'PROCESADO' AND (intentos > 0 OR estado = 'ERROR' OR proximo_intento > created_at) ORDER BY id`,
 		servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: leer los eventos de facturación: %w", err)

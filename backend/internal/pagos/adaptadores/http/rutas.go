@@ -54,6 +54,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 
 		mux.HandleFunc("GET /api/cobros-recibidos", m.listarCobrosRecibidos)
 		mux.HandleFunc("POST /api/cobros-recibidos/actualizar", m.actualizarCobrosRecibidos)
+		mux.HandleFunc("GET /api/transferencias-a-elegir", m.transferenciasAElegir)
+		mux.HandleFunc("POST /api/transferencias-a-elegir/{pago}", m.elegirTransferencia)
 		mux.HandleFunc("PUT /api/cuentas-cobro/{id}/cobros", m.configurarCobrosCuenta)
 		mux.HandleFunc("PUT /api/cuentas-cobro/{id}/facturacion", m.configurarFacturacionCuenta)
 		mux.HandleFunc("POST /api/cobros-recibidos/{id}/facturar", m.facturarCobro)

@@ -35,6 +35,7 @@ const MOTIVOS: Record<MotivoComprobante, string> = {
 
 const EVENTOS: Record<MotivoEvento, string> = {
   SIN_PUNTO_VENTA: 'Falta el punto de venta del CUIT',
+  ELEGIR_TRANSFERENCIA: 'Falta elegir la transferencia',
   ERROR: 'Falló y no se reintenta solo',
   EN_ESPERA: 'En espera',
 }
@@ -217,7 +218,7 @@ export function presentarComprobante(c: ComprobantePendiente, ahora: Date): Pres
   }
 }
 
-const ESTADO_EVENTO: Record<MotivoEvento, EstadoTarjetaPendiente> = { ERROR: 'error', SIN_PUNTO_VENTA: 'aviso', EN_ESPERA: 'info' }
+const ESTADO_EVENTO: Record<MotivoEvento, EstadoTarjetaPendiente> = { ERROR: 'error', SIN_PUNTO_VENTA: 'aviso', ELEGIR_TRANSFERENCIA: 'aviso', EN_ESPERA: 'info' }
 
 export function presentarEvento(e: Pick<EventoPendiente, 'motivo'>): Omit<PresentacionPendiente, 'frase'> {
   const estado = ESTADO_EVENTO[e.motivo] ?? 'info'

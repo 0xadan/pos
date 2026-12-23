@@ -44,6 +44,8 @@ var (
 	ErrMPTokenRechazado       = &Error{"mp_token_rechazado", "Mercado Pago rechazó el token."}
 	ErrMPSinConexion          = &Error{CodigoNoDisponible, "No pudimos conectar con Mercado Pago. Probá de nuevo."}
 	ErrTokenIlegible          = &Error{CodigoDatosInvalidos, "No se puede leer el acceso de esa cuenta a Mercado Pago. Volvé a conectarla en Configuración."}
+	ErrTransferenciaResuelta  = &Error{"transferencia_resuelta", "Esa transferencia ya se eligió."}
+	ErrCobroNoCorresponde     = &Error{"cobro_no_corresponde", "Ese cobro ya no se puede elegir. Actualizá la lista."}
 	ErrMPLecturaCortada       = &Error{"mp_lectura_cortada", "Hay más pagos de los que se pueden leer juntos."}
 	ErrMPLimite               = &Error{"mp_limite", "Mercado Pago pide esperar un momento."}
 	ErrCuentaMPRepetida       = &Error{CodigoDatosInvalidos, "Esa cuenta de Mercado Pago ya está conectada en otra."}

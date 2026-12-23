@@ -3,6 +3,7 @@ package dominio
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -195,6 +196,43 @@ type PagoTransferenciaManual struct {
 	Monto             dinero.Centavos
 	InicioCobro       time.Time
 	CreadoEn          time.Time
+	// SinCobro: ya se dijo que no es ninguno de los cobros facturados que había (ADR 0084).
+	SinCobro bool
+}
+
+// EsCandidato dice si c puede ser la transferencia de p: misma cuenta y monto, dentro de la ventana y sin vínculo.
+func (p PagoTransferenciaManual) EsCandidato(c CobroRecibido, v VentanaVinculo) bool {
+	if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto {
+		return false
+	}
+	if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && (c.Estado != CobroRecibidoAFacturar || p.SinCobro) {
+		return false
+	}
+	if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
+		return false
+	}
+	return !c.FechaPago.Before(p.InicioCobro.Add(-v.Antes)) && !c.FechaPago.After(p.CreadoEn.Add(v.Despues))
+}
+
+// HayQueElegir: p sigue sin vínculo y alguno de sus candidatos ya se facturó o está por facturarse. Emitir la factura de
+// p podría facturar dos veces la misma plata (RN-23.3).
+func HayQueElegir(p PagoTransferenciaManual, cobros []CobroRecibido, v VentanaVinculo) bool {
+	return slices.ContainsFunc(cobros, func(c CobroRecibido) bool {
+		return c.Estado == CobroRecibidoAFacturar && p.EsCandidato(c, v)
+	})
+}
+
+// TransferenciaAElegir es un pago cuya factura espera que se elija a qué cobro recibido corresponde.
+type TransferenciaAElegir struct {
+	PagoID        int64
+	VentaID       *int64
+	NumeroTicket  *int64
+	Cliente       string // en un cobro de cuenta
+	CuentaCobroID int64
+	CuentaNombre  string
+	Monto         dinero.Centavos
+	CreadoEn      time.Time
+	Candidatos    []CobroRecibido
 }
 
 // VentanaVinculo es la tolerancia de tiempo para emparejar un pago con un cobro.
@@ -207,6 +245,8 @@ type ParVinculo struct{ PagoID, CobroID int64 }
 type ResultadoVinculo struct {
 	Pares    []ParVinculo
 	ARevisar []int64 // ordenado por ID
+	// HayQueElegir: el pago recién creado queda sin factura hasta que se elija su cobro (HayQueElegir).
+	HayQueElegir bool
 }
 
 // EmparejarTransferenciaManual empareja pagos y cobros por cuenta, monto exacto
@@ -217,16 +257,7 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 	pagosDeCobro := make([]int, len(cobros))
 	for i, p := range pagos {
 		for j, c := range cobros {
-			if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto {
-				continue
-			}
-			if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && c.Estado != CobroRecibidoAFacturar {
-				continue
-			}
-			if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
-				continue
-			}
-			if c.FechaPago.Before(p.InicioCobro.Add(-v.Antes)) || c.FechaPago.After(p.CreadoEn.Add(v.Despues)) {
+			if !p.EsCandidato(c, v) {
 				continue
 			}
 			candidatos[i] = append(candidatos[i], j)

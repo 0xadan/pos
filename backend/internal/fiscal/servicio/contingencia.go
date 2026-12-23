@@ -68,7 +68,7 @@ type RepoContingencia interface {
 	// EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO del comprobante (el más nuevo);
 	// ok = false si no hay ninguno (serie trabada).
 	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (ev EventoEmision, ok bool, err error)
-	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos o en ERROR.
+	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos, en espera o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
 	Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]FilaEvento, error)
@@ -131,7 +131,7 @@ type PendienteEvento struct {
 	ID       int64
 	Evento   string
 	Estado   string // PENDIENTE o ERROR
-	Motivo   string // SIN_PUNTO_VENTA, ERROR o EN_ESPERA
+	Motivo   string // SIN_PUNTO_VENTA, ELEGIR_TRANSFERENCIA, ERROR o EN_ESPERA
 	Codigo   *string
 	VentaID  *int64
 	PagoID   *int64
@@ -297,11 +297,16 @@ func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento
 	}
 	_ = json.Unmarshal([]byte(ev.Payload), &pl)
 	p.VentaID, p.PagoID = opcionalID(pl.VentaID), opcionalID(pl.PagoID)
-	switch {
-	case ev.Estado == "ERROR":
+	if ev.Estado == "ERROR" {
 		p.Motivo, p.Alerta = "ERROR", true
 		return p
-	case s.sinPuntoVenta(ctx, q, ev.Evento, pl.VentaID, pl.PagoID, pl.FacturarManual, pl.CuitFactura, pl.TopeCentavos):
+	}
+	espera := s.planDelEvento(ctx, q, ev.Evento, pl.VentaID, pl.PagoID, pl.FacturarManual, pl.CuitFactura, pl.TopeCentavos)
+	switch {
+	case espera.retenido: // depende de una persona: avisa desde el primer momento
+		p.Motivo, p.Alerta = "ELEGIR_TRANSFERENCIA", true
+		return p
+	case espera.faltaPV:
 		p.Motivo = "SIN_PUNTO_VENTA"
 	default:
 		p.Motivo = "EN_ESPERA"
@@ -310,10 +315,10 @@ func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento
 	return p
 }
 
-// sinPuntoVenta calcula en lectura, con el mismo plan del manejador, si el evento espera el punto de venta de un CUIT.
-func (s *Servicio) sinPuntoVenta(ctx context.Context, q db.Ejecutor, evento string, ventaID, pagoID int64, manual bool, cuit string, tope *int64) bool {
+// planDelEvento calcula en lectura, con el mismo plan del manejador, qué espera el evento; vacío si no se puede calcular.
+func (s *Servicio) planDelEvento(ctx context.Context, q db.Ejecutor, evento string, ventaID, pagoID int64, manual bool, cuit string, tope *int64) plan {
 	if s.fact == nil {
-		return false
+		return plan{}
 	}
 	var pl plan
 	var err error
@@ -322,10 +327,11 @@ func (s *Servicio) sinPuntoVenta(ctx context.Context, q db.Ejecutor, evento stri
 		pl, err = s.fact.planVenta(ctx, q, s.fact.politicaCallada(), ventaID, manual, cuit, tope)
 	case EventoCobroCCFacturacionPedida:
 		pl, err = s.fact.planCC(ctx, q, s.fact.politicaCallada(), pagoID, tope)
-	default:
-		return false
 	}
-	return err == nil && pl.faltaPV
+	if err != nil {
+		return plan{}
+	}
+	return pl
 }
 
 // ---------------------------------------------------------------------------------------------------------------

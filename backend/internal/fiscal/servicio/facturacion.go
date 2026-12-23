@@ -33,6 +33,12 @@ const (
 // EsperaPuntoVentaFaltante es lo que espera el evento mientras a un CUIT le falta el punto de venta (dec. 6).
 const EsperaPuntoVentaFaltante = 5 * time.Minute
 
+// EsperaTransferencia es cada cuánto se mira si ya se eligió la transferencia de un pago retenido (ADR 0084).
+const EsperaTransferencia = time.Minute
+
+// pagoRetenido: el pago p puede ser un cobro recibido que ya se facturó y falta elegir cuál (RN-23.3, ADR 0084).
+const pagoRetenido = `(p.id_externo IS NULL AND EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL))`
+
 // errPuntoVentaCambio: entre la lectura y el cierre del evento un CUIT perdió el punto de venta; se reintenta.
 var errPuntoVentaCambio = errors.New("fiscal: un CUIT perdió el punto de venta antes de crear el comprobante")
 
@@ -70,7 +76,9 @@ func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 type plan struct {
 	crear   []pedidoConPV
 	faltaPV bool
-	sinPV   []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
+	// retenido: hay un pago que espera que se elija su transferencia; los demás se facturan igual.
+	retenido bool
+	sinPV    []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
 	// omitidos: pagos sin comprobante por falta de receptor sobre el tope de RN-09 (T-PC3-08, pendiente 2).
 	omitidos int
 }
@@ -144,7 +152,7 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		}
 		return nil
 	}}
-	if previo.omitidos > 0 && !previo.faltaPV {
+	if previo.omitidos > 0 && !previo.faltaPV && !previo.retenido {
 		// No es una falla: el evento cierra con un código fijo y queda a la vista en «Facturación pendiente».
 		res.Cierre = dominio.CierreOmitidoReceptor
 	}
@@ -152,6 +160,9 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		slog.Warn("facturación: a un CUIT le falta el punto de venta; el comprobante espera", "evento_id", ev.ID,
 			"evento", ev.Tipo, "espera", EsperaPuntoVentaFaltante.String())
 		res.SeguirEn = EsperaPuntoVentaFaltante
+	}
+	if previo.retenido {
+		res.SeguirEn = EsperaTransferencia
 	}
 	return res, nil
 }
@@ -169,20 +180,26 @@ func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
 func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
 			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
-				WHERE cr.pago_id = p.id)
+				WHERE cr.pago_id = p.id), `+pagoRetenido+`
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
 	if err != nil {
 		return plan{}, fmt.Errorf("fiscal: leer pagos de la venta: %w", err)
 	}
+	var retenido bool
 	venta := dominio.VentaAFacturar{VentaID: ventaID, FacturarManual: manual, CuitFactura: cuitFactura, TopeCentavos: tope}
 	for filas.Next() {
 		var pg dominio.PagoAFacturar
 		var monto int64
 		var ya int
-		if err := filas.Scan(&pg.ID, &pg.Medio, &monto, &pg.CuitCuenta, &ya); err != nil {
+		var espera bool
+		if err := filas.Scan(&pg.ID, &pg.Medio, &monto, &pg.CuitCuenta, &ya, &espera); err != nil {
 			filas.Close()
 			return plan{}, err
+		}
+		if espera {
+			retenido = true
+			continue
 		}
 		pg.MontoCentavos, pg.CobroRecibidoFacturado = dinero.Centavos(monto), ya == 1
 		venta.Pagos = append(venta.Pagos, pg)
@@ -203,7 +220,7 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 		venta.Receptor = &dominio.Receptor{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
 	}
 	p, err := m.armar(ctx, q, pol.Decidir(venta), false)
-	p.omitidos = len(dominio.Omitidos(venta))
+	p.omitidos, p.retenido = len(dominio.Omitidos(venta)), retenido
 	return p, err
 }
 
@@ -212,21 +229,24 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, pagoID int64, tope *int64) (plan, error) {
 	var cuit string
 	var facturable int64
-	var yaFacturado bool
+	var yaFacturado, retenido bool
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
 			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
-			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id),
+			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id), `+pagoRetenido+`,
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		JOIN movimiento_cc mc ON mc.id = p.movimiento_cc_id
-		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable, &yaFacturado, &tipo, &nro, &cond)
+		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable, &yaFacturado, &retenido, &tipo, &nro, &cond)
 	if errors.Is(err, sql.ErrNoRows) {
 		return plan{}, nil
 	}
 	if err != nil {
 		return plan{}, fmt.Errorf("fiscal: leer el cobro de cuenta corriente: %w", err)
+	}
+	if retenido {
+		return plan{retenido: facturable > 0}, nil
 	}
 	if yaFacturado {
 		// RN-23.3, RN-04: la misma plata ya salió con la factura de su cobro recibido. Si esa factura es por más que lo

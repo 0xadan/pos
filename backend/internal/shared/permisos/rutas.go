@@ -237,6 +237,8 @@ var Permitidas = map[string]bool{
 	"POST /api/cobros-recibidos/{id}/facturar":            true,
 	"POST /api/cobros-recibidos/{id}/no-es-venta":         true,
 	"POST /api/cobros-recibidos/{id}/volver-a-revisar":    true,
+	"GET /api/transferencias-a-elegir":                    true,
+	"POST /api/transferencias-a-elegir/{pago}":            true,
 	"DELETE /api/codigos/{codigo}":                        true,
 	"PUT /api/codigos/{codigo}":                           true,
 	"GET /api/configuracion":                              true,

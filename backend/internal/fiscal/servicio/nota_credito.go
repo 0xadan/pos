@@ -22,6 +22,7 @@ var (
 	ErrComprobantePendiente = dominio.ErrComprobantePendiente
 	ErrComprobanteRechazado = dominio.ErrComprobanteRechazado
 	ErrNCPendiente          = dominio.ErrNCPendiente
+	ErrElegirTransferencia  = &dominio.Error{Codigo: "elegir_transferencia", Mensaje: "Primero elegí a qué transferencia corresponde este cobro, en Facturas pendientes."}
 	ErrFacturacionEnCurso   = &dominio.Error{Codigo: "facturacion_en_curso", Mensaje: "La factura de esta venta se está generando. Probá de nuevo en unos segundos."}
 	ErrFacturacionConError  = &dominio.Error{Codigo: "facturacion_con_error", Mensaje: "La factura de esta venta no se pudo generar. Revisá los CUIT de facturación y volvé a intentar."}
 )
@@ -196,6 +197,9 @@ func (m *ManejadorFacturacion) bloqueoDeVenta(ctx context.Context, q db.Ejecutor
 				falla = true
 			}
 			continue
+		}
+		if pl.retenido {
+			return ErrElegirTransferencia, false, nil
 		}
 		if len(pl.crear) == 0 && !pl.faltaPV {
 			continue // no crearía nada: no bloquea

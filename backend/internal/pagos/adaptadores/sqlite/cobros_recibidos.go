@@ -279,7 +279,8 @@ func (*Repositorio) PagosTransferenciaManualPendientes(ctx context.Context, q db
 
 func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64) ([]dominio.PagoTransferenciaManual, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.cuenta_cobro_id, p.monto_centavos, p.created_at,
-			COALESCE((SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at)
+			COALESCE((SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at),
+			EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NOT NULL)
 		FROM pago p
 		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.medio = 'TRANSFERENCIA' AND p.aprobado_manual = 1
 		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL AND `+extra+` ORDER BY p.id`, arg)
@@ -294,7 +295,7 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 			monto        int64
 			creado, inic string
 		)
-		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic); err != nil {
+		if err := filas.Scan(&p.ID, &p.CuentaCobroID, &monto, &creado, &inic, &p.SinCobro); err != nil {
 			return nil, fmt.Errorf("leer transferencia manual: %w", err)
 		}
 		p.Monto = dinero.Centavos(monto)
@@ -414,7 +415,64 @@ func (r *Repositorio) VincularTransferenciaManual(ctx context.Context, tx db.Eje
 	if err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
-	return r.aplicar(ctx, tx, pagos, cobros, v)
+	res, err := r.aplicar(ctx, tx, pagos, cobros, v)
+	if err != nil || len(res.Pares) > 0 || !dominio.HayQueElegir(pagos[0], cobros, v) {
+		return res, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO transferencia_a_elegir (pago_id, created_at) VALUES (?, ?)", pagoID, db.Fecha(pagos[0].CreadoEn)); err != nil {
+		return dominio.ResultadoVinculo{}, fmt.Errorf("retener la factura del pago %d: %w", pagoID, err)
+	}
+	res.HayQueElegir = true
+	return res, nil
+}
+
+const transferenciaSinResolver = "EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL)"
+
+// TransferenciasAElegir lista los pagos que esperan que se elija su cobro recibido, con los candidatos.
+func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error) {
+	pagos, err := pagosPendientes(ctx, q, transferenciaSinResolver+" AND 0 = ?", 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dominio.TransferenciaAElegir, 0, len(pagos))
+	porCuenta := map[int64][]dominio.CobroRecibido{}
+	for _, p := range pagos {
+		cobros, leidos := porCuenta[p.CuentaCobroID]
+		if !leidos {
+			if cobros, err = r.cobrosSinVinculo(ctx, q, p.CuentaCobroID); err != nil {
+				return nil, err
+			}
+			porCuenta[p.CuentaCobroID] = cobros
+		}
+		t := dominio.TransferenciaAElegir{PagoID: p.ID, CuentaCobroID: p.CuentaCobroID, Monto: p.Monto, CreadoEn: p.CreadoEn}
+		var venta, ticket sql.NullInt64
+		if err := q.QueryRowContext(ctx, `SELECT p.venta_id, v.numero_ticket, COALESCE(cl.nombre, ''), cc.nombre FROM pago p
+			JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+			LEFT JOIN venta v ON v.id = p.venta_id
+			LEFT JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
+			LEFT JOIN cliente cl ON cl.id = m.cliente_id
+			WHERE p.id = ?`, p.ID).Scan(&venta, &ticket, &t.Cliente, &t.CuentaNombre); err != nil {
+			return nil, fmt.Errorf("leer el pago %d a elegir: %w", p.ID, err)
+		}
+		if venta.Valid {
+			t.VentaID, t.NumeroTicket = &venta.Int64, &ticket.Int64
+		}
+		for _, c := range cobros {
+			if p.EsCandidato(c, v) {
+				t.Candidatos = append(t.Candidatos, c)
+			}
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// MarcarSinCobro anota que el pago no es ninguno de los cobros facturados: su factura sale.
+func (*Repositorio) MarcarSinCobro(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE transferencia_a_elegir SET ninguna_en = ? WHERE pago_id = ?", db.Fecha(ahora), pagoID); err != nil {
+		return fmt.Errorf("resolver el pago %d: %w", pagoID, err)
+	}
+	return nil
 }
 
 // AnotarCobroRecibidoIntegrado anota solo el pago_id en el cobro cuyo

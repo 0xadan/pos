@@ -5,7 +5,7 @@ import { ErrorApi, type Api } from './api'
 import type { EstadoComprobante } from './comprobantesApi'
 
 export type MotivoComprobante = 'MAS_DE_24H' | 'RECHAZADO' | 'SERIE_TRABADA' | 'DETENIDA' | 'VENCIDO' | 'EN_TRAMITE'
-export type MotivoEvento = 'SIN_PUNTO_VENTA' | 'ERROR' | 'EN_ESPERA'
+export type MotivoEvento = 'SIN_PUNTO_VENTA' | 'ELEGIR_TRANSFERENCIA' | 'ERROR' | 'EN_ESPERA'
 export type AccionPendiente = 'reenviar' | 'descartar' | 'destrabar'
 export type ResultadoReintento = 'ADELANTADO' | 'EN_CURSO'
 export type ResultadoDestrabeTipo = 'FACTURADO' | 'REENCOLADO' | 'LIBERADO'

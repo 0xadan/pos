@@ -33,7 +33,7 @@ var ErrSinDispositivo = errors.New("pagos: pedido sin dispositivo de sesión")
 
 // Acciones devuelve el catálogo de acciones de auditoría propias del módulo.
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta, AccionTransferenciaElegida}
 }
 
 // VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
@@ -81,6 +81,9 @@ type Repositorio interface {
 	AplicarVinculos(ctx context.Context, tx db.Ejecutor, cuentaID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
 	VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
 	AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error)
+	VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, cobroID int64, idExterno string) error
+	TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error)
+	MarcarSinCobro(ctx context.Context, tx db.Ejecutor, pagoID int64, ahora time.Time) error
 
 	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
 	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
