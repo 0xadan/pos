@@ -409,3 +409,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - `POST /api/caja/turno/cierre-z/previa` suma `"tickets_en_espera": 2` (los que se van a cancelar): «Hay 2 tickets en espera. Al cerrar se cancelan.» La pantalla actual todavía dice que pasan al turno siguiente: hay que cambiar el texto y las e2e que lo esperen.
 - `POST /api/caja/turno/cierre-z` admite `"nota":"…"` (opcional, hasta 200 caracteres; 400 `datos_invalidos` «La nota del cierre es muy larga.»). La respuesta suma `"tickets_cancelados"` y `"nota"`; `tickets_en_espera` pasa a ser los que quedaron (0, salvo uno con plata cobrada sin cerrar).
 - `GET /api/caja/cierres` suma `"nota"` (`""` sin nota). El impreso del Z lleva la nota y «Se cancelaron N tickets en espera.».
+
+## Retiro, ingreso y pago a proveedor: efectivo en el cajón (T-NUE-21)
+- **Backend hecho; falta conectar la pantalla** (Z-Retiro, Z-Ingreso, Z-Pago-a-proveedor; RF-20, propuesta 0088).
+- `POST /api/caja/turno/efectivo-en-cajon` cuerpo `{"pin":""}` (vacío solo con el Dueño verificado) → `{"turno_id":8,"esperado_efectivo_centavos":8425000}`. «Queda después» lo calcula la pantalla (resta o suma el importe escrito).
+- Errores: 409 `pin_requerido`/`sin_turno`, 403 `pin_incorrecto`. Sin PIN la pantalla muestra «—» en los dos renglones. Cada consulta con éxito se audita (`EFECTIVO_ESPERADO_VISTO`): pedirla una vez al tocar «ver», no en cada tecla.
+- `GET /api/caja/turno/efectivo-esperado` (ya existía) pasó a estar vedada al Cajero (403 `sin_permiso`). Ninguna pantalla la usaba.

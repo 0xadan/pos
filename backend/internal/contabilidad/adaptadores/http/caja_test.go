@@ -424,3 +424,17 @@ func TestHTTP_Caja_SinSesionYOrigenAjeno(t *testing.T) {
 		})
 	}
 }
+
+// RF-20, RN-21 (T-NUE-21): «Efectivo en el cajón ahora» sale solo con el PIN del Dueño y queda auditado.
+func TestHTTP_EfectivoEnCajon(t *testing.T) {
+	a := nuevaAPICaja(t)
+	const ruta = "/api/caja/turno/efectivo-en-cajon"
+	a.abrir(2_000_000)
+	r := a.post(ruta, `{}`)
+	if r.codigo == http.StatusOK || !strings.Contains(string(r.cuerpo), `"pin_requerido"`) {
+		t.Fatalf("sin PIN = %d %s", r.codigo, r.cuerpo)
+	}
+	if n := a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'EFECTIVO_ESPERADO_VISTO'"); n != 0 {
+		t.Fatalf("auditorías = %d", n)
+	}
+}

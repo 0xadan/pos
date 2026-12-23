@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
@@ -49,4 +52,46 @@ func (s *Servicio) autorizarConPIN(ctx context.Context, accion, faltaPIN string,
 		return 0, dominio.ErrFaltaDueno
 	}
 	return 0, err
+}
+
+// VerEfectivoEnCajon da el efectivo que debería haber ahora en el cajón solo al Dueño (RF-20, T-NUE-21):
+// verificado, o con su PIN si la pantalla es de un Cajero. Queda auditado, porque el arqueo es ciego.
+func (s *Servicio) VerEfectivoEnCajon(ctx context.Context, pin registro.Secreto) (dominio.EfectivoEsperadoTurno, error) {
+	var nada dominio.EfectivoEsperadoTurno
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return nada, ErrSinDispositivo
+	}
+	exento := s.duenoVerificado(ctx)
+	operadorID, err := s.repo.DuenoConPIN(ctx, s.base.Lector())
+	if err != nil {
+		return nada, err
+	}
+	operadorID = operador.ID(ctx, operadorID)
+	autorizo := operadorID
+	if !exento {
+		if autorizo, err = s.autorizarConPIN(ctx, AccionEfectivoEsperadoVisto,
+			"Ingresá el PIN del Dueño para ver el efectivo del cajón.", operadorID, pin); err != nil {
+			return nada, err
+		}
+	}
+	var out dominio.EfectivoEsperadoTurno
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if out, err = s.repo.EfectivoEsperadoTurno(ctx, tx, turnoID); err != nil {
+			return err
+		}
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operadorID, DispositivoID: disp.ID, Accion: AccionEfectivoEsperadoVisto,
+			Entidad: entidadTurno, EntidadID: &turnoID, AutorizadoPor: &autorizo,
+		})
+		return err
+	})
+	if err != nil {
+		return nada, err
+	}
+	return out, nil
 }

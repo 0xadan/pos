@@ -48,8 +48,12 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido,
+		AccionEfectivoEsperadoVisto}
 }
+
+// AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
+const AccionEfectivoEsperadoVisto = "EFECTIVO_ESPERADO_VISTO"
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
 const entidadTurno = "caja_turno"
