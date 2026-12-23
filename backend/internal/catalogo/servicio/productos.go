@@ -474,7 +474,7 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, err
 		}
 	}
-	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre {
+	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre && !sinEtiquetas(ctx) {
 		if _, err := s.encolarTx(ctx, tx, actual.ID, motivo, true, ahora); err != nil {
 			return dominio.Producto{}, err
 		}

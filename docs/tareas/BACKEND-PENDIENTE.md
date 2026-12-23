@@ -416,3 +416,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Categorías: `GET /api/categorias` suma `productos` (activos) en cada fila.
 - Rubros: `GET /api/rubros/resumen` suma `categorias` y `no_borrable` (`con_productos`, `cuit`, `cuenta` o null = «Se puede borrar»).
 - Genéricos: la lámina no pide datos nuevos.
+
+## Grupos: «Mandar las etiquetas a la cola» (T-NUE-31, RF-13, RF-93)
+
+**Backend hecho; falta conectar la pantalla.**
+
+- Campo opcional `mandar_etiquetas` (ausente = `true`, como hasta ahora) en `POST /api/grupos-precio/juntar`, `POST /api/grupos-precio/{id}/productos`, `PUT /api/grupos-precio/{id}` y `PUT /api/productos/{id}`.
+- Con `false`, ese cambio de precio no encola etiquetas; el historial y la auditoría quedan igual. Sin errores nuevos.

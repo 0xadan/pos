@@ -49,3 +49,32 @@ func TestHTTP_CategoriasYRubrosConCuentas_RF63(t *testing.T) {
 		t.Errorf("rubros con productos = %d; quiero al menos 1", motivos)
 	}
 }
+
+// RF-13 RF-93 (T-NUE-31): «Mandar las etiquetas a la cola» destildado.
+func TestHTTP_CambioDeGrupoSinEtiquetas_RF13(t *testing.T) {
+	a := nuevaAPI(t, true)
+	p1 := id(t, a.normalGrupo("Yogur frutilla", 120_000, 88_000))
+	p2 := id(t, a.normalGrupo("Yogur vainilla", 125_000, 91_000))
+	pendientes := func() (n int) {
+		if err := a.base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM cola_etiqueta WHERE estado = 'PENDIENTE'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// El alta ya dejó sus etiquetas: se descartan para mirar solo las de los cambios.
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE cola_etiqueta SET estado = 'DESCARTADA'"); err != nil {
+		t.Fatal(err)
+	}
+	g := a.pedir("POST", "/api/grupos-precio/juntar", map[string]any{"nombre": "Yogur", "producto_ids": []int64{p1, p2},
+		"precio_centavos": 125_000, "mandar_etiquetas": false}).quiere(t, http.StatusCreated).objeto(t)
+	a.pedir("PUT", fmt.Sprintf("/api/grupos-precio/%d", id(t, g)), map[string]any{"nombre": "Yogur", "precio_venta_centavos": 130_000,
+		"costo_centavos": nil, "confirmar_grupo": true, "mandar_etiquetas": false}).quiere(t, http.StatusOK)
+	if n := pendientes(); n != 0 {
+		t.Errorf("etiquetas = %d; quiero 0", n)
+	}
+	a.pedir("PUT", fmt.Sprintf("/api/grupos-precio/%d", id(t, g)), map[string]any{"nombre": "Yogur", "precio_venta_centavos": 135_000,
+		"costo_centavos": nil, "confirmar_grupo": true}).quiere(t, http.StatusOK)
+	if n := pendientes(); n != 2 {
+		t.Errorf("etiquetas = %d; quiero 2", n)
+	}
+}

@@ -47,6 +47,8 @@ type productoEntrada struct {
 	CostoOtrosImpuestosPB *int64 `json:"costo_otros_impuestos_pb"`
 	// ControlStock es «categoria», «siempre» o «no_controlar» (RF-19); ausente = vale controla_stock.
 	ControlStock *string `json:"control_stock"`
+	// MandarEtiquetas solo en la modificación: false = el cambio de precio no encola etiquetas (RF-13).
+	MandarEtiquetas *bool `json:"mandar_etiquetas"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -409,13 +411,13 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 	}
 	var e productoEntrada
 	// grupo_precio_id no se acepta acá: la pertenencia al grupo va por /api/grupos-precio (da 400).
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock", "mandar_etiquetas") {
 		return
 	}
 	if !controlStockValido(w, e.ControlStock) {
 		return
 	}
-	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())
+	p, err := m.svc.ModificarProducto(conEtiquetas(r, e.MandarEtiquetas), id, e.datos())
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
