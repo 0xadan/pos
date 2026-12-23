@@ -49,7 +49,7 @@ import {
   limpiarTicketSiExiste,
   tituloCaja,
   ventanaPin,
-  TITULO_COBRO_CC,
+  dialogoCobroCC,
 } from './ayudas'
 import { abrirDevolucion, elegirMotivo } from './consultas-d'
 
@@ -316,7 +316,7 @@ test('operador-cajero: RF-77 cobro de cuenta Alt+W por QR manual del Cajero pide
   try {
     await recargarComo(page, cajero)
     await page.keyboard.press('Alt+w')
-    const dialogo = page.getByRole('dialog', { name: TITULO_COBRO_CC })
+    const dialogo = dialogoCobroCC(page)
     await expect(dialogo).toBeVisible()
     await elegirClienteCC(dialogo, cliente.id)
     await elegirMedioCC(dialogo, 'QR')
@@ -488,13 +488,13 @@ test('operador-cajero: H16 alta de cliente con límite de fiado del Cajero pide 
   try {
     await recargarComo(page, cajero)
     await irAGestion(page, 'Clientes')
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
-    const alta = page.getByRole('dialog', { name: 'Nuevo cliente' })
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
+    const alta = page.getByRole('dialog', { name: 'Cliente nuevo' })
     await alta.getByLabel('Nombre').fill(nombre)
     await alta.getByLabel('Límite de fiado').fill('5000')
     const crear = (r: { url(): string; request(): { method(): string } }) => r.url().endsWith('/api/clientes') && r.request().method() === 'POST'
     const primera = page.waitForResponse(crear)
-    await alta.getByRole('button', { name: 'Guardar cliente' }).click()
+    await alta.getByRole('button', { name: 'Guardar' }).click()
     expect((await primera).status()).toBe(409)
     await expect(ventanaPin(page)).toBeVisible()
     const segunda = page.waitForResponse(crear)

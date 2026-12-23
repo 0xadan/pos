@@ -4,6 +4,7 @@
 import type { Antiguedad, Cliente, Deudor, MovimientoCC } from './clientesApi'
 import { formatearPantalla } from './dinero'
 import { insigniaCliente } from './iniciales'
+import { numeroVentaCorto } from './ventasLista'
 
 export type TonoInsigniaSaldo = 'exito' | 'aviso' | 'error'
 export type TonoTarjeta = 'neutro' | 'aviso' | 'exito'
@@ -61,31 +62,23 @@ export function tarjetasCuenta(c: Pick<Cliente, 'saldoCentavos' | 'limiteCentavo
   return [saldo, limite, tercera]
 }
 
-/** Número de ticket con 4 cifras, como el lienzo («0081»). */
-export function numeroTicket(n: number): string {
-  return String(n).padStart(4, '0')
-}
-
-/** Texto del movimiento (4.7): «Compra · ticket 0081», «Pago», «Saldo inicial», «Ajuste»; la nota se conserva. */
+/** Texto del movimiento (L-Clientes): «Compra · venta 1.284», «Pagó», «Devolución · venta 1.170»; la nota se conserva. */
 export function textoMovimiento(m: MovimientoCC): string {
+  const venta = m.ventaNumeroTicket != null ? `venta ${numeroVentaCorto(m.ventaNumeroTicket)}` : m.ventaId !== null ? `venta ${m.ventaId}` : null
+  const con = (base: string): string => (venta === null ? base : `${base} · ${venta}`)
   let base: string
   switch (m.tipo) {
     case 'CARGO':
-      base =
-        m.ventaNumeroTicket != null
-          ? `Compra · ticket ${numeroTicket(m.ventaNumeroTicket)}`
-          : m.ventaId !== null
-            ? `Compra · venta ${m.ventaId}`
-            : 'Compra'
+      base = con('Compra')
       break
     case 'PAGO':
-      base = 'Pago'
+      base = m.facturado ? 'Pagó · facturado' : 'Pagó'
       break
     case 'SALDO_INICIAL':
       base = 'Saldo inicial'
       break
     case 'AJUSTE':
-      base = 'Ajuste'
+      base = m.montoCentavos < 0 && venta !== null ? con('Devolución') : 'Ajuste'
       break
   }
   return m.nota ? `${base} · ${m.nota}` : base
@@ -254,4 +247,80 @@ export function resumenDeuda(clientes: readonly Cliente[]): { deudaCentavos: num
     if (c.estadoDeuda === 'limite_superado') pasaron++
   }
   return { deudaCentavos, vencidoCentavos, pasaron, conDeuda }
+}
+
+// --- Pantallas «POS desde cero» (L-Clientes, L-Deudores, L-Cliente-de-baja) ---
+
+function partesFecha(iso: string): Record<string, string> | null {
+  const f = new Date(iso)
+  if (Number.isNaN(f.getTime())) return null
+  return Object.fromEntries(
+    new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
+      .formatToParts(f)
+      .map((x) => [x.type, x.value]),
+  )
+}
+
+/** «20/12» en Buenos Aires; si no se entiende, la deja como vino. */
+export function diaMes(iso: string): string {
+  const p = partesFecha(iso)
+  return p === null ? iso : `${p.day.padStart(2, '0')}/${p.month.padStart(2, '0')}`
+}
+
+/** «03/2025»: «Cliente desde». */
+export function mesAnio(iso: string): string {
+  const p = partesFecha(iso)
+  return p === null ? iso : `${p.month.padStart(2, '0')}/${p.year}`
+}
+
+/** «DNI 14.552.871», «CUIT 20-12345678-9» (11 dígitos) o «—». */
+export function textoDocumento(doc: string | null): string {
+  if (doc === null || doc === '') return '—'
+  if (/^\d{7,8}$/.test(doc)) return `DNI ${doc.replace(/\B(?=(\d{3})+$)/g, '.')}`
+  if (/^\d{11}$/.test(doc)) return `CUIT ${doc.slice(0, 2)}-${doc.slice(2, 10)}-${doc.slice(10)}`
+  return doc
+}
+
+/** Días que lleva vencido lo más viejo; 0 si no hay nada vencido. */
+export function diasVencido(c: Pick<Cliente, 'antiguedad' | 'plazoEfectivoDias'>): number {
+  const a = c.antiguedad
+  if (a === null || a.vencidoCentavos <= 0 || c.plazoEfectivoDias === null) return 0
+  return Math.max(1, a.diasDeudaMasVieja - c.plazoEfectivoDias)
+}
+
+export interface EstadoFila {
+  tono: 'listo' | 'error' | 'info' | 'apagado'
+  texto: string
+}
+
+/** Estado de un cliente en la lista: ícono (por el tono) y palabra, nunca solo color. */
+export function estadoFilaCliente(c: Cliente): EstadoFila {
+  if (!c.activo) return { tono: 'apagado', texto: c.deletedAt ? `De baja desde el ${diaMes(c.deletedAt)}` : 'De baja' }
+  if (c.saldoCentavos < 0) return { tono: 'listo', texto: `A favor ${formatearPantalla(-c.saldoCentavos)}` }
+  if (c.saldoCentavos === 0) return { tono: 'listo', texto: 'Al día' }
+  const debe = `Debe ${formatearPantalla(c.saldoCentavos)}`
+  if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: `${debe} · pasó su límite` }
+  const d = diasVencido(c)
+  if (d > 0) return { tono: 'error', texto: `${debe} · vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
+  return { tono: 'info', texto: `${debe} · al día` }
+}
+
+/** La columna de estado de Deudores: «Pasó su límite · vencido», «Vencido hace 12 días» o «Al día». */
+export function estadoDeudor(c: Cliente): EstadoFila {
+  const d = diasVencido(c)
+  if (c.estadoDeuda === 'limite_superado') return { tono: 'error', texto: d > 0 ? 'Pasó su límite · vencido' : 'Pasó su límite' }
+  if (d > 0) return { tono: 'error', texto: `Vencido hace ${d} ${d === 1 ? 'día' : 'días'}` }
+  return { tono: 'listo', texto: 'Al día' }
+}
+
+/** Fila de totales de Deudores, en centavos enteros. */
+export function totalesDeudores(clientes: readonly Cliente[]): { debe: number; t0a30: number; t31a60: number; tMas60: number } {
+  const t = { debe: 0, t0a30: 0, t31a60: 0, tMas60: 0 }
+  for (const c of clientes) {
+    t.debe += c.saldoCentavos
+    t.t0a30 += c.antiguedad?.tramo0a30Centavos ?? 0
+    t.t31a60 += c.antiguedad?.tramo31a60Centavos ?? 0
+    t.tMas60 += c.antiguedad?.tramoMas60Centavos ?? 0
+  }
+  return t
 }

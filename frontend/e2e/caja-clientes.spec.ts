@@ -18,26 +18,10 @@
 //     campo "Buscar cliente" con foco; filas data-testid="cliente-opcion" con
 //     aria-selected; ↑/↓ navegan; Enter o clic asigna; «Vender sin cliente»;
 //     ✕ «Volver a la caja».
-//   - ModalCobroCC (Alt+W): role="dialog" con nombre "Cobro de cuenta corriente";
-//     tarjeta con "Cambiar" (buscador); campos "Paga ahora" y "Efectivo recibido" (T-DIS-05, e2e/ayudas-cc.ts);
-//     data-testid="cobro-cc-vuelto"; confirmar con Enter o botón
-//     "Confirmar cobro (Enter)"; tras confirmar muestra
-//     data-testid="cobro-cc-panel" con el nuevo saldo, vuelto y enlace
-//     a[href^="https://wa.me/"] (target="_blank", rel con noopener) si tiene
-//     teléfono; "Cerrar (Esc)".
-//   - Vista Clientes (#/clientes): heading "Clientes y cuenta corriente", enlace
-//     "Volver a la caja" (barra lateral, #/), pestañas role="tab" ("Clientes", "Lista de deudores",
-//     "Movimientos"):
-//       - Clientes: botón "Nuevo cliente", campos "Nombre", "Teléfono",
-//         "DNI / CUIT", "Límite de fiado", "Saldo inicial" (solo al crear),
-//         botón "Guardar cliente", filas data-testid="cliente-fila", botones
-//         "Ver movimientos", "Editar", "Dar de baja", "Reactivar".
-//       - Lista de deudores: checkbox "Solo 7 días o más", filas
-//         data-testid="deudor-fila" ordenadas por saldo DESC, días desde último
-//         movimiento, enlace a[href^="https://wa.me/"] o botón deshabilitado
-//         "Sin teléfono".
-//       - Movimientos: filas data-testid="movimiento-fila" con hora BA y
-//         cobro en efectivo cuando hay turno abierto.
+//   - Cobro de cuenta (Alt+W): ventana-cobro-cc; «Cambiar cliente» (buscador), «Cuánto paga» y «Recibió»;
+//     cobro-cc-vuelto; tras confirmar, cobro-cc-panel con el nuevo saldo, vuelto y enlace wa.me.
+//   - Clientes (#/clientes): «Cliente nuevo», filas cliente-fila (deudor-fila-lista con «Con deuda»), ficha cuenta-cliente
+//     con movimiento-fila, «Editar», «Dar de baja el cliente», «Reactivar» y «WhatsApp» (ventana con abrir-whatsapp).
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -214,7 +198,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   // 3) Alt+W abre cobro de cuenta corriente, calcula vuelto $10.000 y baja saldo a $5.000.
   await pausaHumana(page)
   await page.keyboard.press('Alt+w')
-  const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const modalCC = page.getByTestId('ventana-cobro-cc')
   await expect(modalCC).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
 
@@ -329,12 +313,12 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
 
   // Alta por UI de Carlos SinTel con saldo inicial $5.000 y sin teléfono.
-  await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
-  const alta = page.getByRole('dialog', { name: 'Nuevo cliente' })
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
+  const alta = page.getByRole('dialog', { name: 'Cliente nuevo' })
   await alta.getByLabel('Nombre').fill('Carlos SinTel')
   await alta.getByLabel('Límite de fiado').fill('10000')
-  await alta.getByLabel('Saldo inicial').fill('5000')
-  await alta.getByRole('button', { name: 'Guardar cliente' }).click()
+  await alta.getByLabel('Ya debía (saldo inicial)').fill('5000')
+  await alta.getByRole('button', { name: 'Guardar' }).click()
   await expect(alta).toHaveCount(0)
 
   const filaCarlos = page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first()
@@ -345,13 +329,11 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   // Lienzo 00f4: la cuenta se abre en el panel de la derecha (sin miga ni «Volver»).
   await filaCarlos.click()
   await expect(page.getByTestId('cuenta-cliente').getByRole('heading', { name: 'Carlos SinTel', level: 2 })).toBeVisible()
-  await page.getByTestId('cliente-editar').click()
-  const editar = page.getByRole('dialog', { name: 'Editar cliente' })
-  await editar.getByRole('button', { name: 'Dar de baja' }).click()
-  await page.getByTestId('modal-baja-cliente-confirmar').click()
-  await expect(editar.getByRole('alert')).toContainText(/saldo|deuda/i)
+  await page.getByTestId('cliente-dar-de-baja').click()
+  const sinBaja = page.getByTestId('modal-sin-baja')
+  await expect(sinBaja.getByRole('alert')).toContainText('debe $5.000')
   await page.keyboard.press('Escape')
-  await expect(editar).toHaveCount(0)
+  await expect(sinBaja).toHaveCount(0)
   await expect(filaCarlos).toBeVisible()
 
   // «Con deuda»: María ($20.000) arriba de Juan ($5.000) / Carlos ($5.000); el panel resume lo que se debe. Juan tiene
@@ -363,37 +345,38 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
 
   const filaDeudorJuan = filasDeudores.filter({ hasText: 'Juan Pérez' }).first()
   await filaDeudorJuan.click()
-  await expect(page.getByTestId('enviar-saldo')).toHaveAttribute('href', /^https:\/\/wa\.me\/5491155551234/)
+  await page.getByTestId('enviar-saldo').click()
+  await expect(page.getByTestId('abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/5491155551234/)
+  await page.keyboard.press('Escape')
 
   await filasDeudores.filter({ hasText: 'Carlos SinTel' }).first().click()
-  await expect(page.getByTestId('enviar-saldo')).toHaveCount(0)
+  await expect(page.getByTestId('enviar-saldo')).toBeDisabled()
 
   // Movimientos de Juan Pérez (el pago en la columna Pago); la fecha va sin hora (lienzo 00f4).
   await filaDeudorJuan.click()
   await expect(page.getByTestId('cuenta-cliente').getByRole('heading', { name: 'Juan Pérez', level: 2 })).toBeVisible()
   const movs = page.getByTestId('movimiento-fila')
   await expect(movs).toHaveCount(2)
-  await expect(movs.nth(0)).toContainText('Pago')
+  await expect(movs.nth(0)).toContainText('Pagó')
   await expect(movs.nth(0)).toContainText('$10.000')
   await expect(movs.nth(1)).toContainText('$15.000')
-  await expect(movs.first()).toContainText(/Hoy|\d{2}\/\d{2}/)
+  await expect(movs.first()).toContainText(/\d{2}\/\d{2}/)
 
   // Saldar Carlos SinTel desde su cuenta y darlo de baja con saldo $0 OK.
   await page.getByTestId('filtro-clientes-todos').click()
   await page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first().click()
   await page.getByTestId('cobrar-cuenta').click()
-  const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
-  await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$5.000')
+  const cobro = page.getByTestId('ventana-cobro-cc')
+  await expect(cobro.getByLabel('Cuánto paga')).toHaveValue('5.000')
   await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('✓ Queda al día.')
   await cobro.getByTestId('cobro-cc-confirmar').click()
   await cobro.getByTestId('cobro-cc-cerrar').click()
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)
 
-  await page.getByTestId('cliente-editar').click()
-  await editar.getByRole('button', { name: 'Dar de baja' }).click()
+  await page.getByTestId('cliente-dar-de-baja').click()
   await page.getByTestId('modal-baja-cliente-confirmar').click()
-  await expect(editar).toHaveCount(0)
+  await expect(page.getByTestId('aviso-de-baja')).toBeVisible()
   await expect(page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' })).toHaveCount(0)
 
   // Volver a caja (#/).
@@ -421,7 +404,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   const posts = capturarPosts(page)
   const indicador = page.getByTestId('indicador-modo')
   const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
-  const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const modalCC = page.getByTestId('ventana-cobro-cc')
 
   // 1) En modal W: letras escriben en Buscar cliente y lector se ignora con sonido y aviso.
   await page.keyboard.press('w')
@@ -525,7 +508,7 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(cobroCC).toBeVisible()
     expect((await cobroCC.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(34)
     await cobroCC.tap()
-    const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
+    const modalCC = page.getByTestId('ventana-cobro-cc')
     await expect(modalCC).toBeVisible()
     await modalCC.getByRole('button', { name: /Cerrar|Cancelar/ }).first().tap()
     await expect(modalCC).toHaveCount(0)

@@ -15,7 +15,6 @@ import {
   indicacionPlazo,
   insigniaSaldo,
   insigniaVencidoFila,
-  numeroTicket,
   parsearPlazo,
   plazoGeneral,
   resumenClientes,
@@ -134,19 +133,15 @@ describe('tarjetasCuenta (4.2)', () => {
 })
 
 describe('movimientos (4.6 y 4.7)', () => {
-  it('número de ticket con 4 cifras', () => {
-    expect(numeroTicket(81)).toBe('0081')
-    expect(numeroTicket(12345)).toBe('12345')
-  })
-  it('cargo con ticket del backend: «Compra · ticket 0081»', () => {
-    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 40, ventaNumeroTicket: 81 }))).toBe('Compra · ticket 0081')
+  it('cargo con ticket del backend: «Compra · venta 1.284»', () => {
+    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 40, ventaNumeroTicket: 1284 }))).toBe('Compra · venta 1.284')
   })
   it('cargo sin número de ticket: la venta', () => {
     expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 2, ventaNumeroTicket: null }))).toBe('Compra · venta 2')
   })
   it('pago, saldo inicial y ajuste conservan la nota', () => {
-    expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pago')
-    expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pago · a cuenta')
+    expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pagó')
+    expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pagó · a cuenta')
     expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Saldo inicial')
     expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'devolución' }))).toBe('Ajuste · devolución')
   })

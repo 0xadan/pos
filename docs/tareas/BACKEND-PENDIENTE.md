@@ -78,11 +78,11 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Fiado: «Límite de deuda por cliente»
 - **Artboard:** ConfFiado (Configuración › Fiado, tanda 00f4).
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
+- **Estado:** Backend hecho; alta de cliente **Conectado (T-CERO-07)**; falta Configuración › Fiado (ADR 0087).
 - `GET /api/configuracion/fiado/limite` → `200 {"limite_centavos": n|null}` (también el Cajero).
 - `PUT /api/configuracion/fiado/limite` `{"limite_centavos": n|null, "pin"?}` → `204`; `null` lo quita. Errores: `409 pin_requerido`, `403 pin_incorrecto`, `429 pin_bloqueado`, `400 datos_invalidos` (0, negativo, decimales, más de 10000000000 o campo ausente). Solo con el PIN del Dueño.
 - `POST /api/clientes` sin `limite_centavos` (o `null`) toma el valor por defecto; si se manda (incluido 0), se respeta, y a un Cajero le pide PIN si difiere del por defecto.
-- **Ojo al conectar:** `components/clientes/ModalCliente.svelte` hoy manda siempre `limite_centavos` (0 si está vacío): tiene que omitirlo o proponer el valor por defecto.
+- **Conectado (T-CERO-07):** `ModalCliente` propone el valor por defecto y, si no se toca, no lo manda.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`limiteFiado`, `fijarLimiteFiado`), `frontend/src/components/configuracion/Fiado.svelte`.
 
 ## Usuarios: permisos del cajero
@@ -350,3 +350,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Rubro del renglón del ticket (C-Venta, cierre de la caja)
 - **Conectado.** Cada ítem de la venta que devuelve la API (ticket, espera, detalle) suma `"rubro_nombre"` (se omite si el renglón no tiene rubro); el ticket lo usa para el cuadrado con la letra.
+
+## Clientes y cobro de cuenta: lo dibujado que no existe (T-CERO-07)
+- **«Qué se paga» (L-Cobrar):** falta un endpoint que adelante la imputación FIFO de un monto (compra, debía, se paga, queda). Se muestra solo Debe / Paga / Va a deber.
+- **Transferencia o QR automáticos en el cobro de cuenta:** hoy se anota a mano; no hay espera ni candidatas.
+- **Comprobante del cobro de cuenta:** no se imprime ni se reimprime; no hay «Hacer factura por este pago» en efectivo; la respuesta del cobro no trae el número ni el CAE de la factura.
+- **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
+- **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
+- **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).

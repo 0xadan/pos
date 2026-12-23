@@ -58,34 +58,48 @@ export function urlWhatsApp(telefono: string | null | undefined, texto: string):
   return `https://wa.me/${normalizado}?text=${encodeURIComponent(texto)}`
 }
 
-export function urlWhatsAppSaldo(
-  telefono: string | null | undefined,
-  nombre: string,
-  saldoCentavos: number,
-): string | null {
-  exigirEnteroSeguro(saldoCentavos, 'saldoCentavos')
-  const saldoTxt = formatearPantalla(saldoCentavos)
-  const texto = `Hola ${nombre.trim()}, te recordamos tu saldo actual en cuenta corriente: ${saldoTxt}.`
-  return urlWhatsApp(telefono, texto)
+export interface DatosRecordatorio {
+  /** Nombre del comercio; vacío = no se nombra. */
+  comercio?: string
+  /** Fecha «dd/mm» de la deuda más vieja. */
+  desde?: string | null
 }
 
-/** CP-63: recordatorio de saldo; con vencido > 0 suma «Tu cuenta tiene $X vencidos.». */
+/**
+ * CP-63, RF-86 (L-Enviar-saldo): el recordatorio dice el saldo y, si hay, lo vencido y desde cuándo. En partes para
+ * que la pantalla marque en negrita los importes; `texto` es exactamente lo que se manda o se copia.
+ */
+export function textoRecordatorio(
+  nombre: string,
+  saldoCentavos: number,
+  vencidoCentavos: number | null | undefined,
+  d: DatosRecordatorio = {},
+): { texto: string; lineas: { texto: string; fuerte: boolean }[][] } {
+  exigirEnteroSeguro(saldoCentavos, 'saldoCentavos')
+  const vencido = vencidoCentavos ?? 0
+  exigirEnteroSeguro(vencido, 'vencidoCentavos')
+  const n = (t: string, fuerte = false) => ({ texto: t, fuerte })
+  const comercio = (d.comercio ?? '').trim()
+  const nombrePila = nombre.trim().split(/\s+/)[0] ?? ''
+  const lineas = [[n(comercio ? `Hola ${nombrePila}, te escribimos de ${comercio}.` : `Hola ${nombrePila}, te escribimos por tu cuenta.`)]]
+  lineas.push(
+    vencido > 0
+      ? [n('Tu cuenta tiene un saldo de '), n(formatearPantalla(saldoCentavos), true), n(', y '), n(`${formatearPantalla(vencido)} están vencidos`, true), n('.')]
+      : [n('Tu cuenta tiene un saldo de '), n(formatearPantalla(saldoCentavos), true), n('.')],
+  )
+  if (vencido > 0 && d.desde) lineas.push([n(`Lo más viejo es del ${d.desde}.`)])
+  lineas.push([n('Cuando puedas, pasá a ponerte al día. ¡Gracias!')])
+  return { texto: lineas.map((l) => l.map((p) => p.texto).join('')).join('\n'), lineas }
+}
+
 export function urlWhatsAppRecordatorio(
   telefono: string | null | undefined,
   nombre: string,
   saldoCentavos: number,
   vencidoCentavos: number | null | undefined,
+  d: DatosRecordatorio = {},
 ): string | null {
-  exigirEnteroSeguro(saldoCentavos, 'saldoCentavos')
-  if (vencidoCentavos === null || vencidoCentavos === undefined || vencidoCentavos === 0) {
-    return urlWhatsAppSaldo(telefono, nombre, saldoCentavos)
-  }
-  exigirEnteroSeguro(vencidoCentavos, 'vencidoCentavos')
-  if (vencidoCentavos < 0) return urlWhatsAppSaldo(telefono, nombre, saldoCentavos)
-  const texto =
-    `Hola ${nombre.trim()}, te recordamos tu saldo actual en cuenta corriente: ${formatearPantalla(saldoCentavos)}. ` +
-    `Tu cuenta tiene ${formatearPantalla(vencidoCentavos)} vencidos.`
-  return urlWhatsApp(telefono, texto)
+  return urlWhatsApp(telefono, textoRecordatorio(nombre, saldoCentavos, vencidoCentavos, d).texto)
 }
 
 export function urlWhatsAppPago(

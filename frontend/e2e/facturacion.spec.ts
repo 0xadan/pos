@@ -174,7 +174,7 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   const antes = comprobantes().length
 
   await page.keyboard.press('Alt+w')
-  const dialogo = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const dialogo = page.getByTestId('ventana-cobro-cc')
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cliente.id)
   await elegirMedioCC(dialogo, 'QR')

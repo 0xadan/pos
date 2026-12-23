@@ -537,31 +537,31 @@ export async function cuentaElegida(panel: Locator): Promise<string> {
   return (await panel.locator('[data-testid="cobro-cuenta"]:visible').first().getAttribute('data-cuenta')) ?? ''
 }
 // T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
-/** Nombre accesible del diálogo. */
-export const TITULO_COBRO_CC = 'Cobrar deuda'
-/** Campo grande del monto («Paga ahora», como el lienzo; antes «Monto a cobrar»). */
-export const LABEL_PAGA_AHORA = 'Paga ahora'
-/** Campo del efectivo que entrega el cliente (no está en el lienzo; se conserva para el vuelto). */
-export const LABEL_RECIBIDO_CC = 'Efectivo recibido'
-/** Botón verde del pie: el nombre accesible es «Cobrar $X» (antes «Cobrar deuda»). */
+/** La ventana del cobro de cuenta (el título lleva el nombre del cliente, así que se busca por testid). */
+export const dialogoCobroCC = (page: Page): Locator => page.getByTestId('ventana-cobro-cc')
+/** Campo del monto. */
+export const LABEL_PAGA_AHORA = 'Cuánto paga'
+/** Campo del efectivo que entrega el cliente. */
+export const LABEL_RECIBIDO_CC = 'Recibió'
+/** Botón principal del pie: el nombre accesible es «Cobrar $X» (antes «Cobrar deuda»). */
 export const TESTID_COBRAR_CC = 'cobro-cc-confirmar'
 export const NOMBRE_COBRAR_CC = /^Cobrar \$/
 export type MedioCC = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
 
-/** Elige el cliente con «Cambiar» → buscador → el deudor. */
+/** Elige el cliente con «Cambiar cliente» → buscador → el deudor. */
 export async function elegirClienteCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  await modal.getByTestId('cc-cambiar').click()
   await modal.getByTestId(`cc-deudor-${id}`).click()
 }
 
-/** Elige el medio con los chips «Con». */
+/** Elige el medio («Con qué paga»). */
 export async function elegirMedioCC(modal: Locator, medio: MedioCC): Promise<void> {
   await modal.getByTestId(`cc-medio-${medio}`).click()
 }
 
-/** Elige la cuenta de cobro con sus chips. */
+/** Elige la cuenta que recibe. */
 export async function elegirCuentaCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByTestId(`cc-cuenta-${id}`).click()
+  await modal.getByTestId('cc-cuenta').selectOption(String(id))
 }
 
 // --- T-DIS-04 (modales de la caja como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---

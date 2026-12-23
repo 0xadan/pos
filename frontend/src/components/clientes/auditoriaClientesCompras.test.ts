@@ -9,11 +9,12 @@ const K = (f: string) => leer(`../compras/${f}`)
 
 describe('bajas con confirmación (Volver con el foco inicial)', () => {
   it('«Dar de baja» un cliente abre la confirmación; el pedido sale solo al confirmar', () => {
-    const m = C('ModalCliente.svelte')
-    expect(m).toContain('onclick={() => (confirmandoBaja = true)}')
-    expect(m).not.toMatch(/onclick=\{[^}]*darDeBaja/)
+    const m = C('CuentaClientePanel.svelte')
+    expect(m).toContain('onclick={pedirBaja}')
+    expect(m).not.toMatch(/onclick=\{[^}]*darDeBaja\(/)
     expect(m).toContain('<ModalConfirmarSimple')
-    expect(m).toContain('!confirmandoBaja')
+    expect(m).toContain('alConfirmar={() => void darDeBaja()}')
+    expect(C('ModalCliente.svelte')).not.toContain('darDeBaja')
   })
   it('la confirmación común marca «Volver» con data-foco-inicial', () => {
     expect(leer('../ModalConfirmarSimple.svelte')).toMatch(/data-foco-inicial[^>]*>Volver</)

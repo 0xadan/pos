@@ -1,5 +1,5 @@
 // T-DIS-06, correcciones de la revisión F4 (caja y seguridad):
-//   - RN-15: en Clientes la lectura del lector se ignora con error (no se escribe en «Paga ahora» ni envía el cobro);
+//   - RN-15: en Clientes la lectura del lector se ignora con error (no se escribe en «Cuánto paga» ni envía el cobro);
 //     en Productos, Aumento masivo y un diálogo encima («Quitar código») la ignoran con error, y la ficha sin modal
 //     encima sigue llenando el código.
 //   - Cierre coherente: Alt+V cierra la confirmación del aumento como Esc.
@@ -49,16 +49,16 @@ test.describe('T-DIS-06, revisión F4', () => {
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
     await page.getByTestId('cobrar-cuenta').click()
-    const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
-    const monto = cobro.getByLabel('Paga ahora')
-    await expect(monto).toHaveValue('$8.000')
+    const cobro = page.getByTestId('ventana-cobro-cc')
+    const monto = cobro.getByLabel('Cuánto paga')
+    await expect(monto).toHaveValue('8.000')
     await monto.click()
     const antes = await tonosError(page)
     await leer(page)
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
     await expect(page.getByTestId('aviso-lector')).toHaveText('En esta pantalla no se puede escanear.')
     await expect(cobro).toBeVisible()
-    await expect(monto).toHaveValue('$8.000')
+    await expect(monto).toHaveValue('8.000')
     await page.waitForTimeout(500)
     const r = await page.request.get(`/api/clientes/${id}/movimientos`)
     expect(((await r.json()) as { movimientos: unknown[] }).movimientos).toHaveLength(1)

@@ -21,29 +21,35 @@ const pie = (props: Record<string, unknown>) =>
   render(PiePanelCobroCC, { props: { onReintentar() {}, onVerCuenta() {}, onCerrar() {}, ...props } as never }).body
 
 describe('PanelCobroCC', () => {
-  it('revisando: «…» y el título, sin subtítulo', () => {
+  it('revisando: el título y el cobro, sin subtítulo', () => {
     const t = texto(panel({ estado: 'revisando' }))
     expect(t).toContain('Revisando el cobro anterior')
     expect(t).toContain('María Gómez · $12.500 · Efectivo')
     expect(t).not.toContain('Reintentá')
   })
-  it('incierto: «!», «No sabemos si se registró» y «No se cobra dos veces», sin saldo', () => {
+  it('incierto: «No sabemos si se registró» y «No se cobra dos veces», sin saldo', () => {
     const t = texto(panel({ estado: 'incierto' }))
     expect(t).toContain('No sabemos si se registró')
     expect(t).toContain('Reintentá. No se cobra dos veces.')
     expect(t).not.toContain('Debe')
   })
-  it('201: Debía / Pagó / Debe ahora', () => {
+  it('201: quién pagó cuánto, lo que debe ahora y «Sin factura» en efectivo', () => {
     const t = texto(panel({ estado: 'registrado', resultado: res() }))
-    expect(t).toContain('Cobro registrado')
-    expect(t).toMatch(/Debía\|\$12\.500\|.*Pagó\|− \$12\.500\|.*Debe ahora\|\$0/)
+    expect(t).toContain('María Gómez pagó $12.500')
+    expect(t).toContain('Ahora debe $0')
+    expect(t).toContain('Sin factura.')
   })
-  it('200: solo Pagó y Debe ahora, con el saldo vigente de la ficha', () => {
+  it('201 digital: el comprobante en trámite, o «ya estaba facturado» si no queda nada', () => {
+    const resultado = res({ pago: { montoCentavos: 1_250_000, vueltoCentavos: 0, medio: 'QR' } })
+    expect(texto(panel({ estado: 'registrado', resultado, facturableCentavos: 1_250_000 }))).toContain('Comprobante en trámite.')
+    expect(texto(panel({ estado: 'registrado', resultado, facturableCentavos: 0 }))).toContain('Lo que pagó ya estaba facturado.')
+  })
+  it('200: Pagó y lo que debe, con el saldo vigente de la ficha', () => {
     const t = texto(panel({ estado: 'yaRegistrado', resultado: res({ yaRegistrado: true }) }))
     expect(t).toContain('El cobro ya estaba registrado')
     expect(t).toContain('No se cobró dos veces.')
-    expect(t).not.toContain('Debía')
-    expect(t).toMatch(/Pagó\|\$12\.500\|.*Debe ahora\|\$1\.800/)
+    expect(t).toContain('Pagó $12.500')
+    expect(t).toContain('Ahora debe $1.800')
   })
   it('«Vuelto» solo si hay', () => {
     expect(texto(panel({ estado: 'registrado', resultado: res() }))).not.toContain('Vuelto')
@@ -77,10 +83,10 @@ describe('PiePanelCobroCC', () => {
     expect(t).toContain('Ver cuenta')
     expect(t).not.toContain('Reintentar')
   })
-  it('hecho: WhatsApp secundario y Cerrar primario', () => {
+  it('hecho: WhatsApp secundario y después «Listo» como principal', () => {
     const h = pie({ estado: 'registrado', resultado: res() })
-    expect(h.indexOf('Enviar comprobante por WhatsApp')).toBeGreaterThan(-1)
-    expect(h.indexOf('Enviar comprobante por WhatsApp')).toBeLessThan(h.indexOf('Cerrar'))
-    expect(h).toContain('bg-marca')
+    expect(h.indexOf('Enviar el saldo por WhatsApp')).toBeGreaterThan(-1)
+    expect(h.indexOf('Enviar el saldo por WhatsApp')).toBeLessThan(h.indexOf('Listo'))
+    expect(h).toContain('data-testid="cobro-cc-cerrar"')
   })
 })

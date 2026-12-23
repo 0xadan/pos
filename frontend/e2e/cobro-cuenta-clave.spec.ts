@@ -57,7 +57,7 @@ async function cortarRespuesta(page: Page, veces = 1): Promise<void> {
   )
 }
 
-const dialogoCaja = (page: Page): Locator => page.getByRole('dialog', { name: 'Cobrar deuda' })
+const dialogoCaja = (page: Page): Locator => page.getByTestId('ventana-cobro-cc')
 const panel = (d: Locator): Locator => d.getByTestId('cobro-cc-panel')
 
 async function abrirAltW(page: Page, id: number, monto: string): Promise<Locator> {
@@ -272,9 +272,9 @@ test('cobro-cuenta-clave: ficha, doble toque y corte con un solo pago', async ({
   await expect(page.getByTestId('cobrar-cuenta')).toBeVisible()
   await cortarRespuesta(page)
   await page.getByTestId('cobrar-cuenta').click()
-  const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const cobro = page.getByTestId('ventana-cobro-cc')
   await expect(cobro).toBeVisible()
-  await cobro.getByLabel('Paga ahora').fill('2000')
+  await cobro.getByLabel('Cuánto paga').fill('2000')
   await cobro.getByTestId('cobro-cc-confirmar').click({ clickCount: 2, force: true })
   await expect(panel(cobro)).toHaveAttribute('data-estado', 'incierto')
   expect(await pagosDe(page, id)).toBe(1)

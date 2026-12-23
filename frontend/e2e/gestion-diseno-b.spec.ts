@@ -4,12 +4,10 @@
 // (sección «T-DIS-06»): este carril solo las lee. Los flujos de compra (CP-32, RF-65, RF-66) siguen en compras.spec.ts.
 //
 // Contrato de pantalla:
-//   - #/clientes: h1 «Clientes», «+ Nuevo cliente» (modal «Nuevo cliente»), tarjetas resumen-deuda / resumen-con-deuda /
-//     resumen-clientes, buscador «Buscar clientes», chips filtro-clientes-(todos|deuda|bajas) y, con deuda,
-//     filtro-mas-30-dias. Filas cliente-fila (la fila abre la cuenta) o deudor-fila.
-//   - #/clientes/<id>: h1 con el nombre, miga «Clientes › Movimientos de la cuenta», «Editar» (modal «Editar cliente»
-//     con «Dar de baja» / «Reactivar»), «Enviar saldo por WhatsApp», «Cobrar $…» (modal «Cobro de cuenta corriente»,
-//     campo «Paga ahora», «Efectivo recibido», confirmar cobro-cuenta-confirmar), tarjetas-cuenta y movimiento-fila.
+//   - #/clientes: h1 «Clientes», pestañas Clientes / Deudores, «Cliente nuevo», resumen-deuda / resumen-con-deuda (Dueño),
+//     buscador «Buscar clientes», chips filtro-clientes-(todos|deuda|bajas). Filas cliente-fila o deudor-fila-lista.
+//   - #/clientes/<id>: ficha cuenta-cliente a la derecha de la lista: «Editar», «Cobrar», «WhatsApp», «Dar de baja el
+//     cliente» o «Reactivar», tarjetas-cuenta y movimiento-fila. El cobro es ventana-cobro-cc.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, abrirEmparejada, asegurarTurnoAbierto, RUTA_GESTION } from './ayudas'
 
@@ -57,31 +55,30 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const r = await resumenAPI(page)
     await expect(page.getByTestId('resumen-deuda')).toContainText(pesos(r.deuda))
     await expect(page.getByTestId('resumen-con-deuda')).toContainText(String(r.conDeuda))
-    await expect(page.getByTestId('resumen-clientes')).toContainText(String(r.total))
+    await expect(page.getByTestId('pestana-clientes')).toContainText(String(r.total))
 
     const filaMaria = page.getByTestId('cliente-fila').filter({ hasText: maria })
-    await expect(filaMaria).toContainText('Debe $12.500')
-    // Lienzo 00f4: la fila dice el teléfono (o «Pasó el límite») y lo que debe; el límite y el WhatsApp van en la cuenta.
+    await expect(filaMaria).toContainText('Debe $12.500 · al día')
+    // La fila dice el teléfono y el estado con palabras.
     await expect(filaMaria).toContainText('11 5555-1234')
     const filaRosa = page.getByTestId('cliente-fila').filter({ hasText: rosa })
-    await expect(filaRosa.getByTestId('cliente-chip')).toHaveText('Debe $15.000')
-    await expect(filaRosa).toContainText('Pasó el límite de $10.000')
+    await expect(filaRosa.getByTestId('cliente-chip')).toContainText('Debe $15.000 · pasó su límite')
     const filaJuan = page.getByTestId('cliente-fila').filter({ hasText: juan })
-    await expect(filaJuan).toContainText('✓ Al día')
+    await expect(filaJuan).toContainText('Al día')
 
     // Alta en modal; Esc cierra solo el modal.
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
-    const modal = page.getByRole('dialog', { name: 'Nuevo cliente' })
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
+    const modal = page.getByRole('dialog', { name: 'Cliente nuevo' })
     await expect(modal.getByLabel('Nombre')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
-    await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Cliente nuevo' }).click()
     const carlos = `Carlos SinTel ${SUF}`
     await modal.getByLabel('Nombre').fill(carlos)
     await modal.getByLabel('Límite de fiado').fill('10000')
-    await modal.getByLabel('Saldo inicial').fill('5000')
-    await modal.getByRole('button', { name: 'Guardar cliente' }).click()
+    await modal.getByLabel('Ya debía (saldo inicial)').fill('5000')
+    await modal.getByRole('button', { name: 'Guardar' }).click()
     await expect(modal).toHaveCount(0)
     await expect(page.getByTestId('cliente-fila').filter({ hasText: carlos })).toContainText('Debe $5.000')
 
@@ -89,7 +86,6 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await page.getByTestId('filtro-clientes-deuda').click()
     const deudorCarlos = page.getByTestId('deudor-fila-lista').filter({ hasText: carlos })
     await expect(deudorCarlos).toBeVisible()
-    await expect(page.getByTestId('tabla-deudores')).toBeVisible()
     await page.getByLabel('Buscar clientes').fill(`Rosa Límite ${SUF}`)
     await expect(page.getByTestId('deudor-fila-lista')).toHaveCount(1)
     await page.getByLabel('Buscar clientes').fill('')
@@ -114,35 +110,35 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const tarjetas = page.getByTestId('tarjetas-cuenta')
     await expect(tarjetas).toContainText(/Debe\s*\$8\.000/)
     await expect(tarjetas).toContainText(/Límite de fiado\s*\$20\.000/)
-    await expect(tarjetas).toContainText(/Le quedan\s*\$12\.000/)
+    await expect(tarjetas).toContainText('le quedan $12.000')
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(1)
     await expect(movs.first()).toContainText('Saldo inicial')
     await expect(movs.first()).toContainText(/Hoy|\d{2}\/\d{2}/) // lienzo 00f4: la fecha va sin hora
-    await expect(page.getByRole('link', { name: 'Enviar el saldo por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\//)
-
-    // Baja con deuda: el backend la rechaza y el modal queda abierto con el motivo.
-    await page.getByTestId('cliente-editar').click()
-    const editar = page.getByRole('dialog', { name: 'Editar cliente' })
-    await editar.getByRole('button', { name: 'Dar de baja' }).click()
-    await page.getByTestId('modal-baja-cliente-confirmar').click()
-    await expect(editar.getByRole('alert')).toContainText(/saldo|deuda/i)
+    await page.getByTestId('enviar-saldo').click()
+    await expect(page.getByTestId('abrir-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\//)
     await page.keyboard.press('Escape')
-    await expect(editar).toHaveCount(0)
+
+    // Baja con deuda: no se puede y la ventana dice por qué.
+    await page.getByTestId('cliente-dar-de-baja').click()
+    const sinBaja = page.getByTestId('modal-sin-baja')
+    await expect(sinBaja.getByRole('alert')).toContainText('debe $8.000')
+    await page.keyboard.press('Escape')
+    await expect(sinBaja).toHaveCount(0)
 
     // Cobro en efectivo: paga $5.000 con $10.000.
     await page.getByTestId('cobrar-cuenta').click()
-    const cobro = page.getByRole('dialog', { name: 'Cobrar deuda' })
-    await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$8.000')
-    await cobro.getByLabel('Paga ahora').fill('5000')
-    await cobro.getByLabel('Efectivo recibido').fill('10000')
+    const cobro = page.getByTestId('ventana-cobro-cc')
+    await expect(cobro.getByLabel('Cuánto paga')).toHaveValue('8.000')
+    await cobro.getByLabel('Cuánto paga').fill('5000')
+    await cobro.getByLabel('Recibió').fill('10000')
     // T-DIS-12: es el modal de la caja (Alt+W) con el cliente fijo: «Con» arranca en Efectivo y suma las cuentas de cobro que haya.
     await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('Queda debiendo $3.000.')
     await expect(cobro.getByTestId('cobro-cc-vuelto')).toHaveText('$5.000')
-    await expect(cobro.getByRole('radiogroup', { name: 'Con' }).getByRole('radio').first()).toHaveText('Efectivo')
-    await expect(cobro.getByTestId('cc-cliente-tarjeta').getByRole('button', { name: 'Cambiar' })).toHaveCount(0)
+    await expect(cobro.getByRole('radiogroup', { name: 'Con qué paga' }).getByRole('radio').first()).toHaveText('Efectivo')
+    await expect(cobro.getByTestId('cc-cambiar')).toHaveCount(0)
     await expect(cobro.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
-    await expect(cobro.locator('footer').getByLabel('Nota (opcional)')).toBeVisible()
+    await expect(cobro.getByLabel('Nota (opcional)')).toBeVisible()
     await cobro.getByTestId('cobro-cc-confirmar').click()
     await expect(cobro.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
     await cobro.getByTestId('cobro-cc-cerrar').click()
@@ -150,27 +146,25 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('aviso-cobro')).toContainText('Cobro registrado: $5.000')
     await expect(page.getByTestId('aviso-cobro')).toContainText('Vuelto: $5.000')
     await expect(movs).toHaveCount(2)
-    await expect(movs.first()).toContainText('Pago')
+    await expect(movs.first()).toContainText('Pagó')
     await expect(movs.first()).toContainText('$5.000')
     await expect(movs.first()).toContainText('$3.000')
     await expect(tarjetas).toContainText(/Debe\s*\$3\.000/)
 
-    // Salda con el teclado en pantalla y queda al día.
+    // Salda lo que queda.
     await page.getByTestId('cobrar-cuenta').click()
     await expect(cobro.getByTestId('cc-linea-saldo')).toHaveText('✓ Queda al día.')
     await cobro.getByTestId('cobro-cc-confirmar').click()
     await expect(cobro.getByTestId('cobro-cc-panel')).toHaveAttribute('data-estado', 'registrado')
     await cobro.getByTestId('cobro-cc-cerrar').click()
     await expect(cobro).toHaveCount(0)
-    await expect(tarjetas).toContainText(/Saldo\s*Al día/)
+    await expect(tarjetas).toContainText(/Debe\s*\$0/)
     await expect(page.getByTestId('cobrar-cuenta')).toHaveCount(0)
 
     // Con saldo $0 la baja pasa; la cuenta avisa y la lista la muestra en «Dados de baja», donde se reactiva.
-    await page.getByTestId('cliente-editar').click()
-    await editar.getByRole('button', { name: 'Dar de baja' }).click()
+    await page.getByTestId('cliente-dar-de-baja').click()
     await page.getByTestId('modal-baja-cliente-confirmar').click()
-    await expect(editar).toHaveCount(0)
-    await expect(page.getByText('Este cliente está dado de baja.')).toBeVisible()
+    await expect(page.getByTestId('aviso-de-baja')).toContainText('Cliente dado de baja')
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(0)
     await page.getByTestId('filtro-clientes-bajas').click()
     await page.getByTestId('cliente-fila').filter({ hasText: nombre }).click()
@@ -180,7 +174,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(1)
   })
 
-  // RF-44 (4.6 y 4.7): «Compra · ticket 0081» y el saldo corrido salen tal cual del backend.
+  // RF-44 (4.6 y 4.7): «Compra · venta 81» y el saldo corrido salen tal cual del backend.
   test('cuenta del cliente: nº de ticket y saldo corrido del backend; Esc vuelve a la lista', async ({ page }) => {
     await abrirEmparejada(page)
     const nombre = `María Ticket ${SUF}`
@@ -217,11 +211,11 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     const movs = page.getByTestId('movimiento-fila')
     await expect(movs).toHaveCount(3)
     await expect(movs.nth(0)).toContainText('12/12')
-    await expect(movs.nth(0)).toContainText('Compra · ticket 0081')
-    await expect(movs.nth(0).getByRole('cell')).toHaveText(['12/12', 'Compra · ticket 0081', '$4.200', '', '$12.500'])
-    await expect(movs.nth(1).getByRole('cell')).toHaveText(['10/12', 'Pago', '', '$5.000', '$8.300'])
+    await expect(movs.nth(0)).toContainText('Compra · venta 81')
+    await expect(movs.nth(0).getByRole('cell')).toHaveText([/^12\/12/, 'Compra · venta 81', '+$4.200', '$12.500'])
+    await expect(movs.nth(1).getByRole('cell')).toHaveText([/^10\/12/, 'Pagó', '−$5.000', '$8.300'])
 
-    // Lienzo 00f4: la cuenta es el panel de la derecha de la lista (no hay «volver»).
+    // La cuenta es el panel de la derecha de la lista (no hay «volver»).
     await expect(page.getByTestId('tabla-clientes')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
   })

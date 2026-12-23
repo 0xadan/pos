@@ -16,7 +16,7 @@ describe('ModalCobroCuenta (ficha) = ModalCobroCC con el cliente fijo', () => {
     expect(ficha).toContain('clientePreseleccionadoId={cliente.id}')
     expect(ficha).toContain('clienteFijo')
     expect(ficha).toContain('{cuentas}')
-    expect(caja).toContain('onCambiar={clienteFijo ? undefined : abrirBuscador}')
+    expect(caja).toContain('{#if !clienteFijo && formulario}')
   })
 
   it('no arma un segundo flujo ni manda el pago por su cuenta: solo ModalCobroCC cobra, y siempre por el flujo con clave', () => {

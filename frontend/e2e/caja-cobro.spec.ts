@@ -409,7 +409,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   // 3) Alt+W cobra $10.000 -> saldo baja a $8.000 y RN-22 sube +$10.000.
   await pausaHumana(page)
   await page.keyboard.press('Alt+w')
-  const modalCC = page.getByRole('dialog', { name: 'Cobrar deuda' })
+  const modalCC = page.getByTestId('ventana-cobro-cc')
   await expect(modalCC).toBeVisible()
   await elegirClienteCC(modalCC, juan.id)
   await modalCC.getByLabel(LABEL_PAGA_AHORA).fill('10000')

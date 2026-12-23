@@ -1,16 +1,11 @@
 <script lang="ts">
   // Modal de cobro de cuenta corriente (Alt+W; RF-21, RF-44, RN-15, RN-22, CP-29). Modo MODAL (el lector se
   // ignora). Enter confirma el cobro (o elige el primero del buscador), Esc / Alt+V cierran. Plan T-PC1-15.
-  // T-DIS-05, tanda 6: como el lienzo CobroCuenta (tarjeta con «Cambiar», «Paga ahora» con formato, chips «Con»,
-  // teclado numérico, «✓ Queda al día.», botón «$X ✓»); lo que el lienzo no dibuja (efectivo recibido y vuelto,
-  // cuenta de cobro, tarjeta Manual, receptor, nota, resumen con WhatsApp) sigue con el mismo estilo.
+  // Diseño L-Cobrar-efectivo, L-Cobrar-transferencia y L-Cobro-registrado. Los medios digitales se anotan a mano (RF-77):
+  // no hay espera ni consulta a Mercado Pago, ni comprobante impreso; el cobro nunca supera la deuda.
   // T-DIS-12 (propuesta 0058): es el único modal de cobro de cuenta. La ficha del cliente (Gestión) lo abre con el cliente
   // fijo (`clienteFijo`: sin «Cambiar») y le pone las teclas y la ventanita del PIN (components/clientes/ModalCobroCuenta).
   import { parsearCuotas } from '../lib/tramosCobro'
-  import Candado from './configuracion/Candado.svelte'
-  import ErrorCarga from './caja/ErrorCarga.svelte'
-  import Segmentado from './marco/Segmentado.svelte'
-  import CondicionIva from './cobro/CondicionIva.svelte'
   import { onMount } from 'svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -22,7 +17,6 @@
   import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, lineaSaldoCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { esEstadoPanelCC, type PedidoGuardado } from '../lib/cobroCuentaPendiente'
   import { crearFlujoCobroCC, mensajeErrorCC } from '../stores/flujoCobroCC.svelte'
   import { operador } from '../stores/operador.svelte'
@@ -30,14 +24,15 @@
   import { api } from '../stores/sesion.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import MarcoCobro from './cobro/MarcoCobro.svelte'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import FilaBotones from './base/FilaBotones.svelte'
+  import ListaElegir from './base/ListaElegir.svelte'
+  import Ventana from './base/Ventana.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
-  import ChipsCC from './cobrocc/ChipsCC.svelte'
-  import RecibidoVueltoCC from './cobrocc/RecibidoVueltoCC.svelte'
   import PanelCobroCC from './cobrocc/PanelCobroCC.svelte'
   import PiePanelCobroCC from './cobrocc/PiePanelCobroCC.svelte'
-  import TarjetaClienteCC from './cobrocc/TarjetaClienteCC.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     clientePreseleccionadoId = null,
@@ -76,8 +71,6 @@
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoRecibido: HTMLInputElement | undefined = $state()
   let campoBuscar: HTMLInputElement | undefined = $state()
-  /** Campo al que escribe el teclado en pantalla (el último de los dos montos que tuvo el foco). */
-  let campoTeclado = $state<'monto' | 'recibido'>('monto')
   let buscando = $state(false)
   let textoBuscar = $state('')
 
@@ -137,21 +130,13 @@
   const lineaSaldo = $derived(
     deudorSeleccionado === null ? null : lineaSaldoCC(deudorSeleccionado.cliente.saldoCentavos, montoCentavos),
   )
-  // Cabecera de la derecha (lienzo CobroCuenta): el medio elegido o «Cambiar cliente» con el buscador abierto.
-  const subtitulo = $derived(
-    esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null
-      ? flujo.pendiente.nombreMedio
-      : cargando || deudores.length === 0
-        ? ''
-        : buscando
-          ? 'Cambiar cliente'
-          : (MEDIOS.find((m) => m.id === medio)?.nombre ?? ''),
-  )
   const totalTexto = $derived(montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0')
 
   const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
 
-  /** Escribe en un campo de monto con formato (el cursor queda al final). */
+  /** El importe con separadores, sin el «$» (va como unidad del campo). */
+  const sinSigno = (e: string): string => formatearEntrada(e).replace('$', '')
+
   // RN-15: una ráfaga del lector en cualquier campo (monto, recibido, tarjeta, documento, nota) se deshace con el
   // error que había, como en el cobro.
   type CamposCC = { monto: string; recibido: string; nota: string; marca: string; cuotas: string; lote: string; cupon: string; doc: string; error: string | null }
@@ -189,20 +174,14 @@
 
   function alEscribir(ev: Event & { currentTarget: HTMLInputElement }, campo: 'monto' | 'recibido'): void {
     if (guarda.restaurarSi(ev, () => true)) {
-      ev.currentTarget.value = formatearEntrada(campo === 'monto' ? entradaMonto : entradaRecibido)
+      ev.currentTarget.value = sinSigno(campo === 'monto' ? entradaMonto : entradaRecibido)
       return
     }
     const e = entradaDesdeTexto(ev.currentTarget.value)
     if (campo === 'monto') entradaMonto = e
     else entradaRecibido = e
-    ev.currentTarget.value = formatearEntrada(e)
+    ev.currentTarget.value = sinSigno(e)
     error = null
-  }
-
-  function alTecla(t: TeclaNumerica): void {
-    error = null
-    if (campoTeclado === 'recibido' && medio === 'EFECTIVO') entradaRecibido = aplicarTeclaNumerica(entradaRecibido, t)
-    else entradaMonto = aplicarTeclaNumerica(entradaMonto, t)
   }
 
   function abrirBuscador(): void {
@@ -358,6 +337,24 @@
     else if (id !== null) irA(`#/clientes/${id}`)
   }
 
+  // El nombre y el título de la ventana según lo que se muestra.
+  const nombreCliente = $derived(flujo.pendiente?.nombre ?? deudorSeleccionado?.cliente.nombre ?? null)
+  const enPanel = $derived(esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null)
+  const hecho = $derived(flujo.estado === 'registrado' || flujo.estado === 'yaRegistrado')
+  const titulo = $derived(hecho ? 'Cobro registrado' : nombreCliente ? `Cobrar a ${nombreCliente}` : 'Cobrar deuda')
+  const formulario = $derived(!enPanel && !cargando && deudores.length > 0)
+  const facturableCentavos = $derived(aptitud?.facturableCentavos ?? null)
+
+  function pagarTodo(): void {
+    if (deudorSeleccionado === null) return
+    entradaMonto = entradaDeCentavosCC(deudorSeleccionado.cliente.saldoCentavos)
+    error = null
+    campoMonto?.focus()
+  }
+
+  /** «Mercado Pago · Local · CUIT 27-18456789-3». */
+  const nombreCuenta = (c: CuentaCobro): string => `${c.nombre} · CUIT ${c.cuit.replace(/^(\d{2})(\d{8})(\d)$/, '$1-$2-$3')}`
+
   export async function confirmar(): Promise<void> {
     switch (flujo.estado) {
       case 'registrado':
@@ -455,43 +452,33 @@
   }
 </script>
 
-<MarcoCobro
-  titulo="Cobrar deuda"
-  idTitulo="titulo-cobro-cc"
-  tamano="h-[43em] max-w-[65em]"
-  etiquetaAside="Cliente y medio de pago"
-  {subtitulo}
-  cuerpoLibre
-  cerrarDeshabilitado={enviando}
+<Ventana
+  {titulo}
+  tituloSufijo={hecho ? '' : 'Cobro de cuenta'}
   {onCerrar}
+  cerrarDeshabilitado={enviando}
+  escCierra={false}
+  tamano={formulario && !buscando ? 'max-w-240' : 'max-w-130'}
+  testid="ventana-cobro-cc"
+  testidCerrar="marco-cobro-cerrar"
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  {#snippet aside()}
-    <!-- Lienzo «Todas las pantallas y flujos» (CobroCuenta): el cliente y los medios en la franja verde. -->
-    {#if !(esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null) && !cargando && deudores.length > 0}
-      {#if deudorSeleccionado}
-        <TarjetaClienteCC
-          oscura
-          nombre={deudorSeleccionado.cliente.nombre}
-          deudaCentavos={deudorSeleccionado.cliente.saldoCentavos}
-          {buscando}
-          deshabilitado={enviando}
-          onCambiar={clienteFijo ? undefined : abrirBuscador}
-        />
-      {/if}
-      <span class="mt-[0.4615em] text-[0.8125em] font-bold uppercase leading-[normal] tracking-[0.06em] text-marca-claro" aria-hidden="true">Medio de pago</span>
-      <ChipsCC
-        franja
-        etiqueta="Con"
-        testid="cc-medio"
-        opciones={mediosVisibles}
-        elegido={medio}
-        deshabilitado={enviando}
-        onElegir={(id) => elegirMedio(id as MedioCC)}
-      />
+  {#snippet cabeceraExtra()}
+    {#if !clienteFijo && formulario}
+      <button
+        type="button"
+        tabindex="-1"
+        data-testid="cc-cambiar"
+        aria-expanded={buscando}
+        disabled={enviando}
+        class="h-7.5 shrink-0 cursor-pointer rounded-control border border-white/50 bg-transparent px-2.5 text-control font-semibold text-white enabled:hover:bg-azul-encima disabled:opacity-45"
+        onmousedown={(ev) => ev.preventDefault()}
+        onclick={abrirBuscador}>Cambiar cliente</button
+      >
     {/if}
   {/snippet}
-  {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+
+  {#if enPanel && flujo.pendiente !== null && esEstadoPanelCC(flujo.estado)}
     <PanelCobroCC
       estado={flujo.estado}
       nombre={flujo.pendiente.nombre}
@@ -499,180 +486,186 @@
       nombreMedio={flujo.pendiente.nombreMedio}
       resultado={flujo.resultado}
       aviso={flujo.avisoCaja}
+      {facturableCentavos}
     />
   {:else if cargando}
-    <p class="text-[1.125em] text-tinta-2">Cargando clientes con deuda…</p>
+    <p class="m-0 text-control text-tinta-suave">Cargando clientes con deuda…</p>
   {:else if fallaCarga && deudores.length === 0}
-    <ErrorCarga mensaje={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" onReintentar={() => void cargarDeudores().then(() => campoMonto?.focus())} />
+    <Aviso tipo="error" rol="alert" titulo={error ?? 'No se pudo cargar los clientes con deuda.'} testid="cc-error-carga" accion={{ texto: 'Reintentar', onclick: () => void cargarDeudores().then(() => campoMonto?.focus()) }} />
   {:else if deudores.length === 0}
-    <div class="flex flex-col gap-[0.75em]">
-      <p class="text-[1.125em] text-tinta-2">No hay clientes con saldo pendiente.</p>
-      {#if error}
-        <p class="font-semibold text-error-texto" role="alert">{error}</p>
-      {/if}
-    </div>
-  {:else}
-    <div class="flex min-h-0 min-w-0 flex-1 gap-[1em]">
-    <div class="-mx-[0.25em] flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] leading-[normal] overflow-y-auto px-[0.25em] pb-[0.25em]">
-      {#if buscando}
-        <BuscadorClienteCC
-          bind:texto={textoBuscar}
-          bind:campo={campoBuscar}
-          lista={deudoresFiltrados}
-          elegidoId={deudorSeleccionado?.cliente.id ?? null}
-          onElegir={elegirDeudor}
-        />
-      {:else}
-        <label class="flex shrink-0 flex-col gap-[0.375em]">
-          <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Paga ahora</span>
-          <span
-            class="flex h-[4.75em] items-center rounded-[0.75em] border-[0.15625em] px-[1.125em] {campoTeclado === 'monto'
-              ? 'border-foco shadow-[0_0_0_0.25em_var(--color-foco-halo)]'
-              : 'border-borde'}"
-          >
-            <input
-              id="cc-monto"
-              bind:this={campoMonto}
-              value={formatearEntrada(entradaMonto)}
-              oninput={(ev) => alEscribir(ev, 'monto')}
-              onfocus={() => (campoTeclado = 'monto')}
-              aria-label="Paga ahora"
-              disabled={enviando}
-              class="sin-aro h-full w-full min-w-0 border-0 bg-transparent px-[0.05em] text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-none"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-            />
-          </span>
-        </label>
-
-        {#snippet lineaDeSaldo()}
-          {#if error}
-            <p class="min-w-0 flex-1 text-[0.9375em] font-semibold text-error-texto" role="alert">{error}</p>
-          {:else if lineaSaldo}
-            <p
-              class="min-w-0 flex-1 text-[0.9375em] font-semibold tabular-nums {lineaSaldo.tipo === 'al_dia'
-                ? 'text-exito-texto'
-                : lineaSaldo.tipo === 'supera'
-                  ? 'text-error-texto'
-                  : 'text-tinta-2'}"
-              data-testid="cc-linea-saldo"
-            >
-              {lineaSaldo.texto}
-            </p>
-          {:else}
-            <span class="flex-1"></span>
-          {/if}
-        {/snippet}
-
-        {#if medio === 'EFECTIVO'}
-          <div class="flex shrink-0">{@render lineaDeSaldo()}</div>
-          <RecibidoVueltoCC
-            id="cc-recibido"
-            bind:campo={campoRecibido}
-            valor={formatearEntrada(entradaRecibido)}
-            activo={campoTeclado === 'recibido'}
-            {vueltoTexto}
-            onInput={(ev) => alEscribir(ev, 'recibido')}
-            onFocus={() => (campoTeclado = 'recibido')}
+    <p class="m-0 text-control text-tinta-suave">No hay clientes con saldo pendiente.</p>
+    {#if error}
+      <Aviso tipo="error" rol="alert" titulo={error} />
+    {/if}
+  {:else if buscando}
+    <BuscadorClienteCC
+      bind:texto={textoBuscar}
+      bind:campo={campoBuscar}
+      lista={deudoresFiltrados}
+      elegidoId={deudorSeleccionado?.cliente.id ?? null}
+      onElegir={elegirDeudor}
+    />
+  {:else if deudorSeleccionado}
+    <div class="flex gap-4 max-[1023px]:flex-col">
+      <div class="flex min-w-0 flex-[1.2] flex-col gap-2.5">
+        <div class="flex items-end gap-2">
+          <Campo
+            id="cc-monto"
+            rotulo="Cuánto paga"
+            unidad="$"
+            class="min-w-0 flex-1"
+            inputmode="decimal"
+            disabled={enviando}
+            data-foco-inicial
+            value={sinSigno(entradaMonto)}
+            oninput={(ev) => alEscribir(ev as Event & { currentTarget: HTMLInputElement }, 'monto')}
+            bind:elemento={campoMonto}
           />
-        {:else}
-          <!-- Medio digital (Manual): la cuenta de cobro va en la fila de la línea de saldo para que la tarjeta entre sin scroll. -->
-          <div class="flex shrink-0 flex-wrap items-center gap-x-[0.75em] gap-y-[0.5em]">
-            {@render lineaDeSaldo()}
-            <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Cuenta</span>
-            <ChipsCC
-              etiqueta="Cuenta de cobro"
-              testid="cc-cuenta"
-              opciones={cuentasDelMedio.map((c) => ({ id: String(c.id), nombre: c.nombre }))}
-              elegido={cuentaIdStr}
-              deshabilitado={enviando}
-              onElegir={(id) => {
-                cuentaIdStr = id
-                error = null
-              }}
+          <Boton class="h-8.5!" sinFoco disabled={enviando} data-testid="cc-todo" onclick={pagarTodo}>Todo: {formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</Boton>
+        </div>
+        <div>
+          <div class="mb-0.75 text-minimo font-semibold text-tinta-suave">Con qué paga</div>
+          <FilaBotones
+            etiqueta="Con qué paga"
+            testid="cc-medio"
+            opciones={mediosVisibles}
+            elegido={medio}
+            onElegir={elegirMedio}
+            deshabilitado={enviando}
+            estirar
+            sinFoco
+            class="[&>button]:h-8"
+          />
+        </div>
+        {#if medio === 'EFECTIVO'}
+          <div class="flex items-end gap-2">
+            <Campo
+              id="cc-recibido"
+              rotulo="Recibió"
+              unidad="$"
+              class="min-w-0 flex-1"
+              inputmode="decimal"
+              placeholder="Exacto"
+              disabled={enviando}
+              value={sinSigno(entradaRecibido)}
+              oninput={(ev) => alEscribir(ev as Event & { currentTarget: HTMLInputElement }, 'recibido')}
+              bind:elemento={campoRecibido}
             />
+            <div class="flex h-8.5 flex-1 items-center gap-1 text-texto font-bold">Vuelto <span data-testid="cobro-cc-vuelto">{vueltoTexto}</span></div>
           </div>
+          <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura." testid="cc-factura" />
+        {:else}
+          <ListaElegir
+            rotulo="Cuenta que recibe"
+            value={cuentaIdStr}
+            opciones={cuentasDelMedio.map((c) => ({ id: String(c.id), nombre: nombreCuenta(c) }))}
+            disabled={enviando}
+            data-testid="cc-cuenta"
+            onchange={(id) => {
+              cuentaIdStr = id
+              error = null
+            }}
+          />
           {#if medio !== 'TARJETA'}
-            <p class="shrink-0 text-[0.875em] text-tinta-3">Se anota a mano, sin consultar a Mercado Pago.</p>
+            <p class="m-0 text-detalle text-tinta-suave">Se anota a mano, sin consultar a Mercado Pago.</p>
+          {:else}
+            <div class="grid grid-cols-4 gap-2">
+              <Campo id="cc-marca" rotulo="Marca" disabled={enviando} value={textoMarca} oninput={(ev) => { textoMarca = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+              <Campo id="cc-cuotas" rotulo="Cuotas" inputmode="numeric" disabled={enviando} value={textoCuotas} oninput={(ev) => { textoCuotas = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+              <Campo id="cc-lote" rotulo="Lote" inputmode="numeric" disabled={enviando} value={textoLote} oninput={(ev) => { textoLote = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+              <Campo id="cc-cupon" rotulo="Cupón" inputmode="numeric" disabled={enviando} value={textoCupon} oninput={(ev) => { textoCupon = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
+            </div>
           {/if}
-        {/if}
-
-        {#if medio === 'TARJETA'}
-          <div class="grid shrink-0 grid-cols-4 gap-[0.5em]">
-            {#each [{ et: 'Marca', id: 'cc-marca' }, { et: 'Cuotas', id: 'cc-cuotas' }, { et: 'Lote', id: 'cc-lote' }, { et: 'Cupón', id: 'cc-cupon' }] as c (c.id)}
-              <label class="flex h-[3em] min-w-0 items-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.75em] focus-within:border-2 focus-within:border-foco">
-                <span class="shrink-0 text-[0.75em] font-bold uppercase tracking-[0.05em] text-tinta-2">{c.et}</span>
-                {#if c.id === 'cc-marca'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoMarca} oninput={alEscribirTexto} autocomplete="off" />
-                {:else if c.id === 'cc-cuotas'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCuotas} oninput={alEscribirTexto} inputmode="numeric" autocomplete="off" />
-                {:else if c.id === 'cc-lote'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoLote} oninput={alEscribirTexto} inputmode="numeric" autocomplete="off" />
-                {:else}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCupon} oninput={alEscribirTexto} inputmode="numeric" autocomplete="off" />
-                {/if}
-              </label>
-            {/each}
-          </div>
-        {/if}
-
-        {#if estadoReceptor.visible}
-          <fieldset class="shrink-0 space-y-[0.75em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="bloque-receptor">
-            <legend class="px-[0.25em] text-[1em] font-semibold text-tinta">
-              Datos del cliente para la factura{estadoReceptor.obligatorio ? ' (obligatorio)' : ' (opcional)'}
-            </legend>
-            <div class="grid grid-cols-[11.5em_minmax(0,1fr)] items-start gap-[0.75em]">
-              <div>
-                <span class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Documento</span>
-                <div class="mt-[0.375em]">
-                  <Segmentado opciones={OPCIONES_DOC} elegido={String(docTipo)} onElegir={(t) => {
-                    docTipo = Number(t) as 80 | 86 | 96
-                    error = null
-                  }} etiqueta="Tipo de documento" testid="receptor-doc-tipo" deshabilitado={enviando} compacto />
-                </div>
-              </div>
-              <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">
-                Número
-                <input
-                  class="mt-[0.375em] h-[3em] w-full rounded-[0.625em] border border-borde bg-white px-[0.75em] text-[1.0625em] font-normal normal-case tracking-normal text-tinta"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  spellcheck="false"
+          {#if estadoReceptor.visible}
+            <fieldset class="m-0 flex min-w-0 flex-col gap-2.5 rounded-control border border-linea bg-fondo p-3" data-testid="bloque-receptor">
+              <legend class="px-1 text-detalle font-bold text-azul">Datos del cliente para la factura{estadoReceptor.obligatorio ? ' (obligatorio)' : ' (opcional)'}</legend>
+              <FilaBotones
+                etiqueta="Tipo de documento"
+                testid="receptor-doc-tipo"
+                opciones={OPCIONES_DOC}
+                elegido={String(docTipo)}
+                onElegir={(t) => {
+                  docTipo = Number(t) as 80 | 86 | 96
+                  error = null
+                }}
+                deshabilitado={enviando}
+                estirar
+                sinFoco
+                class="[&>button]:h-8"
+              />
+              <div class="flex items-start gap-2">
+                <Campo
+                  rotulo="Número"
+                  class="min-w-0 flex-1"
                   data-texto-libre="true"
+                  inputmode="numeric"
                   aria-label="Número de documento"
                   disabled={enviando}
-                  bind:value={docNro}
-                  oninput={alEscribirTexto}
+                  value={docNro}
+                  oninput={(ev) => {
+                    docNro = (ev.currentTarget as HTMLInputElement).value
+                    alEscribirTexto(ev)
+                  }}
                 />
-              </label>
-            </div>
-            <div>
-              <span class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">¿Cómo factura él?</span>
-              <div class="mt-[0.375em]">
-                <CondicionIva condiciones={condiciones.length > 0 ? condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]} valor={condicionIva} onElegir={(c) => {
-                  condicionIva = c
-                  error = null
-                }} deshabilitado={enviando} />
+                <ListaElegir
+                  rotulo="Condición frente al IVA"
+                  class="min-w-0 flex-1"
+                  value={condicionIva}
+                  opciones={(condiciones.length > 0 ? condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]).map((c) => ({ id: String(c.id), nombre: c.descripcion }))}
+                  disabled={enviando}
+                  data-testid="receptor-condicion"
+                  onchange={(c) => {
+                    condicionIva = c
+                    error = null
+                  }}
+                />
               </div>
-            </div>
-            {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
-              <p class="text-[0.875em] font-semibold text-error-texto" role="alert">{receptorEnvio.bloqueo}</p>
-            {:else if estadoReceptor.obligatorio && docNro.trim() === '' && !faltaReceptor}
-              <p class="text-[0.875em] text-tinta-2">Pedí DNI, CUIT o CUIL del cliente.</p>
+              {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
+                <p class="m-0 text-detalle font-semibold text-error" role="alert">{receptorEnvio.bloqueo}</p>
+              {:else if estadoReceptor.obligatorio && docNro.trim() === '' && !faltaReceptor}
+                <p class="m-0 text-detalle text-tinta-suave">Pedí DNI, CUIT o CUIL del cliente.</p>
+              {/if}
+            </fieldset>
+          {/if}
+          {#if facturableCentavos !== null}
+            {#if facturableCentavos > 0}
+              <Aviso tipo="listo" titulo="Se factura sola:" texto="Factura C por {formatearPantalla(facturableCentavos)} a nombre de {receptorEnvio.receptor || docNro.trim() !== '' ? deudorSeleccionado.cliente.nombre : 'Consumidor Final'}." testid="cc-factura" />
+            {:else}
+              <Aviso tipo="info" titulo="Sin factura." texto="Lo que paga ya estaba facturado." testid="cc-factura" />
             {/if}
-          </fieldset>
+          {/if}
         {/if}
-      {/if}
-    </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando || buscando} testid="cc-teclado" variante="cuenta" />
+        {#if error}
+          <Aviso tipo="error" rol="alert" titulo={error} />
+        {/if}
+      </div>
+
+      <section class="flex min-w-0 flex-1 flex-col gap-2" aria-label="Cómo queda la cuenta">
+        <h3 class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul">Cómo queda la cuenta</h3>
+        <p class="m-0 text-detalle text-tinta-suave">Se paga de lo más viejo a lo más nuevo.</p>
+        <dl class="m-0 rounded-control border border-linea text-control">
+          <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+            <dt class="flex-1">Debe ahora</dt>
+            <dd class="m-0 font-bold" data-testid="cc-cliente-debe">{formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</dd>
+          </div>
+          <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5">
+            <dt class="flex-1">Paga</dt>
+            <dd class="m-0 font-bold">{montoCentavos !== null && montoCentavos > 0 ? `−${formatearPantalla(montoCentavos)}` : '—'}</dd>
+          </div>
+          <div class="flex min-h-8 items-center gap-2 px-2.5 font-bold">
+            <dt class="flex-1">Va a deber</dt>
+            <dd class="m-0 text-panel font-black" data-testid="cc-va-a-deber">{montoCentavos !== null && montoCentavos > 0 && montoCentavos <= deudorSeleccionado.cliente.saldoCentavos ? formatearPantalla(deudorSeleccionado.cliente.saldoCentavos - montoCentavos) : '—'}</dd>
+          </div>
+        </dl>
+        {#if lineaSaldo}
+          <p class="m-0 text-detalle font-semibold {lineaSaldo.tipo === 'al_dia' ? 'text-listo' : lineaSaldo.tipo === 'supera' ? 'text-error' : 'text-tinta-suave'}" data-testid="cc-linea-saldo">{lineaSaldo.texto}</p>
+        {/if}
+      </section>
     </div>
   {/if}
 
   {#snippet pie()}
-    {#if esEstadoPanelCC(flujo.estado) && flujo.pendiente !== null}
+    {#if enPanel && esEstadoPanelCC(flujo.estado)}
       <PiePanelCobroCC
         estado={flujo.estado}
         conPin={flujo.reintentaConPin}
@@ -682,40 +675,24 @@
         onCerrar={onCerrar}
       />
     {:else}
-      {#if !cargando && deudores.length > 0}
-        <input
-          id="cc-nota"
-          bind:value={textoNota}
-          oninput={alEscribirTexto}
-          aria-label="Nota (opcional)"
-          class="h-[3em] w-[18.75em] min-w-0 rounded-[0.625em] border border-borde bg-white px-[0.875em] text-tinta"
-          disabled={enviando}
-          type="text"
-          autocomplete="off"
-          placeholder="Nota (opcional): ej. abono parcial"
-        />
+      {#if formulario && !buscando}
+        <Campo id="cc-nota" rotulo="Nota (opcional)" rotuloOculto placeholder="Nota (opcional)" class="min-w-0 flex-1" disabled={enviando} value={textoNota} oninput={(ev) => { textoNota = (ev.currentTarget as HTMLInputElement).value; alEscribirTexto(ev) }} />
       {/if}
-      <div class="flex-1"></div>
-      <button
-        type="button"
-        class="flex h-[2.5em] items-center gap-[0.4167em] rounded-[0.5em] bg-marca px-[1.0833em] text-[1.5em] font-extrabold text-white hover:bg-marca-oscuro disabled:opacity-60"
-        tabindex="-1"
+      <span class="flex-1"></span>
+      <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
+      <Boton
+        variante="principal"
+        tamano="codigo"
+        icono={conCandado ? 'candado' : 'listo'}
+        sinFoco
+        atajo="Enter"
         data-testid="cobro-cc-confirmar"
         aria-label={enviando ? `Cobrando ${totalTexto}…` : `Cobrar ${totalTexto}${conCandado ? ' · PIN' : ''}`}
         disabled={enviando || cargando || deudores.length === 0 || buscando || receptorEnvio.bloqueo !== undefined}
-        onmousedown={(ev) => ev.preventDefault()}
         onclick={() => void confirmar()}
       >
-        {#if enviando}
-          <span class="h-[0.8em] w-[0.8em] animate-spin rounded-full border-[0.12em] border-white/40 border-t-white" aria-hidden="true"></span>
-          <span>Cobrando…</span><span data-testid="cobro-cc-total" class="sr-only">{totalTexto}</span>
-        {:else}
-          <!-- Como el lienzo: «Cobrar ✓»; el monto está grande en «Paga ahora» y va en el nombre del botón. -->
-          {#if conCandado}<Candado />{/if}<span>Cobrar</span><span data-testid="cobro-cc-total" class="sr-only">{totalTexto}</span>
-          <svg class="h-[1em] w-[1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
-          <kbd class="text-[0.6em]">Enter</kbd>
-        {/if}
-      </button>
+        {#if enviando}Cobrando…{:else}Cobrar{/if} <span data-testid="cobro-cc-total">{totalTexto}</span>
+      </Boton>
     {/if}
   {/snippet}
-</MarcoCobro>
+</Ventana>
