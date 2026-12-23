@@ -11,6 +11,11 @@ import (
 // RF-33, RF-24 (auditoría 2026-12-22, M4): si una venta se cobró con el mismo medio en dos cuentas, cada cuenta recibe
 // solo su parte de la devolución. Antes todo salía de la última y los informes por cuenta y por CUIT quedaban mal.
 func TestDevolucion_MismoMedioEnDosCuentas(t *testing.T) {
+	t.Run("factura del pago", func(t *testing.T) { probarDosCuentas(t, false) })
+	t.Run("factura del cobro recibido (RN-23.3)", func(t *testing.T) { probarDosCuentas(t, true) })
+}
+
+func probarDosCuentas(t *testing.T, porCobro bool) {
 	e := nuevoCCDigital(t)
 	f := db.Fecha(apertura)
 	cuentaA := e.cuenta
@@ -28,9 +33,14 @@ func TestDevolucion_MismoMedioEnDosCuentas(t *testing.T) {
 	}
 	pagoQR(cuentaA, 60_000)
 	pagoB := pagoQR(cuentaB, 40_000)
-	factura := e.exec(`INSERT INTO comprobante_fiscal (venta_id, pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+	var ventaF, pagoF, cobroF any = venta, pagoB, nil
+	if porCobro {
+		ventaF, pagoF, cobroF = nil, nil, e.exec(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, created_at)
+			VALUES (?, 'mp:1', 40000, ?, 'TRANSFERENCIA_CVU', 'AFacturar', ?, ?)`, cuentaB, f, pagoB, f)
+	}
+	factura := e.exec(`INSERT INTO comprobante_fiscal (venta_id, pago_id, cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 		condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
-		VALUES (?, ?, ?, 1, 11, 99, '0', 5, 40000, 'PendienteCAE', 0, ?, ?)`, venta, pagoB, cuitContB, f, f)
+		VALUES (?, ?, ?, ?, 1, 11, 99, '0', 5, 40000, 'PendienteCAE', 0, ?, ?)`, ventaF, pagoF, cobroF, cuitContB, f, f)
 
 	devolver := func(tr dominio.TramoDevolucion) {
 		t.Helper()

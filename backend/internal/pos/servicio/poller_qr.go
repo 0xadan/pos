@@ -352,12 +352,8 @@ func (s *Servicio) sincronizarPoller(porCuenta map[int64][]IntentoQR, abiertos [
 		if c.ocupada {
 			continue
 		}
-		if p.rechazadas[id] { // sin salir a la red: solo cierra los vencidos
-			if slices.ContainsFunc(porCuenta[id], func(i IntentoQR) bool { return vencidoSinRespuesta(i, ahora) }) {
-				c.ocupada = true
-				out = append(out, id)
-			}
-			continue
+		if p.rechazadas[id] && !slices.ContainsFunc(porCuenta[id], func(i IntentoQR) bool { return vencidoSinRespuesta(i, ahora) }) {
+			continue // no sale a la red hasta reconectarla; los vencidos se cierran igual
 		}
 		if s.coordMP != nil {
 			if _, ok := s.coordMP.PuedeConsultar(id, ahora); !ok {
@@ -473,6 +469,25 @@ func (s *Servicio) cerrarSinToken(ctx context.Context, i *IntentoQR, ahora time.
 	if !vencidoSinRespuesta(*i, ahora) {
 		return nil
 	}
+	if i.OrdenID != "" { // el rechazo pudo ser pasajero: se pregunta una última vez (sin orden, preguntar la crearía)
+		var err error
+		if esPoint(*i) {
+			_, err = s.consultarPoint(ctx, *i)
+		} else {
+			_, err = s.consultarOrden(ctx, *i)
+		}
+		s.poller.mu.Lock()
+		sigue := s.poller.rechazadas[i.CuentaCobroID]
+		s.poller.mu.Unlock()
+		if !sigue || codigoDe(err) == "mp_limite" {
+			return nil // el token anda (o hay que esperar): la próxima vuelta lo resuelve
+		}
+	}
+	return s.cerrarSinSaber(ctx, i)
+}
+
+// cerrarSinSaber cierra con el aviso «revisá en Mercado Pago» un cobro que pudo haberse pagado.
+func (s *Servicio) cerrarSinSaber(ctx context.Context, i *IntentoQR) error {
 	if i.Estado == intentoCreado { // 7.4: Creado no pasa directo a Cancelado
 		if err := s.cambiar(ctx, i, intentoTimeout, "", ""); err != nil {
 			return err

@@ -660,6 +660,20 @@ GUARDIA
 	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar con el backup roto" >&2; return 1; }
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$rel")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras fallar el backup" >&2; return 1; }
+
+	# c) El backup sale bien, pero no se puede anotar la actualización (disco lleno, por ejemplo): la carpeta en
+	# lugar del archivo hace fallar ese paso con el servicio detenido.
+	sed -i 's/^\tsleep 2.*$/\techo "LISTO x" >\&3; read -r _ <\&4/' "$rel/pos-server"
+	mkdir "$POS_DIR_DATOS/.ultima-actualizacion"
+	rc=0
+	set +e
+	correr_pty 30 "$base/act_meta.log" '[]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	rc=$?
+	set -e
+	rmdir "$POS_DIR_DATOS/.ultima-actualizacion"
+	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar sin poder anotar la actualización" >&2; return 1; }
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$rel")" ]]
+	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras cortarse la actualización" >&2; return 1; }
 	systemctl stop pos.service
 }
 

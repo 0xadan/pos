@@ -385,6 +385,7 @@ type marcaQR struct {
 	// cancelaciones pedidas a Point y si ya se avisó que se agotó el tope
 	cancelaciones int
 	cancelAgotada bool
+	sinOrden      bool // Mercado Pago pidió esperar (429) y no tomó la orden
 	mensaje       string
 	// tramo aprobado que dejó la venta sin cubrir (T-PC2-07)
 	parcial  bool

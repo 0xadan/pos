@@ -68,6 +68,7 @@ chown "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$DIR_FIFOS"
 FIFO_ESTADO="$DIR_FIFOS/estado"
 FIFO_ORDEN="$DIR_FIFOS/orden"
 RESULTADO_CTRL="$DIR_TRABAJO/resultado"
+MARCA_DETENIDO="$DIR_TRABAJO/detenido"
 PID_CTRL=""
 
 cleanup() {
@@ -76,9 +77,15 @@ cleanup() {
 		kill "$PID_CTRL" 2>/dev/null || true
 		wait "$PID_CTRL" 2>/dev/null || true
 	fi
+	# Se cortó con la caja detenida y antes de pasar a la versión nueva: se la vuelve a prender.
+	if [[ -e "$MARCA_DETENIDO" ]]; then
+		pos_servicio start "$POS_SERVICIO" || true
+	fi
 	rm -rf "$DIR_TRABAJO" "$DIR_FIFOS"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 descargar_url() {
 	local url="$1"
@@ -182,6 +189,7 @@ controlador_actualizacion() {
 		return 1
 	fi
 
+	: >"$MARCA_DETENIDO"
 	pos_detener_servicio_si_activo "$POS_SERVICIO"
 	printf 'RESPALDAR\n' >&4
 
@@ -199,6 +207,7 @@ controlador_actualizacion() {
 
 	ln -sfn "$RELEASE_NUEVA" "$POS_LINK_ACTUAL"
 	pos_servicio start "$POS_SERVICIO" || true
+	rm -f "$MARCA_DETENIDO"
 
 	if pos_esperar_salud "$POS_DIRECCION" "$POS_ROLLBACK_TIMEOUT_SEG" "$NUEVA_VERSION"; then
 		printf 'CONFIRMAR\n' >&4

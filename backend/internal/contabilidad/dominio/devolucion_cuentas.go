@@ -16,9 +16,9 @@ type ParteCuenta struct {
 	MontoCentavos dinero.Centavos
 }
 
-// RepartirDevolucion dice de qué cuentas sale un tramo digital (RF-33): la de la factura elegida o, sin factura elegida,
-// las de los pagos con ese medio según lo que le queda a cada una y en el orden en que se cobraron. Un tramo «sin nota de
-// crédito» empieza por los pagos sin factura. devuelto es lo ya devuelto por cuenta con ese medio. La suma siempre da el
+// RepartirDevolucion dice de qué cuentas sale un tramo digital (RF-33): las de los pagos con ese medio, según lo que le
+// queda a cada una y en el orden en que se cobraron, empezando por la de la factura elegida o, en un tramo «sin nota de
+// crédito», por los pagos sin factura. devuelto es lo ya devuelto por cuenta con ese medio. La suma siempre da el
 // monto; vacío si la venta no tiene pagos con cuenta en ese medio.
 func RepartirDevolucion(t TramoDevolucion, pagos []PagoDevolvible, devuelto map[int64]dinero.Centavos) []ParteCuenta {
 	var orden []int64
@@ -34,16 +34,11 @@ func RepartirDevolucion(t TramoDevolucion, pagos []PagoDevolvible, devuelto map[
 		if p.Medio != t.Medio || p.CuentaCobroID == 0 {
 			continue
 		}
-		if t.ComprobanteID != 0 && p.ComprobanteID == t.ComprobanteID {
-			return []ParteCuenta{{p.CuentaCobroID, t.MontoCentavos}}
-		}
 		delMedio = append(delMedio, p)
 	}
-	if t.SinNotaCredito {
-		for _, p := range delMedio {
-			if p.ComprobanteID == 0 {
-				agregar(p)
-			}
+	for _, p := range delMedio {
+		if (t.ComprobanteID != 0 && p.ComprobanteID == t.ComprobanteID) || (t.SinNotaCredito && p.ComprobanteID == 0) {
+			agregar(p)
 		}
 	}
 	for _, p := range delMedio {

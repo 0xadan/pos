@@ -236,6 +236,7 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 		return nil
 	}
 	if codigo == "mp_limite" {
+		s.marcar(i.ID, func(m *marcaQR) { m.sinOrden = true }) // Mercado Pago no la tomó: no hay nada que revisar
 		return nil
 	}
 	// Timeout o corte en Cobrar (CP-22): pasa a Timeout para recuperar por Consultar sin segundo Cobrar.
@@ -253,10 +254,11 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 
 func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 	if i.OrdenID == "" && s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) {
-		if i.Estado == intentoTimeout { // la orden pudo haber llegado a la terminal: no se sabe si se pagó
-			return s.sinConfirmar(ctx, i)
+		if i.Estado == intentoCreado && s.marca(i.ID).sinOrden {
+			return s.fallarPoint(ctx, i, intentoVencido, "El cobro venció.", "", "")
 		}
-		return s.fallarPoint(ctx, i, intentoVencido, "El cobro venció.", "", "")
+		// La orden pudo haber llegado a la terminal, también en Creado (la PC se apagó al mandarla): no se sabe si se pagó.
+		return s.cerrarSinSaber(ctx, i)
 	}
 	if i.Estado == intentoCreado && i.OrdenID == "" && s.marca(i.ID).envios == 0 {
 		return s.enviarPoint(ctx, i, false)

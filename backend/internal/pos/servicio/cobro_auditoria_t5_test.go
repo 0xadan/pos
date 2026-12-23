@@ -29,8 +29,8 @@ func TestPoller_TokenRechazado_CierraElVencido(t *testing.T) {
 	e.seguir()
 	e.quieroEstados(v.ID, "EnCurso/Cancelado")
 	e.sinPagosNiAjustes(v.ID)
-	if n := len(e.tp.LlamadasConsulta()); n != llamadas {
-		t.Errorf("consultas = %d; quiero %d (no sale a la red)", n, llamadas)
+	if n := len(e.tp.LlamadasConsulta()); n != llamadas+1 {
+		t.Errorf("consultas = %d; quiero %d (una sola, la última antes de cerrar)", n, llamadas+1)
 	}
 	if l, err := e.pos.PagosQRSinVenta(conCaja(t)); err != nil || len(l) != 1 || !strings.Contains(l[0].Mensaje, "revisá en Mercado Pago") {
 		t.Errorf("aviso = %+v, %v", l, err)
@@ -57,5 +57,48 @@ func TestIniciarCobroQR_RespetaLaEsperaDeMP(t *testing.T) {
 	}
 	if n := e.contar("SELECT count(*) FROM intento_cobro"); n != antes || e.espia.contar("crear", tokenA) != creadas {
 		t.Errorf("intentos = %d y pedidos = %d; quiero %d y %d", n, e.espia.contar("crear", tokenA), antes, creadas)
+	}
+}
+
+// Un rechazo pasajero no puede cerrar a ciegas un cobro vencido: se pregunta una vez y, si contesta, sigue el camino normal.
+func TestPoller_TokenRechazadoPasajero_NoCierraACiegas(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	v := e.escanear(codPoint2, 1)
+	c, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{CuentaCobroID: e.cuenta, MontoCentavos: 1_000_000, Cuotas: 1, Imprimir: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.tp.FallarCon(pagosdominio.ErrMPTokenRechazado)
+	e.seguir()
+	e.tp.FallarCon(nil)
+	e.reloj.Avanzar(c.VenceEn.Add(40 * time.Second).Sub(e.reloj.Ahora()))
+	e.seguir()
+	e.quieroEstados(v.ID, "EsperandoPago/EsperandoPago")
+	if l, err := e.pos.PagosQRSinVenta(conCaja(t)); err != nil || len(l) != 0 {
+		t.Errorf("avisos = %+v, %v; quiero ninguno (Mercado Pago contesta)", l, err)
+	}
+}
+
+// Un cobro con terminal que quedó en Creado (la PC se apagó al mandarlo) y venció: avisa que hay que revisar.
+func TestPoller_PointCreadoVencido_Avisa(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	v := e.escanear(codPoint2, 1)
+	c, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{CuentaCobroID: e.cuenta, MontoCentavos: 1_000_000, Cuotas: 1, Imprimir: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range []string{"intento_cobro_transicion", "intento_cobro_inmutable"} {
+		if _, err := e.base.Escritor().ExecContext(t.Context(), "DROP TRIGGER "+tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE intento_cobro SET estado = 'Creado', mp_order_id = NULL WHERE venta_id = ?", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.reloj.Avanzar(c.VenceEn.Add(40 * time.Second).Sub(e.reloj.Ahora()))
+	e.seguir()
+	e.quieroEstados(v.ID, "EnCurso/Cancelado")
+	if l, err := e.pos.PagosQRSinVenta(conCaja(t)); err != nil || len(l) != 1 || !strings.Contains(l[0].Mensaje, "revisá en Mercado Pago") {
+		t.Errorf("aviso = %+v, %v", l, err)
 	}
 }

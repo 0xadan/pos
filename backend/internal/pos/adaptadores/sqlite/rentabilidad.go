@@ -131,9 +131,9 @@ func (r *Repositorio) DatosRentabilidad(ctx context.Context, q db.Ejecutor, desd
 	if err != nil {
 		return d, err
 	}
-	err = recorrer("reintegros", `SELECT p.devolucion_id, p.medio, -p.monto_centavos FROM devolucion d
+	err = recorrer("reintegros", `SELECT p.devolucion_id, p.medio, -SUM(p.monto_centavos) FROM devolucion d
 		JOIN pago p ON p.devolucion_id = d.id
-		WHERE p.estado = 'APROBADO' AND `+devsDelPeriodo+` ORDER BY p.id`, rango, func(f *sql.Rows) error {
+		WHERE p.estado = 'APROBADO' AND `+devsDelPeriodo+` GROUP BY p.devolucion_id, p.medio ORDER BY MIN(p.id)`, rango, func(f *sql.Rows) error {
 		var id int64
 		var t dominio.TramoDevolucion
 		if err := f.Scan(&id, &t.Medio, &t.MontoCentavos); err != nil {

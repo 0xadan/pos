@@ -177,7 +177,7 @@ const facturaDelPago = `c.tipo_cbte = 11 AND c.cae IS NOT NULL
 
 // leerTramos completa, por cada devolución del mes, lo devuelto de cada medio digital y lo juzga contra las facturas
 // de los pagos aprobados de ese medio en la venta y contra sus NC (devolucion_nc.comprobante_id), H15 de PC-5. El pago
-// negativo no identifica a su pago de origen (su cuenta es la del último pago del medio), así que con dos pagos del
+// negativo dice su cuenta pero no su pago de origen (ADR 0084), así que con dos pagos del
 // mismo medio en cuentas de CUIT distintos el tramo sale bajo el menor CUIT.
 func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []dominio.DevolucionConc, indice map[int64]int) error {
 	filas, err := q.QueryContext(ctx, `SELECT d.id, p.medio, -SUM(p.monto_centavos),
