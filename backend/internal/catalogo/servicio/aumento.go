@@ -23,6 +23,11 @@ type FilaAumento struct {
 	Campo           dominio.CampoPrecio // PRECIO o PRECIO_KG
 	AntesCentavos   dinero.Centavos
 	DespuesCentavos dinero.Centavos
+	// CostoAntes y CostoDespues solo difieren con «Aumentar también el costo».
+	CostoAntes   dinero.Centavos
+	CostoDespues dinero.Centavos
+	// PackUnidades es el pack con precio propio, que no cambia (0 = no tiene).
+	PackUnidades int
 	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
 	GrupoPrecioID int64
 	GrupoNombre   string
@@ -76,10 +81,13 @@ func (s *Servicio) AplicarAumento(ctx context.Context, p dominio.PedidoAumento, 
 				}
 				hechos[f.GrupoPrecioID] = true
 			}
-			nuevo := f.DespuesCentavos
+			nuevo, costo := f.DespuesCentavos, f.CostoDespues
 			pedido := dominio.PreciosACambiar{PrecioVentaCentavos: &nuevo}
 			if f.Campo == dominio.CampoPrecioKg {
 				pedido = dominio.PreciosACambiar{PrecioKgCentavos: &nuevo}
+			}
+			if f.CostoDespues != f.CostoAntes {
+				pedido.CostoCentavos = &costo
 			}
 			_, n, err := s.cambiarPreciosContandoTx(ctx, tx, f.ProductoID, pedido, dominio.OrigenAumentoMasivo, v.Huella)
 			if err != nil {
@@ -103,7 +111,11 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 		return VistaAumento{}, err
 	}
 	marca := strings.TrimSpace(p.Filtro.Marca)
-	v := VistaAumento{Filas: []FilaAumento{}, MultiploCentavos: s.multiplo}
+	multiplo := s.multiplo
+	if p.Multiplo != nil {
+		multiplo = *p.Multiplo
+	}
+	v := VistaAumento{Filas: []FilaAumento{}, MultiploCentavos: multiplo}
 	var lote []FilaAumento // todo lo seleccionado, cambie o no: base de la huella
 	sel := make([]CandidatoAumento, 0, len(cands))
 	for _, c := range cands {
@@ -116,11 +128,11 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 	if err != nil {
 		return VistaAumento{}, err
 	}
-	type precioGrupo struct{ antes, despues dinero.Centavos }
+	type precioGrupo struct{ antes, despues, costo, costoNuevo dinero.Centavos }
 	porGrupo := map[int64]precioGrupo{} // un solo precio base y un solo resultado por grupo (RF-93)
 	for _, c := range sel {
 		f := FilaAumento{ProductoID: c.ProductoID, Nombre: c.Nombre, Campo: dominio.CampoPrecioVenta,
-			GrupoPrecioID: c.GrupoPrecioID, GrupoNombre: c.GrupoNombre}
+			GrupoPrecioID: c.GrupoPrecioID, GrupoNombre: c.GrupoNombre, PackUnidades: c.PackUnidades}
 		base := c.PrecioVentaCentavos
 		if c.Tipo == dominio.TipoPesable {
 			f.Campo, base = dominio.CampoPrecioKg, c.PrecioKgCentavos
@@ -129,7 +141,7 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 			continue
 		}
 		if g, visto := porGrupo[c.GrupoPrecioID]; c.GrupoPrecioID != 0 && visto {
-			f.AntesCentavos, f.DespuesCentavos = g.antes, g.despues
+			f.AntesCentavos, f.DespuesCentavos, f.CostoAntes, f.CostoDespues = g.antes, g.despues, g.costo, g.costoNuevo
 		} else {
 			if c.GrupoPrecioID != 0 && f.Campo == dominio.CampoPrecioVenta {
 				gr, err := s.repo.LeerGrupoPrecio(ctx, q, c.GrupoPrecioID)
@@ -138,6 +150,9 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 				}
 				if gr.PrecioVentaCentavos != nil {
 					base = gr.PrecioVentaCentavos // el precio base es el del grupo, no el de cada copia
+				}
+				if gr.CostoCentavos != nil {
+					c.CostoCentavos = *gr.CostoCentavos
 				}
 			}
 			f.AntesCentavos = *base
@@ -148,12 +163,25 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 			if err != nil {
 				return VistaAumento{}, err
 			}
+			if f.DespuesCentavos <= 0 {
+				return VistaAumento{}, dominio.DatosInvalidos("Con esa baja " + c.Nombre + " quedaría sin precio.")
+			}
+			f.CostoAntes, f.CostoDespues = c.CostoCentavos, c.CostoCentavos
+			if p.AumentarCosto {
+				f.CostoDespues, err = dominio.CalcularCosto(c.CostoCentavos, p)
+				if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.CostoDespues > dinero.MaxImporteCentavos) {
+					return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
+				}
+				if err != nil {
+					return VistaAumento{}, err
+				}
+			}
 			if c.GrupoPrecioID != 0 {
-				porGrupo[c.GrupoPrecioID] = precioGrupo{f.AntesCentavos, f.DespuesCentavos}
+				porGrupo[c.GrupoPrecioID] = precioGrupo{f.AntesCentavos, f.DespuesCentavos, f.CostoAntes, f.CostoDespues}
 			}
 		}
 		lote = append(lote, f)
-		if f.DespuesCentavos == f.AntesCentavos {
+		if f.DespuesCentavos == f.AntesCentavos && f.CostoDespues == f.CostoAntes {
 			continue // el aumento no le cambia el precio: no se cuenta ni se escribe
 		}
 		v.Filas = append(v.Filas, f)
@@ -162,7 +190,7 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 	if len(v.Filas) == 0 {
 		return VistaAumento{}, dominio.ErrNadaParaAumentar
 	}
-	v.Huella = huellaAumento(p, s.multiplo, lote)
+	v.Huella = huellaAumento(p, multiplo, lote)
 	return v, nil
 }
 
@@ -207,6 +235,9 @@ func huellaAumento(p dominio.PedidoAumento, multiplo dinero.Centavos, filas []Fi
 	}
 	for _, f := range filas {
 		partes = append(partes, i(f.ProductoID), string(f.Campo), i(int64(f.AntesCentavos)))
+		if p.AumentarCosto {
+			partes = append(partes, "c"+i(int64(f.CostoAntes)))
+		}
 		if f.GrupoPrecioID != 0 { // el grupo entra en la huella (RF-93); sin grupo queda igual que antes
 			partes = append(partes, "g"+i(f.GrupoPrecioID))
 		}

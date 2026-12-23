@@ -15,6 +15,7 @@ var ClavesCosto = []string{
 	"margen_estimado_pb", "margen_objetivo_pb", "margen_pb", "sumar_iva_al_costo",
 	"costo_neto_centavos", "costo_impuestos_ids",
 	"costo_iva_pb", "costo_otros_impuestos_pb",
+	"costo_antes_centavos", "costo_despues_centavos",
 }
 
 func esClaveCosto(k string) bool {

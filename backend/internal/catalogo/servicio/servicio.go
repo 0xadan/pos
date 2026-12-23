@@ -383,6 +383,9 @@ type CandidatoAumento struct {
 	PrecioVentaCentavos *dinero.Centavos
 	PrecioKgCentavos    *dinero.Centavos
 	PacksConPrecio      int
+	// PackUnidades es el pack más chico con precio propio (0 = ninguno).
+	PackUnidades  int
+	CostoCentavos dinero.Centavos
 	// GrupoPrecioID y GrupoNombre son el grupo de precio del producto (RF-93); 0 y "" = sin grupo.
 	GrupoPrecioID int64
 	GrupoNombre   string

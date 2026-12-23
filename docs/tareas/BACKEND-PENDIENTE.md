@@ -396,3 +396,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Errores: 404 `sin_foto_sugerida` (sin código consultable o ninguna fuente trae foto); 502 `foto_sugerida_no_disponible` (sin conexión); 404 `no_existe`.
 - «Usar esta foto»: `POST /api/productos/{id}/foto/sugerida` con `{"codigo"}`, como hasta ahora.
 - La pantalla llama a buscar solo cuando el Dueño toca el botón (sale a internet).
+
+## «Aumentar precios»: redondeo, costo y bajas (T-NUE-29, RF-13, RF-40)
+
+**Backend hecho; falta conectar la pantalla.** Propuesta 0091.
+
+- `POST /api/catalogo/aumento/previsualizar` y `POST /api/catalogo/aumento`: suman `multiplo_centavos` (opcional; ausente = el configurado; 0 = sin redondear) y `aumentar_costo` (bool). `valor_pb` y `valor_centavos` admiten negativos (bajar). El mismo cuerpo va en los dos pasos (la huella los incluye).
+- Cada fila suma `costo_antes_centavos`, `costo_despues_centavos` y `pack_unidades` («el pack ×6 mantiene su precio»; null sin pack con precio). `multiplo_centavos` de la respuesta es el usado.
+- «Etiquetas que van a la cola» = productos de `filas` cuyo precio cambia; una fila puede cambiar solo el costo. «Un grupo cuenta como una fila»: agrupar por `grupo_precio_nombre`.
+- Errores: 400 `datos_invalidos` («Con esa baja … quedaría sin precio.», porcentaje fuera de -99,99 %…10.000 % o 0, importe 0); 409 `vista_previa_vencida` («2 precios cambiaron mientras mirabas»: la respuesta no dice cuántos).
+- Solo el Dueño.
