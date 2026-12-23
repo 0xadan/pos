@@ -91,7 +91,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087, propuesta 0074).
 - `GET /api/usuarios/{id}/permisos` → `200 {"descuentos": bool, "abrir_cajon": bool, "devoluciones": bool}`. Errores: `404 no_existe`, `409 es_dueno`.
 - `PUT /api/usuarios/{id}/permisos` con los tres campos (obligatorios) y `"pin"?` → `204`; PIN del Dueño, auditado. Errores: `400`, `403 pin_incorrecto`, `404`, `409 pin_requerido` / `es_dueno`, `429`.
-- Con el permiso, `POST /api/caja/ticket/ajustes` (DESCUENTO), `POST /api/caja/cajon/abrir`, `POST /api/ventas/{id}/devoluciones` y `POST /api/caja/senas-envases/devolucion` funcionan sin `pin`. La devolución que deja la venta anulada responde `409 pin_requerido` igual: la pantalla tiene que pedir el PIN cuando reciba ese código, tenga o no el permiso.
+- Con el permiso, `POST /api/caja/ticket/ajustes` (DESCUENTO), `POST /api/caja/cajon/abrir`, y `POST /api/ventas/{id}/devoluciones` funcionan sin `pin`. La devolución responde `409 pin_requerido` igual si deja la venta anulada o si lo devuelto, sumando lo anterior, pasa la mitad del total; `POST /api/caja/senas-envases/devolucion` pide PIN siempre: la pantalla tiene que pedir el PIN cuando reciba ese código, tenga o no el permiso.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`permisosCajero`, `fijarPermisosCajero`), `frontend/src/components/configuracion/Usuarios.svelte`.
 
 ## Usuarios: desbloquear a un cajero

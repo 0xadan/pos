@@ -88,9 +88,23 @@ func leerMarca(cfg config.Config) (*marcaRestauracion, error) {
 	}
 	var m marcaRestauracion
 	if err := json.Unmarshal(datos, &m); err != nil {
-		return nil, fmt.Errorf("leer %s: %w", archivoRestauracionPendiente, err)
+		return nil, apartarMarcaIlegible(cfg, err)
 	}
 	return &m, nil
+}
+
+// apartarMarcaIlegible saca del medio una marca que no se entiende, si no quedó nada a mitad de camino. Con algún
+// «.rollback» no se sabe en qué quedó la instalación: es un error y no se arranca.
+func apartarMarcaIlegible(cfg config.Config, causa error) error {
+	for _, destino := range destinosRestauracion(cfg) {
+		if _, err := os.Lstat(destino + ".rollback"); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s no se entiende y quedó una restauración a medias (%s.rollback): %w",
+				archivoRestauracionPendiente, destino, causa)
+		}
+	}
+	ruta := filepath.Join(cfg.DirDatos, archivoRestauracionPendiente)
+	slog.Warn("marca de restauración ilegible: se aparta", "error", causa)
+	return os.Rename(ruta, ruta+".ilegible-"+time.Now().Format("20060102-150405"))
 }
 
 // rutaStaging devuelve la carpeta de la marca, siempre dentro de la de datos; "" si el nombre no es de una.
@@ -133,15 +147,51 @@ func volverDeRestauracionCortada(cfg config.Config, m marcaRestauracion) error {
 
 // borrarMarca saca la marca y la copia descifrada.
 func borrarMarca(cfg config.Config, m marcaRestauracion) error {
-	if s := m.rutaStaging(cfg); s != "" {
-		if err := os.RemoveAll(s); err != nil {
-			return err
-		}
-	}
 	if err := os.Remove(filepath.Join(cfg.DirDatos, archivoRestauracionPendiente)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return sincronizarDir(cfg.DirDatos)
+	if err := sincronizarDir(cfg.DirDatos); err != nil {
+		return err
+	}
+	if s := m.rutaStaging(cfg); s != "" {
+		return os.RemoveAll(s)
+	}
+	return nil
+}
+
+// deshacerRestauracionCortada deja todo como estaba si una instalación quedó a mitad de camino.
+func deshacerRestauracionCortada(cfg config.Config) error {
+	m, err := leerMarca(cfg)
+	if err != nil || m == nil || m.Estado != restauracionAplicando {
+		return err
+	}
+	if err := volverDeRestauracionCortada(cfg, *m); err != nil {
+		return fmt.Errorf("volver de una restauración cortada: %w", err)
+	}
+	return borrarMarca(cfg, *m)
+}
+
+// revisarDespuesDeRestaurar corre en el arranque, después de la marca: borra las copias descifradas que hayan quedado y
+// frena si la base quedó apartada sin reponer, porque arrancar crearía una vacía.
+func revisarDespuesDeRestaurar(cfg config.Config, logger *slog.Logger) error {
+	quedaron, err := filepath.Glob(filepath.Join(cfg.DirDatos, prefijoStaging+"*"))
+	if err != nil {
+		return err
+	}
+	for _, ruta := range quedaron {
+		if err := os.RemoveAll(ruta); err != nil {
+			logger.Error("no se pudo borrar una copia descifrada", "error", err)
+		}
+	}
+	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
+	if _, err := os.Lstat(rutaDB); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, err := os.Lstat(rutaDB + ".rollback"); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return &errInicio{"La base quedó apartada por una restauración que no terminó (pos.db.rollback). Volvé a ponerla antes de arrancar.",
+		errors.New("falta pos.db y existe pos.db.rollback")}
 }
 
 // descartarRestauracionPendiente anula lo que haya pedido la pantalla (y deshace lo que se hubiera cortado). La usan
@@ -191,19 +241,27 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 	if err != nil || m == nil {
 		return err
 	}
-	anotar := func(estado, motivo string, avisos []string) {
+	anotar := func(estado, motivo string, avisos []string) error {
 		r := resultadoRestauracion{Estado: estado, Motivo: motivo, En: ahora.UTC(), Avisos: avisos}
 		if r.Avisos == nil {
 			r.Avisos = []string{}
 		}
-		if err := escribirJSON(filepath.Join(cfg.DirDatos, archivoRestauracionResultado), r); err != nil {
-			logger.Error("no se pudo anotar el resultado de la restauración", "error", err)
-		}
+		return escribirJSON(filepath.Join(cfg.DirDatos, archivoRestauracionResultado), r)
 	}
+	// descartar deja la base que está. Primero borra (libera lugar) y después anota. Solo es un error si queda en disco
+	// una marca que dice «aplicando»: con el servidor andando, el arranque siguiente no puede «volver» desde ella.
 	descartar := func(motivo string) error {
 		logger.Warn("no se restauró la copia pedida desde la pantalla", "motivo", motivo)
-		anotar(resultadoFallida, motivo, nil)
-		return borrarMarca(cfg, *m)
+		if err := borrarMarca(cfg, *m); err != nil {
+			if quedo, errM := leerMarca(cfg); errM != nil || (quedo != nil && quedo.Estado == restauracionAplicando) {
+				return errors.Join(err, errM)
+			}
+			logger.Error("no se pudo borrar lo del pedido descartado", "error", err)
+		}
+		if err := anotar(resultadoFallida, motivo, nil); err != nil {
+			logger.Error("no se pudo anotar el resultado de la restauración", "error", err)
+		}
+		return nil
 	}
 	if m.Estado == restauracionAplicando {
 		if err := volverDeRestauracionCortada(cfg, *m); err != nil {
@@ -228,6 +286,7 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 		return descartar(motivo)
 	}
 
+	const noPreparada = "No se pudo preparar la recuperación. Quedó todo como estaba."
 	// Un «.rollback» de antes es de otra restauración cortada: puede ser la única copia buena, se aparta sin borrar. Así,
 	// desde que la marca dice «aplicando», todo «.rollback» es de esta.
 	var avisos []string
@@ -241,7 +300,8 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 		if err := os.Rename(destino+".rollback", apartado); err == nil {
 			avisos = append(avisos, "Lo de una restauración anterior que se había cortado quedó en "+apartado+".")
 		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
+			logger.Error("no se pudo apartar lo de una restauración anterior", "error", err)
+			return descartar(noPreparada)
 		}
 		if _, err := os.Lstat(destino); err == nil {
 			m.Existian = append(m.Existian, destino)
@@ -250,30 +310,46 @@ func aplicarRestauracionPendiente(ctx context.Context, cfg config.Config, modoAR
 	m.Estado = restauracionAplicando
 	ruta := filepath.Join(cfg.DirDatos, archivoRestauracionPendiente)
 	if err := escribirJSON(ruta, m); err != nil {
-		return fmt.Errorf("anotar la restauración: %w", err)
+		logger.Error("no se pudo anotar el comienzo de la restauración", "error", err)
+		return descartar(noPreparada)
 	}
 
-	res, err := instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
+	_, err = instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
 		staging: staging, accion: AccionRestaurarBackup, autorizadoPor: &m.AutorizadoPor,
 		detalle: map[string]any{"modo": "pantalla", "backup_id": m.BackupID},
-		// Sin marca antes de borrar lo anterior: un corte después no puede «volver» a algo que ya no está.
-		antesDeConfirmar: func() error { return os.Remove(ruta) },
+		// El resultado, con el aviso de la facturación pausada, queda en disco antes de sacar la marca, y la marca antes
+		// de borrar lo anterior: un corte no pierde el aviso ni «vuelve» a algo que ya no está.
+		antesDeConfirmar: func(res restaurado) error {
+			if res.fraseCargada {
+				avisos = append(avisos, txtFraseRestaurada)
+			}
+			var b strings.Builder
+			res.freno.avisar(&b)
+			if s := strings.TrimSpace(b.String()); s != "" {
+				avisos = append(avisos, strings.Split(s, "\n")...)
+			}
+			if err := anotar(resultadoRestaurada, "", avisos); err != nil {
+				return fmt.Errorf("anotar el resultado: %w", err)
+			}
+			if err := os.Remove(ruta); err != nil {
+				return err
+			}
+			return sincronizarDir(cfg.DirDatos)
+		},
 	})
 	if err != nil {
 		logger.Error("falló la restauración pedida desde la pantalla", "error", err)
+		// Se repite la vuelta atrás por si algo no se pudo reponer; si sigue sin poder, no se arranca.
+		if errV := volverDeRestauracionCortada(cfg, *m); errV != nil {
+			return fmt.Errorf("volver de una restauración fallida: %w", errors.Join(err, errV))
+		}
 		return descartar("No se pudo instalar la copia. Quedó todo como estaba.")
 	}
-	if res.fraseCargada {
-		avisos = append(avisos, txtFraseRestaurada)
-	}
-	var b strings.Builder
-	res.freno.avisar(&b)
-	if s := strings.TrimSpace(b.String()); s != "" {
-		avisos = append(avisos, strings.Split(s, "\n")...)
-	}
-	anotar(resultadoRestaurada, "", avisos)
 	logger.Info("copia restaurada desde la pantalla", "backup_id", m.BackupID)
-	return borrarMarca(cfg, *m)
+	if err := borrarMarca(cfg, *m); err != nil {
+		logger.Error("no se pudo borrar la copia descifrada", "error", err)
+	}
+	return nil
 }
 
 // revisarAntesDeInstalar vuelve a mirar, con la base actual, que se pueda reemplazar y que no se pierda más de lo que

@@ -35,9 +35,12 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		fmt.Fprintln(stderr, "Configuración inválida:", err)
 		return err
 	}
-	// Una recuperación de copia pedida y sin aplicar no puede quedar esperando detrás de una actualización.
-	if err := descartarRestauracionPendiente(cfg); err != nil {
+	// Con una recuperación cortada a mitad de camino no se toca nada: la resuelve el arranque del servicio.
+	if m, err := leerMarca(cfg); err != nil {
 		return err
+	} else if m != nil && m.Estado == restauracionAplicando {
+		fmt.Fprintln(stderr, "Quedó una recuperación de copia a mitad de camino. Arrancá el servicio y probá de nuevo.")
+		return errors.New("hay una restauración cortada sin resolver")
 	}
 	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
 	if err != nil {
@@ -140,6 +143,11 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 	if orden != "RESPALDAR" {
 		return fmt.Errorf("orden inesperada %q; se esperaba RESPALDAR", orden)
 	}
+	// Validado y con el servicio detenido: una recuperación pedida y sin aplicar no puede quedar detrás de la
+	// actualización.
+	if err := descartarRestauracionPendiente(cfg); err != nil {
+		return err
+	}
 
 	if _, err := ini.auditoria.RegistrarSolo(ctx, auditoria.Entrada{
 		UsuarioID:     ini.dueno.ID,
@@ -199,7 +207,11 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		if err != nil {
 			return err
 		}
-		defer inst.deshacer() // si la base restaurada no abre, vuelve lo que había
+		defer func() { // si la base restaurada no abre, vuelve lo que había
+			if err := inst.deshacer(); err != nil {
+				fmt.Fprintln(stderr, "No se pudo reponer lo anterior:", err)
+			}
+		}()
 
 		iniNueva, err := inicializar(ctx, cfg, logger)
 		if err != nil {

@@ -87,6 +87,28 @@ func leerEstado(ctx context.Context, q db.Ejecutor, id int64) (estadoIntentos, e
 	return e, nil
 }
 
+// sujetoAjeno es a quien le cuenta el fallo cuando el PIN probado es de otro; 0 cuando es el propio.
+func (p pedido) sujetoAjeno() int64 {
+	if p.sujetoID == p.duenoID {
+		return 0
+	}
+	return p.sujetoID
+}
+
+// hayFallosContraOtro dice si entre los últimos n fallos del usuario (los que cuenta intentos_fallidos) hay alguno
+// contra el PIN de otro. Sale de la auditoría, que se escribe en la misma transacción que el contador.
+func hayFallosContraOtro(ctx context.Context, q db.Ejecutor, id, n int64) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT entidad_id FROM log_auditoria
+		WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ?
+			AND COALESCE(json_extract(detalle_json, '$.sujeto_id'), entidad_id) = ?
+		ORDER BY id DESC LIMIT ?) WHERE entidad_id <> ?)`, AccionPINRechazado, motivoIncorrecto, id, n, id).Scan(&hay)
+	if err != nil {
+		return false, fmt.Errorf("leer los fallos de PIN: %w", err)
+	}
+	return hay, nil
+}
+
 // verificarPIN es la verificación genérica: bloqueo, Argon2 fuera de la
 // transacción y cuenta de intentos dentro de ella (una sola conexión de escritura).
 // También con el PIN correcto se relee el bloqueo después de Argon2: los fallos
@@ -128,6 +150,15 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 			return nil
 		}
 		if ok {
+			// Entrar con el PIN propio no borra los fallos contra el PIN de otro (el del Dueño): si no, un Cajero los
+			// prueba sin fin volviendo a entrar. Los borran el PIN del Dueño bien puesto, el desbloqueo, un PIN nuevo y
+			// el fin de un bloqueo.
+			if p.duenoID == p.sujetoID && st.hasta == nil {
+				ajenos, err := hayFallosContraOtro(ctx, tx, p.sujetoID, st.intentos)
+				if err != nil || ajenos {
+					return err
+				}
+			}
 			_, err := tx.ExecContext(ctx, "UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?", p.sujetoID)
 			if err != nil {
 				return fmt.Errorf("limpiar los intentos de PIN: %w", err)
@@ -153,7 +184,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID: p.actorID, DispositivoID: p.dispositivo, Accion: AccionPINRechazado,
 			Entidad: entidadAudito, EntidadID: &id,
-			Detalle: detalleRechazo{AccionSolicitada: p.accion, Motivo: motivoIncorrecto},
+			Detalle: detalleRechazo{AccionSolicitada: p.accion, Motivo: motivoIncorrecto, SujetoID: p.sujetoAjeno()},
 		}); err != nil {
 			return err
 		}

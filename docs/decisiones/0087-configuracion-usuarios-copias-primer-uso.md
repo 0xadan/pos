@@ -9,24 +9,29 @@
 Es el valor que se copia a cada cliente **nuevo** cuando no se manda otro. No cambia a los que ya existen; sin valor, como antes. Cambiarlo pide PIN y se audita.
 
 ## Permisos del cajero
-- Tres, por usuario, apagados por defecto: descuento manual, abrir el cajón (`G`) y devolución (incluye la de seña y envase sin ticket, y la NC que emite la devolución).
+- Tres, por usuario, apagados por defecto: descuento manual, abrir el cajón (`G`) y devolución de una venta (con la NC que emita). La devolución de seña o envase sin ticket queda fuera: PIN siempre.
 - Se leen en el backend en cada acción, y otra vez dentro de la transacción. La pantalla nunca los manda. Con permiso no se pide PIN; queda auditado con el cajero, sin `autorizado_por` y con `por_permiso`.
-- **Límite:** una devolución que deja la venta `Anulada` sigue pidiendo PIN (anular no lo abre ningún permiso).
+- **Límite de la devolución:** sin PIN solo mientras lo devuelto de esa venta, sumando lo anterior, no pase la mitad de su total (en centavos, verificado dentro de la transacción), y nunca si la deja `Anulada`.
 - Un PIN escrito se verifica igual, con o sin permiso.
 
 ## Desbloquear
 PIN del Dueño, auditado (`USUARIO_DESBLOQUEADO`). Ese PIN se verifica como siempre: con un cajero operando, los errores cuentan contra él. Si el bloqueado es quien opera, primero entra el Dueño.
 
+## Intentos de PIN
+Entrar con el PIN propio no borra los fallos contra el PIN del Dueño (si no, un cajero los prueba sin fin volviendo a entrar). Los borran el PIN del Dueño bien puesto, el desbloqueo, un PIN nuevo y el fin de un bloqueo. Se sabe por la auditoría (`PIN_RECHAZADO` suma `sujeto_id`), sin migración. Mientras haya alguno pendiente, los errores propios también siguen contando.
+
 ## Hacer copia ahora
-Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; con la caja abierta también. Si falla no queda anotada. En `backup`, `turno_id` es nulo y `origen` es `MANUAL`.
+Mismo paquete y misma cola que el Cierre Z, con la frase cargada; una a la vez; con la caja abierta también. Si falla no queda anotada. Una copia a mano que no llegó a Drive no tapa el aviso de la subida fallida de un Cierre Z; sí resuelve el de un backup que no se pudo crear. En `backup`, `turno_id` es nulo y `origen` es `MANUAL`.
 
 ## Recuperar una copia
 - Dos pasos: `preparar` (PIN aunque el Dueño esté verificado, y la frase) descifra en una carpeta temporal, revisa y dice qué se pierde; `confirmar` (PIN y `VOLVER`) deja `restauracion-pendiente.json` (0600) y apaga el servidor en orden. `pos.service` tiene `Restart=always`: vuelve solo y la instala antes de abrir la base y de leer la configuración.
 - La instalación es la misma función que usa `pos-server restaurar-backup` (pausa de la facturación del ADR 0083, rollback, auditoría).
 - Se revisa al preparar: archivo igual al anotado, frase, versión del programa, entorno de ARCA y configuración legible. Al preparar, confirmar y arrancar: sin turno abierto, sin cobro sin terminar y sin comprobante a medio mandar a ARCA; y al confirmar y arrancar, que no se pierda más de lo mostrado.
-- Ante cualquier falla queda la base que estaba. Un corte a mitad de la instalación se deshace en el arranque siguiente y no se reintenta.
+- Ante cualquier falla queda la base que estaba; si falla antes de tocar nada, se descarta y se arranca igual. Un corte a mitad de la instalación se deshace en el arranque siguiente y no se reintenta. Si no se puede reponer lo apartado, no se arranca (nunca se crea una base vacía).
+- El resultado, con el aviso de la facturación pausada, queda en disco antes de sacar la marca; si no se puede escribir, no se confirma.
+- Una marca ilegible sin ningún `.rollback` se aparta y se sigue. Al arrancar se borran todas las copias descifradas.
 - La frase no se guarda ni se registra. La copia descifrada vive como mucho 10 minutos sin confirmar; la marca vale 15.
-- `restaurar-backup` y `actualizar-guardia` anulan cualquier pedido pendiente.
+- `restaurar-backup` y `actualizar-guardia` anulan el pedido pendiente recién después de validar (la guardia, además, con el servicio detenido).
 - **Límites:** solo copias de la carpeta local anotadas en la base (después de restaurar, las más nuevas que la copia ya no figuran: para esas, el comando). El PIN, la frase, los equipos emparejados y la conexión con Drive vuelven a los de la copia. Con la base dañada el servidor no arranca: se sigue por el comando. Fuera de systemd (desarrollo) el servidor se apaga y hay que levantarlo.
 
 ## Primer uso y primer PIN

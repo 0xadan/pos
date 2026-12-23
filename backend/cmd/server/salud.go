@@ -86,7 +86,7 @@ func (f fuenteBackupsSalud) reautorizar(ctx context.Context) (bool, error) {
 }
 
 func (f fuenteBackupsSalud) Ultimo(ctx context.Context) (*contabilidaddominio.EstadoBackup, error) {
-	l, err := f.svc.Listar(ctx, 1)
+	l, err := f.svc.Listar(ctx, limiteBackupsSalud)
 	if err != nil || len(l) == 0 {
 		return nil, err
 	}
@@ -94,7 +94,28 @@ func (f fuenteBackupsSalud) Ultimo(ctx context.Context) (*contabilidaddominio.Es
 	if err != nil {
 		return nil, err
 	}
-	return estadoBackupDe(l[0], re), nil
+	return estadoBackupDe(backupParaAviso(l), re), nil
+}
+
+// backupParaAviso elige de qué copia avisar (la lista viene con la más nueva primero y no vacía): la última, salvo que
+// sea una hecha a mano que todavía no está en Drive y antes haya un Cierre Z cuya subida falló sin que después se
+// subiera nada. Un Z que no se pudo crear, en cambio, lo resuelve cualquier copia posterior.
+func backupParaAviso(l []backupsservicio.Backup) backupsservicio.Backup {
+	if l[0].Origen != backupsdominio.OrigenManual {
+		return l[0]
+	}
+	for _, b := range l {
+		if b.Subida == nil {
+			continue
+		}
+		switch {
+		case b.Subida.Estado == backupsdominio.SubidaSubida:
+			return l[0]
+		case b.Subida.Estado == backupsdominio.SubidaError && b.Origen != backupsdominio.OrigenManual:
+			return b
+		}
+	}
+	return l[0]
 }
 
 func (f fuenteBackupsSalud) DeTurno(ctx context.Context, turnoID int64) (*contabilidaddominio.EstadoBackup, error) {

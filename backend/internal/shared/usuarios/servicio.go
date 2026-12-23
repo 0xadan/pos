@@ -307,6 +307,7 @@ type Autorizacion struct{ AutorizadoPor int64 }
 type detalleRechazo struct {
 	AccionSolicitada string `json:"accion_solicitada"`
 	Motivo           string `json:"motivo"`
+	SujetoID         int64  `json:"sujeto_id,omitempty"` // el Cajero que probó el PIN del Dueño
 }
 
 // RequierePIN verifica el PIN del Dueño para una acción sensible.

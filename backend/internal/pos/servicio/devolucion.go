@@ -119,6 +119,12 @@ func sumarYaDevuelto(devs []Devolucion) dinero.Centavos {
 	return suma
 }
 
+// excedePermiso dice si una devolución pasa lo que abre el permiso de un cajero: no puede anular la venta ni dejar
+// devuelto, sumando lo anterior, más de la mitad de su total (en centavos).
+func excedePermiso(v *dominio.Venta, nuevo dominio.EstadoVenta, devuelto dinero.Centavos) bool {
+	return nuevo == dominio.VentaAnulada || devuelto > v.TotalFinalCentavos-devuelto
+}
+
 // devolucionRepetida busca la devolución que ya se registró con esa clave: nil si no hay y ErrClaveDevolucionRepetida si
 // la hay con otros datos (ADR 0084). Dentro de la transacción de escritura, dos envíos a la vez quedan en fila.
 func (s *Servicio) devolucionRepetida(ctx context.Context, q db.Ejecutor, clave *string, repite func(DevolucionGuardada) bool) (*Devolucion, error) {
@@ -195,7 +201,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		preEstado     dominio.EstadoVenta
 		preYaDevuelto dinero.Centavos
 		operadorID    int64
-		anula         bool // deja la venta anulada: eso no lo abre ningún permiso
+		exigePIN      bool // lo que el permiso no abre: anular la venta o pasar la mitad de su total
 	)
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		v, err := s.repo.LeerVentaPorID(ctx, q, p.VentaID)
@@ -207,7 +213,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		operadorID = operador.ID(ctx, v.UsuarioID)
 		if previa, err := s.devolucionRepetida(ctx, q, p.ClaveSolicitud, p.repite); err != nil || previa != nil {
-			anula = v.Estado == dominio.VentaAnulada
+			exigePIN = v.Estado == dominio.VentaAnulada
 			return err // repetida: se autoriza igual y la devuelve la transacción
 		}
 		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, q, p.VentaID)
@@ -245,7 +251,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		preEstado = v.Estado
 		preYaDevuelto = yaDevuelto
-		anula = resPre.NuevoEstado == dominio.VentaAnulada
+		exigePIN = excedePermiso(v, resPre.NuevoEstado, yaDevuelto+resPre.MontoCentavos)
 		return nil
 	})
 	if err != nil {
@@ -254,10 +260,10 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 
 	faltaPIN := dominio.PINRequerido("Ingresá el PIN del Dueño para registrar la devolución.")
 	var aut autorizacionRN21
-	if anula {
+	if exigePIN {
 		var id int64
 		id, err = s.autorizarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN,
-			dominio.PINRequerido("Con esto se devuelve toda la venta y queda anulada: ingresá el PIN del Dueño."))
+			dominio.PINRequerido("Con esto se devuelve más de la mitad de la venta: ingresá el PIN del Dueño."))
 		aut = autorizacionRN21{dueno: &id}
 	} else {
 		aut, err = s.autorizarConPermiso(ctx, PermisoDevoluciones, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN, faltaPIN)
@@ -304,6 +310,9 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		res, err := dominio.ValidarDevolucion(v, yaDevuelto, dispMedios, reqDom)
 		if err != nil {
 			return err
+		}
+		if aut.porPermiso && excedePermiso(v, res.NuevoEstado, yaDevuelto+res.MontoCentavos) {
+			return faltaPIN
 		}
 
 		// Orden obligatorio por trigger item_venta_solo_curso (0006):
@@ -491,11 +500,11 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 	operadorID = operador.ID(ctx, operadorID)
 
 	faltaPIN := dominio.PINRequerido("Ingresá el PIN del Dueño para devolver la seña o el envase.")
-	aut, err := s.autorizarConPermiso(ctx, PermisoDevoluciones, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN, faltaPIN)
+	duenoID, err := s.autorizarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN, faltaPIN)
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}
-	autorizadoPor := aut.dueno
+	autorizadoPor := &duenoID
 
 	tramos := []dominio.TramoDevolucion{{Medio: dominio.MedioEfectivo, MontoCentavos: p.MontoCentavos}}
 	var salida ResultadoDevolucion
@@ -507,9 +516,6 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 			return nil
 		}
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
-			return err
-		}
-		if err := s.revalidarPermiso(ctx, tx, aut, PermisoDevoluciones, faltaPIN); err != nil {
 			return err
 		}
 		ahora := s.ahora()
@@ -565,7 +571,6 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 				Total:         true,
 				MontoCentavos: p.MontoCentavos,
 				Motivo:        motivo,
-				PorPermiso:    aut.porPermiso,
 				Tramos:        tramos,
 			},
 		}); err != nil {

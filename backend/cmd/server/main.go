@@ -223,6 +223,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		registrarNoArranca(logger, err)
 		return err
 	}
+	if err := revisarDespuesDeRestaurar(cfg, logger); err != nil {
+		registrarNoArranca(logger, err)
+		return err
+	}
 
 	features, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json"))
 	if err != nil {
