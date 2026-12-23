@@ -67,12 +67,9 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - **Reglas del maestro:** RF-93 (grupos de precio). El IVA del costo toca el modelo de costos de la ficha (T-DIS-23): confirmar con el Dueño dónde se guarda antes de programarlo.
 
 ## Oferta sugerida: subtítulo «Oferta porque lleva…»
-- **Artboard:** CajaConTicket / CajaOfertaAgregada (tarjeta de oferta sugerida dentro del ticket).
-- **Qué hace:** debajo del título («Papas Lays 145 g con $500 menos») dice por qué sale la oferta: «Oferta porque lleva 2 Coca-Cola 2,25 L».
-- **Hoy:** el backend manda una sola frase armada («Con 2 Coca-Cola 2,25 L, Papas Lays 145 g con $500 menos.») y la tarjeta la muestra entera.
-- **Endpoint propuesto:** el aviso de venta cruzada (que ya trae `titulo` y `texto`) suma `motivo` («Oferta porque lleva 2 Coca-Cola 2,25 L»), opcional.
-- **Frontend que la usa:** `frontend/src/components/caja/TarjetaCruzada.svelte` (muestra `motivo` como segundo renglón cuando llegue) y `frontend/src/lib/cruzadaCaja.ts` (`motivo`, marcado `PENDIENTE-BACKEND`).
-- **Reglas del maestro:** RF-84 (venta cruzada); no cambia reglas.
+**Backend hecho; falta conectar la pantalla** (ADR 0089).
+- `GET /api/caja/ofertas/aviso` (Dueño y Cajero): `aviso` suma `motivo` (opcional), p. ej. «Oferta porque lleva 2 Coca-Cola 2,25 L y 200 g de Queso».
+- **Frontend:** `TarjetaCruzada.svelte` y `cruzadaCaja.ts` ya lo leen; sacar la marca `PENDIENTE-BACKEND`.
 
 ## Fiado: «Límite de deuda por cliente»
 - **Artboard:** ConfFiado (Configuración › Fiado, tanda 00f4).
@@ -105,36 +102,30 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - **Reglas del maestro:** RN-07 y RF-74 (restaurar); restaurar desde la pantalla es una decisión del Dueño (reemplaza los datos vigentes).
 
 ## Difundir ofertas › WhatsApp: una pieza con varias ofertas
-- **Artboard:** ProdPublicar (pestaña «WhatsApp», con más de una oferta tildada en «Qué ofertas»).
-- **Qué hace:** arma una sola imagen y un solo texto que reúnen varias ofertas a la vez, para mandarlos juntos por WhatsApp. Hoy cada pieza lleva una oferta.
-- **Endpoint propuesto:** `POST /api/ofertas/publicacion` con `{ "oferta_ids": [12, 15, 19], "formato": "ESTADO" | "CUADRADO" }` → `{ "titulo": "…", "texto": "…", "ofertas": [ …como /api/ofertas/{id}/publicacion… ] }`.
-- **Mientras tanto:** con varias tildadas se usa la primera y la pantalla avisa en ámbar «Todavía no está disponible.».
-- **Frontend que la usa:** `frontend/src/lib/difundirApi.ts` (`piezaConVarias`), `frontend/src/components/ofertas/PanelWhatsApp.svelte`.
-- **Reglas del maestro:** RF-57 y RF-73 (publicar una oferta); no cambia reglas, amplía de una a varias.
+**Backend hecho; falta conectar la pantalla** (ADR 0089).
+- `POST /api/ofertas/publicacion` (solo Dueño): `{ "oferta_ids": [12, 15], "producto_ids": [3] }` (`producto_ids` opcional). No recibe `formato`: lo dibuja la pantalla.
+- `200`: `{ "titulo": "2 ofertas", "texto": "…", "ofertas": [ …cada una como GET /api/ofertas/{id}/publicacion… ], "fotos": [{ "producto_id": 3, "nombre": "…", "foto_url": "…" | null }] }`. Con una sola oferta, `titulo` es el suyo. No guarda nada; para marcarlas publicadas, `POST /api/ofertas/{id}/publicada` por cada una.
+- Errores: 400 `datos_invalidos` (0 o más de 6 ofertas, repetidas, más de 6 fotos, producto de baja); 404 `no_existe`; 409 `oferta_no_publicable` (no vigente o con un producto de baja).
+- **Frontend:** `difundirApi.ts` `piezaConVarias` devuelve hoy `{ publicacionId }`: cambiarlo por esta respuesta.
 
 ## Difundir ofertas › WhatsApp: «Proponer con IA»
-- **Artboard:** ProdPublicar (botón «Proponer con IA» bajo el texto del mensaje).
-- **Qué hace:** la IA sugiere el texto del mensaje de WhatsApp con las ofertas elegidas, en tono de almacén de barrio.
-- **Endpoint propuesto:** `POST /api/ofertas/publicacion/texto-ia` con `{ "oferta_ids": [12, 15] }` → `{ "texto": "…" }`. Cuenta en el cupo diario del asistente.
-- **Mientras tanto:** el botón avisa en ámbar «Todavía no está disponible.» y el texto sigue siendo el de siempre.
-- **Frontend que la usa:** `frontend/src/lib/difundirApi.ts` (`proponerConIA`), `frontend/src/components/ofertas/PanelWhatsApp.svelte`.
-- **Reglas del maestro:** RN-24 y ADR 0058/0059 (límite diario y lista de datos que salen a Gemini). Es un uso nuevo de la IA: hacer propuesta y esperar al Dueño antes de programarlo.
+**Backend hecho; falta conectar la pantalla** (ADR 0089, propuesta 0076).
+- `POST /api/ofertas/publicacion/texto-ia` (solo Dueño con su PIN): `{ "oferta_ids": [12, 15] }` → `200 { "texto": "…", "cupo": { "usados": 3, "total": 30 } }`. No guarda ni publica nada.
+- Errores: 400 `datos_invalidos`; 403 `dueno_sin_verificar`; 404 `no_existe`; 409 `asistente_desactivado`, `ia_desactivada`, `ia_sin_clave`, `ia_clave_rechazada`, `asistente_ocupado`, `oferta_no_publicable`; 429 `cupo_agotado`; 502 `ia_numero_inventado`, `ia_sin_conexion`, `ia_respuesta_invalida`. Todo pedido que llega a la IA cuenta en el cupo, salga como salga.
+- **Frontend:** `PropuestaIA` trae hoy `plantilla` y `fotosProductoIds`: el backend solo propone `texto`.
 
 ## Difundir ofertas › WhatsApp: «+ Otra foto del catálogo»
-- **Artboard:** ProdPublicar («Fotos de tus productos»).
-- **Qué hace:** suma a la pieza la foto de otro producto del catálogo, además de las de los productos de la oferta.
-- **Endpoint propuesto:** no hace falta uno nuevo: se usa `GET /api/productos/{id}/foto`; falta decidir dónde se guarda la elección (con la pieza guardada, ver «Guardar este»).
-- **Mientras tanto:** el botón avisa en ámbar «Todavía no está disponible.».
-- **Frontend que la usa:** `frontend/src/lib/difundirApi.ts` (`sumarFotoDelCatalogo`), `frontend/src/components/ofertas/PanelWhatsApp.svelte`.
-- **Reglas del maestro:** ninguna.
+**Backend hecho; falta conectar la pantalla** (ADR 0089).
+- `GET /api/ofertas/{id}/publicacion?producto_ids=3,8` (solo Dueño): la respuesta de siempre más `"fotos": [{ "producto_id", "nombre", "foto_url" | null }]`. Con varias ofertas, `producto_ids` va en el cuerpo de `POST /api/ofertas/publicacion`.
+- Errores: 400 `datos_invalidos` (más de 6, repetidos, inexistente o de baja).
+- La elección se guarda solo dentro de un diseño («+ Guardar este»).
 
 ## Difundir ofertas › WhatsApp: «+ Guardar este» (diseño de la pieza)
-- **Artboard:** ProdPublicar (junto a los diseños de la pieza).
-- **Qué hace:** guarda el diseño armado (formato, fotos y texto) para volver a usarlo la próxima vez.
-- **Endpoint propuesto:** `POST /api/ofertas/publicacion/disenos` con `{ "nombre": "…", "formato": "…", "texto": "…", "producto_ids": [1, 2] }` → `201` con el diseño; `GET /api/ofertas/publicacion/disenos` → lista.
-- **Mientras tanto:** el botón avisa en ámbar «Todavía no está disponible.».
-- **Frontend que la usa:** `frontend/src/lib/difundirApi.ts` (`guardarDiseno`), `frontend/src/components/ofertas/PanelWhatsApp.svelte`.
-- **Reglas del maestro:** ninguna; es una tabla nueva de configuración (migración nueva).
+**Backend hecho; falta conectar la pantalla** (ADR 0089). Todas solo del Dueño, sin PIN.
+- `GET /api/ofertas/publicacion/disenos` → `{ "disenos": [D] }`, por nombre. `D` = `{ "id", "nombre", "plantilla", "colores", "formato", "texto", "producto_ids": [], "created_at" }`.
+- `POST /api/ofertas/publicacion/disenos` `{ "nombre", "plantilla", "colores"?, "formato"?, "texto"?, "producto_ids"? }` → `201 D`. Topes: nombre y plantilla 40 letras, colores 60, formato 20, texto 1000, 6 productos activos, 30 diseños. Errores: 400 `datos_invalidos`; 409 `nombre_repetido`, `disenos_llenos`.
+- `POST /api/ofertas/publicacion/disenos/{id}/baja` → `204` (repetible); 404 `no_existe`.
+- **Frontend:** `guardarDiseno` hoy manda `{ nombre, plantilla, colores }`, que alcanza; `nombre` y `plantilla` no pueden ir vacíos.
 
 ## Etiquetas: cartel de fábrica «Fiestas»
 - **Artboard:** ProdModelos (grupo «De cartel»).
@@ -196,11 +187,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Reglas del maestro:** RN-21; ver la sección «Usuarios: permisos del cajero».
 
 ## Asistente: «Armar oferta con estos»
-- **Artboard:** ConfAsistRespuesta (botones bajo la respuesta, junto a «Ver en Informes» e «Imprimir sus etiquetas»).
-- **Qué hace:** arma un borrador de oferta con los productos de los que habla la respuesta.
-- **Endpoint propuesto:** `POST /api/asistente/borradores/oferta` con `{ "producto_ids": [12, 15] }` → el borrador de oferta de siempre (como el que arma el asistente al pedírselo). «Ver en Informes» e «Imprimir sus etiquetas» solo navegan (`#/informes/ventas`, `#/etiquetas`) y no necesitan backend; falta que la respuesta traiga los `producto_ids` para filtrar esas pantallas.
-- **Frontend que la usa:** `configuracionPanelesApi.ts` (`armarOfertaConEstos`), `components/asistente/Conversacion.svelte`.
-- **Reglas del maestro:** RN-24 y ADR 0073 (borradores del asistente); no cambia reglas.
+**Backend hecho; falta conectar la pantalla** (ADR 0089).
+- `POST /api/asistente/borradores/oferta` (solo Dueño): `{ "producto_ids": [12, 15] }` → `201 { "oferta": {…como POST /api/ofertas…} }`, en `BORRADOR`, origen `ASISTENTE`. Nunca se activa sola.
+- Errores: 400 `datos_invalidos` (0 o más de 5, repetidos, de baja, pesable); 409 `sin_margen` (falta costo o margen, o no queda descuento), `oferta_solapada`.
+- `producto_ids` para filtrar pantallas: `POST /api/asistente/mensajes` trae `"producto_ids": [..]` en la raíz, y `GET /api/asistente/conversaciones/{id}` en cada mensaje (vacío en los del Dueño). Pueden venir más de 5: la pantalla tiene que dejar elegir antes de armar la oferta.
+- **Frontend:** `armarOfertaConEstos()` tiene que recibir los ids. «Ver en Informes» e «Imprimir sus etiquetas» solo navegan.
 
 ## Primer uso: saber que es la primera vez y guardar que se terminó
 - **Artboard:** PrimerUso (5 pasos), PrimerUsoCobros, PrimerUsoProductos.
