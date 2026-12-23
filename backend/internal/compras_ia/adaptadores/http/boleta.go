@@ -335,7 +335,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 func estadoCompra(codigo string) int {
 	switch codigo {
 	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada", "solicitud_repetida",
-		"pedido_no_enviado", "pedido_cerrado", "pedido_otro_proveedor":
+		"pedido_no_enviado", "pedido_cerrado", "pedido_otro_proveedor", "oferta_no_publicable":
 		return http.StatusConflict
 	case "no_existe":
 		return http.StatusNotFound

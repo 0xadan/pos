@@ -136,6 +136,7 @@ var Vedadas = map[string]bool{
 	"GET /api/asistente/estado":                              true,
 	"POST /api/asistente/mensajes":                           true,
 	"POST /api/asistente/cancelar":                           true,
+	"POST /api/ofertas/publicacion/texto-ia":                 true, // RF-57, ADR 0089: texto propuesto por la IA
 	"GET /api/asistente/conversaciones":                      true,
 	"GET /api/asistente/conversaciones/{id}":                 true,
 	"GET /api/grupos-precio":                                 true, // RF-93, T-DIS-23: grupos de precio, solo el Dueño (el Cajero ve el nombre en la ficha)

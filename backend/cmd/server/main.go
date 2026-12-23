@@ -609,7 +609,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
 			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{},
 			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA}, // T-PC6-09, RF-83
-		svcIA, logger)
+		svcOfertas, svcIA, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err

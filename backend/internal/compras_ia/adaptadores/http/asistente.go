@@ -30,6 +30,10 @@ const (
 	msjConsultaConDocumento = "No escribas números de documento ni teléfonos en la consulta."
 	msjSinConversacion      = "No encontré esa conversación."
 	msjSinConsultaEnCurso   = "No hay ninguna consulta en curso."
+	msjTextoInventado       = "La IA puso un precio o un número que no está en las ofertas. Probá de nuevo."
+	msjTextoSinConexion     = "No me pude conectar con la IA. Revisá internet y probá de nuevo."
+	msjTextoClave           = "La IA rechazó la clave. Revisala en Configuración."
+	msjTextoInvalido        = "La IA contestó algo que no sirve. Probá de nuevo."
 )
 
 type manejadorAsistente struct {
@@ -47,6 +51,7 @@ func RutasAsistente(svc *servicio.Asistente, logger *slog.Logger) func(*http.Ser
 		mux.HandleFunc("GET /api/asistente/estado", m.estado)
 		mux.HandleFunc("POST /api/asistente/mensajes", m.mensajes)
 		mux.HandleFunc("POST /api/asistente/cancelar", m.cancelar)
+		mux.HandleFunc("POST /api/ofertas/publicacion/texto-ia", m.textoOfertas)
 		mux.HandleFunc("GET /api/asistente/conversaciones", m.conversaciones)
 		mux.HandleFunc("GET /api/asistente/conversaciones/{id}", m.conversacion)
 	}
@@ -391,6 +396,14 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, dominio.ErrTextoNumeroInventado):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_numero_inventado", msjTextoInventado)
+	case errors.Is(err, dominio.ErrLLMNoDisponible):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_sin_conexion", msjTextoSinConexion)
+	case errors.Is(err, dominio.ErrLLMClaveRechazada):
+		servidor.ResponderError(w, http.StatusConflict, "ia_clave_rechazada", msjTextoClave)
+	case errors.Is(err, dominio.ErrLLMRespuestaInvalida):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_respuesta_invalida", msjTextoInvalido)
 	case errors.Is(err, dominio.ErrDuenoSinVerificar):
 		servidor.ResponderError(w, http.StatusForbidden, "dueno_sin_verificar", msjDuenoSinVerificar)
 	case errors.Is(err, dominio.ErrTextoConDocumento):
@@ -424,4 +437,24 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 		m.logger.Error("asistente: error interno", "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
 	}
+}
+
+// textoOfertas es «Proponer con IA» (ADR 0089): devuelve el texto; no guarda diseños ni publica.
+func (m *manejadorAsistente) textoOfertas(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		OfertaIDs []int64 `json:"oferta_ids"`
+	}
+	if err := servidor.LeerJSON(w, r, &p); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	t, err := m.svc.ProponerTextoOfertas(r.Context(), p.OfertaIDs)
+	if err != nil {
+		m.responderError(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		Texto string  `json:"texto"`
+		Cupo  cupoOut `json:"cupo"`
+	}{t.Texto, cupoOut{Usados: t.Usados, Total: t.Total}})
 }
