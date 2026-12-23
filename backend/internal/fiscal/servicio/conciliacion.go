@@ -108,6 +108,7 @@ func (c *Conciliador) cargar(ctx context.Context, mesTexto, cuit string) (cargad
 	if cuit != "" {
 		out.Resultado = filtrarPorCuit(out.Resultado, cuit)
 	}
+	out.Medios = dominio.SumarMedios(out.Medios)
 	return cargado{entrada: e, res: out}, nil
 }
 
@@ -122,6 +123,7 @@ func compararTexto(a, b string) int {
 }
 
 func filtrarPorCuit(r dominio.Resultado, cuit string) dominio.Resultado {
+	r.Medios = slices.DeleteFunc(slices.Clone(r.Medios), func(t dominio.TotalMedio) bool { return t.CUIT != cuit })
 	r.Totales = slices.DeleteFunc(slices.Clone(r.Totales), func(t dominio.TotalesCuit) bool { return t.CUIT != cuit })
 	r.Inconsistencias = slices.DeleteFunc(slices.Clone(r.Inconsistencias), func(i dominio.Inconsistencia) bool { return i.CUIT != cuit })
 	r.OtroMes = slices.DeleteFunc(slices.Clone(r.OtroMes), func(o dominio.FacturadoOtroMes) bool { return o.CUIT != cuit })

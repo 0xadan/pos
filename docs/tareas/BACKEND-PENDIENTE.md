@@ -329,3 +329,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Todo pago suma** `"compra_id"`, `"reabre_pago_id"` y `"reabierto_como_id"` (número o `null`). El reemplazado no sale en ninguna lista; por id sigue `PAGADO` con `reabierto_como_id`.
 - **Mensuales:** el del mes siguiente queda como está; al volver a marcar pagado no viene `siguiente`.
 - **Caja:** si el pago se hizo con `Y`, ese movimiento no se revierte. La pantalla conviene que lo aclare al confirmar.
+
+## N10 · Conciliación por medio de pago (T-NUE-09)
+- **Backend hecho; falta conectar la pantalla** (Informes › Conciliación, RF-89). Solo lectura, solo el Dueño.
+- **Contrato:** `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=…]` suma `"medios":[{"medio":"TRANSFERENCIA","cobros":412,"cobrado_centavos":289015000,"facturado_centavos":287765000}]`, con el filtro de CUIT aplicado (sin él, todos sumados). Mismos errores que hoy.
+- **Filas, en orden:** `TRANSFERENCIA`, `QR`, `TARJETA_POINT` («Tarjeta con Point»), `TARJETA_MANUAL` («Tarjeta a mano»), siempre las cuatro aunque estén en cero; `OTRO` («Otros ingresos») solo si hubo ingresos de Mercado Pago sin venta que no son transferencias.
+- **Qué cuenta:** `cobrado` suma lo mismo que `cobrado_digital_centavos` de los CUIT (pagos menos devoluciones, más cobros sin venta que no sean «No es venta»). `cobros` es la cantidad de cobros (una devolución no cuenta). `facturado` es la parte de `facturado_centavos` de los CUIT de ese medio: comprobantes con CAE y fecha del mes, menos las Notas de Crédito; no incluye las «C» de efectivo o fiado.
+- **Sin facturar:** la pantalla lo calcula (`cobrado − facturado`). Puede dar negativo: una factura con fecha de este mes de un cobro del mes anterior, o una devolución sin Nota de Crédito todavía.

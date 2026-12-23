@@ -50,6 +50,11 @@ func leerComprobantes(ctx context.Context, q db.Ejecutor, consulta string, args 
 	return out, filas.Err()
 }
 
+// esPoint dice si el pago o es una tarjeta cobrada con la terminal Point.
+func esPoint(o string) string {
+	return `EXISTS (SELECT 1 FROM intento_cobro i WHERE i.id = ` + o + `.intento_cobro_id AND i.medio = 'POINT')`
+}
+
 // DatosConciliacion lee, solo de la base local, lo que RF-89 cruza para el mes (hora de Argentina). No escribe nada.
 func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes dominio.Mes) (dominio.EntradaConciliacion, error) {
 	e := dominio.EntradaConciliacion{Mes: mes}
@@ -58,7 +63,9 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 
 	filas, err := q.QueryContext(ctx, `SELECT p.id, COALESCE(p.venta_id, 0), COALESCE(p.movimiento_cc_id, 0), COALESCE(p.devolucion_id, 0), p.medio,
 			COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''), p.created_at, p.monto_centavos,
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0)
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
+			`+esPoint("p")+` OR EXISTS (SELECT 1 FROM devolucion d JOIN pago o ON o.venta_id = d.venta_id AND o.medio = 'TARJETA'
+				AND o.cuenta_cobro_id IS p.cuenta_cobro_id WHERE d.id = p.devolucion_id AND p.medio = 'TARJETA' AND `+esPoint("o")+`)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY p.id`, desde, hasta)
 	if err != nil {
@@ -67,7 +74,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	for filas.Next() {
 		var p dominio.PagoConc
 		var m, f int64
-		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f); err != nil {
+		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f, &p.Point); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer pago: %w", err)
 		}
@@ -85,7 +92,8 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		return e, err
 	}
 
-	filas, err = q.QueryContext(ctx, `SELECT r.id, COALESCE(r.pago_id, 0), cc.cuit, cc.nombre, r.estado, r.fecha_pago, r.monto_centavos
+	filas, err = q.QueryContext(ctx, `SELECT r.id, COALESCE(r.pago_id, 0), cc.cuit, cc.nombre, r.estado, r.fecha_pago, r.monto_centavos,
+			CASE r.tipo WHEN 'OTRO_INGRESO' THEN 'OTRO' ELSE 'TRANSFERENCIA' END
 		FROM cobro_recibido r JOIN cuenta_cobro cc ON cc.id = r.cuenta_cobro_id
 		WHERE r.fecha_pago >= ?1 AND r.fecha_pago < ?2 ORDER BY r.id`, desde, hasta)
 	if err != nil {
@@ -94,7 +102,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	for filas.Next() {
 		var c dominio.CobroConc
 		var m int64
-		if err := filas.Scan(&c.ID, &c.PagoID, &c.CUIT, &c.Cuenta, &c.Estado, &c.Fecha, &m); err != nil {
+		if err := filas.Scan(&c.ID, &c.PagoID, &c.CUIT, &c.Cuenta, &c.Estado, &c.Fecha, &m, &c.Medio); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer cobro: %w", err)
 		}
@@ -113,6 +121,10 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	}
 	if e.ConCAE, err = leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
 		WHERE c.cae IS NOT NULL AND c.fecha_cbte >= ?1 AND c.fecha_cbte < ?2 ORDER BY c.cuit, c.fecha_cbte, c.id`, dDesde, dHasta); err != nil {
+		return e, err
+	}
+
+	if e.FacturadoMedios, err = leerFacturadoMedios(ctx, q, dDesde, dHasta); err != nil {
 		return e, err
 	}
 
@@ -168,6 +180,39 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		e.Consultas = append(e.Consultas, c)
 	}
 	return e, filas.Err()
+}
+
+// leerFacturadoMedios reparte por CUIT y medio lo facturado del mes (mismos comprobantes que los totales por
+// CUIT: con CAE y fecha_cbte en el mes). Una NC resta del medio de su factura. Las «C» de efectivo o fiado no van.
+func leerFacturadoMedios(ctx context.Context, q db.Ejecutor, desde, hasta string) ([]dominio.TotalMedio, error) {
+	filas, err := q.QueryContext(ctx, `SELECT cuit, medio, SUM(monto) FROM (
+			SELECT c.cuit,
+				CASE WHEN p.medio = 'TARJETA' THEN CASE WHEN `+esPoint("p")+` THEN 'TARJETA_POINT' ELSE 'TARJETA_MANUAL' END
+					WHEN p.medio IN `+digitales+` THEN p.medio
+					WHEN r.tipo = 'OTRO_INGRESO' THEN 'OTRO'
+					WHEN r.id IS NOT NULL THEN 'TRANSFERENCIA' END AS medio,
+				CASE WHEN c.tipo_cbte = 13 THEN -c.monto_centavos ELSE c.monto_centavos END AS monto
+			FROM comprobante_fiscal c
+			JOIN comprobante_fiscal f ON f.id = COALESCE(c.cbte_asociado_id, c.id)
+			LEFT JOIN cobro_recibido r ON r.id = f.cobro_recibido_id
+			LEFT JOIN pago p ON p.id = COALESCE(f.pago_id, r.pago_id)
+			WHERE c.cae IS NOT NULL AND c.fecha_cbte >= ?1 AND c.fecha_cbte < ?2)
+		WHERE medio IS NOT NULL GROUP BY cuit, medio`, desde, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: conciliación, facturado por medio: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.TotalMedio
+	for filas.Next() {
+		var t dominio.TotalMedio
+		var m int64
+		if err := filas.Scan(&t.CUIT, &t.Medio, &m); err != nil {
+			return nil, fmt.Errorf("fiscal: conciliación, leer facturado por medio: %w", err)
+		}
+		t.Facturado = dinero.Centavos(m)
+		out = append(out, t)
+	}
+	return out, filas.Err()
 }
 
 // facturaDelPago es la condición «el comprobante c es la Factura C con CAE del pago o»: la de la venta (c.pago_id) o la

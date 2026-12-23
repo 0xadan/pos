@@ -116,6 +116,13 @@ type consultaSalida struct {
 	Estado   string `json:"estado_consulta"`
 }
 
+type medioSalida struct {
+	Medio     string `json:"medio"`
+	Cobros    int    `json:"cobros"`
+	Cobrado   int64  `json:"cobrado_centavos"`
+	Facturado int64  `json:"facturado_centavos"`
+}
+
 type conciliacionSalida struct {
 	Mes              string                 `json:"mes"`
 	CUIT             string                 `json:"cuit"`
@@ -126,6 +133,7 @@ type conciliacionSalida struct {
 	NotasCredito     []ncSalida             `json:"notas_credito"`
 	Devoluciones     []devolucionSalida     `json:"devoluciones"`
 	Consultas        []consultaSalida       `json:"ultima_consulta_cuentas"`
+	Medios           []medioSalida          `json:"medios"`
 }
 
 func i64(c dinero.Centavos) int64 { return int64(c) }
@@ -133,7 +141,10 @@ func i64(c dinero.Centavos) int64 { return int64(c) }
 func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 	o := conciliacionSalida{Mes: string(c.Mes), CUIT: c.CUIT, Aclaracion: c.Aclaracion, Cuits: []totalesSalida{},
 		Inconsistencias: []inconsistenciaSalida{}, FacturadoOtroMes: []otroMesSalida{}, NotasCredito: []ncSalida{},
-		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}}
+		Devoluciones: []devolucionSalida{}, Consultas: []consultaSalida{}, Medios: []medioSalida{}}
+	for _, x := range c.Medios {
+		o.Medios = append(o.Medios, medioSalida{Medio: x.Medio, Cobros: x.Cobros, Cobrado: i64(x.Cobrado), Facturado: i64(x.Facturado)})
+	}
 	for _, x := range c.Cuits {
 		t := totalesSalida{CUIT: x.CUIT, RazonSocial: x.RazonSocial, Facturas: i64(x.Facturas), NotasCredito: i64(x.NotasCredito),
 			Facturado: i64(x.Facturado), FacturadoPorC: i64(x.FacturadoPorC), CobradoDigital: i64(x.CobradoDigital),

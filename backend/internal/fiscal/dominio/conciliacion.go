@@ -99,6 +99,8 @@ type PagoConc struct {
 	ID, VentaID, MovimientoCCID, DevolucionID int64
 	Medio, CUIT, Cuenta, Fecha                string // Fecha: instante UTC de created_at
 	Monto                                     dinero.Centavos
+	// Point: la tarjeta se cobró con la terminal Point (o la devolución devuelve un cobro así).
+	Point bool
 	// FacturableCC es lo imputado a cargos no facturados (RN-01); solo aplica a un pago de cuenta corriente.
 	FacturableCC dinero.Centavos
 }
@@ -125,6 +127,8 @@ type CobroConc struct {
 	ID, PagoID                  int64
 	CUIT, Cuenta, Estado, Fecha string
 	Monto                       dinero.Centavos
+	// Medio en el que se cuenta un cobro sin venta: TRANSFERENCIA u OTRO.
+	Medio string
 }
 
 // DevolucionConc es una devolución del mes con lo que hay que saber de sus medios y sus NC.
@@ -194,6 +198,55 @@ type EntradaConciliacion struct {
 	NCSinCAE []NCConc
 	// NumerosVenta: numero_ticket por id de venta, de las ventas que nombran las inconsistencias y las devoluciones.
 	NumerosVenta map[int64]int64
+	// FacturadoMedios: lo facturado (menos las NC) del mes por CUIT y medio, sin las «C» de efectivo o fiado.
+	FacturadoMedios []TotalMedio
+}
+
+// Medios de cobro de la conciliación (RF-89). OTRO: ingresos de Mercado Pago sin venta que no son transferencias.
+const (
+	MedioTransferencia = "TRANSFERENCIA"
+	MedioQR            = "QR"
+	MedioTarjetaPoint  = "TARJETA_POINT"
+	MedioTarjetaManual = "TARJETA_MANUAL"
+	MedioOtro          = "OTRO"
+)
+
+// TotalMedio son los números de un medio de cobro en el mes, de un CUIT o (sin CUIT) de varios.
+type TotalMedio struct {
+	CUIT, Medio        string
+	Cobros             int
+	Cobrado, Facturado dinero.Centavos
+}
+
+// SumarMedios junta los totales por medio en el orden de la pantalla. Los cuatro medios van siempre; OTRO, solo
+// si tiene algo.
+func SumarMedios(ts []TotalMedio) []TotalMedio {
+	orden := []string{MedioTransferencia, MedioQR, MedioTarjetaPoint, MedioTarjetaManual, MedioOtro}
+	out := make([]TotalMedio, len(orden))
+	for i, m := range orden {
+		out[i].Medio = m
+	}
+	for _, t := range ts {
+		if i := slices.Index(orden, t.Medio); i >= 0 {
+			out[i].Cobros += t.Cobros
+			out[i].Cobrado += t.Cobrado
+			out[i].Facturado += t.Facturado
+		}
+	}
+	if o := out[len(out)-1]; o == (TotalMedio{Medio: MedioOtro}) {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+func medioDePago(p PagoConc) string {
+	switch {
+	case p.Medio != "TARJETA":
+		return p.Medio
+	case p.Point:
+		return MedioTarjetaPoint
+	}
+	return MedioTarjetaManual
 }
 
 // NCConc es una Nota de Crédito con la devolución que la originó (0 si anula un cobro recibido, ADR 0048).
@@ -249,6 +302,8 @@ type Resultado struct {
 	NotasCredito    []ComprobanteConc
 	Devoluciones    []DevolucionConc
 	Consultas       []ConsultaCuenta
+	// Medios: totales por CUIT y medio; SumarMedios los junta.
+	Medios []TotalMedio
 }
 
 func dia(utc string) string {
@@ -381,7 +436,7 @@ func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
 // Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
 func Conciliar(e EntradaConciliacion) Resultado {
 	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
-		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas}
+		Devoluciones: slices.Clone(e.Devoluciones), Consultas: e.Consultas, Medios: slices.Clone(e.FacturadoMedios)}
 	tot := map[string]*TotalesCuit{}
 	de := func(cuit string) *TotalesCuit {
 		if tot[cuit] == nil {
@@ -418,6 +473,11 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		if cuit != "" { // sin cuenta ni comprobante no hay CUIT al que sumar: queda como inconsistencia (H19 c)
 			de(cuit).CobradoDigital += p.Monto // las devoluciones traen monto negativo
+			m := TotalMedio{CUIT: cuit, Medio: medioDePago(p), Cobrado: p.Monto}
+			if p.DevolucionID == 0 {
+				m.Cobros = 1
+			}
+			r.Medios = append(r.Medios, m)
 		}
 		if p.DevolucionID != 0 {
 			continue
@@ -457,6 +517,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			continue
 		}
 		de(c.CUIT).CobradoDigital += c.Monto
+		r.Medios = append(r.Medios, TotalMedio{CUIT: c.CUIT, Medio: c.Medio, Cobros: 1, Cobrado: c.Monto})
 		cs := porCobro[c.ID]
 		// Una factura anulada con NC es una resolución del Dueño: no se vuelve a reclamar.
 		anulada := false
