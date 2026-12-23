@@ -85,8 +85,8 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0074 | Permisos del cajero, copias desde la pantalla, límite de fiado por defecto y primer PIN (RF-25, RF-26, RF-71, RF-74, RN-21, RNF-04, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | BACKEND-PENDIENTE |
 | 0075 | Probar impresora, cajón y balanza desde la pantalla, subir una lista CSV, hora pico, cobros por medio y margen sobre el costo (RF-39, RF-49, RF-64, RF-22, RN-21, 10.4) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
 | 0076 | Difundir ofertas, motivo de la venta cruzada y «Armar oferta con estos» (RF-57, RF-83, RF-84, RN-24, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | backend pendiente |
-| 0077 | Pagos de la agenda que se repiten todos los meses (RF-43) | aprobada (2026-12-23, decisión delegada); pendiente de aplicar al maestro | rediseño desde cero (N9) |
-| 0078 | Deshacer un pago marcado pagado (RF-43, RN-21, 7.2) | aprobada (2026-12-23, decisión delegada); pendiente de aplicar al maestro | rediseño desde cero (N17) |
+| 0077 | Pagos de la agenda que se repiten todos los meses (RF-43) | aprobada y aplicada (2026-12-23, decisión delegada, v3.23) | rediseño desde cero (N9) |
+| 0078 | Deshacer un pago marcado pagado (RF-43, RN-21, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.23) | rediseño desde cero (N17) |
 | 0079 | Descartar un ticket en espera (RF-02, RN-21, 7.4) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N1) |
 | 0080 | Nota en el ticket, impresa al pie (11.1, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N3) |
 | 0081 | Deshacer el último renglón quitado (RF-02, RN-21) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N5) |

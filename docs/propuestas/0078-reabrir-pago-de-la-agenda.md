@@ -1,6 +1,6 @@
 # Propuesta 0078 — Deshacer un pago marcado pagado
 
-- Estado: aprobada por delegación (2026-12-23, el Dueño delegó la decisión); **pendiente de aplicar al maestro**
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.23)
 - Detectada en: lienzo «POS desde cero», N17 (T-NUE-08), hallazgo F75
 - Secciones del documento maestro: RF-43, RN-21 y 7.2
 - Decisiones técnicas: ADR 0091

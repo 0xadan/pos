@@ -1,6 +1,6 @@
 # Propuesta 0077 — Pagos de la agenda que se repiten todos los meses
 
-- Estado: aprobada por delegación (2026-12-23, el Dueño delegó la decisión); **pendiente de aplicar al maestro**
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.23)
 - Detectada en: lienzo «POS desde cero», N9 (T-NUE-07)
 - Secciones del documento maestro: RF-43
 
