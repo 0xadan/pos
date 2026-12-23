@@ -724,6 +724,36 @@ func (*Repositorio) ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([
 	return out, filas.Err()
 }
 
+// ListarIVAQuitados devuelve los renglones de IVA que no están en la lista.
+func (*Repositorio) ListarIVAQuitados(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error) {
+	filas, err := q.QueryContext(ctx, "SELECT id, nombre, pb FROM impuesto_compra WHERE activo = 0 AND es_iva = 1 ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("listar el IVA quitado: %w", err)
+	}
+	defer filas.Close()
+	out := []dominio.ImpuestoCompra{}
+	for filas.Next() {
+		i := dominio.ImpuestoCompra{EsIVA: true}
+		var pb int64
+		if err := filas.Scan(&i.ID, &i.Nombre, &pb); err != nil {
+			return nil, fmt.Errorf("leer el IVA quitado: %w", err)
+		}
+		i.PB = dinero.PuntosBasicos(pb)
+		out = append(out, i)
+	}
+	return out, filas.Err()
+}
+
+// BajarIVA saca de la lista un renglón de IVA (nunca se borra).
+func (*Repositorio) BajarIVA(ctx context.Context, tx db.Ejecutor, id int64) error {
+	return unaFila(tx.ExecContext(ctx, "UPDATE impuesto_compra SET activo = 0 WHERE id = ? AND es_iva = 1 AND activo = 1", id))
+}
+
+// ReponerIVA vuelve a ofrecer el renglón de IVA de esa alícuota.
+func (*Repositorio) ReponerIVA(ctx context.Context, tx db.Ejecutor, pb dinero.PuntosBasicos) error {
+	return unaFila(tx.ExecContext(ctx, "UPDATE impuesto_compra SET activo = 1 WHERE pb = ? AND es_iva = 1 AND activo = 0", int64(pb)))
+}
+
 // InsertarImpuestoCompra crea un impuesto que no es de IVA.
 func (*Repositorio) InsertarImpuestoCompra(ctx context.Context, q db.Ejecutor, nombre string, pb dinero.PuntosBasicos) (int64, error) {
 	r, err := q.ExecContext(ctx, "INSERT INTO impuesto_compra (nombre, pb, es_iva, activo) VALUES (?, ?, 0, 1)", nombre, int64(pb))

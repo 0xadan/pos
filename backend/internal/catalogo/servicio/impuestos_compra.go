@@ -139,8 +139,34 @@ func itemsImp(l []dominio.ImpuestoCompra) []detalleImpItem {
 	return out
 }
 
-// Reemplazar deja como lista de impuestos que no son de IVA la del pedido (los de IVA se ignoran).
-func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []EntradaImpuestoCompra, pin registro.Secreto) ([]dominio.ImpuestoCompra, error) {
+func itemsIVA(l []dominio.ImpuestoCompra) []detalleImpItem {
+	out := []detalleImpItem{}
+	for _, i := range l {
+		if i.EsIVA {
+			out = append(out, detalleImpItem{i.ID, i.Nombre, int64(i.PB)})
+		}
+	}
+	return out
+}
+
+// CambiosIVA son los renglones de IVA a sacar de la lista (por id) y a volver a ofrecer (por alícuota).
+type CambiosIVA struct {
+	Quitar  []int64
+	Reponer []dinero.PuntosBasicos
+}
+
+// IVAQuitados son los renglones de IVA que se sacaron de la lista y se pueden reponer.
+func (s *Servicio) IVAQuitados(ctx context.Context) ([]dominio.ImpuestoCompra, error) {
+	return s.repo.ListarIVAQuitados(ctx, s.base.Lector())
+}
+
+// Reemplazar deja como lista de impuestos que no son de IVA la del pedido (los de IVA de la lista se ignoran:
+// se sacan y reponen con iva). Un impuesto con PB 0 es «a mano»: no tiene alícuota y no suma nada solo.
+func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []EntradaImpuestoCompra, pin registro.Secreto, iva ...CambiosIVA) ([]dominio.ImpuestoCompra, error) {
+	var cambios CambiosIVA
+	if len(iva) > 0 {
+		cambios = iva[0]
+	}
 	vistos := map[string]bool{}
 	nombres := make([]string, len(entradas))
 	for i, e := range entradas {
@@ -148,7 +174,7 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 		if err != nil {
 			return nil, err
 		}
-		if e.PB < 1 || e.PB > 10000 {
+		if e.PB < 0 || e.PB > 10000 {
 			return nil, dominio.DatosInvalidos("El porcentaje va de 0,01 % a 100 %.")
 		}
 		k := strings.ToLower(n)
@@ -188,6 +214,19 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 			esIVA[a.ID] = a.EsIVA
 			if a.EsIVA && vistos[strings.ToLower(a.Nombre)] {
 				return dominio.DatosInvalidos("Hay dos impuestos con el mismo nombre.")
+			}
+		}
+		for _, id := range cambios.Quitar {
+			if !esIVA[id] {
+				return dominio.ErrNoExiste
+			}
+			if err := c.s.repo.BajarIVA(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		for _, pb := range cambios.Reponer {
+			if err := c.s.repo.ReponerIVA(ctx, tx, pb); err != nil {
+				return err
 			}
 		}
 		// Cambiar el porcentaje es dar de baja el impuesto y crear otro (M8): los productos que lo tenían
@@ -248,6 +287,11 @@ func (c *ConfigImpuestosCompra) Reemplazar(ctx context.Context, entradas []Entra
 		}
 		if nueva, err = c.s.repo.ListarImpuestosCompra(ctx, tx); err != nil {
 			return err
+		}
+		if len(cambios.Quitar)+len(cambios.Reponer) > 0 {
+			if err := c.auditar(ctx, tx, quien, autorizo, detalleImpuestosCompra{"impuestos_compra", "iva", itemsIVA(antes), itemsIVA(nueva)}); err != nil {
+				return err
+			}
 		}
 		return c.auditar(ctx, tx, quien, autorizo, detalleImpuestosCompra{"impuestos_compra", "lista", itemsImp(antes), itemsImp(nueva)})
 	})

@@ -91,3 +91,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0080 | Nota en el ticket, impresa al pie (11.1, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N3) |
 | 0081 | Deshacer el último renglón quitado (RF-02, RN-21) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N5) |
 | 0082 | Mensaje al pie del ticket (11.1) | aprobada y aplicada (2026-12-23, decisión delegada, v3.22) | rediseño desde cero (N12) |
+| 0107 | Impuestos de las compras: sacar un IVA y un impuesto «a mano» (RF-92) | aprobada por delegación (2026-12-23); pendiente de aplicar al maestro | T-NUE-70 |

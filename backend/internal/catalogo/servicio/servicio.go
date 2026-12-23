@@ -158,6 +158,10 @@ type Repositorio interface {
 	FijarCostoNeto(ctx context.Context, q db.Ejecutor, id int64, neto *dinero.Centavos, ids []int64) error
 	// Impuestos de compra (RF-92): ListarImpuestosCompra trae solo los activos, IVA primero.
 	ListarImpuestosCompra(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
+	// ListarIVAQuitados, BajarIVA y ReponerIVA sacan y vuelven a ofrecer los renglones fijos de IVA.
+	ListarIVAQuitados(ctx context.Context, q db.Ejecutor) ([]dominio.ImpuestoCompra, error)
+	BajarIVA(ctx context.Context, tx db.Ejecutor, id int64) error
+	ReponerIVA(ctx context.Context, tx db.Ejecutor, pb dinero.PuntosBasicos) error
 	InsertarImpuestoCompra(ctx context.Context, q db.Ejecutor, nombre string, pb dinero.PuntosBasicos) (int64, error)
 	ActualizarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64, nombre string, pb dinero.PuntosBasicos) error
 	BajarImpuestoCompra(ctx context.Context, q db.Ejecutor, id int64) error

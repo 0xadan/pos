@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Impuestos de las compras: sacar un IVA e impuestos «a mano».** Ya se puede sacar de la lista el IVA que no usás (y volver a ponerlo) y anotar un impuesto sin porcentaje; ese no suma nada solo al costo. Falta conectarlo a la pantalla.
 - **«Más usados» se puede apagar.** Ya existe la opción para ocultar ese panel de la caja sin reiniciar. Falta conectarlo a la pantalla.
 - **Mercado Pago: cómo quedó la conexión de cada cuenta.** El sistema ya guarda cuándo se probó por última vez, y «Hoy» avisa si Mercado Pago dejó de aceptar la clave de una cuenta. No hace consultas nuevas. Los datos de la pantalla de cuentas faltan conectar.
 - **Primeros pasos: qué trajo StarPOS y lo que dejaste para después.** Si saltás un paso de la guía, «Hoy» va a avisarlo hasta que lo hagas, y la guía va a mostrar cuántos productos trajo de StarPOS. Falta conectarlo a la pantalla.
