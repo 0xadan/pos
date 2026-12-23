@@ -358,3 +358,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
+
+# Fidelidad al lienzo: backend hecho
+
+## Nota de crédito de una venta sin devolución (T-NUE-40, F-Nota-de-credito y C-Deshacer)
+- **Backend hecho; falta conectar la pantalla** (RF-38, ADR 0093). Dueño o Cajero, **siempre con el PIN del Dueño**. No devuelve plata y no necesita turno.
+- **Contrato:** `POST /api/ventas/{id}/comprobantes/{cid}/nota-credito` `{"monto_centavos": 100000, "motivo": "…", "pin": "…", "clave_solicitud": "uuid"}`. `monto_centavos` ausente o 0 = todo lo que queda; `motivo` de 1 a 500; la clave es una por envío y se repite al reintentar. 200 `{"id","comprobante_id","monto_centavos","estado","repetida"}`.
+- **Errores:** 400 `datos_invalidos` (motivo, monto negativo, «Falta la clave de la solicitud.»), 403 `pin_incorrecto`, 404 `no_existe` (la venta no tiene esa factura), 409 `nc_supera_saldo` («No puede superar lo que queda de la factura: $X.» / «Esa factura ya está anulada entera.»), `clave_repetida` y los mismos bloqueos de la NC por devolución (`comprobante_pendiente`, `nc_pendiente`, rechazadas).
+- **Datos de la pantalla:** `GET /api/fiscal/comprobantes?venta_id=` ya trae `medio`, `monto_centavos`, `saldo_centavos` y `nc_con_cae_centavos` («ya devuelto con nota de crédito»).
+- **Auditoría nueva:** `NOTA_CREDITO_VENTA` (falta el rótulo en `auditoriaVista.ts`).
+

@@ -233,6 +233,10 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 			EXISTS (SELECT 1 FROM devolucion_nc n JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
 				JOIN comprobante_fiscal c ON c.id = n.comprobante_id AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
 				WHERE n.devolucion_id = d.id)
+			OR EXISTS (SELECT 1 FROM nota_credito_venta s JOIN comprobante_fiscal n ON n.id = s.nota_credito_id AND n.estado <> 'RechazadaARCA'
+				JOIN comprobante_fiscal c ON c.id = s.comprobante_id JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
+					AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
+				WHERE s.venta_id = d.venta_id)
 		FROM devolucion d JOIN pago p ON p.devolucion_id = d.id
 		WHERE d.venta_id IS NOT NULL AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND d.fecha_hora >= ?1 AND d.fecha_hora < ?2
 		GROUP BY d.id, p.medio ORDER BY d.id, p.medio`, desde, hasta)

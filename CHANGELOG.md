@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.
 - **Diseño nuevo: compras.** Compras, cargar y ver una compra, leer una boleta, reposición, pedidos, pagos, listas de precios y proveedores pasan al diseño nuevo. Novedades: **pagos que se repiten todos los meses** (se elige al anotarlos) y **«Deshacer»** un pago marcado pagado por error.
 - **Diseño nuevo: lista y ficha de productos, ofertas, etiquetas y carteles.** Se rehicieron. En la ficha, «Guardar» se prende solo si hay cambios, se puede sacar un producto de su grupo y cambiar solo su precio, y el historial muestra precio o costo. «Elegir varios» arma un grupo desde la lista. La imagen para WhatsApp sale siempre cuadrada, con una o varias ofertas.
