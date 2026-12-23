@@ -13,8 +13,8 @@
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
 //     (con data-testid="cobro-cuenta", data-testid="cobro-monto" y data-resaltado="true" si es nuevo).
-//   - Pantalla #/cobros-recibidos: heading «Cobros recibidos», enlace «Volver a la caja»,
-//     filtros data-testid="filtro-cuenta-cobros" y data-testid="filtro-estado-cobros",
+//   - Pantalla #/cobros-recibidos: heading «Cobros» (pestaña «Cobros recibidos»),
+//     filtros data-testid="filtro-cuenta-cobros" (lista desplegable) y data-testid="filtro-estado-cobros",
 //     botón «Actualizar», data-testid="aviso-cobros-offline", filas data-testid="fila-cobro-recibido",
 //     aviso lector data-testid="aviso-lector".
 // T-PC2-07 tanda 3 (RF-77 RF-80 RN-23 CU-01 CP-06 Acepta 1): un cobro vinculado a una venta NO se oculta ni suena.
@@ -253,7 +253,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
     // La URL cambia antes de que se desmonte la caja: por un instante conviven los dos h2 «Cobros recibidos»
     // (ventana y panel) y el modo estricto falla sin reintentar. Se espera el h1 de la pantalla de gestión.
-    await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(3)
@@ -262,11 +262,10 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     expect(textoTabla).toContain('$1.200')
     expect(textoTabla).toContain('$800')
     expect(textoTabla).toContain(nombre)
-    expect(textoTabla).toContain('Para facturar')
-    expect(textoTabla).toContain('Para revisar')
+    expect(textoTabla).toContain('Para revisar: no coincide con ninguna venta')
     expect(textoTabla).not.toContain('$500')
     expect(textoTabla).not.toMatch(/payer|pagador/i)
-    await expect(filas.first()).toContainText(/\d{2}\/\d{2}/) // T-DIS-06: «14/12 13:52» (boceto)
+    await expect(filas.first()).toContainText(/Hoy|Ayer|\d{2}\/\d{2}/) // I-Cobros-recibidos: «Hoy 18:10»
     await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
     await expect(filas.first()).toContainText(/\d{5,}/)
 
@@ -398,8 +397,7 @@ test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y si
   await panel.getByTestId('ver-todos-cobros').click()
   const fila = page.getByTestId('fila-cobro-recibido')
   await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('Con la venta 21 de la caja')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('De la venta 21 · —')
   await expect(fila).not.toContainText('Para revisar')
-  await expect(fila).toContainText('✓ Facturado')
   expect(await tonosOk(page)).toBe(0)
 })

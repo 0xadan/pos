@@ -68,11 +68,11 @@ test.describe('gestión: marco y navegación', () => {
     await abrirEmparejada(page)
     await irAGestion(page, 'Cobros recibidos')
     await expect(page.getByTestId('nav-gestion-cobros-recibidos')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
     await volverALaCaja(page)
     await irAGestion(page, 'Facturas pendientes')
     await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('heading', { name: 'Facturas pendientes', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()
   })
 
   test('subpantallas con miga y Esc: de la subruta a la lista y de la lista a la caja', async ({ page }) => {

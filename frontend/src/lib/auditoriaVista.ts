@@ -4,13 +4,13 @@
 import type { EntradaAuditoria, FiltrosAuditoria } from './auditoriaApi'
 import { formatearPantalla } from './dinero'
 import { hoyLocal } from './fecha'
-import { rangoDe } from './periodo'
+import { restarDias } from './periodo'
 
 export const SIN_DATO = '—'
 export const MENSAJE_ERROR_AUDITORIA = 'No se pudo cargar la auditoría.'
 export const MENSAJE_VACIO_AUDITORIA = 'No hay acciones en ese período.'
 /** Con una acción o un usuario elegidos: «todavía no hay» (período) se distingue de «no coincide» (filtro). */
-export const MENSAJE_SIN_COINCIDENCIAS_AUDITORIA = 'Ninguna acción coincide con el filtro.'
+export const MENSAJE_SIN_COINCIDENCIAS_AUDITORIA = 'No hay registros con esos filtros.'
 export const LIMITE_PAGINA = 100
 
 /** Rótulos de acción: los 21 aprobados por el Dueño (diseno.md) y el resto del catálogo, en rioplatense. */
@@ -19,11 +19,13 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   DEVOLUCION_REGISTRADA: 'Devolución',
   DESCUENTO_MANUAL: 'Descuento',
   RECARGO_MANUAL: 'Recargo',
-  CAJON_ABIERTO: 'Cajón sin venta',
+  CAJON_ABIERTO: 'Cajón abierto sin venta',
   FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
   COBRO_DIGITAL_MANUAL: 'Cobro a mano',
   TICKET_CANCELADO: 'Ticket cancelado',
   ITEM_BORRADO: 'Ítem borrado',
+  ITEM_RESTAURADO: 'Ítem restaurado',
+  PAGO_PENDIENTE_REABIERTO: 'Pago a proveedor deshecho',
   RETIRO_CAJA: 'Retiro',
   INGRESO_CAJA: 'Ingreso',
   PAGO_PROVEEDOR: 'Pago a proveedor',
@@ -124,7 +126,8 @@ export function fechaCorta(iso: string): string {
 
 /** Período por defecto: «Hoy» en hora argentina. */
 export function periodoInicial(ahora: Date = new Date()): { desde: string; hasta: string } {
-  return rangoDe('hoy', hoyLocal(ahora))
+  const hoy = hoyLocal(ahora)
+  return { desde: restarDias(hoy, 6), hasta: hoy }
 }
 
 /** Autorizante o dispositivo vacío → «—». */
@@ -249,18 +252,32 @@ export interface FilaAuditoria {
   autorizo: string
   dispositivo: string
   detalle: ItemDetalle[]
+  resumen?: string
 }
 
 export function filaDe(e: EntradaAuditoria): FilaAuditoria {
   return {
     id: e.id,
     fecha: fechaCorta(e.fechaHora),
-    accion: rotuloAccion(e.accion),
+    // Un ticket en espera que se descartó sin retomarlo se llama distinto del que se cancela en la caja.
+    accion: e.accion === 'TICKET_CANCELADO' && esObjeto(e.detalle) && e.detalle.en_espera === true ? 'Ticket en espera cancelado' : rotuloAccion(e.accion),
     usuario: nombreOGuion(e.usuario.nombre),
     autorizo: nombreOGuion(e.autorizante?.nombre),
     dispositivo: nombreOGuion(e.dispositivo.nombre),
     detalle: itemsDetalle(e.detalle),
+    ...(e.resumen === undefined ? {} : { resumen: e.resumen }),
   }
+}
+
+/** El detalle en un renglón, para la columna «Detalle»; sin detalle, «—». */
+export function resumenDetalle(items: readonly ItemDetalle[]): string {
+  return items.length === 0 ? SIN_DATO : items.map((i) => `${i.rotulo}: ${i.lineas.join(', ')}`).join(' · ')
+}
+
+/** Lo que filtra la pantalla sobre lo ya cargado: texto buscado en la fila y «solo con PIN» (alguien autorizó). */
+export function filtrarFilas(filas: readonly FilaAuditoria[], texto: string, soloPin: boolean): FilaAuditoria[] {
+  const t = texto.trim().toLocaleLowerCase('es')
+  return filas.filter((f) => (!soloPin || f.autorizo !== SIN_DATO) && (t === '' || `${f.accion} ${f.resumen ?? ''} ${resumenDetalle(f.detalle)}`.toLocaleLowerCase('es').includes(t)))
 }
 
 /** Agrega una página al final sin repetir ids ya cargados. */

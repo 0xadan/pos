@@ -37,8 +37,8 @@ const VACIO: InformeControl = { cajones: 0, anulaciones: 0, descuentos: 0, anula
 
 const noop = () => {}
 
-function cuerpo(estado: EstadoControl, vista: 'eventos' | 'usuarios' = 'eventos'): string {
-  return render(CuerpoControl, { props: { estado, vista, onReintentar: noop } }).body
+function cuerpo(estado: EstadoControl): string {
+  return render(CuerpoControl, { props: { estado, onReintentar: noop } }).body
 }
 
 const listo = (informe: InformeControl): EstadoControl => ({ tipo: 'listo', informe, periodo: PERIODO })
@@ -47,36 +47,39 @@ function limpio(h: string): string {
   return h.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
-/** Texto de cada fila con ese data-testid (las filas solo tienen spans adentro). */
+/** Texto de cada fila con ese data-testid. */
 function textos(h: string, testid: string): string[] {
-  return [...h.matchAll(new RegExp(`data-testid="${testid}"[^>]*>([\\s\\S]*?)</div>`, 'g'))].map((m) => limpio(m[1]))
+  return [...h.matchAll(new RegExp(`data-testid="${testid}"[^>]*>([\\s\\S]*?)</tr>`, 'g'))].map((m) => limpio(m[1]))
 }
 
 describe('Informe de control: vistas (RF-76, HU-19)', () => {
-  it('tarjetas del dibujo: 3 cajones sin importe, 2 anulaciones $6.050,50 y 1 descuento $500', () => {
+  it('tarjetas de la lámina: cajones sin importe, tickets cancelados «—» sin dato y descuentos con importe', () => {
     // RF-76
     const h = cuerpo(listo(SEMANA))
     expect(h).toMatch(/data-testid="control-tarjeta-cajones-cantidad"[^>]*>3</)
     expect(h).not.toContain('control-tarjeta-cajones-importe')
-    expect(h).toMatch(/data-testid="control-tarjeta-anulaciones-cantidad"[^>]*>2</)
-    expect(h).toMatch(/data-testid="control-tarjeta-anulaciones-importe"[^>]*>\$6\.050,50</)
+    expect(h).toMatch(/data-testid="control-tarjeta-cancelados-cantidad"[^>]*>—</)
+    expect(h).not.toContain('control-tarjeta-cancelados-importe')
     expect(h).toMatch(/data-testid="control-tarjeta-descuentos-cantidad"[^>]*>1</)
-    expect(h).toMatch(/data-testid="control-tarjeta-descuentos-importe"[^>]*>\$500</)
+    expect(limpio(h)).toContain('$500')
     expect(h).not.toContain('role="alert"')
+    const con = cuerpo(listo({ ...SEMANA, cancelados: 8, canceladoCentavos: 6_140_000 }))
+    expect(con).toMatch(/data-testid="control-tarjeta-cancelados-cantidad"[^>]*>8</)
+    expect(limpio(con)).toContain('$61.400')
   })
 
   it('eventos del más nuevo al más viejo, con «—» en vacíos y en el importe del cajón', () => {
     // RF-76
     const filas = textos(cuerpo(listo(SEMANA)), 'control-evento')
     expect(filas).toEqual([
-      '12/12 13:41 Cajón sin venta Marta Dueño — —',
-      '11/12 10:30 Anulación Dueño — Se cobró dos veces $4.800',
-      '10/12 19:20 Cajón sin venta Dueño — — —',
-      '10/12 17:48 Descuento Marta Dueño — $500',
-      '09/12 11:02 Anulación Marta Dueño Producto vencido $1.250,50',
-      '07/12 09:15 Cajón sin venta Marta Dueño — —',
+      '12/12 13:41 Cajón abierto sin venta — — Marta Dueño',
+      '11/12 10:30 Devolución Se cobró dos veces $4.800 Dueño —',
+      '10/12 19:20 Cajón abierto sin venta — — Dueño —',
+      '10/12 17:48 Descuento — $500 Marta Dueño',
+      '09/12 11:02 Devolución Producto vencido $1.250,50 Marta Dueño',
+      '07/12 09:15 Cajón abierto sin venta — — Marta Dueño',
     ])
-    expect(limpio(cuerpo(listo(SEMANA)))).toContain('Fecha Tipo Usuario Autorizó Motivo Importe')
+    expect(limpio(cuerpo(listo(SEMANA)))).toContain('Cuándo Qué pasó Detalle Importe Quién Autorizó')
   })
 
   it('no muestra detalle ni número de venta (quedan en el CSV)', () => {
@@ -92,23 +95,21 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
     expect(fechaHoraCorta('2026-01-02T00:05:00-03:00')).toBe('02/01 00:05')
   })
 
-  it('por usuario: una fila por usuario con las cinco cifras, sin total', () => {
+  it('por usuario: una fila por usuario, cancelados «—» sin dato y marcado quien más abrió el cajón', () => {
     // RF-76
-    const h = cuerpo(listo(SEMANA), 'usuarios')
-    expect(limpio(h)).toContain('Usuario Cajón sin venta Anulaciones Anulado Descuentos Descontado')
-    expect(textos(h, 'control-usuario')).toEqual(['Marta 2 1 $1.250,50 1 $500', 'Dueño 1 1 $4.800 0 $0'])
-    expect(h).not.toContain('control-evento')
+    const h = cuerpo(listo(SEMANA))
+    expect(limpio(h)).toContain('Usuario Cajón Cancelados Descuentos')
+    expect(textos(h, 'control-usuario')).toEqual(['Marta 2 — 1', 'Dueño 1 — 0'])
     expect(limpio(h)).not.toContain('Total')
   })
 
-  it('vacío: cabecera, «Sin eventos en el período.» y tarjetas en 0', () => {
+  it('vacío: el texto de la lámina y tarjetas en 0', () => {
     // RF-76
     const h = cuerpo(listo(VACIO))
-    expect(limpio(h)).toContain('Fecha Tipo Usuario Autorizó Motivo Importe')
     expect(h).toContain('data-testid="control-vacio"')
-    expect(limpio(h)).toContain('Sin eventos en el período.')
+    expect(limpio(h)).toContain('No hubo movimientos de este tipo en el período.')
     expect(h).toMatch(/data-testid="control-tarjeta-cajones-cantidad"[^>]*>0</)
-    expect(h).toMatch(/data-testid="control-tarjeta-anulaciones-importe"[^>]*>\$0</)
+    expect(h).toMatch(/data-testid="control-tarjeta-descuentos-cantidad"[^>]*>0</)
     expect(h).not.toContain('control-evento"')
   })
 
@@ -119,30 +120,27 @@ describe('Informe de control: vistas (RF-76, HU-19)', () => {
     expect(limpio(h)).toContain('No se pudo cargar el informe.')
     expect(h).toContain('data-testid="control-reintentar"')
     expect(h).not.toContain('control-tabla')
-    for (const id of ['cajones', 'anulaciones', 'descuentos']) {
+    for (const id of ['cajones', 'cancelados', 'descuentos']) {
       expect(h).toMatch(new RegExp(`data-testid="control-tarjeta-${id}-cantidad"[^>]*>—<`))
       expect(h).not.toContain(`control-tarjeta-${id}-importe`)
     }
   })
 
-  it('cargando: tarjetas «—» y la tabla con su cabecera', () => {
+  it('cargando: tarjetas «—» y el aviso de carga', () => {
     // RF-76
     const h = cuerpo({ tipo: 'cargando' })
-    expect(h).toMatch(/data-testid="control-tarjeta-anulaciones-cantidad"[^>]*>—</)
+    expect(h).toMatch(/data-testid="control-tarjeta-descuentos-cantidad"[^>]*>—</)
     expect(h).toContain('data-testid="control-cargando"')
     expect(h).not.toContain('role="alert"')
   })
 
-  it('el modal abre cargando: título, «Eventos | Por usuario», píldoras y CSV apagado, sin Imprimir', () => {
+  it('la pantalla abre cargando: título, período «Este mes», planilla apagada e «Imprimir»', () => {
     // RF-76
-    const h = render(ModalInformeControl, { props: { onCerrar: noop } }).body
+    const h = render(ModalInformeControl, { props: {} }).body
     const t = limpio(h)
-    expect(t).toContain('Informe de control')
-    expect(t).toContain('Eventos')
-    expect(t).toContain('Por usuario')
-    expect(t).toContain('Hoy')
-    expect(t).toContain('Esta semana')
-    expect(t).not.toContain('Imprimir')
+    expect(t).toContain('Informes')
+    expect(t).toContain('Este mes')
+    expect(t).toContain('Imprimir')
     expect(h).toMatch(/<button[^>]*disabled[^>]*data-testid="control-csv"|<button[^>]*data-testid="control-csv"[^>]*disabled/)
     expect(h).toMatch(/data-testid="control-tarjeta-cajones-cantidad"[^>]*>—</)
   })

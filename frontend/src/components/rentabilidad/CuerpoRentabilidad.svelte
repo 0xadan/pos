@@ -1,122 +1,161 @@
 <script lang="ts">
-  // Cuerpo de Rentabilidad (RF-22, RN-26, HU-12; T-PC5-06): las cuatro tarjetas (la neta primero), la caja ámbar de
-  // avisos y la tabla por producto o por rubro con su barra y la franja «Otras comisiones» al pie. Solo presentación:
-  // la carga vive en ModalRentabilidad.svelte y lib/rentabilidad.ts. Medidas de los dibujos RentabilidadAvisos,
-  // RentabilidadRubro, RentabilidadVacia, RentabilidadFecha y RentabilidadError (px ÷ 16), sin style (CSP).
+  // Cuerpo de Ganancia (I-Ganancia; RF-22, RN-26, HU-12): las cuatro tarjetas y «De dónde sale»: avisos, por producto o
+  // por rubro y, al pie, las «Otras comisiones». Solo presentación: la carga vive en ModalRentabilidad.svelte.
   import {
     filasProductos,
     filasRubros,
+    MENSAJE_ERROR_RENTABILIDAD,
     MENSAJE_VACIO_RENTABILIDAD,
     otrasComisiones,
     tarjetasRentabilidad,
     type EstadoRentabilidad,
   } from '../../lib/rentabilidad'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
+  import { nombreMes } from '../../lib/informeVentasVista'
+  import Aviso from '../base/Aviso.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tarjeta from '../control/Tarjeta.svelte'
+  import { MARCO_TABLA, TABLA, TD, TH, TR } from '../control/tabla'
   import AvisosRentabilidad from './AvisosRentabilidad.svelte'
   import CeldaImporte from './CeldaImporte.svelte'
-  import PanelErrorRentabilidad from './PanelErrorRentabilidad.svelte'
 
   interface Props {
     estado: EstadoRentabilidad
     vista: 'producto' | 'rubro'
+    onVista?: (v: 'producto' | 'rubro') => void
     onReintentar: () => void
     onCargarComisiones: () => void
   }
-  let { estado, vista, onReintentar, onCargarComisiones }: Props = $props()
+  let { estado, vista, onVista, onReintentar, onCargarComisiones }: Props = $props()
+
+  const VISTAS = [
+    { id: 'producto' as const, nombre: 'Por producto' },
+    { id: 'rubro' as const, nombre: 'Por rubro' },
+  ]
+
+  let soloSinCosto = $state(false)
 
   const informe = $derived(estado.tipo === 'listo' ? estado.informe : null)
-  const filas = $derived(informe === null ? [] : vista === 'producto' ? filasProductos(informe) : filasRubros(informe))
-  const vacio = $derived(informe !== null && filas.length === 0)
+  const todas = $derived(informe === null ? [] : vista === 'producto' ? filasProductos(informe) : filasRubros(informe))
+  const sinCosto = $derived(informe === null ? 0 : filasProductos(informe).filter((f) => f.sinCosto).length)
+  const estimadas = $derived(todas.some((f) => f.costo.estimada || f.comision.estimada))
+  const filas = $derived(soloSinCosto && vista === 'producto' && sinCosto > 0 ? todas.filter((f) => f.sinCosto) : todas)
+  const vacio = $derived(informe !== null && todas.length === 0)
   const tarjetas = $derived(tarjetasRentabilidad(informe))
   const otras = $derived(informe !== null && !vacio ? otrasComisiones(informe.comisionesAparte) : [])
-  // La neta va en fondo oscuro con datos o con error de fecha; suave en el vacío, el error y la carga.
-  const netaOscura = $derived((informe !== null && !vacio) || estado.tipo === 'fecha')
 
-  // Columnas de los dibujos (px ÷ 16): 1fr·104·116·124·116·116 por producto y 1fr·140·140·130·140 por rubro.
-  const GRILLA_PRODUCTO = 'grid-cols-[minmax(0,1fr)_6.5em_7.25em_7.75em_7.25em_7.25em]'
-  const GRILLA_RUBRO = 'grid-cols-[minmax(0,1fr)_8.75em_8.75em_8.125em_8.75em]'
-  const grilla = $derived(vista === 'producto' ? GRILLA_PRODUCTO : GRILLA_RUBRO)
-  const cabecera = $derived(
-    vista === 'producto'
-      ? ['Producto', 'Cantidad', 'Vendido', 'Margen', 'Comisión', 'Ganancia']
-      : ['Rubro', 'Vendido', 'Margen', 'Comisión', 'Ganancia'],
+  const periodoRotulo = $derived.by(() => {
+    if (estado.tipo !== 'listo') return 'Ganancia'
+    const m = nombreMes(estado.periodo)
+    return estado.periodo.desde.endsWith('-01') && m !== null ? `Ganancia de ${m}` : 'Ganancia del período'
+  })
+  const textoEstimada = $derived(
+    [
+      sinCosto > 0 ? `${sinCosto} ${sinCosto === 1 ? 'producto no tiene costo' : 'productos no tienen costo'}` : '',
+      informe?.productos.some((p) => p.gananciaTipo === 'estimada') ? 'lo vendido a importe libre usa el margen estimado del genérico' : '',
+    ]
+      .filter((t) => t !== '')
+      .join(' y ') || 'hay costos o comisiones estimados',
   )
-  const FILA = 'g-fila relative grid min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.875em] py-[0.5em]'
-  const CELDA = 'truncate tabular-nums text-right'
+  const gananciaEstimada = $derived(informe !== null && !vacio && (estimadas || sinCosto > 0))
 </script>
 
-<div class="grid shrink-0 grid-cols-4 gap-[0.75em]">
+<div class="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
   {#each tarjetas as t (t.id)}
-    <div
-      class="rounded-[0.75em] px-[1em] py-[0.75em] leading-[normal] {t.id === 'neta' && netaOscura ? 'bg-marca text-white' : 'bg-fondo'}"
-      data-testid="rent-tarjeta-{t.id}"
-      data-tono={t.id === 'neta' ? (netaOscura ? 'oscuro' : 'suave') : 'suave'}
+    <Tarjeta
+      rotulo={t.id === 'neta' ? periodoRotulo : t.rotulo}
+      valor={t.id === 'neta' && gananciaEstimada ? `≈ ${t.cifra}` : t.cifra}
+      testid="rent-tarjeta-{t.id}"
+      testidValor="rent-tarjeta-{t.id}-cifra"
     >
-      <p class="text-[0.875em] {t.id === 'neta' && netaOscura ? 'text-marca-claro' : 'text-tinta-2'}">{t.rotulo}</p>
-      <p class="text-[1.75em] font-extrabold tabular-nums" data-testid="rent-tarjeta-{t.id}-cifra">{t.cifra}</p>
-    </div>
+      {#if t.id === 'neta' && gananciaEstimada}
+        <span class="inline-flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="atencion" tamano={13} />estimada</span>
+      {/if}
+      {#if t.parte}
+        <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul"><Icono nombre="info" tamano={13} />{t.parte}</span>
+      {/if}
+    </Tarjeta>
   {/each}
 </div>
 
-{#if informe !== null && informe.avisos.length > 0}
-  <AvisosRentabilidad avisos={informe.avisos} {onCargarComisiones} />
-{/if}
-
 {#if estado.tipo === 'error'}
-  <PanelErrorRentabilidad {onReintentar} />
+  <Aviso tipo="error" rol="alert" titulo={MENSAJE_ERROR_RENTABILIDAD} testid="rent-error" accion={{ texto: 'Reintentar', onclick: onReintentar, testid: 'rent-error-reintentar' }} />
 {:else}
-  <div
-    class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde"
-    role="tabpanel"
-    aria-label={vista === 'producto' ? 'Por producto' : 'Por rubro'}
-    data-testid="rent-tabla"
-  >
-    <div class="grid shrink-0 {grilla} gap-[0.75em] border-b border-borde bg-suave px-[0.875em] py-[0.625em]" data-testid="rent-cabecera">
-      {#each cabecera as c, i (c)}
-        <span class="truncate text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {i === 0 ? 'text-left' : 'text-right'}">{c}</span>
-      {/each}
+  <Panel titulo="De dónde sale" class="min-h-80 flex-1" claseCuerpo="flex min-h-0 flex-col gap-2.5 p-3">
+    {#if gananciaEstimada}
+      <Aviso tipo="atencion" titulo="La ganancia es estimada (≈):" testid="rent-leyenda-estimada">
+        <span class="text-tinta-suave">
+          {textoEstimada}.
+        </span>
+        {#snippet acciones()}
+          {#if sinCosto > 0 && vista === 'producto'}
+            <button type="button" class="h-7.5 shrink-0 cursor-pointer rounded-control border border-borde-control bg-superficie px-3 text-control font-semibold whitespace-nowrap" data-testid="rent-ver-sin-costo" onclick={() => (soloSinCosto = !soloSinCosto)}>
+              {soloSinCosto ? 'Ver todos' : `Ver los ${sinCosto} sin costo`}
+            </button>
+          {/if}
+        {/snippet}
+      </Aviso>
+    {/if}
+    {#if informe !== null && informe.avisos.length > 0}
+      <AvisosRentabilidad avisos={informe.avisos} {onCargarComisiones} />
+    {/if}
+    <div class="flex">
+      <FilaBotones opciones={VISTAS} elegido={vista} onElegir={(v) => onVista?.(v)} etiqueta="Vistas de ganancia" testid="rent-vista" />
     </div>
     {#if vacio}
-      <EstadoVacio icono="rayas" texto={MENSAJE_VACIO_RENTABILIDAD} ayuda="Probá con otro período." testid="rent-vacio" />
+      <EstadoVacio titulo={MENSAJE_VACIO_RENTABILIDAD} texto="Probá con otro período." testid="rent-vacio" />
     {:else if informe === null}
       {#if estado.tipo !== 'fecha'}
-        <p class="px-[1em] py-[1.5em] text-center text-tinta-2" data-testid="rent-cargando">
+        <p class="m-0 py-6 text-center text-tinta-suave" data-testid="rent-cargando">
           {estado.tipo === 'incompleto' ? 'Completá las dos fechas.' : 'Cargando informe…'}
         </p>
-      {:else}
-        <div class="min-h-0 flex-1"></div>
       {/if}
     {:else}
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        {#each filas as f (`${f.indice}-${f.id}`)}
-          <div
-            class="{FILA} {grilla}"
-            data-testid="rent-fila"
-            data-producto-id={vista === 'producto' && f.id !== null ? f.id : undefined}
-            data-rubro-id={vista === 'rubro' && f.id !== null ? f.id : undefined}
-          >
-            <span class="truncate text-left font-semibold tabular-nums" title={f.nombre} data-testid="rent-celda-nombre">{f.nombre}</span>
-            {#if vista === 'producto'}
-              <span class={CELDA} data-testid="rent-celda-cantidad">{f.cantidad}</span>
-            {/if}
-            <span class={CELDA} data-testid="rent-celda-vendido">{f.vendido}</span>
-            <span class={CELDA} data-testid="rent-celda-ganancia"><CeldaImporte celda={f.ganancia} /></span>
-            <span class={CELDA} data-testid="rent-celda-comision"><CeldaImporte celda={f.comision} /></span>
-            <span class="{CELDA} font-bold" data-testid="rent-celda-neta">{f.neta}</span>
-          </div>
-        {/each}
+      <div class={MARCO_TABLA} data-testid="rent-tabla">
+        <table class={TABLA} aria-label={vista === 'producto' ? 'Por producto' : 'Por rubro'}>
+          <thead class="sobre-azul" data-testid="rent-cabecera">
+            <tr>
+              <th scope="col" class={TH}>{vista === 'producto' ? 'Producto' : 'Rubro'}</th>
+              <th scope="col" class="{TH} w-28 text-right">Vendido</th>
+              <th scope="col" class="{TH} w-28 text-right">Costo</th>
+              <th scope="col" class="{TH} w-28 text-right">Comisiones</th>
+              <th scope="col" class="{TH} w-28 text-right">Ganancia</th>
+              <th scope="col" class="{TH} w-20 text-right">Margen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each filas as f (`${f.indice}-${f.id}`)}
+              <tr
+                class={TR}
+                data-testid="rent-fila"
+                data-producto-id={vista === 'producto' && f.id !== null ? f.id : undefined}
+                data-rubro-id={vista === 'rubro' && f.id !== null ? f.id : undefined}
+              >
+                <td class={TD} title={f.nombre} data-testid="rent-celda-nombre">{f.nombre}</td>
+                <td class="{TD} text-right" data-testid="rent-celda-vendido">{f.vendido}</td>
+                <td class="{TD} text-right" data-testid="rent-celda-costo">
+                  {#if f.sinCosto}
+                    <span class="inline-flex items-center gap-1 text-control font-semibold text-atencion"><Icono nombre="atencion" tamano={14} />Sin costo</span>
+                  {:else}<CeldaImporte celda={f.costo} />{/if}
+                </td>
+                <td class="{TD} text-right" data-testid="rent-celda-comision"><CeldaImporte celda={f.comision} /></td>
+                <td class="{TD} text-right font-bold" data-testid="rent-celda-neta"><CeldaImporte celda={f.netaCelda} /></td>
+                <td class="{TD} text-right" data-testid="rent-celda-margen"><CeldaImporte celda={f.margen} /></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </div>
       {#if otras.length > 0}
-        <div
-          class="flex min-h-[2.8125em] shrink-0 items-center gap-[1em] border-t border-borde bg-suave px-[0.875em] text-[0.9375em]"
-          data-testid="rent-otras-comisiones"
-        >
-          <span class="text-[0.8667em] font-bold tracking-[0.04em] text-tinta-2 uppercase">Otras comisiones</span>
+        <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-4 text-control" data-testid="rent-otras-comisiones">
+          <span class="font-bold text-tinta-suave">Otras comisiones</span>
           {#each otras as o (o.id)}
-            <span class="tabular-nums" data-testid="rent-otra-{o.id}">{o.rotulo} <b>{o.texto}</b></span>
+            <span data-testid="rent-otra-{o.id}">{o.rotulo} <b>{o.texto}</b></span>
           {/each}
         </div>
       {/if}
     {/if}
-  </div>
+  </Panel>
 {/if}

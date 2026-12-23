@@ -33,6 +33,43 @@ export function textoComparacion(pct: number | null, p: { desde: string; hasta: 
   return `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} % contra ${contra}`
 }
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+/**
+ * Con qué se compara un período: un mes en curso (del 1 a hoy) contra el mismo tramo del mes anterior; lo demás, contra
+ * los mismos días corridos justo antes (una semana o menos: la semana anterior).
+ */
+export function periodoAnterior(p: { desde: string; hasta: string }): { desde: string; hasta: string; nombre: string } {
+  const [a, m] = p.desde.split('-').map(Number)
+  if (p.desde.endsWith('-01') && p.desde.slice(0, 7) === p.hasta.slice(0, 7)) {
+    const mesPrevio = m === 1 ? 12 : m - 1
+    const anio = m === 1 ? a - 1 : a
+    const ultimo = new Date(Date.UTC(anio, mesPrevio, 0)).getUTCDate()
+    const dia = Math.min(Number(p.hasta.slice(8, 10)), ultimo)
+    const ym = `${anio}-${String(mesPrevio).padStart(2, '0')}`
+    return { desde: `${ym}-01`, hasta: `${ym}-${String(dia).padStart(2, '0')}`, nombre: MESES[mesPrevio - 1] }
+  }
+  const dias = Math.round((Date.parse(p.hasta) - Date.parse(p.desde)) / 86_400_000) + 1
+  const salto = dias <= 7 ? 7 : dias
+  const desde = restarDias(p.desde, salto)
+  const nombre = p.desde === p.hasta ? `el ${DIAS_LARGOS[diaDeSemana(p.desde)]} pasado` : dias <= 7 ? 'la semana pasada' : 'el período anterior'
+  return { desde, hasta: restarDias(p.hasta, salto), nombre }
+}
+
+/** «diciembre» de un período de un solo mes; null si cruza meses. */
+export function nombreMes(p: { desde: string; hasta: string }): string | null {
+  return p.desde.slice(0, 7) === p.hasta.slice(0, 7) ? MESES[Number(p.desde.slice(5, 7)) - 1] : null
+}
+
+/** «+8,4 %» con un decimal (mitad lejos de cero); null si no hay con qué comparar. */
+export function variacionConDecimal(actualCentavos: number, anteriorCentavos: number): { texto: string; sube: boolean } | null {
+  if (!Number.isSafeInteger(actualCentavos) || !Number.isSafeInteger(anteriorCentavos) || anteriorCentavos <= 0) return null
+  const dif = actualCentavos - anteriorCentavos
+  const decimas = Math.floor((Math.abs(dif) * 2000 + anteriorCentavos) / (2 * anteriorCentavos))
+  const signo = decimas === 0 ? '' : dif < 0 ? '−' : '+'
+  return { texto: `${signo}${Math.floor(decimas / 10)},${decimas % 10} %`, sube: dif >= 0 }
+}
+
 /** Monto abreviado de una barra: «$341 mil», «$1,2 M»; debajo de mil pesos, el importe tal cual. */
 export function montoAbreviado(centavos: number): string {
   const pesos = Math.round(Math.max(centavos, 0) / 100)

@@ -5,11 +5,11 @@
 // Contrato de pantalla (#/facturacion-pendiente, views/FacturacionPendiente.svelte):
 //   - Caja: enlace [data-testid="indicador-facturacion"] "N sin facturar" (dibujo Main de Almacén) solo si hay alertas; no toma el foco.
 //   - Alt+T: enlace [data-testid="ir-facturacion-pendiente"] "Ir a Facturas".
-//   - Pantalla: h1 "Facturación pendiente"; tarjeta [data-testid="comprobante-pendiente-{id}"] con [motivo-{id}] y botones
-//     [reenviar-{id}] / [destrabar-{id}] / [reintentar-{id}] (alto >= 44 px); [ver-detalle-{id}] despliega [rechazo-{id}]
-//     (texto de ARCA) y [descartar-{id}] (T-DIS-06).
-//   - Reenviar: PIN (lee el receptor) → formulario (Tipo / Número de documento, Condición) → PIN → aviso «Se reenvió a ARCA.».
-//   - Descartar: motivo [campo-motivo] con aviso de no poner DNI/CUIT → PIN → aviso «Quedó descartado.».
+//   - Pantalla: h1 "Facturas"; renglón [data-testid="comprobante-pendiente-{id}"] con [motivo-{id}] y su botón
+//     [reenviar-{id}] / [destrabar-{id}] / [reintentar-{id}]; el renglón elegido muestra abajo [rechazo-{id}] y
+//     [descartar-{id}] (T-CERO-08).
+//   - Reenviar: PIN (lee el receptor) → ventana «Corregir y reenviar» (Documento / Número / Condición y PIN) → aviso «Se reenvió a ARCA.».
+//   - Descartar: ventana con motivo [campo-motivo] (aviso de no poner DNI/CUIT) y PIN → aviso «Quedó descartado.».
 // La spec deja todo resuelto (reenvía o descarta): no deja comprobantes rechazados para las demás specs.
 import { expect, test, type Page } from '@playwright/test'
 import {
@@ -87,7 +87,7 @@ async function ventaRechazada(page: Page, cuenta: number, ean: string, nombre: s
 
 async function irAPendientes(page: Page): Promise<void> {
   await page.goto('/#/facturacion-pendiente')
-  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()
 }
 
 async function pedirPin(page: Page): Promise<void> {
@@ -127,24 +127,24 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   await page.goto('/#/')
   const indicador = page.getByTestId('indicador-facturacion')
   await expect(indicador).toHaveText(/^\s*\d+ sin facturar$/, { timeout: 70_000 })
-  expect(await alto(indicador)).toBeGreaterThanOrEqual(44)
+  expect(await alto(indicador)).toBeGreaterThanOrEqual(28)
   await escanearConLector(page, EAN_A)
   await expect(page.getByTestId('ticket-total')).toHaveText('$10.000.000')
   await limpiarTicketSiExiste(page)
 
   await indicador.click()
-  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()
   const tarjeta = page.getByTestId(`comprobante-pendiente-${id}`)
   await expect(tarjeta).toBeVisible()
-  await expect(page.getByTestId(`motivo-${id}`)).toContainText('ARCA la rechazó')
+  await expect(page.getByTestId(`motivo-${id}`)).toContainText('Rechazada')
   // El WSFE falso no guarda el XML de ARCA: la lista de rechazo llega vacía (la cubre Go); acá solo el motivo.
   await expect(page.getByTestId(`destrabar-${id}`)).toHaveCount(0)
-  expect(await alto(page.getByTestId(`reenviar-${id}`))).toBeGreaterThanOrEqual(44)
+  expect(await alto(page.getByTestId(`reenviar-${id}`))).toBeGreaterThanOrEqual(28)
 
   await page.getByTestId(`reenviar-${id}`).click()
   await pedirPin(page) // lee el receptor
-  const form = page.getByRole('dialog', { name: 'Corregir y volver a mandar' })
-  await expect(form.getByLabel('Número de documento')).toHaveValue('11111111')
+  const form = page.getByRole('dialog', { name: 'Corregir y reenviar' })
+  await expect(form.getByLabel('Número de documento')).toHaveValue('11.111.111')
   await form.getByLabel('Número de documento').fill('22222222')
   // RN-15: una ráfaga de lector + Enter en el campo no lo cambia, avisa y no avanza el paso.
   await escanearConLector(page, LECTURA_AJENA)
@@ -152,8 +152,8 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   await expect(page.getByText(AVISO_LECTOR)).toBeVisible()
   await expect(form).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
-  await form.getByRole('button', { name: 'Reenviar' }).click()
-  await pedirPin(page)
+  await form.getByLabel('PIN del Dueño').fill(PIN_E2E)
+  await form.getByRole('button', { name: 'Reenviar a ARCA' }).click()
   await expect(page.getByTestId('aviso-pendientes')).toContainText('Se reenvió a ARCA.')
   await esperarSinTarjeta(page, id)
 })
@@ -166,29 +166,27 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
   await limpiarTicketSiExiste(page)
   await irAPendientes(page)
 
-  // T-DIS-06: Descartar vive en «Ver detalle» (relevamiento 9.9), como peligro secundario.
-  await page.getByTestId(`ver-detalle-${id}`).click()
+  // Descartar vive en el detalle del renglón elegido.
+  await page.getByTestId(`comprobante-pendiente-${id}`).click()
   await page.getByTestId(`descartar-${id}`).click()
-  const motivo = page.getByRole('dialog', { name: 'Descartar comprobante' })
-  await expect(motivo.getByTestId('aviso-motivo')).toHaveText('No pongas el DNI ni el CUIT en el motivo.')
-  await motivo.getByRole('button', { name: 'Seguir' }).click()
+  const motivo = page.getByRole('dialog', { name: 'Descartar la factura' })
+  await expect(motivo.getByTestId('aviso-motivo')).toContainText('No pongas el DNI ni el CUIT en el motivo.')
+  await motivo.getByTestId('motivo-seguir').click()
   await expect(motivo.getByRole('alert')).toHaveText('Escribí el motivo.')
   await motivo.getByTestId('campo-motivo').fill('El cliente no quiso factura')
-  // RN-15: una ráfaga de lector + Enter en el motivo lo deja como estaba, avisa y no avanza el paso.
+  // RN-15: una ráfaga de lector + Enter en el motivo lo deja como estaba, avisa y no descarta.
   await escanearConLector(page, LECTURA_AJENA)
   await expect(motivo.getByTestId('campo-motivo')).toHaveValue('El cliente no quiso factura')
   await expect(page.getByText(AVISO_LECTOR)).toBeVisible()
   await expect(motivo).toBeVisible()
-  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
-  await motivo.getByRole('button', { name: 'Seguir' }).click()
 
-  const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-  await pin.getByLabel('PIN del Dueño', { exact: true }).fill('0000')
-  await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
-  await expect(pin.getByRole('alert')).toBeVisible()
+  await motivo.getByLabel('PIN del Dueño').fill('0000')
+  await motivo.getByTestId('motivo-seguir').click()
+  await expect(motivo.getByRole('alert')).toBeVisible()
   await expect(page.getByTestId(`comprobante-pendiente-${id}`)).toBeVisible()
 
-  await pedirPin(page)
+  await motivo.getByLabel('PIN del Dueño').fill(PIN_E2E)
+  await motivo.getByTestId('motivo-seguir').click()
   await expect(page.getByTestId('aviso-pendientes')).toContainText('Quedó descartado.')
   await esperarSinTarjeta(page, id)
 })
@@ -202,6 +200,6 @@ test('pendiente: se entra desde Alt+T con el botón', async ({ page }) => {
   await expect(entrada).toHaveText('Ir a Facturas')
   expect(await alto(entrada)).toBeGreaterThanOrEqual(34)
   await entrada.click()
-  await expect(page.getByRole('heading', { name: 'Facturas pendientes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/#\/facturacion-pendiente$/)
 })

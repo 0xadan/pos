@@ -6,8 +6,6 @@ export const PENDIENTE = {
   etiquetasModelosFabrica: false,
   /** Cartel «Fiestas»: «Probar». */
   cartelFiestasProbar: false,
-  /** Informes › Ventas: renglón «hora pico». */
-  informeHoraPico: false,
   /** Asistente: «Armar oferta con estos». */
   asistenteArmarOferta: false,
   /** Configuración › Usuarios: «Permisos». */

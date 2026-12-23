@@ -14,6 +14,8 @@ export const MOTIVOS_A_REVISAR = [
   'antes_de_activar',
   'vinculado',
   'rubro_no_habilitado',
+  'pago_anotado',
+  'monto_distinto_venta',
 ] as const
 export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
@@ -23,6 +25,7 @@ export interface ComprobanteCobro {
   numero: number | null
   montoCentavos: number
   cobroRecibidoId: number | null
+  puntoVenta?: number
 }
 
 export interface CobroConFactura {
@@ -74,6 +77,7 @@ export function comprobanteCobroDeJSON(v: unknown): ComprobanteCobro | null {
   const estado = ESTADOS.find((e) => e === o.estado)
   if (estado === undefined) invalido()
   return {
+    ...(typeof o.punto_venta === 'number' ? { puntoVenta: o.punto_venta } : {}),
     id: entero(o.id),
     estado,
     numero: o.numero === undefined || o.numero === null ? null : entero(o.numero),
@@ -94,6 +98,8 @@ const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
   antes_de_activar: 'Llegó antes de activar la facturación',
   vinculado: 'Está vinculado a una venta',
   rubro_no_habilitado: 'El rubro no está habilitado para este CUIT',
+  pago_anotado: 'Puede ser un pago que ya anotaste',
+  monto_distinto_venta: 'el monto no es el de la venta',
 }
 
 // Un código que el frontend no conoce igual explica algo (RN-23).
@@ -189,8 +195,9 @@ export function crearClienteCobrosFacturacion(api: Api) {
     async configurarFacturacion(id: number, d: { activo: boolean; rubroId: number | null; pin: string }): Promise<void> {
       await api.pedir('PUT', `/api/cuentas-cobro/${id}/facturacion`, { activo: d.activo, rubro_id: d.rubroId, pin: d.pin })
     },
-    async facturar(id: number): Promise<void> {
-      await api.pedir('POST', `/api/cobros-recibidos/${id}/facturar`)
+    /** `confirmar`: «Facturar igual» un cobro que puede ser un pago ya anotado (409 `pago_anotado`). */
+    async facturar(id: number, confirmar = false): Promise<void> {
+      await api.pedir('POST', `/api/cobros-recibidos/${id}/facturar`, confirmar ? { confirmar: true } : undefined)
     },
     async noEsVenta(id: number): Promise<void> {
       await api.pedir('POST', `/api/cobros-recibidos/${id}/no-es-venta`)

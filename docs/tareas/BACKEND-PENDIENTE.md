@@ -219,16 +219,17 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 
 ## Informes › Ventas: hora pico
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Conectado (T-CERO-08).** (ADR 0088)
 - **Contrato:** `GET /api/informes/ventas/hora-pico?desde=&hasta=` → `{"hora_desde":18,"hora_hasta":20,"porcentaje_pb":3100}` o `null`. Mismos permisos, período y errores que `GET /api/informes/ventas`.
 - **Frontend:** `lib/gestionPendienteApi.ts` (`horaPicoVentas`, pasa a `desdeHora`/`hastaHora`/`porcentajePb`), `ModalInformeVentas.svelte`.
 
 ## Hoy: cantidad de cobros digitales
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Conectado (T-CERO-08).** (ADR 0088)
 - **Contrato:** cada renglón de `medios` en `GET /api/informes/ventas` suma `"cobros":31` (pagos de ventas; una devolución no cuenta). Un medio devuelto entero viene con `monto_centavos` 0.
 - **Frontend:** `views/Hoy.svelte`: sumar `cobros` de TRANSFERENCIA, QR y TARJETA.
 
 ## Mapa de productos: margen sobre el costo
+- **Conectado (T-CERO-08):** `margen_sobre_costo_pb`.
 - **Artboard:** GestMapaProductos (nota `gestion-f7n`: «El margen del Mapa se calcula sobre el costo, igual que en la ficha del producto»).
 - **Qué hace:** la columna «Margen» del Mapa muestra el margen sobre el costo, como la ficha del producto, en lugar del margen neto sobre la venta.
 - **Endpoint propuesto:** sumar a cada producto de `GET /api/informes/mapa-productos` el campo `margen_sobre_costo_pb` (ganancia ÷ costo, en puntos básicos, calculado en el backend con `shared/dinero`; `null` sin costo). El frontend no lo puede derivar: `margenNetoPb` ya descuenta comisiones y el costo no viaja.
@@ -239,7 +240,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 # Pendientes de la auditoría (2026-12-23)
 
 ## Facturas pendientes: destrabar con el número de ARCA
-- **Backend hecho; falta conectar la pantalla.** En una factura `DETENIDA`, «Destrabar» pregunta «¿Ya está en ARCA?» y, si está, pide el número.
+- **Conectado (T-CERO-08).** En una factura `DETENIDA`, «Destrabar» pregunta «¿Ya está en ARCA?» y, si está, pide el número.
 - **Contrato (solo el Dueño, con PIN):** `POST /api/fiscal/comprobantes/{id}/destrabar` `{ "pin", "motivo", "numero_arca": 123 }` → 200 `{ "resultado": "FACTURADO", "comprobante": {…} }`. 409: `no_detenida`, `numero_usado`, `numero_no_esta`, `otra_factura`, `serie_ocupada`, `consulta_fallida`, `consulta_ambigua`, con su mensaje. Sin `numero_arca`, como hasta ahora.
 
 ## Aviso «Toca probar que el backup se puede restaurar»: botón «Ya lo probé»
@@ -250,7 +251,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Frontend:** `lib/rentabilidad.ts` (`filaMapa`).
 
 ## Cobros recibidos: «Facturar» un cobro que puede ya estar anotado
-- **Backend hecho; falta conectar la pantalla.** Hasta conectarla, ese cobro no se puede facturar desde la pantalla: solo muestra el mensaje.
+- **Conectado (T-CERO-08).** En la ventana de la caja sigue solo el mensaje; «Facturar igual» está en Cobros recibidos.
 - **Contrato:** `POST /api/cobros-recibidos/{id}/facturar` → 409 `pago_anotado` si hay un pago anotado a mano que puede ser ese cobro. La pantalla muestra el mensaje y, con «Facturar igual», repite con `{ "confirmar": true }`. En la lista, `motivo_a_revisar` suma `pago_anotado`: «Puede ser un pago que ya anotaste».
 
 ## Elegir transferencia: el texto
@@ -330,14 +331,14 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Caja:** si el pago se hizo con `Y`, ese movimiento no se revierte. La pantalla conviene que lo aclare al confirmar.
 
 ## N10 · Conciliación por medio de pago (T-NUE-09)
-- **Backend hecho; falta conectar la pantalla** (Informes › Conciliación, RF-89). Solo lectura, solo el Dueño.
+- **Conectado (T-CERO-08)** (Cobros › Conciliación del mes, RF-89). Solo lectura, solo el Dueño.
 - **Contrato:** `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=…]` suma `"medios":[{"medio":"TRANSFERENCIA","cobros":412,"cobrado_centavos":289015000,"facturado_centavos":287765000}]`, con el filtro de CUIT aplicado (sin él, todos sumados). Mismos errores que hoy.
 - **Filas, en orden:** `TRANSFERENCIA`, `QR`, `TARJETA_POINT` («Tarjeta con Point»), `TARJETA_MANUAL` («Tarjeta a mano»), siempre las cuatro aunque estén en cero; `OTRO` («Otros ingresos») solo si hubo ingresos de Mercado Pago sin venta que no son transferencias.
 - **Qué cuenta:** `cobrado` suma lo mismo que `cobrado_digital_centavos` de los CUIT (pagos menos devoluciones, más cobros sin venta que no sean «No es venta»). `cobros` es la cantidad de cobros (una devolución no cuenta). `facturado` es la parte de `facturado_centavos` de los CUIT de ese medio: comprobantes con CAE y fecha del mes, menos las Notas de Crédito; no incluye las «C» de efectivo o fiado.
 - **Sin facturar:** la pantalla lo calcula (`cobrado − facturado`). Puede dar negativo: una factura con fecha de este mes de un cobro del mes anterior, o una devolución sin Nota de Crédito todavía.
 
 ## N11 · Cuánto subió el costo en «Precios sin cambiar» (T-NUE-10)
-- **Backend hecho; falta conectar la pantalla** (RF-45). Solo lectura, solo el Dueño (RN-24; al Cajero, 403 como hoy).
+- **Conectado (T-CERO-08).** (RF-45). Solo lectura, solo el Dueño (RN-24; al Cajero, 403 como hoy).
 - **Contrato:** cada producto de `GET /api/productos/desactualizados` suma `"costo_variacion_pb": 1200 | 0 | -500 | null`. Sin cambios de ruta, parámetros ni errores.
 - **Cálculo:** costo de hoy contra el que tenía cuando se cambió el precio por última vez, en puntos básicos sobre ese costo, truncado hacia cero.
 - **`null` («Sin compras»):** el producto (o su grupo de precio) no tiene ninguna compra sin anular, o falta alguno de los dos costos. `0` es «Igual»; negativo, bajó.
@@ -358,3 +359,67 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
+
+## Fidelidad al lienzo: backend que falta
+
+### Facturas: motivo al corregir y reenviar (I-Corregir-y-reenviar)
+- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/reenviar` `{pin, receptor|null, motivo?}` (hasta 200 letras, enmascarado como en `descartar`, va a la auditoría `COMPROBANTE_REENVIADO`). Misma respuesta y errores.
+- Mientras tanto el pedido con `motivo` da 400 `datos_invalidos`; la pantalla reenvía sin él y avisa que guardar el motivo todavía no está disponible.
+
+### Facturas: conflicto de número, «Sí, con otro número» (I-Conflicto-de-numero)
+- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/destrabar` `{pin, motivo, numero_arca}` también sobre una factura con conflicto (hoy solo `DETENIDA`): consulta ese número en ARCA y, si el contenido coincide, queda `FACTURADO`. Errores: los de la detenida.
+- Mientras tanto responde 409 `no_detenida` y la ventana dice «Todavía no está disponible.».
+
+### Facturas: «Trabada: espera a la anterior» (I-Facturas-pendientes)
+- **Falta el backend.** `GET /api/fiscal/pendientes`: `motivo: "ESPERA_ANTERIOR"` en un comprobante que espera porque otro de su serie (CUIT + punto de venta + tipo) está trabado. Sin acciones. La pantalla muestra «Ver por qué».
+
+### Facturas: columnas y filas de «Ventas sin factura» (I-Facturas-todo-en-orden)
+- **Falta el backend.** `GET /api/fiscal/pendientes`:
+  - cada `eventos[]` y `omitidos[]` suma `"medio": "Transferencia", "cuenta_nombre": "MP Verdulería", "monto_centavos": 840000` (lo cobrado sin factura). Mientras tanto la pantalla saca medio y total del detalle de la venta y muestra «—» en la cuenta.
+  - `descartados: [{"comprobante_id", "venta_id"|null, "creado", "descartado", "motivo", "medio", "cuenta_nombre", "monto_centavos"}]` (últimos 30 días): «Se descartó el 21/12 · «cobro duplicado»».
+- **«Ver la venta»** (falta la pantalla, no el backend): abrir el detalle de una venta desde Facturas; hoy dice «Todavía no está disponible.».
+
+### Cobros recibidos: nombre, medio y venta (I-Cobros-recibidos, T-CERO-08)
+- **Falta el backend.** La pantalla ya lee estos campos opcionales; sin ellos muestra «—» o solo el medio.
+- **Contrato:** `GET /api/cobros-recibidos` suma por cobro: `nombre_pagador` (texto, solo si Mercado Pago lo informa; no va a logs), `medio` (`"qr"` | `"point"`, ausente en transferencias y envíos), `venta_facturada` (bool, en cobros vinculados a una venta), `marcado_por` (nombre de quien marcó «No es venta»), `venta_sugerida` (número de ticket, con `motivo_a_revisar: "monto_distinto_venta"`, motivo nuevo), `pago_anotado` `{fecha_hora, cliente, monto_centavos}` (con `motivo_a_revisar: "pago_anotado"`), y `comprobante.punto_venta`. Mismos errores que hoy.
+- Choca con RF-80/CP-51 («sin datos del pagador») y suma un estado de «A revisar»: confirmar con el Dueño antes de programarlo.
+
+### Nota de crédito de un cobro: motivo (I-Nota-de-credito-y-pausa, T-CERO-08)
+- **Falta el backend.** El campo «Motivo» está dibujado y apagado.
+- **Contrato:** `POST /api/fiscal/cobros-recibidos/{id}/nota-credito` acepta `motivo` (texto opcional, ≤ 200); queda en la auditoría. 400 si es más largo; el resto igual.
+
+### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
+- **Falta el backend** para cobros que no están entre los últimos cargados (hoy sale «—»).
+- **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
+
+## Fidelidad al lienzo: backend que falta
+
+### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
+- `GET /api/informes/rentabilidad.csv?desde&hasta`, `GET /api/mermas.csv?desde&hasta`, `GET /api/auditoria.csv?desde&hasta`: 200 `text/csv` con `Content-Disposition`, como `ventas.csv`. Solo Dueño (403 `sin_permiso`), 400 con fechas inválidas.
+- `POST /api/informes/rentabilidad/imprimir?desde&hasta`, `POST /api/mermas/imprimir?desde&hasta`, `POST /api/informes/control/imprimir?desde&hasta`: 204; mismos errores que `informes/ventas/imprimir`; sin pulso de cajón.
+- **Falta el backend.** Los botones ya piden estas rutas; con 404 dicen «Todavía no está disponible.».
+
+### Mapa de productos: cantidad y stock (T-CERO-08)
+- `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período), `unidad` (`u`/`kg`) y `stock_milesimas` (null sin control de stock).
+- **Falta el backend.** La pantalla muestra «—».
+
+### Movimientos de caja: cancelaciones, renglones quitados, retiros e ingresos (T-CERO-08)
+- `GET /api/informes/control` (y su CSV): `eventos[].tipo` suma `TICKET_CANCELADO`, `RENGLON_QUITADO`, `RETIRO`, `INGRESO` (mismos campos; `ANULACION` sigue siendo la devolución). El resumen y cada usuario suman `cancelados` y `cancelado_centavos`.
+- `detalle`/`motivo` en una frase («8 productos · «El cliente no lo lleva»», «Con la tecla del cajón», «Jamón cocido 0,300 kg»).
+- **Falta el backend.** La tarjeta y la columna «Cancelados» muestran «—»; los filtros nuevos quedan vacíos.
+
+### Auditoría: total y frase del detalle (T-CERO-08)
+- `GET /api/auditoria`: la respuesta suma `total` (con los filtros, sin paginar) y cada entrada `resumen` (una frase: «Faltaron $2.000», «10 % a la venta 1.266»).
+- **Falta el backend.** «Mostrando N de —» y el detalle armado con clave y valor.
+
+### Precios sin cambiar: elegir el plazo (T-CERO-08)
+- `GET /api/productos/desactualizados?dias=15|30|60|90|180&desde&limite`: `dias` opcional (1..3650; sin él, el configurado) y la respuesta trae el `dias` usado. Solo Dueño; 400 fuera de rango. No cambia la configuración.
+- **Falta el backend.** Si responde otro `dias`, la pantalla dice «Todavía no está disponible.».
+
+### Mermas: qué pasa con el stock antes de dar de baja (T-CERO-08)
+- `GET /api/mermas/vista-previa?producto_id&cantidad_milesimas` (cantidad opcional): 200 `{stock_milesimas|null, queda_milesimas|null, perdida_centavos|null}` (costo con la aritmética de la baja, `shared/dinero`). Solo Dueño; 404 `no_existe`, 400 `datos_invalidos`.
+- **Falta el backend.** El recuadro muestra «—».
+
+### Hoy: tope anual y deuda vencida (T-CERO-08)
+- `GET /api/salud/avisos`: códigos nuevos `TOPE_ANUAL` (grupo «tener en cuenta»: «El Molino va por el 92 % del tope anual.») y `DEUDA_VENCIDA` («3 clientes con la deuda vencida.»).
+- **Falta el backend.** La pantalla dibuja los avisos que lleguen.

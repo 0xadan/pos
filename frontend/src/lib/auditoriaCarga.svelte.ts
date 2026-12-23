@@ -34,7 +34,8 @@ export function crearCargaAuditoria(cliente: ClienteAuditoria, opciones: Opcione
     masCargando: boolean
     errorMas: string
     catalogo: FiltrosAuditoria | null
-  }>({ estado: 'cargando', entradas: [], siguiente: null, mensaje: '', errorRango: '', masCargando: false, errorMas: '', catalogo: null })
+    total: number | null
+  }>({ total: null,  estado: 'cargando', entradas: [], siguiente: null, mensaje: '', errorRango: '', masCargando: false, errorMas: '', catalogo: null })
 
   function consulta(antesDe?: number) {
     return {
@@ -59,6 +60,7 @@ export function crearCargaAuditoria(cliente: ClienteAuditoria, opciones: Opcione
       if (!vigencia.esVigente(t)) return
       v.entradas = p.entradas
       v.siguiente = p.siguienteAntesDe
+      v.total = p.total ?? null
       v.errorRango = ''
       v.mensaje = ''
       v.estado = 'listo'

@@ -1,7 +1,6 @@
 <script lang="ts">
-  // «Descargar paquete del mes» (RF-89, CP-69; dibujos ConciliacionDescargando y ConciliacionDescargado): baja el ZIP
-  // con fetch (components/descarga/BotonDescarga.svelte), pasa a «Descargando…» y a «✓ Descargado». Si falla, avisa la
-  // pantalla.
+  // «Descargar el paquete para el contador» (RF-89, CP-69): baja el ZIP con fetch (components/descarga/BotonDescarga),
+  // pasa a «Descargando…» y a «✓ Descargado». Si falla, avisa la pantalla.
   import { urlPaquete } from '../../lib/conciliacionApi'
   import BotonDescarga from '../descarga/BotonDescarga.svelte'
 
@@ -18,10 +17,10 @@
 
 <BotonDescarga
   url={urlPaquete(mes, cuit ?? undefined)}
-  rotulo="Descargar paquete del mes"
+  rotulo="Descargar el paquete para el contador"
   nombrePorDefecto="paquete-contador.zip"
-  clase="boton-gestion-primario disabled:!bg-superficie-2 disabled:!text-tinta-3"
-  claseHecho="!border !border-exito-borde !bg-exito-fondo !text-exito-texto"
+  clase="inline-flex h-8.5 shrink-0 cursor-pointer items-center rounded-control border px-3 text-control font-semibold whitespace-nowrap border-azul bg-azul text-white enabled:hover:bg-azul-encima disabled:cursor-default disabled:opacity-45"
+  claseHecho="border-listo-borde! bg-listo-fondo! text-listo!"
   testid="boton-paquete"
   {deshabilitado}
   avisarFallo={false}

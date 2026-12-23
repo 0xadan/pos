@@ -5,10 +5,11 @@
 import { readFileSync } from 'node:fs'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
+import { tipoDeMotivo } from '../../lib/mermasVista'
 import ModalMermaBaja from './ModalMermaBaja.svelte'
 
 const noop = () => {}
-const h = render(ModalMermaBaja, { props: { onVolver: noop, onHecha: noop } }).body
+const h = render(ModalMermaBaja, { props: { onHecha: noop } }).body
 
 function limpio(x: string): string {
   return x.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -25,33 +26,32 @@ describe('Dar de baja: formulario sin producto (RF-51, CP-15)', () => {
     expect(h).not.toContain('data-testid="baja-resultado"')
   })
 
-  it('«Merma | Consumo interno» con Merma elegida', () => {
-    expect(h).toMatch(/aria-selected="true"[^>]*data-testid="baja-tipo-MERMA"|data-testid="baja-tipo-MERMA"[^>]*aria-selected="true"/)
-    expect(limpio(h)).toContain('Merma')
-    expect(limpio(h)).toContain('Consumo interno')
+  it('sin selector de tipo: «Uso del local» es consumo interno y los demás motivos, merma', () => {
+    expect(h).not.toContain('baja-tipo-')
+    expect(tipoDeMotivo('uso_local')).toBe('CONSUMO_INTERNO')
+    for (const id of ['vencido', 'roto', 'mal_estado', 'otro'] as const) expect(tipoDeMotivo(id)).toBe('MERMA')
   })
 
-  it('«Cantidad» por unidad (sin unidad «g») y teclado en pantalla sin coma', () => {
+  it('«Cantidad» por unidad (sin unidad «g») y sin teclado en pantalla', () => {
     const t = limpio(h)
     expect(t).toContain('Cantidad')
     expect(t).not.toContain('Gramos')
     expect(h).toContain('data-testid="baja-cantidad"')
-    for (const tecla of ['7', '8', '9', '4', '5', '6', '1', '2', '3', '00', '0', '⌫']) expect(h).toContain(`data-tecla="${tecla}"`)
-    expect(h).not.toContain('data-tecla=","')
+    expect(h).not.toContain('data-tecla=')
   })
 
   it('los cinco motivos en orden y ninguno elegido; «Otro» sin campo de texto', () => {
     const t = limpio(h)
-    expect(t).toMatch(/Motivo Vencido Roto En mal estado Uso del local Otro/)
-    expect((h.match(/aria-checked="true"/g) ?? []).length).toBe(0)
-    expect(h).toContain('data-testid="baja-motivo-otro"') // la píldora «Otro»
+    expect(t).toMatch(/Motivo Vencido Roto En mal estado Uso del local Otro se escribe el motivo/)
+    expect((h.match(/\schecked(=|\s|\/|>)/g) ?? []).length).toBe(0)
+    expect(h).toContain('data-testid="baja-motivo-otro"') // el círculo «Otro»
     expect(h).not.toContain('data-testid="baja-motivo-texto"')
     expect(h).not.toContain('data-testid="baja-motivo-error"')
   })
 
   it('el botón dice «Dar de baja» y está apagado sin producto', () => {
     expect(h).toMatch(/<button[^>]*data-testid="baja-confirmar"[^>]*disabled|<button[^>]*disabled[^>]*data-testid="baja-confirmar"/)
-    expect(h).toMatch(/data-testid="baja-confirmar"[^>]*>Dar de baja</)
+    expect(limpio(h.slice(h.indexOf('data-testid="baja-confirmar"')))).toContain('Dar de baja')
   })
 
   it('campos sin error: sin aria-invalid ni mensajes', () => {

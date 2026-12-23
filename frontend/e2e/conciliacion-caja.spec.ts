@@ -68,10 +68,16 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
     if (r.method() !== 'GET') posts.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
 
-  for (const fila of [0, 1]) {
+  // Las de «monto distinto» van en su pestaña (I-Conciliacion); la devolución, en «Para revisar».
+  const abrirFila = async (pestana: 'revisar' | 'monto', n: number) => {
     await page.goto(`/#/conciliacion/${MES}`)
-    await expect(page.getByTestId('fila-inconsistencia')).toHaveCount(4)
-    await page.getByTestId('fila-inconsistencia').nth(fila).getByTestId('accion-revisar').click()
+    await expect(page.getByTestId('pestana-revisar')).toHaveText('Para revisar · 1')
+    await expect(page.getByTestId('pestana-monto')).toHaveText('Monto distinto · 3')
+    await page.getByTestId(`pestana-${pestana}`).click()
+    await page.getByTestId('fila-inconsistencia').nth(n).getByTestId('accion-revisar').click()
+  }
+  for (const pestana of ['monto', 'revisar'] as const) {
+    await abrirFila(pestana, 0)
     await expect(page).toHaveURL(/\/#\/$/)
     const m = modalVentas(page)
     await expect(m).toBeVisible()
@@ -81,15 +87,13 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
   }
 
   // Sin venta (cuenta corriente): Alt+T abre sin venta elegida.
-  await page.goto(`/#/conciliacion/${MES}`)
-  await page.getByTestId('fila-inconsistencia').nth(2).getByTestId('accion-revisar').click()
+  await abrirFila('monto', 1)
   await expect(modalVentas(page)).toBeVisible()
   await expect(modalVentas(page).getByTestId('venta-detalle')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // La venta pedida no aparece: se abre sin elegir y sin error.
-  await page.goto(`/#/conciliacion/${MES}`)
-  await page.getByTestId('fila-inconsistencia').nth(3).getByTestId('accion-revisar').click()
+  await abrirFila('monto', 2)
   await expect(modalVentas(page)).toBeVisible()
   await expect(modalVentas(page).getByTestId('venta-detalle')).toHaveCount(0)
   await expect(modalVentas(page).getByRole('alert')).toHaveCount(0)
@@ -102,13 +106,14 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
   expect(posts).toEqual([])
 })
 
-test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no para el Cajero', async ({ page }) => {
+test('RN-21: Cobros trae la pestaña «Conciliación del mes» para el Dueño y no para el Cajero', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/')
   await esperarConectada(page)
   const dueno = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
   const duenoId = dueno.usuarios.find((u) => u.rol === 'DUENO')!.id
-  await expect(page.getByTestId('nav-gestion-conciliacion')).toBeVisible()
+  await page.goto('/#/cobros-recibidos')
+  await expect(page.getByTestId('pestana-conciliacion')).toBeVisible()
   await page.goto('/#/')
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
@@ -119,7 +124,9 @@ test('RN-21: la barra de Gestión trae «Conciliación» para el Dueño y no par
     await page.reload()
     await esperarConectada(page)
       await expect(page.getByTestId('nav-gestion-facturacion-pendiente')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
+    await page.goto('/#/cobros-recibidos')
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
+    await expect(page.getByTestId('pestana-conciliacion')).toHaveCount(0)
   } finally {
     await page.request.post('/api/operador', con({ usuario_id: duenoId, pin: PIN_E2E }))
     await page.request.post('/api/operador/salir', con({}))

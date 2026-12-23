@@ -281,8 +281,8 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   expect(caja?.width).toBe(960)
   expect(caja?.height).toBe(680) // 660 del lienzo + 20 para que entren los cinco medios con las píldoras de período
   for (const p of PESTANAS_INFORME) await expect(modal.getByRole('tab', { name: p, exact: true })).toBeVisible()
-  for (const p of PILDORAS_PERIODO) await expect(modal.getByRole('radio', { name: p, exact: true })).toBeVisible()
-  await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
+  for (const p of PILDORAS_PERIODO) await expect(modal.getByTestId('informe-periodo').getByRole('option', { name: p, exact: true })).toHaveCount(1)
+  await expect(modal.getByTestId('informe-periodo')).toHaveValue('hoy')
   await expect(modal.getByText('Vendido hoy')).toBeVisible()
   await expect(modal.getByTestId('informe-tickets')).toHaveText(String(api.tickets))
   // Relevamiento completo 50: en pesos enteros, como el lienzo; los redondea el backend (ticket_promedio_pesos).
@@ -304,7 +304,7 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal.getByRole('button', { name: BOTON_DESCARGAR_CSV })).toBeVisible()
 
   // Ayer y Otro rango.
-  await modal.getByRole('radio', { name: 'Ayer', exact: true }).click()
+  await modal.getByTestId('informe-periodo').selectOption('ayer')
   await expect(modal.getByText('Vendido ayer')).toBeVisible()
   await elegirOtroRango(modal, 'informe', hoy, hoy)
   await expect(modal.getByText('Vendido hoy')).toBeVisible()

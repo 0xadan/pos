@@ -1,137 +1,235 @@
 <script lang="ts">
-  // «Hoy» (#/hoy; lienzo 64be, GestInicio): lo primero que ve el Dueño al entrar a Gestión (el Cajero no la ve, RN-21).
-  // Arriba, el día: vendido contra el mismo día de la semana pasada, ganancia estimada y cobrado digital (que se
-  // factura solo). Abajo, lo que hay que resolver (cada aviso lleva a su pantalla), lo más vendido, qué reponer y
-  // los pagos de la semana. Solo lee: usa los informes, los avisos de salud, la reposición y la agenda de pagos que
-  // ya existen. Cada bloque carga por su cuenta: si uno falla avisa en ámbar y los demás siguen.
+  // «Hoy» (#/hoy; I-Hoy, I-Hoy-bloque-sin-cargar): lo primero que ve el Dueño (el Cajero no la ve, RN-21). Arriba, cuatro
+  // números del día; abajo, lo que hay que resolver y tener en cuenta, cómo viene la semana, lo más vendido, los pagos
+  // y qué reponer. Solo lee. Cada bloque carga por su cuenta: si uno falla lo dice, ofrece probar de nuevo y los demás
+  // siguen.
   import { onMount } from 'svelte'
   import { conexion } from '../stores/conexion.svelte'
-  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
-  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import Aviso from '../components/base/Aviso.svelte'
+  import Boton from '../components/base/Boton.svelte'
+  import EncabezadoPantalla from '../components/base/EncabezadoPantalla.svelte'
+  import Icono from '../components/base/Icono.svelte'
+  import Panel from '../components/base/Panel.svelte'
+  import Tarjeta from '../components/control/Tarjeta.svelte'
+  import { MARCO_TABLA, TABLA, TD, TH, TR } from '../components/control/tabla'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import type { AvisoPago } from '../lib/agendaApi'
+  import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
+  import { crearClienteClientesApi } from '../lib/clientesApi'
+  import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { formatearPantalla } from '../lib/dinero'
   import { hoyLocal } from '../lib/fecha'
   import { hrefGestion } from '../lib/gestion'
   import {
     accionDeAviso,
-    cobradoDigitalCentavos,
+    cierraLosDomingos,
+    cobradoSinEfectivo,
+    comoVieneLaSemana,
     fechaLarga,
     masVendidos,
     pagosDeLaSemana,
     paraReponer,
     productosSinCosto,
-    textoTurno,
     type FilaPago,
-    type FilaReponer,
-    type FilaVendida,
   } from '../lib/hoyVista'
-  import { periodoSemanaAnterior, textoComparacion, variacionPorcentual } from '../lib/informeVentasVista'
+  import { periodoAnterior, variacionConDecimal } from '../lib/informeVentasVista'
   import { crearClienteInformes, type InformeVentas } from '../lib/informesApi'
+  import { restarDias } from '../lib/periodo'
   import { crearClientePrecios } from '../lib/preciosDesactualizadosApi'
   import { crearClienteRentabilidad } from '../lib/rentabilidadApi'
   import { crearClienteReposicion } from '../lib/reposicionApi'
-  import { crearClienteSalud, type Aviso } from '../lib/saludApi'
+  import { crearClienteSalud, type Aviso as AvisoSalud } from '../lib/saludApi'
   import { partirAviso } from '../lib/saludVista'
+  import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { clienteAgenda, pagosAvisos } from '../stores/pagosAvisos.svelte'
   import { facturacionPendiente } from '../stores/facturacionPendiente.svelte'
   import { api } from '../stores/sesion.svelte'
-  import { turno } from '../stores/turno.svelte'
 
   const hoy = hoyLocal()
   const informes = crearClienteInformes(api)
+  const unDia = { desde: hoy, hasta: hoy }
+  const previo = periodoAnterior(unDia)
 
   function mensaje(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
     return MENSAJE_GENERICO
   }
 
-  // --- Arriba: el día ---
+  /** Cada bloque que puede fallar y volver a pedirse solo. */
+  type Bloque = 'dia' | 'comparacion' | 'ganancia' | 'cajon' | 'avisos' | 'precios' | 'semana' | 'reponer' | 'pagos'
+  let errores = $state<Partial<Record<Bloque, string>>>({})
+
   let hoyInforme = $state<InformeVentas | null>(null)
-  let semanaPasada = $state<InformeVentas | null>(null)
+  let anterior = $state<InformeVentas | null>(null)
   let sinCosto = $state<number | null>(null)
   let gananciaCentavos = $state<number | null>(null)
-  let errorDia = $state<string | null>(null)
-  let errorGanancia = $state<string | null>(null)
-  let errorComparacion = $state(false)
-
-  const comparacion = $derived(
-    hoyInforme !== null && semanaPasada !== null
-      ? textoComparacion(variacionPorcentual(hoyInforme.ventasCentavos, semanaPasada.ventasCentavos), { desde: hoy, hasta: hoy })
-      : null,
-  )
-  const alertasFacturas = $derived(facturacionPendiente.alertas)
-
-  // --- Abajo ---
-  let avisos = $state<Aviso[] | null>(null)
+  let cajonCentavos = $state<number | null>(null)
+  let sinTurno = $state(false)
+  let semana = $state<InformeVentas | null>(null)
+  let avisos = $state<AvisoSalud[] | null>(null)
   let avisosPago = $state<AvisoPago[]>([])
   let viejos = $state(0)
-  let errorViejos = $state(false)
-  let errorAvisos = $state<string | null>(null)
-  let reponer = $state<{ total: number; filas: FilaReponer[] } | null>(null)
-  let errorReponer = $state<string | null>(null)
+  let reponer = $state<ReturnType<typeof paraReponer> | null>(null)
   let pagos = $state<FilaPago[] | null>(null)
-  let errorPagos = $state<string | null>(null)
-  const vendidos = $derived<FilaVendida[]>(hoyInforme === null ? [] : masVendidos(hoyInforme))
+  let actualizado = $state('')
 
-  const resolver = $derived([
-    ...(avisos ?? []).map(partirAviso).filter((p) => p.grupo === 'resolver').map((p) => ({ codigo: p.aviso.codigo, titulo: p.titulo, grave: p.aviso.nivel === 'grave' })),
-    ...avisosPago.filter((a) => a.codigo === 'PAGO_PROVEEDOR_VENCIDO').map((a) => ({ codigo: a.codigo, titulo: partirAviso({ ...a, datos: {} }).titulo, grave: true })),
-  ])
-  const enCuenta = $derived(
-    (avisos ?? []).map(partirAviso).filter((p) => p.grupo === 'tener-en-cuenta').map((p) => ({ codigo: p.aviso.codigo, titulo: p.titulo })),
-  )
+  const comparacion = $derived(hoyInforme && anterior ? variacionConDecimal(hoyInforme.ventasCentavos, anterior.ventasCentavos) : null)
+  const digital = $derived(hoyInforme ? cobradoSinEfectivo(hoyInforme) : null)
+  const sinDomingos = $derived(semana ? cierraLosDomingos(semana.dias, restarDias(hoy, 13)) : false)
+  const barras = $derived(semana ? comoVieneLaSemana(semana.dias, hoy, sinDomingos) : [])
+  const vendidos = $derived(hoyInforme ? masVendidos(hoyInforme, 8) : [])
+  const mayorVendido = $derived(vendidos[0]?.montoCentavos ?? 0)
+  const cobrosPorRevisar = $derived(contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas))
+  // «$12.500 y $4.300, sin venta.»: los montos de los que hay que revisar.
+  const montosPorRevisar = $derived.by(() => {
+    const montos = cobrosRecibidos.estado.cobros
+      .filter((c) => contarCobrosPendientes([c], cobrosRecibidos.estado.cuentas) === 1)
+      .map((c) => formatearPantalla(c.montoCentavos))
+    if (montos.length === 0 || montos.length > 3) return 'Sin venta.'
+    const ultimo = montos.pop()
+    return `${montos.length > 0 ? `${montos.join(', ')} y ` : ''}${ultimo}, sin venta.`
+  })
+  const alertasFacturas = $derived(facturacionPendiente.alertas)
 
-  // Cada carga lleva su número: la respuesta de una carga vieja (antes de reconectar o de «Actualizar») se descarta.
-  let tanda = 0
-  let cargando = $state(false)
+  interface Renglon {
+    clave: string
+    titulo: string
+    detalle: string
+    accion: { rotulo: string; href: string } | null
+    testid: string
+  }
 
-  function cargar(): void {
-    const mia = ++tanda
-    cargando = true
-    let faltan = 0
-    const pedir = <T,>(promesa: Promise<T>, alOk: (r: T) => void, alError: (m: string) => void): void => {
-      faltan++
-      const fin = (): void => {
-        if (--faltan === 0 && mia === tanda) cargando = false
-      }
-      promesa.then(
+  const partidos = $derived((avisos ?? []).map(partirAviso))
+  const resolver = $derived.by((): Renglon[] => {
+    const lista: Renglon[] = partidos
+      .filter((p) => p.grupo === 'resolver')
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo), testid: 'hoy-aviso' }))
+    avisosPago
+      .filter((a) => a.codigo === 'PAGO_PROVEEDOR_VENCIDO')
+      .forEach((a, i) => {
+        const p = partirAviso({ ...a, datos: {} })
+        lista.push({ clave: `${a.codigo}-agenda-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(a.codigo), testid: 'hoy-aviso' })
+      })
+    if (cobrosPorRevisar > 0) {
+      lista.push({
+        clave: 'cobros',
+        titulo: `${cobrosPorRevisar} ${cobrosPorRevisar === 1 ? 'cobro de Mercado Pago' : 'cobros de Mercado Pago'} para revisar.`,
+        detalle: montosPorRevisar,
+        accion: { rotulo: 'Ir a Cobros', href: hrefGestion('cobros-recibidos') },
+        testid: 'hoy-aviso',
+      })
+    }
+    if (alertasFacturas > 0 && !partidos.some((p) => p.aviso.codigo === 'PENDIENTE_CAE')) {
+      lista.push({
+        clave: 'facturas',
+        titulo: `${alertasFacturas} ${alertasFacturas === 1 ? 'factura sin emitir.' : 'facturas sin emitir.'}`,
+        detalle: '',
+        accion: { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') },
+        testid: 'hoy-aviso',
+      })
+    }
+    return lista
+  })
+  const enCuenta = $derived.by((): Renglon[] => {
+    const lista: Renglon[] = partidos
+      .filter((p) => p.grupo === 'tener-en-cuenta')
+      .map((p, i) => ({ clave: `${p.aviso.codigo}-${i}`, titulo: p.titulo, detalle: p.detalle, accion: accionDeAviso(p.aviso.codigo), testid: 'hoy-aviso-info' }))
+    if (reponer && reponer.total > 0) {
+      lista.push({
+        clave: 'reponer',
+        titulo: `${reponer.total} ${reponer.total === 1 ? 'producto para reponer.' : 'productos para reponer.'}`,
+        detalle: reponer.principal ? `${reponer.principal.cantidad} ${reponer.principal.cantidad === 1 ? 'es' : 'son'} de ${reponer.principal.nombre}.` : '',
+        accion: { rotulo: 'Ir a Reposición', href: hrefGestion('compras', 'reposicion') },
+        testid: 'hoy-aviso-reponer',
+      })
+    }
+    if (viejos > 0) {
+      lista.push({
+        clave: 'precios',
+        titulo: `${viejos} ${viejos === 1 ? 'producto con el precio sin cambiar' : 'productos con el precio sin cambiar'} hace mucho.`,
+        detalle: '',
+        accion: { rotulo: 'Ir a Precios', href: hrefGestion('informes', 'control', 'precios') },
+        testid: 'hoy-aviso-precios',
+      })
+    }
+    return lista
+  })
+
+  // Cada bloque lleva su número: la respuesta de un pedido viejo (antes de reconectar o de «Actualizar») se descarta.
+  const tandas: Partial<Record<Bloque, number>> = {}
+  let enVuelo = $state(0)
+  let viva = true
+
+  function pedir<T>(bloque: Bloque, promesa: () => Promise<T>, alOk: (r: T) => void, alError?: (e: unknown) => void): void {
+    const mia = (tandas[bloque] = (tandas[bloque] ?? 0) + 1)
+    delete errores[bloque]
+    enVuelo++
+    const vigente = (): boolean => viva && tandas[bloque] === mia
+    promesa().then(
+      (r) => {
+        enVuelo--
+        if (vigente()) alOk(r)
+      },
+      (e) => {
+        enVuelo--
+        if (!vigente()) return
+        if (alError) alError(e)
+        else errores[bloque] = mensaje(e)
+      },
+    )
+  }
+
+  const PEDIDOS: Record<Bloque, () => void> = {
+    dia: () => pedir('dia', () => informes.ventas(unDia), (r) => (hoyInforme = r)),
+    comparacion: () => pedir('comparacion', () => informes.ventas(previo), (r) => (anterior = r)),
+    ganancia: () =>
+      pedir(
+        'ganancia',
+        () => crearClienteRentabilidad(api).rentabilidad(unDia),
         (r) => {
-          if (mia === tanda) alOk(r)
-          fin()
+          gananciaCentavos = r.totales.netaCentavos
+          sinCosto = productosSinCosto(r.productos)
+        },
+      ),
+    cajon: () =>
+      pedir(
+        'cajon',
+        () => crearClienteClientesApi(api).obtenerEfectivoEsperado(),
+        (r) => {
+          cajonCentavos = r.esperadoEfectivoCentavos
+          sinTurno = false
         },
         (e) => {
-          if (mia === tanda) alError(mensaje(e))
-          fin()
+          cajonCentavos = null
+          // Sin turno abierto no es una falla.
+          sinTurno = e instanceof ErrorApi && e.estado === 409
+          if (!sinTurno) errores.cajon = mensaje(e)
         },
-      )
-    }
-    errorDia = errorGanancia = errorAvisos = errorReponer = errorPagos = null
-    errorComparacion = errorViejos = false
-    void turno.cargar()
-    const unDia = { desde: hoy, hasta: hoy }
-    pedir(informes.ventas(unDia), (r) => (hoyInforme = r), (m) => (errorDia = m))
-    pedir(informes.ventas(periodoSemanaAnterior(unDia)), (r) => (semanaPasada = r), () => (errorComparacion = true))
-    pedir(
-      crearClienteRentabilidad(api).rentabilidad(unDia),
-      (r) => {
-        gananciaCentavos = r.totales.netaCentavos
-        sinCosto = productosSinCosto(r.productos)
-      },
-      (m) => (errorGanancia = m),
-    )
-    pedir(crearClienteSalud(api).avisos(), (r) => (avisos = r), (m) => (errorAvisos = m))
-    pedir(pagosAvisos.cargar().then(() => [...pagosAvisos.avisos]), (r) => (avisosPago = r), () => {})
-    pedir(crearClientePrecios(api).obtener(0, 1), (r) => (viejos = r.total), () => (errorViejos = true))
-    pedir(crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r)), (m) => (errorReponer = m))
-    pedir(clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r)), (m) => (errorPagos = m))
+      ),
+    avisos: () => {
+      pedir('avisos', () => crearClienteSalud(api).avisos(), (r) => (avisos = r))
+      void pagosAvisos.cargar().then(() => (avisosPago = [...pagosAvisos.avisos]), () => {})
+    },
+    precios: () => pedir('precios', () => crearClientePrecios(api).obtener(0, 1), (r) => (viejos = r.total)),
+    semana: () => pedir('semana', () => informes.ventas({ desde: restarDias(hoy, 13), hasta: hoy }), (r) => (semana = r)),
+    reponer: () => pedir('reponer', () => crearClienteReposicion(api).reposicion({ dias: 7 }), (r) => (reponer = paraReponer(r))),
+    pagos: () => pedir('pagos', () => clienteAgenda.pagos({ estado: 'PENDIENTE' }), (r) => (pagos = pagosDeLaSemana(r))),
+  }
+
+  const HORA = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
+
+  function cargar(): void {
+    actualizado = HORA.format(new Date())
+    for (const p of Object.values(PEDIDOS)) p()
+    void cobrosRecibidos.cargar()
   }
 
   onMount(() => {
+    viva = true
     cargar()
     const dejar = facturacionPendiente.observar()
     return () => {
-      tanda++
+      viva = false
       dejar()
     }
   })
@@ -143,176 +241,223 @@
     if (e === 'conectado' && conexionPrevia !== 'conectado') cargar()
     conexionPrevia = e
   })
-
-  const TARJETA = 'flex flex-col gap-[0.1875em] rounded-[0.875em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]'
-  const CIFRA = 'text-[2em] leading-[1.1] font-extrabold tracking-[-0.02em] tabular-nums'
-  const SECCION = 'flex min-h-0 flex-col rounded-[0.875em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]'
-  const ROTULO = 'm-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase'
-  const BOTON_FILA =
-    'inline-flex h-[2.5em] flex-none items-center rounded-[0.625em] border border-borde-fuerte bg-white px-[0.875em] text-[0.875em] font-bold whitespace-nowrap text-tinta no-underline'
-  const FILA_CORTA = 'flex min-h-[2.75em] items-center gap-[0.75em] border-b border-superficie-2'
 </script>
 
-<CabeceraGestion titulo="Hoy" subtitulo="{fechaLarga(hoy)} · {textoTurno(turno.estado.turno)}">
-  {#snippet acciones()}
-    <button type="button" class="boton-gestion" disabled={cargando} data-testid="hoy-actualizar" onclick={cargar}>
-      {cargando ? 'Actualizando…' : 'Actualizar'}
-    </button>
-  {/snippet}
-</CabeceraGestion>
+{#snippet falla(que: string, testid: string, bloques: readonly Bloque[])}
+  <Aviso
+    tipo="error"
+    rol="alert"
+    titulo="No se pudo cargar {que}."
+    texto="El resto de la pantalla anda igual."
+    {testid}
+    accion={{ texto: 'Probar de nuevo', onclick: () => bloques.forEach((b) => PEDIDOS[b]()), testid: `${testid}-reintentar` }}
+  />
+{/snippet}
 
-<div class="grid shrink-0 grid-cols-3 gap-[0.875em]" data-testid="hoy-dia">
-  <div class={TARJETA} data-testid="hoy-vendido">
-    <span class="text-[0.875em] text-tinta-2">Vendido hoy</span>
-    <span class={CIFRA} data-testid="hoy-vendido-cifra">{hoyInforme ? formatearPantalla(hoyInforme.ventasCentavos) : '—'}</span>
-    {#if comparacion}
-      <span class="text-[0.875em] font-bold tabular-nums {comparacion.startsWith('▼') ? 'text-aviso-texto' : 'text-exito-texto'}" data-testid="hoy-comparacion">{comparacion}</span>
-    {:else if errorComparacion}
-      <span class="text-[0.875em] font-semibold text-aviso-texto" data-testid="hoy-comparacion-error">No se pudo cargar la comparación.</span>
-    {/if}
-    {#if hoyInforme}
-      <span class="text-[0.875em] text-tinta-2 tabular-nums">
-        {hoyInforme.tickets} ventas{hoyInforme.ticketPromedioPesos !== undefined ? ` · ticket promedio ${formatearPantalla(hoyInforme.ticketPromedioPesos * 100)}` : ''}
-      </span>
-    {:else if errorDia}
-      <span class="text-[0.875em] font-semibold text-aviso-texto" role="alert">{errorDia}</span>
-    {/if}
-  </div>
-  <div class={TARJETA} data-testid="hoy-ganancia">
-    <span class="text-[0.875em] text-tinta-2">Ganancia de hoy</span>
-    <span class={CIFRA} data-testid="hoy-ganancia-cifra">{gananciaCentavos === null ? '—' : `${sinCosto ? '≈ ' : ''}${formatearPantalla(gananciaCentavos)}`}</span>
-    {#if sinCosto !== null}
-      <span class="text-[0.875em] font-bold text-tinta-2 tabular-nums">
-        {sinCosto > 0 ? `Estimada: ${sinCosto} ${sinCosto === 1 ? 'producto sin costo' : 'productos sin costo'}` : 'Con el costo de cada producto'}
-      </span>
-    {:else if errorGanancia}
-      <span class="text-[0.875em] font-semibold text-aviso-texto" role="alert">{errorGanancia}</span>
-    {/if}
-  </div>
-  <div class={TARJETA} data-testid="hoy-digital">
-    <span class="text-[0.875em] text-tinta-2">Cobrado digital</span>
-    <span class={CIFRA} data-testid="hoy-digital-cifra">{hoyInforme ? formatearPantalla(cobradoDigitalCentavos(hoyInforme)) : '—'}</span>
-    {#if facturacionPendiente.estado.datos === null}
-      <span class="text-[0.875em] font-bold text-tinta-2" data-testid="hoy-facturado">
-        —
-      </span>
-      {#if facturacionPendiente.estado.error}
-        <span class="text-[0.875em] font-semibold text-aviso-texto" role="alert" data-testid="hoy-facturado-error">No se pudo cargar.</span>
+{#snippet chico(texto: string, testid: string, bloque: Bloque)}
+  <span class="flex items-center gap-1.5 text-detalle font-semibold text-error" role="alert" data-testid={testid}>
+    <Icono nombre="atencion" tamano={13} />{texto}
+    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-semibold underline" onclick={() => PEDIDOS[bloque]()}>Probar de nuevo</button>
+  </span>
+{/snippet}
+
+{#snippet renglones(lista: Renglon[], tono: 'error' | 'atencion')}
+  {#each lista as a (a.clave)}
+    <div class="flex shrink-0 items-center gap-2.5 border-b border-linea-renglon py-1.5" data-testid={a.testid}>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <span class="flex items-center gap-1.25 text-control font-semibold {tono === 'error' ? 'text-error' : 'text-atencion'}">
+          <Icono nombre="atencion" tamano={14} class="shrink-0" /><b class="font-semibold">{a.titulo}</b>
+        </span>
+        {#if a.detalle}<span class="pl-4.75 text-control text-tinta-suave">{a.detalle}</span>{/if}
+      </div>
+      {#if a.accion}<Boton tamano="encabezado" href={a.accion.href}>{a.accion.rotulo}</Boton>{/if}
+    </div>
+  {/each}
+{/snippet}
+
+<EncabezadoPantalla titulo="Hoy" class="-mx-3 -mt-3">
+  {#snippet acciones()}
+    <span class="text-texto text-tinta-suave" data-testid="hoy-fecha">{fechaLarga(hoy)}{actualizado ? ` · actualizado ${actualizado}` : ''}</span>
+    <Boton tamano="encabezado" disabled={enVuelo > 0} data-testid="hoy-actualizar" onclick={cargar}>{enVuelo > 0 ? 'Actualizando…' : 'Actualizar'}</Boton>
+  {/snippet}
+</EncabezadoPantalla>
+
+<div class="grid shrink-0 grid-cols-2 gap-3 xl:grid-cols-4" data-testid="hoy-dia">
+  <Tarjeta
+    rotulo={hoyInforme ? `Vendido hoy · ${hoyInforme.tickets} ${hoyInforme.tickets === 1 ? 'venta' : 'ventas'}` : 'Vendido hoy'}
+    valor={hoyInforme ? formatearPantalla(hoyInforme.ventasCentavos) : '—'}
+    testid="hoy-vendido"
+    testidValor="hoy-vendido-cifra"
+  >
+    {#snippet debajo()}
+      {#if errores.dia}
+        {@render chico(errores.dia, 'hoy-vendido-error', 'dia')}
+      {:else if errores.comparacion}
+        {@render chico('No se pudo cargar la comparación.', 'hoy-comparacion-error', 'comparacion')}
+      {:else if comparacion}
+        <span class="inline-flex items-center gap-1 text-detalle font-semibold {comparacion.sube ? 'text-listo' : 'text-atencion'}" data-testid="hoy-comparacion">
+          <Icono nombre={comparacion.sube ? 'listo' : 'atencion'} tamano={13} />{comparacion.texto} que {previo.nombre}
+        </span>
       {/if}
-    {:else if alertasFacturas > 0}
-      <a class="text-[0.875em] font-bold text-aviso-texto" href={hrefGestion('facturacion-pendiente')} data-testid="hoy-facturado">
-        ! {alertasFacturas} {alertasFacturas === 1 ? 'factura sin emitir' : 'facturas sin emitir'}
-      </a>
-    {:else}
-      <span class="text-[0.875em] font-bold text-exito-texto" data-testid="hoy-facturado">✓ Todo facturado</span>
+    {/snippet}
+  </Tarjeta>
+  <Tarjeta
+    rotulo="Ganancia de hoy"
+    valor={gananciaCentavos === null ? '—' : `${sinCosto ? '≈ ' : ''}${formatearPantalla(gananciaCentavos)}`}
+    testid="hoy-ganancia"
+    testidValor="hoy-ganancia-cifra"
+  >
+    {#if sinCosto}
+      <span class="inline-flex items-center gap-1 text-detalle font-semibold text-atencion" title="{sinCosto} {sinCosto === 1 ? 'producto sin costo' : 'productos sin costo'}">
+        <Icono nombre="atencion" tamano={13} />estimada
+      </span>
     {/if}
-    <span class="text-[0.875em] text-tinta-2">Transferencia, QR y tarjeta</span>
-  </div>
+    {#snippet debajo()}
+      {#if errores.ganancia}{@render chico(errores.ganancia, 'hoy-ganancia-error', 'ganancia')}{/if}
+    {/snippet}
+  </Tarjeta>
+  <Tarjeta rotulo="Cobrado sin efectivo" valor={digital ? formatearPantalla(digital.centavos) : '—'} testid="hoy-digital" testidValor="hoy-digital-cifra">
+    {#if digital && digital.porcentaje !== null}
+      <span class="inline-flex items-center gap-1 text-detalle font-semibold text-azul" data-testid="hoy-digital-cobros">
+        <Icono nombre="info" tamano={13} />{digital.cobros === null ? '' : `${digital.cobros} ${digital.cobros === 1 ? 'cobro' : 'cobros'} · `}{digital.porcentaje} %
+      </span>
+    {/if}
+  </Tarjeta>
+  <Tarjeta rotulo="Efectivo en el cajón" valor={cajonCentavos === null ? '—' : formatearPantalla(cajonCentavos)} testid="hoy-cajon" testidValor="hoy-cajon-cifra">
+    {#snippet debajo()}
+      {#if errores.cajon}
+        {@render chico(errores.cajon, 'hoy-cajon-error', 'cajon')}
+      {:else if sinTurno}
+        <span class="text-detalle text-tinta-suave">Sin turno abierto.</span>
+      {/if}
+    {/snippet}
+    {#snippet accion()}
+      <Boton tamano="encabezado" href="#/">Ver el turno</Boton>
+    {/snippet}
+  </Tarjeta>
 </div>
 
-<div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-[0.875em]">
-  <section aria-label="Avisos" class="{SECCION} gap-[0.5em] overflow-y-auto" data-testid="hoy-avisos">
-    <h2 class={ROTULO}>Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}</h2>
-    {#if errorAvisos}
-      <AvisoGestion tono="aviso" texto={errorAvisos} testid="hoy-avisos-error" />
-    {:else if avisos !== null && resolver.length === 0}
-      <p class="m-0 rounded-[0.75em] bg-exito-fondo px-[0.75em] py-[0.5em] text-[0.9375em] font-bold text-exito-texto" data-testid="hoy-nada-que-resolver">✓ No hay nada para resolver.</p>
-    {/if}
-    {#each resolver as a, i (a.codigo + a.titulo + i)}
-      {@const accion = accionDeAviso(a.codigo)}
-      <svelte:element
-        this={accion ? 'a' : 'div'}
-        href={accion?.href}
-        data-testid="hoy-aviso"
-        class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] border py-[0.25em] pr-[0.375em] pl-[0.75em] text-tinta no-underline {a.grave
-          ? 'border-error-borde bg-error-fondo'
-          : 'border-aviso-borde bg-aviso-fondo'}"
-      >
-        <span aria-hidden="true" class="flex size-[1.625em] flex-none items-center justify-center rounded-full text-[0.875em] font-black text-white {a.grave ? 'bg-error' : 'bg-aviso'}">{a.grave ? '✕' : '!'}</span>
-        <b class="min-w-0 flex-1 text-[0.9375em]">{a.titulo}</b>
-        {#if accion}<span class={BOTON_FILA}>{accion.rotulo}</span>{/if}
-      </svelte:element>
-    {/each}
-
-    {#if enCuenta.length > 0 || viejos > 0 || errorViejos}
-      <h2 class="{ROTULO} mt-[0.5em]">Para tener en cuenta</h2>
-      {#each enCuenta as a, i (a.codigo + i)}
-        {@const accion = accionDeAviso(a.codigo)}
-        <svelte:element
-          this={accion ? 'a' : 'div'}
-          href={accion?.href}
-          data-testid="hoy-aviso-info"
-          class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] border border-borde bg-fondo py-[0.25em] pr-[0.375em] pl-[0.75em] text-tinta no-underline"
-        >
-          <span aria-hidden="true" class="flex size-[1.625em] flex-none items-center justify-center rounded-full bg-tinta-3 text-[0.875em] font-black text-white">i</span>
-          <b class="min-w-0 flex-1 text-[0.9375em]">{a.titulo}</b>
-          {#if accion}<span class={BOTON_FILA}>{accion.rotulo}</span>{/if}
-        </svelte:element>
-      {/each}
-      {#if errorViejos}
-        <p class="m-0 text-[0.9375em] font-semibold text-aviso-texto" role="alert" data-testid="hoy-precios-error">Precios sin cambiar: no se pudo cargar.</p>
-      {:else if viejos > 0}
-        <a
-          href={hrefGestion('informes', 'control', 'precios')}
-          data-testid="hoy-aviso-precios"
-          class="flex min-h-[3em] items-center gap-[0.75em] rounded-[0.75em] border border-borde bg-fondo py-[0.25em] pr-[0.375em] pl-[0.75em] text-tinta no-underline"
-        >
-          <span aria-hidden="true" class="flex size-[1.625em] flex-none items-center justify-center rounded-full bg-tinta-3 text-[0.875em] font-black text-white">i</span>
-          <b class="min-w-0 flex-1 text-[0.9375em]">{viejos} {viejos === 1 ? 'producto con el precio sin cambiar' : 'productos con el precio sin cambiar'} hace mucho</b>
-          <span class={BOTON_FILA}>Ver</span>
-        </a>
+<div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_23.75rem] xl:overflow-visible">
+  <div class="flex min-h-0 flex-col gap-3 overflow-y-auto" data-testid="hoy-avisos">
+    <Panel titulo="Hay que resolver{resolver.length > 0 ? ` · ${resolver.length}` : ''}" class="shrink-0" claseCuerpo="flex flex-col px-3 py-2">
+      {#if errores.avisos}
+        {@render falla('los avisos', 'hoy-avisos-error', ['avisos'])}
+      {:else if avisos !== null && resolver.length === 0}
+        <p class="m-0 flex items-center gap-1.5 py-1.5 font-semibold text-listo" data-testid="hoy-nada-que-resolver"><Icono nombre="listo" tamano={16} />No hay nada para resolver.</p>
       {/if}
+      {@render renglones(resolver, 'error')}
+    </Panel>
+    {#if enCuenta.length > 0 || errores.precios}
+      <Panel titulo="Para tener en cuenta{enCuenta.length > 0 ? ` · ${enCuenta.length}` : ''}" class="min-h-0 flex-1" claseCuerpo="flex flex-col overflow-y-auto px-3 py-2">
+        {#if errores.precios}{@render falla('los precios sin cambiar', 'hoy-precios-error', ['precios'])}{/if}
+        {@render renglones(enCuenta, 'atencion')}
+      </Panel>
     {/if}
+  </div>
 
-    {#if vendidos.length > 0}
-      <h2 class="{ROTULO} mt-[0.5em]">Lo más vendido hoy</h2>
+  <div class="flex min-h-0 flex-col gap-3">
+    <Panel titulo="Cómo viene la semana" class="shrink-0" testid="hoy-semana" claseCuerpo="flex flex-col gap-2.5 p-3">
+      {#if errores.semana}
+        {@render falla('la semana', 'hoy-semana-error', ['semana'])}
+      {:else}
+        <div role="img" aria-label="Vendido en los últimos días: {barras.map((b) => `${b.rotulo} ${b.monto}`).join(', ')}" class="flex h-37.5 items-stretch gap-3.5 border-b border-linea px-1.5">
+          {#each barras as b (b.fecha)}
+            <div class="flex min-w-0 flex-1 flex-col items-center justify-end gap-0.75" data-testid="hoy-semana-dia">
+              <span class="text-minimo font-bold whitespace-nowrap">{b.monto}</span>
+              <div class="flex h-24 w-full items-end justify-center">
+                <div class="w-full max-w-11.5 rounded-t-[0.1875rem] {b.paso === 0 ? 'h-0.75' : ALTOS_BARRA[b.paso]} {b.hoy ? 'bg-azul' : 'bg-[#A9BBD6]'}"></div>
+              </div>
+              <span class="text-minimo text-tinta-suave">{b.rotulo}</span>
+            </div>
+          {/each}
+        </div>
+        <p class="m-0 text-detalle text-tinta-suave">Los últimos días abiertos.{sinDomingos ? ' El domingo no abrís.' : ''}</p>
+      {/if}
+    </Panel>
+    <Panel titulo="Lo más vendido hoy" class="min-h-48 flex-1" testid="hoy-mas-vendido" claseCuerpo="flex flex-col overflow-y-auto px-3 py-2">
+      {#if errores.dia}
+        {@render falla('lo más vendido', 'hoy-mas-vendido-error', ['dia'])}
+      {:else if hoyInforme && vendidos.length === 0}
+        <p class="m-0 py-2 text-tinta-suave">Todavía no hay ventas hoy.</p>
+      {/if}
       {#each vendidos as v, i (v.nombre + i)}
-        <div class="{FILA_CORTA} min-h-[2.25em]" data-testid="hoy-vendido-fila">
-          <span class="min-w-0 flex-1 truncate text-[0.9375em] font-semibold">{v.nombre}</span>
-          <span class="text-[0.875em] whitespace-nowrap text-tinta-2 tabular-nums">{v.cantidad}</span>
-          <span class="w-[5.75em] text-right text-[0.9375em] font-bold tabular-nums">{formatearPantalla(v.montoCentavos)}</span>
+        <div class="flex min-h-10 shrink-0 items-center gap-3 border-b border-linea-renglon text-texto" data-testid="hoy-vendido-fila">
+          <span class="min-w-0 basis-2/5 truncate" title="{v.nombre} · {v.cantidad}">{v.nombre}</span>
+          <span class="h-2.5 min-w-0 flex-1 overflow-hidden rounded-[0.1875rem] bg-fondo">
+            <span class="block h-full bg-azul {ANCHOS_BARRA[pasoBarra(v.montoCentavos, mayorVendido)]}"></span>
+          </span>
+          <b class="w-22.5 shrink-0 text-right">{formatearPantalla(v.montoCentavos)}</b>
         </div>
       {/each}
-    {/if}
-  </section>
+    </Panel>
+  </div>
 
-  <div class="flex min-h-0 flex-col gap-[0.875em]">
-    <section aria-label="Para reponer" class="{SECCION} shrink-0" data-testid="hoy-reponer">
-      <div class="mb-[0.25em] flex items-center gap-[0.75em]">
-        <h2 class="{ROTULO} flex-1">Para reponer{reponer && reponer.total > 0 ? ` · ${reponer.total}` : ''}</h2>
-        <a class="{BOTON_FILA} h-[2.75em]" href={hrefGestion('compras', 'reposicion')}>Armar pedidos</a>
-      </div>
-      {#if errorReponer}
-        <AvisoGestion tono="aviso" texto={errorReponer} testid="hoy-reponer-error" />
-      {:else if reponer !== null && reponer.filas.length === 0}
-        <p class="m-0 py-[0.5em] text-[0.9375em] text-tinta-2" data-testid="hoy-reponer-vacio">No hay nada para reponer.</p>
-      {/if}
-      {#each reponer?.filas ?? [] as f (f.productoId)}
-        <div class="{FILA_CORTA}" data-testid="hoy-reponer-fila">
-          <span class="min-w-0 flex-1 truncate text-[0.9375em] font-semibold">{f.nombre}</span>
-          <span class="text-[0.875em] font-bold whitespace-nowrap text-aviso-texto">{f.proveedor}</span>
-          <span class="w-[5.75em] text-right text-[0.9375em] font-bold whitespace-nowrap tabular-nums {f.bajo ? 'text-aviso-texto' : ''}">{f.texto}</span>
-        </div>
-      {/each}
-    </section>
-
-    <section aria-label="Pagos de esta semana" class="{SECCION} flex-1 overflow-y-auto" data-testid="hoy-pagos">
-      <div class="mb-[0.25em] flex items-center gap-[0.75em]">
-        <h2 class="{ROTULO} flex-1">Pagos de esta semana</h2>
-        <a class="{BOTON_FILA} h-[2.75em]" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver agenda</a>
-      </div>
-      {#if errorPagos}
-        <AvisoGestion tono="aviso" texto={errorPagos} testid="hoy-pagos-error" />
+  <div class="flex min-h-0 flex-col gap-3 overflow-y-auto lg:col-span-2 xl:col-span-1">
+    <Panel titulo="Pagos de esta semana" class="shrink-0" testid="hoy-pagos" claseCuerpo="flex flex-col items-start gap-2.5 p-3">
+      {#if errores.pagos}
+        {@render falla('los pagos', 'hoy-pagos-error', ['pagos'])}
       {:else if pagos !== null && pagos.length === 0}
-        <p class="m-0 py-[0.5em] text-[0.9375em] text-tinta-2" data-testid="hoy-pagos-vacio">No hay pagos para esta semana.</p>
-      {/if}
-      {#each pagos ?? [] as p (p.id)}
-        <div class="{FILA_CORTA}" data-testid="hoy-pago-fila">
-          <span class="min-w-0 flex-1 truncate text-[0.9375em] font-semibold">{p.proveedor}</span>
-          <span class="text-[0.875em] whitespace-nowrap tabular-nums {p.urgente ? 'font-bold text-aviso-texto' : 'font-medium text-tinta-2'}">{p.cuando}</span>
-          <span class="w-[5.75em] text-right text-[0.9375em] font-bold whitespace-nowrap tabular-nums">{formatearPantalla(p.montoCentavos)}</span>
+        <p class="m-0 text-tinta-suave" data-testid="hoy-pagos-vacio">No hay pagos para esta semana.</p>
+      {:else if pagos !== null}
+        <div class="{MARCO_TABLA} w-full">
+          <table class={TABLA} aria-label="Pagos de esta semana">
+            <thead class="sobre-azul">
+              <tr>
+                <th scope="col" class="{TH} w-32">Vence</th>
+                <th scope="col" class={TH}>A quién</th>
+                <th scope="col" class="{TH} w-28 text-right">Importe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each pagos as p (p.id)}
+                <tr class={TR} data-testid="hoy-pago-fila">
+                  <td class={TD}>
+                    {#if p.estado === 'normal'}{p.cuando}{:else}
+                      <span class="inline-flex items-center gap-1 text-control font-semibold {p.estado === 'vencido' ? 'text-error' : 'text-atencion'}"><Icono nombre="atencion" tamano={13} />{p.cuando}</span>
+                    {/if}
+                  </td>
+                  <td class={TD} title={p.proveedor}>{p.proveedor}</td>
+                  <td class="{TD} text-right">{formatearPantalla(p.montoCentavos)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
-      {/each}
-    </section>
+      {/if}
+      <Boton tamano="encabezado" href={hrefGestion('compras', 'reposicion', 'agenda')}>Ver la agenda</Boton>
+    </Panel>
+    <Panel titulo="Para reponer" class="shrink-0" testid="hoy-reponer" claseCuerpo="flex flex-col items-start gap-2.5 p-3">
+      {#if errores.reponer}
+        {@render falla('lo que hay que reponer', 'hoy-reponer-error', ['reponer'])}
+      {:else if reponer !== null && reponer.filas.length === 0}
+        <p class="m-0 text-tinta-suave" data-testid="hoy-reponer-vacio">No hay nada para reponer.</p>
+      {:else if reponer !== null}
+        <div class="{MARCO_TABLA} w-full">
+          <table class={TABLA} aria-label="Para reponer">
+            <thead class="sobre-azul">
+              <tr>
+                <th scope="col" class={TH}>Producto</th>
+                <th scope="col" class="{TH} w-28 text-right">Quedan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each reponer.filas as f (f.productoId)}
+                <tr class={TR} data-testid="hoy-reponer-fila">
+                  <td class={TD} title="{f.nombre} · {f.proveedor}">{f.nombre}</td>
+                  <td class="{TD} text-right">
+                    {#if f.bajo}
+                      <span class="inline-flex items-center gap-1 text-control font-semibold text-error"><Icono nombre="atencion" tamano={13} />{f.cantidad}</span>
+                    {:else}{f.cantidad}{/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+      <Boton tamano="encabezado" href={hrefGestion('compras', 'reposicion')}>
+        {reponer && reponer.total > 1 ? `Ver los ${reponer.total} para reponer` : 'Ir a Reposición'}
+      </Boton>
+    </Panel>
   </div>
 </div>

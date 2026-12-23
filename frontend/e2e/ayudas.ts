@@ -707,7 +707,12 @@ export const BOTON_OTRO_RANGO = 'Otro rango'
 /** Elige «Otro rango» y escribe Desde / Hasta (AAAA-MM-DD). `id` = el de PildorasPeriodo ('informe' o 'ventas'). */
 export async function elegirOtroRango(modal: Locator, id: string, desde: string, hasta: string): Promise<void> {
   const desdeCampo = modal.locator(`#${id}-desde`)
-  if (!(await desdeCampo.isVisible())) await modal.getByTestId(`${id}-otro-rango`).click()
+  if (!(await desdeCampo.isVisible())) {
+    // En las pantallas de Informes el período es una lista; en las ventanas, el botón «Otro rango».
+    const lista = modal.getByTestId(`${id}-periodo`)
+    if (await lista.count()) await lista.selectOption('otro')
+    else await modal.getByTestId(`${id}-otro-rango`).click()
+  }
   await desdeCampo.fill(desde)
   await modal.locator(`#${id}-hasta`).fill(hasta)
 }

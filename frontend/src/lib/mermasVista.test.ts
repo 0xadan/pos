@@ -4,19 +4,17 @@ import { ErrorApi } from './api'
 import fixture from './fixtures/mermas.json'
 import { crearClienteMermas, type BajaMerma, type ResumenMermas } from './mermasApi'
 import {
-  aplicarTeclaCantidad,
   cantidadMilesimas,
   crearBusquedaBaja,
   crearCargaMermas,
   entradaCantidad,
+  kilosDeEtiqueta,
   filasBajas,
   filasPorProducto,
-  formatearCantidadEntrada,
   motivoElegido,
   MOTIVOS_RAPIDOS,
   puedeDarDeBaja,
   resultadosBaja,
-  textoBotonBaja,
   textoCantidad,
   textoTipo,
   tarjetasMermas,
@@ -50,8 +48,8 @@ const PERIODO = { desde: '2026-12-01', hasta: '2026-12-17' }
 
 describe('mermasVista: textos (RF-51, CP-15)', () => {
   it('textoCantidad: unidades enteras y kilos con tres decimales', () => {
-    expect(textoCantidad(3000, false)).toBe('3')
-    expect(textoCantidad(1000, false)).toBe('1')
+    expect(textoCantidad(3000, false)).toBe('3 u.')
+    expect(textoCantidad(1000, false)).toBe('1 u.')
     expect(textoCantidad(350, true)).toBe('0,350 kg')
     expect(textoCantidad(2400, true)).toBe('2,400 kg')
     expect(textoCantidad(1250, true)).toBe('1,250 kg')
@@ -64,36 +62,27 @@ describe('mermasVista: textos (RF-51, CP-15)', () => {
     expect(textoTipo('MERMA')).toBe('Merma')
     expect(textoTipo('CONSUMO_INTERNO')).toBe('Consumo interno')
   })
-
-  it('textoBotonBaja: del dibujo', () => {
-    expect(textoBotonBaja(null, false)).toBe('Dar de baja')
-    expect(textoBotonBaja(null, true)).toBe('Dar de baja')
-    expect(textoBotonBaja(1000, false)).toBe('Dar de baja 1 unidad')
-    expect(textoBotonBaja(3000, false)).toBe('Dar de baja 3 unidades')
-    expect(textoBotonBaja(1250, true)).toBe('Dar de baja 1,250 kg')
-    expect(textoBotonBaja(350, true)).toBe('Dar de baja 0,350 kg')
-  })
 })
 
 describe('mermasVista: tarjetas (RF-51, CP-15)', () => {
-  it('con el resumen: costo total, mermas y consumo con formato de pesos; insignia solo en el total y solo si es estimado', async () => {
+  it('con el resumen: perdido y uso del local, con centavos; «estimado» solo en el total', async () => {
     const r = await resumen()
-    expect(tarjetasMermas(r)).toEqual([
-      { id: 'total', rotulo: 'Costo total', importe: '$5.490', estimado: true },
-      { id: 'merma', rotulo: 'Mermas', importe: '$2.940', estimado: false },
-      { id: 'consumo', rotulo: 'Consumo interno', importe: '$2.550', estimado: false },
+    expect(tarjetasMermas(r, 'diciembre')).toEqual([
+      { id: 'total', rotulo: 'Perdido en diciembre, al costo', importe: '$5.490', estimado: true },
+      { id: 'consumo', rotulo: 'De eso, uso del local', importe: '$2.550', estimado: false },
     ])
+    expect(tarjetasMermas(r)[0].rotulo).toBe('Perdido en el período, al costo')
     expect(tarjetasMermas({ ...r, costoEstimado: false })[0].estimado).toBe(false)
   })
 
-  it('cargando o con error: «—» en las tres', () => {
-    expect(tarjetasMermas(null).map((t) => t.importe)).toEqual(['—', '—', '—'])
+  it('cargando o con error: «—» en las dos', () => {
+    expect(tarjetasMermas(null).map((t) => t.importe)).toEqual(['—', '—'])
     expect(tarjetasMermas(null).some((t) => t.estimado)).toBe(false)
   })
 
   it('período sin bajas: $0', () => {
     const vacio = { desde: '', hasta: '', mermas: [], porProducto: [], costoMermaCentavos: 0, costoConsumoCentavos: 0, costoTotalCentavos: 0, costoEstimado: false }
-    expect(tarjetasMermas(vacio).map((t) => t.importe)).toEqual(['$0', '$0', '$0'])
+    expect(tarjetasMermas(vacio).map((t) => t.importe)).toEqual(['$0', '$0'])
   })
 })
 
@@ -102,7 +91,7 @@ describe('mermasVista: filas (RF-51, CP-15)', () => {
     const f = filasBajas(await resumen())
     expect(f.map((x) => [x.fecha, x.producto, x.tipo, x.cantidad, x.costo, x.estimado, x.motivo, x.usuario])).toEqual([
       ['15/12 18:05', 'Jamón cocido', 'Merma', '0,350 kg', '$2.940', true, 'En mal estado', 'Dueño'],
-      ['16/12 09:40', 'Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3', '$2.550', false, 'Vencido', 'Dueño'],
+      ['16/12 09:40', 'Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550', false, 'Vencido', 'Dueño'],
     ])
     expect(f.map((x) => x.clave)).toEqual([2, 1])
   })
@@ -129,7 +118,7 @@ describe('mermasVista: filas (RF-51, CP-15)', () => {
     const f = filasPorProducto(await resumen())
     expect(f.map((x) => [x.producto, x.tipo, x.cantidad, x.costo])).toEqual([
       ['Jamón cocido', 'Merma', '0,350 kg', '$2.940'],
-      ['Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3', '$2.550'],
+      ['Yogur La Serenísima frutilla 190 g', 'Consumo interno', '3 u.', '$2.550'],
     ])
     expect(f[0].paso).toBe(20)
   })
@@ -217,30 +206,25 @@ describe('mermasVista: formulario de baja (RF-51, CP-15)', () => {
     expect(cantidadMilesimas('00', false)).toBeNull()
   })
 
-  it('cantidadMilesimas pesable: gramos = milésimas de kg, de 1 a 1.000.000', () => {
-    expect(cantidadMilesimas('350', true)).toBe(350)
-    expect(cantidadMilesimas('1.250', true)).toBe(1250)
-    expect(cantidadMilesimas('1000000', true)).toBe(1_000_000)
-    expect(cantidadMilesimas('1000001', true)).toBeNull()
+  it('cantidadMilesimas pesable: kilos con coma, hasta 1.000 kg', () => {
+    expect(cantidadMilesimas('0,35', true)).toBe(350)
+    expect(cantidadMilesimas('1,250', true)).toBe(1250)
+    expect(cantidadMilesimas('1.8', true)).toBe(1800)
+    expect(cantidadMilesimas('1000', true)).toBe(1_000_000)
+    expect(cantidadMilesimas('1000,001', true)).toBeNull()
     expect(cantidadMilesimas('0', true)).toBeNull()
     expect(cantidadMilesimas('', true)).toBeNull()
   })
 
-  it('entrada y teclado: solo dígitos, sin ceros a la izquierda, sin coma; ⌫ borra el último', () => {
+  it('entrada: solo dígitos (y una coma en pesables), sin ceros a la izquierda', () => {
     expect(entradaCantidad('0,5a', false)).toBe('5')
     expect(entradaCantidad('0007', false)).toBe('7')
     expect(entradaCantidad('12345678', false)).toBe('123456')
-    expect(aplicarTeclaCantidad('1', '2', false)).toBe('12')
-    expect(aplicarTeclaCantidad('1', '00', false)).toBe('100')
-    expect(aplicarTeclaCantidad('', '0', false)).toBe('0')
-    expect(aplicarTeclaCantidad('125', '⌫', true)).toBe('12')
-    expect(aplicarTeclaCantidad('', '⌫', true)).toBe('')
-  })
-
-  it('formatearCantidadEntrada: gramos con punto de miles («1.250»), unidades sin', () => {
-    expect(formatearCantidadEntrada('1250', true)).toBe('1.250')
-    expect(formatearCantidadEntrada('350', true)).toBe('350')
-    expect(formatearCantidadEntrada('1250', false)).toBe('1250')
+    expect(entradaCantidad('1,2345', true)).toBe('1,234')
+    expect(entradaCantidad(',5', true)).toBe('0,5')
+    expect(entradaCantidad('1,', true)).toBe('1,')
+    expect(kilosDeEtiqueta(350)).toBe('0,350')
+    expect(kilosDeEtiqueta(1800)).toBe('1,800')
   })
 
   it('puedeDarDeBaja: pide producto, cantidad y un motivo elegido', () => {
