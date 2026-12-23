@@ -3,6 +3,15 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Corregido
+- **Devolver una parte de un cobro ya no queda «a mano» por error** (doble clic o Mercado Pago sin responder). Si no salió, se puede marcar con tu PIN. Una transferencia con factura pide la nota de crédito antes.
+- **No se factura dos veces** un cobro que la caja o la cuenta corriente están esperando, ni la plata que ya se había facturado al cobrar un fiado que después se devolvió.
+- **Nota de crédito de un cobro de cuenta**, y si anulás la factura de un fiado, lo anulado se factura con el pago siguiente o la podés sacar de nuevo.
+- Un cobro de cuenta al que le faltan los datos del cliente aparece en «Omitidos» de Facturación pendiente.
+- Las sugerencias de categoría con IA son solo del Dueño, y cada vez que se mira cuánto efectivo debería haber queda anotado.
+- En una compra con bonificación, el IVA y las percepciones se guardan sobre lo que se paga.
+- De quien te pagó, si Mercado Pago manda el nombre todo junto se guardan solo las iniciales.
+
 ### Agregado
 - **Las pantallas muestran lo nuevo.** Filtro de marcas completo, ficha del cajero con historial y ventas, costo de grupo «+ IVA», cuánto habrías ganado sin la oferta, factura del cobro de cuenta a nombre del cliente, «Deshacer» al descartar un ticket en espera, «Buscar» con la caja cerrada y quién pagó en la conciliación.
 - **Limpieza del diseño anterior.** El alta de un producto desde «Cargar compra» ahora se ve como la ficha nueva (el costo, los impuestos y el margen van igual que en Productos) y la ficha del proveedor vuelve a tener el campo «Rubro».

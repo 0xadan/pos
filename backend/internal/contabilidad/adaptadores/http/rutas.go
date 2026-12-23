@@ -32,7 +32,6 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/turno", m.verTurno)
 		mux.HandleFunc("POST /api/caja/turno/apertura", m.abrirTurno)
 		mux.HandleFunc("GET /api/caja/turno/mas-usados", m.masUsados)
-		mux.HandleFunc("GET /api/caja/turno/efectivo-esperado", m.efectivoEsperado)
 		mux.HandleFunc("POST /api/caja/turno/efectivo-en-cajon", m.efectivoEnCajon)
 		mux.HandleFunc("POST /api/caja/movimientos", m.registrarMovimiento)
 		mux.HandleFunc("POST /api/caja/turno/cierre-x", m.cierreX)

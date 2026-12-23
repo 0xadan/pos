@@ -4,7 +4,8 @@ package permisos
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
-	"GET /api/caja/turno/efectivo-esperado":                  true, // RF-20: el arqueo es ciego para el Cajero
+	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
+	"POST /api/ia/categorizacion/sugerir-filas":              true,
 	"POST /api/etiquetas/modelos/validar":                    true, // RF-15, T-PC6-21: modelos de etiqueta, solo el Dueño (D4)
 	"POST /api/etiquetas/modelos":                            true,
 	"POST /api/etiquetas/modelos/{id}/predeterminado":        true,
@@ -343,8 +344,6 @@ var Permitidas = map[string]bool{
 	"GET /api/fiscal/pendientes":                            true,
 	"POST /api/fiscal/pendientes/{id}/reintentar":           true,
 	"GET /api/fiscal/tope":                                  true,
-	"POST /api/ia/categorizacion/sugerir":                   true,
-	"POST /api/ia/categorizacion/sugerir-filas":             true,
 	"PUT /api/ia/clave":                                     true,
 	"POST /api/ia/clave/borrar":                             true,
 	"GET /api/ia/estado":                                    true,

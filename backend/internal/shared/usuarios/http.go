@@ -194,12 +194,14 @@ func (m *manejador) salir(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
-	if _, ok := m.operadorActual(w, r); !ok {
+	op, ok := m.operadorActual(w, r)
+	if !ok {
 		return
 	}
-	// Los de baja se piden aparte: la caja elige operador de esta misma lista.
+	// La caja elige operador de esta misma lista: las bajas y el último ingreso son solo del Dueño.
+	esDueno := op.Rol == rolDueno
 	listar := m.svc.ListarActivos
-	if r.URL.Query().Get("incluir_bajas") == "1" {
+	if esDueno && r.URL.Query().Get("incluir_bajas") == "1" {
 		listar = m.svc.ListarConBajas
 	}
 	lista, err := listar(r.Context())
@@ -209,6 +211,9 @@ func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]usuarioJSON, 0, len(lista))
 	for _, u := range lista {
+		if !esDueno {
+			u.UltimoIngreso = nil
+		}
 		out = append(out, aUsuarioJSON(u))
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"usuarios": out})
