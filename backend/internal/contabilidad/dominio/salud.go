@@ -24,6 +24,7 @@ const (
 	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
 	CodigoPendienteCAE         = "PENDIENTE_CAE"
 	CodigoRestauracionPrueba   = "RESTAURACION_SIN_PROBAR"
+	CodigoPrimerUsoPendiente   = "PRIMER_USO_PENDIENTE" // un paso de la primera vez que se saltó
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.

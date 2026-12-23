@@ -216,6 +216,7 @@ type Servicio struct {
 	crearBackup  func(context.Context, int64, registro.Secreto) (bool, error)
 	pin          AutorizadorPIN
 	salud        *salud
+	avisosExtra  []FuenteAvisos
 	plazoFiado   func() int
 	vincular     func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)

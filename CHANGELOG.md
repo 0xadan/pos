@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Primeros pasos: qué trajo StarPOS y lo que dejaste para después.** Si saltás un paso de la guía, «Hoy» va a avisarlo hasta que lo hagas, y la guía va a mostrar cuántos productos trajo de StarPOS. Falta conectarlo a la pantalla.
 - **Primer PIN: podés poner tu nombre.** Al crear el PIN del Dueño el sistema ya acepta tu nombre. Falta conectarlo a la pantalla.
 - **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan. Falta conectarlo a la pantalla.
 - **Clave de la IA: desde cuándo está y si Google la rechazó.** Configuración va a poder decir cuándo cargaste la clave y avisar si Google dejó de aceptarla. La clave nunca se muestra, ni las últimas letras. Falta conectarlo a la pantalla.

@@ -19,7 +19,7 @@ func TestPrimerUso(t *testing.T) {
 		}
 		return string(b)
 	}
-	if got := estado(); got != `{"terminado":false}`+"\n" {
+	if got := estado(); got != `{"terminado":false,"starpos":null,"saltados":[]}`+"\n" {
 		t.Fatalf("base nueva = %q", got)
 	}
 	if s, b := c.post("/api/primer-uso/terminado", map[string]any{}); s != http.StatusNoContent {
@@ -28,7 +28,7 @@ func TestPrimerUso(t *testing.T) {
 	if s, b := c.post("/api/primer-uso/terminado", nil); s != http.StatusNoContent {
 		t.Fatalf("terminar de nuevo = %d %s", s, b)
 	}
-	if got := estado(); got != `{"terminado":true}`+"\n" {
+	if got := estado(); got != `{"terminado":true,"starpos":null,"saltados":[]}`+"\n" {
 		t.Fatalf("terminado = %q", got)
 	}
 }
@@ -101,5 +101,21 @@ func TestCrearPINDuenoDesdeLaPantalla(t *testing.T) {
 	}
 	if n := filasAuditoria(t, abrirBase(t, dir), "PIN_DUENO_CONFIGURADO"); n != 1 {
 		t.Errorf("auditorías = %d; quiero 1", n)
+	}
+}
+
+// T-NUE-67: un paso saltado se avisa en «Hoy» (/api/salud/avisos) mientras siga sin hacer.
+func TestPrimerUso_PasoSaltadoSeAvisa(t *testing.T) {
+	c := arrancarOperador(t)
+	if s, b := c.post("/api/primer-uso/terminado", map[string]any{"saltados": []string{"productos"}}); s != http.StatusNoContent {
+		t.Fatalf("terminar = %d %s", s, b)
+	}
+	_, b := c.pedir("GET", "/api/salud/avisos", nil, nil)
+	if !contiene(b, `"PRIMER_USO_PENDIENTE"`) || !contiene(b, `"paso":"productos"`) {
+		t.Fatalf("avisos = %s", b)
+	}
+	sembrarNormalPorAPI(t, c.clienteAPI, "Yerba", 100_000, "7799001000011", 1, nil)
+	if _, b = c.pedir("GET", "/api/salud/avisos", nil, nil); contiene(b, `"PRIMER_USO_PENDIENTE"`) {
+		t.Fatalf("con un producto cargado sigue el aviso: %s", b)
 	}
 }

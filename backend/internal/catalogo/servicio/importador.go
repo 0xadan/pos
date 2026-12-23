@@ -232,6 +232,10 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 		resumen = plan.Resumen
 		resumen.Totales.CategoriasCreadas = catsCreadas
 		resumen.Totales.CategoriasACrear = []string{}
+		// Lo que trajo StarPOS queda anotado para la guía del primer uso (T-NUE-67); la planilla suelta no.
+		if s.trasStarPOS != nil && !opts.PorNombre && resumen.Totales.Importados > 0 {
+			return s.trasStarPOS(ctx, tx, resumen.Totales)
+		}
 		return nil
 	})
 	if err != nil {

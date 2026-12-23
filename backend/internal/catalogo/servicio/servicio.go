@@ -408,6 +408,8 @@ type ConsultorEAN interface {
 
 // Servicio es el catálogo.
 type Servicio struct {
+	trasStarPOS func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error // nil = nada
+
 	base   *db.Base
 	repo   Repositorio
 	reloj  reloj.Reloj
@@ -513,4 +515,10 @@ func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
 // para que lo devuelto sea igual a lo que se lee después.
 func (s *Servicio) ahora() time.Time {
 	return s.reloj.Ahora().UTC().Truncate(time.Millisecond)
+}
+
+// AlImportarStarPOS registra qué hacer, dentro de la transacción, cuando una importación de StarPOS trae
+// productos.
+func (s *Servicio) AlImportarStarPOS(f func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error) {
+	s.trasStarPOS = f
 }

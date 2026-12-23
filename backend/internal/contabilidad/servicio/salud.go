@@ -55,6 +55,15 @@ func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f Fuente
 	return s
 }
 
+// FuenteAvisos suma avisos de la pantalla «Hoy» que no salen de contabilidad.
+type FuenteAvisos func(ctx context.Context) ([]dominio.Aviso, error)
+
+// ConAvisosExtra agrega una fuente de avisos. Van en Avisos (la pantalla), no en la previa ni en el Z.
+func (s *Servicio) ConAvisosExtra(f ...FuenteAvisos) *Servicio {
+	s.avisosExtra = append(s.avisosExtra, f...)
+	return s
+}
+
 // ConPruebaRestauracion suma el aviso mensual de restauración de prueba (RF-25). Va después de ConSalud.
 func (s *Servicio) ConPruebaRestauracion(f FuentePruebaRestauracion) *Servicio {
 	if s.salud != nil {
@@ -68,9 +77,37 @@ func omitida(fuente string, _ error) {
 	slog.Warn("salud: fuente omitida", "fuente", fuente)
 }
 
-// Avisos junta los avisos de salud: graves primero y después por código. Una fuente que falla se omite.
-// Siempre devuelve una lista (vacía si no hay problemas).
+// Avisos junta los avisos de salud y los extra: graves primero y después por código. Una fuente que falla se
+// omite. Siempre devuelve una lista (vacía si no hay problemas).
 func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
+	out, err := s.avisosDeSalud(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, f := range s.avisosExtra {
+		if extra, err := f(ctx); err != nil {
+			omitida("avisos extra", err)
+		} else {
+			out = append(out, extra...)
+		}
+	}
+	ordenarAvisos(out)
+	return out, ctx.Err()
+}
+
+func ordenarAvisos(out []dominio.Aviso) {
+	slices.SortStableFunc(out, func(a, b dominio.Aviso) int {
+		if ga, gb := a.Nivel == dominio.NivelGrave, b.Nivel == dominio.NivelGrave; ga != gb {
+			if ga {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Codigo, b.Codigo)
+	})
+}
+
+func (s *Servicio) avisosDeSalud(ctx context.Context) ([]dominio.Aviso, error) {
 	out := []dominio.Aviso{}
 	h := s.salud
 	if h == nil {
@@ -116,21 +153,13 @@ func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
 			out = append(out, *a)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b dominio.Aviso) int {
-		if ga, gb := a.Nivel == dominio.NivelGrave, b.Nivel == dominio.NivelGrave; ga != gb {
-			if ga {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(a.Codigo, b.Codigo)
-	})
+	ordenarAvisos(out)
 	return out, ctx.Err()
 }
 
 // avisosSinFallar es para la previa y el Z: un fallo nunca frena el cierre.
 func (s *Servicio) avisosSinFallar(ctx context.Context) []dominio.Aviso {
-	av, err := s.Avisos(ctx)
+	av, err := s.avisosDeSalud(ctx)
 	if err != nil {
 		omitida("avisos", err)
 		return []dominio.Aviso{}
