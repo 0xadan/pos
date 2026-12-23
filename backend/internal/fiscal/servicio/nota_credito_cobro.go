@@ -19,7 +19,7 @@ const AccionNotaCreditoCobro = "NOTA_CREDITO_COBRO"
 var (
 	errCobroNoExiste   = &dominio.Error{Codigo: dominio.CodigoNoExiste, Mensaje: "Ese cobro no existe."}
 	errCobroSinFactura = &dominio.Error{Codigo: "cobro_sin_factura", Mensaje: "Ese cobro no tiene una factura propia para anular."}
-	errNCPorDevolucion = &dominio.Error{Codigo: "nc_por_devolucion", Mensaje: "La factura es de la venta de ese cobro: la nota de crédito sale por la devolución."}
+	errNCPorDevolucion = &dominio.Error{Codigo: "nc_por_devolucion", Mensaje: "Ese cobro no tiene factura propia: la factura es de su venta (la nota de crédito sale por la devolución) o de su cobro de deuda."}
 	errNCMonto         = &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "El monto de la nota de crédito no es válido."}
 	errNCSinSaldo      = &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Esa factura admite como máximo el saldo que queda sin anular."}
 )

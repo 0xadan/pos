@@ -212,19 +212,26 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, pagoID int64, tope *int64) (plan, error) {
 	var cuit string
 	var facturable int64
+	var yaFacturado bool
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
 			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
+			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id),
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		JOIN movimiento_cc mc ON mc.id = p.movimiento_cc_id
-		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable, &tipo, &nro, &cond)
+		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable, &yaFacturado, &tipo, &nro, &cond)
 	if errors.Is(err, sql.ErrNoRows) {
 		return plan{}, nil
 	}
 	if err != nil {
 		return plan{}, fmt.Errorf("fiscal: leer el cobro de cuenta corriente: %w", err)
+	}
+	if yaFacturado {
+		// RN-23.3, RN-04: la misma plata ya salió con la factura de su cobro recibido. Si esa factura es por más que lo
+		// facturable de la deuda, queda como está y lo avisa la conciliación (RF-89).
+		return plan{}, nil
 	}
 	pago := dominio.PagoCC{PagoID: pagoID, CuitCuenta: cuit, TopeCentavos: tope}
 	if tipo.Valid && nro.Valid && cond.Valid {

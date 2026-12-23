@@ -186,3 +186,22 @@ func TestManejadorCC_Idempotente_DosEntregasUnComprobante(t *testing.T) {
 	exigirReceptor(t, cs[0], 96, dniCCFx, 5)
 	f.exigirEmisionPorFila(cs)
 }
+
+// RN-23.3, RN-04, ADR 0040 (desvío 10): si el ingreso de Mercado Pago del cobro de cuenta ya salió con factura, el
+// evento de Alt+W no emite otra por la misma plata.
+func TestPlanCC_CobroRecibidoYaFacturado_NoFacturaDeNuevo(t *testing.T) {
+	f := nuevoFz(t)
+	pago := f.cobroCC(800_000)
+	f.CobroRecibidoFacturado(pago, cuitB)
+	ev := f.pedirCC(pago, nil)
+	f.procesar()
+	if n := f.Contar(`SELECT count(*) FROM comprobante_fiscal WHERE tipo_cbte = 11`); n != 1 {
+		t.Errorf("facturas = %d; quiero 1 (la del cobro recibido)", n)
+	}
+	if em := f.emisiones(); len(em) != 0 {
+		t.Errorf("emisiones = %v; quiero 0", em)
+	}
+	if est, _, _ := f.estadoEvento(ev); est != "PROCESADO" {
+		t.Errorf("evento %s; quiero PROCESADO", est)
+	}
+}

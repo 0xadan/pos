@@ -359,6 +359,25 @@ func juzgar(inc Inconsistencia, esperado dinero.Centavos, cs []ComprobanteConc, 
 	return nil, nil
 }
 
+// sinAnuladasDeCobro quita las facturas de cobro recibido ya anuladas con NC: el Dueño las resolvió y no tapan ni
+// duplican a la factura propia del pago.
+func sinAnuladasDeCobro(cs []ComprobanteConc) []ComprobanteConc {
+	return slices.DeleteFunc(slices.Clone(cs), func(c ComprobanteConc) bool {
+		return c.CobroRecibidoID != 0 && c.Estado == string(AnuladaConNC)
+	})
+}
+
+// facturaDeCobro devuelve la factura vigente del cobro recibido vinculado (RN-23.3), o nil. Sale por el ingreso entero
+// aunque solo una parte de la deuda fuera facturable.
+func facturaDeCobro(cs []ComprobanteConc) *ComprobanteConc {
+	for i := range cs {
+		if vigente(cs[i]) && cs[i].CobroRecibidoID != 0 {
+			return &cs[i]
+		}
+	}
+	return nil
+}
+
 // Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
 func Conciliar(e EntradaConciliacion) Resultado {
 	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
@@ -404,15 +423,26 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			continue
 		}
 		esperado := p.Monto
+		var deCobro *ComprobanteConc
 		if p.MovimientoCCID != 0 {
 			// Un cobro de cuenta corriente solo factura lo imputado a cargos no facturados (RN-01).
 			esperado = p.FacturableCC
-			if esperado == 0 {
-				continue
+			quedan := sinAnuladasDeCobro(cs)
+			anulada := len(quedan) < len(cs)
+			cs = quedan
+			deCobro = facturaDeCobro(cs)
+			if deCobro == nil && (esperado == 0 || (anulada && !slices.ContainsFunc(cs, vigente))) {
+				continue // sin nada para facturar, o el Dueño ya anuló con una NC la factura del cobro recibido
 			}
 		}
 		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID}}
 		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncSinComprobante)
+		if malo != nil && malo.Tipo == IncMontoDistinto && deCobro != nil {
+			malo.Detalle = "Se facturó el ingreso entero, pero solo una parte de la deuda (o nada) era para facturar."
+			if deCobro.Estado == string(ConNCParcial) {
+				malo = nil // el Dueño ya la corrigió con una NC
+			}
+		}
 		if malo != nil {
 			r.Inconsistencias = append(r.Inconsistencias, *malo)
 		}

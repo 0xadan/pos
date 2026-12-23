@@ -29,6 +29,9 @@ const AccionCobroDigitalManual = "COBRO_DIGITAL_MANUAL"
 // AccionLimiteFiadoCambiado es fijar o cambiar el límite de fiado de un cliente (RN-21: un Cajero pide el PIN del Dueño).
 const AccionLimiteFiadoCambiado = "LIMITE_FIADO_CAMBIADO"
 
+// AccionVinculoCobroFallido es la misma acción que usa pos cuando un pago no se pudo ligar a su cobro recibido (RN-23).
+const AccionVinculoCobroFallido = "VINCULO_COBRO_FALLIDO"
+
 // EventoCobroCCFacturacionPedida pide crear la factura de un cobro de cuenta corriente: {pago_id}. Lo consume fiscal.
 const EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
 
@@ -45,7 +48,7 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido}
 }
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
@@ -206,12 +209,20 @@ type Servicio struct {
 	pin          AutorizadorPIN
 	salud        *salud
 	plazoFiado   func() int
+	vincular     func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos
 	exigeReceptor   func(monto, tope dinero.Centavos) bool
 	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
+}
+
+// ConVinculoCobros conecta la búsqueda del cobro recibido de una transferencia de Alt+W (RN-23.3), en la transacción
+// del cobro. Sin ella no se vincula nada.
+func (s *Servicio) ConVinculoCobros(f func(ctx context.Context, tx db.Ejecutor, pagoID int64) error) *Servicio {
+	s.vincular = f
+	return s
 }
 
 // ConReceptorCC conecta el tope de RN-09, la regla que lo aplica y la validación del receptor del cobro de cuenta.

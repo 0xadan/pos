@@ -721,16 +721,41 @@ func TestConsultarCobrosCuenta_VinculoARevisar(t *testing.T) {
 		}
 	})
 
-	t.Run("solo PAGO de venta: uno de cuenta corriente no es candidato", func(t *testing.T) {
+	// ADR 0040 (desvío 10) y RN-23.3: el ingreso de un cobro de cuenta (Alt+W) se liga a ese pago; si no, saldría otra factura.
+	t.Run("un PAGO de cuenta corriente también es candidato", func(t *testing.T) {
 		e, ahora := armar(t)
 		e.sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
 			VALUES (1, 9, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, e.cuentaMP, monto, db.Fecha(ahora))
 		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-90*time.Second))}
-		if c := e.consultar()["2001"]; c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
-			t.Errorf("cobro = %+v; quiero Recibido sin pago_id", c)
+		if c := e.consultar()["2001"]; c.Estado != dominio.CobroRecibidoARevisar || c.PagoID == nil || *c.PagoID != 1 {
+			t.Errorf("cobro = %+v; quiero ARevisar con pago_id 1", c)
 		}
-		if _, nulo := e.idExternoDelPago(1); !nulo {
-			t.Error("pago.id_externo debe seguir NULL")
+		if ext, _ := e.idExternoDelPago(1); ext != "mp:2001" {
+			t.Errorf("pago.id_externo = %q; quiero mp:2001", ext)
+		}
+	})
+
+	t.Run("cuenta corriente: el cobro llegó antes que el Alt+W, ya facturado", func(t *testing.T) {
+		e, ahora := armar(t)
+		if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+			_, _, err := e.repo.InsertarCobroRecibido(e.ctx, tx, dominio.CobroRecibido{
+				CuentaCobroID: e.cuentaMP, IDExterno: "mp:3000", OperacionID: "3000", Monto: monto, FechaPago: ahora.Add(-2 * time.Minute),
+				Tipo: dominio.TipoCobroTransferenciaCVU, Estado: dominio.CobroRecibidoAFacturar, CreatedAt: ahora,
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e.sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+			VALUES (1, 9, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, e.cuentaMP, monto, db.Fecha(ahora))
+		if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+			_, err := e.svc.VincularTransferenciaManual(e.ctx, tx, 1)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.n(`SELECT count(*) FROM cobro_recibido WHERE id_externo = 'mp:3000' AND pago_id = 1 AND estado = 'AFacturar'`); n != 1 {
+			t.Error("el cobro facturado no quedó ligado al pago de la deuda")
 		}
 	})
 }

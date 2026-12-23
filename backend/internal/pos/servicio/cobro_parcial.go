@@ -3,7 +3,6 @@ package servicio
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"pos/backend/internal/shared/operador"
 	"strings"
@@ -407,14 +406,14 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 			integrado = integrado || in.Tramo == k
 		}
 		// El vínculo es todo o nada por pareja y nunca revierte una venta ya cobrada.
-		err := conSavepoint(ctx, tx, "vinculo_cobro", func() error {
+		err := db.EnSavepoint(ctx, tx, "vinculo_cobro", func() error {
 			if integrado {
 				_, err := s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
 				return err
 			}
 			return s.qr.VincularTransferenciaManual(ctx, tx, pagos[k].ID)
 		})
-		if errors.Is(err, errSavepointRoto) {
+		if errors.Is(err, db.ErrSavepointRoto) {
 			return err
 		}
 		if err != nil {
@@ -437,7 +436,7 @@ type detalleVinculoFallido struct {
 // auditarVinculoFallido deja constancia de un vínculo que no se pudo hacer (RN-23, RN-21). Va en
 // su propio savepoint: si la auditoría falla, solo se loguea y la venta sigue confirmada.
 func (s *Servicio) auditarVinculoFallido(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, pagoID, intentoID int64) {
-	err := conSavepoint(ctx, tx, "aud_vinculo", func() error {
+	err := db.EnSavepoint(ctx, tx, "aud_vinculo", func() error {
 		entID := v.ID
 		_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     operador.ID(ctx, v.UsuarioID),
@@ -454,27 +453,6 @@ func (s *Servicio) auditarVinculoFallido(ctx context.Context, tx db.Ejecutor, v 
 	}
 }
 
-// conSavepoint corre fn dentro de un SAVEPOINT de la transacción del llamador: si falla, deshace
-// solo lo de fn y devuelve el error sin abortar el resto de la transacción.
-// errSavepointRoto: no se pudo deshacer un vínculo fallido; el llamador tiene que propagarlo.
-var errSavepointRoto = errors.New("no se pudo deshacer el vínculo")
-
-func conSavepoint(ctx context.Context, tx db.Ejecutor, nombre string, fn func() error) error {
-	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+nombre); err != nil {
-		return err
-	}
-	if err := fn(); err != nil {
-		if _, errRb := tx.ExecContext(ctx, "ROLLBACK TO "+nombre); errRb != nil {
-			// Sin poder deshacer el vínculo a medias, se aborta la transacción entera.
-			return fmt.Errorf("%w: %v", errSavepointRoto, errRb)
-		}
-		_, _ = tx.ExecContext(ctx, "RELEASE "+nombre)
-		return err
-	}
-	_, err := tx.ExecContext(ctx, "RELEASE "+nombre)
-	return err
-}
-
 // vincularPasadosAMano, ya guardados los PAGO manuales del cierre: un Timeout pasado a mano cuyo
 // pago ya llegó (D6) y coincide con un tramo manual se vincula en el acto y pasa a Aprobado. Lo
 // que no coincide queda para el poller (D1). No llama a Mercado Pago.
@@ -483,8 +461,8 @@ func (s *Servicio) vincularPasadosAMano(ctx context.Context, tx db.Ejecutor, v *
 		if !esManualPendiente(t) {
 			continue
 		}
-		err := conSavepoint(ctx, tx, "vinculo_pasado", func() error { return s.vincularPasadoAMano(ctx, tx, v, t) })
-		if errors.Is(err, errSavepointRoto) {
+		err := db.EnSavepoint(ctx, tx, "vinculo_pasado", func() error { return s.vincularPasadoAMano(ctx, tx, v, t) })
+		if errors.Is(err, db.ErrSavepointRoto) {
 			return err
 		}
 		if err != nil {

@@ -301,6 +301,9 @@ Errores con la forma de siempre `{ "codigo", "mensaje" }`. Stock en milésimas (
 - **Diseño aprobado (Dueño, 2026-12-16):** `cartel_desactualizado` dice «La oferta cambió. Revisá el cartel.» (la pantalla rearma el cartel sola; hoy el contrato dice «Armá el cartel de nuevo.»). La pestaña «Carteles» de `Alt+E` es solo del Dueño; un cartel desactualizado o de oferta vencida solo se descarta.
 - **Programada** (2026-12-18, T-PC6-18 pantalla): `ModalEtiquetas` (pestañas Etiquetas/Carteles del Dueño), `carteles/ColaCarteles`, `lib/colaCarteles.ts`, `cartelesApi` (`cola`, `reintentar`, `descartar`), contenido neto en `FormProducto`; e2e `carteles-cola.spec.ts`, `productos-contenido-neto.spec.ts`. El modal «Cartel», el lote y la «Lista de ofertas» ya los hizo T-PC5-03. Falta solo la [Persona] de la primera impresión real.
 
+## Auditoría 2026-12-22 — Cobros recibidos ligados a un cobro de deuda
+- `FilaCobroRecibido.svelte` y `etiquetaVinculoCobro` (`lib/cobrosRecibidos.ts`) dicen «Con una venta de la caja» o «vinculado a una venta» cuando hay `pago_id` sin `venta_numero_ticket`. Desde el ADR 0083 eso también es un cobro de deuda (`Alt+W`): el texto tiene que nombrar los dos casos.
+
 ## T-PC6-20 — Costo con impuestos: alta rápida de caja
 - Pantalla o sección: `ModalProductoRapido` (alta rápida de la caja). Hoy sigue igual: el costo que se carga es el final. El diseño de caja lo aprueba solo el Dueño (decisión 2026-12-15).
 - Rutas: `POST /api/catalogo/costo-con-impuestos` (la misma de la ficha; contrato en `docs/tareas/T-PC6-20/02-plan.md`).

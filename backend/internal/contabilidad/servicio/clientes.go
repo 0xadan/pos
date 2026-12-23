@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"slices"
@@ -373,7 +374,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		var tope, facturablePrevio dinero.Centavos
 		var receptor *dominio.ReceptorCC
 		if digital {
-			// Alt+W digital en modo Manual (RF-77): la cuenta existe, está activa y admite el medio. Nunca MP.
+			// Alt+W digital en modo Manual (RF-77): la cuenta existe, está activa y admite el medio. Puede ser de Mercado Pago:
+			// el cobro no pasa por su API, y la transferencia se liga más abajo con su cobro recibido (RN-23.3).
 			cuenta, ok, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
 			if err != nil {
 				return err
@@ -478,6 +480,11 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			}); err != nil {
 				return err
 			}
+			if val.Medio == "TRANSFERENCIA" {
+				if err := s.vincularCobroRecibido(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
+					return err
+				}
+			}
 			if facturable > 0 {
 				topeEvento := int64(tope)
 				if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
@@ -508,6 +515,29 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		return dominio.ResultadoCobroCC{}, err
 	}
 	return out, nil
+}
+
+// vincularCobroRecibido liga el PAGO con su cobro recibido antes de pedir la factura (RN-23.3, RN-04). Si falla, se
+// deshace solo el vínculo y queda auditado: la deuda ya se cobró.
+func (s *Servicio) vincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pagoID, usuarioID, dispositivoID int64) error {
+	if s.vincular == nil {
+		return nil
+	}
+	err := db.EnSavepoint(ctx, tx, "vinculo_cc", func() error { return s.vincular(ctx, tx, pagoID) })
+	if err == nil || errors.Is(err, db.ErrSavepointRoto) {
+		return err
+	}
+	slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con el cobro de deuda; el cobro queda registrado",
+		"pago_id", pagoID, "error", err)
+	entID := pagoID
+	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID: usuarioID, DispositivoID: dispositivoID, Accion: AccionVinculoCobroFallido,
+		Entidad: "pago", EntidadID: &entID,
+		Detalle: struct {
+			PagoID int64 `json:"pago_id"`
+		}{pagoID},
+	})
+	return err
 }
 
 // clienteConAntiguedad lee la ficha vigente con su saldo y antigüedad (RF-86).

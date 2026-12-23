@@ -260,9 +260,10 @@ func (r *Repositorio) ConfigurarCobrosCuenta(ctx context.Context, tx db.Ejecutor
 		boolInt(verCobros), boolInt(sonidoCobros), db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
 }
 
-// PagosTransferenciaManualPendientes lista los PAGO de venta por transferencia
-// pasados a mano y sin id_externo de la cuenta. El inicio es el primer intento
-// de la venta o, si no hubo, el propio pago (RN-03).
+// PagosTransferenciaManualPendientes lista los PAGO por transferencia pasados a mano
+// y sin id_externo de la cuenta: los de venta y los cobros de deuda (Alt+W, ADR 0040,
+// desvío 10); nunca un reintegro. El inicio es el primer intento de la venta o, si no
+// hubo, el propio pago (RN-03).
 func (*Repositorio) PagosTransferenciaManualPendientes(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.PagoTransferenciaManual, error) {
 	return pagosPendientes(ctx, q, "p.cuenta_cobro_id = ?", cuentaID)
 }
@@ -271,7 +272,7 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.cuenta_cobro_id, p.monto_centavos, p.created_at,
 			COALESCE((SELECT MIN(i.created_at) FROM intento_cobro i WHERE i.venta_id = p.venta_id), p.created_at)
 		FROM pago p
-		WHERE p.venta_id IS NOT NULL AND p.medio = 'TRANSFERENCIA' AND p.aprobado_manual = 1
+		WHERE (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL) AND p.devolucion_id IS NULL AND p.medio = 'TRANSFERENCIA' AND p.aprobado_manual = 1
 		AND p.estado = 'APROBADO' AND p.id_externo IS NULL AND p.cuenta_cobro_id IS NOT NULL AND `+extra+` ORDER BY p.id`, arg)
 	if err != nil {
 		return nil, fmt.Errorf("listar transferencias manuales pendientes: %w", err)

@@ -219,7 +219,7 @@ func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time
 	return leerEventos(filas)
 }
 
-// TopeDeComprobante: el tope congelado en la venta o, en un cobro de cuenta, el del evento del pago.
+// TopeDeComprobante: el tope congelado en la venta o el que viajó en el evento del cobro de cuenta o del cobro recibido.
 func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobante) (*int64, error) {
 	var tope sql.NullInt64
 	var err error
@@ -230,7 +230,10 @@ func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c domi
 		err = q.QueryRowContext(ctx, `SELECT json_extract(payload_json, '$.tope_centavos') FROM outbox
 			WHERE evento = 'CobroCCFacturacionPedida' AND json_extract(payload_json, '$.pago_id') = ? ORDER BY id DESC LIMIT 1`, c.PagoID).Scan(&tope)
 	default:
-		return nil, nil
+		// Sin venta ni pago es la factura de un cobro recibido; cualquier otra no tiene fila y queda sin tope conocido.
+		err = q.QueryRowContext(ctx, `SELECT json_extract(payload_json, '$.tope_centavos') FROM outbox
+			WHERE evento = 'CobroRecibidoFacturacionPedida' AND json_extract(payload_json, '$.cobro_recibido_id') = (SELECT cobro_recibido_id FROM comprobante_fiscal WHERE id = ?)
+			ORDER BY id DESC LIMIT 1`, c.ID).Scan(&tope)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

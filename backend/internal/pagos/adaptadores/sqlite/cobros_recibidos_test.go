@@ -402,7 +402,7 @@ func TestCobrosRecibidosSQLite_VinculoManualPendientesYLista(t *testing.T) {
 	sembrarVentaTicket(t, b, 2, 42, ahora)
 	sembrarPagoTransf(t, b, 1, 1, nil, cta1, "TRANSFERENCIA", 350_000, 1, ahora) // candidato, con intento
 	sembrarPagoTransf(t, b, 2, 2, nil, cta1, "TRANSFERENCIA", 120_000, 1, ahora) // candidato, sin intento
-	sembrarPagoTransf(t, b, 3, nil, 7, cta1, "TRANSFERENCIA", 350_000, 1, ahora) // cuenta corriente: no
+	sembrarPagoTransf(t, b, 3, nil, 7, cta1, "TRANSFERENCIA", 350_000, 1, ahora) // cobro de deuda (Alt+W): también (ADR 0040, desvío 10)
 	sembrarPagoTransf(t, b, 4, 1, nil, cta1, "TRANSFERENCIA", 99_000, 0, ahora)  // integrada: no
 	sembrarPagoTransf(t, b, 5, 1, nil, cta1, "QR", 99_000, 1, ahora)             // otro medio: no
 	ejecutarSQL(t, b, `INSERT INTO pago (id, venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, id_externo, created_at)
@@ -418,14 +418,18 @@ func TestCobrosRecibidosSQLite_VinculoManualPendientesYLista(t *testing.T) {
 	}
 
 	pend, err := repo.PagosTransferenciaManualPendientes(ctx, b.Lector(), cta1)
-	if err != nil || len(pend) != 2 {
-		t.Fatalf("pendientes = %+v, %v; quiero 2 (pagos 1 y 2)", pend, err)
+	if err != nil || len(pend) != 3 {
+		t.Fatalf("pendientes = %+v, %v; quiero 3 (pagos 1, 2 y 3)", pend, err)
 	}
 	if p := pend[0]; p.ID != 1 || p.CuentaCobroID != cta1 || p.Monto != 350_000 || !p.InicioCobro.Equal(ahora.Add(-2*time.Minute)) || !p.CreadoEn.Equal(ahora) {
 		t.Errorf("pendiente[0] = %+v; quiero inicio = primer intento (14:58)", p)
 	}
 	if p := pend[1]; p.ID != 2 || p.Monto != 120_000 || !p.InicioCobro.Equal(ahora) {
 		t.Errorf("pendiente[1] = %+v; sin intentos el inicio es el propio pago", p)
+	}
+
+	if p := pend[2]; p.ID != 3 || p.Monto != 350_000 || !p.InicioCobro.Equal(ahora) {
+		t.Errorf("pendiente[2] = %+v; en un cobro de deuda el inicio es el propio pago", p)
 	}
 
 	cobro := sembrarCobro(t, b, repo, cta1, "2001", 350_000, ahora.Add(-4*time.Minute), dominio.TipoCobroTransferenciaCVU, dominio.CobroRecibidoRecibido)
@@ -445,8 +449,8 @@ func TestCobrosRecibidosSQLite_VinculoManualPendientesYLista(t *testing.T) {
 	if otro := cobroPorID(t, b, repo, sembrarCobro(t, b, repo, cta1, "2002", 10_000, ahora, dominio.TipoCobroEnvioMP, dominio.CobroRecibidoRecibido).ID); otro.VentaNumeroTicket != nil {
 		t.Errorf("cobro sin vínculo expone ticket %v; quiero nil", *otro.VentaNumeroTicket)
 	}
-	if pend, _ := repo.PagosTransferenciaManualPendientes(ctx, b.Lector(), cta1); len(pend) != 1 || pend[0].ID != 2 {
-		t.Errorf("tras vincular, pendientes = %+v; quiero solo el pago 2", pend)
+	if pend, _ := repo.PagosTransferenciaManualPendientes(ctx, b.Lector(), cta1); len(pend) != 2 || pend[0].ID != 2 || pend[1].ID != 3 {
+		t.Errorf("tras vincular, pendientes = %+v; quiero los pagos 2 y 3", pend)
 	}
 }
 

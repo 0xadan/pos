@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
@@ -21,6 +22,13 @@ const colsComprobante = `c.id, COALESCE(c.pago_id, 0), COALESCE(c.venta_id, 0), 
 	COALESCE(printf('%04d-%08d', a.punto_venta, a.numero), ''), COALESCE(p.medio, '')`
 
 const fromComprobante = ` FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id LEFT JOIN pago p ON p.id = c.pago_id`
+
+// colsComprobantePago y fromComprobantePago: como las de arriba, pero la factura de un cobro recibido vinculado cuenta
+// como la de su pago (RN-23.3, RF-89).
+var colsComprobantePago = strings.Replace(colsComprobante, "COALESCE(c.pago_id, 0)", "p.id", 1)
+
+const fromComprobantePago = ` FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id
+	LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)`
 
 func leerComprobantes(ctx context.Context, q db.Ejecutor, consulta string, args ...any) ([]dominio.ComprobanteConc, error) {
 	filas, err := q.QueryContext(ctx, consulta, args...)
@@ -72,7 +80,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	}
 	filas.Close()
 
-	if e.ComprobantesDePagos, err = leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
+	if e.ComprobantesDePagos, err = leerComprobantes(ctx, q, `SELECT `+colsComprobantePago+fromComprobantePago+`
 		WHERE c.tipo_cbte = 11 AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY c.id`, desde, hasta); err != nil {
 		return e, err
 	}

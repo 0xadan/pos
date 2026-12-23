@@ -401,3 +401,29 @@ func TestConciliacion_CobroVinculadoNoSeDuplica(t *testing.T) {
 		t.Fatalf("cobrado = %+v, inconsistencias = %v; quiero 100000 una sola vez", c.Cuits, tipos(c))
 	}
 }
+
+// RF-89, RN-23.3: la factura del cobro recibido vinculado cuenta como la del pago: no se reclama otra.
+func TestConciliacion_PagoFacturadoPorSuCobroRecibido(t *testing.T) {
+	e := nuevoEntornoConc(t)
+	v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: fiscaltest.CuitA})
+	e.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitA)
+	if c := e.conciliar("2026-12", ""); len(c.Inconsistencias) != 0 {
+		t.Fatalf("inconsistencias = %+v; quiero 0: ya está facturado por el cobro", c.Inconsistencias)
+	}
+}
+
+// RF-89, RN-01: si el cobro recibido se facturó entero y solo una parte (o nada) de la deuda era facturable, la factura
+// queda y la conciliación lo avisa. Anulada con NC, ya no se reclama.
+func TestConciliacion_CobroDeCuentaFacturadoDeMas_Avisa(t *testing.T) {
+	e := nuevoEntornoConc(t)
+	pago := e.NuevoPagoCC(fiscaltest.CuitA, 1_300_000) // sin imputación facturable
+	e.CobroRecibidoFacturado(pago, fiscaltest.CuitA)
+	c := e.conciliar("2026-12", "")
+	if got := tipos(c); !reflect.DeepEqual(got, []string{dominio.IncMontoDistinto}) {
+		t.Fatalf("tipos = %v; quiero solo %s", got, dominio.IncMontoDistinto)
+	}
+	i := c.Inconsistencias[0]
+	if i.Ref.PagoID != pago || i.Monto != 0 || i.MontoComprobante == nil || *i.MontoComprobante != 1_300_000 {
+		t.Errorf("inconsistencia = %+v; quiero el pago %d, facturable 0 y factura de 1300000", i, pago)
+	}
+}

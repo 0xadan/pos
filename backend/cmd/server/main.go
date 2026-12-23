@@ -474,6 +474,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) },
 			fiscaldominio.ExigeIdentificacion)
 
+	// RN-23.3, RN-04: la transferencia de Alt+W se liga con su cobro recibido para no facturar dos veces la misma plata.
+	svcContabilidad.ConVinculoCobros(func(ctx context.Context, tx db.Ejecutor, pagoID int64) error {
+		_, err := svcPagos.VincularTransferenciaManual(ctx, tx, pagoID)
+		return err
+	})
+
 	// Receptor del cobro de cuenta (Alt+W, T-PC3-12, RN-09, RN-11): tope de features, regla y validación de fiscal. La
 	// caché de condiciones IVA se lee con la q de la transacción del cobro.
 	svcContabilidad.ConReceptorCC(

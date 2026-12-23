@@ -1119,3 +1119,39 @@ func TestSinTextoARCAEnLogs(t *testing.T) {
 		}
 	}
 }
+
+// RN-09, RN-23, ADR 0045: la factura rechazada de un cobro recibido se reenvía a Consumidor Final si no llega al tope
+// congelado en su evento; desde el tope sigue pidiendo receptor.
+func TestReenviar_CobroRecibidoUsaElTopeDeSuEvento(t *testing.T) {
+	for _, caso := range []struct {
+		nombre string
+		tope   int64
+		quiero error
+	}{
+		{"bajo el tope", 1_300_001, nil},
+		{"sin tope", 0, nil},
+		{"igual al tope", 1_300_000, dominio.ErrReceptorRequerido},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			c := nuevoCt(t)
+			f := db.Fecha(c.Reloj.Ahora())
+			cuenta := c.CuentaCobro(cuitA)
+			c.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at)
+				VALUES (?, 'mp:77', 1300000, ?, 'TRANSFERENCIA_CVU', 'AFacturar', ?)`, cuenta, f, f)
+			c.SQL(`INSERT INTO outbox (evento, payload_json, estado, proximo_intento, procesado_en, created_at)
+				VALUES ('CobroRecibidoFacturacionPedida', json_object('cobro_recibido_id', (SELECT max(id) FROM cobro_recibido),
+					'manual', json('false'), 'tope_centavos', ?), 'PROCESADO', ?, ?, ?)`, caso.tope, f, f, f)
+			c.SQL(`INSERT INTO comprobante_fiscal (cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+					condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+				VALUES ((SELECT max(id) FROM cobro_recibido), ?, 1, 11, 99, '0', 5, 1300000, 'PendienteCAE', 1, ?, ?)`, cuitA, f, f)
+			c.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE cobro_recibido_id IS NOT NULL`)
+			var id int64
+			if err := c.Base.Lector().QueryRowContext(c.Ctx, `SELECT max(id) FROM comprobante_fiscal`).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.reenviar(id, nil); !errors.Is(err, caso.quiero) {
+				t.Fatalf("Reenviar = %v; quiero %v", err, caso.quiero)
+			}
+		})
+	}
+}

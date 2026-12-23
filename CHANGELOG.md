@@ -283,6 +283,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- **Facturas: el pago de una deuda por transferencia ya no sale dos veces.** Si la cuenta de Mercado Pago factura sola, el cobro con `Alt+W` se une con esa transferencia y queda una sola factura. Vale para transferencias de hasta 3 minutos antes de anotar el cobro: si el cliente transfirió mucho antes, todavía puede repetirse, así que no actives la facturación automática en una cuenta donde cobrás deudas.
+- **Conciliación del mes:** un pago ya facturado desde Cobros recibidos no aparece más como «sin comprobante», y avisa si se facturó más de lo que correspondía a la deuda.
+- **Facturas pendientes:** la factura rechazada de un cobro recibido se puede reenviar a Consumidor Final.
 - El Cierre Z ya no acepta una frase de backup escrita en el pedido: la frase se carga solo con el PIN del Dueño, así que un Cajero no puede elegirla al cerrar (H12 de la auditoría de PC-6).
 - **Si ARCA está lento, el cajón y el ticket ya no esperan.** Antes, una factura que tardaba, o varias atrasadas al volver internet, demoraban el cajón de la venta siguiente. Ahora las facturas van por su propia cola. Ver `docs/decisiones/0074-carriles-outbox.md`.
 - **Volver atrás o restaurar un backup avisa qué se va a borrar.** Si después del backup hubo ventas, facturas enviadas a ARCA o movimientos de cuenta corriente, dice cuántos son y pide escribir VOLVER para seguir. Si no hubo nada, no pregunta.
