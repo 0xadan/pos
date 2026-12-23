@@ -57,6 +57,7 @@ type FilaEvento struct {
 
 // RepoContingencia lee y escribe lo de la contingencia. Las escrituras exigen exactamente una fila en el estado esperado.
 type RepoContingencia interface {
+	RepoSinFactura
 	ListarPendientes(ctx context.Context, q db.Ejecutor) ([]FilaPendiente, error)
 	LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, bool, error)
 	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
@@ -122,11 +123,11 @@ type PendienteComprobante struct {
 	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, ESPERA_ANTERIOR, MAS_DE_24H o EN_TRAMITE
 	// EsperaAID es el comprobante de la serie que traba a este (solo con ESPERA_ANTERIOR).
 	EsperaAID *int64
-	Codigo        *string
-	Receptor      ReceptorEnmascarado
-	Rechazo       []dominio.MotivoARCA
-	Acciones      []string
-	Alerta        bool
+	Codigo    *string
+	Receptor  ReceptorEnmascarado
+	Rechazo   []dominio.MotivoARCA
+	Acciones  []string
+	Alerta    bool
 	// Reintentable: PendienteCAE no vencido con su evento de emisión abierto («Reintentar ahora», T-DIS-06).
 	Reintentable bool
 }
@@ -143,6 +144,7 @@ type PendienteEvento struct {
 	Intentos int
 	Creado   time.Time
 	Alerta   bool
+	DatosSinFactura
 }
 
 // PendienteOmitido es una venta con pagos sin factura por falta de receptor.
@@ -151,6 +153,7 @@ type PendienteOmitido struct {
 	VentaID  *int64
 	Creado   time.Time
 	Alerta   bool
+	DatosSinFactura
 }
 
 // Pendientes es la pantalla «Facturación pendiente». Alertas cuenta lo que merece el aviso en la caja.
@@ -159,6 +162,15 @@ type Pendientes struct {
 	Comprobantes []PendienteComprobante
 	Eventos      []PendienteEvento
 	Omitidos     []PendienteOmitido
+	// Descartados son las facturas descartadas en los últimos 30 días.
+	Descartados []Descartado
+}
+
+func idO0(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 func opcionalID(n int64) *int64 {
@@ -170,7 +182,7 @@ func opcionalID(n int64) *int64 {
 
 // Pendientes arma el listado. Solo lectura; sin PIN.
 func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
-	out := Pendientes{Comprobantes: []PendienteComprobante{}, Eventos: []PendienteEvento{}, Omitidos: []PendienteOmitido{}}
+	out := Pendientes{Comprobantes: []PendienteComprobante{}, Eventos: []PendienteEvento{}, Omitidos: []PendienteOmitido{}, Descartados: []Descartado{}}
 	ahora := s.reloj.Ahora()
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		filas, err := s.repo.ListarPendientes(ctx, q)
@@ -198,7 +210,15 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 			return err
 		}
 		for _, ev := range evs {
-			out.Eventos = append(out.Eventos, s.armarEvento(ctx, q, ev, ahora))
+			p := s.armarEvento(ctx, q, ev, ahora)
+			var pl struct {
+				FacturarManual bool `json:"facturar_manual"`
+			}
+			_ = json.Unmarshal([]byte(ev.Payload), &pl)
+			if p.DatosSinFactura, err = s.repo.SinFactura(ctx, q, idO0(p.VentaID), idO0(p.PagoID), pl.FacturarManual); err != nil {
+				return err
+			}
+			out.Eventos = append(out.Eventos, p)
 		}
 		oms, err := s.repo.Omitidos(ctx, q, ahora.Add(-VentanaOmitidos))
 		if err != nil {
@@ -206,12 +226,22 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		}
 		for _, ev := range oms {
 			var p struct {
-				VentaID int64 `json:"venta_id"`
+				VentaID        int64 `json:"venta_id"`
+				FacturarManual bool  `json:"facturar_manual"`
 			}
 			_ = json.Unmarshal([]byte(ev.Payload), &p)
+			datos, err := s.repo.SinFactura(ctx, q, p.VentaID, 0, p.FacturarManual)
+			if err != nil {
+				return err
+			}
 			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), Creado: ev.Creado,
-				Alerta: !dominio.MasDe24h(ev.Creado, ahora)})
+				Alerta: !dominio.MasDe24h(ev.Creado, ahora), DatosSinFactura: datos})
 		}
+		desc, err := s.repo.Descartados(ctx, q, ahora.Add(-VentanaOmitidos))
+		if err != nil {
+			return err
+		}
+		out.Descartados = append(out.Descartados, desc...)
 		return nil
 	})
 	if err != nil {

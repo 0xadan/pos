@@ -60,6 +60,28 @@ type eventoSalida struct {
 	Intentos int     `json:"intentos"`
 	Creado   string  `json:"creado"`
 	Alerta   bool    `json:"alerta"`
+	sinFacturaSalida
+}
+
+// sinFacturaSalida es lo cobrado sin factura («Ventas sin factura»).
+type sinFacturaSalida struct {
+	Medio         string  `json:"medio"`
+	CuentaNombre  *string `json:"cuenta_nombre"`
+	MontoCentavos int64   `json:"monto_centavos"`
+	NumeroTicket  *int64  `json:"numero_ticket"`
+}
+
+func sinFactura(d servicio.DatosSinFactura) sinFacturaSalida {
+	return sinFacturaSalida{Medio: d.Medio, CuentaNombre: d.CuentaNombre, MontoCentavos: d.MontoCentavos, NumeroTicket: d.NumeroTicket}
+}
+
+type descartadoSalida struct {
+	ComprobanteID int64  `json:"comprobante_id"`
+	VentaID       *int64 `json:"venta_id"`
+	Creado        string `json:"creado"`
+	Descartado    string `json:"descartado"`
+	Motivo        string `json:"motivo"`
+	sinFacturaSalida
 }
 
 type omitidoSalida struct {
@@ -67,6 +89,7 @@ type omitidoSalida struct {
 	VentaID  *int64 `json:"venta_id"`
 	Creado   string `json:"creado"`
 	Alerta   bool   `json:"alerta"`
+	sinFacturaSalida
 }
 
 // GET /api/fiscal/pendientes
@@ -91,13 +114,18 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 	es := make([]eventoSalida, 0, len(p.Eventos))
 	for _, e := range p.Eventos {
 		es = append(es, eventoSalida{ID: e.ID, Evento: e.Evento, Estado: e.Estado, Motivo: e.Motivo, Codigo: e.Codigo, VentaID: e.VentaID,
-			PagoID: e.PagoID, Intentos: e.Intentos, Creado: db.Fecha(e.Creado), Alerta: e.Alerta})
+			PagoID: e.PagoID, Intentos: e.Intentos, Creado: db.Fecha(e.Creado), Alerta: e.Alerta, sinFacturaSalida: sinFactura(e.DatosSinFactura)})
 	}
 	os := make([]omitidoSalida, 0, len(p.Omitidos))
 	for _, o := range p.Omitidos {
-		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta})
+		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta, sinFacturaSalida: sinFactura(o.DatosSinFactura)})
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": p.Alertas, "comprobantes": cs, "eventos": es, "omitidos": os})
+	ds := make([]descartadoSalida, 0, len(p.Descartados))
+	for _, d := range p.Descartados {
+		ds = append(ds, descartadoSalida{ComprobanteID: d.ComprobanteID, VentaID: d.VentaID, Creado: db.Fecha(d.Creado),
+			Descartado: db.Fecha(d.Descartado), Motivo: d.Motivo, sinFacturaSalida: sinFactura(d.DatosSinFactura)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": p.Alertas, "comprobantes": cs, "eventos": es, "omitidos": os, "descartados": ds})
 }
 
 func idDe(w http.ResponseWriter, r *http.Request) (int64, bool) {

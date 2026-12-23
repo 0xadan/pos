@@ -376,6 +376,9 @@ func TestFacturacionOmitidoCierre(t *testing.T) {
 	if len(p.Omitidos) < 1 || p.Omitidos[0].VentaID == nil || *p.Omitidos[0].VentaID != v.ID || !p.Omitidos[0].Alerta {
 		t.Fatalf("omitidos = %+v; quiero la venta %d con alerta", p.Omitidos, v.ID)
 	}
+	if o := p.Omitidos[0]; o.Medio != "Transferencia" || o.MontoCentavos != 1_300_000 || o.CuentaNombre == nil || o.NumeroTicket == nil {
+		t.Errorf("lo cobrado sin factura = %+v; quiero la transferencia, con su cuenta y ticket", o.DatosSinFactura)
+	}
 	c.Reloj.Avanzar(24 * time.Hour)
 	if o := c.pendientes().Omitidos; len(o) == 0 || o[0].Alerta {
 		t.Errorf("a las 24 h el omitido sigue en la lista pero ya sin alerta: %+v", o)
@@ -1247,5 +1250,22 @@ func TestPendientes_EsperaALaAnterior(t *testing.T) {
 	}
 	if b == nil || b.Motivo != "ESPERA_ANTERIOR" || b.EsperaAID == nil || *b.EsperaAID != trabada || len(b.Acciones) != 0 || b.Reintentable {
 		t.Fatalf("la que sigue = %+v; quiero ESPERA_ANTERIOR sin acciones", b)
+	}
+}
+
+// RN-09 7.4: las ventas sin factura dicen cuánto y de qué, y las descartadas siguen a la vista 30 días con su motivo.
+func TestPendientes_DescartadosYSinFactura(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.rechazado(dniBueno)
+	if _, err := c.svc.Descartar(c.Ctx, id, servicio.PedidoDescarte{PIN: fiscaltest.PIN, Motivo: "cobro duplicado"}); err != nil {
+		t.Fatal(err)
+	}
+	d := c.pendientes().Descartados
+	if len(d) != 1 || d[0].ComprobanteID != id || d[0].Motivo != "cobro duplicado" || d[0].MontoCentavos != 150000 {
+		t.Fatalf("descartados = %+v", d)
+	}
+	c.Reloj.Avanzar(31 * 24 * time.Hour)
+	if d := c.pendientes().Descartados; len(d) != 0 {
+		t.Errorf("a los 31 días = %+v; quiero ninguno", d)
 	}
 }

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **«Ventas sin factura» completa.** Cada renglón dice cómo se cobró, en qué cuenta y cuánto, y las facturas descartadas quedan a la vista 30 días con su motivo. Falta conectarlo a la pantalla.
 - **«Trabada: espera a la anterior».** La lista de facturas pendientes ya distingue las que esperan a otra trabada. Falta conectarlo a la pantalla.
 - **Conflicto de número con ARCA.** Si la factura ya está hecha en ARCA con otro número, se carga ese número y queda facturada (solo si es la misma). Falta conectarlo a la pantalla.
 - **Motivo al corregir una factura.** Al reenviar una factura rechazada podés anotar por qué; queda en la auditoría. Falta conectarlo a la pantalla.

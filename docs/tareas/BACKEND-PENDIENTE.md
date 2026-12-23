@@ -377,9 +377,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho (T-NUE-52); falta conectar la pantalla.** `GET /api/fiscal/pendientes`: un comprobante sin número cuya serie (CUIT + punto de venta + tipo) está trabada o vencida viene con `motivo: "ESPERA_ANTERIOR"`, `espera_a_id` (el comprobante que la traba, para «Ver por qué»), `acciones: []` y `reintentable: false`. Es derivado: el estado sigue `PendienteCAE`. Una rechazada no traba: ya soltó su número (no es como dice el renglón de la lámina «las facturas siguientes esperan»).
 
 ### Facturas: columnas y filas de «Ventas sin factura» (I-Facturas-todo-en-orden)
-- **Falta el backend.** `GET /api/fiscal/pendientes`:
-  - cada `eventos[]` y `omitidos[]` suma `"medio": "Transferencia", "cuenta_nombre": "MP Verdulería", "monto_centavos": 840000` (lo cobrado sin factura). Mientras tanto la pantalla saca medio y total del detalle de la venta y muestra «—» en la cuenta.
-  - `descartados: [{"comprobante_id", "venta_id"|null, "creado", "descartado", "motivo", "medio", "cuenta_nombre", "monto_centavos"}]` (últimos 30 días): «Se descartó el 21/12 · «cobro duplicado»».
+- **Backend hecho (T-NUE-53); falta conectar la pantalla.** `GET /api/fiscal/pendientes`:
+  - cada `eventos[]` y `omitidos[]` suma `"medio"`, `"cuenta_nombre"` (o `null`), `"monto_centavos"` (lo cobrado sin factura) y `"numero_ticket"` (o `null`).
+  - `descartados: [{"comprobante_id", "venta_id"|null, "numero_ticket"|null, "creado", "descartado", "motivo", "medio", "cuenta_nombre"|null, "monto_centavos"}]`, los de los últimos 30 días, del más nuevo al más viejo. No suman en `alertas`.
+  - `medio`: `Efectivo`, `Transferencia`, `QR`, `Tarjeta con Point`, `Tarjeta a mano`, `Tarjeta`, `Fiado`, `Varios`, `Mercado Pago` (cobro sin venta que no es transferencia) o `""`.
 - **«Ver la venta»** (falta la pantalla, no el backend): abrir el detalle de una venta desde Facturas; hoy dice «Todavía no está disponible.».
 
 ### Cobros recibidos: nombre, medio y venta (I-Cobros-recibidos, T-CERO-08)
