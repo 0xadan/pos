@@ -96,3 +96,11 @@ func (l *LimiteMP) Error() string { return ErrMPLimite.Error() }
 
 // Unwrap hace que errors.Is(l, ErrMPLimite) sea verdadero.
 func (l *LimiteMP) Unwrap() error { return ErrMPLimite }
+
+// ClaveDeOtroCuit rechaza una clave de Mercado Pago cuyo CUIT no es el de la cuenta (RF-07, RN-16).
+func ClaveDeOtroCuit(cuit string) error {
+	if len(cuit) == 11 {
+		cuit = cuit[:2] + "-" + cuit[2:10] + "-" + cuit[10:]
+	}
+	return &Error{"cuit_distinto", "Esa clave es de otro CUIT (" + cuit + ")."}
+}

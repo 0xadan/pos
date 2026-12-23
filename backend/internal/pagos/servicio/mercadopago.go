@@ -45,12 +45,14 @@ func (s *Servicio) ConMercadoPago(p dominio.CuentasMP) *Servicio {
 	return s
 }
 
+func soloCifras(cuit string) string { return strings.NewReplacer("-", "", " ", "").Replace(cuit) }
+
 func avisos(c dominio.CuentaCobro, cuitMP string) []string {
 	var a []string
 	if c.MPExternalPosID == nil {
 		a = append(a, AvisoSinCaja)
 	}
-	if n := strings.NewReplacer("-", "", " ", "").Replace(cuitMP); n != "" && n != c.CUIT {
+	if n := soloCifras(cuitMP); n != "" && n != c.CUIT {
 		a = append(a, AvisoCuitDistinto)
 	}
 	return a
@@ -135,6 +137,18 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 	usuario, err := s.mp.VerificarToken(ctx, token)
 	if err != nil {
 		return ResultadoMP{}, err // el token nuevo no se guarda: no dice nada del guardado
+	}
+	// La clave de otro CUIT se rechaza sin guardar nada: la factura saldría a nombre de otro (RN-16).
+	var cuitCuenta string
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, err := s.cuentaActiva(ctx, q, id)
+		cuitCuenta = c.CUIT
+		return err
+	}); err != nil {
+		return ResultadoMP{}, err
+	}
+	if otro := soloCifras(usuario.CUIT); otro != "" && otro != cuitCuenta {
+		return ResultadoMP{}, dominio.ClaveDeOtroCuit(otro)
 	}
 
 	// controlar corre antes de pedir el PIN y de nuevo en la transacción.

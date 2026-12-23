@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Mercado Pago no acepta la clave de otro CUIT:** si la clave que pegás es de otro CUIT que el de la cuenta, no se guarda.
 - **Copias de seguridad: la de antes de actualizar ahora aparece en la lista** y sube a Drive como las demás.
 - **La factura del cobro de cuenta sale a nombre del cliente** cuando tiene el documento cargado en su ficha, aunque el monto sea chico. La pantalla todavía no muestra la frase con el nombre.
 - **Ofertas: cuánto habrías ganado sin la oferta, y de qué compra sale el costo.** El sistema ya calcula las dos cosas. Falta mostrarlas en la pantalla.

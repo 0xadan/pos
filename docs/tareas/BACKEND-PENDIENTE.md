@@ -631,8 +631,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/backups/drive`: `espacio_usado_bytes` = suma de las copias que **este POS subió** según su base (`null` con Drive desconectada). No se consulta Drive: si borrás archivos a mano o cambiás de cuenta de Google, el número no lo refleja.
 - `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias` desde la última prueba; si nunca se probó, `datos` viene vacío.
 ### Mercado Pago: clave de otro CUIT (H-Conectar-Mercado-Pago, fidelidad)
-- **Falta el backend.** Hoy `POST /api/cuentas-cobro/{id}/mp` guarda la clave y devuelve el aviso `cuit_distinto`. La lámina la rechaza sin guardar.
-- **Contrato:** `POST /api/cuentas-cobro/{id}/mp` `{ "token", "pin" }` → 409 `{"error":{"codigo":"cuit_distinto","mensaje":"Esa clave es de otro CUIT (20-30000001-1)."}}` sin guardar nada, cuando Mercado Pago informa un CUIT distinto del de la cuenta. La pantalla ya muestra el aviso con ese código.
+**Backend hecho (T-NUE-85); falta conectar la pantalla.** ADR 0105. `POST /api/cuentas-cobro/{id}/mp` `{"token","pin"}` → `409 {"error":{"codigo":"cuit_distinto","mensaje":"Esa clave es de otro CUIT (20-30000001-1)."}}` sin guardar nada (antes de pedir el PIN). Sin CUIT informado por Mercado Pago, conecta como antes. `/mp/verificar` sigue devolviendo el aviso `cuit_distinto`.
 
 ### Copias: «Antes de actualizar el sistema» (H-Copias-de-seguridad, fidelidad)
 **Backend hecho (T-NUE-86); falta conectar la pantalla.** Migración 0102. Sin cambios de ruta ni errores: `GET /api/backups` devuelve `origen: "ACTUALIZACION"` (con `turno_id: null`, `cajero_nombre` = el Dueño) en la copia que hace la actualización; con Drive conectado queda en la cola y sube cuando el sistema vuelve a arrancar. Solo desde la segunda actualización: la primera la hace el programa viejo, que no la anota.
