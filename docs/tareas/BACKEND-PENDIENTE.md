@@ -368,6 +368,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 # Fidelidad al lienzo: backend hecho
 
+### Buscar sin turno abierto (C-Sin-turno, fidelidad)
+- **Backend hecho (T-NUE-93); falta conectar la pantalla.** `GET /api/caja/busqueda` (misma ruta y respuesta) ya no da 409 `sin_turno`: sin turno también busca, solo lectura. Agregar al ticket sigue exigiendo turno (RF-20).
+
 ### Auditoría: acciones nuevas (I-Auditoria, fidelidad)
 - **Backend hecho (T-NUE-91); falta conectar la pantalla** (los nombres de las acciones). RN-21, propuesta 0111.
 - `GET /api/auditoria`, `.csv` y `/filtros` suman los códigos `COMPRA_CARGADA` (resumen «Distribuidora Sur · $237.097,20»), `PRODUCTO_DADO_DE_BAJA` (el nombre), `CUENTA_COBRO_CONECTADA` («Mercado Pago · Verdulería»; antes era `CONFIGURACION_CAMBIADA`, que sigue para reemplazar la clave) y `BACKUP_SUBIDO` («Subida a Google Drive», con `usuario.nombre` = «Sistema»; el filtro por usuario del Dueño también la trae). Lo anterior no se completa hacia atrás.
