@@ -384,9 +384,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **«Ver la venta»** (falta la pantalla, no el backend): abrir el detalle de una venta desde Facturas; hoy dice «Todavía no está disponible.».
 
 ### Cobros recibidos: nombre, medio y venta (I-Cobros-recibidos, T-CERO-08)
-- **Falta el backend.** La pantalla ya lee estos campos opcionales; sin ellos muestra «—» o solo el medio.
-- **Contrato:** `GET /api/cobros-recibidos` suma por cobro: `nombre_pagador` (texto, solo si Mercado Pago lo informa; no va a logs), `medio` (`"qr"` | `"point"`, ausente en transferencias y envíos), `venta_facturada` (bool, en cobros vinculados a una venta), `marcado_por` (nombre de quien marcó «No es venta»), `venta_sugerida` (número de ticket, con `motivo_a_revisar: "monto_distinto_venta"`, motivo nuevo), `pago_anotado` `{fecha_hora, cliente, monto_centavos}` (con `motivo_a_revisar: "pago_anotado"`), y `comprobante.punto_venta`. Mismos errores que hoy.
-- Choca con RF-80/CP-51 («sin datos del pagador») y suma un estado de «A revisar»: confirmar con el Dueño antes de programarlo.
+- **Backend hecho (T-NUE-54); la pantalla ya lee estos campos** (propuesta 0100, ADR 0100, migración `cobro_recibido_pagador`).
+- **Contrato:** `GET /api/cobros-recibidos` suma por cobro, todos opcionales (no vienen si no hay dato): `nombre_pagador` (nombre e inicial), `medio` (`"qr"` | `"point"`), `venta_facturada` (bool, solo con `venta_numero_ticket`), `marcado_por` (solo en `NoEsVenta`), `venta_sugerida` (número de ticket, con `motivo_a_revisar: "monto_distinto_venta"`), `pago_anotado` `{fecha_hora, cliente, monto_centavos}` (con `motivo_a_revisar: "pago_anotado"`; `cliente` puede ser `""`) y `comprobante.punto_venta`. Mismos errores que antes.
+- **Límites:** en las transferencias al CVU Mercado Pago no informa quién envió. El aviso en vivo (WebSocket) no lleva el nombre: la pantalla lo toma al recargar la lista.
 
 ### Nota de crédito de un cobro: motivo (I-Nota-de-credito-y-pausa, T-CERO-08)
 - **Falta el backend.** El campo «Motivo» está dibujado y apagado.

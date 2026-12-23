@@ -80,3 +80,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0091 | Volver a pendiente un pago de la agenda: fila nueva que reemplaza al pagado, sin tocar el candado (`0078_pago_reapertura.sql`) | aceptada (2026-12-23) | T-NUE-08 |
 | 0092 | Diagnóstico en pantalla: chequeos de solo lectura y estado ya conocido, sin salidas de red nuevas ni pulso de cajón; se imprime en el momento (amplía el 0070) | aceptada (2026-12-23), backend | T-NUE-12 |
 | 0099 | Destrabar un conflicto de número con el número que le dio ARCA (amplía el 0085) | aceptada (2026-12-23), backend | T-NUE-51 |
+| 0100 | Nombre corto de quien pagó y medio (QR o Point) en los cobros recibidos; se lee lo mínimo del pagador | aceptada (2026-12-23), backend | T-NUE-54 |

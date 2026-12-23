@@ -100,7 +100,7 @@ const respuestaPagos = `{"paging":{"total":6,"limit":30,"offset":0},"results":[
 ]}`
 
 // ADR 0002, RNF-12: número exacto (UseNumber), RFC3339 a UTC; un pago ilegible
-// se descarta y no tira la respuesta; payer nunca se expone.
+// se descarta y no tira la respuesta; en account_fund payer es la propia cuenta y no se toma.
 func TestBuscarPagos_Parseo(t *testing.T) {
 	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(respuestaPagos)) }, 0)
 	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
@@ -322,7 +322,7 @@ func TestBuscarPagos_Errores_429_400(t *testing.T) {
 
 // RF-80, RN-23, RNF-04, RNF-12 @PC-2: parseo de external_reference y order.id
 // (string o número) para excluir pagos de órdenes de caja, monto exacto en
-// centavos y sin leer ni exponer payer.
+// centavos; del pagador solo sale el nombre corto, y nada a los logs.
 func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 	logs := capturarLog(t)
 	const cuerpo = `{"paging":{"total":3,"limit":30,"offset":0},"results":[
@@ -397,5 +397,31 @@ func TestBuscarPagos_FeeDetails(t *testing.T) {
 		if pagos[i].ComisionCentavos != nil {
 			t.Errorf("pago %d = %d; quiero nil", i+1, *pagos[i].ComisionCentavos)
 		}
+	}
+}
+
+// RF-80, ADR 0100: nombre corto y medio; en account_fund el payer es la propia cuenta y no sirve.
+func TestBuscarPagos_NombreYMedio(t *testing.T) {
+	logs := capturarLog(t)
+	const base = `"status":"approved","transaction_amount":10,"date_created":"2026-12-09T12:05:10.000-03:00","collector_id":100001`
+	cuerpo := `{"paging":{"total":5,"limit":30,"offset":0},"results":[
+		{"id":1,` + base + `,"operation_type":"regular_payment","payer":{"id":"555","first_name":"Laura","last_name":"Marítima"},"point_of_interaction":{"type":"INSTORE"}},
+		{"id":2,` + base + `,"operation_type":"pos_payment","payer":{"id":555,"first_name":null}},
+		{"id":3,` + base + `,"operation_type":"account_fund","payer":{"id":"100001","first_name":"Dueño","last_name":"Propio"},"point_of_interaction":{"transaction_data":{"bank_info":{"payer":{}}}}},
+		{"id":4,` + base + `,"operation_type":"account_fund","point_of_interaction":{"transaction_data":{"bank_info":{"payer":{"long_name":"Juan Paredes"}}}}},
+		{"id":5,` + base + `,"operation_type":"regular_payment","payer":"ilegible"}
+	]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, 0)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil || len(pagos) != 5 {
+		t.Fatalf("pagos = (%d, %v); quiero 5", len(pagos), err)
+	}
+	for i, q := range [][2]string{{"Laura M.", "qr"}, {"", "point"}, {"", ""}, {"Juan P.", ""}, {"", ""}} {
+		if p := pagos[i]; p.NombrePagador != q[0] || p.Medio != q[1] {
+			t.Errorf("pago %d = (%q, %q); quiero (%q, %q)", i+1, p.NombrePagador, p.Medio, q[0], q[1])
+		}
+	}
+	if strings.Contains(logs.String(), "Laura") || strings.Contains(logs.String(), "Paredes") {
+		t.Errorf("los logs expusieron el nombre: %s", logs.String())
 	}
 }
