@@ -396,3 +396,8 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## Fiado apagado (T-NUE-46, L-Vacio-y-fiado-apagado)
 - **Backend hecho; falta conectar la pantalla** (RF-21). Sin rutas nuevas.
 - Con `fiado_enabled: false` ya responden bien `POST /api/clientes`, `PUT /api/clientes/{id}`, baja, reactivar, `POST /api/clientes/{id}/pagos` (deudas que ya existen) y `POST /api/caja/ticket/cliente`. Siguen dando 409 `no_disponible`: el tramo Fiado del cobro y `saldo_inicial_centavos` mayor que 0. La pantalla tiene que dejar de esconder esas acciones.
+
+## «Imprimir la lista» de deudores (T-NUE-47, L-Deudores)
+- **Backend hecho; falta conectar la pantalla** (RF-71, RF-86). Dueño o Cajero.
+- **Contrato:** `POST /api/clientes/deudores/imprimir` `{"filtro": "todos"|"vencidos"|"limite"}` (vacío = todos) 200 `{"impreso": true}`. Sale por la impresora de tickets en el momento, de la deuda más vieja a la más nueva, con lo de cada tramo, lo vencido, «Pasó su límite» y los totales.
+- **Errores:** 400 `datos_invalidos` (filtro), 409 `no_disponible` («No se pudo imprimir la lista. Revisá la impresora y probá de nuevo.»).

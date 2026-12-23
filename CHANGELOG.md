@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Imprimir la lista de deudores.** Sale por la impresora de tickets con lo que debe cada uno, hace cuánto y el total. Falta conectarlo a la pantalla.
 - **Fiado apagado.** Ahora los clientes se pueden cargar, editar y elegir igual, y las deudas que ya existen se siguen cobrando; solo se bloquea fiar. Falta conectarlo a la pantalla.
 - **Saldo a favor.** Si el cliente paga más de lo que debe, lo que sobra queda a su favor y se descuenta solo de la próxima compra fiada, sin facturarse dos veces. Falta conectarlo a la pantalla.
 - **Comprobante del cobro de cuenta.** Se puede imprimir (y reimprimir) el comprobante de lo que pagó el cliente, con lo que debía y lo que queda; si lleva factura, el sistema muestra su número o avisa que está en trámite. Falta conectarlo a la pantalla.

@@ -654,3 +654,19 @@ func (m *manejador) imprimirPagoCC(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, http.StatusAccepted, map[string]bool{"enviado": true})
 }
+
+// imprimirDeudores es POST /api/clientes/deudores/imprimir {"filtro"} (T-NUE-47).
+func (m *manejador) imprimirDeudores(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		Filtro string `json:"filtro"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Pedido inválido."))
+		return
+	}
+	if err := m.svc.ImprimirDeudores(r.Context(), e.Filtro); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]bool{"impreso": true})
+}

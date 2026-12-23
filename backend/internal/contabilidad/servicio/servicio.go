@@ -228,6 +228,7 @@ type Servicio struct {
 	topeReceptor    func() dinero.Centavos
 	exigeReceptor   func(monto, tope dinero.Centavos) bool
 	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
+	impDeudores     ImpresoraDeudores
 	cuitsFactura    func(ctx context.Context, q db.Ejecutor) ([]string, error)
 }
 
