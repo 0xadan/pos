@@ -189,7 +189,8 @@ func (*Repositorio) ContarParcialesCierre(ctx context.Context, q db.Ejecutor) (i
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM venta v
 		WHERE v.estado = 'EsperandoPago'
-		  AND EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.estado = 'Aprobado')`).Scan(&n)
+		  AND EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.estado = 'Aprobado'
+		    AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = i.id))`).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("contar ventas con una parte cobrada: %w", err)
 	}
@@ -206,18 +207,26 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, err
 }
 
 const selectCierre = `SELECT t.id, t.apertura, t.cierre, u.nombre, t.fondo_fijo_centavos,
-	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json
+	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json,
+	cz.nombre,
+	(SELECT COALESCE(SUM(p.monto_centavos), 0) FROM pago p
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre),
+	(SELECT count(DISTINCT p.venta_id) FROM pago p
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre)
 	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id
-	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id`
+	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id
+	LEFT JOIN (SELECT l.entidad_id, uz.nombre, MAX(l.id) FROM log_auditoria l JOIN usuario uz ON uz.id = l.usuario_id
+		WHERE l.accion = 'CIERRE_Z' AND l.entidad = 'caja_turno' GROUP BY l.entidad_id) cz ON cz.entidad_id = t.id`
 
 func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	var (
 		c                        dominio.CierreTurno
 		apertura, cierre         string
 		fondo, esp, cont, difere int64
-		conteo                   sql.NullString
+		conteo, cerro            sql.NullString
+		vendido                  int64
 	)
-	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo); err != nil {
+	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo, &cerro, &vendido, &c.CantidadVentas); err != nil {
 		return dominio.CierreTurno{}, err
 	}
 	var err error
@@ -226,6 +235,11 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	}
 	if c.Cierre, err = db.LeerFecha(cierre); err != nil {
 		return dominio.CierreTurno{}, fmt.Errorf("turno %d cierre: %w", c.TurnoID, err)
+	}
+	c.VendidoCentavos = dinero.Centavos(vendido)
+	c.CerradoPor = c.Operador
+	if cerro.Valid {
+		c.CerradoPor = cerro.String
 	}
 	c.FondoFijoCentavos = dinero.Centavos(fondo)
 	c.EsperadoCentavos = dinero.Centavos(esp)

@@ -374,6 +374,11 @@ func TestHTTP_Cierres(t *testing.T) {
 			l[0]["cierre"] != "2026-12-02T00:33:00.000Z" || num(t, l[0], "diferencia_centavos") != -20_000 {
 			t.Fatalf("cierres = %s", r.cuerpo)
 		}
+		// T-NUE-18: quién abrió y cerró, lo que quedó en el cajón y lo vendido.
+		if l[0]["abierto_por"] != "Dueño" || l[0]["cerrado_por"] != "Dueño" || num(t, l[0], "contado_efectivo_centavos") != 3_150_000 ||
+			num(t, l[0], "vendido_centavos") != 170_000 || num(t, l[0], "cantidad_ventas") != 1 {
+			t.Fatalf("cierres = %s", r.cuerpo)
+		}
 		// Sin turno abierto, reimprime.
 		r = a.post(fmt.Sprintf("/api/caja/cierres/%d/reimprimir", turno), `{}`)
 		if r.codigo != http.StatusAccepted {

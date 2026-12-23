@@ -391,3 +391,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **`GET /api/caja/devoluciones-tramo`** (aviso de la caja): las `PENDIENTE` y `A_MANO`, misma forma.
 - **`POST /api/caja/devoluciones-tramo/{id}/reintentar`** y **`…/{id}/hecha`** (sin cuerpo; devuelven la devolución). `hecha` pasa `A_MANO` a `HECHA_A_MANO`; sobre una `PENDIENTE` da 409 `devolucion_en_curso`, sobre una `DEVUELTA` 409 `devolucion_resuelta`; 404 `no_existe`.
 - Efectivo, fiado y medios a mano no hay que devolverlos: hasta «Cobrar» no se registraron. Las partes «Cargadas» las descarta la pantalla.
+
+## Cierres anteriores y «Último cierre» al abrir turno (T-NUE-18)
+- **Backend hecho; falta conectar la pantalla** (Z-Cierres-anteriores, Z-Abrir-turno; RF-20).
+- `GET /api/caja/cierres?limite=N` (misma ruta y permisos) suma en cada cierre `"abierto_por":"Ana"`, `"cerrado_por":"Ana"`, `"contado_efectivo_centavos":26550000`, `"vendido_centavos":73505000`, `"cantidad_ventas":75`.
+- «Quién» = `cerrado_por`. «Vendido» = `vendido_centavos`. Columna «Efectivo» = `diferencia_centavos`.
+- «Último cierre» al abrir turno: `?limite=1`; «Quedó en el cajón» = `contado_efectivo_centavos` (lo contado al cerrar; si se sacó plata después sin registrarla, el sistema no lo sabe).

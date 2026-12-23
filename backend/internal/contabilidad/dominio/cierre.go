@@ -84,6 +84,9 @@ type CierreTurno struct {
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
 	Conteo             []RenglonConteo // nil si no se cargó billete por billete
+	CerradoPor         string          // quien hizo el Z (Operador es quien abrió)
+	VendidoCentavos    dinero.Centavos // ventas cobradas en el turno
+	CantidadVentas     int
 }
 
 // PreviaCierre es F2 y el paso 1 del Z: no se guarda.

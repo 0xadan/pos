@@ -311,6 +311,12 @@ type cierreSalida struct {
 	Apertura           string `json:"apertura"`
 	Cierre             string `json:"cierre"`
 	DiferenciaCentavos int64  `json:"diferencia_centavos"`
+	AbiertoPor         string `json:"abierto_por"`
+	CerradoPor         string `json:"cerrado_por"`
+	// ContadoEfectivoCentavos es lo que quedó en el cajón al cerrar.
+	ContadoEfectivoCentavos int64 `json:"contado_efectivo_centavos"`
+	VendidoCentavos         int64 `json:"vendido_centavos"`
+	CantidadVentas          int   `json:"cantidad_ventas"`
 	// Detalle es el conteo billete por billete; null si no se cargó.
 	Detalle []dominio.RenglonConteo `json:"detalle"`
 }
@@ -341,7 +347,8 @@ func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
 	out := make([]cierreSalida, 0, len(l))
 	for _, c := range l {
 		out = append(out, cierreSalida{TurnoID: c.TurnoID, Apertura: db.Fecha(c.Apertura), Cierre: db.Fecha(c.Cierre),
-			DiferenciaCentavos: int64(c.DiferenciaCentavos), Detalle: c.Conteo})
+			DiferenciaCentavos: int64(c.DiferenciaCentavos), AbiertoPor: c.Operador, CerradoPor: c.CerradoPor,
+			ContadoEfectivoCentavos: int64(c.ContadoCentavos), VendidoCentavos: int64(c.VendidoCentavos), CantidadVentas: c.CantidadVentas, Detalle: c.Conteo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
