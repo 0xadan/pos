@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan. Falta conectarlo a la pantalla.
 - **Clave de la IA: desde cuándo está y si Google la rechazó.** Configuración va a poder decir cuándo cargaste la clave y avisar si Google dejó de aceptarla. La clave nunca se muestra, ni las últimas letras. Falta conectarlo a la pantalla.
 - **Asistente: más datos mientras responde.** El sistema ya sabe decir en qué paso va la consulta y qué está mirando, el nombre de la foto que adjuntaste y el total de la compra que dejó para revisar. Falta conectarlo a la pantalla.
 - **Diseño nuevo: Configuración, Asistente y primer arranque.** Configuración tiene la lista de secciones fija a la izquierda, con marca en las que tienen algo para resolver. Novedades: **«Cómo está todo»** (el diagnóstico completo en pantalla, con «Revisar todo de nuevo» e «Imprimir»), **mensaje al pie del ticket**, permisos de cada cajero a la vista y «Desbloquear», límite de deuda para los clientes nuevos, «Imprimir prueba» y «Abrir cajón», **«Hacer copia ahora»** y **recuperar una copia desde la pantalla** (con PIN, frase y aviso de lo que se pierde), y el **uso del día de la IA**. La primera vez, el PIN del Dueño se crea desde la pantalla.

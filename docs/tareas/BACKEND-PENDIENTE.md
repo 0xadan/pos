@@ -442,7 +442,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 **Backend hecho (T-NUE-64, migración 0080); falta conectar la pantalla.** `GET /api/ia/estado` suma `"clave_cargada_en": "2026-12-23T11:02:00.000Z"|null` (UTC; `null` sin clave o dañada) y `clave` puede ser `"rechazada"`: está guardada pero Google la rechazó en la última llamada (asistente, boletas, listas, fotos o categorías). Vuelve a `"configurada"` cuando Google contesta o se carga otra clave; una caída de internet no la cambia. «Termina en …x7Qk» no se hace: la clave no sale de la PC, ni en parte (RNF-04).
 
 ### Emparejar: nombre del local e intentos que quedan (H-Emparejar, T-CERO-09)
-**Falta el backend.** `GET /api/sesion` (sin sesión) suma `"nombre_local"`. El 403 `pin_incorrecto` de emparejar suma `"intentos_restantes": 4` en el detalle. Hoy dice «Mi local» y «Te quedan — intentos».
+**Backend hecho (T-NUE-65); falta conectar la pantalla.** Sin emparejar, `GET /api/sesion` responde `{"emparejado":false,"nombre_local":"Almacén Don José"}` (el nombre de fantasía del local; sin ese dato, el campo no va; emparejada, tampoco). `POST /api/sesion/emparejar` con PIN errado sigue siendo 403 `pin_incorrecto` y suma dentro del error `"intentos_restantes": 3` (con 0, el que sigue es 429 `pin_bloqueado`).
 
 ### Primer PIN: nombre del Dueño (H-Primer-PIN, T-CERO-09)
 **Falta el backend.** `POST /api/dueno/pin` acepta además `"nombre": "Carlos"` (opcional, 1 a 60). Errores: 400 `datos_invalidos`. Hoy responde 400 con ese campo: la pantalla reintenta sin él y avisa «Guardar tu nombre todavía no está disponible.».

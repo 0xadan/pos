@@ -42,6 +42,8 @@ type Usuarios interface {
 	RequierePIN(ctx context.Context, s usuarios.Solicitud) (usuarios.Autorizacion, error)
 	// FijarPINDueno guarda el primer PIN del Dueño (ErrPINYaConfigurado si ya tiene).
 	FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error
+	// IntentosRestantesDueno: cuántos PIN errados faltan para la espera.
+	IntentosRestantesDueno(ctx context.Context) (int, error)
 	// OlvidarVerificacion saca la marca de Dueño verificado del dispositivo.
 	OlvidarVerificacion(dispositivoID int64)
 }
@@ -52,6 +54,14 @@ type Servicio struct {
 	reloj reloj.Reloj
 	usu   Usuarios
 	aud   *auditoria.Servicio
+
+	nombreLocal func() string // nil = sin nombre
+}
+
+// ConNombreLocal hace que la pantalla sin emparejar muestre el nombre del local.
+func (s *Servicio) ConNombreLocal(f func() string) *Servicio {
+	s.nombreLocal = f
+	return s
 }
 
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar

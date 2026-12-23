@@ -138,6 +138,8 @@ type dispositivoJSON struct {
 type estadoJSON struct {
 	Emparejado  bool             `json:"emparejado"`
 	Dispositivo *dispositivoJSON `json:"dispositivo,omitempty"`
+	// Solo sin emparejar: el nombre de fantasía del local, para saber a qué caja se está entrando.
+	NombreLocal string `json:"nombre_local,omitempty"`
 }
 
 func aJSON(d Dispositivo) *dispositivoJSON {
@@ -150,7 +152,11 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 	d, err := verificarCookie(r, m.svc)
 	switch {
 	case errors.Is(err, ErrSinSesion):
-		servidor.ResponderJSON(w, http.StatusOK, estadoJSON{Emparejado: false})
+		out := estadoJSON{Emparejado: false}
+		if m.svc.nombreLocal != nil {
+			out.NombreLocal = m.svc.nombreLocal()
+		}
+		servidor.ResponderJSON(w, http.StatusOK, out)
 	case err != nil:
 		m.logger.Error("sesión: no se pudo verificar", "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
@@ -176,6 +182,10 @@ func (m *manejador) emparejar(w http.ResponseWriter, r *http.Request) {
 	}
 	em, err := m.svc.Emparejar(r.Context(), p.PIN)
 	if err != nil {
+		if errors.Is(err, usuarios.ErrPINIncorrecto) && !errors.As(err, new(usuarios.ErrPINBloqueado)) {
+			m.pinIncorrecto(w, r)
+			return
+		}
 		m.responderError(w, err)
 		return
 	}
@@ -185,6 +195,18 @@ func (m *manejador) emparejar(w http.ResponseWriter, r *http.Request) {
 	m.logger.Info("dispositivo emparejado", "dispositivo_id", em.Dispositivo.ID, "reemparejado", em.Reemparejado)
 	ponerCookie(w, em.Token)
 	servidor.ResponderJSON(w, http.StatusOK, estadoJSON{Emparejado: true, Dispositivo: aJSON(em.Dispositivo)})
+}
+
+// pinIncorrecto es el 403 de emparejar, con cuántos intentos quedan antes de la espera.
+func (m *manejador) pinIncorrecto(w http.ResponseWriter, r *http.Request) {
+	quedan, err := m.svc.usu.IntentosRestantesDueno(r.Context())
+	if err != nil {
+		m.responderError(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
+		"codigo": "pin_incorrecto", "mensaje": usuarios.ErrPINIncorrecto.Error(), "intentos_restantes": quedan,
+	}})
 }
 
 // responderError traduce los errores de Emparejar (mismos códigos que la IA).
