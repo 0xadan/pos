@@ -178,6 +178,10 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}
 	inst.confirmar()
+	// RF-25: restaurar bien es la prueba mensual. Si no se puede anotar, la restauración vale igual.
+	if err := backups.RegistrarRestauracionPrueba(cfg.DirDatos, time.Now()); err != nil {
+		logger.Warn("no se pudo anotar la restauración de prueba", "error", err)
+	}
 
 	if volverAtras {
 		fmt.Fprintln(stdout, "Vuelta atrás completada. Reiniciá el servidor.")

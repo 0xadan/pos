@@ -602,6 +602,67 @@ JSON
 	systemctl stop pos.service
 }
 
+# RF-74 @PC-1 (auditoría M12): si la actualización falla antes de cambiar la versión, la caja queda prendida.
+test_actualizar_falla_backup_deja_la_caja_prendida() {
+	exigir_scripts \
+		scripts/instalar.sh \
+		scripts/primer-arranque.sh \
+		scripts/empaquetar-release.sh \
+		scripts/actualizar.sh
+
+	local base="$TMP/t-m12"
+	local p
+	p="$(puerto_libre)"
+	preparar_entorno "$base" "$p" 1
+	POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh"
+	correr_pty 30 "$base/pa.log" "[
+  [\"PIN del Dueño \\\\(4 a 8 números\\\\):\", \"$PIN_PRUEBA\"],
+  [\"Repetilo:\", \"$PIN_PRUEBA\"],
+  [\"Confirmás\", \"s\"],
+  [\"PIN del Dueño:\", \"$PIN_PRUEBA\"],
+  [\"Frase del Dueño para cifrar el backup:\", \"$FRASE_PRUEBA\"],
+  [\"Repetí la frase del Dueño:\", \"$FRASE_PRUEBA\"]
+]" -- bash "$RAIZ/scripts/primer-arranque.sh"
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.2.0 --binario "$BIN_N1" --salida "$base/dist"
+
+	# a) La guardia falla antes de abrir los FIFOs (PIN equivocado): termina sin colgarse.
+	local rc=0
+	set +e
+	correr_pty 30 "$base/act_pin.log" '[["PIN del Dueño:", "000000"]]' -- \
+		bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar con el PIN equivocado" >&2; return 1; }
+	esperar_salud "$POS_DIRECCION" "0.1.0"
+
+	# b) El backup falla con el servicio ya detenido y el controlador se entera tarde: la guardia imitada
+	# sale con error y un hijo retiene 2 s el FIFO de estado.
+	local rel="$POS_DIR_RELEASES/0.1.0"
+	mv "$rel/pos-server" "$rel/pos-server.real"
+	cat >"$rel/pos-server" <<'GUARDIA'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "actualizar-guardia" ]]; then
+	exec 3>"$3" 4<"$5"
+	echo AUTORIZADO >&3
+	read -r _ <&4
+	sleep 2 >/dev/null 2>&1 4<&- &
+	exit 1
+fi
+exec "$(dirname "$0")/pos-server.real" "$@"
+GUARDIA
+	chmod 0755 "$rel/pos-server"
+	rc=0
+	set +e
+	correr_pty 30 "$base/act_bkp.log" '[]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.2.0.tar.gz"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar con el backup roto" >&2; return 1; }
+	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$rel")" ]]
+	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras fallar el backup" >&2; return 1; }
+	systemctl stop pos.service
+}
+
 # RF-74 CP-33 RN-21 RNF-04 @PC-1
 test_actualizar_y_rollback_cp33() {
 	exigir_scripts \
@@ -933,6 +994,7 @@ correr_bloque test_instalar_idempotente_sistema
 correr_bloque test_instalar_modo_arca_y_ups
 correr_bloque test_primer_arranque_y_empaquetado
 correr_bloque test_actualizar_y_rollback_cp33
+correr_bloque test_actualizar_falla_backup_deja_la_caja_prendida
 correr_bloque test_volver_atras_y_restaurar_pc_nueva
 
 if ((fallas > 0)); then

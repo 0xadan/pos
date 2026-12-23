@@ -23,6 +23,7 @@ const (
 	CodigoCertificadoPorVencer = "CERTIFICADO_POR_VENCER"
 	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
 	CodigoPendienteCAE         = "PENDIENTE_CAE"
+	CodigoRestauracionPrueba   = "RESTAURACION_SIN_PROBAR"
 )
 
 // diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
@@ -93,6 +94,16 @@ func AvisoBackup(b *EstadoBackup) *Aviso {
 			map[string]any{"turno_id": b.TurnoID}}
 	}
 	return nil
+}
+
+// AvisoRestauracionPrueba avisa que toca la prueba mensual de restauración (RF-25). Sin un backup creado
+// no hay nada que probar.
+func AvisoRestauracionPrueba(ultimo *EstadoBackup, pendiente bool) *Aviso {
+	if !pendiente || ultimo == nil || ultimo.Estado != BackupCreado {
+		return nil
+	}
+	return &Aviso{CodigoRestauracionPrueba, NivelAdvertencia, "Toca probar que el backup se puede restaurar.",
+		map[string]any{}}
 }
 
 // EstadoBackupResumen es el backup.estado del resumen diario.

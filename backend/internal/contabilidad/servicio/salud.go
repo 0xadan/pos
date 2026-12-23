@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
@@ -33,6 +34,11 @@ type FuenteFiscal interface {
 	Topes(ctx context.Context) ([]dominio.TopeCUIT, error)
 }
 
+// FuentePruebaRestauracion dice si pasó más de un mes sin una restauración exitosa (lo implementa cmd/server).
+type FuentePruebaRestauracion interface {
+	PruebaPendiente(ahora time.Time) (bool, error)
+}
+
 // salud agrupa lo conectado con ConSalud.
 type salud struct {
 	disco     Disco
@@ -40,11 +46,20 @@ type salud struct {
 	backups   FuenteBackups
 	fiscal    FuenteFiscal
 	cfg       dominio.ConfigSalud
+	prueba    FuentePruebaRestauracion // nil = sin aviso mensual
 }
 
 // ConSalud conecta las fuentes de los avisos de salud (RF-75). Sin esto, los avisos salen vacíos.
 func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f FuenteFiscal, cfg dominio.ConfigSalud) *Servicio {
 	s.salud = &salud{disco: d, rutaDatos: rutaDatos, backups: b, fiscal: f, cfg: cfg}
+	return s
+}
+
+// ConPruebaRestauracion suma el aviso mensual de restauración de prueba (RF-25). Va después de ConSalud.
+func (s *Servicio) ConPruebaRestauracion(f FuentePruebaRestauracion) *Servicio {
+	if s.salud != nil {
+		s.salud.prueba = f
+	}
 	return s
 }
 
@@ -64,8 +79,17 @@ func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
 	if h.backups != nil {
 		if b, err := h.backups.Ultimo(ctx); err != nil {
 			omitida("backups", err)
-		} else if a := dominio.AvisoBackup(b); a != nil {
-			out = append(out, *a)
+		} else {
+			if a := dominio.AvisoBackup(b); a != nil {
+				out = append(out, *a)
+			}
+			if h.prueba != nil {
+				if pendiente, err := h.prueba.PruebaPendiente(s.reloj.Ahora()); err != nil {
+					omitida("restauración de prueba", err)
+				} else if a := dominio.AvisoRestauracionPrueba(b, pendiente); a != nil {
+					out = append(out, *a)
+				}
+			}
 		}
 	}
 	if h.disco != nil {

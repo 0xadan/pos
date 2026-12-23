@@ -241,10 +241,13 @@ rc_guardia=$?
 set -e
 
 if ((rc_guardia != 0)); then
-	if kill -0 "$PID_CTRL" 2>/dev/null; then
-		kill "$PID_CTRL" 2>/dev/null || true
-		wait "$PID_CTRL" 2>/dev/null || true
-	fi
+	# No se mata al controlador: puede estar por volver a levantar el servicio. Se le deja la línea «FIN»
+	# para que salga de la espera en la que esté (también si la guardia no llegó a abrir los FIFOs). Los dos
+	# quedan abiertos en lectura y escritura mientras tanto, así ningún open ni escritura suya se traba.
+	exec 5<>"$FIFO_ESTADO" 6<>"$FIFO_ORDEN"
+	printf 'FIN\n' >&5
+	wait "$PID_CTRL" 2>/dev/null || true
+	exec 5>&- 6>&-
 	PID_CTRL=""
 	exit "$rc_guardia"
 fi

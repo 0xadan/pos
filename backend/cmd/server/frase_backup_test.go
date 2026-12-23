@@ -65,6 +65,10 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 	if b := p.cerrarTurno(nil); b != (backupDelZ{Estado: "LOCAL", Texto: "Copia local creada"}) {
 		t.Errorf("Z con la frase cargada: backup = %+v", b)
 	}
+	// RF-25: con un backup hecho y sin prueba de restauración en el último mes, salud lo avisa.
+	if s, b := p.c.pedir("GET", "/api/salud/avisos", nil, nil); s != http.StatusOK || !strings.Contains(string(b), "RESTAURACION_SIN_PROBAR") {
+		t.Errorf("avisos con un backup sin probar = %d %s; quiero RESTAURACION_SIN_PROBAR", s, b)
+	}
 	// RNF-04: la respuesta no dice si la frase escrita es la cargada (el Cajero también cierra turnos).
 	for _, escrita := range []string{"CENTINELA otra", frase} {
 		if b := p.cerrarTurno(map[string]any{"frase_backup": escrita}); b != (backupDelZ{Estado: "LOCAL", Texto: "Copia local creada"}) {

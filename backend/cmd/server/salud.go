@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
+	"pos/backend/internal/backups"
 	backupsdominio "pos/backend/internal/backups/dominio"
 	backupsservicio "pos/backend/internal/backups/servicio"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
@@ -23,6 +25,13 @@ func cargarConfigSalud(ruta string) (contabilidaddominio.ConfigSalud, error) {
 		return contabilidaddominio.ConfigSalud{}, fmt.Errorf("leer salud.json: %w", err)
 	}
 	return contabilidaddominio.ParsearConfigSalud(datos)
+}
+
+// pruebaRestauracionSalud implementa contabilidad.FuentePruebaRestauracion con la marca de la carpeta de datos.
+type pruebaRestauracionSalud struct{ dirDatos string }
+
+func (p pruebaRestauracionSalud) PruebaPendiente(ahora time.Time) (bool, error) {
+	return backups.AvisoRestauracionPrueba(p.dirDatos, ahora)
 }
 
 // limiteBackupsSalud es cuántos backups mira DeTurno (el máximo de Listar).
