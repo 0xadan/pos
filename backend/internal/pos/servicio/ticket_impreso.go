@@ -23,6 +23,7 @@ type TicketImpreso struct {
 	Pagos          []PagoImpreso
 	VueltoCentavos dinero.Centavos
 	Cliente        *ClienteImpreso // solo si hubo un pago FIADO
+	Nota           string          // nota del ticket; sale al pie
 }
 
 // ItemImpreso es una línea activa del ticket (los suprimidos no salen).
@@ -77,6 +78,9 @@ func (s *Servicio) DatosTicket(ctx context.Context, ventaID int64) (TicketImpres
 			FechaHora:     v.FechaHora.UTC(),
 			Operador:      vt.Operador,
 			TotalCentavos: v.TotalFinalCentavos,
+		}
+		if v.Nota != nil {
+			out.Nota = *v.Nota
 		}
 		for _, it := range v.Items {
 			if it.Tipo == dominio.ItemAjuste {

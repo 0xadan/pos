@@ -89,6 +89,19 @@ func casosGolden() []casoGolden {
 			contiene: []string{"REIMPRESIÓN", fila("Ticket Nº 123", "05/12/2026 14:30", 48)},
 		},
 		{
+			// T-NUE-02: la nota del ticket, al pie y partida por palabra.
+			nombre: "ticket-con-nota", ticket: true,
+			generar: ticket48(func() dominio.DatosTicket {
+				d := datosEfectivoVuelto()
+				d.Nota = "Retira a las 18 la vecina del 3.º B; guardar el pan aparte, en la bolsa de tela."
+				return d
+			}),
+			contiene: []string{
+				"Documento no válido como factura",
+				"Nota: Retira a las 18 la vecina del 3.º B;", "guardar el pan aparte, en la bolsa de tela.",
+			},
+		},
+		{
 			nombre:  "solo-pulso",
 			generar: func() ([]byte, error) { return dominio.PulsoCajon(2) },
 		},

@@ -264,3 +264,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `POST /api/ventas/{id}/descartar` `{ "motivo": "no_lo_lleva" | "error_carga" | "otro" }` → 204.
 - **Errores:** 400 `datos_invalidos` (motivo); 404 `no_existe` (incluye el ticket de otro dispositivo); 409 `sin_turno`, `transicion_invalida` (no está en espera), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `TICKET_CANCELADO` con `motivo` (el texto) y `en_espera: true`.
+
+## N3 · Nota en el ticket (T-NUE-02)
+- **Backend hecho; falta conectar la pantalla** (propuesta 0080, migración 0075).
+- **Contrato:** `PUT /api/ventas/{id}/nota` `{ "nota": "retira a las 18" }` → 200 `{ "venta": {…} }`. Vacía (`""`) la borra. Se juntan espacios y saltos de línea; máximo 120 letras.
+- Toda venta que devuelve la API (ticket, espera, detalle) suma `"nota": "…" | null`.
+- **Errores:** 400 `datos_invalidos`; 404 `no_existe`; 409 `sin_turno`, `transicion_invalida` (no es el ticket abierto), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
+- **Permisos:** Cajero y Dueño.

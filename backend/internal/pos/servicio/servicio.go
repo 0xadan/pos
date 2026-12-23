@@ -326,6 +326,8 @@ type Repositorio interface {
 	LeerDocumentoCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (string, error)
 	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
+	// ActualizarNotaVenta guarda o borra (nil) la nota de una venta EnCurso.
+	ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de

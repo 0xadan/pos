@@ -76,7 +76,7 @@ func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, erro
 
 const columnasVenta = `id, numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id,
 	fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos,
-	estado, facturar_manual, motivo_cancelacion, created_at`
+	estado, facturar_manual, motivo_cancelacion, created_at, nota`
 
 const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta_id, iv.item_ajustado_id,
 	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
@@ -96,11 +96,11 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 		bruto, ajustes, final int64
 		estado                string
 		facturarManual        int64
-		motivo                sql.NullString
+		motivo, nota          sql.NullString
 	)
 	if err := s.Scan(&v.ID, &v.NumeroTicket, &v.TurnoID, &v.UsuarioID, &v.DispositivoID, &cliente,
 		&fechaHora, &bruto, &ajustes, &final,
-		&estado, &facturarManual, &motivo, &creado); err != nil {
+		&estado, &facturarManual, &motivo, &creado, &nota); err != nil {
 		return dominio.Venta{}, err
 	}
 	var err error
@@ -117,6 +117,7 @@ func escanearVenta(s escaner) (dominio.Venta, error) {
 	v.Estado = dominio.EstadoVenta(estado)
 	v.FacturarManual = facturarManual == 1
 	v.MotivoCancelacion = textoNulo(motivo)
+	v.Nota = textoNulo(nota)
 	v.Items = []dominio.ItemVenta{}
 	return v, nil
 }
@@ -366,6 +367,12 @@ func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v
 		string(v.Estado), db.Fecha(v.FechaHora), texto(v.MotivoCancelacion),
 		v.ID, string(estadoEsperado))
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar estado de venta %d", v.ID), dominio.ErrTransicionInvalida)
+}
+
+// ActualizarNotaVenta guarda o borra la nota solo si la venta está EnCurso (11.1).
+func (*Repositorio) ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta SET nota = ? WHERE id = ? AND estado = 'EnCurso'`, texto(nota), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar nota de venta %d", ventaID), dominio.ErrTransicionInvalida)
 }
 
 // ActualizarClienteVenta asigna o quita cliente_id solo si la venta está EnCurso (7.4, RNF-14).

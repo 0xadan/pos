@@ -175,6 +175,7 @@ type Venta struct {
 	Estado             EstadoVenta
 	FacturarManual     bool
 	MotivoCancelacion  *string
+	Nota               *string // nota corta del ticket (11.1)
 	CreatedAt          time.Time
 	Items              []ItemVenta
 	UltimoItemID       *int64
