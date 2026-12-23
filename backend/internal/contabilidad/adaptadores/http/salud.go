@@ -30,7 +30,7 @@ func salidaAvisos(l []dominio.Aviso) []avisoSalida {
 
 // avisosSalud: GET /api/salud/avisos (RF-75). Solo lectura; sin PIN.
 func (m *manejador) avisosSalud(w http.ResponseWriter, r *http.Request) {
-	av, err := m.svc.Avisos(r.Context())
+	av, err := m.svc.AvisosPantalla(r.Context())
 	if err != nil {
 		m.logger.Error("contabilidad: avisos de salud", "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "No se pudieron revisar los avisos. Probá de nuevo.")

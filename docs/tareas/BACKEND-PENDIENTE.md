@@ -422,8 +422,8 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Falta en la pantalla:** mostrar la pestaña al cajero sin las columnas de costo.
 
 ### Hoy: tope anual y deuda vencida (T-CERO-08)
-- `GET /api/salud/avisos`: códigos nuevos `TOPE_ANUAL` (grupo «tener en cuenta»: «El Molino va por el 92 % del tope anual.») y `DEUDA_VENCIDA` («3 clientes con la deuda vencida.»).
-- **Falta el backend.** La pantalla dibuja los avisos que lleguen.
+- `DEUDA_VENCIDA`: **Backend hecho (T-NUE-62); la pantalla ya lo dibuja.** `GET /api/salud/avisos` suma `{"codigo":"DEUDA_VENCIDA","nivel":"advertencia","texto":"3 clientes con la deuda vencida.","datos":{"cantidad":3}}` cuando hay clientes activos con saldo vencido (RF-86). No sale en la previa ni en el Cierre Z.
+- `TOPE_ANUAL` (grupo «tener en cuenta»: «El Molino va por el 92 % del tope anual.»): lo programa otro carril; acá no se tocó.
 
 ### Asistente: paso en curso de la consulta (H-Asistente-estados, T-CERO-09)
 **Falta el backend.** `GET /api/asistente/estado` suma, mientras hay una consulta en curso, `"paso_actual": 2` y `"buscando": "ventas"` (palabra suelta para «Buscando en tus …»). Sin consulta, se omiten. La pantalla consulta cada 2 s mientras responde; hoy muestra «paso — de 6» y «datos».
