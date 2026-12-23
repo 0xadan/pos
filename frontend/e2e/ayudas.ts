@@ -966,3 +966,15 @@ export async function descartarAvisoQRAjeno(page: Page): Promise<void> {
     await aviso.getByRole('button', { name: 'Entendido' }).click()
   })
 }
+
+/**
+ * T-NUE-95: dos usuarios activos no pueden tener el mismo PIN. Las specs comparten el backend y usan siempre el mismo
+ * PIN de cajero: antes de crear uno, se dan de baja los que hayan quedado.
+ */
+export async function bajarCajeros(page: Page): Promise<void> {
+  const r = await page.request.get('/api/usuarios')
+  const { usuarios } = (await r.json()) as { usuarios: Array<{ id: number; rol: string }> }
+  for (const u of usuarios.filter((x) => x.rol === 'CAJERO')) {
+    await page.request.post(`/api/usuarios/${u.id}/baja`, { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } })
+  }
+}

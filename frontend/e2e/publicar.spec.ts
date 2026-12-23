@@ -5,6 +5,7 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, contarTonosError, escanearConLector, esperarConectada, esperarLetra, irAGestion, tituloCaja, tonosError } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -359,6 +360,7 @@ test('publicar: RN-21 el Cajero no ve Publicar', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await yogures(page, 'Cajero')
   const nombre = `CajeroPub${SUF}${Math.floor(Math.random() * 1e4)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario

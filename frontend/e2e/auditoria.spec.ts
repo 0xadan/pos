@@ -3,6 +3,7 @@
 // no tiene reloj ni una venta lista); el vacío, el 403 del Cajero y una acción real del Dueño van contra el backend.
 import { expect, test, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
@@ -69,6 +70,7 @@ test('si no carga, avisa y «Reintentar» vuelve a pedir', async ({ page }) => {
 test('RN-21: el Cajero recibe 403 en la auditoría', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number } }

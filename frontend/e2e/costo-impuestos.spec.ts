@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, emparejar } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1366, height: 768 }, actionTimeout: 15_000 })
@@ -123,6 +124,7 @@ test('costo con impuestos: si el cálculo falla muestra el error y no toca el co
 test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8) || 'abcdefgh'}`
+  await bajarCajeros(page)
   const c = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(c.status(), await c.text()).toBe(201)
   cajeroId = ((await c.json()) as { usuario: { id: number } }).usuario.id
@@ -382,6 +384,7 @@ test('proveedor: «Cómo pasa los precios» se guarda y un porcentaje fuera de r
 test('compra: el Cajero no ve la franja de impuestos', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${alAzar()}`
+  await bajarCajeros(page)
   const c = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(c.status(), await c.text()).toBe(201)
   const id = ((await c.json()) as { usuario: { id: number } }).usuario.id

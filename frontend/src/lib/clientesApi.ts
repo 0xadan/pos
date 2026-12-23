@@ -78,6 +78,8 @@ export interface FacturaCobroCC {
 
 /** T-NUE-41: «Qué se paga» antes de cobrar. */
 export interface PreviaCobroCC {
+  /** A nombre de quién saldría la factura con los datos de la ficha; sin la clave, Consumidor Final. */
+  receptor?: { nombre: string; docNro: string }
   debeCentavos: number
   pagaCentavos: number
   vaADeberCentavos: number
@@ -173,6 +175,8 @@ export interface ResultadoCobroCC {
   factura?: FacturaCobroCC | null
   /** T-PC6-15: true si el backend respondió 200 (la clave ya estaba con los mismos datos); false con 201. */
   yaRegistrado: boolean
+  /** El cobro no lleva factura porque no había qué facturar. */
+  sinFacturaMotivo?: 'nada_para_facturar'
 }
 
 export interface PedidoCrearCliente {
@@ -342,6 +346,7 @@ interface EfectivoEsperadoJSON {
 }
 
 interface CobroCCJSON {
+  sin_factura_motivo?: string
   cliente: ClienteJSON
   movimiento: MovimientoCCJSON
   pago: PagoCCJSON
@@ -440,6 +445,7 @@ function mapearCobro(r: CobroCCJSON, yaRegistrado: boolean): ResultadoCobroCC {
     saldoAnteriorCentavos: r.saldo_anterior_centavos,
     saldoActualCentavos: r.saldo_actual_centavos,
     ...(r.factura !== undefined ? { factura: mapearFactura(r.factura) } : {}),
+    ...(r.sin_factura_motivo === 'nada_para_facturar' ? { sinFacturaMotivo: 'nada_para_facturar' as const } : {}),
   }
 }
 
@@ -725,6 +731,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         facturable_centavos: number
         exige_receptor: boolean
         tope_centavos: number
+        receptor?: { nombre: string; doc_nro: string | number } | null
       }>('GET', `/api/clientes/${id}/cobro-previa?monto=${montoCentavos}&medio=${encodeURIComponent(medio)}${facturar ? '&facturar=true' : ''}`)
       return {
         debeCentavos: r.debe_centavos,
@@ -743,6 +750,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         facturableCentavos: r.facturable_centavos,
         exigeReceptor: r.exige_receptor,
         topeCentavos: r.tope_centavos,
+        ...(r.receptor ? { receptor: { nombre: r.receptor.nombre, docNro: String(r.receptor.doc_nro) } } : {}),
       }
     },
 

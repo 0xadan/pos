@@ -13,6 +13,8 @@ export interface EvaluacionOferta {
   descuentoCentavos: number
   costoTotalCentavos: number
   costoEstimado: boolean
+  /** AAAA-MM-DD de la compra de la que sale el costo; sin la clave, no hay. */
+  costoCompraFecha?: string
   margenCentavos: number
   margenPb: number | null
   margenSinOfertaCentavos: number
@@ -154,6 +156,7 @@ export function mapearEvaluacion(v: unknown): EvaluacionOferta {
     descuentoCentavos: entero(o.descuento_centavos),
     costoTotalCentavos: entero(o.costo_total_centavos),
     costoEstimado: booleano(o.costo_estimado),
+    ...(typeof o.costo_compra_fecha === 'string' ? { costoCompraFecha: o.costo_compra_fecha } : {}),
     margenCentavos: entero(o.margen_centavos),
     margenPb: enteroONulo(o.margen_pb),
     margenSinOfertaCentavos: entero(o.margen_sin_oferta_centavos),

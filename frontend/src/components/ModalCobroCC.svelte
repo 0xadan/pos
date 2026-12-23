@@ -419,7 +419,9 @@
     const exige = previa?.exigeReceptor ?? aptitud?.exigeReceptor ?? false
     const tope = previa?.topeCentavos ?? aptitud?.topeCentavos ?? null
     const r = receptorEnvio.receptor
-    if (r === undefined || deudorSeleccionado === null || !(exige || tope === 0)) return 'Consumidor Final'
+    // Sin documento escrito en la pantalla, el backend usa el de la ficha (ADR 0104).
+    const ficha = previa?.receptor
+    if (r === undefined || deudorSeleccionado === null || !(exige || tope === 0)) return ficha ? `${ficha.nombre} (${textoDocumento(ficha.docNro)})` : 'Consumidor Final'
     return `${deudorSeleccionado.cliente.nombre} (${textoDocumento(r.docNro)})`
   })
   const esperando = $derived(formulario && !buscando && transferencia.espera !== null)

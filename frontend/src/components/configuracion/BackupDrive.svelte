@@ -237,7 +237,7 @@
 
   function porQue(b: Backup): string {
     // Todavía no llega del sistema (BACKEND-PENDIENTE, «Fidelidad al lienzo: backend que falta»).
-    if ((b.origen as string) === 'ACTUALIZACION') return 'Antes de actualizar el sistema'
+    if (b.origen === 'ACTUALIZACION') return 'Antes de actualizar el sistema'
     if (b.origen === 'MANUAL') return b.cajeroNombre ? `A mano · ${b.cajeroNombre}` : 'A mano'
     return b.cajeroNombre ? `Cierre del turno de ${b.cajeroNombre}` : `Cierre del turno ${b.turnoId}`
   }

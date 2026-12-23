@@ -4,13 +4,14 @@
   // precios cambiaron en el medio, el backend responde 409 y hay que volver a mirarla. El cálculo y el redondeo (hacia
   // arriba) los hace el backend.
   import { onMount } from 'svelte'
-  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+  import { SvelteMap } from 'svelte/reactivity'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
   import { api } from '../../stores/sesion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
   import { formatearPantalla } from '../../lib/dinero'
-  import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type Rubro, type VistaAumento } from '../../lib/productosApi'
+  import { type Categoria, type ClienteProductos, type Rubro, type VistaAumento } from '../../lib/productosApi'
+  import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import type { Proveedor } from '../../lib/proveedores'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
@@ -138,18 +139,9 @@
     }
   }
 
-  /** Las marcas salen de recorrer el catálogo (no hay todavía una lista de marcas en el backend). */
   async function cargarMarcas(): Promise<void> {
-    const todas = new SvelteSet<string>()
     try {
-      let desdeId: number | undefined
-      for (;;) {
-        const pagina = await productosApi.listar(desdeId === undefined ? {} : { desdeId })
-        for (const p of pagina) if (p.marca) todas.add(p.marca)
-        marcas = [...todas].sort((a, b) => a.localeCompare(b, 'es'))
-        if (pagina.length < PAGINA_PRODUCTOS) return
-        desdeId = pagina[pagina.length - 1].id
-      }
+      marcas = await crearClienteFichaProducto(api).marcas()
     } catch {
       // Sin la lista queda «Todas».
     }

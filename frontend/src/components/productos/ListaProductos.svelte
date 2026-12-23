@@ -5,7 +5,6 @@
   // (desde_id) y el total sale de GET /api/productos/total. El texto del buscador va como `buscar` (busca como la caja,
   // RF-87); el código leído por el lector va como `texto` (código exacto). RF-12, RF-13, RN-15.
   import { onMount } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteFichaProducto, type FiltroRevisar, type ParaRevisar } from '../../lib/fichaProductoApi'
   import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
@@ -60,12 +59,7 @@
   let marca = $state('')
   let proveedorId = $state('')
   let productos = $state<Producto[]>([])
-  /** Marcas vistas (no hay ruta que las liste: ver BACKEND-PENDIENTE). */
-  const marcas = new SvelteSet<string>()
-  const anotarMarcas = (l: readonly Producto[]): void => {
-    for (const p of l) if (p.marca) marcas.add(p.marca)
-  }
-  const opcionesMarca = $derived([...marcas].sort((a, b) => a.localeCompare(b, 'es')))
+  let opcionesMarca = $state<string[]>([])
   let hayMas = $state(false)
   let ultimoId = $state<number | null>(null)
   let cargando = $state(false)
@@ -158,6 +152,8 @@
 
   export async function recargar(): Promise<void> {
     void contarParaRevisar()
+    // Sin la lista queda «Todas».
+    void fichaApi.marcas().then((m) => (opcionesMarca = m), () => {})
     const mio = ++pedido
     cargando = true
     const { api: f, soloBajas, sinGenericos } = filtro()
@@ -171,7 +167,6 @@
       const r = await pedirPaginas(f, soloBajas, null, soloBajas ? MINIMO_BAJAS : 1, sinGenericos)
       if (mio !== pedido) return
       productos = r.juntadas
-      anotarMarcas(r.juntadas)
       ultimoId = r.ultimo
       hayMas = r.mas
       error = null
@@ -192,7 +187,6 @@
       const r = await pedirPaginas(f, soloBajas, ultimoId, soloBajas ? MINIMO_BAJAS : 1, sinGenericos)
       if (mio !== pedido) return
       productos = [...productos, ...r.juntadas]
-      anotarMarcas(r.juntadas)
       ultimoId = r.ultimo
       hayMas = r.mas
     } catch (e) {

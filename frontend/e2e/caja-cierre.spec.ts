@@ -86,6 +86,7 @@ import {
   BOTON_NUEVO_PROVEEDOR, LABEL_FONDO_FIJO, LABEL_IMPORTE, TESTID_CERRAR_VENTANA, TITULO_ABRIR_TURNO, TITULO_MOVIMIENTO, TITULO_PAGO_PROVEEDOR, TITULO_REIMPRIMIR_CIERRE,
   terminarZ,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -621,6 +622,7 @@ test('cierre: (b) SIN_FRASE: el Cajero ve el mismo aviso y no ve el resumen por 
   await turnoNuevo(page, 2_000_000)
   const nombre = `CajeroZ${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8) || 'abcdefgh'}`
   const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+  await bajarCajeros(page)
   const c = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(c.status(), await c.text()).toBe(201)
   const cajero = ((await c.json()) as { usuario: { id: number } }).usuario

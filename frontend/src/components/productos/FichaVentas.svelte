@@ -1,11 +1,10 @@
 <script lang="ts">
-  // «Ventas y compras» de la ficha (P-Productos): vendido en el mes, última compra y la oferta vigente. Solo el Dueño (el
-  // backend le veda las dos consultas al Cajero). Es información: si algo falla, el renglón dice «—».
+  // «Ventas y compras» de la ficha (P-Productos, P-Vista-del-cajero): vendido en el mes, última compra y la oferta vigente,
+  // sin costos, para los dos roles (RN-24). Es información: si algo falla, el renglón dice «—».
   import Boton from '../base/Boton.svelte'
   import { formatearPantalla } from '../../lib/dinero'
-  import { crearClienteFichaProducto, type ResumenVentas } from '../../lib/fichaProductoApi'
+  import { crearClienteFichaProducto, type VentasYOferta } from '../../lib/fichaProductoApi'
   import { diaMes, textoCantidadVendida } from '../../lib/fichaProductoVista'
-  import { crearClienteOfertasApi, type Oferta } from '../../lib/ofertasApi'
   import { api } from '../../stores/sesion.svelte'
 
   interface Props {
@@ -13,31 +12,23 @@
     pesable: boolean
     /** Cambia después de guardar para releer. */
     version?: number
-    /** El Cajero no recibe estos datos (el backend los veda): se dibujan con «—». */
-    sinDatos?: boolean
+    /** El Cajero no entra a Ofertas: «Ver la oferta» queda apagado. */
+    cajero?: boolean
   }
-  let { productoId, pesable, version = 0, sinDatos = false }: Props = $props()
+  let { productoId, pesable, version = 0, cajero = false }: Props = $props()
 
-  let resumen = $state<ResumenVentas | null>(null)
-  let oferta = $state<Oferta | null>(null)
+  let resumen = $state<VentasYOferta | null>(null)
+  const oferta = $derived(resumen?.oferta ?? null)
 
   $effect(() => {
     void version
     const pid = productoId
     let vigente = true
     resumen = null
-    oferta = null
-    if (sinDatos) return
     crearClienteFichaProducto(api)
-      .resumenVentas(pid)
+      .ventasYOferta(pid)
       .then((r) => {
         if (vigente) resumen = r
-      })
-      .catch(() => {})
-    crearClienteOfertasApi(api)
-      .listar('ACTIVA')
-      .then((l) => {
-        if (vigente) oferta = l.find((o) => o.vigente && o.items.some((i) => i.productoId === pid)) ?? null
       })
       .catch(() => {})
     return () => {
@@ -45,14 +36,16 @@
     }
   })
 
+  /** `hasta` llega en UTC: el día es el de Buenos Aires. */
+  function dia(iso: string): string {
+    const f = new Date(iso)
+    return diaMes(Number.isNaN(f.getTime()) || iso.length === 10 ? iso : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(f))
+  }
+
   const filas = $derived([
     { rotulo: 'Vendido este mes', valor: resumen === null ? '—' : textoCantidadVendida(resumen.vendidoMesMilesimas, pesable) },
     { rotulo: 'Última compra', valor: resumen === null || resumen.ultimaCompra === null ? '—' : diaMes(resumen.ultimaCompra) },
-    ...(oferta === null
-      ? sinDatos
-        ? [{ rotulo: 'Oferta vigente', valor: '—' }]
-        : []
-      : [{ rotulo: 'Oferta vigente', valor: `${oferta.precioCentavos === null ? oferta.titulo : formatearPantalla(oferta.precioCentavos)} hasta el ${diaMes(oferta.vigenciaHasta)}` }]),
+    ...(oferta === null ? [] : [{ rotulo: 'Oferta vigente', valor: `${oferta.precioCentavos === null ? oferta.titulo : formatearPantalla(oferta.precioCentavos)} hasta el ${dia(oferta.hasta)}` }]),
   ])
 </script>
 
@@ -63,5 +56,5 @@
       <div class="flex flex-wrap justify-between gap-x-2 border-b border-linea-renglon px-2.5 py-1.5 last:border-b-0"><dt class="whitespace-nowrap">{f.rotulo}</dt><dd class="m-0 ml-auto font-bold">{f.valor}</dd></div>
     {/each}
   </dl>
-  {#if oferta !== null}<Boton class="self-start" href="#/ofertas/{oferta.id}">Ver la oferta</Boton>{:else if sinDatos}<Boton class="self-start" disabled>Ver la oferta</Boton>{/if}
+  {#if oferta !== null}<Boton class="self-start" href={cajero ? undefined : `#/ofertas/${oferta.id}`} disabled={cajero}>Ver la oferta</Boton>{/if}
 </section>

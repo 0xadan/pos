@@ -564,8 +564,13 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
     }
     expect(accionCaja(t('M', { shift: true }), ESCANEO)).toBe('abrir_busqueda')
   })
-  it('sin turno, cargando o con error no abren', () => {
-    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+  it('sin turno abren igual, solo para consultar (RF-20)', () => {
+    for (const k of ['a', 'm', 'b']) {
+      expect(accionCaja(t(k), { ...ESCANEO, turno: 'sin_turno' }), k).toBe('abrir_busqueda')
+    }
+  })
+  it('cargando o con error no abren', () => {
+    for (const turno of ['cargando', 'error'] as const) {
       for (const k of ['a', 'm', 'b']) {
         expect(accionCaja(t(k), { ...ESCANEO, turno }), `${k} ${turno}`).toBe('ninguna')
       }

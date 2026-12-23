@@ -88,7 +88,8 @@
 
   function vieneEn(c: CotizacionComparada, p: ProductoComparado): string {
     if (p.productoTipo === 'PESABLE') return 'Por kilo'
-    return c.unidadesPorPack > 1 ? `Pack de ${c.unidadesPorPack}` : 'Unidad'
+    // El backend no dice cómo viene: hasta 6 es un pack; más, una caja (como la lámina Q-Listas).
+    return c.unidadesPorPack > 1 ? `${c.unidadesPorPack > 6 ? 'Caja' : 'Pack'} de ${c.unidadesPorPack}` : 'Unidad'
   }
 
   let sumando = $state(false)

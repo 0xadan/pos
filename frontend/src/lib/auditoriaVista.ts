@@ -42,6 +42,10 @@ export const ROTULOS_ACCION: Readonly<Record<string, string>> = {
   // Completados con el catálogo real (accionesAuditoria()).
   PRECIO_PACK_CAMBIADO: 'Cambio de precio del pack',
   COMPRA_ANULADA: 'Compra anulada',
+  COMPRA_CARGADA: 'Compra cargada',
+  PRODUCTO_DADO_DE_BAJA: 'Producto dado de baja',
+  CUENTA_COBRO_CONECTADA: 'Cuenta de cobro conectada',
+  BACKUP_SUBIDO: 'Copia de seguridad',
   LIMITE_FIADO_CAMBIADO: 'Límite de fiado cambiado',
   OFERTA_BAJO_PISO: 'Oferta bajo el piso',
   PIN_DUENO_CONFIGURADO: 'PIN del Dueño creado',

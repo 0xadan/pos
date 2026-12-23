@@ -42,6 +42,7 @@ import {
   tonosError,
   turnoAbiertoId,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -102,6 +103,7 @@ interface Cajero {
 
 async function crearCajero(page: Page): Promise<Cajero> {
   const nombre = `Cajero${letrasAlAzar(8)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number; nombre: string } }

@@ -38,6 +38,7 @@ export interface Inconsistencia {
   fechaHora?: string
   cuentaNombre?: string
   medio?: string
+  nombrePagador?: string
   detalle: string
   montoCentavos: number
   montoComprobanteCentavos: number | null
@@ -157,6 +158,7 @@ export function parsearConciliacion(json: unknown): Conciliacion {
       ...(typeof i.fecha_hora === 'string' ? { fechaHora: i.fecha_hora } : {}),
       ...(typeof i.cuenta_nombre === 'string' ? { cuentaNombre: i.cuenta_nombre } : {}),
       ...(typeof i.medio === 'string' ? { medio: i.medio } : {}),
+      ...(typeof i.nombre_pagador === 'string' && i.nombre_pagador !== '' ? { nombrePagador: i.nombre_pagador } : {}),
       detalle: txt(i.detalle),
       montoCentavos: num(i.monto_centavos),
       montoComprobanteCentavos: numONull(i.monto_comprobante_centavos),

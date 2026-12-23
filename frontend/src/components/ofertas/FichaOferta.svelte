@@ -662,7 +662,7 @@
   </div>
   {#if esDueno}
     <p class="m-0 shrink-0 text-detalle text-tinta-suave">
-      El precio y el margen se calculan entre sí. {evaluacion === null ? '' : evaluacion.costoEstimado ? 'Se usa el costo estimado.' : 'Se usa el costo real.'}
+      El precio y el margen se calculan entre sí. {evaluacion === null ? '' : evaluacion.costoEstimado ? 'Se usa el costo estimado.' : evaluacion.costoCompraFecha ? `Se usa el costo real, de la compra del ${evaluacion.costoCompraFecha.slice(8, 10)}/${evaluacion.costoCompraFecha.slice(5, 7)}; sin compras cargadas diría costo estimado.` : 'Se usa el costo real.'}
     </p>
     {#if notaMargen !== null}<p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
     {#if avisoMargen !== null}<p class="m-0 text-detalle font-semibold text-atencion" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}

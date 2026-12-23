@@ -23,6 +23,7 @@ import {
   tonosError,
   ventanaPin,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { OSC_POR_SONIDO } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -365,6 +366,7 @@ test('el Cajero no ve «Comisiones»', async ({ page }) => {
   await abrirEmparejada(page)
   const c = await crearCuenta(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/\d/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario.id

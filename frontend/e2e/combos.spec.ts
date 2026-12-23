@@ -24,6 +24,7 @@ import {
   limpiarTicketSiExiste,
   tituloCaja,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -162,6 +163,7 @@ async function aCaja(page: Page): Promise<void> {
 // --- Cajero (RN-21, AD-12) ---
 async function crearCajero(page: Page): Promise<{ id: number }> {
   const nombre = `CajeroCb${SUF}${Math.floor(Math.random() * 1e4)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   return { id: ((await r.json()) as { usuario: { id: number } }).usuario.id }

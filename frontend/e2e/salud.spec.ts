@@ -83,11 +83,12 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   const caja = await resumen.boundingBox()
   expect([caja?.width, caja?.height]).toEqual([640, 600])
   const recuadro = resumen.getByTestId('resumen-texto')
-  await expect(recuadro).toContainText('Ventas por medio')
-  await expect(recuadro).toContainText('Diferencia de caja: Faltan $300')
-  await expect(recuadro).toContainText('Tope anual por CUIT:')
-  await expect(recuadro).toContainText('20-30000001-1')
-  await expect(recuadro).toContainText('Backup:')
+  await expect(recuadro).toContainText('Vendido: ')
+  await expect(recuadro).toContainText('Efectivo: faltaron $300')
+  await expect(recuadro).toContainText('Tope anual: ')
+  // El mensaje nombra cada negocio; el CUIT con guiones queda en la lista de topes de la ventana.
+  await expect(resumen).toContainText('20-30000001-1')
+  await expect(recuadro).toContainText('Copia de seguridad: ')
   const texto = await textoDe(page)
 
   // «Abrir WhatsApp»: enlace a wa.me con el mismo texto; no se hace clic (nunca sale a la red).
@@ -146,7 +147,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await expect(resumen.getByTestId('resumen-whatsapp')).not.toHaveAttribute('href', /.*/)
   await page.unroute('**/api/caja/cierres/*/resumen-diario')
   await resumen.getByTestId('resumen-reintentar').click()
-  await expect(resumen.getByTestId('resumen-texto')).toContainText('Ventas por medio')
+  await expect(resumen.getByTestId('resumen-texto')).toContainText('Vendido: ')
   await expect(resumen.getByTestId('resumen-copiar')).toBeEnabled()
   await tecla(page, 'Escape')
   await tecla(page, 'Escape')

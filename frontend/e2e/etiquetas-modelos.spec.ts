@@ -21,6 +21,7 @@ import {
   tituloCaja,
   tonosError,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -239,6 +240,7 @@ test('CP-76 Cajero: ve los modelos sin «Modelos» e imprime con uno; no puede s
   await abrirCaja(page)
   const idFideos = await asegurarProducto(page, FIDEOS)
   const nombre = `Cajero${SUFIJO}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number } }

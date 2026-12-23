@@ -7,6 +7,7 @@
 // producto lleva el sufijo SUF para no chocar con otras specs, y cada prueba termina las ofertas que creó.
 import { expect, test, type Page } from '@playwright/test'
 import { EAN_COCA, ORIGEN, PIN_E2E, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, escanearConLector, esperarConectada, esperarLetra, irAGestion, leerImpresoraFalsa, limpiarTicketSiExiste, tituloCaja } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 20_000, viewport: { width: 1366, height: 768 } })
@@ -398,6 +399,7 @@ test('carteles: RN-21 el Cajero no ve carteles', async ({ page }) => {
   await abrirEmparejada(page)
   const o = await porCantidad(page, 'Cajero')
   const nombre = `CajeroCar${SUF}${Math.floor(Math.random() * 1e4)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario

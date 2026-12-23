@@ -6,6 +6,7 @@
   import type { ResultadoOferta } from '../../lib/combosApi'
   import { hrefSeccionConfiguracion } from '../../lib/gestion'
   import { textoCantidadCorta } from '../../lib/ofertasVista'
+  import { importeConSigno } from '../../lib/rentabilidad'
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Panel from '../base/Panel.svelte'
@@ -38,6 +39,7 @@
     return {
       rotuloVendidas: r.dias === undefined ? 'Vendidas' : `Vendidas en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}`,
       vendidas: vendidas ?? '—',
+      sinOferta: r.sinOfertaCentavos === undefined ? '—' : importeConSigno(r.sinOfertaCentavos),
       antes: r.antesPorDia === undefined ? '—' : `${corta(r.antesPorDia)} por día`,
       texto: texto.join(' '),
     }
@@ -65,8 +67,7 @@
       <div data-testid="res-cifra" data-bajo-piso={vista.bajoPiso ? 'true' : 'false'}>
         {@render fila('Ganaste con la oferta', vista.cifra, 'res-neta')}
       </div>
-      <!-- Falta el backend: lo que se habría ganado sin la oferta. -->
-      {@render fila('Habrías ganado sin ella', '—', 'res-fila-sin-oferta', 'text-atencion')}
+      {@render fila('Habrías ganado sin ella', datos.sinOferta, 'res-fila-sin-oferta', 'text-atencion')}
     </div>
     {#if datos.texto}<p class="m-0 text-detalle text-tinta-suave" data-testid="res-aceptacion">{datos.texto}</p>{/if}
     {#if vista.costoEstimado || vista.comisionEstimada}

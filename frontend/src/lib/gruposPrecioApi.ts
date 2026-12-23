@@ -2,7 +2,17 @@
 // Importes en centavos enteros (RNF-12): una respuesta con un importe no entero se rechaza. Sin reintentos en POST/PUT.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, type Api } from './api'
 
+/** Cómo se armó el costo (precio sin impuestos + lo que se le suma); el guardado es el final. */
+export interface DesgloseCosto {
+  netoCentavos: number
+  ids: number[]
+  ivaPb: number
+  otrosPb: number
+}
+
 export interface GrupoPrecio {
+  /** Sin la clave: sin desglose o los productos no coinciden. */
+  desglose?: DesgloseCosto
   id: number
   nombre: string
   costoCentavos: number | null
@@ -52,6 +62,8 @@ export interface PedidoModificarGrupo {
   precioVentaCentavos?: number | null
   costoCentavos?: number | null
   confirmarGrupo?: boolean
+  /** `null` borra el desglose; sin la clave no se toca. */
+  desglose?: DesgloseCosto | null
   /** `false`: el cambio de precio no encola etiquetas (ADR 0095). */
   mandarEtiquetas?: boolean
 }
@@ -142,6 +154,16 @@ function mapearGrupo(v: unknown): GrupoPrecio {
     cantidadProductos: entero(o.cantidad_productos),
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
+    ...(typeof o.costo_neto_centavos === 'number'
+      ? {
+          desglose: {
+            netoCentavos: entero(o.costo_neto_centavos),
+            ids: Array.isArray(o.costo_impuestos_ids) ? o.costo_impuestos_ids.map(entero) : [],
+            ivaPb: enteroONulo(o.costo_iva_pb) ?? 0,
+            otrosPb: enteroONulo(o.costo_otros_impuestos_pb) ?? 0,
+          },
+        }
+      : {}),
   }
 }
 
@@ -196,6 +218,12 @@ export function crearClienteGruposPrecio(api: Api): ClienteGruposPrecio {
       const cuerpo: Obj = { nombre: p.nombre.trim(), confirmar_grupo: p.confirmarGrupo === true }
       if (p.precioVentaCentavos !== undefined && p.precioVentaCentavos !== null) cuerpo.precio_venta_centavos = p.precioVentaCentavos
       if (p.costoCentavos !== undefined && p.costoCentavos !== null) cuerpo.costo_centavos = p.costoCentavos
+      if (p.desglose === null) cuerpo.costo_neto_centavos = null
+      else if (p.desglose !== undefined) {
+        cuerpo.costo_neto_centavos = p.desglose.netoCentavos
+        if (p.desglose.ids.length > 0) cuerpo.costo_impuestos_ids = p.desglose.ids
+        else Object.assign(cuerpo, { costo_iva_pb: p.desglose.ivaPb, costo_otros_impuestos_pb: p.desglose.otrosPb })
+      }
       if (p.mandarEtiquetas === false) cuerpo.mandar_etiquetas = false
       return mapearGrupo(await api.pedir<unknown>('PUT', `/api/grupos-precio/${id}`, cuerpo))
     },

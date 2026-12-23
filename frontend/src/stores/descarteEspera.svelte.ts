@@ -40,7 +40,7 @@ function crearDescarteEspera() {
         await espera.cargar()
       } catch (e) {
         audio.error()
-        descartado = { ...d, error: e instanceof ErrorApi && e.estado === 404 ? 'Todavía no está disponible.' : e instanceof ErrorApi ? e.message : MENSAJE_GENERICO }
+        descartado = { ...d, error: e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO }
       }
     },
     get pendiente(): VentaTicket | null {

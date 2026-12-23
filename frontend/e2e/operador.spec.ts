@@ -35,6 +35,7 @@ import {
   tituloCaja,
   tonosError,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 const TITULO_OPERADOR = 'Cambiar de usuario'
@@ -56,6 +57,7 @@ interface Cajero {
 /** Crea un cajero por API (PIN del Dueño, el correcto) con nombre al azar. */
 async function crearCajero(page: Page): Promise<Cajero> {
   const nombre = `Cajero${letrasAlAzar(8)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', { headers: { Origin: ORIGEN }, data: { nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E } })
   expect(r.status()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number; nombre: string } }

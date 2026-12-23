@@ -146,7 +146,7 @@
   {@const t = descarteEspera.pendiente}
   <Ventana titulo="Descartar el ticket" onCerrar={descarteEspera.cancelar} tamano="max-w-105" capa="encima" testid="modal-descartar-espera">
     <p class="sin-aro outline-none m-0 text-control tabular-nums" tabindex="-1" data-foco-inicial>
-      Se descarta el ticket de las {formatearHoraEspera(t.fechaHora)} <b>({formatearPantalla(t.totalFinalCentavos)})</b>. No se puede deshacer.
+      Se descarta el ticket de las {formatearHoraEspera(t.fechaHora)} <b>({formatearPantalla(t.totalFinalCentavos)})</b>. Se puede deshacer hasta el próximo producto.
     </p>
     <Circulos opciones={MOTIVOS_CANCELAR} elegido={descarteEspera.motivo} onElegir={descarteEspera.elegir} rotulo="¿Por qué?" testid="motivo-descartar" />
     {#if descarteEspera.error}

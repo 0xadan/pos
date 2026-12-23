@@ -316,7 +316,7 @@
       </fieldset>
       {#if alta}{@render grupoDePrecio()}{/if}
       {#if !alta && id !== null && campos.tipo !== 'PRECIO_LIBRE'}
-        <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} sinDatos={!esDueno} />
+        <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} nombre={campos.nombre} soloPrecio={!esDueno} />
       {/if}
     </div>
 
@@ -342,7 +342,7 @@
           <Casilla bind:checked={imprimirEtiqueta} texto="Imprimir la etiqueta al guardar" data-testid="imprimir-al-guardar" />
         </BloqueFicha>
       {:else if id !== null}
-        <FichaVentas productoId={id} {pesable} version={versionHistorial} sinDatos={!esDueno} />
+        <FichaVentas productoId={id} {pesable} version={versionHistorial} cajero={!esDueno} />
       {/if}
       {#if !alta && !soloLectura && producto !== null}
         <div class="mt-auto flex justify-end border-t border-linea pt-2.5">

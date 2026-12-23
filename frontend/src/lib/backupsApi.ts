@@ -13,7 +13,7 @@ export interface ConexionDriveJSON {
   url_verificacion: string
   vence_en: string
 }
-export type OrigenBackup = 'CIERRE_Z' | 'MANUAL'
+export type OrigenBackup = 'CIERRE_Z' | 'MANUAL' | 'ACTUALIZACION'
 export interface EstadoDriveJSON {
   estado: EstadoDrive
   tiene_cliente: boolean

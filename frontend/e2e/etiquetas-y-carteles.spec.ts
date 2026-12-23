@@ -20,6 +20,7 @@ import {
   tituloCaja,
   tonosError,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 20_000, viewport: { width: 1366, height: 768 } })
@@ -173,6 +174,7 @@ test('Modelos: los dos grupos con su alta; uno del sistema se elimina y se vuelv
 test('Cajero: solo «Etiquetas», sin pestañas', async ({ page }) => {
   await abrirCaja(page)
   const nombre = `CajeroEyC${Math.floor(Math.random() * 1e6)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario

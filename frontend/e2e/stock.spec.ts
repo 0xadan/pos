@@ -26,6 +26,7 @@ import {
   NOMBRE_ACEPTAR_PIN,
   teclearHumano,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { guardarFlagsMedios } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
@@ -453,6 +454,7 @@ test('stock: el mapa muestra «—» y «≈» en Capital parado', async ({ page
 test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => {
   await cajaLista(page)
   const nombre = `CajeroStock${unico()}`.replace(/\d/g, (d) => 'abcdefghij'[Number(d)])
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario

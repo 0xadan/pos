@@ -289,7 +289,7 @@
               <span class="truncate text-minimo text-tinta-suave tabular-nums">{textoLimite(c.limiteCentavos)}</span>
             </span>
             <span class="flex shrink-0 items-center gap-1 text-detalle font-bold tabular-nums {tono.clase}">
-              <Icono nombre={tono.icono} tamano={14} />{ins.texto.replace('✓ ', '')}{#if vencido !== null && c.antiguedad !== null}<span data-testid="insignia-vencido">&nbsp;· {formatearPantalla(c.antiguedad.vencidoCentavos)} vencido</span>{/if}
+              <Icono nombre={tono.icono} tamano={14} />{ins.texto.replace('✓ ', '')}{#if vencido !== null && c.antiguedad !== null}<span data-testid="insignia-vencido">· {formatearPantalla(c.antiguedad.vencidoCentavos)} vencido</span>{/if}
             </span>
           </div>
         {/each}

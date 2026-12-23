@@ -15,12 +15,29 @@ export interface ResumenVentas {
   ultimaCompra: string | null
 }
 
+/** Un cambio de precio de venta, sin costos (lo que ve el Cajero, RN-24). */
+export interface PrecioCambiado {
+  fecha: string
+  precioCentavos: number
+  precioAnteriorCentavos: number | null
+  usuario: string | null
+}
+
+/** Lo vendido, la última compra y la oferta vigente, sin costos. */
+export interface VentasYOferta extends ResumenVentas {
+  oferta: { id: number; titulo: string; precioCentavos: number | null; hasta: string } | null
+}
+
 export interface ClienteFichaProducto {
   paraRevisar(): Promise<ParaRevisar[]>
   fijarStockInicial(id: number, cantidadMilesimas: number): Promise<void>
   /** null = sin aviso. */
   fijarStockMinimo(id: number, unidades: number | null): Promise<void>
-  resumenVentas(id: number): Promise<ResumenVentas>
+  /** Para cualquier rol; del más nuevo al más viejo. */
+  historialPrecios(id: number): Promise<PrecioCambiado[]>
+  ventasYOferta(id: number): Promise<VentasYOferta>
+  /** Marcas de los productos activos, en orden alfabético. */
+  marcas(): Promise<string[]>
 }
 
 const FILTROS: readonly string[] = ['por_vencer', 'sin_costo', 'precio_viejo', 'sin_foto']
@@ -51,14 +68,39 @@ export function crearClienteFichaProducto(api: Api): ClienteFichaProducto {
     async fijarStockMinimo(id, unidades) {
       await api.pedir<void>('PUT', `/api/productos/${id}/stock-minimo`, { unidades })
     },
-    async resumenVentas(id) {
-      const r = await api.pedir<unknown>('GET', `/api/productos/${id}/resumen-ventas`)
+    async historialPrecios(id) {
+      const r = await api.pedir<unknown>('GET', `/api/productos/${id}/historial-precios`)
+      if (!Array.isArray(r)) throw invalido()
+      return r.map((v) => {
+        const o = v as Record<string, unknown>
+        if (typeof o.fecha !== 'string') throw invalido()
+        return {
+          fecha: o.fecha,
+          precioCentavos: entero(o.precio_centavos),
+          precioAnteriorCentavos: o.precio_anterior_centavos == null ? null : entero(o.precio_anterior_centavos),
+          usuario: typeof o.usuario === 'string' && o.usuario !== '' ? o.usuario : null,
+        }
+      })
+    },
+    async ventasYOferta(id) {
+      const r = await api.pedir<unknown>('GET', `/api/productos/${id}/ventas-resumen`)
       if (typeof r !== 'object' || r === null) throw invalido()
       const o = r as Record<string, unknown>
+      const f = o.oferta_vigente as Record<string, unknown> | null | undefined
       return {
         vendidoMesMilesimas: entero(o.vendido_mes_milesimas),
         ultimaCompra: typeof o.ultima_compra === 'string' ? o.ultima_compra : null,
+        oferta:
+          f == null
+            ? null
+            : { id: entero(f.id), titulo: String(f.titulo), precioCentavos: f.precio_centavos == null ? null : entero(f.precio_centavos), hasta: String(f.hasta) },
       }
+    },
+    async marcas() {
+      const r = await api.pedir<unknown>('GET', '/api/productos/marcas')
+      const m = typeof r === 'object' && r !== null ? (r as Record<string, unknown>).marcas : null
+      if (!Array.isArray(m) || m.some((x) => typeof x !== 'string')) throw invalido()
+      return m as string[]
     },
   }
 }

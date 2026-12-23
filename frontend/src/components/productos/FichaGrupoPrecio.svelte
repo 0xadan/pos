@@ -4,10 +4,10 @@
   // confirmar (CP-77); sumar un producto con otro precio avisa (CP-79). Borrar solo si no tiene productos. El precio y el
   // costo los guarda el backend; lo que se ve antes es una vista previa.
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
+  import { crearClienteCostoImpuestos, etiquetaIva, etiquetaOtros } from '../../lib/costoImpuestos'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
   import { centavosDeCampo, importeVisible } from '../../lib/formProducto'
-  import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type GrupoConProductos } from '../../lib/gruposPrecioApi'
+  import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type DesgloseCosto, type GrupoConProductos } from '../../lib/gruposPrecioApi'
   import { pbDeElegidos, rotuloImpuesto } from '../../lib/impuestosCompra'
   import { gananciaCentavos, margenImplicitoPb } from '../../lib/precioProducto'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
@@ -45,7 +45,7 @@
   let nombre = $state('')
   let precio = $state('')
   let costo = $state('')
-  /** Impuesto que falta sumarle al costo escrito; 0 = ya está incluido. */
+  /** Impuesto que falta sumarle al costo escrito; 0 = ya está incluido, -1 = los que tiene guardados. */
   let impuestoId = $state(0)
   let costoFinalApi = $state<number | null>(null)
   let error = $state<string | null>(null)
@@ -66,7 +66,7 @@
   /** Producto elegido con otro precio o costo que el grupo (CP-79). */
   let distinto = $state<Producto | null>(null)
   /** Cambio de precio o costo esperando la confirmación (CP-77). */
-  let pendiente = $state<{ precio: number | null; costo: number | null } | null>(null)
+  let pendiente = $state<{ precio: number | null; costo: number | null; desglose?: DesgloseCosto | null } | null>(null)
   let borrando = $state(false)
   let costoNuevo = $state<CostoNuevoGrupo | null>(null)
 
@@ -74,22 +74,42 @@
   const vacio = $derived(cantidad === 0)
   const productos = $derived(grupo?.productos ?? [])
   const importeEntrada = (c: number | null): string => (c === null ? '' : importeVisible(centavosAEntrada(c)))
+  const guardado = $derived(grupo?.desglose ?? null)
+  const impuestoGuardado = $derived(guardado === null ? 0 : -1)
+  /** Lo que va en el campo «Costo»: el precio sin impuestos, si hay desglose. */
+  const costoDelCampo = (g: GrupoConProductos): string => importeEntrada(g.desglose?.netoCentavos ?? g.costoCentavos)
   const sucio = $derived(
     grupo !== null &&
       (nombre.trim() !== grupo.nombre ||
-        (!vacio && (precio !== importeEntrada(grupo.precioVentaCentavos) || costo !== importeEntrada(grupo.costoCentavos) || impuestoId !== 0))),
+        (!vacio && (precio !== importeEntrada(grupo.precioVentaCentavos) || costo !== costoDelCampo(grupo) || impuestoId !== impuestoGuardado))),
   )
-  const opcionesImpuesto = $derived([{ id: 0, nombre: 'Ya incluidos' }, ...impuestosCompra.lista.map((i) => ({ id: i.id, nombre: `+ ${rotuloImpuesto(i)}` }))])
+  const nombreGuardado = $derived.by(() => {
+    if (guardado === null) return ''
+    const elegidos = impuestosCompra.lista.filter((i) => guardado.ids.includes(i.id))
+    if (elegidos.length > 0 && elegidos.length === guardado.ids.length) return elegidos.map(rotuloImpuesto).join(' + ')
+    return [guardado.ivaPb > 0 ? `IVA ${etiquetaIva(guardado.ivaPb)}` : '', guardado.otrosPb > 0 ? `otros ${etiquetaOtros(guardado.otrosPb)}` : ''].filter(Boolean).join(' + ')
+  })
+  const opcionesImpuesto = $derived([
+    { id: 0, nombre: 'Ya incluidos' },
+    ...(nombreGuardado === '' ? [] : [{ id: -1, nombre: `+ ${nombreGuardado}` }]),
+    ...impuestosCompra.lista.map((i) => ({ id: i.id, nombre: `+ ${rotuloImpuesto(i)}` })).filter((o) => o.nombre !== `+ ${nombreGuardado}`),
+  ])
   const costoFinal = $derived(impuestoId === 0 ? centavosDeCampo(costo) : costoFinalApi)
   const precioCentavos = $derived(centavosDeCampo(precio))
   const ganancia = $derived(gananciaCentavos(costoFinal, precioCentavos))
   const margenPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
   const textoMargen = $derived(margenPb === null ? '' : ` (${String(Math.round(margenPb / 10) / 10).replace('.', ',')} %)`)
 
+  /** Qué se le suma al costo escrito con la opción elegida. */
+  function impuestosElegidos(): Omit<DesgloseCosto, 'netoCentavos'> {
+    if (impuestoId === -1 && guardado !== null) return { ids: guardado.ids, ivaPb: guardado.ivaPb, otrosPb: guardado.otrosPb }
+    return { ids: [impuestoId], ...pbDeElegidos(impuestosCompra.lista, [impuestoId]) }
+  }
+
   async function costoConImpuestos(): Promise<number | null> {
     const neto = centavosDeCampo(costo)
     if (impuestoId === 0 || neto === null) return neto
-    const { ivaPb, otrosPb } = pbDeElegidos(impuestosCompra.lista, [impuestoId])
+    const { ivaPb, otrosPb } = impuestosElegidos()
     const r = await costoApi.calcular([{ netoCentavos: neto, ivaPb, otrosImpuestosPb: otrosPb }])
     return r[0].finalCentavos
   }
@@ -163,8 +183,8 @@
   function cargarCampos(g: GrupoConProductos, conNombre = true): void {
     if (conNombre) nombre = g.nombre
     precio = importeEntrada(g.precioVentaCentavos)
-    costo = importeEntrada(g.costoCentavos)
-    impuestoId = 0
+    costo = costoDelCampo(g)
+    impuestoId = g.desglose ? -1 : 0
   }
 
   async function cargarCostoNuevo(): Promise<void> {
@@ -209,6 +229,7 @@
     }
     let p: number | null = null
     let k: number | null = null
+    let d: DesgloseCosto | null | undefined
     if (!vacio) {
       const pv = centavosDeCampo(precio)
       if (pv === null) {
@@ -231,25 +252,28 @@
       }
       if (pv !== grupo.precioVentaCentavos) p = pv
       if (final !== null && final !== grupo.costoCentavos) k = final
+      const neto = centavosDeCampo(costo)
+      if (impuestoId === 0) d = guardado === null ? undefined : null
+      else if (neto !== null && (impuestoId !== impuestoGuardado || costo !== costoDelCampo(grupo))) d = { netoCentavos: neto, ...impuestosElegidos() }
     }
     if (p !== null || k !== null) {
-      pendiente = { precio: p, costo: k }
+      pendiente = { precio: p, costo: k, desglose: d }
       return
     }
-    await enviar(n, null, null, false)
+    await enviar(n, null, null, false, true, d)
   }
 
-  async function enviar(n: string, p: number | null, k: number | null, confirmar: boolean, mandarEtiquetas = true): Promise<void> {
+  async function enviar(n: string, p: number | null, k: number | null, confirmar: boolean, mandarEtiquetas = true, desglose?: DesgloseCosto | null): Promise<void> {
     if (trabajando) return
     trabajando = true
     pendiente = null
     try {
-      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar, mandarEtiquetas })
+      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar, mandarEtiquetas, ...(desglose === undefined ? {} : { desglose }) })
       ok = 'Cambios guardados.'
       await cargar()
       alGuardado?.()
     } catch (e) {
-      if (!confirmar && esConfirmarGrupo(e)) pendiente = { precio: p, costo: k }
+      if (!confirmar && esConfirmarGrupo(e)) pendiente = { precio: p, costo: k, desglose }
       else error = mensajeGrupo(e)
     } finally {
       trabajando = false
@@ -459,7 +483,7 @@
     nuevoPrecioCentavos={cambio.precio}
     nuevoCostoCentavos={cambio.costo}
     filas={productos.map((p) => ({ id: p.id, nombre: p.nombre, codigo: p.codigoPrincipal, antesCentavos: p.precioVentaCentavos, antesCostoCentavos: p.costoCentavos }))}
-    alConfirmar={(mandar) => void enviar(nombre.trim(), cambio.precio, cambio.costo, true, mandar)}
+    alConfirmar={(mandar) => void enviar(nombre.trim(), cambio.precio, cambio.costo, true, mandar, cambio.desglose)}
     alCancelar={() => (pendiente = null)}
     ocupado={trabajando}
   />

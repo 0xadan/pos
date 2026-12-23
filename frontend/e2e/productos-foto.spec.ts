@@ -6,6 +6,7 @@
 // cada estado con el nombre del dibujo Almacén (../pos-rediseno/almacen/project/ProductoFoto*.dc.html).
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, emparejar } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { pngJamon, webpFalso } from './fotos-prueba'
 
 test.describe.configure({ mode: 'serial' })
@@ -233,6 +234,7 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
   await abrirEmparejada(page)
   await quitarFotoPorApi(page)
   const nombre = `Cajero${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 8) || 'abcdefgh'}`
+  await bajarCajeros(page)
   const c = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(c.status(), await c.text()).toBe(201)
   cajeroId = ((await c.json()) as { usuario: { id: number } }).usuario.id

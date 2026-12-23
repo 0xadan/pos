@@ -66,7 +66,7 @@
       const texto = textoErrorOperador(e)
       const codigo = e instanceof ErrorApi ? e.codigo : ''
       if (codigo === 'nombre_repetido' || codigo === 'nombre_invalido') errorNombre = texto
-      else if (codigo === 'pin_formato') errorPin = texto
+      else if (codigo === 'pin_formato' || codigo === 'pin_repetido') errorPin = texto
       else if (esErrorDePin(codigo)) {
         errorDueno = texto
         pinDueno = ''

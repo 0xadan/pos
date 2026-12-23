@@ -310,6 +310,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     entrada,
     enfocarCampo: () => enfocarCampo(),
     bloqueado: () => modales.abierto || ops.operandoEspera,
+    soloLectura: () => turno.estado.carga !== 'abierto',
   })
 
   const modo = $derived(modoDe({ modal: modales.tipo, busqueda: busquedaAbierta }))
@@ -482,9 +483,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     }
   })
 
-  // Sin turno no hay búsqueda (exige turno en el backend).
+  // Sin turno la búsqueda es de solo lectura (RF-20); mientras el turno no se conoce, se cierra.
   $effect(() => {
-    if (turno.estado.carga !== 'abierto' && buscador.estado.tipo !== null) buscador.cerrar()
+    const carga = turno.estado.carga
+    if (carga !== 'abierto' && carga !== 'sin_turno' && buscador.estado.tipo !== null) buscador.cerrar()
   })
 
   // Sincroniza tickets en espera con el turno y al reconectar WebSocket (T-PC1-14).
@@ -1114,7 +1116,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
             {/if}
           </div>
           <div class="col-start-2 row-start-1 flex items-center gap-2 border-b border-linea py-2.5 pr-3">
-            <Boton tamano="codigo" sinFoco icono="buscar" atajo={teclaMapa('buscar_nombre', 'M')} data-testid="boton-buscar-nombre" disabled={!abierta || modales.abierto || ops.operandoEspera} onclick={busq.abrirBusquedaPorNombre}>Buscar</Boton>
+            <Boton tamano="codigo" sinFoco icono="buscar" atajo={teclaMapa('buscar_nombre', 'M')} data-testid="boton-buscar-nombre" disabled={!(abierta || turno.estado.carga === 'sin_turno') || modales.abierto || ops.operandoEspera} onclick={busq.abrirBusquedaPorNombre}>Buscar</Boton>
             <Boton tamano="codigo" sinFoco icono="precio" atajo={teclaMapa('consultar_precio', 'V')} data-testid="boton-consultar-precio" disabled={modales.abierto} onclick={() => ops.abrirConsultor()}>Consultar precio</Boton>
           </div>
 
@@ -1171,6 +1173,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
               {verStock}
               onAlternarStock={alternarStock}
               productosEnTicket={items.filter((i) => i.tipo !== 'AJUSTE').length}
+              soloLectura={!abierta}
             />
           {/if}
         </div>

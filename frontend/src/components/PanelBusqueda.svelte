@@ -22,6 +22,7 @@
     verStock = false,
     onAlternarStock = () => {},
     productosEnTicket = 0,
+    soloLectura = false,
   }: {
     estado: EstadoBusquedaDatos
     onEscribir: (texto: string) => void
@@ -31,6 +32,8 @@
     onAlternarStock?: () => void
     /** Renglones del ticket que queda detrás. */
     productosEnTicket?: number
+    /** Sin turno: solo consulta, sin «agregar al ticket». */
+    soloLectura?: boolean
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
@@ -150,7 +153,7 @@
                 role="option"
                 aria-selected={elegida}
                 tabindex="-1"
-                class="flex min-h-10 cursor-pointer items-center gap-2.5 border-b border-linea-renglon px-4 {elegida
+                class="flex min-h-10 {soloLectura ? '' : 'cursor-pointer'} items-center gap-2.5 border-b border-linea-renglon px-4 {elegida
                   ? 'bg-azul-claro shadow-[inset_0.25rem_0_0_var(--color-azul)]'
                   : 'hover:bg-azul-muy-claro'}"
                 onmousedown={retenerFoco}
@@ -181,8 +184,13 @@
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-linea px-4 py-1.5 text-detalle text-tinta-suave">
         <span class="con-teclas flex items-center gap-1"><Tecla tecla="↑" /><Tecla tecla="↓" /> elegir</span>
-        <span class="con-teclas flex items-center gap-1"><Tecla tecla="Enter" /> agregar al ticket</span>
-        <span class="con-teclas flex items-center gap-1"><Tecla tecla="Esc" /> volver al ticket</span>
+        {#if soloLectura}
+          <span>Con la caja cerrada solo podés consultar.</span>
+          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Esc" /> volver</span>
+        {:else}
+          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Enter" /> agregar al ticket</span>
+          <span class="con-teclas flex items-center gap-1"><Tecla tecla="Esc" /> volver al ticket</span>
+        {/if}
         <span class="ml-auto flex items-center gap-2">
           {#if productosEnTicket > 0}
             <span>El ticket sigue con {productosEnTicket === 1 ? 'su producto' : `sus ${productosEnTicket} productos`}.</span>

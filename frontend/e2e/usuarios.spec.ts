@@ -19,6 +19,7 @@
 //     Facturación ni Tope anual, y sin pedir GET /api/cuits ni /api/fiscal/cuits.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, ingresarPin, asegurarTurnoAbierto, esperarConectada, esperarLetra, irAConfiguracion, irASeccionConfiguracion, seccionesConfiguracion, tituloCaja, ventanaPin } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -46,6 +47,7 @@ async function usuarios(page: Page): Promise<Array<{ id: number; nombre: string;
 
 async function crearCajero(page: Page): Promise<Cajero> {
   const nombre = `Cajero${letrasAlAzar(8)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: Cajero }
@@ -116,6 +118,7 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await expect(fila(page, 'Dueño').getByRole('button', { name: 'Dar de baja', exact: true })).toHaveCount(0)
 
     // Alta.
+    await bajarCajeros(page)
     await region(page).getByRole('button', { name: 'Usuario nuevo', exact: true }).click()
     const alta = page.getByRole('dialog', { name: 'Usuario nuevo', exact: true })
     await expect(alta).toBeVisible()
@@ -130,9 +133,10 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await expect(fila(page, nombre)).toContainText('Cajero')
     expect((await usuarios(page)).filter((u) => u.nombre === nombre)).toHaveLength(1)
 
-    // Nombre repetido: 409 con el texto del dibujo, bajo Nombre, y el modal queda abierto.
+    // Nombre repetido: 409 con el texto del dibujo, bajo Nombre, y el modal queda abierto. Con otro PIN: el mismo
+    // daría antes «Ese PIN ya lo usa otra persona.» (T-NUE-95).
     await region(page).getByRole('button', { name: 'Usuario nuevo', exact: true }).click()
-    await llenarAlta(alta, nombre, PIN_CAJERO)
+    await llenarAlta(alta, nombre, '5827')
     await alta.getByRole('button', { name: 'Crear el usuario', exact: true }).click()
     await expect(alta.getByRole('alert').filter({ hasText: 'Ya hay un cajero con ese nombre.' })).toBeVisible()
     await expect(alta.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-invalid', 'true')

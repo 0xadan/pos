@@ -19,6 +19,7 @@ import {
   asegurarProducto,
   descartarEtiquetasPendientesDe,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1366, height: 768 }, actionTimeout: 15_000 })
@@ -214,6 +215,7 @@ test('pestañas Productos | Grupos de precio e insignia en la lista (10, 10b)', 
 test('Cajero: ficha con el grupo, sin costo ni margen ni Guardar (13)', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `CajeroG${Math.random().toString(36).slice(2, 8)}`
+  await bajarCajeros(page)
   const alta = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(alta.status(), await alta.text()).toBe(201)
   const { usuario } = (await alta.json()) as { usuario: { id: number } }

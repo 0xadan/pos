@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { CUIT_FACTURABLE, ORIGEN, PIN_E2E, abrirEmparejada, tituloCaja } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { actualizarCobros, borrarCuentaMP, crearCuentaMPConCobros, elegirRubroAlmacen, facturarCobroPorApi, leerZip, mesActualBA } from './ayudas-conciliacion'
 import { formatearPantalla } from '../src/lib/dinero'
 
@@ -143,6 +144,7 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
 test('Permisos: el Cajero no ve la pestaña «Conciliación del mes» y #/conciliacion lo devuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number } }

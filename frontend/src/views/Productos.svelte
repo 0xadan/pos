@@ -437,7 +437,7 @@
     </div>
   </div>
 {:else if vista === 'historial'}
-  <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} />
+  <HistorialPrecio completo productoId={Number(parte)} {productosApi} nombre={nombreHistorial} soloPrecio={soloLectura} />
 {:else if vista === 'grupos' || vista === 'grupo'}
   <div class="flex min-h-0 flex-1 gap-3" data-testid="grupos-con-panel">
     <ListaGruposPrecio bind:this={listaGrupos} {gruposApi} elegidoId={grupoId} alContar={(n) => (totalGrupos = n)} alCrearSugerido={crearSugerido} />

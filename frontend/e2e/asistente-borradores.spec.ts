@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, esperarConectada, limpiarTicketSiExiste } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, locale: 'es-AR' })
@@ -180,6 +181,7 @@ test('CP-56 @PC-6 RN-21: el Cajero no ve el asistente, la API lo rechaza y no ga
   const usados = async (): Promise<number> => ((await (await page.request.get('/api/asistente/estado')).json()) as { usados_hoy: number }).usados_hoy
   const antes = await usados()
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/\d/g, 'x')}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const cajero = ((await r.json()) as { usuario: { id: number } }).usuario.id

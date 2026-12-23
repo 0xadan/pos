@@ -374,17 +374,17 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Mapa de productos:** `GET /api/informes/mapa-productos` ya manda los dos números: `margen_neto_pb` y `margen_sobre_costo_pb`. La pantalla elige cuál mostrar.
 
 ### PIN único entre usuarios (H-Usuario-nuevo-y-PIN, fidelidad)
-- **Backend hecho (T-NUE-95); falta conectar la pantalla.** `POST /api/usuarios`, `POST` de cambio de PIN de un cajero y el cambio de PIN del Dueño (mismas rutas y permisos) suman 409 `pin_repetido` «Ese PIN ya lo usa otra persona.» y 429 `pin_bloqueado` con `Retry-After` desde la quinta coincidencia en una hora. ADR 0107.
+- **Backend hecho (T-NUE-95). Conectado (fidelidad).** `POST /api/usuarios`, `POST` de cambio de PIN de un cajero y el cambio de PIN del Dueño (mismas rutas y permisos) suman 409 `pin_repetido` «Ese PIN ya lo usa otra persona.» y 429 `pin_bloqueado` con `Retry-After` desde la quinta coincidencia en una hora. ADR 0107.
 
 ### Cobro de cuenta sin nada para facturar (L-Cobrar, fidelidad)
-- **Backend hecho (T-NUE-94); falta conectar la pantalla.** Con «Hacer factura» sobre algo sin nada facturable (saldo inicial, ya facturado), `POST /api/clientes/{id}/pagos` sigue dando 409 `nada_para_facturar` sin cobrar nada.
+- **Backend hecho (T-NUE-94). Conectado (fidelidad).** Con «Hacer factura» sobre algo sin nada facturable (saldo inicial, ya facturado), `POST /api/clientes/{id}/pagos` sigue dando 409 `nada_para_facturar` sin cobrar nada.
 - La respuesta del cobro (201, también el digital) suma `"sin_factura_motivo": "nada_para_facturar"` cuando no lleva factura porque no había qué facturar (se omite en los demás casos y al releer un cobro). Con ese campo la pantalla no debe decir «El efectivo no se factura.» ni «ya estaba facturado», sino «Ese pago no tiene nada para facturar.».
 
 ### Buscar sin turno abierto (C-Sin-turno, fidelidad)
-- **Backend hecho (T-NUE-93); falta conectar la pantalla.** `GET /api/caja/busqueda` (misma ruta y respuesta) ya no da 409 `sin_turno`: sin turno también busca, solo lectura. Agregar al ticket sigue exigiendo turno (RF-20).
+- **Backend hecho (T-NUE-93). Conectado (fidelidad).** `GET /api/caja/busqueda` (misma ruta y respuesta) ya no da 409 `sin_turno`: sin turno también busca, solo lectura. Agregar al ticket sigue exigiendo turno (RF-20).
 
 ### Auditoría: acciones nuevas (I-Auditoria, fidelidad)
-- **Backend hecho (T-NUE-91); falta conectar la pantalla** (los nombres de las acciones). RN-21, propuesta 0111.
+- **Backend hecho (T-NUE-91). Conectado (fidelidad).** RN-21, propuesta 0111.
 - `GET /api/auditoria`, `.csv` y `/filtros` suman los códigos `COMPRA_CARGADA` (resumen «Distribuidora Sur · $237.097,20»), `PRODUCTO_DADO_DE_BAJA` (el nombre), `CUENTA_COBRO_CONECTADA` («Mercado Pago · Verdulería»; antes era `CONFIGURACION_CAMBIADA`, que sigue para reemplazar la clave) y `BACKUP_SUBIDO` («Subida a Google Drive», con `usuario.nombre` = «Sistema»; el filtro por usuario del Dueño también la trae). Lo anterior no se completa hacia atrás.
 
 ## «Cómo sale el precio» (T-NUE-25, RF-40)
@@ -518,30 +518,30 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Fidelidad al lienzo: backend que falta
 
 ### Productos: marcas para el filtro y el aumento (P-Productos, P-Aumento, fidelidad)
-**Backend hecho (T-NUE-79); falta conectar la pantalla.** `GET /api/productos/marcas` → `{"marcas":["Arcor","Coca-Cola"]}`: marcas de los productos activos, una por marca sin mirar mayúsculas, en orden alfabético (vacío: `[]`). Cajero y Dueño. Sin errores propios.
+**Backend hecho (T-NUE-79). Conectado (fidelidad).** `GET /api/productos/marcas` → `{"marcas":["Arcor","Coca-Cola"]}`: marcas de los productos activos, una por marca sin mirar mayúsculas, en orden alfabético (vacío: `[]`). Cajero y Dueño. Sin errores propios.
 
 ### Ficha del Cajero: historial de precio, ventas y oferta (P-Vista-del-cajero, fidelidad)
-**Backend hecho (T-NUE-80); falta conectar la pantalla.** Cajero y Dueño, sin PIN; no llevan costos ni márgenes (RN-24). Errores: `404 no_existe`.
+**Backend hecho (T-NUE-80). Conectado (fidelidad).** Cajero y Dueño, sin PIN; no llevan costos ni márgenes (RN-24). Errores: `404 no_existe`.
 - `GET /api/productos/{id}/historial-precios` → `[{"fecha","precio_centavos","precio_anterior_centavos"|null,"usuario"}]`, del más nuevo al más viejo. Precio de venta (por kilo en un pesable).
 - `GET /api/productos/{id}/ventas-resumen` → `{"vendido_mes_milesimas","ultima_compra":fecha|null,"oferta_vigente":{"id","titulo","tipo","precio_centavos"|null,"cantidad_minima","hasta"}|null}`. `precio_centavos` es el de la oferta (por `cantidad_minima` unidades en `CANTIDAD`, el total en `COMBO`; `null` en `CRUZADA`); con varias, gana la de `PRECIO` más barata. `hasta` en UTC. La ruta vieja `.../resumen-ventas` (solo Dueño) no cambia.
 
 ### Grupo de precio: costo sin impuestos (P-Grupos, fidelidad)
-**Backend hecho (T-NUE-81); falta conectar la pantalla.** Solo Dueño, como el resto de grupos. No se guarda en el grupo: es el desglose que comparten sus productos.
+**Backend hecho (T-NUE-81). Conectado (fidelidad).** Solo Dueño, como el resto de grupos. No se guarda en el grupo: es el desglose que comparten sus productos.
 - `GET /api/grupos-precio/{id}` suma `costo_neto_centavos` (null sin desglose o si los productos no coinciden), `costo_impuestos_ids` (`[]`), `costo_iva_pb`, `costo_otros_impuestos_pb` (mismos nombres que en el producto; no `costo_otros_pb`).
 - `PUT /api/grupos-precio/{id}` acepta esas claves. Con `costo_neto_centavos` presente cambia el desglose (con `costo_impuestos_ids` **o** `costo_iva_pb`+`costo_otros_impuestos_pb`): el `costo_centavos` se calcula y, si viene, tiene que coincidir; `null` borra el desglose; ausente no lo toca. Cambiar el costo final pide `confirmar_grupo` como antes y copia costo y desglose a todos los productos. La respuesta suma las cuatro claves. Errores: `400 datos_invalidos`, `409 confirmar_grupo`, `409 grupo_vacio`.
 
 ### Oferta: cuánto se habría ganado sin ella (P-Oferta, fidelidad)
-**Backend hecho (T-NUE-82); falta conectar la pantalla.** `GET /api/ofertas/{id}/resultado` suma `sin_oferta_centavos`: ganancia (margen con el costo de hoy, sin comisiones) de las unidades que se vendían en `dias` al ritmo anterior (`antes_por_dia_milesimas`), a precio normal; `null` si no venía vendiendo.
+**Backend hecho (T-NUE-82). Conectado (fidelidad).** `GET /api/ofertas/{id}/resultado` suma `sin_oferta_centavos`: ganancia (margen con el costo de hoy, sin comisiones) de las unidades que se vendían en `dias` al ritmo anterior (`antes_por_dia_milesimas`), a precio normal; `null` si no venía vendiendo.
 
 ### Oferta: de qué compra sale el costo (P-Oferta, fidelidad)
-**Backend hecho (T-NUE-83); falta conectar la pantalla.** La `evaluacion` de `POST /api/ofertas/simular`, `GET /api/ofertas/{id}` y las respuestas de crear/modificar/activar no cambian de ruta; `simular` y `GET /{id}` suman `costo_compra_fecha` (`AAAA-MM-DD`, no UTC: la compra guarda solo el día; `null` con costo estimado o sin compras). Es la última compra no anulada del producto principal de la oferta. En el resto de las respuestas la clave viene `null`.
+**Backend hecho (T-NUE-83). Conectado (fidelidad).** La `evaluacion` de `POST /api/ofertas/simular`, `GET /api/ofertas/{id}` y las respuestas de crear/modificar/activar no cambian de ruta; `simular` y `GET /{id}` suman `costo_compra_fecha` (`AAAA-MM-DD`, no UTC: la compra guarda solo el día; `null` con costo estimado o sin compras). Es la última compra no anulada del producto principal de la oferta. En el resto de las respuestas la clave viene `null`.
 
 ### Listas y compras: «Caja de N» o «Pack de N» (Q-Listas, fidelidad)
 - **Falta el backend.** La pantalla dice siempre «Pack de N»: solo se guarda `unidades_por_pack`, no cómo viene, y las láminas usan «Pack de 6» y «Caja de 12» según el producto.
 - `GET /api/compras/listas/comparar` (y las líneas de lista) suman `"presentacion": "PACK"|"CAJA"|null` (`null` = «Pack»), leída de la lista del corredor y corregible en la revisión. Cajero no accede, como hoy. Errores: `400 datos_invalidos` con otro valor.
 
 ### Cobro de cuenta: factura digital a nombre del cliente (L-Cobrar-transferencia)
-**Backend hecho (T-NUE-84); falta conectar la pantalla.** ADR 0104, propuesta 0109. Sin rutas nuevas.
+**Backend hecho (T-NUE-84). Conectado (fidelidad).** ADR 0104, propuesta 0109. Sin rutas nuevas.
 - `POST /api/clientes/{id}/pagos` y `.../transferencia`: sin `receptor` y bajo el tope (o sin tope), se guarda el documento de la ficha (DNI 96 o CUIT 80, condición 5) y la factura sale a ese nombre; vale para transferencia, QR, tarjeta y efectivo con factura. Documento ausente o que no sirve: Consumidor Final, sin error. Un `receptor` mandado se valida y se guarda aunque no se exija (`400 datos_invalidos`). Desde el tope sigue igual (`400 falta_receptor`).
 - `GET /api/clientes/{id}/cobro-previa?monto=&medio=[&facturar=true]` suma `receptor: {"nombre","doc_tipo","doc_nro","condicion_iva"}|null`: a nombre de quién saldría. La pantalla arma «Factura C por $… a nombre de … (DNI …)» con eso; `null` = Consumidor Final.
 
@@ -570,7 +570,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - **Backend hecho (T-NUE-55).** **Conectado (fidelidad).** `POST /api/fiscal/cobros-recibidos/{id}/nota-credito` `{ "pin", "monto_centavos"?, "motivo"?: "Se devolvió la plata" }` → 200 como antes. Motivo opcional, hasta 200 letras, con los documentos enmascarados, en la auditoría `NOTA_CREDITO_COBRO`. 400 `datos_invalidos` si es largo; el resto igual. Solo el Dueño, con PIN.
 
 ### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
-- **Backend hecho (T-NUE-49; `nombre_pagador` en T-NUE-92).** **Conectado (fidelidad).** Falta que la pantalla use `nombre_pagador` de la respuesta.
+- **Backend hecho (T-NUE-49; `nombre_pagador` en T-NUE-92).** **Conectado (fidelidad).**
 - **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
 
 ### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
@@ -654,26 +654,26 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `GET /api/backups/drive`: `espacio_usado_bytes` = suma de las copias que **este POS subió** según su base (`null` con Drive desconectada). No se consulta Drive: si borrás archivos a mano o cambiás de cuenta de Google, el número no lo refleja.
 - `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias` desde la última prueba; si nunca se probó, `datos` viene vacío.
 ### Mercado Pago: clave de otro CUIT (H-Conectar-Mercado-Pago, fidelidad)
-**Backend hecho (T-NUE-85); falta conectar la pantalla.** ADR 0105. `POST /api/cuentas-cobro/{id}/mp` `{"token","pin"}` → `409 {"error":{"codigo":"cuit_distinto","mensaje":"Esa clave es de otro CUIT (20-30000001-1)."}}` sin guardar nada (antes de pedir el PIN). Sin CUIT informado por Mercado Pago, conecta como antes. `/mp/verificar` sigue devolviendo el aviso `cuit_distinto`.
+**Backend hecho (T-NUE-85). Conectado (fidelidad).** ADR 0105. `POST /api/cuentas-cobro/{id}/mp` `{"token","pin"}` → `409 {"error":{"codigo":"cuit_distinto","mensaje":"Esa clave es de otro CUIT (20-30000001-1)."}}` sin guardar nada (antes de pedir el PIN). Sin CUIT informado por Mercado Pago, conecta como antes. `/mp/verificar` sigue devolviendo el aviso `cuit_distinto`.
 
 ### Copias: «Antes de actualizar el sistema» (H-Copias-de-seguridad, fidelidad)
-**Backend hecho (T-NUE-86); falta conectar la pantalla.** Migración 0102. Sin cambios de ruta ni errores: `GET /api/backups` devuelve `origen: "ACTUALIZACION"` (con `turno_id: null`, `cajero_nombre` = el Dueño) en la copia que hace la actualización; con Drive conectado queda en la cola y sube cuando el sistema vuelve a arrancar. Solo desde la segunda actualización: la primera la hace el programa viejo, que no la anota.
+**Backend hecho (T-NUE-86). Conectado (fidelidad).** Migración 0102. Sin cambios de ruta ni errores: `GET /api/backups` devuelve `origen: "ACTUALIZACION"` (con `turno_id: null`, `cajero_nombre` = el Dueño) en la copia que hace la actualización; con Drive conectado queda en la cola y sube cuando el sistema vuelve a arrancar. Solo desde la segunda actualización: la primera la hace el programa viejo, que no la anota.
 
 ### Deshacer un ticket en espera descartado (C-En-espera, fidelidad)
-**Backend hecho (T-NUE-87); falta conectar la pantalla.** - `POST /api/ventas/{id}/recuperar` (sin cuerpo; `{id}` es el ticket descartado) → 200 `{venta, en_espera}`, con `venta` = el ticket NUEVO en espera (otro `id` y número). Repetirlo devuelve el mismo mientras siga en espera.
+**Backend hecho (T-NUE-87). Conectado (fidelidad).** - `POST /api/ventas/{id}/recuperar` (sin cuerpo; `{id}` es el ticket descartado) → 200 `{venta, en_espera}`, con `venta` = el ticket NUEVO en espera (otro `id` y número). Repetirlo devuelve el mismo mientras siga en espera.
 - 404 `no_existe` (no es de esta caja); 409 `sin_turno`; 409 `transicion_invalida` «Ese ticket ya no se puede recuperar.» (no se descartó desde la espera, otro turno, más de 10 minutos o el nuevo ya salió de la espera). Cajero permitido, sin PIN.
 - ADR 0106, propuesta 0110. La lámina no dibuja la pregunta del motivo; la pantalla la conserva porque RF-02 la exige.
 
 ### Cliente: desde cuándo está vencido (C-Cliente, fidelidad)
-**Backend hecho (T-NUE-88); falta conectar la pantalla.** - `antiguedad.vencido_desde` (`AAAA-MM-DD`, Buenos Aires: primer día en que lo más viejo sin pagar pasó el plazo; ausente sin vencido) en todas las respuestas de clientes que ya traen `antiguedad` (`GET /api/clientes` y la ficha). RF-86.
+**Backend hecho (T-NUE-88). Conectado (fidelidad).** - `antiguedad.vencido_desde` (`AAAA-MM-DD`, Buenos Aires: primer día en que lo más viejo sin pagar pasó el plazo; ausente sin vencido) en todas las respuestas de clientes que ya traen `antiguedad` (`GET /api/clientes` y la ficha). RF-86.
 
 ### Texto de la venta cruzada (C-Venta, fidelidad)
-**Backend hecho (T-NUE-89); falta conectar la pantalla.** - `aviso.texto` de `GET /api/caja/ofertas/aviso` (misma ruta y forma) ahora dice «Llevando 100 g de Queso cremoso: $300 menos.». El nombre va como está cargado el producto (no se pasa a minúsculas: rompería las marcas). RF-84.
+**Backend hecho (T-NUE-89). Conectado (fidelidad).** - `aviso.texto` de `GET /api/caja/ofertas/aviso` (misma ruta y forma) ahora dice «Llevando 100 g de Queso cremoso: $300 menos.». El nombre va como está cargado el producto (no se pasa a minúsculas: rompería las marcas). RF-84.
 
 # Fidelidad al lienzo: backend hecho
 
 ### Resumen del día: mensaje corto (Z-Resumen-del-dia, fidelidad)
-**Backend hecho (T-NUE-90); falta conectar la pantalla.** - `GET /api/caja/cierres/{id}/resumen-diario` (misma ruta, campos y errores): solo cambian `texto` (y `url_whatsapp`) al formato de la lámina. La pantalla lo muestra y lo manda tal cual.
+**Backend hecho (T-NUE-90). Conectado (fidelidad).** - `GET /api/caja/cierres/{id}/resumen-diario` (misma ruta, campos y errores): solo cambian `texto` (y `url_whatsapp`) al formato de la lámina. La pantalla lo muestra y lo manda tal cual.
 - El encabezado usa el nombre de fantasía del local (sin él, «Resumen del día»); «Tope anual» usa la razón social de cada CUIT (ya no muestra el CUIT); los medios sin ventas no se listan. Copia: «hecha», «hecha, falta subirla a Drive», «hecha, no se subió a Drive», «no se pudo hacer», «no se hizo, falta la frase del Dueño» o «sin datos». `backup.texto` no cambia. RF-58.
 
 ## Panel sin turno y «Más usados» que se pueden ocultar (T-NUE-14)

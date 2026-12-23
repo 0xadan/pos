@@ -59,7 +59,7 @@
       if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
         errorDueno = textoErrorOperador(e)
         pinDueno = ''
-      } else error = textoErrorOperador(e)
+      } else error = textoErrorOperador(e) // incluye `pin_repetido`: el error va en el PIN nuevo
     } finally {
       ocupado = false
       void recuperarFoco(dialogo)

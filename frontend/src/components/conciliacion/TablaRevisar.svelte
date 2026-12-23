@@ -41,7 +41,11 @@
     {@const destino = destinoAccion(i)}
     {@const esCobro = i.tipo === 'cobro_sin_factura'}
     {@const cobro = esCobro ? cobroDe(i.cobroRecibidoId) : null}
-    {@const medio = cobro ? detalleCobro(cobro) : (MEDIOS[i.medio ?? ''] ?? i.medio ?? '—')}
+    {@const medio = i.nombrePagador
+      ? `${MEDIOS[i.medio ?? ''] ?? i.medio ?? 'cobro'} de ${i.nombrePagador}`
+      : cobro
+        ? detalleCobro(cobro)
+        : (MEDIOS[i.medio ?? ''] ?? i.medio ?? '—')}
     {@const fechaHora = i.fechaHora || (i.fecha.includes('T') ? i.fecha : (cobro?.fechaPago ?? ''))}
     <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-inconsistencia" data-tipo={i.tipo} data-cobro={String(i.cobroRecibidoId ?? '')}>
       <span role="cell">{fechaHora ? fechaHoraBA(fechaHora) : `${diaCorto(i.fecha)} —`}</span>

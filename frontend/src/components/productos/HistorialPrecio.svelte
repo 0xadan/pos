@@ -11,8 +11,8 @@
 
 <script lang="ts">
   // Historial de la ficha (RF-13, RF-37, RF-92; P-Productos y F-Impuestos): «Precio» o «Costo», las últimas barras, cuánto
-  // subió, la tabla con los últimos cambios y «Ver todo el historial» (con de dónde salió cada uno). Solo el Dueño (el
-  // backend le veda el historial al Cajero). El backend da los importes; acá el % solo se muestra.
+  // subió, la tabla con los últimos cambios y «Ver todo el historial» (con de dónde salió cada uno). El Cajero ve solo el
+  // precio de venta, por otra ruta sin costos (RN-24). El backend da los importes; acá el % solo se muestra.
   import FilaBotones from '../base/FilaBotones.svelte'
   import { hrefGestion } from '../../lib/gestion'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
@@ -20,6 +20,7 @@
   import { diaMes, textoVariacion, variacionDecimas } from '../../lib/fichaProductoVista'
   import type { CambioPrecio, ClienteProductos } from '../../lib/productosApi'
   import { fechaHistorial } from '../../lib/productosVista'
+  import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
   import { crearClienteOperador } from '../../lib/operadorApi'
   import { api } from '../../stores/sesion.svelte'
 
@@ -32,10 +33,10 @@
     nombre?: string
     /** Pantalla completa (#/productos/<id>/historial, F-Impuestos-historial-y-stock). */
     completo?: boolean
-    /** El Cajero no recibe el historial (el backend lo veda): se dibuja sin datos, y sin la pestaña «Costo» (RN-24). */
-    sinDatos?: boolean
+    /** El Cajero: solo precio de venta, con «Costo» apagado (RN-24). */
+    soloPrecio?: boolean
   }
-  let { productoId, productosApi, version = 0, nombre = '', completo = false, sinDatos = false }: Props = $props()
+  let { productoId, productosApi, version = 0, nombre = '', completo = false, soloPrecio = false }: Props = $props()
 
   const FILAS_EN_FICHA = 4
   const MAX_BARRAS = 5
@@ -110,16 +111,32 @@
 
   function detalle(c: CambioPrecio): string {
     const antes = c.valorAnteriorCentavos === null ? '' : `${importe(c.valorAnteriorCentavos)} → `
-    return `${fechaHistorial(c.fechaHora)} · ${antes}${importe(c.valorNuevoCentavos)} · ${ORIGENES[c.origen] ?? c.origen}`
+    const origen = c.origen === '' ? '' : ` · ${ORIGENES[c.origen] ?? c.origen}`
+    return `${fechaHistorial(c.fechaHora)} · ${antes}${importe(c.valorNuevoCentavos)}${origen}`
   }
 
   $effect(() => {
     void version
     const pid = productoId
-    if (sinDatos) return
     let vigente = true
-    productosApi
-      .historial(pid)
+    const pedido = soloPrecio
+      ? crearClienteFichaProducto(api)
+          .historialPrecios(pid)
+          .then((hs): CambioPrecio[] =>
+            hs.map((h, i) => ({
+              id: hs.length - i,
+              productoId: pid,
+              usuarioId: 0,
+              campo: 'PRECIO',
+              valorAnteriorCentavos: h.precioAnteriorCentavos,
+              valorNuevoCentavos: h.precioCentavos,
+              origen: '',
+              fechaHora: h.fecha,
+              usuario: h.usuario,
+            })),
+          )
+      : productosApi.historial(pid)
+    pedido
       .then((hs) => {
         if (!vigente) return
         cambios = hs
@@ -130,7 +147,8 @@
         error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
       })
     // Los nombres son informativos: sin ellos, «—».
-    crearClienteOperador(api)
+    if (!soloPrecio)
+      crearClienteOperador(api)
       .listarUsuarios()
       .then((us) => {
         if (vigente) usuarios = Object.fromEntries(us.map((u) => [u.id, u.nombre]))
@@ -151,7 +169,7 @@
       <span role="columnheader">Fecha</span>
       <span role="columnheader" class="text-right">{modo === 'costo' ? (completa ? 'Costo final' : 'Costo') : 'Precio'}</span>
       <span role="columnheader" class="text-right">Cambio</span>
-      {#if completa}<span role="columnheader">De dónde salió</span>{/if}
+      {#if completa}<span role="columnheader">{soloPrecio ? '' : 'De dónde salió'}</span>{/if}
       <span role="columnheader">Quién</span>
     </div>
     {#each todas as c (c.id)}
@@ -160,10 +178,10 @@
         <b role="cell" class="text-right">{importe(c.valorNuevoCentavos)}</b>
         <span role="cell" class="text-right">{cambioDe(c)}</span>
         {#if completa}<span role="cell" class="truncate">{deDonde(c)}</span>{/if}
-        <span role="cell" class="truncate" title={ORIGENES[c.origen] ?? c.origen}>{quien(c)}<span class="sr-only"> · {ORIGENES[c.origen] ?? c.origen}</span></span>
+        <span role="cell" class="truncate" title={ORIGENES[c.origen] ?? c.origen}>{quien(c)}{#if c.origen !== ''}<span class="sr-only"> · {ORIGENES[c.origen] ?? c.origen}</span>{/if}</span>
       </div>
     {:else}
-      <div class="px-2.5 py-2 text-tinta-suave" role="row"><span role="cell">{sinDatos ? '—' : 'Sin cambios todavía.'}</span></div>
+      <div class="px-2.5 py-2 text-tinta-suave" role="row"><span role="cell">Sin cambios todavía.</span></div>
     {/each}
   </div>
 {/snippet}
@@ -177,7 +195,7 @@
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       <FilaBotones
         class="self-start"
-        opciones={[{ id: 'precio', nombre: 'Precio' }, { id: 'costo', nombre: 'Costo' }]}
+        opciones={[{ id: 'precio', nombre: 'Precio' }, { id: 'costo', nombre: 'Costo', deshabilitado: soloPrecio }]}
         elegido={modo}
         etiqueta="Qué historial ver"
         variante="unida"
@@ -194,22 +212,20 @@
   <div class="flex min-h-6 items-end justify-between gap-2 border-b border-linea pb-1">
     <h3 class="m-0 text-detalle font-bold text-azul">Historial</h3>
     <div class="flex overflow-hidden rounded-control border border-borde-control" role="radiogroup" aria-label="Qué historial ver" data-testid="historial-modo">
-      {#each sinDatos ? [['precio', 'Precio']] : [['precio', 'Precio'], ['costo', 'Costo']] as [valor, rotulo] (valor)}
+      {#each [['precio', 'Precio'], ['costo', 'Costo']] as [valor, rotulo] (valor)}
         <button
           type="button"
           role="radio"
           aria-checked={modo === valor}
           data-testid="historial-modo-{valor}"
-          class="h-5.5 cursor-pointer border-0 px-2 text-detalle font-semibold {modo === valor ? 'bg-azul text-white' : 'bg-superficie text-tinta hover:bg-azul-muy-claro'}"
+          disabled={soloPrecio && valor === 'costo'}
+          class="h-5.5 cursor-pointer border-0 px-2 text-detalle font-semibold disabled:cursor-default disabled:text-apagado {modo === valor ? 'bg-azul text-white' : 'bg-superficie text-tinta hover:bg-azul-muy-claro'}"
           onclick={() => (modo = valor as 'precio' | 'costo')}>{rotulo}</button
         >
       {/each}
     </div>
   </div>
-  {#if sinDatos}
-    <p class="m-0 text-detalle text-tinta-suave" data-testid="historial-no-disponible">Todavía no está disponible.</p>
-    {@render tabla([], false)}
-  {:else if error}
+  {#if error}
     <p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {error}</p>
   {:else}
     {#if barras.length > 0}

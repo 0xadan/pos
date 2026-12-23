@@ -404,6 +404,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'reportes') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_informe_ventas' : 'ninguna'
   }
+  // RF-20: sin turno se puede buscar (solo lectura); agregar al ticket sigue exigiendo turno.
+  if (ctx.turno === 'sin_turno' && BUSCAR.has(acc)) return 'abrir_busqueda'
   if (ctx.turno !== 'abierto') return 'ninguna'
   // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z
   // con ítems en el ticket avisa (el backend también lo rechaza).

@@ -228,7 +228,8 @@ export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {
   const conUnidad = (m: number | null): string => (m !== null && p.unidad === 'u' ? `${enUnidad(m)} u.` : enUnidad(m))
   if (grupo === 'INMOVILIZADO') return `${conUnidad(p.cantidadMilesimas)} · ${enUnidad(p.stockMilesimas)} en stock`
   if (p.margenSobreCostoPb === null) return 'sin costo cargado'
-  return `${conUnidad(p.cantidadMilesimas)} · ${Math.round(p.margenSobreCostoPb / 100)} %`
+  // El % de la lámina es la ganancia neta sobre lo vendido; sin costo cargado no hay.
+  return `${conUnidad(p.cantidadMilesimas)} · ${Math.round(p.margenNetoPb / 100)} %`
 }
 
 export function gruposMapa(productos: readonly ProductoMapa[]) {

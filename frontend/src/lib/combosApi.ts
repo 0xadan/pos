@@ -81,6 +81,8 @@ export interface ResultadoOferta {
   dias?: number
   vendidasPorDia?: number
   antesPorDia?: number
+  /** Lo que se habría ganado sin la oferta en esos días; sin la clave, no venía vendiendo. */
+  sinOfertaCentavos?: number
   oferta: TotalesResultado
   conjunto: TotalesConjunto
   avisosComision: AvisoComisionResultado[]
@@ -211,6 +213,7 @@ export function mapearResultado(v: unknown): ResultadoOferta {
     ...(o.vendidas_milesimas === undefined
       ? {}
       : { vendidasMilesimas: entero(o.vendidas_milesimas), dias: entero(o.dias), vendidasPorDia: entero(o.vendidas_por_dia_milesimas), antesPorDia: entero(o.antes_por_dia_milesimas) }),
+    ...(typeof o.sin_oferta_centavos === 'number' ? { sinOfertaCentavos: entero(o.sin_oferta_centavos) } : {}),
     oferta: mapearTotales(o.oferta),
     conjunto: { ...mapearTotales(c), margenRequeridoCentavos: entero(c.margen_requerido_centavos), cumplePiso: booleano(c.cumple_piso) },
     avisosComision: lista(o.avisos_comision).map((a) => {

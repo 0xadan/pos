@@ -6,6 +6,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import type { EstadoFraseJSON } from '../src/lib/backupsApi'
 import { ORIGEN, PIN_E2E, abrirEmparejada, contarTonosError, escanearConLector, irAConfiguracion, tonosError, ventanaPin } from './ayudas'
+import { bajarCajeros } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1366, height: 768 }, actionTimeout: 15_000 })
@@ -215,6 +216,7 @@ test('frase: @PC-6 RN-21 el Cajero no ve «Frase del backup»', async ({ page })
   const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/\d/g, 'x')}`
+  await bajarCajeros(page)
   const alta = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
   expect(alta.status(), await alta.text()).toBe(201)
   const { usuario } = (await alta.json()) as { usuario: { id: number } }

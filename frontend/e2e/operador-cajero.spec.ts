@@ -52,6 +52,7 @@ import {
   dialogoCobroCC,
   LABEL_PIN,
 } from './ayudas'
+import { bajarCajeros } from './ayudas'
 import { abrirDevolucion, elegirMotivo } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
@@ -78,6 +79,7 @@ interface Cajero {
 
 async function crearCajero(page: Page): Promise<Cajero> {
   const nombre = `Cajero${letrasAlAzar(8)}`
+  await bajarCajeros(page)
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: PIN_CAJERO, pin: PIN_E2E }))
   expect(r.status(), await r.text()).toBe(201)
   const { usuario } = (await r.json()) as { usuario: { id: number; nombre: string } }
@@ -440,7 +442,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByRole('button', { name: /^Guardar(?! nota)/ })).toHaveCount(0)
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
     const historial: string[] = []
-    page.on('request', (r) => { if (r.url().includes('/historial')) historial.push(r.url()) })
+    page.on('request', (r) => { if (/\/historial($|\?)/.test(r.url())) historial.push(r.url()) })
     await page.reload()
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
     await esperarConectada(page)
