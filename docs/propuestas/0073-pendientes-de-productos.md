@@ -19,7 +19,7 @@ El rediseño pide datos y acciones de Productos que el maestro no nombra.
 ### RF-18
 
 - Actual: «Lista de reposición basada en ventas + sugerencias IA.»
-- Propuesto: «Lista de reposición basada en ventas + sugerencias IA. Un producto que controla stock puede tener «Avisar con» (stock mínimo en unidades): con ese stock o menos entra en la lista aunque no se haya vendido.»
+- Propuesto: «Lista de reposición basada en ventas + sugerencias IA. Un producto que controla stock puede tener «Avisar con» (stock mínimo en unidades): con ese stock o menos entra en la lista aunque no se haya vendido, y se sugiere pedir lo mayor entre lo vendido y lo que falta para volver al mínimo.»
 
 ### RF-19
 
@@ -28,7 +28,7 @@ El rediseño pide datos y acciones de Productos que el maestro no nombra.
 
 ### RF-54 (se agrega al final)
 
-- Propuesto: «Cada rubro puede tener un color de la guía y se puede apagar su botón en la caja (por defecto prendido); apagado, sus productos siguen en «Más usados», en la búsqueda y por código. El Dueño puede borrar (baja lógica, con sus categorías vacías) un rubro sin productos activos y que ningún CUIT tenga habilitado.»
+- Propuesto: «Cada rubro puede tener un color de la guía y se puede apagar su botón en la caja (por defecto prendido); apagado, sus productos siguen en «Más usados», en la búsqueda y por código. El Dueño puede borrar (baja lógica, con sus categorías vacías) un rubro sin productos activos, que ningún CUIT tenga habilitado y que ninguna cuenta de cobro activa use.»
 
 ### RF-93 (se agrega al final)
 

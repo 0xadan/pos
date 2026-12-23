@@ -22,6 +22,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 - `POST /api/grupos-precio/juntar` con `{"nombre": "Galletitas Oreo", "producto_ids": [12, 40], "precio_centavos": 125000}` → 201 `{"id": 7}`. Solo el Dueño.
 - El precio tiene que ser el de alguno de los elegidos; el costo del grupo es el más alto. De 2 a 200, sin repetir.
+- Frontend: avisar antes de juntar si el precio elegido queda por debajo del costo más alto de los elegidos (el backend no lo frena).
 - Errores: 400 `datos_invalidos`; 404 `no_existe`; 409 `ya_en_grupo`, `solo_normales`, `grupo_repetido` (nombre), producto dado de baja.
 
 ## Grupos sugeridos
@@ -43,6 +44,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 **Backend hecho; falta conectar la pantalla** (ADR 0086).
 
 - `GET /api/grupos-precio/costo-nuevo` → `{"7": {"costo_anterior_centavos": 100000, "costo_nuevo_centavos": 105000, "fecha_compra": "2026-12-18", "precio_sugerido_centavos": 142000}}` (`{}` si no hay). Solo el Dueño. No escribe nada.
+- Solo avisa si el costo actual del grupo es el que dejó una compra o boleta posterior al último cambio de precio.
 
 ## Rubros: resumen, color, botón en la caja y borrar
 
@@ -50,7 +52,8 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 - `GET /api/rubros/resumen` → `[{"id": 1, "color": "#4A6FA5" | null, "boton_en_caja": true, "productos": 120}]` (rubros activos). Dueño y Cajero.
 - `PUT /api/rubros/{id}/ajustes` con `{"color": "#4A6FA5" | null, "boton_en_caja": true}` (los dos obligatorios) → 204. Solo el Dueño. 400 si el color no es uno de los 7 de la guía; 404.
-- `DELETE /api/rubros/{id}` → 204 (repetirlo, también). Solo el Dueño. 409 `tiene_activos` o `rubro_en_cuit`; 404.
+- `DELETE /api/rubros/{id}` → 204 (repetirlo, también). Solo el Dueño. 409 `tiene_activos`, `rubro_en_cuit` o `rubro_en_cuenta` (una cuenta de cobro activa lo usa); 404.
+- Frontend: falta el rótulo de `RUBRO_BORRADO` en `auditoriaVista.ts`.
 - Con el botón apagado, `GET /api/caja/panel` no trae las categorías de ese rubro (siguen en «Más usados»).
 
 ## Stock inicial en el alta de un producto
@@ -163,7 +166,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - `PUT /api/productos/{id}/stock-minimo` con `{"unidades": 6}` o `{"unidades": null}` → 204. Solo el Dueño. De 0 a 1.000.000.
 - Errores: 400; 404; 409 `stock_no_controlado` (solo al poner un número).
 - `GET /api/productos/{id}` (y la lista) suman `stock_minimo` (entero o `null`).
-- `GET /api/reposicion` suma a cada ítem `stock_minimo_milesimas`; con mínimo, `stock_aviso_milesimas` es ese número, y entran además los que están en el mínimo o abajo sin ventas (`vendido_milesimas` 0, cantidad sugerida = lo que falta, al menos 1).
+- `GET /api/reposicion` suma a cada ítem `stock_minimo_milesimas`; con mínimo, `stock_aviso_milesimas` es ese número, y entran además los que están en el mínimo o abajo sin ventas (`vendido_milesimas` 0). En el mínimo o abajo, la cantidad sugerida es la mayor entre lo vendido y lo que falta (al menos 1).
 
 ## Productos: «Vendiste 42 este mes · última compra 12/12»
 
