@@ -45,6 +45,8 @@ type productoEntrada struct {
 	// Porcentajes sueltos sobre el costo sin impuestos (T-NUE-26): los dos o ninguno, sin costo_impuestos_ids.
 	CostoIVAPB            *int64 `json:"costo_iva_pb"`
 	CostoOtrosImpuestosPB *int64 `json:"costo_otros_impuestos_pb"`
+	// ControlStock es «categoria», «siempre» o «no_controlar» (RF-19); ausente = vale controla_stock.
+	ControlStock *string `json:"control_stock"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -106,6 +108,15 @@ func porcentajesCosto(iva, otros *int64) *dominio.PorcentajesCosto {
 }
 
 func (e productoEntrada) datos() dominio.DatosProducto {
+	d := e.datosBase()
+	if e.ControlStock != nil {
+		siempre, no := *e.ControlStock == dominio.StockSiempre, *e.ControlStock == dominio.StockNoControlar
+		d.ControlaStock, d.StockExcluido = &siempre, &no
+	}
+	return d
+}
+
+func (e productoEntrada) datosBase() dominio.DatosProducto {
 	return dominio.DatosProducto{
 		Referencia:          e.Referencia,
 		Nombre:              e.Nombre,
@@ -152,10 +163,12 @@ type productoSalida struct {
 	DeletedAt           *string `json:"deleted_at"`
 	FotoURL             *string `json:"foto_url"`
 	// Stock opcional (RF-19): la marca propia, si el control rige hoy y el saldo (null si no rige).
-	ControlaStock         bool    `json:"controla_stock"`
-	ControlaStockEfectivo bool    `json:"controla_stock_efectivo"`
-	StockMilesimas        *int64  `json:"stock_milesimas"`
-	NotaVencimiento       *string `json:"nota_vencimiento"`
+	ControlaStock          bool    `json:"controla_stock"`
+	ControlaStockEfectivo  bool    `json:"controla_stock_efectivo"`
+	ControlStock           string  `json:"control_stock"`
+	CategoriaControlaStock bool    `json:"categoria_controla_stock"`
+	StockMilesimas         *int64  `json:"stock_milesimas"`
+	NotaVencimiento        *string `json:"nota_vencimiento"`
 	// StockMinimo es «Avisar con», en unidades (null = sin aviso).
 	StockMinimo        *int64  `json:"stock_minimo"`
 	ContenidoMilesimas *int64  `json:"contenido_milesimas"`
@@ -202,38 +215,40 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		ids = []int64{}
 	}
 	return productoSalida{
-		CostoNetoCentavos:     plano(p.CostoNetoCentavos),
-		CostoImpuestosIDs:     ids,
-		CostoIVAPB:            ivaPB,
-		CostoOtrosImpuestosPB: otrosPB,
-		GrupoPrecio:           grupo,
-		StockMinimo:           minimo,
-		ControlaStock:         p.ControlaStock,
-		ControlaStockEfectivo: p.ControlaStockEfectivo,
-		StockMilesimas:        stock,
-		ID:                    p.ID,
-		Referencia:            p.Referencia,
-		Nombre:                p.Nombre,
-		Marca:                 p.Marca,
-		CategoriaID:           p.CategoriaID,
-		ProveedorID:           p.ProveedorID,
-		Tipo:                  string(p.Tipo),
-		CodigoGenerico:        p.CodigoGenerico,
-		PLU:                   p.PLU,
-		CostoCentavos:         int64(p.CostoCentavos),
-		CostoReal:             p.CostoReal,
-		PrecioVentaCentavos:   plano(p.PrecioVentaCentavos),
-		PrecioKgCentavos:      plano(p.PrecioKgCentavos),
-		MargenEstimadoPB:      plano(p.MargenEstimadoPB),
-		PrecioActualizadoEn:   fecha(p.PrecioActualizadoEn),
-		Activo:                p.Activo,
-		CreatedAt:             fecha(p.CreatedAt),
-		UpdatedAt:             fecha(p.UpdatedAt),
-		DeletedAt:             fechaNula(p.DeletedAt),
-		FotoURL:               dominio.URLFoto(p.ID, p.FotoPath),
-		NotaVencimiento:       p.NotaVencimiento,
-		ContenidoMilesimas:    p.ContenidoMilesimas,
-		UnidadContenido:       p.UnidadContenido,
+		CostoNetoCentavos:      plano(p.CostoNetoCentavos),
+		CostoImpuestosIDs:      ids,
+		CostoIVAPB:             ivaPB,
+		CostoOtrosImpuestosPB:  otrosPB,
+		GrupoPrecio:            grupo,
+		StockMinimo:            minimo,
+		ControlaStock:          p.ControlaStock,
+		ControlaStockEfectivo:  p.ControlaStockEfectivo,
+		ControlStock:           p.ModoStock(),
+		CategoriaControlaStock: p.CategoriaControlaStock,
+		StockMilesimas:         stock,
+		ID:                     p.ID,
+		Referencia:             p.Referencia,
+		Nombre:                 p.Nombre,
+		Marca:                  p.Marca,
+		CategoriaID:            p.CategoriaID,
+		ProveedorID:            p.ProveedorID,
+		Tipo:                   string(p.Tipo),
+		CodigoGenerico:         p.CodigoGenerico,
+		PLU:                    p.PLU,
+		CostoCentavos:          int64(p.CostoCentavos),
+		CostoReal:              p.CostoReal,
+		PrecioVentaCentavos:    plano(p.PrecioVentaCentavos),
+		PrecioKgCentavos:       plano(p.PrecioKgCentavos),
+		MargenEstimadoPB:       plano(p.MargenEstimadoPB),
+		PrecioActualizadoEn:    fecha(p.PrecioActualizadoEn),
+		Activo:                 p.Activo,
+		CreatedAt:              fecha(p.CreatedAt),
+		UpdatedAt:              fecha(p.UpdatedAt),
+		DeletedAt:              fechaNula(p.DeletedAt),
+		FotoURL:                dominio.URLFoto(p.ID, p.FotoPath),
+		NotaVencimiento:        p.NotaVencimiento,
+		ContenidoMilesimas:     p.ContenidoMilesimas,
+		UnidadContenido:        p.UnidadContenido,
 	}
 }
 
@@ -365,7 +380,10 @@ type productoDetalleSalida struct {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock") {
+		return
+	}
+	if !controlStockValido(w, e.ControlStock) {
 		return
 	}
 	var (
@@ -391,7 +409,10 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 	}
 	var e productoEntrada
 	// grupo_precio_id no se acepta acá: la pertenencia al grupo va por /api/grupos-precio (da 400).
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb", "control_stock") {
+		return
+	}
+	if !controlStockValido(w, e.ControlStock) {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())
@@ -455,4 +476,12 @@ func (m *manejador) codigosProducto(w http.ResponseWriter, r *http.Request) {
 		out = append(out, salidaCodigo(c))
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+func controlStockValido(w http.ResponseWriter, v *string) bool {
+	if v == nil || *v == dominio.StockSegunCategoria || *v == dominio.StockSiempre || *v == dominio.StockNoControlar {
+		return true
+	}
+	invalido(w, "Elegí cómo se controla el stock.")
+	return false
 }

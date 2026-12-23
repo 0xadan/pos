@@ -40,7 +40,7 @@ func (s *Servicio) StockGlobal() bool {
 
 // completarStock calcula si el control del producto es efectivo; el saldo se informa solo en ese caso.
 func (s *Servicio) completarStock(p dominio.Producto) dominio.Producto {
-	p.ControlaStockEfectivo = dominio.ControlaStockEfectivo(s.StockGlobal(), p.ControlaStock, p.CategoriaControlaStock, p.Tipo)
+	p.ControlaStockEfectivo = dominio.ControlaStockEfectivo(s.StockGlobal(), p.ControlaStock, p.CategoriaControlaStock && !p.StockExcluido, p.Tipo)
 	return p
 }
 

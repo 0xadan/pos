@@ -128,6 +128,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"costo_impuestos_ids", "TEXT", 0, 0},
 			{"costo_iva_pb", "INTEGER", 0, 0}, // migración 0079_costo_porcentajes (RF-92)
 			{"costo_otros_pb", "INTEGER", 0, 0},
+			{"stock_excluido", "INTEGER", 1, 0}, // migración 0080_stock_excluido (RF-19)
 			{"stock_minimo_milesimas", "INTEGER", 0, 0}, // migración 0069_rubro_caja_stock_minimo (RF-18, RF-19)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.

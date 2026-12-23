@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **No controlar el stock de un producto.** Aunque su categoría controle el stock, un producto puede quedar afuera. Falta conectarlo a la pantalla.
 - **Otros impuestos a mano.** En «Impuestos del costo» vas a poder escribir el porcentaje de otros impuestos de cada producto. Falta conectarlo a la pantalla.
 - **«Cómo sale el precio».** La ficha va a poder mostrar cuánto es el margen en pesos, a cuánto daba antes de redondear y cuánto sumó el redondeo. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.

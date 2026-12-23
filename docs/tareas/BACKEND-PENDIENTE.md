@@ -377,3 +377,12 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Errores: 400 `datos_invalidos` (final que no coincide, porcentajes con ids, sin neto, fuera de rango).
 - Como el resto del `PUT`, si no se mandan se limpian. Si el costo cambia por otro camino (compra, grupo, aumento), se limpian solos.
 - La forma vieja con `costo_impuestos_ids` (impuestos con nombre) sigue andando.
+
+## «Stock de …»: como diga su categoría, siempre o no controlar (T-NUE-27, RF-19)
+
+**Backend hecho; falta conectar la pantalla.** Migración `0080_stock_excluido`; propuesta 0090.
+
+- `POST /api/productos` y `PUT /api/productos/{id}`: campo opcional `control_stock`: `categoria`, `siempre` o `no_controlar`. Si viene, gana sobre `controla_stock`. Cambiarlo es solo del Dueño verificado (igual que `controla_stock`).
+- La ficha suma `control_stock` y `categoria_controla_stock` («Gaseosas y aguas: se controla»). `controla_stock_efectivo` ya respeta «No controlar».
+- Errores: 400 `datos_invalidos` «Elegí cómo se controla el stock.»; los de permisos de `controla_stock`.
+- «Con el control de stock apagado en Configuración» sale del interruptor `stock_control_global`, que la pantalla ya lee.

@@ -209,6 +209,11 @@ func (s *Servicio) crearProducto(ctx context.Context, d dominio.DatosProducto, g
 			return err
 		}
 		d.ControlaStock = &marca
+		excluido, err := resolverMarca(ctx, false, d.StockExcluido)
+		if err != nil {
+			return err
+		}
+		d.StockExcluido = &excluido
 		ahora := s.ahora()
 		nuevo := dominio.Producto{
 			DatosProducto:       d,
@@ -398,6 +403,14 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 		return dominio.Producto{}, err
 	}
 	d.ControlaStock = &marca
+	if d.StockExcluido == nil && marca && !actual.ControlaStock {
+		d.StockExcluido = new(bool) // prender la marca propia saca el «No controlar»
+	}
+	excluido, err := resolverMarca(ctx, actual.StockExcluido, d.StockExcluido)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.StockExcluido = &excluido
 	if !d.ContenidoEnPedido { // sin los campos se conserva el contenido guardado (RF-16)
 		d.ContenidoMilesimas, d.UnidadContenido = actual.ContenidoMilesimas, actual.UnidadContenido
 		if d.ContenidoMilesimas != nil && d.Tipo != dominio.TipoNormal {

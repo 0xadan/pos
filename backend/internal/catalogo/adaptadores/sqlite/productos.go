@@ -18,7 +18,7 @@ import (
 var columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
 	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
-	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas,
+	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido, stock_minimo_milesimas, stock_excluido,
 	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0),
 	` + costoNetoSQL("producto") + `,
 	grupo_precio_id,
@@ -75,7 +75,7 @@ func columnasProductoPrefijo(prefijo string) string {
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
 		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
-		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas",
+		"contenido_milesimas", "unidad_contenido", "stock_minimo_milesimas", "stock_excluido",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
@@ -115,6 +115,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		contenido                   sql.NullInt64
 		unidadContenido             sql.NullString
 		marcaStock, stock, catMarca int64
+		excluido                    int64
 		minimo                      sql.NullInt64
 		neto                        sql.NullInt64
 		idsImpuestos                sql.NullString
@@ -123,7 +124,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &catMarca, &neto, &idsImpuestos, &ivaPB, &otrosPB,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &minimo, &excluido, &catMarca, &neto, &idsImpuestos, &ivaPB, &otrosPB,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -146,6 +147,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.ControlaStock = marcaStock == 1
 	p.StockMilesimas = dinero.Milesimas(stock)
 	p.CategoriaControlaStock = catMarca == 1
+	p.StockExcluido = excluido == 1
 	p.NotaVencimiento = textoNulo(nota)
 	p.ContenidoMilesimas = enteroNulo[int64](contenido)
 	p.UnidadContenido = textoNulo(unidadContenido)
@@ -432,15 +434,16 @@ func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p domin
 		tipo, codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
 		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at, controla_stock,
 		contenido_milesimas, unidad_contenido, costo_neto_centavos, costo_impuestos_ids,
-		costo_iva_pb, costo_otros_pb)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		costo_iva_pb, costo_otros_pb, stock_excluido)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), bit(p.Activo), db.Fecha(p.CreatedAt), db.Fecha(p.UpdatedAt),
 		fechaNula(p.DeletedAt), marcaStock(p.DatosProducto.ControlaStock),
 		contenidoPedido(p.DatosProducto, p.ContenidoMilesimas), contenidoPedido(p.DatosProducto, p.UnidadContenido),
-		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), ivaDe(p.CostoPorcentajes), otrosDe(p.CostoPorcentajes))
+		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), ivaDe(p.CostoPorcentajes), otrosDe(p.CostoPorcentajes),
+		marcaStock(p.DatosProducto.StockExcluido))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -453,6 +456,7 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 		categoria_id = ?, proveedor_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
 		precio_venta_centavos = ?, precio_kg_centavos = ?, margen_estimado_pb = ?,
 		precio_actualizado_en = ?, updated_at = ?, controla_stock = COALESCE(?, controla_stock),
+		stock_excluido = COALESCE(?, stock_excluido),
 		contenido_milesimas = CASE WHEN ? THEN ? ELSE contenido_milesimas END,
 		unidad_contenido = CASE WHEN ? THEN ? ELSE unidad_contenido END,
 		costo_neto_centavos = ?, costo_impuestos_ids = ?, costo_iva_pb = ?, costo_otros_pb = ? WHERE id = ?`,
@@ -460,6 +464,7 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), marcaStockNula(p.DatosProducto.ControlaStock),
+		marcaStockNula(p.DatosProducto.StockExcluido),
 		p.ContenidoEnPedido, entero(p.ContenidoMilesimas), p.ContenidoEnPedido, texto(p.UnidadContenido),
 		entero(p.CostoNetoCentavos), idsJSON(p.CostoImpuestosIDs), ivaDe(p.CostoPorcentajes), otrosDe(p.CostoPorcentajes), p.ID))
 }

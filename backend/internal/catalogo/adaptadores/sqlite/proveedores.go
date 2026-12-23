@@ -137,7 +137,7 @@ func (*Repositorio) ActualizarPedidoMinimoProveedor(ctx context.Context, q db.Ej
 // ListarProductosComprados devuelve los productos activos con compras a ese proveedor, con sus compras de la
 // más vieja a la más nueva, y lo vendido en [desde, hasta) (misma cuenta que la reposición, RF-18).
 func (*Repositorio) ListarProductosComprados(ctx context.Context, q db.Ejecutor, proveedorID int64, desde, hasta time.Time) ([]servicio.ProductoComprado, error) {
-	filas, err := q.QueryContext(ctx, `SELECT ci.producto_id, p.nombre, p.tipo, p.controla_stock, cat.controla_stock,
+	filas, err := q.QueryContext(ctx, `SELECT ci.producto_id, p.nombre, p.tipo, p.controla_stock, cat.controla_stock AND p.stock_excluido = 0,
 		p.stock_milesimas, c.fecha, ci.costo_unitario_centavos
 		FROM compra_item ci
 		JOIN compra c ON c.id = ci.compra_id

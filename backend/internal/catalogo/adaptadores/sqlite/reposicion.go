@@ -28,7 +28,7 @@ func (*Repositorio) ListarReposicion(ctx context.Context, q db.Ejecutor, f servi
 	// «Avisar con» (ADR 0086): los que están en el mínimo o abajo y no se vendieron en la ventana.
 	bajos, err := listarReposicion(ctx, q, f.ProveedorID, `RIGHT JOIN producto p ON p.id = v.producto_id`,
 		` AND v.producto_id IS NULL AND p.stock_minimo_milesimas IS NOT NULL AND p.stock_milesimas <= p.stock_minimo_milesimas
-			AND (p.controla_stock = 1 OR c.controla_stock = 1)`, ventana)
+			AND (p.controla_stock = 1 OR (c.controla_stock = 1 AND p.stock_excluido = 0))`, ventana)
 	return append(out, bajos...), err
 }
 
@@ -37,7 +37,7 @@ func listarReposicion(ctx context.Context, q db.Ejecutor, proveedorID int64, uni
 	consulta := `
 SELECT p.id, p.nombre, p.marca, p.tipo, r.id, r.nombre, c.id, c.nombre, p.costo_centavos, p.costo_real,
        p.proveedor_id, pr.nombre, pr.activo, pr.telefono, COALESCE(v.vendido, 0), COALESCE(v.tickets, 0),
-       p.controla_stock, c.controla_stock, p.stock_milesimas, p.stock_minimo_milesimas,
+       p.controla_stock, c.controla_stock AND p.stock_excluido = 0, p.stock_milesimas, p.stock_minimo_milesimas,
        COALESCE(
          (SELECT NULLIF(ci.unidades_por_pack, 1) FROM compra_item ci WHERE ci.producto_id = p.id
             AND NOT EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = ci.compra_id) ORDER BY ci.id DESC LIMIT 1),

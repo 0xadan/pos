@@ -48,6 +48,9 @@ type DatosProducto struct {
 	MargenEstimadoPB    *dinero.PuntosBasicos
 	// ControlaStock es la marca propia de stock (RF-19, T-PC6-04): nil = conserva (alta: false).
 	ControlaStock *bool
+	// StockExcluido es «No controlar»: el producto queda fuera aunque su categoría controle
+	// (RF-19, T-NUE-27); nil = conserva.
+	StockExcluido *bool
 	// Contenido neto opcional (RF-16, 7.2): 1 = 1 g o 1 ml; las dos o ninguna; solo en NORMAL.
 	// ContenidoEnPedido dice si el pedido trae el par (null y null lo saca); false = en un alta no
 	// lleva y en una modificación se conserva el guardado. En un producto leído lleva el valor guardado.
@@ -107,6 +110,24 @@ func validarContenido(d DatosProducto) error {
 	return nil
 }
 
+// Opciones de «control_stock» de un producto (RF-19).
+const (
+	StockSegunCategoria = "categoria"
+	StockSiempre        = "siempre"
+	StockNoControlar    = "no_controlar"
+)
+
+// ModoStock es la opción elegida para el producto.
+func (p Producto) ModoStock() string {
+	switch {
+	case p.StockExcluido:
+		return StockNoControlar
+	case p.ControlaStock:
+		return StockSiempre
+	}
+	return StockSegunCategoria
+}
+
 // Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
 type Producto struct {
 	// StockMinimo es «Avisar con» (RF-18, RF-19): con ese stock o menos aparece en Reposición; nil = sin aviso.
@@ -128,6 +149,7 @@ type Producto struct {
 	ControlaStock          bool
 	StockMilesimas         dinero.Milesimas
 	CategoriaControlaStock bool
+	StockExcluido          bool
 	ControlaStockEfectivo  bool
 	// NotaVencimiento es la nota libre de vencimiento (RF-36); nil = sin nota.
 	NotaVencimiento *string

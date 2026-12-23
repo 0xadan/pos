@@ -27,7 +27,7 @@ func Nuevo(svc *catservicio.Servicio) *Adaptador {
 }
 
 func aProductoTicket(pv catservicio.ProductoParaVenta, stockGlobal bool) dominio.ProductoTicket {
-	efectivo := catdominio.ControlaStockEfectivo(stockGlobal, pv.Producto.ControlaStock, pv.Producto.CategoriaControlaStock, pv.Producto.Tipo)
+	efectivo := catdominio.ControlaStockEfectivo(stockGlobal, pv.Producto.ControlaStock, pv.Producto.CategoriaControlaStock && !pv.Producto.StockExcluido, pv.Producto.Tipo)
 	var saldo dinero.Milesimas
 	if efectivo {
 		saldo = pv.Producto.StockMilesimas
