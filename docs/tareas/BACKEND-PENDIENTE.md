@@ -376,7 +376,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## «Impuestos del costo»: otros impuestos como porcentaje libre (T-NUE-26, RF-92)
 
-**Backend hecho; falta conectar la pantalla.** Migración `0079_costo_porcentajes`.
+**Backend hecho; falta conectar la pantalla.** Migración `0086_costo_porcentajes`.
 
 - `POST /api/productos` y `PUT /api/productos/{id}`: campos opcionales `costo_iva_pb` (0, 1050 o 2100) y `costo_otros_impuestos_pb` (0 a 10000), junto con `costo_neto_centavos` y **sin** `costo_impuestos_ids`. `costo_centavos` tiene que ser el final que da `POST /api/catalogo/costo-con-impuestos` con los mismos datos.
 - La ficha devuelve los tres (`costo_neto_centavos`, `costo_iva_pb`, `costo_otros_impuestos_pb`); null si el costo es el final. El Cajero no los recibe.
@@ -386,7 +386,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## «Stock de …»: como diga su categoría, siempre o no controlar (T-NUE-27, RF-19)
 
-**Backend hecho; falta conectar la pantalla.** Migración `0080_stock_excluido`; propuesta 0090.
+**Backend hecho; falta conectar la pantalla.** Migración `0087_stock_excluido`; propuesta 0090.
 
 - `POST /api/productos` y `PUT /api/productos/{id}`: campo opcional `control_stock`: `categoria`, `siempre` o `no_controlar`. Si viene, gana sobre `controla_stock`. Cambiarlo es solo del Dueño verificado (igual que `controla_stock`).
 - La ficha suma `control_stock` y `categoria_controla_stock` («Gaseosas y aguas: se controla»). `controla_stock_efectivo` ya respeta «No controlar».
@@ -415,7 +415,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Balanza, sinónimos y categorías (T-NUE-30, RF-03, RF-87, RF-63)
 
-**Backend hecho; falta conectar la pantalla.** Migración `0081_sinonimo_quitado`.
+**Backend hecho; falta conectar la pantalla.** Migración `0088_sinonimo_quitado`.
 
 - «Exportar a la balanza»: `GET /api/balanza/plu/estado` suma `pesables`, `con_plu`, `sin_precio` y `productos_sin_precio: [{"id", "nombre", "plu"}]` («Ver los 3 sin precio»). Salen del catálogo de hoy. Solo el Dueño (el Cajero sigue pudiendo exportar; «ya estaba al día» = `cambiado: false`).
 - Sinónimos «Quitar»: `DELETE /api/sinonimos/{id}` → 204 (baja lógica; se puede volver a cargar). 404 `no_existe` si ya estaba quitado. Solo el Dueño. La columna «Vale» es `ambos_sentidos` y «Prendido» es `activo`, que ya estaban.
