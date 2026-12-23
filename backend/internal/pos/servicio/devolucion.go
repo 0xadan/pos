@@ -596,39 +596,43 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 // ListarVentas devuelve las últimas ventas confirmadas/devueltas/anuladas
 // para el historial de caja (Alt+T).
 func (s *Servicio) ListarVentas(ctx context.Context, numeroTicket *int64, limite int) ([]VentaResumen, error) {
-	return s.ListarVentasDelPeriodo(ctx, "", "", numeroTicket, nil, limite)
+	return s.ListarVentasDelPeriodo(ctx, "", "", FiltroVentas{NumeroTicket: numeroTicket, Limite: limite})
 }
 
 // ListarVentasDelPeriodo es ListarVentas acotado a días locales "AAAA-MM-DD",
-// ambos incluidos y opcionales (RF-47), y al total exacto si viene (T-DIS-04).
+// ambos incluidos y opcionales (RF-47), y a los demás filtros de f (total exacto, medio y cliente).
 // Cada venta trae sus medios y su facturación resumida.
-func (s *Servicio) ListarVentasDelPeriodo(ctx context.Context, desde, hasta string, numeroTicket *int64,
-	totalCentavos *dinero.Centavos, limite int) ([]VentaResumen, error) {
+func (s *Servicio) ListarVentasDelPeriodo(ctx context.Context, desde, hasta string, f FiltroVentas) ([]VentaResumen, error) {
 	if _, err := dispositivoDe(ctx); err != nil {
 		return nil, err
 	}
-	if numeroTicket != nil && *numeroTicket <= 0 {
+	if f.NumeroTicket != nil && *f.NumeroTicket <= 0 {
 		return nil, dominio.DatosInvalidos("El número de ticket tiene que ser mayor a 0.")
 	}
-	if totalCentavos != nil && *totalCentavos <= 0 {
+	if f.TotalCentavos != nil && *f.TotalCentavos <= 0 {
 		return nil, dominio.DatosInvalidos("El importe tiene que ser mayor a 0.")
+	}
+	switch f.Medio {
+	case "", dominio.MedioEfectivo, dominio.MedioTransferencia, dominio.MedioQR, dominio.MedioTarjeta, dominio.MedioFiado:
+	default:
+		return nil, dominio.DatosInvalidos("Ese medio de pago no existe.")
+	}
+	if f.ClienteID != nil && *f.ClienteID <= 0 {
+		return nil, dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
 	ini, fin, err := rangoDias(desde, hasta)
 	if err != nil {
 		return nil, err
 	}
-	if limite <= 0 {
-		limite = 50
+	f.Desde, f.Hasta = ini, fin
+	if f.Limite <= 0 {
+		f.Limite = 50
 	}
-	if limite > 200 {
-		limite = 200
-	}
+	f.Limite = min(f.Limite, 200)
 	var salida []VentaResumen
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		salida, err = s.repo.ListarVentasEntre(ctx, q, FiltroVentas{
-			Desde: ini, Hasta: fin, NumeroTicket: numeroTicket, TotalCentavos: totalCentavos, Limite: limite,
-		})
+		salida, err = s.repo.ListarVentasEntre(ctx, q, f)
 		return err
 	})
 	if err != nil {

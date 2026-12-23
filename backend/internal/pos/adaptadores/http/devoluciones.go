@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -144,7 +145,20 @@ func (m *manejador) listarVentas(w http.ResponseWriter, r *http.Request) {
 		totalPtr = &total
 	}
 
-	ventas, err := m.svc.ListarVentasDelPeriodo(r.Context(), q.Get("desde"), q.Get("hasta"), numPtr, totalPtr, limite)
+	var clientePtr *int64
+	if raw := q.Get("cliente_id"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Ese cliente no es válido."))
+			return
+		}
+		clientePtr = &n
+	}
+
+	ventas, err := m.svc.ListarVentasDelPeriodo(r.Context(), q.Get("desde"), q.Get("hasta"), servicio.FiltroVentas{
+		NumeroTicket: numPtr, TotalCentavos: totalPtr, Limite: limite,
+		Medio: dominio.MedioPago(strings.ToUpper(q.Get("medio"))), ClienteID: clientePtr,
+	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

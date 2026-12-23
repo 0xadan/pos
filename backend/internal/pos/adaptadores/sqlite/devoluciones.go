@@ -65,6 +65,15 @@ func (r *Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, f se
 		query += ` AND v.total_final_centavos = ?`
 		args = append(args, int64(*f.TotalCentavos))
 	}
+	if f.Medio != "" {
+		// El mismo criterio que la columna «medios»: pagos aprobados de la venta.
+		query += ` AND EXISTS (SELECT 1 FROM pago p WHERE p.venta_id = v.id AND p.estado = 'APROBADO' AND p.monto_centavos > 0 AND p.medio = ?)`
+		args = append(args, string(f.Medio))
+	}
+	if f.ClienteID != nil {
+		query += ` AND v.cliente_id = ?`
+		args = append(args, *f.ClienteID)
+	}
 	query += ` ORDER BY v.fecha_hora DESC, v.id DESC LIMIT ?`
 	args = append(args, limite)
 

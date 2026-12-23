@@ -265,6 +265,8 @@ type FiltroVentas struct {
 	Desde, Hasta  *time.Time
 	NumeroTicket  *int64
 	TotalCentavos *dinero.Centavos
+	Medio         dominio.MedioPago // vacío = todos (RF-47)
+	ClienteID     *int64
 	Limite        int
 }
 

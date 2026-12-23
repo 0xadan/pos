@@ -277,3 +277,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `POST /api/ventas/{id}/items/{item_id}/restaurar`, sin cuerpo → 200 `{ "venta": {…} }`. `item_id` es el renglón sobre el que se hizo Supr; deshace ese solo Supr (una unidad o la línea entera, con sus descuentos).
 - **Errores:** 400 `datos_invalidos`; 409 `sin_deshacer` («Ya no se puede deshacer. Cargalo de nuevo.»: se cargó otra cosa, ya se deshizo, el renglón no es el último quitado, el ticket ya no es el abierto o el servidor se reinició), `sin_turno`, `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño, sin PIN. Audita `ITEM_RESTAURADO` (falta su nombre legible en Informes › Auditoría).
+
+## N2 · Buscar ventas por medio de pago y por cliente (T-NUE-04)
+- **Backend hecho; falta conectar la pantalla.**
+- **Contrato:** `GET /api/ventas` suma `medio=efectivo|transferencia|qr|tarjeta|fiado` (también en mayúsculas) y `cliente_id=N`, que se combinan con `desde`, `hasta`, `numero_ticket`, `total_centavos` y `limite`. Misma respuesta. Se filtra en la base, antes del límite (50 por defecto, máximo 200).
+- **Qué cuenta:** `medio` trae las ventas con al menos un pago aprobado por ese medio (una mixta aparece en cada uno); `cliente_id`, las ventas con ese cliente asignado, hayan sido fiadas o no.
+- **Errores:** 400 `datos_invalidos`. **Permisos:** los del listado (Cajero y Dueño).
