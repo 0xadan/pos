@@ -368,6 +368,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 # Fidelidad al lienzo: backend hecho
 
+### PIN único entre usuarios (H-Usuario-nuevo-y-PIN, fidelidad)
+- **Backend hecho (T-NUE-95); falta conectar la pantalla.** `POST /api/usuarios`, `POST` de cambio de PIN de un cajero y el cambio de PIN del Dueño (mismas rutas y permisos) suman 409 `pin_repetido` «Ese PIN ya lo usa otra persona.» y 429 `pin_bloqueado` con `Retry-After` desde la quinta coincidencia en una hora. ADR 0107.
+
 ### Cobro de cuenta sin nada para facturar (L-Cobrar, fidelidad)
 - **Backend hecho (T-NUE-94); falta conectar la pantalla.** Con «Hacer factura» sobre algo sin nada facturable (saldo inicial, ya facturado), `POST /api/clientes/{id}/pagos` sigue dando 409 `nada_para_facturar` sin cobrar nada.
 - La respuesta del cobro (201, también el digital) suma `"sin_factura_motivo": "nada_para_facturar"` cuando no lleva factura porque no había qué facturar (se omite en los demás casos y al releer un cobro). Con ese campo la pantalla no debe decir «El efectivo no se factura.» ni «ya estaba facturado», sino «Ese pago no tiene nada para facturar.».

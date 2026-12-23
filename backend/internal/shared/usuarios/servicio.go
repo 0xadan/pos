@@ -81,6 +81,8 @@ type Servicio struct {
 
 	mm     sync.Mutex
 	marcas map[marcaBloqueo]time.Time // rechazos «bloqueado» ya auditados
+	// repetidos son las veces de la última hora que un PIN nuevo ya era de otro (también bajo mm).
+	repetidos []time.Time
 }
 
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar Acciones().
@@ -269,6 +271,9 @@ func (s *Servicio) CambiarPINDueno(ctx context.Context, actual, nuevo registro.S
 		Accion: AccionPINDuenoCambiado, OperadorID: previo.ID, DispositivoID: dispositivoID, PIN: actual,
 		SiemprePIN: true, // el Dueño verificado también lo escribe (RN-21, supuesto 10)
 	}); err != nil {
+		return err
+	}
+	if err := s.exigirPINLibre(ctx, nuevo, previo.ID, AccionPINDuenoCambiado, previo.ID, dispositivoID); err != nil {
 		return err
 	}
 	// Argon2 fuera de la transacción: no retiene la conexión de escritura.

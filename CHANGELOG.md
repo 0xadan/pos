@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Ya no se puede poner un PIN que use otra persona.
 - El cobro de cuenta avisa que no había nada para facturar (en lugar de «El efectivo no se factura»).
 
 - Se pueden buscar productos con la caja cerrada (solo para consultar).

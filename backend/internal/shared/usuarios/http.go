@@ -257,6 +257,9 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := m.svc.CrearCajero(r.Context(), p.Nombre, p.PINCajero, aut, op.UsuarioID, op.DispositivoID)
+	if ResponderBloqueado(w, err) {
+		return
+	}
 	switch {
 	case err == nil:
 		j := aUsuarioJSON(u)
@@ -267,6 +270,8 @@ func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {
 		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", msjPINCajero)
 	case errors.Is(err, ErrNombreRepetido):
 		servidor.ResponderError(w, http.StatusConflict, "nombre_repetido", ErrNombreRepetido.Error())
+	case errors.Is(err, ErrPINRepetido):
+		servidor.ResponderError(w, http.StatusConflict, "pin_repetido", ErrPINRepetido.Error())
 	default:
 		m.interno(w, "crear el Cajero", err)
 	}
@@ -287,7 +292,12 @@ func idDeRuta(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (m *manejador) errorUsuario(w http.ResponseWriter, err error, msjDueno string) {
+	if ResponderBloqueado(w, err) {
+		return
+	}
 	switch {
+	case errors.Is(err, ErrPINRepetido):
+		servidor.ResponderError(w, http.StatusConflict, "pin_repetido", ErrPINRepetido.Error())
 	case errors.Is(err, ErrNoExiste):
 		servidor.ResponderError(w, http.StatusNotFound, "no_existe", ErrNoExiste.Error())
 	case errors.Is(err, ErrEsDueno):

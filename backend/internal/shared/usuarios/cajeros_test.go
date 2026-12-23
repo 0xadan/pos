@@ -64,7 +64,7 @@ func TestCrearCajero_Validaciones(t *testing.T) {
 			t.Errorf("PIN %q: err = %v; quiero ErrFormatoPIN", p, err)
 		}
 	}
-	if err := crear("Beto", pinCajero); err != nil {
+	if err := crear("Beto", "8642"); err != nil {
 		t.Fatal(err)
 	}
 	if err := crear("BETO", pinCajero); !errors.Is(err, usuarios.ErrNombreRepetido) {
