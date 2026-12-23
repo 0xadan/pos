@@ -158,7 +158,7 @@ func (s *Servicio) IniciarEsperaCC(ctx context.Context, clienteID int64, p domin
 		if err != nil {
 			return err
 		}
-		receptor, err := s.receptorDelCobro(ctx, tx, facturable, s.topeReceptor(), p.Receptor)
+		receptor, err := s.receptorDelCobro(ctx, tx, cli, facturable, s.topeReceptor(), p.Receptor)
 		if err != nil {
 			return err
 		}

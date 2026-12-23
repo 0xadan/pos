@@ -82,3 +82,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0099 | Destrabar un conflicto de número con el número que le dio ARCA (amplía el 0085) | aceptada (2026-12-23), backend | T-NUE-51 |
 | 0100 | Nombre corto de quien pagó y medio (QR o Point) en los cobros recibidos; se lee lo mínimo del pagador | aceptada (2026-12-23), backend | T-NUE-54 |
 | 0103 | El formato de la etiqueta de balanza (`balanza_ean`) es un flag editable con dos formatos en pantalla (cambia el punto 4 del 0025) | aceptada (2026-12-23), backend | T-NUE-71 |
+| 0104 | Cobro de cuenta: la factura sale a nombre del cliente con documento (cambia el 0042 y el 0041 bajo el tope) | aceptada (2026-12-23), backend | T-NUE-84 |

@@ -375,6 +375,17 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 			if ok {
 				sinTope := s.receptorCableado() && s.topeReceptor() == 0
+				// Sin receptor en el pedido, el guardado pudo salir de la ficha (ADR 0107).
+				if p.Receptor == nil && primero.Movimiento.Receptor != nil && primero.Movimiento.ClienteID == clienteID &&
+					!(s.receptorCableado() && s.exigeReceptor(primero.FacturableCentavos, s.topeReceptor())) {
+					cli, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
+					if err != nil {
+						return err
+					}
+					if r, ok := dominio.ReceptorDeDocumento(cli.DocNro); ok {
+						p.Receptor = &r
+					}
+				}
 				if !dominio.EsMismoCobroCC(primero, clienteID, p, sinTope) {
 					return dominio.ErrClaveCobroRepetida
 				}
@@ -456,7 +467,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				return dominio.ErrNadaParaFacturar
 			}
 			if integ == nil {
-				if receptor, err = s.receptorDelCobro(ctx, tx, facturablePrevio, tope, p.Receptor); err != nil {
+				if receptor, err = s.receptorDelCobro(ctx, tx, cliAntes, facturablePrevio, tope, p.Receptor); err != nil {
 					return err
 				}
 			} else if facturablePrevio > 0 {
@@ -1211,18 +1222,18 @@ func (s *Servicio) AptitudCobroCC(ctx context.Context, clienteID int64, medio st
 	return out, nil
 }
 
-// receptorDelCobro aplica RN-09 al abrir un cobro de cuenta que factura: solo se guarda receptor si habrá
-// comprobante; bajo el tope se ignora sin validar (ADR 0041).
-func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, facturable, tope dinero.Centavos, pedido *dominio.ReceptorCC) (*dominio.ReceptorCC, error) {
+// receptorDelCobro decide a nombre de quién sale la factura de un cobro de cuenta (RN-09, ADR 0107): el receptor
+// pedido, validado, o el documento de la ficha del cliente. Desde el tope hay que mandarlo. Nunca consulta ARCA.
+func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, cli dominio.Cliente, facturable, tope dinero.Centavos,
+	pedido *dominio.ReceptorCC) (*dominio.ReceptorCC, error) {
 	if facturable <= 0 {
 		return nil, nil
 	}
-	exige := s.exigeReceptor(facturable, tope)
-	if exige && pedido == nil {
-		return nil, dominio.ErrFaltaReceptor
-	}
-	if pedido == nil || (!exige && tope != 0) {
-		return nil, nil
+	if pedido == nil {
+		if s.exigeReceptor(facturable, tope) {
+			return nil, dominio.ErrFaltaReceptor
+		}
+		return s.receptorDeFicha(ctx, q, cli)
 	}
 	if err := s.validarReceptor(ctx, q, *pedido); err != nil {
 		if e, ok := errors.AsType[*dominio.Error](err); ok {
@@ -1232,6 +1243,22 @@ func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, facturab
 		return nil, fmt.Errorf("contabilidad: validar el receptor del cobro: %w", err)
 	}
 	r := *pedido
+	return &r, nil
+}
+
+// receptorDeFicha arma el receptor Consumidor Final con el documento cargado del cliente; nil sin documento o si
+// no sirve (no frena el cobro: sale a Consumidor Final sin identificar).
+func (s *Servicio) receptorDeFicha(ctx context.Context, q db.Ejecutor, cli dominio.Cliente) (*dominio.ReceptorCC, error) {
+	r, ok := dominio.ReceptorDeDocumento(cli.DocNro)
+	if !ok {
+		return nil, nil
+	}
+	if err := s.validarReceptor(ctx, q, r); err != nil {
+		if _, ok := errors.AsType[*dominio.Error](err); ok {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("contabilidad: validar el documento del cliente: %w", err)
+	}
 	return &r, nil
 }
 

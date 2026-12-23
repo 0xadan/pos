@@ -591,14 +591,22 @@ type filaPreviaSalida struct {
 }
 
 type previaCobroSalida struct {
-	DebeCentavos       int64              `json:"debe_centavos"`
-	PagaCentavos       int64              `json:"paga_centavos"`
-	VaADeberCentavos   int64              `json:"va_a_deber_centavos"`
-	AFavorCentavos     int64              `json:"a_favor_centavos"`
-	Filas              []filaPreviaSalida `json:"filas"`
-	FacturableCentavos int64              `json:"facturable_centavos"`
-	ExigeReceptor      bool               `json:"exige_receptor"`
-	TopeCentavos       int64              `json:"tope_centavos"`
+	DebeCentavos       int64                 `json:"debe_centavos"`
+	PagaCentavos       int64                 `json:"paga_centavos"`
+	VaADeberCentavos   int64                 `json:"va_a_deber_centavos"`
+	AFavorCentavos     int64                 `json:"a_favor_centavos"`
+	Filas              []filaPreviaSalida    `json:"filas"`
+	FacturableCentavos int64                 `json:"facturable_centavos"`
+	ExigeReceptor      bool                  `json:"exige_receptor"`
+	TopeCentavos       int64                 `json:"tope_centavos"`
+	Receptor           *receptorPreviaSalida `json:"receptor"`
+}
+
+type receptorPreviaSalida struct {
+	Nombre       string `json:"nombre"`
+	DocTipo      int    `json:"doc_tipo"`
+	DocNro       string `json:"doc_nro"`
+	CondicionIVA int    `json:"condicion_iva"`
 }
 
 // previaCobroCC es GET /api/clientes/{id}/cobro-previa?monto=&medio= (RF-21).
@@ -621,6 +629,9 @@ func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
 	out := previaCobroSalida{DebeCentavos: int64(p.Debe), PagaCentavos: int64(p.Paga), VaADeberCentavos: int64(p.VaADeber),
 		AFavorCentavos: int64(p.AFavor), Filas: []filaPreviaSalida{}, FacturableCentavos: int64(p.Facturable),
 		ExigeReceptor: p.ExigeDatos, TopeCentavos: int64(p.TopeCentavo)}
+	if r := p.Receptor; r != nil {
+		out.Receptor = &receptorPreviaSalida{Nombre: p.ReceptorNombre, DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}
+	}
 	for _, f := range p.Filas {
 		out.Filas = append(out.Filas, filaPreviaSalida{MovimientoID: f.Movimiento.ID, FechaHora: db.Fecha(f.Movimiento.FechaHora),
 			Tipo: string(f.Movimiento.Tipo), VentaNumeroTicket: f.Movimiento.VentaNumeroTicket,
