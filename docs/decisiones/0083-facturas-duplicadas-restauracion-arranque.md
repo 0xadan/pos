@@ -14,15 +14,22 @@
 **Límite conocido:** la ventana es la de RN-03, y en `Alt+W` se mide desde el registro del cobro (3 minutos antes, 5 después). Una transferencia hecha mucho antes no se vincula y puede salir con dos facturas. Cambiarlo toca RN-03: necesita una propuesta. Hasta entonces, no activar la facturación automática en una cuenta que también cobra deudas.
 
 ## 2. Después de restaurar, nada se factura solo
-La base restaurada no conoce lo facturado después del backup. `pos-server restaurar-backup` (con o sin `--volver-atras`), después de instalar la base y antes de que arranque el servidor:
+La base restaurada no conoce lo facturado después del backup. `pos-server restaurar-backup` (con o sin `--volver-atras`), sobre la base ya descifrada y **antes de instalarla** (si falla a mitad de camino, no queda en su lugar una base que factura):
 - **Pausa la facturación automática** de todas las cuentas que la tenían activa, conserva su rubro y audita cada una con `FACTURACION_COBROS_CAMBIADA` (`motivo: restauracion`). Reanudar es a mano, con PIN, y vale desde ese momento (RN-23.2).
 - **Detiene los comprobantes `PendienteCAE` sin número**: el próximo intento de su `ComprobanteEmisionPedida` pasa a `9999-12-31`. Se sueltan de a uno con «Reintentar ahora» en Facturas pendientes, después de mirar en ARCA. Sin estados ni columnas nuevas.
 - Un comprobante **con número guardado no se detiene**: la emisión consulta `FECompConsultar` antes de reenviar (ADR 0039).
+- En Facturas pendientes, una detenida tiene motivo `DETENIDA` (derivado de `proximo_intento`, sin estado nuevo), con alerta y sin «Destrabar».
 - El comando dice qué quedó en pausa y cómo seguir.
 
 La vuelta atrás automática de una actualización fallida (`actualizar-guardia`, `REVERTIR`) no pausa nada: restaura el backup hecho un momento antes, y con el punto 3 una versión que no levanta no llega a emitir.
 
-**Límites conocidos:** una detenida que ya estaba en ARCA queda a la vista como pendiente, porque un `PendienteCAE` sin número no se puede descartar; no se vuelve a emitir. Un evento de facturación todavía sin comprobante en el backup (falta el punto de venta, o el backup cayó en ese segundo) no se detiene.
+**Límites conocidos:** una detenida que ya estaba en ARCA queda a la vista como pendiente, porque un `PendienteCAE` sin número no se puede descartar; no se vuelve a emitir. Un evento de facturación todavía sin comprobante en el backup (falta el punto de venta, o el backup cayó en ese segundo) no se detiene. Un cobro con QR o terminal que en el backup estaba abierto se vuelve a consultar en Mercado Pago y, si se pagó, se confirma y se factura: el comando avisa, no lo frena (es plata cobrada). `volver-atras.sh` corre el binario de la versión anterior: si es previa a este ADR, no pausa nada.
 
 ## 3. Orden del arranque
 `run` toma el puerto **antes** de abrir la base, arma todo lo que puede fallar y recién entonces recupera el outbox y arranca los workers, pollers y subidas. Un segundo `pos-server` termina sin tocar el trabajo del primero, como suponía el ADR 0039 (punto 2). Hasta `Serve`, los pedidos esperan en la cola del sistema operativo.
+
+## 4. Restaurar sin perder lo que había
+- La base, la configuración y los secretos anteriores se guardan como `.rollback` hasta que la base restaurada abrió, migró y quedó auditada. Si algo falla antes, vuelven a su lugar (también en `REVERTIR`). Un corte de luz en ese rato los deja en `.rollback`: se reponen a mano.
+- **Base actual dañada** (`SQLITE_CORRUPT` o `SQLITE_NOTADB`, no permisos ni versión): no hay PIN que verificar ni pérdidas que contar. Se avisa, se pide escribir `VOLVER` y la frase del backup, y la base rota queda aparte como `pos.db.danada-<fecha>`. La restauración se audita sin `autorizado_por`, como en una PC nueva. Quien puede correr el comando ya puede leer esos archivos: no se afloja ningún control real.
+- Un error al copiar (disco lleno) corta la instalación en vez de darla por buena, y cada archivo se sincroniza.
+- Los temporales con la base sin cifrar se borran si el backup falla y, al arrancar, los que llevan más de una hora.

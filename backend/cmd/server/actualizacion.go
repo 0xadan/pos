@@ -191,9 +191,11 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		}
 		clear(fraseBytes)
 
-		if err := instalarBackupCompleto(staging, cfg); err != nil {
+		inst, err := instalarBackupCompleto(staging, cfg)
+		if err != nil {
 			return err
 		}
+		defer inst.deshacer() // si la base restaurada no abre, vuelve lo que había
 
 		iniNueva, err := inicializar(ctx, cfg, logger)
 		if err != nil {
@@ -229,6 +231,7 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		if err := iniNueva.base.Cerrar(); err != nil {
 			return err
 		}
+		inst.confirmar()
 
 		if err := escribirEstadoFIFO(fEstado, "REVERTIDO"); err != nil {
 			return err

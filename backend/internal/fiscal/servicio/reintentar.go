@@ -40,6 +40,10 @@ type EventoEmision struct {
 // T-DIS-06): muchos clics no gastan los intentos del outbox ni golpean a ARCA.
 const EsperaMinimaReintento = 30 * time.Second
 
+// EmisionDetenida es el próximo intento de una emisión retenida al restaurar un backup (ADR 0083): no sale sola nunca.
+// «Reintentar ahora» la suelta.
+var EmisionDetenida = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
 // ultimoIntento estima cuándo terminó el último intento: proximo_intento menos la espera que puso el outbox.
 func (e EventoEmision) ultimoIntento() time.Time {
 	if !e.ConError {

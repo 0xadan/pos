@@ -71,6 +71,11 @@ describe('presentarComprobante (una frase por estado, con símbolo)', () => {
     expect(presentarComprobante(cbte({ motivo: 'VENCIDO' }), ahora).frase).toBe('Vencido: pasaron más de 5 días.')
   })
   it('más de 24 h: «!»; dice que se prueba sola solo si es reintentable', () => {
+    // ADR 0083: no dice que se reintenta sola.
+    expect(presentarComprobante(cbte({ motivo: 'DETENIDA', reintentable: true }), ahora)).toMatchObject({
+      estado: 'aviso',
+      frase: 'Quedó detenida al restaurar un backup: puede que ya haya salido. Buscala en ARCA y, si no está, tocá «Reintentar ahora».',
+    })
     expect(presentarComprobante(cbte({ motivo: 'MAS_DE_24H' }), ahora).frase).toBe('Sin CAE hace más de 24 horas.')
     expect(presentarComprobante(cbte({ motivo: 'MAS_DE_24H', reintentable: true }), ahora).frase).toContain('Se vuelve a intentar sola')
   })

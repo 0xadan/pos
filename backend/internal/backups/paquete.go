@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"pos/backend/internal/shared/cifrado"
@@ -125,10 +126,12 @@ func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, c
 	}
 	defer db.Close()
 	escapada := strings.ReplaceAll(tmpRuta+".snapshot", "'", "''")
+	// Antes del VACUUM: si falla a mitad de camino (disco lleno), la copia sin cifrar tampoco queda.
+	defer os.Remove(tmpRuta + ".snapshot")
+	defer os.Remove(tmpRuta + ".snapshot-journal")
 	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+escapada+"'"); err != nil {
 		return "", err
 	}
-	defer os.Remove(tmpRuta + ".snapshot")
 
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)
@@ -386,7 +389,9 @@ func Restaurar(ctx context.Context, ruta, destino string, frase registro.Secreto
 		}
 		_, errCopiar := io.Copy(of, tr)
 		errCerrar := of.Close()
-		if errCopiar != nil || errCerrar != nil {
+		if errDisco := errors.Join(errCopiar, errCerrar); errors.Is(errDisco, syscall.ENOSPC) {
+			return errDisco // el backup está sano: falta lugar
+		} else if errDisco != nil {
 			return ErrPaquete
 		}
 		vista[limpia] = salida
@@ -494,11 +499,10 @@ func copiarArbol(origen, destino string) error {
 			return err
 		}
 		_, errCopia := io.Copy(salidaF, entrada)
-		errCerrar := salidaF.Close()
-		if errCopia != nil || errCerrar != nil {
-			return err
+		if errCopia == nil {
+			errCopia = salidaF.Sync()
 		}
-		return nil
+		return errors.Join(errCopia, salidaF.Close())
 	})
 }
 

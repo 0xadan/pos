@@ -124,3 +124,19 @@ func confirmarPerdidas(ctx context.Context, actual *db.Base, staging string, lec
 	}
 	return nil
 }
+
+// confirmarBaseDanada: la base actual no se puede leer, así que no hay PIN que verificar ni pérdidas que contar. Se sigue
+// solo si se escribe VOLVER; la frase del backup se pide igual.
+func confirmarBaseDanada(ctx context.Context, lector LectorPIN, stdout io.Writer) error {
+	fmt.Fprintln(stdout, "ATENCIÓN: la base actual está dañada y no se puede leer. No se sabe qué se cargó después de este backup.")
+	fmt.Fprintln(stdout, "Al restaurar, la base dañada se guarda aparte. Lo cobrado y facturado después del backup no va a estar en el POS.")
+	r, err := lector.LeerPIN(ctx, "Para restaurar igual, escribí "+palabraRestaurar+" (no se ve al escribir):")
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(r)), palabraRestaurar) {
+		fmt.Fprintln(stdout, "No se restauró nada.")
+		return errRestauracionSinConfirmar
+	}
+	return nil
+}

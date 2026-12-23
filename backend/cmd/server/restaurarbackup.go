@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"pos/backend/internal/backups"
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
@@ -63,6 +65,10 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 
 	base, autorizadoPor, err := autorizarRestauracion(ctx, cfg, lector, accion)
+	danada := db.EstaDanada(err)
+	if danada {
+		err = confirmarBaseDanada(ctx, lector, stdout)
+	}
 	if err != nil {
 		return err
 	}
@@ -87,18 +93,31 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 
 	if base != nil {
-		if err := confirmarPerdidas(ctx, base, staging, lector, stdout); err != nil {
+		err := confirmarPerdidas(ctx, base, staging, lector, stdout)
+		if db.EstaDanada(err) { // el daño aparece recién al leerla (el backup ya pasó su control)
+			danada = true
+			err = confirmarBaseDanada(ctx, lector, stdout)
+		}
+		if err != nil {
 			return err
 		}
 		cerrar = false
-		if err := base.Cerrar(); err != nil {
+		if err := base.Cerrar(); err != nil && !danada {
 			return err
 		}
 	}
 
-	if err := instalarBackupCompleto(staging, cfg); err != nil {
+	freno, err := frenarFacturacion(ctx, filepath.Join(staging, "datos", archivoBase))
+	if err != nil {
 		return err
 	}
+
+	// Lo anterior se guarda hasta que la base restaurada abrió y quedó auditada; si algo falla antes, vuelve a su lugar.
+	inst, err := instalarBackupCompleto(staging, cfg)
+	if err != nil {
+		return err
+	}
+	defer inst.deshacer()
 
 	iniNueva, err := inicializar(ctx, cfg, logger)
 	if err != nil {
@@ -126,8 +145,7 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}); err != nil {
 		return err
 	}
-	freno, err := frenarFacturacion(ctx, iniNueva, autorizadoPor, dispID)
-	if err != nil {
+	if err := freno.auditar(ctx, iniNueva, autorizadoPor, dispID); err != nil {
 		return err
 	}
 	fraseCargada := hayFraseCargada(ctx, iniNueva)
@@ -135,6 +153,12 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	if err := iniNueva.base.Cerrar(); err != nil {
 		return err
 	}
+	if danada {
+		if ruta := inst.apartarBase(time.Now()); ruta != "" {
+			fmt.Fprintln(stdout, "La base dañada quedó guardada en "+ruta+".")
+		}
+	}
+	inst.confirmar()
 
 	if volverAtras {
 		fmt.Fprintln(stdout, "Vuelta atrás completada. Reiniciá el servidor.")
@@ -251,80 +275,98 @@ func autorizarRestauracion(ctx context.Context, cfg config.Config, lector Lector
 	return base, &autID, nil
 }
 
-func instalarBackupCompleto(staging string, cfg config.Config) error {
+// instalacion es un backup ya puesto en su lugar con lo anterior todavía guardado en «.rollback»: se cierra con confirmar
+// (borra lo anterior) o con deshacer (lo repone).
+type instalacion struct {
+	puestos  []string
+	viejos   []respaldo
+	rutaDB   string
+	resuelta bool
+}
+
+type respaldo struct{ destino, rollback string }
+
+// deshacer saca lo nuevo y repone lo anterior. Después de confirmar no hace nada. La base nueva tiene que estar cerrada.
+func (i *instalacion) deshacer() {
+	if i.resuelta {
+		return
+	}
+	i.resuelta = true
+	for _, p := range slices.Backward(i.puestos) {
+		_ = os.RemoveAll(p)
+	}
+	// Los -wal y -shm que dejó la base nueva no son de la anterior.
+	_ = os.Remove(i.rutaDB + "-wal")
+	_ = os.Remove(i.rutaDB + "-shm")
+	for _, v := range slices.Backward(i.viejos) {
+		_ = os.Rename(v.rollback, v.destino)
+	}
+}
+
+// confirmar borra lo anterior.
+func (i *instalacion) confirmar() {
+	i.resuelta = true
+	for _, v := range i.viejos {
+		_ = os.RemoveAll(v.rollback)
+	}
+}
+
+// apartarBase guarda la base anterior (con su -wal, si tiene) en vez de borrarla y devuelve dónde quedó.
+func (i *instalacion) apartarBase(ahora time.Time) string {
+	apartada := i.rutaDB + ".danada-" + ahora.Format("20060102-150405")
+	quedo := ""
+	for _, v := range i.viejos {
+		sufijo, esBase := strings.CutPrefix(v.destino, i.rutaDB)
+		if !esBase {
+			continue
+		}
+		if err := os.Rename(v.rollback, apartada+sufijo); err == nil && sufijo == "" {
+			quedo = apartada
+		}
+	}
+	return quedo
+}
+
+func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, error) {
 	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
-	if _, err := os.Stat(filepath.Join(staging, "config")); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Join(staging, "config"), 0o700); err != nil {
-			return err
+	if err := os.MkdirAll(filepath.Join(staging, "config"), 0o700); err != nil {
+		return nil, err
+	}
+	nuevos := []struct{ origen, destino string }{
+		{filepath.Join(staging, "datos", archivoBase), rutaDB},
+		{filepath.Join(staging, "config"), cfg.DirConfig},
+		{filepath.Join(staging, "secretos"), cfg.DirSecretos},
+	}
+	inst := &instalacion{rutaDB: rutaDB}
+	listo := false
+	defer func() {
+		if !listo {
+			inst.deshacer()
 		}
-	}
-	nuevos := []struct{ origen, destino, rollback string }{
-		{filepath.Join(staging, "datos", archivoBase), rutaDB, rutaDB + ".rollback"},
-		{filepath.Join(staging, "config"), cfg.DirConfig, cfg.DirConfig + ".rollback"},
-		{filepath.Join(staging, "secretos"), cfg.DirSecretos, cfg.DirSecretos + ".rollback"},
-	}
-	auxiliares := []struct{ destino, rollback string }{
-		{rutaDB + "-wal", rutaDB + "-wal.rollback"},
-		{rutaDB + "-shm", rutaDB + "-shm.rollback"},
-	}
-
-	type respaldo struct {
-		destino, rollback string
-		esArchivo         bool
-	}
-	var viejos []respaldo
-	restaurarViejos := func() {
-		for i := len(viejos) - 1; i >= 0; i-- {
-			_ = os.Rename(viejos[i].rollback, viejos[i].destino)
+	}()
+	for _, destino := range []string{rutaDB, cfg.DirConfig, cfg.DirSecretos, rutaDB + "-wal", rutaDB + "-shm"} {
+		rollback := destino + ".rollback"
+		if err := os.RemoveAll(rollback); err != nil {
+			return nil, err
 		}
-	}
-	moverARollback := func(destino, rollback string, esArchivo bool) error {
-		_ = os.RemoveAll(rollback)
-		if _, err := os.Lstat(destino); err == nil {
-			if err := os.Rename(destino, rollback); err != nil {
-				restaurarViejos()
-				return err
-			}
-			viejos = append(viejos, respaldo{destino, rollback, esArchivo})
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			restaurarViejos()
-			return err
+		if _, err := os.Lstat(destino); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
 		}
-		return nil
-	}
-
-	for i, n := range nuevos {
-		if err := moverARollback(n.destino, n.rollback, i == 0); err != nil {
-			return err
+		if err := os.Rename(destino, rollback); err != nil {
+			return nil, err
 		}
-	}
-	for _, a := range auxiliares {
-		if err := moverARollback(a.destino, a.rollback, true); err != nil {
-			return err
-		}
-	}
-
-	var puestos []string
-	deshacerPuestos := func() {
-		for i := len(puestos) - 1; i >= 0; i-- {
-			_ = os.RemoveAll(puestos[i])
-		}
-		restaurarViejos()
+		inst.viejos = append(inst.viejos, respaldo{destino, rollback})
 	}
 	for _, n := range nuevos {
-		if _, err := os.Stat(n.origen); err != nil {
-			deshacerPuestos()
-			return err
-		}
 		if err := os.MkdirAll(filepath.Dir(n.destino), 0o700); err != nil {
-			deshacerPuestos()
-			return err
+			return nil, err
 		}
 		if err := os.Rename(n.origen, n.destino); err != nil {
-			deshacerPuestos()
-			return err
+			return nil, err
 		}
-		puestos = append(puestos, n.destino)
+		inst.puestos = append(inst.puestos, n.destino)
 	}
 	vistos := map[string]bool{}
 	for _, dir := range []string{cfg.DirDatos, filepath.Dir(cfg.DirConfig), filepath.Dir(cfg.DirSecretos)} {
@@ -333,18 +375,11 @@ func instalarBackupCompleto(staging string, cfg config.Config) error {
 		}
 		vistos[dir] = true
 		if err := sincronizarDir(dir); err != nil {
-			deshacerPuestos()
-			return err
+			return nil, err
 		}
 	}
-	for _, v := range viejos {
-		if v.esArchivo {
-			_ = os.Remove(v.rollback)
-		} else {
-			_ = os.RemoveAll(v.rollback)
-		}
-	}
-	return nil
+	listo = true
+	return inst, nil
 }
 
 func sincronizarDir(ruta string) error {

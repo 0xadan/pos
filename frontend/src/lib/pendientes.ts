@@ -28,6 +28,7 @@ const MOTIVOS: Record<MotivoComprobante, string> = {
   MAS_DE_24H: 'Sin CAE hace más de 24 horas',
   RECHAZADO: 'Rechazado por ARCA',
   SERIE_TRABADA: 'Serie trabada',
+  DETENIDA: 'Detenida al restaurar un backup',
   VENCIDO: 'Vencido: pasaron más de 5 días',
   EN_TRAMITE: 'En trámite',
 }
@@ -204,6 +205,8 @@ export function presentarComprobante(c: ComprobantePendiente, ahora: Date): Pres
     }
     case 'SERIE_TRABADA':
       return presentacion('error', titulo, 'Quedó trabada y no se vuelve a intentar sola. Tocá «Destrabar» para que se mande de nuevo.')
+    case 'DETENIDA': // ADR 0083: se restauró un backup y pudo haber salido después
+      return presentacion('aviso', titulo, 'Quedó detenida al restaurar un backup: puede que ya haya salido. Buscala en ARCA y, si no está, tocá «Reintentar ahora».')
     case 'VENCIDO':
       return presentacion('error', titulo, 'Vencido: pasaron más de 5 días.')
     case 'MAS_DE_24H':

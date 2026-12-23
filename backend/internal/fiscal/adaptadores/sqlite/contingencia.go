@@ -96,6 +96,26 @@ func (*Repositorio) LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) 
 	return f, true, nil
 }
 
+// EmisionesDetenidas: comprobantes cuya emisión quedó retenida al restaurar un backup (ADR 0083).
+func (*Repositorio) EmisionesDetenidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error) {
+	filas, err := q.QueryContext(ctx, `SELECT json_extract(payload_json, '$.comprobante_id') FROM outbox
+		WHERE evento = ? AND estado = 'PENDIENTE' AND proximo_intento = ?`,
+		servicio.EventoComprobanteEmisionPedida, db.Fecha(servicio.EmisionDetenida))
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer las emisiones detenidas: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]bool{}
+	for filas.Next() {
+		var id sql.NullInt64
+		if err := filas.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id.Int64] = true
+	}
+	return out, filas.Err()
+}
+
 // EmisionesAbiertas: comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO (un ERROR no se reintenta, así
 // que no cuenta) y último código de cierre de los eventos cerrados con motivo (usa el índice outbox_cierres).
 func (*Repositorio) EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (map[int64]bool, map[int64]string, error) {

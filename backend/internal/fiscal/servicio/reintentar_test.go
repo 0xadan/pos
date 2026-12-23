@@ -6,6 +6,7 @@
 package servicio_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -231,8 +232,15 @@ func TestReintentarAhora_NoPermitido(t *testing.T) {
 func TestReintentarAhora_SueltaLaDetenidaTrasRestaurar(t *testing.T) {
 	c := nuevoCt(t)
 	id := c.nuevo(0, dniBueno)
-	c.eventoEmisionCon(id, "PENDIENTE", time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC), 0, "")
+	c.eventoEmisionCon(id, "PENDIENTE", servicio.EmisionDetenida, 0, "")
 	c.nadaPendiente()
+	c.Reloj.Avanzar(48 * time.Hour) // un backup viejo: ni «se reintenta sola» ni «Destrabar», que no haría nada
+	if p := buscar(c.pendientes(), id); p == nil || p.Motivo != "DETENIDA" || !p.Alerta || !p.Reintentable || len(p.Acciones) != 0 {
+		t.Fatalf("detenida en el listado = %+v", p)
+	}
+	if _, err := c.destrabar(id, false); !errors.Is(err, dominio.ErrNoTrabado) {
+		t.Fatalf("destrabar una detenida = %v; quiero ErrNoTrabado", err)
+	}
 	if res, err := c.svc.ReintentarAhora(c.Ctx, id); err != nil || res != servicio.ReintentoAdelantado {
 		t.Fatalf("ReintentarAhora = (%v, %v); quiero (%s, nil)", res, err, servicio.ReintentoAdelantado)
 	}

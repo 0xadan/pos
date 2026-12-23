@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/shared/db"
 )
 
@@ -26,6 +27,8 @@ func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
 			VALUES (61, ` + itoa(ventaID) + `, '20123456786', 1, 11, 99, '0', 5, 1000, 'PendienteCAE', 0, '` + f + `', '` + f + `')`,
 		`INSERT INTO outbox (id, evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES
 			(9001, 'ComprobanteEmisionPedida', '{"comprobante_id":61}', 'EN_PROCESO', 1, '` + f + `', '` + f + `')`,
+		`INSERT INTO intento_cobro (venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, vence_en, imprimir, created_at)
+			VALUES (` + itoa(ventaID) + `, 1, 'QR', 52, 1000, 'clave-1', 'venta-1-1', 'EsperandoPago', '` + f + `', 0, '` + f + `')`,
 	} {
 		if _, err := b.Escritor().ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -61,10 +64,10 @@ func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
 	if err := b.Lector().QueryRowContext(t.Context(), `SELECT estado, proximo_intento FROM outbox WHERE id = 9001`).Scan(&estado, &proximo); err != nil {
 		t.Fatal(err)
 	}
-	if estado != "PENDIENTE" || proximo != db.Fecha(emisionDetenida) {
+	if estado != "PENDIENTE" || proximo != db.Fecha(fiscalservicio.EmisionDetenida) {
 		t.Errorf("emisión sin número = %s %s; quiero PENDIENTE y detenida", estado, proximo)
 	}
-	for _, s := range []string{"Automática", "en pausa", "1 factura", "Reintentar ahora"} {
+	for _, s := range []string{"Automática", "en pausa", "1 factura", "Reintentar ahora", "sin terminar"} {
 		if !strings.Contains(sal.String(), s) {
 			t.Errorf("la salida no dice %q:\n%s", s, sal.String())
 		}

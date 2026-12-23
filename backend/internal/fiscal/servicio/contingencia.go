@@ -60,6 +60,7 @@ type RepoContingencia interface {
 	LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, bool, error)
 	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
 	// código de cierre de los eventos de emisión cerrados con motivo.
+	EmisionesDetenidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
 	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
 	// EmisionAbierta dice si el comprobante ya tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO.
 	EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
@@ -114,7 +115,7 @@ type PendienteComprobante struct {
 	Estado        string
 	Intentos      int
 	Creado        time.Time
-	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, MAS_DE_24H o EN_TRAMITE
+	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, DETENIDA, MAS_DE_24H o EN_TRAMITE
 	Codigo        *string
 	Receptor      ReceptorEnmascarado
 	Rechazo       []dominio.MotivoARCA
@@ -174,12 +175,16 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 		if err != nil {
 			return err
 		}
+		detenidas, err := s.repo.EmisionesDetenidas(ctx, q)
+		if err != nil {
+			return err
+		}
 		for _, f := range filas {
 			cierre := cierres[f.ID]
 			if abiertas[f.ID] { // hay un intento más nuevo en marcha: el código del cierre viejo ya no vale
 				cierre = ""
 			}
-			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], cierre, ahora))
+			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], detenidas[f.ID], cierre, ahora))
 		}
 		evs, err := s.repo.EventosFacturacion(ctx, q)
 		if err != nil {
@@ -223,7 +228,7 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 	return out, nil
 }
 
-func armarPendiente(f FilaPendiente, abierta bool, cierre string, ahora time.Time) PendienteComprobante {
+func armarPendiente(f FilaPendiente, abierta, detenida bool, cierre string, ahora time.Time) PendienteComprobante {
 	c := f.Comprobante
 	p := PendienteComprobante{ID: f.ID, VentaID: opcionalID(c.VentaID), PagoID: opcionalID(c.PagoID), CUIT: c.CUIT, PuntoVenta: c.PuntoVenta,
 		TipoCbte: c.TipoCbte, MontoCentavos: int64(c.MontoCentavos), Estado: string(c.Estado), Intentos: c.Intentos, Creado: f.Creado,
@@ -250,6 +255,10 @@ func armarPendiente(f FilaPendiente, abierta bool, cierre string, ahora time.Tim
 		if r := dominio.MotivosRechazo(f.ResponseXML); r != nil {
 			p.Rechazo = r
 		}
+		return p
+	}
+	if detenida && c.Numero == 0 { // ADR 0083: espera que el Dueño mire en ARCA; no hay nada que destrabar
+		p.Motivo, p.Alerta, p.Reintentable = "DETENIDA", true, true
 		return p
 	}
 	trabado := !abierta
@@ -629,7 +638,14 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 			return err
 		}
 		abiertas, _, err := s.repo.EmisionesAbiertas(ctx, q)
+		if err != nil {
+			return err
+		}
 		trabado = !abiertas[id]
+		detenidas, err := s.repo.EmisionesDetenidas(ctx, q)
+		if err == nil && detenidas[id] && f.Comprobante.Numero == 0 {
+			return dominio.ErrNoTrabado // la suelta «Reintentar ahora» (ADR 0083)
+		}
 		return err
 	}); err != nil {
 		return "", err
