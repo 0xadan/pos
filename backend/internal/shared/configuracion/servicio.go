@@ -212,8 +212,9 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 	if err != nil {
 		return Resultado{}, err
 	}
+	operadorID := operador.ID(ctx, dueno.ID) // quien opera; el Dueño del PIN va en autorizado_por
 	aut, err := s.usu.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: operador.ID(ctx, dueno.ID), DispositivoID: disp.ID, PIN: p.PIN,
+		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: operadorID, DispositivoID: disp.ID, PIN: p.PIN,
 	})
 	if err != nil {
 		return Resultado{}, err
@@ -229,7 +230,7 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		for _, c := range cambios {
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-				UsuarioID:     dueno.ID,
+				UsuarioID:     operadorID,
 				AutorizadoPor: &aut.AutorizadoPor,
 				DispositivoID: disp.ID,
 				Accion:        auditoria.AccionConfiguracionCambiada,

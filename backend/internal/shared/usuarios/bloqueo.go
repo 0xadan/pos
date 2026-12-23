@@ -89,6 +89,8 @@ func leerEstado(ctx context.Context, q db.Ejecutor, id int64) (estadoIntentos, e
 
 // verificarPIN es la verificación genérica: bloqueo, Argon2 fuera de la
 // transacción y cuenta de intentos dentro de ella (una sola conexión de escritura).
+// También con el PIN correcto se relee el bloqueo después de Argon2: los fallos
+// que corren en paralelo pueden haber bloqueado mientras se verificaba.
 func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 	st, err := leerEstado(ctx, s.base.Lector(), p.sujetoID)
 	if err != nil {
@@ -104,8 +106,15 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 	if err != nil {
 		return err
 	}
-	if ok && st.intentos == 0 && st.hasta == nil {
-		return nil
+	if ok {
+		// Una sola lectura decide: si no hay nada que limpiar, no se escribe (así
+		// el correcto no toma la conexión de escritura); si hay, se relee abajo.
+		if st, err = leerEstado(ctx, s.base.Lector(), p.sujetoID); err != nil {
+			return err
+		}
+		if st.intentos == 0 && st.hasta == nil {
+			return nil
+		}
 	}
 	var resultado error
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
