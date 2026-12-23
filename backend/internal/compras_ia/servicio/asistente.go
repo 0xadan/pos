@@ -642,6 +642,7 @@ func (s *Asistente) bucle(ctx context.Context, clave registro.Secreto, pedido do
 		resp, err := s.d.Conversador.Turno(run, clave, dominio.PedidoTurno{
 			Instruccion: instruccion, Historial: hist, Herramientas: declaraciones,
 		})
+		anotarClave(run, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 		if err != nil {
 			if run.Err() != nil {
 				return corte(), "", pasos, nil

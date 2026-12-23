@@ -155,6 +155,7 @@ func (s *Servicio) pedirSugerencias(ctx context.Context, clave registro.Secreto,
 	llmCtx, cancelar := context.WithTimeout(ctx, time.Duration(s.d.Config.TimeoutSegundos)*time.Second)
 	defer cancelar()
 	crudas, err := s.d.LLM.SugerirCategorias(llmCtx, clave, p)
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		return nil, fmt.Errorf("sugerir: %w", err)
 	}

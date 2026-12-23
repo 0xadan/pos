@@ -179,6 +179,8 @@ func (a *api) auditoriasConfig() int {
 type estadoAPI struct {
 	Habilitada bool   `json:"habilitada"`
 	Clave      string `json:"clave"`
+	// ClaveCargadaEn (T-NUE-64): solo la fecha de carga.
+	ClaveCargadaEn *string `json:"clave_cargada_en"`
 	Modelo     string `json:"modelo"`
 	Lote       int    `json:"lote"`
 	Uso        struct {
@@ -199,8 +201,8 @@ func (a *api) estado() estadoAPI {
 	if err := json.Unmarshal(b, &crudo); err != nil {
 		a.t.Fatalf("estado %s: %v", b, err)
 	}
-	if len(crudo) != 5 {
-		a.t.Errorf("estado = %s; quiero exactamente habilitada, clave, modelo, lote y uso", b)
+	if len(crudo) != 6 {
+		a.t.Errorf("estado = %s; quiero exactamente habilitada, clave, clave_cargada_en, modelo, lote y uso", b)
 	}
 	var e estadoAPI
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -224,7 +226,12 @@ func TestAPI_Estado(t *testing.T) {
 		t.Fatalf("PUT /api/ia/clave = %d %s", s, b)
 	}
 	quiero.Clave = "configurada"
-	if got := a.estado(); got != quiero {
+	got = a.estado()
+	if got.ClaveCargadaEn == nil || *got.ClaveCargadaEn == "" {
+		t.Error("con la clave cargada falta clave_cargada_en")
+	}
+	got.ClaveCargadaEn = nil
+	if got != quiero {
 		t.Errorf("estado = %+v; quiero %+v", got, quiero)
 	}
 

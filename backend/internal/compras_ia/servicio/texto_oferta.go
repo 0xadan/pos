@@ -92,6 +92,7 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 		Instruccion: instruccionTexto,
 		Historial:   []dominio.Entrada{{Tipo: dominio.EntradaDueno, Texto: string(datos)}},
 	})
+	anotarClave(run, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	texto := strings.TrimSpace(resp.Texto)
 	switch {
 	case err != nil && run.Err() != nil && errors.Is(context.Cause(run), errCausaPlazo):

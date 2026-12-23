@@ -382,6 +382,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerBoleta)
 	defer cancelar()
 	crudas, err := s.d.LLM.LeerBoleta(llmCtx, clave, dominio.ImagenEntrada{MimeType: mime, Datos: foto})
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible

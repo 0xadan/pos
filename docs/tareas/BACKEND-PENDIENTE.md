@@ -439,7 +439,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 **Backend hecho (T-NUE-63); falta conectar la pantalla.** Cada borrador `COMPRA_A_REVISAR` (respuesta del mensaje y conversación guardada) suma `"total_centavos": 4850000|null`: la suma de las líneas leídas (la propuesta de compra; en las que no cruzaron con un producto, precio por cantidad de la boleta). Es `null` si ninguna línea trae los dos datos. No va al modelo.
 
 ### Asistente e IA: fecha de la clave y clave rechazada (H-Asistente-e-IA, T-CERO-09)
-**Falta el backend.** `GET /api/ia/estado` suma `"clave_cargada_en"` (UTC, con clave cargada) y el estado `"rechazada"` cuando Google rechazó la última llamada con la clave guardada (se limpia al cargar otra). Hoy dice «Se cargó el —.» y la rechazada no aparece. «Termina en …» no se muestra ni se pide: la clave nunca se muestra, ni en parte (RNF-04).
+**Backend hecho (T-NUE-64, migración 0080); falta conectar la pantalla.** `GET /api/ia/estado` suma `"clave_cargada_en": "2026-12-23T11:02:00.000Z"|null` (UTC; `null` sin clave o dañada) y `clave` puede ser `"rechazada"`: está guardada pero Google la rechazó en la última llamada (asistente, boletas, listas, fotos o categorías). Vuelve a `"configurada"` cuando Google contesta o se carga otra clave; una caída de internet no la cambia. «Termina en …x7Qk» no se hace: la clave no sale de la PC, ni en parte (RNF-04).
 
 ### Emparejar: nombre del local e intentos que quedan (H-Emparejar, T-CERO-09)
 **Falta el backend.** `GET /api/sesion` (sin sesión) suma `"nombre_local"`. El 403 `pin_incorrecto` de emparejar suma `"intentos_restantes": 4` en el detalle. Hoy dice «Mi local» y «Te quedan — intentos».

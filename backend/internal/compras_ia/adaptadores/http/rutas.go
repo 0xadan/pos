@@ -10,6 +10,7 @@ import (
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
@@ -52,9 +53,11 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 type estadoJSON struct {
 	Habilitada bool   `json:"habilitada"`
 	Clave      string `json:"clave"`
-	Modelo     string `json:"modelo"`
-	Lote       int    `json:"lote"`
-	Uso        struct {
+	// ClaveCargadaEn: cuándo se guardó la clave; nunca la clave ni una parte.
+	ClaveCargadaEn *string `json:"clave_cargada_en"`
+	Modelo         string  `json:"modelo"`
+	Lote           int     `json:"lote"`
+	Uso            struct {
 		Boletas usoJSON `json:"boletas"`
 		Listas  usoJSON `json:"listas"`
 		Fondos  usoJSON `json:"fondos"`
@@ -73,6 +76,10 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := estadoJSON{Habilitada: est.Habilitada, Clave: est.Clave, Modelo: est.Modelo, Lote: est.Lote}
+	if est.CargadaEn != nil {
+		f := db.Fecha(*est.CargadaEn)
+		out.ClaveCargadaEn = &f
+	}
 	out.Uso.Boletas, out.Uso.Listas, out.Uso.Fondos = usoJSON(est.Uso.Boletas), usoJSON(est.Uso.Listas), usoJSON(est.Uso.Fondos)
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

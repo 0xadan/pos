@@ -267,6 +267,7 @@ func (s *Servicio) LeerLista(ctx context.Context, proveedorID int64, archivo []b
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoLeerLista)
 	defer cancelar()
 	crudas, err := s.d.LLM.LeerLista(llmCtx, clave, dominio.DocumentoEntrada{MimeType: mime, Datos: archivo})
+	anotarClave(llmCtx, s.d.Base, s.d.Almacen, s.d.Reloj.Ahora(), s.d.Logger, err)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible
