@@ -77,6 +77,7 @@ type detalleTicketCancelado struct {
 	NumeroTicket       int64           `json:"numero_ticket"`
 	Motivo             string          `json:"motivo"`
 	TotalFinalCentavos dinero.Centavos `json:"total_final_centavos"`
+	EnEspera           bool            `json:"en_espera,omitempty"` // descartado sin retomarlo
 }
 
 func copiarInt64Ptr(p *int64) *int64 {

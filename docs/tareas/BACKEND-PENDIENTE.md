@@ -256,3 +256,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Elegir transferencia: el texto
 - **Solo pantalla.** `ElegirTransferencia.svelte` dice «Hay más de una de $X y no sabemos cuál es». Ahora puede ser una sola y de días antes: «Puede ser una transferencia anterior. Elegila solo si es la de este cobro», con la fecha bien visible.
+
+# Funciones nuevas del lienzo «desde cero» (2026-12-23)
+
+## N1 · Descartar un ticket en espera (T-NUE-01)
+- **Backend hecho; falta conectar la pantalla** (propuesta 0079).
+- **Contrato:** `POST /api/ventas/{id}/descartar` `{ "motivo": "no_lo_lleva" | "error_carga" | "otro" }` → 204.
+- **Errores:** 400 `datos_invalidos` (motivo); 404 `no_existe` (incluye el ticket de otro dispositivo); 409 `sin_turno`, `transicion_invalida` (no está en espera), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
+- **Permisos:** Cajero y Dueño, sin PIN. Audita `TICKET_CANCELADO` con `motivo` (el texto) y `en_espera: true`.
