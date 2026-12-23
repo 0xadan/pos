@@ -76,33 +76,37 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Fiado: «Límite de deuda por cliente»
 - **Artboard:** ConfFiado (Configuración › Fiado, tanda 00f4).
-- **Qué hace:** el Dueño fija cuánta deuda puede juntar un cliente, y ese tope se propone a cada cliente nuevo (cada ficha lo puede cambiar). Vacío = sin límite.
-- **Endpoint propuesto:** `GET /api/configuracion/fiado/limite` → `{ "limite_centavos": 15000000 }` (o `null`); `PUT /api/configuracion/fiado/limite` con `{ "limite_centavos": 15000000, "pin": "…" }` (o `null` para quitarlo) → `204`. Pide el PIN del Dueño y se audita (RN-21).
-- **Mientras tanto:** la fila se ve; al guardar, el límite avisa en ámbar «Todavía no está disponible.» (el resto de «Fiado» se guarda como siempre).
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
+- `GET /api/configuracion/fiado/limite` → `200 {"limite_centavos": n|null}` (también el Cajero).
+- `PUT /api/configuracion/fiado/limite` `{"limite_centavos": n|null, "pin"?}` → `204`; `null` lo quita. Errores: `409 pin_requerido`, `403 pin_incorrecto`, `429 pin_bloqueado`, `400 datos_invalidos` (0, negativo, decimales, más de 10000000000 o campo ausente). Solo con el PIN del Dueño.
+- `POST /api/clientes` sin `limite_centavos` (o `null`) toma el valor por defecto; si se manda (incluido 0), se respeta, y a un Cajero le pide PIN si difiere del por defecto.
+- **Ojo al conectar:** `components/clientes/ModalCliente.svelte` hoy manda siempre `limite_centavos` (0 si está vacío): tiene que omitirlo o proponer el valor por defecto.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`limiteFiado`, `fijarLimiteFiado`), `frontend/src/components/configuracion/Fiado.svelte`.
-- **Reglas del maestro:** RF-86 y el límite de fiado por cliente ya existen; este es el valor por defecto. Confirmar con el Dueño si reemplaza o se suma a lo que hay.
 
 ## Usuarios: permisos del cajero
 - **Artboard:** ConfUsuarios (botón «Permisos» de cada cajero y renglón «Puede: descuentos y abrir el cajón · Devoluciones con PIN del Dueño»).
-- **Qué hace:** el Dueño elige qué puede hacer cada cajero sin pedir su PIN: descuentos, abrir el cajón y devoluciones.
-- **Endpoint propuesto:** `GET /api/usuarios/{id}/permisos` → `{ "descuentos": true, "abrir_cajon": true, "devoluciones": false }`; `PUT /api/usuarios/{id}/permisos` con ese cuerpo más `{ "pin": "…" }` → `204` (PIN del Dueño, auditado).
-- **Mientras tanto:** «Permisos» avisa en ámbar «Todavía no está disponible.» y el renglón de permisos no se dibuja.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087, propuesta 0074).
+- `GET /api/usuarios/{id}/permisos` → `200 {"descuentos": bool, "abrir_cajon": bool, "devoluciones": bool}`. Errores: `404 no_existe`, `409 es_dueno`.
+- `PUT /api/usuarios/{id}/permisos` con los tres campos (obligatorios) y `"pin"?` → `204`; PIN del Dueño, auditado. Errores: `400`, `403 pin_incorrecto`, `404`, `409 pin_requerido` / `es_dueno`, `429`.
+- Con el permiso, `POST /api/caja/ticket/ajustes` (DESCUENTO), `POST /api/caja/cajon/abrir`, `POST /api/ventas/{id}/devoluciones` y `POST /api/caja/senas-envases/devolucion` funcionan sin `pin`. La devolución que deja la venta anulada responde `409 pin_requerido` igual: la pantalla tiene que pedir el PIN cuando reciba ese código, tenga o no el permiso.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`permisosCajero`, `fijarPermisosCajero`), `frontend/src/components/configuracion/Usuarios.svelte`.
-- **Reglas del maestro:** toca RN-21 (qué acciones piden el PIN del Dueño): es una regla nueva, necesita aprobación del Dueño antes de programarse.
 
 ## Usuarios: desbloquear a un cajero
-- **Artboard:** ConfUsuarios (cajero con «! Bloqueado hasta 18:42», «Se equivocó 3 veces de PIN» y botón «Desbloquear»).
-- **Qué hace:** levanta el bloqueo de un cajero que se equivocó de PIN, sin esperar a que termine el tiempo.
-- **Endpoint propuesto:** `POST /api/usuarios/{id}/desbloquear` con `{ "pin": "…" }` (PIN del Dueño) → `204`; queda en la auditoría.
+- **Artboard:** ConfUsuarios (cajero con «! Bloqueado hasta 18:42» y botón «Desbloquear»).
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
+- `POST /api/usuarios/{id}/desbloquear` `{"pin"?}` → `204`; PIN del Dueño, auditado. Errores: `403 pin_incorrecto`, `404 no_existe`, `409 pin_requerido` / `es_dueno`, `429 pin_bloqueado` (con un cajero operando, los PIN malos cuentan contra él; si el bloqueado es quien opera, primero entra el Dueño).
+- El bloqueo ya viene en `GET /api/usuarios` (`bloqueado_hasta`). No se informa la cantidad de intentos: bloqueado son siempre 5.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`desbloquearCajero`), `frontend/src/components/configuracion/Usuarios.svelte`.
-- **Reglas del maestro:** RN-21 (el bloqueo por PIN ya existe); solo agrega la acción manual.
 
 ## Copias de seguridad: «Hacer copia ahora» y «Recuperar una copia»
 - **Artboard:** ConfBackupConectada / ConfBackupDesconectada (botones de la cabecera).
-- **Qué hace:** «Hacer copia ahora» arma y sube una copia en el momento (hoy solo se hace al cerrar el turno). «Recuperar una copia» deja elegir una de la lista, pide la contraseña de las copias y restaura.
-- **Endpoint propuesto:** `POST /api/backups` con `{ "pin": "…" }` → `202` con el id de la copia (entra en la misma cola que las del cierre); `POST /api/backups/{id}/restaurar` con `{ "pin": "…" }` → `202` (hoy se restaura por terminal, RF-74).
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087, propuesta 0074).
+- `POST /api/backups` `{"pin"?}` → `202 {"id", "sube_a_drive"}`. Errores: `403`, `409 pin_requerido` / `falta_frase` / `copia_en_curso`, `429`, `500 copia_fallida`.
+- `GET /api/backups`: cada copia trae `origen` (`CIERRE_Z` | `MANUAL`) y `turno_id` es `null` en las hechas a mano; `backupDrive.ts` hoy muestra «Turno N» y tiene que contemplarlo.
+- `POST /api/backups/{id}/restaurar/preparar` `{"pin", "frase"}` → `200 {"restauracion_id", "copia_de", "perdidas": {"ventas", "facturas", "movimientos_cuenta"}, "avisos": [..], "vence_en"}`. Solo el Dueño, con PIN siempre. Errores: `400`, `403 pin_incorrecto` / `frase_incorrecta`, `404 no_existe`, `409 pin_requerido` / `no_ahora` / `copia_danada` / `copia_incompatible` / `restauracion_en_curso`, `429`.
+- `POST /api/backups/restaurar/confirmar` `{"pin", "restauracion_id", "confirmacion": "VOLVER"}` → `202 {"estado": "reiniciando"}`; el servidor se reinicia. Errores: `400 falta_confirmar`, `403`, `409 no_ahora` / `preparacion_vencida`, `429`.
+- `GET /api/backups/restauracion` → `200 {"resultado": null | {"estado": "restaurada"|"fallida", "motivo"?, "en", "avisos": [..]}}`. La pantalla espera a que el servidor vuelva, muestra esto y, si hace falta, se empareja de nuevo.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`hacerCopiaAhora`, `recuperarCopia`), `frontend/src/components/configuracion/BackupDrive.svelte`.
-- **Reglas del maestro:** RN-07 y RF-74 (restaurar); restaurar desde la pantalla es una decisión del Dueño (reemplaza los datos vigentes).
 
 ## Difundir ofertas › WhatsApp: una pieza con varias ofertas
 - **Artboard:** ProdPublicar (pestaña «WhatsApp», con más de una oferta tildada en «Qué ofertas»).
@@ -190,10 +194,8 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Permisos del cajero a la vista (etiquetas ✓ / candado)
 - **Artboard:** ConfUsuarios (una etiqueta por permiso bajo cada cajero).
-- **Qué hace:** muestra, bajo cada cajero, qué puede hacer sin permiso (✓ Descuentos, ✓ Abrir el cajón) y qué pide el PIN del Dueño (candado, p. ej. Devoluciones).
-- **Endpoint propuesto:** el mismo de «Usuarios: permisos del cajero» (`GET /api/usuarios/{id}/permisos`). Sin él, no se dibuja ninguna etiqueta.
+- **Estado:** Backend hecho; falta conectar la pantalla: `GET /api/usuarios/{id}/permisos` (ver «Usuarios: permisos del cajero»).
 - **Frontend que la usa:** `configuracionPanelesApi.ts` (`permisosCajero`), `components/configuracion/Usuarios.svelte`.
-- **Reglas del maestro:** RN-21; ver la sección «Usuarios: permisos del cajero».
 
 ## Asistente: «Armar oferta con estos»
 - **Artboard:** ConfAsistRespuesta (botones bajo la respuesta, junto a «Ver en Informes» e «Imprimir sus etiquetas»).
@@ -204,18 +206,17 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Primer uso: saber que es la primera vez y guardar que se terminó
 - **Artboard:** PrimerUso (5 pasos), PrimerUsoCobros, PrimerUsoProductos.
-- **Qué hace:** la primera vez que se abre el sistema aparece la guía de 5 pasos; al terminar o saltarla no vuelve a aparecer.
-- **Endpoint propuesto:** `GET /api/primer-uso` → `{ "terminado": false }` (verdadero si ya hay datos del local, una venta o se terminó la guía); `POST /api/primer-uso/terminado` con `{ "pin": "…" }` opcional → `204`. Debe quedar en la base (no en la PC) para que no vuelva al cambiar de pantalla emparejada.
-- **Mientras tanto:** aparece sola solo si en esta PC no se terminó y el nombre del local está vacío; «terminado» se recuerda en `localStorage` (`pos.primerUso`). La ruta `#/primer-uso/<paso>` abre la guía a mano.
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
+- `GET /api/primer-uso` → `200 {"terminado": bool}` (verdadero si se terminó la guía, hay una venta o hay datos del local).
+- `POST /api/primer-uso/terminado` sin cuerpo y sin PIN → `204`; repetirlo no cambia nada.
 - **Frontend que la usa:** `frontend/src/lib/primerUso.ts` (`estado`, `terminar`, `debeMostrarsePrimerUso`), `App.svelte`, `components/primeruso/PrimerUso.svelte`.
-- **Reglas del maestro:** ADR 0006 (primer arranque y PIN del Dueño); no cambia reglas.
 
 ## Primer uso: detectar la impresora, crear el PIN del Dueño y subir una lista
 - **Artboard:** PrimerUso pasos 2, 4 y 5.
 - **Qué hace:** (a) «Encontramos una impresora de tickets conectada.» necesita saber si hay impresora; (b) «Crear PIN» del Dueño desde la pantalla (hoy se crea por terminal con `pos-server dueno-pin`; la pantalla manda a «Cambiar PIN»); (c) «Subir una lista o planilla» da de alta productos desde un archivo (CSV/Excel).
-- **Endpoint propuesto:** (a) `GET /api/impresora/estado` → `{ "encontrada": true }`; (b) `POST /api/dueno/pin` con `{ "pin": "…" }` solo mientras no haya Dueño con PIN; (c) `POST /api/productos/importar` (multipart `archivo`) → `{ "productos": 24, "con_error": 1 }`.
+- **Endpoint propuesto:** (a) `GET /api/impresora/estado` → `{ "encontrada": true }`; (b) **Backend hecho; falta conectar la pantalla** (ADR 0087): `POST /api/dueno/pin` `{"pin"}` → `204`, sin sesión, solo mientras el Dueño no tenga PIN (después `409 pin_ya_configurado` siempre; `400 pin_formato`); la pantalla sin emparejar sabe que falta porque `POST /api/sesion/emparejar` responde `409 falta_dueno`, y después de crearlo empareja con ese PIN; (c) `POST /api/productos/importar` (multipart `archivo`) → `{ "productos": 24, "con_error": 1 }`.
 - **Frontend que la usa:** `lib/primerUso.ts` (`buscarImpresora`, `subirLista`), `components/primeruso/PrimerUso.svelte`.
-- **Reglas del maestro:** (b) toca RN-21 y ADR 0006 (el PIN del Dueño se crea por terminal por diseño): hacer la propuesta antes de programarlo; (c) es importación nueva (RF-12/RF-40 no la describen): propuesta antes de programarla.
+- **Reglas del maestro:** (b) propuesta 0074; (c) es importación nueva (RF-12/RF-40 no la describen): propuesta antes de programarla.
 
 
 ## Informes › Ventas: hora pico

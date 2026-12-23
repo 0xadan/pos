@@ -81,3 +81,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M3) |
 | 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |
 | 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada, opción 1 (2026-12-23, decisión delegada); falta programar y aplicar | auditoría del backend |
+| 0074 | Permisos del cajero, copias desde la pantalla, límite de fiado por defecto y primer PIN (RF-25, RF-26, RF-71, RF-74, RN-21, RNF-04, 7.2) | propuesta (2026-12-23); backend hecho, falta aprobar el texto | BACKEND-PENDIENTE |
