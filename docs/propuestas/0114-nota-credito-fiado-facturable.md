@@ -1,6 +1,6 @@
 # Propuesta 0114 — Qué vuelve a ser facturable tras una Nota de Crédito
 
-- Estado: aprobada por delegación (2026-12-23); pendiente de aplicar al maestro
+- Estado: aprobada por delegación (2026-12-23); y aplicada al maestro v3.26
 - Requisitos: RF-38, RN-04
 - Decisión técnica: ADR 0109
 
