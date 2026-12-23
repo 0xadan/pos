@@ -334,6 +334,51 @@ Aprobada por el Dueño el 2026-12-18 sobre los bocetos de `../pos-rediseno/mejor
 
 ---
 
+## Rediseño desde cero (lienzo «POS desde cero», aprobado el 2026-12-23)
+
+Encargo: `../pos-rediseno/desde-cero/PROMPT-FRONTEND.md`. Rama `frontend/desde-cero`. Las suites se corren una sola vez, en T-CERO-10.
+
+### Carril A · Frontend
+
+- [ ] **T-CERO-01 Base.** Tokens en `app.css` (colores, letra, medidas ×1,25, foco, movimiento) y piezas de `S1`–`S4`: botón, campo, elegir, tabla, lista, ficha, ventana, menú, aviso, estado vacío, etiquetas, PIN de un campo, tarjeta de número, menú lateral de 12 secciones (7 para el cajero) y encabezado de pantalla. Se reemplaza `components/marco` y las piezas viejas.
+  *Acepta:* una página de muestra se ve igual a S1–S4; sin sombras ni blur; foco siempre visible; anda a 1366 y 1024.
+- [ ] **T-CERO-02 Caja (`C-`, 34 láminas).** Venta con ticket, panel de rápidos, búsqueda, pesable, importe libre, descuento, quitar renglón, cancelar, en espera, cliente, consultor (conecta N4), notas, seña o envase, devolución, ventas, «Deshacer una venta» (nuevo), después de cobrar (efectivo y digital, nuevo), errores, menús, teclas con Alt y ayuda `H`, usuario, sin turno, cobros recibidos, producto nuevo (cajero y Dueño), visor y visor con QR de factura. Pantallas de N1, N2, N3 y N5.
+  *Acepta:* lado a lado con las 34 láminas, incluidas 1366 y 1024; RN-15 intacta; ninguna tecla escrita en botones.
+- [ ] **T-CERO-03 Cobro (`K-`, 22 láminas).** El modal de cobro se escribe de nuevo reusando la lógica: efectivo, falta, mixto, transferencia, QR, Point, tarjeta a mano, fiado, esperas y sus fallas, registrando, receptor, rubro, negocio, sin internet.
+  *Acepta:* lado a lado; el lector se ignora con sonido de error; ninguna regla de cobro cambia.
+- [ ] **T-CERO-04 Turnos y cierres (`Z-`, 12).** Abrir turno, contar (con N6), Cierre X y Z, cierre bloqueado, turno cerrado, cierres anteriores, retiro, ingreso, pago a proveedor, resumen del día, salud.
+- [ ] **T-CERO-05 Productos, ofertas, etiquetas y carteles (`P-`, 30, más `F-Impuestos-historial-y-stock` y `F-Importar-*`).** Lista y ficha, alta, «Cambios sin guardar» (nuevo), grupos, categorías, genéricos, sinónimos, stock y baja, foto, aumento, ofertas, ideas, WhatsApp, etiquetas, modelos, carteles, balanza e importador de cuatro pasos (N8). Conecta los contratos de ADR 0086 y 0089.
+- [ ] **T-CERO-06 Compras (`Q-`, 15).** Compras, cargar, detalle, factura repetida, boletas, listas, reposición, pedidos, proveedores, pagos (N9 y N17).
+- [ ] **T-CERO-07 Clientes (`L-`, 10).** Lista y ficha, alta y baja, deudores, cobrar en efectivo y por transferencia, cobro registrado, enviar saldo, sin turno, vacío y fiado apagado.
+- [ ] **T-CERO-08 Informes, cobros y facturas (`I-`, 18, más `F-Nota-de-credito-de-una-venta` y `F-Devolver-fiado-y-anular`).** Hoy, ventas, ganancia, mapa, mermas, movimientos, precios sin cambiar (N11), auditoría, cobros recibidos, conciliación (N10), facturas pendientes y sus ventanas. Conecta hora pico, cobros digitales, destrabar con número de ARCA y `pago_anotado`.
+- [ ] **T-CERO-09 Configuración, asistente y primer arranque (`H-`, 20).** Las secciones de Configuración (N12, N13, N14), asistente y sus estados, primer PIN (N15), primeros pasos, emparejar, recuperar copia. Conecta los contratos de ADR 0087 y 0088.
+- [ ] **T-CERO-10 Limpieza y cierre final.** Borrar lo que quede de Mostrador y Almacén; `impeccable polish`; una vez `make test`, `make lint` y `make test-e2e`; se corrige y se repite solo lo que falle; `pos:revisor-caja`, `pos:revisor-alcance`, revisores del backend y `pos:verificador`.
+  *Acepta:* todo en verde y la lista final entregada.
+
+De T-CERO-04 a T-CERO-09 el criterio es el mismo: lado a lado con todas sus láminas, estados de las notas de diseño programados, lo viejo de la zona borrado y sus líneas de `BACKEND-PENDIENTE.md` actualizadas.
+
+### Carril B · Backend (contrato escrito en `BACKEND-PENDIENTE.md`, pruebas con el código)
+
+Orden: primero lo que necesita la caja, después por zona.
+
+- [ ] **T-NUE-01 (N1) Descartar un ticket en espera.** `POST /api/ventas/{id}/descartar` con motivo; auditado como cancelación; 409 con cobro abierto o pago. Propuesta (RN-21).
+- [ ] **T-NUE-02 (N3) Nota en el ticket.** `PUT /api/ventas/{id}/nota` (120 letras), migración, sale al pie del ticket (golden ESC/POS). Propuesta.
+- [ ] **T-NUE-03 (N5) Restaurar el último renglón quitado.** `POST /api/ventas/{id}/items/{item_id}/restaurar`; 409 si ya se agregó otro o hay cobro abierto.
+- [ ] **T-NUE-04 (N2) Filtros de ventas.** `?medio=` y `?cliente_id=` en el listado, resueltos en SQL.
+- [ ] **T-NUE-05 (N6) Conteo billete por billete.** Campo opcional `detalle` en la declaración; migración; la suma tiene que dar el total declarado.
+- [ ] **T-NUE-06 (N8) Importador de StarPOS por pantalla.** Vista previa con archivo y mapeo (estado por fila, categoría sugerida) e importación, reusando el importador existente.
+- [ ] **T-NUE-07 (N9) Pagos que se repiten.** `repite: "mensual"`; al marcar pagado crea el del mes siguiente en la misma transacción.
+- [ ] **T-NUE-08 (N17) Deshacer un pago marcado pagado.** `POST /api/compras/pagos/{id}/reabrir` con un movimiento nuevo que lo revierte (sin tocar el candado ni el registro), auditado. Migración y ADR. Acordado con T-NUE-07: reabrir no duplica el pago del mes siguiente.
+- [ ] **T-NUE-09 (N10) Conciliación por medio.** `medios[]` en `GET /api/fiscal/conciliacion`.
+- [ ] **T-NUE-10 (N11) Cuánto subió el costo.** `costo_variacion_pb` en desactualizados, solo Dueño.
+- [ ] **T-NUE-11 (N12) Mensaje al pie del ticket.** `mensaje_pie` (42 letras) en `comercio.json`; golden. Propuesta.
+- [ ] **T-NUE-12 (N13) Diagnóstico en pantalla.** `GET /api/diagnostico` y `POST /api/diagnostico/imprimir`, solo Dueño, reusando `pos-server diagnostico` sin carga sintética. ADR que amplía el 0070.
+- [ ] **T-NUE-13 (N14) Uso del día de la IA.** `uso` (boletas, listas, fondos) en `GET /api/ia/estado`.
+
+Revisores por función, al cierre final: datos en las que llevan migración; dinero en T-NUE-05, 09 y 10; pagos en T-NUE-01, 03, 07 y 08; seguridad en T-NUE-01, 08 y 12.
+
+---
+
 ## Fase Android (PWA)
 
 - [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04).
