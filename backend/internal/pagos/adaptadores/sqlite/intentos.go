@@ -182,9 +182,11 @@ func (*Repositorio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, vent
 	return n == 1, err
 }
 
-// IntentosDeVenta devuelve los intentos de la venta por número.
+// IntentosDeVenta devuelve los intentos de la venta por número. No entran los que ya se devolvieron al
+// salir de un cobro mixto (devolucion_tramo): esa plata ya no cubre la venta.
 func (*Repositorio) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error) {
-	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE venta_id = ? ORDER BY numero", ventaID)
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+` FROM intento_cobro WHERE venta_id = ?
+		AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = intento_cobro.id) ORDER BY numero`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("listar intentos de la venta: %w", err)
 	}

@@ -216,6 +216,10 @@ var Permitidas = map[string]bool{
 	"POST /api/caja/ticket/ajustes/previa":                true,
 	"GET /api/caja/ticket/aptitud-cobro":                  true,
 	"POST /api/caja/ticket/cancelar":                      true,
+	"POST /api/caja/ticket/cobro-partes/devolver":         true, // RN-21: pide el PIN del Dueño
+	"GET /api/caja/devoluciones-tramo":                    true,
+	"POST /api/caja/devoluciones-tramo/{id}/reintentar":   true,
+	"POST /api/caja/devoluciones-tramo/{id}/hecha":        true,
 	"POST /api/caja/ticket/cliente":                       true,
 	"POST /api/caja/ticket/cobrar":                        true,
 	"POST /api/caja/ticket/cobro-point":                   true,

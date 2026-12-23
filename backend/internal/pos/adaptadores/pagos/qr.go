@@ -2,6 +2,7 @@ package pagos
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	pagosdominio "pos/backend/internal/pagos/dominio"
@@ -271,4 +272,30 @@ func (a *Adaptador) CancelarPoint(ctx context.Context, intentoID int64) (servici
 		return servicio.OrdenPoint{}, err
 	}
 	return ordenPoint(a.svc.CancelarPoint(ctx, i))
+}
+
+// ReembolsarIntento devuelve por API la orden del intento. devuelto: la plata volvió; aMano: Mercado Pago no
+// la devuelve por API; ninguno de los dos y err != nil: queda la duda y se consulta de nuevo más tarde.
+func (a *Adaptador) ReembolsarIntento(ctx context.Context, intentoID int64) (devuelto, aMano bool, err error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return false, false, err
+	}
+	err = a.svc.ReembolsarIntento(ctx, i)
+	switch {
+	case err == nil:
+		return true, false, nil
+	case errors.Is(err, pagosdominio.ErrOrdenMPRechazada):
+		return false, true, nil
+	}
+	return false, false, traducirError(err)
+}
+
+// ClaveDevolucion es la clave idempotente con la que se devuelve la orden del intento.
+func (a *Adaptador) ClaveDevolucion(ctx context.Context, intentoID int64) (string, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return "", err
+	}
+	return pagosdominio.ClaveDevolucionOrden(i.ClaveIdempotencia), nil
 }

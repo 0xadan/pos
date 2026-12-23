@@ -381,3 +381,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - `candidatas` sigue trayendo solo las elegibles (con ellas se cuenta «Encontramos N»). La pantalla dibuja las dos listas juntas, por hora, y las de `usadas` sin botón. Confirmar una usada sigue dando el error de hoy.
 - «Operación» de la lámina es el `id` de la transferencia (número de operación de Mercado Pago).
 - Solo aparecen las de la ventana de búsqueda del cobro (`transferencia_ventana`, 3 minutos antes): una de una hora atrás, como la del dibujo, no se busca.
+
+## Salir de un cobro mixto devolviendo lo cobrado (T-NUE-17)
+- **Backend hecho; falta conectar la pantalla** (K-Mixto-falta; RF-06, RF-33, RN-21, ADR 0094, propuesta 0086).
+- **`POST /api/caja/ticket/cobro-partes/devolver`** cuerpo `{"venta_id": 41, "pin": "1234"}` (PIN del Dueño; vacío solo con el Dueño verificado). Sirve para «Devolver los $10.000 y salir».
+- **Respuesta 200:** `{"devoluciones":[{"id":1,"venta_id":41,"venta_numero_ticket":1284,"medio":"QR","cuenta_cobro_id":2,"cuenta_nombre":"MP Local","monto_centavos":1000000,"modo":"API","estado":"DEVUELTA","creada":"…Z"}]}`. `estado`: `DEVUELTA`, `PENDIENTE` (Mercado Pago no contestó: «No pudimos confirmar la devolución. Reintentá.»), `A_MANO` («Devolvele $X en mano o por transferencia.»). `modo`: `API` o `MANUAL`.
+- Después del 200 el ticket vuelve a `EnCurso` (`GET /api/caja/ticket`), sin pagos parciales y sin el recargo por cuotas de lo devuelto. Repetir el pedido no devuelve dos veces: reintenta solo las `PENDIENTE`.
+- **Errores:** 409 `sin_partes` («No hay nada cobrado para devolver.»), `cobro_en_curso` (hay una espera abierta: cancelarla antes), `sin_turno`, `pin_requerido`; 403 `pin_incorrecto`; 400 `datos_invalidos`.
+- **`GET /api/caja/devoluciones-tramo`** (aviso de la caja): las `PENDIENTE` y `A_MANO`, misma forma.
+- **`POST /api/caja/devoluciones-tramo/{id}/reintentar`** y **`…/{id}/hecha`** (sin cuerpo; devuelven la devolución). `hecha` pasa `A_MANO` a `HECHA_A_MANO`; sobre una `PENDIENTE` da 409 `devolucion_en_curso`, sobre una `DEVUELTA` 409 `devolucion_resuelta`; 404 `no_existe`.
+- Efectivo, fiado y medios a mano no hay que devolverlos: hasta «Cobrar» no se registraron. Las partes «Cargadas» las descarta la pantalla.

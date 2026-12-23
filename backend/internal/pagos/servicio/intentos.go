@@ -333,3 +333,42 @@ func (s *Servicio) CancelarPoint(ctx context.Context, i dominio.IntentoCobro) (d
 		Token:             token,
 	})
 }
+
+// ReembolsarIntento devuelve entera la orden de un intento aprobado (QR o Point), fuera de toda transacción.
+// Primero la consulta (nunca se repite a ciegas) y, si no está devuelta, la pide con una clave idempotente
+// propia del intento. nil: la plata ya volvió. ErrOrdenMPRechazada: Mercado Pago no la devuelve por API.
+// Cualquier otro error deja la duda: se vuelve a consultar antes de reintentar.
+func (s *Servicio) ReembolsarIntento(ctx context.Context, i dominio.IntentoCobro) error {
+	ctx = context.WithoutCancel(ctx)
+	if i.OrdenID == "" {
+		return dominio.ErrOrdenMPRechazada
+	}
+	clave := dominio.ClaveDevolucionOrden(i.ClaveIdempotencia)
+	if i.Medio == dominio.MedioIntentoPoint {
+		token, terminalID, err := s.tokenPointDe(ctx, i.CuentaCobroID)
+		if err != nil {
+			return err
+		}
+		r, err := s.point.Consultar(ctx, dominio.PedidoTerminalEstado{CuentaCobroID: i.CuentaCobroID, OrdenID: i.OrdenID,
+			ClaveIdempotencia: i.ClaveIdempotencia, Token: token})
+		if err != nil || r.StatusMP == "refunded" {
+			return err
+		}
+		_, err = s.point.Devolver(ctx, dominio.PedidoTerminalDevolucion{ClaveIdempotencia: clave, CuentaCobroID: i.CuentaCobroID,
+			TerminalID: terminalID, OrdenID: i.OrdenID, Token: token})
+		return err
+	}
+	devolvedor, ok := s.ordenes.(dominio.ReembolsoOrdenes)
+	if !ok {
+		return dominio.ErrOrdenMPRechazada
+	}
+	token, _, err := s.tokenDe(ctx, i.CuentaCobroID)
+	if err != nil {
+		return err
+	}
+	o, err := s.ordenes.ConsultarOrden(ctx, token, i.OrdenID)
+	if err != nil || o.Status == "refunded" {
+		return err
+	}
+	return devolvedor.DevolverOrden(ctx, token, i.OrdenID, clave)
+}

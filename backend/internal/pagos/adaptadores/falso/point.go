@@ -23,6 +23,7 @@ type ordenPointFalsa struct {
 	cancelada         bool
 	cancelacionPedida bool
 	canceladaEn       time.Time
+	devuelta          bool
 }
 
 // TerminalPoint implementa dominio.TerminalTarjeta simulando Mercado Pago Point
@@ -135,6 +136,9 @@ func (t *TerminalPoint) ver(o *ordenPointFalsa) dominio.RespuestaTerminal {
 		StatusMP: "created",
 	}
 	switch {
+	case o.devuelta:
+		r.Estado = dominio.TerminalDevuelto
+		r.StatusMP = "refunded"
 	case o.cancelada:
 		r.Estado = dominio.TerminalCancelado
 		r.StatusMP = "canceled"
@@ -330,6 +334,9 @@ func (t *TerminalPoint) Devolver(ctx context.Context, p dominio.PedidoTerminalDe
 	}
 	if err := validarTokenPoint(p.Token); err != nil {
 		return dominio.RespuestaTerminal{}, err
+	}
+	if o := t.ordenes[p.OrdenID]; o != nil {
+		o.devuelta = true
 	}
 	return dominio.RespuestaTerminal{
 		Estado:   dominio.TerminalDevuelto,

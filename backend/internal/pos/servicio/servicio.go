@@ -45,6 +45,8 @@ func Acciones() []string {
 	return []string{
 		AccionItemBorrado,
 		AccionItemRestaurado,
+		AccionPartesDevueltas,
+		AccionParteDevueltaAMano,
 		AccionTicketCancelado,
 		AccionFiadoSobreLimite,
 		AccionTicketReimpreso,
@@ -319,6 +321,12 @@ type Repositorio interface {
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
+	// Devoluciones de las partes ya cobradas de un cobro mixto (solo agregado; cambian de estado).
+	InsertarDevolucionTramo(ctx context.Context, tx db.Ejecutor, d DevolucionTramo) error
+	CambiarDevolucionTramo(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia string, en time.Time) (bool, error)
+	DevolucionesTramoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]DevolucionTramo, error)
+	DevolucionesTramoSinResolver(ctx context.Context, q db.Ejecutor) ([]DevolucionTramo, error)
+	LeerDevolucionTramo(ctx context.Context, q db.Ejecutor, id int64) (DevolucionTramo, bool, error)
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarFacturaVenta enciende o apaga la marca de factura de una venta EnCurso (tecla C).

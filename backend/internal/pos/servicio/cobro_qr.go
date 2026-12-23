@@ -103,6 +103,9 @@ type PagosQR interface {
 	CrearOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	ConsultarOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	CancelarOrden(ctx context.Context, intentoID int64) error
+	// ReembolsarIntento llama a Mercado Pago (nunca dentro de una transacción); ClaveDevolucion es su clave.
+	ReembolsarIntento(ctx context.Context, intentoID int64) (devuelto, aMano bool, err error)
+	ClaveDevolucion(ctx context.Context, intentoID int64) (string, error)
 	// BuscarTransferencias llama a Mercado Pago: nunca dentro de una transacción.
 	BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]CandidataTransferencia, error)
 
