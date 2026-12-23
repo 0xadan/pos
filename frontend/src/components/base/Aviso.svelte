@@ -38,7 +38,7 @@
   const t = $derived(TIPOS[tipo])
 </script>
 
-<div class="flex min-w-0 items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {t.caja} {clase}" role={rol} data-testid={testid}>
+<div class="flex min-w-0 items-center gap-2.5 rounded-control border px-2.5 py-2 text-control {t.caja} {clase}" role={rol} data-testid={testid} data-tono={tipo === 'atencion' ? 'aviso' : tipo}>
   <Icono nombre={icono ?? t.icono} tamano={18} class={t.color} />
   <span class="min-w-0 flex-1">
     {#if titulo}<b>{titulo}</b>{/if}

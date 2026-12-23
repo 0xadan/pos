@@ -30,7 +30,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  irAGestion, irASeccionConfiguracion, TITULO_COBRO, elegirCuenta, cuentaElegida,} from './ayudas'
+  irAGestion, irASeccionConfiguracion, TITULO_COBRO, elegirCuenta, cuentaElegida, ventanaPin } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -202,13 +202,11 @@ test('validacionCobro_CP08: el tope exige documento y condición; debajo no los 
     panel = await abrirTransferencia(page, EAN_TOPE, '$10.000.000')
     const bloque = dialogo(page).getByTestId('bloque-receptor')
     await expect(bloque).toBeVisible()
-    const confirmar = page.getByTestId('boton-confirmar-cobro')
+    // Los datos del cliente son un paso del cobro (K-Receptor): no se sigue sin documento.
+    const confirmar = page.getByTestId('receptor-seguir')
     await expect(confirmar).toBeDisabled()
-    await expect(bloque.getByRole('tab', { name: 'Consumidor final' })).toHaveAttribute('aria-selected', 'true')
-    expect(await alto(bloque.getByLabel('Número de documento'))).toBeGreaterThanOrEqual(44)
-    expect(await alto(bloque.getByRole('tab', { name: 'DNI' }))).toBeGreaterThanOrEqual(44)
-
-    await bloque.getByRole('tab', { name: 'DNI' }).click()
+    await expect(bloque.getByTestId('receptor-condicion')).toHaveValue('5') // Consumidor Final
+    await bloque.getByRole('radio', { name: 'DNI' }).click()
     await bloque.getByLabel('Número de documento').fill('123')
     await expect(confirmar).toBeDisabled()
     await expect(bloque.getByRole('alert')).toBeVisible()
@@ -217,6 +215,7 @@ test('validacionCobro_CP08: el tope exige documento y condición; debajo no los 
     await expect(confirmar).toBeEnabled()
     expect(await alto(confirmar)).toBeGreaterThanOrEqual(44)
     await confirmar.click()
+    await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000.000', { timeout: 20_000 })
     await expect(dialogo(page)).toHaveCount(0)
   } finally {
@@ -260,6 +259,7 @@ test('validacionCobro_C2: sin aptitud, falta_receptor muestra el bloque del rece
     const bloque = dialogo(page).getByTestId('bloque-receptor')
     await expect(bloque).toBeVisible()
     await bloque.getByLabel('Número de documento').fill('12345678')
+    await page.getByTestId('receptor-seguir').click()
     await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000.000', { timeout: 20_000 })
   } finally {
@@ -302,36 +302,29 @@ test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubro
   await asegurarCuit(page, CUIT_SIN_RUBROS, 'Sin rubros e2e')
   await irAGestion(page, 'Configuración')
   await irASeccionConfiguracion(page, 'facturacion')
-  const region = page.getByRole('region', { name: 'CUITs', exact: true })
+  const region = page.getByRole('region', { name: 'Facturación y tope', exact: true })
   await region.getByTestId(`cuit-fila-${CUIT_SIN_RUBROS}`).click()
-  // Lienzo 00f4: «Rubros habilitados» está en el «⋯» de la ficha del CUIT.
-  const menu = region.getByTestId('cuit-menu')
-  expect(await alto(menu)).toBeGreaterThanOrEqual(44)
-  await menu.click()
-  await page.getByTestId('cuit-rubros').click()
-
-  const modal = page.getByRole('dialog', { name: 'Rubros que factura Sin rubros e2e' })
-  await expect(modal).toBeVisible()
-  await expect(modal.getByTestId('aviso-sin-rubros')).toContainText('Sin rubros cargados')
-  const guardar = modal.getByRole('button', { name: 'Guardar rubros' })
-  await expect(guardar).toBeDisabled() // ninguno marcado: no se puede guardar vacío
-  await expect(modal.getByRole('alert')).toBeVisible()
-
-  await modal.getByRole('checkbox', { name: 'Almacén' }).check()
+  // Los rubros son un bloque de la ficha del CUIT y se guardan con «Guardar datos · PIN».
+  const rubros = region.getByTestId('lista-rubros')
+  await expect(region.getByTestId('aviso-sin-rubros')).toContainText('Sin rubros cargados')
+  const guardar = region.getByTestId('cuit-guardar')
+  await expect(guardar).toBeDisabled() // sin cambios no se guarda
+  await rubros.getByRole('checkbox', { name: 'Almacén' }).check()
   await expect(guardar).toBeEnabled()
-  expect(await alto(guardar)).toBeGreaterThanOrEqual(44)
   await guardar.click()
   await confirmarPin(page)
-  await expect(modal.getByRole('status')).toContainText('Guardado')
-  await expect(modal.getByTestId('aviso-sin-rubros')).toHaveCount(0)
+  await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+  await expect(region.getByTestId('aviso-sin-rubros')).toHaveCount(0)
 
   const almacen = await rubroId(page, 'Almacén')
   const r = await page.request.get(`/api/fiscal/cuits/${CUIT_SIN_RUBROS}/rubros`)
   expect(r.status()).toBe(200)
   expect(JSON.stringify(await r.json())).toContain(String(almacen))
 
-  await modal.getByRole('checkbox', { name: 'Almacén' }).uncheck()
-  await expect(guardar).toBeDisabled()
-  await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
-  await expect(modal).toHaveCount(0)
+  // Desmarcar todos con rubros ya cargados no se puede guardar vacío.
+  await rubros.getByRole('checkbox', { name: 'Almacén' }).uncheck()
+  await expect(region.getByRole('alert')).toContainText('Marcá al menos un rubro.')
+  await guardar.click()
+  await expect(ventanaPin(page)).toHaveCount(0)
+  expect(JSON.stringify(await (await page.request.get(`/api/fiscal/cuits/${CUIT_SIN_RUBROS}/rubros`)).json())).toContain(String(almacen))
 })

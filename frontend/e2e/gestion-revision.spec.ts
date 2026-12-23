@@ -102,7 +102,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
     await expect(baja).toBeVisible()
     await page.getByTestId('baja-cancelar').click()
-    await expect(page.getByLabel('Código principal')).toHaveValue('7798006200014')
+    await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue('7798006200014')
 
     // Sin modal encima, la lectura llena un renglón de «Otro código o pack» con el código leído.
     antes = await tonosError(page)
@@ -134,7 +134,7 @@ test.describe('T-DIS-06, revisión F4', () => {
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
     const marca = page.locator('#aum-marca')
-    await marca.click()
+    await marca.focus()
     await expect(marca).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(marca).not.toBeFocused()
@@ -147,9 +147,9 @@ test.describe('T-DIS-06, revisión F4', () => {
   test('datos fiscales: cancelar el PIN borra el certificado pegado y la clave elegida', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'facturacion')
-    const region = page.getByRole('region', { name: 'CUITs', exact: true })
+    const region = page.getByRole('region', { name: 'Facturación y tope', exact: true })
     await region.locator('[data-testid^="cuit-fila-"]').first().click()
-    await region.getByTestId('cuit-ficha').getByRole('button', { name: /^Cargar (certificado|el nuevo)$/ }).first().click()
+    await region.getByTestId('cuit-ficha').getByRole('button', { name: /^(Cargar|Renovar|Cambiar) .*certificado/ }).first().click()
     const modal = page.getByRole('dialog', { name: /^Certificado nuevo de / })
     await expect(modal).toBeVisible()
     await modal.getByRole('button', { name: 'Otra forma: pegar el certificado' }).click()

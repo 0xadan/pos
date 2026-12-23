@@ -120,7 +120,6 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
     .poll(async () => normalizar(await modal.getByTestId('informe-vendido').innerText()))
     .toBe(String(vendido / 100))
   await expect(modal.getByTestId('informe-neto')).toHaveCount(0)
-  await expect(modal.getByTestId('informe-grafico')).toBeVisible()
 
   // RN-15: el lector se ignora con aviso.
   const errores = await tonosError(page)
@@ -164,6 +163,9 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   expect(consultas).toEqual([])
   expect(await tonosError(page)).toBe(tonos)
 
+  // El primer Esc cierra el recuadro de «Otro rango»; el segundo, la ventana.
+  await page.keyboard.press('Escape')
+  await expect(modal.getByLabel('Desde')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')

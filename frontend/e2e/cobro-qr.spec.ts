@@ -230,7 +230,7 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
     const pie = dialogo(page).locator('footer')
     await expect(pie.getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     const verde = pie.getByTestId('boton-confirmar-cobro')
-    await expect(verde).toContainText(/^Cobrar/)
+    await expect(verde).toContainText(/^\s*Cobrar/)
     await expect(verde).toHaveAccessibleName(/^Cobrar con QR \$[\d.]+/)
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await enlace.click()
@@ -415,6 +415,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
     await expect(pin).toHaveCount(0)
     await page.reload()
+    // «Opciones y cuotas» no queda en la dirección: tras recargar se vuelve a abrir.
+    await irASeccionConfiguracion(page, 'cobros-recibidos')
     await expect(integracion).toBeChecked()
     await expect(dura.getByRole('radio', { name: '15 min' })).toBeChecked()
   } finally {

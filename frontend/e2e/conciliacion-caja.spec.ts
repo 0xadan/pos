@@ -81,7 +81,7 @@ test('HU-12 RF-89: «Revisar ›» abre Alt+T con la venta, sin POST; Esc cierra
     await expect(page).toHaveURL(/\/#\/$/)
     const m = modalVentas(page)
     await expect(m).toBeVisible()
-    await expect(m.getByTestId('venta-detalle')).toContainText(`Venta ${String(v.numero).padStart(4, '0')}`)
+    await expect(m.getByTestId('venta-detalle')).toContainText(new RegExp(`Venta ${v.numero}\\b`))
     await page.keyboard.press('Escape')
     await expect(m).toHaveCount(0)
   }

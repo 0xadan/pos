@@ -145,7 +145,7 @@ async function irACombos(page: Page): Promise<void> {
   await expect(page.getByTestId('combos')).toBeVisible()
 }
 const claveDe = (t: Trio): string => `${t.h.id},${t.p.id}>${t.c.id}`
-const filaDe = (page: Page, t: Trio) => page.locator(`[data-testid="combo-fila"][data-clave="${claveDe(t)}"]`)
+const filaDe = (page: Page, t: Trio) => page.locator(`[data-testid="combo-fila"]:has([data-clave="${claveDe(t)}"])`)
 async function irAFicha(page: Page, id: number): Promise<void> {
   await page.goto('/#/ofertas')
   await expect(page.getByRole('heading', { name: 'Ofertas', level: 1 })).toBeVisible()
@@ -345,7 +345,7 @@ test('combos: condición 6 el doble clic en «Armar la oferta» manda un solo PO
     const err = ((await otra.json()) as { error: { codigo: string; mensaje: string } }).error
     expect(err.codigo).toBe('sugerencia_ya_aceptada')
     // La pantalla vieja (con la fila todavía en «Armar la oferta») recibe el mismo 409.
-    await page.route(/\/api\/ofertas\/sugerencias$/, async (r: Route) => {
+    await page.route(/\/api\/ofertas\/sugerencias(\?.*)?$/, async (r: Route) => {
       const real = await r.fetch()
       const j = (await real.json()) as { sugerencias: SugerenciaAPI[] }
       for (const x of j.sugerencias)
@@ -370,7 +370,7 @@ test('combos: condición 6 el doble clic en «Armar la oferta» manda un solo PO
 test('combos: estados del dibujo con page.route (7 filas, Cargando, Vacío, Error, Solapada, Vencida)', async ({ page }) => {
   await abrirEmparejada(page)
   const lista = fixture<{ sugerencias: unknown[] }>('combos')
-  const GET = '**/api/ofertas/sugerencias'
+  const GET = /\/api\/ofertas\/sugerencias(\?.*)?$/
   const POST = '**/api/ofertas/sugerencias/aceptar'
   const conGET = async (resp: (n: number) => Promise<object | null>): Promise<{ n: () => number }> => {
     let n = 0
@@ -555,7 +555,7 @@ test('combos: RN-21 el Cajero en #/ofertas/combos vuelve a la caja y no pide /ap
 test('combos: RN-15 el lector en combos no manda ningún POST ni cambia la tabla', async ({ page }) => {
   await abrirEmparejada(page)
   const lista = fixture<{ sugerencias: unknown[] }>('combos')
-  await page.route('**/api/ofertas/sugerencias', (r) => r.fulfill({ json: lista }))
+  await page.route(/\/api\/ofertas\/sugerencias(\?.*)?$/, (r) => r.fulfill({ json: lista }))
   await irACombos(page)
   await expect(page.getByTestId('combo-fila')).toHaveCount(7)
   const textoAntes = await page.getByTestId('tabla-combos').innerText()

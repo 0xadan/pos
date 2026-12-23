@@ -221,7 +221,7 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 
-  await aviso.getByRole('button', { name: 'Guardar igual' }).click()
+  await page.getByRole('button', { name: 'Guardar igual' }).click()
   await compraGuardadaVisible(page)
   expect(await comprasAPI(page, prov)).toHaveLength(2)
 })
@@ -255,14 +255,23 @@ test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await page.getByTestId('proveedor-baja').click()
   // La baja se confirma; el foco arranca en «Volver».
   await expect(page.getByTestId('proveedor-baja-confirmar').getByRole('button', { name: 'Volver', exact: true }).last()).toBeFocused()
-  await page.getByTestId('proveedor-baja-aceptar').click()
+  await page.getByTestId('proveedor-baja-confirmar-confirmar').click()
   await expect(fila).toHaveCount(0)
   await page.getByTestId('proveedores-ver-bajas').click()
   await expect(fila).toBeVisible()
   await fila.click()
   await page.getByTestId('proveedor-reactivar').click()
-  // Sin más bajas, el enlace desaparece y la lista vuelve a los activos.
-  await expect(page.getByTestId('proveedores-ver-bajas')).toHaveCount(0)
+  await expect(page.getByTestId('proveedor-reactivar')).toHaveCount(0)
+  // Sin más bajas, el enlace desaparece y la lista vuelve a los activos; si otra spec dejó alguno, se vuelve con el enlace.
+  const lista = (await (await page.request.get('/api/proveedores?incluir_bajas=true')).json()) as unknown
+  const todos = (Array.isArray(lista) ? lista : (lista as { proveedores: unknown[] }).proveedores) as Array<{ activo: boolean }>
+  const otrasBajas = todos.filter((p) => !p.activo).length
+  if (otrasBajas === 0) await expect(page.getByTestId('proveedores-ver-bajas')).toHaveCount(0)
+  else {
+    const volver = page.getByRole('button', { name: 'Volver a los activos' })
+    if (await volver.isVisible()) await volver.click()
+    await expect(page.getByTestId('proveedores-ver-bajas')).toHaveText(`Ver dados de baja (${otrasBajas})`)
+  }
   await expect(fila).toBeVisible()
 })
 

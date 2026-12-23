@@ -9,7 +9,7 @@
 //   - #/clientes/<id>: ficha cuenta-cliente a la derecha de la lista: «Editar», «Cobrar», «WhatsApp», «Dar de baja el
 //     cliente» o «Reactivar», tarjetas-cuenta y movimiento-fila. El cobro es ventana-cobro-cc.
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarTurnoAbierto, RUTA_GESTION } from './ayudas'
+import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, RUTA_GESTION } from './ayudas'
 
 const SUF = Date.now().toString(36).slice(-5)
 
@@ -90,10 +90,10 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('deudor-fila-lista')).toHaveCount(1)
     await page.getByLabel('Buscar clientes').fill('')
 
-    // La fila abre la cuenta en el panel de la derecha; sin teléfono no hay «Enviar el saldo».
+    // La fila abre la cuenta en el panel de la derecha; sin teléfono «WhatsApp» queda deshabilitado.
     await deudorCarlos.click()
     await expect(page.getByTestId('cuenta-cliente').getByRole('heading', { name: carlos, level: 2 })).toBeVisible()
-    await expect(page.getByTestId('enviar-saldo')).toHaveCount(0)
+    await expect(page.getByTestId('enviar-saldo')).toBeDisabled()
   })
 
   // RF-21 RF-44 RF-71 RN-22 (lienzo ClienteFicha): tarjetas, saldo corrido del backend, cobro en efectivo, edición y baja.
@@ -166,7 +166,8 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(page.getByTestId('aviso-de-baja')).toContainText('Cliente dado de baja')
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(0)
     await page.getByTestId('filtro-clientes-bajas').click()
-    await page.getByTestId('cliente-fila').filter({ hasText: nombre }).click()
+    // La ficha ya está abierta (tocar la fila elegida la cierra).
+    await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveAttribute('aria-current', 'true')
     await page.getByTestId('cliente-reactivar').click()
     await expect(page.getByTestId('cliente-fila').filter({ hasText: nombre })).toHaveCount(0)
     await page.getByTestId('filtro-clientes-todos').click()
@@ -229,6 +230,22 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
       data: { nombre: prov, cuit: null, telefono: '3415559876', contacto: 'Carlos', dias_visita: null, notas: null },
     })
     expect(r.status()).toBe(201)
+    // Una compra de este mes para que la lista tenga filas aun corriendo la spec sola.
+    const provId = ((await r.json()) as { id: number }).id
+    const prodId = await asegurarProducto(page, { nombre: `Compra Diseño ${SUF}`, precioCentavos: 100_000 })
+    const c = await page.request.post('/api/compras', {
+      headers: { Origin: ORIGEN },
+      data: {
+        clave_solicitud: crypto.randomUUID(),
+        proveedor_id: provId,
+        fecha: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()),
+        numero_comprobante: null,
+        pedido_id: null,
+        aceptar_numero_repetido: false,
+        lineas: [{ producto_id: prodId, modo: 'UNIDAD', cantidad_milesimas: 1000, costo_unitario_centavos: 50_000 }],
+      },
+    })
+    expect(c.status(), await c.text()).toBe(201)
 
     await page.goto(`/${RUTA_GESTION.compras}`)
     await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
@@ -249,14 +266,16 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     // Proveedores (lienzo 00f4): pestaña de Compras, lista a la izquierda y ficha en el panel de la derecha.
     await page.getByTestId('pestanas-compras-proveedores').click()
     const tarjeta = page.getByTestId('proveedor-fila').filter({ hasText: prov })
-    await expect(tarjeta).toContainText('Carlos')
     await tarjeta.click()
     await expect(page).toHaveURL(/#\/compras\/proveedores\/\d+$/)
     const panel = page.getByTestId('ficha-proveedor')
     await expect(panel.getByLabel('Nombre')).toHaveValue(prov)
+    await expect(panel.getByLabel('Contacto')).toHaveValue('Carlos')
     await expect(page.getByTestId('ultimas-compras')).toBeVisible()
     await panel.getByLabel('Visita').fill('martes')
     await panel.getByTestId('proveedor-guardar').click()
-    await expect(tarjeta).toContainText('martes')
+    await expect.poll(async () => JSON.stringify(await (await page.request.get('/api/proveedores')).json())).toContain('martes')
+    await page.reload()
+    await expect(panel.getByLabel('Visita')).toHaveValue('martes')
   })
 })

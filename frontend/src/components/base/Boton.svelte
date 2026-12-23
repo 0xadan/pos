@@ -11,7 +11,7 @@
   export type TamanoBoton = 'renglon' | 'chico' | 'encabezado' | 'normal' | 'codigo' | 'grande' | 'cobrar'
 
   type Props = Omit<HTMLButtonAttributes, 'class'> &
-    Pick<HTMLAnchorAttributes, 'href' | 'target' | 'download'> & {
+    Pick<HTMLAnchorAttributes, 'href' | 'target' | 'rel' | 'download'> & {
       variante?: VarianteBoton
       /** Alto en px de lámina: renglon 28 · chico 30 · encabezado 34 · normal 36 · codigo 40 · grande 48 · cobrar 62. */
       tamano?: TamanoBoton
@@ -42,6 +42,7 @@
     children,
     href,
     target,
+    rel,
     download,
     disabled = false,
     type = 'button',
@@ -102,6 +103,7 @@
     {...resto as HTMLAnchorAttributes}
     {href}
     {target}
+    rel={rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)}
     {download}
     class={clases}
     tabindex={sinFoco ? -1 : tabindex}

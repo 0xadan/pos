@@ -51,7 +51,9 @@ const OTRO = 'Otros e2e'
 async function impuestosApi(page: Page): Promise<Array<{ id: number; nombre: string; pb: number; es_iva: boolean }>> {
   return ((await (await page.request.get('/api/catalogo/impuestos-compra')).json()) as { impuestos: Array<{ id: number; nombre: string; pb: number; es_iva: boolean }> }).impuestos
 }
-async function guardarImpuestos(page: Page, impuestos: Array<{ id?: number; nombre: string; pb: number }>): Promise<void> {
+async function guardarImpuestos(page: Page, todos: Array<{ id?: number; nombre: string; pb: number; es_iva?: boolean }>): Promise<void> {
+  // Los renglones de IVA no van en la lista que se guarda (se sacan y reponen aparte).
+  const impuestos = todos.filter((i) => i.es_iva !== true)
   const r = await page.request.put('/api/catalogo/impuestos-compra', con({ pin: PIN_E2E, impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, pb: i.pb })) }))
   expect(r.status(), await r.text()).toBe(200)
 }

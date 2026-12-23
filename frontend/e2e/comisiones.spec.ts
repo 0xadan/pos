@@ -6,7 +6,7 @@
 // Contrato de pantalla: botón `cuenta-comisiones-<id>` («Ver todas», en la ficha de `cuenta-cobro-<id>`); modal `comisiones` («Comisiones · <cuenta>»);
 // `comisiones-vista-{vigentes|historial}`, `comisiones-vigentes`, `comisiones-historial`, `comision-fila`;
 // `comision-medio-{TRANSFERENCIA|QR|TARJETA}`, `comision-cuotas`, `comision-valor`, `comision-desde`;
-// `comision-{medio|cuotas|comision|fecha}-error`, `comisiones-error`, `comisiones-carga-error`, `comisiones-guardar`.
+// `comision-medio-error`, `#comision-{cuotas|valor|desde}-error` (el del campo), `comisiones-error`, `comisiones-carga-error`, `comisiones-guardar`.
 import { expect, test, type Page, type Request, type Route } from '@playwright/test'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import {
@@ -236,9 +236,9 @@ test('error de rango: 150 se rechaza en la pantalla y no sale ningún POST; «0,
     await expect(valor).toHaveValue('0,99')
     await valor.fill('150')
     await modal.getByTestId('comisiones-guardar').click()
-    await expect(modal.getByTestId('comision-comision-error')).toHaveText('✕ La comisión va de 0 % a 100 %.')
+    await expect(modal.locator('#comision-valor-error')).toHaveText('La comisión va de 0 % a 100 %.')
     await expect(valor).toHaveAttribute('aria-invalid', 'true')
-    await expect(valor).toHaveAttribute('aria-describedby', 'comision-comision-error')
+    await expect(valor).toHaveAttribute('aria-describedby', 'comision-valor-error')
     await expect(ventanaPin(page)).toHaveCount(0)
     expect(cuerpos).toHaveLength(0)
   } finally {
@@ -257,7 +257,7 @@ test('fecha anterior con filas cargadas: el backend la rechaza y va bajo «Rige 
     await modal.getByTestId('comision-desde').fill(dia(-1))
     const antes = (await listaApi(page, c.id)).historial.length
     await guardarConPin(page, modal, c.id)
-    await expect(modal.getByTestId('comision-fecha-error')).toHaveText('✕ Ya hay una comisión cargada: la nueva rige desde hoy o más adelante.')
+    await expect(modal.locator('#comision-desde-error')).toHaveText('Ya hay una comisión cargada: la nueva rige desde hoy o más adelante.')
     await expect(modal.getByTestId('comision-desde')).toHaveAttribute('aria-invalid', 'true')
     expect((await listaApi(page, c.id)).historial).toHaveLength(antes)
     await expect(ventanaPin(page)).toHaveCount(0)
@@ -320,7 +320,7 @@ test('cuenta dada de baja con el modal abierto: el aviso va en el renglón bajo 
   await modal.getByTestId('comision-medio-QR').click()
   await modal.getByTestId('comision-valor').fill('2')
   await guardarConPin(page, modal, c.id)
-  await expect(modal.getByTestId('comisiones-error')).toHaveText('✕ Esa cuenta está dada de baja.')
+  await expect(modal.getByTestId('comisiones-error')).toHaveText('Esa cuenta está dada de baja.')
 })
 
 test('lector (RN-15): una ráfaga con el foco en Comisión suena el error, deja el campo igual y no manda nada', async ({ page }) => {
@@ -375,8 +375,8 @@ test('el Cajero no ve «Comisiones»', async ({ page }) => {
     expect((await page.request.post('/api/operador', con({ usuario_id: cajero, pin: '4321' }))).status()).toBe(200)
     await page.reload()
     await esperarConectada(page)
-    await irAGestion(page, 'Configuración')
-    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
+    // El menú del Cajero no tiene «Configuración» (C-Venta): se entra por la dirección.
+    await page.goto('/#/configuracion/cuentas-de-cobro')
     await expect(page.getByTestId(`cuenta-cobro-${c.id}`)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Comisiones', exact: true })).toHaveCount(0)
   } finally {
@@ -427,7 +427,7 @@ test('capturas de Comisiones', async ({ page }) => {
     await modal.getByTestId('comision-medio-QR').click()
     await modal.getByTestId('comision-valor').fill('150')
     await modal.getByTestId('comisiones-guardar').click()
-    await expect(modal.getByTestId('comision-comision-error')).toBeVisible()
+    await expect(modal.locator('#comision-valor-error')).toBeVisible()
     await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesError.png` })
     // ComisionesErrorFecha: el backend rechaza la fecha (respuesta simulada).
@@ -443,7 +443,7 @@ test('capturas de Comisiones', async ({ page }) => {
     await modal.getByTestId('comision-desde').fill('2026-11-01')
     await modal.getByTestId('comisiones-guardar').click()
     await ingresarPin(page)
-    await expect(modal.getByTestId('comision-fecha-error')).toBeVisible()
+    await expect(modal.locator('#comision-desde-error')).toBeVisible()
     await fuera()
     await page.screenshot({ path: `${carpeta}/ComisionesErrorFecha.png` })
     await page.unroute(patronPost)

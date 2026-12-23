@@ -9,7 +9,6 @@ import {
   contarTonosError,
   LABEL_CODIGO_O_NOMBRE,
   MS_HUMANO,
-  NOMBRE_CERRAR_MODAL,
   TESTID_CERRAR_VENTANA,
   NOMBRE_DEVOLVER_CON_PIN,
   NOMBRE_IMPRIMIR_ETIQUETAS,
@@ -93,7 +92,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m.getByPlaceholder(PLACEHOLDER_BUSCAR_VENTA)).toBeVisible()
     await expect(m.getByLabel('Período')).toHaveValue('hoy')
     for (const p of PILDORAS_PERIODO) await expect(m.getByLabel('Período').locator('option', { hasText: p })).toHaveCount(1)
-    await expect(m.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
+    await expect(m.getByTestId(TESTID_CERRAR_VENTANA)).toBeVisible()
     const fila = m.locator(`[data-testid="venta-fila"][data-venta-id="${v.id}"]`)
     await expect(fila).toContainText(String(v.numero))
     await expect(fila).toContainText('Efectivo')
@@ -147,7 +146,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(filaA.getByRole('button', { name: 'Más', exact: true })).toBeDisabled()
     await filaA.getByRole('button', { name: 'Menos', exact: true }).click()
     await expect(filaA.getByTestId('devolucion-item-subtotal')).toHaveText('$1.500')
-    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$1\.500$/)
+    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$1\.500\s*$/)
     await expect(d.getByTestId('devolucion-resumen')).not.toContainText('cuenta del cliente')
     await expect(d.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.500')
 
@@ -214,7 +213,7 @@ test.describe('modales como el lienzo — carril D', () => {
 
     await kilos.fill('0,25')
     await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$2.499,75')
-    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$2\.499,75$/)
+    await expect(d.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$2\.499,75\s*$/)
     await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $2.499,75')
 
     // RN-15: la lectura en el campo de kilos no lo cambia.
@@ -303,15 +302,15 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(filas).toContainText(PROD_B)
   })
 
-  // RF-27 (lienzo Ayuda): cuatro columnas por tema; las de etapas posteriores en gris con su etapa.
-  test('Ayuda: cuatro columnas por tema y teclas futuras deshabilitadas', async ({ page }) => {
+  // RF-27 (lienzo Ayuda): cinco columnas por tema; las de etapas posteriores en gris con su etapa.
+  test('Ayuda: cinco columnas por tema y teclas futuras deshabilitadas', async ({ page }) => {
     await tecla(page, 'h')
     const m = page.getByRole('dialog', { name: TITULO_AYUDA })
     await expect(m).toBeVisible()
     for (const t of TEMAS_AYUDA) await expect(m.getByRole('heading', { name: t, exact: true })).toBeVisible()
     const usuario = m.locator('[data-testid="ayuda-fila"][data-accion="cambiar_usuario"]')
     // T-PC4-02 (cambio a propósito): U habilitada; Stock (Alt+S, T-PC6-04) también.
-    await expect(usuario).toHaveText(/Cambiar usuario\s*U/)
+    await expect(usuario).toHaveText(/Cambiar de usuario\s*U/)
     await expect(usuario).not.toHaveAttribute('aria-disabled', 'true')
     const stock = m.locator('[data-testid="ayuda-fila"][data-accion="stock_articulo"]')
     await expect(stock).toHaveText(/Stock\s*Alt\+S/)

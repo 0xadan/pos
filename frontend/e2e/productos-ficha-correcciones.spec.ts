@@ -45,7 +45,7 @@ test('grupo inexistente por enlace: aviso con «Volver a la lista» y sin Guarda
   await abrirEmparejada(page)
   await page.goto('/#/productos/grupos/999999999')
   await expect(page.getByTestId('grupo-error-carga')).toBeVisible()
-  await expect(page.getByTestId('ficha-grupo-panel')).toHaveCount(0)
+  await expect(page.getByTestId('ficha-grupo-panel').getByRole('button', { name: 'Guardar' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Volver a la lista' }).click()
   await expect(page).toHaveURL(/#\/productos\/grupos$/)
 })
@@ -62,7 +62,8 @@ test('Enter en «Otro código» guarda la ficha con el código nuevo (RF-12)', a
   await campo.fill(nuevo)
   await campo.press('Enter')
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
-  await expect(panel.getByLabel(`Código ${nuevo}`)).toHaveValue(nuevo)
+  // El producto no tenía código: el primero de una unidad queda como principal.
+  await expect(panel.getByLabel('Código principal', { exact: true })).toHaveValue(nuevo)
 })
 
 test('«Dar de baja» pide confirmar (foco en Cancelar) y solo cambia el estado, sin pisar lo escrito', async ({ page }) => {

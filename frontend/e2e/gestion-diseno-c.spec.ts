@@ -52,7 +52,7 @@ test.describe('gestión, carril C: Configuración', () => {
     await guardar.click()
     await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText('los cambios')
     await cancelarPinGestion(page)
-    await expect(r.getByRole('status')).toHaveCount(0)
+    await expect(r.getByRole('status').filter({ hasText: /guardad/i })).toHaveCount(0)
   })
 
   test('Local y equipos: letra y cajón en listas, ticket en opciones (RF-47)', async ({ page }) => {

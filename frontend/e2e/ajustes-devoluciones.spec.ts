@@ -81,7 +81,8 @@ import {
   TITULO_VENTANA_PIN,
   ventanaPin,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,  esperadoDelTurno,
+} from './ayudas'
 import { abrirDevolucion, confirmarDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
@@ -130,9 +131,7 @@ async function prepararCaja(page: Page): Promise<void> {
 }
 
 async function efectivoEsperadoAPI(page: Page): Promise<number> {
-  const r = await page.request.get('/api/caja/turno/efectivo-esperado')
-  expect(r.status()).toBe(200)
-  return ((await r.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  return (await esperadoDelTurno(page)).esperado_efectivo_centavos
 }
 
 async function crearClienteAPI(
@@ -324,7 +323,7 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
 
   const dev = await abrirDevolucion(page)
   await sumarDevolucion(dev, 'Azúcar T19 3000')
-  await expect(dev.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$3\.000$/)
+  await expect(dev.getByTestId('devolucion-resumen')).toHaveText(/^Devolvele en efectivo\s*\$3\.000\s*$/)
   await elegirMotivo(dev, 'Otro', 'Paquete roto')
   await confirmarDevolucion(page, dev)
   await expect(dev).toHaveCount(0)

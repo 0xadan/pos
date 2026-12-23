@@ -268,7 +268,8 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+    // Con el foco en una pestaña las flechas ya las usó `Pestanas`: moverlas acá saltearía una vista.
+    if (ev.defaultPrevented || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
     // En las fechas y en la lista de períodos las flechas son del campo.
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement || ev.altKey || ev.ctrlKey || ev.metaKey) return
     ev.preventDefault()
@@ -420,7 +421,7 @@
     {/if}
   </section>
 {:else}
-  <Ventana titulo="Informe de ventas" {onCerrar} tamano="h-170 max-w-240" cuidaFoco="gestion" onkeydown={alTeclear} claseCuerpo="flex min-h-0 flex-col gap-3 px-4 py-3.5">
+  <Ventana titulo="Informe de ventas" idTitulo="titulo-informe-ventas" {onCerrar} tamano="h-170 max-w-240" cuidaFoco="gestion" onkeydown={alTeclear} claseCuerpo="flex min-h-0 flex-col gap-3 px-4 py-3.5">
     <div class="flex flex-wrap items-center gap-3" data-foco-inicial tabindex="-1">
       <Pestanas pestanas={VISTAS.map((v) => ({ id: v.id, nombre: v.nombre, testid: `informe-vista-${v.id}` }))} elegida={vista} onElegir={elegir} etiqueta="Vistas del informe" variante="llena" />
       <span class="flex-1"></span>

@@ -126,9 +126,18 @@
     return () => clearTimeout(temporizador)
   })
 
+  /** Con el alta abierta encima, Esc la cierra a ella sola (RN-15): su ventana lo deja en manos de quien la abre. */
+  function alTeclearAlta(ev: KeyboardEvent): void {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || codigoAlta === null) return
+    ev.preventDefault()
+    void cerrarAlta()
+  }
+
   const CLASE_OPCION = 'flex min-h-9 w-full shrink-0 cursor-pointer items-center rounded-control border border-linea bg-superficie px-2.5 text-left text-control font-semibold hover:bg-azul-muy-claro'
   const rotulo = $derived(textoVolver === 'Volver a la lista' ? 'En la lista' : 'En la boleta')
 </script>
+
+<svelte:window onkeydown={alTeclearAlta} />
 
 <Ventana titulo="Elegir producto" onCerrar={alCerrar} escCierra={codigoAlta === null} tamano="max-w-150" ariaCerrar={textoVolver} testid="modal-elegir-producto">
   <div class="flex shrink-0 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">

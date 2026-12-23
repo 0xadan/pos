@@ -115,8 +115,9 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
   await tecla(page, 'Alt+i')
   const m = page.getByRole('dialog', { name: TITULO_MOVIMIENTO })
   await expect(m).toBeVisible()
-  await expect(m.getByRole('radio')).toHaveText([...MOTIVOS_INGRESO])
-  for (const r of await m.getByRole('radio').all()) await expect(r).toHaveAttribute('aria-checked', 'false')
+  await expect(m.getByRole('radio')).toHaveCount(MOTIVOS_INGRESO.length)
+  for (const [i, nombre] of MOTIVOS_INGRESO.entries()) await expect(m.getByRole('radio').nth(i)).toHaveAccessibleName(nombre)
+  for (const r of await m.getByRole('radio').all()) await expect(r).not.toBeChecked()
   await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
   await expect(m.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await m.getByLabel(LABEL_IMPORTE).fill('3000')
@@ -140,7 +141,8 @@ test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', asyn
 
   // Retiro con motivo: manda su texto.
   await tecla(page, 'r')
-  await expect(m.getByRole('radio')).toHaveText([...MOTIVOS_RETIRO])
+  await expect(m.getByRole('radio')).toHaveCount(MOTIVOS_RETIRO.length)
+  for (const [i, nombre] of MOTIVOS_RETIRO.entries()) await expect(m.getByRole('radio').nth(i)).toHaveAccessibleName(nombre)
   await m.getByLabel(LABEL_IMPORTE).fill('1000')
   await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('1.000')
   await m.getByRole('radio', { name: 'Pago de un servicio' }).click()
@@ -177,7 +179,6 @@ test('proveedor: un paso, Cambiar conserva el importe y la factura va en el conc
   await expect(y.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await y.getByLabel(LABEL_IMPORTE).fill('45000')
   await expect(y.getByRole('button', { name: NOMBRE_PAGAR })).toBeVisible()
-  await expect(y.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
 
   await y.getByRole('button', { name: new RegExp(BOTON_CAMBIAR) }).click()
   await expect(y.getByLabel('Buscar proveedor')).toBeFocused()

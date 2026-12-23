@@ -304,15 +304,15 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   // Segunda pestaña con la agenda ya cargada.
   const otra = await page.context().newPage()
   await otra.goto('/#/compras/reposicion/agenda')
-  await expect(otra.locator(`[data-pago="${mios[0]}"]`)).toBeVisible()
+  await expect(otra.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`)).toBeVisible()
 
   const caja = await esperadoCaja(page)
-  await page.locator(`[data-pago="${mios[0]}"]`).click()
-  await page.locator(`[data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
+  await page.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`).click()
+  await page.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
   const conf = page.getByTestId('modal-pago-pagado')
   await expect(conf).toContainText('Esto no mueve la caja.')
   await conf.getByTestId('pago-confirmar').click()
-  await expect(page.locator(`[data-pago="${mios[0]}"]`)).toHaveCount(0)
+  await expect(page.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`)).toHaveCount(0)
   await expect(filas).toHaveCount(1)
   expect(await esperadoCaja(page)).toBe(caja)
 
@@ -324,11 +324,11 @@ test('RF-43: anotar pago, «Cargar igual», «Pagado» sin tocar la caja, pagos 
   await expect(cerrada).toContainText('Pagado')
 
   // 409 pago_cerrado: la otra pestaña todavía lo ve pendiente.
-  await otra.locator(`[data-pago="${mios[0]}"]`).click()
-  await otra.locator(`[data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
+  await otra.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`).click()
+  await otra.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`).getByTestId('agenda-pagado').click()
   await otra.getByTestId('pago-confirmar').click()
   await expect(otra.getByTestId('agenda-aviso')).toContainText(/Este pago ya lo marcó .+ hoy a las \d{2}:\d{2}\./)
-  await expect(otra.locator(`[data-pago="${mios[0]}"]`)).toHaveCount(0)
+  await expect(otra.locator(`[data-testid="agenda-pago"][data-pago="${mios[0]}"]`)).toHaveCount(0)
   await otra.close()
   await page.request.post(`/api/pagos-pendientes/${mios[1]}/anular`, con({}))
 })

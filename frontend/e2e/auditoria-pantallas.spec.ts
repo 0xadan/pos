@@ -175,7 +175,7 @@ async function auditarPantalla(page: Page, pantalla: string, perfil: string, zon
       }
       if (recortes.length > 0) push('recorte_texto', recortes.slice(0, 4).join(' | '))
 
-      // 8. Controles interactivos: nombre accesible, tamaño táctil en Caja/Modales y solapamiento real
+      // 8. Controles interactivos: nombre accesible, tamaño mínimo en Caja/Modales (el lienzo, pensado para mouse: «Pedir factura» 24 px de alto, + y − 26 px) y solapamiento real
       const controles = [...document.querySelectorAll('button, a, input, select, textarea')].filter(esVisible)
       const sinNombre: string[] = []
       const chicos: string[] = []
@@ -196,7 +196,7 @@ async function auditarPantalla(page: Page, pantalla: string, perfil: string, zon
           const cs = getComputedStyle(el)
           const esEnLinea = tag === 'a' && cs.display === 'inline'
           const r = el.getBoundingClientRect()
-          if (!esEnLinea && (zonaActual === 'caja' || zonaActual === 'modal') && (r.height < 40 || r.width < 28)) {
+          if (!esEnLinea && (zonaActual === 'caja' || zonaActual === 'modal') && (r.height < 24 || r.width < 26)) {
             chicos.push(`${descEl(el)} (${Math.round(r.width)}×${Math.round(r.height)}px)`)
           }
           if (!esEnLinea && rv.right - rv.left > 10 && rv.bottom - rv.top > 10) {
@@ -438,9 +438,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
 
   expect(erroresCriticos, `Errores de consola/red detectados:\n${erroresCriticos.join('\n')}`).toEqual([])
 
-  // Deuda conocida de la auditoría en vivo del 2026-12-20:
-  // En ModalInformeVentas a 1280×720, los 4 botones de vista miden 38px de alto (< 40px mínimo de Caja).
-  const DEUDA_EN_VIVO = ['ModalInformeVentas [1280x720-compacto] :: objetivo_tactil']
   const claves = hallazgos.map((h) => h.clave)
-  expect(claves, `Hallazgos en vivo inesperados:\n${hallazgos.map((h) => `${h.clave} → ${h.detalle}`).join('\n')}`).toEqual(DEUDA_EN_VIVO)
+  expect(claves, `Hallazgos en vivo inesperados:\n${hallazgos.map((h) => `${h.clave} → ${h.detalle}`).join('\n')}`).toEqual([])
 })

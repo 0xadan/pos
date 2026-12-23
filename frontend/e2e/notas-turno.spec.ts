@@ -166,7 +166,7 @@ async function abrirTurnoConF(page: Page): Promise<void> {
   await page.keyboard.press('f')
   const m = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(m).toBeVisible()
-  await m.getByRole('radio', { name: '$20.000' }).click()
+  await m.getByRole('button', { name: '$20.000' }).click()
   await m.getByRole('button', { name: NOMBRE_ABRIR_TURNO_CON }).click()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
 }
@@ -175,7 +175,7 @@ async function abrirTurnoDesdeMenu(page: Page): Promise<void> {
   await page.getByTestId('caja-sin-turno').getByRole('button', { name: 'Abrir turno', exact: true }).click()
   const m = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(m.getByLabel(LABEL_FONDO_FIJO)).toBeVisible()
-  await m.getByRole('radio', { name: '$20.000' }).click()
+  await m.getByRole('button', { name: '$20.000' }).click()
   await m.getByRole('button', { name: NOMBRE_ABRIR_TURNO_CON }).click()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
 }
@@ -297,7 +297,7 @@ test('notas: «Hecha» desaparece la banda y queda «✓ cajero · hoy H:MM» (C
   await expect(campoCodigo(page)).toBeFocused()
 
   const m = await abrirMenuNotas(page)
-  await expect(m.getByText('No hay notas pendientes.')).toBeVisible()
+  await expect(m.getByRole('heading')).toContainText('0 pendientes')
   const tarjeta = m.getByTestId('nota-tarjeta').filter({ hasText: TEXTO_A }).first()
   await expect(tarjeta).toBeVisible()
   await expect(tarjeta).toContainText(new RegExp(`✓ ${cajero.nombre} · ${RE_HOY.source}`))

@@ -114,7 +114,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     // Activar: vuelve. Y repetirlo estando cargado no lo duplica: avisa y no cambia la fila.
     await irASinonimos(page)
     await agregarPalabra(page, CLORO, LAVANDINA)
-    await expect(page.getByTestId('sinonimo-error')).toHaveText('✕ Ese sinónimo ya está cargado.')
+    await expect(page.getByTestId('sinonimo-error')).toHaveText('Ese sinónimo ya está cargado.')
     await expect(page.getByTestId(`sinonimo-${CLORO}`)).toHaveCount(1)
     await page.getByTestId(`sinonimo-alternar-${CLORO}`).click({ force: true })
     await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Prendido')
@@ -198,7 +198,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await page.getByTestId('sinonimo-equivalente').fill('dos palabras')
     await page.getByTestId('sinonimo-agregar').click()
     const err = page.getByTestId('sinonimo-error')
-    await expect(err).toHaveText('✕ Va una sola palabra.')
+    await expect(err).toHaveText('Va una sola palabra.')
     await expect(err).toHaveAttribute('data-campo', 'equivalente')
     await expect(page.getByTestId('sinonimo-equivalente')).toHaveAttribute('aria-invalid', 'true')
     const api = await page.request.post('/api/sinonimos', con({ termino: SIN_CAT, tipo: 'PALABRA', equivalente: 'dos palabras', categoria_id: null, ambos_sentidos: true }))
@@ -209,7 +209,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await page.getByTestId('sinonimo-equivalente').fill(CERVEZA)
     await page.getByTestId('sinonimo-termino').fill(BIRRA)
     await page.getByTestId('sinonimo-agregar').click()
-    await expect(err).toHaveText('✕ Ese sinónimo ya está cargado.')
+    await expect(err).toHaveText('Ese sinónimo ya está cargado.')
 
     // Categoría dada de baja después de armar el desplegable (409 padre_inactivo).
     await page.getByTestId('sinonimo-tipo').selectOption('CATEGORIA')
@@ -218,7 +218,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const baja = await page.request.post(`/api/categorias/${bajaId}/baja`, con({}))
     expect(baja.status(), await baja.text()).toBeLessThan(300)
     await page.getByTestId('sinonimo-agregar').click()
-    await expect(err).toHaveText('✕ Esa categoría está dada de baja.')
+    await expect(err).toHaveText('Esa categoría está dada de baja.')
     await expect(err).toHaveAttribute('data-campo', 'categoria')
   })
 

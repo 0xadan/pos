@@ -584,6 +584,7 @@
 </script>
 
 <Ventana
+  idTitulo="titulo-cobro-cc"
   {titulo}
   tituloSufijo={hecho ? '' : 'Cobro de cuenta'}
   {onCerrar}

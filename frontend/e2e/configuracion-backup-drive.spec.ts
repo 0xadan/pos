@@ -205,14 +205,15 @@ test.describe('Backup a Google Drive en Configuración', () => {
     const modal = page.getByRole('dialog', { name: 'Conectar con Google Drive' })
     await expect(modal).toBeVisible()
     await expect(modal.getByTestId('backup-codigo')).toHaveText('FALS-OK12')
-    await expect(modal).toContainText('Ingresá este código en google.com/device')
-    await expect(modal).toContainText(/Vence \d\d:\d\d/)
+    await expect(modal).toContainText('Entrá a google.com/device')
+    await expect(modal).toContainText('Escribí este código')
+    await expect(modal).toContainText(/el código vence en \d+:\d\d/)
     await expect(modal.getByRole('status')).toContainText('Esperando que autorices…')
     // Nadie toca nada: el sondeo de 3 s ve la autorización del falso.
     await expect(modal).toHaveCount(0, { timeout: 15_000 })
-    await expect(tarjeta(page)).toHaveAttribute('data-estado', 'CONECTADA')
+    await expect(page.getByTestId('backup-drive-estado')).toHaveAttribute('data-estado', 'CONECTADA')
     await expect(page.getByTestId('backup-drive-estado')).toContainText('Conectado a Google Drive.')
-    await expect(tarjeta(page)).toContainText('Carpeta POS Backups')
+    await expect(tarjeta(page)).toContainText('Las copias van a la carpeta «POS Backups»')
     await expect(s.getByRole('button', { name: BOTON_CONECTAR })).toHaveCount(0)
     // El secreto nunca vuelve en la API.
     expect(JSON.stringify(await estadoReal(page))).not.toContain(SECRETO_CLIENTE)
@@ -224,20 +225,20 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await irAConfiguracion(page, 'backup')
     const f = page.getByTestId(`backup-fila-${turno}`)
     await expect(f).toBeVisible()
-    await expect(f).toContainText(`Turno ${turno} · `)
+    await expect(f).toContainText(/Cierre del turno (de .+|\d+)/)
     await expect(f.getByTestId('backup-insignia')).toContainText('Subida a Google Drive', { timeout: 30_000 })
     await turnoAbiertoPorAPI(page)
   })
 
   test('desconectar con PIN; un Z sin Drive queda «Solo en esta PC» (CP-19: el Z no depende de internet)', async ({ page }) => {
     await irAConfiguracion(page, 'backup')
-    await expect(tarjeta(page)).toHaveAttribute('data-estado', 'CONECTADA')
+    await expect(page.getByTestId('backup-drive-estado')).toHaveAttribute('data-estado', 'CONECTADA')
     await seccion(page).getByRole('button', { name: BOTON_DESCONECTAR, exact: true }).click()
     await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText('Desconectar Google Drive')
     await pinConMouse(page, PIN_E2E)
     await expect(ventanaPin(page)).toHaveCount(0)
     // Desconectar borra también el ID y el secreto.
-    expect(await estadoReal(page)).toEqual({ estado: 'DESCONECTADA', tiene_cliente: false, conexion: null })
+    expect(await estadoReal(page)).toEqual({ estado: 'DESCONECTADA', tiene_cliente: false, conexion: null, espacio_usado_bytes: null })
     await expect(seccion(page).getByRole('button', { name: BOTON_CONECTAR, exact: true })).toBeVisible()
 
     const turno = await cierreZ(page)
@@ -251,17 +252,15 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await abrirSimulada(page, sim)
     const s = seccion(page)
     const insignia = (turno: number) => page.getByTestId(`backup-fila-${turno}`).getByTestId('backup-insignia')
-    await expect(insignia(214)).toHaveText('… Subiendo')
-    await expect(insignia(213)).toHaveText('! Pendiente')
+    await expect(insignia(214)).toHaveText(/^Subiendo…/)
+    await expect(insignia(213)).toHaveText('Esperando para subir')
     await expect(page.getByTestId('backup-fila-213')).toContainText('13/12 21:38')
     await expect(page.getByTestId('backup-fila-213')).toContainText('Cierre del turno 213')
-    await expect(insignia(212)).toHaveText('✕ No se guardó')
-    await expect(page.getByTestId('backup-fila-212')).toContainText('No se subió: drive lleno')
-    await expect(insignia(211)).toHaveText('✓ Subido')
-    await expect(insignia(210)).toHaveText('✕ Sin backup')
-    await expect(page.getByTestId('backup-fila-210')).toContainText('No se guardó')
+    await expect(insignia(212)).toHaveText('No se subió: drive lleno')
+    await expect(insignia(211)).toHaveText('Subida a Google Drive')
+    await expect(insignia(210)).toHaveText('No se guardó')
 
-    // CP-19 en pantalla: la misma fila pasa de «! Pendiente» a «✓ Subido» con el sondeo de la lista (5 s).
+    // CP-19 en pantalla: la misma fila pasa de «Esperando para subir» a «Subida a Google Drive» con el sondeo de la lista (5 s).
     sim.lista = sim.lista.map((b) => (b.turno_id === 213 ? { ...b, subida: subida('SUBIDO', { intentos: 2, subido_en: AHORA }) } : b))
     await expect(insignia(213)).toContainText('Subida a Google Drive', { timeout: 12_000 })
 
@@ -269,12 +268,12 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.lista = sim.lista.map((b) => (b.turno_id === 212 ? { ...b, subida: subida('PENDIENTE', { intentos: 1 }) } : b))
     await page.getByTestId('backup-fila-212').getByRole('button', { name: 'Reintentar', exact: true }).click()
     await expect.poll(() => sim.reintentos).toEqual([12])
-    await expect(insignia(212)).toHaveText('! Pendiente')
+    await expect(insignia(212)).toHaveText('Esperando para subir')
 
-    // SIN_FRASE: «✕ Sin backup» y solo «Turno N».
+    // SIN_FRASE: no se guardó porque falta la contraseña.
     sim.lista = [fila(209, F210, 0, null, 'SIN_FRASE')]
     await reentrar(page)
-    await expect(insignia(209)).toHaveText('✕ Sin backup')
+    await expect(insignia(209)).toHaveText('No se guardó: falta la contraseña')
     await expect(page.getByTestId('backup-fila-209')).toContainText('Cierre del turno 209')
 
     // Lista vacía.
@@ -353,7 +352,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await reentrar(page)
     const modal = page.getByRole('dialog', { name: 'Conectar con Google Drive' })
     await expect(modal.getByTestId('backup-codigo')).toHaveText('WDJB-MJHT')
-    await expect(modal).toContainText('Vence 22:10')
+    await expect(modal).toContainText(/el código vence en \d+:\d\d/)
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: null }
     await modal.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(modal).toHaveCount(0)

@@ -208,7 +208,7 @@ test('RF-72: mientras lee, se ve la espera y un segundo clic no manda otro pedid
   await leer(page).click()
 
   await expect(page.getByTestId('boleta-leyendo')).toContainText('Leyendo la boleta…')
-  await expect(page.getByTestId('boleta-leyendo')).toContainText('Puede tardar hasta un minuto.')
+  await expect(page.getByTestId('boleta-leyendo')).toContainText('Puede tardar hasta 45 segundos.')
   await captura(page, 'BoletaLeyendo')
   await expect(leer(page)).toHaveCount(0)
   await page.keyboard.press('Enter')
@@ -462,6 +462,8 @@ test('RF-72, CP-17: la revisión muestra los 7 estados del dibujo, sus motivos y
   await expect(page.getByTestId('leer-otra-confirmar').getByRole('button', { name: 'Volver', exact: true })).toBeFocused()
   await page.getByTestId('leer-otra-aceptar').click()
   await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
+  // Lámina Q-Boleta-subir: el proveedor se ve con la foto ya elegida; se conserva el de antes.
+  await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
   await expect(page.getByLabel('Proveedor', { exact: true }).locator('option:checked')).toHaveText(PROVEEDOR)
 })
 
@@ -651,7 +653,7 @@ test('RF-72: si la revisión de costo falla, la línea no se puede tildar hasta 
   await expect(fila.getByTestId('boleta-revision-fallo')).toHaveText('No se pudo comparar el costo. Reintentá.')
   await pasar(page)
   await expect(fila.getByTestId('boleta-tildar')).toBeDisabled()
-  await expect(fila).toHaveAttribute('data-tildada', 'no')
+  await expect(fila.getByTestId('boleta-tildar')).not.toBeChecked()
   await captura(page, 'BoletaRevisionFallo')
   await expect(page.getByTestId('boleta-tildadas')).toHaveText('Faltan revisar 6')
 
@@ -1076,6 +1078,7 @@ test('RF-72: una boleta vencida avisa con «Leer de nuevo» y deja «Guardar» d
   await captura(page, 'BoletaVencida')
   await page.getByTestId('boleta-leer-de-nuevo').click()
   await expect(page.getByTestId('boleta-sin-foto')).toBeVisible()
+  await page.getByTestId('boleta-foto-input').setInputFiles(fotoNueva())
   await expect(page.getByLabel('Proveedor', { exact: true })).toBeVisible()
 })
 

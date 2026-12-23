@@ -128,7 +128,7 @@ test('HU-20: el costo que sube más del umbral muestra «Subió 15%», el margen
   expect(revQueso.alerta_costo).toBe(true)
   await expect(fila(page, 'Queso Alertas E2E').getByTestId('linea-alerta-variacion')).toBeVisible()
   // Al pie van el pago («Ya la pagué» por defecto) y el total.
-  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
+  await expect(page.locator('[data-testid="pago-compra"][data-estado]')).toHaveAttribute('data-estado', 'PAGADA')
   await captura(page, 'CompraNuevaAlertas')
 })
 
@@ -188,7 +188,7 @@ test('RF-65, RF-43: «Queda a pagar» anota el pago en la agenda; «Ya la pagué
 
   // Por defecto «Ya la pagué»: no pide fecha ni anota nada.
   await nuevaCompra(page, proveedor)
-  await expect(page.getByTestId('pago-compra')).toHaveAttribute('data-estado', 'PAGADA')
+  await expect(page.locator('[data-testid="pago-compra"][data-estado]')).toHaveAttribute('data-estado', 'PAGADA')
   await expect(page.getByTestId('pago-compra-vence')).toHaveCount(0)
   await lineaPorNombre(page, nombre, '2', '1000')
   await page.getByTestId('guardar-compra').click()

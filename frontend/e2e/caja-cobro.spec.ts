@@ -19,7 +19,7 @@
 //           [data-testid="cobro-transferencia"], [data-testid="cobro-qr"], [data-testid="cobro-tarjeta"]:
 //           selector getByLabel('Cuenta de cobro'); en mixto getByLabel('Monto de esta parte · Transferencia|QR|Tarjeta').
 //           En los subpaneles digitales con Mercado Pago o tarjeta (y en el mixto): «Pagar solo una parte» → [data-testid="sumar-medio-*"]; en Efectivo (y QR manual) no hay: el efectivo que no alcanza ofrece [data-testid="pagar-resto"] y se elige el medio de esa parte.
-//           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas'), getByLabel('Recargo (%)'),
+//           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas', { exact: true }), getByLabel('Recargo (%)'),
 //           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4'),
 //           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
 //           En todos los subpasos 2/3/4: la ráfaga del lector se ignora con sonido de error y [data-testid="aviso-lector"].
@@ -62,6 +62,7 @@ import {
   esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,
   TITULO_AYUDA, TITULO_CLIENTE, TITULO_CANCELAR_TICKET, MOTIVOS_CANCELAR,
   pagarRestoCon,
+  esperadoDelTurno,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -150,9 +151,7 @@ async function saldoClienteAPI(page: Page, id: number): Promise<number> {
 }
 
 async function efectivoEsperadoAPI(page: Page): Promise<number> {
-  const r = await page.request.get('/api/caja/turno/efectivo-esperado')
-  expect(r.status()).toBe(200)
-  return ((await r.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  return (await esperadoDelTurno(page)).esperado_efectivo_centavos
 }
 
 test.afterAll(async ({ browser }) => {
@@ -901,11 +900,11 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()
     // T-DIS-05 tanda 6: se ve un tramo por vez; el monto del QR completa el del efectivo.
-    await expect(subQR.getByLabel('Monto de esta parte · QR')).toHaveValue('13.000')
+    await expect(modal.getByLabel('Monto de esta parte · QR')).toHaveValue('13.000')
     await elegirCuenta(subQR, cuentaBId)
     await modal.getByTestId('medio-efectivo').click()
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
-    await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('7000')
+    await expect(modal.getByLabel('Monto de esta parte · Efectivo')).toHaveValue('7.000')
     await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
 
     // RN-15: ráfaga del lector ignorada en subpaso 3 con sonido y aviso.
@@ -993,7 +992,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: tarjeta manual con recargo AJUSTE, P lib
     await expect(campoMarca).toHaveValue('Prex')
     await expect(modal).toBeVisible()
 
-    await subTarjeta.getByLabel('Cuotas').fill('3')
+    await subTarjeta.getByLabel('Cuotas', { exact: true }).fill('3')
     await subTarjeta.getByLabel('Recargo (%)').fill('10')
     await expect(subTarjeta.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.000')
     await expect(subTarjeta.getByTestId('cobro-tarjeta-total')).toHaveText('$11.000')

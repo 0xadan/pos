@@ -103,7 +103,7 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
   await expect(b.getByTestId('baja-confirmar')).toBeDisabled()
   await b.getByTestId('baja-buscar').fill(prod.nombre)
   await b.getByTestId('baja-resultado').first().click()
-  await expect(b.getByTestId('baja-elegido')).toContainText(prod.nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(prod.nombre)
   await b.getByTestId('baja-cantidad').fill('3')
   await b.getByTestId('baja-motivo').getByRole('radio', { name: 'Vencido' }).click()
   await expect(b.getByTestId('baja-confirmar')).toHaveText('Dar de baja')
@@ -127,6 +127,7 @@ test('CP-15 RF-51: dar de baja 3 unidades con clics suma el costo del momento al
 
   // Esc: el primero suelta el campo, el segundo vuelve a la caja.
   await page.keyboard.press('Escape')
+  await expect(b.getByTestId('baja-buscar')).not.toBeFocused() // el campo se suelta recién después del Esc
   await page.keyboard.press('Escape')
   await expect(m).toBeHidden()
 })
@@ -139,10 +140,10 @@ test('RN-15: el lector elige el producto en «Dar de baja»', async ({ page }) =
 
   const b = page.getByTestId('baja-modal')
   await escanearConLector(page, a.codigo)
-  await expect(b.getByTestId('baja-elegido')).toContainText(a.nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(a.nombre)
   // Con uno elegido, otra lectura lo cambia.
   await escanearConLector(page, b2.codigo)
-  await expect(b.getByTestId('baja-elegido')).toContainText(b2.nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(b2.nombre)
   // Un código que no existe: aviso arriba y un tono de error más.
   const tonos1 = await tonosError(page)
   await escanearConLector(page, '7790000000000')
@@ -192,7 +193,7 @@ test('RF-51 RN-15: un pesable con la etiqueta de la balanza carga los gramos, ed
   const m = await abrirListado(page)
   const b = page.getByTestId('baja-modal')
   await escanearConLector(page, etiqueta)
-  await expect(b.getByTestId('baja-elegido')).toContainText(nombre)
+  await expect(b.getByTestId('baja-elegido').getByTestId('baja-buscar')).toHaveValue(nombre)
   // La etiqueta trae el peso: el campo va en kilos y no está vacío; se edita a 0,350.
   await expect(b.getByTestId('baja-cantidad')).not.toHaveValue('')
   await b.getByTestId('baja-cantidad').fill('0,350')

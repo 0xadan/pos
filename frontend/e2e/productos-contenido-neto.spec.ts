@@ -66,7 +66,7 @@ test('contenido neto: el 400 del contrato se muestra en el campo', async ({ page
   await entrar(page)
   await campo(page).fill('0')
   await guardar(page).click()
-  await expect(page.locator('#prod-contenido-error')).toHaveText('✕ El contenido neto no es válido.')
+  await expect(page.locator('#prod-contenido-error')).toHaveText('El contenido neto no es válido.')
   await expect(campo(page)).toHaveAttribute('aria-invalid', 'true')
   expect(await api(page)).toMatchObject({ contenido_milesimas: 2250 })
 })

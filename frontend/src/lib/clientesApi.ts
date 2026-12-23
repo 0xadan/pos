@@ -1,5 +1,4 @@
-// Cliente HTTP de clientes, cuenta corriente, deudores, features y efectivo
-// esperado del turno (RF-05, RF-21, RF-47, RF-71, RN-22, RNF-03, RNF-09, RNF-12).
+// Cliente HTTP de clientes, cuenta corriente, deudores y features (RF-05, RF-21, RF-47, RF-71, RN-22, RNF-03, RNF-09, RNF-12).
 // Sin reintentos automáticos en POST. Plan T-PC1-15 / T-PC1-16.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
@@ -143,15 +142,6 @@ export interface Deudor {
   diasDeuda: number
 }
 
-export interface EfectivoEsperadoTurno {
-  turnoId: number
-  fondoFijoCentavos: number
-  pagosEfectivoVentasCentavos: number
-  cobrosCcEfectivoCentavos: number
-  devolucionesEfectivoCentavos: number
-  esperadoEfectivoCentavos: number
-}
-
 export interface FeaturesCaja {
   fiadoEnabled: boolean
   impresionModo: ImpresionModo
@@ -238,7 +228,6 @@ export interface AptitudCobroCC {
 export interface ClienteClientesApi {
   aptitudCobroCC(id: number, medio: string, montoCentavos: number): Promise<AptitudCobroCC>
   obtenerFeatures(): Promise<FeaturesCaja>
-  obtenerEfectivoEsperado(): Promise<EfectivoEsperadoTurno>
   listar(op?: { q?: string; incluirBajas?: boolean }): Promise<Cliente[]>
   obtener(id: number): Promise<Cliente>
   crear(p: PedidoCrearCliente): Promise<Cliente>
@@ -334,15 +323,6 @@ interface DeudorJSON {
   cliente: ClienteJSON
   ultimo_movimiento: string
   dias_deuda: number
-}
-
-interface EfectivoEsperadoJSON {
-  turno_id: number
-  fondo_fijo_centavos: number
-  pagos_efectivo_ventas_centavos: number
-  cobros_cc_efectivo_centavos: number
-  devoluciones_efectivo_centavos: number
-  esperado_efectivo_centavos: number
 }
 
 interface CobroCCJSON {
@@ -548,18 +528,6 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         fiadoEnabled: r.fiado_enabled,
         impresionModo: r.impresion_modo,
         impresionDefault: r.impresion_default,
-      }
-    },
-
-    async obtenerEfectivoEsperado() {
-      const r = await api.pedir<EfectivoEsperadoJSON>('GET', '/api/caja/turno/efectivo-esperado')
-      return {
-        turnoId: r.turno_id,
-        fondoFijoCentavos: r.fondo_fijo_centavos,
-        pagosEfectivoVentasCentavos: r.pagos_efectivo_ventas_centavos,
-        cobrosCcEfectivoCentavos: r.cobros_cc_efectivo_centavos,
-        devolucionesEfectivoCentavos: r.devoluciones_efectivo_centavos,
-        esperadoEfectivoCentavos: r.esperado_efectivo_centavos,
       }
     },
 

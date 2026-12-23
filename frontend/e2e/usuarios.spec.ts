@@ -40,9 +40,9 @@ interface Cajero {
   nombre: string
 }
 
-async function usuarios(page: Page): Promise<Array<{ id: number; nombre: string; rol: string }>> {
+async function usuarios(page: Page): Promise<Array<{ id: number; nombre: string; rol: string; activo?: boolean }>> {
   const r = await page.request.get('/api/usuarios')
-  return ((await r.json()) as { usuarios: Array<{ id: number; nombre: string; rol: string }> }).usuarios
+  return ((await r.json()) as { usuarios: Array<{ id: number; nombre: string; rol: string; activo?: boolean }> }).usuarios
 }
 
 async function crearCajero(page: Page): Promise<Cajero> {
@@ -163,8 +163,10 @@ test('usuarios: @PC-4 RN-21 alta, nombre repetido, cambio de PIN y baja de un ca
     await expect(baja).toContainText('Lo que vendió queda guardado.')
     await baja.getByRole('button', { name: 'Dar de baja', exact: true }).click()
     await expect(baja).toHaveCount(0)
-    await expect(fila(page, nombre)).toHaveCount(0)
-    expect((await usuarios(page)).some((u) => u.nombre === nombre)).toBe(false)
+    // La fila queda «De baja», con «Reactivar».
+    await expect(fila(page, nombre)).toContainText('De baja')
+    await expect(fila(page, nombre).getByRole('button', { name: 'Reactivar', exact: true })).toBeVisible()
+    expect((await usuarios(page)).some((u) => u.nombre === nombre && u.activo !== false)).toBe(false)
   } finally {
     await bajaPorNombre(page, nombre)
   }
@@ -200,21 +202,21 @@ test('usuarios: @PC-4 RN-21 ConfigCajero con un Cajero operando', async ({ page 
     }
     await expect(seccionesConfiguracion(page).getByRole('link', { name: 'Local y equipos', exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Local y equipos', exact: true })).toBeVisible()
-    // Cuentas de cobro y Genéricos cargan sin 403 (no se voltea la pantalla).
-    await irASeccionConfiguracion(page, 'genericos')
-    await expect(page.getByRole('region', { name: 'Genéricos', exact: true })).toBeVisible()
+    // Cuentas de cobro y Genéricos (ahora en Productos) cargan sin 403 (no se voltea la pantalla).
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     await expect(page.getByRole('region', { name: 'Cuentas de cobro', exact: true })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
     // Genéricos de solo lectura: no se puede pisar el margen que el backend le oculta al Cajero.
-    await irASeccionConfiguracion(page, 'genericos')
-    const genericos = page.getByRole('region', { name: 'Genéricos', exact: true })
-    await expect(genericos.getByTestId('generico-01')).toBeVisible()
-    await expect(genericos.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0)
-    await expect(genericos.getByRole('button', { name: 'Dar de baja', exact: true })).toHaveCount(0)
-    await expect(genericos.getByText('+ Agregar genérico', { exact: false })).toHaveCount(0)
-    // Lienzo 00f4 (ConfCajeroGenericos): el nombre y el rubro son texto, sin campos.
-    await expect(genericos.getByTestId('generico-01').locator('input, select')).toHaveCount(0)
+    await page.goto('/#/productos/genericos')
+    await expect(page.getByTestId('tabla-genericos').getByTestId('generico-fila').first()).toBeVisible()
+    const ficha = page.getByTestId('ficha-generico')
+    await expect(ficha).toContainText('Solo el Dueño cambia los genéricos.')
+    await expect(ficha.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0)
+    await expect(ficha.getByRole('button', { name: 'Dar de baja', exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('nuevo-generico')).toHaveCount(0)
+    // Nada se puede editar y el margen ni se muestra.
+    for (const campo of await ficha.locator('input, select').all()) await expect(campo).not.toBeEditable()
+    await expect(ficha.getByLabel('Margen estimado')).toHaveCount(0)
     expect(pedidos).not.toContain('/api/cuits')
     expect(pedidos).not.toContain('/api/fiscal/cuits')
     // Una ruta vedada a mano cae en Comercio.

@@ -2,7 +2,7 @@
   // «Sacar con la webcam» (RF-56, dibujos ProductoFotoWebcam y ProductoFotoWebcamSinCamara): vista en vivo 4:3,
   // «Sacar» captura un JPEG y lo entrega (la ficha lo sube y cierra). Sin cámara o sin permiso: panel «!» con
   // «Reintentar» y «Subir foto». Al cerrar siempre se apaga la cámara. El <video> usa srcObject (CSP sin blob:).
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { abrirCamara, capturarJPEG, detener } from '../../lib/webcam'
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
@@ -21,6 +21,7 @@
   let video = $state<HTMLVideoElement>()
   let sacando = $state(false)
   let destruido = false
+  let dialogo = $state<HTMLDivElement>()
 
   async function abrir(): Promise<void> {
     estado = 'abriendo'
@@ -33,10 +34,13 @@
     }
     if ('error' in r) {
       estado = 'sin_camara'
-      return
+    } else {
+      stream = r.stream
+      estado = 'lista'
     }
-    stream = r.stream
-    estado = 'lista'
+    // «Reintentar» desaparece con el foco puesto: sin esto, Esc no llega a la ventana.
+    await tick()
+    if (document.activeElement === document.body) dialogo?.focus()
   }
 
   $effect(() => {
@@ -64,7 +68,7 @@
   })
 </script>
 
-<Ventana titulo="Sacar con la cámara" {onCerrar} tamano="max-w-155" testid="modal-webcam">
+<Ventana titulo="Sacar con la cámara" {onCerrar} tamano="max-w-155" testid="modal-webcam" bind:dialogo>
   {#if estado === 'sin_camara'}
     <div class="flex h-75 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo" data-testid="webcam-sin-camara">
       <Icono nombre="atencion" tamano={30} class="text-atencion" />

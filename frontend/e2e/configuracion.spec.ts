@@ -169,7 +169,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 
   await confirmarPin(page)
   await expect(dialogoPin(page)).toHaveCount(0)
-  await expect(imp.getByRole('status')).toContainText('Guardado.')
+  await expect(imp.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   expect((await seccion(page, 'flags')).valores.impresion_modo).toBe('siempre')
 
   await page.reload()
@@ -254,16 +254,20 @@ test('configuracion: genérico 02 editado con PIN', async ({ page }) => {
     return (await r.json()) as Array<{ codigo: string; nombre: string; categoria_id: number; margen_estimado_pb: number }>
   }
   const original = (await lista()).find((g) => g.codigo === '02')!
-  await irAConfiguracion(page, 'Genéricos')
-  const fila = region(page, 'Genéricos').getByTestId('generico-02')
-  await expect(fila.getByLabel('Nombre del genérico 02')).toHaveValue(original.nombre)
+  // Lienzo desde cero: los genéricos se manejan en Productos › Genéricos; la ruta vieja de Configuración lleva ahí.
+  await page.goto('/#/configuracion/genericos')
+  await expect(page).toHaveURL(/#\/productos\/genericos$/)
+  await page.getByRole('link', { name: `Editar ${original.nombre}`, exact: true }).click()
+  const ficha = page.getByTestId('ficha-generico')
+  await expect(ficha.getByLabel('Nombre en la caja')).toHaveValue(original.nombre)
   try {
-    await fila.getByLabel('Nombre del genérico 02').fill('Pan francés e2e')
-    await fila.getByLabel('Margen estimado del 02').fill('35')
-    // Lienzo 00f4: un solo «Guardar» para toda la tabla.
-    await region(page, 'Genéricos').getByRole('button', { name: 'Guardar' }).click()
-    await confirmarPin(page)
-    await expect(dialogoPin(page)).toHaveCount(0)
+    await ficha.getByLabel('Nombre en la caja').fill('Pan francés e2e')
+    await ficha.getByLabel('Margen estimado').fill('35')
+    // El PIN va en la ficha solo si el Dueño no está ya verificado.
+    const pin = ficha.getByTestId('generico-pin')
+    if (await pin.isVisible()) await pin.fill(PIN_E2E)
+    await ficha.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await expect(ficha.getByText('Genérico guardado.')).toBeVisible()
     await expect
       .poll(async () => (await lista()).find((g) => g.codigo === '02'))
       .toMatchObject({ nombre: 'Pan francés e2e', margen_estimado_pb: 3500 })
@@ -439,7 +443,8 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
     await page.goto(`/${RUTA_GESTION.cliente(clienteId)}`)
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
     const modal = page.getByRole('dialog', { name: 'Editar cliente' })
-    await expect(modal.getByLabel('Plazo de pago (días)')).toHaveAttribute('placeholder', '45 (general)')
+    await expect(modal.getByLabel('Plazo para pagar')).toHaveValue('')
+    await expect(modal.getByText('Plazo vacío: usa el general (45 días).')).toBeVisible()
   } finally {
     const f = await seccion(page, 'flags')
     const r = await page.request.put('/api/configuracion/flags', {

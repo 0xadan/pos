@@ -322,7 +322,7 @@
 </script>
 
 {#snippet encabezado()}
-<EncabezadoPantalla titulo="Productos" class="-mx-3 -mt-3 text-texto">
+<EncabezadoPantalla titulo="Productos" testid="cabecera-gestion" class="-mx-3 -mt-3 text-texto">
   {#snippet pestanas()}
     {#if vista !== 'historial'}
     <Pestanas pestanas={PESTANAS} elegida={pestana} etiqueta="Secciones de Productos" testid="pestanas-productos" />
@@ -394,7 +394,7 @@
             texto={soloLectura ? 'O escaneá un código para abrirlo.' : 'O escaneá un código: si existe se abre, y si no, te ofrece crearlo.'}
           />
         </section>
-      {:else if vista === 'ficha' && fichaEsGenerico === true}
+      {:else if vista === 'ficha' && fichaEsGenerico === true && fichaId !== recienCreado}
         {#key fichaId}
           <FichaGenerico
             productoId={fichaId}
@@ -412,7 +412,8 @@
             }}
           />
         {/key}
-      {:else if vista === 'ficha' && fichaEsGenerico === null}
+      <!-- El recién creado no pasa por «Cargando…»: eso desmontaba la ficha y se perdía «Producto guardado.». -->
+      {:else if vista === 'ficha' && fichaEsGenerico === null && fichaId !== recienCreado}
         <section class="flex min-h-0 flex-1 items-center justify-center rounded-bloque border border-linea bg-superficie text-control text-tinta-suave" aria-label="Ficha del producto" data-testid="panel-cargando">Cargando…</section>
       {:else}
         {#key `${claveFicha}-${versionFicha}`}

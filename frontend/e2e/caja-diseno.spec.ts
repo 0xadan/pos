@@ -188,15 +188,13 @@ async function prepararCajaSinConectado(page: Page): Promise<void> {
 }
 
 // T-DIS-02 F4 ronda 1 (caja M-7): el panel de teclas no tapa el botón Cobrar en 1366x768.
-// T-DIS-05 (lienzo CajaTeclas): el panel va centrado abajo y cubre parte del ticket (como el diseño), pero no
-// atrapa toques: Cobrar sigue clickeable.
-test('teclas: el panel no atrapa toques sobre el botón Cobrar en 1366x768', async ({ page }) => {
+// C-Venta-con-Alt: el aviso de teclas va en el lugar de los avisos, sin tapar nada: Cobrar sigue clickeable.
+test('teclas: el aviso de Alt no tapa el botón Cobrar en 1366x768', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await prepararCaja(page)
   await page.keyboard.down('Alt')
   const panel = page.getByTestId('teclas-visibles')
   await expect(panel).toBeVisible()
-  expect(await panel.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
   const cobrar = (await page.getByTestId('boton-cobrar').boundingBox())!
   const punto = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? '', { x: cobrar.x + cobrar.width / 2, y: cobrar.y + cobrar.height / 2 })
   expect(punto).toBe('boton-cobrar')

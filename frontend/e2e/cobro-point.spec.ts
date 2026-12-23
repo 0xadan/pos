@@ -144,7 +144,7 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
     await expect(dialogo(page).getByTestId('cobro-subtitulo')).toHaveText('Tarjeta con Mercado Pago Point')
-    await panel.getByLabel('Cuotas').fill('3')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
     await expect(panel.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.500')
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
@@ -205,7 +205,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
   try {
     await abrirPointPorTeclado(page, id)
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
-    await panel.getByLabel('Cuotas').fill('3')
+    await panel.getByLabel('Cuotas', { exact: true }).fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 

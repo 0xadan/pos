@@ -235,7 +235,7 @@ test('operador-cajero: RN-21 Dueño verificado hace D y G sin ventana del PIN; t
   await expect(ventanaPin(page)).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Caja y turno' }).click()
-  await page.getByRole('menuitem', { name: 'Salir del modo Dueño' }).click()
+  await page.getByRole('button', { name: 'Salir del modo Dueño' }).click()
   await expect(page.getByTestId('indicador-operador')).toContainText('sin verificar')
   await page.keyboard.press('g')
   await expect(linea(page)).toHaveText('Abrir el cajón')
@@ -358,7 +358,7 @@ test('operador-cajero: RN-21 403 sin_permiso muestra el aviso de una línea y «
     { times: 1 })
     await escanearConLector(page, EAN_COCA)
     const aviso = page.getByTestId('aviso-sin-permiso')
-    await expect(aviso).toHaveText(new RegExp(`^${TEXTO_SIN_PERMISO}`))
+    await expect(aviso).toHaveText(new RegExp(`^\\s*${TEXTO_SIN_PERMISO}`))
     await expect(aviso).not.toContainText('Esto lo puede hacer solo el Dueño.')
     await aviso.getByRole('button', { name: 'Cambiar operador' }).click()
     await expect(page.getByRole('dialog', { name: 'Cambiar de usuario' })).toBeVisible()
@@ -439,7 +439,7 @@ test('operador-cajero: RN-21 ficha de producto del Cajero sin Costo, Margen, His
     await expect(page.getByText('Margen', { exact: false })).toHaveCount(0)
     await expect(page.getByTestId('calcular-desde-costo')).toHaveCount(0)
     await expect(page.getByText('Historial de precios')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Guardar(?! nota)/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Guardar(?! (la )?nota)/ })).toHaveCount(0)
     // Recargar parado en la ficha no pide el historial (sería 403) ni muestra un error.
     const historial: string[] = []
     page.on('request', (r) => { if (/\/historial($|\?)/.test(r.url())) historial.push(r.url()) })

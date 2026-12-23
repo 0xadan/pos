@@ -125,14 +125,14 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     await expect(elegida).toContainText(formatearPantalla(sinFactura!.monto_centavos))
     await expect(elegida).toBeInViewport()
     expect(await (await page.request.get('/api/cobros-recibidos')).json()).toEqual(antes)
-    await page.locator('body').click({ position: { x: 700, y: 20 } })
+    await page.getByRole('heading', { level: 1 }).click() // fuera de todo campo: en un campo el primer Esc solo suelta el foco
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/#\/cobros-recibidos$/)
     await expect(page.locator('[data-elegida="true"]')).toHaveCount(0)
     await page.goto(`/#/conciliacion/${MES}`)
 
     // Esc desde la pantalla vuelve a la caja.
-    await page.locator('body').click({ position: { x: 700, y: 20 } })
+    await page.getByRole('heading', { level: 1 }).click() // fuera de todo campo: en un campo el primer Esc solo suelta el foco
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/#\/$/)
     await expect(tituloCaja(page)).toBeVisible()

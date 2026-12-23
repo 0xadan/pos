@@ -43,7 +43,7 @@ test('fiado (lienzo): rótulo Cliente, Límite, botón Cambiar y medidas del lie
     await expect(panel.getByRole('heading', { name: 'Fiado' })).toHaveCount(0)
     const tarjeta = d.getByTestId('cobro-fiado-cliente')
     await expect(tarjeta.getByText(nombre, { exact: true })).toBeVisible()
-    await expect(tarjeta.getByText('Límite $50.000', { exact: true })).toBeVisible()
+    await expect(tarjeta.getByText(/^Límite \$50\.000( · debe desde el \d{2}\/\d{2})?$/)).toBeVisible()
     const cambiar = tarjeta.getByRole('button', { name: 'Cambiar cliente', exact: true })
     await expect(cambiar).toBeVisible()
     expect((await cambiar.boundingBox())!.height).toBeGreaterThanOrEqual(30)

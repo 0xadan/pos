@@ -60,7 +60,7 @@
   }
 </script>
 
-<Ventana titulo="Teclas" onCerrar={cerrar} testid="modal-ayuda" tamano="max-w-285" claseCuerpo="flex flex-col gap-3.5 overflow-hidden px-4 py-3.5">
+<Ventana titulo="Teclas" idTitulo="titulo-ayuda" onCerrar={cerrar} testid="modal-ayuda" tamano="max-w-285" claseCuerpo="flex flex-col gap-3.5 overflow-hidden px-4 py-3.5">
   <Buscador etiqueta="Buscar en la ayuda" placeholder="Buscá qué querés hacer: «retiro», «factura»…" bind:value={busqueda} onkeydown={alEscribir} />
   <div class="con-teclas sin-aro flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto outline-none" tabindex="-1" data-foco-inicial data-testid="ayuda-cuerpo">
     <div class="grid grid-cols-5 gap-4">

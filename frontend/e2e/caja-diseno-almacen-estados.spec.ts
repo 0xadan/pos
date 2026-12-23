@@ -99,7 +99,7 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     expect((await page.request.post('/api/cobros-recibidos/actualizar', con({}))).status()).toBe(200)
     const pildora = page.getByTestId('contador-cobros-recibidos')
     await expect(pildora).toHaveText('3 nuevos')
-    expect(await css(boton, 'background-color')).toBe(AZUL_CLARO)
+    await expect.poll(() => css(boton, 'background-color')).toBe(AZUL_CLARO)
     expect(await css(boton, 'box-shadow')).toContain(AZUL)
     expect(await css(boton, 'color')).toBe(AZUL)
     expect(await css(pildora, 'background-color')).toBe(AZUL)

@@ -530,7 +530,9 @@ export async function elegirCuenta(panel: Locator, id: number | string): Promise
     await page.locator(`input[data-opcion="${id}"]`).check()
     await page.getByTestId('cuenta-usar').click()
   }
-  await expect(cuenta).toHaveAttribute('data-cuenta', String(id))
+  // Una cuenta que no factura algún rubro cambia el panel por el paso del aviso (K-Rubro).
+  const marcada = cuenta.and(panel.page().locator(`[data-cuenta="${id}"]`))
+  await expect(marcada.or(panel.page().getByTestId('aviso-rubro')).first()).toBeVisible()
 }
 
 /** Id de la cuenta elegida en un panel del cobro; '' si no hay. */
@@ -732,7 +734,7 @@ export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 /** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
 export const TITULO_AYUDA = 'Teclas'
-export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const
+export const TEMAS_AYUDA = ['Vender', 'Ticket', 'Caja y turno', 'Al cobrar', 'Ir a'] as const
 
 // --- T-DIS-06 (pantallas de gestión como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
 // Marco común (T-CERO-01): menú lateral «Principal» (components/base/MenuLateral) con «Caja» y las secciones
@@ -977,4 +979,13 @@ export async function bajarCajeros(page: Page): Promise<void> {
   for (const u of usuarios.filter((x) => x.rol === 'CAJERO')) {
     await page.request.post(`/api/usuarios/${u.id}/baja`, { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } })
   }
+}
+
+/** Lo que debería haber en efectivo, por la previa del Z (solo el Dueño; ya no hay GET del efectivo esperado). */
+export async function esperadoDelTurno(page: Page): Promise<{ esperado_efectivo_centavos: number; turno_id: number }> {
+  const t = (await (await page.request.get('/api/caja/turno')).json()) as { turno: { id: number } }
+  const r = await page.request.post('/api/caja/turno/cierre-z/previa', { headers: { Origin: ORIGEN }, data: { contado_efectivo_centavos: 0 } })
+  expect(r.status(), await r.text()).toBe(200)
+  const { esperado_efectivo_centavos } = (await r.json()) as { esperado_efectivo_centavos: number }
+  return { esperado_efectivo_centavos, turno_id: t.turno.id }
 }

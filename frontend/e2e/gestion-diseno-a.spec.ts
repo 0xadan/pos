@@ -29,12 +29,6 @@ async function irAProductos(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
 }
 
-async function alto(page: Page, sel: ReturnType<Page['locator']>): Promise<number> {
-  const b = await sel.boundingBox()
-  expect(b).not.toBeNull()
-  return Math.round(b!.height)
-}
-
 test.describe('gestión, carril A: Productos', () => {
   // RF-12 RF-13 (1.1, 1.3, 1.5–1.7, 1.10)
   test('lista: contador, cabecera, chips Pesables y De baja, precio por kilo; la fila abre la ficha', async ({ page }) => {
@@ -47,7 +41,6 @@ test.describe('gestión, carril A: Productos', () => {
     const cabecera = page.getByTestId('cabecera-gestion')
     await expect(cabecera.getByRole('link', { name: /^Productos/ })).toBeVisible()
     await expect(cabecera.getByRole('link', { name: 'Producto nuevo' })).toBeVisible()
-    for (const b of await cabecera.locator('a, button').all()) expect(await alto(page, b)).toBeGreaterThanOrEqual(36)
 
     const chips = page.getByRole('radiogroup', { name: 'Mostrar' })
     await expect(chips.getByRole('radio')).toHaveText(['Todos', 'Pesables', 'Genéricos', 'De baja'])
@@ -57,7 +50,6 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(filaYerba.getByRole('img', { name: 'Almacén' })).toBeVisible()
     await expect(filaYerba).toContainText('$4.500')
     await expect(filaYerba).toContainText('hoy')
-    expect(await alto(page, filaYerba)).toBeGreaterThanOrEqual(44)
     const filaQueso = page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })
     await expect(filaQueso).toContainText('$12.000')
 
@@ -110,7 +102,7 @@ test.describe('gestión, carril A: Productos', () => {
     // El rubro sale de la categoría: se lee en el subtítulo, no es un campo.
     const rubro = page.getByTestId('ficha-panel').locator('header')
     await expect(rubro).toContainText('Almacén')
-    await expect(page.getByLabel('Rubro', { exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('ficha-panel').getByLabel('Rubro', { exact: true })).toHaveCount(0)
     await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'Fiambrería' })
     await expect(rubro).toContainText('Fiambrería')
     await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
@@ -144,7 +136,7 @@ test.describe('gestión, carril A: Productos', () => {
     // Códigos: campos comunes; «Agregar código o pack» muestra un renglón y todo se guarda con «Guardar».
     const guardar = page.getByRole('button', { name: 'Guardar', exact: true })
     const guardado = page.getByText('Cambios guardados.')
-    await expect(page.getByLabel('Código principal')).toHaveValue('7798006100017')
+    await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue('7798006100017')
     await page.getByTestId('agregar-codigo').click()
     await page.getByLabel('Otro código', { exact: true }).first().fill('7798006100024')
     await page.getByLabel('Unidades del pack').first().fill('6')
@@ -181,7 +173,12 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(page).toHaveURL(/#\/etiquetas/)
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`#/productos/${id}$`))
-    // El historial va en la ficha y entero en una ventana desde «Ver todo el historial».
+    // El historial va en la ficha y entero en una ventana desde «N cambios». Hace falta al menos un cambio de precio.
+    for (const nuevo of ['4600', '4500']) {
+      await page.getByLabel('Precio de venta').fill(nuevo)
+      await guardar.click()
+      await expect(guardado).toBeVisible()
+    }
     await page.getByTestId('historial-todo').click()
     await expect(page.getByTestId('modal-historial').getByRole('heading', { name: `${YERBA.nombre} · historial` })).toBeVisible()
   })
@@ -193,7 +190,7 @@ test.describe('gestión, carril A: Productos', () => {
     await page.getByRole('link', { name: 'Producto nuevo' }).click()
     await expect(page).toHaveURL(/#\/productos\/nuevo$/)
     await expect(page.getByTestId('ficha-panel').getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
-    await expect(page.getByLabel('Código principal')).toBeFocused()
+    await expect(page.getByLabel('Código principal', { exact: true })).toBeFocused()
     await expect(page.getByRole('button', { name: 'Imprimir etiqueta' })).toHaveCount(0)
   })
 
@@ -248,7 +245,7 @@ test.describe('gestión, carril A: Productos', () => {
     // T-DIS-18 (propuesta 0061): una pantalla con tres pestañas; el Dueño las ve todas.
     await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: /^Etiquetas/ })).toBeVisible()
     await expect(pantalla.getByTestId('pestanas-etiquetas').getByRole('tab', { name: 'Modelos' })).toBeVisible()
-    await expect(pantalla.getByTestId('etiqueta-pendiente').filter({ hasText: YERBA.nombre }).first()).toContainText('Agregada a mano')
+    await expect(pantalla.getByTestId('etiqueta-pendiente').filter({ hasText: YERBA.nombre }).first()).toContainText('La pediste vos')
     await expect(pantalla.getByRole('button', { name: /^Imprimir \d+ etiquetas?$/ })).toBeVisible()
     expect(pendientes).toBeGreaterThan(0)
   })

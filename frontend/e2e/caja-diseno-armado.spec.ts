@@ -1,4 +1,4 @@
-// Armado de la caja y píldoras por rubro: productos y código a la izquierda, ticket y Cobrar a la derecha; Alt+1 Más
+// Armado de la caja y píldoras por rubro: código, ticket y Cobrar a la izquierda, productos a la derecha; Alt+1 Más
 // usados y Alt+2..5 por orden. RF-27 RF-63 HU-02 RN-15 @PC-1.
 import { expect, test, type Page } from '@playwright/test'
 import { abrirEmparejada, asegurarTurnoAbierto, limpiarTicketSiExiste } from './ayudas'
@@ -16,17 +16,17 @@ for (const vista of [
   { ancho: 1366, alto: 768 },
   { ancho: 1920, alto: 1080 },
 ]) {
-  test(`armado ${vista.ancho}×${vista.alto}: código y productos a la izquierda, ticket y Cobrar a la derecha`, async ({ page }) => {
+  test(`armado ${vista.ancho}×${vista.alto}: código, ticket y Cobrar a la izquierda, productos a la derecha`, async ({ page }) => {
     await page.setViewportSize({ width: vista.ancho, height: vista.alto })
     await prepararCaja(page)
     const panel = (await page.getByTestId('panel-lateral').boundingBox())!
     const ticket = (await page.getByTestId('ticket-lista').boundingBox())!
     const cod = (await codigo(page).boundingBox())!
     const cobrar = (await page.getByTestId('boton-cobrar').boundingBox())!
-    // Productos y código a la izquierda; el ticket a la derecha y más angosto que los productos.
-    expect(panel.x + panel.width).toBeLessThanOrEqual(ticket.x + 1)
-    expect(cod.x + cod.width).toBeLessThanOrEqual(ticket.x + 1)
-    expect(panel.width).toBeGreaterThan(ticket.width)
+    // C-Venta: código y ticket a la izquierda; los productos a la derecha y más angostos que el ticket.
+    expect(ticket.x + ticket.width).toBeLessThanOrEqual(panel.x + 1)
+    expect(cod.x + cod.width).toBeLessThanOrEqual(panel.x + 1)
+    expect(ticket.width).toBeGreaterThan(panel.width)
     // Cobrar queda en la columna del ticket.
     expect(cobrar.x).toBeGreaterThanOrEqual(ticket.x - 1)
     expect(cobrar.x + cobrar.width).toBeLessThanOrEqual(ticket.x + ticket.width + 1)

@@ -338,7 +338,9 @@ for (const vista of VISTAS) {
         const controles = panel.locator('input:visible, select:visible, button:visible')
         const n = await controles.count()
         for (let i = 0; i < n; i++) {
-          const c = await caja(controles.nth(i))
+          // Lienzo desde cero: el input va sin borde dentro de su recuadro (`Campo`); lo que se ve y se toca es el recuadro.
+          const esInput = await controles.nth(i).evaluate((el) => el.tagName === 'INPUT')
+          const c = await caja(esInput ? controles.nth(i).locator('xpath=..') : controles.nth(i))
           const id = (await controles.nth(i).getAttribute('id')) ?? (await controles.nth(i).textContent()) ?? ''
           expect(c.height, `control «${id.trim()}» de ${medio}`).toBeGreaterThanOrEqual(28)
         }
@@ -436,7 +438,8 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     // Paso del PIN (lámina K-Fiado): los medios se pueden tocar (salen del PIN) y «Volver al ticket» cierra.
     await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
     await expect(d.getByTestId('cobro-pin')).toBeVisible()
-    for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toBeEnabled()
+    // Ninguno queda trabado por el PIN (el medio sin cuenta se ve punteado, `aria-disabled`, pero se puede tocar).
+    for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).not.toHaveAttribute('disabled')
     await d.getByTestId('medio-efectivo').click()
     await expect(d.getByTestId('cobro-pin')).toHaveCount(0)
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()

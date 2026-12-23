@@ -100,6 +100,9 @@
   })
   const produccion = $derived((entornoVisto || entorno) === 'produccion')
   const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
+  // El punto de venta que falta se pide arriba solo con el certificado sano; si el panel de arriba está ocupado con el
+  // certificado, se carga abajo con el resto de los datos.
+  const pvArriba = $derived(faltaPv && !['SIN_CERTIFICADO', 'VENCIDO', 'POR_VENCER'].includes(cert?.estado ?? ''))
 
   const barra = $derived(tope === null || tope.topeAnualCentavos === null || tope.porcentajePB === null ? null : Math.min(100, Math.max(0, Math.floor(tope.porcentajePB / 100))))
   const colorBarra = $derived(tope?.nivel === 'roja' || tope?.nivel === 'superado' ? 'bg-error' : tope?.nivel === 'amarilla' ? 'bg-atencion' : 'bg-azul')
@@ -253,6 +256,7 @@
         <div>{@render cargar('Renovar el certificado', true)}</div>
       {:else}
         {#if faltaPv}
+          {#if probado}<Aviso tipo="listo" titulo="Conectado con ARCA{produccion ? ', en Producción' : ' en Modo prueba'}." />{/if}
           <Aviso tipo="atencion" titulo="Falta el punto de venta." texto="Sin él, los pagos digitales de este negocio no se facturan." />
           <div class="flex items-end gap-2">
             <Campo class="w-40" rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
@@ -294,7 +298,7 @@
           <option value="">Sin elegir</option>
           {#each CATEGORIAS as cat (cat)}<option value={cat}>{cat}</option>{/each}
         </ListaElegir>
-        {#if !faltaPv}
+        {#if !pvArriba}
           <Campo rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
         {/if}
       </div>

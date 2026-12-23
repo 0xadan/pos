@@ -15,7 +15,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import type { AvisoPago } from '../lib/agendaApi'
   import { ALTOS_BARRA, ANCHOS_BARRA, pasoBarra } from '../lib/barras'
-  import { crearClienteClientesApi } from '../lib/clientesApi'
+  import { crearClienteCaja } from '../lib/cajaApi'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { formatearPantalla } from '../lib/dinero'
   import { hoyLocal } from '../lib/fecha'
@@ -182,7 +182,8 @@
     cajon: () =>
       pedir(
         'cajon',
-        () => crearClienteClientesApi(api).obtenerEfectivoEsperado(),
+        // El esperado se ve con la vista previa del cierre (solo el Dueño, queda auditado); no cierra ni anota nada.
+        () => crearClienteCaja(api).previaZ(0),
         (r) => {
           cajonCentavos = r.esperadoEfectivoCentavos
           sinTurno = false

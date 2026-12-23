@@ -230,6 +230,7 @@
       if (motivoId === 'otro') campoOtro?.focus()
       return
     }
+    const foco = document.activeElement
     enviando = true
     aviso = null
     errorCantidad = null
@@ -246,6 +247,9 @@
       else aviso = u.mensaje
     } finally {
       enviando = false
+      // El botón apagado suelta el foco: sin devolverlo, Esc dejaba la pantalla en vez de limpiar el formulario.
+      await tick()
+      if (document.activeElement === document.body) (foco instanceof HTMLElement && foco !== document.body && foco.isConnected ? foco : campoBuscar)?.focus()
     }
   }
 

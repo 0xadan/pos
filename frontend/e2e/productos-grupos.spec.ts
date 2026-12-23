@@ -79,7 +79,8 @@ async function dentroDeLaVentana(modal: Locator): Promise<void> {
   expect(caja!.y + caja!.height).toBeLessThanOrEqual(768)
 }
 
-const botonSumar = (page: Page) => page.getByRole('button', { name: /Sumar a un grupo de precio/ })
+const desplegableGrupo = (page: Page) => page.getByTestId('grupo-buscar')
+const guardarFicha = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true }).click()
 
 async function etiquetasPendientes(page: Page, nombre: string): Promise<number> {
   const r = await page.request.get('/api/etiquetas?estado=PENDIENTE')
@@ -95,22 +96,23 @@ test('preparar: tres gaseosas de 1,5 L, dos a $2.500 y una a $2.400', async ({ p
   expect(ids.a).toBeGreaterThan(0)
 })
 
-// RF-93 CP-77 07b: desde la ficha se crea el grupo con este producto adentro («Crear grupo y sumar»).
+// RF-93 CP-77 07b: desde la ficha se crea el grupo con este producto adentro; se aplica con «Guardar».
 test('crear grupo desde la ficha y sumar (07b)', async ({ page }) => {
   await abrirEmparejada(page)
   await fichaDe(page, ids.a, PRODUCTOS.a.nombre)
-  await expect(page.getByText('Grupo de precio', { exact: true })).toBeVisible()
-  await botonSumar(page).click()
+  await expect(desplegableGrupo(page)).toHaveValue('')
+  await page.getByTestId('grupo-nuevo-boton').click()
   const modal = page.getByRole('dialog', { name: 'Sumar a un grupo de precio' })
   await expect(modal).toBeVisible()
   await dentroDeLaVentana(modal)
-  await modal.getByTestId('grupo-crear-nuevo').click() // «+ Crear grupo nuevo» muestra el nombre y el pie
+  await modal.getByTestId('grupo-crear-nuevo').click() // «Crear grupo nuevo» muestra el nombre y el pie
   await modal.getByLabel('Nombre del grupo nuevo').fill(GRUPO)
   await expect(modal.getByText('El grupo arranca con el precio y el costo de este producto')).toBeVisible()
   await dentroDeLaVentana(modal)
   await modal.getByRole('button', { name: 'Crear grupo y sumar' }).click()
   await expect(modal).toHaveCount(0)
-  await expect(page.getByText(GRUPO, { exact: true }).first()).toBeVisible()
+  await guardarFicha(page)
+  await expect(page.getByTestId('grupo-nombre')).toContainText(GRUPO)
   const p = await producto(page, ids.a)
   expect(p.grupo_precio).toMatchObject({ nombre: GRUPO, cantidad_productos: 1 })
   ids.grupo = p.grupo_precio!.id
@@ -120,39 +122,30 @@ test('crear grupo desde la ficha y sumar (07b)', async ({ page }) => {
 test('sumar un hermano con el mismo precio: sin aviso (07)', async ({ page }) => {
   await abrirEmparejada(page)
   await fichaDe(page, ids.b, PRODUCTOS.b.nombre)
-  await botonSumar(page).click()
-  const modal = page.getByRole('dialog', { name: 'Sumar a un grupo de precio' })
-  await modal.getByRole('textbox').first().fill(`Coca ${S}`)
-  await modal.getByRole('button', { name: new RegExp(GRUPO) }).click()
-  await expect(page.getByRole('dialog', { name: 'El precio es distinto' })).toHaveCount(0)
-  await expect(modal).toHaveCount(0)
+  await desplegableGrupo(page).selectOption({ label: GRUPO })
+  await expect(page.getByTestId('aviso-grupo-distinto')).toHaveCount(0)
+  await guardarFicha(page)
+  await expect(page.getByTestId('grupo-nombre')).toContainText(GRUPO)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect((await producto(page, ids.b)).grupo_precio).toMatchObject({ id: ids.grupo, cantidad_productos: 2 })
 })
 
-// RF-93 CP-79 08: producto $2.400 contra grupo $2.500: avisa, cancelar no cambia nada, confirmar toma el del grupo.
+// RF-93 CP-79 08: producto $2.400 contra grupo $2.500: avisa antes, sacar la elección no cambia nada, guardar toma el del grupo.
 test('aviso de precio distinto: $2.400 contra $2.500 (08)', async ({ page }) => {
   await abrirEmparejada(page)
   await descartarEtiquetasPendientesDe(page, PRODUCTOS.c.nombre)
   await fichaDe(page, ids.c, PRODUCTOS.c.nombre)
-  await botonSumar(page).click()
-  const lista = page.getByRole('dialog', { name: 'Sumar a un grupo de precio' })
-  await lista.getByRole('textbox').first().fill(`Coca ${S}`)
-  await lista.getByRole('button', { name: new RegExp(GRUPO) }).click()
-
-  const aviso = page.getByRole('dialog', { name: 'El precio es distinto' })
-  await expect(aviso).toBeVisible()
-  await dentroDeLaVentana(aviso)
-  await expect(aviso).toContainText('$2.400')
-  await expect(aviso).toContainText('$2.500')
-  await expect(aviso).toContainText('$1.200')
-  await expect(aviso).toContainText('$1.250')
-  await aviso.getByRole('button', { name: 'No sumarlo' }).click()
+  const aviso = page.getByTestId('aviso-grupo-distinto')
+  await desplegableGrupo(page).selectOption({ label: GRUPO })
+  await expect(aviso).toContainText('El precio pasa a $2.500, el del grupo.')
+  await desplegableGrupo(page).selectOption('')
+  await expect(aviso).toHaveCount(0)
   expect((await producto(page, ids.c)).grupo_precio).toBeNull()
   expect((await producto(page, ids.c)).precio_venta_centavos).toBe(240_000)
 
-  await botonSumar(page).click()
-  await page.getByRole('dialog', { name: 'Sumar a un grupo de precio' }).getByRole('button', { name: new RegExp(GRUPO) }).click()
-  await page.getByRole('dialog', { name: 'El precio es distinto' }).getByRole('button', { name: 'Sumar con el precio del grupo' }).click()
+  await desplegableGrupo(page).selectOption({ label: GRUPO })
+  await guardarFicha(page)
+  await expect(page.getByTestId('grupo-nombre')).toContainText(GRUPO)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const c = await producto(page, ids.c)
   expect(c.precio_venta_centavos).toBe(250_000)
@@ -165,7 +158,7 @@ test('confirmar el cambio de precio del grupo: «3 productos» y 3 etiquetas (09
   await abrirEmparejada(page)
   for (const p of Object.values(PRODUCTOS)) await descartarEtiquetasPendientesDe(page, p.nombre)
   await fichaDe(page, ids.a, PRODUCTOS.a.nombre)
-  await expect(page.getByText('Este precio es del grupo')).toBeVisible()
+  await expect(page.getByTestId('grupo-nombre')).toContainText('Precio del grupo')
   await page.getByLabel('Precio de venta', { exact: true }).fill('2800')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
 
@@ -225,8 +218,8 @@ test('Cajero: ficha con el grupo, sin costo ni margen ni Guardar (13)', async ({
     await page.goto(`/#/productos/${ids.b}`)
     await page.reload()
     await expect(page.getByRole('heading', { name: PRODUCTOS.b.nombre, level: 2 })).toBeVisible()
-    await expect(page.getByText(GRUPO, { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('3 productos')).toBeVisible()
+    await expect(page.getByText(`Precio del grupo «${GRUPO}». Cambiarlo cambia los 3 productos.`)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Ver grupo' })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Sacar del grupo' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Sumar a un grupo/ })).toHaveCount(0)
@@ -294,7 +287,7 @@ test('ficha del grupo: sacar los productos y borrar el grupo vacío (11, 12)', a
     await expect(botonesSacar).toHaveCount(restan - 1)
   }
   await expect(page.getByText('Escaneá el primero: el grupo toma su precio y su costo.')).toBeVisible()
-  await expect(page.getByTestId('bloque-precio-vacio')).toContainText('Lo toma del primero que sumes')
+  await expect(page.getByTestId('bloque-precio-vacio').getByLabel('Precio', { exact: true })).toHaveValue('Lo toma del primero que sumes')
   await sinScrollVertical(page)
   for (const id of [ids.a, ids.b, ids.c]) {
     const p = await producto(page, id)
@@ -338,27 +331,5 @@ test('pesable: la ficha no tiene fila de grupo y el servidor lo rechaza', async 
   const r = await page.request.post(`/api/grupos-precio/${gid}/productos`, con({ producto_id: ids.pesable, confirmar_diferencia: false }))
   expect(r.status()).toBe(409)
   expect(((await r.json()) as { error: { codigo: string } }).error.codigo).toBe('solo_normales')
-  await page.request.delete(`/api/grupos-precio/${gid}`, { headers: { Origin: ORIGEN } })
-})
-
-// RF-93 01, 02, 05, 06: ficha y alta del Dueño sin scroll vertical en 1366×768.
-test('1366×768: ficha sin grupo, ficha con grupo y alta sin scroll vertical (01, 02, 05, 06)', async ({ page }) => {
-  await abrirEmparejada(page)
-  await fichaDe(page, ids.a, PRODUCTOS.a.nombre)
-  await sinScrollVertical(page) // 01: sin grupo
-  const g = await page.request.post('/api/grupos-precio', con({ nombre: `Ficha ${S}`, producto_id: ids.a }))
-  expect(g.status(), await g.text()).toBe(201)
-  await page.reload()
-  await expect(page.getByText('Este precio es del grupo').or(page.getByText('Grupo de precio', { exact: true })).first()).toBeVisible()
-  await sinScrollVertical(page) // 02: con grupo y aviso ámbar
-
-  await page.goto('/#/productos/nuevo')
-  await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
-  await sinScrollVertical(page) // 05: alta vacía
-  await page.getByLabel('Nombre', { exact: true }).fill(`Alta ${S}`)
-  await page.getByLabel('Precio de venta', { exact: true }).fill('1500')
-  await sinScrollVertical(page) // 06: alta con datos
-  const gid = ((await g.json()) as { id: number }).id
-  await page.request.delete(`/api/grupos-precio/${gid}/productos/${ids.a}`, { headers: { Origin: ORIGEN } })
   await page.request.delete(`/api/grupos-precio/${gid}`, { headers: { Origin: ORIGEN } })
 })

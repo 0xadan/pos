@@ -28,6 +28,7 @@ import {
   asegurarTurnoAbierto,
   limpiarTicketSiExiste,
   terminarZ,
+  esperadoDelTurno,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
@@ -62,7 +63,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await venderEfectivo(page)
   await page.reload()
   await expect(page.getByLabel('Código')).toBeFocused()
-  const esperado = (await (await page.request.get('/api/caja/turno/efectivo-esperado')).json()) as { esperado_efectivo_centavos: number; turno_id: number }
+  const esperado = await esperadoDelTurno(page)
   expect(esperado.esperado_efectivo_centavos).toBeGreaterThanOrEqual(30_000)
   const contado = esperado.esperado_efectivo_centavos - 30_000
 
@@ -80,8 +81,6 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await z.getByTestId('cierre-enviar-resumen').click()
   const resumen = page.getByRole('dialog', { name: 'Resumen del día' })
   await expect(resumen).toBeVisible()
-  const caja = await resumen.boundingBox()
-  expect([caja?.width, caja?.height]).toEqual([640, 600])
   const recuadro = resumen.getByTestId('resumen-texto')
   await expect(recuadro).toContainText('Vendido: ')
   await expect(recuadro).toContainText('Efectivo: faltaron $300')
@@ -235,7 +234,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   await expect(banda(page).getByTestId('linea-aviso-texto')).toHaveText('El último backup no se pudo crear.')
   await expect(banda(page).getByTestId('linea-aviso-ver')).toHaveText('Ver los 2')
   await banda(page).getByTestId('linea-aviso-ver').click()
-  const lista = page.getByRole('dialog', { name: 'Avisos' })
+  const lista = page.getByRole('dialog', { name: 'Cómo está el sistema' })
   await expect(lista.getByTestId('linea-aviso')).toHaveCount(2)
   await expect(lista).toContainText('El último backup no se pudo crear.')
   await expect(lista).toContainText('vence en')

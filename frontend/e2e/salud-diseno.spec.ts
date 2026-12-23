@@ -12,6 +12,7 @@ import {
   asegurarTurnoAbierto,
   cerrarTurnoPorAPI,
   terminarZ,
+  esperadoDelTurno,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
@@ -68,7 +69,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('z')
   const conteo = page.getByRole('dialog', { name: TITULO_DECLARACION })
-  const esperado = (await (await page.request.get('/api/caja/turno/efectivo-esperado')).json()) as { esperado_efectivo_centavos: number }
+  const esperado = await esperadoDelTurno(page)
   const contado = Math.max(esperado.esperado_efectivo_centavos - 30_000, 0)
   await conteo.getByLabel('Monedas', { exact: true }).fill(String(contado / 100).replace('.', ','))
   await page.waitForTimeout(MS_HUMANO)
@@ -84,7 +85,7 @@ test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbord
 
   // La lista encima del cierre (AvisosListaZ): los 3 avisos, incluidas las facturas trabadas.
   await z.getByTestId('linea-aviso-ver').click()
-  const lista = page.getByRole('dialog', { name: 'Avisos' })
+  const lista = page.getByRole('dialog', { name: 'Cómo está el sistema' })
   await expect(lista.getByTestId('linea-aviso')).toHaveCount(3)
   await expect(lista.getByLabel('Volver al cierre')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -172,7 +173,7 @@ test('salud: la banda de la caja y la lista «Ver los 2» se ven y no desbordan'
 
   await recargar(1366, 768)
   await page.getByTestId('linea-aviso-ver').click()
-  const lista = page.getByRole('dialog', { name: 'Avisos' })
+  const lista = page.getByRole('dialog', { name: 'Cómo está el sistema' })
   await expect(lista.getByTestId('linea-aviso')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await expect(lista).toHaveCount(0)

@@ -41,6 +41,7 @@ import {
   terminarZ,
   esperarConectada,
   limpiarTicketSiExiste,
+  esperadoDelTurno,
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
@@ -97,7 +98,7 @@ test('carril C: F2 cuenta por billete como el lienzo y manda el total y el detal
   for (const [i, d] of DENOMINACIONES.entries()) await expect(modal.getByTestId('conteo-fila').nth(i)).toContainText(d)
   await expect(modal.getByTestId(TESTID_CERRAR_VENTANA)).toBeVisible()
   await expect(modal.getByRole('button', { name: BOTON_DECLARAR })).toBeVisible()
-  await expect(modal.getByRole('button', { name: /Esc|Enter/ })).toHaveCount(0)
+  await expect(modal.getByRole('button', { name: /\bEsc\b|Enter/ })).toHaveCount(0)
   await expect(modal.getByTestId('conteo-contado')).toHaveText('$0')
 
   // Enter y ↓ pasan a la fila siguiente; ↑ vuelve.
@@ -128,7 +129,7 @@ test('carril C: F2 cuenta por billete como el lienzo y manda el total y el detal
   await expect(resultado).toBeVisible()
   await expect(resultado.getByTestId('declaracion-contado')).toHaveText('$112.350,50')
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z/previa').map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 11_235_050, detalle: expect.any(Array) },
+    { contado_efectivo_centavos: 11_235_050, detalle: expect.any(Array), anotar: true },
   ])
   await tecla(page, 'Enter')
   await expect(resultado).toHaveCount(0)
@@ -141,10 +142,10 @@ test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
   await tecla(page, 'x')
   const modal = page.getByRole('dialog', { name: TITULO_CIERRE_X })
   await expect(modal).toBeVisible()
-  await expect(modal.getByText('Ventas por medio', { exact: true })).toBeVisible()
-  await expect(modal.getByText('Movimientos del turno', { exact: true })).toBeVisible()
+  await expect(modal.getByText('Ventas por medio y por cuenta', { exact: true })).toBeVisible()
+  await expect(modal.getByRole('heading', { name: 'Movimientos del cajón', exact: true })).toBeVisible()
   await expect(modal.getByText(/Total vendido · \d+ ventas?/)).toBeVisible()
-  await expect(modal.getByText('No cierra el turno.')).toBeVisible()
+  await expect(modal.getByText('eso sale al contar y cerrar.')).toBeVisible()
   // Arqueo ciego: nada de esperado, declarado ni diferencia.
   await expect(modal.getByText(/Debería haber|Declarado|Diferencia/)).toHaveCount(0)
   await modal.getByRole('button', { name: BOTON_IMPRIMIR, exact: true }).click()
@@ -185,7 +186,7 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   const conteo = page.getByRole('dialog', { name: TITULO_DECLARACION })
   await expect(conteo).toBeVisible()
   await expect(conteo.getByRole('button', { name: BOTON_SEGUIR })).toBeVisible()
-  const esperado = (await (await page.request.get('/api/caja/turno/efectivo-esperado')).json()) as { esperado_efectivo_centavos: number }
+  const esperado = await esperadoDelTurno(page)
   // Declara $300 menos de lo esperado (en monedas, para no depender de los billetes).
   const contado = Math.max(esperado.esperado_efectivo_centavos - 30_000, 0)
   await campoBillete(conteo, 'Monedas').fill(String(contado / 100).replace('.', ','))
@@ -257,7 +258,7 @@ test('carril C: F6 lista los cierres como filas de Espera con Reimprimir', async
   }
   const filas = modal.getByTestId('cierre-fila')
   await expect(filas).toHaveCount(Math.min(l.length, 10))
-  await expect(filas.first()).toContainText(`Nº ${l[0].turno_id}`)
+  await expect(filas.first()).toHaveAttribute('data-turno', String(l[0].turno_id))
   await expect(filas.first()).toContainText(/\d{2}:\d{2} a \d{2}:\d{2}/)
   await filas.first().getByRole('button', { name: BOTON_REIMPRIMIR }).click()
   await expect(modal).toHaveCount(0)
@@ -289,7 +290,8 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal.getByRole('tab', { name: 'Por medio', exact: true })).toHaveAttribute('aria-selected', 'true')
   // Un medio sin ventas (o con devoluciones) tiene barra de ancho 0: alcanza con que alguna se vea.
   if (api.tickets > 0) await expect(modal.locator('[data-testid="informe-barra"]:visible').first()).toBeVisible()
-  expect(await modal.locator('[style]').count()).toBe(0)
+  // Los íconos fijan su tamaño por CSSOM (permitido por la CSP).
+  expect(await modal.locator('[style]:not(svg)').count()).toBe(0)
 
   // Imprimir: la vista y el período en pantalla.
   await modal.getByRole('button', { name: BOTON_IMPRIMIR, exact: true }).click()
@@ -303,6 +305,8 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal.getByText('Vendido ayer')).toBeVisible()
   await elegirOtroRango(modal, 'informe', hoy, hoy)
   await expect(modal.getByText('Vendido hoy')).toBeVisible()
+  // El primer Esc cierra el recuadro de «Otro rango»; el segundo, la ventana.
+  await tecla(page, 'Escape')
   await tecla(page, 'Escape')
   await expect(modal).toHaveCount(0)
 })

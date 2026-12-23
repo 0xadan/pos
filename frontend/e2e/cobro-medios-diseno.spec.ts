@@ -173,9 +173,9 @@ test('espera de QR y QR vencido como el lienzo; elegir un medio vuelve al cobro'
     await verificarMarcoEspera(espera, /^Esperando \$[\d.]+$/)
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Que escanee el QR de la caja')
     await expect(espera.getByTestId('estado-espera-texto')).toContainText('Cuando paga, la venta se cierra sola')
-    const chip = espera.getByRole('radio', { name: /QR lienzo/ })
-    await expect(chip).toHaveAttribute('aria-checked', 'true')
-    await expect(chip).toBeDisabled()
+    // Lámina K-Espera-QR: la cuenta va escrita en la franja amarilla (no se cambia mientras espera).
+    await expect(espera.getByText('QR lienzo', { exact: true })).toBeVisible()
+    await expect(espera.getByTestId('espera-medios')).toHaveCount(0)
     await expect(espera.getByTestId('espera-vence')).toHaveText(/^Vence en \d+:\d\d$/)
     await expect(espera.getByTestId('qr-cuenta-regresiva')).toHaveText(/^\d+:\d\d$/)
     expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)
@@ -183,7 +183,7 @@ test('espera de QR y QR vencido como el lienzo; elegir un medio vuelve al cobro'
     // Al vencer.
     await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('El QR venció sin pago', { timeout: 60_000 })
     await expect(espera.getByTestId('estado-espera-texto')).toHaveText('No se cobró nada. Podés cobrar de nuevo o elegir otro medio acá arriba.')
-    await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'aviso')
+    await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('data-tono', 'error')
     await botonesEnFila(espera, ['Volver al ticket', 'Cobrar de nuevo con QR'])
     await expect(espera.getByTestId('espera-pie')).toHaveText(/^Falta \$[\d.]+$/)
     await expect(espera.getByTestId('espera-vence')).toHaveCount(0)

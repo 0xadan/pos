@@ -467,8 +467,8 @@ test('stock: el Cajero no ve casilla ni «Ajustar stock»', async ({ page }) => 
     await expect(page.getByRole('heading', { name: normal.nombre })).toBeVisible()
     await expect(page.getByTestId('fila-stock')).toBeVisible()
     await expect(page.getByTestId('stock-valor')).toBeVisible()
-    await expect(page.getByTestId('stock-cambiar')).toHaveCount(0)
-    await expect(page.getByTestId('stock-ajustar')).toHaveCount(0)
+    await expect(page.getByTestId('stock-cambiar')).toBeDisabled()
+    await expect(page.getByTestId('stock-ajustar')).toBeDisabled()
     await page.goto('/#/productos/categorias')
     await expect(page.getByTestId('cat-controlar')).toHaveCount(0)
   } finally {

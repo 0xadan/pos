@@ -116,7 +116,9 @@ test('cobro-cc-receptor: QR sobre el tope pide DNI y la factura sale con el rece
   await expect(bloque).toBeVisible()
   const cobrar = dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC })
   await expect(cobrar).toBeDisabled()
-  await expect(bloque.getByRole('radio', { name: 'Consumidor final' })).toHaveAttribute('aria-checked', 'true')
+  // Por defecto, documento DNI y condición Consumidor Final.
+  await expect(bloque.getByRole('radio', { name: 'DNI' })).toHaveAttribute('aria-checked', 'true')
+  await expect(bloque.getByTestId('receptor-condicion')).toContainText(/consumidor final/i)
 
   await bloque.getByRole('radio', { name: 'DNI' }).click()
   await bloque.getByLabel('Número de documento').fill('123')

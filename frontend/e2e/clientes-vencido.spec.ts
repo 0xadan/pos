@@ -144,7 +144,9 @@ test.describe('deudores con antigüedad y plazo de pago (T-PC4-07, tanda 1)', ()
 
       const filas = page.getByTestId('deudor-fila')
       await expect(filas).toHaveCount(6)
-      for (const [i, d] of DEUDORES.entries()) await expect(filas.nth(i)).toContainText(d.nombre)
+      // L-Deudores: de la deuda más grande a la más chica.
+      const porSaldo = [...DEUDORES].sort((a, b) => b.saldo - a.saldo)
+      for (const [i, d] of porSaldo.entries()) await expect(filas.nth(i)).toContainText(d.nombre)
       // Lienzo 00f4: «Cuánto hace que deben» (tres tramos, sin saldo ni «vencido» por fila); el WhatsApp va en la cuenta.
       await expect(page.getByTestId('tabla-deudores')).toContainText('Hasta 30 días')
       await expect(page.getByTestId('tabla-deudores')).toContainText('31 a 60')

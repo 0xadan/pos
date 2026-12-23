@@ -46,7 +46,7 @@ const EAN_LINGOTE = '7798002099028'
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const tramo = (page: Page, n: number) => dialogo(page).getByTestId('tramo-cobro').nth(n)
 const confirmar = (page: Page) => dialogo(page).getByTestId('boton-confirmar-cobro')
-const alerta = (page: Page) => dialogo(page).locator('p[role="alert"]')
+const alerta = (page: Page) => dialogo(page).getByTestId('cobro-error')
 
 async function guardarFlags(page: Page, valores: Record<string, unknown>): Promise<void> {
   const r = await page.request.get('/api/configuracion')
@@ -154,7 +154,8 @@ async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, v
   await expect(dialogo(page)).toBeVisible()
   expect(postsA(posts, '/api/caja/ticket/cobrar')).toEqual([])
   if (foco !== null) await expect(foco).toBeFocused()
-  else if (via === 'boton') await expect(confirmar(page)).toBeFocused() // `falla` sin selector no mueve el foco del clic
+  // El botón no toma el foco (RN-15): sin campo que señalar, el foco sigue adentro de la ventana.
+  else await expect.poll(() => dialogo(page).evaluate((el) => el.contains(document.activeElement))).toBe(true)
 }
 
 const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"]`)

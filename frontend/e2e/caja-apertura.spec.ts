@@ -30,7 +30,7 @@
 //   - Con turno: data-testid="resumen-turno" con el fondo ("$20.000"), el
 //     operador ("Dueño") y el dispositivo ("Caja PC").
 //   - 409 turno_abierto: muestra "La caja ya está abierta." y pasa al resumen
-//     sin reemparejar; el aviso se cierra con Esc o tocándolo.
+//     sin reemparejar; el aviso se cierra con Esc o con «Cerrar».
 //
 // T-PC1-11 (regresión, RN-15): los importes se escriben con teclearHumano
 // (120 ms entre teclas): 4 o más caracteres de un tirón + Enter serían una
@@ -336,7 +336,7 @@ test('caja: abre con $20.000', async ({ page }) => {
 // RF-20, decisión 9: una pestaña que todavía cree que no hay turno confirma,
 // recibe 409, avisa «La caja ya está abierta.» y pasa al resumen sin
 // reemparejar. Su primera lectura del turno se simula vieja ({"turno":null}).
-// F4 ronda 1: el aviso se cierra con Esc o tocándolo.
+// F4 ronda 1: el aviso se cierra con Esc o con «Cerrar».
 async function confirmarConTurnoViejo(b: Page): Promise<void> {
   await b.route('**/api/caja/turno', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
@@ -369,7 +369,7 @@ test('caja: otra pestaña recibe 409', async ({ page, context }) => {
   await expect(resumen(b)).toBeVisible()
 
   await confirmarConTurnoViejo(b)
-  await b.getByText(TXT_YA_ABIERTA).click()
+  await b.getByTestId('aviso-caja').getByRole('button', { name: /^Cerrar/ }).click()
   await expect(b.getByText(TXT_YA_ABIERTA)).toHaveCount(0)
   await expect(resumen(b)).toBeVisible()
   await b.close()
@@ -391,9 +391,11 @@ test('caja: Más usados al abrir', async ({ page }) => {
     productos: Array<{ posicion: number; tipo: string; codigo_generico: string | null; plu: number | null; activo: boolean }>
   }
   expect(m.turno_id).toBe(t?.id)
-  expect(m.productos.map((p) => p.codigo_generico)).toEqual(['01', '02', '03', '04', '05', '06'])
-  expect(m.productos.map((p) => p.posicion)).toEqual([1, 2, 3, 4, 5, 6])
-  for (const p of m.productos) {
+  // Lo vendido por otras specs del mismo backend se suma después de los genéricos (RF-63): se miran los seis primeros.
+  const fijos = m.productos.slice(0, 6)
+  expect(fijos.map((p) => p.codigo_generico)).toEqual(['01', '02', '03', '04', '05', '06'])
+  expect(fijos.map((p) => p.posicion)).toEqual([1, 2, 3, 4, 5, 6])
+  for (const p of fijos) {
     expect(p.tipo).toBe('PRECIO_LIBRE')
     expect(p.plu).toBeNull()
     expect(p.activo).toBe(true)

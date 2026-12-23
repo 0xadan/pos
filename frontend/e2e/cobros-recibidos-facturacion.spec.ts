@@ -145,7 +145,7 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await expect(async () => {
       await page.reload()
       await irACobros(page, id)
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
     }).toPass({ timeout: 25_000 })
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
     await expect(fila(page, '$3.500').getByTestId('boton-nc-cobro')).toBeVisible()
@@ -198,7 +198,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(async () => {
       await page.reload()
       await irACobros(page, id)
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+|Factura pedida: esperando a ARCA/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}|Factura pedida: esperando a ARCA/, { timeout: 1_500 })
     }).toPass({ timeout: 25_000 })
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
 
@@ -208,6 +208,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await f2.llave.click()
     await f2.guardar.click()
     await confirmarPin(page)
+    await expect(page.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
     await expect(f2.llave).toHaveAttribute('aria-checked', 'true')
     await irACobros(page, id)
     await expect(fila(page, '$1.200').getByTestId('cobro-factura-estado')).toHaveCount(0)
@@ -249,7 +250,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await page.getByTestId('modal-facturar-cobro-confirmar').click()
     await expect(page.getByTestId('aviso-cobros')).toBeVisible()
     await recargarHasta(page, id, async () => {
-      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}/, { timeout: 1_500 })
     })
 
     // NC total con PIN (RN-21): PIN equivocado no la hace.
@@ -259,7 +260,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await expect(dialogoPin.getByRole('alert')).not.toContainText(/nota de crédito/i)
     await page.keyboard.press('Escape')
     await expect(dialogoPin).toHaveCount(0)
-    await expect(cvu.getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+$/)
+    await expect(cvu.getByTestId('cobro-factura-estado')).toHaveText(/Factura C \d{4}-\d{8}$/)
     await cvu.getByTestId('boton-nc-cobro').click()
     await confirmarPinNC(page)
     // Recargar antes de que termine el pedido lo cancelaría: esperar a que se cierre el diálogo.

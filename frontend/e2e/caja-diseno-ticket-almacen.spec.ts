@@ -68,7 +68,8 @@ test('ticket Almacén: − y + del común usan /sumar y /supr; − con 1 quita l
   const filas = page.getByTestId('ticket-item')
   const coca = filas.first()
   await expect(coca.getByTestId('item-cantidad')).toHaveText('2')
-  await expect(page.getByTestId('item-restar')).toHaveCount(0)
+  // C-Venta: sin elegir nada, los controles van en el último agregado.
+  await expect(coca.getByTestId('item-restar')).toHaveCount(1)
   const altoAntes = (await coca.boundingBox())!.height
   await coca.click()
   await expect(coca.getByTestId('item-restar')).toBeVisible()
@@ -130,7 +131,7 @@ test('ticket Almacén: «Quitar» en pesable, ajuste, seña y envase', async ({ 
   await limpiarTicketSiExiste(page)
 })
 
-// ADR 0028: el Total arriba de las acciones y Cobrar como botón propio debajo.
+// ADR 0028: las acciones arriba y, debajo, el Total con Cobrar como botón propio.
 test('ticket Almacén: tarjeta Total, acciones y Cobrar propio; Cobrar deshabilitado con el ticket vacío', async ({ page }) => {
   await prepararCaja(page)
   const cobrar = page.getByTestId('boton-cobrar')
@@ -148,7 +149,8 @@ test('ticket Almacén: tarjeta Total, acciones y Cobrar propio; Cobrar deshabili
     page.getByTestId('barra-acciones').boundingBox(),
     cobrar.boundingBox(),
   ])
-  expect(total!.y).toBeLessThan(barra!.y)
+  // C-Venta: las acciones arriba y, debajo, el pie amarillo con el Total y Cobrar.
+  expect(barra!.y + barra!.height).toBeLessThanOrEqual(total!.y + 1)
   expect(barra!.y + barra!.height).toBeLessThanOrEqual(caja!.y + 1)
   // RN-15: no roba el foco.
   await cobrar.click()

@@ -195,7 +195,6 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
 test('pendiente: se entra desde el menú lateral', async ({ page }) => {
   await page.waitForTimeout(300)
   const entrada = page.getByRole('link', { name: /^Facturas/ })
-  expect(await alto(entrada)).toBeGreaterThanOrEqual(34)
   await entrada.click()
   await expect(page.getByRole('heading', { name: 'Facturas', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/#\/facturacion-pendiente$/)

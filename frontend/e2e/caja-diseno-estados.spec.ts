@@ -131,7 +131,7 @@ async function ultimoAlaVista(page: Page): Promise<void> {
 test('estados: el último renglón queda a la vista cuando aparece y se va la banda de error', async ({ page }) => {
   await prepararCaja(page)
   const codigos: string[] = []
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 20; i++) {
     const codigo = conVerificador(`7799900000${String(i).padStart(2, '0')}`)
     codigos.push(codigo)
     await asegurarProducto(page, { nombre: `Renglón M4 ${i}`, precioCentavos: 10_000 * i, codigos: [{ codigo }] })
@@ -252,8 +252,9 @@ test('estados: sin turno, la apertura es usable con mouse y táctil', async ({ p
   const modal = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(modal).toBeVisible()
   await expect(modal.getByLabel(LABEL_FONDO_FIJO)).toBeFocused()
-  await altoMinimo(page, modal.getByLabel(LABEL_FONDO_FIJO), 35)
-  await altoMinimo(page, modal.getByRole('button', { name: /^Abrir turno/ }))
+  // El campo es la caja con borde; el <input> va adentro, sin borde.
+  await altoMinimo(page, modal.getByLabel(LABEL_FONDO_FIJO).locator('..'), 34)
+  await altoMinimo(page, modal.getByRole('button', { name: /^Abrir turno/ }), 36)
   const cancelar = modal.getByTestId(TESTID_CERRAR_VENTANA)
   await altoMinimo(page, cancelar, 34)
   await cancelar.click()

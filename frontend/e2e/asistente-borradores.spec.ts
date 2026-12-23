@@ -115,10 +115,12 @@ test('HU-23 @PC-6 «Cargala» RF-83: la boleta queda a revisar, no cambia nada h
 
   await tarjeta.getByTestId('asistente-revisar-compra').click()
   await expect(page).toHaveURL(/#\/compras\/boleta\/lectura\/\d+/)
+  // La boleta abre en la revisión; el vencimiento y «Guardar la compra» están en el paso siguiente.
+  await page.getByTestId('pasar-compra').click()
   await expect(page.getByTestId('boleta-restantes')).toContainText('Vence en')
   expect(await (await page.request.get('/api/productos')).text()).toBe(productosAntes)
 
-  const guardar = page.getByRole('button', { name: /Guardar compra/ })
+  const guardar = page.getByTestId('guardar-boleta')
   await expect(guardar).toBeEnabled()
   await guardar.click()
   await expect(page).toHaveURL(/#\/compras\/\d+$/)

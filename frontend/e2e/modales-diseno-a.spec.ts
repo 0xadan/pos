@@ -76,7 +76,7 @@ test('Pesable: pestañas, atajos, campo y recuadro (RN-06, RN-15)', async ({ pag
   await esperarConectada(page)
 
   await teclearCodigo(page, '377')
-  const modal = page.getByRole('dialog', { name: TITULO_PESABLE(SALAME.nombre), exact: true })
+  const modal = page.getByRole('dialog', { name: TITULO_PESABLE(SALAME.nombre) })
   await expect(modal).toBeVisible()
   await expect(modal.getByRole('heading')).toContainText('$10.000 el kilo')
   await expect(modal.getByRole('tab')).toHaveText([...PESTANAS_PESABLE])
@@ -288,7 +288,7 @@ test('Espera: guardar el actual, filas del lienzo y «Retomar» por fila (RF-02)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
   await page.keyboard.press('q')
-  const modal = page.getByRole('dialog', { name: TITULO_ESPERA, exact: true })
+  const modal = page.getByRole('dialog', { name: TITULO_ESPERA })
   await expect(modal).toBeVisible()
   await expect(modal.getByText('Al retomar uno, el ticket que tenés abierto pasa a espera solo.')).toBeVisible()
   // Guarda el actual (como F3): la caja queda vacía y el modal sigue abierto con la lista al día.
@@ -313,8 +313,8 @@ test('Cancelar: frase con artículos y total, motivos sin preelegir y «Otro» o
   await page.keyboard.press('F11')
   const modal = page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET, exact: true })
   await expect(modal).toBeVisible()
-  const filas = await page.getByTestId('ticket-item').count()
-  await expect(modal).toContainText(filas === 1 ? 'Se borra el artículo ($3.000).' : `Se borran los ${filas} artículos ($3.000).`)
+  // Cuenta unidades (dos escaneos), no renglones.
+  await expect(modal).toContainText('Se borran los 2 artículos ($3.000).')
   await expect(modal.getByText(ETIQUETA_POR_QUE, { exact: true })).toBeVisible()
   const pildoras = modal.getByRole('radio')
   await expect(pildoras).toHaveCount(MOTIVOS_CANCELAR.length)

@@ -15,6 +15,7 @@
 // La ráfaga no se corta cuando una tecla cambia de modo: la lectura llega
 // entera (revisión ronda 1, hallazgo 1).
 // Se prueba con Playwright (Vitest corre sin DOM). T-PC1-11.
+import { flushSync } from 'svelte'
 import { DetectorLector } from './lector'
 
 type Campo = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -111,6 +112,9 @@ export function instalarLector<C>(op: OpcionesLectorDom<C>): () => void {
       snapshots = []
       contexto = null
       for (const s of ss.reverse()) restaurar(s)
+      // Los campos controlados tienen que ver la vuelta atrás antes de recibir la lectura: sin esto, escribir en el
+      // mismo campo el mismo código que tipeó la ráfaga no vuelve a tocar el DOM y queda vacío.
+      flushSync()
       op.alLeer(r.codigo, ctx)
     } else if (ev.key !== 'Shift') {
       snapshots = []

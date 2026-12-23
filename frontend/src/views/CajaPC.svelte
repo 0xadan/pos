@@ -1055,7 +1055,8 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onVerNotas={() => modales.abrirNotas()}
       onCerrarNota={() => notasTurno.cerrarBanda()}
       onCerrarErrorNota={() => notasTurno.limpiarErrorMarcar()}
-          onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
+      onCerrarSinPermiso={() => { operador.cerrarSinPermiso(); enfocarCampo() }}
+      onCambiarOperador={() => modales.abrirOperador()}
       onCrearProducto={entrada.abrirModalRapido}
       onDescartarCodigo={entrada.limpiarTodoEntrada}
       onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}

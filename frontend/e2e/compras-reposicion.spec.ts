@@ -193,7 +193,8 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); e
   const items = page.getByTestId('pedido-item')
   await expect(items).toHaveCount(2)
   await expect(fila(page, d.yerba).getByLabel('Cantidad')).toHaveValue('2')
-  await expect(fila(page, d.azucar).getByLabel('Cantidad')).toHaveValue('12')
+  await expect(fila(page, d.azucar).getByLabel('Cantidad')).toHaveValue('2') // RF-18: se sugiere en packs enteros (12 vendidas, pack de 10 = 2 packs)
+  await expect(fila(page, d.azucar).getByTestId('pedido-son')).toHaveText('20 u.')
 
   const guardar = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/pedidos\/\d+$/.test(new URL(r.url()).pathname))
   await fila(page, d.yerba).getByLabel('Más').click()
@@ -204,7 +205,7 @@ test('HU-14: rotación 24 y 12 en orden; armar, «+» en yerba = 3 packs (36); e
 
   const vista = page.getByTestId('enviar-vista-previa')
   await expect(vista).toContainText(`• 3 packs ${d.yerba}`)
-  await expect(vista).toContainText(`• 12 u. ${d.azucar}`)
+  await expect(vista).toContainText(`• 2 packs ${d.azucar}`)
   expect(await vista.innerText()).not.toContain('$')
 
   await page.getByRole('button', { name: 'Copiar el texto' }).click()
@@ -243,14 +244,14 @@ test('HU-14: «Incluir el último costo» muestra el total estimado y el texto y
   await armar(page, d)
 
   await page.getByLabel('Incluir el último costo').check()
-  await expect(page.getByTestId('pedido-total')).toHaveText('$90.600', { timeout: 10_000 })
+  await expect(page.getByTestId('pedido-total')).toHaveText('$98.200', { timeout: 10_000 })
   await expect(fila(page, d.yerba).getByTestId('pedido-costo')).toHaveText('$3.300')
   await expect(fila(page, d.azucar).getByTestId('pedido-costo')).toHaveText('$950')
   await esperarGuardado(page)
 
   const vista = page.getByTestId('enviar-vista-previa')
   await expect(vista).toContainText('$3.300')
-  await expect(vista).toContainText('Total estimado: $90.600')
+  await expect(vista).toContainText('Total estimado: $98.200')
   const emergente = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Enviar por WhatsApp' }).click()
   const wa = await emergente
@@ -259,7 +260,7 @@ test('HU-14: «Incluir el último costo» muestra el total estimado y el texto y
   await wa.close()
   await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
   await expect(fila(page, d.yerba).getByTestId('pedido-costo')).toHaveText('$3.300')
-  await expect(page.getByTestId('pedido-total')).toHaveText('$90.600')
+  await expect(page.getByTestId('pedido-total')).toHaveText('$98.200')
 })
 
 // H19 (AUDITORIA-PC-6): tildar «Incluir último costo» y tocar enviar enseguida no puede perder los costos.
@@ -308,7 +309,7 @@ test('CP-70: sin teléfono avisa que no hay WhatsApp, «Copiar el texto» sirve 
   await expect(page.getByTestId('pedido-enviado-estado')).toContainText('Enviado el')
   await expect(page.getByTestId('pedido-abrir-whatsapp')).toHaveCount(0)
   await page.getByTestId('pedido-copiar').click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 12 u. ${d.azucar}`)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`• 2 packs ${d.azucar}`)
   expect(ventanas).toBe(0)
 })
 

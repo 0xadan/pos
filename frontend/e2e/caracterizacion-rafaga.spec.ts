@@ -104,7 +104,7 @@ test('ráfaga: ModalCobro conserva el efectivo recibido', async ({ page }) => {
   await ticketConCoca(page)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
-  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO, '$50') // T-DIS-05: «Recibido» se ve con formato
+  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO, '50') // El «$» va como unidad del campo, fuera del valor.
   await expect(dialogoCobro(page)).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
 })

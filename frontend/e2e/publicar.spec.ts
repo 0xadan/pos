@@ -311,7 +311,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
       let fallar = true
       await page.route(`**/api/ofertas/${o3.id}/publicacion`, (r) => (fallar ? r.fulfill({ status: 500, json: { error: 'x' } }) : r.fallback()))
       await abrirModal(page, o3.titulo)
-      await expect(page.getByTestId('publicar-aviso')).toContainText('No se pudo cargar la oferta.')
+      await expect(page.getByTestId('publicar-aviso')).toContainText('Algo falló. Probá de nuevo.')
       await expect(page.getByTestId('publicar-copiar-imagen')).toBeDisabled()
       await captura('PublicarNoCarga', page)
       fallar = false

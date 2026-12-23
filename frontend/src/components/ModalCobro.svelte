@@ -502,9 +502,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   function mostrarTramo(id: number, enfocarCampo = false): void {
     const t = tramos.find((x) => x.id === id)
     if (!t) return
+    // Si el foco está en otra parte, al ocultarla se perdería (RN-15): va al monto de la que se muestra.
+    const conFoco = document.activeElement?.closest('[data-tramo]')?.getAttribute('data-tramo') ?? null
     idVisible = id
     subvista = null
     if (pasoDeMedio(t.medio) !== paso && paso !== 'pin') cambiarPaso(pasoDeMedio(t.medio))
+    if (!enfocarCampo && conFoco !== null && conFoco !== String(id)) enfocar(`[data-tramo="${id}"] [data-campo="monto"]`)
     if (!enfocarCampo) return
     enfocar(`[data-tramo="${id}"] [data-campo="${t.medio === 'EFECTIVO' ? 'recibido' : 'monto'}"]`)
   }
@@ -1453,6 +1456,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 {/snippet}
 
 <Ventana
+  idTitulo="titulo-modal-cobro"
   titulo="Cobrar el ticket"
   tituloSufijo={sufijo}
   cabeceraGrande

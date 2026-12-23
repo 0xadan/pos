@@ -336,7 +336,9 @@ test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos',
     await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-tarjeta').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
-    await elegirCuenta(tramo(page, 1), cuentaPoint)
+    // Con una sola cuenta de tarjeta, el cobro en partes no muestra el selector: queda elegida sola.
+    await expect(tramo(page, 1).getByTestId('cobro-tarjeta')).toBeVisible()
+    await expect(tramo(page, 1).getByTestId('cobro-cuenta')).toHaveCount(0)
     await tramo(page, 1).getByLabel('Monto de esta parte · Tarjeta').fill('7000')
     await expect(tramo(page, 0).getByLabel('Monto de esta parte · QR')).toHaveValue('6.000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
@@ -344,7 +346,7 @@ test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos',
     await esperarReapertura(page, '$6.000', '$7.000')
 
     await dialogo(page).getByTestId('medio-tarjeta').click()
-    await elegirCuenta(dialogo(page).getByTestId('cobro-tarjeta'), cuentaPoint)
+    await expect(dialogo(page).getByTestId('cobro-tarjeta')).toBeVisible()
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(esperaPoint(page)).toBeVisible()
     await expect(esperaPoint(page).getByTestId('point-monto')).toHaveText('$7.000')

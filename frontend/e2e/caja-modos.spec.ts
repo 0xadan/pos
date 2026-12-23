@@ -430,7 +430,7 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('alternar_factura')).not.toContainText('Desde PC-3')
   // T-DIS-04 carril D: texto corto del catálogo, etapa futura «· PC-x» y deshabilitada; filas con el mismo corto unidas.
   // T-PC4-02 (cambio a propósito): U (cambiar operador) ya está habilitada; Stock (Alt+S, T-PC6-04) también está habilitada.
-  await expect(fila('cambiar_usuario')).toContainText('Cambiar usuario')
+  await expect(fila('cambiar_usuario')).toContainText('Cambiar de usuario')
   await expect(fila('cambiar_usuario')).not.toContainText('PC-4')
   await expect(fila('cambiar_usuario')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(fila('stock_articulo')).toContainText('Stock')
@@ -449,14 +449,14 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   // T-DIS-05, decisión 13: más las tres del teclado del cobro (Alt+1…Alt+5, ↑ ↓ y los dígitos del monto).
   await expect(fijas).toHaveCount(8)
   for (const [tecla, texto] of [
-    ['N*', 'Multiplicar cantidad'],
+    ['N*', 'Varios iguales'],
     ['01…09', 'Genérico (importe libre)'],
-    ['Enter', 'Agregar o confirmar'],
-    ['Esc', 'Volver o limpiar'],
+    ['Enter', 'Confirmar'],
+    ['Esc', 'Volver'],
     [', .', 'Decimales'],
-    ['Alt+1…5', 'Medio de pago (cobro)'],
-    ['↑ ↓', 'Otro medio (cobro)'],
-    ['0…9', 'Monto (cobro)'],
+    ['Alt+1…5', 'Medio de pago'],
+    ['↑ ↓', 'Otro medio'],
+    ['0…9', 'Escribir el monto'],
   ]) {
     await expect(fijas.filter({ hasText: tecla }).filter({ hasText: texto })).toHaveCount(1)
   }

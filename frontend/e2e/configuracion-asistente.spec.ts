@@ -134,7 +134,7 @@ test('orden: T-DIS-16 el título de «Caja y teclas» y de «Cuentas de cobro» 
   await irAConfiguracion(page, 'caja-y-teclas')
   await expect(page.getByRole('region', { name: 'Lector y búsqueda', exact: true })).toBeAttached()
   await arriba('Caja y teclas', 'flags-caja')
-  await irAConfiguracion(page, 'cuentas-de-cobro')
+  await irAConfiguracion(page, 'cobros-recibidos') // en «Cuentas de cobro», al tocar «Opciones y cuotas»
   await expect(page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })).toBeAttached()
   await arriba('Cuentas de cobro', 'flags-cobros')
 })

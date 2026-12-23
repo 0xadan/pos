@@ -522,7 +522,8 @@ test('consultor: la lectura del lector llena el campo y consulta sin tocar el ti
   await expect(modal.getByTestId('ficha-consultor')).toContainText('$1.500')
   await expect(modal).toBeVisible()
 
-  const consultas = ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/'))
+  // La ficha pide además sus datos extra (`…/extra`): no son consultas nuevas.
+  const consultas = ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra'))
   expect(consultas.map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     ['/api/caja/consultor/7791293000011', 'lector'],
     [`/api/caja/consultor/${EAN_COCA}`, 'lector'],
@@ -710,7 +711,7 @@ test('F4: V con dos consultas seguidas sin borrar el campo; no pisa lo tecleado 
   expect(ini).toBe(fin)
   await page.unroute('**/api/caja/consultor/**')
 
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => p.ruta)).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => p.ruta)).toEqual([
     '/api/caja/consultor/7793704000928',
     `/api/caja/consultor/${EAN_COCA}`,
     `/api/caja/consultor/${EAN_INEXISTENTE}`,
@@ -739,7 +740,7 @@ test('F4: v + EAN en una sola ráfaga con turno va al consultor sin la v', async
   await expect(modal.getByLabel('Código')).toHaveValue('7791293000011')
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Rexona Desodorante Aerosol')
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     ['/api/caja/consultor/7791293000011', 'lector'],
   ])
   await page.keyboard.press('Escape')
@@ -769,7 +770,7 @@ test('F4: v + EAN en una sola ráfaga sin turno va al consultor sin la v', async
   await expect(modal.getByTestId('ficha-consultor')).toContainText('Coca-Cola 2.25L')
   await expect(page.getByTestId('aviso-lector')).toHaveCount(0)
   await expect(page.getByText('Abrí la caja con F antes de escanear.')).toHaveCount(0)
-  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
+  expect(ps.filter((p) => p.ruta.startsWith('/api/caja/consultor/') && !p.ruta.endsWith('/extra')).map((p) => [p.ruta, p.params.get('origen')])).toEqual([
     [`/api/caja/consultor/${EAN_COCA}`, 'lector'],
   ])
   expect(posts(ps)).toEqual([])
@@ -854,12 +855,12 @@ test('F4: Enter con la búsqueda en error la relanza sin agregar', async ({ page
 // visible, sin teclado, y se elige el resultado con el toque. RF-01, RF-27.
 test.describe('búsqueda sin teclado', () => {
   test.use({ hasTouch: true })
-  test('búsqueda: botón «Buscar por nombre» (≥ 44 px) abre la búsqueda y se agrega con un toque', async ({ page }) => {
+  test('búsqueda: botón «Buscar por nombre» (40 px, el alto del campo en C-Venta) abre la búsqueda y se agrega con un toque', async ({ page }) => {
     await cajaLista(page)
     await limpiarTicketSiExiste(page)
     const boton = page.getByTestId('boton-buscar-nombre')
     await expect(boton).toBeVisible()
-    expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40)
     await boton.tap()
     await expect(indicador(page)).toHaveText('Modo Búsqueda')
     await panelBusqueda(page).getByLabel('Buscar').fill('yerba')

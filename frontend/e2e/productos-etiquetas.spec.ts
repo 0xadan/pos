@@ -127,7 +127,7 @@ async function irAProductos(page: Page): Promise<void> {
 async function nuevoProducto(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Producto nuevo' }).click()
   await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
-  await expect(page.getByLabel('Código principal')).toBeFocused()
+  await expect(page.getByLabel('Código principal', { exact: true })).toBeFocused()
 }
 
 // CP-13 CP-38 RF-12 RN-15 @PC-1 HU-06: «Crear producto ahora» consulta el EAN
@@ -222,9 +222,9 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await nuevoProducto(page)
 
   await escanearConLector(page, EAN_ENCONTRADO)
-  await expect(page.getByLabel('Código principal')).toHaveValue(EAN_ENCONTRADO)
+  await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue(EAN_ENCONTRADO)
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(NOMBRE_OFF)
-  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
+  await expect(page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
   const costo = page.getByLabel('Costo', { exact: true })
   const precio = page.getByLabel('Precio de venta', { exact: true })
   await expect(precio).toBeFocused()
@@ -232,11 +232,11 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(costo).toBeVisible()
 
   // T-DIS-22 (RF-12, ADR 0080): cada dato completado dice su fuente y la foto sugerida no se usa sola.
-  await expect(page.getByTestId('ean-fuente-nombre')).toHaveText('Datos de prueba')
+  await expect(page.getByTestId('ean-fuente-nombre')).toContainText('Datos de prueba')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveText('Marca · Datos de prueba')
   const sugerida = page.getByTestId('foto-sugerida')
   await expect(sugerida).toBeVisible()
-  await expect(page.getByTestId('foto-vacia')).toBeVisible()
+  await expect(page.getByTestId('foto-miniatura')).toHaveCount(0) // no se usa sola
   await expect(page.getByTestId('foto-sugerida-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
   await expect.poll(() => page.getByTestId('foto-sugerida-miniatura').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   await page.getByTestId('foto-usar-sugerida').click()
@@ -244,7 +244,7 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en pre
   await expect(page.getByTestId('foto-miniatura')).toHaveAttribute('src', `/api/catalogo/ean/${EAN_ENCONTRADO}/foto-sugerida`)
   await expect(page.getByTestId('foto-atribucion')).toContainText('Datos de prueba')
   // Editar la marca saca su indicador; el del nombre sigue.
-  await page.getByLabel('Marca', { exact: true }).fill('Otra marca')
+  await page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true }).fill('Otra marca')
   await expect(page.getByTestId('ean-fuente-marca')).toHaveCount(0)
   await expect(page.getByTestId('ean-fuente-nombre')).toBeVisible()
 
@@ -275,13 +275,13 @@ test('productos: EAN sin conexión → aviso, campos vacíos y se guarda igual',
   await nuevoProducto(page)
 
   await escanearConLector(page, EAN_SIN_CONEXION)
-  await expect(page.getByLabel('Código principal')).toHaveValue(EAN_SIN_CONEXION)
+  await expect(page.getByLabel('Código principal', { exact: true })).toHaveValue(EAN_SIN_CONEXION)
   await expect(page.getByText(AVISO_SIN_CONEXION)).toBeVisible()
   await expect(page.getByTestId('ean-fuentes')).toHaveCount(0)
   await expect(page.getByTestId('foto-sugerida')).toHaveCount(0)
   const nombre = page.getByLabel('Nombre', { exact: true })
   await expect(nombre).toHaveValue('')
-  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue('')
+  await expect(page.getByTestId('ficha-panel').getByLabel('Marca', { exact: true })).toHaveValue('')
   await expect(nombre).toBeFocused()
 
   await nombre.fill('Producto sin datos E2E')
@@ -342,7 +342,8 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   await page.getByTestId('historial-todo').click()
   const filaHist = page.getByTestId('modal-historial').getByTestId('historial-fila').filter({ hasText: 'Aumento' })
   await expect(filaHist).toHaveCount(1)
-  await expect(filaHist).toContainText('$1.000 → $1.100')
+  await expect(filaHist).toContainText('$1.100')
+  await expect(filaHist).toContainText('+10,0 %')
   await page.keyboard.press('Escape')
 
   // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.

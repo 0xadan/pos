@@ -112,8 +112,8 @@ test.describe('gestión: marco y navegación', () => {
 })
 
 // «Usuarios» solo se ve con el Dueño verificado (T-PC4-02; lo cubre usuarios.spec.ts).
-// El menú del lienzo 64be tiene 11 (Comercio, Impresora, Impresión y Balanza son «Local y equipos»; los alias `en` no cuentan); «PIN del Dueño» cuelga de Usuarios (que el Dueño sin verificar no ve).
-const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios' && s.id !== 'pin' && s.en === undefined)
+// Genéricos se maneja en Productos, no está en el menú. El menú del lienzo (Comercio, Impresora, Impresión y Balanza son «Local y equipos»; los alias `en` no cuentan); «PIN del Dueño» cuelga de Usuarios (que el Dueño sin verificar no ve).
+const SECCIONES_VISIBLES = SECCIONES_CONFIGURACION.filter((s) => s.id !== 'usuarios' && s.id !== 'pin' && s.id !== 'genericos' && s.en === undefined)
 const ITEMS_DEL_MENU = SECCIONES_VISIBLES.filter((s) => s.madre === undefined)
 
 test.describe('gestión: Configuración por secciones', () => {

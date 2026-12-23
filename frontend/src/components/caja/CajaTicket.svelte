@@ -237,7 +237,7 @@
                 onkeydown={() => {}}
               >
                 <span class="w-5 shrink-0">{#if rubro}<EtiquetaRubro {rubro} />{/if}</span>
-                <span data-testid="item-cantidad" aria-live="polite" class="w-17 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{cantidad(it)}</span>
+                <span data-testid="item-cantidad" aria-live="polite" class="min-w-17 shrink-0 text-right font-bold whitespace-nowrap tabular-nums">{cantidad(it)}</span>
                 <span class="flex min-w-0 flex-1 items-center gap-1.5 {destacado ? 'font-bold' : 'font-medium'}">
                   <span data-testid="item-nombre" class="truncate" title={it.descripcion}>{it.descripcion}</span>
                   {#if detalle}<span data-testid="item-detalle" class="shrink-0 text-detalle font-normal text-tinta-suave">{detalle}</span>{/if}
