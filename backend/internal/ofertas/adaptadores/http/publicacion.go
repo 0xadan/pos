@@ -3,6 +3,8 @@ package http
 import (
 	"net/http"
 
+	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/servidor"
 )
@@ -34,6 +36,8 @@ type publicacionSalida struct {
 	PublicadaEn          *string                 `json:"publicada_en"`
 	Items                []itemPublicacionSalida `json:"items"`
 	TextoPropuesto       string                  `json:"texto_propuesto"`
+	// Fotos son las del catálogo pedidas con ?producto_ids=; en una pieza de varias van en la raíz.
+	Fotos []fotoExtraSalida `json:"fotos,omitempty"`
 }
 
 func (m *manejador) publicacion(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +50,22 @@ func (m *manejador) publicacion(w http.ResponseWriter, r *http.Request) {
 		m.fallo(w, r, err)
 		return
 	}
+	extra, ok := idsDeQuery(r.URL.Query().Get("producto_ids"))
+	if !ok {
+		m.fallo(w, r, dominio.DatosInvalidos("Los productos no son válidos."))
+		return
+	}
+	fotos, err := m.svc.FotosExtra(r.Context(), extra)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	s := aPublicacion(p)
+	s.Fotos = aFotos(fotos)
+	servidor.ResponderJSON(w, http.StatusOK, s)
+}
+
+func aPublicacion(p servicio.Publicacion) publicacionSalida {
 	items := make([]itemPublicacionSalida, 0, len(p.Items))
 	for _, it := range p.Items {
 		items = append(items, itemPublicacionSalida{ProductoID: it.ProductoID, Nombre: it.Nombre, TipoProducto: it.TipoProducto,
@@ -63,7 +83,7 @@ func (m *manejador) publicacion(w http.ResponseWriter, r *http.Request) {
 		f := db.Fecha(*p.PublicadaEn)
 		s.PublicadaEn = &f
 	}
-	servidor.ResponderJSON(w, http.StatusOK, s)
+	return s
 }
 
 func (m *manejador) publicada(w http.ResponseWriter, r *http.Request) {

@@ -33,6 +33,11 @@ const (
 	CodigoSugerenciaYaHecha  = "sugerencia_ya_aceptada"
 	CodigoOfertaSinResultado = "oferta_sin_resultado"
 
+	// Pieza de WhatsApp y diseños guardados (ADR 0089).
+	CodigoOfertaNoPublicable = "oferta_no_publicable"
+	CodigoNombreRepetido     = "nombre_repetido"
+	CodigoDisenosLlenos      = "disenos_llenos"
+
 	// Carteles (RF-16, ADR 0068).
 	CodigoImagenInvalida       = "imagen_invalida"
 	CodigoImagenMuyGrande      = "imagen_muy_grande"

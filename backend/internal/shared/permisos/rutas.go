@@ -124,6 +124,10 @@ var Vedadas = map[string]bool{
 	"POST /api/carteles/modelo-predeterminado":               true,
 	"GET /api/ofertas/{id}/publicacion":                      true,
 	"POST /api/ofertas/{id}/publicada":                       true,
+	"POST /api/ofertas/publicacion":                          true, // RF-57, ADR 0089: pieza con varias ofertas
+	"GET /api/ofertas/publicacion/disenos":                   true, // ADR 0089: diseños guardados
+	"POST /api/ofertas/publicacion/disenos":                  true,
+	"POST /api/ofertas/publicacion/disenos/{id}/baja":        true,
 	"GET /api/cuentas-cobro/{id}/comisiones":                 true,
 	"POST /api/cuentas-cobro/{id}/comisiones":                true,
 	"GET /api/informes/rentabilidad":                         true,

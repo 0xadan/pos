@@ -121,6 +121,7 @@ type Servicio struct {
 	pubRepo  RepositorioPublicacion
 	fotos    FotosProductos
 	cola     colaCartel
+	disenos  RepositorioDisenos
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas
