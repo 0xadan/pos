@@ -218,3 +218,31 @@ func ValidarDesglose(total dinero.Centavos, iva, percepciones *dinero.Centavos) 
 	}
 	return nil
 }
+
+// DesgloseConBonificacion recibe IVA y percepciones calculados sobre la suma de las líneas (bruto) y los devuelve en
+// proporción al total que queda después de la bonificación (RF-41, RN-08).
+func DesgloseConBonificacion(bruto, total dinero.Centavos, iva, percepciones *dinero.Centavos) (*dinero.Centavos, *dinero.Centavos, error) {
+	if err := ValidarDesglose(bruto, iva, percepciones); err != nil {
+		return nil, nil, err
+	}
+	if total == bruto || (iva == nil && percepciones == nil) {
+		return iva, percepciones, nil
+	}
+	pesos := []dinero.Centavos{0, 0, bruto}
+	for i, v := range []*dinero.Centavos{iva, percepciones} {
+		if v != nil {
+			pesos[i], pesos[2] = *v, pesos[2]-*v
+		}
+	}
+	partes, err := dinero.Prorratear(total, pesos)
+	if err != nil {
+		return nil, nil, err
+	}
+	if iva != nil {
+		iva = &partes[0]
+	}
+	if percepciones != nil {
+		percepciones = &partes[1]
+	}
+	return iva, percepciones, nil
+}

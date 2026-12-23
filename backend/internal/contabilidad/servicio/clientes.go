@@ -375,7 +375,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 			}
 			if ok {
 				sinTope := s.receptorCableado() && s.topeReceptor() == 0
-				// Sin receptor en el pedido, el guardado pudo salir de la ficha (ADR 0107).
+				// Sin receptor en el pedido, el guardado pudo salir de la ficha (ADR 0104).
 				if p.Receptor == nil && primero.Movimiento.Receptor != nil && primero.Movimiento.ClienteID == clienteID &&
 					!(s.receptorCableado() && s.exigeReceptor(primero.FacturableCentavos, s.topeReceptor())) {
 					cli, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
@@ -1244,7 +1244,7 @@ func (s *Servicio) AptitudCobroCC(ctx context.Context, clienteID int64, medio st
 	return out, nil
 }
 
-// receptorDelCobro decide a nombre de quién sale la factura de un cobro de cuenta (RN-09, ADR 0107): el receptor
+// receptorDelCobro decide a nombre de quién sale la factura de un cobro de cuenta (RN-09, ADR 0104): el receptor
 // pedido, validado, o el documento de la ficha del cliente. Desde el tope hay que mandarlo. Nunca consulta ARCA.
 func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, cli dominio.Cliente, facturable, tope dinero.Centavos,
 	pedido *dominio.ReceptorCC) (*dominio.ReceptorCC, error) {

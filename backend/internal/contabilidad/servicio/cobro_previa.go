@@ -25,7 +25,7 @@ type PreviaCobroCC struct {
 	Facturable  dinero.Centavos
 	ExigeDatos  bool
 	TopeCentavo dinero.Centavos
-	// Receptor es a nombre de quién saldría la factura si el cobro no manda otro (ADR 0107); nil = Consumidor
+	// Receptor es a nombre de quién saldría la factura si el cobro no manda otro (ADR 0104); nil = Consumidor
 	// Final sin identificar, o no hay factura.
 	Receptor       *dominio.ReceptorCC
 	ReceptorNombre string

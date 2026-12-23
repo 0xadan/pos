@@ -602,7 +602,7 @@ func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) 
 	return r, true, nil
 }
 
-// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0080).
+// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0083).
 func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error {
 	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`,
 		pagoID, cuit, db.Fecha(ahora)); err != nil {
@@ -611,7 +611,7 @@ func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, p
 	return nil
 }
 
-// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0081).
+// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0084).
 func (*Repositorio) InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error {
 	f := 0
 	if facturado {

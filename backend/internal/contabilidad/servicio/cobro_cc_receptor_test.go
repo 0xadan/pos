@@ -300,7 +300,7 @@ func TestCobroCC_Efectivo_NuncaPideReceptor(t *testing.T) {
 	}
 }
 
-// ADR 0107: bajo el tope el receptor enviado también se guarda (antes se ignoraba, ADR 0041 #14).
+// ADR 0104: bajo el tope el receptor enviado también se guarda (antes se ignoraba, ADR 0041 #14).
 func TestCobroCC_BajoTope_GuardaReceptorEnviado(t *testing.T) {
 	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
 	res, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(300_000, dni(dniJuan)))
@@ -310,7 +310,7 @@ func TestCobroCC_BajoTope_GuardaReceptorEnviado(t *testing.T) {
 	e.exigirReceptorGuardado(res.Movimiento.ID, 96, dniJuan, 5)
 }
 
-// ADR 0107: bajo el tope, el documento de la ficha identifica solo la factura; repetir la clave devuelve el mismo
+// ADR 0104: bajo el tope, el documento de la ficha identifica solo la factura; repetir la clave devuelve el mismo
 // cobro, y un documento de la ficha que no sirve no frena.
 func TestCobroCC_BajoTope_DocumentoDeLaFicha_RN09(t *testing.T) {
 	for _, c := range []struct {
@@ -449,7 +449,7 @@ func (e *ccDigital) remanente(monto int64) {
 		VALUES (?, ?, ?, 'PAGO', ?, 0, ?, ?)`, e.cliente, turno, e.dueno, -monto, f, f)
 }
 
-// ADR 0107: bajo el tope un receptor inválido enviado se rechaza, sin dejar rastro.
+// ADR 0104: bajo el tope un receptor inválido enviado se rechaza, sin dejar rastro.
 func TestCobroCC_BajoTope_ReceptorInvalido_Rechaza(t *testing.T) {
 	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
 	antes := e.rastro()
@@ -633,7 +633,7 @@ func TestAptitudCobroCC_SinCablear_Error(t *testing.T) {
 	}
 }
 
-// ADR 0107: la vista previa dice a nombre de quién saldría la factura, sin escribir.
+// ADR 0104: la vista previa dice a nombre de quién saldría la factura, sin escribir.
 func TestPreviaCobroCC_Receptor_RN09(t *testing.T) {
 	e := nuevoCCDigital(t, 800_000).conTope(topeCC)
 	e.exec("UPDATE cliente SET doc_nro = ? WHERE id = ?", dniJuan, e.cliente)

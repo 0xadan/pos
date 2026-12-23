@@ -179,7 +179,7 @@ func (*Repositorio) NCVentaPorClave(ctx context.Context, q db.Ejecutor, clave st
 	return g, true, nil
 }
 
-// RegistrarNCVenta guarda el pedido de una Nota de Crédito sin devolución (solo agregado, 0079).
+// RegistrarNCVenta guarda el pedido de una Nota de Crédito sin devolución (solo agregado, 0082).
 func (*Repositorio) RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g servicio.NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error {
 	total := 0
 	if g.Total {
