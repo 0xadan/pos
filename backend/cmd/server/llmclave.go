@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"pos/backend/internal/compras_ia/adaptadores/falso"
 	"pos/backend/internal/compras_ia/adaptadores/gemini"
@@ -98,7 +97,7 @@ func clienteGemini(cfgIA ia.Config, logger *slog.Logger) *gemini.Cliente {
 		MaxOutputTokens: cfgIA.MaxOutputTokens,
 
 		ListaMaxOutputTokens: cfgIA.ListaMaxOutputTokens,
-	}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
+	}, &http.Client{Timeout: ia.PlazoLeerLista}, logger) // cada llamada pone su plazo; este es el más largo
 }
 
 // armarAsistente arma el asistente de consultas (RF-82, RN-24) con las funciones

@@ -22,8 +22,8 @@ import (
 // revisión. Confirmar guarda cotizaciones (no costos reales: producto.costo_centavos no se toca).
 
 const (
-	// PlazoLeerLista es el plazo propio de la llamada a la IA para una lista (un PDF tarda más que una foto).
-	PlazoLeerLista = 60 * time.Second
+	// PlazoLeerLista es el plazo propio de la llamada a la IA para una lista: 500 líneas no entran en un minuto.
+	PlazoLeerLista = 120 * time.Second
 	// MaxListaBytes es el tope del archivo de la lista (10 MiB).
 	MaxListaBytes = 10 << 20
 
