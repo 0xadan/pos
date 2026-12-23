@@ -243,6 +243,8 @@ var Permitidas = map[string]bool{
 	"PUT /api/codigos/{codigo}":                           true,
 	"GET /api/configuracion":                              true,
 	"POST /api/configuracion/atajos/restaurar":            true,
+	"GET /api/configuracion/fiado/limite":                 true, // RF-71: el Cajero ve el límite que se le propone
+	"PUT /api/configuracion/fiado/limite":                 true, // con PIN del Dueño
 	"GET /api/configuracion/genericos":                    true,
 	"POST /api/configuracion/genericos":                   true,
 	"PUT /api/configuracion/genericos/{codigo}":           true,

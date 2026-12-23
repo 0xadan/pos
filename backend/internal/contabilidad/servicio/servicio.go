@@ -103,6 +103,10 @@ type Repositorio interface {
 	ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error)
 	// MovimientosParaAntiguedad devuelve los movimientos de esos clientes (fecha_hora ASC, id ASC) para RF-86.
 	MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64][]dominio.MovimientoCC, error)
+	// LimiteFiadoDefecto devuelve el límite de deuda que se copia a un cliente nuevo; nil = sin límite.
+	LimiteFiadoDefecto(ctx context.Context, q db.Ejecutor) (*dinero.Centavos, error)
+	// GuardarLimiteFiadoDefecto lo guarda; nil lo quita.
+	GuardarLimiteFiadoDefecto(ctx context.Context, q db.Ejecutor, limite *dinero.Centavos, ahora time.Time) error
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y

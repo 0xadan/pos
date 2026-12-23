@@ -35,7 +35,19 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 	if err != nil {
 		return dominio.Cliente{}, err
 	}
-	autoriza, err := s.autorizarCambioLimite(ctx, validado.LimiteCentavos, 0, validado.PIN)
+	// El límite de partida es el que fijó el Dueño: tomarlo no pide PIN y salirse de él (también a «sin límite»), sí.
+	defecto, err := s.repo.LimiteFiadoDefecto(ctx, s.base.Lector())
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	var partida dinero.Centavos
+	if defecto != nil {
+		partida = *defecto
+	}
+	if validado.LimitePorDefecto {
+		validado.LimiteCentavos = partida
+	}
+	autoriza, err := s.autorizarCambioLimite(ctx, validado.LimiteCentavos, partida, validado.PIN)
 	if err != nil {
 		return dominio.Cliente{}, err
 	}
@@ -55,7 +67,7 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 		if err != nil {
 			return err
 		}
-		if err := s.auditarLimite(ctx, tx, id, 0, validado.LimiteCentavos, autoriza); err != nil {
+		if err := s.auditarLimite(ctx, tx, id, partida, validado.LimiteCentavos, autoriza); err != nil {
 			return err
 		}
 		if validado.SaldoInicialCentavos > 0 {
