@@ -83,6 +83,7 @@ type CierreTurno struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
+	Conteo             []RenglonConteo // nil si no se cargó billete por billete
 }
 
 // PreviaCierre es F2 y el paso 1 del Z: no se guarda.

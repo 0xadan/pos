@@ -283,3 +283,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `GET /api/ventas` suma `medio=efectivo|transferencia|qr|tarjeta|fiado` (también en mayúsculas) y `cliente_id=N`, que se combinan con `desde`, `hasta`, `numero_ticket`, `total_centavos` y `limite`. Misma respuesta. Se filtra en la base, antes del límite (50 por defecto, máximo 200).
 - **Qué cuenta:** `medio` trae las ventas con al menos un pago aprobado por ese medio (una mixta aparece en cada uno); `cliente_id`, las ventas con ese cliente asignado, hayan sido fiadas o no.
 - **Errores:** 400 `datos_invalidos`. **Permisos:** los del listado (Cajero y Dueño).
+
+## N6 · Conteo billete por billete (T-NUE-05)
+- **Backend hecho; falta conectar la pantalla** (migración 0076, tabla `arqueo_detalle` de solo agregado).
+- **Contrato:** `POST /api/caja/turno/cierre-z` y `POST /api/caja/turno/cierre-z/previa` suman el campo opcional `"detalle": [{ "valor_centavos": 2000000, "cantidad": 6 }, { "monedas_centavos": 30000 }]`. La previa solo lo valida; el Z lo guarda.
+- **Respuestas:** el Z y cada elemento de `GET /api/caja/cierres` suman `"detalle": [...] | null` (la previa no cambia). El cierre impreso no cambia.
+- **Reglas:** la suma tiene que ser exactamente `contado_efectivo_centavos`; cada valor una sola vez; como mucho un renglón de monedas; hasta 30 renglones.
+- **Errores:** 400 `datos_invalidos` («El conteo de billetes no suma lo que declaraste.» o «El conteo de billetes no es válido.»), además de los del cierre. Con error no se cierra.
+- **Permisos:** los del cierre.

@@ -164,7 +164,8 @@ func (m *manejador) cierreX(w http.ResponseWriter, r *http.Request) {
 }
 
 type previaEntrada struct {
-	ContadoEfectivoCentavos *int64 `json:"contado_efectivo_centavos"`
+	ContadoEfectivoCentavos *int64                  `json:"contado_efectivo_centavos"`
+	Detalle                 []dominio.RenglonConteo `json:"detalle"`
 }
 
 type previaSalida struct {
@@ -179,6 +180,10 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	var e previaEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ContadoEfectivoCentavos == nil {
 		m.responderFallo(w, r, dominio.ErrContadoInvalido)
+		return
+	}
+	if err := dominio.ValidarConteo(e.Detalle, dinero.Centavos(*e.ContadoEfectivoCentavos)); err != nil {
+		m.responderFallo(w, r, err)
 		return
 	}
 	p, err := m.svc.PreviaZ(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos))
@@ -215,6 +220,7 @@ type cierreZEntrada struct {
 	ContadoEfectivoCentavos *int64                   `json:"contado_efectivo_centavos"`
 	EsperadoVistoCentavos   *int64                   `json:"esperado_visto_centavos"`
 	ConciliacionesLote      []declaracionLoteEntrada `json:"conciliaciones_lote"`
+	Detalle                 []dominio.RenglonConteo  `json:"detalle"` // billete por billete, opcional
 	// FraseBackup se acepta y se ignora (H12 de PC-6, RNF-04): la frase solo se carga con PIN en /api/backups/frase.
 	FraseBackup string `json:"frase_backup"`
 }
@@ -232,6 +238,7 @@ type cierreZSalida struct {
 	ConciliacionesLote       []conciliacionLoteSalida `json:"conciliaciones_lote"`
 	Avisos                   []avisoSalida            `json:"avisos"`
 	Backup                   backupZSalida            `json:"backup"`
+	Detalle                  []dominio.RenglonConteo  `json:"detalle"`
 }
 
 // backupZSalida es el backup de este Z (T-PC6-14); estado y texto, como en el resumen diario.
@@ -261,7 +268,8 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 			Conciliado:        d.Conciliado,
 		})
 	}
-	z, err := m.svc.CerrarZConLotesFrase(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos), decls, "")
+	z, err := m.svc.CerrarZConConteo(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
+		decls, e.Detalle, "")
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -293,7 +301,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
-		Avisos: salidaAvisos(z.Avisos),
+		Avisos: salidaAvisos(z.Avisos), Detalle: conteoSalida(e.Detalle),
 		Backup: backupZSalida{Estado: z.Backup.Estado, Texto: z.Backup.Texto, FraseIgnorada: z.FraseIgnorada},
 	})
 }
@@ -303,6 +311,16 @@ type cierreSalida struct {
 	Apertura           string `json:"apertura"`
 	Cierre             string `json:"cierre"`
 	DiferenciaCentavos int64  `json:"diferencia_centavos"`
+	// Detalle es el conteo billete por billete; null si no se cargó.
+	Detalle []dominio.RenglonConteo `json:"detalle"`
+}
+
+// conteoSalida deja en null tanto el conteo ausente como el vacío.
+func conteoSalida(c []dominio.RenglonConteo) []dominio.RenglonConteo {
+	if len(c) == 0 {
+		return nil
+	}
+	return c
 }
 
 func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
@@ -323,7 +341,7 @@ func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
 	out := make([]cierreSalida, 0, len(l))
 	for _, c := range l {
 		out = append(out, cierreSalida{TurnoID: c.TurnoID, Apertura: db.Fecha(c.Apertura), Cierre: db.Fecha(c.Cierre),
-			DiferenciaCentavos: int64(c.DiferenciaCentavos)})
+			DiferenciaCentavos: int64(c.DiferenciaCentavos), Detalle: c.Conteo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

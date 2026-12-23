@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -154,6 +155,19 @@ func (*Repositorio) CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int6
 	return nil
 }
 
+// InsertarConteo guarda el conteo billete por billete del cierre (solo agregado).
+func (*Repositorio) InsertarConteo(ctx context.Context, q db.Ejecutor, turnoID int64, conteo []dominio.RenglonConteo, ahora time.Time) error {
+	b, err := json.Marshal(conteo)
+	if err != nil {
+		return fmt.Errorf("conteo del turno %d: %w", turnoID, err)
+	}
+	if _, err := q.ExecContext(ctx, `INSERT INTO arqueo_detalle (turno_id, detalle_json, created_at) VALUES (?, ?, ?)`,
+		turnoID, string(b), db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("guardar el conteo del turno %d: %w", turnoID, err)
+	}
+	return nil
+}
+
 // ContarBloqueosCierre cuenta las ventas que impiden el Z, de todos los
 // dispositivos: EnCurso con algún ítem activo (devuelto < cantidad) y
 // EsperandoPago (cobro abierto).
@@ -192,16 +206,18 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, err
 }
 
 const selectCierre = `SELECT t.id, t.apertura, t.cierre, u.nombre, t.fondo_fijo_centavos,
-	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos
-	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id`
+	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json
+	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id
+	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id`
 
 func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	var (
 		c                        dominio.CierreTurno
 		apertura, cierre         string
 		fondo, esp, cont, difere int64
+		conteo                   sql.NullString
 	)
-	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere); err != nil {
+	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo); err != nil {
 		return dominio.CierreTurno{}, err
 	}
 	var err error
@@ -215,6 +231,11 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	c.EsperadoCentavos = dinero.Centavos(esp)
 	c.ContadoCentavos = dinero.Centavos(cont)
 	c.DiferenciaCentavos = dinero.Centavos(difere)
+	if conteo.Valid {
+		if err := json.Unmarshal([]byte(conteo.String), &c.Conteo); err != nil {
+			return dominio.CierreTurno{}, fmt.Errorf("turno %d conteo: %w", c.TurnoID, err)
+		}
+	}
 	return c, nil
 }
 

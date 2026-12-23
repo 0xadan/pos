@@ -145,7 +145,16 @@ func (s *Servicio) CerrarZConLotes(ctx context.Context, contado, esperadoVisto d
 
 // CerrarZConLotesFrase completa el Z y crea el backup local después del commit.
 func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZConConteo(ctx, contado, esperadoVisto, declaraciones, nil, frase)
+}
+
+// CerrarZConConteo es CerrarZConLotesFrase guardando además el conteo billete por billete, que tiene que
+// sumar lo contado.
+func (s *Servicio) CerrarZConConteo(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, conteo []dominio.RenglonConteo, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
 	if err := validarContado(contado); err != nil {
+		return dominio.ResultadoCierreZ{}, err
+	}
+	if err := dominio.ValidarConteo(conteo, contado); err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
 	disp, ok := sesion.DispositivoDe(ctx)
@@ -201,6 +210,11 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 		dif := dominio.Diferencia(contado, esp)
 		if err := s.repo.CerrarTurno(ctx, tx, turnoID, esp, contado, dif, cierre); err != nil {
 			return err
+		}
+		if len(conteo) > 0 {
+			if err := s.repo.InsertarConteo(ctx, tx, turnoID, conteo, cierre); err != nil {
+				return err
+			}
 		}
 		pausadas, err := s.repo.ContarPausadas(ctx, tx)
 		if err != nil {
