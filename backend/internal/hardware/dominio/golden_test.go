@@ -102,6 +102,19 @@ func casosGolden() []casoGolden {
 			},
 		},
 		{
+			// T-NUE-11: el mensaje al pie es lo último, después de la leyenda y de la nota.
+			nombre: "ticket-mensaje-pie", ticket: true,
+			generar: ticket48(func() dominio.DatosTicket {
+				d := datosEfectivoVuelto()
+				d.Nota = "Retira a las 18"
+				d.Comercio.MensajePie = "¡Gracias por su compra, vuelva pronto!"
+				return d
+			}),
+			contiene: []string{
+				"Documento no válido como factura", "Nota: Retira a las 18", "¡Gracias por su compra, vuelva pronto!",
+			},
+		},
+		{
 			nombre:  "solo-pulso",
 			generar: func() ([]byte, error) { return dominio.PulsoCajon(2) },
 		},

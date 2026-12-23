@@ -291,3 +291,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Reglas:** la suma tiene que ser exactamente `contado_efectivo_centavos`; cada valor una sola vez; como mucho un renglón de monedas; hasta 30 renglones.
 - **Errores:** 400 `datos_invalidos` («El conteo de billetes no suma lo que declaraste.» o «El conteo de billetes no es válido.»), además de los del cierre. Con error no se cierra.
 - **Permisos:** los del cierre.
+
+## N12 · Mensaje al pie del ticket (T-NUE-11)
+- **Backend hecho; falta conectar la pantalla** (propuesta 0082).
+- **Contrato:** la sección `comercio` de configuración (`GET` y `PUT /api/configuracion/comercio`) suma `"mensaje_pie": "¡Gracias por su compra!"`, hasta 42 letras. `""` lo borra; si el `PUT` no trae el campo, se conserva el vigente. Se aplica en el acto, desde el ticket siguiente.
+- **Errores:** los de la sección (datos inválidos) con más de 42 letras o caracteres de control. **Permisos:** los de Configuración (Dueño).
+- **Pantalla:** mandar el campo junto con nombre, dirección y teléfono, con tope de 42 letras en el cuadro.

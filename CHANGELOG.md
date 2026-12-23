@@ -9,6 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Deshacer un renglón quitado.** Si sacás un producto por error, se puede recuperar tal cual estaba mientras no cargues otra cosa ni empieces a cobrar. Falta conectarlo a la pantalla.
 - **Buscar ventas por medio de pago y por cliente.** En el listado de ventas se busca entre todas, no solo entre las últimas. Falta conectarlo a la pantalla.
 - **Conteo billete por billete.** Al cerrar la caja se puede guardar cuántos billetes de cada valor contaste, para revisar después si faltó plata. Falta conectarlo a la pantalla.
+- **Mensaje al pie del ticket.** Podés cargar un renglón propio de hasta 42 letras («¡Gracias por su compra!») que sale al final de cada ticket. Falta conectarlo a la pantalla.
 - **Backend listo para las pantallas nuevas.** Estas funciones ya andan por dentro; **falta conectarlas a la pantalla** (`docs/tareas/BACKEND-PENDIENTE.md`):
   - **Copias:** «Hacer copia ahora», recuperar una copia desde la pantalla (con PIN, frase y aviso de lo que se pierde) y «Ya lo probé» para el aviso mensual.
   - **Usuarios:** cada cajero puede tener permiso para descuentos, abrir el cajón o devoluciones sin tu PIN (apagado hasta que lo prendas; las devoluciones, solo hasta la mitad de la venta; anular o devolver una seña o un envase sin ticket lo piden siempre), y podés desbloquear a uno que se equivocó de PIN.

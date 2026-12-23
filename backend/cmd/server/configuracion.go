@@ -85,12 +85,12 @@ func seccionComercio(modHardware *hardware.Modulo, svcCatalogo *catalogo.Servici
 		Nombre:     "comercio",
 		Archivo:    "comercio.json",
 		PorDefecto: porDefecto,
-		Validar: func(_, nuevo []byte) ([]byte, error) {
+		Validar: func(anterior, nuevo []byte) ([]byte, error) {
 			c, err := hwservicio.DecodificarComercio(nuevo)
 			if err != nil {
 				return nil, err
 			}
-			return hwservicio.SerializarComercio(c)
+			return hwservicio.SerializarComercio(hwservicio.CompletarMensajePie(anterior, nuevo, c))
 		},
 		Aplicar: func(b []byte) error {
 			c, err := hwservicio.DecodificarComercio(b)

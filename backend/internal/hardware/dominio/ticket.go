@@ -141,6 +141,9 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 			l = append(l, izquierda(r))
 		}
 	}
+	if pie := strings.TrimSpace(d.Comercio.MensajePie); pie != "" {
+		l = append(l, Linea{Texto: recortar(pie, n), Alineacion: AlinearCentro})
+	}
 	return l, nil
 }
 
