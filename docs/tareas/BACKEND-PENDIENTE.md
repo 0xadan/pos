@@ -512,12 +512,10 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `PUT /api/grupos-precio/{id}` acepta esas claves. Con `costo_neto_centavos` presente cambia el desglose (con `costo_impuestos_ids` **o** `costo_iva_pb`+`costo_otros_impuestos_pb`): el `costo_centavos` se calcula y, si viene, tiene que coincidir; `null` borra el desglose; ausente no lo toca. Cambiar el costo final pide `confirmar_grupo` como antes y copia costo y desglose a todos los productos. La respuesta suma las cuatro claves. Errores: `400 datos_invalidos`, `409 confirmar_grupo`, `409 grupo_vacio`.
 
 ### Oferta: cuánto se habría ganado sin ella (P-Oferta, fidelidad)
-- **Falta el backend.** «Habrías ganado sin ella» muestra «—».
-- `GET /api/ofertas/{id}/resultado` suma `sin_oferta_centavos` (neta de lo que se habría vendido al ritmo anterior, a precio normal) o `null` si no venía vendiendo.
+**Backend hecho (T-NUE-82); falta conectar la pantalla.** `GET /api/ofertas/{id}/resultado` suma `sin_oferta_centavos`: ganancia (margen con el costo de hoy, sin comisiones) de las unidades que se vendían en `dias` al ritmo anterior (`antes_por_dia_milesimas`), a precio normal; `null` si no venía vendiendo.
 
 ### Oferta: de qué compra sale el costo (P-Oferta, fidelidad)
-- **Falta el backend.** La pantalla dice «Se usa el costo real.» sin la fecha.
-- La evaluación (`/simular` y oferta) suma `costo_compra_fecha` (UTC o `null`).
+**Backend hecho (T-NUE-83); falta conectar la pantalla.** La `evaluacion` de `POST /api/ofertas/simular`, `GET /api/ofertas/{id}` y las respuestas de crear/modificar/activar no cambian de ruta; `simular` y `GET /{id}` suman `costo_compra_fecha` (`AAAA-MM-DD`, no UTC: la compra guarda solo el día; `null` con costo estimado o sin compras). Es la última compra no anulada del producto principal de la oferta. En el resto de las respuestas la clave viene `null`.
 
 ### Cobro de cuenta: factura digital a nombre del cliente (L-Cobrar-transferencia)
 - **Falta el backend.** La lámina dice «Factura C por $10.000 a nombre de Marta Giménez (DNI 14.552.871)», pero debajo del tope de RN-09 el receptor no se guarda (`receptorDelCobro`, ADR 0041) y la factura sale a Consumidor Final. La pantalla muestra lo que pasa de verdad. Si el Dueño quiere lo de la lámina: `POST /api/clientes/{id}/pagos` y `.../transferencia` tendrían que guardar el `receptor` mandado aunque no se exija (mismos errores). Cambia una regla (ADR 0041): necesita su aprobación.

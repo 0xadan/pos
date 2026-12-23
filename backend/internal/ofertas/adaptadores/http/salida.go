@@ -28,6 +28,8 @@ type evaluacionSalida struct {
 	DescuentoMaximoSeguroCentavos int64  `json:"descuento_maximo_seguro_centavos"`
 	VentasExtraCada100            *int64 `json:"ventas_extra_cada_100"`
 	NoAlcanza                     bool   `json:"no_alcanza"`
+	// CostoCompraFecha es el día de la compra de la que sale el costo (T-NUE-83); null sin compra o estimado.
+	CostoCompraFecha *string `json:"costo_compra_fecha"`
 }
 
 type ofertaSalida struct {

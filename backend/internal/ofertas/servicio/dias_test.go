@@ -55,7 +55,7 @@ func TestRitmo_YResumenDeLista(t *testing.T) {
 	v := &ventasDetalle{vendido: 60_000} // 2 por día
 	e.svc.ConVentas(v, dominio.ConfigCombosPorDefecto())
 	p := e.yogures("2 yogures")
-	_, r, _, err := e.svc.SimularConRitmo(e.ctx, p)
+	_, r, _, _, err := e.svc.SimularConRitmo(e.ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}

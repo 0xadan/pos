@@ -144,8 +144,14 @@ func (m *manejador) resultado(w http.ResponseWriter, r *http.Request) {
 	for _, a := range res.Avisos {
 		avisos = append(avisos, map[string]any{"cuenta_cobro_id": a.CuentaCobroID, "mensaje": a.Mensaje})
 	}
+	var sinOferta *int64
+	if res.SinOferta != nil {
+		v := int64(*res.SinOferta)
+		sinOferta = &v
+	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
-		"oferta_id": res.OfertaID, "titulo": res.Titulo, "tipo": string(res.Tipo), "estado": string(res.Estado),
+		"sin_oferta_centavos": sinOferta,
+		"oferta_id":           res.OfertaID, "titulo": res.Titulo, "tipo": string(res.Tipo), "estado": string(res.Estado),
 		"vigencia_desde": db.Fecha(res.VigenciaDesde), "vigencia_hasta": db.Fecha(res.VigenciaHasta), "final": res.Final,
 		"avisos_mostrados": res.AvisosMostrados, "avisos_aceptados": res.AvisosAceptados, "ventas_asociadas": res.VentasAsociadas,
 		"margen_minimo_pb": int64(res.MargenMinimoPB), "oferta": aImportes(res.Oferta),
