@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"pos/backend/internal/shared/cuit"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"strconv"
@@ -327,6 +328,9 @@ type ResultadoCobroCC struct {
 	CuitFactura   string
 	// Factura es el comprobante del cobro (T-NUE-43); nil = no lleva.
 	Factura *FacturaCobro
+	// NadaParaFacturar: lo pagado no tenía nada facturable (saldo inicial o ya facturado), con el medio que fuera.
+	// Solo en la respuesta del cobro, no al releerlo (T-NUE-94).
+	NadaParaFacturar bool
 }
 
 // Estados del comprobante de un cobro, como los ve la pantalla.
@@ -768,4 +772,26 @@ type AbonoPendienteCC struct {
 	RemanenteCentavos dinero.Centavos
 	// YaFacturado: es el sobrante de un cobro que ya salió en su factura (ADR 0097).
 	YaFacturado bool
+}
+
+// ReceptorDeDocumento arma el receptor Consumidor Final (condición 5) a partir del documento de la ficha: 7 u 8
+// cifras es DNI (96) y 11 con dígito verificador es CUIT (80). false si no hay o no sirve.
+func ReceptorDeDocumento(doc *string) (ReceptorCC, bool) {
+	if doc == nil {
+		return ReceptorCC{}, false
+	}
+	switch len(*doc) {
+	case 7, 8:
+		if _, err := strconv.ParseUint(*doc, 10, 64); err != nil {
+			return ReceptorCC{}, false
+		}
+		return ReceptorCC{DocTipo: 96, DocNro: *doc, CondicionIVA: 5}, true
+	case 11:
+		n, err := cuit.Normalizar(*doc)
+		if err != nil || n != *doc {
+			return ReceptorCC{}, false
+		}
+		return ReceptorCC{DocTipo: 80, DocNro: n, CondicionIVA: 5}, true
+	}
+	return ReceptorCC{}, false
 }

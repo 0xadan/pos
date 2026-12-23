@@ -10,6 +10,7 @@ import (
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -244,6 +245,11 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 			}
 		}
 		if err := s.sumarCompraStockTx(ctx, tx, quien, id, items); err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+			Accion: AccionCompraCargada, Entidad: "compra", EntidadID: &id,
+			Detalle: map[string]any{"proveedor_id": p.ProveedorID, "total_centavos": int64(total)}}); err != nil {
 			return err
 		}
 		nueva = true

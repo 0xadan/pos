@@ -38,6 +38,7 @@ type antiguedadSalida struct {
 	VencidoCentavos    int64   `json:"vencido_centavos"`
 	DiasDeudaMasVieja  int     `json:"dias_deuda_mas_vieja"`
 	DeudaMasViejaDesde *string `json:"deuda_mas_vieja_desde"`
+	VencidoDesde       string  `json:"vencido_desde,omitempty"`
 }
 
 // plazoDeJSON interpreta plazo_dias: ausente = no cambia; null = usa el general; número = propio.
@@ -135,6 +136,8 @@ type respuestaCobroCC struct {
 	SaldoAnteriorCentavos    int64               `json:"saldo_anterior_centavos"`
 	SaldoActualCentavos      int64               `json:"saldo_actual_centavos"`
 	Factura                  *facturaCobroSalida `json:"factura"`
+	// SinFacturaMotivo: "nada_para_facturar" cuando no lleva factura porque no había qué facturar (T-NUE-94).
+	SinFacturaMotivo string `json:"sin_factura_motivo,omitempty"`
 }
 
 type facturaCobroSalida struct {
@@ -173,6 +176,9 @@ func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	}
 	out.Factura = salidaFactura(res.Factura)
+	if res.NadaParaFacturar {
+		out.SinFacturaMotivo = dominio.ErrNadaParaFacturar.Codigo
+	}
 	return out
 }
 
@@ -214,6 +220,7 @@ func salidaAntiguedad(a dominio.Antiguedad) antiguedadSalida {
 		VencidoCentavos:    int64(a.VencidoCentavos),
 		DiasDeudaMasVieja:  a.DiasDeudaMasVieja,
 		DeudaMasViejaDesde: desde,
+		VencidoDesde:       a.VencidoDesde,
 	}
 }
 
@@ -591,14 +598,22 @@ type filaPreviaSalida struct {
 }
 
 type previaCobroSalida struct {
-	DebeCentavos       int64              `json:"debe_centavos"`
-	PagaCentavos       int64              `json:"paga_centavos"`
-	VaADeberCentavos   int64              `json:"va_a_deber_centavos"`
-	AFavorCentavos     int64              `json:"a_favor_centavos"`
-	Filas              []filaPreviaSalida `json:"filas"`
-	FacturableCentavos int64              `json:"facturable_centavos"`
-	ExigeReceptor      bool               `json:"exige_receptor"`
-	TopeCentavos       int64              `json:"tope_centavos"`
+	DebeCentavos       int64                 `json:"debe_centavos"`
+	PagaCentavos       int64                 `json:"paga_centavos"`
+	VaADeberCentavos   int64                 `json:"va_a_deber_centavos"`
+	AFavorCentavos     int64                 `json:"a_favor_centavos"`
+	Filas              []filaPreviaSalida    `json:"filas"`
+	FacturableCentavos int64                 `json:"facturable_centavos"`
+	ExigeReceptor      bool                  `json:"exige_receptor"`
+	TopeCentavos       int64                 `json:"tope_centavos"`
+	Receptor           *receptorPreviaSalida `json:"receptor"`
+}
+
+type receptorPreviaSalida struct {
+	Nombre       string `json:"nombre"`
+	DocTipo      int    `json:"doc_tipo"`
+	DocNro       string `json:"doc_nro"`
+	CondicionIVA int    `json:"condicion_iva"`
 }
 
 // previaCobroCC es GET /api/clientes/{id}/cobro-previa?monto=&medio= (RF-21).
@@ -621,6 +636,9 @@ func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
 	out := previaCobroSalida{DebeCentavos: int64(p.Debe), PagaCentavos: int64(p.Paga), VaADeberCentavos: int64(p.VaADeber),
 		AFavorCentavos: int64(p.AFavor), Filas: []filaPreviaSalida{}, FacturableCentavos: int64(p.Facturable),
 		ExigeReceptor: p.ExigeDatos, TopeCentavos: int64(p.TopeCentavo)}
+	if r := p.Receptor; r != nil {
+		out.Receptor = &receptorPreviaSalida{Nombre: p.ReceptorNombre, DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}
+	}
 	for _, f := range p.Filas {
 		out.Filas = append(out.Filas, filaPreviaSalida{MovimientoID: f.Movimiento.ID, FechaHora: db.Fecha(f.Movimiento.FechaHora),
 			Tipo: string(f.Movimiento.Tipo), VentaNumeroTicket: f.Movimiento.VentaNumeroTicket,

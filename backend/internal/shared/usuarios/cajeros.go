@@ -25,6 +25,16 @@ func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.
 	if err := ValidarFormatoPIN(pin); err != nil {
 		return Usuario{}, err
 	}
+	// El nombre se mira antes: un alta que va a fallar no tiene por qué decir nada del PIN.
+	if repetido, err := nombreEnUso(ctx, s.base.Lector(), nombre); err != nil || repetido {
+		if err == nil {
+			err = ErrNombreRepetido
+		}
+		return Usuario{}, err
+	}
+	if err := s.exigirPINLibre(ctx, pin, 0, AccionUsuarioCreado, operadorID, dispositivoID); err != nil {
+		return Usuario{}, err
+	}
 	phc, err := s.hash.Hashear(pin)
 	if err != nil {
 		return Usuario{}, err
@@ -104,6 +114,9 @@ func (s *Servicio) DarDeBajaCajero(ctx context.Context, id int64, aut Autorizaci
 // y audita USUARIO_PIN_CAMBIADO (sin el PIN).
 func (s *Servicio) CambiarPINCajero(ctx context.Context, id int64, nuevo registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) error {
 	if err := ValidarFormatoPIN(nuevo); err != nil {
+		return err
+	}
+	if err := s.exigirPINLibre(ctx, nuevo, id, AccionUsuarioPINCambiado, operadorID, dispositivoID); err != nil {
 		return err
 	}
 	phc, err := s.hash.Hashear(nuevo)

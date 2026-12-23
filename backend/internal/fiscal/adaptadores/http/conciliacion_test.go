@@ -147,8 +147,8 @@ func TestConciliacion_HTTP_DevolucionEstadoNC(t *testing.T) {
 	nc := a.NuevaNC(f, 50_000)
 	a.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
 	a.SQL(`INSERT INTO devolucion_nc (devolucion_id, comprobante_id, nota_credito_id, monto_centavos, created_at) VALUES (?, ?, ?, 50000, ?)`, conNC, f, nc, fh)
-	a.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at)
-		VALUES (?, 'mp:9', 70000, ?, 'TRANSFERENCIA_CVU', 'ARevisar', ?)`, a.CuentaCobro(fiscaltest.CuitA), fh, fh)
+	a.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at, nombre_pagador)
+		VALUES (?, 'mp:9', 70000, ?, 'TRANSFERENCIA_CVU', 'ARevisar', ?, 'Juan P.')`, a.CuentaCobro(fiscaltest.CuitA), fh, fh)
 
 	r := a.get("/api/fiscal/conciliacion?mes=2026-12").quiere(t, http.StatusOK)
 	var out struct {
@@ -181,6 +181,9 @@ func TestConciliacion_HTTP_DevolucionEstadoNC(t *testing.T) {
 			vistas++
 			if _, ok := i["venta_numero"]; ok {
 				t.Errorf("venta_numero en un cobro recibido: %v", i)
+			}
+			if i["nombre_pagador"] != "Juan P." { // ADR 0100
+				t.Errorf("nombre_pagador = %v", i["nombre_pagador"])
 			}
 		case i["venta_id"] == float64(venta):
 			vistas++

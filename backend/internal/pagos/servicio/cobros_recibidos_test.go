@@ -312,7 +312,7 @@ func TestServicio_ConfigurarCobrosCuenta_RN21(t *testing.T) {
 
 	var nAud int
 	if err := e.base.Lector().QueryRowContext(e.ctx, `SELECT count(*) FROM log_auditoria
-		WHERE accion = ? AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
+		WHERE accion IN (?, 'CUENTA_COBRO_CONECTADA') AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
 		auditoria.AccionConfiguracionCambiada, e.cuentaMP).Scan(&nAud); err != nil {
 		t.Fatal(err)
 	}

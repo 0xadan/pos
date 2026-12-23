@@ -290,7 +290,7 @@ func TestResumenDiario_TurnoCerrado(t *testing.T) {
 	if r.Backup.Estado != "SUBIDO" || r.Backup.Texto == "" {
 		t.Errorf("backup = %+v; quiero SUBIDO con texto", r.Backup)
 	}
-	for _, parte := range []string{"80,5 %", "Doña Rosa", "sin tope cargado", "Diferencia de caja: Faltan $500", "(20-11111111-2)", "Subido"} {
+	for _, parte := range []string{"80,5 %", "Doña Rosa", "sin tope cargado", "Efectivo: faltaron $500", "Don Pepe 80,5 %", "Copia de seguridad: hecha"} {
 		if !strings.Contains(r.Texto, parte) {
 			t.Errorf("el texto no contiene %q:\n%s", parte, r.Texto)
 		}

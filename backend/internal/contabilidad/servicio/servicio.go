@@ -229,6 +229,7 @@ type PublicadorOutbox interface {
 
 // Servicio es contabilidad.
 type Servicio struct {
+	nombreComercio  func() string
 	base            *db.Base
 	repo            Repositorio
 	ventas          VentasRecientes

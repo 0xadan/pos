@@ -473,6 +473,9 @@ type ResultadoOferta struct {
 	Vendidas    dinero.Milesimas
 	Dias        int
 	AntesPorDia dinero.Milesimas
+	// SinOferta es lo que se habría ganado en esos días al ritmo anterior y a precio normal (T-NUE-82); nil si
+	// no venía vendiendo.
+	SinOferta *dinero.Centavos
 }
 
 // Resultado devuelve los avisos de la oferta (SQLite) y sus ventas y margen (puerto Ventas). Un borrador no tiene.
@@ -534,6 +537,9 @@ func (s *Servicio) Resultado(ctx context.Context, id int64) (ResultadoOferta, er
 		}
 		if r != nil {
 			res.AntesPorDia = r.VendiaPorDia
+			if res.SinOferta, err = s.gananciaSinOferta(ctx, g, r.VendiaPorDia, res.Dias); err != nil {
+				return ResultadoOferta{}, err
+			}
 		}
 	}
 	return res, nil

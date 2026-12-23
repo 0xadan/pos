@@ -97,6 +97,10 @@ func TestOperador_PorDefectoYVerificarDueno(t *testing.T) {
 	if s, b := c.post("/api/usuarios", map[string]string{"nombre": "Beto", "pin_cajero": "1234"}); s != http.StatusCreated {
 		t.Fatalf("alta sin PIN con Dueño verificado = %d %s", s, b)
 	}
+	// RF-26 (ADR 0107): el PIN de Beto no se repite.
+	if s, b := c.post("/api/usuarios", map[string]string{"nombre": "Dora", "pin_cajero": "1234"}); s != http.StatusConflict || codigoDe(b) != "pin_repetido" {
+		t.Fatalf("PIN repetido = %d %s", s, b)
+	}
 	if s, b := c.post("/api/operador/salir", nil); s != 200 || !strings.Contains(string(b), `"dueno_verificado":false`) {
 		t.Fatalf("salir = %d %s", s, b)
 	}

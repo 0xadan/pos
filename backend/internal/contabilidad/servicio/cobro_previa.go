@@ -25,6 +25,10 @@ type PreviaCobroCC struct {
 	Facturable  dinero.Centavos
 	ExigeDatos  bool
 	TopeCentavo dinero.Centavos
+	// Receptor es a nombre de quién saldría la factura si el cobro no manda otro (ADR 0107); nil = Consumidor
+	// Final sin identificar, o no hay factura.
+	Receptor       *dominio.ReceptorCC
+	ReceptorNombre string
 }
 
 // PrevisualizarCobroCC dice, sin escribir nada, qué deudas paga un cobro de ese monto y medio.
@@ -73,6 +77,14 @@ func (s *Servicio) PrevisualizarCobroCC(ctx context.Context, clienteID int64, me
 		if digital {
 			out.TopeCentavo = s.topeReceptor()
 			out.ExigeDatos = out.Facturable > 0 && s.exigeReceptor(out.Facturable, out.TopeCentavo)
+			if out.Facturable > 0 {
+				if out.Receptor, err = s.receptorDeFicha(ctx, q, cli); err != nil {
+					return err
+				}
+				if out.Receptor != nil {
+					out.ReceptorNombre = cli.Nombre
+				}
+			}
 		}
 		return nil
 	})

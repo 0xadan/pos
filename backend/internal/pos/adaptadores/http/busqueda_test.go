@@ -167,9 +167,7 @@ func TestRutasBusquedaConsultor_SesionOrigenMetodo(t *testing.T) {
 // RF-01 RF-20 RF-34 RF-63 RNF-12: forma de la respuesta, centavos enteros y errores.
 func TestGetBusqueda_200YErrores(t *testing.T) {
 	sin := nuevaAPI(t, false)
-	if cod := sin.get(rutaBusqueda("nombre", "yerba")).quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
-		t.Errorf("sin turno = %s; quiero sin_turno", cod)
-	}
+	sin.get(rutaBusqueda("nombre", "yerba")).quiere(t, http.StatusOK) // T-NUE-93: sin turno también busca
 
 	a := nuevaAPI(t, true)
 	yerba := a.sembrarCompleto("Yerba Mate 1 kg", sp("Playadito"), sp("9101"), 450_000, codigoSemilla{"7793704000928", 1, nil})

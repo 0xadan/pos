@@ -51,9 +51,9 @@ func TestRun_RutasCajaMontadas(t *testing.T) {
 	if s, b := c.pedir("GET", "/api/caja/turno/mas-usados", nil, nil); s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
 		t.Errorf("GET mas-usados sin turno = %d %s; quiero 409 sin_turno", s, b)
 	}
-	// T-PC1-13 RF-20 RF-30: sin turno la búsqueda da 409 sin_turno y el consultor anda (rutas montadas).
-	if s, b := c.pedir("GET", "/api/caja/busqueda?tipo=nombre&texto=pan", nil, nil); s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
-		t.Errorf("GET /api/caja/busqueda sin turno = %d %s; quiero 409 sin_turno", s, b)
+	// RF-01 RF-30 (T-NUE-93): sin turno andan la búsqueda (solo lectura) y el consultor.
+	if s, b := c.pedir("GET", "/api/caja/busqueda?tipo=nombre&texto=pan", nil, nil); s != http.StatusOK {
+		t.Errorf("GET /api/caja/busqueda sin turno = %d %s; quiero 200", s, b)
 	}
 	if s, b := c.pedir("GET", "/api/caja/consultor/02?origen=teclado", nil, nil); s != 200 || !strings.Contains(string(b), `"nombre":"Pan"`) {
 		t.Errorf("GET /api/caja/consultor/02 sin turno = %d %s; quiero 200 con Pan", s, b)

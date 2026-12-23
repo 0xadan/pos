@@ -277,10 +277,20 @@ func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.Re
 		DiferenciaCentavos: cierre.DiferenciaCentavos, Topes: topes,
 		Backup: s.backupDelTurno(ctx, turnoID),
 	}
+	comercio := ""
+	if s.nombreComercio != nil {
+		comercio = s.nombreComercio()
+	}
 	r.Texto = dominio.TextoResumen(dominio.DatosResumen{
-		Cierre: r.Cierre, VentasPorMedio: medios, DiferenciaCentavos: r.DiferenciaCentavos,
-		Topes: topes, TextoBackup: r.Backup.Texto,
+		Comercio: comercio, Cierre: r.Cierre, CantidadVentas: resumen.CantidadVentas, VentasPorMedio: medios,
+		DiferenciaCentavos: r.DiferenciaCentavos, Topes: topes, EstadoBackup: r.Backup.Estado,
 	})
 	r.URLWhatsApp = dominio.EnlaceWhatsApp(r.Texto)
 	return r, nil
+}
+
+// ConNombreComercio fija de dónde sale el nombre del local del mensaje del resumen; se lee en cada pedido.
+func (s *Servicio) ConNombreComercio(f func() string) *Servicio {
+	s.nombreComercio = f
+	return s
 }

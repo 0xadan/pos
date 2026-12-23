@@ -50,7 +50,32 @@ type productoDeGrupoSalida struct {
 
 type grupoDetalleSalida struct {
 	grupoSalida
+	desgloseGrupoSalida
 	Productos []productoDeGrupoSalida `json:"productos"`
+}
+
+// desgloseGrupoSalida es el costo sin impuestos del grupo, con los mismos nombres que en el producto (RF-92).
+type desgloseGrupoSalida struct {
+	CostoNetoCentavos     *int64  `json:"costo_neto_centavos"`
+	CostoImpuestosIDs     []int64 `json:"costo_impuestos_ids"`
+	CostoIVAPB            *int64  `json:"costo_iva_pb"`
+	CostoOtrosImpuestosPB *int64  `json:"costo_otros_impuestos_pb"`
+}
+
+func salidaDesglose(d *servicio.DesgloseGrupo) desgloseGrupoSalida {
+	out := desgloseGrupoSalida{CostoImpuestosIDs: []int64{}}
+	if d == nil {
+		return out
+	}
+	out.CostoNetoCentavos = plano(d.Neto)
+	if d.ImpuestosID != nil {
+		out.CostoImpuestosIDs = d.ImpuestosID
+	}
+	if p := d.Porcentajes; p != nil {
+		iva, otros := int64(p.IVAPB), int64(p.OtrosPB)
+		out.CostoIVAPB, out.CostoOtrosImpuestosPB = &iva, &otros
+	}
+	return out
 }
 
 // grupoConProductoSalida es la respuesta de sumar: el grupo y el producto ya actualizado.
@@ -103,7 +128,7 @@ func (m *manejador) verGrupoPrecio(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	out := grupoDetalleSalida{grupoSalida: salidaGrupo(g.GrupoPrecio), Productos: make([]productoDeGrupoSalida, 0, len(g.Productos))}
+	out := grupoDetalleSalida{grupoSalida: salidaGrupo(g.GrupoPrecio), desgloseGrupoSalida: salidaDesglose(g.Desglose), Productos: make([]productoDeGrupoSalida, 0, len(g.Productos))}
 	for _, p := range g.Productos {
 		var stock *int64
 		if p.ControlaStockEfectivo {
@@ -129,22 +154,41 @@ func (m *manejador) modificarGrupoPrecio(w http.ResponseWriter, r *http.Request)
 		CostoCentavos       *int64 `json:"costo_centavos"`
 		ConfirmarGrupo      bool   `json:"confirmar_grupo"`
 		MandarEtiquetas     *bool  `json:"mandar_etiquetas"`
+		// RF-92: con costo_neto_centavos presente se cambia el desglose (null lo borra).
+		CostoNetoCentavos     opcionalNulo[int64] `json:"costo_neto_centavos"`
+		CostoImpuestosIDs     []int64             `json:"costo_impuestos_ids"`
+		CostoIVAPB            *int64              `json:"costo_iva_pb"`
+		CostoOtrosImpuestosPB *int64              `json:"costo_otros_impuestos_pb"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
+	}
+	var desglose *servicio.DesgloseGrupo
+	if e.CostoNetoCentavos.Presente {
+		desglose = &servicio.DesgloseGrupo{Neto: convertir[dinero.Centavos](e.CostoNetoCentavos.Valor),
+			ImpuestosID: e.CostoImpuestosIDs, Porcentajes: porcentajesCosto(e.CostoIVAPB, e.CostoOtrosImpuestosPB)}
 	}
 	g, err := m.svc.ModificarGrupo(conEtiquetas(r, e.MandarEtiquetas), id, servicio.DatosGrupo{
 		Nombre:              e.Nombre,
 		PrecioVentaCentavos: convertir[dinero.Centavos](e.PrecioVentaCentavos),
 		CostoCentavos:       convertir[dinero.Centavos](e.CostoCentavos),
 		ConfirmarGrupo:      e.ConfirmarGrupo,
+		Desglose:            desglose,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, salidaGrupo(g))
+	ficha, err := m.svc.GrupoPrecioConProductos(r.Context(), g.ID)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		grupoSalida
+		desgloseGrupoSalida
+	}{salidaGrupo(g), salidaDesglose(ficha.Desglose)})
 }
 
 func (m *manejador) borrarGrupoPrecio(w http.ResponseWriter, r *http.Request) {

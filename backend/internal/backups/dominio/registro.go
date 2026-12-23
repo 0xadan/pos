@@ -35,6 +35,8 @@ type Subida struct {
 const (
 	OrigenCierreZ = "CIERRE_Z"
 	OrigenManual  = "MANUAL"
+	// OrigenActualizacion es la copia previa a actualizar el sistema (RF-74).
+	OrigenActualizacion = "ACTUALIZACION"
 )
 
 // Backup es la fila de backup con su subida (nil si no hay cola).
@@ -59,3 +61,6 @@ type Conexion struct {
 	CarpetaID   string
 	ConectadaEn *time.Time
 }
+
+// SinTurno dice si la copia no viene de un Cierre Z.
+func (b Backup) SinTurno() bool { return b.Origen == OrigenManual || b.Origen == OrigenActualizacion }

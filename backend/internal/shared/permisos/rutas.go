@@ -356,6 +356,9 @@ var Permitidas = map[string]bool{
 	"GET /api/productos":                                    true,
 	"POST /api/productos":                                   true,
 	"GET /api/productos/total":                              true,
+	"GET /api/productos/marcas":                             true,
+	"GET /api/productos/{id}/historial-precios":             true, // solo precio de venta, sin costos (RN-24)
+	"GET /api/productos/{id}/ventas-resumen":                true,
 	"GET /api/productos/{id}":                               true,
 	"PUT /api/productos/{id}":                               true,
 	"PUT /api/productos/{id}/nota-vencimiento":              true,
@@ -390,6 +393,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
 	"POST /api/ventas/{id}/descartar":                       true,
+	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
 	"POST /api/ventas/{id}/devoluciones":                    true,
 	"POST /api/ventas/{id}/reimprimir":                      true,
 	"PUT /api/ventas/{id}/nota":                             true,

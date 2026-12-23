@@ -263,7 +263,7 @@ func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string 
 	} else if cand.ComplementoCantidadMilesimas != 1000 && cand.ComplementoCantidadMilesimas%1000 == 0 {
 		cantidad = strconv.FormatInt(int64(cand.ComplementoCantidadMilesimas)/1000, 10) + " x "
 	}
-	return "Sumá " + cantidad + prod.Nombre + " y llevate " + dinero.FormatearPantalla(cand.DescuentoCentavos) + " menos."
+	return "Llevando " + cantidad + prod.Nombre + ": " + dinero.FormatearPantalla(cand.DescuentoCentavos) + " menos."
 }
 
 // motivoAviso arma «Oferta porque lleva 2 X y 200 g de Y» con los disparadores de la oferta.

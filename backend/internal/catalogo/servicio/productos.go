@@ -507,6 +507,15 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 		if err := s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora); err != nil {
 			return err
 		}
+		quien, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: quien.UsuarioID, DispositivoID: quien.DispositivoID,
+			Accion: AccionProductoBaja, Entidad: entidadProducto, EntidadID: &p.ID,
+			Detalle: map[string]any{"producto_id": p.ID, "nombre": p.Nombre}}); err != nil {
+			return err
+		}
 		if p.Tipo == dominio.TipoPesable {
 			return s.publicarPLU(ctx, tx)
 		}

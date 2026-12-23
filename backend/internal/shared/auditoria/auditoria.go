@@ -28,6 +28,10 @@ type Entrada struct {
 	Detalle       any // se guarda como JSON, con claves sensibles redactadas
 }
 
+// AccionBackupSubido la registra el sistema: log_auditoria exige un usuario (el Dueño) y la consulta lo muestra
+// como «Sistema».
+const AccionBackupSubido = "BACKUP_SUBIDO"
+
 // Servicio escribe entradas de auditoría. No tiene métodos para modificar ni borrar.
 type Servicio struct {
 	reloj    reloj.Reloj

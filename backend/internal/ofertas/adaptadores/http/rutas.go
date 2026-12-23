@@ -255,6 +255,12 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x.Ritmo = aRitmo(ritmo)
+	compra, err := m.svc.CostoCompraFecha(r.Context(), o.Oferta, o.Evaluacion)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	x.Evaluacion = conCompra(x.Evaluacion, compra)
 	servidor.ResponderJSON(w, http.StatusOK, x)
 }
 
@@ -330,12 +336,12 @@ func (m *manejador) simular(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ev, ritmo, pisa, err := m.svc.SimularConRitmo(r.Context(), p)
+	ev, ritmo, pisa, compra, err := m.svc.SimularConRitmo(r.Context(), p)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": aEvaluacion(ev), "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"evaluacion": conCompra(aEvaluacion(ev), compra), "ritmo": aRitmo(ritmo), "se_pisa_con": aPisadas(pisa)})
 }
 
 func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
@@ -349,4 +355,9 @@ func (m *manejador) alertas(w http.ResponseWriter, r *http.Request) {
 		salida = append(salida, map[string]any{"oferta_id": a.OfertaID, "titulo": a.Titulo, "evaluacion": aEvaluacion(a.Evaluacion)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": salida})
+}
+
+func conCompra(e evaluacionSalida, fecha *string) evaluacionSalida {
+	e.CostoCompraFecha = fecha
+	return e
 }

@@ -25,6 +25,7 @@ import (
 	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
+	catalogoofertas "pos/backend/internal/catalogo/adaptadores/ofertas"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	"pos/backend/internal/catalogo/adaptadores/preciosclaros"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
@@ -381,7 +382,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
 		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
-	svcOfertas.ConComercio(comercio.NombreFantasia) // T-PC5-03: encabezado del cartel A4 (RF-16)
+	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas)) // T-NUE-80: la oferta en la ficha del producto
+	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
@@ -427,6 +429,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	secretosDrive := backupssqlite.NuevoSecretos(cifradorDrive)
 	drive := driveDe(cfg.Drive, cfg.DirDatos, base, secretosDrive)
+	cajaPC, err := idCajaPC(ctx, base)
+	if err != nil {
+		logger.Error("no arranca: no se pudo leer la caja", "error", err)
+		return err
+	}
 	svcBackups := backupsservicio.Nuevo(backupsservicio.Deps{
 		Base: base, Reloj: reloj.Sistema{}, Auditoria: ini.auditoria, Autorizador: ini.usuarios,
 		Repo: backupssqlite.NuevoRepositorio(), Secretos: secretosDrive, Auth: drive.auth, Archivos: drive.archivos,
@@ -435,7 +442,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			return backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, turnoID)
 		},
 		AnotarPrueba: func(ahora time.Time) error { return backups.RegistrarRestauracionPrueba(cfg.DirDatos, ahora) },
-		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
+		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, DispositivoID: cajaPC, Logger: logger,
 		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
 	})
 	logger.Info("Drive", "modo", cfg.Drive)
@@ -633,14 +640,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
 	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
-	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(func() string {
-		// Se relee: Configuración lo cambia sin reiniciar. Sin archivo o ilegible, sin nombre.
+	// Se relee: Configuración lo cambia sin reiniciar. Sin archivo o ilegible, sin nombre.
+	nombreLocal := func() string {
 		c, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
 		if err != nil {
 			return ""
 		}
 		return c.NombreFantasia
-	})
+	}
+	svcContabilidad.ConNombreComercio(nombreLocal) // RF-58: encabezado del resumen del día
+	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(nombreLocal)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
 	// recibidos rigen al instante; el resto, al reiniciar.
 	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,

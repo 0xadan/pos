@@ -117,7 +117,7 @@ func TestCobrosRecibidosHTTP_FlujoCompleto(t *testing.T) {
 	}
 
 	// Verificar auditoría CONFIGURACION_CAMBIADA (1 alta + 1 conectar + 1 cobros = 3).
-	nAud := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
+	nAud := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion IN (?, 'CUENTA_COBRO_CONECTADA') AND entidad = 'cuenta_cobro' AND entidad_id = ?`,
 		auditoria.AccionConfiguracionCambiada, cuentaID)
 	if nAud != 3 {
 		t.Errorf("auditoría cuenta_cobro = %d; quiero 3", nAud)

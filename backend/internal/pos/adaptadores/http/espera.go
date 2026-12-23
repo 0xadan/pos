@@ -93,3 +93,18 @@ func (m *manejador) descartarEspera(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// recuperarDescartado es POST /api/ventas/{id}/recuperar: deshace el descarte de un ticket en espera.
+func (m *manejador) recuperarDescartado(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ticket no es válido."))
+		return
+	}
+	res, err := m.svc.RecuperarTicketDescartado(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"venta": salidaVenta(&res.Venta), "en_espera": res.EnEspera})
+}

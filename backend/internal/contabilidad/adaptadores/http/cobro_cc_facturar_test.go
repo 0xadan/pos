@@ -4,6 +4,7 @@ package http_test
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +57,10 @@ func TestHTTP_CobroCC_EfectivoNadaParaFacturar(t *testing.T) {
 	}
 	if n := a.contar(`SELECT count(*) FROM pago WHERE movimiento_cc_id IS NOT NULL`); n != 1 {
 		t.Errorf("pagos = %d; quiero 1 (no se cobró nada)", n)
+	}
+	// T-NUE-94: sin pedir factura se cobra, y la respuesta dice que no había nada para facturar.
+	r := a.post(a.pagos(), `{"monto_centavos":100000,"clave_solicitud":"n-3"}`).quiere(t, http.StatusCreated)
+	if !strings.Contains(string(r.cuerpo), `"sin_factura_motivo":"nada_para_facturar"`) {
+		t.Errorf("cobro del saldo inicial = %s", r.cuerpo)
 	}
 }

@@ -30,15 +30,16 @@ import (
 var inicio = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
 type entorno struct {
-	t     *testing.T
-	ruta  string
-	base  *db.Base
-	reloj *reloj.Falso
-	clave *cifrado.ClaveDatos
-	hash  *usuarios.Hasheador
-	aud   *auditoria.Servicio
-	svc   *usuarios.Servicio
-	caja  int64 // dispositivo «Caja PC» (sembrado por 0001_inicial.sql)
+	t         *testing.T
+	ruta      string
+	base      *db.Base
+	reloj     *reloj.Falso
+	clave     *cifrado.ClaveDatos
+	hash      *usuarios.Hasheador
+	aud       *auditoria.Servicio
+	svc       *usuarios.Servicio
+	caja      int64 // dispositivo «Caja PC» (sembrado por 0001_inicial.sql)
+	pinPropio int
 }
 
 // nuevoEntorno abre una base temporal migrada y arma el servicio con

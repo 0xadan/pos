@@ -347,11 +347,13 @@ type ResumenDiario struct {
 
 // DatosResumen es lo que necesita TextoResumen.
 type DatosResumen struct {
+	Comercio           string // nombre de fantasía; vacío = «Resumen del día»
 	Cierre             time.Time
+	CantidadVentas     int
 	VentasPorMedio     []VentasMedio
 	DiferenciaCentavos dinero.Centavos
 	Topes              []TopeCUIT
-	TextoBackup        string
+	EstadoBackup       string
 }
 
 func etiquetaMedio(m string) string {
@@ -370,37 +372,83 @@ func etiquetaMedio(m string) string {
 	return m
 }
 
-// TextoResumen arma el mensaje del resumen del Cierre Z. Sin datos de clientes ni secretos.
-func TextoResumen(d DatosResumen) string {
-	var b strings.Builder
-	b.WriteString("Resumen del cierre Z del " + d.Cierre.In(zonaBuenosAires).Format("02/01/2006 15:04") + "\n")
-	b.WriteString("Ventas por medio:\n")
-	if len(d.VentasPorMedio) == 0 {
-		b.WriteString("- sin ventas\n")
+var diasSemana = [...]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}
+
+func copiaResumen(estado string) string {
+	switch estado {
+	case "SUBIDO", "LOCAL":
+		return "hecha"
+	case SubidaPendiente:
+		return "hecha, falta subirla a Drive"
+	case "NO_SUBIDO":
+		return "hecha, no se subió a Drive"
+	case "NO_CREADO":
+		return "no se pudo hacer"
+	case BackupSinFrase:
+		return "no se hizo, falta la frase del Dueño"
 	}
+	return "sin datos"
+}
+
+// TextoResumen arma el mensaje corto del resumen del día (RF-58). Sin datos de clientes ni secretos.
+func TextoResumen(d DatosResumen) string {
+	cierre := d.Cierre.In(zonaBuenosAires)
+	comercio := d.Comercio
+	if comercio == "" {
+		comercio = "Resumen del día"
+	}
+	lineas := []string{comercio + " · " + diasSemana[cierre.Weekday()] + " " + cierre.Format("02/01")}
+
+	montos := map[string]dinero.Centavos{}
+	var total dinero.Centavos
 	for _, v := range d.VentasPorMedio {
-		b.WriteString("- " + etiquetaMedio(v.Medio) + ": " + dinero.FormatearPantalla(v.MontoCentavos) + "\n")
+		montos[v.Medio] += v.MontoCentavos
+		total += v.MontoCentavos
+	}
+	switch d.CantidadVentas {
+	case 0:
+		lineas = append(lineas, "Vendido: sin ventas")
+	case 1:
+		lineas = append(lineas, "Vendido: "+dinero.FormatearPantalla(total)+" en 1 venta")
+	default:
+		lineas = append(lineas, "Vendido: "+dinero.FormatearPantalla(total)+" en "+strconv.Itoa(d.CantidadVentas)+" ventas")
+	}
+	for _, grupo := range [][]string{{"EFECTIVO", "TRANSFERENCIA"}, {"QR", "TARJETA", "FIADO"}} {
+		var partes []string
+		for _, m := range grupo {
+			if montos[m] != 0 {
+				partes = append(partes, etiquetaMedio(m)+" "+dinero.FormatearPantalla(montos[m]))
+			}
+		}
+		if len(partes) > 0 {
+			lineas = append(lineas, strings.Join(partes, " · "))
+		}
 	}
 	switch {
 	case d.DiferenciaCentavos > 0:
-		b.WriteString("Diferencia de caja: Sobran " + dinero.FormatearPantalla(d.DiferenciaCentavos) + "\n")
+		lineas = append(lineas, "Efectivo: sobraron "+dinero.FormatearPantalla(d.DiferenciaCentavos))
 	case d.DiferenciaCentavos < 0:
-		b.WriteString("Diferencia de caja: Faltan " + dinero.FormatearPantalla(-d.DiferenciaCentavos) + "\n")
+		lineas = append(lineas, "Efectivo: faltaron "+dinero.FormatearPantalla(-d.DiferenciaCentavos))
 	default:
-		b.WriteString("Diferencia de caja: Sin diferencia\n")
+		lineas = append(lineas, "Efectivo: sin diferencia")
 	}
 	if len(d.Topes) > 0 {
-		b.WriteString("Tope anual por CUIT:\n")
-	}
-	for _, t := range d.Topes {
-		pct := "sin tope cargado"
-		if t.PorcentajePB != nil {
-			pct = PorcentajeTexto(*t.PorcentajePB)
+		partes := make([]string, 0, len(d.Topes))
+		for _, t := range d.Topes {
+			pct := "sin tope cargado"
+			if t.PorcentajePB != nil {
+				pct = PorcentajeTexto(*t.PorcentajePB)
+			}
+			nombre := t.RazonSocial
+			if nombre == "" {
+				nombre = cuitConGuiones(t.CUIT)
+			}
+			partes = append(partes, nombre+" "+pct)
 		}
-		b.WriteString("- " + t.RazonSocial + " (" + cuitConGuiones(t.CUIT) + "): " + pct + "\n")
+		lineas = append(lineas, "Tope anual: "+strings.Join(partes, " · "))
 	}
-	b.WriteString("Backup: " + d.TextoBackup)
-	return b.String()
+	lineas = append(lineas, "Copia de seguridad: "+copiaResumen(d.EstadoBackup))
+	return strings.Join(lineas, "\n")
 }
 
 // cuitConGuiones muestra 11 dígitos como 27-30000002-4; cualquier otro valor queda tal cual.

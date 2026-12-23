@@ -96,7 +96,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	}
 
 	filas, err = q.QueryContext(ctx, `SELECT r.id, COALESCE(r.pago_id, 0), cc.cuit, cc.nombre, r.estado, r.fecha_pago, r.monto_centavos,
-			CASE r.tipo WHEN 'OTRO_INGRESO' THEN 'OTRO' ELSE 'TRANSFERENCIA' END
+			CASE r.tipo WHEN 'OTRO_INGRESO' THEN 'OTRO' ELSE 'TRANSFERENCIA' END, COALESCE(r.nombre_pagador, '')
 		FROM cobro_recibido r JOIN cuenta_cobro cc ON cc.id = r.cuenta_cobro_id
 		WHERE r.fecha_pago >= ?1 AND r.fecha_pago < ?2 ORDER BY r.id`, desde, hasta)
 	if err != nil {
@@ -105,7 +105,7 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	for filas.Next() {
 		var c dominio.CobroConc
 		var m int64
-		if err := filas.Scan(&c.ID, &c.PagoID, &c.CUIT, &c.Cuenta, &c.Estado, &c.Fecha, &m, &c.Medio); err != nil {
+		if err := filas.Scan(&c.ID, &c.PagoID, &c.CUIT, &c.Cuenta, &c.Estado, &c.Fecha, &m, &c.Medio, &c.NombrePagador); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer cobro: %w", err)
 		}

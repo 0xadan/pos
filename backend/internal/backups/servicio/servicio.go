@@ -128,7 +128,9 @@ type Deps struct {
 	Archivos     dominio.ArchivosDrive
 	DirBackups   string // carpeta de los .posbkp (backup.archivo es el nombre base)
 	DuenoID      int64
-	Logger       *slog.Logger
+	// DispositivoID es la caja a la que se anota la subida a Drive (0 = no se audita).
+	DispositivoID int64
+	Logger        *slog.Logger
 	// AzarPermil da el azar del jitter de EsperaSubida en milesimas (0..1000;
 	// 500 = sin jitter). nil = math/rand/v2. Entero para respetar la regla sin float.
 	AzarPermil func() int

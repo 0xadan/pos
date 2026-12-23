@@ -33,7 +33,7 @@ var ErrSinDispositivo = errors.New("pagos: pedido sin dispositivo de sesión")
 
 // Acciones devuelve el catálogo de acciones de auditoría propias del módulo.
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta, AccionTransferenciaElegida}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta, AccionTransferenciaElegida, AccionCuentaConectada}
 }
 
 // VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
