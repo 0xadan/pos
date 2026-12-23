@@ -83,6 +83,10 @@ func TestHTTPAuditoria_Contrato(t *testing.T) {
 			"entidad":     "venta", "entidad_id": float64(845),
 			"detalle": map[string]any{"motivo": "Vencido", "monto_centavos": float64(120000)},
 		}
+		quiero["resumen"] = "$1.200 · «Vencido»"
+		if m["total"] != float64(2) {
+			t.Errorf("total = %v; quiero 2 (sin paginar)", m["total"])
+		}
 		b1, _ := json.Marshal(x)
 		b2, _ := json.Marshal(quiero)
 		if string(b1) != string(b2) {

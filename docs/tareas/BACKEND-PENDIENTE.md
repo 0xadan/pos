@@ -410,8 +410,8 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - El pago a proveedor no está en este informe.
 
 ### Auditoría: total y frase del detalle (T-CERO-08)
-- `GET /api/auditoria`: la respuesta suma `total` (con los filtros, sin paginar) y cada entrada `resumen` (una frase: «Faltaron $2.000», «10 % a la venta 1.266»).
-- **Falta el backend.** «Mostrando N de —» y el detalle armado con clave y valor.
+- **Backend hecho (T-NUE-59); la pantalla ya los lee.** `GET /api/auditoria` suma `total` (entradas del período con `accion` y `usuario_id`, sin paginar) y cada entrada `resumen` (se omite si el detalle no alcanza para una frase). La planilla suma la columna `Resumen`.
+- «Solo con PIN» lo filtra la pantalla sobre lo cargado: el backend no tiene ese parámetro.
 
 ### Precios sin cambiar: elegir el plazo (T-CERO-08)
 - `GET /api/productos/desactualizados?dias=15|30|60|90|180&desde&limite`: `dias` opcional (1..3650; sin él, el configurado) y la respuesta trae el `dias` usado. Solo Dueño; 400 fuera de rango. No cambia la configuración.

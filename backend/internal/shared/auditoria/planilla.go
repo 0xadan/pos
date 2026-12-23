@@ -15,12 +15,15 @@ func (s *Servicio) planilla(ctx context.Context, f FiltroConsulta) ([]byte, erro
 	escritor := csv.NewWriter(buf)
 	escritor.Comma = ';'
 	escritor.UseCRLF = true
-	if err := escritor.Write([]string{"Fecha", "Acción", "Usuario", "Autorizó", "Dónde", "Sobre", "Número", "Detalle"}); err != nil {
+	if err := escritor.Write([]string{"Fecha", "Acción", "Usuario", "Autorizó", "Dónde", "Sobre", "Número", "Resumen", "Detalle"}); err != nil {
 		return nil, err
 	}
 	for {
 		p, err := s.Consultar(ctx, f)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.Resumir(ctx, p.Entradas); err != nil {
 			return nil, err
 		}
 		for _, e := range p.Entradas {
@@ -32,7 +35,7 @@ func (s *Servicio) planilla(ctx context.Context, f FiltroConsulta) ([]byte, erro
 				numero = strconv.FormatInt(*e.EntidadID, 10)
 			}
 			if err := escritor.Write([]string{e.FechaHora.In(zonaAR).Format("2006-01-02 15:04:05"), e.Accion, csvseguro.Celda(e.Usuario.Nombre),
-				csvseguro.Celda(autorizo), csvseguro.Celda(e.Dispositivo.Nombre), e.Entidad, numero, csvseguro.Celda(string(e.Detalle))}); err != nil {
+				csvseguro.Celda(autorizo), csvseguro.Celda(e.Dispositivo.Nombre), e.Entidad, numero, csvseguro.Celda(e.Resumen), csvseguro.Celda(string(e.Detalle))}); err != nil {
 				return nil, err
 			}
 		}

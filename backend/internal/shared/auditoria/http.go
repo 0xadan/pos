@@ -28,11 +28,13 @@ type entradaJSON struct {
 	Entidad     string          `json:"entidad"`
 	EntidadID   *int64          `json:"entidad_id"`
 	Detalle     json.RawMessage `json:"detalle"`
+	Resumen     string          `json:"resumen,omitempty"`
 }
 
 type paginaJSON struct {
 	Entradas         []entradaJSON `json:"entradas"`
 	SiguienteAntesDe *int64        `json:"siguiente_antes_de"`
+	Total            int           `json:"total"`
 }
 
 // Rutas registra GET /api/auditoria y GET /api/auditoria/filtros (solo Dueño).
@@ -75,12 +77,21 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 				interno(w, err)
 				return
 			}
-			out := paginaJSON{Entradas: make([]entradaJSON, 0, len(p.Entradas)), SiguienteAntesDe: p.SiguienteAntesDe}
+			total, err := s.Contar(r.Context(), f)
+			if err != nil {
+				interno(w, err)
+				return
+			}
+			if err := s.Resumir(r.Context(), p.Entradas); err != nil {
+				interno(w, err)
+				return
+			}
+			out := paginaJSON{Entradas: make([]entradaJSON, 0, len(p.Entradas)), SiguienteAntesDe: p.SiguienteAntesDe, Total: total}
 			for _, e := range p.Entradas {
 				out.Entradas = append(out.Entradas, entradaJSON{
 					ID: e.ID, FechaHora: e.FechaHora.In(zonaAR).Format(time.RFC3339), Accion: e.Accion,
 					Usuario: e.Usuario, Autorizante: e.Autorizante, Dispositivo: e.Dispositivo,
-					Entidad: e.Entidad, EntidadID: e.EntidadID, Detalle: e.Detalle,
+					Entidad: e.Entidad, EntidadID: e.EntidadID, Detalle: e.Detalle, Resumen: e.Resumen,
 				})
 			}
 			servidor.ResponderJSON(w, http.StatusOK, out)
