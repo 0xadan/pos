@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Los proveedores tienen rubro; la reposición sugiere en packs enteros y ya no marca como bajo lo que no tiene mínimo.
 - El pedido al proveedor guarda lo que costaba, el total, a quién y cómo se mandó y cuándo llega; el texto de WhatsApp saluda y habla en packs; un pago ya marcado dice quién y cuándo.
 - Las listas de corredores guardan si vienen con o sin IVA, la comparación usa el precio final y se pueden ver las listas cargadas (falta verlo en la pantalla).
 - Al leer una boleta se ve el total que dice el papel, las bonificaciones se restan de la compra y, si ya habías leído esa foto, se puede abrir sin gastar otra lectura (falta verlo en la pantalla).

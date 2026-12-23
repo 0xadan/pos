@@ -125,15 +125,18 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 			it.UnidadesPorPack = 1
 		}
 		if dominio.ControlaStockEfectivo(s.StockGlobal(), f.ProductoControlaStock, f.CategoriaControlaStock, it.Tipo) {
-			saldo, aviso := f.Saldo, it.Vendido
+			saldo := f.Saldo
+			it.StockMilesimas = &saldo
+			// Sin «Avisar con» no hay límite de aviso: la lista no lo marca.
 			if f.Minimo != nil {
-				aviso = *f.Minimo
-				it.StockMinimoMilesimas = f.Minimo
+				it.StockAvisoMilesimas, it.StockMinimoMilesimas = f.Minimo, f.Minimo
 				if saldo <= *f.Minimo {
 					it.CantidadSugerida = max(it.CantidadSugerida, dominio.SugeridaPorMinimo(*f.Minimo, saldo, it.Tipo))
 				}
 			}
-			it.StockMilesimas, it.StockAvisoMilesimas = &saldo, &aviso
+		}
+		if it.Tipo == dominio.TipoNormal {
+			it.CantidadSugerida = dominio.SugeridaEnPacks(it.CantidadSugerida, it.UnidadesPorPack)
 		}
 		if f.ProveedorID == nil {
 			rep.SinProveedor = append(rep.SinProveedor, it)

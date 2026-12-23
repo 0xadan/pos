@@ -13,7 +13,7 @@ import (
 )
 
 const columnasProveedor = `id, nombre, cuit, telefono, contacto, dias_visita, notas, activo,
-	created_at, updated_at, deleted_at, costo_sin_impuestos, iva_pb, otros_impuestos_pb, pedido_minimo_centavos`
+	created_at, updated_at, deleted_at, costo_sin_impuestos, iva_pb, otros_impuestos_pb, pedido_minimo_centavos, rubro`
 
 func leerProveedor(f escaneable) (dominio.Proveedor, error) {
 	var (
@@ -23,9 +23,10 @@ func leerProveedor(f escaneable) (dominio.Proveedor, error) {
 		creado, modi                          string
 		sinImp, iva, otros                    int64
 		minimo                                sql.NullInt64
+		rubro                                 sql.NullString
 	)
 	if err := f.Scan(&p.ID, &p.Nombre, &cuit, &tel, &contacto, &dias, &notas, &activo,
-		&creado, &modi, &baj, &sinImp, &iva, &otros, &minimo); err != nil {
+		&creado, &modi, &baj, &sinImp, &iva, &otros, &minimo, &rubro); err != nil {
 		return p, err
 	}
 	p.CUIT = textoNulo(cuit)
@@ -33,6 +34,7 @@ func leerProveedor(f escaneable) (dominio.Proveedor, error) {
 	p.Contacto = textoNulo(contacto)
 	p.DiasVisita = textoNulo(dias)
 	p.Notas = textoNulo(notas)
+	p.Rubro = textoNulo(rubro)
 	p.Activo = activo == 1
 	p.Impuestos = &dominio.PreferenciaImpuestos{CostoSinImpuestos: sinImp == 1,
 		IVAPB: dinero.PuntosBasicos(iva), OtrosPB: dinero.PuntosBasicos(otros)}
@@ -89,10 +91,10 @@ func (*Repositorio) InsertarProveedor(ctx context.Context, q db.Ejecutor, d domi
 		pref = *d.Impuestos
 	}
 	r, err := q.ExecContext(ctx, `INSERT INTO proveedor (nombre, cuit, telefono, contacto, dias_visita,
-		notas, activo, created_at, updated_at, costo_sin_impuestos, iva_pb, otros_impuestos_pb, pedido_minimo_centavos)
-		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+		notas, activo, created_at, updated_at, costo_sin_impuestos, iva_pb, otros_impuestos_pb, pedido_minimo_centavos, rubro)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
 		d.Nombre, texto(d.CUIT), texto(d.Telefono), texto(d.Contacto), texto(d.DiasVisita), texto(d.Notas), f, f,
-		bit(pref.CostoSinImpuestos), int64(pref.IVAPB), int64(pref.OtrosPB), entero(d.PedidoMinimo))
+		bit(pref.CostoSinImpuestos), int64(pref.IVAPB), int64(pref.OtrosPB), entero(d.PedidoMinimo), texto(d.Rubro))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -111,6 +113,10 @@ func (*Repositorio) ActualizarProveedor(ctx context.Context, q db.Ejecutor, id i
 	if d.TocaPedidoMinimo {
 		consulta += ", pedido_minimo_centavos = ?"
 		args = append(args, entero(d.PedidoMinimo))
+	}
+	if d.TocaRubro {
+		consulta += ", rubro = ?"
+		args = append(args, texto(d.Rubro))
 	}
 	return unaFila(q.ExecContext(ctx, consulta+" WHERE id = ?", append(args, id)...))
 }

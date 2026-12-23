@@ -477,3 +477,9 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Texto de WhatsApp: nuevo formato (ADR 0101), «1 pack» en singular.
 - Pagos: suman `cerrado_por_nombre`; marcar pagado uno ya pagado da 409 `pago_cerrado` con «Este pago ya lo marcó Carlos hoy a las 16:02.». «Deshacer» ya existe (`/reabrir`) y «Ver todos» es `?estado=PAGADO`.
 - Pruebas e2e a ajustar al conectar: `compras-reposicion.spec.ts` (texto `{producto} x 36` pasa a `• 36 u. {producto}`; el enviado ahora trae el costo) y `compras-agenda.spec.ts` (mensaje del pago ya pagado).
+
+## Proveedores y reposición (T-NUE-39, RF-66, RF-18). Backend hecho; falta conectar la pantalla
+
+- `GET/POST/PUT /api/proveedores...`: suma `rubro` (texto libre, hasta 100). En `PUT`, ausente lo conserva; `null` o `""` lo borra.
+- `GET /api/reposicion`: en productos por unidad con `unidades_por_pack` > 1, `cantidad_sugerida_milesimas` viene redondeada hacia arriba a packs enteros (la pantalla muestra `cantidad / (pack × 1000)` + «pack»/«packs»). `stock_aviso_milesimas` es `null` sin «Avisar con»: esos productos no se marcan en rojo.
+- «Vencida hace 2 días» (Q-Compras) no necesita backend: `pago.vence` ya viene en cada compra.
