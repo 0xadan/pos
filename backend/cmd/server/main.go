@@ -25,6 +25,7 @@ import (
 	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
+	catalogoofertas "pos/backend/internal/catalogo/adaptadores/ofertas"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	"pos/backend/internal/catalogo/adaptadores/preciosclaros"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
@@ -381,7 +382,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
 		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
-	svcOfertas.ConComercio(comercio.NombreFantasia) // T-PC5-03: encabezado del cartel A4 (RF-16)
+	svcCatalogo.ConOfertasVigentes(catalogoofertas.Nuevo(svcOfertas)) // T-NUE-80: la oferta en la ficha del producto
+	svcOfertas.ConComercio(comercio.NombreFantasia)                   // T-PC5-03: encabezado del cartel A4 (RF-16)
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),

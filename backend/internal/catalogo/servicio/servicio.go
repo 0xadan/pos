@@ -308,6 +308,7 @@ type Repositorio interface {
 	RubroEnCuentaCobro(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	TieneMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64) (bool, error)
 	FijarStockMinimo(ctx context.Context, q db.Ejecutor, productoID int64, minimo *dinero.Milesimas, ahora time.Time) error
+	ListarMarcas(ctx context.Context, q db.Ejecutor) ([]string, error)
 	ResumenVentasProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (ResumenVentas, error)
 	LeerGrupoPrecio(ctx context.Context, q db.Ejecutor, id int64) (dominio.GrupoPrecio, error)
 	ListarGruposPrecio(ctx context.Context, q db.Ejecutor, buscar string) ([]dominio.GrupoPrecio, error)
@@ -419,6 +420,8 @@ type ConsultorEAN interface {
 // Servicio es el catálogo.
 type Servicio struct {
 	trasStarPOS func(ctx context.Context, tx db.Ejecutor, t dominio.TotalesImportacion) error // nil = nada
+
+	ofertas OfertasVigentes // nil = sin oferta en la ficha (ficha.go)
 
 	base   *db.Base
 	repo   Repositorio

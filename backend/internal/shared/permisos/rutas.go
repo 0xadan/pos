@@ -356,6 +356,9 @@ var Permitidas = map[string]bool{
 	"GET /api/productos":                                    true,
 	"POST /api/productos":                                   true,
 	"GET /api/productos/total":                              true,
+	"GET /api/productos/marcas":                             true,
+	"GET /api/productos/{id}/historial-precios":             true, // solo precio de venta, sin costos (RN-24)
+	"GET /api/productos/{id}/ventas-resumen":                true,
 	"GET /api/productos/{id}":                               true,
 	"PUT /api/productos/{id}":                               true,
 	"PUT /api/productos/{id}/nota-vencimiento":              true,

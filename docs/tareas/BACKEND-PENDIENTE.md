@@ -499,13 +499,12 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Fidelidad al lienzo: backend que falta
 
 ### Productos: marcas para el filtro y el aumento (P-Productos, P-Aumento, fidelidad)
-- **Falta el backend.** Hoy la pantalla junta las marcas paginando todos los productos.
-- `GET /api/productos/marcas` → `{"marcas":["Arcor","Coca-Cola"]}` (activas, ordenadas). Cajero y Dueño. Sin errores propios.
+**Backend hecho (T-NUE-79); falta conectar la pantalla.** `GET /api/productos/marcas` → `{"marcas":["Arcor","Coca-Cola"]}`: marcas de los productos activos, una por marca sin mirar mayúsculas, en orden alfabético (vacío: `[]`). Cajero y Dueño. Sin errores propios.
 
 ### Ficha del Cajero: historial de precio, ventas y oferta (P-Vista-del-cajero, fidelidad)
-- **Falta el backend.** Se muestra «—» y «Todavía no está disponible.».
-- `GET /api/productos/{id}/historial-precios` → `[{"fecha","precio_centavos","usuario"}]` (sin costos ni márgenes, RN-24).
-- `GET /api/productos/{id}/ventas-resumen` → `{"vendido_mes_milesimas","ultima_compra":"2026-12-15"|null,"oferta_vigente":{"id","titulo","precio_centavos","hasta"}|null}`. Errores: `404 no_existe`.
+**Backend hecho (T-NUE-80); falta conectar la pantalla.** Cajero y Dueño, sin PIN; no llevan costos ni márgenes (RN-24). Errores: `404 no_existe`.
+- `GET /api/productos/{id}/historial-precios` → `[{"fecha","precio_centavos","precio_anterior_centavos"|null,"usuario"}]`, del más nuevo al más viejo. Precio de venta (por kilo en un pesable).
+- `GET /api/productos/{id}/ventas-resumen` → `{"vendido_mes_milesimas","ultima_compra":fecha|null,"oferta_vigente":{"id","titulo","tipo","precio_centavos"|null,"cantidad_minima","hasta"}|null}`. `precio_centavos` es el de la oferta (por `cantidad_minima` unidades en `CANTIDAD`, el total en `COMBO`; `null` en `CRUZADA`); con varias, gana la de `PRECIO` más barata. `hasta` en UTC. La ruta vieja `.../resumen-ventas` (solo Dueño) no cambia.
 
 ### Grupo de precio: costo sin impuestos (P-Grupos, fidelidad)
 - **Falta el backend.** La lámina muestra «2.480» + «IVA 21 %»; el grupo solo guarda el costo final y la pantalla muestra «3.000,80 · Ya incluidos».
