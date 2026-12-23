@@ -30,6 +30,9 @@ const (
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
 	AccionCompraAnulada = "COMPRA_ANULADA"
+	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
+	// entidad pago_pendiente, sin PIN.
+	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
 	// AccionRubroBorrado: baja de un rubro vacío desde Productos (RN-21, sin PIN), entidad rubro.
 	AccionRubroBorrado = "RUBRO_BORRADO"
 	// Grupos de precio (T-DIS-23, RF-93, ADR 0081): sin PIN, entidad grupo_precio.
@@ -42,7 +45,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado,
+	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 
@@ -228,6 +231,8 @@ type Repositorio interface {
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
 	// Anulación (propuesta 0067). HistoriaCostos: para saber qué costo queda sin esa compra.
 	InsertarAnulacionCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) error
+	// TieneSiguiente dice si el pago, o alguno de los que reemplaza, ya anotó el del mes siguiente.
+	TieneSiguiente(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	AnularPagoDeCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) (bool, error)
 	HistoriaCostos(ctx context.Context, q db.Ejecutor, productos []int64) (dominio.HistoriaCostos, error)
 	// AsignarProveedorSiFalta no toca un producto que ya tiene proveedor.

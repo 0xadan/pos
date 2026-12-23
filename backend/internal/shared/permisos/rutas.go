@@ -31,6 +31,7 @@ var Vedadas = map[string]bool{
 	"GET /api/pagos-pendientes/{id}":                         true,
 	"POST /api/pagos-pendientes/{id}/pagado":                 true,
 	"POST /api/pagos-pendientes/{id}/anular":                 true,
+	"POST /api/pagos-pendientes/{id}/reabrir":                true,
 	"GET /api/sinonimos":                                     true,
 	"POST /api/sinonimos":                                    true,
 	"POST /api/sinonimos/{id}/activar":                       true,

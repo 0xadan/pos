@@ -320,3 +320,12 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Respuestas:** todo pago suma `"repite": "mensual" | null`.
 - **Marcar pagado:** `POST /api/pagos-pendientes/{id}/pagado` suma `"siguiente": {"id": 12, "vence": "2027-01-31"}` cuando anota el del mes siguiente; si no, el campo no viene. No se anota si el pago no se repite o el proveedor está dado de baja. El vencimiento sale del vencimiento anterior (no de hoy) y respeta el día elegido al anotarlo (31 → 28/02 → 31/03).
 - **Cortar la repetición:** anular el pendiente (`…/anular`).
+
+## N17 · Deshacer un pago marcado pagado (T-NUE-08)
+- **Backend hecho; falta conectar la pantalla** (Compras › Pagos, RF-43, ADR 0091, propuesta 0078).
+- **Ruta:** `POST /api/pagos-pendientes/{id}/reabrir` · cuerpo vacío o `{}`. Solo el Dueño, sin PIN, queda auditado.
+- **Respuesta:** 200 con el pago `PENDIENTE` que reemplaza al reabierto. **Tiene otro `id`**: `reabre_pago_id` es el anterior.
+- **Errores:** 400 `datos_invalidos`; 404 `no_existe`; 409 `pago_no_pagado` («Ese pago no está marcado como pagado.»), `pago_ya_reabierto` («Ese pago ya se volvió a pendiente.»), `compra_anulada` («Esa compra ya está anulada.»).
+- **Todo pago suma** `"compra_id"`, `"reabre_pago_id"` y `"reabierto_como_id"` (número o `null`). El reemplazado no sale en ninguna lista; por id sigue `PAGADO` con `reabierto_como_id`.
+- **Mensuales:** el del mes siguiente queda como está; al volver a marcar pagado no viene `siguiente`.
+- **Caja:** si el pago se hizo con `Y`, ese movimiento no se revierte. La pantalla conviene que lo aclare al confirmar.

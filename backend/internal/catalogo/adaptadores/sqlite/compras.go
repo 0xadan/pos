@@ -18,7 +18,8 @@ const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
 	total_centavos, origen, archivo_path, pedido_id, created_at,
 	CASE compra.pago_estado WHEN 'PAGADA' THEN 'PAGADA' WHEN 'PENDIENTE' THEN
 		(SELECT CASE p.estado WHEN 'PENDIENTE' THEN 'PENDIENTE' WHEN 'PAGADO' THEN 'PAGADA' END
-		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id) END,
+		 FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id
+		 AND NOT EXISTS (SELECT 1 FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)) END,
 	CASE WHEN compra.pago_estado = 'PENDIENTE' THEN
 		(SELECT p.vence FROM pago_pendiente_proveedor p WHERE p.compra_id = compra.id AND p.estado = 'PENDIENTE') END,
 	EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = compra.id)`

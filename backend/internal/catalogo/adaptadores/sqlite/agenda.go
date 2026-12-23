@@ -83,7 +83,11 @@ func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int6
 }
 
 const columnasPago = `p.id, p.proveedor_id, pr.nombre, p.concepto, p.monto_centavos, p.vence, p.estado, p.clave_solicitud,
-	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at, p.repite_dia`
+	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at, p.repite_dia,
+	p.compra_id, p.reabre_pago_id, (SELECT r.id FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)`
+
+// pagoVigente deja afuera los pagos que se volvieron a pendiente (T-NUE-08).
+const pagoVigente = " AND NOT EXISTS (SELECT 1 FROM pago_pendiente_proveedor r WHERE r.reabre_pago_id = p.id)"
 
 const joinsPago = ` FROM pago_pendiente_proveedor p JOIN proveedor pr ON pr.id = p.proveedor_id JOIN usuario u ON u.id = p.usuario_id`
 
@@ -94,13 +98,16 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 		cerrado  sql.NullString
 		creado   string
 		repite   sql.NullInt64
+
+		compra, reabre, reabierto sql.NullInt64
 	)
 	if err := f.Scan(&p.ID, &p.ProveedorID, &p.ProveedorNombre, &p.Concepto, &p.Monto, &p.Vence, &p.Estado,
-		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite); err != nil {
+		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite, &compra, &reabre, &reabierto); err != nil {
 		return p, err
 	}
 	p.CerradoPorID = enteroNulo[int64](cerrador)
 	p.RepiteDia = int(repite.Int64)
+	p.CompraID, p.ReabrePagoID, p.ReabiertoComoID = enteroNulo[int64](compra), enteroNulo[int64](reabre), enteroNulo[int64](reabierto)
 	var err error
 	if p.CerradoEn, err = leerFechaNula(cerrado); err != nil {
 		return p, err
@@ -112,10 +119,10 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 // InsertarPago guarda un pago PENDIENTE.
 func (*Repositorio) InsertarPago(ctx context.Context, q db.Ejecutor, n servicio.NuevoPago) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO pago_pendiente_proveedor (proveedor_id, usuario_id, concepto, monto_centavos,
-		vence, estado, clave_solicitud, created_at, compra_id, repite_dia, origen_id)
-		VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, NULLIF(?, 0), ?)`,
+		vence, estado, clave_solicitud, created_at, compra_id, repite_dia, origen_id, reabre_pago_id)
+		VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, NULLIF(?, 0), ?, ?)`,
 		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID),
-		n.RepiteDia, entero(n.OrigenID))
+		n.RepiteDia, entero(n.OrigenID), entero(n.ReabrePagoID))
 	if err != nil {
 		return 0, fmt.Errorf("insertar pago pendiente: %w", err)
 	}
@@ -145,7 +152,7 @@ func (*Repositorio) LeerPagoPorClave(ctx context.Context, q db.Ejecutor, clave s
 
 // ListarPagos lista por estado: PENDIENTE por vence e id; los finales por cierre, del más nuevo al más viejo.
 func (*Repositorio) ListarPagos(ctx context.Context, q db.Ejecutor, f servicio.FiltroPagos) ([]servicio.PagoFila, error) {
-	consulta := "SELECT " + columnasPago + joinsPago + " WHERE p.estado = ?"
+	consulta := "SELECT " + columnasPago + joinsPago + " WHERE p.estado = ?" + pagoVigente
 	args := []any{f.Estado}
 	if f.ProveedorID != 0 {
 		consulta += " AND p.proveedor_id = ?"
@@ -174,6 +181,20 @@ func (*Repositorio) ListarPagos(ctx context.Context, q db.Ejecutor, f servicio.F
 		out = append(out, p)
 	}
 	return out, filas.Err()
+}
+
+// TieneSiguiente dice si el pago, o alguno de los que reemplaza, ya anotó el del mes siguiente.
+func (*Repositorio) TieneSiguiente(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, `WITH RECURSIVE cadena(id) AS (
+			SELECT ?
+			UNION SELECT p.reabre_pago_id FROM pago_pendiente_proveedor p JOIN cadena c ON p.id = c.id
+			WHERE p.reabre_pago_id IS NOT NULL)
+		SELECT EXISTS (SELECT 1 FROM pago_pendiente_proveedor WHERE origen_id IN (SELECT id FROM cadena))`, id).Scan(&hay)
+	if err != nil {
+		return false, fmt.Errorf("buscar el pago del mes siguiente: %w", err)
+	}
+	return hay, nil
 }
 
 // CerrarPago pasa un PENDIENTE a PAGADO o ANULADO.

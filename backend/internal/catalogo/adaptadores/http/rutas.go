@@ -195,6 +195,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/pagos-pendientes/{id}", m.verPagoPendiente)
 		mux.HandleFunc("POST /api/pagos-pendientes/{id}/pagado", m.pagoPagado)
 		mux.HandleFunc("POST /api/pagos-pendientes/{id}/anular", m.anularPagoPendiente)
+		mux.HandleFunc("POST /api/pagos-pendientes/{id}/reabrir", m.reabrirPagoPendiente)
 
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)

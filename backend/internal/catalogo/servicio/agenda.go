@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -159,6 +160,8 @@ type NuevoPago struct {
 	// RepiteDia 0 = no se repite. OrigenID es el pago mensual del que nace este.
 	RepiteDia int
 	OrigenID  *int64
+	// ReabrePagoID es el pago que este reemplaza al reabrir.
+	ReabrePagoID *int64
 }
 
 // FiltroPagos filtra el listado. Limite 0 = sin tope (uso interno).
@@ -198,7 +201,7 @@ func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoV
 	if p.Repite != "" && p.Repite != dominio.RepiteMensual {
 		return PagoVista{}, false, dominio.DatosInvalidos("Los datos enviados no son válidos.")
 	}
-	if strings.HasPrefix(p.ClaveSolicitud, prefijoClaveRepetido) {
+	if strings.HasPrefix(p.ClaveSolicitud, prefijoClaveRepetido) || strings.HasPrefix(p.ClaveSolicitud, prefijoClaveReabierto) {
 		return PagoVista{}, false, dominio.DatosInvalidos("Los datos enviados no son válidos.")
 	}
 	concepto := strings.TrimSpace(p.Concepto)
@@ -320,6 +323,11 @@ func (s *Servicio) anotarSiguienteTx(ctx context.Context, tx db.Ejecutor, f Pago
 	if !prov.Activo {
 		return nil, nil
 	}
+	// Si ya se anotó antes de reabrirlo, no se duplica.
+	ya, err := s.repo.TieneSiguiente(ctx, tx, f.ID)
+	if err != nil || ya {
+		return nil, err
+	}
 	id, err := s.repo.InsertarPago(ctx, tx, NuevoPago{ProveedorID: f.ProveedorID, UsuarioID: usuarioID,
 		Concepto: f.Concepto, Monto: f.Monto, Vence: vence, Clave: prefijoClaveRepetido + strconv.FormatInt(f.ID, 10),
 		Ahora: s.ahora(), RepiteDia: f.RepiteDia, OrigenID: &f.ID})
@@ -370,6 +378,70 @@ func (s *Servicio) CerrarPago(ctx context.Context, id int64, destino string) (Pa
 		return nil
 	})
 	return v, err
+}
+
+// prefijoClaveReabierto reserva las claves de los pagos que reemplazan a uno reabierto.
+const prefijoClaveReabierto = "reabre:"
+
+// detallePagoReabierto es el detalle_json de PAGO_PENDIENTE_REABIERTO.
+type detallePagoReabierto struct {
+	ProveedorID int64           `json:"proveedor_id"`
+	Monto       dinero.Centavos `json:"monto_centavos"`
+	Vence       string          `json:"vence"`
+	NuevoPagoID int64           `json:"nuevo_pago_id"`
+}
+
+// ReabrirPago vuelve a pendiente un pago marcado pagado por error (RF-43, ADR 0091). El pagado no se toca:
+// se anota un pendiente nuevo que lo reemplaza y que es el que devuelve. El del mes siguiente, si lo hubo,
+// queda como está. No mueve caja.
+func (s *Servicio) ReabrirPago(ctx context.Context, id int64) (PagoVista, error) {
+	var v PagoVista
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		act, err := s.actor(ctx, tx)
+		if err != nil {
+			return err
+		}
+		f, err := s.repo.LeerPago(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if f.Estado != dominio.EstadoPagoPagado {
+			return dominio.ErrPagoNoPagado
+		}
+		if f.ReabiertoComoID != nil {
+			return dominio.ErrPagoYaReabierto
+		}
+		if f.CompraID != nil {
+			c, err := s.repo.LeerCompra(ctx, tx, *f.CompraID)
+			if err != nil {
+				return err
+			}
+			if c.Anulada {
+				return dominio.ErrCompraAnulada
+			}
+		}
+		nuevo, err := s.repo.InsertarPago(ctx, tx, NuevoPago{ProveedorID: f.ProveedorID, UsuarioID: act.UsuarioID,
+			Concepto: f.Concepto, Monto: f.Monto, Vence: f.Vence, Clave: prefijoClaveReabierto + strconv.FormatInt(f.ID, 10),
+			Ahora: s.ahora(), CompraID: f.CompraID, RepiteDia: f.RepiteDia, ReabrePagoID: &f.ID})
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: act.UsuarioID, DispositivoID: act.DispositivoID,
+			Accion: AccionPagoReabierto, Entidad: "pago_pendiente", EntidadID: &f.ID,
+			Detalle: detallePagoReabierto{ProveedorID: f.ProveedorID, Monto: f.Monto, Vence: f.Vence, NuevoPagoID: nuevo}}); err != nil {
+			return err
+		}
+		n, err := s.repo.LeerPago(ctx, tx, nuevo)
+		if err != nil {
+			return err
+		}
+		v = s.vistaPago(n, dominio.DiaLocal(s.ahora()))
+		return nil
+	})
+	if err != nil {
+		return PagoVista{}, err
+	}
+	return v, nil
 }
 
 // AvisosPagos arma los avisos de pagos vencidos, de hoy o de mañana (día local de Argentina).

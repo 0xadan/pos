@@ -121,7 +121,10 @@ type pagoPendienteSalida struct {
 	CreatedAt           string  `json:"created_at"`
 	Repite              *string `json:"repite"`
 	// Siguiente va solo en la respuesta de marcar pagado, si anotó el del mes siguiente.
-	Siguiente *pagoSiguienteSalida `json:"siguiente,omitempty"`
+	Siguiente       *pagoSiguienteSalida `json:"siguiente,omitempty"`
+	CompraID        *int64               `json:"compra_id"`
+	ReabrePagoID    *int64               `json:"reabre_pago_id"`
+	ReabiertoComoID *int64               `json:"reabierto_como_id"`
 }
 
 type pagoSiguienteSalida struct {
@@ -133,7 +136,8 @@ func salidaPago(v servicio.PagoVista) pagoPendienteSalida {
 	o := pagoPendienteSalida{ID: v.ID, ProveedorID: v.ProveedorID, ProveedorNombre: v.ProveedorNombre, Concepto: v.Concepto,
 		MontoCentavos: int64(v.Monto), Vence: v.Vence, Estado: v.Estado, DiasParaVencer: v.DiasParaVencer,
 		UsuarioID: v.UsuarioID, UsuarioNombre: v.UsuarioNombre, CerradoPorUsuarioID: v.CerradoPorID,
-		CerradoEn: fechaNula(v.CerradoEn), CreatedAt: fecha(v.CreatedAt)}
+		CerradoEn: fechaNula(v.CerradoEn), CreatedAt: fecha(v.CreatedAt),
+		CompraID: v.CompraID, ReabrePagoID: v.ReabrePagoID, ReabiertoComoID: v.ReabiertoComoID}
 	if v.Situacion != nil {
 		s := string(*v.Situacion)
 		o.Situacion = &s
@@ -244,6 +248,19 @@ func (m *manejador) pagoPagado(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) anularPagoPendiente(w http.ResponseWriter, r *http.Request) {
 	m.cerrarPago(w, r, dominio.EstadoPagoAnulado)
+}
+
+func (m *manejador) reabrirPagoPendiente(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok || !sinDatos(w, r) {
+		return
+	}
+	v, err := m.svc.ReabrirPago(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaPago(v))
 }
 
 type avisoPagoSalida struct {

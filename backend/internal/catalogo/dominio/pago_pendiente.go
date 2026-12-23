@@ -19,6 +19,9 @@ const (
 var (
 	ErrPagoRepetido = &Error{"pago_repetido", "Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?"}
 	ErrPagoCerrado  = &Error{"pago_cerrado", "Ese pago ya está cerrado."}
+	// Reabrir (T-NUE-08).
+	ErrPagoNoPagado    = &Error{"pago_no_pagado", "Ese pago no está marcado como pagado."}
+	ErrPagoYaReabierto = &Error{"pago_ya_reabierto", "Ese pago ya se volvió a pendiente."}
 )
 
 // PagoPendiente es un pago a un proveedor anotado para una fecha. Vence es un
@@ -33,6 +36,11 @@ type PagoPendiente struct {
 	Estado          string
 	// RepiteDia es el día del mes en que vence un pago mensual; 0 = no se repite.
 	RepiteDia int
+	// CompraID es la compra de la que nació; nil si se anotó a mano.
+	CompraID *int64
+	// ReabrePagoID es el pago marcado pagado por error que este reemplaza; ReabiertoComoID, el inverso.
+	ReabrePagoID    *int64
+	ReabiertoComoID *int64
 }
 
 const tope = 365
