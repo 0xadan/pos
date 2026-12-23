@@ -374,3 +374,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Guardar (Dueño):** `PUT /api/configuracion/recargos_cuotas` con `{"huella":…,"pin":…,"valores":{"cuotas":[…]}}`, como las otras secciones (la huella sale de `GET /api/configuracion`). Cuotas de 1 a 24 sin repetir, recargo de 0 a 30000 pb; una tabla con renglones exige el de 1 cuota; `{"cuotas":[]}` la borra. Rige al instante y queda auditada. Errores: 400 `pin_formato`/`datos_invalidos`, 403 `pin_incorrecto`, 409 huella vieja.
 - **Al cobrar con la tabla cargada** (`cobrar`, medio `TARJETA`, y `cobro-point`): `recargo_pb` se omite (lo pone el servidor) o tiene que ser el de la tabla. 409 `recargo_distinto` («El recargo por cuotas cambió. Volvé a abrir el cobro.»); 400 «Esa cantidad de cuotas no está disponible.». Sin tabla, `recargo_pb` vale como hasta ahora.
 - **Total con recargo** («Ticket $30.632,50 + recargo $3.675,90»): la pantalla lo calcula con el mismo redondeo que ya usa.
+
+## Transferencias ya usadas en la espera (T-NUE-16)
+- **Backend hecho; falta conectar la pantalla** (K-Espera-transferencia; RF-08, CP-06, CP-21). Mismos permisos.
+- El cobro (`GET /api/caja/ticket/cobro-qr` y lo que devuelven iniciar, verificar y confirmar) suma, solo en `TRANSFERENCIA` y con la espera abierta, `"usadas": [{"id": 98230011342, "monto_centavos": 3063250, "creado": "…Z", "e2e_fin": "…", "venta_numero_ticket": 1279}]` (se omite si no hay). `venta_numero_ticket` es `null` si la usó un cobro de cuenta.
+- `candidatas` sigue trayendo solo las elegibles (con ellas se cuenta «Encontramos N»). La pantalla dibuja las dos listas juntas, por hora, y las de `usadas` sin botón. Confirmar una usada sigue dando el error de hoy.
+- «Operación» de la lámina es el `id` de la transferencia (número de operación de Mercado Pago).
+- Solo aparecen las de la ventana de búsqueda del cobro (`transferencia_ventana`, 3 minutos antes): una de una hora atrás, como la del dibujo, no se busca.

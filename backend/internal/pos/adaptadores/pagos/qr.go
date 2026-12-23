@@ -78,6 +78,11 @@ func (a *Adaptador) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64
 	return a.svc.CambiarIntento(ctx, tx, id, pagosdominio.EstadoIntento(desde), pagosdominio.EstadoIntento(hacia), ordenID, respuesta)
 }
 
+// VentaDePagoExterno es el número de la venta que usó el pago externo, si fue una venta.
+func (a *Adaptador) VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error) {
+	return a.svc.VentaDePagoExterno(ctx, q, idExterno)
+}
+
 // PagoExternoUsado indica si el pago externo ya está registrado.
 func (a *Adaptador) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	return a.svc.PagoExternoUsado(ctx, q, idExterno)

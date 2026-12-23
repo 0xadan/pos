@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Transferencias ya usadas.** Al esperar una transferencia, las del mismo importe que ya cerraron otra venta se van a mostrar marcadas con esa venta, sin poder elegirlas. Falta conectarlo a la pantalla.
 - **Recargo por cuotas fijo.** Vas a poder cargar en Configuración cuánto se recarga por 3 o 6 cuotas, y la caja lo aplica sola. Si un cupón ya se cargó, el aviso dice en qué venta. Falta conectarlo a la pantalla.
 - **Caja cerrada con los productos a la vista.** Sin turno abierto ya se pueden leer los botones de productos (apagados), y vas a poder ocultar «Más usados» desde Configuración. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.

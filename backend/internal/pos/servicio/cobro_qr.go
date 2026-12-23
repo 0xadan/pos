@@ -91,6 +91,7 @@ type PagosQR interface {
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64) error
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia, ordenID, respuesta string) error
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error)
 	// VincularPagoManual le pone el ID externo al PAGO cobrado a mano de esa venta, cuenta, medio y monto.
 	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
 	// IntentosDeVenta devuelve los intentos de la venta, por número (T-PC2-07).
@@ -154,9 +155,11 @@ type CobroQR struct {
 	Limitado    bool       `json:"limitado"`
 	ReintentoEn *time.Time `json:"reintento_en"`
 	// Transferencia automática (T-PC2-05): Candidatas es siempre un arreglo.
-	Medio        string                   `json:"medio"`
-	Candidatas   []CandidataTransferencia `json:"candidatas"`
-	VentanaHasta *time.Time               `json:"ventana_hasta"`
+	Medio      string                   `json:"medio"`
+	Candidatas []CandidataTransferencia `json:"candidatas"`
+	// Usadas son las transferencias de ese monto que ya cerraron otra venta: se muestran, no se eligen.
+	Usadas       []TransferenciaUsada `json:"usadas,omitempty"`
+	VentanaHasta *time.Time           `json:"ventana_hasta"`
 	// MP Point (T-PC2-06).
 	Cuotas               int                  `json:"cuotas,omitempty"`
 	RecargoPB            dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
@@ -202,6 +205,7 @@ type respuestaIntento struct {
 	// Transferencia automática: ventana fija y candidatas (sin datos del pagador).
 	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
 	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
+	Usadas       []TransferenciaUsada     `json:"usadas,omitempty"`
 	// MP Point (T-PC2-06): cuotas, recargo y estado en terminal.
 	Cuotas          int                  `json:"cuotas,omitempty"`
 	RecargoPB       dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
@@ -437,6 +441,7 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 				cand.ComisionCentavos = nil // dato interno: no sale por la API
 				c.Candidatas = append(c.Candidatas, cand)
 			}
+			c.Usadas = r.Usadas
 		}
 	} else if esPoint(i) {
 		c.Medio = MedioPointCobro

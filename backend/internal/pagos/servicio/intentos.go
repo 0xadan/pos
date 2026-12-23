@@ -182,6 +182,11 @@ func (s *Servicio) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64,
 	return s.repo.CambiarIntento(ctx, tx, id, desde, hacia, ordenID, respuesta)
 }
 
+// VentaDePagoExterno es el número de la venta que usó ese pago externo, si fue una venta.
+func (s *Servicio) VentaDePagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (int64, bool, error) {
+	return s.repo.VentaDePagoExterno(ctx, q, idExterno)
+}
+
 // PagoExternoUsado indica si ese pago externo ya está en un PAGO (RN-12).
 func (s *Servicio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	return s.repo.PagoExternoUsado(ctx, q, idExterno)
