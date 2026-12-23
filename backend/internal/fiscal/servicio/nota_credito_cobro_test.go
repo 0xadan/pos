@@ -16,6 +16,7 @@ package servicio_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -216,3 +217,22 @@ func TestNCCobroRecibido_Bloqueos(t *testing.T) {
 // Ayudas de conversión para mantener los parámetros del helper como tipos simples.
 func registroSecreto(s string) registro.Secreto { return registro.Secreto(s) }
 func dineroCentavos(n int64) dinero.Centavos    { return dinero.Centavos(n) }
+
+// RF-81 RN-21: el motivo de la NC es opcional y queda en la auditoría; de más de 200 letras no pasa.
+func TestNCCobroRecibido_Motivo(t *testing.T) {
+	f := nuevoFzn(t)
+	cobro, _ := f.facturado()
+	p := servicio.PedidoNCCobro{PIN: fiscaltest.PIN, Motivo: strings.Repeat("x", 201)}
+	if _, err := f.Svc.NotaCreditoCobro(f.Ctx, cobro, p); err == nil {
+		t.Fatal("motivo largo sin error")
+	}
+	f.exigirSinNC()
+	p.Motivo = "Se devolvió la plata"
+	if _, err := f.Svc.NotaCreditoCobro(f.Ctx, cobro, p); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.Contar(`SELECT count(*) FROM log_auditoria WHERE accion = ? AND json_extract(detalle_json, '$.motivo') = ?`,
+		servicio.AccionNotaCreditoCobro, p.Motivo); n != 1 {
+		t.Errorf("auditorías con motivo = %d; quiero 1", n)
+	}
+}
