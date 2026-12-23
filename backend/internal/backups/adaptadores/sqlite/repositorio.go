@@ -32,8 +32,8 @@ func (*Repositorio) InsertarBackup(ctx context.Context, q db.Ejecutor, b dominio
 		errCorto = b.Error
 	}
 	origen, turno := dominio.OrigenCierreZ, any(b.TurnoID)
-	if b.Origen == dominio.OrigenManual {
-		origen, turno = dominio.OrigenManual, nil
+	if b.SinTurno() {
+		origen, turno = b.Origen, nil
 	}
 	r, err := q.ExecContext(ctx, `INSERT INTO backup (turno_id, origen, estado, archivo, tamano_bytes, sha256, error, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, turno, origen, b.Estado, archivo, tam, sha, errCorto, db.Fecha(ahora))

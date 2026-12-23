@@ -13,6 +13,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
@@ -105,6 +106,46 @@ func (s *Servicio) copiar(ctx context.Context, cf *cifrado.ClaveFrase, usuario, 
 		s.Despertar()
 	}
 	return id, sube, nil
+}
+
+// Anotador deja registrada una copia hecha fuera del servidor (la de antes de actualizar).
+type Anotador struct {
+	Base      *db.Base
+	Repo      Repositorio
+	Reloj     reloj.Reloj
+	Auditoria *auditoria.Servicio
+}
+
+// AnotarActualizacion anota la copia previa a una actualización (RF-74): queda en la lista de copias y, con Drive
+// conectado, en la cola de subida, que la toma el servidor cuando vuelve a arrancar.
+func (a Anotador) AnotarActualizacion(ctx context.Context, ruta string, autoria Autoria) error {
+	tam, sha, err := huella(ruta)
+	if err != nil {
+		return err
+	}
+	b := dominio.Backup{Origen: dominio.OrigenActualizacion, Estado: BackupCreado, Archivo: filepath.Base(ruta), TamanoBytes: tam, SHA256: sha}
+	return a.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		ahora := a.Reloj.Ahora()
+		id, err := a.Repo.InsertarBackup(ctx, tx, b, ahora)
+		if err != nil {
+			return err
+		}
+		c, err := a.Repo.Conexion(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if c.Estado != ConexionDesconectada {
+			if err := a.Repo.EncolarSubida(ctx, tx, id, ahora); err != nil {
+				return err
+			}
+		}
+		_, err = a.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: autoria.UsuarioID, AutorizadoPor: &autoria.AutorizadoPor, DispositivoID: autoria.DispositivoID,
+			Accion: AccionBackupCreado, Entidad: "backup", EntidadID: &id,
+			Detalle: map[string]any{"origen": "actualizacion", "archivo": b.Archivo},
+		})
+		return err
+	})
 }
 
 var (

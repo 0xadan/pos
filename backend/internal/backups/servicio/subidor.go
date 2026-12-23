@@ -172,7 +172,7 @@ func (s *Servicio) subirArchivo(ctx context.Context, b dominio.Backup, ruta, fid
 	}
 	defer f.Close()
 	nombre := dominio.NombreRemoto(b.TurnoID, b.CreadoEn)
-	if b.Origen == dominio.OrigenManual {
+	if b.SinTurno() {
 		nombre = dominio.NombreRemotoManual(b.ID, b.CreadoEn)
 	}
 	meta := dominio.MetaSubida{

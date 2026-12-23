@@ -179,7 +179,7 @@ func (m *manejador) listar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	for _, b := range lista {
 		j := backupJSON{ID: b.ID, Origen: b.Origen, Estado: b.Estado, Archivo: b.Archivo,
 			Tamano: b.TamanoBytes, Error: b.Error, Creado: db.Fecha(b.CreadoEn)}
-		if b.Origen != dominio.OrigenManual {
+		if !b.SinTurno() {
 			j.TurnoID = &b.TurnoID
 		}
 		if b.CajeroNombre != "" {

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Copias de seguridad: la de antes de actualizar ahora aparece en la lista** y sube a Drive como las demás.
 - **La factura del cobro de cuenta sale a nombre del cliente** cuando tiene el documento cargado en su ficha, aunque el monto sea chico. La pantalla todavía no muestra la frase con el nombre.
 - **Ofertas: cuánto habrías ganado sin la oferta, y de qué compra sale el costo.** El sistema ya calcula las dos cosas. Falta mostrarlas en la pantalla.
 - **Grupos de precio: costo sin impuestos.** El sistema ya permite cargar el costo del grupo sin impuestos y sumarle el IVA, como en un producto. Falta conectarlo a la pantalla.

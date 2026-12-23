@@ -635,8 +635,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - **Contrato:** `POST /api/cuentas-cobro/{id}/mp` `{ "token", "pin" }` → 409 `{"error":{"codigo":"cuit_distinto","mensaje":"Esa clave es de otro CUIT (20-30000001-1)."}}` sin guardar nada, cuando Mercado Pago informa un CUIT distinto del de la cuenta. La pantalla ya muestra el aviso con ese código.
 
 ### Copias: «Antes de actualizar el sistema» (H-Copias-de-seguridad, fidelidad)
-- **Falta el backend.** `GET /api/backups` solo devuelve `origen` `CIERRE_Z` o `MANUAL`.
-- **Contrato:** `origen: "ACTUALIZACION"` en la copia que se hace antes de actualizar (RF-74). La pantalla ya lo muestra. Sin cambios de ruta ni errores.
+**Backend hecho (T-NUE-86); falta conectar la pantalla.** Migración 0102. Sin cambios de ruta ni errores: `GET /api/backups` devuelve `origen: "ACTUALIZACION"` (con `turno_id: null`, `cajero_nombre` = el Dueño) en la copia que hace la actualización; con Drive conectado queda en la cola y sube cuando el sistema vuelve a arrancar. Solo desde la segunda actualización: la primera la hace el programa viejo, que no la anota.
 
 ### Deshacer un ticket en espera descartado (C-En-espera, fidelidad)
 - **Falta el backend.** La caja muestra «Descartaste el ticket de las 10:27 ($5.840). Deshacer» hasta el próximo producto.

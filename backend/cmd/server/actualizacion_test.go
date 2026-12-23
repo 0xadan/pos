@@ -553,6 +553,12 @@ func TestActualizarGuardia_ExitoYRechazos(t *testing.T) {
 		}
 
 		b := abrirBase(t, dir)
+		// T-NUE-86: la copia previa queda en la lista con su origen.
+		var origen, archivo string
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT origen, archivo FROM backup").Scan(&origen, &archivo); err != nil ||
+			origen != "ACTUALIZACION" || archivo != filepath.Base(rutaBkp) {
+			t.Errorf("copia anotada = %q %q (%v)", origen, archivo, err)
+		}
 		if n := filasAuditoria(t, b, AccionActualizacionSistema); n != 1 {
 			t.Errorf("ACTUALIZACION_SISTEMA = %d; quiero 1", n)
 		}
