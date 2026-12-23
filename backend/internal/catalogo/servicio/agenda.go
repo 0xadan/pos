@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -134,6 +135,14 @@ type PagoVista struct {
 	PagoFila
 	Situacion      *dominio.SituacionVencimiento
 	DiasParaVencer *int
+	// Siguiente es el pago del mes siguiente que se anotó al marcar pagado uno mensual; si no, nil.
+	Siguiente *PagoSiguiente
+}
+
+// PagoSiguiente identifica el pago que nació de marcar pagado uno mensual.
+type PagoSiguiente struct {
+	ID    int64
+	Vence string
 }
 
 // NuevoPago es el alta lista para guardar.
@@ -147,6 +156,9 @@ type NuevoPago struct {
 	Ahora       time.Time
 	// CompraID es la compra de la que nace el pago (RF-65); nil en un pago anotado a mano.
 	CompraID *int64
+	// RepiteDia 0 = no se repite. OrigenID es el pago mensual del que nace este.
+	RepiteDia int
+	OrigenID  *int64
 }
 
 // FiltroPagos filtra el listado. Limite 0 = sin tope (uso interno).
@@ -164,6 +176,8 @@ type PedidoPago struct {
 	Monto           dinero.Centavos
 	Vence           string
 	AceptarRepetido bool
+	// Repite es "" o dominio.RepiteMensual.
+	Repite string
 }
 
 func (s *Servicio) vistaPago(f PagoFila, hoy string) PagoVista {
@@ -181,6 +195,12 @@ func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoV
 	if p.ClaveSolicitud == "" {
 		return PagoVista{}, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
 	}
+	if p.Repite != "" && p.Repite != dominio.RepiteMensual {
+		return PagoVista{}, false, dominio.DatosInvalidos("Los datos enviados no son válidos.")
+	}
+	if strings.HasPrefix(p.ClaveSolicitud, prefijoClaveRepetido) {
+		return PagoVista{}, false, dominio.DatosInvalidos("Los datos enviados no son válidos.")
+	}
 	concepto := strings.TrimSpace(p.Concepto)
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		nueva = false
@@ -194,7 +214,8 @@ func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoV
 			return err
 		}
 		if ok {
-			if previa.ProveedorID != p.ProveedorID || previa.Concepto != concepto || previa.Monto != p.Monto || previa.Vence != p.Vence {
+			if previa.ProveedorID != p.ProveedorID || previa.Concepto != concepto || previa.Monto != p.Monto || previa.Vence != p.Vence ||
+				(previa.RepiteDia != 0) != (p.Repite != "") {
 				return dominio.ErrSolicitudRepetida
 			}
 			v = s.vistaPago(previa, hoy)
@@ -224,8 +245,12 @@ func (s *Servicio) AltaPagoPendiente(ctx context.Context, p PedidoPago) (v PagoV
 				return dominio.ErrPagoRepetido
 			}
 		}
+		dia := 0
+		if p.Repite == dominio.RepiteMensual {
+			dia = dominio.DiaDelMes(p.Vence)
+		}
 		id, err := s.repo.InsertarPago(ctx, tx, NuevoPago{ProveedorID: p.ProveedorID, UsuarioID: act.UsuarioID,
-			Concepto: concepto, Monto: p.Monto, Vence: p.Vence, Clave: p.ClaveSolicitud, Ahora: s.ahora()})
+			Concepto: concepto, Monto: p.Monto, Vence: p.Vence, Clave: p.ClaveSolicitud, Ahora: s.ahora(), RepiteDia: dia})
 		if err != nil {
 			return err
 		}
@@ -278,8 +303,34 @@ func (s *Servicio) Pago(ctx context.Context, id int64) (PagoVista, error) {
 	return s.vistaPago(f, dominio.DiaLocal(s.ahora())), nil
 }
 
-// CerrarPago marca un pago PENDIENTE como PAGADO o ANULADO. Solo cambia el estado: no mueve caja ni
-// toca compras. Los dos estados son finales.
+// prefijoClaveRepetido reserva las claves de los pagos que anota el sistema.
+const prefijoClaveRepetido = "repite:"
+
+// anotarSiguienteTx anota el pago del mes siguiente de uno mensual (RF-43), en la misma transacción que lo
+// marca pagado. Con el proveedor dado de baja no anota nada, como el alta a mano.
+func (s *Servicio) anotarSiguienteTx(ctx context.Context, tx db.Ejecutor, f PagoFila, usuarioID int64) (*PagoSiguiente, error) {
+	vence, ok := dominio.SiguienteMensual(f.Vence, f.RepiteDia)
+	if !ok {
+		return nil, nil
+	}
+	prov, err := s.repo.LeerProveedor(ctx, tx, f.ProveedorID)
+	if err != nil {
+		return nil, err
+	}
+	if !prov.Activo {
+		return nil, nil
+	}
+	id, err := s.repo.InsertarPago(ctx, tx, NuevoPago{ProveedorID: f.ProveedorID, UsuarioID: usuarioID,
+		Concepto: f.Concepto, Monto: f.Monto, Vence: vence, Clave: prefijoClaveRepetido + strconv.FormatInt(f.ID, 10),
+		Ahora: s.ahora(), RepiteDia: f.RepiteDia, OrigenID: &f.ID})
+	if err != nil {
+		return nil, err
+	}
+	return &PagoSiguiente{ID: id, Vence: vence}, nil
+}
+
+// CerrarPago marca un pago PENDIENTE como PAGADO o ANULADO. No mueve caja ni toca compras. Los dos estados
+// son finales. Pagar uno mensual anota el del mes siguiente; anularlo corta la repetición.
 func (s *Servicio) CerrarPago(ctx context.Context, id int64, destino string) (PagoVista, error) {
 	if destino != dominio.EstadoPagoPagado && destino != dominio.EstadoPagoAnulado {
 		return PagoVista{}, dominio.DatosInvalidos("Los datos enviados no son válidos.")
@@ -304,11 +355,18 @@ func (s *Servicio) CerrarPago(ctx context.Context, id int64, destino string) (Pa
 		if !ok {
 			return dominio.ErrPagoCerrado
 		}
+		var sig *PagoSiguiente
+		if destino == dominio.EstadoPagoPagado {
+			if sig, err = s.anotarSiguienteTx(ctx, tx, f, act.UsuarioID); err != nil {
+				return err
+			}
+		}
 		f, err = s.repo.LeerPago(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		v = s.vistaPago(f, dominio.DiaLocal(s.ahora()))
+		v.Siguiente = sig
 		return nil
 	})
 	return v, err

@@ -119,6 +119,14 @@ type pagoPendienteSalida struct {
 	CerradoPorUsuarioID *int64  `json:"cerrado_por_usuario_id"`
 	CerradoEn           *string `json:"cerrado_en"`
 	CreatedAt           string  `json:"created_at"`
+	Repite              *string `json:"repite"`
+	// Siguiente va solo en la respuesta de marcar pagado, si anotó el del mes siguiente.
+	Siguiente *pagoSiguienteSalida `json:"siguiente,omitempty"`
+}
+
+type pagoSiguienteSalida struct {
+	ID    int64  `json:"id"`
+	Vence string `json:"vence"`
 }
 
 func salidaPago(v servicio.PagoVista) pagoPendienteSalida {
@@ -130,6 +138,13 @@ func salidaPago(v servicio.PagoVista) pagoPendienteSalida {
 		s := string(*v.Situacion)
 		o.Situacion = &s
 	}
+	if v.RepiteDia != 0 {
+		m := dominio.RepiteMensual
+		o.Repite = &m
+	}
+	if v.Siguiente != nil {
+		o.Siguiente = &pagoSiguienteSalida{ID: v.Siguiente.ID, Vence: v.Siguiente.Vence}
+	}
 	return o
 }
 
@@ -140,6 +155,7 @@ type pagoEntrada struct {
 	MontoCentavos   dinero.Centavos `json:"monto_centavos"`
 	Vence           string          `json:"vence"`
 	AceptarRepetido bool            `json:"aceptar_repetido"`
+	Repite          *string         `json:"repite"`
 }
 
 // altaPagoPendiente responde 201, o 200 si la clave ya se había usado con los mismos datos.
@@ -149,7 +165,14 @@ func (m *manejador) altaPagoPendiente(w http.ResponseWriter, r *http.Request) {
 		invalido(w, "Los datos enviados no son válidos.")
 		return
 	}
-	v, nueva, err := m.svc.AltaPagoPendiente(r.Context(), servicio.PedidoPago{ClaveSolicitud: e.ClaveSolicitud,
+	repite := ""
+	if e.Repite != nil {
+		if repite = *e.Repite; repite != dominio.RepiteMensual {
+			invalido(w, "Los datos enviados no son válidos.")
+			return
+		}
+	}
+	v, nueva, err := m.svc.AltaPagoPendiente(r.Context(), servicio.PedidoPago{ClaveSolicitud: e.ClaveSolicitud, Repite: repite,
 		ProveedorID: e.ProveedorID, Concepto: e.Concepto, Monto: e.MontoCentavos, Vence: e.Vence, AceptarRepetido: e.AceptarRepetido})
 	if err != nil {
 		m.responderFallo(w, r, err)

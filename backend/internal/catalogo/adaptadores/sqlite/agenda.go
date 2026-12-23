@@ -83,7 +83,7 @@ func (*Repositorio) RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int6
 }
 
 const columnasPago = `p.id, p.proveedor_id, pr.nombre, p.concepto, p.monto_centavos, p.vence, p.estado, p.clave_solicitud,
-	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at`
+	p.usuario_id, u.nombre, p.cerrado_por_usuario_id, p.cerrado_en, p.created_at, p.repite_dia`
 
 const joinsPago = ` FROM pago_pendiente_proveedor p JOIN proveedor pr ON pr.id = p.proveedor_id JOIN usuario u ON u.id = p.usuario_id`
 
@@ -93,12 +93,14 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 		cerrador sql.NullInt64
 		cerrado  sql.NullString
 		creado   string
+		repite   sql.NullInt64
 	)
 	if err := f.Scan(&p.ID, &p.ProveedorID, &p.ProveedorNombre, &p.Concepto, &p.Monto, &p.Vence, &p.Estado,
-		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado); err != nil {
+		&p.ClaveSolicitud, &p.UsuarioID, &p.UsuarioNombre, &cerrador, &cerrado, &creado, &repite); err != nil {
 		return p, err
 	}
 	p.CerradoPorID = enteroNulo[int64](cerrador)
+	p.RepiteDia = int(repite.Int64)
 	var err error
 	if p.CerradoEn, err = leerFechaNula(cerrado); err != nil {
 		return p, err
@@ -110,8 +112,10 @@ func leerPago(f escaneable) (servicio.PagoFila, error) {
 // InsertarPago guarda un pago PENDIENTE.
 func (*Repositorio) InsertarPago(ctx context.Context, q db.Ejecutor, n servicio.NuevoPago) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO pago_pendiente_proveedor (proveedor_id, usuario_id, concepto, monto_centavos,
-		vence, estado, clave_solicitud, created_at, compra_id) VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?)`,
-		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID))
+		vence, estado, clave_solicitud, created_at, compra_id, repite_dia, origen_id)
+		VALUES (?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, NULLIF(?, 0), ?)`,
+		n.ProveedorID, n.UsuarioID, n.Concepto, n.Monto, n.Vence, n.Clave, db.Fecha(n.Ahora), entero(n.CompraID),
+		n.RepiteDia, entero(n.OrigenID))
 	if err != nil {
 		return 0, fmt.Errorf("insertar pago pendiente: %w", err)
 	}

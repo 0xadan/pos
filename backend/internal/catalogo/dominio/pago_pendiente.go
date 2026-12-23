@@ -31,9 +31,35 @@ type PagoPendiente struct {
 	Monto           dinero.Centavos
 	Vence           string
 	Estado          string
+	// RepiteDia es el día del mes en que vence un pago mensual; 0 = no se repite.
+	RepiteDia int
 }
 
 const tope = 365
+
+// RepiteMensual es el único valor de «se repite» (RF-43).
+const RepiteMensual = "mensual"
+
+// SiguienteMensual es el vencimiento del mes que sigue a vence, en el día pedido; si ese mes es más corto,
+// el último. El día se guarda aparte para que un 31 no quede en 28 después de febrero.
+func SiguienteMensual(vence string, dia int) (string, bool) {
+	v, ok := parseDia(vence)
+	if !ok || dia < 1 || dia > 31 {
+		return "", false
+	}
+	mes := time.Date(v.Year(), v.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	ultimo := mes.AddDate(0, 1, -1).Day()
+	return mes.AddDate(0, 0, min(dia, ultimo)-1).Format("2006-01-02"), true
+}
+
+// DiaDelMes devuelve el día del mes de un "AAAA-MM-DD"; 0 si no es un día.
+func DiaDelMes(s string) int {
+	t, ok := parseDia(s)
+	if !ok {
+		return 0
+	}
+	return t.Day()
+}
 
 func parseDia(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02", s)

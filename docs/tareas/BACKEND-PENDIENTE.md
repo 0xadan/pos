@@ -312,3 +312,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - `GET /api/diagnostico` → 200 `{"renglones": [{"que", "estado": "OK"|"FALLA"|"AVISO", "detalle"}]}`. `que`, en este orden: `impresora`, `cajon`, `internet`, `mercado_pago`, `arca`, `drive`, `reloj`, `ultima_copia`, `disco`, `ups`, `version`. Solo si algo está mal se suman al final `udev`, `grupos`, `cups` y `carpetas` (la pantalla tiene que mostrar renglones que no conoce con su `detalle`). Los rótulos los pone la pantalla. «Revisar todo de nuevo» es volver a pedirlo.
 - `POST /api/diagnostico/imprimir` → 202 `{"enviado": true}`; 502 `impresora_incierto`; 503 `impresora_sin_respuesta`.
 - **Diferencias con la lámina:** ARCA no dice «conectado» (no se consulta a ARCA para esto: informa certificado y facturas trabadas); el cajón se deduce de la impresora; «Internet» es si la PC tiene red.
+
+## N9 · Pagos que se repiten (T-NUE-07)
+- **Backend hecho; falta conectar la pantalla** (Compras › Pagos, RF-43, propuesta 0077).
+- **Ruta:** la agenda ya vive en `/api/pagos-pendientes` (el lienzo la llamaba de otra forma). Solo el Dueño, sin PIN.
+- **Alta:** `POST /api/pagos-pendientes` suma `"repite": "mensual" | null` (o sin el campo). Otro valor: 400 `datos_invalidos`. Repetir la clave cambiando `repite`: 409 `solicitud_repetida`. Las claves que empiezan con `repite:` están reservadas (400).
+- **Respuestas:** todo pago suma `"repite": "mensual" | null`.
+- **Marcar pagado:** `POST /api/pagos-pendientes/{id}/pagado` suma `"siguiente": {"id": 12, "vence": "2027-01-31"}` cuando anota el del mes siguiente; si no, el campo no viene. No se anota si el pago no se repite o el proveedor está dado de baja. El vencimiento sale del vencimiento anterior (no de hoy) y respeta el día elegido al anotarlo (31 → 28/02 → 31/03).
+- **Cortar la repetición:** anular el pendiente (`…/anular`).
