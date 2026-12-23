@@ -49,5 +49,5 @@ Un pago por transferencia confirmado a mano (venta o cobro de cuenta) puede coin
 ## 7. Orden interno
 - La factura se numera, se consulta y se manda con el punto de venta del comprobante, aunque alguien cambie el del CUIT en ese segundo (completa el ADR 0039).
 - Al apagar se espera la renovación del permiso de ARCA en marcha (como mucho 35 s) antes de cerrar la base.
-- Al reconectar Drive después de desconectarlo se olvidan los identificadores de las subidas pendientes: puede ser otra cuenta de Google (completa el ADR 0051). La carpeta se conserva; si no se puede usar, se crea otra.
+- Al reconectar Drive después de desconectarlo, o cuando Google pidió autorizar de nuevo, se olvidan los identificadores de las subidas pendientes: puede ser otra cuenta de Google (completa el ADR 0051). La carpeta se conserva; si no se puede usar, se crea otra.
 - `internal/modulos_test.go` controla también los límites de `fiscal`, `ofertas`, `hardware` y `backups`.

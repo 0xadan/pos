@@ -313,7 +313,20 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 
 // cobrosSinVinculo lista los cobros Recibido o ARevisar de la cuenta sin pago y fuera de un
 // tramo integrado ya aprobado (ese pago es de su venta, RN-12).
-func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.CobroRecibido, error) {
+// Solo trae los que por fecha pueden ser de alguno de los pagos: los facturados sin venta quedan para siempre.
+func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64, pagos []dominio.PagoTransferenciaManual, v dominio.VentanaVinculo) ([]dominio.CobroRecibido, error) {
+	if len(pagos) == 0 {
+		return nil, nil
+	}
+	desde, hasta := pagos[0].InicioCobro, pagos[0].CreadoEn
+	for _, p := range pagos[1:] {
+		if p.InicioCobro.Before(desde) {
+			desde = p.InicioCobro
+		}
+		if p.CreadoEn.After(hasta) {
+			hasta = p.CreadoEn
+		}
+	}
 	pedidos, err := facturasPedidas(ctx, q)
 	if err != nil {
 		return nil, err
@@ -321,11 +334,11 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
 		`+joinFacturaCobro+`
-		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
+		WHERE cr.cuenta_cobro_id = ? AND cr.fecha_pago BETWEEN ? AND ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
-		ORDER BY cr.id`, cuentaID)
+		ORDER BY cr.id`, cuentaID, db.Fecha(desde.Add(-v.Antes)), db.Fecha(hasta.Add(v.Despues)))
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)
 	}
@@ -401,7 +414,7 @@ func (r *Repositorio) AplicarVinculos(ctx context.Context, tx db.Ejecutor, cuent
 	if err != nil || len(pagos) == 0 {
 		return dominio.ResultadoVinculo{}, err
 	}
-	cobros, err := r.cobrosSinVinculo(ctx, tx, cuentaID)
+	cobros, err := r.cobrosSinVinculo(ctx, tx, cuentaID, pagos, v)
 	if err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
@@ -442,11 +455,12 @@ func (r *Repositorio) VincularTransferenciaManual(ctx context.Context, tx db.Eje
 	if err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
-	cobros, err := r.cobrosSinVinculo(ctx, tx, cuentaID.Int64)
+	pagos = append(pagos, esperan...)
+	cobros, err := r.cobrosSinVinculo(ctx, tx, cuentaID.Int64, pagos, v)
 	if err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
-	res, err := r.aplicar(ctx, tx, append(pagos, esperan...), cobros, v)
+	res, err := r.aplicar(ctx, tx, pagos, cobros, v)
 	if err != nil || slices.ContainsFunc(res.Pares, func(p dominio.ParVinculo) bool { return p.PagoID == nuevo.ID }) ||
 		!dominio.HayQueElegir(nuevo, cobros, v) {
 		return res, err
@@ -467,14 +481,10 @@ func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, 
 		return nil, err
 	}
 	out := make([]dominio.TransferenciaAElegir, 0, len(pagos))
-	porCuenta := map[int64][]dominio.CobroRecibido{}
 	for _, p := range pagos {
-		cobros, leidos := porCuenta[p.CuentaCobroID]
-		if !leidos {
-			if cobros, err = r.cobrosSinVinculo(ctx, q, p.CuentaCobroID); err != nil {
-				return nil, err
-			}
-			porCuenta[p.CuentaCobroID] = cobros
+		cobros, err := r.cobrosSinVinculo(ctx, q, p.CuentaCobroID, []dominio.PagoTransferenciaManual{p}, v)
+		if err != nil {
+			return nil, err
 		}
 		t := dominio.TransferenciaAElegir{PagoID: p.ID, CuentaCobroID: p.CuentaCobroID, Monto: p.Monto, CreadoEn: p.CreadoEn}
 		var venta, ticket sql.NullInt64

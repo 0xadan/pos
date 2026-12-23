@@ -674,6 +674,19 @@ GUARDIA
 	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar sin poder anotar la actualización" >&2; return 1; }
 	[[ "$(readlink -f "$POS_LINK_ACTUAL")" == "$(readlink -f "$rel")" ]]
 	esperar_salud "$POS_DIRECCION" "0.1.0" || { echo "la caja quedó apagada tras cortarse la actualización" >&2; return 1; }
+
+	# d) La versión nueva no levanta y tampoco se puede volver atrás: la base puede estar a medio restaurar, así que
+	# la caja queda apagada, pero se avisa qué hacer.
+	printf '#!/usr/bin/env bash\n[[ "${1:-}" == "version" ]] && echo 0.3.0\nexit 1\n' >"$base/pos-roto"
+	chmod 0755 "$base/pos-roto"
+	bash "$RAIZ/scripts/empaquetar-release.sh" --version 0.3.0 --binario "$base/pos-roto" --salida "$base/dist"
+	rc=0
+	set +e
+	POS_ROLLBACK_TIMEOUT_SEG=2 correr_pty 40 "$base/act_rev.log" '[]' -- bash "$RAIZ/scripts/actualizar.sh" "$base/dist/pos-0.3.0.tar.gz"
+	rc=$?
+	set -e
+	[[ "$rc" -ne 0 ]] || { echo "actualizar.sh debió fallar sin poder volver atrás" >&2; return 1; }
+	grep -q 'Corré volver-atras.sh' "$base/act_rev.log" || { echo "no avisó que la caja quedó apagada" >&2; cat "$base/act_rev.log" >&2; return 1; }
 	systemctl stop pos.service
 }
 

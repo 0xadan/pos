@@ -2,7 +2,11 @@
 // número JSON en respuesta_json se compare igual que el texto de pago/cobro_recibido.
 package sqlite
 
-import "testing"
+import (
+	"testing"
+
+	"pos/backend/internal/pagos/dominio"
+)
 
 func TestIDExternoNumericoEnRespuestaJSON_RN12(t *testing.T) {
 	b, repo, cuenta := sembrarMedicion(t, 1)
@@ -21,7 +25,7 @@ func TestIDExternoNumericoEnRespuestaJSON_RN12(t *testing.T) {
 	if err != nil || !usado {
 		t.Errorf("PagoExternoUsado(777) = %v, %v; quiero true (id numérico en el JSON)", usado, err)
 	}
-	cobros, err := repo.cobrosSinVinculo(ctx, b.Lector(), cuenta)
+	cobros, err := repo.cobrosSinVinculo(ctx, b.Lector(), cuenta, siempre, dominio.VentanaVinculo{})
 	if err != nil {
 		t.Fatal(err)
 	}

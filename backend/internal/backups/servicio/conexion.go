@@ -213,7 +213,11 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 			return err
 		}
 		cambio = hay && previo.ClientID != c.cliente.ClientID
-		olvidar = cambio || !hay // desconectada antes: puede ser otra cuenta de Google
+		con, err := s.d.Repo.Conexion(ctx, tx)
+		if err != nil {
+			return err
+		}
+		olvidar = cambio || !hay || con.Estado == ConexionReautorizar // puede ser otra cuenta de Google
 		if err := s.d.Secretos.Guardar(ctx, tx, ahora, c.cliente, refresh); err != nil {
 			return err
 		}

@@ -115,6 +115,9 @@ func plan(t *testing.T, b *db.Base, q string, args ...any) {
 	}
 }
 
+// siempre es un pago cuya ventana abarca todos los cobros sembrados.
+var siempre = []dominio.PagoTransferenciaManual{{InicioCobro: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), CreadoEn: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)}}
+
 func medir(t *testing.T, nombre string, f func(ctx context.Context) error) time.Duration {
 	t.Helper()
 	ds := make([]time.Duration, 0, corridasMedicion)
@@ -159,7 +162,10 @@ func TestMedicionIndices_ADR0035(t *testing.T) {
 			plan(t, b, qSinVinculo, cuenta)
 			plan(t, b, qPendientes, cuenta)
 			plan(t, b, qUsado, "mp:no-existe", "mp:no-existe")
-			a := medir(t, "cobrosSinVinculo", func(ctx context.Context) error { _, err := repo.cobrosSinVinculo(ctx, q, cuenta); return err })
+			a := medir(t, "cobrosSinVinculo", func(ctx context.Context) error {
+				_, err := repo.cobrosSinVinculo(ctx, q, cuenta, siempre, dominio.VentanaVinculo{})
+				return err
+			})
 			p := medir(t, "pagosPendientes", func(ctx context.Context) error {
 				_, err := pagosPendientes(ctx, q, "p.cuenta_cobro_id = ?", cuenta)
 				return err

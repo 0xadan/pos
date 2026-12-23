@@ -228,7 +228,6 @@ controlador_actualizacion() {
 
 	local resp_rev=""
 	if ! IFS= read -r resp_rev <&3 || [[ "$resp_rev" != "REVERTIDO" ]]; then
-		rm -f "$MARCA_REVIRTIENDO"
 		echo "ERROR_ROLLBACK" >"$RESULTADO_CTRL"
 		exec 3<&- 4>&-
 		return 1

@@ -259,6 +259,17 @@ func TestConectar_OtroClientID_LimpiaIDsPendientes(t *testing.T) {
 			t.Errorf("carpeta_id = %q; quiero conservar %q", c, carpeta)
 		}
 	})
+	// Lo mismo cuando Google pidió autorizar de nuevo, sin haber tocado «Desconectar».
+	t.Run("vuelta a autorizar", func(t *testing.T) {
+		e, id, fid, _ := armar(t)
+		if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE drive_conexion SET estado = 'REAUTORIZAR' WHERE id = 1"); err != nil {
+			t.Fatal(err)
+		}
+		e.conectarCon(clienteID)
+		if s := e.subida(id); s.driveFileID != "" || s.estado != "PENDIENTE" {
+			t.Errorf("subida = %+v; quiero PENDIENTE con drive_file_id limpio (era %q)", s, fid)
+		}
+	})
 	t.Run("mismo client_id", func(t *testing.T) {
 		e, id, fid, _ := armar(t)
 		e.conectarCon(clienteID)
