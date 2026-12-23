@@ -267,24 +267,40 @@ const MaxFilasLista = 20_000
 
 // ParsearCSVLista es ParsearCSVStarPOS con el tope de MaxFilasLista: corta apenas lo pasa.
 func ParsearCSVLista(contenido []byte) (ArchivoCSV, error) {
-	return parsearCSV(contenido, MaxFilasLista)
+	return parsearCSV(contenido, MaxFilasLista, "", "")
 }
 
 // ParsearCSVStarPOS detecta codificación (UTF-8 / Windows-1252) y separador
 // (, / ;), y devuelve las columnas y filas con sus números de línea reales.
 func ParsearCSVStarPOS(contenido []byte) (ArchivoCSV, error) {
-	return parsearCSV(contenido, 0)
+	return parsearCSV(contenido, 0, "", "")
 }
 
 // parsearCSV es la lectura común; maxFilas 0 = sin tope.
-func parsearCSV(contenido []byte, maxFilas int) (ArchivoCSV, error) {
+func parsearCSV(contenido []byte, maxFilas int, codifElegida, sepElegido string) (ArchivoCSV, error) {
 	texto, codif, err := decodificarTextoCSV(contenido)
 	if err != nil {
 		return ArchivoCSV{}, err
 	}
-	sep, err := detectarSeparador(texto)
-	if err != nil {
-		return ArchivoCSV{}, err
+	switch codifElegida {
+	case "", codif:
+	case CodificacionWindows1252:
+		texto, codif = decodificarWindows1252(bytes.TrimPrefix(contenido, bomUTF8)), CodificacionWindows1252
+	case CodificacionUTF8:
+		return ArchivoCSV{}, DatosInvalidos("El archivo no está en UTF-8. Elegí el formato de Windows.")
+	default:
+		return ArchivoCSV{}, DatosInvalidos("Elegí UTF-8 o el formato de Windows.")
+	}
+	var sep string
+	switch sepElegido {
+	case ",", ";":
+		sep = sepElegido
+	case "":
+		if sep, err = detectarSeparador(texto); err != nil {
+			return ArchivoCSV{}, err
+		}
+	default:
+		return ArchivoCSV{}, DatosInvalidos("Los datos se separan con coma o con punto y coma.")
 	}
 
 	r := csv.NewReader(strings.NewReader(texto))
@@ -375,6 +391,9 @@ type OpcionesImportacion struct {
 	// argentina; una fila sin referencia ni código de barras es el producto activo con ese nombre, y una con un código
 	// nuevo, el de ese nombre que no tiene código; dos filas sin código con el mismo nombre y distinto precio son error.
 	PorNombre bool
+	// Separador ("," o ";") y Codificacion (UTF-8 o Windows-1252) pisan lo detectado; vacíos = detectar.
+	Separador    string
+	Codificacion string
 }
 
 // FormatoImportacion informa el formato detectado y el mapeo aplicado.
@@ -421,6 +440,16 @@ type DetalleFilaImportacion struct {
 	PrecioCentavos     dinero.Centavos
 	CostoCentavos      dinero.Centavos
 	Mensaje            string
+}
+
+// AnalisisCSV es lo que se sabe de un archivo antes de elegir las columnas.
+type AnalisisCSV struct {
+	Codificacion  string
+	Separador     string
+	Columnas      []string
+	MapeoSugerido map[string]string
+	FilasTotal    int
+	Primeras      [][]string
 }
 
 // ResumenImportacion es la salida completa de previsualizar o importar.
@@ -682,6 +711,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 	}
 
 	_, tieneColTipo := indices["tipo"]
+	_, tieneColRef := indices["referencia"]
 
 	// Pasada 1: detectar filas mal formadas y reservar referencias válidas del CSV.
 	type infoPasada1 struct {
@@ -1113,6 +1143,19 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			}
 		}
 
+		// Sin columna de referencia, lo que se renumera se reconoce al reimportar por su código y su nombre.
+		claveSinRef := ""
+		if !opts.PorNombre && !tieneColRef {
+			claveSinRef = "sinref:" + inf.barraOrig + "|" + ClaveNombre(nombreVal)
+			if existente == nil {
+				if pid, ok := estado.Mapeos[claveSinRef]; ok {
+					if p, ok := prodPorID[pid]; ok {
+						existente = &p
+					}
+				}
+			}
+		}
+
 		if sinClave {
 			vistosNombre[ClaveNombre(nombreVal)] = true
 			if p, ok := prodPorNombre[ClaveNombre(nombreVal)]; ok {
@@ -1386,6 +1429,9 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			co := inf.refOrig
 			claveOrigen = &co
 		}
+		if renumerado && claveSinRef != "" && barraFinal == "" && !inf.inactivo {
+			claveOrigen = &claveSinRef
+		}
 
 		altas = append(altas, AltaImportacion{
 			Fila:            fila.Numero,
@@ -1453,4 +1499,50 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		Altas:            altas,
 		Actualizaciones:  actualizaciones,
 	}, nil
+}
+
+// ParsearCSVStarPOSCon es ParsearCSVStarPOS con la codificación y el separador que eligió el Dueño (vacíos = detectar).
+func ParsearCSVStarPOSCon(contenido []byte, opts OpcionesImportacion) (ArchivoCSV, error) {
+	return parsearCSV(contenido, 0, opts.Codificacion, opts.Separador)
+}
+
+// nombresDeColumna son los encabezados que se reconocen para cada dato, del preferido al último.
+var nombresDeColumna = []struct {
+	campo   string
+	nombres []string
+}{
+	{"referencia", []string{"referencia", "ref", "codigo_interno"}},
+	{"barra", []string{"barra", "codigo_de_barras", "codigo_barra", "codigo_barras", "codigobarras", "cod_barra", "ean", "codigo"}},
+	{"nombre", []string{"nombre", "descripcion", "producto", "articulo", "detalle"}},
+	{"precio", []string{"precio", "precio_venta", "precio_de_venta", "pvp"}},
+	{"costo", []string{"costo", "precio_costo", "precio_de_costo"}},
+	{"iva", []string{"iva"}},
+	{"categoria_nombre", []string{"categoria_nombre", "categoria", "rubro"}},
+	{"marca_nombre", []string{"marca_nombre", "marca"}},
+	{"tipo", []string{"tipo"}},
+	{"activo", []string{"activo"}},
+}
+
+var sinAcentos = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", " ", "_")
+
+// SugerirMapeo propone qué columna del archivo es cada dato (RF-49). El Dueño lo confirma: la importación nunca
+// lo usa sola.
+func SugerirMapeo(columnas []string) map[string]string {
+	porNombre := make(map[string]string, len(columnas))
+	for _, c := range columnas {
+		clave := sinAcentos.Replace(strings.ToLower(strings.TrimSpace(c)))
+		if _, ya := porNombre[clave]; !ya {
+			porNombre[clave] = c
+		}
+	}
+	mapeo := map[string]string{}
+	for _, d := range nombresDeColumna {
+		for _, n := range d.nombres {
+			if c, ok := porNombre[n]; ok {
+				mapeo[d.campo] = c
+				break
+			}
+		}
+	}
+	return mapeo
 }

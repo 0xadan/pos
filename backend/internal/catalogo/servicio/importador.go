@@ -83,7 +83,7 @@ func (s *Servicio) PrevisualizarImportacionStarPOS(ctx context.Context, csvBytes
 	if err := s.validarTamanoCSV(csvBytes); err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
-	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
 	if err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
@@ -98,13 +98,36 @@ func (s *Servicio) PrevisualizarImportacionStarPOS(ctx context.Context, csvBytes
 	return plan.Resumen, nil
 }
 
+// filasDeMuestra son las filas que se devuelven al analizar un archivo.
+const filasDeMuestra = 10
+
+// AnalizarCSVStarPOS lee un archivo sin escribir nada: formato detectado, columnas, mapeo sugerido y primeras
+// filas (RF-49).
+func (s *Servicio) AnalizarCSVStarPOS(csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.AnalisisCSV, error) {
+	if err := s.validarTamanoCSV(csvBytes); err != nil {
+		return dominio.AnalisisCSV{}, err
+	}
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
+	if err != nil {
+		return dominio.AnalisisCSV{}, err
+	}
+	a := dominio.AnalisisCSV{
+		Codificacion: archivo.Codificacion, Separador: archivo.Separador, Columnas: archivo.Columnas,
+		MapeoSugerido: dominio.SugerirMapeo(archivo.Columnas), FilasTotal: len(archivo.Filas), Primeras: [][]string{},
+	}
+	for _, f := range archivo.Filas[:min(filasDeMuestra, len(archivo.Filas))] {
+		a.Primeras = append(a.Primeras, f.Campos)
+	}
+	return a, nil
+}
+
 // ImportarStarPOS importa artículos desde un CSV de StarPOS en una única
 // transacción atómica (RF-49, CP-12, RF-37, RN-21).
 func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.ResumenImportacion, error) {
 	if err := s.validarTamanoCSV(csvBytes); err != nil {
 		return dominio.ResumenImportacion{}, err
 	}
-	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	archivo, err := dominio.ParsearCSVStarPOSCon(csvBytes, opts)
 	if err != nil {
 		return dominio.ResumenImportacion{}, err
 	}

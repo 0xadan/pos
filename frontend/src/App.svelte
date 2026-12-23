@@ -5,6 +5,7 @@
   import { onMount, type Component } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import MarcoGestion from './components/gestion/MarcoGestion.svelte'
+  import MenuPrincipal from './components/marco/MenuPrincipal.svelte'
   import VistaDiferida from './components/VistaDiferida.svelte'
   import { aplicarZona } from './lib/densidad'
   import { esPantallaGestion, pantallaPermitida } from './lib/gestion'
@@ -41,6 +42,10 @@
     asistente: () => import('./views/Asistente.svelte'),
   }
   const vistaFacturacion: Vista = () => import('./views/FacturacionPendiente.svelte')
+
+  // Muestra de las piezas (components/base): solo en desarrollo; en el build no existe.
+  const vistaMuestra: Vista | null = import.meta.env.DEV ? () => import('./views/MuestraBase.svelte') : null
+  let hash = $state(location.hash)
 
   onMount(() => {
     void cargarSesion()
@@ -107,8 +112,12 @@
   })
 </script>
 
-<!-- Pantallas de gestión (T-DIS-06 tanda 0): barra lateral y contenido en el marco común. -->
-{#if sesion.estado === 'emparejado' && ruta.actual === 'visor-cliente'}
+<svelte:window onhashchange={() => (hash = location.hash)} />
+
+<!-- Pantallas sin menú: visor del cliente, primer uso, emparejar y las de prueba. -->
+{#if vistaMuestra !== null && hash.startsWith('#/muestra-base')}
+  <VistaDiferida cargar={vistaMuestra} />
+{:else if sesion.estado === 'emparejado' && ruta.actual === 'visor-cliente'}
   <!-- Segunda pantalla del cliente (RF-52, T-PC5-05): a pantalla completa, sin marco ni controles. -->
   <VisorCliente />
 {:else if sesion.estado === 'emparejado' && ruta.actual === 'primer-uso'}
@@ -126,22 +135,27 @@
       {/key}
     {/if}
   </MarcoGestion>
+{:else if sesion.estado === 'emparejado' && ruta.actual !== 'prueba-ram' && ruta.actual !== 'prueba-teclas'}
+  <!-- La caja con el menú: va después en el DOM y primero en pantalla (orden del foco: código, ticket, cobrar,
+       rápidos y al final el menú). -->
+  <div class="flex h-screen bg-fondo">
+    <main class="min-w-0 flex-1 overflow-auto"><CajaPC /></main>
+    <MenuPrincipal activa="caja" class="order-first" />
+  </div>
 {:else}
-  <main class="min-h-screen bg-slate-100 text-slate-900">
+  <main class="min-h-screen bg-fondo text-tinta">
     {#if sesion.estado === 'emparejado'}
       {#if ruta.actual === 'prueba-ram'}
         <PruebaRam />
-      {:else if ruta.actual === 'prueba-teclas'}
-        <PruebaTeclas />
       {:else}
-        <CajaPC />
+        <PruebaTeclas />
       {/if}
     {:else if sesion.estado === 'no_emparejado'}
       <Emparejar />
     {:else if sesion.sinConexion}
       <div class="flex justify-center pt-24"><IndicadorConexion estado="sin_conexion" /></div>
     {:else}
-      <p class="pt-24 text-center text-lg text-slate-600">Cargando…</p>
+      <p class="pt-24 text-center text-lg text-tinta-suave">Cargando…</p>
     {/if}
   </main>
 {/if}

@@ -21,7 +21,7 @@ const tarjeta = (page: Page): Locator => page.getByTestId('ia-clave')
 async function pinConMouse(page: Page, pin = PIN_E2E): Promise<void> {
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
-  for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+  await v.getByLabel('PIN del Dueño').fill(pin)
   await v.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 

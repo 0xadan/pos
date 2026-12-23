@@ -57,17 +57,18 @@ export async function esperarConectada(page: Page): Promise<void> {
 }
 
 /**
- * Entra a Gestión con el botón de la cabecera de la caja (T-DIS-15: va directo a la última pantalla visitada, por
- * defecto Productos, sin panel) y toca `nombre` en la barra lateral. El enlace puede traer el contador pegado.
+ * Toca `nombre` en el menú lateral, que está siempre a la vista (también en la caja). Acepta los textos de antes
+ * («Cobros recibidos», «Facturas pendientes»); «Conciliación» es una pestaña de «Cobros». El enlace puede traer el
+ * contador pegado.
  */
 export async function irAGestion(page: Page, nombre: string): Promise<void> {
-  const barra = page.getByRole('navigation', { name: 'Gestión', exact: true })
-  // Si ya se está dentro de Gestión (p. ej. después de un `goto` a una pantalla), no hay botón de la caja que tocar.
-  if (!(await barra.isVisible())) await page.getByRole('button', { name: 'Gestión' }).click()
+  const barra = barraGestion(page)
   await expect(barra).toBeVisible()
-  const enlace = barra.getByRole('link', { name: new RegExp(`^${nombre}`) })
+  const alias: Record<string, string> = { 'Cobros recibidos': 'Cobros', 'Facturas pendientes': 'Facturas', Conciliación: 'Cobros' }
+  const enlace = barra.getByRole('link', { name: new RegExp(`^${alias[nombre] ?? nombre}`) })
   await enlace.click()
   await expect(enlace).toHaveAttribute('aria-current', 'page')
+  if (nombre === 'Conciliación') await page.getByTestId('pestana-conciliacion').click()
 }
 
 /** Título de la vista de caja (con o sin turno abierto). T-PC1-09. */
@@ -592,21 +593,17 @@ export function ventanaPin(page: Page): Locator {
 
 /**
  * Escribe el PIN en la ventanita y lo acepta. `como`: 'teclado' (fill + Enter, que llega por la caja como en
- * el uso real) o 'pantalla' (teclas del teclado en pantalla + «Aceptar»). No espera que se cierre: con un
- * PIN incorrecto la ventanita queda abierta con el error (role="alert"). Devuelve la ventanita.
+ * el uso real) o 'pantalla' (fill + clic en «Aceptar»; el lienzo «desde cero» no tiene teclado en pantalla). No
+ * espera que se cierre: con un PIN incorrecto la ventanita queda abierta con el error (role="alert").
  */
 export async function ingresarPin(page: Page, pin: string = PIN_E2E, como: 'teclado' | 'pantalla' = 'teclado'): Promise<Locator> {
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
   const campo = v.getByLabel(LABEL_PIN)
   await expect(campo).toBeFocused()
-  if (como === 'teclado') {
-    await campo.fill(pin)
-    await page.keyboard.press('Enter')
-  } else {
-    for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
-    await v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
-  }
+  await campo.fill(pin)
+  if (como === 'teclado') await page.keyboard.press('Enter')
+  else await v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
   return v
 }
 
@@ -730,29 +727,29 @@ export const TITULO_AYUDA = 'Teclas de la caja'
 export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const
 
 // --- T-DIS-06 (pantallas de gestión como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
-// Marco común (components/gestion/MarcoGestion): barra lateral «Gestión» con «Volver a la caja» y las seis pantallas
-// (enlaces con data-testid `nav-gestion-<id>` y contador `contador-nav-<id>`), cabecera con h1 y, en Configuración,
+// Marco común (T-CERO-01): menú lateral «Principal» (components/base/MenuLateral) con «Caja» y las secciones
+// (enlaces con data-testid `nav-gestion-<id>` y aviso `contador-nav-<id>`), encabezado con h1 y, en Configuración,
 // la sub-navegación «Secciones» (una sección por vez, en la ruta #/configuracion/<id>). El PIN de gestión es la
 // ventanita de la caja (ver `ventanaPin` e `ingresarPin` más arriba; Enter acepta, Esc cancela).
 
-/** Enlace verde de la barra lateral (también el que usaban las pantallas como «Volver a caja»). */
-export const NOMBRE_VOLVER_A_LA_CAJA = 'Ir a la caja'
+/** Primer enlace del menú lateral. Para tocarlo usar `TESTID_VOLVER_A_LA_CAJA` o `volverALaCaja`. */
+export const NOMBRE_VOLVER_A_LA_CAJA = 'Caja'
 export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
-export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
+/** Pie del menú con el Dueño sin nombre propio. */
+export const TEXTO_SESION_GESTION = 'Dueño'
 
 export type PantallaGestionE2E = 'hoy' | 'productos' | 'ofertas' | 'etiquetas' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'conciliacion' | 'informes' | 'asistente' | 'configuracion'
 
-/** Las once pantallas (T-PC5-01 suma «Ofertas» después de Productos), en el orden de la barra lateral (tres grupos con rótulo, T-DIS-09): texto del menú, h1 de hoy y ruta. */
-export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
-  { id: 'hoy', texto: 'Hoy', ruta: '#/hoy' }, // lienzo 64be: primera del menú del Dueño (el Cajero no la ve)
+/** Las secciones del menú (sin «Caja»), en orden: texto del menú y ruta. «Conciliación» es una pestaña de Cobros. */
+export const PANTALLAS_GESTION: ReadonlyArray<{ id: Exclude<PantallaGestionE2E, 'conciliacion'>; texto: string; ruta: string }> = [
+  { id: 'hoy', texto: 'Hoy', ruta: '#/hoy' }, // solo el Dueño
   { id: 'productos', texto: 'Productos', ruta: '#/productos' },
-  { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'ofertas', texto: 'Ofertas', ruta: '#/ofertas' },
   { id: 'etiquetas', texto: 'Etiquetas', ruta: '#/etiquetas' },
+  { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
   { id: 'compras', texto: 'Compras', ruta: '#/compras' },
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
-  { id: 'facturacion-pendiente', texto: 'Facturas pendientes', ruta: '#/facturacion-pendiente' },
-  { id: 'conciliacion', texto: 'Conciliación', ruta: '#/conciliacion' },
+  { id: 'cobros-recibidos', texto: 'Cobros', ruta: '#/cobros-recibidos' },
+  { id: 'facturacion-pendiente', texto: 'Facturas', ruta: '#/facturacion-pendiente' },
   { id: 'informes', texto: 'Informes', ruta: '#/informes' },
   { id: 'asistente', texto: 'Asistente', ruta: '#/asistente' },
   { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
@@ -827,9 +824,9 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'diagnostico', texto: 'Diagnóstico', region: 'Diagnóstico' },
 ]
 
-/** Barra lateral de gestión. */
+/** Menú lateral (está en la caja y en gestión). */
 export function barraGestion(page: Page): Locator {
-  return page.getByRole('navigation', { name: 'Gestión', exact: true })
+  return page.getByRole('navigation', { name: 'Principal', exact: true })
 }
 
 /** Va a una pantalla de gestión tocando la barra lateral (hay que estar ya en gestión). */
@@ -869,11 +866,9 @@ export function seccionDeRegion(region: string): SeccionConfiguracionE2E {
   return s.id
 }
 
-/** Desde la caja (menú Gestión) o desde Gestión (barra lateral): Configuración y, si se pide, una sección. */
+/** Desde el menú lateral: Configuración y, si se pide, una sección. */
 export async function irAConfiguracion(page: Page, seccion?: SeccionConfiguracionE2E | string): Promise<void> {
-  // Ya en Gestión (segunda sección de una misma prueba) se entra por la barra lateral.
-  if (await page.getByTestId('barra-gestion').isVisible()) await page.getByTestId('nav-gestion-configuracion').click()
-  else await irAGestion(page, 'Configuración')
+  await irAGestion(page, 'Configuración')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true, level: 1 })).toBeVisible()
   if (seccion !== undefined) await irASeccionConfiguracion(page, seccion)
 }

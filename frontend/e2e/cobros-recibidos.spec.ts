@@ -157,7 +157,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await cuentaB.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await expect(cuentaB).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'Ir a la caja' }).click()
+    await page.getByTestId('volver-a-la-caja').click()
     const panel = await abrirPanelCobros(page)
 
     // 2. Entra cobro nuevo en cuenta con sonido (sin modal abierto) -> aparece 1 vez, resalta y suena.
@@ -289,7 +289,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(filas).toHaveCount(3)
 
     // Volver a Caja: el panel también conserva cobros y muestra aviso offline.
-    await page.getByRole('link', { name: 'Ir a la caja' }).click()
+    await page.getByTestId('volver-a-la-caja').click()
     await abrirPanelCobros(page)
     await expect(panel.getByTestId('aviso-cobros-offline')).toBeVisible()
     await expect(panel.getByTestId('cobro-recibido-item')).toHaveCount(3)

@@ -23,31 +23,17 @@ import {
 
 describe('NAV_GESTION', () => {
   // T-PC5-01 tanda 1, HU-11 @PC-5, decisión 1 del Dueño: «Ofertas» después de Productos, con contador ámbar (CP-60).
-  it('orden del lienzo, con los contadores de Ofertas (aviso), Cobros recibidos (info) y Facturas pendientes (aviso)', () => {
-    expect(NAV_GESTION.map((i) => i.texto)).toEqual([
-      'Hoy',
-      'Productos',
-      'Clientes',
-      'Ofertas',
-      'Etiquetas',
-      'Compras',
-      'Cobros recibidos',
-      'Facturas pendientes',
-      'Conciliación',
-      'Informes',
-      'Asistente',
-      'Configuración',
-    ])
+  it('orden del lienzo «desde cero», con los avisos de Ofertas, Compras, Cobros y Facturas', () => {
+    expect(NAV_GESTION.map((i) => i.texto)).toEqual(['Hoy', 'Productos', 'Ofertas', 'Etiquetas', 'Clientes', 'Compras', 'Cobros', 'Facturas', 'Informes', 'Asistente', 'Configuración'])
     expect(NAV_GESTION.map((i) => i.href)).toEqual([
       '#/hoy',
       '#/productos',
-      '#/clientes',
       '#/ofertas',
       '#/etiquetas',
+      '#/clientes',
       '#/compras',
       '#/cobros-recibidos',
       '#/facturacion-pendiente',
-      '#/conciliacion',
       '#/informes',
       '#/asistente',
       '#/configuracion',
@@ -57,11 +43,13 @@ describe('NAV_GESTION', () => {
     expect(NAV_GESTION.find((i) => i.id === 'ofertas')?.contador).toBe('ofertas')
     expect(NAV_GESTION.find((i) => i.id === 'compras')?.contador).toBe('pagos')
     expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(4)
-    expect(TEXTO_VOLVER_CAJA).toBe('Ir a la caja')
+    expect(TEXTO_VOLVER_CAJA).toBe('Caja')
   })
 
   it('reconoce las pantallas de gestión y nada más', () => {
     for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
+    // Sin lugar propio en el menú, pero sigue siendo pantalla de gestión (pestaña de Cobros).
+    expect(esPantallaGestion('conciliacion')).toBe(true)
     for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
   })
 })
@@ -168,19 +156,21 @@ describe('pestanaDe', () => {
   })
 })
 
-describe('barra en tres grupos (propuesta 0055)', () => {
-  it('Dueño: Día a día, Plata y facturas y Dueño, con sus pantallas en orden', () => {
-    expect(gruposNavGestionPara('DUENO').map((g) => [g.rotulo, g.items.map((i) => i.id)])).toEqual([
-      ['Día a día', ['hoy', 'productos', 'clientes', 'ofertas', 'etiquetas', 'compras']],
-      ['Plata y facturas', ['cobros-recibidos', 'facturacion-pendiente', 'conciliacion']],
-      ['Dueño', ['informes', 'asistente', 'configuracion']],
+describe('menú en grupos (SISTEMA «Navegación»)', () => {
+  it('Dueño: los cinco grupos con sus secciones en orden', () => {
+    expect(gruposNavGestionPara('DUENO').map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
+      ['vender', ['hoy']],
+      ['productos', ['productos', 'ofertas', 'etiquetas']],
+      ['gente', ['clientes', 'compras']],
+      ['plata', ['cobros-recibidos', 'facturacion-pendiente', 'informes']],
+      ['sistema', ['asistente', 'configuracion']],
     ])
   })
-  it('Cajero: ve Productos y Clientes, las dos primeras de plata, Informes y Configuración', () => {
+  it('Cajero: Productos, Etiquetas, Clientes, Cobros, Facturas e Informes (la caja va aparte)', () => {
     expect(gruposNavGestionPara('CAJERO').map((g) => g.items.map((i) => i.id))).toEqual([
-      ['productos', 'clientes', 'etiquetas'],
-      ['cobros-recibidos', 'facturacion-pendiente'],
-      ['informes', 'configuracion'],
+      ['productos', 'etiquetas'],
+      ['clientes'],
+      ['cobros-recibidos', 'facturacion-pendiente', 'informes'],
     ])
   })
 })

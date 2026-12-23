@@ -244,7 +244,6 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     const v = await confirmarPinGestion(page)
     await expect(v.getByRole('alert')).toHaveText('Demasiados intentos. Probá en 5 minutos.')
     await expect(v.getByTestId('ventana-pin-aceptar')).toBeDisabled()
-    for (const b of await v.getByTestId('ventana-pin-teclado').getByRole('button').all()) await expect(b).toBeDisabled()
     await v.getByLabel('PIN del Dueño').focus()
     await page.keyboard.type('1234')
     await page.keyboard.press('Enter')

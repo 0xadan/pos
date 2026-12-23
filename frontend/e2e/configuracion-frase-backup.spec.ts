@@ -61,7 +61,7 @@ async function abrirBackup(page: Page): Promise<void> {
 async function pinConMouse(page: Page, pin: string): Promise<Locator> {
   const v = ventanaPin(page)
   await expect(v).toBeVisible()
-  for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+  await v.getByLabel('PIN del Dueño').fill(pin)
   await v.getByRole('button', { name: 'Aceptar', exact: true }).click()
   return v
 }

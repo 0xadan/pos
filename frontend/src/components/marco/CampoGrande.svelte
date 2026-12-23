@@ -1,8 +1,11 @@
 <script lang="ts">
+  // VIEJO: se borra en T-CERO-10. Envoltorio de base/Campo en tamaño grande (con su propio input, controlado).
   // Campo grande del lienzo (T-DIS-04 tanda 0): 72 px, radio 12, cifra 40/800 a la derecha con el formato adentro
   // («$2.500», «10 %») y una unidad opcional («g», 22 px). El texto que se ve lo arma el que lo usa (p. ej.
   // formatearEntrada de lib/montoEntrada.ts): este componente no interpreta números. Con foco, borde 2,5 px azul
   // y halo; sin foco, borde gris. El `input` es real: la guarda de ráfaga y el teclado físico siguen igual.
+  import Campo from '../base/Campo.svelte'
+
   interface Props {
     id: string
     etiqueta: string
@@ -43,29 +46,25 @@
   }: Props = $props()
 </script>
 
-<div class="flex flex-col">
-  <label class="etiqueta-campo" for={id}>{etiqueta}</label>
-  <span
-    class="flex h-[calc(4.5em+4px)] items-center gap-[0.5em] rounded-[0.75em] border-[2.5px] {invalido ? 'border-error' : 'border-borde-fuerte'} px-[1.25em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
-  >
+<Campo {id} rotulo={etiqueta} {unidad} {invalido} tamano="grande" disabled={deshabilitado} aria-describedby={invalido ? describedby : undefined}>
+  {#snippet children({ id: idCampo, describe })}
     <input
-      {id}
+      id={idCampo}
       bind:this={campo}
       value={valor}
       data-campo={dataCampo}
       data-testid={testid}
       aria-invalid={invalido ? 'true' : undefined}
-      aria-describedby={invalido ? describedby : undefined}
+      aria-describedby={describe}
       oninput={onInput}
       onkeydown={onKeydown}
       disabled={deshabilitado}
-      class="sin-aro w-full min-w-0 border-0 bg-transparent px-[2px] py-[1px] text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-0"
+      class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-right text-precio font-black outline-none"
       type="text"
       {inputmode}
       autocomplete="off"
       spellcheck="false"
       {placeholder}
     />
-    {#if unidad}<span class="shrink-0 text-[1.375em] text-tinta-2">{unidad}</span>{/if}
-  </span>
-</div>
+  {/snippet}
+</Campo>

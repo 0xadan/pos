@@ -15,6 +15,7 @@
   import TarjetaCuit from '../components/conciliacion/TarjetaCuit.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import PestanasCobros from '../components/marco/PestanasCobros.svelte'
   import Chips from '../components/gestion/Chips.svelte'
   import Desplegable from '../components/gestion/Desplegable.svelte'
   import { ErrorApi } from '../lib/api'
@@ -173,6 +174,7 @@
       }}
     />
   {/snippet}
+  {#snippet centro()}<PestanasCobros elegida="conciliacion" />{/snippet}
 </CabeceraGestion>
 
 {#if error?.tipo === 'mes'}

@@ -25,45 +25,121 @@ textarea {
   user-select: text;
 }
 
-/* Sistema «Almacén» (ADR 0076; antes «Mostrador», T-DIS-02). Mismos nombres, valores de la guía §1.
-   Tailwind 4 solo emite las variables de @theme que se usan. */
-@theme {
-  --color-fondo: #f3eee3;
-  --color-superficie: #ffffff;
-  --color-superficie-2: #ede6d8;
-  --color-borde: #dcd3c1;
-  --color-borde-fuerte: #cfc4ae;
-  --color-tinta: #20251f;
-  --color-tinta-2: #50564d;
-  --color-tinta-3: #656b61;
-  /* Cabecera de la caja, menú lateral, botón primario y pestaña activa (guía Almacén §1). */
-  --color-marca: #123f33;
-  --color-marca-oscuro: #0c2d24;
-  --color-cobrar: #0f7f5c;
-  --color-cobrar-oscuro: #0a6247;
-  --color-exito: #0e6b4f;
-  --color-foco: #1f4fa3;
-  --color-foco-halo: #c9d8f2;
-  --color-velo: rgb(27 29 31 / 0.48);
-  --color-aviso: #b26a00;
-  --color-error: #a4231c;
-  --color-factura: #5b3ba3;
-  --color-destacado: #fff1c2;
-  --color-seleccion: #eef3fc;
-  --color-suave: #faf7f0;
-  /* Texto de pestaña no elegida y notas del lienzo de los modales (T-DIS-04). */
-  --color-tinta-suave: #3b4139;
-  /* Borde de los puntos vacíos del PIN (lienzo PIN). */
-  --color-punto-vacio: #868c82;
+/* Sistema «POS desde cero» (T-CERO-01; SISTEMA.md del lienzo, láminas S1–S4). Azul y amarillo, un solo modo claro,
+   sin sombras ni desenfoques. Las medidas se escriben en px LÓGICOS de lámina / 16 = rem (o el paso de Tailwind:
+   px / 4, p. ej. 36 px → h-9). La raíz vale 20 px a 1920×1080 (todo sale ×1,25) y 16 px a 1366 y 1024, como las
+   láminas de esos anchos, que están dibujadas sin zoom. Nada de `zoom`. */
+html {
+  font-size: clamp(16px, min(1.0416667vw, 1.8518519vh), 20px);
+}
 
-  /* Rubros: color y tinte (guía §1). Uno sin color propio usa el neutro. */
-  --color-rubro-fiambreria: #b94f78;
-  --color-rubro-fiambreria-tinte: #f9e9f0;
-  --color-rubro-panaderia: #a06a1f;
-  --color-rubro-panaderia-tinte: #f7eddc;
-  --color-rubro-verduleria: #6f8222;
-  --color-rubro-verduleria-tinte: #f0f3dd;
-  --color-rubro-almacen: #4a6fa5;
+@theme {
+  --color-azul: #13315c;
+  --color-azul-oscuro: #0e2647;
+  --color-azul-encima: #1b4279;
+  --color-amarillo: #ffc627;
+  --color-amarillo-claro: #fff3c7;
+  --color-azul-claro: #e3ecf8;
+  --color-azul-muy-claro: #f2f6fc;
+  --color-fondo: #eef1f5;
+  --color-superficie: #ffffff;
+  --color-linea: #d3dae3;
+  --color-linea-renglon: #e6eaf0;
+  --color-borde-control: #8793a3;
+  --color-tinta: #14202e;
+  --color-tinta-suave: #4a5766;
+  --color-velo: rgb(20 32 46 / 0.55);
+
+  /* Estados (color del texto e ícono; -fondo y -borde para los avisos). Nunca solo color: ícono y palabra. */
+  --color-listo: #1b6e3c;
+  --color-listo-fondo: #eff7f1;
+  --color-listo-borde: #bcd8c6;
+  --color-atencion: #8a4b00;
+  --color-atencion-fondo: #fff6e5;
+  --color-atencion-borde: #e8cf9b;
+  --color-error: #b3261e;
+  --color-error-fondo: #fbedec;
+  --color-error-borde: #e4b5b1;
+  --color-error-contorno: #d9a19c;
+  --color-error-encima: #8f1d17;
+  --color-apagado: #5b6573;
+  --color-apagado-fondo: #f1f2f4;
+  --color-apagado-borde: #c9ced6;
+  --color-info-borde: #c9d6ea;
+
+  /* Menú lateral. */
+  --color-menu-texto: #d7e0ee;
+  --color-menu-linea: #2b4a78;
+  --color-menu-aviso: #ffd27a;
+
+  /* Rubros (ninguno usa rojo, ámbar ni verde, que son de estado). */
+  --color-rubro-almacen: #1e5aa8;
+  --color-rubro-verduleria: #00707a;
+  --color-rubro-fiambreria: #7b2d8e;
+  --color-rubro-panaderia: #6d4c2f;
+
+  /* Escala de letra (px lógicos): 12 · 12,5 · 13,5 · 14 · 16 · 19 · 22 · 26 · 32 · 40 · 44 y de pantalla 54 · 62 · 76. */
+  --text-minimo: 0.75rem;
+  --text-minimo--line-height: 1.35;
+  --text-detalle: 0.78125rem;
+  --text-detalle--line-height: 1.35;
+  --text-control: 0.84375rem;
+  --text-control--line-height: 1.35;
+  --text-texto: 0.875rem;
+  --text-texto--line-height: 1.35;
+  --text-panel: 1rem;
+  --text-panel--line-height: 1.25;
+  --text-pantalla: 1.1875rem;
+  --text-pantalla--line-height: 1.25;
+  --text-titular: 1.375rem;
+  --text-titular--line-height: 1.2;
+  --text-cifra: 1.625rem;
+  --text-cifra--line-height: 1.15;
+  --text-precio: 2rem;
+  --text-precio--line-height: 1.1;
+  --text-n40: 2.5rem;
+  --text-n40--line-height: 1.1;
+  --text-total: 2.75rem;
+  --text-total--line-height: 1.1;
+  --text-n54: 3.375rem;
+  --text-n54--line-height: 1.05;
+  --text-n62: 3.875rem;
+  --text-n62--line-height: 1.05;
+  --text-n76: 4.75rem;
+  --text-n76--line-height: 1.05;
+
+  /* Esquinas. */
+  --radius-etiqueta: 0.25rem;
+  --radius-control: 0.375rem;
+  --radius-bloque: 0.5rem;
+  --radius-ventana: 0.625rem;
+}
+
+/* VIEJO: se borra en T-CERO-10. Nombres de «Mostrador» / «Almacén» que todavía usan los componentes sin rehacer,
+   apuntados a la paleta nueva. Lo nuevo NO los usa. */
+@theme {
+  --color-superficie-2: #eef1f5;
+  --color-borde: #d3dae3;
+  --color-borde-fuerte: #8793a3;
+  --color-tinta-2: #4a5766;
+  --color-tinta-3: #5b6573;
+  --color-marca: #13315c;
+  --color-marca-oscuro: #0e2647;
+  --color-cobrar: #13315c;
+  --color-cobrar-oscuro: #0e2647;
+  --color-exito: #1b6e3c;
+  --color-foco: #13315c;
+  --color-foco-halo: #e3ecf8;
+  --color-aviso: #8a4b00;
+  --color-factura: #5b3ba3;
+  --color-destacado: #fff3c7;
+  --color-seleccion: #e3ecf8;
+  --color-suave: #f2f6fc;
+  --color-punto-vacio: #8793a3;
+
+  --color-rubro-fiambreria-tinte: #f3eaf5;
+  --color-rubro-panaderia-tinte: #f3eee9;
+  --color-rubro-verduleria-tinte: #e3f2f3;
   --color-rubro-almacen-tinte: #e8eff8;
   --color-rubro-bebidas: #24808d;
   --color-rubro-bebidas-tinte: #e0f1f3;
@@ -71,60 +147,42 @@ textarea {
   --color-rubro-lacteos-tinte: #eeebf8;
   --color-rubro-perfumeria: #7b706a;
   --color-rubro-perfumeria-tinte: #efece9;
-  --color-rubro-neutro: #50564d;
-  --color-rubro-neutro-tinte: #ede6d8;
+  --color-rubro-neutro: #4a5766;
+  --color-rubro-neutro-tinte: #eef1f5;
 
-  /* Tintes de aviso por familia: fondo / borde / texto */
-  --color-info-fondo: #e4ecfa;
-  --color-info-borde: #9db6e3;
-  --color-info-texto: #163a7a;
-  /* Texto del botón de cobros recibidos iluminado (lienzo Main). */
-  --color-info-fuerte: #173c7d;
-  --color-exito-fondo: #e3f2ea;
-  --color-exito-borde: #8cc8ae;
-  --color-exito-texto: #0a5640;
-  --color-aviso-fondo: #fcefd9;
-  --color-aviso-borde: #e8a33d;
-  --color-aviso-texto: #7a4200;
-  --color-error-fondo: #fbe7e5;
-  --color-error-borde: #e3a39e;
-  --color-error-texto: #7e1a15;
-  --color-error-halo: #f2c9c5;
-  /* Campo Código en Búsqueda: fondo crema y halo ámbar (lienzo CajaBusqueda). */
-  --color-busqueda-fondo: #fff8ec;
-  --color-aviso-halo: #f5d9a8;
-  /* Subtítulo del panel de teclas sobre `marca`. */
-  --color-marca-suave: #bdb4a1;
-  /* Borde de los botones sobre la cabecera `marca`. */
+  --color-info-fondo: #f2f6fc;
+  --color-info-texto: #13315c;
+  --color-info-fuerte: #13315c;
+  --color-exito-fondo: #eff7f1;
+  --color-exito-borde: #bcd8c6;
+  --color-exito-texto: #1b6e3c;
+  --color-aviso-fondo: #fff6e5;
+  --color-aviso-borde: #e8cf9b;
+  --color-aviso-texto: #8a4b00;
+  --color-error-texto: #8f1d17;
+  --color-error-halo: #fbedec;
+  --color-busqueda-fondo: #f2f6fc;
+  --color-aviso-halo: #e8cf9b;
+  --color-marca-suave: #d7e0ee;
   --color-marca-borde: rgba(255, 255, 255, 0.32);
-  /* Texto secundario sobre la cabecera `marca` (rol del operador; dibujos CajaOperador*). */
-  --color-marca-claro: #cfe0d8;
-  /* Gestión (lienzo 64be): barras del gráfico de ventas por día (la del mejor día usa `marca`). */
-  --color-barra-suave: #8fb5a6;
-  /* Franja verde del cobro (lienzo «Todas las pantallas y flujos», CobroTotal): tarjeta del total, su borde y
-     las partes ya cobradas. */
-  --color-marca-total: #1e4b3f;
-  --color-marca-borde-total: #3a6658;
-  --color-exito-claro: #9fe1cb;
-  /* Chip elegido y tarjeta del cliente sobre `marca` claro; «Falta» del efectivo (lienzo CobroEfectivoFalta). */
-  --color-marca-tinte: #e6efea;
-  --color-aviso-borde-suave: #e8c48a;
-  --color-aviso-boton: #d9b57a;
-  --color-aviso-texto-2: #5c3a06;
+  --color-marca-claro: #d7e0ee;
+  --color-barra-suave: #a9bbd8;
+  --color-marca-total: #1b4279;
+  --color-marca-borde-total: #2b4a78;
+  --color-exito-claro: #bcd8c6;
+  --color-marca-tinte: #e3ecf8;
+  --color-aviso-borde-suave: #e8cf9b;
+  --color-aviso-boton: #e8cf9b;
+  --color-aviso-texto-2: #8a4b00;
   --color-violeta-fondo: #eee9f8;
-  /* Caja principal (lienzo 00f4): línea y tarjeta de oferta dentro del ticket. */
-  --color-oferta-fondo: #eef6f1;
-  --color-oferta-borde: #2e7d5b;
-  --color-oferta-texto-2: #2f5a47;
-  --color-tecla-fondo: #ffe27a;
-  --color-tecla-borde: #b08a00;
+  --color-oferta-fondo: #f2f6fc;
+  --color-oferta-borde: #c9d6ea;
+  --color-oferta-texto-2: #4a5766;
+  --color-tecla-fondo: #14202e;
+  --color-tecla-borde: #14202e;
+  --color-tecla-linea: #8793a3;
+  --color-aviso-info: #5b6573;
 
-  /* lienzo 64be (CompEstados): borde de las teclas (kbd) y círculo del aviso informativo «i». */
-  --color-tecla-linea: #c9c5bb;
-  --color-aviso-info: #8a8f86;
-
-  /* Fuentes: nombres propios. No se pisa --font-sans para no mover el
-     ancho del texto de las pantallas de gestión; la caja usa font-caja. */
   --font-caja: 'Inter', system-ui, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   --font-caja-mono: ui-monospace, 'DejaVu Sans Mono', monospace;
 
@@ -145,16 +203,59 @@ textarea {
   --text-etiqueta--line-height: 1.3;
   --text-etiqueta--font-weight: 600;
 
-  --radius-tecla: 6px;
-  --radius-boton: 10px;
-  --radius-tarjeta: 16px;
-  --radius-panel: 14px;
-  --radius-modal: 20px;
+  --radius-tecla: 0.25rem;
+  --radius-boton: 0.375rem;
+  --radius-tarjeta: 0.5rem;
+  --radius-panel: 0.5rem;
+  --radius-modal: 0.625rem;
 
-  --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
-  --shadow-desplegable: 0 8px 24px rgb(32 37 31 / 0.18);
-  --shadow-modal: 0 1px 2px rgb(27 29 31 / 0.12), 0 12px 32px rgb(27 29 31 / 0.25);
-  --shadow-papel: 0 1px 4px rgb(32 37 31 / 0.3);
+  --shadow-menu: 0 0 #0000;
+  --shadow-desplegable: 0 0 #0000;
+  --shadow-modal: 0 0 #0000;
+  --shadow-papel: 0 0 #0000;
+}
+
+@layer base {
+  body {
+    background: var(--color-fondo);
+    color: var(--color-tinta);
+    font-family: var(--font-caja);
+    font-size: 0.875rem;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Movimiento: 120–160 ms, solo color y opacidad. Con «reducir movimiento», nada (regla de abajo). */
+  button,
+  a,
+  input,
+  select,
+  label {
+    transition-property: background-color, border-color, color, opacity;
+    transition-duration: 140ms;
+  }
+}
+
+/* Foco: regla única. Anillo azul de 2 px separado 2 px, con borde blanco por fuera (se ve sobre los botones azules).
+   Sobre fondo azul (menú, título de ventana, encabezado de tabla: clase `sobre-azul`), amarillo. `.sin-aro` es para
+   los controles cuyo recuadro ya dibuja el foco. */
+:focus-visible:not(.sin-aro) {
+  outline: 0.15625rem solid var(--color-azul);
+  outline-offset: 0.15625rem;
+  box-shadow: 0 0 0 0.3125rem #fff;
+}
+.sobre-azul :focus-visible:not(.sin-aro) {
+  outline-color: var(--color-amarillo);
+  box-shadow: none;
+}
+/* En una fila el anillo va por dentro: distinto de la fila elegida (fondo y barra azul a la izquierda). */
+tr.fila-tabla:focus-visible:not(.sin-aro) {
+  outline-offset: -0.15625rem;
+  box-shadow: none;
+}
+
+/* Tecla de un botón (piezas nuevas): no se escribe en el botón; se ve solo al mantener Alt o con «Teclas». */
+kbd.tecla-alt {
+  display: none;
 }
 
 /* Escala: todas las medidas van en em sobre `--caja-base`, dentro de un contenedor .caja. La base es la letra más
@@ -199,25 +300,26 @@ textarea {
   }
 }
 
-/* Teclas visibles (Alt mantenido o botón Teclas): opt-in por clase. */
+/* Teclas visibles (Alt mantenido o botón Teclas): opt-in por clase. Estilo de C-Venta-con-Alt. */
 .sin-teclas kbd {
   display: none;
 }
 .con-teclas kbd {
   display: inline-block;
-  /* Como el lienzo (CajaTeclas.dc.html): relleno, radio, borde inferior de 2 px y sombra. */
-  padding: 0.1em 0.45em;
-  border-radius: 5px;
-  background: var(--color-tecla-fondo);
-  border: 1px solid var(--color-tecla-borde);
-  border-bottom-width: 2px;
-  box-shadow: 0 1px 3px rgb(27 29 31 / 0.25);
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--color-tinta);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+/* Sobre un botón azul la tecla va en claro. */
+.con-teclas .kbd-clara kbd {
+  background: #fff;
   color: var(--color-tinta);
-  /* Una sola pila para todas las teclas (caja, ayuda H): la de @theme. */
-  font-family: var(--font-caja-mono);
-  font-size: 0.8em;
-  font-weight: 600;
-  line-height: normal;
 }
 
 /* Campos sin los controles nativos (T-DIS-05): número sin flechitas y datalist sin su indicador. */
@@ -234,15 +336,7 @@ textarea {
   display: none !important;
 }
 
-/* Aro de foco del sistema. Global cambiaría el aspecto actual: queda opt-in
-   (.aro-foco en la raíz de la caja) hasta que la tanda 1 lo active. */
-/* .sin-aro: campos cuyo recuadro ya dibuja el foco (p. ej. «Efectivo recibido»). */
-.aro-foco :focus-visible:not(.sin-aro) {
-  outline: 3px solid var(--color-foco);
-  outline-offset: 2px;
-  /* Filete blanco entre el aro y el control (guía Almacén §7): el aro azul solo no se ve sobre el verde `marca`. */
-  box-shadow: 0 0 0 2px var(--color-superficie);
-}
+/* VIEJO: se borra en T-CERO-10 (desde acá hasta el final del archivo). */
 /* Campos dentro de los modales (cobro y caja, marco/MarcoModal): foco del sistema para campos (borde azul + halo), no aro. */
 .marco-modal :is(input, select, textarea):focus-visible:not(.sin-aro) {
   outline: none;
@@ -655,11 +749,6 @@ textarea {
    el cobro no cambian (RNF-10). Fuera de capa para ganarles a las utilidades; cada medida, en em sobre la letra de
    su pieza (px a base 16 ÷ font-size). Las piezas llevan una marca `g-…`. */
 :root[data-densidad='compacto'][data-zona='gestion'] {
-  /* Marco: relleno 12×16 y separación 12. */
-  .g-main {
-    gap: 0.75em;
-    padding: 0.75em 1em;
-  }
   /* Cabecera de pantalla y de sección: 40 de alto; título 22. */
   .g-cabecera {
     min-height: 2.5em;

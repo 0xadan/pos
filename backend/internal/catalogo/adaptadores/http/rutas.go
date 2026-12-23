@@ -131,6 +131,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 
 		// T-PC1-06: importador StarPOS (CSV).
 		mux.HandleFunc("GET /api/catalogo/importar/starpos/config", m.configImportadorStarPOS)
+		mux.HandleFunc("POST /api/catalogo/importar/starpos/analizar", m.analizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)

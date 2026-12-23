@@ -37,6 +37,8 @@ type opcionesEntrada struct {
 	SumarIVAAlCosto      *bool             `json:"sumar_iva_al_costo"`
 	IncluirInactivos     *bool             `json:"incluir_inactivos"`
 	ActualizarExistentes *bool             `json:"actualizar_existentes"`
+	Separador            string            `json:"separador"`
+	Codificacion         string            `json:"codificacion"`
 }
 
 type formatoJSON struct {
@@ -60,11 +62,16 @@ type totalesJSON struct {
 	Errores              int      `json:"errores"`
 	CategoriasACrear     []string `json:"categorias_a_crear"`
 	CategoriasCreadas    []string `json:"categorias_creadas"`
+	// Agrupados para la pantalla: nuevos + existentes + errores + descartados = leidos.
+	Nuevos     int `json:"nuevos"`
+	Existentes int `json:"existentes"`
+	ConError   int `json:"con_error"`
 }
 
 type detalleFilaJSON struct {
 	Fila               int    `json:"fila"`
 	Resultado          string `json:"resultado"`
+	Estado             string `json:"estado"`
 	Renumerado         bool   `json:"renumerado"`
 	Advertencia        bool   `json:"advertencia"`
 	ReferenciaOriginal string `json:"referencia_original"`
@@ -85,6 +92,19 @@ type resumenJSON struct {
 	Formato formatoJSON       `json:"formato"`
 	Totales totalesJSON       `json:"totales"`
 	Detalle []detalleFilaJSON `json:"detalle"`
+}
+
+// estadoFila resume el resultado de una fila para la vista previa; el motivo va en "mensaje".
+func estadoFila(r dominio.ResultadoFila) string {
+	switch r {
+	case dominio.ResultadoImportado:
+		return "nuevo"
+	case dominio.ResultadoActualizado, dominio.ResultadoOmitido:
+		return "existe"
+	case dominio.ResultadoDescartado:
+		return "descartado"
+	}
+	return "error"
 }
 
 func aResumenJSON(r dominio.ResumenImportacion) resumenJSON {
@@ -109,6 +129,7 @@ func aResumenJSON(r dominio.ResumenImportacion) resumenJSON {
 		det = append(det, detalleFilaJSON{
 			Fila:               d.Fila,
 			Resultado:          string(d.Resultado),
+			Estado:             estadoFila(d.Resultado),
 			Renumerado:         d.Renumerado,
 			Advertencia:        d.Advertencia,
 			ReferenciaOriginal: d.ReferenciaOriginal,
@@ -146,6 +167,9 @@ func aResumenJSON(r dominio.ResumenImportacion) resumenJSON {
 			Errores:              r.Totales.Errores,
 			CategoriasACrear:     aCrear,
 			CategoriasCreadas:    creadas,
+			Nuevos:               r.Totales.Importados,
+			Existentes:           r.Totales.Actualizados + r.Totales.SinCambios,
+			ConError:             r.Totales.Errores + r.Totales.Duplicados,
 		},
 		Detalle: det,
 	}
@@ -300,6 +324,8 @@ func (m *manejador) leerEntradaStarPOS(w http.ResponseWriter, r *http.Request) (
 						SumarIVAAlCosto:      oe.SumarIVAAlCosto,
 						IncluirInactivos:     oe.IncluirInactivos,
 						ActualizarExistentes: oe.ActualizarExistentes,
+						Separador:            oe.Separador,
+						Codificacion:         oe.Codificacion,
 					}
 				}
 			default:
@@ -335,6 +361,7 @@ func (m *manejador) leerEntradaStarPOS(w http.ResponseWriter, r *http.Request) (
 			}
 			return &v, true
 		}
+		opts.Separador, opts.Codificacion = q.Get("separador"), q.Get("codificacion")
 		var ok bool
 		if opts.SumarIVAAlCosto, ok = leerBoolPtr("sumar_iva_al_costo"); !ok {
 			return nil, dominio.OpcionesImportacion{}, false
@@ -374,6 +401,29 @@ func (m *manejador) configImportadorStarPOS(w http.ResponseWriter, _ *http.Reque
 		ReferenciaInicial:    cfg.ReferenciaInicial,
 		MaxArchivoBytes:      cfg.MaxArchivoBytes,
 	})
+}
+
+type analisisJSON struct {
+	Codificacion  string            `json:"codificacion"`
+	Separador     string            `json:"separador"`
+	Columnas      []string          `json:"columnas"`
+	MapeoSugerido map[string]string `json:"mapeo_sugerido"`
+	FilasTotal    int               `json:"filas_total"`
+	Primeras      [][]string        `json:"primeras_filas"`
+}
+
+// analizarImportacionStarPOS es POST /api/catalogo/importar/starpos/analizar (RF-49).
+func (m *manejador) analizarImportacionStarPOS(w http.ResponseWriter, r *http.Request) {
+	csvBytes, opts, ok := m.leerEntradaStarPOS(w, r)
+	if !ok {
+		return
+	}
+	a, err := m.svc.AnalizarCSVStarPOS(csvBytes, opts)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, analisisJSON(a))
 }
 
 func (m *manejador) previsualizarImportacionStarPOS(w http.ResponseWriter, r *http.Request) {

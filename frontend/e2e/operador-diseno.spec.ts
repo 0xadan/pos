@@ -79,7 +79,9 @@ const respuestaBloqueo = (r: Route) => json(r, 429, err('pin_bloqueado', 'Demasi
 
 async function pinPantalla(page: Page, pin: string): Promise<void> {
   const v = page.getByRole('dialog').last()
-  for (const d of pin) await v.locator(`[data-tecla="${d}"]`).click()
+  // La ventana del PIN tiene un solo campo; la de operador todavía tiene teclado en pantalla.
+  if (await v.getByTestId('ventana-pin-campo').count()) await v.getByTestId('ventana-pin-campo').fill(pin)
+  else for (const d of pin) await v.locator(`[data-tecla="${d}"]`).click()
 }
 
 test('capturas: la cabecera de la caja según el operador', async ({ page }) => {
@@ -261,6 +263,6 @@ test('capturas: Usuarios con error', async ({ page }) => {
 test('capturas: Configuración con un Cajero', async ({ page }) => {
   await preparar(page, { op: ANA })
   await irAConfiguracion(page)
-  await expect(page.getByTestId('barra-gestion')).toContainText('Sesión: Ana (Cajero)')
+  await expect(page.getByTestId('barra-gestion')).toContainText('Ana · Cajero')
   await cap(page, 'ConfigCajero')
 })

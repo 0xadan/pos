@@ -2,7 +2,7 @@
 // y 4 del Dueño). RN-21, RN-15, RNF-10, HU-04, ADR 0028, @PC-1. Contrato de pantalla que asume la spec:
 //   - Las seis pantallas de gestión llevan la barra lateral «Gestión» (256 px a 1366 × 768; no crece en pantallas grandes, lib/densidad.ts):
 //     «Volver a la caja» (verde, vuelve a #/), Productos, Clientes, Compras, Cobros recibidos, Facturación pendiente,
-//     Configuración (la actual con aria-current="page") y, al pie, «Sesión: Dueño».
+//     Configuración (la actual con aria-current="page") y, al pie, quién opera.
 //   - El menú «Gestión» de la caja suma Cobros recibidos y Facturación pendiente (decisión 4).
 //   - Las pestañas de Productos y Compras son subrutas (#/productos/aumento, #/compras/proveedores…); Esc fuera de un
 //     campo y sin modal vuelve de la subruta a la lista y de la lista a la caja.
@@ -44,29 +44,16 @@ async function comercio(page: Page): Promise<{ huella: string; valores: Record<s
 }
 
 test.describe('gestión: marco y navegación', () => {
-  test('barra lateral en el orden del lienzo, la actual marcada y «Ir a la caja»', async ({ page }) => {
+  test('menú lateral en el orden del lienzo, la actual marcada y «Caja»', async ({ page }) => {
     await abrirEmparejada(page)
     await irAGestion(page, 'Productos')
     const barra = barraGestion(page)
-    await expect(barra).toBeVisible()
-    // Lienzo 64be: con «Hoy» arriba (Dueño) el rótulo «Día a día» no va.
-    await expect(barra.getByTestId('grupo-nav-dia')).toHaveCount(0)
-    await expect(barra.getByTestId('grupo-nav-plata')).toHaveText('Plata y facturas')
-    await expect(barra.getByTestId('grupo-nav-dueno')).toHaveText('Dueño')
-    // Las doce pantallas y los dos rótulos entran sin desplazamiento a 1366 × 768 (propuesta 0055).
-    expect(await barra.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
-    await expect(barra.getByRole('link')).toHaveText(['Ir a la caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
+    await expect(barra.getByRole('link')).toHaveText(['Caja', ...PANTALLAS_GESTION.map((p) => p.texto)].map((t) => new RegExp(`^${t}`)))
     await expect(barra).toContainText(TEXTO_SESION_GESTION)
     await expect(page.getByTestId('nav-gestion-productos')).toHaveAttribute('aria-current', 'page')
-    const caja = await barra.boundingBox()
-    expect(Math.round(caja!.width)).toBe(256)
-    const volver = await page.getByTestId('volver-a-la-caja').boundingBox()
-    expect(Math.round(volver!.height)).toBe(48)
-    const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    // RNF-10 (T-DIS-15): ítems de 44 px o más (antes 40) y todo entra sin desplazar la lista a 1366 × 768.
-    expect(item!.height).toBeGreaterThanOrEqual(44)
-    const desborda = await page.getByTestId('lista-gestion').evaluate((el) => el.scrollHeight > el.clientHeight)
-    expect(desborda).toBe(false)
+    // 148 px de lámina; a 1366 × 768 entra entero sin desplazar la lista.
+    expect(Math.round((await barra.boundingBox())!.width)).toBe(148)
+    expect(await page.getByTestId('lista-gestion').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(false)
 
     for (const p of PANTALLAS_GESTION) {
       await irAPantallaGestion(page, p.id)
@@ -116,29 +103,12 @@ test.describe('gestión: marco y navegación', () => {
     await expect(tituloCaja(page)).toBeVisible()
   })
 
-  test('«Achicar menú»: menú corto de 76 px solo con íconos, la inicial de la sesión y la elección queda guardada (lienzo 00f4)', async ({ page }) => {
-    await abrirEmparejada(page)
-    await page.goto(`/${RUTA_GESTION.clientes}`)
-    const barra = barraGestion(page)
-    await page.getByTestId('achicar-menu').click()
-    await expect(page.getByTestId('achicar-menu')).toHaveAttribute('aria-label', 'Agrandar menú')
-    expect(Math.round((await barra.boundingBox())!.width)).toBe(76)
-    await expect(page.getByTestId('sesion-corta')).toHaveText('D')
-    await expect(barra.getByRole('link', { name: 'Productos' })).toBeVisible()
-    await page.reload()
-    expect(Math.round((await barraGestion(page).boundingBox())!.width)).toBe(76)
-    await page.getByTestId('achicar-menu').click()
-    expect(Math.round((await barraGestion(page).boundingBox())!.width)).toBe(256)
-  })
-
-  test('a 1920 × 1080 Gestión no se agranda: entra más (barra de 256 px, ítems de 44)', async ({ page }) => {
+  test('el menú es fijo (sin «Achicar menú») y a 1920 × 1080 escala ×1,25 (185 px)', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await abrirEmparejada(page)
     await page.goto(`/${RUTA_GESTION.clientes}`)
-    const barra = await barraGestion(page).boundingBox()
-    expect(Math.round(barra!.width)).toBe(256)
-    const item = await page.getByTestId('nav-gestion-clientes').boundingBox()
-    expect(Math.round(item!.height)).toBe(44)
+    await expect(page.getByTestId('achicar-menu')).toHaveCount(0)
+    expect(Math.round((await barraGestion(page).boundingBox())!.width)).toBe(185)
   })
 })
 
@@ -176,7 +146,7 @@ test.describe('gestión: Configuración por secciones', () => {
 })
 
 test.describe('gestión: PIN del Dueño con la ventanita de la caja (RN-21)', () => {
-  test('PIN incorrecto no guarda y sigue abierta; ✕ y Esc cancelan; el teclado en pantalla anda', async ({ page }) => {
+  test('PIN incorrecto no guarda y sigue abierta; ✕ y Esc cancelan; «Aceptar» con el mouse anda', async ({ page }) => {
     await abrirEmparejada(page)
     await irAConfiguracion(page, 'comercio')
     const antes = await comercio(page)
@@ -189,7 +159,7 @@ test.describe('gestión: PIN del Dueño con la ventanita de la caja (RN-21)', ()
     const v = ventanaPin(page)
     await expect(v).toBeVisible()
     await expect(v.getByTestId('ventana-pin-que')).toHaveText('los cambios')
-    await expect(v.getByTestId('ventana-pin-teclado')).toBeVisible()
+    await expect(v.getByLabel('PIN del Dueño')).toBeVisible()
     await expect(v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true })).toBeVisible()
 
     await confirmarPinGestion(page, PIN_MALO, 'pantalla')

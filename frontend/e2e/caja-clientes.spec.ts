@@ -397,7 +397,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' })).toHaveCount(0)
 
   // Volver a caja (#/).
-  await page.getByRole('link', { name: 'Ir a la caja' }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
 })
 

@@ -14,6 +14,7 @@
   import FilaCobroRecibido from '../components/cobros/FilaCobroRecibido.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import PestanasCobros from '../components/marco/PestanasCobros.svelte'
   import Chips from '../components/gestion/Chips.svelte'
   import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
   import TablaGestion from '../components/gestion/TablaGestion.svelte'
@@ -305,6 +306,7 @@
       </button>
     {/if}
   {/snippet}
+  {#snippet centro()}<PestanasCobros elegida="cobros-recibidos" />{/snippet}
 </CabeceraGestion>
 
 {#if sinConexion}

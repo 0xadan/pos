@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  // VIEJO: se borra en T-CERO-10 (el lienzo «desde cero» no dibuja teclado en pantalla; lo sacan las zonas).
   // Teclado numérico en pantalla (T-DIS-04 tanda 0, decisión 2): grilla 3×4 de 264 px con filas iguales que llenan
   // el alto. Una sola copia para el cobro en efectivo, el cobro de cuenta, los modales de la caja y el PIN. Qué hace
   // cada tecla lo decide el que lo usa (lib/tecladoNumerico.ts, lib/ventanaPin.ts). No toma el foco (tabindex -1 y

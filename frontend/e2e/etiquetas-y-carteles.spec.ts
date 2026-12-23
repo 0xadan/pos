@@ -4,7 +4,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
-  NOMBRE_VOLVER_A_LA_CAJA,
   ORIGEN,
   PIN_E2E,
   abrirEmparejada,
@@ -62,7 +61,7 @@ test('Alt+E abre la pantalla, «Volver a la caja» y Esc devuelven a la caja', a
   await altE(page)
   await expect(pestana(page, 'etiquetas')).toHaveAttribute('aria-selected', 'true')
   await expect(pestana(page, 'modelos')).toBeVisible()
-  await page.getByRole('link', { name: NOMBRE_VOLVER_A_LA_CAJA }).click()
+  await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
   await altE(page)
   // Con el foco en el buscador, el primer Esc solo lo suelta (marco de Gestión); el segundo vuelve a la caja.
