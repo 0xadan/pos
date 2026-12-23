@@ -1,6 +1,6 @@
 # Propuesta 0074 — Permisos del cajero, copias desde la pantalla y primer PIN
 
-- Estado: propuesta (2026-12-23). El backend está hecho (ADR 0087); falta aprobar el texto y aplicarlo al documento maestro.
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Secciones: RF-25, RF-26, RF-71, RF-74, RN-21, 7.2 y RNF-04
 
 Las rutas nuevas están en el ADR 0087 y en `docs/tareas/BACKEND-PENDIENTE.md`; el maestro no lista rutas y no hace falta que las liste.

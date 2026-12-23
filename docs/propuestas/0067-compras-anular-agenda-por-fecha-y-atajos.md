@@ -1,6 +1,6 @@
 # Propuesta 0067 — Anular o corregir una compra, agenda por fecha y pasos que se conectan en Compras
 
-- Estado: propuesta (pedido del Dueño, 2026-12-22; ya programada, falta aplicar el texto al documento maestro)
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: revisión de Compras y sus pestañas (2026-12-22)
 - Sección del documento maestro: RF-43, RF-65, RF-66, RF-17, RN-21 y 7.2 (`COMPRA_ANULACION`)
 

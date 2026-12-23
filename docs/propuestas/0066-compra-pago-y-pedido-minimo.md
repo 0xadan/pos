@@ -1,6 +1,6 @@
 # Propuesta 0066 — La compra dice cómo se paga, pedido mínimo del proveedor y «Aplicar precios»
 
-- Estado: propuesta (pedido del Dueño, 2026-12-20; ya programada, falta aplicar el texto al documento maestro)
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: revisión de la sección Compras (2026-12-20)
 - Sección del documento maestro: RF-65, RF-43, RF-66, RF-72 y 7.2 (`COMPRA`, `PAGO_PENDIENTE_PROVEEDOR`, `PROVEEDOR`)
 

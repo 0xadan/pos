@@ -1,6 +1,6 @@
 # Propuesta 0076 — Difundir ofertas, motivo de la venta cruzada y «Armar oferta con estos»
 
-- Estado: propuesta (2026-12-23; el backend ya está programado en `backend/pend-ofertas`; el Dueño delegó la decisión)
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: `docs/tareas/BACKEND-PENDIENTE.md` (lienzo 00f4 y 64be)
 - Secciones del documento maestro: RF-57, RF-83, RF-84, RN-24 y 7.2
 - Decisiones técnicas: ADR 0089

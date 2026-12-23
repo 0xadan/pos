@@ -1,6 +1,6 @@
 # Propuesta 0075 — Probar los equipos desde la pantalla, subir una lista y datos nuevos de Informes
 
-- Estado: propuesta (2026-12-23; el backend ya está programado, falta aplicar al maestro)
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: `docs/tareas/BACKEND-PENDIENTE.md` (rediseño)
 - Sección del documento maestro: RF-39, RF-49, RF-64, RF-22, RN-21 y 10.4
 

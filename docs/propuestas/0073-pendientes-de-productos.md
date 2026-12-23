@@ -1,6 +1,6 @@
 # Propuesta 0073 — Pendientes del rediseño de Productos
 
-- Estado: decidida (2026-12-23, el Dueño delegó la decisión); ya programada, falta aplicar al maestro
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: `docs/tareas/BACKEND-PENDIENTE.md` (lienzos 00f4 y 64be)
 - Sección del documento maestro: RF-18, RF-19, RF-30, RF-36, RF-54, RF-93, RN-21, 7.2
 - Detalle técnico: ADR 0086

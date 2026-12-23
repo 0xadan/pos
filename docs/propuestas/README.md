@@ -74,14 +74,14 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0061 | Pantalla «Etiquetas y carteles» y ayudas detrás del «?» (sección 11) | aprobada y aplicada (2026-12-18, v3.17) | pedido del Dueño |
 | 0062 | Más fuentes de códigos de barras y foto sugerida (RF-12) | aprobada y aplicada (2026-12-18, v3.17) | pedido del Dueño |
 | 0063 | Grupos de precio (RF-93 nuevo, RF-13, 7.2) y ficha de producto más simple | aprobada y aplicada (2026-12-19, v3.18) | pedido del Dueño |
-| 0066 | La compra dice cómo se paga, pedido mínimo del proveedor y «Aplicar precios» (RF-65, RF-43, RF-66, RF-72, 7.2) | propuesta (2026-12-20; ya programada, falta aplicar al maestro) | pedido del Dueño |
-| 0067 | Anular o corregir una compra, agenda por fecha y pasos conectados en Compras (RF-65, RF-43, RF-66, RF-17, RN-21, 7.2) | propuesta (2026-12-22; ya programada, falta aplicar al maestro) | pedido del Dueño |
-| 0068 | Etiquetas, Carteles y Modelos: los modelos del sistema se eliminan y se vuelven a poner (RF-15, RF-16, 7.2, sección 11) | propuesta (2026-12-22; ya programada, falta aplicar al maestro) | pedido del Dueño |
+| 0066 | La compra dice cómo se paga, pedido mínimo del proveedor y «Aplicar precios» (RF-65, RF-43, RF-66, RF-72, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
+| 0067 | Anular o corregir una compra, agenda por fecha y pasos conectados en Compras (RF-65, RF-43, RF-66, RF-17, RN-21, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
+| 0068 | Etiquetas, Carteles y Modelos: los modelos del sistema se eliminan y se vuelven a poner (RF-15, RF-16, 7.2, sección 11) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
 | 0069 | «Cobros recibidos» y «Facturas pendientes» en una sola pantalla (sección 11, RF-80, RF-81) | propuesta (2026-12-22; falta aprobar texto y dibujo) | pedido del Dueño |
 | 0070 | Clave por envío en las devoluciones (7.2, Unicidad) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M3) |
 | 0071 | Transferencias iguales: elegir antes de facturar (RN-23.3, 7.2) | aprobada y aplicada (2026-12-23, v3.20) | auditoría del backend (M18) |
-| 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada, opción 1 (2026-12-23, decisión delegada); falta programar y aplicar | auditoría del backend |
-| 0075 | Probar impresora, cajón y balanza desde la pantalla, subir una lista CSV, hora pico, cobros por medio y margen sobre el costo (RF-39, RF-49, RF-64, RF-22, RN-21, 10.4) | propuesta (2026-12-23; backend ya programado, falta aplicar al maestro) | pedido del Dueño |
-| 0073 | Pendientes del rediseño de Productos (RF-18, RF-19, RF-30, RF-36, RF-54, RF-93, RN-21, 7.2) | decidida (2026-12-23, delegada); ya programada, falta aplicar al maestro | backend pendiente |
-| 0076 | Difundir ofertas, motivo de la venta cruzada y «Armar oferta con estos» (RF-57, RF-83, RF-84, RN-24, 7.2) | propuesta (2026-12-23; ya programada, falta aplicar al maestro) | backend pendiente |
-| 0074 | Permisos del cajero, copias desde la pantalla, límite de fiado por defecto y primer PIN (RF-25, RF-26, RF-71, RF-74, RN-21, RNF-04, 7.2) | propuesta (2026-12-23); backend hecho, falta aprobar el texto | BACKEND-PENDIENTE |
+| 0072 | Transferencia hecha bastante antes de cobrar (RN-03, RN-23.3) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | auditoría del backend |
+| 0073 | Pendientes del rediseño de Productos (RF-18, RF-19, RF-30, RF-36, RF-54, RF-93, RN-21, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | backend pendiente |
+| 0074 | Permisos del cajero, copias desde la pantalla, límite de fiado por defecto y primer PIN (RF-25, RF-26, RF-71, RF-74, RN-21, RNF-04, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | BACKEND-PENDIENTE |
+| 0075 | Probar impresora, cajón y balanza desde la pantalla, subir una lista CSV, hora pico, cobros por medio y margen sobre el costo (RF-39, RF-49, RF-64, RF-22, RN-21, 10.4) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | pedido del Dueño |
+| 0076 | Difundir ofertas, motivo de la venta cruzada y «Armar oferta con estos» (RF-57, RF-83, RF-84, RN-24, 7.2) | aprobada y aplicada (2026-12-23, decisión delegada, v3.21) | backend pendiente |

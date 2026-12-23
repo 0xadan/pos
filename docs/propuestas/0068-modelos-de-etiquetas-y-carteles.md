@@ -1,6 +1,6 @@
 # Propuesta 0068 — Etiquetas, Carteles y Modelos: los modelos del sistema se pueden eliminar y las tres pestañas trabajan igual
 
-- Estado: propuesta (pedido del Dueño, 2026-12-22; ya programada, falta aplicar el texto al documento maestro)
+- Estado: aprobada y aplicada (2026-12-23, el Dueño delegó la decisión; maestro v3.21)
 - Detectada en: revisión de «Etiquetas» y sus pestañas (2026-12-22)
 - Sección del documento maestro: RF-15, RF-16, 7.2 (`MODELO_CARTEL_FIJO`, `MODELO_CARTEL_PREDETERMINADO`) y 11 (pantallas)
 
