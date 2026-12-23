@@ -346,6 +346,7 @@
       {#if !unida}
         <h3 class={ROTULO}>Productos</h3>
         <Tabla
+          altoFila={40}
           class="shrink-0 [&_table]:min-w-130"
           columnas={COLUMNAS_ITEMS}
           filas={c.items}

@@ -20,10 +20,12 @@
     aviso?: string | null
     /** Lo que se iba a facturar (cobro digital); null si no se sabe. */
     facturableCentavos?: number | null
+    /** Pidió la factura de un efectivo que no tiene nada para facturar (p. ej. un saldo inicial). */
+    sinNadaParaFacturar?: boolean
     /** Se pidió imprimir el comprobante. */
     imprimio?: boolean
   }
-  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null, facturableCentavos = null, imprimio = false }: Props = $props()
+  const { estado, nombre, montoCentavos, nombreMedio, resultado = null, aviso = null, facturableCentavos = null, imprimio = false, sinNadaParaFacturar = false }: Props = $props()
 
   const VISUAL: Record<EstadoPanelCC, { icono: NombreIcono; color: string; tono: string; titulo: string; detalle: string | null; rol: 'status' | 'alert' }> = {
     revisando: { icono: 'reloj', color: 'text-azul', tono: 'info', titulo: 'Revisando el cobro anterior', detalle: null, rol: 'status' },
@@ -75,7 +77,7 @@
     {:else if factura?.estado === 'rechazada'}
       <Aviso tipo="atencion" titulo="ARCA rechazó la factura." texto="Miralo en Facturas." testid="cobro-cc-panel-factura" />
     {:else if hecho.pago.medio === 'EFECTIVO'}
-      <Aviso tipo="info" titulo="Sin factura." texto="El efectivo no se factura." testid="cobro-cc-panel-factura" />
+      <Aviso tipo="info" titulo="Sin factura." texto={sinNadaParaFacturar ? 'Ese pago no tiene nada para facturar.' : 'El efectivo no se factura.'} testid="cobro-cc-panel-factura" />
     {:else if facturableCentavos === 0 || hecho.factura === null}
       <Aviso tipo="info" titulo="Sin factura." texto="Lo que pagó ya estaba facturado." testid="cobro-cc-panel-factura" />
     {:else}

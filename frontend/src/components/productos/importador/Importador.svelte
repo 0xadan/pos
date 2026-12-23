@@ -68,6 +68,29 @@
   let marcadas = $state<Record<number, boolean>>({})
   let aplicados = $state<string | null>(null)
   let unaPorUna = $state(false)
+  let indice = $state(0)
+  const actual = $derived(sugeridos[Math.min(indice, sugeridos.length - 1)])
+
+  /** «Revisar una por una»: aceptar guarda esa sugerencia; saltear la deja sin cambios. */
+  async function aceptarUna(): Promise<void> {
+    if (!actual) return
+    const s = actual
+    await con(async () => {
+      const r = await cliente.aplicar([s])
+      if (r.aplicados.includes(s.producto_id)) {
+        sugeridos = sugeridos.filter((x) => x.producto_id !== s.producto_id)
+        aplicados = `Listo: se guardó «${s.nombre}».`
+      } else {
+        aplicados = null
+        error = r.rechazados[0]?.mensaje ?? 'No se pudo guardar. Salteala y revisalo en Productos.'
+      }
+    })
+  }
+
+  function saltearUna(): void {
+    error = null
+    indice += 1
+  }
 
   const completa = $derived(paso === 1 || paso === 2 || paso === 4)
   const faltan = $derived([mapeo.nombre ? null : 'Nombre', mapeo.precio ? null : 'Precio de venta'].filter((x) => x !== null))
@@ -181,6 +204,7 @@
       paso = 4
       sugeridos = []
       aplicados = null
+      unaPorUna = false
       if (conIA) void pedirProductos(0)
     })
   }
@@ -466,7 +490,19 @@
       <Panel titulo="Rubro, categoría y marca sugeridos" class="min-w-0 flex-1" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
         {#if errorIA}<Aviso tipo="atencion" texto={errorIA} rol="alert" />{/if}
         {#if aplicados}<Aviso tipo="listo" texto={aplicados} />{/if}
-        {#if sugeridos.length > 0}
+        {#if unaPorUna && actual && indice < sugeridos.length}
+          <dl class="m-0 shrink-0 overflow-hidden rounded-control border border-linea text-control" data-testid="importar-una">
+            <div class="flex min-h-7.5 items-center justify-between gap-2 border-b border-linea-renglon bg-fondo px-3"><dt class="min-w-0 truncate font-bold">{actual.nombre}</dt><dd class="m-0 shrink-0 text-detalle text-tinta-suave">{num(indice + 1)} de {num(sugeridos.length)}</dd></div>
+            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Rubro</dt><dd class="m-0 font-bold">{actual.sugerencia.rubro}</dd></div>
+            <div class="flex h-7.5 items-center justify-between border-b border-linea-renglon px-3"><dt>Categoría</dt><dd class="m-0 font-bold">{actual.sugerencia.categoria}</dd></div>
+            <div class="flex h-7.5 items-center justify-between px-3"><dt>Marca</dt><dd class="m-0 font-bold">{actual.sugerencia.marca || '—'}</dd></div>
+          </dl>
+          <div class="flex flex-wrap gap-2">
+            <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado} onclick={() => void aceptarUna()}>Aceptar</Boton>
+            <Boton tamano="codigo" disabled={ocupado} onclick={saltearUna}>Saltear</Boton>
+            <Boton tamano="codigo" disabled={ocupado} onclick={() => (unaPorUna = false)}>Volver a la lista</Boton>
+          </div>
+        {:else if sugeridos.length > 0}
           <div class="shrink-0 overflow-hidden rounded-control border border-linea">
             <table class="w-full table-fixed border-collapse text-control" aria-label="Sugerencias" data-testid="importar-sugerencias">
               <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
@@ -492,14 +528,15 @@
             </table>
           </div>
         {/if}
+        {#if !unaPorUna || indice >= sugeridos.length}
         <div class="flex flex-wrap gap-2">
           {#if sugeridos.length > 0}
             <Boton variante="principal" tamano="codigo" icono="listo" disabled={ocupado || !sugeridos.some((s) => marcadas[s.producto_id])} onclick={() => void aceptar()}>Aceptar las marcadas</Boton>
           {/if}
-          {#if sugeridos.length > 0}<Boton tamano="codigo" onclick={() => (unaPorUna = true)}>Revisar una por una</Boton>{/if}
+          {#if sugeridos.length > 0}<Boton tamano="codigo" onclick={() => { indice = 0; unaPorUna = true }}>Revisar una por una</Boton>{/if}
           {#if siguiente !== null}<Boton tamano="codigo" disabled={ocupado} onclick={() => void pedirProductos(siguiente!)}>Pedir las siguientes</Boton>{/if}
         </div>
-        {#if unaPorUna}<Aviso tipo="info" texto="Todavía no está disponible." />{/if}
+        {/if}
         <p class="m-0 text-detalle text-tinta-suave">{sinSugerencia > 0 ? `${num(sinSugerencia)} ${sinSugerencia === 1 ? 'quedó' : 'quedaron'} sin sugerencia. ` : ''}No se guarda nada sin que lo aceptes.</p>
       </Panel>
     {/if}

@@ -300,7 +300,7 @@
       {#if sinSubir}
         <Aviso tipo="atencion" titulo="La copia del {fechaHoraFila(sinSubir.creadoEn).split(' ')[0]} no se subió." texto="Quedó guardada en la PC. Se puede reintentar ahora." />
       {/if}
-      <Tabla columnas={COLUMNAS} filas={lista} clave={(b) => b.id} {celda} etiqueta="Últimas copias" testid="backup-lista" testidFila={(b) => `backup-fila-${b.turnoId ?? `m${b.id}`}`} {vacio} class="shrink-0" />
+      <Tabla altoFila={38} columnas={COLUMNAS} filas={lista} clave={(b) => b.id} {celda} etiqueta="Últimas copias" testid="backup-lista" testidFila={(b) => `backup-fila-${b.turnoId ?? `m${b.id}`}`} {vacio} class="shrink-0" />
       <p class="m-0 text-detalle text-tinta-suave">
         Se hace una copia sola en cada cierre de turno; «Hacer una copia ahora» pide el PIN del Dueño. Se muestran las últimas 10. Las fotos de productos y de boletas no entran en la copia.
       </p>

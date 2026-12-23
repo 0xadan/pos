@@ -7,7 +7,7 @@
 //   - «Cambiar» abre «Asignar cliente» (el modal de W, sin backend nuevo); al elegir otro cliente o al salir con
 //     Esc vuelve al cobro con Fiado elegido y las cifras del cliente que quedó asignado.
 //   - Tres cifras de 26 px y banda verde de 15 px «✓ Dentro del límite. Le quedan $X.».
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { EAN_COCA, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, escanearConLector, limpiarTicketSiExiste } from './ayudas'
 import { abrirCobroFiado, crearClienteFiado, dialogoCliente, dialogoCobro, elegirEnAsignar } from './ayudas-fiado'
 

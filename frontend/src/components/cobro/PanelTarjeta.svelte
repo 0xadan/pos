@@ -21,6 +21,8 @@
     totalTexto: string
     /** La terminal elegida puede cobrar con Point: se elige «Con el Point» o «A mano». */
     hayPoint: boolean
+    /** La cuenta elegida también cobra cargando el cupón a mano. */
+    admiteAMano?: boolean
     onModo: (aMano: boolean) => void
     onCampo: (campo: CampoTramo, ev: Event) => void
     /** Mensaje del backend si el lote y cupón ya se usaron (va en el campo). */
@@ -34,7 +36,7 @@
     /** Hay una sola terminal o cuenta. */
     unaSola?: boolean
   }
-  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, onModo, onCampo, errorCupon = null, cuenta, monto, recargos = [], enPartes = false, unaSola = false }: Props = $props()
+  const { tramoId, integrada, enviando, manual, valores, recargoTexto, totalTexto, hayPoint, admiteAMano = true, onModo, onCampo, errorCupon = null, cuenta, monto, recargos = [], enPartes = false, unaSola = false }: Props = $props()
 
   const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const CUOTAS = [{ id: '1', nombre: '1' }, { id: '3', nombre: '3' }, { id: '6', nombre: '6' }]
@@ -77,7 +79,7 @@
   {#if hayPoint}
     <FilaBotones
       etiqueta="Cómo se cobra la tarjeta"
-      opciones={[{ id: 'point', nombre: 'Con el Point' }, { id: 'mano', nombre: 'A mano' }]}
+      opciones={[{ id: 'point', nombre: 'Con el Point' }, { id: 'mano', nombre: 'A mano', deshabilitado: !admiteAMano }]}
       elegido={integrada ? 'point' : 'mano'}
       onElegir={(id) => onModo(id === 'mano')}
       deshabilitado={enviando}

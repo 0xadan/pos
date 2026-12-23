@@ -161,7 +161,7 @@
   {:else if (lista?.sugerencias.length ?? 0) === 0}
     <EstadoVacio titulo="Todavía no hay ventas suficientes para sugerir ideas." texto="Volvé en unos días." testid="combos-vacio" />
   {:else if lista}
-    <Tabla columnas={COLUMNAS} filas={lista.sugerencias} clave={claveSugerencia} etiqueta="Ideas: se llevan juntos" testid="tabla-combos" testidFila={() => 'combo-fila'} class="shrink-0">
+    <Tabla altoFila={50} columnas={COLUMNAS} filas={lista.sugerencias} clave={claveSugerencia} etiqueta="Ideas: se llevan juntos" testid="tabla-combos" testidFila={() => 'combo-fila'} class="shrink-0">
       {#snippet celda(s, col)}
         {#if col.id === 'juntos'}
           {@const chapas = insignias(s, mapaCreadas)}

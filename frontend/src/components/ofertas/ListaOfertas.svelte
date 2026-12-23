@@ -204,7 +204,7 @@
         />
       </div>
       <div class="flex min-h-0 flex-1 flex-col" onkeydowncapture={alTeclear}>
-        <Tabla columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
+        <Tabla altoFila={42} columnas={COLUMNAS} filas={visibles} clave={(o) => o.id} etiqueta="Ofertas" elegida={actual} onElegir={elegir} testid="tabla-ofertas" testidFila={() => 'oferta-fila'}>
           {#snippet celda(o, col)}
             {@const m = marca(o, ids)}
             {#if col.id === 'oferta'}

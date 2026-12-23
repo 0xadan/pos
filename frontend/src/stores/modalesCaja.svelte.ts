@@ -43,6 +43,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let cobrosRecibidosAbierto = $state(false)
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
+  let devolucionesPartesAbierto = $state(false)
   let avisosSaludAbierto = $state(false)
   let notaTicketAbierta = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
@@ -77,6 +78,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cobrosRecibidos: cobrosRecibidosAbierto,
     operador: operadorAbierto,
     notas: notasAbierto,
+    devolucionesPartes: devolucionesPartesAbierto,
     avisosSalud: avisosSaludAbierto,
     notaTicket: notaTicketAbierta,
   })
@@ -191,6 +193,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // Devoluciones sin resolver de un cobro mixto (ADR 0094). Abre solo sin otro modal.
+  function abrirDevolucionesPartes(): void {
+    if (abierto) return
+    avisoCaja = null
+    devolucionesPartesAbierto = true
+  }
+
+  function cerrarDevolucionesPartes(): void {
+    devolucionesPartesAbierto = false
+    deps.enfocarCampo()
+  }
+
   // T-PC4-04: lista de avisos de salud («Ver los N» de la banda). Abre solo sin otro modal.
   function abrirAvisosSalud(): void {
     if (abierto) return
@@ -241,6 +255,9 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
+    get devolucionesPartesAbierto() { return devolucionesPartesAbierto },
+    abrirDevolucionesPartes,
+    cerrarDevolucionesPartes,
     get avisosSaludAbierto() { return avisosSaludAbierto },
     get notaTicketAbierta() { return notaTicketAbierta },
     abrirNotaTicket,

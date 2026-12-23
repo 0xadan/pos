@@ -153,8 +153,14 @@ export function cuentasParaMedio(cuentas: readonly CuentaCobro[], medio: MedioPa
     if (!c.activo || !cobraAMano(c)) return false
     if (medio === 'TRANSFERENCIA') return c.admiteTransferencia
     if (medio === 'QR') return c.admiteQr
-    return c.admiteTarjeta
+    // Sin ninguno de los dos modos (a mano o con el Point) no sirve para tarjeta (T-NUE-73).
+    return c.admiteTarjeta && (c.admiteTarjetaManual !== false || c.admitePoint !== false)
   })
+}
+
+/** Cuentas que cobran tarjeta cargada a mano (RF-77): el backend rechaza las demás. */
+export function cuentasTarjetaAMano(cuentas: readonly CuentaCobro[]): CuentaCobro[] {
+  return cuentasParaMedio(cuentas, 'TARJETA').filter((c) => c.admiteTarjetaManual !== false)
 }
 
 function esMedioValido(medio: string): medio is MedioPago {
@@ -199,6 +205,7 @@ function validarCuentaManual(
   if (!cobraAMano(c)) return 'Esa cuenta no sirve para cobrar a mano.'
   const admite = medio === 'TRANSFERENCIA' ? c.admiteTransferencia : medio === 'QR' ? c.admiteQr : c.admiteTarjeta
   if (!admite) return 'Esa cuenta de cobro no admite ese medio de pago.'
+  if (medio === 'TARJETA' && c.admiteTarjetaManual === false) return 'Esa cuenta no cobra tarjeta a mano.'
   return null
 }
 

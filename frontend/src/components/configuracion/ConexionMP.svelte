@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Conectar una cuenta con Mercado Pago y elegir la caja del QR (RF-07, RN-21; lámina H-Conectar-Mercado-Pago).
   // Dos pasos: la clave (con el PIN en la misma ventana) y la caja (radios; el PIN lo pide al guardar). El campo de la
   // clave no se enlaza al estado: se lee al enviar y se vacía al conectar bien o al cerrar (RNF-04); el PIN tampoco queda.
@@ -15,7 +16,6 @@
   import Circulos from '../base/Circulos.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe, type PedirPin } from './comun'
-  import PinEnLinea from './PinEnLinea.svelte'
 
   let {
     mp,
@@ -151,7 +151,7 @@
         {/snippet}
       </Campo>
       {#if error || aviso}<Aviso tipo="error" titulo={error || aviso} texto={otroCuit ? `Esta cuenta factura con ${cuitConGuiones(cuenta.cuit)}. Usá la clave de esa cuenta de Mercado Pago.` : ''} rol="alert" />{/if}
-      <PinEnLinea bind:value={pin} bind:elemento={campoPin} deshabilitado={ocupado} />
+      <PinEnVentana bind:value={pin} bind:elemento={campoPin} disabled={ocupado} />
     </form>
     {#snippet pie()}
       <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>

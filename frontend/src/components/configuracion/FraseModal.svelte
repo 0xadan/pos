@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Cargar o cambiar la contraseña de las copias (T-PC6-14; RNF-04, RN-21, RN-15; lámina H-Conectar-Drive): dos campos y
   // el PIN del Dueño en la misma ventana (el backend lo exige siempre). La contraseña y el PIN viajan solo en el pedido:
   // no se guardan, no se registran y se vacían al cerrar.
@@ -10,7 +11,6 @@
   import Campo from '../base/Campo.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe } from './comun'
-  import PinEnLinea from './PinEnLinea.svelte'
 
   let {
     backups,
@@ -79,8 +79,9 @@
     <p class="m-0 text-detalle text-tinta-suave" data-testid="frase-nota">
       Anotala en papel y guardala fuera de esta PC: no se puede recuperar.
     </p>
+    {#if cambiar}<p class="m-0 text-minimo text-tinta-suave" data-testid="frase-nota-anterior">Las copias de antes se abren con la contraseña anterior.</p>{/if}
     {#if errorGeneral || aviso}<Aviso tipo="error" titulo={errorGeneral || aviso} rol="alert" />{/if}
-    <PinEnLinea bind:value={pin} bind:elemento={campoPin} deshabilitado={ocupado} />
+    <PinEnVentana bind:value={pin} bind:elemento={campoPin} disabled={ocupado} />
   </form>
   {#snippet pie()}
     <Boton disabled={ocupado} onclick={onCerrar}>Volver</Boton>

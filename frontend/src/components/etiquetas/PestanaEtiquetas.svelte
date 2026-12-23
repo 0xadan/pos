@@ -567,7 +567,7 @@
       {:else if etiquetas.length === 0}
         <EstadoVacio titulo="No hay etiquetas para imprimir." texto="Entran solas cuando cambia un precio o se crea un producto. También podés buscar o escanear uno." testid="etiquetas-vacio" />
       {:else}
-        <Tabla {columnas} filas={etiquetas} clave={(e) => e.id} {celda} etiqueta="Cola de etiquetas" elegida={elegida?.id ?? null} onElegir={(e) => (elegidaId = e.id)} {seleccion} onSeleccionar={marcar} nombreFila={(e) => e.nombre} testid="etiquetas-lista" testidFila={() => 'etiqueta-pendiente'} />
+        <Tabla altoFila={40} {columnas} filas={etiquetas} clave={(e) => e.id} {celda} etiqueta="Cola de etiquetas" elegida={elegida?.id ?? null} onElegir={(e) => (elegidaId = e.id)} {seleccion} onSeleccionar={marcar} nombreFila={(e) => e.nombre} testid="etiquetas-lista" testidFila={() => 'etiqueta-pendiente'} />
       {/if}
     </div>
   </Panel>

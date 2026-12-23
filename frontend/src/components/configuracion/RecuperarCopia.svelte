@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // «Recuperar una copia» (RF-25, ADR 0087; lámina H-Recuperar-copia): paso 1, PIN y contraseña de las copias; paso 2,
   // qué se pierde y escribir VOLVER; después el sistema se reinicia y la ventana espera para contar cómo salió.
   // El PIN y la contraseña viajan solo en el pedido y se vacían al usarlos o al cerrar (RNF-04).
@@ -10,7 +11,6 @@
   import Campo from '../base/Campo.svelte'
   import Ventana from '../base/Ventana.svelte'
   import { mensajeDe } from './comun'
-  import PinEnLinea from './PinEnLinea.svelte'
 
   let {
     backups,
@@ -134,7 +134,7 @@
   <Ventana titulo="Recuperar la copia del {cuando}" tamano="max-w-121.5" cerrarDeshabilitado={ocupado} onCerrar={onCerrar}>
     <form id="form-recuperar" class="flex flex-col gap-2.5" onsubmit={abrir}>
       <p class="m-0">Paso 1 de 2 · Para abrir la copia hacen falta las dos cosas.</p>
-      <PinEnLinea bind:value={pin} bind:elemento={campoPin} texto="PIN del Dueño." deshabilitado={ocupado} />
+      <PinEnVentana bind:value={pin} bind:elemento={campoPin} texto="PIN del Dueño." disabled={ocupado} />
       <Campo rotulo="Contraseña de las copias" type="password" bind:value={frase} />
     </form>
     {#if error}<Aviso tipo="error" titulo={error} rol="alert" />{/if}

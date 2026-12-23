@@ -6,7 +6,7 @@ import { irA } from '../../stores/ruta.svelte'
 
 /**
  * Abre el borrador que ya tenga; si no, lo crea con `cuerpo` (lo marcado en Reposición), con lo sugerido (`grupo`) o
- * con las ventas de 7 días; sin nada que sugerir, va al pedido nuevo vacío. Los borradores se piden siempre frescos, para no crear dos.
+ * con las ventas de 30 días; sin nada que sugerir, va al pedido nuevo vacío. Los borradores se piden siempre frescos, para no crear dos.
  */
 export async function armarPedido(api: Pick<ClienteReposicion, 'pedidos' | 'reposicion' | 'crear'>, proveedorId: number, grupo?: GrupoReposicion, cuerpo?: CuerpoPedido): Promise<void> {
   const existente = borradorPorProveedor(await api.pedidos({ estado: 'BORRADOR', proveedorId, limite: 500 }), proveedorId)
@@ -18,7 +18,7 @@ export async function armarPedido(api: Pick<ClienteReposicion, 'pedidos' | 'repo
     irA(hrefGestion('compras', 'reposicion', 'pedidos', (await api.crear(cuerpo)).id))
     return
   }
-  const g = grupo ?? (await api.reposicion({ dias: 7, proveedorId })).grupos.find((x) => x.proveedorId === proveedorId)
+  const g = grupo ?? (await api.reposicion({ dias: 30, proveedorId })).grupos.find((x) => x.proveedorId === proveedorId)
   if (g !== undefined && g.items.length > 0) irA(hrefGestion('compras', 'reposicion', 'pedidos', (await api.crear(cuerpoDesdeGrupo(g))).id))
   else irA(hrefGestion('compras', 'reposicion', 'pedidos', 'nuevo', proveedorId))
 }

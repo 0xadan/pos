@@ -263,6 +263,7 @@
                     deshabilitado={trabajando}
                     palabras={['Prendido', 'Apagado']}
                     testid="rubro-boton-caja-{r.id}"
+                    tamano="media"
                   />
                 {/if}
               </td>

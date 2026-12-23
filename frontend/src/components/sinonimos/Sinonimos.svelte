@@ -167,6 +167,8 @@
                       deshabilitado={trabajando}
                       palabras={['Prendido', 'Apagado']}
                       testid="sinonimo-alternar-{s.termino}"
+                      tamano="chica"
+                      tono="listo"
                     />
                   </span>
                 </td>

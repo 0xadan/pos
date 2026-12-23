@@ -5,7 +5,7 @@
 import { untrack } from 'svelte'
 import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
 import { cuentasParaMedio, mensajeErrorFiscal, type MedioPago } from '../lib/cobro'
-import { botonesDe, crearClienteCobroQR, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
+import { botonesDe, crearClienteCobroQR, usaPointIntegrado, type BotonQR, type CobroQR, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
 import { accionCobro, crearCandidatasVistas, crearDedupeMarca, montoCobroManual, pedidoConPin } from '../lib/cobroCajaPuro'
 import { esErrorDePin, lineaPinCobroManual, resultadoErrorPin } from '../lib/ventanaPin'
 import { ventanaPin } from './ventanaPin.svelte'
@@ -44,7 +44,9 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
   let cuentasCargadas = false
   const transferenciaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TRANSFERENCIA').length > 0)
   const qrHabilitado = $derived(cuentasParaMedio(cuentasCobro, 'QR').length > 0)
-  const tarjetaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TARJETA').length > 0)
+  const tarjetaHabilitada = $derived(
+    cuentasParaMedio(cuentasCobro, 'TARJETA').some((c) => c.admiteTarjetaManual !== false || usaPointIntegrado(qrIntegrado, pointIntegrado, c)),
+  )
   let cobroAbierto = $state(false)
   let reabriendoCobro = $state(false)
   let cobroPaso = $state<PasoCobro>('selector')

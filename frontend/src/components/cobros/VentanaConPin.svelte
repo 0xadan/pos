@@ -8,14 +8,12 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { arrancarDirectoGestion, ejecutarConPin } from '../../lib/pinGestion'
-  import { crearGuardaRafaga } from '../../lib/rafaga'
-  import { pinDesdeTexto, pinDirecto, pinListo, type ErrorPinInicial } from '../../lib/ventanaPin'
+  import { pinDirecto, pinListo, type ErrorPinInicial } from '../../lib/ventanaPin'
   import { operador } from '../../stores/operador.svelte'
-  import { esDeRafaga } from '../../teclado/lectorDom'
   import Boton from '../base/Boton.svelte'
-  import CampoPin from '../base/CampoPin.svelte'
   import Icono from '../base/Icono.svelte'
   import type { NombreIcono } from '../base/iconos'
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   import Ventana from '../base/Ventana.svelte'
 
   interface Props {
@@ -47,15 +45,6 @@
   let bloqueado = $state(false)
   let enviando = $state(false)
   let terminado = false
-
-  const guarda = crearGuardaRafaga<{ pin: string; error: string | null }>({
-    capturar: () => ({ pin, error }),
-    aplicar: (p) => {
-      pin = p.pin
-      error = p.error
-    },
-    esDeRafaga,
-  })
 
   onMount(() => campo?.focus())
 
@@ -106,16 +95,6 @@
       enviando = false
     }
   }
-
-  function alEditar(ev: Event): void {
-    const caja = ev.currentTarget as HTMLInputElement
-    if (guarda.restaurarSi(ev, (p) => caja.value === p.pin)) return
-    if (!bloqueado) {
-      pin = pinDesdeTexto(caja.value)
-      error = null
-    }
-    if (caja.value !== pin) caja.value = pin
-  }
 </script>
 
 <Ventana {titulo} onCerrar={() => terminar({ hecho: false })} cerrarDeshabilitado={enviando} {tamano} {testid} ariaCerrar="Volver">
@@ -123,27 +102,18 @@
   {@render antes?.()}
 
   {#if conCampo}
-    <div class="flex shrink-0 items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
-      <Icono nombre="candado" tamano={17} class="text-tinta-suave" />
-      <span class="min-w-0 flex-1 text-detalle text-tinta-suave">{motivo}</span>
-      <CampoPin
-        bind:elemento={campo}
-        value={pin}
-        oninput={alEditar}
-        onkeydown={(ev) => {
-          guarda.alTeclear(ev)
-          if (ev.key === 'Enter') {
-            ev.preventDefault()
-            void confirmar()
-          }
-        }}
-        data-testid="ventana-pin-campo"
-        readonly={enviando || bloqueado}
-        aria-describedby={error ? 'cobros-pin-error' : undefined}
-      />
-    </div>
-  {/if}
-  {#if error}
+    <PinEnVentana
+      texto={motivo}
+      bind:elemento={campo}
+      bind:value={() => pin, (v) => { if (v !== pin) error = null; pin = v }}
+      {error}
+      idError="cobros-pin-error"
+      onRestaurar={(e) => (error = e)}
+      onEnter={() => void confirmar()}
+      data-testid="ventana-pin-campo"
+      readonly={enviando || bloqueado}
+    />
+  {:else if error}
     <p id="cobros-pin-error" class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error}</p>
   {/if}
   {@render despues?.()}

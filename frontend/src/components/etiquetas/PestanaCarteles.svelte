@@ -271,7 +271,7 @@
       {:else if cargando}
         <p class="m-0 text-tinta-suave">Cargando…</p>
       {:else}
-        <Tabla class="shrink-0" {columnas} filas={visibles} clave={(o) => o.id} {celda} etiqueta="Carteles" elegida={vistaId} onElegir={(o) => (vistaId = o.id)} {seleccion} onSeleccionar={marcar} nombreFila={(o) => o.titulo} testid="carteles-lista" testidFila={() => 'cartel-oferta'} />
+        <Tabla altoFila={42} class="shrink-0" {columnas} filas={visibles} clave={(o) => o.id} {celda} etiqueta="Carteles" elegida={vistaId} onElegir={(o) => (vistaId = o.id)} {seleccion} onSeleccionar={marcar} nombreFila={(o) => o.titulo} testid="carteles-lista" testidFila={() => 'cartel-oferta'} />
       {/if}
       {#if avisoTope}<Aviso tipo="atencion" titulo={`Hasta ${TOPE_ELEGIDAS} ofertas por vez.`} />{/if}
       {#if pendientes.length > 0}

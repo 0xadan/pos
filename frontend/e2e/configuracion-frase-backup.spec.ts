@@ -110,6 +110,7 @@ test('frase: @PC-6 RNF-04 cambiar la frase pide el PIN y manda la nueva', async 
   await tarjeta(page).getByRole('button', { name: 'Cambiar la contraseña', exact: true }).click()
   const m = modal(page, 'Contraseña de las copias')
   await expect(m.getByTestId('frase-nota')).toBeVisible()
+  await expect(m.getByTestId('frase-nota-anterior')).toBeVisible()
   await expect(m.getByLabel('Contraseña nueva', { exact: true })).toBeVisible()
   await llenar(m, 'otra frase 2027')
   await captura(page, 'FraseCambiar')

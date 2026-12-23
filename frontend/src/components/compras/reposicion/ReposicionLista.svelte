@@ -34,7 +34,7 @@
   type IdDias = '7' | '15' | '30' | 'otro'
   const SIN_PROVEEDOR = 0
 
-  let dias = $state<IdDias>('7')
+  let dias = $state<IdDias>('30')
   let otroTexto = $state('')
   let errorDias = $state<string | null>(null)
   let datos = $state<Reposicion | null>(null)
@@ -188,7 +188,7 @@
   const sinProveedor = $derived(actual?.id === SIN_PROVEEDOR)
   const columnas = $derived<ColumnaTabla[]>([
     { id: 'producto', titulo: 'Producto' },
-    { id: 'vendido', titulo: `Vendido en ${datos?.dias ?? 7} días`, ancho: 130, derecha: true },
+    { id: 'vendido', titulo: `Vendido en ${datos?.dias ?? 30} días`, ancho: 130, derecha: true },
     { id: 'quedan', titulo: 'Quedan', ancho: 75, derecha: true },
     { id: 'minimo', titulo: 'Mínimo', ancho: 70, derecha: true },
     ...(sinProveedor
@@ -299,6 +299,7 @@
             </header>
             <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
               <Tabla
+                altoFila={42}
                 {columnas}
                 filas={items}
                 clave={(i) => i.productoId}

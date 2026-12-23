@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Corregir y reenviar un rechazado (lámina I-Corregir-y-reenviar): receptor precargado y editable, y PIN en la misma
   // ventana. En la nota de crédito el cliente no se edita: es el de la factura (ADR 0044). El lector se ignora (RN-15).
   import { untrack } from 'svelte'
@@ -11,7 +12,6 @@
   import Campo from '../base/Campo.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import FilaPin from './FilaPin.svelte'
   import { crearPinInline } from './pinInline.svelte'
 
   let {
@@ -126,7 +126,7 @@
       oninput={(ev) => (motivo = ev.currentTarget.value)}
     />
     {#if error}<p class="m-0 text-detalle font-semibold text-error" role="alert">{error}</p>{/if}
-    <FilaPin estado={pin} texto={editable ? 'Corregir una factura rechazada pide el PIN del Dueño.' : 'Reenviar pide el PIN del Dueño.'} />
+    {#if !pin.oculto}<PinEnVentana errorChico texto={editable ? 'Corregir una factura rechazada pide el PIN del Dueño.' : 'Reenviar pide el PIN del Dueño.'} bind:value={pin.pin} error={pin.error} disabled={pin.bloqueado || pin.enviando} />{/if}
     {#if pin.enviando}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>
   {#snippet pie()}

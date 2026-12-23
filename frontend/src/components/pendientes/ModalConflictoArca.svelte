@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Conflicto al destrabar (lámina I-Conflicto-de-numero): ARCA tiene otra cosa con ese número. Lo de ARCA y lo propio
   // lado a lado (documentos enmascarados), y destrabar con motivo y PIN (decisión 11, ADR 0045). El foco arranca en el
   // texto: un Enter al abrir no destraba nada.
@@ -13,7 +14,6 @@
   import Circulos from '../base/Circulos.svelte'
   import Icono from '../base/Icono.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import FilaPin from './FilaPin.svelte'
   import { crearPinInline } from './pinInline.svelte'
 
   let {
@@ -159,7 +159,7 @@
       />
     </div>
     {#if errorArca}<Aviso tipo="error" titulo={errorArca} rol="alert" />{/if}
-    <FilaPin estado={pin} texto="Destrabar una serie pide el PIN del Dueño y queda registrado." />
+    {#if !pin.oculto}<PinEnVentana errorChico texto="Destrabar una serie pide el PIN del Dueño y queda registrado." bind:value={pin.pin} error={pin.error} disabled={pin.bloqueado || pin.enviando} />{/if}
     {#if pin.enviando}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>
   {#snippet pie()}

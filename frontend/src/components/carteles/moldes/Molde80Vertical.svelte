@@ -34,7 +34,7 @@
     o.push(...lineas(d, 21, 5.2, 26.5, 3))
     if (d.antesTexto) o.push(...tach(medio, 35, `Antes ${d.antesTexto}`, 3.6, true, 'middle'))
     if (d.precio) {
-      o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2)) }))
+      o.push(T(3, 49, '$', 9), T(9, 84, d.precio.entero, 50, { fit: Math.min(52, anchoDigitos(d.precio.entero, 12.2, 2.2), 58 - W(d.unidad, 3.4)) }))
       o.push(T(69, 49, d.precio.centavos, 7, { a: 'end' }), L(61, 51, 69, 51, 0.6), T(69, 84, d.unidad, 3.4, { a: 'end' }))
     }
     o.push(L(3, 86, 69, 86, 0.6))

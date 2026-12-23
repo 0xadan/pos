@@ -2,6 +2,9 @@
   // Ventana modal (S3): encabezado azul que dice qué pasa, consecuencia en una frase, pie con botones (el principal con
   // el mismo verbo, último). `aria-modal`, foco al primer campo (o a `data-foco-inicial`), Tab no sale y al cerrar el
   // foco vuelve adonde estaba.
+  // En gestión (con el menú lateral) el velo y el centrado son sobre el contenido, a la derecha del menú (láminas F, H, I,
+  // L, P y Q); en la caja (C, K y Z) y sin menú (primer arranque, emparejar), sobre toda la pantalla. La capa igual cubre
+  // toda la pantalla: con la ventana abierta el menú no se puede tocar.
   // Teclado (RN-15): en la caja (`data-zona="caja"`) Esc, Enter y flechas los resuelve teclado/caja.ts, como siempre; la
   // ventana no los toca. Fuera de la caja, Esc llama a `onCerrar` (salvo `escCierra={false}`).
   import { onMount, tick, type Snippet } from 'svelte'
@@ -73,6 +76,8 @@
   }: Props = $props()
 
   const teclas = crearTeclasVisibles()
+  const hayMenu = (): boolean => document.documentElement.dataset.zona === 'gestion' && document.querySelector('nav[data-testid="barra-gestion"]') !== null
+  let sobreContenido = $state(hayMenu())
   const ENFOCABLES = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
   const enCaja = (): boolean => document.documentElement.dataset.zona === 'caja'
   const cuida = (): boolean => cuidaFoco === 'siempre' || document.documentElement.dataset.zona === 'gestion'
@@ -83,6 +88,7 @@
   }
 
   onMount(() => {
+    sobreContenido = hayMenu()
     const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
     void tick().then(() => {
       if (dialogo === undefined) return
@@ -132,7 +138,12 @@
   onblur={() => teclas.alPerderFoco()}
 />
 
-<div class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex items-center justify-center bg-velo p-4" role="presentation">
+<div
+  class="fixed inset-0 {capa === 'encima' ? 'z-30' : 'z-20'} flex items-center justify-center p-4 {sobreContenido
+    ? 'bg-[linear-gradient(to_right,transparent_9.25rem,var(--color-velo)_9.25rem)] pl-[10.25rem] max-[68.75rem]:bg-[linear-gradient(to_right,transparent_7.75rem,var(--color-velo)_7.75rem)] max-[68.75rem]:pl-[8.75rem]'
+    : 'bg-velo'}"
+  role="presentation"
+>
   <div
     bind:this={dialogo}
     data-testid={testid}

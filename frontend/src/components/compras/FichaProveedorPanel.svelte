@@ -254,11 +254,7 @@
           />
           <Campo class="min-w-32 flex-1" rotulo="Pedido mínimo" unidad="$" inputmode="numeric" bind:value={minimo} />
         </div>
-        <!-- «Rubro» no está en la ficha de la lámina, pero es lo que muestra la lista: se carga acá. -->
-        <div class="flex flex-wrap items-end gap-2">
-          <Campo class="min-w-60 flex-[2.4]" rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
-          <Campo class="min-w-32 flex-1" rotulo="Rubro" maxlength={100} value={campos.rubro ?? ''} oninput={(ev) => (campos.rubro = ev.currentTarget.value)} />
-        </div>
+        <Campo rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
       </form>
 
       {#if id !== null}
@@ -268,7 +264,7 @@
         {:else if productos.length === 0}
           <p class="m-0 text-control text-tinta-suave" data-testid="proveedor-productos-vacio">Todavía no le cargaste compras.</p>
         {:else}
-          <Tabla class="shrink-0" columnas={COLUMNAS_PRODUCTOS} filas={productosVisibles} clave={(q) => q.id} etiqueta="Productos" testid="proveedor-productos">
+          <Tabla altoFila={34} class="shrink-0" columnas={COLUMNAS_PRODUCTOS} filas={productosVisibles} clave={(q) => q.id} etiqueta="Productos" testid="proveedor-productos">
             {#snippet celda(q, col)}
               {#if col.id === 'producto'}
                 <span class="block truncate">{q.nombre}</span>
@@ -308,6 +304,7 @@
           <p class="m-0 text-control font-semibold text-error" role="alert">✕ {errorCompras}</p>
         {:else}
           <Tabla
+            altoFila={34}
             class="shrink-0"
             columnas={COLUMNAS_COMPRAS}
             filas={ultimas}

@@ -27,6 +27,8 @@ async function abrirAuditoria(page: Page): Promise<void> {
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
   await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-current', 'page')
+  // Arranca en «Solo con PIN» (lámina I-Auditoria): estas pruebas miran todo.
+  await page.getByTestId('auditoria-pin').selectOption('todos')
 }
 
 test('HU-15: la devolución de Ana autorizada por el Dueño sale en el tablero y su detalle se despliega', async ({ page }) => {

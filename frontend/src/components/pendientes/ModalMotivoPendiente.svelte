@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Descartar y Destrabar (T-CERO-08, lámina I-Conflicto-de-numero; ADR 0045 y 0085): motivo y PIN en la misma
   // ventana. En una factura detenida al restaurar pregunta si ya está en ARCA y, si está, pide el número. Enter en los
   // campos de texto no envía (acciones sin vuelta atrás); en el PIN sí. El lector se ignora (RN-15).
@@ -11,7 +12,6 @@
   import Campo from '../base/Campo.svelte'
   import Circulos from '../base/Circulos.svelte'
   import Ventana from '../base/Ventana.svelte'
-  import FilaPin from './FilaPin.svelte'
   import { crearPinInline } from './pinInline.svelte'
 
   let {
@@ -152,7 +152,7 @@
     </div>
     <p id="aviso-motivo-pendiente" class="m-0 text-detalle text-tinta-suave" data-testid="aviso-motivo">{AVISO_MOTIVO} Queda registrado.</p>
     {#if errorArca}<Aviso tipo="error" titulo={errorArca} rol="alert" testid="error-arca" />{/if}
-    <FilaPin estado={pin} texto={accion === 'descartar' ? 'Descartar una factura pide el PIN del Dueño.' : 'Destrabar una serie pide el PIN del Dueño y queda registrado.'} />
+    {#if !pin.oculto}<PinEnVentana errorChico texto={accion === 'descartar' ? 'Descartar una factura pide el PIN del Dueño.' : 'Destrabar una serie pide el PIN del Dueño y queda registrado.'} bind:value={pin.pin} error={pin.error} disabled={pin.bloqueado || pin.enviando} />{/if}
     {#if pin.enviando && accion === 'destrabar'}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>
   {#snippet pie()}

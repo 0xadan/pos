@@ -7,7 +7,6 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
-  import Aviso from '../components/base/Aviso.svelte'
   import Boton from '../components/base/Boton.svelte'
   import Icono from '../components/base/Icono.svelte'
   import { formatearPantalla } from '../lib/dinero'
@@ -68,6 +67,9 @@
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
+  import { crearClienteDevolucionPartes, sinResolver, type DevolucionParte } from '../lib/devolucionPartes'
+  import Aviso from '../components/base/Aviso.svelte'
+  import ModalDevolucionesPartes from '../components/caja/ModalDevolucionesPartes.svelte'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonAActivar } from '../teclado/botonEnfocado'
   import { botonesDe } from '../lib/cobroQR'
@@ -242,6 +244,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     presentacion({ hayBanda: notasBanda.length > 0, cerradaConX: notasTurno.cerradaConX, conCliente: !!ticket.estado.venta?.cliente }),
   )
   const devolucionesApi = crearClienteDevoluciones(api)
+  // Lo que quedó sin devolver de un cobro mixto (ADR 0094): se vuelve a leer cada vez que el cobro queda cerrado.
+  const clienteDevolucionPartes = crearClienteDevolucionPartes(api)
+  let devolucionesSinResolver = $state<DevolucionParte[]>([])
+  const textoDevoluciones = $derived(
+    `Falta devolver ${formatearPantalla(devolucionesSinResolver.reduce((s, d) => s + d.montoCentavos, 0))} de un cobro.`,
+  )
+  $effect(() => {
+    if (cobro.abierto) return
+    void clienteDevolucionPartes.pendientes().then((l) => (devolucionesSinResolver = sinResolver(l)), () => {})
+  })
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void>; confirmar(): Promise<void> } | undefined = $state()
 
   const audio = crearAudioWeb()
@@ -734,6 +746,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'pin': return ventanaPin.cancelar()
       case 'operador': return modalOperadorRef?.volver() ? undefined : modales.cerrarOperador()
       case 'notas': return modalNotasRef?.volver() ? undefined : modales.cerrarNotas()
+      case 'devolucionesPartes': return modales.cerrarDevolucionesPartes()
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'notaTicket': return modales.cerrarNotaTicket()
       case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
@@ -771,6 +784,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       case 'pin': return await ventanaPinRef?.confirmar()
       case 'operador': return await modalOperadorRef?.confirmar()
       case 'notas': return await modalNotasRef?.confirmar()
+      case 'devolucionesPartes': return
       case 'avisosSalud': return modales.cerrarAvisosSalud()
       case 'notaTicket': return await notaTicketRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
@@ -1047,6 +1061,11 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
       onCerrarAvisoCaja={cerrarAvisoActivo}
     />
+    {#if devolucionesSinResolver.length > 0 && !cobro.abierto}
+      <Aviso tipo="atencion" rol="alert" testid="aviso-devoluciones-pendientes" class="mx-3 mb-2 shrink-0" titulo={textoDevoluciones}>
+        {#snippet acciones()}<Boton tamano="chico" sinFoco onclick={modales.abrirDevolucionesPartes}>Ver</Boton>{/snippet}
+      </Aviso>
+    {/if}
   {/snippet}
 
   {#if turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno'}
@@ -1600,6 +1619,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
 
 {#if modales.notasAbierto}
   <ModalNotas bind:this={modalNotasRef} onCerrar={modales.cerrarNotas} />
+{/if}
+
+{#if modales.devolucionesPartesAbierto}
+  <ModalDevolucionesPartes cliente={clienteDevolucionPartes} lista={devolucionesSinResolver} onCambio={(l) => (devolucionesSinResolver = l)} onCerrar={modales.cerrarDevolucionesPartes} />
 {/if}
 
 {#if modales.avisosSaludAbierto}

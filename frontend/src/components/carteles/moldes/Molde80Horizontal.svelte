@@ -24,7 +24,7 @@
     o.push(T(3, 13.4, d.nombre, 4.4, { maxw: 66 }))
     if (d.antesTexto) o.push(...tach(3, 18.6, `Antes ${d.antesTexto}`, 2.7))
     if (d.precio) {
-      o.push(T(3, 27, '$', 6), T(9, 39, d.precio.entero, 25, { fit: Math.min(51, anchoDigitos(d.precio.entero, 12.2, 2.2)) }))
+      o.push(T(3, 27, '$', 6), T(9, 39, d.precio.entero, 25, { fit: Math.min(51, anchoDigitos(d.precio.entero, 12.2, 2.2), 58 - W(d.unidad, 2.6)) }))
       o.push(T(69, 26, d.precio.centavos, 5, { a: 'end' }), L(63, 27.4, 69, 27.4, 0.5), T(69, 39, d.unidad, 2.6, { a: 'end' }))
     }
     // Franja negra de abajo: el precio por kilo (si hay) y la vigencia, en dos renglones.

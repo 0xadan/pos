@@ -31,6 +31,8 @@
     /** data-testid de la tabla; las filas usan `testidFila`. */
     testid?: string
     testidFila?: (fila: F) => string
+    /** Alto del renglón en px de lámina (36 por defecto; las láminas usan 34, 38, 40, 42, 44 o 50 según la tabla). */
+    altoFila?: number
     class?: string
   }
   let {
@@ -50,6 +52,7 @@
     vacio,
     testid,
     testidFila,
+    altoFila = 36,
     class: clase = '',
   }: Props = $props()
 
@@ -77,9 +80,9 @@
 </script>
 
 <div class="min-h-0 overflow-auto rounded-control border border-linea bg-superficie {clase}">
-  <table class="w-full table-fixed border-collapse text-texto" aria-label={etiqueta} data-testid={testid}>
+  <table class="w-full table-fixed border-collapse text-texto" style:--alto-fila="{altoFila / 16}rem" aria-label={etiqueta} data-testid={testid}>
     <thead class="sobre-azul">
-      <tr class="h-7">
+      <tr class="h-6.5">
         {#if conCasillas}
           <th scope="col" class="sticky top-0 z-1 w-10 bg-azul pl-3 text-left">
             {#if onSeleccionarTodas}
@@ -116,7 +119,7 @@
         {@const k = clave(fila)}
         {@const activa = k === elegida}
         <tr
-          class="fila-tabla h-9 border-b border-linea-renglon {activa ? 'bg-azul-claro font-bold' : onElegir || conCasillas ? 'hover:bg-azul-muy-claro' : ''} {onElegir ? 'cursor-pointer' : ''}"
+          class="fila-tabla h-(--alto-fila) border-b border-linea-renglon {activa ? 'bg-azul-claro font-bold' : onElegir || conCasillas ? 'hover:bg-azul-muy-claro' : ''} {onElegir ? 'cursor-pointer' : ''}"
           data-testid={testidFila?.(fila)}
           tabindex={onElegir || conCasillas ? (k === enfocable ? 0 : -1) : undefined}
           aria-selected={onElegir ? activa : undefined}

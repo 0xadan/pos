@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Alta de un cajero (T-PC4-02 tanda 4; RN-21, RF-32; lámina H-Usuario-nuevo-y-PIN). «Repetí el PIN» lo valida la
   // pantalla (la API recibe un solo PIN). El PIN del Dueño puede escribirse acá; vacío, con el Dueño verificado no hace
   // falta y, si el backend igual lo pide, `pedirPin` abre la ventana. 409 `nombre_repetido` va bajo Nombre.
@@ -14,7 +15,6 @@
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
-  import PinDuenoEnLinea from './PinDuenoEnLinea.svelte'
 
   let {
     cliente,
@@ -104,7 +104,7 @@
     {#if errorPin}
       <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{errorPin}</p>
     {/if}
-    <PinDuenoEnLinea texto="Crear un usuario pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
+    <PinEnVentana texto="Crear un usuario pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
     {#if errorGeneral || aviso}
       <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{errorGeneral || aviso}</p>
     {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinEnVentana from '../base/PinEnVentana.svelte'
   // Cambio del PIN de un cajero (T-PC4-02 tanda 4; RN-21; lámina H-Usuario-nuevo-y-PIN). «Repetí el PIN» lo valida la
   // pantalla. El cambio limpia el bloqueo del cajero (lo hace el backend).
   import { ErrorApi } from '../../lib/api'
@@ -11,7 +12,6 @@
   import Ventana from '../base/Ventana.svelte'
   import type { PedirPin } from './comun'
   import { recuperarFoco } from './foco'
-  import PinDuenoEnLinea from './PinDuenoEnLinea.svelte'
 
   let {
     cliente,
@@ -91,7 +91,7 @@
     {:else}
       <p class="m-0 text-detalle text-tinta-suave">{usuario.nombre} lo va a usar desde la próxima vez que entre.</p>
     {/if}
-    <PinDuenoEnLinea texto="Cambiar el PIN de otro pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
+    <PinEnVentana texto="Cambiar el PIN de otro pide el PIN del Dueño." bind:value={pinDueno} error={errorDueno} />
   </form>
   {#snippet pie()}
     <Boton onclick={() => (ocupado ? undefined : onCerrar())}>Volver</Boton>

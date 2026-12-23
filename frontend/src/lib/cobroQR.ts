@@ -132,7 +132,9 @@ function cobroDeJSON(o: Objeto): CobroQR {
   return {
     ventaId: Number(o.venta_id),
     numero: Number(o.numero),
-    estado: String(o.estado),
+    // Pasado el plazo, el servidor cancela la orden del Point y la informa «Cancelado»: en pantalla es un vencido, con
+    // «Cobrar de nuevo con el Point» (lámina K-Espera-fallas), que arma un intento nuevo.
+    estado: medio === 'POINT' && o.estado === 'Cancelado' && o.mensaje === 'El cobro venció.' ? 'Vencido' : String(o.estado),
     cuentaCobroId: Number(o.cuenta_cobro_id),
     montoCentavos: Number(o.monto_centavos),
     venceEn: String(o.vence_en),
@@ -259,6 +261,7 @@ export function usaPointIntegrado(flagMP: boolean, flagPoint: boolean, c: Cuenta
     c.tipo === 'MP' &&
     c.tieneToken === true &&
     c.admiteTarjeta === true &&
+    c.admitePoint !== false &&
     typeof c.terminalId === 'string' &&
     c.terminalId.trim() !== ''
   )

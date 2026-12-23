@@ -12,7 +12,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type PreviaCobroCC, type ResultadoCobroCC } from '../lib/clientesApi'
   import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
-  import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, type CondicionIvaOpcion } from '../lib/cobro'
+  import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, cuentasTarjetaAMano, type CondicionIvaOpcion } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, vueltoTextoCC } from '../lib/cobroCuentaVista'
@@ -84,6 +84,7 @@
 
   let imprimir = $state(true)
   let facturar = $state(false)
+  let sinNadaParaFacturar = $state(false)
   let cuitFactura = $state('')
   let pedirCuit = $state(false)
   let notaVisible = $state(false)
@@ -134,10 +135,12 @@
   const receptorEnvio = $derived(
     receptorAEnviarCC(receptorEfectivo ? { visible: true, obligatorio: faltaReceptor || previa?.exigeReceptor === true } : estadoReceptor, { docTipo, docNro, condicionIva: Number(condicionIva) || 5 }),
   )
-  const cuentasDelMedio = $derived(medio === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, medio))
+  // La tarjeta de un cobro de cuenta se carga a mano.
+  const cuentasDe = (m: typeof medio) => (m === 'EFECTIVO' ? [] : m === 'TARJETA' ? cuentasTarjetaAMano(cuentas) : cuentasParaMedio(cuentas, m))
+  const cuentasDelMedio = $derived(cuentasDe(medio))
   // La lámina muestra los cuatro medios: sin cuenta cargada, apagado.
   const mediosVisibles = $derived(
-    MEDIOS.map((m) => ({ ...m, deshabilitado: m.id !== 'EFECTIVO' && cuentasParaMedio(cuentas, m.id).length === 0 })),
+    MEDIOS.map((m) => ({ ...m, deshabilitado: m.id !== 'EFECTIVO' && cuentasDe(m.id).length === 0 })),
   )
   const cuentaElegida = $derived(cuentasDelMedio.find((c) => String(c.id) === cuentaIdStr) ?? null)
   const esperaSola = $derived(medio === 'TRANSFERENCIA' && !aMano && !transferencia.sinAuto && enLinea && cuentaElegida?.tieneToken === true)
@@ -149,7 +152,7 @@
     error = null
     aMano = false
     faltaReceptor = false
-    const lista = m === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, m)
+    const lista = cuentasDe(m)
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
   }
   let error = $state<string | null>(null)
@@ -549,6 +552,7 @@
       return
     }
     // Sin nada para facturar no se pide la factura (409 `nada_para_facturar`).
+    sinNadaParaFacturar = medio === 'EFECTIVO' && facturar && previa?.facturableCentavos === 0
     const conFactura = medio === 'EFECTIVO' && facturar && previa?.facturableCentavos !== 0
     const pedido: PedidoGuardado = {
       montoCentavos,
@@ -612,6 +616,7 @@
       resultado={resultadoVisto}
       aviso={facturaError ?? flujo.avisoCaja}
       facturableCentavos={flujo.resultado?.pago.medio === 'EFECTIVO' ? null : facturableCentavos}
+      {sinNadaParaFacturar}
       imprimio={flujo.pendiente.pedido.imprimir === true}
     />
   {:else if cargando}

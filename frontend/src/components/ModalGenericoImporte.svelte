@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   // Importe (> $0) de un código genérico 01–09 (RF-28, CP-01; plan T-PC1-10). Desde T-DIS-04 (carril A) es el
   // lienzo C-Importe-libre: «Importe libre», importe y cantidad (el multiplicador N*, maestro §5) y atajos
   // $500 / $1.000 / $2.000. Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); en modo Modal las letras
@@ -41,7 +42,7 @@
 
   let campoCantidad: HTMLInputElement | undefined = $state()
   /** La cantidad es el multiplicador «N*» de la caja: editarla la cambia ahí (lo que se manda no cambia). */
-  let cantidad = $state(String(multiplicador))
+  let cantidad = $state(untrack(() => String(multiplicador)))
 
   function alEditarCantidad(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement

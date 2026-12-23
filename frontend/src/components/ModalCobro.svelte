@@ -93,7 +93,12 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   const cuentasTransferencia = $derived(cuentasParaMedio(cuentas, 'TRANSFERENCIA'))
   const cuentasQr = $derived(cuentasParaMedio(cuentas, 'QR'))
-  const cuentasTarjeta = $derived(cuentasParaMedio(cuentas, 'TARJETA'))
+  // Las que cobran a mano o, mientras no se pasó a manual, con el Point (el backend rechaza el otro modo).
+  const cuentasTarjeta = $derived(
+    cuentasParaMedio(cuentas, 'TARJETA').filter(
+      (c) => c.admiteTarjetaManual !== false || (manualPoint === null && usaPointIntegrado(qrIntegrado, pointIntegrado, c)),
+    ),
+  )
 
   // Lo que falta cobrar: el total menos los parciales aprobados (aritmética entera).
   const aCobrarCentavos = $derived(restanteCobro(totalFinalCentavos, pagosParciales))
@@ -1313,6 +1318,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
               totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
               hayPoint={manualPoint === null && elegida !== null && usaPointIntegrado(qrIntegrado, pointIntegrado, elegida)}
+              admiteAMano={elegida?.admiteTarjetaManual !== false}
               errorCupon={cuponRepetido ? errorExterno : null}
               onModo={(aMano) => {
                 t.forzarManual = aMano

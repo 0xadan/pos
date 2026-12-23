@@ -207,7 +207,7 @@
     {#if verComparacion && comparacion}
       <ComparacionPedido {comparacion} {tipos} />
     {:else}
-      <Tabla columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
+      <Tabla altoFila={40} columnas={COLUMNAS} filas={pedido.items} clave={(i) => i.productoId} etiqueta="Productos del pedido" testid="pedido-items" testidFila={() => 'pedido-item'} class="shrink-0">
         {#snippet celda(i, c)}
           {#if c.id === 'producto'}{i.descripcion}{:else if c.id === 'pediste'}{pediste(i)}{:else if c.id === 'costo'}<span data-testid="pedido-costo">{costo(i)}</span>{:else}{estimado(i)}{/if}
         {/snippet}
