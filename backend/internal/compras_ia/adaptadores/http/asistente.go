@@ -271,7 +271,7 @@ func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
 		Pasos:   pasosOut(res.Pasos),
 		Cupo:    cupoOut{Usados: res.Usados, Total: res.Total},
 		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(res.Borradores),
-		ProductoIDs: dominio.ProductosDePasos(res.Pasos),
+		ProductoIDs: servicio.ProductosDePasos(res.Pasos),
 	})
 }
 
@@ -378,7 +378,7 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 		if msg.Rol == dominio.RolAsistente {
 			if pedido != nil {
 				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(servicio.BorradoresDePasos(pedido.Pasos))
-				fila.ProductoIDs = dominio.ProductosDePasos(pedido.Pasos)
+				fila.ProductoIDs = servicio.ProductosDePasos(pedido.Pasos)
 			}
 		} else {
 			pedido = &c.Mensajes[i]

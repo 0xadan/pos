@@ -1,10 +1,12 @@
-package dominio
+package servicio
 
 import (
 	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
+
+	"pos/backend/internal/compras_ia/dominio"
 )
 
 // maxProductosRespuesta acota los producto_ids de una respuesta.
@@ -12,7 +14,7 @@ const maxProductosRespuesta = 100
 
 // ProductosDePasos devuelve los productos que aparecen en los resultados reales de las funciones (pasos OK), sin
 // repetir y en orden. No mira el texto del modelo ni sus argumentos. Un resultado recortado no aporta.
-func ProductosDePasos(pasos []PasoAsistente) []int64 {
+func ProductosDePasos(pasos []dominio.PasoAsistente) []int64 {
 	out := []int64{}
 	vistos := map[int64]bool{}
 	var recorrer func(v any)
@@ -46,7 +48,7 @@ func ProductosDePasos(pasos []PasoAsistente) []int64 {
 		var v any
 		dec := json.NewDecoder(strings.NewReader(p.ResultadoJSON))
 		dec.UseNumber()
-		if p.Estado == PasoOK && dec.Decode(&v) == nil {
+		if p.Estado == dominio.PasoOK && dec.Decode(&v) == nil {
 			recorrer(v)
 		}
 	}
