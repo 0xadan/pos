@@ -40,6 +40,7 @@ import (
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contimp "pos/backend/internal/contabilidad/adaptadores/impresora"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
+	conttransf "pos/backend/internal/contabilidad/adaptadores/transferencias"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
@@ -570,6 +571,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarDiasPrecioDesactualizado(func() int { return vigentes.Actual().PrecioDesactualizadoDias }) // T-PC6-05 (RF-45)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
+	// «Esperar transferencia» del cobro de cuenta (T-NUE-45, ADR 0102): la misma llave y ventana que la caja.
+	svcContabilidad.ConTransferencias(conttransf.Nuevo(svcPagos), limiteMP, func() contabilidad.ConfigTransferencia {
+		c := configQR(vigentes.Actual())
+		return contabilidad.ConfigTransferencia{Integrado: c.Integrado, Antes: c.Ventana.Antes, Despues: c.Ventana.Despues}
+	})
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
@@ -721,6 +727,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
 	defer pararSeguidor()
+	pararEsperasCC := seguirTransferenciasCC(context.WithoutCancel(ctx), svcContabilidad, logger)
+	defer pararEsperasCC()
 	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
 	defer pararPollerCobros()
 	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
@@ -880,6 +888,28 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 		svc.CorrerPollerQR(ctx, t.C, func(err error) {
 			logger.Error("cobro con QR: no se pudo seguir", "error", err)
 		})
+	}()
+	return func() { cancelar(); <-fin }
+}
+
+// seguirTransferenciasCC busca las transferencias que se esperan en cobros de cuenta, al ritmo de la caja.
+func seguirTransferenciasCC(ctx context.Context, svc *contabilidad.Servicio, logger *slog.Logger) func() {
+	ctx, cancelar := context.WithCancel(ctx)
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		t := time.NewTicker(tickCobrosQR)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := svc.VueltaTransferencias(ctx); err != nil && ctx.Err() == nil {
+					logger.Error("transferencia de cuenta: no se pudo seguir", "error", err)
+				}
+			}
+		}
 	}()
 	return func() { cancelar(); <-fin }
 }

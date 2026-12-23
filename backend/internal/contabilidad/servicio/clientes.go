@@ -345,7 +345,28 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		autorizo = &id
 	}
 	var out dominio.ResultadoCobroCC
-	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) (err error) {
+		out, err = s.cobrarEnTx(ctx, tx, clienteID, p, autorizo, nil)
+		return err
+	})
+	if err != nil {
+		return dominio.ResultadoCobroCC{}, err
+	}
+	return out, nil
+}
+
+// cobroIntegrado es una transferencia que Mercado Pago informó y el cajero confirmó (ADR 0102): la plata ya llegó, así
+// que no pide PIN ni vuelve a validar la deuda, la cuenta ni el receptor.
+type cobroIntegrado struct {
+	idExterno string
+	comision  *dinero.Centavos
+}
+
+// cobrarEnTx registra el cobro de cuenta dentro de la transacción de quien llama.
+func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int64, p dominio.PedidoCobroCC,
+	autorizo *int64, integ *cobroIntegrado) (dominio.ResultadoCobroCC, error) {
+	var out dominio.ResultadoCobroCC
+	err := func() error {
 		// Primero la clave: la única conexión de escritura pone en fila dos envíos a la vez.
 		if p.ClaveSolicitud != nil {
 			primero, ok, err := s.repo.CobroCCPorClave(ctx, tx, *p.ClaveSolicitud)
@@ -379,12 +400,17 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		if err != nil {
 			return err
 		}
-		if !cliAntes.Activo {
+		if !cliAntes.Activo && integ == nil {
 			return dominio.ErrClienteInactivo
 		}
-		val, err := dominio.ValidarCobroCC(cliAntes.SaldoCentavos, p)
-		if err != nil {
-			return err
+		var val dominio.ResultadoValidacionCobroCC
+		if integ == nil {
+			if val, err = dominio.ValidarCobroCC(cliAntes.SaldoCentavos, p); err != nil {
+				return err
+			}
+		} else {
+			val = dominio.ResultadoValidacionCobroCC{Medio: p.Medio, MontoCentavos: p.MontoCentavos,
+				EfectivoRecibidoCentavos: p.MontoCentavos, Nota: p.Nota}
 		}
 		digital := val.Medio != "EFECTIVO"
 		pideFactura := p.Facturar && !digital
@@ -401,7 +427,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			if err != nil {
 				return err
 			}
-			if !ok || !cuenta.Admite(val.Medio) {
+			if integ == nil && (!ok || !cuenta.Admite(val.Medio)) {
 				return dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
 			}
 			cuitCuenta = cuenta.CUIT
@@ -429,23 +455,12 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			if pideFactura && facturablePrevio == 0 {
 				return dominio.ErrNadaParaFacturar
 			}
-			// Solo se guarda receptor si habrá comprobante (facturable > 0); bajo el tope se ignora sin validar (ADR 0041).
-			if facturablePrevio > 0 {
-				exige := s.exigeReceptor(facturablePrevio, tope)
-				if exige && p.Receptor == nil {
-					return dominio.ErrFaltaReceptor
+			if integ == nil {
+				if receptor, err = s.receptorDelCobro(ctx, tx, facturablePrevio, tope, p.Receptor); err != nil {
+					return err
 				}
-				if p.Receptor != nil && (exige || tope == 0) {
-					if err := s.validarReceptor(ctx, tx, *p.Receptor); err != nil {
-						if e, ok := errors.AsType[*dominio.Error](err); ok {
-							return e
-						}
-						// Un error de la base u otro inesperado: 500, sin eco del documento.
-						return fmt.Errorf("contabilidad: validar el receptor del cobro: %w", err)
-					}
-					r := *p.Receptor
-					receptor = &r
-				}
+			} else if facturablePrevio > 0 {
+				receptor = p.Receptor // ya se validó al abrir la espera: la plata llegó, no se rechaza
 			}
 		}
 
@@ -479,7 +494,10 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			CreatedAt:      ahora,
 		}
 		if digital {
-			pago.CuentaCobroID, pago.AprobadoManual, pago.AutorizadoPor = p.CuentaCobroID, true, autorizo
+			pago.CuentaCobroID, pago.AprobadoManual, pago.AutorizadoPor = p.CuentaCobroID, integ == nil, autorizo
+			if integ != nil {
+				pago.IDExterno, pago.ComisionRealCentavos = &integ.idExterno, integ.comision
+			}
 			if val.Medio == "TARJETA" {
 				pago.MarcaTarjeta, pago.Cuotas, pago.Lote, pago.Cupon = p.MarcaTarjeta, p.Cuotas, p.Lote, p.Cupon
 			}
@@ -516,11 +534,15 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		}
 		if digital {
 			entID := pagoID
+			accion := AccionCobroDigitalManual
+			if integ != nil {
+				accion = AccionCobroTransferenciaCC
+			}
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 				UsuarioID:     usuarioID,
 				AutorizadoPor: autorizo,
 				DispositivoID: disp.ID,
-				Accion:        AccionCobroDigitalManual,
+				Accion:        accion,
 				Entidad:       "pago",
 				EntidadID:     &entID,
 				Detalle: detalleCobroDigitalCC{ClienteID: clienteID, MovimientoID: movID, Medio: val.Medio,
@@ -528,7 +550,11 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			}); err != nil {
 				return err
 			}
-			if val.Medio == "TRANSFERENCIA" {
+			if integ != nil {
+				if err := s.anotarTransferencia(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
+					return err
+				}
+			} else if val.Medio == "TRANSFERENCIA" {
 				if err := s.vincularCobroRecibido(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}
@@ -559,6 +585,12 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			return err
 		}
 
+		// Un cobro anotado por otro camino deja sin sentido la espera abierta del mismo cliente.
+		if integ == nil {
+			if err := s.repo.CancelarEsperas(ctx, tx, clienteID); err != nil {
+				return err
+			}
+		}
 		cliDespues, err := s.clienteConAntiguedad(ctx, tx, clienteID)
 		if err != nil {
 			return err
@@ -576,11 +608,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			Factura:                  factura,
 		}
 		return nil
-	})
-	if err != nil {
-		return dominio.ResultadoCobroCC{}, err
-	}
-	return out, nil
+	}()
+	return out, err
 }
 
 // cuitDeFactura resuelve el CUIT de la factura de un cobro en efectivo, como la tecla C (RN-16).
@@ -618,13 +647,7 @@ func (s *Servicio) vincularCobroRecibido(ctx context.Context, tx db.Ejecutor, pa
 	slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con el cobro de deuda; el cobro queda registrado",
 		"pago_id", pagoID, "error", err)
 	entID := pagoID
-	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID: usuarioID, DispositivoID: dispositivoID, Accion: AccionVinculoCobroFallido,
-		Entidad: "pago", EntidadID: &entID,
-		Detalle: struct {
-			PagoID int64 `json:"pago_id"`
-		}{pagoID},
-	})
+	_, err = s.aud.Registrar(ctx, tx, auditoriaVinculo(usuarioID, dispositivoID, &entID, pagoID))
 	return err
 }
 
@@ -1186,4 +1209,37 @@ func (s *Servicio) AptitudCobroCC(ctx context.Context, clienteID int64, medio st
 		return dominio.AptitudCobroCC{}, err
 	}
 	return out, nil
+}
+
+// receptorDelCobro aplica RN-09 al abrir un cobro de cuenta que factura: solo se guarda receptor si habrá
+// comprobante; bajo el tope se ignora sin validar (ADR 0041).
+func (s *Servicio) receptorDelCobro(ctx context.Context, q db.Ejecutor, facturable, tope dinero.Centavos, pedido *dominio.ReceptorCC) (*dominio.ReceptorCC, error) {
+	if facturable <= 0 {
+		return nil, nil
+	}
+	exige := s.exigeReceptor(facturable, tope)
+	if exige && pedido == nil {
+		return nil, dominio.ErrFaltaReceptor
+	}
+	if pedido == nil || (!exige && tope != 0) {
+		return nil, nil
+	}
+	if err := s.validarReceptor(ctx, q, *pedido); err != nil {
+		if e, ok := errors.AsType[*dominio.Error](err); ok {
+			return nil, e
+		}
+		// Un error de la base u otro inesperado: 500, sin eco del documento.
+		return nil, fmt.Errorf("contabilidad: validar el receptor del cobro: %w", err)
+	}
+	r := *pedido
+	return &r, nil
+}
+
+// auditoriaVinculo es el rastro de un cobro que no se pudo ligar con su cobro recibido (RN-23).
+func auditoriaVinculo(usuarioID, dispositivoID int64, entID *int64, pagoID int64) auditoria.Entrada {
+	return auditoria.Entrada{UsuarioID: usuarioID, DispositivoID: dispositivoID, Accion: AccionVinculoCobroFallido,
+		Entidad: "pago", EntidadID: entID,
+		Detalle: struct {
+			PagoID int64 `json:"pago_id"`
+		}{pagoID}}
 }

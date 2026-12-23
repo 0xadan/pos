@@ -37,6 +37,7 @@ import (
 )
 
 type apiDigital struct {
+	rel *reloj.Falso
 	*api
 	svc     *servicio.Servicio
 	cuenta  int64
@@ -82,7 +83,7 @@ func nuevaAPIDigitalConTope(t *testing.T, tope int64) *apiDigital {
 	svc.ConCuitsFactura(func(context.Context, db.Ejecutor) ([]string, error) { return []string{"27123456780"}, nil })
 	mux := servidor.NuevoMux("v-prueba", contabilidadhttp.Rutas(svc, nil))
 	h := servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, nil), nil)
-	a := &apiDigital{svc: svc, api: &api{t: t, h: h, base: b, ventas: falso.NuevoVentas(), dueno: u.ID}}
+	a := &apiDigital{svc: svc, rel: r, api: &api{t: t, h: h, base: b, ventas: falso.NuevoVentas(), dueno: u.ID}}
 	a.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
 
 	f := db.Fecha(apertura)

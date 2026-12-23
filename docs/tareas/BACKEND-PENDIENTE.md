@@ -532,3 +532,14 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** cada inconsistencia de `GET /api/fiscal/conciliacion` suma `"fecha_hora"` (RFC 3339 UTC del pago, cobro, devolución o Nota de Crédito) y, cuando hay pago o cobro, `"cuenta_nombre"` y `"medio"` (se omiten si no aplican; en una devolución, solo `medio`).
 - **No se entrega `nombre_pagador`:** el servidor no lo guarda (CP-51, «sin datos del pagador»).
 - **«Monto distinto»** ya estaba (`tipo: "monto_distinto"` con `monto_comprobante_centavos`) y la **«Última consulta a Mercado Pago»** ya sale en `ultima_consulta_cuentas`.
+
+## Esperar transferencia en el cobro de cuenta (T-NUE-45, L-Cobrar-transferencia)
+- **Backend hecho; falta conectar la pantalla** (RF-08, RF-21, ADR 0102). Cualquier usuario con sesión; sin PIN.
+- `POST /api/clientes/{id}/transferencia` `{monto_centavos, cuenta_cobro_id, clave_solicitud, nota?, receptor?, a_favor?, imprimir?}` → 201 `{espera}` (200 si se repite la clave). Errores: 400 `datos_invalidos`; 409 `no_disponible` (integración apagada), `espera_abierta`, `clave_repetida`, `sin_turno`, `sin_deuda`, `abono_supera_deuda`, los de receptor y los de la cuenta de Mercado Pago (como en la caja).
+- `GET /api/clientes/{id}/transferencia` → `{espera|null}` (la última del cliente). Consultarla cada 2 s mientras `buscando`.
+- `espera`: `{id, estado: "EsperandoPago"|"Aprobado"|"Cancelado", cuenta_cobro_id, monto_centavos, desde, vence_en, buscando, aviso?: "sin_conexion"|"limite", pago_id?, candidatas: [{id, monto_centavos, creado, e2e_fin}]}`. Más de una candidata = «elegir cuál».
+- `POST .../transferencia/{eid}/confirmar` `{pago_mp_id}` → 201 con la misma respuesta que `POST .../pagos` (200 si se repite). Errores: 404 `no_existe`; 409 `transferencia_no_ofrecida`, `transferencia_usada`, `espera_cerrada`, `sin_turno`.
+- `POST .../transferencia/{eid}/cancelar` → `{espera}`. `POST .../{eid}/revisar` («Buscar de nuevo», aunque haya vencido) → `{espera}`; 409 `espera_cerrada`.
+- Anotar el cobro a mano (`POST .../pagos`) cancela la espera abierta.
+- «Se factura sola a nombre de…»: usar `GET /api/clientes/{id}/cobro-previa?medio=TRANSFERENCIA&monto=…`.
+- Auditoría: la acción `COBRO_CC_TRANSFERENCIA` necesita su etiqueta en la pantalla.

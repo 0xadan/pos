@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Esperar la transferencia al cobrar una deuda.** El sistema la busca en Mercado Pago como en la caja y vos la confirmás; la factura sale sola. Sin internet se sigue anotando a mano. Falta conectarlo a la pantalla.
 - **Conciliación más clara.** Cada renglón de «lo que no cierra» va a decir la hora, la cuenta y el medio. Falta conectarlo a la pantalla.
 - **Con qué pagó.** Los movimientos de la cuenta de un cliente van a decir si pagó en efectivo, por transferencia, QR o tarjeta, y si se facturó. Falta conectarlo a la pantalla.
 - **Imprimir la lista de deudores.** Sale por la impresora de tickets con lo que debe cada uno, hace cuánto y el total. Falta conectarlo a la pantalla.

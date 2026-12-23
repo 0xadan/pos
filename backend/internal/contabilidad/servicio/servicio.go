@@ -48,7 +48,8 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido,
+		AccionCobroTransferenciaCC}
 }
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
@@ -113,6 +114,15 @@ type Repositorio interface {
 	InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error
 	CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.ResultadoCobroCC, bool, error)
 	FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error)
+	// Esperas de transferencia del cobro de cuenta (T-NUE-45).
+	InsertarEspera(ctx context.Context, q db.Ejecutor, e dominio.EsperaTransferencia) (int64, error)
+	EsperaPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.EsperaTransferencia, bool, error)
+	EsperaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.EsperaTransferencia, bool, error)
+	UltimaEspera(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.EsperaTransferencia, bool, error)
+	EsperasEnBusqueda(ctx context.Context, q db.Ejecutor, desde time.Time) ([]dominio.EsperaTransferencia, error)
+	GuardarCandidatas(ctx context.Context, q db.Ejecutor, id int64, candidatas []dominio.TransferenciaCC) error
+	AprobarEspera(ctx context.Context, q db.Ejecutor, id, pagoID int64) error
+	CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteID int64) error
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
@@ -230,6 +240,7 @@ type Servicio struct {
 	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
 	impDeudores     ImpresoraDeudores
 	cuitsFactura    func(ctx context.Context, q db.Ejecutor) ([]string, error)
+	transf          *transferencias // nil = sin «Esperar transferencia»
 }
 
 // ConVinculoCobros conecta la búsqueda del cobro recibido de una transferencia de Alt+W (RN-23.3), en la transacción
