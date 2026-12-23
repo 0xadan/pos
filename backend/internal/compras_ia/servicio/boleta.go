@@ -255,6 +255,8 @@ type RegistroLecturas interface {
 	// RegistrarPedido guarda el pedido si en [desde, hasta) hay menos de tope; si no,
 	// dominio.ErrTopeLecturas. Devuelve el id y cuántos pedidos hay en la ventana contando este.
 	RegistrarPedido(ctx context.Context, p PedidoLectura, desde, hasta time.Time, tope int) (id int64, usadas int, err error)
+	// Usadas cuenta los pedidos de [desde, hasta).
+	Usadas(ctx context.Context, desde, hasta time.Time) (int, error)
 	RegistrarResultado(ctx context.Context, lecturaID int64, codigo string, lineas, descartadas int, ahora time.Time) error
 	// PorToken: ok es false si no hay pedido con ese token.
 	PorToken(ctx context.Context, token string) (LecturaRegistrada, bool, error)

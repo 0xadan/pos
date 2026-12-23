@@ -181,6 +181,12 @@ type estadoAPI struct {
 	Clave      string `json:"clave"`
 	Modelo     string `json:"modelo"`
 	Lote       int    `json:"lote"`
+	Uso        struct {
+		Boletas, Listas, Fondos struct {
+			Usadas int `json:"usadas"`
+			Tope   int `json:"tope"`
+		}
+	} `json:"uso"`
 }
 
 func (a *api) estado() estadoAPI {
@@ -193,8 +199,8 @@ func (a *api) estado() estadoAPI {
 	if err := json.Unmarshal(b, &crudo); err != nil {
 		a.t.Fatalf("estado %s: %v", b, err)
 	}
-	if len(crudo) != 4 {
-		a.t.Errorf("estado = %s; quiero exactamente habilitada, clave, modelo y lote", b)
+	if len(crudo) != 5 {
+		a.t.Errorf("estado = %s; quiero exactamente habilitada, clave, modelo, lote y uso", b)
 	}
 	var e estadoAPI
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -209,7 +215,9 @@ func (a *api) estado() estadoAPI {
 func TestAPI_Estado(t *testing.T) {
 	a := nuevaAPI(t, true)
 	quiero := estadoAPI{Habilitada: true, Clave: "falta", Modelo: "gemini-3.5-flash-lite", Lote: 50}
-	if got := a.estado(); got != quiero {
+	got := a.estado()
+	quiero.Uso = got.Uso // el uso se prueba aparte (uso_test.go)
+	if got != quiero {
 		t.Errorf("estado = %+v; quiero %+v", got, quiero)
 	}
 	if s, b := a.pedir("PUT", "/api/ia/clave", a.json(map[string]string{"clave": centinela, "pin": pinBueno})); s != http.StatusNoContent {

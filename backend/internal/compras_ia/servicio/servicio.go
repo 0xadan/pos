@@ -110,7 +110,14 @@ type EstadoIA struct {
 	Clave      string // ClaveConfigurada | ClaveFalta | ClaveDanada
 	Modelo     string
 	Lote       int
+	Uso        UsoIA
 }
+
+// UsoDelDia es lo usado hoy (día de Argentina) y el tope de una función.
+type UsoDelDia struct{ Usadas, Tope int }
+
+// UsoIA es el uso de hoy de las funciones con tope propio (el asistente lo informa en su estado).
+type UsoIA struct{ Boletas, Listas, Fondos UsoDelDia }
 
 // Estado dice si la IA está habilitada y si la clave está cargada.
 func (s *Servicio) Estado(ctx context.Context) (EstadoIA, error) {
@@ -127,7 +134,36 @@ func (s *Servicio) Estado(ctx context.Context) (EstadoIA, error) {
 	default:
 		return EstadoIA{}, err
 	}
+	if est.Uso, err = s.usoDeHoy(ctx); err != nil {
+		return EstadoIA{}, err
+	}
 	return est, nil
+}
+
+// usoDeHoy cuenta con las mismas ventanas que los topes.
+func (s *Servicio) usoDeHoy(ctx context.Context) (UsoIA, error) {
+	local := s.d.Reloj.Ahora().In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
+	hasta := desde.AddDate(0, 0, 1)
+	u := UsoIA{Boletas: UsoDelDia{Tope: s.d.Config.BoletaLecturasPorDia}, Listas: UsoDelDia{Tope: s.d.Config.ListaLecturasPorDia},
+		Fondos: UsoDelDia{Tope: s.d.Config.FotoQuitarFondoPorDia}}
+	var err error
+	if s.d.Lecturas != nil {
+		if u.Boletas.Usadas, err = s.d.Lecturas.Usadas(ctx, desde.UTC(), hasta.UTC()); err != nil {
+			return UsoIA{}, err
+		}
+	}
+	if s.d.LecturasLista != nil {
+		if u.Listas.Usadas, err = s.d.LecturasLista.Usadas(ctx, desde.UTC(), hasta.UTC()); err != nil {
+			return UsoIA{}, err
+		}
+	}
+	if s.d.UsosFondo != nil {
+		if u.Fondos.Usadas, err = s.d.UsosFondo.Usados(ctx, desde.UTC(), hasta.UTC()); err != nil {
+			return UsoIA{}, err
+		}
+	}
+	return u, nil
 }
 
 // Valores del detalle de auditoría de la clave.

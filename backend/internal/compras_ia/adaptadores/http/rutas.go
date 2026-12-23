@@ -54,6 +54,16 @@ type estadoJSON struct {
 	Clave      string `json:"clave"`
 	Modelo     string `json:"modelo"`
 	Lote       int    `json:"lote"`
+	Uso        struct {
+		Boletas usoJSON `json:"boletas"`
+		Listas  usoJSON `json:"listas"`
+		Fondos  usoJSON `json:"fondos"`
+	} `json:"uso"`
+}
+
+type usoJSON struct {
+	Usadas int `json:"usadas"`
+	Tope   int `json:"tope"`
 }
 
 func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
@@ -62,9 +72,9 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 		m.responderError(w, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, estadoJSON{
-		Habilitada: est.Habilitada, Clave: est.Clave, Modelo: est.Modelo, Lote: est.Lote,
-	})
+	out := estadoJSON{Habilitada: est.Habilitada, Clave: est.Clave, Modelo: est.Modelo, Lote: est.Lote}
+	out.Uso.Boletas, out.Uso.Listas, out.Uso.Fondos = usoJSON(est.Uso.Boletas), usoJSON(est.Uso.Listas), usoJSON(est.Uso.Fondos)
+	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
 type pedidoClave struct {

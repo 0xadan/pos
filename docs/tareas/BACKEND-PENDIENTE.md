@@ -342,3 +342,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** cada producto de `GET /api/productos/desactualizados` suma `"costo_variacion_pb": 1200 | 0 | -500 | null`. Sin cambios de ruta, parámetros ni errores.
 - **Cálculo:** costo de hoy contra el que tenía cuando se cambió el precio por última vez, en puntos básicos sobre ese costo, truncado hacia cero.
 - **`null` («Sin compras»):** el producto (o su grupo de precio) no tiene ninguna compra sin anular, o falta alguno de los dos costos. `0` es «Igual»; negativo, bajó.
+
+## N14 · Uso del día de las funciones con IA (T-NUE-13)
+- **Backend hecho; falta conectar la pantalla** (Configuración › Asistente e IA; RF-41, RF-17, RF-56, RF-82). Solo lectura; mismos permisos que hoy (no está vedada al Cajero).
+- **Contrato:** `GET /api/ia/estado` suma `"uso": {"boletas": {"usadas": 1, "tope": 30}, "listas": {"usadas": 0, "tope": 30}, "fondos": {"usadas": 0, "tope": 30}}`. Sin errores nuevos.
+- **Cuenta:** por día de Argentina, con las mismas tablas que aplican el tope (un pedido que falló en la IA cuenta; las boletas que lee el asistente también). Los topes salen de `config/ia.json`. `usadas` puede superar `tope` si se bajó el tope durante el día.
+- **Asistente:** su cupo no se repite acá; sigue en `GET /api/asistente/estado`.
