@@ -124,6 +124,14 @@ func (s *Servicio) avisosDeSalud(ctx context.Context) ([]dominio.Aviso, error) {
 				if pendiente, err := h.prueba.PruebaPendiente(s.reloj.Ahora()); err != nil {
 					omitida("restauración de prueba", err)
 				} else if a := dominio.AvisoRestauracionPrueba(b, pendiente); a != nil {
+					// Sin «dias» = nunca se probó (o la fuente no lo sabe).
+					if f, ok := h.prueba.(interface {
+						DiasSinProbar(time.Time) (int, bool)
+					}); ok {
+						if dias, hay := f.DiasSinProbar(s.reloj.Ahora()); hay {
+							a.Datos["dias"] = dias
+						}
+					}
 					out = append(out, *a)
 				}
 			}

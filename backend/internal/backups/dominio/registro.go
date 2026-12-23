@@ -49,6 +49,8 @@ type Backup struct {
 	Error       string // código corto: fallo_crear | sin_frase
 	CreadoEn    time.Time
 	Subida      *Subida
+	// CajeroNombre solo viene al listar: el del turno cerrado o quien pidió la copia a mano. Vacío = no se sabe.
+	CajeroNombre string
 }
 
 // Conexion es la fila única de drive_conexion.

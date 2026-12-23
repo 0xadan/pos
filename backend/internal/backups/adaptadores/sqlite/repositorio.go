@@ -74,7 +74,11 @@ const columnasBackup = `b.id, b.turno_id, b.origen, b.estado, b.archivo, b.taman
 
 // ListarBackups devuelve los últimos backups (el más reciente primero) con su subida.
 func (*Repositorio) ListarBackups(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.Backup, error) {
-	rows, err := q.QueryContext(ctx, "SELECT "+columnasBackup+` FROM backup b LEFT JOIN backup_subida s ON s.backup_id = b.id
+	rows, err := q.QueryContext(ctx, "SELECT "+columnasBackup+`, COALESCE(
+		(SELECT u.nombre FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id WHERE t.id = b.turno_id),
+		(SELECT u.nombre FROM log_auditoria a JOIN usuario u ON u.id = a.usuario_id
+		 WHERE b.turno_id IS NULL AND a.accion = 'BACKUP_CREADO' AND a.entidad = 'backup' AND a.entidad_id = b.id LIMIT 1),
+		'') FROM backup b LEFT JOIN backup_subida s ON s.backup_id = b.id
 		ORDER BY b.id DESC LIMIT ?`, limite)
 	if err != nil {
 		return nil, err
@@ -82,10 +86,12 @@ func (*Repositorio) ListarBackups(ctx context.Context, q db.Ejecutor, limite int
 	defer rows.Close()
 	var out []dominio.Backup
 	for rows.Next() {
-		b, err := leerBackup(rows)
+		var cajero string
+		b, err := leerBackup(rows, &cajero)
 		if err != nil {
 			return nil, err
 		}
+		b.CajeroNombre = cajero
 		out = append(out, b)
 	}
 	return out, rows.Err()
@@ -138,15 +144,15 @@ func unaFila(r sql.Result, err error, que string, backupID int64) error {
 
 type escaner interface{ Scan(dest ...any) error }
 
-func leerBackup(r escaner) (dominio.Backup, error) {
+func leerBackup(r escaner, extra ...any) (dominio.Backup, error) {
 	var b dominio.Backup
 	var archivo, sha, ec sql.NullString
 	var tam, turno sql.NullInt64
 	var creado string
 	var sEstado, sID, sProx, sErr, sSubido sql.NullString
 	var sIntentos sql.NullInt64
-	if err := r.Scan(&b.ID, &turno, &b.Origen, &b.Estado, &archivo, &tam, &sha, &ec, &creado,
-		&sEstado, &sID, &sIntentos, &sProx, &sErr, &sSubido); err != nil {
+	if err := r.Scan(append([]any{&b.ID, &turno, &b.Origen, &b.Estado, &archivo, &tam, &sha, &ec, &creado,
+		&sEstado, &sID, &sIntentos, &sProx, &sErr, &sSubido}, extra...)...); err != nil {
 		return b, err
 	}
 	b.TurnoID = turno.Int64
@@ -348,4 +354,12 @@ func (*Repositorio) UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64,
 		return 0, false, err
 	}
 	return id, !fila.Valid, nil
+}
+
+// BytesSubidos suma lo que este POS subió a Drive. No consulta Drive.
+func (*Repositorio) BytesSubidos(ctx context.Context, q db.Ejecutor) (int64, error) {
+	var total int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(b.tamano_bytes), 0) FROM backup b
+		JOIN backup_subida s ON s.backup_id = b.id WHERE s.estado = 'SUBIDO'`).Scan(&total)
+	return total, err
 }

@@ -539,6 +539,23 @@ func AvisoRestauracionPrueba(dirDatos string, ahora time.Time) (bool, error) {
 	return !ahora.Before(ultima.Add(30 * 24 * time.Hour)), nil
 }
 
+// DiasSinProbar son los días desde la última prueba de restauración; ok=false si nunca se probó.
+func DiasSinProbar(dirDatos string, ahora time.Time) (int, bool) {
+	b, err := os.ReadFile(filepath.Join(dirDatos, "restauracion-prueba.json"))
+	if err != nil {
+		return 0, false
+	}
+	var e estadoRestauracion
+	if json.Unmarshal(b, &e) != nil {
+		return 0, false
+	}
+	ultima, err := time.Parse(time.RFC3339, e.Ultima)
+	if err != nil || ahora.Before(ultima) {
+		return 0, false
+	}
+	return int(ahora.Sub(ultima) / (24 * time.Hour)), true
+}
+
 // RegistrarRestauracionPrueba persiste una prueba exitosa sin guardar la frase.
 func RegistrarRestauracionPrueba(dirDatos string, ahora time.Time) error {
 	if err := os.MkdirAll(dirDatos, 0o700); err != nil {

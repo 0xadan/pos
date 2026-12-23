@@ -216,7 +216,7 @@ func (s *Servicio) subirArchivo(ctx context.Context, b dominio.Backup, ruta, fid
 			}
 			s.sesiones[b.ID] = ses
 		}
-		a, err := s.enviar(ctx, f, ses, recibido, b.TamanoBytes)
+		a, err := s.enviar(ctx, f, ses, recibido, b.TamanoBytes, b.ID)
 		if errors.Is(err, dominio.ErrNoExiste) { // la sesion se perdio: se recomienza
 			delete(s.sesiones, b.ID)
 			continue
@@ -242,8 +242,10 @@ func (s *Servicio) carpetaNueva(ctx context.Context) error {
 }
 
 // enviar sube el archivo desde `desde` en trozos de dominio.TamanoTrozo.
-func (s *Servicio) enviar(ctx context.Context, f *os.File, ses string, desde, total int64) (*dominio.ArchivoDrive, error) {
+func (s *Servicio) enviar(ctx context.Context, f *os.File, ses string, desde, total, backupID int64) (*dominio.ArchivoDrive, error) {
+	defer s.avance.Delete(backupID)
 	for desde < total {
+		s.avance.Store(backupID, int(desde*10000/total))
 		n := min(int64(dominio.TamanoTrozo), total-desde)
 		buf := make([]byte, n)
 		if _, err := f.ReadAt(buf, desde); err != nil && !errors.Is(err, io.EOF) {

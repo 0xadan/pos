@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Copias de seguridad: más datos.** Cada copia dice quién la hizo, se informa cuánto va la subida y cuánto subió el sistema a Drive, y el aviso de restauración dice hace cuántos días no la probás.
 - **Certificado de ARCA: fecha de carga y de la última prueba.** El sistema anota cuándo cargaste cada certificado y cuándo ARCA lo aceptó por última vez. Falta mostrarlo en la pantalla.
 - **Cuentas de cobro: tarjeta a mano y Point por separado.** Cada cuenta puede cobrar tarjeta a mano, con Point o las dos; la caja no deja usar la que está apagada. Las cuentas que ya tenías quedan como estaban. Las casillas de la pantalla faltan conectar.
 - **Usuarios: reactivar un cajero y ver cuándo entró.** Un cajero dado de baja ya se puede volver a activar con tu PIN (vuelve sin permisos) y el sistema guarda la última vez que entró cada uno. Falta conectarlo a la pantalla.

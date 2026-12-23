@@ -34,6 +34,10 @@ func (p pruebaRestauracionSalud) PruebaPendiente(ahora time.Time) (bool, error) 
 	return backups.AvisoRestauracionPrueba(p.dirDatos, ahora)
 }
 
+func (p pruebaRestauracionSalud) DiasSinProbar(ahora time.Time) (int, bool) {
+	return backups.DiasSinProbar(p.dirDatos, ahora)
+}
+
 // limiteBackupsSalud es cuántos backups mira DeTurno (el máximo de Listar).
 const limiteBackupsSalud = 100
 

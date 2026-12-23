@@ -475,7 +475,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 **Backend hecho (T-NUE-74, migración 0085); falta conectar la pantalla.** Las respuestas de CUIT (`GET /api/fiscal/cuits` y las que devuelven un CUIT) suman `certificado.cargado_en` y `probado_en` (UTC o `null`). `probado_en` es la última vez que ARCA entregó un ticket de acceso con ese certificado: se anota al probar la conexión o al facturar cuando se pide un TA nuevo; con un TA vigente guardado no se habla con ARCA y la fecha no cambia. Cargar otro certificado la borra. `cargado_en` de los ya cargados sale de la auditoría.
 
 ### Copias: quién hizo el turno, espacio en Drive, avance y días sin probar (H-Copias-de-seguridad, T-CERO-09)
-**Falta el backend.** La pantalla ya los lee; sin ellos muestra «Cierre del turno N», «A mano» o «—».
-- `GET /api/backups`: `cajero_nombre` por copia (el del turno cerrado o quien tocó «Hacer una copia ahora») y `subida.progreso_pb`.
-- `GET /api/backups/drive`: `espacio_usado_bytes` (lo que ocupa la carpeta «POS Backups»).
-- `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias`.
+**Backend hecho (T-NUE-75, sin migración ni llamadas nuevas a Drive); falta conectar la pantalla (ya los lee).**
+- `GET /api/backups`: `cajero_nombre` (usuario del turno cerrado o quien pidió la copia a mano; `null` si no se sabe) y `subida.progreso_pb` (0 a 9999 mientras esa copia sube en este momento; si no, `null`).
+- `GET /api/backups/drive`: `espacio_usado_bytes` = suma de las copias que **este POS subió** según su base (`null` con Drive desconectada). No se consulta Drive: si borrás archivos a mano o cambiás de cuenta de Google, el número no lo refleja.
+- `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias` desde la última prueba; si nunca se probó, `datos` viene vacío.
