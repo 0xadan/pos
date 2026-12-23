@@ -178,3 +178,5 @@ func TestRutaResumenDiario(t *testing.T) {
 		}
 	})
 }
+
+func (fiscalFalso) Rechazadas(context.Context) ([]dominio.FacturaRechazada, error) { return nil, nil }

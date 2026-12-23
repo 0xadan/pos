@@ -479,3 +479,76 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - `GET /api/backups`: `cajero_nombre` por copia (el del turno cerrado o quien tocó «Hacer una copia ahora») y `subida.progreso_pb`.
 - `GET /api/backups/drive`: `espacio_usado_bytes` (lo que ocupa la carpeta «POS Backups»).
 - `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias`.
+# Fidelidad al lienzo: backend hecho
+
+## Panel sin turno y «Más usados» que se pueden ocultar (T-NUE-14)
+- **Backend hecho; falta conectar la pantalla** (C-Sin-turno, H-Caja-y-teclas; RF-63, propuesta 0084). Solo lectura; lo ve el Cajero.
+- **`GET /api/caja/panel` sin turno abierto** ahora responde 200 (antes 409 `sin_turno`), con `"turno_id": null`. `mas_usados` es la lista que tendría la apertura en ese momento y `categorias` las de siempre. La pantalla los muestra apagados: las rutas de venta siguen respondiendo 409 `sin_turno`.
+- **Ocultar:** `mas_usados.ocultar` (bool, falso si falta) en `PUT /api/configuracion/flags`, con PIN del Dueño; se aplica al reiniciar. Con `true`, `mas_usados` llega vacío en el panel y en `GET /api/caja/turno/mas-usados`. La llave de la pantalla «Mostrar los más usados en la caja» es su negación.
+- La lámina de Configuración muestra 16 productos y 7 días: son los valores de fábrica actuales, no cambian.
+
+## Tarjeta: cupón repetido y recargo por cuotas (T-NUE-15)
+- **Backend hecho; falta conectar la pantalla** (K-Tarjeta-a-mano, K-Tarjeta-Point y Configuración; RF-53, propuesta 0085).
+- **Cupón repetido** (`POST /api/caja/ticket/cobrar`): 409 `{"error":{"codigo":"cupon_repetido","mensaje":"Ese cupón ya se usó en la venta 1.271.","venta_numero_ticket":1271}}`. Si el cupón se usó en un cobro de cuenta (sin venta), sigue el mensaje anterior sin `venta_numero_ticket`.
+- **Leer la tabla:** `GET /api/caja/recargos-cuotas` (Cajero) → `{"configurado":true,"cuotas":[{"cuotas":1,"recargo_pb":0},{"cuotas":3,"recargo_pb":1200}]}`, ordenada por cuotas. Sin cargar: `{"configurado":false,"cuotas":[]}`.
+- **Guardar (Dueño):** `PUT /api/configuracion/recargos_cuotas` con `{"huella":…,"pin":…,"valores":{"cuotas":[…]}}`, como las otras secciones (la huella sale de `GET /api/configuracion`). Cuotas de 1 a 24 sin repetir, recargo de 0 a 30000 pb; una tabla con renglones exige el de 1 cuota; `{"cuotas":[]}` la borra. Rige al instante y queda auditada. Errores: 400 `pin_formato`/`datos_invalidos`, 403 `pin_incorrecto`, 409 huella vieja.
+- **Al cobrar con la tabla cargada** (`cobrar`, medio `TARJETA`, y `cobro-point`): `recargo_pb` se omite (lo pone el servidor) o tiene que ser el de la tabla. 409 `recargo_distinto` («El recargo por cuotas cambió. Volvé a abrir el cobro.»); 400 «Esa cantidad de cuotas no está disponible.». Sin tabla, `recargo_pb` vale como hasta ahora.
+- **Total con recargo** («Ticket $30.632,50 + recargo $3.675,90»): la pantalla lo calcula con el mismo redondeo que ya usa.
+
+## Transferencias ya usadas en la espera (T-NUE-16)
+- **Backend hecho; falta conectar la pantalla** (K-Espera-transferencia; RF-08, CP-06, CP-21). Mismos permisos.
+- El cobro (`GET /api/caja/ticket/cobro-qr` y lo que devuelven iniciar, verificar y confirmar) suma, solo en `TRANSFERENCIA` y con la espera abierta, `"usadas": [{"id": 98230011342, "monto_centavos": 3063250, "creado": "…Z", "e2e_fin": "…", "venta_numero_ticket": 1279}]` (se omite si no hay). `venta_numero_ticket` es `null` si la usó un cobro de cuenta.
+- `candidatas` sigue trayendo solo las elegibles (con ellas se cuenta «Encontramos N»). La pantalla dibuja las dos listas juntas, por hora, y las de `usadas` sin botón. Confirmar una usada sigue dando el error de hoy.
+- «Operación» de la lámina es el `id` de la transferencia (número de operación de Mercado Pago).
+- Solo aparecen las de la ventana de búsqueda del cobro (`transferencia_ventana`, 3 minutos antes): una de una hora atrás, como la del dibujo, no se busca.
+
+## Salir de un cobro mixto devolviendo lo cobrado (T-NUE-17)
+- **Backend hecho; falta conectar la pantalla** (K-Mixto-falta; RF-06, RF-33, RN-21, ADR 0094, propuesta 0086).
+- **`POST /api/caja/ticket/cobro-partes/devolver`** cuerpo `{"venta_id": 41, "pin": "1234"}` (PIN del Dueño; vacío solo con el Dueño verificado). Sirve para «Devolver los $10.000 y salir».
+- **Respuesta 200:** `{"devoluciones":[{"id":1,"venta_id":41,"venta_numero_ticket":1284,"medio":"QR","cuenta_cobro_id":2,"cuenta_nombre":"MP Local","monto_centavos":1000000,"modo":"API","estado":"DEVUELTA","creada":"…Z"}]}`. `estado`: `DEVUELTA`, `PENDIENTE` (Mercado Pago no contestó: «No pudimos confirmar la devolución. Reintentá.»), `A_MANO` («Devolvele $X en mano o por transferencia.»). `modo`: `API` o `MANUAL`.
+- Después del 200 el ticket vuelve a `EnCurso` (`GET /api/caja/ticket`), sin pagos parciales y sin el recargo por cuotas de lo devuelto. Repetir el pedido no devuelve dos veces: reintenta solo las `PENDIENTE`.
+- **Errores:** 409 `sin_partes` («No hay nada cobrado para devolver.»), `cobro_en_curso` (hay una espera abierta: cancelarla antes), `sin_turno`, `pin_requerido`; 403 `pin_incorrecto`; 400 `datos_invalidos`.
+- **`GET /api/caja/devoluciones-tramo`** (aviso de la caja): las `PENDIENTE` y `A_MANO`, misma forma.
+- **`POST /api/caja/devoluciones-tramo/{id}/reintentar`** y **`…/{id}/hecha`** (sin cuerpo; devuelven la devolución). `hecha` pasa `A_MANO` a `HECHA_A_MANO`; sobre una `PENDIENTE` da 409 `devolucion_en_curso`, sobre una `DEVUELTA` 409 `devolucion_resuelta`; 404 `no_existe`.
+- Efectivo, fiado y medios a mano no hay que devolverlos: hasta «Cobrar» no se registraron. Las partes «Cargadas» las descarta la pantalla.
+
+## Cierres anteriores y «Último cierre» al abrir turno (T-NUE-18)
+- **Backend hecho; falta conectar la pantalla** (Z-Cierres-anteriores, Z-Abrir-turno; RF-20).
+- `GET /api/caja/cierres?limite=N` (misma ruta y permisos) suma en cada cierre `"abierto_por":"Ana"`, `"cerrado_por":"Ana"`, `"contado_efectivo_centavos":26550000`, `"vendido_centavos":73505000`, `"cantidad_ventas":75`.
+- «Quién» = `cerrado_por`. «Vendido» = `vendido_centavos`. Columna «Efectivo» = `diferencia_centavos`.
+- «Último cierre» al abrir turno: `?limite=1`; «Quedó en el cajón» = `contado_efectivo_centavos` (lo contado al cerrar; si se sacó plata después sin registrarla, el sistema no lo sabe).
+
+## Cierre X y Z: ventas por medio y cuenta (T-NUE-19)
+- **Backend hecho; falta conectar la pantalla** (Z-Cierre-X, Z-Cierre-Z; RF-20).
+- El objeto `resumen` de `POST /api/caja/turno/cierre-x`, `…/cierre-z/previa` y `…/cierre-z` suma `"ventas_detalle":[{"medio":"TARJETA","cuenta_cobro_id":3,"cuenta_nombre":"Point del mostrador","cantidad_ventas":6,"monto_centavos":11875000,"lotes":["042"]}]`.
+- Solo ventas (sin cobros de cuenta ni devoluciones), ordenado efectivo, transferencia, QR, tarjeta y fiado. `cuenta_cobro_id` y `cuenta_nombre` null sin cuenta; `lotes` solo con tarjeta a mano (si no, `[]`).
+- «Total vendido · 75 ventas» = suma de `monto_centavos` y `cantidad_ventas` del resumen (una venta mixta cuenta en cada renglón, así que los renglones pueden sumar más ventas).
+
+## Cierre Z: tickets en espera y nota del cierre (T-NUE-20)
+- **Backend hecho; falta conectar la pantalla** (Z-Cierre-Z; RF-02, RF-20, propuesta 0087, migración 0080). El cambio de comportamiento ya rige: el Cierre Z cancela los tickets en espera.
+- `POST /api/caja/turno/cierre-z/previa` suma `"tickets_en_espera": 2` (los que se van a cancelar): «Hay 2 tickets en espera. Al cerrar se cancelan.» La pantalla actual todavía dice que pasan al turno siguiente: hay que cambiar el texto y las e2e que lo esperen.
+- `POST /api/caja/turno/cierre-z` admite `"nota":"…"` (opcional, hasta 200 caracteres; 400 `datos_invalidos` «La nota del cierre es muy larga.»). La respuesta suma `"tickets_cancelados"` y `"nota"`; `tickets_en_espera` pasa a ser los que quedaron (0, salvo uno con plata cobrada sin cerrar).
+- `GET /api/caja/cierres` suma `"nota"` (`""` sin nota). El impreso del Z lleva la nota y «Se cancelaron N tickets en espera.».
+
+## Retiro, ingreso y pago a proveedor: efectivo en el cajón (T-NUE-21)
+- **Backend hecho; falta conectar la pantalla** (Z-Retiro, Z-Ingreso, Z-Pago-a-proveedor; RF-20, propuesta 0088).
+- `POST /api/caja/turno/efectivo-en-cajon` cuerpo `{"pin":""}` (vacío solo con el Dueño verificado) → `{"turno_id":8,"esperado_efectivo_centavos":8425000}`. «Queda después» lo calcula la pantalla (resta o suma el importe escrito).
+- Errores: 409 `pin_requerido`/`sin_turno`, 403 `pin_incorrecto`. Sin PIN la pantalla muestra «—» en los dos renglones. Cada consulta con éxito se audita (`EFECTIVO_ESPERADO_VISTO`): pedirla una vez al tocar «ver», no en cada tecla.
+- `GET /api/caja/turno/efectivo-esperado` (ya existía) pasó a estar vedada al Cajero (403 `sin_permiso`). Ninguna pantalla la usaba.
+
+## Avisos de salud: impresora, tope anual y facturas rechazadas (T-NUE-22)
+- **Backend hecho** (Z-Salud; RF-75, RN-02). `GET /api/salud/avisos` (misma forma y permisos) suma tres códigos; también salen en la vista previa y el resultado del Z.
+- `IMPRESORA_SIN_RESPUESTA` (`grave`, `datos:{}`): la PC no puede usar el dispositivo (mismo chequeo que el diagnóstico; no manda nada). No detecta la falta de papel. Con `POS_IMPRESORA=falso` no sale.
+- `TOPE_ANUAL_ALTO` (`advertencia` en semáforo amarillo o rojo, `grave` superado): `datos:{"cuit","porcentaje_pb","nivel"}`. «Conviene cobrar con otra cuenta.» lo agrega la pantalla.
+- `FACTURA_RECHAZADA` (`grave`): `datos:{"cantidad":1,"facturas":[{"venta_id":41,"numero_ticket":1281,"monto_centavos":1530000}]}` (`venta_id` y `numero_ticket` 0 si no es de una venta).
+- «Probar» de la impresora ya existe (`/api/diagnostico/imprimir`, solo Dueño). «Hace 3 días que no se sube la copia»: el aviso `BACKUP_NO_SUBIDO` no trae la antigüedad; sale de `GET /api/backups`.
+
+## Resumen del día: solo el Dueño (T-NUE-23)
+- **Backend hecho** (Z-Resumen-del-dia; RF-58, propuesta 0089). `GET /api/caja/cierres/{id}/resumen-diario` pasó a estar vedada al Cajero: 403 `sin_permiso`.
+- La pantalla tiene que ocultar al Cajero «Mandar resumen» (Z-Cierres-anteriores) y «Mandar el resumen al Dueño por WhatsApp» (Z-Turno-cerrado, que lo dibuja en la pantalla de Ana: las dos láminas se contradicen y ganó «Solo el Dueño»).
+
+## Contar el efectivo y cierre trabado (T-NUE-24)
+- **Backend hecho; falta conectar la pantalla** (Z-Contar, Z-Cierre-bloqueado; RF-20).
+- «Declarar»: `POST /api/caja/turno/cierre-z/previa` admite `"anotar": true`: misma respuesta, el turno sigue abierto y queda auditado lo contado (con el `detalle` de billetes). El paso 1 del Z sigue sin mandarlo.
+- `409 ticket_en_curso` del Z suma `error.tickets: [{"numero_ticket":1284,"productos":8}]`. «Hay un ticket abierto con 8 productos.»
+- `409 esperado_cambio` suma `error.cambio_centavos` (con signo): positivo, entró plata («Entró $4.650»); negativo, salió.

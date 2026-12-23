@@ -13,6 +13,7 @@ import (
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/diagnostico"
 )
 
 // cargarConfigSalud lee config/salud.json (RF-75). Sin archivo rige el defecto; inválido da error y main usa el defecto (ADR 0075).
@@ -171,7 +172,7 @@ func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.Top
 	}
 	out := make([]contabilidaddominio.TopeCUIT, 0, len(r.Cuits))
 	for _, c := range r.Cuits {
-		t := contabilidaddominio.TopeCUIT{CUIT: c.CUIT, RazonSocial: c.RazonSocial}
+		t := contabilidaddominio.TopeCUIT{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Nivel: string(c.Estado.Nivel)}
 		if c.TopeAnualCentavos != nil {
 			pb := int(c.Estado.PorcentajePB)
 			t.PorcentajePB = &pb
@@ -179,4 +180,34 @@ func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.Top
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+func (f fuenteFiscalSalud) Rechazadas(ctx context.Context) ([]contabilidaddominio.FacturaRechazada, error) {
+	p, err := f.svc.Pendientes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []contabilidaddominio.FacturaRechazada
+	for _, c := range p.Comprobantes {
+		if c.Motivo != "RECHAZADO" {
+			continue
+		}
+		r := contabilidaddominio.FacturaRechazada{MontoCentavos: c.MontoCentavos}
+		if c.VentaID != nil {
+			r.VentaID = *c.VentaID
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// impresoraSalud implementa contabilidad.FuenteImpresora con el mismo chequeo del diagnóstico (ADR 0070):
+// mira el dispositivo, no le manda nada. La impresora simulada no avisa.
+type impresoraSalud struct {
+	sis  diagnostico.Sistema
+	ruta string
+}
+
+func (i impresoraSalud) Falla() bool {
+	return diagnostico.ChequearImpresora(i.sis, i.ruta).Marca == diagnostico.Falla
 }

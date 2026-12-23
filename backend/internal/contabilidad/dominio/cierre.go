@@ -3,6 +3,7 @@ package dominio
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -55,6 +56,17 @@ type VentasCuenta struct {
 	MontoCentavos dinero.Centavos
 }
 
+// VentasMedioCuenta es un renglón de «Ventas por medio y por cuenta»: solo ventas cobradas (sin cobros
+// de cuenta ni devoluciones), así que sus montos suman el total vendido.
+type VentasMedioCuenta struct {
+	Medio          string
+	CuentaCobroID  *int64 // nil: efectivo, fiado y lo que no tiene cuenta
+	CuentaNombre   string
+	CantidadVentas int
+	MontoCentavos  dinero.Centavos
+	Lotes          []string // solo tarjeta a mano
+}
+
 // ResumenTurno es lo que muestran e imprimen el Cierre X, F2 y el Cierre Z.
 // Todo se suma por PAGO.turno_id y MOVIMIENTO_CAJA.turno_id hasta Hasta
 // (inclusive): un ticket pausado cuenta en el turno donde se cobró.
@@ -65,6 +77,7 @@ type ResumenTurno struct {
 	Operador        string // quien abrió el turno
 	CantidadVentas  int    // ventas distintas con PAGO de este turno
 	VentasPorMedio  []VentasMedio
+	VentasDetalle   []VentasMedioCuenta
 	VentasPorCuenta []VentasCuenta
 	LotesTarjeta    []LoteTarjetaEsperado
 	Componentes     ComponentesEsperado
@@ -84,6 +97,10 @@ type CierreTurno struct {
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
 	Conteo             []RenglonConteo // nil si no se cargó billete por billete
+	CerradoPor         string          // quien hizo el Z (Operador es quien abrió)
+	VendidoCentavos    dinero.Centavos // ventas cobradas en el turno
+	CantidadVentas     int
+	Nota               string // nota del cierre; "" sin nota
 }
 
 // PreviaCierre es F2 y el paso 1 del Z: no se guarda.
@@ -92,6 +109,7 @@ type PreviaCierre struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
+	TicketsEnEspera    int // los que se van a cancelar al cerrar
 	Avisos             []Aviso
 }
 
@@ -102,7 +120,9 @@ type ResultadoCierreZ struct {
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
 	Cierre             time.Time
-	TicketsEnEspera    int
+	TicketsEnEspera    int // los que quedaron en espera (con plata sin cerrar)
+	TicketsCancelados  int
+	Nota               string
 	ConciliacionesLote []ConciliacionLote
 	LotesPendientes    int
 	LotesConDiferencia int
@@ -115,7 +135,8 @@ type ResultadoCierreZ struct {
 type ImpresionCierre struct {
 	Resumen            ResumenTurno
 	Cierre             *CierreTurno // nil si el turno sigue abierto
-	TicketsEnEspera    int          // en un turno cerrado, los que había al cerrar
+	TicketsEnEspera    int          // en un turno cerrado, los que quedaron en espera
+	TicketsCancelados  int
 	ConciliacionesLote []ConciliacionLote
 }
 
@@ -217,4 +238,16 @@ func ConciliarLotes(esperados []LoteTarjetaEsperado, declaraciones []Declaracion
 		res.Lotes = append(res.Lotes, item)
 	}
 	return res, nil
+}
+
+// NotaCierreMax es el largo máximo de la nota del cierre, en caracteres.
+const NotaCierreMax = 200
+
+// NotaCierre limpia la nota opcional del Cierre Z.
+func NotaCierre(nota string) (string, error) {
+	nota = strings.TrimSpace(nota)
+	if utf8.RuneCountInString(nota) > NotaCierreMax {
+		return "", DatosInvalidos("La nota del cierre es muy larga.")
+	}
+	return nota, nil
 }

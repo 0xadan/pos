@@ -462,7 +462,7 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 		m := err.Error()
 		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&
 			(strings.Contains(m, "pago es de solo agregado") || strings.Contains(m, "UNIQUE constraint failed: pago.cuenta_cobro_id")) {
-			return 0, dominio.ErrCuponRepetido
+			return 0, cuponRepetido(ctx, q, p)
 		}
 		return 0, fmt.Errorf("guardar pago: %w", err)
 	}
@@ -759,4 +759,16 @@ func (*Repositorio) MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor
 		out[m.ClienteID] = append(out[m.ClienteID], m)
 	}
 	return out, filas.Err()
+}
+
+// cuponRepetido devuelve ErrCuponRepetido, con el número de la venta que ya usó el cupón si fue una venta.
+func cuponRepetido(ctx context.Context, q db.Ejecutor, p dominio.Pago) error {
+	var numero sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id
+		WHERE p.cuenta_cobro_id = ? AND p.lote = ? AND p.cupon = ? LIMIT 1`,
+		*p.CuentaCobroID, *p.Lote, *p.Cupon).Scan(&numero)
+	if err != nil || !numero.Valid {
+		return dominio.ErrCuponRepetido
+	}
+	return &dominio.CuponRepetido{VentaNumeroTicket: numero.Int64}
 }

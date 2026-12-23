@@ -70,7 +70,9 @@ type DatosCierre struct {
 	GastosCentavos               dinero.Centavos
 	DevolucionesEfectivoCentavos dinero.Centavos // negativas
 	Movimientos                  []MovimientoCierre
-	EsperadoCentavos             dinero.Centavos // solo Z
+	EsperadoCentavos             dinero.Centavos // solo Z: los que quedaron en espera
+	TicketsCancelados            int             // solo Z
+	Nota                         string          // solo Z
 	ContadoCentavos              dinero.Centavos // solo Z
 	DiferenciaCentavos           dinero.Centavos // solo Z: contado − esperado
 	TicketsEnEspera              int             // solo Z
@@ -209,6 +211,20 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 				aviso = "Hay " + strconv.Itoa(d.TicketsEnEspera) + " tickets en espera. Pasan al turno siguiente."
 			}
 			for _, r := range partirPorPalabra(aviso, n, renglonesTextoLibre) {
+				l = append(l, izquierda(r))
+			}
+		}
+		if d.TicketsCancelados > 0 {
+			aviso := "Se canceló 1 ticket en espera."
+			if d.TicketsCancelados > 1 {
+				aviso = "Se cancelaron " + strconv.Itoa(d.TicketsCancelados) + " tickets en espera."
+			}
+			for _, r := range partirPorPalabra(aviso, n, renglonesTextoLibre) {
+				l = append(l, izquierda(r))
+			}
+		}
+		if d.Nota != "" {
+			for _, r := range partirPorPalabra("Nota: "+d.Nota, n, 6) {
 				l = append(l, izquierda(r))
 			}
 		}

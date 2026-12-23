@@ -621,3 +621,22 @@ func TestMasUsadosDeTurno_EnLectura_RF63(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// RF-63: sin turno la lista se calcula sin guardar nada; con «ocultar» no sale ninguna.
+func TestMasUsadosPrevistos_RF63(t *testing.T) {
+	e := nuevoEntorno(t)
+	jamon := e.pesable("Jamón cocido", 120)
+	e.ventas.Fijar(vendido(1, jamon, time.Hour))
+	ctx := t.Context()
+
+	lista, err := e.svc.MasUsadosPrevistos(ctx, e.base.Lector())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lista) == 0 || lista[0].ProductoID != jamon {
+		t.Fatalf("previstos = %+v; quiero primero el jamón", lista)
+	}
+	if t1, err := e.svc.TurnoAbierto(ctx); err != nil || t1 != nil {
+		t.Fatalf("leer no abre un turno: %+v, %v", t1, err)
+	}
+}

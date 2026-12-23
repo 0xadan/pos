@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -68,6 +70,10 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	}
 	if err := filas.Err(); err != nil {
 		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por medio del turno %d: %w", turnoID, err)
+	}
+
+	if out.VentasDetalle, err = ventasDetalle(ctx, q, turnoID, corte); err != nil {
+		return dominio.ResumenTurno{}, err
 	}
 
 	filasCta, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, SUM(p.monto_centavos)
@@ -136,12 +142,49 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	return out, nil
 }
 
+// ventasDetalle agrupa las ventas del turno por medio y cuenta, en el orden en que se muestran.
+func ventasDetalle(ctx context.Context, q db.Ejecutor, turnoID int64, corte string) ([]dominio.VentasMedioCuenta, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.medio, p.cuenta_cobro_id, c.nombre, count(DISTINCT p.venta_id), SUM(p.monto_centavos),
+		GROUP_CONCAT(DISTINCT p.lote)
+		FROM pago p LEFT JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE p.turno_id = ? AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= ?
+		GROUP BY p.medio, p.cuenta_cobro_id, c.nombre HAVING SUM(p.monto_centavos) <> 0
+		ORDER BY CASE p.medio WHEN 'EFECTIVO' THEN 1 WHEN 'TRANSFERENCIA' THEN 2 WHEN 'QR' THEN 3 WHEN 'TARJETA' THEN 4 ELSE 5 END,
+			c.nombre, p.cuenta_cobro_id`, turnoID, corte)
+	if err != nil {
+		return nil, fmt.Errorf("detallar las ventas del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+	out := []dominio.VentasMedioCuenta{}
+	for filas.Next() {
+		var (
+			v             dominio.VentasMedioCuenta
+			cuenta        sql.NullInt64
+			nombre, lotes sql.NullString
+			monto         int64
+		)
+		if err := filas.Scan(&v.Medio, &cuenta, &nombre, &v.CantidadVentas, &monto, &lotes); err != nil {
+			return nil, fmt.Errorf("leer el detalle de ventas del turno %d: %w", turnoID, err)
+		}
+		if cuenta.Valid {
+			v.CuentaCobroID = &cuenta.Int64
+		}
+		v.CuentaNombre, v.MontoCentavos, v.Lotes = nombre.String, dinero.Centavos(monto), []string{}
+		if lotes.String != "" {
+			v.Lotes = strings.Split(lotes.String, ",")
+			slices.Sort(v.Lotes)
+		}
+		out = append(out, v)
+	}
+	return out, filas.Err()
+}
+
 // CerrarTurno pasa el turno ABIERTO a CERRADO con los importes del arqueo. Si
 // no está ABIERTO (cerrado o inexistente), dominio.ErrSinTurno.
-func (*Repositorio) CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time) error {
+func (*Repositorio) CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time, nota string) error {
 	r, err := q.ExecContext(ctx, `UPDATE caja_turno SET estado = 'CERRADO', esperado_efectivo_centavos = ?,
-		contado_efectivo_centavos = ?, diferencia_centavos = ?, cierre = ?
-		WHERE id = ? AND estado = 'ABIERTO'`, int64(esperado), int64(contado), int64(diferencia), db.Fecha(cierre), turnoID)
+		contado_efectivo_centavos = ?, diferencia_centavos = ?, cierre = ?, nota_cierre = NULLIF(?, '')
+		WHERE id = ? AND estado = 'ABIERTO'`, int64(esperado), int64(contado), int64(diferencia), db.Fecha(cierre), nota, turnoID)
 	if err != nil {
 		return fmt.Errorf("cerrar el turno %d: %w", turnoID, err)
 	}
@@ -189,7 +232,8 @@ func (*Repositorio) ContarParcialesCierre(ctx context.Context, q db.Ejecutor) (i
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM venta v
 		WHERE v.estado = 'EsperandoPago'
-		  AND EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.estado = 'Aprobado')`).Scan(&n)
+		  AND EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.estado = 'Aprobado'
+		    AND NOT EXISTS (SELECT 1 FROM devolucion_tramo d WHERE d.intento_id = i.id))`).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("contar ventas con una parte cobrada: %w", err)
 	}
@@ -206,18 +250,26 @@ func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, err
 }
 
 const selectCierre = `SELECT t.id, t.apertura, t.cierre, u.nombre, t.fondo_fijo_centavos,
-	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json
+	t.esperado_efectivo_centavos, t.contado_efectivo_centavos, t.diferencia_centavos, a.detalle_json,
+	cz.nombre, t.nota_cierre,
+	(SELECT COALESCE(SUM(p.monto_centavos), 0) FROM pago p
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre),
+	(SELECT count(DISTINCT p.venta_id) FROM pago p
+		WHERE p.turno_id = t.id AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= t.cierre)
 	FROM caja_turno t JOIN usuario u ON u.id = t.usuario_id
-	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id`
+	LEFT JOIN arqueo_detalle a ON a.turno_id = t.id
+	LEFT JOIN (SELECT l.entidad_id, uz.nombre, MAX(l.id) FROM log_auditoria l JOIN usuario uz ON uz.id = l.usuario_id
+		WHERE l.accion = 'CIERRE_Z' AND l.entidad = 'caja_turno' GROUP BY l.entidad_id) cz ON cz.entidad_id = t.id`
 
 func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	var (
 		c                        dominio.CierreTurno
 		apertura, cierre         string
 		fondo, esp, cont, difere int64
-		conteo                   sql.NullString
+		conteo, cerro, nota      sql.NullString
+		vendido                  int64
 	)
-	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo); err != nil {
+	if err := s.Scan(&c.TurnoID, &apertura, &cierre, &c.Operador, &fondo, &esp, &cont, &difere, &conteo, &cerro, &nota, &vendido, &c.CantidadVentas); err != nil {
 		return dominio.CierreTurno{}, err
 	}
 	var err error
@@ -226,6 +278,12 @@ func escanearCierre(s escaner) (dominio.CierreTurno, error) {
 	}
 	if c.Cierre, err = db.LeerFecha(cierre); err != nil {
 		return dominio.CierreTurno{}, fmt.Errorf("turno %d cierre: %w", c.TurnoID, err)
+	}
+	c.VendidoCentavos = dinero.Centavos(vendido)
+	c.Nota = nota.String
+	c.CerradoPor = c.Operador
+	if cerro.Valid {
+		c.CerradoPor = cerro.String
 	}
 	c.FondoFijoCentavos = dinero.Centavos(fondo)
 	c.EsperadoCentavos = dinero.Centavos(esp)
@@ -274,20 +332,20 @@ func (*Repositorio) ObtenerCierre(ctx context.Context, q db.Ejecutor, turnoID in
 	return c, nil
 }
 
-// PausadasAlCerrar devuelve los tickets en espera que había al cerrar el turno
-// (detalle "pausadas" de su CIERRE_Z); 0 si no hay auditoría del cierre.
-func (*Repositorio) PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (int, error) {
-	var n sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT json_extract(detalle_json, '$.pausadas') FROM log_auditoria
-		WHERE accion = 'CIERRE_Z' AND entidad = 'caja_turno' AND entidad_id = ?
-		ORDER BY id DESC LIMIT 1`, turnoID).Scan(&n)
+// PausadasAlCerrar devuelve los tickets en espera que quedaron al cerrar el turno y los que canceló el
+// cierre (detalle de su CIERRE_Z); 0 si no hay auditoría del cierre.
+func (*Repositorio) PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (int, int, error) {
+	var quedaron, canceladas sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT json_extract(detalle_json, '$.pausadas'), json_extract(detalle_json, '$.en_espera_cancelados')
+		FROM log_auditoria WHERE accion = 'CIERRE_Z' AND entidad = 'caja_turno' AND entidad_id = ?
+		ORDER BY id DESC LIMIT 1`, turnoID).Scan(&quedaron, &canceladas)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
+		return 0, 0, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("leer los tickets en espera del cierre %d: %w", turnoID, err)
+		return 0, 0, fmt.Errorf("leer los tickets en espera del cierre %d: %w", turnoID, err)
 	}
-	return int(n.Int64), nil
+	return int(quedaron.Int64), int(canceladas.Int64), nil
 }
 
 // InsertarConciliacionesLote persiste las conciliaciones por lote de tarjeta
@@ -354,6 +412,39 @@ func (*Repositorio) ListarConciliacionesLote(ctx context.Context, q db.Ejecutor,
 		}
 		l.Conciliado = conc == 1
 		out = append(out, l)
+	}
+	return out, filas.Err()
+}
+
+// NumeroTicket devuelve el número de ticket de una venta.
+func (*Repositorio) NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, error) {
+	var n int64
+	if err := q.QueryRowContext(ctx, `SELECT numero_ticket FROM venta WHERE id = ?`, ventaID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("leer el número de la venta %d: %w", ventaID, err)
+	}
+	return n, nil
+}
+
+// TicketsEnCurso lista las ventas que cuenta ContarBloqueosCierre, con sus renglones activos.
+func (*Repositorio) TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error) {
+	filas, err := q.QueryContext(ctx, `SELECT v.numero_ticket,
+		(SELECT count(*) FROM item_venta i WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas)
+		FROM venta v
+		WHERE v.estado = 'EsperandoPago'
+		   OR (v.estado = 'EnCurso' AND EXISTS (SELECT 1 FROM item_venta i
+		       WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas))
+		ORDER BY v.id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar tickets en curso: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.TicketAbierto
+	for filas.Next() {
+		var t dominio.TicketAbierto
+		if err := filas.Scan(&t.NumeroTicket, &t.Productos); err != nil {
+			return nil, fmt.Errorf("leer ticket en curso: %w", err)
+		}
+		out = append(out, t)
 	}
 	return out, filas.Err()
 }

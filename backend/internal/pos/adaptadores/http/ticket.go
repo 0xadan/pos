@@ -284,7 +284,7 @@ type categoriaPanelSalida struct {
 }
 
 type panelSalida struct {
-	TurnoID    int64                  `json:"turno_id"`
+	TurnoID    *int64                 `json:"turno_id"` // null sin turno abierto
 	MasUsados  []productoPanelSalida  `json:"mas_usados"`
 	Categorias []categoriaPanelSalida `json:"categorias"`
 }
@@ -306,6 +306,14 @@ func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
 		Activo:              p.Activo,
 		FotoURL:             p.FotoURL,
 	}
+}
+
+// idONulo devuelve nil para el id 0.
+func idONulo(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
 }
 
 func (m *manejador) panel(w http.ResponseWriter, r *http.Request) {
@@ -334,7 +342,7 @@ func (m *manejador) panel(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, panelSalida{
-		TurnoID:    p.TurnoID,
+		TurnoID:    idONulo(p.TurnoID),
 		MasUsados:  masUsados,
 		Categorias: cats,
 	})
