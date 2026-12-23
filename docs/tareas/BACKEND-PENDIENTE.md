@@ -271,3 +271,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Toda venta que devuelve la API (ticket, espera, detalle) suma `"nota": "…" | null`.
 - **Errores:** 400 `datos_invalidos`; 404 `no_existe`; 409 `sin_turno`, `transicion_invalida` (no es el ticket abierto), `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
 - **Permisos:** Cajero y Dueño.
+
+## N5 · Deshacer el último renglón quitado (T-NUE-03)
+- **Backend hecho; falta conectar la pantalla** (propuesta 0081).
+- **Contrato:** `POST /api/ventas/{id}/items/{item_id}/restaurar`, sin cuerpo → 200 `{ "venta": {…} }`. `item_id` es el renglón sobre el que se hizo Supr; deshace ese solo Supr (una unidad o la línea entera, con sus descuentos).
+- **Errores:** 400 `datos_invalidos`; 409 `sin_deshacer` («Ya no se puede deshacer. Cargalo de nuevo.»: se cargó otra cosa, ya se deshizo, el renglón no es el último quitado, el ticket ya no es el abierto o el servidor se reinició), `sin_turno`, `cobro_en_curso`, `cobro_parcial` o `pago_sin_cerrar`.
+- **Permisos:** Cajero y Dueño, sin PIN. Audita `ITEM_RESTAURADO` (falta su nombre legible en Informes › Auditoría).

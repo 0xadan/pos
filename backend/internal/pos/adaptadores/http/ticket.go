@@ -451,6 +451,22 @@ func (m *manejador) suprimirItem(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
 }
 
+func (m *manejador) restaurarItem(w http.ResponseWriter, r *http.Request) {
+	ventaID, errVenta := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("item_id"), 10, 64)
+	if errVenta != nil || ventaID <= 0 || err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ítem no es válido."))
+		return
+	}
+	v, err := m.svc.RestaurarItem(r.Context(), ventaID, id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	m.svc.AvisarVisor(r.Context()) // la ruta no está bajo /api/caja/
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
 func (m *manejador) sumarItem(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {

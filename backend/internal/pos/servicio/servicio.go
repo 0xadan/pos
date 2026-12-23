@@ -22,6 +22,7 @@ import (
 // Acciones de auditoría del módulo pos (RN-21).
 const (
 	AccionItemBorrado          = "ITEM_BORRADO"
+	AccionItemRestaurado       = "ITEM_RESTAURADO"
 	AccionTicketCancelado      = "TICKET_CANCELADO"
 	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
 	AccionTicketReimpreso      = "TICKET_REIMPRESO"
@@ -42,6 +43,7 @@ const (
 func Acciones() []string {
 	return []string{
 		AccionItemBorrado,
+		AccionItemRestaurado,
 		AccionTicketCancelado,
 		AccionFiadoSobreLimite,
 		AccionTicketReimpreso,
@@ -389,6 +391,7 @@ type Servicio struct {
 	aud             *auditoria.Servicio
 	agruparEscaneos bool
 	fiadoEnabled    bool
+	quitados        quitados // «Deshacer» del último renglón quitado
 	// T-PC4-01: formato de la etiqueta de la balanza (nil = no se interpreta).
 	muBalanza      sync.RWMutex
 	formatoBalanza *dominio.FormatoBalanza

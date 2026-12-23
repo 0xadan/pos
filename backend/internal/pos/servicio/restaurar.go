@@ -1,0 +1,125 @@
+package servicio
+
+import (
+	"context"
+	"sync"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
+)
+
+// renglonQuitado es lo necesario para deshacer el último Supr de un dispositivo.
+type renglonQuitado struct {
+	ventaID, itemID int64
+	huella          string              // del ticket tal como quedó
+	antes           []dominio.ItemVenta // las líneas que cambiaron, como estaban
+}
+
+// quitados guarda el último renglón quitado por dispositivo. Vive en memoria: es solo el «Deshacer» del
+// aviso, que no sobrevive a un reinicio. La huella se comprueba contra la base, así que nada viejo se aplica.
+type quitados struct {
+	mu  sync.Mutex
+	por map[int64]renglonQuitado
+}
+
+func (q *quitados) guardar(dispositivoID int64, r renglonQuitado) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.por == nil {
+		q.por = map[int64]renglonQuitado{}
+	}
+	q.por[dispositivoID] = r
+}
+
+func (q *quitados) leer(dispositivoID int64) renglonQuitado {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.por[dispositivoID]
+}
+
+func (q *quitados) olvidar(dispositivoID int64) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.por, dispositivoID)
+}
+
+// RestaurarItem deshace el último renglón quitado mientras el ticket siga igual que como quedó (RF-02):
+// si se cargó otra cosa o hay un cobro abierto, no. Se audita sin PIN (RN-21).
+func (s *Servicio) RestaurarItem(ctx context.Context, ventaID, itemID int64) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
+			return err
+		}
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
+		if err != nil {
+			return err
+		}
+		q := s.quitados.leer(disp.ID)
+		if v == nil || v.ID != ventaID || q.ventaID != ventaID || q.itemID != itemID || q.huella != v.Huella() {
+			return dominio.ErrSinDeshacer
+		}
+		if err := v.RestaurarItems(itemID, q.antes); err != nil {
+			return err
+		}
+		for _, it := range q.antes {
+			if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
+				return err
+			}
+		}
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
+			return err
+		}
+		usuarioID, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		detalle := detalleItemRestaurado{VentaID: v.ID}
+		for _, it := range q.antes {
+			if it.ID == itemID {
+				detalle.ProductoID, detalle.Descripcion, detalle.CantidadMilesimas = it.ProductoID, it.Descripcion, it.CantidadMilesimas
+			}
+		}
+		entID := itemID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     operador.ID(ctx, usuarioID),
+			DispositivoID: disp.ID,
+			Accion:        AccionItemRestaurado,
+			Entidad:       entidadItemVenta,
+			EntidadID:     &entID,
+			Detalle:       detalle,
+		}); err != nil {
+			return err
+		}
+		activos := make([]dominio.ItemVenta, 0, len(v.Items))
+		for _, it := range v.Items {
+			if it.CantidadMilesimas > 0 {
+				activos = append(activos, it)
+			}
+		}
+		v.Items = activos
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	s.quitados.olvidar(disp.ID)
+	return salida, nil
+}

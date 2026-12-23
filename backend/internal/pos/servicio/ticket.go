@@ -2,13 +2,14 @@ package servicio
 
 import (
 	"context"
-	"pos/backend/internal/shared/operador"
+	"slices"
 	"strconv"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 )
 
 // EscanearPedido es la entrada para agregar un producto, genérico o pesable al ticket.
@@ -60,6 +61,13 @@ type detalleItemBorrado struct {
 	Descripcion               string           `json:"descripcion"`
 	CantidadAnteriorMilesimas dinero.Milesimas `json:"cantidad_anterior_milesimas"`
 	CantidadNuevaMilesimas    dinero.Milesimas `json:"cantidad_nueva_milesimas"`
+}
+
+type detalleItemRestaurado struct {
+	VentaID           int64            `json:"venta_id"`
+	ProductoID        *int64           `json:"producto_id"`
+	Descripcion       string           `json:"descripcion"`
+	CantidadMilesimas dinero.Milesimas `json:"cantidad_milesimas"`
 }
 
 // TicketEnCurso devuelve el ticket EnCurso del dispositivo o nil si no hay uno.
@@ -678,6 +686,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 		return dominio.Venta{}, err
 	}
 	var salida dominio.Venta
+	var quitado renglonQuitado
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
@@ -693,6 +702,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			return dominio.ErrNoExiste
 		}
 
+		previos := slices.Clone(v.Items)
 		type estadoItem struct {
 			cant dinero.Milesimas
 			imp  dinero.Centavos
@@ -710,9 +720,12 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 		if err != nil {
 			return err
 		}
+		var cambiados []dominio.ItemVenta
 		for _, it := range v.Items {
 			prev := antes[it.ID]
 			if it.CantidadMilesimas != prev.cant || it.ImporteCentavos != prev.imp {
+				i := slices.IndexFunc(previos, func(p dominio.ItemVenta) bool { return p.ID == it.ID })
+				cambiados = append(cambiados, previos[i])
 				if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
 					return err
 				}
@@ -764,11 +777,13 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			return err
 		}
 		salida = *v
+		quitado = renglonQuitado{ventaID: v.ID, itemID: itemID, huella: v.Huella(), antes: cambiados}
 		return nil
 	})
 	if err != nil {
 		return dominio.Venta{}, err
 	}
+	s.quitados.guardar(disp.ID, quitado)
 	return salida, nil
 }
 

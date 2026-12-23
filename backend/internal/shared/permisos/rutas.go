@@ -359,6 +359,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ventas/{id}/devoluciones":                  true,
 	"POST /api/ventas/{id}/reimprimir":                    true,
 	"PUT /api/ventas/{id}/nota":                           true,
+	"POST /api/ventas/{id}/items/{item_id}/restaurar":     true,
 	"GET /assets/":                                        true,
 	"GET /salud":                                          true,
 	"GET /ws":                                             true,
