@@ -245,6 +245,20 @@ func TestConectar_OtroClientID_LimpiaIDsPendientes(t *testing.T) {
 			t.Errorf("carpeta_id = %q; quiero una carpeta nueva (era %q)", nueva, carpeta)
 		}
 	})
+	// B9: tras desconectar puede entrar otra cuenta de Google. La carpeta se conserva: si no es suya, se crea otra al subir.
+	t.Run("desconectada y vuelta a conectar", func(t *testing.T) {
+		e, id, fid, carpeta := armar(t)
+		if err := e.svc.Desconectar(conCaja(t), pinBueno); err != nil {
+			t.Fatal(err)
+		}
+		e.conectarCon(clienteID)
+		if s := e.subida(id); s.driveFileID != "" || s.estado != "PENDIENTE" {
+			t.Errorf("subida = %+v; quiero PENDIENTE con drive_file_id limpio (era %q)", s, fid)
+		}
+		if _, c := e.conexion(); c != carpeta {
+			t.Errorf("carpeta_id = %q; quiero conservar %q", c, carpeta)
+		}
+	})
 	t.Run("mismo client_id", func(t *testing.T) {
 		e, id, fid, _ := armar(t)
 		e.conectarCon(clienteID)

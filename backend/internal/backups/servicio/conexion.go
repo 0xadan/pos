@@ -205,7 +205,7 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 	ctx = context.WithoutCancel(ctx)
 	// Sin la pasada: los secretos se guardan ya, sin esperar a una subida larga
 	// (el refresh token no puede quedar solo en memoria).
-	var cambio bool
+	var cambio, olvidar bool
 	err := s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		ahora := s.d.Reloj.Ahora()
 		previo, hay, err := s.d.Secretos.Cliente(ctx, tx)
@@ -213,6 +213,7 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 			return err
 		}
 		cambio = hay && previo.ClientID != c.cliente.ClientID
+		olvidar = cambio || !hay // desconectada antes: puede ser otra cuenta de Google
 		if err := s.d.Secretos.Guardar(ctx, tx, ahora, c.cliente, refresh); err != nil {
 			return err
 		}
@@ -234,7 +235,7 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 	// el drive_file_id a una fila SUBIENDO (solo PENDIENTE y ERROR).
 	s.pasada.Lock()
 	defer s.pasada.Unlock()
-	if cambio { // las sesiones y los IDs son de la otra app de Google
+	if olvidar { // las sesiones y los IDs pueden ser de otra app o de otra cuenta de Google
 		err = s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 			return s.d.Repo.LimpiarIDsPendientes(ctx, tx, s.d.Reloj.Ahora())
 		})

@@ -3,6 +3,7 @@
 package servicio_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -85,5 +86,31 @@ func TestTACertificadoVencidoNoLlama_RF09(t *testing.T) {
 	esperarError(t, err, dominio.ErrCertificadoGuardadoVencido)
 	if f.WSAA.Llamadas() != 0 {
 		t.Errorf("llamadas = %d; quiero 0", f.WSAA.Llamadas())
+	}
+}
+
+// RF-09 (auditoría 2026-12-22, B4): al apagar se espera la renovación en marcha, aunque quien la pidió ya se haya ido: el
+// TA emitido queda guardado antes de cerrar la base.
+func TestTAEsperarGuardaLaRenovacionEnMarcha_RF09(t *testing.T) {
+	f := nuevoFx(t)
+	entro, seguir := make(chan struct{}), make(chan struct{})
+	f.WSAA.AlLlamar = func(dominio.Credencial) { close(entro); <-seguir }
+	ctx, cancelar := context.WithCancel(f.Ctx)
+	hecho := make(chan struct{})
+	go func() { defer close(hecho); _, _ = f.TA.ObtenerTA(ctx, f.cuit, wsfe) }()
+	<-entro
+	cancelar()
+	<-hecho
+	espero := make(chan struct{})
+	go func() { defer close(espero); f.TA.Esperar() }()
+	select {
+	case <-espero:
+		t.Fatal("Esperar volvió con la renovación en marcha")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(seguir)
+	<-espero
+	if _, err := f.TA.ObtenerTA(f.Ctx, f.cuit, wsfe); err != nil || f.WSAA.Llamadas() != 1 {
+		t.Errorf("después de esperar: %v, %d llamadas; quiero el TA guardado y 1 llamada", err, f.WSAA.Llamadas())
 	}
 }

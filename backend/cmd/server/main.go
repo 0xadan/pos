@@ -452,6 +452,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoFiscal := fiscalsqlite.NuevoRepositorio(base, cifradorPagos)
 	puertosFiscales := puertosARCA(modoARCA)
 	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, puertosFiscales.wsaa, reloj.Sistema{}, modoARCA)
+	defer taFiscal.Esperar() // un permiso de ARCA ya emitido se guarda antes de cerrar la base
 	svcFiscal := fiscalservicio.Nuevo(base, repoFiscal, fiscalusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).ConTA(taFiscal)
 	// Un único cliente WSFE para la emisión (T-PC3-03) y el refresco diario de condiciones IVA (T-PC3-05, dec. 8).
 	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, puertosFiscales.wsfe)
@@ -708,11 +709,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
-	// Orden: servidor → seguidor → poller cobros → subidor Drive → worker → base.
+	// Orden: servidor → seguidor → poller cobros → subidor Drive → worker → permiso de ARCA → base.
 	pararSeguidor()
 	pararPollerCobros()
 	pararSubidorDrive()
 	pararCola()
+	taFiscal.Esperar()
 	if err := cerrarBase(); err != nil {
 		return err
 	}

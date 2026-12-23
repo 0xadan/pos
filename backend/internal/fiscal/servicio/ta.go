@@ -35,7 +35,12 @@ type ProveedorTA struct {
 	mu       sync.Mutex
 	candados map[string]*sync.Mutex
 	memoria  map[string]dominio.TAGuardado // TA emitido que no se pudo guardar
+	pedidos  sync.WaitGroup                // renovaciones en marcha
 }
+
+// Esperar bloquea hasta que terminan las renovaciones en marcha (como mucho timeoutLogin + timeoutGuardar): al apagar, un
+// TA ya emitido se llega a guardar con la base abierta.
+func (p *ProveedorTA) Esperar() { p.pedidos.Wait() }
 
 // NuevoProveedorTA arma el proveedor. entorno es el valor de POS_ARCA.
 func NuevoProveedorTA(b *db.Base, repo Repositorio, w dominio.WSAA, r reloj.Reloj, entorno string) *ProveedorTA {
@@ -150,7 +155,9 @@ func (p *ProveedorTA) renovar(ctx context.Context, m *sync.Mutex, retenido *bool
 	}
 	fin := make(chan res, 1)
 	dctx := context.WithoutCancel(ctx)
+	p.pedidos.Add(1)
 	go func() {
+		defer p.pedidos.Done()
 		defer m.Unlock()
 		defer func() {
 			if r := recover(); r != nil {

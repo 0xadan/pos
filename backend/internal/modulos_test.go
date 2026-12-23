@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -409,4 +410,36 @@ func TestPagos_DominioSinInfraestructura(t *testing.T) {
 			}
 		}
 	})
+}
+
+// RNF-07 RNF-08 y CLAUDE.md (hexagonal), auditoría 2026-12-22 (B14): los mismos límites para los módulos que faltaban. El
+// SQL dentro de fiscal/servicio es deuda conocida (B12): database/sql no se controla ahí.
+func TestRestoDeModulos_DominioSinInfraestructura(t *testing.T) {
+	const raiz = "pos/backend/internal/"
+	for _, mod := range []string{"fiscal", "ofertas", "hardware", "backups"} {
+		comunes := []string{"net/http", "modernc.org", raiz + "shared/servidor"}
+		capas := map[string][]string{
+			"servicio": comunes,
+			"dominio": append([]string{"database/sql", "encoding/json", "github.com/coder/websocket", "os",
+				raiz + "shared/db", raiz + "shared/auditoria", raiz + "shared/sesion", raiz + "shared/cifrado"}, comunes...),
+		}
+		for capa, malos := range capas {
+			dir := filepath.Join(mod, capa)
+			t.Run(dir, func(t *testing.T) {
+				for archivo, imps := range importsDe(t, dir) {
+					for _, i := range imps {
+						for _, m := range malos {
+							if i == m || strings.HasPrefix(i, m+"/") {
+								t.Errorf("%s/%s importa %s", dir, archivo, i)
+							}
+						}
+						// Ni adaptadores ni servicios, propios o de otro módulo: solo por un puerto.
+						if resto, ok := strings.CutPrefix(i, raiz); ok && (strings.Contains(resto, "/adaptadores") || strings.Contains(resto, "/servicio")) {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			})
+		}
+	}
 }

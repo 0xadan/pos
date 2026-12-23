@@ -63,6 +63,7 @@ type espia struct {
 	solicitudes    []dominio.SolicitudCAE
 	violaciones    []string
 	enSolicitar    func(cuit string)
+	enUltimo       func()
 	consultaSinCAE bool // ConsultarComprobante devuelve existe=true con CAE vacío
 	enVuelo        int32
 	maxEnVuelo     int32
@@ -84,6 +85,9 @@ func (e *espia) entrar(op string) {
 
 func (e *espia) UltimoAutorizado(ctx context.Context, a dominio.AuthWSFE, pv, tipo int) (int64, error) {
 	e.entrar("UltimoAutorizado")
+	if e.enUltimo != nil {
+		e.enUltimo()
+	}
 	return e.WSFE.UltimoAutorizado(ctx, a, pv, tipo)
 }
 
@@ -545,6 +549,23 @@ func TestEmitir_PVCambiado(t *testing.T) {
 		t.Errorf("ARCA recibió llamadas con el PV cambiado")
 	}
 	m.debePendiente(id, 1)
+}
+
+// RN-10 (auditoría 2026-12-22, B3): si cambian el punto de venta justo entre pedir el último número y mandar la factura,
+// sale con el punto de venta en el que se reservó su número.
+func TestEmitir_PVCambiaEnElMedio(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	m.esp.enUltimo = func() {
+		m.esp.enUltimo = nil
+		m.SQL(`UPDATE cuit_monotributo SET punto_venta = ? WHERE cuit = ?`, puntoVenta+1, m.cuit)
+	}
+	if err := m.emitir(id); err != nil {
+		t.Fatal(err)
+	}
+	if n := m.esp.nSolicitudes(); n != 1 || m.esp.solicitudes[0].PtoVta != puntoVenta {
+		t.Errorf("solicitudes = %+v; quiero una, con el punto de venta %d", m.esp.solicitudes, puntoVenta)
+	}
 }
 
 // RN-11: la condición IVA del receptor viaja siempre (5 Consumidor Final por defecto) y se respeta si es otra.

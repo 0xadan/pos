@@ -85,7 +85,8 @@ func (c *ClienteWSFE) UltimoAutorizado(ctx context.Context, cuit string, cbteTip
 	return n, err
 }
 
-// SolicitarCAE valida, fija el punto de venta y pide el CAE una sola vez (sin reintento ante 600).
+// SolicitarCAE valida y pide el CAE una sola vez (sin reintento ante 600). El punto de venta es el de la solicitud: su
+// número se reservó en ese, aunque alguien lo cambie en el medio. Sin punto de venta, usa el del CUIT.
 func (c *ClienteWSFE) SolicitarCAE(ctx context.Context, cuit string, s dominio.SolicitudCAE) (dominio.RespuestaCAE, error) {
 	if err := s.Validar(); err != nil {
 		return dominio.RespuestaCAE{}, err
@@ -98,7 +99,9 @@ func (c *ClienteWSFE) SolicitarCAE(ctx context.Context, cuit string, s dominio.S
 	if err != nil {
 		return dominio.RespuestaCAE{}, err
 	}
-	s.PtoVta = pv
+	if s.PtoVta == 0 {
+		s.PtoVta = pv
+	}
 	r, err := c.wsfe.SolicitarCAE(ctx, a, s)
 	if errors.Is(err, dominio.ErrTARechazado) {
 		// Se renueva para la próxima solicitud; esta no se reintenta.

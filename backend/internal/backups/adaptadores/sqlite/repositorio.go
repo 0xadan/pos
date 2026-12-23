@@ -273,7 +273,7 @@ func (*Repositorio) RecuperarSubiendoViejas(ctx context.Context, q db.Ejecutor, 
 	return int(n), err
 }
 
-// LimpiarIDsPendientes olvida los drive_file_id de lo PENDIENTE o en ERROR (otra app de Google no los ve).
+// LimpiarIDsPendientes olvida los drive_file_id de lo PENDIENTE o en ERROR (otra app u otra cuenta de Google no los ve).
 func (*Repositorio) LimpiarIDsPendientes(ctx context.Context, q db.Ejecutor, ahora time.Time) error {
 	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET drive_file_id = NULL, updated_at = ?
 		WHERE estado IN ('PENDIENTE', 'ERROR') AND drive_file_id IS NOT NULL`, db.Fecha(ahora))

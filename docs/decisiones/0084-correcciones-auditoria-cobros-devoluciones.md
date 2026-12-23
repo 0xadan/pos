@@ -43,3 +43,9 @@ Un pago por transferencia confirmado a mano (venta o cobro de cuenta) puede coin
 ## 6. Costos e impuestos de compra
 - Al anular una compra se reconstruye la historia del costo (`catalogo/dominio/historia_costo.go`; completa el ADR 0081): el último valor que puso una compra sin anular o un cambio a mano. Un producto que entró a un grupo sigue desde ahí la historia del grupo: lo que costaba antes no vuelve. También se repone a los hermanos si el comprado ya salió del grupo. Los ingresos y salidas salen de la auditoría. Si el costo de hoy no se explica con esa historia, no se toca.
 - Cambiar el porcentaje de un impuesto (decisión del Dueño, D3): los productos conservan su costo y pierden el desglose, igual que al borrar el impuesto. Cambiar solo el nombre no toca productos.
+
+## 7. Orden interno
+- La factura se numera, se consulta y se manda con el punto de venta del comprobante, aunque alguien cambie el del CUIT en ese segundo (completa el ADR 0039).
+- Al apagar se espera la renovación del permiso de ARCA en marcha (como mucho 35 s) antes de cerrar la base.
+- Al reconectar Drive después de desconectarlo se olvidan los identificadores de las subidas pendientes: puede ser otra cuenta de Google (completa el ADR 0051). La carpeta se conserva; si no se puede usar, se crea otra.
+- `internal/modulos_test.go` controla también los límites de `fiscal`, `ofertas`, `hardware` y `backups`.

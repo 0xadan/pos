@@ -472,12 +472,6 @@ func (s *Servicio) ConStock(st Stock) *Servicio {
 	return s
 }
 
-// ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.
-func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
-	s.devoluciones = d
-	return s
-}
-
 // ComprobantesVenta es el puerto hacia fiscal para reimprimir una factura (T-PC3-06, RF-55). Devuelve nil si el
 // comprobante es de la venta y tiene CAE; dominio.ErrNoExiste si no es de esa venta (o no existe);
 // dominio.ErrComprobanteSinCAE si todavía no tiene CAE.

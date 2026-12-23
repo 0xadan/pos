@@ -195,7 +195,18 @@ func (r *Repositorio) Listar(ctx context.Context, q db.Ejecutor, estado servicio
 		consulta += ` AND estado = ?`
 		args = append(args, string(estado))
 	}
-	rows, err := q.QueryContext(ctx, consulta+` ORDER BY id DESC`, args...)
+	return r.listar(ctx, q, consulta+` ORDER BY id DESC`, args...)
+}
+
+// ActivasEn lista las ofertas ACTIVA cuya vigencia incluye el momento (índice oferta_estado): la caja no relee las vencidas.
+func (r *Repositorio) ActivasEn(ctx context.Context, q db.Ejecutor, momento time.Time) ([]servicio.Guardada, error) {
+	f := db.Fecha(momento)
+	return r.listar(ctx, q, `SELECT `+columnas+` FROM oferta WHERE deleted_at IS NULL AND estado = ? AND vigencia_desde <= ? AND vigencia_hasta >= ?
+		ORDER BY id DESC`, string(servicio.EstadoActiva), f, f)
+}
+
+func (r *Repositorio) listar(ctx context.Context, q db.Ejecutor, consulta string, args ...any) ([]servicio.Guardada, error) {
+	rows, err := q.QueryContext(ctx, consulta, args...)
 	if err != nil {
 		return nil, err
 	}

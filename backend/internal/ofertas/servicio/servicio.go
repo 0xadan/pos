@@ -87,6 +87,8 @@ type Repositorio interface {
 	CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, desde, hacia Estado, ahora time.Time) error
 	Leer(ctx context.Context, q db.Ejecutor, id int64) (Guardada, bool, error)
 	Listar(ctx context.Context, q db.Ejecutor, estado Estado) ([]Guardada, error)
+	// ActivasEn: las ACTIVA cuya vigencia incluye ese momento.
+	ActivasEn(ctx context.Context, q db.Ejecutor, momento time.Time) ([]Guardada, error)
 	// Solapadas devuelve los productos de la lista que están en otra oferta ACTIVA
 	// (distinta de excluirID) cuya vigencia se superpone con [desde, hasta]; con
 	// incluirBorradores también los de ofertas en BORRADOR.

@@ -171,7 +171,7 @@ func (e *Emisor) reservar(ctx, red context.Context, c *dominio.Comprobante) erro
 	if ocupada {
 		return dominio.ErrSerieOcupada
 	}
-	ultimo, err := e.cli.UltimoAutorizado(red, c.CUIT, c.TipoCbte)
+	ultimo, err := e.cli.UltimoEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte)
 	if err != nil {
 		return err
 	}
@@ -191,7 +191,7 @@ func (e *Emisor) reservar(ctx, red context.Context, c *dominio.Comprobante) erro
 }
 
 func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.ComprobanteARCA, bool, int64, error) {
-	a, existe, err := e.cli.ConsultarComprobante(ctx, c.CUIT, c.TipoCbte, c.Numero)
+	a, existe, err := e.cli.ConsultarEnPV(ctx, c.CUIT, c.PuntoVenta, c.TipoCbte, c.Numero)
 	if err != nil {
 		return a, false, 0, err
 	}
@@ -200,7 +200,7 @@ func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.
 	}
 	var ultimo int64
 	if !existe {
-		if ultimo, err = e.cli.UltimoAutorizado(ctx, c.CUIT, c.TipoCbte); err != nil {
+		if ultimo, err = e.cli.UltimoEnPV(ctx, c.CUIT, c.PuntoVenta, c.TipoCbte); err != nil {
 			return a, false, 0, err
 		}
 	}

@@ -14,11 +14,11 @@ import (
 func (s *Servicio) VigentesParaCaja(ctx context.Context, q db.Ejecutor) ([]Oferta, error) {
 	var out []Oferta
 	err := s.enLectura(ctx, q, func(q db.Ejecutor) error {
-		gs, err := s.repo.Listar(ctx, q, EstadoActiva)
+		ahora := s.ahora()
+		gs, err := s.repo.ActivasEn(ctx, q, ahora)
 		if err != nil {
 			return err
 		}
-		ahora := s.ahora()
 		for _, g := range gs {
 			if ahora.Before(g.VigenciaDesde) || ahora.After(g.VigenciaHasta) {
 				continue
