@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -215,6 +216,31 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 	}
 	s.despertarPLU()
 	return resumen, nil
+}
+
+// SubirListaProductos da de alta los productos de una planilla CSV (primer uso, RF-49). Usa el importador, pero nunca
+// cambia lo que ya existe y reconoce por nombre lo que no trae referencia ni código, así repetir el archivo no duplica.
+func (s *Servicio) SubirListaProductos(ctx context.Context, contenido []byte) (dominio.ResumenImportacion, error) {
+	var vacio dominio.ResumenImportacion
+	if err := s.validarTamanoCSV(contenido); err != nil {
+		return vacio, err
+	}
+	// .xlsx es un zip y .xls un documento OLE: no se leen.
+	if bytes.HasPrefix(contenido, []byte("PK\x03\x04")) || bytes.HasPrefix(contenido, []byte("\xD0\xCF\x11\xE0")) {
+		return vacio, dominio.DatosInvalidos("Todavía no se puede subir un Excel. Guardalo como CSV y subilo de nuevo.")
+	}
+	archivo, err := dominio.ParsearCSVStarPOS(contenido)
+	if err != nil {
+		return vacio, err
+	}
+	tiene := func(columna string) bool {
+		return slices.ContainsFunc(archivo.Columnas, func(c string) bool { return strings.EqualFold(c, columna) })
+	}
+	if !tiene("nombre") || !tiene("precio") {
+		return vacio, dominio.DatosInvalidos("La primera fila tiene que tener las columnas «nombre» y «precio».")
+	}
+	no := false
+	return s.ImportarStarPOS(ctx, contenido, dominio.OpcionesImportacion{ActualizarExistentes: &no, PorNombre: true})
 }
 
 // ExportarResumenStarPOSCSV genera un CSV UTF-8 con los totales del resumen y

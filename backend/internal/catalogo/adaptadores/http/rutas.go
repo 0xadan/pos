@@ -122,6 +122,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
+		mux.HandleFunc("POST /api/productos/importar", m.subirListaProductos)
 
 		// T-PC1-20: consulta de la API de códigos para el alta (RF-12).
 		mux.HandleFunc("GET /api/catalogo/ean/{codigo}", m.consultarEAN)
