@@ -628,6 +628,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err
 	}
+	svcOfertas.ConRedactor(svcAsistente) // T-NUE-34: título de los combos sugeridos
 	// Confirmar una recuperación apaga el servidor de forma ordenada; systemd lo vuelve a levantar y ahí se instala.
 	ctx, detener := context.WithCancel(ctx)
 	defer detener()

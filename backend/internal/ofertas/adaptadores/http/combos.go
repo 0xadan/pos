@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
@@ -20,6 +21,7 @@ type productoComboSalida struct {
 
 type sugerenciaSalida struct {
 	Titulo                        string                `json:"titulo"`
+	Frase                         string                `json:"frase"`
 	Disparadores                  []productoComboSalida `json:"disparadores"`
 	Complemento                   productoComboSalida   `json:"complemento"`
 	TicketsGrupo                  int                   `json:"tickets_grupo"`
@@ -41,7 +43,16 @@ func aProductoCombo(p servicio.ProductoCombo) productoComboSalida {
 }
 
 func (m *manejador) sugerencias(w http.ResponseWriter, r *http.Request) {
-	s, err := m.svc.Sugerencias(r.Context())
+	dias := 0
+	if t := r.URL.Query().Get("dias"); t != "" {
+		n, err := strconv.Atoi(t)
+		if err != nil || n <= 0 {
+			m.fallo(w, r, dominio.DatosInvalidos("El período va de 7 a 365 días."))
+			return
+		}
+		dias = n
+	}
+	s, err := m.svc.SugerenciasDe(r.Context(), dias)
 	if err != nil {
 		m.fallo(w, r, err)
 		return
@@ -56,7 +67,7 @@ func (m *manejador) sugerencias(w http.ResponseWriter, r *http.Request) {
 		if g.Aviso != "" {
 			aviso = &g.Aviso
 		}
-		lista = append(lista, sugerenciaSalida{Titulo: g.Titulo, Disparadores: disp, Complemento: aProductoCombo(g.Complemento),
+		lista = append(lista, sugerenciaSalida{Titulo: g.Titulo, Frase: g.Frase, Disparadores: disp, Complemento: aProductoCombo(g.Complemento),
 			TicketsGrupo: g.TicketsGrupo, TicketsDisparadores: g.TicketsDisparadores, FrecuenciaPB: g.FrecuenciaPB,
 			PrecioNormalCentavos: int64(g.PrecioNormalCentavos), CostoTotalCentavos: int64(g.CostoTotalCentavos), CostoEstimado: g.CostoEstimado,
 			DescuentoMaximoSeguroCentavos: int64(g.DescuentoMaximoSeguroCentavos), DescuentoPropuestoCentavos: int64(g.DescuentoPropuestoCentavos),
@@ -72,12 +83,15 @@ func (m *manejador) aceptarSugerencia(w http.ResponseWriter, r *http.Request) {
 	var e struct {
 		Disparadores  []int64 `json:"disparadores"`
 		ComplementoID int64   `json:"complemento_id"`
+		Tipo          string  `json:"tipo"`
+		Dias          int     `json:"dias"`
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.fallo(w, r, dominio.DatosInvalidos("Elegí una sugerencia de la lista."))
 		return
 	}
-	o, err := m.svc.AceptarSugerencia(r.Context(), servicio.PedidoSugerencia{Disparadores: e.Disparadores, ComplementoID: e.ComplementoID})
+	o, err := m.svc.AceptarSugerencia(r.Context(), servicio.PedidoSugerencia{Disparadores: e.Disparadores, ComplementoID: e.ComplementoID,
+		Tipo: dominio.TipoOferta(e.Tipo), Dias: e.Dias})
 	if err != nil {
 		m.fallo(w, r, err)
 		return

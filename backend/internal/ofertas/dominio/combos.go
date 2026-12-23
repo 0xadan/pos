@@ -19,17 +19,43 @@ type ConfigCombos struct {
 	MinimoTickets     int `json:"minimo_tickets"`
 	MaximoSugerencias int `json:"maximo_sugerencias"`
 	VigenciaDias      int `json:"vigencia_dias"`
+	// DiasAnalisis es la ventana de ventas que se mira; 0 = 30.
+	DiasAnalisis int `json:"dias_analisis"`
+}
+
+// Límites de la ventana de análisis.
+const (
+	DiasAnalisisPorDefecto = 30
+	MinDiasAnalisis        = 7
+	MaxDiasAnalisis        = 365
+)
+
+// Ventana devuelve los días a mirar: el pedido, o el de la configuración si es 0.
+func (c ConfigCombos) Ventana(pedido int) (int, error) {
+	if pedido == 0 {
+		pedido = c.DiasAnalisis
+	}
+	if pedido == 0 {
+		pedido = DiasAnalisisPorDefecto
+	}
+	if pedido < MinDiasAnalisis || pedido > MaxDiasAnalisis {
+		return 0, datosInvalidos("El período va de 7 a 365 días.")
+	}
+	return pedido, nil
 }
 
 // ConfigCombosPorDefecto devuelve los valores de config/combos.json.
 func ConfigCombosPorDefecto() ConfigCombos {
-	return ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30}
+	return ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30, DiasAnalisis: DiasAnalisisPorDefecto}
 }
 
 // Validar exige que los tres valores sean mayores que cero.
 func (c ConfigCombos) Validar() error {
 	if c.MinimoTickets <= 0 || c.MaximoSugerencias <= 0 || c.VigenciaDias <= 0 {
 		return errors.New("combos: minimo_tickets, maximo_sugerencias y vigencia_dias tienen que ser mayores a 0")
+	}
+	if _, err := c.Ventana(0); err != nil {
+		return errors.New("combos: dias_analisis tiene que estar entre 7 y 365")
 	}
 	return nil
 }

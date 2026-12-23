@@ -101,7 +101,7 @@ func nuevoEntornoCombos(t *testing.T) *entornoCombos {
 	}
 	c := &entornoCombos{entorno: e, feta: e.producto(cat, "Cheddar feta", 100_000, 60_000)}
 	c.ventas = &ventasFalsas{tickets: append(ticketsN(1, 35, e.hamburguesa, e.pan, c.feta), ticketsN(100, 85, e.hamburguesa, e.pan)...)}
-	e.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
+	e.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30, DiasAnalisis: 90})
 	return c
 }
 
@@ -301,12 +301,12 @@ func TestSugerencias_SinMargenNoAceptable(t *testing.T) {
 // RF-85 a: el tope de sugerencias corta la lista; una oferta existente con lo mismo marca la sugerencia.
 func TestSugerencias_TopeYOfertaExistente(t *testing.T) {
 	c := nuevoEntornoCombos(t)
-	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 1, VigenciaDias: 30})
+	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 1, VigenciaDias: 30, DiasAnalisis: 90})
 	s := c.sugerencias()
 	if len(s.Sugerencias) != 1 || s.Sugerencias[0].TicketsGrupo != 120 {
 		t.Fatalf("con máximo 1: %+v; quiero solo la de 120 tickets", s.Sugerencias)
 	}
-	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
+	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30, DiasAnalisis: 90})
 	o := c.crear(c.cruzada(30_000)) // Hamburguesa dispara, Pan lleva el descuento: la misma que la sugerida
 	g, ok := buscarSug(c.sugerencias(), c.pan, c.hamburguesa)
 	if !ok || g.OfertaExistenteID == nil || *g.OfertaExistenteID != o.ID || g.Aceptable {
@@ -474,7 +474,7 @@ func TestAceptar_AnalisisFueraDeLaTransaccion(t *testing.T) {
 	c := nuevoEntornoCombos(t)
 	c.ventas.antes = c.sinEscrituraAbierta
 	svc := servicio.Nuevo(c.base, ofsqlite.NuevoRepositorio(c.base), catalogoMarcador{Catalogo: ofcatalogo.Nuevo(c.cat), e: c.entorno},
-		c.reloj, c.aud, ofusuarios.Nuevo(c.usu), 1500).ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
+		c.reloj, c.aud, ofusuarios.Nuevo(c.usu), 1500).ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30, DiasAnalisis: 90})
 	if _, err := svc.AceptarSugerencia(c.ctx, servicio.PedidoSugerencia{Disparadores: []int64{c.hamburguesa, c.pan}, ComplementoID: c.feta}); err != nil {
 		t.Fatalf("AceptarSugerencia: %v", err)
 	}
@@ -550,5 +550,62 @@ func TestResultado_ActivaParcial(t *testing.T) {
 	c.reloj.Avanzar(20 * 24 * time.Hour) // la vigencia llega a +15 días
 	if r, err = c.svc.Resultado(c.ctx, o.ID); err != nil || !r.Final {
 		t.Fatalf("activa vencida: %+v, %v; quiero final:true", r, err)
+	}
+}
+
+type redactorFalso struct {
+	titulo  string
+	err     error
+	nombres []string
+}
+
+func (r *redactorFalso) RedactarTituloCombo(_ context.Context, nombres []string) (string, error) {
+	r.nombres = nombres
+	return r.titulo, r.err
+}
+
+// RF-85 a (T-NUE-34): el período se puede pedir (30 por defecto) y la idea puede quedar como combo,
+// con el título de la IA o, apagada, «A + B → C».
+func TestIdeas_PeriodoComboYTitulo(t *testing.T) {
+	c := nuevoEntornoCombos(t)
+	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
+	s, err := c.svc.Sugerencias(c.ctx)
+	if err != nil || s.Dias != 30 || s.Desde != "2026-11-16" {
+		t.Fatalf("por defecto = %d días desde %s, %v", s.Dias, s.Desde, err)
+	}
+	if s, err = c.svc.SugerenciasDe(c.ctx, 90); err != nil || s.Dias != 90 || s.Desde != "2026-09-17" {
+		t.Fatalf("pedidos = %d días desde %s, %v", s.Dias, s.Desde, err)
+	}
+	if !strings.HasSuffix(s.Sugerencias[0].Frase, "y ahorrá") {
+		t.Errorf("frase = %q", s.Sugerencias[0].Frase)
+	}
+	if _, err := c.svc.SugerenciasDe(c.ctx, 3); err == nil {
+		t.Error("3 días tenía que fallar")
+	}
+	red := &redactorFalso{titulo: "Picada completa: llevá los tres y ahorrá"}
+	c.svc.ConRedactor(red)
+	pedido := servicio.PedidoSugerencia{Disparadores: []int64{c.hamburguesa, c.pan}, ComplementoID: c.feta, Tipo: dominio.TipoCombo}
+	o, err := c.svc.AceptarSugerencia(c.ctx, pedido)
+	if err != nil || o.Tipo != dominio.TipoCombo || o.Titulo != red.titulo || o.Estado != servicio.EstadoBorrador || len(red.nombres) != 3 {
+		t.Fatalf("combo = %+v (%v), nombres %v", o, err, red.nombres)
+	}
+	// Normal $3.720 menos el descuento propuesto de $365.
+	if o.PrecioCentavos != 335_500 {
+		t.Errorf("precio del combo = %d; quiero 335500", o.PrecioCentavos)
+	}
+	if _, err := c.svc.AceptarSugerencia(c.ctx, pedido); err == nil {
+		t.Error("el mismo combo dos veces tenía que fallar")
+	}
+	if _, err := c.svc.Finalizar(c.ctx, o.ID); err != nil {
+		if _, err := c.svc.Activar(c.ctx, o.ID, servicio.Forzado{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.svc.Finalizar(c.ctx, o.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	red.err = errors.New("sin conexión")
+	if o, err = c.svc.AceptarSugerencia(c.ctx, pedido); err != nil || !strings.Contains(o.Titulo, " → ") {
+		t.Fatalf("con la IA caída = %q, %v", o.Titulo, err)
 	}
 }

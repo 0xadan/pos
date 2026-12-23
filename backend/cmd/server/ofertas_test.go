@@ -450,7 +450,7 @@ func TestCombos_PuntaAPunta(t *testing.T) {
 		MargenMinimoPB int              `json:"margen_minimo_pb"`
 		Sugerencias    []sugerenciaHTTP `json:"sugerencias"`
 	}
-	if err := json.Unmarshal(b, &lista); err != nil || lista.Dias != 90 || lista.TicketsPeriodo != 5 || lista.MinimoTickets != 5 || lista.MargenMinimoPB != 1500 {
+	if err := json.Unmarshal(b, &lista); err != nil || lista.Dias != 30 || lista.TicketsPeriodo != 5 || lista.MinimoTickets != 5 || lista.MargenMinimoPB != 1500 {
 		t.Fatalf("encabezado = %s (%v)", b, err)
 	}
 	var sug *sugerenciaHTTP

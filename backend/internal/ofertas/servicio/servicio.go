@@ -119,6 +119,7 @@ type Servicio struct {
 	margenPB dinero.PuntosBasicos
 	ventas   Ventas
 	combos   dominio.ConfigCombos
+	redactor Redactor
 	comercio string
 	pubRepo  RepositorioPublicacion
 	fotos    FotosProductos

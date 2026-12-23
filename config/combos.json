@@ -1,5 +1,6 @@
 {
   "minimo_tickets": 5,
   "maximo_sugerencias": 20,
-  "vigencia_dias": 30
+  "vigencia_dias": 30,
+  "dias_analisis": 30
 }

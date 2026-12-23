@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Las ideas de combos miran los últimos 30 días (se puede cambiar), se pueden armar como combo y, con la IA prendida, el título ya viene redactado.
 - Dos ofertas sobre el mismo producto ya se pueden guardar: la pantalla avisa que se pisan y la caja cobra con la que más le conviene al cliente, sin sumar descuentos.
 - Las ofertas pueden valer solo algunos días de la semana, y el sistema calcula cuánto venías vendiendo, cuánto necesitás vender y cuánto ganaste con ofertas en el mes (falta verlo en la pantalla).
 - **Grupos sin etiquetas.** Al armar o cambiar un grupo de precio se va a poder elegir no mandar las etiquetas a la cola. Falta conectarlo a la pantalla.

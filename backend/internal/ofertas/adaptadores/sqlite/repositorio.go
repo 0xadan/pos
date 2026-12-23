@@ -334,10 +334,11 @@ func (r *Repositorio) Duplicada(ctx context.Context, q db.Ejecutor, disparadores
 	args = append(args, complemento, len(disparadores)+1)
 	var c servicio.Conflicto
 	err := q.QueryRowContext(ctx, `SELECT o.id, o.titulo FROM oferta o
-		WHERE o.tipo = 'CRUZADA' AND o.estado IN ('BORRADOR', 'ACTIVA') AND o.deleted_at IS NULL
+		WHERE o.tipo IN ('CRUZADA', 'COMBO') AND o.estado IN ('BORRADOR', 'ACTIVA') AND o.deleted_at IS NULL
 		AND (SELECT COUNT(*) FROM oferta_item oi WHERE oi.oferta_id = o.id) = ?
 		AND (SELECT COUNT(*) FROM oferta_item oi WHERE oi.oferta_id = o.id AND
-			((oi.rol = 'DISPARADOR' AND oi.producto_id IN (`+marcas+`)) OR (oi.rol = 'COMPLEMENTO' AND oi.producto_id = ?))) = ?
+			((oi.rol IN ('DISPARADOR', 'ITEM') AND oi.producto_id IN (`+marcas+`)) OR
+			 (oi.rol IN ('COMPLEMENTO', 'ITEM') AND oi.producto_id = ?))) = ?
 		ORDER BY o.id LIMIT 1`, args...).Scan(&c.OfertaID, &c.Titulo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return servicio.Conflicto{}, false, nil
