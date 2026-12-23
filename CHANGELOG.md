@@ -9,7 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Las listas de corredores guardan si vienen con o sin IVA, la comparación usa el precio final y se pueden ver las listas cargadas (falta verlo en la pantalla).
 - Al leer una boleta se ve el total que dice el papel, las bonificaciones se restan de la compra y, si ya habías leído esa foto, se puede abrir sin gastar otra lectura (falta verlo en la pantalla).
 - La compra guarda aparte el IVA y las percepciones y muestra quién la cargó; el historial de costos dice de qué compra salió cada cambio.
-- Las ideas de combos miran los últimos 30 días (se puede cambiar), se pueden armar como combo y, con la IA prendida, el título ya viene redactado.
+- En las ideas de combos se puede elegir el período (por defecto, 90 días), se pueden armar como combo y, con la IA prendida, el título ya viene redactado.
 - Dos ofertas sobre el mismo producto ya se pueden guardar: la pantalla avisa que se pisan y la caja cobra con la que más le conviene al cliente, sin sumar descuentos.
 - Las ofertas pueden valer solo algunos días de la semana, y el sistema calcula cuánto venías vendiendo, cuánto necesitás vender y cuánto ganaste con ofertas en el mes (falta verlo en la pantalla).
 - **Grupos sin etiquetas.** Al armar o cambiar un grupo de precio se va a poder elegir no mandar las etiquetas a la cola. Falta conectarlo a la pantalla.

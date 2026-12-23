@@ -570,7 +570,7 @@ func TestIdeas_PeriodoComboYTitulo(t *testing.T) {
 	c := nuevoEntornoCombos(t)
 	c.svc.ConVentas(c.ventas, dominio.ConfigCombos{MinimoTickets: 5, MaximoSugerencias: 20, VigenciaDias: 30})
 	s, err := c.svc.Sugerencias(c.ctx)
-	if err != nil || s.Dias != 30 || s.Desde != "2026-11-16" {
+	if err != nil || s.Dias != 90 || s.Desde != "2026-09-17" {
 		t.Fatalf("por defecto = %d días desde %s, %v", s.Dias, s.Desde, err)
 	}
 	if s, err = c.svc.SugerenciasDe(c.ctx, 90); err != nil || s.Dias != 90 || s.Desde != "2026-09-17" {

@@ -450,7 +450,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 
 ## Ideas de combos (T-NUE-34, RF-85). Backend hecho; falta conectar la pantalla
 
-- `GET /api/ofertas/sugerencias?dias=N` (Dueño): `N` de 7 a 365; sin él, `dias_analisis` de `config/combos.json` (30). Otro valor: 400 «El período va de 7 a 365 días.». La respuesta ya traía `dias`, `desde` y `hasta`; cada sugerencia suma `frase` («A + B: llevá los dos y ahorrá»; «tres» en ternas), solo para mostrar.
+- `GET /api/ofertas/sugerencias?dias=N` (Dueño): `N` de 7 a 365; sin él, `dias_analisis` de `config/combos.json` (90). Otro valor: 400 «El período va de 7 a 365 días.». La respuesta ya traía `dias`, `desde` y `hasta`; cada sugerencia suma `frase` («A + B: llevá los dos y ahorrá»; «tres» en ternas), solo para mostrar.
 - `POST /api/ofertas/sugerencias/aceptar`: cuerpo suma `tipo` (`COMBO` | `CRUZADA`, por defecto `CRUZADA`) y `dias` (el período con que se vio la lista). `COMBO` = precio del conjunto menos `descuento_propuesto_centavos`. Otro tipo: 400.
 - El título del borrador lo escribe la IA si el asistente y la IA están prendidos, hay clave y queda cupo (puede tardar unos segundos); si no, o si falla, «A → B». No hay que hacer nada en la pantalla: viene en `oferta.titulo`.
 - Una idea ya armada como combo o cruzada da `oferta_existente_id` / 409 como antes.

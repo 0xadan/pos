@@ -19,13 +19,13 @@ type ConfigCombos struct {
 	MinimoTickets     int `json:"minimo_tickets"`
 	MaximoSugerencias int `json:"maximo_sugerencias"`
 	VigenciaDias      int `json:"vigencia_dias"`
-	// DiasAnalisis es la ventana de ventas que se mira; 0 = 30.
+	// DiasAnalisis es la ventana de ventas que se mira; 0 = 90.
 	DiasAnalisis int `json:"dias_analisis"`
 }
 
 // Límites de la ventana de análisis.
 const (
-	DiasAnalisisPorDefecto = 30
+	DiasAnalisisPorDefecto = 90
 	MinDiasAnalisis        = 7
 	MaxDiasAnalisis        = 365
 )
