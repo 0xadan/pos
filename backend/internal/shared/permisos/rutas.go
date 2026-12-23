@@ -130,6 +130,10 @@ var Vedadas = map[string]bool{
 	"POST /api/carteles/modelo-predeterminado":               true,
 	"GET /api/ofertas/{id}/publicacion":                      true,
 	"POST /api/ofertas/{id}/publicada":                       true,
+	"POST /api/ofertas/publicacion":                          true, // RF-57, ADR 0089: pieza con varias ofertas
+	"GET /api/ofertas/publicacion/disenos":                   true, // ADR 0089: diseños guardados
+	"POST /api/ofertas/publicacion/disenos":                  true,
+	"POST /api/ofertas/publicacion/disenos/{id}/baja":        true,
 	"GET /api/cuentas-cobro/{id}/comisiones":                 true,
 	"POST /api/cuentas-cobro/{id}/comisiones":                true,
 	"GET /api/informes/rentabilidad":                         true,
@@ -138,6 +142,8 @@ var Vedadas = map[string]bool{
 	"GET /api/asistente/estado":                              true,
 	"POST /api/asistente/mensajes":                           true,
 	"POST /api/asistente/cancelar":                           true,
+	"POST /api/asistente/borradores/oferta":                  true, // RF-83, ADR 0089: borrador, nunca activa
+	"POST /api/ofertas/publicacion/texto-ia":                 true, // RF-57, ADR 0089: texto propuesto por la IA
 	"GET /api/asistente/conversaciones":                      true,
 	"GET /api/asistente/conversaciones/{id}":                 true,
 	"GET /api/grupos-precio":                                 true, // RF-93, T-DIS-23: grupos de precio, solo el Dueño (el Cajero ve el nombre en la ficha)

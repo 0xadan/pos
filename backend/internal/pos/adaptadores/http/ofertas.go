@@ -19,6 +19,7 @@ type avisoSalida struct {
 	OfertaID          int64                  `json:"oferta_id"`
 	Titulo            string                 `json:"titulo"`
 	Texto             string                 `json:"texto"`
+	Motivo            string                 `json:"motivo,omitempty"`
 	DescuentoCentavos int64                  `json:"descuento_centavos"`
 	YaMostrado        bool                   `json:"ya_mostrado"`
 	Complemento       complementoAvisoSalida `json:"complemento"`
@@ -33,7 +34,7 @@ func (m *manejador) avisoOferta(w http.ResponseWriter, r *http.Request) {
 	}
 	var salida *avisoSalida
 	if a != nil {
-		salida = &avisoSalida{OfertaID: a.OfertaID, Titulo: a.Titulo, Texto: a.Texto, DescuentoCentavos: int64(a.DescuentoCentavos),
+		salida = &avisoSalida{OfertaID: a.OfertaID, Titulo: a.Titulo, Texto: a.Texto, Motivo: a.Motivo, DescuentoCentavos: int64(a.DescuentoCentavos),
 			YaMostrado: a.YaMostrado, Complemento: complementoAvisoSalida{ProductoID: a.Complemento.ProductoID, Nombre: a.Complemento.Nombre,
 				Tipo: a.Complemento.Tipo, PLU: a.Complemento.PLU, CantidadMilesimas: int64(a.Complemento.CantidadMilesimas)}}
 	}

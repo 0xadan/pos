@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/compras_ia/adaptadores/falso"
 	"pos/backend/internal/compras_ia/adaptadores/gemini"
 	"pos/backend/internal/compras_ia/adaptadores/herramientas"
+	iaofertas "pos/backend/internal/compras_ia/adaptadores/ofertas"
 	iasqlite "pos/backend/internal/compras_ia/adaptadores/sqlite"
 	"pos/backend/internal/compras_ia/dominio"
 	ia "pos/backend/internal/compras_ia/servicio"
@@ -103,7 +104,7 @@ func clienteGemini(cfgIA ia.Config, logger *slog.Logger) *gemini.Cliente {
 // armarAsistente arma el asistente de consultas (RF-82, RN-24) con las funciones
 // de lectura y de borrador sobre los servicios ya armados. POS_LLM=falso usa el modelo falso
 // (sin red); con otro valor, Gemini por el endpoint Interactions de ia.json.
-func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilitado, iaHabilitada bool, dep herramientas.Dependencias, boletas *ia.Servicio, logger *slog.Logger) (*ia.Asistente, error) {
+func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilitado, iaHabilitada bool, dep herramientas.Dependencias, textoOfertas iaofertas.Ofertas, boletas *ia.Servicio, logger *slog.Logger) (*ia.Asistente, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -127,7 +128,8 @@ func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilit
 		Conversador:         conv,
 		Catalogo:            catalogo,
 		Verificador:         ini.usuarios,
-		Boletas:             boletas, // RF-83: foto adjunta
+		Boletas:             boletas,                       // RF-83: foto adjunta
+		TextoOfertas:        iaofertas.Nuevo(textoOfertas), // ADR 0089
 		AsistenteHabilitado: asistenteHabilitado,
 		IAHabilitada:        iaHabilitada,
 		Config:              cfgIA,

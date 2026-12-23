@@ -96,7 +96,8 @@ func (RepoAsistente) PasoExiste(ctx context.Context, q db.Ejecutor, id int64) (b
 func (RepoAsistente) ContarPedidos(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM asistente_mensaje WHERE rol = 'DUENO' AND created_at >= ? AND created_at < ?",
+		`SELECT (SELECT COUNT(*) FROM asistente_mensaje WHERE rol = 'DUENO' AND created_at >= ?1 AND created_at < ?2)
+			+ (SELECT COUNT(*) FROM asistente_texto_pedido WHERE created_at >= ?1 AND created_at < ?2)`,
 		db.Fecha(desde), db.Fecha(hasta)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("contar los pedidos del asistente: %w", err)
@@ -286,4 +287,26 @@ func (RepoAsistente) ContarBorradoresDia(ctx context.Context, q db.Ejecutor, her
 		return 0, fmt.Errorf("contar los borradores del asistente: %w", err)
 	}
 	return n, nil
+}
+
+// InsertarPedidoTexto registra un pedido de «Proponer con IA» antes de llamar al proveedor.
+func (RepoAsistente) InsertarPedidoTexto(ctx context.Context, tx db.Ejecutor, usuarioID, dispositivoID int64, datosJSON string, ahora time.Time) (int64, error) {
+	r, err := tx.ExecContext(ctx, `INSERT INTO asistente_texto_pedido (usuario_id, dispositivo_id, datos_json, estado, created_at)
+		VALUES (?, ?, ?, 'PEDIDO', ?)`, usuarioID, dispositivoID, datosJSON, db.Fecha(ahora))
+	if err != nil {
+		return 0, fmt.Errorf("guardar el pedido de texto: %w", err)
+	}
+	return r.LastInsertId()
+}
+
+// CerrarPedidoTexto anota el resultado (una sola vez); texto vacío = sin texto.
+func (RepoAsistente) CerrarPedidoTexto(ctx context.Context, tx db.Ejecutor, id int64, estado, texto string) error {
+	var t any
+	if texto != "" {
+		t = texto
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE asistente_texto_pedido SET estado = ?, texto = ? WHERE id = ?", estado, t, id); err != nil {
+		return fmt.Errorf("cerrar el pedido de texto: %w", err)
+	}
+	return nil
 }

@@ -30,6 +30,10 @@ const (
 	msjConsultaConDocumento = "No escribas números de documento ni teléfonos en la consulta."
 	msjSinConversacion      = "No encontré esa conversación."
 	msjSinConsultaEnCurso   = "No hay ninguna consulta en curso."
+	msjTextoInventado       = "La IA puso un precio o un número que no está en las ofertas. Probá de nuevo."
+	msjTextoSinConexion     = "No me pude conectar con la IA. Revisá internet y probá de nuevo."
+	msjTextoClave           = "La IA rechazó la clave. Revisala en Configuración."
+	msjTextoInvalido        = "La IA contestó algo que no sirve. Probá de nuevo."
 )
 
 type manejadorAsistente struct {
@@ -47,6 +51,7 @@ func RutasAsistente(svc *servicio.Asistente, logger *slog.Logger) func(*http.Ser
 		mux.HandleFunc("GET /api/asistente/estado", m.estado)
 		mux.HandleFunc("POST /api/asistente/mensajes", m.mensajes)
 		mux.HandleFunc("POST /api/asistente/cancelar", m.cancelar)
+		mux.HandleFunc("POST /api/ofertas/publicacion/texto-ia", m.textoOfertas)
 		mux.HandleFunc("GET /api/asistente/conversaciones", m.conversaciones)
 		mux.HandleFunc("GET /api/asistente/conversaciones/{id}", m.conversacion)
 	}
@@ -138,6 +143,8 @@ type respuestaMensajeJSON struct {
 	Cupo           cupoOut          `json:"cupo"`
 	Adjunto        *adjuntoOut      `json:"adjunto"`
 	Borradores     []map[string]any `json:"borradores"`
+	// ProductoIDs son los productos de los que habla la respuesta, sacados de los resultados de las funciones.
+	ProductoIDs []int64 `json:"producto_ids"`
 }
 
 // borradoresOut arma los borradores de la respuesta (RF-83): cada uno con los ids para abrirlo.
@@ -264,6 +271,7 @@ func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
 		Pasos:   pasosOut(res.Pasos),
 		Cupo:    cupoOut{Usados: res.Usados, Total: res.Total},
 		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(res.Borradores),
+		ProductoIDs: servicio.ProductosDePasos(res.Pasos),
 	})
 }
 
@@ -340,8 +348,9 @@ type mensajeDetalleJSON struct {
 	Pasos     []pasoOut `json:"pasos"`
 	// Adjunto y Borradores: los mismos que devolvió el POST del par pedido→respuesta (el pedido lleva
 	// el adjunto y borradores vacío; la respuesta, ambos).
-	Adjunto    *adjuntoOut      `json:"adjunto"`
-	Borradores []map[string]any `json:"borradores"`
+	Adjunto     *adjuntoOut      `json:"adjunto"`
+	Borradores  []map[string]any `json:"borradores"`
+	ProductoIDs []int64          `json:"producto_ids"`
 }
 
 type conversacionJSON struct {
@@ -365,10 +374,11 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 	for i := range c.Mensajes {
 		msg := c.Mensajes[i]
 		fila := mensajeDetalleJSON{ID: msg.ID, Rol: string(msg.Rol), Texto: msg.Texto, CreatedAt: db.Fecha(msg.CreadoEn),
-			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil)}
+			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil), ProductoIDs: []int64{}}
 		if msg.Rol == dominio.RolAsistente {
 			if pedido != nil {
 				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(servicio.BorradoresDePasos(pedido.Pasos))
+				fila.ProductoIDs = servicio.ProductosDePasos(pedido.Pasos)
 			}
 		} else {
 			pedido = &c.Mensajes[i]
@@ -391,6 +401,14 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, dominio.ErrTextoNumeroInventado):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_numero_inventado", msjTextoInventado)
+	case errors.Is(err, dominio.ErrLLMNoDisponible):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_sin_conexion", msjTextoSinConexion)
+	case errors.Is(err, dominio.ErrLLMClaveRechazada):
+		servidor.ResponderError(w, http.StatusConflict, "ia_clave_rechazada", msjTextoClave)
+	case errors.Is(err, dominio.ErrLLMRespuestaInvalida):
+		servidor.ResponderError(w, http.StatusBadGateway, "ia_respuesta_invalida", msjTextoInvalido)
 	case errors.Is(err, dominio.ErrDuenoSinVerificar):
 		servidor.ResponderError(w, http.StatusForbidden, "dueno_sin_verificar", msjDuenoSinVerificar)
 	case errors.Is(err, dominio.ErrTextoConDocumento):
@@ -424,4 +442,24 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 		m.logger.Error("asistente: error interno", "error", err)
 		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
 	}
+}
+
+// textoOfertas es «Proponer con IA» (ADR 0089): devuelve el texto; no guarda diseños ni publica.
+func (m *manejadorAsistente) textoOfertas(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		OfertaIDs []int64 `json:"oferta_ids"`
+	}
+	if err := servidor.LeerJSON(w, r, &p); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	t, err := m.svc.ProponerTextoOfertas(r.Context(), p.OfertaIDs)
+	if err != nil {
+		m.responderError(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		Texto string  `json:"texto"`
+		Cupo  cupoOut `json:"cupo"`
+	}{t.Texto, cupoOut{Usados: t.Usados, Total: t.Total}})
 }

@@ -49,7 +49,7 @@ type pedidoTurno struct {
 	Store             bool              `json:"store"`
 	SystemInstruction string            `json:"system_instruction"`
 	Input             []json.RawMessage `json:"input"`
-	Tools             []herramientaJSON `json:"tools"`
+	Tools             []herramientaJSON `json:"tools,omitempty"`
 	GenerationConfig  generationConfig  `json:"generation_config"`
 }
 

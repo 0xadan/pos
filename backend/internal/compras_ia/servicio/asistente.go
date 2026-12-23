@@ -38,6 +38,9 @@ type RepoAsistente interface {
 	// ContarBorradoresDia cuenta los borradores OK de esa función en [desde, hasta) (tope diario).
 	ContarBorradoresDia(ctx context.Context, q db.Ejecutor, herramienta string, desde, hasta time.Time) (int, error)
 	ContarPedidos(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (int, error)
+	// InsertarPedidoTexto y CerrarPedidoTexto registran «Proponer con IA», que también cuenta en ContarPedidos.
+	InsertarPedidoTexto(ctx context.Context, tx db.Ejecutor, usuarioID, dispositivoID int64, datosJSON string, ahora time.Time) (int64, error)
+	CerrarPedidoTexto(ctx context.Context, tx db.Ejecutor, id int64, estado, texto string) error
 	UltimosMensajes(ctx context.Context, q db.Ejecutor, conversacionID int64, limite int) ([]dominio.MensajeAsistente, error)
 	Conversaciones(ctx context.Context, q db.Ejecutor, antesDeID int64, limite int) ([]dominio.ResumenConversacion, error)
 	Conversacion(ctx context.Context, q db.Ejecutor, id int64) (dominio.ConversacionCompleta, error)
@@ -58,6 +61,8 @@ type DepsAsistente struct {
 	Conversador dominio.Conversador
 	Catalogo    *dominio.CatalogoAsistente
 	Verificador VerificadorDueno
+	// TextoOfertas da lo que se manda para «Proponer con IA» (ADR 0089); nil = sin esa acción.
+	TextoOfertas OfertasParaTexto
 	// Boletas lee las fotos adjuntas (RF-83); nil = sin adjuntos.
 	Boletas *Servicio
 	// AsistenteHabilitado e IAHabilitada son las dos llaves (flags, aplican al reiniciar).

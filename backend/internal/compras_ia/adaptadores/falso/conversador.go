@@ -75,6 +75,10 @@ func (c *Conversador) Turno(ctx context.Context, _ registro.Secreto, p dominio.P
 	if guion != nil {
 		return *guion, nil
 	}
+	// Sin funciones y con las ofertas como datos es «Proponer con IA» (ADR 0089): un texto fijo, sin números.
+	if n := len(p.Historial); len(p.Herramientas) == 0 && n > 0 && strings.HasPrefix(p.Historial[n-1].Texto, `{"ofertas":`) {
+		return dominio.RespuestaTurno{Texto: "¡Aprovechá las ofertas del almacén! Te esperamos."}, nil
+	}
 	if err := ctx.Err(); err != nil {
 		return dominio.RespuestaTurno{}, err
 	}
