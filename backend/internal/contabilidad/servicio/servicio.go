@@ -109,6 +109,7 @@ type Repositorio interface {
 	GuardarLimiteFiadoDefecto(ctx context.Context, q db.Ejecutor, limite *dinero.Centavos, ahora time.Time) error
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
@@ -224,12 +225,20 @@ type Servicio struct {
 	topeReceptor    func() dinero.Centavos
 	exigeReceptor   func(monto, tope dinero.Centavos) bool
 	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
+	cuitsFactura    func(ctx context.Context, q db.Ejecutor) ([]string, error)
 }
 
 // ConVinculoCobros conecta la búsqueda del cobro recibido de una transferencia de Alt+W (RN-23.3), en la transacción
 // del cobro. Sin ella no se vincula nada.
 func (s *Servicio) ConVinculoCobros(f func(ctx context.Context, tx db.Ejecutor, pagoID int64) error) *Servicio {
 	s.vincular = f
+	return s
+}
+
+// ConCuitsFactura conecta los CUIT listos para facturar (certificado y punto de venta), para «Hacer factura por este
+// pago» en efectivo (ADR 0096). Sin él, no se puede pedir.
+func (s *Servicio) ConCuitsFactura(f func(ctx context.Context, q db.Ejecutor) ([]string, error)) *Servicio {
+	s.cuitsFactura = f
 	return s
 }
 

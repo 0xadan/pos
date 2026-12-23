@@ -37,6 +37,10 @@ var (
 	ErrClienteConSaldo       = &Error{"cliente_con_saldo", "No podés dar de baja un cliente con saldo pendiente."}
 	ErrSinDeuda              = &Error{"sin_deuda", "Ese cliente no tiene deuda para cobrar."}
 	ErrAbonoSuperaDeuda      = &Error{"abono_supera_deuda", "El monto a cobrar no puede superar la deuda actual."}
+	ErrSinCuitFacturable     = &Error{"sin_cuit_facturable", "No hay un CUIT listo para facturar."}
+	ErrCuitFacturaRequerido  = &Error{"cuit_factura_requerido", "Elegí el CUIT de la factura."}
+	ErrCuitFacturaInvalido   = &Error{"cuit_factura_invalido", "Ese CUIT no está listo para facturar."}
+	ErrNadaParaFacturar      = &Error{"nada_para_facturar", "Ese pago no tiene nada para facturar."}
 	ErrFiadoDeshabilitado    = &Error{"no_disponible", "La cuenta corriente está deshabilitada."}
 	ErrAutorizacionRequerida = &Error{"autorizacion_requerida", "Hace falta el PIN del Dueño para fiar por encima del límite."}
 

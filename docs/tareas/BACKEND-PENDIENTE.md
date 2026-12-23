@@ -373,3 +373,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho; falta conectar la pantalla** (RF-21, RN-01). Solo lectura, Dueño o Cajero.
 - **Contrato:** `GET /api/clientes/{id}/cobro-previa?monto=<centavos>&medio=<vacío|EFECTIVO|TRANSFERENCIA|QR|TARJETA>` 200 `{"debe_centavos","paga_centavos","va_a_deber_centavos","a_favor_centavos","filas":[{"movimiento_id","fecha_hora","tipo":"CARGO|SALDO_INICIAL|AJUSTE","venta_numero_ticket":1031|null,"debia_centavos","paga_centavos","queda_centavos"}],"facturable_centavos","exige_receptor","tope_centavos"}`.
 - `filas` son las deudas abiertas, de la más vieja a la más nueva, incluidas las que este cobro no toca (`paga_centavos` 0). Errores: 400 `datos_invalidos`, 404 `no_existe`.
+
+## Factura de un cobro de cuenta en efectivo (T-NUE-42, L-Cobrar-efectivo)
+- **Backend hecho; falta conectar la pantalla** (RF-21, ADR 0096). Dueño o Cajero, sin PIN.
+- **Contrato:** `POST /api/clientes/{id}/pagos` suma `"facturar": true` y `"cuit_factura": "…"` (solo en efectivo; en otro medio se ignoran porque ya se factura solo). El `receptor` sigue las reglas del cobro digital. Para saber si pide datos: `aptitud-cobro-cc` y `cobro-previa` aceptan `facturar=true`.
+- **Errores nuevos (409, no se cobra nada):** `sin_cuit_facturable`, `cuit_factura_requerido` (hay varios: mandar `cuit_factura`), `cuit_factura_invalido`, `nada_para_facturar`. 400 `falta_receptor` como hoy.
+- Repetir la clave cambiando `facturar` o el CUIT da 409 `clave_repetida`.

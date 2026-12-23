@@ -482,6 +482,7 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		turno, cuenta, autorizo        sql.NullInt64
 		cuotas, rTipo, rCond           sql.NullInt64
 		idExterno, marca, lote, cupon  sql.NullString
+		cuitFactura                    sql.NullString
 		nota, rNro                     sql.NullString
 		tipo, fecha, movCreado, creado string
 		monto, vuelto, manual          int64
@@ -495,14 +496,15 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
-		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0)
+		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0),
+		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id)
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
 		WHERE p.clave_solicitud = ?`, clave).Scan(
 		&p.ID, &p.TurnoID, &cuenta, &p.Medio, &monto, &vuelto, &p.Estado, &manual,
 		&autorizo, &idExterno, &marca, &cuotas, &lote, &cupon, &creado,
 		&m.ID, &m.ClienteID, &turno, &m.UsuarioID, &tipo, &movMonto, &facturado, &nota, &fecha, &movCreado,
-		&rTipo, &rNro, &rCond, &anterior, &facturable)
+		&rTipo, &rNro, &rCond, &anterior, &facturable, &cuitFactura)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.ResultadoCobroCC{}, false, nil
 	}
@@ -531,7 +533,17 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 	r.EfectivoRecibidoCentavos = p.MontoCentavos + p.VueltoCentavos
 	r.SaldoAnteriorCentavos, r.FacturableCentavos = dinero.Centavos(anterior), dinero.Centavos(facturable)
 	r.SaldoActualCentavos = r.SaldoAnteriorCentavos + m.MontoCentavos
+	r.FacturaPedida, r.CuitFactura = cuitFactura.Valid, cuitFactura.String
 	return r, true, nil
+}
+
+// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0080).
+func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`,
+		pagoID, cuit, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("guardar el pedido de factura del cobro: %w", err)
+	}
+	return nil
 }
 
 // InsertarPagoVenta inserta un registro de pago vinculado a una venta (solo agregado).

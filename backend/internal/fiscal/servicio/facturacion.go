@@ -232,7 +232,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol do
 	var yaFacturado, retenido bool
 	var tipo, cond sql.NullInt64
 	var nro sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(cc.cuit, ''), (SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), ''),
 			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
 			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id WHERE cr.pago_id = p.id), `+pagoRetenido+`,
 			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva

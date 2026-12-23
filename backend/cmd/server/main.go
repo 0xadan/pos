@@ -517,6 +517,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	})
 
+	// «Hacer factura por este pago» en efectivo (ADR 0096): los mismos CUIT que ofrece la tecla C.
+	svcContabilidad.ConCuitsFactura(func(ctx context.Context, q db.Ejecutor) ([]string, error) {
+		cs, err := svcFiscal.CuitsParaFacturar(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(cs))
+		for _, c := range cs {
+			out = append(out, c.CUIT)
+		}
+		return out, nil
+	})
+
 	// Receptor del cobro de cuenta (Alt+W, T-PC3-12, RN-09, RN-11): tope de features, regla y validación de fiscal. La
 	// caché de condiciones IVA se lee con la q de la transacción del cobro.
 	svcContabilidad.ConReceptorCC(

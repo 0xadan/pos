@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Factura al cobrar una cuenta en efectivo.** Si el cliente la pide, el pago en efectivo de su cuenta se puede facturar. Falta conectarlo a la pantalla.
 - **Qué se paga antes de cobrar.** Al cobrarle a un cliente, el sistema ya puede mostrar qué compras cubre el importe, de la más vieja a la más nueva. Falta conectarlo a la pantalla.
 - **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.

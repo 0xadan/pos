@@ -381,6 +381,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			return err
 		}
 		digital := val.Medio != "EFECTIVO"
+		pideFactura := p.Facturar && !digital
+		facturaElAbono := digital || pideFactura // el abono se imputa como facturable
+		var cuitFactura string
 		var cuitCuenta string
 		var disp sesion.Dispositivo
 		var tope, facturablePrevio dinero.Centavos
@@ -399,6 +402,13 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			if disp, ok = sesion.DispositivoDe(ctx); !ok {
 				return ErrSinDispositivo
 			}
+		}
+		if pideFactura {
+			if cuitFactura, err = s.cuitDeFactura(ctx, tx, p.CuitFactura); err != nil {
+				return err
+			}
+		}
+		if facturaElAbono {
 			if s.pub == nil {
 				return errSinOutbox
 			}
@@ -409,6 +419,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			facturablePrevio, err = s.facturableDe(ctx, tx, clienteID, val.MontoCentavos, true)
 			if err != nil {
 				return err
+			}
+			if pideFactura && facturablePrevio == 0 {
+				return dominio.ErrNadaParaFacturar
 			}
 			// Solo se guarda receptor si habrá comprobante (facturable > 0); bajo el tope se ignora sin validar (ADR 0041).
 			if facturablePrevio > 0 {
@@ -470,12 +483,17 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			return err
 		}
 		pago.ID = pagoID
+		if pideFactura {
+			if err := s.repo.InsertarCobroCCFactura(ctx, tx, pagoID, cuitFactura, ahora); err != nil {
+				return err
+			}
+		}
 
-		facturable, err := s.imputar(ctx, tx, clienteID, mov.ID, val.MontoCentavos, digital, ahora)
+		facturable, err := s.imputar(ctx, tx, clienteID, mov.ID, val.MontoCentavos, facturaElAbono, ahora)
 		if err != nil {
 			return err
 		}
-		if digital && facturable != facturablePrevio {
+		if facturaElAbono && facturable != facturablePrevio {
 			return fmt.Errorf("contabilidad: lo facturable calculado (%d) difiere del imputado (%d)", facturablePrevio, facturable)
 		}
 		if digital {
@@ -497,14 +515,14 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 					return err
 				}
 			}
-			if facturable > 0 {
-				topeEvento := int64(tope)
-				if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
-					PagoID       int64  `json:"pago_id"`
-					TopeCentavos *int64 `json:"tope_centavos,omitempty"`
-				}{pagoID, &topeEvento}); err != nil {
-					return err
-				}
+		}
+		if facturable > 0 {
+			topeEvento := int64(tope)
+			if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
+				PagoID       int64  `json:"pago_id"`
+				TopeCentavos *int64 `json:"tope_centavos,omitempty"`
+			}{pagoID, &topeEvento}); err != nil {
+				return err
 			}
 		}
 
@@ -520,6 +538,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			SaldoAnteriorCentavos:    cliAntes.SaldoCentavos,
 			SaldoActualCentavos:      cliDespues.SaldoCentavos,
 			FacturableCentavos:       facturable,
+			FacturaPedida:            pideFactura,
+			CuitFactura:              cuitFactura,
 		}
 		return nil
 	})
@@ -527,6 +547,28 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		return dominio.ResultadoCobroCC{}, err
 	}
 	return out, nil
+}
+
+// cuitDeFactura resuelve el CUIT de la factura de un cobro en efectivo, como la tecla C (RN-16).
+func (s *Servicio) cuitDeFactura(ctx context.Context, q db.Ejecutor, elegido string) (string, error) {
+	if s.cuitsFactura == nil {
+		return "", dominio.ErrSinCuitFacturable
+	}
+	cuits, err := s.cuitsFactura(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case len(cuits) == 0:
+		return "", dominio.ErrSinCuitFacturable
+	case elegido != "" && slices.Contains(cuits, elegido):
+		return elegido, nil
+	case elegido != "":
+		return "", dominio.ErrCuitFacturaInvalido
+	case len(cuits) == 1:
+		return cuits[0], nil
+	}
+	return "", dominio.ErrCuitFacturaRequerido
 }
 
 // vincularCobroRecibido liga el PAGO con su cobro recibido antes de pedir la factura (RN-23.3, RN-04). Si falla, se

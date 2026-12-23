@@ -425,6 +425,9 @@ type cobroCCEntrada struct {
 	PIN registro.Secreto `json:"pin"`
 	// Clave por envío (ADR 0062 punto 7): obligatoria; repetirla devuelve el primer cobro con 200.
 	ClaveSolicitud *string `json:"clave_solicitud"`
+	// «Hacer factura por este pago» en efectivo (ADR 0096).
+	Facturar    bool   `json:"facturar"`
+	CuitFactura string `json:"cuit_factura"`
 	// Receptor de la factura (T-PC3-12); nunca se loguea.
 	Receptor *struct {
 		DocTipo      int    `json:"doc_tipo"`
@@ -459,6 +462,8 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.svc.CobrarCuentaCorriente(r.Context(), id, dominio.PedidoCobroCC{
 		Receptor:                 rec,
+		Facturar:                 e.Facturar,
+		CuitFactura:              e.CuitFactura,
 		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
 		EfectivoRecibidoCentavos: recibido,
 		Nota:                     e.Nota,
@@ -507,7 +512,7 @@ func (m *manejador) aptitudCobroCC(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("El monto a cobrar no es válido."))
 		return
 	}
-	ap, err := m.svc.AptitudCobroCC(r.Context(), id, r.URL.Query().Get("medio"), dinero.Centavos(monto))
+	ap, err := m.svc.AptitudCobroCC(r.Context(), id, medioDeFacturacion(r), dinero.Centavos(monto))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -549,7 +554,7 @@ func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, dominio.DatosInvalidos("El monto a cobrar no es válido."))
 		return
 	}
-	p, err := m.svc.PrevisualizarCobroCC(r.Context(), id, r.URL.Query().Get("medio"), dinero.Centavos(monto))
+	p, err := m.svc.PrevisualizarCobroCC(r.Context(), id, medioDeFacturacion(r), dinero.Centavos(monto))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -563,4 +568,14 @@ func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
 			DebiaCentavos: int64(f.Debia), PagaCentavos: int64(f.Paga), QuedaCentavos: int64(f.Debia - f.Paga)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+// medioDeFacturacion: para las cuentas de solo lectura, el efectivo con factura pedida se factura igual que un medio
+// digital (ADR 0096).
+func medioDeFacturacion(r *http.Request) string {
+	medio := r.URL.Query().Get("medio")
+	if r.URL.Query().Get("facturar") == "true" && (medio == "" || medio == "EFECTIVO") {
+		return "TRANSFERENCIA"
+	}
+	return medio
 }

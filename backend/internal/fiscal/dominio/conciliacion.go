@@ -582,8 +582,8 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 		t.Facturas += c.Monto
 		t.CantFacturas++
-		// «C» a pedido: efectivo o fiado de una venta, sin pago digital detrás.
-		if c.VentaID != 0 && c.PagoID == 0 {
+		// «C» a pedido: efectivo o fiado de una venta, sin pago digital detrás, o un cobro de cuenta en efectivo (ADR 0096).
+		if c.VentaID != 0 && c.PagoID == 0 || c.VentaID == 0 && c.PagoID != 0 && c.Medio == "EFECTIVO" {
 			t.FacturadoPorC += c.Monto
 		}
 	}
