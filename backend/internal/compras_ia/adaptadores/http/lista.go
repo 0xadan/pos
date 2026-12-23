@@ -167,6 +167,7 @@ type confirmarListaEntrada struct {
 	ProveedorID          int64                        `json:"proveedor_id"`
 	VigenciaDesde        string                       `json:"vigencia_desde"`
 	AceptarListaRepetida bool                         `json:"aceptar_lista_repetida"`
+	PreciosConIVA        *bool                        `json:"precios_con_iva"`
 	Lineas               []lineaConfirmarListaEntrada `json:"lineas"`
 }
 
@@ -211,7 +212,7 @@ func (m *manejador) confirmarLista(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.svc.ConfirmarLista(r.Context(), servicio.PedidoConfirmacionLista{
 		ClaveSolicitud: e.ClaveSolicitud, ListaToken: e.ListaToken, ProveedorID: e.ProveedorID, VigenciaDesde: e.VigenciaDesde,
-		AceptarListaRepetida: e.AceptarListaRepetida, Lineas: lineas,
+		AceptarListaRepetida: e.AceptarListaRepetida, Lineas: lineas, PreciosConIVA: e.PreciosConIVA,
 	})
 	if err != nil {
 		m.responderErrorLista(w, err)

@@ -75,6 +75,7 @@ var Vedadas = map[string]bool{
 	"GET /api/compras/boleta/estado":                         true, // RF-41, T-NUE-36
 	"POST /api/compras/listas/leer":                          true,
 	"POST /api/compras/listas/confirmar":                     true,
+	"GET /api/compras/listas":                                true, // RF-17, T-NUE-37
 	"GET /api/compras/listas/comparar":                       true,
 	"GET /api/proveedores/{id}":                              true,
 	"POST /api/proveedores":                                  true,

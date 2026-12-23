@@ -461,3 +461,10 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - `POST /api/compras/boleta/leer` y `GET .../lecturas/{id}`: suman `total_leido_centavos` (`null` si no se ve). Una línea de bonificación trae `descuento_centavos` (positivo), `motivos: ["no_es_producto"]`, `tildable: false`, sin producto ni propuesta.
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: campos opcionales `descuento_centavos` (menor que la suma de las líneas; si no, 400), `iva_centavos` y `percepciones_centavos`. El total guardado (y la deuda) es líneas menos descuento; los costos no cambian. La compra devuelta suma `descuento_centavos`.
 - «Pasar a la compra» no necesita ruta: la pantalla lleva la revisión al formulario y guarda con `/confirmar`.
+
+## Listas de precios: IVA y listas cargadas (T-NUE-37, RF-17). Backend hecho; falta conectar la pantalla
+
+- `POST /api/compras/listas/confirmar`: campo opcional `precios_con_iva` (`true`, `false` o ausente/`null` = la lista no lo aclara). La pantalla puede proponerlo desde `costo_sin_impuestos` del proveedor.
+- `GET /api/compras/listas/comparar`: cada cotización suma `precios_con_iva` y `estimado` (mostrar «≈»). `costo_unitario_centavos` pasa a ser el precio final (con IVA y otros si correspondía sumarlos); `precio_costo_centavos` sigue siendo lo que dice la lista. «Mejor» y la diferencia usan el final. «Lista vieja» (más de 30 días) la calcula la pantalla con `vigencia_desde`.
+- `GET /api/compras/listas` (Dueño): `{listas: [{proveedor_id, proveedor_nombre, vigencia_desde, productos, precios_con_iva}]}`, la última de cada proveedor activo, la más nueva primero.
+- «Lecturas de hoy»: ya la daba la ruta de usos de IA.

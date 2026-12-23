@@ -82,6 +82,12 @@ type CotizacionLista struct {
 	VigenciaDesde         string          // AAAA-MM-DD
 	ConfianzaPB           int
 	EsMejor               bool
+	// PreciosConIVA es lo declarado al guardar la lista (nil = no lo aclara) e Impuestos, la preferencia del
+	// proveedor, con la que se llevan a precio final los que vienen sin IVA.
+	PreciosConIVA *bool
+	Impuestos     PreferenciaImpuestos
+	// Estimado: la lista no aclara el IVA, así que el costo por unidad es una suposición.
+	Estimado bool
 }
 
 // ComparacionCotizaciones es la comparación de un producto: una cotización por proveedor (la última),
@@ -109,7 +115,21 @@ func CompararCotizaciones(entrada []CotizacionLista) (ComparacionCotizaciones, e
 	}
 	var r ComparacionCotizaciones
 	for _, c := range ultima {
-		u, err := CostoUnitarioLista(c.PrecioCostoCentavos, c.UnidadesPorPack)
+		precio := c.PrecioCostoCentavos
+		c.Estimado = c.PreciosConIVA == nil
+		// Sin IVA declarado, o sin declarar y el proveedor cotiza sin impuestos: se suman para comparar.
+		sumar := c.Impuestos.CostoSinImpuestos
+		if c.PreciosConIVA != nil {
+			sumar = !*c.PreciosConIVA
+		}
+		if sumar {
+			d, err := CalcularCostoConImpuestos(precio, c.Impuestos.IVAPB, c.Impuestos.OtrosPB)
+			if err != nil {
+				return ComparacionCotizaciones{}, err
+			}
+			precio = d.Final
+		}
+		u, err := CostoUnitarioLista(precio, c.UnidadesPorPack)
 		if err != nil {
 			return ComparacionCotizaciones{}, err
 		}
@@ -165,9 +185,11 @@ type CargaLista struct {
 	UsuarioID       int64
 	DispositivoID   int64
 	VigenciaDesde   string
-	ItemsGuardados  int
-	CreatedAt       time.Time
-	Items           []ItemLista
+	// PreciosConIVA: nil = la lista no lo aclara.
+	PreciosConIVA  *bool
+	ItemsGuardados int
+	CreatedAt      time.Time
+	Items          []ItemLista
 }
 
 // ComparacionProducto es la comparación de un producto con su costo actual (informativo).

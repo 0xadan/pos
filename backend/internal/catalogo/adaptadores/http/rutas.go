@@ -129,6 +129,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/reposicion/asignar-proveedor", m.asignarProveedor)
 		mux.HandleFunc("GET /api/proveedores/{id}/productos", m.productosDelProveedor)
 		// T-PC6-01: comparación de listas de corredores (RF-17).
+		mux.HandleFunc("GET /api/compras/listas", m.listasCargadas)
 		mux.HandleFunc("GET /api/compras/listas/comparar", m.compararListas)
 
 		// T-PC1-06: importador StarPOS (CSV).

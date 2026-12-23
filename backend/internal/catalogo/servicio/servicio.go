@@ -366,6 +366,8 @@ type Repositorio interface {
 	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
 	// LeerCargaListaPorToken devuelve la carga de esa lectura con sus ítems; ok es false si no hay.
 	LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (c dominio.CargaLista, ok bool, err error)
+	// ListarUltimasCargasLista: la última carga de cada proveedor activo, sin ítems.
+	ListarUltimasCargasLista(ctx context.Context, q db.Ejecutor) ([]dominio.CargaLista, error)
 	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
 	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
 	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
