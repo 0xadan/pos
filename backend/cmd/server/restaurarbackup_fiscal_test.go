@@ -67,7 +67,7 @@ func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
 	if estado != "PENDIENTE" || proximo != db.Fecha(fiscalservicio.EmisionDetenida) {
 		t.Errorf("emisión sin número = %s %s; quiero PENDIENTE y detenida", estado, proximo)
 	}
-	for _, s := range []string{"Automática", "en pausa", "1 factura", "Reintentar ahora", "sin terminar"} {
+	for _, s := range []string{"Automática", "en pausa", "1 factura", "Destrabar", "sin terminar"} {
 		if !strings.Contains(sal.String(), s) {
 			t.Errorf("la salida no dice %q:\n%s", s, sal.String())
 		}

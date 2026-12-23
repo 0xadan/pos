@@ -61,6 +61,7 @@ type RepoContingencia interface {
 	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
 	// código de cierre de los eventos de emisión cerrados con motivo.
 	EmisionesDetenidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error)
+	SoltarEmision(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error
 	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
 	// EmisionAbierta dice si el comprobante ya tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO.
 	EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
@@ -257,8 +258,8 @@ func armarPendiente(f FilaPendiente, abierta, detenida bool, cierre string, ahor
 		}
 		return p
 	}
-	if detenida && c.Numero == 0 { // ADR 0083: espera que el Dueño mire en ARCA; no hay nada que destrabar
-		p.Motivo, p.Alerta, p.Reintentable = "DETENIDA", true, true
+	if detenida && c.Numero == 0 { // ADR 0083: espera que el Dueño mire en ARCA y la suelte con su PIN
+		p.Motivo, p.Alerta, p.Acciones = "DETENIDA", true, append(p.Acciones, "destrabar")
 		return p
 	}
 	trabado := !abierta
@@ -628,6 +629,7 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 		f        FilaPendiente
 		pvActual int
 		trabado  bool
+		detenida bool
 	)
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
@@ -641,11 +643,9 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 		if err != nil {
 			return err
 		}
-		trabado = !abiertas[id]
 		detenidas, err := s.repo.EmisionesDetenidas(ctx, q)
-		if err == nil && detenidas[id] && f.Comprobante.Numero == 0 {
-			return dominio.ErrNoTrabado // la suelta «Reintentar ahora» (ADR 0083)
-		}
+		detenida = detenidas[id] && f.Comprobante.Numero == 0
+		trabado = !abiertas[id] || detenida
 		return err
 	}); err != nil {
 		return "", err
@@ -671,6 +671,11 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 	var resultado string
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		ahora := s.reloj.Ahora()
+		if detenida { // su evento sigue abierto: le toca ya (o se cierra solo, si abajo se libera)
+			if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil {
+				return err
+			}
+		}
 		switch r {
 		case dominio.DestrabeFacturado:
 			resultado = "FACTURADO"
@@ -692,11 +697,13 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 			if err != nil {
 				return err
 			}
-			if abierta {
+			if abierta && !detenida {
 				return nil
 			}
-			if err := s.publicarEmision(ctx, tx, id); err != nil {
-				return err
+			if !abierta {
+				if err := s.publicarEmision(ctx, tx, id); err != nil {
+					return err
+				}
 			}
 		default:
 			resultado = "LIBERADO"

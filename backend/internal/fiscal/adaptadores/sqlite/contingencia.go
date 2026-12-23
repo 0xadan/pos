@@ -116,6 +116,17 @@ func (*Repositorio) EmisionesDetenidas(ctx context.Context, q db.Ejecutor) (map[
 	return out, filas.Err()
 }
 
+// SoltarEmision hace que a una emisión detenida (ADR 0083) le toque ya.
+func (*Repositorio) SoltarEmision(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE outbox SET proximo_intento = ? WHERE evento = ? AND estado = 'PENDIENTE'
+		AND proximo_intento = ? AND json_extract(payload_json, '$.comprobante_id') = ?`,
+		db.Fecha(ahora), servicio.EventoComprobanteEmisionPedida, db.Fecha(servicio.EmisionDetenida), id)
+	if err != nil {
+		return fmt.Errorf("fiscal: soltar la emisión del comprobante %d: %w", id, err)
+	}
+	return nil
+}
+
 // EmisionesAbiertas: comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO (un ERROR no se reintenta, así
 // que no cuenta) y último código de cierre de los eventos cerrados con motivo (usa el índice outbox_cierres).
 func (*Repositorio) EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (map[int64]bool, map[int64]string, error) {

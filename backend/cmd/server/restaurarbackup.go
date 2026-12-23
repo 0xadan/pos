@@ -58,7 +58,7 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 
 	accion := AccionRestaurarBackup
-	var detalle any
+	var detalle map[string]any
 	if volverAtras {
 		accion = AccionVolverAtras
 		detalle = map[string]any{"modo": "manual"}
@@ -107,6 +107,13 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}
 
+	if danada { // por qué no hay autorizado_por
+		detalle = map[string]any{"base_danada": true}
+		if volverAtras {
+			detalle["modo"] = "manual"
+		}
+	}
+
 	freno, err := frenarFacturacion(ctx, filepath.Join(staging, "datos", archivoBase))
 	if err != nil {
 		return err
@@ -118,6 +125,12 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		return err
 	}
 	defer inst.deshacer()
+	if len(inst.apartados) > 0 {
+		fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Lo que había antes de esa quedó guardado en:")
+		for _, a := range inst.apartados {
+			fmt.Fprintln(stdout, "  "+a)
+		}
+	}
 
 	iniNueva, err := inicializar(ctx, cfg, logger)
 	if err != nil {
@@ -141,7 +154,7 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		DispositivoID: dispID,
 		Accion:        accion,
 		Entidad:       "backup",
-		Detalle:       detalle,
+		Detalle:       detalleOpcional(detalle),
 	}); err != nil {
 		return err
 	}
@@ -275,13 +288,22 @@ func autorizarRestauracion(ctx context.Context, cfg config.Config, lector Lector
 	return base, &autID, nil
 }
 
+// detalleOpcional evita un mapa nil dentro de la interfaz: sin detalle, la auditoría guarda NULL.
+func detalleOpcional(d map[string]any) any {
+	if d == nil {
+		return nil
+	}
+	return d
+}
+
 // instalacion es un backup ya puesto en su lugar con lo anterior todavía guardado en «.rollback»: se cierra con confirmar
 // (borra lo anterior) o con deshacer (lo repone).
 type instalacion struct {
-	puestos  []string
-	viejos   []respaldo
-	rutaDB   string
-	resuelta bool
+	puestos   []string
+	viejos    []respaldo
+	apartados []string // lo que había dejado una restauración cortada
+	rutaDB    string
+	resuelta  bool
 }
 
 type respaldo struct{ destino, rollback string }
@@ -295,9 +317,10 @@ func (i *instalacion) deshacer() {
 	for _, p := range slices.Backward(i.puestos) {
 		_ = os.RemoveAll(p)
 	}
-	// Los -wal y -shm que dejó la base nueva no son de la anterior.
-	_ = os.Remove(i.rutaDB + "-wal")
-	_ = os.Remove(i.rutaDB + "-shm")
+	if len(i.puestos) > 0 { // los -wal y -shm que dejó la base nueva no son de la anterior
+		_ = os.Remove(i.rutaDB + "-wal")
+		_ = os.Remove(i.rutaDB + "-shm")
+	}
 	for _, v := range slices.Backward(i.viejos) {
 		_ = os.Rename(v.rollback, v.destino)
 	}
@@ -338,6 +361,7 @@ func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, er
 		{filepath.Join(staging, "secretos"), cfg.DirSecretos},
 	}
 	inst := &instalacion{rutaDB: rutaDB}
+	marca := time.Now().Format("20060102-150405")
 	listo := false
 	defer func() {
 		if !listo {
@@ -346,7 +370,11 @@ func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, er
 	}()
 	for _, destino := range []string{rutaDB, cfg.DirConfig, cfg.DirSecretos, rutaDB + "-wal", rutaDB + "-shm"} {
 		rollback := destino + ".rollback"
-		if err := os.RemoveAll(rollback); err != nil {
+		// Un .rollback de antes es de una restauración cortada (un apagón): puede ser la única copia buena. No se borra.
+		apartado := destino + ".anterior-" + marca
+		if err := os.Rename(rollback, apartado); err == nil {
+			inst.apartados = append(inst.apartados, apartado)
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		if _, err := os.Lstat(destino); errors.Is(err, fs.ErrNotExist) {

@@ -125,7 +125,7 @@ func (f frenoFiscal) avisar(w io.Writer) {
 			cant = "1 factura o nota de crédito en trámite quedó detenida"
 		}
 		fmt.Fprintln(w, cant+": pueden haber salido después de este backup.")
-		fmt.Fprintln(w, "Buscalas en ARCA. Las que no estén, mandalas con «Reintentar ahora» en Facturas pendientes.")
+		fmt.Fprintln(w, "Buscalas en ARCA. Las que no estén, mandalas con «Destrabar» en Facturas pendientes.")
 	}
 	if f.Cobros > 0 {
 		fmt.Fprintln(w, "El backup tiene un cobro con QR o terminal sin terminar. Si ya estaba pagado, al abrir el POS se confirma y se factura.")

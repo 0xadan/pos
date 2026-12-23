@@ -85,6 +85,9 @@ func AbrirExistenteSinMigrar(ctx context.Context, ruta string) (*Base, error) {
 			return nil, err
 		}
 	}
+	if info, err := os.Stat(ruta); err == nil && info.Size() == 0 {
+		return nil, fmt.Errorf("base %s: %w", ruta, errBaseVacia)
+	}
 	return abrirBase(ctx, ruta, nil, false)
 }
 

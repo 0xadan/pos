@@ -206,7 +206,7 @@ export function presentarComprobante(c: ComprobantePendiente, ahora: Date): Pres
     case 'SERIE_TRABADA':
       return presentacion('error', titulo, 'Quedó trabada y no se vuelve a intentar sola. Tocá «Destrabar» para que se mande de nuevo.')
     case 'DETENIDA': // ADR 0083: se restauró un backup y pudo haber salido después
-      return presentacion('aviso', titulo, 'Quedó detenida al restaurar un backup: puede que ya haya salido. Buscala en ARCA y, si no está, tocá «Reintentar ahora».')
+      return presentacion('aviso', titulo, 'Quedó detenida al restaurar un backup: puede que ya haya salido. Buscala en ARCA y, si no está, tocá «Destrabar».')
     case 'VENCIDO':
       return presentacion('error', titulo, 'Vencido: pasaron más de 5 días.')
     case 'MAS_DE_24H':

@@ -8,6 +8,7 @@ package servicio_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -228,21 +229,32 @@ func TestReintentarAhora_NoPermitido(t *testing.T) {
 	}
 }
 
-// ADR 0083: una emisión detenida al restaurar un backup (próximo intento muy lejos) la suelta «Reintentar ahora».
-func TestReintentarAhora_SueltaLaDetenidaTrasRestaurar(t *testing.T) {
+// ADR 0083: una emisión detenida al restaurar un backup no la suelta «Reintentar ahora» (no pide PIN) sino «Destrabar»,
+// que queda auditado.
+func TestDetenidaTrasRestaurar_SoloLaSueltaDestrabar(t *testing.T) {
 	c := nuevoCt(t)
 	id := c.nuevo(0, dniBueno)
 	c.eventoEmisionCon(id, "PENDIENTE", servicio.EmisionDetenida, 0, "")
 	c.nadaPendiente()
-	c.Reloj.Avanzar(48 * time.Hour) // un backup viejo: ni «se reintenta sola» ni «Destrabar», que no haría nada
-	if p := buscar(c.pendientes(), id); p == nil || p.Motivo != "DETENIDA" || !p.Alerta || !p.Reintentable || len(p.Acciones) != 0 {
-		t.Fatalf("detenida en el listado = %+v", p)
+	for _, espera := range []time.Duration{0, 48 * time.Hour} {
+		c.Reloj.Avanzar(espera)
+		if p := buscar(c.pendientes(), id); p == nil || p.Motivo != "DETENIDA" || !p.Alerta || p.Reintentable || !slices.Equal(p.Acciones, []string{"destrabar"}) {
+			t.Fatalf("detenida en el listado = %+v", p)
+		}
 	}
-	if _, err := c.destrabar(id, false); !errors.Is(err, dominio.ErrNoTrabado) {
-		t.Fatalf("destrabar una detenida = %v; quiero ErrNoTrabado", err)
+	if _, err := c.svc.ReintentarAhora(c.Ctx, id); !errors.Is(err, servicio.ErrReintentoDetenida) {
+		t.Fatalf("ReintentarAhora = %v; quiero ErrReintentoDetenida", err)
 	}
-	if res, err := c.svc.ReintentarAhora(c.Ctx, id); err != nil || res != servicio.ReintentoAdelantado {
-		t.Fatalf("ReintentarAhora = (%v, %v); quiero (%s, nil)", res, err, servicio.ReintentoAdelantado)
+	c.nadaPendiente()
+	eventos, auditadas := len(c.emisiones()), c.auditadas()
+	if r, err := c.destrabar(id, false); err != nil || r.Resultado != "REENCOLADO" {
+		t.Fatalf("Destrabar = (%+v, %v); quiero REENCOLADO", r, err)
+	}
+	if n := c.auditadas(); n != auditadas+1 {
+		t.Errorf("log_auditoria = %d filas; quiero %d", n, auditadas+1)
+	}
+	if n := len(c.emisiones()); n != eventos {
+		t.Errorf("eventos de emisión = %d; quiero %d (suelta el que había)", n, eventos)
 	}
 	c.procesar()
 	c.exigirEstado(id, "FacturadaCAE")

@@ -41,7 +41,7 @@ type EventoEmision struct {
 const EsperaMinimaReintento = 30 * time.Second
 
 // EmisionDetenida es el próximo intento de una emisión retenida al restaurar un backup (ADR 0083): no sale sola nunca.
-// «Reintentar ahora» la suelta.
+// La suelta el Dueño con «Destrabar» (PIN y auditoría), después de mirar en ARCA.
 var EmisionDetenida = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
 // ultimoIntento estima cuándo terminó el último intento: proximo_intento menos la espera que puso el outbox.
@@ -67,6 +67,8 @@ const (
 var (
 	ErrReintentoSerieTrabada = &dominio.Error{Codigo: "SERIE_TRABADA",
 		Mensaje: "Esa factura no se vuelve a probar sola: destrabala con el PIN."}
+	ErrReintentoDetenida = &dominio.Error{Codigo: "DETENIDA",
+		Mensaje: "Esa factura quedó detenida al restaurar un backup: buscala en ARCA y, si no está, destrabala con el PIN."}
 	ErrReintentoRechazado = &dominio.Error{Codigo: "RECHAZADO",
 		Mensaje: "ARCA rechazó esa factura: corregila y reenviala con el PIN."}
 	ErrReintentoVencido = &dominio.Error{Codigo: "VENCIDO",
@@ -109,10 +111,10 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 		return "", err
 	}
 	ahora := s.reloj.Ahora()
-	// Un último intento «en el futuro» es una emisión detenida al restaurar un backup (ADR 0083): esto la suelta.
-	ultimo := ev.ultimoIntento()
-	reciente := !ultimo.After(ahora) && ahora.Sub(ultimo) < EsperaMinimaReintento
-	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || reciente {
+	if ev.Proximo.Equal(EmisionDetenida) {
+		return "", ErrReintentoDetenida
+	}
+	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || ahora.Sub(ev.ultimoIntento()) < EsperaMinimaReintento {
 		return ReintentoEnCurso, nil
 	}
 	movido, err := s.adel.Adelantar(ctx, ev.ID)

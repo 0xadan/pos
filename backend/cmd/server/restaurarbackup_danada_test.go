@@ -33,6 +33,7 @@ func TestRestaurarBackup_BaseActualDanada(t *testing.T) {
 		romper func(b []byte) []byte
 	}{
 		{"no es una base", func([]byte) []byte { return bytes.Repeat([]byte("basura "), 4000) }},
+		{"vacía", func([]byte) []byte { return []byte{} }},
 		{"páginas rotas", func(b []byte) []byte {
 			for i := 4096; i < len(b); i++ {
 				b[i] = 0xFF
@@ -121,15 +122,48 @@ func TestInstalarBackup_DeshacerReponeLoAnterior(t *testing.T) {
 	poner(filepath.Join(dir, "pos.db-wal"), "wal nuevo") // lo que dejó la base nueva al abrirse
 	poner(filepath.Join(dir, "pos.db-shm"), "shm nuevo")
 	inst.deshacer()
-	for r, v := range rutas {
-		if b, _ := os.ReadFile(r); string(b) != v {
-			t.Errorf("%s = %q; quiero %q", filepath.Base(r), b, v)
+	comprobarViejos := func() {
+		t.Helper()
+		for r, v := range rutas {
+			if b, _ := os.ReadFile(r); string(b) != v {
+				t.Errorf("%s = %q; quiero %q", filepath.Base(r), b, v)
+			}
 		}
 	}
+	comprobarViejos()
 	for _, r := range []string{filepath.Join(dir, "pos.db-shm"), filepath.Join(cfg.DirConfig, "b.json")} {
 		if _, err := os.Stat(r); err == nil {
 			t.Errorf("quedó %s de la base nueva", filepath.Base(r))
 		}
+	}
+
+	// Si falla antes de poner nada nuevo (acá, falta la base en staging), no se pierde el -wal original.
+	if _, err := instalarBackupCompleto(filepath.Join(dir, ".restauracion-vacia"), cfg); err == nil {
+		t.Fatal("instalar sin base no falló")
+	}
+	comprobarViejos()
+}
+
+// Un corte entre instalar y confirmar deja lo original en .rollback: repetir el comando no lo borra.
+func TestRestaurarBackup_RepetirTrasUnCorteNoBorraLoOriginal(t *testing.T) {
+	env, dir, paquete := backupDePrueba(t)
+	original := []byte("la base original, con ventas que no están en el backup")
+	if err := os.WriteFile(filepath.Join(dir, "pos.db.rollback"), original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bufferSeguro
+	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct), []string{paquete}, &out, &errOut); err != nil {
+		t.Fatalf("restaurar = %v\n%s", err, errOut.String())
+	}
+	guardadas, _ := filepath.Glob(filepath.Join(dir, "pos.db.anterior-*"))
+	if len(guardadas) != 1 {
+		t.Fatalf("guardadas = %v; quiero una", guardadas)
+	}
+	if b, _ := os.ReadFile(guardadas[0]); !bytes.Equal(b, original) {
+		t.Error("la copia guardada no es la original")
+	}
+	if !strings.Contains(out.String(), guardadas[0]) {
+		t.Errorf("la salida no dice dónde quedó:\n%s", out.String())
 	}
 }
 

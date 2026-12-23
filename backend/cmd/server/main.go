@@ -300,11 +300,17 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	base := ini.base
 	// Un apagón durante un backup o una restauración deja copias sin cifrar (RNF-04): se borran las abandonadas.
-	if n, err := backups.LimpiarTemporales(cfg.DirDatos, cfg.DirBackups, time.Now()); err != nil {
-		logger.Warn("no se pudieron borrar todos los temporales de backup", "error", err)
-	} else if n > 0 {
-		logger.Info("temporales de backup abandonados borrados", "cantidad", n)
+	limpiarTemporales := func() {
+		if n, err := backups.LimpiarTemporales(cfg.DirDatos, cfg.DirBackups, time.Now()); err != nil {
+			logger.Warn("no se pudieron borrar todos los temporales de backup", "error", err)
+		} else if n > 0 {
+			logger.Info("temporales de backup abandonados borrados", "cantidad", n)
+		}
 	}
+	limpiarTemporales()
+	// Los de un apagón reciente todavía no tienen la hora que los da por abandonados: otra pasada más tarde.
+	repaso := time.AfterFunc(2*time.Hour, limpiarTemporales)
+	defer repaso.Stop()
 	// Sin PIN arranca igual; las acciones que lo piden se rechazan.
 	if !ini.dueno.TienePIN {
 		logger.Warn(msjAvisoSinPIN)
