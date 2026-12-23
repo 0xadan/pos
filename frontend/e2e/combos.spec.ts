@@ -136,7 +136,7 @@ async function irALista(page: Page): Promise<void> {
   else await irAGestion(page, 'Ofertas')
   await expect(page.getByRole('heading', { name: 'Ofertas', level: 1 })).toBeVisible()
 }
-/** Desde la lista: clic en «Combos sugeridos». */
+/** Desde la lista: la pestaña «Ideas: se llevan juntos». */
 async function irACombos(page: Page): Promise<void> {
   await irALista(page)
   await page.getByTestId('ofertas-combos').click()
@@ -217,19 +217,19 @@ test('combos: HU-11 CP-61 de las ventas al borrador, sin tocar la caja, y «Guar
     await expect(page).toHaveURL(/#\/ofertas\/combos$/)
     const fila = filaDe(page, t)
     await expect(fila).toBeVisible()
-    await expect(page.getByTestId('tabla-combos')).toContainText(/Se llevan juntos.*Aguanta hasta.*Sugerido/) // lienzo 64be: cabeceras nuevas
+    await expect(page.getByTestId('tabla-combos')).toContainText(/Se llevan juntos.*Cuántas veces.*Cuánto podés rebajar/) // lámina P-Ideas
 
     // Valores exactos calculados a mano (ver arriba) y los mismos que muestra la pantalla.
     const s = await sugerenciaAPI(page, t)
     expect(s).toMatchObject({ tickets_grupo: 6, tickets_disparadores: 8, frecuencia_pb: 7500, descuento_maximo_seguro_centavos: 111_000, descuento_propuesto_centavos: 55_500 })
     await expect(fila.getByTestId('combo-titulo')).toHaveText(`${t.h.nombre} + ${t.p.nombre} → ${t.c.nombre}`)
-    await expect(fila.getByTestId('combo-tickets')).toHaveText('6 de 8 · 75,0 %')
+    await expect(fila.getByTestId('combo-tickets')).toHaveText('6 de 8 ventas · 75,0 %')
     await expect(fila.getByTestId('combo-maximo')).toHaveText('$1.110')
     await expect(fila.getByTestId('combo-propuesto')).toHaveText('$555')
     await expect(fila.getByTestId('combo-insignia')).toHaveCount(0)
     await captura(page, 'CombosSugeridos')
 
-    // «Crear borrador»: el cuerpo lleva solo ids, en el orden de la sugerencia.
+    // «Armar la oferta»: el cuerpo lleva solo ids, en el orden de la sugerencia.
     const pedido = page.waitForRequest((r) => r.url().endsWith('/api/ofertas/sugerencias/aceptar') && r.method() === 'POST')
     const respuesta = page.waitForResponse((r) => r.url().endsWith('/api/ofertas/sugerencias/aceptar'))
     await fila.getByTestId('combo-crear').click()
@@ -239,8 +239,8 @@ test('combos: HU-11 CP-61 de las ventas al borrador, sin tocar la caja, y «Guar
     const creada = ((await resp.json()) as { oferta: { id: number; tipo: string; estado: string; origen: string; descuento_centavos: number } }).oferta
     ofertaId = creada.id
     expect(creada).toMatchObject({ tipo: 'CRUZADA', estado: 'BORRADOR', origen: 'SUGERIDA', descuento_centavos: 55_500 })
-    await expect(page.getByTestId('combos-aviso-texto')).toHaveText('Borrador creado.')
-    await expect(page).toHaveURL(/#\/ofertas\/combos$/) // se queda en la lista
+    await expect(page).toHaveURL(new RegExp(`#/ofertas/${creada.id}$`)) // abre el borrador
+    await page.goto('/#/ofertas/combos')
     await expect(filaDe(page, t).getByTestId('combo-ver')).toBeVisible()
     await expect(filaDe(page, t).getByTestId('combo-crear')).toHaveCount(0)
     await captura(page, 'CombosBorradorCreado')
@@ -256,23 +256,18 @@ test('combos: HU-11 CP-61 de las ventas al borrador, sin tocar la caja, y «Guar
     expect((await ticketActual(page)).items.filter((i) => i.tipo === 'AJUSTE')).toEqual([])
     await limpiarTicketSiExiste(page)
 
-    // «Ver oferta» abre la ficha en «Borrador» con el simulador (OfertaBorradorSugerida).
+    // «Ver oferta» abre la ficha en «Borrador» con «¿Conviene?»; un borrador no tiene «Cómo le fue».
     await page.goto('/#/ofertas/combos')
     await filaDe(page, t).getByTestId('combo-ver').click()
     await expect(page).toHaveURL(new RegExp(`#/ofertas/${ofertaId}$`))
     await expect(page.getByTestId('oferta-estado-ficha')).toHaveText('Borrador')
-    await expect(page.getByTestId('oferta-pestanas-simulador')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('sim-margen')).toBeVisible()
     await captura(page, 'OfertaBorradorSugerida')
-    await page.getByTestId('oferta-pestanas-resultado').click()
-    await expect(page.getByTestId('res-error-texto')).toHaveText('Esa oferta todavía es un borrador: no tiene resultado.')
-    await expect(page.getByTestId('res-reintentar')).toHaveCount(0)
-    await captura(page, 'OfertaBorradorSinResultado')
+    await expect(page.getByTestId('resultado')).toHaveCount(0)
 
     // «Guardar y activar»: ahora la caja ofrece la venta cruzada.
-    await page.getByTestId('oferta-pestanas-simulador').click()
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('oferta-ok')).toContainText('✓ Oferta guardada.')
+    await expect(page.getByTestId('oferta-ok')).toContainText('Oferta guardada.')
     await aCaja(page)
     await escanearConLector(page, t.h.ean)
     await escanearConLector(page, t.p.ean)
@@ -304,22 +299,18 @@ test('combos: RF-85 b el Resultado real de una cruzada: «Va dejando $1.000» y,
     await cobrarEfectivoPorAPI(page)
 
     await irAFicha(page, id)
-    await expect(page.getByTestId('oferta-pestanas-resultado')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('res-rotulo')).toHaveText('Va dejando')
+    await expect(page.getByTestId('res-cifra')).toContainText('Va dejando (parcial)')
     await expect(page.getByTestId('res-cifra')).toContainText('$1.000')
-    await expect(page.getByTestId('res-insignia-estado')).toContainText('Parcial')
-    await expect(page.getByTestId('res-fila-avisos')).toContainText('1 de 1')
+    await expect(page.getByTestId('res-aceptacion')).toHaveText('La caja la ofreció 1 veces y la aceptaron 1.')
     await expect(page.getByTestId('res-fila-ventas')).toContainText('1')
     await expect(page.getByTestId('res-fila-vendido')).toContainText('$3.600')
     await expect(page.getByTestId('res-fila-costo')).toContainText('$2.600')
     await expect(page.getByTestId('res-fila-ganancia')).toContainText('$1.000')
-    await expect(page.getByTestId('res-solo-ofrecido')).toContainText('$300')
     await captura(page, 'OfertaResultadoParcial')
 
     await page.getByTestId('oferta-terminar').click()
     await page.getByTestId('oferta-terminar-confirmar').click()
-    await expect(page.getByTestId('res-rotulo')).toHaveText('La oferta dejó')
-    await expect(page.getByTestId('res-insignia-estado')).toContainText('Final')
+    await expect(page.getByTestId('res-cifra')).toContainText('La oferta dejó (final)')
     await expect(page.getByTestId('res-cifra')).toContainText('$1.000')
   } finally {
     await terminar(page, id)
@@ -328,7 +319,7 @@ test('combos: RF-85 b el Resultado real de una cruzada: «Va dejando $1.000» y,
 })
 
 // Condición 6: el doble clic real manda un solo POST; un segundo intento sobre la misma sugerencia da el mensaje del servidor tal cual.
-test('combos: condición 6 el doble clic en «Crear borrador» manda un solo POST y repetir la sugerencia muestra sugerencia_ya_aceptada', async ({ page }) => {
+test('combos: condición 6 el doble clic en «Armar la oferta» manda un solo POST y repetir la sugerencia muestra sugerencia_ya_aceptada', async ({ page }) => {
   await abrirEmparejada(page)
   const t = await trio(page)
   await historial(page, t)
@@ -343,7 +334,7 @@ test('combos: condición 6 el doble clic en «Crear borrador» manda un solo POS
     const fila = filaDe(page, t)
     await expect(fila.getByTestId('combo-crear')).toBeVisible()
     await fila.getByTestId('combo-crear').dblclick()
-    await expect(page.getByTestId('combos-aviso-texto')).toHaveText('Borrador creado.')
+    await expect(page).toHaveURL(/#\/ofertas\/\d+$/)
     await page.waitForTimeout(500)
     expect(posts, 'un solo POST con doble clic').toBe(1)
     id = (await sugerenciaAPI(page, t)).oferta_existente_id ?? 0
@@ -355,7 +346,7 @@ test('combos: condición 6 el doble clic en «Crear borrador» manda un solo POS
     expect(otra.status()).toBe(409)
     const err = ((await otra.json()) as { error: { codigo: string; mensaje: string } }).error
     expect(err.codigo).toBe('sugerencia_ya_aceptada')
-    // La pantalla vieja (con la fila todavía en «Crear borrador») recibe el mismo 409.
+    // La pantalla vieja (con la fila todavía en «Armar la oferta») recibe el mismo 409.
     await page.route(/\/api\/ofertas\/sugerencias$/, async (r: Route) => {
       const real = await r.fetch()
       const j = (await real.json()) as { sugerencias: SugerenciaAPI[] }
@@ -404,7 +395,7 @@ test('combos: estados del dibujo con page.route (7 filas, Cargando, Vacío, Erro
   await expect(page.getByTestId('combo-sin-margen')).toBeDisabled()
   await expect(page.getByTestId('combo-ver')).toHaveCount(2)
   await expect(page.getByTestId('combo-crear')).toHaveCount(4)
-  await expect(page.getByTestId('combo-tickets').first()).toHaveText('35 de 120 · 29,2 %')
+  await expect(page.getByTestId('combo-tickets').first()).toHaveText('35 de 120 ventas · 29,2 %')
   await captura(page, 'CombosSugeridos')
 
   // Cargando: la respuesta espera hasta soltarla.
@@ -427,7 +418,7 @@ test('combos: estados del dibujo con page.route (7 filas, Cargando, Vacío, Erro
   await conGET(async () => ({ ...lista, sugerencias: [] }))
   await page.goto('/#/ofertas')
   await irACombos(page)
-  await expect(page.getByTestId('combos-vacio')).toContainText('Todavía no hay combos para sugerir.')
+  await expect(page.getByTestId('combos-vacio')).toContainText('Todavía no hay ventas suficientes para sugerir ideas.')
   await captura(page, 'CombosVacio')
 
   // Error: «Reintentar» hace un solo GET.
@@ -487,29 +478,25 @@ test('combos: estados del Resultado con page.route (Parcial, Final, BajoPiso, Si
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await page.route(RES, (r) => r.fulfill({ json: { ...fx[clave], oferta_id: id, estado: 'ACTIVA' } }))
     await irAFicha(page, id)
-    await expect(page.getByTestId('oferta-pestanas-resultado')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('resultado')).toBeVisible()
   }
   try {
     await servir('parcial')
-    await expect(page.getByTestId('res-rotulo')).toHaveText('Va dejando')
+    await expect(page.getByTestId('res-cifra')).toContainText('Va dejando (parcial)')
     await expect(page.getByTestId('res-cifra')).toContainText('$10.150')
-    await expect(page.getByTestId('res-fila-avisos')).toContainText('12 de 31')
+    await expect(page.getByTestId('res-aceptacion')).toContainText('31 veces y la aceptaron 12')
     await expect(page.getByTestId('res-fila-comisiones')).toContainText(MENOS('650'))
-    await expect(page.getByTestId('res-solo-ofrecido')).toContainText(MENOS('710'))
     await captura(page, 'OfertaResultadoParcial')
 
     await servir('final')
-    await expect(page.getByTestId('res-rotulo')).toHaveText('La oferta dejó')
-    await expect(page.getByTestId('res-insignia-estado')).toContainText('Final')
-    await expect(page.getByTestId('res-insignia-costo')).toHaveText('Costo estimado')
+    await expect(page.getByTestId('res-cifra')).toContainText('La oferta dejó (final)')
     await expect(page.getByTestId('res-fila-costo')).toContainText('Costo estimado')
     await expect(page.getByTestId('res-cifra')).toContainText('$14.150')
     await captura(page, 'OfertaResultadoFinal')
 
     await servir('bajoPiso')
     await expect(page.getByTestId('res-cifra')).toHaveAttribute('data-bajo-piso', 'true')
-    await expect(page.getByTestId('res-bajo-piso')).toHaveText('! Bajo el piso')
-    await expect(page.getByTestId('res-fila-minimo')).toContainText('$19.500')
+    await expect(page.getByTestId('res-rotulo')).toContainText('menos que tu mínimo')
     await captura(page, 'OfertaResultadoBajoPiso')
 
     await servir('sinComision')
@@ -519,7 +506,7 @@ test('combos: estados del Resultado con page.route (Parcial, Final, BajoPiso, Si
     await expect(page).toHaveURL(/#\/configuracion\/cuentas-de-cobro$/)
 
     await servir('sinVentas')
-    await expect(page.getByTestId('res-vacio')).toContainText('Todavía no tuvo ventas.')
+    await expect(page.getByTestId('res-vacio')).toContainText('Todavía no se vendió con esta oferta.')
     await captura(page, 'OfertaResultadoSinVentas')
 
     // Error: «Reintentar» pide el resultado de nuevo, una sola vez.
@@ -531,14 +518,14 @@ test('combos: estados del Resultado con page.route (Parcial, Final, BajoPiso, Si
       return r.fulfill({ json: { ...fx.parcial, oferta_id: id, estado: 'ACTIVA' } })
     })
     await irAFicha(page, id)
-    await expect(page.getByTestId('res-error-texto')).toHaveText('Algo falló. Probá de nuevo.')
+    await expect(page.getByTestId('res-error')).toContainText('Algo falló. Probá de nuevo.')
     await captura(page, 'OfertaResultadoError')
     // Condición 2 (falla cerrado): sin saber si tuvo ventas, la ficha vigente no deja guardar.
     await expect(page.getByTestId('oferta-guardar')).toBeDisabled()
     await expect(page.getByText('No pudimos ver si ya tuvo ventas. Probá de nuevo.')).toBeVisible()
     expect(n).toBe(1)
     await page.getByTestId('res-reintentar').click()
-    await expect(page.getByTestId('res-rotulo')).toHaveText('Va dejando')
+    await expect(page.getByTestId('res-cifra')).toContainText('Va dejando')
     expect(n).toBe(2)
   } finally {
     await terminar(page, id)

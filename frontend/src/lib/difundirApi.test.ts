@@ -1,17 +1,33 @@
-// Lienzo 00f4, ProdPublicar: las funciones de «Difundir ofertas › WhatsApp» que el backend todavía no tiene no tocan la red y dicen
-// «Todavía no está disponible.».
+// RF-57, RF-73, RF-85 (T-CERO-05): pieza de varias ofertas, fotos del catálogo y texto con IA.
 import { describe, expect, it, vi } from 'vitest'
+import type { Api } from './api'
 import { crearClienteDifundir } from './difundirApi'
 
-describe('difundirApi (PENDIENTE-BACKEND)', () => {
-  it('cada función devuelve «Todavía no está disponible.» sin pedir nada a la red', async () => {
-    const f = vi.fn()
-    vi.stubGlobal('fetch', f)
-    const c = crearClienteDifundir()
-    for (const llamada of [() => c.piezaConVarias([1, 2]), () => c.proponerConIA([1]), () => c.sumarFotoDelCatalogo(3), () => c.guardarDiseno({ nombre: 'Navidad', plantilla: 'unica', colores: 'local' })]) {
-      await expect(llamada()).rejects.toMatchObject({ message: 'Todavía no está disponible.' })
-    }
-    expect(f).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
+function apiFalsa(respuesta: unknown): { api: Api; pedir: ReturnType<typeof vi.fn> } {
+  const pedir = vi.fn(async () => respuesta)
+  return { api: { pedir } as unknown as Api, pedir }
+}
+
+describe('difundirApi', () => {
+  it('pieza con varias ofertas: POST con los ids y, si hay, los productos; la foto ajena se trata como sin foto', async () => {
+    const { api, pedir } = apiFalsa({ titulo: '2 ofertas', texto: 'hola', ofertas: [], fotos: [{ producto_id: 3, nombre: 'Coca', foto_url: '//otro/x.png' }] })
+    const r = await crearClienteDifundir(api).piezaConVarias([1, 2], [3])
+    expect(pedir).toHaveBeenCalledWith('POST', '/api/ofertas/publicacion', { oferta_ids: [1, 2], producto_ids: [3] })
+    expect(r).toEqual({ titulo: '2 ofertas', texto: 'hola', ofertas: [], fotos: [{ productoId: 3, nombre: 'Coca', fotoUrl: null }] })
+  })
+  it('texto con IA: texto y cupo', async () => {
+    const { api, pedir } = apiFalsa({ texto: 'Oferta', cupo: { usados: 3, total: 30 } })
+    expect(await crearClienteDifundir(api).proponerConIA([1])).toEqual({ texto: 'Oferta', cupo: { usados: 3, total: 30 } })
+    expect(pedir).toHaveBeenCalledWith('POST', '/api/ofertas/publicacion/texto-ia', { oferta_ids: [1] })
+  })
+  it('fotos de una sola oferta: GET con producto_ids', async () => {
+    const { api, pedir } = apiFalsa({ fotos: [{ producto_id: 3, nombre: 'Coca', foto_url: '/api/productos/3/foto' }] })
+    expect(await crearClienteDifundir(api).sumarFotoDelCatalogo(9, [3, 8])).toEqual([{ productoId: 3, nombre: 'Coca', fotoUrl: '/api/productos/3/foto' }])
+    expect(pedir).toHaveBeenCalledWith('GET', '/api/ofertas/9/publicacion?producto_ids=3,8')
+  })
+  it('guardar un diseño sigue afuera: no pide nada', async () => {
+    const { api, pedir } = apiFalsa({})
+    await expect(crearClienteDifundir(api).guardarDiseno({ nombre: 'Navidad', plantilla: 'unica', colores: 'local' })).rejects.toMatchObject({ message: 'Todavía no está disponible.' })
+    expect(pedir).not.toHaveBeenCalled()
   })
 })

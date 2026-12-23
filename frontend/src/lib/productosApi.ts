@@ -54,6 +54,8 @@ export interface Producto {
   controlaStockEfectivo: boolean
   /** Saldo en milésimas (1000 = 1 unidad o 1 kg); null si no se controla. Puede ser negativo. */
   stockMilesimas: number | null
+  /** «Avisar con»: stock mínimo en unidades o kg enteros; null = no avisa. */
+  stockMinimo?: number | null
   /** Grupo de precio al que pertenece (RF-93); null o sin la clave = ninguno. El Cajero también lo recibe. */
   grupoPrecio?: GrupoDeProducto | null
 }
@@ -74,6 +76,7 @@ export type DatosProducto = Omit<
   | 'controlaStock'
   | 'controlaStockEfectivo'
   | 'stockMilesimas'
+  | 'stockMinimo'
   | 'grupoPrecio'
 > & {
   controlaStock?: boolean
@@ -95,6 +98,8 @@ export interface FiltroProductos {
   incluirBajas?: boolean
   /** Solo los que cambiaron de precio desde ese momento (ISO). */
   precioDesde?: string
+  /** «Para revisar» (ADR 0086): solo el Dueño. */
+  revisar?: 'por_vencer' | 'sin_costo' | 'precio_viejo' | 'sin_foto'
   /** Filtro por tipo (T-DIS-06: píldora «Pesables»). */
   tipo?: TipoProducto
   /** Página siguiente: el id de la última fila recibida (la lista trae hasta 500 por pedido; en orden de id o, con `buscar`, de coincidencia). */
@@ -279,6 +284,7 @@ function mapearProducto(v: unknown): Producto {
     controlaStockEfectivo: o.controla_stock_efectivo === undefined ? false : booleano(o.controla_stock_efectivo),
     stockMilesimas: enteroONulo(o.stock_milesimas),
     notaVencimiento: textoONulo(o.nota_vencimiento),
+    ...('stock_minimo' in o ? { stockMinimo: enteroONulo(o.stock_minimo) } : {}),
     ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
     ...('foto_atribucion' in o ? { fotoAtribucion: mapearAtribucion(o.foto_atribucion) } : {}),
     ...('grupo_precio' in o ? { grupoPrecio: mapearGrupoDeProducto(o.grupo_precio) } : {}),
@@ -406,6 +412,7 @@ function paramsProductos(f?: FiltroProductos): string {
   if (f?.incluirBajas) p.set('incluir_bajas', 'true')
   if (f?.precioDesde) p.set('precio_desde', f.precioDesde)
   if (f?.tipo) p.set('tipo', f.tipo)
+  if (f?.revisar) p.set('revisar', f.revisar)
   if (f?.desdeId != null) p.set('desde_id', String(f.desdeId))
   return p.toString()
 }

@@ -1,13 +1,12 @@
-// Lista de grupos de precio: el filtro «Con costo nuevo» no se dibuja mientras el backend no lo dé (lib/pendientesProductos).
+// Lista de grupos de precio (RF-93; P-Grupos): el buscador y, sin chip aparte, el costo nuevo va en la fila de cada grupo.
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
-import { PENDIENTE } from '../../lib/pendientesProductos'
 import ListaGruposPrecio from './ListaGruposPrecio.svelte'
 
 describe('ListaGruposPrecio', () => {
-  it('sin el chip «Con costo nuevo» mientras esté pendiente', () => {
-    expect(PENDIENTE.costoNuevo).toBe(false)
+  it('tiene el buscador y no dibuja el chip «Con costo nuevo»', () => {
     const h = render(ListaGruposPrecio, { props: { gruposApi: { listar: async () => [] } as never } }).body
+    expect(h).toContain('data-testid="buscar-grupos"')
     expect(h).not.toContain('filtro-costo-nuevo')
     expect(h).not.toContain('Con costo nuevo')
   })

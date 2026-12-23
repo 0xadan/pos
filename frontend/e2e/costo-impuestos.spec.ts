@@ -41,36 +41,54 @@ test('crear el producto de la spec', async ({ page }) => {
   expect(productoId).toBeGreaterThan(0)
 })
 
-// CP-75 (T-DIS-21, forma B): «Calcular desde el costo» en un renglón: $1.200 + IVA 21 % + otros 3 % → costo final $1.488.
-// Se calcula solo (sin botón) y lo que se guarda es el costo final.
+// CP-75 (T-CERO-05, F-Impuestos): «Impuestos» abre la ventana «Impuestos del costo»: $1.200 + IVA 21 % + otros 3 % → costo
+// final $1.488. Los «otros» son los cargados en Configuración; lo que se guarda es el costo final.
 const costoFinal = (page: Page) => page.getByTestId('costo-final-ganancia')
-const impuestos = (page: Page, id: string) => page.getByTestId(`impuestos-producto-${id}`)
+const ventana = (page: Page) => page.getByTestId('modal-impuestos')
+const OTRO = 'Otros e2e'
+
+async function impuestosApi(page: Page): Promise<Array<{ id: number; nombre: string; pb: number; es_iva: boolean }>> {
+  return ((await (await page.request.get('/api/catalogo/impuestos-compra')).json()) as { impuestos: Array<{ id: number; nombre: string; pb: number; es_iva: boolean }> }).impuestos
+}
+async function guardarImpuestos(page: Page, impuestos: Array<{ id?: number; nombre: string; pb: number }>): Promise<void> {
+  const r = await page.request.put('/api/catalogo/impuestos-compra', con({ pin: PIN_E2E, impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, pb: i.pb })) }))
+  expect(r.status(), await r.text()).toBe(200)
+}
+async function abrirImpuestos(page: Page, modo: 'SUMAR' | 'FINAL'): Promise<void> {
+  await page.getByTestId('impuestos-abrir').click()
+  await ventana(page).getByTestId(`impuestos-modo-${modo}`).check()
+}
 
 test('costo con impuestos: $1.200 + IVA 21 % + otros 3 % se guarda como $1.488', async ({ page }) => {
   await entrar(page)
+  if (!(await impuestosApi(page)).some((i) => i.nombre === OTRO)) await guardarImpuestos(page, [...(await impuestosApi(page)), { nombre: OTRO, pb: 300 }])
+  await page.reload()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  // Producto existente: arranca en «Ya incluidos» con su costo ($1.300) en el campo Costo y sin botón «Calcular».
-  await expect(impuestos(page, 'FINAL')).toHaveAttribute('aria-selected', 'true')
+  // Producto existente: su costo ya es el final.
+  await expect(page.getByTestId('impuestos-abrir')).toHaveText('Incluidos')
   await expect(page.locator('#prod-costo')).toHaveValue('1.300')
-  await expect(page.getByTestId('calcular-precio')).toHaveCount(0)
-  await impuestos(page, 'IVA_2100').click()
-  await page.locator('#prod-costo').fill('1200')
-  await page.locator('#prod-otros').fill('3')
+  await abrirImpuestos(page, 'SUMAR')
+  await ventana(page).getByTestId('impuestos-costo').fill('1200')
+  await ventana(page).getByTestId('impuestos-iva').selectOption({ label: '21 %' })
+  await ventana(page).getByRole('checkbox', { name: new RegExp(OTRO) }).check()
+  await expect(ventana(page).getByTestId('impuestos-final')).toHaveText('$1.488')
+  await ventana(page).getByTestId('impuestos-usar').click()
   await expect(costoFinal(page)).toContainText('$1.488')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
   expect(await costoApi(page)).toBe(148_800)
-  // Tras guardar el campo Costo es el final y el bloque vuelve a «Ya incluidos».
-  await expect(impuestos(page, 'FINAL')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('#prod-costo')).toHaveValue('1.488')
+  // La ficha recuerda el costo sin impuestos y cuáles se sumaron (RF-92).
+  await expect(page.locator('#prod-costo')).toHaveValue('1.200')
+  await expect(page.getByTestId('impuestos-abrir')).toContainText('IVA 21 %')
 })
 
-// CP-75: «Ya incluidos» no suma nada: $1.200 se guarda como $1.200.
-test('costo con impuestos: «Ya incluidos» guarda $1.200 sin sumar nada', async ({ page }) => {
+// CP-75: «Ya es el precio final» no suma nada: $1.200 se guarda como $1.200.
+test('costo con impuestos: «Ya es el precio final» guarda $1.200 sin sumar nada', async ({ page }) => {
   await entrar(page)
-  await expect(impuestos(page, 'FINAL')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('#prod-costo')).toHaveValue('1.488')
-  await page.locator('#prod-costo').fill('1200')
+  await abrirImpuestos(page, 'FINAL')
+  await ventana(page).getByTestId('impuestos-costo').fill('1200')
+  await ventana(page).getByTestId('impuestos-usar').click()
+  await expect(page.getByTestId('impuestos-abrir')).toHaveText('Incluidos')
   await expect(costoFinal(page)).toContainText('$1.200')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
@@ -89,16 +107,16 @@ test('precio directo: sin tocar el costo, el precio escrito a mano se guarda tal
   expect(p.precio_venta_centavos).toBe(277_700)
 })
 
-// El porcentaje fuera de 0 a 100 % lo rechaza la API: mensaje en el bloque y el costo no cambia (nunca cae al campo).
-test('costo con impuestos: otros impuestos de 120 % muestra el error y no toca el costo', async ({ page }) => {
+// Si la API no puede calcular, la ventana lo dice, no deja usar el costo y el producto no cambia.
+test('costo con impuestos: si el cálculo falla muestra el error y no toca el costo', async ({ page }) => {
   await entrar(page)
-  await impuestos(page, 'IVA_2100').click()
-  await page.locator('#prod-otros').fill('120')
-  await page.locator('#prod-costo').fill('1200')
-  await expect(page.getByTestId('precio-calculo-error')).toHaveText('✕ Los otros impuestos van de 0 a 100 %.')
-  await guardar(page).click()
-  await expect(page.getByTestId('precio-calculo-error')).toBeVisible()
+  await page.route('**/api/catalogo/costo-con-impuestos', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'error_interno', mensaje: 'Algo falló.' } }) }))
+  await abrirImpuestos(page, 'SUMAR')
+  await ventana(page).getByTestId('impuestos-iva').selectOption({ label: '21 %' })
+  await expect(ventana(page).getByRole('alert')).toContainText('No se pudo calcular el costo final.')
+  await expect(ventana(page).getByTestId('impuestos-usar')).toBeDisabled()
   expect(await costoApi(page)).toBe(120_000)
+  await guardarImpuestos(page, (await impuestosApi(page)).filter((i) => i.nombre !== OTRO))
 })
 
 // RN-21: el Cajero ve la ficha de solo lectura, sin costos y sin «Sumar impuestos».
@@ -115,6 +133,7 @@ test('costo con impuestos: el Cajero no ve el selector ni el costo', async ({ pa
   await expect(page.getByLabel('Nombre', { exact: true })).toBeDisabled()
   await expect(page.getByTestId('impuestos-producto')).toHaveCount(0)
   await expect(page.locator('#prod-costo')).toHaveCount(0)
+  await expect(page.getByTestId('impuestos-abrir')).toHaveCount(0)
   await expect(page.getByTestId('calcular-desde-costo')).toHaveCount(0)
 })
 

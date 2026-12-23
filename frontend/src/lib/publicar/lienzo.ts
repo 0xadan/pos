@@ -110,18 +110,19 @@ function pintar(ctx: CanvasRenderingContext2D, ops: Operacion[], fotos: Map<stri
 }
 
 /**
- * Dibuja la pieza en `canvas` (le pone 1080×N; `sigue` dice si este dibujo todavía importa). Una foto que no carga se redibuja sin foto (una vuelta más).
+ * Pinta en `canvas` la pieza que arme `armar` (le pone 1080×N; `sigue` dice si este dibujo todavía importa). Una foto
+ * que no carga se vuelve a armar sin ella (`omitidas`; una vuelta más).
  */
-export async function dibujarPieza(canvas: HTMLCanvasElement, datos: DatosPieza, formato: Formato, plantilla: Plantilla, sigue: () => boolean = () => true): Promise<Pieza> {
+export async function pintarArmada(
+  canvas: HTMLCanvasElement,
+  armar: (omitidas: ReadonlySet<string>, medir: Medir) => Pieza,
+  sigue: () => boolean = () => true,
+): Promise<Pieza> {
   await esperarLetra()
   const medir = crearMedidor()
   let omitidas = new Set<string>()
   for (let vuelta = 0; vuelta < 2; vuelta++) {
-    const publicacion = {
-      ...datos.publicacion,
-      items: datos.publicacion.items.map((it) => (it.fotoUrl !== null && omitidas.has(it.fotoUrl) ? { ...it, fotoUrl: null } : it)),
-    }
-    const pieza = armarPieza({ ...datos, publicacion }, formato, plantilla, medir)
+    const pieza = armar(omitidas, medir)
     const urls = [...new Set(pieza.operaciones.flatMap((o) => (o.tipo === 'foto' ? [o.url] : [])))]
     const cargadas = await Promise.all(urls.map(async (u) => [u, await cargarFoto(u)] as const))
     const fotos = new Map<string, HTMLImageElement>()
@@ -142,6 +143,29 @@ export async function dibujarPieza(canvas: HTMLCanvasElement, datos: DatosPieza,
     return pieza
   }
   throw new Error('inalcanzable')
+}
+
+/** La pieza de una sola oferta; `agregar` le suma cosas (las fotos extra). */
+export function dibujarPieza(
+  canvas: HTMLCanvasElement,
+  datos: DatosPieza,
+  formato: Formato,
+  plantilla: Plantilla,
+  sigue: () => boolean = () => true,
+  agregar: (p: Pieza) => Pieza = (p) => p,
+): Promise<Pieza> {
+  return pintarArmada(
+    canvas,
+    (omitidas, medir) => {
+      const publicacion = {
+        ...datos.publicacion,
+        items: datos.publicacion.items.map((it) => (it.fotoUrl !== null && omitidas.has(it.fotoUrl) ? { ...it, fotoUrl: null } : it)),
+      }
+      const p = agregar(armarPieza({ ...datos, publicacion }, formato, plantilla, medir))
+      return { ...p, operaciones: p.operaciones.filter((o) => o.tipo !== 'foto' || !omitidas.has(o.url)) }
+    },
+    sigue,
+  )
 }
 
 export function aPng(canvas: HTMLCanvasElement): Promise<Blob | null> {

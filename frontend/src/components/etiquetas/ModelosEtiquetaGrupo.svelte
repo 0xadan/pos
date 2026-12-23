@@ -1,30 +1,31 @@
 <script lang="ts">
-  // Grupo «De etiqueta» de «Modelos» (T-DIS-18, propuestas 0061 y 0068, RF-15, T-PC6-21 tanda 4): tarjetas con la miniatura, el
-  // nombre, «Usar siempre», «Probar» y el tacho (no en la clásica), y «+ Subir un modelo». Los del sistema eliminados quedan
-  // abajo, con «Volver a poner» (ADR 0082). Solo el Dueño. Mientras uno está abierto, el lector se ignora (RN-15, modales).
+  // «Etiquetas de góndola» de «Mis modelos» (lámina P-Modelos; RF-15, T-PC6-21): tarjetas con la miniatura, «Probar»,
+  // «Usar siempre» y «Eliminar» (no en la clásica). Los del sistema eliminados quedan abajo, con «Volver a poner»
+  // (ADR 0082). «Subir un modelo» es de la pestaña. Solo el Dueño. Con una ventana abierta el lector se ignora (RN-15).
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import { descripcionModelo, muestraDe } from '../../lib/etiquetaModeloMuestra'
   import { soloPesables, type ClienteModelosEtiqueta, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
   import { crearClienteProductos } from '../../lib/productosApi'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
   import ModelosEliminados from './ModelosEliminados.svelte'
   import TarjetaModeloGrande from './TarjetaModeloGrande.svelte'
   import ProbarModeloEtiqueta from '../productos/ProbarModeloEtiqueta.svelte'
-  import SubirModeloEtiqueta from '../productos/SubirModeloEtiqueta.svelte'
   import VistaEtiquetaModelo from '../productos/VistaEtiquetaModelo.svelte'
 
   interface Props {
     modelosApi: ClienteModelosEtiqueta
+    /** Cuántos subió el Dueño (hasta 20) y cuántos del sistema están eliminados. */
+    propios?: number
+    nEliminados?: number
   }
-  let { modelosApi }: Props = $props()
+  let { modelosApi, propios = $bindable(0), nEliminados = $bindable(0) }: Props = $props()
 
-  const TOPE = 20
   const productosApi = crearClienteProductos(api)
 
-  type Sub = { tipo: 'subir' } | { tipo: 'probar'; modelo: ModeloEtiqueta } | { tipo: 'eliminar'; modelo: ModeloEtiqueta }
+  type Sub = { tipo: 'probar'; modelo: ModeloEtiqueta } | { tipo: 'eliminar'; modelo: ModeloEtiqueta }
   let modelos = $state<ModeloConSvg[]>([])
   let eliminados = $state<ModeloEtiqueta[]>([])
   let ocupado = $state(false)
@@ -33,7 +34,10 @@
   let sub = $state<Sub | null>(null)
   let aviso = $state<{ tono: 'ok' | 'aviso'; titulo: string; resto: string } | null>(null)
 
-  const subidos = $derived(modelos.filter((m) => !m.clasica && m.fabrica === undefined).length)
+  $effect(() => {
+    propios = modelos.filter((m) => !m.clasica && m.fabrica === undefined).length
+    nEliminados = eliminados.length
+  })
 
   async function cargar(): Promise<void> {
     cargando = true
@@ -56,42 +60,8 @@
     sub = null
   }
 
-  /** Esc (o Alt+V): con la elección de producto abierta (Subir o Probar) solo la cancela; si no, cierra el modal de arriba. */
-  function volver(): void {
-    const cancelarEleccion = document.querySelector<HTMLButtonElement>('[data-testid="elegir-producto-modelo"] [data-cancelar-eleccion]')
-    if (cancelarEleccion) cancelarEleccion.click()
-    else cerrarSub()
-  }
-
-  /** Enter: activa el botón enfocado; si no hay, la acción principal del modal de arriba (nunca «Dar de baja»). */
-  function confirmar(): void {
-    // Con la elección de producto abierta, Enter nunca activa el botón primario de abajo (imprimir o guardar).
-    if (document.querySelector('[data-testid="elegir-producto-modelo"]')) return
-    const f = document.activeElement
-    if (f instanceof HTMLButtonElement && !f.disabled) {
-      f.click()
-      return
-    }
-    const dialogos = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'))
-    const ultimo = dialogos[dialogos.length - 1]
-    const prim = ultimo?.querySelector<HTMLButtonElement>('button[data-primario]')
-    if (prim && !prim.disabled) prim.click()
-  }
-
-  function alTeclear(ev: KeyboardEvent): void {
-    if (sub === null || teclaUsada(ev) || ev.repeat) return
-    if (esTeclaVolver(ev)) {
-      usarTecla(ev)
-      volver()
-    } else if (ev.key === 'Enter' && !(ev.target instanceof HTMLTextAreaElement)) {
-      ev.preventDefault()
-      confirmar()
-    }
-  }
-
-  function textoSub(m: ModeloEtiqueta): string {
-    return soloPesables(m) ? 'Solo para pesables (por kilo)' : m.para_pesables ? 'También para pesables (por kilo)' : ''
-  }
+  const subtitulo = (m: ModeloEtiqueta): string =>
+    ['Etiqueta', m.clasica || m.fabrica !== undefined ? 'de fábrica' : 'tuyo', soloPesables(m) ? 'solo por kilo' : m.para_pesables && !m.clasica ? 'también por kilo' : ''].filter((x) => x !== '').join(' · ')
 
   function falla(e: unknown, si: string): void {
     aviso = { tono: 'aviso', titulo: e instanceof ErrorApi ? e.message : si, resto: '' }
@@ -141,13 +111,18 @@
     }
   }
 
-  function subir(): void {
-    if (subidos >= TOPE) {
-      aviso = { tono: 'aviso', titulo: `Ya hay ${TOPE} modelos.`, resto: 'Eliminá uno para subir otro.' }
-      return
-    }
-    aviso = null
-    sub = { tipo: 'subir' }
+  /** Lo usa la pestaña al guardar un modelo nuevo. */
+  export function avisar(titulo: string): void {
+    aviso = { tono: 'ok', titulo, resto: '' }
+  }
+
+  export async function recargar(): Promise<void> {
+    await cargar()
+  }
+
+  /** «Restaurar los de fábrica»: vuelve a poner los del sistema eliminados. */
+  export async function restaurarTodos(): Promise<void> {
+    for (const m of [...eliminados]) await restaurar(m.id)
   }
 
   onMount(() => {
@@ -155,41 +130,25 @@
   })
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<section aria-label="Modelos de etiqueta" data-testid="modelos-etiqueta-grupo">
-  <h2 class="m-0 mb-[0.5em] text-[0.8125em] font-bold tracking-[0.08em] text-tinta-2 uppercase">De etiqueta</h2>
+<section aria-label="Modelos de etiqueta" class="flex shrink-0 flex-col gap-2.5" data-testid="modelos-etiqueta-grupo">
+  <h3 class="m-0 flex h-6 items-center border-b border-linea text-detalle font-bold text-azul">Etiquetas de góndola</h3>
   {#if aviso}
-    <div
-      class="mb-[0.75em] flex min-h-[3.25em] flex-none items-center gap-[0.75em] rounded-[0.75em] border py-[0.25em] pr-[0.25em] pl-[0.75em] {aviso.tono === 'ok'
-        ? 'border-exito-borde bg-exito-fondo text-exito-texto'
-        : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-      role="status"
-      data-testid="aviso-modelos"
-    >
-      <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full font-black text-white {aviso.tono === 'ok' ? 'bg-exito' : 'bg-aviso'}" aria-hidden="true"
-        >{aviso.tono === 'ok' ? '✓' : '!'}</span
-      >
-      <span class="min-w-0 flex-1 py-[0.25em] text-[0.9375em]"><b>{aviso.titulo}</b> {aviso.resto}</span>
-      <button type="button" class="h-[2.75em] w-[2.75em] flex-none rounded-[0.5em] text-[1.125em]" aria-label="Cerrar aviso" onclick={() => (aviso = null)}>✕</button>
-    </div>
+    <Aviso tipo={aviso.tono === 'ok' ? 'listo' : 'atencion'} titulo={aviso.titulo} texto={aviso.resto} testid="aviso-modelos" onCerrar={() => (aviso = null)} />
   {/if}
-  {#if cargando}
-    <p class="text-tinta-2" data-testid="modelos-cargando">Cargando los modelos…</p>
+  {#if cargando && modelos.length === 0}
+    <p class="m-0 text-tinta-suave" data-testid="modelos-cargando">Cargando los modelos…</p>
   {:else if error}
-    <div class="flex items-center gap-[1em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[1.25em] py-[0.875em] text-error-texto" role="alert" data-testid="modelos-error">
-      <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-error font-black text-white" aria-hidden="true">✕</span>
-      <span class="font-bold">No se pudieron cargar los modelos.</span>
-      <button type="button" class="boton-secundario" onclick={() => void cargar()}>Reintentar</button>
+    <div data-testid="modelos-error">
+      <Aviso tipo="error" rol="alert" titulo="No se pudieron cargar los modelos." accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
     </div>
   {:else}
-    <div class="grid grid-cols-4 gap-[1em]" data-testid="lista-modelos">
+    <div class="grid grid-cols-4 gap-2.5 max-xl:grid-cols-3" data-testid="lista-modelos">
       {#each modelos as m (m.id)}
         <TarjetaModeloGrande
           nombre={m.nombre}
-          siempre={m.predeterminado ? 'La que se usa siempre' : null}
-          descripcion={descripcionModelo(m)}
-          nota={textoSub(m)}
+          subtitulo={subtitulo(m)}
+          detalle={descripcionModelo(m)}
+          siempre={m.predeterminado}
           verboProbar={m.clasica ? 'Ver' : 'Probar'}
           deshabilitado={fijando || ocupado}
           testid="modelo"
@@ -197,36 +156,17 @@
           onProbar={() => (sub = { tipo: 'probar', modelo: m })}
           onEliminar={m.clasica ? undefined : () => (sub = { tipo: 'eliminar', modelo: m })}
         >
-          <div class="flex max-h-full w-full justify-center text-[0.8em]">
+          <div class="w-30 max-w-full text-[0.48rem]">
             <VistaEtiquetaModelo svg={m.svg} alto={m.alto_px} datos={muestraDe(m)} alt={`Modelo ${m.nombre}`} testid="modelo-miniatura" />
           </div>
         </TarjetaModeloGrande>
       {/each}
-      <button
-        type="button"
-        class="flex min-h-[13em] flex-col items-center justify-center rounded-[1em] border-2 border-dashed border-marca-suave bg-suave text-[1.125em] font-bold"
-        data-testid="modelos-subir"
-        onclick={subir}
-      >
-        <span class="block text-[1.9em] leading-none font-normal" aria-hidden="true">+</span>Subir un modelo
-      </button>
     </div>
     <ModelosEliminados modelos={eliminados.map((m) => ({ clave: String(m.id), nombre: m.nombre }))} deshabilitado={ocupado} testid="modelos-etiqueta-eliminados" onRestaurar={(c) => void restaurar(Number(c))} />
   {/if}
 </section>
 
-{#if sub?.tipo === 'subir'}
-  <SubirModeloEtiqueta
-    {modelosApi}
-    {productosApi}
-    onVolver={cerrarSub}
-    onGuardado={(m) => {
-      cerrarSub()
-      aviso = { tono: 'ok', titulo: `Se guardó «${m.nombre}».`, resto: '' }
-      void cargar()
-    }}
-  />
-{:else if sub?.tipo === 'probar'}
+{#if sub?.tipo === 'probar'}
   <ProbarModeloEtiqueta
     modelo={sub.modelo}
     {modelosApi}

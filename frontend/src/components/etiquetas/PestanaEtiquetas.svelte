@@ -1,32 +1,32 @@
 <script lang="ts">
-  // Pestaña «Etiquetas» (T-DIS-18, propuesta 0061, RF-13, RF-15, RN-15; boceto 03).
-  // Izquierda: buscador por nombre o código, «N elegidos», «Quitar de la lista», los pendientes de imprimir (la cola,
-  // todos tildados) y todos los productos para tildar y sumar. Derecha: los modelos (la clásica y los del Dueño), la
-  // vista previa del primer elegido e «Imprimir N etiquetas». Es la cola de T-PC1-20 y T-DIS-14: lo que se tilda de
-  // «Todos los productos» entra a la cola al imprimir (POST /api/etiquetas) y sale con el mismo pedido de siempre.
-  // La lectura del lector (RN-15) llena el buscador: un código se suma a la cola; las letras buscan por nombre.
-  // Las copias no existen en la API de la cola (cada etiqueta sale una vez y deja de estar pendiente): sin contador.
+  // Pestaña «Etiquetas» (lámina P-Etiquetas y P-Etiquetas-falla; RF-13, RF-15, RN-15). Izquierda: la cola «Para
+  // imprimir · N» con el buscador (por nombre o código), «Sumar por categoría…», la tabla con casillas y «Quitar» por
+  // renglón. Derecha: «Cómo salen» (modelo, vista previa del renglón elegido e «Imprimir N etiquetas»).
+  // La lectura del lector (RN-15) suma el código a la cola. Si la impresora falla, lo que no salió queda pendiente.
+  // Las copias no existen en la API de la cola (cada etiqueta sale una vez): sin contador.
   import { onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearClienteBusqueda, type ClienteBusqueda, type FilaBusqueda } from '../../lib/busqueda'
   import { esBusquedaPorNombre, precioResultado } from '../../lib/colaEtiquetasBusqueda'
   import { formatearPantalla } from '../../lib/dinero'
-  import { nombreEtiqueta, textoImprimirEtiquetas, textoMotivo, type ClienteEtiquetas, type Etiqueta, type ResultadoImpresion } from '../../lib/etiquetasApi'
+  import { textoImprimirEtiquetas, type ClienteEtiquetas, type Etiqueta, type MotivoEtiqueta, type ResultadoImpresion } from '../../lib/etiquetasApi'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
-  import { medidaModelo, traeModelo } from '../../lib/etiquetaModeloMuestra'
-  import { textoElegidasOfertas } from '../../lib/etiquetasPantalla'
   import { pngABase64, sirvePara, soloPesables, type ClienteModelosEtiqueta, type DatosEtiqueta, type EtiquetaConImagen, type ModeloConSvg, type ModeloEtiqueta } from '../../lib/modelosEtiquetaApi'
-  import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto } from '../../lib/productosApi'
-  import { hrefGestion } from '../../lib/gestion'
+  import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type Producto } from '../../lib/productosApi'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
   import { crearEstadoBusqueda } from '../../stores/busqueda.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
   import ModalConfirmarSimple from '../ModalConfirmarSimple.svelte'
-  import Buscador from '../gestion/Buscador.svelte'
-  import Desplegable from '../gestion/Desplegable.svelte'
   import VistaEtiquetaModelo from '../productos/VistaEtiquetaModelo.svelte'
-  import ColumnaModelosEtiqueta from './ColumnaModelosEtiqueta.svelte'
-  import FilaElegible from './FilaElegible.svelte'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
@@ -34,24 +34,19 @@
     productosApi: Pick<ClienteProductos, 'listar'> & Partial<Pick<ClienteProductos, 'listarCategorias'>>
     /** Búsqueda por nombre (T-DIS-14); sin él se usa el consultor de la sesión. */
     busquedaApi?: Pick<ClienteBusqueda, 'consultarNombre'>
-    /** Productos que otra pantalla pidió tildar (la ficha de un producto): se suman a la cola y salen solos tildados. */
+    /** Productos que otra pantalla pidió (la ficha de un producto): se suman a la cola y quedan como lo único tildado. */
     productosPedidos?: readonly number[]
     /** Cantidad de pendientes cada vez que cambia la cola (el contador de la pestaña). */
     nPendientes?: number
   }
   let { etiquetasApi, modelosApi, productosApi, busquedaApi, productosPedidos = [], nPendientes = $bindable(0) }: Props = $props()
 
-  /** Un producto tildado de «Todos los productos» que todavía no está en la cola. */
-  interface Extra {
-    productoId: number
-    nombre: string
-    precio: string
-    pesable: boolean
-    detalle?: string
+  const MOTIVOS: Record<MotivoEtiqueta, string> = {
+    AUMENTO_MASIVO: 'Cambió el precio',
+    PRECIO_MANUAL: 'Cambió el precio',
+    PRODUCTO_NUEVO: 'Producto nuevo',
+    MANUAL: 'La pediste vos',
   }
-
-  const FILAS = 100
-  const DIAS_RECIENTES = 7
 
   // svelte-ignore state_referenced_locally
   const clienteNombres = busquedaApi ?? crearClienteBusqueda(api)
@@ -61,137 +56,82 @@
 
   let etiquetas = $state<Etiqueta[]>([])
   let destildadas = $state<number[]>([])
-  let extras = $state<Extra[]>([])
-  let todos = $state<Producto[]>([])
-  /** Qué se ve sin buscar: 'recientes' (cambiaron de precio en la semana), 'todos' o el id de una categoría. */
-  let vista = $state('recientes')
+  /** El renglón que se ve en «Cómo salen». */
+  let elegidaId = $state<number | null>(null)
   let categorias = $state<Categoria[]>([])
-  /** Filas dibujadas: la lista viene entera y ordenada, y «Mostrar más» agrega al final. */
-  let tope = $state(FILAS)
-  let confirmandoQuitar = $state(false)
-  let cargandoTodos = $state(true)
-  let errorTodos = $state(false)
+  let categoria = $state('')
+  let confirmando = $state<{ ids: number[] } | null>(null)
   let codigo = $state('')
   let cargando = $state(true)
   let trabajando = $state(false)
   let error = $state<string | null>(null)
+  /** La impresora cortó: lo que falta sigue en la cola y se ofrece mandarlo de nuevo. */
+  let fallaImpresora = $state(false)
   let ok = $state<string | null>(null)
   let aviso = $state<{ titulo: string; resto: string } | null>(null)
   let campo = $state<HTMLInputElement>()
   let modelos = $state<ModeloConSvg[]>([])
   let modeloId = $state(0)
   let datosVista = $state<DatosEtiqueta | null>(null)
+  /** Solo el Dueño puede preguntar por la impresora; sin respuesta no se muestra el renglón. */
+  let impresora = $state<boolean | null>(null)
+  let anchoLista = $state(0)
 
   const porNombre = $derived(esBusquedaPorNombre(codigo))
   const sinResultados = $derived(porNombre && bus.buscado && !bus.cargando && bus.error === null && bus.resultados.length === 0)
+  const resultados = $derived(porNombre ? bus.resultados.filter((f) => f.tipo !== 'PRECIO_LIBRE') : [])
 
-  const pendientesIds = $derived(etiquetas.map((e) => e.id))
-  const tildadas = $derived(etiquetas.filter((e) => !destildadas.includes(e.id)))
-  const nElegidos = $derived(tildadas.length + extras.length)
-  const enCola = $derived(new Set(etiquetas.map((e) => e.productoId)))
-  const enExtras = $derived(new Set(extras.map((x) => x.productoId)))
+  const sinPrecio = (e: Etiqueta): boolean => e.precioCentavos === null
+  const tildadas = $derived(etiquetas.filter((e) => !destildadas.includes(e.id) && !sinPrecio(e)))
+  const seleccion = $derived(new Set(tildadas.map((e) => e.id)))
+  const nElegidos = $derived(tildadas.length)
+  const elegida = $derived(etiquetas.find((e) => e.id === elegidaId) ?? tildadas[0] ?? etiquetas[0])
 
-  // Con letras escritas, los pendientes se filtran por nombre y «Todos los productos» pasa a ser el resultado de la búsqueda.
-  const texto = $derived(codigo.trim().toLocaleLowerCase('es'))
-  const pendientesVisibles = $derived(porNombre ? etiquetas.filter((e) => e.nombre.toLocaleLowerCase('es').includes(texto)) : etiquetas)
-  const filasTodos = $derived.by<FilaProducto[]>(() => {
-    const aparte = extras.map((x): FilaProducto => ({ productoId: x.productoId, nombre: x.nombre, precio: x.precio, pesable: x.pesable, detalle: x.detalle }))
-    const resto: FilaProducto[] = porNombre
-      ? bus.resultados.filter((f) => f.tipo !== 'PRECIO_LIBRE').map((f) => ({ productoId: f.productoId, nombre: f.nombre, precio: precioResultado(f), pesable: f.tipo === 'PESABLE', detalle: detalleDe(f.marca, f.codigo), sinPrecio: (f.tipo === 'PESABLE' ? f.precioKgCentavos : f.precioVentaCentavos) === null }))
-      : todos
-          .filter((p) => p.tipo !== 'PRECIO_LIBRE')
-          .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-          .map((p) => ({ productoId: p.id, nombre: p.nombre, precio: precioProducto(p), pesable: p.tipo === 'PESABLE', detalle: detalleDe(p.marca, p.codigoPrincipal), sinPrecio: (p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos) === null }))
-    return [...aparte, ...resto.filter((f) => !enCola.has(f.productoId) && !enExtras.has(f.productoId))]
-  })
-
-  interface FilaProducto {
-    productoId: number
-    nombre: string
-    precio: string
-    pesable: boolean
-    /** Marca y código: distingue dos productos con el mismo nombre. */
-    detalle?: string
-    /** Sin precio no hay etiqueta: no se puede tildar. */
-    sinPrecio?: boolean
-  }
-
-  function detalleDe(marca: string | null, codigo: string | null | undefined): string | undefined {
-    return [marca, codigo].filter((x) => x != null && x !== '').join(' · ') || undefined
-  }
-
-  const filasVisibles = $derived(porNombre ? filasTodos : filasTodos.slice(0, Math.max(tope, extras.length)))
-  /** Lo que tildaría «Tildar los N»: lo que se ve en la lista, con precio y todavía sin tildar. */
-  const porTildar = $derived(filasVisibles.filter((f) => !f.sinPrecio && !enExtras.has(f.productoId)))
-  const tituloLista = $derived(
-    porNombre ? 'Resultados' : vista === 'recientes' ? 'Precios nuevos · última semana' : vista === 'todos' ? 'Todos los productos' : (categorias.find((c) => String(c.id) === vista)?.nombre ?? 'Productos'),
-  )
-
-  function precioProducto(p: Producto): string {
-    const c = p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos
-    return c === null ? 'Sin precio' : `${formatearPantalla(c)}${p.tipo === 'PESABLE' ? '/kg' : ''}`
-  }
-
-  // --- Lo elegido (pendientes tildados y después los sumados) para la vista previa y el fiambre ---
-  /** Lo elegido en orden (pendientes tildados y después los sumados): la vista previa pasa de uno a otro con ‹ ›. */
-  const elegidosVista = $derived<{ etiquetaId?: number; productoId: number }[]>([
-    ...tildadas.map((e) => ({ etiquetaId: e.id, productoId: e.productoId })),
-    ...extras.map((x) => ({ productoId: x.productoId })),
+  // Angosta (1024): «Por qué» se saca para que entre el nombre.
+  const columnas = $derived<ColumnaTabla[]>([
+    { id: 'producto', titulo: 'Producto' },
+    ...(anchoLista > 0 && anchoLista < 700 ? [] : [{ id: 'motivo', titulo: 'Por qué', ancho: 150 }]),
+    { id: 'precio', titulo: 'Precio', ancho: anchoLista > 0 && anchoLista < 700 ? 190 : 210 },
+    { id: 'quitar', titulo: 'Quitar', tituloOculto: true, derecha: true, ancho: 70 },
   ])
-  let indiceVista = $state(0)
-  const posVista = $derived(Math.min(indiceVista, Math.max(0, elegidosVista.length - 1)))
-  /** Sin nada elegido, la vista previa muestra como ejemplo la primera fila con precio. */
-  const ejemplo = $derived.by<{ etiquetaId?: number; productoId: number } | null>(() => {
-    const p = pendientesVisibles[0]
-    if (p !== undefined) return { etiquetaId: p.id, productoId: p.productoId }
-    const f = filasVisibles.find((x) => !x.sinPrecio)
-    return f === undefined ? null : { productoId: f.productoId }
-  })
-  const primero = $derived(elegidosVista[posVista] ?? ejemplo)
-  const claveVista = $derived(primero === null ? '' : primero.etiquetaId !== undefined ? `e${primero.etiquetaId}` : `p${primero.productoId}`)
+
   const clasica = $derived(modelos.find((m) => m.clasica))
   const elegido = $derived(modelos.find((m) => m.id === modeloId) ?? clasica)
-  const hayModelosParaElegir = $derived(modelos.length > 1)
   /** A cuántas de las elegidas no les sirve el modelo: salen con la clásica (propuesta 0068). */
   const conClasica = $derived.by(() => {
     const m = elegido
-    if (m === undefined) return 0
-    return tildadas.filter((e) => !sirvePara(m, e.pesable === true)).length + extras.filter((x) => !sirvePara(m, x.pesable)).length
+    return m === undefined ? 0 : tildadas.filter((e) => !sirvePara(m, e.pesable === true)).length
   })
   /** Con qué modelo sale la que se está mirando. */
   const modeloVista = $derived(elegido !== undefined && datosVista !== null && !sirvePara(elegido, datosVista.pesable) ? clasica : elegido)
-  /** «Clásica · 6 × 3 cm» y «Trae: nombre, código de barras, precio y fecha» bajo la vista previa (lienzo 00f4). */
-  const detalleModelo = $derived.by(() => {
-    const m = modeloVista
-    if (m === undefined) return null
-    return { nombre: m.nombre, medida: medidaModelo(m), trae: traeModelo(m) }
-  })
-
   /** Con «Oferta», cuántas de las elegidas no bajaron de precio (dirían OFERTA sin serlo). */
   const sinBajar = $derived(
     elegido?.fabrica === 'oferta'
-      ? extras.filter((x) => !x.pesable).length + tildadas.filter((e) => e.pesable !== true).filter((e) => e.precioAnteriorCentavos == null || e.precioCentavos == null || e.precioAnteriorCentavos <= e.precioCentavos).length
+      ? tildadas.filter((e) => e.pesable !== true && (e.precioAnteriorCentavos == null || e.precioCentavos == null || e.precioAnteriorCentavos <= e.precioCentavos)).length
       : 0,
   )
 
   let vuelta = 0
+  const claveVista = $derived(elegida === undefined ? '' : `e${elegida.id}`)
   $effect(() => {
     const k = claveVista
     const mia = ++vuelta
-    const p = untrack(() => primero)
-    if (k === '' || p === null) {
+    const e = untrack(() => elegida)
+    if (k === '' || e === undefined) {
       datosVista = null
       return
     }
-    const pedido = p.etiquetaId !== undefined ? modelosApi.datos([p.etiquetaId]).then((l) => l[0] ?? null) : modelosApi.datosProducto(p.productoId)
-    pedido.then(
-      (d) => {
-        if (mia === vuelta) datosVista = d
-      },
-      () => {
-        if (mia === vuelta) datosVista = null
-      },
-    )
+    modelosApi
+      .datos([e.id])
+      .then((l) => l[0] ?? null)
+      .then(
+        (d) => {
+          if (mia === vuelta) datosVista = d
+        },
+        () => {
+          if (mia === vuelta) datosVista = null
+        },
+      )
   })
 
   function mensajeError(e: unknown): string {
@@ -199,7 +139,13 @@
     return MENSAJE_GENERICO
   }
 
-  /** Los modelos activos, cada uno con su dibujo para la miniatura; arranca en el predeterminado. */
+  function limpiarAvisos(): void {
+    error = null
+    fallaImpresora = false
+    ok = null
+  }
+
+  /** Los modelos activos, cada uno con su dibujo para la vista; arranca en el predeterminado. */
   export async function cargarModelos(): Promise<void> {
     try {
       const lista: ModeloEtiqueta[] = await modelosApi.listar()
@@ -220,33 +166,6 @@
       error = mensajeError(e)
     } finally {
       cargando = false
-    }
-  }
-
-  let pedidoLista = 0
-  /** Trae entera la vista elegida (de a 500 por pedido): así el orden alfabético es de verdad. */
-  async function cargarTodos(): Promise<void> {
-    const mio = ++pedidoLista
-    const filtro: FiltroProductos =
-      vista === 'recientes' ? { precioDesde: new Date(Date.now() - DIAS_RECIENTES * 86_400_000).toISOString() } : vista === 'todos' ? {} : { categoriaId: Number(vista) }
-    cargandoTodos = true
-    errorTodos = false
-    todos = []
-    tope = FILAS
-    try {
-      const juntos: Producto[] = []
-      for (;;) {
-        const desdeId = juntos.length > 0 ? juntos[juntos.length - 1].id : undefined
-        const pagina = await productosApi.listar({ ...filtro, ...(desdeId === undefined ? {} : { desdeId }) })
-        if (mio !== pedidoLista) return
-        juntos.push(...pagina)
-        if (pagina.length < PAGINA_PRODUCTOS) break
-      }
-      todos = juntos
-    } catch {
-      if (mio === pedidoLista) errorTodos = true
-    } finally {
-      if (mio === pedidoLista) cargandoTodos = false
     }
   }
 
@@ -273,14 +192,14 @@
       return
     }
     trabajando = true
-    error = null
-    ok = null
+    limpiarAvisos()
     try {
       const e = await etiquetasApi.agregarCodigo(c)
       codigo = ''
       buscador.escribir('')
       ok = `Agregada: ${e.nombre}.`
       await recargar()
+      elegidaId = e.id
     } catch (e) {
       codigo = c.trim()
       error = mensajeError(e)
@@ -294,32 +213,61 @@
     buscador.escribir(esBusquedaPorNombre(v) ? v : '')
   }
 
-  function sumarExtra(f: FilaProducto): void {
-    if (f.sinPrecio) {
+  /** Suma a la cola el producto de un resultado de la búsqueda (o lo señala si ya está). */
+  async function sumarProducto(f: FilaBusqueda): Promise<void> {
+    if (trabajando) return
+    if ((f.tipo === 'PESABLE' ? f.precioKgCentavos : f.precioVentaCentavos) === null) {
       error = `${f.nombre} no tiene precio: ponéselo para imprimir su etiqueta.`
       return
     }
-    if (enCola.has(f.productoId) || enExtras.has(f.productoId)) return
-    extras = [...extras, { productoId: f.productoId, nombre: f.nombre, precio: f.precio, pesable: f.pesable, detalle: f.detalle }]
+    trabajando = true
+    limpiarAvisos()
+    try {
+      const ya = etiquetas.find((e) => e.productoId === f.productoId)
+      const e = ya ?? (await etiquetasApi.agregarProducto(f.productoId))
+      codigo = ''
+      buscador.escribir('')
+      await recargar()
+      destildadas = destildadas.filter((id) => id !== e.id)
+      elegidaId = e.id
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      trabajando = false
+    }
   }
 
-  function alternarExtra(f: FilaProducto): void {
-    if (enExtras.has(f.productoId)) extras = extras.filter((x) => x.productoId !== f.productoId)
-    else sumarExtra(f)
+  /** «Sumar por categoría…»: todos los productos activos con precio de esa categoría que todavía no están. */
+  async function sumarCategoria(id: string): Promise<void> {
+    categoria = ''
+    if (id === '' || trabajando) return
+    trabajando = true
+    limpiarAvisos()
+    let sumadas = 0
+    try {
+      const juntos: Producto[] = []
+      for (;;) {
+        const desdeId = juntos.length > 0 ? juntos[juntos.length - 1].id : undefined
+        const pagina = await productosApi.listar({ categoriaId: Number(id), ...(desdeId === undefined ? {} : { desdeId }) })
+        juntos.push(...pagina)
+        if (pagina.length < PAGINA_PRODUCTOS) break
+      }
+      const en = new Set(etiquetas.map((e) => e.productoId))
+      for (const p of juntos) {
+        if (p.tipo === 'PRECIO_LIBRE' || en.has(p.id) || (p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos) === null) continue
+        await etiquetasApi.agregarProducto(p.id)
+        sumadas++
+      }
+      ok = sumadas === 0 ? 'No había nada más para sumar de esa categoría.' : sumadas === 1 ? 'Se sumó 1 etiqueta.' : `Se sumaron ${sumadas} etiquetas.`
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      await recargar()
+      trabajando = false
+    }
   }
 
-  function alternar(id: number): void {
-    destildadas = destildadas.includes(id) ? destildadas.filter((x) => x !== id) : [...destildadas, id]
-  }
-
-  function alternarTodos(): void {
-    if (nElegidos > 0) {
-      destildadas = [...pendientesIds]
-      extras = []
-    } else destildadas = []
-  }
-
-  /** Enter: con solo dígitos suma ese código; con letras tilda el resultado resaltado. */
+  /** Enter: con solo dígitos suma ese código; con letras suma el resultado resaltado. */
   async function enviarCampo(): Promise<void> {
     if (codigo.trim() === '') return
     if (!porNombre) {
@@ -328,10 +276,7 @@
     }
     try {
       const f: FilaBusqueda | null = await buscador.elegir()
-      if (f === null) return
-      sumarExtra({ productoId: f.productoId, nombre: f.nombre, precio: precioResultado(f), pesable: f.tipo === 'PESABLE', detalle: detalleDe(f.marca, f.codigo), sinPrecio: (f.tipo === 'PESABLE' ? f.precioKgCentavos : f.precioVentaCentavos) === null })
-      codigo = ''
-      buscador.escribir('')
+      if (f !== null) await sumarProducto(f)
     } catch (e) {
       error = mensajeError(e)
     }
@@ -357,15 +302,26 @@
     }
   }
 
-  function elegirModelo(id: number): void {
-    modeloId = id
+  function marcar(id: number, marcada: boolean): void {
+    const e = etiquetas.find((x) => x.id === id)
+    if (e !== undefined && sinPrecio(e)) {
+      error = `${e.nombre} no tiene precio: ponéselo para imprimir su etiqueta.`
+      return
+    }
+    destildadas = marcada ? destildadas.filter((x) => x !== id) : [...destildadas, id]
+    elegidaId = id
+  }
+
+  function elegirModelo(valor: string): void {
+    modeloId = Number(valor)
     aviso = null
   }
 
   /** El resultado de una impresión (clásica o con modelo): lo impreso sale de la cola y el resto queda pendiente. */
-  function mostrarResultado(r: ResultadoImpresion): void {
+  function mostrarResultado(r: ResultadoImpresion, total: number): void {
     if (r.fallidaId !== null) {
-      error = `${r.mensaje || 'La impresora no respondió.'} Se imprimieron ${r.impresas.length}; el resto sigue en la cola.`
+      error = `${r.mensaje || 'La impresora no respondió.'} Se imprimieron ${r.impresas.length} de ${total}.`
+      fallaImpresora = true
     } else {
       ok = r.impresas.length === 1 ? 'Se imprimió 1 etiqueta.' : `Se imprimieron ${r.impresas.length} etiquetas.`
     }
@@ -408,7 +364,7 @@
     }
     try {
       const r = await modelosApi.imprimirModelo(m.id, imagenes)
-      mostrarResultado({ impresas: r.impresas, fallidaId: r.fallida_id, mensaje: r.mensaje })
+      mostrarResultado({ impresas: r.impresas, fallidaId: r.fallida_id, mensaje: r.mensaje }, ids.length)
       await recargar()
     } catch (e) {
       if (e instanceof ErrorApi && (e.codigo === 'imagen_invalida' || e.codigo === 'imagen_muy_grande')) {
@@ -428,24 +384,13 @@
   async function imprimirClasicaPorFalla(ids: number[], m: ModeloEtiqueta): Promise<void> {
     try {
       const r = await etiquetasApi.imprimir(ids)
-      mostrarResultado(r)
+      mostrarResultado(r, ids.length)
       aviso = { titulo: `El modelo «${m.nombre}» no se pudo armar.`, resto: 'Las etiquetas salieron con la clásica.' }
       await recargar()
     } catch (e) {
       error = mensajeError(e)
       await recargar()
     }
-  }
-
-  /** Suma a la cola los productos tildados de «Todos los productos» y devuelve lo que se imprime. */
-  async function paraImprimir(): Promise<{ id: number; pesable: boolean }[]> {
-    const lista = tildadas.map((e) => ({ id: e.id, pesable: e.pesable === true }))
-    for (const x of [...extras]) {
-      const e = await etiquetasApi.agregarProducto(x.productoId)
-      lista.push({ id: e.id, pesable: x.pesable })
-      extras = extras.filter((y) => y.productoId !== x.productoId)
-    }
-    return lista
   }
 
   export async function imprimirElegidas(): Promise<void> {
@@ -455,16 +400,15 @@
       return
     }
     trabajando = true
-    error = null
-    ok = null
+    limpiarAvisos()
     aviso = null
     try {
-      const lista = await paraImprimir()
+      const lista = tildadas.map((e) => ({ id: e.id, pesable: e.pesable === true }))
       const m = elegido
       const conModelo = m === undefined || m.clasica ? [] : lista.filter((x) => sirvePara(m, x.pesable)).map((x) => x.id)
       const resto = lista.map((x) => x.id).filter((id) => !conModelo.includes(id))
       if (m === undefined || conModelo.length === 0) {
-        mostrarResultado(await etiquetasApi.imprimir(resto))
+        mostrarResultado(await etiquetasApi.imprimir(resto), resto.length)
         await recargar()
       } else {
         // El servidor acepta hasta 20 por pedido: va en tandas y corta en la primera que falle. Al final, las que no
@@ -479,7 +423,7 @@
         if (error === null && aviso === null) {
           if (resto.length > 0) {
             ok = null
-            mostrarResultado(await etiquetasApi.imprimir(resto))
+            mostrarResultado(await etiquetasApi.imprimir(resto), resto.length)
             await recargar()
           }
           if (error === null && lista.length > Math.min(20, conModelo.length)) ok = `Se imprimieron ${lista.length} etiquetas${resto.length > 0 ? `: ${conModelo.length} con «${m.nombre}» y ${resto.length} con la clásica` : ''}.`
@@ -496,25 +440,14 @@
     }
   }
 
-  /** «Quitar de la lista»: descarta de la cola las pendientes tildadas y destilda las sumadas. */
-  function pedirQuitar(): void {
-    // Lo sumado a mano solo se destilda; lo pendiente se pierde de la cola, así que se pregunta.
-    if (tildadas.length > 0) confirmandoQuitar = true
-    else void quitarElegidas()
-  }
-
-  async function quitarElegidas(): Promise<void> {
-    confirmandoQuitar = false
-    if (trabajando || nElegidos === 0) return
-    const ids = tildadas.map((e) => e.id)
+  async function quitar(ids: number[]): Promise<void> {
+    confirmando = null
+    if (trabajando || ids.length === 0) return
     trabajando = true
-    error = null
-    ok = null
+    limpiarAvisos()
     try {
       for (const id of ids) await etiquetasApi.descartar(id)
-      const n = ids.length + extras.length
-      extras = []
-      ok = n === 1 ? 'Se quitó 1 etiqueta.' : `Se quitaron ${n} etiquetas.`
+      ok = ids.length === 1 ? 'Se quitó 1 etiqueta.' : `Se quitaron ${ids.length} etiquetas.`
     } catch (e) {
       error = mensajeError(e)
     } finally {
@@ -544,10 +477,20 @@
     destildadas = etiquetas.filter((e) => !solicitados.includes(e.id)).map((e) => e.id)
   }
 
+  async function mirarImpresora(): Promise<void> {
+    if (operador.estado.rol === 'CAJERO') return
+    try {
+      const r = await api.pedir<{ encontrada: boolean }>('GET', '/api/impresora/estado')
+      impresora = r.encontrada === true
+    } catch {
+      impresora = null
+    }
+  }
+
   onMount(() => {
     void recargar().then(aplicarPedidos)
     void cargarModelos()
-    void cargarTodos()
+    void mirarImpresora()
     void productosApi.listarCategorias?.().then(
       (l) => (categorias = l.filter((c) => c.activo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))),
       () => undefined,
@@ -556,153 +499,130 @@
   })
 </script>
 
-<div class="grid min-h-0 flex-1 grid-cols-[1fr_1.03fr] gap-[1em]" data-testid="pestana-etiquetas">
-  <section class="flex min-h-0 flex-col overflow-hidden rounded-[1em] border border-borde bg-superficie" aria-label="Productos">
-    <div class="flex shrink-0 gap-[0.75em] p-[0.875em]">
-      <Buscador bind:valor={codigo} bind:campo indicacion="Nombre o código" etiqueta="Buscar por nombre o código" testid="etiquetas-buscar" oninput={escribir} onkeydown={teclaCampo} />
-      <div class="w-[13em] shrink-0">
-        <Desplegable bind:valor={vista} etiqueta="Qué productos mostrar" deshabilitado={porNombre} testid="etiquetas-vista-lista" onchange={() => void cargarTodos()}>
-          <option value="recientes">Precios nuevos</option>
-          <option value="todos">Todos los productos</option>
-          {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
-        </Desplegable>
-      </div>
-    </div>
-    <div class="flex min-h-[3.75em] shrink-0 items-center gap-[0.75em] border-y border-superficie-2 px-[1em] py-[0.375em]">
-      {#if nElegidos === 0 && etiquetas.length === 0}
-        <!-- Sin pendientes ni nada tildado, la casilla «Elegir todos» y «0 elegidos» no dicen nada: va la indicación. -->
-        <span class="flex-1 text-tinta-2" data-testid="etiquetas-elegidos">No hay etiquetas pendientes. Tildá las que quieras o escaneá un código.</span>
-      {:else}
-      <label class="flex flex-1 cursor-pointer items-center gap-[0.75em]">
-        <input type="checkbox" class="casilla-marca m-0 size-[1.5em]" aria-label="Elegir todas" checked={nElegidos > 0 && destildadas.length === 0 && extras.length === 0} indeterminate={nElegidos > 0 && (destildadas.length > 0 || extras.length > 0)} onchange={alternarTodos} />
-        <span class="font-bold" data-testid="etiquetas-elegidos">{textoElegidasOfertas(nElegidos)}</span>
-      </label>
-      <button type="button" class="boton-secundario font-bold" disabled={trabajando || nElegidos === 0} data-testid="etiquetas-quitar" onclick={pedirQuitar}>Quitar de la lista</button>
-      {/if}
-    </div>
-    <ul class="min-h-0 flex-1 overflow-y-auto" aria-label="Etiquetas" data-testid="etiquetas-lista">
-      {#if codigo.trim() !== '' && !porNombre}
-        <li class="px-[1em] py-[0.75em]"><button type="button" class="boton-secundario font-bold" disabled={trabajando} data-testid="etiquetas-sumar-codigo" onclick={() => void agregarCodigo(codigo)}>Sumar el código {codigo.trim()}</button></li>
-      {/if}
-      {#if pendientesVisibles.length > 0}
-        <li class="bg-suave px-[1em] py-[0.5em] text-[0.75em] font-bold tracking-[0.08em] text-tinta-2 uppercase" data-testid="etiquetas-pendientes-titulo">Pendientes de imprimir · {pendientesVisibles.length}</li>
-        {#each pendientesVisibles as e (e.id)}
-          <FilaElegible
-            tildada={!destildadas.includes(e.id)}
-            onAlternar={() => alternar(e.id)}
-            titulo={nombreEtiqueta(e)}
-            detalle={e.precioAnteriorCentavos != null && e.origen !== 'ASISTENTE' && e.precioCentavos != null ? `${textoMotivo(e.motivo)} · ${formatearPantalla(e.precioAnteriorCentavos)} → ${formatearPantalla(e.precioCentavos)}` : textoMotivo(e.motivo)}
-            nota={e.origen === 'ASISTENTE' ? 'La armó el asistente' : undefined}
-            notaTestid="etiqueta-armada-asistente"
-            precio={e.precioCentavos != null ? `${formatearPantalla(e.precioCentavos)}${e.pesable === true ? '/kg' : ''}` : ''}
-            testid="etiqueta-pendiente"
-            datos={{ 'data-producto': String(e.productoId) }}
-          />
-        {/each}
-      {:else if cargando}
-        <li class="px-[1em] py-[1em] text-tinta-2">Cargando…</li>
-      {/if}
-      {#if filasVisibles.length > 0 || (porNombre && sinResultados)}
-        <li class="flex min-h-[2.75em] items-center gap-[0.75em] bg-suave px-[1em]">
-          <span class="flex-1 text-[0.75em] font-bold tracking-[0.08em] text-tinta-2 uppercase" data-testid="etiquetas-titulo-lista">{tituloLista}</span>
-          {#if porTildar.length > 1}<button type="button" class="min-h-[2.75em] px-[0.5em] font-bold text-marca" disabled={trabajando} data-testid="etiquetas-tildar-todas" onclick={() => porTildar.forEach(sumarExtra)}>Tildar los {porTildar.length}</button>{/if}
-        </li>
-      {/if}
-      {#each filasVisibles as f (f.productoId)}
-        <FilaElegible
-          tildada={enExtras.has(f.productoId)}
-          onAlternar={() => alternarExtra(f)}
-          titulo={f.pesable ? `${f.nombre} (por kilo)` : f.nombre}
-          detalle={f.detalle}
-          deshabilitada={f.sinPrecio === true}
-          enlace={f.sinPrecio && operador.estado.rol !== 'CAJERO' ? { texto: 'Ponerle precio', href: `${hrefGestion('productos')}/${f.productoId}` } : undefined}
-          precio={f.precio}
-          testid="etiqueta-producto"
-          datos={{ 'data-producto': String(f.productoId) }}
-        />
-      {/each}
-      {#if bus.error}
-        <li class="px-[1em] py-[0.75em] font-medium text-error-texto" role="alert">{bus.error}</li>
-      {:else if sinResultados}
-        <li class="px-[1em] py-[0.75em] text-tinta-2">No hay resultados.</li>
-      {/if}
-      {#if errorTodos}
-        <li class="flex items-center gap-[0.75em] px-[1em] py-[0.75em] text-error-texto" role="alert">
-          No se pudieron cargar los productos.
-          <button type="button" class="boton-secundario" onclick={() => void cargarTodos()}>Reintentar</button>
-        </li>
-      {:else if !porNombre && cargandoTodos && todos.length === 0}
-        <li class="px-[1em] py-[0.75em] text-tinta-2">Cargando…</li>
-      {:else if !porNombre && filasTodos.length > filasVisibles.length}
-        <li class="px-[1em] py-[0.75em]"><button type="button" class="boton-secundario font-bold" data-testid="etiquetas-mas" onclick={() => (tope += FILAS)}>Mostrar más</button></li>
-      {:else if !porNombre && !cargando && !cargandoTodos && filasTodos.length === 0}
-        <li class="px-[1em] py-[1.25em] text-tinta-2">{vista === 'recientes' ? 'Ningún otro precio cambió esta semana. Buscá un producto o elegí una categoría.' : 'No hay más productos acá.'}</li>
-      {/if}
-    </ul>
-  </section>
+{#snippet celda(e: Etiqueta, c: ColumnaTabla)}
+  {#if c.id === 'producto'}
+    {e.nombre}
+  {:else if c.id === 'motivo'}
+    {MOTIVOS[e.motivo]}
+    {#if e.origen === 'ASISTENTE'}<span class="block text-minimo text-tinta-suave" data-testid="etiqueta-armada-asistente">La armó el asistente</span>{/if}
+  {:else if c.id === 'precio'}
+    {#if sinPrecio(e)}
+      <span class="inline-flex items-center gap-1 text-detalle font-semibold text-atencion"><Icono nombre="atencion" tamano={13} />Sin precio: no se imprime</span>
+    {:else if e.precioCentavos != null}
+      {e.precioAnteriorCentavos != null && e.origen !== 'ASISTENTE' && e.precioAnteriorCentavos !== e.precioCentavos ? `${formatearPantalla(e.precioAnteriorCentavos)} → ` : ''}{formatearPantalla(e.precioCentavos)}{e.pesable === true ? ' el kilo' : ''}
+    {/if}
+  {:else}
+    <!-- El clic no tiene que elegir el renglón. -->
+    <span class="flex justify-end">
+      <Boton tamano="renglon" data-testid="etiqueta-quitar" aria-label="Quitar {e.nombre}" disabled={trabajando} onclick={(ev) => { ev.stopPropagation(); void quitar([e.id]) }}>Quitar</Boton>
+    </span>
+  {/if}
+{/snippet}
 
-  <section class="flex min-h-0 flex-col gap-[0.75em] rounded-[1em] border border-borde bg-superficie p-[1em]" aria-label="Modelo y vista previa">
-    <!-- Con un solo modelo (la clásica) no hay nada que elegir: la columna no se muestra y la vista previa ocupa todo. -->
-    {#if hayModelosParaElegir}<span class="shrink-0 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Modelo</span>{/if}
-    <div class="flex min-h-0 flex-1 gap-[0.875em]">
-      {#if hayModelosParaElegir}<ColumnaModelosEtiqueta {modelos} elegidoId={elegido?.id ?? modeloId} datos={datosVista} deshabilitado={trabajando} onElegir={elegirModelo} />{/if}
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-[0.75em] rounded-[0.875em] bg-superficie-2 p-[0.75em]" data-testid="etiquetas-vista">
-        {#if datosVista !== null && modeloVista !== undefined}
-          <div class="flex w-full justify-center text-[1.3em]">
-            <VistaEtiquetaModelo svg={modeloVista.svg} alto={modeloVista.alto_px} datos={datosVista} />
-          </div>
-          {#if nElegidos === 0}
-            <span class="text-[0.9375em] font-bold text-tinta-2" data-testid="etiquetas-ejemplo">Ejemplo</span>
-          {:else if nElegidos > 1}
-          <div class="flex items-center gap-[0.5em]">
-            <button type="button" class="boton-fila !size-[2.75em] !p-0 text-[1.25em]" aria-label="Etiqueta anterior" disabled={posVista === 0} data-testid="etiquetas-vista-anterior" onclick={() => (indiceVista = posVista - 1)}>‹</button>
-            <span class="num min-w-[4.5em] text-center text-[0.9375em] font-bold text-tinta" data-testid="etiquetas-n-de">{posVista + 1} de {nElegidos}</span>
-            <button type="button" class="boton-fila !size-[2.75em] !p-0 text-[1.25em]" aria-label="Etiqueta siguiente" disabled={posVista >= elegidosVista.length - 1} data-testid="etiquetas-vista-siguiente" onclick={() => (indiceVista = posVista + 1)}>›</button>
-          </div>
-          {/if}
-          {#if detalleModelo !== null}
-            <p class="m-0 text-center text-[0.9375em] leading-[1.4] text-tinta-2" data-testid="etiquetas-detalle-modelo">
-              <b class="text-tinta">{detalleModelo.nombre}</b>{detalleModelo.medida ? ` · ${detalleModelo.medida}` : ''}<br />
-              {detalleModelo.trae ? `Trae: ${detalleModelo.trae}` : ''}
-            </p>
-          {/if}
-        {:else}
-          <span class="text-tinta-2" data-testid="etiquetas-vista-vacia">Elegí una etiqueta para verla.</span>
+<div class="flex min-h-0 flex-1 gap-3 text-texto" data-testid="pestana-etiquetas">
+  <Panel titulo={`Para imprimir · ${etiquetas.length}`} class="min-w-0 flex-[1.5]" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
+    {#snippet acciones()}
+      {#if etiquetas.length > 0}
+        <Boton tamano="encabezado" data-testid="etiquetas-quitar" disabled={trabajando} onclick={() => (confirmando = { ids: etiquetas.map((e) => e.id) })}>Vaciar la cola</Boton>
+      {/if}
+    {/snippet}
+    {#if error}
+      <Aviso tipo="error" rol="alert" testid="etiquetas-error" titulo={error} texto={fallaImpresora && nElegidos > 0 ? (nElegidos === 1 ? 'La que falta sigue en la cola.' : `Las ${nElegidos} que faltan siguen en la cola.`) : undefined} accion={fallaImpresora && nElegidos > 0 ? { texto: nElegidos === 1 ? 'Imprimir la que falta' : `Imprimir las ${nElegidos} que faltan`, onclick: () => void imprimirElegidas(), testid: 'etiquetas-reimprimir' } : undefined} />
+    {/if}
+    {#if ok}<Aviso tipo="listo" titulo={ok} onCerrar={() => (ok = null)} />{/if}
+    <div class="flex items-center gap-2">
+      <div class="relative min-w-0 flex-1">
+        <Buscador bind:elemento={campo} value={codigo} etiqueta="Escaneá o buscá un producto para sumar su etiqueta" data-testid="etiquetas-buscar" oninput={(ev) => escribir(ev.currentTarget.value)} onkeydown={teclaCampo} />
+        {#if codigo.trim() !== ''}
+          <ul class="absolute top-full right-0 left-0 z-10 mt-1 max-h-80 overflow-y-auto rounded-control border border-borde-control bg-superficie" aria-label="Resultados" data-testid="etiquetas-resultados">
+            {#if !porNombre}
+              <li><button type="button" class="w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left font-semibold hover:bg-azul-muy-claro" disabled={trabajando} data-testid="etiquetas-sumar-codigo" onclick={() => void agregarCodigo(codigo)}>Sumar el código {codigo.trim()}</button></li>
+            {/if}
+            {#each resultados as f, i (f.productoId)}
+              <li class="border-b border-linea-renglon last:border-b-0">
+                <button type="button" class="flex w-full cursor-pointer items-center gap-2 border-0 px-3 py-2 text-left hover:bg-azul-muy-claro {i === bus.seleccion ? 'bg-azul-claro' : 'bg-transparent'}" disabled={trabajando} data-testid="etiqueta-producto" onclick={() => void sumarProducto(f)}>
+                  <span class="min-w-0 flex-1 truncate">{f.nombre}{f.tipo === 'PESABLE' ? ' (por kilo)' : ''}{f.marca ? ` · ${f.marca}` : ''}</span>
+                  <span class="num shrink-0 text-tinta-suave">{precioResultado(f)}</span>
+                </button>
+              </li>
+            {/each}
+            {#if bus.error}
+              <li class="px-3 py-2 font-medium text-error" role="alert">{bus.error}</li>
+            {:else if sinResultados}
+              <li class="px-3 py-2 text-tinta-suave">No hay resultados.</li>
+            {/if}
+          </ul>
         {/if}
       </div>
-    </div>
-    {#if aviso}
-      <div class="flex min-h-[3.25em] flex-none items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo py-[0.25em] pr-[0.25em] pl-[0.75em] text-aviso-texto" role="status" data-testid="aviso-modelo-etiqueta">
-        <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-aviso font-black text-white" aria-hidden="true">!</span>
-        <span class="min-w-0 flex-1 py-[0.25em] pr-[0.5em] text-[0.9375em]"><b>{aviso.titulo}</b> {aviso.resto}</span>
-        <button type="button" class="h-[2.75em] w-[2.75em] flex-none rounded-[0.5em] text-[1.125em]" aria-label="Cerrar aviso" onclick={() => (aviso = null)}>✕</button>
+      <div class="w-50 shrink-0 max-xl:w-42">
+        <ListaElegir bind:value={categoria} etiqueta="Sumar por categoría" disabled={trabajando || categorias.length === 0} data-testid="etiquetas-categoria" onchange={(v) => void sumarCategoria(v)}>
+          <option value="">Sumar por categoría…</option>
+          {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+        </ListaElegir>
       </div>
+    </div>
+    <div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={anchoLista}>
+      {#if cargando}
+        <p class="m-0 text-tinta-suave">Cargando…</p>
+      {:else if etiquetas.length === 0}
+        <EstadoVacio titulo="No hay etiquetas para imprimir." texto="Entran solas cuando cambia un precio o se crea un producto. También podés buscar o escanear uno." testid="etiquetas-vacio" />
+      {:else}
+        <Tabla {columnas} filas={etiquetas} clave={(e) => e.id} {celda} etiqueta="Cola de etiquetas" elegida={elegida?.id ?? null} onElegir={(e) => (elegidaId = e.id)} {seleccion} onSeleccionar={marcar} nombreFila={(e) => e.nombre} testid="etiquetas-lista" testidFila={() => 'etiqueta-pendiente'} />
+      {/if}
+    </div>
+  </Panel>
+
+  <Panel titulo="Cómo salen" class="w-105 shrink-0 max-xl:w-80" claseCuerpo="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+    <ListaElegir rotulo="Modelo" value={String(elegido?.id ?? '')} disabled={trabajando || modelos.length === 0} data-testid="etiquetas-modelo" onchange={elegirModelo}>
+      {#each modelos as m (m.id)}<option value={String(m.id)}>{m.nombre}</option>{/each}
+    </ListaElegir>
+    <div class="flex shrink-0 items-center justify-center rounded-control border border-linea bg-fondo p-4.5" data-testid="etiquetas-vista">
+      {#if datosVista !== null && modeloVista !== undefined}
+        <div class="flex w-78 max-w-full justify-center border border-black bg-white text-[1.15rem]">
+          <VistaEtiquetaModelo svg={modeloVista.svg} alto={modeloVista.alto_px} datos={datosVista} />
+        </div>
+      {:else}
+        <span class="py-6 text-tinta-suave" data-testid="etiquetas-vista-vacia">Elegí una etiqueta para verla.</span>
+      {/if}
+    </div>
+    <p class="m-0 text-detalle text-tinta-suave">Así sale la que está elegida en la lista. Los pesables muestran el precio por kilo y cada 100 g.</p>
+    <dl class="m-0 shrink-0 rounded-control border border-linea text-control">
+      <div class="flex h-7.5 items-center justify-between px-2.5">
+        <dt>Etiquetas marcadas</dt>
+        <dd class="m-0 font-bold" data-testid="etiquetas-elegidos">{nElegidos}</dd>
+      </div>
+      {#if impresora !== null}
+        <div class="flex h-7.5 items-center justify-between border-t border-linea-renglon px-2.5">
+          <dt>Impresora</dt>
+          <dd class="m-0 inline-flex items-center gap-1 font-bold {impresora ? '' : 'text-atencion'}" data-testid="etiquetas-impresora">
+            {#if !impresora}<Icono nombre="atencion" tamano={13} />{/if}{impresora ? 'Epson · lista' : 'Epson · no se encontró'}
+          </dd>
+        </div>
+      {/if}
+    </dl>
+    <span class="min-h-0 flex-1"></span>
+    {#if aviso}
+      <Aviso tipo="atencion" titulo={aviso.titulo} texto={aviso.resto} testid="aviso-modelo-etiqueta" onCerrar={() => (aviso = null)} />
     {/if}
     {#if conClasica > 0 && elegido !== undefined && clasica !== undefined}
-      <p class="shrink-0 rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] text-[0.9375em] text-aviso-texto" role="status" data-testid="etiquetas-con-clasica">! <b>{conClasica === 1 ? '1 sale' : `${conClasica} salen`} con «{clasica.nombre}»:</b> «{elegido.nombre}» {soloPesables(elegido) ? 'es solo para productos por kilo' : 'no trae el precio por kilo'}.</p>
+      <Aviso tipo="atencion" testid="etiquetas-con-clasica" titulo={`${conClasica === 1 ? '1 sale' : `${conClasica} salen`} con «${clasica.nombre}»:`} texto={`«${elegido.nombre}» ${soloPesables(elegido) ? 'es solo para productos por kilo' : 'no trae el precio por kilo'}.`} />
     {/if}
     {#if sinBajar > 0}
-      <p class="shrink-0 rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="status" data-testid="etiquetas-oferta-sin-bajar">! {sinBajar === 1 ? '1 producto no bajó de precio' : `${sinBajar} productos no bajaron de precio`}: igual va a decir «OFERTA».</p>
+      <Aviso tipo="atencion" testid="etiquetas-oferta-sin-bajar" titulo={`${sinBajar === 1 ? '1 producto no bajó de precio' : `${sinBajar} productos no bajaron de precio`}: igual va a decir «OFERTA».`} />
     {/if}
-    {#if error}
-      <p class="shrink-0 rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="alert">! {error}</p>
-    {/if}
-    {#if ok}
-      <p class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.625em] font-semibold text-exito-texto" role="status">✓ {ok}</p>
-    {/if}
-    <button type="button" class="boton-primario h-[3.5em] shrink-0 text-[1.125em]" disabled={trabajando || nElegidos === 0} data-testid="etiquetas-imprimir" onclick={() => void imprimirElegidas()}>{nElegidos === 0 ? 'Elegí qué imprimir' : textoImprimirEtiquetas(nElegidos)}</button>
-  </section>
+    <Boton variante="principal" tamano="codigo" icono="impresora" class="w-full" disabled={trabajando || nElegidos === 0} data-testid="etiquetas-imprimir" onclick={() => void imprimirElegidas()}>{nElegidos === 0 ? 'Elegí qué imprimir' : textoImprimirEtiquetas(nElegidos)}</Boton>
+  </Panel>
 </div>
 
-{#if confirmandoQuitar}
+{#if confirmando}
   <ModalConfirmarSimple
-    titulo="¿Quitar de la lista?"
-    texto={tildadas.length === 1 ? 'Se quita 1 etiqueta pendiente sin imprimirla.' : `Se quitan ${tildadas.length} etiquetas pendientes sin imprimirlas.`}
+    titulo="¿Vaciar la cola?"
+    texto={confirmando.ids.length === 1 ? 'Se quita 1 etiqueta pendiente sin imprimirla.' : `Se quitan ${confirmando.ids.length} etiquetas pendientes sin imprimirlas.`}
     detalle="El precio nuevo queda igual en la caja, pero la góndola puede seguir con la etiqueta vieja."
     verbo="Quitar"
     peligro
     testid="modal-quitar-etiquetas"
-    alCerrar={() => (confirmandoQuitar = false)}
-    alConfirmar={() => void quitarElegidas()}
+    alCerrar={() => (confirmando = null)}
+    alConfirmar={() => void quitar(confirmando?.ids ?? [])}
   />
 {/if}

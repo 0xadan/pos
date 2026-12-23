@@ -88,7 +88,7 @@ async function irALista(page: Page): Promise<void> {
 }
 const filaDe = (page: Page, titulo: string) => page.locator('[data-testid="oferta-fila"]', { hasText: titulo })
 async function abrirCartel(page: Page, titulo: string): Promise<void> {
-  await filaDe(page, titulo).click()
+  await filaDe(page, titulo).getByTestId('oferta-abrir').click()
     await page.getByTestId('oferta-publicar-ficha').click()
   await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
   await expect(page.getByTestId('pestana-carteles')).toBeVisible()
@@ -116,12 +116,12 @@ test('carteles: CP-73 RF-16 cartel por cantidad sale por la cola con GS v 0 y el
     expect(consola.filter((t) => /Content Security Policy|violates/i.test(t))).toEqual([])
     await page.getByTestId('cartel-medio-mostrador').click()
     await expect(page.getByTestId('cartel-molde')).toContainText('2.500')
-    await page.getByTestId('cartel-modelo-estrella').click()
+    await page.getByTestId('cartel-modelo').selectOption('estrella')
     await expect(page.getByTestId('cartel-molde')).toContainText(/AHORRÁS\s*\$500/)
     await captura('CartelMostrador', page)
     const antes = leerImpresoraFalsa().length
     await page.getByTestId('cartel-imprimir').click()
-    await expect(page.getByTestId('cartel-impreso')).toContainText('✓ Impreso')
+    await expect(page.getByTestId('cartel-impreso')).toContainText('Impreso')
     await captura('CartelImpreso', page)
     expect(leerImpresoraFalsa().subarray(antes).indexOf(GS_V_0_72)).toBeGreaterThanOrEqual(0)
     const hechos = deOferta(await cola(page), o.id)
@@ -155,7 +155,7 @@ test('carteles: RF-16 Vidriera de a 2 baja un PDF que empieza con %PDF-', async 
     await irALista(page)
     await abrirCartel(page, o.titulo)
     await page.getByTestId('cartel-medio-vidriera').click()
-    await page.getByTestId('cartel-por-hoja-2').click()
+    await page.getByTestId('cartel-por-hoja').selectOption('2')
     await expect(page.getByTestId('cartel-guardar-pdf')).toBeEnabled()
     await captura('CartelVidriera', page)
     const [descarga] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('cartel-guardar-pdf').click()])
@@ -168,7 +168,7 @@ test('carteles: RF-16 Vidriera de a 2 baja un PDF que empieza con %PDF-', async 
   }
 })
 
-test('carteles: RF-16 el lote saltea la venta cruzada y la casilla de arriba suelta la selección', async ({ page }) => {
+test('carteles: RF-16 el lote saltea la venta cruzada y sin nada tildado no hay qué imprimir', async ({ page }) => {
   await abrirEmparejada(page)
   const a = await porCantidad(page, 'Fideo')
   const b = await porCantidad(page, 'Arroz')
@@ -187,8 +187,9 @@ test('carteles: RF-16 el lote saltea la venta cruzada y la casilla de arriba sue
   try {
     await page.goto('/#/etiquetas/carteles')
     await expect(page.getByTestId('pestana-carteles')).toBeVisible()
-    for (const o of ofertas) await page.getByTestId('pestana-carteles').getByRole('listitem').filter({ hasText: o.titulo }).getByRole('checkbox').check()
-    await expect(page.getByTestId('carteles-elegidas')).toHaveText('3 elegidas')
+    const casilla = (titulo: string) => page.getByTestId('cartel-oferta').filter({ hasText: titulo }).getByRole('checkbox')
+    for (const o of ofertas) await casilla(o.titulo).check()
+    await expect(page.getByTestId('carteles-lista').getByRole('checkbox', { checked: true })).toHaveCount(3)
     await page.getByTestId('cartel-medio-mostrador').click()
     await expect(page.getByTestId('cartel-imprimir')).toHaveText('Imprimir 2 carteles')
     await captura('CartelLote', page)
@@ -196,8 +197,8 @@ test('carteles: RF-16 el lote saltea la venta cruzada y la casilla de arriba sue
     await expect.poll(async () => deOferta(await cola(page), a.id).length + deOferta(await cola(page), b.id).length, { timeout: 60_000 }).toBe(2)
     expect(deOferta(await cola(page), c.id)).toHaveLength(0)
     await expect(page.getByTestId('cartel-pie').getByTestId('cartel-impreso')).toBeVisible()
-    await page.getByTestId('carteles-todas').click()
-    await expect(page.getByTestId('carteles-elegidas')).toHaveText('0 elegidas')
+    for (const o of ofertas) await casilla(o.titulo).uncheck()
+    await expect(page.getByTestId('cartel-imprimir')).toBeDisabled()
   } finally {
     for (const o of ofertas) await terminar(page, o.id)
   }
@@ -210,10 +211,9 @@ test('carteles: RF-16 «Lista de todas» sale con oferta_id nulo', async ({ page
     await page.goto('/#/etiquetas/carteles')
     await expect(page.getByTestId('pestana-carteles')).toBeVisible()
     const antes = deOferta(await cola(page), null).length
-    // Con una sola oferta vigente entra tildada y «Lista de todas» es un modelo de la galería; con varias, el botón del panel.
-    await page.getByTestId('carteles-lista-sola').or(page.getByTestId('cartel-modelo-lista')).first().click()
-    await page.getByTestId('cartel-imprimir').click()
-    await expect(page.getByTestId('cartel-impreso')).toBeVisible()
+    await page.getByTestId('carteles-lista-todas').click()
+    await page.getByTestId('cartel-imprimir-lista').click()
+    await expect(page.getByTestId('modal-lista-ofertas').getByTestId('cartel-impreso')).toBeVisible()
     await captura('CartelLista', page)
     expect(deOferta(await cola(page), null)).toHaveLength(antes + 1)
   } finally {
@@ -249,7 +249,7 @@ test('carteles: RF-16 fiambrería con el precio por kilo y el importe de cada pr
     await irALista(page)
     await abrirCartel(page, titulo)
     await page.getByTestId('cartel-medio-vidriera').click()
-    await page.getByTestId('cartel-modelo-fiambreria').click()
+    await page.getByTestId('cartel-modelo').selectOption('fiambreria')
     const molde = page.getByTestId('cartel-molde')
     await expect(molde).toContainText('$ 12.000 el kilo · 100 g = $ 1.200')
     await expect(molde).toContainText('$ 9.000 el kilo · 100 g = $ 900')
@@ -371,7 +371,7 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
     // 404 y 500 al abrir.
     const rutaPartes = new RegExp(`/api/ofertas/${o.id}/cartel$`)
     await page.route(rutaPartes, (r) => r.fulfill({ status: 404, json: errorApi('no_existe', 'Esa oferta no existe.') }))
-    await filaDe(page, o.titulo).click()
+    await filaDe(page, o.titulo).getByTestId('oferta-abrir').click()
     await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page.getByTestId('cartel-carga-error')).toContainText('Esa oferta no existe.')
     await expect(page.getByTestId('cartel-imprimir')).toBeDisabled()
@@ -381,7 +381,7 @@ test('carteles: errores del backend en el pie y al abrir, y el tope de 10 copias
 
     let fallar = true
     await page.route(rutaPartes, (r) => (fallar ? r.fulfill({ status: 500, json: errorApi('error_interno', 'Algo falló. Probá de nuevo.') }) : r.fallback()))
-    await filaDe(page, o.titulo).click()
+    await filaDe(page, o.titulo).getByTestId('oferta-abrir').click()
     await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page.getByTestId('cartel-carga-error')).toContainText('Algo falló. Probá de nuevo.')
     await captura('CartelError', page)

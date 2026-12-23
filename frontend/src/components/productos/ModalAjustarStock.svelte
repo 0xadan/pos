@@ -1,19 +1,19 @@
 <script lang="ts">
-  // «Ajustar stock» (RF-19, RN-05, RN-15, T-PC6-04): 860×600 como los dibujos AjustarStock*. «Stock actual», «Stock
-  // nuevo» con teclado en pantalla (unidades enteras; pesable en gramos, como «Dar de baja») y «Motivo». Los errores
-  // de stock y de motivo salen bajo su campo; el resto, en un aviso rojo arriba. Sin aviso de éxito: cierra y la
-  // ficha muestra el stock nuevo. La lógica (un solo pedido, `stock_cambio` con clave nueva) vive en
-  // stores/ajusteStock.svelte.ts. RN-15: una lectura del lector con este modal abierto se ignora con sonido de error
-  // (lo hace la vista de Productos, que ve el diálogo abierto).
+  // «Ajustar el stock» (RF-19, RN-05, RN-15; P-Stock-y-baja): «Hay ahora», «Contaste» (unidades enteras; pesable en
+  // gramos), el motivo y la diferencia. Los errores de stock y de motivo salen bajo su campo; el resto, en un aviso
+  // arriba. Sin aviso de éxito: cierra y la ficha muestra el stock nuevo. La lógica (un solo pedido, `stock_cambio` con
+  // clave nueva) vive en stores/ajusteStock.svelte.ts. RN-15: una lectura del lector con este modal abierto se ignora con
+  // sonido de error (lo hace la vista de Productos, que ve el diálogo abierto).
   import { onMount, tick } from 'svelte'
   import { crearFlujoAjuste } from '../../stores/ajusteStock.svelte'
-  import { aplicarTeclaStock, entradaStock, formatearStock, parsearStockNuevo, textoAjustarA, MAX_LARGO_MOTIVO } from '../../lib/stock'
+  import { entradaStock, formatearStockKg, parsearStockNuevo, MAX_LARGO_MOTIVO } from '../../lib/stock'
+  import { partirStock } from '../../lib/fichaProductoVista'
   import { crearClienteStock, type AjusteStock, type ClienteStock } from '../../lib/stockApi'
   import { api } from '../../stores/sesion.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CampoGrande from '../marco/CampoGrande.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import TecladoNumerico from '../marco/TecladoNumerico.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     productoId: number
@@ -32,23 +32,23 @@
   // svelte-ignore state_referenced_locally
   const flujo = crearFlujoAjuste({ productoId, pesable, stockActualMilesimas, cliente, releerStock })
 
-  let dialogo: HTMLDivElement | undefined = $state()
   let campoStock: HTMLInputElement | undefined = $state()
 
   const nuevo = $derived(parsearStockNuevo(flujo.entrada, pesable))
   const puede = $derived(nuevo !== null && !flujo.enviando)
-  const etiquetaBoton = $derived(nuevo === null ? 'Ajustar stock' : textoAjustarA(nuevo, pesable))
+  const actual = $derived(partirStock(flujo.stockActual, pesable))
+  const diferencia = $derived.by(() => {
+    if (nuevo === null) return null
+    const d = nuevo - flujo.stockActual
+    const valor = pesable ? formatearStockKg(Math.abs(d)) : `${partirStock(Math.abs(d), false).valor} u.`
+    return { signo: d, texto: `${d < 0 ? '−' : d > 0 ? '+' : ''}${valor}` }
+  })
   const visible = $derived(flujo.entrada.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
 
   function alEditarStock(ev: Event): void {
     const el = ev.currentTarget as HTMLInputElement
     flujo.entrada = entradaStock(el.value)
     el.value = visible
-  }
-
-  function tecla(t: string): void {
-    if (flujo.enviando) return
-    flujo.entrada = aplicarTeclaStock(flujo.entrada, t)
   }
 
   async function confirmar(): Promise<void> {
@@ -61,15 +61,10 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape') {
-      ev.preventDefault()
-      ev.stopPropagation()
-      cerrar()
-    } else if (ev.key === 'Enter') {
-      ev.preventDefault()
-      ev.stopPropagation()
-      void confirmar()
-    }
+    if (ev.key !== 'Enter') return
+    ev.preventDefault()
+    ev.stopPropagation()
+    void confirmar()
   }
 
   onMount(() => {
@@ -79,80 +74,53 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
-
-  const ETIQUETA = 'etiqueta-campo'
 </script>
 
-<MarcoModal
-  titulo="Ajustar stock · {nombre}"
-  idTitulo="titulo-ajustar-stock"
-  testid="ajustar-stock-modal"
-  tamano="h-[37.5em] max-w-[53.75em]"
-  bind:dialogo
-  onCerrar={cerrar}
-  cerrarDeshabilitado={flujo.enviando}
-  claseCuerpo="flex flex-col gap-[0.75em] overflow-y-auto px-[1.5em] py-[1.25em]"
->
-  <div role="presentation" class="flex min-h-0 flex-1 flex-col gap-[0.75em]" onkeydown={alTeclear}>
-    {#if flujo.aviso}
-      <AvisoGestion tono="error" texto={flujo.aviso} testid="ajustar-stock-aviso" />
-    {/if}
-    <div class="flex min-h-0 flex-1 gap-[1em]">
-      <div class="flex min-w-0 flex-1 flex-col gap-[0.5em]">
-        <div class="flex h-[4em] shrink-0 items-center justify-between rounded-[0.75em] bg-fondo px-[1.25em]">
-          <span class="text-tinta-2">Stock actual</span>
-          <span class="text-[1.375em] font-extrabold tabular-nums" data-testid="ajustar-stock-actual">{formatearStock(flujo.stockActual, pesable)}</span>
-        </div>
-        <CampoGrande
-          id="ajustar-stock-nuevo"
-          etiqueta={pesable ? 'Stock nuevo en gramos' : 'Stock nuevo'}
-          valor={visible}
-          onInput={alEditarStock}
-          unidad={pesable ? 'g' : undefined}
-          inputmode="numeric"
-          bind:campo={campoStock}
-          testid="ajustar-stock-nuevo"
-          invalido={flujo.errorStock !== null}
-          describedby="ajustar-stock-error"
-          deshabilitado={flujo.enviando}
-        />
-        {#if flujo.errorStock}
-          <span id="ajustar-stock-error" class="shrink-0 text-[0.875em] font-semibold text-error-texto" data-testid="ajustar-stock-error">✕ {flujo.errorStock}</span>
-        {/if}
-        <label class="{ETIQUETA} mt-[0.25em] -mb-[0.4375em]" for="ajustar-stock-motivo">Motivo</label>
-        <span class="flex h-[3.5em] shrink-0 items-center rounded-[0.625em] border-2 px-[0.875em] {flujo.errorMotivo ? 'border-error' : 'border-borde-fuerte focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]'}">
-          <input
-            id="ajustar-stock-motivo"
-            value={flujo.motivo}
-            oninput={(ev) => (flujo.motivo = ev.currentTarget.value.slice(0, MAX_LARGO_MOTIVO))}
-            data-testid="ajustar-stock-motivo"
-            aria-invalid={flujo.errorMotivo ? 'true' : undefined}
-            aria-describedby={flujo.errorMotivo ? 'ajustar-stock-motivo-error' : undefined}
-            maxlength={MAX_LARGO_MOTIVO}
-            autocomplete="off"
-            disabled={flujo.enviando}
-            class="sin-aro w-full border-0 bg-transparent text-[1.0625em] text-tinta outline-0"
-          />
+<Ventana titulo="Ajustar el stock" tituloSufijo={nombre} onCerrar={cerrar} cerrarDeshabilitado={flujo.enviando} tamano="max-w-95" testid="ajustar-stock-modal">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="flex flex-col gap-3" onkeydown={alTeclear}>
+    {#if flujo.aviso}<Aviso tipo="error" titulo={flujo.aviso} rol="alert" testid="ajustar-stock-aviso" />{/if}
+    <div class="grid grid-cols-2 items-start gap-2.5">
+      <div class="flex min-w-0 flex-col gap-0.75">
+        <span class="text-minimo font-semibold text-tinta-suave">Hay ahora</span>
+        <span class="flex h-8.5 items-center justify-between gap-1 rounded-control border border-borde-control bg-fondo px-2.5 text-texto font-medium" data-testid="ajustar-stock-actual">
+          <span>{actual.valor}</span><span class="text-detalle text-tinta-suave">{actual.unidad}</span>
         </span>
-        {#if flujo.errorMotivo}
-          <span id="ajustar-stock-motivo-error" class="shrink-0 text-[0.875em] font-semibold text-error-texto" data-testid="ajustar-stock-motivo-error">✕ {flujo.errorMotivo}</span>
-        {/if}
       </div>
-      <div class="w-[16.5em] shrink-0 [&>div]:h-full">
-        <TecladoNumerico onTecla={tecla} deshabilitado={flujo.enviando} testid="ajustar-stock-teclado" variante="cuenta" />
-      </div>
+      <Campo
+        rotulo={pesable ? 'Contaste (en gramos)' : 'Contaste'}
+        unidad={pesable ? 'g' : 'u.'}
+        value={visible}
+        oninput={alEditarStock}
+        inputmode="numeric"
+        bind:elemento={campoStock}
+        data-testid="ajustar-stock-nuevo"
+        data-foco-inicial
+        disabled={flujo.enviando}
+        invalido={flujo.errorStock !== null}
+        aria-describedby={flujo.errorStock !== null ? 'ajustar-stock-error' : undefined}
+      />
     </div>
+    {#if flujo.errorStock}<span id="ajustar-stock-error" role="alert" class="text-minimo font-semibold text-error" data-testid="ajustar-stock-error">✕ {flujo.errorStock}</span>{/if}
+    <Campo
+      rotulo="Motivo"
+      value={flujo.motivo}
+      oninput={(ev) => (flujo.motivo = ev.currentTarget.value.slice(0, MAX_LARGO_MOTIVO))}
+      maxlength={MAX_LARGO_MOTIVO}
+      data-testid="ajustar-stock-motivo"
+      disabled={flujo.enviando}
+      invalido={flujo.errorMotivo !== null}
+      aria-describedby={flujo.errorMotivo !== null ? 'ajustar-stock-motivo-error' : undefined}
+    />
+    {#if flujo.errorMotivo}<span id="ajustar-stock-motivo-error" role="alert" class="text-minimo font-semibold text-error" data-testid="ajustar-stock-motivo-error">✕ {flujo.errorMotivo}</span>{/if}
+    <div class="flex items-center justify-between rounded-control border border-linea px-2.5 py-2 text-control">
+      <span>Diferencia</span>
+      <b class={diferencia === null || diferencia.signo === 0 ? '' : diferencia.signo < 0 ? 'text-error' : 'text-listo'} data-testid="ajustar-stock-diferencia">{diferencia?.texto ?? '—'}</b>
+    </div>
+    <p class="m-0 text-detalle text-tinta-suave">Queda registrado con tu usuario.</p>
   </div>
-
   {#snippet pie()}
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100"
-      data-testid="ajustar-stock-confirmar"
-      disabled={!puede}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{etiquetaBoton}</button
-    >
+    <Boton disabled={flujo.enviando} onclick={cerrar}>Volver</Boton>
+    <Boton variante="principal" icono="listo" data-testid="ajustar-stock-confirmar" disabled={!puede} sinFoco onclick={() => void confirmar()}>Guardar el ajuste</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

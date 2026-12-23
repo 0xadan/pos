@@ -30,6 +30,8 @@
     maxlength?: number
     /** Lo tipeó la persona (no una escritura desde el código): para recalcular a partir de lo que ella cambia. */
     alEditar?: () => void
+    /** Diseño «desde cero» en la ficha: 'base' = campo del sistema; 'precio' = el importe grande del recuadro amarillo. */
+    diseno?: 'base' | 'precio'
   }
   let {
     id,
@@ -47,6 +49,7 @@
     placeholder,
     maxlength,
     alEditar,
+    diseno,
   }: Props = $props()
 
   let editando = $state(false)
@@ -100,15 +103,17 @@
 </script>
 
 <div
-  class="{modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion campo-precio' : 'campo-gestion px-[0.9412em]'} buscador-gestion {invalido
-    ? 'buscador-invalido'
-    : ''} flex items-center {grande ? '[&>*]:text-[1.2941em]' : ''} {precio
-    ? chico
-      ? 'h-[2em] gap-[0.25em] rounded-[0.4286em] border-2 border-marca px-[0.5em] text-[1.75em] font-extrabold'
-      : 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
-    : chico
-      ? `!h-[2.5882em] ${prefijo ? 'gap-[0.25em]' : ''}`
-      : ''}"
+  class={diseno === 'base'
+    ? `flex h-8.5 items-center gap-1 rounded-control border bg-superficie px-2 text-texto font-medium focus-within:border-azul focus-within:shadow-[inset_0_0_0_1px_var(--color-azul)] ${invalido ? 'border-error' : 'border-borde-control'}`
+    : diseno === 'precio'
+      ? `flex min-w-0 items-baseline rounded-control text-precio leading-none font-black tracking-[-0.02em] focus-within:shadow-[inset_0_-2px_0_var(--color-azul-oscuro)] ${invalido ? 'shadow-[inset_0_-2px_0_var(--color-error)]' : ''}`
+      : `${modal ? 'campo-chico h-[2.8em]' : precio ? 'campo-gestion campo-precio' : 'campo-gestion px-[0.9412em]'} buscador-gestion ${invalido ? 'buscador-invalido' : ''} flex items-center ${grande ? '[&>*]:text-[1.2941em]' : ''} ${precio
+          ? chico
+            ? 'h-[2em] gap-[0.25em] rounded-[0.4286em] border-2 border-marca px-[0.5em] text-[1.75em] font-extrabold'
+            : 'h-[1.7778em] gap-[0.2222em] rounded-[0.3333em] border-2 border-marca px-[0.4444em] text-[2.25em] font-extrabold'
+          : chico
+            ? `!h-[2.5882em] ${prefijo ? 'gap-[0.25em]' : ''}`
+            : ''}`}
 >
   {#if prefijo}<span aria-hidden="true" class="num">{prefijo}</span>{/if}
   {#if importe}

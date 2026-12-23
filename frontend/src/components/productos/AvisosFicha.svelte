@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Avisos de la ficha, bajo la cabecera: error, éxito y el de la tarjeta «Foto» (RF-56), cada uno con su ✕.
+  // Avisos de la ficha, arriba de las columnas: error, éxito y el de la foto (RF-56), cada uno con su ✕.
+  import Aviso from '../base/Aviso.svelte'
   import { partirAviso, type AvisoFoto } from '../../lib/fotoProducto'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
 
   interface Props {
     error: string | null
@@ -12,12 +12,12 @@
 </script>
 
 {#if error}
-  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+  <Aviso tipo="error" titulo={error} rol="alert" onCerrar={() => (error = null)} />
 {/if}
 {#if ok}
-  <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
+  <Aviso tipo="listo" titulo={ok} onCerrar={() => (ok = null)} />
 {/if}
 {#if avisoFoto}
   {@const partes = partirAviso(avisoFoto.texto)}
-  <AvisoGestion tono={avisoFoto.tono} texto={partes.fuerte} resto={partes.resto} testid="foto-aviso" onCerrar={() => (avisoFoto = null)} />
+  <Aviso tipo={avisoFoto.tono} titulo={partes.fuerte} texto={partes.resto} testid="foto-aviso" rol={avisoFoto.tono === 'error' ? 'alert' : 'status'} onCerrar={() => (avisoFoto = null)} />
 {/if}

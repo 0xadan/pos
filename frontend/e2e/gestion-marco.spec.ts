@@ -77,13 +77,12 @@ test.describe('gestión: marco y navegación', () => {
 
   test('subpantallas con miga y Esc: de la subruta a la lista y de la lista a la caja', async ({ page }) => {
     await abrirEmparejada(page)
-    // T-DIS-06 carril A: Aumento masivo y Categorías y rubros son páginas con miga (ya no pestañas).
+    // T-DIS-06 carril A: «Aumentar precios» y «Categorías y rubros» son pestañas de Productos.
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
-    await expect(page.getByTestId('miga-gestion')).toContainText(/Productos\s*›\s*Aumento masivo/)
-    await page.getByTestId('miga-gestion').getByRole('link', { name: 'Productos' }).click()
+    await expect(page.getByTestId('pestana-aumento')).toHaveAttribute('aria-current', 'page')
+    await page.getByTestId('pestana-productos').click()
     await expect(page).toHaveURL(/#\/productos$/)
-    await page.getByRole('tab', { name: 'Categorías y rubros' }).click()
+    await page.getByTestId('pestana-categorias').click()
     await expect(page).toHaveURL(/#\/productos\/categorias$/)
     await expect(page.getByTestId('rubros-con-panel')).toBeVisible()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())

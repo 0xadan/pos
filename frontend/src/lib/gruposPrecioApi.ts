@@ -32,6 +32,21 @@ export interface GrupoConProductos extends GrupoPrecio {
   productos: ProductoDeGrupo[]
 }
 
+export interface GrupoSugerido {
+  nombre: string
+  /** «Frutilla y Vainilla · de $1.200 a $1.250». */
+  detalle: string
+  productoIds: number[]
+}
+
+export interface CostoNuevoGrupo {
+  costoAnteriorCentavos: number
+  costoNuevoCentavos: number
+  /** Fecha de la compra. */
+  fechaCompra: string
+  precioSugeridoCentavos: number
+}
+
 export interface PedidoModificarGrupo {
   nombre: string
   precioVentaCentavos?: number | null
@@ -47,6 +62,11 @@ export interface ClienteGruposPrecio {
   borrar(id: number): Promise<void>
   sumar(id: number, productoId: number, confirmarDiferencia: boolean): Promise<GrupoPrecio>
   sacar(id: number, productoId: number): Promise<GrupoPrecio>
+  /** Crea un grupo con 2 a 200 productos; `precioCentavos` tiene que ser el de alguno (ADR 0086). */
+  juntar(p: { nombre: string; productoIds: number[]; precioCentavos: number }): Promise<{ id: number }>
+  sugeridos(): Promise<GrupoSugerido[]>
+  /** Grupos cuyo costo subió con una compra, por id. Solo avisa: no escribe nada. */
+  costoNuevo(): Promise<Record<number, CostoNuevoGrupo>>
 }
 
 /** Códigos de error 409 del contrato que la pantalla trata aparte. */
@@ -186,6 +206,37 @@ export function crearClienteGruposPrecio(api: Api): ClienteGruposPrecio {
       exigirId(id)
       exigirId(productoId)
       return grupoDeSumar(await api.pedir<unknown>('POST', `/api/grupos-precio/${id}/productos`, { producto_id: productoId, confirmar_diferencia: confirmarDiferencia }))
+    },
+
+    async juntar(p) {
+      p.productoIds.forEach(exigirId)
+      const o = obj(await api.pedir<unknown>('POST', '/api/grupos-precio/juntar', { nombre: p.nombre.trim(), producto_ids: p.productoIds, precio_centavos: p.precioCentavos }))
+      return { id: entero(o.id) }
+    },
+
+    async sugeridos() {
+      return lista(await api.pedir<unknown>('GET', '/api/grupos-precio/sugeridos')).map((v) => {
+        const o = obj(v)
+        return { nombre: texto(o.nombre), detalle: texto(o.detalle), productoIds: lista(o.producto_ids).map(entero) }
+      })
+    },
+
+    async costoNuevo() {
+      const o = obj(await api.pedir<unknown>('GET', '/api/grupos-precio/costo-nuevo'))
+      return Object.fromEntries(
+        Object.entries(o).map(([id, v]) => {
+          const c = obj(v)
+          return [
+            Number(id),
+            {
+              costoAnteriorCentavos: entero(c.costo_anterior_centavos),
+              costoNuevoCentavos: entero(c.costo_nuevo_centavos),
+              fechaCompra: texto(c.fecha_compra),
+              precioSugeridoCentavos: entero(c.precio_sugerido_centavos),
+            },
+          ]
+        }),
+      )
     },
 
     async sacar(id, productoId) {

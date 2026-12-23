@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Tarjeta «Foto» de la ficha del producto (RF-56, T-PC5-04, tanda 1): como los dibujos Almacén ProductoFoto*.
-  // Columna de 300 px arriba del historial. Miniatura o «Sin foto»; «Subir foto» (archivo .jpg/.png), «Sacar con la
-  // webcam»; con foto, «Quitar fondo» (solo el Dueño; manda la foto a Google) y «Quitar foto» (con confirmación).
+  // Columna «Foto» de la ficha del producto (RF-56; P-Productos y P-Producto-nuevo). Miniatura o «Sin foto»; sin foto,
+  // «Subir» (archivo .jpg/.png) y «Cámara»; con foto, «Cambiar» (ventana «Foto del producto»), «Quitar fondo» (solo el
+  // Dueño; manda la foto a Google) y «Quitar la foto» (con confirmación).
   // Quitar fondo espera hasta 45 s con los cuatro botones apagados y, al terminar, muestra Antes/Después. La API no
   // dice si la foto ya no tiene fondo: «✓ Sin fondo» se fija tras un 200 o un 409 ya_sin_fondo y se pierde al salir
   // de la ficha. Los errores salen por `alAviso` (aviso de arriba de la ficha); el tope, en la tarjeta. El «Antes»
@@ -23,7 +23,11 @@
   import { nombreFuente, textoAtribucion, type AtribucionFoto, type FotoSugerida } from '../../lib/ean'
   import { ErrorApi } from '../../lib/api'
   import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
   import ModalAntesDespues from './ModalAntesDespues.svelte'
+  import ModalFotoProducto, { type EleccionFoto } from './ModalFotoProducto.svelte'
   import ModalQuitarFoto from './ModalQuitarFoto.svelte'
   import ModalWebcam from './ModalWebcam.svelte'
 
@@ -33,7 +37,7 @@
     fotoUrl: string | null
     esDueno: boolean
     /** La foto cambió (nueva ruta) o se quitó (null). `conservaAtribucion`: es la misma foto sin el fondo. */
-    alCambiar: (fotoUrl: string | null, conservaAtribucion?: boolean) => void
+    alCambiar: (fotoUrl: string | null, conservaAtribucion?: boolean, atribucionNueva?: AtribucionFoto | null) => void
     /** Aviso de arriba de la ficha (null lo cierra). */
     alAviso: (aviso: AvisoFoto | null) => void
     /** Alta (T-DIS-21): recibe la foto elegida (o null al quitarla) y su vista previa como `data:`. */
@@ -46,8 +50,10 @@
     alUsarSugerida?: () => void
     /** De dónde salió la foto que se muestra (null = foto propia). */
     atribucion?: AtribucionFoto | null
-    /** Dentro de la ventana «Foto del producto»: sin tarjeta ni segundo título, la foto entera y los botones en un renglón. */
-    sinMarco?: boolean
+    /** Nombre del producto, para el recuadro sin foto. */
+    nombre?: string
+    /** Código principal del producto guardado: con él se puede pedir la foto sugerida (RF-12, ADR 0080). */
+    codigo?: string | null
   }
   let {
     productoId,
@@ -60,8 +66,12 @@
     sugeridaElegida = false,
     alUsarSugerida,
     atribucion = null,
-    sinMarco = false,
+    nombre = '',
+    codigo = null,
   }: Props = $props()
+
+  /** Ventana «Foto del producto» abierta. */
+  let cambiando = $state(false)
 
   const fotos = crearClienteFotos(api)
 
@@ -79,6 +89,10 @@
   let sugeridaRota = $state<string | null>(null)
 
   const diferida = $derived(productoId === null)
+  /** Solo el Dueño, con el producto guardado y un código que las fuentes puedan conocer. */
+  const codigoSugerible = $derived(esDueno && !diferida && codigo !== null && /^[0-9]{8,14}$/.test(codigo) ? codigo : null)
+  /** La ventana abre con «Usar la foto sugerida» ya elegida. */
+  let conSugerida = $state(false)
   const base = $derived(estadoTarjetaFoto({ fotoUrl, esDueno, esperando, sinFondo, tope }))
   // «Quitar fondo» necesita el producto ya creado: en el alta no se ofrece.
   const est = $derived(
@@ -177,6 +191,30 @@
     }
   }
 
+  async function alGuardarEnVentana(e: EleccionFoto): Promise<void> {
+    cambiando = false
+    if (e.accion === 'quitar') return confirmarQuitar()
+    if (e.accion === 'fondo') return quitarFondo()
+    if (e.accion === 'sugerida') return usarSugeridaGuardada()
+    await subir(e.foto)
+    if (e.quitarFondo) await quitarFondo()
+  }
+
+  async function usarSugeridaGuardada(): Promise<void> {
+    if (productoId === null || codigoSugerible === null || ocupado || esperando) return
+    ocupado = true
+    alAviso(null)
+    try {
+      const r = await fotos.usarSugerida(productoId, codigoSugerible)
+      sinFondo = false
+      alCambiar(r.fotoUrl, false, r.atribucion)
+    } catch (e) {
+      fallo(e)
+    } finally {
+      ocupado = false
+    }
+  }
+
   async function confirmarQuitar(): Promise<void> {
     quitarAbierto = false
     if (ocupado || esperando) return
@@ -198,88 +236,71 @@
   }
 </script>
 
-<section class="flex shrink-0 flex-col gap-[0.625em] leading-[normal] {sinMarco ? 'w-full' : 'w-[18.75em] rounded-[1em] border border-borde bg-superficie px-[1.125em] py-[0.875em]'}" aria-labelledby="titulo-foto" data-testid="foto-producto">
-  <h2 id="titulo-foto" class="etiqueta-campo !mb-0 {sinMarco ? 'sr-only' : ''}">Foto</h2>
+<div class="flex min-w-0 flex-col gap-2.5 text-texto" data-testid="foto-producto">
   {#if mostrarImagen}
-    <img
-      class="{sinMarco ? 'h-[16em] bg-fondo object-contain' : 'h-[7.5em]'} w-full rounded-[0.75em] {sinFondo ? 'border border-borde bg-superficie object-contain' : sinMarco ? '' : 'object-cover'}"
-      src={fotoUrl}
-      alt="Foto del producto"
-      draggable="false"
-      data-testid="foto-miniatura"
-      onerror={() => (urlRota = fotoUrl)}
-    />
+    <div class="flex h-52 items-center justify-center overflow-hidden rounded-control border border-borde-control bg-fondo">
+      <img class="size-full object-contain" src={fotoUrl} alt="Foto del producto" draggable="false" data-testid="foto-miniatura" onerror={() => (urlRota = fotoUrl)} />
+    </div>
+  {:else if ofrecerSugerida && sugerida !== null}
+    <div class="flex flex-col gap-2.5" data-testid="foto-sugerida">
+      <div class="flex h-52 flex-col items-center justify-center gap-1 overflow-hidden rounded-control border border-azul bg-fondo p-1">
+        <img class="min-h-0 w-full flex-1 object-contain" src={sugerida.url} alt="Foto sugerida" draggable="false" data-testid="foto-sugerida-miniatura" onerror={() => (sugeridaRota = sugerida?.url ?? null)} />
+        <span class="text-detalle text-tinta-suave" data-testid="foto-sugerida-fuente">Foto sugerida · {nombreFuente(sugerida.fuente)}</span>
+      </div>
+      <Boton class="self-start" data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</Boton>
+    </div>
   {:else}
-    <div class="flex {sinMarco ? 'h-[16em]' : 'h-[7.5em]'} w-full flex-col items-center justify-center gap-[0.5em] rounded-[0.75em] bg-fondo text-tinta-2" data-testid="foto-vacia">
-      <svg aria-hidden="true" class="size-[1.5em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m21 15-4.5-4.5L6 21" />
-      </svg>
-      <span>Sin foto</span>
+    <div class="flex h-52 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo px-2 text-center text-detalle text-tinta-suave" data-testid="foto-vacia">
+      <Icono nombre="imagen" tamano={30} />
+      <span>Sin foto{nombre === '' ? '' : ` · ${nombre}`}</span>
     </div>
   {/if}
 
   {#if atribucion !== null && mostrarImagen}
-    <p class="m-0 -mt-[0.25em] text-[0.875em] text-tinta-2" data-testid="foto-atribucion">
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="foto-atribucion">
       Foto:
       {#if atribucion.enlace !== ''}
-        <a class="text-info-texto underline" href={atribucion.enlace} target="_blank" rel="noopener noreferrer">{nombreFuente(atribucion.fuente)}</a>{atribucion.licencia === '' ? '' : ` · ${atribucion.licencia}`}
+        <a class="font-semibold text-azul underline" href={atribucion.enlace} target="_blank" rel="noopener noreferrer">{nombreFuente(atribucion.fuente)}</a>{atribucion.licencia === '' ? '' : ` · ${atribucion.licencia}`}
       {:else}
         {textoAtribucion(atribucion)}
       {/if}
     </p>
   {/if}
 
-  {#if ofrecerSugerida && sugerida !== null}
-    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-info-borde bg-info-fondo p-[0.625em]" data-testid="foto-sugerida">
-      <img
-        class="size-[4.5em] shrink-0 rounded-[0.5em] border border-borde bg-superficie object-contain"
-        src={sugerida.url}
-        alt="Foto sugerida"
-        draggable="false"
-        data-testid="foto-sugerida-miniatura"
-        onerror={() => (sugeridaRota = sugerida?.url ?? null)}
-      />
-      <div class="flex min-w-0 flex-1 flex-col gap-[0.375em]">
-        <span class="insignia insignia-info self-start" data-testid="foto-sugerida-fuente">{nombreFuente(sugerida.fuente)}</span>
-        <button type="button" class="boton-fila w-full" data-testid="foto-usar-sugerida" onclick={() => alUsarSugerida?.()}>Usar esta foto</button>
-      </div>
-    </div>
-  {/if}
-
   {#if est.espera}
-    <div class="flex items-center gap-[0.625em] rounded-[0.75em] border border-info-borde bg-info-fondo px-[0.75em] py-[0.625em] text-info-texto" role="status" data-testid="foto-esperando">
-      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-foco pb-[0.2em] font-black text-white">…</span>
-      <div class="min-w-0 text-[0.875em]"><div class="text-[1.0714em] font-bold">Quitando el fondo…</div><div>Puede tardar 45 segundos.</div></div>
-    </div>
+    <Aviso tipo="info" titulo="Quitando el fondo…" texto="Puede tardar 45 segundos." testid="foto-esperando" />
   {/if}
 
-  <!-- 2×2 (boceto 01): «Subir foto» y «Con la webcam» arriba; «Quitar fondo» y «Quitar foto» (solo con foto, y el fondo solo el Dueño) abajo. -->
-  <div class="{sinMarco ? 'flex flex-wrap [&>button]:flex-1 [&>.boton-fila-peligro]:ml-[0.75em] [&>.boton-fila-peligro]:flex-none [&>.boton-fila-peligro]:!px-[0.875em]' : 'grid grid-cols-2'} gap-[0.5em]">
-    <button type="button" class="boton-fila px-[0.375em]" disabled={est.subir.deshabilitado} data-testid="foto-subir" onclick={elegirArchivo}>Subir foto</button>
-    <button type="button" class="boton-fila px-[0.375em]" disabled={est.webcam.deshabilitado} data-testid="foto-webcam" onclick={() => (webcamAbierta = true)}>Con la webcam</button>
-    {#if est.quitarFondo.visible}
-      <button type="button" class="boton-fila px-[0.375em]" disabled={est.quitarFondo.deshabilitado} data-testid="foto-quitar-fondo" title={est.lineaGoogle ? TEXTO_LINEA_GOOGLE : undefined} onclick={() => void quitarFondo()}>{est.quitarFondo.texto}</button>
-    {/if}
-    {#if est.quitar.visible}
-      <button
-        type="button"
-        class="boton-fila-peligro px-[0.375em] {est.quitarFondo.visible ? '' : 'col-span-2'}"
-        disabled={est.quitar.deshabilitado}
-        data-testid="foto-quitar"
-        onclick={() => (quitarAbierto = true)}>Quitar foto</button
-      >
+  <div class="flex flex-wrap gap-2">
+    {#if fotoUrl === null}
+      <Boton data-testid="foto-subir" disabled={est.subir.deshabilitado} onclick={elegirArchivo}>Subir</Boton>
+      <Boton data-testid="foto-webcam" disabled={est.webcam.deshabilitado} onclick={() => (webcamAbierta = true)}>Cámara</Boton>
+      {#if codigoSugerible !== null}
+        <Boton data-testid="foto-pedir-sugerida" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = true; cambiando = true }}>Foto sugerida</Boton>
+      {/if}
+    {:else}
+      <Boton data-testid="foto-cambiar" disabled={est.subir.deshabilitado} onclick={() => { conSugerida = false; cambiando = true }}>Cambiar</Boton>
+      {#if est.quitarFondo.visible}
+        <Boton data-testid="foto-quitar-fondo" disabled={est.quitarFondo.deshabilitado} title={est.lineaGoogle ? TEXTO_LINEA_GOOGLE : undefined} onclick={() => void quitarFondo()}>{est.quitarFondo.texto}</Boton>
+      {/if}
+      {#if est.quitar.visible}
+        <Boton data-testid="foto-quitar" disabled={est.quitar.deshabilitado} onclick={() => (quitarAbierto = true)}>Quitar la foto</Boton>
+      {/if}
     {/if}
   </div>
+  {#if ofrecerSugerida || sugeridaElegida}
+    <p class="m-0 text-detalle text-tinta-suave">La foto sugerida se guarda con el nombre de quien la subió a Open Food Facts.</p>
+  {/if}
   {#if est.avisoTope}
-    <div class="flex items-start gap-[0.625em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.625em] text-aviso-texto" role="status" data-testid="foto-tope">
-      <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
-      <p class="m-0 min-w-0 text-[0.875em]"><b>{TEXTO_TOPE_FONDO}</b> {TEXTO_TOPE_FONDO_DETALLE}</p>
-    </div>
+    <Aviso tipo="atencion" titulo={TEXTO_TOPE_FONDO} texto={TEXTO_TOPE_FONDO_DETALLE} testid="foto-tope" />
   {/if}
 
   <input bind:this={entrada} type="file" accept=".jpg,.png" class="hidden" tabindex="-1" data-testid="foto-archivo" onchange={alElegirArchivo} />
-</section>
+</div>
 
+{#if cambiando}
+  <ModalFotoProducto {fotoUrl} codigoSugerible={codigoSugerible} {conSugerida} puedeQuitarFondo={est.quitarFondo.visible && !est.quitarFondo.deshabilitado} onGuardar={(e) => void alGuardarEnVentana(e)} onCerrar={() => (cambiando = false)} />
+{/if}
 {#if webcamAbierta}
   <ModalWebcam onCapturar={subirDesdeWebcam} onSubirArchivo={subirDesdePanelSinCamara} onCerrar={() => (webcamAbierta = false)} />
 {/if}

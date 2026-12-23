@@ -1,8 +1,7 @@
 <script lang="ts">
-  // «Fondo quitado» (RF-56, dibujo ProductoFotoAntesDespues): la foto de antes (copiada como data: antes del
-  // pedido) y la de después, lado a lado. 760×560, pie con «Listo». Esc o la tecla de volver también cierran.
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  // «Fondo quitado» (RF-56): la foto de antes y la de después, lado a lado. «Listo», ✕ y Esc cierran.
+  import Boton from '../base/Boton.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     antes: string
@@ -10,30 +9,18 @@
     onCerrar: () => void
   }
   let { antes, despues, onCerrar }: Props = $props()
-
-  function alTeclear(ev: KeyboardEvent): void {
-    if (teclaUsada(ev) || ev.repeat) return
-    if (esTeclaVolver(ev)) {
-      usarTecla(ev)
-      onCerrar()
-    }
-  }
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal titulo="Fondo quitado" idTitulo="titulo-antes-despues" {onCerrar} ariaCerrar="Cerrar" tamano="h-[35em] max-w-[47.5em]" testid="modal-antes-despues">
-  <div class="grid min-h-0 flex-1 grid-cols-2 gap-[1em]">
-    <div class="flex min-h-0 min-w-0 flex-col">
-      <span class="etiqueta-campo">Antes</span>
-      <img class="min-h-0 w-full flex-1 rounded-[0.75em] object-cover" src={antes} alt="Foto con fondo" draggable="false" data-testid="foto-antes" />
-    </div>
-    <div class="flex min-h-0 min-w-0 flex-col">
-      <span class="etiqueta-campo">Después</span>
-      <img class="min-h-0 w-full flex-1 rounded-[0.75em] border border-borde bg-white object-contain" src={despues} alt="Foto sin fondo" draggable="false" data-testid="foto-despues" />
-    </div>
+<Ventana titulo="Fondo quitado" idTitulo="titulo-antes-despues" {onCerrar} tamano="h-140 max-w-190" testid="modal-antes-despues" claseCuerpo="grid min-h-0 grid-cols-2 gap-4 p-4">
+  <div class="flex min-h-0 min-w-0 flex-col gap-1">
+    <span class="text-minimo font-semibold text-tinta-suave">Antes</span>
+    <img class="min-h-0 w-full flex-1 rounded-control object-cover" src={antes} alt="Foto con fondo" draggable="false" data-testid="foto-antes" />
+  </div>
+  <div class="flex min-h-0 min-w-0 flex-col gap-1">
+    <span class="text-minimo font-semibold text-tinta-suave">Después</span>
+    <img class="min-h-0 w-full flex-1 rounded-control border border-linea bg-superficie object-contain" src={despues} alt="Foto sin fondo" draggable="false" data-testid="foto-despues" />
   </div>
   {#snippet pie()}
-    <button type="button" class="boton-primario" onclick={onCerrar}>Listo</button>
+    <Boton variante="principal" tamano="codigo" data-foco-inicial onclick={onCerrar}>Listo</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

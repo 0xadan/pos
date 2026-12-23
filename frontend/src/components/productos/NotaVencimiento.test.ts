@@ -35,6 +35,6 @@ describe('NotaVencimiento (RF-36)', () => {
     const h = render(NotaVencimiento, { props: { productoId: 7, nota: null, productosApi, alGuardar: () => {}, conBoton: false } }).body
     expect(h).not.toContain('Guardar nota')
     expect(h).not.toContain('nota-boton')
-    expect(h).toContain('Por ejemplo: vence el 20/01, vender primero')
+    expect(h).toContain('Nota de vencimiento')
   })
 })

@@ -6,10 +6,10 @@
 //   - Ficha (#/productos/<id>): fila «Grupo de precio» con botón «Sumar a un grupo de precio» (sin grupo) o el nombre
 //     del grupo, «Ver grupo» y «Sacar del grupo» (Dueño); el Cajero solo ve el nombre y «N productos».
 //   - Modal «Sumar a un grupo de precio» (07/07b): buscador (textbox), una fila-botón por grupo, «+ Crear grupo nuevo»
-//     (muestra el campo «Nombre del grupo nuevo») y botón «Crear grupo y sumar». Aviso «El precio es distinto» (botón «Sumar al grupo»). Confirmación
-//     «¿Cambiar el precio del grupo X?» con «3 productos» y el botón «Cambiar los 3 precios». Todos con «Cancelar».
-//   - Productos: pestañas (tab) «Productos · N» y «Grupos de precio · N»; lista con una fila por grupo; #/productos/grupos/<id>
-//     con h1 = nombre del grupo, buscador «Sumar un producto al grupo» (sin ventana) y «Sacar» por producto; vacío: «Escaneá el primero…»
+//     (muestra el campo «Nombre del grupo nuevo») y botón «Crear grupo y sumar». Aviso «El precio es distinto» (botones «No sumarlo» y «Sumar con
+//     el precio del grupo»). Confirmación «¿Cambiar el precio del grupo?» con el nombre del grupo, «3 productos», «Volver» y «Cambiar los 3».
+//   - Productos: pestañas (enlaces) «Productos · N» y «Grupos de precio · N»; lista con una fila por grupo; #/productos/grupos/<id>
+//     con h1 = nombre del grupo, buscador para sumar productos (sin ventana) y «Sacar» por producto; vacío: «Escaneá el primero…»
 //   - Aumento masivo: la fila de un producto agrupado muestra el nombre del grupo (insignia).
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -143,14 +143,15 @@ test('aviso de precio distinto: $2.400 contra $2.500 (08)', async ({ page }) => 
   await dentroDeLaVentana(aviso)
   await expect(aviso).toContainText('$2.400')
   await expect(aviso).toContainText('$2.500')
-  await expect(aviso).toContainText('También toma el costo del grupo: $1.250 (hoy tiene $1.200)')
-  await aviso.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(aviso).toContainText('$1.200')
+  await expect(aviso).toContainText('$1.250')
+  await aviso.getByRole('button', { name: 'No sumarlo' }).click()
   expect((await producto(page, ids.c)).grupo_precio).toBeNull()
   expect((await producto(page, ids.c)).precio_venta_centavos).toBe(240_000)
 
   await botonSumar(page).click()
   await page.getByRole('dialog', { name: 'Sumar a un grupo de precio' }).getByRole('button', { name: new RegExp(GRUPO) }).click()
-  await page.getByRole('dialog', { name: 'El precio es distinto' }).getByRole('button', { name: 'Sumar al grupo' }).click()
+  await page.getByRole('dialog', { name: 'El precio es distinto' }).getByRole('button', { name: 'Sumar con el precio del grupo' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const c = await producto(page, ids.c)
   expect(c.precio_venta_centavos).toBe(250_000)
@@ -167,19 +168,20 @@ test('confirmar el cambio de precio del grupo: «3 productos» y 3 etiquetas (09
   await page.getByLabel('Precio de venta', { exact: true }).fill('2800')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
 
-  const modal = page.getByRole('dialog', { name: `¿Cambiar el precio del grupo ${GRUPO}?` })
+  const modal = page.getByRole('dialog', { name: '¿Cambiar el precio del grupo?' })
   await expect(modal).toBeVisible()
   await dentroDeLaVentana(modal)
+  await expect(modal).toContainText(GRUPO)
   await expect(modal).toContainText('3 productos')
   await expect(modal).toContainText('$2.800')
   for (const p of Object.values(PRODUCTOS)) await expect(modal).toContainText(p.nombre)
 
-  // Cancelar no toca nada.
-  await modal.getByRole('button', { name: 'Cancelar' }).click()
+  // «Volver» no toca nada.
+  await modal.getByRole('button', { name: 'Volver' }).click()
   expect((await producto(page, ids.b)).precio_venta_centavos).toBe(250_000)
 
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
-  await page.getByRole('dialog', { name: `¿Cambiar el precio del grupo ${GRUPO}?` }).getByRole('button', { name: 'Cambiar los 3 precios' }).click()
+  await page.getByRole('dialog', { name: '¿Cambiar el precio del grupo?' }).getByRole('button', { name: 'Cambiar los 3' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const id of [ids.a, ids.b, ids.c]) expect((await producto(page, id)).precio_venta_centavos).toBe(280_000)
   for (const p of Object.values(PRODUCTOS)) expect(await etiquetasPendientes(page, p.nombre)).toBe(1)
@@ -189,14 +191,14 @@ test('confirmar el cambio de precio del grupo: «3 productos» y 3 etiquetas (09
 test('pestañas Productos | Grupos de precio e insignia en la lista (10, 10b)', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos')
-  const pestanias = page.getByRole('tablist').filter({ hasText: 'Grupos de precio' })
-  await expect(pestanias.getByRole('tab', { name: /^Productos/ })).toBeVisible()
+  const pestanias = page.getByTestId('pestanas-productos')
+  await expect(pestanias.getByRole('link', { name: /^Productos/ })).toBeVisible()
   await page.getByLabel('Buscar productos').fill(PRODUCTOS.b.nombre)
   const fila = page.getByTestId('producto-fila').filter({ hasText: PRODUCTOS.b.nombre })
   await expect(fila).toContainText(GRUPO)
   await expect(fila).toContainText('$2.800')
 
-  await pestanias.getByRole('tab', { name: /Grupos de precio/ }).click()
+  await pestanias.getByRole('link', { name: /Grupos de precio/ }).click()
   await expect(page).toHaveURL(/#\/productos\/grupos$/)
   await page.getByTestId('buscar-grupos').fill(GRUPO)
   const filaGrupo = page.getByText(GRUPO, { exact: true }).first()
@@ -248,20 +250,20 @@ test('Cajero: ficha con el grupo, sin costo ni margen ni Guardar (13)', async ({
 test('aumento masivo: los hermanos de otra marca entran con la insignia del grupo (10b)', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos')
-  await page.getByTestId('productos-mas').click()
-  await page.getByRole('menuitem', { name: /Aumento masivo/ }).click()
-  await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
+  await page.getByTestId('pestana-aumento').click()
+  await expect(page.getByTestId('pestana-aumento')).toHaveAttribute('aria-current', 'page')
   await page.locator('#aum-marca').fill(MARCA)
-  await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje (%)' }).click()
-  await page.getByLabel('Aumento (%)').fill('10')
-  await page.getByRole('button', { name: 'Ver vista previa' }).click()
-  await expect(page.getByRole('heading', { name: 'Así quedan' })).toBeVisible()
+  await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje' }).click()
+  await page.getByLabel('Aumento', { exact: true }).fill('10')
+  await page.getByRole('button', { name: 'Ver cómo quedan' }).click()
+  await expect(page.getByTestId('tabla-aumento')).toBeVisible()
   await expect(page.getByTestId('barra-aumento')).toContainText('3 productos cambian de precio')
-  // Lienzo 00f4: el grupo es una sola fila con sus productos nombrados.
-  const fila = page.getByRole('row').filter({ hasText: `Grupo ${GRUPO}` })
+  // El grupo es una sola fila; los productos quedan en su ayuda (title).
+  const fila = page.getByTestId('tabla-aumento').getByRole('row').filter({ hasText: GRUPO })
   await expect(fila).toHaveCount(1)
-  await expect(fila).toContainText(PRODUCTOS.b.nombre)
-  await expect(fila).toContainText(PRODUCTOS.c.nombre)
+  await expect(fila).toContainText('grupo · 3 productos')
+  await expect(fila).toHaveAttribute('title', new RegExp(PRODUCTOS.b.nombre))
+  await expect(fila).toHaveAttribute('title', new RegExp(PRODUCTOS.c.nombre))
   await expect(fila).toContainText('$2.800')
   await expect(fila).toContainText('$3.080')
   // Solo se mira: no se aplica.
@@ -273,10 +275,9 @@ test('ficha del grupo: sacar los productos y borrar el grupo vacío (11, 12)', a
   await abrirEmparejada(page)
   await page.goto(`/#/productos/grupos/${ids.grupo}`)
   await expect(page.getByRole('heading', { name: GRUPO, level: 2 })).toBeVisible()
-  await expect(page.getByText('Productos del grupo')).toBeVisible()
-  await expect(page.getByText('Al sacar un producto del grupo, se queda con el último precio y costo.')).toBeVisible()
-  for (const p of Object.values(PRODUCTOS)) await expect(page.getByText(p.nombre)).toBeVisible()
-  await expect(page.getByLabel('Sumar un producto al grupo')).toBeVisible()
+  await expect(page.getByTestId('productos-del-grupo')).toContainText('Productos del grupo')
+  for (const p of Object.values(PRODUCTOS)) await expect(page.getByTestId('lista-productos-grupo').getByText(p.nombre)).toBeVisible()
+  await expect(page.getByTestId('buscar-producto-sumar')).toBeVisible()
   await sinScrollVertical(page)
 
   // Con productos no se borra (409 del contrato).
@@ -299,7 +300,6 @@ test('ficha del grupo: sacar los productos y borrar el grupo vacío (11, 12)', a
     expect(p.precio_venta_centavos).toBe(280_000)
   }
   // Vacío: «Borrar grupo» pide confirmar y vuelve a la lista.
-  await page.getByTestId('ficha-mas').click()
   await page.getByTestId('grupo-borrar').click()
   const confirmar = page.getByRole('dialog', { name: 'Borrar grupo' })
   await expect(confirmar).toContainText('Está vacío: no se pierde ningún producto.')
@@ -308,17 +308,19 @@ test('ficha del grupo: sacar los productos y borrar el grupo vacío (11, 12)', a
   expect((await page.request.get(`/api/grupos-precio/${ids.grupo}`)).status()).toBe(404)
 })
 
-// RF-93 12: «+ Nuevo grupo» abre la ficha vacía con el nombre editable y sin poder sumar hasta guardar.
-test('nuevo grupo vacío: nombre editable y «Sumar producto» (12)', async ({ page }) => {
+// RF-93 12: «Grupo nuevo» abre una ventana con el nombre y el buscador de productos; vacío no se crea sin nombre.
+test('grupo nuevo: ventana con nombre y buscador (12)', async ({ page }) => {
   await abrirEmparejada(page)
   await page.goto('/#/productos/grupos')
-  await page.getByRole('link', { name: '+ Nuevo grupo' }).click()
+  await page.getByRole('link', { name: 'Grupo nuevo' }).click()
   await expect(page).toHaveURL(/#\/productos\/grupos\/nuevo$/)
-  await expect(page.getByLabel('Nombre del grupo', { exact: true })).toBeEditable()
-  // Grupo nuevo: el buscador para sumar productos queda deshabilitado hasta guardar el nombre.
-  await expect(page.getByLabel('Sumar un producto al grupo')).toBeDisabled()
-  await expect(page.getByText('Guardá el grupo con su nombre y después sumá productos.')).toBeVisible()
-  await sinScrollVertical(page)
+  const modal = page.getByRole('dialog', { name: /Grupo nuevo/ })
+  await expect(modal.getByLabel('Nombre del grupo', { exact: true })).toBeEditable()
+  await expect(modal.getByTestId('buscar-producto-sumar')).toBeVisible()
+  await dentroDeLaVentana(modal)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/productos\/grupos$/)
 })
 
 // RF-93: pesable y precio libre no van en grupos: sin fila en la ficha y 409 del servidor.
@@ -349,7 +351,7 @@ test('1366×768: ficha sin grupo, ficha con grupo y alta sin scroll vertical (01
   await sinScrollVertical(page) // 02: con grupo y aviso ámbar
 
   await page.goto('/#/productos/nuevo')
-  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Producto nuevo', level: 2 })).toBeVisible()
   await sinScrollVertical(page) // 05: alta vacía
   await page.getByLabel('Nombre', { exact: true }).fill(`Alta ${S}`)
   await page.getByLabel('Precio de venta', { exact: true }).fill('1500')

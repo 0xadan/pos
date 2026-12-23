@@ -28,7 +28,9 @@
   import type { Categoria, ClienteProductos } from '../../lib/productosApi'
   import { crearClienteProveedores } from '../../lib/proveedores'
   import { api } from '../../stores/sesion.svelte'
+  import Icono from '../base/Icono.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
+  import ModalImpuestosCosto from './ModalImpuestosCosto.svelte'
 
   interface Props {
     campos: CamposProducto
@@ -53,6 +55,14 @@
     angosto?: boolean
     /** Ficha en el panel de la derecha (lienzo 00f4): sin tarjeta, precio de 56 de alto, costo → IVA → otros → margen en un renglón de 44. */
     panel?: boolean
+    /** Ficha de Productos (lienzo «desde cero»): recuadro amarillo, costo, impuestos en una ventana y margen. */
+    ficha?: boolean
+    /** A la derecha del precio en el recuadro amarillo («Cambió hace 7 días»). */
+    notaPrecio?: string
+    /** Nombre del producto, para el título de la ventana de impuestos. */
+    nombre?: string
+    /** Entre el recuadro del precio y el cálculo: el grupo de precio de la ficha. */
+    bajoPrecio?: Snippet
     /** Solo en el panel: va a la derecha de «Costo final … Ganás …» (el enlace «Antes $X · Historial»). */
     pie?: Snippet
   }
@@ -71,7 +81,13 @@
     angosto = false,
     panel = false,
     pie,
+    ficha = false,
+    notaPrecio = '',
+    nombre = '',
+    bajoPrecio,
   }: Props = $props()
+
+  let impuestosAbiertos = $state(false)
 
   const costoApi = crearClienteCostoImpuestos(api)
   const proveedoresApi = crearClienteProveedores(api)
@@ -235,6 +251,21 @@
     netoVisto = ''
   }
 
+  function usarCosto(costo: string, ids: number[]): void {
+    impuestosAbiertos = false
+    tocoImpuestos = true
+    campos.costo = costo
+    campos.impuestosIds = ids
+    costoFinalApi = null
+    netoVisto = ''
+    void recalcular()
+  }
+
+  const textoImpuestos = $derived(
+    lista.some((i) => elegidos.includes(i.id)) ? `+ ${lista.filter((i) => elegidos.includes(i.id)).map(rotuloImpuesto).join(', ')}` : 'Incluidos',
+  )
+  const calculado = $derived(estado.fase === 'listo' && estado.precioCentavos !== null)
+
   export function enfocarPrecio(): void {
     campoPrecio?.focus()
   }
@@ -268,6 +299,90 @@
   </span>
 {/snippet}
 
+{#if ficha}
+  <div class="flex flex-col gap-2.5 text-texto" data-testid="bloque-precio">
+    <div class="flex items-end justify-between gap-2 rounded-bloque bg-amarillo px-3 py-2 text-azul-oscuro">
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label class="text-detalle font-bold" for={pesable ? 'prod-preciokg' : 'prod-precio'}>{pesable ? 'Precio por kg' : 'Precio de venta'}</label>
+        {#if soloLectura || fijo}
+          <p class="m-0 text-precio leading-none font-black tracking-[-0.02em]" data-testid="precio-solo-lectura">{precioCentavos === null ? '—' : formatearPantalla(precioCentavos)}</p>
+        {:else if pesable}
+          <CampoConUnidad diseno="precio" id="prod-preciokg" bind:valor={campos.precioKg} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
+        {:else}
+          <CampoConUnidad diseno="precio" id="prod-precio" bind:valor={campos.precio} bind:campo={campoPrecio} prefijo="$" importe placeholder="0" alEditar={() => void alEscribirPrecio()} />
+        {/if}
+      </div>
+      {#if calculado}
+        <span class="shrink-0 pb-1 text-detalle font-bold">Calculado: costo + margen</span>
+      {:else if notaPrecio !== ''}
+        <span class="shrink-0 pb-1 text-detalle font-bold">{notaPrecio}</span>
+      {/if}
+    </div>
+    {#if aviso}{@render aviso()}{/if}
+    {#if bajoPrecio}{@render bajoPrecio()}{/if}
+    {#if verCosto}
+      <div class="flex flex-col gap-2" data-testid="calcular-desde-costo">
+        <h4 class="sr-only">Calcular desde el costo</h4>
+        <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.3fr)_minmax(0,.85fr)] items-start gap-2.5 max-[1439px]:grid-cols-2">
+          <div class="flex min-w-0 flex-col gap-0.75">
+            <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-costo">{pesable ? 'Costo por kg' : 'Costo'}</label>
+            <CampoConUnidad diseno="base" id="prod-costo" bind:valor={campos.costo} sufijo="$" importe placeholder="0" alEditar={() => void recalcular()} />
+          </div>
+          <div class="flex min-w-0 flex-col gap-0.75">
+            <span class="truncate text-minimo font-semibold text-tinta-suave" id="titulo-impuestos-costo">Impuestos</span>
+            <button
+              type="button"
+              class="flex h-8.5 min-w-0 cursor-pointer items-center justify-between gap-1 rounded-control border border-borde-control bg-superficie px-2.5 text-left text-texto font-medium"
+              aria-labelledby="titulo-impuestos-costo"
+              disabled={fijo}
+              data-testid="impuestos-abrir"
+              onclick={() => (impuestosAbiertos = true)}
+            >
+              <span class="truncate">{textoImpuestos}</span>
+              <Icono nombre="abajo" tamano={15} class="shrink-0 text-tinta-suave" />
+            </button>
+          </div>
+          <div class="flex min-w-0 flex-col gap-0.75">
+            <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-margen-calculo">Margen</label>
+            <CampoConUnidad diseno="base" id="prod-margen-calculo" bind:valor={margen} sufijo="%" alEditar={() => void recalcular()} />
+          </div>
+        </div>
+        {#if errorCalculo}
+          <p class="m-0 text-minimo font-semibold text-error" role="alert" data-testid="precio-calculo-error">✕ {errorCalculo}</p>
+        {:else if hayCosto && costoFinal !== null}
+          <div>
+            <p class="m-0 text-control font-bold" role="status" data-testid="costo-final-ganancia">
+              {modo === 'SUMAR' ? 'Costo con impuestos' : 'Costo final'} {formatearPantalla(costoFinal)}{#if ganancia !== null}&nbsp;·&nbsp;{ganancia < 0 ? 'Perdés' : 'Ganás'} {formatearPantalla(Math.abs(ganancia))}{#if margenVisible !== ''}&nbsp;({margenVisible} %){/if}{/if}
+            </p>
+            <p class="m-0 text-detalle text-tinta-suave" data-testid="impuestos-ayuda">El precio calculado desde el costo se redondea hacia arriba.</p>
+          </div>
+        {:else if estado.fase === 'calculando'}
+          <p class="m-0 text-detalle text-tinta-suave" role="status">Calculando…</p>
+        {:else}
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="precio-sin-costo">Sin costo: escribí el precio, o cargá el costo y el margen y se calcula solo.</p>
+        {/if}
+        {#if !existente && !errorCalculo && hayCosto && costoFinal !== null && precioCentavos !== null}
+          {@const neto = centavosDeCampo(campos.costo)}
+          <h4 class="m-0 mt-1 border-b border-linea pb-1 text-control font-bold text-azul">Cómo sale el precio</h4>
+          <dl class="m-0 rounded-control border border-linea text-control" data-testid="como-sale-precio">
+            {#if modo === 'SUMAR' && neto !== null}
+              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>Costo</dt><dd class="m-0 font-bold">{formatearPantalla(neto)}</dd></div>
+              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>{textoImpuestos.replace('+ ', '')}</dt><dd class="m-0 font-bold">+ {formatearPantalla(costoFinal - neto)}</dd></div>
+            {/if}
+            <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>Costo final</dt><dd class="m-0 font-bold">{formatearPantalla(costoFinal)}</dd></div>
+            {#if ganancia !== null}
+              <div class="flex justify-between gap-2 border-b border-linea-renglon px-2.5 py-1"><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd class="m-0 font-bold">{formatearPantalla(Math.abs(ganancia))}</dd></div>
+            {/if}
+            <div class="flex justify-between gap-2 px-2.5 py-1 font-extrabold"><dt>Precio de venta</dt><dd class="m-0">{formatearPantalla(precioCentavos)}</dd></div>
+          </dl>
+        {/if}
+      </div>
+    {/if}
+  </div>
+  {#if impuestosAbiertos}
+    <ModalImpuestosCosto nombre={nombre} costo={campos.costo} {elegidos} {lista} {costoApi} onCerrar={() => (impuestosAbiertos = false)} onUsar={usarCosto} />
+  {/if}
+{:else}
 <section
   class="flex flex-col gap-[0.375em] leading-[normal] {panel ? '' : 'rounded-[0.875em] border border-borde bg-suave px-[0.875em] py-[0.625em]'}"
   data-testid="bloque-precio"
@@ -356,3 +471,4 @@
   {#if enCuenta && conGrupo}{@render grupo!()}{/if}
   {#if aviso}{@render aviso()}{/if}
 </section>
+{/if}

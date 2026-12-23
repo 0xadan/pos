@@ -1,11 +1,10 @@
 <script lang="ts">
-  // Ficha de una oferta: alta, edición, «con ventas» y terminada (T-PC5-01 tanda 2; lienzos OfertaCantidad, OfertaCruzada,
-  // OfertaPrecioAlerta, OfertaBajoPiso, OfertaPin, OfertaConVentas, OfertaTerminada, OfertaSolapada, OfertaTerminar).
-  // HU-11, RF-14, RF-85, RN-25 (piso de margen), RN-15 (lector), CP-58, CP-60. El backend manda: acá solo se arma el cuerpo
-  // del contrato (lib/ofertasVista.cuerpoOferta) y se muestra lo que contesta (simulador, errores tal cual). Candado
-  // «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Un 409 `bajo_piso` deja el
-  // mensaje en el simulador y «Guardar igual · PIN»; cualquier edición lo borra (AD-4). «Guardar y activar» de un
-  // borrador son dos pedidos (PUT y /activar): si el segundo falla, se dice y el reintento hace solo /activar (AD-5).
+  // Ficha de una oferta: alta, edición, «con ventas» y terminada (láminas P-Oferta, P-Oferta-bajo-margen y
+  // P-Oferta-con-ventas; T-PC5-01, T-CERO-05). HU-11, RF-14, RF-85, RN-25 (piso de margen), RN-15 (lector), CP-58, CP-60.
+  // El backend manda: acá solo se arma el cuerpo del contrato (lib/ofertasVista.cuerpoOferta) y se muestra lo que contesta.
+  // Candado «en vuelo» (AD-1): mientras hay un pedido, ningún botón de guardar o terminar responde. Bajo el margen mínimo
+  // se pide el PIN del Dueño en la misma ficha; cualquier edición borra el mensaje del 409 (AD-4). «Guardar y activar» de
+  // un borrador son dos pedidos (PUT y /activar): si el segundo falla, se dice y el reintento hace solo /activar (AD-5).
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
   import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
@@ -27,7 +26,6 @@
     forzadoBajoPiso,
     forzadoEditar,
     forzadoInicial,
-    forzadoPedir,
     hoyBA,
     listoParaSimular,
     modoFicha,
@@ -44,13 +42,16 @@
   import { irA } from '../../stores/ruta.svelte'
   import { operador } from '../../stores/operador.svelte'
   import { api } from '../../stores/sesion.svelte'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
-  import ModalPIN from '../configuracion/ModalPIN.svelte'
-  import BuscarProductoOferta from './BuscarProductoOferta.svelte'
-  import CampoOferta from './CampoOferta.svelte'
+  import { pinDesdeTexto } from '../../lib/ventanaPin'
   import { pedirCartelesDeOfertas } from '../../stores/eleccionEtiquetas.svelte'
-  import Segmentado from '../marco/Segmentado.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Panel from '../base/Panel.svelte'
+  import CampoOferta from './CampoOferta.svelte'
   import PanelResultado, { type EstadoPanel } from './PanelResultado.svelte'
   import ConfirmarTerminar from './ConfirmarTerminar.svelte'
   import ProductosOferta, { type InfoProducto } from './ProductosOferta.svelte'
@@ -58,7 +59,7 @@
 
   /**
    * `id`: la oferta (null = nueva). `alCambiar`: se creó, guardó o terminó algo (la lista se vuelve a pedir). `alWhatsApp`: «Mandar
-   * por WhatsApp» del menú «⋯» (abre la ventana sobre Ofertas). Vive en el panel de «lista + panel» (lienzo 00f4, OfeFichaPanel).
+   * en WhatsApp» (abre la ventana sobre Ofertas).
    */
   let { id, alCambiar, alWhatsApp }: { id: number | null; alCambiar?: () => void; alWhatsApp?: (id: number) => void } = $props()
 
@@ -92,12 +93,15 @@
   let ok = $state(false)
   const esDueno = $derived(operador.estado.rol === 'DUENO')
   let forzado = $state(forzadoInicial())
-  let pinAbierto = $state(false)
+  let pin = $state('')
+  let errorPin = $state<string | null>(null)
+  let campoPin = $state<HTMLInputElement>()
+  /** Código del último error al guardar (el solapamiento va en ámbar). */
+  let codigoError = $state<string | null>(null)
   let terminarAbierto = $state(false)
-  let buscandoRol = $state<string | null>(null)
   /** Venta cruzada (lienzo 00f4): un solo «Descuento» con el selector $ | %; null = el que ya trae el formulario. */
   let modoDescuentoElegido = $state<'pesos' | 'pct' | null>(null)
-  let buscar = $state<ReturnType<typeof BuscarProductoOferta>>()
+  let productos = $state<ReturnType<typeof ProductosOferta>>()
   // «Margen que quiero ganar» (solo Dueño): ayuda para calcular el precio; no se guarda. El que se tocó último manda.
   let margenTexto = $state('')
   let ultimoTocado = $state<'margen' | 'precio'>('precio')
@@ -109,7 +113,7 @@
   let jsonAlFallar = ''
   let jsonAlGuardar = ''
   // Cambios sin guardar (guía §9): la oferta como se cargó o se guardó por última vez.
-  let jsonBase: string | null = null
+  let jsonBase = $state.raw<string | null>(null)
   function fijarBase(): void {
     jsonBase = JSON.stringify(cuerpoOferta(form))
   }
@@ -121,6 +125,7 @@
     }
   }
   let destinoUltimo: Destino = 'guardar'
+  const sucio = $derived.by(() => jsonBase !== null && conCambios())
 
   const modoDescuento = $derived(modoDescuentoElegido ?? (form.descuentoPct.trim() !== '' && form.descuentoPesos.trim() === '' ? 'pct' : 'pesos'))
   const modo = $derived(modoFicha(oferta, conVentas))
@@ -129,7 +134,7 @@
   const congelado = $derived(modo === 'terminada' || modo === 'con-ventas' || sinVerificar)
   const ahora = new Date()
 
-  const nota = $derived(modo === 'terminada' ? 'Esta oferta ya terminó: se puede ver, no cambiar.' : sinVerificar ? (resultado.tipo === 'error' ? 'No pudimos ver si ya tuvo ventas. Probá de nuevo.' : 'Comprobando si ya tuvo ventas…') : modo === 'con-ventas' ? 'Ya tuvo ventas: solo cambian el título y el fin.' : null)
+  const nota = $derived(modo === 'terminada' ? 'Esta oferta ya terminó: se puede ver, no cambiar.' : sinVerificar ? (resultado.tipo === 'error' ? 'No pudimos ver si ya tuvo ventas. Probá de nuevo.' : 'Comprobando si ya tuvo ventas…') : modo === 'con-ventas' ? 'Esta oferta ya tuvo ventas. Solo se puede cambiar el título y la fecha de fin.' : null)
 
   function mensajeDe(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -168,9 +173,10 @@
     errorGuardar = null
     ok = false
     forzado = forzadoInicial()
-    pinAbierto = false
+    pin = ''
+    errorPin = null
+    codigoError = null
     terminarAbierto = false
-    buscandoRol = null
     conVentas = false
     altaIncierta = false
     puestoComo = ''
@@ -327,7 +333,7 @@
   $effect(() => {
     const e = estadoM
     const ultimo = ultimoTocado
-    if (cargando || congelado || !esDueno) return
+    if (cargando || !esDueno) return
     if (ultimo === 'precio') {
       // El precio manda: el margen que resulta (vacío si no hay o es negativo).
       margenTexto = e.ok ? textoMargenDelForm(untrack(() => form), e.resumen, untrack(() => modoDescuento)) : ''
@@ -389,16 +395,9 @@
     else if (t === 'PRECIO' || t === 'CANTIDAD') items = items.slice(0, 1)
     form.items = items
     form.tipo = t
-    buscandoRol = null
   }
 
-  function abrirBuscador(rol: string): void {
-    buscandoRol = rol
-  }
-
-  function elegirProducto(p: Producto): void {
-    const rol = buscandoRol
-    if (rol === null) return
+  function elegirProducto(rol: string, p: Producto): void {
     info[p.id] = infoDe(p)
     const pesable = p.tipo === 'PESABLE'
     const nuevo: ItemForm = { productoId: p.id, tipoProducto: pesable ? 'PESABLE' : 'NORMAL', cantidad: pesable ? '100' : '1', rol, nombre: p.nombre }
@@ -406,7 +405,6 @@
     const i = form.items.findIndex((x) => x.rol === rol)
     if (suma || i < 0) form.items = [...form.items, nuevo]
     else form.items[i] = nuevo
-    buscandoRol = null
   }
 
   function quitarProducto(i: number): void {
@@ -491,6 +489,13 @@
         void clienteOfertas.obtener(idActual).then((o) => (oferta = o), () => {})
       }
     }
+    if (e instanceof ErrorApi && CODIGOS_PIN.includes(e.codigo)) {
+      errorPin = e.message
+      pin = ''
+      campoPin?.focus()
+      return
+    }
+    codigoError = e instanceof ErrorApi ? e.codigo : null
     errorGuardar = mensajeDe(e)
   }
 
@@ -502,21 +507,36 @@
     if (intentoInvalido && camposInvalidos(form).length === 0) intentoInvalido = false
   })
 
+  /** Queda menos que el margen mínimo: se muestra el aviso y el campo del PIN. */
+  const bajoMargen = $derived(
+    !congelado && (forzado.mensaje !== null || (evaluacion !== null && !evaluacion.cumplePiso && (sucio || modo === 'nueva' || modo === 'borrador'))),
+  )
+
   async function guardar(destino: Destino): Promise<void> {
     if (enVuelo) return
     const malos = camposInvalidos(form)
     if (malos.length > 0) {
       intentoInvalido = true
       ok = false
+      codigoError = null
       errorGuardar = malos[0].mensaje
+      return
+    }
+    // Un borrador se guarda sin PIN; activar o guardar una activa bajo el margen lo manda si está escrito (AD-4).
+    const conPin = pin !== '' && bajoMargen && (destino !== 'borrador' || forzado.mensaje !== null)
+    if (!conPin && forzado.mensaje !== null) {
+      errorPin = MSG_PIN_REQUERIDO
+      campoPin?.focus()
       return
     }
     enVuelo = true
     errorGuardar = null
+    errorPin = null
     ok = false
     destinoUltimo = destino
     try {
-      await correr(destino)
+      await correr(destino, conPin ? pin : undefined)
+      pin = ''
     } catch (e) {
       manejar(e)
     } finally {
@@ -524,36 +544,11 @@
     }
   }
 
-  // «Guardar igual · PIN»: el mismo pedido con `forzar_bajo_piso` y el PIN, armado del formulario vigente (AD-4).
-  function pedirPin(): void {
-    if (enVuelo) return
-    // Igual que guardar: un campo escrito que no se entiende frena antes de pedir el PIN (no se omite en silencio).
-    const malos = camposInvalidos(form)
-    if (malos.length > 0) {
-      intentoInvalido = true
-      errorGuardar = malos[0].mensaje
-      return
-    }
-    forzado = forzadoPedir(forzado)
-    pinAbierto = true
-  }
-
-  async function accionForzada(pin: string): Promise<void> {
-    // Sin PIN no hay pedido: la ventanita se abre sin gastar uno (el PIN de una oferta bajo el piso se pide siempre).
-    if (pin === '') throw new ErrorApi('pin_requerido', MSG_PIN_REQUERIDO, 409)
-    enVuelo = true
-    try {
-      await correr(destinoUltimo, pin)
-    } finally {
-      enVuelo = false
-    }
-  }
-
-  function finPin(r: { hecho: boolean; error?: unknown }): void {
-    pinAbierto = false
-    if (r.hecho) return
-    if (r.error !== undefined) manejar(r.error)
-    else forzado = forzadoBajoPiso(forzado, forzado.mensaje ?? '')
+  /** Enter en el PIN repite lo último que se intentó (o lo principal de la ficha). */
+  function alTeclearPin(ev: KeyboardEvent): void {
+    if (ev.key !== 'Enter' || ev.defaultPrevented) return
+    ev.preventDefault()
+    void guardar(forzado.mensaje !== null ? destinoUltimo : modo === 'nueva' || modo === 'borrador' ? 'activar' : 'guardar')
   }
 
   async function terminar(): Promise<void> {
@@ -582,195 +577,207 @@
     }
   }
 
-  /** Lectura del lector (RN-15). Con el buscador abierto llena su campo; en cualquier otro lado se ignora con sonido de error. */
+  /**
+   * Lectura del lector (RN-15): solo llena el buscador de productos. Con el foco en otro campo (precio, título, fechas),
+   * con la ficha congelada o la confirmación abierta se ignora con sonido de error; si cayó en el PIN, además se borra lo
+   * que escribió.
+   */
   export function leer(codigo: string): void {
-    if (pinAbierto) return // la ventanita del PIN la deshace y avisa ella
-    if (buscandoRol !== null && !terminarAbierto && buscar) {
-      buscar.recibirLectura(codigo)
+    if (campoPin !== undefined && document.activeElement === campoPin) pin = ''
+    else if (!enOtroCampo() && !congelado && !terminarAbierto && !cargando && productos) {
+      productos.recibirLectura(codigo)
       return
     }
     audio.error()
   }
+
+  /** El foco está en un campo de la ficha que no es un buscador de productos. */
+  function enOtroCampo(): boolean {
+    const el = document.activeElement
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false
+    if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) return false
+    return !(el.dataset.testid ?? '').startsWith('buscar-producto-')
+  }
+
+  const estadoCabecera = $derived.by<{ tono: TonoEstado; texto: string } | null>(() => {
+    if (oferta === null) return null
+    const t = modo === 'terminada' ? 'Terminada' : estadoVisible(oferta, ahora)
+    if (t === 'Terminada' || t === 'Vencida') return { tono: 'apagado', texto: t }
+    if (t === 'Borrador') return { tono: 'info', texto: t }
+    if (t.startsWith('Empieza')) return { tono: 'espera', texto: t }
+    return { tono: 'listo', texto: 'Vigente' }
+  })
+  const titulo = $derived(form.titulo.trim() === '' ? (modo === 'nueva' ? 'Oferta nueva' : 'Oferta') : form.titulo)
+  const activa = $derived(modo === 'activa' || modo === 'con-ventas')
+  const SECCION = 'm-0 flex h-6 shrink-0 items-end border-b border-linea pb-1 text-detalle font-bold text-azul'
 </script>
 
-{#snippet notasMargen()}
-  {#if notaMargen !== null}<p class="mt-[0.5em] mb-0 text-[0.875em] text-tinta-3" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
-            {#if avisoMargen !== null}<p class="mt-[0.25em] mb-0 text-[0.875em] font-semibold text-aviso-texto" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}
-            {#if margenActivo && gananciaForm !== null && avisoMargen === null}
-              <p class="mt-[0.25em] mb-0 text-[0.875em] text-tinta-2" data-testid="oferta-margen-resumen">
-                {#if rebajadoCruzada !== null && rebajadoCruzada > 0 && complemento !== undefined && estadoM.ok}{info[complemento.productoId]?.nombre ?? 'El complemento'} a <b class="text-tinta tabular-nums">{formatearPantalla(rebajadoCruzada)}</b> (antes {formatearPantalla(estadoM.resumen.normalComplemento)}) · {/if}Ganás <b class="text-tinta tabular-nums">{formatearPantalla(gananciaForm)}</b> {porVenta}{#if ultimoTocado === 'margen'} · El precio calculado se redondea hacia arriba.{/if}
-              </p>
-            {/if}
+{#snippet precios()}
+  <h3 class={SECCION}>Precio de la oferta</h3>
+  <div class="flex shrink-0 flex-wrap items-start gap-2.5" data-testid={esDueno ? 'oferta-margen-bloque' : undefined}>
+    {#if form.tipo === 'CANTIDAD'}
+      <CampoOferta class="w-24" rotulo="Llevando" unidad={unidadCantidad} inputmode="numeric" testid="oferta-cantidad-minima" bind:valor={form.cantidadMinima} error={errorDe('cantidadMinima')} disabled={congelado} />
+    {/if}
+    {#if form.tipo === 'CRUZADA'}
+      {#if modoDescuento === 'pesos'}
+        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-descuento-pesos" bind:valor={form.descuentoPesos} error={errorDe('descuentoPesos')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+      {:else}
+        <CampoOferta class="min-w-44 flex-1" rotulo={rotuloImporte} unidad="%" inputmode="decimal" testid="oferta-descuento-pct" bind:valor={form.descuentoPct} error={errorDe('descuentoPct')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+      {/if}
+      <FilaBotones
+        class="mt-4.5"
+        opciones={[{ id: 'pesos', nombre: '$' }, { id: 'pct', nombre: '%' }]}
+        elegido={modoDescuento}
+        etiqueta="Descuento en pesos o en porcentaje"
+        testid="oferta-descuento-modo"
+        deshabilitado={congelado}
+        onElegir={(m) => {
+          if (modoDescuento === m) return
+          modoDescuentoElegido = m
+          ultimoTocado = 'precio'
+          if (m === 'pesos') form.descuentoPct = ''
+          else form.descuentoPesos = ''
+        }}
+      />
+    {:else}
+      <CampoOferta class="min-w-36 flex-1" rotulo={form.tipo === 'PRECIO' ? 'Precio en oferta' : rotuloImporte} unidad="$" importe inputmode="decimal" testid="oferta-precio" bind:valor={form.precio} error={errorDe('precio')} disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
+    {/if}
+    {#if esDueno}
+      <span class="mt-6 text-tinta-suave" aria-hidden="true"><Icono nombre="transferencia" /></span>
+      <CampoOferta class="min-w-32 flex-1" rotulo="Margen que queda" unidad="%" inputmode="decimal" testid="oferta-margen" bind:valor={margenTexto} disabled={!margenActivo} alEscribir={() => (ultimoTocado = 'margen')} />
+    {/if}
+    <CampoOferta class="w-32" rotulo="Margen mínimo" unidad="%" inputmode="decimal" testid="oferta-margen-minimo" bind:valor={form.margenMinimo} error={errorDe('margenMinimo')} disabled={congelado} />
+  </div>
+  {#if esDueno}
+    <p class="m-0 shrink-0 text-detalle text-tinta-suave">
+      El precio y el margen se calculan entre sí. {evaluacion === null ? '' : evaluacion.costoEstimado ? 'Se usa el costo estimado.' : 'Se usa el costo real.'}
+    </p>
+    {#if notaMargen !== null}<p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-nota">{notaMargen}</p>{/if}
+    {#if avisoMargen !== null}<p class="m-0 text-detalle font-semibold text-atencion" data-testid="oferta-margen-aviso" role="status">{avisoMargen}</p>{/if}
+    {#if margenActivo && gananciaForm !== null && avisoMargen === null}
+      <p class="m-0 text-detalle text-tinta-suave" data-testid="oferta-margen-resumen">
+        {#if estadoM.ok}<span data-testid="oferta-costo-total">Costo total <b class="num text-tinta">{formatearPantalla(estadoM.resumen.costoTotal)}</b> · Normal <b class="num text-tinta">{formatearPantalla(estadoM.resumen.normalTotal)}</b></span> · {/if}
+        {#if rebajadoCruzada !== null && rebajadoCruzada > 0 && complemento !== undefined && estadoM.ok}{info[complemento.productoId]?.nombre ?? 'El complemento'} a <b class="num text-tinta">{formatearPantalla(rebajadoCruzada)}</b> (antes {formatearPantalla(estadoM.resumen.normalComplemento)}) · {/if}Ganás <b class="num text-tinta">{formatearPantalla(gananciaForm)}</b> {porVenta}{#if ultimoTocado === 'margen'} · El precio calculado se redondea hacia arriba.{/if}
+      </p>
+    {/if}
+  {/if}
 {/snippet}
 
-{#snippet buscadorEnLinea()}
-  <BuscarProductoOferta bind:this={buscar} {productosApi} onElegir={elegirProducto} onCerrar={() => (buscandoRol = null)} />
+{#snippet tipoYProductos()}
+  <div class="flex shrink-0 flex-col gap-0.75">
+    <span class="text-minimo font-semibold text-tinta-suave">Tipo de oferta</span>
+    <FilaBotones opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" estirar deshabilitado={congelado} />
+  </div>
+  <h3 class={SECCION}>Productos</h3>
+  <ProductosOferta bind:this={productos} bind:form tipo={form.tipo} {info} deshabilitado={congelado} {productosApi} onElegir={elegirProducto} onQuitar={quitarProducto} verCostos={esDueno} />
+  {@render precios()}
+{/snippet}
+
+{#snippet cartelYWhatsApp()}
+  <Boton icono="impresora" data-testid="oferta-publicar-ficha" onclick={() => oferta !== null && pedirCartelesDeOfertas([oferta.id])}>Hacer el cartel</Boton>
+  <Boton data-testid="oferta-whatsapp" onclick={() => oferta !== null && alWhatsApp?.(oferta.id)}>Publicar en WhatsApp</Boton>
 {/snippet}
 
 {#if errorCarga !== null}
-  <AvisoGestion tono="error" texto={errorCarga} testidTexto="oferta-error">
-    {#snippet accion()}
-      <a class="boton-fila border-current bg-superficie font-bold text-current" href={hrefGestion('ofertas')}>Volver a la lista</a>
-    {/snippet}
-  </AvisoGestion>
+  <Aviso tipo="error" titulo={errorCarga} rol="alert" testid="oferta-error" accion={{ texto: 'Volver a la lista', href: hrefGestion('ofertas') }} />
 {:else if !cargando}
-  <div class="@container h-full min-h-0">
-  <PanelFicha etiqueta="Ficha de la oferta" titulo={form.titulo.trim() === '' ? (modo === 'nueva' ? 'Oferta nueva' : 'Oferta') : form.titulo} idTitulo="titulo-oferta" testid="ficha-oferta">
-    {#snippet tituloExtra()}
-      {#if oferta !== null}
-        <span class="h-[1.5em] flex-none rounded-full px-[0.625em] text-[0.75em] leading-[1.8333] font-bold {modo === 'terminada' || oferta.estado === 'BORRADOR' ? 'bg-superficie-2 text-tinta-2' : 'bg-exito-fondo text-exito-texto'}" data-testid="oferta-estado-ficha">{modo === 'terminada' ? 'Terminada' : estadoVisible(oferta, ahora)}</span>
-        {#if oferta.origen === 'ASISTENTE'}<span class="h-[1.5em] flex-none rounded-full bg-superficie-2 px-[0.625em] text-[0.75em] leading-[1.8333] font-bold text-tinta-2" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
+  <div class="grid shrink-0 grid-cols-1 gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:flex-1 min-[68.75rem]:shrink min-[68.75rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" data-testid="ficha-oferta">
+    <Panel etiqueta="Ficha de la oferta" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3" class="min-h-0">
+      <div class="-mx-3 -mt-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3 py-1.5">
+        <h2 class="m-0 min-w-0 flex-1 truncate text-panel font-extrabold" id="titulo-oferta">{titulo}</h2>
+        {#if estadoCabecera}<Estado tono={estadoCabecera.tono} texto={estadoCabecera.texto} testid="oferta-estado-ficha" />{/if}
+        {#if oferta?.origen === 'ASISTENTE'}<span class="text-detalle text-tinta-suave" data-testid="oferta-armada-asistente">La armó el asistente</span>{/if}
+        {#if oferta === null}
+          <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● Sin guardar</span>
+        {:else if sucio && modo !== 'terminada'}
+          <span class="text-detalle font-semibold text-atencion" data-testid="oferta-sin-guardar">● Cambios sin guardar</span>
+        {/if}
+        {#if modo === 'nueva' || modo === 'borrador'}
+          <Boton tamano="encabezado" disabled={enVuelo} data-testid="oferta-guardar-borrador" onclick={() => void guardar('borrador')}>Guardar borrador</Boton>
+          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo} data-testid="oferta-guardar-activar" onclick={() => void guardar('activar')}>Guardar y activar</Boton>
+        {:else if activa}
+          <Boton variante="principal" tamano="encabezado" icono="listo" disabled={enVuelo || sinVerificar || (modo === 'con-ventas' && !sucio)} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</Boton>
+        {/if}
+      </div>
+
+      {#if errorGuardar !== null}
+        <Aviso tipo={codigoError === 'oferta_solapada' ? 'atencion' : 'error'} titulo={errorGuardar} rol="alert" testid="oferta-error" onCerrar={() => (errorGuardar = null)} />
+      {/if}
+      {#if ok}
+        <Aviso
+          tipo="listo"
+          titulo="Oferta guardada."
+          testid="oferta-ok"
+          onCerrar={() => (ok = false)}
+          accion={esDueno && oferta?.estado === 'ACTIVA' ? { texto: 'Imprimir cartel', onclick: () => oferta !== null && pedirCartelesDeOfertas([oferta.id]), testid: 'oferta-imprimir-cartel' } : undefined}
+        />
+      {/if}
+      {#if nota !== null}<Aviso tipo="info" texto={nota} testid="oferta-nota" />{/if}
+
+      <CampoOferta rotulo="Título" inputmode="text" testid="oferta-titulo" bind:valor={form.titulo} disabled={soloLectura || sinVerificar} />
+
+      {#if modo === 'con-ventas'}
+        <div class="flex shrink-0 flex-col gap-2.5 rounded-bloque border border-linea bg-fondo p-2.5">
+          <span class="flex items-center gap-1.5 text-detalle font-bold text-tinta-suave"><Icono nombre="candado" tamano={14} />Solo lectura: ya tuvo ventas</span>
+          {@render tipoYProductos()}
+        </div>
       {:else}
-        <span class="h-[1.5em] flex-none rounded-full bg-aviso-fondo px-[0.625em] text-[0.75em] leading-[1.8333] font-bold text-aviso-texto" data-testid="oferta-sin-guardar">Sin guardar</span>
-      {/if}
-    {/snippet}
-    {#snippet acciones()}
-      {#if modo === 'nueva' || modo === 'borrador'}
-        <button type="button" class="boton-gestion !h-[2.75em]" disabled={enVuelo} data-testid="oferta-guardar-borrador" onclick={() => void guardar('borrador')}>Guardar borrador</button>
-        <button type="button" class="boton-gestion-primario !h-[2.75em]" disabled={enVuelo} data-testid="oferta-guardar-activar" onclick={() => void guardar('activar')}>Guardar y activar</button>
-      {:else if modo === 'activa' || modo === 'con-ventas'}
-        {#if oferta !== null && esDueno}
-          <button type="button" class="boton-gestion !h-[2.75em]" aria-label="Imprimir cartel" title="Imprimir cartel" data-testid="oferta-publicar-ficha" onclick={() => pedirCartelesDeOfertas([oferta?.id ?? 0])}>
-            <svg class="size-[1.25em] flex-none" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z" /></svg>
-            <span class="hidden @[46em]:inline">Imprimir cartel</span>
-          </button>
-          <button type="button" class="boton-gestion !h-[2.75em]" aria-label="WhatsApp" title="WhatsApp" data-testid="oferta-whatsapp" onclick={() => alWhatsApp?.(oferta?.id ?? 0)}>
-            <svg class="size-[1.25em] flex-none" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.9 7L3 21l2-5.9A8 8 0 1 1 21 12z" /></svg>
-            <span class="hidden @[46em]:inline">WhatsApp</span>
-          </button>
-        {/if}
-        <button type="button" class="boton-gestion !h-[2.75em] !border-error !text-error" disabled={enVuelo} data-testid="oferta-terminar" onclick={() => (terminarAbierto = true)}>Terminar</button>
-        <button type="button" class="boton-gestion-primario !h-[2.75em]" disabled={enVuelo || sinVerificar} data-testid="oferta-guardar" onclick={() => void guardar('guardar')}>Guardar</button>
-      {/if}
-      <a class="boton-gestion order-last flex !h-[2.75em] !w-[2.75em] items-center justify-center !px-0" href={hrefGestion('ofertas')} aria-label="Cerrar la oferta y volver al resumen" title="Volver al resumen" data-testid="oferta-cerrar">
-        <svg aria-hidden="true" class="size-[1.125em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
-      </a>
-    {/snippet}
-    <div class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-y-auto p-[1em]">
-
-  {#if errorGuardar !== null}
-    <AvisoGestion tono="error" texto={errorGuardar} testid="oferta-error-caja" testidTexto="oferta-error" onCerrar={() => (errorGuardar = null)} />
-  {/if}
-  {#if ok}
-    <AvisoGestion tono="exito" texto="✓ Oferta guardada." testidTexto="oferta-ok" onCerrar={() => (ok = false)}>
-      {#snippet accion()}
-        {#if esDueno && oferta !== null && modo !== 'terminada' && oferta.estado === 'ACTIVA'}
-          <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" data-testid="oferta-imprimir-cartel" onclick={() => oferta !== null && pedirCartelesDeOfertas([oferta.id])}>Imprimir cartel</button>
-        {/if}
-      {/snippet}
-    </AvisoGestion>
-  {/if}
-
-  <div class="flex flex-none flex-wrap items-start gap-[1em] [&>aside]:w-[16.875em] [&>aside]:flex-none [&>section]:min-w-[22em] [&>section]:flex-1">
-    <section class="flex flex-col gap-[0.875em] leading-[normal]" aria-label="Datos de la oferta">
-      {#if nota !== null}
-        <div class="shrink-0 rounded-[0.75em] bg-suave px-[1em] py-[0.8em]" data-testid="oferta-nota">{nota}</div>
+        {@render tipoYProductos()}
       {/if}
 
-      <CampoOferta id="oferta-titulo" etiqueta="Título" bind:valor={form.titulo} testid="oferta-titulo" inputmode="text" disabled={soloLectura || sinVerificar} />
-
-      <Segmentado opciones={TIPOS} elegido={form.tipo} onElegir={cambiarTipo} etiqueta="Tipo de oferta" testid="oferta-tipo" deshabilitado={congelado} />
-
-      <ProductosOferta bind:form tipo={form.tipo} {info} deshabilitado={congelado} {buscandoRol} buscador={buscadorEnLinea} onAgregar={abrirBuscador} onQuitar={quitarProducto} verCostos={esDueno} />
-      {#if esDueno && estadoM.ok}
-        <p class="m-0 text-right text-[0.875em] text-tinta-2" data-testid="oferta-costo-total">Costo total <b class="text-tinta tabular-nums">{formatearPantalla(estadoM.resumen.costoTotal)}</b> · Normal <b class="text-tinta tabular-nums">{formatearPantalla(estadoM.resumen.normalTotal)}</b></p>
-      {/if}
-
-      <!-- Tres bloques siempre en el mismo orden: productos → cuánto → cuándo. -->
-      <div class="grid grid-cols-1 items-start gap-[0.875em]">
-        <div class="min-w-0" data-testid={esDueno ? 'oferta-margen-bloque' : undefined}>
-          <div class="flex flex-wrap items-start gap-x-[0.5em] gap-y-[0.5em]">
-            {#if form.tipo === 'CANTIDAD'}
-              <div class="w-[6.5em] flex-none">
-                <CampoOferta id="oferta-cantidad-minima" etiqueta="Llevando" bind:valor={form.cantidadMinima} testid="oferta-cantidad-minima" error={errorDe('cantidadMinima')} sufijo={unidadCantidad} inputmode="numeric" disabled={congelado} />
-              </div>
-            {/if}
-            {#if esDueno}
-              <div class="w-[7em] flex-none">
-                <CampoOferta id="oferta-margen" etiqueta="Margen" bind:valor={margenTexto} testid="oferta-margen" sufijo="%" disabled={!margenActivo} tenue alEscribir={() => (ultimoTocado = 'margen')} />
-              </div>
-              <div class="flex flex-none flex-col" aria-hidden="true">
-                <span class="etiqueta-campo invisible">=</span>
-                <span class="campo-gestion flex items-center !border-0 !bg-transparent !px-0 !shadow-none text-tinta-2">=</span>
-              </div>
-            {/if}
-            <div class="w-[12em] flex-none [&_label]:whitespace-nowrap">
-              {#if form.tipo === 'CRUZADA'}
-                {#if modoDescuento === 'pesos'}
-                  <CampoOferta id="oferta-descuento" etiqueta={rotuloImporte} bind:valor={form.descuentoPesos} testid="oferta-descuento-pesos" error={errorDe('descuentoPesos')} prefijo="$" importe disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
-                {:else}
-                  <CampoOferta id="oferta-descuento" etiqueta={rotuloImporte} bind:valor={form.descuentoPct} testid="oferta-descuento-pct" error={errorDe('descuentoPct')} sufijo="%" disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
-                {/if}
-              {:else}
-                <CampoOferta id="oferta-precio" etiqueta={rotuloImporte} bind:valor={form.precio} testid="oferta-precio" error={errorDe('precio')} prefijo="$" importe disabled={congelado} alEscribir={() => (ultimoTocado = 'precio')} />
-              {/if}
-            </div>
-            {#if form.tipo === 'CRUZADA'}
-              <div class="flex flex-none flex-col">
-              <span class="etiqueta-campo invisible" aria-hidden="true">$</span>
-              <div class="campo-gestion flex flex-none !rounded-[0.625em] !border-0 !bg-superficie-2 !p-[0.1875em] !shadow-none" role="group" aria-label="Descuento en pesos o en porcentaje">
-                {#each [{ id: 'pesos' as const, t: '$' }, { id: 'pct' as const, t: '%' }] as m (m.id)}
-                  <button
-                    type="button"
-                    aria-pressed={modoDescuento === m.id}
-                    disabled={congelado}
-                    data-testid="oferta-descuento-modo-{m.id}"
-                    class="h-full min-w-[2.5em] rounded-[0.5em] border-0 px-[0.5em] text-[0.9375em] disabled:opacity-60 {modoDescuento === m.id ? 'bg-white font-bold shadow-[0_1px_2px_rgb(27_29_31/0.15)]' : 'bg-transparent font-semibold text-tinta-suave'}"
-                    onclick={() => {
-                      if (modoDescuento === m.id) return
-                      modoDescuentoElegido = m.id
-                      ultimoTocado = 'precio'
-                      if (m.id === 'pesos') form.descuentoPct = ''
-                      else form.descuentoPesos = ''
-                    }}>{m.t}</button
-                  >
-                {/each}
-              </div>
-              </div>
-            {/if}
-          </div>
-          {#if esDueno}{@render notasMargen()}{/if}
+      {#if bajoMargen}
+        <Aviso
+          tipo="error"
+          titulo={forzado.mensaje ?? `Queda por debajo de tu margen mínimo (${form.margenMinimo.trim() === '' ? 'el de la configuración' : `${form.margenMinimo.trim()} %`}).`}
+          texto="Se puede activar igual con el PIN del Dueño."
+          rol="alert"
+          testid="sim-bajo-piso"
+        />
+        <div class="flex shrink-0 flex-wrap items-center gap-2.5 rounded-control border border-linea bg-fondo px-2.5 py-2">
+          <Icono nombre="candado" class="text-tinta-suave" />
+          <span class="min-w-0 flex-1 text-detalle text-tinta-suave">Activar una oferta bajo el margen mínimo queda registrado.</span>
+          <CampoPin bind:elemento={campoPin} value={pin} data-testid="oferta-pin" oninput={(ev) => ((pin = pinDesdeTexto(ev.currentTarget.value)), (ev.currentTarget.value = pin), (errorPin = null))} onkeydown={alTeclearPin} />
+          {#if errorPin}<span class="w-full text-right text-minimo font-semibold text-error" role="alert" data-testid="oferta-pin-error">{errorPin}</span>{/if}
         </div>
-        <div class="min-w-0">
-          <span class="etiqueta-campo" id="oferta-cuando">Cuándo</span>
-          <div class="flex items-center gap-[0.5em] [&>*:not(span)]:min-w-0 [&>*:not(span)]:flex-1" role="group" aria-labelledby="oferta-cuando">
-            <CampoOferta id="oferta-desde" bind:valor={form.desde} testid="oferta-desde" tipo="fecha" disabled={congelado} etiquetaAria="Desde" />
-            <span aria-hidden="true" class="flex-none text-tinta-2">al</span>
-            <CampoOferta id="oferta-hasta" bind:valor={form.hasta} testid="oferta-hasta" tipo="fecha" disabled={soloLectura || sinVerificar} etiquetaAria="Hasta" />
-          </div>
-        </div>
+      {/if}
+
+      <h3 class={SECCION}>Cuándo</h3>
+      <div class="flex shrink-0 flex-wrap gap-2.5">
+        <CampoOferta class="min-w-36 flex-1" rotulo="Desde" type="date" testid="oferta-desde" bind:valor={form.desde} disabled={congelado} />
+        <CampoOferta class="min-w-36 flex-1" rotulo="Hasta" type="date" testid="oferta-hasta" bind:valor={form.hasta} disabled={soloLectura || sinVerificar} />
       </div>
       {#if !soloLectura && !sinVerificar}
-        <div class="flex flex-wrap gap-[0.5em]" role="group" aria-label="Hasta cuándo" data-testid="oferta-atajos">
+        <div class="flex shrink-0 flex-wrap gap-1.5" role="group" aria-label="Hasta cuándo" data-testid="oferta-atajos">
           {#each ATAJOS_CUANDO as a (a.id)}
             {@const hasta = hastaDeAtajo(a.id, hoyBA(ahora))}
-            {@const puesto = form.hasta === hasta}
             <button
               type="button"
-              aria-pressed={puesto}
+              aria-pressed={form.hasta === hasta}
               data-testid="oferta-atajo-{a.id}"
-              class="h-[2.75em] rounded-full px-[0.875em] text-[0.875em] font-semibold {puesto ? 'border-2 border-marca bg-marca-tinte text-marca' : 'border border-borde bg-white text-tinta'}"
+              class="h-6.5 cursor-pointer rounded-full border px-2.5 text-detalle font-semibold {form.hasta === hasta ? 'border-azul bg-azul text-white' : 'border-borde-control bg-superficie text-tinta'}"
               onclick={() => (form.hasta = hasta)}>{a.nombre}</button
             >
           {/each}
         </div>
       {/if}
-    </section>
 
-    <Simulador {evaluacion} tipo={form.tipo} mensajeBajoPiso={forzado.mensaje} puedeForzar={!soloLectura} ocupado={enVuelo} onGuardarIgual={pedirPin} bind:margenMinimo={form.margenMinimo} errorMargen={errorDe('margenMinimo')} margenCongelado={congelado} pie={oferta !== null && oferta.estado !== 'BORRADOR' ? pieResultado : undefined} />
-    {#snippet pieResultado()}
-      <PanelResultado estado={resultado} onReintentar={() => void cargarResultado()} />
-    {/snippet}
-  </div>
+      {#if activa}
+        <div class="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-linea pt-2.5">
+          <span class="text-detalle text-tinta-suave">Terminarla la saca de la caja hoy. No se borra.</span>
+          <Boton variante="peligro" disabled={enVuelo} data-testid="oferta-terminar" onclick={() => (terminarAbierto = true)}>Terminar la oferta</Boton>
+        </div>
+      {/if}
+    </Panel>
+
+    <div class="flex flex-col gap-3 min-[68.75rem]:min-h-0 min-[68.75rem]:overflow-y-auto">
+      <Simulador {evaluacion} tipo={form.tipo} />
+      {#if oferta !== null && oferta.estado !== 'BORRADOR'}
+        <PanelResultado estado={resultado} onReintentar={() => void cargarResultado()} acciones={activa && esDueno ? cartelYWhatsApp : undefined} />
+      {/if}
     </div>
-  </PanelFicha>
   </div>
 {/if}
 
 {#if terminarAbierto}
   <ConfirmarTerminar ocupado={enVuelo} onConfirmar={() => void terminar()} onCancelar={() => (terminarAbierto = false)} />
-{/if}
-
-{#if pinAbierto}
-  <ModalPIN motivo={{ para: '', que: 'Oferta bajo el margen mínimo' }} accion={accionForzada} alTerminar={finPin} />
 {/if}

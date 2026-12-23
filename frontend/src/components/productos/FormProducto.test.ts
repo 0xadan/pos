@@ -5,8 +5,7 @@
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import { CAMPOS_VACIOS } from '../../lib/formProducto'
-import CabeceraFichaProducto from './CabeceraFichaProducto.svelte'
-import CamposFichaProducto from './CamposFichaProducto.svelte'
+import CamposPanelProducto from './CamposPanelProducto.svelte'
 import FormProducto from './FormProducto.svelte'
 
 // `stores/ruta.svelte` lee `location` al importarse; en el entorno de Node no existe.
@@ -14,15 +13,22 @@ vi.hoisted(() => {
   Object.assign(globalThis, { location: { hash: '#/productos/1' } })
 })
 
+// El rol del operador se cambia por prueba (sin operador cargado, `null`, la ficha es de solo lectura).
+const sesion = vi.hoisted(() => ({ rol: null as 'DUENO' | 'CAJERO' | null }))
+vi.mock('../../stores/operador.svelte', () => ({
+  operador: {
+    get estado() {
+      return { usuarioId: 1, nombre: 'Prueba', rol: sesion.rol, duenoVerificado: sesion.rol === 'DUENO', carga: 'listo', bloqueoPinHasta: null, sinPermiso: false }
+    },
+    get duenoVerificado() {
+      return sesion.rol === 'DUENO'
+    },
+  },
+}))
+
 const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const productosApi = { precioSugerido: async () => ({ precioCentavos: 0, margenPb: 0, multiploCentavos: 0 }) } as never
 const gruposApi = {} as never
-const TIPOS = [
-  { id: 'NORMAL', nombre: 'Por unidad' },
-  { id: 'PESABLE', nombre: 'Pesable (kg)' },
-  { id: 'PRECIO_LIBRE', nombre: 'Precio libre' },
-] as const
-
 const coca = {
   id: 1,
   nombre: 'Coca-Cola 1,5 L Original',
@@ -32,7 +38,7 @@ const coca = {
   grupoPrecio: { id: 7, nombre: 'Coca-Cola 1,5 L', cantidadProductos: 3 },
 }
 
-// Props de CamposFichaProducto: alta (id null) o ficha de un producto agrupado.
+// Props de CamposPanelProducto: alta (id null) o ficha de un producto agrupado.
 function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectura: boolean; producto?: unknown; id?: number | null }) {
   return {
     campos: { ...CAMPOS_VACIOS, tipo: o.tipo, nombre: 'Coca-Cola 1,5 L Original', costo: '1800', precio: '2500', precioKg: '2500', categoriaId: 1 },
@@ -41,12 +47,11 @@ function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectu
     producto: (o.producto ?? null) as never,
     categorias: [],
     proveedores: [],
-    rubro: '',
     productosApi,
     gruposApi,
-    tipos: TIPOS,
     verCosto: !o.soloLectura,
     soloLectura: o.soloLectura,
+    esDueno: !o.soloLectura,
     guardando: false,
     errorContenido: null,
     hayEstadoEAN: false,
@@ -58,32 +63,47 @@ function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectu
     alErrorGrupo: () => {},
     hermanos: null,
     alGuardarNota: () => {},
-    alCambiarActivo: () => {},
     alBorrarErrorContenido: () => {},
+    vistaStock: { visible: false, casilla: false, ajustar: false, stock: null, porCategoria: false },
+    controla: false,
+    onControla: () => {},
+    onAjustar: () => {},
+    altaConStock: false,
+    stockInicial: '',
+    notaInicial: '',
+    stockMinimo: '',
+    imprimirEtiqueta: false,
+    notaPrecio: '',
+    foto: (() => {}) as never,
+    onBaja: () => {},
   }
 }
 
+const ficha = (o: Parameters<typeof camposProps>[0]) => render(CamposPanelProducto, { props: camposProps(o) }).body
+const entera = (productoId: number | null, variante: 'panel' | 'modal') =>
+  render(FormProducto, { props: { productoId, categorias: [], proveedores: [], productosApi, eanApi: {} as never, alAbrir: () => {}, alCerrar: () => {}, variante } }).body
+
 describe('FormProducto: fila de grupo de precio (RF-93)', () => {
-  it('alta de un producto por unidad: ofrece «Sumar a un grupo» (Dueño)', () => {
-    const t = texto(render(CamposFichaProducto, { props: camposProps({ tipo: 'NORMAL', soloLectura: false }) }).body)
-    expect(t).toContain('Grupo de precio')
-    expect(t).toMatch(/Sumar a un grupo/)
+  it('alta de un producto por unidad: ofrece buscar o crear el grupo (Dueño)', () => {
+    const h = ficha({ tipo: 'NORMAL', soloLectura: false })
+    expect(texto(h)).toContain('Grupo de precio')
+    expect(h).toContain('grupo-buscar')
   })
 
   it('pesable: sin fila de grupo', () => {
-    const t = texto(render(CamposFichaProducto, { props: camposProps({ tipo: 'PESABLE', soloLectura: false }) }).body)
-    expect(t).not.toContain('Grupo de precio')
-    expect(t).not.toContain('Sumar a un grupo')
+    const h = ficha({ tipo: 'PESABLE', soloLectura: false })
+    expect(texto(h)).not.toContain('Grupo de precio')
+    expect(h).not.toContain('grupo-buscar')
   })
 
   it('precio libre: sin fila de grupo', () => {
-    const t = texto(render(CamposFichaProducto, { props: camposProps({ tipo: 'PRECIO_LIBRE', soloLectura: false }) }).body)
-    expect(t).not.toContain('Grupo de precio')
-    expect(t).not.toContain('Sumar a un grupo')
+    const h = ficha({ tipo: 'PRECIO_LIBRE', soloLectura: false })
+    expect(texto(h)).not.toContain('Grupo de precio')
+    expect(h).not.toContain('grupo-buscar')
   })
 
   it('un agrupado de la ficha (Dueño) muestra el nombre del grupo y «Sacar del grupo»', () => {
-    const t = texto(render(CamposFichaProducto, { props: camposProps({ tipo: 'NORMAL', soloLectura: false, producto: coca, id: 1 }) }).body)
+    const t = texto(ficha({ tipo: 'NORMAL', soloLectura: false, producto: coca, id: 1 }))
     expect(t).toContain('Coca-Cola 1,5 L')
     expect(t).toContain('3 productos')
     expect(t).toContain('Sacar del grupo')
@@ -92,41 +112,37 @@ describe('FormProducto: fila de grupo de precio (RF-93)', () => {
 
 describe('FormProducto: Cajero, solo lectura (RN-21)', () => {
   it('RN-21: el Cajero ve el grupo (nombre y cantidad) sin botones ni costo', () => {
-    const h = render(CamposFichaProducto, { props: camposProps({ tipo: 'NORMAL', soloLectura: true, producto: { ...coca, costoCentavos: undefined }, id: 1 }) }).body
-    const t = texto(h)
+    const t = texto(ficha({ tipo: 'NORMAL', soloLectura: true, producto: { ...coca, costoCentavos: undefined }, id: 1 }))
     expect(t).toContain('Coca-Cola 1,5 L')
     expect(t).toContain('3 productos')
     expect(t).not.toContain('Sacar del grupo')
     expect(t).not.toContain('Ver grupo')
-    expect(t).not.toContain('Sumar a un grupo')
     expect(t).not.toContain('Costo')
   })
 
-  it('RN-21: la cabecera del Cajero no trae «Guardar»; la del Dueño sí', () => {
-    const base = { titulo: 'Coca-Cola 1,5 L Original', id: 1, producto: coca as never, guardando: false, textoVolver: 'Volver', alCerrar: () => {} }
-    expect(texto(render(CabeceraFichaProducto, { props: { ...base, soloLectura: true } }).body)).not.toContain('Guardar')
-    expect(texto(render(CabeceraFichaProducto, { props: { ...base, soloLectura: false } }).body)).toContain('Guardar')
+  it('RN-21: la cabecera del Cajero no trae «Guardar» de la ficha; la del Dueño sí', () => {
+    sesion.rol = 'CAJERO'
+    const cajero = entera(1, 'panel')
+    expect(cajero).not.toContain('type="submit"')
+    expect(texto(cajero)).toContain('Guardar la nota')
+    sesion.rol = 'DUENO'
+    const dueno = entera(1, 'panel')
+    expect(dueno).toContain('type="submit"')
+    expect(texto(dueno)).not.toContain('Guardar la nota')
+    sesion.rol = null
   })
 
-  it('RN-21: la ficha entera sin operador cargado (rol sin definir) es de solo lectura: sin Guardar, sin costo', () => {
-    const t = texto(
-      render(FormProducto, {
-        props: { productoId: 1, categorias: [], proveedores: [], productosApi, eanApi: {} as never, alAbrir: () => {}, alCerrar: () => {}, variante: 'pagina' as const },
-      }).body,
-    )
-    expect(t).not.toContain('Guardar')
-    expect(t).not.toContain('Sumar a un grupo')
-    expect(t).not.toContain('Costo')
+  it('RN-21: la ficha entera sin operador cargado (rol sin definir) es de solo lectura: sin guardar la ficha, sin costo', () => {
+    const h = entera(1, 'panel')
+    expect(h).not.toContain('type="submit"')
+    expect(h).not.toContain('grupo-buscar')
+    expect(texto(h)).not.toContain('Costo')
   })
 })
 
 describe('FormProducto: variante modal (alta desde Compras)', () => {
   it('RF-93: sin fila ni selector de grupo de precio, y con su «Guardar»', () => {
-    const t = texto(
-      render(FormProducto, {
-        props: { productoId: null, categorias: [], proveedores: [], productosApi, eanApi: {} as never, alAbrir: () => {}, alCerrar: () => {}, variante: 'modal' as const },
-      }).body,
-    )
+    const t = texto(entera(null, 'modal'))
     expect(t).not.toContain('Grupo de precio')
     expect(t).not.toContain('Sumar a un grupo')
     expect(t).toContain('Guardar')

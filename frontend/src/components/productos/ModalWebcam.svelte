@@ -4,8 +4,9 @@
   // «Reintentar» y «Subir foto». Al cerrar siempre se apaga la cámara. El <video> usa srcObject (CSP sin blob:).
   import { onDestroy, onMount } from 'svelte'
   import { abrirCamara, capturarJPEG, detener } from '../../lib/webcam'
-  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     onCapturar: (foto: Blob) => void
@@ -56,14 +57,6 @@
     }
   }
 
-  function alTeclear(ev: KeyboardEvent): void {
-    if (teclaUsada(ev) || ev.repeat) return
-    if (esTeclaVolver(ev)) {
-      usarTecla(ev)
-      onCerrar()
-    }
-  }
-
   onMount(() => void abrir())
   onDestroy(() => {
     destruido = true
@@ -71,34 +64,25 @@
   })
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal
-  titulo="Sacar con la webcam"
-  idTitulo="titulo-webcam"
-  {onCerrar}
-  ariaCerrar="Cerrar"
-  tamano="h-[41.25em] max-w-[47.5em]"
-  testid="modal-webcam"
-  claseCuerpo="flex flex-col px-[1.5em] py-[1.25em]"
->
+<Ventana titulo="Sacar con la cámara" {onCerrar} tamano="max-w-155" testid="modal-webcam">
   {#if estado === 'sin_camara'}
-    <div class="flex min-h-0 flex-1 flex-col items-center justify-center rounded-[0.875em] bg-fondo" data-testid="webcam-sin-camara">
-      <span aria-hidden="true" class="mb-[0.4em] flex size-[2.1333em] items-center justify-center rounded-full bg-aviso text-[1.875em] font-black text-white">!</span>
-      <p class="m-0 mb-[1.25em] text-[1.5em] font-bold">No se encontró la cámara</p>
-      <div class="flex gap-[0.75em]">
-        <button type="button" class="boton-fila !h-[3.2em] !rounded-[0.6667em] !px-[1.2em] !text-[0.9375em]" onclick={() => void abrir()}>Reintentar</button>
-        <button type="button" class="boton-fila !h-[3.2em] !rounded-[0.6667em] !px-[1.2em] !text-[0.9375em]" onclick={onSubirArchivo}>Subir foto</button>
+    <div class="flex h-75 flex-col items-center justify-center gap-2 rounded-control border border-dashed border-borde-control bg-fondo" data-testid="webcam-sin-camara">
+      <Icono nombre="atencion" tamano={30} class="text-atencion" />
+      <b class="text-panel">No se encontró la cámara</b>
+      <div class="flex gap-2">
+        <Boton onclick={() => void abrir()}>Reintentar</Boton>
+        <Boton onclick={onSubirArchivo}>Subir foto</Boton>
       </div>
     </div>
   {:else}
-    <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[0.875em] bg-marca" aria-busy={estado === 'abriendo'}>
+    <div class="flex h-75 items-center justify-center overflow-hidden rounded-control bg-azul-oscuro" aria-busy={estado === 'abriendo'}>
       {#if estado === 'lista'}
         <video bind:this={video} class="aspect-[4/3] h-full object-cover" autoplay muted playsinline aria-label="Vista de la cámara"></video>
       {/if}
     </div>
   {/if}
   {#snippet pie()}
-    <button type="button" class="boton-primario disabled:!bg-superficie-2 disabled:!text-tinta-3 disabled:!opacity-100" disabled={estado !== 'lista' || sacando} data-testid="webcam-sacar" onclick={() => void sacar()}>Sacar</button>
+    <Boton onclick={onCerrar}>Volver</Boton>
+    <Boton variante="principal" disabled={estado !== 'lista' || sacando} data-testid="webcam-sacar" onclick={() => void sacar()}>Sacar</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

@@ -1,7 +1,7 @@
-// T-PC5-11 tanda 2 y 3 (RF-87, HU-01 @PC-5, CP-64, CP-65): Productos › Más › Sinónimos de búsqueda, los resultados
+// T-PC5-11 tanda 2 y 3 (RF-87, HU-01 @PC-5, CP-64, CP-65): Productos › pestaña «Sinónimos», los resultados
 // de `M` en la caja (orden, tipeo, sentido inverso, categoría) y las dos opciones nuevas de Configuración › Caja y teclas.
 // Testids de `Sinonimos.svelte`: sinonimo-<término>, sinonimo-alternar-<término>, sinonimo-estado-<término>,
-// sinonimo-tipo-PALABRA|CATEGORIA, sinonimo-termino, sinonimo-equivalente, sinonimo-categoria, sinonimo-ambos,
+// sinonimo-tipo (desplegable PALABRA|CATEGORIA), sinonimo-termino, sinonimo-equivalente, sinonimo-categoria, sinonimo-ambos,
 // sinonimo-agregar, sinonimo-error (data-campo). Backend real con adaptadores falsos; nombres únicos por corrida.
 import { expect, test, type Page } from '@playwright/test'
 import { guardarFlagsMedios } from './ayudas-medios'
@@ -42,10 +42,9 @@ async function crearProducto(page: Page, nombre: string, categoriaNombre: string
 async function irASinonimos(page: Page): Promise<void> {
   await page.goto('/#/productos')
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
-  await page.getByRole('button', { name: 'Más' }).click()
-  await page.getByRole('menu', { name: 'Más' }).getByRole('menuitem', { name: 'Sinónimos de búsqueda' }).click()
+  await page.getByTestId('pestana-sinonimos').click()
   await expect(page).toHaveURL(/#\/productos\/sinonimos$/)
-  await expect(page.getByRole('heading', { name: 'Sinónimos de búsqueda', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Sinónimos de búsqueda/, level: 2 })).toBeVisible()
 }
 
 async function agregarPalabra(page: Page, termino: string, equivalente: string, ambos = true): Promise<void> {
@@ -89,8 +88,8 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const fila = page.getByTestId(`sinonimo-${CLORO}`)
     await expect(fila).toBeVisible()
     await expect(fila).toContainText(LAVANDINA)
-    await expect(fila.getByText('↔')).toBeAttached()
-    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Activo')
+    await expect(fila).toContainText('En los dos sentidos')
+    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Prendido')
 
     await cajaLista(page)
     // Orden: la coincidencia exacta del nombre (cloro) va antes que la que llega por sinónimo.
@@ -98,7 +97,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     expect(directo.length).toBeGreaterThanOrEqual(2)
     expect(directo[0]).toContain(`Cloro gel ${CLORO}`)
     expect(directo.some((t) => t.includes(`Lavandina ${LAVANDINA}`))).toBe(true)
-    // Sentido inverso (↔): buscar «lavandina» también trae el «cloro».
+    // Sentido inverso (en los dos sentidos): buscar «lavandina» también trae el «cloro».
     const inverso = await buscar(page, LAVANDINA)
     expect(inverso[0]).toContain(`Lavandina ${LAVANDINA}`)
     expect(inverso.some((t) => t.includes(`Cloro gel ${CLORO}`))).toBe(true)
@@ -106,7 +105,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     // Desactivar: ya no llega por sinónimo.
     await irASinonimos(page)
     await page.getByTestId(`sinonimo-alternar-${CLORO}`).click({ force: true })
-    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Inactivo')
+    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Apagado')
     await expect(fila).toHaveAttribute('data-activo', 'false')
     await cajaLista(page)
     const sin = await buscar(page, LAVANDINA)
@@ -118,7 +117,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await expect(page.getByTestId('sinonimo-error')).toHaveText('✕ Ese sinónimo ya está cargado.')
     await expect(page.getByTestId(`sinonimo-${CLORO}`)).toHaveCount(1)
     await page.getByTestId(`sinonimo-alternar-${CLORO}`).click({ force: true })
-    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Activo')
+    await expect(page.getByTestId(`sinonimo-estado-${CLORO}`)).toContainText('Prendido')
     await cajaLista(page)
     const otra = await buscar(page, LAVANDINA)
     expect(otra.some((t) => t.includes(`Cloro gel ${CLORO}`))).toBe(true)
@@ -174,29 +173,27 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     const bajaId = ((await nuevaCat.json()) as { id: number }).id
 
     await irASinonimos(page)
-    await page.getByTestId('sinonimo-tipo-CATEGORIA').click()
+    await page.getByTestId('sinonimo-tipo').selectOption('CATEGORIA')
     await page.getByTestId('sinonimo-termino').fill(FIAMBRE)
     await page.getByTestId('sinonimo-categoria').selectOption({ label: 'Fiambrería' })
     await expect(page.getByTestId('sinonimo-ambos')).toHaveCount(0)
     await page.getByTestId('sinonimo-agregar').click()
     const fila = page.getByTestId(`sinonimo-${FIAMBRE}`)
     await expect(fila).toBeVisible()
-    await expect(fila).toContainText('Fiambrería')
-    await expect(fila).toContainText('Categoría')
-    await expect(fila.getByText('→')).toBeAttached()
-    await expect(fila.getByText('↔')).toHaveCount(0)
+    await expect(fila).toContainText('categoría Fiambrería')
+    await expect(fila).toContainText('Solo en este sentido')
 
     // Categoría en la caja: «fiambre…» trae los productos de Fiambrería.
     await cajaLista(page)
     const porCat = await buscar(page, FIAMBRE)
     expect(porCat.some((t) => t.includes(`Salame ${FIAMBRE}`))).toBe(true)
 
-    // Un sentido (→): «birra» llega a «cerveza», pero no al revés (se prueba en backend; acá solo el símbolo).
+    // Un solo sentido: «birra» llega a «cerveza», pero no al revés (se prueba en backend; acá solo el texto).
     await irASinonimos(page)
     await agregarPalabra(page, BIRRA, CERVEZA, false)
-    await expect(page.getByTestId(`sinonimo-${BIRRA}`).getByText('→')).toBeAttached()
+    await expect(page.getByTestId(`sinonimo-${BIRRA}`)).toContainText('Solo en este sentido')
 
-    // Dos palabras: error local, campo «Equivale a»; el texto es el mismo que devuelve el backend.
+    // Dos palabras: error local, campo «Palabra o categoría»; el texto es el mismo que devuelve el backend.
     await page.getByTestId('sinonimo-termino').fill(SIN_CAT)
     await page.getByTestId('sinonimo-equivalente').fill('dos palabras')
     await page.getByTestId('sinonimo-agregar').click()
@@ -215,7 +212,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await expect(err).toHaveText('✕ Ese sinónimo ya está cargado.')
 
     // Categoría dada de baja después de armar el desplegable (409 padre_inactivo).
-    await page.getByTestId('sinonimo-tipo-CATEGORIA').click()
+    await page.getByTestId('sinonimo-tipo').selectOption('CATEGORIA')
     await page.getByTestId('sinonimo-termino').fill(SIN_CAT)
     await page.getByTestId('sinonimo-categoria').selectOption({ label: `Baja ${SUF}` })
     const baja = await page.request.post(`/api/categorias/${bajaId}/baja`, con({}))

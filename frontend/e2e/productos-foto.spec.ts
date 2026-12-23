@@ -31,8 +31,6 @@ async function entrar(page: Page, antes?: () => Promise<void>): Promise<void> {
   await abrirEmparejada(page)
   await antes?.()
   await page.goto(`/#/productos/${productoId}`)
-  // Lienzo 00f4: la foto vive en una ventana que abre la miniatura de la cabecera del panel.
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByRole('heading', { name: NOMBRE })).toBeVisible()
 }
@@ -80,7 +78,7 @@ test('productos-foto: sin foto, subir un PNG por archivo', async ({ page }) => {
   await expect.poll(() => miniatura(page).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(640)
   await expect(page.getByTestId('foto-vacia')).toHaveCount(0)
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveText('Quitar fondo')
-  await expect(page.getByTestId('foto-quitar')).toHaveText('Quitar foto')
+  await expect(page.getByTestId('foto-quitar')).toHaveText('Quitar la foto')
   // T-DIS-23: el aviso ya no es un texto fijo; es la ayuda (title) del botón «Quitar fondo».
   await expect(page.getByTestId('foto-quitar-fondo')).toHaveAttribute('title', 'Quitar fondo manda la foto a Google.')
   for (const t of ['foto-subir', 'foto-webcam', 'foto-quitar-fondo', 'foto-quitar']) await expect(tarjeta.getByTestId(t)).toBeEnabled()
@@ -220,7 +218,6 @@ test('productos-foto: 503, 429 y 403 simulados', async ({ page }) => {
 
   await page.reload()
 
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-quitar-fondo')).toBeEnabled()
   await expect(page.getByTestId('foto-tope')).toHaveCount(0)
   await page.route('**/api/productos/*/foto/quitar-fondo', (r) =>
@@ -243,7 +240,6 @@ test('productos-foto: el Cajero sube la foto y no ve «Quitar fondo»', async ({
   expect(o.status(), await o.text()).toBe(200)
   await page.goto(`/#/productos/${productoId}`)
   await page.reload()
-  await page.getByTestId('foto-abrir').click()
   await expect(page.getByTestId('foto-producto')).toBeVisible()
   await expect(page.getByTestId('foto-vacia')).toBeVisible()
   await expect(page.getByTestId('historial-precio')).toHaveCount(0)

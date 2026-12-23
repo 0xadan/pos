@@ -1,78 +1,116 @@
 <script lang="ts">
-  // Ficha de un grupo de precio en el panel de la derecha de Productos (lienzo 00f4, ProdGrupoPanel; RF-93, ADR 0081): arriba el
-  // precio y el nombre del grupo, el cálculo y «Productos del grupo» (todo en una columna, sin plegables). Antes (bocetos 11 y 12): a la izquierda el nombre y el precio (con el cálculo
-  // costo → impuestos → otros → margen siempre a la vista, sin plegables) y el aviso de que cambiarlos cambia todos los
-  // productos; a la derecha «Productos del grupo» con «Sacar» en cada uno y «+ Sumar producto». Grupo vacío (12) y grupo
-  // nuevo: el precio y el costo se completan solos con los del primer producto que se suma. Cambiar el precio o el costo
-  // pide confirmar (ModalConfirmarGrupo, CP-77); sumar un producto con otro precio avisa (ModalPrecioDistinto, CP-79).
-  import { crearVigia } from '../../lib/vigiaCambios'
-  import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
-  import { onDestroy, onMount } from 'svelte'
+  // Ficha de un grupo de precio (P-Grupos; RF-93, ADR 0081): nombre, precio, costo e impuestos, el cálculo, el aviso de
+  // costo nuevo y «Productos del grupo» con «Sacar» y el buscador (acepta el lector). Cambiar precio o costo pide
+  // confirmar (CP-77); sumar un producto con otro precio avisa (CP-79). Borrar solo si no tiene productos. El precio y el
+  // costo los guarda el backend; lo que se ve antes es una vista previa.
+  import { onDestroy, onMount, untrack } from 'svelte'
+  import { crearClienteCostoImpuestos } from '../../lib/costoImpuestos'
   import { centavosAEntrada, formatearPantalla } from '../../lib/dinero'
-  import { PENDIENTE } from '../../lib/pendientesProductos'
-  import { crearClienteGestionPaneles, type CostoNuevoGrupo } from '../../lib/gestionPanelesApi'
-  import { CAMPOS_VACIOS, centavosDeCampo, type CamposProducto } from '../../lib/formProducto'
-  import { textoCantidad } from '../../lib/grupoPrecio'
-  import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type GrupoConProductos } from '../../lib/gruposPrecioApi'
+  import { centavosDeCampo } from '../../lib/formProducto'
+  import { esConfirmarGrupo, esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type CostoNuevoGrupo, type GrupoConProductos } from '../../lib/gruposPrecioApi'
+  import { pbDeElegidos, rotuloImpuesto } from '../../lib/impuestosCompra'
+  import { gananciaCentavos, margenImplicitoPb } from '../../lib/precioProducto'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
   import { formatearStockUnidades } from '../../lib/stock'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import MenuMas from '../gestion/MenuMas.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
   import { hrefGestion } from '../../lib/gestion'
   import { pedirEtiquetasDeProductos } from '../../stores/eleccionEtiquetas.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import { teclaModal } from '../configuracion/foco'
-  import BloquePrecioProducto from './BloquePrecioProducto.svelte'
-  import IconoAviso from './IconoAviso.svelte'
-  import IconoGrupo from './IconoGrupo.svelte'
+  import { impuestosCompra } from '../../stores/impuestosCompra.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Buscador from '../base/Buscador.svelte'
+  import Campo from '../base/Campo.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Ventana from '../base/Ventana.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
   import ModalPrecioDistinto from './ModalPrecioDistinto.svelte'
 
   interface Props {
-    /** null = grupo nuevo, todavía sin guardar (#/productos/grupos/nuevo). */
-    grupoId: number | null
+    grupoId: number
     gruposApi: ClienteGruposPrecio
     productosApi: ClienteProductos
     alVolver: () => void
-    /** Tras crear el grupo: abre su ficha. */
-    alCrear: (id: number) => void
     /** Algo cambió (guardar, sumar, sacar): la lista de la izquierda se vuelve a leer. */
     alGuardado?: () => void
-    /** Se llegó acá recién creado el grupo: se ve «Grupo creado.» (la ficha se arma de nuevo al cambiar la ruta). */
+    /** Se llegó acá recién creado el grupo: se ve «Grupo creado.». */
     recienCreado?: boolean
   }
-  let { grupoId, gruposApi, productosApi, alVolver, alCrear, alGuardado, recienCreado = false }: Props = $props()
+  let { grupoId, gruposApi, productosApi, alVolver, alGuardado, recienCreado = false }: Props = $props()
+
+  const costoApi = crearClienteCostoImpuestos(api)
+  void impuestosCompra.cargar()
 
   let grupo = $state<GrupoConProductos | null>(null)
   let nombre = $state('')
-  let campos = $state<CamposProducto>({ ...CAMPOS_VACIOS })
-  /** Sube con cada carga: el bloque de precio se arma de nuevo con lo que dice el servidor. */
-  let version = $state(0)
-  let bloque = $state<ReturnType<typeof BloquePrecioProducto>>()
-  let cargado = $state(false)
+  let precio = $state('')
+  let costo = $state('')
+  /** Impuesto que falta sumarle al costo escrito; 0 = ya está incluido. */
+  let impuestoId = $state(0)
+  let costoFinalApi = $state<number | null>(null)
   let error = $state<string | null>(null)
-  /** No se pudo leer el grupo (no existe o no hay red): se ve el error con «Volver a la lista» y sin Guardar. */
   let errorCarga = $state<string | null>(null)
   // svelte-ignore state_referenced_locally
   let ok = $state<string | null>(recienCreado ? 'Grupo creado.' : null)
-  const vigia = crearVigia()
   let trabajando = $state(false)
-  /** Buscador de «Productos del grupo» (lienzo 00f4): escribe o escanea y ofrece «+ Sumar» en cada producto que aparece. */
   let buscar = $state('')
   let resultados = $state<Producto[]>([])
   let buscando = $state(false)
   let campoBuscar = $state<HTMLInputElement>()
   let pedidoBusqueda = 0
+  let pedidoCosto = 0
   let esperaBusqueda: ReturnType<typeof setTimeout> | undefined
   let errorSumar = $state<string | null>(null)
-  /** «Parecidos» del grupo vacío: productos sueltos con un nombre que empieza como el del grupo. */
+  /** «Parecidos» del grupo vacío: productos sueltos cuyo nombre empieza como el del grupo. */
   let parecidos = $state<Producto[]>([])
+  /** Producto elegido con otro precio o costo que el grupo (CP-79). */
+  let distinto = $state<Producto | null>(null)
+  /** Cambio de precio o costo esperando la confirmación (CP-77). */
+  let pendiente = $state<{ precio: number | null; costo: number | null } | null>(null)
+  let borrando = $state(false)
+  let costoNuevo = $state<CostoNuevoGrupo | null>(null)
 
-  /** RN-15: el buscador de la ficha tiene campo de código; una lectura del lector lo llena y busca. Devuelve si la tomó. */
+  const cantidad = $derived(grupo?.cantidadProductos ?? 0)
+  const vacio = $derived(cantidad === 0)
+  const productos = $derived(grupo?.productos ?? [])
+  const importeEntrada = (c: number | null): string => (c === null ? '' : centavosAEntrada(c))
+  const sucio = $derived(
+    grupo !== null &&
+      (nombre.trim() !== grupo.nombre ||
+        (!vacio && (precio !== importeEntrada(grupo.precioVentaCentavos) || costo !== importeEntrada(grupo.costoCentavos) || impuestoId !== 0))),
+  )
+  const opcionesImpuesto = $derived([{ id: 0, nombre: 'Ya incluidos' }, ...impuestosCompra.lista.map((i) => ({ id: i.id, nombre: `+ ${rotuloImpuesto(i)}` }))])
+  const costoFinal = $derived(impuestoId === 0 ? centavosDeCampo(costo) : costoFinalApi)
+  const precioCentavos = $derived(centavosDeCampo(precio))
+  const ganancia = $derived(gananciaCentavos(costoFinal, precioCentavos))
+  const margenPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
+  const textoMargen = $derived(margenPb === null ? '' : ` (${String(Math.round(margenPb / 10) / 10).replace('.', ',')} %)`)
+
+  async function costoConImpuestos(): Promise<number | null> {
+    const neto = centavosDeCampo(costo)
+    if (impuestoId === 0 || neto === null) return neto
+    const { ivaPb, otrosPb } = pbDeElegidos(impuestosCompra.lista, [impuestoId])
+    const r = await costoApi.calcular([{ netoCentavos: neto, ivaPb, otrosImpuestosPb: otrosPb }])
+    return r[0].finalCentavos
+  }
+
+  // Vista previa del costo final cuando faltan impuestos.
+  $effect(() => {
+    void [costo, impuestoId]
+    if (impuestoId === 0) return
+    const mio = ++pedidoCosto
+    untrack(() => {
+      costoFinalApi = null
+      void costoConImpuestos().then(
+        (c) => mio === pedidoCosto && (costoFinalApi = c),
+        (e) => mio === pedidoCosto && (error = mensajeGrupo(e)),
+      )
+    })
+  })
+
+  /** RN-15: la lectura del lector llena el buscador de la ficha. */
   export function recibirLectura(c: string): boolean {
-    if (grupoId === null || trabajando) return false
+    if (trabajando) return false
     buscar = c
     clearTimeout(esperaBusqueda)
     void buscarProductos()
@@ -102,7 +140,8 @@
     }
   }
 
-  function alEscribirBuscar(): void {
+  function alEscribirBuscar(v: string): void {
+    buscar = v
     clearTimeout(esperaBusqueda)
     esperaBusqueda = setTimeout(() => void buscarProductos(), 250)
   }
@@ -120,52 +159,39 @@
     }
   }
 
-  /** Producto elegido con otro precio o costo que el grupo, esperando el «Sumar al grupo» (CP-79). */
-  let distinto = $state<Producto | null>(null)
-  /** Cambio de precio o costo esperando el «Cambiar los N precios» (CP-77). */
-  let pendiente = $state<{ precio: number | null; costo: number | null } | null>(null)
-  let borrando = $state(false)
-  let dialogoBorrar = $state<HTMLDivElement>()
-
-  const nuevo = $derived(grupoId === null)
-  const cantidad = $derived(grupo?.cantidadProductos ?? 0)
-  const vacio = $derived(cantidad === 0)
-  const productos = $derived(grupo?.productos ?? [])
-
-  /** Arma los campos del bloque de precio con lo que dice el servidor (el costo del grupo es el final). */
+  /** Pone en los campos lo que dice el servidor (el costo del grupo es el final). */
   function cargarCampos(g: GrupoConProductos, conNombre = true): void {
     if (conNombre) nombre = g.nombre
-    campos = {
-      ...CAMPOS_VACIOS,
-      precio: g.precioVentaCentavos === null ? '' : centavosAEntrada(g.precioVentaCentavos),
-      costo: g.costoCentavos === null ? '' : centavosAEntrada(g.costoCentavos),
+    precio = importeEntrada(g.precioVentaCentavos)
+    costo = importeEntrada(g.costoCentavos)
+    impuestoId = 0
+  }
+
+  async function cargarCostoNuevo(): Promise<void> {
+    try {
+      costoNuevo = (await gruposApi.costoNuevo())[grupoId] ?? null
+    } catch {
+      costoNuevo = null
     }
-    version++
   }
 
   async function cargar(): Promise<void> {
-    if (grupoId === null) {
-      cargado = true
-      return
-    }
     try {
       const g = await gruposApi.ver(grupoId)
       grupo = g
       cargarCampos(g)
-      cargado = true
+      void cargarCostoNuevo()
     } catch (e) {
-      if (cargado) error = mensajeGrupo(e)
+      if (grupo !== null) error = mensajeGrupo(e)
       else errorCarga = mensajeGrupo(e)
     }
   }
 
   /**
-   * Tras sacar o sumar un producto se vuelve a leer el grupo pero solo cambian los integrantes: lo que se escribió
-   * (nombre, precio, costo) sin guardar se queda. Solo si el grupo pasó de vacío a con productos (o al revés) se
-   * toman el precio y el costo del servidor, porque el grupo vacío todavía no mostraba el cálculo.
+   * Tras sacar o sumar un producto solo cambian los integrantes: lo escrito sin guardar se queda. Solo si el grupo pasó
+   * de vacío a con productos (o al revés) se toman el precio y el costo del servidor.
    */
   async function refrescarIntegrantes(): Promise<void> {
-    if (grupoId === null) return
     const eraVacio = vacio
     const g = await gruposApi.ver(grupoId)
     grupo = g
@@ -174,78 +200,70 @@
 
   async function guardar(ev?: SubmitEvent): Promise<void> {
     ev?.preventDefault()
-    if (trabajando) return
+    if (trabajando || grupo === null) return
     error = ok = null
     const n = nombre.trim()
     if (n === '') {
       error = 'Escribí el nombre del grupo (hasta 60 letras).'
       return
     }
-    if (grupoId === null) {
-      trabajando = true
-      try {
-        const creado = await gruposApi.crear(n)
-        vigia.limpiar()
-        alGuardado?.()
-        alCrear(creado.id)
-      } catch (e) {
-        error = mensajeGrupo(e)
-      } finally {
-        trabajando = false
-      }
-      return
-    }
-    if (grupo === null) return
-    let precio: number | null = null
-    let costo: number | null = null
+    let p: number | null = null
+    let k: number | null = null
     if (!vacio) {
-      trabajando = true
-      const c = (await bloque?.costoAGuardar()) ?? { ok: true as const, costo: campos.costo }
-      trabajando = false
-      if (!c.ok) {
-        error = c.error
-        return
-      }
-      const p = centavosDeCampo(campos.precio)
-      const k = centavosDeCampo(c.costo)
-      if (p === null) {
+      const pv = centavosDeCampo(precio)
+      if (pv === null) {
         error = 'El precio no es válido.'
         return
       }
-      if (c.costo.trim() !== '' && k === null) {
+      trabajando = true
+      let final: number | null
+      try {
+        final = await costoConImpuestos()
+      } catch (e) {
+        error = mensajeGrupo(e)
+        return
+      } finally {
+        trabajando = false
+      }
+      if (costo.trim() !== '' && final === null) {
         error = 'El costo no es válido.'
         return
       }
-      if (p !== grupo.precioVentaCentavos) precio = p
-      if (k !== null && k !== grupo.costoCentavos) costo = k
+      if (pv !== grupo.precioVentaCentavos) p = pv
+      if (final !== null && final !== grupo.costoCentavos) k = final
     }
-    if (precio !== null || costo !== null) {
-      pendiente = { precio, costo }
+    if (p !== null || k !== null) {
+      pendiente = { precio: p, costo: k }
       return
     }
     await enviar(n, null, null, false)
   }
 
-  async function enviar(n: string, precio: number | null, costo: number | null, confirmar: boolean): Promise<void> {
-    if (grupoId === null || trabajando) return
+  async function enviar(n: string, p: number | null, k: number | null, confirmar: boolean): Promise<void> {
+    if (trabajando) return
     trabajando = true
     pendiente = null
     try {
-      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: precio, costoCentavos: costo, confirmarGrupo: confirmar })
+      await gruposApi.modificar(grupoId, { nombre: n, precioVentaCentavos: p, costoCentavos: k, confirmarGrupo: confirmar })
       ok = 'Cambios guardados.'
-      vigia.limpiar()
       await cargar()
       alGuardado?.()
     } catch (e) {
-      if (!confirmar && esConfirmarGrupo(e)) pendiente = { precio, costo }
+      if (!confirmar && esConfirmarGrupo(e)) pendiente = { precio: p, costo: k }
       else error = mensajeGrupo(e)
     } finally {
       trabajando = false
     }
   }
 
+  function cambiarAlSugerido(): void {
+    if (costoNuevo === null) return
+    precio = centavosAEntrada(costoNuevo.precioSugeridoCentavos)
+    void guardar()
+  }
+
   async function sacar(productoId: number): Promise<void> {
-    if (grupoId === null || trabajando) return
+    if (trabajando) return
     trabajando = true
     error = ok = null
     try {
@@ -260,7 +278,7 @@
   }
 
   async function sumar(p: Producto, confirmar: boolean): Promise<void> {
-    if (grupoId === null || trabajando) return
+    if (trabajando) return
     trabajando = true
     errorSumar = null
     try {
@@ -280,7 +298,7 @@
   }
 
   async function borrar(): Promise<void> {
-    if (grupoId === null || trabajando) return
+    if (trabajando) return
     trabajando = true
     try {
       await gruposApi.borrar(grupoId)
@@ -294,170 +312,136 @@
     }
   }
 
-  /** «El costo subió…» (lienzo 00f4): lo da `gruposConCostoNuevo`, que el backend todavía no tiene; sin él no se ve el renglón. */
-  let costoNuevo = $state<CostoNuevoGrupo | null>(null)
-  async function cargarCostoNuevo(): Promise<void> {
-    if (grupoId === null || !PENDIENTE.costoNuevo) return
-    try {
-      costoNuevo = (await crearClienteGestionPaneles().gruposConCostoNuevo())[grupoId] ?? null
-    } catch {
-      costoNuevo = null
-    }
-  }
-  function usarPrecioSugerido(): void {
-    if (costoNuevo === null) return
-    campos = { ...campos, precio: centavosAEntrada(costoNuevo.precioSugeridoCentavos) }
-    version++
-  }
-
-  onMount(() => anotarSinGuardar(() => vigia.sucio))
-
-  onMount(() => {
-    void cargar().then(() => cargarParecidos())
-    void cargarCostoNuevo()
-  })
+  onMount(() => anotarSinGuardar(() => sucio))
+  onMount(() => void cargar().then(() => cargarParecidos()))
   onDestroy(() => clearTimeout(esperaBusqueda))
-  $effect(() => {
-    dialogoBorrar?.focus()
-  })
 </script>
 
-{#if errorCarga !== null}
-  <AvisoGestion tono="error" texto={errorCarga} testid="grupo-error-carga">
-    {#snippet accion()}
-      <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" onclick={alVolver}>Volver a la lista</button>
-    {/snippet}
-  </AvisoGestion>
-{:else}
-<PanelFicha etiqueta="Ficha del grupo" titulo={nuevo ? 'Nuevo grupo' : (grupo?.nombre ?? 'Grupo de precio')} idTitulo="titulo-grupo" sub={nuevo ? 'Grupo de precio nuevo · sin productos' : `Grupo de precio · ${textoCantidad(cantidad)}`} testid="ficha-grupo-panel">
-  {#snippet icono()}
-    <span class="flex size-[3.5em] flex-none items-center justify-center rounded-[0.75em] {nuevo ? 'border-2 border-dashed border-borde-fuerte bg-suave text-tinta-3' : 'bg-superficie-2 text-tinta-2'}"><IconoGrupo clase="size-[1.625em]" /></span>
-  {/snippet}
-  {#snippet acciones()}
-    {#if !nuevo && (vacio || productos.length > 0)}
-      <MenuMas
-        soloIcono
-        texto="Opciones del grupo"
-        testid="ficha-mas"
-        items={[
-          ...(productos.length > 0 ? [{ id: 'etiquetas', texto: 'Imprimir etiquetas', onElegir: () => pedirEtiquetasDeProductos(productos.map((p) => p.id)) }] : []),
-          ...(vacio ? [{ id: 'borrar', texto: 'Borrar grupo', peligro: true, testid: 'grupo-borrar', onElegir: () => (borrando = true) }] : []),
-        ]}
-      />
-    {/if}
-    <button type="submit" form="form-grupo" class="boton-gestion-primario !h-[2.75em] !px-[1.25em] !text-[1em]" disabled={trabajando}>{trabajando ? 'Guardando…' : nuevo ? 'Crear grupo' : 'Guardar'}</button>
-  {/snippet}
+{#snippet filaSumar(p: Producto)}
+  {@const enOtro = p.grupoPrecio ?? null}
+  <li class="flex min-h-10 items-center gap-2.5 border-b border-linea-renglon px-3 py-1" data-testid="producto-opcion">
+    <span class="min-w-0 flex-1">
+      <span class="block truncate font-semibold">{p.nombre}</span>
+      {#if enOtro !== null}<span class="block truncate text-minimo text-atencion">Ya está en el grupo «{enOtro.nombre}»</span>{/if}
+    </span>
+    <b>{p.precioVentaCentavos === null ? '—' : formatearPantalla(p.precioVentaCentavos)}</b>
+    <Boton tamano="renglon" disabled={trabajando || enOtro !== null} onclick={() => void sumar(p, false)}>Sumar</Boton>
+  </li>
+{/snippet}
 
-  {#if cargado}
-    <div class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto px-[1.125em] pt-[0.75em] pb-[0.875em]">
-      {#if error}<AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />{/if}
-      {#if ok}<AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />{/if}
+<section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie" aria-label={grupo?.nombre ?? 'Grupo de precio'} data-testid="ficha-grupo-panel">
+  {#if errorCarga !== null}
+    <Aviso tipo="error" texto={errorCarga} rol="alert" testid="grupo-error-carga" class="m-3" accion={{ texto: 'Volver a la lista', onclick: alVolver }} />
+  {:else if grupo !== null}
+    <header class="flex h-11 shrink-0 items-center gap-2 border-b border-linea px-3">
+      <h2 id="titulo-grupo" class="m-0 min-w-0 truncate text-panel font-extrabold">{grupo.nombre}</h2>
+      <span class="flex-1"></span>
+      {#if productos.length > 0}
+        <Boton tamano="chico" icono="impresora" onclick={() => pedirEtiquetasDeProductos(productos.map((p) => p.id))}>{productos.length === 1 ? 'Imprimir la etiqueta' : `Imprimir las ${productos.length} etiquetas`}</Boton>
+      {/if}
+      {#if sucio}
+        <span class="inline-flex items-center gap-1.25 text-detalle font-bold whitespace-nowrap text-atencion"><span class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
+      {/if}
+      <Boton variante="principal" tamano="chico" icono="listo" type="submit" form="form-grupo" disabled={trabajando}>{trabajando ? 'Guardando…' : 'Guardar'}</Boton>
+    </header>
 
-      <form id="form-grupo" class="flex flex-col gap-[0.625em]" aria-labelledby="titulo-grupo" use:vigia.vigilar onsubmit={(ev) => void guardar(ev)}>
-        {#snippet campoNombre()}
-          <CampoGestion etiqueta="Nombre del grupo" para="grupo-nombre">
-            <input id="grupo-nombre" bind:value={nombre} class="campo-gestion !h-[3.5em] !rounded-[0.75em]" type="text" autocomplete="off" maxlength="60" />
-          </CampoGestion>
-        {/snippet}
+    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+      {#if error}<Aviso tipo="error" texto={error} rol="alert" onCerrar={() => (error = null)} />{/if}
+      {#if ok}<Aviso tipo="listo" texto={ok} onCerrar={() => (ok = null)} />{/if}
+
+      <form id="form-grupo" class="flex flex-col gap-2.5" aria-labelledby="titulo-grupo" onsubmit={(ev) => void guardar(ev)}>
         {#if vacio}
-          <!-- Sin productos el precio y el costo no se tocan; el grupo toma los del primero que se suma. -->
-          <div class="grid grid-cols-[12.5em_minmax(0,1fr)] items-end gap-[0.75em]" data-testid="bloque-precio-vacio">
-            <div class="flex flex-col">
-              <span class="etiqueta-campo !mb-[0.25em]">Precio de venta</span>
-              <div class="flex h-[3.5em] items-center rounded-[0.75em] border border-superficie-2 bg-suave px-[0.875em] text-[0.9375em] leading-[1.2667] text-tinta-2">Lo toma del primero que sumes</div>
-            </div>
-            {@render campoNombre()}
+          <!-- Sin productos el precio y el costo no se tocan: el grupo toma los del primero que se suma. -->
+          <div class="flex items-end gap-2" data-testid="bloque-precio-vacio">
+            <Campo rotulo="Nombre del grupo" bind:value={nombre} maxlength={60} class="flex-2" />
+            <Campo rotulo="Precio" value="Lo toma del primero que sumes" disabled class="flex-2" />
           </div>
         {:else}
-          {#key version}
-            <BloquePrecioProducto bind:this={bloque} bind:campos categorias={[]} {productosApi} verCosto existente panel grupo={campoNombre} />
-          {/key}
-          {#if PENDIENTE.costoNuevo && costoNuevo !== null}
-            <div role="status" class="flex items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde-suave bg-aviso-fondo py-[0.625em] pr-[0.625em] pl-[0.875em] text-aviso-texto-2" data-testid="aviso-costo-nuevo">
-              <span class="num min-w-0 flex-1 text-[0.9375em] leading-[1.3333]"><b>El costo subió de {formatearPantalla(costoNuevo.costoAnteriorCentavos)} a {formatearPantalla(costoNuevo.costoNuevoCentavos)}</b> con la compra del {new Date(costoNuevo.fechaCompra).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })}. Con tu margen, el precio sería {formatearPantalla(costoNuevo.precioSugeridoCentavos)}.</span>
-              <button type="button" class="boton-gestion-primario !h-[2.75em] !text-[0.9375em]" onclick={usarPrecioSugerido}>Usar {formatearPantalla(costoNuevo.precioSugeridoCentavos)}</button>
-            </div>
-          {/if}
-          <div class="flex items-center gap-[0.625em] rounded-[0.625em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.5em] text-[0.9375em] leading-[1.3333] text-aviso-texto" role="status" data-testid="aviso-grupo">
-            <IconoAviso clase="size-[1.25em] flex-none" />
-            <p class="m-0">Cambiar el precio o el costo cambia los <b>{textoCantidad(cantidad)}</b> y manda sus etiquetas a imprimir.</p>
+          <div class="flex flex-wrap items-end gap-2">
+            <Campo rotulo="Nombre del grupo" bind:value={nombre} maxlength={60} class="min-w-52 flex-2" />
+            <Campo rotulo="Precio" bind:value={precio} unidad="$" inputmode="decimal" class="min-w-24 flex-1" />
+            <Campo rotulo="Costo" bind:value={costo} unidad="$" inputmode="decimal" class="min-w-24 flex-1" />
+            <ListaElegir rotulo="Impuestos" bind:value={impuestoId} opciones={opcionesImpuesto} class="min-w-36 flex-[1.3]" />
+          </div>
+          <div class="text-control" data-testid="aviso-grupo">
+            <b>Costo {costoFinal === null ? '—' : formatearPantalla(costoFinal)} · Ganás {ganancia === null ? '—' : `${formatearPantalla(ganancia)}${textoMargen}`}</b>
+            <span class="text-tinta-suave">· vale para {cantidad === 1 ? 'el producto' : `los ${cantidad} productos`}.</span>
           </div>
         {/if}
       </form>
 
-      <div aria-hidden="true" class="h-px flex-none bg-superficie-2"></div>
-      <div class="flex items-baseline gap-[0.5em]" data-testid="productos-del-grupo">
-        <h3 id="titulo-productos-grupo" class="m-0 text-[0.8125em] leading-[1.3846] font-bold tracking-[0.06em] text-tinta-2 uppercase">Productos del grupo</h3>
-        {#if !vacio}<span class="num text-[0.8125em] text-tinta-2">· {cantidad}</span>{/if}
-      </div>
-      <!-- Lienzo 00f4: el buscador va dentro de la ficha (escanear o buscar un producto para sumarlo), sin ventana. -->
-      <label class="buscador-gestion flex h-[2.75em] flex-none items-center gap-[0.625em] rounded-[0.75em] border border-borde-fuerte bg-superficie px-[0.75em] {nuevo ? 'opacity-60' : ''}">
-        <svg class="size-[1.25em] flex-none text-marca" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8" /></svg>
-        <input
-          bind:this={campoBuscar}
-          bind:value={buscar}
-          oninput={alEscribirBuscar}
-          aria-label="Sumar un producto al grupo"
-          data-testid="buscar-producto-sumar"
-          class="sin-aro num min-w-0 flex-1 border-0 bg-transparent p-0 text-[1em] outline-none"
-          type="text"
-          autocomplete="off"
-          spellcheck="false"
-          disabled={nuevo}
-          placeholder="Escaneá o buscá un producto para sumarlo"
+      {#if costoNuevo !== null && !vacio}
+        <Aviso
+          tipo="atencion"
+          titulo="Cambió el costo: {formatearPantalla(costoNuevo.costoNuevoCentavos)} en la compra del {new Date(costoNuevo.fechaCompra).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })} (antes {formatearPantalla(costoNuevo.costoAnteriorCentavos)})."
+          texto="Precio sugerido: {formatearPantalla(costoNuevo.precioSugeridoCentavos)}. El precio no se cambia solo."
+          accion={{ texto: 'Cambiar el precio del grupo', onclick: cambiarAlSugerido }}
+          testid="aviso-costo-nuevo"
         />
-      </label>
-      {#if errorSumar}<AvisoGestion tono="error" texto={errorSumar} testid="sumar-error" onCerrar={() => (errorSumar = null)} />{/if}
-      {#snippet filaSumar(p: Producto)}
-        {@const enOtro = p.grupoPrecio ?? null}
-        <li class="flex min-h-[2.75em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.75em] py-[0.25em] leading-[normal] last:border-b-0" data-testid="producto-opcion">
-          <span class="min-w-0 flex-1">
-            <span class="block truncate font-bold">{p.nombre}</span>
-            {#if enOtro !== null}<span class="block truncate text-[0.8125em] text-aviso-texto">Ya está en el grupo «{enOtro.nombre}»</span>{/if}
-          </span>
-          <span class="num flex-none text-[0.875em] font-bold">{p.precioVentaCentavos === null ? '—' : formatearPantalla(p.precioVentaCentavos)}</span>
-          <button type="button" class="boton-fila" disabled={trabajando || enOtro !== null} onclick={() => void sumar(p, false)}>+ Sumar</button>
-        </li>
-      {/snippet}
+      {/if}
+
+      <h3 id="titulo-productos-grupo" class="m-0 flex h-6 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul" data-testid="productos-del-grupo">Productos del grupo · {cantidad}</h3>
+      <Buscador
+        etiqueta="Escaneá o buscá un producto para sumarlo"
+        value={buscar}
+        bind:elemento={campoBuscar}
+        oninput={(ev) => alEscribirBuscar(ev.currentTarget.value)}
+        data-testid="buscar-producto-sumar"
+      />
+      {#if errorSumar}<Aviso tipo="error" texto={errorSumar} rol="alert" testid="sumar-error" onCerrar={() => (errorSumar = null)} />{/if}
       {#if buscar.trim() !== ''}
-        <ul class="m-0 max-h-[14em] flex-none list-none overflow-y-auto rounded-[0.75em] border border-borde p-0" data-testid="lista-productos-sumar">
+        <ul class="m-0 max-h-56 shrink-0 list-none overflow-y-auto rounded-control border border-linea p-0" data-testid="lista-productos-sumar">
           {#each resultados.filter((p) => p.tipo === 'NORMAL' && p.activo && !productos.some((x) => x.id === p.id)) as p (p.id)}
             {@render filaSumar(p)}
           {:else}
-            <li class="px-[0.75em] py-[0.75em] text-tinta-2">{buscando ? 'Buscando…' : 'No hay productos con eso.'}</li>
+            <li class="px-3 py-2.5 text-tinta-suave">{buscando ? 'Buscando…' : 'No hay productos con eso.'}</li>
           {/each}
         </ul>
       {:else if vacio}
-        {#if nuevo}
-          <p class="m-0 text-[0.9375em] text-tinta-2" data-testid="grupo-vacio">Guardá el grupo con su nombre y después sumá productos.</p>
-        {:else}
-          <p class="m-0 text-[0.9375em] leading-[1.3333] text-tinta-2" data-testid="grupo-vacio">{parecidos.length > 0 ? 'Escaneá el primero o tocá uno parecido:' : 'Escaneá el primero: el grupo toma su precio y su costo.'}</p>
-          {#if parecidos.length > 0}
-            <ul class="m-0 flex-none list-none overflow-hidden rounded-[0.75em] border border-borde p-0" data-testid="parecidos-grupo">
-              {#each parecidos as p (p.id)}{@render filaSumar(p)}{/each}
-            </ul>
-          {/if}
+        <p class="m-0 text-control text-tinta-suave" data-testid="grupo-vacio">{parecidos.length > 0 ? 'Escaneá el primero o tocá uno parecido:' : 'Escaneá el primero: el grupo toma su precio y su costo.'}</p>
+        {#if parecidos.length > 0}
+          <ul class="m-0 shrink-0 list-none overflow-hidden rounded-control border border-linea p-0" data-testid="parecidos-grupo">
+            {#each parecidos as p (p.id)}{@render filaSumar(p)}{/each}
+          </ul>
         {/if}
       {:else}
-        <ul class="m-0 flex-none list-none overflow-hidden rounded-[0.75em] border border-borde p-0" data-testid="lista-productos-grupo">
-          {#each productos as p (p.id)}
-            <li class="flex min-h-[2.75em] items-center gap-[0.75em] border-b border-superficie-2 px-[0.75em] py-[0.25em] leading-[normal] last:border-b-0" data-testid="producto-del-grupo">
-              <a class="min-w-0 flex-1 truncate font-bold text-tinta no-underline hover:underline" href={hrefGestion('productos', p.id)} title="Abrir su ficha en Productos">{p.nombre}</a>
-              {#if p.stockMilesimas !== null}<span class="num text-[0.875em] text-tinta-3">Stock {formatearStockUnidades(p.stockMilesimas).replace(' unidades', '').replace(' unidad', '')}</span>{/if}
-              <button type="button" class="boton-fila !h-[2.75em]" title="Al sacarlo, se queda con el último precio y costo" data-testid="grupo-sacar-producto" disabled={trabajando} onclick={() => void sacar(p.id)}>Sacar</button>
-            </li>
-          {/each}
-        </ul>
-        <p class="m-0 text-[0.875em] text-tinta-2">Al sacar un producto del grupo, se queda con el último precio y costo.</p>
+        <div class="shrink-0 overflow-hidden rounded-control border border-linea">
+          <table class="w-full table-fixed border-collapse text-control" aria-label="Integrantes" data-testid="lista-productos-grupo">
+            <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
+              <tr class="h-6.5">
+                <th class="pl-3 text-left">Producto</th>
+                <th class="w-35 text-left">Código</th>
+                <th class="w-18 pr-2.5 text-right">Stock</th>
+                <th class="w-19"><span class="sr-only">Sacar</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each productos as p (p.id)}
+                <tr class="h-10 border-b border-linea-renglon" data-testid="producto-del-grupo">
+                  <td class="truncate pl-3"><a class="text-tinta no-underline hover:underline" href={hrefGestion('productos', p.id)} title="Abrir su ficha en Productos">{p.nombre}</a></td>
+                  <td class="truncate">{p.codigoPrincipal ?? '—'}</td>
+                  <td class="pr-2.5 text-right">{p.stockMilesimas === null ? '—' : formatearStockUnidades(p.stockMilesimas).replace(/ unidad(es)?$/, '')}</td>
+                  <td><Boton tamano="renglon" title="Al sacarlo, se queda con el último precio y costo" data-testid="grupo-sacar-producto" disabled={trabajando} onclick={() => void sacar(p.id)}>Sacar</Boton></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
+
+      <span class="flex-1"></span>
+      <div class="flex shrink-0 items-center gap-2.5 border-t border-linea pt-2">
+        <span class="flex-1 text-detalle text-tinta-suave">Solo se puede borrar un grupo sin productos.</span>
+        <Boton variante={vacio ? 'peligro' : 'punteado'} tamano="chico" disabled={!vacio || trabajando} data-testid="grupo-borrar" onclick={() => (borrando = true)}>Borrar el grupo</Boton>
+      </div>
     </div>
   {/if}
-</PanelFicha>
-{/if}
+</section>
 
 {#if distinto !== null && grupo !== null}
   <ModalPrecioDistinto
     nombreGrupo={grupo.nombre}
+    nombreProducto={distinto.nombre}
     productoPrecioCentavos={distinto.precioVentaCentavos}
     productoCostoCentavos={distinto.costoCentavos}
     grupoPrecioCentavos={grupo.precioVentaCentavos}
@@ -481,20 +465,12 @@
   />
 {/if}
 {#if borrando}
-  <MarcoModal
-    titulo="Borrar grupo"
-    onCerrar={() => (borrando = false)}
-    ariaCerrar="Cerrar"
-    tamano="max-w-[36em]"
-    testid="modal-borrar-grupo"
-    bind:dialogo={dialogoBorrar}
-    onkeydown={(ev) => teclaModal(ev, dialogoBorrar, () => (borrando = false), trabajando)}
-  >
-    <p class="m-0 text-[1.125em] font-bold">¿Borrar el grupo «{grupo?.nombre}»?</p>
-    <p class="nota-modal">Está vacío: no se pierde ningún producto.</p>
+  <Ventana titulo="Borrar grupo" onCerrar={() => (borrando = false)} testid="modal-borrar-grupo" cerrarDeshabilitado={trabajando}>
+    <p class="m-0 font-bold">¿Borrar el grupo «{grupo?.nombre}»?</p>
+    <p class="m-0 text-control text-tinta-suave">Está vacío: no se pierde ningún producto.</p>
     {#snippet pie()}
-      <button type="button" class="boton-secundario" onclick={() => (borrando = false)}>Cancelar</button>
-      <button type="button" class="boton-peligro" disabled={trabajando} onclick={() => void borrar()}>Borrar grupo</button>
+      <Boton tamano="codigo" data-foco-inicial onclick={() => (borrando = false)}>Cancelar</Boton>
+      <Boton variante="peligro-lleno" tamano="codigo" disabled={trabajando} onclick={() => void borrar()}>Borrar grupo</Boton>
     {/snippet}
-  </MarcoModal>
+  </Ventana>
 {/if}

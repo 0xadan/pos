@@ -1,6 +1,5 @@
 // T-PC5-02 tanda B (Publicar una oferta, RF-57, RF-73). HU-11 «Publicar una oferta desde la PC» y HU-22 «Oferta en formato
-// Estado» @PC-5; RN-21 (el Cajero no ve Ofertas). Dibujos Almacén: Publicar, PublicarEstado, PublicarCopiado, PublicarCombo,
-// PublicarFinalizada, PublicarBorrador, PublicarSinPortapapeles, PublicarSinInternet, PublicarNoCarga. Plan:
+// Estado» @PC-5; RN-21 (el Cajero no ve Ofertas). Lámina P-WhatsApp (T-CERO-05). Plan:
 // docs/tareas/T-PC5-02/02-plan.md «Tanda B». Las ofertas y las fotos se arman por API con el Dueño; ningún pedido sale a
 // internet (WhatsApp Web se atiende con un stub). Los productos llevan el sufijo SUF para no chocar con otras specs.
 import { deflateSync, crc32 } from 'node:zlib'
@@ -87,14 +86,15 @@ function filaDe(page: Page, titulo: string) {
   return page.locator('[data-testid="oferta-fila"]', { hasText: titulo })
 }
 async function abrirModal(page: Page, titulo: string): Promise<void> {
-  // «Publicar» sale del panel «ofertas elegidas» (con la lista tal como estaba: puede estar vieja).
-  if (await page.getByTestId('elegidas-quitar').isVisible()) await page.getByTestId('elegidas-quitar').click()
-  await filaDe(page, titulo).getByTestId('oferta-casilla').check()
-  await page.getByTestId('elegidas-publicar').click()
-  await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+  // «WhatsApp» está en la fila elegida (vigente); la lista puede estar vieja.
+  const boton = filaDe(page, titulo).getByTestId('oferta-fila-whatsapp')
+  if (!(await boton.isVisible())) await filaDe(page, titulo).locator('td').nth(1).click()
+  await boton.click()
+  await expect(page.getByTestId('modal-publicar')).toBeVisible()
 }
-// Lienzo 00f4: «Publicar» ya no es un modal: es la pestaña WhatsApp de «Difundir ofertas». «Cerrar» = volver a la lista de Ofertas.
 async function volverALista(page: Page): Promise<void> {
+  const cerrar = page.getByTestId('modal-publicar-cerrar')
+  if (await cerrar.isVisible()) await cerrar.click()
   await page.goto('/#/ofertas')
   await expect(page.getByRole('heading', { name: 'Ofertas', level: 1 })).toBeVisible()
 }
@@ -149,24 +149,24 @@ test('publicar: HU-11 copia imagen y texto, abre WhatsApp Web y marca la oferta 
     await abrirModal(page, o.titulo)
     await esperarLienzo(page)
     await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('width', 1080)
-    await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('height', 1350)
+    await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('height', 1080)
     await expect(page.getByTestId('publicar-texto')).toHaveValue(new RegExp(`^¡Oferta! ${o.titulo}\\nVálido`))
     await captura('Publicar', page)
 
     await page.getByTestId('publicar-copiar-imagen').click()
-    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('✓ Imagen copiada')
-    expect(await dimensionesDelPortapapeles(page)).toEqual({ ancho: 1080, alto: 1350 })
+    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('Imagen copiada')
+    expect(await dimensionesDelPortapapeles(page)).toEqual({ ancho: 1080, alto: 1080 })
 
     const pedido = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/api/ofertas/${o.id}/publicada`)).catch(() => null)
     await page.getByTestId('publicar-copiar-texto').click()
-    await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('✓ Texto copiado')
+    await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('Texto copiado')
     const texto = await page.getByTestId('publicar-texto').inputValue()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(texto)
 
     const [wa] = await Promise.all([context.waitForEvent('page'), page.getByTestId('publicar-whatsapp').click()])
     await expect(wa).toHaveURL(/^https:\/\/web\.whatsapp\.com\//)
     expect(await pedido).not.toBeNull()
-    await expect(page.getByTestId('publicar-publicada')).toContainText(/^✓ Publicada el \d{2}\/\d{2} \d{2}:\d{2}$/)
+    await expect(page.getByTestId('publicar-publicada')).toContainText(/Publicada el \d{2}\/\d{2} \d{2}:\d{2}/)
     expect(await page.evaluate(() => (window as unknown as { __clip: string[] }).__clip)).toEqual(['image/png', 'text/plain'])
     await captura('PublicarCopiado', page)
 
@@ -178,14 +178,9 @@ test('publicar: HU-11 copia imagen y texto, abre WhatsApp Web y marca la oferta 
 })
 
 // HU-22 @PC-5 «Oferta en formato Estado» (dibujo PublicarEstado).
-test('publicar: HU-22 formato Estado dibuja 1080×1920, pide la foto y la copia con esa medida', async ({ page }) => {
+test('publicar: HU-22 formato Estado dibuja 1080×1920 y la copia con esa medida', async ({ page }) => {
   await espiarPortapapeles(page)
   await abrirEmparejada(page)
-  // La caja ya baja las fotos de los productos nuevos antes de abrir el modal (y el navegador las reutiliza): se mira todo el recorrido.
-  const fotos: string[] = []
-  page.on('request', (r) => {
-    if (/^\/api\/productos\/\d+\/foto$/.test(new URL(r.url()).pathname)) fotos.push(r.url())
-  })
   const o = await yogures(page, 'Estado')
   try {
     await irALista(page)
@@ -194,9 +189,8 @@ test('publicar: HU-22 formato Estado dibuja 1080×1920, pide la foto y la copia 
     await page.getByTestId('publicar-formato-estado').click()
     await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('height', 1920)
     await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('width', 1080)
-    await expect.poll(() => fotos.length).toBeGreaterThan(0)
     await page.getByTestId('publicar-copiar-imagen').click()
-    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('✓ Imagen copiada')
+    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('Imagen copiada')
     expect(await dimensionesDelPortapapeles(page)).toEqual({ ancho: 1080, alto: 1920 })
     await captura('PublicarEstado', page)
   } finally {
@@ -204,8 +198,8 @@ test('publicar: HU-22 formato Estado dibuja 1080×1920, pide la foto y la copia 
   }
 })
 
-// Combo de dos productos, uno sin foto (dibujo PublicarCombo).
-test('publicar: un combo de 2 productos elige «Combo», deshabilita «Oferta única» y dibuja las otras plantillas', async ({ page }) => {
+// Combo de dos productos: la pieza de la lámina es la misma, sin plantillas para elegir (P-WhatsApp).
+test('publicar: un combo de 2 productos dibuja su pieza sin selector de plantillas', async ({ page }) => {
   await abrirEmparejada(page)
   const a = await producto(page, 'Yerba Combo', 300_000, 200_000, true)
   const b = await producto(page, 'Azúcar Combo', 150_000, 100_000, false)
@@ -223,15 +217,10 @@ test('publicar: un combo de 2 productos elige «Combo», deshabilita «Oferta ú
     await irALista(page)
     await abrirModal(page, titulo)
     await esperarLienzo(page)
-    await expect(page.getByTestId('publicar-plantilla-combo')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('publicar-plantilla-unica')).toBeDisabled()
+    await expect(page.getByTestId('publicar-canvas')).toHaveJSProperty('height', 1080)
+    await expect(page.getByTestId('publicar-plantilla')).toHaveCount(0)
+    await expect(page.getByTestId('publicar-aviso')).toHaveCount(0)
     await captura('PublicarCombo', page)
-    for (const id of ['grilla', 'finde', 'combo']) {
-      await page.getByTestId(`publicar-plantilla-${id}`).click()
-      await expect(page.getByTestId('publicar-canvas')).toBeVisible()
-      await expect(page.getByTestId('publicar-copiar-imagen')).toBeEnabled()
-      await expect(page.getByTestId('publicar-aviso')).toHaveCount(0)
-    }
   } finally {
     await terminar(page, o.id)
   }
@@ -251,9 +240,9 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
     await expect(page.getByTestId('publicar-aviso')).toContainText('Esta oferta ya terminó.')
     await esperarLienzo(page)
     await page.getByTestId('publicar-copiar-imagen').click()
-    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('✓ Imagen copiada')
+    await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('Imagen copiada')
     await page.getByTestId('publicar-copiar-texto').click()
-    await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('✓ Texto copiado')
+    await expect(page.getByTestId('publicar-copiar-texto')).toHaveText('Texto copiado')
     await expect(page.getByTestId('publicar-publicada')).toHaveCount(0)
     await captura('PublicarFinalizada', page)
     await volverALista(page)
@@ -306,10 +295,10 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
         Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
         window.dispatchEvent(new Event('offline'))
       })
-      await expect(page.getByTestId('publicar-aviso')).toContainText('WhatsApp Web no abre sin internet.')
+      await expect(page.getByTestId('publicar-aviso')).toContainText('Sin internet no se abre WhatsApp Web.')
       await expect(page.getByTestId('publicar-whatsapp')).toHaveAttribute('aria-disabled', 'true')
       await page.getByTestId('publicar-copiar-imagen').click()
-      await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('✓ Imagen copiada')
+      await expect(page.getByTestId('publicar-copiar-imagen')).toHaveText('Imagen copiada')
       await captura('PublicarSinInternet', page)
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
@@ -337,7 +326,7 @@ test('publicar: avisos de oferta terminada, no vigente, sin portapapeles, sin in
   }
 })
 
-// Se abre desde la cabecera de la ficha y, con el modal abierto, el lector se ignora con sonido de error (RN-15), tanto en la ficha como en la lista.
+// Se abre desde la ficha y, con el modal abierto, el lector se ignora con sonido de error (RN-15), tanto en la ficha como en la lista.
 test('publicar: abre desde la ficha y el lector se ignora con error en la ficha y en la lista (RN-15)', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
@@ -349,19 +338,17 @@ test('publicar: abre desde la ficha y el lector se ignora con error en la ficha 
     const antesLista = await tonosError(page)
     await escanearConLector(page, '7791234567890')
     expect(await tonosError(page)).toBe(antesLista + 2) // un tono de error = 2 osciladores
-    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
     await volverALista(page)
-    await page.getByTestId('elegidas-quitar').click()
 
     await page.evaluate((id) => (location.hash = `#/ofertas/${id}`), o.id)
-    await page.getByTestId('oferta-publicar-ficha').click()
-    await page.getByTestId('pestanas-difundir-whatsapp').click()
-    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+    await page.getByTestId('oferta-whatsapp').click()
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
     await esperarLienzo(page)
     const antesFicha = await tonosError(page)
     await escanearConLector(page, '7791234567890')
     expect(await tonosError(page)).toBe(antesFicha + 2)
-    await expect(page.getByTestId('publicar-pagina')).toBeVisible()
+    await expect(page.getByTestId('modal-publicar')).toBeVisible()
   } finally {
     await terminar(page, o.id)
   }
@@ -385,9 +372,9 @@ test('publicar: RN-21 el Cajero no ve Publicar', async ({ page }) => {
     for (const ruta of ['#/ofertas', `#/ofertas/${o.id}`]) {
       await page.goto(`/${ruta}`)
       await expect(tituloCaja(page)).toBeVisible()
-      await expect(page.getByTestId('oferta-publicar')).toHaveCount(0)
+      await expect(page.getByTestId('oferta-fila-whatsapp')).toHaveCount(0)
       await expect(page.getByTestId('oferta-publicar-ficha')).toHaveCount(0)
-      await expect(page.getByTestId('publicar-pagina')).toHaveCount(0)
+      await expect(page.getByTestId('modal-publicar')).toHaveCount(0)
     }
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }

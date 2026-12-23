@@ -83,10 +83,11 @@ test('carteles: RF-16 el Dueño sube su modelo de cartel, lo ve con la oferta y 
   const o = await ofertaDePrecio(page)
   const nombreModelo = `Mi cartel ${SUF}`
   try {
-    // «Modelos» (#/etiquetas/modelos) → «De cartel» → «+ Subir un modelo».
+    // «Modelos» (#/etiquetas/modelos) → «Subir un modelo» → «Cartel».
     await page.goto('/#/etiquetas/modelos')
     await expect(page.getByTestId('modelos-cartel-grupo')).toBeVisible()
-    await page.getByTestId('modelos-cartel-subir').click()
+    await page.getByTestId('modelos-subir').click()
+    await page.getByTestId('subir-tipo-cartel').click()
     const admin = page.getByTestId('modal-modelos-cartel')
     await expect(admin).toBeVisible()
 
@@ -112,22 +113,21 @@ test('carteles: RF-16 el Dueño sube su modelo de cartel, lo ve con la oferta y 
 
     // «Carteles» con la oferta tildada: en la galería del Mostrador, después de los fijos; elegido, la vista previa es el modelo con los datos de la oferta.
     await irAGestion(page, 'Ofertas')
-    await page.locator('[data-testid="oferta-fila"]', { hasText: o.titulo }).click()
+    await page.locator('[data-testid="oferta-fila"]', { hasText: o.titulo }).getByTestId('oferta-abrir').click()
     await page.getByTestId('oferta-publicar-ficha').click()
     await expect(page).toHaveURL(/#\/etiquetas\/carteles$/)
     await expect(page.getByTestId('cartel-molde')).toBeVisible()
     await page.getByTestId('cartel-medio-mostrador').click()
-    const propio = page.locator('[data-testid^="cartel-modelo-subido:"]', { hasText: nombreModelo })
-    await expect(propio).toBeVisible()
-    await propio.click()
-    await expect(propio).toHaveAttribute('aria-checked', 'true')
+    const propio = page.getByTestId('cartel-modelo').locator('option', { hasText: nombreModelo })
+    await expect(propio).toHaveCount(1)
+    await page.getByTestId('cartel-modelo').selectOption({ label: nombreModelo })
     await expect(page.getByTestId('cartel-vista-subido')).toHaveAttribute('src', /^data:image\/svg\+xml/)
     await test.info().attach('CartelConModelo', { body: await page.screenshot(), contentType: 'image/png' })
 
     // Imprimir: por la cola de carteles, como imagen, con el modelo.
     const antes = leerImpresoraFalsa().length
     await page.getByTestId('cartel-imprimir').click()
-    await expect(page.getByTestId('cartel-impreso')).toContainText('✓ Impreso')
+    await expect(page.getByTestId('cartel-impreso')).toContainText('Impreso')
     expect(leerImpresoraFalsa().subarray(antes).indexOf(GS_V_0_72)).toBeGreaterThanOrEqual(0)
     const cola = (await (await page.request.get('/api/carteles?estado=IMPRESA')).json()) as Array<{ oferta_id: number | null; modelo_cartel_id: number | null; alto_px: number }>
     const mio = cola.filter((c) => c.oferta_id === o.id)

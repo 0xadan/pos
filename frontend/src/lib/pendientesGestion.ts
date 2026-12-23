@@ -2,14 +2,6 @@
 // solo si su bandera es true: al llegar el backend se pasa a true y se vuelve a ver. Los componentes y los stubs de lib
 // siguen escritos; acá solo se decide si se muestran.
 export const PENDIENTE = {
-  /** Difundir › WhatsApp: «+ Otra foto del catálogo». */
-  whatsappOtraFoto: false,
-  /** Difundir › WhatsApp: «Proponer con IA». */
-  whatsappProponerIA: false,
-  /** Difundir › WhatsApp: «+ Guardar este» (diseño). */
-  whatsappGuardarDiseno: false,
-  /** Difundir › WhatsApp: una pieza con varias ofertas (multiselección). */
-  whatsappVariasOfertas: false,
   /** Etiquetas: modelos de fábrica (elegir, «Probar» e imprimir). */
   etiquetasModelosFabrica: false,
   /** Cartel «Fiestas»: «Probar». */

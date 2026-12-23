@@ -10,6 +10,7 @@
   import { esPrecioDistinto, mensajeGrupo, type ClienteGruposPrecio, type GrupoConMuestra } from '../../lib/gruposPrecioApi'
   import { hrefGestion } from '../../lib/gestion'
   import { irA } from '../../stores/ruta.svelte'
+  import Icono from '../base/Icono.svelte'
   import GrupoEnFicha from './GrupoEnFicha.svelte'
   import ModalElegirGrupo from './ModalElegirGrupo.svelte'
   import ModalPrecioDistinto from './ModalPrecioDistinto.svelte'
@@ -247,23 +248,27 @@
 </script>
 
 {#if panel}
-  <div bind:this={raiz} class="relative flex min-w-0 flex-col leading-[normal]" data-testid="grupo-precio-bloque" onfocusout={(ev) => !raiz?.contains(ev.relatedTarget as Node | null) && cerrarLista()}>
-    <label class="etiqueta-campo" for="grupo-buscar">Grupo de precio</label>
+  <div bind:this={raiz} class="relative flex min-w-0 flex-col gap-0.75 text-texto" data-testid="grupo-precio-bloque" onfocusout={(ev) => !raiz?.contains(ev.relatedTarget as Node | null) && cerrarLista()}>
     {#if mostrado !== null}
-      <div class="flex h-[2.75em] items-center gap-[0.5em] rounded-[0.625em] border border-borde bg-superficie pr-[0.375em] pl-[0.75em]" data-testid="grupo-en-ficha">
-        <span class="min-w-0 flex-1 truncate" data-testid="grupo-nombre"><b>{mostrado.nombre}</b><span class="num text-[0.875em] text-tinta-2" data-testid="grupo-cantidad"> · {textoCantidad(mostrado.cantidadProductos)}</span></span>
-        {#if puedeCambiar}
-          {#if !enAlta && pendiente === null && grupo !== null}
-            <button type="button" class="boton-fila !h-[2.125em] shrink-0 whitespace-nowrap !px-[0.625em]" data-testid="grupo-ver" disabled={ocupado} onclick={() => grupo !== null && irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</button>
+      <div class="flex items-start gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control" data-testid="grupo-en-ficha">
+        <Icono nombre="grupo" tamano={18} class="mt-0.5 text-azul" />
+        <span class="min-w-0 flex-1">
+          <b data-testid="grupo-nombre">{enAlta || pendiente !== null ? `Grupo «${mostrado.nombre}»` : `Precio del grupo «${mostrado.nombre}».`}</b>
+          <span class="text-tinta-suave" data-testid="grupo-cantidad">{textoCantidad(mostrado.cantidadProductos)}{enAlta || pendiente !== null ? '' : ': cambiarlo cambia todos.'}</span>
+          {#if puedeCambiar}
+            <span class="flex flex-wrap gap-3">
+              {#if !enAlta && pendiente === null && grupo !== null}
+                <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline" data-testid="grupo-ver" disabled={ocupado} onclick={() => grupo !== null && irA(hrefGestion('productos', 'grupos', grupo.id))}>Ver grupo</button>
+              {/if}
+              <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-bold text-azul underline" data-testid="grupo-sacar" disabled={ocupado} onclick={sacarPanel}>Sacar del grupo</button>
+            </span>
           {/if}
-          <button type="button" class="flex size-[2.125em] shrink-0 items-center justify-center rounded-[0.5em] border-0 bg-transparent text-tinta-2 hover:bg-suave" data-testid="grupo-sacar" aria-label="Sacar del grupo" title="Sacar del grupo" disabled={ocupado} onclick={sacarPanel}>
-            <svg aria-hidden="true" class="size-[1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        {/if}
+        </span>
       </div>
     {:else if puedeCambiar}
-      <span class="relative block">
-        <svg class="pointer-events-none absolute top-1/2 left-[0.75em] size-[1.125em] -translate-y-1/2 text-tinta-2" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+      <label class="text-minimo font-semibold text-tinta-suave" for="grupo-buscar">Grupo de precio</label>
+      <span class="flex h-8.5 items-center gap-1.5 rounded-control border border-borde-control bg-superficie px-2.5 focus-within:border-azul">
+        <Icono nombre="buscar" tamano={15} class="text-tinta-suave" />
         <input
           id="grupo-buscar"
           bind:value={texto}
@@ -276,40 +281,41 @@
           aria-controls="grupo-lista"
           aria-autocomplete="list"
           aria-activedescendant={activo >= 0 ? `grupo-op-${activo}` : undefined}
-          class="campo-gestion !pl-[2.5em]"
+          class="sin-aro w-full min-w-0 border-0 bg-transparent p-0 text-texto outline-none"
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Buscar o crear…"
+          placeholder="Sin grupo · buscar o crear…"
           data-testid="grupo-buscar"
         />
       </span>
       {#if abierta}
-        <div id="grupo-lista" role="listbox" aria-label="Grupos de precio" class="absolute top-full right-0 left-0 z-20 mt-[0.25em] max-h-[14em] overflow-y-auto rounded-[0.75em] border border-borde bg-superficie shadow-lg" data-testid="lista-grupos">
+        <div id="grupo-lista" role="listbox" aria-label="Grupos de precio" class="absolute top-full right-0 left-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-control border border-borde-control bg-superficie" data-testid="lista-grupos">
           {#each resultados as g, i (g.id)}
-            <button type="button" id="grupo-op-{i}" role="option" tabindex="-1" aria-selected={activo === i} class="flex min-h-[2.75em] w-full items-center gap-[0.5em] border-0 px-[0.75em] py-[0.25em] text-left hover:bg-suave {activo === i ? 'bg-suave' : 'bg-transparent'}" data-testid="grupo-opcion" onmousedown={(ev) => ev.preventDefault()} onclick={() => elegirPanel(g)}>
+            <button type="button" id="grupo-op-{i}" role="option" tabindex="-1" aria-selected={activo === i} class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 px-2.5 py-1 text-left hover:bg-azul-muy-claro {activo === i ? 'bg-azul-claro' : 'bg-transparent'}" data-testid="grupo-opcion" onmousedown={(ev) => ev.preventDefault()} onclick={() => elegirPanel(g)}>
               <span class="min-w-0 flex-1 truncate font-bold">{g.nombre}</span>
-              <span class="num flex-none text-[0.875em] whitespace-nowrap text-tinta-2">{textoCantidad(g.cantidadProductos)}</span>
-              <span class="num flex-none font-bold">{g.precioVentaCentavos === null ? '' : formatearPantalla(g.precioVentaCentavos)}</span>
+              <span class="flex-none text-detalle whitespace-nowrap text-tinta-suave">{textoCantidad(g.cantidadProductos)}</span>
+              <span class="flex-none font-bold">{g.precioVentaCentavos === null ? '' : formatearPantalla(g.precioVentaCentavos)}</span>
             </button>
           {/each}
           {#if conCrear}
-            <button type="button" id="grupo-op-{resultados.length}" role="option" tabindex="-1" aria-selected={activo === resultados.length} class="flex min-h-[2.75em] w-full items-center border-0 px-[0.75em] py-[0.25em] text-left font-bold text-marca hover:bg-suave {activo === resultados.length ? 'bg-suave' : 'bg-transparent'}" data-testid="grupo-crear-nuevo" onmousedown={(ev) => ev.preventDefault()} onclick={() => crearPanel(textoLimpio)}>+ Crear el grupo «{textoLimpio}»</button>
+            <button type="button" id="grupo-op-{resultados.length}" role="option" tabindex="-1" aria-selected={activo === resultados.length} class="flex min-h-9 w-full cursor-pointer items-center border-0 px-2.5 py-1 text-left font-bold text-azul hover:bg-azul-muy-claro {activo === resultados.length ? 'bg-azul-claro' : 'bg-transparent'}" data-testid="grupo-crear-nuevo" onmousedown={(ev) => ev.preventDefault()} onclick={() => crearPanel(textoLimpio)}>+ Crear el grupo «{textoLimpio}»</button>
           {/if}
-          {#if nOpciones === 0}<p class="m-0 px-[0.75em] py-[0.625em] text-tinta-2">Escribí el nombre del grupo.</p>{/if}
+          {#if nOpciones === 0}<p class="m-0 px-2.5 py-2 text-tinta-suave">Escribí el nombre del grupo.</p>{/if}
         </div>
       {/if}
-      {#if errorLista}<p class="m-0 mt-[0.25em] text-[0.875em] font-semibold text-error" role="alert">✕ {errorLista}</p>{/if}
+      {#if errorLista}<p class="m-0 text-minimo font-semibold text-error" role="alert">✕ {errorLista}</p>{/if}
+      {#if enAlta}<p class="m-0 text-detalle text-tinta-suave">En un grupo, el precio y el costo son los del grupo.</p>{/if}
     {:else}
-      <span class="flex h-[2.75em] items-center rounded-[0.625em] border border-superficie-2 bg-suave px-[0.75em] text-tinta-2" data-testid="grupo-nombre">Sin grupo</span>
+      <span class="text-detalle text-tinta-suave" data-testid="grupo-nombre">Sin grupo de precio</span>
     {/if}
     {#if !enAlta && pendiente?.tipo === 'sumar' && diferencia?.difiere && pendienteSumar !== null}
-      <p class="m-0 mt-[0.375em] rounded-[0.625em] border border-aviso-borde bg-aviso-fondo px-[0.75em] py-[0.25em] text-[0.875em] leading-[1.4286] text-aviso-texto" role="status" data-testid="aviso-grupo-distinto">
+      <p class="m-0 rounded-control border border-atencion-borde bg-atencion-fondo px-2.5 py-1 text-detalle" role="status" data-testid="aviso-grupo-distinto">
         {#if diferencia.precioDistinto}El precio pasa a {formatearPantalla(pendienteSumar.precioVentaCentavos ?? 0)}, el del grupo.{/if}
         {#if diferencia.costoDistinto}El costo pasa a {formatearPantalla(pendienteSumar.costoCentavos ?? 0)}.{/if}
       </p>
     {:else if !enAlta && pendiente?.tipo === 'crear'}
-      <p class="m-0 mt-[0.375em] text-[0.875em] leading-[1.4286] text-tinta-2">{textoCrear}</p>
+      <p class="m-0 text-detalle text-tinta-suave">{textoCrear}</p>
     {/if}
   </div>
 {:else}

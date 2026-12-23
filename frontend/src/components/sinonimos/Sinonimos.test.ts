@@ -16,53 +16,49 @@ const S = (p: Partial<Sinonimo>): Sinonimo => ({ id: 1, termino: 'cloro', tipo: 
 
 function html(inicial: Sinonimo[], tolerante: boolean | null = true): string {
   const api = { listar: vi.fn(), crear: vi.fn(), activar: vi.fn(), desactivar: vi.fn() }
-  return render(Sinonimos, { props: { sinonimosApi: api, categorias: CATS, rubros: RUBROS, tolerante, alVolver: vi.fn(), inicial } }).body
+  return render(Sinonimos, { props: { sinonimosApi: api, categorias: CATS, rubros: RUBROS, tolerante, inicial } }).body
 }
 
 describe('Sinonimos', () => {
-  it('cabecera con miga y «Volver a la lista»', () => {
+  it('panel con el título y la cantidad, sin cabecera propia', () => {
     const h = html([S({})])
-    expect(h).toContain('Sinónimos de búsqueda')
-    expect(h).toContain('Volver a la lista')
-    expect(h).toContain('href="#/productos"')
+    expect(h).toContain('Sinónimos de búsqueda · 1')
+    expect(h).not.toContain('Volver a la lista')
   })
 
-  it('fila de palabra: sentido ↔, equivalente, el switch «Usarlo» prendido', () => {
+  it('fila de palabra: equivalente, «En los dos sentidos» y la llave prendida', () => {
     const h = html([S({})])
     expect(h).toContain('data-testid="sinonimo-cloro"')
-    expect(h).toContain('↔')
-    expect(h).toContain('en los dos sentidos')
     expect(h).toContain('lavandina')
-    expect(h).toContain('Usarlo')
-    expect(h).toMatch(/role="switch"[^>]*checked|checked[^>]*role="switch"/)
+    expect(h).toContain('En los dos sentidos')
+    expect(h).toContain('Prendido')
+    expect(h).toMatch(/role="switch"[^>]*aria-checked="true"/)
   })
 
-  it('un solo sentido va con → y la inactiva con el switch apagado y tinta-2', () => {
+  it('un solo sentido y la inactiva con la llave apagada', () => {
     const h = html([S({ termino: 'birra', equivalente: 'cerveza', ambosSentidos: false, activo: false })])
-    expect(h).toContain('en un solo sentido')
-    expect(h).toContain('Inactivo')
+    expect(h).toContain('Solo en este sentido')
+    expect(h).toContain('Apagado')
     expect(h).toMatch(/data-testid="sinonimo-alternar-birra"/)
-    expect(h).toMatch(/data-testid="sinonimo-birra"[^>]*>/)
-    expect(h).toContain('text-tinta-2')
+    expect(h).toMatch(/data-testid="sinonimo-birra"[^>]*data-activo="false"/)
   })
 
-  it('categoría: cuadradito del rubro e insignia «Categoría», siempre →', () => {
+  it('categoría: dice «categoría …», siempre en un sentido', () => {
     const h = html([S({ termino: 'fiambre', tipo: 'CATEGORIA', equivalente: null, categoriaId: 4, categoriaNombre: 'Fiambrería', ambosSentidos: false })])
-    expect(h).toContain('bg-rubro-fiambreria')
-    expect(h).toContain('Categoría</span>')
-    expect(h).toContain('en un solo sentido')
+    expect(h).toContain('categoría Fiambrería')
+    expect(h).toContain('Solo en este sentido')
   })
 
-  it('vacía: «Todavía no hay sinónimos.» y el pie de alta sigue', () => {
+  it('vacía: «Todavía no hay sinónimos.» y el alta sigue', () => {
     const h = html([])
     expect(h).toContain('Todavía no hay sinónimos.')
     expect(h).toContain('data-testid="sinonimos-alta"')
   })
 
-  it('pie de alta: segmentado, campos, casilla marcada y botón', () => {
+  it('alta: campos, tipo, casilla marcada y botón', () => {
     const h = html([S({})])
-    for (const t of ['Nuevo sinónimo', 'Otra palabra', 'Una categoría', 'Palabra', 'Equivale a', 'En los dos sentidos', 'Agregar sinónimo']) expect(h).toContain(t)
-    expect(h).toMatch(/<input[^>]*type="checkbox"[^>]*checked[^>]*data-testid="sinonimo-ambos"/)
+    for (const t of ['Si escriben', 'Busca también', 'Palabra o categoría', 'En los dos sentidos', 'Agregar']) expect(h).toContain(t)
+    expect(h).toContain('data-testid="sinonimo-ambos"')
     expect(h).toContain('data-testid="sinonimo-termino"')
     expect(h).toContain('data-testid="sinonimo-equivalente"')
     expect(h).not.toContain('data-testid="sinonimo-error"')

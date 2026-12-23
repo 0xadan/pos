@@ -59,13 +59,13 @@ describe('BloquePrecioProducto', () => {
 
 describe('FotoProducto en el alta (RF-56)', () => {
   const base = { esDueno: true, alCambiar: () => {}, alAviso: () => {} }
-  it('sin producto: Subir foto y webcam, sin «Quitar fondo» (hace falta el producto creado)', () => {
+  it('sin producto: subir y cámara, sin «Quitar fondo» (hace falta el producto creado)', () => {
     const h = render(FotoProducto, { props: { ...base, productoId: null, fotoUrl: null } }).body
     expect(h).toContain('foto-subir')
     expect(h).toContain('foto-webcam')
     expect(h).not.toContain('foto-quitar-fondo')
   })
-  it('con la foto elegida en memoria: vista previa y «Quitar foto», todavía sin «Quitar fondo»', () => {
+  it('con la foto elegida en memoria: vista previa y «Quitar la foto», todavía sin «Quitar fondo»', () => {
     const h = render(FotoProducto, { props: { ...base, productoId: null, fotoUrl: 'data:image/png;base64,AAAA' } }).body
     expect(h).toContain('foto-miniatura')
     expect(h).toContain('foto-quitar"')

@@ -1,0 +1,104 @@
+// Pieza de varias ofertas en una sola imagen (lámina P-WhatsApp; RF-57, RF-73): sello «OFERTAS DE LA SEMANA», un renglón
+// por oferta (nombre, precio de antes tachado y precio; el primero en amarillo) y «Hasta el dd/mm · Comercio». Pura, como
+// pieza.ts: `lienzo.ts` la pinta. El posteo es cuadrado (1080×1080); el estado, 1080×1920 dentro de las zonas libres.
+// Los importes vienen del backend en centavos; acá no se calcula nada.
+import { formatearPantalla } from '../dinero'
+import type { Publicacion } from '../publicacionApi'
+import { cortarConPuntos, type Medir } from './ajuste'
+import type { DatosPieza, Formato, Operacion, Pieza } from './pieza'
+
+const ANCHO = 1080
+const MARGEN = 64
+const FONDO = '#13315C'
+const LINEA = '#2B4A78'
+const SUAVE = '#D7E0EE'
+const AMARILLO = '#FFC627'
+const BLANCO = '#FFFFFF'
+
+export interface Renglon {
+  nombre: string
+  antes: string
+  precio: string
+}
+
+/** El renglón de una oferta: con un producto, su nombre; con varios, el título de la oferta. */
+export function renglonDe(p: Publicacion): Renglon {
+  const uno = p.items.length === 1 ? p.items[0] : undefined
+  const porKg = p.tipo === 'PRECIO' && uno?.tipoProducto === 'PESABLE' ? '/kg' : ''
+  const lote = p.tipo === 'CANTIDAD' && p.cantidadMinima !== null ? `${p.cantidadMinima} × ` : ''
+  const antes = p.precioNormalCentavos > p.precioOfertaCentavos ? `${lote}${formatearPantalla(p.precioNormalCentavos)}${porKg}` : ''
+  return { nombre: uno?.nombre ?? p.titulo, antes, precio: `${lote}${formatearPantalla(p.precioOfertaCentavos)}${porKg}` }
+}
+
+/** «Hasta el 31/12»: la primera que vence manda (la vigencia termina a las 00:00 de Argentina del día siguiente). */
+export function hastaDe(ofertas: readonly Publicacion[]): string {
+  const fin = Math.min(...ofertas.map((o) => Date.parse(o.vigenciaHasta)))
+  if (!Number.isFinite(fin)) return ''
+  const t = new Date(fin - 3 * 3_600_000)
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return `Hasta el ${dos(t.getUTCDate())}/${dos(t.getUTCMonth() + 1)}`
+}
+
+export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: DatosPieza['comercio'], formato: Formato, medir: Medir): Pieza {
+  const alto = formato === 'estado' ? 1920 : 1080
+  const ops: Operacion[] = [{ tipo: 'rect', x: 0, y: 0, ancho: ANCHO, alto, color: FONDO }]
+  const n = Math.max(ofertas.length, 1)
+  const paso = Math.min(Math.floor(690 / n), 190)
+  const bloque = 150 + n * paso + 90
+  const arriba = Math.floor((alto - bloque) / 2)
+  const sello = 'OFERTAS DE LA SEMANA'
+  const anchoSello = Math.min(medir(sello, 50, 900) + 80, ANCHO - 2 * MARGEN)
+  ops.push({ tipo: 'rect', x: (ANCHO - anchoSello) / 2, y: arriba, ancho: anchoSello, alto: 96, color: BLANCO, radio: 16 })
+  ops.push({ tipo: 'texto', texto: sello, x: ANCHO / 2, y: arriba + 66, tam: 50, color: '#0E2647', peso: 900, alinear: 'middle' })
+  const tamNombre = Math.min(50, Math.floor(paso * 0.3))
+  ofertas.forEach((o, i) => {
+    const r = renglonDe(o)
+    const y = arriba + 140 + i * paso
+    ops.push({ tipo: 'rect', x: MARGEN, y, ancho: ANCHO - 2 * MARGEN, alto: 3, color: LINEA })
+    // El precio se achica (hasta 56) antes de cortar el nombre.
+    let tamPrecio = Math.min(i === 0 ? 96 : 70, Math.floor(paso * (i === 0 ? 0.55 : 0.42)))
+    while (tamPrecio > 56 && medir(r.nombre, tamNombre, 800) > ANCHO - 2 * MARGEN - medir(r.precio, tamPrecio, 900) - 30) tamPrecio -= 4
+    ops.push({ tipo: 'texto', texto: r.precio, x: ANCHO - MARGEN, y: y + Math.round(paso * 0.55), tam: tamPrecio, color: i === 0 ? AMARILLO : BLANCO, peso: 900, alinear: 'end' })
+    const libre = ANCHO - 2 * MARGEN - medir(r.precio, tamPrecio, 900) - 30
+    const nombre = medir(r.nombre, tamNombre, 800) <= libre ? r.nombre : cortarConPuntos(r.nombre, libre, tamNombre, medir)
+    ops.push({ tipo: 'texto', texto: nombre, x: MARGEN, y: y + Math.round(paso * 0.45), tam: tamNombre, color: BLANCO, peso: 800, alinear: 'start' })
+    if (r.antes !== '') {
+      const tam = Math.round(tamNombre * 0.8)
+      const base = y + Math.round(paso * 0.45) + tam + 14
+      ops.push({ tipo: 'texto', texto: r.antes, x: MARGEN, y: base, tam, color: SUAVE, peso: 500, alinear: 'start' })
+      ops.push({ tipo: 'tachado', x: MARGEN, y: base - Math.round(tam * 0.32), ancho: medir(r.antes, tam, 500), color: SUAVE })
+    }
+  })
+  const pie = [hastaDe(ofertas), comercio].filter((t) => t !== '').join(' · ')
+  ops.push({ tipo: 'texto', texto: pie, x: ANCHO / 2, y: arriba + bloque - 20, tam: 40, color: SUAVE, peso: 600, alinear: 'middle' })
+  return { ancho: ANCHO, alto, operaciones: ops }
+}
+
+/**
+ * Fotos de otros productos («+ Otra foto del catálogo»). En la pieza de una oferta van en recuadros a los costados del
+ * producto (tres por lado); en la de varias, en una tira debajo (el posteo se alarga lo que ocupa la tira).
+ */
+export function conFotosExtra(pieza: Pieza, urls: readonly string[]): Pieza {
+  const usables = urls.slice(0, 6)
+  if (usables.length === 0) return pieza
+  const lado = 150
+  const deVarias = pieza.operaciones[0]?.tipo === 'rect' && pieza.operaciones[0].color === FONDO
+  const extra = usables.flatMap((url, i): Operacion[] => {
+    const hueco = 18
+    const x = deVarias
+      ? (pieza.ancho - usables.length * lado - (usables.length - 1) * hueco) / 2 + i * (lado + hueco)
+      : i < 3 ? 40 : pieza.ancho - 40 - lado
+    const y = deVarias ? pieza.alto - hueco - (pieza.alto === 1920 ? 200 : 0) : (pieza.alto === 1920 ? 485 : 200) + (i % 3) * (lado + hueco)
+    return [
+      { tipo: 'rect', x, y, ancho: lado, alto: lado, color: BLANCO, radio: 20 },
+      { tipo: 'foto', url, x: x + 10, y: y + 10, ancho: lado - 20, alto: lado - 20 },
+    ]
+  })
+  if (!deVarias || pieza.alto === 1920) {
+    const operaciones = deVarias ? extra.map((o) => (o.tipo === 'rect' || o.tipo === 'foto' ? { ...o, y: o.y - lado } : o)) : extra
+    return { ...pieza, operaciones: [...pieza.operaciones, ...operaciones] }
+  }
+  const alto = pieza.alto + lado + 36
+  const [fondo, ...resto] = pieza.operaciones
+  return { ancho: pieza.ancho, alto, operaciones: [{ ...fondo, alto } as Operacion, ...resto, ...extra] }
+}

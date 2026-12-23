@@ -6,7 +6,7 @@
 // el archivo vive en <POS_E2E_TMP>/pos-e2e-datos/balanza/plu.csv (ruta por defecto).
 //
 // Contrato de pantalla que asume la spec:
-//   - Productos (#/productos): T-DIS-06 carril A (relevamiento c.3): «Exportar a la balanza» es un ítem
+//   - Productos (#/productos): pestaña «Balanza e importar»: «Exportar ahora» es un botón
 //     (role="menuitem") del menú «Más» de la cabecera. Resultado bajo la cabecera, en
 //     data-testid="exportar-plu-resultado" (avisos role="status"): «Listo: se exportaron N pesables a
 //     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
@@ -62,20 +62,11 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
   await expect.poll(leerPLU, { timeout: 15_000 }).toContain('101;Jamón Cocido;12000,00;PESABLE')
   rmSync(rutaPLU())
 
-  await page.goto('/#/productos')
-  await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
-  const mas = page.getByRole('button', { name: 'Más' })
-  const item = page.getByRole('menu', { name: 'Más' }).getByRole('menuitem', { name: 'Exportar a la balanza' })
+  await page.goto('/#/productos/balanza')
+  const boton = page.getByTestId('exportar-plu')
   const resultado = page.getByTestId('exportar-plu-resultado')
-  const boton = {
-    async click(): Promise<void> {
-      await mas.click()
-      await expect(item).toBeEnabled()
-      await item.click()
-    },
-  }
 
-  // En vuelo, el ítem queda deshabilitado: una sola llamada.
+  // En vuelo, el botón queda deshabilitado: una sola llamada.
   let llamadas = 0
   let soltar: () => void = () => {}
   const enVuelo = new Promise<void>((r) => (soltar = r))
@@ -85,9 +76,7 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
     await ruta.continue()
   })
   await boton.click()
-  await mas.click()
-  await expect(item).toBeDisabled()
-  await page.keyboard.press('Escape')
+  await expect(boton).toBeDisabled()
   soltar()
   await expect(resultado).toContainText(/Listo: se exportó 1 pesable a .*plu\.csv\.|Listo: se exportaron \d+ pesables a .*plu\.csv\./)
   expect(llamadas).toBe(1)

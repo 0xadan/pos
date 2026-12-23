@@ -84,7 +84,7 @@ function item(v: unknown): ItemPublicacion {
   }
 }
 
-function publicacion(v: unknown): Publicacion {
+export function mapearPublicacion(v: unknown): Publicacion {
   const o = objeto(v)
   if (!Array.isArray(o.items)) invalida()
   return {
@@ -111,7 +111,7 @@ function publicacion(v: unknown): Publicacion {
 export function crearClientePublicacion(api: Api) {
   return {
     async obtener(id: number): Promise<Publicacion> {
-      return publicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
+      return mapearPublicacion(await api.pedir<unknown>('GET', `/api/ofertas/${id}/publicacion`))
     },
     async marcarPublicada(id: number): Promise<{ ofertaId: number; publicadaEn: string }> {
       const o = objeto(await api.pedir<unknown>('POST', `/api/ofertas/${id}/publicada`))

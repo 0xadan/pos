@@ -8,10 +8,10 @@
 // oferta-marca (data-marca = bajo-piso | costo-estimado), oferta-estado, oferta-abrir, ofertas-vacia, ofertas-error;
 // ficha: oferta-titulo, oferta-tipo-<TIPO>, oferta-cantidad-minima, oferta-precio, oferta-descuento-pesos,
 // oferta-descuento-pct, oferta-margen-minimo, oferta-desde, oferta-hasta, oferta-producto (data-rol, data-producto-id),
-// oferta-agregar-producto (data-rol), buscar-producto-oferta, oferta-resultado-busqueda, oferta-nota, oferta-error,
+// buscar-producto-oferta, buscar-producto-complemento, oferta-resultado-busqueda, oferta-nota, oferta-error,
 // oferta-ok, oferta-volver, oferta-guardar-borrador, oferta-guardar-activar, oferta-guardar, oferta-terminar,
 // oferta-terminar-confirmar; simulador: sim-margen (data-bajo-piso), sim-margen-pct, sim-seguro, sim-bajo-piso (caja roja
-// del 409), sim-guardar-igual. Las ofertas se arman por API con el Dueño; los productos son propios de cada prueba
+// del 409), oferta-pin, oferta-pin-error. Las ofertas se arman por API con el Dueño; los productos son propios de cada prueba
 // (sufijo SUF) para no chocar con AD-4 (sin solapes) ni con otras specs, y cada prueba termina las ofertas que creó.
 import { expect, test, type Page, type Route } from '@playwright/test'
 import {
@@ -23,7 +23,6 @@ import {
   escanearConLector,
   esperarConectada,
   esperarLetra,
-  ingresarPin,
   irAGestion,
   limpiarTicketSiExiste,
   tituloCaja,
@@ -163,8 +162,7 @@ async function irAFicha(page: Page, id: number): Promise<void> {
 }
 /** Elige un producto con el buscador de la ficha (con un solo resultado se elige solo). */
 async function elegirProducto(page: Page, rol: string, p: ProductoOf): Promise<void> {
-  await page.locator(`[data-testid="oferta-agregar-producto"][data-rol="${rol}"]`).click()
-  await page.getByTestId('buscar-producto-oferta').fill(p.nombre)
+  await page.getByTestId(rol === 'COMPLEMENTO' ? 'buscar-producto-complemento' : 'buscar-producto-oferta').fill(p.nombre)
   const fila = page.locator(`[data-testid="oferta-producto"][data-producto-id="${p.id}"]`)
   await expect(async () => {
     const res = page.getByTestId('oferta-resultado-busqueda').first()
@@ -238,49 +236,46 @@ async function simularLista(page: Page, ofertas: unknown[], alertas: unknown = {
   await page.route(/\/api\/ofertas\/alertas$/, (r) => r.fulfill({ json: alertas }))
 }
 
-// HU-11 @PC-5, CP-60, RN-25 (dibujos Ofertas y OfertasBajoPiso): aviso fijo de piso, contador ámbar en la barra, marcas y estados.
-test('ofertas: HU-11 CP-60 la lista muestra el aviso de piso, el contador, las marcas y los 7 estados del dibujo', async ({ page }) => {
+/** La fila de una oferta: el id va en el título (lámina P-Ofertas). */
+const filaDe = (page: Page, id: number) => page.getByTestId('oferta-fila').filter({ has: page.locator(`[data-id="${id}"]`) })
+
+// HU-11 @PC-5, CP-60, RN-25 (lámina P-Ofertas): tarjetas que filtran, marcas y estados con ícono y palabra.
+test('ofertas: HU-11 CP-60 la lista muestra las tarjetas, las marcas y los 7 estados', async ({ page }) => {
   await simularLista(page, SIETE, ALERTA_FIDEOS)
   await abrirEmparejada(page)
   await irALista(page)
 
-  await expect(page.getByTestId('ofertas-aviso-piso')).toContainText('1 oferta quedó bajo el margen mínimo.')
-  await expect(page.getByTestId('contador-nav-ofertas')).toHaveText('1')
+  await expect(page.getByTestId('resumen-bajo-piso')).toContainText('revisala')
   await expect(page.getByTestId('oferta-fila')).toHaveCount(7)
-  // Orden del backend, estados visibles (decisión 1 del Dueño).
+  // Orden del backend.
   await expect(page.getByTestId('oferta-fila').locator('[data-testid="oferta-estado"]')).toHaveText([
-    '✓ Vigente',
-    '✓ Vigente',
-    '✓ Vigente',
+    'Vence en 3 días',
+    'Vigente',
+    'Bajo tu margen',
     new RegExp(`^Empieza el \\d{2}/\\d{2}$`),
     'Borrador',
     'Vencida',
     'Terminada',
   ])
-  const fila = (id: number) => page.locator(`[data-testid="oferta-fila"][data-id="${id}"]`)
-  await expect(fila(1).getByTestId('oferta-margen')).toHaveText('20,6 %')
-  await expect(fila(2).getByTestId('oferta-margen')).toHaveText('17,34 %')
-  await expect(fila(3).getByTestId('oferta-margen')).toHaveText('10 %')
-  // Marcas: «! Bajo el piso» gana sobre «Costo estimado»; los fideos están en alertas.
-  await expect(fila(3).getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'bajo-piso')
-  await expect(fila(3).getByTestId('oferta-marca')).toContainText('bajo tu margen')
-  await expect(fila(4).getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'costo-estimado')
-  await expect(fila(4).getByTestId('oferta-marca')).toContainText('costo estimado')
-  await expect(fila(1).getByTestId('oferta-marca')).toHaveCount(0)
-  // «Editar» salvo en las terminadas (y la vencida), que dicen «Ver» solo la FINALIZADA según el dibujo.
-  // En «lista + panel» la fila entera es el enlace a la ficha (ya no hay botón «Editar» / «Ver»).
-  await expect(fila(1)).toHaveAttribute('href', /#\/ofertas\/1$/)
-  await expect(fila(7)).toHaveAttribute('href', /#\/ofertas\/7$/)
+  await expect(filaDe(page, 1).getByTestId('oferta-margen')).toHaveText('20,6 %')
+  await expect(filaDe(page, 2).getByTestId('oferta-margen')).toHaveText('17,34 %')
+  await expect(filaDe(page, 3).getByTestId('oferta-margen')).toHaveText('10 %')
+  // Marcas: «Bajo tu margen» gana sobre «costo estimado»; los fideos están en alertas.
+  await expect(filaDe(page, 3).getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'bajo-piso')
+  await expect(filaDe(page, 4).getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'costo-estimado')
+  await expect(filaDe(page, 4).getByTestId('oferta-marca')).toContainText('costo estimado')
+  await expect(filaDe(page, 1).getByTestId('oferta-marca')).toHaveCount(0)
+  await expect(filaDe(page, 1).getByTestId('oferta-abrir')).toHaveAttribute('href', /#\/ofertas\/1$/)
+  await expect(filaDe(page, 7).getByTestId('oferta-abrir')).toHaveAttribute('href', /#\/ofertas\/7$/)
   await test.info().attach('Ofertas', { body: await page.screenshot(), contentType: 'image/png' })
 
-  // «Ver» elige el chip «Bajo el piso» y deja solo los fideos.
-  await page.getByTestId('ofertas-aviso-ver').click()
+  // La tarjeta «Bajo tu margen» deja solo los fideos.
+  await page.getByTestId('resumen-bajo-piso').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(1)
-  await expect(fila(3)).toBeVisible()
-  await expect(page.getByTestId('filtro-ofertas-bajo-piso')).toBeVisible()
+  await expect(filaDe(page, 3)).toBeVisible()
   await test.info().attach('OfertasBajoPiso', { body: await page.screenshot(), contentType: 'image/png' })
 
-  // «Terminadas» incluye la vencida y la finalizada; «Activas» incluye la que empieza pronto.
+  // «Terminadas» incluye la vencida y la finalizada; «Vigentes» incluye la que empieza pronto.
   await page.getByTestId('filtro-ofertas-terminadas').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(2)
   await page.getByTestId('filtro-ofertas-activas').click()
@@ -289,16 +284,14 @@ test('ofertas: HU-11 CP-60 la lista muestra el aviso de piso, el contador, las m
   await expect(page.getByTestId('oferta-fila')).toHaveCount(1)
 })
 
-// CP-60 (diferencia 4 del plan): sin alertas no hay aviso ni contador, y el chip «Bajo el piso» no existe;
-// un filtro sin filas dice «Ninguna oferta en este filtro.».
-test('ofertas: sin alertas no hay aviso, contador ni chip de piso; un filtro vacío lo dice', async ({ page }) => {
+// CP-60 (diferencia 4 del plan): sin alertas la tarjeta queda en cero; un filtro sin filas lo dice.
+test('ofertas: sin alertas la tarjeta de margen queda en cero; un filtro vacío lo dice', async ({ page }) => {
   await simularLista(page, SIETE.slice(0, 2))
   await abrirEmparejada(page)
   await irALista(page)
   await expect(page.getByTestId('oferta-fila')).toHaveCount(2)
-  await expect(page.getByTestId('ofertas-aviso-piso')).toHaveCount(0)
-  await expect(page.getByTestId('contador-nav-ofertas')).toHaveCount(0)
-  await expect(page.getByTestId('filtro-ofertas-bajo-piso')).toHaveCount(0)
+  await expect(page.getByTestId('resumen-bajo-piso')).toContainText('0')
+  await expect(page.getByTestId('resumen-bajo-piso')).not.toContainText('revisala')
   await page.getByTestId('filtro-ofertas-borradores').click()
   await expect(page.getByTestId('oferta-fila')).toHaveCount(0)
   await expect(page.getByText('Ninguna oferta en este filtro.')).toBeVisible()
@@ -325,7 +318,7 @@ test('ofertas: HU-11 la lista vacía y el error de carga con «Reintentar»', as
   await page.unroute(/\/api\/ofertas(\?.*)?$/)
   await page.route(/\/api\/ofertas(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { ofertas: [] } }) : r.fallback()))
   await page.reload()
-  await expect(page.getByTestId('ofertas-vacia')).toContainText('Todavía no hay ofertas.')
+  await expect(page.getByTestId('ofertas-vacia')).toContainText('Todavía no armaste ninguna oferta.')
   await test.info().attach('OfertasVacia', { body: await page.screenshot(), contentType: 'image/png' })
 })
 
@@ -412,14 +405,15 @@ test('ofertas: HU-11 CP-26 alta de «2 Yogures a $3.500» con el simulador y «G
 
   try {
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('oferta-ok')).toContainText('✓ Oferta guardada.')
+    await expect(page.getByTestId('oferta-ok')).toContainText('Oferta guardada.')
     await expect(page).toHaveURL(/#\/ofertas\/\d+$/)
     const guardada = (await listarOfertas(page)).find((o) => o.titulo === titulo) as Record<string, unknown> | undefined
     expect(guardada).toMatchObject({ estado: 'ACTIVA', tipo: 'CANTIDAD', cantidad_minima: 2, precio_centavos: 350_000 })
     expect((guardada!.items as Array<{ cantidad_milesimas: number; producto_id: number }>)[0]).toMatchObject({ producto_id: yogur.id, cantidad_milesimas: 1000 })
 
+    await page.getByTestId('oferta-cerrar').click()
     const fila = page.locator('[data-testid="oferta-fila"]', { hasText: titulo })
-    await expect(fila.getByTestId('oferta-estado')).toHaveText('✓ Vigente')
+    await expect(fila.getByTestId('oferta-estado')).toHaveText('Vigente')
   } finally {
     await terminarPorTitulo(page, titulo)
   }
@@ -472,9 +466,8 @@ test('ofertas: AD-1 si se pierde la respuesta de un alta, el reintento no duplic
   expect((await listarOfertas(page)).filter((o) => o.titulo === titulo), 'no se duplicó').toHaveLength(1)
 })
 
-// «No se guarda una oferta por debajo del piso» (HU-11 @PC-5, CP-58, RN-25, RN-21, AD-4, AD-10) — OfertaCruzada, OfertaBajoPiso,
-// OfertaPin: cruzada hamburguesa + pan con $500 (máximo seguro $420).
-test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» fuerza; $420 guarda sin PIN', async ({ page }) => {
+// «No se guarda una oferta por debajo del piso» (HU-11 @PC-5, CP-58, RN-25, RN-21, AD-4, AD-10) — lámina P-Oferta-bajo-margen: cruzada hamburguesa + pan con $500 (máximo seguro $420).
+test('ofertas: HU-11 CP-58 no se guarda bajo el piso; el PIN del Dueño fuerza; $420 guarda sin PIN', async ({ page }) => {
   await abrirEmparejada(page)
   const hamburguesa = await producto(page, 'Hamburguesa Piso', 170_000, 120_000)
   const pan = await producto(page, 'Pan Piso', 102_000, 80_000)
@@ -488,7 +481,7 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» f
   await page.getByTestId('oferta-descuento-pesos').fill('500')
   await llenarFechas(page)
 
-  // La tarjeta del margen pasa a ámbar y el simulador ofrece el descuento máximo seguro.
+  // El margen queda marcado y el simulador ofrece el descuento máximo seguro.
   await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'true')
   await expect(page.getByTestId('sim-seguro')).toContainText('$420')
   await test.info().attach('OfertaCruzada', { body: await page.screenshot(), contentType: 'image/png' })
@@ -505,25 +498,21 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» f
     expect((await listarOfertas(page)).some((o) => o.titulo === titulo), 'no se guardó').toBe(false)
     await test.info().attach('OfertaBajoPiso', { body: await page.screenshot(), contentType: 'image/png' })
 
-    // AD-4: cualquier edición borra la caja roja y el forzado pendiente.
+    // AD-4: cualquier edición borra el mensaje del backend.
     await page.getByTestId('oferta-descuento-pesos').fill('510')
-    await expect(page.getByTestId('sim-bajo-piso')).toHaveCount(0)
-    await expect(page.getByTestId('sim-guardar-igual')).toHaveCount(0)
+    await expect(page.getByTestId('sim-bajo-piso')).not.toContainText('El descuento máximo seguro')
     await page.getByTestId('oferta-descuento-pesos').fill('500')
     await page.getByTestId('oferta-guardar-activar').click()
-    await expect(page.getByTestId('sim-guardar-igual')).toBeVisible()
+    await expect(page.getByTestId('sim-bajo-piso')).toContainText('El descuento máximo seguro')
 
-    // «Guardar igual · PIN»: la ventanita dice el motivo; un PIN malo queda abierta con el error; con el PIN se guarda.
-    await page.getByTestId('sim-guardar-igual').click()
-    await expect(ventanaPin(page)).toContainText('Oferta bajo el margen mínimo')
-    await test.info().attach('OfertaPin', { body: await page.screenshot(), contentType: 'image/png' })
-    const ventana = await ingresarPin(page, PIN_MALO)
-    await expect(ventana.getByRole('alert')).toContainText('PIN incorrecto.')
-    await expect(ventana).toBeVisible()
+    // Un PIN malo deja el error al lado del campo; con el PIN se guarda.
+    const campo = page.getByTestId('oferta-pin')
+    await campo.fill(PIN_MALO)
+    await campo.press('Enter')
+    await expect(page.getByTestId('oferta-pin-error')).toContainText('PIN incorrecto.')
     expect((await listarOfertas(page)).some((o) => o.titulo === titulo)).toBe(false)
-    await ventana.getByLabel(/PIN/).fill(PIN_E2E)
-    await page.keyboard.press('Enter')
-    await expect(ventanaPin(page)).toHaveCount(0)
+    await campo.fill(PIN_E2E)
+    await campo.press('Enter')
     await expect(page.getByTestId('oferta-ok')).toBeVisible()
     const guardada = (await listarOfertas(page)).find((o) => o.titulo === titulo)
     expect(guardada, 'se guardó con el PIN del Dueño').toMatchObject({ estado: 'ACTIVA', descuento_centavos: 50_000 })
@@ -540,7 +529,7 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» f
     await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'false')
     await page.getByTestId('oferta-guardar-activar').click()
     await expect(page.getByTestId('oferta-ok')).toBeVisible()
-    await expect(ventanaPin(page)).toHaveCount(0)
+    await expect(page.getByTestId('oferta-pin')).toHaveCount(0)
     expect((await listarOfertas(page)).find((o) => o.titulo === titulo420)).toMatchObject({ estado: 'ACTIVA' })
   } finally {
     await terminarPorTitulo(page, titulo)
@@ -549,6 +538,7 @@ test('ofertas: HU-11 CP-58 no se guarda bajo el piso; «Guardar igual · PIN» f
 })
 
 async function abrirNuevaDesdeFicha(page: Page): Promise<void> {
+  await page.getByTestId('oferta-cerrar').click()
   await expect(page.getByTestId('nueva-oferta')).toBeVisible()
   await page.getByTestId('nueva-oferta').click()
   await expect(page).toHaveURL(/#\/ofertas\/nueva$/)
@@ -678,7 +668,7 @@ test('ofertas: AD-5 O3 con ventas solo se editan el título y el fin (venta real
     expect(c.status(), await c.text()).toBe(200)
 
     await irAFicha(page, o.id)
-    await expect(page.getByTestId('oferta-nota')).toHaveText('Ya tuvo ventas: solo cambian el título y el fin.')
+    await expect(page.getByTestId('oferta-nota')).toHaveText('Esta oferta ya tuvo ventas. Solo se puede cambiar el título y la fecha de fin.')
     await expect(page.getByTestId('oferta-titulo')).toBeEnabled()
     await expect(page.getByTestId('oferta-hasta')).toBeEnabled()
     await expect(page.getByTestId('oferta-precio')).toBeDisabled()
@@ -714,7 +704,7 @@ test('ofertas: AD-5 un 409 oferta_con_ventas va tal cual y la ficha pasa al modo
     await page.getByTestId('oferta-precio').fill('880')
     await page.getByTestId('oferta-guardar').click()
     await expect(page.getByTestId('oferta-error')).toHaveText(MSG)
-    await expect(page.getByTestId('oferta-nota')).toHaveText('Ya tuvo ventas: solo cambian el título y el fin.')
+    await expect(page.getByTestId('oferta-nota')).toHaveText('Esta oferta ya tuvo ventas. Solo se puede cambiar el título y la fecha de fin.')
     await expect(page.getByTestId('oferta-precio')).toBeDisabled()
   } finally {
     await terminar(page, o.id)
@@ -731,16 +721,14 @@ test('ofertas: CP-60 una compra que sube el costo deja la oferta vigente y la ma
   try {
     await subirCosto(page, p.id, 95_000) // piso 15 % sobre costo: 1.092,50 > $1.000
     await irALista(page)
-    await expect(page.getByTestId('ofertas-aviso-piso')).toBeVisible()
-    await expect(page.getByTestId('contador-nav-ofertas')).toBeVisible()
-    const fila = page.locator(`[data-testid="oferta-fila"][data-id="${o.id}"]`)
+    await expect(page.getByTestId('resumen-bajo-piso')).toContainText('revisala')
+    const fila = filaDe(page, o.id)
     await expect(fila.getByTestId('oferta-marca')).toHaveAttribute('data-marca', 'bajo-piso')
-    await expect(fila.getByTestId('oferta-estado')).toHaveText('✓ Vigente')
-    await page.getByTestId('filtro-ofertas-bajo-piso').click()
+    await expect(fila.getByTestId('oferta-estado')).toHaveText('Bajo tu margen')
+    await page.getByTestId('resumen-bajo-piso').click()
     await expect(fila).toBeVisible()
-    await fila.click()
-    await expect(page.getByTestId('res-vacio')).toBeVisible() // una vigente sin ventas abre en «Resultado» (T-PC5-12)
-    await page.getByTestId('oferta-pestanas-simulador').click()
+    await fila.getByTestId('oferta-abrir').click()
+    await expect(page.getByTestId('res-vacio')).toBeVisible()
     await expect(page.getByTestId('sim-margen')).toHaveAttribute('data-bajo-piso', 'true')
     await test.info().attach('OfertaPrecioAlerta', { body: await page.screenshot(), contentType: 'image/png' })
     expect((await listarOfertas(page)).find((x) => x.id === o.id)).toMatchObject({ estado: 'ACTIVA', vigente: true })
@@ -749,7 +737,7 @@ test('ofertas: CP-60 una compra que sube el costo deja la oferta vigente y la ma
   }
 })
 
-// RN-15, AD-6: con el buscador abierto la lectura llena su campo y elige el producto; en cualquier otro campo se deshace con
+// RN-15, AD-6: con el foco en el buscador la lectura llena su campo y elige el producto; en cualquier otro campo se deshace con
 // sonido de error y el Enter nunca envía; con «¿Terminar la oferta?» abierto no confirma nada.
 test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro campo o en el modal de terminar se ignora', async ({ page }) => {
   await contarTonosError(page)
@@ -761,10 +749,9 @@ test('ofertas: RN-15 AD-6 el lector solo llena el buscador de productos; en otro
   try {
     await abrirNueva(page)
     const posts = await conteoPosts(page, /\/api\/ofertas(\/.*)?$/)
-    // 1) buscador abierto: la lectura llena el campo y elige el producto (un solo resultado).
+    // 1) con el buscador enfocado, la lectura llena el campo y elige el producto (un solo resultado).
     await page.getByTestId('oferta-tipo-PRECIO').click()
-    await page.locator('[data-testid="oferta-agregar-producto"]').first().click()
-    await expect(page.getByTestId('buscar-producto-oferta')).toBeFocused()
+    await page.getByTestId('buscar-producto-oferta').click()
     await escanearConLector(page, p.ean)
     await expect(page.locator(`[data-testid="oferta-producto"][data-producto-id="${p.id}"]`)).toBeVisible()
 

@@ -5,7 +5,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   BOTON_DESHACER_VENTA,
-  BOTON_QUITAR_DE_LA_LISTA,
   BOTON_REIMPRIMIR_TICKET_FACTURA,
   contarTonosError,
   LABEL_CODIGO_O_NOMBRE,
@@ -282,8 +281,8 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m).toHaveCount(0)
   })
 
-  // RF-15 (lienzo Etiquetas): precio nuevo, «Quitar de la lista» sobre las tildadas, «Imprimir N etiquetas».
-  test('Etiquetas: lectura suma, precio a la derecha, quitar las tildadas', async ({ page }) => {
+  // RF-15 (lienzo Etiquetas): precio nuevo, «Quitar» por renglón, «Imprimir N etiquetas».
+  test('Etiquetas: lectura suma, precio a la derecha, quitar un renglón', async ({ page }) => {
     // Cola vacía para empezar.
     const r = await page.request.get('/api/etiquetas?estado=PENDIENTE')
     for (const e of (await r.json()) as Array<{ id: number }>) {
@@ -303,8 +302,7 @@ test.describe('modales como el lienzo — carril D', () => {
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 2 etiquetas')
     await filas.filter({ hasText: PROD_B }).getByRole('checkbox').uncheck()
     await expect(m.getByRole('button', { name: NOMBRE_IMPRIMIR_ETIQUETAS })).toHaveText('Imprimir 1 etiqueta')
-    await m.getByRole('button', { name: BOTON_QUITAR_DE_LA_LISTA, exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click()
+    await filas.filter({ hasText: PROD_A }).getByTestId('etiqueta-quitar').click()
     await expect(filas).toHaveCount(1)
     await expect(filas).toContainText(PROD_B)
   })

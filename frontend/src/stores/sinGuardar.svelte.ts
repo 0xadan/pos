@@ -5,16 +5,33 @@
 
 type Consulta = () => boolean
 
+/** Lo que la ficha cuenta de sus cambios para la ventana: qué cambió y cómo guardarlo. */
+export interface DetalleSinGuardar {
+  nombre: string
+  cambios: { rotulo: string; enFrase: { articulo: 'el' | 'la' | 'los'; nombre: string }; antes: string; despues: string }[]
+  /** true = quedó todo guardado y se puede salir. */
+  guardar: () => Promise<boolean>
+}
+
 let consultas: Consulta[] = []
+const detalles = new WeakMap<Consulta, () => DetalleSinGuardar>()
 
 export const sinGuardar = $state<{ destino: string | null }>({ destino: null })
 
-/** Anota una ficha; devuelve la función que la saca (al desmontarse). */
-export function anotarSinGuardar(consulta: Consulta): () => void {
+/** Anota una ficha; devuelve la función que la saca (al desmontarse). Con `detalle`, la ventana lista lo cambiado. */
+export function anotarSinGuardar(consulta: Consulta, detalle?: () => DetalleSinGuardar): () => void {
   consultas.push(consulta)
+  if (detalle) detalles.set(consulta, detalle)
   return () => {
     consultas = consultas.filter((c) => c !== consulta)
+    detalles.delete(consulta)
   }
+}
+
+/** El detalle de la primera ficha con cambios que lo sepa contar; null si ninguna. */
+export function detalleSinGuardar(): DetalleSinGuardar | null {
+  for (const c of consultas) if (c()) return detalles.get(c)?.() ?? null
+  return null
 }
 
 export function hayCambiosSinGuardar(): boolean {

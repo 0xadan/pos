@@ -86,7 +86,7 @@ test('contenido neto: pasar a pesable lo oculta y lo vacía', async ({ page }) =
   await campo(page).fill('400')
   await guardar(page).click()
   await expect(page.getByText('Cambios guardados.')).toBeVisible()
-  await page.getByRole('tab', { name: 'Pesable (kg)' }).click()
+  await page.getByTestId('tipo-producto').selectOption('PESABLE')
   await expect(campo(page)).toHaveCount(0)
   await page.getByLabel('Precio por kg').fill('2600')
   await page.getByLabel('PLU (100 a 399)').fill(String(200 + Math.floor(Math.random() * 100)))

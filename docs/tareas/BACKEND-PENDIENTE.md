@@ -18,7 +18,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Juntar productos en un grupo de precio («Elegir varios»)
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): ventana «Grupo nuevo», con aviso si el precio queda bajo el costo más alto.
 
 - `POST /api/grupos-precio/juntar` con `{"nombre": "Galletitas Oreo", "producto_ids": [12, 40], "precio_centavos": 125000}` → 201 `{"id": 7}`. Solo el Dueño.
 - El precio tiene que ser el de alguno de los elegidos; el costo del grupo es el más alto. De 2 a 200, sin repetir.
@@ -27,13 +27,13 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Grupos sugeridos
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): al pie de la lista de grupos.
 
 - `GET /api/grupos-precio/sugeridos` → `[{"nombre": "Yogur Ser 190 g", "detalle": "Frutilla y Vainilla · de $1.200 a $1.250", "producto_ids": [1, 2]}]` (hasta 20). Solo el Dueño. «Crear grupo» llama a `juntar`.
 
 ## «Para revisar» en el panel vacío de Productos
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): botones «Para revisar» arriba de la lista de Productos.
 
 - `GET /api/productos/para-revisar` → `[{"filtro": "por_vencer"|"sin_costo"|"precio_viejo"|"sin_foto", "cantidad": 85, "texto": "productos sin costo cargado"}]` (los que dan 0 no salen). Solo el Dueño.
 - Para abrir la lista: `GET /api/productos?revisar=<filtro>` y `GET /api/productos/total?revisar=<filtro>` (con los demás filtros; solo el Dueño, 403 `sin_permiso`).
@@ -41,24 +41,23 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Grupos con costo nuevo
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): «Costo nuevo» en la lista y aviso en la ficha del grupo.
 
 - `GET /api/grupos-precio/costo-nuevo` → `{"7": {"costo_anterior_centavos": 100000, "costo_nuevo_centavos": 105000, "fecha_compra": "2026-12-18", "precio_sugerido_centavos": 142000}}` (`{}` si no hay). Solo el Dueño. No escribe nada.
 - Solo avisa si el costo actual del grupo es el que dejó una compra o boleta posterior al último cambio de precio.
 
 ## Rubros: resumen, color, botón en la caja y borrar
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086), salvo el color del rubro, que queda afuera a propósito (se manda el que ya tiene).
 
 - `GET /api/rubros/resumen` → `[{"id": 1, "color": "#4A6FA5" | null, "boton_en_caja": true, "productos": 120}]` (rubros activos). Dueño y Cajero.
 - `PUT /api/rubros/{id}/ajustes` con `{"color": "#4A6FA5" | null, "boton_en_caja": true}` (los dos obligatorios) → 204. Solo el Dueño. 400 si el color no es uno de los 7 de la guía; 404.
 - `DELETE /api/rubros/{id}` → 204 (repetirlo, también). Solo el Dueño. 409 `tiene_activos`, `rubro_en_cuit` o `rubro_en_cuenta` (una cuenta de cobro activa lo usa); 404.
-- Frontend: falta el rótulo de `RUBRO_BORRADO` en `auditoriaVista.ts`.
 - Con el botón apagado, `GET /api/caja/panel` no trae las categorías de ese rubro (siguen en «Más usados»).
 
 ## Stock inicial en el alta de un producto
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): campo «Stock inicial» del alta.
 
 - `POST /api/productos/{id}/stock/inicial` con `{"cantidad_milesimas": 12000}` → 204. Solo el Dueño verificado con PIN. Repetir la misma cantidad da 204 sin sumar.
 - Errores: 400 `datos_invalidos`; 403 `sin_permiso` o `dueno_sin_verificar`; 404; 409 `stock_no_controlado`, `stock_con_movimientos`.
@@ -112,20 +111,20 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`hacerCopiaAhora`, `recuperarCopia`), `frontend/src/components/configuracion/BackupDrive.svelte`.
 
 ## Difundir ofertas › WhatsApp: una pieza con varias ofertas
-**Backend hecho; falta conectar la pantalla** (ADR 0089).
+**Conectado (T-CERO-05)** (ADR 0089). «Publicar en WhatsApp»: hasta 6 vigentes tildadas; `difundirApi.piezaConVarias` devuelve la respuesta real.
 - `POST /api/ofertas/publicacion` (solo Dueño): `{ "oferta_ids": [12, 15], "producto_ids": [3] }` (`producto_ids` opcional). No recibe `formato`: lo dibuja la pantalla.
 - `200`: `{ "titulo": "2 ofertas", "texto": "…", "ofertas": [ …cada una como GET /api/ofertas/{id}/publicacion… ], "fotos": [{ "producto_id": 3, "nombre": "…", "foto_url": "…" | null }] }`. Con una sola oferta, `titulo` es el suyo. No guarda nada; para marcarlas publicadas, `POST /api/ofertas/{id}/publicada` por cada una.
 - Errores: 400 `datos_invalidos` (0 o más de 6 ofertas, repetidas, más de 6 fotos, producto de baja); 404 `no_existe`; 409 `oferta_no_publicable` (no vigente o con un producto de baja).
 - **Frontend:** `difundirApi.ts` `piezaConVarias` devuelve hoy `{ publicacionId }`: cambiarlo por esta respuesta.
 
 ## Difundir ofertas › WhatsApp: «Proponer con IA»
-**Backend hecho; falta conectar la pantalla** (ADR 0089, propuesta 0076).
+**Conectado (T-CERO-05)** (ADR 0089, propuesta 0076). Botón «Proponer el texto con IA» (pide el PIN del Dueño si hace falta; reemplaza solo el texto).
 - `POST /api/ofertas/publicacion/texto-ia` (solo Dueño con su PIN): `{ "oferta_ids": [12, 15] }` → `200 { "texto": "…", "cupo": { "usados": 3, "total": 30 } }`. No guarda ni publica nada.
 - Errores: 400 `datos_invalidos`; 403 `dueno_sin_verificar`; 404 `no_existe`; 409 `asistente_desactivado`, `ia_desactivada`, `ia_sin_clave`, `ia_clave_rechazada`, `asistente_ocupado`, `ia_cancelada`, `oferta_no_publicable`; 429 `cupo_agotado`; 502 `ia_numero_inventado`, `ia_sin_conexion`, `ia_respuesta_invalida`; 504 `ia_tardo`. Todo pedido que llega a la IA cuenta en el cupo, salga como salga.
 - **Frontend:** `PropuestaIA` trae hoy `plantilla` y `fotosProductoIds`: el backend solo propone `texto`.
 
 ## Difundir ofertas › WhatsApp: «+ Otra foto del catálogo»
-**Backend hecho; falta conectar la pantalla** (ADR 0089).
+**Conectado (T-CERO-05)** (ADR 0089). En «Publicar en WhatsApp», con una oferta (plantillas de un producto) o con varias.
 - `GET /api/ofertas/{id}/publicacion?producto_ids=3,8` (solo Dueño): la respuesta de siempre más `"fotos": [{ "producto_id", "nombre", "foto_url" | null }]`. Con varias ofertas, `producto_ids` va en el cuerpo de `POST /api/ofertas/publicacion`.
 - Errores: 400 `datos_invalidos` (más de 6, repetidos, inexistente o de baja).
 - La elección se guarda solo dentro de un diseño («+ Guardar este»).
@@ -156,7 +155,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Productos: «Avisar con» (stock mínimo por producto)
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): «Avisar cuando queden» en la ficha y el alta.
 
 - `PUT /api/productos/{id}/stock-minimo` con `{"unidades": 6}` o `{"unidades": null}` → 204. Solo el Dueño. De 0 a 1.000.000.
 - Errores: 400; 404; 409 `stock_no_controlado` (solo al poner un número).
@@ -165,7 +164,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Productos: «Vendiste 42 este mes · última compra 12/12»
 
-**Backend hecho; falta conectar la pantalla** (ADR 0086).
+**Conectado (T-CERO-05)** (ADR 0086): bloque «Ventas y compras» de la ficha.
 
 - `GET /api/productos/{id}/resumen-ventas` → `{"vendido_mes_milesimas": 42000, "ultima_compra": "2026-12-12" | null}`. Solo el Dueño. 404.
 - Mes calendario de Argentina, neto de devoluciones, en unidades (con packs); las compras anuladas no cuentan.
@@ -182,7 +181,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Frontend:** `configuracionPanelesApi.ts` (`abrirCajon`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Probar balanza» y tipo de balanza
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088). Productos › Balanza e importar ya usa `plu/estado` y `plu/exportar` (T-CERO-05).
 - **Contrato:** `GET /api/balanza/plu/estado` → `{"archivo":"plu.csv","actualizada":"2026-12-20T08:02:00-03:00"|null,"productos":48,"formato":"generico-1"}`. Solo el Dueño. `actualizada` es la última vez que cambió la lista; `null` si no hay archivo. 500 `exportacion_plu_fallida` si no se puede leer.
 - «Probar balanza»: `POST /api/balanza/plu/exportar` (ya estaba; devuelve `archivo`, `cantidad`, `sin_precio`, `formato`, `cambiado`).
 - Tipo: `PUT /api/configuracion/balanza` (`formato_plu`), ya validado; hoy solo existe `generico-1`.
@@ -299,7 +298,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pantalla:** mandar el campo junto con nombre, dirección y teléfono, con tope de 42 letras en el cuadro.
 
 ## Importar desde StarPOS por pantalla (T-NUE-06, N8)
-- **Backend hecho; falta conectar la pantalla.** Todo es solo Dueño (sin PIN) y sin estado: el archivo se vuelve a subir en cada paso.
+- **Conectado (T-CERO-05).** Todo es solo Dueño (sin PIN) y sin estado: el archivo se vuelve a subir en cada paso.
 - **Entrada común:** `multipart/form-data` con `archivo` y, opcional, `opciones` (JSON): `{"separador": ","|";", "codificacion": "UTF-8"|"Windows-1252", "mapeo": {"barra": "codigo", "nombre": "descripcion", "precio": "precio"}, "actualizar_existentes": false, "sumar_iva_al_costo": true, "incluir_inactivos": false}`. Campos del mapeo: `referencia`, `barra`, `nombre`, `precio`, `costo`, `iva`, `categoria_nombre`, `marca_nombre`, `tipo`, `activo` (no hay Stock ni Proveedor: se dibujan como «No se trae»). Errores: 400 `datos_invalidos` con su mensaje, 413 archivo muy grande.
 - **Pasos 1 y 2:** `POST /api/catalogo/importar/starpos/analizar` → 200 `{"codificacion", "separador", "columnas": [..], "mapeo_sugerido": {campo: columna}, "filas_total", "primeras_filas": [[..]] (hasta 10)}`. Si al sugerido le falta `nombre` o `precio`, la pantalla deja «Seguir» apagado.
 - **Paso 3:** `POST /api/catalogo/importar/starpos/previsualizar` (ya existía) → suma `totales.nuevos`, `totales.existentes`, `totales.con_error`, `totales.descartados` y `detalle[].estado` = `nuevo` | `existe` | `descartado` (lo cubre un genérico, o inactivo) | `error`, con el motivo en `mensaje`. Un código con letras no es error: entra con código nuevo (RF-49), con `renumerado: true` y el aviso en `mensaje`.

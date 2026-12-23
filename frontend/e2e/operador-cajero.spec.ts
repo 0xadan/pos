@@ -11,7 +11,7 @@
 //   - 403 sin_permiso en la caja: aviso rojo [data-testid="aviso-sin-permiso"] = «Solo el Dueño puede hacer esto.» con
 //     el botón «Cambiar operador» (abre la lista de U) y ✕ (nombre accesible «Cerrar aviso»).
 //   - Gestión con un Cajero: el menú «Gestión» de la caja y la barra [data-testid="nav-gestion-*"] sin «Compras»;
-//     Productos sin «Aumento masivo» ni «+ Nuevo producto»; la ficha (#/productos/<id>) de solo lectura: sin
+//     Productos sin «Aumentar precios» ni «+ Nuevo producto»; la ficha (#/productos/<id>) de solo lectura: sin
 //     Costo, Margen, «Margen %» y «Calcular», «Historial de precios» ni «Guardar».
 //   - Alta rápida (modal «Producto nuevo») del Cajero: sin el campo «Costo»; manda costo_centavos 0.
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -369,8 +369,8 @@ test('operador-cajero: RN-21 403 sin_permiso muestra el aviso de una línea y «
 
 // --- Tanda 3: Gestión con un Cajero (RN-21; decisión 4 del Dueño delegado: ficha de solo lectura) ---
 
-// RN-21: «Gestión» de la caja y la barra de Gestión sin «Compras»; Productos sin «Aumento masivo» ni «+ Nuevo producto».
-test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de control, sin Aumento masivo y sin Nuevo producto', async ({ page }) => {
+// RN-21: «Gestión» de la caja y la barra de Gestión sin «Compras»; Productos sin «Aumentar precios» ni «+ Nuevo producto».
+test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de control, sin Aumentar precios y sin Nuevo producto', async ({ page }) => {
   await prepararCaja(page)
   const cajero = await crearCajero(page)
   try {
@@ -406,8 +406,8 @@ test('operador-cajero: RN-21 Gestión del Cajero sin Compras ni Informe de contr
     }
     // T-PC6-03 (RF-43, RN-21): sin «Compras» no hay contador de pagos; la API de avisos da 403 (arriba).
     await expect(barra.getByTestId('contador-nav-compras')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Aumento masivo' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: '+ Nuevo producto' })).toHaveCount(0)
+    await expect(page.getByTestId('pestana-aumento')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Producto nuevo' })).toHaveCount(0)
   } finally {
     await restaurarDueno(page)
     await bajaCajero(page, cajero)

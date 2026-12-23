@@ -432,3 +432,21 @@ export function resumenOfertas(ofertas: readonly Oferta[], idsBajoMargen: readon
     masPendientes: Math.max(0, todos.length - tope),
   }
 }
+
+// --- Lista del rediseño (T-CERO-05, lámina P-Ofertas) ---
+
+/** Días de Buenos Aires que faltan para que termine una vigente: 0 = hoy. */
+export function diasParaVencer(o: Oferta, ahora: Date): number {
+  return Math.round((Date.parse(diaBA(o.vigenciaHasta)) - Date.parse(hoyBA(ahora))) / (24 * HORA_MS))
+}
+
+/** «Vencen pronto»: vigente a la que le quedan 3 días o menos. */
+export function vencePronto(o: Oferta, ahora: Date): boolean {
+  return vigentes([o], ahora).length === 1 && Date.parse(o.vigenciaDesde) <= ahora.getTime() && diasParaVencer(o, ahora) <= 3
+}
+
+/** «vence hoy», «vence mañana», «vence en 3 días». */
+export function textoVence(dias: number): string {
+  if (dias <= 0) return 'vence hoy'
+  return dias === 1 ? 'vence mañana' : `vence en ${dias} días`
+}

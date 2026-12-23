@@ -7,7 +7,6 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { contadorNota, contarLetras, errorNota, hayCambioNota, LIMITE_NOTA, normalizarNota } from '../../lib/notaVencimiento'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import type { Snippet } from 'svelte'
 
   interface Props {
     productoId: number
@@ -16,14 +15,14 @@
     productosApi: ClienteProductos
     /** El backend devolvió el producto con la nota nueva. */
     alGuardar: (p: Producto) => void
-    /** Algo al final del renglón (la ficha pone «Dar de baja» junto a la nota, T-DIS-23). */
-    extra?: Snippet
     /** «Guardar nota» propio: solo para el Cajero. El Dueño la guarda con el «Guardar» general de la ficha. */
     conBoton?: boolean
-    /** Ficha en el panel (lienzo 00f4): indicación «Ej.: vence el 20/01» y sin el contador a la vista (sale solo si se pasa del límite). */
+    /** Sin botón propio pero el Enter guarda igual (ficha del Cajero: el botón está en la cabecera). */
+    guardaConEnter?: boolean
+    /** En la ficha: sin el contador a la vista (sale solo si se pasa del límite). */
     panel?: boolean
   }
-  let { productoId, nota, productosApi, alGuardar, extra, conBoton = true, panel = false }: Props = $props()
+  let { productoId, nota, productosApi, alGuardar, conBoton = true, guardaConEnter = false, panel = false }: Props = $props()
 
   // svelte-ignore state_referenced_locally
   let texto = $state(nota ?? '')
@@ -52,6 +51,11 @@
     }
   }
 
+  /** Hay algo escrito sin guardar (cuenta para «Cambios sin guardar»). */
+  export function haCambiado(): boolean {
+    return cambio
+  }
+
   /** Lo llama el «Guardar» de la ficha (Dueño): guarda la nota si cambió. false si falló (el error queda en el campo). */
   export async function guardarSiCambio(): Promise<boolean> {
     if (!cambio) return true
@@ -63,51 +67,46 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.key !== 'Enter') return
     ev.preventDefault()
-    if (conBoton) void guardar()
+    if (conBoton || guardaConEnter) void guardar()
   }
 </script>
 
-<div class="flex flex-col gap-[0.25em] leading-[normal]" data-testid="nota-vencimiento">
-  <div class="flex items-end gap-[0.875em]">
-    <!-- El contador «0 / 120» queda sobre el fin del campo (no sobre los botones). -->
-    <div class="flex min-w-0 flex-1 flex-col">
-      <div class="flex items-baseline justify-between gap-[0.75em]">
-        <label class="etiqueta-campo m-0 mb-[0.4615em]" for="prod-nota-vencimiento">Nota de vencimiento</label>
-        <span
-          class="num text-[0.8125em] {contarLetras(texto.trim()) > LIMITE_NOTA ? 'font-bold text-error' : panel ? 'sr-only' : 'text-tinta-2'}"
-          data-testid="nota-contador">{contadorNota(texto)}</span
-        >
-      </div>
-      <input
-        id="prod-nota-vencimiento"
-        class="campo-gestion min-w-0"
-        type="text"
-        autocomplete="off"
-        placeholder={panel ? 'Ej.: vence el 20/01' : 'Por ejemplo: vence el 20/01, vender primero'}
-        aria-invalid={error !== null ? 'true' : undefined}
-        aria-describedby={error !== null ? 'prod-nota-vencimiento-error' : undefined}
-        bind:value={texto}
-        oninput={() => (errorServidor = null)}
-        onkeydown={alTeclear}
-      />
-    </div>
-    {#if conBoton}<button
-      type="button"
-      class="h-[3.25em] shrink-0 whitespace-nowrap rounded-[0.6667em] px-[1.2em] text-[0.9375em] disabled:cursor-default {accion === 'guardada'
-        ? 'border border-exito-borde bg-exito-fondo font-bold text-exito-texto'
-        : habilitado
-          ? 'boton-gestion'
-          : 'border-0 bg-superficie-2 font-semibold text-tinta-3'}"
-      disabled={!habilitado}
-      data-testid="nota-boton"
-      data-estado={accion}
-      onclick={() => void guardar()}
+<div class="flex min-w-0 flex-col gap-0.75 text-texto" data-testid="nota-vencimiento">
+  <span class="flex items-baseline justify-between gap-2">
+    <label class="truncate text-minimo font-semibold text-tinta-suave" for="prod-nota-vencimiento">Nota de vencimiento</label>
+    <span
+      class="text-minimo {contarLetras(texto.trim()) > LIMITE_NOTA ? 'font-bold text-error' : panel ? 'sr-only' : 'text-tinta-suave'}"
+      data-testid="nota-contador">{contadorNota(texto)}</span
     >
-      {accion === 'guardada' ? '✓ Guardada' : accion === 'borrar' ? 'Borrar nota' : 'Guardar nota'}
-    </button>{/if}
-    {#if extra}{@render extra()}{/if}
+  </span>
+  <div class="flex items-center gap-2">
+    <input
+      id="prod-nota-vencimiento"
+      class="h-8.5 w-full min-w-0 rounded-control border bg-superficie px-2.5 text-texto font-medium {error !== null ? 'border-error' : 'border-borde-control'}"
+      type="text"
+      autocomplete="off"
+      aria-invalid={error !== null ? 'true' : undefined}
+      aria-describedby={error !== null ? 'prod-nota-vencimiento-error' : undefined}
+      bind:value={texto}
+      oninput={() => (errorServidor = null)}
+      onkeydown={alTeclear}
+    />
+    {#if conBoton}<button
+        type="button"
+        class="h-8.5 shrink-0 cursor-pointer whitespace-nowrap rounded-control border px-3 text-control font-semibold disabled:cursor-default {accion === 'guardada'
+          ? 'border-listo-borde bg-listo-fondo text-listo'
+          : habilitado
+            ? 'border-azul bg-azul text-white'
+            : 'border-borde-control bg-superficie text-tinta-suave opacity-60'}"
+        disabled={!habilitado}
+        data-testid="nota-boton"
+        data-estado={accion}
+        onclick={() => void guardar()}
+      >
+        {accion === 'guardada' ? '✓ Guardada' : accion === 'borrar' ? 'Borrar nota' : 'Guardar nota'}
+      </button>{/if}
   </div>
   {#if error !== null}
-    <p id="prod-nota-vencimiento-error" class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
+    <p id="prod-nota-vencimiento-error" class="m-0 text-minimo font-semibold text-error" role="alert">✕ {error}</p>
   {/if}
 </div>

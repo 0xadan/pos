@@ -1,7 +1,7 @@
 <script lang="ts">
-  // «Subir un modelo de etiqueta» (RF-15, T-PC6-21 tanda 4; boceto EtiquetaModeloNuevo y sus estados): el archivo SVG se
-  // revisa en el servidor ANTES de guardar (POST validar): «Qué trae», cómo sale con un producto y prueba impresa sin
-  // guardar. Si el servidor no lo acepta, se muestra el motivo del contrato. Todo se muestra como imagen (D12).
+  // «Subir un modelo» de etiqueta (lámina P-Modelo-subir; RF-15, T-PC6-21): el archivo SVG se revisa en el servidor
+  // ANTES de guardar (POST validar): «Trae», cómo sale con un producto y prueba impresa sin guardar. Si el servidor no
+  // lo acepta, se muestra el motivo del contrato. Todo se muestra como imagen (D12).
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
   import { etiquetaAPng } from '../../lib/etiquetaModeloRaster'
@@ -14,7 +14,13 @@
     type ModeloEtiqueta,
   } from '../../lib/modelosEtiquetaApi'
   import type { ClienteProductos, Producto } from '../../lib/productosApi'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import TipoModelo from '../etiquetas/TipoModelo.svelte'
+  import ZonaArchivo from '../etiquetas/ZonaArchivo.svelte'
   import ElegirProductoModelo from './ElegirProductoModelo.svelte'
   import VistaEtiquetaModelo from './VistaEtiquetaModelo.svelte'
 
@@ -23,12 +29,17 @@
     productosApi: ClienteProductos
     onVolver: () => void
     onGuardado: (m: ModeloEtiqueta) => void
+    /** Ya subió el máximo de modelos de etiqueta. */
+    tope?: boolean
+    /** El archivo que ya estaba elegido al cambiar de tipo. */
+    archivoInicial?: File | null
+    onArchivo?: (f: File) => void
+    onTipo: (t: 'etiqueta' | 'cartel') => void
   }
-  let { modelosApi, productosApi, onVolver, onGuardado }: Props = $props()
+  let { modelosApi, productosApi, onVolver, onGuardado, tope = false, archivoInicial = null, onArchivo, onTipo }: Props = $props()
 
-  let selector = $state<HTMLInputElement>()
-  let botonElegir = $state<HTMLButtonElement>()
-  let archivo = $state<string | null>(null)
+  let botonElegir = $state<HTMLElement>()
+  let archivo = $state<File | null>(null)
   let svg = $state<string | null>(null)
   let nombre = $state('')
   let nombreTocado = false
@@ -93,12 +104,9 @@
     }
   }
 
-  async function alElegirArchivo(ev: Event): Promise<void> {
-    const input = ev.currentTarget as HTMLInputElement
-    const f = input.files?.[0]
-    input.value = ''
-    if (f === undefined) return
-    archivo = f.name
+  async function elegirArchivo(f: File): Promise<void> {
+    archivo = f
+    onArchivo?.(f)
     try {
       svg = await f.text()
     } catch {
@@ -161,129 +169,90 @@
     }
   }
 
+  /** Esc: con la elección de producto abierta solo la cancela; Enter nunca imprime ni guarda con ella abierta. */
+  function alTeclear(ev: KeyboardEvent): void {
+    if (teclaUsada(ev) || ev.repeat) return
+    if (esTeclaVolver(ev)) {
+      usarTecla(ev)
+      if (eligiendo) eligiendo = false
+      else onVolver()
+    }
+  }
+
   onMount(() => {
     botonElegir?.focus()
+    if (archivoInicial !== null) void elegirArchivo(archivoInicial)
   })
 </script>
 
-<MarcoModal
-  titulo="Subir un modelo de etiqueta"
-  idTitulo="titulo-subir-modelo"
-  capa="encima"
-  onCerrar={onVolver}
-  ariaCerrar="Cerrar"
-  testidCerrar="subir-modelo-cerrar"
-  tamano="h-[37.5em] max-w-[68.75em]"
-  testid="modal-subir-modelo"
->
-  <input bind:this={selector} type="file" accept=".svg,image/svg+xml" class="sr-only" tabindex="-1" aria-label="Archivo del modelo" data-testid="subir-modelo-archivo" onchange={(ev) => void alElegirArchivo(ev)} />
+<svelte:window onkeydown={alTeclear} />
+
+<Ventana titulo="Subir un modelo" tamano="max-w-185" capa="encima" testid="modal-subir-modelo" testidCerrar="subir-modelo-cerrar" escCierra={false} claseCuerpo="flex gap-4 overflow-y-auto px-4 py-3.5" onCerrar={onVolver}>
   {#if eligiendo}
-    <ElegirProductoModelo
-      {productosApi}
-      onElegir={(p) => {
-        eligiendo = false
-        void cargarDatos(p)
-      }}
-      onCancelar={() => (eligiendo = false)}
-    />
+    <div class="min-w-0 flex-1">
+      <ElegirProductoModelo
+        {productosApi}
+        onElegir={(p) => {
+          eligiendo = false
+          void cargarDatos(p)
+        }}
+        onCancelar={() => (eligiendo = false)}
+      />
+    </div>
   {:else}
-    <div class="grid min-h-0 flex-1 grid-cols-[1fr_1.1fr] gap-[1.5em]">
-      <div class="flex min-h-0 flex-col gap-[0.875em] overflow-y-auto pr-[0.25em]">
-        <div>
-          <div class="mb-[0.375em] font-bold">Archivo</div>
-          <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-borde px-[1em] py-[0.625em]">
-            <span class="min-w-0 flex-1 truncate {archivo === null ? 'text-tinta-2' : 'font-semibold'}" data-testid="subir-modelo-nombre-archivo"
-              >{archivo ?? 'Un archivo SVG de 576 de ancho, en blanco y negro'}</span
-            >
-            <button bind:this={botonElegir} type="button" class="boton-secundario shrink-0" data-testid="subir-modelo-elegir" onclick={() => selector?.click()}
-              >{archivo === null ? 'Elegir archivo' : errorSvg ? 'Elegir otro' : 'Cambiar'}</button
-            >
-          </div>
-        </div>
-        {#if errorSvg}
-          <div class="flex flex-none items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.5em] text-error-texto" role="alert" data-testid="subir-modelo-error">
-            <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-error font-black text-white" aria-hidden="true">✕</span>
-            <span class="text-[0.9375em]"><b>{errorSvg.titulo}</b> {errorSvg.resto}</span>
-          </div>
-          <p class="text-tinta-2">Este modelo no se puede usar.</p>
-        {:else}
-          <div>
-            <label class="mb-[0.375em] block font-bold" for="subir-modelo-nombre">Nombre</label>
-            <input
-              id="subir-modelo-nombre"
-              bind:value={nombre}
-              oninput={() => {
-                nombreTocado = true
-                errorNombre = null
-              }}
-              maxlength="60"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Por ejemplo: Góndola de almacén"
-              aria-invalid={errorNombre !== null}
-              class="h-[3.25em] w-full rounded-[0.75em] border bg-white px-[1em] text-tinta {errorNombre ? 'border-[2.5px] border-error' : 'border-borde-fuerte'}"
-            />
-            {#if errorNombre}<p class="mt-[0.25em] font-semibold text-error-texto" role="alert" data-testid="subir-modelo-error-nombre">{errorNombre}</p>{/if}
-          </div>
-          {#if errorRed}
-            <div class="flex flex-none items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo px-[0.75em] py-[0.5em] text-error-texto" role="alert" data-testid="subir-modelo-error-red">
-              <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full bg-error font-black text-white" aria-hidden="true">✕</span>
-              <span class="min-w-0 flex-1 text-[0.9375em]"><b>{partirMensaje(errorRed.texto).titulo}</b> {partirMensaje(errorRed.texto).resto}</span>
-              <button type="button" class="boton-secundario" onclick={() => void (errorRed?.reintento === 'guardar' ? guardar() : validar())}>Reintentar</button>
-            </div>
-          {/if}
-          {#if aviso}
-            <div
-              class="flex flex-none items-center gap-[0.75em] rounded-[0.75em] border px-[0.75em] py-[0.5em] {aviso.tono === 'ok' ? 'border-exito-borde bg-exito-fondo text-exito-texto' : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
-              role={aviso.tono === 'ok' ? 'status' : 'alert'}
-              data-testid="aviso-subir-modelo"
-            >
-              <span class="flex h-[1.75em] w-[1.75em] flex-none items-center justify-center rounded-full font-black text-white {aviso.tono === 'ok' ? 'bg-exito' : 'bg-aviso'}" aria-hidden="true">{aviso.tono === 'ok' ? '✓' : '!'}</span>
-              <span class="min-w-0 flex-1 text-[0.9375em]"><b>{aviso.texto}</b> {aviso.resto ?? ''}</span>
-              {#if aviso.reintentar}<button type="button" class="boton-secundario" onclick={() => void imprimirPrueba()}>Reintentar</button>{/if}
-            </div>
-          {/if}
-          {#if analisis}
-            <div>
-              <div class="mb-[0.375em] font-bold">Qué trae</div>
-              <ul class="flex flex-col gap-[0.25em]" data-testid="que-trae">
-                {#each queTrae(analisis.marcas, analisis.tiene_codigo_barras) as f (f.texto)}
-                  <li class="flex gap-[0.5em] {f.tiene ? '' : 'text-tinta-2'}"><span aria-hidden="true" class="w-[1em] font-black {f.tiene ? 'text-exito' : ''}">{f.tiene ? '✓' : '–'}</span>{f.texto}</li>
-                {/each}
-              </ul>
-              {#if !analisis.para_pesables}
-                <p class="mt-[0.5em] text-aviso-texto" data-testid="subir-modelo-no-pesables"><b>No sirve para fiambres.</b> Le falta el precio por kilo y cada 100 g.</p>
-              {/if}
-              {#each analisis.avisos as a (a)}
-                <p class="mt-[0.25em] text-[0.9375em] text-aviso-texto">{a}</p>
-              {/each}
-            </div>
-          {:else if archivo === null}
-            <p class="text-tinta-2">El modelo se arma afuera, por ejemplo en Claude Design, y se sube acá. Tiene que traer el nombre y el precio del producto. Para fiambres, también el precio por kilo y cada 100 g.</p>
-          {:else if validando}
-            <p class="text-tinta-2">Revisando el modelo…</p>
-          {/if}
+    <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+      <TipoModelo tipo="etiqueta" {onTipo} deshabilitado={guardando || probando} />
+      {#if tope}<Aviso tipo="atencion" titulo="Ya hay 20 modelos de etiqueta." texto="Eliminá uno para subir otro." />{/if}
+      <Campo rotulo="Nombre" value={nombre} oninput={(ev) => { nombre = ev.currentTarget.value; nombreTocado = true; errorNombre = null }} maxlength={60} placeholder="Por ejemplo: Góndola de almacén" error={errorNombre} />
+      {#if errorNombre}<span class="sr-only" data-testid="subir-modelo-error-nombre">{errorNombre}</span>{/if}
+      <ZonaArchivo bind:botonElegir {archivo} testidEntrada="subir-modelo-archivo" testidElegir="subir-modelo-elegir" testidNombre="subir-modelo-nombre-archivo" etiquetaEntrada="Archivo del modelo" onArchivo={(f) => void elegirArchivo(f)} />
+      {#if errorSvg}
+        <Aviso tipo="error" rol="alert" testid="subir-modelo-error" titulo={errorSvg.titulo} texto={errorSvg.resto} />
+      {:else if analisis}
+        <Aviso tipo="listo" titulo="El archivo pasó la revisión." texto="Se puede guardar." />
+        <ul class="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-detalle" data-testid="que-trae">
+          {#each queTrae(analisis.marcas, analisis.tiene_codigo_barras) as f (f.texto)}
+            <li class={f.tiene ? '' : 'text-tinta-suave'}><span aria-hidden="true">{f.tiene ? '✓ ' : '– '}</span>{f.texto}</li>
+          {/each}
+        </ul>
+        {#if !analisis.para_pesables}
+          <p class="m-0 text-detalle text-atencion" data-testid="subir-modelo-no-pesables"><b>No sirve para fiambres.</b> Le falta el precio por kilo y cada 100 g.</p>
         {/if}
-      </div>
-      <div class="flex min-h-0 flex-col items-center gap-[0.5em] rounded-[0.75em] bg-superficie-2 p-[1em]">
+        {#each analisis.avisos as a (a)}<p class="m-0 text-detalle text-atencion">{a}</p>{/each}
+      {:else if validando}
+        <p class="m-0 text-tinta-suave">Revisando el modelo…</p>
+      {:else if archivo === null}
+        <p class="m-0 text-detalle text-tinta-suave">El modelo se arma afuera y se sube acá. Tiene que traer el nombre y el precio del producto. Para fiambres, también el precio por kilo y cada 100 g.</p>
+      {/if}
+      {#if errorRed}
+        <Aviso tipo="error" rol="alert" testid="subir-modelo-error-red" titulo={partirMensaje(errorRed.texto).titulo} texto={partirMensaje(errorRed.texto).resto} accion={{ texto: 'Reintentar', onclick: () => void (errorRed?.reintento === 'guardar' ? guardar() : validar()) }} />
+      {/if}
+      {#if aviso}
+        <Aviso tipo={aviso.tono === 'ok' ? 'listo' : 'atencion'} rol={aviso.tono === 'ok' ? 'status' : 'alert'} testid="aviso-subir-modelo" titulo={aviso.texto} texto={aviso.resto} accion={aviso.reintentar ? { texto: 'Reintentar', onclick: () => void imprimirPrueba() } : undefined} />
+      {/if}
+    </div>
+    <div class="flex w-72.5 shrink-0 flex-col gap-2">
+      <div class="text-minimo font-semibold text-tinta-suave">Así sale con un producto de verdad</div>
+      <div class="flex justify-center rounded-control border border-linea bg-fondo p-4">
         {#if analisis !== null && svg !== null && datos !== null}
-          <div class="flex min-h-0 w-full flex-1 items-center justify-center">
+          <div class="flex w-57.5 max-w-full justify-center border border-black bg-white text-[0.85rem]">
             <VistaEtiquetaModelo {svg} alto={analisis.alto_px} {datos} testid="subir-modelo-vista" />
           </div>
-          <div class="text-[0.875em] text-tinta-2">Así sale en la impresora</div>
-          <div class="flex w-full items-center gap-[0.5em] text-[0.875em]">
-            <span class="min-w-0 flex-1 truncate">Con los datos de <b>{producto?.nombre ?? ''}</b>{producto ? ` · ${lineaProducto(producto)}` : ''}</span>
-            <button type="button" class="boton-secundario shrink-0" onclick={() => (eligiendo = true)}>Cambiar</button>
-          </div>
         {:else}
-          <p class="m-auto text-center text-tinta-2" data-testid="subir-modelo-sin-vista">{analisis !== null ? 'No hay productos con precio para mostrar.' : 'Elegí un archivo para ver cómo sale.'}</p>
+          <p class="m-0 py-8 text-center text-tinta-suave" data-testid="subir-modelo-sin-vista">{analisis !== null ? 'No hay productos con precio para mostrar.' : 'Elegí un archivo para ver cómo sale.'}</p>
         {/if}
       </div>
+      {#if analisis !== null && datos !== null}
+        <div class="flex items-center gap-2 text-detalle">
+          <span class="min-w-0 flex-1 truncate text-tinta-suave">Con <b>{producto?.nombre ?? ''}</b>{producto ? ` · ${lineaProducto(producto)}` : ''}</span>
+          <Boton tamano="renglon" onclick={() => (eligiendo = true)}>Cambiar</Boton>
+        </div>
+      {/if}
+      <Boton tamano="encabezado" icono="impresora" class="self-start" data-testid="subir-modelo-probar" disabled={!puedeProbar} onclick={() => void imprimirPrueba()}>Imprimir una de prueba</Boton>
     </div>
   {/if}
   {#snippet pie()}
-    <button type="button" class="boton-secundario" data-testid="subir-modelo-probar" disabled={!puedeProbar} onclick={() => void imprimirPrueba()}>Imprimir una de prueba</button>
-    <button type="button" class="boton-primario" data-primario data-testid="subir-modelo-guardar" disabled={!puedeGuardar} onclick={() => void guardar()}>Guardar modelo</button>
+    <Boton onclick={onVolver}>Volver</Boton>
+    <Boton variante="principal" icono="listo" data-primario data-testid="subir-modelo-guardar" disabled={!puedeGuardar || tope} onclick={() => void guardar()}>Guardar el modelo</Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

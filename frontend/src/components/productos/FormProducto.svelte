@@ -1,12 +1,20 @@
+<script lang="ts" module>
+  export interface GuardadoParcial {
+    titulo: string
+    texto: string
+    testid: string
+    reintentar?: { texto: string; accion: () => void }
+  }
+</script>
+
 <script lang="ts">
-  // Alta y edición de producto (RF-12, RF-40, RF-93, CP-13, CP-77). Orquestador: estado, carga y guardado; lo visible está en
-  // CamposFichaProducto (campos y bloque de precio), ColumnaFichaProducto (foto, stock e historial) y CamposModalProducto (la
-  // variante `modal`, alta desde Cargar compra: sin grupo, foto ni historial). El EAN del alta y la foto que espera hasta
-  // crear el producto viven en lib/consultaEAN.svelte.ts y lib/fotoAlta.svelte.ts. Variante 'pagina' (#/productos/<id> y
-  // #/productos/nuevo): cabecera con «Volver», «Imprimir etiqueta» y «Guardar» fijo. Lo que se guarda no cambió: el costo final
-  // en costo_centavos y el precio tal cual (RF-40). Grupo de precio (RF-93, ADR 0081): cambiar el precio o el costo de un
-  // producto agrupado cambia todo el grupo y antes se confirma (ModalConfirmarGrupo, `confirmar_grupo`); en el alta se elige
-  // un grupo o se crea uno nuevo (GrupoFichaProducto).
+  // Alta y edición de producto (RF-12, RF-40, RF-93, CP-13, CP-77). Orquestador: estado, carga y guardado; lo visible de
+  // la ficha (variante `panel`, a la derecha de la lista de Productos) está en CamposPanelProducto, y el alta desde Cargar
+  // compra (variante `modal`, sin grupo, foto ni historial) en CamposModalProducto. El EAN del alta y la foto que espera
+  // hasta crear el producto viven en lib/consultaEAN.svelte.ts y lib/fotoAlta.svelte.ts. El costo final va en
+  // costo_centavos y el precio tal cual (RF-40). Grupo de precio (RF-93, ADR 0081): cambiar el precio o el costo de un
+  // producto agrupado cambia todo el grupo y antes se confirma (ModalConfirmarGrupo, `confirmar_grupo`); en el alta se
+  // elige un grupo o se crea uno nuevo (GrupoFichaProducto).
   import { onMount, tick } from 'svelte'
   import { crearVigia } from '../../lib/vigiaCambios'
   import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
@@ -21,9 +29,6 @@
   import { FichaGrupo } from '../../lib/fichaGrupo.svelte'
   import { crearProductoCompleto } from '../../lib/altaProducto'
   import { crearClienteGruposPrecio, esConfirmarGrupo } from '../../lib/gruposPrecioApi'
-  import { PENDIENTE } from '../../lib/pendientesProductos'
-  import { crearClienteGestionPaneles, mensajePendiente } from '../../lib/gestionPanelesApi'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
   import { normalizarNota } from '../../lib/notaVencimiento'
   import { rubroDeCategoria } from '../../lib/productosVista'
   import type { Categoria, ClienteProductos, DatosProducto, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
@@ -33,20 +38,24 @@
   import { api } from '../../stores/sesion.svelte'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
   import { pedirEtiquetasDeProductos } from '../../stores/eleccionEtiquetas.svelte'
-  import { clasesRubro } from '../../lib/rubros'
-  import MenuMas from '../gestion/MenuMas.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import EtiquetaRubro from '../base/EtiquetaRubro.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import { permitirSalida } from '../../stores/sinGuardar.svelte'
+  import { crearClienteEtiquetas } from '../../lib/etiquetasApi'
+  import { crearClienteFichaProducto } from '../../lib/fichaProductoApi'
+  import { cambiosDeFicha } from '../../lib/fichaProductoVista'
+  import { subirFotoDiferida, usarFotoSugeridaDiferida } from '../../lib/fotoProducto'
+  import { textoPrecioCambiado } from '../../lib/productosVista'
   import AvisosFicha from './AvisosFicha.svelte'
   import BloquePrecioProducto from './BloquePrecioProducto.svelte'
-  import CabeceraFichaProducto from './CabeceraFichaProducto.svelte'
-  import CamposFichaProducto from './CamposFichaProducto.svelte'
   import CamposModalProducto from './CamposModalProducto.svelte'
   import CamposPanelProducto from './CamposPanelProducto.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import ModalAjustarStock from './ModalAjustarStock.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
-  import ColumnaFichaProducto from './ColumnaFichaProducto.svelte'
   import EstadoEAN from './EstadoEAN.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
   import ModalConfirmarGrupo from './ModalConfirmarGrupo.svelte'
@@ -64,16 +73,18 @@
     /** Se llama al crear el producto; conCodigo es false si el código falló. */
     alCrear?: (p: Producto, conCodigo: boolean) => void
     textoVolver?: string
-    /** 'panel' (ficha en el panel de la derecha de Productos, lienzo 00f4), 'pagina' (pantalla entera) o 'modal' (alta desde Cargar compra). */
-    variante?: 'panel' | 'pagina' | 'modal'
+    /** 'panel' (ficha al lado de la lista de Productos) o 'modal' (alta desde Cargar compra). */
+    variante?: 'panel' | 'modal'
     /** Se guardó o se creó el producto: la lista de la izquierda se vuelve a leer. */
     alGuardado?: () => void
     /** data-testid del modal. */
     testid?: string
     /** Para mostrar el rubro fijo de la categoría. */
     rubros?: Rubro[]
+    /** Guardado a medias (P-Guardado-parcial): la pantalla lo muestra arriba de la lista y la ficha. */
+    alParcial?: (p: GuardadoParcial | null, recargarFicha?: boolean) => void
   }
-  let { productoId, codigoInicial = '', categorias, proveedores, productosApi, eanApi, alAbrir, alCerrar, alCrear, alGuardado, textoVolver = 'Volver a la lista', variante = 'modal', testid, rubros = [] }: Props = $props()
+  let { productoId, codigoInicial = '', categorias, proveedores, productosApi, eanApi, alAbrir, alCerrar, alCrear, alGuardado, textoVolver = 'Volver a la lista', variante = 'modal', testid, rubros = [], alParcial }: Props = $props()
 
 
   const MENSAJE_NO_ENCONTRADO = 'No encontramos ese producto.'
@@ -113,18 +124,14 @@
 
   let stockInicial = $state('')
   let notaInicial = $state('')
-  /** «Avisar con» (stock mínimo, 64be): el backend todavía no lo guarda; lo escrito se intenta mandar al guardar. */
+  /** «Avisar cuando queden» (stock mínimo en unidades o kg enteros; vacío = no avisa). */
   let stockMinimo = $state('')
-  /** «Vendiste 42 este mes · última compra 12/12»: vacío mientras el backend no lo dé. */
-  let textoVentas = $state('')
-  /** Aviso ámbar de lo que el backend todavía no tiene (stock inicial). */
-  let avisoPendiente = $state<string | null>(null)
-  let verFoto = $state(false)
+  let imprimirEtiqueta = $state(false)
+  let parcial = $state<GuardadoParcial | null>(null)
   let ajustando = $state(false)
   /** Confirmación de «Dar de baja» y guarda contra el doble clic. */
   let confirmandoBaja = $state(false)
   let cambiandoActivo = $state(false)
-  let cancelarBaja = $state<HTMLButtonElement>()
 
   const gruposApi = crearClienteGruposPrecio(api)
   const grupo = new FichaGrupo(gruposApi)
@@ -132,6 +139,8 @@
   // svelte-ignore state_referenced_locally
   const ean = new ConsultaEAN(eanApi, foto)
   const fotos = crearClienteFotos(api)
+  const fichaApi = crearClienteFichaProducto(api)
+  const etiquetasApi = crearClienteEtiquetas(api)
   const esDueno = $derived(operador.estado.rol === 'DUENO')
   // RN-21: la ficha del Cajero (o sin cargar el operador) es de solo lectura y sin costos ni márgenes (POST/PUT exigen costo: no podría guardar).
   const conFicha = $derived(variante !== 'modal')
@@ -139,13 +148,62 @@
   // RN-21: el costo, los impuestos y el margen son solo del Dueño; el cálculo lo hace la API (BloquePrecioProducto).
   const verCosto = $derived(puedeSumarImpuestos(operador.estado.rol) && !soloLectura)
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
-  const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
+  const titulo = $derived(id === null ? 'Producto nuevo' : (producto?.nombre ?? 'Producto'))
   const fuentesEAN = $derived(indicadoresFuente(ean.origen, { nombre: campos.nombre, marca: campos.marca }))
   const hayEstadoEAN = $derived(ean.consultando || fuentesEAN.length > 0 || ean.aviso !== null || ean.existenteId !== null)
   const grupoId = $derived(producto?.grupoPrecio?.id ?? null)
   const vistaStock = $derived(
     vistaFilaStock({ global: conFicha && stockGlobal.activo, producto: conFicha ? producto : null, categorias, duenoVerificado: conFicha && operador.duenoVerificado }),
   )
+
+  function textoMinimo(p: Producto): string {
+    return p.stockMinimo == null ? '' : String(p.stockMinimo)
+  }
+
+  /** «1,250» → 1250 milésimas; null si no se entiende. */
+  function milesimasDe(texto: string): number | null {
+    const m = /^(\d{1,7})(?:[.,](\d{1,3}))?$/.exec(texto.trim())
+    return m === null ? null : Number(m[1]) * 1000 + Number((m[2] ?? '').padEnd(3, '0'))
+  }
+
+  /** «Avisar cuando queden» sin tocar la red si no se entiende. */
+  async function guardarMinimo(pid: number): Promise<string | null> {
+    const t = stockMinimo.trim()
+    if (t !== '' && !/^\d{1,7}$/.test(t)) return 'Avisar cuando queden: poné un número entero.'
+    try {
+      await fichaApi.fijarStockMinimo(pid, t === '' ? null : Number(t))
+      return null
+    } catch (e) {
+      return `El aviso de stock no se guardó: ${mensajeError(e)}`
+    }
+  }
+
+  function poneParcial(p: GuardadoParcial | null, recargarFicha = false): void {
+    parcial = p
+    alParcial?.(p, recargarFicha)
+  }
+
+  /** La foto del alta que no se pudo guardar se puede volver a intentar sin rehacer el producto. */
+  function parcialDeFoto(pid: number, motivo: string, pendiente: Blob | null, codigoSugerida: string | null): void {
+    poneParcial({
+      titulo: 'Se guardaron los datos y el precio, pero no la foto.',
+      texto: `El producto ya se puede vender. ${motivo.replace(/^El producto se guardó, pero la foto no\.\s*/, '')}`,
+      testid: 'foto-aviso',
+      reintentar: {
+        texto: 'Reintentar la foto',
+        accion: () => {
+          void (async () => {
+            const r = pendiente !== null ? await subirFotoDiferida(fotos, pid, pendiente) : codigoSugerida !== null ? await usarFotoSugeridaDiferida(fotos, pid, codigoSugerida) : null
+            if (r === null) return
+            if (r.aviso !== null) return parcialDeFoto(pid, r.aviso.texto, pendiente, codigoSugerida)
+            poneParcial(null, true)
+            if (producto) producto = { ...producto, fotoUrl: r.fotoUrl }
+            alGuardado?.()
+          })()
+        },
+      },
+    })
+  }
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -158,6 +216,7 @@
       producto = p
       controlaMarca = p.controlaStock
       campos = camposDesdeProducto(p)
+      stockMinimo = textoMinimo(p)
     } catch (e) {
       // Sin el producto no hay nada que editar: se ve el error con «Volver a la lista» y sin formulario.
       if (producto === null && conFicha) errorCarga = e instanceof ErrorApi && e.estado === 404 ? MENSAJE_NO_ENCONTRADO : mensajeError(e)
@@ -211,24 +270,30 @@
     if (id === null) void consultarEAN()
   }
 
-  async function enviar(datos: DatosProducto, confirmarGrupo: boolean): Promise<void> {
+  async function enviar(datos: DatosProducto, confirmarGrupo: boolean): Promise<boolean> {
     guardando = true
     grupo.pendiente = null
     try {
       if (id === null) {
+        const pendiente = foto.pendiente
+        const codigoSugerida = foto.sugeridaElegida ? (foto.sugerida?.codigo ?? null) : null
+        const conStock = altaConStock
         const r = await crearProductoCompleto({ productosApi, gruposApi, fotos, foto, datos, codigo, grupo: grupo.alta, mensaje: mensajeError })
         const creado = r.producto
-        if (r.error !== null) error = r.error
-        if (r.avisoFoto !== null) avisoFoto = r.avisoFoto
+        const errores: string[] = r.error === null ? [] : [r.error]
         ean.reiniciar()
         grupo.alta = null
-        const cant = Number(stockInicial.trim().replace(',', '.'))
-        if (PENDIENTE.stockInicial && stockInicial.trim() !== '' && Number.isFinite(cant)) {
-          try {
-            await crearClienteGestionPaneles().fijarStockInicial(creado.id, Math.round(cant * 1000))
-          } catch (e) {
-            avisoPendiente = `Stock inicial: ${mensajePendiente(e)}`
-          }
+        if (conStock && stockInicial.trim() !== '') {
+          const cantidad = milesimasDe(stockInicial)
+          if (cantidad === null) errores.push('El stock inicial no es un número.')
+          else
+            await fichaApi.fijarStockInicial(creado.id, cantidad).catch((e) => {
+              errores.push(`El stock inicial no se guardó: ${mensajeError(e)}`)
+            })
+        }
+        if (conStock && stockMinimo.trim() !== '') {
+          const m = await guardarMinimo(creado.id)
+          if (m !== null) errores.push(m)
         }
         const notaAlta = normalizarNota(notaInicial)
         if (notaAlta !== null) {
@@ -236,35 +301,50 @@
             await productosApi.cambiarNotaVencimiento(creado.id, notaAlta)
             creado.notaVencimiento = notaAlta
           } catch (e) {
-            error = `La nota de vencimiento no se guardó: ${mensajeError(e)}`
+            errores.push(`La nota de vencimiento no se guardó: ${mensajeError(e)}`)
           }
         }
-        notaInicial = ''
+        notaInicial = stockInicial = ''
         // Los renglones de «Otro código o pack» se guardan ahora que el producto existe.
         const errorCodigos = codigos ? await codigos.guardarAlta(creado.id) : null
-        if (errorCodigos !== null) error = error === null ? errorCodigos : `${error} ${errorCodigos}`
-        // Después del código: así la lista de códigos ya lo trae al aparecer.
-        producto = creado
+        if (errorCodigos !== null) errores.push(errorCodigos)
+        if (imprimirEtiqueta) {
+          try {
+            const etiqueta = await etiquetasApi.agregarProducto(creado.id)
+            const impresion = await etiquetasApi.imprimir([etiqueta.id])
+            if (impresion.fallidaId !== null) errores.push(`La etiqueta no se imprimió: ${impresion.mensaje}`)
+          } catch (e) {
+            errores.push(`La etiqueta no se imprimió: ${mensajeError(e)}`)
+          }
+        }
+        // Después del código y del stock: así la ficha ya los trae al aparecer.
+        producto = conStock ? await productosApi.ver(creado.id).catch(() => creado) : creado
         id = creado.id
+        stockMinimo = textoMinimo(producto)
+        controlaMarca = producto.controlaStock
+        campos = camposDesdeProducto(producto)
+        if (errores.length > 0) error = errores.join(' ')
         ok = 'Producto guardado.'
         vigia.limpiar()
-        alCrear?.(creado, error === null)
+        if (r.avisoFoto !== null) parcialDeFoto(creado.id, r.avisoFoto.texto, pendiente, codigoSugerida)
+        alCrear?.(creado, r.error === null && errorCodigos === null)
         alGuardado?.()
       } else {
+        const minimoCambiado = vistaStock.ajustar && producto !== null && stockMinimo.trim() !== textoMinimo(producto)
+        const minimoNuevo = stockMinimo
         producto = await productosApi.modificar(id, confirmarGrupo ? { ...datos, confirmarGrupo: true } : datos)
         controlaMarca = producto.controlaStock
         campos = camposDesdeProducto(producto)
         ok = 'Cambios guardados.'
         vigia.limpiar()
-        if (PENDIENTE.avisarCon && esDueno && stockMinimo.trim() !== '') {
-          const min = Number(stockMinimo.trim().replace(',', '.'))
-          try {
-            if (!Number.isInteger(min) || min < 0) throw new Error('Avisar con: poné un número entero.')
-            await crearClienteGestionPaneles().fijarStockMinimo(id, min)
-          } catch (e) {
-            avisoPendiente = e instanceof ErrorApi ? `Avisar con: ${mensajePendiente(e)}` : e instanceof Error ? e.message : null
-          }
-        }
+        stockMinimo = minimoNuevo
+        if (minimoCambiado) {
+          const m = await guardarMinimo(id)
+          if (m !== null) {
+            error = m
+            ok = null
+          } else producto = { ...producto, stockMinimo: minimoNuevo.trim() === '' ? null : Number(minimoNuevo.trim()) }
+        } else stockMinimo = textoMinimo(producto)
         // La nota de vencimiento va con el «Guardar» general (el Dueño no tiene botón propio); si falla, el error queda en su campo.
         if (esDueno && nota && !(await nota.guardarSiCambio())) ok = null
         // Los códigos van con el mismo «Guardar»: si uno falla, el resto de la ficha ya quedó guardado.
@@ -278,35 +358,45 @@
       }
       bloque?.reiniciar(id !== null)
       versionHistorial++
+      return error === null
     } catch (e) {
       const m = mensajeError(e)
       // El 400 del contrato sobre el contenido va en su campo (artboard ProductoContenidoNetoError).
       if (m === MENSAJE_CONTENIDO_INVALIDO) errorContenido = m
       else if (id !== null && !confirmarGrupo && esConfirmarGrupo(e)) grupo.pendiente = datos
       else error = m
+      return false
     } finally {
       guardando = false
     }
   }
 
-  /** Esc cierra la ventana de la foto (y no sigue de largo a «volver a la caja»). */
-  function alEscapeVentana(ev: KeyboardEvent): void {
-    if (ev.key !== 'Escape' || !verFoto) return
-    // Si hay otra ventana encima (confirmar quitar la foto, ajustar stock…), Esc es de ella.
-    const dialogos = document.querySelectorAll('[role="dialog"]')
-    const ultimo = dialogos[dialogos.length - 1]
-    const id = ultimo?.getAttribute('data-testid')
-    if (id !== 'modal-foto-producto') return
-    ev.preventDefault()
-    ev.stopPropagation()
-    verFoto = false
+  /** «Sacarlo del grupo y cambiar solo este»: primero sale del grupo y después se guarda como un producto suelto. */
+  async function sacarYCambiar(datos: DatosProducto): Promise<void> {
+    const g = producto?.grupoPrecio
+    if (id === null || !g || guardando) return
+    guardando = true
+    error = null
+    grupo.pendiente = null
+    try {
+      await gruposApi.sacar(g.id, id)
+      if (producto) producto = { ...producto, grupoPrecio: null }
+      grupo.version++
+    } catch (e) {
+      error = mensajeError(e)
+      guardando = false
+      return
+    }
+    await enviar(datos, false)
   }
 
-  async function guardar(ev: SubmitEvent): Promise<void> {
-    ev.preventDefault()
-    ev.stopPropagation()
-    if (guardando) return
+  /** Devuelve true si quedó todo guardado. */
+  async function guardar(ev?: SubmitEvent): Promise<boolean> {
+    ev?.preventDefault()
+    ev?.stopPropagation()
+    if (guardando) return false
     error = errorContenido = ok = null
+    poneParcial(null)
     guardando = true
     // Grupo de precio elegido, creado o sacado en la ficha: se aplica primero y la ficha toma el precio y el costo del grupo.
     if (id !== null && grupoFicha?.haCambiado()) {
@@ -329,7 +419,7 @@
       if (errorGrupo !== null) {
         error = errorGrupo
         guardando = false
-        return
+        return false
       }
     }
     // El costo que se guarda es el final (con los impuestos que sumó la API); espera el cálculo si está en curso.
@@ -344,7 +434,7 @@
       guardando = false
       if ('campo' in r && r.campo === 'contenido') errorContenido = r.error
       else error = r.error
-      return
+      return false
     }
     // RN-21: solo el Dueño verificado manda `controla_stock`, y solo si cambió la casilla (en el alta no hay casilla).
     const marca = controlaStockAEnviar(vistaStock.casilla && id !== null && producto !== null, controlaMarca, producto?.controlaStock ?? false)
@@ -354,9 +444,9 @@
     if (id !== null && necesitaConfirmarGrupo(producto?.grupoPrecio ?? null, antes, { precioCentavos: r.datos.precioVentaCentavos, costoCentavos: r.datos.costoCentavos })) {
       guardando = false
       grupo.pendiente = r.datos
-      return
+      return false
     }
-    await enviar(r.datos, false)
+    return enviar(r.datos, false)
   }
 
   /** Dar de baja pide confirmar; reactivar no. */
@@ -386,42 +476,66 @@
     }
   }
 
-  // «Vendiste… última compra…» (64be): solo el Dueño, en un producto guardado; sin backend queda sin mostrar.
-  $effect(() => {
-    const pid = id
-    textoVentas = ''
-    stockMinimo = ''
-    if (variante !== 'panel' || pid === null || !esDueno) return
-    let vigente = true
-    crearClienteGestionPaneles()
-      .ventasYUltimaCompra(pid)
-      .then((t) => {
-        if (vigente) textoVentas = t
-      })
-      .catch(() => {})
-    return () => {
-      vigente = false
-    }
-  })
-
-  // El modal de la baja arranca con el foco en «Cancelar» (la acción que no rompe nada).
-  $effect(() => {
-    if (confirmandoBaja) cancelarBaja?.focus()
-  })
-
   async function releerStock(): Promise<number> {
     const p = await productosApi.ver(id!)
     if (producto !== null) producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo }
     return p.stockMilesimas ?? 0
   }
 
-  const subPanel = $derived(
-    id === null
-      ? ''
-      : [campos.marca.trim(), campos.contenido.trim() !== '' ? `${campos.contenido.trim()} ${campos.unidadContenido === 'ML' ? 'ml' : 'g'}` : '', rubro].filter((x) => x !== '').join(' · '),
+  const categoriaElegida = $derived(categorias.find((c) => c.id === campos.categoriaId) ?? null)
+  const altaConStock = $derived(stockGlobal.activo && campos.tipo !== 'PRECIO_LIBRE' && categoriaElegida?.controlaStock === true)
+  const contenidoTexto = $derived(campos.contenido.trim() !== '' ? `${campos.contenido.trim()} ${campos.unidadContenido === 'ML' ? 'ml' : 'g'}` : '')
+  const subTitulo = $derived(
+    id === null ? 'Completá el nombre y el precio para guardarlo.' : [rubro, categoriaElegida?.nombre ?? '', campos.marca.trim(), contenidoTexto].filter((x) => x !== '').join(' · '),
   )
+  const notaPrecio = $derived.by(() => {
+    const t = producto === null ? '' : textoPrecioCambiado(producto.precioActualizadoEn)
+    return t === '' ? '' : `Cambió ${t}`
+  })
 
-  onMount(() => anotarSinGuardar(() => vigia.sucio || (codigos?.haCambiado() ?? false) || (grupoFicha?.haCambiado() ?? false)))
+  const nombres = {
+    categoria: (i: number | null) => categorias.find((c) => c.id === i)?.nombre ?? '',
+    proveedor: (i: number | null) => proveedores.find((p) => p.id === i)?.nombre ?? '',
+  }
+
+  /** Lo cambiado respecto de lo guardado, para la marca «Cambios sin guardar» y la ventana al salir. */
+  const cambios = $derived(producto === null || soloLectura ? [] : cambiosDeFicha(camposDesdeProducto(producto), campos, nombres))
+  const otrosCambios = $derived(
+    producto === null || soloLectura
+      ? []
+      : [
+          ...(vistaStock.ajustar && stockMinimo.trim() !== textoMinimo(producto)
+            ? [{ rotulo: 'Avisar cuando queden', enFrase: { articulo: 'el' as const, nombre: 'aviso de stock' }, antes: textoMinimo(producto) || '—', despues: stockMinimo.trim() || '—' }]
+            : []),
+          ...(controlaMarca !== producto.controlaStock
+            ? [{ rotulo: 'Control de stock', enFrase: { articulo: 'el' as const, nombre: 'control de stock' }, antes: producto.controlaStock ? 'Siempre' : 'Como su categoría', despues: controlaMarca ? 'Siempre' : 'Como su categoría' }]
+            : []),
+          ...(nota?.haCambiado() ? [{ rotulo: 'Nota de vencimiento', enFrase: { articulo: 'la' as const, nombre: 'nota de vencimiento' }, antes: producto.notaVencimiento ?? '—', despues: 'cambiada' }] : []),
+          ...(codigos?.haCambiado() ? [{ rotulo: 'Códigos de barras', enFrase: { articulo: 'los' as const, nombre: 'códigos' }, antes: '—', despues: 'cambiados' }] : []),
+          ...(grupoFicha?.haCambiado() ? [{ rotulo: 'Grupo de precio', enFrase: { articulo: 'el' as const, nombre: 'grupo de precio' }, antes: producto.grupoPrecio?.nombre ?? 'Sin grupo', despues: 'cambiado' }] : []),
+        ],
+  )
+  const sucio = $derived(cambios.length + otrosCambios.length > 0)
+
+  /** Lo que pregunta «Hay cambios sin guardar» al salir. */
+  function hayCambios(): boolean {
+    if (id === null) return vigia.sucio || (codigos?.haCambiado() ?? false)
+    if (soloLectura) return nota?.haCambiado() ?? false
+    return sucio
+  }
+
+  onMount(() =>
+    anotarSinGuardar(hayCambios, () => ({
+      nombre: producto?.nombre ?? (campos.nombre.trim() || 'el producto nuevo'),
+      cambios: [...cambios, ...otrosCambios],
+      guardar: async () => {
+        if (soloLectura) return (await nota?.guardarSiCambio()) ?? true
+        const bien = await guardar()
+        if (bien) permitirSalida(window.location.hash)
+        return bien
+      },
+    })),
+  )
 
   onMount(() => {
     void stockGlobal.cargar()
@@ -437,153 +551,138 @@
   <EstadoEAN consultando={ean.consultando} fuentes={fuentesEAN} aviso={ean.aviso} existenteId={ean.existenteId} {alAbrir} />
 {/snippet}
 
-{#snippet modalBaja()}
-  {#if confirmandoBaja && producto !== null}
-    <MarcoModal
-      titulo="¿Dar de baja el producto?"
-      onCerrar={() => (confirmandoBaja = false)}
-      cerrarDeshabilitado={cambiandoActivo}
-      ariaCerrar="Cerrar"
-      tamano="max-w-[36em]"
-      testid="modal-baja-producto"
-      onkeydown={(ev) => {
-        if (ev.key === 'Escape' && !cambiandoActivo) {
-          ev.preventDefault()
-          ev.stopPropagation()
-          confirmandoBaja = false
-        }
+{#snippet fotoFicha()}
+  {#if id === null}
+    <FotoProducto
+      productoId={null}
+      fotoUrl={foto.vista}
+      nombre={campos.nombre.trim()}
+      {esDueno}
+      alCambiar={() => {}}
+      alAviso={(a) => (avisoFoto = a)}
+      alElegirDiferida={(f, v) => foto.elegirDiferida(f, v)}
+      sugerida={foto.sugerida}
+      sugeridaElegida={foto.sugeridaElegida}
+      atribucion={foto.sugeridaElegida ? foto.sugerida : null}
+      alUsarSugerida={() => foto.usarSugerida()}
+    />
+  {:else if producto !== null}
+    <FotoProducto
+      productoId={id}
+      fotoUrl={producto.fotoUrl}
+      nombre={producto.nombre}
+      {esDueno}
+      atribucion={producto.fotoAtribucion ?? null}
+      codigo={codigo.trim()}
+      alCambiar={(u, conserva, nueva) => {
+        if (producto) producto = { ...producto, fotoUrl: u, fotoAtribucion: nueva ?? (conserva ? (producto.fotoAtribucion ?? null) : null) }
+        poneParcial(null)
+        alGuardado?.()
       }}
-    >
-      <p class="m-0 text-[1.125em] font-bold">«{producto.nombre}» deja de aparecer en la caja y en las listas.</p>
-      <p class="nota-modal">No se borra nada: lo podés reactivar cuando quieras.</p>
-      {#snippet pie()}
-        <button bind:this={cancelarBaja} type="button" class="boton-secundario" data-testid="baja-cancelar" disabled={cambiandoActivo} onclick={() => (confirmandoBaja = false)}>Cancelar</button>
-        <button type="button" class="boton-peligro" data-testid="baja-confirmar" disabled={cambiandoActivo} onclick={() => void cambiarActivo()}>{cambiandoActivo ? 'Dando de baja…' : 'Dar de baja'}</button>
-      {/snippet}
-    </MarcoModal>
+      alAviso={(a) => (avisoFoto = a)}
+    />
   {/if}
 {/snippet}
 
-<svelte:window onkeydowncapture={alEscapeVentana} />
+{#snippet modalGrupo()}
+  {#if grupo.pendiente !== null && producto?.grupoPrecio}
+    {@const datos = grupo.pendiente}
+    <ModalConfirmarGrupo
+      nombreGrupo={producto.grupoPrecio.nombre}
+      cantidad={producto.grupoPrecio.cantidadProductos}
+      nombreProducto={producto.nombre}
+      alSacarYCambiar={() => void sacarYCambiar(datos)}
+      nuevoPrecioCentavos={datos.precioVentaCentavos !== producto.precioVentaCentavos ? datos.precioVentaCentavos : null}
+      nuevoCostoCentavos={datos.costoCentavos !== producto.costoCentavos ? datos.costoCentavos : null}
+      filas={(grupo.detalle?.productos ?? []).map((h) => ({ id: h.id, nombre: h.nombre, codigo: h.codigoPrincipal, antesCentavos: h.precioVentaCentavos, antesCostoCentavos: h.costoCentavos }))}
+      alConfirmar={() => void enviar(datos, true)}
+      alCancelar={() => (grupo.pendiente = null)}
+      ocupado={guardando}
+    />
+  {/if}
+{/snippet}
+
 {#if errorCarga !== null}
-  <AvisoGestion tono="error" texto={errorCarga} testid="producto-error-carga">
-    {#snippet accion()}
-      <button type="button" class="boton-fila border-current bg-superficie font-bold text-current" onclick={alCerrar}>{textoVolver}</button>
-    {/snippet}
-  </AvisoGestion>
+  <section class="rounded-bloque border border-linea bg-superficie p-3" aria-label="Ficha del producto">
+    <Aviso tipo="error" titulo={errorCarga} rol="alert" testid="producto-error-carga" accion={{ texto: textoVolver, onclick: alCerrar }} />
+  </section>
 {:else if variante === 'panel'}
-  <PanelFicha etiqueta="Ficha del producto" titulo={titulo} idTitulo="titulo-producto" sub={subPanel} testid="ficha-panel">
-    {#snippet icono()}
-      {@const vista = id === null ? foto.vista : (producto?.fotoUrl ?? null)}
-      {@const cr = clasesRubro(rubro)}
-      <button
-        type="button"
-        class="relative flex-none border-0 bg-transparent p-0"
-        aria-label={id === null ? (foto.sugerida && !foto.sugeridaElegida ? 'Foto sugerida: tocá para usarla o cambiarla' : 'Agregar foto') : 'Cambiar foto'}
-        title="Foto del producto"
-        data-testid="foto-abrir"
-        onclick={() => (verFoto = true)}
-      >
-        <span class="flex size-[3.5em] items-center justify-center overflow-hidden rounded-[0.75em] {vista ? cr.tinte : `border-2 border-dashed ${foto.sugerida && !foto.sugeridaElegida ? 'border-marca' : 'border-borde-fuerte'} bg-suave text-tinta-3`}">
-          {#if vista}
-            <img src={vista} alt="" class="size-full object-cover" />
-          {:else}
-            <svg class="size-[1.75em]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 13m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0" /></svg>
-          {/if}
-        </span>
-        {#if id === null && foto.sugerida && !foto.sugeridaElegida}
-          <span class="absolute bottom-[-0.5em] left-1/2 h-[1.125em] -translate-x-1/2 rounded-full bg-marca px-[0.375em] text-[0.6875em] leading-[1.6364] font-bold whitespace-nowrap text-white">Sugerida</span>
-        {/if}
-      </button>
-    {/snippet}
-    {#snippet acciones()}
+  <section class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-bloque border border-linea bg-superficie text-texto" aria-label="Ficha del producto" data-testid="ficha-panel">
+    <header class="flex shrink-0 flex-wrap items-center gap-2 border-b border-linea px-3.5 py-2">
+      <div class="min-w-0 flex-1">
+        <h2 id="titulo-producto" class="m-0 truncate text-pantalla font-extrabold tracking-[-0.01em]">{titulo}</h2>
+        <p class="m-0 flex min-w-0 items-center gap-1.5 text-control text-tinta-suave">
+          {#if rubro}<EtiquetaRubro {rubro} tamano={16} />{/if}<span class="truncate">{subTitulo}</span>
+        </p>
+      </div>
+      {#if id !== null}
+        <Boton icono="impresora" data-testid="ficha-etiqueta" onclick={() => pedirEtiquetasDeProductos([id!])}>Etiqueta</Boton>
+      {/if}
       {#if soloLectura}
         {#if id !== null}
-          <button type="button" class="boton-fila !h-[2.75em] !text-[0.9375em] !font-bold" onclick={() => pedirEtiquetasDeProductos([id!])}>Imprimir etiqueta</button>
+          <Boton variante="principal" icono="listo" data-testid="nota-boton" disabled={!(nota?.haCambiado() ?? false)} onclick={() => void nota?.guardarSiCambio()}>Guardar la nota</Boton>
         {/if}
       {:else}
-        {#if id !== null && producto !== null}
-          <MenuMas
-            soloIcono
-            texto="Opciones del producto"
-            testid="ficha-mas"
-            items={[
-              { id: 'etiqueta', texto: 'Imprimir etiqueta', onElegir: () => pedirEtiquetasDeProductos([id!]) },
-              { id: 'foto', texto: 'Foto del producto', onElegir: () => (verFoto = true) },
-              { id: 'baja', texto: producto.activo ? 'Dar de baja' : 'Reactivar', peligro: producto.activo, onElegir: () => pedirCambioActivo() },
-            ]}
-          />
-        {/if}
-        <button type="submit" form="form-producto" class="boton-gestion-primario !h-[2.75em] !px-[1.25em] !text-[1em]" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+        {#if sucio}<span class="flex items-center gap-1.5 text-control font-bold text-atencion" role="status" data-testid="cambios-sin-guardar"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>{/if}
+        {#if id === null}<Boton data-testid="alta-descartar" onclick={alCerrar}>Descartar</Boton>{/if}
+        <Boton variante="principal" icono="listo" type="submit" form="form-producto" disabled={guardando || (id !== null && !sucio)}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
       {/if}
-    {/snippet}
-    {#snippet subCustom()}
-      <p class="m-0 mt-[0.125em] flex min-w-0 items-center gap-[0.5em] text-[0.875em] leading-[1.3571] text-tinta-2">
-        {#if producto?.notaVencimiento}<span class="insignia insignia-aviso min-w-0 max-w-full truncate !py-0" data-testid="insignia-nota-vencimiento" title={producto.notaVencimiento}>! {producto.notaVencimiento}</span>{/if}
-        <span class="truncate">{subPanel}</span>
-      </p>
-    {/snippet}
-    <div class="min-h-0 flex-1 overflow-y-auto px-[1.125em] pt-[0.5em] pb-[0.5em]">
-      {#if !verFoto}<AvisosFicha bind:error bind:ok bind:avisoFoto />{/if}
-      {#if avisoPendiente}<AvisoGestion tono="aviso" texto={avisoPendiente} testid="aviso-pendiente" onCerrar={() => (avisoPendiente = null)} />{/if}
-      <form id="form-producto" aria-labelledby="titulo-producto" use:vigia.vigilar onsubmit={(ev) => void guardar(ev)}>
-        <CamposPanelProducto
-          bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:nota bind:stockInicial bind:notaInicial bind:stockMinimo {textoVentas}
-          {id} {producto} {categorias} {proveedores} {rubro} {productosApi} {gruposApi} tipos={TIPOS}
-          {verCosto} {soloLectura} {guardando} {errorContenido} {hayEstadoEAN} {estadoEAN}
-          consultarEAN={() => void consultarEAN()}
-          grupoAlta={grupo.alta}
-          alElegirGrupoAlta={elegirGrupoAlta}
-          alCambiarGrupo={() => void recargarPorGrupo()}
-          alErrorGrupo={(m) => (error = m)}
-          hermanos={grupo.detalle?.productos ?? null}
-          alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
-          alBorrarErrorContenido={() => (errorContenido = null)}
-          {vistaStock}
-          controla={controlaMarca}
-          onControla={(v) => (controlaMarca = v)}
-          onAjustar={() => (ajustando = true)}
-          {versionHistorial}
-        />
-      </form>
-    </div>
-  </PanelFicha>
-  {@render modalBaja()}
-  {#if verFoto}
-    <MarcoModal titulo="Foto del producto" onCerrar={() => (verFoto = false)} tamano="h-auto max-w-[34em]" ariaCerrar="Cerrar" testid="modal-foto-producto">
-      <!-- Los avisos de la foto se ven acá (la ficha queda tapada por la ventana). -->
-      <AvisosFicha bind:error bind:ok bind:avisoFoto />
-      <div class="flex justify-center">
-        {#if id === null}
-          <FotoProducto
-            sinMarco
-            productoId={null}
-            fotoUrl={foto.vista}
-            {esDueno}
-            alCambiar={() => {}}
-            alAviso={(a) => (avisoFoto = a)}
-            alElegirDiferida={(f, v) => foto.elegirDiferida(f, v)}
-            sugerida={foto.sugerida}
-            sugeridaElegida={foto.sugeridaElegida}
-            atribucion={foto.sugeridaElegida ? foto.sugerida : null}
-            alUsarSugerida={() => foto.usarSugerida()}
-          />
-        {:else if producto !== null}
-          <FotoProducto
-            sinMarco
-            productoId={id}
-            fotoUrl={producto.fotoUrl}
-            {esDueno}
-            atribucion={producto.fotoAtribucion ?? null}
-            alCambiar={(u, conserva) => {
-              if (producto) producto = { ...producto, fotoUrl: u, fotoAtribucion: conserva ? (producto.fotoAtribucion ?? null) : null }
-              alGuardado?.()
-            }}
-            alAviso={(a) => (avisoFoto = a)}
-          />
+    </header>
+    {#if error || ok || avisoFoto || (parcial !== null && alParcial === undefined)}
+      <div class="flex shrink-0 flex-col gap-2 px-3.5 pt-2.5">
+        <AvisosFicha bind:error bind:ok bind:avisoFoto />
+        {#if parcial !== null && alParcial === undefined}
+          <Aviso tipo="atencion" titulo={parcial.titulo} texto={parcial.texto} testid={parcial.testid} />
         {/if}
       </div>
-    </MarcoModal>
+    {/if}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <form
+      id="form-producto"
+      class="flex min-h-0 flex-1 flex-col"
+      aria-labelledby="titulo-producto"
+      use:vigia.vigilar
+      onsubmit={(ev) => void guardar(ev)}
+      onkeydown={(ev) => {
+        // Enter en una ventana abierta desde la ficha no guarda la ficha.
+        if (ev.key === 'Enter' && ev.target instanceof HTMLInputElement && ev.target.closest('[role="dialog"]') !== null) ev.preventDefault()
+      }}
+    >
+      <CamposPanelProducto
+        bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:grupoFicha bind:nota bind:stockInicial bind:notaInicial bind:stockMinimo bind:imprimirEtiqueta
+        {id} {producto} {categorias} {proveedores} {productosApi} {gruposApi}
+        {verCosto} {soloLectura} {esDueno} {guardando} {errorContenido} {hayEstadoEAN} {estadoEAN}
+        consultarEAN={() => void consultarEAN()}
+        grupoAlta={grupo.alta}
+        alElegirGrupoAlta={elegirGrupoAlta}
+        alCambiarGrupo={() => void recargarPorGrupo()}
+        alErrorGrupo={(m) => (error = m)}
+        hermanos={grupo.detalle?.productos ?? null}
+        alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
+        alBorrarErrorContenido={() => (errorContenido = null)}
+        {vistaStock}
+        controla={controlaMarca}
+        onControla={(v) => (controlaMarca = v)}
+        onAjustar={() => (ajustando = true)}
+        {altaConStock}
+        {versionHistorial}
+        {notaPrecio}
+        foto={fotoFicha}
+        onBaja={pedirCambioActivo}
+      />
+    </form>
+  </section>
+  {#if confirmandoBaja && producto !== null}
+    <Ventana titulo="¿Dar de baja {producto.nombre}?" onCerrar={() => (confirmandoBaja = false)} cerrarDeshabilitado={cambiandoActivo} tamano="max-w-105" testid="modal-baja-producto">
+      <p class="m-0 text-control">No se va a poder vender ni aparece en la búsqueda. Las ventas viejas no cambian y lo podés reactivar desde «De baja».</p>
+      {#if producto.grupoPrecio}
+        <Aviso tipo="atencion" titulo="Está en el grupo «{producto.grupoPrecio.nombre}»." texto="Al darlo de baja sale del grupo." />
+      {/if}
+      {#snippet pie()}
+        <Boton data-testid="baja-cancelar" data-foco-inicial disabled={cambiandoActivo} onclick={() => (confirmandoBaja = false)}>Volver</Boton>
+        <Boton variante="peligro" data-testid="baja-confirmar" disabled={cambiandoActivo} onclick={() => void cambiarActivo()}>{cambiandoActivo ? 'Dando de baja…' : 'Dar de baja'}</Boton>
+      {/snippet}
+    </Ventana>
   {/if}
   {#if ajustando && id !== null && producto !== null}
     <ModalAjustarStock
@@ -599,72 +698,7 @@
       }}
     />
   {/if}
-  {#if grupo.pendiente !== null && producto?.grupoPrecio}
-    {@const datos = grupo.pendiente}
-    <ModalConfirmarGrupo
-      nombreGrupo={producto.grupoPrecio.nombre}
-      cantidad={producto.grupoPrecio.cantidadProductos}
-      nuevoPrecioCentavos={datos.precioVentaCentavos !== producto.precioVentaCentavos ? datos.precioVentaCentavos : null}
-      nuevoCostoCentavos={datos.costoCentavos !== producto.costoCentavos ? datos.costoCentavos : null}
-      filas={(grupo.detalle?.productos ?? []).map((h) => ({ id: h.id, nombre: h.nombre, codigo: h.codigoPrincipal, antesCentavos: h.precioVentaCentavos, antesCostoCentavos: h.costoCentavos }))}
-      alConfirmar={() => void enviar(datos, true)}
-      alCancelar={() => (grupo.pendiente = null)}
-      ocupado={guardando}
-    />
-  {/if}
-{:else if variante === 'pagina'}
-  {@render modalBaja()}
-  <CabeceraFichaProducto {titulo} {id} {producto} {soloLectura} {guardando} {textoVolver} {alCerrar} />
-  <AvisosFicha bind:error bind:ok bind:avisoFoto />
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <form id="form-producto" class="tarjeta-gestion min-h-0 min-w-0 flex-1 overflow-y-auto" aria-labelledby="titulo-producto" use:vigia.vigilar onsubmit={(ev) => void guardar(ev)}>
-      <CamposFichaProducto
-        bind:campos bind:codigo bind:campoCodigo bind:campoNombre bind:bloque bind:codigos bind:nota
-        {id} {producto} {categorias} {proveedores} {rubro} {productosApi} {gruposApi} tipos={TIPOS}
-        {verCosto} {soloLectura} {guardando} {errorContenido} {hayEstadoEAN} {estadoEAN}
-        consultarEAN={() => void consultarEAN()}
-        grupoAlta={grupo.alta}
-        alElegirGrupoAlta={elegirGrupoAlta}
-        alCambiarGrupo={() => void recargarPorGrupo()}
-        alErrorGrupo={(m) => (error = m)}
-        hermanos={grupo.detalle?.productos ?? null}
-        alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
-        alCambiarActivo={pedirCambioActivo}
-        alBorrarErrorContenido={() => (errorContenido = null)}
-      />
-    </form>
-    <ColumnaFichaProducto
-      {id}
-      {producto}
-      {esDueno}
-      puedeVerHistorial={esDueno}
-      {productosApi}
-      {versionHistorial}
-      {vistaStock}
-      controla={controlaMarca}
-      onControla={(v) => (controlaMarca = v)}
-      alStock={(p) => producto && (producto = { ...producto, stockMilesimas: p.stockMilesimas, controlaStockEfectivo: p.controlaStockEfectivo })}
-      {foto}
-      alCambiarFoto={(u, conserva) => {
-        // Una foto propia (o ninguna) ya no lleva la atribución; quitar el fondo la conserva (RF-12).
-        if (producto) producto = { ...producto, fotoUrl: u, fotoAtribucion: conserva ? (producto.fotoAtribucion ?? null) : null }
-      }}
-      alAvisoFoto={(a) => (avisoFoto = a)}
-    />
-  </div>
-  {#if grupo.pendiente !== null && producto?.grupoPrecio}
-    {@const datos = grupo.pendiente}
-    <ModalConfirmarGrupo
-      nombreGrupo={producto.grupoPrecio.nombre}
-      cantidad={producto.grupoPrecio.cantidadProductos}
-      nuevoPrecioCentavos={datos.precioVentaCentavos !== producto.precioVentaCentavos ? datos.precioVentaCentavos : null}
-      nuevoCostoCentavos={datos.costoCentavos !== producto.costoCentavos ? datos.costoCentavos : null}
-      filas={(grupo.detalle?.productos ?? []).map((h) => ({ id: h.id, nombre: h.nombre, codigo: h.codigoPrincipal, antesCentavos: h.precioVentaCentavos, antesCostoCentavos: h.costoCentavos }))}
-      alConfirmar={() => void enviar(datos, true)}
-      alCancelar={() => (grupo.pendiente = null)}
-      ocupado={guardando}
-    />
-  {/if}
+  {@render modalGrupo()}
 {:else}
   <MarcoModal titulo="Nuevo producto" onCerrar={alCerrar} tamano="h-[38.75em] max-w-[61.25em]" ariaCerrar={textoVolver} {testid}>
     <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>
