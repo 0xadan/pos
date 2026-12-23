@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Qué se paga antes de cobrar.** Al cobrarle a un cliente, el sistema ya puede mostrar qué compras cubre el importe, de la más vieja a la más nueva. Falta conectarlo a la pantalla.
 - **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.
 - **Diseño nuevo: compras.** Compras, cargar y ver una compra, leer una boleta, reposición, pedidos, pagos, listas de precios y proveedores pasan al diseño nuevo. Novedades: **pagos que se repiten todos los meses** (se elige al anotarlos) y **«Deshacer»** un pago marcado pagado por error.

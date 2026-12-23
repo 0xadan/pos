@@ -515,3 +515,52 @@ func (m *manejador) aptitudCobroCC(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, aptitudCobroCCSalida{ExigeReceptor: ap.ExigeReceptor,
 		FacturableCentavos: int64(ap.FacturableCentavos), TopeCentavos: int64(ap.TopeCentavos)})
 }
+
+type filaPreviaSalida struct {
+	MovimientoID      int64  `json:"movimiento_id"`
+	FechaHora         string `json:"fecha_hora"`
+	Tipo              string `json:"tipo"`
+	VentaNumeroTicket *int64 `json:"venta_numero_ticket"`
+	DebiaCentavos     int64  `json:"debia_centavos"`
+	PagaCentavos      int64  `json:"paga_centavos"`
+	QuedaCentavos     int64  `json:"queda_centavos"`
+}
+
+type previaCobroSalida struct {
+	DebeCentavos       int64              `json:"debe_centavos"`
+	PagaCentavos       int64              `json:"paga_centavos"`
+	VaADeberCentavos   int64              `json:"va_a_deber_centavos"`
+	AFavorCentavos     int64              `json:"a_favor_centavos"`
+	Filas              []filaPreviaSalida `json:"filas"`
+	FacturableCentavos int64              `json:"facturable_centavos"`
+	ExigeReceptor      bool               `json:"exige_receptor"`
+	TopeCentavos       int64              `json:"tope_centavos"`
+}
+
+// previaCobroCC es GET /api/clientes/{id}/cobro-previa?monto=&medio= (RF-21).
+func (m *manejador) previaCobroCC(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	monto, err := strconv.ParseInt(r.URL.Query().Get("monto"), 10, 64)
+	if err != nil || monto <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("El monto a cobrar no es válido."))
+		return
+	}
+	p, err := m.svc.PrevisualizarCobroCC(r.Context(), id, r.URL.Query().Get("medio"), dinero.Centavos(monto))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := previaCobroSalida{DebeCentavos: int64(p.Debe), PagaCentavos: int64(p.Paga), VaADeberCentavos: int64(p.VaADeber),
+		AFavorCentavos: int64(p.AFavor), Filas: []filaPreviaSalida{}, FacturableCentavos: int64(p.Facturable),
+		ExigeReceptor: p.ExigeDatos, TopeCentavos: int64(p.TopeCentavo)}
+	for _, f := range p.Filas {
+		out.Filas = append(out.Filas, filaPreviaSalida{MovimientoID: f.Movimiento.ID, FechaHora: db.Fecha(f.Movimiento.FechaHora),
+			Tipo: string(f.Movimiento.Tipo), VentaNumeroTicket: f.Movimiento.VentaNumeroTicket,
+			DebiaCentavos: int64(f.Debia), PagaCentavos: int64(f.Paga), QuedaCentavos: int64(f.Debia - f.Paga)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}

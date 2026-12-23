@@ -368,3 +368,8 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Datos de la pantalla:** `GET /api/fiscal/comprobantes?venta_id=` ya trae `medio`, `monto_centavos`, `saldo_centavos` y `nc_con_cae_centavos` («ya devuelto con nota de crédito»).
 - **Auditoría nueva:** `NOTA_CREDITO_VENTA` (falta el rótulo en `auditoriaVista.ts`).
 
+
+## Cobro de cuenta: «Qué se paga» (T-NUE-41, L-Cobrar)
+- **Backend hecho; falta conectar la pantalla** (RF-21, RN-01). Solo lectura, Dueño o Cajero.
+- **Contrato:** `GET /api/clientes/{id}/cobro-previa?monto=<centavos>&medio=<vacío|EFECTIVO|TRANSFERENCIA|QR|TARJETA>` 200 `{"debe_centavos","paga_centavos","va_a_deber_centavos","a_favor_centavos","filas":[{"movimiento_id","fecha_hora","tipo":"CARGO|SALDO_INICIAL|AJUSTE","venta_numero_ticket":1031|null,"debia_centavos","paga_centavos","queda_centavos"}],"facturable_centavos","exige_receptor","tope_centavos"}`.
+- `filas` son las deudas abiertas, de la más vieja a la más nueva, incluidas las que este cobro no toca (`paga_centavos` 0). Errores: 400 `datos_invalidos`, 404 `no_existe`.

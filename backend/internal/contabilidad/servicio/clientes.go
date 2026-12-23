@@ -937,25 +937,35 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 	return nil
 }
 
-// facturableDe calcula, sin escribir, lo facturable que imputaría un abono nuevo: misma secuencia que imputar
-// (primero los remanentes de abonos anteriores como no facturables, después el abono nuevo).
-func (s *Servicio) facturableDe(ctx context.Context, q db.Ejecutor, clienteID int64, monto dinero.Centavos, digital bool) (dinero.Centavos, error) {
+// simulacion es la imputación de un abono nuevo sin escribir nada: la misma secuencia que imputar.
+type simulacion struct {
+	// Abiertas son las deudas con saldo, después de regularizar los remanentes anteriores y antes del abono nuevo.
+	Abiertas   []dominio.DeudaCC
+	Pagado     map[int64]dinero.Centavos // lo que el abono nuevo le paga a cada deuda
+	Facturable dinero.Centavos
+	Sobra      dinero.Centavos // lo que no tiene deuda donde ir
+}
+
+func (s *Servicio) simular(ctx context.Context, q db.Ejecutor, clienteID int64, monto dinero.Centavos, digital bool) (simulacion, error) {
 	orig, err := s.repo.DeudasConSaldo(ctx, q, clienteID)
 	if err != nil {
-		return 0, err
+		return simulacion{}, err
 	}
 	deudas := slices.Clone(orig)
 	pendientes, err := s.repo.AbonosConRemanente(ctx, q, clienteID)
 	if err != nil {
-		return 0, err
+		return simulacion{}, err
 	}
-	aplicar := func(a dominio.AbonoCC) (dinero.Centavos, error) {
-		r, err := dominio.ImputarFIFO(deudas, a)
-		if errors.Is(err, dominio.ErrAbonoSinDeuda) {
-			return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+	libre := func() (t dinero.Centavos) {
+		for _, d := range deudas {
+			t += d.MontoCentavos - d.ImputadoCentavos
 		}
+		return t
+	}
+	aplicar := func(a dominio.AbonoCC) (dominio.ResultadoImputacion, error) {
+		r, err := dominio.ImputarFIFO(deudas, a)
 		if err != nil {
-			return 0, err
+			return r, err
 		}
 		for _, im := range r.Imputaciones {
 			for i := range deudas {
@@ -974,22 +984,48 @@ func (s *Servicio) facturableDe(ctx context.Context, q db.Ejecutor, clienteID in
 				}
 			}
 		}
-		return r.FacturableCentavos, nil
+		return r, nil
 	}
 	for _, a := range pendientes {
-		var libre dinero.Centavos
-		for _, d := range deudas {
-			libre += d.MontoCentavos - d.ImputadoCentavos
-		}
-		resto := min(a.RemanenteCentavos, libre)
+		resto := min(a.RemanenteCentavos, libre())
 		if resto <= 0 {
 			continue
 		}
 		if _, err := aplicar(dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto}); err != nil {
-			return 0, err
+			return simulacion{}, err
 		}
 	}
-	return aplicar(dominio.AbonoCC{MontoCentavos: monto, Digital: digital})
+	out := simulacion{Pagado: map[int64]dinero.Centavos{}}
+	for _, d := range deudas {
+		if d.MontoCentavos > d.ImputadoCentavos {
+			out.Abiertas = append(out.Abiertas, d)
+		}
+	}
+	toma := min(monto, libre())
+	out.Sobra = monto - toma
+	if toma > 0 {
+		r, err := aplicar(dominio.AbonoCC{MontoCentavos: toma, Digital: digital})
+		if err != nil {
+			return simulacion{}, err
+		}
+		out.Facturable = r.FacturableCentavos
+		for _, im := range r.Imputaciones {
+			out.Pagado[im.CargoID] += im.MontoCentavos
+		}
+	}
+	return out, nil
+}
+
+// facturableDe calcula, sin escribir, lo facturable que imputaría un abono nuevo.
+func (s *Servicio) facturableDe(ctx context.Context, q db.Ejecutor, clienteID int64, monto dinero.Centavos, digital bool) (dinero.Centavos, error) {
+	sim, err := s.simular(ctx, q, clienteID, monto, digital)
+	if err != nil {
+		return 0, err
+	}
+	if sim.Sobra > 0 {
+		return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+	}
+	return sim.Facturable, nil
 }
 
 // AptitudCobroCC dice, sin escribir nada, si un cobro de cuenta de ese medio y monto exige receptor (RN-09).
