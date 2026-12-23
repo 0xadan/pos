@@ -402,6 +402,45 @@ func (m *manejador) importarStarPOS(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, aResumenJSON(res))
 }
 
+// maxErroresLista acota las filas con error que se devuelven; con_error trae el total.
+const maxErroresLista = 50
+
+type errorFilaJSON struct {
+	Fila    int    `json:"fila"`
+	Mensaje string `json:"mensaje"`
+}
+
+type listaSubidaJSON struct {
+	Productos   int             `json:"productos"`
+	ConError    int             `json:"con_error"`
+	SinCambios  int             `json:"sin_cambios"`
+	Duplicados  int             `json:"duplicados"`
+	Descartados int             `json:"descartados"`
+	Errores     []errorFilaJSON `json:"errores"`
+}
+
+// subirListaProductos es POST /api/productos/importar (multipart "archivo", RF-49). No acepta opciones.
+func (m *manejador) subirListaProductos(w http.ResponseWriter, r *http.Request) {
+	contenido, _, ok := m.leerEntradaStarPOS(w, r)
+	if !ok {
+		return
+	}
+	res, err := m.svc.SubirListaProductos(r.Context(), contenido)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	t := res.Totales
+	out := listaSubidaJSON{Productos: t.Importados, ConError: t.Errores, SinCambios: t.SinCambios,
+		Duplicados: t.Duplicados, Descartados: t.Descartados, Errores: []errorFilaJSON{}}
+	for _, d := range res.Detalle {
+		if d.Resultado == dominio.ResultadoError && len(out.Errores) < maxErroresLista {
+			out.Errores = append(out.Errores, errorFilaJSON{d.Fila, d.Mensaje})
+		}
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
 func (m *manejador) exportarResumenStarPOS(w http.ResponseWriter, r *http.Request) {
 	formato := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("formato")))
 	if formato == "" {

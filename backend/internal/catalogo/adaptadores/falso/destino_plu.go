@@ -3,7 +3,9 @@ package falso
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"sync"
+	"time"
 )
 
 // DestinoPLU es el falso del destino del archivo de PLU (nunca toca el disco).
@@ -33,6 +35,16 @@ func (d *DestinoPLU) Escribir(_ context.Context, ruta string, contenido []byte) 
 	d.contenido = append([]byte(nil), contenido...)
 	d.escrituras++
 	return true, nil
+}
+
+// Leer devuelve lo último escrito (con fecha cero); fs.ErrNotExist si no se escribió nada.
+func (d *DestinoPLU) Leer(context.Context, string) ([]byte, time.Time, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.escrituras == 0 {
+		return nil, time.Time{}, fs.ErrNotExist
+	}
+	return append([]byte(nil), d.contenido...), time.Time{}, nil
 }
 
 // FallarCon hace que Escribir devuelva err; nil lo vuelve a la normalidad.

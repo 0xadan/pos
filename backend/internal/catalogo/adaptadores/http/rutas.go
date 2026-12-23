@@ -122,6 +122,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
+		mux.HandleFunc("POST /api/productos/importar", m.subirListaProductos)
 
 		// T-PC1-20: consulta de la API de códigos para el alta (RF-12).
 		mux.HandleFunc("GET /api/catalogo/ean/{codigo}", m.consultarEAN)
@@ -159,6 +160,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/carteles/modelos/{id}/prueba", m.pruebaModeloCartel)
 
 		// T-PC4-01: exportación de PLU a la balanza (10.4).
+		mux.HandleFunc("GET /api/balanza/plu/estado", m.estadoPLU)
 		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)
 
 		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.

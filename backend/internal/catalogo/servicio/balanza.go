@@ -2,12 +2,17 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"sync"
+	"time"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/outbox"
+	"pos/backend/internal/shared/reloj"
 )
 
 // EventoPLUBalanzaExportacionPedida es el evento que pide regenerar el archivo
@@ -18,6 +23,8 @@ const EventoPLUBalanzaExportacionPedida = "PLUBalanzaExportacionPedida"
 // devuelve si el contenido cambió.
 type DestinoPLU interface {
 	Escribir(ctx context.Context, ruta string, contenido []byte) (cambiado bool, err error)
+	// Leer devuelve el archivo que está hoy en ruta y cuándo cambió; fs.ErrNotExist si no hay.
+	Leer(ctx context.Context, ruta string) (contenido []byte, modificado time.Time, err error)
 }
 
 // PublicadorPLU es lo que el catálogo necesita del outbox.
@@ -98,6 +105,38 @@ func (s *Servicio) ExportarPLU(ctx context.Context) (ResultadoExportacion, error
 		return ResultadoExportacion{}, fmt.Errorf("exportar PLU a %s: %v: %w", cfg.ArchivoPLU, err, dominio.ErrExportacionPLUFallida)
 	}
 	r.Cambiado = cambiado
+	return r, nil
+}
+
+// EstadoPLU es la lista que hay hoy en el archivo de la balanza.
+type EstadoPLU struct {
+	Archivo     string     `json:"archivo"`
+	Actualizada *time.Time `json:"actualizada"` // hora argentina; nil = no hay lista
+	Productos   int        `json:"productos"`
+	Formato     string     `json:"formato"`
+}
+
+// EstadoPLU mira el archivo realmente exportado (no el catálogo). Como la exportación no reescribe lo que no cambió,
+// "actualizada" es la última vez que cambió la lista.
+func (s *Servicio) EstadoPLU(ctx context.Context) (EstadoPLU, error) {
+	s.balanza.mu.RLock()
+	destino, cfg := s.balanza.destino, s.balanza.cfg
+	s.balanza.mu.RUnlock()
+	if destino == nil || cfg.ArchivoPLU == "" {
+		return EstadoPLU{}, fmt.Errorf("estado PLU: la balanza no está configurada: %w", dominio.ErrExportacionPLUFallida)
+	}
+	r := EstadoPLU{Archivo: filepath.Base(cfg.ArchivoPLU), Formato: string(cfg.FormatoPLU)}
+	contenido, modificado, err := destino.Leer(ctx, cfg.ArchivoPLU)
+	if errors.Is(err, fs.ErrNotExist) {
+		return r, nil
+	}
+	if err != nil {
+		return EstadoPLU{}, fmt.Errorf("estado PLU de %s: %v: %w", cfg.ArchivoPLU, err, dominio.ErrLecturaPLUFallida)
+	}
+	if n, ok := dominio.ProductosEnArchivoPLU(contenido); ok {
+		en := modificado.In(reloj.ZonaAR()).Truncate(time.Second)
+		r.Actualizada, r.Productos = &en, n
+	}
 	return r, nil
 }
 

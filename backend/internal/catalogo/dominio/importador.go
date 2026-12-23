@@ -354,6 +354,9 @@ type OpcionesImportacion struct {
 	SumarIVAAlCosto      *bool
 	IncluirInactivos     *bool
 	ActualizarExistentes *bool
+	// PorNombre: una fila sin referencia ni código de barras es el producto activo con ese nombre (subir lista),
+	// para que repetir el archivo no duplique. El importador de StarPOS no lo usa.
+	PorNombre bool
 }
 
 // FormatoImportacion informa el formato detectado y el mapeo aplicado.
@@ -636,6 +639,14 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		if p.Referencia != nil && *p.Referencia != "" {
 			prodPorRef[*p.Referencia] = p
 			refsUsadas[*p.Referencia] = true
+		}
+	}
+
+	prodPorNombre := map[string]ProductoImportable{}
+	vistosNombre := map[string]bool{}
+	if opts.PorNombre {
+		for _, p := range estado.Productos {
+			prodPorNombre[ClaveNombre(p.Nombre)] = p
 		}
 	}
 
@@ -981,6 +992,22 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 			continue
 		}
 
+		sinClave := opts.PorNombre && inf.refOrig == "" && barraFinal == ""
+		if sinClave && vistosNombre[ClaveNombre(nombreVal)] {
+			tot.Duplicados++
+			detalle = append(detalle, DetalleFilaImportacion{
+				Fila:           fila.Numero,
+				Resultado:      ResultadoDuplicado,
+				Nombre:         nombreVal,
+				Categoria:      catFinal,
+				Marca:          marcaVal,
+				PrecioCentavos: precioCentavos,
+				CostoCentavos:  costoCentavos,
+				Mensaje:        fmt.Sprintf("Duplicado: %q aparece repetido en el archivo", nombreVal),
+			})
+			continue
+		}
+
 		// Búsqueda de producto existente en la base (idempotencia).
 		var existente *ProductoImportable
 		if inf.refEsValida {
@@ -1001,6 +1028,13 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 						existente = &p
 					}
 				}
+			}
+		}
+
+		if sinClave {
+			vistosNombre[ClaveNombre(nombreVal)] = true
+			if p, ok := prodPorNombre[ClaveNombre(nombreVal)]; ok {
+				existente = &p
 			}
 		}
 

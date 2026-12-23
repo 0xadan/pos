@@ -18,6 +18,9 @@ const CodigoExportacionPLUFallida = "exportacion_plu_fallida"
 // ErrExportacionPLUFallida: el destino (carpeta, disco) no dejó escribir.
 var ErrExportacionPLUFallida = &Error{CodigoExportacionPLUFallida, "No se pudo escribir el archivo de la balanza. Revisá la carpeta en Configuración."}
 
+// ErrLecturaPLUFallida: el archivo está pero no se puede leer.
+var ErrLecturaPLUFallida = &Error{CodigoExportacionPLUFallida, "No se pudo leer el archivo de la balanza. Revisá la carpeta en Configuración."}
+
 // FormatoPLU es el formato del archivo de PLU.
 type FormatoPLU string
 
@@ -57,7 +60,7 @@ func ArchivoPLU(filas []FilaPLU, f FormatoPLU) []byte {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return *out[i].PLU < *out[j].PLU })
 	var b bytes.Buffer
-	b.WriteString("PLU;NOMBRE;PRECIO_KG;TIPO\r\n")
+	b.WriteString(encabezadoPLU)
 	for _, fila := range out {
 		b.WriteString(strconv.FormatInt(*fila.PLU, 10))
 		b.WriteByte(';')
@@ -67,6 +70,17 @@ func ArchivoPLU(filas []FilaPLU, f FormatoPLU) []byte {
 		b.WriteString(";PESABLE\r\n")
 	}
 	return b.Bytes()
+}
+
+const encabezadoPLU = "PLU;NOMBRE;PRECIO_KG;TIPO\r\n"
+
+// ProductosEnArchivoPLU cuenta los productos de un archivo ya exportado; ok = false si no es una lista de PLU.
+func ProductosEnArchivoPLU(contenido []byte) (n int, ok bool) {
+	filas, ok := bytes.CutPrefix(contenido, []byte(encabezadoPLU))
+	if !ok {
+		return 0, false
+	}
+	return bytes.Count(filas, []byte("\r\n")), true
 }
 
 // ConfigBalanza es la configuración de la exportación (config/balanza.json).

@@ -91,6 +91,13 @@ func (i *Impresora) Enviar(ctx context.Context, datos []byte) (err error) {
 	return nil
 }
 
+// Presente dice si la impresora está conectada: mira el dispositivo sin abrirlo ni escribirle (udev borra
+// /dev/epson-pos al desenchufarla).
+func Presente(ruta string) bool {
+	info, err := os.Stat(ruta)
+	return err == nil && info.Mode()&(os.ModeCharDevice|os.ModeNamedPipe) != 0
+}
+
 func noEnviado(err error) error { return fmt.Errorf("%w: %w", servicio.ErrNoEnviado, err) }
 
 func incierto(err error) error { return fmt.Errorf("%w: %w", servicio.ErrIncierto, err) }

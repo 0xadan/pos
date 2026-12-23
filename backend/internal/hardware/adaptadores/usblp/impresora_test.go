@@ -255,3 +255,19 @@ func TestUsblp_Errores(t *testing.T) {
 		t.Fatalf("LimitePorDefecto = %v; quiero 5s", usblp.LimitePorDefecto)
 	}
 }
+
+// Presente solo mira el dispositivo: no lo abre ni le escribe.
+func TestPresente_RF39(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "lp")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	comun := filepath.Join(dir, "archivo")
+	if err := os.WriteFile(comun, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !usblp.Presente(fifo) || usblp.Presente(comun) || usblp.Presente(filepath.Join(dir, "no-esta")) {
+		t.Error("Presente: quiero solo el dispositivo o la FIFO")
+	}
+}

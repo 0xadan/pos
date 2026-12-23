@@ -482,3 +482,40 @@ func TestCambioPesable_DespiertaTrasCommit_I4(t *testing.T) {
 		}
 	}
 }
+
+// 10.4 RF-03: el estado sale del archivo que está en el disco; sin archivo (o si no es la lista) no hay fecha.
+func TestEstadoPLU_SaleDelArchivo_10_4(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.sembrarCuatroPesables()
+	ruta := filepath.Join(t.TempDir(), "balanza", "plu.csv")
+	e.svc.FijarBalanza(balanza.NuevoArchivo(), nil, cfgPLU(ruta))
+
+	estado := func() servicio.EstadoPLU {
+		t.Helper()
+		r, err := e.svc.EstadoPLU(conCaja(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := estado(); r.Actualizada != nil || r.Productos != 0 || r.Archivo != "plu.csv" || r.Formato != "generico-1" {
+		t.Fatalf("sin exportar = %+v", r)
+	}
+	if _, err := e.svc.ExportarPLU(conCaja(t)); err != nil {
+		t.Fatal(err)
+	}
+	// 11:02 UTC = 08:02 en Argentina.
+	if err := os.Chtimes(ruta, time.Time{}, time.Date(2026, 12, 20, 11, 2, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	r := estado()
+	if r.Productos != 4 || r.Actualizada == nil || r.Actualizada.Format(time.RFC3339) != "2026-12-20T08:02:00-03:00" {
+		t.Fatalf("exportada = %+v", r)
+	}
+	if err := os.WriteFile(ruta, []byte("otra cosa\n1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := estado(); r.Actualizada != nil || r.Productos != 0 {
+		t.Fatalf("archivo ajeno = %+v", r)
+	}
+}

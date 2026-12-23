@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Archivo escribe el archivo de PLU en una carpeta local o compartida.
@@ -15,6 +16,28 @@ type Archivo struct{}
 
 // NuevoArchivo arma el adaptador.
 func NuevoArchivo() *Archivo { return &Archivo{} }
+
+// maxArchivoPLU acota lo que se lee para informar el estado.
+const maxArchivoPLU = 5 << 20
+
+// Leer devuelve el archivo actual y cuándo cambió. Solo lee un archivo común.
+func (*Archivo) Leer(ctx context.Context, ruta string) ([]byte, time.Time, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, time.Time{}, err
+	}
+	info, err := os.Stat(ruta)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxArchivoPLU {
+		return nil, time.Time{}, fmt.Errorf("%s no es un archivo de la balanza", ruta)
+	}
+	contenido, err := os.ReadFile(ruta)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return contenido, info.ModTime(), nil
+}
 
 // Escribir deja contenido en ruta. Si ya tiene ese contenido no escribe. Si
 // no: crea la carpeta, escribe un temporal en la misma carpeta, lo sincroniza,

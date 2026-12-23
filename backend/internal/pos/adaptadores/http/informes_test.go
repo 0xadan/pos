@@ -307,3 +307,26 @@ func TestHTTPInformes_CSVNeutralizaFormulas_CWE1236(t *testing.T) {
 		}
 	}
 }
+
+// RF-64: hora pico por API (null sin ventas; hora argentina) y cantidad de cobros por medio.
+func TestHTTPInformes_HoraPicoYCobros_RF64(t *testing.T) {
+	a := nuevaAPICobro(t)
+	const periodo = "desde=2026-12-01&hasta=2026-12-01"
+	if s, b := a.get("/api/informes/ventas/hora-pico?" + periodo); s != http.StatusOK || strings.TrimSpace(string(b)) != "null" {
+		t.Fatalf("sin ventas = %d %s", s, b)
+	}
+	a.sembrarProducto("Queso", 300_000, "7794002000011")
+	a.escanear("7794002000011")
+	a.cobrarEfectivo(300_000)
+	// fechaRef es 2026-12-01 21:30 en Buenos Aires.
+	s, b := a.get("/api/informes/ventas/hora-pico?" + periodo)
+	if s != http.StatusOK || !strings.Contains(string(b), `"hora_desde":21,"hora_hasta":23,"porcentaje_pb":10000`) {
+		t.Fatalf("hora pico = %d %s", s, b)
+	}
+	if s, b := a.get("/api/informes/ventas?" + periodo); s != http.StatusOK || !strings.Contains(string(b), `"medio":"EFECTIVO","monto_centavos":300000,"cobros":1`) {
+		t.Fatalf("informe = %d %s", s, b)
+	}
+	if s, _ := a.get("/api/informes/ventas/hora-pico"); s != http.StatusBadRequest {
+		t.Fatalf("sin período = %d; quiero 400", s)
+	}
+}
