@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Conciliación más clara.** Cada renglón de «lo que no cierra» va a decir la hora, la cuenta y el medio. Falta conectarlo a la pantalla.
 - **Con qué pagó.** Los movimientos de la cuenta de un cliente van a decir si pagó en efectivo, por transferencia, QR o tarjeta, y si se facturó. Falta conectarlo a la pantalla.
 - **Imprimir la lista de deudores.** Sale por la impresora de tickets con lo que debe cada uno, hace cuánto y el total. Falta conectarlo a la pantalla.
 - **Fiado apagado.** Ahora los clientes se pueden cargar, editar y elegir igual, y las deudas que ya existen se siguen cobrando; solo se bloquea fiar. Falta conectarlo a la pantalla.

@@ -272,6 +272,9 @@ type Inconsistencia struct {
 	MontoComprobante    *dinero.Centavos
 	Comprobantes        []int64 // doble_comprobante: las facturas vigentes del pago
 	NotaCredito         bool    // la inconsistencia es de una Nota de Crédito trabada, no de una factura (H16)
+	// Para «Qué es» y la hora de la pantalla (T-NUE-49): instante UTC del pago, cobro, devolución o NC; cuenta y medio
+	// cuando hay un pago o un cobro.
+	FechaHora, Cuenta, Medio string
 }
 
 // FacturadoOtroMes es un pago del mes cuyo comprobante tiene fecha de otro mes: no es una inconsistencia.
@@ -495,7 +498,8 @@ func Conciliar(e EntradaConciliacion) Resultado {
 				continue // sin nada para facturar, o el Dueño ya anuló con una NC la factura del cobro recibido
 			}
 		}
-		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID}}
+		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID},
+			FechaHora: p.Fecha, Cuenta: p.Cuenta, Medio: p.Medio}
 		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncSinComprobante)
 		if malo != nil && malo.Tipo == IncMontoDistinto && deCobro != nil {
 			malo.Detalle = "Se facturó el ingreso entero, pero solo una parte de la deuda (o nada) era para facturar."
@@ -529,7 +533,8 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		if anulada {
 			continue
 		}
-		inc := Inconsistencia{CUIT: c.CUIT, Fecha: dia(c.Fecha), Ref: Referencia{CobroRecibidoID: c.ID}}
+		inc := Inconsistencia{CUIT: c.CUIT, Fecha: dia(c.Fecha), Ref: Referencia{CobroRecibidoID: c.ID},
+			FechaHora: c.Fecha, Cuenta: c.Cuenta, Medio: c.Medio}
 		malo, otro := juzgar(inc, c.Monto, cs, e.Mes, ahora, IncCobroSinFactura)
 		if malo != nil {
 			r.Inconsistencias = append(r.Inconsistencias, *malo)
@@ -545,7 +550,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			if t.SinNC() {
 				r.Inconsistencias = append(r.Inconsistencias, Inconsistencia{Tipo: IncDevolucionSinNC, CUIT: t.CUIT, Fecha: dia(d.Fecha),
 					Detalle: "Se devolvió un pago facturado y no hay Nota de Crédito.", Acciones: []string{AccionRevisar}, Pantalla: PantallaDevoluciones,
-					Monto: t.Devuelto, Ref: Referencia{DevolucionID: d.ID, VentaID: d.VentaID}})
+					Monto: t.Devuelto, Ref: Referencia{DevolucionID: d.ID, VentaID: d.VentaID}, FechaHora: d.Fecha, Medio: t.Medio})
 			}
 		}
 	}
@@ -553,7 +558,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 	// Una NC trabada es una inconsistencia de su CUIT con el mismo criterio que una factura (RN-19, ADR 0045): la
 	// rechazada se reenvía y no se descarta; la pendiente espera 24 h (H16).
 	for _, n := range e.NCSinCAE {
-		inc := Inconsistencia{CUIT: n.CUIT, Fecha: dia(n.Creado), Acciones: []string{AccionRevisar}, Pantalla: PantallaContingencia, Monto: n.Monto, NotaCredito: true,
+		inc := Inconsistencia{CUIT: n.CUIT, Fecha: dia(n.Creado), FechaHora: n.Creado, Acciones: []string{AccionRevisar}, Pantalla: PantallaContingencia, Monto: n.Monto, NotaCredito: true,
 			Ref: Referencia{ComprobanteID: n.ID, VentaID: n.VentaID, CobroRecibidoID: n.CobroRecibidoID, DevolucionID: n.DevolucionID}}
 		m := n.Monto
 		inc.MontoComprobante = &m

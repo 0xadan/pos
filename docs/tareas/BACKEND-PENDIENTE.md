@@ -394,7 +394,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `POST /api/fiscal/cobros-recibidos/{id}/nota-credito` acepta `motivo` (texto opcional, ≤ 200); queda en la auditoría. 400 si es más largo; el resto igual.
 
 ### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
-- **Falta el backend** para cobros que no están entre los últimos cargados (hoy sale «—»).
+- **Backend hecho (T-NUE-49), salvo `nombre_pagador`** (ver abajo); falta conectar la pantalla.
 - **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
 
 ## Fidelidad al lienzo: backend que falta
@@ -526,3 +526,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## Medio en los movimientos de la cuenta (T-NUE-48, L-Clientes)
 - **Backend hecho; falta conectar la pantalla** (RF-21).
 - **Contrato:** `GET /api/clientes/{id}/movimientos` suma en cada movimiento `"pago_id"` y `"medio"` (`EFECTIVO`, `TRANSFERENCIA`, `QR`, `TARJETA`; `null` si no es un cobro) y `"factura"` (igual que en el cobro, o `null`; «facturado» = `estado: "emitida"`). La respuesta suma `"ultimo_pago": {"monto_centavos","fecha_hora"} | null`. Con `pago_id` se reimprime el comprobante.
+
+## Conciliación: «Qué es» y la hora (T-NUE-49, I-Conciliacion)
+- **Backend hecho; falta conectar la pantalla** (RF-89).
+- **Contrato:** cada inconsistencia de `GET /api/fiscal/conciliacion` suma `"fecha_hora"` (RFC 3339 UTC del pago, cobro, devolución o Nota de Crédito) y, cuando hay pago o cobro, `"cuenta_nombre"` y `"medio"` (se omiten si no aplican; en una devolución, solo `medio`).
+- **No se entrega `nombre_pagador`:** el servidor no lo guarda (CP-51, «sin datos del pagador»).
+- **«Monto distinto»** ya estaba (`tipo: "monto_distinto"` con `monto_comprobante_centavos`) y la **«Última consulta a Mercado Pago»** ya sale en `ultima_consulta_cuentas`.
