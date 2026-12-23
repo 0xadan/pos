@@ -5,11 +5,11 @@
   import type { Configuracion } from '../../lib/configuracionApi'
   import { VENCIMIENTO_QR_MIN_S, segundosAVencimiento, vencimientoASegundos } from '../../lib/configuracionVista'
   import { mensajeDe, type GuardarSeccion } from './comun'
+  import Boton from '../base/Boton.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import FilaBotones from '../base/FilaBotones.svelte'
+  import Panel from '../base/Panel.svelte'
   import AvisoReinicio from './AvisoReinicio.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
-  import FilaAjuste from './FilaAjuste.svelte'
-  import Interruptor from './Interruptor.svelte'
-  import Segmentado from './Segmentado.svelte'
   import Resultado from './Resultado.svelte'
 
   let { flags, guardar }: { flags: Configuracion['flags']; guardar: GuardarSeccion } = $props()
@@ -31,7 +31,7 @@
     const guardado = Number(vencimientoASegundos(String(flags.valores.mp_qr_vencimiento)))
     const todos = [300, 600, 900]
     if (Number.isFinite(guardado) && guardado > 0 && !todos.includes(guardado)) todos.push(guardado)
-    return todos.sort((x, y) => x - y).map((s) => ({ id: String(s), texto: s % 60 === 0 ? `${s / 60} min` : `${s} s` }))
+    return todos.sort((x, y) => x - y).map((s) => ({ id: String(s), nombre: s % 60 === 0 ? `${s / 60} min` : `${s} s` }))
   })
 
   let b = $state(untrack(inicial))
@@ -59,26 +59,22 @@
   }
 </script>
 
-<section aria-label="Cobro con Mercado Pago" class="shrink-0 rounded-[0.75em] border border-borde bg-superficie leading-[normal]" data-testid="flags-cobros">
-  <div class="flex min-h-[4.5em] items-center justify-between gap-[0.75em] px-[1.125em] py-[0.75em]">
-    <h3 class="etiqueta-campo m-0">Cobro con Mercado Pago</h3>
-    <BotonGuardar onclick={() => void alGuardar()} />
-  </div>
-  {#if flags.pendienteReinicio}<div class="px-[1.125em] pb-[0.75em]"><AvisoReinicio /></div>{/if}
-  {#if estado || error}<div class="px-[1.125em] pb-[0.75em]"><Resultado {estado} {error} /></div>{/if}
+<Panel titulo="Cobro con Mercado Pago" class="shrink-0" testid="flags-cobros">
+  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
+  <Resultado {estado} {error} />
   {#if editables.has('mp_qr_vencimiento')}
-    <FilaAjuste compacta titulo="El QR de la caja dura" ultima={!editables.has('terminales') && !editables.has('mp_integracion_enabled')} testid="flag-mp_qr_vencimiento">
-      <Segmentado opciones={opcionesVencimiento} elegido={b.vencimiento} onElegir={(id) => (b.vencimiento = id)} etiqueta="Duración del QR" testid="duracion-qr" />
-    </FilaAjuste>
+    <div class="flex items-center gap-3" data-testid="flag-mp_qr_vencimiento">
+      <span class="flex-1 text-control font-semibold">El QR de la caja dura</span>
+      <FilaBotones opciones={opcionesVencimiento} elegido={b.vencimiento} onElegir={(id) => (b.vencimiento = id)} etiqueta="Duración del QR" testid="duracion-qr" />
+    </div>
   {/if}
   {#if editables.has('terminales')}
-    <FilaAjuste compacta titulo="Cobrar con tarjeta en el Point" ultima={!editables.has('mp_integracion_enabled')} testid="flag-terminales">
-      <Interruptor bind:checked={b.terminales_mp_point} etiqueta="Cobrar con tarjeta en el Point" />
-    </FilaAjuste>
+    <div data-testid="flag-terminales"><Casilla texto="Cobrar con tarjeta en el Point" bind:checked={b.terminales_mp_point} /></div>
   {/if}
   {#if editables.has('mp_integracion_enabled')}
-    <FilaAjuste compacta titulo="Integración con Mercado Pago" ultima testid="flag-mp_integracion_enabled">
-      <Interruptor bind:checked={b.mp_integracion_enabled} etiqueta="Integración con Mercado Pago" />
-    </FilaAjuste>
+    <div data-testid="flag-mp_integracion_enabled"><Casilla texto="Integración con Mercado Pago" bind:checked={b.mp_integracion_enabled} /></div>
   {/if}
-</section>
+  <div class="flex justify-end">
+    <Boton tamano="encabezado" onclick={() => void alGuardar()} aria-label="Guardar Mercado Pago · PIN">Guardar</Boton>
+  </div>
+</Panel>

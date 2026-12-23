@@ -1,7 +1,7 @@
 <script lang="ts">
   // PIN del Dueño de las pantallas de gestión (T-DIS-06 tanda 0; relevamiento b.12; RN-21, RN-15). Adaptador:
   // conserva la interfaz de antes (`accion`, `alTerminar`, `aviso`) y muestra la ventanita de la caja
-  // (marco/VentanaPin + TecladoNumerico, lienzo PIN 440×640). El PIN viaja en el MISMO pedido de la pantalla
+  // (base/VentanaPin: un solo campo). El PIN viaja en el MISMO pedido de la pantalla
   // (`accion`): la validación y la auditoría siguen en el backend. Error de PIN: queda abierta con el mensaje;
   // otro error: se cierra y lo recibe la pantalla. Enter acepta; Esc, Alt+V o ✕ cancelan (no mientras envía).
   // Dueño verificado (RN-21, plan §2): arranca en modo directo, sin pintarse, con `accion('')`; si vuelve `pin_requerido`
@@ -13,8 +13,9 @@
   import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { operador } from '../../stores/operador.svelte'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
-  import VentanaPin from '../marco/VentanaPin.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import VentanaPin from '../base/VentanaPin.svelte'
 
   let {
     accion,
@@ -128,15 +129,15 @@
 <svelte:window onkeydown={alTeclear} />
 
 {#if preguntando && confirmar}
-  <MarcoModal titulo={confirmar.titulo} onCerrar={cancelar} cerrarDeshabilitado={enviando} tamano="h-auto max-w-[35em]" ariaCerrar="Cancelar" capa="encima" testid="confirmar-accion">
-    <p class="m-0 text-[1.0625em] whitespace-pre-line text-tinta" data-testid="confirmar-accion-texto">{confirmar.texto}</p>
+  <Ventana titulo={confirmar.titulo} onCerrar={cancelar} cerrarDeshabilitado={enviando} ariaCerrar="Cancelar" capa="encima" escCierra={false} testid="confirmar-accion">
+    <p class="m-0 text-texto whitespace-pre-line" data-testid="confirmar-accion-texto">{confirmar.texto}</p>
     {#snippet pie()}
-      <button type="button" class="boton-secundario boton-60" data-foco-inicial data-testid="confirmar-accion-cancelar" disabled={enviando} onclick={cancelar}>Cancelar</button>
-      <button type="button" class="{confirmar.peligro ? 'boton-peligro' : 'boton-primario'} boton-18" data-testid="confirmar-accion-aceptar" disabled={enviando} onclick={aceptarConfirmacion}
-        >{enviando ? 'Un momento…' : confirmar.boton}</button
+      <Boton data-foco-inicial data-testid="confirmar-accion-cancelar" disabled={enviando} onclick={cancelar}>Cancelar</Boton>
+      <Boton variante={confirmar!.peligro ? 'peligro-lleno' : 'principal'} data-testid="confirmar-accion-aceptar" disabled={enviando} onclick={aceptarConfirmacion}
+        >{enviando ? 'Un momento…' : confirmar!.boton}</Boton
       >
     {/snippet}
-  </MarcoModal>
+  </Ventana>
 {:else if !oculta}
   <VentanaPin
     bind:this={ventana}

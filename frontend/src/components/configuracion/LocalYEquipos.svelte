@@ -1,25 +1,29 @@
 <script lang="ts">
-  // «Local y equipos» (lienzo 64be, ConfComercio): junta lo que antes eran Comercio, Impresora, Impresión y Balanza. Un solo
-  // «Guardar» con un solo PIN (RN-21) que manda cada parte a su archivo. Sin jerga: «Tamaño de la letra» (columnas 42/48),
-  // «Conexión 1 / 2» del cajón (pin 2/5) y «Elegir archivo» de la balanza. Los botones de prueba todavía no tienen backend
-  // (PENDIENTE-BACKEND: docs/tareas/BACKEND-PENDIENTE.md): avisan «Todavía no está disponible.» en ámbar.
-  import { untrack } from 'svelte'
-  import { crearClienteConfiguracionPaneles, mensajePendiente } from '../../lib/configuracionPanelesApi'
+  // «Local y equipos» (lámina H-Local-y-equipos): datos del local, impresora y cajón, balanza y, a la derecha, cómo sale el
+  // ticket. Un solo «Guardar» con un solo PIN (RN-21) manda cada parte a su archivo. «Abrir el cajón» pide el PIN siempre
+  // (RN-21). La densidad («Tamaño de las cosas») es de este equipo: se aplica al tocarla y no pasa por «Guardar».
+  import { onMount, untrack } from 'svelte'
+  import { crearClienteConfiguracionPaneles, type EstadoBalanza } from '../../lib/configuracionPanelesApi'
   import type { Configuracion } from '../../lib/configuracionApi'
-  import { opcionesImpresionModo, CHIPS_IMPRESION_DEFAULT } from '../../lib/configuracionVista'
+  import { CHIPS_IMPRESION_DEFAULT } from '../../lib/configuracionVista'
   import { aplicarDensidad, guardarDensidad, leerDensidad, OPCIONES_DENSIDAD, type Densidad } from '../../lib/densidad'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Circulos from '../base/Circulos.svelte'
+  import Icono from '../base/Icono.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
   import { mensajeDe, type GuardarVarias, type PedirPin } from './comun'
   import BotonGuardar from './BotonGuardar.svelte'
-  import { PENDIENTE } from '../../lib/pendientesGestion'
-  import Candado from './Candado.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
   import Segmentado from './Segmentado.svelte'
 
   let { config, guardarVarias, pedirPin }: { config: Configuracion; guardarVarias: GuardarVarias; pedirPin: PedirPin } = $props()
 
-  const paneles = crearClienteConfiguracionPaneles()
+  const paneles = crearClienteConfiguracionPaneles(api)
   const dato = <T,>(v: unknown, por: T): T => (v === undefined || v === null ? por : (v as T))
 
   function inicial() {
@@ -27,186 +31,243 @@
       nombre_fantasia: dato(config.comercio.valores.nombre_fantasia, ''),
       direccion: dato(config.comercio.valores.direccion, ''),
       telefono: dato(config.comercio.valores.telefono, ''),
+      mensaje_pie: dato(config.comercio.valores.mensaje_pie, ''),
       columnas: String(dato(config.impresora.valores.columnas, 48)),
       cajon_pin: String(dato(config.impresora.valores.cajon_pin, 2)),
       modo: String(dato(config.flags.valores.impresion_modo, 'nunca')),
       porDefecto: String(dato(config.flags.valores.impresion_default, 'no_imprimir')),
+      formato: String(dato(config.balanza?.valores.formato_plu, 'generico-1')),
       archivo: String(dato(config.balanza?.valores.archivo_plu, '')),
     }
   }
   let b = $state(untrack(inicial))
   let base = $state(untrack(inicial))
-  const opcionesModo = opcionesImpresionModo(untrack(() => String(config.flags.valores.impresion_modo)))
   const cambio = $derived(JSON.stringify(b) !== JSON.stringify(base))
   const hayBalanza = $derived(config.balanza !== undefined)
-  const formato = $derived(String(config.balanza?.valores.formato_plu ?? ''))
-  const tipoBalanza = $derived(formato === 'generico-1' ? 'Genérica' : formato)
-  const nombreArchivo = $derived(b.archivo.trim() === '' ? 'La carpeta de siempre' : (b.archivo.trim().split('/').pop() ?? b.archivo))
-  let verArchivo = $state(false)
-  // Tamaño de la interfaz: es de este equipo (localStorage), se aplica al tocarlo y no pasa por «Guardar» ni pide PIN.
+  const ean = $derived(config.flags.valores.balanza_ean as { prefijos?: string[]; valor?: string } | undefined)
+  const resumenEan = $derived(ean === undefined ? '—' : `Empiezan con ${(ean.prefijos ?? []).join(' o ')} · llevan el ${ean.valor === 'peso' ? 'peso' : 'importe'}`)
+  const nombreFormato = (f: string): string => (f === 'generico-1' ? 'Genérico 1' : f)
+
+  // Tamaño de la interfaz: es de este equipo (localStorage).
   let densidad = $state<Densidad>(leerDensidad())
   function elegirDensidad(d: Densidad): void {
     densidad = d
     guardarDensidad(d)
     aplicarDensidad(d)
   }
+
   let estado = $state('')
   let error = $state('')
-  let pendiente = $state('')
+  let resultadoPrueba = $state<{ tipo: 'listo' | 'error'; texto: string } | null>(null)
+  let probando = $state(false)
+
+  let balanza = $state<EstadoBalanza | null>(null)
+  let balanzaNoCarga = $state(false)
+  async function cargarBalanza(): Promise<void> {
+    try {
+      balanza = await paneles.estadoBalanza()
+      balanzaNoCarga = false
+    } catch {
+      balanzaNoCarga = true
+    }
+  }
+  onMount(() => {
+    if (config.balanza !== undefined) void cargarBalanza()
+  })
+
+  const nombreArchivo = (ruta: string): string => ruta.split('/').pop() || ruta
+  function cuando(iso: string): string {
+    const d = new Date(iso)
+    const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }).format(d)
+    const dia = (x: Date): string => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }).format(x)
+    return dia(d) === dia(new Date()) ? `hoy ${hora}` : `el ${dia(d)} ${hora}`
+  }
 
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
-    pendiente = ''
+    resultadoPrueba = null
     const partes = [
-      { nombre: 'comercio' as const, cambios: { nombre_fantasia: b.nombre_fantasia, direccion: b.direccion, telefono: b.telefono } },
+      { nombre: 'comercio' as const, cambios: { nombre_fantasia: b.nombre_fantasia, direccion: b.direccion, telefono: b.telefono, mensaje_pie: b.mensaje_pie } },
       { nombre: 'impresora' as const, cambios: { columnas: Number(b.columnas), cajon_pin: Number(b.cajon_pin) } },
       { nombre: 'flags' as const, cambios: { impresion_modo: b.modo, impresion_default: b.porDefecto } },
-      ...(hayBalanza ? [{ nombre: 'balanza' as const, cambios: { archivo_plu: b.archivo.trim() } }] : []),
+      ...(hayBalanza ? [{ nombre: 'balanza' as const, cambios: { archivo_plu: b.archivo.trim(), formato_plu: b.formato } }] : []),
     ]
     try {
       estado = await guardarVarias(partes)
-      if (estado !== '') base = { ...b }
+      if (estado !== '') {
+        base = { ...b }
+        if (hayBalanza) void cargarBalanza()
+      }
     } catch (e) {
       error = mensajeDe(e)
     }
   }
 
-  async function prueba(accion: () => Promise<unknown>): Promise<void> {
+  async function probar(accion: () => Promise<boolean>, bien: string): Promise<void> {
     estado = ''
     error = ''
-    pendiente = ''
+    resultadoPrueba = null
+    probando = true
     try {
-      await accion()
+      if (await accion()) resultadoPrueba = { tipo: 'listo', texto: bien }
     } catch (e) {
-      pendiente = mensajePendiente(e)
+      resultadoPrueba = { tipo: 'error', texto: mensajeDe(e) }
+    } finally {
+      probando = false
     }
   }
 
-  const BOTON = 'boton-fila'
-  const TARJETA = 'flex shrink-0 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie leading-[normal]'
-  const CABECERA = 'flex min-h-[2.75em] items-center gap-[0.75em] border-b border-superficie-2 bg-fondo py-[0.25em] pr-[0.625em] pl-[1.125em]'
-  const TITULO = 'm-0 flex-1 text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase'
-  const FILA = 'flex min-h-[3.875em] items-center gap-[1em] px-[1.125em] py-[0.5em]'
+  const imprimir = (): Promise<void> =>
+    probar(async () => {
+      await paneles.imprimirPrueba()
+      return true
+    }, 'Se mandó la prueba a la impresora.')
+  const abrirCajon = (): Promise<void> =>
+    probar(() => pedirPin((pin) => paneles.abrirCajon(pin, Number(b.cajon_pin)), { para: 'Para abrir', que: 'el cajón' }, undefined, true), 'Se abrió el cajón.')
+  const actualizarArchivo = (): Promise<void> =>
+    probar(async () => {
+      await paneles.probarBalanza()
+      await cargarBalanza()
+      return true
+    }, 'Se escribió el archivo de la balanza.')
+
+  // Vista previa del ticket: lo que se cargó; los renglones de venta son de ejemplo.
+  const lineasDireccion = $derived(
+    b.direccion
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
+  )
+  const RAYA = '--------------------------------'
 </script>
 
-<SeccionConfig titulo="Local y equipos" descripcion="Lo del ticket, la impresora, el cajón y la balanza. Se guarda todo junto con el PIN del Dueño.">
+<SeccionConfig titulo="Local y equipos" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_20.625rem] max-[1279px]:grid-cols-1">
   {#snippet accion()}
     <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} testid="local-guardar" />
   {/snippet}
   {#snippet avisos()}
     <Resultado {estado} {error} />
-    {#if pendiente}<AvisoGestion tono="aviso" texto={pendiente} testid="local-pendiente" onCerrar={() => (pendiente = '')} />{/if}
   {/snippet}
 
-  <div class={TARJETA}>
-    <div class={CABECERA}><h3 class={TITULO}>El local</h3></div>
-    <div class="grid grid-cols-[1.3fr_1.3fr_0.8fr] gap-[0.75em] px-[1.125em] pt-[0.75em] pb-[0.875em]">
-      <div class="min-w-0">
-        <label class="etiqueta-campo" for="comercio-nombre">Nombre del local</label>
-        <input id="comercio-nombre" class="campo-gestion" bind:value={b.nombre_fantasia} />
+  <div class="flex min-w-0 flex-col gap-3">
+    <Panel titulo="Tu local" class="shrink-0">
+      <Campo rotulo="Nombre del local" bind:value={b.nombre_fantasia} />
+      <Campo rotulo="Dirección" bind:value={b.direccion} />
+      <div class="flex items-end gap-2">
+        <Campo class="flex-1" rotulo="Teléfono" inputmode="tel" bind:value={b.telefono} />
+        <Campo class="flex-[1.6]" rotulo="Mensaje al pie del ticket" maxlength={42} bind:value={b.mensaje_pie} />
       </div>
-      <div class="min-w-0">
-        <label class="etiqueta-campo" for="comercio-direccion">Dirección</label>
-        <input id="comercio-direccion" class="campo-gestion" bind:value={b.direccion} />
-      </div>
-      <div class="min-w-0">
-        <label class="etiqueta-campo" for="comercio-telefono">Teléfono</label>
-        <input id="comercio-telefono" class="campo-gestion" inputmode="tel" bind:value={b.telefono} />
-      </div>
-    </div>
-  </div>
+    </Panel>
 
-  <div class={TARJETA}>
-    <div class={CABECERA}>
-      <h3 class={TITULO}>Impresora de tickets</h3>
-      {#if PENDIENTE.equiposPruebas}<button type="button" class={BOTON} data-testid="imprimir-prueba" onclick={() => void prueba(() => paneles.imprimirPrueba())}>Imprimir prueba</button>{/if}
-    </div>
-    <div class="{FILA} border-b border-superficie-2">
-      <span class="min-w-0 flex-1"><b class="block font-semibold">Ticket al cobrar</b></span>
-      <Segmentado opciones={opcionesModo} elegido={b.modo} onElegir={(id) => (b.modo = id)} etiqueta="Ticket al cobrar" testid="chips-impresion-modo" />
-    </div>
-    {#if b.modo === 'preguntar'}
-      <div class="{FILA} border-b border-superficie-2">
-        <span class="min-w-0 flex-1"><b class="block font-semibold">Si pregunta, Enter hace</b></span>
-        <Segmentado opciones={CHIPS_IMPRESION_DEFAULT} elegido={b.porDefecto as 'imprimir' | 'no_imprimir'} onElegir={(id) => (b.porDefecto = id)} etiqueta="Si pregunta, Enter hace" testid="chips-impresion-default" />
-      </div>
-    {/if}
-    <div class="{FILA} border-b border-superficie-2">
-      <span class="min-w-0 flex-1"><b class="block font-semibold">Tamaño de la letra</b></span>
-      <Segmentado
+    <Panel titulo="Impresora y cajón" class="shrink-0">
+      <Circulos
+        rotulo="Ticket al cobrar"
+        horizontal
+        testid="chips-impresion-modo"
+        elegido={b.modo}
+        onElegir={(id) => (b.modo = id)}
         opciones={[
-          { id: '42', texto: 'Grande' },
-          { id: '48', texto: 'Chica' },
+          { id: 'siempre', nombre: 'Imprimir siempre' },
+          { id: 'preguntar', nombre: 'Preguntar cada vez' },
+          { id: 'nunca', nombre: 'No imprimir', detalle: 'se saca después desde Ventas' },
         ]}
-        elegido={b.columnas}
-        onElegir={(id) => (b.columnas = id)}
-        etiqueta="Tamaño de la letra"
-        testid="chips-columnas"
       />
-    </div>
-    <div class={FILA}>
-      <span class="min-w-0 flex-1">
-        <b class="block font-semibold">Cajón de la plata</b>
-        <span class="mt-[0.125em] block text-[0.875em] text-tinta-2">Si no abre, probá con la otra conexión.</span>
-      </span>
-      <span class="flex items-center gap-[0.625em]">
-        <Segmentado
-          opciones={[
-            { id: '2', texto: 'Conexión 1' },
-            { id: '5', texto: 'Conexión 2' },
-          ]}
-          elegido={b.cajon_pin}
-          onElegir={(id) => (b.cajon_pin = id)}
-          etiqueta="Conexión del cajón"
-          testid="chips-pin-cajon"
-        />
-        {#if PENDIENTE.equiposPruebas}<button
-          type="button"
-          class="{BOTON} gap-[0.375em]"
-          data-testid="abrir-cajon"
-          onclick={() => void prueba(() => pedirPin((pin) => paneles.abrirCajon(pin), { para: 'Para abrir', que: 'el cajón' }))}><Candado />Abrir cajón</button
-        >{/if}
-      </span>
-    </div>
-  </div>
-
-  {#if hayBalanza}
-    <div class={TARJETA}>
-      <div class={CABECERA}>
-        <h3 class={TITULO}>Balanza</h3>
-        {#if PENDIENTE.equiposPruebas}<button type="button" class={BOTON} data-testid="probar-balanza" onclick={() => void prueba(() => paneles.probarBalanza())}>Probar balanza</button>{/if}
-      </div>
-      <div class="{FILA} border-b border-superficie-2">
-        <span class="min-w-0 flex-1">
-          <b class="block font-semibold">Lista de productos de la balanza</b>
-          <span class="mt-[0.125em] block text-[0.875em] text-tinta-2"><b class="font-semibold text-tinta" data-testid="balanza-archivo-nombre">{nombreArchivo}</b></span>
-        </span>
-        <button type="button" class={BOTON} aria-expanded={verArchivo} data-testid="elegir-archivo" onclick={() => (verArchivo = !verArchivo)}>Elegir archivo</button>
-      </div>
-      {#if verArchivo}
-        <div class="border-b border-superficie-2 px-[1.125em] py-[0.75em]">
-          <label class="etiqueta-campo" for="balanza-archivo">Dónde está el archivo en la computadora</label>
-          <input id="balanza-archivo" class="campo-gestion" data-testid="balanza-archivo-plu" placeholder="/var/lib/pos/balanza/plu.csv" bind:value={b.archivo} />
+      {#if b.modo === 'preguntar'}
+        <div class="flex items-center gap-3">
+          <span class="text-control font-semibold">Si pregunta, Enter hace</span>
+          <Segmentado opciones={CHIPS_IMPRESION_DEFAULT} elegido={b.porDefecto as 'imprimir' | 'no_imprimir'} onElegir={(id) => (b.porDefecto = id)} etiqueta="Si pregunta, Enter hace" testid="chips-impresion-default" />
         </div>
       {/if}
-      <div class={FILA}>
-        <span class="min-w-0 flex-1">
-          <b class="block font-semibold">Tipo de balanza</b>
-          <span class="mt-[0.125em] block text-[0.875em] text-tinta-2" data-testid="balanza-formato-plu">{tipoBalanza}</span>
-        </span>
-        {#if PENDIENTE.equiposPruebas}<button type="button" class={BOTON} data-testid="cambiar-tipo-balanza" onclick={() => void prueba(() => paneles.cambiarTipoBalanza())}>Cambiar</button>{/if}
+      <div class="flex items-end gap-2">
+        <ListaElegir
+          class="flex-1"
+          rotulo="Ancho de la letra"
+          data-testid="chips-columnas"
+          bind:value={b.columnas}
+          opciones={[
+            { id: '48', nombre: 'Normal · 48 letras por renglón' },
+            { id: '42', nombre: 'Grande · 42 letras por renglón' },
+          ]}
+        />
+        <ListaElegir
+          class="flex-1"
+          rotulo="Conexión del cajón"
+          data-testid="chips-pin-cajon"
+          bind:value={b.cajon_pin}
+          opciones={[
+            { id: '2', nombre: 'Conector 2 (el más común)' },
+            { id: '5', nombre: 'Conector 5' },
+          ]}
+        />
       </div>
-    </div>
-  {/if}
-  <div class={TARJETA} data-testid="tarjeta-densidad">
-    <div class={CABECERA}><h3 class={TITULO}>Esta pantalla</h3></div>
-    <div class={FILA}>
-      <span class="min-w-0 flex-1">
-        <b class="block font-semibold">Tamaño de las cosas</b>
-        <span class="mt-[0.125em] block text-[0.875em] text-tinta-2">Vale solo para este equipo y cambia al tocarlo. Compacto muestra más en Gestión; la caja sigue cómoda para tocar.</span>
-      </span>
-      <Segmentado opciones={OPCIONES_DENSIDAD} elegido={densidad} onElegir={elegirDensidad} etiqueta="Tamaño de las cosas" testid="chips-densidad" />
-    </div>
+      <div class="flex items-center gap-2">
+        <Boton icono="impresora" data-testid="imprimir-prueba" disabled={probando} onclick={() => void imprimir()}>Imprimir una prueba</Boton>
+        <Boton icono="cajon" data-testid="abrir-cajon" disabled={probando} onclick={() => void abrirCajon()}>Abrir el cajón</Boton>
+      </div>
+      {#if resultadoPrueba}
+        <Aviso tipo={resultadoPrueba.tipo} titulo={resultadoPrueba.texto} rol={resultadoPrueba.tipo === 'error' ? 'alert' : 'status'} testid="local-prueba" onCerrar={() => (resultadoPrueba = null)} />
+      {/if}
+      {#if config.impresora.pendienteReinicio}<p class="m-0 text-detalle text-tinta-suave">El ancho y el cajón se aplican al reiniciar el programa.</p>{/if}
+    </Panel>
+
+    {#if hayBalanza}
+      <Panel titulo="Balanza" class="shrink-0">
+        <div class="flex items-end gap-2">
+          <ListaElegir class="flex-1" rotulo="Formato del archivo" data-testid="balanza-formato-plu" bind:value={b.formato} opciones={[{ id: b.formato, nombre: nombreFormato(b.formato) }]} />
+          <Campo class="flex-[1.6]" rotulo="Archivo donde se guarda" data-testid="balanza-archivo-plu" placeholder="/var/lib/pos/balanza/plu.csv" bind:value={b.archivo} />
+        </div>
+        <div class="flex items-end gap-2">
+          <ListaElegir class="flex-1" rotulo="Etiquetas de la balanza" data-testid="balanza-ean" value="actual" disabled opciones={[{ id: 'actual', nombre: resumenEan }]} />
+          <span class="flex-1"></span>
+        </div>
+        <div class="flex items-center gap-2.5 rounded-control border px-2.5 py-2 {balanza?.actualizada ? 'border-listo-borde bg-listo-fondo' : 'border-linea bg-fondo'}" role="status" data-testid="balanza-estado">
+          <Icono nombre={balanza?.actualizada ? 'listo' : 'info'} tamano={18} class={balanza?.actualizada ? 'text-listo' : 'text-tinta-suave'} />
+          <span class="min-w-0 flex-1 text-control">
+            {#if balanzaNoCarga}
+              <b>No se pudo leer el archivo.</b>
+            {:else if balanza === null}
+              <b>Leyendo el archivo…</b>
+            {:else if balanza.actualizada === null}
+              <b>Todavía no hay archivo.</b>
+            {:else}
+              <b>{nombreArchivo(balanza.archivo)} · {balanza.productos} productos · actualizado {cuando(balanza.actualizada)}.</b>
+            {/if}
+            <span class="text-tinta-suave">Se carga en la balanza con el programa del fabricante.</span>
+          </span>
+          <Boton tamano="chico" data-testid="probar-balanza" disabled={probando} onclick={() => void actualizarArchivo()}>Actualizar el archivo</Boton>
+        </div>
+      </Panel>
+    {/if}
+
+    <Panel titulo="Esta pantalla" class="shrink-0" testid="tarjeta-densidad">
+      <div class="flex items-center gap-3">
+        <span class="min-w-0 flex-1">
+          <b class="block text-control">Tamaño de las cosas</b>
+          <span class="block text-detalle text-tinta-suave">Vale solo para este equipo y cambia al tocarlo.</span>
+        </span>
+        <Segmentado opciones={OPCIONES_DENSIDAD} elegido={densidad} onElegir={elegirDensidad} etiqueta="Tamaño de las cosas" testid="chips-densidad" />
+      </div>
+    </Panel>
   </div>
+
+  <Panel titulo="Así sale el ticket" class="min-h-110" claseCuerpo="flex flex-col gap-2.5 p-3">
+    <div class="w-62.5 self-center border border-linea bg-superficie px-3 py-3.5 text-center font-mono text-minimo leading-normal" data-testid="vista-ticket">
+      {#if b.nombre_fantasia.trim()}<b class="block text-panel uppercase">{b.nombre_fantasia}</b>{/if}
+      {#each lineasDireccion as l, i (i)}<span class="block">{l}</span>{/each}
+      {#if b.telefono.trim()}<span class="block">Tel. {b.telefono}</span>{/if}
+      <span class="block overflow-hidden whitespace-nowrap">{RAYA}</span>
+      <div class="text-left whitespace-pre-wrap">22/12/2026 19:52   Venta 1.284
+Atendió: Ana
+
+2 x Coca-Cola 2,25 L    7.900,00
+0,350 kg Jamón cocido  5.215,00
+1 x Pan francés          2.800,00</div>
+      <span class="block overflow-hidden whitespace-nowrap">{RAYA}</span>
+      <b class="block text-control">TOTAL  $15.915,00</b>
+      {#if b.mensaje_pie.trim()}<span class="mt-3 block">{b.mensaje_pie}</span>{/if}
+    </div>
+    <span class="flex-1"></span>
+    <p class="m-0 text-detalle text-tinta-suave">Así sale el encabezado con lo que cargaste. Un dato vacío no imprime su línea.</p>
+  </Panel>
 </SeccionConfig>

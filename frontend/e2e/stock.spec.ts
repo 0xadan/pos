@@ -1,7 +1,7 @@
 // T-PC6-04 tanda 5: stock opcional (RF-19, RN-05, RF-22, RN-15, RN-21, RN-17, HU-14 @PC-6). Backend real con
 // adaptadores falsos; el control global se prende desde Configuración (con PIN, sin reiniciar) y se vuelve a apagar al
 // final: las specs comparten el backend.
-// Pantalla que asume: `flag-stock_control_global` en Configuración › Precios y stock; ficha `fila-stock`, `stock-cambiar` (radios `stock-controlar-categoria|siempre` y `stock-usar`),
+// Pantalla que asume: `flag-stock_control_global` en Configuración › Fiado, precios y stock; ficha `fila-stock`, `stock-cambiar` (radios `stock-controlar-categoria|siempre` y `stock-usar`),
 // `stock-valor`, `stock-ajustar`, `stock-por-categoria`; modal `ajustar-stock-modal` (`ajustar-stock-nuevo`,
 // `ajustar-stock-motivo`, `ajustar-stock-confirmar`, `ajustar-stock-aviso`); categorías `cat-stock`, `cat-controlar`;
 // búsqueda `resultado-busqueda`, `boton-stock`, `insignia-stock`; mapa `mapa-celda-capital`.
@@ -224,16 +224,16 @@ test('stock: activar el control global en Configuración con PIN, sin reiniciar'
   await page.goto('/#/')
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await irAConfiguracion(page, 'precios-y-stock')
-  const casilla = page.getByTestId('flag-stock_control_global').getByRole('checkbox')
-  await expect(casilla).not.toBeChecked()
-  await casilla.check()
-  const region = page.getByRole('region', { name: 'Precios y stock', exact: true })
+  const casilla = page.getByTestId('flag-stock_control_global').getByRole('switch')
+  await expect(casilla).toHaveAttribute('aria-checked', 'false')
+  await casilla.click()
+  const region = page.getByRole('region', { name: 'Fiado, precios y stock', exact: true })
   await region.getByRole('button', { name: 'Guardar · PIN' }).click()
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
   await d.getByLabel(LABEL_PIN, { exact: true }).fill(PIN_E2E)
   await d.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
-  await expect(region.getByRole('status')).toContainText('Guardado.')
+  await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   expect(await estadoGlobal(page)).toBe(true)
 
   // Sin recargar ni reiniciar: la ficha ya muestra la fila.

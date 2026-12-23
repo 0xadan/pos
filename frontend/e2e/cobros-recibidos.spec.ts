@@ -7,14 +7,14 @@
 //   - "TEST-usuario-<id>-corte": falla con ErrMPSinConexion y conserva cobros + ultima_consulta_en.
 //
 // Contrato de pantalla esperado:
-//   - Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» con las casillas
-//     «Ver cobros» y «Sonido» y el botón «Guardar cobros · PIN» (pide «PIN del Dueño», RN-21; T-DIS-06).
+//   - Configuración -> Cuentas de cobro: la ficha de la cuenta tiene las llaves data-testid="llave-ver-cobros" y
+//     "llave-sonido" y «Guardar» del encabezado (pide «PIN del Dueño», RN-21).
 //   - Caja -> botón boton-cobros-recibidos -> ventana con PanelCobrosRecibidos (T-DIS-02): data-testid="panel-cobros-recibidos", select
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
 //     (con data-testid="cobro-cuenta", data-testid="cobro-monto" y data-resaltado="true" si es nuevo).
-//   - Pantalla #/cobros-recibidos: heading «Cobros recibidos», enlace «Volver a la caja»,
-//     filtros data-testid="filtro-cuenta-cobros" y data-testid="filtro-estado-cobros",
+//   - Pantalla #/cobros-recibidos: heading «Cobros» (pestaña «Cobros recibidos»),
+//     filtros data-testid="filtro-cuenta-cobros" (lista desplegable) y data-testid="filtro-estado-cobros",
 //     botón «Actualizar», data-testid="aviso-cobros-offline", filas data-testid="fila-cobro-recibido",
 //     aviso lector data-testid="aviso-lector".
 // T-PC2-07 tanda 3 (RF-77 RF-80 RN-23 CU-01 CP-06 Acepta 1): un cobro vinculado a una venta NO se oculta ni suena.
@@ -136,26 +136,18 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 
-    // T-DIS-06: «Ver cobros» y «Sonido» están en «Editar» → diálogo «Cuenta: <nombre>».
-    await region.getByRole('listitem').filter({ hasText: nombreA }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaA = page.getByRole('dialog', { name: `Cuenta: ${nombreA}` })
-    await cuentaA.getByLabel('Ver cobros').check()
-    await cuentaA.getByLabel('Sonido').check()
-    await cuentaA.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaA.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaA.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaA).toHaveCount(0)
-
-    await region.getByRole('listitem').filter({ hasText: nombreB }).getByRole('button', { name: 'Editar' }).click()
-    const cuentaB = page.getByRole('dialog', { name: `Cuenta: ${nombreB}` })
-    await cuentaB.getByLabel('Ver cobros').check()
-    await cuentaB.getByLabel('Sonido').uncheck()
-    await cuentaB.getByRole('button', { name: 'Guardar cobros' }).click()
-    await confirmarPin(page)
-    await expect(cuentaB.getByLabel('Ver cobros')).toBeChecked()
-    await cuentaB.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(cuentaB).toHaveCount(0)
+    // Las llaves «Ver los cobros que entran sin venta» y «Sonar cuando entra un cobro» están en la ficha de la cuenta.
+    for (const [nombre, suena] of [[nombreA, true], [nombreB, false]] as const) {
+      await region.getByRole('listitem').filter({ hasText: nombre }).getByRole('button').click()
+      const ver = region.getByTestId('llave-ver-cobros').getByRole('switch')
+      const sonido = region.getByTestId('llave-sonido').getByRole('switch')
+      if ((await ver.getAttribute('aria-checked')) !== 'true') await ver.click()
+      if (((await sonido.getAttribute('aria-checked')) === 'true') !== suena) await sonido.click()
+      await region.getByTestId('cuenta-guardar').click()
+      await confirmarPin(page)
+      await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
+      await expect(ver).toHaveAttribute('aria-checked', 'true')
+    }
 
     await page.getByTestId('volver-a-la-caja').click()
     const panel = await abrirPanelCobros(page)
@@ -253,7 +245,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
     // La URL cambia antes de que se desmonte la caja: por un instante conviven los dos h2 «Cobros recibidos»
     // (ventana y panel) y el modo estricto falla sin reintentar. Se espera el h1 de la pantalla de gestión.
-    await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(3)
@@ -262,11 +254,10 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     expect(textoTabla).toContain('$1.200')
     expect(textoTabla).toContain('$800')
     expect(textoTabla).toContain(nombre)
-    expect(textoTabla).toContain('Para facturar')
-    expect(textoTabla).toContain('Para revisar')
+    expect(textoTabla).toContain('Para revisar: no coincide con ninguna venta')
     expect(textoTabla).not.toContain('$500')
     expect(textoTabla).not.toMatch(/payer|pagador/i)
-    await expect(filas.first()).toContainText(/\d{2}\/\d{2}/) // T-DIS-06: «14/12 13:52» (boceto)
+    await expect(filas.first()).toContainText(/Hoy|Ayer|\d{2}\/\d{2}/) // I-Cobros-recibidos: «Hoy 18:10»
     await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
     await expect(filas.first()).toContainText(/\d{5,}/)
 
@@ -398,8 +389,7 @@ test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y si
   await panel.getByTestId('ver-todos-cobros').click()
   const fila = page.getByTestId('fila-cobro-recibido')
   await expect(fila).toHaveCount(1)
-  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('Con la venta 21 de la caja')
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('De la venta 21 · —')
   await expect(fila).not.toContainText('Para revisar')
-  await expect(fila).toContainText('✓ Facturado')
   expect(await tonosOk(page)).toBe(0)
 })

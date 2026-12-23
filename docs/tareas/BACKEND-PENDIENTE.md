@@ -77,6 +77,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - **Frontend:** Conectado (T-CERO-02): la tarjeta muestra `motivo` (a menos de 1280 px pasa abajo).
 
 ## Fiado: «Límite de deuda por cliente»
+**Conectado (T-CERO-09).**
 - **Artboard:** ConfFiado (Configuración › Fiado, tanda 00f4).
 - **Estado:** Backend hecho; alta de cliente **Conectado (T-CERO-07)**; falta Configuración › Fiado (ADR 0087).
 - `GET /api/configuracion/fiado/limite` → `200 {"limite_centavos": n|null}` (también el Cajero).
@@ -87,7 +88,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Usuarios: permisos del cajero
 - **Artboard:** ConfUsuarios (botón «Permisos» de cada cajero y renglón «Puede: descuentos y abrir el cajón · Devoluciones con PIN del Dueño»).
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087, propuesta 0074).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho (ADR 0087, propuesta 0074).
 - `GET /api/usuarios/{id}/permisos` → `200 {"descuentos": bool, "abrir_cajon": bool, "devoluciones": bool}`. Errores: `404 no_existe`, `409 es_dueno`.
 - `PUT /api/usuarios/{id}/permisos` con los tres campos (obligatorios) y `"pin"?` → `204`; PIN del Dueño, auditado. Errores: `400`, `403 pin_incorrecto`, `404`, `409 pin_requerido` / `es_dueno`, `429`.
 - Con el permiso, `POST /api/caja/ticket/ajustes` (DESCUENTO), `POST /api/caja/cajon/abrir`, y `POST /api/ventas/{id}/devoluciones` funcionan sin `pin`. La devolución responde `409 pin_requerido` igual si deja la venta anulada o si lo devuelto, sumando lo anterior, pasa la mitad del total; `POST /api/caja/senas-envases/devolucion` pide PIN siempre: la pantalla tiene que pedir el PIN cuando reciba ese código, tenga o no el permiso.
@@ -95,20 +96,20 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 
 ## Usuarios: desbloquear a un cajero
 - **Artboard:** ConfUsuarios (cajero con «! Bloqueado hasta 18:42» y botón «Desbloquear»).
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho (ADR 0087).
 - `POST /api/usuarios/{id}/desbloquear` `{"pin"?}` → `204`; PIN del Dueño, auditado. Errores: `403 pin_incorrecto`, `404 no_existe`, `409 pin_requerido` / `es_dueno`, `429 pin_bloqueado` (con un cajero operando, los PIN malos cuentan contra él; si el bloqueado es quien opera, primero entra el Dueño).
 - El bloqueo ya viene en `GET /api/usuarios` (`bloqueado_hasta`). No se informa la cantidad de intentos: bloqueado son siempre 5.
 - **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`desbloquearCajero`), `frontend/src/components/configuracion/Usuarios.svelte`.
 
 ## Copias de seguridad: «Hacer copia ahora» y «Recuperar una copia»
 - **Artboard:** ConfBackupConectada / ConfBackupDesconectada (botones de la cabecera).
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087, propuesta 0074).
+- **Conectado (T-CERO-09).** (ADR 0087, propuesta 0074).
 - `POST /api/backups` `{"pin"?}` → `202 {"id", "sube_a_drive"}`. Errores: `403`, `409 pin_requerido` / `falta_frase` / `copia_en_curso`, `429`, `500 copia_fallida`.
 - `GET /api/backups`: cada copia trae `origen` (`CIERRE_Z` | `MANUAL`) y `turno_id` es `null` en las hechas a mano; `backupDrive.ts` hoy muestra «Turno N» y tiene que contemplarlo.
 - `POST /api/backups/{id}/restaurar/preparar` `{"pin", "frase"}` → `200 {"restauracion_id", "copia_de", "perdidas": {"ventas", "facturas", "movimientos_cuenta"}, "avisos": [..], "vence_en"}`. Solo el Dueño, con PIN siempre. Errores: `400`, `403 pin_incorrecto` / `frase_incorrecta`, `404 no_existe`, `409 pin_requerido` / `no_ahora` / `copia_danada` / `copia_incompatible` / `restauracion_en_curso`, `429`.
 - `POST /api/backups/restaurar/confirmar` `{"pin", "restauracion_id", "confirmacion": "VOLVER"}` → `202 {"estado": "reiniciando"}`; el servidor se reinicia. Errores: `400 falta_confirmar`, `403`, `409 no_ahora` / `preparacion_vencida`, `429`.
 - `GET /api/backups/restauracion` → `200 {"resultado": null | {"estado": "restaurada"|"fallida", "motivo"?, "en", "avisos": [..]}}`. La pantalla espera a que el servidor vuelva, muestra esto y, si hace falta, se empareja de nuevo.
-- **Frontend que la usa:** `frontend/src/lib/configuracionPanelesApi.ts` (`hacerCopiaAhora`, `recuperarCopia`), `frontend/src/components/configuracion/BackupDrive.svelte`.
+- **Frontend que la usa:** `frontend/src/lib/backupsApi.ts`, `components/configuracion/BackupDrive.svelte` y `RecuperarCopia.svelte`.
 
 ## Difundir ofertas › WhatsApp: una pieza con varias ofertas
 **Conectado (T-CERO-05)** (ADR 0089). «Publicar en WhatsApp»: hasta 6 vigentes tildadas; `difundirApi.piezaConVarias` devuelve la respuesta real.
@@ -170,18 +171,18 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - Mes calendario de Argentina, neto de devoluciones, en unidades (con packs); las compras anuladas no cuentan.
 
 ## Local y equipos: «Imprimir prueba»
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho (ADR 0088).
 - **Contrato:** `POST /api/impresora/prueba` sin cuerpo → `202 {"enviado":true}`. Solo el Dueño (Cajero: 403 `sin_permiso`). Sin PIN, sin pulso de cajón. Errores: 409 `impresora_ocupada` (ya hay otra prueba), 503 `impresora_sin_respuesta` (no salió nada; el sistema no reintenta), 502 `impresora_incierto` (salió una parte).
 - **[Persona]:** probar en la TM-T20II real, sin papel o con la tapa abierta, si acepta los bytes y los saca después.
 - **Frontend:** `configuracionPanelesApi.ts` (`imprimirPrueba`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Abrir cajón»
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho (ADR 0088).
 - **Contrato:** `POST /api/impresora/cajon` `{"pin":"…","cajon_pin":2|5}` (`cajon_pin` opcional, no se guarda) → `202 {"enviado":true}`. Solo el Dueño, con PIN siempre; audita `CAJON_ABIERTO`. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte): en este caso no se sabe si abrió y queda auditado. También 409 `impresora_ocupada`. Además 400 `datos_invalidos` (conexión), 400 `pin_formato`, 403 `pin_incorrecto`, 409 `falta_dueno`, 429 por bloqueo de PIN, 500 `sin_auditar` (el mensaje dice si se abrió o no se sabe).
 - **Frontend:** `configuracionPanelesApi.ts` (`abrirCajon`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Probar balanza» y tipo de balanza
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088). Productos › Balanza e importar ya usa `plu/estado` y `plu/exportar` (T-CERO-05).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho (ADR 0088). Productos › Balanza e importar ya usa `plu/estado` y `plu/exportar` (T-CERO-05).
 - **Contrato:** `GET /api/balanza/plu/estado` → `{"archivo":"plu.csv","actualizada":"2026-12-20T08:02:00-03:00"|null,"productos":48,"formato":"generico-1"}`. Solo el Dueño. `actualizada` es la última vez que cambió la lista; `null` si no hay archivo. 500 `exportacion_plu_fallida` si no se puede leer.
 - «Probar balanza»: `POST /api/balanza/plu/exportar` (ya estaba; devuelve `archivo`, `cantidad`, `sin_precio`, `formato`, `cambiado`).
 - Tipo: `PUT /api/configuracion/balanza` (`formato_plu`), ya validado; hoy solo existe `generico-1`.
@@ -189,10 +190,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Permisos del cajero a la vista (etiquetas ✓ / candado)
 - **Artboard:** ConfUsuarios (una etiqueta por permiso bajo cada cajero).
-- **Estado:** Backend hecho; falta conectar la pantalla: `GET /api/usuarios/{id}/permisos` (ver «Usuarios: permisos del cajero»).
+- **Estado:** **Conectado (T-CERO-09).** Backend hecho: `GET /api/usuarios/{id}/permisos` (ver «Usuarios: permisos del cajero»).
 - **Frontend que la usa:** `configuracionPanelesApi.ts` (`permisosCajero`), `components/configuracion/Usuarios.svelte`.
 
 ## Asistente: «Armar oferta con estos»
+**Conectado (T-CERO-09).** La pantalla manda los `producto_ids`; con más de 5 deja elegir.
 **Backend hecho; falta conectar la pantalla** (ADR 0089).
 - `POST /api/asistente/borradores/oferta` (solo Dueño): `{ "producto_ids": [12, 15] }` → `201 { "oferta": {…como POST /api/ofertas…} }`, en `BORRADOR`, origen `ASISTENTE`. Nunca se activa sola.
 - Errores: 400 `datos_invalidos` (0 o más de 5, repetidos, de baja, pesable); 409 `sin_margen` (falta costo o margen, o no queda descuento), `oferta_solapada`.
@@ -200,6 +202,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Frontend:** `armarOfertaConEstos()` tiene que recibir los ids. «Ver en Informes» e «Imprimir sus etiquetas» solo navegan.
 
 ## Primer uso: saber que es la primera vez y guardar que se terminó
+**Conectado (T-CERO-09).** `GET /api/primer-uso` al entrar a la caja y `POST /api/primer-uso/terminado` al terminar.
 - **Artboard:** PrimerUso (5 pasos), PrimerUsoCobros, PrimerUsoProductos.
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0087).
 - `GET /api/primer-uso` → `200 {"terminado": bool}` (verdadero si se terminó la guía, hay una venta o hay datos del local).
@@ -207,6 +210,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Frontend que la usa:** `frontend/src/lib/primerUso.ts` (`estado`, `terminar`, `debeMostrarsePrimerUso`), `App.svelte`, `components/primeruso/PrimerUso.svelte`.
 
 ## Primer uso: detectar la impresora, crear el PIN del Dueño y subir una lista
+**Conectado (T-CERO-09).** Primer PIN en «Emparejar», impresora y prueba en el paso «Cobros», planilla en el paso «Productos».
 - **(a) Backend hecho; falta conectar la pantalla:** `GET /api/impresora/estado` → `{"encontrada":true}`. Solo el Dueño; no escribe en el dispositivo.
 - **(b) Crear el PIN del Dueño:** lo lleva otra tanda (toca RN-21 y ADR 0006).
 - **(c) Backend hecho; falta conectar la pantalla:** `POST /api/productos/importar` (multipart `archivo`, CSV hasta 10 MiB y 20.000 filas, importes a la argentina («1.200» son mil doscientos), columnas «nombre» y «precio») → `{"productos":24,"con_error":1,"sin_cambios":0,"duplicados":0,"descartados":0,"errores":[{"fila":4,"mensaje":"…"}]}` (hasta 50 errores). Solo el Dueño. Solo da de alta; repetir el archivo no duplica. Dos filas sin código con el mismo nombre y distinto precio van a `errores`. Errores: 400 `datos_invalidos` (vacío, faltan columnas, Excel: «Guardalo como CSV»), 413 archivo muy grande o más de 20.000 filas.
@@ -219,16 +223,17 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 
 ## Informes › Ventas: hora pico
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Conectado (T-CERO-08).** (ADR 0088)
 - **Contrato:** `GET /api/informes/ventas/hora-pico?desde=&hasta=` → `{"hora_desde":18,"hora_hasta":20,"porcentaje_pb":3100}` o `null`. Mismos permisos, período y errores que `GET /api/informes/ventas`.
 - **Frontend:** `lib/gestionPendienteApi.ts` (`horaPicoVentas`, pasa a `desdeHora`/`hastaHora`/`porcentajePb`), `ModalInformeVentas.svelte`.
 
 ## Hoy: cantidad de cobros digitales
-- **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
+- **Conectado (T-CERO-08).** (ADR 0088)
 - **Contrato:** cada renglón de `medios` en `GET /api/informes/ventas` suma `"cobros":31` (pagos de ventas; una devolución no cuenta). Un medio devuelto entero viene con `monto_centavos` 0.
 - **Frontend:** `views/Hoy.svelte`: sumar `cobros` de TRANSFERENCIA, QR y TARJETA.
 
 ## Mapa de productos: margen sobre el costo
+- **Conectado (T-CERO-08):** `margen_sobre_costo_pb`.
 - **Artboard:** GestMapaProductos (nota `gestion-f7n`: «El margen del Mapa se calcula sobre el costo, igual que en la ficha del producto»).
 - **Qué hace:** la columna «Margen» del Mapa muestra el margen sobre el costo, como la ficha del producto, en lugar del margen neto sobre la venta.
 - **Endpoint propuesto:** sumar a cada producto de `GET /api/informes/mapa-productos` el campo `margen_sobre_costo_pb` (ganancia ÷ costo, en puntos básicos, calculado en el backend con `shared/dinero`; `null` sin costo). El frontend no lo puede derivar: `margenNetoPb` ya descuenta comisiones y el costo no viaja.
@@ -239,7 +244,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 # Pendientes de la auditoría (2026-12-23)
 
 ## Facturas pendientes: destrabar con el número de ARCA
-- **Backend hecho; falta conectar la pantalla.** En una factura `DETENIDA`, «Destrabar» pregunta «¿Ya está en ARCA?» y, si está, pide el número.
+- **Conectado (T-CERO-08).** En una factura `DETENIDA`, «Destrabar» pregunta «¿Ya está en ARCA?» y, si está, pide el número.
 - **Contrato (solo el Dueño, con PIN):** `POST /api/fiscal/comprobantes/{id}/destrabar` `{ "pin", "motivo", "numero_arca": 123 }` → 200 `{ "resultado": "FACTURADO", "comprobante": {…} }`. 409: `no_detenida`, `numero_usado`, `numero_no_esta`, `otra_factura`, `serie_ocupada`, `consulta_fallida`, `consulta_ambigua`, con su mensaje. Sin `numero_arca`, como hasta ahora.
 
 ## Aviso «Toca probar que el backup se puede restaurar»: botón «Ya lo probé»
@@ -250,7 +255,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Frontend:** `lib/rentabilidad.ts` (`filaMapa`).
 
 ## Cobros recibidos: «Facturar» un cobro que puede ya estar anotado
-- **Backend hecho; falta conectar la pantalla.** Hasta conectarla, ese cobro no se puede facturar desde la pantalla: solo muestra el mensaje.
+- **Conectado (T-CERO-08).** En la ventana de la caja sigue solo el mensaje; «Facturar igual» está en Cobros recibidos.
 - **Contrato:** `POST /api/cobros-recibidos/{id}/facturar` → 409 `pago_anotado` si hay un pago anotado a mano que puede ser ese cobro. La pantalla muestra el mensaje y, con «Facturar igual», repite con `{ "confirmar": true }`. En la lista, `motivo_a_revisar` suma `pago_anotado`: «Puede ser un pago que ya anotaste».
 
 ## Elegir transferencia: el texto
@@ -292,7 +297,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Permisos:** los del cierre.
 
 ## N12 · Mensaje al pie del ticket (T-NUE-11)
-- **Backend hecho; falta conectar la pantalla** (propuesta 0082).
+- **Conectado (T-CERO-09).** Backend hecho (propuesta 0082).
 - **Contrato:** la sección `comercio` de configuración (`GET` y `PUT /api/configuracion/comercio`) suma `"mensaje_pie": "¡Gracias por su compra!"`, hasta 42 letras. `""` lo borra; si el `PUT` no trae el campo, se conserva el vigente. Se aplica en el acto, desde el ticket siguiente.
 - **Errores:** los de la sección (datos inválidos) con más de 42 letras o caracteres de control. **Permisos:** los de Configuración (Dueño).
 - **Pantalla:** mandar el campo junto con nombre, dirección y teléfono, con tope de 42 letras en el cuadro.
@@ -307,7 +312,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Diferencias con lo propuesto:** se usan las rutas que ya existían (no `/api/importador/...`); las categorías del archivo se siguen creando en Almacén; los prefijos que van a un genérico son los de `config/importador_starpos.json` (`Ver`, `HU`), no `Fia` ni `Pan`.
 
 ## Diagnóstico en pantalla (T-NUE-12, N13, ADR 0092)
-- **Backend hecho; falta conectar la pantalla.** Solo Dueño, sin PIN.
+- **Conectado (T-CERO-09).** Solo Dueño, sin PIN.
 - `GET /api/diagnostico` → 200 `{"renglones": [{"que", "estado": "OK"|"FALLA"|"AVISO", "detalle"}]}`. `que`, en este orden: `impresora`, `cajon`, `internet`, `mercado_pago`, `arca`, `drive`, `reloj`, `ultima_copia`, `disco`, `ups`, `version`. Solo si algo está mal se suman al final `udev`, `grupos`, `cups` y `carpetas` (la pantalla tiene que mostrar renglones que no conoce con su `detalle`). Los rótulos los pone la pantalla. «Revisar todo de nuevo» es volver a pedirlo.
 - `POST /api/diagnostico/imprimir` → 202 `{"enviado": true}`; 502 `impresora_incierto`; 503 `impresora_sin_respuesta`.
 - **Diferencias con la lámina:** ARCA no dice «conectado» (no se consulta a ARCA para esto: informa certificado y facturas trabadas); el cajón se deduce de la impresora; «Internet» es si la PC tiene red.
@@ -330,19 +335,20 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Caja:** si el pago se hizo con `Y`, ese movimiento no se revierte. La pantalla conviene que lo aclare al confirmar.
 
 ## N10 · Conciliación por medio de pago (T-NUE-09)
-- **Backend hecho; falta conectar la pantalla** (Informes › Conciliación, RF-89). Solo lectura, solo el Dueño.
+- **Conectado (T-CERO-08)** (Cobros › Conciliación del mes, RF-89). Solo lectura, solo el Dueño.
 - **Contrato:** `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=…]` suma `"medios":[{"medio":"TRANSFERENCIA","cobros":412,"cobrado_centavos":289015000,"facturado_centavos":287765000}]`, con el filtro de CUIT aplicado (sin él, todos sumados). Mismos errores que hoy.
 - **Filas, en orden:** `TRANSFERENCIA`, `QR`, `TARJETA_POINT` («Tarjeta con Point»), `TARJETA_MANUAL` («Tarjeta a mano»), siempre las cuatro aunque estén en cero; `OTRO` («Otros ingresos») solo si hubo ingresos de Mercado Pago sin venta que no son transferencias.
 - **Qué cuenta:** `cobrado` suma lo mismo que `cobrado_digital_centavos` de los CUIT (pagos menos devoluciones, más cobros sin venta que no sean «No es venta»). `cobros` es la cantidad de cobros (una devolución no cuenta). `facturado` es la parte de `facturado_centavos` de los CUIT de ese medio: comprobantes con CAE y fecha del mes, menos las Notas de Crédito; no incluye las «C» de efectivo o fiado.
 - **Sin facturar:** la pantalla lo calcula (`cobrado − facturado`). Puede dar negativo: una factura con fecha de este mes de un cobro del mes anterior, o una devolución sin Nota de Crédito todavía.
 
 ## N11 · Cuánto subió el costo en «Precios sin cambiar» (T-NUE-10)
-- **Backend hecho; falta conectar la pantalla** (RF-45). Solo lectura, solo el Dueño (RN-24; al Cajero, 403 como hoy).
+- **Conectado (T-CERO-08).** (RF-45). Solo lectura, solo el Dueño (RN-24; al Cajero, 403 como hoy).
 - **Contrato:** cada producto de `GET /api/productos/desactualizados` suma `"costo_variacion_pb": 1200 | 0 | -500 | null`. Sin cambios de ruta, parámetros ni errores.
 - **Cálculo:** costo de hoy contra el que tenía cuando se cambió el precio por última vez, en puntos básicos sobre ese costo, truncado hacia cero.
 - **`null` («Sin compras»):** el producto (o su grupo de precio) no tiene ninguna compra sin anular, o falta alguno de los dos costos. `0` es «Igual»; negativo, bajó.
 
 ## N14 · Uso del día de las funciones con IA (T-NUE-13)
+**Conectado (T-CERO-09).** Panel «Uso y topes» de Configuración › Asistente e IA.
 - **Backend hecho; conectado en «Leer boleta» y «Subir lista» (T-CERO-06); falta la pantalla de Configuración › Asistente e IA** (RF-41, RF-17, RF-56, RF-82). Solo lectura; mismos permisos que hoy (no está vedada al Cajero).
 - **Contrato:** `GET /api/ia/estado` suma `"uso": {"boletas": {"usadas": 1, "tope": 30}, "listas": {"usadas": 0, "tope": 30}, "fondos": {"usadas": 0, "tope": 30}}`. Sin errores nuevos.
 - **Cuenta:** por día de Argentina, con las mismas tablas que aplican el tope (un pedido que falló en la IA cuenta; las boletas que lee el asistente también). Los topes salen de `config/ia.json`. `usadas` puede superar `tope` si se bajó el tope durante el día.
@@ -358,6 +364,121 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
+
+## Fidelidad al lienzo: backend que falta
+
+### Facturas: motivo al corregir y reenviar (I-Corregir-y-reenviar)
+- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/reenviar` `{pin, receptor|null, motivo?}` (hasta 200 letras, enmascarado como en `descartar`, va a la auditoría `COMPROBANTE_REENVIADO`). Misma respuesta y errores.
+- Mientras tanto el pedido con `motivo` da 400 `datos_invalidos`; la pantalla reenvía sin él y avisa que guardar el motivo todavía no está disponible.
+
+### Facturas: conflicto de número, «Sí, con otro número» (I-Conflicto-de-numero)
+- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/destrabar` `{pin, motivo, numero_arca}` también sobre una factura con conflicto (hoy solo `DETENIDA`): consulta ese número en ARCA y, si el contenido coincide, queda `FACTURADO`. Errores: los de la detenida.
+- Mientras tanto responde 409 `no_detenida` y la ventana dice «Todavía no está disponible.».
+
+### Facturas: «Trabada: espera a la anterior» (I-Facturas-pendientes)
+- **Falta el backend.** `GET /api/fiscal/pendientes`: `motivo: "ESPERA_ANTERIOR"` en un comprobante que espera porque otro de su serie (CUIT + punto de venta + tipo) está trabado. Sin acciones. La pantalla muestra «Ver por qué».
+
+### Facturas: columnas y filas de «Ventas sin factura» (I-Facturas-todo-en-orden)
+- **Falta el backend.** `GET /api/fiscal/pendientes`:
+  - cada `eventos[]` y `omitidos[]` suma `"medio": "Transferencia", "cuenta_nombre": "MP Verdulería", "monto_centavos": 840000` (lo cobrado sin factura). Mientras tanto la pantalla saca medio y total del detalle de la venta y muestra «—» en la cuenta.
+  - `descartados: [{"comprobante_id", "venta_id"|null, "creado", "descartado", "motivo", "medio", "cuenta_nombre", "monto_centavos"}]` (últimos 30 días): «Se descartó el 21/12 · «cobro duplicado»».
+- **«Ver la venta»** (falta la pantalla, no el backend): abrir el detalle de una venta desde Facturas; hoy dice «Todavía no está disponible.».
+
+### Cobros recibidos: nombre, medio y venta (I-Cobros-recibidos, T-CERO-08)
+- **Falta el backend.** La pantalla ya lee estos campos opcionales; sin ellos muestra «—» o solo el medio.
+- **Contrato:** `GET /api/cobros-recibidos` suma por cobro: `nombre_pagador` (texto, solo si Mercado Pago lo informa; no va a logs), `medio` (`"qr"` | `"point"`, ausente en transferencias y envíos), `venta_facturada` (bool, en cobros vinculados a una venta), `marcado_por` (nombre de quien marcó «No es venta»), `venta_sugerida` (número de ticket, con `motivo_a_revisar: "monto_distinto_venta"`, motivo nuevo), `pago_anotado` `{fecha_hora, cliente, monto_centavos}` (con `motivo_a_revisar: "pago_anotado"`), y `comprobante.punto_venta`. Mismos errores que hoy.
+- Choca con RF-80/CP-51 («sin datos del pagador») y suma un estado de «A revisar»: confirmar con el Dueño antes de programarlo.
+
+### Nota de crédito de un cobro: motivo (I-Nota-de-credito-y-pausa, T-CERO-08)
+- **Falta el backend.** El campo «Motivo» está dibujado y apagado.
+- **Contrato:** `POST /api/fiscal/cobros-recibidos/{id}/nota-credito` acepta `motivo` (texto opcional, ≤ 200); queda en la auditoría. 400 si es más largo; el resto igual.
+
+### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
+- **Falta el backend** para cobros que no están entre los últimos cargados (hoy sale «—»).
+- **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
+
+## Fidelidad al lienzo: backend que falta
+
+### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
+- `GET /api/informes/rentabilidad.csv?desde&hasta`, `GET /api/mermas.csv?desde&hasta`, `GET /api/auditoria.csv?desde&hasta`: 200 `text/csv` con `Content-Disposition`, como `ventas.csv`. Solo Dueño (403 `sin_permiso`), 400 con fechas inválidas.
+- `POST /api/informes/rentabilidad/imprimir?desde&hasta`, `POST /api/mermas/imprimir?desde&hasta`, `POST /api/informes/control/imprimir?desde&hasta`: 204; mismos errores que `informes/ventas/imprimir`; sin pulso de cajón.
+- **Falta el backend.** Los botones ya piden estas rutas; con 404 dicen «Todavía no está disponible.».
+
+### Mapa de productos: cantidad y stock (T-CERO-08)
+- `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período), `unidad` (`u`/`kg`) y `stock_milesimas` (null sin control de stock).
+- **Falta el backend.** La pantalla muestra «—».
+
+### Movimientos de caja: cancelaciones, renglones quitados, retiros e ingresos (T-CERO-08)
+- `GET /api/informes/control` (y su CSV): `eventos[].tipo` suma `TICKET_CANCELADO`, `RENGLON_QUITADO`, `RETIRO`, `INGRESO` (mismos campos; `ANULACION` sigue siendo la devolución). El resumen y cada usuario suman `cancelados` y `cancelado_centavos`.
+- `detalle`/`motivo` en una frase («8 productos · «El cliente no lo lleva»», «Con la tecla del cajón», «Jamón cocido 0,300 kg»).
+- **Falta el backend.** La tarjeta y la columna «Cancelados» muestran «—»; los filtros nuevos quedan vacíos.
+
+### Auditoría: total y frase del detalle (T-CERO-08)
+- `GET /api/auditoria`: la respuesta suma `total` (con los filtros, sin paginar) y cada entrada `resumen` (una frase: «Faltaron $2.000», «10 % a la venta 1.266»).
+- **Falta el backend.** «Mostrando N de —» y el detalle armado con clave y valor.
+
+### Precios sin cambiar: elegir el plazo (T-CERO-08)
+- `GET /api/productos/desactualizados?dias=15|30|60|90|180&desde&limite`: `dias` opcional (1..3650; sin él, el configurado) y la respuesta trae el `dias` usado. Solo Dueño; 400 fuera de rango. No cambia la configuración.
+- **Falta el backend.** Si responde otro `dias`, la pantalla dice «Todavía no está disponible.».
+
+### Mermas: qué pasa con el stock antes de dar de baja (T-CERO-08)
+- `GET /api/mermas/vista-previa?producto_id&cantidad_milesimas` (cantidad opcional): 200 `{stock_milesimas|null, queda_milesimas|null, perdida_centavos|null}` (costo con la aritmética de la baja, `shared/dinero`). Solo Dueño; 404 `no_existe`, 400 `datos_invalidos`.
+- **Falta el backend.** El recuadro muestra «—».
+
+### Hoy: tope anual y deuda vencida (T-CERO-08)
+- `GET /api/salud/avisos`: códigos nuevos `TOPE_ANUAL` (grupo «tener en cuenta»: «El Molino va por el 92 % del tope anual.») y `DEUDA_VENCIDA` («3 clientes con la deuda vencida.»).
+- **Falta el backend.** La pantalla dibuja los avisos que lleguen.
+
+### Asistente: paso en curso de la consulta (H-Asistente-estados, T-CERO-09)
+**Falta el backend.** `GET /api/asistente/estado` suma, mientras hay una consulta en curso, `"paso_actual": 2` y `"buscando": "ventas"` (palabra suelta para «Buscando en tus …»). Sin consulta, se omiten. La pantalla consulta cada 2 s mientras responde; hoy muestra «paso — de 6» y «datos».
+
+### Asistente: nombre del archivo de la boleta adjunta (H-Boleta-y-respondiendo, T-CERO-09)
+**Falta el backend.** El `adjunto` de `POST /api/asistente/mensajes` y de `GET /api/asistente/conversaciones/{id}` suma `"nombre": "boleta.jpg"`. Hoy solo se ve en la conversación recién enviada.
+
+### Asistente: total de la compra a revisar (H-Boleta-y-respondiendo, T-CERO-09)
+**Falta el backend.** El borrador `COMPRA_A_REVISAR` suma `"total_centavos": 4850000`. Hoy la tarjeta dice «—».
+
+### Asistente e IA: fecha de la clave y clave rechazada (H-Asistente-e-IA, T-CERO-09)
+**Falta el backend.** `GET /api/ia/estado` suma `"clave_cargada_en"` (UTC, con clave cargada) y el estado `"rechazada"` cuando Google rechazó la última llamada con la clave guardada (se limpia al cargar otra). Hoy dice «Se cargó el —.» y la rechazada no aparece. «Termina en …» no se muestra ni se pide: la clave nunca se muestra, ni en parte (RNF-04).
+
+### Emparejar: nombre del local e intentos que quedan (H-Emparejar, T-CERO-09)
+**Falta el backend.** `GET /api/sesion` (sin sesión) suma `"nombre_local"`. El 403 `pin_incorrecto` de emparejar suma `"intentos_restantes": 4` en el detalle. Hoy dice «Mi local» y «Te quedan — intentos».
+
+### Primer PIN: nombre del Dueño (H-Primer-PIN, T-CERO-09)
+**Falta el backend.** `POST /api/dueno/pin` acepta además `"nombre": "Carlos"` (opcional, 1 a 60). Errores: 400 `datos_invalidos`. Hoy responde 400 con ese campo: la pantalla reintenta sin él y avisa «Guardar tu nombre todavía no está disponible.».
+
+### Primeros pasos: resultado de StarPOS y pasos saltados (H-Primeros-pasos, T-CERO-09)
+**Falta el backend.** `GET /api/primer-uso` suma `"starpos": {"importados": 3812, "para_revisar": 41}` o `null` (sin eso no se dibuja el aviso). Además, `POST /api/primer-uso/terminado` acepta `{"saltados": ["cobros"]}` y «Hoy» los avisa; hoy la pantalla promete ese aviso y no se guarda.
+
+### Configuración: marca «Cuentas de cobro» con algo para resolver (H-Local-y-equipos, T-CERO-09)
+**Falta el backend.** `GET /api/salud/avisos` suma el aviso `CUENTA_MP_REVISAR` (una cuenta de Mercado Pago cuyo token no responde), con la misma forma que los demás. La pantalla ya lo marca en el menú si llega.
+
+### Caja y teclas: prender y apagar «Más usados» (H-Caja-y-teclas, T-CERO-09)
+**Falta el backend.** En `flags`: `mas_usados_activo` (bool, por defecto `true`), por `PUT /api/configuracion/flags` con los errores de la sección. Hoy la llave se ve prendida y al tocarla dice «Todavía no está disponible.».
+
+### Precios y stock: «Impuestos de las compras» (H-Fiado-precios-y-stock, T-CERO-09)
+**Falta el backend.** Quitar un renglón de IVA y un impuesto sin alícuota («Impuestos internos · a mano»): la sección de impuestos tendría que aceptar la lista sin esa fila y filas con `alicuota_pb: null`. Errores: los de la sección. Hoy «Quitar» sobre un IVA dice «Todavía no está disponible.».
+
+### Local y equipos: «Etiquetas de la balanza» (H-Local-y-equipos, T-CERO-09)
+**Falta el backend.** `balanza_ean` editable por `PUT /api/configuracion/balanza` (`{"balanza_ean": "<formato>"}`) y los formatos posibles en el `GET`. Hoy se ve deshabilitado.
+
+### Usuarios: de baja, último ingreso y reactivar (H-Usuarios-y-PIN, T-CERO-09)
+**Falta el backend.** `GET /api/usuarios` devuelve también los dados de baja y suma `activo` (bool) y `ultimo_ingreso` (fecha UTC o `null`). `POST /api/usuarios/{id}/reactivar` `{"pin"?}` → 204; PIN del Dueño, auditado; errores `403 pin_incorrecto`, `404 no_existe`, `409 pin_requerido`, `429`. Hoy «Entró» muestra «—» y no se ve ningún usuario de baja.
+
+### Cuentas de cobro: estado de la conexión con Mercado Pago (H-Cuentas-de-cobro, H-Cuenta-para-revisar, T-CERO-09)
+**Falta el backend.** `GET /api/cuentas-cobro` suma por cuenta con token `mp_estado` (`"ok"` | `"rechazada"` | `null`), `probada_en` y `ultima_ok_en` (UTC o `null`), guardados en cada prueba y en cada consulta del poller. Hoy la pantalla solo sabe lo que probó en esta visita («Revisar» aparece si la prueba falla o falta la caja del QR).
+
+### Cuentas de cobro: tarjeta a mano y Point en la misma cuenta (H-Cuentas-de-cobro, T-CERO-09)
+**Falta el backend.** La lámina muestra las dos casillas por separado y el backend tiene un solo `admite_tarjeta`: habría que separar `admite_tarjeta_manual` y `admite_point` en `POST`/`PUT /api/cuentas-cobro` (errores de siempre). Hoy las dos casillas escriben el mismo campo.
+
+### Facturación: fechas del certificado y de la última prueba (H-Certificado-estados, T-CERO-09)
+**Falta el backend.** `GET /api/fiscal/cuits` suma `certificado.cargado_en` y, por CUIT, `probado_en` (última conexión correcta con ARCA). Mientras tanto se ve «Cargado el —» y «Probado —».
+
+### Copias: quién hizo el turno, espacio en Drive, avance y días sin probar (H-Copias-de-seguridad, T-CERO-09)
+**Falta el backend.** La pantalla ya los lee; sin ellos muestra «Cierre del turno N», «A mano» o «—».
+- `GET /api/backups`: `cajero_nombre` por copia (el del turno cerrado o quien tocó «Hacer una copia ahora») y `subida.progreso_pb`.
+- `GET /api/backups/drive`: `espacio_usado_bytes` (lo que ocupa la carpeta «POS Backups»).
+- `GET /api/salud/avisos`: `RESTAURACION_SIN_PROBAR` con `datos.dias`.
 
 # Fidelidad al lienzo: backend hecho
 

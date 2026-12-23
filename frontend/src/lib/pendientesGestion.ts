@@ -6,28 +6,6 @@ export const PENDIENTE = {
   etiquetasModelosFabrica: false,
   /** Cartel «Fiestas»: «Probar». */
   cartelFiestasProbar: false,
-  /** Informes › Ventas: renglón «hora pico». */
-  informeHoraPico: false,
-  /** Asistente: «Armar oferta con estos». */
-  asistenteArmarOferta: false,
   /** Configuración › Usuarios: «Permisos». */
-  usuariosPermisos: false,
-  /** Configuración › Usuarios: «Desbloquear». */
-  usuariosDesbloquear: false,
-  /** Configuración › Copias: «Hacer copia ahora». */
-  copiaAhora: false,
-  /** Configuración › Copias: «Recuperar una copia». */
-  recuperarCopia: false,
-  /** Configuración › Local y equipos: «Imprimir prueba», «Abrir cajón», «Probar balanza» y «Cambiar» tipo de balanza. */
-  equiposPruebas: false,
-  /** Configuración › Fiado: límite de deuda por cliente. */
-  fiadoLimite: false,
-  /** Primer uso: paso de la impresora. */
-  primerUsoImpresora: false,
-  /** Primer uso: «Subir lista». */
-  primerUsoSubirLista: false,
-  /** Primer uso: fila «Crear PIN». */
-  primerUsoCrearPin: false,
-  /** Primer uso: paso «Conectar cuenta». */
-  primerUsoConectarCuenta: false,
+  usuariosPermisos: true,
 } as const

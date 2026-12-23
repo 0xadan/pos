@@ -124,20 +124,20 @@ describe('Compartidos de gestión (integración T-DIS-06)', () => {
 })
 
 describe('SubNavegacion (Configuración)', () => {
-  it('las 11 secciones como enlaces, la activa marcada', () => {
-    const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
+  const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
+
+  it('las 9 secciones como enlaces, la activa marcada', () => {
     const h = render(SubNavegacion, { props: { items, activa: 'fiado' } }).body
-    expect([...h.matchAll(/<a /g)]).toHaveLength(11)
+    expect([...h.matchAll(/<a /g)]).toHaveLength(9)
     expect(h).toMatch(/<a[^>]*href="#\/configuracion\/fiado"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="#\/configuracion\/fiado"/)
     expect(h).toContain('aria-label="Secciones"')
-    expect(h).not.toContain('-grupo-')
+    expect(h).not.toContain('-marca')
   })
 
-  it('con conGrupos dibuja un rótulo por grupo, en el orden del menú (T-DIS-10)', () => {
-    const items = SECCIONES_CONFIGURACION.map((s) => ({ ...s, href: hrefSeccionConfiguracion(s.id) }))
-    const h = render(SubNavegacion, { props: { items, activa: 'fiado', conGrupos: true } }).body
-    const rotulos = [...h.matchAll(/data-testid="subnav-grupo-([^"]+)"/g)].map((m) => m[1])
-    expect(rotulos).toEqual(['El local', 'La caja', 'Cobros y facturas', 'Seguridad y sistema'])
+  it('marca la sección que tiene algo para resolver, con su cantidad', () => {
+    const h = render(SubNavegacion, { props: { items, activa: 'fiado', marcas: { facturacion: { cantidad: 2 } } } }).body
+    expect([...h.matchAll(/data-testid="[^"]*-facturacion-marca"/g)]).toHaveLength(1)
+    expect(h).toMatch(/-facturacion-marca"[\s\S]*?2/)
   })
 })
 

@@ -198,16 +198,16 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await pinConMouse(page, PIN_E2E)
     await expect(ventanaPin(page)).toHaveCount(0)
 
-    const modal = page.getByRole('dialog', { name: 'Conectar Google Drive' })
+    const modal = page.getByRole('dialog', { name: 'Conectar con Google Drive' })
     await expect(modal).toBeVisible()
     await expect(modal.getByTestId('backup-codigo')).toHaveText('FALS-OK12')
     await expect(modal).toContainText('Ingresá este código en google.com/device')
     await expect(modal).toContainText(/Vence \d\d:\d\d/)
-    await expect(modal.getByRole('button', { name: 'Esperando que autorices…' })).toBeDisabled()
+    await expect(modal.getByRole('status')).toContainText('Esperando que autorices…')
     // Nadie toca nada: el sondeo de 3 s ve la autorización del falso.
     await expect(modal).toHaveCount(0, { timeout: 15_000 })
     await expect(tarjeta(page)).toHaveAttribute('data-estado', 'CONECTADA')
-    await expect(page.getByTestId('backup-drive-estado')).toHaveText('✓ Conectada')
+    await expect(page.getByTestId('backup-drive-estado')).toContainText('Conectado a Google Drive.')
     await expect(tarjeta(page)).toContainText('Carpeta POS Backups')
     await expect(s.getByRole('button', { name: BOTON_CONECTAR })).toHaveCount(0)
     // El secreto nunca vuelve en la API.
@@ -221,7 +221,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     const f = page.getByTestId(`backup-fila-${turno}`)
     await expect(f).toBeVisible()
     await expect(f).toContainText(`Turno ${turno} · `)
-    await expect(f.getByTestId('backup-insignia')).toHaveText('✓ Subido', { timeout: 30_000 })
+    await expect(f.getByTestId('backup-insignia')).toContainText('Subida a Google Drive', { timeout: 30_000 })
     await turnoAbiertoPorAPI(page)
   })
 
@@ -251,16 +251,16 @@ test.describe('Backup a Google Drive en Configuración', () => {
     await expect(insignia(214)).toHaveText('… Subiendo')
     await expect(insignia(213)).toHaveText('! Pendiente')
     await expect(page.getByTestId('backup-fila-213')).toContainText('13/12 21:38')
-    await expect(page.getByTestId('backup-fila-213')).toContainText('Turno 213 · 3,2 MB · vuelve a probar 21:52')
+    await expect(page.getByTestId('backup-fila-213')).toContainText('Cierre del turno 213')
     await expect(insignia(212)).toHaveText('✕ No se guardó')
-    await expect(page.getByTestId('backup-fila-212')).toContainText('Turno 212 · 3,1 MB · Drive lleno')
+    await expect(page.getByTestId('backup-fila-212')).toContainText('No se subió: drive lleno')
     await expect(insignia(211)).toHaveText('✓ Subido')
     await expect(insignia(210)).toHaveText('✕ Sin backup')
-    await expect(page.getByTestId('backup-fila-210')).toContainText('Turno 210 · No se pudo crear')
+    await expect(page.getByTestId('backup-fila-210')).toContainText('No se guardó')
 
     // CP-19 en pantalla: la misma fila pasa de «! Pendiente» a «✓ Subido» con el sondeo de la lista (5 s).
     sim.lista = sim.lista.map((b) => (b.turno_id === 213 ? { ...b, subida: subida('SUBIDO', { intentos: 2, subido_en: AHORA }) } : b))
-    await expect(insignia(213)).toHaveText('✓ Subido', { timeout: 12_000 })
+    await expect(insignia(213)).toContainText('Subida a Google Drive', { timeout: 12_000 })
 
     // Falló + Reintentar → POST /api/backups/{id}/reintentar y la fila vuelve a Pendiente.
     sim.lista = sim.lista.map((b) => (b.turno_id === 212 ? { ...b, subida: subida('PENDIENTE', { intentos: 1 }) } : b))
@@ -272,7 +272,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.lista = [fila(209, F210, 0, null, 'SIN_FRASE')]
     await reentrar(page)
     await expect(insignia(209)).toHaveText('✕ Sin backup')
-    await expect(page.getByTestId('backup-fila-209').getByTestId('backup-linea')).toHaveText('Turno 209')
+    await expect(page.getByTestId('backup-fila-209')).toContainText('Cierre del turno 209')
 
     // Lista vacía.
     sim.lista = []
@@ -283,7 +283,7 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.drive = { estado: 'REAUTORIZAR', tiene_cliente: true, conexion: null }
     sim.lista = structuredClone(REAUTORIZAR_FILAS)
     await reentrar(page)
-    await expect(page.getByTestId('backup-drive-estado')).toHaveText('! Hay que volver a conectar')
+    await expect(page.getByTestId('backup-drive-estado')).toContainText('Hay que volver a conectar con Google Drive.')
     await expect(s.getByRole('button', { name: BOTON_CONECTAR, exact: true })).toBeVisible()
     await expect(s.getByRole('button', { name: 'Cambiar datos' })).toHaveCount(0)
 
@@ -340,12 +340,12 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.drive = { estado: 'CONECTADA', tiene_cliente: true, conexion: null }
     await page.getByTestId('backup-no-carga').getByRole('button', { name: 'Reintentar', exact: true }).click()
     await expect(page.getByTestId('backup-no-carga')).toHaveCount(0)
-    await expect(page.getByTestId('backup-drive-estado')).toHaveText('✓ Conectada')
+    await expect(page.getByTestId('backup-drive-estado')).toContainText('Conectado a Google Drive.')
 
     // Conexión en curso al entrar: el modal vuelve a abrirse; la ✕ cancela igual que «Cancelar».
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: CONEXION }
     await reentrar(page)
-    const modal = page.getByRole('dialog', { name: 'Conectar Google Drive' })
+    const modal = page.getByRole('dialog', { name: 'Conectar con Google Drive' })
     await expect(modal.getByTestId('backup-codigo')).toHaveText('WDJB-MJHT')
     await expect(modal).toContainText('Vence 22:10')
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: null }
@@ -399,12 +399,12 @@ test.describe('Backup a Google Drive en Configuración', () => {
     sim.conectar = { estado: 202, cuerpo: CONEXION }
     sim.drive = { estado: 'DESCONECTADA', tiene_cliente: true, conexion: CONEXION }
     await reentrar(page)
-    await expect(page.getByRole('dialog', { name: 'Conectar Google Drive' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Conectar con Google Drive' })).toBeVisible()
     await page.mouse.move(0, 760)
     await capturar(page, 'BackupEsperando')
     sim.drive = { estado: 'CONECTADA', tiene_cliente: true, conexion: null }
     sim.lista = structuredClone(CONECTADA_FILAS)
-    await page.getByRole('dialog', { name: 'Conectar Google Drive' }).getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Conectar con Google Drive' }).getByRole('button', { name: 'Cancelar', exact: true }).click()
 
     await reentrar(page)
     await expect(page.getByTestId('backup-fila-210')).toBeVisible()

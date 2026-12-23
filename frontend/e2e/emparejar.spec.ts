@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test'
 import { PIN_E2E, emparejar, tituloCaja, esperarConectada } from './ayudas'
 
-const TXT_SIN_CONEXION_EMPAREJAR = 'Sin conexión con el sistema.'
+const TXT_SIN_CONEXION_EMPAREJAR = 'No se puede conectar con el sistema. Fijate que el programa esté abierto.'
 
 test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   await page.goto('/')
@@ -18,10 +18,10 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   await expect(pin).toHaveAttribute('inputmode', 'numeric')
   await expect(tituloCaja(page)).toHaveCount(0)
 
-  // PIN equivocado: mensaje del backend y sigue en Emparejar, sin cookie.
+  // PIN equivocado: mensaje y sigue en Emparejar, sin cookie.
   const malo = PIN_E2E === '0000' ? '1111' : '0000'
   await emparejar(page, malo)
-  await expect(page.getByText('PIN incorrecto.')).toBeVisible()
+  await expect(page.getByText('Ese PIN no es el del Dueño.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
   expect((await context.cookies()).some((c) => c.name === 'pos_sesion')).toBe(false)
 
@@ -75,7 +75,7 @@ test('emparejar: otra pantalla que se empareja deja a la anterior sin sesión', 
 })
 
 // Revisión ronda 1, ítem 4: si el pedido de emparejar no llega al backend,
-// Emparejar avisa "Sin conexión con el sistema." y sigue en la pantalla.
+// Emparejar avisa que no se puede conectar y sigue en la pantalla.
 test('emparejar: sin conexión con el sistema', async ({ page, context }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()

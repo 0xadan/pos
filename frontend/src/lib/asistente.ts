@@ -33,12 +33,11 @@ export function nombreCorto(herramienta: string): string | null {
   return Object.hasOwn(NOMBRES_FUNCION, herramienta) ? (NOMBRES_FUNCION[herramienta] ?? null) : null
 }
 
-/** Los 4 ejemplos del estado vacío. */
+/** «Para probar»: preguntas de ejemplo. */
 export const EJEMPLOS: readonly string[] = [
-  '¿Qué fue lo más vendido esta semana?',
-  '¿Cuánto vendí ayer?',
-  'Poné las etiquetas de las gaseosas',
-  'Armá el pedido de Distribuidora Sur',
+  '¿Cómo vengo este mes contra el anterior?',
+  '¿Qué me conviene reponer mañana?',
+  'Armá una oferta con lo que no se mueve',
 ]
 
 export type TonoPaso = 'exito' | 'error' | 'aviso'
@@ -174,14 +173,15 @@ export function tablaDeResultado(resultado: unknown): TablaDatos | null {
   }
 }
 
-/** «Quedan N consultas hoy» (N nunca baja de 0; con 1, «Queda 1 consulta hoy»). */
-export function textoCupo(usados: number, total: number): string {
-  const n = Math.max(0, total - usados)
-  return n === 1 ? 'Queda 1 consulta hoy' : `Quedan ${n} consultas hoy`
-}
-
 export function etiquetaUso(n: number): string {
   return n === 1 ? 'Usó 1 consulta' : `Usó ${n} consultas`
+}
+
+/** «Usó 3 consultas: compras, más vendidos y buscar producto.» */
+export function detalleUso(pasos: readonly Pick<PasoAsistente, 'herramienta'>[]): string {
+  const nombres = [...new Set(pasos.map((p) => (nombreCorto(p.herramienta) ?? p.herramienta).toLowerCase()))]
+  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : (nombres[0] ?? '')
+  return `${etiquetaUso(pasos.length)}: ${lista}.`
 }
 
 /** «Vence en 23 h 58 min» (enteros; ya vencida, «Venció»). `ahora` se inyecta en pruebas. */

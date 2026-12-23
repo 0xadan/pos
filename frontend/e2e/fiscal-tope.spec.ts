@@ -41,8 +41,8 @@ async function simular(page: Page, cuerpo: unknown): Promise<void> {
 
 async function irATope(page: Page) {
   await irAGestion(page, 'Configuración')
-  await irASeccionConfiguracion(page, 'tope-anual')
-  const region = page.getByRole('region', { name: 'Tope anual', exact: true })
+  await irASeccionConfiguracion(page, 'facturacion')
+  const region = page.getByRole('region', { name: 'Facturación y tope', exact: true })
   // Lienzo 00f4: la pantalla es la lista de CUIT con su ficha; el tope y las categorías están en la ficha.
   await region.getByTestId(`cuit-fila-${CUIT}`).click()
   return region
@@ -64,19 +64,20 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
 
   const region = await irATope(page)
   await expect(region.getByTestId('tope-aclaracion')).toContainText('ingresos brutos')
-  const topes = region.getByTestId('topes-categoria')
+  await region.getByTestId('topes-categoria').getByRole('button', { name: 'Cambiar los topes' }).click()
+  const topes = page.getByRole('dialog', { name: 'Cambiar los topes' })
   await topes.getByLabel('Categoría').fill('C')
   await topes.getByLabel('Tope anual (pesos)').fill('10000000')
   await topes.getByLabel('Vigente desde').fill('01/01/2020')
-  await region.getByRole('button', { name: 'Guardar tope' }).click()
+  await topes.getByRole('button', { name: 'Guardar tope · PIN' }).click()
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
   await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
-  await expect(region.getByRole('status').filter({ hasText: 'Tope guardado' })).toBeVisible()
+  await expect(topes.getByRole('status').filter({ hasText: 'Tope guardado' })).toBeVisible()
+  await topes.getByRole('button', { name: 'Volver', exact: true }).click()
 
   const fila2 = region.getByTestId('cuit-ficha')
-  await expect(fila2.getByTestId('tope-porcentaje')).toBeVisible()
-  await expect(fila2.getByTestId('tope-porcentaje')).not.toHaveText('—')
+  await expect(fila2.getByTestId('tope-facturado')).toContainText('de $10.000.000')
   const topesApi = await (await page.request.get('/api/fiscal/topes')).json() as Array<{ categoria: string; tope_anual_centavos: number }>
   expect(topesApi.find((t) => t.categoria === 'C')?.tope_anual_centavos).toBe(1_000_000_000)
 })
@@ -100,11 +101,11 @@ test('tope: al abrir la caja el 1/7 sale el recordatorio con el facturado y «En
 })
 
 // @PC-3 HU-21 «Proyección de tope»: 60% del tope, 8% por mes -> 5 meses.
-test('tope: un CUIT con el 60% facturado y 8% por mes muestra «A este ritmo llega al tope en 5 meses»', async ({ page }) => {
+test('tope: un CUIT con el 60% facturado y 8% por mes muestra «a este ritmo pasás el tope en 5 meses»', async ({ page }) => {
   await simular(page, resumen())
   await abrirEmparejada(page)
   const region = await irATope(page)
   const fila = region.getByTestId('cuit-ficha')
-  await expect(fila.getByTestId('tope-porcentaje')).toHaveText('60 %')
-  await expect(fila.getByTestId('tope-proyeccion')).toHaveText('A este ritmo llega al tope en 5 meses.')
+  await expect(fila.getByRole('img', { name: 'Va por el 60 % del tope' })).toBeVisible()
+  await expect(fila.getByTestId('tope-proyeccion')).toContainText('Estimación: a este ritmo pasás el tope en 5 meses.')
 })

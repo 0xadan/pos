@@ -1,22 +1,27 @@
 <script lang="ts">
-  // Sección «Usuarios» de Configuración (T-PC4-02 tanda 4; RN-21, RF-32; dibujos Usuarios, UsuariosVacia y
-  // UsuariosError): solo con el Dueño verificado. El Dueño va primero y sin acciones; cada cajero con «Cambiar PIN»,
-  // «Dar de baja» y, si está bloqueado, «! Bloqueado hasta HH:MM». Los modales los abre y los pinta Configuración (fuera
-  // del fondo inerte); acá solo se dibuja la lista que ella carga.
+  // «Usuarios y PIN» (T-PC4-02 tanda 4; RN-21, RF-32; lámina H-Usuarios-y-PIN): solo con el Dueño verificado. Tabla con
+  // todos, los permisos del cajero elegido (lo que puede sin el PIN del Dueño, ADR 0087) y lo que vale para todos. Los
+  // modales de alta, PIN y baja los abre y los pinta Configuración (fuera del fondo inerte). «De baja», «Entró» y
+  // «Reactivar» esperan al backend (BACKEND-PENDIENTE, «Fidelidad al lienzo»).
   import { horaBloqueo } from '../../lib/operador'
   import type { UsuarioLista } from '../../lib/operadorApi'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import MenuMas from '../gestion/MenuMas.svelte'
-  import { crearClienteConfiguracionPaneles, mensajePendiente, type PermisosCajero } from '../../lib/configuracionPanelesApi'
-  import { PENDIENTE } from '../../lib/pendientesGestion'
-  import Insignia from '../gestion/Insignia.svelte'
-  import Candado from './Candado.svelte'
+  import { crearClienteConfiguracionPaneles, type PermisosCajero } from '../../lib/configuracionPanelesApi'
+  import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Panel from '../base/Panel.svelte'
+  import { mensajeDe, type PedirPin } from './comun'
+  import AjusteLlave from './AjusteLlave.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
   let {
     usuarios,
     error,
     reintentar,
+    recargar,
+    pedirPin,
     abrirAlta,
     abrirCambioPin,
     abrirBaja,
@@ -25,126 +30,223 @@
     usuarios: UsuarioLista[] | null
     error: boolean
     reintentar: () => void
+    recargar: () => Promise<void>
+    pedirPin: PedirPin
     abrirAlta: (origen: HTMLElement) => void
     abrirCambioPin: (u: UsuarioLista, origen: HTMLElement) => void
     abrirBaja: (u: UsuarioLista, origen: HTMLElement) => void
   } = $props()
 
-  // El menú «⋯» se cierra al elegir; el foco vuelve a ese botón si la fila sigue.
-  const origenMenu = (id: number): HTMLElement => (document.querySelector(`[data-testid="usuario-menu-${id}"]`) as HTMLElement | null) ?? (document.activeElement as HTMLElement)
+  const paneles = crearClienteConfiguracionPaneles(api)
+  const activo = (u: UsuarioLista): boolean => u.activo !== false
+  const todos = $derived(
+    [...(usuarios ?? [])].sort((a, b) => Number(b.rol === 'DUENO') - Number(a.rol === 'DUENO') || Number(activo(b)) - Number(activo(a)) || a.nombre.localeCompare(b.nombre, 'es')),
+  )
+  const cajeros = $derived(todos.filter((u) => u.rol !== 'DUENO' && activo(u)))
 
-  const dueno = $derived(usuarios?.find((u) => u.rol === 'DUENO'))
-  const cajeros = $derived((usuarios ?? []).filter((u) => u.rol !== 'DUENO'))
-
-  function bloqueo(u: UsuarioLista): string | null {
+  function bloqueadoHasta(u: UsuarioLista): string | null {
     if (u.bloqueadoHasta === null) return null
     const hasta = new Date(u.bloqueadoHasta)
-    return hasta.getTime() > Date.now() ? `! Bloqueado hasta ${horaBloqueo(hasta)}` : null
+    return hasta.getTime() > Date.now() ? horaBloqueo(hasta) : null
+  }
+  const bloqueados = $derived(cajeros.filter((u) => bloqueadoHasta(u) !== null))
+
+  const zona = 'America/Argentina/Buenos_Aires'
+  function entro(u: UsuarioLista): string {
+    if (u.ultimoIngreso === undefined) return '—'
+    const d = new Date(u.ultimoIngreso)
+    const dia = (x: Date): string => new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', timeZone: zona }).format(x)
+    const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zona }).format(d)
+    return dia(d) === dia(new Date()) ? `Hoy ${hora}` : `${dia(d)} ${hora}`
   }
 
-  // Lo que el lienzo 00f4 suma y el backend todavía no tiene: «Permisos» y «Desbloquear» (ver docs/tareas/BACKEND-PENDIENTE.md).
-  const paneles = crearClienteConfiguracionPaneles()
-  let avisoPendiente = $state('')
-
-  async function pendiente(accion: () => Promise<unknown>): Promise<void> {
-    avisoPendiente = ''
+  let avisoError = $state('')
+  async function accion(f: () => Promise<boolean>): Promise<void> {
+    avisoError = ''
     try {
-      await accion()
+      if (await f()) await recargar()
     } catch (e) {
-      avisoPendiente = mensajePendiente(e)
+      avisoError = mensajeDe(e)
+    }
+  }
+  const desbloquear = (u: UsuarioLista): Promise<void> => accion(() => pedirPin((pin) => paneles.desbloquearCajero(u.id, pin)))
+  const reactivar = (u: UsuarioLista): Promise<void> => accion(() => pedirPin((pin) => paneles.reactivarUsuario(u.id, pin)))
+
+  // Permisos del cajero elegido (el primero si no se eligió ninguno).
+  let elegidoId = $state<number | null>(null)
+  const elegido = $derived(cajeros.find((u) => u.id === elegidoId) ?? cajeros[0])
+  let permisos = $state<PermisosCajero | null>(null)
+  let errorPermisos = $state('')
+  let guardado = $state(false)
+  let pedidoDe: number | null = null
+  $effect(() => {
+    const id = elegido?.id ?? null
+    if (id === pedidoDe) return
+    pedidoDe = id
+    permisos = null
+    errorPermisos = ''
+    guardado = false
+    if (id === null) return
+    paneles.permisosCajero(id).then(
+      (p) => {
+        if (pedidoDe === id) permisos = p
+      },
+      (e: unknown) => {
+        if (pedidoDe === id) errorPermisos = mensajeDe(e)
+      },
+    )
+  })
+
+  async function guardarPermisos(): Promise<void> {
+    if (!elegido || permisos === null) return
+    const id = elegido.id
+    const p = { ...permisos }
+    errorPermisos = ''
+    guardado = false
+    try {
+      guardado = await pedirPin((pin) => paneles.fijarPermisosCajero(id, p, pin))
+    } catch (e) {
+      errorPermisos = mensajeDe(e)
     }
   }
 
-  // Lienzo 64be: lo que cada cajero puede sin pedir permiso (✓) y lo que pide el PIN del Dueño (candado). Mientras el
-  // backend no lo tenga (PENDIENTE-BACKEND), no hay datos y no se dibuja ninguna etiqueta.
-  let permisos = $state<Record<number, PermisosCajero>>({})
-  $effect(() => {
-    if (!PENDIENTE.usuariosPermisos) return
-    for (const u of cajeros) {
-      if (permisos[u.id] !== undefined) continue
-      paneles.permisosCajero(u.id).then(
-        (p) => (permisos[u.id] = p),
-        () => {},
-      )
-    }
-  })
-  const PERMISOS = [
-    { clave: 'descuentos', texto: 'Descuentos' },
-    { clave: 'abrirCajon', texto: 'Abrir el cajón' },
-    { clave: 'devoluciones', texto: 'Devoluciones' },
-  ] as const
+  function cambiar(clave: keyof PermisosCajero, v: boolean): void {
+    if (permisos === null) return
+    permisos = { ...permisos, [clave]: v }
+    guardado = false
+  }
 
-  const CLASE_FILA = 'flex min-h-[4.5em] shrink-0 items-center gap-[1em] border-b border-superficie-2 px-[1.125em] py-[0.75em] last:border-b-0'
+  // [qué, el cajero]: «si», «no» o «pin». El Dueño puede todo.
+  const PARA_TODOS: readonly [string, 'si' | 'no' | 'pin'][] = [
+    ['Vender y cobrar', 'si'],
+    ['Abrir y cerrar el turno', 'si'],
+    ['Cargar productos', 'si'],
+    ['Ver clientes y cobros', 'si'],
+    ['Fiar sobre el límite', 'pin'],
+    ['Compras y ofertas', 'no'],
+    ['Ver costos y ganancia', 'no'],
+    ['Configuración', 'no'],
+  ]
+  const ROTULOS = {
+    si: { tono: 'listo', texto: 'Sí' },
+    no: { tono: 'apagado', texto: 'No' },
+    pin: { tono: 'info', texto: 'Con PIN' },
+  } as const
 </script>
 
-<SeccionConfig titulo="Usuarios">
+<SeccionConfig titulo="Usuarios y PIN" region="Usuarios" claseCuerpo="grid content-start gap-3 grid-cols-[minmax(0,1fr)_25rem] min-[1280px]:grid-rows-[minmax(0,1fr)] max-[1279px]:grid-cols-1 max-[1279px]:auto-rows-max">
   {#snippet avisos()}
-    {#if avisoPendiente}<AvisoGestion tono="aviso" texto={avisoPendiente} testid="usuarios-pendiente" onCerrar={() => (avisoPendiente = '')} />{/if}
+    {#if avisoError}<Aviso tipo="atencion" titulo={avisoError} testid="usuarios-pendiente" onCerrar={() => (avisoError = '')} />{/if}
     {#if error}
-      <div
-        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
-        role="alert"
-        data-testid="usuarios-error"
-      >
-        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">No se pudieron cargar los usuarios.</b>
-        <button type="button" class="boton-fila border-current font-bold text-current" onclick={reintentar}>Reintentar</button>
-      </div>
+      <Aviso tipo="error" titulo="No se pudieron cargar los usuarios." rol="alert" testid="usuarios-error" accion={{ texto: 'Reintentar', onclick: reintentar }} />
     {/if}
   {/snippet}
-  {#snippet accion()}
-    <button type="button" class="boton-gestion-primario disabled:bg-superficie-2 disabled:text-tinta-3" disabled={error} onclick={(ev) => abrirAlta(ev.currentTarget)}>+ Nuevo cajero</button>
-  {/snippet}
-  {#if usuarios !== null && !error}
-    <div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie leading-[normal]">
-      {#if dueno}
-        <div class={CLASE_FILA} data-testid="usuario-fila">
-          <span class="min-w-0 flex-1">
-            <b class="text-[1.125em]">{dueno.nombre}</b> <span class="text-[0.875em] text-tinta-2">· todo</span>
-          </span>
-          <a class="boton-gestion no-underline" href="#/configuracion/pin" data-testid="usuario-cambiar-pin-dueno">Cambiar PIN</a>
-        </div>
-      {/if}
-      {#each cajeros as u (u.id)}
-        {@const b = bloqueo(u)}
-        <div class={CLASE_FILA} data-testid="usuario-fila">
-          <span class="min-w-0 flex-1">
-            <b class="truncate text-[1.125em]">{u.nombre}</b> <span class="text-[0.875em] text-tinta-2">· Cajero</span>
-            {#if b}<span class="mt-[0.125em] block text-[0.875em] text-tinta-2">Se equivocó de PIN.</span>{/if}
-            {#if permisos[u.id]}
-              <span class="mt-[0.3125em] flex flex-wrap gap-[0.375em]" data-testid="usuario-permisos-chips-{u.id}">
-                {#each PERMISOS as p (p.clave)}
-                  {#if permisos[u.id][p.clave]}
-                    <span title="Puede sin pedir permiso" class="inline-flex h-[1.846em] items-center gap-[0.385em] rounded-[0.615em] bg-exito-fondo px-[0.692em] text-[0.8125em] font-bold text-exito-texto">✓ {p.texto}</span>
-                  {:else}
-                    <span title="Con el PIN del Dueño" class="inline-flex h-[1.846em] items-center gap-[0.385em] rounded-[0.615em] bg-superficie-2 px-[0.692em] text-[0.8125em] font-bold text-tinta-suave"><Candado />{p.texto}</span>
-                  {/if}
-                {/each}
-              </span>
-            {/if}
-          </span>
-          {#if b}
-            <Insignia tono="aviso" texto={b} testid="usuario-bloqueado" />
-            {#if PENDIENTE.usuariosDesbloquear}
-              <button type="button" class="boton-gestion" data-testid="usuario-desbloquear-{u.id}" onclick={() => void pendiente(() => paneles.desbloquearCajero(u.id, ''))}>Desbloquear</button>
-            {/if}
-          {:else if PENDIENTE.usuariosPermisos}
-            <button type="button" class="boton-gestion" data-testid="usuario-permisos-{u.id}" onclick={() => void pendiente(() => paneles.permisosCajero(u.id))}>Permisos</button>
-          {/if}
-          <MenuMas
-            soloIcono
-            texto="Más acciones: cambiar PIN, dar de baja"
-            testid="usuario-menu-{u.id}"
-            items={[
-              { id: 'pin', texto: 'Cambiar PIN', testid: `usuario-cambiar-pin-${u.id}`, onElegir: () => abrirCambioPin(u, origenMenu(u.id)) },
-              { id: 'baja', texto: 'Dar de baja', peligro: true, testid: `usuario-dar-de-baja-${u.id}`, onElegir: () => abrirBaja(u, origenMenu(u.id)) },
-            ]}
-          />
-        </div>
-      {/each}
+
+  <Panel titulo="Quiénes usan el sistema" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+    {#each bloqueados as u (u.id)}
+      <Aviso tipo="error" titulo="{u.nombre} está bloqueado hasta las {bloqueadoHasta(u)}." texto="Puso mal el PIN 5 veces. Se desbloquea solo a los 5 minutos, o ya mismo con «Desbloquear» y tu PIN." testid="usuario-bloqueado" />
+    {/each}
+    {#if usuarios !== null && !error}
+      <div class="shrink-0 overflow-x-auto rounded-bloque border border-linea">
+        <table class="w-full border-collapse text-control" aria-label="Usuarios">
+          <thead class="bg-azul text-left text-detalle text-white">
+            <tr>
+              <th class="h-8 w-20 px-3 font-bold">Usuario</th>
+              <th class="w-17.5 px-3 font-bold">Es</th>
+              <th class="w-40 px-3 font-bold">Estado</th>
+              <th class="w-25 px-3 font-bold">Entró</th>
+              <th class="px-3"><span class="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each todos as u (u.id)}
+              {@const b = activo(u) ? bloqueadoHasta(u) : null}
+              {@const esElegido = u.id === elegido?.id}
+              <tr
+                class="border-b border-linea-renglon last:border-b-0 {esElegido ? 'bg-azul-claro' : ''} {u.rol !== 'DUENO' && activo(u) ? 'cursor-pointer' : ''}"
+                data-testid="usuario-fila"
+                onclick={() => u.rol !== 'DUENO' && activo(u) && (elegidoId = u.id)}
+              >
+                <td class="h-11 px-3 {esElegido ? 'font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">
+                  {#if u.rol !== 'DUENO' && activo(u)}
+                    <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-bold" aria-pressed={esElegido} title="Ver sus permisos" onclick={() => (elegidoId = u.id)}>{u.nombre}</button>
+                  {:else}{u.nombre}{/if}
+                </td>
+                <td class="px-3">{u.rol === 'DUENO' ? 'Dueño' : 'Cajero'}</td>
+                <td class="px-3 whitespace-nowrap">
+                  {#if !activo(u)}<Estado tono="apagado" texto="De baja" />
+                  {:else if b}<Estado tono="error" texto="Bloqueado" />
+                  {:else}<Estado tono="listo" texto="Activo" />{/if}
+                </td>
+                <td class="num px-3 whitespace-nowrap">{entro(u)}</td>
+                <td class="px-3 py-1">
+                  <div class="flex flex-wrap gap-2">
+                    {#if u.rol === 'DUENO'}
+                      <Boton tamano="encabezado" href="#/configuracion/pin" data-testid="usuario-cambiar-pin-dueno">Cambiar el PIN</Boton>
+                    {:else if !activo(u)}
+                      <Boton tamano="encabezado" onclick={() => void reactivar(u)}>Reactivar</Boton>
+                    {:else}
+                      {#if b}<Boton tamano="encabezado" icono="candado" data-testid="usuario-desbloquear-{u.id}" onclick={() => void desbloquear(u)}>Desbloquear</Boton>{/if}
+                      <Boton tamano="encabezado" data-testid="usuario-cambiar-pin-{u.id}" onclick={(ev: MouseEvent) => abrirCambioPin(u, ev.currentTarget as HTMLElement)}>Cambiar el PIN</Boton>
+                      <Boton tamano="encabezado" variante="peligro" data-testid="usuario-dar-de-baja-{u.id}" onclick={(ev: MouseEvent) => abrirBaja(u, ev.currentTarget as HTMLElement)}>Dar de baja</Boton>
+                    {/if}
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
       {#if cajeros.length === 0}
-        <div class="px-[1.125em] py-[1.5em] text-center text-tinta-2" data-testid="usuarios-vacio">Todavía no hay cajeros.</div>
+        <p class="m-0 text-control text-tinta-suave" data-testid="usuarios-vacio">Todavía no hay cajeros.</p>
       {/if}
-    </div>
-  {/if}
+    {/if}
+    <Boton class="self-start" icono="mas" data-testid="usuario-nuevo" disabled={error} onclick={(ev: MouseEvent) => abrirAlta(ev.currentTarget as HTMLElement)}>Usuario nuevo</Boton>
+    <p class="m-0 text-detalle text-tinta-suave">El PIN tiene de 4 a 8 números. Nadie puede ver el PIN de otro: solo cambiarlo. Los usuarios no se borran, se dan de baja.</p>
+  </Panel>
+
+  <div class="flex min-w-0 flex-col gap-3 overflow-y-auto">
+    {#if elegido}
+      <Panel titulo="Permisos de {elegido.nombre}" class="shrink-0" testid="usuario-permisos">
+        {#if permisos}
+          <AjusteLlave titulo="Hacer descuentos" detalle={permisos.descuentos ? 'Sin pedirte el PIN.' : 'Apagado: cada descuento pide tu PIN.'} prendida={permisos.descuentos} onCambiar={(v) => cambiar('descuentos', v)} />
+          <AjusteLlave titulo="Abrir el cajón sin venta" detalle={permisos.abrirCajon ? 'Queda anotado cada vez.' : 'Apagado: abrir el cajón pide tu PIN.'} prendida={permisos.abrirCajon} onCambiar={(v) => cambiar('abrirCajon', v)} />
+          <AjusteLlave titulo="Hacer devoluciones" detalle={permisos.devoluciones ? 'Sin pedirte el PIN, salvo lo de abajo.' : 'Apagado: cada devolución pide tu PIN.'} prendida={permisos.devoluciones} onCambiar={(v) => cambiar('devoluciones', v)} />
+        {:else if !errorPermisos}
+          <p class="m-0 text-control text-tinta-suave">Leyendo los permisos…</p>
+        {/if}
+        <div class="flex items-center gap-2.5 rounded-control border border-info-borde bg-azul-muy-claro px-2.5 py-2 text-control">
+          <Icono nombre="info" tamano={18} class="text-azul" />
+          <span class="min-w-0 flex-1"><b>Aun con permiso, la devolución pide tu PIN</b> <span class="text-tinta-suave">si anula la venta entera o si lo devuelto pasa la mitad del total. Devolver una seña o un envase lo pide siempre.</span></span>
+        </div>
+        {#if errorPermisos}<Aviso tipo="error" titulo={errorPermisos} rol="alert" />{/if}
+        {#if guardado}<Aviso tipo="listo" titulo="Guardado." />{/if}
+        <Boton class="self-end" variante="principal" icono="listo" data-testid="usuario-permisos-guardar" disabled={permisos === null} onclick={() => void guardarPermisos()}>Guardar los permisos de {elegido.nombre}</Boton>
+        <p class="m-0 text-detalle text-tinta-suave">Guardar pide el PIN del Dueño y queda registrado.</p>
+      </Panel>
+    {/if}
+    <Panel titulo="Igual para todos los cajeros" class="shrink-0">
+      <div class="overflow-hidden rounded-bloque border border-linea">
+        <table class="w-full border-collapse text-control" aria-label="Igual para todos los cajeros">
+          <thead class="bg-azul text-left text-detalle text-white">
+            <tr>
+              <th class="h-8 px-3"><span class="sr-only">Qué</span></th>
+              <th class="w-23 px-3 font-bold">Cajero</th>
+              <th class="w-17 px-3 font-bold">Dueño</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each PARA_TODOS as [que, cajero] (que)}
+              <tr class="border-b border-linea-renglon last:border-b-0">
+                <th class="h-8 px-3 text-left font-normal">{que}</th>
+                <td class="px-3"><Estado tono={ROTULOS[cajero].tono} texto={ROTULOS[cajero].texto} /></td>
+                <td class="px-3"><Estado tono="listo" texto="Sí" /></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="m-0 text-detalle text-tinta-suave">«Con PIN»: lo hace el cajero si ponés tu PIN en el momento.</p>
+    </Panel>
+  </div>
 </SeccionConfig>

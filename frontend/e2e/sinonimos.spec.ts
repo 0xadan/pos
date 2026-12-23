@@ -222,7 +222,7 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     await expect(err).toHaveAttribute('data-campo', 'categoria')
   })
 
-  test('Caja y teclas: «Búsqueda: más vendidos (días)» y «Búsqueda tolerante» (RF-87)', async ({ page }) => {
+  test('Caja y teclas: «Ordenar por lo más vendido en» y «Búsqueda tolerante» (RF-87)', async ({ page }) => {
     await abrirEmparejada(page)
     const flags = async () => ((await (await page.request.get('/api/configuracion')).json()) as { flags: { valores: Record<string, unknown> } }).flags.valores
     const original = (await flags()).busqueda ?? { tolerante: true, dias_mas_vendidos: 30 }
@@ -231,15 +231,15 @@ test.describe('Sinónimos de búsqueda @PC-5', () => {
     // T-DIS-19: un solo «Guardar · PIN» por sección, arriba a la derecha (región «Atajos»).
     const guardarCaja = page.getByRole('region', { name: 'Atajos', exact: true }).getByRole('button', { name: 'Guardar · PIN' })
     const bloque = op.getByTestId('flag-busqueda_dias')
-    const dias = bloque.getByLabel('Días para ordenar la búsqueda', { exact: true })
+    const dias = bloque.getByLabel('Ordenar por lo más vendido en', { exact: true })
     await expect(dias).toHaveValue('30')
     const casilla = op.getByTestId('flag-busqueda')
-    await expect(casilla).toContainText('Encontrar aunque esté mal escrito')
-    await expect(casilla.getByRole('checkbox')).toBeChecked()
+    await expect(casilla).toContainText('Búsqueda tolerante')
+    await expect(casilla.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
     try {
       await dias.fill('0')
       await guardarCaja.click()
-      await expect(bloque.getByRole('alert')).toHaveText('✕ Tiene que estar entre 1 y 365 días.')
+      await expect(bloque.getByRole('alert')).toHaveText('Tiene que estar entre 1 y 365 días.')
       await expect(dias).toHaveAttribute('aria-invalid', 'true')
       await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
 

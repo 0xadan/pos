@@ -56,7 +56,7 @@ async function preparar(page: Page, cuerpo: object | 500): Promise<Locator> {
   await page.goto('#/informes/control')
   const m = page.getByRole('region', { name: 'Informe de control' })
   await expect(m).toBeVisible()
-  await m.getByRole('radio', { name: 'Esta semana' }).click()
+  await m.getByTestId('control-periodo').selectOption('semana')
   return m
 }
 
@@ -65,7 +65,6 @@ test('capturas: Control y ControlPorUsuario', async ({ page }) => {
   await expect(m.getByTestId('control-evento')).toHaveCount(6)
   await expect(m.getByTestId('control-evento').first()).toContainText('12/12 13:41')
   await foto(page, 'Control')
-  await m.getByRole('tab', { name: 'Por usuario' }).click()
   await expect(m.getByTestId('control-usuario')).toHaveCount(2)
   await foto(page, 'ControlPorUsuario')
 })
@@ -81,8 +80,8 @@ test('capturas: ControlCsv', async ({ page }) => {
 test('capturas: ControlVacio', async ({ page }) => {
   const m = await preparar(page, VACIO)
   // El dibujo es «Hoy» sin eventos.
-  await m.getByRole('radio', { name: 'Hoy', exact: true }).click()
-  await expect(m.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await m.getByTestId('control-periodo').selectOption('hoy')
+  await expect(m.getByTestId('control-periodo')).toHaveValue('hoy')
   await expect(m.getByTestId('control-vacio')).toBeVisible()
   await foto(page, 'ControlVacio')
 })

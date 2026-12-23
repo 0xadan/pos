@@ -26,7 +26,7 @@ async function abrirAuditoria(page: Page): Promise<void> {
   await abrirEmparejada(page)
   await page.goto('/#/informes/control/auditoria')
   await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('pestana-informes-auditoria')).toHaveAttribute('aria-current', 'page')
 }
 
 test('HU-15: la devolución de Ana autorizada por el Dueño sale en el tablero y su detalle se despliega', async ({ page }) => {
@@ -84,7 +84,7 @@ test('RN-21: el Cajero recibe 403 en la auditoría', async ({ page }) => {
   }
 })
 
-test('contra el backend real: el Dueño abre Auditoría y ve la tabla de hoy (con la baja del Cajero)', async ({ page }) => {
+test('contra el backend real: el Dueño abre Auditoría y ve la tabla de la semana (con la baja del Cajero)', async ({ page }) => {
   await abrirAuditoria(page)
   await expect(page.getByTestId('auditoria-tabla')).toBeVisible()
 })

@@ -86,6 +86,14 @@ export interface ConsultaCuenta {
   estadoConsulta: string
 }
 
+/** Fila de N10 «por medio de pago»: TRANSFERENCIA, QR, TARJETA_POINT, TARJETA_MANUAL y a veces OTRO. */
+export interface MedioMes {
+  medio: string
+  cobros: number
+  cobradoCentavos: number
+  facturadoCentavos: number
+}
+
 export interface Conciliacion {
   mes: string
   cuit: string
@@ -96,6 +104,7 @@ export interface Conciliacion {
   notasCredito: NotaCreditoMes[]
   devoluciones: DevolucionMes[]
   ultimaConsultaCuentas: ConsultaCuenta[]
+  medios: MedioMes[]
 }
 
 type J = Record<string, unknown>
@@ -184,6 +193,12 @@ export function parsearConciliacion(json: unknown): Conciliacion {
         notaCreditoEstado: e === 'con_cae' || e === 'en_tramite' || e === 'trabada' ? e : null,
       }
     }),
+    medios: lista(j.medios).map((m) => ({
+      medio: txt(m.medio),
+      cobros: num(m.cobros),
+      cobradoCentavos: num(m.cobrado_centavos),
+      facturadoCentavos: num(m.facturado_centavos),
+    })),
     ultimaConsultaCuentas: lista(j.ultima_consulta_cuentas).map((c) => ({
       cuentaId: num(c.cuenta_id),
       cuit: txt(c.cuit),

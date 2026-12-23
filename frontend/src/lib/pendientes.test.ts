@@ -14,8 +14,6 @@ import {
   numeroComprobante,
   opcionesCondicion,
   puedeEditarReceptor,
-  textoEvento,
-  textoMotivo,
   textoResultadoDestrabe,
   validarMotivo,
   validarReceptorReenvio,
@@ -29,18 +27,6 @@ const BASE: ComprobantePendiente = {
 }
 
 describe('textos', () => {
-  it('motivo del comprobante en rioplatense corto', () => {
-    expect(textoMotivo('RECHAZADO')).toBe('Rechazado por ARCA')
-    expect(textoMotivo('MAS_DE_24H')).toBe('Sin CAE hace más de 24 horas')
-    expect(textoMotivo('SERIE_TRABADA')).toBe('Serie trabada')
-    expect(textoMotivo('VENCIDO')).toBe('Vencido: pasaron más de 5 días')
-    expect(textoMotivo('EN_TRAMITE')).toBe('En trámite')
-  })
-  it('motivo de eventos', () => {
-    expect(textoEvento('SIN_PUNTO_VENTA')).toBe('Falta el punto de venta del CUIT')
-    expect(textoEvento('ERROR')).toBe('Falló y no se reintenta solo')
-    expect(textoEvento('EN_ESPERA')).toBe('En espera')
-  })
   it('tipo de comprobante', () => {
     expect(nombreTipoCbte(11)).toBe('Factura C')
     expect(nombreTipoCbte(13)).toBe('Nota de crédito C')
@@ -136,14 +122,17 @@ describe('comparación del conflicto', () => {
   it('dos columnas con importes formateados y marca de lo que difiere', () => {
     expect(filasConflicto(arca, propio)).toEqual([
       { etiqueta: 'Número', arca: '124', propio: '124', difiere: false },
+      { etiqueta: 'Importe', arca: '$1.000', propio: '$1.250,50', difiere: true },
       { etiqueta: 'Fecha', arca: '10/12/2026', propio: '10/12/2026', difiere: false },
-      { etiqueta: 'Monto', arca: '$1.000', propio: '$1.250,50', difiere: true },
-      { etiqueta: 'Documento', arca: 'DNI *****678', propio: 'DNI *****678', difiere: false },
+      { etiqueta: 'Cliente', arca: 'DNI *****678', propio: 'DNI *****678', difiere: false },
     ])
+  })
+  it('con punto de venta, el número va completo', () => {
+    expect(filasConflicto(arca, propio, 3)[0]).toMatchObject({ arca: '0003-00000124', propio: '0003-00000124' })
   })
   it('documento CUIT y distinto', () => {
     const f = filasConflicto({ ...arca, docTipo: 80, docNroEnmascarado: '*******1234' }, propio)
-    expect(f[3]).toEqual({ etiqueta: 'Documento', arca: 'CUIT *******1234', propio: 'DNI *****678', difiere: true })
+    expect(f[3]).toEqual({ etiqueta: 'Cliente', arca: 'CUIT *******1234', propio: 'DNI *****678', difiere: true })
   })
 })
 

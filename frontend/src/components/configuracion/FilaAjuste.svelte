@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Fila de ajuste del lienzo 00f4 (ConfFiado, ConfPreciosStock, ConfAsistenteIA…): título 16/600 y renglón de detalle 14
-  // tinta-2 a la izquierda; el control (interruptor, número o selector) a la derecha. 72 de alto mínimo, relleno 12 × 18 y línea
-  // inferior salvo la última de la tarjeta. `error`: «✕ …» en ámbar bajo el detalle (el campo lleva el borde ámbar).
+  // Renglón de ajuste dentro de un panel: nombre y detalle a la izquierda, el control a la derecha y una línea entre
+  // renglones. `error`: texto rojo con ícono bajo el detalle.
   import type { Snippet } from 'svelte'
+  import Icono from '../base/Icono.svelte'
 
   interface Props {
     titulo: string
@@ -11,7 +11,6 @@
     idError?: string
     ultima?: boolean
     testid?: string
-    /** Lienzo 64be (Cuentas, Fiado, Precios y stock): 60 de alto y relleno 8, sin renglón de ayuda. */
     compacta?: boolean
     /** Para que el título y el control queden asociados cuando el control es un campo (`for`). */
     para?: string
@@ -21,12 +20,12 @@
   let { titulo, detalle, error, idError, ultima = false, testid, compacta = false, para, children, extra }: Props = $props()
 </script>
 
-<div class="g-ajuste flex items-center gap-[1em] px-[1.125em] leading-[normal] {compacta ? 'min-h-[3.75em] py-[0.5em]' : 'min-h-[4.5em] py-[0.75em]'} {ultima ? '' : 'border-b border-superficie-2'}" data-testid={testid}>
+<div class="flex items-center gap-3 px-3 {compacta ? 'min-h-11 py-1.5' : 'min-h-14 py-2'} {ultima ? '' : 'border-b border-linea-renglon'}" data-testid={testid}>
   <span class="min-w-0 flex-1">
-    {#if para}<label for={para} class="block text-[1em] font-semibold">{titulo}</label>{:else}<b class="block text-[1em] font-semibold">{titulo}</b>{/if}
-    {#if detalle}<span class="mt-[0.125em] block text-[0.875em] text-tinta-2">{detalle}</span>{/if}
-    {#if error}<span id={idError} role="alert" class="mt-[0.25em] block text-[0.875em] font-bold text-aviso-texto">✕ {error}</span>{/if}
+    {#if para}<label for={para} class="block text-control font-bold">{titulo}</label>{:else}<b class="block text-control">{titulo}</b>{/if}
+    {#if detalle}<span class="block text-detalle text-tinta-suave">{detalle}</span>{/if}
+    {#if error}<span id={idError} role="alert" class="flex items-center gap-1 text-detalle font-semibold text-error"><Icono nombre="atencion" tamano={14} />{error}</span>{/if}
     {#if extra}{@render extra()}{/if}
   </span>
-  <span class="flex flex-none items-center gap-[0.5em] text-[1em] text-tinta-2">{@render children()}</span>
+  <span class="flex flex-none items-center gap-2 text-control text-tinta-suave">{@render children()}</span>
 </div>

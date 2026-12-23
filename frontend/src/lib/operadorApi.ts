@@ -9,6 +9,9 @@ export interface UsuarioLista {
   rol: RolOperador
   /** ISO UTC; null si no está bloqueado. */
   bloqueadoHasta: string | null
+  /** Solo si el backend los manda (BACKEND-PENDIENTE, «Fidelidad al lienzo»): de baja e ingreso. */
+  activo?: boolean
+  ultimoIngreso?: string
 }
 
 export interface ClienteOperador {
@@ -32,6 +35,8 @@ interface UsuarioDto {
   nombre: string
   rol: RolOperador
   bloqueado_hasta: string | null
+  activo?: boolean
+  ultimo_ingreso?: string | null
 }
 
 const aOperador = (d: { operador: OperadorDto }): Operador => ({
@@ -40,7 +45,14 @@ const aOperador = (d: { operador: OperadorDto }): Operador => ({
   rol: d.operador.rol,
   duenoVerificado: d.operador.dueno_verificado,
 })
-const aUsuario = (u: UsuarioDto): UsuarioLista => ({ id: u.id, nombre: u.nombre, rol: u.rol, bloqueadoHasta: u.bloqueado_hasta ?? null })
+const aUsuario = (u: UsuarioDto): UsuarioLista => ({
+  id: u.id,
+  nombre: u.nombre,
+  rol: u.rol,
+  bloqueadoHasta: u.bloqueado_hasta ?? null,
+  ...(u.activo === false ? { activo: false } : {}),
+  ...(u.ultimo_ingreso ? { ultimoIngreso: u.ultimo_ingreso } : {}),
+})
 
 export function crearClienteOperador(api: Api): ClienteOperador {
   return {

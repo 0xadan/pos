@@ -12,7 +12,7 @@
 //     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
 //     deshabilitado: una sola llamada a POST /api/balanza/plu/exportar.
 //     Una falla se muestra con role="alert" (cubierta en cmd/server/balanza_test.go y los Vitest).
-//   - Configuración (#/configuracion): región «Balanza» (aria-label) con el campo «Archivo de productos de la balanza»
+//   - Configuración (#/configuracion): «Local y equipos», panel «Balanza», campo «Archivo donde se guarda»
 //     y «Guardar»; con cambios pide el PIN (diálogo «PIN del Dueño», campo «PIN», «Confirmar»); resultado «Guardado.».
 //   - Limpieza: baja del PLU 101 y ruta de la balanza vuelta a la de por defecto (vacía).
 import { existsSync, readFileSync, rmSync } from 'node:fs'
@@ -102,16 +102,13 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 test('configuración: la sección Balanza cambia el archivo con PIN y rige al instante (ADR 0025, RN-21)', async ({ page }) => {
   const otraCarpeta = join(carpetaBalanza(), '..', 'balanza-otra')
   const otroArchivo = join(otraCarpeta, 'plu.csv')
-  // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN); «Elegir archivo» muestra el campo.
+  // Lienzo 64be: la balanza es una tarjeta de «Local y equipos» (un solo «Guardar» con PIN).
   const region = page.getByRole('region', { name: 'Local y equipos', exact: true })
   const campo = region.getByTestId('balanza-archivo-plu')
   async function abrirCampo(): Promise<void> {
     await page.goto('/#/configuracion/balanza')
     await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
-    await expect(region).toContainText('Genérica')
-    // «Elegir archivo» abre y cierra el campo; con el mismo hash la página no se recarga y puede seguir abierto.
-    const boton = region.getByTestId('elegir-archivo')
-    if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+    await expect(region).toContainText('Genérico 1')
     await expect(campo).toBeVisible()
   }
   async function guardarConPin(ruta: string): Promise<void> {
@@ -121,7 +118,7 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     await expect(d).toBeVisible()
     await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
-    await expect(region.getByRole('status')).toContainText('Guardado.')
+    await expect(region.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
 
   await abrirEmparejada(page)

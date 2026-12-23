@@ -22,6 +22,13 @@ export interface CobroRecibido {
   ventaNumeroTicket: number | null
   e2eFin: string | null
   comprobante?: ComprobanteCobro | null
+  // Lo que dibuja I-Cobros-recibidos y el backend todavía no manda (BACKEND-PENDIENTE «Fidelidad al lienzo»).
+  nombrePagador?: string
+  medio?: 'qr' | 'point'
+  ventaFacturada?: boolean
+  marcadoPor?: string
+  ventaSugeridaNumero?: number
+  pagoAnotado?: { fechaHora: string; cliente: string; montoCentavos: number }
   motivoARevisar?: MotivoARevisar | null
 }
 
@@ -98,9 +105,25 @@ function parsearEstadoConsulta(v: unknown): EstadoConsultaCobros {
   return invalido()
 }
 
+/** Campos opcionales del contrato pendiente: solo se copian si vienen. */
+function extrasDeJSON(o: Record<string, unknown>): Partial<CobroRecibido> {
+  const x: Partial<CobroRecibido> = {}
+  if (typeof o.nombre_pagador === 'string' && o.nombre_pagador !== '') x.nombrePagador = o.nombre_pagador
+  if (o.medio === 'qr' || o.medio === 'point') x.medio = o.medio
+  if (typeof o.venta_facturada === 'boolean') x.ventaFacturada = o.venta_facturada
+  if (typeof o.marcado_por === 'string' && o.marcado_por !== '') x.marcadoPor = o.marcado_por
+  if (o.venta_sugerida !== undefined && o.venta_sugerida !== null) x.ventaSugeridaNumero = entero(o.venta_sugerida)
+  if (o.pago_anotado !== undefined && o.pago_anotado !== null) {
+    const p = objeto(o.pago_anotado)
+    x.pagoAnotado = { fechaHora: texto(p.fecha_hora), cliente: texto(p.cliente), montoCentavos: entero(p.monto_centavos) }
+  }
+  return x
+}
+
 export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
   const o = objeto(v)
   return {
+    ...extrasDeJSON(o),
     id: entero(o.id),
     cuentaCobroId: entero(o.cuenta_cobro_id),
     cuentaNombre: texto(o.cuenta_nombre),

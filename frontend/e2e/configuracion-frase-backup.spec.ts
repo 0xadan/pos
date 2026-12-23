@@ -58,17 +58,10 @@ async function abrirBackup(page: Page): Promise<void> {
   await expect(seccion(page)).toBeVisible()
 }
 
-async function pinConMouse(page: Page, pin: string): Promise<Locator> {
-  const v = ventanaPin(page)
-  await expect(v).toBeVisible()
-  await v.getByLabel('PIN del Dueño').fill(pin)
-  await v.getByRole('button', { name: 'Aceptar', exact: true }).click()
-  return v
-}
-
-async function llenar(m: Locator, frase: string, repetida = frase): Promise<void> {
+async function llenar(m: Locator, frase: string, repetida = frase, pin = PIN_E2E): Promise<void> {
   await m.getByLabel(/^Contraseña( nueva)?$/).fill(frase)
   await m.getByLabel('Repetila', { exact: true }).fill(repetida)
+  await m.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
 }
 
 async function captura(page: Page, nombre: string): Promise<void> {
@@ -80,37 +73,26 @@ test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «C
   await abrirBackup(page)
   await expect(page.getByTestId('frase-aviso')).toContainText('Al cerrar el turno no se guarda ninguna copia.')
   await expect(tarjeta(page)).toContainText('Contraseña de las copias')
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✕ Sin cargar')
+  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
   await captura(page, 'FraseSinCargar')
 
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  const m = modal(page, 'Cargar contraseña')
+  const m = modal(page, 'Contraseña de las copias')
   await expect(m).toBeVisible()
-  await expect(m.getByTestId('frase-nota')).toHaveText('Anotala fuera de la computadora. Sin ella no se puede recuperar una copia.')
+  await expect(m.getByTestId('frase-nota')).toContainText('Anotala en papel y guardala fuera de esta PC: no se puede recuperar.')
   await expect(m.getByTestId('frase-nota-anterior')).toHaveCount(0)
   await expect(m.getByLabel('Contraseña', { exact: true })).toHaveAttribute('type', 'password')
   await captura(page, 'FraseCargarVacia')
   await llenar(m, FRASE)
-  // «Ver la frase» muestra los dos campos a la vez.
-  await m.getByLabel('Ver la contraseña').check()
-  await expect(m.getByLabel('Contraseña', { exact: true })).toHaveAttribute('type', 'text')
-  await expect(m.getByLabel('Repetila', { exact: true })).toHaveAttribute('type', 'text')
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
-
-  // El PIN se pide siempre; la frase no se manda hasta tenerlo.
-  expect(s.pedidos).toHaveLength(0)
-  const v = ventanaPin(page)
-  await expect(v).toBeVisible()
-  await expect(v).toContainText('Cargar la contraseña de las copias')
   await captura(page, 'FrasePin')
-  await pinConMouse(page, PIN_E2E)
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m).toHaveCount(0)
   expect(s.pedidos).toEqual([{ pin: PIN_E2E, frase: FRASE, confirmacion: FRASE }])
 
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada')
-  await expect(page.getByTestId('backup-frase-fecha')).toHaveText('Sin ella no se puede recuperar una copia. Cargada el 15/12/2026.')
+  await expect(page.getByTestId('backup-frase-estado')).toContainText('La contraseña de las copias está cargada.')
+  await expect(page.getByTestId('backup-frase-fecha')).toContainText('Se cargó el 15/12/2026.')
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
-  await expect(tarjeta(page).getByRole('button', { name: 'Cambiar', exact: true })).toBeVisible()
+  await expect(tarjeta(page).getByRole('button', { name: 'Cambiar la contraseña', exact: true })).toBeVisible()
   await captura(page, 'FraseCargada')
   // Nada de la frase ni del PIN queda en la pantalla ni en el navegador.
   expect(await page.locator('body').innerText()).not.toContain(FRASE)
@@ -122,20 +104,17 @@ test('frase: @PC-6 RNF-04 sin cargar muestra el aviso, carga con PIN y queda «C
 test('frase: @PC-6 RNF-04 cambiar la frase avisa de la anterior, pide el PIN y manda la nueva', async ({ page }) => {
   const s = await simular(page, true)
   await abrirBackup(page)
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✓ Cargada')
-  await expect(page.getByTestId('backup-frase-fecha')).toHaveText('Sin ella no se puede recuperar una copia. Cargada el 15/12/2026.')
+  await expect(page.getByTestId('backup-frase-estado')).toContainText('La contraseña de las copias está cargada.')
+  await expect(page.getByTestId('backup-frase-fecha')).toContainText('Se cargó el 15/12/2026.')
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
-  await tarjeta(page).getByRole('button', { name: 'Cambiar', exact: true }).click()
-  const m = modal(page, 'Cambiar contraseña')
+  await tarjeta(page).getByRole('button', { name: 'Cambiar la contraseña', exact: true }).click()
+  const m = modal(page, 'Contraseña de las copias')
   await expect(m.getByTestId('frase-nota-anterior')).toContainText('Las copias de antes se abren con la contraseña anterior.')
   await expect(m.getByTestId('frase-nota')).toBeVisible()
   await expect(m.getByLabel('Contraseña nueva', { exact: true })).toBeVisible()
   await llenar(m, 'otra frase 2027')
   await captura(page, 'FraseCambiar')
-  await m.getByRole('button', { name: 'Cambiar contraseña · PIN', exact: true }).click()
-  await expect(ventanaPin(page)).toContainText('Cambiar la contraseña de las copias')
-  await captura(page, 'FrasePinCambiar')
-  await pinConMouse(page, PIN_E2E)
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m).toHaveCount(0)
   expect(s.pedidos).toEqual([{ pin: PIN_E2E, frase: 'otra frase 2027', confirmacion: 'otra frase 2027' }])
 })
@@ -144,16 +123,15 @@ test('frase: @PC-6 RNF-04 vacía y distintas se dicen bajo el campo y no abren e
   const s = await simular(page, false)
   await abrirBackup(page)
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  const m = modal(page, 'Cargar contraseña')
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
+  const m = modal(page, 'Contraseña de las copias')
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m.getByLabel('Contraseña', { exact: true })).toHaveAttribute('aria-invalid', 'true')
-  await expect(m.getByRole('alert')).toHaveText('✕ Escribí la contraseña.')
+  await expect(m.getByRole('alert')).toContainText('Escribí la contraseña.')
   await captura(page, 'FraseCargarVaciaError')
   await llenar(m, FRASE, 'caballo verde come pastos 1987')
-  await m.getByLabel('Ver la contraseña').check()
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m.getByLabel('Repetila', { exact: true })).toHaveAttribute('aria-invalid', 'true')
-  await expect(m.getByRole('alert')).toHaveText('✕ Las dos contraseñas no coinciden.')
+  await expect(m.getByRole('alert')).toContainText('Las dos contraseñas no coinciden.')
   await captura(page, 'FraseCargarDistintas')
   await expect(ventanaPin(page)).toHaveCount(0)
   expect(s.pedidos).toHaveLength(0)
@@ -163,50 +141,43 @@ test('frase: @PC-6 RNF-04 frase inválida (400): texto corto bajo Frase y el mod
   const s = await simular(page, false)
   await abrirBackup(page)
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  const m = modal(page, 'Cargar contraseña')
+  const m = modal(page, 'Contraseña de las copias')
   await llenar(m, ' con espacio ')
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
   s.proxima = { status: 400, codigo: 'frase_invalida', mensaje: 'La frase no puede empezar ni terminar con espacios, llevar saltos de línea o tabulaciones, ni pasar los 200 caracteres.' }
-  await pinConMouse(page, PIN_E2E)
-  await expect(ventanaPin(page)).toHaveCount(0)
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
   await expect(m).toBeVisible()
-  await expect(m.getByRole('alert')).toHaveText('✕ Sin espacios al principio o al final y hasta 200 caracteres.')
+  await expect(m.getByRole('alert')).toContainText('Sin espacios al principio o al final y hasta 200 caracteres.')
   await expect(m.getByLabel('Contraseña', { exact: true })).toHaveAttribute('aria-invalid', 'true')
   await captura(page, 'FraseCargarInvalida')
   expect(s.estado.cargada).toBe(false)
 })
 
-test('frase: @PC-6 RN-21 PIN incorrecto o bloqueado: la ventanita queda con el error y no se carga nada', async ({ page }) => {
+test('frase: @PC-6 RN-21 PIN incorrecto o bloqueado: la ventana queda con el error y no se carga nada', async ({ page }) => {
   const s = await simular(page, false)
   await abrirBackup(page)
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  const m = modal(page, 'Cargar contraseña')
-  await llenar(m, FRASE)
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
+  const m = modal(page, 'Contraseña de las copias')
+  await llenar(m, FRASE, FRASE, '0000')
   s.proxima = { status: 403, codigo: 'pin_incorrecto', mensaje: 'PIN incorrecto.' }
-  const v = await pinConMouse(page, '0000')
-  await expect(v.getByRole('alert')).toContainText('PIN incorrecto')
-  await expect(v).toBeVisible()
+  await m.getByRole('button', { name: 'Guardar · PIN', exact: true }).click()
+  await expect(m.getByRole('alert')).toContainText('PIN incorrecto')
   expect(s.estado.cargada).toBe(false)
-  // Cancelar el PIN vuelve al modal con la frase todavía escrita.
-  await v.getByTestId('ventana-pin-cerrar').click()
-  await expect(ventanaPin(page)).toHaveCount(0)
-  await expect(m).toBeVisible()
+  // La contraseña queda escrita para reintentar.
   await expect(m.getByLabel('Contraseña', { exact: true })).toHaveValue(FRASE)
-  // Cerrar sin guardar descarta la frase: al abrir de nuevo está vacío.
-  await m.getByTestId('marco-modal-cerrar').click()
+  // Cerrar sin guardar la descarta: al abrir de nuevo está vacía.
+  await m.getByTestId('ventana-cerrar').click()
   await expect(m).toHaveCount(0)
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✕ Sin cargar')
+  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  await expect(modal(page, 'Cargar contraseña').getByLabel('Contraseña', { exact: true })).toHaveValue('')
+  await expect(modal(page, 'Contraseña de las copias').getByLabel('Contraseña', { exact: true })).toHaveValue('')
 })
 
-test('frase: @PC-6 RN-15 el lector se ignora con sonido de error en el modal y en el PIN', async ({ page }) => {
+test('frase: @PC-6 RN-15 el lector se ignora con sonido de error en la ventana y en su PIN', async ({ page }) => {
   await contarTonosError(page)
   const s = await simular(page, false)
   await abrirBackup(page)
   await tarjeta(page).getByRole('button', { name: 'Cargar contraseña', exact: true }).click()
-  const m = modal(page, 'Cargar contraseña')
+  const m = modal(page, 'Contraseña de las copias')
   const campo = m.getByLabel('Contraseña', { exact: true })
   await campo.focus()
   const antes = await tonosError(page)
@@ -217,14 +188,12 @@ test('frase: @PC-6 RN-15 el lector se ignora con sonido de error en el modal y e
   await expect(m.getByRole('alert')).toContainText('Cerrá esta ventana antes de escanear.')
   expect(s.pedidos).toHaveLength(0)
 
-  await llenar(m, FRASE)
-  await m.getByRole('button', { name: 'Cargar contraseña · PIN', exact: true }).click()
-  const v = ventanaPin(page)
-  await expect(v).toBeVisible()
+  const v = m.getByLabel('PIN del Dueño', { exact: true })
+  await v.focus()
   const antesPin = await tonosError(page)
   await escanearConLector(page, '7790895000997')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antesPin)
-  await expect(v).toBeVisible()
+  await expect(v).toHaveValue('')
   expect(s.pedidos).toHaveLength(0)
   expect(s.estado.cargada).toBe(false)
 })
@@ -238,7 +207,7 @@ test('frase: @PC-6 RNF-04 si no carga el estado, avisa y reintenta', async ({ pa
   await expect(page.getByTestId('frase-aviso')).toHaveCount(0)
   s.estadoGet = 200
   await page.getByTestId('frase-no-carga').getByRole('button', { name: 'Reintentar', exact: true }).click()
-  await expect(page.getByTestId('backup-frase-estado')).toHaveText('✕ Sin cargar')
+  await expect(page.getByTestId('backup-frase-estado')).toContainText('Falta la contraseña de las copias.')
 })
 
 // RN-21: el Cajero no ve la tarjeta ni pide la frase (la API le da 403).

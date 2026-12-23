@@ -1,9 +1,9 @@
 // Informe de control (RF-76, HU-19 @PC-4 «Informe de aperturas de cajón y anulaciones», T-PC4-05; RN-15, RN-21).
-// Fija, en ModalInformeControl: role="dialog" "Informe de control"; Segmentado «Eventos | Por usuario»
-// (role=tab); píldoras Hoy / Ayer / Esta semana (role=radio) y «Otro rango» (#control-desde / #control-hasta);
-// [data-testid="control-tarjeta-<id>-cantidad"], "control-evento" (celdas [data-celda]: Fecha, Tipo, Usuario,
-// Autorizó, Motivo, Importe), "control-usuario", "control-vacio", "control-error", "control-reintentar",
-// "control-csv" (enlace «Descargar CSV» que pasa a «✓ Descargado»). Sin sonido de error salvo el lector (RN-15).
+// Fija, en Informes › Movimientos de caja: región "Informe de control"; período `control-periodo` (lista; «Otro rango» abre
+// #control-desde / #control-hasta); [data-testid="control-tarjeta-<cajones|cancelados|descuentos>-cantidad"],
+// "control-evento" (celdas [data-celda]: Cuándo, Qué pasó, Detalle, Importe, Quién, Autorizó), "control-usuario",
+// "control-vacio", "control-error", "control-reintentar", "control-csv" («Descargar planilla», que pasa a
+// «✓ Descargado»). Sin sonido de error salvo el lector (RN-15).
 // Las specs comparten backend: los conteos se comparan contra la API, nunca contra absolutos.
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
@@ -79,7 +79,7 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
 
   const m = await abrirInforme(page)
   const respuesta = page.waitForResponse((r) => r.url().includes('/api/informes/control?') && r.request().method() === 'GET' && r.status() === 200)
-  await m.getByRole('radio', { name: 'Esta semana' }).click()
+  await m.getByTestId('control-periodo').selectOption('semana')
   const url = new URL((await respuesta).url())
   const api = await controlAPI(page, url.searchParams.get('desde')!, url.searchParams.get('hasta')!)
 
@@ -87,34 +87,31 @@ test('informe de control: HU-19 RF-76 cajón sin venta y anulaciones de la seman
   expect(api.cajones).toBeGreaterThanOrEqual(3)
   expect(api.anulaciones).toBeGreaterThanOrEqual(2)
   await expect(m.getByTestId('control-tarjeta-cajones-cantidad')).toHaveText(String(api.cajones))
-  await expect(m.getByTestId('control-tarjeta-anulaciones-cantidad')).toHaveText(String(api.anulaciones))
   await expect(m.getByTestId('control-tarjeta-descuentos-cantidad')).toHaveText(String(api.descuentos))
   await expect(m.getByTestId('control-evento')).toHaveCount(api.eventos.length)
 
-  // Del más nuevo al más viejo, con fecha, tipo, usuario, autorizante y motivo.
+  // Del más nuevo al más viejo: cuándo, qué pasó, detalle, importe, quién y quién autorizó.
   const filas = m.getByTestId('control-evento')
   const mas = [...api.eventos].reverse()
   const primera = await filas.first().locator('[data-celda]').allInnerTexts()
   expect(primera[0]).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}$/)
-  expect(primera[1]).toBe(mas[0].tipo === 'ANULACION' ? 'Anulación' : mas[0].tipo === 'DESCUENTO' ? 'Descuento' : 'Cajón sin venta')
-  expect(primera[2]).not.toBe('')
+  expect(primera[1].trim()).toBe(mas[0].tipo === 'ANULACION' ? 'Devolución' : mas[0].tipo === 'DESCUENTO' ? 'Descuento' : 'Cajón abierto sin venta')
+  expect(primera[4]).not.toBe('')
   const celdas = await filas.evaluateAll((els) => els.map((e) => [...e.querySelectorAll('[data-celda]')].map((c) => (c as HTMLElement).innerText.trim())))
   for (const c of celdas) expect(c).toHaveLength(6)
-  const cajon = celdas.find((c) => c[1] === 'Cajón sin venta')!
-  expect(cajon[4]).toBe('—')
-  const anul = celdas.find((c) => c[1] === 'Anulación' && c[4] === MOTIVO)
-  expect(anul, 'anulación con el motivo de la devolución').toBeTruthy()
+  const cajon = celdas.find((c) => c[1] === 'Cajón abierto sin venta')!
+  expect(cajon[3]).toBe('—')
+  const anul = celdas.find((c) => c[1] === 'Devolución' && c[2].includes(MOTIVO))
+  expect(anul, 'devolución con el motivo').toBeTruthy()
   // La API viene del más viejo al más nuevo; la pantalla la invierte (fecha y hora completas).
   expect(api.eventos.map((e) => e.fecha_hora)).toEqual([...api.eventos.map((e) => e.fecha_hora)].sort())
   expect(celdas.map((c) => c[0])).toEqual(mas.map((e) => `${e.fecha_hora.slice(8, 10)}/${e.fecha_hora.slice(5, 7)} ${e.fecha_hora.slice(11, 16)}`))
 
-  // Por usuario.
-  await m.getByRole('tab', { name: 'Por usuario' }).click()
+  // Por usuario, al costado.
   await expect(m.getByTestId('control-usuario')).toHaveCount(api.usuarios.length)
   await expect(m.getByTestId('control-usuario').first()).toBeVisible()
 
   // CSV.
-  await m.getByRole('tab', { name: 'Eventos' }).click()
   const [descarga] = await Promise.all([page.waitForEvent('download'), m.getByTestId('control-csv').click()])
   expect(descarga.suggestedFilename()).toBe(`control-${url.searchParams.get('desde')}-a-${url.searchParams.get('hasta')}.csv`)
   const texto = readFileSync(await descarga.path(), 'utf8')
@@ -140,13 +137,13 @@ test('informe de control: HU-19 período sin eventos y error con reintento', asy
 
   const m = await abrirInforme(page)
   await elegirOtroRango(m, 'control', '2001-01-01', '2001-01-07')
-  await expect(m.getByTestId('control-vacio')).toContainText('Sin eventos en el período.')
+  await expect(m.getByTestId('control-vacio')).toContainText('No hubo movimientos de este tipo en el período.')
   await expect(m.getByTestId('control-tarjeta-cajones-cantidad')).toHaveText('0')
   await expect(m.getByTestId('control-csv')).toBeDisabled()
 
   // Error 500: panel con «Reintentar»; sin la ruta vuelve a cargar.
   await page.route('**/api/informes/control?*', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"codigo":"error_interno","mensaje":"Falló."}}' }))
-  await m.getByRole('radio', { name: 'Hoy' }).click()
+  await m.getByTestId('control-periodo').selectOption('hoy')
   await expect(m.getByTestId('control-error')).toContainText('No se pudo cargar el informe.')
   await expect(m.getByTestId('control-csv')).toBeDisabled()
   await page.unroute('**/api/informes/control?*')

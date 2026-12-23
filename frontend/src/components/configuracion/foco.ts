@@ -27,8 +27,9 @@ export function teclaModal(ev: KeyboardEvent, dialogo: HTMLElement | undefined, 
   }
 }
 
-/** Acción del pie de un modal (lienzo: 60 alto, 18/700, radio 12); deshabilitada en gris, como la guía §3.1. */
-export const BOTON_PIE = 'boton-primario boton-18 disabled:bg-superficie-2 disabled:text-tinta-3 disabled:opacity-100'
+/** Acción principal del pie de un modal (mismo aspecto que `Boton variante="principal"`). */
+export const BOTON_PIE =
+  'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-azul bg-azul px-3 text-control font-semibold whitespace-nowrap text-white enabled:hover:bg-azul-encima disabled:cursor-default disabled:opacity-45'
 
 /** Tras el PIN (o un botón que se deshabilitó) el foco puede quedar afuera: vuelve al diálogo para que Esc y Tab anden. */
 export async function recuperarFoco(dialogo: HTMLElement | undefined): Promise<void> {

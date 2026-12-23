@@ -9,7 +9,7 @@
 //   - CajaPC: enlace «Configuración» (href="#/configuracion"). La vista tiene
 //     título «Configuración» y enlace «Volver a la caja» (barra lateral); una sección por vez con la
 //     sub-navegación «Secciones» (T-DIS-06, decisión 3; ayudas `irAConfiguracion` y `seccionDeRegion`).
-//   - Cada parte es una región (<section aria-label>): «Fiado», «Precios y stock»,
+//   - Cada parte es una región (<section aria-label>): «Fiado, precios y stock»,
 //     «Impresión», «Atajos», «Genéricos», «CUITs», «Cuentas de cobro».
 //   - Resultado de guardar: role="status" en la región, «Guardado.» o «No hay
 //     cambios para guardar.» (sin pedir PIN).
@@ -18,14 +18,14 @@
 //   - Impresión: chips «Modo de impresión» (Preguntar|Siempre|Nunca, role="radio"), «Guardar · PIN» (T-DIS-06).
 //   - Fiado, Precios y stock, Caja y teclas, Cuentas de cobro y Asistente e IA: data-testid="flag-<clave>" por flag (impresion_* van en
 //     Impresión); los no editables ya no se muestran (lienzo 00f4). «Guardar · PIN».
-//   - Cuentas de cobro: «+ Conectar cuenta» abre «Nueva cuenta de cobro»; «Editar» abre «Cuenta: <nombre>» (T-DIS-06).
+//   - Cuentas de cobro: «Cuenta nueva» abre «Nueva cuenta de cobro»; elegir una cuenta abre su ficha.
 //   - Atajos: data-testid="atajo-<accion>" con un campo de texto (solo
 //     lectura) que captura la tecla apretada; rechazo en role="alert" de la
 //     región. Una lectura del lector no cambia el campo y suena el error.
 //   - Genéricos: data-testid="generico-<codigo>" con «Nombre», «Margen
 //     estimado (%)» y «Guardar».
-//   - CUITs: «CUIT», «Razón social», «Agregar».
-//   - Cuentas de cobro: «Nombre», select «CUIT» (valor = CUIT), casilla
+//   - Facturación y tope: ventana «Nuevo CUIT» con «CUIT», «Razón social», «Agregar».
+//   - Cuentas de cobro: ventana «Nueva cuenta de cobro» con «Nombre», select «Negocio que factura» (valor = CUIT), casilla
 //     «Transferencia», «Agregar».
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -56,7 +56,6 @@ test.describe.configure({ mode: 'serial' })
 const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
 const CUIT = '20111111112'
 const CUENTA = 'Cuenta Config e2e'
-const SIN_CAMBIOS = 'No hay cambios para guardar.'
 
 interface SeccionE2E {
   huella: string
@@ -98,12 +97,6 @@ async function guardarSinCambios(page: Page, r: Locator): Promise<void> {
 }
 
 /** Los diálogos de cuenta conservan el aviso «No hay cambios para guardar.» (su «Guardar» no se apaga). */
-async function avisoSinCambios(page: Page, r: Locator): Promise<void> {
-  await r.getByRole('button', { name: 'Guardar' }).click()
-  await expect(r.getByRole('status')).toContainText(SIN_CAMBIOS)
-  await expect(dialogoPin(page)).toHaveCount(0)
-}
-
 async function abrirCobro(page: Page): Promise<Locator> {
   await expect(page.getByLabel('Código')).toBeFocused()
   await escanearConLector(page, EAN_COCA)
@@ -164,11 +157,11 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   // Lienzo 64be: la impresión es una tarjeta de «Local y equipos» (un solo «Guardar · PIN»).
   await irAConfiguracion(page, 'Local y equipos')
   const imp = region(page, 'Local y equipos')
-  const modo = imp.getByRole('radiogroup', { name: 'Ticket al cobrar' })
-  await expect(modo.getByRole('radio', { name: 'Preguntar' })).toHaveAttribute('aria-checked', 'true')
+  const modo = imp.getByTestId('chips-impresion-modo')
+  await expect(modo.getByTestId('chips-impresion-modo-preguntar')).toBeChecked()
   await guardarSinCambios(page, imp)
 
-  await modo.getByRole('radio', { name: 'Siempre' }).click()
+  await modo.getByTestId('chips-impresion-modo-siempre').check()
   await imp.getByRole('button', { name: 'Guardar' }).click()
   await confirmarPin(page, PIN_MALO)
   await expect(dialogoPin(page).getByRole('alert')).toBeVisible()
@@ -180,7 +173,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   expect((await seccion(page, 'flags')).valores.impresion_modo).toBe('siempre')
 
   await page.reload()
-  await expect(region(page, 'Local y equipos').getByRole('radio', { name: 'Siempre' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('chips-impresion-modo-siempre')).toBeChecked()
 
   await page.getByTestId('volver-a-la-caja').click()
   await expect(tituloCaja(page)).toBeVisible()
@@ -211,8 +204,8 @@ test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambio
     await expect(page.getByTestId('flag-balanza_serie_enabled')).toHaveCount(0)
   }
   await irAConfiguracionGestion(page, 'fiado')
-  const op = region(page, 'Fiado')
-  await expect(op.getByTestId('flag-fiado_enabled').getByRole('checkbox')).toBeEnabled()
+  const op = region(page, 'Fiado, precios y stock')
+  await expect(op.getByTestId('flag-fiado_enabled').getByRole('switch')).toBeEnabled()
   await guardarSinCambios(page, op)
 })
 
@@ -223,8 +216,9 @@ test('configuracion: CP-46 atajo prohibido rechazado y el lector no asigna tecla
   await abrirEmparejada(page)
   await irAConfiguracion(page, 'Atajos')
   const at = region(page, 'Atajos')
-  const campo = at.getByTestId('atajo-retiro').getByRole('textbox')
-  await expect(campo).toHaveValue('R')
+  const campo = at.getByTestId('atajo-retiro').getByRole('button', { name: /^Cambiar la tecla de/ })
+  const tecla_ = at.getByTestId('atajo-retiro').getByTestId('atajo-tecla')
+  await expect(tecla_).toHaveText('R')
   const huella = (await seccion(page, 'atajos')).huella
 
   for (const tecla of ['F12', 'k']) {
@@ -232,19 +226,19 @@ test('configuracion: CP-46 atajo prohibido rechazado y el lector no asigna tecla
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(tecla)
     await expect(at.getByRole('alert')).toContainText(tecla.toUpperCase())
-    await expect(campo).toHaveValue('R')
+    await expect(tecla_).toHaveText('R')
   }
 
   const errores = await tonosError(page)
   await campo.focus()
   await page.waitForTimeout(MS_HUMANO)
   await escanearConLector(page, EAN_COCA)
-  await expect(campo).toHaveValue('R')
+  await expect(tecla_).toHaveText('R')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(errores)
 
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('y') // ya es de pago a proveedores
-  await expect(campo).toHaveValue('Y')
+  await expect(tecla_).toHaveText('Y')
   await at.getByRole('button', { name: 'Guardar' }).click()
   if (await dialogoPin(page).isVisible()) await confirmarPin(page)
   await expect(page.getByRole('alert').filter({ hasText: 'retiro' })).toBeVisible()
@@ -290,28 +284,29 @@ test('configuracion: genérico 02 editado con PIN', async ({ page }) => {
 // RF-07 RN-21: alta de CUIT y de cuenta Manual desde la pantalla.
 test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => {
   await abrirEmparejada(page)
-  await irAConfiguracion(page, 'CUITs')
+  await irAConfiguracion(page, 'facturacion')
   const cuentas = async () => {
     const r = await page.request.get('/api/cuentas-cobro')
     return ((await r.json()) as { cuentas: Array<{ id: number; nombre: string; cuit: string; tipo: string; admite_transferencia: boolean }> }).cuentas
   }
   try {
-    const cu = region(page, 'CUITs')
+    const cu = region(page, 'Facturación y tope')
     await cu.getByTestId('cuit-agregar').click()
-    await cu.getByLabel('CUIT', { exact: true }).fill(CUIT)
-    await cu.getByLabel('Razón social').fill('Titular Config e2e')
-    await cu.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()
+    const altaCuit = page.getByRole('dialog', { name: 'Nuevo CUIT' })
+    await altaCuit.getByLabel('CUIT', { exact: true }).fill(CUIT)
+    await altaCuit.getByLabel('Razón social').fill('Titular Config e2e')
+    await altaCuit.getByRole('button', { name: 'Agregar · PIN', exact: true }).click()
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect(cu.getByText('Titular Config e2e').first()).toBeVisible()
 
     await irASeccionConfiguracion(page, seccionDeRegion('Cuentas de cobro'))
     const cc = region(page, 'Cuentas de cobro')
-    await cc.getByRole('button', { name: '+ Conectar cuenta' }).click()
+    await cc.getByRole('button', { name: 'Cuenta nueva' }).click()
     const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
     await expect(alta.getByLabel('Nombre', { exact: true })).toBeFocused()
     await alta.getByLabel('Nombre', { exact: true }).fill(CUENTA)
-    await alta.getByLabel('CUIT', { exact: true }).selectOption(CUIT)
+    await alta.getByLabel('Negocio que factura').selectOption(CUIT)
     await alta.getByRole('checkbox', { name: 'Transferencia' }).check()
     await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
     await confirmarPin(page)
@@ -324,20 +319,14 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
       admite_transferencia: true,
     })
 
-    // RN-16 RF-07: al editar no se cambia el CUIT; sin cambios no pide PIN.
+    // RN-16 RF-07: en la ficha no se cambia el CUIT; sin cambios «Guardar» está inactivo.
     const fila = cc.getByRole('listitem').filter({ hasText: CUENTA })
-    // Lienzo 64be: etiquetas por cada cosa que hace la cuenta, sin «·».
-    await expect(fila).toContainText(`CUIT ${CUIT.slice(0, 2)}-${CUIT.slice(2, 10)}-${CUIT.slice(10)} Transferencia a mano`)
-    await expect(fila.getByText('Manual', { exact: true })).toBeVisible()
-    await expect(fila.getByRole('button', { name: 'Probar' })).toHaveCount(0)
-    const editar = fila.getByRole('button', { name: 'Editar' })
-    await editar.click()
-    const ed = page.getByRole('dialog', { name: `Cuenta: ${CUENTA}` })
-    await expect(ed.getByLabel('CUIT', { exact: true })).toBeDisabled()
-    await avisoSinCambios(page, ed)
-    await ed.getByRole('button', { name: 'Cerrar', exact: true }).click()
-    await expect(ed).toHaveCount(0)
-    await expect(editar).toBeFocused()
+    await expect(fila.getByTestId('detalle-cuenta')).toContainText('transferencia a mano')
+    await expect(fila.getByTestId('insignia-cuenta')).toHaveText('A mano')
+    await fila.getByRole('button').click()
+    const ficha = cc.getByTestId('cuenta-ficha')
+    await expect(ficha.getByLabel('Negocio que factura')).toBeDisabled()
+    await expect(cc.getByTestId('cuenta-guardar')).toBeDisabled()
   } finally {
     const op = { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } }
     for (const c of (await cuentas()).filter((c) => c.nombre === CUENTA)) {
@@ -348,30 +337,25 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 })
 
 // RF-12 RN-21 (T-DIS-22, ADR 0080): las fuentes del alta por código se prenden y apagan con el «Guardar · PIN» de la
-// sección; la atribución va detrás del «?» y no como frase fija.
-test('configuracion: fuentes de códigos de barras desde «Precios y stock»', async ({ page }) => {
+// sección; la atribución queda como ayuda del texto y no como frase fija.
+test('configuracion: fuentes de códigos de barras desde «Fiado, precios y stock»', async ({ page }) => {
   await abrirEmparejada(page)
   const guardado = async () => (await seccion(page, 'flags')).valores.fuentes_codigos as { openfoodfacts: boolean; preciosclaros: boolean }
   expect(await guardado()).toEqual({ openfoodfacts: true, preciosclaros: true })
-  await irAConfiguracion(page, 'precios-y-stock')
-  const op = region(page, 'Precios y stock')
+  await irAConfiguracion(page, 'fiado')
+  const op = region(page, 'Fiado, precios y stock')
   const tarjeta = op.getByTestId('flag-fuentes_codigos')
-  // Lienzo 00f4: un solo interruptor «Buscar nombre y foto cuando escaneás algo nuevo» prende o apaga las dos fuentes.
-  await expect(tarjeta).toContainText('Buscar nombre y foto cuando escaneás algo nuevo')
-  const precios = tarjeta.getByRole('checkbox')
-  await expect(precios).toBeChecked()
+  const fuentes = [tarjeta.getByTestId('fuente-openfoodfacts').getByRole('switch'), tarjeta.getByTestId('fuente-preciosclaros').getByRole('switch')]
+  for (const f of fuentes) await expect(f).toHaveAttribute('aria-checked', 'true')
   await expect(op.getByText('ODbL')).toHaveCount(0)
-  await tarjeta.getByTestId('ayuda-fuentes-codigos').click()
-  await expect(tarjeta.getByTestId('ayuda-texto-fuentes-codigos')).toHaveText(
-    'Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.',
-  )
+  await expect(tarjeta.getByTitle('Datos y fotos de productos: Open Food Facts (ODbL, CC BY-SA) y Precios Claros.')).toBeVisible()
   const guardar = async (valor: boolean) => {
-    await precios.setChecked(valor)
+    for (const f of fuentes) if (((await f.getAttribute('aria-checked')) === 'true') !== valor) await f.click()
     await op.getByRole('button', { name: 'Guardar' }).click()
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect.poll(guardado).toEqual({ openfoodfacts: valor, preciosclaros: valor })
-    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
   try {
     await guardar(false)
@@ -380,30 +364,29 @@ test('configuracion: fuentes de códigos de barras desde «Precios y stock»', a
   }
 })
 
-// RF-40 RNF-12 RN-21: el redondeo se escribe en pesos y se guarda en centavos.
+// RF-40 RNF-12 RN-21: el redondeo se elige en la lista y se guarda en centavos.
 test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
   await abrirEmparejada(page)
   const original = (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
-  await irAConfiguracion(page, 'precios-y-stock')
-  const op = region(page, 'Precios y stock')
-  // Lienzo 00f4: «Redondear de a» es un selector No / $10 / $50 / $100 (antes, un campo de texto).
-  const grupo = op.getByRole('radiogroup', { name: 'Redondear de a' })
+  await irAConfiguracion(page, 'fiado')
+  const op = region(page, 'Fiado, precios y stock')
+  const lista = op.getByTestId('redondeo')
   const guardado = async () => (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
-  const guardar = async (opcion: string, centavos: number) => {
-    await grupo.getByRole('radio', { name: opcion, exact: true }).click()
+  const guardar = async (centavos: number) => {
+    await lista.selectOption(String(centavos))
     await op.getByRole('button', { name: 'Guardar' }).click()
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect.poll(guardado).toBe(centavos)
-    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
   }
   try {
-    await guardar('$10', 1000)
-    await guardar('No', 0)
-    await guardar('$10', 1000)
-    await guardar('$50', 5000)
+    await guardar(1000)
+    await guardar(0)
+    await guardar(1000)
+    await guardar(5000)
     await page.reload()
-    await expect(page.getByRole('region', { name: 'Precios y stock', exact: true }).getByRole('radio', { name: '$50', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('redondeo')).toHaveValue('5000')
   } finally {
     const f = await seccion(page, 'flags')
     const r = await page.request.put('/api/configuracion/flags', {
@@ -428,16 +411,16 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
   expect(alta.status(), await alta.text()).toBe(201)
   const clienteId = ((await alta.json()) as { cliente: { id: number } }).cliente.id
   await irAConfiguracion(page, 'fiado')
-  const op = region(page, 'Fiado')
+  const op = region(page, 'Fiado, precios y stock')
   const bloque = op.getByTestId('flag-fiado_plazo_dias')
-  const campo = bloque.getByLabel('Plazo para pagar', { exact: true })
+  const campo = bloque.getByLabel('Plazo general para pagar', { exact: true })
   const guardado = async () => (await seccion(page, 'flags')).valores.fiado_plazo_dias
   try {
     await expect(campo).toHaveValue(String(original))
     for (const malo of ['0', '366', '1,5', 'abc']) {
       await campo.fill(malo)
       await op.getByRole('button', { name: 'Guardar' }).click()
-      await expect(bloque.getByRole('alert')).toHaveText('✕ El plazo de pago tiene que estar entre 1 y 365 días.')
+      await expect(bloque.getByRole('alert')).toHaveText('El plazo de pago tiene que estar entre 1 y 365 días.')
       await expect(campo).toHaveAttribute('aria-invalid', 'true')
       await expect(dialogoPin(page)).toHaveCount(0)
     }
@@ -449,7 +432,7 @@ test('configuracion: plazo de pago del fiado con PIN y error de rango', async ({
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect.poll(guardado).toBe(45)
-    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
     await expect(op.getByText(/reinici/i)).toHaveCount(0)
 
     // La ficha de un cliente sin plazo propio muestra el general nuevo.

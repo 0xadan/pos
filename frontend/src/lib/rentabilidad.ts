@@ -91,21 +91,43 @@ export function maxNetaPositiva(filas: ReadonlyArray<{ netaCentavos: number }>):
   return filas.reduce((m, f) => (f.netaCentavos > m ? f.netaCentavos : m), 0)
 }
 
+/** Parte sobre lo vendido, en puntos básicos (mitad lejos de cero); null sin venta positiva. Solo para mostrar. */
+export function parteSobreVendidoPb(centavos: number, vendidoCentavos: number): number | null {
+  if (vendidoCentavos <= 0) return null
+  const pb = Math.floor((Math.abs(centavos) * 20000 + vendidoCentavos) / (2 * vendidoCentavos))
+  return centavos < 0 ? -pb : pb
+}
+
+/** «27,2 %»: un decimal (mitad lejos de cero). */
+export function textoUnDecimalPb(pb: number): string {
+  const decimas = Math.floor((Math.abs(pb) + 5) / 10)
+  return `${pb < 0 && decimas > 0 ? '− ' : ''}${Math.floor(decimas / 10)},${decimas % 10} %`
+}
+
 export interface TarjetaRentabilidad {
-  id: 'neta' | 'vendido' | 'ganancia' | 'comisiones'
+  id: 'neta' | 'vendido' | 'margen' | 'comisiones'
   rotulo: string
   cifra: string
+  /** Al lado del número: la parte que las comisiones se llevan de lo vendido. */
+  parte?: string
 }
 
 /** Las cuatro tarjetas, la neta primero; «—» sin informe (cargando, error o fecha inválida). */
 export function tarjetasRentabilidad(inf: InformeRentabilidad | null): TarjetaRentabilidad[] {
   const t = inf?.totales
   const c = (v: number | undefined): string => (v === undefined ? SIN_DATO : importeConSigno(v))
+  const margen = t ? parteSobreVendidoPb(t.netaCentavos, t.montoCentavos) : null
+  const comision = t ? parteSobreVendidoPb(t.comisionCentavos, t.montoCentavos) : null
   return [
     { id: 'neta', rotulo: 'Ganancia', cifra: c(t?.netaCentavos) },
     { id: 'vendido', rotulo: 'Vendido', cifra: c(t?.montoCentavos) },
-    { id: 'ganancia', rotulo: 'Margen', cifra: c(t?.gananciaCentavos) },
-    { id: 'comisiones', rotulo: 'Comisiones', cifra: c(t?.comisionCentavos) },
+    { id: 'margen', rotulo: 'Margen', cifra: margen === null ? SIN_DATO : textoUnDecimalPb(margen) },
+    {
+      id: 'comisiones',
+      rotulo: 'Comisiones de Mercado Pago y tarjeta',
+      cifra: c(t?.comisionCentavos),
+      ...(comision === null ? {} : { parte: textoUnDecimalPb(comision) }),
+    },
   ]
 }
 
@@ -121,6 +143,24 @@ export interface FilaRentabilidadVista {
   comision: Celda
   neta: string
   paso: number
+  costo: Celda
+  /** Ganancia neta sobre lo vendido; «—» sin costo o sin venta. */
+  margen: Celda
+  netaCelda: Celda
+  /** Sin costo cargado: no hay ganancia que mostrar. */
+  sinCosto: boolean
+}
+
+function derivadas(p: { montoCentavos: number; costoCentavos: number; netaCentavos: number; gananciaTipo: TipoImporte }) {
+  const sinCosto = p.gananciaTipo === 'ninguna'
+  const estimada = p.gananciaTipo === 'estimada'
+  const margen = sinCosto ? null : parteSobreVendidoPb(p.netaCentavos, p.montoCentavos)
+  return {
+    costo: { texto: sinCosto ? SIN_DATO : importeConSigno(p.costoCentavos), estimada },
+    margen: { texto: margen === null ? SIN_DATO : `${margen < 0 ? '− ' : ''}${Math.floor((Math.abs(margen) + 50) / 100)} %`, estimada: estimada && margen !== null },
+    netaCelda: { texto: sinCosto ? SIN_DATO : importeConSigno(p.netaCentavos), estimada },
+    sinCosto,
+  }
 }
 
 export function filasProductos(inf: InformeRentabilidad): FilaRentabilidadVista[] {
@@ -135,6 +175,7 @@ export function filasProductos(inf: InformeRentabilidad): FilaRentabilidadVista[
     comision: celdaComision(p),
     neta: importeConSigno(p.netaCentavos),
     paso: pasoBarraNeta(p.netaCentavos, max),
+    ...derivadas(p),
   }))
 }
 
@@ -150,6 +191,7 @@ export function filasRubros(inf: InformeRentabilidad): FilaRentabilidadVista[] {
     comision: celdaComision(p),
     neta: importeConSigno(p.netaCentavos),
     paso: pasoBarraNeta(p.netaCentavos, max),
+    ...derivadas(p),
   }))
 }
 
@@ -167,21 +209,30 @@ export function hayEstimadasMapa(productos: readonly ProductoMapa[]): boolean {
 
 export type GrupoMapa = Exclude<CategoriaMapa, 'SIN_CLASIFICAR'>
 
-/** Los cuatro grupos en el orden de RF-22, con las frases aprobadas por el Dueño. */
-export const GRUPOS_MAPA: ReadonlyArray<{ id: GrupoMapa; nombre: string; frases: readonly [string, string] }> = [
-  { id: 'ESTRELLA', nombre: 'Estrella', frases: ['Se vende mucho y deja.', 'Que no falte.'] },
-  { id: 'GANCHO', nombre: 'Gancho', frases: ['Trae gente y deja poco.', 'Cuidá el precio.'] },
-  { id: 'INMOVILIZADO', nombre: 'Inmovilizado', frases: ['Casi no se vende.', 'No repongas.'] },
-  { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Da pérdida.', 'Revisá precio y costo.'] },
+/** Los cuatro grupos en el orden de RF-22. «A revisar» es la regla real (RN-26): la ganancia neta es menor que cero. */
+export const GRUPOS_MAPA: ReadonlyArray<{
+  id: GrupoMapa
+  nombre: string
+  frases: readonly [string, string]
+  accion: { texto: string; tono: 'listo' | 'info' | 'atencion' | 'error' }
+}> = [
+  { id: 'ESTRELLA', nombre: 'Estrella', frases: ['Se venden mucho y dejan buen margen.', 'Que no falten.'], accion: { texto: 'Cuidar', tono: 'listo' } },
+  { id: 'GANCHO', nombre: 'Gancho', frases: ['Se venden mucho y dejan poco.', 'Traen gente: no subir de golpe.'], accion: { texto: 'Mirar el precio', tono: 'info' } },
+  { id: 'INMOVILIZADO', nombre: 'Inmovilizado', frases: ['Casi no se venden', 'y tienen stock.'], accion: { texto: 'Liquidar o no reponer', tono: 'atencion' } },
+  { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'], accion: { texto: 'Decidir', tono: 'error' } },
 ]
+
+/** El dato chico de cada renglón del mapa: «412 kg · 49 %», «2 u. · 14 en stock»; lo que no llega, «—». */
+export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {
+  const enUnidad = (m: number | null): string => (m === null || (p.unidad !== 'u' && p.unidad !== 'kg') ? SIN_DATO : textoCantidad(m, p.unidad))
+  const conUnidad = (m: number | null): string => (m !== null && p.unidad === 'u' ? `${enUnidad(m)} u.` : enUnidad(m))
+  if (grupo === 'INMOVILIZADO') return `${conUnidad(p.cantidadMilesimas)} · ${enUnidad(p.stockMilesimas)} en stock`
+  if (p.margenSobreCostoPb === null) return 'sin costo cargado'
+  return `${conUnidad(p.cantidadMilesimas)} · ${Math.round(p.margenSobreCostoPb / 100)} %`
+}
 
 export function gruposMapa(productos: readonly ProductoMapa[]) {
   return GRUPOS_MAPA.map((g) => ({ ...g, cantidad: productos.filter((p) => p.categoria === g.id).length }))
-}
-
-/** Margen exacto; con monto ≤ 0 no hay margen que mostrar. */
-export function textoMargen(pb: number, montoCentavos: number): string {
-  return montoCentavos <= 0 ? SIN_DATO : textoPorcentajePb(pb)
 }
 
 export interface FilaMapaVista {
@@ -205,7 +256,7 @@ export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): Fila
     tickets: String(p.tickets),
     vendido: importeConSigno(p.montoCentavos),
     neta: { texto: importeConSigno(p.netaCentavos), estimada: p.gananciaTipo === 'estimada' },
-    margen: textoMargen(p.margenNetoPb, p.montoCentavos),
+    margen: p.margenSobreCostoPb === null ? SIN_DATO : textoPorcentajePb(p.margenSobreCostoPb),
     paso: pasoBarraNeta(p.netaCentavos, maxNeta),
     capital: p.capitalParadoCentavos === null || p.capitalParadoCentavos === undefined ? null : { texto: importeConSigno(p.capitalParadoCentavos), estimada: p.capitalEstimado === true },
   }

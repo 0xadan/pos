@@ -1,39 +1,39 @@
 <script lang="ts">
-  // Sección «Backup» de Configuración (T-PC4-03 parte b; RF-25, RN-07, CP-19; dibujos Backup* de Almacén y
-  // docs/tareas/T-PC4-03/diseno.md). Tarjeta Google Drive (Desconectada sin y con datos, Conectada, Reautorizar),
-  // errores al conectar con el texto del backend, «Últimos backups» (10), vacío y «No se pudo cargar el backup.».
-  // Conectar y desconectar piden el PIN (RN-21, lo valida el backend). El ID y el secreto de cliente no se enlazan al
-  // estado: se leen de los campos al enviar y se vacían al recibir el código. La lista se vuelve a pedir cada 5 s
-  // (API local) solo mientras hay filas por subir o subiendo y la sección está a la vista.
-  import { PENDIENTE } from '../../lib/pendientesGestion'
-  import Candado from './Candado.svelte'
+  // «Copias de seguridad» (RF-25, RN-07, CP-19; láminas H-Copias-de-seguridad, H-Conectar-Drive y H-Recuperar-copia): a la
+  // izquierda las últimas copias y «Hacer una copia ahora»; a la derecha Google Drive, la contraseña y «Recuperar una
+  // copia». El ID y el secreto de cliente no se enlazan al estado: se leen de los campos al enviar y se vacían (RNF-04).
+  // La lista se vuelve a pedir cada 5 s (API local) solo mientras hay filas por subir o subiendo.
   import { onMount } from 'svelte'
   import {
     MOTIVO_PIN_CONECTAR,
     MOTIVO_PIN_DESCONECTAR,
     SONDEO_LISTA_MS,
     TEXTO_NO_CARGA,
-    esErrorDeDatos,
-    textoErrorConectar,
     debeSondearLista,
+    esErrorDeDatos,
     fechaHoraFila,
-    insigniaBackup,
-    partirAviso,
-    segundaLinea,
-    tarjetaDrive,
+    horaAR,
+    motivoSubida,
+    textoErrorConectar,
   } from '../../lib/backupDrive'
   import type { Backup, ClienteBackups, ClienteOAuth, ConexionDrive, EstadoBackupDrive, EstadoFrase } from '../../lib/backupsApi'
-  import { AVISO_SIN_FRASE } from '../../lib/fraseBackup'
-  import AvisoGestion from '../gestion/AvisoGestion.svelte'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { crearClienteConfiguracionPaneles, mensajePendiente } from '../../lib/configuracionPanelesApi'
-  import Insignia from '../gestion/Insignia.svelte'
+  import { crearClienteSalud, type Aviso as AvisoSalud } from '../../lib/saludApi'
+  import { api } from '../../stores/sesion.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import EstadoVacio from '../base/EstadoVacio.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Tabla from '../base/Tabla.svelte'
+  import type { ColumnaTabla } from '../base/tabla'
   import BackupEsperando from './BackupEsperando.svelte'
+  import { mensajeDe, type PedirPin } from './comun'
   import FraseBackup from './FraseBackup.svelte'
-  import { CLASE_BOTON_SUAVE, mensajeDe, type PedirPin } from './comun'
+  import RecuperarCopia from './RecuperarCopia.svelte'
+  import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
-  // `frase` (T-PC6-14, solo Dueño): la tarjeta «Frase del backup» va debajo de la de Drive; su estado y su modal los lleva Configuración.
+  // `frase` (T-PC6-14, solo Dueño): el estado y la ventana de la contraseña los lleva Configuración.
   let {
     backups,
     pedirPin,
@@ -44,18 +44,7 @@
     frase?: { estado: EstadoFrase | null; noCarga: boolean; abrir: (origen: HTMLElement) => void; reintentar: () => void }
   } = $props()
 
-  const paneles = crearClienteConfiguracionPaneles()
-  let avisoPendiente = $state('')
-
-  /** «Recuperar una copia» y «Hacer copia ahora»: sin backend todavía, avisan en ámbar. */
-  async function pendiente(accion: () => Promise<unknown>): Promise<void> {
-    avisoPendiente = ''
-    try {
-      await accion()
-    } catch (e) {
-      avisoPendiente = mensajePendiente(e)
-    }
-  }
+  const salud = crearClienteSalud(api)
 
   let drive = $state<EstadoBackupDrive | null>(null)
   let lista = $state<Backup[]>([])
@@ -63,19 +52,19 @@
   let ocupado = $state(false)
   let cambiarDatos = $state(false)
   let aviso = $state('')
+  let estado = $state('')
   let errorDatos = $state('')
   let esperando = $state<ConexionDrive | null>(null)
-  let ahora = $state(new Date())
+  let recuperar = $state<{ id: number; creadoEn: string } | null>(null)
+  let sinProbar = $state<AvisoSalud | null>(null)
   let campoId = $state<HTMLInputElement>()
   let campoSecreto = $state<HTMLInputElement>()
   let vista = true
 
-  const SEPARADOR = ' · '
-  // Dibujo BackupDatosRechazados: relleno 14 y el borde rojo por dentro (el campo sigue midiendo 52).
-  const CLASE_CAMPO_GOOGLE = 'campo-gestion px-[0.8235em] aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--color-error)]'
   const conFormulario = $derived(drive?.estado === 'DESCONECTADA' && (!drive.tieneCliente || cambiarDatos))
-  const tarjeta = $derived(drive ? tarjetaDrive(drive.estado) : null)
-  const partes = $derived(partirAviso(aviso))
+  const sinSubir = $derived(lista.find((b) => b.subida?.estado === 'ERROR'))
+  const ultimaSubida = $derived(lista.flatMap((b) => (b.subida?.subidoEn ? [b.subida.subidoEn] : [])).sort().at(-1) ?? null)
+  const dias = $derived(typeof sinProbar?.datos.dias === 'number' ? sinProbar.datos.dias : '—')
 
   async function cargar(): Promise<void> {
     try {
@@ -83,7 +72,6 @@
       if (!vista) return
       drive = d
       lista = l
-      ahora = new Date()
       noCarga = false
       if (d.estado !== 'DESCONECTADA') cambiarDatos = false
       if (d.conexion !== null && esperando === null) esperando = d.conexion
@@ -92,15 +80,44 @@
     }
   }
 
+  async function cargarAvisoPrueba(): Promise<void> {
+    try {
+      sinProbar = (await salud.avisos()).find((a) => a.codigo === 'RESTAURACION_SIN_PROBAR') ?? null
+    } catch {
+      sinProbar = null
+    }
+  }
+
   async function recargarLista(): Promise<void> {
     try {
       const l = await backups.listar()
-      if (!vista) return
-      lista = l
-      ahora = new Date()
+      if (vista) lista = l
     } catch {
       // Se vuelve a probar en el próximo sondeo.
     }
+  }
+
+  /** Acción con PIN del Dueño y su resultado arriba. */
+  async function conPin(accion: (pin: string) => Promise<unknown>, mensaje: string): Promise<boolean> {
+    if (ocupado) return false
+    aviso = ''
+    estado = ''
+    ocupado = true
+    try {
+      if (!(await pedirPin(accion))) return false
+      estado = mensaje
+      await cargar()
+      return true
+    } catch (e) {
+      aviso = mensajeDe(e)
+      return false
+    } finally {
+      ocupado = false
+    }
+  }
+
+  async function yaLoProbe(): Promise<void> {
+    if (await conPin((pin) => backups.registrarPrueba(pin), 'Prueba anotada.')) sinProbar = null
   }
 
   function datosCliente(): ClienteOAuth | undefined {
@@ -113,6 +130,7 @@
   async function conectar(): Promise<void> {
     if (ocupado) return
     aviso = ''
+    estado = ''
     errorDatos = ''
     const datos = datosCliente()
     const r: { conexion: ConexionDrive | null } = { conexion: null }
@@ -128,20 +146,18 @@
       if (conFormulario && esErrorDeDatos(e)) errorDatos = textoErrorConectar(e)
       else aviso = textoErrorConectar(e)
     } finally {
-      // El secreto no queda en la pantalla: se vacía siempre (conectó, falló o se canceló el PIN).
+      // El secreto no queda en la pantalla: se vacía siempre.
       if (campoSecreto) campoSecreto.value = ''
       ocupado = false
     }
   }
 
-  /** Enter en cualquiera de los dos campos conecta, como el botón de arriba. */
   function alTeclearDatos(ev: KeyboardEvent): void {
     if (ev.key !== 'Enter' || ev.isComposing) return
     ev.preventDefault()
     void conectar()
   }
 
-  /** «Cambiar datos» se puede dejar: vuelve a la tarjeta de antes y no guarda nada. */
   function cancelarCambioDatos(): void {
     cambiarDatos = false
     errorDatos = ''
@@ -163,35 +179,15 @@
     }
   }
 
-  async function reintentar(b: Backup): Promise<void> {
+  async function reintentar(id: number): Promise<void> {
     if (ocupado) return
     aviso = ''
     ocupado = true
     try {
-      await backups.reintentar(b.id)
+      await backups.reintentar(id)
       await cargar()
     } catch (e) {
       aviso = mensajeDe(e)
-    } finally {
-      ocupado = false
-    }
-  }
-
-  async function alConectarse(): Promise<void> {
-    esperando = null
-    await cargar()
-  }
-
-  async function alCerrarEspera(): Promise<void> {
-    esperando = null
-    await cargar()
-  }
-
-  async function reintentarCarga(): Promise<void> {
-    if (ocupado) return
-    ocupado = true
-    try {
-      await cargar()
     } finally {
       ocupado = false
     }
@@ -205,175 +201,174 @@
 
   onMount(() => {
     void cargar()
+    if (frase) void cargarAvisoPrueba()
     return () => {
       vista = false
     }
   })
+
+  const COLUMNAS: ColumnaTabla[] = [
+    { id: 'cuando', titulo: 'Cuándo', ancho: 115 },
+    { id: 'porque', titulo: 'Por qué se hizo' },
+    { id: 'tamano', titulo: 'Tamaño', ancho: 60, derecha: true },
+    { id: 'estado', titulo: 'Estado', ancho: 195 },
+    { id: 'accion', titulo: 'Acciones', tituloOculto: true, ancho: 125 },
+  ]
+
+  const dia = (iso: string): string => new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const cuando = (iso: string): string => (dia(iso) === dia(new Date().toISOString()) ? `Hoy ${horaAR(iso)}` : fechaHoraFila(iso))
+  const tamano = (bytes: number): string => (bytes >= 10_485_760 ? `${Math.round(bytes / 1_048_576)} MB` : `${(bytes / 1_048_576).toFixed(1).replace('.', ',')} MB`)
+  const gigas = (bytes: number): string => `${(bytes / 1_073_741_824).toFixed(1).replace('.', ',')} GB`
+
+  function porQue(b: Backup): string {
+    if (b.origen === 'MANUAL') return b.cajeroNombre ? `A mano · ${b.cajeroNombre}` : 'A mano'
+    return b.cajeroNombre ? `Cierre del turno de ${b.cajeroNombre}` : `Cierre del turno ${b.turnoId}`
+  }
+
+  const esDeDisco = (b: Backup): boolean => /disco|space|ENOSPC/i.test(b.error)
+
+  function estadoDe(b: Backup): { tono: TonoEstado; texto: string } {
+    if (b.estado === 'SIN_FRASE') return { tono: 'error', texto: 'No se guardó: falta la contraseña' }
+    if (b.estado === 'FALLIDO') return { tono: 'error', texto: esDeDisco(b) ? 'No se guardó: disco lleno' : 'No se guardó' }
+    switch (b.subida?.estado) {
+      case 'SUBIENDO':
+        return { tono: 'espera', texto: `Subiendo… ${b.subida.progresoPb == null ? '—' : `${Math.floor(b.subida.progresoPb / 100)} %`}` }
+      case 'PENDIENTE':
+        return { tono: 'espera', texto: 'Esperando para subir' }
+      case 'ERROR': {
+        const motivo = motivoSubida(b.subida.ultimoError)
+        return { tono: 'error', texto: motivo ? `No se subió: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : 'No se subió' }
+      }
+      case 'SUBIDO':
+        return { tono: 'listo', texto: 'Subida a Google Drive' }
+      default:
+        return { tono: 'info', texto: 'Solo en esta PC' }
+    }
+  }
 </script>
 
-<SeccionConfig titulo="Copias de seguridad" testid="seccion-backup">
-  {#snippet accion()}
-    {#if drive && !noCarga && drive.estado !== 'CONECTADA'}
-      <button type="button" class="boton-gestion-primario bg-marca hover:bg-marca-oscuro" disabled={ocupado} onclick={() => void conectar()} aria-label="Conectar Google Drive · PIN"><Candado />Conectar Google Drive</button>
-    {:else if drive && !noCarga}
-      <!-- Lienzo 00f4 (ConfBackupConectada): «Recuperar una copia» y «Hacer copia ahora»; el backend todavía no los tiene (PENDIENTE). -->
-      {#if PENDIENTE.recuperarCopia}
-        <button type="button" class="boton-gestion" data-testid="backup-recuperar" onclick={() => void pendiente(() => paneles.recuperarCopia())}>Recuperar una copia</button>
-      {/if}
-      {#if PENDIENTE.copiaAhora}
-        <button type="button" class="boton-gestion-primario" data-testid="backup-ahora" onclick={() => void pendiente(() => paneles.hacerCopiaAhora())}>Hacer copia ahora</button>
-      {/if}
-    {/if}
-  {/snippet}
+{#snippet celda(b: Backup, c: ColumnaTabla)}
+  {#if c.id === 'cuando'}{cuando(b.creadoEn)}
+  {:else if c.id === 'porque'}<span title={porQue(b)}>{porQue(b)}</span>
+  {:else if c.id === 'tamano'}{b.estado === 'CREADO' ? tamano(b.tamanoBytes) : '—'}
+  {:else if c.id === 'estado'}
+    {@const e = estadoDe(b)}
+    <span title={e.texto}><Estado tono={e.tono} texto={e.texto} testid="backup-insignia" /></span>
+  {:else if b.subida?.estado === 'ERROR'}
+    <Boton tamano="renglon" disabled={ocupado} onclick={() => void reintentar(b.id)}>Reintentar</Boton>
+  {:else if b.estado === 'FALLIDO' && esDeDisco(b)}
+    <Boton tamano="renglon" href="#/configuracion/diagnostico">Ver el disco</Boton>
+  {:else if frase && b.estado === 'CREADO' && b.subida?.estado !== 'SUBIENDO'}
+    <Boton tamano="renglon" onclick={() => (recuperar = { id: b.id, creadoEn: b.creadoEn })}>Recuperar</Boton>
+  {/if}
+{/snippet}
+
+{#snippet vacio()}<EstadoVacio titulo="Todavía no hay copias." testid="backup-vacio" />{/snippet}
+
+<SeccionConfig titulo="Copias de seguridad" testid="seccion-backup" claseCuerpo="flex gap-3 max-xl:flex-col">
   {#snippet avisos()}
-    {#if avisoPendiente}<AvisoGestion tono="aviso" texto={avisoPendiente} testid="backup-pendiente" onCerrar={() => (avisoPendiente = '')} />{/if}
-    {#if frase?.estado && !frase.estado.cargada && !noCarga}
-      <div
-        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
-        role="alert"
-        data-testid="frase-aviso"
-      >
-        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{AVISO_SIN_FRASE}</b>
-      </div>
-    {/if}
+    <Resultado {estado} />
     {#if noCarga}
-      <div
-        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
-        role="alert"
-        data-testid="backup-no-carga"
-      >
-        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{TEXTO_NO_CARGA}</b>
-        <button type="button" class="boton-fila border-current font-bold text-current" disabled={ocupado} onclick={() => void reintentarCarga()}>Reintentar</button>
-      </div>
+      <Aviso tipo="error" titulo={TEXTO_NO_CARGA} rol="alert" testid="backup-no-carga" accion={{ texto: 'Reintentar', onclick: () => void cargar() }} />
     {:else if aviso}
-      <div
-        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
-        role="alert"
-        data-testid="backup-aviso"
-      >
-        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-        <span class="min-w-0 flex-1 text-[0.9375em]"><b>{partes.negrita}</b>{partes.resto ? ` ${partes.resto}` : ''}</span>
-        <button
-          type="button"
-          aria-label="Cerrar aviso"
-          class="flex size-[2.4444em] shrink-0 items-center justify-center rounded-[0.4444em] text-[1.125em] hover:bg-superficie/60"
-          onclick={() => (aviso = '')}>✕</button
-        >
-      </div>
+      <Aviso tipo="error" titulo={aviso} rol="alert" testid="backup-aviso" onCerrar={() => (aviso = '')} />
     {/if}
   {/snippet}
 
   {#if drive && !noCarga}
-    {#if conFormulario}
-      <div class="tarjeta-gestion shrink-0" data-testid="backup-datos">
-        <div class="grid grid-cols-2 gap-[0.875em]">
-          <CampoGestion etiqueta="ID de cliente de Google" para="backup-client-id">
-            <input
-              bind:this={campoId}
-              id="backup-client-id"
-              class="{CLASE_CAMPO_GOOGLE} text-ellipsis"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              onkeydown={alTeclearDatos}
-              aria-invalid={errorDatos ? 'true' : undefined}
-              aria-describedby={errorDatos ? 'backup-datos-error' : undefined}
-            />
-          </CampoGestion>
-          <CampoGestion etiqueta="Secreto de cliente" para="backup-client-secret">
-            <input
-              bind:this={campoSecreto}
-              id="backup-client-secret"
-              class={CLASE_CAMPO_GOOGLE}
-              type="password"
-              autocomplete="off"
-              onkeydown={alTeclearDatos}
-              aria-invalid={errorDatos ? 'true' : undefined}
-              aria-describedby={errorDatos ? 'backup-datos-error' : undefined}
-            />
-          </CampoGestion>
-        </div>
-        {#if cambiarDatos}
-          <div class="flex justify-end">
-            <button type="button" class={CLASE_BOTON_SUAVE} data-testid="backup-datos-cancelar" disabled={ocupado} onclick={cancelarCambioDatos}>Cancelar</button>
-          </div>
-        {/if}
-        {#if errorDatos}
-          <p id="backup-datos-error" class="m-0 text-[0.875em] leading-[normal] font-semibold text-error" role="alert">✕ {errorDatos}</p>
-        {/if}
-      </div>
-    {:else if tarjeta}
-      <div
-        class="flex min-h-[4.875em] shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[1em] leading-[normal]"
-        data-testid="backup-drive"
-        data-estado={drive.estado}
-      >
-        <div class="min-w-0 flex-1">
-          <div class="text-[1.125em] font-bold">Google Drive</div>
-          {#if tarjeta.subtitulo}<div class="text-[0.875em] text-tinta-2">{tarjeta.subtitulo}</div>{/if}
-        </div>
-        <Insignia tono={tarjeta.insignia.tono} texto={tarjeta.insignia.texto} testid="backup-drive-estado" />
-        {#if drive.estado === 'CONECTADA'}
-          <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void desconectar()} aria-label="Desconectar · PIN"><Candado />Desconectar</button>
-        {:else if drive.estado === 'DESCONECTADA'}
-          <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => (cambiarDatos = true)}>Cambiar datos</button>
-        {/if}
-      </div>
-    {/if}
+    <Panel titulo="Últimas copias" class="min-w-0 flex-1 max-xl:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
+      {#snippet acciones()}
+        <Boton tamano="encabezado" disabled={ocupado} data-testid="backup-ahora" onclick={() => void conPin((pin) => backups.copiarAhora(pin), 'Copia hecha.')}>Hacer una copia ahora</Boton>
+      {/snippet}
+      {#if sinSubir}
+        <Aviso tipo="atencion" titulo="La copia del {fechaHoraFila(sinSubir.creadoEn).split(' ')[0]} no se subió." texto="Quedó guardada en la PC. Se puede reintentar ahora." />
+      {/if}
+      <Tabla columnas={COLUMNAS} filas={lista} clave={(b) => b.id} {celda} etiqueta="Últimas copias" testid="backup-lista" testidFila={(b) => `backup-fila-${b.turnoId ?? `m${b.id}`}`} {vacio} class="shrink-0" />
+      <p class="m-0 text-detalle text-tinta-suave">
+        Se hace una copia sola en cada cierre de turno; «Hacer una copia ahora» pide el PIN del Dueño. Se muestran las últimas 10. Las fotos de productos y de boletas no entran en la copia.
+      </p>
+    </Panel>
 
-    {#if frase?.estado}
-      <FraseBackup estado={frase.estado} abrir={frase.abrir} />
-    {:else if frase?.noCarga}
-      <div
-        class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.1875em] pr-[0.25em] pl-[0.75em] leading-[normal] text-error-texto"
-        role="alert"
-        data-testid="frase-no-carga"
-      >
-        <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-error font-black text-white">✕</span>
-        <b class="min-w-0 flex-1 text-[0.9375em] font-bold">{TEXTO_NO_CARGA}</b>
-        <button type="button" class="boton-fila border-current font-bold text-current" onclick={frase.reintentar}>Reintentar</button>
-      </div>
-    {/if}
-
-    <h3 class="m-0 mt-[0.3077em] shrink-0 text-[0.8125em] leading-[normal] font-bold tracking-[0.05em] text-tinta-2 uppercase">Últimas copias</h3>
-    {#if lista.length === 0}
-      <div
-        class="flex min-h-[12em] flex-1 flex-col items-center justify-center gap-[0.625em] rounded-[0.75em] border border-borde bg-superficie text-center leading-[normal]"
-        data-testid="backup-vacio"
-      >
-        <svg class="size-[1.75em] text-tinta-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-          ><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a3.75 3.75 0 0 1-.5 7.5"></path><path d="M12 20v-8M9 15l3-3 3 3"></path></svg
-        >
-        <p class="m-0 text-[1.125em] text-tinta-2">Todavía no hay copias.</p>
-      </div>
-    {:else}
-      <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.625em] p-0" data-testid="backup-lista">
-        {#each lista as b (b.id)}
-          {@const ins = insigniaBackup(b)}
-          {@const linea = segundaLinea(b, ahora)}
-          <li
-            class="flex items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[1em] leading-[normal]"
-            data-testid="backup-fila-{b.turnoId}"
-          >
-            <div class="min-w-0 flex-1 tabular-nums">
-              <div class="text-[1.125em] font-bold">{fechaHoraFila(b.creadoEn)}</div>
-              <div class="truncate text-[0.875em] text-tinta-2" data-testid="backup-linea">
-                {linea.texto}{#if linea.motivo}{SEPARADOR}<span class="font-semibold text-error-texto">{linea.motivo}</span>{/if}
-              </div>
-            </div>
-            <Insignia tono={ins.tono} texto={ins.texto} testid="backup-insignia" />
-            {#if b.subida?.estado === 'ERROR'}
-              <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void reintentar(b)}>Reintentar</button>
+    <div class="flex min-h-0 w-92 shrink-0 flex-col gap-3 overflow-y-auto max-xl:w-full max-xl:overflow-visible">
+      <Panel titulo="Google Drive" class="shrink-0" testid="backup-drive">
+        <div class="flex flex-col gap-2.5" data-estado={drive.estado} data-testid="backup-drive-estado">
+          {#if drive.estado === 'CONECTADA'}
+            <Aviso tipo="listo" titulo="Conectado a Google Drive." texto="Las copias van a la carpeta «POS Backups»." />
+            <dl class="m-0 rounded-control border border-linea text-control">
+              <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Última copia subida</dt><dd class="m-0 font-bold">{ultimaSubida ? fechaHoraFila(ultimaSubida) : '—'}</dd></div>
+              <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Espacio usado</dt><dd class="m-0 font-bold">{drive.espacioUsadoBytes == null ? '—' : gigas(drive.espacioUsadoBytes)}</dd></div>
+            </dl>
+            <div><Boton variante="peligro" disabled={ocupado} onclick={() => void desconectar()} aria-label="Desconectar · PIN">Desconectar</Boton></div>
+          {:else}
+            {#if drive.estado === 'REAUTORIZAR'}
+              <Aviso tipo="atencion" titulo="Hay que volver a conectar con Google Drive." texto="Mientras tanto, las copias quedan solo en esta PC." />
+            {:else}
+              <Aviso tipo="error" titulo="Sin conectar a Google Drive." texto="Las copias quedan solo en esta PC: si se rompe, se pierde todo." />
             {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
+            {#if conFormulario}
+              <div class="flex flex-col gap-2" data-testid="backup-datos">
+                <label class="flex flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
+                  ID de cliente de Google
+                  <input bind:this={campoId} id="backup-client-id" class="h-8.5 rounded-control border border-borde-control bg-superficie px-2.5 text-texto font-medium text-tinta aria-[invalid=true]:border-error" type="text" autocomplete="off" spellcheck="false" onkeydown={alTeclearDatos} aria-invalid={errorDatos ? 'true' : undefined} aria-describedby={errorDatos ? 'backup-datos-error' : undefined} />
+                </label>
+                <label class="flex flex-col gap-0.75 text-minimo font-semibold text-tinta-suave">
+                  Secreto de cliente
+                  <input bind:this={campoSecreto} id="backup-client-secret" class="h-8.5 rounded-control border border-borde-control bg-superficie px-2.5 text-texto font-medium text-tinta aria-[invalid=true]:border-error" type="password" autocomplete="off" onkeydown={alTeclearDatos} aria-invalid={errorDatos ? 'true' : undefined} aria-describedby={errorDatos ? 'backup-datos-error' : undefined} />
+                </label>
+                {#if errorDatos}<p id="backup-datos-error" class="m-0 text-detalle font-semibold text-error" role="alert">{errorDatos}</p>{/if}
+              </div>
+            {/if}
+            <div class="flex flex-wrap gap-2">
+              <Boton variante="principal" disabled={ocupado} onclick={() => void conectar()} aria-label="Conectar con Google Drive · PIN">Conectar con Google Drive</Boton>
+              {#if cambiarDatos}
+                <Boton data-testid="backup-datos-cancelar" disabled={ocupado} onclick={cancelarCambioDatos}>Cancelar</Boton>
+              {:else if drive.estado === 'DESCONECTADA' && drive.tieneCliente}
+                <Boton variante="fantasma" onclick={() => (cambiarDatos = true)}>Cambiar datos</Boton>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </Panel>
+
+      {#if frase?.estado}
+        <FraseBackup estado={frase.estado} abrir={frase.abrir} />
+      {:else if frase?.noCarga}
+        <Aviso tipo="error" titulo={TEXTO_NO_CARGA} rol="alert" testid="frase-no-carga" accion={{ texto: 'Reintentar', onclick: frase.reintentar }} />
+      {/if}
+
+      {#if frase}
+        <Panel titulo="Recuperar una copia" class="shrink-0 grow">
+          {#if sinProbar}
+            <Aviso tipo="atencion" titulo="Hace {dias} días que no se prueba recuperar una copia." texto="Conviene probarlo una vez por mes, en otra PC." accion={{ texto: 'Ya lo probé', onclick: () => void yaLoProbe() }} />
+          {/if}
+          <p class="m-0 text-detalle text-tinta-suave">
+            Tocá «Recuperar» en la copia a la que querés volver. Pide tu PIN y la contraseña de las copias, y te muestra qué se pierde antes de hacer nada. «Ya lo probé» pide el PIN y apaga el aviso por 30 días.
+          </p>
+        </Panel>
+      {/if}
+    </div>
   {/if}
 </SeccionConfig>
 
 {#if esperando}
-  <BackupEsperando {backups} conexion={esperando} onConectada={() => void alConectarse()} onCerrar={() => void alCerrarEspera()} />
+  <BackupEsperando
+    {backups}
+    conexion={esperando}
+    onConectada={() => {
+      esperando = null
+      void cargar()
+    }}
+    onCerrar={() => {
+      esperando = null
+      void cargar()
+    }}
+    onPedirNuevo={() => {
+      esperando = null
+      void conectar()
+    }}
+  />
+{/if}
+
+{#if recuperar}
+  <RecuperarCopia {backups} copiaId={recuperar.id} creadoEn={recuperar.creadoEn} onCerrar={() => (recuperar = null)} />
 {/if}

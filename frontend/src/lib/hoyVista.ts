@@ -1,6 +1,9 @@
 // Pantalla «Hoy» del Dueño (lienzo 64be, GestInicio): textos y cuentas de lo que se muestra, sin DOM ni red. Los importes
 // vienen calculados del backend (informes, rentabilidad); acá solo se suman medios y se les da formato.
+import { pasoBarra } from './barras'
 import { formatearCantidadEntera } from './dinero'
+import { montoAbreviado } from './informeVentasVista'
+import { restarDias } from './periodo'
 import { hrefGestion, hrefSeccionConfiguracion } from './gestion'
 import type { PagoPendiente } from './agendaApi'
 import type { InformeVentas } from './informesApi'
@@ -10,20 +13,12 @@ import { textoCantidad } from './reposicionVista'
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-const HORA_AR = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** «Sábado 19 de diciembre» de una fecha AAAA-MM-DD. */
 export function fechaLarga(fecha: string): string {
   const [a, m, d] = fecha.split('-').map(Number)
   const dia = DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()]
   return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d} de ${MESES[m - 1]}`
-}
-
-/** «turno abierto desde las 08:02 (Ana)» o «sin turno abierto». */
-export function textoTurno(turno: { apertura: string; usuario: { nombre: string } } | null): string {
-  if (turno === null) return 'sin turno abierto'
-  const t = Date.parse(turno.apertura)
-  return Number.isNaN(t) ? 'turno abierto' : `turno abierto desde las ${HORA_AR.format(new Date(t))} (${turno.usuario.nombre})`
 }
 
 const DIGITALES = new Set(['TRANSFERENCIA', 'QR', 'TARJETA'])
@@ -44,7 +39,7 @@ export interface FilaVendida {
   montoCentavos: number
 }
 
-/** Los tres productos de más venta (por importe). */
+/** Los `n` productos de más venta (por importe). */
 export function masVendidos(informe: InformeVentas, n = 3): FilaVendida[] {
   return [...informe.productos]
     .filter((p) => p.montoCentavos > 0)
@@ -63,6 +58,8 @@ export interface FilaReponer {
   proveedor: string
   /** «Quedan 3», «Queda 1,2 kg»; sin stock conocido, «Pedir 6». */
   texto: string
+  /** Solo la cantidad, para la columna «Quedan». */
+  cantidad: string
   bajo: boolean
 }
 
@@ -74,20 +71,24 @@ function textoQuedan(i: ItemReposicion): string {
 }
 
 /** Lo que más urge reponer: con stock conocido, lo que menos queda; sin él, lo que más se vendió. Total y primeros `n`. */
-export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaReponer[] } {
+export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaReponer[]; principal: { nombre: string; cantidad: number } | null } {
   const todos = [
     ...r.grupos.flatMap((g) => g.items.map((i) => ({ i, proveedor: g.proveedorNombre }))),
     ...r.sinProveedor.map((i) => ({ i, proveedor: 'Sin proveedor' })),
   ]
   const orden = (x: { i: ItemReposicion }): number => (x.i.stockMilesimas == null ? Number.MAX_SAFE_INTEGER : x.i.stockMilesimas)
   todos.sort((a, b) => orden(a) - orden(b) || b.i.vendidoMilesimas - a.i.vendidoMilesimas)
+  const mayor = [...r.grupos].sort((a, b) => b.items.length - a.items.length)[0]
   return {
     total: todos.length,
+    // De qué proveedor es la mayor parte (para «6 son de Distribuidora Sur»).
+    principal: mayor && mayor.items.length > 0 ? { nombre: mayor.proveedorNombre, cantidad: mayor.items.length } : null,
     filas: todos.slice(0, n).map(({ i, proveedor }) => ({
       productoId: i.productoId,
       nombre: i.nombre,
       proveedor,
       texto: textoQuedan(i),
+      cantidad: i.stockMilesimas == null ? '—' : textoCantidad(i.stockMilesimas, i.tipo),
       bajo: i.stockMilesimas != null && i.stockAvisoMilesimas != null && i.stockMilesimas <= i.stockAvisoMilesimas,
     })),
   }
@@ -96,28 +97,77 @@ export function paraReponer(r: Reposicion, n = 5): { total: number; filas: FilaR
 export interface FilaPago {
   id: number
   proveedor: string
-  /** «Vence hoy», «Vence mañana» o «02/01». */
+  /** «Vencido 15/12», «Hoy», «Mañana» o «02/01». */
   cuando: string
-  urgente: boolean
+  estado: 'vencido' | 'urgente' | 'normal'
   montoCentavos: number
 }
 
-/** Pagos pendientes que vencen de hoy a siete días, el más cercano primero (los vencidos van en «Hay que resolver»). */
-export function pagosDeLaSemana(pagos: readonly PagoPendiente[], n = 3): FilaPago[] {
+/** Pagos pendientes vencidos y de hoy a siete días, el más atrasado primero. */
+export function pagosDeLaSemana(pagos: readonly PagoPendiente[], n = 6): FilaPago[] {
   return pagos
-    .filter((p) => p.estado === 'PENDIENTE' && p.diasParaVencer !== null && p.diasParaVencer >= 0 && p.diasParaVencer <= 7)
+    .filter((p) => p.estado === 'PENDIENTE' && p.diasParaVencer !== null && p.diasParaVencer <= 7)
     .sort((a, b) => a.vence.localeCompare(b.vence))
     .slice(0, n)
     .map((p) => {
       const [, m, d] = p.vence.split('-')
+      const dias = p.diasParaVencer ?? 0
       return {
         id: p.id,
         proveedor: p.proveedorNombre,
-        cuando: p.diasParaVencer === 0 ? 'Vence hoy' : p.diasParaVencer === 1 ? 'Vence mañana' : `${d}/${m}`,
-        urgente: (p.diasParaVencer ?? 9) <= 1,
+        cuando: dias < 0 ? `Vencido ${d}/${m}` : dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : `${d}/${m}`,
+        estado: dias < 0 ? 'vencido' : dias <= 1 ? 'urgente' : 'normal',
         montoCentavos: p.montoCentavos,
       }
     })
+}
+
+export interface BarraSemana {
+  fecha: string
+  rotulo: string
+  monto: string
+  /** Paso 0..20 de la altura. */
+  paso: number
+  hoy: boolean
+}
+
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+const diaDeSemana = (fecha: string): number => new Date(`${fecha}T12:00:00Z`).getUTCDay()
+
+/** El local no abre los domingos si ninguno de los que trae el informe tuvo ventas. */
+export function cierraLosDomingos(dias: readonly { fecha: string; tickets: number }[], desde: string): boolean {
+  const conVentas = dias.some((d) => diaDeSemana(d.fecha) === 0 && d.tickets > 0)
+  return !conVentas && dias.some((d) => d.fecha >= desde && d.tickets > 0)
+}
+
+/** Siete lugares: los últimos cuatro días con ventas, hoy y los dos días abiertos que siguen (todavía «—»). */
+export function comoVieneLaSemana(dias: readonly { fecha: string; tickets: number; ventasCentavos: number }[], hoy: string, sinDomingos = false): BarraSemana[] {
+  const abiertos = dias.filter((d) => d.tickets > 0 && d.fecha < hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))
+  const deHoy = dias.find((d) => d.fecha === hoy) ?? { fecha: hoy, tickets: 0, ventasCentavos: 0 }
+  const lista = [...abiertos.slice(-4), deHoy]
+  for (let i = 1; lista.length < Math.min(abiertos.length, 4) + 3; i++) {
+    const fecha = restarDias(hoy, -i)
+    if (sinDomingos && diaDeSemana(fecha) === 0) continue
+    lista.push({ fecha, tickets: 0, ventasCentavos: 0 })
+  }
+  const mayor = lista.reduce((m, d) => Math.max(m, d.ventasCentavos), 0)
+  return lista.map((d) => ({
+    fecha: d.fecha,
+    rotulo: d.fecha === hoy ? 'Hoy' : DIAS_CORTOS[diaDeSemana(d.fecha)],
+    monto: d.ventasCentavos > 0 ? montoAbreviado(d.ventasCentavos) : '—',
+    paso: pasoBarra(d.ventasCentavos, mayor),
+    hoy: d.fecha === hoy,
+  }))
+}
+
+/** Lo cobrado sin efectivo: importe, cantidad de cobros (null si el backend no la manda) y parte de lo vendido en %. */
+export function cobradoSinEfectivo(informe: InformeVentas): { centavos: number; cobros: number | null; porcentaje: number | null } {
+  const medios = informe.medios.filter((m) => DIGITALES.has(m.medio))
+  const centavos = cobradoDigitalCentavos(informe)
+  const cobros = medios.every((m) => m.cobros !== undefined) ? medios.reduce((s, m) => s + (m.cobros ?? 0), 0) : null
+  const vendido = informe.ventasCentavos
+  return { centavos, cobros, porcentaje: vendido > 0 ? Math.floor((centavos * 200 + vendido) / (2 * vendido)) : null }
 }
 
 export interface AccionAviso {
@@ -128,10 +178,10 @@ export interface AccionAviso {
 
 /** Adónde lleva cada aviso de «Hoy»; los que no tienen pantalla propia (disco lleno) van sin botón. */
 export function accionDeAviso(codigo: string): AccionAviso | null {
-  if (codigo.startsWith('PAGO_PROVEEDOR')) return { rotulo: 'Ver agenda', href: hrefGestion('compras', 'reposicion', 'agenda') }
-  if (codigo === 'PENDIENTE_CAE') return { rotulo: 'Destrabar', href: hrefGestion('facturacion-pendiente') }
-  if (codigo.startsWith('BACKUP_')) return { rotulo: 'Revisar', href: hrefSeccionConfiguracion('backup') }
-  if (codigo === 'CERTIFICADO_VENCIDO') return { rotulo: 'Renovar', href: hrefSeccionConfiguracion('facturacion') }
-  if (codigo === 'CERTIFICADO_POR_VENCER') return { rotulo: 'Renovar', href: hrefSeccionConfiguracion('facturacion') }
+  if (codigo.startsWith('PAGO_PROVEEDOR')) return { rotulo: 'Ir a Pagos', href: hrefGestion('compras', 'reposicion', 'agenda') }
+  if (codigo === 'PENDIENTE_CAE') return { rotulo: 'Ir a Facturas', href: hrefGestion('facturacion-pendiente') }
+  if (codigo.startsWith('BACKUP_')) return { rotulo: 'Ir a Copias', href: hrefSeccionConfiguracion('backup') }
+  if (codigo === 'CERTIFICADO_VENCIDO') return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
+  if (codigo === 'CERTIFICADO_POR_VENCER') return { rotulo: 'Ir a Facturación', href: hrefSeccionConfiguracion('facturacion') }
   return null
 }

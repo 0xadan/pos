@@ -1,32 +1,31 @@
 <script lang="ts">
-  // Sección de Configuración del carril C (lienzo Configuracion; bocetos Config*): igual que
-  // gestion/SeccionConfiguracion (h2 20/700 con la acción a la derecha, descripción de 15, tarjetas con separación 12
-  // y solo se desplaza el contenido), pero con el nombre accesible de la región aparte del título: las pruebas y las
-  // ayudas de e2e buscan la región por su nombre de antes («Datos del comercio», «Atajos», «CUITs»).
+  // Sección de Configuración (lienzo «desde cero», H-): región con nombre, la acción principal en el encabezado de la
+  // pantalla (arriba a la derecha) y debajo los paneles. La acción se posiciona contra el envoltorio `relative` de
+  // views/Configuracion, así sigue dentro de la región en el DOM: ningún antecesor intermedio puede ser `relative`.
   import type { Snippet } from 'svelte'
-  import BotonAyuda from '../gestion/BotonAyuda.svelte'
 
   interface Props {
     titulo: string
     /** Nombre accesible de la región (por defecto, el título). */
     region?: string
+    /** Ya no se dibuja (las láminas no tienen «?»); queda para no romper a quien la pasa. */
     descripcion?: string
     accion?: Snippet
-    /** Avisos entre la descripción y las tarjetas (no se desplazan). */
+    /** Avisos arriba de los paneles. */
     avisos?: Snippet
     children: Snippet
+    /** Disposición del cuerpo (por defecto, paneles uno abajo del otro). */
+    claseCuerpo?: string
     testid?: string
   }
-  let { titulo, region, descripcion, accion, avisos, children, testid }: Props = $props()
+  let { titulo, region, accion, avisos, children, claseCuerpo = 'flex flex-col gap-3', testid }: Props = $props()
 </script>
 
-<section aria-label={region ?? titulo} data-testid={testid} class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] leading-[normal]">
-  <div class="relative flex min-h-[3em] shrink-0 items-center justify-between gap-[0.75em]">
-    <div class="flex min-w-0 items-center gap-[0.5em]"><h2 class="m-0 text-[1.25em] font-bold">{titulo}</h2>{#if descripcion}<BotonAyuda texto={descripcion} id="seccion" />{/if}</div>
-    {#if accion}<div class="flex shrink-0 items-center gap-[0.75em]">{@render accion()}</div>{/if}
-  </div>
+<section aria-label={region ?? titulo} data-testid={testid} class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+  <h2 class="sr-only">{titulo}</h2>
+  {#if accion}<div class="absolute -top-0.75 right-1 flex items-center gap-2">{@render accion()}</div>{/if}
   {#if avisos}{@render avisos()}{/if}
-  <div class="flex min-h-0 flex-1 flex-col gap-[0.75em] overflow-y-auto [&_.campo-gestion]:!h-[2.8235em]">
+  <div class="min-h-0 flex-1 overflow-y-auto {claseCuerpo}">
     {@render children()}
   </div>
 </section>

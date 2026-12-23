@@ -1,7 +1,6 @@
 // Informe básico de ventas (Alt+Z; T-PC1-22; RF-64, CP-42, RF-35, RN-15, HU-19).
 // Fija, en ModalInformeVentas:
-//   role="dialog" "Informe de ventas"; píldora "Hoy" (role=radio) y, tras «Otro rango»
-//   (data-testid="informe-otro-rango"), getByLabel('Desde'/'Hasta') (type=date);
+//   role="dialog" "Informe de ventas"; lista `informe-periodo` y, tras «Otro rango», getByLabel('Desde'/'Hasta') (type=date);
 //   role="tab" "Por día" | "Por medio" | "Por producto" | "Por rubro" (aria-selected), ←/→ cambian;
 //   [data-testid="informe-vendido"] (lienzo 64be); Por día: [data-testid="informe-tabla"] (<table>) con los
 //   mismos encabezados, columnas, filas y orden que el CSV; las demás vistas, barras
@@ -113,8 +112,8 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   const modal = page.getByRole('dialog', { name: 'Informe de ventas' })
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText(/Lector en pausa|Ventana abierta/)
-  // T-DIS-04: el período arranca en la píldora «Hoy» (Desde / Hasta quedan detrás de «Otro rango»).
-  await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
+  // El período arranca en «Hoy» (Desde / Hasta quedan detrás de «Otro rango»).
+  await expect(modal.getByTestId('informe-periodo')).toHaveValue('hoy')
   // Lienzo 64be: la tarjeta muestra lo vendido (sin «Neto»); el neto sigue en la tabla Por día y en el CSV.
   const vendido = await ventasAPI(page)
   await expect
@@ -159,7 +158,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
     if (r.url().includes('/api/informes/')) consultas.push(r.url())
   })
   const tonos = await tonosError(page)
-  await modal.getByTestId('informe-otro-rango').click()
+  await modal.getByTestId('informe-periodo').selectOption('otro')
   await modal.getByLabel('Desde').fill('0002-01-01')
   await expect(modal.getByRole('alert')).toHaveText('Completá las dos fechas.')
   expect(consultas).toEqual([])

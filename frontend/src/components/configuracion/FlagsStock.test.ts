@@ -28,25 +28,20 @@ function flags(editable: boolean, valor = true): Configuracion['flags'] {
   }))
   return { huella: 'h1', pendienteReinicio: false, valores: { ...VALORES, stock_control_global: valor }, catalogo }
 }
-// T-DIS-10: la casilla vive en «Precios y stock» (lienzo 00f4: ya no hay bloque «Solo lectura»).
+// La llave vive en «Fiado, precios y stock».
 const html = (f: Configuracion['flags']) => render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body
+const prendida = (h: string) => h.match(/data-testid="flag-stock_control_global"[\s\S]*?aria-checked="(true|false)"/)?.[1]
 
 describe('Flags: control de stock (RF-19, RN-05)', () => {
-  it('editable: casilla «Control de stock» marcada, fuera de «Solo lectura»', () => {
+  it('editable: llave «Controlar el stock» prendida', () => {
     const h = html(flags(true))
-    const b = h.match(/data-testid="flag-stock_control_global"[\s\S]*?<\/span><\/div>/)
-    expect(b, h).not.toBeNull()
-    expect(b![0]).toContain('Controlar el stock')
-    expect(b![0]).toMatch(/type="checkbox"[^>]*checked|checked[^>]*type="checkbox"/)
-    expect(h).not.toMatch(/flag-stock_control_global[^>]*><span[^>]*>Control de stock/)
+    expect(h).toContain('Controlar el stock')
+    expect(prendida(h)).toBe('true')
   })
-  it('editable y apagado: casilla sin marcar', () => {
-    const b = html(flags(true, false)).match(/data-testid="flag-stock_control_global"[\s\S]*?<\/span><\/div>/)!
-    expect(b[0]).not.toMatch(/checked/)
+  it('editable y apagado: llave apagada', () => {
+    expect(prendida(html(flags(true, false)))).toBe('false')
   })
-  it('no editable: no hay bloque «Solo lectura» ni casilla', () => {
-    const h = html(flags(false))
-    expect(h).not.toMatch(/<input[^>]*type="checkbox"[^>]*>\s*Control de stock/)
-    expect(h).not.toContain('Solo lectura')
+  it('no editable: no hay llave', () => {
+    expect(html(flags(false))).not.toContain('flag-stock_control_global')
   })
 })

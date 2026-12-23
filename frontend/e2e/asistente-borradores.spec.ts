@@ -109,8 +109,7 @@ test('HU-23 @PC-6 «Cargala» RF-83: la boleta queda a revisar, no cambia nada h
 
   const tarjeta = m.locator('[data-testid="asistente-borrador"][data-tipo="COMPRA_A_REVISAR"]')
   await expect(tarjeta).toBeVisible()
-  await expect(tarjeta.getByTestId('asistente-compra-estado')).toHaveText('A revisar')
-  await expect(tarjeta).toContainText('Vence en')
+  await expect(tarjeta).toContainText('BORRADOR · no se guardó nada todavía')
   expect(await (await page.request.get('/api/productos')).text()).toBe(productosAntes)
 
   await tarjeta.getByTestId('asistente-revisar-compra').click()
@@ -129,7 +128,7 @@ test('HU-23 @PC-6 «Cargala» RF-83: la boleta queda a revisar, no cambia nada h
   const m2 = await abrirAsistente(page)
   await m2.getByTestId('asistente-fila').first().click()
   const cargada = m2.locator('[data-testid="asistente-borrador"][data-tipo="COMPRA_A_REVISAR"]').first()
-  await expect(cargada.getByTestId('asistente-compra-estado')).toHaveText('✓ Cargada')
+  await expect(cargada.getByTestId('asistente-compra-estado')).toHaveText('Cargada')
   await m2.getByTestId('asistente-ver-compra').click()
   await expect(page).toHaveURL(new RegExp(`#/compras/${compraId}$`))
 })

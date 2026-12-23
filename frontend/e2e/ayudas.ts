@@ -707,7 +707,12 @@ export const BOTON_OTRO_RANGO = 'Otro rango'
 /** Elige «Otro rango» y escribe Desde / Hasta (AAAA-MM-DD). `id` = el de PildorasPeriodo ('informe' o 'ventas'). */
 export async function elegirOtroRango(modal: Locator, id: string, desde: string, hasta: string): Promise<void> {
   const desdeCampo = modal.locator(`#${id}-desde`)
-  if (!(await desdeCampo.isVisible())) await modal.getByTestId(`${id}-otro-rango`).click()
+  if (!(await desdeCampo.isVisible())) {
+    // En las pantallas de Informes el período es una lista; en las ventanas, el botón «Otro rango».
+    const lista = modal.getByTestId(`${id}-periodo`)
+    if (await lista.count()) await lista.selectOption('otro')
+    else await modal.getByTestId(`${id}-otro-rango`).click()
+  }
   await desdeCampo.fill(desde)
   await modal.locator(`#${id}-hasta`).fill(hasta)
 }
@@ -804,8 +809,8 @@ export type SeccionConfiguracionE2E =
  * `region`: nombre accesible de la región que muestra HOY esa sección. Las llaves de «Caja y teclas» y «Cuentas de cobro» van en tarjetas
  * (`flags-caja`, `flags-cobros`) dentro de esas secciones.
  */
-export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string; madre?: SeccionConfiguracionE2E; enlace?: string; en?: SeccionConfiguracionE2E }> = [
-  // Lienzo 64be: 11 secciones. Comercio, Impresora, Impresión y Balanza son una sola, «Local y equipos» (id `comercio`);
+export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string; madre?: SeccionConfiguracionE2E; enlace?: string; en?: SeccionConfiguracionE2E; boton?: string }> = [
+  // Nueve secciones. Comercio, Impresora, Impresión y Balanza son una sola, «Local y equipos» (id `comercio`);
   // las tres últimas siguen como alias (`en`) para las pruebas que las nombran: abren esa misma sección.
   { id: 'comercio', texto: 'Local y equipos', region: 'Local y equipos' },
   { id: 'impresora', texto: 'Impresora', region: 'Local y equipos', en: 'comercio' },
@@ -813,13 +818,14 @@ export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2
   { id: 'balanza', texto: 'Balanza', region: 'Local y equipos', en: 'comercio' },
   { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
   { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
-  { id: 'fiado', texto: 'Fiado', region: 'Fiado' },
-  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Precios y stock' },
+  { id: 'fiado', texto: 'Fiado, precios y stock', region: 'Fiado, precios y stock' },
+  { id: 'precios-y-stock', texto: 'Precios y stock', region: 'Fiado, precios y stock', en: 'fiado' },
   { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
   // Lienzo 00f4: 14 secciones en el menú; estas tres son pantallas secundarias que se abren desde su sección (`madre`, por el `enlace`).
-  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos', madre: 'cuentas-de-cobro', enlace: 'ir-cobros-recibidos' },
-  { id: 'facturacion', texto: 'Facturación y tope', region: 'CUITs' },
-  { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual', madre: 'facturacion', enlace: 'ir-tope-anual' },
+  // Las opciones de Mercado Pago (cobro con QR, Point y cobros recibidos) se muestran dentro de «Cuentas de cobro».
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cuentas de cobro', en: 'cuentas-de-cobro', boton: 'ir-cobros-recibidos' },
+  { id: 'facturacion', texto: 'Facturación y tope', region: 'Facturación y tope' },
+  { id: 'tope-anual', texto: 'Tope anual', region: 'Facturación y tope', en: 'facturacion' },
   { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño', madre: 'usuarios', enlace: 'usuario-cambiar-pin-dueno' },
   { id: 'usuarios', texto: 'Usuarios y PIN', region: 'Usuarios' },
   { id: 'backup', texto: 'Copias de seguridad', region: 'Copias de seguridad' },
@@ -860,6 +866,7 @@ export async function irASeccionConfiguracion(page: Page, seccion: SeccionConfig
   await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', menu)
   if (s.enlace) await page.getByTestId(s.enlace).click()
   await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', destino)
+  if (s.boton) await page.getByTestId(s.boton).click()
 }
 
 /** Sección de Configuración que muestra la región de hoy (`region` de SECCIONES_CONFIGURACION). */
