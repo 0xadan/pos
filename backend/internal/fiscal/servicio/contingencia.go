@@ -358,7 +358,8 @@ type PedidoDestrabe struct {
 	PIN                registro.Secreto
 	Motivo             string
 	ConfirmarConflicto bool
-	// NumeroARCA es el número con que el Dueño encontró en ARCA una factura detenida al restaurar (0 = no estaba).
+	// NumeroARCA es el número con que el Dueño encontró en ARCA la factura (0 = no estaba): una detenida al restaurar
+	// (ADR 0085) o una en conflicto, cuyo número propio es de otra cosa en ARCA.
 	NumeroARCA int64
 }
 
@@ -638,7 +639,7 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 		var err error
 		if p.NumeroARCA > 0 {
 			res = "FACTURADO"
-			return s.recuperarDetenida(ctx, id, p.NumeroARCA, motivo, disp.ID, op, dueno)
+			return s.recuperarConNumero(ctx, id, p.NumeroARCA, motivo, disp.ID, op, dueno)
 		}
 		res, err = s.destrabarBajoCandado(ctx, id, p.ConfirmarConflicto, motivo, disp.ID, op, dueno)
 		return err
@@ -656,12 +657,14 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 // maxNumeroCbte: ARCA numera con hasta 8 dígitos.
 const maxNumeroCbte = 99_999_999
 
-// recuperarDetenida cierra una factura detenida (ADR 0083) que ya estaba en ARCA: la base restaurada no sabe su número y
-// lo da el Dueño. Se adopta solo si ARCA la tiene con el mismo contenido y ningún otro comprobante usa ese número (ADR 0085).
-func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, motivo string, dispID, op, dueno int64) error {
+// recuperarConNumero cierra con el número que encontró el Dueño en ARCA una factura detenida al restaurar (ADR 0083 y
+// 0085), que no sabe su número, o una trabada en conflicto, cuyo número propio ARCA tiene con otros datos (ADR 0099).
+// Se adopta solo si ARCA la tiene con el mismo contenido y ningún otro comprobante usa ese número.
+func (s *Servicio) recuperarConNumero(ctx context.Context, id, numero int64, motivo string, dispID, op, dueno int64) error {
 	var (
-		c      dominio.Comprobante
-		creado time.Time
+		c        dominio.Comprobante
+		creado   time.Time
+		detenida bool
 	)
 	leer := func(ctx context.Context, q db.Ejecutor) error {
 		f, err := s.leerPendiente(ctx, q, id)
@@ -672,9 +675,26 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err != nil {
 			return err
 		}
-		creado = f.Creado
-		if c = f.Comprobante; c.Estado != dominio.PendienteCAE || c.Numero != 0 || !detenidas[id] {
+		c, creado = f.Comprobante, f.Creado
+		detenida = detenidas[id] && c.Numero == 0
+		if c.Estado != dominio.PendienteCAE {
 			return dominio.ErrNoDetenida
+		}
+		if !detenida {
+			if c.Numero == 0 {
+				return dominio.ErrNoDetenida
+			}
+			abiertas, _, err := s.repo.EmisionesAbiertas(ctx, q)
+			if err != nil {
+				return err
+			}
+			ahora := s.reloj.Ahora()
+			if abiertas[id] && !dominio.MasDe24h(creado, ahora) && !dominio.CbteVencido(c.FechaCbte, ahora) {
+				return dominio.ErrNoTrabado
+			}
+			if numero == c.Numero { // ese número es justamente el que está en conflicto
+				return dominio.ErrOtraFactura
+			}
 		}
 		if usado, err := s.repo.NumeroUsado(ctx, q, c.Serie(), numero); err != nil || usado {
 			return cmp.Or(err, error(dominio.ErrNumeroUsado))
@@ -687,6 +707,18 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error { return leer(ctx, q) }); err != nil {
 		return err
 	}
+	if !detenida { // solo vale si ARCA tiene el número propio con otra cosa
+		propio := s.emi.ConsultarEnPV(ctx, c)
+		switch {
+		case propio.Fallo:
+			return dominio.ErrConsultaFallida
+		case propio.Existe && propio.ARCA.CAE == "":
+			return dominio.ErrConsultaAmbigua
+		case !propio.Existe || dominio.MismoContenido(c, propio.ARCA):
+			return dominio.ErrNoDetenida
+		}
+	}
+	anterior := c.Numero
 	buscada := c
 	buscada.Numero = numero
 	q := s.emi.ConsultarEnPV(ctx, buscada)
@@ -699,7 +731,7 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		return dominio.ErrConsultaAmbigua
 	}
 	fecha, ok := dominio.FechaDeARCA(q.ARCA.CbteFch)
-	buscada.FechaCbte = fecha // la base no la sabe: se toma la de ARCA, que no puede ser anterior a la venta
+	buscada.FechaCbte = fecha // se toma la de ARCA, que no puede ser anterior a la venta
 	if !ok || !dominio.MismoContenido(buscada, q.ARCA) || q.ARCA.CbteFch < dominio.FechaCbte(creado) {
 		return dominio.ErrOtraFactura
 	}
@@ -707,9 +739,25 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err := leer(ctx, tx); err != nil { // pudo cambiar mientras se consultaba
 			return err
 		}
+		if c.Numero != anterior {
+			return dominio.ErrNoTrabado
+		}
 		ahora := s.reloj.Ahora()
-		if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil { // el evento se cierra solo: ya tiene CAE
-			return err
+		extra := map[string]any{"motivo": motivo, "resultado": "FACTURADO", "recuperada": true}
+		if detenida {
+			if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil { // el evento se cierra solo: ya tiene CAE
+				return err
+			}
+		} else {
+			// Un número guardado no se reemplaza: se libera (PendienteCAE -> RechazadaARCA) y vuelve a PendienteCAE, las
+			// dos transiciones de 7.4, en la misma transacción.
+			if err := s.repo.LiberarNumero(ctx, tx, id, ahora); err != nil {
+				return err
+			}
+			if err := s.repo.VolverAPendiente(ctx, tx, id, nil, ahora); err != nil {
+				return err
+			}
+			extra["numero_anterior"] = anterior
 		}
 		if err := s.emi.repo.ReservarNumero(ctx, tx, id, numero, fecha.Format("2006-01-02"), ahora); err != nil {
 			return err
@@ -717,8 +765,7 @@ func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, moti
 		if err := s.emi.AdoptarEnTx(ctx, tx, buscada, q.ARCA, ahora); err != nil {
 			return err
 		}
-		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id,
-			detalleAuditoria(buscada, map[string]any{"motivo": motivo, "resultado": "FACTURADO", "recuperada": true}))
+		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id, detalleAuditoria(buscada, extra))
 	}); err != nil {
 		return err
 	}

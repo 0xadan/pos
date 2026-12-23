@@ -371,8 +371,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho (T-NUE-50); falta conectar la pantalla.** `POST /api/fiscal/comprobantes/{id}/reenviar` `{ "pin", "receptor": {…}|null, "motivo"?: "DNI mal cargado" }` → 200 el comprobante, como antes. El motivo es opcional, hasta 200 letras, se enmascaran los documentos y queda en la auditoría `COMPROBANTE_REENVIADO`. Errores: los de antes y 400 `datos_invalidos` si es largo. Solo el Dueño, con PIN.
 
 ### Facturas: conflicto de número, «Sí, con otro número» (I-Conflicto-de-numero)
-- **Falta el backend.** `POST /api/fiscal/comprobantes/{id}/destrabar` `{pin, motivo, numero_arca}` también sobre una factura con conflicto (hoy solo `DETENIDA`): consulta ese número en ARCA y, si el contenido coincide, queda `FACTURADO`. Errores: los de la detenida.
-- Mientras tanto responde 409 `no_detenida` y la ventana dice «Todavía no está disponible.».
+- **Backend hecho (T-NUE-51); falta conectar la pantalla** (ADR 0099). `POST /api/fiscal/comprobantes/{id}/destrabar` `{ "pin", "motivo", "numero_arca": 123 }` → 200 `{ "resultado": "FACTURADO", "comprobante": {…} }`, ahora también sobre una factura en conflicto. 409: `no_detenida` (no está detenida ni en conflicto), `no_trabado`, `numero_usado`, `numero_no_esta`, `otra_factura`, `serie_ocupada`, `consulta_fallida`, `consulta_ambigua`. Solo el Dueño, con PIN. «No» sigue siendo `confirmar_conflicto: true`.
 
 ### Facturas: «Trabada: espera a la anterior» (I-Facturas-pendientes)
 - **Falta el backend.** `GET /api/fiscal/pendientes`: `motivo: "ESPERA_ANTERIOR"` en un comprobante que espera porque otro de su serie (CUIT + punto de venta + tipo) está trabado. Sin acciones. La pantalla muestra «Ver por qué».

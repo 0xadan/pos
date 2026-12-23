@@ -210,7 +210,7 @@ func (m *manejador) destrabar(w http.ResponseWriter, r *http.Request) {
 		PIN                registro.Secreto `json:"pin"`
 		Motivo             string           `json:"motivo"`
 		ConfirmarConflicto bool             `json:"confirmar_conflicto"`
-		NumeroARCA         *int64           `json:"numero_arca"` // solo en una DETENIDA que ya estaba en ARCA
+		NumeroARCA         *int64           `json:"numero_arca"` // en una DETENIDA o en conflicto que ya estaba en ARCA
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.cuerpoInvalido(w)

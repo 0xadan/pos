@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Conflicto de número con ARCA.** Si la factura ya está hecha en ARCA con otro número, se carga ese número y queda facturada (solo si es la misma). Falta conectarlo a la pantalla.
 - **Motivo al corregir una factura.** Al reenviar una factura rechazada podés anotar por qué; queda en la auditoría. Falta conectarlo a la pantalla.
 - **Diseño nuevo: Configuración, Asistente y primer arranque.** Configuración tiene la lista de secciones fija a la izquierda, con marca en las que tienen algo para resolver. Novedades: **«Cómo está todo»** (el diagnóstico completo en pantalla, con «Revisar todo de nuevo» e «Imprimir»), **mensaje al pie del ticket**, permisos de cada cajero a la vista y «Desbloquear», límite de deuda para los clientes nuevos, «Imprimir prueba» y «Abrir cajón», **«Hacer copia ahora»** y **recuperar una copia desde la pantalla** (con PIN, frase y aviso de lo que se pierde), y el **uso del día de la IA**. La primera vez, el PIN del Dueño se crea desde la pantalla.
 - **Diseño nuevo: clientes.** La lista con el estado de cada uno, la ficha con lo que debe y sus movimientos, los deudores (con el saldo por WhatsApp a varios, de a uno) y el cobro de cuenta pasan al diseño nuevo. El alta propone el límite de fiado por defecto. El mensaje de WhatsApp dice el saldo y lo vencido.

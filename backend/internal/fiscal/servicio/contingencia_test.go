@@ -1176,3 +1176,60 @@ func TestReenviar_Motivo(t *testing.T) {
 		t.Errorf("motivo auditado = %q; quiero el texto sin el documento entero", m)
 	}
 }
+
+// RN-10 RN-19 RN-21 ADR-0099: con el número en conflicto, el Dueño puede poner el que le dio ARCA; se adopta solo si es la
+// misma factura.
+func TestDestrabar_ConflictoConOtroNumero(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.perdido() // n.º 1
+	c.w.AlterarEmitido(cuitA, pvFz, 11, 1, 99999)
+	c.Reloj.Avanzar(48 * time.Hour)
+	for _, tc := range []struct {
+		numero int64
+		quiero error
+	}{
+		{1, dominio.ErrOtraFactura},
+		{2, dominio.ErrNumeroNoEsta},
+	} {
+		if _, err := c.recuperar(id, tc.numero); !errors.Is(err, tc.quiero) {
+			t.Errorf("número %d = %v; quiero %v", tc.numero, err, tc.quiero)
+		}
+	}
+	c.enARCA(2, 99999, fiscaltest.Ahora)
+	if _, err := c.recuperar(id, 2); !errors.Is(err, dominio.ErrOtraFactura) {
+		t.Errorf("otro monto = %v; quiero otra_factura", err)
+	}
+	c.sinAuditoria(servicio.AccionSerieDestrabada)
+	c.enARCA(3, 150000, fiscaltest.Ahora)
+	r, err := c.recuperar(id, 3)
+	if err != nil || r.Resultado != "FACTURADO" || r.Comprobante.CAE == "" {
+		t.Fatalf("con otro número = (%+v, %v); quiero FACTURADO", r, err)
+	}
+	if f := c.fila(id); f.Estado != "FacturadaCAE" || f.Numero == nil || *f.Numero != 3 {
+		t.Errorf("fila = %+v; quiero FacturadaCAE n.º 3", f)
+	}
+	if as := c.auditorias(servicio.AccionSerieDestrabada); len(as) != 1 || as[0].Detalle["numero"] != float64(3) ||
+		as[0].Detalle["numero_anterior"] != float64(1) {
+		t.Errorf("auditoría = %+v", as)
+	}
+	if n := c.emisionesDe(id); n != 0 {
+		t.Errorf("emisiones pedidas = %d; quiero 0", n)
+	}
+}
+
+// Sin conflicto (ARCA tiene el número propio igual, o no lo tiene) el número no se cambia.
+func TestDestrabar_OtroNumeroSinConflicto(t *testing.T) {
+	for nombre, armar := range map[string]func(c *ct) int64{"igual": (*ct).perdido, "no está": (*ct).incierto} {
+		t.Run(nombre, func(t *testing.T) {
+			c := nuevoCt(t)
+			id := armar(c)
+			c.Reloj.Avanzar(48 * time.Hour)
+			c.enARCA(3, 150000, fiscaltest.Ahora)
+			if _, err := c.recuperar(id, 3); !errors.Is(err, dominio.ErrNoDetenida) {
+				t.Fatalf("= %v; quiero no_detenida", err)
+			}
+			c.exigirEstado(id, "PendienteCAE")
+			c.sinAuditoria(servicio.AccionSerieDestrabada)
+		})
+	}
+}
