@@ -73,6 +73,8 @@ type estadoAsistenteJSON struct {
 	MaxPasos      int                     `json:"max_pasos"`
 	PlazoSegundos int                     `json:"plazo_segundos"`
 	Ocupado       bool                    `json:"ocupado"`
+	PasoActual    *int                    `json:"paso_actual"`
+	Buscando      *string                 `json:"buscando"`
 	Herramientas  []herramientaEstadoJSON `json:"herramientas"`
 }
 
@@ -89,6 +91,9 @@ func (m *manejadorAsistente) estado(w http.ResponseWriter, r *http.Request) {
 	}
 	if est.Motivo != "" {
 		out.Motivo = &est.Motivo
+	}
+	if est.PasoActual > 0 {
+		out.PasoActual, out.Buscando = &est.PasoActual, &est.Buscando
 	}
 	for _, h := range est.Herramientas {
 		out.Herramientas = append(out.Herramientas, herramientaEstadoJSON{Nombre: h.Nombre, Descripcion: h.Descripcion})
@@ -135,6 +140,8 @@ type adjuntoOut struct {
 	ID          int64 `json:"id"`
 	ProveedorID int64 `json:"proveedor_id"`
 	Bytes       int   `json:"bytes"`
+	// Nombre del archivo elegido; null en los adjuntos de antes o sin nombre.
+	Nombre *string `json:"nombre"`
 }
 
 type respuestaMensajeJSON struct {
@@ -161,6 +168,7 @@ func borradoresOut(bs []servicio.Borrador) []map[string]any {
 			m["oferta_id"] = b.OfertaID
 		case "COMPRA_A_REVISAR":
 			m["lectura_id"], m["vence_en"] = b.LecturaID, db.Fecha(b.VenceEn)
+			m["total_centavos"] = b.TotalCentavos
 		case "PEDIDO":
 			m["pedido_id"], m["ya_habia"] = b.PedidoID, b.YaHabia
 		}
@@ -208,6 +216,7 @@ func leerMultipart(w http.ResponseWriter, r *http.Request) (servicio.PedidoConsu
 		}
 		switch parte.FormName() {
 		case "foto":
+			p.NombreFoto = parte.FileName()
 			p.Foto, err = io.ReadAll(io.LimitReader(parte, servicio.MaxBoletaBytes+1))
 			if err == nil && len(p.Foto) == 0 {
 				p.Foto = []byte{0} // una foto vacía no es una imagen: boleta_invalida
@@ -272,7 +281,7 @@ func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
 			CreatedAt: db.Fecha(res.Respuesta.CreadoEn)},
 		Pasos:   pasosOut(res.Pasos),
 		Cupo:    cupoOut{Usados: res.Usados, Total: res.Total},
-		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(res.Borradores),
+		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(m.svc.CompletarTotales(r.Context(), res.Borradores)),
 		ProductoIDs: servicio.ProductosDePasos(res.Pasos),
 	})
 }
@@ -281,7 +290,11 @@ func adjuntoDe(a *dominio.AdjuntoAsistente) *adjuntoOut {
 	if a == nil {
 		return nil
 	}
-	return &adjuntoOut{ID: a.ID, ProveedorID: a.ProveedorID, Bytes: a.Bytes}
+	out := &adjuntoOut{ID: a.ID, ProveedorID: a.ProveedorID, Bytes: a.Bytes}
+	if a.Nombre != "" {
+		out.Nombre = &a.Nombre
+	}
+	return out
 }
 
 func (m *manejadorAsistente) cancelar(w http.ResponseWriter, r *http.Request) {
@@ -379,7 +392,7 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil), ProductoIDs: []int64{}}
 		if msg.Rol == dominio.RolAsistente {
 			if pedido != nil {
-				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(servicio.BorradoresDePasos(pedido.Pasos))
+				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(m.svc.CompletarTotales(r.Context(), servicio.BorradoresDePasos(pedido.Pasos)))
 				fila.ProductoIDs = servicio.ProductosDePasos(pedido.Pasos)
 			}
 		} else {

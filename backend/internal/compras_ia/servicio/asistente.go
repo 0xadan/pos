@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
@@ -81,9 +82,11 @@ type DepsAsistente struct {
 type Asistente struct {
 	d DepsAsistente
 
-	mu       sync.Mutex // guarda ocupado y cancelar
+	mu       sync.Mutex // guarda ocupado, cancelar, paso y buscando
 	ocupado  bool
 	cancelar context.CancelCauseFunc
+	paso     int    // paso en curso de la consulta (0 = todavía ninguno)
+	buscando string // qué está mirando ese paso
 }
 
 // NuevoAsistente arma el servicio.
@@ -139,6 +142,7 @@ type PedidoConsulta struct {
 	Texto          string
 	// Foto y ProveedorID: la foto de una boleta adjunta (JPG o PNG hasta 10 MiB); vacía = sin adjunto.
 	Foto        []byte
+	NombreFoto  string
 	ProveedorID int64
 }
 
@@ -154,6 +158,88 @@ type Borrador struct {
 	VenceEn     time.Time
 	PedidoID    int64
 	YaHabia     bool
+	// TotalCentavos: COMPRA_A_REVISAR, lo que suman las líneas leídas (nil = no se sabe). No va al modelo.
+	TotalCentavos *dinero.Centavos
+}
+
+// buscandoEn dice en una palabra qué mira la función en curso («Buscando en tus ventas…»).
+func buscandoEn(funcion string) string {
+	switch funcion {
+	case dominio.HerrVentasResumen, dominio.HerrProductosMasVendidos, dominio.FuncArmarReposicion:
+		return "ventas"
+	case dominio.HerrBuscarProducto:
+		return "productos"
+	case dominio.HerrHistorialPrecioCosto:
+		return "precios"
+	case dominio.HerrEtiquetasPendientes, dominio.FuncEncolarEtiquetas:
+		return "etiquetas"
+	case dominio.HerrOfertasVigentes, dominio.FuncProponerOferta, dominio.HerrArmarCartel:
+		return "ofertas"
+	case dominio.HerrCobrosRecibidos:
+		return "cobros"
+	case dominio.HerrCajaTurnoActual:
+		return "turnos"
+	case dominio.HerrRentabilidad:
+		return "números"
+	case dominio.HerrComprasResumen, dominio.FuncCargarBoleta:
+		return "compras"
+	case dominio.HerrCompararCostos:
+		return "costos"
+	}
+	return "datos"
+}
+
+// CompletarTotales pone en cada compra a revisar el total de las líneas guardadas de esa lectura.
+func (s *Asistente) CompletarTotales(ctx context.Context, bs []Borrador) []Borrador {
+	if s.d.Boletas == nil || s.d.Boletas.d.Lecturas == nil {
+		return bs
+	}
+	for i := range bs {
+		if bs[i].Tipo != "COMPRA_A_REVISAR" {
+			continue
+		}
+		rev, ok, err := s.d.Boletas.d.Lecturas.LeerRevision(ctx, bs[i].LecturaID)
+		if err != nil {
+			s.d.Logger.Warn("ia: no se pudo leer el total de una compra a revisar", "lectura_id", bs[i].LecturaID, "error", err)
+		}
+		if err != nil || !ok {
+			continue
+		}
+		bs[i].TotalCentavos = totalRevision(rev.LineasJSON)
+	}
+	return bs
+}
+
+// totalRevision suma las líneas leídas: con propuesta de compra, la propuesta; sin producto, precio por
+// cantidad de la boleta. nil si ninguna línea trae los dos datos o si la cuenta desborda.
+func totalRevision(lineasJSON string) *dinero.Centavos {
+	var g revisionGuardada
+	if json.Unmarshal([]byte(lineasJSON), &g) != nil {
+		return nil
+	}
+	var total dinero.Centavos
+	hay := false
+	for _, l := range g.Lineas {
+		var costo dinero.Centavos
+		var cantidad dinero.Milesimas
+		switch {
+		case l.Propuesta != nil:
+			costo, cantidad = l.Propuesta.CostoUnitario, l.Propuesta.CantidadMilesimas
+		case l.PrecioCostoCentavos != nil && l.CantidadMilesimas != nil:
+			costo, cantidad = *l.PrecioCostoCentavos, *l.CantidadMilesimas
+		default:
+			continue
+		}
+		importe, err := dinero.ImporteLinea(costo, cantidad)
+		if err != nil || importe > dinero.MaxImporteCentavos-total {
+			return nil
+		}
+		total, hay = total+importe, true
+	}
+	if !hay {
+		return nil
+	}
+	return &total
 }
 
 // PasoEnCurso es lo que recibe una función BORRADOR del paso que se está ejecutando.
@@ -196,7 +282,10 @@ type EstadoAsistente struct {
 	MaxPasos      int
 	PlazoSegundos int
 	Ocupado       bool
-	Herramientas  []dominio.Declaracion
+	// PasoActual y Buscando describen la consulta en curso (0 y "" si no hay una función corriendo todavía).
+	PasoActual   int
+	Buscando     string
+	Herramientas []dominio.Declaracion
 }
 
 // CupoAgotadoError lleva el tope para el mensaje; es dominio.ErrCupoAgotado.
@@ -248,7 +337,7 @@ func (s *Asistente) Estado(ctx context.Context) (EstadoAsistente, error) {
 	}
 	est.UsadosHoy = n
 	s.mu.Lock()
-	est.Ocupado = s.ocupado
+	est.Ocupado, est.PasoActual, est.Buscando = s.ocupado, s.paso, s.buscando
 	s.mu.Unlock()
 	switch _, err := s.clave(ctx); {
 	case !s.d.AsistenteHabilitado:
@@ -323,8 +412,26 @@ func (s *Asistente) tomar() bool {
 
 func (s *Asistente) soltar() {
 	s.mu.Lock()
-	s.ocupado, s.cancelar = false, nil
+	s.ocupado, s.cancelar, s.paso, s.buscando = false, nil, 0, ""
 	s.mu.Unlock()
+}
+
+// maxNombreAdjunto es el largo que se guarda del nombre de la foto (es solo para mostrar).
+const maxNombreAdjunto = 200
+
+// nombreArchivo deja el nombre sin carpetas ni caracteres de control, recortado. No va al modelo.
+func nombreArchivo(n string) string {
+	n = n[strings.LastIndexAny(n, `/\`)+1:]
+	n = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, n))
+	if utf8.RuneCountInString(n) > maxNombreAdjunto {
+		n = string([]rune(n)[:maxNombreAdjunto])
+	}
+	return n
 }
 
 // validarTexto recorta los bordes y controla largo, letras y números de documento.
@@ -381,7 +488,8 @@ func (s *Asistente) Consultar(ctx context.Context, p PedidoConsulta) (RespuestaC
 		if err != nil {
 			return RespuestaConsulta{}, err
 		}
-		adjunto = &dominio.AdjuntoAsistente{ProveedorID: p.ProveedorID, Mime: mime, Bytes: len(p.Foto), SHA256: sha}
+		adjunto = &dominio.AdjuntoAsistente{ProveedorID: p.ProveedorID, Mime: mime, Bytes: len(p.Foto), SHA256: sha,
+			Nombre: nombreArchivo(p.NombreFoto)}
 	}
 	var hist []dominio.Entrada
 	if p.ConversacionID != nil {
@@ -551,6 +659,9 @@ func (s *Asistente) bucle(ctx context.Context, clave registro.Secreto, pedido do
 			if numero++; numero > dominio.MaxPasos {
 				return dominio.MensajeCortadoPasos, "", pasos, nil
 			}
+			s.mu.Lock()
+			s.paso, s.buscando = numero, buscandoEn(ll.Nombre)
+			s.mu.Unlock()
 			paso, resultado, yaRegistrado := s.ejecutarPaso(run, pedido, numero, ll, st)
 			// Se registra apenas termina, antes de devolver el resultado al modelo. Un borrador ya dejó su
 			// paso en la transacción que lo creó.

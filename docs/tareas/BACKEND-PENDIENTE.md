@@ -430,13 +430,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Falta el backend.** La pantalla dibuja los avisos que lleguen.
 
 ### Asistente: paso en curso de la consulta (H-Asistente-estados, T-CERO-09)
-**Falta el backend.** `GET /api/asistente/estado` suma, mientras hay una consulta en curso, `"paso_actual": 2` y `"buscando": "ventas"` (palabra suelta para «Buscando en tus …»). Sin consulta, se omiten. La pantalla consulta cada 2 s mientras responde; hoy muestra «paso — de 6» y «datos».
+**Backend hecho (T-NUE-63); falta conectar la pantalla.** `GET /api/asistente/estado` (Dueño verificado, como antes) suma `"paso_actual": 2|null` y `"buscando": "ventas"|null`: van siempre, en `null` si no hay consulta o todavía no corrió ninguna función. Entre un paso y otro queda el último. Palabras: `ventas`, `productos`, `precios`, `etiquetas`, `ofertas`, `cobros`, `turnos`, `números`, `compras`, `costos` o `datos`.
 
 ### Asistente: nombre del archivo de la boleta adjunta (H-Boleta-y-respondiendo, T-CERO-09)
-**Falta el backend.** El `adjunto` de `POST /api/asistente/mensajes` y de `GET /api/asistente/conversaciones/{id}` suma `"nombre": "boleta.jpg"`. Hoy solo se ve en la conversación recién enviada.
+**Backend hecho (T-NUE-63, migración 0079); falta conectar la pantalla.** El `adjunto` de `POST /api/asistente/mensajes` y de `GET /api/asistente/conversaciones/{id}` suma `"nombre": "boleta.jpg"|null` (`null` en los adjuntos de antes o sin nombre; sin carpetas, hasta 200 letras). Sale del `filename` de la parte `foto` del multipart; no va al modelo.
 
 ### Asistente: total de la compra a revisar (H-Boleta-y-respondiendo, T-CERO-09)
-**Falta el backend.** El borrador `COMPRA_A_REVISAR` suma `"total_centavos": 4850000`. Hoy la tarjeta dice «—».
+**Backend hecho (T-NUE-63); falta conectar la pantalla.** Cada borrador `COMPRA_A_REVISAR` (respuesta del mensaje y conversación guardada) suma `"total_centavos": 4850000|null`: la suma de las líneas leídas (la propuesta de compra; en las que no cruzaron con un producto, precio por cantidad de la boleta). Es `null` si ninguna línea trae los dos datos. No va al modelo.
 
 ### Asistente e IA: fecha de la clave y clave rechazada (H-Asistente-e-IA, T-CERO-09)
 **Falta el backend.** `GET /api/ia/estado` suma `"clave_cargada_en"` (UTC, con clave cargada) y el estado `"rechazada"` cuando Google rechazó la última llamada con la clave guardada (se limpia al cargar otra). Hoy dice «Se cargó el —.» y la rechazada no aparece. «Termina en …» no se muestra ni se pide: la clave nunca se muestra, ni en parte (RNF-04).

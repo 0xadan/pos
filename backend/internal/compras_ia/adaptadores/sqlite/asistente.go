@@ -239,7 +239,7 @@ func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) 
 		return c, err
 	}
 	adj, err := q.QueryContext(ctx,
-		`SELECT id, conversacion_id, mensaje_id, proveedor_id, mime, bytes, sha256 FROM asistente_adjunto
+		`SELECT id, conversacion_id, mensaje_id, proveedor_id, mime, bytes, sha256, COALESCE(nombre, '') FROM asistente_adjunto
 		 WHERE conversacion_id = ? ORDER BY id`, id)
 	if err != nil {
 		return c, fmt.Errorf("leer los adjuntos del asistente: %w", err)
@@ -247,7 +247,7 @@ func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) 
 	defer adj.Close()
 	for adj.Next() {
 		var a dominio.AdjuntoAsistente
-		if err := adj.Scan(&a.ID, &a.ConversacionID, &a.MensajeID, &a.ProveedorID, &a.Mime, &a.Bytes, &a.SHA256); err != nil {
+		if err := adj.Scan(&a.ID, &a.ConversacionID, &a.MensajeID, &a.ProveedorID, &a.Mime, &a.Bytes, &a.SHA256, &a.Nombre); err != nil {
 			return c, fmt.Errorf("leer los adjuntos del asistente: %w", err)
 		}
 		for i := range c.Mensajes {
@@ -263,9 +263,9 @@ func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) 
 // se guardan acá: viven como foto pendiente de la lectura.
 func (RepoAsistente) InsertarAdjunto(ctx context.Context, tx db.Ejecutor, a dominio.AdjuntoAsistente) (int64, error) {
 	r, err := tx.ExecContext(ctx,
-		`INSERT INTO asistente_adjunto (conversacion_id, mensaje_id, tipo, proveedor_id, mime, bytes, sha256, created_at)
-		 VALUES (?, ?, 'BOLETA', ?, ?, ?, ?, ?)`,
-		a.ConversacionID, a.MensajeID, a.ProveedorID, a.Mime, a.Bytes, a.SHA256, db.Fecha(a.CreadoEn))
+		`INSERT INTO asistente_adjunto (conversacion_id, mensaje_id, tipo, proveedor_id, mime, bytes, sha256, nombre, created_at)
+		 VALUES (?, ?, 'BOLETA', ?, ?, ?, ?, NULLIF(?, ''), ?)`,
+		a.ConversacionID, a.MensajeID, a.ProveedorID, a.Mime, a.Bytes, a.SHA256, a.Nombre, db.Fecha(a.CreadoEn))
 	if err != nil {
 		return 0, fmt.Errorf("guardar el adjunto del asistente: %w", err)
 	}
