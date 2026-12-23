@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- Se puede deshacer el descarte de un ticket en espera (10 minutos, misma caja y turno).
 - **Mercado Pago no acepta la clave de otro CUIT:** si la clave que pegás es de otro CUIT que el de la cuenta, no se guarda.
 - **Copias de seguridad: la de antes de actualizar ahora aparece en la lista** y sube a Drive como las demás.
 - **La factura del cobro de cuenta sale a nombre del cliente** cuando tiene el documento cargado en su ficha, aunque el monto sea chico. La pantalla todavía no muestra la frase con el nombre.

@@ -333,11 +333,11 @@ func (*Repositorio) SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (i
 func (*Repositorio) InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO venta
 		(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora,
-		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, motivo_cancelacion, created_at, nota)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.NumeroTicket, v.TurnoID, v.UsuarioID, v.DispositivoID, entero(v.ClienteID), db.Fecha(v.FechaHora),
 		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos),
-		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt))
+		string(v.Estado), bit(v.FacturarManual), texto(v.MotivoCancelacion), db.Fecha(v.CreatedAt), texto(v.Nota))
 	if err != nil {
 		return 0, fmt.Errorf("guardar venta: %w", err)
 	}

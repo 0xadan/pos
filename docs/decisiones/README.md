@@ -84,3 +84,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0103 | El formato de la etiqueta de balanza (`balanza_ean`) es un flag editable con dos formatos en pantalla (cambia el punto 4 del 0025) | aceptada (2026-12-23), backend | T-NUE-71 |
 | 0104 | Cobro de cuenta: la factura sale a nombre del cliente con documento (cambia el 0042 y el 0041 bajo el tope) | aceptada (2026-12-23), backend | T-NUE-84 |
 | 0105 | La clave de Mercado Pago de otro CUIT se rechaza sin guardar (cambia el 0029) | aceptada (2026-12-23), backend | T-NUE-85 |
+| 0106 | Deshacer el descarte de un ticket en espera crea un ticket nuevo | aceptada (2026-12-23), backend | T-NUE-87 |

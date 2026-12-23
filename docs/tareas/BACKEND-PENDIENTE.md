@@ -637,9 +637,9 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 **Backend hecho (T-NUE-86); falta conectar la pantalla.** Migración 0102. Sin cambios de ruta ni errores: `GET /api/backups` devuelve `origen: "ACTUALIZACION"` (con `turno_id: null`, `cajero_nombre` = el Dueño) en la copia que hace la actualización; con Drive conectado queda en la cola y sube cuando el sistema vuelve a arrancar. Solo desde la segunda actualización: la primera la hace el programa viejo, que no la anota.
 
 ### Deshacer un ticket en espera descartado (C-En-espera, fidelidad)
-- **Falta el backend.** La caja muestra «Descartaste el ticket de las 10:27 ($5.840). Deshacer» hasta el próximo producto.
-- **Contrato:** `POST /api/ventas/{id}/recuperar` (sin cuerpo útil) → 200. Devuelve a «en espera» un ticket descartado con `/descartar`, solo del mismo dispositivo y turno, y queda auditado. 404 `no_existe`; 409 `sin_turno` / `transicion_invalida`. Pide tocar la máquina de estados de la venta: necesita aprobación.
-- La lámina no dibuja la pregunta del motivo; la pantalla la conserva porque RF-02 la exige.
+**Backend hecho (T-NUE-87); falta conectar la pantalla.** - `POST /api/ventas/{id}/recuperar` (sin cuerpo; `{id}` es el ticket descartado) → 200 `{venta, en_espera}`, con `venta` = el ticket NUEVO en espera (otro `id` y número). Repetirlo devuelve el mismo mientras siga en espera.
+- 404 `no_existe` (no es de esta caja); 409 `sin_turno`; 409 `transicion_invalida` «Ese ticket ya no se puede recuperar.» (no se descartó desde la espera, otro turno, más de 10 minutos o el nuevo ya salió de la espera). Cajero permitido, sin PIN.
+- ADR 0106, propuesta 0110. La lámina no dibuja la pregunta del motivo; la pantalla la conserva porque RF-02 la exige.
 
 ### Cliente: desde cuándo está vencido (C-Cliente, fidelidad)
 - **Falta el backend.** `antiguedad.vencido_desde` (`AAAA-MM-DD`, ausente sin vencido) en `GET /api/clientes`. La caja muestra «vencidos desde el 02/12.»; sin el dato, «—».

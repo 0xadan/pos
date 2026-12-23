@@ -25,6 +25,7 @@ const (
 	AccionItemBorrado          = "ITEM_BORRADO"
 	AccionItemRestaurado       = "ITEM_RESTAURADO"
 	AccionTicketCancelado      = "TICKET_CANCELADO"
+	AccionTicketRecuperado     = "TICKET_RECUPERADO"
 	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
 	AccionTicketReimpreso      = "TICKET_REIMPRESO"
 	AccionDescuentoManual      = dominio.AuditoriaDescuentoManual
@@ -48,6 +49,7 @@ func Acciones() []string {
 		AccionPartesDevueltas,
 		AccionParteDevueltaAMano,
 		AccionTicketCancelado,
+		AccionTicketRecuperado,
 		AccionFiadoSobreLimite,
 		AccionTicketReimpreso,
 		AccionDescuentoManual,
@@ -345,6 +347,10 @@ type Repositorio interface {
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarNotaVenta guarda o borra (nil) la nota de una venta EnCurso.
 	ActualizarNotaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, nota *string) error
+	// UltimoDescarte dice cuándo se descartó desde la espera (false si no se descartó así); VentaRecuperada,
+	// la venta nueva que ya salió de ella.
+	UltimoDescarte(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error)
+	VentaRecuperada(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, bool, error)
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de

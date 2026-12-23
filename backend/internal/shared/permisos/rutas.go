@@ -393,6 +393,7 @@ var Permitidas = map[string]bool{
 	"POST /api/ventas/{id}/comprobantes/{cid}/imprimir":     true,
 	"POST /api/ventas/{id}/comprobantes/{cid}/nota-credito": true, // pide el PIN del Dueño (ADR 0093)
 	"POST /api/ventas/{id}/descartar":                       true,
+	"POST /api/ventas/{id}/recuperar":                       true, // deshace su propio descarte
 	"POST /api/ventas/{id}/devoluciones":                    true,
 	"POST /api/ventas/{id}/reimprimir":                      true,
 	"PUT /api/ventas/{id}/nota":                             true,
