@@ -42,6 +42,9 @@ type productoEntrada struct {
 	// Costo sin impuestos y los impuestos que se le suman (RF-92): opcionales; sin ellos se guardan en NULL.
 	CostoNetoCentavos *int64  `json:"costo_neto_centavos"`
 	CostoImpuestosIDs []int64 `json:"costo_impuestos_ids"`
+	// Porcentajes sueltos sobre el costo sin impuestos (T-NUE-26): los dos o ninguno, sin costo_impuestos_ids.
+	CostoIVAPB            *int64 `json:"costo_iva_pb"`
+	CostoOtrosImpuestosPB *int64 `json:"costo_otros_impuestos_pb"`
 }
 
 // opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
@@ -87,6 +90,21 @@ func plano[T ~int64](v *T) *int64 {
 	return &x
 }
 
+// porcentajesCosto arma los porcentajes sueltos; si vino uno solo, el otro es 0.
+func porcentajesCosto(iva, otros *int64) *dominio.PorcentajesCosto {
+	if iva == nil && otros == nil {
+		return nil
+	}
+	p := &dominio.PorcentajesCosto{}
+	if iva != nil {
+		p.IVAPB = dinero.PuntosBasicos(*iva)
+	}
+	if otros != nil {
+		p.OtrosPB = dinero.PuntosBasicos(*otros)
+	}
+	return p
+}
+
 func (e productoEntrada) datos() dominio.DatosProducto {
 	return dominio.DatosProducto{
 		Referencia:          e.Referencia,
@@ -108,6 +126,7 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		ConfirmarGrupo:      e.ConfirmarGrupo,
 		CostoNetoCentavos:   convertir[dinero.Centavos](e.CostoNetoCentavos),
 		CostoImpuestosIDs:   e.CostoImpuestosIDs,
+		CostoPorcentajes:    porcentajesCosto(e.CostoIVAPB, e.CostoOtrosImpuestosPB),
 	}
 }
 
@@ -144,6 +163,9 @@ type productoSalida struct {
 	// Costo sin impuestos y los impuestos que se le suman (RF-92); null y [] si el costo es el final.
 	CostoNetoCentavos *int64  `json:"costo_neto_centavos"`
 	CostoImpuestosIDs []int64 `json:"costo_impuestos_ids"`
+	// Porcentajes sueltos (T-NUE-26); null si el costo no los usa.
+	CostoIVAPB            *int64 `json:"costo_iva_pb"`
+	CostoOtrosImpuestosPB *int64 `json:"costo_otros_impuestos_pb"`
 	// GrupoPrecio es el grupo de precio del producto (RF-93); null = sin grupo. Sin claves de costo: lo ve el Cajero.
 	GrupoPrecio *grupoProductoSalida `json:"grupo_precio"`
 }
@@ -170,6 +192,11 @@ func salidaProducto(p dominio.Producto) productoSalida {
 	if g := p.GrupoPrecio; g != nil {
 		grupo = &grupoProductoSalida{ID: g.ID, Nombre: g.Nombre, CantidadProductos: g.CantidadProductos}
 	}
+	var ivaPB, otrosPB *int64
+	if c := p.CostoPorcentajes; c != nil {
+		iva, otros := int64(c.IVAPB), int64(c.OtrosPB)
+		ivaPB, otrosPB = &iva, &otros
+	}
 	ids := p.CostoImpuestosIDs
 	if ids == nil {
 		ids = []int64{}
@@ -177,6 +204,8 @@ func salidaProducto(p dominio.Producto) productoSalida {
 	return productoSalida{
 		CostoNetoCentavos:     plano(p.CostoNetoCentavos),
 		CostoImpuestosIDs:     ids,
+		CostoIVAPB:            ivaPB,
+		CostoOtrosImpuestosPB: otrosPB,
 		GrupoPrecio:           grupo,
 		StockMinimo:           minimo,
 		ControlaStock:         p.ControlaStock,
@@ -336,7 +365,7 @@ type productoDetalleSalida struct {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "grupo_precio_id", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb") {
 		return
 	}
 	var (
@@ -362,7 +391,7 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 	}
 	var e productoEntrada
 	// grupo_precio_id no se acepta acá: la pertenencia al grupo va por /api/grupos-precio (da 400).
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido", "confirmar_grupo", "costo_neto_centavos", "costo_impuestos_ids", "costo_iva_pb", "costo_otros_impuestos_pb") {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())

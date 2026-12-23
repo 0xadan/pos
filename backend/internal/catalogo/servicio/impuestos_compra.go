@@ -27,6 +27,20 @@ func (s *Servicio) ImpuestosCompra(ctx context.Context) ([]dominio.ImpuestoCompr
 // con los dos campos normalizados (nil si no hay desglose).
 func (s *Servicio) resolverCostoNeto(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto) (dominio.DatosProducto, error) {
 	ids := dominio.IDsUnicos(d.CostoImpuestosIDs)
+	if pct := d.CostoPorcentajes; pct != nil {
+		if d.CostoNetoCentavos == nil || len(ids) > 0 {
+			return d, dominio.DatosInvalidos("Los datos del costo no son válidos.")
+		}
+		res, err := dominio.CalcularCostoConImpuestos(*d.CostoNetoCentavos, pct.IVAPB, pct.OtrosPB)
+		if err != nil {
+			return d, err
+		}
+		if res.Final != d.CostoCentavos {
+			return d, dominio.DatosInvalidos(dominio.MsgCostoNoCoincide)
+		}
+		d.CostoImpuestosIDs = nil
+		return d, nil
+	}
 	if d.CostoNetoCentavos == nil || len(ids) == 0 {
 		d.CostoNetoCentavos, d.CostoImpuestosIDs = nil, nil
 		return d, nil
@@ -94,7 +108,7 @@ func (s *Servicio) sumarIVATx(ctx context.Context, tx db.Ejecutor, d dominio.Dat
 
 // sinCostoNeto quita el desglose: el costo cambió por otro camino y el neto guardado ya no corresponde.
 func sinCostoNeto(d dominio.DatosProducto) dominio.DatosProducto {
-	d.CostoNetoCentavos, d.CostoImpuestosIDs = nil, nil
+	d.CostoNetoCentavos, d.CostoImpuestosIDs, d.CostoPorcentajes = nil, nil, nil
 	return d
 }
 

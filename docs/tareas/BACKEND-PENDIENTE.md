@@ -367,3 +367,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 - `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`.
 - Las filas «Costo / IVA / Costo final» salen de `POST /api/catalogo/costo-con-impuestos` (la ruta que ya usa la ficha).
+
+## «Impuestos del costo»: otros impuestos como porcentaje libre (T-NUE-26, RF-92)
+
+**Backend hecho; falta conectar la pantalla.** Migración `0079_costo_porcentajes`.
+
+- `POST /api/productos` y `PUT /api/productos/{id}`: campos opcionales `costo_iva_pb` (0, 1050 o 2100) y `costo_otros_impuestos_pb` (0 a 10000), junto con `costo_neto_centavos` y **sin** `costo_impuestos_ids`. `costo_centavos` tiene que ser el final que da `POST /api/catalogo/costo-con-impuestos` con los mismos datos.
+- La ficha devuelve los tres (`costo_neto_centavos`, `costo_iva_pb`, `costo_otros_impuestos_pb`); null si el costo es el final. El Cajero no los recibe.
+- Errores: 400 `datos_invalidos` (final que no coincide, porcentajes con ids, sin neto, fuera de rango).
+- Como el resto del `PUT`, si no se mandan se limpian. Si el costo cambia por otro camino (compra, grupo, aumento), se limpian solos.
+- La forma vieja con `costo_impuestos_ids` (impuestos con nombre) sigue andando.

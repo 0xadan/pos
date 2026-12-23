@@ -60,6 +60,15 @@ type DatosProducto struct {
 	// Costo sin impuestos y ids de impuesto_compra que se le suman (RF-92); nil = el costo es el final.
 	CostoNetoCentavos *dinero.Centavos
 	CostoImpuestosIDs []int64
+	// CostoPorcentajes son los porcentajes sueltos sobre el costo neto, en vez de los impuestos con
+	// nombre (RF-92, T-NUE-26); nil = no se usan.
+	CostoPorcentajes *PorcentajesCosto
+}
+
+// PorcentajesCosto son el IVA y los otros impuestos de un costo, escritos en la ficha.
+type PorcentajesCosto struct {
+	IVAPB   dinero.PuntosBasicos
+	OtrosPB dinero.PuntosBasicos
 }
 
 // Unidades del contenido neto y su tope (1.000.000 g o ml).
