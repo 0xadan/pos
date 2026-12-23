@@ -1,6 +1,6 @@
 # Propuesta 0111: acciones nuevas en el registro de auditoría
 
-**Estado:** aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+**Estado:** aprobada por delegación (2026-12-23); y aplicada al maestro v3.25.
 
 La lámina I-Auditoria lista acciones que no se registraban.
 

@@ -1,6 +1,6 @@
 # Propuesta 0112: el PIN no se repite
 
-**Estado:** aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+**Estado:** aprobada por delegación (2026-12-23); y aplicada al maestro v3.25.
 
 ## Cambio a RF-26
 Agregar:

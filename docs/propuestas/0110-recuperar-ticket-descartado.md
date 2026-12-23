@@ -1,6 +1,6 @@
 # Propuesta 0110: deshacer el descarte de un ticket en espera
 
-**Estado:** aprobada por delegación (2026-12-23); pendiente de aplicar al maestro.
+**Estado:** aprobada por delegación (2026-12-23); y aplicada al maestro v3.25.
 
 La lámina C-En-espera muestra «Descartaste el ticket de las 10:27 ($5.840). Deshacer».
 

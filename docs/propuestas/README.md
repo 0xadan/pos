@@ -117,3 +117,8 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0106 | rubro del proveedor y reposición en packs | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
 | 0107 | Impuestos de las compras: sacar un IVA y un impuesto «a mano» (RF-92) | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | T-NUE-70 |
 | 0108 | el Cajero registra mermas sin ver costos | aprobada por delegación (2026-12-23) y aplicada al maestro v3.24 | rediseño desde cero |
+| 0109 | La factura del cobro de cuenta sale a nombre del cliente (RN-09) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-84 |
+| 0110 | Deshacer el descarte de un ticket en espera (RF-02, 7.4, RN-21) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-87 |
+| 0111 | Acciones nuevas en la auditoría (RN-21) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-91 |
+| 0112 | El PIN no se repite entre usuarios activos (RF-26) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-95 |
+| 0113 | Seguimiento de la etapa: factura a pedido del cobro de cuenta en efectivo, 7.2 y 7.4 con las migraciones 0079 a 0102, conciliación, códigos de auditoría y ajustes de RF-07, RF-12, RF-22, RF-26, RF-53, RF-87, RF-89, RF-93 y 10.5 (RN-01, RN-04, RN-21) | aprobada por delegación (2026-12-23); y aplicada al maestro v3.25 v3.25 (`aplicar_propuestas_2.py`) | T-NUE-14 a T-NUE-95 |
