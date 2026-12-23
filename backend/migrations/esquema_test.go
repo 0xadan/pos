@@ -297,6 +297,7 @@ func TestEsquema_Columnas(t *testing.T) {
 			{"apertura", "TEXT", 1, 0},
 			{"cierre", "TEXT", 0, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"nota_cierre", "TEXT", 0, 0},
 		},
 		"caja_turno_mas_usado": {
 			{"turno_id", "INTEGER", -1, 1},

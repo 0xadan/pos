@@ -403,3 +403,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - El objeto `resumen` de `POST /api/caja/turno/cierre-x`, `…/cierre-z/previa` y `…/cierre-z` suma `"ventas_detalle":[{"medio":"TARJETA","cuenta_cobro_id":3,"cuenta_nombre":"Point del mostrador","cantidad_ventas":6,"monto_centavos":11875000,"lotes":["042"]}]`.
 - Solo ventas (sin cobros de cuenta ni devoluciones), ordenado efectivo, transferencia, QR, tarjeta y fiado. `cuenta_cobro_id` y `cuenta_nombre` null sin cuenta; `lotes` solo con tarjeta a mano (si no, `[]`).
 - «Total vendido · 75 ventas» = suma de `monto_centavos` y `cantidad_ventas` del resumen (una venta mixta cuenta en cada renglón, así que los renglones pueden sumar más ventas).
+
+## Cierre Z: tickets en espera y nota del cierre (T-NUE-20)
+- **Backend hecho; falta conectar la pantalla** (Z-Cierre-Z; RF-02, RF-20, propuesta 0087, migración 0080). El cambio de comportamiento ya rige: el Cierre Z cancela los tickets en espera.
+- `POST /api/caja/turno/cierre-z/previa` suma `"tickets_en_espera": 2` (los que se van a cancelar): «Hay 2 tickets en espera. Al cerrar se cancelan.» La pantalla actual todavía dice que pasan al turno siguiente: hay que cambiar el texto y las e2e que lo esperen.
+- `POST /api/caja/turno/cierre-z` admite `"nota":"…"` (opcional, hasta 200 caracteres; 400 `datos_invalidos` «La nota del cierre es muy larga.»). La respuesta suma `"tickets_cancelados"` y `"nota"`; `tickets_en_espera` pasa a ser los que quedaron (0, salvo uno con plata cobrada sin cerrar).
+- `GET /api/caja/cierres` suma `"nota"` (`""` sin nota). El impreso del Z lleva la nota y «Se cancelaron N tickets en espera.».

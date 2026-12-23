@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Nota del cierre.** El Cierre Z va a poder guardar una nota, que sale impresa. Falta conectarlo a la pantalla.
 - **Cierre por medio y cuenta.** El Cierre X y el Z van a poder mostrar cuántas ventas hubo por cada medio y cuenta. Falta conectarlo a la pantalla.
 - **Cierres anteriores con más datos.** La lista de cierres va a poder mostrar quién cerró, cuánto se vendió y cuánto quedó en el cajón, también al abrir el turno. Falta conectarlo a la pantalla.
 - **Salir de un cobro en partes.** Si ya se cobró una parte con QR, Point o transferencia y la compra no sigue, con tu PIN se va a poder devolver y volver al ticket. QR y Point se devuelven solos; una transferencia queda anotada para devolver a mano. Falta conectarlo a la pantalla.
@@ -252,6 +253,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- **El Cierre Z cancela los tickets en espera.** Antes pasaban al turno siguiente. Cada uno queda anotado como cancelado.
 - T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
   - **«Quitar fondo» es solo tuyo.** Si entra un Cajero, le sale «Esto lo puede hacer solo el Dueño.» y no se manda nada a Google. Tiene un tope diario de fondos quitados, 30 por defecto, que cambiás en `config/ia.json` (`foto_quitar_fondo_por_dia`, entre 1 y 500). Al llegar al tope, el sistema dice «Llegaste al tope de fondos quitados de hoy. Probá mañana.». Cuenta cada pedido que sale a Google, también si Google falla; los rechazos previos (sin foto, o la foto ya no tiene fondo) no cuentan.
   - **Conciliación del contador:** ahora marca también un pago con más de un comprobante vigente (`doble_comprobante`) y un comprobante de otro CUIT que la cuenta del pago (`cuit_distinto`). Un pago digital sin cuenta ni comprobante ya no arma un CSV vacío en el paquete del mes, y el tope que se muestra es el del mes que consultás.

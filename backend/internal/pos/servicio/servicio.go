@@ -317,6 +317,8 @@ type Repositorio interface {
 	LeerEsperandoPago(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error)
 	ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error)
+	// ListarClavesPausadas devuelve las ventas en espera de todos los dispositivos (Cierre Z).
+	ListarClavesPausadas(ctx context.Context, q db.Ejecutor) ([]ClaveVenta, error)
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
@@ -583,3 +585,6 @@ func dispositivoDe(ctx context.Context) (sesion.Dispositivo, error) {
 	}
 	return disp, nil
 }
+
+// ClaveVenta identifica una venta y el dispositivo que la tiene.
+type ClaveVenta struct{ VentaID, DispositivoID int64 }

@@ -192,6 +192,7 @@ type previaSalida struct {
 	EsperadoEfectivoCentavos int64         `json:"esperado_efectivo_centavos"`
 	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
+	TicketsEnEspera          int           `json:"tickets_en_espera"`
 	Avisos                   []avisoSalida `json:"avisos"`
 }
 
@@ -213,7 +214,7 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
 		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
 		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
-		Avisos: salidaAvisos(p.Avisos),
+		TicketsEnEspera: p.TicketsEnEspera, Avisos: salidaAvisos(p.Avisos),
 	})
 }
 
@@ -242,6 +243,7 @@ type cierreZEntrada struct {
 	Detalle                 []dominio.RenglonConteo  `json:"detalle"` // billete por billete, opcional
 	// FraseBackup se acepta y se ignora (H12 de PC-6, RNF-04): la frase solo se carga con PIN en /api/backups/frase.
 	FraseBackup string `json:"frase_backup"`
+	Nota        string `json:"nota"`
 }
 
 type cierreZSalida struct {
@@ -252,6 +254,8 @@ type cierreZSalida struct {
 	DiferenciaCentavos       int64                    `json:"diferencia_centavos"`
 	Cierre                   string                   `json:"cierre"`
 	TicketsEnEspera          int                      `json:"tickets_en_espera"`
+	TicketsCancelados        int                      `json:"tickets_cancelados"`
+	Nota                     string                   `json:"nota"`
 	LotesPendientes          int                      `json:"lotes_pendientes"`
 	LotesConDiferencia       int                      `json:"lotes_con_diferencia"`
 	ConciliacionesLote       []conciliacionLoteSalida `json:"conciliaciones_lote"`
@@ -287,8 +291,8 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 			Conciliado:        d.Conciliado,
 		})
 	}
-	z, err := m.svc.CerrarZConConteo(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
-		decls, e.Detalle, "")
+	z, err := m.svc.CerrarZConNota(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
+		decls, e.Detalle, e.Nota, "")
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -319,6 +323,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		TurnoID: z.Resumen.TurnoID, Resumen: salidaResumen(z.Resumen),
 		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
+		TicketsCancelados: z.TicketsCancelados, Nota: z.Nota,
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
 		Avisos: salidaAvisos(z.Avisos), Detalle: conteoSalida(e.Detalle),
 		Backup: backupZSalida{Estado: z.Backup.Estado, Texto: z.Backup.Texto, FraseIgnorada: z.FraseIgnorada},
@@ -333,9 +338,10 @@ type cierreSalida struct {
 	AbiertoPor         string `json:"abierto_por"`
 	CerradoPor         string `json:"cerrado_por"`
 	// ContadoEfectivoCentavos es lo que quedó en el cajón al cerrar.
-	ContadoEfectivoCentavos int64 `json:"contado_efectivo_centavos"`
-	VendidoCentavos         int64 `json:"vendido_centavos"`
-	CantidadVentas          int   `json:"cantidad_ventas"`
+	ContadoEfectivoCentavos int64  `json:"contado_efectivo_centavos"`
+	VendidoCentavos         int64  `json:"vendido_centavos"`
+	CantidadVentas          int    `json:"cantidad_ventas"`
+	Nota                    string `json:"nota"`
 	// Detalle es el conteo billete por billete; null si no se cargó.
 	Detalle []dominio.RenglonConteo `json:"detalle"`
 }
@@ -367,7 +373,7 @@ func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
 	for _, c := range l {
 		out = append(out, cierreSalida{TurnoID: c.TurnoID, Apertura: db.Fecha(c.Apertura), Cierre: db.Fecha(c.Cierre),
 			DiferenciaCentavos: int64(c.DiferenciaCentavos), AbiertoPor: c.Operador, CerradoPor: c.CerradoPor,
-			ContadoEfectivoCentavos: int64(c.ContadoCentavos), VendidoCentavos: int64(c.VendidoCentavos), CantidadVentas: c.CantidadVentas, Detalle: c.Conteo})
+			ContadoEfectivoCentavos: int64(c.ContadoCentavos), VendidoCentavos: int64(c.VendidoCentavos), CantidadVentas: c.CantidadVentas, Nota: c.Nota, Detalle: c.Conteo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

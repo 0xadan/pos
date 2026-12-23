@@ -687,7 +687,7 @@ func TestSQLite_DevolucionesYContabilidad(t *testing.T) {
 	}
 
 	// Cerrar Turno 1 y abrir Turno 2 con fondo $20.000.
-	if err := repo.CerrarTurno(t.Context(), b.Escritor(), turno1, 2_600_000, 2_600_000, 0, t0.Add(time.Hour)); err != nil {
+	if err := repo.CerrarTurno(t.Context(), b.Escritor(), turno1, 2_600_000, 2_600_000, 0, t0.Add(time.Hour), ""); err != nil {
 		t.Fatal(err)
 	}
 	t2 := t0.Add(2 * time.Hour)

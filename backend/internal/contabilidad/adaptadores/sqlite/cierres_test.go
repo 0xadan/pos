@@ -75,7 +75,7 @@ func (e *entornoRepoCaja) abrirOtro(fondo int64, cuando time.Time) int64 {
 
 func (e *entornoRepoCaja) cerrar(turno int64, esperado, contado int64, cuando time.Time) {
 	e.t.Helper()
-	if err := e.repo.CerrarTurno(e.t.Context(), e.b.Escritor(), turno, cents(esperado), cents(contado), cents(contado-esperado), cuando); err != nil {
+	if err := e.repo.CerrarTurno(e.t.Context(), e.b.Escritor(), turno, cents(esperado), cents(contado), cents(contado-esperado), cuando, ""); err != nil {
 		e.t.Fatalf("CerrarTurno(%d): %v", turno, err)
 	}
 }
@@ -235,7 +235,7 @@ func TestRepositorio_ListarCerrados(t *testing.T) {
 		}
 	}
 	// Doble cierre: el turno ya no está ABIERTO.
-	if err := e.repo.CerrarTurno(t.Context(), e.b.Escritor(), ids[0], 0, 0, 0, cuando); !errors.Is(err, dominio.ErrSinTurno) {
+	if err := e.repo.CerrarTurno(t.Context(), e.b.Escritor(), ids[0], 0, 0, 0, cuando, ""); !errors.Is(err, dominio.ErrSinTurno) {
 		t.Errorf("CerrarTurno sobre cerrado = %v; quiero ErrSinTurno", err)
 	}
 }
