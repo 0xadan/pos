@@ -645,7 +645,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 **Backend hecho (T-NUE-88); falta conectar la pantalla.** - `antiguedad.vencido_desde` (`AAAA-MM-DD`, Buenos Aires: primer día en que lo más viejo sin pagar pasó el plazo; ausente sin vencido) en todas las respuestas de clientes que ya traen `antiguedad` (`GET /api/clientes` y la ficha). RF-86.
 
 ### Texto de la venta cruzada (C-Venta, fidelidad)
-- **Falta el backend.** La lámina dice «Llevando 100 g de queso cremoso: $300 menos.»; `aviso.texto` dice «Sumá 100 g de Queso cremoso y llevate $300 menos.». Cambiar `textoAviso` (`pos/servicio/ofertas.go`).
+**Backend hecho (T-NUE-89); falta conectar la pantalla.** - `aviso.texto` de `GET /api/caja/ofertas/aviso` (misma ruta y forma) ahora dice «Llevando 100 g de Queso cremoso: $300 menos.». El nombre va como está cargado el producto (no se pasa a minúsculas: rompería las marcas). RF-84.
 
 # Fidelidad al lienzo: backend hecho
 
