@@ -7,7 +7,7 @@
 ## 1. Cobros QR y con terminal que no se pueden confirmar
 - **Terminal sin respuesta** (`Timeout`) y sin orden conocida: pasados `vence_en` + margen se cierra `Cancelado` con la auditoría y el aviso de «cobro sin confirmar», igual que el QR. Antes decía «El cobro venció.» y nadie avisaba que podía estar cobrado.
 - **Creado y sin orden** (la PC se apagó al mandarla): igual que el anterior. Si Mercado Pago la rechazó con 429 no hay orden que revisar y sale «El cobro venció.».
-- **Token rechazado (401/403)**: la cuenta no se consulta más, pero cada cobro vencido con orden se pregunta una última vez; si Mercado Pago sigue sin aceptar el token, se cierra con ese mismo aviso. Antes quedaban abiertos y no dejaban cerrar el turno.
+- **Token rechazado (401/403)**: la cuenta no se consulta más, pero cada cobro vencido con orden se pregunta una última vez; si Mercado Pago sigue sin aceptar el token, se cierra con ese mismo aviso; si no se le pudo preguntar (corte, espera), sigue abierto y se vuelve a probar. Antes quedaban abiertos y no dejaban cerrar el turno.
 - **Token ilegible** (la clave de datos cambió): se avisa antes de abrir el cobro (`ErrTokenIlegible`), no después.
 - Abrir un cobro QR o Point durante la espera ante 429 da `mp_limite`, como ya hacía la transferencia (ADR 0031).
 
@@ -34,10 +34,12 @@ Mismo criterio que el cobro de cuenta (ADR 0062), para la devolución de una ven
 Un pago por transferencia confirmado a mano (venta o cobro de cuenta) puede coincidir en cuenta, monto y horario con varios cobros recibidos. Si no se pudo emparejar y **alguno está `AFacturar`**, facturar el pago puede facturar dos veces la misma plata (RN-23.3):
 - En la misma transacción del pago se anota en `transferencia_a_elegir` (migración 0068). Si ningún candidato se facturó no se retiene nada: quedan `ARevisar`, como antes.
 - El evento de facturación factura los demás pagos y sigue `PENDIENTE`, mirando cada minuto. No es un estado nuevo del comprobante: todavía no existe ninguno.
-- Se resuelve al vincular un cobro (`pago.id_externo`), que no emite otra factura si ya la tenía, o con «Ninguna de estas» (`ninguna_en`), que factura el pago aparte y no deja que el emparejamiento automático lo vuelva a unir a un cobro ya facturado. Si otro pago se lleva el último candidato facturado, el pago se suelta solo.
+- Se resuelve al vincular un cobro (`pago.id_externo`), que no emite otra factura si ya la tenía, o con «Ninguna de estas» (`ninguna_en`), que factura el pago aparte y no deja que el emparejamiento automático lo vuelva a unir a un cobro ya facturado. Si otro pago se lleva el último candidato facturado, el pago se suelta solo. Un cobro con «Facturar» ya pedido cuenta como facturado, y los pagos que esperan compiten por los cobros con los nuevos.
+- Elegir un cobro cuya factura se descartó o se anuló deja esa venta sin factura (ADR 0045 y 0047): la pantalla lo dice en cada opción.
 - `GET /api/transferencias-a-elegir` y `POST /api/transferencias-a-elegir/{pago}` con `{"cobro_id": n}` o `{"ninguna": true}`. Sin PIN, como facturar un cobro a mano; se audita `TRANSFERENCIA_ELEGIDA`.
 - Mientras espera, Facturas pendientes avisa (`ELEGIR_TRANSFERENCIA`, con alerta) y la devolución de esa venta da `409 elegir_transferencia`: si no, saldría sin Nota de Crédito.
 - El outbox no cuenta como intento una espera (`SeguirEn`), y por eso Facturas pendientes nunca mostraba «Falta el punto de venta». Ahora también lista los eventos que esperan.
+- **Límites:** al restaurar un backup con un pago esperando no se sabe si ya se facturó después; el comando avisa que hay que mirar ARCA antes de elegir (se suma a los límites del ADR 0083). Los candidatos se calculan con la ventana de RN-03 vigente: achicarla puede soltar un pago que esperaba.
 - Texto del documento maestro: propuesta 0071.
 
 ## 6. Costos e impuestos de compra

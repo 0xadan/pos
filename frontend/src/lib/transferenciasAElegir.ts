@@ -6,6 +6,8 @@ export interface TransferenciaCandidata {
   id: number
   operacionId: string
   fechaPago: string
+  /** Qué pasa con su factura, para el texto de la opción. */
+  factura: string
 }
 
 export interface TransferenciaAElegir {
@@ -18,6 +20,27 @@ export interface TransferenciaAElegir {
   candidatos: TransferenciaCandidata[]
 }
 
+interface CandidataJSON {
+  id: number
+  operacion_id: string
+  fecha_pago: string
+  estado: string
+  comprobante: { estado: string } | null
+}
+
+function textoFactura(c: CandidataJSON): string {
+  switch (c.comprobante?.estado) {
+    case 'Descartado':
+      return 'su factura se descartó: no se hace otra'
+    case 'AnuladaConNC':
+      return 'su factura se anuló con nota de crédito: no se hace otra'
+    case undefined:
+      return c.estado === 'AFacturar' ? 'su factura está por salir' : 'todavía sin factura'
+    default:
+      return 'ya tiene factura'
+  }
+}
+
 interface ListadoJSON {
   transferencias:
     | {
@@ -27,7 +50,7 @@ interface ListadoJSON {
         cuenta_nombre: string
         monto_centavos: number
         creado: string
-        candidatos: { id: number; operacion_id: string; fecha_pago: string }[] | null
+        candidatos: CandidataJSON[] | null
       }[]
     | null
 }
@@ -41,7 +64,7 @@ export async function listarTransferenciasAElegir(api: Api): Promise<Transferenc
     cuentaNombre: t.cuenta_nombre,
     montoCentavos: t.monto_centavos,
     creado: t.creado,
-    candidatos: (t.candidatos ?? []).map((c) => ({ id: c.id, operacionId: c.operacion_id, fechaPago: c.fecha_pago })),
+    candidatos: (t.candidatos ?? []).map((c) => ({ id: c.id, operacionId: c.operacion_id, fechaPago: c.fecha_pago, factura: textoFactura(c) })),
   }))
 }
 

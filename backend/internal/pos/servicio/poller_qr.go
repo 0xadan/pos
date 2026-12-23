@@ -479,8 +479,15 @@ func (s *Servicio) cerrarSinToken(ctx context.Context, i *IntentoQR, ahora time.
 		s.poller.mu.Lock()
 		sigue := s.poller.rechazadas[i.CuentaCobroID]
 		s.poller.mu.Unlock()
-		if !sigue || codigoDe(err) == "mp_limite" {
-			return nil // el token anda (o hay que esperar): la próxima vuelta lo resuelve
+		if !sigue {
+			return nil // el token anda: la próxima vuelta lo resuelve
+		}
+		// Un corte, una espera o un error propio no dicen nada del cobro: se vuelve a preguntar en la próxima vuelta.
+		switch codigoDe(err) {
+		case "no_disponible", "mp_limite":
+			return nil
+		case "":
+			return err
 		}
 	}
 	return s.cerrarSinSaber(ctx, i)

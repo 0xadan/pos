@@ -66,7 +66,11 @@ func (s *Servicio) ConVentanaVinculo(v dominio.VentanaVinculo) *Servicio {
 // VincularTransferenciaManual busca, dentro de la transacción del llamador, el
 // cobro recibido de un PAGO manual recién creado (RN-03, RN-23).
 func (s *Servicio) VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64) (dominio.ResultadoVinculo, error) {
-	return s.repo.VincularTransferenciaManual(ctx, tx, pagoID, s.ventanaVinculo)
+	res, err := s.repo.VincularTransferenciaManual(ctx, tx, pagoID, s.ventanaVinculo)
+	if err != nil {
+		return res, err
+	}
+	return res, s.resolverSinOpciones(ctx, tx)
 }
 
 // AnotarCobroRecibidoIntegrado anota el pago_id en el cobro de una transferencia
@@ -414,6 +418,9 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 		}
 		if len(nuevos) > 0 {
 			if _, err := s.repo.AplicarVinculos(dbCtx, tx, cuentaID, s.ventanaVinculo); err != nil {
+				return err
+			}
+			if err := s.resolverSinOpciones(dbCtx, tx); err != nil {
 				return err
 			}
 			// Los avisos llevan el estado y el vínculo ya resueltos.

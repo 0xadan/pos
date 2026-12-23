@@ -197,6 +197,7 @@ func (s *Servicio) cancelarPoint(ctx context.Context, i IntentoQR) (OrdenPoint, 
 }
 
 func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) error {
+	s.marcar(i.ID, func(m *marcaQR) { m.sinOrden = false }) // vale solo el último envío
 	o, err := s.cobrarPoint(ctx, *i)
 	if err == nil {
 		s.marcar(i.ID, func(m *marcaQR) { m.fallos, m.envios = 0, 0 })

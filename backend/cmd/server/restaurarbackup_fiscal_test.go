@@ -29,6 +29,9 @@ func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
 			(9001, 'ComprobanteEmisionPedida', '{"comprobante_id":61}', 'EN_PROCESO', 1, '` + f + `', '` + f + `')`,
 		`INSERT INTO intento_cobro (venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, vence_en, imprimir, created_at)
 			VALUES (` + itoa(ventaID) + `, 1, 'QR', 52, 1000, 'clave-1', 'venta-1-1', 'EsperandoPago', '` + f + `', 0, '` + f + `')`,
+		`INSERT INTO pago (id, venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+			SELECT 71, id, turno_id, 52, 'TRANSFERENCIA', 1000, 'APROBADO', 1, '` + f + `' FROM venta WHERE id = ` + itoa(ventaID),
+		`INSERT INTO transferencia_a_elegir (pago_id, created_at) VALUES (71, '` + f + `')`,
 	} {
 		if _, err := b.Escritor().ExecContext(t.Context(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -67,7 +70,7 @@ func TestRestaurarBackup_PausaLaFacturacion(t *testing.T) {
 	if estado != "PENDIENTE" || proximo != db.Fecha(fiscalservicio.EmisionDetenida) {
 		t.Errorf("emisión sin número = %s %s; quiero PENDIENTE y detenida", estado, proximo)
 	}
-	for _, s := range []string{"Automática", "en pausa", "1 factura", "Destrabar", "sin terminar"} {
+	for _, s := range []string{"Automática", "en pausa", "1 factura", "Destrabar", "sin terminar", "esperan que elijas"} {
 		if !strings.Contains(sal.String(), s) {
 			t.Errorf("la salida no dice %q:\n%s", s, sal.String())
 		}

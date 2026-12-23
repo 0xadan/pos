@@ -102,3 +102,24 @@ func TestPoller_PointCreadoVencido_Avisa(t *testing.T) {
 		t.Errorf("aviso = %+v, %v", l, err)
 	}
 }
+
+// Rechazo pasajero y después un corte: mientras no se le pueda preguntar a Mercado Pago, un cobro que pudo pagarse no se cierra.
+func TestPoller_TokenRechazadoYDespuesCorte_Espera(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	v := e.escanear(codPoint2, 1)
+	c, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{CuentaCobroID: e.cuenta, MontoCentavos: 1_000_000, Cuotas: 1, Imprimir: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.tp.FallarCon(pagosdominio.ErrMPTokenRechazado)
+	e.seguir()
+	e.tp.FallarCon(pagosdominio.ErrMPSinConexion)
+	e.reloj.Avanzar(c.VenceEn.Add(40 * time.Second).Sub(e.reloj.Ahora()))
+	e.seguir()
+	e.quieroEstados(v.ID, "EsperandoPago/EsperandoPago")
+	// Volvió internet y el token sigue rechazado: ahora sí se cierra, con aviso.
+	e.tp.FallarCon(pagosdominio.ErrMPTokenRechazado)
+	e.reloj.Avanzar(5 * time.Second)
+	e.seguir()
+	e.quieroEstados(v.ID, "EnCurso/Cancelado")
+}

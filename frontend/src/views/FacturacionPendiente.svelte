@@ -428,7 +428,7 @@
       </ul>
     {/if}
 
-    {#if vista === 'avisos' && datos.eventos.some((e) => e.motivo === 'ELEGIR_TRANSFERENCIA')}
+    {#if vista === 'avisos' && datos.eventos.length > 0}
       <ElegirTransferencia
         marca={datos}
         {fechaHora}

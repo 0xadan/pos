@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"pos/backend/internal/pagos/dominio"
@@ -68,12 +69,13 @@ func (s *Servicio) resolverSinOpciones(ctx context.Context, tx db.Ejecutor) erro
 		return err
 	}
 	for _, t := range quedan {
-		if slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.Estado == dominio.CobroRecibidoAFacturar }) {
+		if slices.ContainsFunc(t.Candidatos, func(c dominio.CobroRecibido) bool { return c.YaFacturado() }) {
 			continue
 		}
 		if err := s.repo.MarcarSinCobro(ctx, tx, t.PagoID, s.reloj.Ahora()); err != nil {
 			return err
 		}
+		slog.Info("pagos: el pago ya no tiene otra transferencia facturada para elegir; se factura", "pago_id", t.PagoID)
 	}
 	return nil
 }

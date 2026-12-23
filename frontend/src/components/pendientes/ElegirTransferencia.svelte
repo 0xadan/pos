@@ -43,7 +43,7 @@
     error = null
     try {
       await elegirTransferencia(api, t.pagoId, elegida === 'ninguna' ? null : elegida)
-      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Esa transferencia ya tiene su factura: no se hace otra.')
+      alElegir(elegida === 'ninguna' ? 'Listo. Este cobro se factura aparte.' : 'Listo. Quedó anotado a qué transferencia corresponde.')
     } catch (e) {
       error = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
     } finally {
@@ -60,7 +60,7 @@
       estado="aviso"
       simbolo="!"
       titulo="{tituloTransferencia(t)}: ¿cuál es su transferencia?"
-      frase="Hay más de una de {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre} y ya se facturaron. Comparala con el comprobante del cliente."
+      frase="Hay más de una de {formatearPantalla(t.montoCentavos)} en {t.cuentaNombre} y no sabemos cuál es. Comparala con el comprobante del cliente."
       datos="Cobrado {fechaHora(t.creado)}"
       detalleAbierto
       testid="a-elegir-{t.pagoId}"
@@ -74,7 +74,7 @@
           {#each t.candidatos as c (c.id)}
             <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em] tabular-nums">
               <input type="radio" class="size-[1.25em]" name="transferencia-{t.pagoId}" value={c.id} bind:group={elegidas[t.pagoId]} />
-              {fechaHora(c.fechaPago)} · Operación {c.operacionId}
+              {fechaHora(c.fechaPago)} · Operación {c.operacionId} · {c.factura}
             </label>
           {/each}
           <label class="flex min-h-[2.75em] cursor-pointer items-center gap-[0.75em]">

@@ -69,6 +69,7 @@ FIFO_ESTADO="$DIR_FIFOS/estado"
 FIFO_ORDEN="$DIR_FIFOS/orden"
 RESULTADO_CTRL="$DIR_TRABAJO/resultado"
 MARCA_DETENIDO="$DIR_TRABAJO/detenido"
+MARCA_REVIRTIENDO="$DIR_TRABAJO/revirtiendo"
 PID_CTRL=""
 
 cleanup() {
@@ -80,6 +81,9 @@ cleanup() {
 	# Se cortó con la caja detenida y antes de pasar a la versión nueva: se la vuelve a prender.
 	if [[ -e "$MARCA_DETENIDO" ]]; then
 		pos_servicio start "$POS_SERVICIO" || true
+	elif [[ -e "$MARCA_REVIRTIENDO" ]]; then
+		# La base puede estar a medio restaurar: no se prende sola.
+		pos_error "Se cortó mientras se volvía a $VERSION_ANTERIOR y la caja quedó apagada. Corré volver-atras.sh antes de usarla."
 	fi
 	rm -rf "$DIR_TRABAJO" "$DIR_FIFOS"
 }
@@ -217,18 +221,22 @@ controlador_actualizacion() {
 	fi
 
 	pos_error "La versión $NUEVA_VERSION no levantó dentro de ${POS_ROLLBACK_TIMEOUT_SEG} s; volviendo a $VERSION_ANTERIOR..."
+	: >"$MARCA_REVIRTIENDO"
 	pos_detener_servicio_si_activo "$POS_SERVICIO"
 	ln -sfn "$RELEASE_ANTERIOR" "$POS_LINK_ACTUAL"
 	printf 'REVERTIR\n' >&4
 
 	local resp_rev=""
 	if ! IFS= read -r resp_rev <&3 || [[ "$resp_rev" != "REVERTIDO" ]]; then
+		rm -f "$MARCA_REVIRTIENDO"
 		echo "ERROR_ROLLBACK" >"$RESULTADO_CTRL"
 		exec 3<&- 4>&-
 		return 1
 	fi
 
+	: >"$MARCA_DETENIDO"
 	pos_servicio start "$POS_SERVICIO"
+	rm -f "$MARCA_DETENIDO" "$MARCA_REVIRTIENDO"
 	if ! pos_esperar_salud "$POS_DIRECCION" 20 "$VERSION_ANTERIOR"; then
 		pos_esperar_salud "$POS_DIRECCION" 10 || true
 	fi

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -313,6 +314,10 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 // cobrosSinVinculo lista los cobros Recibido o ARevisar de la cuenta sin pago y fuera de un
 // tramo integrado ya aprobado (ese pago es de su venta, RN-12).
 func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.CobroRecibido, error) {
+	pedidos, err := facturasPedidas(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
 		`+joinFacturaCobro+`
@@ -331,7 +336,27 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		if err != nil {
 			return nil, fmt.Errorf("leer cobro recibido: %w", err)
 		}
+		c.FacturaPedida = pedidos[c.ID]
 		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// facturasPedidas son los cobros con un «Facturar» a mano que el worker todavía no procesó: el worker acepta uno ARevisar.
+func facturasPedidas(ctx context.Context, q db.Ejecutor) (map[int64]bool, error) {
+	filas, err := q.QueryContext(ctx, `SELECT json_extract(payload_json, '$.cobro_recibido_id') FROM outbox
+		WHERE estado <> 'PROCESADO' AND evento = 'CobroRecibidoFacturacionPedida' AND json_extract(payload_json, '$.manual')`)
+	if err != nil {
+		return nil, fmt.Errorf("listar los cobros por facturar: %w", err)
+	}
+	defer filas.Close()
+	out := map[int64]bool{}
+	for filas.Next() {
+		var id int64
+		if err := filas.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
 	}
 	return out, filas.Err()
 }
@@ -411,22 +436,29 @@ func (r *Repositorio) VincularTransferenciaManual(ctx context.Context, tx db.Eje
 	if err != nil || len(pagos) == 0 {
 		return dominio.ResultadoVinculo{}, err
 	}
+	nuevo := pagos[0]
+	// Los que esperan que se elija compiten por los mismos cobros: el pago nuevo no les puede sacar uno.
+	esperan, err := pagosPendientes(ctx, tx, transferenciaSinResolver+" AND p.cuenta_cobro_id = ?", cuentaID.Int64)
+	if err != nil {
+		return dominio.ResultadoVinculo{}, err
+	}
 	cobros, err := r.cobrosSinVinculo(ctx, tx, cuentaID.Int64)
 	if err != nil {
 		return dominio.ResultadoVinculo{}, err
 	}
-	res, err := r.aplicar(ctx, tx, pagos, cobros, v)
-	if err != nil || len(res.Pares) > 0 || !dominio.HayQueElegir(pagos[0], cobros, v) {
+	res, err := r.aplicar(ctx, tx, append(pagos, esperan...), cobros, v)
+	if err != nil || slices.ContainsFunc(res.Pares, func(p dominio.ParVinculo) bool { return p.PagoID == nuevo.ID }) ||
+		!dominio.HayQueElegir(nuevo, cobros, v) {
 		return res, err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO transferencia_a_elegir (pago_id, created_at) VALUES (?, ?)", pagoID, db.Fecha(pagos[0].CreadoEn)); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO transferencia_a_elegir (pago_id, created_at) VALUES (?, ?)", pagoID, db.Fecha(nuevo.CreadoEn)); err != nil {
 		return dominio.ResultadoVinculo{}, fmt.Errorf("retener la factura del pago %d: %w", pagoID, err)
 	}
 	res.HayQueElegir = true
 	return res, nil
 }
 
-const transferenciaSinResolver = "EXISTS (SELECT 1 FROM transferencia_a_elegir t WHERE t.pago_id = p.id AND t.ninguna_en IS NULL)"
+const transferenciaSinResolver = "p.id IN (SELECT t.pago_id FROM transferencia_a_elegir t WHERE t.ninguna_en IS NULL)"
 
 // TransferenciasAElegir lista los pagos que esperan que se elija su cobro recibido, con los candidatos.
 func (r *Repositorio) TransferenciasAElegir(ctx context.Context, q db.Ejecutor, v dominio.VentanaVinculo) ([]dominio.TransferenciaAElegir, error) {

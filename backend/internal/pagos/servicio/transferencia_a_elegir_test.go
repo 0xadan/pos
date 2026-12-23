@@ -172,3 +172,38 @@ func TestM18_SinFacturarNoRetiene(t *testing.T) {
 		t.Errorf("a elegir = %+v; quiero ninguna", l)
 	}
 }
+
+// Un pago nuevo no le saca el cobro a otro que está esperando, aunque para él sea el único posible.
+func TestM18_ElNuevoNoLeSacaElCobroAlQueEspera(t *testing.T) {
+	e, a, b := dosIguales(t)
+	e.vincular(1)
+	e.reloj.Avanzar(105 * time.Second) // a (hace 195 s) queda fuera de la ventana de un pago nuevo; b (hace 165 s), no
+	e.pagoManual(2, 2, 42, montoIgual, time.Time{})
+	if res := e.vincular(2); !res.HayQueElegir || len(res.Pares) != 0 {
+		t.Fatalf("resultado = %+v; quiero que el pago 2 también espere", res)
+	}
+	// Al elegir a para el 1, b queda solo para el 2, que sigue esperando.
+	if err := e.svc.ElegirTransferencia(e.ctx, 1, &a); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.aElegir(); len(l) != 1 || l[0].PagoID != 2 || len(l[0].Candidatos) != 1 || l[0].Candidatos[0].ID != b {
+		t.Errorf("a elegir = %+v; quiero el pago 2 con el cobro %d", l, b)
+	}
+}
+
+// Un cobro A revisar con «Facturar» ya tocado cuenta como facturado: su factura está por salir.
+func TestM18_FacturaPedidaCuentaComoFacturada(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	e.sinClavesAjenas()
+	e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	ahora := e.reloj.Ahora()
+	e.pagoManual(1, 1, 41, montoIgual, ahora.Add(-2*time.Minute))
+	a := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6001", montoIgual, ahora.Add(-90*time.Second))
+	e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6002", montoIgual, ahora.Add(-60*time.Second))
+	f := db.Fecha(ahora)
+	e.sql(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, json_object('cobro_recibido_id', ?, 'manual', json('true')), 'PENDIENTE', 0, ?, ?)`,
+		servicio.EventoCobroRecibidoFacturacionPedida, a, f, f)
+	if res := e.vincular(1); !res.HayQueElegir {
+		t.Error("con una factura pedida en la cola, el pago tiene que esperar")
+	}
+}

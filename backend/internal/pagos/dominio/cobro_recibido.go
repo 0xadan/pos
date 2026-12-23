@@ -118,6 +118,13 @@ type CobroRecibido struct {
 	Comprobante *ComprobanteCobro
 	// MotivoARevisar explica por qué un cobro ARevisar no se factura solo (solo lectura).
 	MotivoARevisar MotivoARevisar
+	// FacturaPedida: alguien tocó «Facturar» y el pedido todavía no se procesó (solo al buscar vínculos).
+	FacturaPedida bool
+}
+
+// YaFacturado: tiene su factura o está por salir.
+func (c CobroRecibido) YaFacturado() bool {
+	return c.Estado == CobroRecibidoAFacturar || c.FacturaPedida
 }
 
 // ComprobanteCobro resume la factura de un cobro recibido para la pantalla.
@@ -202,10 +209,10 @@ type PagoTransferenciaManual struct {
 
 // EsCandidato dice si c puede ser la transferencia de p: misma cuenta y monto, dentro de la ventana y sin vínculo.
 func (p PagoTransferenciaManual) EsCandidato(c CobroRecibido, v VentanaVinculo) bool {
-	if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto {
+	if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto || (p.SinCobro && c.YaFacturado()) {
 		return false
 	}
-	if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && (c.Estado != CobroRecibidoAFacturar || p.SinCobro) {
+	if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && c.Estado != CobroRecibidoAFacturar {
 		return false
 	}
 	if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
@@ -218,7 +225,7 @@ func (p PagoTransferenciaManual) EsCandidato(c CobroRecibido, v VentanaVinculo) 
 // p podría facturar dos veces la misma plata (RN-23.3).
 func HayQueElegir(p PagoTransferenciaManual, cobros []CobroRecibido, v VentanaVinculo) bool {
 	return slices.ContainsFunc(cobros, func(c CobroRecibido) bool {
-		return c.Estado == CobroRecibidoAFacturar && p.EsCandidato(c, v)
+		return c.YaFacturado() && p.EsCandidato(c, v)
 	})
 }
 
