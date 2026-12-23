@@ -8,6 +8,7 @@ import (
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	sharedusuarios "pos/backend/internal/shared/usuarios"
 )
@@ -50,3 +51,14 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 
 // DuenoVerificado dice si el Dueño entró con su PIN en este dispositivo (RF-32).
 func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exento(ctx) }
+
+var permisos = map[servicio.PermisoCajero]sharedusuarios.Permiso{
+	servicio.PermisoDescuentos:   sharedusuarios.PermisoDescuentos,
+	servicio.PermisoAbrirCajon:   sharedusuarios.PermisoAbrirCajon,
+	servicio.PermisoDevoluciones: sharedusuarios.PermisoDevoluciones,
+}
+
+// CajeroPuede dice si quien opera es un Cajero con ese permiso (RN-21).
+func (a *Adaptador) CajeroPuede(ctx context.Context, q db.Ejecutor, p servicio.PermisoCajero) (bool, error) {
+	return a.svc.CajeroPuede(ctx, q, permisos[p])
+}

@@ -2,7 +2,7 @@ package migrations_test
 
 import "testing"
 
-// 0069: solo las claves conocidas y un valor positivo dentro del tope de los importes.
+// RF-71 (0069): solo las claves conocidas y un valor positivo dentro del tope de los importes.
 func TestMigracion0069_AjusteSistema(t *testing.T) {
 	b := abrir(t)
 	insertar := func(clave string, valor int64) error {

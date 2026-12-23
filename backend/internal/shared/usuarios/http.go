@@ -47,6 +47,8 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/usuarios", m.crear)
 		mux.HandleFunc("POST /api/usuarios/{id}/baja", m.baja)
 		mux.HandleFunc("POST /api/usuarios/{id}/pin", m.cambiarPIN)
+		mux.HandleFunc("GET /api/usuarios/{id}/permisos", m.verPermisos)
+		mux.HandleFunc("PUT /api/usuarios/{id}/permisos", m.fijarPermisos)
 	}
 }
 
@@ -329,6 +331,56 @@ func (m *manejador) cambiarPIN(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := m.svc.CambiarPINCajero(r.Context(), id, p.PINNuevo, aut, op.UsuarioID, op.DispositivoID); err != nil {
 		m.errorUsuario(w, err, msjPINDuenoEsAca)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// msjDuenoSinPermisos: los permisos son solo de los cajeros.
+const msjDuenoSinPermisos = "El Dueño puede hacer todo: los permisos son de los cajeros."
+
+func (m *manejador) verPermisos(w http.ResponseWriter, r *http.Request) {
+	if _, ok := m.operadorActual(w, r); !ok {
+		return
+	}
+	id, ok := idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	p, err := m.svc.PermisosDe(r.Context(), id)
+	if err != nil {
+		m.errorUsuario(w, err, msjDuenoSinPermisos)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, p)
+}
+
+func (m *manejador) fijarPermisos(w http.ResponseWriter, r *http.Request) {
+	op, ok := m.operadorActual(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	var p struct {
+		Descuentos   *bool            `json:"descuentos"`
+		AbrirCajon   *bool            `json:"abrir_cajon"`
+		Devoluciones *bool            `json:"devoluciones"`
+		PIN          registro.Secreto `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &p); err != nil || p.Descuentos == nil || p.AbrirCajon == nil || p.Devoluciones == nil {
+		m.datosInvalidos(w)
+		return
+	}
+	aut, ok := m.autorizar(w, r, op, AccionUsuarioPermisosCambiados, p.PIN)
+	if !ok {
+		return
+	}
+	nuevos := Permisos{Descuentos: *p.Descuentos, AbrirCajon: *p.AbrirCajon, Devoluciones: *p.Devoluciones}
+	if err := m.svc.FijarPermisos(r.Context(), id, nuevos, aut, op.UsuarioID, op.DispositivoID); err != nil {
+		m.errorUsuario(w, err, msjDuenoSinPermisos)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

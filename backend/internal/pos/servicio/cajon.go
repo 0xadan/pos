@@ -14,11 +14,12 @@ import (
 const entidadCajon = "cajon"
 
 type detalleCajonAbierto struct {
-	Origen string `json:"origen"`
+	Origen     string `json:"origen"`
+	PorPermiso bool   `json:"por_permiso,omitempty"` // sin PIN, por el permiso del cajero
 }
 
 // AbrirCajonSinVenta abre el cajón sin venta ni movimiento (tecla G, RF-39, RN-21, ADR 0020):
-// exige PIN del Dueño fuera de la transacción, funciona con o sin turno abierto,
+// exige PIN del Dueño (o el permiso del cajero) fuera de la transacción, funciona con o sin turno abierto,
 // audita CAJON_ABIERTO y publica CajonAperturaPedida (60 s).
 func (s *Servicio) AbrirCajonSinVenta(ctx context.Context, pin registro.Secreto) error {
 	disp, err := dispositivoDe(ctx)
@@ -39,22 +40,24 @@ func (s *Servicio) AbrirCajonSinVenta(ctx context.Context, pin registro.Secreto)
 	}
 	operadorID = operador.ID(ctx, operadorID)
 
-	duenoID, err := s.autorizarDueno(ctx, AccionCajonAbierto, operadorID, disp.ID, pin,
-		dominio.PINRequerido("Ingresá el PIN del Dueño para abrir el cajón."))
+	faltaPIN := dominio.PINRequerido("Ingresá el PIN del Dueño para abrir el cajón.")
+	aut, err := s.autorizarConPermiso(ctx, PermisoAbrirCajon, AccionCajonAbierto, operadorID, disp.ID, pin, faltaPIN)
 	if err != nil {
 		return err
 	}
 
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		aut := duenoID
+		if err := s.revalidarPermiso(ctx, tx, aut, PermisoAbrirCajon, faltaPIN); err != nil {
+			return err
+		}
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     operadorID,
-			AutorizadoPor: &aut,
+			AutorizadoPor: aut.dueno,
 			DispositivoID: disp.ID,
 			Accion:        AccionCajonAbierto,
 			Entidad:       entidadCajon,
 			EntidadID:     nil,
-			Detalle:       detalleCajonAbierto{Origen: "caja"},
+			Detalle:       detalleCajonAbierto{Origen: "caja", PorPermiso: aut.porPermiso},
 		}); err != nil {
 			return err
 		}
