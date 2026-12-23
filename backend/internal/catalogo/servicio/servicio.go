@@ -219,10 +219,10 @@ type Repositorio interface {
 	ListarCompras(ctx context.Context, q db.Ejecutor, f FiltroCompras) ([]dominio.Compra, error)
 	ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error)
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
-	// Anulación (propuesta 0067). CostoPrevioACompra: el costo sin esa compra; nil si no llegó a cambiarlo.
+	// Anulación (propuesta 0067). HistoriaCostos: para saber qué costo queda sin esa compra.
 	InsertarAnulacionCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) error
 	AnularPagoDeCompra(ctx context.Context, q db.Ejecutor, compraID, usuarioID int64, ahora time.Time) (bool, error)
-	CostoPrevioACompra(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (*dinero.Centavos, error)
+	HistoriaCostos(ctx context.Context, q db.Ejecutor, productos []int64) (dominio.HistoriaCostos, error)
 	// AsignarProveedorSiFalta no toca un producto que ya tiene proveedor.
 	AsignarProveedorSiFalta(ctx context.Context, q db.Ejecutor, productoID, proveedorID int64, ahora time.Time) error
 

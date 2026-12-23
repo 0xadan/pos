@@ -2,11 +2,11 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -34,61 +34,122 @@ func (*Repositorio) AnularPagoDeCompra(ctx context.Context, q db.Ejecutor, compr
 	return n > 0, err
 }
 
-// ingresoAlGrupo es cuándo entró cada producto al grupo actual de ?1, según la auditoría (la primera vez y la
-// última). El cambio que copia el costo del grupo al entrar se guarda justo antes, así que «después de ultima»
-// lo deja afuera.
-const ingresoAlGrupo = `WITH ingreso AS MATERIALIZED (
-	SELECT json_extract(detalle_json, '$.producto_id') AS producto_id, MIN(fecha_hora) AS primera, MAX(fecha_hora) AS ultima
-	FROM log_auditoria
-	WHERE accion = 'GRUPO_PRECIO_PRODUCTO_SUMADO' AND entidad = 'grupo_precio'
-		AND entidad_id = (SELECT grupo_precio_id FROM producto WHERE id = ?1)
-	GROUP BY 1) `
-
-// CostoPrevioACompra devuelve el costo que tendría el producto sin la compra que se anula (ya marcada en
-// compra_anulacion): el último que puso una compra sin anular o un cambio que no vino de una compra, del
-// producto o, desde que está en el grupo, de cualquiera de su grupo de precio (RF-93); si no hay ninguno, el que
-// tenía antes de su primer cambio. Reponer un costo queda en el historial con origen COMPRA, así que no cuenta
-// como cambio a mano. nil = no hay nada que reponer: la compra no llegó a cambiar el costo, o el producto entró
-// después de ella a un grupo que ya tenía productos (su costo no salió de esta compra).
-func (*Repositorio) CostoPrevioACompra(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (*dinero.Centavos, error) {
-	const historial = " FROM historial_precio WHERE producto_id = ?1 AND campo = 'COSTO'"
-	var cambio, entroDespues bool
-	if err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1"+historial+" AND fecha_hora >= ?2)", productoID, db.Fecha(desde)).Scan(&cambio); err != nil {
-		return nil, fmt.Errorf("buscar cambios de costo: %w", err)
-	}
-	if !cambio {
-		return nil, nil
-	}
-	if err := q.QueryRowContext(ctx, ingresoAlGrupo+`SELECT EXISTS (
-		SELECT 1 FROM ingreso yo JOIN ingreso otro ON otro.producto_id <> yo.producto_id AND otro.ultima < yo.primera
-		JOIN producto p ON p.id = otro.producto_id AND p.grupo_precio_id = (SELECT grupo_precio_id FROM producto WHERE id = ?1)
-		WHERE yo.producto_id = ?1 AND yo.primera > ?2)`, productoID, db.Fecha(desde)).Scan(&entroDespues); err != nil {
-		return nil, fmt.Errorf("buscar cuándo entró al grupo: %w", err)
-	}
-	if entroDespues {
-		return nil, nil
-	}
-	var v int64
-	err := q.QueryRowContext(ctx, ingresoAlGrupo+`, miembro AS (
-			SELECT p.id, CASE WHEN p.id = yo.id THEN '' ELSE COALESCE(i.ultima, '') END AS desde
-			FROM producto p JOIN producto yo ON yo.id = ?1
-			LEFT JOIN ingreso i ON i.producto_id = p.id
-			WHERE p.id = yo.id OR p.grupo_precio_id = yo.grupo_precio_id
-		)
-		SELECT costo FROM (
-			SELECT ci.costo_unitario_centavos AS costo, c.created_at AS cuando, 0 AS manual, c.id AS id
-			FROM compra_item ci JOIN compra c ON c.id = ci.compra_id JOIN miembro m ON m.id = ci.producto_id
-			WHERE ci.costo_unitario_centavos > 0 AND c.created_at > m.desde`+sinAnular+`
-			UNION ALL
-			SELECT h.valor_nuevo_centavos, h.fecha_hora, 1, h.id FROM historial_precio h JOIN miembro m ON m.id = h.producto_id
-			WHERE h.campo = 'COSTO' AND h.origen NOT IN ('COMPRA', 'BOLETA_IA') AND h.fecha_hora > m.desde
-		) ORDER BY cuando DESC, manual DESC, id DESC LIMIT 1`, productoID).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = q.QueryRowContext(ctx, "SELECT valor_anterior_centavos"+historial+" ORDER BY id LIMIT 1", productoID).Scan(&v)
-	}
+// HistoriaCostos lee lo que pudo fijar el costo de los productos y de todos los que compartieron un grupo de precio
+// con ellos, directa o indirectamente (RF-93). Los ingresos y salidas de los grupos salen de la auditoría.
+func (*Repositorio) HistoriaCostos(ctx context.Context, q db.Ejecutor, productos []int64) (dominio.HistoriaCostos, error) {
+	h := dominio.HistoriaCostos{Cambios: map[int64][]dominio.CambioDeCosto{}, Actual: map[int64]dinero.Centavos{}}
+	membresias, err := leerMembresias(ctx, q)
 	if err != nil {
-		return nil, fmt.Errorf("leer el costo anterior: %w", err)
+		return h, err
 	}
-	c := dinero.Centavos(v)
-	return &c, nil
+	grupos := map[int64]bool{}
+	pendientes := slices.Clone(productos)
+	for len(pendientes) > 0 {
+		id := pendientes[0]
+		pendientes = pendientes[1:]
+		if _, leido := h.Actual[id]; leido {
+			continue
+		}
+		if err := leerCostosDe(ctx, q, id, &h); err != nil {
+			return h, fmt.Errorf("leer los costos del producto %d: %w", id, err)
+		}
+		for _, m := range membresias {
+			if m.ProductoID != id {
+				continue
+			}
+			h.Membresias = append(h.Membresias, m)
+			if grupos[m.GrupoID] {
+				continue
+			}
+			grupos[m.GrupoID] = true
+			for _, o := range membresias {
+				if o.GrupoID == m.GrupoID {
+					pendientes = append(pendientes, o.ProductoID)
+				}
+			}
+		}
+	}
+	return h, nil
+}
+
+func leerMembresias(ctx context.Context, q db.Ejecutor) (out []dominio.MembresiaGrupo, err error) {
+	filas, err := q.QueryContext(ctx, `SELECT json_extract(detalle_json, '$.producto_id'), entidad_id, fecha_hora, accion = 'GRUPO_PRECIO_PRODUCTO_SUMADO'
+		FROM log_auditoria WHERE accion IN ('GRUPO_PRECIO_PRODUCTO_SUMADO', 'GRUPO_PRECIO_PRODUCTO_SACADO') AND entidad = 'grupo_precio' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("leer los grupos de precio en la auditoría: %w", err)
+	}
+	defer filas.Close()
+	abierta := map[int64]int{} // producto -> posición en out
+	for filas.Next() {
+		var producto, grupo int64
+		var f string
+		var entra bool
+		if err := filas.Scan(&producto, &grupo, &f, &entra); err != nil {
+			return nil, err
+		}
+		t, err := db.LeerFecha(f)
+		if err != nil {
+			return nil, err
+		}
+		if i, ok := abierta[producto]; ok {
+			out[i].Hasta = t
+			delete(abierta, producto)
+		}
+		if entra {
+			abierta[producto] = len(out)
+			out = append(out, dominio.MembresiaGrupo{ProductoID: producto, GrupoID: grupo, Desde: t})
+		}
+	}
+	return out, filas.Err()
+}
+
+func leerCostosDe(ctx context.Context, q db.Ejecutor, id int64, h *dominio.HistoriaCostos) error {
+	var actual int64
+	if err := q.QueryRowContext(ctx, "SELECT costo_centavos FROM producto WHERE id = ?", id).Scan(&actual); err != nil {
+		return err
+	}
+	h.Actual[id] = dinero.Centavos(actual)
+	filas, err := q.QueryContext(ctx, `SELECT c.id, ci.id, ci.costo_unitario_centavos, c.created_at,
+			EXISTS (SELECT 1 FROM compra_anulacion ca WHERE ca.compra_id = c.id)
+		FROM compra_item ci JOIN compra c ON c.id = ci.compra_id WHERE ci.producto_id = ? ORDER BY ci.id`, id)
+	if err != nil {
+		return err
+	}
+	defer filas.Close()
+	for filas.Next() {
+		c := dominio.CostoDeCompra{ProductoID: id}
+		var costo int64
+		var f string
+		if err := filas.Scan(&c.CompraID, &c.RenglonID, &costo, &f, &c.Anulada); err != nil {
+			return err
+		}
+		if c.En, err = db.LeerFecha(f); err != nil {
+			return err
+		}
+		c.Costo = dinero.Centavos(costo)
+		h.Compras = append(h.Compras, c)
+	}
+	if err := filas.Err(); err != nil {
+		return err
+	}
+	cambios, err := q.QueryContext(ctx, `SELECT valor_anterior_centavos, valor_nuevo_centavos, fecha_hora, origen IN ('COMPRA', 'BOLETA_IA')
+		FROM historial_precio WHERE producto_id = ? AND campo = 'COSTO' ORDER BY id`, id)
+	if err != nil {
+		return err
+	}
+	defer cambios.Close()
+	for cambios.Next() {
+		var c dominio.CambioDeCosto
+		var anterior, nuevo int64
+		var f string
+		if err := cambios.Scan(&anterior, &nuevo, &f, &c.DeCompra); err != nil {
+			return err
+		}
+		if c.En, err = db.LeerFecha(f); err != nil {
+			return err
+		}
+		c.Anterior, c.Nuevo = dinero.Centavos(anterior), dinero.Centavos(nuevo)
+		h.Cambios[id] = append(h.Cambios[id], c)
+	}
+	return cambios.Err()
 }

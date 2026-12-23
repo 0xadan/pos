@@ -156,3 +156,61 @@ func TestAnularCompra_HermanoQueEntroDespues(t *testing.T) {
 	e.anular(c.ID)
 	e.quierePrecioCosto(120_000, 80_000, a.ID, b.ID)
 }
+
+func (e *entorno) sacar(grupo, id int64) {
+	e.t.Helper()
+	e.paso()
+	if _, err := e.svc.SacarDeGrupo(conCaja(e.t), grupo, id); err != nil {
+		e.t.Fatalf("SacarDeGrupo(%d): %v", id, err)
+	}
+}
+
+// RF-93: lo que costaba un producto antes de entrar al grupo no puede volver como costo del grupo.
+func TestAnularCompra_CostoDeAntesDelGrupoNoVuelve(t *testing.T) {
+	for _, reingresa := range []bool{false, true} {
+		e := nuevoEntorno(t, true)
+		prov := e.proveedor("Distribuidora Sur")
+		b := e.normalGrupo("Yogur Vainilla", 120_000, 80_000)
+		g := e.grupoCon("Yogur", b)
+		a := e.normalGrupo("Yogur Frutilla", 120_000, 50_000)
+		c1 := e.compraDe("clave-1", prov, a.ID, 80_000)
+		e.sumar(g.ID, a.ID)
+		if reingresa { // el hermano sale y vuelve: sigue siendo su costo
+			e.sacar(g.ID, b.ID)
+			e.sumar(g.ID, b.ID)
+			e.anular(c1.ID)
+		} else {
+			c2 := e.compraDe("clave-2", prov, a.ID, 90_000)
+			e.anular(c1.ID)
+			e.anular(c2.ID)
+		}
+		e.quierePrecioCosto(120_000, 80_000, a.ID, b.ID)
+	}
+}
+
+// RF-65: la misma boleta cargada dos veces: al anular las dos, en cualquier orden, vuelve el costo de antes.
+func TestAnularCompra_DosConElMismoCosto(t *testing.T) {
+	for _, orden := range [][2]int{{0, 1}, {1, 0}} {
+		e := nuevoEntorno(t, true)
+		prov := e.proveedor("Distribuidora Sur")
+		y := e.yerbaConCosto()
+		cs := []dominio.Compra{e.compraDe("clave-1", prov, y.ID, 320_000), e.compraDe("clave-2", prov, y.ID, 320_000)}
+		e.anular(cs[orden[0]].ID)
+		e.quierePrecioCosto(450_000, 320_000, y.ID)
+		e.anular(cs[orden[1]].ID)
+		e.quierePrecioCosto(450_000, 300_000, y.ID)
+	}
+}
+
+// RF-93: el producto comprado salió del grupo antes de anular: a sus hermanos también se les repone el costo.
+func TestAnularCompra_ElCompradoSalioDelGrupo(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	prov := e.proveedor("Distribuidora Sur")
+	a := e.normalGrupo("Yogur Frutilla", 120_000, 80_000)
+	b := e.normalGrupo("Yogur Vainilla", 120_000, 80_000)
+	g := e.grupoCon("Yogur", a, b)
+	c := e.compraDe("clave-1", prov, a.ID, 90_000)
+	e.sacar(g.ID, a.ID)
+	e.anular(c.ID)
+	e.quierePrecioCosto(120_000, 80_000, a.ID, b.ID)
+}

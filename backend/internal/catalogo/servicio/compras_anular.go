@@ -48,23 +48,24 @@ func (s *Servicio) AnularCompra(ctx context.Context, id int64) (dominio.Compra, 
 		if det.PagoAnulado, err = s.repo.AnularPagoDeCompra(ctx, tx, id, quien.UsuarioID, ahora); err != nil {
 			return err
 		}
-		// Se leen todos los costos antes de reponer: dos productos de un mismo grupo comparten el costo.
-		previos := make([]*dinero.Centavos, len(c.Items))
+		comprados := make([]int64, len(c.Items))
 		for i, it := range c.Items {
-			if previos[i], err = s.repo.CostoPrevioACompra(ctx, tx, it.ProductoID, c.CreatedAt); err != nil {
-				return err
-			}
+			comprados[i] = it.ProductoID
+		}
+		historia, err := s.repo.HistoriaCostos(ctx, tx, comprados)
+		if err != nil {
+			return err
 		}
 		lote := fmt.Sprintf("compra-%d-anulada", id)
-		for i, it := range c.Items {
-			if previos[i] != nil {
-				_, n, err := s.cambiarPreciosContandoTx(ctx, tx, it.ProductoID,
-					dominio.PreciosACambiar{CostoCentavos: previos[i]}, dominio.OrigenCompra, lote)
-				if err != nil {
-					return err
-				}
-				det.Costos += n
+		for _, r := range historia.SinCompra(id, comprados, ahora) {
+			_, n, err := s.cambiarPreciosContandoTx(ctx, tx, r.ProductoID,
+				dominio.PreciosACambiar{CostoCentavos: &r.Costo}, dominio.OrigenCompra, lote)
+			if err != nil {
+				return err
 			}
+			det.Costos += n
+		}
+		for _, it := range c.Items {
 			if err := s.descontarCompraStockTx(ctx, tx, quien, id, it); err != nil {
 				return err
 			}
