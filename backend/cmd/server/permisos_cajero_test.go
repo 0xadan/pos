@@ -123,8 +123,30 @@ func TestPermisosDelCajero(t *testing.T) {
 	if s, b = devolver("dev-resto", false, pinBueno); s != 201 {
 		t.Fatalf("anular con PIN = %d %s", s, b)
 	}
-	if s, b = sena("sena-1"); s != 201 {
-		t.Fatalf("envase con permiso = %d %s", s, b)
+	// Seña y envase sin ticket quedan fuera del permiso: PIN siempre.
+	s, b = sena("sena-1")
+	pide("envase con permiso", s, b)
+
+	// Sin PIN solo hasta la mitad de la venta, sumando lo ya devuelto: no se esquiva devolviendo de a poco.
+	escanear(3)
+	s, b = c.post("/api/caja/ticket/cobrar", map[string]any{"pagos": []map[string]any{
+		{"medio": "EFECTIVO", "monto_centavos": 339_000, "efectivo_recibido_centavos": 339_000}}})
+	if s != 200 || json.Unmarshal(b, &venta) != nil {
+		t.Fatalf("cobrar la segunda = %d %s", s, b)
+	}
+	de := func(clave string, unidades int, pin string) (int, []byte) {
+		return c.post(fmt.Sprintf("/api/ventas/%d/devoluciones", venta.Venta.ID), map[string]any{"motivo": "No la quiso",
+			"clave_solicitud": clave, "pin": pin, "total": false, "items": []map[string]any{{"item_id": venta.Venta.Items[0].ID, "cantidad_milesimas": unidades * 1000}}})
+	}
+	s, b = de("mitad-1", 2, "")
+	pide("dos tercios de una vez", s, b)
+	if s, b = de("mitad-1", 1, ""); s != 201 {
+		t.Fatalf("un tercio = %d %s", s, b)
+	}
+	s, b = de("mitad-2", 1, "")
+	pide("otro tercio", s, b)
+	if s, b = de("mitad-2", 1, pinBueno); s != 201 {
+		t.Fatalf("con PIN = %d %s", s, b)
 	}
 
 	// Sacar el permiso rige en el pedido siguiente.
@@ -161,8 +183,8 @@ func TestPermisosDelCajero(t *testing.T) {
 	}
 	// La que se hizo con el PIN queda autorizada por el Dueño, sin la marca.
 	if got := cuantas(`SELECT count(*) FROM log_auditoria WHERE accion = 'DEVOLUCION_REGISTRADA' AND autorizado_por IS NOT NULL
-		AND json_extract(detalle_json, '$.por_permiso') IS NULL`); got != 1 {
-		t.Errorf("devoluciones con PIN = %d; quiero 1", got)
+		AND json_extract(detalle_json, '$.por_permiso') IS NULL`); got != 2 {
+		t.Errorf("devoluciones con PIN = %d; quiero 2", got)
 	}
 	if got := cuantas(`SELECT count(*) FROM log_auditoria WHERE accion = 'USUARIO_PERMISOS_CAMBIADOS' AND autorizado_por IS NOT NULL`); got != 3 {
 		t.Errorf("cambios de permisos auditados = %d; quiero 3", got)

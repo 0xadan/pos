@@ -17,7 +17,7 @@ Actual:
 > **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos.
 
 Propuesto:
-> **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones sin su PIN (apagados por defecto). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno.
+> **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos; el Dueño puede levantar el bloqueo y habilitar a cada cajero, por separado, descuentos, apertura del cajón y devoluciones de hasta la mitad de una venta sin su PIN (apagados por defecto). El primer PIN del Dueño se crea por terminal o desde la pantalla, solo mientras no haya ninguno.
 
 ## 3. RF-71
 Actual:
@@ -47,7 +47,9 @@ Propuesto:
 | Acción | PIN del Dueño | Auditoría |
 | :--- | :--- | :--- |
 | Anular una venta confirmada, o una devolución que la deja anulada | Sí | Sí |
-| Devolución parcial, o de seña o envase | Sí, salvo cajero con el permiso | Sí |
+| Devolución parcial mientras lo devuelto de la venta, sumando lo anterior, no pase la mitad de su total | Sí, salvo cajero con el permiso | Sí |
+| Devolución parcial que pasa la mitad del total de la venta | Sí | Sí |
+| Devolución de seña o envase sin ticket | Sí | Sí |
 | Descuento manual (`D`) | Sí, salvo cajero con el permiso | Sí |
 | Abrir cajón sin venta (`G`) | Sí, salvo cajero con el permiso | Sí |
 

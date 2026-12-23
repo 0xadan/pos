@@ -53,8 +53,8 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		registrarNoArranca(logger, err)
 		return err
 	}
-	// Una recuperación pedida desde la pantalla que no llegó a aplicarse no puede aplicarse después de esta.
-	if err := descartarRestauracionPendiente(cfg); err != nil {
+	// Una recuperación de la pantalla cortada a mitad de camino se deshace antes de mirar la base.
+	if err := deshacerRestauracionCortada(cfg); err != nil {
 		return err
 	}
 	// Una restauración cortada justo entre mover los secretos viejos y poner los nuevos deja solo secretos.rollback.
@@ -125,6 +125,10 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}
 
+	// Ya validado: lo pedido desde la pantalla y sin aplicar no puede aplicarse después de esta.
+	if err := descartarRestauracionPendiente(cfg); err != nil {
+		return err
+	}
 	res, err := instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
 		staging: staging, accion: accion, autorizadoPor: autorizadoPor, detalle: detalle, danada: danada,
 		apartados: func(rutas []string) {
@@ -163,7 +167,7 @@ type pedidoRestauracion struct {
 	danada        bool           // la base actual no se puede leer: se guarda aparte
 	apartados     func([]string) // avisa lo que había dejado una restauración cortada; nil = no avisar
 	// antesDeConfirmar corre con la base nueva ya auditada y lo anterior todavía guardado; si falla, vuelve lo anterior.
-	antesDeConfirmar func() error
+	antesDeConfirmar func(restaurado) error
 }
 
 type restaurado struct {
@@ -174,8 +178,7 @@ type restaurado struct {
 
 // instalarRestauracion pone el backup en su lugar y lo audita. La usan `restaurar-backup` y «Recuperar una copia» de la
 // pantalla: pausa la facturación automática, instala, abre y audita; ante cualquier falla queda la base que estaba.
-func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.Logger, p pedidoRestauracion) (restaurado, error) {
-	var out restaurado
+func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.Logger, p pedidoRestauracion) (out restaurado, err error) {
 	freno, err := frenarFacturacion(ctx, filepath.Join(p.staging, "datos", archivoBase))
 	if err != nil {
 		return out, err
@@ -187,7 +190,7 @@ func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.L
 	if err != nil {
 		return out, err
 	}
-	defer inst.deshacer()
+	defer func() { err = errors.Join(err, inst.deshacer()) }()
 	if len(inst.apartados) > 0 && p.apartados != nil {
 		p.apartados(inst.apartados)
 	}
@@ -227,7 +230,7 @@ func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.L
 		return out, err
 	}
 	if p.antesDeConfirmar != nil {
-		if err := p.antesDeConfirmar(); err != nil {
+		if err := p.antesDeConfirmar(out); err != nil {
 			return out, err
 		}
 	}
@@ -366,21 +369,31 @@ type instalacion struct {
 type respaldo struct{ destino, rollback string }
 
 // deshacer saca lo nuevo y repone lo anterior. Después de confirmar no hace nada. La base nueva tiene que estar cerrada.
-func (i *instalacion) deshacer() {
+// Devuelve lo que no pudo reponer: en ese caso no hay que arrancar (podría crear una base vacía).
+func (i *instalacion) deshacer() error {
 	if i.resuelta {
-		return
+		return nil
 	}
 	i.resuelta = true
+	var errs []error
+	quitar := func(ruta string) {
+		if err := os.RemoveAll(ruta); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	for _, p := range slices.Backward(i.puestos) {
-		_ = os.RemoveAll(p)
+		quitar(p)
 	}
 	if len(i.puestos) > 0 { // los -wal y -shm que dejó la base nueva no son de la anterior
-		_ = os.Remove(i.rutaDB + "-wal")
-		_ = os.Remove(i.rutaDB + "-shm")
+		quitar(i.rutaDB + "-wal")
+		quitar(i.rutaDB + "-shm")
 	}
 	for _, v := range slices.Backward(i.viejos) {
-		_ = os.Rename(v.rollback, v.destino)
+		if err := os.Rename(v.rollback, v.destino); err != nil {
+			errs = append(errs, fmt.Errorf("reponer lo anterior: %w", err))
+		}
 	}
+	return errors.Join(errs...)
 }
 
 // confirmar borra lo anterior.
@@ -407,7 +420,7 @@ func (i *instalacion) apartarBase(ahora time.Time) string {
 	return quedo
 }
 
-func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, error) {
+func instalarBackupCompleto(staging string, cfg config.Config) (_ *instalacion, err error) {
 	rutaDB := filepath.Join(cfg.DirDatos, archivoBase)
 	if err := os.MkdirAll(filepath.Join(staging, "config"), 0o700); err != nil {
 		return nil, err
@@ -422,7 +435,7 @@ func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, er
 	listo := false
 	defer func() {
 		if !listo {
-			inst.deshacer()
+			err = errors.Join(err, inst.deshacer())
 		}
 	}()
 	for _, destino := range []string{rutaDB, cfg.DirConfig, cfg.DirSecretos, rutaDB + "-wal", rutaDB + "-shm"} {
