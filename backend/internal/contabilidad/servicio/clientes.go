@@ -28,12 +28,15 @@ func (s *Servicio) exigirFiado() error {
 // CrearCliente crea un cliente activo y, si saldo_inicial_centavos > 0, registra
 // el movimiento SALDO_INICIAL en la misma transacción (RF-21, RF-71).
 func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (dominio.Cliente, error) {
-	if err := s.exigirFiado(); err != nil {
-		return dominio.Cliente{}, err
-	}
 	validado, err := dominio.ValidarCliente(d)
 	if err != nil {
 		return dominio.Cliente{}, err
+	}
+	// Con el fiado apagado los clientes se cargan igual; una deuda inicial es fiar.
+	if validado.SaldoInicialCentavos > 0 {
+		if err := s.exigirFiado(); err != nil {
+			return dominio.Cliente{}, err
+		}
 	}
 	// El límite de partida es el que fijó el Dueño: tomarlo no pide PIN y salirse de él (también a «sin límite»), sí.
 	defecto, err := s.repo.LimiteFiadoDefecto(ctx, s.base.Lector())
@@ -162,9 +165,6 @@ func (s *Servicio) ListarClientes(ctx context.Context, incluirBajas bool, texto 
 
 // ActualizarCliente edita nombre, teléfono, documento y límite de un cliente activo.
 func (s *Servicio) ActualizarCliente(ctx context.Context, id int64, d dominio.DatosCliente) (dominio.Cliente, error) {
-	if err := s.exigirFiado(); err != nil {
-		return dominio.Cliente{}, err
-	}
 	if id <= 0 {
 		return dominio.Cliente{}, dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
@@ -208,9 +208,6 @@ func (s *Servicio) ActualizarCliente(ctx context.Context, id int64, d dominio.Da
 
 // DarDeBajaCliente da de baja lógica un cliente activo cuyo saldo sea cero.
 func (s *Servicio) DarDeBajaCliente(ctx context.Context, id int64) error {
-	if err := s.exigirFiado(); err != nil {
-		return err
-	}
 	if id <= 0 {
 		return dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
@@ -222,9 +219,6 @@ func (s *Servicio) DarDeBajaCliente(ctx context.Context, id int64) error {
 
 // ReactivarCliente vuelve a activar un cliente dado de baja.
 func (s *Servicio) ReactivarCliente(ctx context.Context, id int64) error {
-	if err := s.exigirFiado(); err != nil {
-		return err
-	}
 	if id <= 0 {
 		return dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
@@ -320,10 +314,6 @@ func (s *Servicio) ListarDeudores(ctx context.Context, minDias int, orden string
 // (MOVIMIENTO_CC tipo PAGO + PAGO del turno abierto, RF-21, RN-22, CP-29). Con ClaveSolicitud, repetir el mismo envío
 // devuelve el primer cobro sin escribir nada, aunque la caja, la deuda o el cliente hayan cambiado (ADR 0062).
 func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p dominio.PedidoCobroCC) (dominio.ResultadoCobroCC, error) {
-	fiadoErr := s.exigirFiado()
-	if fiadoErr != nil && p.ClaveSolicitud == nil {
-		return dominio.ResultadoCobroCC{}, fiadoErr
-	}
 	if clienteID <= 0 {
 		return dominio.ResultadoCobroCC{}, dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
@@ -359,9 +349,6 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 				out = primero
 				return err
 			}
-		}
-		if fiadoErr != nil {
-			return fiadoErr
 		}
 		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
 		if err != nil {

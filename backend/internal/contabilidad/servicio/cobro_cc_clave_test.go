@@ -378,7 +378,7 @@ func TestCobroCC_CajeroRepiteConPIN(t *testing.T) {
 	}
 }
 
-// Con el fiado apagado después del cobro, el reintento responde el primer cobro y uno nuevo se rechaza.
+// Con el fiado apagado después del cobro, el reintento responde el primer cobro y la deuda se sigue cobrando.
 func TestCobroCC_ReintentoConFiadoApagado(t *testing.T) {
 	e := nuevoCCDigital(t, 800_000)
 	p := conClave(e.efectivo(300_000, 300_000), claveA)
@@ -390,10 +390,9 @@ func TestCobroCC_ReintentoConFiadoApagado(t *testing.T) {
 		t.Fatal(err)
 	}
 	esElPrimero(t, e.cobrar(p), primero)
-	for _, nuevo := range []dominio.PedidoCobroCC{conClave(p, claveB), e.efectivo(300_000, 300_000)} {
-		if _, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, nuevo); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-			t.Errorf("cobro nuevo con el fiado apagado = %v; quiero ErrFiadoDeshabilitado", err)
-		}
+	// Una deuda que ya existe se sigue cobrando con el fiado apagado.
+	if _, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, conClave(p, claveB)); err != nil {
+		t.Errorf("cobro nuevo con el fiado apagado = %v", err)
 	}
-	e.quiereHuella("fiado apagado", huellaCC{1, 1, 1, 0, 0})
+	e.quiereHuella("fiado apagado", huellaCC{2, 2, 2, 0, 0})
 }

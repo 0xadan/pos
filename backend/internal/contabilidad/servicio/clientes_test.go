@@ -309,17 +309,24 @@ func TestServicioClientes_CobroCC_EfectivoRN22YRechazos(t *testing.T) {
 		t.Errorf("log_auditoria tiene %d filas inesperadas", n)
 	}
 
-	// Feature flag fiado_enabled = false rechaza mutaciones y cobros CC con ErrFiadoDeshabilitado (no_disponible).
+	// Con el fiado apagado los clientes se cargan, editan y dan de baja; solo se bloquea fiar (RF-21).
 	eOff := armarClientes(t, duenoConPIN, false)
 	eOff.abrir(2_000_000)
-	if _, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Bloqueado"}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("CrearCliente con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	cliOff, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Para la factura"})
+	if err != nil {
+		t.Fatalf("CrearCliente con fiado_enabled=false = %v", err)
 	}
-	if err := eOff.svc.DarDeBajaCliente(conCaja(t), 1); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("DarDeBaja con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	if _, err := eOff.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Con deuda", SaldoInicialCentavos: 100}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
+		t.Errorf("saldo inicial con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
 	}
-	if _, err := eOff.svc.CobrarCuentaCorriente(conCaja(t), 1, dominio.PedidoCobroCC{MontoCentavos: 10_000}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
-		t.Errorf("CobrarCC con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	if _, err := eOff.svc.CobrarCuentaCorriente(conCaja(t), cliOff.ID, dominio.PedidoCobroCC{MontoCentavos: 10_000}); !errors.Is(err, dominio.ErrSinDeuda) {
+		t.Errorf("CobrarCC sin deuda = %v; quiero ErrSinDeuda", err)
+	}
+	if err := eOff.svc.DarDeBajaCliente(conCaja(t), cliOff.ID); err != nil {
+		t.Errorf("DarDeBaja con fiado_enabled=false = %v", err)
+	}
+	if err := eOff.svc.ReactivarCliente(conCaja(t), cliOff.ID); err != nil {
+		t.Errorf("Reactivar con fiado_enabled=false = %v", err)
 	}
 }
 

@@ -533,7 +533,8 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 	if err != nil {
 		return nil, err
 	}
-	if !s.fiadoEnabled || s.clientes == nil {
+	// Con el fiado apagado el cliente se puede elegir igual (para su factura); el tramo Fiado lo rechaza el cobro.
+	if s.clientes == nil {
 		return nil, dominio.ErrFiadoDeshabilitado
 	}
 	var salida *dominio.Venta

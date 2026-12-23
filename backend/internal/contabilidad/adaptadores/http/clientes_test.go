@@ -397,25 +397,13 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 		t.Errorf("pago a inexistente = %s; quiero no_existe", cod)
 	}
 
-	// fiado_enabled = false -> 409 no_disponible en mutaciones y pagos CC.
+	// fiado_enabled = false: los clientes se cargan igual; una deuda inicial es fiar (RF-21).
 	aOff := nuevaAPIConFiado(t, true, false)
 	aOff.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
-	for _, c := range []struct{ metodo, ruta, body string }{
-		{"POST", "/api/clientes", `{"nombre":"Juan"}`},
-		{"PUT", "/api/clientes/1", `{"nombre":"Juan","limite_centavos":0}`},
-		{"POST", "/api/clientes/1/baja", ""},
-		{"POST", "/api/clientes/1/reactivar", ""},
-		{"POST", "/api/clientes/1/pagos", `{"clave_solicitud":"k-test","monto_centavos":100000}`},
-	} {
-		var r respuesta
-		if c.metodo == "PUT" {
-			r = aOff.put(c.ruta, c.body)
-		} else {
-			r = aOff.post(c.ruta, c.body)
-		}
-		if cod := r.quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
-			t.Errorf("%s %s con fiado_enabled=false = %s; quiero no_disponible", c.metodo, c.ruta, cod)
-		}
+	aOff.post("/api/clientes", `{"nombre":"Juan"}`).quiere(t, http.StatusCreated)
+	aOff.put("/api/clientes/1", `{"nombre":"Juan P","limite_centavos":0}`).quiere(t, http.StatusOK)
+	if cod := aOff.post("/api/clientes", `{"nombre":"Ana","saldo_inicial_centavos":100}`).quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
+		t.Errorf("saldo inicial con fiado apagado = %s; quiero no_disponible", cod)
 	}
 }
 

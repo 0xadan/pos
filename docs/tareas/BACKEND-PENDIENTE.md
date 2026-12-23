@@ -392,3 +392,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `POST /api/clientes/{id}/pagos` suma `"a_favor": true`, que la pantalla manda cuando el importe supera la deuda y el cajero vio «lo que sobra queda a favor». Sin él, 409 `abono_supera_deuda` como hoy. Sin deuda, 409 `sin_deuda`.
 - Después, `saldo_centavos` del cliente es **negativo** («A favor $2.000»). El próximo fiado lo usa solo.
 - `cobro-previa` ya devuelve `a_favor_centavos`; si el cobro se factura, `facturable_centavos` incluye el sobrante.
+
+## Fiado apagado (T-NUE-46, L-Vacio-y-fiado-apagado)
+- **Backend hecho; falta conectar la pantalla** (RF-21). Sin rutas nuevas.
+- Con `fiado_enabled: false` ya responden bien `POST /api/clientes`, `PUT /api/clientes/{id}`, baja, reactivar, `POST /api/clientes/{id}/pagos` (deudas que ya existen) y `POST /api/caja/ticket/cliente`. Siguen dando 409 `no_disponible`: el tramo Fiado del cobro y `saldo_inicial_centavos` mayor que 0. La pantalla tiene que dejar de esconder esas acciones.
