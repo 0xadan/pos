@@ -32,6 +32,7 @@ package servicio_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,11 @@ type fuenteFiscalFalsa struct {
 	errCerts error
 	errPend  error
 	errTopes error
+	rech     []dominio.FacturaRechazada
+}
+
+func (f *fuenteFiscalFalsa) Rechazadas(context.Context) ([]dominio.FacturaRechazada, error) {
+	return f.rech, nil
 }
 
 func (f *fuenteFiscalFalsa) Certificados(context.Context) ([]dominio.CertificadoCUIT, error) {
@@ -338,5 +344,33 @@ func TestResumenDiario_NoEscribeNada(t *testing.T) {
 	}
 	if s.totalFilas() != antes || s.contar("SELECT count(*) FROM log_auditoria") != nAud {
 		t.Error("el resumen o los avisos escribieron filas")
+	}
+}
+
+type impresoraFalsa bool
+
+func (i impresoraFalsa) Falla() bool { return bool(i) }
+
+// RF-75, RN-02 (T-NUE-22): impresora, tope anual y facturas rechazadas salen como avisos.
+func TestAvisos_ImpresoraTopeYRechazadas(t *testing.T) {
+	s := nuevaSalud(t)
+	alto, bajo := 9200, 3100
+	s.fis.topes = []dominio.TopeCUIT{
+		{CUIT: "27300000024", RazonSocial: "El Molino", PorcentajePB: &alto, Nivel: "roja"},
+		{CUIT: "20123456786", RazonSocial: "Verdulería", PorcentajePB: &bajo, Nivel: "normal"},
+	}
+	s.fis.rech = []dominio.FacturaRechazada{{MontoCentavos: 1_530_000}}
+	s.svc.ConImpresora(impresoraFalsa(true))
+	av, err := s.svc.Avisos(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codigos []string
+	for _, a := range av {
+		codigos = append(codigos, a.Codigo+"/"+a.Nivel)
+	}
+	quiero := []string{"FACTURA_RECHAZADA/grave", "IMPRESORA_SIN_RESPUESTA/grave", "TOPE_ANUAL_ALTO/advertencia"}
+	if !slices.Equal(codigos, quiero) || av[2].Texto != "El Molino va por el 92 % del tope anual." {
+		t.Fatalf("avisos = %v (%+v)", codigos, av)
 	}
 }

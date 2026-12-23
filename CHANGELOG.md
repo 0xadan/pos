@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Más avisos de salud:** la impresora que no responde, un negocio cerca del tope anual y las facturas que ARCA rechazó.
 - **Nota del cierre.** El Cierre Z va a poder guardar una nota, que sale impresa. Falta conectarlo a la pantalla.
 - **Cierre por medio y cuenta.** El Cierre X y el Z van a poder mostrar cuántas ventas hubo por cada medio y cuenta. Falta conectarlo a la pantalla.
 - **Cierres anteriores con más datos.** La lista de cierres va a poder mostrar quién cerró, cuánto se vendió y cuánto quedó en el cajón, también al abrir el turno. Falta conectarlo a la pantalla.

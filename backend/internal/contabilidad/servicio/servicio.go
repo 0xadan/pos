@@ -74,6 +74,8 @@ type Repositorio interface {
 	// DuenoConPIN devuelve el Dueño activo, sin baja y con PIN; si no hay,
 	// dominio.ErrFaltaDueno.
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
+	// NumeroTicket devuelve el número de ticket de una venta.
+	NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, error)
 	// TurnoAbierto devuelve el turno ABIERTO o nil.
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.

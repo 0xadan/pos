@@ -415,3 +415,12 @@ func (*Repositorio) ListarConciliacionesLote(ctx context.Context, q db.Ejecutor,
 	}
 	return out, filas.Err()
 }
+
+// NumeroTicket devuelve el número de ticket de una venta.
+func (*Repositorio) NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, error) {
+	var n int64
+	if err := q.QueryRowContext(ctx, `SELECT numero_ticket FROM venta WHERE id = ?`, ventaID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("leer el número de la venta %d: %w", ventaID, err)
+	}
+	return n, nil
+}

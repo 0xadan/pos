@@ -635,6 +635,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	recuperador := nuevoRecuperador(cfg, ini, svcBackups, modoARCA, logger, detener)
 	defer recuperador.descartar()
 	sisDiag, rutasDiag := rutasDiagnostico(cfg)
+	svcContabilidad.ConImpresora(impresoraSalud{sis: sisDiag, ruta: cfg.Impresora}) // T-NUE-22
 	diagPantalla := &diagnosticoPantalla{sis: sisDiag, rutas: rutasDiag, modoARCA: modoARCA, backups: svcBackups,
 		fiscal: svcFiscal, pagos: svcPagos, limiteMP: limiteMP, impresor: impEtiquetas, reloj: reloj.Sistema{}, log: logger}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
