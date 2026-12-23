@@ -551,7 +551,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - **Backend hecho (T-NUE-55).** **Conectado (fidelidad).** `POST /api/fiscal/cobros-recibidos/{id}/nota-credito` `{ "pin", "monto_centavos"?, "motivo"?: "Se devolvió la plata" }` → 200 como antes. Motivo opcional, hasta 200 letras, con los documentos enmascarados, en la auditoría `NOTA_CREDITO_COBRO`. 400 `datos_invalidos` si es largo; el resto igual. Solo el Dueño, con PIN.
 
 ### Conciliación: datos del cobro en «Lo que no cierra» (I-Conciliacion, T-CERO-08)
-- **Backend hecho (T-NUE-49), salvo `nombre_pagador`** (ver abajo). **Conectado (fidelidad).** Mientras no llegue, el nombre sale de los cobros recibidos ya cargados.
+- **Backend hecho (T-NUE-49; `nombre_pagador` en T-NUE-92).** **Conectado (fidelidad).** Falta que la pantalla use `nombre_pagador` de la respuesta.
 - **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
 
 ### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
@@ -783,7 +783,7 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Conciliación: «Qué es» y la hora (T-NUE-49, I-Conciliacion)
 - **Backend hecho; falta conectar la pantalla** (RF-89).
 - **Contrato:** cada inconsistencia de `GET /api/fiscal/conciliacion` suma `"fecha_hora"` (RFC 3339 UTC del pago, cobro, devolución o Nota de Crédito) y, cuando hay pago o cobro, `"cuenta_nombre"` y `"medio"` (se omiten si no aplican; en una devolución, solo `medio`).
-- **No se entrega `nombre_pagador`:** el servidor no lo guarda (CP-51, «sin datos del pagador»).
+- **`nombre_pagador` (T-NUE-92):** en `cobro_sin_factura`, el nombre corto («Juan P.», ADR 0100) cuando el cobro lo tiene guardado; si no, se omite. Solo el Dueño.
 - **«Monto distinto»** ya estaba (`tipo: "monto_distinto"` con `monto_comprobante_centavos`) y la **«Última consulta a Mercado Pago»** ya sale en `ultima_consulta_cuentas`.
 
 ## Esperar transferencia en el cobro de cuenta (T-NUE-45, L-Cobrar-transferencia)

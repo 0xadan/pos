@@ -66,6 +66,7 @@ type inconsistenciaSalida struct {
 	FechaHora        string   `json:"fecha_hora"`
 	CuentaNombre     string   `json:"cuenta_nombre,omitempty"`
 	Medio            string   `json:"medio,omitempty"`
+	NombrePagador    string   `json:"nombre_pagador,omitempty"`
 	Detalle          string   `json:"detalle"`
 	Monto            int64    `json:"monto_centavos"`
 	MontoComprobante *int64   `json:"monto_comprobante_centavos"`
@@ -164,7 +165,7 @@ func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 		o.Cuits = append(o.Cuits, t)
 	}
 	for _, i := range c.Inconsistencias {
-		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, FechaHora: i.FechaHora, CuentaNombre: i.Cuenta, Medio: i.Medio, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
+		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, FechaHora: i.FechaHora, CuentaNombre: i.Cuenta, Medio: i.Medio, NombrePagador: i.NombrePagador, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
 			Pantalla: i.Pantalla, PagoID: i.Ref.PagoID, VentaID: i.Ref.VentaID, VentaNumero: i.Ref.VentaNumero, CobroRecibidoID: i.Ref.CobroRecibidoID,
 			ComprobanteID: i.Ref.ComprobanteID, DevolucionID: i.Ref.DevolucionID, NotaCredito: i.NotaCredito, Comprobantes: i.Comprobantes}
 		if i.MontoComprobante != nil {

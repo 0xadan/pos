@@ -129,6 +129,8 @@ type CobroConc struct {
 	Monto                       dinero.Centavos
 	// Medio en el que se cuenta un cobro sin venta: TRANSFERENCIA u OTRO.
 	Medio string
+	// NombrePagador es «Juan P.» (ADR 0100); "" si no se guardó.
+	NombrePagador string
 }
 
 // DevolucionConc es una devolución del mes con lo que hay que saber de sus medios y sus NC.
@@ -275,6 +277,7 @@ type Inconsistencia struct {
 	// Para «Qué es» y la hora de la pantalla (T-NUE-49): instante UTC del pago, cobro, devolución o NC; cuenta y medio
 	// cuando hay un pago o un cobro.
 	FechaHora, Cuenta, Medio string
+	NombrePagador            string // solo en cobro_sin_factura y cuando el cobro lo tiene guardado (ADR 0100)
 }
 
 // FacturadoOtroMes es un pago del mes cuyo comprobante tiene fecha de otro mes: no es una inconsistencia.
@@ -534,7 +537,7 @@ func Conciliar(e EntradaConciliacion) Resultado {
 			continue
 		}
 		inc := Inconsistencia{CUIT: c.CUIT, Fecha: dia(c.Fecha), Ref: Referencia{CobroRecibidoID: c.ID},
-			FechaHora: c.Fecha, Cuenta: c.Cuenta, Medio: c.Medio}
+			FechaHora: c.Fecha, Cuenta: c.Cuenta, Medio: c.Medio, NombrePagador: c.NombrePagador}
 		malo, otro := juzgar(inc, c.Monto, cs, e.Mes, ahora, IncCobroSinFactura)
 		if malo != nil {
 			r.Inconsistencias = append(r.Inconsistencias, *malo)

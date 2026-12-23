@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- La conciliación muestra quién pagó un cobro sin factura, cuando Mercado Pago lo informó.
 - La auditoría registra la compra cargada, el producto dado de baja, la cuenta de cobro conectada y la copia subida a Drive.
 - El mensaje del resumen del día es más corto y empieza con el nombre del local.
 - El aviso de venta cruzada dice «Llevando …: $… menos.».
