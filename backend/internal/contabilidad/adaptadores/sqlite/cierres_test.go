@@ -17,6 +17,7 @@ package sqlite_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -304,6 +305,17 @@ func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
 	}
 	if porCuenta[ctaMP] != 1_600_000 || porCuenta[ctaPosnet] != 2_000_000 {
 		t.Errorf("VentasPorCuenta = %+v; quiero MP=1600000 Posnet=2000000", r.VentasPorCuenta)
+	}
+
+	// T-NUE-19: renglones por medio y cuenta, solo ventas (las devoluciones no restan), con ventas contadas y lotes.
+	var renglones []string
+	for _, v := range r.VentasDetalle {
+		renglones = append(renglones, fmt.Sprintf("%s/%s/%d/%d/%v", v.Medio, v.CuentaNombre, v.CantidadVentas, v.MontoCentavos, v.Lotes))
+	}
+	quiero := []string{"EFECTIVO//1/700000/[]", "TRANSFERENCIA/MP Mostrador/1/1300000/[]", "QR/MP Mostrador/1/500000/[]",
+		"TARJETA/Posnet Caja/3/2300000/[001 002]"}
+	if !slices.Equal(renglones, quiero) {
+		t.Errorf("VentasDetalle = %q; quiero %q", renglones, quiero)
 	}
 
 	// LotesTarjeta: 001 (2 pagos, 1.500.000) y 002 (1 pago, 800.000).

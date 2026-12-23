@@ -48,6 +48,15 @@ type medioSalida struct {
 	MontoCentavos int64  `json:"monto_centavos"`
 }
 
+type ventasDetalleSalida struct {
+	Medio          string   `json:"medio"`
+	CuentaCobroID  *int64   `json:"cuenta_cobro_id"`
+	CuentaNombre   *string  `json:"cuenta_nombre"`
+	CantidadVentas int      `json:"cantidad_ventas"`
+	MontoCentavos  int64    `json:"monto_centavos"`
+	Lotes          []string `json:"lotes"`
+}
+
 type ventasCuentaSalida struct {
 	CuentaCobroID int64  `json:"cuenta_cobro_id"`
 	CuentaNombre  string `json:"cuenta_nombre"`
@@ -64,22 +73,23 @@ type loteTarjetaSalida struct {
 
 // resumenSalida es el resumen del turno, sin esperado ni diferencia.
 type resumenSalida struct {
-	TurnoID                      int64                `json:"turno_id"`
-	Apertura                     string               `json:"apertura"`
-	Hasta                        string               `json:"hasta"`
-	Operador                     string               `json:"operador"`
-	CantidadVentas               int                  `json:"cantidad_ventas"`
-	FondoFijoCentavos            int64                `json:"fondo_fijo_centavos"`
-	VentasPorMedio               []medioSalida        `json:"ventas_por_medio"`
-	VentasPorCuenta              []ventasCuentaSalida `json:"ventas_por_cuenta"`
-	LotesTarjeta                 []loteTarjetaSalida  `json:"lotes_tarjeta"`
-	CobrosCCEfectivoCentavos     int64                `json:"cobros_cc_efectivo_centavos"`
-	IngresosCentavos             int64                `json:"ingresos_centavos"`
-	RetirosCentavos              int64                `json:"retiros_centavos"`
-	PagosProveedorCentavos       int64                `json:"pagos_proveedor_centavos"`
-	GastosCentavos               int64                `json:"gastos_centavos"`
-	DevolucionesEfectivoCentavos int64                `json:"devoluciones_efectivo_centavos"`
-	Movimientos                  []movimientoSalida   `json:"movimientos"`
+	TurnoID                      int64                 `json:"turno_id"`
+	Apertura                     string                `json:"apertura"`
+	Hasta                        string                `json:"hasta"`
+	Operador                     string                `json:"operador"`
+	CantidadVentas               int                   `json:"cantidad_ventas"`
+	FondoFijoCentavos            int64                 `json:"fondo_fijo_centavos"`
+	VentasPorMedio               []medioSalida         `json:"ventas_por_medio"`
+	VentasPorCuenta              []ventasCuentaSalida  `json:"ventas_por_cuenta"`
+	VentasDetalle                []ventasDetalleSalida `json:"ventas_detalle"`
+	LotesTarjeta                 []loteTarjetaSalida   `json:"lotes_tarjeta"`
+	CobrosCCEfectivoCentavos     int64                 `json:"cobros_cc_efectivo_centavos"`
+	IngresosCentavos             int64                 `json:"ingresos_centavos"`
+	RetirosCentavos              int64                 `json:"retiros_centavos"`
+	PagosProveedorCentavos       int64                 `json:"pagos_proveedor_centavos"`
+	GastosCentavos               int64                 `json:"gastos_centavos"`
+	DevolucionesEfectivoCentavos int64                 `json:"devoluciones_efectivo_centavos"`
+	Movimientos                  []movimientoSalida    `json:"movimientos"`
 }
 
 func salidaResumen(r dominio.ResumenTurno) resumenSalida {
@@ -90,6 +100,7 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 		VentasPorMedio:               make([]medioSalida, 0, len(r.VentasPorMedio)),
 		VentasPorCuenta:              make([]ventasCuentaSalida, 0, len(r.VentasPorCuenta)),
 		LotesTarjeta:                 make([]loteTarjetaSalida, 0, len(r.LotesTarjeta)),
+		VentasDetalle:                make([]ventasDetalleSalida, 0, len(r.VentasDetalle)),
 		CobrosCCEfectivoCentavos:     int64(c.CobrosCCEfectivoCentavos),
 		IngresosCentavos:             int64(c.IngresosCentavos),
 		RetirosCentavos:              int64(c.RetirosCentavos),
@@ -100,6 +111,14 @@ func salidaResumen(r dominio.ResumenTurno) resumenSalida {
 	}
 	for _, v := range r.VentasPorMedio {
 		out.VentasPorMedio = append(out.VentasPorMedio, medioSalida{Medio: v.Medio, MontoCentavos: int64(v.MontoCentavos)})
+	}
+	for _, v := range r.VentasDetalle {
+		f := ventasDetalleSalida{Medio: v.Medio, CuentaCobroID: v.CuentaCobroID, CantidadVentas: v.CantidadVentas,
+			MontoCentavos: int64(v.MontoCentavos), Lotes: v.Lotes}
+		if v.CuentaCobroID != nil {
+			f.CuentaNombre = &v.CuentaNombre
+		}
+		out.VentasDetalle = append(out.VentasDetalle, f)
 	}
 	for _, vc := range r.VentasPorCuenta {
 		out.VentasPorCuenta = append(out.VentasPorCuenta, ventasCuentaSalida{

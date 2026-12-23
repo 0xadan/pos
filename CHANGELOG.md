@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Cierre por medio y cuenta.** El Cierre X y el Z van a poder mostrar cuántas ventas hubo por cada medio y cuenta. Falta conectarlo a la pantalla.
 - **Cierres anteriores con más datos.** La lista de cierres va a poder mostrar quién cerró, cuánto se vendió y cuánto quedó en el cajón, también al abrir el turno. Falta conectarlo a la pantalla.
 - **Salir de un cobro en partes.** Si ya se cobró una parte con QR, Point o transferencia y la compra no sigue, con tu PIN se va a poder devolver y volver al ticket. QR y Point se devuelven solos; una transferencia queda anotada para devolver a mano. Falta conectarlo a la pantalla.
 - **Transferencias ya usadas.** Al esperar una transferencia, las del mismo importe que ya cerraron otra venta se van a mostrar marcadas con esa venta, sin poder elegirlas. Falta conectarlo a la pantalla.

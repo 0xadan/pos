@@ -55,6 +55,17 @@ type VentasCuenta struct {
 	MontoCentavos dinero.Centavos
 }
 
+// VentasMedioCuenta es un renglón de «Ventas por medio y por cuenta»: solo ventas cobradas (sin cobros
+// de cuenta ni devoluciones), así que sus montos suman el total vendido.
+type VentasMedioCuenta struct {
+	Medio          string
+	CuentaCobroID  *int64 // nil: efectivo, fiado y lo que no tiene cuenta
+	CuentaNombre   string
+	CantidadVentas int
+	MontoCentavos  dinero.Centavos
+	Lotes          []string // solo tarjeta a mano
+}
+
 // ResumenTurno es lo que muestran e imprimen el Cierre X, F2 y el Cierre Z.
 // Todo se suma por PAGO.turno_id y MOVIMIENTO_CAJA.turno_id hasta Hasta
 // (inclusive): un ticket pausado cuenta en el turno donde se cobró.
@@ -65,6 +76,7 @@ type ResumenTurno struct {
 	Operador        string // quien abrió el turno
 	CantidadVentas  int    // ventas distintas con PAGO de este turno
 	VentasPorMedio  []VentasMedio
+	VentasDetalle   []VentasMedioCuenta
 	VentasPorCuenta []VentasCuenta
 	LotesTarjeta    []LoteTarjetaEsperado
 	Componentes     ComponentesEsperado

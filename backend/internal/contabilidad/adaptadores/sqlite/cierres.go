@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -68,6 +70,10 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	}
 	if err := filas.Err(); err != nil {
 		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por medio del turno %d: %w", turnoID, err)
+	}
+
+	if out.VentasDetalle, err = ventasDetalle(ctx, q, turnoID, corte); err != nil {
+		return dominio.ResumenTurno{}, err
 	}
 
 	filasCta, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, SUM(p.monto_centavos)
@@ -134,6 +140,43 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 		return dominio.ResumenTurno{}, err
 	}
 	return out, nil
+}
+
+// ventasDetalle agrupa las ventas del turno por medio y cuenta, en el orden en que se muestran.
+func ventasDetalle(ctx context.Context, q db.Ejecutor, turnoID int64, corte string) ([]dominio.VentasMedioCuenta, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.medio, p.cuenta_cobro_id, c.nombre, count(DISTINCT p.venta_id), SUM(p.monto_centavos),
+		GROUP_CONCAT(DISTINCT p.lote)
+		FROM pago p LEFT JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE p.turno_id = ? AND p.venta_id IS NOT NULL AND p.estado = 'APROBADO' AND p.created_at <= ?
+		GROUP BY p.medio, p.cuenta_cobro_id, c.nombre HAVING SUM(p.monto_centavos) <> 0
+		ORDER BY CASE p.medio WHEN 'EFECTIVO' THEN 1 WHEN 'TRANSFERENCIA' THEN 2 WHEN 'QR' THEN 3 WHEN 'TARJETA' THEN 4 ELSE 5 END,
+			c.nombre, p.cuenta_cobro_id`, turnoID, corte)
+	if err != nil {
+		return nil, fmt.Errorf("detallar las ventas del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+	out := []dominio.VentasMedioCuenta{}
+	for filas.Next() {
+		var (
+			v             dominio.VentasMedioCuenta
+			cuenta        sql.NullInt64
+			nombre, lotes sql.NullString
+			monto         int64
+		)
+		if err := filas.Scan(&v.Medio, &cuenta, &nombre, &v.CantidadVentas, &monto, &lotes); err != nil {
+			return nil, fmt.Errorf("leer el detalle de ventas del turno %d: %w", turnoID, err)
+		}
+		if cuenta.Valid {
+			v.CuentaCobroID = &cuenta.Int64
+		}
+		v.CuentaNombre, v.MontoCentavos, v.Lotes = nombre.String, dinero.Centavos(monto), []string{}
+		if lotes.String != "" {
+			v.Lotes = strings.Split(lotes.String, ",")
+			slices.Sort(v.Lotes)
+		}
+		out = append(out, v)
+	}
+	return out, filas.Err()
 }
 
 // CerrarTurno pasa el turno ABIERTO a CERRADO con los importes del arqueo. Si
