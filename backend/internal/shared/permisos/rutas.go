@@ -317,6 +317,7 @@ var Permitidas = map[string]bool{
 	"POST /api/usuarios":                                  true,
 	"POST /api/usuarios/{id}/baja":                        true,
 	"POST /api/usuarios/{id}/pin":                         true,
+	"POST /api/usuarios/{id}/desbloquear":                 true, // con PIN del Dueño
 	"GET /api/usuarios/{id}/permisos":                     true, // RN-21: la caja sabe si pedir el PIN
 	"PUT /api/usuarios/{id}/permisos":                     true, // con PIN del Dueño
 	"GET /api/ventas":                                     true,

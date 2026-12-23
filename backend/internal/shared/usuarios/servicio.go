@@ -31,7 +31,7 @@ const (
 func Acciones() []string {
 	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
 		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado,
-		AccionUsuarioPermisosCambiados}
+		AccionUsuarioPermisosCambiados, AccionUsuarioDesbloqueado}
 }
 
 // Valores de la tabla usuario.

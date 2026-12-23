@@ -47,6 +47,7 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/usuarios", m.crear)
 		mux.HandleFunc("POST /api/usuarios/{id}/baja", m.baja)
 		mux.HandleFunc("POST /api/usuarios/{id}/pin", m.cambiarPIN)
+		mux.HandleFunc("POST /api/usuarios/{id}/desbloquear", m.desbloquear)
 		mux.HandleFunc("GET /api/usuarios/{id}/permisos", m.verPermisos)
 		mux.HandleFunc("PUT /api/usuarios/{id}/permisos", m.fijarPermisos)
 	}
@@ -381,6 +382,33 @@ func (m *manejador) fijarPermisos(w http.ResponseWriter, r *http.Request) {
 	nuevos := Permisos{Descuentos: *p.Descuentos, AbrirCajon: *p.AbrirCajon, Devoluciones: *p.Devoluciones}
 	if err := m.svc.FijarPermisos(r.Context(), id, nuevos, aut, op.UsuarioID, op.DispositivoID); err != nil {
 		m.errorUsuario(w, err, msjDuenoSinPermisos)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// desbloquear levanta el bloqueo de un cajero con el PIN del Dueño. Ese PIN se verifica como siempre: con un Cajero
+// operando, los errores cuentan contra él y lo bloquean.
+func (m *manejador) desbloquear(w http.ResponseWriter, r *http.Request) {
+	op, ok := m.operadorActual(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	var p pedidoBaja
+	if err := servidor.LeerJSON(w, r, &p); err != nil && !errors.Is(err, io.EOF) {
+		m.datosInvalidos(w)
+		return
+	}
+	aut, ok := m.autorizar(w, r, op, AccionUsuarioDesbloqueado, p.PIN)
+	if !ok {
+		return
+	}
+	if err := m.svc.DesbloquearCajero(r.Context(), id, aut, op.UsuarioID, op.DispositivoID); err != nil {
+		m.errorUsuario(w, err, "El bloqueo del Dueño se levanta solo al pasar el tiempo.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

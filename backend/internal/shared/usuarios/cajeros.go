@@ -136,6 +136,23 @@ func (s *Servicio) CambiarPINCajero(ctx context.Context, id int64, nuevo registr
 	})
 }
 
+// AccionUsuarioDesbloqueado es la acción de auditoría de levantar el bloqueo de un cajero.
+const AccionUsuarioDesbloqueado = "USUARIO_DESBLOQUEADO"
+
+// DesbloquearCajero borra los intentos fallidos y el bloqueo de un cajero y audita USUARIO_DESBLOQUEADO.
+func (s *Servicio) DesbloquearCajero(ctx context.Context, id int64, aut Autorizacion, operadorID, dispositivoID int64) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := cajeroActivo(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL, updated_at = ? WHERE id = ?",
+			db.Fecha(s.reloj.Ahora()), id); err != nil {
+			return fmt.Errorf("desbloquear al Cajero: %w", err)
+		}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioDesbloqueado, aut, operadorID, dispositivoID, id, nil)
+	})
+}
+
 // ListarActivos trae los usuarios activos: el Dueño primero y después por nombre.
 // BloqueadoHasta es nil si el bloqueo ya venció.
 func (s *Servicio) ListarActivos(ctx context.Context) ([]Usuario, error) {
