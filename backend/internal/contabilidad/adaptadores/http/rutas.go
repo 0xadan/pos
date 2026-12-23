@@ -69,6 +69,23 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	if usuarios.ResponderBloqueado(w, err) {
 		return
 	}
+	if t, ok := errors.AsType[*dominio.TicketEnCurso](err); ok {
+		tickets := make([]map[string]any, 0, len(t.Tickets))
+		for _, a := range t.Tickets {
+			tickets = append(tickets, map[string]any{"numero_ticket": a.NumeroTicket, "productos": a.Productos})
+		}
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrTicketEnCurso.Codigo, "mensaje": dominio.ErrTicketEnCurso.Mensaje, "tickets": tickets,
+		}})
+		return
+	}
+	if c, ok := errors.AsType[*dominio.EsperadoCambio](err); ok {
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrEsperadoCambio.Codigo, "mensaje": dominio.ErrEsperadoCambio.Mensaje,
+			"cambio_centavos": int64(c.CambioCentavos),
+		}})
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		estado := http.StatusConflict
 		switch e.Codigo {

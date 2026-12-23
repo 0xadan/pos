@@ -35,6 +35,13 @@ type detalleCierreZ struct {
 	EnEsperaCancelados       int             `json:"en_espera_cancelados"`
 }
 
+type detalleArqueo struct {
+	EsperadoEfectivoCentavos dinero.Centavos         `json:"esperado_efectivo_centavos"`
+	ContadoEfectivoCentavos  dinero.Centavos         `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos       dinero.Centavos         `json:"diferencia_centavos"`
+	Conteo                   []dominio.RenglonConteo `json:"conteo,omitempty"`
+}
+
 type detalleReimpresion struct {
 	TurnoID int64 `json:"turno_id"`
 }
@@ -130,6 +137,41 @@ func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (domini
 	return out, nil
 }
 
+// DeclararArqueo es PreviaZ dejando anotado lo contado (RF-20): el turno sigue abierto.
+func (s *Servicio) DeclararArqueo(ctx context.Context, contado dinero.Centavos, detalle []dominio.RenglonConteo) (dominio.PreviaCierre, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.PreviaCierre{}, ErrSinDispositivo
+	}
+	if err := dominio.ValidarConteo(detalle, contado); err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	out, err := s.PreviaZ(ctx, contado)
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		turnoID := out.Resumen.TurnoID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: operador.ID(ctx, usuario), DispositivoID: disp.ID, Accion: AccionArqueoDeclarado,
+			Entidad: entidadTurno, EntidadID: &turnoID,
+			Detalle: detalleArqueo{
+				EsperadoEfectivoCentavos: out.EsperadoCentavos, ContadoEfectivoCentavos: contado,
+				DiferenciaCentavos: out.DiferenciaCentavos, Conteo: detalle,
+			},
+		})
+		return err
+	})
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
 // CerrarZ cierra el turno con el efectivo contado (RF-20) sin declaraciones de lote.
 func (s *Servicio) CerrarZ(ctx context.Context, contado, esperadoVisto dinero.Centavos) (dominio.ResultadoCierreZ, error) {
 	return s.CerrarZConLotes(ctx, contado, esperadoVisto, nil)
@@ -193,7 +235,11 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 			return err
 		}
 		if bloqueos > 0 {
-			return dominio.ErrTicketEnCurso
+			tickets, err := s.repo.TicketsEnCurso(ctx, tx)
+			if err != nil {
+				return err
+			}
+			return &dominio.TicketEnCurso{Tickets: tickets}
 		}
 		usuario, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
@@ -207,7 +253,7 @@ func (s *Servicio) CerrarZConNota(ctx context.Context, contado, esperadoVisto di
 		}
 		esp := r.EsperadoCentavos()
 		if esp != esperadoVisto {
-			return dominio.ErrEsperadoCambio
+			return &dominio.EsperadoCambio{CambioCentavos: esp - esperadoVisto}
 		}
 		conc, err := dominio.ConciliarLotes(r.LotesTarjeta, declaraciones)
 		if err != nil {

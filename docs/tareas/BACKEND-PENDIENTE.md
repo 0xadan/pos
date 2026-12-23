@@ -426,3 +426,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## Resumen del día: solo el Dueño (T-NUE-23)
 - **Backend hecho** (Z-Resumen-del-dia; RF-58, propuesta 0089). `GET /api/caja/cierres/{id}/resumen-diario` pasó a estar vedada al Cajero: 403 `sin_permiso`.
 - La pantalla tiene que ocultar al Cajero «Mandar resumen» (Z-Cierres-anteriores) y «Mandar el resumen al Dueño por WhatsApp» (Z-Turno-cerrado, que lo dibuja en la pantalla de Ana: las dos láminas se contradicen y ganó «Solo el Dueño»).
+
+## Contar el efectivo y cierre trabado (T-NUE-24)
+- **Backend hecho; falta conectar la pantalla** (Z-Contar, Z-Cierre-bloqueado; RF-20).
+- «Declarar»: `POST /api/caja/turno/cierre-z/previa` admite `"anotar": true`: misma respuesta, el turno sigue abierto y queda auditado lo contado (con el `detalle` de billetes). El paso 1 del Z sigue sin mandarlo.
+- `409 ticket_en_curso` del Z suma `error.tickets: [{"numero_ticket":1284,"productos":8}]`. «Hay un ticket abierto con 8 productos.»
+- `409 esperado_cambio` suma `error.cambio_centavos` (con signo): positivo, entró plata («Entró $4.650»); negativo, salió.

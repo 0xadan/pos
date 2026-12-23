@@ -424,3 +424,27 @@ func (*Repositorio) NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int
 	}
 	return n, nil
 }
+
+// TicketsEnCurso lista las ventas que cuenta ContarBloqueosCierre, con sus renglones activos.
+func (*Repositorio) TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error) {
+	filas, err := q.QueryContext(ctx, `SELECT v.numero_ticket,
+		(SELECT count(*) FROM item_venta i WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas)
+		FROM venta v
+		WHERE v.estado = 'EsperandoPago'
+		   OR (v.estado = 'EnCurso' AND EXISTS (SELECT 1 FROM item_venta i
+		       WHERE i.venta_id = v.id AND i.devuelto_milesimas < i.cantidad_milesimas))
+		ORDER BY v.id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar tickets en curso: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.TicketAbierto
+	for filas.Next() {
+		var t dominio.TicketAbierto
+		if err := filas.Scan(&t.NumeroTicket, &t.Productos); err != nil {
+			return nil, fmt.Errorf("leer ticket en curso: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, filas.Err()
+}

@@ -49,11 +49,14 @@ const (
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
 		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido,
-		AccionEfectivoEsperadoVisto}
+		AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
 }
 
 // AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
 const AccionEfectivoEsperadoVisto = "EFECTIVO_ESPERADO_VISTO"
+
+// AccionArqueoDeclarado: se contó el cajón y se declaró sin cerrar el turno (RF-20).
+const AccionArqueoDeclarado = "ARQUEO_DECLARADO"
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
 const entidadTurno = "caja_turno"
@@ -76,6 +79,8 @@ type Repositorio interface {
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
 	// NumeroTicket devuelve el número de ticket de una venta.
 	NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, error)
+	// TicketsEnCurso lista los tickets que impiden el Cierre Z.
+	TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error)
 	// TurnoAbierto devuelve el turno ABIERTO o nil.
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.

@@ -185,6 +185,7 @@ func (m *manejador) cierreX(w http.ResponseWriter, r *http.Request) {
 type previaEntrada struct {
 	ContadoEfectivoCentavos *int64                  `json:"contado_efectivo_centavos"`
 	Detalle                 []dominio.RenglonConteo `json:"detalle"`
+	Anotar                  bool                    `json:"anotar"` // «Declarar»: deja registrado lo contado
 }
 
 type previaSalida struct {
@@ -206,7 +207,14 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	p, err := m.svc.PreviaZ(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos))
+	contado := dinero.Centavos(*e.ContadoEfectivoCentavos)
+	var p dominio.PreviaCierre
+	var err error
+	if e.Anotar {
+		p, err = m.svc.DeclararArqueo(r.Context(), contado, e.Detalle)
+	} else {
+		p, err = m.svc.PreviaZ(r.Context(), contado)
+	}
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

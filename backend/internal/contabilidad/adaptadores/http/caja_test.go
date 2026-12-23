@@ -330,8 +330,12 @@ func TestHTTP_Cierres(t *testing.T) {
 	})
 	t.Run("cierre-z 409 ticket_en_curso", func(t *testing.T) {
 		v := a.venta(turno, "EnCurso", 0)
-		a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`).
-			quiereError(t, http.StatusConflict, "ticket_en_curso", msjEnCurso)
+		// T-NUE-24: dice qué ticket traba.
+		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3000000,"esperado_visto_centavos":3000000}`)
+		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"ticket_en_curso"`) ||
+			!strings.Contains(string(r.cuerpo), msjEnCurso) || !strings.Contains(string(r.cuerpo), `"productos":1`) {
+			t.Fatalf("ticket_en_curso = %d %s", r.codigo, r.cuerpo)
+		}
 		// Se pone en espera: ya no bloquea (queda para CP-45).
 		a.exec("UPDATE venta SET estado = 'Pausada' WHERE id = ?", v)
 	})
@@ -340,6 +344,14 @@ func TestHTTP_Cierres(t *testing.T) {
 		r := a.post("/api/caja/turno/cierre-z", `{"contado_efectivo_centavos":3170000,"esperado_visto_centavos":3000000}`)
 		if r.codigo != http.StatusConflict || !strings.Contains(string(r.cuerpo), `"esperado_cambio"`) {
 			t.Fatalf("cierre-z con esperado viejo = %d %s; quiero 409 esperado_cambio", r.codigo, r.cuerpo)
+		}
+		if !strings.Contains(string(r.cuerpo), `"cambio_centavos":170000`) {
+			t.Fatalf("sin el cambio: %s", r.cuerpo)
+		}
+		// T-NUE-24: «Declarar» deja anotado lo contado; la vista previa común no.
+		a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":3000000,"anotar":true}`).quiere(t, http.StatusOK)
+		if a.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'ARQUEO_DECLARADO'") != 1 {
+			t.Fatal("tiene que quedar un solo arqueo declarado")
 		}
 		if a.contar("SELECT count(*) FROM caja_turno WHERE estado = 'ABIERTO'") != 1 {
 			t.Fatal("cerró con el esperado viejo")

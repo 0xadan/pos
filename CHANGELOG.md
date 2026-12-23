@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Contar sin cerrar queda anotado**, y si el cierre no deja, va a decir qué ticket lo traba o cuánto cambió la caja. Falta conectarlo a la pantalla.
 - **Más avisos de salud:** la impresora que no responde, un negocio cerca del tope anual y las facturas que ARCA rechazó.
 - **Nota del cierre.** El Cierre Z va a poder guardar una nota, que sale impresa. Falta conectarlo a la pantalla.
 - **Cierre por medio y cuenta.** El Cierre X y el Z van a poder mostrar cuántas ventas hubo por cada medio y cuenta. Falta conectarlo a la pantalla.
