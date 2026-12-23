@@ -221,6 +221,10 @@ type SugerenciaPrecio struct {
 	PrecioCentavos   dinero.Centavos
 	MargenPB         dinero.PuntosBasicos
 	MultiploCentavos dinero.Centavos
+	// Las filas de «Cómo sale el precio»: costo + margen = sin redondear; + redondeo = precio.
+	MargenCentavos       dinero.Centavos
+	SinRedondearCentavos dinero.Centavos
+	RedondeoCentavos     dinero.Centavos
 }
 
 // MargenSugeridoMaxPB es el margen propio más alto que acepta PrecioSugerido
@@ -258,5 +262,10 @@ func (s *Servicio) PrecioSugerido(ctx context.Context, costo dinero.Centavos, ca
 	if err != nil {
 		return SugerenciaPrecio{}, err
 	}
-	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: m, MultiploCentavos: s.multiplo}, nil
+	exacto, err := dominio.PrecioDesdeCosto(costo, m, 0)
+	if err != nil {
+		return SugerenciaPrecio{}, err
+	}
+	return SugerenciaPrecio{PrecioCentavos: precio, MargenPB: m, MultiploCentavos: s.multiplo,
+		MargenCentavos: exacto - costo, SinRedondearCentavos: exacto, RedondeoCentavos: precio - exacto}, nil
 }

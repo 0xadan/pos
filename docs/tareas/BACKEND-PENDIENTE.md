@@ -358,3 +358,12 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Pagar de más (saldo a favor):** el backend rechaza un monto mayor que la deuda.
 - **«Imprimir la lista» de deudores (L-Deudores):** no hay endpoint.
 - **Medio en los movimientos:** `GET /api/clientes/{id}/movimientos` no dice con qué pagó («Pagó · efectivo»).
+
+# Fidelidad al lienzo: backend hecho
+
+## «Cómo sale el precio» (T-NUE-25, RF-40)
+
+**Backend hecho; falta conectar la pantalla.**
+
+- `POST /api/catalogo/precio-sugerido` (mismo cuerpo y permisos que hasta ahora) suma a la respuesta `margen_centavos` («Margen 35 % + $677,60»), `sin_redondear_centavos` («daba $2.613,60») y `redondeo_centavos` («+ $36,40»). `multiplo_centavos` es el «a $50». Siempre: costo + margen = sin redondear; sin redondear + redondeo = `precio_centavos`.
+- Las filas «Costo / IVA / Costo final» salen de `POST /api/catalogo/costo-con-impuestos` (la ruta que ya usa la ficha).

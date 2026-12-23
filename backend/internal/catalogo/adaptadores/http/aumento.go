@@ -109,6 +109,10 @@ type precioSugeridoSalida struct {
 	PrecioCentavos   int64 `json:"precio_centavos"`
 	MargenPB         int64 `json:"margen_pb"`
 	MultiploCentavos int64 `json:"multiplo_centavos"`
+	// «Cómo sale el precio» (RF-40): margen en pesos, el precio antes de redondear y lo que sumó el redondeo.
+	MargenCentavos       int64 `json:"margen_centavos"`
+	SinRedondearCentavos int64 `json:"sin_redondear_centavos"`
+	RedondeoCentavos     int64 `json:"redondeo_centavos"`
 }
 
 // precioSugerido calcula costo + margen propio o de la categoría (RF-40, decisión 9).
@@ -128,5 +132,6 @@ func (m *manejador) precioSugerido(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, precioSugeridoSalida{int64(s.PrecioCentavos), int64(s.MargenPB), int64(s.MultiploCentavos)})
+	servidor.ResponderJSON(w, http.StatusOK, precioSugeridoSalida{int64(s.PrecioCentavos), int64(s.MargenPB), int64(s.MultiploCentavos),
+		int64(s.MargenCentavos), int64(s.SinRedondearCentavos), int64(s.RedondeoCentavos)})
 }
