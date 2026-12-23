@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"pos/backend/internal/shared/usuarios"
 	"strings"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
@@ -96,6 +97,7 @@ type certificadoSalida struct {
 	Vence         *string `json:"vence"`
 	DiasRestantes int     `json:"dias_restantes"`
 	Huella        string  `json:"huella"`
+	CargadoEn     *string `json:"cargado_en"`
 }
 
 type cuitSalida struct {
@@ -108,6 +110,7 @@ type cuitSalida struct {
 	PuntoVenta        *int              `json:"punto_venta"`
 	Categoria         string            `json:"categoria"`
 	Certificado       certificadoSalida `json:"certificado"`
+	ProbadoEn         *string           `json:"probado_en"`
 }
 
 func (m *manejador) salida(c dominio.CuitFiscal) cuitSalida {
@@ -117,11 +120,21 @@ func (m *manejador) salida(c dominio.CuitFiscal) cuitSalida {
 		v := db.Fecha(c.CertVence)
 		cert.Vence = &v
 	}
+	cert.CargadoEn = fechaONada(c.CertCargadoEn)
 	return cuitSalida{
 		CUIT: c.CUIT, RazonSocial: c.RazonSocial, Activo: c.Activo,
 		Domicilio: c.Domicilio, InicioActividades: c.InicioActividades, IIBB: c.IIBB,
 		PuntoVenta: c.PuntoVenta, Categoria: c.Categoria, Certificado: cert,
+		ProbadoEn: fechaONada(c.ProbadoEn),
 	}
+}
+
+func fechaONada(t time.Time) *string {
+	if t.IsZero() {
+		return nil
+	}
+	f := db.Fecha(t)
+	return &f
 }
 
 func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
