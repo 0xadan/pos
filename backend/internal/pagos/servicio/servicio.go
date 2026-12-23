@@ -492,12 +492,18 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 	if err != nil {
 		return dominio.CuentaCobro{}, err
 	}
+	tarjetaElegida := limpio.TarjetaElegida
+	limpio.TarjetaElegida = false
 	conservarMP := func(actual dominio.CuentaCobro) error {
 		if pideMP && actual.Tipo != dominio.TipoCuentaMP {
 			return dominio.DatosInvalidos("Conectá la cuenta de Mercado Pago.")
 		}
 		limpio.Tipo, limpio.MPUserID = actual.Tipo, actual.MPUserID
 		limpio.MPStoreID, limpio.MPExternalPosID = actual.MPStoreID, actual.MPExternalPosID
+		// Una pantalla que no separa las dos tarjetas no pisa lo que ya estaba separado.
+		if !tarjetaElegida && limpio.AdmiteTarjeta == actual.AdmiteTarjeta {
+			limpio.SinTarjetaManual, limpio.SinPoint = actual.SinTarjetaManual, actual.SinPoint
+		}
 		if actual.Tipo == dominio.TipoCuentaMP && limpio.TerminalID == nil {
 			limpio.TerminalID = actual.TerminalID
 		}

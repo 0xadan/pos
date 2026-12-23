@@ -16,7 +16,8 @@ import (
 func (*Repositorio) CuentaCobroParaCC(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobroCC, bool, error) {
 	var c dominio.CuentaCobroCC
 	var activa, tr, qr, ta int
-	err := q.QueryRowContext(ctx, `SELECT cuit, activo, admite_transferencia, admite_qr, admite_tarjeta
+	err := q.QueryRowContext(ctx, `SELECT cuit, activo, admite_transferencia, admite_qr,
+		admite_tarjeta AND COALESCE(admite_tarjeta_manual, 1) -- el cobro de cuenta con tarjeta es a mano
 		FROM cuenta_cobro WHERE id = ?`, id).Scan(&c.CUIT, &activa, &tr, &qr, &ta)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.CuentaCobroCC{}, false, nil

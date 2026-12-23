@@ -125,7 +125,7 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if !cta.Activo {
 			return dominio.DatosInvalidos("Esa cuenta de cobro está dada de baja.")
 		}
-		if !cta.AdmiteTarjeta {
+		if !cta.AdmiteTarjeta || cta.SinPoint {
 			return dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
 		}
 		if err := s.exigirSinEspera(p.CuentaCobroID); err != nil {

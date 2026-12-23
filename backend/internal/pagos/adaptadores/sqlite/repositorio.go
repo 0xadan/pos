@@ -200,10 +200,11 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 		cre, upd             string
 
 		mpEstado, mpProbada, mpOK, mpCUIT sql.NullString
+		manual, point                     sql.NullBool
 	)
 	if err := scan(&c.ID, &c.CUIT, &tipo, &c.Nombre, &alias, &cvu, &termID,
 		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro,
-		&mpEstado, &mpProbada, &mpOK, &mpCUIT); err != nil {
+		&mpEstado, &mpProbada, &mpOK, &mpCUIT, &manual, &point); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
 	c.Tipo = dominio.TipoCuenta(tipo)
@@ -241,6 +242,8 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 	c.AdmiteTransferencia = trans == 1
 	c.AdmiteQR = qr == 1
 	c.AdmiteTarjeta = tarj == 1
+	c.SinTarjetaManual = c.AdmiteTarjeta && manual.Valid && !manual.Bool
+	c.SinPoint = c.AdmiteTarjeta && point.Valid && !point.Bool
 	c.Activo = act == 1
 	c.VerCobros = ver == 1
 	c.SonidoCobros = sonido == 1
@@ -289,7 +292,7 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
 		       facturar_automatico, facturar_desde, rubro_id,
-		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit, admite_tarjeta_manual, admite_point
 		FROM cuenta_cobro %s
 		ORDER BY activo DESC, id ASC`, where))
 	if err != nil {
@@ -315,7 +318,7 @@ func (*Repositorio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) 
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
 		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
 		       facturar_automatico, facturar_desde, rubro_id,
-		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit
+		       mp_estado, mp_probada_en, mp_ultima_ok_en, mp_cuit, admite_tarjeta_manual, admite_point
 		FROM cuenta_cobro WHERE id = ?`, id)
 	c, err := leerCuenta(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -356,10 +359,12 @@ func (r *Repositorio) InsertarCuenta(ctx context.Context, tx db.Ejecutor, d domi
 	f := db.Fecha(ahora)
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO cuenta_cobro
-			(cuit, tipo, nombre, alias, cvu, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			(cuit, tipo, nombre, alias, cvu, terminal_id, admite_transferencia, admite_qr, admite_tarjeta,
+			 admite_tarjeta_manual, admite_point, activo, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 		d.CUIT, string(d.Tipo), d.Nombre, d.Alias, d.CVU, d.TerminalID,
-		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta), f, f)
+		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta),
+		apagada(d.SinTarjetaManual), apagada(d.SinPoint), f, f)
 	if err != nil {
 		return dominio.CuentaCobro{}, mapearErrorCuenta(fmt.Errorf("insertar cuenta: %w", err))
 	}
@@ -385,10 +390,12 @@ func (r *Repositorio) ActualizarCuenta(ctx context.Context, tx db.Ejecutor, id i
 	res, err := tx.ExecContext(ctx, `
 		UPDATE cuenta_cobro
 		SET cuit = ?, tipo = ?, nombre = ?, alias = ?, cvu = ?, terminal_id = ?,
-		    admite_transferencia = ?, admite_qr = ?, admite_tarjeta = ?, updated_at = ?
+		    admite_transferencia = ?, admite_qr = ?, admite_tarjeta = ?, admite_tarjeta_manual = ?, admite_point = ?,
+		    updated_at = ?
 		WHERE id = ?`,
 		d.CUIT, string(d.Tipo), d.Nombre, d.Alias, d.CVU, d.TerminalID,
 		boolInt(d.AdmiteTransferencia), boolInt(d.AdmiteQR), boolInt(d.AdmiteTarjeta),
+		apagada(d.SinTarjetaManual), apagada(d.SinPoint),
 		db.Fecha(ahora), id)
 	if err != nil {
 		return dominio.CuentaCobro{}, mapearErrorCuenta(fmt.Errorf("actualizar cuenta: %w", err))
@@ -449,6 +456,14 @@ func (*Repositorio) AnotarConexionMP(ctx context.Context, q db.Ejecutor, id int6
 		mp_ultima_ok_en = CASE WHEN ? = 'ok' THEN ? ELSE mp_ultima_ok_en END, mp_cuit = COALESCE(NULLIF(?, ''), mp_cuit)
 		WHERE id = ? AND tipo = 'MP'`, estado, f, estado, f, cuit, id); err != nil {
 		return fmt.Errorf("anotar la conexión con Mercado Pago: %w", err)
+	}
+	return nil
+}
+
+// apagada guarda 0 cuando esa tarjeta no se admite y NULL cuando sigue a admite_tarjeta.
+func apagada(sin bool) any {
+	if sin {
+		return 0
 	}
 	return nil
 }

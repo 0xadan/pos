@@ -70,10 +70,15 @@ type DatosCuentaCobro struct {
 	TerminalID          *string
 	AdmiteTransferencia bool
 	AdmiteQR            bool
-	AdmiteTarjeta       bool
-	MPUserID            *string
-	MPStoreID           *string
-	MPExternalPosID     *string
+	AdmiteTarjeta       bool // alguna de las dos: a mano o Point
+	// Con AdmiteTarjeta, cuál de las dos NO admite (cero = las dos, como estaban las cuentas).
+	SinTarjetaManual bool
+	SinPoint         bool
+	// TarjetaElegida: el pedido eligió las dos por separado (no se guarda).
+	TarjetaElegida  bool
+	MPUserID        *string
+	MPStoreID       *string
+	MPExternalPosID *string
 }
 
 // CuentaCobro representa una cuenta asociada a un CUIT para cobrar por medios
@@ -125,7 +130,7 @@ func ValidarCuentaCobro(d DatosCuentaCobro) (DatosCuentaCobro, error) {
 	if n == 0 || n > MaxNombre {
 		return DatosCuentaCobro{}, DatosInvalidos("Escribí un nombre de cuenta de hasta 100 caracteres.")
 	}
-	if !d.AdmiteTransferencia && !d.AdmiteQR && !d.AdmiteTarjeta {
+	if !d.AdmiteTransferencia && !d.AdmiteQR && (!d.AdmiteTarjeta || (d.SinTarjetaManual && d.SinPoint)) {
 		return DatosCuentaCobro{}, DatosInvalidos("Elegí al menos un medio de cobro para la cuenta.")
 	}
 
@@ -164,7 +169,10 @@ func ValidarCuentaCobro(d DatosCuentaCobro) (DatosCuentaCobro, error) {
 		TerminalID:          termID,
 		AdmiteTransferencia: d.AdmiteTransferencia,
 		AdmiteQR:            d.AdmiteQR,
-		AdmiteTarjeta:       d.AdmiteTarjeta,
+		AdmiteTarjeta:       d.AdmiteTarjeta && !(d.SinTarjetaManual && d.SinPoint),
+		SinTarjetaManual:    d.AdmiteTarjeta && d.SinTarjetaManual && !d.SinPoint,
+		SinPoint:            d.AdmiteTarjeta && d.SinPoint && !d.SinTarjetaManual,
+		TarjetaElegida:      d.TarjetaElegida,
 		MPUserID:            mp[0],
 		MPStoreID:           mp[1],
 		MPExternalPosID:     mp[2],

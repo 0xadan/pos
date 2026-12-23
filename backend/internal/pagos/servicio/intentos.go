@@ -108,7 +108,7 @@ func (s *Servicio) CuentaPoint(ctx context.Context, q db.Ejecutor, cuentaID int6
 	if err != nil {
 		return "", err
 	}
-	if !c.AdmiteTarjeta {
+	if !c.AdmiteTarjeta || c.SinPoint {
 		return "", dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
 	}
 	if c.TerminalID == nil || strings.TrimSpace(*c.TerminalID) == "" {
