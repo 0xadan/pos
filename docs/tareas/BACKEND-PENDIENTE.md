@@ -368,6 +368,11 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 # Fidelidad al lienzo: backend hecho
 
+### Revisado sin cambios de backend (K-Espera-fallas, Q-Listas-de-precios, I-Mapa-de-productos)
+- **Cobrar de nuevo con el Point:** ya se puede. Tras vencer un intento, `IniciarCobroPoint` abre enseguida uno nuevo, con otra clave y referencia (CP-36, probado); solo espera si Mercado Pago pidió esperar (429). Un intento sin saber si pagó sigue bloqueando hasta resolverlo.
+- **Listas de precios:** `GET /api/compras/listas/comparar` manda `unidades_por_pack` (la pantalla escribe «Caja de N», «Pack de N» o «Unidad») y ordena por costo por unidad; `estimado` marca «≈».
+- **Mapa de productos:** `GET /api/informes/mapa-productos` ya manda los dos números: `margen_neto_pb` y `margen_sobre_costo_pb`. La pantalla elige cuál mostrar.
+
 ### PIN único entre usuarios (H-Usuario-nuevo-y-PIN, fidelidad)
 - **Backend hecho (T-NUE-95); falta conectar la pantalla.** `POST /api/usuarios`, `POST` de cambio de PIN de un cajero y el cambio de PIN del Dueño (mismas rutas y permisos) suman 409 `pin_repetido` «Ese PIN ya lo usa otra persona.» y 429 `pin_bloqueado` con `Retry-After` desde la quinta coincidencia en una hora. ADR 0107.
 
