@@ -44,7 +44,7 @@ import {
   limpiarTicketSiExiste,
   tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,
   LABEL_FONDO_FIJO,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   TITULO_ABRIR_TURNO,
 } from './ayudas'
 
@@ -257,7 +257,7 @@ test('estados: sin turno, la apertura es usable con mouse y táctil', async ({ p
   await expect(modal.getByLabel(LABEL_FONDO_FIJO)).toBeFocused()
   await altoMinimo(page, modal.getByLabel(LABEL_FONDO_FIJO), 35)
   await altoMinimo(page, modal.getByRole('button', { name: /^Abrir turno/ }))
-  const cancelar = modal.getByRole('button', { name: NOMBRE_CERRAR_MODAL, exact: true })
+  const cancelar = modal.getByTestId(TESTID_CERRAR_VENTANA)
   await altoMinimo(page, cancelar, 34)
   await cancelar.click()
   await expect(modal).toHaveCount(0)

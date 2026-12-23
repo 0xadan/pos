@@ -1,13 +1,14 @@
 <script lang="ts">
-  // «Enviar resumen» (RF-58, CP-09; T-PC4-04, diseño Resumen / ResumenCopiado / ResumenError, GUIA-ALMACEN 2.3, 3.5, 3.8
-  // y 3.10): 640×600 con el texto que arma el backend en un recuadro de dato. «Copiar» pasa un momento a «✓ Copiado»;
-  // «Abrir WhatsApp» es un enlace (wa.me, sin teléfono) con aspecto de botón negro: nunca se abre solo. Mientras carga o si
-  // falla, los dos botones quedan apagados; el error dice solo «No se pudo armar el resumen» + «Reintentar».
+  // «Resumen del día» (RF-58, CP-09; lámina Z-Resumen-del-dia): el mensaje que arma el backend, el tope anual por
+  // negocio y la copia de seguridad. «Copiar» pasa un momento a «✓ Copiado»; «Abrir WhatsApp» es un enlace (wa.me, sin
+  // teléfono): nunca se abre solo. Mientras carga o si falla, los dos quedan apagados.
   import { onMount } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { crearClienteSalud, type ResumenDiario } from '../../lib/saludApi'
   import { api } from '../../stores/sesion.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Ventana from '../base/Ventana.svelte'
 
   interface Props {
     turnoId: number
@@ -67,61 +68,61 @@
   })
 
   const listo = $derived(resumen !== null && !cargando && !fallo)
-  const APAGADO = 'bg-superficie-2 text-tinta-3 opacity-100 border-0'
+
+  const cuit = (c: string): string => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c)
+  const porcentaje = (pb: number | null): string => (pb === null ? 'Sin tope' : `${Math.floor(pb / 100)} %`)
+  const TONO_COPIA = (estado: string): 'listo' | 'atencion' | 'error' =>
+    estado === 'SIN_FRASE' || estado === 'NO_CREADO' ? 'error' : estado === 'NO_SUBIDO' ? 'atencion' : 'listo'
+
+  const TITULO = 'm-0 flex h-7.5 shrink-0 items-center border-b border-linea text-detalle font-bold text-azul'
 </script>
 
-<MarcoModal
-  titulo="Enviar resumen"
+<Ventana
+  titulo="Resumen del día"
   idTitulo="titulo-resumen"
-  tamano="h-[37.5em] max-w-[40em]"
+  tamano="max-w-205"
   capa="encima"
   testid="modal-resumen"
   testidCerrar="modal-resumen-cerrar"
-  ariaCerrar="Cerrar"
   bind:dialogo
   {onCerrar}
 >
   {#if fallo}
-    <div
-      role="alert"
-      data-testid="resumen-error"
-      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.5em] rounded-[0.875em] bg-fondo text-center"
-    >
-      <span aria-hidden="true" class="flex h-[2.1333em] w-[2.1333em] items-center justify-center rounded-full bg-error text-[1.875em] font-black text-white">✕</span>
-      <div class="mt-[0.1667em] text-[1.5em] font-bold">No se pudo armar el resumen</div>
-      <button
-        type="button"
-        tabindex="-1"
-        data-testid="resumen-reintentar"
-        class="mt-[0.8em] h-[3.2em] rounded-[0.6667em] border border-borde bg-white px-[1.2em] text-[0.9375em] font-semibold hover:bg-suave"
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={() => void cargar()}>Reintentar</button
-      >
+    <div role="alert" data-testid="resumen-error">
+      <Aviso tipo="error" titulo="No se pudo armar el resumen." texto="Probá de nuevo.">
+        {#snippet acciones()}
+          <Boton tamano="chico" sinFoco data-testid="resumen-reintentar" onclick={() => void cargar()}>Reintentar</Boton>
+        {/snippet}
+      </Aviso>
     </div>
   {:else if resumen === null}
-    <p class="flex min-h-0 flex-1 items-center justify-center rounded-[0.75em] bg-fondo text-tinta-2" role="status" data-testid="resumen-cargando">Armando el resumen…</p>
+    <p class="m-0 py-6 text-center text-panel text-tinta-suave" role="status" data-testid="resumen-cargando">Armando el resumen…</p>
   {:else}
-    <div
-      class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] bg-fondo px-[1.125em] py-[1em] leading-[1.5] whitespace-pre-line tabular-nums"
-      data-testid="resumen-texto"
-    >{resumen.texto}</div>
+    <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+      <div class="flex min-w-0 flex-col gap-2">
+        <h3 class={TITULO}>Así sale el mensaje</h3>
+        <div class="rounded-control border border-linea bg-fondo px-3.5 py-3 text-control leading-[1.6] whitespace-pre-line" data-testid="resumen-texto">{resumen.texto}</div>
+      </div>
+      <div class="flex min-w-0 flex-col gap-2">
+        {#if resumen.topes.length > 0}
+          <h3 class={TITULO}>Tope anual por negocio</h3>
+          <div class="rounded-control border border-linea text-control" data-testid="resumen-topes">
+            {#each resumen.topes as t (t.cuit)}
+              <div class="flex min-h-7.5 items-center gap-2 border-b border-linea-renglon px-2.5 last:border-b-0">
+                <span class="min-w-0 flex-1">{t.razonSocial} · CUIT {cuit(t.cuit)}</span>
+                <b>{porcentaje(t.porcentajePb)}</b>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <h3 class={TITULO}>Copia de seguridad</h3>
+        <Aviso tipo={TONO_COPIA(resumen.backup.estado)} titulo={resumen.backup.texto} />
+      </div>
+    </div>
   {/if}
 
   {#snippet pie()}
-    <button
-      type="button"
-      tabindex="-1"
-      data-testid="resumen-copiar"
-      aria-live="polite"
-      disabled={!listo}
-      class="h-[3.5em] rounded-[0.625em] px-[1.25em] whitespace-nowrap {copiado
-        ? 'border border-exito-borde bg-exito-fondo font-bold text-exito-texto'
-        : listo
-          ? 'border border-borde bg-white font-semibold text-tinta hover:bg-fondo'
-          : `${APAGADO} font-semibold`}"
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void copiar()}>{#if copiado}✓ Copiado{:else}Copiar{/if}</button
-    >
+    <Boton sinFoco data-testid="resumen-copiar" aria-live="polite" disabled={!listo} onclick={() => void copiar()}>{copiado ? '✓ Copiado' : 'Copiar'}</Boton>
     {#if listo && resumen && resumen.urlWhatsapp !== ''}
       <a
         href={resumen.urlWhatsapp}
@@ -129,11 +130,11 @@
         rel="noopener"
         tabindex="-1"
         data-testid="resumen-whatsapp"
-        class="boton-primario no-underline hover:text-white"
+        class="kbd-clara inline-flex h-9 items-center rounded-control border border-azul bg-azul px-3 text-control font-semibold text-white no-underline hover:bg-azul-encima"
         onmousedown={(ev) => ev.preventDefault()}>Abrir WhatsApp</a
       >
     {:else}
-      <span aria-disabled="true" data-testid="resumen-whatsapp" class="boton-primario {APAGADO}">Abrir WhatsApp</span>
+      <span aria-disabled="true" data-testid="resumen-whatsapp" class="inline-flex h-9 items-center rounded-control border border-azul bg-azul px-3 text-control font-semibold text-white opacity-45">Abrir WhatsApp</span>
     {/if}
   {/snippet}
-</MarcoModal>
+</Ventana>

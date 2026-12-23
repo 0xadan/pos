@@ -3,6 +3,7 @@
 // El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
 // reintentos en los POST. Plan T-PC1-18, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import type { RenglonConteo } from './conteoBilletes'
 
 export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
 
@@ -118,11 +119,13 @@ export interface CierreListado {
 export interface ClienteCaja {
   registrarMovimiento(p: PedidoMovimiento): Promise<MovimientoCaja>
   cierreX(op: { imprimir: boolean; hasta?: string | null }): Promise<CierreX>
-  previaZ(contadoCentavos: number): Promise<PreviaZ>
+  /** `detalle` (N6): billete por billete; tiene que sumar lo contado. */
+  previaZ(contadoCentavos: number, detalle?: RenglonConteo[]): Promise<PreviaZ>
   cerrarZ(
     contadoCentavos: number,
     esperadoVistoCentavos: number,
     conciliacionesLote?: DeclaracionLote[],
+    detalle?: RenglonConteo[],
   ): Promise<ResultadoCierreZ>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
@@ -256,12 +259,15 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return { turnoId: entero(r.turno_id, 1), hasta: texto(r.hasta), resumen: mapearResumen(r.resumen) }
     },
 
-    async previaZ(contadoCentavos) {
-      const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', { contado_efectivo_centavos: contadoCentavos })
+    async previaZ(contadoCentavos, detalle) {
+      const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', {
+        contado_efectivo_centavos: contadoCentavos,
+        ...(detalle && detalle.length > 0 ? { detalle } : {}),
+      })
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, detalle) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
@@ -271,10 +277,12 @@ export function crearClienteCaja(api: Api): ClienteCaja {
           declarado_centavos: number | null
           conciliado: boolean
         }>
+        detalle?: RenglonConteo[]
       } = {
         contado_efectivo_centavos: contadoCentavos,
         esperado_visto_centavos: esperadoVistoCentavos,
       }
+      if (detalle && detalle.length > 0) cuerpo.detalle = detalle
       if (conciliacionesLote !== undefined) {
         cuerpo.conciliaciones_lote = conciliacionesLote.map((c) => ({
           cuenta_cobro_id: c.cuentaCobroId,

@@ -44,7 +44,7 @@ import {
   esperarConectada,
   ATAJOS_FONDO,
   LABEL_FONDO_FIJO,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   TITULO_ABRIR_TURNO,
 } from './ayudas'
 
@@ -81,7 +81,7 @@ function botonConfirmar(page: Page) {
 }
 
 function botonCerrar(page: Page) {
-  return modal(page).getByRole('button', { name: NOMBRE_CERRAR_MODAL })
+  return modal(page).getByTestId(TESTID_CERRAR_VENTANA)
 }
 
 function resumen(page: Page) {
@@ -176,7 +176,7 @@ test('caja: importe ilegible', async ({ page }) => {
   await page.keyboard.press('f')
   await expect(modal(page)).toBeVisible()
   await campoFondo(page).fill('20.000')
-  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(campoFondo(page)).toHaveValue('20.000')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await campoFondo(page).fill('')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
@@ -210,7 +210,7 @@ test.describe('caja: táctil', () => {
     await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
     await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.type('5')
-    await expect(campoFondo(page)).toHaveValue('$5')
+    await expect(campoFondo(page)).toHaveValue('5')
 
     // Con el mouse (también en la PC del local) pasa lo mismo.
     await modal(page).getByRole('heading', { name: TITULO_ABRIR_TURNO }).tap()
@@ -218,16 +218,16 @@ test.describe('caja: táctil', () => {
     await page.mouse.click(5, 5) // velo, fuera del cuadro
     await expect(campoFondo(page)).toBeFocused()
     await expect(modal(page)).toBeVisible()
-    await modal(page).getByTestId('teclado-numerico').locator('[data-tecla="0"]').tap()
-    await expect(campoFondo(page)).toHaveValue('$50')
+    await page.keyboard.type('0')
+    await expect(campoFondo(page)).toHaveValue('50')
     await expect(campoFondo(page)).toBeFocused()
-    await modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] }).tap()
-    await expect(campoFondo(page)).toHaveValue('$30.000')
-    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'true')
+    await modal(page).getByRole('button', { name: ATAJOS_FONDO[2] }).tap()
+    await expect(campoFondo(page)).toHaveValue('30.000')
+    await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-pressed', 'true')
     await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.press('Backspace')
-    await expect(campoFondo(page)).toHaveValue('$3.000')
-    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'false')
+    await expect(campoFondo(page)).toHaveValue('3.000')
+    await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-pressed', 'false')
 
     // Tocar el campo no lo bloquea (sigue editable).
     await campoFondo(page).tap()
@@ -268,7 +268,7 @@ test('caja: mientras espera no se cierra', async ({ page }) => {
   await expect(modal(page).getByText(TXT_GENERICO)).toBeVisible()
   await expect(modal(page)).toBeVisible()
   await expect(campoFondo(page)).toBeFocused()
-  await expect(campoFondo(page)).toHaveValue('$1.000')
+  await expect(campoFondo(page)).toHaveValue('1.000')
   await expect(botonCerrar(page)).toBeEnabled()
   await page.unroute('**' + RUTA_APERTURA)
 
@@ -304,9 +304,9 @@ test('caja: abre con $20.000', async ({ page }) => {
   await page.keyboard.press('f')
   await expect(campoFondo(page)).toBeFocused()
   await teclearHumano(campoFondo(page), '20000')
-  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(campoFondo(page)).toHaveValue('20.000')
   await expect(botonConfirmar(page)).toHaveText('Abrir turno')
-  await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-checked', 'true')
+  await expect(modal(page).getByRole('button', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-pressed', 'true')
 
   const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
   await page.keyboard.press('Enter')

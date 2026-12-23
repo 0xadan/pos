@@ -1,10 +1,9 @@
 <script lang="ts">
-  // Movimiento de caja: retiro (R) e ingreso (Alt+I) en un solo modal con pestañas, como el lienzo Movimiento
-  // (T-DIS-04 carril B; RF-20, RF-69, RN-22, CP-15, @PC-1 HU-18). Modo MODAL (el lector se ignora; una ráfaga que
-  // llegó al campo se deshace, RN-15). Enter registra (teclado/caja.ts), Esc / Alt+V / ✕ cierran. Motivo en
-  // píldoras sin preelegida; «Otro» pide escribirlo; el ingreso exige motivo (decisión 9). El backend valida,
-  // abre el cajón e imprime el ticket interno.
-  import { onMount, tick, untrack } from 'svelte'
+  // Retiro (R) e ingreso (Alt+I) de efectivo (láminas Z-Retiro y Z-Ingreso; RF-20, RF-69, RN-22, CP-15, @PC-1 HU-18).
+  // Modo MODAL (el lector se ignora; una ráfaga que llegó al campo se deshace, RN-15). Enter registra (teclado/caja.ts),
+  // Esc / Alt+V / ✕ cierran. Motivo sin preelegido; el ingreso lo exige. El detalle del retiro viaja en el concepto. No
+  // muestra cuánto hay en el cajón (arqueo ciego). El backend valida, abre el cajón e imprime el ticket interno.
+  import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
@@ -12,22 +11,21 @@
   import { conceptoMovimiento, motivosDe, type MotivoMovimiento, type TipoMovimiento } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import CampoGrande from './marco/CampoGrande.svelte'
-  import MarcoModal from './marco/MarcoModal.svelte'
-  import Pildoras from './marco/Pildoras.svelte'
-  import Segmentado from './marco/Segmentado.svelte'
-  import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import Aviso from './base/Aviso.svelte'
+  import Boton from './base/Boton.svelte'
+  import Campo from './base/Campo.svelte'
+  import Circulos from './base/Circulos.svelte'
+  import Ventana from './base/Ventana.svelte'
 
   let {
-    tipoInicial,
+    tipoInicial: tipo,
     onHecho,
     onEnviandoChange,
     onCerrar,
   }: {
-    /** Pestaña con la que abre (R → retiro, Alt+I → ingreso). */
+    /** R → retiro, Alt+I → ingreso. */
     tipoInicial: TipoMovimiento
     onHecho: (m: MovimientoCaja) => void
     onEnviandoChange?: (enviando: boolean) => void
@@ -36,29 +34,28 @@
 
   const caja = crearClienteCaja(api)
   const audio = crearAudioWeb()
-  const PESTANAS = [
-    { id: 'RETIRO', nombre: 'Retiro' },
-    { id: 'INGRESO', nombre: 'Ingreso' },
-  ] as const
+  // El tipo no cambia con la ventana abierta: CajaPC la monta de nuevo para el otro.
+  const retiro = $derived(tipo === 'RETIRO')
 
-  let tipo = $state<TipoMovimiento>(untrack(() => tipoInicial))
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoOtro: HTMLInputElement | undefined = $state()
   let monto = $state('')
   let motivo = $state<MotivoMovimiento | null>(null)
   let otro = $state('')
+  let detalle = $state('')
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  /** Dónde va el mensaje: bajo el importe, bajo «¿Cuál?» o arriba. */
+  let errorEn = $state<'monto' | 'otro' | 'general'>('general')
 
   const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
-  // Lienzo 64be: el botón dice solo la acción, sin el importe.
-  const rotulo = $derived(tipo === 'RETIRO' ? 'Retirar' : 'Ingresar')
 
-  const guarda = crearGuardaRafaga<{ monto: string; otro: string; error: string | null }>({
-    capturar: () => ({ monto, otro, error }),
+  const guarda = crearGuardaRafaga<{ monto: string; otro: string; detalle: string; error: string | null }>({
+    capturar: () => ({ monto, otro, detalle, error }),
     aplicar: (p) => {
       monto = p.monto
       otro = p.otro
+      detalle = p.detalle
       error = p.error
     },
     esDeRafaga,
@@ -85,7 +82,7 @@
       monto = e
       error = null
     }
-    c.value = formatearEntrada(monto)
+    c.value = formatearEntrada(monto).replace('$', '')
   }
 
   function alEscribirOtro(ev: Event): void {
@@ -95,19 +92,11 @@
     error = null
   }
 
-  function alTecla(t: TeclaNumerica): void {
-    if (enviando) return
-    monto = aplicarTeclaNumerica(monto, t)
+  function alEscribirDetalle(ev: Event): void {
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p.detalle)) return
+    detalle = v
     error = null
-  }
-
-  function elegirTipo(t: TipoMovimiento): void {
-    if (enviando || t === tipo) return
-    tipo = t
-    motivo = null
-    otro = ''
-    error = null
-    campoMonto?.focus()
   }
 
   async function elegirMotivo(m: MotivoMovimiento): Promise<void> {
@@ -115,22 +104,26 @@
     motivo = m
     error = null
     await tick()
-    if (m === 'otro') campoOtro?.focus()
+    if (m === 'otro' && !retiro) campoOtro?.focus()
+  }
+
+  function fallar(mensaje: string, en: 'monto' | 'otro' | 'general'): void {
+    audio.error()
+    error = mensaje
+    errorEn = en
+    if (en === 'monto') campoMonto?.focus()
+    else if (en === 'otro') campoOtro?.focus()
   }
 
   export async function confirmar(): Promise<void> {
     if (enviando) return
     if (centavos === null || centavos <= 0) {
-      audio.error()
-      error = 'Ingresá un importe mayor a $0.'
-      campoMonto?.focus()
+      fallar('Ingresá un importe mayor a $0.', 'monto')
       return
     }
-    const c = conceptoMovimiento(tipo, motivo, otro)
+    const c = conceptoMovimiento(tipo, motivo, otro, retiro ? detalle : '')
     if (!c.ok) {
-      audio.error()
-      error = c.mensaje
-      if (c.foco === 'otro') campoOtro?.focus()
+      fallar(c.mensaje, c.foco === 'otro' ? 'otro' : 'general')
       return
     }
     enviando = true
@@ -140,8 +133,7 @@
       const m = await caja.registrarMovimiento({ tipo, montoCentavos: centavos, concepto: c.concepto, proveedorId: null })
       onHecho(m)
     } catch (e) {
-      audio.error()
-      error = mensajeError(e)
+      fallar(mensajeError(e), 'general')
     } finally {
       enviando = false
       onEnviandoChange?.(false)
@@ -149,51 +141,48 @@
   }
 </script>
 
-<MarcoModal
-  titulo="Movimiento de caja"
-  onCerrar={onCerrar}
-  tamano="h-[38.75em] max-w-[53.75em]"
-  idTitulo={tipo === 'RETIRO' ? 'titulo-retiro' : 'titulo-ingreso'}
+<Ventana
+  titulo={retiro ? 'Retiro de efectivo' : 'Ingreso de efectivo'}
+  {onCerrar}
+  tamano="max-w-110"
+  idTitulo={retiro ? 'titulo-retiro' : 'titulo-ingreso'}
   testid="modal-movimiento"
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}
 >
-  <Segmentado opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de movimiento" testid="movimiento-tipo" deshabilitado={enviando} />
-  <div class="flex min-h-0 flex-1 gap-[1em]">
-    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      <CampoGrande id="mov-monto" etiqueta="Importe" valor={formatearEntrada(monto)} onInput={alEscribirMonto} bind:campo={campoMonto} />
-      <span class="etiqueta-campo mb-0">Motivo</span>
-      <Pildoras opciones={motivosDe(tipo)} elegido={motivo} onElegir={(m) => void elegirMotivo(m)} etiqueta="Motivo" testid="movimiento-motivo" deshabilitado={enviando} />
-      {#if motivo === 'otro'}
-        <input
-          bind:this={campoOtro}
-          value={otro}
-          oninput={alEscribirOtro}
-          class="campo-chico"
-          aria-label="Otro motivo"
-          placeholder="Escribí el motivo"
-          type="text"
-          maxlength="80"
-          autocomplete="off"
-        />
-      {/if}
-      <div class="flex-1"></div>
-      {#if error}
-        <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
-      {/if}
-    </div>
-    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
-  </div>
+  {#if error && errorEn === 'general'}
+    <Aviso tipo="error" texto={error} rol="alert" class="shrink-0" />
+  {/if}
+  <Campo
+    rotulo="Importe"
+    unidad="$"
+    inputmode="decimal"
+    data-foco-inicial
+    value={formatearEntrada(monto).replace('$', '')}
+    oninput={alEscribirMonto}
+    bind:elemento={campoMonto}
+    error={errorEn === 'monto' ? error : null}
+  />
+  <Circulos
+    opciones={motivosDe(tipo)}
+    elegido={motivo}
+    onElegir={(m) => void elegirMotivo(m)}
+    rotulo={retiro ? 'Motivo (opcional: no viene ninguno marcado)' : 'Motivo (obligatorio)'}
+    testid="movimiento-motivo"
+    deshabilitado={enviando}
+    class="shrink-0"
+  />
+  {#if retiro}
+    <Campo rotulo="Detalle (opcional)" maxlength={55} value={detalle} oninput={alEscribirDetalle} />
+  {:else if motivo === 'otro'}
+    <Campo rotulo="¿Cuál?" maxlength={80} value={otro} oninput={alEscribirOtro} bind:elemento={campoOtro} error={errorEn === 'otro' ? error : null} />
+  {/if}
+  <p class="m-0 text-detalle text-tinta-suave">Abre el cajón e imprime un comprobante interno. Queda registrado con tu usuario.</p>
 
   {#snippet pie()}
-    <button
-      type="button"
-      tabindex="-1"
-      class="boton-primario"
-      data-testid="movimiento-confirmar"
-      disabled={enviando}
-      onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => void confirmar()}>{enviando ? 'Registrando…' : rotulo}</button
-    >
+    <Boton sinFoco disabled={enviando} onclick={onCerrar}>Volver</Boton>
+    <Boton variante="principal" icono="listo" sinFoco data-testid="movimiento-confirmar" disabled={enviando} onclick={() => void confirmar()}>
+      {enviando ? 'Registrando…' : retiro ? 'Registrar el retiro' : 'Registrar el ingreso'}
+    </Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

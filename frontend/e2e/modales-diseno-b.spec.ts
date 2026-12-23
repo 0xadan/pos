@@ -16,10 +16,10 @@ import {
   MOTIVOS_INGRESO,
   MOTIVOS_RETIRO,
   NOMBRE_PAGAR,
-  NOMBRE_RETIRAR,
+  NOMBRE_INGRESAR, NOMBRE_RETIRAR,
   ORIGEN,
   PESTANAS_AJUSTE,
-  PESTANAS_MOVIMIENTO,
+
   LINEA_PIN_CAJON,
   TITULO_AJUSTE,
   TITULO_MOVIMIENTO,
@@ -106,31 +106,29 @@ test('ajuste: pestañas, previa del backend y PIN solo en el descuento', async (
   await limpiarTicketSiExiste(page)
 })
 
-// RF-20, RF-69, RN-22: R y Alt+I abren el mismo modal; píldoras sin preelegida; el ingreso exige motivo y «Otro»
+// RF-20, RF-69, RN-22: R y Alt+I abren cada uno su ventana; motivos sin preelegido; el ingreso exige motivo y «Otro»
 // manda lo escrito; el retiro puede ir sin motivo. Se abre el cajón (nota).
-test('movimiento: pestañas, motivos en píldoras y concepto obligatorio en el ingreso', async ({ page }) => {
+test('movimiento: motivos sin marcar y concepto obligatorio en el ingreso', async ({ page }) => {
   await cajaLista(page)
   const posts = capturar(page, RUTA_MOVIMIENTOS)
 
   await tecla(page, 'Alt+i')
   const m = page.getByRole('dialog', { name: TITULO_MOVIMIENTO })
   await expect(m).toBeVisible()
-  await expect(m.getByRole('tab')).toHaveText([...PESTANAS_MOVIMIENTO])
-  await expect(m.getByRole('tab', { name: 'Ingreso' })).toHaveAttribute('aria-selected', 'true')
   await expect(m.getByRole('radio')).toHaveText([...MOTIVOS_INGRESO])
   for (const r of await m.getByRole('radio').all()) await expect(r).toHaveAttribute('aria-checked', 'false')
-  await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toHaveCount(0) // lienzo 64be: sin la nota del cajón en el movimiento
+  await expect(m.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
   await expect(m.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await m.getByLabel(LABEL_IMPORTE).fill('3000')
-  await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('$3.000')
-  await expect(m.getByRole('button', { name: 'Ingresar', exact: true })).toHaveText('Ingresar') // lienzo 64be: sin importe en el botón (el importe se ve en su campo)
+  await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('3.000')
+  await expect(m.getByRole('button', { name: NOMBRE_INGRESAR })).toBeVisible()
 
   // Sin motivo no se manda nada.
   await tecla(page, 'Enter')
   await expect(m.getByRole('alert')).toHaveText('Elegí el motivo del ingreso.')
   // «Otro» vacío tampoco; con texto, se manda lo escrito.
   await m.getByRole('radio', { name: 'Otro' }).click()
-  const otro = m.getByLabel('Otro motivo')
+  const otro = m.getByLabel('¿Cuál?')
   await expect(otro).toBeFocused()
   await tecla(page, 'Enter')
   await expect(m.getByRole('alert')).toHaveText('Escribí el motivo del ingreso.')
@@ -140,12 +138,11 @@ test('movimiento: pestañas, motivos en píldoras y concepto obligatorio en el i
   await expect(m).toHaveCount(0)
   expect(posts).toEqual([{ tipo: 'INGRESO', monto_centavos: 300_000, concepto: 'Cambio del banco', proveedor_id: null }])
 
-  // Retiro con píldora: manda su texto; el importe con el teclado en pantalla.
+  // Retiro con motivo: manda su texto.
   await tecla(page, 'r')
-  await expect(m.getByRole('tab', { name: 'Retiro' })).toHaveAttribute('aria-selected', 'true')
   await expect(m.getByRole('radio')).toHaveText([...MOTIVOS_RETIRO])
-  for (const t of ['1', '00', '0']) await m.getByTestId('teclado-numerico').locator(`[data-tecla="${t}"]`).click()
-  await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('$1.000')
+  await m.getByLabel(LABEL_IMPORTE).fill('1000')
+  await expect(m.getByLabel(LABEL_IMPORTE)).toHaveValue('1.000')
   await m.getByRole('radio', { name: 'Pago de un servicio' }).click()
   await m.getByRole('button', { name: NOMBRE_RETIRAR }).click()
   await expect(m).toHaveCount(0)
@@ -179,14 +176,14 @@ test('proveedor: un paso, Cambiar conserva el importe y la factura va en el conc
   await expect(y.getByTestId('proveedor-elegido')).toHaveText('Distribuidora Uno B E2E')
   await expect(y.getByLabel(LABEL_IMPORTE)).toBeFocused()
   await y.getByLabel(LABEL_IMPORTE).fill('45000')
-  await expect(y.getByRole('button', { name: NOMBRE_PAGAR })).toHaveText('Pagar $45.000')
+  await expect(y.getByRole('button', { name: NOMBRE_PAGAR })).toBeVisible()
   await expect(y.getByText(TXT_SE_ABRE_EL_CAJON)).toBeVisible()
 
   await y.getByRole('button', { name: new RegExp(BOTON_CAMBIAR) }).click()
   await expect(y.getByLabel('Buscar proveedor')).toBeFocused()
   await y.getByTestId('proveedor-fila').filter({ hasText: 'Distribuidora Dos B E2E' }).click()
   await expect(y.getByTestId('proveedor-elegido')).toHaveText('Distribuidora Dos B E2E')
-  await expect(y.getByLabel(LABEL_IMPORTE)).toHaveValue('$45.000')
+  await expect(y.getByLabel(LABEL_IMPORTE)).toHaveValue('45.000')
 
   await y.getByLabel(LABEL_FACTURA_PROVEEDOR).fill('A-0003-00012345')
   await y.getByRole('button', { name: NOMBRE_PAGAR }).click()

@@ -35,6 +35,7 @@
   import EsperaTransferencia from '../components/EsperaTransferencia.svelte'
   import ModalCobro from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
+  import ModalCierreBloqueado from '../components/cierre/ModalCierreBloqueado.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
   import * as consultaPedida from '../stores/consultaPedida.svelte'
   import ModalConsultarVentas from '../components/ModalConsultarVentas.svelte'
@@ -1270,6 +1271,10 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
     onConfirmar={() => void ops.confirmarFondo()}
     onCancelar={ops.cerrarModalFondo}
     onEditar={() => (ops.errorFondo = null)}
+    onVerNotas={() => {
+      ops.cerrarModalFondo()
+      modales.abrirNotas()
+    }}
   />
 {/if}
 
@@ -1501,10 +1506,16 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
       bind:this={modalCajaRef}
       modo={modales.modalCaja}
       onCerrado={ops.alCerrarZ}
+      onVerTickets={() => {
+        modales.cerrarModalCaja()
+        ops.abrirEspera()
+      }}
       onEnviandoChange={(v) => (modales.operandoCaja = v)}
       onCerrar={modales.cerrarModalCaja}
     />
   {/key}
+{:else if modales.modalCaja === 'cierre_bloqueado'}
+  <ModalCierreBloqueado bind:this={modalCajaRef} onCerrar={modales.cerrarModalCaja} />
 {:else if modales.modalCaja === 'cierre_x'}
   <ModalCierreX bind:this={modalCajaRef} onImpreso={() => (modales.modalCaja = null)} onEnviandoChange={(v) => (modales.operandoCaja = v)} onCerrar={modales.cerrarModalCaja} />
 {:else if modales.modalCaja === 'reimprimir_cierre'}

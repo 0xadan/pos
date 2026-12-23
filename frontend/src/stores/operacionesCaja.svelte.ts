@@ -7,7 +7,7 @@ import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
 import { MENSAJE_GENERICO } from '../lib/api'
 import { esCodigoConsultor, mensajeConsultor, productoDeFila, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
 import type { ResultadoCierreZ } from '../lib/cajaApi'
-import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
+import { textoTicketsEnEspera } from '../lib/cierre'
 import { avisoCobroCCAnotado } from '../lib/cobro'
 import { AVISO_DEVOLUCION_REPETIDA, type ResultadoDevolucion } from '../lib/devolucionesApi'
 import {
@@ -331,7 +331,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
   }
 
   function avisarTicketEnCurso(): void {
-    modales.avisarTicketEnCurso(TXT_Z_CON_TICKET)
+    modales.abrirCierreBloqueado()
   }
 
   function abrirModalAjuste(tipo: TipoAjuste): void {

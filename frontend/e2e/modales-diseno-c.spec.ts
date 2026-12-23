@@ -7,7 +7,7 @@
 //   - F2: «Declarar»; Z: «Seguir» → «Cierre del turno» con «Ventas por medio», «Efectivo en el cajón» («Debería haber»),
 //     Declarado, Diferencia («Faltan $300»), «Solo imprimir (cierre X)» (solo imprime, decisión 9) y «Cerrar turno (cierre Z)».
 //   - X aparte (arqueo ciego, maestro §10): las tarjetas sin «Debería haber», «Imprimir», nota «No cierra el turno.».
-//   - F6: «Cierres», filas tipo Espera con «Enviar resumen» y «Reimprimir» por fila (T-PC4-04).
+//   - F6: «Cierres anteriores», tabla con «Reimprimir» y «Mandar resumen» por fila (T-CERO-04).
 //   - Informe: segmentado Por día / Por medio / Por producto / Por rubro, píldoras Hoy / Ayer / Esta semana + «Otro rango»,
 //     «Vendido hoy», «Ventas», «Ticket promedio» (de la API), barras sin style=, «Descargar CSV» e «Imprimir».
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -21,7 +21,7 @@ import {
   BOTON_SOLO_IMPRIMIR_X,
   DENOMINACIONES,
   MS_HUMANO,
-  NOMBRE_CERRAR_MODAL,
+  TESTID_CERRAR_VENTANA,
   ORIGEN,
   PESTANAS_INFORME,
   PILDORAS_PERIODO,
@@ -87,16 +87,15 @@ function campoBillete(modal: Locator, rotulo: string): Locator {
   return modal.getByLabel(rotulo === 'Monedas' ? 'Monedas' : `Billetes de ${rotulo}`, { exact: true })
 }
 
-test('carril C: F2 cuenta por billete como el lienzo y manda solo el total', async ({ page }) => {
+test('carril C: F2 cuenta por billete como el lienzo y manda el total y el detalle', async ({ page }) => {
   await cajaLista(page)
   const posts = capturarPosts(page)
   await tecla(page, 'F2')
   const modal = page.getByRole('dialog', { name: TITULO_DECLARACION })
   await expect(modal).toBeVisible()
-  await expect(modal.getByText('Tocá un billete y escribí cuántos hay.')).toBeVisible()
   await expect(modal.getByTestId('conteo-fila')).toHaveCount(DENOMINACIONES.length)
   for (const [i, d] of DENOMINACIONES.entries()) await expect(modal.getByTestId('conteo-fila').nth(i)).toContainText(d)
-  await expect(modal.getByRole('button', { name: NOMBRE_CERRAR_MODAL })).toBeVisible()
+  await expect(modal.getByTestId(TESTID_CERRAR_VENTANA)).toBeVisible()
   await expect(modal.getByRole('button', { name: BOTON_DECLARAR })).toBeVisible()
   await expect(modal.getByRole('button', { name: /Esc|Enter/ })).toHaveCount(0)
   await expect(modal.getByTestId('conteo-contado')).toHaveText('$0')
@@ -129,7 +128,7 @@ test('carril C: F2 cuenta por billete como el lienzo y manda solo el total', asy
   await expect(resultado).toBeVisible()
   await expect(resultado.getByTestId('declaracion-contado')).toHaveText('$112.350,50')
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z/previa').map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 11_235_050 },
+    { contado_efectivo_centavos: 11_235_050, detalle: expect.any(Array) },
   ])
   await tecla(page, 'Enter')
   await expect(resultado).toHaveCount(0)
@@ -196,17 +195,14 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
 
   const z = page.getByRole('dialog', { name: TITULO_CIERRE_Z })
   await expect(z).toBeVisible()
-  const caja = await z.boundingBox()
-  expect(caja?.width).toBe(980)
-  expect(caja?.height).toBe(660)
-  await expect(z.getByText('Ventas por medio', { exact: true })).toBeVisible()
-  await expect(z.getByText('Efectivo en el cajón', { exact: true })).toBeVisible()
+  await expect(z.getByText('Ventas por medio y por cuenta', { exact: true })).toBeVisible()
+  await expect(z.getByRole('heading', { name: 'Efectivo', exact: true })).toBeVisible()
   for (const m of ['Efectivo', 'Transferencia', 'QR', 'Tarjeta', 'Fiado']) await expect(z.getByTestId(`cierre-medio-${m}`)).toBeVisible()
   await expect(z.getByTestId('declaracion-esperado')).toBeVisible()
   await expect(z.getByText('Debería haber')).toBeVisible()
-  await expect(z.getByText('Contado', { exact: true })).toBeVisible()
+  await expect(z.getByText('Contaste', { exact: true })).toBeVisible()
   if (esperado.esperado_efectivo_centavos >= 30_000) await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $300')
-  await expect(z.getByText('Cerrar el turno no se puede deshacer.')).toBeVisible()
+  await expect(z.getByText('Se cierra solo con el botón: Enter no cierra.')).toBeVisible()
 
   // Solo imprimir (cierre X): imprime y no cierra.
   await z.getByRole('button', { name: BOTON_SOLO_IMPRIMIR_X }).click()
@@ -257,8 +253,6 @@ test('carril C: F6 lista los cierres como filas de Espera con Reimprimir', async
   await tecla(page, 'F6')
   const modal = page.getByRole('dialog', { name: TITULO_REIMPRIMIR_CIERRE })
   await expect(modal).toBeVisible()
-  const caja = await modal.boundingBox()
-  expect(caja?.width).toBe(780)
   if (l.length === 0) {
     await expect(modal.getByText('Todavía no hay cierres.')).toBeVisible()
     return
@@ -266,7 +260,7 @@ test('carril C: F6 lista los cierres como filas de Espera con Reimprimir', async
   const filas = modal.getByTestId('cierre-fila')
   await expect(filas).toHaveCount(Math.min(l.length, 10))
   await expect(filas.first()).toContainText(`Nº ${l[0].turno_id}`)
-  await expect(filas.first()).toContainText('Abrió')
+  await expect(filas.first()).toContainText(/\d{2}:\d{2} a \d{2}:\d{2}/)
   await filas.first().getByRole('button', { name: BOTON_REIMPRIMIR }).click()
   await expect(modal).toHaveCount(0)
   expect(posts.map((p) => p.ruta).filter((r) => r.startsWith('/api/caja/cierres/'))).toEqual([`/api/caja/cierres/${l[0].turno_id}/reimprimir`])

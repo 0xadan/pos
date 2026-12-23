@@ -244,7 +244,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato (solo el Dueño, con PIN):** `POST /api/fiscal/comprobantes/{id}/destrabar` `{ "pin", "motivo", "numero_arca": 123 }` → 200 `{ "resultado": "FACTURADO", "comprobante": {…} }`. 409: `no_detenida`, `numero_usado`, `numero_no_esta`, `otra_factura`, `serie_ocupada`, `consulta_fallida`, `consulta_ambigua`, con su mensaje. Sin `numero_arca`, como hasta ahora.
 
 ## Aviso «Toca probar que el backup se puede restaurar»: botón «Ya lo probé»
-- **Backend hecho; falta conectar la pantalla.**
+- **Conectado (T-CERO-04).**
 - **Contrato (solo el Dueño, con PIN):** `POST /api/backups/prueba-restauracion` `{ "pin" }` → 204. El aviso `RESTAURACION_SIN_PROBAR` se apaga por 30 días.
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
 - **Contrato:** cada producto de `GET /api/informes/mapa-productos` suma `"margen_sobre_costo_pb":5000|null` (bruto, sobre el costo, como la ficha; `null` sin ventas, sin costo o si alguna línea no tenía el costo cargado). La categoría no cambia.
@@ -285,7 +285,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Errores:** 400 `datos_invalidos`. **Permisos:** los del listado (Cajero y Dueño).
 
 ## N6 · Conteo billete por billete (T-NUE-05)
-- **Backend hecho; falta conectar la pantalla** (migración 0076, tabla `arqueo_detalle` de solo agregado).
+- **Conectado (T-CERO-04)** (migración 0076, tabla `arqueo_detalle` de solo agregado). La pantalla manda el detalle; «Cierres anteriores» no lo muestra (la lámina no lo dibuja).
 - **Contrato:** `POST /api/caja/turno/cierre-z` y `POST /api/caja/turno/cierre-z/previa` suman el campo opcional `"detalle": [{ "valor_centavos": 2000000, "cantidad": 6 }, { "monedas_centavos": 30000 }]`. La previa solo lo valida; el Z lo guarda.
 - **Respuestas:** el Z y cada elemento de `GET /api/caja/cierres` suman `"detalle": [...] | null` (la previa no cambia). El cierre impreso no cambia.
 - **Reglas:** la suma tiene que ser exactamente `contado_efectivo_centavos`; cada valor una sola vez; como mucho un renglón de monedas; hasta 30 renglones.

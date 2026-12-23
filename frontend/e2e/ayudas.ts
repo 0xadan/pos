@@ -652,23 +652,21 @@ export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo'] as const
 export const LABEL_CUANTO = 'Cuánto'
 export const BOTON_APLICAR_DESCUENTO = 'Aplicar el descuento'
 export const BOTON_APLICAR_RECARGO = 'Aplicar el recargo'
-export const TITULO_MOVIMIENTO = 'Movimiento de caja'
-export const PESTANAS_MOVIMIENTO = ['Retiro', 'Ingreso'] as const
+/** Retiro (R) e ingreso (Alt+I) son dos ventanas (T-CERO-04). */
+export const TITULO_MOVIMIENTO = /Retiro de efectivo|Ingreso de efectivo/
 export const LABEL_IMPORTE = 'Importe'
 export const ETIQUETA_MOTIVO = 'Motivo'
 export const MOTIVOS_RETIRO = ['Pago de un servicio', 'Cambio', 'Otro'] as const
 export const MOTIVOS_INGRESO = ['Cambio', 'Aporte del Dueño', 'Otro'] as const
-/** «Retirar $5.000» / «Ingresar $5.000». */
-export const NOMBRE_RETIRAR = /^Retirar$/ // lienzo 64be: sin importe en el botón
-export const NOMBRE_INGRESAR = /^Ingresar \$/
+export const NOMBRE_RETIRAR = /^Registrar el retiro$/
+export const NOMBRE_INGRESAR = /^Registrar el ingreso$/
 export const TITULO_PAGO_PROVEEDOR = 'Pago a proveedor'
-export const BOTON_NUEVO_PROVEEDOR = '+ Nuevo'
+export const BOTON_NUEVO_PROVEEDOR = 'Proveedor nuevo'
 export const BOTON_CAMBIAR = 'Cambiar'
-export const LABEL_FACTURA_PROVEEDOR = 'Factura del proveedor (opcional)'
-/** «Pagar $45.000». */
-export const NOMBRE_PAGAR = /^Pagar \$/
-export const TITULO_ABRIR_TURNO = 'Abrí el turno para vender'
-export const LABEL_FONDO_FIJO = '¿Con cuánto efectivo arranca el cajón?'
+export const LABEL_FACTURA_PROVEEDOR = 'N.º de factura o remito (opcional)'
+export const NOMBRE_PAGAR = /^Registrar el pago$/
+export const TITULO_ABRIR_TURNO = /^Abrir turno/ // el nombre suma quién abre
+export const LABEL_FONDO_FIJO = 'Efectivo inicial'
 export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
 /** «Abrir turno» (botón del modal de fondo fijo; lienzo 00f4). */
 export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno$/
@@ -682,10 +680,10 @@ export const NOMBRE_AGREGAR_SENA_ENVASE = 'Agregar al ticket'
 /** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
 export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
 /** Nota de los modales que abren el cajón. */
-export const TXT_SE_ABRE_EL_CAJON = 'Se abre el cajón al registrarlo.'
+export const TXT_SE_ABRE_EL_CAJON = 'Abre el cajón e imprime un comprobante interno.'
 
 // Carril C — cierres e informe.
-export const TITULO_DECLARACION = /contá el efectivo/i // F2: «Contá el efectivo del cajón»; Z, paso 1: «Cerrar el turno · 1 de 2: contá el efectivo»
+export const TITULO_DECLARACION = /contar el efectivo/i // F2 y Z, paso 1 («Cierre Z · paso 1 de 2»)
 export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
 /** F2, paso 2: resultado después de declarar. */
@@ -694,12 +692,12 @@ export const TITULO_ARQUEO = 'Resultado del arqueo'
 export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
 export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
-export const TITULO_CIERRE_Z = /2 de 2: revisá y cerrá|Turno cerrado/ // el mismo diálogo, antes y después de cerrar
+export const TITULO_CIERRE_Z = /^Cerrar el turno|^Turno cerrado/ // el mismo diálogo, antes y después de cerrar
 export const BOTON_CERRAR_TURNO = 'Cerrar el turno'
 export const BOTON_SOLO_IMPRIMIR_X = 'Imprimir sin cerrar'
 export const TITULO_CIERRE_X = 'Cómo va el turno'
 export const BOTON_IMPRIMIR = 'Imprimir'
-export const TITULO_REIMPRIMIR_CIERRE = 'Cierres'
+export const TITULO_REIMPRIMIR_CIERRE = 'Cierres anteriores'
 export const TITULO_INFORME = 'Informe de ventas'
 export const PESTANAS_INFORME = ['Por día', 'Por medio', 'Por producto', 'Por rubro'] as const
 export const BOTON_DESCARGAR_CSV = 'Descargar planilla'

@@ -283,7 +283,7 @@ test('modos: CP-37 lector en fondo fijo → ignorado, campo intacto, no confirma
   await escanearConLector(page, EAN_COCA)
   await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
-  await expect(fondo).toHaveValue('$5')
+  await expect(fondo).toHaveValue('5')
   await expect(modal).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/apertura')).toEqual([])
 

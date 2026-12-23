@@ -75,14 +75,15 @@ export type ResultadoConcepto = { ok: true; concepto: string | null } | { ok: fa
  * Concepto que se manda: el texto de la píldora o lo escrito en «Otro». El retiro puede ir sin concepto; el ingreso
  * no (RN-22: hoy el backend lo exige). Ninguna píldora manda un concepto vacío.
  */
-export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string): ResultadoConcepto {
+export function conceptoMovimiento(tipo: TipoMovimiento, motivo: MotivoMovimiento | null, otro: string, detalle = ''): ResultadoConcepto {
   const opcion = motivo === null ? undefined : motivosDe(tipo).find((m) => m.id === motivo)
   const obligatorio = tipo === 'INGRESO'
+  const extra = detalle.trim()
   if (opcion === undefined) {
-    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: null }
+    return obligatorio ? { ok: false, mensaje: 'Elegí el motivo del ingreso.', foco: 'motivo' } : { ok: true, concepto: extra || null }
   }
-  if (opcion.id !== 'otro') return { ok: true, concepto: opcion.nombre }
-  const texto = otro.trim()
+  if (opcion.id !== 'otro') return { ok: true, concepto: extra === '' ? opcion.nombre : `${opcion.nombre}: ${extra}` }
+  const texto = otro.trim() || extra
   if (texto !== '') return { ok: true, concepto: texto }
   return obligatorio ? { ok: false, mensaje: 'Escribí el motivo del ingreso.', foco: 'otro' } : { ok: true, concepto: null }
 }

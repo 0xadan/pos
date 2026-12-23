@@ -77,8 +77,8 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await expect(z.getByTestId('cierre-cerrado-detalle')).toHaveText(`Cierre Nº ${esperado.turno_id} · Faltan $300`)
 
   // Enviar resumen: el texto del backend en el recuadro.
-  await z.getByRole('button', { name: 'Enviar resumen' }).click()
-  const resumen = page.getByRole('dialog', { name: 'Enviar resumen' })
+  await z.getByTestId('cierre-enviar-resumen').click()
+  const resumen = page.getByRole('dialog', { name: 'Resumen del día' })
   await expect(resumen).toBeVisible()
   const caja = await resumen.boundingBox()
   expect([caja?.width, caja?.height]).toEqual([640, 600])
@@ -107,7 +107,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await resumen.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await expect(resumen).toHaveCount(0)
   await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
-  await z.getByRole('button', { name: 'Enviar resumen' }).click()
+  await z.getByTestId('cierre-enviar-resumen').click()
   await expect(resumen).toBeVisible()
   await tecla(page, 'Enter')
   await expect(resumen).toBeVisible()
@@ -122,7 +122,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   await expect(cierres).toBeVisible()
   const primera = cierres.getByTestId('cierre-fila').first()
   await expect(primera).toContainText(`Nº ${esperado.turno_id}`)
-  await primera.getByRole('button', { name: 'Enviar resumen' }).click()
+  await primera.getByTestId('cierre-enviar-resumen').click()
   await expect(resumen).toBeVisible()
   expect(await textoDe(page)).toBe(texto)
   await tecla(page, 'Escape')
@@ -137,7 +137,7 @@ test('resumen diario: Z → «Turno cerrado» → Enviar resumen (texto, WhatsAp
   )
   await tecla(page, 'F6')
   await expect(cierres).toBeVisible()
-  await cierres.getByTestId('cierre-fila').first().getByRole('button', { name: 'Enviar resumen' }).click()
+  await cierres.getByTestId('cierre-fila').first().getByRole('button', { name: 'Mandar resumen' }).click()
   const error = resumen.getByTestId('resumen-error')
   await expect(error).toContainText('No se pudo armar el resumen')
   await expect(resumen).not.toContainText('Mensaje interno')
@@ -244,7 +244,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   // Observación 1: la previa del Z del turno nuevo (backend real, sin route) trae la misma línea.
   const zReal = await abrirPreviaZ(page)
   await expect(zReal.getByTestId('linea-aviso-texto')).toHaveText('El último backup no se pudo crear.')
-  await expect(zReal.getByTestId('linea-aviso-ver')).toHaveText('Ver los 2')
+  await expect(zReal.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, zReal)
 
   // Un PENDIENTE_CAE mockeado no aparece en la banda ni en «Ver los N», pero sí en la previa del Z.
@@ -260,7 +260,7 @@ test('aviso de backup fallido (b): backup FALLIDO real, banda grave, «Ver los 2
   await tecla(page, 'Escape')
   const z = await abrirPreviaZ(page)
   await expect(z.getByTestId('linea-aviso-texto')).toHaveText('El último backup no se pudo crear.')
-  await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los 3')
+  await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
   await cerrarPreviaZ(page, z)
   await page.unroute('**/api/salud/avisos')
 

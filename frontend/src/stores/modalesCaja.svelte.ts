@@ -10,7 +10,7 @@ import type { TipoAjuste } from '../lib/ticket'
 import { ventanaPin } from './ventanaPin.svelte'
 import type { AvisoVentaCobrada } from './cobroCaja.svelte'
 
-export type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_x' | 'reimprimir_cierre'
+export type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_bloqueado' | 'cierre_x' | 'reimprimir_cierre'
 
 /** Banderas que viven en otros stores (entrada, cobro, espera); se leen perezosamente. */
 export type BanderasExternas = Pick<
@@ -101,6 +101,13 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   function avisarTicketEnCurso(texto: string): void {
     audio.error()
     avisoCaja = texto
+  }
+
+  /** Z con un ticket en curso: la ventana «Todavía no se puede cerrar» (lámina Z-Cierre-bloqueado). */
+  function abrirCierreBloqueado(): void {
+    if (abierto) return
+    audio.error()
+    abrirModalCaja('cierre_bloqueado')
   }
 
   // G (T-DIS-04 tanda 0, decisión 3): abre directo la ventanita del PIN; el pedido y la auditoría CAJON_ABIERTO
@@ -254,6 +261,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     abrirModalCaja,
     cerrarModalCaja,
     avisarTicketEnCurso,
+    abrirCierreBloqueado,
     abrirModalCajon,
     abrirModalConsultarVentas,
     cerrarModalConsultarVentas,
