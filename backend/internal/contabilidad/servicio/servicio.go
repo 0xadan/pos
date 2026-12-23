@@ -110,6 +110,8 @@ type Repositorio interface {
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error
+	CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.ResultadoCobroCC, bool, error)
+	FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error)
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)

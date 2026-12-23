@@ -41,6 +41,7 @@ var (
 	ErrCuitFacturaRequerido  = &Error{"cuit_factura_requerido", "Elegí el CUIT de la factura."}
 	ErrCuitFacturaInvalido   = &Error{"cuit_factura_invalido", "Ese CUIT no está listo para facturar."}
 	ErrNadaParaFacturar      = &Error{"nada_para_facturar", "Ese pago no tiene nada para facturar."}
+	ErrPagoCCNoExiste        = &Error{"no_existe", "Ese cobro no existe."}
 	ErrFiadoDeshabilitado    = &Error{"no_disponible", "La cuenta corriente está deshabilitada."}
 	ErrAutorizacionRequerida = &Error{"autorizacion_requerida", "Hace falta el PIN del Dueño para fiar por encima del límite."}
 

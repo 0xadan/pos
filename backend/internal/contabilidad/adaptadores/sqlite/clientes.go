@@ -477,12 +477,52 @@ func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio
 // CobroCCPorClave lee el cobro de cuenta guardado con esa clave de envío (ADR 0062). El saldo anterior es la suma de los
 // movimientos del cliente previos a ese pago: movimiento_cc es de solo agregado y sus id son crecientes.
 func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error) {
+	return leerCobroCC(ctx, q, "p.clave_solicitud = ?", clave)
+}
+
+// CobroCCPorPago lee el cobro de cuenta de ese pago (T-NUE-43).
+func (*Repositorio) CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.ResultadoCobroCC, bool, error) {
+	return leerCobroCC(ctx, q, "p.id = ?", pagoID)
+}
+
+// FacturaDePagoCC lee la Factura C del pago de cuenta: la suya o la del cobro recibido ligado (RN-23.3). Las descartadas
+// no cuentan.
+func (*Repositorio) FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error) {
+	var f dominio.FacturaCobro
+	var estado string
+	var numero sql.NullInt64
+	var cae sql.NullString
+	var monto int64
+	err := q.QueryRowContext(ctx, `SELECT id, estado, punto_venta, numero, cae, monto_centavos FROM comprobante_fiscal
+		WHERE tipo_cbte = 11 AND estado <> 'Descartado' AND (pago_id = ?1
+			OR cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE pago_id = ?1)) ORDER BY id LIMIT 1`, pagoID).
+		Scan(&f.ComprobanteID, &estado, &f.PuntoVenta, &numero, &cae, &monto)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("leer la factura del cobro: %w", err)
+	}
+	f.Numero, f.CAE, f.MontoCentavos = numero.Int64, cae.String, dinero.Centavos(monto)
+	switch {
+	case cae.String != "":
+		f.Estado = dominio.FacturaEmitida
+	case estado == "RechazadaARCA":
+		f.Estado = dominio.FacturaRechazada
+	default:
+		f.Estado = dominio.FacturaEnTramite
+	}
+	return &f, true, nil
+}
+
+// leerCobroCC lee un cobro de cuenta por una condición sobre el pago (constante del código, nunca datos).
+func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) (dominio.ResultadoCobroCC, bool, error) {
 	var (
 		r                              dominio.ResultadoCobroCC
 		turno, cuenta, autorizo        sql.NullInt64
 		cuotas, rTipo, rCond           sql.NullInt64
 		idExterno, marca, lote, cupon  sql.NullString
-		cuitFactura                    sql.NullString
+		cuitFactura, clave             sql.NullString
 		nota, rNro                     sql.NullString
 		tipo, fecha, movCreado, creado string
 		monto, vuelto, manual          int64
@@ -497,14 +537,14 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
 		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0),
-		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id)
+		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), p.clave_solicitud
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
-		WHERE p.clave_solicitud = ?`, clave).Scan(
+		WHERE `+condicion, arg).Scan(
 		&p.ID, &p.TurnoID, &cuenta, &p.Medio, &monto, &vuelto, &p.Estado, &manual,
 		&autorizo, &idExterno, &marca, &cuotas, &lote, &cupon, &creado,
 		&m.ID, &m.ClienteID, &turno, &m.UsuarioID, &tipo, &movMonto, &facturado, &nota, &fecha, &movCreado,
-		&rTipo, &rNro, &rCond, &anterior, &facturable, &cuitFactura)
+		&rTipo, &rNro, &rCond, &anterior, &facturable, &cuitFactura, &clave)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.ResultadoCobroCC{}, false, nil
 	}
@@ -515,7 +555,7 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 	p.MovimientoCCID, p.CuentaCobroID, p.AutorizadoPor = &movID, int64Nulo(cuenta), int64Nulo(autorizo)
 	p.MontoCentavos, p.VueltoCentavos, p.AprobadoManual = dinero.Centavos(monto), dinero.Centavos(vuelto), manual == 1
 	p.IDExterno, p.MarcaTarjeta, p.Cuotas = textoNulo(idExterno), textoNulo(marca), intNulo(cuotas)
-	p.Lote, p.Cupon, p.ClaveSolicitud = textoNulo(lote), textoNulo(cupon), &clave
+	p.Lote, p.Cupon, p.ClaveSolicitud = textoNulo(lote), textoNulo(cupon), textoNulo(clave)
 	m.TurnoID, m.Tipo, m.MontoCentavos = int64Nulo(turno), dominio.TipoMovimientoCC(tipo), dinero.Centavos(movMonto)
 	m.Facturado, m.Nota = facturado == 1, textoNulo(nota)
 	if rTipo.Valid {

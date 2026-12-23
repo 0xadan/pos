@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Comprobante del cobro de cuenta.** Se puede imprimir (y reimprimir) el comprobante de lo que pagó el cliente, con lo que debía y lo que queda; si lleva factura, el sistema muestra su número o avisa que está en trámite. Falta conectarlo a la pantalla.
 - **Factura al cobrar una cuenta en efectivo.** Si el cliente la pide, el pago en efectivo de su cuenta se puede facturar. Falta conectarlo a la pantalla.
 - **Qué se paga antes de cobrar.** Al cobrarle a un cliente, el sistema ya puede mostrar qué compras cubre el importe, de la más vieja a la más nueva. Falta conectarlo a la pantalla.
 - **Nota de crédito sin devolución.** Si la plata está bien pero la factura no, se puede anular toda o una parte con tu PIN y el motivo, sin registrar una devolución. Falta conectarlo a la pantalla.

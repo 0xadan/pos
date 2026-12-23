@@ -47,6 +47,7 @@ import (
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/hardware"
+	hwcobrocc "pos/backend/internal/hardware/adaptadores/cobrocc"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
 	hardwarehttp "pos/backend/internal/hardware/adaptadores/http"
@@ -577,6 +578,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		FuenteCaja: hwcont.NuevaFuente(svcContabilidad),
 		Facturas:   fuenteFacturas,
 		Entrega:    fuenteFacturas,
+		Cobros:     hwcobrocc.Nueva(svcContabilidad, fuenteFacturas),
 		Avisador:   hwtiemporeal.NuevoAvisador(difusor),
 		Comercio:   comercio,
 		Config:     cfgImpresora,

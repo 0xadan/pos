@@ -118,12 +118,47 @@ type pagoSalida struct {
 }
 
 type respuestaCobroCC struct {
-	Cliente                  clienteSalida      `json:"cliente"`
-	Movimiento               movimientoCCSalida `json:"movimiento"`
-	Pago                     pagoSalida         `json:"pago"`
-	EfectivoRecibidoCentavos int64              `json:"efectivo_recibido_centavos"`
-	SaldoAnteriorCentavos    int64              `json:"saldo_anterior_centavos"`
-	SaldoActualCentavos      int64              `json:"saldo_actual_centavos"`
+	Cliente                  clienteSalida       `json:"cliente"`
+	Movimiento               movimientoCCSalida  `json:"movimiento"`
+	Pago                     pagoSalida          `json:"pago"`
+	EfectivoRecibidoCentavos int64               `json:"efectivo_recibido_centavos"`
+	SaldoAnteriorCentavos    int64               `json:"saldo_anterior_centavos"`
+	SaldoActualCentavos      int64               `json:"saldo_actual_centavos"`
+	Factura                  *facturaCobroSalida `json:"factura"`
+}
+
+type facturaCobroSalida struct {
+	Estado        string  `json:"estado"`
+	ComprobanteID *int64  `json:"comprobante_id"`
+	PuntoVenta    *int64  `json:"punto_venta"`
+	Numero        *int64  `json:"numero"`
+	CAE           *string `json:"cae"`
+	MontoCentavos int64   `json:"monto_centavos"`
+}
+
+func salidaCobroCC(res dominio.ResultadoCobroCC) respuestaCobroCC {
+	out := respuestaCobroCC{
+		Cliente:                  salidaCliente(res.Cliente),
+		Movimiento:               salidaMovimientoCC(res.Movimiento),
+		Pago:                     salidaPago(res.Pago),
+		EfectivoRecibidoCentavos: int64(res.EfectivoRecibidoCentavos),
+		SaldoAnteriorCentavos:    int64(res.SaldoAnteriorCentavos),
+		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
+	}
+	if f := res.Factura; f != nil {
+		s := &facturaCobroSalida{Estado: f.Estado, MontoCentavos: int64(f.MontoCentavos)}
+		if f.ComprobanteID != 0 {
+			s.ComprobanteID, s.PuntoVenta = &f.ComprobanteID, &f.PuntoVenta
+		}
+		if f.Numero != 0 {
+			s.Numero = &f.Numero
+		}
+		if f.CAE != "" {
+			s.CAE = &f.CAE
+		}
+		out.Factura = s
+	}
+	return out
 }
 
 func salidaCliente(c dominio.Cliente) clienteSalida {
@@ -425,6 +460,8 @@ type cobroCCEntrada struct {
 	PIN registro.Secreto `json:"pin"`
 	// Clave por envío (ADR 0062 punto 7): obligatoria; repetirla devuelve el primer cobro con 200.
 	ClaveSolicitud *string `json:"clave_solicitud"`
+	// Comprobante del cobro por la impresora (T-NUE-43).
+	Imprimir bool `json:"imprimir"`
 	// «Hacer factura por este pago» en efectivo (ADR 0096).
 	Facturar    bool   `json:"facturar"`
 	CuitFactura string `json:"cuit_factura"`
@@ -463,6 +500,7 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 	res, err := m.svc.CobrarCuentaCorriente(r.Context(), id, dominio.PedidoCobroCC{
 		Receptor:                 rec,
 		Facturar:                 e.Facturar,
+		Imprimir:                 e.Imprimir,
 		CuitFactura:              e.CuitFactura,
 		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
 		EfectivoRecibidoCentavos: recibido,
@@ -484,14 +522,7 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 	if res.Repetido {
 		estado = http.StatusOK
 	}
-	servidor.ResponderJSON(w, estado, respuestaCobroCC{
-		Cliente:                  salidaCliente(res.Cliente),
-		Movimiento:               salidaMovimientoCC(res.Movimiento),
-		Pago:                     salidaPago(res.Pago),
-		EfectivoRecibidoCentavos: int64(res.EfectivoRecibidoCentavos),
-		SaldoAnteriorCentavos:    int64(res.SaldoAnteriorCentavos),
-		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
-	})
+	servidor.ResponderJSON(w, estado, salidaCobroCC(res))
 }
 
 type aptitudCobroCCSalida struct {
@@ -578,4 +609,45 @@ func medioDeFacturacion(r *http.Request) string {
 		return "TRANSFERENCIA"
 	}
 	return medio
+}
+
+func parsearPagoCC(r *http.Request) (int64, int64, error) {
+	cliente, err := parsearIDCliente(r)
+	if err != nil {
+		return 0, 0, err
+	}
+	pago, err := strconv.ParseInt(r.PathValue("pago_id"), 10, 64)
+	if err != nil || pago <= 0 {
+		return 0, 0, dominio.ErrPagoCCNoExiste
+	}
+	return cliente, pago, nil
+}
+
+// detallePagoCC es GET /api/clientes/{id}/pagos/{pago_id} (T-NUE-43): para saber cómo va la factura.
+func (m *manejador) detallePagoCC(w http.ResponseWriter, r *http.Request) {
+	cliente, pago, err := parsearPagoCC(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	res, err := m.svc.DetallePagoCC(r.Context(), cliente, pago)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaCobroCC(res))
+}
+
+// imprimirPagoCC es POST /api/clientes/{id}/pagos/{pago_id}/imprimir: reimpresión.
+func (m *manejador) imprimirPagoCC(w http.ResponseWriter, r *http.Request) {
+	cliente, pago, err := parsearPagoCC(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	if err := m.svc.ReimprimirCobroCC(r.Context(), cliente, pago); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusAccepted, map[string]bool{"enviado": true})
 }

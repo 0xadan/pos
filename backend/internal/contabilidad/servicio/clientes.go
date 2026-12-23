@@ -351,6 +351,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 				if !dominio.EsMismoCobroCC(primero, clienteID, p, sinTope) {
 					return dominio.ErrClaveCobroRepetida
 				}
+				if primero.Factura, err = s.facturaDe(ctx, tx, primero.Pago.ID, primero.FacturableCentavos); err != nil {
+					return err
+				}
 				primero.Cliente, err = s.clienteConAntiguedad(ctx, tx, clienteID)
 				primero.Repetido = true
 				out = primero
@@ -516,14 +519,29 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 				}
 			}
 		}
+		var eventoFactura int64
 		if facturable > 0 {
 			topeEvento := int64(tope)
-			if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
+			if eventoFactura, err = s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
 				PagoID       int64  `json:"pago_id"`
 				TopeCentavos *int64 `json:"tope_centavos,omitempty"`
 			}{pagoID, &topeEvento}); err != nil {
 				return err
 			}
+		}
+		// El comprobante va después del pedido de factura, en la misma transacción: nunca se imprime dentro de ella.
+		if p.Imprimir {
+			d, ok := sesion.DispositivoDe(ctx)
+			if !ok {
+				return ErrSinDispositivo
+			}
+			if err := s.pedirImpresionCobro(ctx, tx, pagoID, d.ID, eventoFactura, false, ahora); err != nil {
+				return err
+			}
+		}
+		factura, err := s.facturaDe(ctx, tx, pagoID, facturable)
+		if err != nil {
+			return err
 		}
 
 		cliDespues, err := s.clienteConAntiguedad(ctx, tx, clienteID)
@@ -540,6 +558,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			FacturableCentavos:       facturable,
 			FacturaPedida:            pideFactura,
 			CuitFactura:              cuitFactura,
+			Factura:                  factura,
 		}
 		return nil
 	})

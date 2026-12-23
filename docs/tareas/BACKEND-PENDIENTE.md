@@ -379,3 +379,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `POST /api/clientes/{id}/pagos` suma `"facturar": true` y `"cuit_factura": "…"` (solo en efectivo; en otro medio se ignoran porque ya se factura solo). El `receptor` sigue las reglas del cobro digital. Para saber si pide datos: `aptitud-cobro-cc` y `cobro-previa` aceptan `facturar=true`.
 - **Errores nuevos (409, no se cobra nada):** `sin_cuit_facturable`, `cuit_factura_requerido` (hay varios: mandar `cuit_factura`), `cuit_factura_invalido`, `nada_para_facturar`. 400 `falta_receptor` como hoy.
 - Repetir la clave cambiando `facturar` o el CUIT da 409 `clave_repetida`.
+
+## Comprobante del cobro de cuenta y su factura (T-NUE-43, L-Cobrar-efectivo y L-Cobro-registrado)
+- **Backend hecho; falta conectar la pantalla** (RF-21, RF-47). Dueño o Cajero, sin PIN.
+- **Cobrar:** `POST /api/clientes/{id}/pagos` suma `"imprimir": true` (comprobante interno por la impresora, con la factura detrás si el CAE llega en 10 s; si no, dice «Comprobante en trámite»). Repetir la clave no vuelve a imprimir.
+- **Respuesta (201 y 200):** suma `"factura": null | {"estado": "en_tramite"|"emitida"|"rechazada", "comprobante_id": int|null, "punto_venta": int|null, "numero": int|null, "cae": "…"|null, "monto_centavos": int}`.
+- **Seguir la factura:** `GET /api/clientes/{id}/pagos/{pago_id}` devuelve lo mismo que el cobro (404 `no_existe` si el pago no es de ese cliente). Los saldos son los del momento del cobro.
+- **Reimprimir:** `POST /api/clientes/{id}/pagos/{pago_id}/imprimir` (cuerpo `{}`) 202 `{"enviado": true}`. Si la impresora falla llega el aviso `impresora` por WebSocket, como los demás impresos de caja.

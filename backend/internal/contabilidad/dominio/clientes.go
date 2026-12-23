@@ -287,6 +287,8 @@ type PedidoCobroCC struct {
 	// CuitFactura se elige solo si hay más de un CUIT apto.
 	Facturar    bool
 	CuitFactura string
+	// Imprimir pide el comprobante del cobro por la impresora (T-NUE-43).
+	Imprimir bool
 	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
 	PIN registro.Secreto
 	// ClaveSolicitud identifica el envío (ADR 0062): repetirla devuelve el primer cobro. nil = sin protección.
@@ -317,6 +319,24 @@ type ResultadoCobroCC struct {
 	// FacturaPedida y CuitFactura: cobro en efectivo con factura pedida (ADR 0096).
 	FacturaPedida bool
 	CuitFactura   string
+	// Factura es el comprobante del cobro (T-NUE-43); nil = no lleva.
+	Factura *FacturaCobro
+}
+
+// Estados del comprobante de un cobro, como los ve la pantalla.
+const (
+	FacturaEnTramite = "en_tramite"
+	FacturaEmitida   = "emitida"
+	FacturaRechazada = "rechazada"
+)
+
+// FacturaCobro es la factura de un cobro de cuenta. ComprobanteID 0 = todavía no se creó.
+type FacturaCobro struct {
+	Estado             string
+	ComprobanteID      int64
+	PuntoVenta, Numero int64
+	CAE                string
+	MontoCentavos      dinero.Centavos
 }
 
 func textoOpcional(s *string) *string {
