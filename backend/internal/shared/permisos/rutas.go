@@ -90,6 +90,7 @@ var Vedadas = map[string]bool{
 	"POST /api/catalogo/importar/starpos":                    true,
 	"POST /api/catalogo/importar/starpos/previsualizar":      true,
 	"POST /api/catalogo/importar/starpos/exportar":           true,
+	"GET /api/balanza/plu/estado":                            true, // RF-03: estado del archivo de la balanza, solo el Dueño
 	"POST /api/productos/importar":                           true, // RF-49: subir una lista (primer uso), solo el Dueño
 	"GET /api/backups/frase":                                 true,
 	"POST /api/backups/frase":                                true,

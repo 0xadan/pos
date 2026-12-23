@@ -160,6 +160,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/carteles/modelos/{id}/prueba", m.pruebaModeloCartel)
 
 		// T-PC4-01: exportación de PLU a la balanza (10.4).
+		mux.HandleFunc("GET /api/balanza/plu/estado", m.estadoPLU)
 		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)
 
 		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.

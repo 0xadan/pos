@@ -17,3 +17,14 @@ func (m *manejador) exportarPLU(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, http.StatusOK, res)
 }
+
+// estadoPLU: GET /api/balanza/plu/estado, la lista que hay en el archivo.
+func (m *manejador) estadoPLU(w http.ResponseWriter, r *http.Request) {
+	res, err := m.svc.EstadoPLU(r.Context())
+	if err != nil {
+		m.logger.Warn("catálogo: no se pudo leer el archivo de la balanza", "error", err)
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, res)
+}
