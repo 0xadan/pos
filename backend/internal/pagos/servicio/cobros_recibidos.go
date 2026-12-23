@@ -28,6 +28,8 @@ const (
 	solapeCobros         = 5 * time.Minute
 	tramoCobros          = 24 * time.Hour // lo que se pide de una vez
 	tramoMinimoCobros    = time.Second
+	// topeRecorridoCobros corta una puesta al día larga: la vuelta siguiente sigue desde lo guardado y el apagado no espera.
+	topeRecorridoCobros = 5 * time.Second
 )
 
 // AvisadorCobros publica eventos en tiempo real por WebSocket.
@@ -232,12 +234,13 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 		return dominio.ErrMPSinConexion
 	}
 	t := &recorridoCobros{ahora: s.ahora(), tramo: tramoCobros}
+	inicio := time.Now() // tiempo real, no el del negocio
 	for {
 		sigue, err := s.consultarTramoCobros(ctx, cuentaID, t)
 		if err != nil {
 			return err
 		}
-		if !sigue {
+		if !sigue || time.Since(inicio) > topeRecorridoCobros {
 			break
 		}
 		if err := ctx.Err(); err != nil {
@@ -350,7 +353,7 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 			lim.RegistrarExito(cuentaID)
 		}
 		if errTx := s.base.EnTransaccion(dbCtx, func(tx db.Ejecutor) error {
-			return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, estadoErr, ahora)
+			return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, estadoErr, ahora, ahora)
 		}); errTx != nil {
 			return false, errTx
 		}
@@ -421,7 +424,7 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 				return err
 			}
 		}
-		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, hasta)
+		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, hasta, s.ahora())
 	}); err != nil {
 		return false, err
 	}

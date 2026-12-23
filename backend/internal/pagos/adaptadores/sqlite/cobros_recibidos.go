@@ -183,14 +183,14 @@ func (*Repositorio) PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, extern
 
 // GuardarConsultaCobros persiste el resultado de la consulta de cobros recibidos;
 // conserva ultima_consulta_en intacta ante SIN_CONEXION o TOKEN_RECHAZADO.
-func (*Repositorio) GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, cuentaID int64, estado dominio.EstadoConsultaCobros, intentoEn time.Time) error {
+func (*Repositorio) GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, cuentaID int64, estado dominio.EstadoConsultaCobros, leidoHasta, intentoEn time.Time) error {
 	if !estado.Valido() {
 		return fmt.Errorf("estado de consulta inválido: %q", estado)
 	}
 	intentoStr := db.Fecha(intentoEn.UTC().Truncate(time.Millisecond))
 	var ultima any
 	if estado == dominio.ConsultaCobrosOK {
-		ultima = intentoStr
+		ultima = db.Fecha(leidoHasta.UTC().Truncate(time.Millisecond))
 	}
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO cobro_recibido_consulta (cuenta_cobro_id, ultima_consulta_en, ultimo_intento_en, estado_consulta)

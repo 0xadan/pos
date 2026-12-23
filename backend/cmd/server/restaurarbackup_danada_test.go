@@ -151,11 +151,17 @@ func TestRestaurarBackup_RepetirTrasUnCorteNoBorraLoOriginal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "pos.db.rollback"), original, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "pos.db-wal.rollback"), []byte("wal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var out, errOut bufferSeguro
 	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(pinBueno, frasePruebaAct), []string{paquete}, &out, &errOut); err != nil {
 		t.Fatalf("restaurar = %v\n%s", err, errOut.String())
 	}
-	guardadas, _ := filepath.Glob(filepath.Join(dir, "pos.db.anterior-*"))
+	if w, _ := filepath.Glob(filepath.Join(dir, "pos.db.anterior-*-wal")); len(w) != 1 {
+		t.Errorf("el -wal guardado = %v; quiero uno con el nombre de su base", w)
+	}
+	guardadas, _ := filepath.Glob(filepath.Join(dir, "pos.db.anterior-*[0-9]"))
 	if len(guardadas) != 1 {
 		t.Fatalf("guardadas = %v; quiero una", guardadas)
 	}
@@ -195,6 +201,28 @@ func TestRestaurarBackup_FallaDespuesDeInstalar(t *testing.T) {
 	}
 	if n := ventasEn(t, dir); n != 2 {
 		t.Errorf("ventas = %d; quiero las 2 de antes de restaurar", n)
+	}
+	apagar(t, arrancar(t, env))
+}
+
+// El corte cayó con la base, la configuración y los secretos ya apartados: repetir el comando anda igual.
+func TestRestaurarBackup_RepetirSinSecretos(t *testing.T) {
+	env, dir, paquete := backupDePrueba(t)
+	cfg, err := config.Cargar(entorno(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{filepath.Join(dir, "pos.db"), cfg.DirSecretos} {
+		if err := os.Rename(r, r+".rollback"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bufferSeguro
+	if err := runRestaurarBackup(t.Context(), entorno(env), nuevoLectorFalso(frasePruebaAct), []string{paquete}, &out, &errOut); err != nil {
+		t.Fatalf("restaurar = %v\n%s", err, errOut.String())
+	}
+	if !strings.Contains(out.String(), cfg.DirSecretos+".anterior-") {
+		t.Errorf("la salida no dice dónde quedaron los secretos:\n%s", out.String())
 	}
 	apagar(t, arrancar(t, env))
 }

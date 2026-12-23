@@ -52,6 +52,12 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		registrarNoArranca(logger, err)
 		return err
 	}
+	// Una restauración cortada justo entre mover los secretos viejos y poner los nuevos deja solo secretos.rollback.
+	if _, err := os.Stat(cfg.DirSecretos + ".rollback"); err == nil {
+		if err := os.Mkdir(cfg.DirSecretos, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
 	if err := verificarCarpeta(cfg.DirSecretos, 0o077, msjFaltaSecretos, msjSecretosInseguro, msjSecretosInvalida); err != nil {
 		registrarNoArranca(logger, err)
 		return err
@@ -372,6 +378,9 @@ func instalarBackupCompleto(staging string, cfg config.Config) (*instalacion, er
 		rollback := destino + ".rollback"
 		// Un .rollback de antes es de una restauración cortada (un apagón): puede ser la única copia buena. No se borra.
 		apartado := destino + ".anterior-" + marca
+		if sufijo, ok := strings.CutPrefix(destino, rutaDB); ok {
+			apartado = rutaDB + ".anterior-" + marca + sufijo // así SQLite encuentra el -wal de la copia
+		}
 		if err := os.Rename(rollback, apartado); err == nil {
 			inst.apartados = append(inst.apartados, apartado)
 		} else if !errors.Is(err, fs.ErrNotExist) {

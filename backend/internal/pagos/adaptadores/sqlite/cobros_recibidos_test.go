@@ -225,10 +225,10 @@ func TestCobrosRecibidosSQLite_PersistenciaConsultaOffline(t *testing.T) {
 	tFalla := ahora.Add(5 * time.Minute)
 
 	if err := b.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if err := repo.GuardarConsultaCobros(ctx, tx, cta1, dominio.ConsultaCobrosOK, tExito); err != nil {
+		if err := repo.GuardarConsultaCobros(ctx, tx, cta1, dominio.ConsultaCobrosOK, tExito, tExito); err != nil {
 			return err
 		}
-		return repo.GuardarConsultaCobros(ctx, tx, cta1, dominio.ConsultaCobrosSinConexion, tFalla)
+		return repo.GuardarConsultaCobros(ctx, tx, cta1, dominio.ConsultaCobrosSinConexion, tFalla, tFalla)
 	}); err != nil {
 		t.Fatal(err)
 	}
