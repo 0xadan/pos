@@ -616,6 +616,45 @@ func (*Repositorio) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor
 	return out, nil
 }
 
+// PagosDevolvibles devuelve los pagos aprobados con cuenta de una venta (por id), con su factura vigente si la tienen, y lo
+// ya devuelto por medio y cuenta.
+func (*Repositorio) PagosDevolvibles(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.PagoDevolvible, map[string]map[int64]dinero.Centavos, error) {
+	filas, err := q.QueryContext(ctx, `
+		SELECT 0, p.medio, p.cuenta_cobro_id, p.monto_centavos, COALESCE((SELECT c.id FROM comprobante_fiscal c
+			WHERE c.pago_id = p.id AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'), 0), p.id
+		FROM pago p WHERE p.venta_id = ? AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL
+		UNION ALL
+		SELECT 1, p.medio, p.cuenta_cobro_id, -p.monto_centavos, 0, p.id
+		FROM pago p JOIN devolucion d ON d.id = p.devolucion_id
+		WHERE d.venta_id = ? AND p.estado = 'APROBADO' AND p.cuenta_cobro_id IS NOT NULL
+		ORDER BY 6`, ventaID, ventaID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("leer pagos devolvibles de la venta %d: %w", ventaID, err)
+	}
+	defer filas.Close()
+	var pagos []dominio.PagoDevolvible
+	devuelto := map[string]map[int64]dinero.Centavos{}
+	for filas.Next() {
+		var (
+			p     dominio.PagoDevolvible
+			esDev bool
+			id    int64
+		)
+		if err := filas.Scan(&esDev, &p.Medio, &p.CuentaCobroID, &p.MontoCentavos, &p.ComprobanteID, &id); err != nil {
+			return nil, nil, fmt.Errorf("leer pago devolvible de la venta %d: %w", ventaID, err)
+		}
+		if !esDev {
+			pagos = append(pagos, p)
+			continue
+		}
+		if devuelto[p.Medio] == nil {
+			devuelto[p.Medio] = map[int64]dinero.Centavos{}
+		}
+		devuelto[p.Medio][p.CuentaCobroID] += p.MontoCentavos
+	}
+	return pagos, devuelto, filas.Err()
+}
+
 // ListarPagosDeVenta devuelve los pagos asociados a una venta ordenados por id ASC.
 func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error) {
 	filas, err := q.QueryContext(ctx, `SELECT

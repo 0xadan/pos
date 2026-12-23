@@ -196,6 +196,9 @@ type TramoDevolucion struct {
 	Medio         string
 	MontoCentavos dinero.Centavos
 	CuentaCobroID *int64
+	// ComprobanteID es la factura que anula el tramo y SinNotaCredito, que ese pago no se facturó: dicen de qué cuenta sale.
+	ComprobanteID  int64
+	SinNotaCredito bool
 }
 
 // PedidoDevolucionTx es el pedido recibido por contabilidad dentro de la

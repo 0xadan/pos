@@ -182,8 +182,10 @@ func (a *Adaptador) RegistrarDevolucion(ctx context.Context, tx db.Ejecutor, ped
 	tramos := make([]contdominio.TramoDevolucion, 0, len(pedido.Tramos))
 	for _, tr := range pedido.Tramos {
 		tramos = append(tramos, contdominio.TramoDevolucion{
-			Medio:         string(tr.Medio),
-			MontoCentavos: tr.MontoCentavos,
+			Medio:          string(tr.Medio),
+			MontoCentavos:  tr.MontoCentavos,
+			ComprobanteID:  tr.ComprobanteID,
+			SinNotaCredito: tr.SinNotaCredito,
 		})
 	}
 	if err := a.svc.RegistrarDevolucionEnTx(ctx, tx, contdominio.PedidoDevolucionTx{

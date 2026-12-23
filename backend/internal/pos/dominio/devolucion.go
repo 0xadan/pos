@@ -124,11 +124,17 @@ func ProrratearItemsVenta(v *Venta) ([]ItemProrrateado, error) {
 		return res, nil
 	}
 
-	partes, err := dinero.Prorratear(ajusteGlobal, pesos)
-	if err != nil {
-		return nil, err
+	partes := make([]dinero.Centavos, len(pesos))
+	if slices.ContainsFunc(pesos, func(p dinero.Centavos) bool { return p != 0 }) {
+		var err error
+		if partes, err = dinero.Prorratear(ajusteGlobal, pesos); err != nil {
+			return nil, err
+		}
+	} else { // solo productos a $0: no hay con qué repartir y el ajuste va entero al primero
+		partes[0] = ajusteGlobal
 	}
 	for i := range res {
+		var err error
 		res[i].AjusteGlobalCentavos = partes[i]
 		res[i].ValorTotalCentavos, err = sumarCentavos(res[i].NetoPropioCentavos, partes[i])
 		if err != nil {

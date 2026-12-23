@@ -112,6 +112,8 @@ type Repositorio interface {
 	InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	// InsertarPagoDevolucion agrega un registro de pago negativo vinculado a una devolución (solo agregado).
 	InsertarPagoDevolucion(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// PagosDevolvibles devuelve los pagos con cuenta de una venta, con su factura vigente, y lo ya devuelto por medio y cuenta.
+	PagosDevolvibles(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.PagoDevolvible, map[string]map[int64]dinero.Centavos, error)
 	// ListarPagosDeVenta devuelve los pagos de una venta ordenados por id ASC.
 	ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error)
 	// DisponiblePorMedioDeVenta devuelve el remanente devolvible por medio de una venta.

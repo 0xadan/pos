@@ -826,18 +826,13 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 		turnoAbiertoID = &id
 	}
 
-	var cuentaPorMedio map[string]*int64
+	var (
+		pagos    []dominio.PagoDevolvible
+		devuelto map[string]map[int64]dinero.Centavos
+	)
 	if p.VentaID != nil {
-		pagosOrig, err := s.repo.ListarPagosDeVenta(ctx, tx, *p.VentaID)
-		if err != nil {
+		if pagos, devuelto, err = s.repo.PagosDevolvibles(ctx, tx, *p.VentaID); err != nil {
 			return err
-		}
-		cuentaPorMedio = make(map[string]*int64, len(pagosOrig))
-		for _, po := range pagosOrig {
-			if po.CuentaCobroID != nil {
-				id := *po.CuentaCobroID
-				cuentaPorMedio[po.Medio] = &id
-			}
 		}
 	}
 
@@ -850,23 +845,38 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 			if turnoAbiertoID == nil {
 				return dominio.ErrSinTurno
 			}
-			cuentaID := tr.CuentaCobroID
-			if cuentaID == nil && tr.Medio != "EFECTIVO" && cuentaPorMedio != nil {
-				cuentaID = cuentaPorMedio[tr.Medio]
+			type parte struct {
+				cuenta *int64
+				monto  dinero.Centavos
+			}
+			partes := []parte{{tr.CuentaCobroID, tr.MontoCentavos}}
+			if tr.CuentaCobroID == nil && tr.Medio != "EFECTIVO" {
+				if rep := dominio.RepartirDevolucion(tr, pagos, devuelto[tr.Medio]); len(rep) > 0 {
+					partes = partes[:0]
+					for _, r := range rep {
+						partes = append(partes, parte{&r.CuentaCobroID, r.MontoCentavos})
+						if devuelto[tr.Medio] == nil {
+							devuelto[tr.Medio] = map[int64]dinero.Centavos{}
+						}
+						devuelto[tr.Medio][r.CuentaCobroID] += r.MontoCentavos // el próximo tramo del mismo pedido ya lo cuenta
+					}
+				}
 			}
 			devID := p.DevolucionID
-			if _, err := s.repo.InsertarPagoDevolucion(ctx, tx, dominio.Pago{
-				DevolucionID:   &devID,
-				TurnoID:        *turnoAbiertoID,
-				CuentaCobroID:  cuentaID,
-				Medio:          tr.Medio,
-				MontoCentavos:  -tr.MontoCentavos,
-				Estado:         "APROBADO",
-				AprobadoManual: tr.Medio != "EFECTIVO",
-				AutorizadoPor:  p.AutorizadoPor,
-				CreatedAt:      ahora,
-			}); err != nil {
-				return err
+			for _, pa := range partes {
+				if _, err := s.repo.InsertarPagoDevolucion(ctx, tx, dominio.Pago{
+					DevolucionID:   &devID,
+					TurnoID:        *turnoAbiertoID,
+					CuentaCobroID:  pa.cuenta,
+					Medio:          tr.Medio,
+					MontoCentavos:  -pa.monto,
+					Estado:         "APROBADO",
+					AprobadoManual: tr.Medio != "EFECTIVO",
+					AutorizadoPor:  p.AutorizadoPor,
+					CreatedAt:      ahora,
+				}); err != nil {
+					return err
+				}
 			}
 		case "FIADO":
 			if p.ClienteID == nil || *p.ClienteID <= 0 {
