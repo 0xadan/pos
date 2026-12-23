@@ -475,6 +475,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)                                        // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
 	svcOfertas.ConPublicacion(ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo)) // T-PC5-02: imagen de la oferta
 	svcOfertas.ConDisenos(ofertassqlite.NuevoRepositorio(base))                                         // ADR 0089: diseños de la pieza
+	svcOfertas.ConRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))              // RF-40: «Armar oferta con estos»
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion

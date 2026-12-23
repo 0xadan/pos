@@ -136,6 +136,7 @@ var Vedadas = map[string]bool{
 	"GET /api/asistente/estado":                              true,
 	"POST /api/asistente/mensajes":                           true,
 	"POST /api/asistente/cancelar":                           true,
+	"POST /api/asistente/borradores/oferta":                  true, // RF-83, ADR 0089: borrador, nunca activa
 	"POST /api/ofertas/publicacion/texto-ia":                 true, // RF-57, ADR 0089: texto propuesto por la IA
 	"GET /api/asistente/conversaciones":                      true,
 	"GET /api/asistente/conversaciones/{id}":                 true,

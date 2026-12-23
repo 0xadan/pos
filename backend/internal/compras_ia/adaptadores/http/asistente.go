@@ -143,6 +143,8 @@ type respuestaMensajeJSON struct {
 	Cupo           cupoOut          `json:"cupo"`
 	Adjunto        *adjuntoOut      `json:"adjunto"`
 	Borradores     []map[string]any `json:"borradores"`
+	// ProductoIDs son los productos de los que habla la respuesta, sacados de los resultados de las funciones.
+	ProductoIDs []int64 `json:"producto_ids"`
 }
 
 // borradoresOut arma los borradores de la respuesta (RF-83): cada uno con los ids para abrirlo.
@@ -269,6 +271,7 @@ func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
 		Pasos:   pasosOut(res.Pasos),
 		Cupo:    cupoOut{Usados: res.Usados, Total: res.Total},
 		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(res.Borradores),
+		ProductoIDs: dominio.ProductosDePasos(res.Pasos),
 	})
 }
 
@@ -345,8 +348,9 @@ type mensajeDetalleJSON struct {
 	Pasos     []pasoOut `json:"pasos"`
 	// Adjunto y Borradores: los mismos que devolvió el POST del par pedido→respuesta (el pedido lleva
 	// el adjunto y borradores vacío; la respuesta, ambos).
-	Adjunto    *adjuntoOut      `json:"adjunto"`
-	Borradores []map[string]any `json:"borradores"`
+	Adjunto     *adjuntoOut      `json:"adjunto"`
+	Borradores  []map[string]any `json:"borradores"`
+	ProductoIDs []int64          `json:"producto_ids"`
 }
 
 type conversacionJSON struct {
@@ -370,10 +374,11 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 	for i := range c.Mensajes {
 		msg := c.Mensajes[i]
 		fila := mensajeDetalleJSON{ID: msg.ID, Rol: string(msg.Rol), Texto: msg.Texto, CreatedAt: db.Fecha(msg.CreadoEn),
-			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil)}
+			Pasos: pasosOut(msg.Pasos), Adjunto: adjuntoDe(msg.Adjunto), Borradores: borradoresOut(nil), ProductoIDs: []int64{}}
 		if msg.Rol == dominio.RolAsistente {
 			if pedido != nil {
 				fila.Adjunto, fila.Borradores = adjuntoDe(pedido.Adjunto), borradoresOut(servicio.BorradoresDePasos(pedido.Pasos))
+				fila.ProductoIDs = dominio.ProductosDePasos(pedido.Pasos)
 			}
 		} else {
 			pedido = &c.Mensajes[i]
