@@ -70,3 +70,43 @@ func TestPanelCajonSinRespuesta_RF39(t *testing.T) {
 		t.Fatalf("sin auditar: err = %v", err)
 	}
 }
+
+// impresoraTrabada no devuelve el primer envío hasta que se cierra soltar.
+type impresoraTrabada struct{ entro, soltar chan struct{} }
+
+func (i impresoraTrabada) Enviar(context.Context, []byte) error {
+	i.entro <- struct{}{}
+	<-i.soltar
+	return nil
+}
+
+// Una sola prueba del panel a la vez: las demás no se encolan detrás.
+func TestPanelUnaPruebaALaVez_RF39(t *testing.T) {
+	e := nuevoEntornoHW(t, dominio.ConfigImpresora{Columnas: 48, CajonPin: 2})
+	imp := impresoraTrabada{entro: make(chan struct{}, 8), soltar: make(chan struct{})}
+	e.deps.Impresora = imp
+	mod, err := hardware.Nuevo(e.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aud := &auditorFalso{}
+	panel := mod.Panel(func() bool { return true }, &duenoFalso{}, aud)
+	ctx := sesion.ConDispositivo(t.Context(), sesion.Dispositivo{ID: 1})
+
+	primera := make(chan error, 1)
+	go func() { primera <- panel.ImprimirPrueba(ctx) }()
+	<-imp.entro
+	if err := panel.ImprimirPrueba(ctx); !errors.Is(err, servicio.ErrPanelOcupado) {
+		t.Errorf("segunda prueba: %v; quiero ErrPanelOcupado", err)
+	}
+	if err := panel.AbrirCajon(ctx, "1234", nil); !errors.Is(err, servicio.ErrPanelOcupado) || len(aud.entradas) != 0 {
+		t.Errorf("cajón durante la prueba: %v, auditoría %d", err, len(aud.entradas))
+	}
+	close(imp.soltar)
+	if err := <-primera; err != nil {
+		t.Fatal(err)
+	}
+	if err := panel.ImprimirPrueba(ctx); err != nil {
+		t.Errorf("después: %v", err)
+	}
+}

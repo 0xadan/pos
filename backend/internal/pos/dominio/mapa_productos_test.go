@@ -268,3 +268,37 @@ func TestMapa_MargenSobreCosto_RF22(t *testing.T) {
 		}
 	}
 }
+
+// RF-22: con alguna línea sin costo congelado (el costo sale del margen estimado) no hay margen sobre el costo.
+func TestMapa_SinCostoCongeladoNoHayMargen_RF22(t *testing.T) {
+	d := base(
+		ventaRent([]ItemVenta{itemRent(1, 1, 10_000, 0, false)}),
+		ventaRent([]ItemVenta{itemRent(2, 2, 10_000, 0, false)}),
+		ventaRent([]ItemVenta{itemRent(3, 3, 10_000, 5_000, true)}),
+		ventaRent([]ItemVenta{itemRent(4, 4, 10_000, 5_000, false)}),
+		ventaRent([]ItemVenta{itemRent(5, 4, 10_000, 0, false)}),
+	)
+	d.Margenes = map[int64]dinero.PuntosBasicos{2: 3_000}
+	r, err := ArmarRentabilidad(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	got, err := ClasificarMapa(r, nil, ConfigRentabilidadPorDefecto(), ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	margenes := map[int64]*dinero.PuntosBasicos{}
+	for _, f := range got {
+		margenes[f.ProductoID] = f.MargenSobreCostoPB
+	}
+	for _, id := range []int64{1, 2, 4} {
+		if m, ok := margenes[id]; !ok || m != nil {
+			t.Errorf("producto %d: listado %v, margen %v; quiero nil", id, ok, m)
+		}
+	}
+	// Un costo congelado, aunque sea estimado (RN-17), sirve.
+	if m := margenes[3]; m == nil || *m != 10_000 {
+		t.Errorf("producto 3: margen %v; quiero 10000", m)
+	}
+}

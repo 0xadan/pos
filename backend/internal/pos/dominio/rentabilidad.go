@@ -98,6 +98,8 @@ type FilaProductoRentabilidad struct {
 	Tickets           int
 	// SumaTicketsCentavos suma el total de mercadería de los tickets que lo incluyen.
 	SumaTicketsCentavos dinero.Centavos
+	// SinCostoCongelado: alguna línea no tenía costo y se estimó con el margen (RF-40).
+	SinCostoCongelado bool
 	ImportesRentabilidad
 }
 
@@ -169,6 +171,7 @@ type calcRent struct {
 }
 
 type acumProd struct {
+	sinCosto bool
 	acumRent
 	id      *int64
 	nombre  string
@@ -429,6 +432,9 @@ func (c *calcRent) venta(v VentaRentabilidad) error {
 			l.ValorTotalCentavos, costo, partes[i], gEst, cEst, digital); err != nil {
 			return err
 		}
+		if it.CostoUnitarioCentavos <= 0 {
+			c.producto(clave, it.ProductoID, it.Descripcion).sinCosto = true
+		}
 		if !vistos[clave] {
 			vistos[clave] = true
 			p := c.producto(clave, it.ProductoID, it.Descripcion)
@@ -505,6 +511,13 @@ func (c *calcRent) devolucion(d DevolucionRentabilidad) error {
 			-l.MontoCentavos, -costo, -partes[i], gEst, cEst, digital); err != nil {
 			return err
 		}
+		if l.CostoUnitarioCentavos <= 0 {
+			clave := claveInforme{nombre: l.Descripcion}
+			if l.ProductoID != nil {
+				clave = claveInforme{id: *l.ProductoID}
+			}
+			c.producto(clave, l.ProductoID, l.Descripcion).sinCosto = true
+		}
 	}
 	if resto != 0 && c.incluirDev == nil {
 		// Sin detalle de líneas: se resta el monto con costo y comisión cero salvo la comisión revertida.
@@ -572,7 +585,7 @@ func ArmarRentabilidad(d DatosRentabilidad) (Rentabilidad, error) {
 			return Rentabilidad{}, err
 		}
 		c.r.Productos = append(c.r.Productos, FilaProductoRentabilidad{ProductoID: p.id, Nombre: p.nombre,
-			CantidadMilesimas: p.cant, Unidad: p.unidad, Tickets: p.tickets, SumaTicketsCentavos: p.suma, ImportesRentabilidad: imp})
+			CantidadMilesimas: p.cant, Unidad: p.unidad, Tickets: p.tickets, SumaTicketsCentavos: p.suma, SinCostoCongelado: p.sinCosto, ImportesRentabilidad: imp})
 	}
 	c.r.Totales = tot.cerrar()
 	for _, r := range c.rubros {

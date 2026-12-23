@@ -165,12 +165,13 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 ## Local y equipos: «Imprimir prueba»
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
-- **Contrato:** `POST /api/impresora/prueba` sin cuerpo → `202 {"enviado":true}`. Solo el Dueño (Cajero: 403 `sin_permiso`). Sin PIN, sin pulso de cajón. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte).
+- **Contrato:** `POST /api/impresora/prueba` sin cuerpo → `202 {"enviado":true}`. Solo el Dueño (Cajero: 403 `sin_permiso`). Sin PIN, sin pulso de cajón. Errores: 409 `impresora_ocupada` (ya hay otra prueba), 503 `impresora_sin_respuesta` (no salió nada; el sistema no reintenta), 502 `impresora_incierto` (salió una parte).
+- **[Persona]:** probar en la TM-T20II real, sin papel o con la tapa abierta, si acepta los bytes y los saca después.
 - **Frontend:** `configuracionPanelesApi.ts` (`imprimirPrueba`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Abrir cajón»
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
-- **Contrato:** `POST /api/impresora/cajon` `{"pin":"…","cajon_pin":2|5}` (`cajon_pin` opcional, no se guarda) → `202 {"enviado":true}`. Solo el Dueño, con PIN siempre; audita `CAJON_ABIERTO`. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte): en este caso no se sabe si abrió y queda auditado. Además 400 `datos_invalidos` (conexión), 400 `pin_formato`, 403 `pin_incorrecto`, 409 `falta_dueno`, 429 por bloqueo de PIN, 500 `sin_auditar`.
+- **Contrato:** `POST /api/impresora/cajon` `{"pin":"…","cajon_pin":2|5}` (`cajon_pin` opcional, no se guarda) → `202 {"enviado":true}`. Solo el Dueño, con PIN siempre; audita `CAJON_ABIERTO`. Errores: 503 `impresora_sin_respuesta` (no salió nada; no queda pendiente), 502 `impresora_incierto` (salió una parte): en este caso no se sabe si abrió y queda auditado. También 409 `impresora_ocupada`. Además 400 `datos_invalidos` (conexión), 400 `pin_formato`, 403 `pin_incorrecto`, 409 `falta_dueno`, 429 por bloqueo de PIN, 500 `sin_auditar` (el mensaje dice si se abrió o no se sabe).
 - **Frontend:** `configuracionPanelesApi.ts` (`abrirCajon`), `LocalYEquipos.svelte`, `PrimerUso.svelte`.
 
 ## Local y equipos: «Probar balanza» y tipo de balanza
@@ -205,7 +206,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 ## Primer uso: detectar la impresora, crear el PIN del Dueño y subir una lista
 - **(a) Backend hecho; falta conectar la pantalla:** `GET /api/impresora/estado` → `{"encontrada":true}`. Solo el Dueño; no escribe en el dispositivo.
 - **(b) Crear el PIN del Dueño:** lo lleva otra tanda (toca RN-21 y ADR 0006).
-- **(c) Backend hecho; falta conectar la pantalla:** `POST /api/productos/importar` (multipart `archivo`, CSV hasta 10 MiB, columnas «nombre» y «precio») → `{"productos":24,"con_error":1,"sin_cambios":0,"duplicados":0,"descartados":0,"errores":[{"fila":4,"mensaje":"…"}]}` (hasta 50 errores). Solo el Dueño. Solo da de alta; repetir el archivo no duplica. Errores: 400 `datos_invalidos` (vacío, faltan columnas, Excel: «Guardalo como CSV»), 413 archivo muy grande.
+- **(c) Backend hecho; falta conectar la pantalla:** `POST /api/productos/importar` (multipart `archivo`, CSV hasta 10 MiB y 20.000 filas, importes a la argentina («1.200» son mil doscientos), columnas «nombre» y «precio») → `{"productos":24,"con_error":1,"sin_cambios":0,"duplicados":0,"descartados":0,"errores":[{"fila":4,"mensaje":"…"}]}` (hasta 50 errores). Solo el Dueño. Solo da de alta; repetir el archivo no duplica. Dos filas sin código con el mismo nombre y distinto precio van a `errores`. Errores: 400 `datos_invalidos` (vacío, faltan columnas, Excel: «Guardalo como CSV»), 413 archivo muy grande o más de 20.000 filas.
 - **Frontend:** `lib/primerUso.ts` (`buscarImpresora`, `subirLista`), `PrimerUso.svelte`.
 
 ## Informes › Ventas: hora pico
@@ -236,7 +237,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho; falta conectar la pantalla.**
 - **Contrato (solo el Dueño, con PIN):** `POST /api/backups/prueba-restauracion` `{ "pin" }` → 204. El aviso `RESTAURACION_SIN_PROBAR` se apaga por 30 días.
 - **Estado:** Backend hecho; falta conectar la pantalla (ADR 0088).
-- **Contrato:** cada producto de `GET /api/informes/mapa-productos` suma `"margen_sobre_costo_pb":5000|null` (bruto, sobre el costo, como la ficha; `null` sin ventas o sin costo). La categoría no cambia.
+- **Contrato:** cada producto de `GET /api/informes/mapa-productos` suma `"margen_sobre_costo_pb":5000|null` (bruto, sobre el costo, como la ficha; `null` sin ventas, sin costo o si alguna línea no tenía el costo cargado). La categoría no cambia.
 - **Frontend:** `lib/rentabilidad.ts` (`filaMapa`).
 
 ## Cobros recibidos: «Facturar» un cobro que puede ya estar anotado

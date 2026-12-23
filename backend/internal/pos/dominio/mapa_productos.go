@@ -87,7 +87,7 @@ type FilaMapa struct {
 	MontoCentavos dinero.Centavos
 	NetaCentavos  dinero.Centavos
 	MargenNetoPB  dinero.PuntosBasicos
-	// MargenSobreCostoPB es el que se muestra (ganancia bruta ÷ costo, como la ficha); nil sin costo. No clasifica.
+	// MargenSobreCostoPB es el que se muestra (ganancia bruta ÷ costo, como la ficha); nil si a alguna línea le faltó el costo. No clasifica.
 	MargenSobreCostoPB     *dinero.PuntosBasicos
 	TicketPromedioCentavos dinero.Centavos
 	GananciaEstimada       bool
@@ -163,7 +163,7 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 				}
 				f.TicketPromedioCentavos = dinero.Centavos(p)
 			}
-			if m, ok := dinero.MargenSobreCosto(v.CostoCentavos, v.MontoCentavos); ok {
+			if m, ok := dinero.MargenSobreCosto(v.CostoCentavos, v.MontoCentavos); ok && !v.SinCostoCongelado {
 				f.MargenSobreCostoPB = &m
 			}
 			if v.MontoCentavos > 0 {

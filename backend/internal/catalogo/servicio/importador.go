@@ -229,7 +229,7 @@ func (s *Servicio) SubirListaProductos(ctx context.Context, contenido []byte) (d
 	if bytes.HasPrefix(contenido, []byte("PK\x03\x04")) || bytes.HasPrefix(contenido, []byte("\xD0\xCF\x11\xE0")) {
 		return vacio, dominio.DatosInvalidos("Todavía no se puede subir un Excel. Guardalo como CSV y subilo de nuevo.")
 	}
-	archivo, err := dominio.ParsearCSVStarPOS(contenido)
+	archivo, err := dominio.ParsearCSVLista(contenido)
 	if err != nil {
 		return vacio, err
 	}

@@ -75,9 +75,14 @@ func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, err error, inc
 		responder(http.StatusForbidden, "pin_incorrecto", usuarios.ErrPINIncorrecto.Error())
 	case errors.Is(err, usuarios.ErrPINSinConfigurar), errors.Is(err, usuarios.ErrSinDueno):
 		responder(http.StatusConflict, "falta_dueno", "Primero configurá el PIN del Dueño.")
+	case errors.Is(err, servicio.ErrPanelOcupado):
+		responder(http.StatusConflict, "impresora_ocupada", "La impresora está ocupada. Esperá un momento y probá de nuevo.")
 	default:
 		m.logger.Warn("impresora: falló un pedido de la pantalla", "ruta", r.URL.Path, "error", err)
 		switch {
+		case errors.Is(err, servicio.ErrCajonSinRegistrar) && errors.Is(err, servicio.ErrIncierto):
+			responder(http.StatusInternalServerError, "sin_auditar",
+				"No se sabe si el cajón se abrió y no quedó registrado. Fijate y avisá al técnico.")
 		case errors.Is(err, servicio.ErrCajonSinRegistrar):
 			responder(http.StatusInternalServerError, "sin_auditar", "El cajón se abrió pero no quedó registrado. Avisá al técnico.")
 		case errors.Is(err, servicio.ErrIncierto):
