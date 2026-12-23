@@ -128,6 +128,9 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if !cta.AdmiteTarjeta {
 			return dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
 		}
+		if err := s.exigirSinEspera(p.CuentaCobroID); err != nil {
+			return err
+		}
 		tramo := dominio.TramoCobro{Medio: dominio.MedioTarjeta, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
 		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err
@@ -250,11 +253,10 @@ func (s *Servicio) enviarPoint(ctx context.Context, i *IntentoQR, primero bool) 
 
 func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 	if i.OrdenID == "" && s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) {
-		hacia := intentoVencido
-		if i.Estado == intentoTimeout {
-			hacia = intentoCancelado
+		if i.Estado == intentoTimeout { // la orden pudo haber llegado a la terminal: no se sabe si se pagó
+			return s.sinConfirmar(ctx, i)
 		}
-		return s.fallarPoint(ctx, i, hacia, "El cobro venció.", "", "")
+		return s.fallarPoint(ctx, i, intentoVencido, "El cobro venció.", "", "")
 	}
 	if i.Estado == intentoCreado && i.OrdenID == "" && s.marca(i.ID).envios == 0 {
 		return s.enviarPoint(ctx, i, false)

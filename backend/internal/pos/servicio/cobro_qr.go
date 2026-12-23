@@ -558,6 +558,9 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
 		}
+		if err := s.exigirSinEspera(p.CuentaCobroID); err != nil {
+			return err
+		}
 		tramo := dominio.TramoCobro{Medio: dominio.MedioQR, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
 		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err

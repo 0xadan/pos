@@ -3,11 +3,13 @@ package servicio
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
@@ -43,6 +45,9 @@ func (s *Servicio) CajaQR(ctx context.Context, q db.Ejecutor, cuentaID int64) (s
 	}
 	if c.MPExternalPosID == nil {
 		return "", dominio.ErrCuentaSinCajaMP
+	}
+	if err := s.tokenLegible(ctx, q, cuentaID); err != nil {
+		return "", err
 	}
 	return *c.MPExternalPosID, nil
 }
@@ -109,7 +114,19 @@ func (s *Servicio) CuentaPoint(ctx context.Context, q db.Ejecutor, cuentaID int6
 	if c.TerminalID == nil || strings.TrimSpace(*c.TerminalID) == "" {
 		return "", dominio.DatosInvalidos("Esa cuenta no tiene una terminal Point elegida.")
 	}
+	if err := s.tokenLegible(ctx, q, cuentaID); err != nil {
+		return "", err
+	}
 	return *c.TerminalID, nil
+}
+
+// tokenLegible avisa antes de abrir el cobro que el token guardado no se puede usar.
+func (s *Servicio) tokenLegible(ctx context.Context, q db.Ejecutor, cuentaID int64) error {
+	_, err := s.repo.LeerTokenMP(ctx, q, cuentaID)
+	if errors.Is(err, cifrado.ErrSecretoDanado) || errors.Is(err, cifrado.ErrFormatoCifrado) {
+		return dominio.ErrTokenIlegible
+	}
+	return err
 }
 
 // IntentosAbiertos devuelve los intentos sin resolver.

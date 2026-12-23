@@ -247,11 +247,15 @@ func (s *Servicio) fallar(ctx context.Context, i *IntentoQR, hacia, motivo strin
 	return nil
 }
 
-// sinConfirmar cancela un Timeout del que nunca se supo la orden: se audita y
-// queda el aviso para revisarlo a mano.
+// sinConfirmar cancela un intento del que no se puede saber si se pagó (un Timeout sin orden, o uno vencido con el token
+// rechazado): se audita y queda el aviso para revisarlo a mano.
 func (s *Servicio) sinConfirmar(ctx context.Context, i *IntentoQR) error {
 	ctx = context.WithoutCancel(ctx)
-	aviso := "No pudimos confirmar el cobro QR de " + dinero.FormatearPantalla(i.MontoCentavos) + ": revisá en Mercado Pago."
+	que := "cobro QR"
+	if esPoint(*i) {
+		que = "cobro con tarjeta"
+	}
+	aviso := "No pudimos confirmar el " + que + " de " + dinero.FormatearPantalla(i.MontoCentavos) + ": revisá en Mercado Pago."
 	r := respuestaDe(*i)
 	r.Motivo, r.Aviso = aviso, aviso
 	respuesta, err := r.texto()

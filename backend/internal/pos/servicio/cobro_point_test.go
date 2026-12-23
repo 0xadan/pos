@@ -980,6 +980,14 @@ func TestCobroPoint_Reenvio429RechazoYVencimientoSinOrden_RF53_RN03(t *testing.T
 
 		e.quieroEstados(v.ID, "EnCurso/Cancelado")
 		e.sinPagosNiAjustes(v.ID)
+		// Auditoría 2026-12-22, M1: el cliente pudo haber pagado. No se dice «venció»: se avisa y se audita, como con QR.
+		if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ?", servicio.AccionCobroQRSinConfirmar); n != 1 {
+			t.Errorf("auditorías de cobro sin confirmar = %d; quiero 1", n)
+		}
+		if l, err := e.pos.PagosQRSinVenta(conCaja(t)); err != nil || len(l) != 1 || !strings.Contains(l[0].Mensaje, "cobro con tarjeta") ||
+			!strings.Contains(l[0].Mensaje, "revisá en Mercado Pago") {
+			t.Errorf("aviso = %+v, %v; quiero «cobro con tarjeta… revisá en Mercado Pago»", l, err)
+		}
 		if got := len(e.tp.LlamadasCobro()); got != cobrosIniciales {
 			t.Errorf("LlamadasCobro = %d; no debía emitir otro POST vencido", got)
 		}

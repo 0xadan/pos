@@ -349,7 +349,14 @@ func (s *Servicio) sincronizarPoller(porCuenta map[int64][]IntentoQR, abiertos [
 				delete(c.ultimo, intento)
 			}
 		}
-		if c.ocupada || p.rechazadas[id] {
+		if c.ocupada {
+			continue
+		}
+		if p.rechazadas[id] { // sin salir a la red: solo cierra los vencidos
+			if slices.ContainsFunc(porCuenta[id], func(i IntentoQR) bool { return vencidoSinRespuesta(i, ahora) }) {
+				c.ocupada = true
+				out = append(out, id)
+			}
 			continue
 		}
 		if s.coordMP != nil {
@@ -440,12 +447,38 @@ func (s *Servicio) operarIntentoPoller(ctx context.Context, id, cuentaID int64, 
 	s.poller.mu.Lock()
 	s.poller.cuenta(cuentaID).ultimo[id] = ahora
 	s.poller.mu.Unlock()
-	err = s.avanzar(ctx, &actual)
+	s.poller.mu.Lock()
+	rechazada := s.poller.rechazadas[cuentaID]
+	s.poller.mu.Unlock()
+	if rechazada {
+		err = s.cerrarSinToken(ctx, &actual, ahora)
+	} else {
+		err = s.avanzar(ctx, &actual)
+	}
 	s.avisarCruceManual(ctx, cuentaID, ahora)
 	if err != nil {
 		return fmt.Errorf("intento %d: %w", id, err)
 	}
 	return nil
+}
+
+// vencidoSinRespuesta: un cobro QR o Point pasado vence_en + margen. La transferencia no vence sola (RN-03).
+func vencidoSinRespuesta(i IntentoQR, ahora time.Time) bool {
+	return !esTransferencia(i) && ahora.After(i.VenceEn.Add(margenVencida))
+}
+
+// cerrarSinToken cierra un cobro vencido de una cuenta cuyo token Mercado Pago rechazó: no se le puede preguntar y,
+// abierto, no deja cerrar el turno. Los que no vencieron esperan a que se reconecte la cuenta.
+func (s *Servicio) cerrarSinToken(ctx context.Context, i *IntentoQR, ahora time.Time) error {
+	if !vencidoSinRespuesta(*i, ahora) {
+		return nil
+	}
+	if i.Estado == intentoCreado { // 7.4: Creado no pasa directo a Cancelado
+		if err := s.cambiar(ctx, i, intentoTimeout, "", ""); err != nil {
+			return err
+		}
+	}
+	return s.sinConfirmar(ctx, i)
 }
 
 // avisarCruceManual publica una vez que la espera ya habilita Manual (RF-77).
