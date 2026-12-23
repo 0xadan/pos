@@ -445,7 +445,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 **Backend hecho (T-NUE-65); falta conectar la pantalla.** Sin emparejar, `GET /api/sesion` responde `{"emparejado":false,"nombre_local":"Almacén Don José"}` (el nombre de fantasía del local; sin ese dato, el campo no va; emparejada, tampoco). `POST /api/sesion/emparejar` con PIN errado sigue siendo 403 `pin_incorrecto` y suma dentro del error `"intentos_restantes": 3` (con 0, el que sigue es 429 `pin_bloqueado`).
 
 ### Primer PIN: nombre del Dueño (H-Primer-PIN, T-CERO-09)
-**Falta el backend.** `POST /api/dueno/pin` acepta además `"nombre": "Carlos"` (opcional, 1 a 60). Errores: 400 `datos_invalidos`. Hoy responde 400 con ese campo: la pantalla reintenta sin él y avisa «Guardar tu nombre todavía no está disponible.».
+**Backend hecho (T-NUE-66); falta conectar la pantalla.** `POST /api/dueno/pin` acepta `{"pin":"…","nombre":"José"}`; `nombre` es opcional (vacío = queda «Dueño»), hasta 60 letras; si no, 400 `nombre_invalido`. Para saber si falta el primer PIN ya no hace falta sondear: sin emparejar, `GET /api/sesion` suma `"falta_pin_dueno": true` (con PIN creado el campo no va). Sin sesión, como antes; no dice nada más.
 
 ### Primeros pasos: resultado de StarPOS y pasos saltados (H-Primeros-pasos, T-CERO-09)
 **Falta el backend.** `GET /api/primer-uso` suma `"starpos": {"importados": 3812, "para_revisar": 41}` o `null` (sin eso no se dibuja el aviso). Además, `POST /api/primer-uso/terminado` acepta `{"saltados": ["cobros"]}` y «Hoy» los avisa; hoy la pantalla promete ese aviso y no se guarda.

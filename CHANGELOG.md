@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Primer PIN: podés poner tu nombre.** Al crear el PIN del Dueño el sistema ya acepta tu nombre. Falta conectarlo a la pantalla.
 - **Emparejar la pantalla: a qué local entrás y cuántos intentos quedan.** El sistema ya sabe decir el nombre del local antes de emparejar y cuántos intentos de PIN quedan. Falta conectarlo a la pantalla.
 - **Clave de la IA: desde cuándo está y si Google la rechazó.** Configuración va a poder decir cuándo cargaste la clave y avisar si Google dejó de aceptarla. La clave nunca se muestra, ni las últimas letras. Falta conectarlo a la pantalla.
 - **Asistente: más datos mientras responde.** El sistema ya sabe decir en qué paso va la consulta y qué está mirando, el nombre de la foto que adjuntaste y el total de la compra que dejó para revisar. Falta conectarlo a la pantalla.

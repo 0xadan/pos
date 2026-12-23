@@ -181,9 +181,9 @@ type estadoAPI struct {
 	Clave      string `json:"clave"`
 	// ClaveCargadaEn (T-NUE-64): solo la fecha de carga.
 	ClaveCargadaEn *string `json:"clave_cargada_en"`
-	Modelo     string `json:"modelo"`
-	Lote       int    `json:"lote"`
-	Uso        struct {
+	Modelo         string  `json:"modelo"`
+	Lote           int     `json:"lote"`
+	Uso            struct {
 		Boletas, Listas, Fondos struct {
 			Usadas int `json:"usadas"`
 			Tope   int `json:"tope"`

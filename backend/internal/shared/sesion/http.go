@@ -140,6 +140,8 @@ type estadoJSON struct {
 	Dispositivo *dispositivoJSON `json:"dispositivo,omitempty"`
 	// Solo sin emparejar: el nombre de fantasía del local, para saber a qué caja se está entrando.
 	NombreLocal string `json:"nombre_local,omitempty"`
+	// Solo sin emparejar y solo si es true: hay que crear el primer PIN del Dueño.
+	FaltaPINDueno bool `json:"falta_pin_dueno,omitempty"`
 }
 
 func aJSON(d Dispositivo) *dispositivoJSON {
@@ -156,6 +158,13 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 		if m.svc.nombreLocal != nil {
 			out.NombreLocal = m.svc.nombreLocal()
 		}
+		falta, errPIN := m.svc.FaltaPINDueno(r.Context())
+		if errPIN != nil {
+			m.logger.Error("sesión: no se pudo leer al Dueño", "error", errPIN)
+			servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
+			return
+		}
+		out.FaltaPINDueno = falta
 		servidor.ResponderJSON(w, http.StatusOK, out)
 	case err != nil:
 		m.logger.Error("sesión: no se pudo verificar", "error", err)
@@ -169,6 +178,11 @@ func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
 
 type pedidoEmparejar struct {
 	PIN registro.Secreto `json:"pin"`
+}
+
+type pedidoPrimerPIN struct {
+	PIN    registro.Secreto `json:"pin"`
+	Nombre string           `json:"nombre"` // opcional: el nombre del Dueño
 }
 
 // emparejar pide el PIN del Dueño, guarda el token nuevo, corta los
@@ -243,12 +257,14 @@ func recortar(s string) string {
 // crearPINDueno guarda el primer PIN del Dueño desde la pantalla (lo mismo que `pos-server dueno-pin`). Con un PIN ya
 // configurado responde 409 siempre, sin mirar lo que llegó: no sirve para cambiarlo ni para probar PINs.
 func (m *manejador) crearPINDueno(w http.ResponseWriter, r *http.Request) {
-	var p pedidoEmparejar
+	var p pedidoPrimerPIN
 	if err := servidor.LeerJSON(w, r, &p); err != nil {
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
 		return
 	}
-	switch err := m.svc.CrearPINDueno(r.Context(), p.PIN); {
+	switch err := m.svc.CrearPINDueno(r.Context(), p.PIN, p.Nombre); {
+	case errors.Is(err, usuarios.ErrNombreInvalido):
+		servidor.ResponderError(w, http.StatusBadRequest, "nombre_invalido", "El nombre tiene hasta 60 letras.")
 	case errors.Is(err, usuarios.ErrPINYaConfigurado):
 		servidor.ResponderError(w, http.StatusConflict, "pin_ya_configurado",
 			"El PIN del Dueño ya está creado. Para cambiarlo, andá a Configuración.")

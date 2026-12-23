@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
@@ -181,13 +183,23 @@ func (s *Servicio) AsegurarDueno(ctx context.Context) (Usuario, bool, error) {
 	return u, creado, nil
 }
 
+// MaxNombreDueno es el largo del nombre que se puede poner al crear el primer PIN.
+const MaxNombreDueno = 60
+
 // FijarPINDueno guarda el primer PIN del Dueño y audita
 // PIN_DUENO_CONFIGURADO en la misma transacción. Si ya hay PIN, da
 // ErrPINYaConfigurado sin tocar nada (para cambiarlo, CambiarPINDueno). Un Dueño
 // inactivo (activo = 0) cuenta como que no hay Dueño: ErrSinDueno.
-func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error {
+func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64, nombre ...string) error {
 	if err := ValidarFormatoPIN(pin); err != nil {
 		return err
+	}
+	nuevo := "" // "" = queda el nombre que tiene
+	if len(nombre) > 0 {
+		nuevo = strings.TrimSpace(nombre[0])
+		if utf8.RuneCountInString(nuevo) > MaxNombreDueno || strings.ContainsFunc(nuevo, unicode.IsControl) {
+			return ErrNombreInvalido
+		}
 	}
 	d, err := s.Dueno(ctx)
 	if err != nil {
@@ -216,8 +228,8 @@ func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, disp
 			return ErrPINYaConfigurado
 		}
 		ahora := db.Fecha(s.reloj.Ahora())
-		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL
-			WHERE id = ? AND pin_hash IS NULL`, phc, ahora, f.ID)
+		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL,
+			nombre = COALESCE(NULLIF(?, ''), nombre) WHERE id = ? AND pin_hash IS NULL`, phc, ahora, nuevo, f.ID)
 		if err != nil {
 			return fmt.Errorf("guardar el PIN del Dueño: %w", err)
 		}

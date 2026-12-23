@@ -41,7 +41,7 @@ type Usuarios interface {
 	Dueno(ctx context.Context) (usuarios.Usuario, error)
 	RequierePIN(ctx context.Context, s usuarios.Solicitud) (usuarios.Autorizacion, error)
 	// FijarPINDueno guarda el primer PIN del Dueño (ErrPINYaConfigurado si ya tiene).
-	FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error
+	FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64, nombre ...string) error
 	// IntentosRestantesDueno: cuántos PIN errados faltan para la espera.
 	IntentosRestantesDueno(ctx context.Context) (int, error)
 	// OlvidarVerificacion saca la marca de Dueño verificado del dispositivo.
@@ -216,7 +216,7 @@ func (s *Servicio) MarcarUso(ctx context.Context, dispositivoID int64) error {
 
 // CrearPINDueno guarda el primer PIN del Dueño, auditado en Caja PC. Si ya hay uno, ErrPINYaConfigurado: se mira antes
 // que el formato y se vuelve a mirar dentro de la transacción que lo escribe.
-func (s *Servicio) CrearPINDueno(ctx context.Context, pin registro.Secreto) error {
+func (s *Servicio) CrearPINDueno(ctx context.Context, pin registro.Secreto, nombre ...string) error {
 	d, err := s.usu.Dueno(ctx)
 	if err != nil {
 		return err
@@ -228,5 +228,17 @@ func (s *Servicio) CrearPINDueno(ctx context.Context, pin registro.Secreto) erro
 	if err != nil {
 		return err
 	}
-	return s.usu.FijarPINDueno(ctx, pin, disp.ID)
+	return s.usu.FijarPINDueno(ctx, pin, disp.ID, nombre...)
+}
+
+// FaltaPINDueno dice si todavía no se creó el primer PIN.
+func (s *Servicio) FaltaPINDueno(ctx context.Context) (bool, error) {
+	d, err := s.usu.Dueno(ctx)
+	if errors.Is(err, usuarios.ErrSinDueno) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !d.TienePIN, nil
 }
