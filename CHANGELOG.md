@@ -254,6 +254,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- **El resumen del día es solo tuyo.** El cajero ya no lo puede ver ni mandar.
 - **El cajero ya no puede consultar cuánto efectivo debería haber** antes de contar. Vos sí, con tu PIN, y queda anotado.
 - **El Cierre Z cancela los tickets en espera.** Antes pasaban al turno siguiente. Cada uno queda anotado como cancelado.
 - T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
