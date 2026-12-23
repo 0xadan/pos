@@ -347,6 +347,14 @@ func TestRepositorio_PagoTarjetaManual_CuponUnicoYDevolucionNull(t *testing.T) {
 	if !errors.Is(err, dominio.ErrCuponRepetido) {
 		t.Fatalf("cupón duplicado err = %v; quiero ErrCuponRepetido", err)
 	}
+	// El error dice en qué venta se usó (lienzo, «Tarjeta a mano»).
+	var numero int64
+	if errQ := e.base.Lector().QueryRowContext(t.Context(), "SELECT numero_ticket FROM venta WHERE id = ?", v1).Scan(&numero); errQ != nil {
+		t.Fatal(errQ)
+	}
+	if rep, ok := errors.AsType[*dominio.CuponRepetido](err); !ok || rep.VentaNumeroTicket != numero {
+		t.Errorf("cupón duplicado = %#v; quiero la venta %d", err, numero)
+	}
 
 	// Dos devoluciones con la misma cuenta_cobro_id y lote/cupon NULL no chocan.
 	for _, devID := range []int64{dev1, dev2} {

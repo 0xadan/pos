@@ -58,3 +58,13 @@ var (
 
 // PINRequerido es un pin_requerido con el mensaje de la acción (RN-21).
 func PINRequerido(mensaje string) *Error { return &Error{"pin_requerido", mensaje} }
+
+// CuponRepetido es ErrCuponRepetido con la venta que ya usó ese cupón.
+type CuponRepetido struct {
+	VentaNumeroTicket int64
+}
+
+func (e *CuponRepetido) Error() string { return ErrCuponRepetido.Error() }
+
+// Unwrap permite comparar con errors.Is(err, ErrCuponRepetido).
+func (e *CuponRepetido) Unwrap() error { return ErrCuponRepetido }

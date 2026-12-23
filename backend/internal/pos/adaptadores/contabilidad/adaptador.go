@@ -48,6 +48,9 @@ func traducirError(err error) error {
 	case errors.Is(err, contdominio.ErrAutorizacionRequerida):
 		return dominio.ErrPINRequerido
 	case errors.Is(err, contdominio.ErrCuponRepetido):
+		if c, ok := errors.AsType[*contdominio.CuponRepetido](err); ok {
+			return &dominio.CuponRepetido{VentaNumeroTicket: c.VentaNumeroTicket}
+		}
 		return dominio.ErrCuponRepetido
 	}
 	if e, ok := errors.AsType[*contdominio.Error](err); ok {

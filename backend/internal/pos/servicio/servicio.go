@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -380,6 +381,7 @@ type VentaTicket struct {
 
 // Servicio orquesta los casos de uso de venta en caja.
 type Servicio struct {
+	recargos        atomic.Pointer[dominio.TablaRecargos] // RF-53: tabla cuotas → recargo del Dueño
 	base            *db.Base
 	repo            Repositorio
 	turno           VerificadorTurno

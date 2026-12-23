@@ -37,6 +37,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/caja/panel", m.panel)
+		mux.HandleFunc("GET /api/caja/recargos-cuotas", m.recargosCuotas)
 		mux.HandleFunc("GET /api/visor/ticket", m.visorTicket)
 		mux.HandleFunc("GET /api/caja/ticket", m.verTicket)
 		mux.HandleFunc("GET /api/caja/ticket/codigo/{codigo}", m.consultarCodigo)
@@ -115,10 +116,27 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	if usuarios.ResponderBloqueado(w, err) {
 		return
 	}
+	if c, ok := errors.AsType[*dominio.CuponRepetido](err); ok {
+		servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"codigo": dominio.ErrCuponRepetido.Codigo, "mensaje": c.Mensaje(), "venta_numero_ticket": c.VentaNumeroTicket,
+		}})
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
 		return
 	}
 	m.logger.Error("pos: error interno", "metodo", r.Method, "ruta", r.URL.Path, "error", err)
 	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+}
+
+type recargosSalida struct {
+	Configurado bool                  `json:"configurado"`
+	Cuotas      dominio.TablaRecargos `json:"cuotas"`
+}
+
+// recargosCuotas es la tabla que fijó el Dueño, para que la caja muestre los botones de cuotas (RF-53).
+func (m *manejador) recargosCuotas(w http.ResponseWriter, _ *http.Request) {
+	t := m.svc.RecargosCuotas()
+	servidor.ResponderJSON(w, http.StatusOK, recargosSalida{Configurado: len(t) > 0, Cuotas: t})
 }
