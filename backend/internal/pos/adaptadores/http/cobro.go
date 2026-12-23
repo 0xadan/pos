@@ -115,7 +115,14 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 			recibido = &c
 		}
 		var recargoPB dinero.PuntosBasicos
-		if tr.RecargoPB != nil {
+		if dominio.MedioPago(*tr.Medio) == dominio.MedioTarjeta && tr.Cuotas != nil {
+			pb, err := m.svc.RecargoCuotas(*tr.Cuotas, tr.RecargoPB)
+			if err != nil {
+				m.responderFallo(w, r, err)
+				return
+			}
+			recargoPB = pb
+		} else if tr.RecargoPB != nil {
 			recargoPB = dinero.PuntosBasicos(*tr.RecargoPB)
 		}
 		tramos = append(tramos, dominio.TramoCobro{

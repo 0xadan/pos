@@ -84,6 +84,12 @@ func ClaveCancelacion(claveIntento string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
+// ClaveDevolucionOrden deriva del intento la X-Idempotency-Key para devolver su orden entera (UUIDv5):
+// repetir el pedido nunca devuelve dos veces.
+func ClaveDevolucionOrden(claveIntento string) string {
+	return ClaveCancelacion(claveIntento + "refund")
+}
+
 // Medios de un intento de cobro integrado.
 const (
 	MedioIntentoQR            = "QR"

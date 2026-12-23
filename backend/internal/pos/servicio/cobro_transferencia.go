@@ -56,6 +56,16 @@ type CandidataTransferencia struct {
 	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
 }
 
+// TransferenciaUsada es una transferencia del mismo monto que ya está en otra venta (CP-06).
+type TransferenciaUsada struct {
+	ID            int64           `json:"id"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	Creado        time.Time       `json:"creado"`
+	E2EFin        string          `json:"e2e_fin"`
+	// VentaNumeroTicket es la venta que la usó; nil si la usó un cobro de cuenta.
+	VentaNumeroTicket *int64 `json:"venta_numero_ticket"`
+}
+
 // PedidoCobroTransferencia inicia el cobro por transferencia automática, por el total.
 type PedidoCobroTransferencia struct {
 	CuentaCobroID int64
@@ -176,6 +186,7 @@ func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error
 	s.marcar(i.ID, func(m *marcaQR) { m.fallos = 0 })
 
 	var nuevas []CandidataTransferencia
+	var usadas []TransferenciaUsada
 	ctx = context.WithoutCancel(ctx)
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		for _, c := range encontradas {
@@ -185,7 +196,13 @@ func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error
 			}
 			if !usado {
 				nuevas = append(nuevas, c)
+				continue
 			}
+			u, err := s.transferenciaUsada(ctx, q, c)
+			if err != nil {
+				return err
+			}
+			usadas = append(usadas, u)
 		}
 		return nil
 	})
@@ -195,14 +212,24 @@ func (s *Servicio) avanzarTransferencia(ctx context.Context, i *IntentoQR) error
 	r := respuestaDe(*i)
 	if slices.EqualFunc(r.Candidatas, nuevas, func(a, b CandidataTransferencia) bool {
 		return a.ID == b.ID && a.MontoCentavos == b.MontoCentavos && a.Creado.Equal(b.Creado) && a.E2EFin == b.E2EFin
-	}) {
+	}) && slices.EqualFunc(r.Usadas, usadas, func(a, b TransferenciaUsada) bool { return a.ID == b.ID }) {
 		if recuperada {
 			s.publicarQR(*i)
 		}
 		return nil
 	}
-	r.Candidatas = nuevas
+	r.Candidatas, r.Usadas = nuevas, usadas
 	return s.guardarCandidatas(ctx, i, r)
+}
+
+// transferenciaUsada arma la candidata ya usada con la venta que la tiene.
+func (s *Servicio) transferenciaUsada(ctx context.Context, q db.Ejecutor, c CandidataTransferencia) (TransferenciaUsada, error) {
+	u := TransferenciaUsada{ID: c.ID, MontoCentavos: c.MontoCentavos, Creado: c.Creado, E2EFin: c.E2EFin}
+	numero, ok, err := s.qr.VentaDePagoExterno(ctx, q, idExternoMP(c.ID))
+	if ok {
+		u.VentaNumeroTicket = &numero
+	}
+	return u, err
 }
 
 // guardarCandidatas escribe respuesta_json sin cambiar el estado y avisa a la pantalla.
@@ -226,7 +253,7 @@ func (s *Servicio) guardarCandidatas(ctx context.Context, i *IntentoQR, r respue
 // ni llamada a la API; el ticket vuelve a EnCurso (7.4).
 func (s *Servicio) cerrarTransferencia(ctx context.Context, i *IntentoQR) error {
 	r := respuestaDe(*i)
-	r.Candidatas = nil // no quedan candidatas viejas en respuesta_json
+	r.Candidatas, r.Usadas = nil, nil // no quedan candidatas viejas en respuesta_json
 	if texto, err := r.texto(); err == nil {
 		i.Respuesta = texto
 	}
@@ -319,11 +346,17 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 			// Otra caja se la llevó: se quita de las candidatas, el cobro sigue abierto.
 			yaUsado = true
 			nueva.Candidatas = slices.DeleteFunc(slices.Clone(r.Candidatas), func(c CandidataTransferencia) bool { return c.ID == pagoID })
+			u, err := s.transferenciaUsada(ctx, tx, r.Candidatas[elegida])
+			if err != nil {
+				return err
+			}
+			nueva.Usadas = append(slices.Clone(r.Usadas), u)
 			if guardado, err = nueva.texto(); err != nil {
 				return err
 			}
 			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, i.Estado, "", guardado)
 		}
+		nueva.Usadas = nil
 		nueva.Candidatas, nueva.Status, nueva.PagoID = nil, "processed", strconv.FormatInt(pagoID, 10)
 		nueva.MontoCentavos = r.Candidatas[elegida].MontoCentavos
 		nueva.IDExterno = idExterno

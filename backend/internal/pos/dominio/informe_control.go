@@ -233,14 +233,6 @@ func conNumero(antes string, n *int64) string {
 	return antes + miles(*n)
 }
 
-func miles(n int64) string {
-	t := strconv.FormatInt(n, 10)
-	for i := len(t) - 3; i > 0; i -= 3 {
-		t = t[:i] + "." + t[i:]
-	}
-	return t
-}
-
 // fraseDescuento es "10 % a la venta 1.266" o "$500 a la venta 1.188", con la descripción si no es la de siempre.
 func fraseDescuento(f FilaAuditoriaControl) string {
 	cuanto := ""

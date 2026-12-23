@@ -32,6 +32,13 @@ type FuenteFiscal interface {
 	PendientesCAE(ctx context.Context) (int, error)
 	// Topes devuelve el % del tope anual de cada CUIT.
 	Topes(ctx context.Context) ([]dominio.TopeCUIT, error)
+	// Rechazadas devuelve las facturas que ARCA rechazó y siguen sin resolver (sin NumeroTicket).
+	Rechazadas(ctx context.Context) ([]dominio.FacturaRechazada, error)
+}
+
+// FuenteImpresora dice si la PC puede usar la impresora (lo implementa cmd/server, sin imprimir nada).
+type FuenteImpresora interface {
+	Falla() bool
 }
 
 // FuentePruebaRestauracion dice si pasó más de un mes sin una restauración exitosa (lo implementa cmd/server).
@@ -47,6 +54,7 @@ type salud struct {
 	fiscal    FuenteFiscal
 	cfg       dominio.ConfigSalud
 	prueba    FuentePruebaRestauracion // nil = sin aviso mensual
+	impresora FuenteImpresora          // nil = sin aviso
 }
 
 // ConSalud conecta las fuentes de los avisos de salud (RF-75). Sin esto, los avisos salen vacíos.
@@ -59,6 +67,14 @@ func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f Fuente
 func (s *Servicio) ConPruebaRestauracion(f FuentePruebaRestauracion) *Servicio {
 	if s.salud != nil {
 		s.salud.prueba = f
+	}
+	return s
+}
+
+// ConImpresora suma el aviso de impresora. Va después de ConSalud.
+func (s *Servicio) ConImpresora(f FuenteImpresora) *Servicio {
+	if s.salud != nil {
+		s.salud.impresora = f
 	}
 	return s
 }
@@ -115,6 +131,25 @@ func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
 		} else if a := dominio.AvisoPendienteCAE(n); a != nil {
 			out = append(out, *a)
 		}
+		if a, err := s.avisoRechazadas(ctx, h.fiscal); err != nil {
+			omitida("rechazadas", err)
+		} else if a != nil {
+			out = append(out, *a)
+		}
+		if topes, err := h.fiscal.Topes(ctx); err != nil {
+			omitida("topes", err)
+		} else {
+			for _, t := range topes {
+				if a := dominio.AvisoTope(t); a != nil {
+					out = append(out, *a)
+				}
+			}
+		}
+	}
+	if h.impresora != nil {
+		if a := dominio.AvisoImpresora(h.impresora.Falla()); a != nil {
+			out = append(out, *a)
+		}
 	}
 	slices.SortStableFunc(out, func(a, b dominio.Aviso) int {
 		if ga, gb := a.Nivel == dominio.NivelGrave, b.Nivel == dominio.NivelGrave; ga != gb {
@@ -126,6 +161,23 @@ func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
 		return strings.Compare(a.Codigo, b.Codigo)
 	})
 	return out, ctx.Err()
+}
+
+// avisoRechazadas completa el número de ticket de cada factura rechazada.
+func (s *Servicio) avisoRechazadas(ctx context.Context, f FuenteFiscal) (*dominio.Aviso, error) {
+	l, err := f.Rechazadas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range l {
+		if l[i].VentaID == 0 {
+			continue
+		}
+		if l[i].NumeroTicket, err = s.repo.NumeroTicket(ctx, s.base.Lector(), l[i].VentaID); err != nil {
+			return nil, err
+		}
+	}
+	return dominio.AvisoFacturasRechazadas(l), nil
 }
 
 // avisosSinFallar es para la previa y el Z: un fallo nunca frena el cierre.
