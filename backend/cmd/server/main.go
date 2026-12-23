@@ -550,6 +550,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	// T-PC6-04 (RF-19, RN-05): stock opcional; el interruptor global se lee en cada movimiento, sin reinicio.
 	svcCatalogo.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
+	svcContabilidad.ConStockGlobal(func() bool { return vigentes.Actual().StockControlGlobal })
 	svcPOS.ConStock(poscat.Nuevo(svcCatalogo))
 	// T-DIS-22 (RF-12, ADR 0080): cada fuente de códigos se prende o apaga en Configuración, sin reinicio.
 	svcCatalogo.FijarFuenteEANPrendida(func(fuente string) bool { return fuenteEANPrendida(vigentes.Actual(), fuente) })

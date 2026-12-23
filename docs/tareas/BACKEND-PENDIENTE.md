@@ -417,8 +417,9 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Backend hecho (T-NUE-60); la pantalla ya lo pide.** `GET /api/productos/desactualizados?dias&desde&limite`: `dias` opcional (1..3650; sin él, el configurado), la respuesta trae el `dias` usado. Solo Dueño; 400 `datos_invalidos` fuera de rango. No cambia la configuración.
 
 ### Mermas: qué pasa con el stock antes de dar de baja (T-CERO-08)
-- `GET /api/mermas/vista-previa?producto_id&cantidad_milesimas` (cantidad opcional): 200 `{stock_milesimas|null, queda_milesimas|null, perdida_centavos|null}` (costo con la aritmética de la baja, `shared/dinero`). Solo Dueño; 404 `no_existe`, 400 `datos_invalidos`.
-- **Falta el backend.** El recuadro muestra «—».
+- **Backend hecho (T-NUE-61); la pantalla ya lo pide.** `GET /api/mermas/vista-previa?producto_id&cantidad_milesimas` (cantidad opcional): 200 `{stock_milesimas|null, queda_milesimas|null, perdida_centavos|null}`; 404 `no_existe`, 400 `datos_invalidos`, 409 `producto_no_aplica` (precio libre). `stock` y `queda` son `null` sin control de stock.
+- **Permisos (cambia):** `GET` y `POST /api/mermas` y la vista previa también para el Cajero. Para él las respuestas **omiten** `costo_unitario_centavos`, `costo_centavos`, `costo_real`, `costo_merma_centavos`, `costo_consumo_centavos`, `costo_total_centavos` y `costo_estimado`; `perdida_centavos` va `null`; `por_producto` sale ordenado por producto. La planilla y la impresión siguen siendo del Dueño.
+- **Falta en la pantalla:** mostrar la pestaña al cajero sin las columnas de costo.
 
 ### Hoy: tope anual y deuda vencida (T-CERO-08)
 - `GET /api/salud/avisos`: códigos nuevos `TOPE_ANUAL` (grupo «tener en cuenta»: «El Molino va por el 92 % del tope anual.») y `DEUDA_VENCIDA` («3 clientes con la deuda vencida.»).

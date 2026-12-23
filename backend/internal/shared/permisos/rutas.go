@@ -37,8 +37,6 @@ var Vedadas = map[string]bool{
 	"POST /api/sinonimos/{id}/activar":                       true,
 	"POST /api/sinonimos/{id}/desactivar":                    true,
 	"GET /api/cuits":                                         true,
-	"POST /api/mermas":                                       true,
-	"GET /api/mermas":                                        true,
 	"POST /api/cuits":                                        true,
 	"PUT /api/cuits/{cuit}":                                  true,
 	"POST /api/cuits/{cuit}/baja":                            true,
@@ -182,6 +180,10 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	// Mermas (RF-51): el Cajero registra y ve las bajas; los costos los omite el manejador (RN-24).
+	"POST /api/mermas":                                    true,
+	"GET /api/mermas":                                     true,
+	"GET /api/mermas/vista-previa":                        true,
 	"GET /api/etiquetas/modelos":                          true, // RF-15, T-PC6-21: el Cajero ve e imprime con modelos (D4)
 	"GET /api/etiquetas/modelos/{id}":                     true,
 	"GET /api/etiquetas/datos":                            true,

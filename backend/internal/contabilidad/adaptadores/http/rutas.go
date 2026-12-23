@@ -47,6 +47,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/mermas", m.registrarMerma)
 		mux.HandleFunc("GET /api/mermas", m.listarMermas)
 		mux.HandleFunc("GET /api/mermas.csv", m.mermasCSV)
+		mux.HandleFunc("GET /api/mermas/vista-previa", m.vistaPreviaMerma)
 		mux.HandleFunc("POST /api/mermas/imprimir", m.imprimirMermas)
 		mux.HandleFunc("GET /api/configuracion/fiado/limite", m.verLimiteDefecto)
 		mux.HandleFunc("PUT /api/configuracion/fiado/limite", m.fijarLimiteDefecto)
