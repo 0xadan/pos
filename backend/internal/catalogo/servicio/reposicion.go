@@ -120,8 +120,8 @@ func (s *Servicio) Reposicion(ctx context.Context, dias int, proveedorID int64) 
 			if f.Minimo != nil {
 				aviso = *f.Minimo
 				it.StockMinimoMilesimas = f.Minimo
-				if it.Vendido == 0 {
-					it.CantidadSugerida = dominio.SugeridaPorMinimo(*f.Minimo, saldo, it.Tipo)
+				if saldo <= *f.Minimo {
+					it.CantidadSugerida = max(it.CantidadSugerida, dominio.SugeridaPorMinimo(*f.Minimo, saldo, it.Tipo))
 				}
 			}
 			it.StockMilesimas, it.StockAvisoMilesimas = &saldo, &aviso

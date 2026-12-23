@@ -295,6 +295,7 @@ type Repositorio interface {
 	ContarProductosPorRubro(ctx context.Context, q db.Ejecutor) (map[int64]int, error)
 	FijarAjustesRubro(ctx context.Context, q db.Ejecutor, id int64, color *string, botonEnCaja bool, ahora time.Time) error
 	RubroEnCuit(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	RubroEnCuentaCobro(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	TieneMovimientosStock(ctx context.Context, q db.Ejecutor, productoID int64) (bool, error)
 	FijarStockMinimo(ctx context.Context, q db.Ejecutor, productoID int64, minimo *dinero.Milesimas, ahora time.Time) error
 	ResumenVentasProducto(ctx context.Context, q db.Ejecutor, productoID int64, desde time.Time) (ResumenVentas, error)

@@ -32,6 +32,7 @@ var (
 	ErrSinonimoRepetido       = &Error{"sinonimo_repetido", "Ese sinónimo ya está cargado."}
 	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
 	ErrRubroConProductos      = &Error{"tiene_activos", "Este rubro todavía tiene productos: movelos o dalos de baja."}
+	ErrRubroEnCuenta          = &Error{"rubro_en_cuenta", "Una cuenta de cobro usa este rubro: cambiáselo en Configuración › Cuentas de cobro y probá de nuevo."}
 	ErrRubroEnCuit            = &Error{"rubro_en_cuit", "Un CUIT tiene habilitado este rubro: sacalo en Configuración › ARCA y probá de nuevo."}
 	ErrStockConMovimientos    = &Error{"stock_con_movimientos", "Este producto ya tiene movimientos de stock: corregilo con un ajuste."}
 	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}

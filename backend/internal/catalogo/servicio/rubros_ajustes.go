@@ -63,7 +63,8 @@ func (s *Servicio) ModificarAjustesRubro(ctx context.Context, id int64, color *s
 	return nil
 }
 
-// BorrarRubro da de baja (baja lógica) un rubro sin productos activos que ningún CUIT use, junto con sus
+// BorrarRubro da de baja (baja lógica) un rubro sin productos activos que ningún CUIT ni cuenta de cobro
+// activa use, junto con sus
 // categorías vacías, y lo audita. Repetirlo no hace nada.
 func (s *Servicio) BorrarRubro(ctx context.Context, id int64) error {
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
@@ -84,6 +85,13 @@ func (s *Servicio) BorrarRubro(ctx context.Context, id int64) error {
 		}
 		if enCuit {
 			return dominio.ErrRubroEnCuit
+		}
+		enCuenta, err := s.repo.RubroEnCuentaCobro(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if enCuenta {
+			return dominio.ErrRubroEnCuenta
 		}
 		cats, err := s.repo.ListarCategorias(ctx, tx, id, false)
 		if err != nil {

@@ -13,8 +13,9 @@ type SubaDeCosto struct {
 	Compra time.Time
 }
 
-// SubaPendiente mira el historial de un producto (en orden de fecha): los cambios de costo posteriores al
-// último cambio de precio. ok=false si no hubo compra, si no subió o si no había costo antes.
+// SubaPendiente mira el historial de un producto (en orden de fecha): solo los cambios de costo hechos por
+// una compra o una boleta, posteriores al último cambio de precio y con un costo anterior. ok=false si no
+// quedó ninguno o si el costo no subió.
 func SubaPendiente(historial []HistorialPrecio) (SubaDeCosto, bool) {
 	var ultimoPrecio time.Time
 	for _, h := range historial {
@@ -23,20 +24,17 @@ func SubaPendiente(historial []HistorialPrecio) (SubaDeCosto, bool) {
 		}
 	}
 	var s SubaDeCosto
-	primero := true
 	for _, h := range historial {
-		if h.Campo != CampoCosto || !h.FechaHora.After(ultimoPrecio) || h.ValorAnteriorCentavos == nil || h.ValorNuevoCentavos == nil {
+		if h.Campo != CampoCosto || (h.Origen != OrigenCompra && h.Origen != OrigenBoletaIA) || !h.FechaHora.After(ultimoPrecio) ||
+			h.ValorAnteriorCentavos == nil || *h.ValorAnteriorCentavos <= 0 || h.ValorNuevoCentavos == nil {
 			continue
 		}
-		if primero {
-			s.Anterior, primero = *h.ValorAnteriorCentavos, false
+		if s.Compra.IsZero() {
+			s.Anterior = *h.ValorAnteriorCentavos
 		}
-		s.Nuevo = *h.ValorNuevoCentavos
-		if h.Origen == OrigenCompra || h.Origen == OrigenBoletaIA {
-			s.Compra = h.FechaHora
-		}
+		s.Nuevo, s.Compra = *h.ValorNuevoCentavos, h.FechaHora
 	}
-	return s, !s.Compra.IsZero() && s.Anterior > 0 && s.Nuevo > s.Anterior
+	return s, !s.Compra.IsZero() && s.Nuevo > s.Anterior
 }
 
 // PrecioConElMismoMargen lleva el precio en la proporción de la suba del costo y lo redondea hacia arriba
