@@ -29,8 +29,9 @@ type TransferenciaVentana struct {
 
 // MasUsados configura el panel de Más usados.
 type MasUsados struct {
-	Cantidad int `json:"cantidad"`
-	Dias     int `json:"dias"`
+	Cantidad int  `json:"cantidad"`
+	Dias     int  `json:"dias"`
+	Ocultar  bool `json:"ocultar"` // true: la caja no muestra la pestaña (RF-63); si falta vale false
 }
 
 // Busqueda configura la búsqueda por nombre de la caja (RF-87).
@@ -222,6 +223,9 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		valor, ok := m[clave]
 		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
+		}
+		if !ok && ruta+clave == "mas_usados.ocultar" {
+			continue // si falta, la pestaña se muestra
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

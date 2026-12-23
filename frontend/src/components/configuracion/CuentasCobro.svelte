@@ -1,134 +1,221 @@
 <script lang="ts">
-  // Cuentas de cobro (RF-07), con PIN (RN-21). T-PC1-24; Mercado Pago T-PC2-02; cobros y facturación T-PC2-09.
-  // T-DIS-06 (lienzo Configuracion, relevamiento 7.1–7.8): «+ Conectar cuenta» arriba a la derecha; una tarjeta por
-  // cuenta con su nombre, el CUIT y qué hace, la insignia «✓ Conectada» o «Manual», «Probar» (solo con Mercado Pago:
-  // verifica el token sin PIN, como «Verificar de nuevo») y «Editar» (modal CuentaEditar con todo lo de antes).
-  // Las dadas de baja van al final, en gris, con «Reactivar» y también «Editar» (sus datos se pueden cambiar).
-  import type { Snippet } from 'svelte'
-  import { etiquetasCuenta, insigniaCuenta } from '../../lib/configuracionVista'
-  import type { crearAdminCuentas, CuentaCobro } from '../../lib/cuentasApi'
+  // Cuentas de cobro (RF-07; láminas H-Cuentas-de-cobro y H-Cuenta-para-revisar): la lista «Con qué se cobra» (Efectivo,
+  // las cuentas y Fiado) y al lado la ficha de la elegida. «Guardar» del encabezado guarda lo cambiado con un PIN (RN-21).
+  // Las opciones de Mercado Pago (vencimiento del QR, Point, intervalo de cobros) no están en la lámina: van en
+  // «Opciones de Mercado Pago», al pie de la lista.
+  import { onMount, tick, type Snippet } from 'svelte'
+  import type { ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
+  import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
+  import type { ClienteComisiones } from '../../lib/comisionesApi'
   import { cuitConGuiones } from '../../lib/conciliacionVista'
-  import { textosAvisos, type crearClienteMP } from '../../lib/cuentasMP'
+  import type { crearAdminCuentas, CuentaCobro, CuitMonotributo } from '../../lib/cuentasApi'
+  import type { crearClienteMP } from '../../lib/cuentasMP'
   import { operador } from '../../stores/operador.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import MenuMas, { type ItemMenuMas } from '../gestion/MenuMas.svelte'
-  import { CLASE_BOTON_SUAVE, confirmarQuitarMP, GUARDADO, mensajeDe, type ConfirmarAccion, type PedirPin } from './comun'
+  import { anotarSinGuardar } from '../../stores/sinGuardar.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import Panel from '../base/Panel.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import BotonGuardar from './BotonGuardar.svelte'
+  import type { PedirPin } from './comun'
+  import CuentaFicha, { type Prueba } from './CuentaFicha.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
   let {
     admin,
     cuentas,
+    cuits = [],
     recargar,
     pedirPin,
     mp,
+    cobrosApi,
+    facturacionApi,
+    comisionesApi,
+    rubros,
     abrirCuenta,
     abrirComisiones,
-    pie,
+    fiado,
+    opciones,
+    enOpciones = false,
+    aviso = '',
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuentas: CuentaCobro[]
+    cuits?: CuitMonotributo[]
     recargar: () => Promise<void>
     pedirPin: PedirPin
     mp: ReturnType<typeof crearClienteMP>
-    /** Abre el alta (null) o la edición de una cuenta. */
+    cobrosApi: ClienteCobrosRecibidos
+    facturacionApi: ClienteCobrosFacturacion
+    comisionesApi: ClienteComisiones
+    rubros: () => Promise<Array<{ id: number; nombre: string }>>
+    /** Abre el alta de una cuenta. */
     abrirCuenta: (id: number | null, origen: HTMLElement) => void
-    /** Abre las comisiones de una cuenta activa (RN-26); el Cajero no las ve: la ruta es del Dueño. */
+    /** Historial de comisiones de una cuenta (RN-26); el Cajero no lo ve. */
     abrirComisiones: (id: number, origen: HTMLElement) => void
-    /** Lo que sigue a la última cuenta (lienzo 00f4: «Cobro con Mercado Pago»), dentro del mismo desplazamiento. */
-    pie?: Snippet
+    /** El fiado está prendido (renglón fijo de la lista). */
+    fiado?: boolean
+    /** Las opciones de Mercado Pago (FlagsCobros y ConfigCobrosRecibidos). */
+    opciones?: Snippet
+    /** Abre directo en las opciones (#/configuracion/cobros-recibidos). */
+    enOpciones?: boolean
+    aviso?: string
   } = $props()
-
-  let estado = $state('')
-  let error = $state('')
-  let probando = $state<number | null>(null)
-  let pruebas = $state<Record<number, 'ok' | 'fallo'>>({})
 
   const esCajero = $derived(operador.estado.rol === 'CAJERO')
   const ordenadas = $derived([...cuentas.filter((c) => c.activo), ...cuentas.filter((c) => !c.activo)])
 
-  async function conPin(accion: (pin: string) => Promise<unknown>, confirmar?: ConfirmarAccion): Promise<void> {
-    estado = ''
-    error = ''
-    try {
-      if (!(await pedirPin(accion, undefined, confirmar))) return
-      await recargar()
-      estado = GUARDADO
-    } catch (e) {
-      error = mensajeDe(e)
+  let elegida = $state<number | 'opciones' | null>(null)
+  const actual = $derived(elegida === 'opciones' ? null : (ordenadas.find((c) => c.id === elegida) ?? ordenadas[0] ?? null))
+  const verOpciones = $derived(elegida === 'opciones' || (elegida === null && enOpciones))
+  let pruebas = $state<Record<number, Prueba>>({})
+  let estado = $state('')
+  let error = $state('')
+  let cambios = $state(false)
+  let ficha = $state<ReturnType<typeof CuentaFicha>>()
+  // Con cambios sin guardar, elegir otra cuenta pregunta antes de perderlos.
+  let pendiente = $state<{ destino: number | 'opciones' } | null>(null)
+
+  onMount(() => anotarSinGuardar(() => cambios))
+
+  // Una cuenta nueva queda elegida: se ve recién creada, lista para conectar.
+  let ids: number[] | null = null
+  $effect(() => {
+    const ahora = cuentas.map((c) => c.id)
+    const nueva = ids === null || ids.length === 0 ? undefined : ahora.find((id) => !ids!.includes(id))
+    ids = ahora
+    if (nueva !== undefined) void tick().then(() => (elegida = nueva))
+  })
+
+  function elegir(destino: number | 'opciones'): void {
+    if (destino === (verOpciones ? 'opciones' : actual?.id)) return
+    if (cambios) {
+      pendiente = { destino }
+      return
     }
+    mostrar(destino)
   }
 
-  // «⋯» de cada cuenta (lienzo 00f4): «Probar» (solo con Mercado Pago) y «Comisiones» en las activas (el Cajero no las ve);
-  // en las dadas de baja, «Editar» y «Quitar Mercado Pago».
-  function itemsMenu(c: CuentaCobro): ItemMenuMas[] {
-    const origen = () => (document.querySelector(`[data-testid="cuenta-menu-${c.id}"]`) as HTMLElement | null) ?? (document.activeElement as HTMLElement)
-    const items: ItemMenuMas[] = []
-    if (c.activo) {
-      if (c.tieneToken) items.push({ id: 'probar', texto: probando === c.id ? 'Probando…' : 'Probar', deshabilitado: probando !== null, testid: `cuenta-probar-${c.id}`, onElegir: () => void probar(c) })
-      if (!esCajero) items.push({ id: 'comisiones', texto: 'Comisiones', testid: `cuenta-comisiones-${c.id}`, onElegir: () => abrirComisiones(c.id, origen()) })
-    } else if (!esCajero) {
-      items.push({ id: 'editar', texto: 'Editar', testid: `cuenta-editar-${c.id}`, onElegir: () => abrirCuenta(c.id, origen()) })
-      if (c.tieneToken) items.push({ id: 'quitar', texto: 'Quitar Mercado Pago', testid: `cuenta-quitar-mp-${c.id}`, onElegir: () => void conPin((pin) => mp.quitar(c.id, pin), confirmarQuitarMP(c.nombre)) })
-    }
-    return items
-  }
-
-  async function probar(c: CuentaCobro): Promise<void> {
-    if (probando !== null) return
+  function mostrar(destino: number | 'opciones'): void {
     estado = ''
     error = ''
-    probando = c.id
-    try {
-      const avisos = textosAvisos((await mp.verificar(c.id)).avisos)
-      pruebas[c.id] = 'ok'
-      estado = [`${c.nombre}: conexión verificada.`, ...avisos].join(' ')
-    } catch (e) {
-      pruebas[c.id] = 'fallo'
-      error = `${c.nombre}: ${mensajeDe(e)}`
-    } finally {
-      probando = null
-    }
+    cambios = false
+    elegida = destino
   }
+
+  function estadoDe(c: CuentaCobro): { tono: TonoEstado; texto: string } {
+    if (!c.activo) return { tono: 'apagado', texto: 'Dada de baja' }
+    if (!c.tieneToken) return { tono: 'info', texto: 'A mano' }
+    if (pruebas[c.id]?.estado === 'fallo' || (c.admiteQr && !c.mpExternalPosId)) return { tono: 'error', texto: 'Revisar' }
+    return { tono: 'listo', texto: 'Conectada' }
+  }
+
+  function detalleDe(c: CuentaCobro): string {
+    if (c.tieneToken) return `CUIT ${cuitConGuiones(c.cuit)}`
+    const medios = [c.admiteTransferencia ? 'transferencia' : '', c.admiteQr ? 'QR' : '', c.admiteTarjeta ? 'tarjeta' : ''].filter(Boolean).join(' y ')
+    const quien = cuits.find((q) => q.cuit === c.cuit)?.razonSocial ?? `CUIT ${cuitConGuiones(c.cuit)}`
+    return medios ? `${quien} · ${medios} a mano` : quien
+  }
+
+  const CLASE_FILA = 'flex w-full items-center gap-2 border-0 border-b border-solid border-linea-renglon px-2.5 py-1.75 text-left text-texto text-tinta'
 </script>
 
-<SeccionConfig titulo="Cuentas de cobro" descripcion="Las cuentas de Mercado Pago donde entran las transferencias, el QR y el Point. Cada una factura con su titular.">
+{#snippet renglon(titulo: string, detalle: string, tono: TonoEstado, texto: string, testid?: string)}
+  <span class="min-w-0 flex-1">
+    <span class="block truncate font-bold">{titulo}</span>
+    <span class="block truncate text-minimo text-tinta-suave" data-testid={testid ? 'detalle-cuenta' : undefined}>{detalle}</span>
+  </span>
+  <Estado {tono} {texto} testid={testid ? 'insignia-cuenta' : undefined} />
+{/snippet}
+
+<SeccionConfig titulo="Cuentas de cobro" claseCuerpo="flex gap-3">
   {#snippet accion()}
-    {#if !esCajero}
-      <button type="button" class="boton-gestion-primario" onclick={(ev) => abrirCuenta(null, ev.currentTarget)}>+ Conectar cuenta</button>
+    {#if !esCajero && !verOpciones && actual}
+      {#if cambios}
+        <span class="flex items-center gap-1.5 text-control font-semibold text-atencion" role="status"><span aria-hidden="true" class="size-2 rounded-full bg-atencion"></span>Cambios sin guardar</span>
+      {/if}
+      <BotonGuardar inactivo={!cambios} onclick={() => void ficha?.guardar()} testid="cuenta-guardar" />
     {/if}
   {/snippet}
-  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
-  <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.75em] p-0">
-    {#each ordenadas as c (c.id)}
-      {@const ins = insigniaCuenta(c, pruebas[c.id])}
-      <li
-        class="flex min-h-[5em] items-center gap-[1em] rounded-[0.75em] border border-borde px-[1.125em] py-[0.75em] leading-[normal] {c.activo ? 'bg-superficie' : 'bg-suave'}"
-        data-testid="cuenta-cobro-{c.id}"
-      >
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-[1.125em] font-bold {c.activo ? '' : 'text-tinta-2'}">{c.nombre}</div>
-          <!-- Lienzo 64be: el CUIT y una etiqueta por cada cosa que hace la cuenta. -->
-          <div class="mt-[0.1875em] flex min-w-0 items-center gap-[0.375em] overflow-hidden text-[0.875em] text-tinta-2" data-testid="detalle-cuenta">
-            <span class="mr-[0.25em] whitespace-nowrap tabular-nums">CUIT {cuitConGuiones(c.cuit)}</span>
-            {#each etiquetasCuenta(c) as e (e)}
-              <span class="inline-flex h-[1.76em] items-center rounded-[0.56em] bg-superficie-2 px-[0.64em] text-[0.89em] font-semibold whitespace-nowrap text-tinta-suave">{e}</span>
-            {/each}
-          </div>
-        </div>
-        <Insignia tono={ins.tono} texto={ins.texto} testid="insignia-cuenta" />
-        {#if esCajero}
-          <!-- Solo lectura: el Cajero no edita ni reactiva cuentas. -->
-        {:else if c.activo}
-          <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrirCuenta(c.id, ev.currentTarget)}>Editar</button>
-        {:else}
-          <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuenta(c.id, true, pin))}>Reactivar</button>
-        {/if}
-        {#if itemsMenu(c).length > 0}
-          <MenuMas soloIcono texto="Más acciones de {c.nombre}" testid="cuenta-menu-{c.id}" items={itemsMenu(c)} />
-        {/if}
+  {#snippet avisos()}<Resultado {estado} error={error || aviso} />{/snippet}
+
+  <Panel titulo="Con qué se cobra" class="w-82.5 shrink-0 max-xl:w-60" claseCuerpo="flex flex-col overflow-y-auto">
+    <ul class="m-0 list-none p-0">
+      <li class={CLASE_FILA}>{@render renglon('Efectivo', 'Caja del local', 'listo', 'Siempre disponible')}</li>
+      {#each ordenadas as c (c.id)}
+        {@const e = estadoDe(c)}
+        {@const sel = !verOpciones && actual?.id === c.id}
+        <li data-testid="cuenta-cobro-{c.id}" class="flex">
+          <button
+            type="button"
+            class="{CLASE_FILA} cursor-pointer {sel ? 'bg-azul-claro shadow-[inset_4px_0_0_var(--color-azul)]' : 'bg-transparent hover:bg-azul-muy-claro'}"
+            aria-current={sel ? 'true' : undefined}
+            onclick={() => elegir(c.id)}>{@render renglon(c.nombre, detalleDe(c), e.tono, e.texto, 'cuenta')}</button
+          >
+        </li>
+      {/each}
+      <li class={CLASE_FILA}>
+        {@render renglon('Fiado', 'Cuenta corriente', fiado ? 'listo' : 'apagado', fiado ? 'Prendido' : 'Apagado')}
       </li>
-    {/each}
-  </ul>
-  {#if pie}{@render pie()}{/if}
+    </ul>
+    <span class="flex-1"></span>
+    <div class="flex flex-wrap items-center gap-2 p-3">
+      {#if !esCajero}
+        <Boton tamano="encabezado" icono="mas" onclick={(ev) => abrirCuenta(null, ev.currentTarget as HTMLElement)}>Cuenta nueva</Boton>
+      {/if}
+      {#if opciones}
+        <Boton tamano="encabezado" variante="fantasma" data-testid="ir-cobros-recibidos" aria-pressed={verOpciones} onclick={() => elegir('opciones')}>Opciones de Mercado Pago</Boton>
+      {/if}
+    </div>
+  </Panel>
+
+  {#if verOpciones && opciones}
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">{@render opciones()}</div>
+  {:else if actual}
+    {#key actual.id}
+      <CuentaFicha
+        bind:this={ficha}
+        bind:cambios
+        cuenta={actual}
+        {cuits}
+        {admin}
+        {mp}
+        {cobrosApi}
+        {facturacionApi}
+        {comisionesApi}
+        {rubros}
+        {pedirPin}
+        {recargar}
+        {abrirComisiones}
+        {esCajero}
+        {aviso}
+        prueba={pruebas[actual.id]}
+        onPrueba={(p) => (pruebas[actual!.id] = p)}
+        onResultado={(r) => {
+          estado = r.estado ?? ''
+          error = r.error ?? ''
+        }}
+      />
+    {/key}
+  {:else}
+    <p class="m-0 flex-1 text-control text-tinta-suave">Todavía no hay cuentas de cobro.</p>
+  {/if}
 </SeccionConfig>
+
+{#if pendiente}
+  <Ventana titulo="Hay cambios sin guardar" onCerrar={() => (pendiente = null)}>
+    <p class="m-0">Si seguís, se pierde lo que cambiaste en esta cuenta.</p>
+    {#snippet pie()}
+      <Boton data-foco-inicial onclick={() => (pendiente = null)}>Seguir editando</Boton>
+      <Boton
+        variante="peligro"
+        onclick={() => {
+          const destino = pendiente!.destino
+          pendiente = null
+          mostrar(destino)
+        }}>Salir sin guardar</Boton
+      >
+    {/snippet}
+  </Ventana>
+{/if}

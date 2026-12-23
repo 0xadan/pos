@@ -1,7 +1,7 @@
 // Funciones que el lienzo 00f4 dibuja en Configuración y que el backend todavía no tiene (decisión del Dueño, 2026-12-20): el
 // frontend está completo y cada llamada devuelve el error «Todavía no está disponible.» sin tocar la red.
 // Cada una está explicada (artboard, endpoint propuesto) en docs/tareas/BACKEND-PENDIENTE.md.
-import { ErrorApi } from './api'
+import { crearApi, ErrorApi, type Api } from './api'
 import { MENSAJE_NO_DISPONIBLE } from './gestionPanelesApi'
 
 export { MENSAJE_NO_DISPONIBLE, mensajePendiente } from './gestionPanelesApi'
@@ -15,6 +15,14 @@ export interface PermisosCajero {
   descuentos: boolean
   abrirCajon: boolean
   devoluciones: boolean
+}
+
+/** Estado del archivo de la balanza (GET /api/balanza/plu/estado). `actualizada` null: todavía no hay archivo. */
+export interface EstadoBalanza {
+  archivo: string
+  actualizada: string | null
+  productos: number
+  formato: string
 }
 
 /** Un cajero bloqueado por equivocarse de PIN (ConfUsuarios): hasta qué hora. */
@@ -35,36 +43,56 @@ export interface ClienteConfiguracionPaneles {
   fijarPermisosCajero(usuarioId: number, permisos: PermisosCajero, pin: string): Promise<void>
   /** ConfUsuarios «Desbloquear»: levanta el bloqueo de un cajero que se equivocó de PIN. */
   desbloquearCajero(usuarioId: number, pin: string): Promise<void>
+  /** Vuelve a dar de alta a un cajero dado de baja, con el PIN del Dueño (todavía sin backend). */
+  reactivarUsuario(usuarioId: number, pin: string): Promise<void>
   /** ConfComercio «Imprimir prueba»: saca un ticket de prueba por la impresora (sin abrir el cajón). */
   imprimirPrueba(): Promise<void>
-  /** ConfComercio «Abrir cajón»: abre el cajón con el PIN del Dueño y queda auditado (RN-21). */
-  abrirCajon(pin: string): Promise<void>
-  /** ConfComercio «Probar balanza»: exporta la lista de productos y avisa si el archivo se escribió. */
+  /** ConfComercio «Abrir cajón»: abre el cajón con el PIN del Dueño y queda auditado (RN-21). `cajonPin` (2 o 5) no se guarda. */
+  abrirCajon(pin: string, cajonPin?: number): Promise<void>
+  /** Balanza: qué archivo hay, con cuántos productos y desde cuándo. */
+  estadoBalanza(): Promise<EstadoBalanza>
+  /** Balanza «Actualizar el archivo»: vuelve a escribir la lista de productos. */
   probarBalanza(): Promise<void>
-  /** ConfComercio balanza «Cambiar» (tipo de balanza): elige el formato de la lista de productos. */
-  cambiarTipoBalanza(): Promise<void>
-  /** ConfAsistRespuesta «Armar oferta con estos»: arma un borrador de oferta con los productos de la respuesta. */
-  armarOfertaConEstos(): Promise<void>
-  /** ConfBackupConectada «Hacer copia ahora»: arma y sube una copia sin esperar al cierre del turno. */
-  hacerCopiaAhora(): Promise<void>
-  /** ConfBackupConectada «Recuperar una copia»: elige una copia de la lista y la restaura (con la contraseña de las copias). */
-  recuperarCopia(): Promise<void>
 }
 
-// PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md)
-export function crearClienteConfiguracionPaneles(): ClienteConfiguracionPaneles {
+// Las tres últimas siguen PENDIENTE-BACKEND (ver docs/tareas/BACKEND-PENDIENTE.md).
+export function crearClienteConfiguracionPaneles(api: Api = crearApi({ fetch: (...a) => fetch(...a) })): ClienteConfiguracionPaneles {
   return {
-    limiteFiado: async () => noDisponible(),
-    fijarLimiteFiado: async () => noDisponible(),
-    permisosCajero: async () => noDisponible(),
-    fijarPermisosCajero: async () => noDisponible(),
-    desbloquearCajero: async () => noDisponible(),
-    imprimirPrueba: async () => noDisponible(),
-    abrirCajon: async () => noDisponible(),
-    probarBalanza: async () => noDisponible(),
-    cambiarTipoBalanza: async () => noDisponible(),
-    armarOfertaConEstos: async () => noDisponible(),
-    hacerCopiaAhora: async () => noDisponible(),
-    recuperarCopia: async () => noDisponible(),
+    async limiteFiado() {
+      return (await api.pedir<{ limite_centavos: number | null }>('GET', '/api/configuracion/fiado/limite')).limite_centavos
+    },
+    async fijarLimiteFiado(centavos, pin) {
+      await api.pedir<unknown>('PUT', '/api/configuracion/fiado/limite', { limite_centavos: centavos, pin })
+    },
+    async permisosCajero(usuarioId) {
+      const r = await api.pedir<{ descuentos: boolean; abrir_cajon: boolean; devoluciones: boolean }>('GET', `/api/usuarios/${usuarioId}/permisos`)
+      return { descuentos: r.descuentos, abrirCajon: r.abrir_cajon, devoluciones: r.devoluciones }
+    },
+    async fijarPermisosCajero(usuarioId, p, pin) {
+      await api.pedir<unknown>('PUT', `/api/usuarios/${usuarioId}/permisos`, { descuentos: p.descuentos, abrir_cajon: p.abrirCajon, devoluciones: p.devoluciones, pin })
+    },
+    async desbloquearCajero(usuarioId, pin) {
+      await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/desbloquear`, { pin })
+    },
+    async reactivarUsuario(usuarioId, pin) {
+      try {
+        await api.pedir<unknown>('POST', `/api/usuarios/${usuarioId}/reactivar`, { pin })
+      } catch (e) {
+        if (e instanceof ErrorApi && e.estado === 404) noDisponible()
+        throw e
+      }
+    },
+    async imprimirPrueba() {
+      await api.pedir<unknown>('POST', '/api/impresora/prueba')
+    },
+    async abrirCajon(pin, cajonPin) {
+      await api.pedir<unknown>('POST', '/api/impresora/cajon', { pin, cajon_pin: cajonPin })
+    },
+    async estadoBalanza() {
+      return api.pedir<EstadoBalanza>('GET', '/api/balanza/plu/estado')
+    },
+    async probarBalanza() {
+      await api.pedir<unknown>('POST', '/api/balanza/plu/exportar')
+    },
   }
 }

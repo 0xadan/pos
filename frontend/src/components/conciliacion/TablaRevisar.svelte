@@ -1,54 +1,60 @@
 <script lang="ts">
-  // Pestaña «Para revisar» (dibujos Almacén Conciliacion, ConciliacionCuit y ConciliacionNuevasFilas*): una línea por
-  // tipo con «Venta 0412» debajo y los botones con los nombres del maestro y una flecha «›», porque solo navegan
-  // (RF-89, CP-68, HU-12). Con un CUIT elegido se va la columna CUIT.
+  // Pestañas «Para revisar» y «Monto distinto» (I-Conciliacion; RF-89, CP-68, HU-12): una fila por lo que no cierra y un
+  // botón que dice a dónde se resuelve. Solo navega.
   import type { Inconsistencia } from '../../lib/conciliacionApi'
-  import { cuitConGuiones, destinoAccion, diaCorto, etiquetaAccion, textoInconsistencia, type DestinoAccion } from '../../lib/conciliacionVista'
+  import { destinoAccion, diaCorto, fechaHoraBA, queFalta, textoDestino, textoInconsistencia, type DestinoAccion } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import type { CobroRecibido } from '../../lib/cobrosRecibidos'
+  import { detalleCobro } from '../../lib/cobrosRecibidosVista'
+  import Boton from '../base/Boton.svelte'
+  import Estado from '../base/Estado.svelte'
+  import Rejilla from './Rejilla.svelte'
 
   interface Props {
     filas: readonly Inconsistencia[]
-    conCuit: boolean
+    negocio: (cuit: string) => string
+    /** Sin filas en ninguna pestaña de diferencias: el mes cierra. */
+    sinFilas: string
+    etiqueta?: string
     alIr: (destino: DestinoAccion) => void
+    cobroDe: (id: number | null) => CobroRecibido | null
   }
-  let { filas, conCuit, alIr }: Props = $props()
+  let { filas, negocio, sinFilas, etiqueta = 'Para revisar', alIr, cobroDe }: Props = $props()
 
-  const COLUMNAS_TODOS = 'grid-cols-[3.5em_7.75em_minmax(0,1fr)_6.25em_15.625em]'
-  const COLUMNAS_CUIT = 'grid-cols-[3.5em_minmax(0,1fr)_6.25em_15.625em]'
-  const columnas = $derived(conCuit ? COLUMNAS_CUIT : COLUMNAS_TODOS)
-  const encabezados = $derived([
-    { texto: 'Fecha' },
-    ...(conCuit ? [] : [{ texto: 'Quién factura' }]),
-    { texto: 'Detalle' },
-    { texto: 'Monto', alinear: 'derecha' as const },
-    { texto: '' },
-  ])
+  const COLUMNAS = 'grid-cols-[5.625rem_minmax(0,1fr)_8.125rem_6.25rem_20rem_9.375rem] max-[1279px]:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,6rem)_5.5rem_minmax(0,9rem)_7.5rem]'
 </script>
 
-<TablaGestion {columnas} {encabezados} etiqueta="Para revisar" vacia={filas.length === 0} testid="tabla-revisar">
+<Rejilla
+  {etiqueta}
+  columnas={COLUMNAS}
+  encabezados={[{ texto: 'Fecha' }, { texto: 'Qué es' }, { texto: 'Negocio' }, { texto: 'Importe', derecha: true }, { texto: 'Qué falta' }, { texto: '' }]}
+  vacia={filas.length === 0}
+  testid="tabla-revisar"
+>
   {#snippet vacio()}
-    <EstadoVacio icono="check" texto="Nada para revisar." testid="revisar-vacio" />
+    <div class="flex justify-center py-3" data-testid="revisar-vacio"><Estado tono="listo" texto={sinFilas} /></div>
   {/snippet}
   {#each filas as i, n (n)}
     {@const x = textoInconsistencia(i)}
-    <FilaGestion {columnas} testid="fila-inconsistencia" datos={{ 'data-tipo': i.tipo, 'data-cobro': String(i.cobroRecibidoId ?? '') }}>
-      <span role="cell" class="celda-gestion">{diaCorto(i.fecha)}</span>
-      {#if !conCuit}<span role="cell" class="celda-gestion text-[0.90625em] tabular-nums">{cuitConGuiones(i.cuit)}</span>{/if}
-      <span role="cell" class="min-w-0 leading-[normal]">
-        <span class="celda-gestion block font-semibold" data-testid="inconsistencia-titulo">{x.titulo}</span>
-        {#if x.detalle}<span class="celda-gestion block text-[0.875em] text-tinta-2 tabular-nums" data-testid="inconsistencia-detalle">{x.detalle}</span>{/if}
+    {@const destino = destinoAccion(i)}
+    {@const esCobro = i.tipo === 'cobro_sin_factura'}
+    {@const cobro = esCobro ? cobroDe(i.cobroRecibidoId) : null}
+    {@const medio = cobro ? detalleCobro(cobro) : '—'}
+    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-inconsistencia" data-tipo={i.tipo} data-cobro={String(i.cobroRecibidoId ?? '')}>
+      <span role="cell">{i.fecha.includes('T') ? fechaHoraBA(i.fecha) : cobro ? fechaHoraBA(cobro.fechaPago) : `${diaCorto(i.fecha)} —`}</span>
+      <span role="cell" class="min-w-0">
+        {#if esCobro}
+          <span data-testid="inconsistencia-titulo">Cobro en {cobro?.cuentaNombre ?? '—'} · {medio === 'Transferencia' || medio.startsWith('Transferencia ') ? `t${medio.slice(1)}` : medio.replace(/^Pago con /, '')}</span>
+        {:else}
+          <span data-testid="inconsistencia-titulo">{x.titulo}</span>{#if x.detalle}<span class="text-tinta-suave" data-testid="inconsistencia-detalle"> · {x.detalle}</span>{/if}
+        {/if}
       </span>
-      <span role="cell" class="celda-gestion text-right tabular-nums">{formatearPantalla(i.montoCentavos)}</span>
-      <span role="cell" class="flex justify-end gap-[0.5em]">
-        {#each i.acciones as a (a)}
-          <button type="button" class="boton-fila" data-testid="accion-{a}" onclick={() => alIr(destinoAccion(i))}>
-            {etiquetaAccion(a)}<svg class="size-[1.1429em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
-          </button>
-        {/each}
+      <span role="cell" class="truncate">{negocio(i.cuit)}</span>
+      <span role="cell" class="text-right">{formatearPantalla(i.montoCentavos)}</span>
+      <span role="cell" class="min-w-0"><Estado tono="error" texto={queFalta(i)} /></span>
+      <span role="cell" class="flex justify-start max-[1279px]:justify-end">
+        <Boton tamano="renglon" data-testid="accion-{i.acciones[0] ?? 'revisar'}" onclick={() => alIr(destino)}>{textoDestino(destino)}</Boton>
       </span>
-    </FilaGestion>
+    </div>
   {/each}
-</TablaGestion>
+</Rejilla>

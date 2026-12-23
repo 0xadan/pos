@@ -37,7 +37,9 @@ import (
 )
 
 type apiDigital struct {
+	rel *reloj.Falso
 	*api
+	svc     *servicio.Servicio
 	cuenta  int64
 	cliente int64
 }
@@ -77,9 +79,11 @@ func nuevaAPIDigitalConTope(t *testing.T, tope int64) *apiDigital {
 	if _, err := b.Escritor().ExecContext(t.Context(), "UPDATE usuario SET pin_hash = '$argon2id$prueba' WHERE id = ?", u.ID); err != nil {
 		t.Fatal(err)
 	}
+	// «Hacer factura por este pago» (ADR 0096): el CUIT de prueba está listo para facturar.
+	svc.ConCuitsFactura(func(context.Context, db.Ejecutor) ([]string, error) { return []string{"27123456780"}, nil })
 	mux := servidor.NuevoMux("v-prueba", contabilidadhttp.Rutas(svc, nil))
 	h := servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, nil), nil)
-	a := &apiDigital{api: &api{t: t, h: h, base: b, ventas: falso.NuevoVentas(), dueno: u.ID}}
+	a := &apiDigital{svc: svc, rel: r, api: &api{t: t, h: h, base: b, ventas: falso.NuevoVentas(), dueno: u.ID}}
 	a.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
 
 	f := db.Fecha(apertura)

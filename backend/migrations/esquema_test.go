@@ -211,9 +211,9 @@ func TestEsquema_TablasStrict(t *testing.T) {
 	}
 	quiero := []string{
 		"ajuste_sistema", "arca_condicion_iva", "arqueo_detalle", "asistente_adjunto", "asistente_conversacion", "asistente_mensaje", "asistente_paso", "asistente_texto_pedido", "backup", "backup_subida", "cache_ean", "caja_turno", "caja_turno_mas_usado",
-		"categoria", "cliente", "cobro_recibido", "cobro_recibido_consulta", "codigo_barra", "cola_cartel", "cola_etiqueta", "comision_cobro", "compra", "compra_anulacion", "compra_item", "comprobante_fiscal", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "cuit_rubro", "devolucion", "devolucion_item", "devolucion_nc", "diseno_publicacion", "dispositivo", "drive_conexion", "entorno_arca", "foto_quitar_fondo_uso", "grupo_precio", "historial_precio", "importacion_mapeo", "impuesto_compra",
+		"categoria", "cliente", "cobro_cc_excedente", "cobro_cc_factura", "cobro_recibido", "cobro_recibido_consulta", "codigo_barra", "cola_cartel", "cola_etiqueta", "comision_cobro", "compra", "compra_anulacion", "compra_item", "comprobante_fiscal", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "cuit_rubro", "devolucion", "devolucion_item", "devolucion_nc", "devolucion_tramo", "diseno_publicacion", "dispositivo", "drive_conexion", "entorno_arca", "espera_transferencia_cc", "foto_quitar_fondo_uso", "grupo_precio", "historial_precio", "importacion_mapeo", "impuesto_compra",
 		"imputacion_cc", "intento_cobro",
-		"item_venta", "lectura_boleta", "lectura_boleta_resultado", "lectura_boleta_revision", "lectura_lista", "lectura_lista_resultado", "lista_proveedor_carga", "lista_proveedor_item", "log_auditoria", "merma_consumo", "modelo_cartel", "modelo_cartel_fijo", "modelo_cartel_predeterminado", "modelo_etiqueta", "movimiento_caja", "movimiento_cc", "movimiento_stock", "nota_turno", "oferta", "oferta_aviso", "oferta_item", "outbox", "pago", "pago_pendiente_proveedor", "pedido_proveedor", "pedido_proveedor_item", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "sinonimo", "tope_monotributo", "transferencia_a_elegir", "usuario", "venta",
+		"item_venta", "lectura_boleta", "lectura_boleta_resultado", "lectura_boleta_revision", "lectura_lista", "lectura_lista_resultado", "lista_proveedor_carga", "lista_proveedor_item", "log_auditoria", "merma_consumo", "modelo_cartel", "modelo_cartel_fijo", "modelo_cartel_predeterminado", "modelo_etiqueta", "movimiento_caja", "movimiento_cc", "movimiento_stock", "nota_credito_venta", "nota_turno", "oferta", "oferta_aviso", "oferta_item", "outbox", "pago", "pago_pendiente_proveedor", "pedido_proveedor", "pedido_proveedor_item", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "sinonimo", "tope_monotributo", "transferencia_a_elegir", "usuario", "venta",
 	}
 	if !slices.Equal(tablas, quiero) {
 		t.Errorf("tablas = %v; quiero %v", tablas, quiero)
@@ -297,6 +297,7 @@ func TestEsquema_Columnas(t *testing.T) {
 			{"apertura", "TEXT", 1, 0},
 			{"cierre", "TEXT", 0, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"nota_cierre", "TEXT", 0, 0},
 		},
 		"caja_turno_mas_usado": {
 			{"turno_id", "INTEGER", -1, 1},

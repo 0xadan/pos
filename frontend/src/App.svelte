@@ -15,8 +15,7 @@
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
   import PrimerUso from './components/primeruso/PrimerUso.svelte'
-  import { crearClienteConfiguracion } from './lib/configuracionApi'
-  import { debeMostrarsePrimerUso, hrefPaso } from './lib/primerUso'
+  import { crearClientePrimerUso, hrefPaso } from './lib/primerUso'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { operador } from './stores/operador.svelte'
   import { panel } from './stores/panel.svelte'
@@ -85,17 +84,17 @@
     if (!pantallaPermitida(ruta.actual, operador.estado.rol)) irA('#/')
   })
 
-  // Primer uso (lienzo 64be): la primera vez que se abre el sistema, sin datos del local, se ofrecen los 5 pasos. Una sola
-  // vez por arranque y solo desde la caja; el Cajero no lo ve. «Terminado» se recuerda en esta PC (PENDIENTE-BACKEND).
+  // Primer uso (ADR 0087): si el backend dice que la guía no se terminó, se ofrece. Una sola vez por arranque y solo
+  // desde la caja; el Cajero no la ve.
   let primerUsoVisto = false
   $effect(() => {
     if (primerUsoVisto || sesion.estado !== 'emparejado' || ruta.actual !== 'inicio') return
     if (operador.estado.carga === 'cargando' || operador.estado.rol === 'CAJERO') return
     primerUsoVisto = true
-    crearClienteConfiguracion(api)
-      .obtener()
-      .then((c) => {
-        if (debeMostrarsePrimerUso(String(c.comercio.valores.nombre_fantasia ?? ''))) irA(hrefPaso(1))
+    crearClientePrimerUso(api)
+      .estado()
+      .then((e) => {
+        if (!e.terminado) irA(hrefPaso(1))
       })
       .catch(() => {})
   })

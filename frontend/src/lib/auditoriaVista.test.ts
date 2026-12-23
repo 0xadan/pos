@@ -18,7 +18,7 @@ const APROBADOS: Record<string, string> = {
   DEVOLUCION_REGISTRADA: 'Devolución',
   DESCUENTO_MANUAL: 'Descuento',
   RECARGO_MANUAL: 'Recargo',
-  CAJON_ABIERTO: 'Cajón sin venta',
+  CAJON_ABIERTO: 'Cajón abierto sin venta',
   FIADO_SOBRE_LIMITE: 'Fiado sobre el límite',
   COBRO_DIGITAL_MANUAL: 'Cobro a mano',
   TICKET_CANCELADO: 'Ticket cancelado',
@@ -60,7 +60,7 @@ describe('rótulos de acción', () => {
 describe('opciones de los desplegables', () => {
   it('Acción: Todas primero y el catálogo ordenado por rótulo', () => {
     const o = opcionesAccion({ acciones: ['USUARIO_CREADO', 'CAJON_ABIERTO', 'ITEM_BORRADO', 'INGRESO_CAJA', 'PAGO_PROVEEDOR', 'PIN_RECHAZADO'], usuarios: [] })
-    expect(o.map((x) => x.nombre)).toEqual(['Todas', 'Cajón sin venta', 'Ingreso', 'Ítem borrado', 'Pago a proveedor', 'PIN incorrecto', 'Usuario nuevo'])
+    expect(o.map((x) => x.nombre)).toEqual(['Todas', 'Cajón abierto sin venta', 'Ingreso', 'Ítem borrado', 'Pago a proveedor', 'PIN incorrecto', 'Usuario nuevo'])
     expect(o[0].valor).toBe('')
     expect(o[1].valor).toBe('CAJON_ABIERTO')
   })
@@ -91,9 +91,9 @@ describe('fechaCorta (hora argentina)', () => {
   it('ilegible: tal cual', () => {
     expect(fechaCorta('ayer')).toBe('ayer')
   })
-  it('período inicial: Hoy en hora argentina', () => {
-    expect(periodoInicial(new Date('2026-12-17T02:59:00Z'))).toEqual({ desde: '2026-12-16', hasta: '2026-12-16' })
-    expect(periodoInicial(new Date('2026-12-17T03:00:00Z'))).toEqual({ desde: '2026-12-17', hasta: '2026-12-17' })
+  it('período inicial: últimos 7 días en hora argentina', () => {
+    expect(periodoInicial(new Date('2026-12-17T02:59:00Z'))).toEqual({ desde: '2026-12-10', hasta: '2026-12-16' })
+    expect(periodoInicial(new Date('2026-12-17T03:00:00Z'))).toEqual({ desde: '2026-12-11', hasta: '2026-12-17' })
   })
 })
 

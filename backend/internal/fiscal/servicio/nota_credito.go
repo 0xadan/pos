@@ -46,6 +46,9 @@ type RepoNC interface {
 	// InsertarNC crea la NC PendienteCAE copiando CUIT, PV, venta y receptor de la factura.
 	InsertarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, monto dinero.Centavos, ahora time.Time) (int64, error)
 	VincularNC(ctx context.Context, tx db.Ejecutor, devolucionID, comprobanteID, ncID int64, monto dinero.Centavos, ahora time.Time) error
+	// NCVentaPorClave y RegistrarNCVenta son la Nota de Crédito sin devolución (ADR 0093).
+	NCVentaPorClave(ctx context.Context, q db.Ejecutor, clave string) (NCVentaGuardada, bool, error)
+	RegistrarNCVenta(ctx context.Context, tx db.Ejecutor, g NCVentaGuardada, clave string, usuarioID, duenoID int64, ahora time.Time) error
 	// LeerNCCobro lee la factura de un cobro recibido y sus NC (RF-81, ADR 0048).
 	LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosNCCobro, error)
 }

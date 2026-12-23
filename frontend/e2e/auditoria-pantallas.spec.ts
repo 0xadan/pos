@@ -291,7 +291,6 @@ test('auditoría en vivo: pantallas principales, modales de caja y resoluciones 
   await expect(tituloCaja(page)).toBeVisible()
   await esperarConectada(page)
   await esperarLetra(page)
-  await page.evaluate(() => localStorage.setItem('pos.primerUso', '1'))
 
   const turnoRes = (await (await page.request.get('/api/caja/turno')).json()) as { turno: unknown }
   if (!turnoRes.turno) {

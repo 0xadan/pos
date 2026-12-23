@@ -48,8 +48,15 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado, AccionVinculoCobroFallido,
+		AccionCobroTransferenciaCC, AccionEfectivoEsperadoVisto, AccionArqueoDeclarado}
 }
+
+// AccionEfectivoEsperadoVisto: el Dueño miró cuánto efectivo debería haber en el cajón, fuera del cierre.
+const AccionEfectivoEsperadoVisto = "EFECTIVO_ESPERADO_VISTO"
+
+// AccionArqueoDeclarado: se contó el cajón y se declaró sin cerrar el turno (RF-20).
+const AccionArqueoDeclarado = "ARQUEO_DECLARADO"
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
 const entidadTurno = "caja_turno"
@@ -70,6 +77,10 @@ type Repositorio interface {
 	// DuenoConPIN devuelve el Dueño activo, sin baja y con PIN; si no hay,
 	// dominio.ErrFaltaDueno.
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
+	// NumeroTicket devuelve el número de ticket de una venta.
+	NumeroTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, error)
+	// TicketsEnCurso lista los tickets que impiden el Cierre Z.
+	TicketsEnCurso(ctx context.Context, q db.Ejecutor) ([]dominio.TicketAbierto, error)
 	// TurnoAbierto devuelve el turno ABIERTO o nil.
 	TurnoAbierto(ctx context.Context, q db.Ejecutor) (*dominio.Turno, error)
 	// InsertarTurno crea un turno ABIERTO; si ya hay otro, dominio.ErrTurnoAbierto.
@@ -109,6 +120,19 @@ type Repositorio interface {
 	GuardarLimiteFiadoDefecto(ctx context.Context, q db.Ejecutor, limite *dinero.Centavos, ahora time.Time) error
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error
+	InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error
+	CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.ResultadoCobroCC, bool, error)
+	FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error)
+	// Esperas de transferencia del cobro de cuenta (T-NUE-45).
+	InsertarEspera(ctx context.Context, q db.Ejecutor, e dominio.EsperaTransferencia) (int64, error)
+	EsperaPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.EsperaTransferencia, bool, error)
+	EsperaPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.EsperaTransferencia, bool, error)
+	UltimaEspera(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.EsperaTransferencia, bool, error)
+	EsperasEnBusqueda(ctx context.Context, q db.Ejecutor, desde time.Time) ([]dominio.EsperaTransferencia, error)
+	GuardarCandidatas(ctx context.Context, q db.Ejecutor, id int64, candidatas []dominio.TransferenciaCC) error
+	AprobarEspera(ctx context.Context, q db.Ejecutor, id, pagoID int64) error
+	CancelarEsperas(ctx context.Context, q db.Ejecutor, clienteID int64) error
 	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
 	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
 	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
@@ -175,7 +199,7 @@ type Repositorio interface {
 	// ResumenTurno arma el resumen del turno hasta "hasta"; inexistente: ErrSinTurno.
 	ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error)
 	// CerrarTurno pasa el turno ABIERTO a CERRADO; si no está ABIERTO, ErrSinTurno.
-	CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time) error
+	CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time, nota string) error
 	// ContarBloqueosCierre cuenta las ventas EnCurso con ítems activos y EsperandoPago.
 	ContarBloqueosCierre(ctx context.Context, q db.Ejecutor) (int, error)
 	// ContarParcialesCierre cuenta las ventas EsperandoPago con un tramo ya cobrado (intento Aprobado).
@@ -186,8 +210,8 @@ type Repositorio interface {
 	ListarCerrados(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.CierreTurno, error)
 	// ObtenerCierre devuelve un turno CERRADO; abierto o inexistente: ErrCierreNoExiste.
 	ObtenerCierre(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.CierreTurno, error)
-	// PausadasAlCerrar devuelve los tickets en espera que había al cerrar el turno.
-	PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (int, error)
+	// PausadasAlCerrar devuelve los tickets en espera que quedaron y los que canceló el cierre.
+	PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (quedaron, canceladas int, err error)
 	// InsertarConteo guarda el conteo billete por billete del cierre (solo agregado).
 	InsertarConteo(ctx context.Context, tx db.Ejecutor, turnoID int64, conteo []dominio.RenglonConteo, ahora time.Time) error
 	// InsertarConciliacionesLote guarda los resultados de conciliación de lotes del turno.
@@ -205,31 +229,44 @@ type PublicadorOutbox interface {
 
 // Servicio es contabilidad.
 type Servicio struct {
-	base         *db.Base
-	repo         Repositorio
-	ventas       VentasRecientes
-	reloj        reloj.Reloj
-	aud          *auditoria.Servicio
-	cfg          flags.MasUsados
-	fiadoEnabled bool
-	pub          PublicadorOutbox
-	crearBackup  func(context.Context, int64, registro.Secreto) (bool, error)
-	pin          AutorizadorPIN
-	salud        *salud
-	plazoFiado   func() int
-	vincular     func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
-	alAbrirTurno func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
+	base           *db.Base
+	repo           Repositorio
+	ventas         VentasRecientes
+	reloj          reloj.Reloj
+	aud            *auditoria.Servicio
+	cfg            flags.MasUsados
+	fiadoEnabled   bool
+	pub            PublicadorOutbox
+	crearBackup    func(context.Context, int64, registro.Secreto) (bool, error)
+	cancelarEspera func(ctx context.Context, tx db.Ejecutor, usuarioID int64) (int, error)
+	pin            AutorizadorPIN
+	salud          *salud
+	plazoFiado     func() int
+	impMermas      ImpresoraMermas
+	stockGlobal    func() bool
+	vincular       func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
+	alAbrirTurno   func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos
 	exigeReceptor   func(monto, tope dinero.Centavos) bool
 	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
+	impDeudores     ImpresoraDeudores
+	cuitsFactura    func(ctx context.Context, q db.Ejecutor) ([]string, error)
+	transf          *transferencias // nil = sin «Esperar transferencia»
 }
 
 // ConVinculoCobros conecta la búsqueda del cobro recibido de una transferencia de Alt+W (RN-23.3), en la transacción
 // del cobro. Sin ella no se vincula nada.
 func (s *Servicio) ConVinculoCobros(f func(ctx context.Context, tx db.Ejecutor, pagoID int64) error) *Servicio {
 	s.vincular = f
+	return s
+}
+
+// ConCuitsFactura conecta los CUIT listos para facturar (certificado y punto de venta), para «Hacer factura por este
+// pago» en efectivo (ADR 0096). Sin él, no se puede pedir.
+func (s *Servicio) ConCuitsFactura(f func(ctx context.Context, q db.Ejecutor) ([]string, error)) *Servicio {
+	s.cuitsFactura = f
 	return s
 }
 
@@ -279,6 +316,13 @@ func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
 // escrita en el Z se ignoró porque ya hay una cargada (ADR 0063); el error nunca frena el cierre.
 func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) (fraseIgnorada bool, err error)) *Servicio {
 	s.crearBackup = crear
+	return s
+}
+
+// ConCancelarEspera conecta la cancelación de los tickets en espera dentro de la transacción del Cierre Z
+// (RF-02, RF-20). Sin ella quedan en espera.
+func (s *Servicio) ConCancelarEspera(f func(ctx context.Context, tx db.Ejecutor, usuarioID int64) (int, error)) *Servicio {
+	s.cancelarEspera = f
 	return s
 }
 

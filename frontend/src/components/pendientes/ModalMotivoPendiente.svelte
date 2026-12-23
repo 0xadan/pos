@@ -1,45 +1,55 @@
 <script lang="ts">
-  // Pide el motivo (descartar, destrabar o liberar un número) antes del PIN. T-PC3-08, decisión 10.
-  // Muestra el aviso de no escribir el documento del cliente. El lector se ignora (RN-15). El foco arranca en el campo
-  // (un textarea: Enter hace un renglón nuevo, nunca envía); se envía solo con el botón. El error se va al escribir.
-  // T-DIS-06 carril D: bocetos ModalDescartar y ModalDestrabar (640×460, MarcoModal; «Seguir · PIN» en el pie,
-  // rojo lleno si no tiene vuelta atrás). El PIN y la auditoría siguen como antes (ADR 0045).
-  import { onMount } from 'svelte'
+  // Descartar y Destrabar (T-CERO-08, lámina I-Conflicto-de-numero; ADR 0045 y 0085): motivo y PIN en la misma
+  // ventana. En una factura detenida al restaurar pregunta si ya está en ARCA y, si está, pide el número. Enter en los
+  // campos de texto no envía (acciones sin vuelta atrás); en el PIN sí. El lector se ignora (RN-15).
+  import { onMount, untrack } from 'svelte'
+  import { ErrorApi } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { AVISO_MOTIVO, MOTIVO_MAX, validarMotivo } from '../../lib/pendientes'
-  import { esTeclaVolver } from '../../lib/volver'
-  import Candado from '../configuracion/Candado.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Circulos from '../base/Circulos.svelte'
+  import Ventana from '../base/Ventana.svelte'
+  import FilaPin from './FilaPin.svelte'
+  import { crearPinInline } from './pinInline.svelte'
 
   let {
-    titulo,
-    detalle = '',
-    motivoInicial = '',
-    textoBoton = 'Seguir',
-    peligro = false,
-    alSeguir,
+    accion,
+    detenida = false,
+    resumen = '',
+    enviar,
+    alTerminar,
     alCancelar,
+    onEnviando,
   }: {
-    titulo: string
-    detalle?: string
-    motivoInicial?: string
-    textoBoton?: string
-    /** Acción sin vuelta atrás (Descartar, Liberar el número): botón rojo lleno. */
-    peligro?: boolean
-    alSeguir: (motivo: string) => void
+    accion: 'descartar' | 'destrabar'
+    /** Se restauró un backup: puede que ya esté en ARCA. */
+    detenida?: boolean
+    resumen?: string
+    enviar: (pin: string, motivo: string, numeroArca?: number) => Promise<unknown>
+    alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     alCancelar: () => void
+    onEnviando?: (v: boolean) => void
   } = $props()
 
+  // Errores del número de ARCA: se corrigen en la misma ventana (contrato de `destrabar`).
+  const DEL_NUMERO = new Set(['numero_usado', 'numero_no_esta', 'otra_factura', 'serie_ocupada', 'consulta_fallida', 'consulta_ambigua', 'datos_invalidos'])
+
   const audio = crearAudioWeb()
+  const pin = crearPinInline()
   const ID_FORM = 'form-motivo-pendiente'
-  let campo: HTMLTextAreaElement | undefined = $state()
-  // svelte-ignore state_referenced_locally
-  let motivo = $state(motivoInicial)
+  const titulo = $derived(accion === 'descartar' ? 'Descartar la factura' : 'Destrabar la factura')
+  let motivo = $state('')
+  let numero = $state('')
+  let yaEsta = $state(false)
   let error = $state('')
+  let errorNumero = $state('')
+  let errorArca = $state('')
 
-  onMount(() => campo?.focus())
+  onMount(() => () => untrack(() => onEnviando?.(false)))
 
-  function seguir(ev: SubmitEvent): void {
+  async function confirmar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     const r = validarMotivo(motivo)
     if (!r.valido) {
@@ -47,41 +57,108 @@
       error = r.mensaje
       return
     }
-    alSeguir(r.motivo)
+    let numeroArca: number | undefined
+    if (yaEsta) {
+      numeroArca = Number(numero.trim())
+      if (!/^\d{1,8}$/.test(numero.trim()) || numeroArca <= 0) {
+        audio.error()
+        errorNumero = 'Escribí el número que le dio ARCA.'
+        return
+      }
+    }
+    errorArca = ''
+    onEnviando?.(true)
+    const res = await pin.enviar((p) => enviar(p, r.motivo, numeroArca))
+    onEnviando?.(false)
+    if (res === null) {
+      if (pin.error) audio.error()
+      return
+    }
+    if (!res.hecho && numeroArca !== undefined && res.error instanceof ErrorApi && DEL_NUMERO.has(res.error.codigo.toLowerCase())) {
+      audio.error()
+      errorArca = res.error.message
+      return
+    }
+    alTerminar(res)
   }
 
-  function alTeclear(ev: KeyboardEvent): void {
-    if (esTeclaVolver(ev)) {
-      ev.preventDefault()
-      alCancelar()
-    }
+  function sinEnter(ev: KeyboardEvent): void {
+    if (ev.key === 'Enter') ev.preventDefault()
   }
 </script>
 
-<svelte:window onkeydown={alTeclear} />
-
-<MarcoModal {titulo} onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-motivo-pendiente">
-  {#if detalle}<p class="m-0 text-tinta-suave">{detalle}</p>{/if}
-  <form id={ID_FORM} class="flex flex-col gap-[0.375em]" onsubmit={seguir}>
-    <label class="etiqueta-campo mb-0" for="campo-motivo-pendiente">Motivo</label>
-    <textarea
-      id="campo-motivo-pendiente"
-      bind:this={campo}
-      bind:value={motivo}
-      class="h-[7.0588em] w-full resize-none rounded-[0.5882em] border border-borde-fuerte bg-superficie px-[0.8235em] py-[0.7059em] text-[1.0625em] text-tinta aria-[invalid=true]:border-error placeholder:text-[0.8824em] placeholder:text-tinta-3"
-      placeholder="Escribí por qué"
-      maxlength={MOTIVO_MAX + 50}
-      oninput={() => (error = '')}
-      aria-invalid={error ? 'true' : undefined}
-      aria-describedby="aviso-motivo-pendiente"
-      data-testid="campo-motivo"
-    ></textarea>
-    <p id="aviso-motivo-pendiente" class="m-0 text-[0.875em] text-tinta-2" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
-    {#if error}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
+<Ventana {titulo} tamano="max-w-165" onCerrar={alCancelar} cerrarDeshabilitado={pin.enviando}>
+  {#if resumen}<p class="m-0 font-bold">{resumen}</p>{/if}
+  <p class="m-0 text-control">
+    {accion === 'descartar'
+      ? 'El comprobante no se vuelve a enviar y queda como descartado.'
+      : detenida
+        ? 'Se restauró un backup y puede que esta factura ya haya salido. Buscala en ARCA antes de seguir.'
+        : 'Le preguntamos a ARCA si ya la tiene y te mostramos qué hacer.'}
+  </p>
+  <form id={ID_FORM} class="flex flex-col gap-3" onsubmit={confirmar}>
+    {#if detenida}
+      <Circulos
+        rotulo="¿Esta factura ya está hecha en ARCA?"
+        testid="ya-en-arca"
+        deshabilitado={pin.enviando}
+        opciones={[
+          { id: 'no', nombre: 'No', detalle: 'se vuelve a mandar a ARCA' },
+          { id: 'si', nombre: 'Sí, ya está', detalle: 'poné el número que le dio ARCA y queda facturada' },
+        ]}
+        elegido={yaEsta ? 'si' : 'no'}
+        onElegir={(v) => {
+          yaEsta = v === 'si'
+          errorNumero = ''
+          errorArca = ''
+        }}
+      />
+    {/if}
+    <div class="flex items-start gap-2">
+      <Campo
+        rotulo="Motivo"
+        class="flex-[1.6]"
+        bind:value={motivo}
+        error={error || null}
+        maxlength={MOTIVO_MAX + 50}
+        placeholder="Escribí por qué"
+        aria-describedby="aviso-motivo-pendiente"
+        data-testid="campo-motivo"
+        readonly={pin.enviando}
+        oninput={(ev) => {
+          motivo = ev.currentTarget.value
+          error = ''
+        }}
+        onkeydown={sinEnter}
+      />
+      {#if detenida}
+        <Campo
+          rotulo="Número en ARCA (solo si ya está)"
+          class="flex-1"
+          bind:value={numero}
+          error={errorNumero || null}
+          inputmode="numeric"
+          disabled={!yaEsta}
+          readonly={pin.enviando}
+          data-testid="campo-numero-arca"
+          oninput={(ev) => {
+            numero = ev.currentTarget.value
+            errorNumero = ''
+            errorArca = ''
+          }}
+          onkeydown={sinEnter}
+        />
+      {/if}
+    </div>
+    <p id="aviso-motivo-pendiente" class="m-0 text-detalle text-tinta-suave" data-testid="aviso-motivo">{AVISO_MOTIVO} Queda registrado.</p>
+    {#if errorArca}<Aviso tipo="error" titulo={errorArca} rol="alert" testid="error-arca" />{/if}
+    <FilaPin estado={pin} texto={accion === 'descartar' ? 'Descartar una factura pide el PIN del Dueño.' : 'Destrabar una serie pide el PIN del Dueño y queda registrado.'} />
+    {#if pin.enviando && accion === 'destrabar'}<p class="m-0 text-control font-semibold" role="status" data-testid="consultando-arca">Consultando a ARCA… puede tardar unos segundos.</p>{/if}
   </form>
-  <!-- Boceto: el recuadro queda a 14 px del pie (su cuerpo desborda 6 px); acá se replica sin scroll. -->
-  <p class="m-0 mt-auto -mb-[0.4em] rounded-[0.8em] bg-fondo px-[1.0667em] py-[0.8em] text-[0.9375em] text-tinta-suave">Queda registrado con el motivo.</p>
   {#snippet pie()}
-    <button type="submit" form={ID_FORM} class="{peligro ? 'boton-peligro' : 'boton-primario boton-18'} inline-flex items-center justify-center gap-[0.5em]" aria-label="{textoBoton} · PIN" data-testid="motivo-seguir"><Candado />{textoBoton}</button>
+    <Boton tamano="normal" disabled={pin.enviando} onclick={alCancelar}>Volver</Boton>
+    <Boton variante="peligro" type="submit" form={ID_FORM} disabled={pin.enviando || pin.bloqueado} data-testid="motivo-seguir">
+      {pin.enviando ? 'Un momento…' : accion === 'descartar' ? 'Descartar la factura' : 'Destrabar'}
+    </Boton>
   {/snippet}
-</MarcoModal>
+</Ventana>

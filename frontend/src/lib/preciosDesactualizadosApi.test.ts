@@ -14,7 +14,7 @@ describe('parsearDesactualizados', () => {
     expect(r).toMatchObject({ dias: 30, actualizadoAntesDe: '2026-11-18T12:00:00Z', total: 14 })
     expect(r.productos[0]).toEqual({
       productoId: 7, nombre: 'Arroz Gallo Oro 1 kg', marca: 'Gallo', referencia: null, tipo: 'NORMAL', categoriaId: 3, categoriaNombre: 'Almacén',
-      rubroNombre: 'Almacén', precioVentaCentavos: 190000, precioKgCentavos: null, precioActualizadoEn: '2026-11-03T12:00:00Z', diasSinCambio: 45,
+      rubroNombre: 'Almacén', precioVentaCentavos: 190000, precioKgCentavos: null, precioActualizadoEn: '2026-11-03T12:00:00Z', diasSinCambio: 45, costoVariacionPb: null,
     })
   })
   it('un pesable trae el precio por kilo', () => {

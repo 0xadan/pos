@@ -42,14 +42,14 @@ function flags(editables: string[], valores: Record<string, unknown> = VALORES):
 const html = (f: Configuracion['flags']) => render(Fiado, { props: { flags: f, guardar: vi.fn() } }).body
 const htmlCaja = (f: Configuracion['flags']) => render(FlagsCaja, { props: { flags: f, guardar: vi.fn() } }).body
 const htmlPrecios = (f: Configuracion['flags']) => render(PreciosStock, { props: { flags: f, guardar: vi.fn() } }).body
-// T-DIS-10: «Opciones» se repartió: el fiado en Fiado.svelte, la búsqueda en FlagsCaja.svelte y el precio en PreciosStock.svelte.
+// El fiado está en Fiado.svelte, la búsqueda en FlagsCaja.svelte y el precio en PreciosStock.svelte (que incluye Fiado).
 
 describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
   it('muestra la etiqueta exacta y el valor guardado (30)', () => {
     const h = html(flags(['fiado_plazo_dias', 'fiado_enabled']))
     const bloque = h.match(/data-testid="flag-fiado_plazo_dias"[\s\S]*?<\/div>/)
     expect(bloque, h).not.toBeNull()
-    expect(bloque![0]).toContain('Plazo para pagar')
+    expect(bloque![0]).toContain('Plazo general para pagar')
     const campo = h.match(/<input[^>]*id="flag-plazo-fiado"[^>]*>/)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="30"')
@@ -73,18 +73,18 @@ describe('Flags: plazo de pago del fiado (RF-86, ConfigOpcionesPlazo)', () => {
 })
 
 describe('Flags: búsqueda tolerante (RF-87, ConfigOpcionesBusqueda)', () => {
-  it('muestra el campo de días con el valor guardado y la casilla marcada', () => {
+  const prendida = (h: string) => h.match(/data-testid="flag-busqueda"[\s\S]*?aria-checked="(true|false)"/)?.[1]
+
+  it('muestra el campo de días con el valor guardado y la llave prendida', () => {
     const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: true, dias_mas_vendidos: 45 } }))
-    expect(h).toContain('Al buscar, primero lo más vendido')
+    expect(h).toContain('Ordenar por lo más vendido en')
     expect(h.match(/<input[^>]*id="flag-busqueda-dias"[^>]*>/)![0]).toContain('value="45"')
-    const casilla = h.match(/data-testid="flag-busqueda"[\s\S]*?<\/div><\/span><\/div>|data-testid="flag-busqueda"[\s\S]*$/)
-    expect(casilla![0]).toContain('Encontrar aunque esté mal escrito')
-    expect(casilla![0]).toContain('checked')
+    expect(prendida(h)).toBe('true')
   })
 
-  it('la casilla sale sin marcar si está apagada', () => {
+  it('la llave sale apagada si está apagada', () => {
     const h = htmlCaja(flags(['busqueda'], { ...VALORES, busqueda: { tolerante: false, dias_mas_vendidos: 30 } }))
-    expect(h.match(/data-testid="flag-busqueda"[\s\S]*$/)![0]).not.toContain('checked')
+    expect(prendida(h)).toBe('false')
   })
 
   it('no dibuja nada si no es editable', () => {
@@ -104,7 +104,7 @@ describe('Flags: precio desactualizado (RF-45, HU-15, ConfigOpcionesPrecio)', ()
     const h = htmlPrecios(flags(['precio_desactualizado_dias'], { ...VALORES, precio_desactualizado_dias: 45 }))
     const bloque = h.match(/data-testid="flag-precio_desactualizado_dias"[\s\S]*?<\/div>/)
     expect(bloque, h).not.toBeNull()
-    expect(bloque![0]).toContain('Avisarme si un precio no cambia en')
+    expect(bloque![0]).toContain('Avisar precio sin cambiar a los')
     const campo = h.match(/<input[^>]*id="flag-precio-dias"[^>]*>/)
     expect(campo, h).not.toBeNull()
     expect(campo![0]).toContain('value="45"')

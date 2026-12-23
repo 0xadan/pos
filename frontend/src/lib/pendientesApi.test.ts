@@ -1,3 +1,4 @@
+import type { Api } from './api'
 // T-PC3-08: cliente de facturación pendiente. 7.4, RN-21, CU-02.
 // Contrato HTTP: docs/tareas/T-PC3-08/02-plan.md (sección API).
 //
@@ -81,6 +82,20 @@ describe('acciones con PIN', () => {
     const { cliente, llamada } = armar(200, COMPROBANTE)
     await cliente.reenviar(7, '7391', null)
     expect(llamada().cuerpo).toEqual({ pin: '7391', receptor: null })
+  })
+
+  it('reenviar con motivo: si el backend todavía no lo recibe, reenvía sin él y lo dice', async () => {
+    const cuerpos: unknown[] = []
+    const api = {
+      async pedir(_m: string, _u: string, cuerpo?: unknown) {
+        cuerpos.push(cuerpo)
+        if (cuerpos.length === 1) throw new ErrorApi('datos_invalidos', 'Los datos no son válidos.', 400)
+        return {}
+      },
+    } as unknown as Api
+    const r = await crearClientePendientes(api).reenviar(7, '7391', null, ' Faltaba un dígito ')
+    expect(r).toEqual({ guardado: false })
+    expect(cuerpos).toEqual([{ pin: '7391', receptor: null, motivo: 'Faltaba un dígito' }, { pin: '7391', receptor: null }])
   })
 
   it('descartar manda el motivo sin espacios sobrantes', async () => {

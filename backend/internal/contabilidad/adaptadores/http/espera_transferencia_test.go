@@ -1,0 +1,198 @@
+// RF-08, RF-21, CP-06 (T-NUE-45): «Esperar transferencia» en el cobro de cuenta.
+package http_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/contabilidad/servicio"
+	pagos "pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+type transfFalsas struct {
+	a        *apiDigital
+	pagos    []contabilidaddominio.TransferenciaCC
+	err      error
+	llamadas int
+}
+
+func (f *transfFalsas) Cuenta(context.Context, db.Ejecutor, int64) error { return nil }
+
+func (f *transfFalsas) Buscar(context.Context, int64, dinero.Centavos, time.Time, time.Time) ([]contabilidaddominio.TransferenciaCC, error) {
+	f.llamadas++
+	return f.pagos, f.err
+}
+
+func (f *transfFalsas) Usada(ctx context.Context, q db.Ejecutor, id string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM pago WHERE id_externo = ?`, id).Scan(&n)
+	return n > 0, err
+}
+
+func (f *transfFalsas) Anotar(context.Context, db.Ejecutor, int64) error { return nil }
+
+func conTransferencias(t *testing.T, integrado bool) (*apiDigital, *transfFalsas) {
+	a := nuevaAPIDigital(t)
+	f := &transfFalsas{a: a}
+	a.svc.ConTransferencias(f, pagos.NuevoControlLimiteMP(), func() servicio.ConfigTransferencia {
+		return servicio.ConfigTransferencia{Integrado: integrado, Antes: 3 * time.Minute, Despues: 5 * time.Minute}
+	})
+	return a, f
+}
+
+func (a *apiDigital) transferencia(resto string) string {
+	return fmt.Sprintf("/api/clientes/%d/transferencia%s", a.cliente, resto)
+}
+
+func (a *apiDigital) esperar(clave string, monto int64) respuesta {
+	return a.post(a.transferencia(""), fmt.Sprintf(`{"clave_solicitud":%q,"monto_centavos":%d,"cuenta_cobro_id":%d}`, clave, monto, a.cuenta))
+}
+
+type esperaJSON struct {
+	Espera struct {
+		ID         int64  `json:"id"`
+		Estado     string `json:"estado"`
+		Buscando   bool   `json:"buscando"`
+		Aviso      string `json:"aviso"`
+		Candidatas []struct {
+			ID int64 `json:"id"`
+		} `json:"candidatas"`
+	} `json:"espera"`
+}
+
+func leerEsperaJSON(t *testing.T, r respuesta) esperaJSON {
+	t.Helper()
+	var e esperaJSON
+	if err := json.Unmarshal(r.cuerpo, &e); err != nil {
+		t.Fatalf("JSON %s: %v", r.cuerpo, err)
+	}
+	return e
+}
+
+func (a *apiDigital) vuelta() {
+	a.t.Helper()
+	if err := a.svc.VueltaTransferencias(a.t.Context()); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func TestEsperaTransferencia_DetectarYConfirmar(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	a.vuelta()
+	if f.llamadas != 0 {
+		t.Fatal("sin esperas no tiene que salir a buscar")
+	}
+	e := leerEsperaJSON(t, a.esperar("e-1", 500_000).quiere(t, http.StatusCreated))
+	if e.Espera.Estado != "EsperandoPago" || !e.Espera.Buscando || len(e.Espera.Candidatas) != 0 {
+		t.Fatalf("espera = %+v", e.Espera)
+	}
+	a.esperar("e-1", 500_000).quiere(t, http.StatusOK)
+	if c := a.esperar("e-1", 400_000).quiere(t, http.StatusConflict).codigoError(t); c != "clave_repetida" {
+		t.Errorf("código = %s", c)
+	}
+	if c := a.esperar("e-2", 500_000).quiere(t, http.StatusConflict).codigoError(t); c != "espera_abierta" {
+		t.Errorf("código = %s", c)
+	}
+	if n := a.contar(`SELECT count(*) FROM pago`); n != 0 {
+		t.Fatalf("esperar no cobra: %d pagos", n)
+	}
+
+	comision := dinero.Centavos(4_950)
+	f.pagos = []contabilidaddominio.TransferenciaCC{{ID: 777, MontoCentavos: 500_000, Creado: apertura, E2EFin: "ABC123", ComisionCentavos: &comision}}
+	a.vuelta()
+	r := a.get(a.transferencia("")).quiere(t, http.StatusOK)
+	if strings.Contains(string(r.cuerpo), "comision") {
+		t.Errorf("la comisión no sale: %s", r.cuerpo)
+	}
+	v := leerEsperaJSON(t, r)
+	if len(v.Espera.Candidatas) != 1 || v.Espera.Candidatas[0].ID != 777 {
+		t.Fatalf("candidatas = %+v", v.Espera.Candidatas)
+	}
+
+	confirmar := a.transferencia(fmt.Sprintf("/%d/confirmar", e.Espera.ID))
+	if c := a.post(confirmar, `{"pago_mp_id":999}`).quiere(t, http.StatusConflict).codigoError(t); c != "transferencia_no_ofrecida" {
+		t.Errorf("código = %s", c)
+	}
+	a.post(confirmar, `{"pago_mp_id":777}`).quiere(t, http.StatusCreated)
+	a.post(confirmar, `{"pago_mp_id":777}`).quiere(t, http.StatusOK)
+
+	for q, quiero := range map[string]int{
+		`SELECT count(*) FROM pago WHERE id_externo = 'mp:777' AND aprobado_manual = 0 AND monto_centavos = 500000 AND comision_real_centavos = 4950`: 1,
+		`SELECT count(*) FROM pago`:                                                  1,
+		`SELECT count(*) FROM movimiento_cc WHERE tipo = 'PAGO'`:                     1,
+		`SELECT count(*) FROM outbox WHERE evento = 'CobroCCFacturacionPedida'`:      1,
+		`SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_CC_TRANSFERENCIA'`: 1,
+		`SELECT count(*) FROM espera_transferencia_cc WHERE estado = 'Aprobado'`:     1,
+	} {
+		if n := a.contar(q); n != quiero {
+			t.Errorf("%s = %d; quiero %d", q, n, quiero)
+		}
+	}
+	// Registro de solo agregado: la espera cerrada no se toca ni se borra.
+	for _, q := range []string{`UPDATE espera_transferencia_cc SET monto_centavos = 1`, `DELETE FROM espera_transferencia_cc`} {
+		if _, err := a.base.Escritor().ExecContext(t.Context(), q); err == nil {
+			t.Errorf("%s: tenía que fallar", q)
+		}
+	}
+	// La misma transferencia ya usada no vuelve a ofrecerse.
+	e2 := leerEsperaJSON(t, a.esperar("e-3", 300_000).quiere(t, http.StatusCreated))
+	a.vuelta()
+	v = leerEsperaJSON(t, a.get(a.transferencia("")))
+	if v.Espera.ID != e2.Espera.ID || len(v.Espera.Candidatas) != 0 {
+		t.Errorf("candidatas = %+v", v.Espera.Candidatas)
+	}
+}
+
+// Sin internet o apagado sigue el modo Manual, que cierra la espera abierta.
+func TestEsperaTransferencia_CancelarManualYVencer(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	e := leerEsperaJSON(t, a.esperar("e-1", 500_000).quiere(t, http.StatusCreated))
+	cancelar := a.transferencia(fmt.Sprintf("/%d/cancelar", e.Espera.ID))
+	a.post(cancelar, `{}`).quiere(t, http.StatusOK)
+	a.post(cancelar, `{}`).quiere(t, http.StatusOK)
+
+	a.esperar("e-2", 500_000).quiere(t, http.StatusCreated)
+	a.post(a.pagos(), fmt.Sprintf(`{"clave_solicitud":"m-1","monto_centavos":100000,"medio":"TRANSFERENCIA","cuenta_cobro_id":%d}`, a.cuenta)).
+		quiere(t, http.StatusCreated)
+	if v := leerEsperaJSON(t, a.get(a.transferencia(""))); v.Espera.Estado != "Cancelado" {
+		t.Errorf("el cobro a mano cierra la espera: %+v", v.Espera)
+	}
+
+	e = leerEsperaJSON(t, a.esperar("e-3", 500_000).quiere(t, http.StatusCreated))
+	a.rel.Avanzar(6 * time.Minute)
+	f.llamadas = 0
+	a.vuelta()
+	v := leerEsperaJSON(t, a.get(a.transferencia("")))
+	if f.llamadas != 0 || v.Espera.Buscando || v.Espera.Estado != "EsperandoPago" {
+		t.Errorf("vencida: llamadas %d, %+v", f.llamadas, v.Espera)
+	}
+	a.post(a.transferencia(fmt.Sprintf("/%d/revisar", e.Espera.ID)), `{}`).quiere(t, http.StatusOK)
+	if f.llamadas != 1 {
+		t.Errorf("revisar busca una vez: %d", f.llamadas)
+	}
+	a.esperar("e-4", 500_000).quiere(t, http.StatusCreated)
+}
+
+func TestEsperaTransferencia_LimiteYApagada(t *testing.T) {
+	a, f := conTransferencias(t, true)
+	a.esperar("e-1", 500_000).quiere(t, http.StatusCreated)
+	f.err = &contabilidaddominio.EsperaMP{Espera: time.Minute}
+	a.vuelta()
+	a.vuelta()
+	if v := leerEsperaJSON(t, a.get(a.transferencia(""))); v.Espera.Aviso != "limite" || f.llamadas != 1 {
+		t.Errorf("429: llamadas %d, %+v", f.llamadas, v.Espera)
+	}
+
+	b, _ := conTransferencias(t, false)
+	if c := b.esperar("e-1", 500_000).quiere(t, http.StatusConflict).codigoError(t); c != "no_disponible" {
+		t.Errorf("código = %s", c)
+	}
+}

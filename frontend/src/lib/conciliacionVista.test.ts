@@ -8,17 +8,16 @@ import {
   diaCorto,
   estadoConsulta,
   estadoDevolucion,
-  etiquetaAccion,
   fechaHoraBA,
-  insigniaCuit,
   mesPorDefecto,
+  nombreMedio,
   opcionesMes,
-  plegarTarjetas,
-  rotuloPestana,
   textoInconsistencia,
   textoMes,
   textoNC,
   textoTopeMontos,
+  queFalta,
+  textoDestino,
 } from './conciliacionVista'
 
 function inc(p: Partial<Inconsistencia> = {}): Inconsistencia {
@@ -81,11 +80,6 @@ describe('inconsistencias (CP-68)', () => {
     expect(textoInconsistencia(inc({ tipo: 'monto_distinto', ventaNumero: 388, montoComprobanteCentavos: 900000 })).detalle).toBe('Venta 0388 · factura por $9.000')
     expect(textoInconsistencia(inc()).detalle).toBe('')
   })
-  it('etiquetas de las acciones', () => {
-    expect(etiquetaAccion('facturar')).toBe('Facturar')
-    expect(etiquetaAccion('marcar_no_es_venta')).toBe('No es venta')
-    expect(etiquetaAccion('revisar')).toBe('Revisar')
-  })
 })
 
 describe('destino de los botones (solo navegan)', () => {
@@ -108,10 +102,6 @@ describe('destino de los botones (solo navegan)', () => {
 })
 
 describe('tarjeta por CUIT', () => {
-  it('insignia', () => {
-    expect(insigniaCuit(0)).toEqual({ tono: 'exito', texto: '✓ Todo bien' })
-    expect(insigniaCuit(6)).toEqual({ tono: 'aviso', texto: '! 6 para revisar' })
-  })
   it('barra del tope sin float: 9600 da 96, 12000 da 100, null no hay', () => {
     expect(anchoBarra(9600)).toBe(96)
     expect(anchoBarra(6350)).toBe(63)
@@ -152,7 +142,7 @@ describe('devoluciones y cuentas', () => {
   })
 })
 
-describe('fechas, pestañas y plegado', () => {
+describe('fechas', () => {
   it('diaCorto', () => {
     expect(diaCorto('2026-11-03')).toBe('03/11')
     expect(diaCorto('')).toBe('—')
@@ -163,13 +153,20 @@ describe('fechas, pestañas y plegado', () => {
     expect(fechaHoraBA('2026-11-10T03:00:00Z')).toBe('10/11 00:00')
     expect(fechaHoraBA('')).toBe('—')
   })
-  it('rótulo de pestaña: sin número con 0', () => {
-    expect(rotuloPestana('Para revisar', 9)).toBe('Para revisar · 9')
-    expect(rotuloPestana('Para revisar', 0)).toBe('Para revisar')
+})
+
+// RF-89, N10: nombres de los medios y el botón único por fila.
+describe('nombreMedio, queFalta y textoDestino', () => {
+  it('los medios en llano', () => {
+    expect(['TRANSFERENCIA', 'QR', 'TARJETA_POINT', 'TARJETA_MANUAL', 'OTRO'].map(nombreMedio)).toEqual([
+      'Transferencia', 'QR', 'Tarjeta con Point', 'Tarjeta a mano', 'Otros ingresos',
+    ])
   })
-  it('plegado: 3 no, 4 sí, con un CUIT elegido no', () => {
-    expect(plegarTarjetas(3, null)).toBe(false)
-    expect(plegarTarjetas(4, null)).toBe(true)
-    expect(plegarTarjetas(4, '20123456789')).toBe(false)
+  it('qué falta y a dónde lleva el botón', () => {
+    expect(queFalta({ tipo: 'cobro_sin_factura', notaCredito: false, montoComprobanteCentavos: null })).toBe('Cobrado y sin facturar')
+    expect(queFalta({ tipo: 'monto_distinto', notaCredito: false, montoComprobanteCentavos: 900_000 })).toBe('Facturada por $9.000')
+    expect(textoDestino('#/cobros-recibidos/17')).toBe('Ir a Cobros')
+    expect(textoDestino('#/facturacion-pendiente')).toBe('Ir a Facturas')
+    expect(textoDestino({ caja: null })).toBe('Ir a la venta')
   })
 })

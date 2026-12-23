@@ -7,6 +7,7 @@ import (
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -59,6 +60,45 @@ func (s *Servicio) RegistrarMerma(ctx context.Context, p dominio.PedidoMerma) (d
 		return err
 	})
 	return out, err
+}
+
+// ConStockGlobal conecta el interruptor general de stock; sin él la vista previa no informa stock.
+func (s *Servicio) ConStockGlobal(f func() bool) { s.stockGlobal = f }
+
+// VistaPreviaMerma dice el stock de hoy, cuánto quedaría y cuánto se perdería al costo, sin guardar nada. La cantidad
+// es opcional (nil). El costo usa la misma cuenta que la baja.
+func (s *Servicio) VistaPreviaMerma(ctx context.Context, productoID int64, cantidad *dinero.Milesimas) (dominio.VistaPreviaMerma, error) {
+	var out dominio.VistaPreviaMerma
+	if productoID <= 0 {
+		return out, dominio.ErrProductoMerma
+	}
+	prod, err := s.repo.ProductoParaMerma(ctx, s.base.Lector(), productoID)
+	if err != nil {
+		return out, err
+	}
+	if prod.Tipo == "PRECIO_LIBRE" {
+		return out, dominio.ErrProductoSinStock
+	}
+	if prod.ControlaStock && s.stockGlobal != nil && s.stockGlobal() {
+		stock := prod.Stock
+		out.Stock = &stock
+	}
+	if cantidad == nil {
+		return out, nil
+	}
+	if err := dominio.ValidarCantidadMerma(*cantidad, prod.Tipo == "NORMAL"); err != nil {
+		return out, err
+	}
+	if out.Stock != nil {
+		queda := *out.Stock - *cantidad
+		out.Queda = &queda
+	}
+	perdida, err := dominio.MermaConsumo{Cantidad: *cantidad, CostoUnitario: prod.Costo}.Costo()
+	if err != nil {
+		return out, err
+	}
+	out.Perdida = &perdida
+	return out, nil
 }
 
 // ListarMermas devuelve las bajas del período (AAAA-MM-DD, hora de Buenos Aires, inclusivo; vacío = mes en curso)

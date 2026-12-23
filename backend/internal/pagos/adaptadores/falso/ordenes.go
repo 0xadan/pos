@@ -18,6 +18,7 @@ type ordenFalsa struct {
 	creada    time.Time
 	vence     bool // nunca paga
 	cancelada bool
+	devuelta  bool
 }
 
 // OrdenesMP simula el QR sin red, según el prefijo del token: "TEST-qr-vence-"
@@ -81,6 +82,9 @@ func (f *OrdenesMP) ver(id string) dominio.OrdenMP {
 	case pasado >= o.pedido.Vencimiento:
 		r.Status = "expired"
 	}
+	if o.devuelta {
+		r.Status = "refunded"
+	}
 	return r
 }
 
@@ -135,4 +139,19 @@ func (f *OrdenesMP) CancelarOrden(_ context.Context, token registro.Secreto, id,
 		return dominio.ErrOrdenMPYaCancelada
 	}
 	return dominio.ErrOrdenMPRechazada
+}
+
+// DevolverOrden marca la orden como devuelta.
+func (f *OrdenesMP) DevolverOrden(_ context.Context, token registro.Secreto, id, _ string) error {
+	if err := f.entrar(token); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.ordenes[id]
+	if !ok {
+		return dominio.ErrOrdenMPRechazada
+	}
+	o.devuelta = true
+	return nil
 }

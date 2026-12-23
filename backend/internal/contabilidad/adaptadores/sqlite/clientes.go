@@ -344,9 +344,10 @@ func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m d
 func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
 		m.id, m.cliente_id, m.venta_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota,
-		m.fecha_hora, m.created_at, v.numero_ticket
+		m.fecha_hora, m.created_at, v.numero_ticket, p.id, p.medio
 		FROM movimiento_cc m
 		LEFT JOIN venta v ON v.id = m.venta_id
+		LEFT JOIN pago p ON p.movimiento_cc_id = m.id
 		WHERE m.cliente_id = ?
 		ORDER BY m.fecha_hora DESC, m.id DESC`, clienteID)
 	if err != nil {
@@ -363,15 +364,17 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 			monto, fact     int64
 			nota            sql.NullString
 			fechaHora, creo string
-			ticket          sql.NullInt64
+			ticket, pago    sql.NullInt64
+			medio           sql.NullString
 		)
 		if err := filas.Scan(&m.ID, &m.ClienteID, &ventaID, &turno, &m.UsuarioID,
-			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket); err != nil {
+			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket, &pago, &medio); err != nil {
 			return nil, fmt.Errorf("leer movimiento CC: %w", err)
 		}
 		m.VentaID = int64Nulo(ventaID)
 		m.TurnoID = int64Nulo(turno)
 		m.VentaNumeroTicket = int64Nulo(ticket)
+		m.PagoID, m.Medio = int64Nulo(pago), medio.String
 		m.Nota = textoNulo(nota)
 		m.Tipo = dominio.TipoMovimientoCC(tipo)
 		m.MontoCentavos = dinero.Centavos(monto)
@@ -462,7 +465,7 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 		m := err.Error()
 		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&
 			(strings.Contains(m, "pago es de solo agregado") || strings.Contains(m, "UNIQUE constraint failed: pago.cuenta_cobro_id")) {
-			return 0, dominio.ErrCuponRepetido
+			return 0, cuponRepetido(ctx, q, p)
 		}
 		return 0, fmt.Errorf("guardar pago: %w", err)
 	}
@@ -477,11 +480,52 @@ func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio
 // CobroCCPorClave lee el cobro de cuenta guardado con esa clave de envío (ADR 0062). El saldo anterior es la suma de los
 // movimientos del cliente previos a ese pago: movimiento_cc es de solo agregado y sus id son crecientes.
 func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error) {
+	return leerCobroCC(ctx, q, "p.clave_solicitud = ?", clave)
+}
+
+// CobroCCPorPago lee el cobro de cuenta de ese pago (T-NUE-43).
+func (*Repositorio) CobroCCPorPago(ctx context.Context, q db.Ejecutor, pagoID int64) (dominio.ResultadoCobroCC, bool, error) {
+	return leerCobroCC(ctx, q, "p.id = ?", pagoID)
+}
+
+// FacturaDePagoCC lee la Factura C del pago de cuenta: la suya o la del cobro recibido ligado (RN-23.3). Las descartadas
+// no cuentan.
+func (*Repositorio) FacturaDePagoCC(ctx context.Context, q db.Ejecutor, pagoID int64) (*dominio.FacturaCobro, bool, error) {
+	var f dominio.FacturaCobro
+	var estado string
+	var numero sql.NullInt64
+	var cae sql.NullString
+	var monto int64
+	err := q.QueryRowContext(ctx, `SELECT id, estado, punto_venta, numero, cae, monto_centavos FROM comprobante_fiscal
+		WHERE tipo_cbte = 11 AND estado <> 'Descartado' AND (pago_id = ?1
+			OR cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE pago_id = ?1)) ORDER BY id LIMIT 1`, pagoID).
+		Scan(&f.ComprobanteID, &estado, &f.PuntoVenta, &numero, &cae, &monto)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("leer la factura del cobro: %w", err)
+	}
+	f.Numero, f.CAE, f.MontoCentavos = numero.Int64, cae.String, dinero.Centavos(monto)
+	switch {
+	case cae.String != "":
+		f.Estado = dominio.FacturaCobroEmitida
+	case estado == "RechazadaARCA":
+		f.Estado = dominio.FacturaCobroRechazada
+	default:
+		f.Estado = dominio.FacturaCobroEnTramite
+	}
+	return &f, true, nil
+}
+
+// leerCobroCC lee un cobro de cuenta por una condición sobre el pago (constante del código, nunca datos).
+func leerCobroCC(ctx context.Context, q db.Ejecutor, condicion string, arg any) (dominio.ResultadoCobroCC, bool, error) {
 	var (
 		r                              dominio.ResultadoCobroCC
 		turno, cuenta, autorizo        sql.NullInt64
 		cuotas, rTipo, rCond           sql.NullInt64
 		idExterno, marca, lote, cupon  sql.NullString
+		cuitFactura, clave             sql.NullString
 		nota, rNro                     sql.NullString
 		tipo, fecha, movCreado, creado string
 		monto, vuelto, manual          int64
@@ -495,14 +539,17 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
 		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
-		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0)
+		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1
+			AND NOT (i.cargo_movimiento_id > m.id
+			AND EXISTS (SELECT 1 FROM pago a JOIN cobro_cc_excedente e ON e.pago_id = a.id WHERE a.movimiento_cc_id = i.abono_movimiento_id AND e.facturado = 1))), 0) + COALESCE((SELECT x.excedente_centavos FROM cobro_cc_excedente x WHERE x.pago_id = p.id AND x.facturado = 1), 0),
+		(SELECT f.cuit_factura FROM cobro_cc_factura f WHERE f.pago_id = p.id), p.clave_solicitud
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
-		WHERE p.clave_solicitud = ?`, clave).Scan(
+		WHERE `+condicion, arg).Scan(
 		&p.ID, &p.TurnoID, &cuenta, &p.Medio, &monto, &vuelto, &p.Estado, &manual,
 		&autorizo, &idExterno, &marca, &cuotas, &lote, &cupon, &creado,
 		&m.ID, &m.ClienteID, &turno, &m.UsuarioID, &tipo, &movMonto, &facturado, &nota, &fecha, &movCreado,
-		&rTipo, &rNro, &rCond, &anterior, &facturable)
+		&rTipo, &rNro, &rCond, &anterior, &facturable, &cuitFactura, &clave)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.ResultadoCobroCC{}, false, nil
 	}
@@ -513,7 +560,7 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 	p.MovimientoCCID, p.CuentaCobroID, p.AutorizadoPor = &movID, int64Nulo(cuenta), int64Nulo(autorizo)
 	p.MontoCentavos, p.VueltoCentavos, p.AprobadoManual = dinero.Centavos(monto), dinero.Centavos(vuelto), manual == 1
 	p.IDExterno, p.MarcaTarjeta, p.Cuotas = textoNulo(idExterno), textoNulo(marca), intNulo(cuotas)
-	p.Lote, p.Cupon, p.ClaveSolicitud = textoNulo(lote), textoNulo(cupon), &clave
+	p.Lote, p.Cupon, p.ClaveSolicitud = textoNulo(lote), textoNulo(cupon), textoNulo(clave)
 	m.TurnoID, m.Tipo, m.MontoCentavos = int64Nulo(turno), dominio.TipoMovimientoCC(tipo), dinero.Centavos(movMonto)
 	m.Facturado, m.Nota = facturado == 1, textoNulo(nota)
 	if rTipo.Valid {
@@ -531,7 +578,30 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 	r.EfectivoRecibidoCentavos = p.MontoCentavos + p.VueltoCentavos
 	r.SaldoAnteriorCentavos, r.FacturableCentavos = dinero.Centavos(anterior), dinero.Centavos(facturable)
 	r.SaldoActualCentavos = r.SaldoAnteriorCentavos + m.MontoCentavos
+	r.FacturaPedida, r.CuitFactura = cuitFactura.Valid, cuitFactura.String
 	return r, true, nil
+}
+
+// InsertarCobroCCFactura deja anotado que se pidió la factura de un cobro en efectivo (solo agregado, 0080).
+func (*Repositorio) InsertarCobroCCFactura(ctx context.Context, q db.Ejecutor, pagoID int64, cuit string, ahora time.Time) error {
+	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_factura (pago_id, cuit_factura, created_at) VALUES (?, ?, ?)`,
+		pagoID, cuit, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("guardar el pedido de factura del cobro: %w", err)
+	}
+	return nil
+}
+
+// InsertarExcedenteCC anota lo que sobró de un cobro de cuenta (solo agregado, 0081).
+func (*Repositorio) InsertarExcedenteCC(ctx context.Context, q db.Ejecutor, pagoID int64, monto dinero.Centavos, facturado bool, ahora time.Time) error {
+	f := 0
+	if facturado {
+		f = 1
+	}
+	if _, err := q.ExecContext(ctx, `INSERT INTO cobro_cc_excedente (pago_id, excedente_centavos, facturado, created_at) VALUES (?, ?, ?, ?)`,
+		pagoID, int64(monto), f, db.Fecha(ahora)); err != nil {
+		return fmt.Errorf("guardar el saldo a favor: %w", err)
+	}
+	return nil
 }
 
 // InsertarPagoVenta inserta un registro de pago vinculado a una venta (solo agregado).
@@ -759,4 +829,16 @@ func (*Repositorio) MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor
 		out[m.ClienteID] = append(out[m.ClienteID], m)
 	}
 	return out, filas.Err()
+}
+
+// cuponRepetido devuelve ErrCuponRepetido, con el número de la venta que ya usó el cupón si fue una venta.
+func cuponRepetido(ctx context.Context, q db.Ejecutor, p dominio.Pago) error {
+	var numero sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id
+		WHERE p.cuenta_cobro_id = ? AND p.lote = ? AND p.cupon = ? LIMIT 1`,
+		*p.CuentaCobroID, *p.Lote, *p.Cupon).Scan(&numero)
+	if err != nil || !numero.Valid {
+		return dominio.ErrCuponRepetido
+	}
+	return &dominio.CuponRepetido{VentaNumeroTicket: numero.Int64}
 }

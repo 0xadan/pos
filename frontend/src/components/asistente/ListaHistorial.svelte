@@ -1,61 +1,40 @@
 <script lang="ts">
-  // Historial del Asistente (dibujos AsistenteVacio, DatosFilas): «+ Nueva consulta», «ANTERIORES» con la primera
-  // pregunta y la fecha, la fila elegida con la barra azul de Ventas y «Cargar más» solo si hay cursor. Se ve
-  // siempre, también cuando el asistente no se puede usar.
+  // Historial (H-Asistente): «Antes preguntaste», la primera pregunta de cada consulta y «Cargar más» si hay cursor.
   import { fechaHistorial } from '../../lib/asistente'
   import type { ResumenConversacion } from '../../lib/asistenteApi'
+  import Boton from '../base/Boton.svelte'
 
   interface Props {
     historial: ResumenConversacion[]
     elegida: number | null
-    /** Hay un cursor para pedir más. */
     hayMas: boolean
     cargandoMas: boolean
     /** Mientras responde no se cambia de conversación. */
     bloqueada: boolean
     ahora?: Date
     onElegir: (id: number) => void
-    onNueva: () => void
     onMas: () => void
   }
-  let { historial, elegida, hayMas, cargandoMas, bloqueada, ahora, onElegir, onNueva, onMas }: Props = $props()
+  let { historial, elegida, hayMas, cargandoMas, bloqueada, ahora, onElegir, onMas }: Props = $props()
 </script>
 
-<aside aria-label="Consultas anteriores" class="flex w-[18.75em] shrink-0 flex-col gap-[0.25em] overflow-y-auto border-r border-superficie-2 px-[0.75em] py-[1em]">
-  <button
-    type="button"
-    disabled={bloqueada}
-    class="mb-[0.5em] h-[3em] shrink-0 rounded-[0.625em] border border-dashed border-borde-fuerte bg-white text-[0.9375em] font-semibold text-tinta-suave hover:bg-suave disabled:opacity-60"
-    data-testid="asistente-nueva"
-    onclick={onNueva}>+ Nueva consulta</button
-  >
-  <div class="px-[0.75em] pt-[0.25em] pb-[0.375em] text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">Anteriores</div>
+<div class="shrink-0 overflow-hidden rounded-control border border-linea text-control">
+  <div class="sobre-azul flex h-6.5 items-center bg-azul px-3 text-minimo font-bold text-white">Antes preguntaste</div>
   {#if historial.length === 0}
-    <div class="px-[0.75em] py-[0.5em] text-[0.9375em] text-tinta-2" data-testid="asistente-sin-historial">Todavía no hay consultas.</div>
+    <div class="px-3 py-2 text-tinta-suave" data-testid="asistente-sin-historial">Todavía no hay consultas.</div>
   {/if}
   {#each historial as c (c.id)}
-    {@const elegidaFila = c.id === elegida}
     <button
       type="button"
       disabled={bloqueada}
-      aria-current={elegidaFila ? 'true' : undefined}
-      class="flex h-[3.75em] shrink-0 flex-col justify-center gap-[0.125em] rounded-[0.625em] px-[0.75em] text-left text-tinta disabled:opacity-60 {elegidaFila
-        ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
-        : 'hover:bg-suave'}"
+      aria-current={c.id === elegida ? 'true' : undefined}
+      title={fechaHistorial(c.creadoEn, ahora)}
+      class="flex h-8.5 w-full cursor-pointer items-center border-0 border-b border-linea-renglon px-3 text-left text-tinta disabled:cursor-default disabled:opacity-60 {c.id === elegida ? 'bg-azul-claro font-bold shadow-[inset_4px_0_0_var(--color-azul)]' : 'bg-superficie enabled:hover:bg-azul-muy-claro'}"
       data-testid="asistente-fila"
       onclick={() => onElegir(c.id)}
     >
-      <span class="max-w-full truncate text-[0.9375em] font-semibold">{c.primeraPregunta}</span>
-      <span class="text-[0.8125em] tabular-nums text-tinta-2">{fechaHistorial(c.creadoEn, ahora)}</span>
+      <span class="min-w-0 truncate">{c.primeraPregunta}</span>
     </button>
   {/each}
-  {#if hayMas}
-    <button
-      type="button"
-      disabled={cargandoMas}
-      class="mt-[0.25em] h-[2.75em] shrink-0 rounded-[0.5em] border border-borde bg-white text-[0.875em] font-semibold text-tinta hover:bg-suave disabled:opacity-60"
-      data-testid="asistente-mas"
-      onclick={onMas}>Cargar más</button
-    >
-  {/if}
-</aside>
+</div>
+{#if hayMas}<Boton tamano="chico" class="shrink-0 self-start" disabled={cargandoMas} data-testid="asistente-mas" onclick={onMas}>Cargar más</Boton>{/if}

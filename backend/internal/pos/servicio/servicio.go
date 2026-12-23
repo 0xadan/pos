@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -44,6 +45,8 @@ func Acciones() []string {
 	return []string{
 		AccionItemBorrado,
 		AccionItemRestaurado,
+		AccionPartesDevueltas,
+		AccionParteDevueltaAMano,
 		AccionTicketCancelado,
 		AccionFiadoSobreLimite,
 		AccionTicketReimpreso,
@@ -78,6 +81,8 @@ type MasUsadoTurno struct {
 type VerificadorTurno interface {
 	ExigirTurnoAbierto(ctx context.Context, q db.Ejecutor) (int64, error)
 	MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID int64) ([]MasUsadoTurno, error)
+	// MasUsadosPrevistos es la lista que se fijaría si se abriera el turno ahora (caja sin turno).
+	MasUsadosPrevistos(ctx context.Context, q db.Ejecutor) ([]MasUsadoTurno, error)
 }
 
 // AltaProductoRapido son los datos mínimos para dar de alta un producto desde caja (CP-02).
@@ -312,10 +317,18 @@ type Repositorio interface {
 	LeerEsperandoPago(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error)
 	ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error)
+	// ListarClavesPausadas devuelve las ventas en espera de todos los dispositivos (Cierre Z).
+	ListarClavesPausadas(ctx context.Context, q db.Ejecutor) ([]ClaveVenta, error)
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
+	// Devoluciones de las partes ya cobradas de un cobro mixto (solo agregado; cambian de estado).
+	InsertarDevolucionTramo(ctx context.Context, tx db.Ejecutor, d DevolucionTramo) error
+	CambiarDevolucionTramo(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia string, en time.Time) (bool, error)
+	DevolucionesTramoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]DevolucionTramo, error)
+	DevolucionesTramoSinResolver(ctx context.Context, q db.Ejecutor) ([]DevolucionTramo, error)
+	LeerDevolucionTramo(ctx context.Context, q db.Ejecutor, id int64) (DevolucionTramo, bool, error)
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarFacturaVenta enciende o apaga la marca de factura de una venta EnCurso (tecla C).
@@ -382,6 +395,7 @@ type VentaTicket struct {
 
 // Servicio orquesta los casos de uso de venta en caja.
 type Servicio struct {
+	recargos        atomic.Pointer[dominio.TablaRecargos] // RF-53: tabla cuotas → recargo del Dueño
 	base            *db.Base
 	repo            Repositorio
 	turno           VerificadorTurno
@@ -575,3 +589,6 @@ func dispositivoDe(ctx context.Context) (sesion.Dispositivo, error) {
 	}
 	return disp, nil
 }
+
+// ClaveVenta identifica una venta y el dispositivo que la tiene.
+type ClaveVenta struct{ VentaID, DispositivoID int64 }

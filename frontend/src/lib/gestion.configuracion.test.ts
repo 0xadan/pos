@@ -23,7 +23,7 @@ describe('seccionesConfiguracionPara', () => {
     expect(SECCIONES_CONFIGURACION[i].texto).toBe('Usuarios y PIN')
     expect(SECCIONES_CONFIGURACION[i - 1].id).toBe('facturacion')
     expect(SECCIONES_CONFIGURACION[i + 1].id).toBe('backup')
-    expect(SECCIONES_CONFIGURACION).toHaveLength(11)
+    expect(SECCIONES_CONFIGURACION).toHaveLength(9)
   })
 
   it('Dueño verificado: las 14', () => {
@@ -40,7 +40,7 @@ describe('seccionesConfiguracionPara', () => {
     const v = ids(CAJERO)
     for (const s of ['usuarios', 'facturacion']) expect(v).not.toContain(s)
     expect(v).toEqual(SECCIONES_CONFIGURACION.map((s) => s.id).filter((s) => !['usuarios', 'facturacion'].includes(s)))
-    expect(v).toHaveLength(9)
+    expect(v).toHaveLength(7)
   })
 })
 
@@ -52,9 +52,10 @@ describe('seccionConfiguracionPermitida', () => {
   })
   it('el enlace viejo «opciones» entra por Caja y teclas, también para el Cajero', () => {
     expect(seccionConfiguracionPermitida(['opciones'], CAJERO)).toBe('caja-y-teclas')
+    expect(seccionConfiguracionPermitida(['precios-y-stock'], CAJERO)).toBe('fiado')
   })
   it('las secciones nuevas las ve también el Cajero (lo que veía en Opciones)', () => {
-    for (const s of ['fiado', 'precios-y-stock', 'asistente-e-ia', 'diagnostico']) expect(ids(CAJERO)).toContain(s)
+    for (const s of ['fiado', 'asistente-e-ia', 'diagnostico']) expect(ids(CAJERO)).toContain(s)
   })
   it('una permitida se respeta', () => {
     expect(seccionConfiguracionPermitida(['usuarios'], DUENO_VERIFICADO)).toBe('usuarios')

@@ -38,7 +38,6 @@ test('RN-23.3 elegir a qué transferencia corresponde un cobro', async ({ page }
 
   await abrirEmparejada(page)
   await page.goto('/#/facturacion-pendiente')
-  await page.getByRole('button', { name: /^Avisos/ }).or(page.getByRole('tab', { name: /^Avisos/ })).first().click()
   const tarjeta = page.getByTestId('a-elegir-9')
   await expect(tarjeta).toContainText('Ticket 41: ¿cuál es su transferencia?')
   await expect(tarjeta).toContainText('su factura se descartó: no se hace otra')

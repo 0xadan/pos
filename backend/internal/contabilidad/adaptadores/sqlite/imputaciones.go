@@ -57,7 +57,8 @@ func (*Repositorio) DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID
 
 // AbonosConRemanente devuelve los abonos (monto < 0) con parte sin imputar, en orden fecha_hora, id.
 func (*Repositorio) AbonosConRemanente(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AbonoPendienteCC, error) {
-	filas, err := q.QueryContext(ctx, `SELECT m.id, -m.monto_centavos - COALESCE(SUM(i.monto_centavos), 0)
+	filas, err := q.QueryContext(ctx, `SELECT m.id, -m.monto_centavos - COALESCE(SUM(i.monto_centavos), 0),
+			EXISTS (SELECT 1 FROM pago p JOIN cobro_cc_excedente x ON x.pago_id = p.id WHERE p.movimiento_cc_id = m.id AND x.facturado = 1)
 		FROM movimiento_cc m LEFT JOIN imputacion_cc i ON i.abono_movimiento_id = m.id
 		WHERE m.cliente_id = ? AND m.monto_centavos < 0
 		GROUP BY m.id HAVING -m.monto_centavos - COALESCE(SUM(i.monto_centavos), 0) > 0
@@ -70,7 +71,7 @@ func (*Repositorio) AbonosConRemanente(ctx context.Context, q db.Ejecutor, clien
 	for filas.Next() {
 		var a dominio.AbonoPendienteCC
 		var r int64
-		if err := filas.Scan(&a.MovimientoID, &r); err != nil {
+		if err := filas.Scan(&a.MovimientoID, &r, &a.YaFacturado); err != nil {
 			return nil, err
 		}
 		a.RemanenteCentavos = dinero.Centavos(r)

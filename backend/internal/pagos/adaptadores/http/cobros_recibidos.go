@@ -27,6 +27,18 @@ type cobroRecibidoSalida struct {
 	E2EFin            *string                 `json:"e2e_fin"`
 	Comprobante       *comprobanteCobroSalida `json:"comprobante"`
 	MotivoARevisar    *string                 `json:"motivo_a_revisar"`
+	NombrePagador     string                  `json:"nombre_pagador,omitempty"`
+	Medio             string                  `json:"medio,omitempty"`
+	VentaFacturada    *bool                   `json:"venta_facturada,omitempty"`
+	MarcadoPor        string                  `json:"marcado_por,omitempty"`
+	VentaSugerida     *int64                  `json:"venta_sugerida,omitempty"`
+	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
+}
+
+type pagoAnotadoSalida struct {
+	FechaHora     string `json:"fecha_hora"`
+	Cliente       string `json:"cliente"`
+	MontoCentavos int64  `json:"monto_centavos"`
 }
 
 type comprobanteCobroSalida struct {
@@ -35,6 +47,7 @@ type comprobanteCobroSalida struct {
 	Numero          *int64 `json:"numero"`
 	MontoCentavos   int64  `json:"monto_centavos"`
 	CobroRecibidoID int64  `json:"cobro_recibido_id"`
+	PuntoVenta      int    `json:"punto_venta"`
 }
 
 func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
@@ -50,9 +63,19 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	var cbte *comprobanteCobroSalida
 	if c.Comprobante != nil {
 		cbte = &comprobanteCobroSalida{ID: c.Comprobante.ID, Estado: c.Comprobante.Estado, Numero: c.Comprobante.Numero,
-			MontoCentavos: c.Comprobante.Monto, CobroRecibidoID: c.Comprobante.CobroRecibidoID}
+			MontoCentavos: c.Comprobante.Monto, CobroRecibidoID: c.Comprobante.CobroRecibidoID, PuntoVenta: c.Comprobante.PuntoVenta}
+	}
+	var facturada *bool
+	if c.VentaNumeroTicket != nil {
+		facturada = &c.VentaFacturada
+	}
+	var anotado *pagoAnotadoSalida
+	if p := c.PagoAnotado; p != nil {
+		anotado = &pagoAnotadoSalida{FechaHora: db.Fecha(p.Fecha), Cliente: p.Cliente, MontoCentavos: int64(p.Monto)}
 	}
 	return cobroRecibidoSalida{
+		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
+		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
 		ID:                c.ID,
 		CuentaCobroID:     c.CuentaCobroID,
 		CuentaNombre:      c.CuentaNombre,

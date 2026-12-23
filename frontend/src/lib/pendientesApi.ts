@@ -4,7 +4,7 @@
 import { ErrorApi, type Api } from './api'
 import type { EstadoComprobante } from './comprobantesApi'
 
-export type MotivoComprobante = 'MAS_DE_24H' | 'RECHAZADO' | 'SERIE_TRABADA' | 'DETENIDA' | 'VENCIDO' | 'EN_TRAMITE'
+export type MotivoComprobante = 'MAS_DE_24H' | 'RECHAZADO' | 'SERIE_TRABADA' | 'ESPERA_ANTERIOR' | 'DETENIDA' | 'VENCIDO' | 'EN_TRAMITE'
 export type MotivoEvento = 'SIN_PUNTO_VENTA' | 'ELEGIR_TRANSFERENCIA' | 'ERROR' | 'EN_ESPERA'
 export type AccionPendiente = 'reenviar' | 'descartar' | 'destrabar'
 export type ResultadoReintento = 'ADELANTADO' | 'EN_CURSO'
@@ -51,7 +51,23 @@ export interface ComprobantePendiente {
   reintentable?: boolean
 }
 
-export interface EventoPendiente {
+/** Cobro de una venta sin factura (BACKEND-PENDIENTE «Fidelidad al lienzo»; hoy el backend no lo manda). */
+export interface CobroSinFactura {
+  medio?: string
+  cuentaNombre?: string
+  montoCentavos?: number
+}
+
+/** Factura descartada (BACKEND-PENDIENTE «Fidelidad al lienzo»; hoy el backend no la lista). */
+export interface DescartadoPendiente extends CobroSinFactura {
+  comprobanteId: number
+  ventaId: number | null
+  creado: string
+  descartado: string
+  motivo: string
+}
+
+export interface EventoPendiente extends CobroSinFactura {
   id: number
   evento: string
   estado: 'PENDIENTE' | 'ERROR'
@@ -64,7 +80,7 @@ export interface EventoPendiente {
   alerta: boolean
 }
 
-export interface OmitidoPendiente {
+export interface OmitidoPendiente extends CobroSinFactura {
   eventoId: number
   ventaId: number | null
   pagoId: number | null
@@ -77,6 +93,7 @@ export interface Pendientes {
   comprobantes: ComprobantePendiente[]
   eventos: EventoPendiente[]
   omitidos: OmitidoPendiente[]
+  descartados?: DescartadoPendiente[]
 }
 
 export interface LadoComprobante {
@@ -110,9 +127,11 @@ export class ErrorConflictoArca extends ErrorApi {
 export interface ClientePendientes {
   listar(): Promise<Pendientes>
   leerReceptor(id: number, pin: string): Promise<ReceptorCompleto>
-  reenviar(id: number, pin: string, receptor: ReceptorCompleto | null): Promise<void>
+  /** `motivo`: `guardado: false` si el backend todavía no lo recibe (se reenvía igual). */
+  reenviar(id: number, pin: string, receptor: ReceptorCompleto | null, motivo?: string): Promise<{ guardado: boolean }>
   descartar(id: number, pin: string, motivo: string): Promise<void>
-  destrabar(id: number, pin: string, motivo: string, confirmarConflicto?: boolean): Promise<ResultadoDestrabe>
+  /** `numeroArca`: solo en una `DETENIDA` que ya estaba en ARCA (queda facturada con ese número). */
+  destrabar(id: number, pin: string, motivo: string, confirmarConflicto?: boolean, numeroArca?: number): Promise<ResultadoDestrabe>
   /** T-DIS-06: adelanta el reintento automático (sin PIN). EN_CURSO = ya se estaba probando. */
   reintentar?(id: number): Promise<ResultadoReintento>
 }
@@ -148,10 +167,16 @@ interface ComprobanteJSON {
   reintentable?: boolean
 }
 
+interface CobroJSON {
+  medio?: string
+  cuenta_nombre?: string
+  monto_centavos?: number
+}
+
 interface ListadoJSON {
   alertas: number
   comprobantes?: ComprobanteJSON[] | null
-  eventos?: Array<{
+  eventos?: Array<CobroJSON & {
     id: number
     evento: string
     estado: 'PENDIENTE' | 'ERROR'
@@ -163,7 +188,8 @@ interface ListadoJSON {
     creado: string
     alerta: boolean
   }> | null
-  omitidos?: Array<{ evento_id: number; venta_id?: number | null; pago_id?: number | null; creado: string; alerta: boolean }> | null
+  omitidos?: Array<CobroJSON & { evento_id: number; venta_id?: number | null; pago_id?: number | null; creado: string; alerta: boolean }> | null
+  descartados?: Array<CobroJSON & { comprobante_id: number; venta_id?: number | null; creado: string; descartado: string; motivo: string }> | null
 }
 
 function comprobante(c: ComprobanteJSON): ComprobantePendiente {
@@ -188,6 +214,14 @@ function comprobante(c: ComprobanteJSON): ComprobantePendiente {
     acciones: c.acciones ?? [],
     alerta: c.alerta,
     ...(c.reintentable !== undefined ? { reintentable: c.reintentable } : {}),
+  }
+}
+
+function cobro(c: CobroJSON): CobroSinFactura {
+  return {
+    ...(c.medio !== undefined ? { medio: c.medio } : {}),
+    ...(c.cuenta_nombre !== undefined ? { cuentaNombre: c.cuenta_nombre } : {}),
+    ...(c.monto_centavos !== undefined ? { montoCentavos: c.monto_centavos } : {}),
   }
 }
 
@@ -216,6 +250,7 @@ export function crearClientePendientes(api: Api): ClientePendientes {
         alertas: r.alertas,
         comprobantes: (r.comprobantes ?? []).map(comprobante),
         eventos: (r.eventos ?? []).map((e) => ({
+          ...cobro(e),
           id: e.id,
           evento: e.evento,
           estado: e.estado,
@@ -228,12 +263,25 @@ export function crearClientePendientes(api: Api): ClientePendientes {
           alerta: e.alerta,
         })),
         omitidos: (r.omitidos ?? []).map((o) => ({
+          ...cobro(o),
           eventoId: o.evento_id,
           ventaId: o.venta_id ?? null,
           pagoId: o.pago_id ?? null,
           creado: o.creado,
           alerta: o.alerta,
         })),
+        ...(r.descartados
+          ? {
+              descartados: r.descartados.map((d) => ({
+                ...cobro(d),
+                comprobanteId: d.comprobante_id,
+                ventaId: d.venta_id ?? null,
+                creado: d.creado,
+                descartado: d.descartado,
+                motivo: d.motivo,
+              })),
+            }
+          : {}),
       }
     },
     async leerReceptor(id, pin) {
@@ -241,13 +289,27 @@ export function crearClientePendientes(api: Api): ClientePendientes {
       const r = await api.pedir<{ doc_tipo: number; doc_nro: string; condicion_iva: number }>('POST', `${base(id)}/receptor`, { pin })
       return { docTipo: r.doc_tipo, docNro: r.doc_nro, condicionIva: r.condicion_iva }
     },
-    async reenviar(id, pin, receptor) {
+    async reenviar(id, pin, receptor, motivo) {
       exigirId(id)
       const cuerpo = {
         pin,
         receptor: receptor === null ? null : { doc_tipo: receptor.docTipo, doc_nro: receptor.docNro, condicion_iva: receptor.condicionIva },
       }
-      await api.pedir('POST', `${base(id)}/reenviar`, cuerpo)
+      const ruta = `${base(id)}/reenviar`
+      const texto = motivo?.trim() ?? ''
+      if (texto === '') {
+        await api.pedir('POST', ruta, cuerpo)
+        return { guardado: true }
+      }
+      try {
+        await api.pedir('POST', ruta, { ...cuerpo, motivo: texto })
+        return { guardado: true }
+      } catch (e) {
+        // El backend rechaza campos que no conoce antes de hacer nada: se reenvía sin el motivo.
+        if (!(e instanceof ErrorApi && e.codigo === 'datos_invalidos')) throw e
+        await api.pedir('POST', ruta, cuerpo)
+        return { guardado: false }
+      }
     },
     async descartar(id, pin, motivo) {
       exigirId(id)
@@ -259,10 +321,11 @@ export function crearClientePendientes(api: Api): ClientePendientes {
       return r.resultado
     },
 
-    async destrabar(id, pin, motivo, confirmarConflicto) {
+    async destrabar(id, pin, motivo, confirmarConflicto, numeroArca) {
       exigirId(id)
-      const cuerpo: { pin: string; motivo: string; confirmar_conflicto?: boolean } = { pin, motivo: motivo.trim() }
+      const cuerpo: { pin: string; motivo: string; confirmar_conflicto?: boolean; numero_arca?: number } = { pin, motivo: motivo.trim() }
       if (confirmarConflicto === true) cuerpo.confirmar_conflicto = true
+      if (numeroArca !== undefined) cuerpo.numero_arca = numeroArca
       try {
         const r = await api.pedir<{ resultado: ResultadoDestrabeTipo; comprobante?: ComprobanteJSON | null }>('POST', `${base(id)}/destrabar`, cuerpo)
         return { resultado: r.resultado, comprobante: r.comprobante ? comprobante(r.comprobante) : null }

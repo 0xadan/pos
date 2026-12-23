@@ -33,6 +33,7 @@ var (
 	ErrProductoNoExiste = &Error{CodigoNoExiste, "Ese producto no existe."}
 	ErrProductoInactivo = &Error{"producto_inactivo", "Ese producto está dado de baja."}
 	ErrProductoSinStock = &Error{"producto_no_aplica", "Ese producto no se puede dar de baja: es de precio libre."}
+	ErrImpresionMermas  = &Error{"no_disponible", "No se pudo imprimir el informe. Revisá la impresora y probá de nuevo."}
 	ErrPeriodoMerma     = &Error{CodigoDatosInvalidos, "El período tiene que ser fechas AAAA-MM-DD, con «desde» no posterior a «hasta»."}
 )
 
@@ -97,14 +98,23 @@ type PedidoMerma struct {
 	Motivo     string
 }
 
+// VistaPreviaMerma es lo que pasaría con un producto si se diera de baja. Stock y Queda son nil sin control de stock
+// (Queda, también sin cantidad); Perdida, sin cantidad.
+type VistaPreviaMerma struct {
+	Stock, Queda *dinero.Milesimas
+	Perdida      *dinero.Centavos
+}
+
 // ProductoMerma es lo que hace falta saber de un producto para darlo de baja.
 type ProductoMerma struct {
-	ID        int64
-	Nombre    string
-	Tipo      string
-	Activo    bool
-	Costo     dinero.Centavos
-	CostoReal bool
+	ControlaStock bool // marca propia o de la categoría; el interruptor general lo aplica el servicio
+	Stock         dinero.Milesimas
+	ID            int64
+	Nombre        string
+	Tipo          string
+	Activo        bool
+	Costo         dinero.Centavos
+	CostoReal     bool
 }
 
 // ResumenMermas totaliza un período por tipo y por producto (RF-51, CP-15: la merma resta de la ganancia).

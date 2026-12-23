@@ -1,13 +1,13 @@
 <script lang="ts">
   // Intervalo de consulta de cobros recibidos (30–60 s, RF-80, RN-21).
-  // T-DIS-06: boceto ConfigCobrosRecibidos.
+  // Panel de las opciones de Mercado Pago, en «Cuentas de cobro».
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
-  import BotonGuardar from './BotonGuardar.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Panel from '../base/Panel.svelte'
+  import { mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
-  import SeccionConfig from './SeccionConfig.svelte'
 
   const MIN_INTERVALO_S = 30
   const MAX_INTERVALO_S = 60
@@ -39,19 +39,17 @@
   }
 </script>
 
-<SeccionConfig titulo="Cobros recibidos" descripcion="Cada cuánto consulta el sistema los cobros recibidos de las cuentas activadas (se aplica al instante).">
-  {#snippet accion()}
-    <BotonGuardar onclick={() => void alGuardar()} />
-  {/snippet}
-  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
-  <div class="{CLASE_SECCION} shrink-0">
-    <div class="max-w-[27.5em]">
-      <CampoGestion
-        etiqueta="Revisar cobros nuevos cada (segundos, de {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
-        para="cobros-intervalo"
-      >
-        <input id="cobros-intervalo" class="campo-gestion" inputmode="numeric" bind:value={intervaloTexto} aria-invalid={error !== '' ? 'true' : undefined} />
-      </CampoGestion>
-    </div>
+<Panel titulo="Cobros recibidos" class="shrink-0">
+  <p class="m-0 text-detalle text-tinta-suave">Cada cuánto consulta el sistema los cobros de las cuentas activadas (se aplica al instante).</p>
+  <Resultado {estado} {error} />
+  <div class="flex items-end gap-2">
+    <Campo
+      class="w-90"
+      rotulo="Revisar cobros nuevos cada (segundos, de {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
+      inputmode="numeric"
+      bind:value={intervaloTexto}
+      invalido={error !== ''}
+    />
+    <Boton tamano="encabezado" onclick={() => void alGuardar()} aria-label="Guardar intervalo · PIN">Guardar</Boton>
   </div>
-</SeccionConfig>
+</Panel>

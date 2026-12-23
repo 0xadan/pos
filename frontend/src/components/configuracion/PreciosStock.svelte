@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Precios y stock: redondeo de precios calculados, días de precio desactualizado y control de stock (RF-19, RF-45).
-  // Mismo guardado con PIN de siempre (RN-21). T-DIS-10 (propuesta 0057); antes en «Opciones».
-  // T-DIS-22 (RF-12, ADR 0080): tarjeta «Códigos de barras» con una casilla por fuente del alta por código; la
-  // atribución de los datos y las fotos va detrás del «?».
+  // «Fiado, precios y stock» (lámina H-Fiado-precios-y-stock): el panel de Fiado, el redondeo y los días de precio sin
+  // cambiar (RF-19, RF-45), el control de stock, de dónde salen los datos de un código nuevo (RF-12, ADR 0080) y los
+  // impuestos de las compras (RF-92). Un solo «Guardar» (RN-21).
   import { onMount, untrack } from 'svelte'
   import { pbAEntrada } from '../../lib/formProducto'
   import { crearClienteImpuestosCompra, pbDeImpuesto, type ImpuestoAGuardar, type ImpuestoCompra } from '../../lib/impuestosCompra'
@@ -11,42 +10,49 @@
   import { centavosAEntrada } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { MENSAJE_DIAS_MAS_VENDIDOS, parsearDiasMasVendidos } from '../../lib/configuracionVista'
+  import { MENSAJE_NO_DISPONIBLE } from '../../lib/gestionPanelesApi'
   import { stockGlobal } from '../../stores/stockGlobal.svelte'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
   import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type PedirPin } from './comun'
-  import { ATRIBUCION_FUENTES_CODIGOS, NOMBRES, fuentesCodigosDe } from './flagsComun'
+  import { ATRIBUCION_FUENTES_CODIGOS, fuentesCodigosDe } from './flagsComun'
+  import AjusteLlave from './AjusteLlave.svelte'
   import AvisoReinicio from './AvisoReinicio.svelte'
   import BotonGuardar from './BotonGuardar.svelte'
-  import BotonAyuda from '../gestion/BotonAyuda.svelte'
-  import FilaAjuste from './FilaAjuste.svelte'
-  import Interruptor from './Interruptor.svelte'
-  import Segmentado from './Segmentado.svelte'
+  import Fiado from './Fiado.svelte'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
   let { flags, guardar, pedirPin }: { flags: Configuracion['flags']; guardar: GuardarSeccion; pedirPin?: PedirPin } = $props()
 
-  // Impuestos de compra (RF-92): los dos de IVA son fijos; los demás se escriben acá. Siempre hay un renglón vacío al
-  // final para agregar otro y, para sacar uno, se le borra el nombre. Se guardan con el «Guardar» de la sección.
+  let fiado = $state<ReturnType<typeof Fiado>>()
+
+  // Impuestos de compra (RF-92): los dos de IVA son fijos; los demás se agregan, se cambian o se quitan acá y se
+  // guardan con el «Guardar» de la sección.
   const impuestosApi = crearClienteImpuestosCompra(api)
-  interface Renglon { id?: number; nombre: string; pb: string }
-  let renglones = $state<Renglon[]>([{ nombre: '', pb: '' }])
-  let base = ''
+  interface Renglon {
+    id?: number
+    nombre: string
+    pb: string
+    editando: boolean
+  }
+  let renglones = $state<Renglon[]>([])
+  let base = $state('[]')
   let errorImpuestos = $state('')
+  let noSeQuita = $state(false)
   const fijos = $derived(impuestosCompra.lista.filter((i) => i.esIva))
-  const clave = (r: Renglon[]): string => JSON.stringify(r.filter((x) => x.nombre.trim() !== '').map((x) => [x.id ?? 0, x.nombre.trim(), x.pb.trim()]))
+  const clave = (r: Renglon[]): string => JSON.stringify(r.filter((x) => x.nombre.trim() !== '' || x.pb.trim() !== '').map((x) => [x.id ?? 0, x.nombre.trim(), x.pb.trim()]))
   function ponerRenglones(l: ImpuestoCompra[]): void {
-    renglones = [...l.filter((i) => !i.esIva).map((i) => ({ id: i.id, nombre: i.nombre, pb: pbAEntrada(i.pb) })), { nombre: '', pb: '' }]
+    renglones = l.filter((i) => !i.esIva).map((i) => ({ id: i.id, nombre: i.nombre, pb: pbAEntrada(i.pb), editando: false }))
     base = clave(renglones)
   }
   onMount(() => {
     if (pedirPin === undefined) return
     void impuestosCompra.cargar().then(() => ponerRenglones(impuestosCompra.lista))
   })
-  function alEscribirRenglon(): void {
-    errorImpuestos = ''
-    const ultimo = renglones[renglones.length - 1]
-    if (ultimo.nombre.trim() !== '' || ultimo.pb.trim() !== '') renglones.push({ nombre: '', pb: '' })
-  }
   /** null = no cambió nada; 'invalido' = hay un renglón mal (el aviso queda debajo). */
   function impuestosAGuardar(): ImpuestoAGuardar[] | null | 'invalido' {
     if (pedirPin === undefined || clave(renglones) === base) return null
@@ -68,13 +74,14 @@
     return salida
   }
 
-  // «Redondear de a»: No / $10 / $50 / $100 (lienzo 00f4). Un valor guardado distinto (p. ej. $25) se suma como opción para no perderlo.
+  // «Redondear los precios calculados»: no, o hacia arriba a $10 / $50 / $100. Un valor guardado distinto se suma.
   const BASE_REDONDEO = [0, 1000, 5000, 10000]
   const opcionesRedondeo = $derived.by(() => {
     const guardado = Number(flags.valores.redondeo_precio_multiplo_centavos)
     const todos = BASE_REDONDEO.includes(guardado) || !Number.isFinite(guardado) ? BASE_REDONDEO : [...BASE_REDONDEO, guardado].sort((x, y) => x - y)
-    return todos.map((c) => ({ id: String(c), texto: c === 0 ? 'No' : `$${centavosAEntrada(c)}` }))
+    return todos.map((c) => ({ id: String(c), nombre: c === 0 ? 'No redondear' : `Hacia arriba, a $${centavosAEntrada(c)}` }))
   })
+  const margenMinimo = $derived(Number(flags.valores.oferta_margen_minimo_pb ?? 1500))
 
   const editables = $derived(new Set(flags.catalogo.filter((f) => f.editable).map((f) => f.clave)))
 
@@ -89,18 +96,20 @@
   }
 
   let b = $state(untrack(inicial))
-  // Un solo interruptor para las dos fuentes de códigos; prendido si alguna lo está.
-  const fuentesPrendidas = $derived(b.fuentes.openfoodfacts || b.fuentes.preciosclaros)
+  let baseFlags = $state(untrack(inicial))
   let estado = $state('')
   let error = $state('')
-  // T-PC6-05 (RF-45, HU-15, ConfigOpcionesPrecioError): el error de rango va bajo su campo.
+  // T-PC6-05 (RF-45, HU-15): el error de rango va bajo su campo.
   let errorPrecio = $state('')
+
+  const cambio = $derived(
+    JSON.stringify(b) !== JSON.stringify(baseFlags) || (pedirPin !== undefined && clave(renglones) !== base) || fiado?.hayCambios() === true,
+  )
 
   async function alGuardar(): Promise<void> {
     estado = ''
     error = ''
     errorPrecio = ''
-    const redondeo = Number(b.redondeo)
     const diasPrecio = editables.has('precio_desactualizado_dias') ? parsearDiasMasVendidos(b.precio_dias) : null
     if (editables.has('precio_desactualizado_dias') && diasPrecio === null) {
       errorPrecio = MENSAJE_DIAS_MAS_VENDIDOS
@@ -109,6 +118,8 @@
     errorImpuestos = ''
     const impuestos = impuestosAGuardar()
     if (impuestos === 'invalido') return
+    const deFiado = fiado?.preparar() ?? {}
+    if (deFiado === 'invalido') return
     try {
       if (impuestos !== null && pedirPin !== undefined) {
         const hecho = await pedirPin(async (pin) => {
@@ -118,14 +129,18 @@
         })
         if (!hecho) return
       }
+      if (pedirPin !== undefined && fiado !== undefined && !(await fiado.guardarLimite(pedirPin))) return
       estado = await guardar('flags', {
+        ...deFiado,
         ...(editables.has('stock_control_global') ? { stock_control_global: b.stock_control_global } : {}),
-        redondeo_precio_multiplo_centavos: redondeo,
+        ...(editables.has('redondeo_precio_multiplo_centavos') ? { redondeo_precio_multiplo_centavos: Number(b.redondeo) } : {}),
         ...(diasPrecio !== null ? { precio_desactualizado_dias: diasPrecio } : {}),
         ...(editables.has('fuentes_codigos') ? { fuentes_codigos: { ...b.fuentes } } : {}),
       })
       if (estado !== '') {
         b = inicial()
+        baseFlags = inicial()
+        fiado?.terminar()
         // Aplica al instante (RF-19): se relee el estado que consumen ficha, categorías y mapa.
         if (editables.has('stock_control_global')) stockGlobal.fijar(b.stock_control_global)
         void stockGlobal.releer()
@@ -137,86 +152,129 @@
   }
 </script>
 
-<SeccionConfig titulo="Precios y stock" descripcion="Cómo se redondean los precios calculados, cuándo un precio se considera viejo y si se controla el stock.">
+<SeccionConfig titulo="Fiado, precios y stock" claseCuerpo="grid content-start gap-3 grid-cols-2 max-[1279px]:grid-cols-1">
   {#snippet accion()}
-    <BotonGuardar onclick={() => void alGuardar()} />
+    <BotonGuardar inactivo={!cambio} onclick={() => void alGuardar()} />
   {/snippet}
   {#snippet avisos()}
+    {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
     <Resultado {estado} {error} />
   {/snippet}
-  {#if editables.has('redondeo_precio_multiplo_centavos') || editables.has('precio_desactualizado_dias')}
-    <div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie">
-      {#if editables.has('redondeo_precio_multiplo_centavos')}
-        <FilaAjuste compacta titulo="Redondear los precios calculados" detalle="Cuando el precio sale de costo + margen." ultima={!editables.has('precio_desactualizado_dias')} testid="flag-redondeo_precio_multiplo_centavos">
-          <Segmentado opciones={opcionesRedondeo} elegido={b.redondeo} onElegir={(id) => (b.redondeo = id)} etiqueta="Redondear de a" testid="redondeo" />
-        </FilaAjuste>
-      {/if}
-      {#if editables.has('precio_desactualizado_dias')}
-        <FilaAjuste
-          compacta
-          titulo="Avisarme si un precio no cambia en"
-          error={errorPrecio || undefined}
-          idError="flag-precio-dias-error"
-          ultima
-          testid="flag-precio_desactualizado_dias"
-        >
-          <input
-            id="flag-precio-dias"
-            class="campo-gestion num h-[2.8235em] w-[6.4706em] text-right {errorPrecio ? '!border-aviso !shadow-[0_0_0_1px_var(--color-aviso)]' : ''}"
-            inputmode="numeric"
-            autocomplete="off"
-            aria-label="Días sin cambiar el precio"
-            value={b.precio_dias}
-            oninput={(ev) => {
-              b.precio_dias = ev.currentTarget.value
-              errorPrecio = ''
-            }}
-            aria-invalid={errorPrecio ? 'true' : undefined}
-            aria-describedby={errorPrecio ? 'flag-precio-dias-error' : undefined}
-            data-clave="precio_desactualizado_dias"
-          />
-          días
-        </FilaAjuste>
-      {/if}
-    </div>
-  {/if}
-  {#if editables.has('stock_control_global') || editables.has('fuentes_codigos')}
-    <div class="shrink-0 rounded-[0.75em] border border-borde bg-superficie">
-      {#if editables.has('stock_control_global')}
-        <FilaAjuste compacta titulo="Controlar el stock" ultima={!editables.has('fuentes_codigos')} testid="flag-stock_control_global">
-          <Interruptor bind:checked={b.stock_control_global} etiqueta={NOMBRES.stock_control_global} />
-        </FilaAjuste>
-      {/if}
-      {#if editables.has('fuentes_codigos')}
-        <FilaAjuste compacta titulo="Buscar nombre y foto cuando escaneás algo nuevo" detalle="Usa Open Food Facts y Precios Claros." ultima testid="flag-fuentes_codigos">
-          <BotonAyuda texto={ATRIBUCION_FUENTES_CODIGOS} id="fuentes-codigos" />
-          <Interruptor checked={fuentesPrendidas} etiqueta="Buscar nombre y foto" onchange={(v) => (b.fuentes = { openfoodfacts: v, preciosclaros: v })} />
-        </FilaAjuste>
-      {/if}
-    </div>
-  {/if}
-  {#if pedirPin !== undefined}
-    <div class="flex shrink-0 flex-col gap-[0.5em] rounded-[0.75em] border border-borde bg-superficie px-[1em] py-[0.75em]" data-testid="impuestos-compra">
-      <div class="flex flex-col">
-        <h3 class="m-0 text-[1em] font-bold text-tinta">Impuestos de compra</h3>
-        <p class="m-0 text-[0.875em] text-tinta-2">Los que a veces le falta sumar al costo. En cada producto tildás los que correspondan. Para sacar uno, borrale el nombre.</p>
-      </div>
-      <ul class="m-0 flex list-none flex-col gap-[0.375em] p-0">
-        {#each fijos as i (i.id)}
-          <li class="grid grid-cols-[minmax(0,1fr)_7em] items-center gap-[0.5em] text-tinta-2">
-            <span class="flex h-[2.75em] items-center rounded-[0.625em] bg-fondo px-[0.75em]">{i.nombre}</span>
-            <span class="num flex h-[2.75em] items-center justify-end rounded-[0.625em] bg-fondo px-[0.75em]">{pbAEntrada(i.pb)} %</span>
-          </li>
-        {/each}
-        {#each renglones as r, n (n)}
-          <li class="grid grid-cols-[minmax(0,1fr)_7em] items-center gap-[0.5em]">
-            <input class="campo-gestion" type="text" maxlength="40" autocomplete="off" aria-label={r.nombre.trim() === '' ? 'Nombre del impuesto nuevo' : `Nombre del impuesto ${n + 1}`} placeholder="Otro impuesto (por ejemplo, Ingresos Brutos)" bind:value={r.nombre} oninput={alEscribirRenglon} data-testid="impuesto-nombre" />
-            <input class="campo-gestion num text-right" type="text" inputmode="decimal" autocomplete="off" aria-label="Porcentaje{r.nombre.trim() === '' ? '' : ` de ${r.nombre.trim()}`}" placeholder="%" bind:value={r.pb} oninput={alEscribirRenglon} data-testid="impuesto-pb" />
-          </li>
-        {/each}
-      </ul>
-      {#if errorImpuestos}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {errorImpuestos}</p>{/if}
-    </div>
-  {/if}
-  {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
+
+  <div class="flex min-w-0 flex-col gap-3">
+    <Fiado bind:this={fiado} {flags} />
+
+    {#if editables.has('redondeo_precio_multiplo_centavos') || editables.has('precio_desactualizado_dias')}
+      <Panel titulo="Precios" class="shrink-0">
+        <div class="flex items-start gap-2">
+          {#if editables.has('redondeo_precio_multiplo_centavos')}
+            <div class="min-w-0 flex-1" data-testid="flag-redondeo_precio_multiplo_centavos">
+              <ListaElegir rotulo="Redondear los precios calculados" data-testid="redondeo" bind:value={b.redondeo} opciones={opcionesRedondeo} />
+            </div>
+          {/if}
+          {#if editables.has('precio_desactualizado_dias')}
+            <div class="min-w-0 flex-1" data-testid="flag-precio_desactualizado_dias">
+              <Campo
+                rotulo="Avisar precio sin cambiar a los"
+                unidad="días"
+                id="flag-precio-dias"
+                inputmode="numeric"
+                data-clave="precio_desactualizado_dias"
+                value={b.precio_dias}
+                error={errorPrecio || null}
+                oninput={(ev) => {
+                  b.precio_dias = ev.currentTarget.value
+                  errorPrecio = ''
+                }}
+              />
+            </div>
+          {/if}
+        </div>
+        <p class="m-0 text-detalle text-tinta-suave">
+          El redondeo vale para costo + margen y para los aumentos por porcentaje. Los cobros nunca se redondean. El margen se define por categoría, en Productos › Categorías. Una oferta que deja menos del {pbAEntrada(margenMinimo)} % avisa y pide el PIN.
+        </p>
+      </Panel>
+    {/if}
+
+    {#if editables.has('stock_control_global')}
+      <Panel titulo="Stock" class="shrink-0">
+        <AjusteLlave
+          titulo="Controlar el stock"
+          etiqueta="Control de stock"
+          detalle="Apagado, no se descuenta ni se avisa de faltantes."
+          prendida={b.stock_control_global}
+          onCambiar={(v) => (b.stock_control_global = v)}
+          testid="flag-stock_control_global"
+        />
+        <p class="m-0 text-detalle text-tinta-suave">El stock nunca frena una venta: se puede vender aunque figure en cero.</p>
+      </Panel>
+    {/if}
+  </div>
+
+  <div class="flex min-w-0 flex-col gap-3">
+    {#if editables.has('fuentes_codigos')}
+      <Panel titulo="Dónde se buscan los códigos nuevos" class="shrink-0" testid="flag-fuentes_codigos">
+        <p class="m-0 text-detalle text-tinta-suave" title={ATRIBUCION_FUENTES_CODIGOS}>Al dar de alta un código desconocido se busca el nombre y la foto. Solo se envía el código.</p>
+        <AjusteLlave titulo="Open Food Facts" detalle="Alimentos, limpieza, perfumería y mascotas." prendida={b.fuentes.openfoodfacts} onCambiar={(v) => (b.fuentes.openfoodfacts = v)} testid="fuente-openfoodfacts" />
+        <AjusteLlave titulo="Precios Claros" detalle="Productos de supermercados argentinos." prendida={b.fuentes.preciosclaros} onCambiar={(v) => (b.fuentes.preciosclaros = v)} testid="fuente-preciosclaros" />
+        <Aviso tipo="apagado" titulo="Con las dos apagadas" texto="el producto nuevo se carga todo a mano." />
+      </Panel>
+    {/if}
+
+    {#if pedirPin !== undefined}
+      <Panel titulo="Impuestos de las compras" class="flex-1 shrink-0" testid="impuestos-compra">
+        <div class="overflow-hidden rounded-bloque border border-linea">
+          <table class="w-full table-fixed border-collapse text-control">
+            <thead class="bg-azul text-left text-detalle text-white">
+              <tr>
+                <th class="h-8 px-3 font-bold">Impuesto de las compras</th>
+                <th class="w-28 px-3 text-right font-bold">Alícuota</th>
+                <th class="w-22 px-2"><span class="sr-only">Quitar</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each fijos as i (i.id)}
+                <tr class="border-b border-linea-renglon last:border-b-0">
+                  <td class="h-8.5 px-3">{i.nombre}</td>
+                  <td class="num px-3 text-right">{pbAEntrada(i.pb)} %</td>
+                  <td class="px-2"><Boton tamano="renglon" aria-label="Quitar {i.nombre}" onclick={() => (noSeQuita = true)}>Quitar</Boton></td>
+                </tr>
+              {/each}
+              {#each renglones as r, n (n)}
+                <tr class="border-b border-linea-renglon last:border-b-0">
+                  {#if r.editando}
+                    <td class="px-2 py-1">
+                      <Campo rotulo={r.nombre.trim() === '' ? 'Nombre del impuesto nuevo' : `Nombre del impuesto ${n + 1}`} rotuloOculto maxlength={40} bind:value={r.nombre} data-testid="impuesto-nombre" />
+                    </td>
+                    <td class="px-2 py-1">
+                      <Campo rotulo="Porcentaje{r.nombre.trim() === '' ? '' : ` de ${r.nombre.trim()}`}" rotuloOculto unidad="%" inputmode="decimal" derecha bind:value={r.pb} data-testid="impuesto-pb" />
+                    </td>
+                  {:else}
+                    <td class="h-8.5 px-3">
+                      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left" title="Cambiar" onclick={() => (r.editando = true)}>{r.nombre}</button>
+                    </td>
+                    <td class="num px-3 text-right">{r.pb} %</td>
+                  {/if}
+                  <td class="px-2">
+                    <Boton
+                      tamano="renglon"
+                      aria-label="Quitar {r.nombre.trim() || 'el impuesto nuevo'}"
+                      onclick={() => {
+                        errorImpuestos = ''
+                        renglones.splice(n, 1)
+                      }}>Quitar</Boton
+                    >
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        {#if noSeQuita}<Aviso tipo="atencion" titulo={MENSAJE_NO_DISPONIBLE} onCerrar={() => (noSeQuita = false)} />{/if}
+        {#if errorImpuestos}<Aviso tipo="error" titulo={errorImpuestos} rol="alert" />{/if}
+        <Boton class="self-start" icono="mas" data-testid="impuesto-agregar" onclick={() => renglones.push({ nombre: '', pb: '', editando: true })}>Agregar un impuesto</Boton>
+        <p class="m-0 text-detalle text-tinta-suave">Son los renglones que aparecen al cargar una compra, para llegar al costo real.</p>
+      </Panel>
+    {/if}
+  </div>
 </SeccionConfig>

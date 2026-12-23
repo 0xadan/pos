@@ -17,7 +17,6 @@ const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 interface CuitApi {
   cuit: string
   facturado_centavos: number
-  facturado_por_c_centavos: number
   cobrado_digital_centavos: number
 }
 interface ConciliacionApi {
@@ -69,26 +68,27 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
 
     // HU-12: la tarjeta muestra lo que calcula el backend.
     await page.goto(`/#/conciliacion/${MES}`)
-    await expect(page.getByRole('heading', { name: 'Conciliación del mes' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
     const tarjeta = page.locator(`[data-testid="tarjeta-cuit"][data-cuit="${CUIT_FACTURABLE}"]`)
     await expect(tarjeta).toBeVisible()
-    // Con varios CUIT (en el CI las specs en serie dejan más cuentas) las tarjetas vienen plegadas: se abre la que se mira.
-    if ((await tarjeta.getAttribute('data-plegada')) === 'plegada') await tarjeta.locator('button[aria-expanded]').first().click()
     await expect(tarjeta.getByTestId('cuit-facturado')).toHaveText(formatearPantalla(cuitApi.facturado_centavos))
     await expect(tarjeta.getByTestId('cuit-cobrado')).toHaveText(formatearPantalla(cuitApi.cobrado_digital_centavos))
-    await expect(tarjeta.getByTestId('cuit-facturado-c')).toHaveText(formatearPantalla(cuitApi.facturado_por_c_centavos))
     // Por el id del cobro: con la suite entera otras specs dejan cobros del mismo monto en el mismo CUIT.
     const fila = page.locator(`[data-testid="fila-inconsistencia"][data-cobro="${sinFactura!.cobro_recibido_id}"]`).filter({ has: page.locator('[data-testid="accion-facturar"]') })
-    await expect(fila).toContainText('Cobro recibido sin factura')
+    await expect(fila).toContainText(`Cobro en MP Conc ${uid}`)
     await expect(fila.getByTestId('accion-facturar')).toBeVisible()
-    await expect(fila.getByTestId('accion-marcar_no_es_venta')).toBeVisible()
+    await expect(fila.getByRole('button')).toHaveText('Ir a Cobros')
 
-    // CP-69: el CSV del CUIT con lo facturado.
-    const [csv] = await Promise.all([page.waitForEvent('download'), tarjeta.getByTestId('cuit-csv').click()])
+    // CP-69: el CSV del CUIT con lo facturado («Planilla», con el CUIT elegido arriba).
+    await page.getByTestId('conciliacion-cuits').selectOption(CUIT_FACTURABLE)
+    await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(1)
+    const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cuit-csv').click()])
     expect(csv.suggestedFilename()).toBe(`comprobantes-${CUIT_FACTURABLE}-${MES}.csv`)
     const textoCsv = readFileSync((await csv.path())!, 'utf8')
     expect(textoCsv).toContain('3500')
-    await expect(tarjeta.getByTestId('cuit-csv')).toHaveText('✓ Descargado')
+    await expect(page.getByTestId('cuit-csv')).toHaveText('✓ Descargado')
+    await page.getByTestId('conciliacion-cuits').selectOption('')
+    await expect(page).toHaveURL(new RegExp(`#/conciliacion/${MES}$`))
 
     // CP-69: el paquete del mes, dos veces, con los mismos bytes.
     const bajar = async (): Promise<{ nombre: string; datos: Buffer }> => {
@@ -97,7 +97,7 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
     }
     const p1 = await bajar()
     await expect(page.getByTestId('boton-paquete')).toHaveText('✓ Descargado')
-    await expect(page.getByTestId('boton-paquete')).toHaveText('Descargar paquete del mes', { timeout: 10_000 })
+    await expect(page.getByTestId('boton-paquete')).toHaveText('Descargar el paquete para el contador', { timeout: 10_000 })
     const p2 = await bajar()
     expect(p1.nombre).toBe(`paquete-contador-${MES}.zip`)
     expect(p2.nombre).toBe(p1.nombre)
@@ -140,7 +140,7 @@ test('HU-12 con datos reales, CP-69 y Esc', async ({ page }) => {
   }
 })
 
-test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a la caja', async ({ page }) => {
+test('Permisos: el Cajero no ve la pestaña «Conciliación del mes» y #/conciliacion lo devuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
   const nombre = `Cajero${Math.random().toString(36).slice(2, 10).replace(/[0-9]/g, 'x')}`
   const r = await page.request.post('/api/usuarios', con({ nombre, pin_cajero: '4321', pin: PIN_E2E }))
@@ -151,10 +151,10 @@ test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a
   try {
     const o = await page.request.post('/api/operador', con({ usuario_id: usuario.id, pin: '4321' }))
     expect(o.status(), await o.text()).toBe(200)
-    await page.goto('/#/productos')
+    await page.goto('/#/cobros-recibidos')
     await page.reload()
-    await expect(page.getByTestId('nav-gestion-productos')).toBeVisible()
-    await expect(page.getByTestId('nav-gestion-conciliacion')).toHaveCount(0)
+    await expect(page.getByTestId('nav-gestion-cobros-recibidos')).toBeVisible()
+    await expect(page.getByTestId('pestana-conciliacion')).toHaveCount(0)
     await page.goto('/#/conciliacion')
     await expect(page).toHaveURL(/\/#\/$/)
     await expect(tituloCaja(page)).toBeVisible()
@@ -165,11 +165,11 @@ test('Permisos: el Cajero no ve «Conciliación» y #/conciliacion lo devuelve a
   }
 })
 
-test('El Dueño ve «Conciliación» en la barra y entra con el mes por defecto', async ({ page }) => {
+test('El Dueño ve la pestaña «Conciliación del mes» y entra con el mes por defecto', async ({ page }) => {
   await abrirEmparejada(page)
-  await page.goto('/#/productos')
-  await page.getByTestId('nav-gestion-conciliacion').click()
-  await expect(page.getByRole('heading', { name: 'Conciliación del mes' })).toBeVisible()
+  await page.goto('/#/cobros-recibidos')
+  await page.getByTestId('pestana-conciliacion').click()
+  await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/#\/conciliacion\/\d{4}-\d{2}$/)
   await expect(page.getByTestId('conciliacion-mes')).toHaveValue(/^\d{4}-\d{2}$/)
 })

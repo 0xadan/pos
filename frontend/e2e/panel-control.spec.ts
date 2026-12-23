@@ -37,12 +37,11 @@ async function abrirControl(page: Page): Promise<void> {
   await page.getByTestId('pestana-informes-precios').click() // abre en «Auditoría» (T-PC6-06)
 }
 
-test('HU-15: Arroz con 45 días sale en la lista, el total va en la pestaña y «Cambiar precio» abre la ficha', async ({ page }) => {
+test('HU-15: Arroz con 45 días sale en la lista y «Cambiar el precio» abre la ficha', async ({ page }) => {
   await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)
   await abrirControl(page)
-  await expect(page.getByTestId('pestana-informes-precios')).toContainText('1')
-  await expect(page.getByTestId('precios-sobre-tabla')).toHaveText('Más de 30 días sin cambio')
+  await expect(page.getByTestId('precios-sobre-tabla')).toContainText('1 producto lleva más de 30 días con el mismo precio.')
   const filas = page.getByTestId('fila-precio')
   await expect(filas).toHaveCount(1)
   await expect(filas.first()).toContainText('Arroz Gallo Oro 1 kg')
@@ -53,12 +52,13 @@ test('HU-15: Arroz con 45 días sale en la lista, el total va en la pestaña y �
   await expect(page).toHaveURL(/#\/productos\/7$/)
 })
 
-test('HU-15: «Cambiar días» lleva a Configuración › Precios y stock', async ({ page }) => {
-  await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
+test('HU-15: «Más de 60 días» pide ese plazo; si el backend todavía no lo atiende, lo avisa', async ({ page }) => {
+  const pedidos = await simular(page, () => cuerpo(30, 1, [fila(7, 'Arroz Gallo Oro 1 kg', 45)]))
   await abrirEmparejada(page)
   await abrirControl(page)
-  await page.getByTestId('cambiar-dias').click()
-  await expect(page).toHaveURL(/#\/configuracion\/precios-y-stock$/)
+  await page.getByTestId('cambiar-dias').selectOption('60')
+  await expect(page.getByTestId('precios-pendiente')).toHaveText('Todavía no está disponible.')
+  expect(pedidos.at(-1)).toContain('dias=60')
 })
 
 test('«Ver más» trae las que faltan con desde y suma sin repetir', async ({ page }) => {
@@ -67,12 +67,10 @@ test('«Ver más» trae las que faltan con desde y suma sin repetir', async ({ p
   await abrirEmparejada(page)
   await abrirControl(page)
   await expect(page.getByTestId('fila-precio')).toHaveCount(100)
-  await expect(page.getByTestId('pestana-informes-precios')).toContainText('120')
   await page.getByTestId('precios-ver-mas').click()
   await expect(page.getByTestId('fila-precio')).toHaveCount(120)
   await expect(page.getByTestId('precios-ver-mas')).toHaveCount(0)
-  // (la barra de Informes pide aparte `limite=1` para el número de la pestaña «Precios sin cambiar»)
-  expect(pedidos.filter((p) => p !== '?desde=0&limite=1')).toEqual(['?desde=0&limite=100', '?desde=100&limite=100'])
+  expect(pedidos).toEqual(['?desde=0&limite=100', '?desde=100&limite=100'])
 })
 
 test('si no carga: aviso con «Reintentar», que vuelve a pedir', async ({ page }) => {
@@ -92,7 +90,7 @@ test('sin productos viejos (backend real): el vacío dice los días de la config
   await abrirEmparejada(page)
   await abrirControl(page)
   const vacio = page.getByTestId('precios-vacio')
-  await expect(vacio).toContainText(/No hay productos con el precio sin tocar hace más de \d+ días?\./)
+  await expect(vacio).toContainText(/Ningún precio lleva más de \d+ días? sin cambiar\./)
   await expect(page.getByTestId('pestana-informes-precios')).toHaveText('Precios sin cambiar')
 })
 
@@ -105,9 +103,9 @@ test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días',
   }
   const original = (await leer()).valores.precio_desactualizado_dias
   try {
-    await page.goto('/#/configuracion/precios-y-stock')
-    const op = page.getByRole('region', { name: 'Precios y stock', exact: true })
-    const campo = op.getByLabel('Días sin cambiar el precio')
+    await page.goto('/#/configuracion/fiado')
+    const op = page.getByRole('region', { name: 'Fiado, precios y stock', exact: true })
+    const campo = op.getByLabel('Avisar precio sin cambiar a los')
     await campo.fill('0')
     await op.getByRole('button', { name: 'Guardar' }).click()
     await expect(op.getByRole('alert')).toContainText('Tiene que estar entre 1 y 365 días.')
@@ -116,7 +114,7 @@ test('HU-15: tras guardar X=7 con PIN en Precios y stock, Control dice 7 días',
     const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
-    await expect(op.getByRole('status')).toContainText('Guardado.')
+    await expect(op.getByRole('status').filter({ hasText: 'Guardado.' })).toBeVisible()
     await abrirControl(page)
     await expect(page.getByTestId('precios-vacio')).toContainText('más de 7 días')
   } finally {
@@ -151,7 +149,7 @@ test('RN-21: el Cajero no ve «Control» en la barra y su ruta vuelve a la caja'
     // T-DIS-19: #/control lleva a Informes; el Cajero solo ve «Ventas» (RN-21), sin la pestaña «Control».
     await page.goto('/#/control')
     await expect(page.getByRole('heading', { name: 'Informes', exact: true })).toBeVisible()
-    await expect(page.getByTestId('pestana-informes-control')).toHaveCount(0)
+    await expect(page.getByTestId('pestana-informes-precios')).toHaveCount(0)
   } finally {
     const lista = (await (await page.request.get('/api/usuarios')).json()) as { usuarios: Array<{ id: number; rol: string }> }
     const dueno = lista.usuarios.find((u) => u.rol === 'DUENO')!

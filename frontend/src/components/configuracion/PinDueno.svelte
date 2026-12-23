@@ -1,9 +1,12 @@
 <script lang="ts">
-  // Cambio del PIN del Dueño (RF-26, RNF-04). El PIN no se guarda. T-PC1-24.
-  // T-DIS-06: boceto ConfigPin (tres campos de 52, error debajo, «Cambiar PIN» arriba a la derecha).
+  // Cambio del PIN del Dueño (RF-26, RNF-04). El PIN no se guarda. T-PC1-24. Panel con tres campos enmascarados.
   import type { ClienteConfiguracion } from '../../lib/configuracionApi'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import { CLASE_BOTON, CLASE_SECCION, mensajeDe } from './comun'
+  import { pinDesdeTexto } from '../../lib/ventanaPin'
+  import Boton from '../base/Boton.svelte'
+  import CampoPin from '../base/CampoPin.svelte'
+  import Icono from '../base/Icono.svelte'
+  import Panel from '../base/Panel.svelte'
+  import { mensajeDe } from './comun'
   import Resultado from './Resultado.svelte'
   import SeccionConfig from './SeccionConfig.svelte'
 
@@ -14,7 +17,7 @@
   let repetido = $state('')
   let enviando = $state(false)
   let estado = $state('')
-  // Validación de la pantalla: debajo de los campos (boceto ConfigPin); lo que responde el backend, como aviso.
+  // Validación de la pantalla: debajo de los campos; lo que responde el backend, como aviso.
   let error = $state('')
   let errorServidor = $state('')
   let campoMalo = $state<'actual' | 'nuevo' | 'repetido' | null>(null)
@@ -54,27 +57,37 @@
       enviando = false
     }
   }
+
+  const poner = (ev: Event & { currentTarget: HTMLInputElement }): string => (ev.currentTarget.value = pinDesdeTexto(ev.currentTarget.value))
+  const CLASE = 'h-10! w-42.5! text-titular!'
 </script>
 
-<SeccionConfig titulo="PIN del Dueño" descripcion="El PIN que piden las acciones del Dueño.">
+<SeccionConfig titulo="PIN del Dueño">
   {#snippet accion()}
-    <button type="submit" form="form-pin-dueno" class={CLASE_BOTON} disabled={enviando}>Cambiar PIN</button>
+    <Boton variante="principal" tamano="encabezado" icono="listo" type="submit" form="form-pin-dueno" disabled={enviando}>Cambiar PIN</Boton>
   {/snippet}
   {#snippet avisos()}<Resultado {estado} error={errorServidor} />{/snippet}
-  <form id="form-pin-dueno" class="{CLASE_SECCION} shrink-0" onsubmit={enviar}>
-    <div class="grid grid-cols-3 gap-[0.875em]">
-      <CampoGestion etiqueta="PIN actual" para="pin-actual">
-        <input id="pin-actual" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={actual} aria-invalid={campoMalo === 'actual' ? 'true' : undefined} />
-      </CampoGestion>
-      <CampoGestion etiqueta="PIN nuevo" para="pin-nuevo">
-        <input id="pin-nuevo" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={nuevo} aria-invalid={campoMalo === 'nuevo' ? 'true' : undefined} />
-      </CampoGestion>
-      <CampoGestion etiqueta="Repetí el PIN nuevo" para="pin-repetido">
-        <input id="pin-repetido" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={repetido} aria-invalid={campoMalo === 'repetido' ? 'true' : undefined} />
-      </CampoGestion>
-    </div>
-    {#if error}
-      <p class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
-    {/if}
-  </form>
+  <Panel titulo="El PIN que piden las acciones del Dueño" class="shrink-0">
+    <form id="form-pin-dueno" class="flex flex-col gap-3" onsubmit={enviar}>
+      <div class="flex flex-wrap gap-6">
+        <label class="flex flex-col gap-0.75">
+          <span class="text-minimo font-semibold text-tinta-suave">PIN actual</span>
+          <CampoPin etiqueta="PIN actual" class="{CLASE} {campoMalo === 'actual' ? 'border-error!' : ''}" aria-invalid={campoMalo === 'actual' ? 'true' : undefined} value={actual} oninput={(ev) => (actual = poner(ev))} />
+        </label>
+        <label class="flex flex-col gap-0.75">
+          <span class="text-minimo font-semibold text-tinta-suave">PIN nuevo</span>
+          <CampoPin etiqueta="PIN nuevo" class="{CLASE} {campoMalo === 'nuevo' ? 'border-error!' : ''}" aria-invalid={campoMalo === 'nuevo' ? 'true' : undefined} value={nuevo} oninput={(ev) => (nuevo = poner(ev))} />
+        </label>
+        <label class="flex flex-col gap-0.75">
+          <span class="text-minimo font-semibold text-tinta-suave">Repetí el PIN nuevo</span>
+          <CampoPin etiqueta="Repetí el PIN nuevo" class="{CLASE} {campoMalo === 'repetido' ? 'border-error!' : ''}" aria-invalid={campoMalo === 'repetido' ? 'true' : undefined} value={repetido} oninput={(ev) => (repetido = poner(ev))} />
+        </label>
+      </div>
+      {#if error}
+        <p class="m-0 flex items-center gap-1 text-detalle font-semibold text-error" role="alert"><Icono nombre="atencion" tamano={14} />{error}</p>
+      {:else}
+        <p class="m-0 text-detalle text-tinta-suave">De 4 a 8 números.</p>
+      {/if}
+    </form>
+  </Panel>
 </SeccionConfig>

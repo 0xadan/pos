@@ -145,6 +145,14 @@ export interface ClienteMermas {
   darDeBaja(p: PedidoBaja): Promise<BajaMerma>
   /** GET /api/caja/consultor/{codigo}?origen=lector (sin turno): el producto y, si era una etiqueta, sus gramos. */
   consultarCodigo(codigo: string): Promise<ProductoPorCodigo>
+  /** Stock antes y después y lo que se pierde al costo (contrato pendiente en el backend: 404 mientras no exista). */
+  vistaPrevia?(productoId: number, cantidadMilesimas: number | null): Promise<VistaPreviaBaja>
+}
+
+export interface VistaPreviaBaja {
+  stockMilesimas: number | null
+  quedaMilesimas: number | null
+  perdidaCentavos: number | null
 }
 
 export function crearClienteMermas(api: Api): ClienteMermas {
@@ -174,6 +182,12 @@ export function crearClienteMermas(api: Api): ClienteMermas {
       return mapearBaja(r)
     },
 
+    async vistaPrevia(productoId, cantidadMilesimas) {
+      const q = new URLSearchParams({ producto_id: String(productoId) })
+      if (cantidadMilesimas !== null) q.set('cantidad_milesimas', String(cantidadMilesimas))
+      const r = await api.pedir<{ stock_milesimas?: number | null; queda_milesimas?: number | null; perdida_centavos?: number | null }>('GET', `/api/mermas/vista-previa?${q.toString()}`)
+      return { stockMilesimas: r.stock_milesimas ?? null, quedaMilesimas: r.queda_milesimas ?? null, perdidaCentavos: r.perdida_centavos ?? null }
+    },
     async consultarCodigo(codigo) {
       const limpio = codigo.trim()
       const r = await api.pedir<{ producto: ConsultadoJSON }>('GET', `/api/caja/consultor/${encodeURIComponent(limpio)}?origen=lector`)

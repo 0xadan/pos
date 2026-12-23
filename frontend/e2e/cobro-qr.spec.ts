@@ -12,7 +12,7 @@
 //   - Tras Manual: panel cobro-qr con aviso-qr-manual y «Confirmar (Enter)».
 //   - Caja: aviso-qr-pagado (D6) y aviso-qr-sin-venta con «Entendido» (D1) y
 //     aviso-qr-no-cobrado. Los avisos suenan y quedan por encima de los modales.
-//   - Configuración → Cuentas de cobro: checkbox «Integración con Mercado Pago» y campo
+//   - Configuración → Cuentas de cobro → «Opciones de Mercado Pago»: checkbox «Integración con Mercado Pago» y campo
 //     «Vencimiento del QR (segundos)».
 // El caso sin conexión va último: su intento queda Timeout y ocupa la cuenta falsa.
 import { expect, test, type Page } from '@playwright/test'
@@ -400,8 +400,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
   await abrirEmparejada(page)
   try {
     await irAGestion(page, 'Configuración')
-    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    const opciones = page.getByRole('region', { name: 'Cobro con Mercado Pago', exact: true })
+    await irASeccionConfiguracion(page, 'cobros-recibidos')
+    const opciones = page.getByTestId('flags-cobros')
     const integracion = opciones.getByLabel('Integración con Mercado Pago')
     // Lienzo 00f4: el vencimiento es un selector de 5, 10 o 15 min («El QR de la caja dura»), ya no un campo en segundos.
     const dura = opciones.getByRole('radiogroup', { name: 'Duración del QR' })
@@ -409,7 +409,7 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await expect(dura.getByRole('radio', { name: '10 min' })).toBeChecked()
     await integracion.check()
     await dura.getByRole('radio', { name: '15 min' }).click()
-    await opciones.getByRole('button', { name: 'Guardar' }).click()
+    await opciones.getByRole('button', { name: 'Guardar Mercado Pago · PIN' }).click()
     const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
     await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()

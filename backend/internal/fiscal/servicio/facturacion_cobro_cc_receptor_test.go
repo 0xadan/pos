@@ -205,3 +205,21 @@ func TestPlanCC_CobroRecibidoYaFacturado_NoFacturaDeNuevo(t *testing.T) {
 		t.Errorf("evento %s; quiero PROCESADO", est)
 	}
 }
+
+// RF-21 ADR 0096: el efectivo con factura pedida sale con el CUIT elegido, una sola vez.
+func TestPlanCC_EfectivoConFacturaPedida(t *testing.T) {
+	f := nuevoFz(t)
+	pago := f.NuevoPagoCCEfectivo(cuitB, 800_000)
+	f.imputarCC(pago, 400_000, 1)
+	f.pedirCC(pago, topeCCFx)
+	f.procesar()
+	cs := f.comprobantes()
+	if len(cs) != 1 || cs[0].Monto != 400_000 || cs[0].Cuit != cuitB {
+		t.Fatalf("comprobantes = %+v; quiero una factura de $4.000 del CUIT %s", cs, cuitB)
+	}
+	f.pedirCC(pago, topeCCFx)
+	f.procesar()
+	if len(f.comprobantes()) != 1 {
+		t.Error("la segunda entrega no duplica")
+	}
+}

@@ -1,209 +1,333 @@
 <script lang="ts">
-  // Ficha de un CUIT (lienzo 00f4: CuitFichaPanel; Facturación y tope y Tope anual): cabecera con el nombre, «⋯» y «Guardar»
-  // (inactivo hasta que cambiás los datos), aviso del certificado, tope anual con su barra, [topes por categoría en
-  // la pantalla de topes], «Datos para la factura» editables y «Conexión con ARCA». Guardar pide el PIN del Dueño (RN-21)
-  // y usa el mismo pedido de siempre (`fiscal.guardarDatos`); el certificado nuevo se carga en su modal.
-  import type { Snippet } from 'svelte'
-  import { untrack } from 'svelte'
-  import { anchoBarra, cuitConGuiones } from '../../lib/conciliacionVista'
-  import { insigniaTope } from '../../lib/configuracionVista'
+  // Ficha de un negocio que factura (RF-09, RF-11, RF-54, RF-70, RN-21; láminas H-Facturacion-y-tope y
+  // H-Certificado-estados): «Conexión con ARCA», «Tope y proyección», «Datos que salen en la factura» y «Rubros que
+  // factura». Lo cambiado se guarda junto, con un PIN, desde «Guardar» del encabezado (`guardar()`, lo llama Cuits); cada
+  // parte va en su pedido de siempre y la que ya salió no se repite. El certificado nuevo se carga en su ventana.
+  import { onMount, tick, untrack, type Snippet } from 'svelte'
+  import { cuitConGuiones } from '../../lib/conciliacionVista'
   import { formatearPantalla } from '../../lib/dinero'
-  import type { CuitMonotributo } from '../../lib/cuentasApi'
+  import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
   import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
   import { validarFormFiscal } from '../../lib/fiscalVista'
+  import type { Rubro } from '../../lib/productosApi'
   import type { CuitTope } from '../../lib/topeApi'
-  import { textoProyeccion } from '../../lib/topeVista'
-  import CampoGestion from '../gestion/CampoGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import MenuMas, { type ItemMenuMas } from '../gestion/MenuMas.svelte'
-  import PanelFicha from '../gestion/PanelFicha.svelte'
-  import BotonGuardar from './BotonGuardar.svelte'
-  import { GUARDADO, mensajeDe, type PedirPin } from './comun'
-  import Resultado from './Resultado.svelte'
+  import { fechaDesdeTexto, textoDesdeFecha, textoProyeccion } from '../../lib/topeVista'
+  import Aviso from '../base/Aviso.svelte'
+  import Boton from '../base/Boton.svelte'
+  import Campo from '../base/Campo.svelte'
+  import Casilla from '../base/Casilla.svelte'
+  import Estado from '../base/Estado.svelte'
+  import ListaElegir from '../base/ListaElegir.svelte'
+  import Panel from '../base/Panel.svelte'
+  import { mensajeDe, type PedirPin } from './comun'
 
   let {
     c,
     f,
     tope,
-    aclaracion = '',
     entorno = '',
     fiscal,
+    admin,
     pedirPin,
     recargar,
-    items,
+    rubros,
+    topeDni = null,
     abrirCertificado,
-    topes,
+    onResultado,
+    cambios = $bindable(false),
+    pie,
   }: {
     c: CuitMonotributo
     f?: CuitFiscal
     tope: CuitTope | null
-    aclaracion?: string
     entorno?: string
     fiscal: ReturnType<typeof crearClienteFiscal>
+    admin: ReturnType<typeof crearAdminCuentas>
     pedirPin: PedirPin
     recargar: () => Promise<void>
-    items: ItemMenuMas[]
+    rubros: () => Promise<Rubro[]>
+    /** Desde cuánto se pide el DNI (RN-09), en centavos. */
+    topeDni?: number | null
     abrirCertificado?: (origen: HTMLElement) => void
-    /** Pantalla de topes: el bloque «Topes por categoría» va entre el tope anual y los datos. */
-    topes?: Snippet
+    onResultado: (r: { estado?: string; error?: string }) => void
+    cambios?: boolean
+    pie?: Snippet
   } = $props()
 
+  const fecha = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
+
   const inicial = () => ({
+    razon: c.razonSocial,
     domicilio: f?.domicilio ?? '',
-    inicio: f?.inicioActividades ?? '',
+    inicio: textoDesdeFecha(f?.inicioActividades ?? ''),
     iibb: f?.iibb ?? '',
     pv: f?.puntoVenta == null ? '' : String(f.puntoVenta),
     cat: f?.categoria ?? '',
   })
   let base = $state(untrack(inicial))
   let v = $state(untrack(inicial))
-  const cambio = $derived(v.domicilio !== base.domicilio || v.inicio !== base.inicio || v.iibb !== base.iibb || v.pv !== base.pv || v.cat !== base.cat)
+  let listaRubros = $state<Rubro[]>([])
+  let guardados = $state<number[]>([])
+  let marcados = $state<number[]>([])
+  let rubrosCargados = $state(false)
   let errores = $state<Record<string, string>>({})
-  let estado = $state('')
-  let error = $state('')
   let ocupado = $state(false)
+  let probando = $state(false)
+  let probado = $state('')
+  let falloPrueba = $state('')
   let entornoVisto = $state('')
 
-  const fecha = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' })
+  const rubrosCambiados = $derived(marcados.length !== guardados.length || !marcados.every((id) => guardados.includes(id)))
+  const cambioDatos = $derived(v.domicilio !== base.domicilio || v.inicio !== base.inicio || v.iibb !== base.iibb || v.pv !== base.pv || v.cat !== base.cat)
+  const cambio = $derived(cambioDatos || v.razon !== base.razon || rubrosCambiados)
+  $effect(() => {
+    cambios = cambio
+  })
+
   const cert = $derived(f?.certificado)
-  const aviso = $derived.by(() => {
-    if (!cert) return ''
-    if (cert.estado === 'VENCIDO') return 'El certificado de ARCA está vencido.'
-    if (cert.estado === 'SIN_CERTIFICADO') return 'Todavía no hay un certificado de ARCA.'
-    if (cert.estado === 'POR_VENCER') return cert.diasRestantes <= 0 ? 'El certificado de ARCA vence hoy.' : `El certificado de ARCA vence en ${cert.diasRestantes === 1 ? '1 día' : `${cert.diasRestantes} días`}.`
-    return ''
-  })
-  const textoCert = $derived.by(() => {
-    if (!cert) return ''
-    if (cert.estado === 'SIN_CERTIFICADO') return 'Sin certificado.'
-    if (cert.estado === 'VENCIDO') return 'Certificado vencido.'
-    return `Certificado al día${cert.vence ? `, vence el ${fecha.format(new Date(cert.vence))}` : ''}.`
-  })
-  const modo = $derived((entornoVisto || entorno) === 'produccion' ? 'Producción' : 'Modo prueba')
+  const vence = $derived(cert?.vence ? fecha.format(new Date(cert.vence)) : '—')
+  const produccion = $derived((entornoVisto || entorno) === 'produccion')
+  const faltaPv = $derived(f !== undefined && f.puntoVenta === null)
 
-  const ins = $derived(tope === null ? null : insigniaTope(tope.nivel, tope.porcentajePB))
-  const conEspacio = (t: string): string => t.replace(/(\d)%/, '$1 %')
-  const barra = $derived(tope === null || tope.topeAnualCentavos === null ? null : anchoBarra(tope.porcentajePB))
-  const textoTope = $derived(
-    tope === null || tope.topeAnualCentavos === null
-      ? ''
-      : `${formatearPantalla(tope.facturadoCentavos)} de ${formatearPantalla(tope.topeAnualCentavos)} en los últimos 12 meses${tope.enTramiteCentavos > 0 ? ` (más ${formatearPantalla(tope.enTramiteCentavos)} en trámite)` : ''}`,
-  )
+  const barra = $derived(tope === null || tope.topeAnualCentavos === null || tope.porcentajePB === null ? null : Math.min(100, Math.max(0, Math.floor(tope.porcentajePB / 100))))
+  const colorBarra = $derived(tope?.nivel === 'roja' || tope?.nivel === 'superado' ? 'bg-error' : tope?.nivel === 'amarilla' ? 'bg-atencion' : 'bg-azul')
+  const alerta = $derived(tope !== null && (tope.nivel === 'amarilla' || tope.nivel === 'roja' || tope.nivel === 'superado'))
+  const proyeccion = $derived.by(() => {
+    if (tope === null) return 'Todavía no hay un tope cargado para este CUIT.'
+    const p = tope.proyeccion
+    if (p.tipo === 'meses') return `Estimación: a este ritmo pasás el tope en ${p.meses} ${p.meses === 1 ? 'mes' : 'meses'}.`
+    return `${textoProyeccion(p)}.`
+  })
+  const CATEGORIAS = 'ABCDEFGHIJK'.split('')
 
-  async function guardarDatos(): Promise<void> {
-    if (ocupado || !f) return
-    estado = ''
-    error = ''
+  onMount(() => {
+    void (async () => {
+      try {
+        const [rs, ids] = await Promise.all([rubros(), fiscal.leerRubros(c.cuit)])
+        listaRubros = rs.filter((r) => r.activo || ids.includes(r.id))
+        guardados = ids
+        marcados = [...ids]
+        rubrosCargados = true
+      } catch (e) {
+        onResultado({ error: mensajeDe(e) })
+      }
+    })()
+  })
+
+  // Con el certificado nuevo o la recarga llega otro objeto fiscal: lo no editado toma lo guardado.
+  $effect(() => {
+    void f
+    void c
+    untrack(() => {
+      const nuevo = inicial()
+      for (const k of Object.keys(nuevo) as (keyof typeof nuevo)[]) {
+        if (v[k] === base[k]) v[k] = nuevo[k]
+        base[k] = nuevo[k]
+      }
+    })
+  })
+
+  export async function guardar(): Promise<void> {
+    if (ocupado || !cambio) return
+    onResultado({})
     errores = {}
-    const r = validarFormFiscal({ domicilio: v.domicilio, inicioActividades: v.inicio, iibb: v.iibb, puntoVenta: v.pv, categoria: v.cat })
-    if (!r.ok) {
-      errores = r.errores
+    const razon = v.razon.trim()
+    if (razon === '') {
+      errores = { razon: 'Poné la razón social.' }
       return
     }
-    const d = r.datos
+    if (rubrosCambiados && marcados.length === 0) return onResultado({ error: 'Marcá al menos un rubro.' })
+    let datos: Parameters<typeof fiscal.guardarDatos>[1] | null = null
+    if (cambioDatos && f) {
+      const inicio = v.inicio.trim()
+      const r = validarFormFiscal({ domicilio: v.domicilio, inicioActividades: inicio === '' ? '' : (fechaDesdeTexto(inicio) ?? inicio), iibb: v.iibb, puntoVenta: v.pv, categoria: v.cat })
+      if (!r.ok) {
+        errores = r.errores.inicioActividades ? { ...r.errores, inicioActividades: 'Poné una fecha válida (dd/mm/aaaa).' } : r.errores
+        return
+      }
+      datos = r.datos
+    }
+    const ids = [...marcados]
+    const pasos: Array<[boolean, (pin: string) => Promise<unknown>]> = [
+      [razon !== c.razonSocial, (pin) => admin.modificarCuit(c.cuit, razon, pin)],
+      [datos !== null, (pin) => fiscal.guardarDatos(c.cuit, datos!, pin)],
+      [rubrosCambiados, (pin) => fiscal.guardarRubros(c.cuit, ids, pin)],
+    ]
+    const hechos: number[] = []
     ocupado = true
     try {
-      if (!(await pedirPin((pin) => fiscal.guardarDatos(c.cuit, d, pin)))) return
+      const listo = await pedirPin(async (pin) => {
+        for (const [i, [hacer, paso]] of pasos.entries()) {
+          if (!hacer || hechos.includes(i)) continue
+          await paso(pin)
+          hechos.push(i)
+        }
+      })
+      if (!listo) return
+      guardados = ids
       await recargar()
+      await tick()
       base = { ...v }
-      estado = GUARDADO
+      onResultado({ estado: 'Guardado.' })
     } catch (e) {
-      error = mensajeDe(e)
+      if (hechos.length > 0) await recargar()
+      onResultado({ error: mensajeDe(e) })
     } finally {
       ocupado = false
     }
   }
 
   async function probar(): Promise<void> {
-    if (ocupado) return
-    estado = ''
-    error = ''
-    ocupado = true
+    if (probando) return
+    onResultado({})
+    falloPrueba = ''
+    probando = true
     try {
       const r = await fiscal.probar(c.cuit)
       entornoVisto = r.entorno
-      estado = `Conexión con ARCA lista. Vence ${new Date(r.vence).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })}.`
+      // Con el certificado por vencer la ficha no muestra el estado de la conexión: se dice arriba.
+      if (cert?.estado === 'POR_VENCER') onResultado({ estado: 'Conectado con ARCA.' })
+      probado = new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
     } catch (e) {
-      error = mensajeDe(e)
+      falloPrueba = mensajeDe(e)
     } finally {
-      ocupado = false
+      probando = false
     }
   }
 </script>
 
-<PanelFicha
-  etiqueta="Ficha del CUIT"
-  titulo={c.razonSocial}
-  idTitulo="titulo-ficha-cuit"
-  sub="CUIT {cuitConGuiones(c.cuit)}{f?.categoria ? ` · Monotributo, categoría ${f.categoria}` : ''}"
-  testid="cuit-ficha"
->
-  {#snippet acciones()}
-    <MenuMas soloIcono texto="Más acciones: rubros habilitados, dar de baja" testid="cuit-menu" {items} />
-    <BotonGuardar inactivo={!cambio || !f} deshabilitado={ocupado} onclick={() => void guardarDatos()} etiqueta="Guardar datos · PIN" testid="cuit-guardar" />
-  {/snippet}
-  <div class="flex flex-col gap-[0.875em] px-[1.125em] py-[0.875em]">
-    <Resultado {estado} {error} />
-    {#if aviso && f}
-      <div class="flex items-center gap-[0.625em] rounded-[0.75em] border border-aviso bg-aviso-fondo py-[0.5em] pr-[0.5em] pl-[0.75em] text-aviso-texto" role="status" data-testid="cuit-aviso-certificado">
-        <b class="min-w-0 flex-1 text-[0.9375em]">{aviso}</b>
-        {#if abrirCertificado}<button type="button" class="boton-gestion !border-current !font-bold !text-current" onclick={(ev) => abrirCertificado(ev.currentTarget)}>{cert?.estado === 'SIN_CERTIFICADO' ? 'Cargar certificado' : 'Cargar el nuevo'}</button>{/if}
-      </div>
-    {/if}
-    {#if f}
-    <div class="flex items-center gap-[0.75em] rounded-[0.75em] border border-borde-fuerte px-[0.875em] py-[0.75em]">
-      <span class="min-w-0 flex-1">
-        <b class="block text-[0.9375em]">Conexión con ARCA</b>
-        <span class="text-[0.875em] text-tinta-2" data-testid="cuit-certificado">{textoCert}</span>
-      </span>
-      <Insignia tono="neutra" texto={modo} testid="entorno-arca" />
-      {#if abrirCertificado && !aviso}<button type="button" class="boton-gestion" onclick={(ev) => abrirCertificado(ev.currentTarget)}>Cargar certificado</button>{/if}
-      <button type="button" class="boton-gestion" disabled={ocupado} onclick={() => void probar()}>Probar conexión</button>
-    </div>
-    {/if}
-    <div class="flex flex-col gap-[0.375em] rounded-[0.75em] bg-fondo px-[0.875em] py-[0.75em]" data-testid="cuit-tope">
-      <div class="flex items-center gap-[0.625em]">
-        <b class="flex-1 text-[0.9375em]">Tope anual</b>
-        {#if ins}<span data-testid="tope-porcentaje"><Insignia tono={ins.tono} texto={conEspacio(ins.texto)} /></span>{/if}
-      </div>
-      {#if barra !== null}
-        <div class="h-[0.75em] overflow-hidden rounded-[0.25em] bg-superficie-2" role="img" aria-label="Va por el {barra} % del tope">
-          <div class="h-full bg-marca" style:width="{barra}%"></div>
-        </div>
-        <span class="text-[0.875em] text-tinta-2 tabular-nums" data-testid="tope-facturado">{textoTope}</span>
-        {#if tope && tope.proyeccion.tipo === 'meses'}
-          <b class="text-[0.875em] text-aviso-texto" data-testid="tope-proyeccion">{textoProyeccion(tope.proyeccion)}.</b>
-        {/if}
-      {:else}
-        <span class="text-[0.875em] text-tinta-2" data-testid="tope-proyeccion">{tope ? textoProyeccion(tope.proyeccion) : 'Todavía no hay un tope cargado para este CUIT.'}</span>
+{#snippet cargar(texto: string, principal: boolean)}
+  {#if abrirCertificado}
+    <Boton variante={principal ? 'principal' : 'secundario'} icono={principal ? undefined : 'candado'} onclick={(ev) => abrirCertificado(ev.currentTarget as HTMLElement)}>{texto}</Boton>
+  {/if}
+{/snippet}
+
+{#snippet probarBoton()}
+  <Boton disabled={probando} onclick={() => void probar()}>Probar la conexión</Boton>
+{/snippet}
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto" data-testid="cuit-ficha">
+  <h3 class="sr-only">{c.razonSocial} · CUIT {cuitConGuiones(c.cuit)}</h3>
+  <Panel titulo="Conexión con ARCA" class="shrink-0">
+    <span class="sr-only" data-testid="entorno-arca">{produccion ? 'Producción' : 'Modo prueba'}</span>
+    {#if !f}
+      <p class="m-0 text-control text-tinta-suave">Sin datos fiscales.</p>
+    {:else if probando}
+      <p class="m-0 flex items-center gap-2.5 text-control" role="status">
+        <span aria-hidden="true" class="size-4 shrink-0 animate-spin rounded-full border-2 border-azul border-r-transparent"></span>Consultando a ARCA…
+      </p>
+    {:else}
+      {#if falloPrueba}
+        <Aviso tipo="error" titulo={falloPrueba} texto="No cambia nada de lo cargado." rol="alert" accion={{ texto: 'Probar de nuevo', onclick: () => void probar() }} />
       {/if}
-      {#if aclaracion}<p class="m-0 text-[0.8125em] text-tinta-2" data-testid="tope-aclaracion">{aclaracion}</p>{/if}
-    </div>
-    {#if topes}{@render topes()}{/if}
-    {#if f}
-      <section class="flex flex-col gap-[0.5em]" aria-labelledby="titulo-datos-factura">
-        <h3 id="titulo-datos-factura" class="etiqueta-campo m-0">Datos para la factura</h3>
-        <div class="grid grid-cols-12 gap-x-[0.75em] gap-y-[0.625em]">
-          <div class="col-span-7">
-            <CampoGestion etiqueta="Domicilio" para="fiscal-domicilio" error={errores.domicilio}>
-              <input id="fiscal-domicilio" class="campo-gestion h-[2.8235em]" bind:value={v.domicilio} aria-invalid={errores.domicilio ? 'true' : undefined} />
-            </CampoGestion>
+      {#if cert?.estado === 'SIN_CERTIFICADO'}
+        <Aviso tipo="error" titulo="Falta cargar el certificado de ARCA." texto="Sin certificado este negocio no puede facturar." testid="cuit-aviso-certificado" />
+        <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Hacen falta dos archivos: el certificado que te da ARCA y su clave. Los prepara quien te instala el sistema.</p>
+        <div>{@render cargar('Cargar el certificado y la clave', true)}</div>
+      {:else if cert?.estado === 'VENCIDO'}
+        <Aviso tipo="error" titulo="El certificado venció el {vence}." texto="Las facturas de este negocio quedan pendientes hasta que cargues uno nuevo." testid="cuit-aviso-certificado" />
+        <div>{@render cargar('Cargar el certificado nuevo', true)}</div>
+      {:else if cert?.estado === 'POR_VENCER'}
+        <Aviso
+          tipo="atencion"
+          titulo={cert.diasRestantes <= 0 ? `El certificado vence hoy (${vence}).` : `El certificado vence en ${cert.diasRestantes === 1 ? '1 día' : `${cert.diasRestantes} días`} (${vence}).`}
+          texto="Renovalo antes para no dejar de facturar."
+          testid="cuit-aviso-certificado"
+        />
+        <dl class="m-0 rounded-control border border-linea text-control">
+          <div class="flex h-7.5 items-center justify-between gap-2 border-b border-linea-renglon px-2.5"><dt>Certificado</dt><dd class="m-0 font-bold" data-testid="cuit-certificado">Cargado el —</dd></div>
+          <div class="flex h-7.5 items-center justify-between gap-2 px-2.5"><dt>Punto de venta</dt><dd class="m-0 font-bold">{f.puntoVenta ?? '—'}</dd></div>
+        </dl>
+        <div class="flex gap-2">{@render cargar('Renovar el certificado', true)}{@render probarBoton()}</div>
+      {:else}
+        {#if faltaPv}
+          <Aviso tipo="atencion" titulo="Falta el punto de venta." texto="Sin él, los pagos digitales de este negocio no se facturan." />
+          <div class="flex items-end gap-2">
+            <Campo class="w-40" rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
+            <Boton variante="principal" disabled={ocupado || v.pv.trim() === ''} onclick={() => void guardar()} aria-label="Guardar punto de venta · PIN">Guardar</Boton>
           </div>
-          <div class="col-span-5"><CampoGestion etiqueta="Inicio de actividades" para="fiscal-inicio" error={errores.inicioActividades}>
-            <input id="fiscal-inicio" class="campo-gestion h-[2.8235em]" placeholder="AAAA-MM-DD" bind:value={v.inicio} aria-invalid={errores.inicioActividades ? 'true' : undefined} />
-          </CampoGestion></div>
-          <div class="col-span-5"><CampoGestion etiqueta="Ingresos brutos" para="fiscal-iibb" error={errores.iibb}>
-            <input id="fiscal-iibb" class="campo-gestion h-[2.8235em]" bind:value={v.iibb} aria-invalid={errores.iibb ? 'true' : undefined} />
-          </CampoGestion></div>
-          <div class="col-span-4"><CampoGestion etiqueta="Punto de venta" para="fiscal-pv" error={errores.puntoVenta}>
-            <input id="fiscal-pv" class="campo-gestion h-[2.8235em]" inputmode="numeric" bind:value={v.pv} aria-invalid={errores.puntoVenta ? 'true' : undefined} />
-          </CampoGestion></div>
-          <div class="col-span-3"><CampoGestion etiqueta="Categoría" para="fiscal-categoria" error={errores.categoria}>
-            <input id="fiscal-categoria" class="campo-gestion h-[2.8235em]" maxlength="1" bind:value={v.cat} aria-invalid={errores.categoria ? 'true' : undefined} />
-          </CampoGestion></div>
-        </div>
-        <p class="m-0 text-[0.8125em] text-tinta-2" data-testid="aviso-pv-pendiente">Antes de cambiar el punto de venta, resolvé las facturas pendientes.</p>
-      </section>
+          <p class="m-0 text-detalle text-tinta-suave">Es el que diste de alta en ARCA como «Factura electrónica – Web services».</p>
+        {:else if !produccion}
+          <Aviso tipo="info" titulo="Conectado con ARCA en Modo prueba." texto="Las facturas no son reales. Sirve para probar antes de empezar." />
+          <p class="m-0 text-detalle text-tinta-suave" data-testid="cuit-certificado">Pasar a Producción se hace una sola vez, al instalar. Si ves esto en el local, avisá a quien te instaló el sistema. El certificado vence el {vence}.</p>
+        {:else}
+          <Aviso tipo="listo" titulo="Conectado con ARCA, en Producción." testid="cuit-certificado" texto="Probado {probado ? `hoy ${probado}` : '—'} · punto de venta {f.puntoVenta ?? '—'} · el certificado vence el {vence}." />
+        {/if}
+        <div class="flex gap-2">{@render probarBoton()}{@render cargar('Cambiar el certificado', false)}</div>
+      {/if}
     {/if}
-  </div>
-</PanelFicha>
+  </Panel>
+
+  <Panel titulo="Tope y proyección" class="shrink-0" testid="cuit-tope">
+    {#if tope && tope.topeAnualCentavos !== null}
+      <p class="m-0 flex flex-wrap items-baseline gap-2" data-testid="tope-facturado">
+        <b class="text-cifra font-black">{formatearPantalla(tope.facturadoCentavos)}</b>
+        <span class="text-control text-tinta-suave"
+          >facturado en los últimos 12 meses, de {formatearPantalla(tope.topeAnualCentavos)}{tope.enTramiteCentavos > 0 ? ` (más ${formatearPantalla(tope.enTramiteCentavos)} en trámite)` : ''}</span
+        >
+      </p>
+      {#if barra !== null}
+        <div class="h-3 overflow-hidden rounded-control border border-linea bg-fondo" role="img" aria-label="Va por el {barra} % del tope">
+          <div class="h-full {colorBarra}" style:width="{barra}%"></div>
+        </div>
+      {/if}
+    {/if}
+    <p class="m-0 flex flex-wrap items-center gap-x-2 text-control" data-testid="tope-proyeccion">
+      {#if alerta}<Estado tono="atencion" texto={proyeccion} class="whitespace-normal" />{:else}<span>{proyeccion}</span>{/if}
+      {#if tope?.proyeccion.tipo === 'meses'}<span class="text-tinta-suave">Si alternás de cuenta, cambia.</span>{/if}
+    </p>
+    {#if f}
+      <div class="grid grid-cols-3 items-start gap-2">
+        <ListaElegir rotulo="Categoría" bind:value={v.cat} error={errores.categoria}>
+          <option value="">Sin elegir</option>
+          {#each CATEGORIAS as cat (cat)}<option value={cat}>{cat}</option>{/each}
+        </ListaElegir>
+        {#if !faltaPv}
+          <Campo rotulo="Punto de venta" inputmode="numeric" bind:value={v.pv} error={errores.puntoVenta} />
+        {/if}
+      </div>
+      {#if v.pv !== base.pv}<p class="m-0 text-detalle text-atencion" data-testid="aviso-pv-pendiente">Antes de cambiar el punto de venta, resolvé las facturas pendientes.</p>{/if}
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave" data-testid="tope-aclaracion">
+      Avisa al llegar al 80 % y al 95 % del tope. {topeDni ? `En una venta de ${formatearPantalla(topeDni)} o más se pide el DNI. ` : ''}Mide lo facturado, no los ingresos brutos que usa ARCA para recategorizar.
+    </p>
+  </Panel>
+
+  {#if f}
+    <Panel titulo="Datos que salen en la factura" class="shrink-0">
+      <div class="grid grid-cols-[1.4fr_1.6fr] items-start gap-2">
+        <Campo rotulo="Razón social" bind:value={v.razon} error={errores.razon} />
+        <Campo rotulo="Domicilio fiscal" bind:value={v.domicilio} error={errores.domicilio} />
+      </div>
+      <div class="grid grid-cols-3 items-start gap-2">
+        <Campo rotulo="Ingresos Brutos" bind:value={v.iibb} error={errores.iibb} />
+        <Campo rotulo="Inicio de actividades" placeholder="dd/mm/aaaa" inputmode="numeric" bind:value={v.inicio} error={errores.inicioActividades} />
+        <ListaElegir rotulo="Condición" value="monotributo" disabled>
+          <option value="monotributo">Responsable Monotributo</option>
+        </ListaElegir>
+      </div>
+    </Panel>
+  {/if}
+
+  <Panel titulo="Rubros que factura" class="shrink-0">
+    {#if rubrosCargados && guardados.length === 0}
+      <span class="sr-only" data-testid="aviso-sin-rubros">Sin rubros cargados: se pueden facturar todos los rubros.</span>
+    {/if}
+    <div class="flex flex-wrap gap-x-4.5" data-testid="lista-rubros">
+      {#each listaRubros as r (r.id)}
+        <Casilla
+          class="min-h-7"
+          texto={r.nombre}
+          checked={marcados.includes(r.id)}
+          disabled={ocupado}
+          onchange={(on) => (marcados = on ? [...marcados, r.id] : marcados.filter((x) => x !== r.id))}
+        />
+      {/each}
+    </div>
+    {#if rubrosCargados && guardados.length > 0 && marcados.length === 0}
+      <p class="m-0 text-detalle font-semibold text-error" role="alert">Marcá al menos un rubro.</p>
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">Un ticket con un rubro sin marcar avisa al cobrar con esta cuenta. Sin ninguno marcado, factura todos.</p>
+  </Panel>
+  {#if pie}{@render pie()}{/if}
+</div>

@@ -107,15 +107,15 @@ describe('hashAlVolver (Esc)', () => {
 })
 
 describe('SECCIONES_CONFIGURACION (T-DIS-10, propuesta 0057)', () => {
-  it('11 secciones en cuatro grupos, la primera es «Local y equipos» y «Opciones» ya no está (lienzo 64be)', () => {
+  it('9 secciones en cuatro grupos, la primera es «Local y equipos» y «Opciones» ya no está', () => {
     const porGrupo = (g: string) => SECCIONES_CONFIGURACION.filter((s) => s.grupo === g).map((s) => s.texto)
     expect(porGrupo('El local')).toEqual(['Local y equipos'])
-    expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Genéricos', 'Fiado', 'Precios y stock'])
+    expect(porGrupo('La caja')).toEqual(['Caja y teclas', 'Fiado, precios y stock'])
     expect(porGrupo('Cobros y facturas')).toEqual(['Cuentas de cobro', 'Facturación y tope'])
     expect(porGrupo('Seguridad y sistema')).toEqual(['Usuarios y PIN', 'Copias de seguridad', 'Asistente e IA', 'Diagnóstico'])
     expect(SECCIONES_CONFIGURACION.map((s) => s.grupo)).toEqual([...SECCIONES_CONFIGURACION.map((s) => s.grupo)].sort((x, y) => GRUPOS.indexOf(x) - GRUPOS.indexOf(y)))
     expect(SECCIONES_CONFIGURACION.some((s) => s.texto === 'Opciones')).toBe(false)
-    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(11)
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(9)
     expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
   })
 

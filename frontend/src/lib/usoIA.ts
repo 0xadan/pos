@@ -12,17 +12,18 @@ export interface UsoIA {
   clave: 'configurada' | 'falta' | 'danada'
   boletas: Uso | null
   listas: Uso | null
+  fondos: Uso | null
 }
 
 interface EstadoJSON {
   habilitada: boolean
   clave: UsoIA['clave']
-  uso?: { boletas?: Uso; listas?: Uso }
+  uso?: { boletas?: Uso; listas?: Uso; fondos?: Uso }
 }
 
 export async function estadoUsoIA(api: Api): Promise<UsoIA> {
   const r = await api.pedir<EstadoJSON>('GET', '/api/ia/estado')
-  return { habilitada: r.habilitada, clave: r.clave, boletas: r.uso?.boletas ?? null, listas: r.uso?.listas ?? null }
+  return { habilitada: r.habilitada, clave: r.clave, boletas: r.uso?.boletas ?? null, listas: r.uso?.listas ?? null, fondos: r.uso?.fondos ?? null }
 }
 
 export interface MotivoSinLectura {

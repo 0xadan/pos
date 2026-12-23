@@ -1,30 +1,34 @@
 <script lang="ts">
-  // Pestaña «Última consulta» (dibujo Almacén ConciliacionCuentas): cuándo miró Mercado Pago cada cuenta con
-  // «ver cobros». Los textos de estado son los aprobados por el Dueño.
+  // Pestaña «Última consulta a Mercado Pago»: cuándo miró cada cuenta con «ver cobros» (la conciliación no consulta a
+  // ARCA; RF-89).
   import type { ConsultaCuenta } from '../../lib/conciliacionApi'
-  import { cuitConGuiones, estadoConsulta } from '../../lib/conciliacionVista'
-  import EstadoVacio from '../gestion/EstadoVacio.svelte'
-  import FilaGestion from '../gestion/FilaGestion.svelte'
-  import Insignia from '../gestion/Insignia.svelte'
-  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import { estadoConsulta, type TonoInsignia } from '../../lib/conciliacionVista'
+  import Estado, { type TonoEstado } from '../base/Estado.svelte'
+  import Rejilla from './Rejilla.svelte'
 
-  let { filas }: { filas: readonly ConsultaCuenta[] } = $props()
+  let { filas, negocio }: { filas: readonly ConsultaCuenta[]; negocio: (cuit: string) => string } = $props()
 
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.75em_9.375em_15.625em]'
-  const ENCABEZADOS = [{ texto: 'Cuenta' }, { texto: 'CUIT' }, { texto: 'Última consulta' }, { texto: '' }]
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_minmax(0,14rem)]'
+  const TONOS: Record<TonoInsignia, TonoEstado> = { exito: 'listo', aviso: 'atencion', error: 'error', info: 'info', neutra: 'apagado' }
 </script>
 
-<TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Última consulta" vacia={filas.length === 0} testid="tabla-cuentas">
+<Rejilla
+  etiqueta="Última consulta a Mercado Pago"
+  columnas={COLUMNAS}
+  encabezados={[{ texto: 'Cuenta' }, { texto: 'Negocio' }, { texto: 'Última consulta' }, { texto: 'Estado' }]}
+  vacia={filas.length === 0}
+  testid="tabla-cuentas"
+>
   {#snippet vacio()}
-    <EstadoVacio texto="Ninguna cuenta mira los cobros recibidos." icono="ninguno" testid="cuentas-vacio" />
+    <div class="flex justify-center py-3" data-testid="cuentas-vacio"><Estado tono="apagado" texto="Ninguna cuenta mira los cobros recibidos." /></div>
   {/snippet}
   {#each filas as c (c.cuentaId)}
     {@const e = estadoConsulta(c)}
-    <FilaGestion columnas={COLUMNAS} testid="fila-cuenta">
-      <span role="cell" class="celda-gestion">{c.nombre}</span>
-      <span role="cell" class="celda-gestion text-[0.90625em] tabular-nums">{cuitConGuiones(c.cuit)}</span>
-      <span role="cell" class="celda-gestion tabular-nums">{e.fecha}</span>
-      <span role="cell" class="flex min-w-0"><Insignia tono={e.tono} texto={e.texto} testid="cuenta-estado" /></span>
-    </FilaGestion>
+    <div role="row" class="grid min-h-10.5 items-center gap-2.5 border-b border-linea-renglon px-3 py-1 last:border-b-0 {COLUMNAS}" data-testid="fila-cuenta">
+      <span role="cell" class="truncate">{c.nombre}</span>
+      <span role="cell" class="truncate">{negocio(c.cuit)}</span>
+      <span role="cell">{e.fecha}</span>
+      <span role="cell" class="min-w-0"><Estado tono={TONOS[e.tono]} texto={e.texto.replace(/^[✓!✕…] /, '')} testid="cuenta-estado" /></span>
+    </div>
   {/each}
-</TablaGestion>
+</Rejilla>

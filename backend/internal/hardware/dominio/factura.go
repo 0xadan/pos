@@ -120,7 +120,11 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	}
 	l = append(l,
 		separadorLinea(n),
-		izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)),
+	)
+	if d.NumeroTicket > 0 { // la factura de un cobro de cuenta no tiene ticket
+		l = append(l, izquierda("Según ticket Nº "+strconv.FormatInt(d.NumeroTicket, 10)))
+	}
+	l = append(l,
 		Linea{Texto: dosColumnas("TOTAL", dinero.FormatearImpreso(d.MontoCentavos), n), Negrita: true, DobleAlto: true},
 		separadorLinea(n),
 		izquierda("CAE: "+d.CAE),
