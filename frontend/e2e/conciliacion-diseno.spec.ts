@@ -1,19 +1,11 @@
-// T-PC5-08 tanda 1: capturas 1366×768 de los estados dibujados en ../pos-rediseno/almacen/project/Conciliacion*.dc.html
-// (RF-89, HU-12 @PC-5, CP-68). La conciliación se mockea con page.route para tener los datos del dibujo; el mes inválido
-// llega al backend real. Las capturas quedan en ../pos-rediseno/T-PC5-08/app/<Nombre>.png (o POS_CAPTURAS_DIR) para el
-// comparador. Esta spec no escribe nada: se vigila que no salga ningún POST, PUT ni DELETE.
-// Pendiente de las tandas 2 y 3: la fila resaltada en Cobros recibidos y Alt+T con la venta.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+// T-PC5-08: estados de Conciliación (RF-89, HU-12 @PC-5, CP-68), mockeada con page.route; el mes inválido llega al
+// backend real. No escribe nada: se vigila que no salga ningún POST, PUT ni DELETE.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { abrirEmparejada } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const REDISENO = resolve(process.cwd(), '../../pos-rediseno')
-const DIR = process.env.POS_CAPTURAS_DIR ?? (existsSync(REDISENO) ? join(REDISENO, 'T-PC5-08', 'app') : join(tmpdir(), 'conciliacion-capturas'))
-mkdirSync(DIR, { recursive: true })
 
 const ACLARACION = 'Mide lo facturado desde este sistema en los últimos 12 meses, no los ingresos brutos que usa ARCA.'
 const A = '20123456789'
@@ -106,13 +98,6 @@ async function irA(page: Page, hash: string): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Cobros', exact: true, level: 1 })).toBeVisible()
 }
 
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
-
 const tarjeta = (page: Page, c: string) => page.locator(`[data-testid="tarjeta-cuit"][data-cuit="${c}"]`)
 const filas = (page: Page) => page.getByTestId('fila-inconsistencia')
 
@@ -131,7 +116,6 @@ test('Conciliacion: dos CUIT y 9 para revisar', async ({ page }) => {
   await expect(tarjeta(page, A).getByTestId('cuit-tope')).toContainText('63 %')
   await expect(tarjeta(page, A).getByTestId('cuit-tope')).toHaveAttribute('title', `$6.420.000 de $10.200.000. ${ACLARACION}`)
   await expect(page.getByText('Pedidas con C')).toHaveCount(0)
-  await foto(page, 'Conciliacion')
   await page.getByTestId('pestana-monto').click()
   await expect(filas(page).filter({ hasText: 'Factura por otro monto' })).toContainText('Venta 0388 · factura por $9.000')
   expect(escrituras).toEqual([])
@@ -152,7 +136,6 @@ test('ConciliacionCuit: la lista de CUIT pide &cuit= y están las dos filas de N
   await expect(filas(page).filter({ hasText: 'Nota de Crédito en trámite hace más de 24 h' })).toContainText('Venta 0370')
   await expect(filas(page).filter({ hasText: 'Nota de Crédito rechazada por ARCA' })).toContainText('Venta 0377')
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(1)
-  await foto(page, 'ConciliacionCuit')
   await page.getByTestId('conciliacion-cuits').selectOption('')
   await expect(filas(page)).toHaveCount(8)
   await expect(page.getByRole('columnheader', { name: 'Negocio' })).toHaveCount(1)
@@ -175,10 +158,8 @@ test('ConciliacionNuevasFilas y ConciliacionNuevasFilasTodos: doble factura y fa
   await irA(page, '/2026-11')
   await expect(filas(page).filter({ hasText: 'Pago con dos facturas' }).getByTestId('accion-revisar')).toContainText('Ir a')
   await expect(filas(page).filter({ hasText: 'Factura de otro CUIT' }).getByTestId('accion-revisar')).toBeVisible()
-  await foto(page, 'ConciliacionNuevasFilasTodos')
   await page.getByTestId('conciliacion-cuits').selectOption(A)
   await expect(filas(page)).toHaveCount(5)
-  await foto(page, 'ConciliacionNuevasFilas')
 })
 
 test('ConciliacionBien y ConciliacionVacia: nada para revisar', async ({ page }) => {
@@ -196,28 +177,22 @@ test('ConciliacionBien y ConciliacionVacia: nada para revisar', async ({ page })
   await expect(page.getByTestId('pestana-revisar')).toHaveText('Para revisar · 0')
   await expect(page.getByTestId('pestana-nc')).toHaveText('Anuladas · 1')
   await expect(page.getByTestId('pestana-devoluciones')).toHaveText('Devoluciones · 2')
-  await foto(page, 'ConciliacionBien')
   conMovimientos = false
   await page.reload()
   await expect(page.getByTestId('pestana-nc')).toHaveText('Anuladas · 0')
   await page.getByTestId('pestana-otro-mes').click()
   await expect(page.getByTestId('otro-mes-vacio')).toContainText('Nada facturado en otro mes.')
-  await foto(page, 'ConciliacionOtroMesVacio')
   await page.getByTestId('pestana-nc').click()
   await expect(page.getByTestId('nc-vacio')).toContainText('No hubo Notas de Crédito en el mes.')
-  await foto(page, 'ConciliacionNCVacia')
   await page.getByTestId('pestana-devoluciones').click()
   await expect(page.getByTestId('devoluciones-vacio')).toContainText('No hubo devoluciones en el mes.')
-  await foto(page, 'ConciliacionDevolucionesVacia')
   await page.getByTestId('pestana-cuentas').click()
   await expect(page.getByTestId('cuentas-vacio')).toContainText('Ninguna cuenta mira los cobros recibidos.')
-  await foto(page, 'ConciliacionCuentasVacia')
   await page.getByTestId('conciliacion-mes').selectOption('2026-07')
   await expect(page.getByTestId('tarjeta-cuit').first().getByTestId('cuit-facturado')).toHaveText('$0')
   await expect(tarjeta(page, A).getByTestId('cuit-tope')).toContainText('0 %')
   await page.getByTestId('pestana-revisar').click()
   await expect(page.getByTestId('revisar-vacio')).toBeVisible()
-  await foto(page, 'ConciliacionVacia')
 })
 
 test('ConciliacionTope y ConciliacionSinTope: 96 %, 84 % y sin tope', async ({ page }) => {
@@ -233,7 +208,6 @@ test('ConciliacionTope y ConciliacionSinTope: 96 %, 84 % y sin tope', async ({ p
   await expect(tarjeta(page, C).getByTestId('cuit-tope')).toContainText('Falta cargar el tope')
   const barra = tarjeta(page, A).getByRole('img', { name: /del tope anual/ })
   expect((await barra.boundingBox())?.height).toBeCloseTo(10, 0)
-  await foto(page, 'ConciliacionTope')
   // CUIT inactivo con movimientos: sin tope en la respuesta.
   await page.route('**/api/fiscal/conciliacion?*', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(base('2026-11', { cuits: [CUIT_A, { ...CUIT_B, tope: tope(null, 0) }, { ...c3, tope: null }], inconsistencias: [COBRO, RECHAZADO, VENCIDO, DEV, OTRO] })) }),
@@ -241,7 +215,6 @@ test('ConciliacionTope y ConciliacionSinTope: 96 %, 84 % y sin tope', async ({ p
   await page.reload()
   await expect(tarjeta(page, B).getByTestId('cuit-tope')).toContainText('Falta cargar el tope')
   await expect(tarjeta(page, C).getByTestId('cuit-tope')).toContainText('Falta cargar el tope')
-  await foto(page, 'ConciliacionSinTope')
 })
 
 test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y ConciliacionCuentas', async ({ page }) => {
@@ -252,14 +225,12 @@ test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y Conciliaci
   await expect(page.getByTestId('fila-otro-mes')).toContainText('Almacén La Esquina')
   await expect(page.getByTestId('fila-otro-mes')).toContainText('$13.000')
   await expect(page.getByTestId('fila-otro-mes')).toContainText('01/12')
-  await foto(page, 'ConciliacionOtroMes')
 
   await page.getByTestId('pestana-nc').click()
   await expect(page.getByTestId('fila-nc')).toHaveCount(2)
   await expect(page.getByTestId('fila-nc').first()).toContainText('− $4.500')
   await expect(page.getByTestId('fila-nc').first()).toContainText('0003-00000012')
   await expect(page.getByTestId('fila-nc').first()).toContainText('0003-00000431')
-  await foto(page, 'ConciliacionNC')
 
   await page.getByTestId('pestana-devoluciones').click()
   const d = page.getByTestId('fila-devolucion')
@@ -271,7 +242,6 @@ test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y Conciliaci
   await expect(d.nth(2).getByTestId('dev-estado')).toHaveText('Sin factura')
   await expect(d.nth(2)).toContainText('—')
   await expect(d.nth(3).getByTestId('dev-estado')).toHaveText('Nota de Crédito trabada')
-  await foto(page, 'ConciliacionDevoluciones')
 
   await page.getByTestId('pestana-cuentas').click()
   const c = page.getByTestId('fila-cuenta')
@@ -281,7 +251,6 @@ test('ConciliacionOtroMes, ConciliacionNC, ConciliacionDevoluciones y Conciliaci
   await expect(c.nth(1).getByTestId('cuenta-estado')).toHaveText('Sin internet')
   await expect(c.nth(2).getByTestId('cuenta-estado')).toHaveText('Hay que reconectarla')
   await expect(c.nth(3).getByTestId('cuenta-estado')).toHaveText('Todavía no consultó')
-  await foto(page, 'ConciliacionCuentas')
 })
 
 test('ConciliacionNCEnTramite: la NC de menos de 24 h', async ({ page }) => {
@@ -295,7 +264,6 @@ test('ConciliacionNCEnTramite: la NC de menos de 24 h', async ({ page }) => {
   await irA(page, '/2026-12')
   await page.getByTestId('pestana-devoluciones').click()
   await expect(page.getByTestId('fila-devolucion').nth(3).getByTestId('dev-estado')).toHaveText('Nota de Crédito en trámite')
-  await foto(page, 'ConciliacionNCEnTramite')
 })
 
 test('ConciliacionError: con 500 se ve el aviso y Reintentar muestra las tarjetas', async ({ page }) => {
@@ -305,7 +273,6 @@ test('ConciliacionError: con 500 se ve el aviso y Reintentar muestra las tarjeta
   await expect(page.getByTestId('conciliacion-error')).toContainText('No se pudo cargar la conciliación.')
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(0)
   await expect(page.getByTestId('boton-paquete')).toBeDisabled()
-  await foto(page, 'ConciliacionError')
   fallar = false
   await page.getByTestId('conciliacion-reintentar').click()
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(2)
@@ -320,7 +287,6 @@ test('ConciliacionMesInvalido: el 400 real del backend', async ({ page }) => {
   await expect(page.getByTestId('conciliacion-mes')).toContainText('Elegí un mes')
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(0)
   await expect(page.getByTestId('boton-paquete')).toBeDisabled()
-  await foto(page, 'ConciliacionMesInvalido')
 })
 
 test('ConciliacionDescargando, ConciliacionDescargado y ConciliacionErrorDescarga: el paquete', async ({ page }) => {
@@ -337,11 +303,9 @@ test('ConciliacionDescargando, ConciliacionDescargado y ConciliacionErrorDescarg
   await page.getByTestId('boton-paquete').click()
   await expect(page.getByTestId('boton-paquete')).toHaveText('Descargando…')
   await expect(page.getByTestId('boton-paquete')).toBeDisabled()
-  await foto(page, 'ConciliacionDescargando')
   const d = await bajada
   expect(d.suggestedFilename()).toBe('paquete-contador-2026-11.zip')
   await expect(page.getByTestId('boton-paquete')).toHaveText('✓ Descargado')
-  await foto(page, 'ConciliacionDescargado')
 
   await page.reload()
   modo = 500
@@ -349,7 +313,6 @@ test('ConciliacionDescargando, ConciliacionDescargado y ConciliacionErrorDescarg
   await page.getByTestId('boton-paquete').click()
   await expect(page.getByTestId('conciliacion-aviso')).toContainText('No se pudo descargar el paquete.')
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(2)
-  await foto(page, 'ConciliacionErrorDescarga')
 })
 
 test('CP-68: exactamente 5 filas, cada una con su acción, y la pantalla no escribe nada', async ({ page }) => {
@@ -408,7 +371,6 @@ test('Con 4 CUIT se ven todos; «Planilla» deja elegir y con un CUIT elegido ba
   await expect(page.getByRole('menuitem')).toHaveCount(4)
   await expect(page.getByTestId(`cuit-csv-${A}`)).toContainText('Almacén La Esquina')
   await page.keyboard.press('Escape')
-  await foto(page, 'ConciliacionCuatroCuit')
   await page.getByTestId('conciliacion-cuits').selectOption(A)
   await expect(page.getByTestId('tarjeta-cuit')).toHaveCount(1)
   await page.getByTestId('cuit-csv').click()

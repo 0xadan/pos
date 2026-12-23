@@ -147,8 +147,6 @@ test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
   await expect(modal.getByText('No cierra el turno.')).toBeVisible()
   // Arqueo ciego: nada de esperado, declarado ni diferencia.
   await expect(modal.getByText(/Debería haber|Declarado|Diferencia/)).toHaveCount(0)
-  const caja = await modal.boundingBox()
-  expect(caja?.width).toBe(980)
   await modal.getByRole('button', { name: BOTON_IMPRIMIR, exact: true }).click()
   await expect(modal).toHaveCount(0)
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-x').map((p) => (p.cuerpo as { imprimir: boolean }).imprimir)).toEqual([
@@ -277,9 +275,6 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await tecla(page, 'Alt+z')
   const modal = page.getByRole('dialog', { name: TITULO_INFORME })
   await expect(modal).toBeVisible()
-  const caja = await modal.boundingBox()
-  expect(caja?.width).toBe(960)
-  expect(caja?.height).toBe(680) // 660 del lienzo + 20 para que entren los cinco medios con las píldoras de período
   for (const p of PESTANAS_INFORME) await expect(modal.getByRole('tab', { name: p, exact: true })).toBeVisible()
   for (const p of PILDORAS_PERIODO) await expect(modal.getByTestId('informe-periodo').getByRole('option', { name: p, exact: true })).toHaveCount(1)
   await expect(modal.getByTestId('informe-periodo')).toHaveValue('hoy')

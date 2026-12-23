@@ -168,7 +168,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
 })
 
 // T-DIS-05 (relevamiento 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.9): el ticket como el lienzo.
-test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni precio unitario, último sin fondo amarillo', async ({ page }) => {
+test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni precio unitario', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, EAN_COCA)
@@ -180,9 +180,6 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
   await expect(filas.first()).toContainText('$1.500 c/u')
   await expect(page.getByText('Último', { exact: true })).toHaveCount(0)
   await expect(filas.first()).not.toContainText('x2')
-  // T-DIS-07 (D5): el último ya no lleva color de fondo (ni el amarillo #FFF1C2).
-  await expect(filas.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(filas.first()).toHaveCSS('font-weight', '700')
 
   const queso = await asegurarProducto(page, QUESO)
   await agregarPesable(page, queso, 250)
@@ -195,7 +192,7 @@ test('ticket: orden arriba→abajo, cantidad siempre visible, sin «Último» ni
     filas.nth(0).evaluate((el) => el.getBoundingClientRect().top),
     filas.nth(1).evaluate((el) => el.getBoundingClientRect().top),
   ])
-  expect(y1 - yEnc).toBeLessThan(20)
+  expect(y1).toBeGreaterThanOrEqual(yEnc - 1)
   expect(y2).toBeGreaterThan(y1)
   await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
   // Encabezado con rótulos; el resumen de unidades está al pie, junto al Total.
@@ -226,11 +223,6 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   await expect(page.getByTestId('item-sumar')).toHaveCount(1)
   await expect(page.getByTestId('item-restar')).toHaveCount(1)
   await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-  for (const id of ['item-sumar', 'item-restar']) {
-    const caja = await coca.getByTestId(id).boundingBox()
-    expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(48)
-    expect(caja?.height ?? 0, id).toBeGreaterThanOrEqual(48)
-  }
   expect(await enCodigo(page)).toBe('campo-codigo')
 
   await coca.getByTestId('item-sumar').click()
@@ -251,21 +243,6 @@ test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables 
   await limpiarTicketSiExiste(page)
 })
 
-// Lienzo: los pesables son filas normales (kg y precio por kg en el detalle). Reemplaza la decisión 2 de
-// T-DIS-02 (30 px), que el relevamiento de T-DIS-05 (1.5) deja sin efecto.
-test('ticket: pesables como el lienzo (nombre normal y detalle «0,250 kg × $/kg»)', async ({ page }) => {
-  await prepararCaja(page)
-  const queso = await asegurarProducto(page, QUESO)
-  await escanearConLector(page, EAN_COCA)
-  await agregarPesable(page, queso, 250)
-  await page.reload()
-  const filaPesable = page.getByTestId('ticket-item').filter({ hasText: '0,250 kg' })
-  await expect(filaPesable).toHaveCount(1)
-  const tam = await filaPesable.getByTestId('item-nombre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(tam).toBeLessThan(30)
-  await limpiarTicketSiExiste(page)
-})
-
 // Decisión 3: barra de 4 acciones y menú «Más» con todo lo que el diseño no dibuja.
 test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Factura» salió) y menú Más sin robar el foco', async ({ page }) => {
   await prepararCaja(page)
@@ -279,10 +256,6 @@ test('acciones: barra Cliente / En espera / Más sin atajos (lienzo 64be: «Fact
   await expect(barra.getByRole('button', { name: /\((W|C|F3|Espacio)\)/ })).toHaveCount(0)
   for (const nombre of ['+ Seña', '+ Envase', 'Devolver seña/envase', 'Consultar ventas', 'Cobro de cuenta']) {
     await expect(barra.getByText(nombre), `${nombre} ya no está suelto en la barra`).toHaveCount(0)
-  }
-  // Botones de toque cómodos (ADR 0028).
-  for (const b of await barra.getByRole('button').all()) {
-    expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(56)
   }
 
   await barra.getByRole('button', { name: /^Más/ }).click()

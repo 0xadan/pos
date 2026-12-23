@@ -59,8 +59,6 @@ function camposProps(o: { tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'; soloLectu
     consultarEAN: () => {},
     grupoAlta: null,
     alElegirGrupoAlta: () => {},
-    alCambiarGrupo: () => {},
-    alErrorGrupo: () => {},
     hermanos: null,
     alGuardarNota: () => {},
     alBorrarErrorContenido: () => {},

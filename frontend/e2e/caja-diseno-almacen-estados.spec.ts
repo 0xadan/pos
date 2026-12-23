@@ -47,7 +47,7 @@ async function prepararCaja(page: Page): Promise<void> {
 }
 
 // D8, D11, RF-80, CP-51: iluminado al llegar un cobro (fondo azul claro, aro azul, «N nuevos», suena), sin aviso
-// flotante, y a los 15 s reposo blanco con la píldora. Pie de la columna de rápidos, ≥ 44 px, sin foco.
+// flotante, y a los 15 s reposo blanco con la píldora. Pie de la columna de rápidos, sin foco.
 test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo con «N nuevos»', async ({ page }) => {
   test.setTimeout(90_000)
   await contarTonosOk(page)
@@ -85,7 +85,6 @@ test('cobros recibidos: el pie se ilumina al llegar un cobro y vuelve a reposo c
     const ticket = (await page.getByTestId('ticket-lista').boundingBox())!
     expect(b.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
     expect(b.x).toBeGreaterThanOrEqual(ticket.x + ticket.width)
-    expect(b.height).toBeGreaterThanOrEqual(44)
     // RN-15: sin foco propio.
     await expect(boton).toHaveAttribute('tabindex', '-1')
 

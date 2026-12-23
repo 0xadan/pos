@@ -2,7 +2,7 @@
 
 Muestra: `make dev` (o `pnpm exec vite`) y `#/muestra-base/s1` … `s4` (solo en desarrollo).
 
-Las pantallas nuevas usan estas piezas y los tokens nuevos. No usar `components/marco/*`, las clases `g-*`/`boton-gestion`/`chip-gestion`, la escala `.caja` en `em` ni los tokens del bloque `VIEJO` de `app.css`.
+Las pantallas usan estas piezas y los tokens de `app.css`. No sumar estilos en `em` sobre la escala `.caja` (queda solo en `gestion/MarcoGestion`, que todavía le da la letra base a Gestión).
 
 ## Medidas: cómo pasar una lámina al código
 

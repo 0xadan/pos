@@ -101,11 +101,11 @@ export function insigniaEstadoVenta(estado: string): string | null {
 
 /** Clases de tokens por tono (las lee Tailwind de acá). */
 export const CLASE_TONO: Record<TonoInsignia, string> = {
-  gris: 'bg-superficie-2 text-tinta-suave',
-  exito: 'bg-exito-fondo text-exito-texto',
-  info: 'bg-info-fondo text-info-texto',
-  aviso: 'bg-aviso-fondo text-aviso-texto',
-  error: 'bg-error-fondo text-error-texto',
+  gris: 'bg-fondo text-tinta-suave',
+  exito: 'bg-listo-fondo text-listo',
+  info: 'bg-azul-muy-claro text-azul',
+  aviso: 'bg-atencion-fondo text-atencion',
+  error: 'bg-error-fondo text-error-encima',
 }
 
 /** «3 artículos» / «1 artículo» (líneas de la venta). */

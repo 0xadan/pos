@@ -2,7 +2,6 @@
 // color del rubro (afuera a propósito) no se dibuja. HTML del servidor (svelte/server).
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
-import { PENDIENTE } from '../../lib/pendientesProductos'
 import type { Categoria, ClienteProductos, Rubro } from '../../lib/productosApi'
 import RubrosCategorias from './RubrosCategorias.svelte'
 
@@ -43,7 +42,6 @@ describe('RubrosCategorias para el Cajero (RN-21)', () => {
 
 describe('RubrosCategorias: el color del rubro queda afuera', () => {
   it('no dibuja selector de color', () => {
-    expect(PENDIENTE.colorRubro).toBe(false)
     const h = vista({})
     expect(h).not.toContain('rubro-color-rotulo')
     expect(h).not.toContain('type="color"')

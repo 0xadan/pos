@@ -184,7 +184,7 @@
             {@const distinta = teclas[a.accion] !== guardadas()[a.accion]}
             <tr class="border-b border-linea-renglon last:border-b-0 {esperando ? 'bg-azul-claro font-bold' : ''}" data-testid="atajo-{a.accion}">
               <td class="h-9 px-3 {esperando ? 'shadow-[inset_4px_0_0_var(--color-azul)]' : ''}">{textoAtajo(a)}</td>
-              <td class="px-3"><kbd class="rounded-etiqueta border border-borde-control bg-superficie px-2.5 py-px font-caja text-detalle font-bold" data-testid="atajo-tecla">{teclas[a.accion]}</kbd></td>
+              <td class="px-3"><kbd class="rounded-etiqueta border border-borde-control bg-superficie px-2.5 py-px font-sans text-detalle font-bold" data-testid="atajo-tecla">{teclas[a.accion]}</kbd></td>
               <td class="px-3">{#if distinta}<Estado tono="info" texto="Cambiada" />{/if}</td>
               <td class="px-3">
                 <Boton

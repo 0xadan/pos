@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- **Limpieza del diseño anterior.** El alta de un producto desde «Cargar compra» ahora se ve como la ficha nueva (el costo, los impuestos y el margen van igual que en Productos) y la ficha del proveedor vuelve a tener el campo «Rubro».
 - **La caja igual al diseño.** Nota de crédito de una venta sin devolver plata, «Facturar igual» en los cobros recibidos, el PIN se escribe en la misma ventana de la devolución, los productos rápidos se ven (apagados) con la caja cerrada y los tickets en espera van del más viejo al más nuevo.
 - **Productos, ofertas y etiquetas como en el diseño.** Se ve cómo sale el precio, se puede poner otro impuesto en porcentaje, no controlar el stock de un producto, usar la foto sugerida, bajar precios con porcentaje negativo, quitar un sinónimo y ver los pesables sin precio antes de exportar a la balanza. En ofertas: los días en que rige, cuánto venías vendiendo y cuánto necesitás vender, lo ganado en el mes y el aviso cuando dos se pisan; las ideas quedan como combo.
 - **Copias de seguridad: más datos.** Cada copia dice quién la hizo, se informa cuánto va la subida y cuánto subió el sistema a Drive, y el aviso de restauración dice hace cuántos días no la probás.

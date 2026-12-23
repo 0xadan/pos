@@ -254,7 +254,11 @@
           />
           <Campo class="min-w-32 flex-1" rotulo="Pedido mínimo" unidad="$" inputmode="numeric" bind:value={minimo} />
         </div>
-        <Campo rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
+        <!-- «Rubro» no está en la ficha de la lámina, pero es lo que muestra la lista: se carga acá. -->
+        <div class="flex flex-wrap items-end gap-2">
+          <Campo class="min-w-60 flex-[2.4]" rotulo="Notas" maxlength={500} value={campos.notas ?? ''} oninput={(ev) => (campos.notas = ev.currentTarget.value)} />
+          <Campo class="min-w-32 flex-1" rotulo="Rubro" maxlength={100} placeholder="Ej.: fiambres" value={campos.rubro ?? ''} oninput={(ev) => (campos.rubro = ev.currentTarget.value)} />
+        </div>
       </form>
 
       {#if id !== null}

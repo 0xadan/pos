@@ -55,7 +55,7 @@
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
-  import VentanaPin from '../components/marco/VentanaPin.svelte'
+  import VentanaPin from '../components/base/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
   import { hrefGestion } from '../lib/gestion'
@@ -1005,7 +1005,7 @@ import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   onblur={() => teclasVisibles.alPerderFoco()}
 />
 
-<div class="aro-foco flex h-full min-h-0 flex-col bg-fondo font-caja text-texto text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
+<div class="flex h-full min-h-0 flex-col bg-fondo font-sans text-texto text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
 
 <CajaCabecera
   nombre={sesion.dispositivo?.nombre ?? ''}

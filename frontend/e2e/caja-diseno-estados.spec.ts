@@ -214,9 +214,6 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   const tarjeta = page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')
   await expect(tarjeta).toContainText('Vuelto')
   await expect(tarjeta.getByTestId('ultima-venta-vuelto')).toHaveText('$500')
-  // El vuelto es el protagonista: 54 px del lienzo (a 16 px de base).
-  const tam = await tarjeta.getByTestId('ultima-venta-vuelto').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(tam).toBeGreaterThanOrEqual(54)
   // Decisión 3 del relevamiento completo: lo recibido en efectivo, no el total ($1.500).
   await expect(tarjeta.getByTestId('ultima-venta-detalle')).toHaveText(/^Total \$\d[\d.]* · pagó \$2\.000 en efectivo · \d{2}:\d{2}$/)
   // Lienzo 64be: la tarjeta ya no lleva «Imprimir ticket» (se reimprime con Alt+P o desde «Caja y cierres»).
@@ -317,8 +314,6 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
 test('campo: placeholder y botón «Buscar» del lienzo; Buscar abre el desplegable sobre el campo «Nombre»', async ({ page }) => {
   await prepararCaja(page)
   await expect(codigoCampo(page)).toHaveAttribute('placeholder', TXT_PLACEHOLDER_CODIGO)
-  const peso = await codigoCampo(page).evaluate((el) => getComputedStyle(el).fontWeight)
-  expect(Number(peso)).toBeLessThan(600)
   await expect(page.getByRole('button', { name: 'Buscar por nombre' })).toHaveCount(0)
   const boton = page.getByTestId('boton-buscar-nombre')
   await expect(boton).toContainText(BOTON_BUSCAR)

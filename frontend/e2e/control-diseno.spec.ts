@@ -1,17 +1,8 @@
-// T-PC4-05 (tanda 2): capturas 1366×768 de los estados dibujados en ../pos-rediseno/almacen/project/: Control, ControlPorUsuario,
-// ControlVacio, ControlError y ControlCsv (RF-76, HU-19). El informe se mockea con page.route para tener los datos del dibujo
-// (Marta, Dueño). Quedan en POS_CAPTURAS_DIR (por defecto <tmp>/control-capturas) para mirarlas junto al PNG del dibujo
-// (`make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="Control ControlPorUsuario ControlVacio ControlError ControlCsv"`).
-import { mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// T-PC4-05: estados del Informe de control (RF-76, HU-19), con el informe mockeado con page.route.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { abrirEmparejada, asegurarTurnoAbierto, limpiarTicketSiExiste } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const DIR = process.env.POS_CAPTURAS_DIR ?? join(tmpdir(), 'control-capturas')
-mkdirSync(DIR, { recursive: true })
 
 const ev = (id: number, fecha: string, tipo: string, usuario: string, autorizante: string, motivo: string, monto: number) => ({
   id, fecha_hora: `2026-12-${fecha}:00-03:00`, tipo, usuario, autorizante, motivo, detalle: '', venta_id: null, monto_centavos: monto,
@@ -34,13 +25,6 @@ const INFORME = {
 }
 const VACIO = { cajones: 0, anulaciones: 0, descuentos: 0, anulado_centavos: 0, descontado_centavos: 0, usuarios: [], eventos: [] }
 
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
-
 async function preparar(page: Page, cuerpo: object | 500): Promise<Locator> {
   await page.route('**/api/informes/control?*', (r) =>
     cuerpo === 500
@@ -60,34 +44,29 @@ async function preparar(page: Page, cuerpo: object | 500): Promise<Locator> {
   return m
 }
 
-test('capturas: Control y ControlPorUsuario', async ({ page }) => {
+test('estados: Control y ControlPorUsuario', async ({ page }) => {
   const m = await preparar(page, INFORME)
   await expect(m.getByTestId('control-evento')).toHaveCount(6)
   await expect(m.getByTestId('control-evento').first()).toContainText('12/12 13:41')
-  await foto(page, 'Control')
   await expect(m.getByTestId('control-usuario')).toHaveCount(2)
-  await foto(page, 'ControlPorUsuario')
 })
 
-test('capturas: ControlCsv', async ({ page }) => {
+test('estados: ControlCsv', async ({ page }) => {
   const m = await preparar(page, INFORME)
   await expect(m.getByTestId('control-evento')).toHaveCount(6)
   await Promise.all([page.waitForEvent('download'), m.getByTestId('control-csv').click()])
   await expect(m.getByTestId('control-csv')).toHaveText('✓ Descargado')
-  await foto(page, 'ControlCsv')
 })
 
-test('capturas: ControlVacio', async ({ page }) => {
+test('estados: ControlVacio', async ({ page }) => {
   const m = await preparar(page, VACIO)
   // El dibujo es «Hoy» sin eventos.
   await m.getByTestId('control-periodo').selectOption('hoy')
   await expect(m.getByTestId('control-periodo')).toHaveValue('hoy')
   await expect(m.getByTestId('control-vacio')).toBeVisible()
-  await foto(page, 'ControlVacio')
 })
 
-test('capturas: ControlError', async ({ page }) => {
+test('estados: ControlError', async ({ page }) => {
   const m = await preparar(page, 500)
   await expect(m.getByTestId('control-error')).toBeVisible()
-  await foto(page, 'ControlError')
 })

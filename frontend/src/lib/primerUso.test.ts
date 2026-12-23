@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from './api'
 import { crearClientePrimerUso, crearPinDueno, pasoDe, pasosPrimerUso } from './primerUso'
-import { PENDIENTE } from './pendientesGestion'
 
 const apiCon = (pedir: (metodo: string, ruta: string, cuerpo?: unknown) => Promise<unknown>) => ({ pedir: vi.fn(pedir) }) as unknown as Api
 
@@ -36,11 +35,5 @@ describe('primeros pasos: StarPOS y pasos saltados', () => {
     await expect(cliente.estado()).resolves.toEqual({ terminado: false, starpos: { importados: 12, paraRevisar: 1 }, saltados: ['cobros'] })
     await cliente.terminar(['cobros'])
     expect(api.pedir).toHaveBeenLastCalledWith('POST', '/api/primer-uso/terminado', { saltados: ['cobros'] })
-  })
-})
-
-describe('lo que no tiene backend está apagado', () => {
-  it('ninguna bandera de PENDIENTE está prendida', () => {
-    expect(Object.entries(PENDIENTE).filter(([, v]) => v)).toEqual([])
   })
 })

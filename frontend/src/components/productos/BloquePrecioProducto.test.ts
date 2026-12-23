@@ -21,8 +21,8 @@ describe('BloquePrecioProducto', () => {
     const t = texto(h)
     expect(t).toContain('Precio de venta')
     expect(t).toContain('Calcular desde el costo')
-    expect(t).toMatch(/Ya incluidos.*\+ IVA 21 %.*\+ IVA 10,5 %/)
-    expect(t).toContain('Otros')
+    expect(t).toContain('Impuestos')
+    expect(t).toContain('Incluidos')
     expect(t).toContain('Margen')
     expect(h.indexOf('prod-precio')).toBeLessThan(h.indexOf('prod-costo'))
     expect(h).not.toContain('calcular-precio')
@@ -37,8 +37,8 @@ describe('BloquePrecioProducto', () => {
   it('con costo y precio: «Costo final $… · Ganás $… por unidad»', () => {
     const t = texto(render(BloquePrecioProducto, { props: props({ verCosto: true, costo: '2250', precio: '3540' }) }).body)
     expect(t).toContain('Costo final $2.250')
-    // T-DIS-23: el margen sobre el costo va entre paréntesis: $1.290 sobre $2.250 = 57,33 %.
-    expect(t).toMatch(/Ganás \$1\.290 \(57,33 %\)/)
+    // El margen sobre el costo va entre paréntesis, con un decimal: $1.290 sobre $2.250 = 57,3 %.
+    expect(t).toMatch(/Ganás \$1\.290 \(57,3 %\)/)
     expect(t).not.toContain('por unidad')
   })
   it('pesable: «Precio por kg», «Costo por kg» y «por kg»', () => {

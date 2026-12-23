@@ -1,24 +1,8 @@
-// T-PC6-05 pantalla: capturas 1366×768 de los estados dibujados en ../pos-rediseno/almacen/ (ControlPrecios*,
-// ProductoNota*, ProductosNota, ConfigOpcionesPrecio*) para el comparador. La lista de Control se simula con
-// page.route (datos del dibujo). Quedan en ../pos-rediseno/T-PC6-05/app/<Nombre>.png (o POS_CAPTURAS_DIR).
-import { existsSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+// T-PC6-05: estados de la lista de precios de Control, mockeada con page.route.
 import { expect, test, type Page } from '@playwright/test'
 import { abrirEmparejada } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const REDISENO = resolve(process.cwd(), '../../pos-rediseno')
-const DIR = process.env.POS_CAPTURAS_DIR ?? (existsSync(REDISENO) ? join(REDISENO, 'T-PC6-05', 'app') : join(tmpdir(), 'panel-control-capturas'))
-mkdirSync(DIR, { recursive: true })
-
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
 
 const f = (id: number, nombre: string, cat: string, rubro: string, dias: number, precio: number, kg = false) => ({
   producto_id: id, nombre, marca: null, referencia: null, tipo: kg ? 'PESABLE' : 'NORMAL', categoria_id: id, categoria_nombre: cat, rubro_nombre: rubro,
@@ -56,17 +40,14 @@ async function simular(page: Page, c: object | 500): Promise<void> {
 test('ControlPrecios', async ({ page }) => {
   await simular(page, { dias: 30, actualizado_antes_de: '2026-11-18T12:00:00Z', total: 14, productos: PRECIOS })
   await expect(page.getByTestId('fila-precio')).toHaveCount(14)
-  await foto(page, 'ControlPrecios')
 })
 
 test('ControlPreciosVacia', async ({ page }) => {
   await simular(page, { dias: 30, actualizado_antes_de: '2026-11-18T12:00:00Z', total: 0, productos: [] })
   await expect(page.getByTestId('precios-vacio')).toBeVisible()
-  await foto(page, 'ControlPreciosVacia')
 })
 
 test('ControlPreciosError', async ({ page }) => {
   await simular(page, 500)
   await expect(page.getByTestId('control-error')).toBeVisible()
-  await foto(page, 'ControlPreciosError')
 })

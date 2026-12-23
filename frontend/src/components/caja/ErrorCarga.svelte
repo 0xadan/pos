@@ -9,7 +9,7 @@
 </script>
 
 <div
-  class="flex min-h-[3.5em] flex-none items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.5em] pr-[0.5em] pl-[0.75em] text-error-texto"
+  class="flex min-h-[3.5em] flex-none items-center gap-[0.75em] rounded-[0.75em] border border-error-borde bg-error-fondo py-[0.5em] pr-[0.5em] pl-[0.75em] text-error-encima"
   role="alert"
   data-testid={testid}
 >

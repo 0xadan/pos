@@ -1,5 +1,5 @@
 // PIN del Dueño en las pantallas de gestión (T-DIS-06 tanda 0; relevamiento b.12; RN-21). Puro, sin DOM.
-// configuracion/ModalPIN.svelte junta el PIN con la ventanita de la caja (marco/VentanaPin) y llama a
+// configuracion/ModalPIN.svelte junta el PIN con la ventanita de la caja (base/VentanaPin) y llama a
 // `ejecutarConPin`: el PIN viaja en el MISMO pedido de la pantalla (`accion`), así que la validación y la
 // auditoría siguen en el backend. Nunca se guarda el PIN.
 import { ErrorApi } from './api'

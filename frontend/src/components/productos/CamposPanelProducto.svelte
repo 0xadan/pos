@@ -45,8 +45,6 @@
     consultarEAN: () => void
     grupoAlta: EleccionGrupoAlta | null
     alElegirGrupoAlta: (e: EleccionGrupoAlta | null) => void
-    alCambiarGrupo: () => void
-    alErrorGrupo: (m: string) => void
     hermanos: ProductoDeGrupo[] | null
     alGuardarNota: (p: Producto) => void
     alBorrarErrorContenido: () => void
@@ -96,8 +94,6 @@
     consultarEAN,
     grupoAlta,
     alElegirGrupoAlta,
-    alCambiarGrupo,
-    alErrorGrupo,
     alGuardarNota,
     alBorrarErrorContenido,
     vistaStock,
@@ -165,10 +161,7 @@
           producto={precioActual}
           eleccion={grupoAlta}
           alElegirAlta={alElegirGrupoAlta}
-          alCambiar={alCambiarGrupo}
-          alError={alErrorGrupo}
           ocupado={guardando}
-          panel
         />
       {/if}
 {/snippet}
@@ -308,7 +301,6 @@
             <BloquePrecioProducto
               bind:this={bloque}
               bind:campos
-              ficha
               nombre={campos.nombre}
               {notaPrecio}
               {categorias}

@@ -54,7 +54,6 @@
   import CamposPanelProducto from './CamposPanelProducto.svelte'
   import FotoProducto from './FotoProducto.svelte'
   import ModalAjustarStock from './ModalAjustarStock.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
   import EstadoEAN from './EstadoEAN.svelte'
   import GrupoFichaProducto from './GrupoFichaProducto.svelte'
@@ -224,26 +223,6 @@
 
   // El detalle del grupo (hermanos con código y precio) es del Dueño: alimenta el aviso ámbar y la confirmación (CP-77).
   $effect(() => grupo.seguir(grupoId, esDueno && conFicha))
-
-  /** El servidor cambió el grupo del producto (sumar, crear, sacar): se relee y la ficha toma el precio y el costo nuevos. */
-  async function recargarPorGrupo(): Promise<void> {
-    if (id === null) return
-    try {
-      const p = await productosApi.ver(id)
-      const c = camposDesdeProducto(p)
-      producto = p
-      campos.precio = c.precio
-      campos.costo = c.costo
-      campos.impuestosIds = c.impuestosIds
-      campos.costoIvaPb = c.costoIvaPb
-      campos.costoOtrosPb = c.costoOtrosPb
-      bloque?.reiniciar(true)
-      grupo.version++
-      versionHistorial++
-    } catch (e) {
-      error = mensajeError(e)
-    }
-  }
 
   function elegirGrupoAlta(e: EleccionGrupoAlta | null): void {
     if (grupo.elegirAlta(e, campos)) bloque?.reiniciar()
@@ -425,10 +404,7 @@
     const r = costo.ok ? datosDesdeCampos({ ...campos, costo: costo.costo }) : { ok: false as const, error: costo.error }
     // RF-92: si al costo le faltaba sumar impuestos, la ficha recuerda el costo sin impuestos y cuáles se tildaron.
     if (r.ok && costo.ok && 'netoCentavos' in costo && costo.netoCentavos !== undefined) {
-      if ((costo.impuestosIds ?? []).length > 0) {
-        r.datos.costoNetoCentavos = costo.netoCentavos
-        r.datos.costoImpuestosIds = costo.impuestosIds
-      } else if ((costo.ivaPb ?? 0) > 0 || (costo.otrosPb ?? 0) > 0) {
+      if ((costo.ivaPb ?? 0) > 0 || (costo.otrosPb ?? 0) > 0) {
         r.datos.costoNetoCentavos = costo.netoCentavos
         r.datos.costoIvaPb = costo.ivaPb
         r.datos.costoOtrosImpuestosPb = costo.otrosPb
@@ -684,8 +660,6 @@
         consultarEAN={() => void consultarEAN()}
         grupoAlta={grupo.alta}
         alElegirGrupoAlta={elegirGrupoAlta}
-        alCambiarGrupo={() => void recargarPorGrupo()}
-        alErrorGrupo={(m) => (error = m)}
         hermanos={grupo.detalle?.productos ?? null}
         alGuardarNota={(p) => producto && (producto = { ...producto, notaVencimiento: p.notaVencimiento })}
         alBorrarErrorContenido={() => (errorContenido = null)}
@@ -738,7 +712,8 @@
     />
   {/if}
 {:else}
-  <MarcoModal titulo="Nuevo producto" onCerrar={alCerrar} tamano="h-[38.75em] max-w-[61.25em]" ariaCerrar={textoVolver} {testid}>
+  <!-- Alta desde Cargar compra: Esc lo resuelve quien la abre (con «Elegir producto» debajo, cierra solo esta). -->
+  <Ventana titulo="Nuevo producto" onCerrar={alCerrar} tamano="max-w-195" ariaCerrar={textoVolver} testidCerrar="marco-modal-cerrar" {testid} escCierra={false} cuidaFoco="gestion">
     <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>
       <AvisosFicha bind:error bind:ok bind:avisoFoto />
       <CamposModalProducto
@@ -748,7 +723,7 @@
       />
     </form>
     {#snippet pie()}
-      <button type="submit" form="form-producto-modal" class="boton-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+      <Boton variante="principal" icono="listo" type="submit" form="form-producto-modal" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
     {/snippet}
-  </MarcoModal>
+  </Ventana>
 {/if}

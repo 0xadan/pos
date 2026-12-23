@@ -63,7 +63,7 @@ function fila(vistaStock: Vista, o: { controla?: boolean } = {}): string {
     campos: { ...CAMPOS_VACIOS, tipo: 'NORMAL' as const, nombre: huevos.nombre, categoriaId: 2 },
     codigo: '', id: 7, producto: { ...huevos, controlaStockEfectivo: o.controla ?? false } as never, categorias, proveedores: [], productosApi: {} as never, gruposApi: {} as never,
     verCosto: false, soloLectura: !vistaStock.casilla, esDueno: false, guardando: false, errorContenido: null, hayEstadoEAN: false,
-    estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop, alCambiarGrupo: noop, alErrorGrupo: noop,
+    estadoEAN: (() => {}) as never, consultarEAN: noop, grupoAlta: null, alElegirGrupoAlta: noop,
     hermanos: null, alGuardarNota: noop, alBorrarErrorContenido: noop, vistaStock, onControlStock: noop,
     onAjustar: noop, altaConStock: false, stockInicial: '', notaInicial: '', stockMinimo: '', imprimirEtiqueta: false, notaPrecio: '',
     foto: (() => {}) as never, onBaja: noop,

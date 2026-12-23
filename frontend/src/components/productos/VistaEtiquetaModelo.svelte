@@ -41,7 +41,7 @@
 {#if svg === null}
   <!-- El papel de la etiqueta es deliberadamente blanco y negro (así sale en la térmica): no usa los tokens de color. -->
   <div
-    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black shadow-papel"
+    class="w-full max-w-[17em] bg-white px-[0.875em] py-[0.75em] font-[Arial,'Liberation_Sans',sans-serif] text-black"
     data-testid={testid}
     role="img"
     aria-label={alt}
@@ -64,9 +64,9 @@
     </div>
   </div>
 {:else if url !== null}
-  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white shadow-papel" />
+  <img src={url} {alt} data-testid={testid} class="block w-full max-w-[17em] bg-white" />
 {:else}
-  <div class="flex h-[6em] w-full max-w-[17em] items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-2" data-testid={testid}>
+  <div class="flex h-[6em] w-full max-w-[17em] items-center justify-center bg-white px-[0.5em] text-center text-[0.875em] text-tinta-suave" data-testid={testid}>
     {fallo ? 'No se pudo mostrar este modelo.' : 'Armando la vista…'}
   </div>
 {/if}

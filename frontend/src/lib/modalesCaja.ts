@@ -5,7 +5,7 @@
 // de cobro pero no actúa con Esc/Enter, el consultor no cuenta «sin consultor» y
 // `esperaQR` solo actúa al cancelar. Pura, sin runas.
 // T-DIS-04 tanda 0: la bandera `cajon` (modal de G con campo de PIN) pasa a ser `pin`, la ventanita del
-// PIN del Dueño (components/marco/VentanaPin): se abre con G o encima del modal que pide el PIN (Ajuste,
+// PIN del Dueño (components/base/VentanaPin): se abre con G o encima del modal que pide el PIN (Ajuste,
 // Devolución, Seña/Envase), así que va primera en Esc y Enter y en el tipo (la lectura se ignora con error).
 import { tipoModalCobro, type TipoModal } from '../teclado/modos'
 

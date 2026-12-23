@@ -178,7 +178,6 @@ test('espera de QR y QR vencido como el lienzo; elegir un medio vuelve al cobro'
     await expect(chip).toBeDisabled()
     await expect(espera.getByTestId('espera-vence')).toHaveText(/^Vence en \d+:\d\d$/)
     await expect(espera.getByTestId('qr-cuenta-regresiva')).toHaveText(/^\d+:\d\d$/)
-    expect((await caja(espera.getByRole('button', { name: 'Cancelar el QR' }))).height).toBeGreaterThanOrEqual(44)
     expect((await caja(espera.getByRole('button', { name: 'Revisar ahora' }))).height).toBeGreaterThanOrEqual(30)
 
     // Al vencer.

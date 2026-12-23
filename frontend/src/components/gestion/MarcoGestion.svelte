@@ -40,7 +40,7 @@
 <svelte:window onkeydown={alTeclear} />
 
 <!-- El menú va después en el DOM y primero en pantalla: el Tab entra por el contenido y termina en el menú. -->
-<div class="caja gestion flex h-screen bg-fondo font-caja text-tinta" data-testid="marco-gestion">
+<div class="caja gestion flex h-screen bg-fondo font-sans text-tinta" data-testid="marco-gestion">
   <main class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3" data-testid="contenido-gestion">
     {@render children()}
   </main>

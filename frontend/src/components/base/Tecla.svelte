@@ -4,4 +4,4 @@
   let { tecla }: { tecla: string } = $props()
 </script>
 
-<kbd class="rounded-etiqueta bg-tinta px-1.5 py-px font-caja text-minimo font-bold whitespace-nowrap text-white">{tecla}</kbd>
+<kbd class="rounded-etiqueta bg-tinta px-1.5 py-px font-sans text-minimo font-bold whitespace-nowrap text-white">{tecla}</kbd>

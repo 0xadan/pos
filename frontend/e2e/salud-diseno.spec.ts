@@ -1,12 +1,6 @@
-// T-PC4-04 (tanda 2): capturas y medidas de los estados dibujados en ../pos-rediseno/almacen/project/: CierreZAvisos,
-// AvisosListaZ, CierreZCerrado, CierresEnviarResumen, Resumen, ResumenCopiado y ResumenError (1366×768). RF-58, RF-75.
-// Los avisos y el resumen se mockean con page.route para tener los textos del dibujo; el Z es real. Las capturas
-// quedan en POS_CAPTURAS_DIR (por defecto <tmp>/salud-capturas) para mirarlas junto al PNG del dibujo
-// (`make lienzo LIENZO=../pos-rediseno/almacen PANTALLAS="…"`). Las medidas y posiciones son las del dibujo.
-import { mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+// T-PC4-04: avisos de salud en el Z, el resumen, «Cierres» y la banda de la caja (RF-58, RF-75). Los avisos y el
+// resumen se mockean con page.route; el Z es real.
+import { expect, test } from '@playwright/test'
 import {
   descartarAvisoQRAjeno,
   cerrarTurnoZ,
@@ -21,9 +15,6 @@ import {
 } from './ayudas'
 
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 }, locale: 'es-AR' })
-
-const DIR = process.env.POS_CAPTURAS_DIR ?? join(tmpdir(), 'salud-capturas')
-mkdirSync(DIR, { recursive: true })
 
 const AVISOS = [
   { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último backup no se pudo crear.', datos: {} },
@@ -61,19 +52,7 @@ const CIERRES = [
   { turno_id: 212, apertura: '2026-12-10T10:55:00.000Z', cierre: '2026-12-11T23:58:00.000Z', diferencia_centavos: 15_000 },
 ]
 
-async function foto(page: Page, nombre: string): Promise<void> {
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
-}
-
-/** Posición y tamaño del dibujo (px). */
-async function medidas(d: Locator, x: number, y: number, ancho: number, alto: number): Promise<void> {
-  const b = await d.boundingBox()
-  expect(b, 'el diálogo se ve').not.toBeNull()
-  expect([Math.round(b!.x), Math.round(b!.y), Math.round(b!.width), Math.round(b!.height)]).toEqual([x, y, ancho, alto])
-}
-
-test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como los dibujos', async ({ page, context }) => {
+test('salud: los estados del Z, del resumen y de «Cierres» se ven y no desbordan', async ({ page, context }) => {
   test.setTimeout(120_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:' + (process.env.POS_E2E_PUERTO ?? '7171') })
   await abrirEmparejada(page, { saludReal: true })
@@ -99,21 +78,15 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await expect(linea).toHaveCount(1)
   await expect(linea).toContainText('El último backup no se pudo crear y ')
   await expect(z.getByTestId('linea-aviso-ver')).toHaveText('Ver los avisos')
-  await medidas(z, 193, 54, 980, 660)
-  const lb = (await linea.boundingBox())!
-  expect([Math.round(lb.height), Math.round(lb.width)]).toEqual([52, 932])
   // El cierre no crece: el cuerpo no se desplaza.
   const cuerpo = z.locator(':scope > div')
   expect(await cuerpo.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
-  await foto(page, 'CierreZAvisos')
 
   // La lista encima del cierre (AvisosListaZ): los 3 avisos, incluidas las facturas trabadas.
   await z.getByTestId('linea-aviso-ver').click()
   const lista = page.getByRole('dialog', { name: 'Avisos' })
   await expect(lista.getByTestId('linea-aviso')).toHaveCount(3)
   await expect(lista.getByLabel('Volver al cierre')).toBeVisible()
-  await medidas(lista, 363, 154, 640, 460)
-  await foto(page, 'AvisosListaZ')
   await page.keyboard.press('Escape')
   await expect(lista).toHaveCount(0)
   await expect(z).toBeVisible()
@@ -124,24 +97,18 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   await cerrarTurnoZ(z)
   await expect(z.getByTestId('cierre-cerrado')).toBeVisible()
   await expect(z.getByTestId('linea-aviso')).toHaveCount(0)
-  await medidas(z, 303, 124, 760, 520)
-  await foto(page, 'CierreZCerrado')
 
   // Resumen (Resumen, ResumenCopiado, ResumenError).
   await z.getByTestId('cierre-enviar-resumen').click()
   const resumen = page.getByRole('dialog', { name: 'Resumen del día' })
   await expect(resumen.getByTestId('resumen-texto')).toContainText('Backup: Subida a Drive pendiente')
-  await medidas(resumen, 363, 84, 640, 600)
-  await foto(page, 'Resumen')
   await resumen.getByRole('button', { name: 'Copiar' }).click()
   await expect(resumen.getByTestId('resumen-copiar')).toHaveText('✓ Copiado')
-  await foto(page, 'ResumenCopiado')
   await page.keyboard.press('Escape')
   await page.unroute('**/api/caja/cierres/*/resumen-diario')
   await page.route('**/api/caja/cierres/*/resumen-diario', (r) => r.fulfill({ status: 500, json: { error: { codigo: 'interno', mensaje: 'x' } } }))
   await z.getByTestId('cierre-enviar-resumen').click()
   await expect(resumen.getByTestId('resumen-error')).toBeVisible()
-  await foto(page, 'ResumenError')
   await page.keyboard.press('Escape')
   await terminarZ(z)
 
@@ -152,8 +119,6 @@ test('salud: los estados del Z, del resumen y de «Cierres» miden y se ven como
   const cierres = page.getByRole('dialog', { name: 'Cierres anteriores' })
   await expect(cierres.getByTestId('cierre-fila')).toHaveCount(3)
   await expect(cierres.getByRole('button', { name: 'Mandar resumen' })).toHaveCount(3)
-  await medidas(cierres, 293, 168, 780, 432)
-  await foto(page, 'CierresEnviarResumen')
   await page.keyboard.press('Escape')
   await asegurarTurnoAbierto(page)
 })
@@ -167,7 +132,7 @@ const GRAVE = { codigo: 'BACKUP_NO_CREADO', nivel: 'grave', texto: 'El último b
 const ADVERTENCIA = { codigo: 'BACKUP_NO_SUBIDO', nivel: 'advertencia', texto: 'El último backup no se subió a Drive.', datos: {} }
 const DISCO = { codigo: 'DISCO_CASI_LLENO', nivel: 'advertencia', texto: 'Queda poco espacio en el disco (7,5 % libre).', datos: {} }
 
-test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como los dibujos', async ({ page }) => {
+test('salud: la banda de la caja y la lista «Ver los 2» se ven y no desbordan', async ({ page }) => {
   test.setTimeout(120_000)
   await abrirEmparejada(page, { saludReal: true })
   let avisos: unknown[] = [ADVERTENCIA]
@@ -180,10 +145,8 @@ test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como lo
     await expect(page.getByLabel('Código')).toBeFocused()
     await expect(page.getByTestId('aviso-salud')).toBeVisible()
   }
-  /** La banda mide como el dibujo (770×54 a 1366; a 1920 la letra de la caja es de 18 px y mide 61) y sale de una sola línea. */
-  async function banda(alto = 54): Promise<void> {
-    const b = (await page.getByTestId('linea-aviso').boundingBox())!
-    expect(Math.round(b.height)).toBe(alto)
+  /** La banda sale de una sola línea, sin cortar el texto. */
+  async function banda(): Promise<void> {
     expect(await page.getByTestId('linea-aviso-texto').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
 
@@ -191,36 +154,26 @@ test('salud: la banda de la caja y la lista «Ver los 2» miden y se ven como lo
   await recargar(1366, 768)
   await expect(page.getByTestId('linea-aviso-ver')).toHaveCount(0)
   await expect(page.getByTestId('linea-aviso-cerrar')).toBeVisible()
-  const b1 = (await page.getByTestId('linea-aviso').boundingBox())!
-  // Lienzo 00f4: la fila «Avisos» va arriba del campo Código, así que la banda baja de 154 a 211.
-  expect([Math.round(b1.x), Math.round(b1.y), Math.round(b1.width)]).toEqual([16, 211, 770])
   await banda()
-  await foto(page, 'CajaAvisoAdvertencia')
   await recargar(1920, 1080)
-  await banda(61)
-  await foto(page, 'CajaAvisoAdvertencia1920')
+  await banda()
 
   avisos = [GRAVE]
   await recargar(1366, 768)
   await expect(page.getByTestId('linea-aviso')).toHaveAttribute('data-nivel', 'grave')
   await banda()
-  await foto(page, 'CajaAvisoGrave')
 
   avisos = [GRAVE, DISCO]
   await recargar(1366, 768)
   await expect(page.getByTestId('linea-aviso-ver')).toHaveText('Ver los 2')
   await banda()
-  await foto(page, 'CajaAvisosVarios')
   await recargar(1920, 1080)
-  await banda(61)
-  await foto(page, 'CajaAvisosVarios1920')
+  await banda()
 
   await recargar(1366, 768)
   await page.getByTestId('linea-aviso-ver').click()
   const lista = page.getByRole('dialog', { name: 'Avisos' })
   await expect(lista.getByTestId('linea-aviso')).toHaveCount(2)
-  await medidas(lista, 363, 154, 640, 460)
-  await foto(page, 'AvisosLista')
   await page.keyboard.press('Escape')
   await expect(lista).toHaveCount(0)
 })

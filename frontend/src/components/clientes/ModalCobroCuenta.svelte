@@ -14,7 +14,7 @@
   import { ventanaPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import ModalCobroCC from '../ModalCobroCC.svelte'
-  import VentanaPin from '../marco/VentanaPin.svelte'
+  import VentanaPin from '../base/VentanaPin.svelte'
 
   interface Props {
     cliente: Cliente

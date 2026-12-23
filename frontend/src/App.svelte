@@ -127,7 +127,7 @@
          si no, Conciliación volvía a poner su ruta mientras se bajaba la siguiente. -->
     {#if operador.estado.carga === 'cargando' && !pantallaPermitida(ruta.actual, 'CAJERO')}
       <!-- Pantalla solo del Dueño y todavía no se sabe quién opera (recarga): no se monta ni pide nada hasta saberlo. -->
-      <p class="m-0 pt-[4em] text-center text-tinta-2" role="status">Cargando…</p>
+      <p class="m-0 pt-[4em] text-center text-tinta-suave" role="status">Cargando…</p>
     {:else}
       {#key ruta.actual}
         <VistaDiferida cargar={VISTAS_GESTION[ruta.actual] ?? vistaFacturacion} />
