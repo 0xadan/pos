@@ -454,7 +454,7 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 **Backend hecho (T-NUE-68); falta conectar la pantalla.** `GET /api/salud/avisos` suma `CUENTA_MP_REVISAR` (nivel `grave`, `datos: {"cuenta_id", "cuenta"}`), uno por cuenta activa de Mercado Pago cuyo token fue rechazado la última vez o no se puede descifrar. No consulta a Mercado Pago. No va en la previa ni en el Cierre Z.
 
 ### Caja y teclas: prender y apagar «Más usados» (H-Caja-y-teclas, T-CERO-09)
-**Falta el backend.** En `flags`: `mas_usados_activo` (bool, por defecto `true`), por `PUT /api/configuracion/flags` con los errores de la sección. Hoy la llave se ve prendida y al tocarla dice «Todavía no está disponible.».
+**Backend hecho (T-NUE-69); falta conectar la pantalla.** Flag nuevo `mas_usados_activo` (bool, prendido por defecto, aplica al instante) en la sección `flags`: `PUT /api/configuracion/flags {"huella","pin","valores"}` como los demás (PIN del Dueño y auditoría). Apagado, `GET /api/caja/turno/mas-usados` devuelve `productos: []` y el panel de la caja no trae «Más usados»; la lista se sigue fijando al abrir el turno y vuelve al prenderlo. La cantidad y los días (`mas_usados`) no cambian.
 
 ### Precios y stock: «Impuestos de las compras» (H-Fiado-precios-y-stock, T-CERO-09)
 **Falta el backend.** Quitar un renglón de IVA y un impuesto sin alícuota («Impuestos internos · a mano»): la sección de impuestos tendría que aceptar la lista sin esa fila y filas con `alicuota_pb: null`. Errores: los de la sección. Hoy «Quitar» sobre un IVA dice «Todavía no está disponible.».

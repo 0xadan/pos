@@ -72,7 +72,8 @@ type Features struct {
 	AgruparEscaneos                 bool                 `json:"agrupar_escaneos"`
 	LectorUmbralMs                  int                  `json:"lector_umbral_ms"`
 	MasUsados                       MasUsados            `json:"mas_usados"`
-	Busqueda                        Busqueda             `json:"busqueda"` // si falta vale {tolerante: true, dias_mas_vendidos: 30}
+	MasUsadosActivo                 bool                 `json:"mas_usados_activo"` // panel «Más usados» de la caja (RF-63); si falta, prendido
+	Busqueda                        Busqueda             `json:"busqueda"`          // si falta vale {tolerante: true, dias_mas_vendidos: 30}
 	PinIntentosMax                  int                  `json:"pin_intentos_max"`
 	AlertaCostoPB                   int                  `json:"alerta_costo_pb"`
 	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
@@ -90,6 +91,8 @@ const (
 	claveAsistenteEnabled = "asistente_enabled"
 
 	claveFuentesCodigos = "fuentes_codigos"
+
+	claveMasUsadosActivo = "mas_usados_activo"
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
@@ -137,6 +140,9 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.Busqueda.DiasMasVendidos < 1 || f.Busqueda.DiasMasVendidos > 365 {
 		return Features{}, fmt.Errorf("busqueda.dias_mas_vendidos tiene que estar entre 1 y 365 (es %d)", f.Busqueda.DiasMasVendidos)
+	}
+	if _, hay := crudo[claveMasUsadosActivo]; !hay {
+		f.MasUsadosActivo = true
 	}
 	if _, hay := crudo[claveFuentesCodigos]; !hay {
 		f.FuentesCodigos = FuentesCodigos{OpenFoodFacts: true, PreciosClaros: true}
@@ -220,7 +226,7 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos) {
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {

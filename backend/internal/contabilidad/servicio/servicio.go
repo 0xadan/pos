@@ -217,9 +217,11 @@ type Servicio struct {
 	pin          AutorizadorPIN
 	salud        *salud
 	avisosExtra  []FuenteAvisos
-	plazoFiado   func() int
-	vincular     func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
-	alAbrirTurno func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
+
+	masUsadosActivo func() bool // nil = prendido
+	plazoFiado      func() int
+	vincular        func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
+	alAbrirTurno    func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos

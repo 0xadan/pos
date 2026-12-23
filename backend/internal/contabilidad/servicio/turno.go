@@ -125,7 +125,10 @@ func (s *Servicio) MasUsados(ctx context.Context) (dominio.MasUsadosTurno, error
 		if err != nil {
 			return err
 		}
-		productos, err := s.repo.MasUsados(ctx, q, id)
+		productos := []dominio.ProductoMasUsado{}
+		if s.masUsadosPrendido() {
+			productos, err = s.repo.MasUsados(ctx, q, id)
+		}
 		if err != nil {
 			return err
 		}
@@ -153,6 +156,9 @@ func (s *Servicio) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID 
 	if abiertoID != turnoID {
 		return nil, dominio.ErrSinTurno
 	}
+	if !s.masUsadosPrendido() {
+		return []dominio.ProductoMasUsado{}, nil
+	}
 	return s.repo.MasUsados(ctx, q, turnoID)
 }
 
@@ -169,3 +175,12 @@ func (s *Servicio) ExigirTurnoAbierto(ctx context.Context, q db.Ejecutor) (int64
 	}
 	return t.ID, nil
 }
+
+// ConMasUsadosActivo conecta la llave que prende y apaga el panel «Más usados» (mas_usados_activo). La lista se
+// sigue fijando al abrir el turno: al volver a prenderla, aparece.
+func (s *Servicio) ConMasUsadosActivo(f func() bool) *Servicio {
+	s.masUsadosActivo = f
+	return s
+}
+
+func (s *Servicio) masUsadosPrendido() bool { return s.masUsadosActivo == nil || s.masUsadosActivo() }
