@@ -217,6 +217,7 @@ type Servicio struct {
 	pin          AutorizadorPIN
 	salud        *salud
 	plazoFiado   func() int
+	impMermas    ImpresoraMermas
 	vincular     func(ctx context.Context, tx db.Ejecutor, pagoID int64) error
 	alAbrirTurno func(ctx context.Context, turnoID int64) error // después del commit de AbrirTurno (I1 de PC-6)
 

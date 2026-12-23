@@ -33,6 +33,7 @@ var (
 	ErrProductoNoExiste = &Error{CodigoNoExiste, "Ese producto no existe."}
 	ErrProductoInactivo = &Error{"producto_inactivo", "Ese producto está dado de baja."}
 	ErrProductoSinStock = &Error{"producto_no_aplica", "Ese producto no se puede dar de baja: es de precio libre."}
+	ErrImpresionMermas  = &Error{"no_disponible", "No se pudo imprimir el informe. Revisá la impresora y probá de nuevo."}
 	ErrPeriodoMerma     = &Error{CodigoDatosInvalidos, "El período tiene que ser fechas AAAA-MM-DD, con «desde» no posterior a «hasta»."}
 )
 

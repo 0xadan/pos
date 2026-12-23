@@ -187,7 +187,7 @@ func casosGoldenCaja() []casoGolden {
 
 // RF-04 RF-39 RF-47 CP-04 @PC-1 HU-04; T-PC1-18: 11.1 RF-50 RF-69 RF-20 HU-18 HU-20; T-DIS-04: RF-64 (informe)
 func TestGolden_Escpos(t *testing.T) {
-	for _, c := range append(append(casosGolden(), casosGoldenCaja()...), casosGoldenInforme()...) {
+	for _, c := range append(append(casosGolden(), casosGoldenCaja()...), append(casosGoldenInforme(), casosGoldenListado()...)...) {
 		t.Run(c.nombre, func(t *testing.T) {
 			got, err := c.generar()
 			if err != nil {

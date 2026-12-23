@@ -16,6 +16,16 @@ const (
 	EventoDescuento     = "DESCUENTO"
 )
 
+// rotulosControl son los nombres de cada tipo en la planilla y en el impreso.
+var rotulosControl = map[string]string{
+	EventoCajonSinVenta: "Cajón sin venta",
+	EventoAnulacion:     "Anulación",
+	EventoDescuento:     "Descuento",
+}
+
+// RotuloControl es el nombre de un tipo de evento.
+func RotuloControl(tipo string) string { return rotulosControl[tipo] }
+
 // Acciones de LOG_AUDITORIA que alimentan el informe (única definición: pos/servicio.Accion* las toma de acá;
 // hardware/servicio.AccionCajonAbierto la repite y cmd/server/contratos_test.go las compara).
 const (

@@ -4,7 +4,12 @@ package http_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"pos/backend/internal/shared/sesion"
 )
 
 type bajaJSON struct {
@@ -210,4 +215,20 @@ func TestMermas_Pesable(t *testing.T) {
 			t.Fatalf("por_producto %+v", p)
 		}
 	}
+}
+
+// RF-51: planilla de mermas; sin impresora, imprimir avisa.
+func TestMermas_Planilla(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":2000,"motivo":"Vencida"}`, leche)).quiere(t, 201)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/mermas.csv", nil)
+	req.Host = hostPropio
+	req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: tokenCaja})
+	a.h.ServeHTTP(w, req)
+	if !strings.Contains(w.Body.String(), "Leche 1L;2;u.;Merma;700,00;1400,00;No;Vencida;Dueño") {
+		t.Errorf("csv = %d %q", w.Code, w.Body.String())
+	}
+	a.post("/api/mermas/imprimir", "").quiere(t, 409)
 }

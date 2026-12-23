@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"pos/backend/internal/shared/operador"
@@ -83,6 +84,33 @@ func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador {
 				})
 			}
 			servidor.ResponderJSON(w, http.StatusOK, out)
+		})
+		mux.HandleFunc("GET /api/auditoria.csv", func(w http.ResponseWriter, r *http.Request) {
+			if !soloDueno(w, r) {
+				return
+			}
+			q := r.URL.Query()
+			q.Del("antes_de")
+			q.Set("limite", strconv.Itoa(limiteMaximo))
+			f, err := LeerFiltro(q, s.Catalogo())
+			if err != nil {
+				if errors.Is(err, ErrFiltroInvalido) {
+					servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", err.Error())
+					return
+				}
+				interno(w, err)
+				return
+			}
+			b, err := s.planilla(r.Context(), f)
+			if err != nil {
+				interno(w, err)
+				return
+			}
+			w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+			w.Header().Set("Content-Disposition", `attachment; filename="auditoria-`+q.Get("desde")+`-a-`+q.Get("hasta")+`.csv"`)
+			if _, err := w.Write(b); err != nil {
+				logger.Warn("auditoría: no se pudo enviar el CSV", "error", err)
+			}
 		})
 		mux.HandleFunc("GET /api/auditoria/filtros", func(w http.ResponseWriter, r *http.Request) {
 			if !soloDueno(w, r) {

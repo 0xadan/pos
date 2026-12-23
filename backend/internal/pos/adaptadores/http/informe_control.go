@@ -71,12 +71,6 @@ func (m *manejador) informeControl(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-var rotulosControl = map[string]string{
-	dominio.EventoCajonSinVenta: "Cajón sin venta",
-	dominio.EventoAnulacion:     "Anulación",
-	dominio.EventoDescuento:     "Descuento",
-}
-
 // informeControlCSV descarga los eventos: ";", BOM UTF-8 y CRLF (como el informe de ventas).
 func (m *manejador) informeControlCSV(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -93,7 +87,7 @@ func (m *manejador) informeControlCSV(w http.ResponseWriter, r *http.Request) {
 			venta = strconv.FormatInt(*e.VentaID, 10)
 		}
 		filas = append(filas, []string{e.FechaHora.In(zonaControl).Format("2006-01-02 15:04:05"),
-			rotulosControl[e.Tipo], csvseguro.Celda(e.Usuario), csvseguro.Celda(e.Autorizante),
+			dominio.RotuloControl(e.Tipo), csvseguro.Celda(e.Usuario), csvseguro.Celda(e.Autorizante),
 			csvseguro.Celda(e.Motivo), csvseguro.Celda(e.Detalle), venta, dinero.FormatearCSV(e.MontoCentavos)})
 	}
 	buf := bytes.NewBufferString("\ufeff")

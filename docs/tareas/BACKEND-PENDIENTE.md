@@ -396,9 +396,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Contrato:** `GET /api/fiscal/conciliacion` suma por inconsistencia `fecha_hora` (RFC 3339) y, en `cobro_sin_factura`, `cuenta_nombre`, `medio` y `nombre_pagador`.
 
 ### Informes › Ganancia, Mermas, Movimientos y Auditoría: planillas e impresión (T-CERO-08)
-- `GET /api/informes/rentabilidad.csv?desde&hasta`, `GET /api/mermas.csv?desde&hasta`, `GET /api/auditoria.csv?desde&hasta`: 200 `text/csv` con `Content-Disposition`, como `ventas.csv`. Solo Dueño (403 `sin_permiso`), 400 con fechas inválidas.
-- `POST /api/informes/rentabilidad/imprimir?desde&hasta`, `POST /api/mermas/imprimir?desde&hasta`, `POST /api/informes/control/imprimir?desde&hasta`: 204; mismos errores que `informes/ventas/imprimir`; sin pulso de cajón.
-- **Falta el backend.** Los botones ya piden estas rutas; con 404 dicen «Todavía no está disponible.».
+- **Backend hecho (T-NUE-56); los botones ya piden estas rutas.**
+- Planillas: `GET /api/informes/rentabilidad.csv?desde&hasta` (un renglón por producto), `GET /api/mermas.csv?desde&hasta`, `GET /api/auditoria.csv?desde&hasta[&accion&usuario_id]` (todas las entradas, sin paginar) → 200 `text/csv` con `Content-Disposition`, como `ventas.csv` (`;`, BOM, CRLF).
+- Impresión: `POST /api/informes/rentabilidad/imprimir?desde&hasta`, `POST /api/mermas/imprimir?desde&hasta`, `POST /api/informes/control/imprimir?desde&hasta`, sin cuerpo → 204. Sin pulso de cajón.
+- Errores: 400 `datos_invalidos` (fechas), 409 `no_disponible` (sin impresora o falló), 403 `sin_permiso`. Solo el Dueño. La planilla de Movimientos sigue siendo `GET /api/informes/control.csv`.
 
 ### Mapa de productos: cantidad y stock (T-CERO-08)
 - `GET /api/informes/mapa-productos`: cada producto suma `cantidad_milesimas` (vendido en el período), `unidad` (`u`/`kg`) y `stock_milesimas` (null sin control de stock).

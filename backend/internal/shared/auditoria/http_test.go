@@ -144,3 +144,20 @@ func TestHTTPAuditoria_Contrato(t *testing.T) {
 		}
 	}
 }
+
+// RF-46: la planilla trae todas las entradas del período; el Cajero no la baja.
+func TestHTTPAuditoria_Planilla(t *testing.T) {
+	e := nuevoEntorno(t, accionPrueba)
+	e.insertar(time.Date(2026, 12, 16, 13, 5, 3, 0, time.UTC), e.usuario, ptr(e.dueno), accionPrueba, ptr(845), `{"motivo":"Vencido"}`)
+	ruta := "/api/auditoria.csv?desde=2026-12-16&hasta=2026-12-16"
+	w := httptest.NewRecorder()
+	e.manejador(&operador.Operador{UsuarioID: e.dueno, Rol: "DUENO", DispositivoID: e.caja}).
+		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", ruta, nil))
+	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, "2026-12-16 10:05:03;") || !strings.Contains(b, ";Ana;Dueño;Caja PC;venta;845;") {
+		t.Errorf("planilla = %d %q", w.Code, b)
+	}
+	code, _ := e.get(e.manejador(&operador.Operador{UsuarioID: e.usuario, Rol: "CAJERO", DispositivoID: e.caja}), ruta)
+	if code != 403 {
+		t.Errorf("cajero = %d; quiero 403", code)
+	}
+}
