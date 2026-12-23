@@ -144,3 +144,65 @@ func (m *manejador) responderErrorSugerir(w http.ResponseWriter, err error) {
 		m.responderError(w, err)
 	}
 }
+
+type pedidoFilasJSON struct {
+	Filas []struct {
+		Fila   int64  `json:"fila"`
+		Nombre string `json:"nombre"`
+		Marca  string `json:"marca"`
+	} `json:"filas"`
+}
+
+type filaSugeridaJSON struct {
+	Fila        int64                `json:"fila"`
+	RubroID     int64                `json:"rubro_id"`
+	Rubro       string               `json:"rubro"`
+	CategoriaID *int64               `json:"categoria_id"` // null = nueva
+	Categoria   string               `json:"categoria"`
+	Marca       string               `json:"marca"`
+	ConfianzaPB dinero.PuntosBasicos `json:"confianza_pb"`
+}
+
+type filaSinSugerenciaJSON struct {
+	Fila   int64  `json:"fila"`
+	Motivo string `json:"motivo"`
+}
+
+type resultadoFilasJSON struct {
+	Sugerencias   []filaSugeridaJSON      `json:"sugerencias"`
+	SinSugerencia []filaSinSugerenciaJSON `json:"sin_sugerencia"`
+}
+
+// sugerirFilas es POST /api/ia/categorizacion/sugerir-filas: categoría sugerida para filas del importador (RF-62).
+func (m *manejador) sugerirFilas(w http.ResponseWriter, r *http.Request) {
+	var p pedidoFilasJSON
+	if err := servidor.LeerJSON(w, r, &p); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	filas := make([]servicio.FilaASugerir, 0, len(p.Filas))
+	for _, f := range p.Filas {
+		filas = append(filas, servicio.FilaASugerir{Fila: f.Fila, Nombre: f.Nombre, Marca: f.Marca})
+	}
+	res, err := m.svc.SugerirCategoriasFilas(r.Context(), filas)
+	if err != nil {
+		m.responderErrorSugerir(w, err)
+		return
+	}
+	out := resultadoFilasJSON{Sugerencias: []filaSugeridaJSON{}, SinSugerencia: []filaSinSugerenciaJSON{}}
+	for _, s := range res.Sugerencias {
+		f := filaSugeridaJSON{
+			Fila: s.Producto.ID, RubroID: s.RubroID, Rubro: s.Rubro, Categoria: s.Categoria, Marca: s.Marca,
+			ConfianzaPB: s.ConfianzaPB,
+		}
+		if s.CategoriaID != 0 {
+			id := s.CategoriaID
+			f.CategoriaID = &id
+		}
+		out.Sugerencias = append(out.Sugerencias, f)
+	}
+	for _, s := range res.SinSugerencia {
+		out.SinSugerencia = append(out.SinSugerencia, filaSinSugerenciaJSON{Fila: s.ProductoID, Motivo: string(s.Motivo)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}

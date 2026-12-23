@@ -89,6 +89,7 @@ var Vedadas = map[string]bool{
 	"GET /api/catalogo/importar/starpos/config":              true,
 	"POST /api/catalogo/importar/starpos":                    true,
 	"POST /api/catalogo/importar/starpos/previsualizar":      true,
+	"POST /api/catalogo/importar/starpos/analizar":           true,
 	"POST /api/catalogo/importar/starpos/exportar":           true,
 	"GET /api/impresora/estado":                              true, // RF-39: pruebas de impresora y cajón, solo el Dueño
 	"POST /api/impresora/prueba":                             true,
@@ -311,6 +312,7 @@ var Permitidas = map[string]bool{
 	"POST /api/fiscal/pendientes/{id}/reintentar":         true,
 	"GET /api/fiscal/tope":                                true,
 	"POST /api/ia/categorizacion/sugerir":                 true,
+	"POST /api/ia/categorizacion/sugerir-filas":           true,
 	"PUT /api/ia/clave":                                   true,
 	"POST /api/ia/clave/borrar":                           true,
 	"GET /api/ia/estado":                                  true,

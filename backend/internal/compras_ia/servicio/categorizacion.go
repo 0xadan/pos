@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	catdominio "pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/cifrado"
+	"pos/backend/internal/shared/registro"
 )
 
 // MaxLimite es el tope de productos por lote al sugerir (como "lote" de config/ia.json).
@@ -40,13 +44,7 @@ func (s *Servicio) SugerirCategorias(ctx context.Context, p PedidoSugerencia) (R
 	if limite < 1 || limite > MaxLimite || p.DesdeID < 0 || (p.CategoriaID != nil && *p.CategoriaID <= 0) {
 		return ResultadoSugerencia{}, dominio.ErrPedidoInvalido
 	}
-	if !s.d.IAHabilitada {
-		return ResultadoSugerencia{}, dominio.ErrIADesactivada
-	}
-	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
-	if errors.Is(err, cifrado.ErrSecretoDanado) {
-		s.d.Logger.Warn("la clave de la IA guardada no se puede descifrar")
-	}
+	clave, err := s.claveParaSugerir(ctx)
 	if err != nil {
 		return ResultadoSugerencia{}, err
 	}
@@ -72,20 +70,95 @@ func (s *Servicio) SugerirCategorias(ctx context.Context, p PedidoSugerencia) (R
 		return ResultadoSugerencia{}, fmt.Errorf("sugerir: leer rubros: %w", err)
 	}
 
-	// Uno a la vez: repetir el pedido mientras la IA contesta no vuelve a llamarla.
-	if !s.tomarSugerencia() {
-		return ResultadoSugerencia{}, dominio.ErrSugiriendo
-	}
-	defer s.soltarSugerencia()
-
-	llmCtx, cancelar := context.WithTimeout(ctx, time.Duration(s.d.Config.TimeoutSegundos)*time.Second)
-	defer cancelar()
-	crudas, err := s.d.LLM.SugerirCategorias(llmCtx, clave, armarPedido(lote, rubros))
+	crudas, err := s.pedirSugerencias(ctx, clave, armarPedido(lote, rubros))
 	if err != nil {
-		return ResultadoSugerencia{}, fmt.Errorf("sugerir: %w", err)
+		return ResultadoSugerencia{}, err
 	}
 	res.Sugerencias, res.SinSugerencia = dominio.ValidarSugerencias(lote, rubros, crudas, generalID)
 	return res, nil
+}
+
+// FilaASugerir es una fila de un archivo que todavía no es producto (importador, RF-62).
+type FilaASugerir struct {
+	Fila   int64
+	Nombre string
+	Marca  string
+}
+
+// SugerirCategoriasFilas es SugerirCategorias para la vista previa del importador: un lote de filas sin guardar.
+// En las respuestas, Producto.ID es el número de fila. No escribe nada.
+func (s *Servicio) SugerirCategoriasFilas(ctx context.Context, filas []FilaASugerir) (ResultadoSugerencia, error) {
+	var vacio ResultadoSugerencia
+	if len(filas) == 0 || len(filas) > MaxLimite {
+		return vacio, dominio.ErrPedidoInvalido
+	}
+	vistas := make(map[int64]bool, len(filas))
+	for _, f := range filas {
+		n := strings.TrimSpace(f.Nombre)
+		if f.Fila <= 0 || vistas[f.Fila] || n == "" || utf8.RuneCountInString(n) > catdominio.MaxNombre ||
+			utf8.RuneCountInString(f.Marca) > catdominio.MaxMarca {
+			return vacio, dominio.ErrPedidoInvalido
+		}
+		vistas[f.Fila] = true
+	}
+	clave, err := s.claveParaSugerir(ctx)
+	if err != nil {
+		return vacio, err
+	}
+	generalID, err := s.d.Catalogo.CategoriaGeneral(ctx)
+	if err != nil {
+		return vacio, fmt.Errorf("sugerir: categoría General: %w", err)
+	}
+	rubros, err := s.d.Catalogo.RubrosConCategorias(ctx)
+	if err != nil {
+		return vacio, fmt.Errorf("sugerir: leer rubros: %w", err)
+	}
+	lote := make([]dominio.ProductoCatalogo, 0, len(filas))
+	for _, f := range filas {
+		lote = append(lote, dominio.ProductoCatalogo{
+			ID: f.Fila, Nombre: strings.TrimSpace(f.Nombre), Marca: strings.TrimSpace(f.Marca),
+			CategoriaID: generalID, Categoria: "General",
+		})
+	}
+	crudas, err := s.pedirSugerencias(ctx, clave, armarPedido(lote, rubros))
+	if err != nil {
+		return vacio, err
+	}
+	var res ResultadoSugerencia
+	res.Sugerencias, res.SinSugerencia = dominio.ValidarSugerencias(lote, rubros, crudas, generalID)
+	return res, nil
+}
+
+// claveParaSugerir exige la IA habilitada y una clave legible.
+func (s *Servicio) claveParaSugerir(ctx context.Context) (registro.Secreto, error) {
+	var vacia registro.Secreto
+	if !s.d.IAHabilitada {
+		return vacia, dominio.ErrIADesactivada
+	}
+	clave, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
+	if errors.Is(err, cifrado.ErrSecretoDanado) {
+		s.d.Logger.Warn("la clave de la IA guardada no se puede descifrar")
+	}
+	if err != nil {
+		return vacia, err
+	}
+
+	return clave, nil
+}
+
+// pedirSugerencias llama al LLM con plazo, de a uno: repetir mientras contesta no vuelve a llamarlo.
+func (s *Servicio) pedirSugerencias(ctx context.Context, clave registro.Secreto, p dominio.PedidoCategorizacion) ([]dominio.SugerenciaCruda, error) {
+	if !s.tomarSugerencia() {
+		return nil, dominio.ErrSugiriendo
+	}
+	defer s.soltarSugerencia()
+	llmCtx, cancelar := context.WithTimeout(ctx, time.Duration(s.d.Config.TimeoutSegundos)*time.Second)
+	defer cancelar()
+	crudas, err := s.d.LLM.SugerirCategorias(llmCtx, clave, p)
+	if err != nil {
+		return nil, fmt.Errorf("sugerir: %w", err)
+	}
+	return crudas, nil
 }
 
 func (s *Servicio) tomarSugerencia() bool {
