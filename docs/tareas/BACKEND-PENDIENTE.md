@@ -111,7 +111,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 ## Difundir ofertas › WhatsApp: «Proponer con IA»
 **Backend hecho; falta conectar la pantalla** (ADR 0089, propuesta 0076).
 - `POST /api/ofertas/publicacion/texto-ia` (solo Dueño con su PIN): `{ "oferta_ids": [12, 15] }` → `200 { "texto": "…", "cupo": { "usados": 3, "total": 30 } }`. No guarda ni publica nada.
-- Errores: 400 `datos_invalidos`; 403 `dueno_sin_verificar`; 404 `no_existe`; 409 `asistente_desactivado`, `ia_desactivada`, `ia_sin_clave`, `ia_clave_rechazada`, `asistente_ocupado`, `oferta_no_publicable`; 429 `cupo_agotado`; 502 `ia_numero_inventado`, `ia_sin_conexion`, `ia_respuesta_invalida`. Todo pedido que llega a la IA cuenta en el cupo, salga como salga.
+- Errores: 400 `datos_invalidos`; 403 `dueno_sin_verificar`; 404 `no_existe`; 409 `asistente_desactivado`, `ia_desactivada`, `ia_sin_clave`, `ia_clave_rechazada`, `asistente_ocupado`, `ia_cancelada`, `oferta_no_publicable`; 429 `cupo_agotado`; 502 `ia_numero_inventado`, `ia_sin_conexion`, `ia_respuesta_invalida`; 504 `ia_tardo`. Todo pedido que llega a la IA cuenta en el cupo, salga como salga.
 - **Frontend:** `PropuestaIA` trae hoy `plantilla` y `fotosProductoIds`: el backend solo propone `texto`.
 
 ## Difundir ofertas › WhatsApp: «+ Otra foto del catálogo»

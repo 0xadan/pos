@@ -64,7 +64,7 @@ Texto actual:
 Texto propuesto:
 
 ```text
-  - «Proponer con IA» (RF-57) es una acción explícita del Dueño: manda solo títulos y nombres de productos, precios de venta, descuento y vigencia de las ofertas elegidas, nunca costos, márgenes ni datos de clientes; sin reintento. Exige las llaves del asistente, cuenta en el mismo tope diario de pedidos y queda registrado (`ASISTENTE_TEXTO_PEDIDO`) antes de llamar al proveedor. Un texto con un precio o un número que no esté en lo enviado se descarta. Nunca se publica solo.
+  - «Proponer con IA» (RF-57) es una acción explícita del Dueño: manda solo títulos y nombres de productos, precios de venta, descuento y vigencia de las ofertas elegidas, nunca costos, márgenes ni datos de clientes; sin reintento. Exige las llaves del asistente, cuenta en el mismo tope diario de pedidos y queda registrado (`ASISTENTE_TEXTO_PEDIDO`) antes de llamar al proveedor. Un texto con un precio, un número o una promoción que no esté en lo enviado se descarta. Nunca se publica solo.
   - Sin internet o sin clave, avisa y la caja sigue igual.
 ```
 

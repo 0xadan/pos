@@ -33,6 +33,8 @@ const (
 	msjTextoInventado       = "La IA puso un precio o un número que no está en las ofertas. Probá de nuevo."
 	msjTextoSinConexion     = "No me pude conectar con la IA. Revisá internet y probá de nuevo."
 	msjTextoClave           = "La IA rechazó la clave. Revisala en Configuración."
+	msjTextoCancelado       = "Cancelaste la consulta."
+	msjTextoPlazo           = "La IA tardó demasiado y corté la consulta. Probá de nuevo."
 	msjTextoInvalido        = "La IA contestó algo que no sirve. Probá de nuevo."
 )
 
@@ -403,6 +405,10 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, dominio.ErrTextoNumeroInventado):
 		servidor.ResponderError(w, http.StatusBadGateway, "ia_numero_inventado", msjTextoInventado)
+	case errors.Is(err, dominio.ErrTextoCancelado):
+		servidor.ResponderError(w, http.StatusConflict, "ia_cancelada", msjTextoCancelado)
+	case errors.Is(err, dominio.ErrTextoPlazo):
+		servidor.ResponderError(w, http.StatusGatewayTimeout, "ia_tardo", msjTextoPlazo)
 	case errors.Is(err, dominio.ErrLLMNoDisponible):
 		servidor.ResponderError(w, http.StatusBadGateway, "ia_sin_conexion", msjTextoSinConexion)
 	case errors.Is(err, dominio.ErrLLMClaveRechazada):

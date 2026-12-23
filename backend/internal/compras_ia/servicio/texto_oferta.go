@@ -93,6 +93,12 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 		Historial:   []dominio.Entrada{{Tipo: dominio.EntradaDueno, Texto: string(datos)}},
 	})
 	texto := strings.TrimSpace(resp.Texto)
+	switch {
+	case err != nil && run.Err() != nil && errors.Is(context.Cause(run), errCausaPlazo):
+		err = dominio.ErrTextoPlazo
+	case err != nil && run.Err() != nil:
+		err = dominio.ErrTextoCancelado
+	}
 	if err == nil {
 		err = dominio.ValidarTextoOfertas(texto, ofertas)
 	}
@@ -100,10 +106,13 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 	if err == nil {
 		guardado = texto
 	}
-	if errReg := s.d.Base.EnTransaccion(sinCancelar, func(tx db.Ejecutor) error {
-		return s.d.Repo.CerrarPedidoTexto(sinCancelar, tx, id, estado, guardado)
-	}); errReg != nil {
-		return nada, errReg
+	// Un corte queda en PEDIDO (sin resultado): la tabla no tiene un estado propio y no es falta de conexión.
+	if estado != "" {
+		if errReg := s.d.Base.EnTransaccion(sinCancelar, func(tx db.Ejecutor) error {
+			return s.d.Repo.CerrarPedidoTexto(sinCancelar, tx, id, estado, guardado)
+		}); errReg != nil {
+			return nada, errReg
+		}
 	}
 	s.d.Logger.Info("asistente: texto de ofertas", "pedido_id", id, "estado", estado)
 	if err != nil {
@@ -112,11 +121,13 @@ func (s *Asistente) ProponerTextoOfertas(ctx context.Context, ofertaIDs []int64)
 	return TextoPropuestoIA{Texto: texto, Usados: usados + 1, Total: s.d.Config.CupoDiario}, nil
 }
 
-// estadoTexto es el estado con el que se cierra el registro del pedido.
+// estadoTexto es el estado con el que se cierra el registro del pedido; "" = no se cierra.
 func estadoTexto(err error) string {
 	switch {
 	case err == nil:
 		return string(dominio.MensajeRespondido)
+	case errors.Is(err, dominio.ErrTextoCancelado), errors.Is(err, dominio.ErrTextoPlazo):
+		return ""
 	case errors.Is(err, dominio.ErrTextoNumeroInventado):
 		return "NUMERO_INVENTADO"
 	case errors.Is(err, dominio.ErrLLMClaveRechazada):
