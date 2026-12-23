@@ -80,7 +80,7 @@
       <Icono nombre="sin-internet" tamano={15} /><span class="truncate" title="Sin internet: QR, tarjeta y facturas esperan">Sin internet: QR, tarjeta y facturas esperan</span>
     </span>
   {/if}
-  {#if conexion !== 'conectado'}<IndicadorConexion estado={conexion} />{/if}
+  <IndicadorConexion estado={conexion} />
   <IndicadorFacturacion />
   <!-- Para lectores de pantalla (T-DIS-05, decisión 1). -->
   {#if nombre}<span class="sr-only">{nombre}</span>{/if}
