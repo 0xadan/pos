@@ -225,6 +225,10 @@ func frase(accion string, d detalleResumen, nombre string, numero int64) string 
 			cuanto = pesos(valor)
 		}
 		return strings.TrimSpace(cuanto + " " + venta("a la venta ", numero))
+	case "CUENTA_COBRO_CONECTADA":
+		return unir("Mercado Pago", nombre)
+	case AccionBackupSubido:
+		return "Subida a Google Drive"
 	case "DEVOLUCION_REGISTRADA":
 		return unir(venta("Venta ", numero), monto)
 	case "FIADO_SOBRE_LIMITE":

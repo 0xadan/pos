@@ -368,6 +368,10 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 
 # Fidelidad al lienzo: backend hecho
 
+### Auditoría: acciones nuevas (I-Auditoria, fidelidad)
+- **Backend hecho (T-NUE-91); falta conectar la pantalla** (los nombres de las acciones). RN-21, propuesta 0111.
+- `GET /api/auditoria`, `.csv` y `/filtros` suman los códigos `COMPRA_CARGADA` (resumen «Distribuidora Sur · $237.097,20»), `PRODUCTO_DADO_DE_BAJA` (el nombre), `CUENTA_COBRO_CONECTADA` («Mercado Pago · Verdulería»; antes era `CONFIGURACION_CAMBIADA`, que sigue para reemplazar la clave) y `BACKUP_SUBIDO` («Subida a Google Drive», con `usuario.nombre` = «Sistema»; el filtro por usuario del Dueño también la trae). Lo anterior no se completa hacia atrás.
+
 ## «Cómo sale el precio» (T-NUE-25, RF-40)
 
 **Backend hecho. Conectado (fidelidad).**

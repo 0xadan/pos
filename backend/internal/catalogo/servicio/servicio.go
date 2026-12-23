@@ -30,6 +30,9 @@ const (
 	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 	// AccionCompraAnulada: compra mal cargada que se anuló (propuesta 0067), entidad compra.
 	AccionCompraAnulada = "COMPRA_ANULADA"
+	// AccionCompraCargada y AccionProductoBaja (T-NUE-91): sin PIN, entidades compra y producto.
+	AccionCompraCargada = "COMPRA_CARGADA"
+	AccionProductoBaja  = "PRODUCTO_DADO_DE_BAJA"
 	// AccionPagoReabierto: un pago de la agenda marcado pagado por error vuelve a pendiente (propuesta 0078),
 	// entidad pago_pendiente, sin PIN.
 	AccionPagoReabierto = "PAGO_PENDIENTE_REABIERTO"
@@ -45,7 +48,7 @@ const (
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
+	return []string{AccionCompraCargada, AccionProductoBaja, AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado, AccionCompraAnulada, AccionRubroBorrado, AccionPagoReabierto,
 		AccionGrupoCreado, AccionGrupoRenombrado, AccionGrupoBorrado, AccionGrupoProductoSumado, AccionGrupoProductoSacado}
 }
 

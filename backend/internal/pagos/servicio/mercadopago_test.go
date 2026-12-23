@@ -227,7 +227,7 @@ func (e *entorno) foto(id int64) string {
 func (e *entorno) ultimaAuditoria() (detalle string, autorizada bool) {
 	e.t.Helper()
 	if err := e.base.Lector().QueryRowContext(e.ctx, `SELECT detalle_json, autorizado_por IS NOT NULL FROM log_auditoria
-		WHERE accion = 'CONFIGURACION_CAMBIADA' ORDER BY id DESC LIMIT 1`).Scan(&detalle, &autorizada); err != nil {
+		WHERE accion IN ('CONFIGURACION_CAMBIADA', 'CUENTA_COBRO_CONECTADA') ORDER BY id DESC LIMIT 1`).Scan(&detalle, &autorizada); err != nil {
 		e.t.Fatal(err)
 	}
 	return detalle, autorizada

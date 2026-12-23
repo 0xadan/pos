@@ -95,13 +95,20 @@ func (s *Servicio) leerConectada(ctx context.Context, id int64) (c dominio.Cuent
 	return c, token, err
 }
 
+// AccionCuentaConectada es la conexión de una cuenta de Mercado Pago que no la tenía (T-NUE-91).
+const AccionCuentaConectada = "CUENTA_COBRO_CONECTADA"
+
 func (s *Servicio) auditarMP(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID, duenoID int64, c dominio.CuentaCobro, accion string) error {
 	id := c.ID
+	codigo := auditoria.AccionConfiguracionCambiada
+	if accion == "mp_conectada" {
+		codigo = AccionCuentaConectada
+	}
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 		UsuarioID:     operadorID,
 		AutorizadoPor: &duenoID,
 		DispositivoID: disp.ID,
-		Accion:        auditoria.AccionConfiguracionCambiada,
+		Accion:        codigo,
 		Entidad:       entidadCuenta,
 		EntidadID:     &id,
 		Detalle: map[string]any{

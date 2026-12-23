@@ -429,6 +429,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	secretosDrive := backupssqlite.NuevoSecretos(cifradorDrive)
 	drive := driveDe(cfg.Drive, cfg.DirDatos, base, secretosDrive)
+	cajaPC, err := idCajaPC(ctx, base)
+	if err != nil {
+		logger.Error("no arranca: no se pudo leer la caja", "error", err)
+		return err
+	}
 	svcBackups := backupsservicio.Nuevo(backupsservicio.Deps{
 		Base: base, Reloj: reloj.Sistema{}, Auditoria: ini.auditoria, Autorizador: ini.usuarios,
 		Repo: backupssqlite.NuevoRepositorio(), Secretos: secretosDrive, Auth: drive.auth, Archivos: drive.archivos,
@@ -437,7 +442,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			return backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, turnoID)
 		},
 		AnotarPrueba: func(ahora time.Time) error { return backups.RegistrarRestauracionPrueba(cfg.DirDatos, ahora) },
-		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
+		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, DispositivoID: cajaPC, Logger: logger,
 		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
 	})
 	logger.Info("Drive", "modo", cfg.Drive)

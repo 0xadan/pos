@@ -21,6 +21,9 @@ import (
 // AccionBackupCreado es la acción de auditoría de una copia pedida a mano (la misma de `pos-server crear-backup`).
 const AccionBackupCreado = "BACKUP_CREADO"
 
+// AccionBackupSubido es una copia que llegó a Drive (T-NUE-91). La hace el sistema: en la consulta sale «Sistema».
+const AccionBackupSubido = auditoria.AccionBackupSubido
+
 var (
 	ErrFaltaFrase   = errors.New("backups: falta cargar la frase de las copias")
 	ErrCopiaEnCurso = errors.New("backups: ya se está haciendo una copia")
