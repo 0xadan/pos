@@ -34,11 +34,14 @@ const (
 	MotivoPagoAnotado MotivoARevisar = "pago_anotado"
 	// MotivoMontoDistintoVenta: hay una venta cobrada a mano por la misma cuenta, a esa hora, con otro monto (ADR 0100).
 	MotivoMontoDistintoVenta MotivoARevisar = "monto_distinto_venta"
+	// MotivoCobroAbierto: la caja está esperando una transferencia igual (venta o cuenta corriente): no se factura
+	// sola hasta que se sepa si es esa.
+	MotivoCobroAbierto MotivoARevisar = "cobro_abierto"
 )
 
 // MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
 func MotivosARevisar() []MotivoARevisar {
-	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta}
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto}
 }
 
 // ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion

@@ -348,39 +348,127 @@ func (s *Servicio) CancelarPoint(ctx context.Context, i dominio.IntentoCobro) (d
 
 // ReembolsarIntento devuelve entera la orden de un intento aprobado (QR o Point), fuera de toda transacción.
 // Primero la consulta (nunca se repite a ciegas) y, si no está devuelta, la pide con una clave idempotente
-// propia del intento. nil: la plata ya volvió. ErrOrdenMPRechazada: Mercado Pago no la devuelve por API.
-// Cualquier otro error deja la duda: se vuelve a consultar antes de reintentar.
+// propia del intento. No usa la caja ni la terminal: la orden ya existe. nil: la plata ya volvió.
+// ErrOrdenMPRechazada: Mercado Pago rechazó la devolución y, consultada de nuevo, sigue sin devolver.
+// Cualquier otro error deja la duda: se vuelve a consultar antes de reintentar. Comparte la espera ante 429 y el
+// candado por cuenta con los pollers (ADR 0031).
 func (s *Servicio) ReembolsarIntento(ctx context.Context, i dominio.IntentoCobro) error {
 	ctx = context.WithoutCancel(ctx)
 	if i.OrdenID == "" {
 		return dominio.ErrOrdenMPRechazada
 	}
-	clave := dominio.ClaveDevolucionOrden(i.ClaveIdempotencia)
-	if i.Medio == dominio.MedioIntentoPoint {
-		token, terminalID, err := s.tokenPointDe(ctx, i.CuentaCobroID)
+	return s.conCuentaMP(ctx, i.CuentaCobroID, func() error {
+		token, err := s.tokenDevolucion(ctx, i)
 		if err != nil {
 			return err
 		}
-		r, err := s.point.Consultar(ctx, dominio.PedidoTerminalEstado{CuentaCobroID: i.CuentaCobroID, OrdenID: i.OrdenID,
-			ClaveIdempotencia: i.ClaveIdempotencia, Token: token})
-		if err != nil || r.StatusMP == "refunded" {
+		devuelta, err := s.ordenDevuelta(ctx, i, token)
+		if err != nil || devuelta {
 			return err
 		}
-		_, err = s.point.Devolver(ctx, dominio.PedidoTerminalDevolucion{ClaveIdempotencia: clave, CuentaCobroID: i.CuentaCobroID,
-			TerminalID: terminalID, OrdenID: i.OrdenID, Token: token})
+		err = s.pedirDevolucion(ctx, i, token)
+		if !errors.Is(err, dominio.ErrOrdenMPRechazada) {
+			return err
+		}
+		// Un rechazo puede ser «ya estaba devuelta» (un pedido anterior): solo la consulta lo dice.
+		devuelta, errConsulta := s.ordenDevuelta(ctx, i, token)
+		if errConsulta != nil || devuelta {
+			return errConsulta
+		}
+		return err
+	})
+}
+
+// ReembolsoHecho solo consulta si la orden del intento ya figura devuelta. No pide nada.
+func (s *Servicio) ReembolsoHecho(ctx context.Context, i dominio.IntentoCobro) (devuelta bool, err error) {
+	ctx = context.WithoutCancel(ctx)
+	if i.OrdenID == "" {
+		return false, nil
+	}
+	err = s.conCuentaMP(ctx, i.CuentaCobroID, func() error {
+		token, err := s.tokenDevolucion(ctx, i)
+		if err != nil {
+			return err
+		}
+		devuelta, err = s.ordenDevuelta(ctx, i, token)
+		return err
+	})
+	return devuelta, err
+}
+
+// conCuentaMP serializa la llamada por cuenta y respeta la espera ante 429.
+func (s *Servicio) conCuentaMP(ctx context.Context, cuentaID int64, llamar func() error) error {
+	candado := s.limiteMP.LockCuenta(cuentaID)
+	candado.Lock()
+	defer candado.Unlock()
+	if hasta, ok := s.limiteMP.PuedeConsultar(cuentaID, s.ahora()); !ok {
+		return &dominio.LimiteMP{Espera: hasta.Sub(s.ahora())}
+	}
+	err := llamar()
+	if limite, ok := errors.AsType[*dominio.LimiteMP](err); ok {
+		s.limiteMP.Registrar429(cuentaID, s.ahora(), limite.Espera)
+		return err
+	}
+	if err == nil {
+		s.limiteMP.RegistrarExito(cuentaID)
+	}
+	s.anotarMP(ctx, cuentaID, err)
+	return err
+}
+
+func (s *Servicio) tokenDevolucion(ctx context.Context, i dominio.IntentoCobro) (token registro.Secreto, err error) {
+	if (i.Medio == dominio.MedioIntentoPoint && s.point == nil) || (i.Medio != dominio.MedioIntentoPoint && s.ordenes == nil) {
+		return "", dominio.ErrMPSinConexion
+	}
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		_, ok, err := s.repo.ObtenerCuenta(ctx, q, i.CuentaCobroID)
+		switch {
+		case err != nil:
+			return err
+		case !ok:
+			return dominio.ErrCuentaNoExiste
+		}
+		token, err = s.repo.LeerTokenMP(ctx, q, i.CuentaCobroID)
+		return err
+	})
+	return token, err
+}
+
+// ordenDevuelta consulta la orden. Un error de consulta, aunque sea un 400 o un 404, nunca es un rechazo de la
+// devolución: no se sabe si salió.
+func (s *Servicio) ordenDevuelta(ctx context.Context, i dominio.IntentoCobro, token registro.Secreto) (bool, error) {
+	var devuelta bool
+	var err error
+	if i.Medio == dominio.MedioIntentoPoint {
+		var r dominio.RespuestaTerminal
+		r, err = s.point.Consultar(ctx, dominio.PedidoTerminalEstado{CuentaCobroID: i.CuentaCobroID, OrdenID: i.OrdenID,
+			ClaveIdempotencia: i.ClaveIdempotencia, Token: token})
+		devuelta = r.StatusMP == "refunded"
+	} else {
+		var o dominio.OrdenMP
+		o, err = s.ordenes.ConsultarOrden(ctx, token, i.OrdenID)
+		devuelta = o.Status == "refunded"
+	}
+	if errors.Is(err, dominio.ErrOrdenMPRechazada) {
+		err = dominio.ErrMPSinConexion
+	}
+	return err == nil && devuelta, err
+}
+
+// pedirDevolucion pide la devolución total. Un Point que todavía no figura «refunded» queda en duda.
+func (s *Servicio) pedirDevolucion(ctx context.Context, i dominio.IntentoCobro, token registro.Secreto) error {
+	clave := dominio.ClaveDevolucionOrden(i.ClaveIdempotencia)
+	if i.Medio == dominio.MedioIntentoPoint {
+		r, err := s.point.Devolver(ctx, dominio.PedidoTerminalDevolucion{ClaveIdempotencia: clave,
+			CuentaCobroID: i.CuentaCobroID, OrdenID: i.OrdenID, Token: token})
+		if err == nil && r.Estado != dominio.TerminalDevuelto {
+			return dominio.ErrMPSinConexion
+		}
 		return err
 	}
 	devolvedor, ok := s.ordenes.(dominio.ReembolsoOrdenes)
 	if !ok {
 		return dominio.ErrOrdenMPRechazada
-	}
-	token, _, err := s.tokenDe(ctx, i.CuentaCobroID)
-	if err != nil {
-		return err
-	}
-	o, err := s.ordenes.ConsultarOrden(ctx, token, i.OrdenID)
-	if err != nil || o.Status == "refunded" {
-		return err
 	}
 	return devolvedor.DevolverOrden(ctx, token, i.OrdenID, clave)
 }

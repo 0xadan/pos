@@ -291,6 +291,16 @@ func (a *Adaptador) ReembolsarIntento(ctx context.Context, intentoID int64) (dev
 	return false, false, traducirError(err)
 }
 
+// ReembolsoHecho solo consulta si Mercado Pago ya devolvió la orden del intento.
+func (a *Adaptador) ReembolsoHecho(ctx context.Context, intentoID int64) (bool, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return false, err
+	}
+	devuelta, err := a.svc.ReembolsoHecho(ctx, i)
+	return devuelta, traducirError(err)
+}
+
 // ClaveDevolucion es la clave idempotente con la que se devuelve la orden del intento.
 func (a *Adaptador) ClaveDevolucion(ctx context.Context, intentoID int64) (string, error) {
 	i, err := a.leerIntento(ctx, intentoID)

@@ -163,19 +163,17 @@ func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var recargoPB dinero.PuntosBasicos
+	var errRecargo error
 	if e.Cuotas >= 1 {
-		pb, err := m.svc.RecargoCuotas(e.Cuotas, e.RecargoPB)
-		if err != nil {
-			m.responderFallo(w, r, err)
-			return
-		}
-		recargoPB = pb
+		recargoPB, errRecargo = m.svc.RecargoCuotas(e.Cuotas, e.RecargoPB)
 	}
 	c, err := m.svc.IniciarCobroPoint(context.WithoutCancel(r.Context()), servicio.PedidoCobroPoint{
 		CuentaCobroID: e.CuentaCobroID,
 		MontoCentavos: dinero.Centavos(e.MontoCentavos),
 		Cuotas:        e.Cuotas,
 		RecargoPB:     recargoPB,
+		RecargoPedido: e.RecargoPB,
+		ErrorRecargo:  errRecargo,
 		Imprimir:      e.Imprimir,
 		Receptor:      e.Receptor.aPedido(),
 		ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID),

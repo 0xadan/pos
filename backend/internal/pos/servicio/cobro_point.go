@@ -25,6 +25,10 @@ type PedidoCobroPoint struct {
 	MontoCentavos dinero.Centavos
 	Cuotas        int
 	RecargoPB     dinero.PuntosBasicos
+	// RecargoPedido es el recargo que mandó la pantalla (nil: el de la tabla) y ErrorRecargo lo que dijo la
+	// tabla vigente. Al repetir el pedido con el cobro abierto no importan: vuelve el mismo cobro.
+	RecargoPedido *int64
+	ErrorRecargo  error
 	Imprimir      *bool
 	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
@@ -77,15 +81,12 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 			tomado = nil
 		}
 		v, intentos, rep, err := s.ventaDelTramo(ctx, tx, disp.ID, func(i IntentoQR) bool {
-			if !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || p.Cuotas < 1 || p.RecargoPB < 0 {
-				return false
-			}
-			recargo, err := dominio.CalcularRecargoCuotas(p.MontoCentavos, p.RecargoPB)
-			if err != nil {
+			if !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID {
 				return false
 			}
 			r := respuestaDe(i)
-			return i.MontoCentavos == p.MontoCentavos+recargo && r.Cuotas == p.Cuotas && r.RecargoPB == p.RecargoPB
+			return r.Cuotas == p.Cuotas && i.MontoCentavos-r.RecargoCentavos == p.MontoCentavos &&
+				(p.RecargoPedido == nil || dinero.PuntosBasicos(*p.RecargoPedido) == r.RecargoPB)
 		})
 		if err != nil {
 			return err
@@ -93,6 +94,9 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if rep != nil {
 			intento, repetido = *rep, true
 			return nil
+		}
+		if p.ErrorRecargo != nil {
+			return p.ErrorRecargo
 		}
 		cfg := s.configQR()
 		if !cfg.Integrado || !cfg.Point {

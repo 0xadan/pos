@@ -710,7 +710,12 @@ func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor
 			continue
 		}
 		// La PC estuvo apagada: la transferencia aparece después de que alguien la anotó a mano, y ese pago ya tiene su factura.
-		if slices.ContainsFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) }) {
+		// Con la caja esperando una transferencia igual, puede ser esa: su factura la pide ese cobro.
+		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes)
+		if err != nil {
+			return err
+		}
+		if abierto || slices.ContainsFunc(pagos, func(p dominio.PagoTransferenciaManual) bool { return p.EsCandidato(c, s.ventanaVinculo.Amplia()) }) {
 			if err := s.repo.MarcarCobrosARevisar(ctx, tx, []int64{c.ID}); err != nil {
 				return err
 			}
@@ -748,6 +753,10 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 				continue
 			}
 			if c.PagoID == nil {
+				if hay, err := s.repo.CobroAbiertoPara(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes); err == nil && hay {
+					cobros[i].MotivoARevisar = dominio.MotivoCobroAbierto
+					continue
+				}
 				t, err := s.repo.VentaConOtroMonto(ctx, q, c.CuentaCobroID, c.Monto, c.FechaPago.Add(-margenOtraVenta), c.FechaPago.Add(margenOtraVenta))
 				if err == nil && t != nil {
 					cobros[i].MotivoARevisar, cobros[i].VentaSugerida = dominio.MotivoMontoDistintoVenta, t

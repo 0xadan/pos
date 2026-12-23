@@ -43,6 +43,7 @@ type CobroAEvaluar struct {
 	MontoCentavos    dinero.Centavos
 	FechaPago        time.Time
 	Vinculado        bool // tiene pago_id
+	YaCobrado        bool // su id externo ya cerró una venta o un cobro de cuenta
 	TieneComprobante bool // algún comprobante tipo 11, en cualquier estado (el Descartado no se refactura)
 	CuentaActiva     bool
 	FacturarDesde    *time.Time
@@ -64,7 +65,7 @@ const (
 // EvaluarCobroRecibido decide si el cobro se factura y, si no, con qué código se cierra el evento (RN-23, ADR 0047).
 // Manual ignora pausa, facturar_desde, plazo y tipo, pero no el vínculo, el tope, el rubro ni un comprobante previo.
 func EvaluarCobroRecibido(c CobroAEvaluar, ahora time.Time) (AccionCobro, string) {
-	if !c.Existe || c.Vinculado || c.TieneComprobante {
+	if !c.Existe || c.Vinculado || c.YaCobrado || c.TieneComprobante {
 		return CobroOmitir, CierreOmitidoCobro
 	}
 	if c.Manual {

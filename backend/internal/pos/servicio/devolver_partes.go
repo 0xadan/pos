@@ -2,8 +2,10 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -23,6 +25,7 @@ import (
 const (
 	AccionPartesDevueltas    = "PARTES_COBRO_DEVUELTAS"
 	AccionParteDevueltaAMano = "PARTE_COBRO_DEVUELTA_A_MANO"
+	AccionParteNoSalio       = "PARTE_COBRO_DEVOLUCION_NO_SALIO"
 )
 
 // Estados y modos de una devolución de parte.
@@ -58,9 +61,10 @@ type DevolucionTramo struct {
 }
 
 var (
-	errSinPartes    = &dominio.Error{Codigo: "sin_partes", Mensaje: "No hay nada cobrado para devolver."}
-	errDevolucionYa = &dominio.Error{Codigo: "devolucion_resuelta", Mensaje: "Esa devolución ya está resuelta."}
-	errNoEsAMano    = &dominio.Error{Codigo: "devolucion_en_curso", Mensaje: "Todavía no sabemos si Mercado Pago la devolvió. Reintentá primero."}
+	errParteFacturada = &dominio.Error{Codigo: "parte_facturada", Mensaje: "Esa transferencia ya tiene factura. Hacé la nota de crédito antes de devolverla."}
+	errSinPartes      = &dominio.Error{Codigo: "sin_partes", Mensaje: "No hay nada cobrado para devolver."}
+	errDevolucionYa   = &dominio.Error{Codigo: "devolucion_resuelta", Mensaje: "Esa devolución ya está resuelta."}
+	errNoEsAMano      = &dominio.Error{Codigo: "devolucion_en_curso", Mensaje: "Todavía no sabemos si Mercado Pago la devolvió. Reintentá primero."}
 )
 
 type detalleParteDevuelta struct {
@@ -117,6 +121,12 @@ func (s *Servicio) DevolverPartesYSalir(ctx context.Context, ventaID int64, pin 
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		return s.anotarDevoluciones(ctx, tx, disp.ID, ventaID, dueno)
 	})
+	if errors.Is(err, errSinPartes) { // doble toque: el otro pedido ya las anotó
+		l, errL := s.repo.DevolucionesTramoDeVenta(ctx, s.base.Lector(), ventaID)
+		if errL == nil && len(l) > 0 && l[0].DispositivoID == disp.ID {
+			return s.completarDevoluciones(ctx, ventaID)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +161,15 @@ func (s *Servicio) anotarDevoluciones(ctx context.Context, tx db.Ejecutor, dispo
 	for _, i := range intentos {
 		if i.Estado != intentoAprobado {
 			continue
+		}
+		// La plata no puede volver dejando viva una factura (ADR 0044). Un pedido de factura todavía en cola no
+		// la va a emitir: el worker omite lo que ya cerró un intento.
+		facturada, err := s.repo.IntentoConFacturaVigente(ctx, tx, i.ID)
+		if err != nil {
+			return err
+		}
+		if facturada {
+			return errParteFacturada
 		}
 		clave, err := s.qr.ClaveDevolucion(ctx, i.ID)
 		if err != nil {
@@ -233,31 +252,112 @@ func (s *Servicio) completarDevoluciones(ctx context.Context, ventaID int64) ([]
 	return lista, nil
 }
 
+// bloquearDevolucion serializa lo que se hace con la devolución de un intento.
+func (s *Servicio) bloquearDevolucion(intentoID int64) (soltar func()) {
+	v, _ := s.devolucionesEnCurso.LoadOrStore(intentoID, &sync.Mutex{})
+	m := v.(*sync.Mutex)
+	m.Lock()
+	return m.Unlock
+}
+
 // completarDevolucion consulta y pide la devolución de una PENDIENTE. Un corte la deja PENDIENTE: no es un
-// error del pedido.
+// error del pedido. d queda como está en la base.
 func (s *Servicio) completarDevolucion(ctx context.Context, d *DevolucionTramo) error {
 	if d.Estado != DevolucionPendiente {
 		return nil
 	}
-	devuelta, aMano, err := s.qr.ReembolsarIntento(ctx, d.IntentoID)
-	hacia := ""
-	switch {
-	case devuelta:
-		hacia = DevolucionDevuelta
-	case aMano:
-		hacia = DevolucionAMano
-	default:
-		slog.WarnContext(ctx, "devolución de parte sin confirmar; se consulta de nuevo al reintentar",
-			"devolucion_id", d.ID, "error", err)
+	defer s.bloquearDevolucion(d.IntentoID)()
+	actual, err := s.devolucionTramo(ctx, s.base.Lector(), d.ID)
+	if err != nil {
+		return err
+	}
+	*d = actual
+	if d.Estado != DevolucionPendiente {
 		return nil
 	}
+	devuelta, aMano, err := s.qr.ReembolsarIntento(ctx, d.IntentoID)
+	switch {
+	case devuelta:
+		return s.resolverPendiente(ctx, d, DevolucionDevuelta)
+	case aMano:
+		return s.resolverPendiente(ctx, d, DevolucionAMano)
+	}
+	slog.WarnContext(ctx, "devolución de parte sin confirmar; se consulta de nuevo al reintentar",
+		"devolucion_id", d.ID, "error", err)
+	return nil
+}
+
+// resolverPendiente saca una devolución de PENDIENTE; si ya no estaba, d queda con lo que dice la base.
+func (s *Servicio) resolverPendiente(ctx context.Context, d *DevolucionTramo, hacia string) error {
 	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.repo.CambiarDevolucionTramo(ctx, tx, d.ID, DevolucionPendiente, hacia, s.ahora()); err != nil {
+		cambio, err := s.repo.CambiarDevolucionTramo(ctx, tx, d.ID, DevolucionPendiente, hacia, s.ahora())
+		if err != nil {
+			return err
+		}
+		if !cambio {
+			*d, err = s.devolucionTramo(ctx, tx, d.ID)
 			return err
 		}
 		d.Estado = hacia
 		return nil
 	})
+}
+
+// ParteDevolucionNoSalio es la salida de una PENDIENTE que no se puede resolver por API (token revocado, cuenta
+// desconectada): el Dueño confirma en Mercado Pago que no salió y queda para devolver a mano, con PIN y
+// auditoría. Si la consulta todavía funciona y dice que sí salió, queda DEVUELTA.
+func (s *Servicio) ParteDevolucionNoSalio(ctx context.Context, id int64, pin registro.Secreto) (DevolucionTramo, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return DevolucionTramo{}, err
+	}
+	d, err := s.devolucionTramo(ctx, s.base.Lector(), id)
+	if err != nil {
+		return d, err
+	}
+	usuario := operador.ID(ctx, d.UsuarioID)
+	dueno, err := s.autorizarDueno(ctx, "devolver_partes", usuario, disp.ID, pin, dominio.ErrPINRequerido)
+	if err != nil {
+		return DevolucionTramo{}, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	defer s.bloquearDevolucion(d.IntentoID)()
+	if d, err = s.devolucionTramo(ctx, s.base.Lector(), id); err != nil {
+		return d, err
+	}
+	switch d.Estado {
+	case DevolucionDevuelta:
+		return d, errDevolucionYa
+	case DevolucionAMano, DevolucionHechaAMano:
+		return d, nil
+	}
+	if s.qr != nil {
+		if devuelta, err := s.qr.ReembolsoHecho(ctx, d.IntentoID); err == nil && devuelta {
+			err = s.resolverPendiente(ctx, &d, DevolucionDevuelta)
+			return d, err
+		}
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		cambio, err := s.repo.CambiarDevolucionTramo(ctx, tx, d.ID, DevolucionPendiente, DevolucionAMano, s.ahora())
+		if err != nil || !cambio {
+			return err
+		}
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     usuario,
+			AutorizadoPor: &dueno,
+			DispositivoID: disp.ID,
+			Accion:        AccionParteNoSalio,
+			Entidad:       entidadDevolTramo,
+			EntidadID:     &d.ID,
+			Detalle: detalleParteDevuelta{Medio: d.Medio, CuentaCobroID: d.CuentaCobroID,
+				MontoCentavos: d.MontoCentavos, Modo: d.Modo},
+		})
+		return err
+	})
+	if err != nil {
+		return DevolucionTramo{}, err
+	}
+	return s.devolucionTramo(ctx, s.base.Lector(), id)
 }
 
 // DevolucionesPendientes son las partes que todavía no volvieron al cliente, para el aviso de la caja.

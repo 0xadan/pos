@@ -48,6 +48,7 @@ func Acciones() []string {
 		AccionItemRestaurado,
 		AccionPartesDevueltas,
 		AccionParteDevueltaAMano,
+		AccionParteNoSalio,
 		AccionTicketCancelado,
 		AccionTicketRecuperado,
 		AccionFiadoSobreLimite,
@@ -326,6 +327,8 @@ type Repositorio interface {
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	// Devoluciones de las partes ya cobradas de un cobro mixto (solo agregado; cambian de estado).
+	// IntentoConFacturaVigente: la plata del intento ya tiene una factura (como cobro recibido) sin anular.
+	IntentoConFacturaVigente(ctx context.Context, q db.Ejecutor, intentoID int64) (bool, error)
 	InsertarDevolucionTramo(ctx context.Context, tx db.Ejecutor, d DevolucionTramo) error
 	CambiarDevolucionTramo(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia string, en time.Time) (bool, error)
 	DevolucionesTramoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]DevolucionTramo, error)
@@ -456,7 +459,9 @@ type Servicio struct {
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex
-	marcas   map[int64]marcaQR
+	// devolucionesEnCurso: un candado por intento cuya parte se está devolviendo (ADR 0094).
+	devolucionesEnCurso sync.Map
+	marcas              map[int64]marcaQR
 }
 
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).

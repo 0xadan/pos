@@ -29,6 +29,8 @@ type ordenPointFalsa struct {
 // TerminalPoint implementa dominio.TerminalTarjeta simulando Mercado Pago Point
 // sin red: es programable y determinista por prefijo de token TEST-point-*.
 type TerminalPoint struct {
+	alDevolver       func() (bool, error)
+	devoluciones     int
 	mu               sync.Mutex
 	reloj            reloj.Reloj
 	err              error
@@ -322,6 +324,20 @@ func (t *TerminalPoint) Cancelar(ctx context.Context, p dominio.PedidoTerminalEs
 	}, nil
 }
 
+// AlDevolver intercepta los pedidos de devolución: marcar dice si la orden queda «refunded». Solo pruebas.
+func (t *TerminalPoint) AlDevolver(f func() (marcar bool, err error)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alDevolver = f
+}
+
+// Devoluciones dice cuántas devoluciones se pidieron, para las pruebas.
+func (t *TerminalPoint) Devoluciones() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.devoluciones
+}
+
 // Devolver simula la devolución total o parcial de la orden Point.
 func (t *TerminalPoint) Devolver(ctx context.Context, p dominio.PedidoTerminalDevolucion) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
@@ -335,8 +351,16 @@ func (t *TerminalPoint) Devolver(ctx context.Context, p dominio.PedidoTerminalDe
 	if err := validarTokenPoint(p.Token); err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
-	if o := t.ordenes[p.OrdenID]; o != nil {
+	t.devoluciones++
+	marcar, errDev := true, error(nil)
+	if t.alDevolver != nil {
+		marcar, errDev = t.alDevolver()
+	}
+	if o := t.ordenes[p.OrdenID]; o != nil && marcar {
 		o.devuelta = true
+	}
+	if errDev != nil {
+		return dominio.RespuestaTerminal{}, errDev
 	}
 	return dominio.RespuestaTerminal{
 		Estado:   dominio.TerminalDevuelto,

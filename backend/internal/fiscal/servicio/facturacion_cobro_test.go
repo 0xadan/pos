@@ -386,3 +386,34 @@ func TestCarreraPollerVsCaja_CP49(t *testing.T) {
 		}
 	}
 }
+
+// RF-81, RN-04: el worker no factura un cobro recibido cuya transferencia ya cerró una venta (intento aprobado) o
+// un cobro de cuenta corriente.
+func TestFacturacionCobro_YaCobradoNoSeFactura(t *testing.T) {
+	f := nuevoFzc(t)
+	venta, cc := f.cvu(montoCobroFx), f.cvu(montoCobroFx)
+	externo := func(id int64) string {
+		var s string
+		if err := f.Base.Lector().QueryRowContext(f.T.Context(), `SELECT id_externo FROM cobro_recibido WHERE id = ?`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	v := f.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: montoCobroFx, Cuit: cuitB})
+	ahora := db.Fecha(f.Reloj.Ahora())
+	f.SQL(`INSERT INTO intento_cobro (venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key,
+		external_reference, estado, respuesta_json, vence_en, imprimir, created_at)
+		VALUES (?, 1, 'TRANSFERENCIA', ?, ?, 'k-ya', 'venta-ya-1', 'Aprobado', json_object('id_externo', ?), ?, 0, ?)`,
+		v.ID, f.cuenta, montoCobroFx, externo(venta), ahora, ahora)
+	f.SQL(`UPDATE pago SET id_externo = ? WHERE id = ?`, externo(cc), f.NuevoPagoCC(cuitB, montoCobroFx))
+	for _, id := range []int64{venta, cc} {
+		for _, manual := range []bool{false, true} {
+			f.pedirCobro(id, manual, topeCobroFx)
+			f.procesar()
+		}
+	}
+	var n int
+	if err := f.Base.Lector().QueryRowContext(f.T.Context(), `SELECT count(*) FROM comprobante_fiscal`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("comprobantes = %d, %v; quiero 0", n, err)
+	}
+}

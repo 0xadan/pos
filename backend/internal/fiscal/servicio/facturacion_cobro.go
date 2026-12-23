@@ -30,7 +30,7 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 		cuit, tipo, fecha        string
 		monto                    int64
 		vinculado, activa, tiene int
-		habilitado               int
+		habilitado, yaCobrado    int
 		desde                    sql.NullString
 	)
 	err := q.QueryRowContext(ctx, `SELECT cr.estado, cr.tipo, cr.monto_centavos, cr.fecha_pago, cr.pago_id IS NOT NULL,
@@ -38,8 +38,12 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 			EXISTS (SELECT 1 FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11),
 			cc.rubro_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cuit_rubro r WHERE r.cuit = cc.cuit)
 				OR EXISTS (SELECT 1 FROM cuit_rubro r WHERE r.cuit = cc.cuit AND r.rubro_id = cc.rubro_id))
+,
+			EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
+					AND CAST(json_extract(i.respuesta_json, '$.id_externo') AS TEXT) = cr.id_externo)
+				OR EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo AND p.movimiento_cc_id IS NOT NULL)
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id WHERE cr.id = ?`, cobroID).
-		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado)
+		Scan(&c.Estado, &tipo, &monto, &fecha, &vinculado, &cuit, &activa, &desde, &tiene, &habilitado, &yaCobrado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return decisionCobro{accion: dominio.CobroOmitir, cierre: dominio.CierreOmitidoCobro}, nil
 	}
@@ -47,6 +51,7 @@ func (m *ManejadorFacturacion) evaluarCobro(ctx context.Context, q db.Ejecutor, 
 		return decisionCobro{}, fmt.Errorf("fiscal: leer el cobro recibido: %w", err)
 	}
 	c.Existe, c.Tipo, c.MontoCentavos = true, tipo, dinero.Centavos(monto)
+	c.YaCobrado = yaCobrado == 1
 	c.Vinculado, c.CuentaActiva, c.TieneComprobante, c.RubroHabilitado = vinculado == 1, activa == 1, tiene == 1, habilitado == 1
 	c.Manual, c.TopeCentavos = manual, tope
 	if c.FechaPago, err = db.LeerFecha(fecha); err != nil {

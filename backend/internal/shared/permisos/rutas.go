@@ -233,6 +233,7 @@ var Permitidas = map[string]bool{
 	"GET /api/caja/devoluciones-tramo":                      true,
 	"POST /api/caja/devoluciones-tramo/{id}/reintentar":     true,
 	"POST /api/caja/devoluciones-tramo/{id}/hecha":          true,
+	"POST /api/caja/devoluciones-tramo/{id}/no-salio":       true,
 	"POST /api/caja/ticket/cliente":                         true,
 	"POST /api/caja/ticket/cobrar":                          true,
 	"POST /api/caja/ticket/cobro-point":                     true,
