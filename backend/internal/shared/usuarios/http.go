@@ -115,10 +115,15 @@ func minutos(seg int) int {
 
 // responderPIN traduce los errores de PIN comunes. Devuelve false si no es de PIN.
 func (m *manejador) responderPIN(w http.ResponseWriter, err error) bool {
+	return m.svc.ResponderErrorPIN(w, err)
+}
+
+// ResponderErrorPIN escribe la respuesta de un error de RequierePIN; false si err no es uno de ellos.
+func (s *Servicio) ResponderErrorPIN(w http.ResponseWriter, err error) bool {
 	var bloq ErrPINBloqueado
 	switch {
 	case errors.As(err, &bloq):
-		seg := bloq.Segundos(m.svc.reloj.Ahora())
+		seg := bloq.Segundos(s.reloj.Ahora())
 		w.Header().Set("Retry-After", strconv.Itoa(seg))
 		servidor.ResponderError(w, http.StatusTooManyRequests, "pin_bloqueado",
 			"Demasiados intentos. Probá de nuevo en "+strconv.Itoa(minutos(seg))+" min.")

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,6 +51,10 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 	if err := verificarCarpeta(cfg.DirDatos, 0o022, msjFaltaDatos, msjDatosInseguros, msjDatosInvalida); err != nil {
 		registrarNoArranca(logger, err)
+		return err
+	}
+	// Una recuperación pedida desde la pantalla que no llegó a aplicarse no puede aplicarse después de esta.
+	if err := descartarRestauracionPendiente(cfg); err != nil {
 		return err
 	}
 	// Una restauración cortada justo entre mover los secretos viejos y poner los nuevos deja solo secretos.rollback.
@@ -120,28 +125,77 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 		}
 	}
 
-	freno, err := frenarFacturacion(ctx, filepath.Join(staging, "datos", archivoBase))
+	res, err := instalarRestauracion(ctx, cfg, logger, pedidoRestauracion{
+		staging: staging, accion: accion, autorizadoPor: autorizadoPor, detalle: detalle, danada: danada,
+		apartados: func(rutas []string) {
+			fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Lo que había antes de esa quedó guardado en:")
+			for _, a := range rutas {
+				fmt.Fprintln(stdout, "  "+a)
+			}
+		},
+	})
 	if err != nil {
 		return err
+	}
+	if res.danadaEn != "" {
+		fmt.Fprintln(stdout, "La base dañada quedó guardada en "+res.danadaEn+".")
 	}
 
-	// Lo anterior se guarda hasta que la base restaurada abrió y quedó auditada; si algo falla antes, vuelve a su lugar.
-	inst, err := instalarBackupCompleto(staging, cfg)
+	if volverAtras {
+		fmt.Fprintln(stdout, "Vuelta atrás completada. Reiniciá el servidor.")
+	} else {
+		fmt.Fprintln(stdout, "Backup restaurado. Reiniciá el servidor.")
+	}
+	if res.fraseCargada {
+		fmt.Fprintln(stdout, txtFraseRestaurada)
+	}
+	res.freno.avisar(stdout)
+	return nil
+}
+
+// pedidoRestauracion es un backup ya descifrado en staging y confirmado, listo para instalar. El servidor tiene que
+// estar detenido (o sin haber abierto la base).
+type pedidoRestauracion struct {
+	staging       string
+	accion        string
+	autorizadoPor *int64
+	detalle       map[string]any
+	danada        bool           // la base actual no se puede leer: se guarda aparte
+	apartados     func([]string) // avisa lo que había dejado una restauración cortada; nil = no avisar
+	// antesDeConfirmar corre con la base nueva ya auditada y lo anterior todavía guardado; si falla, vuelve lo anterior.
+	antesDeConfirmar func() error
+}
+
+type restaurado struct {
+	freno        frenoFiscal
+	fraseCargada bool
+	danadaEn     string
+}
+
+// instalarRestauracion pone el backup en su lugar y lo audita. La usan `restaurar-backup` y «Recuperar una copia» de la
+// pantalla: pausa la facturación automática, instala, abre y audita; ante cualquier falla queda la base que estaba.
+func instalarRestauracion(ctx context.Context, cfg config.Config, logger *slog.Logger, p pedidoRestauracion) (restaurado, error) {
+	var out restaurado
+	freno, err := frenarFacturacion(ctx, filepath.Join(p.staging, "datos", archivoBase))
 	if err != nil {
-		return err
+		return out, err
+	}
+	out.freno = freno
+
+	// Lo anterior se guarda hasta que la base restaurada abrió y quedó auditada; si algo falla antes, vuelve a su lugar.
+	inst, err := instalarBackupCompleto(p.staging, cfg)
+	if err != nil {
+		return out, err
 	}
 	defer inst.deshacer()
-	if len(inst.apartados) > 0 {
-		fmt.Fprintln(stdout, "Una restauración anterior se había cortado. Lo que había antes de esa quedó guardado en:")
-		for _, a := range inst.apartados {
-			fmt.Fprintln(stdout, "  "+a)
-		}
+	if len(inst.apartados) > 0 && p.apartados != nil {
+		p.apartados(inst.apartados)
 	}
 
 	iniNueva, err := inicializar(ctx, cfg, logger)
 	if err != nil {
 		registrarNoArranca(logger, err)
-		return err
+		return out, err
 	}
 	cerrarNueva := true
 	defer func() {
@@ -152,47 +206,40 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 
 	dispID, err := idCajaPC(ctx, iniNueva.base)
 	if err != nil {
-		return fmt.Errorf("buscar dispositivo de caja: %w", err)
+		return out, fmt.Errorf("buscar dispositivo de caja: %w", err)
 	}
 	if _, err := iniNueva.auditoria.RegistrarSolo(ctx, auditoria.Entrada{
 		UsuarioID:     iniNueva.dueno.ID,
-		AutorizadoPor: autorizadoPor,
+		AutorizadoPor: p.autorizadoPor,
 		DispositivoID: dispID,
-		Accion:        accion,
+		Accion:        p.accion,
 		Entidad:       "backup",
-		Detalle:       detalleOpcional(detalle),
+		Detalle:       detalleOpcional(p.detalle),
 	}); err != nil {
-		return err
+		return out, err
 	}
-	if err := freno.auditar(ctx, iniNueva, autorizadoPor, dispID); err != nil {
-		return err
+	if err := freno.auditar(ctx, iniNueva, p.autorizadoPor, dispID); err != nil {
+		return out, err
 	}
-	fraseCargada := hayFraseCargada(ctx, iniNueva)
+	out.fraseCargada = hayFraseCargada(ctx, iniNueva)
 	cerrarNueva = false
 	if err := iniNueva.base.Cerrar(); err != nil {
-		return err
+		return out, err
 	}
-	if danada {
-		if ruta := inst.apartarBase(time.Now()); ruta != "" {
-			fmt.Fprintln(stdout, "La base dañada quedó guardada en "+ruta+".")
+	if p.antesDeConfirmar != nil {
+		if err := p.antesDeConfirmar(); err != nil {
+			return out, err
 		}
+	}
+	if p.danada {
+		out.danadaEn = inst.apartarBase(time.Now())
 	}
 	inst.confirmar()
 	// RF-25: restaurar bien es la prueba mensual. Si no se puede anotar, la restauración vale igual.
 	if err := backups.RegistrarRestauracionPrueba(cfg.DirDatos, time.Now()); err != nil {
 		logger.Warn("no se pudo anotar la restauración de prueba", "error", err)
 	}
-
-	if volverAtras {
-		fmt.Fprintln(stdout, "Vuelta atrás completada. Reiniciá el servidor.")
-	} else {
-		fmt.Fprintln(stdout, "Backup restaurado. Reiniciá el servidor.")
-	}
-	if fraseCargada {
-		fmt.Fprintln(stdout, txtFraseRestaurada)
-	}
-	freno.avisar(stdout)
-	return nil
+	return out, nil
 }
 
 // hayFraseCargada dice si la base restaurada trae una frase para los Cierres Z (ADR 0063): es la de la época del

@@ -35,6 +35,10 @@ func runActualizarGuardia(ctx context.Context, getenv func(string) string, lecto
 		fmt.Fprintln(stderr, "Configuración inválida:", err)
 		return err
 	}
+	// Una recuperación de copia pedida y sin aplicar no puede quedar esperando detrás de una actualización.
+	if err := descartarRestauracionPendiente(cfg); err != nil {
+		return err
+	}
 	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
 	if err != nil {
 		return err

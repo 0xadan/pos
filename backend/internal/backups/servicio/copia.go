@@ -106,3 +106,32 @@ func (s *Servicio) copiar(ctx context.Context, cf *cifrado.ClaveFrase, usuario, 
 	}
 	return id, sube, nil
 }
+
+var (
+	ErrCopiaInexistente = errors.New("backups: no hay una copia con ese número en la carpeta")
+	ErrCopiaAlterada    = errors.New("backups: el archivo de la copia cambió o está dañado")
+)
+
+// CopiaLocal devuelve una copia anotada y la ruta de su archivo en la carpeta de backups, verificado contra el tamaño y
+// el sha256 anotados. La ruta sale de la carpeta configurada y el nombre guardado: nunca de quien la pide.
+func (s *Servicio) CopiaLocal(ctx context.Context, id int64) (dominio.Backup, string, error) {
+	b, err := s.d.Repo.ObtenerBackup(ctx, s.d.Base.Lector(), id)
+	if errors.Is(err, dominio.ErrBackupNoExiste) || (err == nil && (b.Estado != BackupCreado || b.Archivo == "")) {
+		return dominio.Backup{}, "", ErrCopiaInexistente
+	}
+	if err != nil {
+		return dominio.Backup{}, "", err
+	}
+	ruta := filepath.Join(s.d.DirBackups, filepath.Base(b.Archivo))
+	tam, sha, err := huella(ruta)
+	if errors.Is(err, os.ErrNotExist) {
+		return dominio.Backup{}, "", ErrCopiaInexistente
+	}
+	if err != nil {
+		return dominio.Backup{}, "", err
+	}
+	if tam != b.TamanoBytes || sha != b.SHA256 {
+		return dominio.Backup{}, "", ErrCopiaAlterada
+	}
+	return b, ruta, nil
+}

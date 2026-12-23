@@ -15,20 +15,6 @@ func (c cajaOperador) put(ruta string, cuerpo any) (int, []byte) {
 	return c.pedir("PUT", ruta, cuerpo, c.origin)
 }
 
-// verificarDueno deja al Dueño verificado en la pantalla (no se le vuelve a pedir el PIN).
-func (c cajaOperador) verificarDueno() {
-	c.t.Helper()
-	_, b := c.pedir("GET", "/api/operador", nil, nil)
-	var o struct {
-		Operador struct {
-			ID int64 `json:"usuario_id"`
-		} `json:"operador"`
-	}
-	_ = json.Unmarshal(b, &o)
-	if s, b := c.post("/api/operador", map[string]any{"usuario_id": o.Operador.ID, "pin": pinBueno}); s != http.StatusOK {
-		c.t.Fatalf("verificar Dueño = %d %s", s, b)
-	}
-}
 
 func (c cajaOperador) clienteNuevo(cuerpo map[string]any) (int, int64, []byte) {
 	c.t.Helper()
