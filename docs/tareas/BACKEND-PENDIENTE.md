@@ -238,3 +238,14 @@ Funciones nuevas que pide la versión `1797783542-64be` del lienzo. Mismo format
 - **Endpoint propuesto:** sumar a cada producto de `GET /api/informes/mapa-productos` el campo `margen_sobre_costo_pb` (ganancia ÷ costo, en puntos básicos, calculado en el backend con `shared/dinero`; `null` sin costo). El frontend no lo puede derivar: `margenNetoPb` ya descuenta comisiones y el costo no viaja.
 - **Frontend que la usa:** `frontend/src/lib/rentabilidad.ts` (`filaMapa`, hoy sigue mostrando `margenNetoPb`).
 - **Reglas del maestro:** RF-22 y RN-26 definen las categorías del Mapa con umbrales sobre el margen (`config/rentabilidad.json`); cambiar la base del margen mostrado no debe cambiar la clasificación. Confirmar con el Dueño qué margen se muestra antes de programarlo.
+
+
+# Pendientes de la auditoría (2026-12-23)
+
+## Facturas pendientes: destrabar con el número de ARCA
+- **Backend hecho; falta conectar la pantalla.** En una factura `DETENIDA`, «Destrabar» pregunta «¿Ya está en ARCA?» y, si está, pide el número.
+- **Contrato (solo el Dueño, con PIN):** `POST /api/fiscal/comprobantes/{id}/destrabar` `{ "pin", "motivo", "numero_arca": 123 }` → 200 `{ "resultado": "FACTURADO", "comprobante": {…} }`. 409: `no_detenida`, `numero_usado`, `numero_no_esta`, `otra_factura`, `serie_ocupada`, `consulta_fallida`, `consulta_ambigua`, con su mensaje. Sin `numero_arca`, como hasta ahora.
+
+## Aviso «Toca probar que el backup se puede restaurar»: botón «Ya lo probé»
+- **Backend hecho; falta conectar la pantalla.**
+- **Contrato (solo el Dueño, con PIN):** `POST /api/backups/prueba-restauracion` `{ "pin" }` → 204. El aviso `RESTAURACION_SIN_PROBAR` se apaga por 30 días.

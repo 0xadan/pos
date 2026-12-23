@@ -72,3 +72,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0082 | Los modelos de etiqueta y de cartel del sistema se eliminan y se vuelven a poner; un cartel se puede usar siempre; un pesable sale con la clásica en vez de cambiar el modelo de todos; migración `0066` | aceptada (2026-12-22, Dueño) | T-PC6-21 |
 | 0083 | Sin facturas duplicadas: el cobro de deuda por transferencia se vincula con su cobro recibido; qué queda en pausa después de restaurar; el servidor toma el puerto antes de trabajar | aceptada (2026-12-22) |
 | 0084 | Correcciones de la auditoría: cobros sin confirmar, de qué cuenta sale una devolución, clave por devolución, transferencias iguales y costo al anular una compra | aceptada (2026-12-23) |
+| 0085 | Una transferencia de los últimos 7 días pregunta antes de facturar; destrabar con el número de ARCA; anotar la restauración probada; el Cajero no ve los impuestos de un proveedor | aceptada (2026-12-23) |

@@ -6,6 +6,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -84,9 +85,10 @@ type proveedorSalida struct {
 	// PedidoMinimoCentavos es lo mínimo que acepta por pedido (RF-66); null = sin mínimo.
 	PedidoMinimoCentavos *int64 `json:"pedido_minimo_centavos"`
 
-	CostoSinImpuestos bool  `json:"costo_sin_impuestos"`
-	IVAPB             int64 `json:"iva_pb"`
-	OtrosImpuestosPB  int64 `json:"otros_impuestos_pb"`
+	// Ausentes para el Cajero, que no ve costos ni impuestos (RF-32).
+	CostoSinImpuestos *bool  `json:"costo_sin_impuestos,omitempty"`
+	IVAPB             *int64 `json:"iva_pb,omitempty"`
+	OtrosImpuestosPB  *int64 `json:"otros_impuestos_pb,omitempty"`
 }
 
 func salidaProveedor(p dominio.Proveedor) proveedorSalida {
@@ -94,8 +96,9 @@ func salidaProveedor(p dominio.Proveedor) proveedorSalida {
 	if p.Impuestos != nil {
 		pref = *p.Impuestos
 	}
+	iva, otros := int64(pref.IVAPB), int64(pref.OtrosPB)
 	return proveedorSalida{
-		CostoSinImpuestos: pref.CostoSinImpuestos, IVAPB: int64(pref.IVAPB), OtrosImpuestosPB: int64(pref.OtrosPB),
+		CostoSinImpuestos: &pref.CostoSinImpuestos, IVAPB: &iva, OtrosImpuestosPB: &otros,
 		ID: p.ID, Nombre: p.Nombre, CUIT: p.CUIT, Telefono: p.Telefono, Contacto: p.Contacto,
 		DiasVisita: p.DiasVisita, Notas: p.Notas, Activo: p.Activo,
 		PedidoMinimoCentavos: entero(p.PedidoMinimo),
@@ -114,8 +117,14 @@ func (m *manejador) listarProveedores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]proveedorSalida, 0, len(ps))
+	op, hay := operador.De(r.Context())
+	cajero := hay && op.Rol == operador.RolCajero
 	for _, p := range ps {
-		out = append(out, salidaProveedor(p))
+		s := salidaProveedor(p)
+		if cajero {
+			s.CostoSinImpuestos, s.IVAPB, s.OtrosImpuestosPB, s.PedidoMinimoCentavos = nil, nil, nil, nil
+		}
+		out = append(out, s)
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

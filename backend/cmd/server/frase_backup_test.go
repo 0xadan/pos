@@ -69,6 +69,17 @@ func TestCierreZ_FraseCargadaUnaVez(t *testing.T) {
 	if s, b := p.c.pedir("GET", "/api/salud/avisos", nil, nil); s != http.StatusOK || !strings.Contains(string(b), "RESTAURACION_SIN_PROBAR") {
 		t.Errorf("avisos con un backup sin probar = %d %s; quiero RESTAURACION_SIN_PROBAR", s, b)
 	}
+	// El Dueño la probó en otra PC y lo anota con su PIN: el aviso se apaga (ADR 0085). Con el PIN mal, no.
+	for _, c := range []struct {
+		pin    string
+		status int
+		avisa  bool
+	}{{"0000", http.StatusForbidden, true}, {pinBueno, http.StatusNoContent, false}} {
+		p.post("/api/backups/prueba-restauracion", map[string]any{"pin": c.pin}, c.status)
+		if _, b := p.c.pedir("GET", "/api/salud/avisos", nil, nil); strings.Contains(string(b), "RESTAURACION_SIN_PROBAR") != c.avisa {
+			t.Errorf("avisos tras anotar la prueba con PIN %s = %s; quiero el aviso: %v", c.pin, b, c.avisa)
+		}
+	}
 	// RNF-04: la respuesta no dice si la frase escrita es la cargada (el Cajero también cierra turnos).
 	for _, escrita := range []string{"CENTINELA otra", frase} {
 		if b := p.cerrarTurno(map[string]any{"frase_backup": escrita}); b != (backupDelZ{Estado: "LOCAL", Texto: "Copia local creada"}) {

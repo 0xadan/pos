@@ -10,6 +10,7 @@
 //	POST /api/backups/{id}/reintentar     204
 //	GET  /api/backups/frase               200 {"cargada","cargada_en":null|"…Z"}
 //	POST /api/backups/frase               {pin, frase, confirmacion} 204 (carga o cambia; PIN siempre)
+//	POST /api/backups/prueba-restauracion {pin} 204 (el Duenio dice que ya probo restaurar; apaga el aviso 30 dias)
 //
 //	Errores {"error":{"codigo","mensaje"}}: 400 datos_invalidos | pin_formato,
 //	frase_vacia | frases_distintas | frase_invalida, 403 pin_incorrecto, 404 no_existe, 409 no_reintentable.
@@ -52,6 +53,7 @@ func Rutas(s *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/backups/{id}/reintentar", m.reintentar)
 		mux.HandleFunc("GET /api/backups/frase", m.estadoFrase)
 		mux.HandleFunc("POST /api/backups/frase", m.cargarFrase)
+		mux.HandleFunc("POST /api/backups/prueba-restauracion", m.pruebaRestauracion)
 	}
 }
 
@@ -216,6 +218,21 @@ func (m *manejador) cargarFrase(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	if err := m.s.CargarFrase(r.Context(), registro.Secreto(in.PIN), registro.Secreto(in.Frase), registro.Secreto(in.Confirmacion)); err != nil {
+		m.fallo(w, err)
+		return
+	}
+	w.WriteHeader(stdhttp.StatusNoContent)
+}
+
+func (m *manejador) pruebaRestauracion(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	var in struct {
+		PIN string `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &in); err != nil {
+		datosInvalidos(w)
+		return
+	}
+	if err := m.s.AnotarRestauracionProbada(r.Context(), registro.Secreto(in.PIN)); err != nil {
 		m.fallo(w, err)
 		return
 	}

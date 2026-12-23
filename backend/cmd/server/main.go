@@ -419,7 +419,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		CrearPaquete: func(ctx context.Context, cf *cifrado.ClaveFrase, turnoID int64) (string, error) {
 			return backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, turnoID)
 		},
-		DirBackups: cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
+		AnotarPrueba: func(ahora time.Time) error { return backups.RegistrarRestauracionPrueba(cfg.DirDatos, ahora) },
+		DirBackups:   cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
 		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
 	})
 	logger.Info("Drive", "modo", cfg.Drive)

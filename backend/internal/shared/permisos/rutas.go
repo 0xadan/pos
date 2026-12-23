@@ -92,6 +92,7 @@ var Vedadas = map[string]bool{
 	"POST /api/catalogo/importar/starpos/exportar":           true,
 	"GET /api/backups/frase":                                 true,
 	"POST /api/backups/frase":                                true,
+	"POST /api/backups/prueba-restauracion":                  true,
 	"GET /api/ofertas":                                       true,
 	"GET /api/ofertas/{id}":                                  true,
 	"POST /api/ofertas":                                      true,

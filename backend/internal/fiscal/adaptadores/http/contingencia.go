@@ -199,7 +199,7 @@ func (m *manejador) descartar(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, aSalida(c))
 }
 
-// POST /api/fiscal/comprobantes/{id}/destrabar {pin, motivo, confirmar_conflicto?}
+// POST /api/fiscal/comprobantes/{id}/destrabar {pin, motivo, confirmar_conflicto?, numero_arca?}
 func (m *manejador) destrabar(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDe(w, r)
 	if !ok {
@@ -209,12 +209,20 @@ func (m *manejador) destrabar(w http.ResponseWriter, r *http.Request) {
 		PIN                registro.Secreto `json:"pin"`
 		Motivo             string           `json:"motivo"`
 		ConfirmarConflicto bool             `json:"confirmar_conflicto"`
+		NumeroARCA         *int64           `json:"numero_arca"` // solo en una DETENIDA que ya estaba en ARCA
 	}
 	if err := servidor.LeerJSON(w, r, &e); err != nil {
 		m.cuerpoInvalido(w)
 		return
 	}
-	res, err := m.svc.Destrabar(r.Context(), id, servicio.PedidoDestrabe{PIN: e.PIN, Motivo: e.Motivo, ConfirmarConflicto: e.ConfirmarConflicto})
+	p := servicio.PedidoDestrabe{PIN: e.PIN, Motivo: e.Motivo, ConfirmarConflicto: e.ConfirmarConflicto}
+	if e.NumeroARCA != nil {
+		if p.NumeroARCA = *e.NumeroARCA; p.NumeroARCA <= 0 {
+			m.cuerpoInvalido(w)
+			return
+		}
+	}
+	res, err := m.svc.Destrabar(r.Context(), id, p)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

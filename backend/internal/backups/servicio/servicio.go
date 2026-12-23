@@ -130,6 +130,8 @@ type Deps struct {
 	// AzarPermil da el azar del jitter de EsperaSubida en milesimas (0..1000;
 	// 500 = sin jitter). nil = math/rand/v2. Entero para respetar la regla sin float.
 	AzarPermil func() int
+	// AnotarPrueba deja la marca de la ultima restauracion probada (backups.RegistrarRestauracionPrueba).
+	AnotarPrueba func(ahora time.Time) error
 	// SondeoAutomatico lanza el sondeo del codigo en una goroutine al conectar
 	// (cmd/server). Las pruebas lo dejan en false y llaman a Sondear.
 	SondeoAutomatico bool

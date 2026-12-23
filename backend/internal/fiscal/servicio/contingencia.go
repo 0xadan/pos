@@ -1,6 +1,7 @@
 package servicio
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -76,6 +77,8 @@ type RepoContingencia interface {
 	TopeDeComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobante) (*int64, error)
 	// VolverAPendiente: RechazadaARCA -> PendienteCAE, con el receptor corregido si viene.
 	VolverAPendiente(ctx context.Context, tx db.Ejecutor, id int64, r *dominio.Receptor, ahora time.Time) error
+	// NumeroUsado: otro comprobante de la serie ya tiene ese número.
+	NumeroUsado(ctx context.Context, q db.Ejecutor, serie dominio.Serie, numero int64) (bool, error)
 	// Descartar: RechazadaARCA -> Descartado.
 	Descartar(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error
 	// LiberarNumero: PendienteCAE sin CAE -> RechazadaARCA, sin número ni fecha.
@@ -354,6 +357,8 @@ type PedidoDestrabe struct {
 	PIN                registro.Secreto
 	Motivo             string
 	ConfirmarConflicto bool
+	// NumeroARCA es el número con que el Dueño encontró en ARCA una factura detenida al restaurar (0 = no estaba).
+	NumeroARCA int64
 }
 
 func motivoValido(m string) (string, error) {
@@ -607,6 +612,9 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 	if s.emi == nil {
 		return ResultadoDestrabe{}, errors.New("fiscal: la contingencia no está conectada a la emisión")
 	}
+	if p.NumeroARCA < 0 || p.NumeroARCA > maxNumeroCbte {
+		return ResultadoDestrabe{}, &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Ese número de factura no es válido."}
+	}
 	var f FilaPendiente
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
 		f, err = s.leerPendiente(ctx, q, id)
@@ -617,6 +625,10 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 	var res string
 	err = s.emi.BajoCandado(f.Comprobante.Serie(), func() error {
 		var err error
+		if p.NumeroARCA > 0 {
+			res = "FACTURADO"
+			return s.recuperarDetenida(ctx, id, p.NumeroARCA, motivo, disp.ID, op, dueno)
+		}
 		res, err = s.destrabarBajoCandado(ctx, id, p.ConfirmarConflicto, motivo, disp.ID, op, dueno)
 		return err
 	})
@@ -628,6 +640,79 @@ func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (R
 		return ResultadoDestrabe{}, err
 	}
 	return ResultadoDestrabe{Resultado: res, Comprobante: c}, nil
+}
+
+// maxNumeroCbte: ARCA numera con hasta 8 dígitos.
+const maxNumeroCbte = 99_999_999
+
+// recuperarDetenida cierra una factura detenida (ADR 0083) que ya estaba en ARCA: la base restaurada no sabe su número y
+// lo da el Dueño. Se adopta solo si ARCA la tiene con el mismo contenido y ningún otro comprobante usa ese número (ADR 0085).
+func (s *Servicio) recuperarDetenida(ctx context.Context, id, numero int64, motivo string, dispID, op, dueno int64) error {
+	var (
+		c      dominio.Comprobante
+		creado time.Time
+	)
+	leer := func(ctx context.Context, q db.Ejecutor) error {
+		f, err := s.leerPendiente(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		detenidas, err := s.repo.EmisionesDetenidas(ctx, q)
+		if err != nil {
+			return err
+		}
+		creado = f.Creado
+		if c = f.Comprobante; c.Estado != dominio.PendienteCAE || c.Numero != 0 || !detenidas[id] {
+			return dominio.ErrNoDetenida
+		}
+		if usado, err := s.repo.NumeroUsado(ctx, q, c.Serie(), numero); err != nil || usado {
+			return cmp.Or(err, error(dominio.ErrNumeroUsado))
+		}
+		if ocupada, err := s.emi.repo.HayNumeroEnVuelo(ctx, q, c.Serie(), id); err != nil || ocupada {
+			return cmp.Or(err, error(dominio.ErrSerieOcupada))
+		}
+		return nil
+	}
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error { return leer(ctx, q) }); err != nil {
+		return err
+	}
+	buscada := c
+	buscada.Numero = numero
+	q := s.emi.ConsultarEnPV(ctx, buscada)
+	switch {
+	case q.Fallo:
+		return dominio.ErrConsultaFallida
+	case !q.Existe:
+		return dominio.ErrNumeroNoEsta
+	case q.ARCA.CAE == "":
+		return dominio.ErrConsultaAmbigua
+	}
+	fecha, ok := dominio.FechaDeARCA(q.ARCA.CbteFch)
+	buscada.FechaCbte = fecha // la base no la sabe: se toma la de ARCA, que no puede ser anterior a la venta
+	if !ok || !dominio.MismoContenido(buscada, q.ARCA) || q.ARCA.CbteFch < dominio.FechaCbte(creado) {
+		return dominio.ErrOtraFactura
+	}
+	if err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := leer(ctx, tx); err != nil { // pudo cambiar mientras se consultaba
+			return err
+		}
+		ahora := s.reloj.Ahora()
+		if err := s.repo.SoltarEmision(ctx, tx, id, ahora); err != nil { // el evento se cierra solo: ya tiene CAE
+			return err
+		}
+		if err := s.emi.repo.ReservarNumero(ctx, tx, id, numero, fecha.Format("2006-01-02"), ahora); err != nil {
+			return err
+		}
+		if err := s.emi.AdoptarEnTx(ctx, tx, buscada, q.ARCA, ahora); err != nil {
+			return err
+		}
+		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id,
+			detalleAuditoria(buscada, map[string]any{"motivo": motivo, "resultado": "FACTURADO", "recuperada": true}))
+	}); err != nil {
+		return err
+	}
+	s.emi.AvisarFacturada(c.CUIT)
+	return nil
 }
 
 func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar bool, motivo string, dispID, op, dueno int64) (string, error) {

@@ -30,12 +30,23 @@ func CbteVencido(fechaCbte, ahora time.Time) bool {
 	return diaBA(ahora).After(diaBA(fechaCbte).AddDate(0, 0, DiasLimiteCbte))
 }
 
+// FechaDeARCA lee un AAAAMMDD como lo guarda el comprobante (mediodía UTC de ese día).
+func FechaDeARCA(f string) (time.Time, bool) {
+	d, err := time.Parse("20060102", f)
+	return d.Add(12 * time.Hour), err == nil
+}
+
 // Errores del destrabe: código fijo, sin texto de ARCA.
 var (
 	ErrNoTrabado       = &Error{"NO_TRABADO", "Ese comprobante no está trabado."}
 	ErrConsultaFallida = &Error{"CONSULTA_FALLIDA", "No se pudo consultar a ARCA. Probá de nuevo en un rato."}
 	ErrConsultaAmbigua = &Error{"CONSULTA_AMBIGUA", "ARCA no permite saber qué pasó con ese número. Esperá unos minutos y probá de nuevo."}
 	ErrConflictoARCA   = &Error{"CONFLICTO_ARCA", "ARCA tiene ese número con otros datos. Hay que confirmar para liberarlo."}
+
+	ErrNoDetenida   = &Error{"NO_DETENIDA", "El número solo hace falta en una factura detenida al restaurar un backup."}
+	ErrNumeroUsado  = &Error{"NUMERO_USADO", "Ese número ya es de otra factura del sistema. Fijate de nuevo en ARCA."}
+	ErrNumeroNoEsta = &Error{"NUMERO_NO_ESTA", "ARCA no tiene una factura con ese número en ese punto de venta."}
+	ErrOtraFactura  = &Error{"OTRA_FACTURA", "La factura con ese número es otra: no coincide el monto, el cliente o la fecha."}
 
 	ErrNoRechazado       = &Error{"NO_RECHAZADO", "Ese comprobante ya no está rechazado."}
 	ErrNCNoSeDescarta    = &Error{"NC_NO_SE_DESCARTA", "Una nota de crédito rechazada no se descarta: hay que reenviarla."}

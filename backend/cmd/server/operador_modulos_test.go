@@ -301,3 +301,32 @@ func TestOperadorModulos_LimiteFiadoDelCajeroPidePIN(t *testing.T) {
 		t.Errorf("LIMITE_FIADO_CAMBIADO: usuario=%d autorizado_por=%v; quiero Ana y el Dueño", usuario, aut)
 	}
 }
+
+// RF-32, RF-92: el Cajero elige un proveedor de la lista sin ver cómo pasa los precios.
+func TestOperadorModulos_ProveedoresSinImpuestosParaElCajero(t *testing.T) {
+	c := arrancarOperador(t)
+	if s, b := c.post("/api/proveedores", map[string]any{"nombre": "Distribuidora OP", "cuit": nil, "telefono": nil, "contacto": nil, "dias_visita": nil,
+		"notas": nil, "costo_sin_impuestos": true, "iva_pb": 1050, "otros_impuestos_pb": 300, "pedido_minimo_centavos": 5_000_000}); s != http.StatusCreated {
+		t.Fatalf("alta = %d %s", s, b)
+	}
+	campos := []string{"costo_sin_impuestos", "iva_pb", "otros_impuestos_pb", "pedido_minimo_centavos"}
+	leer := func() map[string]any {
+		s, b := c.pedir("GET", "/api/proveedores", nil, nil)
+		var l []map[string]any
+		if err := json.Unmarshal(b, &l); s != http.StatusOK || err != nil || len(l) != 1 || l[0]["nombre"] != "Distribuidora OP" {
+			t.Fatalf("lista = %d %s (%v)", s, b, err)
+		}
+		return l[0]
+	}
+	for _, k := range campos {
+		if leer()[k] == nil {
+			t.Errorf("Dueño: falta %s", k)
+		}
+	}
+	c.cajeroEnCaja()
+	for _, k := range campos {
+		if v := leer()[k]; v != nil {
+			t.Errorf("Cajero: ve %s = %v", k, v)
+		}
+	}
+}

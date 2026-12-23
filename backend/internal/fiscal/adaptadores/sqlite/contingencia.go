@@ -306,6 +306,16 @@ func (*Repositorio) VolverAPendiente(ctx context.Context, tx db.Ejecutor, id int
 	return filaUnica(res, err, dominio.ErrNoRechazado)
 }
 
+// NumeroUsado: ya hay un comprobante de la serie con ese número.
+func (*Repositorio) NumeroUsado(ctx context.Context, q db.Ejecutor, s dominio.Serie, numero int64) (bool, error) {
+	var hay bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM comprobante_fiscal WHERE cuit = ? AND punto_venta = ? AND tipo_cbte = ? AND numero = ?)`,
+		s.CUIT, s.PuntoVenta, s.Tipo, numero).Scan(&hay); err != nil {
+		return false, fmt.Errorf("fiscal: buscar el número en la serie: %w", err)
+	}
+	return hay, nil
+}
+
 // Descartar: RechazadaARCA -> Descartado.
 func (*Repositorio) Descartar(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error {
 	res, err := tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'Descartado', updated_at = ?
