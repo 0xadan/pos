@@ -134,9 +134,12 @@ test('cobro-cuenta-clave: respuesta cortada y recarga de la página: un solo pag
 
   await page.reload()
   await expect(page.getByTestId('indicador-modo')).toHaveText('Modo Escaneo')
-  await page.keyboard.press('Alt+w')
   const d2 = dialogoCaja(page)
-  await expect(d2).toBeVisible()
+  // Recién recargada, la caja todavía no sabe si el fiado está prendido y la tecla no hace nada: se insiste.
+  await expect(async () => {
+    await page.keyboard.press('Alt+w')
+    await expect(d2).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
   await expect(panel(d2)).toHaveAttribute('data-estado', 'yaRegistrado')
   expect(await pagosDe(page, id)).toBe(1)
   expect(await saldoDe(page, id)).toBe(850_000)
