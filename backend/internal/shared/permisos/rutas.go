@@ -182,6 +182,11 @@ var Vedadas = map[string]bool{
 	"POST /api/grupos-precio/juntar":         true,
 	"GET /api/grupos-precio/sugeridos":       true,
 	"GET /api/grupos-precio/costo-nuevo":     true,
+
+	// RF-11, T-NUE-102: lo facturado fuera del sistema, solo el Dueño.
+	"GET /api/fiscal/cuits/{cuit}/facturado-externo":               true,
+	"PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}":         true,
+	"POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar": true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los

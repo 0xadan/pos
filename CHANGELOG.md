@@ -3,6 +3,8 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Agregado
+- **Lo que facturaste afuera cuenta para el tope.** Podés cargar, por CUIT y por mes, lo que facturaste en la web de ARCA (con tu PIN). Se suma al total de los últimos 12 meses y se ve aparte de lo facturado acá. Falta la pantalla.
 ### Cambiado
 - **Facturar a mano un cobro recibido pide tu PIN** (el cajero no puede) y avisa si puede ser algo que ya anotaste a mano: mismo monto en los 7 días anteriores, o un monto parecido (10 % o $ 500) el mismo día, sea transferencia, QR o tarjeta y de cualquier cuenta. Muestra cuáles son antes de confirmar.
 ### Corregido

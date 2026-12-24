@@ -97,3 +97,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0108 | Título de la IA para una idea de combo: Gemini recibe solo los nombres de los productos, al aceptar la sugerencia; si falla, «A + B → C» | aceptada (2026-12-23), backend | T-NUE-34 |
 | 0109 | Nota de Crédito de fiados y cobros de cuenta, y qué vuelve a ser facturable (cambia el 0093 y el 0097) | aceptada (2026-12-23), backend | T-NUE-97 |
 | 0111 | «Facturar» un cobro recibido pide PIN (solo el Dueño) y avisa de los pagos anotados a mano de monto igual o cercano (cambia el 0047 y el 0085) | aceptada (2026-12-24, Dueño), backend | T-NUE-101 |
+| 0112 | Lo facturado fuera del sistema (por CUIT y mes) suma al tope del monotributo; cuenta todo mes con algún día en la ventana | aceptada (2026-12-24, Dueño), backend | T-NUE-102 |

@@ -19,7 +19,7 @@ import (
 const (
 	entidadTope = "tope_monotributo"
 	// AclaracionTope aclara qué mide el número (no son los ingresos brutos que usa ARCA).
-	AclaracionTope = "Mide lo facturado desde este sistema en los últimos 12 meses, no los ingresos brutos que usa ARCA."
+	AclaracionTope = "Mide lo facturado desde este sistema y lo que cargaste como facturado afuera en los últimos 12 meses, no los ingresos brutos que usa ARCA."
 )
 
 // CuitTope es el estado de un CUIT frente a su tope.
@@ -27,8 +27,10 @@ type CuitTope struct {
 	CUIT, RazonSocial, Categoria string
 	TopeAnualCentavos            *dinero.Centavos
 	Facturado, EnTramite         dinero.Centavos
-	CategoriaInvalida            bool
-	Estado                       dominio.EstadoTopeCuit
+	// Facturado es el total: FacturadoSistema (comprobantes propios) + FacturadoAfuera (lo que cargó el Dueño).
+	FacturadoSistema, FacturadoAfuera dinero.Centavos
+	CategoriaInvalida                 bool
+	Estado                            dominio.EstadoTopeCuit
 }
 
 // ResumenTope es lo que muestra Configuración → CUITs.
@@ -154,6 +156,10 @@ func (s *Servicio) calcularAl(ctx context.Context, q db.Ejecutor, ahora time.Tim
 	if err != nil {
 		return calculoTope{}, err
 	}
+	afuera, primerMes, err := s.externoEnVentana(ctx, q, desde, hasta)
+	if err != nil {
+		return calculoTope{}, err
+	}
 	aptos, err := s.CuitsParaFacturar(ctx, q)
 	if err != nil {
 		return calculoTope{}, err
@@ -169,11 +175,18 @@ func (s *Servicio) calcularAl(ctx context.Context, q db.Ejecutor, ahora time.Tim
 			continue
 		}
 		a := acum[c.CUIT]
+		sistema := a.Facturado
+		a.Facturado += afuera[c.CUIT]
+		// El ritmo de la proyección arranca en el primer mes cargado: si no, lo de afuera parecería facturado en pocos días.
+		if m := primerMes[c.CUIT]; m != "" && (a.PrimeraFactura == "" || m+"-01" < a.PrimeraFactura) {
+			a.PrimeraFactura = m + "-01"
+		}
 		cat, okCat := dominio.NormalizarCategoria(c.Categoria)
 		if !okCat {
 			cat = strings.TrimSpace(c.Categoria)
 		}
-		x := CuitTope{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Categoria: cat, CategoriaInvalida: !okCat, Facturado: a.Facturado, EnTramite: a.EnTramite}
+		x := CuitTope{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Categoria: cat, CategoriaInvalida: !okCat, Facturado: a.Facturado, EnTramite: a.EnTramite,
+			FacturadoSistema: sistema, FacturadoAfuera: afuera[c.CUIT]}
 		var tope dinero.Centavos
 		if okCat {
 			if t, ok := dominio.TopeVigente(topes, cat, hasta); ok {
@@ -207,6 +220,29 @@ func (s *Servicio) calcularAl(ctx context.Context, q db.Ejecutor, ahora time.Tim
 		res.sugerido = c
 	}
 	return res, nil
+}
+
+// externoEnVentana suma por CUIT lo facturado afuera de los meses que entran en la ventana, y dice el más viejo.
+func (s *Servicio) externoEnVentana(ctx context.Context, q db.Ejecutor, desde, hasta string) (map[string]dinero.Centavos, map[string]string, error) {
+	desdeMes, hastaMes, err := dominio.MesesDelTope(desde, hasta)
+	if err != nil {
+		return nil, nil, err
+	}
+	l, err := s.repo.ListarFacturadoExterno(ctx, q, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	total, primero := map[string]dinero.Centavos{}, map[string]string{}
+	for _, f := range l {
+		if f.Mes < desdeMes || f.Mes > hastaMes {
+			continue
+		}
+		total[f.CUIT] += f.Monto
+		if p := primero[f.CUIT]; p == "" || f.Mes < p {
+			primero[f.CUIT] = f.Mes
+		}
+	}
+	return total, primero, nil
 }
 
 // diasDeRitmo son los días desde la primera factura hasta hoy, ambos inclusive, con tope en los de la ventana.

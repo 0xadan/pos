@@ -855,3 +855,11 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 - Errores: 409 `pin_requerido`; 403 `pin_incorrecto`; 400 `pin_formato`; 429/bloqueo como en el resto de las acciones con PIN; 404 `no_existe`; 400 `datos_invalidos`; 409 `pago_anotado` y los de antes (rubro, tope).
 - 409 `pago_anotado`: `{error: {codigo, mensaje, candidatos: [{pago_id, fecha_hora (RFC 3339 UTC), medio: "TRANSFERENCIA"|"QR"|"TARJETA", monto_centavos, cuenta_cobro_id|null, cuenta, venta_numero_ticket|null, cobro_de_cuenta, cliente, factura: {estado, numero|null, punto_venta}|null}]}}`. Mostrar la lista y repetir con `confirmar: true` y el PIN.
 - La llamada actual de la pantalla (`{confirmar}` sin PIN) deja de andar hasta conectar el PIN.
+
+## Facturado fuera del sistema para el tope (T-NUE-102, RF-11, RN-02, RN-21)
+- **Backend hecho; falta conectar en pantalla** (propuesta 0117, ADR 0112, migración `facturado_externo`).
+- `GET /api/fiscal/cuits/{cuit}/facturado-externo` → `{cuit, ventana: {desde_mes, hasta_mes}, meses: [{mes: "AAAA-MM", monto_centavos, cuenta}], total_en_ventana_centavos}` (del mes más nuevo al más viejo; `cuenta: false` = ya salió de los 12 meses). Solo el Dueño.
+- `PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}` `{monto_centavos, pin?}` → 200 `{mes, monto_centavos, cuenta}`. Alta o cambio (el total del mes, no se suma al anterior); repetirlo no hace nada. Solo el Dueño.
+- `POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar` `{pin?}` → 200 `{ok: true}`. Solo el Dueño.
+- Errores: 400 `datos_invalidos` (mes mal escrito o futuro, monto <= 0 o mayor a 100000000000); 404 `no_existe` (CUIT, o mes sin carga al borrar); 409 `pin_requerido`; 403 `pin_incorrecto` o `sin_permiso` (Cajero); bloqueo como en el resto.
+- `GET /api/fiscal/tope`: cada CUIT suma `facturado_sistema_centavos` y `facturado_afuera_centavos`; `facturado_centavos` es ahora el total. Cambió el texto de `aclaracion`.

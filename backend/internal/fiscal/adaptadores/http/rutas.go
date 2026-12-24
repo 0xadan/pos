@@ -44,6 +44,10 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/fiscal/topes", m.listarTopes)
 		mux.HandleFunc("POST /api/fiscal/topes", m.altaTope)
 		mux.HandleFunc("PUT /api/fiscal/topes/{id}", m.editarTope)
+		// T-NUE-102: lo facturado fuera del sistema, para el tope.
+		mux.HandleFunc("GET /api/fiscal/cuits/{cuit}/facturado-externo", m.listarFacturadoExterno)
+		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}/facturado-externo/{mes}", m.guardarFacturadoExterno)
+		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/facturado-externo/{mes}/borrar", m.borrarFacturadoExterno)
 		// T-PC3-08: contingencia fiscal.
 		mux.HandleFunc("GET /api/fiscal/pendientes", m.pendientes)
 		mux.HandleFunc("POST /api/fiscal/pendientes/{id}/reintentar", m.reintentar) // T-DIS-06

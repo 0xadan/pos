@@ -50,6 +50,10 @@ type Repositorio interface {
 	InsertarTope(ctx context.Context, tx db.Ejecutor, t dominio.TopeMonotributo, ahora time.Time) (dominio.TopeMonotributo, error)
 	ActualizarTope(ctx context.Context, tx db.Ejecutor, id int64, tope dinero.Centavos, vigenciaDesde string, ahora time.Time) (dominio.TopeMonotributo, error)
 	FacturadoPorCuit(ctx context.Context, q db.Ejecutor, desdeExclusivo, hasta string) (map[string]dominio.AcumuladoCuit, error)
+	// T-NUE-102: lo facturado fuera del sistema.
+	ListarFacturadoExterno(ctx context.Context, q db.Ejecutor, cuit string) ([]dominio.FacturadoExterno, error)
+	GuardarFacturadoExterno(ctx context.Context, tx db.Ejecutor, f dominio.FacturadoExterno, ahora time.Time) (int64, error)
+	BorrarFacturadoExterno(ctx context.Context, tx db.Ejecutor, id int64) error
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
