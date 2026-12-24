@@ -45,6 +45,7 @@ import {
   subtitulo,
   textoAvisoPiso,
   textoMargenPb,
+ ordenarLista,
 } from './ofertasVista'
 import { parsearCentavos } from './dinero'
 import fixture from './fixtures/oferta.json'
@@ -495,5 +496,20 @@ describe('atajos de «Cuándo»', () => {
     expect(hastaDeAtajo('mes', '2026-12-11')).toBe('2026-12-31')
     expect(hastaDeAtajo('mes', '2028-02-03')).toBe('2028-02-29')
     expect(diaMesDeFecha('2026-12-11')).toBe('11/12')
+  })
+})
+
+describe('ordenarLista (P-Ofertas)', () => {
+  it('vigentes, programadas, borradores y al final las terminadas o vencidas; dentro de cada grupo no reordena', () => {
+    const o = (id: number, p: Partial<Oferta> = {}) => oferta({ id, titulo: `O${id}`, ...p })
+    const l = [
+      o(1, { estado: 'FINALIZADA' }),
+      o(2, { estado: 'BORRADOR' }),
+      o(3),
+      o(4, { vigenciaDesde: desde('20'), vigenciaHasta: hasta(31) }),
+      o(5, { vigenciaHasta: hasta(5) }),
+      o(6),
+    ]
+    expect(ordenarLista(l, new Date('2026-12-10T15:00:00Z')).map((x) => x.id)).toEqual([3, 6, 4, 2, 1, 5])
   })
 })

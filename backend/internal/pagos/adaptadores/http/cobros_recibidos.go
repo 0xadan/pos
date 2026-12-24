@@ -34,6 +34,16 @@ type cobroRecibidoSalida struct {
 	MarcadoPor        string                  `json:"marcado_por,omitempty"`
 	VentaSugerida     *int64                  `json:"venta_sugerida,omitempty"`
 	PagoAnotado       *pagoAnotadoSalida      `json:"pago_anotado,omitempty"`
+	Tickets           []ticketEsperandoSalida `json:"tickets,omitempty"`
+}
+
+type ticketEsperandoSalida struct {
+	VentaID       int64  `json:"venta_id"`
+	NumeroTicket  int64  `json:"numero_ticket"`
+	Hora          string `json:"hora"`
+	TotalCentavos int64  `json:"total_centavos"`
+	EnEspera      bool   `json:"en_espera"`
+	Estado        string `json:"estado"`
 }
 
 type pagoAnotadoSalida struct {
@@ -74,7 +84,13 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	if p := c.PagoAnotado; p != nil {
 		anotado = &pagoAnotadoSalida{FechaHora: db.Fecha(p.Fecha), Cliente: p.Cliente, MontoCentavos: int64(p.Monto)}
 	}
+	var tickets []ticketEsperandoSalida
+	for _, t := range c.Tickets {
+		tickets = append(tickets, ticketEsperandoSalida{VentaID: t.VentaID, NumeroTicket: t.NumeroTicket, Hora: db.Fecha(t.Hora),
+			TotalCentavos: int64(t.Total), EnEspera: t.EnEspera, Estado: t.Estado})
+	}
 	return cobroRecibidoSalida{
+		Tickets:       tickets,
 		NombrePagador: c.NombrePagador, Medio: c.Medio, VentaFacturada: facturada, MarcadoPor: c.MarcadoPor,
 		VentaSugerida: c.VentaSugerida, PagoAnotado: anotado,
 		ID:                c.ID,

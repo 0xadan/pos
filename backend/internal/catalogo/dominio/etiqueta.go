@@ -85,4 +85,7 @@ type DatosEtiqueta struct {
 	PrecioCentavos      dinero.Centavos
 	CodigoBarras        string
 	PrecioActualizadoEn time.Time
+	// Precio por kilo o litro de un producto por unidad con contenido neto (Medida «kilo» o «litro»; "" = no lleva).
+	PorMedidaCentavos dinero.Centavos
+	Medida            string
 }

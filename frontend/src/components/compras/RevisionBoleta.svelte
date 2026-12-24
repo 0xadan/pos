@@ -52,7 +52,7 @@
   const COLUMNAS = 'grid-cols-[12.5rem_13rem_minmax(0,7.5rem)_minmax(0,5.5rem)_minmax(0,1fr)] max-[1535px]:gap-1.5 max-[1535px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.8fr)] max-[1279px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_4.25rem_8rem]'
 
   const esDescuento = (i: number): boolean => estado.lineas[i].leida.descuentoCentavos !== undefined
-  const paraRevisar = $derived(estado.lineas.filter((_, i) => !esDescuento(i) && estadoFila(estado, i) !== 'buena').length)
+  const paraRevisar = $derived(estado.lineas.filter((l, i) => !l.agregada && !esDescuento(i) && estadoFila(estado, i) !== 'buena').length)
   const suma = $derived(sumaLeida(estado))
   const diferencia = $derived(totalLeidoCentavos === undefined ? 0 : totalLeidoCentavos - suma)
 
@@ -159,6 +159,7 @@
       <span role="columnheader"><span class="sr-only">Lectura</span></span>
     </div>
     {#each estado.lineas as l, i (l.leida.indice)}
+      {#if !l.agregada}
       {@const si = i === elegida}
       {@const descuento = l.leida.descuentoCentavos}
       {@const lectura = descuento === undefined ? lecturaDe(i) : null}
@@ -215,6 +216,7 @@
           {/if}
         </span>
       </div>
+      {/if}
     {/each}
   </div>
 

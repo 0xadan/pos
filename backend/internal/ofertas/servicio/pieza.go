@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/shared/db"
@@ -86,7 +85,6 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 		return Pieza{}, dominio.DatosInvalidos("No repitas ofertas.")
 	}
 	var out Pieza
-	textos := make([]string, 0, len(ofertaIDs))
 	for _, id := range ofertaIDs {
 		p, err := s.Publicacion(ctx, id)
 		if err != nil {
@@ -100,13 +98,12 @@ func (s *Servicio) PublicacionVarias(ctx context.Context, ofertaIDs, productoIDs
 			return Pieza{}, err
 		}
 		out.Ofertas = append(out.Ofertas, p)
-		textos = append(textos, p.TextoPropuesto)
 	}
 	out.Titulo = out.Ofertas[0].Titulo
 	if n := len(out.Ofertas); n > 1 {
 		out.Titulo = fmt.Sprintf("%d ofertas", n)
 	}
-	out.Texto = strings.Join(textos, "\n\n")
+	out.Texto = s.mensaje(out.Ofertas...)
 	var err error
 	out.Fotos, err = s.FotosExtra(ctx, productoIDs)
 	return out, err

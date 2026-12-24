@@ -222,6 +222,9 @@ export const GRUPOS_MAPA: ReadonlyArray<{
   { id: 'A_REVISAR', nombre: 'A revisar', frases: ['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'], accion: { texto: 'Decidir', tono: 'error' } },
 ]
 
+/** La ganancia sobre lo vendido, sin decimales: el mismo número en la tarjeta del grupo y en su lista. */
+const margenMapa = (pb: number): string => `${pb < 0 ? '− ' : ''}${Math.floor((Math.abs(pb) + 50) / 100)} %`
+
 /** El dato chico de cada renglón del mapa: «412 kg · 49 %», «2 u. · 14 en stock»; lo que no llega, «—». */
 export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {
   const enUnidad = (m: number | null): string => (m === null || (p.unidad !== 'u' && p.unidad !== 'kg') ? SIN_DATO : textoCantidad(m, p.unidad))
@@ -229,7 +232,7 @@ export function datoMapa(p: ProductoMapa, grupo: GrupoMapa): string {
   if (grupo === 'INMOVILIZADO') return `${conUnidad(p.cantidadMilesimas)} · ${enUnidad(p.stockMilesimas)} en stock`
   if (p.margenSobreCostoPb === null) return 'sin costo cargado'
   // El % de la lámina es la ganancia neta sobre lo vendido; sin costo cargado no hay.
-  return `${conUnidad(p.cantidadMilesimas)} · ${Math.round(p.margenNetoPb / 100)} %`
+  return `${conUnidad(p.cantidadMilesimas)} · ${margenMapa(p.margenNetoPb)}`
 }
 
 export function gruposMapa(productos: readonly ProductoMapa[]) {
@@ -257,7 +260,7 @@ export function filaMapa(p: ProductoMapa, indice: number, maxNeta: number): Fila
     tickets: String(p.tickets),
     vendido: importeConSigno(p.montoCentavos),
     neta: { texto: importeConSigno(p.netaCentavos), estimada: p.gananciaTipo === 'estimada' },
-    margen: p.margenSobreCostoPb === null ? SIN_DATO : textoPorcentajePb(p.margenSobreCostoPb),
+    margen: p.margenSobreCostoPb === null ? SIN_DATO : margenMapa(p.margenNetoPb),
     paso: pasoBarraNeta(p.netaCentavos, maxNeta),
     capital: p.capitalParadoCentavos === null || p.capitalParadoCentavos === undefined ? null : { texto: importeConSigno(p.capitalParadoCentavos), estimada: p.capitalEstimado === true },
   }

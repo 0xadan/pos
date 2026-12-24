@@ -2,7 +2,7 @@
 //
 // API que dev-backend tiene que crear (ofertas/dominio/publicacion.go, funciones puras):
 //
-//	func TextoPropuesto(o Oferta, loc *time.Location) string
+//	func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Location) string
 //	func TextoVigencia(desde, hasta time.Time, loc *time.Location) string
 package dominio_test
 
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"pos/backend/internal/ofertas/dominio"
-	"pos/backend/internal/shared/dinero"
 )
 
 var ba = time.FixedZone("America/Argentina/Buenos_Aires", -3*3600)
@@ -22,57 +21,30 @@ var (
 	hasta20 = time.Date(2026, 12, 21, 2, 59, 59, int(999*time.Millisecond), time.UTC)
 )
 
-func it(nombre string, cant int64, rol dominio.Rol, tipo string) dominio.ItemOferta {
-	return dominio.ItemOferta{Nombre: nombre, CantidadMilesimas: dinero.Milesimas(cant), Rol: rol, TipoProducto: tipo}
-}
-
-// RF-57 RF-73 HU-11 HU-22 «Fiambre/yogur por importe»: el texto ya no depende del tipo: dos líneas.
-func TestTextoPropuesto(t *testing.T) {
-	const vig = "Válido del 18/12 al 20/12."
-	norm, pes := dominio.TipoProductoNormal, dominio.TipoProductoPesable
+// RF-57 RF-73 HU-11 HU-22 (lámina P-WhatsApp): saludo, un renglón por oferta con su precio, vigencia y dirección.
+func TestTextoMensaje(t *testing.T) {
+	coca := dominio.RenglonMensaje{Nombre: "Coca-Cola 2,25 L", PrecioCentavos: 350000, Hasta: hasta20.AddDate(0, 0, 3)}
+	yerba := dominio.RenglonMensaje{Nombre: "Yerba Playadito 1 kg", Lote: 2, PrecioCentavos: 840000, Hasta: hasta20}
+	jamon := dominio.RenglonMensaje{Nombre: "Jamón cocido", PorKilo: true, PrecioCentavos: 1290000, Hasta: hasta20.AddDate(0, 0, 5)}
+	combo := dominio.RenglonMensaje{Nombre: "Fernet + Coca", Varios: true, PrecioCentavos: 125050, Hasta: hasta20}
 	casos := []struct {
-		nombre string
-		o      dominio.Oferta
-		quiero string
+		nombre, comercio, direccion string
+		rs                          []dominio.RenglonMensaje
+		quiero                      string
 	}{
-		{"PRECIO", dominio.Oferta{Titulo: "Hamburguesa en oferta", Tipo: dominio.TipoPrecio, PrecioCentavos: 150000,
-			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Hamburguesa en oferta\n" + vig},
-		{"CANTIDAD ejemplo HU-11", dominio.Oferta{Titulo: "2 Yogures Tregar 900ml a $3.500", Tipo: dominio.TipoCantidad,
-			CantidadMinima: 2, PrecioCentavos: 350000,
-			Items: []dominio.ItemOferta{it("Tregar Yogur Bebible 900ml", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! 2 Yogures Tregar 900ml a $3.500\n" + vig},
-		{"COMBO 2 ítems", dominio.Oferta{Titulo: "Combo hamburguesa", Tipo: dominio.TipoCombo, PrecioCentavos: 230000,
-			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm), it("Pan", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Combo hamburguesa\n" + vig},
-		{"COMBO 3 ítems con cantidad mayor a 1 y decimal", dominio.Oferta{Titulo: "Merienda", Tipo: dominio.TipoCombo, PrecioCentavos: 450000,
-			Items: []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolItem, norm), it("Pan lactal", 2000, dominio.RolItem, norm),
-				it("Yogur frutilla", 1500, dominio.RolItem, norm)}},
-			"¡Oferta! Merienda\n" + vig},
-		{"CRUZADA en pesos, complemento pesable 100 g", dominio.Oferta{Titulo: "Hamburguesa + cheddar", Tipo: dominio.TipoCruzada,
-			DescuentoCentavos: 30000,
-			Items:             []dominio.ItemOferta{it("Hamburguesa", 1000, dominio.RolDisparador, norm), it("Cheddar", 100, dominio.RolComplemento, pes)}},
-			"¡Oferta! Hamburguesa + cheddar\n" + vig},
-		{"CRUZADA en %, dos disparadores y complemento 1,5 kg", dominio.Oferta{Titulo: "Hamburguesas y pan", Tipo: dominio.TipoCruzada,
-			DescuentoPB: 1250,
-			Items: []dominio.ItemOferta{it("Hamburguesa", 2000, dominio.RolDisparador, norm), it("Pan", 1000, dominio.RolDisparador, norm),
-				it("Cheddar", 1500, dominio.RolComplemento, pes)}},
-			"¡Oferta! Hamburguesas y pan\n" + vig},
-		{"CRUZADA 15 % entero y 1 kg justo", dominio.Oferta{Titulo: "Queso", Tipo: dominio.TipoCruzada, DescuentoPB: 1500,
-			Items: []dominio.ItemOferta{it("Pan", 1000, dominio.RolDisparador, norm), it("Cheddar", 1000, dominio.RolComplemento, pes)}},
-			"¡Oferta! Queso\n" + vig},
-		{"precio con centavos", dominio.Oferta{Titulo: "Especial", Tipo: dominio.TipoPrecio, PrecioCentavos: 125050,
-			Items: []dominio.ItemOferta{it("Queso en barra", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Especial\n" + vig},
-		{"producto dado de baja", dominio.Oferta{Titulo: "Viejo", Tipo: dominio.TipoPrecio, PrecioCentavos: 100000,
-			Items: []dominio.ItemOferta{it("Producto dado de baja", 1000, dominio.RolItem, norm)}},
-			"¡Oferta! Viejo\n" + vig},
+		{"varias: la que vence primero manda", "El Molino", "Av. San Martín 1420", []dominio.RenglonMensaje{coca, yerba, jamon},
+			"🛒 ¡Ofertas de la semana en El Molino!\n• Coca-Cola 2,25 L a $3.500\n• 2 × Yerba Playadito 1 kg por $8.400\n" +
+				"• Jamón cocido a $12.900 el kilo\nHasta el 20/12 o hasta agotar stock.\n📍 Av. San Martín 1420"},
+		{"una, sin comercio ni dirección", "", "", []dominio.RenglonMensaje{combo},
+			"🛒 ¡Oferta de la semana!\n• Fernet + Coca por $1.250,50\nHasta el 20/12 o hasta agotar stock."},
+		{"sin precio no inventa uno", "", "", []dominio.RenglonMensaje{{Nombre: "Viejo", Hasta: hasta20}},
+			"🛒 ¡Oferta de la semana!\n• Viejo\nHasta el 20/12 o hasta agotar stock."},
+		{"ninguna", "El Molino", "", nil, ""},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			c.o.VigenciaDesde, c.o.VigenciaHasta = desde18, hasta20
-			if got := dominio.TextoPropuesto(c.o, ba); got != c.quiero {
-				t.Errorf("TextoPropuesto =\n%q\nquiero\n%q", got, c.quiero)
+			if got := dominio.TextoMensaje(c.rs, c.comercio, c.direccion, ba); got != c.quiero {
+				t.Errorf("TextoMensaje =\n%q\nquiero\n%q", got, c.quiero)
 			}
 		})
 	}

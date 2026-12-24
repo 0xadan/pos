@@ -19,6 +19,8 @@ type lineaCompraEntrada struct {
 	Packs           int64              `json:"packs"`
 	UnidadesPorPack int64              `json:"unidades_por_pack"`
 	CostoPack       dinero.Centavos    `json:"costo_pack_centavos"`
+	// Opcional: precio sin impuestos (por unidad o del pack), solo para mostrarlo.
+	Neto *dinero.Centavos `json:"neto_centavos"`
 }
 
 type compraEntrada struct {
@@ -67,6 +69,9 @@ type itemCompraSalida struct {
 	Cantidad        dinero.Milesimas `json:"cantidad_milesimas"`
 	UnidadesPorPack int64            `json:"unidades_por_pack"`
 	CostoUnitario   dinero.Centavos  `json:"costo_unitario_centavos"`
+	// Sin impuestos, y su importe; null si la compra no los sumó aparte.
+	CostoNetoUnitario *dinero.Centavos `json:"costo_neto_unitario_centavos"`
+	ImporteNeto       *dinero.Centavos `json:"importe_neto_centavos"`
 }
 
 // compraSalida: la lista no trae items.
@@ -117,7 +122,15 @@ func salidaCompra(c dominio.Compra) compraSalida {
 		out.AnuladaEn = fecha(*c.AnuladaEn)
 	}
 	for _, it := range c.Items {
-		out.Items = append(out.Items, itemCompraSalida(it))
+		s := itemCompraSalida{ProductoID: it.ProductoID, Descripcion: it.Descripcion, Cantidad: it.Cantidad,
+			UnidadesPorPack: it.UnidadesPorPack, CostoUnitario: it.CostoUnitario, CostoNetoUnitario: it.CostoNetoUnitario}
+		if n := it.CostoNetoUnitario; n != nil {
+			// El mismo redondeo por renglón que el total: la suma de los renglones es el subtotal.
+			if v, err := dinero.ImporteLinea(*n, it.Cantidad); err == nil {
+				s.ImporteNeto = &v
+			}
+		}
+		out.Items = append(out.Items, s)
 	}
 	return out
 }

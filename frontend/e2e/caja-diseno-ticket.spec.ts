@@ -27,9 +27,9 @@
 //   - Cobros recibidos sin venta: botón de la fila «Avisos», data-testid="boton-cobros-recibidos"
 //     («Cobros recibidos sin venta») con la píldora data-testid="contador-cobros-recibidos" («N nuevos», no
 //     se ve sin pendientes; relevamiento completo, decisión 2); al tocarlo abre un
-//     role=dialog de nombre «Cobros recibidos» (data-testid="ventana-cobros-recibidos") con la lista
-//     (cobro-recibido-item) y, por cobro, los botones «Facturar» y «No es venta». Ya no hay panel
-//     panel-cobros-recibidos en la caja. Esc cierra y devuelve el foco a Código.
+//     la columna «Cobros recibidos» en el lugar de los productos (data-testid="ventana-cobros-recibidos"), que no
+//     es un modal (el lector sigue sumando), con la lista (cobro-recibido-item) y, por cobro, «Facturar» y «No es
+//     venta». Esc cierra la columna.
 //   - Búsqueda: data-testid="panel-busqueda" es una lista flotante (position absolute/fixed) pegada bajo el
 //     campo Código: no empuja el ticket ni el Total.
 //   - Multiplicador: data-testid="multiplicador-activo" «3×» dentro del campo Código, a la izquierda, al
@@ -295,7 +295,7 @@ test('acciones: Seña y Cancelar ticket desde «Más» abren su ventana y devuel
   await limpiarTicketSiExiste(page)
 })
 
-// Decisión 5 (RF-80, RN-23, CP-51): botón con contador que abre una ventana con la lista y sus acciones.
+// Decisión 5 (RF-80, RN-23, CP-51): botón con contador que abre la columna con la lista y sus acciones.
 test('cobros recibidos: botón con contador abre una ventana con Facturar y No es venta', async ({ page }) => {
   test.setTimeout(60_000)
   await prepararCaja(page)
@@ -338,7 +338,7 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     expect(pie.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1)
 
     await boton.click()
-    const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })
+    const ventana = page.getByTestId('ventana-cobros-recibidos')
     await expect(ventana).toBeVisible()
     await expect(ventana.getByTestId('cobro-recibido-item')).toHaveCount(3)
     await expect(ventana.getByRole('button', { name: 'Facturar' }).first()).toBeVisible()

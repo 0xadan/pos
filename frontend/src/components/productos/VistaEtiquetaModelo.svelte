@@ -56,6 +56,7 @@
       {/if}
       <div class="num flex-1 text-right text-[2.5em] leading-[1.1] font-black tracking-[-0.03em]">{datos.textos.precio}</div>
     </div>
+    {#if datos.textos.por_medida}<div class="num mt-[0.125em] text-right text-[0.875em] leading-[1.1]" data-testid="etiqueta-por-medida">{datos.textos.por_medida}</div>{/if}
     <div class="mt-[0.375em] flex justify-between">
       <div class="num text-[0.875em] leading-[1.1]">
         {#if datos.textos.precio_100g}cada 100 g {datos.textos.precio_100g}{:else if datos.textos.precio_kilo}Precio por kilo {datos.textos.precio_kilo}{/if}

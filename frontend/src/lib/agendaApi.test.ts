@@ -97,7 +97,7 @@ describe('pagos pendientes', () => {
   })
 
   it('un 409 trae el código y el mensaje del backend', async () => {
-    const { cliente } = clienteCon(json(409, { error: { codigo: 'pago_repetido', mensaje: 'Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?' } }))
+    const { cliente } = clienteCon(json(409, { error: { codigo: 'pago_repetido', mensaje: 'Ya hay un pago igual anotado para el 22/12. ¿Anotarlo de nuevo?' } }))
     await expect(cliente.crearPago({ claveSolicitud: 'k', proveedorId: 4, concepto: 'c', montoCentavos: 1, vence: '2026-12-31' })).rejects.toMatchObject({
       codigo: 'pago_repetido',
       estado: 409,

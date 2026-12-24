@@ -52,6 +52,8 @@ export interface LineaEstado {
   ivaPropioPb: number | null
   /** IVA que calculó el backend sobre el precio del proveedor (para el desglose). */
   ivaProveedorCentavos?: number
+  /** Producto sumado a mano en la compra: no está en el papel. */
+  agregada?: boolean
 }
 
 export interface EstadoBoleta {
@@ -114,6 +116,25 @@ export function estadoInicial(lectura: Lectura, hoy: string, clave: string): Est
     })),
     impuestos: impuestosPorDefecto(),
   }
+}
+
+/** Suma a la compra un producto que no vino en la lectura; devuelve su renglón (si el producto ya está, el que tiene). */
+export function agregarLineaBoleta(e: EstadoBoleta, p: ProductoBoleta): number {
+  const ya = e.lineas.findIndex((l) => l.producto?.id === p.id)
+  if (ya >= 0) return ya
+  e.lineas.push({
+    leida: {
+      indice: e.lineas.reduce((m, l) => Math.max(m, l.leida.indice), 0) + 1,
+      descripcion: p.nombre, codigo: null, precioTexto: null, cantidadTexto: null, packTexto: null, unidadPack: null,
+      precioCostoCentavos: null, cantidadMilesimas: null, confianza: null, dudosa: false, tildable: true, motivos: [],
+      producto: null, candidatos: [], propuesta: null, revision: null,
+    },
+    producto: { id: p.id, nombre: p.nombre, tipo: p.tipo },
+    propuesta: null, errorPropuesta: null, tildada: false, revision: null, estadoRev: 'al_dia', pedidoRev: 0,
+    corregida: true, productoElegido: true, editadaDeVerdad: false, unidadResuelta: true,
+    precioProveedorCentavos: null, ivaPropioPb: null, agregada: true,
+  })
+  return e.lineas.length - 1
 }
 
 export function estadoRevision(l: LineaEstado): EstadoRevision {
@@ -411,7 +432,7 @@ export function descuentoBoleta(e: EstadoBoleta): number {
 
 /** Lo que suman los renglones que se pudieron leer, menos las bonificaciones (para comparar con el total leído). */
 export function sumaLeida(e: EstadoBoleta): number {
-  return e.lineas.reduce((t, l, i) => (l.producto !== null && !bloqueada(e, i) ? t + importeDe(l) : t), 0) - descuentoBoleta(e)
+  return e.lineas.reduce((t, l, i) => (l.producto !== null && !l.agregada && !bloqueada(e, i) ? t + importeDe(l) : t), 0) - descuentoBoleta(e)
 }
 
 /** Desglose de lo tildado cuando se suman impuestos; null si son finales o falta el cálculo de algún renglón. */
@@ -470,11 +491,13 @@ export function pedidoConfirmarBoleta(
     if (!enviable(e, i) || l.producto === null || l.propuesta === null) return
     const p = l.propuesta
     total += importeDe(l)
-    lineas.push(
-      p.modo === 'PACK'
+    lineas.push({
+      // Sin impuestos (por unidad o del pack), solo para mostrarlo después en el detalle.
+      ...(e.impuestos.modo === 'SUMAR' && l.precioProveedorCentavos !== null && desgloseBoleta(e) !== null ? { neto_centavos: l.precioProveedorCentavos } : {}),
+      ...(p.modo === 'PACK'
         ? { producto_id: l.producto.id, modo: 'PACK', packs: p.packs, unidades_por_pack: p.unidadesPorPack, costo_pack_centavos: p.costoPackCentavos }
-        : { producto_id: l.producto.id, modo: 'UNIDAD', cantidad_milesimas: p.cantidadMilesimas, costo_unitario_centavos: p.costoUnitarioCentavos },
-    )
+        : { producto_id: l.producto.id, modo: 'UNIDAD', cantidad_milesimas: p.cantidadMilesimas, costo_unitario_centavos: p.costoUnitarioCentavos }),
+    })
   })
   if (lineas.length === 0) return { ok: false, error: 'Tildá al menos un producto.' }
   if (total > MAX_IMPORTE_CENTAVOS) return { ok: false, error: 'El total es demasiado grande.' }

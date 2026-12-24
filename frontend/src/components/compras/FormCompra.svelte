@@ -16,7 +16,9 @@
     aplicarPrecioFinal,
     armarLinea,
     cambiarIvaLinea,
+    costoNetoUnitario,
     desgloseBorrador,
+    tienePrecioProveedor,
     esLaMismaCompra,
     ivaDeLinea,
     lineaConPrecioProveedor,
@@ -395,7 +397,8 @@
       agregando = true
       try {
         const [res] = await costoApi.calcular([pedido])
-        linea = { ...lineaConPrecioProveedor(l.linea, tipeado, res.finalCentavos), ivaPropioPb }
+        // Con el IVA que devolvió el backend ya se ve el desglose (subtotal, IVA y otros) sin recalcular.
+        linea = { ...lineaConPrecioProveedor(l.linea, tipeado, res.finalCentavos), ivaProveedorCentavos: res.ivaCentavos, ivaPropioPb }
       } catch (e) {
         error = mensajeError(e)
         return
@@ -545,6 +548,10 @@
     const t = formatearCantidadEntera(milesimas)
     return l.pesable && !t.endsWith('kg') ? `${t} kg` : t
   }
+
+  /** Con impuestos por sumar, el renglón muestra el precio de la boleta sin ellos: así suman el subtotal (RF-92). */
+  const costoRenglon = (l: LineaBorrador): number =>
+    sumando && tienePrecioProveedor(l) ? costoNetoUnitario(l.modo, precioProveedorDe(l), l.unidadesPorPack) : l.costoUnitarioCentavos
 
   function porcentajeMargen(pb: number | null): string {
     return pb === null ? '' : `: ${Math.round(pb / 100)} %`
@@ -723,7 +730,7 @@
         {:else if col.id === 'son'}
           {l.pesable ? kg(l, l.cantidadMilesimas) : `${formatearCantidadEntera(l.cantidadMilesimas)} u.`}
         {:else if col.id === 'costo'}
-          <span data-testid="linea-costo-final">{formatearPantalla(l.costoUnitarioCentavos)}{u}</span>
+          <span data-testid="linea-costo">{formatearPantalla(costoRenglon(l))}{u}</span>
         {:else if col.id === 'iva'}
           <ListaElegir
             class="[&_select]:h-7! [&_select]:pr-5.5! [&_select]:pl-1.5! [&_select]:text-control! [&_svg]:right-1! {(l.ivaPropioPb ?? null) !== null ? '[&_select]:border-azul! [&_select]:font-bold! [&_select]:shadow-[inset_0_0_0_1px_var(--color-azul)]' : ''}"
@@ -742,7 +749,7 @@
             </span>
           {/if}
         {:else if col.id === 'importe'}
-          <b>{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</b>
+          <b data-testid="linea-importe">{formatearPantalla(importeLinea(costoRenglon(l), l.cantidadMilesimas))}</b>
         {:else}
           <Boton
             tamano="renglon"
@@ -803,7 +810,7 @@
       variante="principal"
       tamano="codigo"
       icono="listo"
-      class="w-full shrink-0"
+      class="w-full shrink-0 disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!"
       data-testid="guardar-compra"
       disabled={guardando || borrador.lineas.length === 0 || calculoPendiente || repetidoVisible !== null}
       onclick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar la compra'}</Boton

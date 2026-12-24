@@ -441,8 +441,10 @@ export function avisosNuevos(e: EstadoQR, vistos: Set<string>): boolean {
 
 export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string {
   if (c.limitado && !c.sinConexion) {
-    if (c.reintentoEn === null) return 'Mercado Pago pide esperar. Volvemos a consultar enseguida.'
-    return `Mercado Pago pide esperar. Volvemos a consultar en ${segundosRestantes(c.reintentoEn, ahoraMs)} s.`
+    // El título de la espera ya dice «Mercado Pago pide esperar un momento» (lienzo K-Espera-fallas).
+    if (c.reintentoEn === null) return 'Volvemos a revisar enseguida.'
+    const s = segundosRestantes(c.reintentoEn, ahoraMs)
+    return `Volvemos a revisar en ${s} ${s === 1 ? 'segundo' : 'segundos'}.`
   }
   return c.mensaje || (c.sinConexion && !c.revisarPago ? 'Mercado Pago no responde.' : '')
 }

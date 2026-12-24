@@ -40,7 +40,10 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let informeAbierto = $state(false)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
+  // La columna de cobros recibidos no es un modal (lienzo C-Cobros-recibidos): el lector sigue sumando al ticket.
+  // Solo su pregunta («¿Facturar $X?») cuenta como modal (bandera `cobrosRecibidos`).
   let cobrosRecibidosAbierto = $state(false)
+  let cobrosPreguntaAbierta = $state(false)
   let operadorAbierto = $state(false)
   let notasAbierto = $state(false)
   let devolucionesPartesAbierto = $state(false)
@@ -75,7 +78,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     informe: informeAbierto,
     // El modal de Alt+E pasó a la pantalla «Etiquetas y carteles» (T-DIS-18): la caja ya no lo abre.
     etiquetas: false,
-    cobrosRecibidos: cobrosRecibidosAbierto,
+    cobrosRecibidos: cobrosPreguntaAbierta,
     operador: operadorAbierto,
     notas: notasAbierto,
     devolucionesPartes: devolucionesPartesAbierto,
@@ -162,6 +165,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     if (abierto) return
     avisoCaja = null
     cobrosRecibidosAbierto = true
+    deps.enfocarCampo()
   }
 
   function cerrarCobrosRecibidos(): void {
@@ -253,6 +257,11 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
     get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
+    set cobrosPreguntaAbierta(v: boolean) {
+      const cerrada = cobrosPreguntaAbierta && !v
+      cobrosPreguntaAbierta = v
+      if (cerrada) queueMicrotask(deps.enfocarCampo)
+    },
     get operadorAbierto() { return operadorAbierto },
     get notasAbierto() { return notasAbierto },
     get devolucionesPartesAbierto() { return devolucionesPartesAbierto },

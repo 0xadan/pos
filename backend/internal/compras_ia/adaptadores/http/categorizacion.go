@@ -57,6 +57,7 @@ type filaSugerenciaJSON struct {
 
 type sinSugerenciaJSON struct {
 	ProductoID int64  `json:"producto_id"`
+	Nombre     string `json:"nombre"`
 	Motivo     string `json:"motivo"`
 }
 
@@ -117,7 +118,7 @@ func (m *manejador) sugerir(w http.ResponseWriter, r *http.Request) {
 		out.Sugerencias = append(out.Sugerencias, f)
 	}
 	for _, s := range res.SinSugerencia {
-		out.SinSugerencia = append(out.SinSugerencia, sinSugerenciaJSON{ProductoID: s.ProductoID, Motivo: s.Motivo})
+		out.SinSugerencia = append(out.SinSugerencia, sinSugerenciaJSON{ProductoID: s.ProductoID, Nombre: s.Nombre, Motivo: s.Motivo})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

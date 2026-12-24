@@ -3,7 +3,7 @@
 // van al propio backend (127.0.0.1, puerto de ayudas.ts), sin CDN ni fuentes web; ninguna
 // violación de CSP ni error de consola. T-PC1-08 (a).
 import { expect, test } from '@playwright/test'
-import { ORIGEN, ORIGEN_WS, abrirEmparejada, asegurarTurnoAbierto, esperarConectada } from './ayudas'
+import { ORIGEN, ORIGEN_WS, abrirEmparejada, asegurarTurnoAbierto, esperarConectada, EAN_COCA, asegurarCocaCola, escanearConLector, limpiarTicketSiExiste } from './ayudas'
 
 test('offline: solo mismo origen', async ({ page }) => {
   const ajenas: string[] = []
@@ -81,4 +81,15 @@ test('offline: un solo cartel de «Sin internet» en la caja', async ({ page }) 
   await expect(page.getByTestId('aviso-sin-internet')).toBeVisible()
   await expect(page.locator('header').getByText(/Sin internet/)).toHaveCount(1)
   await expect(page.getByTestId('indicador-conexion').first()).toHaveAttribute('data-estado', 'sin-internet')
+  // Lienzo K-Sin-internet: con el cobro abierto lo dice la ventana, no también el encabezado.
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await escanearConLector(page, EAN_COCA)
+  await page.getByTestId('boton-cobrar').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByTestId('aviso-sin-internet')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('aviso-sin-internet')).toBeVisible()
+  await limpiarTicketSiExiste(page)
 })

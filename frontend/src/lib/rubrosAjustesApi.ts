@@ -7,6 +7,8 @@ export interface ResumenRubro {
   color: string | null
   botonEnCaja: boolean
   productos: number
+  /** Por qué no se puede borrar; null = se puede. */
+  noBorrable: 'con_productos' | 'cuit' | 'cuenta' | null
 }
 
 export interface ClienteRubrosAjustes {
@@ -27,7 +29,7 @@ export function crearClienteRubrosAjustes(api: Api): ClienteRubrosAjustes {
       return r.map((v) => {
         const o = v as Record<string, unknown>
         if (typeof o?.id !== 'number' || typeof o.productos !== 'number') throw invalido()
-        return { id: o.id, color: typeof o.color === 'string' ? o.color : null, botonEnCaja: o.boton_en_caja === true, productos: o.productos }
+        return { id: o.id, color: typeof o.color === 'string' ? o.color : null, botonEnCaja: o.boton_en_caja === true, productos: o.productos, noBorrable: o.no_borrable === 'con_productos' || o.no_borrable === 'cuit' || o.no_borrable === 'cuenta' ? o.no_borrable : null }
       })
     },
     async ajustar(id, a) {

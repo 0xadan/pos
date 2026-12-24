@@ -1,7 +1,8 @@
 <script lang="ts">
-  // La compra que sale de una boleta leída («Pasar a la compra»; lámina Q-Cargar-compra, RF-72, CU-03): los renglones
-  // con su casilla a la izquierda y, a la derecha, impuestos, total, pago y «Guardar la compra». El estado es el de la
-  // revisión (`EstadoBoleta`) y se guarda con `/confirmar`. Las dudosas arrancan sin tildar (CP-17).
+  // La compra que sale de una boleta leída («Pasar a la compra»; lámina Q-Cargar-compra, RF-72, CU-03): es «Cargar una
+  // compra», con el buscador, el IVA por renglón, «Descartar» y la cruz. El estado es el de la revisión (`EstadoBoleta`)
+  // y se guarda con `/confirmar`. Las dudosas arrancan «Sin cargar» y entran solo con «Sumar» (CP-17). Los costos y los
+  // importes de cada renglón son los de la boleta, sin los impuestos que se suman abajo (RF-92).
   import type { Snippet } from 'svelte'
   import {
     cambiarFecha,
@@ -10,6 +11,7 @@
     contarTildadas,
     descuentoBoleta,
     desgloseBoleta,
+    ivaDeLineaBoleta,
     motivosVigentes,
     puedeTildar,
     tildar,
@@ -18,7 +20,8 @@
   } from '../../lib/boleta'
   import { textoVenceEn } from '../../lib/asistente'
   import { textoRestantes, textoTildadas, textoVariacion } from '../../lib/boletaVista'
-  import { etiquetaIva } from '../../lib/costoImpuestos'
+  import { OPCIONES_IVA, etiquetaIva } from '../../lib/costoImpuestos'
+  import { costoNetoUnitario } from '../../lib/compra'
   import { formatearCantidadEntera, formatearPantalla, importeLinea } from '../../lib/dinero'
   import type { ImpuestosBoleta } from '../../lib/impuestosBoleta'
   import type { FichaProveedor } from '../../lib/proveedores'
@@ -27,7 +30,7 @@
   import Aviso from '../base/Aviso.svelte'
   import Boton from '../base/Boton.svelte'
   import Campo from '../base/Campo.svelte'
-  import Casilla from '../base/Casilla.svelte'
+  import Buscador from '../base/Buscador.svelte'
   import Estado from '../base/Estado.svelte'
   import ListaElegir from '../base/ListaElegir.svelte'
   import Panel from '../base/Panel.svelte'
@@ -61,7 +64,10 @@
     alReintentar: (i: number) => void
     /** Tocar el nombre del producto abre «Editar línea». */
     alEditar: (i: number) => void
-    alVolver: () => void
+    alDescartar: () => void
+    /** «Producto nuevo» o buscar: sumar uno que no vino en el papel. */
+    alSumarProducto?: (texto: string) => void
+    alCambiarIva?: (i: number, ivaPb: number) => void
     alGuardar: () => void
   }
   let {
@@ -83,7 +89,9 @@
     alCambiarProveedor = () => {},
     alReintentar,
     alEditar,
-    alVolver,
+    alDescartar,
+    alSumarProducto = () => {},
+    alCambiarIva = () => {},
     alGuardar,
   }: Props = $props()
 
@@ -104,15 +112,25 @@
   let ancho = $state(1920)
   const angosto = $derived(ancho < 1536)
   const columnas = $derived<readonly ColumnaTabla[]>([
-    { id: 'marca', titulo: 'Incluir', ancho: 32, tituloOculto: true },
     { id: 'producto', titulo: 'Producto' },
     ...(angosto ? [] : [{ id: 'viene', titulo: 'Viene en', ancho: 84 }]),
     { id: 'cantidad', titulo: 'Cantidad', ancho: angosto ? 84 : 64, derecha: true },
     ...(angosto ? [] : [{ id: 'son', titulo: 'Son', ancho: 50, derecha: true }]),
     { id: 'costo', titulo: 'Costo por unidad', ancho: angosto ? 100 : 112, derecha: true },
+    ...(sumando ? [{ id: 'iva', titulo: 'IVA', ancho: 86 }] : []),
     { id: 'alerta', titulo: 'Aviso de costo', ancho: angosto ? 134 : 140, tituloOculto: true },
     { id: 'importe', titulo: 'Importe', ancho: 92, derecha: true },
+    { id: 'quitar', titulo: 'Quitar', ancho: 36, derecha: true, tituloOculto: true },
   ])
+
+  /** El costo del renglón: sin los impuestos cuando se suman abajo. Null sin propuesta. */
+  function costoRenglon(i: number): number | null {
+    const l = estado.lineas[i]
+    const p = l.propuesta
+    if (p === null) return null
+    return sumando && l.precioProveedorCentavos !== null ? costoNetoUnitario(p.modo, l.precioProveedorCentavos, p.unidadesPorPack) : p.costoUnitarioCentavos
+  }
+  let busqueda = $state('')
 
   const unidades = (i: number): string => {
     const l = estado.lineas[i]
@@ -121,11 +139,6 @@
     return `${t} u.`
   }
 
-  /** «IVA 21 %» o «Sin IVA» para el IVA con que se calcula la línea. */
-  function textoIvaLinea(i: number): string {
-    const pb = estado.lineas[i].ivaPropioPb ?? estado.impuestos.ivaPb
-    return pb === 0 ? 'Sin IVA' : `IVA ${etiquetaIva(pb)}`
-  }
 </script>
 
 <svelte:window bind:innerWidth={ancho} />
@@ -133,7 +146,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 gap-3 text-texto max-[1279px]:w-full max-[1279px]:flex-none max-[1279px]:flex-col" data-testid="compra-de-boleta">
   <Panel titulo="Cargar una compra" class="flex-1 max-[1279px]:flex-none" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto p-3">
     {#snippet acciones()}
-      <Boton tamano="chico" class="h-8!" data-testid="boleta-volver-revision" disabled={guardando} onclick={alVolver}>Volver a la revisión</Boton>
+      <Boton tamano="chico" class="h-8!" data-testid="leer-otra" disabled={guardando} onclick={alDescartar}>Descartar</Boton>
     {/snippet}
 
     {@render avisos?.()}
@@ -160,16 +173,29 @@
     </div>
 
     <h3 class="m-0 shrink-0 border-b border-linea pb-1 text-detalle font-bold text-azul">Productos</h3>
+    <div class="flex shrink-0 gap-2">
+      <form
+        class="flex min-w-0 flex-1"
+        onsubmit={(ev) => {
+          ev.preventDefault()
+          if (busqueda.trim() === '') return
+          alSumarProducto(busqueda.trim())
+          busqueda = ''
+        }}
+      >
+        <Buscador class="flex-1" bind:value={busqueda} etiqueta="Código o nombre" placeholder="Escaneá o buscá un producto para sumarlo" data-testid="buscar-producto-compra" />
+      </form>
+      <Boton icono="mas" data-testid="compra-producto-nuevo" disabled={guardando} onclick={() => alSumarProducto('')}>Producto nuevo</Boton>
+    </div>
     <Tabla class="shrink-0 [&_table]:min-w-150 [&_tbody_tr]:h-10" {columnas} {filas} clave={(i) => estado.lineas[i].leida.indice} etiqueta="Productos de la compra" testidFila={() => 'boleta-linea'}>
       {#snippet celda(i, col)}
         {@const l = estado.lineas[i]}
-        {#if col.id === 'marca'}
-          <Casilla etiqueta="Incluir {l.leida.descripcion}" data-testid="boleta-tildar" checked={l.tildada} disabled={!puedeTildar(estado, i)} onchange={(m) => tildar(estado, i, m)} />
-        {:else if col.id === 'producto'}
-          <button type="button" class="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-[inherit] hover:underline" data-testid="boleta-editar" aria-label="Editar {l.leida.descripcion}" title={l.leida.descripcion} onclick={() => alEditar(i)}>
+        {@const costo = costoRenglon(i)}
+        {#if col.id === 'producto'}
+          <button type="button" class="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-[inherit] hover:underline {l.tildada ? '' : 'text-tinta-suave'}" data-testid="boleta-editar" aria-label="Editar {l.leida.descripcion}" title={l.leida.descripcion} onclick={() => alEditar(i)}>
             <span data-testid="boleta-producto">{l.producto?.nombre ?? l.leida.descripcion}</span>
           </button>
-          {#if l.producto === null}<span class="block text-minimo font-normal text-tinta-suave">Sin producto</span>{/if}
+          {#if !l.tildada}<span class="block text-minimo font-normal text-atencion" data-testid="boleta-sin-cargar">{l.producto === null ? 'Sin cargar · sin producto' : 'Sin cargar'}</span>{/if}
           {#if l.estadoRev === 'fallo'}
             <span class="flex flex-wrap items-center gap-1.5 text-minimo font-normal text-atencion">
               <span data-testid="boleta-revision-fallo">No se pudo comparar el costo. Reintentá.</span>
@@ -183,9 +209,17 @@
         {:else if col.id === 'son'}
           {l.propuesta === null ? '—' : unidades(i)}
         {:else if col.id === 'costo'}
-          <span class="block whitespace-nowrap" data-testid="boleta-costo">{l.propuesta === null ? '—' : formatearPantalla(l.propuesta.costoUnitarioCentavos)}</span>
-          {#if sumando && l.precioProveedorCentavos !== null}
-            <span class="block text-minimo font-normal text-tinta-suave" data-testid="boleta-costo-iva">{formatearPantalla(l.precioProveedorCentavos)}{l.propuesta?.modo === 'PACK' ? ' el pack' : ''} · {textoIvaLinea(i)}</span>
+          <span class="whitespace-nowrap {l.tildada ? '' : 'text-tinta-suave'}" data-testid="boleta-costo">{costo === null ? '—' : formatearPantalla(costo)}</span>
+        {:else if col.id === 'iva'}
+          {#if l.propuesta !== null}
+            <ListaElegir
+              class="[&_select]:h-7! [&_select]:pr-5.5! [&_select]:pl-1.5! [&_select]:text-control! [&_svg]:right-1! {l.ivaPropioPb !== null ? '[&_select]:border-azul! [&_select]:font-bold! [&_select]:shadow-[inset_0_0_0_1px_var(--color-azul)]' : ''}"
+              etiqueta="IVA de {l.leida.descripcion}"
+              data-testid="linea-iva"
+              value={String(ivaDeLineaBoleta(estado, i))}
+              opciones={OPCIONES_IVA.map((o) => ({ id: String(o.pb), nombre: o.etiqueta }))}
+              onchange={(v) => alCambiarIva(i, Number(v))}
+            />
           {/if}
         {:else if col.id === 'alerta'}
           {@const vigentes = motivosVigentes(estado, i)}
@@ -197,12 +231,19 @@
             {/if}
             {#if l.revision?.margenBajo}<Estado tono="error" texto="Margen bajo" testid="boleta-margen" />{/if}
           </span>
+        {:else if col.id === 'importe'}
+          <b class={l.tildada ? '' : 'text-tinta-suave'} data-testid="boleta-subtotal">{costo === null || l.propuesta === null ? '—' : formatearPantalla(importeLinea(costo, l.propuesta.cantidadMilesimas))}</b>
+        {:else if l.tildada}
+          <Boton tamano="renglon" soloIcono icono="cerrar" nombre="Quitar {l.leida.descripcion}" data-testid="boleta-quitar" disabled={guardando} onclick={() => tildar(estado, i, false)} />
         {:else}
-          <b data-testid="boleta-subtotal">{l.propuesta === null ? '—' : formatearPantalla(importeLinea(l.propuesta.costoUnitarioCentavos, l.propuesta.cantidadMilesimas))}</b>
+          <Boton tamano="renglon" soloIcono icono="mas" nombre="Sumar {l.leida.descripcion}" data-testid="boleta-sumar" disabled={guardando || !puedeTildar(estado, i)} onclick={() => tildar(estado, i)} />
         {/if}
       {/snippet}
     </Tabla>
-    <p class="m-0 text-detalle text-tinta-suave" data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), filas.length)}</p>
+    {#if contarTildadas(estado) < filas.length}
+      <p class="m-0 text-detalle text-tinta-suave" data-testid="boleta-tildadas">{textoTildadas(contarTildadas(estado), filas.length)}</p>
+    {/if}
+    <p class="m-0 text-detalle text-tinta-suave">Cada renglón se carga por unidad o por pack; el costo por unidad se calcula solo.</p>
     <p class="m-0 text-detalle text-tinta-suave" data-testid="boleta-restantes">{venceEn !== null && textoVenceEn(venceEn) !== '' ? `${textoVenceEn(venceEn)}.` : textoRestantes(lecturasRestantes)}</p>
   </Panel>
 
@@ -229,7 +270,7 @@
       variante="principal"
       tamano="codigo"
       icono="listo"
-      class="w-full shrink-0"
+      class="w-full shrink-0 disabled:border-dashed! disabled:border-borde-control! disabled:bg-fondo! disabled:text-tinta-suave! disabled:opacity-100!"
       data-testid="guardar-boleta"
       disabled={guardando || guardarBloqueado || bloqueoImpuestos !== null || contarTildadas(estado) === 0 || calculo.fase !== 'inactivo'}
       title={bloqueoImpuestos ?? undefined}

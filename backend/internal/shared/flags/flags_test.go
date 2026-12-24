@@ -168,6 +168,7 @@ func TestFeaturesRepo(t *testing.T) {
 		}
 		quiero := esperado105
 		quiero.RedondeoPrecioMultiploCentavos = 5000
+		quiero.TransferenciaVentana.TicketMaxHoras = 12 // opcional (ADR 0113)
 		compararCampos(t, f, quiero)
 	})
 }

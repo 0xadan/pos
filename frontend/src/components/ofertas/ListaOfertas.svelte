@@ -1,6 +1,6 @@
 <script lang="ts">
   // Lista de ofertas del Dueño (lámina P-Ofertas; HU-11, RF-14, RN-25, CP-60; T-CERO-05): tres tarjetas que filtran,
-  // buscador, filtros y tabla en el orden del backend. «Cartel» y «WhatsApp» van en la fila elegida si está vigente. El
+  // buscador, filtros y tabla (vigentes, borradores y terminadas). «Cartel» y «WhatsApp» van en la fila elegida si está vigente. El
   // título abre la ficha; la fila se elige con un clic y se abre con otro (o con Enter). El lector no tiene destino acá
   // (RN-15).
   import { onMount } from 'svelte'
@@ -12,6 +12,7 @@
     estadoVisible,
     filtrar,
     marca,
+    ordenarLista,
     textoCantidadCorta,
     TEXTO_TIPO,
     textoFechas,
@@ -28,6 +29,7 @@
   import Estado, { type TonoEstado } from '../base/Estado.svelte'
   import EstadoVacio from '../base/EstadoVacio.svelte'
   import FilaBotones from '../base/FilaBotones.svelte'
+  import Icono from '../base/Icono.svelte'
   import Tabla from '../base/Tabla.svelte'
   import type { ColumnaTabla } from '../base/tabla'
 
@@ -56,7 +58,7 @@
   const bajas = $derived(ofertas.filter((o) => ids.includes(o.id)))
 
   const visibles = $derived.by(() => {
-    const l = filtro === 'vencen' ? porVencer : filtrar(ofertas, filtro, ids, ahora)
+    const l = ordenarLista(filtro === 'vencen' ? porVencer : filtrar(ofertas, filtro, ids, ahora), ahora)
     const q = busqueda.trim().toLowerCase()
     if (q === '') return l
     return l.filter((o) => o.titulo.toLowerCase().includes(q) || o.items.some((i) => i.nombre.toLowerCase().includes(q)))
@@ -166,7 +168,9 @@
     <span class="text-detalle font-bold text-tinta-suave">{rotulo}</span>
     <span class="flex min-w-0 max-w-full items-baseline gap-2">
       <span class="num text-cifra font-black">{cantidad}</span>
-      {#if detalle}<span class="truncate text-detalle font-semibold {tono === 'atencion' ? 'text-atencion' : tono === 'error' ? 'text-error' : 'text-tinta-suave'}">{detalle}</span>{/if}
+      {#if detalle}<span class="flex min-w-0 items-center gap-1 text-detalle font-semibold {tono === 'atencion' ? 'text-atencion' : tono === 'error' ? 'text-error' : 'text-tinta-suave'}">
+          {#if tono !== 'normal'}<Icono nombre="atencion" tamano={13} />{/if}<span class="truncate">{detalle}</span>
+        </span>{/if}
     </span>
   </button>
 {/snippet}

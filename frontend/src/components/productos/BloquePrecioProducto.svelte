@@ -248,12 +248,12 @@
   )
   const calculado = $derived(estado.fase === 'listo' && estado.precioCentavos !== null)
   const sugerido = $derived(estado.fase === 'listo' ? (estado.sugerido ?? null) : null)
-  /** Múltiplo del redondeo (lo da «precio-sugerido»): «se redondea hacia arriba a $50». */
+  /** Múltiplo del redondeo (lo da «precio-sugerido»): «se redondea al más cercano, de a $50». */
   let multiplo = $state<number | null>(null)
   $effect(() => {
     if (sugerido !== null) multiplo = sugerido.multiploCentavos
   })
-  const textoRedondeo = $derived(multiplo === null || multiplo === 0 ? 'hacia arriba' : `hacia arriba a ${formatearPantalla(multiplo)}`)
+  const textoRedondeo = $derived(multiplo === null || multiplo === 0 ? 'al más cercano' : `al más cercano, de a ${formatearPantalla(multiplo)}`)
   /** «31,6»: el porcentaje con un decimal, mitad lejos de cero. */
   const unDecimal = (pb: number): string => `${pb < 0 ? '-' : ''}${pbAEntrada(Math.floor((Math.abs(pb) + 5) / 10) * 10)}`
   const gananciaPb = $derived(margenImplicitoPb(costoFinal, precioCentavos))
@@ -368,7 +368,7 @@
           <div><dt>Costo final</dt><dd>{formatearPantalla(costoFinal)}</dd></div>
           {#if sugerido?.margenCentavos !== undefined && sugerido.redondeoCentavos !== undefined}
             <div><dt>Margen {unDecimal(sugerido.margenPb)} %</dt><dd>+ {formatearPantalla(sugerido.margenCentavos)}</dd></div>
-            <div><dt>Redondeo {textoRedondeo}</dt><dd>+ {formatearPantalla(sugerido.redondeoCentavos)}</dd></div>
+            <div><dt>Redondeo {textoRedondeo}</dt><dd>{sugerido.redondeoCentavos < 0 ? '−' : '+'} {formatearPantalla(Math.abs(sugerido.redondeoCentavos))}</dd></div>
           {:else if ganancia !== null}
             <div><dt>{ganancia < 0 ? 'Pérdida' : 'Ganancia'}</dt><dd>{formatearPantalla(Math.abs(ganancia))}</dd></div>
           {/if}

@@ -13,7 +13,8 @@ import (
 
 // «Armar oferta con estos» (RF-83, ADR 0089): el mismo borrador del asistente (ADR 0073) sin pasar por la IA. El
 // precio sale de la regla de los combos sugeridos (la mitad del descuento seguro, un cuarto con costo estimado),
-// redondeado hacia arriba como todo precio calculado (RF-40). Nunca activa nada.
+// redondeado al múltiplo más cercano como todo precio calculado (RF-40), sin pasar el piso de margen (RN-25).
+// Nunca activa nada.
 
 const (
 	maxProductosBorrador = 5
@@ -24,6 +25,16 @@ const (
 func (s *Servicio) ConRedondeoPrecio(multiplo dinero.Centavos) *Servicio {
 	s.multiplo = multiplo
 	return s
+}
+
+// precioBorrador redondea el precio con descuento; si el múltiplo más cercano baja tanto que pasa el
+// descuento seguro (RN-25), va el múltiplo siguiente.
+func precioBorrador(normal, descuento, maximoSeguro, multiplo dinero.Centavos) (dinero.Centavos, error) {
+	precio, err := dinero.RedondearPrecio(normal-descuento, multiplo)
+	if err != nil || normal-precio <= maximoSeguro {
+		return precio, err
+	}
+	return dinero.RedondearPrecioDeSuba(precio, normal-maximoSeguro-1, multiplo)
 }
 
 // BorradorConProductos deja en BORRADOR una oferta de precio (un producto) o un combo (hasta 5).
@@ -73,7 +84,7 @@ func (s *Servicio) BorradorConProductos(ctx context.Context, ids []int64) (Ofert
 	if err != nil {
 		return Oferta{}, err
 	}
-	precio, err := dinero.RedondearPrecio(normal-descuento, s.multiplo)
+	precio, err := precioBorrador(normal, descuento, ev.DescuentoMaximoSeguroCentavos, s.multiplo)
 	if err != nil {
 		return Oferta{}, err
 	}

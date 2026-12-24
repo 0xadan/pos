@@ -53,7 +53,7 @@ describe('estadoVisualEspera: QR', () => {
     expect(estadoVisualEspera(c, AHORA)).toMatchObject({ tono: 'aviso', titulo: 'Revisá el pago' })
   })
   it('429: aviso de esperar', () => {
-    expect(estadoVisualEspera(cobro({ limitado: true }), AHORA)).toMatchObject({ tono: 'aviso', titulo: 'Un momento' })
+    expect(estadoVisualEspera(cobro({ limitado: true }), AHORA)).toMatchObject({ tono: 'aviso', titulo: 'Mercado Pago pide esperar un momento' })
   })
 })
 

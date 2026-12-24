@@ -1,11 +1,34 @@
 // Pieza de varias ofertas en una sola imagen (lámina P-WhatsApp; RF-57, RF-73): sello «OFERTAS DE LA SEMANA», un renglón
-// por oferta (nombre, precio de antes tachado y precio; el primero en amarillo) y «Hasta el dd/mm · Comercio». Pura, como
-// pieza.ts: `lienzo.ts` la pinta. El posteo es cuadrado (1080×1080); el estado, 1080×1920 dentro de las zonas libres.
+// por oferta (nombre, precio de antes tachado y precio; el primero en amarillo) y «Hasta el dd/mm · Comercio». Pura, sin
+// DOM: `lienzo.ts` la pinta. El posteo es cuadrado (1080×1080); el estado, 1080×1920 dentro de las zonas libres.
 // Los importes vienen del backend en centavos; acá no se calcula nada.
 import { formatearPantalla } from '../dinero'
 import type { Publicacion } from '../publicacionApi'
 import { cortarConPuntos, type Medir } from './ajuste'
-import type { DatosPieza, Formato, Operacion, Pieza } from './pieza'
+
+export type Formato = 'posteo' | 'estado'
+
+export type Operacion =
+  | { tipo: 'rect'; x: number; y: number; ancho: number; alto: number; color: string; radio?: number }
+  | {
+      tipo: 'texto'
+      texto: string
+      x: number
+      /** Línea de base (como SVG). */
+      y: number
+      tam: number
+      color: string
+      peso: number
+      alinear: 'start' | 'middle' | 'end'
+    }
+  | { tipo: 'foto'; url: string; x: number; y: number; ancho: number; alto: number }
+  | { tipo: 'tachado'; x: number; y: number; ancho: number; color: string }
+
+export interface Pieza {
+  ancho: number
+  alto: number
+  operaciones: Operacion[]
+}
 
 const ANCHO = 1080
 const MARGEN = 64
@@ -39,7 +62,7 @@ export function hastaDe(ofertas: readonly Publicacion[]): string {
   return `Hasta el ${dos(t.getUTCDate())}/${dos(t.getUTCMonth() + 1)}`
 }
 
-export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: DatosPieza['comercio'], formato: Formato, medir: Medir): Pieza {
+export function armarPiezaVarias(ofertas: readonly Publicacion[], comercio: string, formato: Formato, medir: Medir): Pieza {
   const alto = formato === 'estado' ? 1920 : 1080
   const ops: Operacion[] = [{ tipo: 'rect', x: 0, y: 0, ancho: ANCHO, alto, color: FONDO }]
   const n = Math.max(ofertas.length, 1)

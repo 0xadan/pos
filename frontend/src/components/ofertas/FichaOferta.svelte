@@ -153,7 +153,7 @@
   }
 
   function infoDe(p: Producto): InfoProducto {
-    return { nombre: p.nombre, precio: precioTexto(p), costoCentavos: p.costoCentavos, normalCentavos: p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos }
+    return { nombre: p.nombre, precio: precioTexto(p), costoCentavos: p.costoCentavos, normalCentavos: p.tipo === 'PESABLE' ? p.precioKgCentavos : p.precioVentaCentavos, grupo: p.grupoPrecio?.cantidadProductos ?? 0 }
   }
 
   async function cargarInfo(o: Oferta): Promise<void> {

@@ -33,7 +33,7 @@
   const carga = crearCargaAuditoria(cliente)
   const v = carga.vista
   let texto = $state('')
-  let pin = $state<'todos' | 'pin'>('pin')
+  let pin = $state<'todos' | 'pin'>('todos')
 
   const sinCatalogo: FiltrosAuditoria = { acciones: [], usuarios: [] }
   const acciones = $derived(opcionesAccion(v.catalogo ?? sinCatalogo).map((o) => ({ id: o.valor, nombre: o.valor === '' ? 'Todas las acciones' : o.nombre })))

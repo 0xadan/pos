@@ -127,6 +127,8 @@ type LineaConfirmada struct {
 	Packs             int64
 	UnidadesPorPack   int64
 	CostoPack         dinero.Centavos
+	// Neto: precio sin impuestos (por unidad o del pack), solo para mostrarlo; nil si ya es el final.
+	Neto *dinero.Centavos
 }
 
 // PedidoCompraBoleta es el alta de la compra BOLETA_IA.

@@ -515,13 +515,13 @@ func TestExportarResumenStarPOSCSV_CP12(t *testing.T) {
 				ReferenciaOriginal: "105", ReferenciaFinal: "4000",
 				Nombre: `Cepita Naranja 1,5L "Clásica"`, TipoCSV: "NORMAL", TipoFinal: "NORMAL",
 				Categoria: "Lácteos", PrecioCentavos: 23_000, CostoCentavos: 15_000,
-				Mensaje: "Renumerado: 105 → 4000",
+				Mensaje: "Chocaba con la balanza. Código nuevo: 4000",
 			},
 			{
 				Fila: 4, Resultado: dominio.ResultadoDescartado,
 				ReferenciaOriginal: "1523", BarraOriginal: "Ver1356",
 				Nombre: "Verduleria", TipoCSV: "PRECIO-LIBRE",
-				Mensaje: "Descartado: Ver1356 → genérico 04 (Verdulería)",
+				Mensaje: "No se trae: lo cubre el genérico Verdulería (04)",
 			},
 		},
 	}
@@ -557,7 +557,7 @@ func TestExportarResumenStarPOSCSV_CP12(t *testing.T) {
 				vioAzucar = true
 			case `Cepita Naranja 1,5L "Clásica"`:
 				vioCepita = true
-			case "Descartado: Ver1356 → genérico 04 (Verdulería)":
+			case "No se trae: lo cubre el genérico Verdulería (04)":
 				vioVer = true
 			}
 		}

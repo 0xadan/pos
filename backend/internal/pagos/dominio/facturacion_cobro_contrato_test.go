@@ -10,7 +10,7 @@ import (
 )
 
 func TestContratoMotivosARevisar(t *testing.T) {
-	quiero := []string{"tipo", "cuenta_apagada", "antes_de_activar", "tope", "vencido", "vinculado", "rubro_no_habilitado", "pago_anotado", "monto_distinto_venta", "cobro_abierto"}
+	quiero := []string{"tipo", "cuenta_apagada", "antes_de_activar", "tope", "vencido", "vinculado", "rubro_no_habilitado", "pago_anotado", "monto_distinto_venta", "cobro_abierto", "ticket_en_espera"}
 	var got []string
 	for _, m := range dominio.MotivosARevisar() {
 		got = append(got, string(m))

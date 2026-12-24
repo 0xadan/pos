@@ -5,12 +5,63 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pos/backend/internal/shared/dinero"
 )
 
-// TextoPropuesto arma el texto de la oferta por plantilla fija, sin IA (RF-57, RF-73):
-// título y vigencia, en dos líneas.
-func TextoPropuesto(o Oferta, loc *time.Location) string {
-	return "¡Oferta! " + o.Titulo + "\n" + TextoVigencia(o.VigenciaDesde, o.VigenciaHasta, loc)
+// RenglonMensaje es una oferta dentro del mensaje de WhatsApp.
+type RenglonMensaje struct {
+	// Nombre es el del producto, o el título de la oferta si lleva varios.
+	Nombre string
+	// Lote es cuántas unidades hay que llevar (0 = una sola cosa); Varios, que la oferta junta productos.
+	Lote           int64
+	Varios         bool
+	PorKilo        bool
+	PrecioCentavos dinero.Centavos
+	Hasta          time.Time
+}
+
+// TextoMensaje arma el texto para WhatsApp por plantilla fija, sin IA (RF-57, RF-73; lámina P-WhatsApp): saludo con el
+// nombre del local, un renglón por oferta con su precio, hasta cuándo vale (la que vence primero) y la dirección.
+func TextoMensaje(rs []RenglonMensaje, comercio, direccion string, loc *time.Location) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	saludo := "🛒 ¡Ofertas de la semana"
+	if len(rs) == 1 {
+		saludo = "🛒 ¡Oferta de la semana"
+	}
+	if comercio != "" {
+		saludo += " en " + comercio
+	}
+	lineas := []string{saludo + "!"}
+	hasta := rs[0].Hasta
+	for _, r := range rs {
+		l := "• "
+		if r.Lote > 0 {
+			l += strconv.FormatInt(r.Lote, 10) + " × "
+		}
+		l += r.Nombre
+		if r.PrecioCentavos > 0 {
+			prep := " a "
+			if r.Lote > 0 || r.Varios {
+				prep = " por "
+			}
+			l += prep + dinero.FormatearPantalla(r.PrecioCentavos)
+			if r.PorKilo {
+				l += " el kilo"
+			}
+		}
+		lineas = append(lineas, l)
+		if r.Hasta.Before(hasta) {
+			hasta = r.Hasta
+		}
+	}
+	lineas = append(lineas, "Hasta el "+ultimoDiaVigencia(hasta, loc).Format("02/01")+" o hasta agotar stock.")
+	if direccion != "" {
+		lineas = append(lineas, "📍 "+direccion)
+	}
+	return strings.Join(lineas, "\n")
 }
 
 // TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms.

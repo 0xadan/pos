@@ -3,6 +3,7 @@ package permisos
 // Vedadas son los patrones exactos del mux que el Cajero no puede usar (plan T-PC4-02,
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
+	"POST /api/clientes/{id}/baja":                           true, // lienzo L-Sin-turno: la baja de un cliente es solo del Dueño
 	"GET /api/caja/cierres/{id}/resumen-diario":              true, // RF-58, T-NUE-23: «Solo el Dueño»
 	"POST /api/ia/categorizacion/sugerir":                    true, // RF-62: consume el cupo de la IA y lee el catálogo
 	"POST /api/ia/categorizacion/sugerir-filas":              true,
@@ -284,7 +285,6 @@ var Permitidas = map[string]bool{
 	"GET /api/clientes/{id}":                                true,
 	"PUT /api/clientes/{id}":                                true,
 	"GET /api/clientes/{id}/aptitud-cobro-cc":               true,
-	"POST /api/clientes/{id}/baja":                          true,
 	"GET /api/clientes/{id}/movimientos":                    true,
 	"POST /api/clientes/{id}/pagos":                         true,
 	"GET /api/clientes/{id}/cobro-previa":                   true,

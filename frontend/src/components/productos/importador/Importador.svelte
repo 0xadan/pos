@@ -63,7 +63,10 @@
   let entrada = $state<HTMLInputElement>()
 
   let sugeridos = $state.raw<SugerenciaProducto[]>([])
-  let sinSugerencia = $state(0)
+  /** Los que la IA no supo (fila «No supo», sin marcar). */
+  let sinSugerencia = $state.raw<{ producto_id: number; nombre?: string }[]>([])
+  /** Cuántas sugerencias trajo el lote (la lista se achica al aceptarlas). */
+  let conSugerencia = $state(0)
   let siguiente = $state<number | null>(null)
   let marcadas = $state<Record<number, boolean>>({})
   let aplicados = $state<string | null>(null)
@@ -190,7 +193,8 @@
     try {
       const l = await cliente.sugerirProductos(desde)
       sugeridos = l.sugerencias
-      sinSugerencia = l.sin_sugerencia.length
+      sinSugerencia = l.sin_sugerencia
+      conSugerencia = l.sugerencias.length
       siguiente = l.siguiente_desde_id
       marcadas = Object.fromEntries(l.sugerencias.map((s) => [s.producto_id, s.aplicar_categoria || s.aplicar_marca]))
     } catch (e) {
@@ -203,6 +207,8 @@
       resultado = await cliente.importar(archivo!, opciones())
       paso = 4
       sugeridos = []
+      sinSugerencia = []
+      conSugerencia = 0
       aplicados = null
       unaPorUna = false
       if (conIA) void pedirProductos(0)
@@ -217,6 +223,14 @@
       sugeridos = sugeridos.filter((s) => !r.aplicados.includes(s.producto_id))
     })
   }
+
+  /** La frase final del lienzo; los que quedan sin sugerencia siguen en «General», donde los dejó el importador. */
+  const fraseSugerencias = $derived.by(() => {
+    const n = sinSugerencia.length
+    if (conSugerencia + n === 0) return 'No se guarda nada sin que lo aceptes.'
+    const si = `La IA sugirió rubro, categoría y marca para ${num(conSugerencia)} ${conSugerencia === 1 ? 'producto' : 'productos'}`
+    return n === 0 ? `${si}.` : `${si}; ${num(n)} ${n === 1 ? 'quedó sin sugerencia y va' : 'quedaron sin sugerencia y van'} a «General».`
+  })
 
   const cambiados = $derived(resultado?.detalle.filter((d) => d.renumerado || d.estado === 'descartado') ?? [])
 
@@ -503,7 +517,7 @@
             <Boton tamano="codigo" disabled={ocupado} onclick={saltearUna}>Saltear</Boton>
             <Boton tamano="codigo" disabled={ocupado} onclick={() => (unaPorUna = false)}>Volver a la lista</Boton>
           </div>
-        {:else if sugeridos.length > 0}
+        {:else if sugeridos.length > 0 || sinSugerencia.length > 0}
           <div class="shrink-0 overflow-hidden rounded-control border border-linea">
             <table class="w-full table-fixed border-collapse text-control" aria-label="Sugerencias" data-testid="importar-sugerencias">
               <thead class="sobre-azul bg-azul text-minimo font-bold text-white">
@@ -525,6 +539,15 @@
                     <td><Casilla etiqueta="Aceptar {s.nombre}" checked={marcadas[s.producto_id] ?? false} onchange={(v) => (marcadas = { ...marcadas, [s.producto_id]: v })} /></td>
                   </tr>
                 {/each}
+                {#each sinSugerencia as s (s.producto_id)}
+                  <tr class="h-9 border-b border-linea-renglon last:border-b-0" data-testid="importar-sin-sugerencia">
+                    <td class="truncate pl-3">{s.nombre ?? '—'}</td>
+                    <td><Estado tono="atencion" texto="No supo" /></td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td><Casilla etiqueta="Aceptar {s.nombre ?? 'producto sin sugerencia'}" checked={false} disabled /></td>
+                  </tr>
+                {/each}
               </tbody>
             </table>
           </div>
@@ -538,7 +561,7 @@
           {#if siguiente !== null}<Boton tamano="codigo" disabled={ocupado} onclick={() => void pedirProductos(siguiente!)}>Pedir las siguientes</Boton>{/if}
         </div>
         {/if}
-        <p class="m-0 text-detalle text-tinta-suave">{sinSugerencia > 0 ? `${num(sinSugerencia)} ${sinSugerencia === 1 ? 'quedó' : 'quedaron'} sin sugerencia. ` : ''}No se guarda nada sin que lo aceptes.</p>
+        <p class="m-0 text-detalle text-tinta-suave" data-testid="importar-frase-ia">{fraseSugerencias}</p>
       </Panel>
     {/if}
   </div>

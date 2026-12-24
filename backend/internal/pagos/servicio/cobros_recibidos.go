@@ -445,6 +445,9 @@ func (s *Servicio) consultarTramoCobros(ctx context.Context, cuentaID int64, t *
 					nuevos[i] = actual
 				}
 			}
+			if err := s.retenerPorTicket(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
+				return err
+			}
 			if err := s.publicarFacturacionNuevos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
 				return err
 			}
@@ -480,6 +483,17 @@ type wsCobroRecibido struct {
 	Estado        string  `json:"estado"`
 	E2EFin        *string `json:"e2e_fin"`
 	PagoID        *int64  `json:"pago_id,omitempty"`
+	// Solo en los frenados por un ticket en espera (ADR 0113): el aviso de la caja. Nunca el nombre de quien pagó.
+	MotivoARevisar string     `json:"motivo_a_revisar,omitempty"`
+	Tickets        []wsTicket `json:"tickets,omitempty"`
+}
+
+type wsTicket struct {
+	VentaID       int64  `json:"venta_id"`
+	NumeroTicket  int64  `json:"numero_ticket"`
+	Hora          string `json:"hora"`
+	TotalCentavos int64  `json:"total_centavos"`
+	EnEspera      bool   `json:"en_espera"`
 }
 
 func (s *Servicio) publicarNuevosCobros(cuenta dominio.CuentaCobro, nuevos []dominio.CobroRecibido) {
@@ -490,7 +504,15 @@ func (s *Servicio) publicarNuevosCobros(cuenta dominio.CuentaCobro, nuevos []dom
 			v := c.E2EFin
 			e2e = &v
 		}
+		var motivo string
+		var tickets []wsTicket
+		for _, t := range c.Tickets {
+			motivo = string(dominio.MotivoTicketEnEspera)
+			tickets = append(tickets, wsTicket{VentaID: t.VentaID, NumeroTicket: t.NumeroTicket, Hora: db.Fecha(t.Hora),
+				TotalCentavos: int64(t.Total), EnEspera: t.EnEspera})
+		}
 		items = append(items, wsCobroRecibido{
+			MotivoARevisar: motivo, Tickets: tickets,
 			ID:            c.ID,
 			CuentaCobroID: c.CuentaCobroID,
 			CuentaNombre:  c.CuentaNombre,
@@ -697,6 +719,53 @@ func SerializarConfigCobrosRecibidos(c dominio.ConfigCobrosRecibidos) ([]byte, e
 	return append(b, '\n'), nil
 }
 
+// retenerPorTicket deja a revisar, sin facturar, los cobros nuevos cuyo monto es el total de un ticket en espera o abierto
+// en la caja creado antes del cobro: el cliente puede ser ese (RN-23, ADR 0113). Con la caja ya esperando esa transferencia
+// no hace falta: la confirma ese cobro. Completa Tickets en nuevos para el aviso.
+func (s *Servicio) retenerPorTicket(ctx context.Context, tx db.Ejecutor, cuentaID int64, nuevos []dominio.CobroRecibido, ahora time.Time) error {
+	for i, c := range nuevos {
+		if c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
+			continue
+		}
+		abierto, err := s.repo.CobroAbiertoPara(ctx, tx, cuentaID, c.Monto, c.FechaPago, s.ventanaVinculo.Antes)
+		if err != nil {
+			return err
+		}
+		if abierto {
+			continue
+		}
+		tickets, err := s.repo.TicketsSinCobrar(ctx, tx, c.Monto, dominio.DesdeTicket(time.Time{}, c.FechaPago, s.ventanaVinculo.TicketMax), c.FechaPago)
+		if err != nil {
+			return err
+		}
+		if len(tickets) == 0 {
+			continue
+		}
+		if err := s.repo.RetenerPorTicket(ctx, tx, c.ID, tickets, ahora); err != nil {
+			return err
+		}
+		nuevos[i].Estado, nuevos[i].Tickets = dominio.CobroRecibidoARevisar, tickets
+		for _, t := range tickets {
+			nuevos[i].RetenidoPor = append(nuevos[i].RetenidoPor, t.VentaID)
+		}
+	}
+	return nil
+}
+
+// CobrosParaLaCaja son los cobros ya recibidos que la caja puede ofrecer como la transferencia de un ticket (ADR 0113).
+func (s *Servicio) CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]dominio.CobroRecibido, error) {
+	return s.repo.CobrosParaLaCaja(ctx, q, cuentaID, monto, desde, hasta)
+}
+
+// CobroPorIDExterno lee el cobro recibido de un pago de Mercado Pago, para mostrar quién pagó y si ya se facturó.
+func (s *Servicio) CobroPorIDExterno(ctx context.Context, idExterno string) (c dominio.CobroRecibido, ok bool, err error) {
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) (e error) {
+		c, ok, e = s.repo.CobroPorIDExterno(ctx, q, idExterno)
+		return e
+	})
+	return c, ok, err
+}
+
 // publicarFacturacionNuevos pide la factura automática (RN-23) de los cobros nuevos que cumplen, en la misma
 // transacción del poller y después del emparejamiento manual (RN-23.3). El tope y el plazo los verifica el worker.
 func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor, cuentaID int64, nuevos []dominio.CobroRecibido, ahora time.Time) error {
@@ -760,6 +829,13 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 				cobros[i].MotivoARevisar = dominio.MotivoPagoAnotado
 				if d, err := s.repo.DatosPagoAnotado(ctx, q, pago.ID); err == nil {
 					cobros[i].PagoAnotado = &d
+				}
+				continue
+			}
+			if c.PagoID == nil && len(c.RetenidoPor) > 0 {
+				cobros[i].MotivoARevisar = dominio.MotivoTicketEnEspera
+				if t, err := s.repo.TicketsDelCobro(ctx, q, c.ID); err == nil {
+					cobros[i].Tickets = t
 				}
 				continue
 			}

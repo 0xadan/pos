@@ -20,7 +20,7 @@
   "terminales": ["manual"],
   "mp_integracion_enabled": false,
   "mp_qr_vencimiento": "PT10M",
-  "transferencia_ventana": { "antes_min": 3, "despues_min": 5 },
+  "transferencia_ventana": { "antes_min": 3, "despues_min": 5, "ticket_max_horas": 12 },
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },

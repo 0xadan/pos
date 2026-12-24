@@ -9,7 +9,7 @@
 // Contrato de pantalla esperado:
 //   - Configuración -> Cuentas de cobro: la ficha de la cuenta tiene las llaves data-testid="llave-ver-cobros" y
 //     "llave-sonido" y «Guardar» del encabezado (pide «PIN del Dueño», RN-21).
-//   - Caja -> botón boton-cobros-recibidos -> ventana con PanelCobrosRecibidos (T-DIS-02): data-testid="panel-cobros-recibidos", select
+//   - Caja -> botón boton-cobros-recibidos -> columna con PanelCobrosRecibidos (no es modal): data-testid="panel-cobros-recibidos", filtro
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
 //     (con data-testid="cobro-cuenta", data-testid="cobro-monto" y data-resaltado="true" si es nuevo).
@@ -44,7 +44,7 @@ import {
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
 
-/** T-DIS-02: el panel vive en una ventana que se abre con el botón de la caja. */
+/** El panel es la columna de la derecha que abre el botón de la caja. */
 async function abrirPanelCobros(page: Page) {
   await page.getByTestId('boton-cobros-recibidos').click()
   const panel = page.getByTestId('panel-cobros-recibidos')
@@ -171,7 +171,8 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
 
     await expect(items).toHaveCount(6)
     await expect(panel.getByTestId('cobro-cuenta').filter({ hasText: nombreB })).toHaveCount(3)
-    await expect(panel.locator('[data-testid="cobro-recibido-item"][data-resaltado="true"]')).toHaveCount(3)
+    // «Nuevo» son los que todavía no se miraron: los seis, mientras la columna no se cerró.
+    await expect(panel.locator('[data-testid="cobro-recibido-item"][data-resaltado="true"]')).toHaveCount(6)
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okAntesB)
 
@@ -202,7 +203,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await conectarTokenMP(page, idA, `TEST-usuario-${uidA}-recibidos-2`)
     await actualizarCobros(page)
 
-    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('9 nuevos')
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
     await expect(modalCobro).toBeVisible()
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okConModal)

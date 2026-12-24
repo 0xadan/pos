@@ -512,3 +512,25 @@ test('operador-cajero: H16 alta de cliente con límite de fiado del Cajero pide 
     await bajaCajero(page, cajero)
   }
 })
+
+// Lienzo L-Sin-turno: la baja de un cliente es solo del Dueño; el Cajero no ve el botón y el backend la rechaza.
+test('operador-cajero: el Cajero no puede dar de baja un cliente', async ({ page }) => {
+  await prepararCaja(page)
+  const nombre = `Cliente Baja ${letrasAlAzar(6)}`
+  const alta = await page.request.post('/api/clientes', con({ nombre, limite_centavos: 0 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const { cliente } = (await alta.json()) as { cliente: { id: number } }
+  const cajero = await crearCajero(page)
+  try {
+    await recargarComo(page, cajero)
+    const r = await page.request.post(`/api/clientes/${cliente.id}/baja`, con({}))
+    expect(r.status(), await r.text()).toBe(403)
+    await irAGestion(page, 'Clientes')
+    await page.getByText(nombre).first().click()
+    await expect(page.getByTestId('datos-cliente')).toBeVisible()
+    await expect(page.getByTestId('cliente-dar-de-baja')).toHaveCount(0)
+  } finally {
+    await restaurarDueno(page)
+    await bajaCajero(page, cajero)
+  }
+})

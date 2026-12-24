@@ -43,12 +43,18 @@ func TestPantalla(t *testing.T) {
 		t.Errorf("renglones = %d, quiero 11 (sin los de instalación con la impresora simulada)", len(bien))
 	}
 	quiero(bien, "impresora", "AVISO", "Simulada")
-	quiero(bien, "internet", "OK", "conectada")
+	quiero(bien, "internet", "OK", "Conectado")
 	quiero(bien, "mercado_pago", "OK", "2 cuentas")
 	quiero(bien, "arca", "OK", "Producción")
 	quiero(bien, "drive", "OK", "Conectado")
 	quiero(bien, "reloj", "OK", "En hora")
 	quiero(bien, "version", "OK", "1.6.0")
+	// Respuestas cortas (lienzo H-Diagnostico): sin rutas ni nombres de archivo.
+	for que, r := range bien {
+		if len([]rune(r.Detalle)) > 40 || strings.Contains(r.Detalle, "/etc") || strings.Contains(r.Detalle, ".posbkp") {
+			t.Errorf("%s: respuesta larga o técnica: %q", que, r.Detalle)
+		}
+	}
 
 	sinNada := filas(rutas, d.EstadoServidor{})
 	for _, que := range []string{"mercado_pago", "arca", "drive"} {
@@ -61,13 +67,13 @@ func TestPantalla(t *testing.T) {
 		Drive:       d.DriveReautorizar,
 	})
 	quiero(mal, "mercado_pago", "AVISO", "1 cuenta para revisar")
-	quiero(mal, "arca", "FALLA", "venció")
-	quiero(mal, "drive", "FALLA", "volver a conectarlo")
+	quiero(mal, "arca", "FALLA", "vencido")
+	quiero(mal, "drive", "FALLA", "Volver a conectar")
 
 	// Con una impresora real que no está: fallan impresora y cajón, y aparece lo de la instalación.
 	rutas.Impresora = "/dev/impresora-prueba"
 	real := filas(rutas, d.EstadoServidor{})
-	quiero(real, "impresora", "FALLA", "impresora-prueba")
-	quiero(real, "cajon", "FALLA", "no se abre")
-	quiero(real, "udev", "FALLA", "udev")
+	quiero(real, "impresora", "FALLA", "No responde")
+	quiero(real, "cajon", "FALLA", "no abre")
+	quiero(real, "udev", "FALLA", "Falta la regla")
 }

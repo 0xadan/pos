@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -108,6 +109,10 @@ type PagosQR interface {
 	// ReembolsoHecho solo consulta si la devolución ya salió (nunca dentro de una transacción).
 	ReembolsoHecho(ctx context.Context, intentoID int64) (bool, error)
 	ClaveDevolucion(ctx context.Context, intentoID int64) (string, error)
+	// CobrosRecibidosPara son los cobros ya guardados que sirven de transferencia; DatosCobroRecibido, quién pagó y si ya
+	// está facturado (ADR 0113).
+	CobrosRecibidosPara(ctx context.Context, q db.Ejecutor, cuentaID int64, monto dinero.Centavos, desde, hasta time.Time) ([]CandidataTransferencia, error)
+	DatosCobroRecibido(ctx context.Context, idExterno string) (nombre string, facturada bool, err error)
 	// BuscarTransferencias llama a Mercado Pago: nunca dentro de una transacción.
 	BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]CandidataTransferencia, error)
 
@@ -211,6 +216,8 @@ type respuestaIntento struct {
 	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
 	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
 	Usadas       []TransferenciaUsada     `json:"usadas,omitempty"`
+	// AnteriorLeida: ya se trajo de Mercado Pago lo anterior a la ventana de RN-03 (ADR 0113).
+	AnteriorLeida bool `json:"anterior_leida,omitempty"`
 	// MP Point (T-PC2-06): cuotas, recargo y estado en terminal.
 	Cuotas          int                  `json:"cuotas,omitempty"`
 	RecargoPB       dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
@@ -444,6 +451,7 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		if i.Estado == intentoCreado || i.Estado == intentoEsperando {
 			for _, cand := range r.Candidatas {
 				cand.ComisionCentavos = nil // dato interno: no sale por la API
+				cand.NombrePagador, cand.Facturada = s.datosCandidata(cand.ID)
 				c.Candidatas = append(c.Candidatas, cand)
 			}
 			c.Usadas = r.Usadas
@@ -481,6 +489,16 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		}
 	}
 	return c
+}
+
+// datosCandidata lee de «Cobros recibidos» quién pagó (nombre corto) y si ese cobro ya tiene factura.
+func (s *Servicio) datosCandidata(pagoID int64) (string, *bool) {
+	nombre, facturada, err := s.qr.DatosCobroRecibido(context.Background(), idExternoMP(pagoID))
+	if err != nil {
+		slog.Warn("cobro por transferencia: no se pudo leer el cobro recibido", "pago_id", pagoID, "error", err)
+		return "", nil
+	}
+	return nombre, &facturada
 }
 
 // intentoActual es el último intento de la venta EsperandoPago del

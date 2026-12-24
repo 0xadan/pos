@@ -121,11 +121,13 @@ type Servicio struct {
 	combos   dominio.ConfigCombos
 	redactor Redactor
 	comercio string
-	pubRepo  RepositorioPublicacion
-	fotos    FotosProductos
-	cola     colaCartel
-	disenos  RepositorioDisenos
-	multiplo dinero.Centavos
+	// datosLocal da nombre y dirección para el mensaje de WhatsApp.
+	datosLocal func() (string, string)
+	pubRepo    RepositorioPublicacion
+	fotos      FotosProductos
+	cola       colaCartel
+	disenos    RepositorioDisenos
+	multiplo   dinero.Centavos
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas

@@ -1,8 +1,8 @@
 <script lang="ts">
   // Aumentar precios (P-Aumento, P-Aumento-confirmar; RF-13, RF-40, HU-06): a la izquierda qué productos y cuánto
   // (porcentaje o importe), a la derecha cómo quedan. La vista previa es obligatoria y se aplica con su huella: si los
-  // precios cambiaron en el medio, el backend responde 409 y hay que volver a mirarla. El cálculo y el redondeo (hacia
-  // arriba) los hace el backend.
+  // precios cambiaron en el medio, el backend responde 409 y hay que volver a mirarla. El cálculo y el redondeo (al más
+  // cercano) los hace el backend.
   import { onMount } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { crearClienteConfiguracion } from '../../lib/configuracionApi'
@@ -254,11 +254,11 @@
       <FilaBotones opciones={TIPOS} elegido={tipo} onElegir={(t) => (tipo = t)} etiqueta="Tipo de aumento" semantica="pestanas" estirar testid="tipo-aumento" />
       <div class="flex gap-2.5">
         <Campo rotulo="Aumento" id="aum-valor" bind:value={valor} unidad={tipo === 'PORCENTAJE' ? '%' : '$'} inputmode="decimal" class="flex-1" />
-        <ListaElegir rotulo="Redondear hacia arriba a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
+        <ListaElegir rotulo="Redondear al más cercano, de a" id="aum-redondeo" bind:value={redondeoTxt} opciones={opcionesRedondeo} class="flex-1" />
       </div>
       <Casilla bind:checked={aumentarCosto} data-testid="aumento-costo" texto="Aumentar también el costo" />
       <Boton tamano="codigo" type="submit" disabled={trabajando}>Ver cómo quedan</Boton>
-      <p class="m-0 text-detalle text-tinta-suave">Para bajar precios, poné el número en negativo. El redondeo siempre es hacia arriba.</p>
+      <p class="m-0 text-detalle text-tinta-suave">Para bajar precios, poné el número en negativo. El redondeo va al más cercano; si subís, el precio nunca queda igual.</p>
     </form>
   </Panel>
 

@@ -89,9 +89,10 @@ func TestPagoPendiente_Repetido(t *testing.T) {
 			}
 		})
 	}
-	if dominio.ErrPagoRepetido.Codigo != "pago_repetido" ||
-		dominio.ErrPagoRepetido.Mensaje != "Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?" {
-		t.Errorf("ErrPagoRepetido = %+v", dominio.ErrPagoRepetido)
+	e := dominio.ErrorPagoRepetido("2026-12-22")
+	if e.Codigo != "pago_repetido" ||
+		e.Mensaje != "Ya hay un pago igual anotado para el 22/12. ¿Anotarlo de nuevo?" {
+		t.Errorf("ErrorPagoRepetido = %+v", e)
 	}
 	if dominio.ErrPagoCerrado.Codigo != "pago_cerrado" || dominio.ErrPagoCerrado.Mensaje != "Ese pago ya está cerrado." {
 		t.Errorf("ErrPagoCerrado = %+v", dominio.ErrPagoCerrado)

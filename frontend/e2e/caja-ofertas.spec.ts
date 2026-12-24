@@ -256,6 +256,14 @@ test('venta cruzada: la tarjeta con el texto del backend, un solo «mostrado», 
     // C-Venta: al lado va el motivo («Oferta porque lleva …»), también del backend.
     expect(backend.aviso.motivo).toMatch(/^Oferta porque lleva /)
     await expect(page.getByTestId('cruzada-motivo')).toHaveText(backend.aviso.motivo)
+    // RF-30 (lienzo C-Consultor): desde el disparador, el consultor dice con qué se lleva.
+    await page.keyboard.press('v')
+    const consultor = page.getByTestId('modal-consultor')
+    await consultor.getByLabel('Código o nombre').fill(d.hamb.ean)
+    await page.keyboard.press('Enter')
+    await expect(consultor.getByTestId('ficha-consultor')).toContainText(`Con 100 g de ${d.cheddar.nombre}: $300 menos`)
+    await page.keyboard.press('Escape')
+    await expect(consultor).toHaveCount(0)
     // «No suena» (ni error ni ok) y el foco sigue en el código para el lector.
     expect(await tonosError(page)).toBe(errorAntes)
     expect(await tonosOk(page)).toBe(okAntes)

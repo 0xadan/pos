@@ -99,7 +99,6 @@ test.describe('aviso de vencido en la caja (T-PC4-07, tanda 2)', () => {
     await parchar(page, id, 300_000)
     await escanearConLector(page, EAN_COCA)
     const dlg = await abrirCobroFiado(page, nombre)
-    await dlg.getByTestId('boton-confirmar-cobro').click()
     await expect(dlg.getByTestId('cobro-pin')).toBeVisible()
     await expect(page.getByTestId('aviso-vencido-cliente')).toBeVisible()
     await page.keyboard.press('Escape')

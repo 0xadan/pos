@@ -23,6 +23,9 @@ type detalleSinVenta struct {
 func (s *Servicio) publicarQR(i IntentoQR) {
 	// Si nadie escucha, la pantalla lo lee con CobroQRActual.
 	v := s.vistaQR(i)
+	for k := range v.Candidatas {
+		v.Candidatas[k].NombrePagador = "" // ADR 0100: el nombre no va en avisos
+	}
 	_ = s.avisadorQR.Publicar(avisoCobroQR, v)
 	// Para el visor del cliente (PC-5): solo lo que puede mostrarse.
 	_ = s.avisadorQR.Publicar(avisoCobroVisor, VisorQR{

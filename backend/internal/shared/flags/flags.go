@@ -25,6 +25,9 @@ type BalanzaEAN struct {
 type TransferenciaVentana struct {
 	AntesMin   int `json:"antes_min"`
 	DespuesMin int `json:"despues_min"`
+	// TicketMaxHoras: hasta cuántas horas atrás busca el cobro de un ticket que estuvo en espera (ADR 0113). Opcional:
+	// sin la clave, o fuera de 1 a 24, vale 12.
+	TicketMaxHoras int `json:"ticket_max_horas"`
 }
 
 // FormatoBalanzaEAN es un formato de etiqueta que se puede elegir en la pantalla.
@@ -246,6 +249,9 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		valor, ok := m[clave]
 		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled || clave == claveFuentesCodigos || clave == claveMasUsadosActivo) {
 			continue // claves opcionales: si faltan valen 30, {tolerante, 30}, 1500, false y las dos fuentes prendidas
+		}
+		if !ok && ruta == "transferencia_ventana." && clave == "ticket_max_horas" {
+			continue
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

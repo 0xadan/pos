@@ -355,13 +355,13 @@ test('búsqueda: M "jamon" abre el recuadro de pesable; Esc vuelve a Escaneo; 25
 })
 
 // RF-28 RF-29 (hueco 10): un genérico de precio libre elegido abre el importe.
-test('búsqueda: M "facturas" (genérico 03) muestra "Precio libre" y abre el importe', async ({ page }) => {
+test('búsqueda: M "facturas" (genérico 03) muestra "Importe libre" y abre el importe', async ({ page }) => {
   await cajaLista(page)
 
   await buscar(page, 'm', 'facturas')
   await expect(filas(page)).toHaveCount(1)
   await expect(filas(page).first()).toContainText('Facturas')
-  await expect(filas(page).first()).toContainText('Precio libre')
+  await expect(filas(page).first()).toContainText('Importe libre')
   await page.keyboard.press('Enter')
   const modal = page.getByRole('dialog')
   await expect(modal.getByRole('heading')).toHaveText('Facturas Importe libre') // T-DIS-04
@@ -570,7 +570,7 @@ test('consultor: fichas de inexistente, PLU 101, sin precio, 02 y pack', async (
 
   await consultar('02')
   await expect(ficha).toContainText('Pan')
-  await expect(ficha).toContainText('Precio libre')
+  await expect(ficha).toContainText('Importe libre')
 
   await consultar(EAN_CERVEZA_PACK)
   await expect(ficha).toContainText('Cerveza Quilmes lata 473')
@@ -602,7 +602,7 @@ test('consultor: V sin turno consulta por teclado y por lector', async ({ page }
   await expect(modal).toBeVisible()
   await teclearHumano(modal.getByLabel('Código'), '02')
   await page.keyboard.press('Enter')
-  await expect(modal.getByTestId('ficha-consultor')).toContainText('Precio libre')
+  await expect(modal.getByTestId('ficha-consultor')).toContainText('Importe libre')
 
   await escanearConLector(page, EAN_COCA)
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_COCA)

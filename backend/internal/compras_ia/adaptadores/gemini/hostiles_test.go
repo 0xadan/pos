@@ -86,7 +86,7 @@ func TestGemini_NombresHostiles(t *testing.T) {
 	if len(ok) != 1 || ok[0].Producto.ID != 205 || ok[0].CategoriaID != 11 {
 		t.Errorf("sugerencias válidas = %+v; quiero solo la leche en Lácteos", ok)
 	}
-	if len(sin) != 1 || sin[0] != (dominio.SinSugerencia{ProductoID: 101, Motivo: dominio.MotivoInvalida}) {
+	if len(sin) != 1 || sin[0] != (dominio.SinSugerencia{ProductoID: 101, Nombre: lote[0].Nombre, Motivo: dominio.MotivoInvalida}) {
 		t.Errorf("sin sugerencia = %+v; quiero 101 inválida", sin)
 	}
 }

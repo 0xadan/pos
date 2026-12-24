@@ -133,7 +133,6 @@ test('ráfaga: ModalCobro conserva el PIN del Dueño del fiado sobre el límite'
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-fiado').click()
-  await dialogoCobro(page).getByTestId('boton-confirmar-cobro').click()
   await expect(dialogoCobro(page).getByTestId('cobro-pin')).toBeVisible()
   await afirmarRafaga(page, dialogoCobro(page).locator('#cobro-pin-input'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()

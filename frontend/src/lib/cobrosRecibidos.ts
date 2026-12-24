@@ -341,6 +341,22 @@ export function contarCobrosPendientes(
   return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'ARevisar' || (c.estado === 'Recibido' && c.pagoId === null))).length
 }
 
+/**
+ * «Nuevos» de la caja (lienzo C-Cobros-recibidos): los que piden una decisión, sin venta, y que todavía no se vieron
+ * en la columna de cobros. Son los que llevan la marca «Nuevo» y el número del botón.
+ */
+export function idsCobrosNuevos(
+  cobros: ReadonlyArray<CobroRecibido>,
+  cuentas: ReadonlyArray<EstadoCuentaCobros>,
+  vistos: ReadonlyArray<number>,
+): number[] {
+  const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
+  const ya = new Set(vistos)
+  return cobros
+    .filter((c) => monitoreadas.has(c.cuentaCobroId) && c.pagoId === null && (c.estado === 'Recibido' || c.estado === 'ARevisar') && !ya.has(c.id))
+    .map((c) => c.id)
+}
+
 /** Píldora del botón de la caja (lienzo Main: «2 nuevos»). */
 export function textoCobrosNuevos(n: number): string {
   return n === 1 ? '1 nuevo' : `${n} nuevos`

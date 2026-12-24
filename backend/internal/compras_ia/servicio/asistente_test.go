@@ -708,8 +708,9 @@ func TestAsistente_DesverificadoAMitadNoHaceOtroTurno(t *testing.T) {
 	}
 }
 
-// RF-82, ADR 0058: la instrucción pide texto plano (el frontend no interpreta Markdown).
-func TestInstruccion_TextoPlano(t *testing.T) {
+// RF-82, ADR 0058: la instrucción pide negritas para números y productos (lienzo H-Asistente; la pantalla solo
+// interpreta **así**) y nada más de Markdown.
+func TestInstruccion_SoloNegritas(t *testing.T) {
 	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
 	if _, err := a.preguntar("hola"); err != nil {
 		t.Fatal(err)
@@ -719,7 +720,9 @@ func TestInstruccion_TextoPlano(t *testing.T) {
 		t.Fatal("el modelo no recibió pedidos")
 	}
 	ins := ps[0].Instruccion
-	if !strings.Contains(ins, "Respondé en texto plano: sin Markdown, sin negritas, sin viñetas con asteriscos ni tablas.") {
-		t.Errorf("la instrucción no pide texto plano: %q", ins)
+	for _, quiero := range []string{"con negrita, así: **texto**", "sin otro Markdown, sin viñetas con asteriscos ni tablas."} {
+		if !strings.Contains(ins, quiero) {
+			t.Errorf("la instrucción no dice %q: %q", quiero, ins)
+		}
 	}
 }

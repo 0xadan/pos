@@ -67,7 +67,9 @@ func (b *Boleta) Proponer(ctx context.Context, lineas []servicio.LineaPropuesta)
 	var revisar []catservicio.LineaRevisionCosto
 	var cuales []int
 	for i, l := range lineas {
-		it, err := catdominio.NormalizarLinea(aLineaCompra(servicio.LineaConfirmada(l)), catdominio.TipoNormal)
+		it, err := catdominio.NormalizarLinea(aLineaCompra(servicio.LineaConfirmada{ProductoID: l.ProductoID, Modo: l.Modo,
+			CantidadMilesimas: l.CantidadMilesimas, CostoUnitario: l.CostoUnitario, Packs: l.Packs,
+			UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack}), catdominio.TipoNormal)
 		if err != nil {
 			continue // sin propuesta; la línea queda dudosa
 		}
@@ -146,6 +148,7 @@ func aLineaCompra(l servicio.LineaConfirmada) catdominio.LineaCompra {
 	return catdominio.LineaCompra{
 		ProductoID: l.ProductoID, Modo: catdominio.ModoCompra(l.Modo), Cantidad: l.CantidadMilesimas,
 		CostoUnitario: l.CostoUnitario, Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack,
+		Neto: l.Neto,
 	}
 }
 

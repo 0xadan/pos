@@ -436,16 +436,18 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     await expect(d.getByTestId('cobro-fiado-dentro')).toHaveCount(0)
     await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(total))
     // Paso del PIN (lámina K-Fiado): los medios se pueden tocar (salen del PIN) y «Volver al ticket» cierra.
-    await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
+    // El PIN se ve apenas pasa el límite, con «Anotar» apagado (lienzo K-Fiado).
     await expect(d.getByTestId('cobro-pin')).toBeVisible()
+    await expect(d.getByTestId(TESTID_CONFIRMAR_COBRO)).toBeDisabled()
+    await expect(d.getByTestId('cobro-falta-pin')).toHaveText('Falta el PIN del Dueño')
     // Ninguno queda trabado por el PIN (el medio sin cuenta se ve punteado, `aria-disabled`, pero se puede tocar).
     for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).not.toHaveAttribute('disabled')
     await d.getByTestId('medio-efectivo').click()
     await expect(d.getByTestId('cobro-pin')).toHaveCount(0)
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
     await d.getByTestId('medio-fiado').click()
-    await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
     await expect(d.getByTestId('cobro-pin')).toBeVisible()
+    await expect(d.getByLabel('PIN del Dueño', { exact: true })).toBeFocused()
     await d.getByRole('button', { name: 'Volver al ticket', exact: true }).last().click()
     await expect(d).toHaveCount(0)
 

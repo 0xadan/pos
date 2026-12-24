@@ -9,6 +9,7 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // motivoPorOrigen dice con qué motivo encola un cambio de precio: MANUAL →
@@ -211,6 +212,17 @@ func (s *Servicio) datosEtiqueta(ctx context.Context, productoID int64) (dominio
 		d.PrecioCentavos = *p.PrecioVentaCentavos
 	default:
 		return dominio.DatosEtiqueta{}, dominio.ErrEtiquetaSinPrecio
+	}
+	// RF-15, RF-16: el precio por kilo o litro de la góndola sale del contenido neto (el pesable ya es por kilo).
+	if !d.Pesable && p.ContenidoMilesimas != nil && p.UnidadContenido != nil && *p.ContenidoMilesimas > 0 {
+		m, err := dinero.PrecioPorMedida(d.PrecioCentavos, *p.ContenidoMilesimas)
+		if err != nil {
+			return dominio.DatosEtiqueta{}, err
+		}
+		d.PorMedidaCentavos, d.Medida = m.PorMil, "kilo"
+		if *p.UnidadContenido == "ML" {
+			d.Medida = "litro"
+		}
 	}
 	cods, err := s.repo.ListarCodigosProducto(ctx, q, productoID)
 	if err != nil {

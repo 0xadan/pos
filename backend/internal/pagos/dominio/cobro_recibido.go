@@ -131,6 +131,20 @@ type CobroRecibido struct {
 	FacturaPedida bool
 	// FacturaEnCola: la factura automática ya se pidió y el worker todavía no la procesó; sale si el cobro sigue Recibido.
 	FacturaEnCola bool
+	// RetenidoPor son los tickets sin cobrar con ese total que había cuando llegó: no se facturó solo (ADR 0113).
+	RetenidoPor []int64
+	// Tickets son esos tickets, para mostrarlos (solo lectura).
+	Tickets []TicketEsperando
+}
+
+// TicketEsperando es un ticket sin cobrar (en espera o abierto en la caja) cuyo total coincide con un cobro que llegó.
+// Hora es la de creación del ticket; TotalCentavos, el que tiene ahora.
+type TicketEsperando struct {
+	VentaID, NumeroTicket int64
+	Hora                  time.Time
+	Total                 dinero.Centavos
+	EnEspera              bool
+	Estado                string
 }
 
 // YaFacturado: tiene su factura o está por salir.
@@ -234,6 +248,9 @@ type PagoTransferenciaManual struct {
 	SinCobro bool
 	// DeCuenta: es un cobro de cuenta corriente (Alt+W); el cliente suele transferir mucho antes de avisar.
 	DeCuenta bool
+	// VentaID e InicioVenta son los de la venta (cero en un cobro de cuenta): el ticket pudo estar en espera (ADR 0113).
+	VentaID     int64
+	InicioVenta time.Time
 }
 
 // EsCandidato dice si c puede ser la transferencia de p: misma cuenta y monto, dentro de la ventana y sin vínculo.
@@ -256,22 +273,42 @@ const AntesParaElegir = 7 * 24 * time.Hour
 
 // Amplia es la ventana para preguntar.
 func (v VentanaVinculo) Amplia() VentanaVinculo {
-	return VentanaVinculo{Antes: max(v.Antes, AntesParaElegir), Despues: v.Despues}
+	v.Antes = max(v.Antes, AntesParaElegir)
+	return v
 }
 
-// VentanaParaElegir es dónde se buscan los cobros por los que p tiene que esperar: 7 días en un cobro de cuenta, la de RN-03
-// en una venta (el cliente transfiere delante de la caja y los montos se repiten: con 7 días esperarían casi todas).
+// TicketMaxPorDefecto es hasta cuánto antes de anotar el pago mira la ventana de una venta, aunque el ticket sea más viejo.
+const TicketMaxPorDefecto = 12 * time.Hour
+
+// DesdeTicket es desde cuándo pudo transferir el cliente de un ticket creado en creado, mirando desde ref, con max como tope
+// (cero: TicketMaxPorDefecto).
+func DesdeTicket(creado, ref time.Time, max time.Duration) time.Time {
+	if max <= 0 {
+		max = TicketMaxPorDefecto
+	}
+	if tope := ref.Add(-max); creado.Before(tope) {
+		return tope
+	}
+	return creado
+}
+
+// VentanaParaElegir es dónde se buscan los cobros por los que p tiene que esperar: 7 días en un cobro de cuenta; en una venta,
+// desde que se creó el ticket (puede haber estado en espera), sin achicar nunca la de RN-03.
 func (p PagoTransferenciaManual) VentanaParaElegir(v VentanaVinculo) VentanaVinculo {
 	if p.DeCuenta {
 		return v.Amplia()
+	}
+	if !p.InicioVenta.IsZero() {
+		v.Antes = max(v.Antes, p.InicioCobro.Sub(DesdeTicket(p.InicioVenta, p.CreadoEn, v.TicketMax)))
 	}
 	return v
 }
 
 // obligaAElegir: facturar el pago teniendo a c de candidato puede facturar dos veces la misma plata. En un cobro de cuenta
 // alcanza con que exista el candidato: si no se une, después se puede facturar aparte.
+// También el que quedó frenado por un ticket en espera: hay que decir de quién es (ADR 0113).
 func (c CobroRecibido) obligaAElegir(deCuenta bool) bool {
-	return deCuenta || c.YaFacturado() || c.FacturaEnCola
+	return deCuenta || c.YaFacturado() || c.FacturaEnCola || len(c.RetenidoPor) > 0
 }
 
 // HayQueElegir: p sigue sin vínculo y puede ser uno de los cobros de su ventana (RN-23.3, ADR 0084 y 0085).
@@ -300,7 +337,22 @@ func (t TransferenciaAElegir) SigueEsperando() bool {
 }
 
 // VentanaVinculo es la tolerancia de tiempo para emparejar un pago con un cobro.
-type VentanaVinculo struct{ Antes, Despues time.Duration }
+type VentanaVinculo struct {
+	Antes, Despues time.Duration
+	// TicketMax: cuánto antes de anotar el pago puede llegar la ventana de una venta (cero: TicketMaxPorDefecto).
+	TicketMax time.Duration
+}
+
+// seUneSolo: el cobro puede unirse sin preguntar. El frenado por un ticket en espera, solo con la venta de ese único ticket.
+func (p PagoTransferenciaManual) seUneSolo(c CobroRecibido) bool {
+	switch c.Estado {
+	case CobroRecibidoRecibido, CobroRecibidoAFacturar:
+		return true
+	case CobroRecibidoARevisar:
+		return !p.SinCobro && len(c.RetenidoPor) == 1 && c.RetenidoPor[0] == p.VentaID
+	}
+	return false
+}
 
 // ParVinculo une un pago con un cobro recibido.
 type ParVinculo struct{ PagoID, CobroID int64 }
@@ -335,7 +387,13 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 			continue
 		}
 		j := candidatos[i][0]
-		if pagosDeCobro[j] == 1 && (cobros[j].Estado == CobroRecibidoRecibido || cobros[j].Estado == CobroRecibidoAFacturar) {
+		// En una venta, tampoco si hay otro candidato desde que se creó el ticket (ADR 0113).
+		if !p.DeCuenta && slices.ContainsFunc(cobros, func(c CobroRecibido) bool {
+			return c.ID != cobros[j].ID && p.EsCandidato(c, p.VentanaParaElegir(v))
+		}) {
+			continue
+		}
+		if pagosDeCobro[j] == 1 && p.seUneSolo(cobros[j]) {
 			res.Pares = append(res.Pares, ParVinculo{PagoID: p.ID, CobroID: cobros[j].ID})
 			pareado[j] = true
 		}

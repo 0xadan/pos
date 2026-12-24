@@ -15,7 +15,7 @@
     enviando = false,
     apagada = false,
     mostrarCobros,
-    cobrosPendientes,
+    cobrosNuevos,
     cobrosResaltados = 0,
     cobrosDeshabilitado,
     onSeleccionarPestana,
@@ -32,7 +32,7 @@
     /** Caja cerrada: los rápidos no se pueden usar. */
     apagada?: boolean
     mostrarCobros: boolean
-    cobrosPendientes: number
+    cobrosNuevos: number
     /** Cobros resaltados (los 15 s de RESALTE_MS): iluminan el botón. */
     cobrosResaltados?: number
     cobrosDeshabilitado: boolean
@@ -59,6 +59,6 @@
     <p class="m-0 flex-1 px-4 py-6 text-center text-control text-tinta-suave">Los productos rápidos aparecen con el turno abierto.</p>
   {/if}
   {#if mostrarCobros}
-    <BotonCobrosRecibidos pendientes={cobrosPendientes} resaltados={cobrosResaltados} deshabilitado={cobrosDeshabilitado} onAbrir={onAbrirCobros} />
+    <BotonCobrosRecibidos nuevos={cobrosNuevos} resaltados={cobrosResaltados} deshabilitado={cobrosDeshabilitado} onAbrir={onAbrirCobros} />
   {/if}
 </div>

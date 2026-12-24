@@ -6,19 +6,19 @@
   import Icono from '../base/Icono.svelte'
 
   let {
-    pendientes,
+    nuevos,
     resaltados,
     deshabilitado = false,
     onAbrir,
   }: {
-    pendientes: number
+    /** Cobros sin mirar (los que llevan «Nuevo» en la columna). */
+    nuevos: number
     resaltados: number
     deshabilitado?: boolean
     onAbrir: () => void
   } = $props()
 
-  const iluminado = $derived(estadoBotonCobros(pendientes, resaltados) === 'iluminado')
-  const cantidad = $derived(Math.max(pendientes, resaltados))
+  const iluminado = $derived(estadoBotonCobros(nuevos, resaltados) === 'iluminado')
 </script>
 
 <button
@@ -35,7 +35,7 @@
 >
   <Icono nombre="transferencia" tamano={16} />
   <span class="flex-1 text-left">Cobros recibidos</span>
-  {#if cantidad > 0}
-    <span class="sobre-azul rounded-full bg-azul px-2.5 py-px text-detalle font-bold text-white tabular-nums" data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cantidad)}</span>
+  {#if nuevos > 0}
+    <span class="sobre-azul rounded-full bg-azul px-2.5 py-px text-detalle font-bold text-white tabular-nums" data-testid="contador-cobros-recibidos">{textoCobrosNuevos(nuevos)}</span>
   {/if}
 </button>
