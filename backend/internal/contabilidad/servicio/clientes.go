@@ -578,7 +578,7 @@ func (s *Servicio) cobrarEnTx(ctx context.Context, tx db.Ejecutor, clienteID int
 				if err := s.anotarTransferencia(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}
-			} else if val.Medio == "TRANSFERENCIA" {
+			} else if digital { // transferencia, QR o tarjeta a mano (ADR 0114)
 				if err := s.vincularCobroRecibido(ctx, tx, pagoID, usuarioID, disp.ID); err != nil {
 					return err
 				}

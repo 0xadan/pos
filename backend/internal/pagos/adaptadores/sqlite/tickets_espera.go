@@ -18,10 +18,13 @@ const columnasTicket = `v.id, v.numero_ticket, v.created_at, v.total_final_centa
 // TicketsSinCobrar son los tickets en espera o abiertos en la caja con ese total, creados en [desde, antesDe). Sin los que
 // ya esperan una transferencia: si es en esta cuenta la confirma ese cobro, y si es en otra, esta plata no es suya.
 func (*Repositorio) TicketsSinCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, desde, antesDe time.Time) ([]dominio.TicketEsperando, error) {
-	return ticketsAbiertos(ctx, q, `v.total_final_centavos = ?1`, monto, desde, antesDe)
+	return ticketsAbiertos(ctx, q, `v.total_final_centavos = ?1
+		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.medio = 'TRANSFERENCIA'
+			AND i.estado IN ('Creado', 'EsperandoPago'))`, monto, desde, antesDe)
 }
 
-// TicketsPorCobrar suma a los de TicketsSinCobrar los que tienen una parte paga y les falta justo ese monto (ADR 0114).
+// TicketsPorCobrar suma a los de TicketsSinCobrar los que tienen una parte paga y les falta justo ese monto, y los que
+// esperan una transferencia: para facturar solo, cualquiera de ellos es una duda (ADR 0114).
 func (*Repositorio) TicketsPorCobrar(ctx context.Context, q db.Ejecutor, monto dinero.Centavos, antesDe time.Time) ([]dominio.TicketEsperando, error) {
 	return ticketsAbiertos(ctx, q, `(v.total_final_centavos = ?1 OR v.total_final_centavos - (SELECT COALESCE(SUM(a.monto_centavos), 0)
 		FROM intento_cobro a WHERE a.venta_id = v.id AND a.estado = 'Aprobado'
@@ -32,8 +35,6 @@ func ticketsAbiertos(ctx context.Context, q db.Ejecutor, porMonto string, monto 
 	return leerTickets(q.QueryContext(ctx, `SELECT `+columnasTicket+` FROM venta v
 		WHERE v.estado IN ('EnCurso', 'Pausada', 'EsperandoPago') AND `+porMonto+`
 		AND v.created_at >= ?2 AND v.created_at < ?3
-		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.medio = 'TRANSFERENCIA'
-			AND i.estado IN ('Creado', 'EsperandoPago'))
 		ORDER BY v.created_at, v.id`, int64(monto), db.Fecha(desde), db.Fecha(antesDe)))
 }
 
@@ -86,7 +87,32 @@ func (*Repositorio) CobrosParaLaCaja(ctx context.Context, q db.Ejecutor, cuentaI
 		[]any{cuentaID, int64(monto), db.Fecha(desde), db.Fecha(hasta)}, 50)
 }
 
-// CobroPorIDExterno lee el cobro recibido de ese pago de Mercado Pago, si se guardó.
+// UltimaRestauracion es cuándo se recuperó una copia por última vez, según la auditoría; false si nunca.
+func (*Repositorio) UltimaRestauracion(ctx context.Context, q db.Ejecutor) (time.Time, bool, error) {
+	var f sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT max(created_at) FROM log_auditoria
+		WHERE accion IN ('RESTAURAR_BACKUP', 'VOLVER_ATRAS')`).Scan(&f); err != nil {
+		return time.Time{}, false, fmt.Errorf("leer la última recuperación: %w", err)
+	}
+	if !f.Valid {
+		return time.Time{}, false, nil
+	}
+	t, err := db.LeerFecha(f.String)
+	return t, err == nil, err
+}
+
+// CobroPorIDExterno devuelve el cobro de ese pago de Mercado Pago, con su factura y si tiene una pedida.
 func (r *Repositorio) CobroPorIDExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.CobroRecibido, bool, error) {
-	return r.cobroRecibidoPorWhere(ctx, q, "cr.id_externo = ?", idExterno)
+	c, ok, err := r.cobroRecibidoPorWhere(ctx, q, "cr.id_externo = ?", idExterno)
+	if err != nil || !ok {
+		return c, ok, err
+	}
+	pedidas, err := facturasPedidas(ctx, q)
+	if err != nil {
+		return c, false, err
+	}
+	manual, pedida := pedidas[c.ID]
+	c.FacturaPedida = pedida && manual
+	c.FacturaEnCola = pedida && c.Estado == dominio.CobroRecibidoRecibido
+	return c, true, nil
 }

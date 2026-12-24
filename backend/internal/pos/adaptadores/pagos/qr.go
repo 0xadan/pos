@@ -191,7 +191,7 @@ func (a *Adaptador) DatosCobroRecibido(ctx context.Context, idExterno string) (s
 	if err != nil || !ok {
 		return "", false, traducirError(err)
 	}
-	facturada := c.Estado == pagosdominio.CobroRecibidoAFacturar || (c.Comprobante != nil && c.Comprobante.Estado != "Descartado")
+	facturada := c.Estado == pagosdominio.CobroRecibidoAFacturar || c.FacturaPedida || c.FacturaEnCola || (c.Comprobante != nil && c.Comprobante.Estado != "Descartado")
 	return c.NombrePagador, facturada, nil
 }
 

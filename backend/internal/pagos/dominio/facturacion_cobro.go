@@ -44,9 +44,16 @@ const (
 	MotivoDevuelto MotivoARevisar = "devuelto"
 )
 
+// MotivoRestaurado: el cobro es anterior a la última recuperación de una copia: puede haberse facturado después de ella.
+// MotivoNoFigura: la búsqueda de Mercado Pago no lo trae como acreditado (ADR 0114).
+const (
+	MotivoRestaurado MotivoARevisar = "restaurado"
+	MotivoNoFigura   MotivoARevisar = "no_figura"
+)
+
 // MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
 func MotivosARevisar() []MotivoARevisar {
-	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto, MotivoTicketEnEspera, MotivoDevuelto}
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado, MotivoPagoAnotado, MotivoMontoDistintoVenta, MotivoCobroAbierto, MotivoTicketEnEspera, MotivoDevuelto, MotivoRestaurado, MotivoNoFigura}
 }
 
 // ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion

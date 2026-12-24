@@ -57,8 +57,8 @@ func nuevoEntornoCierre(t *testing.T) *entornoCierre {
 			_, err := tx.ExecContext(ctx, `UPDATE venta SET estado = 'Cancelada', motivo_cancelacion = 'Cierre de caja' WHERE estado = 'Pausada'`)
 			return 0, err
 		}).
-		ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor) (contabilidaddominio.FacturasCobros, error) {
-			f, err := e.svc.PedirFacturasDelCierre(ctx, tx)
+		ConFacturasCobros(func(ctx context.Context, tx db.Ejecutor, vistos []int64) (contabilidaddominio.FacturasCobros, error) {
+			f, err := e.svc.PedirFacturasDelCierre(ctx, tx, vistos)
 			return contabilidaddominio.FacturasCobros{Pedidas: f.Pedidas, Retenidas: f.Retenidas, MontoCentavos: f.Monto}, err
 		})
 	e.abrirTurno()
@@ -81,6 +81,19 @@ func (e *entornoCierre) cerrar() contabilidaddominio.ResultadoCierreZ {
 		e.t.Fatal(err)
 	}
 	z, err := e.cont.CerrarZ(e.ctx, 0, p.EsperadoCentavos)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return z
+}
+
+func (e *entornoCierre) cerrarViendo(vistos []int64) contabilidaddominio.ResultadoCierreZ {
+	e.t.Helper()
+	p, err := e.cont.PreviaZ(e.ctx, 0)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	z, err := e.cont.CerrarZViendo(e.ctx, 0, p.EsperadoCentavos, nil, nil, "", "", vistos)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -338,11 +351,6 @@ func TestCierreZ_CobroConDevolucion_RN23(t *testing.T) {
 	})
 	for nombre, despues := range map[string]func(*entornoCierre){
 		"devuelto después de leerlo": func(e *entornoCierre) { devuelto(e, 100) },
-		"ya no está acreditado": func(e *entornoCierre) {
-			e.mpPagos.mu.Lock()
-			e.mpPagos.pagos = nil
-			e.mpPagos.mu.Unlock()
-		},
 	} {
 		t.Run(nombre, func(t *testing.T) {
 			e := nuevoEntornoCierre(t)

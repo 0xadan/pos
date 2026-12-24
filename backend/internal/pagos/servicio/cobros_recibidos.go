@@ -838,6 +838,10 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 			cobros[i].MotivoARevisar = dominio.MotivoDevuelto
 			continue
 		}
+		if c.MotivoGuardado == dominio.MotivoNoFigura {
+			cobros[i].MotivoARevisar = c.MotivoGuardado
+			continue
+		}
 		if c.PagoID == nil {
 			d, err := s.dudaDe(ctx, q, c)
 			if err != nil {
@@ -858,7 +862,7 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 					cobros[i].PagoAnotado = &p
 				}
 				continue
-			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta:
+			case d.motivo == dominio.MotivoCobroAbierto || d.motivo == dominio.MotivoMontoDistintoVenta || d.motivo == dominio.MotivoRestaurado:
 				cobros[i].MotivoARevisar, cobros[i].VentaSugerida = d.motivo, d.venta
 				continue
 			case c.MotivoGuardado != "":

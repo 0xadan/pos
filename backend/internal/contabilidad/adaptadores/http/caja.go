@@ -252,6 +252,8 @@ type cierreZEntrada struct {
 	// FraseBackup se acepta y se ignora (H12 de PC-6, RNF-04): la frase solo se carga con PIN en /api/backups/frase.
 	FraseBackup string `json:"frase_backup"`
 	Nota        string `json:"nota"`
+	// CobrosVistos: los ids de «se_facturan» de la vista previa. Sin el campo se factura todo lo limpio.
+	CobrosVistos []int64 `json:"cobros_vistos"`
 }
 
 type cierreZSalida struct {
@@ -307,8 +309,8 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 			Conciliado:        d.Conciliado,
 		})
 	}
-	z, err := m.svc.CerrarZConNota(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
-		decls, e.Detalle, e.Nota, "")
+	z, err := m.svc.CerrarZViendo(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos),
+		decls, e.Detalle, e.Nota, "", e.CobrosVistos)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

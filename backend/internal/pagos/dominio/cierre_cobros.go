@@ -20,6 +20,7 @@ type VistaCierre struct {
 type GrupoCierre struct {
 	Cantidad int
 	Monto    dinero.Centavos
+	IDs      []int64 // todos los cobros del grupo: es lo que la pantalla manda al cerrar como visto
 	Cuentas  []CuentaDelCierre
 }
 
@@ -54,6 +55,7 @@ func (g *GrupoCierre) Sumar(c CobroDelCierre, motivo MotivoARevisar, maxCobros i
 	}
 	g.Cantidad++
 	g.Monto += c.Cobro.Monto
+	g.IDs = append(g.IDs, c.Cobro.ID)
 	for i := range g.Cuentas {
 		cta := &g.Cuentas[i]
 		if cta.CuentaCobroID == c.Cobro.CuentaCobroID && cta.Motivo == motivo {

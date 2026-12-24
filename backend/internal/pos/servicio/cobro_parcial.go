@@ -398,7 +398,8 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		return nil
 	}
 	for k, tr := range tramos {
-		if tr.Medio != dominio.MedioTransferencia || k >= len(pagos) {
+		// También el QR y la tarjeta a mano: pueden ser un cobro recibido ya facturado (ADR 0114).
+		if (tr.Medio != dominio.MedioTransferencia && tr.Medio != dominio.MedioQR && tr.Medio != dominio.MedioTarjeta) || k >= len(pagos) {
 			continue
 		}
 		integrado := false
@@ -407,7 +408,7 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		}
 		// El vínculo es todo o nada por pareja y nunca revierte una venta ya cobrada.
 		err := db.EnSavepoint(ctx, tx, "vinculo_cobro", func() error {
-			if integrado {
+			if integrado && tr.Medio == dominio.MedioTransferencia {
 				_, err := s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
 				return err
 			}

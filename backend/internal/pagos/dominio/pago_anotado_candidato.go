@@ -57,9 +57,41 @@ type FacturaDePago struct {
 }
 
 // PagoAnotadoError es ErrCobroYaAnotado con los pagos que hacen dudar.
-type PagoAnotadoError struct{ Candidatos []CandidatoPagoAnotado }
+// Dudas son todos los motivos, el principal primero.
+type PagoAnotadoError struct {
+	Candidatos []CandidatoPagoAnotado
+	Dudas      []DudaCobro
+}
+
+// DudaCobro es un motivo por el que facturar el cobro puede duplicar (o sobrar) una factura, con sus datos.
+type DudaCobro struct {
+	Motivo        MotivoARevisar
+	MontoDevuelto dinero.Centavos
+	VentaSugerida *int64
+	Tickets       []TicketEsperando
+}
 
 func (e *PagoAnotadoError) Error() string { return ErrCobroYaAnotado.Error() }
 
 // Unwrap permite errors.Is(err, ErrCobroYaAnotado).
 func (e *PagoAnotadoError) Unwrap() error { return ErrCobroYaAnotado }
+
+// Mensaje es el aviso de cada duda, para mostrar antes de «Facturar igual».
+func (d DudaCobro) Mensaje() string {
+	switch d.Motivo {
+	case MotivoDevuelto:
+		return "Mercado Pago devolvió parte de este cobro. Si lo facturás, sale por el total."
+	case MotivoTicketEnEspera:
+		return "Hay un ticket sin cobrar por este monto. Si lo facturás y después cobrás el ticket, puede quedar con dos facturas."
+	case MotivoCobroAbierto:
+		return "La caja está esperando una transferencia por este monto."
+	case MotivoMontoDistintoVenta:
+		return "Hay ventas anotadas a mano a esa hora por otro monto. Puede ser esa plata."
+	case MotivoRestaurado:
+		return "Puede haberse facturado antes de recuperar la copia. Fijate en ARCA."
+	case MotivoNoFigura:
+		return "Mercado Pago no muestra este cobro. Fijate en la cuenta antes de facturarlo."
+	default:
+		return ErrCobroYaAnotado.Mensaje
+	}
+}

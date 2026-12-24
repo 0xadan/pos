@@ -80,7 +80,7 @@ func (e *entornoCobros) conFacturacion() *pubEspia {
 func (e *entornoCobros) cerrarCaja() {
 	e.t.Helper()
 	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
-		_, err := e.svc.PedirFacturasDelCierre(e.ctx, tx)
+		_, err := e.svc.PedirFacturasDelCierre(e.ctx, tx, nil)
 		return err
 	}); err != nil {
 		e.t.Fatal(err)
