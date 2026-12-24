@@ -638,7 +638,7 @@ func TestCalcularAumento_Opciones_RF13(t *testing.T) {
 		{"importe negativo", 100_000, dominio.PedidoAumento{Tipo: dominio.AumentoImporte, ValorCentavos: -10_000}, 90_000},
 	}
 	for _, c := range casos {
-		got, err := dominio.CalcularAumento(c.base, c.p, 5_000)
+		got, err := dominio.CalcularAumento(c.base, 0, c.p, 5_000)
 		if err != nil || got != c.quiero {
 			t.Errorf("%s: %d (%v); quiero %d", c.nombre, got, err, c.quiero)
 		}

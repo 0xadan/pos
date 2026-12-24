@@ -49,3 +49,21 @@ func RedondearPrecioDeSuba(precio, anterior, multiplo Centavos) (Centavos, error
 	}
 	return anterior + falta, nil
 }
+
+// RespetarCosto es el piso del redondeo (RF-40): si redondear dejó el precio por
+// debajo del costo, cuando sin redondear no lo estaba, va el primer múltiplo
+// igual o mayor al costo. Sin costo cargado (0) o sin redondeo no hay piso. Un
+// precio que ya era menor que el costo antes de redondear queda como está.
+func RespetarCosto(redondeado, sinRedondear, costo, multiplo Centavos) (Centavos, error) {
+	if multiplo <= 0 || costo <= 0 || redondeado >= costo || sinRedondear < costo {
+		return redondeado, nil
+	}
+	resto := costo % multiplo
+	if resto == 0 {
+		return costo, nil
+	}
+	if costo > math.MaxInt64-(multiplo-resto) {
+		return 0, ErrDesborde
+	}
+	return costo + (multiplo - resto), nil
+}

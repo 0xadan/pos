@@ -126,3 +126,34 @@ func TestRedondearPrecioDeSuba_RF40(t *testing.T) {
 		})
 	}
 }
+
+// RF-40 CP-43: el redondeo nunca deja el precio por debajo del costo (ADR 0110).
+func TestRespetarCosto_RF40_CP43(t *testing.T) {
+	casos := []struct {
+		nombre                                string
+		sinRedondear, costo, multiplo, quiero dinero.Centavos
+	}{
+		{"costo $110 sin margen, de a $50 → $150", 11_000, 11_000, 5_000, 15_000},
+		{"costo $100 → $100", 11_000, 10_000, 5_000, 10_000},
+		{"sin costo cargado → $100", 11_000, 0, 5_000, 10_000},
+		{"$165 con costo $150 → $150", 16_500, 15_000, 5_000, 15_000},
+		{"$165 con costo $160 → $200", 16_500, 16_000, 5_000, 20_000},
+		{"sin redondear ya estaba bajo el costo: no hay piso", 11_000, 12_000, 5_000, 10_000},
+		{"sin redondeo", 11_000, 11_000, 0, 11_000},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			redondeado, err := dinero.RedondearPrecio(c.sinRedondear, c.multiplo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := dinero.RespetarCosto(redondeado, c.sinRedondear, c.costo, c.multiplo)
+			if err != nil || got != c.quiero {
+				t.Errorf("= %d, %v; want %d", got, err, c.quiero)
+			}
+		})
+	}
+	if _, err := dinero.RespetarCosto(0, math.MaxInt64, math.MaxInt64, 10_000); !errors.Is(err, dinero.ErrDesborde) {
+		t.Errorf("desborde: err = %v", err)
+	}
+}

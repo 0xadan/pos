@@ -156,16 +156,6 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 				}
 			}
 			f.AntesCentavos = *base
-			f.DespuesCentavos, err = dominio.CalcularAumento(*base, p, s.multiplo)
-			if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.DespuesCentavos > dinero.MaxImporteCentavos) {
-				return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
-			}
-			if err != nil {
-				return VistaAumento{}, err
-			}
-			if f.DespuesCentavos <= 0 {
-				return VistaAumento{}, dominio.DatosInvalidos("Con esa baja " + c.Nombre + " quedaría sin precio.")
-			}
 			f.CostoAntes, f.CostoDespues = c.CostoCentavos, c.CostoCentavos
 			if p.AumentarCosto {
 				f.CostoDespues, err = dominio.CalcularCosto(c.CostoCentavos, p)
@@ -175,6 +165,16 @@ func (s *Servicio) calcularLote(ctx context.Context, q db.Ejecutor, p dominio.Pe
 				if err != nil {
 					return VistaAumento{}, err
 				}
+			}
+			f.DespuesCentavos, err = dominio.CalcularAumento(*base, f.CostoDespues, p, s.multiplo)
+			if errors.Is(err, dinero.ErrDesborde) || (err == nil && f.DespuesCentavos > dinero.MaxImporteCentavos) {
+				return VistaAumento{}, dominio.AumentoFueraDeRango(c.Nombre)
+			}
+			if err != nil {
+				return VistaAumento{}, err
+			}
+			if f.DespuesCentavos <= 0 {
+				return VistaAumento{}, dominio.DatosInvalidos("Con esa baja " + c.Nombre + " quedaría sin precio.")
 			}
 			if c.GrupoPrecioID != 0 {
 				porGrupo[c.GrupoPrecioID] = precioGrupo{f.AntesCentavos, f.DespuesCentavos, f.CostoAntes, f.CostoDespues}

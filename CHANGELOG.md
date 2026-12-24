@@ -4,7 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
-- **El redondeo de precios va al más cercano, no siempre hacia arriba.** Con $50: $110 queda en $100 y $165 en $150 (la mitad exacta sube, y ningún precio queda en $0). Si subís precios, el redondeo nunca los deja iguales ni más bajos. Los precios que ya están guardados no se recalculan: vale para los próximos cálculos.
+- **El redondeo de precios va al más cercano, no siempre hacia arriba.** Con $50: $110 queda en $100 y $165 en $150 (la mitad exacta sube, y ningún precio queda en $0). Si subís precios, el redondeo nunca los deja iguales ni más bajos. El redondeo tampoco deja un precio por debajo de tu costo: si algo te cuesta $110 y no le ponés margen, queda en $150. Los precios que ya están guardados no se recalculan: vale para los próximos cálculos.
 
 ### Corregido
 - **Descuidos de las pantallas nuevas.** El precio de una oferta se reemplaza al entrar con Tab; el importador ya no cuenta como «código que cambió» al que venía sin código interno; «Sin internet» y los avisos de ARCA y de la transferencia que no apareció se dicen una sola vez; importes y textos largos ya no se cortan; porcentajes, unidades y «contraseña» escritos como en el resto.

@@ -81,7 +81,7 @@ func TestCalcularAumento(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			got, err := dominio.CalcularAumento(dinero.Centavos(c.base), c.pedido, dinero.Centavos(c.multiplo))
+			got, err := dominio.CalcularAumento(dinero.Centavos(c.base), 0, c.pedido, dinero.Centavos(c.multiplo))
 			if err != nil {
 				t.Fatalf("CalcularAumento: %v", err)
 			}
@@ -107,7 +107,7 @@ func TestCalcularAumento_Errores(t *testing.T) {
 	}
 	for _, c := range invalidos {
 		t.Run(c.nombre, func(t *testing.T) {
-			_, err := dominio.CalcularAumento(100_000, c.pedido, 5000)
+			_, err := dominio.CalcularAumento(100_000, 0, c.pedido, 5000)
 			if codigoDominio(err) != dominio.CodigoDatosInvalidos {
 				t.Errorf("err = %v; quiero datos_invalidos", err)
 			}
@@ -127,7 +127,7 @@ func TestCalcularAumento_Errores(t *testing.T) {
 	}
 	for _, c := range desbordes {
 		t.Run(c.nombre, func(t *testing.T) {
-			_, err := dominio.CalcularAumento(dinero.Centavos(c.base), c.pedido, dinero.Centavos(c.multiplo))
+			_, err := dominio.CalcularAumento(dinero.Centavos(c.base), 0, c.pedido, dinero.Centavos(c.multiplo))
 			if !errors.Is(err, dinero.ErrDesborde) {
 				t.Errorf("err = %v; quiero dinero.ErrDesborde", err)
 			}
@@ -180,8 +180,9 @@ func TestPrecioDesdeCosto(t *testing.T) {
 		want                int64
 	}{
 		{"$800 + 30% = $1.040 → $1.050", 80_000, 3000, 5000, 105_000},
-		{"margen 0: solo redondeo", 80_001, 0, 5000, 80_000},
-		{"RF-40: $110 → $100", 11_000, 0, 5000, 10_000},
+		{"margen 0: el redondeo no baja del costo", 80_001, 0, 5000, 85_000},
+		{"CP-43: costo $110 sin margen → $150", 11_000, 0, 5000, 15_000},
+		{"CP-43: costo $100 + 10 % = $110 → $100", 10_000, 1000, 5000, 10_000},
 		{"ya múltiplo", 100_000, 2000, 5000, 120_000},
 		{"múltiplo 0: sin redondeo", 80_000, 3333, 0, 106_664},
 		{"al centavo mitad lejos de cero: 1.005 × 10% = 100,5 → 101", 1005, 1000, 0, 1106},
@@ -207,8 +208,30 @@ func TestCalcularAumento_ImporteConRedondeoElegido(t *testing.T) {
 	m := dinero.Centavos(5000)
 	p := importe(1000)
 	p.Multiplo = &m
-	got, err := dominio.CalcularAumento(100_000, p, 0)
+	got, err := dominio.CalcularAumento(100_000, 0, p, 0)
 	if err != nil || got != 105_000 {
 		t.Errorf("+$10 sobre $1.000 = %d, %v; quiero 105000", got, err)
+	}
+}
+
+// RF-13 RF-40 (ADR 0110): el piso del aumento masivo es el costo que queda.
+func TestCalcularAumento_PisoDeCosto(t *testing.T) {
+	casos := []struct {
+		nombre            string
+		base, costo, want int64
+		pb                int64
+	}{
+		{"$100 + 10 % = $110, costo $110 → $150", 10_000, 11_000, 15_000, 1000},
+		{"sin costo → $150 igual (no vuelve a $100)", 10_000, 0, 15_000, 1000},
+		{"$104 + 10 % = $114,40, costo $105: la suba ya iba a $150", 10_400, 10_500, 15_000, 1000},
+		{"baja a $117, costo $110 → $130 (el precio anterior)", 13_000, 11_000, 13_000, -1000},
+		{"baja a propósito bajo el costo: sin piso", 20_000, 18_000, 10_000, -5000},
+		{"baja a $112,50, costo $110 → $150", 22_500, 11_000, 15_000, -5000},
+	}
+	for _, c := range casos {
+		got, err := dominio.CalcularAumento(dinero.Centavos(c.base), dinero.Centavos(c.costo), porcentaje(c.pb), 5000)
+		if err != nil || got != dinero.Centavos(c.want) {
+			t.Errorf("%s: %d, %v; quiero %d", c.nombre, got, err, c.want)
+		}
 	}
 }

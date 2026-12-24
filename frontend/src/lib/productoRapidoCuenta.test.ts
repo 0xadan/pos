@@ -15,7 +15,9 @@ describe('productoRapidoCuenta', () => {
   it('precio desde el margen va al peso más cercano', () => {
     expect(precioDesdeMargen(130_000, 50)).toBe(195_000)
     expect(precioDesdeMargen(157_300, 30)).toBe(204_500) // $2.044,90
-    expect(precioDesdeMargen(157_303, 0)).toBe(157_300) // $1.573,03 baja
+    expect(precioDesdeMargen(100_003, 10)).toBe(110_000) // $1.100,033 baja
+    expect(precioDesdeMargen(157_303, 0)).toBe(157_400) // el redondeo no baja del costo
+    expect(precioDesdeMargen(157_303, -10)).toBe(141_600) // margen negativo: sin piso
     expect(precioDesdeMargen(157_350, 0)).toBe(157_400) // la mitad sube
     expect(precioDesdeMargen(10, 0)).toBe(100) // nunca 0
     expect(precioDesdeMargen(0, 30)).toBe(0)

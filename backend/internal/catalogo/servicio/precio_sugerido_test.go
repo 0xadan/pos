@@ -31,7 +31,7 @@ func TestPrecioSugerido_MargenPropio_RF40(t *testing.T) {
 		{"margen propio gana sobre la categoría", 80_000, ta.bebidas, pb(5000), 120_000, 5000, ""},
 		// $800 + 40,10 % = $1.120,80 → al más cercano, $1.100 (ya no sube a $1.150).
 		{"redondea al más cercano", 80_000, ta.bebidas, pb(4010), 110_000, 4010, ""},
-		{"margen 0: el costo redondeado", 80_010, ta.bebidas, pb(0), 80_000, 0, ""},
+		{"margen 0: el redondeo no baja del costo", 80_010, ta.bebidas, pb(0), 85_000, 0, ""},
 		{"margen propio sin categoría", 80_000, 0, pb(2500), 100_000, 2500, ""},
 		{"margen propio con categoría que no existe", 80_000, 99_999, pb(2500), 100_000, 2500, ""},
 		{"tope 1.000 %", 80_000, 0, pb(100_000), 880_000, 100_000, ""},
