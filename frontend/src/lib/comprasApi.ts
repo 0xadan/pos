@@ -9,6 +9,9 @@ export interface ItemCompra {
   cantidadMilesimas: number
   unidadesPorPack: number
   costoUnitarioCentavos: number
+  /** Lo que se ve en el renglón cuando la compra sumó impuestos: sin ellos (RF-92). */
+  costoNetoUnitarioCentavos?: number
+  importeNetoCentavos?: number
 }
 
 export interface Compra {
@@ -157,6 +160,10 @@ function mapearItem(v: unknown): ItemCompra {
     cantidadMilesimas: entero(o.cantidad_milesimas),
     unidadesPorPack: entero(o.unidades_por_pack),
     costoUnitarioCentavos: entero(o.costo_unitario_centavos),
+    // Sin impuestos: solo si la compra los sumó aparte.
+    ...(typeof o.costo_neto_unitario_centavos === 'number' && typeof o.importe_neto_centavos === 'number'
+      ? { costoNetoUnitarioCentavos: entero(o.costo_neto_unitario_centavos), importeNetoCentavos: entero(o.importe_neto_centavos) }
+      : {}),
   }
 }
 

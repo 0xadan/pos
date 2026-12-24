@@ -180,11 +180,11 @@ describe('mapa de productos (HU-12 «Mapa de productos», CP-67 en pantalla)', (
     expect(GRUPOS_MAPA[3].frases).toEqual(['Pierden plata:', 'lo que dejan no cubre el costo y la comisión.'])
     expect(gruposMapa((await mapa()).productos).map((g) => g.cantidad)).toEqual([2, 1, 2, 1])
   })
-  it('A revisar: neta «− $44,25» y margen «− 1,5 %»', async () => {
+  it('A revisar: neta «− $44,25» y margen «− 2 %»', async () => {
     const f = filasGrupo((await mapa()).productos, 'A_REVISAR')
     expect(f).toHaveLength(1)
     expect(f[0].neta).toEqual({ texto: '− $44,25', estimada: false })
-    expect(f[0].margen).toBe('− 1,5 %')
+    expect(f[0].margen).toBe('− 2 %')
   })
   it('ordena por tickets y después por id; dos llamadas dan lo mismo', async () => {
     const m = await mapa()

@@ -318,13 +318,11 @@ func ChequearBusqueda(m Medicion, errCarga error) Resultado {
 	return ok(EtBusqueda, det+".")
 }
 
-func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
+// backupsEn devuelve los backups de la carpeta, del más nuevo al más viejo.
+func backupsEn(sis Sistema, dir string) ([]Entrada, error) {
 	es, err := sis.Listar(dir)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return falla(EtBackup, "falta la carpeta "+dir+".")
-		}
-		return falla(EtBackup, "no se pudo leer la carpeta "+dir+".")
+		return nil, err
 	}
 	var bk []Entrada
 	for _, e := range es {
@@ -332,10 +330,21 @@ func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
 			bk = append(bk, e)
 		}
 	}
+	sort.Slice(bk, func(a, b int) bool { return bk[a].ModTime.After(bk[b].ModTime) })
+	return bk, nil
+}
+
+func ChequearUltimoBackup(sis Sistema, dir string, ahora time.Time) Resultado {
+	bk, err := backupsEn(sis, dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return falla(EtBackup, "falta la carpeta "+dir+".")
+		}
+		return falla(EtBackup, "no se pudo leer la carpeta "+dir+".")
+	}
 	if len(bk) == 0 {
 		return falla(EtBackup, "no hay ningún backup en "+dir+".")
 	}
-	sort.Slice(bk, func(a, b int) bool { return bk[a].ModTime.After(bk[b].ModTime) })
 	e := bk[0]
 	if e.Tamano <= 0 {
 		return falla(EtBackup, e.Nombre+" está vacío.")

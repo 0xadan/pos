@@ -17,8 +17,7 @@ const (
 )
 
 var (
-	ErrPagoRepetido = &Error{"pago_repetido", "Ya anotaste un pago igual a ese proveedor. ¿Lo cargo igual?"}
-	ErrPagoCerrado  = &Error{"pago_cerrado", "Ese pago ya está cerrado."}
+	ErrPagoCerrado = &Error{"pago_cerrado", "Ese pago ya está cerrado."}
 	// Reabrir (T-NUE-08).
 	ErrPagoNoPagado    = &Error{"pago_no_pagado", "Ese pago no está marcado como pagado."}
 	ErrPagoYaReabierto = &Error{"pago_ya_reabierto", "Ese pago ya se volvió a pendiente."}
@@ -94,6 +93,15 @@ func ValidarPagoPendiente(concepto string, monto dinero.Centavos, vence, hoy str
 		return DatosInvalidos("La fecha de vencimiento no es válida.")
 	}
 	return nil
+}
+
+// ErrorPagoRepetido pregunta antes de anotar dos veces el mismo pago, con el día para el que ya está (AAAA-MM-DD).
+func ErrorPagoRepetido(vence string) *Error {
+	dia := vence
+	if len(vence) == len("2006-01-02") {
+		dia = vence[8:] + "/" + vence[5:7]
+	}
+	return &Error{"pago_repetido", "Ya hay un pago igual anotado para el " + dia + ". ¿Anotarlo de nuevo?"}
 }
 
 // EsPagoRepetido dice si ya hay un PENDIENTE con igual proveedor, monto y vence.

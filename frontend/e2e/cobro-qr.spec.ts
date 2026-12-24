@@ -130,7 +130,7 @@ test('cobroQR_CP05: pide el QR, recargar reabre la espera y confirma solo', asyn
     await expect(espera(page).getByTestId('qr-monto')).toHaveText('$13.000')
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
-    await expect(espera(page).getByTestId('qr-mensaje')).not.toContainText('pide esperar') // 429: no aplica
+    await expect(espera(page).getByTestId('qr-mensaje')).not.toContainText('Volvemos a revisar') // 429: no aplica
 
     await page.reload()
     await expect(espera(page)).toBeVisible()
@@ -433,7 +433,7 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
 // aviso, nunca role=alert) dice «Mercado Pago pide esperar. Volvemos a consultar
 // en N s.» con N que baja y nunca es negativo; «Ya pagó: cargar a mano» solo aparece con
 // sin_conexion; al salir de la espera qr-mensaje queda vacío.
-const TEXTO_ESPERA = /^Mercado Pago pide esperar\. Volvemos a consultar en \d+ s\.$/
+const TEXTO_ESPERA = /^Volvemos a revisar en \d+ segundos?\.$/
 const MENSAJE_60S =
   'Mercado Pago sigue pidiendo esperar. Si el cliente ya pagó con el QR, cobrá QR a mano en esta cuenta; si no, que no escanee el QR de la caja.'
 

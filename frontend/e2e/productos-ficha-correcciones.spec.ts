@@ -87,3 +87,17 @@ test('«Dar de baja» pide confirmar (foco en Cancelar) y solo cambia el estado,
   await expect(panel.getByLabel('Marca', { exact: true })).toHaveValue('Escrita sin guardar')
   expect(((await (await page.request.get(`/api/productos/${id}`)).json()) as { activo: boolean }).activo).toBe(false)
 })
+
+// P-Producto-nuevo: la etiqueta viene marcada. P-Categorias: el «Borrar» que no se puede dice por qué.
+test('alta con «Imprimir la etiqueta» marcada y motivo al no poder borrar un rubro', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/productos/nuevo')
+  await expect(page.getByTestId('imprimir-al-guardar')).toBeChecked()
+  await asegurarProducto(page, { nombre: `${NOMBRE} rubro`, precioCentavos: 100_000 })
+  await page.goto('/#/productos/categorias')
+  const fila = page.getByTestId('rubro-fila').filter({ hasText: 'con productos' }).first()
+  await expect(fila).toBeVisible()
+  await fila.getByRole('button', { name: 'Borrar' }).click({ force: true })
+  await expect(page.getByRole('alert').filter({ hasText: 'Tiene productos.' })).toBeVisible()
+  await expect(page.getByTestId('modal-borrar-rubro')).toHaveCount(0)
+})

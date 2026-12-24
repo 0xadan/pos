@@ -14,8 +14,7 @@
   import { crearClientePublicacion, type ClientePublicacion, type Publicacion } from '../../lib/publicacionApi'
   import { avisoDe, crearControlPublicar, publicadaVisible, type EstadoPublicar } from '../../lib/publicar/control'
   import { aPng, pintarArmada } from '../../lib/publicar/lienzo'
-  import type { Formato } from '../../lib/publicar/pieza'
-  import { armarPiezaVarias, conFotosExtra } from '../../lib/publicar/piezaVarias'
+  import { armarPiezaVarias, conFotosExtra, type Formato } from '../../lib/publicar/piezaVarias'
   import { copiarImagen, copiarTexto, hayInternet, suscribirRed } from '../../lib/publicar/portapapeles'
   import { textoPublicada } from '../../lib/publicar/textos'
   import { clienteOfertas } from '../../stores/ofertasAlertas.svelte'
@@ -150,6 +149,7 @@
   const publicada = $derived(publicadaVisible(estado))
   const lista = $derived(estado.carga === 'lista')
   const sinInternet = $derived(!estado.enLinea)
+  const avisoDeRed = $derived(estado.carga === 'lista' && !estado.falloCopia && sinInternet && (aviso?.texto.includes('internet') ?? false))
   const formatos: readonly { id: Formato; nombre: string }[] = [
     { id: 'posteo', nombre: 'Posteo (cuadrado)' },
     { id: 'estado', nombre: 'Estado (vertical)' },
@@ -277,18 +277,14 @@
 </script>
 
 <Ventana titulo="Publicar en WhatsApp" tamano="max-w-245" claseCuerpo="flex flex-col gap-2.5 overflow-y-auto px-4 py-3.5" alinearPie="libre" testid="modal-publicar" testidCerrar="modal-publicar-cerrar" {onCerrar}>
-  {#if aviso}
-    {#if estado.carga === 'lista' && !estado.falloCopia && sinInternet && aviso.texto.includes('internet')}
-      <Aviso tipo="sin-internet" titulo="Sin internet no se abre WhatsApp Web." texto="Copiar la imagen y el texto anda igual." testid="publicar-aviso" />
-    {:else}
-      <Aviso
-        tipo={aviso.tono === 'error' ? 'error' : 'atencion'}
-        titulo={estado.carga === 'error' && errorPieza ? errorPieza : aviso.texto}
-        rol={aviso.tono === 'error' ? 'alert' : 'status'}
-        testid="publicar-aviso"
-        accion={aviso.reintentar ? { texto: 'Reintentar', onclick: () => void control?.cargar(), testid: 'publicar-reintentar' } : undefined}
-      />
-    {/if}
+  {#if aviso && !avisoDeRed}
+    <Aviso
+      tipo={aviso.tono === 'error' ? 'error' : 'atencion'}
+      titulo={estado.carga === 'error' && errorPieza ? errorPieza : aviso.texto}
+      rol={aviso.tono === 'error' ? 'alert' : 'status'}
+      testid="publicar-aviso"
+      accion={aviso.reintentar ? { texto: 'Reintentar', onclick: () => void control?.cargar(), testid: 'publicar-reintentar' } : undefined}
+    />
   {/if}
 
   <div class="flex min-w-0 flex-wrap items-start gap-4">
@@ -368,6 +364,10 @@
         <span class="min-w-0 text-minimo text-tinta-suave">{sinInternet ? 'Sin internet no se puede pedir el texto.' : 'Pide el PIN del Dueño. Cada pedido cuenta en el cupo del día.'}</span>
       </div>
       {#if errorIA}<Aviso tipo="error" titulo={errorIA} rol="alert" testid="whatsapp-ia-error" />{/if}
+      <!-- P-WhatsApp: el aviso de red va en la columna derecha, debajo del botón de la IA. -->
+      {#if avisoDeRed}
+        <Aviso tipo="sin-internet" titulo="Sin internet no se abre WhatsApp Web." texto="Copiar la imagen y el texto anda igual." testid="publicar-aviso" />
+      {/if}
     </div>
   </div>
 

@@ -231,10 +231,8 @@ func (r *recuperador) preparar(w http.ResponseWriter, req *http.Request) {
 	})
 	r.lista, queda = lista, true
 
-	avisos := []string{
-		"Se vuelve a como estaba todo cuando se hizo la copia. Lo cargado después se borra.",
-		"El PIN, la contraseña, los equipos emparejados y la configuración vuelven a los de esa copia.",
-	}
+	// Lo que se pierde y las fotos ya los dice la pantalla (lienzo H-Recuperar-copia): acá solo va lo que no está ahí.
+	avisos := []string{}
 	if p.Facturas > 0 {
 		avisos = append(avisos, "Esas facturas existen o pueden existir en ARCA, pero el POS no las va a conocer. Anotalas antes de seguir: si las volvés a facturar, salen dos veces.")
 	}

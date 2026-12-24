@@ -15,6 +15,7 @@ Cada sección: artboard · qué hace · endpoint propuesto (método, cuerpo, res
 - 200: `{"stock": "18" | "3,400 kg" | null, "stock_milesimas": 18000 | null, "grupo": "Coca-Cola 2,25 L" | null, "oferta": "2 × $5.800 hasta el 31/12" | null}`.
 - Errores: los de `GET /api/caja/consultor/{codigo}` (404 `codigo_inexistente`, `generico_no_cargado`, `plu_no_cargado`; 400).
 - Frontend: `consultorFichaApi.ts` (`consultarFichaExtra`) tiene que mandar `origen`.
+- **Hecho y conectado (decisión del Dueño, 2026-12-24, C-Consultor):** en una venta cruzada `oferta` dice con qué se lleva, sin fecha: «Con 100 g de queso cremoso: $300 menos» (desde el complemento, los disparadores).
 
 ## Juntar productos en un grupo de precio («Elegir varios»)
 
@@ -848,3 +849,22 @@ Todas las rutas son solo del Dueño (403 al cajero), como el resto de `/api/ofer
 ## Compra con bonificación (T-NUE-99, RF-41)
 - **Conectado.** Antes de guardar, el IVA se rotula «antes del descuento»; la compra guardada muestra lo que devuelve el backend.
 - `POST /api/compras` y `POST /api/compras/boleta/confirmar`: `iva_centavos` y `percepciones_centavos` se mandan **sobre la suma de las líneas** (como hoy); con `descuento_centavos`, el backend los guarda en proporción a lo que se paga. La pantalla que muestre el desglose antes de guardar tiene que aplicar la misma proporción (o mostrar el de la respuesta).
+
+## Baja de cliente solo del Dueño (decisión del Dueño, 2026-12-24, L-Sin-turno)
+- **Hecho y conectado.** `POST /api/clientes/{id}/baja` pasó a las rutas vedadas al Cajero: 403 `sin_permiso`. La pantalla no le muestra el botón.
+
+## Productos, importador, ofertas, etiquetas y WhatsApp (T-CERO-10, grupo B)
+- **Hecho y conectado.**
+- `POST /api/ia/categorizacion/sugerir`: cada `sin_sugerencia` suma `nombre`.
+- `GET /api/ofertas/{id}/publicacion` (`texto_propuesto`) y la pieza de varias ofertas (`texto`): mensaje nuevo, un renglón por oferta, «Hasta el dd/mm o hasta agotar stock.» y la dirección de `comercio.json`.
+- Importador de StarPOS: mensajes cortos («Código nuevo: …», «No se trae: lo cubre el genérico Verdulería (04)»).
+- Etiquetas: `textos.por_medida` («$1.755,56 por litro») en los datos de la etiqueta de un producto con contenido neto; también sale impreso en la clásica.
+
+## Compras, configuración y asistente (T-CERO-10, grupo C). Backend hecho y conectado
+
+- `POST /api/compras` y `POST /api/compras/boleta/confirmar`: cada línea admite `neto_centavos` opcional (precio sin impuestos, por unidad o del pack; de 0 al costo final, si no 400 `datos_invalidos`). Solo para mostrar: el costo del producto sigue siendo el final (RN-17). Migración 0105 (`compra_item.costo_neto_unitario_centavos`).
+- `GET /api/compras/{id}`: cada ítem suma `costo_neto_unitario_centavos` e `importe_neto_centavos` (`null` si la compra no sumó impuestos aparte o es anterior).
+- 409 `pago_repetido`: «Ya hay un pago igual anotado para el dd/mm. ¿Anotarlo de nuevo?».
+- `POST …/restaurar/preparar`: `avisos` ya no repite lo que dice la pantalla; solo trae el de las facturas de ARCA.
+- `GET /api/diagnostico` y el diagnóstico impreso: `detalle` es una respuesta corta; el detalle técnico queda en `pos-server diagnostico`.
+- Asistente: la instrucción pide negritas (`**…**`) para números y productos, y nada más de Markdown.

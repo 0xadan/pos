@@ -70,7 +70,7 @@
     )
     return () => (vigente = false)
   })
-  // Precio libre pide el importe: se agrega desde el panel. El pesable abre el recuadro de peso.
+  // El importe libre pide el importe: se agrega desde el panel. El pesable abre el recuadro de peso.
   const agregable = $derived(ficha !== null && puedeAgregar && codigoFicha !== '' && ficha.tipo !== 'PRECIO_LIBRE')
 
   // Al llegar la ficha o el error, el campo queda seleccionado: el próximo código tecleado lo reemplaza. Si el
@@ -88,7 +88,7 @@
   }
 
   function precioFila(f: FilaBusqueda): string {
-    if (f.tipo === 'PRECIO_LIBRE') return 'Precio libre'
+    if (f.tipo === 'PRECIO_LIBRE') return 'Importe libre'
     if (f.tipo === 'PESABLE') return f.precioKgCentavos !== null ? `${formatearPantalla(f.precioKgCentavos)}/kg` : 'Sin precio'
     return f.precioVentaCentavos !== null ? formatearPantalla(f.precioVentaCentavos) : 'Sin precio'
   }
@@ -96,7 +96,7 @@
   /** El precio que se dice en voz alta, con su rótulo. */
   const precio = $derived.by((): { rotulo: string; valor: string } | null => {
     if (ficha === null) return null
-    if (ficha.tipo === 'PRECIO_LIBRE') return { rotulo: 'Precio', valor: 'Precio libre' }
+    if (ficha.tipo === 'PRECIO_LIBRE') return { rotulo: 'Precio', valor: 'Importe libre' }
     if (ficha.tipo === 'PESABLE') return precioKg === null ? null : { rotulo: 'Precio', valor: `${formatearPantalla(precioKg)} el kilo` }
     if (ficha.precioVentaCentavos === null) return null
     if (pack !== null) return { rotulo: 'Precio del pack', valor: pack.replace(/^.*: /, '') }

@@ -108,6 +108,8 @@ test('Etiquetas: el lector suma, se busca por nombre, se quita y se imprime', as
   await etiquetas(page).getByTestId('etiquetas-imprimir').click()
   await expect.poll(() => leerImpresoraFalsa().length).toBeGreaterThan(antes)
   await expect(etiquetas(page).getByTestId('etiqueta-pendiente')).toHaveCount(0)
+  // Después de imprimir el cursor vuelve al buscador, listo para seguir escaneando.
+  await expect(etiquetas(page).getByTestId('etiquetas-buscar')).toBeFocused()
   expect(idFideos).toBeGreaterThan(0)
 })
 

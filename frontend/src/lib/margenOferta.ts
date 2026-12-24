@@ -3,7 +3,7 @@
 // el precio desde costo + margen lo calcula el backend (precio-sugerido, redondeo hacia arriba). El margen es sobre el
 // costo, la misma definición de precio-sugerido y de «¿Conviene?». Sin DOM.
 import { centavosAEntrada, parsearCentavos } from './dinero'
-import { margenImplicitoPb, textoMargenImplicito } from './precioProducto'
+import { textoMargenImplicito } from './precioProducto'
 import { milesimasDe, parsearPb, type FormOferta } from './ofertasVista'
 
 export interface DatosCosto {
@@ -86,7 +86,9 @@ export function precioDelForm(f: FormOferta, r: ResumenMargen, modoDescuento: 'p
 /** El margen que resulta del precio que hay escrito, como texto del recuadro; vacío si no hay o es negativo. */
 export function textoMargenDelForm(f: FormOferta, r: ResumenMargen, modoDescuento: 'pesos' | 'pct'): string {
   const p = precioDelForm(f, r, modoDescuento)
-  return textoMargenImplicito(margenImplicitoPb(r.costoTotal, p))
+  if (p === null || r.costoTotal <= 0) return ''
+  // Truncado hacia cero, como el margen que calcula el backend (RN-25): la lista y la ficha dan el mismo número.
+  return textoMargenImplicito(Number(((BigInt(p) - BigInt(r.costoTotal)) * 10_000n) / BigInt(r.costoTotal)))
 }
 
 export type PrecioDeMargen = { ok: true; precio: string } | { ok: true; descuentoPesos: string; rebajado: number } | { ok: false; aviso: string }

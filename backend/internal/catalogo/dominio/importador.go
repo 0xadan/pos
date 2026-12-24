@@ -633,9 +633,20 @@ func detectarEquivalenciaGenerico(ref, barra, tipoCSV string, tieneColTipo bool,
 
 func mensajeGenericoDescartado(codOrig, genDest string) string {
 	if nom, ok := nombresGenericos[genDest]; ok {
-		return fmt.Sprintf("Descartado: %s → genérico %s (%s)", codOrig, genDest, nom)
+		return fmt.Sprintf("No se trae: lo cubre el genérico %s (%s)", nom, genDest)
 	}
-	return fmt.Sprintf("Descartado: %s → genérico %s", codOrig, genDest)
+	return fmt.Sprintf("No se trae: lo cubre el genérico %s", genDest)
+}
+
+// mensajeCodigoNuevo dice qué se hizo con un código que no se pudo conservar y, si chocaba, con qué (RF-49).
+func mensajeCodigoNuevo(refOrig, refFinal string) string {
+	switch {
+	case soloDigitos(refOrig) && esGenerico(refOrig):
+		return "Chocaba con un genérico. Código nuevo: " + refFinal
+	case soloDigitos(refOrig) && esPLU(refOrig):
+		return "Chocaba con la balanza. Código nuevo: " + refFinal
+	}
+	return "Código nuevo: " + refFinal
 }
 
 func buscarCategoriaExistente(cats []CategoriaExistente, nombre string) (CategoriaExistente, bool) {
@@ -1453,7 +1464,7 @@ func PlanificarImportacion(archivo ArchivoCSV, opts OpcionesImportacion, estado 
 		}
 		var partesMsg []string
 		if cambioCodigo {
-			partesMsg = append(partesMsg, fmt.Sprintf("Renumerado: %s → %s", inf.refOrig, refFinal))
+			partesMsg = append(partesMsg, mensajeCodigoNuevo(inf.refOrig, refFinal))
 		}
 		partesMsg = append(partesMsg, advMsgs...)
 		msg := "Importado"

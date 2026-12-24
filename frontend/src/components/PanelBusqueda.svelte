@@ -75,7 +75,7 @@
   })
 
   function precio(f: FilaBusqueda): string {
-    if (f.tipo === 'PRECIO_LIBRE') return 'Precio libre'
+    if (f.tipo === 'PRECIO_LIBRE') return 'Importe libre'
     if (f.tipo === 'PESABLE') {
       return f.precioKgCentavos !== null && f.precioKgCentavos > 0
         ? `${formatearPantalla(f.precioKgCentavos)}/kg`

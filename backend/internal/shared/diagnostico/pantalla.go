@@ -2,7 +2,9 @@ package diagnostico
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 )
@@ -68,30 +70,31 @@ type ParametrosPantalla struct {
 	Estado  EstadoServidor
 }
 
-const sinRevisar = "No se pudo revisar."
+const sinRevisar = "No se pudo revisar"
 
-// Pantalla arma los renglones en el orden de la tabla. Los de instalación (udev, grupos, CUPS, carpetas) solo
-// aparecen si algo está mal.
+// Pantalla arma los renglones en el orden de la tabla. Las respuestas son cortas, para el Dueño (lienzo
+// H-Diagnostico): el detalle técnico queda en `pos-server diagnostico`. Los de instalación (udev, grupos, CUPS,
+// carpetas) solo aparecen si algo está mal.
 func Pantalla(ctx context.Context, p ParametrosPantalla) []Renglon {
-	impresora := ChequearImpresora(p.Sis, p.Rutas.Impresora)
-	cajon := Renglon{"cajon", PantallaOK, "Se abre por la impresora."}
-	switch impresora.Marca {
-	case Falla:
-		cajon = Renglon{"cajon", PantallaFalla, "Sin la impresora no se abre."}
-	case Aviso:
-		cajon = Renglon{"cajon", PantallaAviso, "Simulado, como la impresora."}
+	imp := ChequearImpresora(p.Sis, p.Rutas.Impresora)
+	impresora := renglon("impresora", imp, "Conectada", "Simulada", "No responde")
+	cajon := renglon("cajon", imp, "Se abre con la impresora", "Simulado", "Sin impresora no abre")
+	reloj := ChequearReloj(ctx, p.Sis)
+	relojMal := "No está en hora"
+	if strings.HasPrefix(reloj.Detalle, "la zona horaria") {
+		relojMal = "Zona horaria equivocada"
 	}
 	out := []Renglon{
-		renglon("impresora", impresora, "Conectada."),
+		impresora,
 		cajon,
 		renglonRed(p.Sis),
 		renglonMP(p.Estado.MercadoPago),
 		renglonARCA(p.Estado.ARCA, p.Ahora),
 		renglonDrive(p.Estado.Drive),
-		renglon("reloj", ChequearReloj(ctx, p.Sis), "En hora."),
-		renglon("ultima_copia", ChequearUltimoBackup(p.Sis, p.Rutas.Backups, p.Ahora), ""),
-		renglon("disco", ChequearEspacio(p.Sis, p.Rutas.Datos), ""),
-		renglon("ups", ChequearUPS(ctx, p.Sis), "Detectada."),
+		renglon("reloj", reloj, "En hora", relojMal, relojMal),
+		renglonCopia(p),
+		renglonDisco(p),
+		renglon("ups", ChequearUPS(ctx, p.Sis), "Detectada", "No se detecta", "No se detecta"),
 		{"version", PantallaOK, p.Version},
 	}
 	if p.Rutas.Impresora == "falso" {
@@ -99,37 +102,60 @@ func Pantalla(ctx context.Context, p ParametrosPantalla) []Renglon {
 	}
 	usuario, _ := p.Sis.UsuarioActual()
 	for _, c := range []struct {
-		que string
-		r   Resultado
+		que, mal string
+		r        Resultado
 	}{
-		{"udev", ChequearReglaUdev(p.Sis)},
-		{"grupos", ChequearGrupos(p.Sis, usuario, Unidad{})},
-		{"cups", ChequearCUPS(ctx, p.Sis)},
-		{"carpetas", ChequearPermisos(p.Sis, p.Rutas, usuario)},
+		{"udev", "Falta la regla", ChequearReglaUdev(p.Sis)},
+		{"grupos", "Faltan permisos", ChequearGrupos(p.Sis, usuario, Unidad{})},
+		{"cups", "Revisar la impresora en CUPS", ChequearCUPS(ctx, p.Sis)},
+		{"carpetas", "Permisos mal puestos", ChequearPermisos(p.Sis, p.Rutas, usuario)},
 	} {
 		if c.r.Marca != OK {
-			out = append(out, renglon(c.que, c.r, ""))
+			out = append(out, renglon(c.que, c.r, "", c.mal, c.mal))
 		}
 	}
 	return out
 }
 
-// renglon pasa un chequeo de consola a la pantalla; detalleOK, si no está vacío, reemplaza al técnico.
-func renglon(que string, r Resultado, detalleOK string) Renglon {
-	estado, det := PantallaAviso, r.Detalle
+// renglon pasa un chequeo de consola a la pantalla con la respuesta corta de su estado.
+func renglon(que string, r Resultado, bien, aviso, mal string) Renglon {
 	switch r.Marca {
 	case OK:
-		estado = PantallaOK
-		if detalleOK != "" {
-			det = detalleOK
-		}
+		return Renglon{que, PantallaOK, bien}
 	case Falla:
-		estado = PantallaFalla
+		return Renglon{que, PantallaFalla, mal}
 	}
-	if det != "" {
-		det = strings.ToUpper(det[:1]) + det[1:]
+	return Renglon{que, PantallaAviso, aviso}
+}
+
+// renglonCopia dice cuándo se hizo la última copia.
+func renglonCopia(p ParametrosPantalla) Renglon {
+	r := ChequearUltimoBackup(p.Sis, p.Rutas.Backups, p.Ahora)
+	bk, err := backupsEn(p.Sis, p.Rutas.Backups)
+	switch {
+	// La carpeta se crea con la primera copia: si no está, todavía no hay ninguna.
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return renglon("ultima_copia", r, "", "No se puede leer", "No se puede leer")
+	case len(bk) == 0:
+		return renglon("ultima_copia", r, "", "No hay ninguna", "No hay ninguna")
 	}
-	return Renglon{que, estado, det}
+	cuando := bk[0].ModTime.In(BuenosAires).Format("02/01 15:04")
+	return renglon("ultima_copia", r, cuando, cuando+" · hacé una copia", cuando+" · no se puede leer")
+}
+
+// renglonDisco dice cuánto queda libre (un decimal solo por debajo de 10 GB).
+func renglonDisco(p ParametrosPantalla) Renglon {
+	r := ChequearEspacio(p.Sis, p.Rutas.Datos)
+	libre, total, err := p.Sis.Espacio(p.Rutas.Datos)
+	if err != nil || total == 0 {
+		return renglon("disco", r, "", sinRevisar, "No se pudo medir")
+	}
+	n := gib(libre)
+	if libre >= 10<<30 {
+		n, _, _ = strings.Cut(n, ",")
+	}
+	queda := "Quedan " + n + " GB libres"
+	return renglon("disco", r, queda, queda, "Poco espacio: "+strings.ToLower(queda))
 }
 
 // renglonRed mira si la PC tiene salida configurada (ruta por defecto). No manda nada a ningún lado.
@@ -140,10 +166,10 @@ func renglonRed(sis Sistema) Renglon {
 	}
 	for _, l := range strings.Split(string(b), "\n") {
 		if f := strings.Fields(l); len(f) > 1 && f[1] == "00000000" {
-			return Renglon{"internet", PantallaOK, "La PC está conectada a la red."}
+			return Renglon{"internet", PantallaOK, "Conectado"}
 		}
 	}
-	return Renglon{"internet", PantallaAviso, "Sin red. El efectivo y el fiado siguen andando."}
+	return Renglon{"internet", PantallaAviso, "Sin red"}
 }
 
 func cuantos(n int, uno, varios string) string {
@@ -159,11 +185,11 @@ func renglonMP(e *EstadoMP) Renglon {
 	case e == nil:
 		return Renglon{que, PantallaAviso, sinRevisar}
 	case e.ParaRevisar > 0:
-		return Renglon{que, PantallaAviso, cuantos(e.ParaRevisar, "cuenta para revisar.", "cuentas para revisar.")}
+		return Renglon{que, PantallaAviso, cuantos(e.ParaRevisar, "cuenta para revisar", "cuentas para revisar")}
 	case e.Cuentas == 0:
-		return Renglon{que, PantallaAviso, "No hay cuentas conectadas."}
+		return Renglon{que, PantallaAviso, "Sin cuentas conectadas"}
 	}
-	return Renglon{que, PantallaOK, cuantos(e.Cuentas, "cuenta conectada.", "cuentas conectadas.")}
+	return Renglon{que, PantallaOK, cuantos(e.Cuentas, "cuenta conectada", "cuentas conectadas")}
 }
 
 // diasAvisoCertificado es el umbral de RF-09.
@@ -175,35 +201,35 @@ func renglonARCA(e *EstadoARCA, ahora time.Time) Renglon {
 		return Renglon{que, PantallaAviso, sinRevisar}
 	}
 	if e.Modo == "falso" {
-		return Renglon{que, PantallaAviso, "Simulado: no factura."}
+		return Renglon{que, PantallaAviso, "Simulado"}
 	}
-	modo := "Homologación (pruebas)"
+	modo := "Pruebas"
 	if e.Modo == "produccion" {
 		modo = "Producción"
 	}
 	vence := e.PrimerVencimiento.In(BuenosAires).Format("02/01/2006")
 	switch {
 	case e.Certificados == 0:
-		return Renglon{que, PantallaAviso, modo + " · falta cargar el certificado."}
+		return Renglon{que, PantallaAviso, modo + " · falta el certificado"}
 	case !e.PrimerVencimiento.After(ahora):
-		return Renglon{que, PantallaFalla, modo + " · el certificado venció el " + vence + "."}
+		return Renglon{que, PantallaFalla, modo + " · certificado vencido el " + vence}
 	case e.FacturasTrabadas > 0:
-		return Renglon{que, PantallaAviso, modo + " · " + cuantos(e.FacturasTrabadas, "factura para revisar.", "facturas para revisar.")}
+		return Renglon{que, PantallaAviso, modo + " · " + cuantos(e.FacturasTrabadas, "factura para revisar", "facturas para revisar")}
 	case e.PrimerVencimiento.Before(ahora.AddDate(0, 0, diasAvisoCertificado)):
-		return Renglon{que, PantallaAviso, modo + " · el certificado vence el " + vence + "."}
+		return Renglon{que, PantallaAviso, modo + " · certificado vence el " + vence}
 	}
-	return Renglon{que, PantallaOK, modo + " · certificado al día."}
+	return Renglon{que, PantallaOK, modo + " · certificado al día"}
 }
 
 func renglonDrive(estado string) Renglon {
 	const que = "drive"
 	switch estado {
 	case DriveConectado:
-		return Renglon{que, PantallaOK, "Conectado."}
+		return Renglon{que, PantallaOK, "Conectado"}
 	case DriveReautorizar:
-		return Renglon{que, PantallaFalla, "Hay que volver a conectarlo."}
+		return Renglon{que, PantallaFalla, "Volver a conectar"}
 	case DriveSinConectar:
-		return Renglon{que, PantallaAviso, "Sin conectar: las copias quedan solo en esta PC."}
+		return Renglon{que, PantallaAviso, "Sin conectar"}
 	}
 	return Renglon{que, PantallaAviso, sinRevisar}
 }

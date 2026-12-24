@@ -29,8 +29,10 @@
     alAbrirAlta: () => void
     /** A dónde vuelve «✕» y el alta: «Volver a la boleta» (por defecto) o «Volver a la lista» (T-PC6-01). */
     textoVolver?: string
+    /** Con qué arranca el buscador (lo tipeado o escaneado para sumar un producto, sin renglón leído). */
+    busquedaInicial?: string
   }
-  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta' }: Props = $props()
+  let { leido, codigo, candidatos, proveedores, categorias, productosApi, eanApi, alElegir, alCerrar, alAbrirAlta, textoVolver = 'Volver a la boleta', busquedaInicial = '' }: Props = $props()
 
   const ESPERA_MS = 250
 
@@ -102,7 +104,8 @@
 
   function abrirAlta(): void {
     alAbrirAlta()
-    codigoAlta = codigo ?? ''
+    // Sumando a mano, lo que se escaneó y no existe es el código del alta.
+    codigoAlta = codigo ?? (/^[0-9]{4,}$/.test(busqueda.trim()) ? busqueda.trim() : '')
   }
 
   async function cerrarAlta(): Promise<void> {
@@ -123,6 +126,7 @@
 
   onMount(() => {
     campo?.focus()
+    if (busquedaInicial !== '') recibirLectura(busquedaInicial)
     return () => clearTimeout(temporizador)
   })
 
@@ -140,10 +144,12 @@
 <svelte:window onkeydown={alTeclearAlta} />
 
 <Ventana titulo="Elegir producto" onCerrar={alCerrar} escCierra={codigoAlta === null} tamano="max-w-150" ariaCerrar={textoVolver} testid="modal-elegir-producto">
-  <div class="flex shrink-0 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">
-    <span class="text-tinta-suave">{rotulo}</span>
-    <b class="min-w-0 flex-1 truncate text-panel" data-testid="elegir-leido">{leido}</b>
-  </div>
+  {#if leido !== ''}
+    <div class="flex shrink-0 items-center gap-2 rounded-control border border-linea bg-fondo px-2.5 py-2 text-control">
+      <span class="text-tinta-suave">{rotulo}</span>
+      <b class="min-w-0 flex-1 truncate text-panel" data-testid="elegir-leido">{leido}</b>
+    </div>
+  {/if}
 
   <form
     class="flex shrink-0"

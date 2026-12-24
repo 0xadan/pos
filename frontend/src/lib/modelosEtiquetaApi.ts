@@ -49,6 +49,8 @@ export interface TextosEtiqueta {
   precio_100g: string
   antes: string
   fecha: string
+  /** «$1.755,56 por litro» (solo la clásica); ausente sin contenido neto. */
+  por_medida?: string
 }
 
 export interface DatosEtiqueta {
@@ -151,6 +153,7 @@ function dato(v: unknown): DatosEtiqueta {
     if (x !== undefined && typeof x !== 'string') throw invalido()
     textos[k] = x ?? ''
   }
+  if (typeof t.por_medida === 'string' && t.por_medida !== '') textos.por_medida = t.por_medida
   return {
     ...(typeof o.etiqueta_id === 'number' ? { etiqueta_id: o.etiqueta_id } : {}),
     producto_id: o.producto_id,

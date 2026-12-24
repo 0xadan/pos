@@ -8,7 +8,7 @@ import CompraDeBoleta from './CompraDeBoleta.svelte'
 
 const texto = (h: string) => h.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const lectura = mapearLectura(fixture.lectura)
-const base = { estado: estadoInicial(lectura, '2026-12-18', 'clave'), reposicionApi: { pedidos: async () => [] }, proveedores: [], lecturasRestantes: 12, alReintentar: () => {}, alEditar: () => {}, alVolver: () => {}, alGuardar: () => {} }
+const base = { estado: estadoInicial(lectura, '2026-12-18', 'clave'), reposicionApi: { pedidos: async () => [] }, proveedores: [], lecturasRestantes: 12, alReintentar: () => {}, alEditar: () => {}, alDescartar: () => {}, alGuardar: () => {} }
 
 describe('CompraDeBoleta con vencimiento', () => {
   it('sin venceEn sigue diciendo cuántas lecturas quedan', () => {

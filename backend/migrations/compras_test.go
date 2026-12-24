@@ -55,7 +55,7 @@ func TestMigracion0011_Esquema(t *testing.T) {
 			"origen", "archivo_path", "clave_solicitud", "created_at", "pedido_id", "pago_estado",
 			"iva_centavos", "percepciones_centavos", "descuento_centavos"},
 		"compra_item": {"id", "compra_id", "producto_id", "descripcion", "cantidad_milesimas",
-			"unidades_por_pack", "costo_unitario_centavos", "created_at"},
+			"unidades_por_pack", "costo_unitario_centavos", "created_at", "costo_neto_unitario_centavos"},
 	} {
 		if n := contar(t, b, `SELECT count(*) FROM pragma_table_list
 			WHERE schema = 'main' AND name = ? AND strict = 1`, tabla); n != 1 {

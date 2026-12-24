@@ -17,6 +17,18 @@ import type { MensajeWS } from '../lib/ws'
 import { api } from './sesion.svelte'
 
 const RESALTE_MS = 15_000
+// Los cobros ya mirados en la caja se recuerdan en este equipo: recargar no los vuelve a marcar «Nuevo».
+const CLAVE_VISTOS = 'pos.cobros_vistos'
+const TOPE_VISTOS = 1000
+
+function leerVistos(): number[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CLAVE_VISTOS) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)) : []
+  } catch {
+    return []
+  }
+}
 const LIMITE_LISTADO = 200
 // «Facturar» solo deja el pedido: el worker fiscal cambia el cobro un instante después. Se relee hasta verlo.
 const PEDIDA_CADA_MS = 1_500
@@ -28,6 +40,8 @@ export interface EstadoCobrosRecibidosDatos {
   cobros: CobroRecibido[]
   cuentas: EstadoCuentaCobros[]
   resaltados: number[]
+  /** Cobros ya mirados en la columna de la caja. */
+  vistos: number[]
   /** Cobros con la factura recién pedida, hasta que el worker los toma (sin botones mientras tanto). */
   pedidas: number[]
   cargando: boolean
@@ -55,6 +69,7 @@ export function crearEstadoCobrosRecibidos(
     cobros: [],
     cuentas: [],
     resaltados: [],
+    vistos: leerVistos(),
     pedidas: [],
     cargando: false,
     cargado: false,
@@ -97,6 +112,17 @@ export function crearEstadoCobrosRecibidos(
       if (estado.cargando) return
       void cargar().then(revisarPedidas)
     }, PEDIDA_CADA_MS)
+  }
+
+  function marcarVistos(ids: readonly number[]): void {
+    const nuevos = ids.filter((id) => !estado.vistos.includes(id))
+    if (nuevos.length === 0) return
+    estado.vistos = [...estado.vistos, ...nuevos].slice(-TOPE_VISTOS)
+    try {
+      localStorage.setItem(CLAVE_VISTOS, JSON.stringify(estado.vistos))
+    } catch {
+      // sin almacenamiento: valen hasta recargar
+    }
   }
 
   function limpiarTimer(): void {
@@ -247,6 +273,7 @@ export function crearEstadoCobrosRecibidos(
     ampliar,
     actualizar,
     seguirFactura,
+    marcarVistos,
     alMensajeWS,
     fijarModalCobroAbierto,
     limpiar,

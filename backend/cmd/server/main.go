@@ -648,7 +648,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		}
 		return c.NombreFantasia
 	}
-	svcContabilidad.ConNombreComercio(nombreLocal) // RF-58: encabezado del resumen del día
+	svcContabilidad.ConNombreComercio(nombreLocal)     // RF-58: encabezado del resumen del día
+	svcOfertas.ConDatosLocal(func() (string, string) { // RF-57: saludo y dirección del mensaje de WhatsApp
+		c, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
+		if err != nil {
+			return "", ""
+		}
+		return c.NombreFantasia, c.Direccion
+	})
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria).ConNombreLocal(nombreLocal)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
 	// recibidos rigen al instante; el resto, al reiniciar.

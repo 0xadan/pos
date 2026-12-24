@@ -5,6 +5,7 @@
   import Boton from '../base/Boton.svelte'
   import Icono from '../base/Icono.svelte'
   import type { NombreIcono } from '../base/iconos'
+  import type { AvisoPago } from '../../lib/agendaApi'
 
   let {
     onAbrirTurno,
@@ -12,7 +13,7 @@
     textoNota = null,
     facturasPendientes = 0,
     cobrosSinVenta = 0,
-    pagosPorVencer = 0,
+    pagos = [],
     teclaAbrir = 'F',
     onAbrirNotas = () => {},
     onAbrirCobros = () => {},
@@ -26,15 +27,21 @@
     facturasPendientes?: number
     /** Cobros recibidos sin venta (RF-80). */
     cobrosSinVenta?: number
-    /** Pagos a proveedores por vencer (RF-43): 0 para el Cajero, que no pide esa ruta. */
-    pagosPorVencer?: number
+    /** Pagos a proveedores vencidos o por vencer (RF-43), ya ordenados: vacío para el Cajero, que no pide esa ruta. */
+    pagos?: readonly AvisoPago[]
     teclaAbrir?: string
     onAbrirNotas?: () => void
     onAbrirCobros?: () => void
   } = $props()
 
   const plural = (n: number, uno: string, varios: string): string => `${n} ${n === 1 ? uno : varios}`
-  const hayPendientes = $derived(notasPendientes > 0 || facturasPendientes > 0 || cobrosSinVenta > 0 || pagosPorVencer > 0)
+  const hayPendientes = $derived(notasPendientes > 0 || facturasPendientes > 0 || cobrosSinVenta > 0 || pagos.length > 0)
+
+  function cuandoVence(dias: number): string {
+    if (dias === 0) return 'Vence hoy'
+    if (dias === 1) return 'Vence mañana'
+    return dias === -1 ? 'Venció ayer' : `Venció hace ${-dias} días`
+  }
 </script>
 
 {#snippet fila(testid: string, icono: NombreIcono, titulo: string, detalle: string, boton: string, href: string | undefined, onclick: (() => void) | undefined)}
@@ -61,13 +68,14 @@
           {@render fila('pendiente-notas', 'nota', `${plural(notasPendientes, 'nota', 'notas')} del turno anterior.`, textoNota ? `«${textoNota}»` : '', notasPendientes === 1 ? 'Ver la nota' : 'Ver las notas', undefined, onAbrirNotas)}
         {/if}
         {#if facturasPendientes > 0}
-          {@render fila('pendiente-facturas', 'atencion', `${plural(facturasPendientes, 'factura sin CAE', 'facturas sin CAE')}.`, '', 'Ir a Facturas', '#/facturacion-pendiente', undefined)}
+          {@render fila('pendiente-facturas', 'atencion', `${plural(facturasPendientes, 'factura sin terminar', 'facturas sin terminar')}.`, facturasPendientes === 1 ? 'Se reintenta sola.' : 'Se reintentan solas.', 'Ir a Facturas', '#/facturacion-pendiente', undefined)}
         {/if}
         {#if cobrosSinVenta > 0}
           {@render fila('pendiente-cobros', 'transferencia', `${plural(cobrosSinVenta, 'cobro recibido', 'cobros recibidos')} sin venta.`, '', 'Ir a Cobros', undefined, onAbrirCobros)}
         {/if}
-        {#if pagosPorVencer > 0}
-          {@render fila('pendiente-pagos', 'efectivo', `${plural(pagosPorVencer, 'pago a proveedor por vencer', 'pagos a proveedores por vencer')}.`, 'Solo el Dueño', pagosPorVencer === 1 ? 'Ver el pago' : 'Ver los pagos', '#/compras', undefined)}
+        {#if pagos.length > 0}
+          {@const primero = pagos[0]}
+          {@render fila('pendiente-pagos', 'efectivo', pagos.length === 1 ? `Pago a ${primero.datos.proveedorNombre}.` : `Pago a ${primero.datos.proveedorNombre} y ${pagos.length - 1} más.`, `${cuandoVence(primero.datos.diasParaVencer)} · solo el Dueño`, pagos.length === 1 ? 'Ver el pago' : 'Ver los pagos', '#/compras', undefined)}
         {/if}
       </ul>
     </div>

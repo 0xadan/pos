@@ -220,3 +220,28 @@ func TestAPI_Compra_Descuento(t *testing.T) {
 	malo["descuento_centavos"] = 25000
 	a.pedir("POST", "/api/compras", malo).quiereError(t, 400, "datos_invalidos")
 }
+
+// RF-92, RN-17: el precio sin impuestos de cada renglón se guarda para mostrarlo; los renglones suman el subtotal y el
+// costo del producto sigue siendo el final.
+func TestAPI_Compra_CostoNetoPorRenglon(t *testing.T) {
+	a := nuevaAPI(t, true)
+	prov, yerba := a.paraComprar()
+	linea := lineaUnidad(yerba, 3000, 12100)
+	linea["neto_centavos"] = 10000
+	cuerpo := compra("clave-n", prov, "A-7", linea)
+	cuerpo["iva_centavos"] = 6300
+	alta := a.pedir("POST", "/api/compras", cuerpo).quiere(t, http.StatusCreated).objeto(t)
+	c := a.pedir("GET", fmt.Sprintf("/api/compras/%d", id(t, alta)), nil).quiere(t, 200).objeto(t)
+	it := c["items"].([]any)[0].(map[string]any)
+	if num(t, it, "costo_unitario_centavos") != 12100 || num(t, it, "costo_neto_unitario_centavos") != 10000 ||
+		num(t, it, "importe_neto_centavos") != 30000 || num(t, c, "subtotal_centavos") != 30000 {
+		t.Errorf("compra = %v", c)
+	}
+	sin := a.pedir("POST", "/api/compras", compra("clave-o", prov, "A-8", lineaUnidad(yerba, 1000, 25000))).quiere(t, 201).objeto(t)
+	if s := sin["items"].([]any)[0].(map[string]any); s["costo_neto_unitario_centavos"] != nil || s["importe_neto_centavos"] != nil {
+		t.Errorf("sin neto = %v", s)
+	}
+	mala := lineaUnidad(yerba, 1000, 100)
+	mala["neto_centavos"] = 101
+	a.pedir("POST", "/api/compras", compra("clave-p", prov, "A-10", mala)).quiereError(t, 400, "datos_invalidos")
+}

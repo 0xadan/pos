@@ -87,6 +87,11 @@
   }
 
   const momento = (instante: string): string => HORA.format(new Date(instante)).replace(',', '')
+  // El costo y el importe que se ven son los de la boleta, sin impuestos, si la compra los sumó aparte (RF-92).
+  type Item = Compra['items'][number]
+  const costoDe = (it: Item): number => it.costoNetoUnitarioCentavos ?? it.costoUnitarioCentavos
+  const importeDe = (it: Item): number => it.importeNetoCentavos ?? importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas)
+
   const importe = (centavos: number | undefined): string => (centavos === undefined ? '—' : formatearPantalla(centavos))
 
   function resumen(c: Compra): { rotulo: string; valor: string }[] {
@@ -330,9 +335,9 @@
                     <Estado tono={ins.tono === 'error' ? 'error' : ins.tono === 'aviso' ? 'atencion' : 'info'} texto="{llegado} · {ins.texto.replace(/^[✓!✕] /, '').replace(/^Faltan/, 'faltan')}" />
                   {/if}
                 {:else if col.id === 'costo'}
-                  {it ? formatearPantalla(it.costoUnitarioCentavos) : '—'}
+                  {it ? formatearPantalla(costoDe(it)) : '—'}
                 {:else}
-                  {it ? formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas)) : '—'}
+                  {it ? formatearPantalla(importeDe(it)) : '—'}
                 {/if}
               {/snippet}
             </Tabla>
@@ -364,9 +369,9 @@
             {:else if col.id === 'cantidad'}
               {cantidadDe(it.productoId, it.cantidadMilesimas)}{it.unidadesPorPack > 1 ? ` (packs de ${it.unidadesPorPack})` : ''}
             {:else if col.id === 'costo'}
-              {formatearPantalla(it.costoUnitarioCentavos)}
+              {formatearPantalla(costoDe(it))}
             {:else}
-              {formatearPantalla(importeLinea(it.costoUnitarioCentavos, it.cantidadMilesimas))}
+              {formatearPantalla(importeDe(it))}
             {/if}
           {/snippet}
         </Tabla>

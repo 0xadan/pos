@@ -6,7 +6,7 @@
   // pedido en vuelo, con la clave de la lectura en todo reintento, y cada respuesta tiene su aviso. Lo que devuelve la IA es texto (RN-24): nunca HTML.
   import type { ClienteReposicion } from '../../lib/reposicionApi'
   import { onMount, untrack } from 'svelte'
-  import { abrirEdicion } from '../../lib/boleta'
+  import { abrirEdicion, agregarLineaBoleta, tildar, type ProductoBoleta } from '../../lib/boleta'
   import type { ClienteBoleta, EstadoBoletas, LecturaAnotada } from '../../lib/boletaApi'
   import { MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_PESADA, claseErrorLectura, validarFotoLocal } from '../../lib/boletaVista'
   import type { CamposLinea } from '../../lib/compra'
@@ -216,8 +216,40 @@
     entrada?.click()
   }
 
+  /** Hay dónde poner una lectura: «Elegir producto» abierto, o la compra a la que se puede sumar un producto (RN-15). */
   export function elegirProductoAbierto(): boolean {
-    return eligiendo !== null
+    if (eligiendo !== null || sumando !== null) return true
+    return b.pasada === true && b.estado !== null && editando === null && !modalAbierto && !confirmandoOtra
+  }
+
+  // «Sumar un producto» en la compra: lo que se tipeó o escaneó; null = cerrado.
+  let sumando = $state<string | null>(null)
+
+  async function sumarProducto(p: ProductoBoleta): Promise<void> {
+    const e = b.estado
+    sumando = null
+    if (e === null) return
+    const i = agregarLineaBoleta(e, p)
+    abrirEditar(i)
+  }
+
+  /** Cambiar el IVA de un renglón no lo saca de la compra. */
+  async function cambiarIva(i: number, ivaPb: number): Promise<void> {
+    const e = b.estado
+    if (e === null) return
+    const estaba = e.lineas[i].tildada
+    e.lineas[i].ivaPropioPb = ivaPb === e.impuestos.ivaPb ? null : ivaPb
+    e.lineas[i].editadaDeVerdad = true
+    await recalcularImpuestos(costoApi, comprasApi, [i])
+    if (estaba) tildar(e, i)
+  }
+
+  /** Cerrar «Editar línea» de un producto recién sumado y sin completar lo saca. */
+  function cerrarEditar(): void {
+    const e = b.estado
+    const i = editando?.i
+    editando = null
+    if (e !== null && i !== undefined && e.lineas[i]?.agregada === true && e.lineas[i].propuesta === null) e.lineas.splice(i, 1)
   }
 
   export function altaAbierta(): boolean {
@@ -226,7 +258,8 @@
 
   /** La lectura del lector llena el buscador de «Elegir producto» (RN-15). */
   export function recibirLectura(codigo: string): void {
-    modalElegir?.recibirLectura(codigo)
+    if (eligiendo === null && sumando === null) sumando = codigo
+    else modalElegir?.recibirLectura(codigo)
   }
 
   export function recibirLecturaAlta(codigo: string): void {
@@ -269,9 +302,14 @@
   }
 
   function listoEditar(c: CamposLinea, ivaPropioPb: number | null): string | null {
-    if (editando === null) return null
-    const r = listoBoleta(editando.i, c, comprasApi, puedeSumar ? { ivaPropioPb, costo: costoApi } : undefined)
+    const e = b.estado
+    if (editando === null || e === null) return null
+    const i = editando.i
+    // En la compra, completar un renglón no lo saca; el que se sumó a mano entra.
+    const entra = b.pasada === true && (e.lineas[i].tildada || (e.lineas[i].agregada === true && e.lineas[i].propuesta === null))
+    const r = listoBoleta(i, c, comprasApi, puedeSumar ? { ivaPropioPb, costo: costoApi } : undefined)
     if (!r.ok) return r.error
+    if (entra) void r.revision.then(() => b.estado === e && tildar(e, i))
     editando = null
     return null
   }
@@ -370,7 +408,9 @@
           alCambiarProveedor={cambioProveedor}
           alReintentar={(i) => void reintentarRevision(i, comprasApi)}
           alEditar={abrirEditar}
-          alVolver={() => (b.pasada = false)}
+          alDescartar={() => (confirmandoOtra = true)}
+          alSumarProducto={(t) => (sumando = t)}
+          alCambiarIva={(i, pb) => void cambiarIva(i, pb)}
           alGuardar={() => void confirmarBoleta(boletaApi, undefined, recordar)}
         />
       {:else}
@@ -473,7 +513,7 @@
     cubierto={eligiendo !== null}
     alCambiarProducto={() => (eligiendo = editando?.i ?? null)}
     alListo={listoEditar}
-    alCerrar={() => (editando = null)}
+    alCerrar={cerrarEditar}
     impuestos={puedeSumar && b.estado.impuestos.modo === 'SUMAR' ? b.estado.impuestos : null}
     ivaInicial={l.ivaPropioPb}
     cliente={costoApi}
@@ -499,6 +539,24 @@
       eligiendo = null
     }}
     alCerrar={() => (eligiendo = null)}
+  />
+{/if}
+
+{#if b.estado !== null && sumando !== null}
+  <ModalElegirProducto
+    bind:this={modalElegir}
+    leido=""
+    codigo={null}
+    candidatos={[]}
+    busquedaInicial={sumando}
+    textoVolver="Volver a la compra"
+    {proveedores}
+    {categorias}
+    {productosApi}
+    {eanApi}
+    {alAbrirAlta}
+    alElegir={(p) => void sumarProducto(p)}
+    alCerrar={() => (sumando = null)}
   />
 {/if}
 
